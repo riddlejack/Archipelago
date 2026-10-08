@@ -150,8 +150,12 @@ export async function build(ctx: IslandContext): Promise<void> {
     colliders.push({ box: [b[0] - 1.5, b[1], b[2] - 1.5, b[3] + 1.5, b[4] + 1.5, b[5] + 1.5] });
     if (flat) return;
     if (inp.hug) scatterBlocks(ctx, seedOf(inp.name), foot, 1.9, [0.55, 1.3], [0.5, 1.4], 0.25, a);
-    // blocks fallen from the stack, on its foot's skin in the swash
-    else scatterBlocks(ctx, seedOf(inp.name + ' fallen'), foot, 3.2, [0.4, 1.2], [0.4, 1.3], 0.1, a, (x, z) => ctx.heightAt(x, z) < 1.2);
+    // blocks fallen from the stack on its foot's skin: scattered in the swash, and heaped over the bake's raised
+    // ground round a foot (the sculpt's tiers, the survey's skirt), so no foot stands on a smooth plate
+    else {
+      scatterBlocks(ctx, seedOf(inp.name + ' fallen'), foot, 3.2, [0.4, 1.2], [0.4, 1.3], 0.1, a, (x, z) => ctx.heightAt(x, z) < 1.2);
+      scatterBlocks(ctx, seedOf(inp.name + ' heaped'), foot, 2.1, [0.6, 1.4], [0.6, 1.5], 1.2, a);
+    }
   };
   for (const s of survey.stacks) {
     const p = BY_KEY.get(s.key);

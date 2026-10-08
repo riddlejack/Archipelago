@@ -152,8 +152,8 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
     const bed = (m: N): N => grain(tex.bedDiff, m, 9.1, [0.13, 0.37], 0.14).mul(grain(tex.bedDiff, m, 23, [0.61, 0.07], 0.1));
     const pit = (m: N, c: N): N => grain(tex.pitDiff, m, 1.6, [0.29, 0.71], c).mul(grain(tex.pitDiff, m, 5.1, [0.83, 0.19], c.mul(0.6)));
     const pc = pitted.mul(0.95).add(0.3);
-    // weathering streaks run down the walls (the worn set stretched twenty times along the vertical), darker high up
-    const streak = (m: N): N => grain(tex.pitDiff, vec2(m.x.div(1.7), m.y.div(34)), 1, [0.47, 0.11], 1.4);
+    // weathering streaks run down the walls (the worn set stretched six times along the vertical, faint)
+    const streak = (m: N): N => grain(tex.pitDiff, vec2(m.x.div(3.1), m.y.div(14)), 1, [0.47, 0.11], 0.35);
     const d = vec3(0).toVar();
     d.addAssign(bed(mx).mul(pit(mx, pc)).mul(streak(mx)).mul(bx));
     d.addAssign(bed(mz).mul(pit(mz, pc)).mul(streak(mz)).mul(bz));
@@ -208,7 +208,7 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
   m.colorNode = albedo;
   m.normalNode = normal();
   const wetR = clamp(shade.z, 0, 1);
-  m.roughnessNode = mix(float(0.95), float(0.38), wetR);
+  m.roughnessNode = mix(float(0.95), float(0.55), wetR);
   m.aoNode = shade.x;
   // the vertex's own sun visibility where a notch or ledge is finer than the shadow map's texel
   (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (shadow: N) => vec3(shadow).mul(min(shade.y.mul(1.15), float(1)));

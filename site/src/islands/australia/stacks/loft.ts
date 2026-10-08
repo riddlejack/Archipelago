@@ -395,7 +395,7 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
   const nJ = small ? 1 : Math.max(1, Math.round(P / 35));
   for (let m = 0; m < nJ; m++) {
     const y0 = (small ? 0.2 : 0.25 + 0.35 * rnd(400, m)) * top;
-    cuts.push({ s0: rnd(401, m) * P, hw: 0.22 + 0.3 * rnd(402, m), y0, y1: Math.min(top + 1, y0 + (0.25 + 0.4 * rnd(403, m)) * top), depth: 0.3 + 0.6 * rnd(404, m), v: true });
+    cuts.push({ s0: rnd(401, m) * P, hw: 0.22 + 0.3 * rnd(402, m), y0, y1: Math.min(top + 1, y0 + (0.25 + 0.4 * rnd(403, m)) * top), depth: (small ? 0.35 : 1) * (0.3 + 0.6 * rnd(404, m)), v: true });
   }
   const nS = (small ? 2 : 3) + Math.round(P / 40);
   for (let m = 0; m < nS; m++) {
@@ -405,7 +405,7 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
     const s0 = nearCorner ? (((corner0[ci] / TAU) * P + (rnd(412, m) - 0.5) * 3) % P + P) % P : rnd(413, m) * P;
     const y0 = 2.5 + rnd(414, m) * Math.max(1, top - 6);
     const tall = 1.6 + rnd(415, m) * (small ? 3 : 6);
-    cuts.push({ s0, hw: 0.9 + rnd(416, m) * (small ? 1.5 : 2.6), y0, y1: Math.min(top - 0.5, y0 + tall), depth: (0.5 + rnd(417, m) * 1.4) * (rnd(418, m) < 0.2 ? -0.6 : 1), v: false });
+    cuts.push({ s0, hw: 0.9 + rnd(416, m) * (small ? 1.5 : 2.6), y0, y1: Math.min(top - 0.5, y0 + tall), depth: (0.5 + rnd(417, m) * 1.4) * (!small && rnd(418, m) < 0.2 ? -0.6 : 1), v: false });
   }
   // B's cave at its right foot (bands.json: 'cave mouth about 11 m wide, 5-7 m high at the right foot'): on the face
   // toward the lookout, right of its middle
