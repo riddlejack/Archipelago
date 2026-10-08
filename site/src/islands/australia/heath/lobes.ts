@@ -21,6 +21,7 @@ import {
 import {
   abs,
   attribute,
+  fract,
   cameraPosition,
   cameraViewMatrix,
   clamp,
@@ -147,7 +148,7 @@ function lobeFrame() {
 }
 
 /** The atlas's uv for a card corner (-1..1) in a kind's tile (the canvas is uploaded flipped: its top is v = 1). */
-function atlasUv(kind: N, cluster: boolean, corner: N): N {
+function atlasUv(kind: N, cluster: N, corner: N): N {
   // tileOf as nodes: ORDER in atlas.ts is OLEARIA, RHAGODIA, ALYXIA, LEUCOPOGON, CUSHION, MAT, SLUMP, DEAD (2..8 but
   // CUSHION 1, MAT 6, SLUMP 7, DEAD 8): position in that list
   const pos: N = mix(
@@ -156,7 +157,7 @@ function atlasUv(kind: N, cluster: boolean, corner: N): N {
     step(5.5, kind),
   );
   void KIND;
-  const idx: N = pos.mul(2).add(cluster ? 1 : 0);
+  const idx: N = pos.mul(2).add(cluster);
   const col: N = mod(idx, COLS);
   const row: N = floor(idx.div(COLS));
   const inset = 3 / (256 * COLS);
@@ -177,7 +178,7 @@ export interface LobeLayer {
 }
 
 /** One instance buffer drawn by several meshes (each base geometry with its material). */
-function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capacity: number): LobeLayer {
+function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capacity: number, shadowed: boolean): LobeLayer {
   const make = (cap: number) => {
     const data = new Float32Array(cap * LOBE);
     const buffer = new InstancedInterleavedBuffer(data, LOBE, 1);
@@ -198,7 +199,7 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capa
     const mesh = new Mesh(st.geos[k], material);
     mesh.name = name;
     mesh.frustumCulled = false;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = shadowed;
     mesh.castShadow = false;
     mesh.visible = false;
     return mesh;
@@ -237,7 +238,7 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string][], capa
 
 /** The core: a lumpy ellipsoid shaded as one mass. */
 function coreMaterial(U: HeathUniforms, canopy: boolean, name: string): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.85 });
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.9 });
   m.name = name;
   const { iA, iB, seed, c, s, radii } = lobeFrame();
   const dir: N = positionGeometry;
@@ -247,7 +248,7 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string): MeshStan
   // a dead shrub is twigs: its body is a small dark knot
   const { kind } = yawKind(iA.w);
   const dead: N = step(abs(kind.sub(KIND.DEAD)), float(0.5));
-  const shape: N = lumpy(dir, seed).mul(mix(0.74, 0.96, toSprigs)).mul(mix(1, 0.4, dead));
+  const shape: N = lumpy(dir, seed).mul(mix(0.76, 0.96, toSprigs)).mul(mix(1, 0.4, dead));
   const local: N = dir.mul(radii).mul(shape);
   const up: N = clamp(dir.y.mul(0.5).add(0.5), 0, 1);
   const push: N = windPush(U, iA.x, iA.z, seed).mul(0.015).mul(up).mul(iB.z);
@@ -262,21 +263,27 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string): MeshStan
   const wp: N = positionWorld;
   const fine: N = texture(noise, wp.xz.add(wp.y.mul(0.61)).div(0.9)).toVar();
   const fine2: N = texture(noise, wp.zx.sub(wp.y.mul(0.47)).div(0.37)).toVar();
+  // leaf-sized speckle (about 3 cm), for the inside seen between the sprigs near the camera
+  const tiny: N = texture(noise, wp.xz.add(wp.y.mul(0.83)).div(0.21)).toVar();
   const leafy: N = fine.r.mul(0.55).add(fine2.g.mul(0.45)).toVar();
-  const bump: N = vec3(fine.g.sub(0.5), fine2.r.sub(0.5), fine.b.sub(0.5)).mul(0.45);
+  const near: N = float(1).sub(nearV);
+  const bump: N = vec3(fine.g.sub(0.5), fine2.r.sub(0.5), fine.b.sub(0.5)).mul(mix(0.45, 1.6, near)).add(vec3(tiny.g.sub(0.5), 0, tiny.b.sub(0.5)).mul(near.mul(2)));
   m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(normalize(nW).add(bump)));
   m.opacityNode = step(fadeV, dither());
   m.alphaTest = 0.5;
-  // near the camera the core is what shows between the sprigs: the shrub's own deep shade
-  const inside: N = mix(0.45, 1, nearV);
-  m.colorNode = colour.mul(mix(0.72, 1.12, leafy)).mul(inside);
+  // near the camera the core is what shows between the sprigs: the shrub's own deep shade, leaves in it
+  const inside: N = mix(0.42, 1, nearV);
+  const speck: N = mix(float(1), smoothstep(0.25, 0.75, tiny.r).mul(0.9).add(0.25), near);
+  // the tops catch the light and carry the season's new growth, a little yellower (the cover's lit tops)
+  const tops: N = smoothstep(0.55, 0.95, normalize(nW).y).mul(nearV);
+  m.colorNode = colour.mul(mix(0.72, 1.12, leafy)).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.12, 1.1, 0.92), tops));
   m.aoNode = mix(0.45, 1, smoothstep(0.05, 0.85, upV)).mul(mix(0.75, 1, leafy)).mul(inside);
   return m;
 }
 
 /** Cards cut from the atlas: `cluster` cards face the eye (middle distance), sprig cards stand out of the lobe. */
 function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy: boolean, name: string): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.72, side: DoubleSide });
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8, side: DoubleSide });
   m.name = name;
   const { iA, iB, kind, seed, c, s, radii } = lobeFrame();
   const A: N = attribute('anchor', 'vec4');
@@ -300,9 +307,9 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
     const fallback: N = normalize(cross(toEye, cross(vec3(0, 1, 0), toEye)));
     up = normalize(mix(fallback, seen, step(0.05, length(seen))));
     right = normalize(cross(up, toEye));
-    size = clamp(reach.mul(0.62), 0.22, 1.2).mul(mix(0.8, 1.2, cr.w));
+    size = clamp(reach.mul(0.78), 0.26, 1.5).mul(mix(0.8, 1.2, cr.w));
   } else {
-    // a twig out of the lobe, tipped at random
+    // near: most cards are clumps of leaves lying over the lobe's surface, a few are single twigs standing out of it
     up = normalize(nE.add(vec3(cr.y, cr.z.mul(0.5), cr.z.negate()).mul(0.7)));
     const helper: N = mix(vec3(0, 1, 0), vec3(1, 0, 0), step(0.9, abs(up.y)));
     const t0: N = normalize(cross(helper, up));
@@ -310,20 +317,23 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
     right = t0.mul(cos(cr.x)).add(b0.mul(sin(cr.x)));
     // a kind's twig is about its own length whatever the lobe (the cushion's and the mats' smaller)
     const twig: N = mix(float(0.17), float(0.12), step(abs(kind.sub(KIND.CUSHION)), float(0.5)));
-    size = twig.mul(mix(0.75, 1.3, cr.w)).mul(clamp(reach.div(0.9), 0.85, 1.5));
+    const clumpCard: N = step(cr.w, float(0.68));
+    size = twig.mul(mix(0.8, 1.25, fract(cr.w.mul(7.3)))).mul(clamp(reach.div(0.75), 0.9, 2.3)).mul(mix(1, 1.55, clumpCard));
   }
   const flutter: N = sin(U.time.mul(mix(5.5, 8.5, cr.w)).add(cr.x.mul(3))).mul(0.005).mul(U.windSpeed.div(3)).mul(U.sway);
   const push: N = windPush(U, iA.x, iA.z, seed).mul(0.018).mul(clamp(dir.y.mul(0.5).add(0.5), 0, 1)).mul(iB.z);
-  const foot: N = cluster ? float(-0.35) : float(-0.12);
+  const foot: N = cluster ? float(-0.35) : mix(float(-0.12), float(-0.45), step(cr.w, float(0.68)));
   const p: N = at
     .add(right.mul(cn.x.mul(size.mul(0.5))))
     .add(up.mul(cn.y.mul(0.5).add(0.5).add(foot).mul(size)))
     .add(cross(right, up).mul(flutter))
     .add(vec3(U.windTo.x, 0, U.windTo.y).mul(push));
-  // a sprig is drawn only near; a cluster only between near and the canopy
-  const drawn: N = cluster ? step(float(0.001), toSimple).mul(step(toCanopy, float(0.999))) : step(toSimple, float(0.999));
+  // a sprig is drawn only near; a cluster only between near and the canopy; and neither on the lobe's far side, where
+  // the core hides it (half the cards, and most of the cost)
+  const facing: N = step(float(-0.25), dot(nE, toEye));
+  const drawn: N = (cluster ? step(float(0.001), toSimple).mul(step(toCanopy, float(0.999))) : step(toSimple, float(0.999))).mul(facing);
   m.positionNode = mix(iA.xyz, p, drawn);
-  const uv: N = atlasUv(kind, cluster, cn).toVarying(cluster ? 'vHeathClusterUv' : 'vHeathSprigUv');
+  const uv: N = atlasUv(kind, cluster ? float(1) : step(cr.w, float(0.68)), cn).toVarying(cluster ? 'vHeathClusterUv' : 'vHeathSprigUv');
   const fadeA: N = toSimple.toVarying(cluster ? 'vHeathClusterNear' : 'vHeathSprigNear');
   const fadeB: N = toCanopy.toVarying(cluster ? 'vHeathClusterFar' : 'vHeathSprigFar');
   const nEV: N = nE.toVarying(cluster ? 'vHeathClusterNE' : 'vHeathSprigNE');
@@ -342,13 +352,14 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
   m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(mix(normalize(nEV), face, cluster ? 0.2 : 0.4)));
   // the atlas holds each leaf's lightness and tint as factors about grey, premultiplied by its outline
   const factor: N = t.rgb.div(max(t.a, 0.02)).mul(2);
-  m.colorNode = colour.mul(factor);
+  const tops: N = smoothstep(0.55, 0.95, normalize(nEV).y);
+  m.colorNode = colour.mul(factor).mul(mix(vec3(1), vec3(1.12, 1.1, 0.92), tops));
   m.aoNode = mix(0.38, 1, openV);
   return m;
 }
 
 /** Core and clusters: the middle distance (and, near, the core under the sprigs). */
-export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, canopy: boolean, name: string): LobeLayer {
+export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, canopy: boolean, name: string, shadowed = false): LobeLayer {
   const ico = icosphere(1);
   const base = new BufferGeometry();
   base.setAttribute('position', new BufferAttribute(ico.pos, 3));
@@ -356,13 +367,14 @@ export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, 
   return layer(
     [
       [base, coreMaterial(U, canopy, name + ' core'), name + ' core'],
-      [cardGeometry(22, -0.25, 5150, 0.2), cardMaterial(U, atlas, true, canopy, name + ' clusters'), name + ' clusters'],
+      [cardGeometry(14, -0.25, 5150, 0.2), cardMaterial(U, atlas, true, canopy, name + ' clusters'), name + ' clusters'],
     ],
     capacity,
+    shadowed,
   );
 }
 
 /** The sprig shell, near the camera. */
-export function sprigLobes(U: HeathUniforms, atlas: Texture, capacity: number, name: string, cards = 200): LobeLayer {
-  return layer([[cardGeometry(cards, -0.45, 9091, 0.3), cardMaterial(U, atlas, false, false, name), name]], capacity);
+export function sprigLobes(U: HeathUniforms, atlas: Texture, capacity: number, name: string, shadowed = false, cards = 220): LobeLayer {
+  return layer([[cardGeometry(cards, -0.45, 9091, 0.3), cardMaterial(U, atlas, false, false, name), name]], capacity, shadowed);
 }

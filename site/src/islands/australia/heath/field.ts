@@ -391,7 +391,29 @@ export interface Clearing {
   half?: number;
 }
 
-export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = []): Plants {
+/** Where his photographs show the slump thick (world x, z on this cut, radius in metres). */
+export interface SlumpSite {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+/** The thick slumps his frames show, by latitude and longitude (GDA2020): the cover's lower right, under the near
+ *  promontory's overhang (found by casting the cover's pixels from the solved vantage onto the lookout cut). */
+export const SLUMP_SITES: { lat: number; lon: number; radius: number }[] = [{ lat: -38.66297, lon: 143.102255, radius: 26 }];
+
+/** A latitude and longitude as world x, z on a cut whose centre and up bearing are given. */
+export function siteToWorld(centre: { lat: number; lon: number }, upDeg: number, lat: number, lon: number): [number, number] {
+  const north = (lat - centre.lat) * 111320;
+  const east = (lon - centre.lon) * 111320 * Math.cos((centre.lat * Math.PI) / 180);
+  const a = (upDeg * Math.PI) / 180;
+  // forward (-z) is the up bearing, right (+x) a quarter turn clockwise from it
+  const fwd = east * Math.sin(a) + north * Math.cos(a);
+  const right = east * Math.cos(a) - north * Math.sin(a);
+  return [right, -fwd];
+}
+
+export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: Clearing[] = [], sites: SlumpSite[] = []): Plants {
   const t0 = performance.now();
   const g = readGround(hf);
   const { cell } = g;
@@ -455,7 +477,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const clump = fbm(px, pz, 6.5, SEED + 13);
       const cover = 0.92 * st.v * (0.3 + 0.95 * ramp(0.24, 0.62, comm)) * (1 - 0.55 * st.steep) * (0.45 + 1.0 * clump);
       const inland = 1 - st.e;
-      let R = (0.55 + 0.95 * rand() * rand() + 0.45 * inland * rand()) * (1 - 0.18 * st.e);
+      let R = (0.62 + 1.05 * rand() * rand() + 0.55 * inland * rand()) * (1 - 0.18 * st.e);
       const p = Math.min(0.97, (cover * shrubStep * shrubStep) / (Math.PI * R * R * 0.8));
       if (u > p) continue;
       if (!inSlab(px, pz, 0.2)) continue;
@@ -553,7 +575,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
   drapes(g, edge, rand, counts, inSlab);
 
   // ---- the slump at the cliff's foot
-  slumpAt(g, slump, edge, rand, counts, seaLevel, windYaw, inSlab);
+  slumpAt(g, slump, edge, rand, counts, seaLevel, windYaw, inSlab, sites);
 
   return { ground: g, heath: heath.done(), edge: edge.done(), slump: slump.done(), tufts: tufts.done(), counts, ms: performance.now() - t0 };
 }
@@ -635,7 +657,7 @@ function drapes(g: Ground, edge: Records, rand: () => number, counts: Record<str
   }
 }
 
-function slumpAt(g: Ground, slump: Records, edge: Records, rand: () => number, counts: Record<string, number>, seaLevel: number, windYaw: number, inSlab: (x: number, z: number, m: number) => boolean): void {
+function slumpAt(g: Ground, slump: Records, edge: Records, rand: () => number, counts: Record<string, number>, seaLevel: number, windYaw: number, inSlab: (x: number, z: number, m: number) => boolean, sites: SlumpSite[]): void {
   const { hf, cell, top, above, slope } = g;
   const { nx, nz, y } = hf;
   // where the wall above is tall and the ground at its foot is dry and not too steep: the talus and the beach's back
@@ -654,17 +676,21 @@ function slumpAt(g: Ground, slump: Records, edge: Records, rand: () => number, c
       const x = ii * cell - hf.width / 2;
       const z = jj * cell - hf.depth / 2;
       if (!inSlab(x, z, 2)) continue;
-      // patches along the foot: thick in places (the cover's lower right, photographs 10 and 14), none in others
-      const patch = ramp(0.42, 0.66, fbm(x, z, 26, SEED + 61)) * (0.55 + 0.45 * fbm(x, z, 7, SEED + 62));
+      // patches along the foot: thick in places (photographs 10 and 14), none in others, and thickest where his
+      // cover has it
+      let site = 0;
+      for (const st of sites) site = Math.max(site, 1 - ramp(st.radius * 0.6, st.radius, Math.hypot(x - st.x, z - st.z)));
+      const patch = Math.max(ramp(0.42, 0.66, fbm(x, z, 26, SEED + 61)) * (0.55 + 0.45 * fbm(x, z, 7, SEED + 62)), site * (0.85 + 0.15 * fbm(x, z, 5, SEED + 63)));
       // nearer the wall, thicker: the share of the 6 m window that is wall above this ground
       const close = ramp(14, 30, wall);
       if (rand() > patch * (0.35 + 0.65 * close)) continue;
-      const R = 0.7 + 1.3 * rand() * (0.5 + 0.5 * close);
-      const H = R * (0.9 + 0.8 * rand()) * (0.7 + 0.6 * close);
+      const R = (0.7 + 1.3 * rand() * (0.5 + 0.5 * close)) * (1 + 0.6 * site);
+      // rounded, about as tall as wide: a talus of thicket, not a stand of spires
+      const H = Math.min(4.5, R * (0.7 + 0.45 * rand()) * (0.8 + 0.35 * close));
       addShrub(slump, x, z, R, H, KIND.SLUMP, windYaw, hf.heightAt, rand);
       counts.slump++;
       // where it is thickest, the green climbs the wall behind it as a curtain (the cover's lower right)
-      if (patch > 0.62 && close > 0.6 && rand() < 0.35) {
+      if ((patch > 0.62 && close > 0.6 && rand() < 0.35) || (site > 0.3 && rand() < 0.6)) {
         // the wall's direction: up the steepest rise
         const gx = hf.heightAt(x + 1.5, z) - hf.heightAt(x - 1.5, z);
         const gz = hf.heightAt(x, z + 1.5) - hf.heightAt(x, z - 1.5);
@@ -680,13 +706,15 @@ function slumpAt(g: Ground, slump: Records, edge: Records, rand: () => number, c
           if (hf.heightAt(x + ix * s, z + iz * s) > h + 2) { wx = x + ix * (s - 0.3); wz = z + iz * (s - 0.3); hit = true; break; }
         }
         if (!hit) continue;
-        const tall = 3 + 7 * rand() * close;
+        // its top a slow wave along the wall, so the curtain is one mantle with a ragged upper edge, not columns
+        const wave = fbm(wx, wz, 9, SEED + 64);
+        const tall = (2 + 6 * wave * close) * (1 + 0.8 * site);
         const yaw = (Math.atan2(-iz, -ix) + 6.283) % 6.283;
-        const n = Math.max(2, Math.round(tall / 1.1));
+        const n = Math.max(1, Math.round(tall / 0.9));
         const kt = rand();
         for (let q = 0; q < n; q++) {
           const t = (q + 0.5) / n;
-          edge.push(wx - ix * 0.35, h + 0.5 + t * tall, wz - iz * 0.35, yaw + 8 * KIND.SLUMP, 0.45 + 0.2 * rand(), (0.9 + 0.8 * rand()) * (1 - 0.45 * t), 0.75 + 0.3 * rand(), plantColour(KIND.SLUMP, kt, rand() * 2 - 1));
+          edge.push(wx - ix * 0.45, h + 0.6 + t * tall, wz - iz * 0.45, yaw + 8 * KIND.SLUMP, 0.55 + 0.25 * rand(), (1.5 + 1.1 * rand()) * (1 - 0.35 * t), 0.85 + 0.35 * rand(), plantColour(KIND.SLUMP, kt, rand() * 2 - 1));
         }
         counts.curtain++;
       }

@@ -21,7 +21,7 @@ import type { IslandContext } from '../types';
 import { makeUniforms, releaseNoise } from './heath/common';
 import { drawAtlas } from './heath/atlas';
 import { buildCanopy } from './heath/canopy';
-import { KIND, LOBE, Records, TUFT, addShrub, grow, plantColour, type Clearing, type Lobes } from './heath/field';
+import { KIND, LOBE, Records, SLUMP_SITES, TUFT, addShrub, grow, plantColour, siteToWorld, type Clearing, type Lobes, type SlumpSite } from './heath/field';
 import { simpleLobes, sprigLobes } from './heath/lobes';
 import { Cells, Watch, gather } from './heath/stream';
 import { tuftLayer } from './heath/tussock';
@@ -120,7 +120,14 @@ export async function build(ctx: IslandContext): Promise<void> {
     const fl = Math.hypot(fx, fz) || 1;
     clearings.push({ x: px, z: pz, radius: 2.5, facing: [fx / fl, fz / fl], reach: 16, half: 0.55 });
   }
-  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings);
+  const meta = ctx.def.heights?.meta;
+  const sites: SlumpSite[] = meta?.centre
+    ? SLUMP_SITES.map((s) => {
+        const [x, z] = siteToWorld(meta.centre!, meta.up_bearing_deg ?? 0, s.lat, s.lon);
+        return { x, z, radius: s.radius };
+      })
+    : [];
+  const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites);
   const U = makeUniforms(windTo, WIND_SPEED);
   const canopy = buildCanopy(ctx, plants, U, windTo);
 
@@ -143,14 +150,28 @@ export async function build(ctx: IslandContext): Promise<void> {
   const tuftLite = tuftLayer(U, 8192, true, 'australia heath tussocks (few blades)');
   const tuftFull = tuftLayer(U, 2048, false, 'australia heath tussocks');
   // the cliff's: drapes, the slump and its curtain, and anyone's clumps: simple at every distance, sprigs near
-  const cliffSimple = simpleLobes(U, atlas, 1024, false, 'australia heath cliff lobes');
-  const cliffSprigs = sprigLobes(U, atlas, 1024, 'australia heath cliff sprigs');
-  const cliffTuftLite = tuftLayer(U, 256, true, 'australia heath cliff tussocks (few blades)');
-  const cliffTuftFull = tuftLayer(U, 256, false, 'australia heath cliff tussocks');
+  // (these take the island's shadow: the slump stands in the cliff's shade at his minute)
+  const cliffSimple = simpleLobes(U, atlas, 1024, false, 'australia heath cliff lobes', true);
+  const cliffSprigs = sprigLobes(U, atlas, 1024, 'australia heath cliff sprigs', true);
+  const cliffTuftLite = tuftLayer(U, 256, true, 'australia heath cliff tussocks (few blades)', true);
+  const cliffTuftFull = tuftLayer(U, 256, false, 'australia heath cliff tussocks', true);
   for (const mesh of [heathSimple, heathSprigs, cliffSimple, cliffSprigs].flatMap((l) => l.meshes).concat([tuftLite, tuftFull, cliffTuftLite, cliffTuftFull].map((l) => l.mesh))) {
     mesh.renderOrder = ctx.order.ground;
     group.add(mesh);
   }
+  // (lab: ?heathOff=cores,clusters,sprigs,lite,tufts,canopy,cliff hides those draws, for finding what costs what)
+  const off = new Set((ctx.query.get('heathOff') ?? '').split(',').filter(Boolean));
+  const hide = (meshes: { visible: boolean; onBeforeRender?: unknown }[], key: string) => {
+    if (!off.has(key)) return;
+    for (const m of meshes) Object.defineProperty(m, 'visible', { get: () => false, set: () => {} });
+  };
+  hide([heathSimple.meshes[0]], 'cores');
+  hide([heathSimple.meshes[1]], 'clusters');
+  hide(heathSprigs.meshes, 'sprigs');
+  hide([tuftLite.mesh], 'lite');
+  hide([tuftFull.mesh], 'tufts');
+  hide([canopy.mesh], 'canopy');
+  hide([...cliffSimple.meshes, ...cliffSprigs.meshes, cliffTuftLite.mesh, cliffTuftFull.mesh], 'cliff');
   const store = storeOf(ctx);
   let cliffCells: Cells;
   let cliffTuftCells: Cells;
@@ -210,8 +231,8 @@ export async function build(ctx: IslandContext): Promise<void> {
   const tierHook = (tier: number) => {
     const k = tier >= 3 ? 0.5 : tier >= 2 ? 0.7 : 1;
     if (mode !== 'near') {
-      U.near.value = 26 * k;
-      U.far.value = 210 * k;
+      U.near.value = 22 * k;
+      U.far.value = 180 * k;
     }
     U.sway.value = tier >= 4 ? 0 : 1;
     watch.force = true;

@@ -17,10 +17,10 @@ import { attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, distanc
 import { TUFT_FAR, dither, farShare, nearShare, placeHash, unpackColour, windPush, yawKind, type HeathUniforms, type N } from './common';
 import { TUFT } from './field';
 
-export const BLADES = 150;
+export const BLADES = 120;
 /** blades the middle distance keeps */
 export const LITE = 14;
-const SEGMENTS = 5;
+const SEGMENTS = 4;
 
 function bladeGeometry(): BufferGeometry {
   const rows = SEGMENTS + 1;
@@ -75,7 +75,7 @@ export interface TuftLayer {
 }
 
 function material(U: HeathUniforms, lite: boolean, name: string): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.75, side: DoubleSide });
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8, side: DoubleSide });
   m.name = name;
   const iA: N = attribute('iA', 'vec4');
   const iB: N = attribute('iB', 'vec4');
@@ -140,7 +140,7 @@ function material(U: HeathUniforms, lite: boolean, name: string): MeshStandardNo
   return m;
 }
 
-export function tuftLayer(U: HeathUniforms, capacity: number, lite: boolean, name: string): TuftLayer {
+export function tuftLayer(U: HeathUniforms, capacity: number, lite: boolean, name: string, shadowed = false): TuftLayer {
   const base = bladeGeometry();
   const make = (cap: number) => {
     const geo = new InstancedBufferGeometry();
@@ -159,7 +159,7 @@ export function tuftLayer(U: HeathUniforms, capacity: number, lite: boolean, nam
   const mesh = new Mesh(geo, material(U, lite, name));
   mesh.name = name;
   mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
+  mesh.receiveShadow = shadowed;
   mesh.castShadow = false;
   mesh.visible = false;
   const L: TuftLayer = {

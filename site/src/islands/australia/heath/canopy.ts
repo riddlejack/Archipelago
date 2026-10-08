@@ -26,7 +26,7 @@ import {
   UnsignedByteType,
   ClampToEdgeWrapping,
 } from 'three/webgpu';
-import { attribute, cameraPosition, cameraViewMatrix, distance, float, max, mix, normalize, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cameraViewMatrix, distance, float, fwidth, length, max, mix, normalize, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import type { IslandContext } from '../../types';
 import { TUFT_FAR, dither, farShare, noiseTexture, type HeathUniforms, type N } from './common';
 import { LOBE, TUFT, type Plants } from './field';
@@ -147,7 +147,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
     albedo[k * 4] = r;
     albedo[k * 4 + 1] = g;
     albedo[k * 4 + 2] = b;
-    const ao = 1 - 0.75 * Math.min(1, Math.max(0, (Hmax[k] - H[k]) / 0.9));
+    const ao = 1 - 0.8 * Math.min(1, Math.max(0, (Hmax[k] - H[k]) / 0.8));
     albedo[k * 4 + 3] = Math.round(Math.max(0, H[k]) > 0 ? ao * 255 : 255);
     halfH[k * 2] = DataUtils.toHalfFloat(H[k]);
     halfH[k * 2 + 1] = DataUtils.toHalfFloat(K[k]);
@@ -255,7 +255,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
 
   // ---- the visible sheet's material
   const noise = noiseTexture();
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.84 });
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.88 });
   m.name = 'australia heath canopy';
   const span = vec2(nx * RES, nz * RES);
   const uvAt = (xz: N): N => xz.sub(vec2(x0 - RES / 2, z0 - RES / 2)).div(span);
@@ -268,23 +268,31 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   const dHx: N = texture(hTex, uv.add(ex)).r.sub(texture(hTex, uv.sub(ex)).r).div(2 * RES);
   const dHz: N = texture(hTex, uv.add(ez)).r.sub(texture(hTex, uv.sub(ez)).r).div(2 * RES);
   const g: N = normalize(attribute('gn', 'vec3'));
+  // leaf clusters (about 14 cm) and lumps (about 45 cm), each fading out as it falls under a couple of pixels, so
+  // far off the sheet is the plants' own masses and their light and shade, not a speckle
+  const foot: N = length(fwidth(xz));
+  const fineOn: N = float(1).sub(smoothstep(0.03, 0.09, foot));
+  const lumpOn: N = float(1).sub(smoothstep(0.1, 0.3, foot));
   const fine: N = texture(noise, xz.div(1.1)).toVar();
   const lump: N = texture(noise, xz.div(3.7)).toVar();
-  const leafy: N = fine.r.mul(0.6).add(fine.g.mul(0.4)).toVar();
+  const leafy: N = mix(float(0.5), fine.r.mul(0.6).add(fine.g.mul(0.4)), fineOn).toVar();
+  const lumpR: N = mix(float(0.5), lump.r, lumpOn);
   // the outline: the canopy's own edge, made ragged by the leaves
-  const cover: N = smoothstep(0.02, 0.09, h.add(leafy.sub(0.5).mul(0.12)).add(lump.r.sub(0.5).mul(0.05)));
+  const cover: N = smoothstep(0.02, 0.09, h.add(leafy.sub(0.5).mul(0.12)).add(lumpR.sub(0.5).mul(0.05)));
   const d: N = distance(cameraPosition, positionWorld);
   m.opacityNode = cover.mul(step(dither(), farShare(U, d, hk.g)));
   m.alphaTest = 0.5;
   // the surface's slope: the ground's and the canopy's, and the leaves' clusters as bumps
   const gx = g.x.negate().div(max(g.y, 0.2));
   const gz = g.z.negate().div(max(g.y, 0.2));
-  const bump = vec3(fine.g.sub(0.5), 0, fine.b.sub(0.5)).mul(1.4).add(vec3(lump.g.sub(0.5), 0, lump.b.sub(0.5)).mul(0.5));
-  const nW = normalize(vec3(gx.add(dHx).negate(), 1, gz.add(dHz).negate()).add(bump));
+  const bump = vec3(fine.g.sub(0.5), 0, fine.b.sub(0.5)).mul(1.4).mul(fineOn).add(vec3(lump.g.sub(0.5), 0, lump.b.sub(0.5)).mul(0.5).mul(lumpOn));
+  const nW: N = normalize(vec3(gx.add(dHx).negate(), 1, gz.add(dHz).negate()).add(bump)).toVar();
   m.normalNode = (cameraViewMatrix as N).transformDirection(nW);
   const a: N = texture(aTex, uv).toVar();
-  const crevice = mix(float(0.62), float(1.08), leafy);
-  m.colorNode = a.rgb.mul(crevice).mul(mix(0.9, 1.1, lump.r));
+  const crevice = mix(float(0.66), float(1.1), leafy);
+  // the tops carry the season's new growth, a little yellower (the cover's lit tops), as the lobes' do
+  const tops: N = smoothstep(0.55, 0.95, nW.y).mul(smoothstep(0.12, 0.5, h));
+  m.colorNode = a.rgb.mul(crevice).mul(mix(0.9, 1.1, lumpR)).mul(mix(vec3(1), vec3(1.12, 1.1, 0.92), tops));
   m.aoNode = a.a.mul(mix(0.75, 1, leafy));
   const mesh = new Mesh(geo, m);
   mesh.name = 'australia heath canopy';
