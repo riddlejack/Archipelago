@@ -1,10 +1,15 @@
 // Wyoming island, the flat cut (?cut=flat): the museum diorama.
 //
-// A FLAT SLAB of the valley's sage flat at the ranch gate, at true scale: 150 m across (north to south) and 200 m
+// A FLAT SLAB of the valley's sage flat at the ranch gate, at true scale: 90 m across (north to south) and 120 m
 // deep (east to west), the gate photograph's eye (the phone's GPS fix, on the ranch road) at its centre. On it:
-// the highway the map gives (WorldCover's built strip, 50 m east of the gate), the ranch road and the log gate his
-// frame gives (wyoming-20250808-002: placed from that frame's solved lens, see GATE below), the sage as the built
-// leaf geometry (sage/), dry grass between. Its cut faces are soil over the valley's outwash gravel.
+// the highway the map gives (WorldCover's built strip, 50 m east of the gate: it crosses the slab's near corner),
+// the ranch road and the log gate his frame gives (wyoming-20250808-002: placed from that frame's solved lens, see
+// GATE below), the sage as the built leaf geometry (sage/), dry grass between. Its cut faces are soil over the
+// valley's outwash gravel.
+// CUT TIGHT (ISLANDS.md section 9: size the slab so its signature is large): the sage is a metre tall, and a slab
+// seen whole in a window 4000 px wide gives a bush 30 px on 120 m and 18 px on 200 m. The wider cut is a second
+// address, ?cut=flat&slab=wide (150 x 200 m: the highway then lies right across it); any other by &west= &east=
+// &south= &north=. The backdrop's proportions and the first view follow the slab's size.
 //
 // THE BACKDROP. At the slab's far (west) edge the Teton range stands as a relief wall, as a natural-history diorama
 // has it. Built on the CPU at load from the same sheets the other cuts draw: for each of `cols` bearings from the
@@ -12,12 +17,12 @@
 // sample kept, refraction's lift included as the ground's own vertex stage has it; `rows` vertices are then laid
 // from the wall's foot to that bearing's skyline, each where its own elevation angle first meets ground. A vertex
 // is drawn ON ITS OWN LINE OF SIGHT from the eye, pulled in to the wall: so from the eye every direction is true
-// (the skyline at its true elevation angle: 5.4 degrees at the Grand, which is 9.5 m of wall 100 m off), and from
+// (the skyline at its true elevation angle: 5.5 degrees at the Grand, which is 5.7 m of wall 60 m off), and from
 // anywhere else it is plainly a backdrop. Depth is what is compressed: the wall's face stands `depth` metres
 // proud of its back for ground nearer than the range's foot (real east `front`) and falls back to nothing by the
-// far side of the crest (`back`), so nearer peaks stand in front of farther ones (a relief, a few metres deep);
-// the wall is `base` thick behind that at its middle and `curve` thicker at its ends (shallowly curved toward
-// the eye). Its back is a plain panel flush with the slab's back face, its top a chamfer that falls away behind the
+// far side of the crest (`back`), so nearer peaks stand in front of farther ones (a relief, 3 m deep on the
+// 120 m slab); the wall is `base` thick behind that at its middle and `curve` thicker at its ends (shallowly
+// curved toward the eye). Its back is a plain panel flush with the slab's back face, its top a chamfer that falls away behind the
 // skyline (never seen from in front below 45 degrees), its two ends cut along the line of sight.
 // Each vertex carries the REAL place it shows, and the face is painted by the ground's own fragment stage
 // (ground.ts surfaceColour) at that place: the snow, the glaciers, the rock, the baked shadow of 3:44 pm and the
@@ -26,7 +31,7 @@
 // No apron, no bowl: nothing between the slab's sage and the wall. The valley floor between the gate and the
 // range's foot is the wall's lowest metre and a half (it is seen edge on).
 //
-// FRAME TIME. The ground is one mesh of 30,000 vertices. The backdrop's lattice is made once; in the orbit its paint
+// FRAME TIME. The ground is one mesh of 11,000 vertices. The backdrop's lattice is made once; in the orbit its paint
 // is BAKED: the ground's fragment stage (forty lookups, the air, ten shafts) is run over the lattice's own
 // (column, row) plane into a 4096 x 512 picture, at mount and again every ten seconds of island time (the hour's
 // cloud drifts 30 m in that: a hundredth of a pixel of the wall), and the wall's face reads that picture. Drawn
@@ -77,16 +82,17 @@ import { GATE_FALLBACK, axes, downVantage, poseFor, poseVantage, readPoses, type
 const { abs, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, normalize, positionLocal, smoothstep, step, texture, uv, vec2, vec3 } = TSL as any;
 type N = any;
 
-/** The slab, metres from the gate: 150 across, 200 deep, the gate photograph's eye at its centre. */
-export const FLAT_SLAB: Rect = { west: -100, east: 100, south: -75, north: 75 };
+/** The slab, metres from the gate: 90 across, 120 deep, the gate photograph's eye at its centre; and the wider cut (?slab=wide). */
+export const FLAT_SLAB: Rect = { west: -60, east: 60, south: -45, north: 45 };
+export const FLAT_WIDE: Rect = { west: -100, east: 100, south: -75, north: 75 };
 
 /** The backdrop (the head of this file). */
 export interface BackdropSpec {
   cols: number;
   rows: number;
-  /** Metres the relief stands proud of the wall's own body, at most. */
+  /** Metres the relief stands proud of the wall's own body, at most (as given here: on the wide cut; they follow the slab's size). */
   depth: number;
-  /** The wall's body behind the relief: metres at its middle, and how much more at its ends. */
+  /** The wall's body behind the relief: metres at its middle, and how much more at its ends (likewise). */
   base: number;
   curve: number;
   /** Real east where the relief starts to fall back (the range's foot) and where it has fallen back whole (behind the crest). */
@@ -669,6 +675,7 @@ class Bake {
     }
     this.geometry.setAttribute('position', new BufferAttribute(flat, 3));
     this.geometry.setAttribute('real', face.getAttribute('real'));
+    this.geometry.setAttribute('lat', lat);
     this.geometry.setIndex(face.getIndex());
     this.material.name = 'wyoming flat backdrop bake';
     this.material.colorNode = paint;
@@ -685,8 +692,9 @@ class Bake {
   }
   dispose(): void {
     this.target.dispose();
-    // (the `real` attribute and the index are the face's own: the engine's sweep takes them with the face)
+    // (the `real` and `lat` attributes and the index are the face's own: the engine's sweep takes them with the face)
     this.geometry.deleteAttribute('real');
+    this.geometry.deleteAttribute('lat');
     this.geometry.setIndex(null);
     this.geometry.dispose();
     this.material.dispose();
@@ -879,7 +887,12 @@ function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((camera: P
 // ---------------------------------------------------------------------------------------------------------
 // the island
 
-/** The first view and the orbit's limits (degrees, metres; the target in world metres: north, up, east of the slab's centre). */
+/**
+ * The first view and the orbit's limits (degrees, metres; the target in world metres: north, up, east of the slab's
+ * centre), the distances as on the wide cut. A long lens (22 degrees): the far edge and the range on it are then
+ * seven tenths the near edge's size, not half. Nearer than `minDistance` the middle distance's brush thins to
+ * spikes inside its triangle budget; lower than 4 degrees the camera is under the sage's tops.
+ */
 const VIEW = { fov: 22, azimuth: -22, elevation: 7, distance: 390, minElevation: 4, maxElevation: 60, minDistance: 230, maxDistance: 760, target: [0, 1, -12] as [number, number, number], sagePx: 1.5, grassPx: 16, sageTris: 400_000 };
 
 export interface FlatDeps {
@@ -902,24 +915,27 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
   const poses = deps.poses ? readPoses(deps.poses) : {};
   const gate: Pose = poseFor('gate', poses) ?? GATE_FALLBACK;
 
-  const rect: Rect = { west: num('west', FLAT_SLAB.west), east: num('east', FLAT_SLAB.east), south: num('south', FLAT_SLAB.south), north: num('north', FLAT_SLAB.north) };
+  const slab0 = q.get('slab') === 'wide' ? FLAT_WIDE : FLAT_SLAB;
+  const rect: Rect = { west: num('west', slab0.west), east: num('east', slab0.east), south: num('south', slab0.south), north: num('north', slab0.north) };
   // the eye the backdrop is true from: the gate photograph's, which is also the slab's centre unless the address moves an edge
   const eye: [number, number, number] = [gate.east, gate.north, (gate.up ?? gate.eye) as number];
   const cut = trueCut(rect, eye);
   const posed = view !== 'orbit' && view !== 'down';
+  // (the first view's distances and the backdrop's own depths are given for the wide cut, 150 x 200 m: a slab of another size keeps their proportions)
+  const size = Math.max(cut.width / (FLAT_WIDE.north - FLAT_WIDE.south), cut.depth / (FLAT_WIDE.east - FLAT_WIDE.west));
   const spec: BackdropSpec = {
     ...BACKDROP,
     cols: num('cols', posed ? 5120 : BACKDROP.cols),
     rows: num('rows', posed ? 224 : BACKDROP.rows),
     canopy: num('canopy', BACKDROP.canopy),
-    depth: num('relief', BACKDROP.depth),
-    base: num('wall', BACKDROP.base),
-    curve: num('curve', BACKDROP.curve),
+    depth: num('relief', BACKDROP.depth * size),
+    base: num('wall', BACKDROP.base * size),
+    curve: num('curve', BACKDROP.curve * size),
   };
   const rays = q.get('sky') !== 'plain' && !debug;
   const AIR0 = rays ? AIR_RAYS : AIR;
   const air: AirParams = { ...AIR0, H: num('H', AIR0.H), mie: AIR0.mie * num('haze', 1), gain: AIR0.gain * num('gain', 1) };
-  const baseDepth = num('thick', 9);
+  const baseDepth = num('thick', Math.max(4, 9 * size));
 
   let terrain: Terrain | null = null;
   let tex: GroundTextures | null = null;
@@ -946,14 +962,14 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       fov: num('fov', VIEW.fov),
       azimuth: num('az', VIEW.azimuth),
       elevation: num('el', VIEW.elevation),
-      distance: num('dist', VIEW.distance),
+      distance: num('dist', VIEW.distance * size),
       minElevation: VIEW.minElevation,
       maxElevation: VIEW.maxElevation,
-      minDistance: VIEW.minDistance,
-      maxDistance: VIEW.maxDistance,
+      minDistance: VIEW.minDistance * size,
+      maxDistance: VIEW.maxDistance * size,
       driftPeriod: frozen === null ? 300 : 0,
       near: 0.3,
-      target: [num('tn', VIEW.target[0]), num('tu', VIEW.target[1]), num('te', VIEW.target[2])],
+      target: [num('tn', VIEW.target[0]), num('tu', VIEW.target[1]), num('te', VIEW.target[2] * size)],
     },
     // (the gate's posts and the wall stand up to 12 m over the ground: the shadow map takes them in)
     slab: {
@@ -1056,14 +1072,26 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       // ---- the backdrop's face, painted by the ground's own fragment stage at each vertex's real place
       const faceM = new MeshBasicNodeMaterial();
       faceM.name = 'wyoming flat backdrop';
-      const paint = surfaceColour(textures, Ub, theAir, debug, attribute('real', 'vec3').toVarying('wyReal'));
+      const realP = attribute('real', 'vec3').toVarying('wyReal');
+      let paint: N = surfaceColour(textures, Ub, theAir, debug, realP);
+      const latP = attribute('lat', 'vec2').toVarying('wyLat');
+      if (q.get('brush') !== '0' && !debug) {
+        // THE BRUSH AT THE WALL'S FOOT, PAINTED. The wall's lowest metre and a half is the valley floor beyond the
+        // slab seen edge on: the sheets' paint there is one flat tone, where the eye sees the flat's own brush
+        // standing row behind row. So the ground within half a kilometre of the eye is broken into crowns and the
+        // dark between them, laid in the wall's own plane (a crown well under a metre across and a third of one high
+        // on the wall): a backdrop painter's brush, DRAWN, where the slab's sage meets the wall.
+        const near = float(1).sub(smoothstep(110, 520, length(realP.xy.sub(vec2(eye[0], eye[1])))));
+        const at = vec2(latP.x.mul(cut.width / 7.5), latP.y.mul(Math.max(3, B.top) / 2.6));
+        const crowns = smoothstep(0.43, 0.57, texture(textures.noise, at).r.mul(0.55).add(texture(textures.noise, at.mul(2.3).add(vec2(0.37, 0.61))).g.mul(0.45)));
+        paint = paint.mul(mix(vec3(1, 1, 1), mix(vec3(0.5, 0.51, 0.49), vec3(1.1, 1.12, 0.98), crowns), near));
+      }
       // (the head of this file, FRAME TIME: baked in the orbit, direct behind a posed camera; ?bake=0|1 says otherwise)
       if (q.has('bake') ? q.get('bake') !== '0' : !posed) {
         const made = (bake = new Bake(B.face, paint, num('bakeW', 4096), num('bakeH', 512)));
         ctx.onDispose(() => made.dispose());
         // (a picture drawn into a target is read back top row first, on both backends: seen, WebGPU and WebGL2)
-        const at = attribute('lat', 'vec2').toVarying('wyLat');
-        faceM.colorNode = texture(made.target.texture, vec2(at.x, float(1).sub(at.y))).rgb;
+        faceM.colorNode = texture(made.target.texture, vec2(latP.x, float(1).sub(latP.y))).rgb;
       } else faceM.colorNode = paint;
       const face = new Mesh(B.face, faceM);
       face.name = 'wyoming flat backdrop';
@@ -1170,7 +1198,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
           look: sageArg === 'a' ? 'a' : 'b',
           wind: { speed: wind.speed_ms, fromDeg: wind.from_deg },
           sun: toSun,
-          bounds: [rect.west + 4, rect.south + 0.8, rect.east - 0.8, rect.north - 0.8],
+          bounds: [rect.west + 1, rect.south + 0.8, rect.east - 0.8, rect.north - 0.8],
           minPx: sagePx,
           grassPx: posed || q.has('sagePx') ? undefined : VIEW.grassPx,
           // (a leaf triangle costs the first view about 1.2 ms a hundred thousand; under about 300,000 the bushes thin to spikes)
@@ -1186,9 +1214,9 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         // the first view's budget out to the farthest zoom; a camera that comes in has more plants large in its window, and is
         // given up to 1.6 times it by the nearest distance (the middle distance thins to spikes otherwise; the frame then costs more than the first view's)
         const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
-        const about = new Vector3(...VIEW.target);
+        const about = new Vector3(VIEW.target[0], VIEW.target[1], VIEW.target[2] * size);
         const eyeAt = new Vector3();
-        const budgetFor = posed || q.has('sageTris') ? null : (c: PerspectiveCamera): number => tris * (1 + 0.6 * smooth01((VIEW.distance - eyeAt.setFromMatrixPosition(c.matrixWorld).distanceTo(about)) / (VIEW.distance - VIEW.minDistance)));
+        const budgetFor = posed || q.has('sageTris') ? null : (c: PerspectiveCamera): number => tris * (1 + 0.6 * smooth01((VIEW.distance * size - eyeAt.setFromMatrixPosition(c.matrixWorld).distanceTo(about)) / ((VIEW.distance - VIEW.minDistance) * size)));
         drive = driveSage(sage, camera, budgetFor);
         const s = sage;
         ctx.onDispose(() => {
