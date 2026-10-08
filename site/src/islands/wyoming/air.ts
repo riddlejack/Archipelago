@@ -186,3 +186,12 @@ export function makeAir(U: AirUniforms, p: AirParams = AIR): Air {
   const self: Air = { params: p, betaR, betaM, H, gain, ambient, zenith, tint, anisotropy, clear, airlight, apply, sky, deck: () => vec4(0, 0, 0, 1), fill: uniform(1), shafts: null };
   return self;
 }
+
+/**
+ * The air the far world is seen through at 4:41 pm (far.ts): the range from the sage flat as his frames 010 and 011
+ * show it, grey-blue rock in haze, not cyan. Set on five patches of each from their solved eyes at their own focal
+ * (the numbers are in the log, October 8, E2).
+ */
+// 010 mean CIE76 11.7 as shot, 5.8 with the photograph at one exposure (x0.69: 010 is 0.65 EV brighter than 011 on
+// the same faces); 011 5.7 as shot, 5.6 at one exposure. The probe's air (AIR_RAYS): 12.0 and 7.8, cyan.
+export const AIR_FAR: AirParams = { ...AIR_RAYS, rayleigh: [3.0e-6, 13.0e-6, 40.0e-6], mie: 8.0e-6, gain: 0.25, tint: [0.65, 0.95, 1.5] };

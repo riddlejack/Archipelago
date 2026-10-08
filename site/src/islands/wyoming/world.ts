@@ -45,7 +45,7 @@ import { Group, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext } from '../types';
 import record from './data/record.json';
-import type { AirParams } from './air';
+import { AIR_FAR, type AirParams } from './air';
 import { FAR, makeFar, type FarSpec, type Floor } from './far';
 export type { Floor };
 import type { Clouds } from './clouds';
@@ -77,6 +77,8 @@ export interface WorldSpec {
   posedFov: number;
   /** &farMat=far|full|mask|albedo (far.ts). */
   material: FarSpec['material'];
+  /** The far world's air (air.ts AIR_FAR), with the address's changes for calibrating: &ftint=r,g,b &fray=r,g,b (per Mm) &fmie= &fgain= &fanis= &fH= &fclear= */
+  air: AirParams;
 }
 
 export interface LensSpec {
@@ -91,6 +93,16 @@ export interface LensSpec {
   /** The rule holds up to `upTo` degrees of elevation and is gone by `off`. */
   upTo: number;
   off: number;
+}
+
+function farAir(q: URLSearchParams): AirParams {
+  const v3 = (k: string, d: [number, number, number], scale = 1): [number, number, number] => {
+    const a = (q.get(k) ?? '').split(',').map(Number);
+    return a.length === 3 && a.every(Number.isFinite) ? [a[0] * scale, a[1] * scale, a[2] * scale] : d;
+  };
+  const n = (k: string, d: number, scale = 1): number => (q.get(k) !== null && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) * scale : d);
+  const A = AIR_FAR;
+  return { ...A, tint: v3('ftint', A.tint), rayleigh: v3('fray', A.rayleigh, 1e-6), mie: n('fmie', A.mie, 1e-6), gain: n('fgain', A.gain), anisotropy: n('fanis', A.anisotropy), H: n('fH', A.H), clear: n('fclear', A.clear) };
 }
 
 /** ?world= on the flat cut, or null (the default: no world, the backdrop). */
@@ -126,6 +138,7 @@ export function readWorld(q: URLSearchParams): WorldSpec | null {
             off: num('off', 36),
           },
     posedFov: num('vfov', 24),
+    air: farAir(q),
   };
 }
 
@@ -170,7 +183,7 @@ export function makeRing(o: RingOptions): WorldRing {
     e0: o.flat.e0,
     n0: o.flat.n0,
     spec: { floor: spec.floor, drop: spec.drop, near: spec.near, far: spec.far, hole: spec.hole, rim: spec.rim, budget: spec.budget, horizon: spec.horizon, material: spec.material },
-    air: o.air,
+    air: spec.air,
     clouds: o.clouds,
     behind: core ? (d: any): any => core.at(TSL.vec3(d.y, d.z, d.x)) : null,
     debug: o.debug,
