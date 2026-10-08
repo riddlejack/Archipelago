@@ -11,7 +11,8 @@
 //
 // The foam (step 3c) is read from the same photograph: behind each broken wave a sheet that has thinned to lace
 // and streaks by the time the next arrives 8.65 s later (so foam lasts 6 s in the surf), pale milky water where
-// it has just gone (143,184,181 as an albedo: greyer than the clear shallows), and sand that stays dark for most of a minute above the swash.
+// it has just gone (150,185,174 as an albedo: a grey-green, where the clear shallows are blue), and sand that
+// stays dark for most of a minute above the swash (def.ts `wetness` carries it some metres further up as damp).
 import type { WaterSpec } from '../types';
 
 export const water: WaterSpec = {
@@ -25,6 +26,6 @@ export const water: WaterSpec = {
     ripple: { slope: 0.135, tiles: [23, 5.3] },
     foaming: { life: [6, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },
     lace: { tiles: [9.7, 2.6, 0.67], warp: 0.7 },
-    milk: 0x8fb8b5,
+    milk: 0x96b9ae,
   },
 };

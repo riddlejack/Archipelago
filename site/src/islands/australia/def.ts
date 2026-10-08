@@ -17,7 +17,7 @@
 //   ?set=a (default)  scanned: the rippled beach from the air, bedded strata on the walls, heath from the air
 //   ?set=b            smoother: a smooth beach, pale worn rock with drawn beds only, a close leafy ground
 import { DataTexture, LinearFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
-import { float, max, smoothstep, texture } from 'three/tsl';
+import { Fn, If, float, length, max, smoothstep, texture } from 'three/tsl';
 import type { GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
 import meta from './heights.json';
 import bin from './heights.bin?url';
@@ -81,7 +81,7 @@ function surface(ctx: IslandContext): GroundSpec {
     tone: 0.07,
     height: [-0.5, 0.15],
     sparkle: 1,
-    wet: { darken: 0.72, roughness: 0.3 },
+    wet: { darken: 0.38, roughness: 0.3 },
     rind: { depth: 1.1, tint: 0xdcc3a2 },
   };
   const rock: GroundLayer = {
@@ -144,10 +144,28 @@ function surface(ctx: IslandContext): GroundSpec {
     wetness: (g) => {
       const sea = ctx.water;
       if (!sea) return smoothstep(-0.6, -0.1, g.height).mul(float(1).sub(smoothstep(0.25, 1.0, g.height.add(g.noise(11).r.sub(0.5).mul(0.5)))));
-      const wet: TslNode = sea.foamAt(g.position.xz).y.toVar();
-      const ragged = g.noise(2.5).r.sub(0.5).mul(0.3).add(g.noise(11).g.sub(0.5).mul(0.45));
-      const edge = wet.mul(float(1).sub(wet)).mul(4);
-      return smoothstep(-0.6, -0.1, g.height).mul(smoothstep(0.1, 0.62, wet.add(ragged.mul(edge))));
+      const xz: TslNode = g.position.xz;
+      const n11: TslNode = g.noise(11).toVar();
+      const n25: TslNode = g.noise(25).toVar();
+      const ragged: TslNode = g.noise(2.5).r.sub(0.5).mul(0.3).add(n11.g.sub(0.5).mul(0.45)).toVar();
+      const down: TslNode = g.normal.xz.div(max(length(g.normal.xz), 1e-3)).toVar();
+      // damp sand: the beach stays dark for some metres above where the swash last reached (the water table
+      // under a beach stands near the top of the swash). Read down the slope at three reaches that noise makes
+      // uneven (the last only half dark), so the band's top is scalloped, fades, and is never a copy of the
+      // swash's own line. Only ground near the sea's level is asked (the field is read by loads, in a branch).
+      return Fn(() => {
+        const out: TslNode = float(0).toVar();
+        If(g.height.lessThan(4).and(g.height.greaterThan(-0.7)), () => {
+          const here: TslNode = sea.foamAt(xz).y;
+          const near: TslNode = sea.foamAt(xz.add(down.mul(n11.r.mul(4).add(2.5)))).y;
+          const far: TslNode = sea.foamAt(xz.add(down.mul(n25.g.mul(7).add(6)))).y;
+          const last: TslNode = sea.foamAt(xz.add(down.mul(n25.r.mul(6).add(10)))).y;
+          const wet: TslNode = max(max(here, near.mul(0.92)), max(far.mul(0.8), last.mul(0.4))).toVar();
+          const edge = wet.mul(float(1).sub(wet)).mul(4);
+          out.assign(smoothstep(-0.6, -0.1, g.height).mul(smoothstep(0.1, 0.62, wet.add(ragged.mul(edge)))));
+        });
+        return out;
+      })();
     },
     depthShade: 0.5,
   };

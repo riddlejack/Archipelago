@@ -19,12 +19,16 @@
 //             carries no weight, so nothing leaks into a wall or out of one)
 //   born      where the solver's breaking measure is high in the cell or beside it (smoothstep(0.12, 0.4, brk),
 //             taken over the cell's eight neighbours with less weight: a front is two or three cells wide);
-//             where fast water runs beside a wall (a dry neighbour whose ground stands over the water);
-//             and at the swash's moving edge (water a few centimetres deep that is moving)
-//   dies      at exp(-dt / life): `life` seconds in the surf, fewer over deep water, and in about a second on
-//             the film of a few centimetres that a spent swash leaves draining off the sand: the foam a tongue
-//             of swash carries up the beach is left at the top of its run and fades there
-//   stranded  a cell the water has left altogether keeps what foam it had where it lies, for `STRAND` seconds
+//             at a wall (a dry neighbour whose ground stands over the water): where fast water runs along it,
+//             and where water strikes it face-on (what comes in through the cell's far face, since the wall's
+//             own face passes nothing);
+//             and at the swash's edge: water a few centimetres deep that is moving, and most of all the cells
+//             at its front (a dry neighbour that is beach, and the cell's velocity toward it)
+//   dies      at exp(-dt / life): `life` seconds in the surf, fewer over deep water, and in a second or two on
+//             the film of a few centimetres while it runs back down the sand; a film that has stopped (the top
+//             of a swash's run) keeps its foam as the sand does
+//   stranded  a cell the water has left altogether keeps what foam it had where it lies, for `STRAND` seconds,
+//             and its offsets as they stood: the surface draws it on the sand (the line a swash leaves)
 // With no forcing and a still sea every source is exactly 0 and the field stays exactly 0.
 //
 // Credits. The scheme of this pass (sources from a bore, an impact and an advancing edge; semi-Lagrangian
@@ -61,15 +65,21 @@ const REST = 6;
 /** Strain (the offset's change a metre) the pattern may hold freely, and how hard more than that is let go
  *  (a second, for each unit of excess squared): a shear of 1 a second settles at a strain of about 0.6. */
 const STRAIN: [number, number] = [0.3, 10];
-/** Seconds foam lasts on sand the water has left. */
-const STRAND = 2;
+/** Seconds foam lasts on sand the water has left, and on a film that has stopped running. */
+const STRAND = 4.5;
 /** Water thinner than the first of these is a film draining off the sand; by the second it is the sea. Metres. */
 const FILM: [number, number] = [0.03, 0.1];
 /** The breaking measure a front foams between. The measure is about a bore's height over twice the depth: the
  *  reference's header gives 0.06 to 0.25, which in a metre of water is every ripple; these keep it to bores. */
 const BREAK: [number, number] = [0.12, 0.4];
-/** Seconds foam lasts on that film. */
-const FILM_LIFE = 1.2;
+/** Seconds foam lasts on that film while it runs (the backwash), and the speeds between which a film counts
+ *  as stopped (foam lies on it as on the sand) and as running, m/s. */
+const FILM_LIFE = 1.5;
+const FILM_RUN: [number, number] = [0.12, 0.55];
+/** Ground that stands less than this over the water beside it is a beach the water can run up; more than the
+ *  pair below is a wall. Metres. */
+const BEACH = 0.22;
+const WALL: [number, number] = [0.25, 0.6];
 /** The lace's noise: texels a side. */
 export const LACE = 256;
 
@@ -143,7 +153,8 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     }
     const hC: TslNode = eta[4].sub(zb[4]).toVar();
     const own: TslNode = P.load(ij).toVar();
-    const out: TslNode = vec4(own.x.mul(U.keepStrand), own.y.mul(U.keepWet), own.zw.mul(U.keepRest)).toVar();
+    // (a drained cell's pattern belongs to the sand now: it stays where it lies)
+    const out: TslNode = vec4(own.x.mul(U.keepStrand), own.y.mul(U.keepWet), own.zw).toVar();
 
     If(hC.greaterThan(H_WET), () => {
       // the cell's own velocity: the mean of its two faces each way (no flow through the slab's edge)
@@ -189,23 +200,36 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
         const wetK = select(eta[k].sub(zb[k]).greaterThan(H_WET), F(share[k]), F(0));
         bore = max(bore, smoothstep(BREAK[0], BREAK[1], brk[k]).mul(wetK));
       }
-      // a wall beside the cell: a dry neighbour whose ground stands over this water
+      // a dry neighbour is a wall where its ground stands over this water, and a beach where it hardly does.
+      // Water struck against a wall: what comes in through the cell's opposite face (the wall's own face
+      // passes nothing, so the cell's own speed is only what runs along it). Water running up a beach: the
+      // cell's velocity toward the dry sand.
+      const into = [Vc.y.negate(), Vc.x.negate(), uW, vN]; // toward the wall at north, west, east, south: in through the far face
+      const toward = [vel.y.negate(), vel.x.negate(), vel.x, vel.y];
       let wall: TslNode = F(0);
-      for (const k of [1, 3, 5, 7]) {
+      let strike: TslNode = F(0);
+      let advance: TslNode = F(0);
+      [1, 3, 5, 7].forEach((k, n) => {
         const dry = eta[k].sub(zb[k]).lessThanEqual(H_WET);
-        wall = max(wall, select(dry, smoothstep(0.25, 0.6, zb[k].sub(eta[4])), F(0)));
-      }
+        const over: TslNode = zb[k].sub(eta[4]);
+        const isWall: TslNode = select(dry, smoothstep(WALL[0], WALL[1], over), F(0)).toVar();
+        wall = max(wall, isWall);
+        strike = max(strike, isWall.mul(smoothstep(0.12, 0.8, into[n])));
+        advance = max(advance, select(dry, F(1).sub(smoothstep(BEACH * 0.5, BEACH, over)), F(0)).mul(smoothstep(0.08, 0.5, toward[n])));
+      });
       const wallV: TslNode = wall.toVar();
-      const impact: TslNode = wallV.mul(smoothstep(0.25, 1.1, speed));
-      // the swash's edge: a few centimetres of water on the move
+      const impact: TslNode = max(wallV.mul(smoothstep(0.25, 1.1, speed)), strike.mul(1.6));
+      // the swash's edge: a few centimetres of water on the move, and most of all the cells at its front
       const front: TslNode = smoothstep(0.01, 0.04, hC).mul(F(1).sub(smoothstep(0.15, 0.5, hC)));
-      const edge: TslNode = front.mul(smoothstep(0.2, 1.0, speed)).mul(F(1).sub(wallV));
+      const edge: TslNode = front.mul(smoothstep(0.2, 1.0, speed)).mul(F(1).sub(wallV)).add(advance.mul(5));
       // (the breaking measure is a rate over the depth, and runs away in a film: a front needs water to break in)
       const born: TslNode = bore.mul(smoothstep(FILM[0], FILM[1], hC)).mul(p.breaking).add(impact.mul(p.impact)).add(edge.mul(p.swash));
 
       // ---- dies: slowly in the surf, sooner over deep water, and at once on the film the swash leaves on the
       // sand as it drains (the sand drinks it)
-      const keep: TslNode = mix(U.keepFilm, mix(U.keepSurf, U.keepDeep, smoothstep(1.5, 5, hC)), smoothstep(FILM[0] * 0.5, FILM[1], hC));
+      // (a film that has stopped, the top of a swash's run, keeps its foam as the sand does: the line it leaves)
+      const film: TslNode = mix(U.keepStrand, U.keepFilm, smoothstep(FILM_RUN[0], FILM_RUN[1], speed));
+      const keep: TslNode = mix(film, mix(U.keepSurf, U.keepDeep, smoothstep(1.5, 5, hC)), smoothstep(FILM[0] * 0.5, FILM[1], hC));
       out.assign(
         vec4(
           clamp(carried.x.mul(keep).add(born.mul(U.dt)), 0, FOAM_MAX),
