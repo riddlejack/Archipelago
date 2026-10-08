@@ -178,7 +178,10 @@ export function sandSurface(o: SandOptions) {
   // and not everywhere alike: the ripples stand up in some stretches and lie nearly flat in others
   const stand = smoothstep(-0.55, 0.35, noise.at(p.x.div(46), p.z.div(46), 0.7656, 0.5312).w);
   const standNear = noise.at(along.div(7), across.div(13), 0.1133, 0.3027).y.mul(0.5).add(0.5);
-  const rippled = float(1).sub(slip).mul(mix(0.35, 1.0, stand)).mul(mix(0.55, 1.0, standNear));
+  // (nor in the wind's shadow just over a brink: any face turned downwind by more than a few degrees is smooth.
+  // Without this the ripples run on under each crest into grazing light and stitch a dark dotted seam along it.)
+  const sheltered = smoothstep(0.06, 0.24, dot(N0, wind3));
+  const rippled = float(1).sub(slip).mul(float(1).sub(sheltered)).mul(mix(0.35, 1.0, stand)).mul(mix(0.55, 1.0, standNear));
 
   // a size shows once its ripple is a few pixels wide, and gives way as the next size down comes in
   const [l0, l1, l2] = SAND.wavelengths;
