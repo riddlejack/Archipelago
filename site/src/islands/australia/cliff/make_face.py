@@ -1,0 +1,902 @@
+"""The cliff he photographed, designed as a face over the bake's heightfield (round two, item 3 of australia-log.md).
+
+    pipeline/.venv/bin/python site/src/islands/australia/cliff/make_face.py [--cut lookout|near|all] [--preview DIR]
+
+Writes face-<cut>.json and face-<cut>.bin beside this file; cliff.ts builds the mesh from them at mount (face.ts).
+Reads only committed files: the cut's heights (../<cut>/heights.*), the rock survey (pipeline/australia_rock/cliff.json,
+bands.json) and the vantage solve (pipeline/australia_vantage/solve.json).
+
+What the face is. Every wall of the mainland in the cut (its 25 m contour, smoothed over 5 m) is a reference line with a
+seaward normal, a station every metre. At each station the face is an offset along the normal for every height (a row
+every 0.25 m): a sheet that can overhang (an offset may grow with height) but never folds back on itself. The
+heightfield's own sculpted wall stays behind it: the sheet keeps at least VISIBLE_MARGIN in front of the wall at every
+height it shows (the bake's wall is the water's bed and the cut faces' strata; the sheet hides it).
+
+From the bottom up:
+  - the talus: where his cover has the green slump (stations 50 to 85 m of the survey), and in short aprons elsewhere,
+    a debris cone from the slump's photographed foot on the beach up to the face (32 degrees); the bare-earth survey
+    has none of it (its shrubs and their soil are filtered out), so its shape is modelled: the foot measured, the top
+    where the photograph's ray to the slump's top meets it;
+  - the limestone face: near vertical (5 cm back per metre), from the photographed foot on the beach (cliff.json's
+    foot line: measured) or, beyond his frame, a metre in front of the bake's wall foot; with the promontory's undercut
+    foot, the grey lower third set back under the overhang of the pale bed (the gold-to-grey change), the alcove over
+    the slump (its depth not measured: as deep as the bake's wall leaves room for, at most 3.5 m), buttresses and
+    gullies (beyond his frame modelled from noise, inside it at the photographed gully) and the seep's recess;
+  - the brink, the top of the limestone, on his photographed line: each traced pixel's ray from the solved vantage
+    meets the face at the brink's height (measured); beyond his frame a height under the bake's top by a share of the
+    wall (modelled);
+  - the Hesse Clay cap, 0.6 to 2.9 m as measured (1 to 3 m beyond), a little set back and ragged;
+  - the bank over it, the steep soil and heath slope up to the clifftop (50 to 62 degrees), ending a little inside the
+    bake's ground where it meets it.
+Near the slab's four cut planes (within FADE_M) everything relaxes onto the bake's own wall, 6 cm in front of it, so
+the sheet's section at the cut is the cut face's own profile: no gap, no seam.
+
+Per station the .bin carries 20 float32 (STATION fields below), then for every station and row the offset in cm as
+int16. The .json carries the walls, the rows, the band table along each wall, the features in (wall, s, y) and what is
+measured and what is modelled.
+"""
+import argparse
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from scipy import ndimage
+from skimage import measure
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+AU = os.path.dirname(HERE)
+REPO = os.path.abspath(os.path.join(AU, "..", "..", "..", ".."))
+ROCK = os.path.join(REPO, "pipeline", "australia_rock")
+SOLVE = os.path.join(REPO, "pipeline", "australia_vantage", "solve.json")
+
+SUN_AZ, SUN_ALT = 341.6, 51.3        # 17 March 2026 03:21:33 UTC at the cut's centre (sun.ts)
+M_LAT = 110950.0
+SHIFT_N, SHIFT_E = 1.47, 0.54        # GDA2020 = GDA94 + this, here
+EYE = np.array([399.05, 49.87, -161.76])   # his eye on the lookout cut (arrival.ts)
+
+ROW_Y0, ROW_DY, ROW_TOP = -3.0, 0.25, 78.0
+STATION = ["x", "z", "nx", "nz", "y_lo", "y_hi", "y_ground", "y_brink", "y_cap", "shade_m", "wet_m", "photo",
+           "talus_top", "fade", "y_grey", "y_pale", "bed_a", "bed_b", "bed_c", "o_foot"]
+VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
+GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
+FADE_M = 12.0
+EXTEND_M = 6.0
+SEARCH_SEA, SEARCH_LAND = 22.0, -48.0
+
+
+def smoothstep(e0, e1, v):
+    t = np.clip((np.asarray(v, float) - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def vnoise(s, wavelength, seed):
+    """Smooth 1D value noise in -1..1 along s (metres)."""
+    s = np.asarray(s, float) / wavelength + seed * 17.13
+    i = np.floor(s)
+    f = s - i
+    def h(k):
+        return (np.sin(k * 127.1 + seed * 311.7) * 43758.5453) % 1.0 * 2 - 1
+    u = f * f * (3 - 2 * f)
+    return h(i) * (1 - u) + h(i + 1) * u
+
+
+def vnoise2(s, y, wavelength, seed):
+    a = vnoise(s + 13.7 * np.floor(np.asarray(y) / wavelength), wavelength, seed)
+    b = vnoise(s + 13.7 * (np.floor(np.asarray(y) / wavelength) + 1), wavelength, seed)
+    t = smoothstep(0, 1, np.asarray(y) / wavelength - np.floor(np.asarray(y) / wavelength))
+    return a * (1 - t) + b * t
+
+
+class Cut:
+    def __init__(self, name):
+        self.name = name
+        d = os.path.join(AU, name)
+        self.meta = json.load(open(os.path.join(d, "heights.json")))
+        m = self.meta
+        raw = np.fromfile(os.path.join(d, "heights.bin"), dtype="<u2").reshape(m["height"], m["width"])
+        self.H = m["min_m"] + raw.astype(np.float64) / 65535 * (m["max_m"] - m["min_m"]) - (m.get("sea_level_m") or 0)
+        self.NX, self.NZ = m["width"], m["height"]
+        self.W, self.D = m["size_m"]
+        self.lat_c, self.lon_c = m["centre"]["lat"], m["centre"]["lon"]
+        self.m_lon = 111320.0 * math.cos(math.radians(self.lat_c))
+        self.B = math.radians(m["up_bearing_deg"])
+
+    def sample(self, x, z):
+        i = (np.asarray(x, float) / self.W + 0.5) * (self.NX - 1)
+        j = (np.asarray(z, float) / self.D + 0.5) * (self.NZ - 1)
+        i0 = np.clip(np.floor(i).astype(int), 0, self.NX - 2)
+        j0 = np.clip(np.floor(j).astype(int), 0, self.NZ - 2)
+        fi = np.clip(i - i0, 0, 1)
+        fj = np.clip(j - j0, 0, 1)
+        H = self.H
+        return (H[j0, i0] * (1 - fi) * (1 - fj) + H[j0, i0 + 1] * fi * (1 - fj) + H[j0 + 1, i0] * (1 - fi) * fj
+                + H[j0 + 1, i0 + 1] * fi * fj)
+
+    def ll94(self, lat, lon):
+        n = (np.asarray(lat) - self.lat_c) * M_LAT
+        e = (np.asarray(lon) - self.lon_c) * self.m_lon
+        return e * math.cos(self.B) - n * math.sin(self.B), -e * math.sin(self.B) - n * math.cos(self.B)
+
+    def ll20(self, lat, lon):
+        return self.ll94(np.asarray(lat) - SHIFT_N / M_LAT, np.asarray(lon) - SHIFT_E / self.m_lon)
+
+    def dir_en(self, e, n):
+        return e * math.cos(self.B) - n * math.sin(self.B), -e * math.sin(self.B) - n * math.cos(self.B)
+
+    def bearing(self, deg):
+        r = math.radians(deg)
+        return self.dir_en(math.sin(r), math.cos(r))
+
+    def inside(self, x, z, margin=0.0):
+        return (np.abs(x) <= self.W / 2 - margin) & (np.abs(z) <= self.D / 2 - margin)
+
+
+# ---------------------------------------------------------------------------------------------------- the walls
+def wall_lines(cut):
+    lab, _ = ndimage.label(cut.H > 6)
+    ids = np.unique(lab[0][cut.H[0] > 6])
+    main = np.isin(lab, ids[ids > 0])
+    Hm = np.where(main, cut.H, 0)
+    out = []
+    for cn in measure.find_contours(Hm, 25.0):
+        x = cn[:, 1] / (cut.NX - 1) * cut.W - cut.W / 2
+        z = cn[:, 0] / (cut.NZ - 1) * cut.D - cut.D / 2
+        P = np.stack([x, z], 1)
+        L = np.sum(np.hypot(*np.diff(P, axis=0).T))
+        if L < 40:
+            continue
+        out.append(line_from(cut, P))
+    out.sort(key=lambda w: -len(w["x"]))
+    for k, w in enumerate(out):
+        w["name"] = "ABCDEF"[k]
+    return out
+
+
+def resample(P, step):
+    seg = np.hypot(*np.diff(P, axis=0).T)
+    s = np.r_[0, np.cumsum(seg)]
+    S = np.arange(0, s[-1] + 1e-9, step)
+    return np.stack([np.interp(S, s, P[:, 0]), np.interp(S, s, P[:, 1])], 1)
+
+
+def line_from(cut, P):
+    Q = resample(P, 1.0)
+    # past each end that reaches the slab's border, the line runs on straight for EXTEND_M (the cut planes clip it)
+    def extend(Q, at_start):
+        a, b = (Q[0], Q[min(6, len(Q) - 1)]) if at_start else (Q[-1], Q[max(-7, -len(Q))])
+        t = (a - b) / max(np.linalg.norm(a - b), 1e-6)
+        if not (abs(abs(a[0]) - cut.W / 2) < 1.5 or abs(abs(a[1]) - cut.D / 2) < 1.5):
+            return Q
+        ext = np.array([a + t * k for k in np.arange(1, EXTEND_M + 1)])
+        return np.concatenate([ext[::-1], Q]) if at_start else np.concatenate([Q, ext])
+    Q = extend(extend(Q, True), False)
+    Q = resample(Q, 1.0)
+    xs = ndimage.gaussian_filter1d(Q[:, 0], 5.0, mode="nearest")
+    zs = ndimage.gaussian_filter1d(Q[:, 1], 5.0, mode="nearest")
+    Q = resample(np.stack([xs, zs], 1), 1.0)
+    t = np.gradient(Q, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    N = np.stack([t[:, 1], -t[:, 0]], 1)
+    sea = cut.sample(Q[:, 0] + N[:, 0] * 12, Q[:, 1] + N[:, 1] * 12) < cut.sample(Q[:, 0] - N[:, 0] * 12, Q[:, 1] - N[:, 1] * 12)
+    if sea.mean() < 0.5:
+        N = -N
+    return {"x": Q[:, 0], "z": Q[:, 1], "nx": N[:, 0], "nz": N[:, 1], "tx": t[:, 0], "tz": t[:, 1], "s": np.arange(len(Q), dtype=float)}
+
+
+# ---------------------------------------------------------------------------------------------------- the bake's wall
+T_GRID = np.arange(SEARCH_LAND, SEARCH_SEA + 1e-9, 0.1)
+
+
+def profiles(cut, w):
+    X = w["x"][:, None] + w["nx"][:, None] * T_GRID[None]
+    Z = w["z"][:, None] + w["nz"][:, None] * T_GRID[None]
+    return cut.sample(X, Z)
+
+
+def seaward_crossing(Hp, y):
+    """For each station, the seaward-most t (index into T_GRID) where the ground is at or above y (−1 if none)."""
+    above = Hp >= y
+    idx = np.where(above.any(1), Hp.shape[1] - 1 - np.argmax(above[:, ::-1], axis=1), -1)
+    return idx
+
+
+def wall_offsets(Hp, rows):
+    """o_hf[s, k]: the bake's wall at row k (its seaward-most ground at or above the row), metres along the normal,
+    refined between samples; NaN where the ground in front is already that high (under the beach) or nowhere."""
+    n = Hp.shape[0]
+    o = np.full((n, len(rows)), np.nan)
+    for k, y in enumerate(rows):
+        idx = seaward_crossing(Hp, y)
+        ok = (idx >= 0) & (idx < Hp.shape[1] - 1)
+        i = np.clip(idx, 0, Hp.shape[1] - 2)
+        h0 = Hp[np.arange(n), i]
+        h1 = Hp[np.arange(n), i + 1]
+        frac = np.clip((h0 - y) / np.maximum(h0 - h1, 1e-6), 0, 1)
+        o[ok, k] = T_GRID[i[ok]] + 0.1 * frac[ok]
+    return o
+
+
+# ---------------------------------------------------------------------------------------------------- the camera
+def camera(cut):
+    p = json.load(open(SOLVE))["params_array"]
+    yaw, pitch, roll = map(math.radians, p[3:6])
+    fwd = np.array([math.sin(yaw) * math.cos(pitch), math.cos(yaw) * math.cos(pitch), math.sin(pitch)])
+    right0 = np.array([math.cos(yaw), -math.sin(yaw), 0.0])
+    up0 = np.cross(right0, fwd)
+    right = math.cos(roll) * right0 - math.sin(roll) * up0
+    up = math.sin(roll) * right0 + math.cos(roll) * up0
+    conv = lambda v: np.array([cut.dir_en(v[0], v[1])[0], v[2], cut.dir_en(v[0], v[1])[1]])
+    return {"fwd": conv(fwd), "right": conv(right), "up": conv(up), "f": p[6], "cx": p[7], "cy": p[8], "k1": p[9]}
+
+
+def cam_ray(cam, u, v):
+    xd, yd = (np.asarray(u, float) - cam["cx"]) / cam["f"], -(np.asarray(v, float) - cam["cy"]) / cam["f"]
+    xn, yn = xd, yd
+    for _ in range(12):
+        r2 = xn * xn + yn * yn
+        xn, yn = xd / (1 + cam["k1"] * r2), yd / (1 + cam["k1"] * r2)
+    d = cam["fwd"] + np.asarray(xn)[..., None] * cam["right"] + np.asarray(yn)[..., None] * cam["up"]
+    return d / np.linalg.norm(d, axis=-1, keepdims=True)
+
+
+def cam_project(cam, P):
+    d = np.asarray(P, float) - EYE
+    x, y, z = d @ cam["right"], d @ cam["up"], d @ cam["fwd"]
+    xn, yn = x / z, y / z
+    r2 = xn * xn + yn * yn
+    return cam["cx"] + cam["f"] * xn * (1 + cam["k1"] * r2), cam["cy"] - cam["f"] * yn * (1 + cam["k1"] * r2)
+
+
+def to_line(w, x, z):
+    """(s, o) of world points on a wall's reference line: the nearest station, refined along its tangent."""
+    x = np.atleast_1d(np.asarray(x, float))
+    z = np.atleast_1d(np.asarray(z, float))
+    d2 = (w["x"][None] - x[:, None]) ** 2 + (w["z"][None] - z[:, None]) ** 2
+    k = np.argmin(d2, axis=1)
+    dx, dz = x - w["x"][k], z - w["z"][k]
+    along = dx * w["tx"][k] + dz * w["tz"][k]
+    o = dx * w["nx"][k] + dz * w["nz"][k]
+    return w["s"][k] + along, o
+
+
+# ---------------------------------------------------------------------------------------------------- the design
+def interp_rows(o_row, rows, y):
+    """o at height y for one station's row array (linear)."""
+    return np.interp(y, rows, o_row)
+
+
+def design(cut, w, survey, cam, log):
+    n = len(w["x"])
+    s = w["s"]
+    rows = np.arange(ROW_Y0, ROW_TOP + 1e-9, ROW_DY)
+    Hp = profiles(cut, w)
+    o_hf = wall_offsets(Hp, rows)
+    # the wall's foot and top on the bake: where the steep part ends seaward and landward of the 25 m line
+    slope = np.abs(np.gradient(Hp, 0.1, axis=1))
+    t0 = np.argmin(np.abs(T_GRID))
+    y_foot = np.zeros(n)
+    y_top = np.zeros(n)
+    t_foot = np.zeros(n)
+    t_top = np.zeros(n)
+    for i in range(n):
+        j = t0
+        while j < len(T_GRID) - 6 and not (slope[i, j:j + 6].max() < math.tan(math.radians(25))):
+            j += 1
+        t_foot[i] = T_GRID[j]
+        y_foot[i] = np.median(Hp[i, j:min(len(T_GRID), j + 40)])
+        j = t0
+        while j > 6 and not (slope[i, j - 6:j].max() < math.tan(math.radians(30))):
+            j -= 1
+        t_top[i] = T_GRID[j]
+        y_top[i] = Hp[i, j]
+    y_foot = ndimage.median_filter(y_foot, 7, mode="nearest")
+    y_top = ndimage.median_filter(y_top, 7, mode="nearest")
+
+    # fill the wall's offsets under the beach with the lowest one known, and over the top with the highest
+    for i in range(n):
+        r = o_hf[i]
+        ok = np.isfinite(r)
+        if not ok.any():
+            o_hf[i] = 0.0
+            continue
+        first, last = np.argmax(ok), len(r) - 1 - np.argmax(ok[::-1])
+        r[:first] = r[first]
+        # under the wall's foot the ground in front is the beach: hold the wall's offset at its foot
+        kf = int(np.clip(np.searchsorted(rows, y_foot[i] + 0.5), 0, len(r) - 1))
+        if np.isfinite(r[kf]):
+            r[:kf] = r[kf]
+        r[last + 1:] = SEARCH_LAND
+        bad = ~np.isfinite(r)
+        if bad.any():
+            r[bad] = np.interp(np.nonzero(bad)[0], np.nonzero(~bad)[0], r[~bad])
+        # monotone: the wall never leans out (the bake cannot overhang); keep the seaward-most so far going up
+        o_hf[i] = np.minimum.accumulate(r)
+
+    # where the line is inside the slab, and how near a cut plane
+    X, Z = w["x"], w["z"]
+    edge = np.minimum(cut.W / 2 - np.abs(X), cut.D / 2 - np.abs(Z))
+    fade = 1 - smoothstep(0, FADE_M, edge)
+
+    # ---- his frame: the photographed foot, the slump's foot, the brink's rays, the cap, the bands
+    photo = np.zeros(n)
+    o_pfoot = np.full(n, np.nan)
+    slump = np.zeros(n)
+    if survey is not None:
+        fx, fz = cut.ll20(*np.array([p["lat_lon"] for p in survey["foot_line"]]).T)
+        fs, fo = to_line(w, fx, fz)
+        near_line = np.abs(fo) < 30
+        if near_line.sum() > 10:
+            fs, fo = fs[near_line], fo[near_line]
+            order = np.argsort(fs)
+            fs, fo = fs[order], fo[order]
+            lo, hi = fs.min(), fs.max()
+            inside = (s >= lo) & (s <= hi)
+            o_pfoot[inside] = ndimage.gaussian_filter1d(np.interp(s[inside], fs, fo), 1.5, mode="nearest")
+            o_pfoot[s < lo] = np.interp(lo, fs, fo)
+            o_pfoot[s > hi] = np.interp(hi, fs, fo)
+            photo = smoothstep(lo - 20, lo, s) * (1 - smoothstep(hi, hi + 20, s))
+            # the slump's stretch (stations of the survey whose foot is the slump's)
+            st = survey["stations_every_5m_from_promontory"]
+            sx, sz = cut.ll20(*np.array([q["foot_lat_lon"] for q in st]).T)
+            ss, _ = to_line(w, sx, sz)
+            kinds = np.array([q["foot_kind"] == "slump" for q in st], float)
+            order = np.argsort(ss)
+            slump = np.interp(s, ss[order], kinds[order], left=0, right=0)
+            slump = ndimage.gaussian_filter1d(slump, 2.0)
+            w["photo_s"] = [float(lo), float(hi)]
+            w["photo_station_s"] = [float(v) for v in ss]
+            log(f"  wall {w['name']}: his frame on s {lo:.0f} to {hi:.0f} m; slump {np.sum(slump > 0.5):.0f} m")
+
+    # ---- the units along the wall (bands.json's cliff columns where photographed; the stacks' levels beyond)
+    units = {"y_grey": 21.5, "y_pale": 24.6, "bed_a": 37.6, "bed_b": 34.6, "bed_c": 32.2}
+    U = {k: np.full(n, v) for k, v in units.items()}
+    band_cols = None
+    if survey is not None and "photo_s" in w:
+        band_cols = survey["band_cols"]   # filled by the caller: per band name, [(s, y)] cast on this design (pass 2)
+        for key, pts in band_cols.items():
+            if not pts:
+                continue
+            ps = np.array([p[0] for p in pts])
+            py = np.array([p[1] for p in pts])
+            order = np.argsort(ps)
+            ps, py = ps[order], py[order]
+            # between his columns as cast; beyond them held at the outer column's (a tilt carried on along the coast
+            # would be a fold the photograph does not show)
+            U[key] = ndimage.gaussian_filter1d(np.interp(s, ps, py), 6.0, mode="nearest")
+
+    # ---- the brink, the cap, the bank
+    cliff_h = np.maximum(y_top - y_foot, 1)
+    bank_h = np.clip(0.18 * cliff_h, 4, 12) + 1.5 * vnoise(s, 37, 1)
+    y_brink = y_top - bank_h
+    cap_t = 1.6 + 0.9 * vnoise(s, 23, 2)
+    if survey is not None and "photo_s" in w and survey.get("brink_s") is not None:
+        bs, by = survey["brink_s"], survey["brink_y"]
+        v = np.interp(s, bs, by)
+        # the cast brink holds over the whole stretch the rays reached, fading out 15 m beyond it
+        k = smoothstep(bs.min() - 15, bs.min(), s) * (1 - smoothstep(bs.max(), bs.max() + 15, s))
+        y_brink = y_brink * (1 - k) + v * k
+        cs, ct = survey["cap_s"], survey["cap_t"]
+        cap_t = cap_t * (1 - photo) + np.interp(s, cs, ct) * photo
+    y_cap = y_brink + np.maximum(cap_t, 0.4)
+
+    # ---- the face, row by row
+    lean = 0.05 + 0.02 * vnoise(s, 53, 3)
+    base_default = np.array([interp_rows(o_hf[i], rows, y_foot[i] + 1.5) for i in range(n)]) + 1.0
+    base_slump = np.array([interp_rows(o_hf[i], rows, y_foot[i] + 4.0) for i in range(n)]) + 0.6
+    o_base = base_default.copy()
+    if np.isfinite(o_pfoot).any():
+        pf = np.where(np.isfinite(o_pfoot), o_pfoot, base_default)
+        face_base = pf * (1 - slump) + base_slump * slump
+        o_base = base_default * (1 - photo) + face_base * photo
+    # buttresses and gullies beyond his frame (modelled); inside it, the photographed gully
+    swell = 1.1 * vnoise(s, 41, 4) + 0.5 * vnoise(s, 13, 5)
+    gully = np.zeros(n)
+    rng = np.random.default_rng(20260317 + len(w["name"]) * 7 + ord(w["name"][0]))
+    g_s = []
+    pos = rng.uniform(10, 40)
+    while pos < s[-1] - 10:
+        g_s.append((pos, rng.uniform(2.5, 4.5), rng.uniform(1.6, 3.4), rng.uniform(0.25, 0.65)))
+        pos += rng.uniform(35, 95)
+    if survey is not None and survey.get("gully_s") is not None:
+        g_s = [g for g in g_s if abs(g[0] - survey["gully_s"]) > 40 and not (w.get("photo_s") and w["photo_s"][0] - 10 < g[0] < w["photo_s"][1] + 10)]
+        g_s.append((survey["gully_s"], 4.2, 2.6, 0.12))
+    gullies = []
+    for gs, half, depth, reach in g_s:
+        gullies.append({"s": float(gs), "half": float(half), "depth": float(depth), "down": float(reach)})
+
+    O = np.zeros((n, len(rows)))
+    kind = np.zeros((n, len(rows)), np.int8)  # 0 face, 1 cap, 2 bank, 3 talus
+    y_lo = np.zeros(n)
+    y_hi = np.zeros(n)
+    talus_top = np.full(n, -99.0)
+    o_foot = np.zeros(n)
+    for i in range(n):
+        R = rows
+        ground_front = y_foot[i]
+        rel = R - ground_front
+        o = o_base[i] - lean[i] * np.maximum(rel, 0) + swell[i] * smoothstep(-2, 12, rel) * (1 - photo[i])
+        # the promontory's undercut foot (his frame, stations 0 to 25 m) and a shallow notch elsewhere
+        notch = 0.35 + 0.25 * vnoise(s[i], 17, 6)
+        if survey is not None and survey.get("prom_s") is not None:
+            notch += 0.9 * (1 - smoothstep(10, 22, abs(s[i] - survey["prom_s"])))
+        o -= notch * (1 - smoothstep(0.4, 2.6, rel)) * smoothstep(-1.0, 0.2, rel)
+        # the grey lower third set back under the overhang of the pale bed (the gold-to-grey change)
+        yg = U["y_grey"][i]
+        # (the overhang comes and goes: from none to a metre along the wall)
+        recess = max(0.0, 0.45 + 0.45 * vnoise(s[i], 29, 7) + 0.35 * vnoise(s[i], 9, 17))
+        lower = 1 - smoothstep(yg - 0.35, yg + 0.05, R)
+        o -= recess * lower * smoothstep(-0.5, 3.0, rel)
+        # the pale bed stands proud a little
+        yp = U["y_pale"][i]
+        o += max(0.0, 0.12 + 0.18 * vnoise(s[i], 15, 18)) * smoothstep(yg - 0.05, yg + 0.25, R) * (1 - smoothstep(yp - 0.4, yp + 0.1, R))
+        # the base of the gold face: a notch a few decimetres deep (his dark line over the pale bed)
+        o -= max(0.0, 0.3 + 0.2 * vnoise(s[i], 12, 19)) * smoothstep(yp - 0.7, yp - 0.35, R) * (1 - smoothstep(yp - 0.1, yp + 0.25, R))
+        # flutes and ribs down the face: ridged noise along the wall, a few metres to twenty across, strongest
+        # mid-face and fading at the foot and under the brink (modelled; the bare-earth survey is too coarse for them)
+        yb_reg = bed_coord(R, U, i)
+        mid_face = smoothstep(1.0, 6.0, rel) * (1 - smoothstep(y_brink[i] - 6, y_brink[i] - 0.5, R))
+        n1 = vnoise(s[i] + 0.35 * vnoise(yb_reg, 11, 21) * 4, 8.5, 22)
+        n2 = vnoise(s[i] + 0.5 * vnoise(yb_reg, 17, 23) * 6, 23, 24)
+        ribs = 0.45 * (1 - 2 * np.abs(n1)) + 0.5 * n2
+        o += ribs * mid_face * (0.6 + 0.4 * smoothstep(-0.3, 0.6, vnoise2(s[i], yb_reg, 31, 25)))
+        # hard beds standing out a little over tens of metres, coming and going (modelled)
+        for (b0, b1, amp, seed) in HARD_BEDS:
+            on = smoothstep(b0 - 0.15, b0 + 0.1, yb_reg) * (1 - smoothstep(b1 - 0.1, b1 + 0.15, yb_reg))
+            along = smoothstep(-0.1, 0.5, vnoise(s[i], 21 + 30 * ((seed * 0.37) % 1), seed))
+            o += amp * on * along * smoothstep(0.5, 3.0, rel)
+        # the alcove over the slump: back under the overhang, its roof at the change
+        if slump[i] > 0.01:
+            roof = yg - 0.6
+            floor_ = 8.5
+            depth = 3.5 * slump[i]
+            shape = smoothstep(floor_, floor_ + 3.5, R) * (1 - smoothstep(roof - 1.2, roof + 0.1, R))
+            o -= depth * shape
+        # gullies: a V cut back from the brink, fading downward
+        for g in gullies:
+            d = abs(s[i] - g["s"])
+            if d < g["half"] * 1.6:
+                v = (1 - smoothstep(0, g["half"], d)) * g["depth"]
+                down = smoothstep(y_brink[i] - (y_brink[i] - ground_front) * g["down"], y_brink[i] - 1, R)
+                o -= v * down
+        # the seep's recess in his frame
+        if survey is not None and survey.get("seep") is not None:
+            sp = survey["seep"]
+            d = abs(s[i] - sp["s"])
+            if d < sp["half"]:
+                o -= 1.2 * (1 - smoothstep(0, sp["half"], d)) * smoothstep(sp["y0"], sp["y0"] + 2, R) * (1 - smoothstep(sp["y1"] - 3, sp["y1"], R))
+        # ---- never more than a few metres in front of the bake's wall (where the bake's ground is a slope, not a
+        # wall, the face follows it): GAP_M, more in his frame where the photographed foot stands further out
+        gap = GAP_M + GAP_PHOTO_M * photo[i]
+        o = np.minimum(o, o_hf[i] + gap)
+        # ---- the cap and the bank
+        yb, yc = y_brink[i], y_cap[i]
+        o_brink = np.interp(yb, R, o)
+        cap = (R > yb)
+        o_capface = o_brink - 0.2 - 0.25 * smoothstep(yb, yc, R)
+        # the bank rises from the cap's top to the bake's own top edge, so none of the bake's wall shows over it
+        run = (o_brink - 0.45) - t_top[i]
+        rise = y_top[i] - yc
+        bank_angle = math.atan2(max(rise, 0.5), max(run, 0.3)) if run > 0 else math.radians(70)
+        bank_angle = min(max(bank_angle, math.radians(28)), math.radians(72)) + math.radians(3) * vnoise(s[i], 19, 8)
+        o_bank = o_brink - 0.45 - (R - yc) / math.tan(bank_angle)
+        o = np.where(cap, np.where(R <= yc, o_capface, o_bank), o)
+        kind[i] = np.where(R > yc, 2, np.where(R > yb, 1, 0))
+        # ---- the talus: the slump's cone from its photographed foot, short aprons elsewhere
+        apron_h = max(0.0, 2.2 * vnoise(s[i], 31, 9) + 0.6) * (1 - slump[i])
+        tal_foot = None
+        tal_h = 0.0
+        if slump[i] > 0.01 and np.isfinite(o_pfoot[i]):
+            tal_foot = o_pfoot[i] * slump[i] + (o_base[i] + 2.0) * (1 - slump[i])
+            tal_h = 9.0 * slump[i]
+        elif apron_h > 0.3:
+            tal_foot = np.interp(ground_front, R, o) + apron_h * 1.6
+            tal_h = apron_h
+        if tal_foot is not None:
+            ang = math.radians(32 + 4 * vnoise(s[i], 7, 10))
+            o_tal = tal_foot - np.maximum(rel, 0) / math.tan(ang)
+            # rounded where it meets the face
+            top = ground_front + tal_h
+            o_tal = np.where(R < top, o_tal, -1e9)
+            on = (o_tal > o) & (R < yb)
+            if on.any():
+                talus_top[i] = R[on].max()
+            kind[i] = np.where(on, 3, kind[i])
+            o = np.where(on, o_tal, o)
+        # ---- never behind the bake's wall where it shows (the face, the cap, the talus; the bank stands on the
+        # ground's surface until it meets it, so it is in front of the wall by itself); relax onto the wall at the
+        # cut planes
+        t_of = lambda oo: np.interp(oo, T_GRID, Hp[i])
+        bank_rows = kind[i] == 2
+        o = np.where(bank_rows, o, np.maximum(o, o_hf[i] + VISIBLE_MARGIN))
+        top_hf = np.nonzero(o_hf[i] <= SEARCH_LAND + 0.5)[0]
+        k_top_hf = top_hf[0] if len(top_hf) else len(R)
+        o = np.where(np.arange(len(R)) < k_top_hf, o * (1 - fade[i]) + (o_hf[i] + 0.06) * fade[i], o)
+        # ---- where the sheet meets the ground: the bottom (a little under the beach) and the top (a little inside)
+        ground_at = np.interp(o, T_GRID, Hp[i])
+        under = ground_at > R + 0.02
+        above_rows = np.nonzero(~under & (R > ground_front - 3))[0]
+        k_lo = above_rows[0] if len(above_rows) else 0
+        y_lo[i] = max(R[k_lo] - 0.8, ROW_Y0)
+        # top: the first row over the cap's top whose point is in the ground (the bank met the clifftop), and never
+        # past the bake's own top
+        k_hi = min(len(R) - 1, max(k_lo + 1, k_top_hf - 1))
+        for k in range(k_lo + 1, k_hi + 1):
+            if R[k] > yc and under[k]:
+                k_hi = k
+                break
+        y_hi[i] = R[k_hi]
+        # the last row a little inside the ground
+        o[k_hi] = min(o[k_hi], o[k_hi - 1] - 0.3)
+        o[k_hi:] = o[k_hi]
+        o[:k_lo] = o[k_lo]
+        O[i] = o
+        o_foot[i] = np.interp(ground_front, R, o)
+
+    # the light thrown back: how far the cliff's shadow reaches out from the foot, and where the dry beach ends
+    sun_xz = np.array(cut.bearing(SUN_AZ)) * math.cos(math.radians(SUN_ALT))
+    sun_y = math.sin(math.radians(SUN_ALT))
+    shade_m = np.zeros(n)
+    wet_m = np.zeros(n)
+    for i in range(n):
+        ox = X[i] + w["nx"][i] * o_foot[i]
+        oz = Z[i] + w["nz"][i] * o_foot[i]
+        lit_at = 80.0
+        for d in np.arange(0.5, 80, 0.5):
+            px, pz = ox + w["nx"][i] * d, oz + w["nz"][i] * d
+            py = cut.sample(px, pz) + 0.05
+            tt = np.arange(1.0, 140, 1.0)
+            hy = cut.sample(px + sun_xz[0] * tt, pz + sun_xz[1] * tt)
+            if np.all(py + sun_y * tt > hy):
+                lit_at = d
+                break
+        shade_m[i] = lit_at
+        wet = 150.0
+        for d in np.arange(0.5, 150, 1.0):
+            if cut.sample(ox + w["nx"][i] * d, oz + w["nz"][i] * d) < 0.6:
+                wet = d
+                break
+        wet_m[i] = wet
+    shade_m = ndimage.median_filter(shade_m, 5, mode="nearest")
+
+    st = np.stack([X, Z, w["nx"], w["nz"], y_lo, y_hi, y_foot, y_brink, y_cap, shade_m, wet_m, photo, talus_top, fade,
+                   U["y_grey"], U["y_pale"], U["bed_a"], U["bed_b"], U["bed_c"], o_foot], 1).astype(np.float32)
+    w.update({"rows": rows, "O": O, "kind": kind, "o_hf": o_hf, "station": st, "gullies": gullies, "y_top": y_top,
+              "Hp": Hp})
+    return w
+
+
+REF = {"y_grey": 21.5, "y_pale": 24.6, "bed_c": 32.2, "bed_b": 34.6, "bed_a": 37.6}
+
+
+def bed_coord(R, U, i):
+    """The regional bed height of local heights R at station i (face.ts bedY, the same map)."""
+    ks = [U["y_grey"][i], max(U["y_pale"][i], U["y_grey"][i] + 0.5)]
+    ks.append(max(U["bed_c"][i], ks[-1] + 1))
+    ks.append(max(U["bed_b"][i], ks[-1] + 0.5))
+    ks.append(max(U["bed_a"][i], ks[-1] + 0.5))
+    rs = [REF["y_grey"], REF["y_pale"], REF["bed_c"], REF["bed_b"], REF["bed_a"]]
+    out = np.interp(R, ks, rs)
+    out = np.where(R < ks[0], R - ks[0] + rs[0], out)
+    out = np.where(R > ks[-1], R - ks[-1] + rs[-1], out)
+    return out
+
+
+def _hard_beds():
+    rng = np.random.default_rng(714)
+    beds = []
+    y = 2.0
+    k = 0
+    while y < 75:
+        y += rng.uniform(2.5, 6.5)
+        t = rng.uniform(0.5, 1.8)
+        if REF["y_grey"] - 0.5 < y < REF["y_pale"] + 0.5:
+            continue
+        beds.append((y, y + t, rng.uniform(0.15, 0.55), 40 + k))
+        k += 1
+    return beds
+
+
+HARD_BEDS = _hard_beds()
+
+
+def face_point(w, i, y):
+    o = np.interp(y, w["rows"], w["O"][i])
+    return np.array([w["x"][i] + w["nx"][i] * o, y, w["z"][i] + w["nz"][i] * o])
+
+
+def ray_hit(w, eye, r, tmax=420.0, y_range=None):
+    """Where a ray first meets the face (the sheet as designed): its (s, y), or None."""
+    prev = None
+    for t in np.arange(20.0, tmax, 0.25):
+        p = eye + r * t
+        s_, o_ = to_line(w, p[0], p[2])
+        s_, o_ = float(s_[0]), float(o_[0])
+        i = int(round(s_))
+        if i < 0 or i >= len(w["x"]) or abs(o_) > 40:
+            prev = None
+            continue
+        if not (w["station"][i, 4] <= p[1] <= w["station"][i, 5]):
+            prev = None
+            continue
+        of = np.interp(p[1], w["rows"], w["O"][i])
+        inside = o_ <= of
+        if inside and prev is not None:
+            # refine between the last outside point and this one
+            a, b = t - 0.25, t
+            for _ in range(20):
+                m = 0.5 * (a + b)
+                q = eye + r * m
+                ss, oo = to_line(w, q[0], q[2])
+                ii = int(round(float(ss[0])))
+                if oo[0] <= np.interp(q[1], w["rows"], w["O"][ii]):
+                    b = m
+                else:
+                    a = m
+            q = eye + r * b
+            ss, _ = to_line(w, q[0], q[2])
+            return float(ss[0]), float(q[1]), q
+        prev = (t, o_ - of)
+    return None
+
+
+def survey_inputs(cut, walls, log):
+    """His frame's lines and features on this cut (the lookout cut only; the near cut does not reach his cliff)."""
+    if cut.name != "lookout":
+        return None
+    C = json.load(open(os.path.join(ROCK, "cliff.json")))
+    Bd = json.load(open(os.path.join(ROCK, "bands.json")))
+    fx, fz = cut.ll20(*np.array([p["lat_lon"] for p in C["foot_line"]]).T)
+    # the wall his frame is on: the one nearest the photographed foot
+    best = None
+    for w in walls:
+        _, o = to_line(w, fx, fz)
+        d = np.median(np.abs(o))
+        if best is None or d < best[0]:
+            best = (d, w)
+    w = best[1]
+    sv = {"foot_line": C["foot_line"], "stations_every_5m_from_promontory": C["stations_every_5m_from_promontory"],
+          "wall": w["name"], "band_cols": {}, "brink_s": None}
+    feats = {f["feature"]: f for f in C["features"]}
+
+    def feat_s(name):
+        f = feats[name]
+        x, z = cut.ll20(*f["centre_lat_lon"])
+        s_, _ = to_line(w, x, z)
+        return float(s_[0]), f
+    sv["gully_s"], _ = feat_s("gully notching the brink")
+    sv["prom_s"], _ = feat_s("promontory foot overhang")
+    s_seep, f = feat_s("dark seep stain and recess, upper-left of the face")
+    sv["seep"] = {"s": s_seep, "half": f["along_face_extent_m"] / 2, "y0": f["bottom_m_ahd"], "y1": f["top_m_ahd"]}
+    sv["features"] = []
+    for f in C["features"]:
+        x, z = cut.ll20(*f["centre_lat_lon"])
+        s_, o_ = to_line(w, x, z)
+        sv["features"].append({"name": f["feature"], "wall": w["name"], "s": round(float(s_[0]), 1), "half": round(f["along_face_extent_m"] / 2, 1),
+                               "y0": f["bottom_m_ahd"], "y1": f["top_m_ahd"], "px_box": f["px_box"], "note": f["note"]})
+    sv["cap_px"] = C["cap"]
+    sv["traced"] = C["traced_px"]
+    sv["band_px"] = Bd["cliff"]
+    return sv
+
+
+def pass_casts(cut, w, sv, cam, log):
+    """Cast his traced lines onto the face as designed: the brink's height along the wall, the cap, the bands."""
+    tr = sv["traced"]
+    # the brink: every 8 px along the traced line
+    pts = np.array(tr["brink_top_of_limestone_face"], float)
+    us = np.arange(pts[0, 0], pts[-1, 0], 8.0)
+    vs = np.interp(us, pts[:, 0], pts[:, 1])
+    bs, by = [], []
+    for u, v in zip(us, vs):
+        h = ray_hit(w, EYE, cam_ray(cam, u, v))
+        if h:
+            bs.append(h[0])
+            by.append(h[1])
+    order = np.argsort(bs)
+    sv["brink_s"] = np.array(bs)[order]
+    sv["brink_y"] = ndimage.median_filter(np.array(by)[order], 3, mode="nearest")
+    # the cap's top (the soil-slip edge) over the brink at the same columns: thickness
+    cpts = np.array(tr["cap_top_soil_slip_edge"], float)
+    cs, ct = [], []
+    for u in np.arange(max(pts[0, 0], cpts[0, 0]), min(pts[-1, 0], cpts[-1, 0]), 25.0):
+        vb = np.interp(u, pts[:, 0], pts[:, 1])
+        vt = np.interp(u, cpts[:, 0], cpts[:, 1])
+        hb = ray_hit(w, EYE, cam_ray(cam, u, vb))
+        ht = ray_hit(w, EYE, cam_ray(cam, u, vt))
+        if hb and ht:
+            cs.append(hb[0])
+            ct.append(float(np.clip(ht[1] - hb[1], 0.5, 3.2)))
+    order = np.argsort(cs)
+    sv["cap_s"] = np.array(cs)[order]
+    sv["cap_t"] = ndimage.median_filter(np.array(ct)[order], 3, mode="nearest")
+    # the bands at his three columns
+    names = {"dark bed line (upper)": "bed_a", "dark bed pair (mid-upper)": "bed_b", "dark bed line": "bed_c",
+             "base of the gold upper face / top of the pale bed": "y_pale", "base of the pale bed: overhang, the gold-to-grey change": "y_grey"}
+    cols = {}
+    for nm, key in names.items():
+        cols[key] = []
+        for p in sv["band_px"][nm]:
+            h = ray_hit(w, EYE, cam_ray(cam, *p["px"]))
+            if h:
+                cols[key].append((h[0], h[1]))
+    sv["band_cols"] = cols
+    # the photographed features: their pixel boxes cast onto this face (centre and the four edges' middles)
+    feats = []
+    for f in sv["features"]:
+        u0, v0, u1, v1 = f["px_box"]
+        us = [(u0 + u1) / 2, u0, u1, (u0 + u1) / 2, (u0 + u1) / 2]
+        vs = [(v0 + v1) / 2, (v0 + v1) / 2, (v0 + v1) / 2, v0, v1]
+        hits = [ray_hit(w, EYE, cam_ray(cam, u, v)) for u, v in zip(us, vs)]
+        ok = [h for h in hits if h]
+        if not ok:
+            feats.append(f)
+            continue
+        ss = [h[0] for h in ok]
+        ys = [h[1] for h in ok]
+        g = dict(f)
+        g["s"] = round(float(np.mean([min(ss), max(ss)])), 1)
+        g["half"] = round(float(max(2.0, (max(ss) - min(ss)) / 2)), 1)
+        if hits[3]:
+            g["y1"] = round(float(hits[3][1]), 1)
+        if hits[4]:
+            g["y0"] = round(float(hits[4][1]), 1)
+        feats.append(g)
+    sv["features"] = feats
+    byname = {f["name"]: f for f in feats}
+    g = byname.get("gully notching the brink")
+    if g:
+        sv["gully_s"] = g["s"]
+    p = byname.get("promontory foot overhang")
+    if p:
+        sv["prom_s"] = p["s"]
+    sp = byname.get("dark seep stain and recess, upper-left of the face")
+    if sp:
+        sv["seep"] = {"s": sp["s"], "half": sp["half"], "y0": sp["y0"], "y1": sp["y1"]}
+    log("  features cast: " + "; ".join(f"{f['name'][:22]} s {f['s']} +-{f['half']} y {f['y0']}..{f['y1']}" for f in feats))
+    log("  brink cast: " + ", ".join(f"{a:.0f}:{b:.1f}" for a, b in zip(sv["brink_s"][::8], sv["brink_y"][::8])))
+    log("  bands cast: " + "; ".join(f"{k} " + ", ".join(f"{a:.0f}:{b:.1f}" for a, b in v) for k, v in cols.items()))
+
+
+def run(cut_name, preview, log=print):
+    cut = Cut(cut_name)
+    walls = wall_lines(cut)
+    log(f"{cut_name}: walls " + ", ".join(f"{w['name']} {len(w['x'])} m" for w in walls))
+    cam = camera(cut)
+    sv = survey_inputs(cut, walls, log)
+    out_walls = []
+    for w in walls:
+        own = sv if (sv is not None and sv["wall"] == w["name"]) else None
+        design(cut, w, own, cam, log)
+        if own is not None:
+            # two passes: his lines are cast onto the face, the face is designed again with them
+            for _ in range(2):
+                pass_casts(cut, w, own, cam, log)
+                design(cut, w, own, cam, log)
+        out_walls.append(w)
+    # fold check: neighbouring columns keep their order at every offset the sheet takes
+    for w in out_walls:
+        P = np.stack([w["x"][:, None] + w["nx"][:, None] * w["O"], w["z"][:, None] + w["nz"][:, None] * w["O"]], -1)
+        step = np.einsum("ijk,ik->ij", np.diff(P, axis=0), np.stack([w["tx"][:-1], w["tz"][:-1]], 1))
+        live = (w["rows"][None] >= w["station"][:-1, 4:5]) & (w["rows"][None] <= w["station"][:-1, 5:6])
+        bad = (step < 0.15) & live
+        log(f"  wall {w['name']}: least column step {step[live].min():.2f} m; folded samples {int(bad.sum())}")
+        if bad.any():
+            bi, bk = np.nonzero(bad)
+            for q in np.unique(bi)[:: max(1, len(np.unique(bi)) // 12)]:
+                ks = bk[bi == q]
+                log(f"     fold at s {q}: rows y {w['rows'][ks.min()]:.1f}..{w['rows'][ks.max()]:.1f}, o {w['O'][q, ks].min():.1f}..{w['O'][q, ks].max():.1f}, fade {w['station'][q, 13]:.2f}")
+        gx = w["x"][:, None] + w["nx"][:, None] * w["O"]
+        gz = w["z"][:, None] + w["nz"][:, None] * w["O"]
+        shows = cut.sample(gx, gz) < w["rows"][None] - 0.05
+        live_all = (w["rows"][None] >= w["station"][:, 4:5]) & (w["rows"][None] < w["station"][:, 5:6]) & (w["station"][:, 13:14] < 0.5) & shows
+        margin = (w["O"] - w["o_hf"])[live_all]
+        log(f"  wall {w['name']}: in front of the bake's wall (off the cut planes): least {margin.min():.2f} m, median {np.median(margin):.2f} m")
+    write(cut, out_walls, sv, log)
+    if preview:
+        previews(cut, out_walls, sv, cam, preview)
+
+
+def write(cut, walls, sv, log):
+    rows = walls[0]["rows"]
+    blobs = []
+    meta_walls = []
+    offset = 0
+    for w in walls:
+        st = w["station"]
+        O = np.clip(np.round(w["O"] * 100), -32000, 32000).astype("<i2")
+        kind = w["kind"].astype("<u1")
+        meta_walls.append({"name": w["name"], "stations": int(len(st)), "station_offset": offset,
+                           "offsets_offset": offset + st.nbytes, "kind_offset": offset + st.nbytes + O.nbytes,
+                           "gullies": w["gullies"], "photo_s": w.get("photo_s")})
+        blobs += [st.astype("<f4").tobytes(), O.tobytes(), kind.tobytes()]
+        offset += st.nbytes + O.nbytes + kind.nbytes
+        pad = (-offset) % 4
+        if pad:
+            blobs.append(b"\0" * pad)
+            offset += pad
+    data = b"".join(blobs)
+    open(os.path.join(HERE, f"face-{cut.name}.bin"), "wb").write(data)
+    meta = {
+        "$comment": "Written by make_face.py; do not edit by hand. The cliff's face over the bake's walls (cliff.ts, face.ts).",
+        "cut": cut.name,
+        "rows": {"y0": ROW_Y0, "dy": ROW_DY, "n": int(len(rows))},
+        "station_fields": STATION,
+        "walls": meta_walls,
+        "bytes": len(data),
+        "sun": {"azimuth": SUN_AZ, "altitude": SUN_ALT},
+        "features": (sv or {}).get("features", []),
+        "his_wall": (sv or {}).get("wall"),
+        "measured": [
+            "the photographed foot of the face and of the green slump on the beach (cliff.json's foot line, his pixels cast to VCDEM 2021 from the solved vantage)",
+            "the brink, the top of the limestone, on his traced line: each pixel's ray meets the face at the brink's height",
+            "the cap's thickness at six columns (0.6 to 2.9 m) and the heights of five beds at three columns, cast onto this face",
+            "where the walls stand beyond his frame: the bake's walls (VCDEM 2021, sculpted), the face kept in front of them",
+        ],
+        "modelled": [
+            "the face's lean (5 cm a metre), the undercut foot's depth, the grey lower third's set-back, the alcove's depth (as deep as the bake's wall leaves room for, at most 3.5 m), the talus cone under the slump and the short aprons elsewhere",
+            "beyond his frame: the brink's height (the bake's top less a share of the wall), the cap's thickness, the buttresses and gullies, the beds' heights (the stacks' levels)",
+            "everything under about 1 m (face.ts: ledges, notches and pits at the beds)",
+        ],
+    }
+    # spheres for the camera (camera.colliders): along each wall every 8 m inside the slab, every 8 m up the face,
+    # their seaward side 0.3 m in front of the face at their middle
+    spheres = []
+    r = 7.0
+    for w in walls:
+        st = w["station"]
+        for i in range(0, len(st), 8):
+            x, z, nx, nz = st[i, 0], st[i, 1], st[i, 2], st[i, 3]
+            if not cut.inside(x, z, 2.0):
+                continue
+            yf, yb = st[i, 6], st[i, 7]
+            for yc in np.arange(yf + 4.0, yb - 2.0, 8.0):
+                o = np.interp(yc, w["rows"], w["O"][i]) - (r - 0.3)
+                spheres.append([round(float(x + nx * o), 2), round(float(yc), 2), round(float(z + nz * o), 2), r])
+    meta["colliders"] = spheres
+    json.dump(meta, open(os.path.join(HERE, f"face-{cut.name}.json"), "w"), indent=1)
+    log(f"  wrote face-{cut.name}.bin ({len(data) / 1024:.0f} KB) and .json")
+
+
+def previews(cut, walls, sv, cam, outdir):
+    from PIL import Image, ImageDraw
+    os.makedirs(outdir, exist_ok=True)
+    for w in walls:
+        # the sheet's offset relative to the bake's wall, s across, y up
+        rows = w["rows"]
+        M = (w["O"] - w["o_hf"]).T[::-1]
+        live = ((rows[:, None] >= w["station"][None, :, 4]) & (rows[:, None] <= w["station"][None, :, 5]))[::-1]
+        img = np.zeros(M.shape + (3,), np.uint8)
+        v = np.clip(M / 6.0, 0, 1)
+        img[..., 0] = (v * 255).astype(np.uint8)
+        img[..., 1] = (np.clip(-w["O"].T[::-1] / 25 + 0.5, 0, 1) * 200).astype(np.uint8)
+        img[..., 2] = (w["kind"].T[::-1] * 60).astype(np.uint8)
+        img[~live] = 0
+        Image.fromarray(img).resize((M.shape[1], M.shape[0] * 2)).save(os.path.join(outdir, f"{cut.name}-{w['name']}-sheet.png"))
+        # profiles at a few stations
+        im = Image.new("RGB", (1600, 900), (20, 20, 24))
+        d = ImageDraw.Draw(im)
+        picks = np.linspace(10, len(w["x"]) - 10, 8).astype(int)
+        if w.get("photo_s"):
+            picks = np.r_[np.linspace(w["photo_s"][0], w["photo_s"][1], 8).astype(int)]
+        for k, i in enumerate(picks):
+            ox = 100 + (k % 4) * 380
+            oy = 420 + (k // 4) * 440
+            sc = 5.0
+            for t, h in zip(T_GRID[::5], w["Hp"][i, ::5]):
+                d.point((ox + t * sc, oy - h * sc), fill=(120, 120, 120))
+            pts = [(ox + o * sc, oy - y * sc) for o, y in zip(w["O"][i], rows) if w["station"][i, 4] <= y <= w["station"][i, 5]]
+            if len(pts) > 1:
+                d.line(pts, fill=(255, 200, 80), width=2)
+            d.text((ox - 60, oy - 400), f"{w['name']} s {i}", fill=(255, 255, 255))
+        im.save(os.path.join(outdir, f"{cut.name}-{w['name']}-profiles.png"))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cut", default="all")
+    ap.add_argument("--preview", default=None)
+    a = ap.parse_args()
+    for c in (["lookout", "near"] if a.cut == "all" else [a.cut]):
+        run(c, a.preview)

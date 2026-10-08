@@ -1,4 +1,242 @@
-// Australia's cliff (round two; australia-log.md, the plan). A stub until its builder lands: def.ts calls build(ctx).
-import type { IslandContext } from '../types';
+// Australia's cliff, the one he photographed (round two, item 3 of australia-log.md's plan). def.ts calls build(ctx).
+//
+// A face in front of the bake's sculpted walls wherever the mainland's cliff is in the slab (two walls on the lookout
+// cut: the long one his frame looks along, 800 m, and the lookout's own headland, 150 m; one on the near cut),
+// clipped at the slab's cut planes. What it is made of and where each part comes from:
+//   - the face's shape: cliff/make_face.py (its head says what is measured and what is modelled), written to
+//     cliff/face-<cut>.bin and .json; the photographed foot and brink and the cap and the bands are his cover's,
+//     cast from the solved vantage; the walls beyond his frame are the bake's (VCDEM 2021), the face kept in front
+//     of them; the undercut foot, the overhang of the pale bed, the alcove over the slump, the talus under it, the
+//     gullies, the bank over the cap are modelled;
+//   - its meshes, three levels of detail in chunks with the relief under a metre: cliff/face.ts;
+//   - the rock's colour, the band table and the light the beach throws back: cliff/material.ts and cliff/bounce.ts.
+// The bake's wall stays behind the face (the water's bed and the cut faces' strata); near the cut planes the face
+// lies on it, 6 cm in front, so the cut faces' profile is the face's own.
+//
+// Exports for def.ts (the director wires them): `collidersFor(cut)` spheres along the face for camera.colliders (from
+// the face's file, no mount needed) and `colliders` (the same, filled at build); `cliffObject()` the face's meshes (a
+// group; its bounding box is the whole wall, so not a box collider); `stripBounce` (cliff/bounce.ts) the light the
+// sunlit ground and the sea throw back onto a face, for the stacks.
+//
+// Lab: ?cliff=0 leaves the face out (the bake's walls as they were); ?cliff=flat draws it in one flat colour (for
+// measuring its lines against his); ?cliffbounce=<k> scales the beach's light (the calibration); window.__cliff on
+// lab pages reports the chunks, triangles drawn and the levels.
+import { ClippingGroup, Mesh, MeshBasicNodeMaterial, type Object3D } from 'three/webgpu';
+import type { CameraCollider, IslandContext } from './../types';
+import metaLookout from './cliff/face-lookout.json';
+import binLookout from './cliff/face-lookout.bin?url';
+import metaNear from './cliff/face-near.json';
+import binNear from './cliff/face-near.bin?url';
+import { CHUNK_M, FIELD, RANGE, chunkGeometry, chunksOf, field, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
+import * as heath from './heath';
+import { cliffMaterial, loadTextures } from './cliff/material';
 
-export function build(_ctx: IslandContext): void {}
+export { stripBounce } from './cliff/bounce';
+
+/** The beach's light thrown back, scaled to his pixels at his vantage (the log: material.ts's calibration). */
+const BOUNCE = 2.5;
+/** The sky's light on the face (the material's ao), scaled with BOUNCE to his pixels. */
+const SKY = 0.5;
+
+const metaOf = (cut: 'lookout' | 'near'): FaceMeta => (cut === 'near' ? metaNear : metaLookout) as unknown as FaceMeta;
+
+/** Spheres along the face for camera.colliders, from the face's file alone (no mount needed). */
+export function collidersFor(cut: 'lookout' | 'near'): CameraCollider[] {
+  return (metaOf(cut).colliders ?? []).map((c) => ({ sphere: [c[0], c[1], c[2], c[3]] as [number, number, number, number] }));
+}
+
+/** The same spheres, filled at build. */
+export const colliders: CameraCollider[] = [];
+
+let group: ClippingGroup | null = null;
+/** The face's meshes once built (null before, or with ?cliff=0). */
+export function cliffObject(): Object3D | null {
+  return group;
+}
+
+interface Live {
+  chunk: Chunk;
+  meshes: (Mesh | null)[];
+  shown: number;
+}
+
+export const report: { chunks: number; triangles: number[]; levels: number[]; ms: number; built: number; plants: number } = { chunks: 0, triangles: [0, 0, 0], levels: [0, 0, 0], ms: 0, built: 0, plants: 0 };
+
+export async function build(ctx: IslandContext): Promise<void> {
+  colliders.length = 0;
+  group = null;
+  if (!ctx.heightfield || ctx.query.get('cliff') === '0') return;
+  const t0 = performance.now();
+  const cut: 'lookout' | 'near' = ctx.query.get('cut') === 'near' ? 'near' : 'lookout';
+  const meta = metaOf(cut);
+  const [buf, tex] = await Promise.all([fetch(cut === 'near' ? binNear : binLookout).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
+  const walls = readWalls(meta, buf);
+  const flat = ctx.query.get('cliff') === 'flat';
+  const k = Number(ctx.query.get('cliffbounce') ?? BOUNCE);
+  const ks = Number(ctx.query.get('cliffsky') ?? SKY);
+  const material = flat ? new MeshBasicNodeMaterial({ color: 0xff00ff }) : cliffMaterial(ctx, tex, { bounce: Number.isFinite(k) ? k : BOUNCE, sky: Number.isFinite(ks) ? ks : SKY });
+  if (flat) {
+    // the flat colour still slides with the levels' morph
+    const m = cliffMaterial(ctx, tex, { bounce: 0, sky: 1 });
+    (material as unknown as { positionNode: unknown }).positionNode = m.positionNode;
+    m.dispose();
+  }
+  ctx.onDispose(() => material.dispose());
+
+  group = new ClippingGroup();
+  group.name = 'australia cliff';
+  group.clippingPlanes = ctx.cutPlanes;
+  const cache = new Map();
+  const live: Live[] = [];
+  const make = (L: Live, level: number): Mesh => {
+    const g = chunkGeometry(L.chunk, level, cache);
+    const mesh = new Mesh(g.geometry, material);
+    mesh.name = `australia cliff ${L.chunk.wall.name} ${L.chunk.s0} L${level}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    mesh.userData.triangles = g.triangles;
+    mesh.visible = false;
+    group!.add(mesh);
+    report.built++;
+    return mesh;
+  };
+  for (const w of walls) {
+    for (const c of chunksOf(w)) {
+      const L: Live = { chunk: c, meshes: [null, null, null], shown: 2 };
+      L.meshes[2] = make(L, 2);
+      L.meshes[2].visible = true;
+      live.push(L);
+    }
+  }
+  for (const c of collidersFor(cut)) colliders.push(c);
+  if (!flat) plants(ctx, walls);
+  ctx.world.add(group);
+  ctx.shadows.invalidate();
+  report.chunks = live.length;
+
+  // levels of detail: each frame, every chunk wants the level its distance asks for; one missing mesh is built a
+  // frame (the coarser one shows meanwhile); fine meshes far from the camera are let go
+  const dist = (c: Chunk, x: number, y: number, z: number): number => {
+    const b = c.box;
+    const dx = Math.max(b[0] - x, 0, x - b[3]);
+    const dy = Math.max(b[1] - y, 0, y - b[4]);
+    const dz = Math.max(b[2] - z, 0, z - b[5]);
+    return Math.hypot(dx, dy, dz);
+  };
+  const KEEP = [10, 24];
+  const step = (): void => {
+    const p = ctx.camera.position;
+    let built = false;
+    const tris = [0, 0, 0];
+    const levels = [0, 0, 0];
+    const want: number[] = [];
+    for (const L of live) {
+      const d = dist(L.chunk, p.x, p.y, p.z);
+      const w = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : 2;
+      want.push(w);
+      let show = w;
+      if (!L.meshes[w]) {
+        if (!built) {
+          L.meshes[w] = make(L, w);
+          built = true;
+        } else {
+          show = w + 1;
+          while (!L.meshes[show]) show++;
+        }
+      }
+      if (show !== L.shown) {
+        if (L.meshes[L.shown]) L.meshes[L.shown]!.visible = false;
+        L.meshes[show]!.visible = true;
+        L.shown = show;
+      }
+      levels[show]++;
+      tris[show] += L.meshes[show]!.userData.triangles as number;
+    }
+    // let go of fine meshes not wanted, farthest first, past KEEP of each
+    for (const level of [0, 1]) {
+      const held = live.filter((L) => L.meshes[level] && L.shown !== level);
+      if (held.length > KEEP[level]) {
+        held.sort((a, b) => dist(b.chunk, p.x, p.y, p.z) - dist(a.chunk, p.x, p.y, p.z));
+        for (const L of held.slice(0, held.length - KEEP[level])) {
+          const m = L.meshes[level]!;
+          group!.remove(m);
+          m.geometry.dispose();
+          L.meshes[level] = null;
+          for (const key of [...cache.keys()]) if (key.startsWith(`${L.chunk.wall.name}:${L.chunk.s0}:`) && !key.endsWith(':2')) cache.delete(key);
+        }
+      }
+    }
+    report.triangles = tris;
+    report.levels = levels;
+    if (built) ctx.requestFrame();
+    void want;
+  };
+  step();
+  ctx.onFrame(step);
+  report.ms = performance.now() - t0;
+  if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __cliff: unknown }).__cliff = report;
+  void CHUNK_M;
+}
+
+/**
+ * Green on the face, through the heath's own plants (its plantClump, drawn with the cliff's lobes): the slump's dark
+ * shrubs over the talus, wind-shorn heath over the bank above the cap, clumps on the ledges where his cover has them.
+ * Nothing near the cut planes (the face lies on the bake's wall there and the heath's own plants take over).
+ */
+function plants(ctx: IslandContext, walls: Wall[]): void {
+  const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as
+    | ((c: IslandContext, p: [number, number, number], size: number, kind: string) => number)
+    | undefined;
+  if (!plant || ctx.query.get('heath') === '0') return;
+  let seed = 20260317;
+  const rand = (): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const inSlab = (p: [number, number, number], m: number): boolean => Math.abs(p[0]) < ctx.slab.width / 2 - m && Math.abs(p[2]) < ctx.slab.depth / 2 - m;
+  let count = 0;
+  for (const w of walls) {
+    const marks = w.marks.filter((m) => m.kind === 'green');
+    for (let s = 1; s < w.n - 1; s += 0.9 + rand() * 0.9) {
+      if (field(w, s, FIELD.fade) > 0.3) continue;
+      const nx = field(w, s, FIELD.nx);
+      const nz = field(w, s, FIELD.nz);
+      const cap = field(w, s, FIELD.y_cap);
+      const hi = field(w, s, FIELD.y_hi);
+      const talusTop = field(w, s, FIELD.talus_top);
+      const ground = field(w, s, FIELD.y_ground);
+      // the bank: one clump every two or three square metres of slope, thicker toward the clifftop
+      for (let y = cap + 0.6 + rand() * 0.8; y < hi - 0.3; y += 1.1 + rand() * 1.4) {
+        const q = pointAt(w, s, y);
+        if (!q.inside || q.kind !== 2 || !inSlab(q.p, 1.5)) continue;
+        const k = rand();
+        plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.45 + 0.7 * rand(), k < 0.55 ? 'shrub' : k < 0.8 ? 'cushion' : 'tussock');
+        count++;
+      }
+      // the talus: the slump's dark shrubs over it, close together
+      if (talusTop > ground + 0.5) {
+        for (let y = ground + 0.3 + rand() * 0.6; y < talusTop + 0.6; y += 0.7 + rand() * 0.9) {
+          const q = pointAt(w, s, y);
+          if (!q.inside || q.kind !== 3 || !inSlab(q.p, 1.5)) continue;
+          plant(ctx, [q.p[0] + nx * 0.2, q.p[1] - 0.15, q.p[2] + nz * 0.2], 0.9 + 1.4 * rand(), 'dark');
+          count++;
+        }
+      }
+      // the ledges in his frame that carry green
+      for (const m of marks) {
+        if (Math.abs(s - m.s) > m.half) continue;
+        for (let y = m.y0; y < m.y1; y += 1.6 + rand() * 2.2) {
+          if (rand() < 0.45) continue;
+          const q = pointAt(w, s, y);
+          if (!q.inside || !inSlab(q.p, 1.5)) continue;
+          plant(ctx, [q.p[0] + nx * 0.35, q.p[1], q.p[2] + nz * 0.35], 0.5 + 0.8 * rand(), rand() < 0.5 ? 'dark' : 'shrub');
+          count++;
+        }
+      }
+    }
+  }
+  report.plants = count;
+}
