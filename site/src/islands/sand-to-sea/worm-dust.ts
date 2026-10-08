@@ -1,70 +1,37 @@
-// Sand to sea island, the worm toy: sand in the air. Three sets of soft sprites in the manner of the crests' veil
-// (dust.ts): each sprite's whole flight is a function of the sequence's clock and its own seed, so any moment can be
-// held and both backends draw the same thing. As in the veil, no sprite is drawn smaller than about a dozen pixels:
-// from the island's own distance a small one is made that large and that much fainter, so dust is a haze from far
-// and never dots or hairs.
-//  - the billow: a ring of dust at each stroke of the thumper, dust hopping on the buzzing sand, the rim's dust
-//    sliding in, and the two ground-hugging rings that roll out from the breach and from the dive;
-//  - the wormsign's crest: dust thrown off the mound as it comes down the wind, hanging behind it as a wake;
-//  - the pour: sand coming off the lip and the plates' skirts as the body rises, falling at a real grain's rate
-//    (which is what makes 130 m of worm read as 130 m). It is over before the worm stands still.
+// Sand to sea island, the worm toy: sand in the air. One set of soft sprites; at the click every one's flight is worked
+// out on the CPU from the worm's own path (where on the body it left, when, how fast that part was moving), so any
+// moment of the sequence can be held and both backends draw the same thing. In flight each falls under gravity
+// against the air's drag towards the wind: a sprite's terminal speed is what it is made of, and that speed is what
+// makes the worm's size read (a sheet of sand off a 120 m head takes six seconds to come down):
+//   sheets   sand sliding off the lip and the rings' edges in clots: 20 to 28 m/s; they land round the body's foot and
+//            are laid into the simulated sand where they land (the deposit handed to worm-sim.ts), and go
+//   grains   2.5 to 4 m/s: they stream off downwind and fade as they land
+//   dust     a few tenths of a metre a second: it hangs, drifts with the wind and goes
+// Besides the pour: the plume off the breach (big soft billows the record's wind carries off); the billow where the
+// head goes into the sand at B, a crown of thrown sand and a cloud rolling out low; dust along the arch as it settles
+// under; the wormsign's crest, thrown up as the mound passes; and dust lifting wherever the simulated sand is
+// flowing (the funnel's rim as it lets go, the mound's flanks), read from the simulation itself.
+// As in the crests' veil (dust.ts), no sprite is drawn smaller than about a dozen pixels: from far a small one is
+// made that large and that much fainter, so dust is a haze from the orbit and never dots or hairs. Every colour is the
+// island's sand (sand.ts), lit forward towards the low sun.
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, cos, dot, float, instancedBufferAttribute, max, mix, normalize, pow, saturate, sin, smoothstep, step,
-  texture, uv, varying, vec2, vec3,
+  cameraPosition, dot, exp, float, instancedBufferAttribute, int, ivec2, max, mix, normalize, pow, saturate, select, smoothstep,
+  step, uniform, uv, varying, vec2, vec3,
 } from 'three/tsl';
-import { SKIRTS, WORM, spineNode } from './worm-body';
-import type { WormUniforms } from './worm-sand';
+import { SAND } from './sand';
+import { EDGES } from './worm-body';
+import { HEAD_AT, RAIL_B, SEQ, SIGN_RUN, type Spine, type WormPlace, archAt, headAt, spineAt, spinePoint } from './worm-path';
+import { WORM, coreR } from './worm-shape';
+import type { SandSim } from './worm-sim';
 
-/** The sequence, seconds from the click: when each part ends. */
-export const SEQ = { approach: 2.6, sink: 5.8, breach: 8.2, hold: 10.4, dive: 13.0, heal: 16.6 } as const;
-/** The head is under the funnel's floor from this moment (60 percent of the sink). */
-export const HEAD_AT = SEQ.approach + 0.6 * (SEQ.sink - SEQ.approach);
-/** The thumper: the moment its foot goes in, its first stroke, the seconds between strokes, and where in a stroke
- *  the weight lands. */
-export const THUMP = { plant: 0.08, first: 0.2, period: 0.7, fall: 0.78 };
-/** The wormsign: when the mound sets out and when it is under the thumper, and how far up the wind it sets out (at
- *  most; less where the dunes end sooner). */
-export const SIGN_RUN = { from: 0.3, to: 2.75, length: 210 };
-/** Where the lip waits under the funnel, and where it goes when it leaves, metres from the untouched sand. */
-export const LIP = { deep: -46, wait: -8.5 };
-
-const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** The lip's height over the untouched sand at a moment of the sequence. The same curve in JS and in the shader. */
-export const lipAt = (t: number) =>
-  LIP.deep + (LIP.wait - LIP.deep) * ss(HEAD_AT, HEAD_AT + 0.8, t) + (WORM.rise - LIP.wait) * ss(SEQ.sink, SEQ.breach, t)
-  - (WORM.rise - LIP.deep) * ss(SEQ.hold, SEQ.dive, t);
-const lipNode = (t: any): any =>
-  float(LIP.deep).add(smoothstep(HEAD_AT, HEAD_AT + 0.8, t).mul(LIP.wait - LIP.deep)).add(smoothstep(SEQ.sink, SEQ.breach, t).mul(WORM.rise - LIP.wait))
-    .sub(smoothstep(SEQ.hold, SEQ.dive, t).mul(WORM.rise - LIP.deep));
-/** The funnel's rim, metres, at a moment of the sink. */
-export const rimAt = (t: number) => WORM.mawR * WORM.rimK * Math.pow(ss(SEQ.approach, SEQ.sink, t), 0.9);
-
-/** The moments sand jumps round the thumper: its foot going in, then each time the weight lands, until the hole takes it. */
-const LANDS = (() => {
-  const out = [THUMP.plant];
-  for (let k = 0; THUMP.first + (k + THUMP.fall) * THUMP.period < HEAD_AT; k++) out.push(THUMP.first + (k + THUMP.fall) * THUMP.period);
-  return out;
-})();
-/** How far a ring has spread `age` seconds after its stroke, metres. */
-const ringR = (age: number) => 24 * (1 - Math.exp(-age / 0.7));
-/** The rings on the sand at a moment, newest first, three at most: [radius, strength, width]. */
-export function ringsNow(tau: number): [number, number, number][] {
-  const out: [number, number, number][] = [];
-  for (let k = LANDS.length - 1; k >= 0 && out.length < 3; k--) {
-    const age = tau - LANDS[k];
-    if (age > 0 && age < 2) out.push([ringR(age), ss(0, 0.06, age) * (1 - ss(0.7, 2, age)) * (k === 0 ? 0.8 : 1), 1.3 + age * 1.5]);
-  }
-  return out;
-}
-
-export interface WormDustOptions {
-  U: WormUniforms;
-  sunDir: [number, number, number];
-  /** unit vector on the ground (x, z) the wind blows towards */
-  windTo: [number, number];
-  ground: { tex: THREE.Texture; min: [number, number]; size: [number, number] };
-}
+const G = 9.81;
+/** Kinds of sprite. */
+const SHEET = 0, GRAIN = 1, DUST = 2, RIM = 3;
+const COUNTS = { pour: 7600, plume: 1100, crown: 1400, cloud: 1300, settle: 700, sign: 900, rim: 3200 };
+const TOTAL = Object.values(COUNTS).reduce((a, b) => a + b, 0);
+/** Everything in the air is down before the heal ends (so the healed sand is seen clear). */
+const LAST = SEQ.heal - 0.25;
 
 function mulberry(a: number) {
   return () => {
@@ -75,129 +42,251 @@ function mulberry(a: number) {
   };
 }
 
-export function createWormDust(o: WormDustOptions) {
-  const { U } = o;
-  const rnd = mulberry(20251008);
-  const R = (a: number, b: number) => a + (b - a) * rnd();
-  const groundAt = (xz: any): any => texture(o.ground.tex, xz.sub(vec2(...o.ground.min)).div(vec2(...o.ground.size))).r;
-  const sun = vec3(...o.sunDir);
-  /** Forward scattering, as the veil's: brightest with the sun behind the dust. */
-  const lit = (pos: any, base: [number, number, number], glow: number): any => {
-    const c = dot(normalize(cameraPosition.sub(pos)), sun.negate());
-    const g = 0.5;
-    const hg = float(1 - g * g).div(pow(float(1 + g * g).sub(c.mul(2 * g)), 1.5));
-    return vec3(...base).add(vec3(0.9, 0.63, 0.34).mul(hg).mul(glow));
-  };
-  /** The least a sprite at `pos` may measure, metres: about a dozen pixels of the window, a little more as it ages. */
-  const least = (pos: any, age: any): any => cameraPosition.sub(pos).length().mul(0.0052).mul(age.mul(0.9).add(0.55));
-  const disc = (k: number): any => pow(smoothstep(1.0, 0.0, uv().sub(0.5).length().mul(2)), k);
-
-  // ---- the billow: [angle, born, life, r0], [speed out, lift, size at birth, size at the end], strength
-  const A: number[] = [], B: number[] = [], S: number[] = [];
-  const burst = (n: number, f: () => [number, number, number, number, number, number, number, number, number]) => {
-    for (let i = 0; i < n; i++) { const v = f(); A.push(v[0], v[1], v[2], v[3]); B.push(v[4], v[5], v[6], v[7]); S.push(v[8]); }
-  };
-  const TAU = Math.PI * 2;
-  // a ring of dust at each stroke of the thumper, keeping pace with the ring on the sand (15 to 24 m, then it hangs)
-  for (const t of LANDS) {
-    burst(90, () => { const life = R(1.3, 1.9); return [R(0, TAU), t + R(0, 0.04), life, R(0.5, 1.5), (2 * R(15, 24)) / life, R(0.3, 1.2), 1.6, R(5, 8), 0.75]; });
-  }
-  // and dust hopping off the buzzing sand
-  burst(420, () => [R(0, TAU), R(0.7, SEQ.sink - 0.6), R(1.0, 1.8), R(1, 30), R(-0.5, 0.8), R(0.6, 2.2), 1.6, R(4, 7), 0.42]);
-  // the rim eating outward: dust thrown where the lip breaks, sliding in with the sand
-  burst(700, () => { const t = R(SEQ.approach + 0.3, SEQ.sink); return [R(0, TAU), t, R(1.1, 2.0), rimAt(t) * R(0.8, 1.05), R(-5, -1), R(0.5, 3), 2.2, R(6, 11), 0.5]; });
-  // the breach: a ring that rolls out along the ground
-  burst(1300, () => [R(0, TAU), SEQ.sink + R(0, 1.3) * R(0.3, 1), R(3.2, 5.2), R(15, 26), R(9, 27), R(3, 15), R(6, 9), R(22, 34), 0.62]);
-  // the dive: the sand closing over it throws another
-  burst(1100, () => { const t = SEQ.dive + R(-0.9, 0.35); return [R(0, TAU), t, Math.min(R(2.6, 3.6), SEQ.heal - 0.15 - t), R(3, 22), R(7, 22), R(3, 13), R(6, 9), R(20, 30), 0.6]; });
-  const nB = S.length;
-  const aA = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(A), 4), 'vec4');
-  const aB = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(B), 4), 'vec4');
-  const aS = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(S), 1), 'float');
-  const age = saturate(U.tau.sub(aA.y).div(aA.z));
-  const live = step(aA.y, U.tau).mul(step(U.tau, aA.y.add(aA.z)));
-  const slowed = float(1).sub(float(1).sub(age).mul(float(1).sub(age))); // out fast, then it hangs
-  const out = aA.w.add(aB.x.mul(aA.z).mul(slowed).mul(0.5));
-  const xz = U.c.add(vec2(cos(aA.x), sin(aA.x)).mul(out)).add(U.wind.mul(age.mul(aA.z).mul(1.6)));
-  const sizeNear = mix(aB.z, aB.w, pow(age, 0.6));
-  const bg = groundAt(xz);
-  const size = max(sizeNear, least(vec3(xz.x, bg, xz.y), age));
-  const bpos = vec3(xz.x, bg.add(size.mul(0.24)).add(aB.y.mul(slowed)), xz.y);
-  const bm = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
-  bm.positionNode = bpos;
-  bm.scaleNode = size.mul(live);
-  bm.opacityNode = disc(1.5).mul(varying(smoothstep(0.0, 0.1, age).mul(pow(float(1).sub(age), 1.5)).mul(aS).mul(live).mul(sizeNear.div(size).pow(1.5)))).mul(0.26);
-  bm.colorNode = varying(lit(bpos, [0.6, 0.39, 0.18], 0.07));
-  bm.fog = false;
-  const billow = new THREE.Sprite(bm);
-  billow.count = nB;
-  billow.frustumCulled = false;
-
-  // ---- the wormsign's crest: [share of the road from the thumper, metres to the side, two seeds]. Each is thrown as
-  // the mound passes under it, carried on a little way, and hangs as the wake.
-  const nG = 800;
-  const G = new Float32Array(nG * 4);
-  for (let i = 0; i < nG; i++) G.set([rnd(), (rnd() + rnd() + rnd() - 1.5) * 13, rnd(), rnd()], i * 4);
-  const aG = instancedBufferAttribute(new THREE.InstancedBufferAttribute(G, 4), 'vec4');
-  const gBorn = float(SIGN_RUN.to).sub(aG.x.mul(SIGN_RUN.to - SIGN_RUN.from)).add(aG.z.sub(0.5).mul(0.18));
-  const gLife = aG.w.mul(1.0).add(1.3);
-  const gAge = saturate(U.tau.sub(gBorn).div(gLife));
-  const gLive = step(gBorn, U.tau).mul(step(U.tau, gBorn.add(gLife)));
-  const gSlow = float(1).sub(float(1).sub(gAge).mul(float(1).sub(gAge)));
-  const side = vec2(U.wind.y.negate(), U.wind.x);
-  const gxz = U.c.sub(U.wind.mul(aG.x.mul(U.signLen).sub(gSlow.mul(aG.z.mul(14).add(6))))).add(side.mul(aG.y.mul(gAge.mul(0.5).add(1))));
-  const gNear = mix(float(3.5), aG.w.mul(5).add(9), pow(gAge, 0.6));
-  const gg = groundAt(gxz);
-  const gSize = max(gNear, least(vec3(gxz.x, gg, gxz.y), gAge));
-  // it leaves from the mound's back, whose height there it starts at
-  const crest = U.sign.mul(aG.y.mul(aG.y).div(-242).exp()).mul(float(1).sub(gAge));
-  const gpos = vec3(gxz.x, gg.add(gSize.mul(0.24)).add(crest).add(aG.w.mul(4).add(1).mul(gSlow)), gxz.y);
-  const gm = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
-  gm.positionNode = gpos;
-  // the mound is still growing when it sets out: the first of its dust is thin
-  const gK = smoothstep(SIGN_RUN.from, SIGN_RUN.from + 0.7, gBorn).mul(0.75).add(0.25);
-  gm.scaleNode = gSize.mul(gLive);
-  gm.opacityNode = disc(1.5).mul(varying(smoothstep(0.0, 0.12, gAge).mul(pow(float(1).sub(gAge), 1.4)).mul(gK).mul(gLive).mul(gNear.div(gSize).pow(1.5)))).mul(0.3);
-  gm.colorNode = varying(lit(gpos, [0.62, 0.41, 0.19], 0.08));
-  gm.fog = false;
-  const sign = new THREE.Sprite(gm);
-  sign.count = nG;
-  sign.frustumCulled = false;
-
-  // ---- the pour: [bearing, phase, metres down the body where it leaves, seed]. It leaves from the lip and from each
-  // plate's skirt, where the body was at that moment (the spine's lean and all), and falls as soft sheets.
-  const nP = 6000;
-  const P = new Float32Array(nP * 4);
-  for (let i = 0; i < nP; i++) P.set([R(0, TAU), rnd(), rnd() < 0.3 ? R(0.5, 4) : SKIRTS[Math.floor(R(0, SKIRTS.length))] + R(-0.5, 1.5), rnd()], i * 4);
-  const aP = instancedBufferAttribute(new THREE.InstancedBufferAttribute(P, 4), 'vec4');
-  const life = aP.w.mul(1.4).add(1.8);
-  const pAge = aP.y.add(U.tau.div(life)).fract();
-  const fell = pAge.mul(life); // seconds since it left the hide
-  const left = U.tau.sub(fell); // the moment it left
-  const h0 = lipNode(left).sub(aP.z); // how high over the untouched sand it left from
-  const above = smoothstep(1, 6, h0);
-  // it comes off as the body climbs, and none once the climb is done
-  const shed = smoothstep(SEQ.sink, SEQ.sink + 0.5, left).mul(float(1).sub(smoothstep(SEQ.breach - 0.6, SEQ.breach + 0.3, left)));
-  const VT = 30; // a grain's terminal speed, metres a second
-  const drop = fell.mul(VT).sub(float(1).sub(fell.mul(-9.8 / VT).exp()).mul((VT * VT) / 9.8));
-  const outP = float(WORM.bodyR + 1.8).sub(aP.z.mul(0.015)).add(fell.mul(aP.w.mul(1.6).add(0.4)));
-  const pxz = U.c.add(spineNode(U, h0, aP.z)).add(vec2(cos(aP.x), sin(aP.x)).mul(outP)).add(U.wind.mul(fell.mul(1.2)));
-  const tallNear = mix(float(3.2), float(8), pAge).mul(aP.w.mul(0.5).add(0.75));
-  const pg = groundAt(pxz);
-  const grown = max(float(1), least(vec3(pxz.x, U.groundY.add(h0), pxz.y), pAge).div(tallNear.mul(0.55)));
-  const tall = tallNear.mul(grown);
-  const ppos = vec3(pxz.x, max(U.groundY.add(h0).sub(drop), pg.add(tall.mul(0.3))), pxz.y);
-  const pm = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
-  pm.positionNode = ppos;
-  const shown = above.mul(shed);
-  // a falling sheet is taller than it is wide
-  pm.scaleNode = vec2(tall.mul(0.55), tall).mul(step(0.004, shown));
-  pm.opacityNode = disc(1.2).mul(varying(smoothstep(0.0, 0.06, pAge).mul(pow(float(1).sub(pAge), 1.2)).mul(shown).mul(grown.pow(-1.6))))
-    .mul(float(1).sub(smoothstep(SEQ.breach + 0.2, SEQ.breach + 1.3, U.tau))).mul(0.17);
-  pm.colorNode = varying(lit(ppos, [0.6, 0.39, 0.17], 0.07));
-  pm.fog = false;
-  const pour = new THREE.Sprite(pm);
-  pour.count = nP;
-  pour.frustumCulled = false;
-  return { billow, sign, pour };
+export interface DustOptions {
+  sunDir: [number, number, number];
+  windTo: [number, number];
+  windMs: number;
+  sim: SandSim;
+  /** the simulation's rectangle (patchUniforms origin and size) */
+  origin: any;
+  size: any;
 }
+
+export interface DustPlan {
+  place: WormPlace;
+  /** the untouched ground at (x, z), world y */
+  ground: (x: number, z: number) => number;
+  /** the wormsign's road: from where it sets out to A */
+  road: { from: [number, number]; length: number; height: number };
+  /** the simulation's rectangle */
+  x0: number; z0: number; cell: number; nx: number; nz: number;
+}
+
+export function createWormDust(o: DustOptions) {
+  const tau = uniform(0);
+  const A0 = new Float32Array(TOTAL * 4), A1 = new Float32Array(TOTAL * 4), A2 = new Float32Array(TOTAL * 4), A3 = new Float32Array(TOTAL * 4);
+  const at = [A0, A1, A2, A3].map((a) => new THREE.InstancedBufferAttribute(a, 4));
+  const [p0, v0, life, look] = at.map((a) => instancedBufferAttribute(a, 'vec4') as any);
+  // p0: where it set out, and when; v0: its speed then, and its terminal speed; life: when it is gone, its size at
+  // birth and at the end, its kind; look: how dense it is, how far it rises by itself (m/s), a seed, its stretch
+  const wind = vec3(o.windTo[0] * o.windMs * 0.75, 0, o.windTo[1] * o.windMs * 0.75);
+  const t = max(tau.sub(p0.w), 0);
+  const span = max(life.x.sub(p0.w), 1e-3);
+  const age = saturate(t.div(span));
+  const alive = step(p0.w, tau).mul(step(tau, life.x));
+  const vt = max(v0.w, 0.02);
+  const td = vt.div(G);
+  const e = float(1).sub(exp(t.div(td).negate()));
+  const drift = wind.mul(t).add(v0.xyz.sub(wind).mul(td).mul(e)).sub(vec3(0, 1, 0).mul(vt.mul(t.sub(td.mul(e)))));
+  const kind = life.w;
+  const rim = step(RIM - 0.5, kind);
+  // the rim's dust: from its place, up and off downwind over its short life, as dense as the sand under it is flowing
+  const ni = p0.x.sub(o.origin.x).div(o.origin.z), nj = p0.z.sub(o.origin.y).div(o.origin.z);
+  const flowing = o.sim.state.load(ivec2(int(max(ni.add(0.5), 0)), int(max(nj.add(0.5), 0)))).y;
+  const cyc = t.div(max(life.x.sub(p0.w), 0.1)); // (rim sprites live the whole sequence; their own cycle below)
+  const ph = cyc.mul(12).add(look.z.mul(7)).fract();
+  const rimPos = p0.xyz.add(wind.mul(ph.mul(1.7))).add(vec3(0, 1, 0).mul(ph.mul(look.y)));
+  const pos = mix(p0.xyz.add(drift).add(vec3(0, 1, 0).mul(look.y.mul(t))), rimPos, rim);
+  const sizeNear = mix(life.y, life.z, pow(mix(age, ph, rim), 0.6));
+  // never smaller than about a dozen pixels of the window: from far a small one is drawn that large and fainter
+  const dist = cameraPosition.sub(pos).length();
+  const size = max(sizeNear, dist.mul(0.0052).mul(age.mul(0.9).add(0.55)));
+  const fade = select(rim.greaterThan(0.5), smoothstep(0, 0.15, ph).mul(pow(float(1).sub(ph), 1.4)).mul(saturate(flowing.mul(1.6))),
+    smoothstep(0, 0.07, age).mul(pow(float(1).sub(age), 1.25)));
+  const thin = sizeNear.div(size).pow(1.5);
+  // lit forward: brightest with the sun behind the sand; the sand's own colour, greyed a little by the air in it
+  const sun = vec3(...o.sunDir);
+  const c = dot(normalize(cameraPosition.sub(pos)), sun.negate());
+  const gph = 0.5;
+  const hg = float(1 - gph * gph).div(pow(float(1 + gph * gph).sub(c.mul(2 * gph)), 1.5));
+  const sandA = SAND.albedo;
+  const lum = 0.2126 * sandA[0] + 0.7152 * sandA[1] + 0.0722 * sandA[2];
+  const base = vec3(...sandA.map((v) => (v + (lum - v) * 0.35) * 0.75) as [number, number, number]);
+  const glow = vec3(...sandA.map((v) => (v + (lum - v) * 0.2) * 0.12) as [number, number, number]);
+  const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+  m.positionNode = pos;
+  // a falling sheet is taller than it is wide
+  m.scaleNode = (vec2 as any)(size.mul(look.w), size).mul(alive);
+  const disc = pow(smoothstep(1.0, 0.0, uv().sub(0.5).length().mul(2)), 1.4);
+  m.opacityNode = disc.mul(varying(fade.mul(thin).mul(look.x).mul(alive)));
+  m.colorNode = varying(base.add(glow.mul(hg)));
+  m.fog = false;
+  const sprite = new THREE.Sprite(m);
+  sprite.count = TOTAL;
+  sprite.frustumCulled = false;
+  sprite.name = 'worm: sand in the air';
+
+  /** Lay out every flight for a sequence at this place. Returns the pour's deposit (metres per node, the seconds it
+   *  lands between), for the simulation. */
+  const plan = (pl: DustPlan): Float32Array => {
+    const rnd = mulberry(20251008);
+    const R = (a: number, b: number) => a + (b - a) * rnd();
+    const wx = o.windTo[0], wz = o.windTo[1];
+    let n = 0;
+    const put = (p: number[], tLeave: number, v: number[], vtm: number, tEnd: number, s0: number, s1: number, kd: number, dense: number, rise: number, stretch: number) => {
+      const end = Math.min(tEnd, LAST);
+      A0.set([p[0], p[1], p[2], end > tLeave ? tLeave : 1e4], n * 4);
+      A1.set([v[0], v[1], v[2], vtm], n * 4);
+      A2.set([end, s0, s1, kd], n * 4);
+      A3.set([dense, rise, rnd(), stretch], n * 4);
+      n++;
+    };
+    // where a flight comes down on the untouched ground (a hole round A is allowed for), and when
+    const ax = pl.place.ax, az = pl.place.az;
+    const funnel = (x: number, z: number) => Math.max(0, Math.min(8.5, (33 - Math.hypot(x - ax, z - az)) * 0.65));
+    const flight = (p: number[], v: number[], vt: number, k: number, out: number[]) => {
+      const td = vt / G, e = 1 - Math.exp(-k / td);
+      const W = [wx * o.windMs * 0.75, 0, wz * o.windMs * 0.75];
+      for (let c = 0; c < 3; c++) out[c] = p[c] + W[c] * k + (v[c] - W[c]) * td * e - (c === 1 ? vt * (k - td * e) : 0);
+      return out;
+    };
+    const land = (p: number[], v: number[], vt: number, maxT: number) => {
+      const q = [0, 0, 0];
+      for (let k = 0.05; k < maxT; k += 0.05) {
+        flight(p, v, vt, k, q);
+        if (q[1] <= pl.ground(q[0], q[2]) - funnel(q[0], q[2])) return { k, x: q[0], z: q[2] };
+      }
+      return null;
+    };
+    // ---- the deposit
+    const dep = new Float32Array(pl.nx * pl.nz * 4);
+    for (let k = 0; k < pl.nx * pl.nz; k++) { dep[k * 4 + 1] = 1e4; dep[k * 4 + 2] = -1e4; }
+    const lay = (x: number, z: number, vol: number, when: number, sigma: number) => {
+      const ci = (x - pl.x0) / pl.cell, cj = (z - pl.z0) / pl.cell;
+      const rr = Math.ceil((2.5 * sigma) / pl.cell);
+      const norm = vol / (2 * Math.PI * sigma * sigma);
+      for (let j = Math.max(2, Math.floor(cj) - rr); j <= Math.min(pl.nz - 3, Math.ceil(cj) + rr); j++) {
+        for (let i = Math.max(2, Math.floor(ci) - rr); i <= Math.min(pl.nx - 3, Math.ceil(ci) + rr); i++) {
+          const dx = (i - ci) * pl.cell, dz = (j - cj) * pl.cell;
+          const w = norm * Math.exp(-(dx * dx + dz * dz) / (2 * sigma * sigma));
+          if (w < 1e-5) continue;
+          const kk = (j * pl.nx + i) * 4;
+          dep[kk] += w;
+          dep[kk + 1] = Math.min(dep[kk + 1], when);
+          dep[kk + 2] = Math.max(dep[kk + 2], when + 0.25);
+        }
+      }
+    };
+    // ---- spines through the climb, a thirtieth of a second apart
+    const spines = new Map<number, Spine>();
+    const spineNear = (tq: number) => {
+      const key = Math.round(tq * 30);
+      let sp = spines.get(key);
+      if (!sp) { sp = spineAt(pl.place, key / 30); spines.set(key, sp); }
+      return sp;
+    };
+    const surf = (tq: number, s: number, phi: number, lift: number, out: number[]) => {
+      const sp = spineNear(tq);
+      const f = (s - (-6)) / 2.25;
+      const i = Math.max(0, Math.min(158, Math.floor(f)));
+      const c = [0, 0, 0, 0];
+      spinePoint(sp, s, c);
+      const r = (coreR(s) + lift) * c[3];
+      const cs = Math.cos(phi), sn = Math.sin(phi);
+      for (let q = 0; q < 3; q++) out[q] = c[q] + (sp.nrm[i * 4 + q] * cs + sp.bin[i * 4 + q] * sn) * r;
+      return out;
+    };
+    // ---- the pour: off the lip and the rings' edges as the body comes up out of the sand
+    const pourVol = 4200, sheets: number[][] = [];
+    for (let k = 0; k < COUNTS.pour; k++) {
+      const tl = SEQ.sink + 0.12 + (SEQ.breach + 0.7 - SEQ.sink) * Math.pow(rnd(), 1.5);
+      const s = rnd() < 0.35 ? R(-0.4, 2.8) : EDGES[Math.floor(Math.pow(rnd(), 1.6) * EDGES.length)] + R(-0.3, 0.6);
+      const phi = R(0, Math.PI * 2);
+      const p = surf(tl, s, phi, 0.8, [0, 0, 0]);
+      // only what has come up out of the sand pours
+      if (p[1] - pl.ground(p[0], p[2]) < 4) { put([0, 0, 0], 1e4, [0, 0, 0], 1, 0, 1, 1, SHEET, 0, 0, 1); continue; }
+      const q = surf(tl + 1 / 30, s, phi, 0.8, [0, 0, 0]);
+      const vb = [(q[0] - p[0]) * 30, (q[1] - p[1]) * 30, (q[2] - p[2]) * 30];
+      const c = spinePoint(spineNear(tl), s, [0, 0, 0, 0]);
+      const out = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+      const ol = Math.hypot(...out) || 1;
+      const kindR = rnd();
+      const kd = kindR < 0.46 ? SHEET : kindR < 0.82 ? GRAIN : DUST;
+      const lag = kd === SHEET ? 0.22 : 0.15;
+      const spd = R(1.5, 4.5);
+      const v = [vb[0] * lag + (out[0] / ol) * spd, Math.min(vb[1] * lag, 12) - R(0, 2), vb[2] * lag + (out[2] / ol) * spd];
+      const vt = kd === SHEET ? R(20, 28) : kd === GRAIN ? R(2.5, 4) : R(0.2, 0.5);
+      if (kd === DUST) { put(p, tl, v, vt, tl + R(3, 5.5), R(5, 8), R(14, 24), DUST, 0.1, R(0.3, 1.2), 1); continue; }
+      const hit = land(p, v, vt, 14);
+      const tEnd = hit ? tl + hit.k : tl + 8;
+      if (kd === SHEET) {
+        put(p, tl, v, vt, tEnd, R(3, 4.5), R(6, 10), SHEET, 0.34, 0, R(0.22, 0.38));
+        if (hit) sheets.push([hit.x, hit.z, tl + hit.k]);
+      } else put(p, tl, v, vt, tEnd, R(4, 6), R(9, 15), GRAIN, 0.18, 0, R(0.6, 0.9));
+    }
+    for (const [x, z, when] of sheets) lay(x, z, pourVol / Math.max(1, sheets.length), when, 2.6);
+    // ---- the plume: billows off the breach and the body's lower length, carried off down the wind
+    for (let k = 0; k < COUNTS.plume; k++) {
+      const tl = R(SEQ.sink + 0.3, SEQ.dive - 1.2);
+      const fromBody = rnd() < 0.55 && tl > SEQ.sink + 0.8;
+      let p: number[];
+      if (fromBody) p = surf(tl, R(20, 70), R(0, Math.PI * 2), 3, [0, 0, 0]);
+      else { const a = R(0, Math.PI * 2), r = R(16, 36); p = [ax + Math.cos(a) * r, 0, az + Math.sin(a) * r]; p[1] = pl.ground(p[0], p[2]) - funnel(p[0], p[2]) + R(1, 5); }
+      if (fromBody && p[1] < pl.ground(p[0], p[2]) + 1) p[1] = pl.ground(p[0], p[2]) + R(2, 6);
+      const v = [wx * R(3, 7) + R(-2, 2), R(1.5, 5), wz * R(3, 7) + R(-2, 2)];
+      put(p, tl, v, 0.3, tl + R(4, 6.5), R(10, 16), R(40, 70), DUST, R(0.06, 0.11), R(0.8, 2.2), 1);
+    }
+    // ---- the head into the sand at B: a crown thrown up and out, and a cloud rolling out low
+    let tHit = SEQ.hold;
+    while (tHit < SEQ.dive && headAt(tHit) < RAIL_B.u) tHit += 0.02;
+    const bx = ax + pl.place.hx * RAIL_B.h, bz = az + pl.place.hz * RAIL_B.h;
+    for (let k = 0; k < COUNTS.crown; k++) {
+      const tl = tHit + Math.pow(rnd(), 1.8) * 1.4;
+      const a = R(0, Math.PI * 2), r = WORM.lipR + R(0, 7);
+      const p = [bx + Math.cos(a) * r, 0, bz + Math.sin(a) * r];
+      p[1] = pl.ground(p[0], p[2]) + R(0, 2);
+      const up = R(8, 24), outS = R(4, 14);
+      const v = [Math.cos(a) * outS, up, Math.sin(a) * outS];
+      const heavy = rnd() < 0.55;
+      const vt = heavy ? R(14, 22) : R(1.5, 3);
+      const hit = land(p, v, vt, 10);
+      put(p, tl, v, vt, hit ? tl + hit.k : tl + 4, heavy ? R(1.8, 3) : R(3, 5), heavy ? R(3, 5) : R(8, 14), heavy ? SHEET : GRAIN, heavy ? 0.42 : 0.24, 0, heavy ? R(0.4, 0.6) : 0.8);
+    }
+    for (let k = 0; k < COUNTS.cloud; k++) {
+      const tl = tHit + R(-0.1, 1.6);
+      const a = R(0, Math.PI * 2), r = WORM.lipR * R(0.6, 1.3);
+      const p = [bx + Math.cos(a) * r, 0, bz + Math.sin(a) * r];
+      p[1] = pl.ground(p[0], p[2]) + R(0.5, 3);
+      const sp = R(6, 16);
+      const v = [Math.cos(a) * sp, R(0.5, 3), Math.sin(a) * sp];
+      put(p, tl, v, 0.35, tl + R(2.6, 4.2), R(8, 13), R(26, 42), DUST, R(0.1, 0.18), R(0.6, 1.6), 1);
+    }
+    // ---- the arch settling under the sand: dust along the line from A to B as it goes
+    let tSettle = SEQ.hold;
+    while (tSettle < SEQ.dive && archAt(tSettle) > 0.12) tSettle += 0.02;
+    for (let k = 0; k < COUNTS.settle; k++) {
+      const tl = tSettle + R(-0.5, 0.9);
+      const f = rnd(), a = R(-1, 1) * 24;
+      const p = [ax + pl.place.hx * RAIL_B.h * f - pl.place.hz * a, 0, az + pl.place.hz * RAIL_B.h * f + pl.place.hx * a];
+      p[1] = pl.ground(p[0], p[2]) + R(0, 3);
+      const v = [wx * R(1, 4) + R(-3, 3), R(2, 7), wz * R(1, 4) + R(-3, 3)];
+      put(p, tl, v, 0.4, tl + R(2.2, 3.6), R(6, 10), R(20, 34), DUST, R(0.08, 0.15), R(0.4, 1.2), 1);
+    }
+    // ---- the wormsign's crest: thrown up as the mound passes under, hanging behind it as its wake
+    const rd = pl.road;
+    for (let k = 0; k < COUNTS.sign; k++) {
+      const f = rnd(); // the share of the road from A
+      const tl = SIGN_RUN.to - f * (SIGN_RUN.to - SIGN_RUN.from) + R(-0.05, 0.05);
+      const across = (rnd() + rnd() + rnd() - 1.5) * 9;
+      const along = rd.length * (1 - f);
+      const p = [rd.from[0] + wx * along - wz * across, 0, rd.from[1] + wz * along + wx * across];
+      p[1] = pl.ground(p[0], p[2]) + rd.height * Math.exp(-((across / 8) ** 4)) * R(0.6, 1);
+      const v = [wx * R(4, 10) + R(-1.5, 1.5), R(1.5, 5), wz * R(4, 10) + R(-1.5, 1.5)];
+      const grow = Math.min(1, (tl - SIGN_RUN.from) / 0.7);
+      put(p, tl, v, R(0.4, 1.5), tl + R(1.3, 2.4), R(3, 5), R(9, 15), DUST, 0.22 * (0.3 + 0.7 * grow), 0, 1);
+    }
+    // ---- dust off flowing sand, read from the simulation: round A and B, and along the road
+    for (let k = 0; k < COUNTS.rim; k++) {
+      let x: number, z: number;
+      const w = rnd();
+      if (w < 0.55) { const a = R(0, Math.PI * 2), r = Math.sqrt(rnd()) * 44; x = ax + Math.cos(a) * r; z = az + Math.sin(a) * r; }
+      else if (w < 0.8) { const a = R(0, Math.PI * 2), r = Math.sqrt(rnd()) * 36; x = bx + Math.cos(a) * r; z = bz + Math.sin(a) * r; }
+      else { const along = R(0, rd.length), across = R(-16, 16); x = rd.from[0] + wx * along - wz * across; z = rd.from[1] + wz * along + wx * across; }
+      put([x, pl.ground(x, z) - funnel(x, z) * 0.5, z], 0, [0, 0, 0], 1, LAST, R(2.5, 4), R(7, 12), RIM, R(0.12, 0.2), R(2, 5), 1);
+    }
+    for (const a of at) a.needsUpdate = true;
+    return dep;
+  };
+  return { sprite, tau, plan };
+}
+export { HEAD_AT };

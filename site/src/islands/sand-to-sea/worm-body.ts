@@ -1,255 +1,345 @@
 // Sand to sea island, the worm toy: the worm and the thumper as geometry. The inspiration is named: the sandworms and
-// the thumper of Denis Villeneuve's Dune films. One mesh, built straight and bent in the vertex stage along a spine:
-//  - a thick lip the hide rolls into, its crown uneven, round a gullet that goes dark;
-//  - rows of long thin teeth on the gullet's wall, a thousand of them, leaning in over the throat (the first rows stand
-//    a little proud of the lip, so the mouth has bristles from the side as well);
-//  - a hide of plates of uneven length, short behind the head, each one's skirt lapping the next like a snake's
-//    scales, their edges wandering round the body, sand packed in the joints; a shoulder behind the head and a taper.
-// The spine: it never stands plumb. A lean about the place it crosses the sand, a slow wander that belongs to the body
-// (so the hole shifts as the body slides through it), and a cant of the head. Its origin is the middle of the maw at
-// the lip; the body hangs down -y from there, long enough that its tail never leaves the sand.
+// the thumper of Denis Villeneuve's Dune films. One mesh, built straight down -y (y = -s, s metres behind the lip) and
+// carried in the vertex stage onto the spine (worm-path.ts), whose samples and frames come in a small float texture
+// each frame.
+//  - The hide: narrow rings of plate, as the films' worm has (4 m behind the head, 5 to 7 m down the body), each rising
+//    from the joint under the one ahead of it to a proud, worn trailing edge that overhangs the next, their edges
+//    wandering round the body. Each ring is broken round the body into slabs by cracks that run along it, every slab
+//    its own tone and its own small tilt; lumps and pits on them; a few long scars gouged across several rings, paler
+//    where they have cut the crust. Sand is packed into the joints and the cracks in patches (a full band of it hoops
+//    the body like a barrel) and lies on whatever faces up; while it comes out of the dune, loose sand runs off it.
+//  - The maw at 1:1: the hide rolls over a thick crusted lip whose crest stands at broken levels; inside, the opening is
+//    layered, seven folds stepping down a funnel into the throat, each fold's crest fringed with two staggered rows of
+//    fine pale teeth pointing in and down (a baleen of needles, about 1,800), going dark down the throat.
+//  - The light: sand-toned, the hide a greyed, darkened sand; under it the lit dunes' warm bounce, strongest where it
+//    faces down; where it stands in sand, a coat of sand over the last few metres; at its silhouette, where dust hangs,
+//    its edge melts into the dust's colour.
 import * as THREE from 'three/webgpu';
-import { atan, attribute, cos, cross, float, max, mix, normalize, positionGeometry, saturate, sin, smoothstep, step, transformNormalToView, varying, vec2, vec3 } from 'three/tsl';
-import { SAND, SAND_BOUNCE, noiseTaps } from './sand';
-import type { WormUniforms } from './worm-sand';
+import {
+  abs, attribute, clamp, cross, dot, exp, float, floor, fract, int, ivec2, max, min, mix, normalize, positionGeometry, positionWorld,
+  cameraPosition, saturate, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3,
+} from 'three/tsl';
+import { filteredPulsePeriodic } from '../tsl-helpers';
+import { SAND, noiseTaps } from './sand';
+import { SPINE } from './worm-path';
+import { WORM, coreR } from './worm-shape';
+import type { SandSim } from './worm-sim';
 
-export const WORM = {
-  /** the maw's radius at the lip, metres (40 m across; the lip's crest stands at 22.8) */
-  mawR: 20,
-  bodyR: 19,
-  /** how far the lip stands above the untouched sand at the top of the breach */
-  rise: 125,
-  /** body built below the lip */
-  length: 215,
-  /** the funnel's rim, in maw radii */
-  rimK: 1.6,
-  /** how far the first teeth stand above the lip */
-  crown: 5,
-};
-
-const AROUND = 96;
-const HEAD = 9; // metres of lip and neck before the first plate
-const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** The body under its plates `s` metres below the lip: a neck under the lip, a shoulder behind it, then a taper. */
-const core = (s: number) => WORM.bodyR + 2.2 * Math.exp(-(((s - 32) / 18) ** 2)) - 2.6 * sm(50, 170, s);
-/** The body's outline `s` metres below the lip, for the hole in the sand: the plates' mean, and the lip's crest. */
-export const bodyRadius = (s: number) => core(s) + 0.55 + 3.3 * Math.exp(-(((s - 3.2) / 4) ** 2));
-
-/** The head cants over this many metres of body. */
-const CANT_OVER = 55;
-/** The body's own wander: [x, z] at `s` metres below the lip. */
-export const bendAt = (s: number): [number, number] => {
-  const q = Math.max(0, s), k = q / (q + 30);
-  return [8 * Math.sin(q / 44) * k, 6 * (1 - Math.cos(q / 36)) * k];
-};
-/** Where the spine is, [x, z] from the thumper, `h` metres above the untouched sand and `s` metres below the lip. */
-export const spineAt = (h: number, s: number, lean: { x: number; y: number }, cant: { x: number; y: number }): [number, number] => {
-  const b = bendAt(s), m = Math.max(0, CANT_OVER - s), k = (m * m) / (2 * CANT_OVER);
-  return [lean.x * h + b[0] + cant.x * k, lean.y * h + b[1] + cant.y * k];
-};
-/** The same in the shader. */
-export function spineNode(U: WormUniforms, h: any, s: any): any {
-  const q = max(s, 0), k = q.div(q.add(30));
-  const bend = vec2(sin(q.div(44)).mul(8), float(1).sub(cos(q.div(36))).mul(6)).mul(k);
-  const m = max(float(CANT_OVER).sub(s), 0);
-  return U.lean.mul(h).add(bend).add(U.cant.mul(m.mul(m).div(2 * CANT_OVER)));
-}
-
+const AROUND = 144;
+const TAU = Math.PI * 2;
 function lcg(seed: number) { let v = seed; return () => ((v = (v * 16807) % 2147483647) / 2147483647); }
+const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** The plates: where each begins (metres below the lip), how proud its skirt stands, its tone, and how its edge
- *  wanders round the body (never by more than a fifth of the shorter plate beside it). */
+/** The rings of plate: where each begins (s), how proud its edge stands, how its edge wanders, its slabs round it. */
 const PLATES = (() => {
-  const rnd = lcg(11);
-  const out: { at: number; proud: number; tone: number; w: number[]; wander: number }[] = [];
-  for (let at = HEAD, k = 0; at < WORM.length; k++) {
-    out.push({ at, proud: 0.3 + rnd() * rnd() * 1.5, tone: rnd() * 2 - 1, w: [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3, 1 + Math.floor(rnd() * 3), 4 + Math.floor(rnd() * 4)], wander: 0 });
-    at += k < 3 ? 4 + rnd() * 2.5 : 5 + rnd() * rnd() * 14 + (k % 4 === 0 ? 4 : 0);
+  const rnd = lcg(17);
+  const out: { at: number; proud: number; w: number[]; wander: number; slabs: number }[] = [];
+  for (let at = 6.5, k = 0; at < WORM.length; k++) {
+    out.push({ at, proud: 0.45 + rnd() * 0.55, w: [rnd() * TAU, rnd() * TAU, 1 + Math.floor(rnd() * 3), 4 + Math.floor(rnd() * 4)], wander: 0, slabs: 16 + Math.floor(rnd() * 9) });
+    at += k < 6 ? 3.6 + rnd() * 0.9 : 4.8 + rnd() * 1.9;
   }
-  out.push({ at: WORM.length + 8, proud: 0.6, tone: 0, w: [0, 0, 0, 1, 4], wander: 0 });
-  for (let k = 1; k < out.length - 1; k++) out[k].wander = Math.min(1.5, 0.2 * Math.min(out[k].at - out[k - 1].at, out[k + 1].at - out[k].at));
+  out.push({ at: WORM.length + 6, proud: 0.4, w: [0, 0, 1, 4], wander: 0, slabs: 18 });
+  for (let k = 1; k < out.length - 1; k++) out[k].wander = Math.min(0.6, 0.16 * Math.min(out[k].at - out[k - 1].at, out[k + 1].at - out[k].at));
   return out;
 })();
-/** Where the skirts are, metres below the lip (sand pours from them). */
-export const SKIRTS = PLATES.slice(1, 12).map((p) => p.at);
+/** Where the plates' trailing edges are (s), for the pour. */
+export const EDGES = PLATES.slice(0, 24).map((p, k) => (PLATES[k + 1]?.at ?? p.at + 5) - 0.4);
 const edgeAt = (k: number, phi: number) => {
   const p = PLATES[k];
-  return p.at + p.wander * (Math.sin(phi * p.w[3] + p.w[0]) + 0.45 * Math.sin(phi * p.w[4] + p.w[1]));
+  return p.at + p.wander * (Math.sin(phi * p.w[2] + p.w[0]) + 0.45 * Math.sin(phi * p.w[3] + p.w[1]));
 };
 
-/** The lip from the first joint over its crest and down its inside: [metres below the lip's top, radius, sand, lip]. */
-const LIP_OUT: [number, number, number, number][] = [
-  [8.4, 19.5, 0.5, 0.15], [7.4, 20.3, 0.3, 0.4], [6.3, 21.3, 0.15, 0.7], [5.2, 22.15, 0.1, 0.9], [4.1, 22.65, 0.08, 1], [3.2, 22.8, 0.08, 1],
-  [2.2, 22.6, 0.12, 1], [1.3, 22.0, 0.2, 1], [0.6, 21.1, 0.35, 1], [0.15, 20.0, 0.5, 1],
-];
-const LIP_IN: [number, number][] = [[0.3, 18.9], [1.0, 18.1], [2.2, 17.6], [3.8, 17.4]];
-const LIP_DEEP = 3.8;
-const gullet = (z: number) => 17.4 - 11.4 * Math.pow(Math.max(0, z - LIP_DEEP) / 31, 0.8);
-/** The gullet's wall `z` metres below the lip's top. */
-const wall = (z: number) => {
-  if (z >= LIP_DEEP) return gullet(z);
-  let a: [number, number] = [0, 19.6];
-  for (const b of LIP_IN) { if (z <= b[0]) return a[1] + ((b[1] - a[1]) * (z - a[0])) / (b[0] - a[0]); a = b; }
-  return 17.4;
+/** The lip's crest stands at broken levels round the maw: slabs of crust a few metres wide, steps between them. */
+const crestRnd = lcg(29);
+const CREST = Array.from({ length: 23 }, () => (crestRnd() - 0.5) * 1.3);
+const crestAt = (phi: number) => {
+  const x = (phi / TAU) * CREST.length;
+  const i = Math.floor(x), f = x - i;
+  const a = CREST[i % CREST.length], b = CREST[(i + 1) % CREST.length];
+  return a + (b - a) * sm(0.72, 1, f); // flat slabs, short steep steps
 };
 
-export function createWorm(o: { U: WormUniforms; noise: THREE.Texture }) {
+/** The inside of the maw: the funnel's radius `s` metres in, and its folds (each a ridge that teeth stand on). */
+const FOLDS = [2.3, 4.5, 7.0, 9.9, 13.2, 16.9, 21.0];
+const funnelR = (s: number) => 18.3 - 11.2 * Math.pow(Math.max(0, s - 0.8) / 27, 0.85);
+const foldR = (s: number) => {
+  let d = 0;
+  for (const f of FOLDS) { const x = (s - f) / 0.75; d += 1.25 * Math.exp(-x * x) - 0.35 * Math.exp(-(((s - f - 1.1) / 0.6) ** 2)); }
+  return funnelR(s) - d;
+};
+const THROAT = 28;
+
+export function wormUniforms() {
+  return {
+    /** 0..1 loose sand still lying on the hide (it runs off as the body clears the dune) */
+    dusted: uniform(0),
+    /** how thick the dust hangs round the body, 0..1 (its edge melts into it) */
+    haze: uniform(0),
+    /** seconds of the sequence */
+    tau: uniform(0),
+  };
+}
+export type BodyUniforms = ReturnType<typeof wormUniforms>;
+
+export interface BodyOptions {
+  U: BodyUniforms;
+  noise: THREE.Texture;
+  sim: SandSim;
+  /** the sand simulation's rectangle: node (0, 0) in the world, the distance between nodes; the nodes across and along */
+  origin: any;
+  size: any;
+  sunDir: [number, number, number];
+}
+
+export function createWorm(o: BodyOptions) {
   const { U } = o;
-  // rows from the tail to the lip up the outside, over the lip, down the gullet. Each gives, at a bearing,
-  // [radius, y, kind, sand, tone, under, lip]: kind 0 the hide, 1 the lip's inside and the gullet (2 is a tooth).
+  // ---- the spine texture: four rows (position and taper; tangent; the two axes across) of SPINE.count samples
+  const spineData = new Float32Array(SPINE.count * 4 * 4);
+  const spineTex = new THREE.DataTexture(spineData, SPINE.count, 4, THREE.RGBAFormat, THREE.FloatType);
+  spineTex.minFilter = spineTex.magFilter = THREE.NearestFilter;
+  spineTex.generateMipmaps = false;
+  spineTex.needsUpdate = true;
+
+  // ---- geometry
+  const P: number[] = [], N: number[] = [], A: number[] = [], Bq: number[] = [], I: number[] = [];
+  /** rows round the body: (phi) => [radius, s, kind, plateU, plateId, joint, lip] */
   type Row = (phi: number) => [number, number, number, number, number, number, number];
   const rows: Row[] = [];
-  const US = [0.985, 0.96, 0.93, 0.86, 0.72, 0.55, 0.38, 0.22, 0.11, 0.05, 0.02, 0];
+  // the tail end, closed
+  rows.push(() => [0.01, WORM.length + 6, 0, 0.5, PLATES.length - 1, 0, 0]);
+  const US = [0.985, 0.955, 0.92, 0.86, 0.76, 0.62, 0.47, 0.33, 0.2, 0.1, 0.045, 0.012];
   for (let k = PLATES.length - 2; k >= 0; k--) {
     const p = PLATES[k];
-    for (const u of k === PLATES.length - 2 ? [1, ...US] : US) {
+    for (const u of US) {
       rows.push((phi) => {
         const top = edgeAt(k, phi), s = top + u * (edgeAt(k + 1, phi) - top);
-        const proud = p.proud * (1 + 0.3 * Math.sin(phi * p.w[3] + p.w[2]));
-        // up out of the joint, a long back that stands prouder towards its skirt, and the skirt's undercut
-        const f = -0.35 + (0.35 + proud * (0.3 + 0.7 * sm(0.07, 0.84, u))) * sm(0, 0.07, u) * (1 - sm(0.935, 1, u));
-        const joint = Math.max(1 - sm(0, 0.06, u), sm(0.93, 0.99, u));
-        return [core(s) + f, -s, 0, joint, p.tone, Math.max(1 - sm(0.02, 0.2, u), sm(0.9, 0.97, u)), 0];
+        const proud = p.proud * (1 + 0.25 * Math.sin(phi * p.w[2] + p.w[1]));
+        // up out of the joint, a long back that stands prouder towards its edge, the edge worn round, the undercut
+        const f = -0.4 + (0.4 + proud * (0.25 + 0.75 * sm(0.05, 0.86, u))) * sm(0, 0.06, u) * (1 - sm(0.9, 0.995, u));
+        const joint = Math.max(1 - sm(0, 0.08, u), sm(0.9, 0.98, u));
+        return [coreR(s) + f, s, 0, u, k, joint, 0];
       });
     }
   }
-  // the crown is uneven: the lip stands higher and thicker in places
-  const crownY = (phi: number) => 0.5 * Math.sin(phi * 3 + 1.2) + 0.4 * Math.sin(phi * 7 + 4) * Math.sin(phi + 0.6) + 0.3 * Math.sin(phi * 13 + 2) + 0.15 * Math.sin(phi * 23);
-  const crownR = (phi: number) => 1 + 0.012 * Math.sin(phi * 7 + 3) + 0.006 * Math.sin(phi * 17);
-  for (const [s, r, sand, lip] of LIP_OUT) rows.push((phi) => [r * (1 + (crownR(phi) - 1) * lip), -s + crownY(phi) * lip * lip, 0, sand, 0, 0, lip]);
-  for (const [z, r] of LIP_IN) rows.push((phi) => [r * crownR(phi), -z + crownY(phi) * (1 - z / LIP_DEEP), 1, z < 1 ? 0.4 : 0.1, 0, 0, 1 - z / 4]);
-  for (let z = 5; z <= 34; z += z < 10 ? 1.3 : 2.6) rows.push(() => [gullet(z), -z, 1, 0, 0, 0, 0]);
-  rows.push(() => [3, -35.5, 1, 0, 0, 0, 0], () => [0.01, -36, 1, 0, 0, 0, 0]);
+  // the lip: the hide rolls up over a thick crest (at broken levels) and down into the maw
+  const LIP: [number, number, number, number][] = [ // [s, radius, kind, lip share]
+    [5.6, 19.9, 0, 0.1], [4.6, 20.35, 0, 0.3], [3.6, 20.8, 0, 0.5], [2.6, 21.15, 0, 0.7], [1.7, 21.38, 0, 0.85], [0.9, 21.45, 0, 1],
+    [0.2, 21.25, 0, 1], [-0.35, 20.75, 0, 1], [-0.6, 20.1, 0, 1], [-0.62, 19.5, 1, 1], [-0.4, 18.95, 1, 1], [0.1, 18.55, 1, 0.9], [0.8, 18.35, 1, 0.7],
+  ];
+  for (const [s0, r0, kind, lip] of LIP) rows.push((phi) => [r0 * (1 + 0.006 * Math.sin(phi * 7 + 1)), s0 + crestAt(phi) * lip * (s0 < 1.2 ? 1 : 0.5), kind, 0, -1, 0, lip]);
+  // the folds and the throat
+  for (let s = 1.2; s <= THROAT; s += s < 22 ? 0.32 : 0.9) rows.push(() => [foldR(s), s, 1, 0, -1, 0, 0]);
+  rows.push(() => [3.2, THROAT + 2.5, 1, 0, -1, 0, 0], () => [0.01, THROAT + 3.5, 1, 0, -1, 0, 0]);
 
-  const P: number[] = [], N: number[] = [], K: number[] = [], Q: number[] = [], I: number[] = [];
-  const n = rows.length;
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < AROUND; i++) {
-      const phi = (i / AROUND) * Math.PI * 2;
-      const v = rows[j](phi);
-      P.push(v[0] * Math.cos(phi), v[1], v[0] * Math.sin(phi));
-      K.push(v[2], -v[1], v[3]);
-      Q.push(v[4], v[5], v[6]);
+  const nr = rows.length;
+  const cols = AROUND + 1;
+  for (let j = 0; j < nr; j++) {
+    for (let i = 0; i < cols; i++) {
+      const phi = (i / AROUND) * TAU;
+      const [r, s, kind, u, id, joint, lip] = rows[j](phi);
+      P.push(r * Math.cos(phi), -s, r * Math.sin(phi));
+      A.push(i / AROUND, s, u, kind);
+      Bq.push(id, joint, lip, s);
     }
   }
-  // normals from the surface itself (the edges wander, so no ring is a circle of one height)
-  const at = (j: number, i: number) => { const k = (Math.min(n - 1, Math.max(0, j)) * AROUND + ((i + AROUND) % AROUND)) * 3; return new THREE.Vector3(P[k], P[k + 1], P[k + 2]); };
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < AROUND; i++) {
-      const nn = at(j + 1, i).sub(at(j - 1, i)).cross(at(j, i + 1).sub(at(j, i - 1))).normalize();
+  const at = (j: number, i: number) => { const k = (Math.min(nr - 1, Math.max(0, j)) * cols + ((i + AROUND) % AROUND)) * 3; return new THREE.Vector3(P[k], P[k + 1], P[k + 2]); };
+  for (let j = 0; j < nr; j++) {
+    for (let i = 0; i < cols; i++) {
+      const nn = at(j + 1, i).sub(at(j - 1, i)).cross(at(j, i + 1).sub(at(j, i - 1)));
+      if (nn.lengthSq() < 1e-12) nn.set(0, j < nr / 2 ? -1 : 1, 0);
+      nn.normalize();
       N.push(nn.x, nn.y, nn.z);
     }
   }
-  for (let j = 0; j < n - 1; j++) {
+  for (let j = 0; j < nr - 1; j++) {
     for (let i = 0; i < AROUND; i++) {
-      const a = j * AROUND + i, b = j * AROUND + ((i + 1) % AROUND), c = a + AROUND, d = b + AROUND;
+      const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
       I.push(a, c, b, b, c, d);
     }
   }
-  // the teeth: three-sided needles on the gullet's wall in staggered rows, long and steep at the lip, shorter and
-  // flatter going down; no two alike in length or bearing, so their tips are a ragged ring and not a saw
+  // the teeth: two staggered rows on each fold's crest, pointing in towards the axis and down the throat; long at the
+  // lip, shorter and steeper going down; no two alike, so their tips are a ragged fringe
   const rnd = lcg(7);
-  const ROWS: [number, number, number][] = [
-    [0.9, 7.6, 0.72], [2.0, 7.2, 0.62], [3.2, 6.8, 0.52], [4.6, 6.2, 0.42], [6.2, 5.6, 0.33], [8.2, 5.0, 0.26], [10.6, 4.3, 0.19], [13.4, 3.7, 0.13],
-    [16.7, 3.1, 0.09], [20.4, 2.5, 0.05],
-  ];
-  ROWS.forEach(([z, len, lift], row) => {
-    const rr = wall(z) + 0.3;
-    const count = Math.round((2 * Math.PI * rr) / 0.8);
-    for (let k = 0; k < count; k++) {
-      const phi = ((k + (row % 2) * 0.5 + (rnd() - 0.5) * 0.5) / count) * Math.PI * 2;
-      const yaw = phi + (rnd() - 0.5) * 0.26;
-      const el = lift + (rnd() - 0.5) * 0.2, L = len * (0.62 + rnd() * 0.6), w = 0.2 + rnd() * 0.13;
-      const base = new THREE.Vector3(rr * Math.cos(phi), -z + crownY(phi) * Math.max(0, 1 - z / LIP_DEEP), rr * Math.sin(phi));
-      const dir = new THREE.Vector3(-Math.cos(yaw) * Math.cos(el), Math.sin(el), -Math.sin(yaw) * Math.cos(el));
-      const t1 = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)), t2 = new THREE.Vector3().crossVectors(dir, t1);
-      const apex = base.clone().addScaledVector(dir, L);
-      const mid = base.clone().addScaledVector(dir, L * 0.3);
-      const turn = rnd() * 6.3;
-      const corners = [0, 1, 2].map((q) => base.clone().addScaledVector(t1, w * Math.cos(turn + q * 2.094)).addScaledVector(t2, w * Math.sin(turn + q * 2.094)));
-      const tone = rnd();
-      for (let q = 0; q < 3; q++) {
-        const A = corners[q], B = corners[(q + 1) % 3];
-        const nn = new THREE.Vector3().crossVectors(B.clone().sub(A), apex.clone().sub(A)).normalize();
-        const flip = nn.dot(A.clone().add(B).multiplyScalar(0.5).sub(mid)) < 0;
-        if (flip) nn.negate();
-        const v0 = P.length / 3;
-        for (const v of flip ? [A, apex, B] : [A, B, apex]) { P.push(v.x, v.y, v.z); N.push(nn.x, nn.y, nn.z); K.push(2, z, 0); Q.push(tone, 0, v === apex ? 1 : 0); }
-        I.push(v0, v0 + 1, v0 + 2);
+  FOLDS.forEach((f, fi) => {
+    for (let row = 0; row < 2; row++) {
+      const s0 = f - 0.25 + row * 0.42;
+      const rr = foldR(s0) + 0.05;
+      const count = Math.round((TAU * rr) / 0.62);
+      const len = (3.2 - fi * 0.28) * (row ? 0.8 : 1);
+      const down = (24 + fi * 5 + row * 6) * (Math.PI / 180);
+      for (let k = 0; k < count; k++) {
+        const phi = ((k + row * 0.5 + (rnd() - 0.5) * 0.45) / count) * TAU;
+        const yaw = (rnd() - 0.5) * 0.24;
+        const L = len * (0.6 + rnd() * 0.6), w = 0.13 + rnd() * 0.09;
+        const radial = new THREE.Vector3(Math.cos(phi + yaw), 0, Math.sin(phi + yaw));
+        const base = new THREE.Vector3(rr * Math.cos(phi), -s0, rr * Math.sin(phi));
+        // in towards the axis, and down (-y is down the throat)
+        const dir = radial.clone().multiplyScalar(-Math.cos(down)).add(new THREE.Vector3(0, -Math.sin(down), 0)).normalize();
+        const bend = radial.clone().multiplyScalar(-Math.cos(down + 0.35)).add(new THREE.Vector3(0, -Math.sin(down + 0.35), 0)).normalize();
+        const t1 = new THREE.Vector3(-Math.sin(phi), 0, Math.cos(phi));
+        const t2 = new THREE.Vector3().crossVectors(dir, t1).normalize();
+        const mid = base.clone().addScaledVector(dir, L * 0.55);
+        const tip = mid.clone().addScaledVector(bend, L * 0.45);
+        const turn = rnd() * TAU;
+        const ringAt = (c: THREE.Vector3, wr: number) => [0, 1, 2].map((q) => c.clone().addScaledVector(t1, wr * Math.cos(turn + q * 2.094)).addScaledVector(t2, wr * Math.sin(turn + q * 2.094)));
+        const r0 = ringAt(base, w), r1 = ringAt(mid, w * 0.45);
+        const tone = rnd();
+        const put = (v: THREE.Vector3, nn: THREE.Vector3, tipK: number) => {
+          P.push(v.x, v.y, v.z); N.push(nn.x, nn.y, nn.z); A.push(phi / TAU, s0, 0, 2); Bq.push(tone, 0, tipK, s0);
+        };
+        const face = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, ka: number, kb: number, kc: number, centre: THREE.Vector3) => {
+          const nn = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+          const mid3 = a.clone().add(b).add(c).multiplyScalar(1 / 3);
+          const v0 = P.length / 3;
+          if (nn.dot(mid3.sub(centre)) < 0) { nn.negate(); put(a, nn, ka); put(c, nn, kc); put(b, nn, kb); }
+          else { put(a, nn, ka); put(b, nn, kb); put(c, nn, kc); }
+          I.push(v0, v0 + 1, v0 + 2);
+        };
+        for (let q = 0; q < 3; q++) {
+          const a0 = r0[q], b0 = r0[(q + 1) % 3], a1 = r1[q], b1 = r1[(q + 1) % 3];
+          face(a0, b0, b1, 0, 0, 0.55, base.clone().lerp(mid, 0.5));
+          face(a0, b1, a1, 0, 0.55, 0.55, base.clone().lerp(mid, 0.5));
+          face(a1, b1, tip, 0.55, 0.55, 1, mid.clone().lerp(tip, 0.4));
+        }
       }
     }
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  geometry.setAttribute('wk', new THREE.Float32BufferAttribute(K, 3));
-  geometry.setAttribute('wq', new THREE.Float32BufferAttribute(Q, 3));
+  geometry.setAttribute('wa', new THREE.Float32BufferAttribute(A, 4));
+  geometry.setAttribute('wb', new THREE.Float32BufferAttribute(Bq, 4));
   geometry.setIndex(I);
 
-  // the bend: every vertex is carried to its own place on the spine, in the plane across the spine there
+  // ---- the bend: each vertex carried to its place on the spine, in the plane across the spine there
   const g = positionGeometry;
-  const down0 = g.y.negate();
-  const h = U.lipY.sub(U.groundY).add(g.y);
-  const here = spineNode(U, h, down0);
-  const slope = spineNode(U, h.add(1), down0.sub(1)).sub(spineNode(U, h.sub(1), down0.add(1))).mul(0.5);
-  const T = normalize(vec3(slope.x, 1, slope.y));
-  const Nx = normalize(vec3(1, 0, 0).sub(T.mul(T.x)));
-  const Bz = cross(Nx, T);
+  const sAlong = g.y.negate();
+  const f = sAlong.sub(SPINE.from).div(SPINE.step);
+  const i0 = clamp(floor(f), 0, SPINE.count - 2);
+  const k = clamp(f.sub(i0), 0, 1);
+  const iA = int(i0), iB = int(i0).add(1);
+  const row = (r: number) => mix(texture(spineTex).load(ivec2(iA, int(r))), texture(spineTex).load(ivec2(iB, int(r))), k);
+  const sp = row(0), tg = normalize(row(1).xyz), nx = normalize(row(2).xyz), bz = normalize(row(3).xyz);
+  const taper = sp.w;
+  const world = sp.xyz.add(nx.mul(g.x.mul(taper))).add(bz.mul(g.z.mul(taper)));
   const n0 = attribute('normal', 'vec3');
-  const bent = varying(normalize(Nx.mul(n0.x).add(T.mul(n0.y)).add(Bz.mul(n0.z))));
-  const around = varying(Bz.mul(cos(atan(g.z, g.x))).sub(Nx.mul(sin(atan(g.z, g.x))))); // round the body, in the world
-  const along = varying(T);
+  const bent = varying(normalize(nx.mul(n0.x).add(tg.mul(n0.y)).add(bz.mul(n0.z))));
+  const along = varying(tg);
+  const roundW = varying(normalize(cross(tg, bent)));
+  // how high over the simulated sand this point stands (far over it outside the simulation's rectangle)
+  const ni = world.x.sub(o.origin.x).div(o.origin.z), nj = world.z.sub(o.origin.y).div(o.origin.z);
+  const inRect = ni.greaterThanEqual(0).and(ni.lessThan(o.size.x.sub(1))).and(nj.greaterThanEqual(0)).and(nj.lessThan(o.size.y.sub(1)));
+  const sandY = o.sim.state.load(ivec2(int(clamp(ni.add(0.5), 0, o.size.x.sub(1))), int(clamp(nj.add(0.5), 0, o.size.y.sub(1))))).x;
+  const above = varying(select(inRect, world.y.sub(sandY), float(1e4)));
 
-  const wk = attribute('wk', 'vec3'), wq = attribute('wq', 'vec3');
-  const kind = wk.x, down = wk.y, packed = wk.z;
-  const phi = atan(g.z, g.x);
+  const wa = attribute('wa', 'vec4'), wb = attribute('wb', 'vec4');
+  const aroundU = wa.x, sV = wa.y, plateU = wa.z, kind = wa.w;
+  const plateId = wb.x, joint = wb.y, lip = wb.z;
+  const isIn = step(0.5, kind).mul(float(1).sub(step(1.5, kind)));
+  const isTooth = step(1.5, kind);
+  const isHide = float(1).sub(isIn).sub(isTooth);
+
+  // ---- the hide's patterns, in metres round the body (a) and along it (s); every noise turns round the body whole
   const taps = noiseTaps(o.noise);
-  const turn = 64 / (2 * Math.PI); // the bearing in noise cells, one turn of the tile round the body
-  // long striations down each plate, blotches, fine grain, and wrinkles that run round the body
-  const stri = taps.at(phi.mul(turn * 3), down.div(4.2), 0.21, 0.55);
-  const blot = taps.at(phi.mul(turn), down.div(4.5), 0.7, 0.13);
-  const fine = taps.at(phi.mul(turn * 9), down.div(0.8), 0.44, 0.9);
-  const wrinkle = taps.at(phi.mul(turn * 2), down.div(0.9), 0.09, 0.37);
-  const isIn = step(0.5, kind), isTooth = step(1.5, kind);
-  const lip = wq.z.mul(float(1).sub(isTooth));
-  const tone = saturate(stri.x.mul(0.45).add(blot.y.mul(0.8)).add(fine.z.mul(0.35)).add(wq.x.mul(0.25)).add(0.5));
-  // scars: the deepest striations are dark cracks
-  const crack = smoothstep(0.3, 0.62, stri.z.mul(0.7).add(fine.x.mul(0.45))).mul(float(1).sub(isIn));
-  let hide: any = mix(vec3(0.3, 0.19, 0.095), vec3(0.6, 0.4, 0.2), tone);
-  hide = hide.mul(float(1).sub(crack.mul(0.35)));
-  // sand: packed in the joints for good, and loose on every plate while it comes up out of the dune
-  const sandCol = vec3(...SAND.albedo).mul(0.86);
-  const lying = smoothstep(0.1, 0.7, bent.y).mul(0.6);
-  const loose = U.dusted.mul(saturate(blot.z.mul(1.6).add(stri.w).add(0.55)));
-  // (the joints hold it in patches, in the skirt's shade: a full band of bright sand would hoop the body like a barrel)
-  const sandK = saturate(packed.mul(smoothstep(-0.25, 0.45, blot.x.add(fine.x.mul(0.5)))).mul(0.75).add(lying).add(loose)).mul(float(1).sub(crack.mul(0.5)));
-  const outside = mix(hide, sandCol, sandK).mul(float(1).sub(wq.y.mul(0.5)));
-  // inside: the lip's wet red-brown folds, going to black down the gullet
-  const folds = saturate(fine.y.mul(0.9).add(stri.y.mul(0.6)).add(0.5));
-  const flesh = mix(mix(vec3(0.34, 0.16, 0.085), vec3(0.2, 0.085, 0.045), folds), vec3(0.014, 0.006, 0.004), smoothstep(1.5, 17, down));
+  const circ = float(TAU).mul(float(WORM.bodyR));
+  const aM = aroundU.mul(circ);
+  // slabs: each ring broken round the body into 16 to 24 by cracks that run along it, their lines wandering
+  const slabs = floor(fract(sin(plateId.mul(12.9898)).mul(43758.5453)).mul(9)).add(16);
+  const wander = taps.at(aroundU.mul(64 * 2), sV.div(2.6), 0.13, 0.71).x.mul(0.32);
+  const q = aroundU.mul(slabs).add(wander).add(plateId.mul(0.37));
+  const slabId = floor(q);
+  const crackW = float(0.3).div(circ.div(slabs)); // a crack 30 cm wide, as a share of a slab
+  const crack = filteredPulsePeriodic(0, crackW, q.add(crackW.mul(0.5)), 1).mul(isHide).mul(smoothstep(0.05, 0.2, plateU)).mul(float(1).sub(smoothstep(0.86, 0.94, plateU)));
+  const h1 = (x: any) => fract(sin(x.mul(127.1)).mul(43758.5453));
+  const slabTone = h1(slabId.add(plateId.mul(31.7))).sub(0.5).mul(2);
+  const tilt = vec2(h1(slabId.mul(1.7).add(plateId.mul(7.3))).sub(0.5), h1(slabId.mul(2.9).add(plateId.mul(3.1))).sub(0.5)).mul(0.38);
+  // lumps (1.6 m) and pits (0.4 m)
+  const lumps = taps.at(aroundU.mul(64 * 5), sV.div(1.6), 0.61, 0.29);
+  const pits = taps.at(aroundU.mul(64 * 18), sV.div(0.45), 0.29, 0.83);
+  const pit = smoothstep(0.32, 0.55, pits.z).mul(isHide);
+  // scars: long gouges across several rings
+  const srnd = lcg(41);
+  let scar: any = float(0);
+  for (let n = 0; n < 16; n++) {
+    const a0 = srnd() * TAU * WORM.bodyR, s0 = 10 + srnd() * 200, ang = (srnd() - 0.5) * 1.3, len = 14 + srnd() * 40, w = 0.35 + srnd() * 0.8;
+    const da = Math.sin(ang), ds = Math.cos(ang);
+    // the gap round the body, wrapped to the nearer way round
+    const ra = fract(aM.sub(a0).div(circ).add(0.5)).sub(0.5).mul(circ);
+    const rs = sV.sub(s0);
+    const t = clamp(ra.mul(da).add(rs.mul(ds)), 0, len);
+    const dd = vec2(ra.sub(t.mul(da)), rs.sub(t.mul(ds))).length();
+    scar = max(scar, float(1).sub(smoothstep(w * 0.4, w, dd)));
+  }
+  scar = scar.mul(isHide).mul(float(1).sub(lip));
+
+  // ---- colours (linear)
+  const sandA = vec3(...SAND.albedo);
+  const grey = dot(sandA, vec3(0.2126, 0.7152, 0.0722));
+  const hideA = mix(sandA, vec3(grey), 0.5).mul(0.42);
+  let hide: any = hideA.mul(float(1).add(slabTone.mul(0.32)).add(lumps.w.mul(0.16))).mul(float(1).sub(pit.mul(0.4)));
+  hide = mix(hide, hide.mul(0.3), crack);
+  hide = mix(hide, mix(hideA, vec3(grey).mul(0.5), 0.4).mul(1.3), scar.mul(0.8)); // abraded, paler
+  // the lip's crust is darker and grittier; the lip's inner roll goes towards the flesh
+  hide = mix(hide, hide.mul(0.78), lip.mul(0.6));
+  // sand: packed in the joints and cracks in patches, lying on what faces up, loose while it comes out of the dune
+  const patchy = smoothstep(-0.15, 0.35, taps.at(aroundU.mul(64 * 3), sV.div(3.5), 0.41, 0.17).y.add(lumps.x.mul(0.4)));
+  const upFacing = smoothstep(0.25, 0.75, bent.y);
+  const loose = U.dusted.mul(smoothstep(-0.3, 0.3, taps.at(aroundU.mul(64 * 6), sV.div(5).add(U.tau.mul(1.3)), 0.77, 0.47).z.add(0.15)));
+  const grain = taps.at(aroundU.mul(64 * 30), sV.div(0.25), 0.51, 0.33).x;
+  const sandK = saturate(joint.mul(patchy).mul(0.9).add(crack.mul(patchy).mul(0.7)).add(upFacing.mul(0.55).mul(patchy.mul(0.6).add(0.4))).add(loose.mul(0.85)))
+    .mul(isHide).mul(float(1).sub(scar.mul(0.6)));
+  const sandC = sandA.mul(0.86).mul(float(1).add(grain.mul(0.12)));
+  let outside: any = mix(hide, sandC, sandK);
+  // where it stands in the sand: a coat of sand over the last few metres, broken at its top
+  const coat = float(1).sub(smoothstep(0.5, 4.5, above.add(lumps.y.mul(1.4))));
+  outside = mix(outside, sandA.mul(0.9), coat.mul(isHide.add(isIn.mul(0.5))));
+  // inside: the folds dark grey-brown with a little blood in them, going black down the throat
+  const depthIn = max(sV, 0);
+  const fleshA = mix(vec3(0.13, 0.07, 0.05), vec3(0.075, 0.04, 0.03), saturate(taps.at(aroundU.mul(64 * 4), sV.div(0.8), 0.19, 0.91).y.add(0.5)));
+  const flesh = fleshA.mul(exp(depthIn.div(-9)).mul(0.9).add(0.1)).mul(mix(float(1), float(0.55), lip));
   // teeth: pale and glassy, amber at the root
-  const tooth = mix(vec3(0.6, 0.5, 0.33), vec3(0.94, 0.92, 0.82), smoothstep(0, 0.5, wq.z)).mul(wq.x.mul(0.2).add(0.85));
-  const col = mix(mix(outside, flesh, isIn), tooth, isTooth);
+  const tipK = wb.z;
+  const toothA = mix(vec3(0.42, 0.32, 0.19), vec3(0.78, 0.73, 0.6), smoothstep(0.1, 0.8, tipK)).mul(wb.x.mul(0.2).add(0.85)).mul(exp(depthIn.div(-26)));
+  const col = mix(mix(outside, flesh, isIn), toothA, isTooth);
+
+  // ---- normal: the plates' own form, each slab tilted, lumps, a crease in the cracks, the scar's walls
+  const crease = crack.mul(0.6);
+  const bump = roundW.mul(lumps.x.mul(0.22).add(tilt.x).add(crease)).add(along.mul(lumps.z.mul(0.18).add(tilt.y))).mul(isHide);
+  const nWorld = normalize(bent.add(bump).add(roundW.mul(taps.at(aroundU.mul(64 * 4), sV.div(0.7), 0.09, 0.37).x.mul(0.25)).mul(isIn)));
+
   const m = new THREE.MeshPhysicalNodeMaterial();
-  m.positionNode = vec3(here.x, h, here.y).add(Nx.mul(g.x)).add(Bz.mul(g.z));
+  m.positionNode = world;
   m.colorNode = col;
-  // the hide is ridged along its length and wrinkled across it; the lip is creased where the hide rolls in
-  const soft = float(1).sub(isTooth).mul(float(1).sub(sandK.mul(0.6).mul(float(1).sub(isIn))));
-  const ridge = fine.x.mul(0.55).add(stri.y.mul(0.5)).add(crack.mul(0.5)).mul(mix(float(1), float(1.5), lip)).mul(soft);
-  const crease = wrinkle.x.mul(0.5).add(blot.w.mul(0.2)).mul(float(1).sub(lip.mul(0.6))).mul(soft).mul(float(1).sub(isIn));
-  m.normalNode = transformNormalToView(normalize(bent.add(around.mul(ridge)).add(along.mul(crease))));
-  m.roughnessNode = mix(mix(float(0.95), float(0.62), isIn), float(0.2), isTooth);
+  m.normalNode = transformNormalToView(nWorld);
+  m.roughnessNode = mix(mix(float(0.92), float(0.55), isIn), float(0.32), isTooth);
   m.metalness = 0;
-  m.specularIntensityNode = mix(float(0.12), float(0.6), isTooth);
-  // it stands among lit dunes: the same warm bounce the sand's shaded faces get, and a share of the sky; the teeth
-  // take more of it than their colour would (light comes through them), so the ring of them is pale in the lip's shade
-  m.aoNode = float(0.7);
-  m.emissiveNode = col.mul(vec3(...SAND_BOUNCE)).mul(mix(mix(float(2.2), float(0.5), isIn), float(7), isTooth));
+  m.specularIntensityNode = mix(mix(float(0.18), float(0.45), isIn), float(0.7), isTooth);
+  // the light under it: the lit dunes' warm bounce, strongest where it faces down; deep in the maw, little of any of it
+  const down = saturate(nWorld.y.negate().mul(0.6).add(0.4));
+  const deepK = exp(depthIn.div(-6)).mul(isIn.add(isTooth)).add(isHide);
+  m.aoNode = mix(float(0.75), float(0.35), isIn.add(isTooth).mul(0.7)).mul(deepK.mul(0.85).add(0.15));
+  const bounce = vec3(0.075, 0.034, 0.008).mul(down).mul(deepK);
+  // the teeth pass light: their sunward side glows a little in the throat's shade
+  const glow = col.mul(0.05).mul(isTooth).mul(deepK);
+  // the silhouette melts into the dust that hangs round it
+  const V = normalize(cameraPosition.sub(positionWorld));
+  const edge = smoothstep(0.55, 0.95, float(1).sub(abs(dot(nWorld, V))));
+  const melt = edge.mul(U.haze).mul(float(1).sub(smoothstep(30, 90, above))).mul(isHide);
+  m.emissiveNode = col.mul(bounce).add(glow).add(vec3(0.5, 0.33, 0.16).mul(melt).mul(0.28));
+  m.colorNode = mix(col, col.mul(0.4), melt.mul(0.5));
   const mesh = new THREE.Mesh(geometry, m);
   mesh.name = 'worm';
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  return mesh;
+
+  /** Hand the spine (worm-path.ts spineAt) to the GPU. */
+  const setSpine = (pos: Float32Array, tan: Float32Array, nrm: Float32Array, bin: Float32Array) => {
+    const n = SPINE.count * 4;
+    spineData.set(pos, 0); spineData.set(tan, n); spineData.set(nrm, 2 * n); spineData.set(bin, 3 * n);
+    spineTex.needsUpdate = true;
+  };
+  const dispose = () => spineTex.dispose();
+  return { mesh, setSpine, dispose };
 }
 
 /** The thumper: a slender stake two metres tall, a foot flange on the sand, and a weight on a rod that pumps. */
