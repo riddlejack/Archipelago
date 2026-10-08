@@ -9,8 +9,9 @@ const SRGB = (h: number): [number, number, number] => {
   const c = [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((v) => v / 255);
   return c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
 };
-// his rubble (colours.json): E1's lit face grey-cream, E10's top pale yellow, the shaded faces grey, the wet base dark
-const PAL = { body: SRGB(0xb2a99a), yellow: SRGB(0xcbb797), grey: SRGB(0x99948a), wet: SRGB(0x5b5449), weed: SRGB(0x34331f), kelp: SRGB(0x463c1d) };
+// his rubble (colours.json): E1's lit face grey-cream, E10's top pale yellow, the shaded faces grey, the wet base dark;
+// set absolutely under the sky dome with the stacks' gain (stacks/loft.ts, PAL)
+const PAL = { body: SRGB(0xc4baa1), yellow: SRGB(0xdfca9d), grey: SRGB(0xa9a490), wet: SRGB(0x777362), weed: SRGB(0x46482c), kelp: SRGB(0x5d5329) };
 
 type Out = Arrays;
 
