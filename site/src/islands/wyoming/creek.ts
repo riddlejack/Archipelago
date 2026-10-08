@@ -4,12 +4,13 @@
 //
 // THE PLACE (pipeline/wyoming_creek.py, data/creek.json; all in the gate's frame: east, north, up metres from the
 // ranch gate; world x = north - n0, y = up, z = east - e0, the far edge west, facing the range):
-//   the wide cut     east 1000 to 1420, north -600 to -200 (420 deep, 400 across): the braids of Spread Creek in its
-//                    north-east, the dry fan's gravel bars across the middle, the grove and the conifer band in the
-//                    west half, the open sage with the riders' trail in the south and south-east.
-//   &cut2=1          a tighter cut, east 1100 to 1360, north -590 to -330 (260 x 260): the open sage, the trail along
-//                    its south edge, the grove's edge in its south-west and a strip of bar along its north (chosen
-//                    from the masks: sage 0.31, grass 0.52, gravel 0.13; 418 crowns over 4 m).
+//   the wide cut     east 1220 to 1640, north -730 to -330 (420 deep, 400 across; E4b, the second assembly): the open
+//                    sage south of the creek's fan, the brush in front of the opening view; the dry fan's bars along
+//                    the north half running toward the range; scattered cottonwood and spruce, the tallest clump on
+//                    010's line of sight and a strip of the conifer forest's edge on the west (range) side; Spread
+//                    Creek's main braid across the north-east corner (in through the east edge, out the north).
+//   &cut2=1          a tighter cut, east 1300 to 1560, north -680 to -420 (260 x 260): the sage round 010's eye, the
+//                    trail, scattered trees; no water. Both from creek.json `cuts` (pipeline/wyoming_creek.py).
 // THE GROUND. bed.bin (the 1 m lidar DEM at 0.5 m with the July 2022 threads cut down by their modelled depth) as a
 // 1 m mesh, its shading per pixel from the 0.5 m sheet; the material reads the six masks (NAIP 0.6 m, 19 July 2022):
 // soil, dry grass and meadow, the sage's own colour where its plants are not drawn, gravel bars as cobbles, bare
@@ -20,15 +21,19 @@
 // over the channel's domain, the bed seen through it by depth and the sky by Fresnel. The engine's flowing creek
 // replaces it. &still=0 takes it off.
 // THE PLANTS. sage/place.ts placeFromField from the masks (density: sage; trail: tracks; grass; wet; rabbitbrush's
-// propensity made here: toward the bars' margins), drawn by createSage. Every crown of trees.bin inside the cut
-// through the trees module: conifers as its conifers, deciduous crowns (cottonwood) and willow as its aspens, a
-// STAND-IN until the trees executor's cottonwood and willow land; class 3 (shrub under 4 m) is left out.
+// propensity made here: toward the bars' margins), drawn by createSage, its far level as cards down to 1.5 device px
+// a metre. The ground's map (earth.ts groundMap) from the trail, the grass and the placement's own crowns. Every
+// crown of trees.bin inside the cut through the trees module with the lidar's class, height, radius and ground:
+// spruce, cottonwood (a willow clump under 4.5 m), willow clumps for willow and shrub.
 // THE WORLD. mountWorld with the haze floor at the island's hour, 11 August 2025 16:41 MDT (sun azimuth 250.4,
 // altitude 39.9), the rays deck of that afternoon (?deck=rays, the default; plain: a clear sky; 0: no sky drawn).
 // THE CAMERA. The first view low (10 degrees) from the east-south-east, facing the range across the slab as his
 // frames face it (heading 292); camera.horizon holds the peaks 0.15 under the window's top up to 12 degrees, and
 // camera.lens keeps 24 degrees vertical at its narrowest, 36 at its widest, and the slab's nearest corner in the
-// window. ?view=flat stands at 010's solved eye on this ground with his lens; ?view=down&e=&n=&ppm=.
+// window. ?view=flat stands at 010's eye RE-SEATED on this ground (FLAT_SEAT: the solved eye is inside a stand of
+// 13 m trees on this survey and no seat of its region has his open foreground; the seat is 165 m back along his line
+// of sight and 40 m aside, outside the region, on open sage) with his heading, pitch, roll and lens;
+// &seat=e,n another seat; ?view=down&e=&n=&ppm=.
 // ADDRESS: &az= &el= &dist= the first view; &sagePx= &sageTris= &treeTris= the plants' cut and budgets; &sage=0
 // &trees=0 &still=0 &near=0 to take a part off; ?t= freezes island time.
 import { BackSide, BufferAttribute, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, PerspectiveCamera, RGBAFormat, RedFormat, SphereGeometry, UnsignedByteType, Vector3 } from 'three/webgpu';
@@ -38,11 +43,11 @@ import creek from './data/creek.json';
 import record from './data/record.json';
 import { AIR, AIR_FAR, AIR_RAYS, makeAir, type Air } from './air';
 import { CLOUDS, makeClouds, type Clouds } from './clouds';
-import { EARTH, nearEarth } from './earth';
+import { EARTH, groundMap, nearEarth, type GroundMap } from './earth';
 import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
-import { createSage, placeFromField, type Raster, type Sage } from './sage';
+import { createSage, placeFromField, type Placement, type Raster, type Sage } from './sage';
 import { Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { makeValley, valleyStops, type Valley } from './valley';
@@ -56,7 +61,16 @@ type N = any;
 /** The island's instant: 11 August 2025, 16:41 MDT. */
 const WORLD_UTC = '2025-08-11T22:41:00Z';
 export const CREEK_WIDE: Rect = { ...creek.cuts.wide.rect_en };
-export const CREEK_TIGHT: Rect = { west: 1100, east: 1360, south: -590, north: -330 };
+export const CREEK_TIGHT: Rect = { ...creek.cuts.tight.rect_en };
+/**
+ * 010's eye re-seated on this ground (east, north in the gate's frame; its eye 2.4 m over the ground there), his
+ * heading, pitch, roll and lens kept. NOT INSIDE THE SOLVE'S REGION: on this survey every seat of that region inside
+ * the cut has 9 to 13 m crowns 55 to 100 m ahead in his frame (his frame has none nearer than about 250 m: the solved
+ * eye itself stands in a stand of them). This seat is 180 m from his solved eye, 116 m beyond the region's nearest
+ * cell, back along his line of sight (165 m) and 40 m to its left, on open sage: the nearest crown in his frame
+ * 42 m off, the tree line 100 to 250 m out under 6 degrees, Moran over it.
+ */
+export const FLAT_SEAT: [number, number] = [1510, -585];
 const LAT = creek.lattice;
 const RAD = Math.PI / 180;
 
@@ -64,18 +78,24 @@ const RAD = Math.PI / 180;
  * The first view and the orbit's limits. The target is the slab's middle at its ground. Nearer than `minDistance`
  * the orbit is not let come (ISLANDS section 9): what holds there today is the near earth and the sage's near level.
  */
-const VIEW = { azimuth: -22, elevation: 10, distance: 520, minElevation: 3, maxElevation: 90, minDistance: 25, maxDistance: 950, sagePx: 40, sageTris: 450_000, treeTris: 600_000 };
+const VIEW = { azimuth: -22, elevation: 10, distance: 520, minElevation: 3, maxElevation: 90, minDistance: 25, maxDistance: 950, sagePx: 1.5, sageTris: 450_000, treeTris: 600_000 };
 const HORIZON = { below: 12, top: 0.15, angle: 5.4, band: 6 };
 const LENS = { narrow: 24, wide: 36, bottom: 0.06, easeTo: 30, easeFrom: 18, easeBy: 30 };
 
-/** Linear albedo (flat.ts's, with the bars'). */
+/**
+ * Linear albedo. The open flat's colours are his 11 August frames' (NAIP, July and green, says only where things
+ * are): the ground between the crowns from afar is the sward of earth.ts (023's sun, 011's straw) over dust; the
+ * crowns where the module draws no plant are 007's and 010's silver-olive (CALIBRATION below for the numbers).
+ */
 const TONE = {
-  grass: [0.2, 0.2, 0.115],
-  // the meadow's green between the brush in his 007 and 010 (by eye)
-  green: [0.1, 0.125, 0.045],
+  // the straw and gold-green bunchgrass between the brush, seen from afar (the near earth's sward as a whole)
+  straw: [0.31, 0.245, 0.105],
+  strawGreen: [0.19, 0.175, 0.085],
+  // a sage crown from afar, sun and its own shade together (007's crowns in sun, 010's field)
+  crown: [0.2, 0.19, 0.125],
   bar: [0.33, 0.315, 0.285],
   wetBed: [0.1, 0.095, 0.08],
-  topsoil: [0.06, 0.046, 0.034],
+  topsoil: [0.085, 0.066, 0.05],
   silt: [0.2, 0.165, 0.13],
   matrix: [0.2, 0.175, 0.145],
   sand: [0.27, 0.235, 0.19],
@@ -116,7 +136,9 @@ async function loadHeights(base: string, name: string): Promise<Sheet> {
   const data = new Float32Array(raw.length);
   const k = (meta.max_m - meta.min_m) / 65535;
   for (let i = 0; i < raw.length; i++) data[i] = meta.min_m + raw[i] * k;
-  const rect = meta.rect_en ?? LAT.rect_en;
+  // (the bake writes `rect_en_m`; read as `rect_en` the water's window fell back to the whole lattice and its 62 x 54 m
+  // of threads were drawn stretched over the slab as one pond)
+  const rect = meta.rect_en_m ?? meta.rect_en ?? LAT.rect_en;
   return { data, width: meta.width, height: meta.height, rect, cell: (rect.north - rect.south) / (meta.width - 1) };
 }
 /** Bilinear on a sheet at (east, north); NaN outside it. */
@@ -306,7 +328,7 @@ function stones(noise: N, q: N, fw: N, base: N, shares: [N, N, N, N]): N {
 }
 
 /** The slab's ground: the masks' cover, the near earth close up, the bed's own shading at 0.5 m. */
-function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean }): MeshBasicNodeMaterial {
+function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null }): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming creek ground';
   const { U } = L;
@@ -330,22 +352,27 @@ function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: nu
   const track = smoothstep(0.2, 0.7, A.a);
   const wet = smoothstep(0.3, 0.7, B.r);
 
-  // ---- the open flat from afar: soil, the meadow's straw and green, the sage's own colour where its plants stop
+  // ---- the open flat from afar in his August colours: the straw and gold-green sward over a little dust (more where
+  // NAIP sees bare ground, less where it sees meadow), the sage's crowns painted only where its plants are not drawn
   const tint = float(0.86).add(n2.r.mul(0.2)).add(n1.g.sub(0.5).mul(0.16));
   const soil = c3(EARTH.dust).mul(0.92);
-  const meadow = mix(c3(TONE.grass), c3(TONE.green), n1.r.mul(0.4).add(0.35)).mul(tint);
-  let far: N = mix(soil, meadow, clamp(grass.mul(1.4).add(sage.mul(0.6)), 0, 1));
-  // the sage's crowns (about a metre) and the shade between them, painted where its plants are not drawn: each crown
-  // a blob of the noise over its cover's share, its edge no sharper than a pixel; a crown's mean where they are under one
+  const sward = mix(c3(TONE.straw), c3(TONE.strawGreen), n1.r.mul(0.5).add(grass.mul(0.25)).mul(0.6)).mul(tint);
+  let far: N = mix(soil, sward, clamp(grass.mul(0.2).add(sage.mul(0.2)).add(0.72), 0, 1));
+  // where the module draws the plants (on, and a metre of them over its cut in device px), their own cards and ground
+  // shade stand for the crowns; elsewhere each crown is a blob of the noise over its cover's share, its edge no sharper
+  // than a pixel, with the shade between them
+  const ppm = U.pxPerRad.div(max(length(P.sub(U.camReal)), 1));
+  const drawn = U.sageOn.mul(smoothstep(U.sageCut.mul(0.8), U.sageCut.mul(1.25), ppm));
+  const paint = sage.mul(float(1).sub(drawn));
   const cn = texture(noise, p.div(1.15).add(vec2(0.21, 0.67))).r.mul(0.7).add(texture(noise, p.div(0.47).add(vec2(0.83, 0.41))).g.mul(0.3));
   const aaC = clamp(fw.mul(1.6), 0.04, 0.5);
-  const crown = smoothstep(float(1).sub(sage).sub(aaC), float(1).sub(sage).add(aaC), cn);
-  const crownCol = c3(EARTH.crown).mul(tint).mul(float(0.82).add(cn.mul(0.36)));
-  far = mix(far.mul(float(1).sub(sage.mul(0.35))), crownCol, crown.mul(0.9));
+  const crown = smoothstep(float(1).sub(paint).sub(aaC), float(1).sub(paint).add(aaC), cn);
+  const crownCol = c3(TONE.crown).mul(tint).mul(float(0.82).add(cn.mul(0.36)));
+  far = mix(far.mul(float(1).sub(paint.mul(0.35))), crownCol, crown.mul(0.9));
   let albedo: N = far;
   let slope: N = vec2(0, 0);
   if (opts.near) {
-    const near = nearEarth(P, noise, U, sage, grass, {});
+    const near = nearEarth(P, noise, U, sage, grass, opts.map ? { map: opts.map } : {});
     // (earth.ts's band is the hill's dust and gold: here only within a few centimetres a pixel, under the masks' own cover)
     const w = near.weight.mul(float(1).sub(smoothstep(0.012, 0.035, fw))).mul(0.85);
     albedo = mix(far, near.albedo, w);
@@ -395,7 +422,11 @@ function cutMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numbe
   col = col.mul(mix(float(1), float(0.74), smoothstep(1.5, 12, depth)));
   const nw = attribute('normal', 'vec3');
   const P = vec3(en, positionWorld.y);
-  m.colorNode = col.mul(lightOn(L, P, normalize(vec3(nw.z, nw.x, nw.y)), float(1)));
+  const nR = normalize(vec3(nw.z, nw.x, nw.y));
+  // a face turned from the sun sees the bright afternoon sky and the sunlit flat round it, not the void: its light is
+  // the fill raised (it read 50 sRGB, near black, at the first view, which faces the shaded east and south faces)
+  const away = float(1).sub(clamp(dot(nR, L.U.sun).mul(3), 0, 1));
+  m.colorNode = col.mul(lightOn(L, P, nR, float(1))).mul(away.mul(0.9).add(1));
   return m;
 }
 
@@ -677,6 +708,7 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
   let valleyOf: Valley | null = null;
   let clouds: Clouds | null = null;
   let meshH: ((e: number, n: number) => number) | null = null;
+  let placement: Placement | null = null;
   let targetY = (bedMin + bedMax) / 2;
   let cornerLow = bedMin;
   let islandTime = 0;
@@ -794,9 +826,24 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       ctx.onDispose(() => {
         for (const t of tex.all) t.dispose();
       });
+      // ---- the sage's placement, made here so the ground's map (earth.ts groundMap) paints its own crowns under it:
+      // the trail the only bare ground, the sward everywhere else
+      const geo = LAT.geo as [number, number, number, number, number, number];
+      const R = (data: ArrayLike<number>, scale = 255): Raster => ({ data, width: LAT.width, height: LAT.height, scale, geo });
+      if (q.get('sage') !== '0') {
+        const t0p = performance.now();
+        const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
+        placement = placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds });
+        timings['sage placed ms'] = Math.round(performance.now() - t0p);
+        timings['sage plants'] = placement.count;
+      }
+      const nearOn = q.get('near') !== '0';
+      const gmap = nearOn ? groundMap({ trail: R(pl.masks.tracks), grass: R(pl.masks.grass) }, placement, [rect.west, rect.south, rect.east, rect.north]) : null;
+      if (gmap) ctx.onDispose(() => gmap.tex.dispose());
+      lap('placement and map ms');
       const group = new Group();
       group.name = 'wyoming creek';
-      const slab = new Mesh(latticeMesh(rect, cut.e0, cut.n0, 1, (e, n) => H1(e, n)), groundMaterial(w.textures.noise, tex, light, cut.e0, cut.n0, { near: q.get('near') !== '0' }));
+      const slab = new Mesh(latticeMesh(rect, cut.e0, cut.n0, 1, (e, n) => H1(e, n)), groundMaterial(w.textures.noise, tex, light, cut.e0, cut.n0, { near: nearOn, map: gmap }));
       slab.name = 'wyoming creek ground';
       const parts: Mesh[] = [slab];
       if (q.get('still') !== '0') {
@@ -882,6 +929,12 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
         if (view === 'down') vantage = downVantage(num('e', centre[0]), num('n', centre[1]), num('ppm', 8), cut, H, ch, Math.max(300, (ch / num('ppm', 8) / 2) * 12));
         else {
           pose = poseFor(view, poses);
+          // 010 re-seated on this ground (FLAT_SEAT; &seat=e,n another), its eye 2.4 m over the ground there
+          if (pose && view === 'flat') {
+            const s = (q.get('seat') ?? '').split(',').map(Number);
+            const at = s.length === 2 && s.every(Number.isFinite) ? s : FLAT_SEAT;
+            pose = { ...pose, east: at[0], north: at[1], up: undefined, source: `${pose.source}, re-seated on the creek cut at (${at[0]}, ${at[1]})` };
+          }
           vantage = pose ? poseVantage(pose, cut, H, cw, ch) : null;
         }
         if (!vantage) return;
@@ -897,19 +950,15 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       ctx.onDispose(() => window.removeEventListener('resize', onResize));
 
       // ---- the sage, placed from the masks
-      const sagePx = num('sagePx', posed ? 40 : VIEW.sagePx);
+      // (the far level draws a shrub as its card down to 1.5 device px a metre: every plant of the cut stands in the
+      // orbit and in a posed view; the grass tufts from 16)
+      const sagePx = num('sagePx', VIEW.sagePx);
       let sage: Sage | null = null;
       let drive: ReturnType<typeof driveSage> | null = null;
-      if (q.get('sage') !== '0') {
-        const t0 = performance.now();
-        const geo = LAT.geo as [number, number, number, number, number, number];
-        const R = (data: ArrayLike<number>, scale = 255): Raster => ({ data, width: LAT.width, height: LAT.height, scale, geo });
+      if (placement) {
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        const placement = placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds });
-        timings['sage placed ms'] = Math.round(performance.now() - t0);
-        timings['sage plants'] = placement.count;
         const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: { speed: wind.speed_ms, fromDeg: wind.from_deg }, sun: toSun, bounds, minPx: sagePx, grassPx: posed || q.has('sagePx') ? undefined : 16, triangles: tris, groundShade: true });
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: { speed: wind.speed_ms, fromDeg: wind.from_deg }, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('sagePx') ? undefined : 16, triangles: tris, groundShade: true });
         sage.object.rotation.y = -Math.PI / 2;
         sage.object.position.set(-cut.n0, 0, -cut.e0);
         sage.object.updateMatrixWorld(true);
@@ -935,14 +984,16 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       let trees: Trees | null = null;
       if (q.get('trees') !== '0') {
         const F = 13;
-        const list: { east: number; north: number; kind: 'conifer' | 'aspen'; height: number; yawDeg: number }[] = [];
+        // trees.bin's own fields (creek.json trees.fields: east, north, up, height, radius, base, class, ...): the module
+        // draws class 0 as spruce, 1 as cottonwood (a willow clump under 4.5 m), 2 and 3 as willow clumps
+        const list: { east: number; north: number; class: number; height: number; radius: number; up: number; yawDeg: number }[] = [];
         const tb = pl.trees;
         for (let k = 0; k + F <= tb.length; k += F) {
           const e = tb[k];
           const n = tb[k + 1];
           const cls = tb[k + 6];
-          if (e < rect.west || e > rect.east || n < rect.south || n > rect.north || cls === 3) continue;
-          list.push({ east: e, north: n, kind: cls === 0 ? 'conifer' : 'aspen', height: Math.max(2.5, tb[k + 3]), yawDeg: ((k * 0.618034) % 1) * 360 });
+          if (e < rect.west || e > rect.east || n < rect.south || n > rect.north) continue;
+          list.push({ east: e, north: n, class: cls, height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
         }
         timings['trees placed'] = list.length;
         trees = createTrees({ heightAt: H, density: () => 0, wind: { speed: wind.speed_ms, fromDeg: wind.from_deg }, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris) });

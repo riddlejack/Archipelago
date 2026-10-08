@@ -27,23 +27,21 @@ Each cut has its own (e0, n0); creek.json gives both, with every rectangle in ga
 
 THE PLACE. Spread Creek leaves the hills as a braided gravel fan running west-north-west to the Snake; the
 sage flat Jack rode on 11 August 2025 (16:34 to 16:47) lies south-west of it. The creek crosses any
-north-up rectangle at about 28 degrees, so it cannot run the whole length of a north edge: the cuts are placed
-so that the wet braids cross the north-east (in through the east edge, out through the north edge), a dry
-side branch of the fan and its gravel bars run diagonally through the middle, the conifer band and the
-grove's edge stand in the west half (seen from the east they stand between the sage and the range), and the
-open sage with the riders' trail fills the south and south-east.
+north-up rectangle at about 28 degrees, so it cannot run the whole length of a north edge. Second assembly
+(E4b): the cut stands on the open sage south of the fan, so the opening view (from the east-south-east) has the
+brush in front; the dry fan's bars run along the north half toward the range; the tallest clump on 010's line
+of sight and a strip of the conifer forest's edge stand on the west (range) side; Spread Creek's main braid
+crosses the north-east corner (in through the east edge, out through the north edge).
 
-    WIDE    east 1000 to 1420, north -600 to -200     420 m east-west (deep) x 400 m north-south (across)
-    TIGHT   east 1160 to 1420, north -420 to -200     260 x 220 m: the wide cut's north-east corner
-
-(Asked for "about 420 x 360": 40 m more across holds the riders' main trail, which runs along north -540 to
--615; at 360 the trail leaves through the south edge.)
+    WIDE    east 1220 to 1640, north -730 to -330     420 m east-west (deep) x 400 m north-south (across)
+    TIGHT   east 1300 to 1560, north -680 to -420     260 x 260 m: the sage round 010's eye, the trail, no water
+    (the first assembly's wide cut, east 1000 to 1420, north -600 to -200, read as a park: WIDE_FIRST)
 
 THE LATTICE. Every sheet is on one lattice, in the engine's heightfield layout (pipeline/island_heights.py):
-the wide cut plus a 20 m margin (east 980 to 1440, north -620 to -180), 0.5 m, samples ON the border:
-881 columns x 921 rows. Row j is east = 980 + 0.5 j (row 0 the far, west edge); column i is north = -620 + 0.5 i
+the wide cut plus a 20 m margin (east 1200 to 1660, north -750 to -310), 0.5 m, samples ON the border:
+881 columns x 921 rows. Row j is east = 1200 + 0.5 j (row 0 the far, west edge); column i is north = -750 + 0.5 i
 (column 0 the left, south edge). A cut is a window of it: the wide cut rows 40..880, columns 40..840; the tight
-cut rows 360..880, columns 400..840 (both inclusive; creek.json `cuts`). PNG sheets are W = 881 px wide and
+cut rows 200..720, columns 140..660 (both inclusive; creek.json `cuts`). PNG sheets are W = 881 px wide and
 H = 921 px tall in the same layout (row 0 west, column 0 south), 8-bit grey, no colour chunks.
 
     site/public/_islands/wyoming/creek/        (bins and PNGs gitignored by ../.gitignore; the .json metas are not)
@@ -71,8 +69,9 @@ mean, is kept beside it with why it reads high). The threads are July 2022's: on
 about 88 cfs against 26 on his, so the modelled depths over July's widths carry far more than the August inflow
 (creek.json water.depth.manning_check); the water's solver should expect to settle lower or narrower.
 
-Frames: docs/photography-run/islands/frames/wyoming-creek-extent-2026-10-08.jpg (NAIP with both cuts, the tree
-crowns, the solved eyes and their wedges) and wyoming-creek-masks-2026-10-08.jpg (the masks).
+Frames: docs/photography-run/islands/frames/wyoming-creek-2026-10-08b-extent.jpg (NAIP with both cuts, the tree
+crowns, the solved eyes and their wedges) and wyoming-creek-2026-10-08b-masks.jpg (the masks); the first assembly's
+frames (wyoming-creek-extent-2026-10-08.jpg, -masks-) show the first cut.
 """
 
 import argparse
@@ -101,11 +100,13 @@ DOC = REPO / "site" / "src" / "islands" / "wyoming" / "data" / "creek.json"
 RECORD = REPO / "site" / "src" / "islands" / "wyoming" / "data" / "record.json"
 POSES = REPO / "site" / "src" / "islands" / "wyoming" / "data" / "poses.json"
 FRAMES = REPO / "docs" / "photography-run" / "islands" / "frames"
-EXTENT_JPG = FRAMES / "wyoming-creek-extent-2026-10-08.jpg"
-MASKS_JPG = FRAMES / "wyoming-creek-masks-2026-10-08.jpg"
+EXTENT_JPG = FRAMES / "wyoming-creek-2026-10-08b-extent.jpg"
+MASKS_JPG = FRAMES / "wyoming-creek-2026-10-08b-masks.jpg"
 
-WIDE = {"west": 1000.0, "east": 1420.0, "south": -600.0, "north": -200.0}
-TIGHT = {"west": 1160.0, "east": 1420.0, "south": -420.0, "north": -200.0}
+WIDE = {"west": 1220.0, "east": 1640.0, "south": -730.0, "north": -330.0}
+TIGHT = {"west": 1300.0, "east": 1560.0, "south": -680.0, "north": -420.0}
+# the first assembly's wide cut (October 8, 16:50 to E4b), kept for the extent's scores and frame
+WIDE_FIRST = {"west": 1000.0, "east": 1420.0, "south": -600.0, "north": -200.0}
 MARGIN = 20.0
 CELL = 0.5
 GRID = {"west": WIDE["west"] - MARGIN, "east": WIDE["east"] + MARGIN,
@@ -369,14 +370,14 @@ def flat_eyes():
 
 def extent(args, log=print):
     sv = Survey()
-    look = {"west": 780.0, "east": 1560.0, "south": -700.0, "north": -80.0}
+    look = {"west": 780.0, "east": 1760.0, "south": -900.0, "north": -80.0}
     v, cov = crude_cover(sv, look)
     alternates = {
         "chosen wide": WIDE, "chosen tight": TIGHT,
-        "wide at 420 x 360 (north -540 to -180)": {"west": 1000.0, "east": 1420.0, "south": -540.0, "north": -180.0},
-        "wide at 420 x 360 (north -580 to -220)": {"west": 1000.0, "east": 1420.0, "south": -580.0, "north": -220.0},
-        "wide 60 m east (more braids, the trail eye 171 m off)": {"west": 1060.0, "east": 1480.0, "south": -540.0, "north": -180.0},
-        "tight centred on the brief's flat eye": {"west": 1100.0, "east": 1360.0, "south": -420.0, "north": -200.0},
+        "the first assembly's wide (a park: grove, conifer band, bars)": WIDE_FIRST,
+        "the director's start (east 1250-1670, north -820 to -420; the braids clip one edge)": {"west": 1250.0, "east": 1670.0, "south": -820.0, "north": -420.0},
+        "the start 80 m north (the braids cross two edges; no forest edge on the west)": {"west": 1250.0, "east": 1670.0, "south": -740.0, "north": -340.0},
+        "30 m west of the chosen and 10 m south (the braid only clips the north-east corner)": {"west": 1200.0, "east": 1620.0, "south": -740.0, "north": -340.0},
     }
     eyes = flat_eyes()
     rows = {}
@@ -399,14 +400,17 @@ def extent(args, log=print):
     doc["cuts"] = {"wide": cut_doc("wide", WIDE), "tight": cut_doc("tight", TIGHT)}
     doc["lattice"] = LAT.doc()
     doc["extent"] = {
-        "why": ("Spread Creek crosses any north-up rectangle at about 28 degrees (its braids run west-north-west), so "
-                "it cannot fill a north edge end to end. The wide cut takes the wet braids across its north-east "
-                "(in through the east edge, out through the north edge), the dry side branch of the fan with its "
-                "gravel bars diagonally through the middle, the conifer band and the grove's edge in the west half, "
-                "and the open sage with the riders' main trail (north -540 to -615) in the south and south-east. "
-                "It is 40 m wider north to south than the asked 360 so the trail stays on it. The tight cut is the "
-                "wide cut's north-east corner: braids, bars, trees in its west half, sage between the branches; "
-                "it cannot also hold the brief's two eyes (they lie 240 m south-west of the braids)."),
+        "why": ("Second assembly (E4b, October 8): the first wide cut (east 1000-1420, north -600 to -200) read as a "
+                "park (lawn, mixed forest, a grey stripe of creek) where his frames at this place are open sage running "
+                "to a line of trees with the range over them. The cut moved 220 m east and 130 m south onto the open "
+                "sage south of the creek's southern bars: the opening view, from the east-south-east, has the brush "
+                "in front; the bars of the dry fan run along the north half toward the range; the tallest clump on "
+                "010's line of sight (about 1255, -465) and a strip of the conifer forest's edge stand on the west "
+                "(range) side; the main braid of Spread Creek crosses the north-east corner (in through the north edge "
+                "near east 1580 to 1640, out through the east edge near north -335 to -380), so a wet thread crosses "
+                "two edges. 010's solved eye (1351, -500) is 130 m from the west edge and its region's open ground "
+                "75 m back along its line of sight is inside. The tight cut is the sage round that eye: the trail, "
+                "scattered trees, the clump at the far edge, no water."),
         "brief_eyes_en": {k: list(p) for k, p in BRIEF_EYES.items()},
         "poses_eyes": [{k: e[k] for k in ("slug", "id", "title", "e", "n", "heading", "hfov")} for e in eyes],
         "eye_note": ("The brief's flat eye (1050, -500) is poses.json's `flat` re-solved with the rays frame's focal "
@@ -436,7 +440,7 @@ def _crowns_from_trees():
 
 def draw_extent(sv: Survey, eyes, log=print):
     from scipy import ndimage as ndi
-    look = {"west": GRID["west"] - TREES_WEST - 40, "east": 1560.0, "south": -720.0, "north": -60.0}
+    look = {"west": GRID["west"] - TREES_WEST - 40, "east": GRID["east"] + 60, "south": GRID["south"] - 60, "north": GRID["north"] + 60}
     mpp = 0.45
     W, H = int((look["east"] - look["west"]) / mpp), int((look["north"] - look["south"]) / mpp)
     v = ws.View(look["west"], look["north"], mpp, W, H)
@@ -468,7 +472,7 @@ def draw_extent(sv: Survey, eyes, log=print):
     reach = 260.0
     for e in eyes:
         ws._wedge(od, v, e["e"], e["n"], e["heading"], e["hfov"], reach, (255, 255, 255, 22), (255, 255, 255, 170), 2)
-    for name, r, col in (("WIDE", WIDE, (255, 70, 70, 255)), ("TIGHT", TIGHT, (255, 230, 0, 255))):
+    for name, r, col in (("WIDE", WIDE, (255, 70, 70, 255)), ("TIGHT", TIGHT, (255, 230, 0, 255)), ("FIRST", WIDE_FIRST, (255, 255, 255, 140))):
         x0, y0 = v.px(r["west"], r["north"])
         x1, y1 = v.px(r["east"], r["south"])
         od.rectangle([float(x0), float(y0), float(x1), float(y1)], outline=col, width=5)
@@ -491,7 +495,9 @@ def draw_extent(sv: Survey, eyes, log=print):
         d.ellipse([x - 8, y - 8, x + 8, y + 8], fill=(80, 200, 255), outline=(0, 0, 0))
         lab.place(float(x), float(y), [f"{k} ({ee:.0f}, {nn:.0f})", "poses' flat at the rays frame's focal length"], size=22,
                   fill=(150, 220, 255))
-    for name, r, col in (("WIDE 420 x 400 m", WIDE, (255, 90, 90)), ("TIGHT 260 x 220 m", TIGHT, (255, 230, 0))):
+    for name, r, col in ((f"WIDE {WIDE['east'] - WIDE['west']:.0f} x {WIDE['north'] - WIDE['south']:.0f} m", WIDE, (255, 90, 90)),
+                         (f"TIGHT {TIGHT['east'] - TIGHT['west']:.0f} x {TIGHT['north'] - TIGHT['south']:.0f} m", TIGHT, (255, 230, 0)),
+                         ("the first assembly's wide cut", WIDE_FIRST, (230, 230, 230))):
         x0, y0 = v.px(r["west"], r["south"])
         ws._text(d, (float(x0) + 8, float(y0) - 34), name, 26, col, bold=True)
     ws._scale_bar(d, v, 30, H - 40, 100, [0, 25, 50, 75, 100])
@@ -761,6 +767,9 @@ def lattice_inputs(sv: Survey = None):
     return rgbn, chm
 
 
+SAGE_FLOOR = 0.5  # the share of the full stand on open ground where NAIP's mottle reads none (compute_masks)
+
+
 def compute_masks(rgbn, chm, lean=NAIP_LEAN_DEFAULT, log=print):
     """Each 0..1 on the lattice; see `masks` for what each says."""
     from scipy import ndimage as ndi
@@ -808,6 +817,9 @@ def compute_masks(rgbn, chm, lean=NAIP_LEAN_DEFAULT, log=print):
     keep = _long_thin(m, 6.0)
     keep = _bridge(keep, sc > np.percentile(sc[open_], 90.0), reach=40) & open_
     keep = _long_thin(keep, 10.0)
+    # one hoof path wide (his 023: a single path through the brush): the line's skeleton, widened to about 1.5 m
+    from skimage.morphology import skeletonize
+    keep = skeletonize(keep)
     tracks = ndi.gaussian_filter(ndi.binary_dilation(keep, iterations=1).astype(np.float32), 0.6) * open_
     tracks[:8], tracks[-8:], tracks[:, :8], tracks[:, -8:] = 0, 0, 0, 0  # the line filter's reflected border
     # bare ground off the bed (soft): bright and not green
@@ -825,7 +837,10 @@ def compute_masks(rgbn, chm, lean=NAIP_LEAN_DEFAULT, log=print):
     clear = (1 - gravel) * (1 - wet) * (1 - tracks) * (1 - corr * 0.85)
     canopy = ndi.gaussian_filter((ch0 > 2.0).astype(np.float32), 16.0)  # an 8 m neighbourhood's crown cover
     clear *= 1 - _ss(0.25, 0.6, canopy)  # a grove's floor is needles and shade, not sage
-    sage = np.clip(sage_raw / max(np.percentile(sage_raw[valid > 0], 90), 1e-6), 0, 1) * clear
+    # his 11 August frames on this flat (010, 023, 007) show the stand closed wherever the ground is open: the mottle
+    # only says where it is thicker, so open ground carries at least half the full stand (E4b; it read 0.3 to 0.6 and
+    # the island's flat came out as scattered bushes on bare earth)
+    sage = (SAGE_FLOOR + (1 - SAGE_FLOOR) * np.clip(sage_raw / max(np.percentile(sage_raw[valid > 0], 90), 1e-6), 0, 1)) * clear
     grass = np.clip(1 - sage - bare - gravel - wet - tracks, 0, 1) * (1 - corr * 0.7)
     stats = {"mottle_calibration": [float(m_lo), float(m_hi)], "track_score_thresholds": [float(lo), float(hi)],
              "track_pieces": int(measure.label(keep).max()), "track_m2": float(keep.sum() * CELL ** 2)}
@@ -838,11 +853,13 @@ def compute_masks(rgbn, chm, lean=NAIP_LEAN_DEFAULT, log=print):
 
 MASK_WHAT = {
     "sage": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), "
-            "greyer than lush grass, scaled so the most mottled tenth of open ground reads 1; 0 on tracks, gravel, water "
+            "greyer than lush grass, scaled so the most mottled tenth of open ground reads 1 and none reads 0.5 (his "
+            "11 August frames show the stand closed on all open ground); 0 on tracks, gravel, water "
             "and bare ground; under tree crowns (where NAIP shows them, leaning with height) and their shade, filled from "
             "the ground round them; faded out under a grove's closed canopy",
     "tracks": "tracks and trails 0..1: narrow bright lines on the open ground (a two-sided straight-line score on the "
-              "white top-hat of NAIP brightness), pieces at least 10 m long and thin, widened to about 1.5 m",
+              "white top-hat of NAIP brightness), pieces at least 10 m long and thin, thinned to their skeleton and "
+              "widened to about 1.5 m (one hoof path)",
     "grass": "dry grass and meadow 0..1: what is left of the open ground when sage, bare ground, tracks, gravel and water "
              "are taken off (NAIP shows the July meadow green; his August frames show it straw)",
     "gravel": "gravel bar 0..1: bright, not green, under 0.6 m, inside the creek's bed (broad bright bare ground and the "
@@ -911,8 +928,9 @@ def draw_masks(rgbn, mk, log=print):
     sheet = Image.new("RGB", (W, H), (18, 18, 18))
     d = ImageDraw.Draw(sheet)
     ws._text(d, (gut, 14), "Spread Creek: the masks on the creek lattice (wide cut + 20 m), north up", 30, bold=True, stroke=0)
-    ws._text(d, (gut, 52), "east 980 to 1440, north -620 to -180 m from the gate; red line: the wide cut, yellow: the tight "
-             "cut; 0.5 m sheets shown at about 0.72 m a pixel", 18, (200, 200, 200), stroke=0)
+    ws._text(d, (gut, 52), f"east {GRID['west']:g} to {GRID['east']:g}, north {GRID['south']:g} to {GRID['north']:g} m from the "
+             "gate; red line: the wide cut, yellow: the tight cut; 0.5 m sheets shown at about 0.72 m a pixel", 18,
+             (200, 200, 200), stroke=0)
     v = ws.View(GRID["west"], GRID["north"], (GRID["east"] - GRID["west"]) / P, P, ph)
     for k, (label, img) in enumerate(panels):
         x0 = gut + (k % cols) * (P + gut)
@@ -1421,7 +1439,12 @@ def water(args=None, log=print):
         }
         crossing = {k: v for k, v in edges.items() if v[0].any()}
         if len(crossing) < 2:
-            raise CreekError(f"the threads cross {len(crossing)} edge(s) of the {name} cut")
+            if name == "wide":
+                raise CreekError(f"the threads cross {len(crossing)} edge(s) of the {name} cut")
+            cuts[name] = {"no_water": True, "edges_crossed": sorted(crossing),
+                          "what": "the threads do not cross two edges of this cut: no water is drawn on it"}
+            log(f"water: {name}: the threads cross {len(crossing)} edge(s): no water")
+            continue
         level = {k: float(v[1][v[0]].mean()) for k, v in crossing.items()}
         e_in, e_out = max(level, key=level.get), min(level, key=level.get)
         w_in, _, co_in, wedge_in, wax_in, off_in = crossing[e_in]

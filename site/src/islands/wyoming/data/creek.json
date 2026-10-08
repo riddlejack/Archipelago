@@ -13,10 +13,10 @@
  "cuts": {
   "wide": {
    "rect_en": {
-    "west": 1000.0,
-    "east": 1420.0,
-    "south": -600.0,
-    "north": -200.0
+    "west": 1220.0,
+    "east": 1640.0,
+    "south": -730.0,
+    "north": -330.0
    },
    "size_m": [
     400.0,
@@ -24,8 +24,8 @@
    ],
    "size_what": "[across (x, north-south), deep (z, east-west)]",
    "centre_en": [
-    1210.0,
-    -400.0
+    1430.0,
+    -530.0
    ],
    "lattice_rows": [
     40,
@@ -35,50 +35,50 @@
     40,
     840
    ],
-   "world_from_en": "x = north - (-400), y = up, z = east - (1210)"
+   "world_from_en": "x = north - (-530), y = up, z = east - (1430)"
   },
   "tight": {
    "rect_en": {
-    "west": 1160.0,
-    "east": 1420.0,
-    "south": -420.0,
-    "north": -200.0
+    "west": 1300.0,
+    "east": 1560.0,
+    "south": -680.0,
+    "north": -420.0
    },
    "size_m": [
-    220.0,
+    260.0,
     260.0
    ],
    "size_what": "[across (x, north-south), deep (z, east-west)]",
    "centre_en": [
-    1290.0,
-    -310.0
+    1430.0,
+    -550.0
    ],
    "lattice_rows": [
-    360,
-    880
+    200,
+    720
    ],
    "lattice_cols": [
-    400,
-    840
+    140,
+    660
    ],
-   "world_from_en": "x = north - (-310), y = up, z = east - (1290)"
+   "world_from_en": "x = north - (-550), y = up, z = east - (1430)"
   }
  },
  "lattice": {
   "rect_en": {
-   "west": 980.0,
-   "east": 1440.0,
-   "south": -620.0,
-   "north": -180.0
+   "west": 1200.0,
+   "east": 1660.0,
+   "south": -750.0,
+   "north": -310.0
   },
   "cell_m": 0.5,
   "width": 881,
   "height": 921,
   "geo": [
-   979.75,
+   1199.75,
    0.0,
    0.5,
-   -620.25,
+   -750.25,
    0.5,
    0.0
   ],
@@ -86,7 +86,7 @@
   "layout": "row j: east = rect.west + cell * j (row 0 the far, west edge); column i: north = rect.south + cell * i (column 0 the left, south edge); samples on the border"
  },
  "extent": {
-  "why": "Spread Creek crosses any north-up rectangle at about 28 degrees (its braids run west-north-west), so it cannot fill a north edge end to end. The wide cut takes the wet braids across its north-east (in through the east edge, out through the north edge), the dry side branch of the fan with its gravel bars diagonally through the middle, the conifer band and the grove's edge in the west half, and the open sage with the riders' main trail (north -540 to -615) in the south and south-east. It is 40 m wider north to south than the asked 360 so the trail stays on it. The tight cut is the wide cut's north-east corner: braids, bars, trees in its west half, sage between the branches; it cannot also hold the brief's two eyes (they lie 240 m south-west of the braids).",
+  "why": "Second assembly (E4b, October 8): the first wide cut (east 1000-1420, north -600 to -200) read as a park (lawn, mixed forest, a grey stripe of creek) where his frames at this place are open sage running to a line of trees with the range over them. The cut moved 220 m east and 130 m south onto the open sage south of the creek's southern bars: the opening view, from the east-south-east, has the brush in front; the bars of the dry fan run along the north half toward the range; the tallest clump on 010's line of sight (about 1255, -465) and a strip of the conifer forest's edge stand on the west (range) side; the main braid of Spread Creek crosses the north-east corner (in through the north edge near east 1580 to 1640, out through the east edge near north -335 to -380), so a wet thread crosses two edges. 010's solved eye (1351, -500) is 130 m from the west edge and its region's open ground 75 m back along its line of sight is inside. The tight cut is the sage round that eye: the trail, scattered trees, the clump at the far edge, no water.",
   "brief_eyes_en": {
    "flat (brief)": [
     1050.0,
@@ -139,6 +139,52 @@
   "scores": {
    "chosen wide": {
     "rect_en": {
+     "west": 1220.0,
+     "east": 1640.0,
+     "south": -730.0,
+     "north": -330.0
+    },
+    "wet_m2": 3002,
+    "gravel_percent": 39.4,
+    "creek_bed_percent": 57.5,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 88.3,
+    "trees_over_4m_percent_west_half": 8.3,
+    "trees_over_4m_percent_east_half": 3.9,
+    "open_sage_percent_east_half": 37.6,
+    "eye_distance_m": {
+     "flat (brief)": 170,
+     "trail": 320,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 621,
+     "treeline (poses.json)": 175,
+     "trail (poses.json)": 320
+    }
+   },
+   "chosen tight": {
+    "rect_en": {
+     "west": 1300.0,
+     "east": 1560.0,
+     "south": -680.0,
+     "north": -420.0
+    },
+    "wet_m2": 688,
+    "gravel_percent": 34.5,
+    "creek_bed_percent": 53.0,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 72.3,
+    "trees_over_4m_percent_west_half": 6.6,
+    "trees_over_4m_percent_east_half": 4.4,
+    "open_sage_percent_east_half": 44.7,
+    "eye_distance_m": {
+     "flat (brief)": 250,
+     "trail": 400,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 710,
+     "treeline (poses.json)": 269,
+     "trail (poses.json)": 400
+    }
+   },
+   "the first assembly's wide (a park: grove, conifer band, bars)": {
+    "rect_en": {
      "west": 1000.0,
      "east": 1420.0,
      "south": -600.0,
@@ -146,9 +192,9 @@
     },
     "wet_m2": 3623,
     "gravel_percent": 28.9,
-    "creek_bed_percent": 40.1,
+    "creek_bed_percent": 40.2,
     "north_60m_strip_mostly_bed_percent_of_its_length": 68.1,
-    "trees_over_4m_percent_west_half": 17.1,
+    "trees_over_4m_percent_west_half": 17.0,
     "trees_over_4m_percent_east_half": 9.6,
     "open_sage_percent_east_half": 37.6,
     "eye_distance_m": {
@@ -160,124 +206,78 @@
      "trail (poses.json)": 100
     }
    },
-   "chosen tight": {
+   "the director's start (east 1250-1670, north -820 to -420; the braids clip one edge)": {
     "rect_en": {
-     "west": 1160.0,
-     "east": 1420.0,
-     "south": -420.0,
-     "north": -200.0
+     "west": 1250.0,
+     "east": 1670.0,
+     "south": -820.0,
+     "north": -420.0
     },
-    "wet_m2": 3203,
-    "gravel_percent": 43.0,
-    "creek_bed_percent": 57.9,
-    "north_60m_strip_mostly_bed_percent_of_its_length": 57.3,
-    "trees_over_4m_percent_west_half": 16.4,
-    "trees_over_4m_percent_east_half": 8.6,
-    "open_sage_percent_east_half": 25.3,
+    "wet_m2": 1438,
+    "gravel_percent": 34.4,
+    "creek_bed_percent": 55.6,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 72.4,
+    "trees_over_4m_percent_west_half": 5.5,
+    "trees_over_4m_percent_east_half": 4.0,
+    "open_sage_percent_east_half": 45.2,
     "eye_distance_m": {
-     "flat (brief)": 136,
-     "trail": 316,
-     "flat (poses.json)": 80,
-     "moran (poses.json)": 560,
-     "treeline (poses.json)": 538,
-     "trail (poses.json)": 316
-    }
-   },
-   "wide at 420 x 360 (north -540 to -180)": {
-    "rect_en": {
-     "west": 1000.0,
-     "east": 1420.0,
-     "south": -540.0,
-     "north": -180.0
-    },
-    "wet_m2": 4660,
-    "gravel_percent": 30.9,
-    "creek_bed_percent": 42.5,
-    "north_60m_strip_mostly_bed_percent_of_its_length": 63.3,
-    "trees_over_4m_percent_west_half": 16.4,
-    "trees_over_4m_percent_east_half": 10.8,
-    "open_sage_percent_east_half": 32.0,
-    "eye_distance_m": {
-     "flat (brief)": 0,
-     "trail": 117,
+     "flat (brief)": 200,
+     "trail": 350,
      "flat (poses.json)": 0,
-     "moran (poses.json)": 400,
-     "treeline (poses.json)": 461,
-     "trail (poses.json)": 116
+     "moran (poses.json)": 661,
+     "treeline (poses.json)": 131,
+     "trail (poses.json)": 350
     }
    },
-   "wide at 420 x 360 (north -580 to -220)": {
+   "the start 80 m north (the braids cross two edges; no forest edge on the west)": {
     "rect_en": {
-     "west": 1000.0,
-     "east": 1420.0,
-     "south": -580.0,
-     "north": -220.0
+     "west": 1250.0,
+     "east": 1670.0,
+     "south": -740.0,
+     "north": -340.0
     },
-    "wet_m2": 2905,
-    "gravel_percent": 28.3,
-    "creek_bed_percent": 39.6,
-    "north_60m_strip_mostly_bed_percent_of_its_length": 67.6,
-    "trees_over_4m_percent_west_half": 16.9,
-    "trees_over_4m_percent_east_half": 10.0,
-    "open_sage_percent_east_half": 37.1,
+    "wet_m2": 3720,
+    "gravel_percent": 41.7,
+    "creek_bed_percent": 61.4,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 95.7,
+    "trees_over_4m_percent_west_half": 6.9,
+    "trees_over_4m_percent_east_half": 3.9,
+    "open_sage_percent_east_half": 36.5,
     "eye_distance_m": {
-     "flat (brief)": 0,
-     "trail": 102,
+     "flat (brief)": 200,
+     "trail": 350,
      "flat (poses.json)": 0,
-     "moran (poses.json)": 400,
-     "treeline (poses.json)": 440,
-     "trail (poses.json)": 102
+     "moran (poses.json)": 651,
+     "treeline (poses.json)": 144,
+     "trail (poses.json)": 350
     }
    },
-   "wide 60 m east (more braids, the trail eye 171 m off)": {
+   "30 m west of the chosen and 10 m south (the braid only clips the north-east corner)": {
     "rect_en": {
-     "west": 1060.0,
-     "east": 1480.0,
-     "south": -540.0,
-     "north": -180.0
+     "west": 1200.0,
+     "east": 1620.0,
+     "south": -740.0,
+     "north": -340.0
     },
-    "wet_m2": 8134,
-    "gravel_percent": 35.5,
-    "creek_bed_percent": 50.0,
-    "north_60m_strip_mostly_bed_percent_of_its_length": 63.3,
-    "trees_over_4m_percent_west_half": 13.9,
-    "trees_over_4m_percent_east_half": 8.3,
-    "open_sage_percent_east_half": 28.0,
+    "wet_m2": 1882,
+    "gravel_percent": 37.3,
+    "creek_bed_percent": 55.3,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 84.8,
+    "trees_over_4m_percent_west_half": 8.7,
+    "trees_over_4m_percent_east_half": 4.0,
+    "open_sage_percent_east_half": 39.8,
     "eye_distance_m": {
-     "flat (brief)": 10,
-     "trail": 171,
+     "flat (brief)": 150,
+     "trail": 300,
      "flat (poses.json)": 0,
-     "moran (poses.json)": 460,
-     "treeline (poses.json)": 413,
-     "trail (poses.json)": 171
-    }
-   },
-   "tight centred on the brief's flat eye": {
-    "rect_en": {
-     "west": 1100.0,
-     "east": 1360.0,
-     "south": -420.0,
-     "north": -200.0
-    },
-    "wet_m2": 1737,
-    "gravel_percent": 39.9,
-    "creek_bed_percent": 52.3,
-    "north_60m_strip_mostly_bed_percent_of_its_length": 56.9,
-    "trees_over_4m_percent_west_half": 16.6,
-    "trees_over_4m_percent_east_half": 11.3,
-    "open_sage_percent_east_half": 28.5,
-    "eye_distance_m": {
-     "flat (brief)": 94,
-     "trail": 269,
-     "flat (poses.json)": 80,
-     "moran (poses.json)": 500,
-     "treeline (poses.json)": 582,
-     "trail (poses.json)": 269
+     "moran (poses.json)": 601,
+     "treeline (poses.json)": 190,
+     "trail (poses.json)": 300
     }
    }
   },
   "scores_what": "crude 1 m cover over the rectangle from NAIP (19 July 2022) and the lidar height model: wet = NDWI > 0.12, bright, low; gravel = bright, NDVI < 0.05, under 0.6 m; trees over 4 m; open sage = under 1.2 m, NDVI < 0.15, not wet or gravel. Only for choosing; the sheets use the masks step's finer cover",
-  "frame": "docs/photography-run/islands/frames/wyoming-creek-extent-2026-10-08.jpg"
+  "frame": "docs/photography-run/islands/frames/wyoming-creek-2026-10-08b-extent.jpg"
  },
  "sheets": {
   "ground": {
@@ -287,26 +287,26 @@
    "bytes": 1622802,
    "format": "the engine's heightfield (pipeline/island_heights.py): uint16 LE over min_m..max_m, samples on the border, row 0 the far (west) edge; on the lattice",
    "why_this_format": "sheets.ts's 16-bit PNG (R high byte, G low) would hold it too, with this sheet's own u_min and step_m; the core asked for the engine's format for the bed and the water's first state, so every height sheet here is in it, on the one lattice",
-   "min_m": 15.887,
-   "max_m": 27.8686,
-   "step_m": 0.00018282636114945954
+   "min_m": 20.3546,
+   "max_m": 32.5053,
+   "step_m": 0.000185407456063544
   },
   "sage": {
    "file": "sage.png",
    "url": "/_islands/wyoming/creek/sage.png",
-   "bytes": 335293,
-   "sha256": "8cc875a20a0dbb9bbba394d97d9924472a4061168e6ea3858b3294c115f88b46",
+   "bytes": 351065,
+   "sha256": "5abca7b5c55952d68bf98a9a931fb5f8add2ff8b1e7960c184b00882849ecae4",
    "width": 881,
    "height": 921,
    "channels": 1,
-   "what": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), greyer than lush grass, scaled so the most mottled tenth of open ground reads 1; 0 on tracks, gravel, water and bare ground; under tree crowns (where NAIP shows them, leaning with height) and their shade, filled from the ground round them; faded out under a grove's closed canopy",
+   "what": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), greyer than lush grass, scaled so the most mottled tenth of open ground reads 1 and none reads 0.5 (his 11 August frames show the stand closed on all open ground); 0 on tracks, gravel, water and bare ground; under tree crowns (where NAIP shows them, leaning with height) and their shade, filled from the ground round them; faded out under a grove's closed canopy",
    "values": "0..255 for 0..1",
    "lattice": "the creek lattice (row 0 west, column 0 south)",
    "geo": [
-    979.75,
+    1199.75,
     0.0,
     0.5,
-    -620.25,
+    -750.25,
     0.5,
     0.0
    ]
@@ -314,19 +314,19 @@
   "tracks": {
    "file": "tracks.png",
    "url": "/_islands/wyoming/creek/tracks.png",
-   "bytes": 7966,
-   "sha256": "31d96b34e2a9810e8f6e06e8780320b12252bb5959babead781b6051c75e5049",
+   "bytes": 7072,
+   "sha256": "37cba816abfffde5c05cc57467188b5f8d6747dc1935364ac8e7bd21e90f6303",
    "width": 881,
    "height": 921,
    "channels": 1,
-   "what": "tracks and trails 0..1: narrow bright lines on the open ground (a two-sided straight-line score on the white top-hat of NAIP brightness), pieces at least 10 m long and thin, widened to about 1.5 m",
+   "what": "tracks and trails 0..1: narrow bright lines on the open ground (a two-sided straight-line score on the white top-hat of NAIP brightness), pieces at least 10 m long and thin, thinned to their skeleton and widened to about 1.5 m (one hoof path)",
    "values": "0..255 for 0..1",
    "lattice": "the creek lattice (row 0 west, column 0 south)",
    "geo": [
-    979.75,
+    1199.75,
     0.0,
     0.5,
-    -620.25,
+    -750.25,
     0.5,
     0.0
    ]
@@ -334,8 +334,8 @@
   "grass": {
    "file": "grass.png",
    "url": "/_islands/wyoming/creek/grass.png",
-   "bytes": 384795,
-   "sha256": "7420239a5b0904066651edbb332e191a6df97e7f8888d9c59b9fedbc8546cd28",
+   "bytes": 366673,
+   "sha256": "62946a3f10946d87c5afa7b18883d64c5d20a9594280dee60dd63e98c7cf4a7c",
    "width": 881,
    "height": 921,
    "channels": 1,
@@ -343,10 +343,10 @@
    "values": "0..255 for 0..1",
    "lattice": "the creek lattice (row 0 west, column 0 south)",
    "geo": [
-    979.75,
+    1199.75,
     0.0,
     0.5,
-    -620.25,
+    -750.25,
     0.5,
     0.0
    ]
@@ -354,8 +354,8 @@
   "gravel": {
    "file": "gravel.png",
    "url": "/_islands/wyoming/creek/gravel.png",
-   "bytes": 56014,
-   "sha256": "51f1d34dd349fd76ccbeace3692ac611996fffed4b3e8b2b857fe0b38f9f4008",
+   "bytes": 66847,
+   "sha256": "0951fa2d3bc656df0b515f73fcc3f717d881e6983fe3959dec73a79d1997510e",
    "width": 881,
    "height": 921,
    "channels": 1,
@@ -363,10 +363,10 @@
    "values": "0..255 for 0..1",
    "lattice": "the creek lattice (row 0 west, column 0 south)",
    "geo": [
-    979.75,
+    1199.75,
     0.0,
     0.5,
-    -620.25,
+    -750.25,
     0.5,
     0.0
    ]
@@ -374,8 +374,8 @@
   "wet": {
    "file": "wet.png",
    "url": "/_islands/wyoming/creek/wet.png",
-   "bytes": 10088,
-   "sha256": "b019fc93609457faf48f243163d335389e12683db2c81d4ce32eef1236a6bd30",
+   "bytes": 8606,
+   "sha256": "9c47cc3e01e275307a30a114883e162e7afbcda36aca0a6489c1fd01567e7cef",
    "width": 881,
    "height": 921,
    "channels": 1,
@@ -383,10 +383,10 @@
    "values": "0..255 for 0..1",
    "lattice": "the creek lattice (row 0 west, column 0 south)",
    "geo": [
-    979.75,
+    1199.75,
     0.0,
     0.5,
-    -620.25,
+    -750.25,
     0.5,
     0.0
    ]
@@ -394,8 +394,8 @@
   "willow": {
    "file": "willow.png",
    "url": "/_islands/wyoming/creek/willow.png",
-   "bytes": 9740,
-   "sha256": "ac271734017ab8ee4496ecf9eb112e2993185ac2292b10dad997cb7d02117400",
+   "bytes": 7043,
+   "sha256": "d8fc2a3998f23d8de8c0ada7cc53740c5fa1ba1b7f7ec0982324d2f0cc3db046",
    "width": 881,
    "height": 921,
    "channels": 1,
@@ -403,10 +403,10 @@
    "values": "0..255 for 0..1",
    "lattice": "the creek lattice (row 0 west, column 0 south)",
    "geo": [
-    979.75,
+    1199.75,
     0.0,
     0.5,
-    -620.25,
+    -750.25,
     0.5,
     0.0
    ]
@@ -418,15 +418,15 @@
    "bytes": 1622802,
    "says": "the island's bed: ground.bin with the July 2022 threads cut down by their modelled depth",
    "rect_en": {
-    "west": 980.0,
-    "east": 1440.0,
-    "south": -620.0,
-    "north": -180.0
+    "west": 1200.0,
+    "east": 1660.0,
+    "south": -750.0,
+    "north": -310.0
    },
    "width": 881,
    "height": 921,
-   "min_m": 15.887,
-   "max_m": 27.8686,
+   "min_m": 20.3546,
+   "max_m": 32.5053,
    "format": "the engine's heightfield (pipeline/island_heights.py)",
    "island_heightfield": "yes: the island's ground is this (ISLANDS.md 9: the raster is the bed, water included); ground.bin is the lidar's surface as surveyed"
   },
@@ -434,52 +434,52 @@
    "file": "surface0.json",
    "url": "/_islands/wyoming/creek/surface0.json",
    "bin": "surface0.bin",
-   "bytes": 116064,
+   "bytes": 27250,
    "says": "the still water surface over the channel's domain, the water's first state: the lowest ground within 2 m among the wet cells, smoothed over them (2 m); dry cells carry the bed (depth 0)",
    "rect_en": {
-    "west": 1281.0,
-    "east": 1420.0,
-    "south": -303.5,
-    "north": -200.0
+    "west": 1578.0,
+    "east": 1640.0,
+    "south": -384.0,
+    "north": -330.0
    },
-   "width": 208,
-   "height": 279,
-   "min_m": 20.8834,
-   "max_m": 25.1159,
+   "width": 109,
+   "height": 125,
+   "min_m": 26.994,
+   "max_m": 29.6715,
    "format": "the engine's heightfield (pipeline/island_heights.py)"
   },
   "channel_bed": {
    "file": "channel-bed.json",
    "url": "/_islands/wyoming/creek/channel-bed.json",
    "bin": "channel-bed.bin",
-   "bytes": 116064,
+   "bytes": 27250,
    "says": "bed.bin over the channel's domain only, on the same lattice (for the water's solver)",
    "rect_en": {
-    "west": 1281.0,
-    "east": 1420.0,
-    "south": -303.5,
-    "north": -200.0
+    "west": 1578.0,
+    "east": 1640.0,
+    "south": -384.0,
+    "north": -330.0
    },
-   "width": 208,
-   "height": 279,
-   "min_m": 20.8286,
-   "max_m": 25.1159,
+   "width": 109,
+   "height": 125,
+   "min_m": 26.943,
+   "max_m": 29.6715,
    "format": "the engine's heightfield (pipeline/island_heights.py)"
   },
   "flow": {
    "file": "flow.png",
    "url": "/_islands/wyoming/creek/flow.png",
-   "bytes": 30715,
-   "sha256": "d43fa8bb3ca26daddd0b17779e4709268a89d228cc22179bb4c9f4304e56eee5",
-   "width": 208,
-   "height": 279,
+   "bytes": 9302,
+   "sha256": "53208a6c12e18641fe20bb116662f81567f338f0fad93b357436f93197a3ac11",
+   "width": 109,
+   "height": 125,
    "channels": 3,
    "what": "over the channel's domain (surface0's lattice, row 0 west, column 0 south): R = 128 + 127 * east, G = 128 + 127 * north of the flow's unit direction (world +z, +x), B = the modelled depth over 0.5 m (0 dry)",
    "geo": [
-    1280.75,
+    1577.75,
     0.0,
     0.5,
-    -303.75,
+    -384.25,
     0.5,
     0.0
    ]
@@ -491,137 +491,137 @@
    "points": [
     {
      "utm": [
-      538041.5,
-      4848135.5
+      538262.5,
+      4848007.5
      ],
-     "dem_m": 2098.621,
-     "east": 1056.472,
-     "north": -252.602,
-     "up_exact": 18.034,
-     "up_sheet": 18.034,
-     "up_by_affine_terms": 18.034,
-     "error_m": -0.0
+     "dem_m": 2103.337,
+     "east": 1276.915,
+     "north": -381.919,
+     "up_exact": 22.7026,
+     "up_sheet": 22.6998,
+     "up_by_affine_terms": 22.7026,
+     "error_m": -0.0028
     },
     {
      "utm": [
-      538319.5,
-      4847989.5
+      538540.5,
+      4847861.5
      ],
-     "dem_m": 2104.52,
-     "east": 1333.855,
-     "north": -400.248,
-     "up_exact": 23.8732,
-     "up_sheet": 23.874,
-     "up_by_affine_terms": 23.8732,
-     "error_m": 0.0008
+     "dem_m": 2109.45,
+     "east": 1554.299,
+     "north": -529.566,
+     "up_exact": 28.7442,
+     "up_sheet": 28.7435,
+     "up_by_affine_terms": 28.7442,
+     "error_m": -0.0006
     },
     {
      "utm": [
-      538232.5,
-      4847949.5
-     ],
-     "dem_m": 2103.626,
-     "east": 1246.572,
-     "north": -439.793,
-     "up_exact": 22.9945,
-     "up_sheet": 22.9956,
-     "up_by_affine_terms": 22.9945,
-     "error_m": 0.0011
-    },
-    {
-     "utm": [
-      538283.5,
-      4848174.5
-     ],
-     "dem_m": 2102.384,
-     "east": 1298.857,
-     "north": -214.919,
-     "up_exact": 21.7537,
-     "up_sheet": 21.7541,
-     "up_by_affine_terms": 21.7537,
-     "error_m": 0.0004
-    },
-    {
-     "utm": [
-      538188.5,
-      4848127.5
-     ],
-     "dem_m": 2101.046,
-     "east": 1203.53,
-     "north": -261.424,
-     "up_exact": 20.4327,
-     "up_sheet": 20.4318,
-     "up_by_affine_terms": 20.4327,
-     "error_m": -0.0009
-    },
-    {
-     "utm": [
-      538153.5,
+      538453.5,
       4847821.5
      ],
-     "dem_m": 2102.364,
-     "east": 1166.806,
-     "north": -567.443,
-     "up_exact": 21.7372,
-     "up_sheet": 21.7334,
-     "up_by_affine_terms": 21.7372,
-     "error_m": -0.0038
+     "dem_m": 2108.852,
+     "east": 1467.016,
+     "north": -569.11,
+     "up_exact": 28.1632,
+     "up_sheet": 28.1592,
+     "up_by_affine_terms": 28.1632,
+     "error_m": -0.0041
     },
     {
      "utm": [
-      538214.5,
-      4848158.5
+      538504.5,
+      4848046.5
      ],
-     "dem_m": 2101.753,
-     "east": 1229.72,
-     "north": -230.547,
-     "up_exact": 21.1357,
-     "up_sheet": 21.1334,
-     "up_by_affine_terms": 21.1357,
-     "error_m": -0.0023
+     "dem_m": 2107.482,
+     "east": 1519.301,
+     "north": -344.237,
+     "up_exact": 26.7975,
+     "up_sheet": 26.8024,
+     "up_by_affine_terms": 26.7975,
+     "error_m": 0.0049
     },
     {
      "utm": [
-      538212.5,
-      4848134.5
+      538409.5,
+      4847999.5
      ],
-     "dem_m": 2102.127,
-     "east": 1227.586,
-     "north": -254.553,
-     "up_exact": 21.5087,
-     "up_sheet": 21.5078,
-     "up_by_affine_terms": 21.5087,
-     "error_m": -0.0009
+     "dem_m": 2105.9,
+     "east": 1423.974,
+     "north": -390.741,
+     "up_exact": 25.234,
+     "up_sheet": 25.236,
+     "up_by_affine_terms": 25.234,
+     "error_m": 0.002
     },
     {
      "utm": [
-      538301.5,
-      4847813.5
+      538374.5,
+      4847692.5
      ],
-     "dem_m": 2105.751,
-     "east": 1314.865,
-     "north": -576.271,
-     "up_exact": 25.0951,
-     "up_sheet": 25.0994,
-     "up_by_affine_terms": 25.0951,
-     "error_m": 0.0043
+     "dem_m": 2106.422,
+     "east": 1387.244,
+     "north": -697.761,
+     "up_exact": 25.7378,
+     "up_sheet": 25.75,
+     "up_by_affine_terms": 25.7378,
+     "error_m": 0.0122
     },
     {
      "utm": [
-      538395.5,
-      4847941.5
+      538435.5,
+      4848030.5
      ],
-     "dem_m": 2106.053,
-     "east": 1409.642,
-     "north": -448.704,
-     "up_exact": 25.3869,
-     "up_sheet": 25.3916,
-     "up_by_affine_terms": 25.3869,
-     "error_m": 0.0047
+     "dem_m": 2105.684,
+     "east": 1450.164,
+     "north": -359.864,
+     "up_exact": 25.0146,
+     "up_sheet": 25.0227,
+     "up_by_affine_terms": 25.0146,
+     "error_m": 0.0081
+    },
+    {
+     "utm": [
+      538433.5,
+      4848006.5
+     ],
+     "dem_m": 2106.499,
+     "east": 1448.029,
+     "north": -383.87,
+     "up_exact": 25.8279,
+     "up_sheet": 25.8248,
+     "up_by_affine_terms": 25.8279,
+     "error_m": -0.0031
+    },
+    {
+     "utm": [
+      538522.5,
+      4847684.5
+     ],
+     "dem_m": 2109.548,
+     "east": 1535.303,
+     "north": -706.589,
+     "up_exact": 28.8295,
+     "up_sheet": 28.8455,
+     "up_by_affine_terms": 28.8295,
+     "error_m": 0.0161
+    },
+    {
+     "utm": [
+      538616.5,
+      4847812.5
+     ],
+     "dem_m": 2111.139,
+     "east": 1630.08,
+     "north": -579.022,
+     "up_exact": 30.4094,
+     "up_sheet": 30.4084,
+     "up_by_affine_terms": 30.4094,
+     "error_m": -0.001
     }
    ],
-   "max_abs_error_m": 0.0047,
-   "median_abs_error_m": 0.001,
+   "max_abs_error_m": 0.0161,
+   "median_abs_error_m": 0.0036,
    "curvature_terms_vs_exact_max_abs_m": 0.0
   },
   "readback": {
@@ -630,175 +630,175 @@
     "points": [
      {
       "utm": [
-       538041.5,
-       4848135.5
+       538262.5,
+       4848007.5
       ],
-      "dem_m": 2098.621,
-      "east": 1056.472,
-      "north": -252.602,
-      "up_exact": 18.034,
-      "up_sheet": 18.034,
-      "up_by_affine_terms": 18.034,
-      "error_m": -0.0
+      "dem_m": 2103.337,
+      "east": 1276.915,
+      "north": -381.919,
+      "up_exact": 22.7026,
+      "up_sheet": 22.6998,
+      "up_by_affine_terms": 22.7026,
+      "error_m": -0.0028
      },
      {
       "utm": [
-       538319.5,
-       4847989.5
+       538540.5,
+       4847861.5
       ],
-      "dem_m": 2104.52,
-      "east": 1333.855,
-      "north": -400.248,
-      "up_exact": 23.8732,
-      "up_sheet": 23.874,
-      "up_by_affine_terms": 23.8732,
-      "error_m": 0.0008
+      "dem_m": 2109.45,
+      "east": 1554.299,
+      "north": -529.566,
+      "up_exact": 28.7442,
+      "up_sheet": 28.7435,
+      "up_by_affine_terms": 28.7442,
+      "error_m": -0.0006
      },
      {
       "utm": [
-       538232.5,
-       4847949.5
-      ],
-      "dem_m": 2103.626,
-      "east": 1246.572,
-      "north": -439.793,
-      "up_exact": 22.9945,
-      "up_sheet": 22.9956,
-      "up_by_affine_terms": 22.9945,
-      "error_m": 0.0011
-     },
-     {
-      "utm": [
-       538283.5,
-       4848174.5
-      ],
-      "dem_m": 2102.384,
-      "east": 1298.857,
-      "north": -214.919,
-      "up_exact": 21.7537,
-      "up_sheet": 21.7541,
-      "up_by_affine_terms": 21.7537,
-      "error_m": 0.0004
-     },
-     {
-      "utm": [
-       538188.5,
-       4848127.5
-      ],
-      "dem_m": 2101.046,
-      "east": 1203.53,
-      "north": -261.424,
-      "up_exact": 20.4327,
-      "up_sheet": 20.4318,
-      "up_by_affine_terms": 20.4327,
-      "error_m": -0.0009
-     },
-     {
-      "utm": [
-       538153.5,
+       538453.5,
        4847821.5
       ],
-      "dem_m": 2102.364,
-      "east": 1166.806,
-      "north": -567.443,
-      "up_exact": 21.7372,
-      "up_sheet": 21.7334,
-      "up_by_affine_terms": 21.7372,
-      "error_m": -0.0038
+      "dem_m": 2108.852,
+      "east": 1467.016,
+      "north": -569.11,
+      "up_exact": 28.1632,
+      "up_sheet": 28.1592,
+      "up_by_affine_terms": 28.1632,
+      "error_m": -0.0041
      },
      {
       "utm": [
-       538214.5,
-       4848158.5
+       538504.5,
+       4848046.5
       ],
-      "dem_m": 2101.753,
-      "east": 1229.72,
-      "north": -230.547,
-      "up_exact": 21.1357,
-      "up_sheet": 21.1334,
-      "up_by_affine_terms": 21.1357,
-      "error_m": -0.0023
+      "dem_m": 2107.482,
+      "east": 1519.301,
+      "north": -344.237,
+      "up_exact": 26.7975,
+      "up_sheet": 26.8024,
+      "up_by_affine_terms": 26.7975,
+      "error_m": 0.0049
      },
      {
       "utm": [
-       538212.5,
-       4848134.5
+       538409.5,
+       4847999.5
       ],
-      "dem_m": 2102.127,
-      "east": 1227.586,
-      "north": -254.553,
-      "up_exact": 21.5087,
-      "up_sheet": 21.5078,
-      "up_by_affine_terms": 21.5087,
-      "error_m": -0.0009
+      "dem_m": 2105.9,
+      "east": 1423.974,
+      "north": -390.741,
+      "up_exact": 25.234,
+      "up_sheet": 25.236,
+      "up_by_affine_terms": 25.234,
+      "error_m": 0.002
      },
      {
       "utm": [
-       538301.5,
-       4847813.5
+       538374.5,
+       4847692.5
       ],
-      "dem_m": 2105.751,
-      "east": 1314.865,
-      "north": -576.271,
-      "up_exact": 25.0951,
-      "up_sheet": 25.0994,
-      "up_by_affine_terms": 25.0951,
-      "error_m": 0.0043
+      "dem_m": 2106.422,
+      "east": 1387.244,
+      "north": -697.761,
+      "up_exact": 25.7378,
+      "up_sheet": 25.75,
+      "up_by_affine_terms": 25.7378,
+      "error_m": 0.0122
      },
      {
       "utm": [
-       538395.5,
-       4847941.5
+       538435.5,
+       4848030.5
       ],
-      "dem_m": 2106.053,
-      "east": 1409.642,
-      "north": -448.704,
-      "up_exact": 25.3869,
-      "up_sheet": 25.3916,
-      "up_by_affine_terms": 25.3869,
-      "error_m": 0.0047
+      "dem_m": 2105.684,
+      "east": 1450.164,
+      "north": -359.864,
+      "up_exact": 25.0146,
+      "up_sheet": 25.0227,
+      "up_by_affine_terms": 25.0146,
+      "error_m": 0.0081
+     },
+     {
+      "utm": [
+       538433.5,
+       4848006.5
+      ],
+      "dem_m": 2106.499,
+      "east": 1448.029,
+      "north": -383.87,
+      "up_exact": 25.8279,
+      "up_sheet": 25.8248,
+      "up_by_affine_terms": 25.8279,
+      "error_m": -0.0031
+     },
+     {
+      "utm": [
+       538522.5,
+       4847684.5
+      ],
+      "dem_m": 2109.548,
+      "east": 1535.303,
+      "north": -706.589,
+      "up_exact": 28.8295,
+      "up_sheet": 28.8455,
+      "up_by_affine_terms": 28.8295,
+      "error_m": 0.0161
+     },
+     {
+      "utm": [
+       538616.5,
+       4847812.5
+      ],
+      "dem_m": 2111.139,
+      "east": 1630.08,
+      "north": -579.022,
+      "up_exact": 30.4094,
+      "up_sheet": 30.4084,
+      "up_by_affine_terms": 30.4094,
+      "error_m": -0.001
      }
     ],
-    "max_abs_error_m": 0.0047,
-    "median_abs_error_m": 0.001,
+    "max_abs_error_m": 0.0161,
+    "median_abs_error_m": 0.0036,
     "curvature_terms_vs_exact_max_abs_m": 0.0
    },
    "bed_vs_ground": {
     "bed_above_ground_max_m": 0.0,
-    "cells_cut_more_than_1_cm": 13191,
-    "deepest_cut_m": 0.695
+    "cells_cut_more_than_1_cm": 11576,
+    "deepest_cut_m": 0.628
    },
    "channel_bed_is_bed_window_max_diff_m": 0.0002,
-   "surface0_minus_channel_bed_min_m": -0.0001,
-   "quantisation_step_m": 0.000183,
+   "surface0_minus_channel_bed_min_m": -0.0,
+   "quantisation_step_m": 0.000185,
    "masks": {
     "sage": {
      "shape_ok": true,
-     "mean": 0.281
+     "mean": 0.507
     },
     "tracks": {
      "shape_ok": true,
-     "mean": 0.007
+     "mean": 0.005
     },
     "grass": {
      "shape_ok": true,
-     "mean": 0.455
+     "mean": 0.193
     },
     "gravel": {
      "shape_ok": true,
-     "mean": 0.195
+     "mean": 0.237
     },
     "wet": {
      "shape_ok": true,
-     "mean": 0.016
+     "mean": 0.014
     },
     "willow": {
      "shape_ok": true,
-     "mean": 0.004
+     "mean": 0.002
     }
    },
    "trees": {
-    "rows": 2715,
+    "rows": 2125,
     "matches_count": true,
     "nan": 0
    },
@@ -817,26 +817,26 @@
     "trees": true
    },
    "bytes": {
-    "all_files": 4463125,
-    "a_cut_loads": 2830721,
+    "all_files": 4236806,
+    "a_cut_loads": 2604410,
     "a_cut_loads_what": "bed, the water's two windows, flow, the trees and the six masks (not ground.bin)",
     "files": {
      "bed.bin": 1622802,
-     "bed.json": 2461,
-     "channel-bed.bin": 116064,
-     "channel-bed.json": 2482,
-     "flow.png": 30715,
-     "grass.png": 384795,
-     "gravel.png": 56014,
+     "bed.json": 2463,
+     "channel-bed.bin": 27250,
+     "channel-bed.json": 2477,
+     "flow.png": 9302,
+     "grass.png": 366673,
+     "gravel.png": 66847,
      "ground.bin": 1622802,
      "ground.json": 2085,
-     "sage.png": 335293,
-     "surface0.bin": 116064,
-     "surface0.json": 2574,
-     "tracks.png": 7966,
-     "trees.bin": 141180,
-     "wet.png": 10088,
-     "willow.png": 9740
+     "sage.png": 351065,
+     "surface0.bin": 27250,
+     "surface0.json": 2569,
+     "tracks.png": 7072,
+     "trees.bin": 110500,
+     "wet.png": 8606,
+     "willow.png": 7043
     }
    }
   }
@@ -857,51 +857,51 @@
   "partition": "on open ground sage + grass + tracks + gravel + wet + bare soil (not a sheet: the rest) is about 1; willow and the trees stand on it",
   "stats": {
    "mottle_calibration": [
-    0.017639677971601486,
-    0.06902220100164413
+    0.016896169632673264,
+    0.05559752881526947
    ],
    "track_score_thresholds": [
-    3.800309181213379,
-    4.831878662109375
+    3.836489677429199,
+    4.95231819152832
    ],
-   "track_pieces": 31,
-   "track_m2": 740.75,
+   "track_pieces": 30,
+   "track_m2": 360.75,
    "naip_lean": {
-    "east_per_m": 0.2362,
-    "north_per_m": 0.0535,
+    "east_per_m": -0.3006,
+    "north_per_m": 0.0723,
     "fit": [
      {
       "heights_m": [
        8.0,
        14.0
       ],
-      "mean_height_m": 11.3,
-      "shift_east_m": 2.5,
+      "mean_height_m": 10.61,
+      "shift_east_m": -5.0,
       "shift_north_m": 0.5,
-      "correlation": 0.252
+      "correlation": 0.253
      },
      {
       "heights_m": [
        14.0,
        60.0
       ],
-      "mean_height_m": 15.92,
-      "shift_east_m": 4.0,
-      "shift_north_m": 1.0,
-      "correlation": 0.326
+      "mean_height_m": 15.38,
+      "shift_east_m": -2.0,
+      "shift_north_m": 1.5,
+      "correlation": 0.115
      }
     ],
     "what": "NAIP is not a true orthophoto: a tree's crown stands in it displaced from where the lidar has it, by an\namount proportional to its height (relief displacement, radially from the camera's nadir). Fitted here: the\nshift of the height model's tall cells (8 to 14 m and 14 m and over) that best matches NAIP's near infrared over\nvisible (high on crowns, low on shadow and ground), on the lattice, in 0.5 m steps; the lean is the shift over\nthe cells' mean height, the two classes' mean. Returns (east, north) metres per metre of height and the fit."
    }
   },
-  "frame": "docs/photography-run/islands/frames/wyoming-creek-masks-2026-10-08.jpg"
+  "frame": "docs/photography-run/islands/frames/wyoming-creek-2026-10-08b-masks.jpg"
  },
  "trees": {
   "file": "trees.bin",
   "url": "/_islands/wyoming/creek/trees.bin",
-  "bytes": 141180,
-  "sha256": "a7f907c8d9a9d1cc871344aab16f787ca86f49ab154b712fcd1308ba5e9b7550",
-  "count": 2715,
+  "bytes": 110500,
+  "sha256": "f9875e9aa488d3dcb3204f89e968150a58ff798ea80f6f15f052a2f4a33d295a",
+  "count": 2125,
   "fields": [
    "east",
    "north",
@@ -931,49 +931,49 @@
    "returns": "lidar returns in the crown"
   },
   "area_en": {
-   "west": 830.0,
-   "east": 1440.0,
-   "south": -620.0,
-   "north": -180.0
+   "west": 1050.0,
+   "east": 1660.0,
+   "south": -750.0,
+   "north": -310.0
   },
   "area_what": "the creek lattice (the wide cut plus 20 m) and 150 m more to the west, where the far edge looks into the grove",
   "method": "tops: the 0.5 m height model (lidar flown 23 September 2022) smoothed by a 0.5 m Gaussian; a top is the highest point within a radius by its height (0.75 m for a shrub, 0.6 + 0.09 h for a tree\n(1.5 m at 10 m, 2.4 m at 20), at most 3.5 m.), at least 1.5 m; crowns: watershed of the smoothed model from the tops over cells of 0.8 m or more, each trimmed to a quarter of its top and to 2.2 times its window",
   "rule": "Over 4 m: the deciduous score s = (NIR - 160) / 20 + (NIR / visible - 1.5) / 0.15 - (fall - 0.12) / 0.08\n- (height / radius - 5.5) / 2 (NAIP over the upper crown where NAIP shows it, leaning with height; `fall` how\npointed the top is): s > 0 deciduous (bright in near infrared, a soft top, a broad crown), else conifer (dark,\npointed, narrow). Under 4 m: leafy and bright (NIR at least 160,\nNIR / visible at least 1.4) willow; dark and pointed (NIR under 150, fall at least 0.15) a young conifer; else\nshrub. The confidence is |s| / 2 (over 4 m) or the distance from the leafy thresholds (under), clipped to 1.",
   "counts": {
    "all": {
-    "conifer": 1265,
-    "deciduous": 772,
-    "willow": 546,
-    "shrub": 132
+    "conifer": 1557,
+    "deciduous": 386,
+    "willow": 21,
+    "shrub": 161
    },
    "in_wide": {
-    "conifer": 737,
-    "deciduous": 476,
-    "willow": 16,
-    "shrub": 100
+    "conifer": 646,
+    "deciduous": 196,
+    "willow": 9,
+    "shrub": 97
    },
    "in_tight": {
-    "conifer": 322,
-    "deciduous": 100,
-    "willow": 3,
-    "shrub": 44
+    "conifer": 248,
+    "deciduous": 90,
+    "willow": 2,
+    "shrub": 24
    }
   },
   "heights_m_percentiles_10_50_90": {
    "conifer": [
-    6.7,
-    12.9,
-    18.6
+    5.8,
+    10.4,
+    15.6
    ],
    "deciduous": [
-    10.6,
-    15.8,
-    20.5
+    8.0,
+    12.7,
+    16.8
    ],
    "willow": [
-    1.9,
-    2.2,
-    2.8
+    2.5,
+    3.2,
+    3.5
    ],
    "shrub": [
     2.3,
@@ -983,19 +983,19 @@
   },
   "checks": {
    "isolated_blobs_2_to_40_m2_over_3_m": {
-    "one_top": 614,
-    "no_top": 12,
-    "more_than_one": 164,
+    "one_top": 800,
+    "no_top": 7,
+    "more_than_one": 207,
     "what": "height-model blobs over 3 m standing alone (2 to 40 m2): a lone tree in the sage should be exactly one crown"
    },
-   "height_model_over_3_m_inside_a_crown": 0.965,
+   "height_model_over_3_m_inside_a_crown": 0.971,
    "mean_confidence_by_class": {
-    "conifer": 0.76,
-    "deciduous": 0.65,
-    "willow": 0.87,
-    "shrub": 0.6
+    "conifer": 0.85,
+    "deciduous": 0.56,
+    "willow": 0.45,
+    "shrub": 0.59
    },
-   "low_confidence_under_0.25": 347,
+   "low_confidence_under_0.25": 270,
    "how_sure": "positions and heights are measured (the lidar's 15 returns a square metre); crowns in the open are one to one with the height model's blobs (above); in the closed grove the watershed splits and joins crowns it cannot tell apart. The class has no reference: by eye on NAIP and colour infrared the grove band in the west is a bright, soft-topped deciduous stand and the scattered dark, long-shadowed trees on the flat and the bars are conifers, and the rule follows that; species (aspen or cottonwood; spruce, fir or lodgepole) are not told apart"
   },
   "sources": [
@@ -1071,33 +1071,33 @@
    ]
   },
   "domain_en": {
-   "west": 1281.0,
-   "east": 1420.0,
-   "south": -303.5,
-   "north": -200.0
+   "west": 1578.0,
+   "east": 1640.0,
+   "south": -384.0,
+   "north": -330.0
   },
   "domain_lattice": {
    "rows": [
-    602,
+    756,
     880
    ],
    "cols": [
-    633,
+    732,
     840
    ],
    "cell_m": 0.5
   },
-  "domain_what": "the July 2022 threads inside the wide cut, padded 6 m; the same rectangle serves the tight cut (the threads lie in the corner the two cuts share). It is smaller than the 420 x 80 m strip the core expected: the creek crosses the slab's north-east corner at about 28 degrees",
+  "domain_what": "the July 2022 threads inside the wide cut, padded 6 m; It is smaller than the 420 x 80 m strip the core expected: the creek crosses the slab's north-east corner at about 28 degrees",
   "grid": [
-   208,
-   279
+   109,
+   125
   ],
   "grid_what": "[nx along world x (north), nz along world z (east)]: samples at 0.5 m, on the border (surface0.json)",
   "cuts": {
    "wide": {
     "domain_world": [
-     96.5,
-     71.0,
+     146.0,
+     148.0,
      200.0,
      210.0
     ],
@@ -1106,150 +1106,106 @@
      "edge": "east",
      "world_edge": "+z",
      "span_en": [
-      -297.5,
-      -245.0
+      -378.0,
+      -348.0
      ],
      "span_world": [
-      102.5,
-      155.0
+      152.0,
+      182.0
      ],
      "span_what": "along the edge: gate north (span_en) and world x (span_world)",
      "threads_en": [
       [
-       -297.5,
-       -277.5
+       -378.0,
+       -372.5
       ],
       [
-       -255.5,
-       -245.0
+       -370.5,
+       -369.5
+      ],
+      [
+       -365.0,
+       -363.0
+      ],
+      [
+       -360.5,
+       -348.0
       ]
      ],
-     "discharge_m3s": 0.6191,
-     "share_of_creek": 0.84,
-     "share_what": "the wetted length the threads cross this edge with (31.5 m) over the braid band's whole wetted length on the same line, 150 m past the cut both ways (37.5 m; NAIP, 19 July 2022): the rest of the creek passes outside the slab"
+     "discharge_m3s": 0.4913,
+     "share_of_creek": 0.667,
+     "share_what": "the wetted length the threads cross this edge with (23.0 m) over the braid band's whole wetted length on the same line, 150 m past the cut both ways (34.5 m; NAIP, 19 July 2022): the rest of the creek passes outside the slab"
     },
     "outflow": {
      "edge": "north",
      "world_edge": "+x",
      "threads_en": [
       [
-       1287.0,
-       1297.0
+       1584.0,
+       1606.0
       ],
       [
-       1361.5,
-       1372.5
+       1607.0,
+       1613.5
       ],
       [
-       1387.0,
-       1388.0
+       1621.5,
+       1623.5
       ]
      ]
     },
     "levels_by_edge_m": {
-     "east": 23.906,
-     "north": 21.648
+     "east": 28.269,
+     "north": 27.413
     }
    },
    "tight": {
-    "domain_world": [
-     6.5,
-     -9.0,
-     110.0,
-     130.0
-    ],
-    "domain_world_what": "[x0, z0, x1, z1], metres in this cut's world",
-    "inflow": {
-     "edge": "east",
-     "world_edge": "+z",
-     "span_en": [
-      -297.5,
-      -245.0
-     ],
-     "span_world": [
-      12.5,
-      65.0
-     ],
-     "span_what": "along the edge: gate north (span_en) and world x (span_world)",
-     "threads_en": [
-      [
-       -297.5,
-       -277.5
-      ],
-      [
-       -255.5,
-       -245.0
-      ]
-     ],
-     "discharge_m3s": 0.6191,
-     "share_of_creek": 0.84,
-     "share_what": "the wetted length the threads cross this edge with (31.5 m) over the braid band's whole wetted length on the same line, 150 m past the cut both ways (37.5 m; NAIP, 19 July 2022): the rest of the creek passes outside the slab"
-    },
-    "outflow": {
-     "edge": "north",
-     "world_edge": "+x",
-     "threads_en": [
-      [
-       1287.0,
-       1297.0
-      ],
-      [
-       1361.5,
-       1372.5
-      ],
-      [
-       1387.0,
-       1388.0
-      ]
-     ]
-    },
-    "levels_by_edge_m": {
-     "east": 23.906,
-     "north": 21.648
-    }
+    "no_water": true,
+    "edges_crossed": [],
+    "what": "the threads do not cross two edges of this cut: no water is drawn on it"
    }
   },
   "flow": {
-   "bearing_deg": 303.3,
-   "valley_slope": 0.0198,
+   "bearing_deg": 293.1,
+   "valley_slope": 0.0174,
    "what": "each wet cell's direction is its thread's axis (the structure tensor of the wet mask, coherence over 0.3) pointed down the ground's fall at 15 m; elsewhere the fall itself; flow.png holds it"
   },
   "depth": {
    "model": "centre depth 0.09 sqrt(width) clipped to 0.1..0.5 m, a parabola across the thread, at least 0.02 m",
    "thread_width_m_percentiles_10_50_90": [
-    2.24,
-    5.39,
-    9.22
+    2.0,
+    5.0,
+    13.34
    ],
    "centre_depth_m_percentiles_10_50_90": [
-    0.135,
-    0.209,
-    0.273
+    0.127,
+    0.201,
+    0.329
    ],
    "manning_check": {
     "what": "what the modelled depths would carry across the wide cut's inflow edge at the valley's slope with Manning's n 0.035 (d^(5/3) S^(1/2) / n per metre of width): a sense check, not a calibration",
-    "m3s": 6.999,
-    "against_inflow_m3s": 0.6191
+    "m3s": 5.586,
+    "against_inflow_m3s": 0.4913
    },
    "first_state": {
     "what": "surface0 carries the modelled flow, not July 2022's: the July surface drawn down uniformly over the cut bed until Manning's discharge across the wide cut's inflow edge equals its modelled inflow (the core asked, October 8); the bed is unchanged",
-    "drawdown_m": 0.159,
-    "manning_m3s": 0.6191,
-    "wet_m2": 1914.2,
-    "july_wet_m2": 3297.8,
+    "drawdown_m": 0.1961,
+    "manning_m3s": 0.4913,
+    "wet_m2": 1549.5,
+    "july_wet_m2": 2894.0,
     "depth_m_percentiles_50_90_max_where_wet": [
-     0.058,
-     0.114,
-     0.171
+     0.066,
+     0.143,
+     0.194
     ]
    }
   },
   "ground_under_water": {
    "what": "ground.bin less the surface over the wet cells: where the lidar's ground (23 September 2022) stands against the July water (the lidar has no return from much of the water and its ground there is interpolated)",
    "percentiles_5_50_95_m": [
-    0.011,
-    0.068,
-    0.2
+    0.008,
+    0.063,
+    0.151
    ]
   },
   "stand_ins": [
