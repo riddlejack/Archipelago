@@ -26,9 +26,10 @@
 // camera and hides it from the reflected one). The water itself and its walls are never in it.
 //
 // Rough water. The surface hands its own slopes (the swell, the wind sea, the ripple layer) in the direction R,
-// and the slopes inside a pixel as GGX's alpha squared: the reflection is read along a short vertical streak
-// that long with five taps, as rough water draws a light's reflection out toward the eye. Still water, a sharp
-// mirror at the drawing buffer's own pixels.
+// and the slopes inside a pixel as GGX's alpha squared: the reflection is read along a vertical streak as long as
+// those slopes turn the mirrored ray (twice their rms), with five taps, as rough water draws a light's
+// reflection out toward the eye. Still water (alpha squared at the surface's floor): a sharp mirror at the
+// drawing buffer's own pixels.
 import {
   ClippingGroup,
   Color,
@@ -50,6 +51,8 @@ import type { IslandContext, TslNode, WaterMirror } from '../types';
 
 /** The defaults of `water.mirror` (the manual, WATER, the mirror). */
 export const MIRROR = { scale: 1, fade: [28, 40] as [number, number], leaveOut: [] as number[], samples: 4 };
+/** surface.ts POLISH: the least GGX alpha squared the surface hands over, kept for the sun's glint. */
+const POLISH = 0.0009;
 /** The margin kept round the water's rectangle on the screen (normalised device units), for what ripples move. */
 const MARGIN = 0.06;
 
@@ -146,8 +149,9 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
         const c: TslNode = uVP.mul(vec4(dir, 0)).toVar();
         const w: TslNode = max(c.w, 1e-6);
         const band: TslNode = c.xy.div(w).mul(vec2(0.5, -0.5)).add(0.5).toVar();
-        // the streak: as long as the slopes inside the pixel turn the mirrored ray, up and down the reflection
-        const along: TslNode = min(sqrt(a2), 0.3).mul(uFocal).mul(uBand.y);
+        // the streak: as far as the slopes inside the pixel turn the mirrored ray (twice their rms), up and down the
+        // reflection; the surface's floor for the glint (surface.ts POLISH) is not a slope the water has
+        const along: TslNode = min(sqrt(max(a2.sub(POLISH), 0)).mul(2), 0.3).mul(uFocal).mul(uBand.y);
         const at = (k: number): TslNode => {
           const uv: TslNode = vec2(band.x.mul(uBand.x), band.y.mul(uBand.y).add(along.mul(k)));
           return tex.sample(clamp(uv, vec2(0, 0), vec2(uBand.x, uBand.y))).level(0);
