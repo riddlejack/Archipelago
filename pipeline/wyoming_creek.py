@@ -1184,7 +1184,316 @@ def trees(args=None, log=print):
     return T
 
 
-# ---------------------------------------------------------------- main
+# ---------------------------------------------------------------- 5. water
+
+NWIS_DV = ("https://waterservices.usgs.gov/nwis/dv/?format=json&sites={site}&parameterCd=00060&statCd=00003"
+           "&startDT=1917-01-01&endDT=2025-12-31")
+NWIS_SITE = "https://waterservices.usgs.gov/nwis/site/?format=rdb&sites=13012500,13011500&siteOutput=expanded"
+SPREAD, PACIFIC = "13012500", "13011500"
+DAY = "2025-08-11"
+CFS = 0.028316846592  # m3/s
+MANNING_N = 0.035     # a gravel braid's roughness, for the depth check only
+
+
+def _fetch(url, path: Path, log=print):
+    if path.exists():
+        return path.read_bytes()
+    req = urllib.request.Request(url, headers={"User-Agent": "jackriddle-personal-site-pipeline/1.0 (wyoming_creek)"})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        data = r.read()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    (path.parent / (path.name + ".fetched.json")).write_text(json.dumps(
+        {"url": url, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+         "fetched": datetime.now(timezone.utc).isoformat(timespec="seconds")}, indent=1) + "\n")
+    log(f"water: fetched {url} ({len(data):,} bytes)")
+    return data
+
+
+def _daily(site, log=print):
+    d = json.loads(_fetch(NWIS_DV.format(site=site), CACHE / f"nwis-dv-{site}.json", log))
+    ts = d["value"]["timeSeries"][0]
+    vals = {x["dateTime"][:10]: (float(x["value"]), x.get("qualifiers") or []) for x in ts["values"][0]["value"]
+            if float(x["value"]) >= 0}
+    return ts["sourceInfo"]["siteName"], vals
+
+
+def discharge_record(log=print):
+    """Spread Creek's flow on 11 August 2025, modelled; the derivation in numbers."""
+    s_name, S = _daily(SPREAD, log)
+    p_name, P = _daily(PACIFIC, log)
+    rdb = _fetch(NWIS_SITE, CACHE / "nwis-sites.rdb", log).decode()
+    rows = [l.split("\t") for l in rdb.splitlines() if l and not l.startswith("#")]
+    sites = {r[1]: dict(zip(rows[0], r)) for r in rows[2:]}
+    area = {k: float(sites[k]["drain_area_va"]) for k in (SPREAD, PACIFIC)}
+    contrib = {k: float(sites[k]["contrib_drain_area_va"]) for k in (SPREAD, PACIFIC)}
+    s_aug = {k: q for k, (q, _) in S.items() if k[5:7] == "08"}
+    p_aug = {k: q for k, (q, _) in P.items() if k[5:7] == "08"}
+    s_years = sorted({k[:4] for k in s_aug})
+    s_mean = float(np.mean(list(s_aug.values())))
+    p_mean = float(np.mean(list(p_aug.values())))
+    p_conc = float(np.mean([q for k, q in p_aug.items() if k[:4] in s_years]))
+    if DAY not in P:
+        raise CreekError(f"Pacific Creek has no daily value for {DAY}")
+    p_day, p_q = P[DAY]
+    briefed = s_mean * p_day / p_mean
+    conc = p_day * s_mean / p_conc
+    by_area = p_day * area[SPREAD] / area[PACIFIC]
+    return {
+        "name": "Spread Creek's discharge on 11 August 2025 (MODELLED: the creek has had no gauge since 1993)",
+        "discharge_cfs": round(conc, 1), "discharge_m3s": round(conc * CFS, 3),
+        "derivation": (f"Spread Creek near Moran (USGS {SPREAD}) has daily flows for {len(s_aug)} August days, all in "
+                       f"{' and '.join(s_years)}: mean {s_mean:.1f} cfs. Pacific Creek at Moran (USGS {PACIFIC}), the "
+                       f"next drainage north, has daily flows for those same Augusts (mean {p_conc:.1f} cfs) and on "
+                       f"{DAY} ({p_day:g} cfs, approval {','.join(p_q) or 'none'}). The two creeks' ratio in the same "
+                       f"Augusts, {s_mean / p_conc:.3f}, times Pacific Creek's flow that day: {p_day:g} x {s_mean:.1f} / "
+                       f"{p_conc:.1f} = {conc:.1f} cfs = {conc * CFS:.3f} m3/s."),
+        "as_briefed": {
+            "discharge_cfs": round(briefed, 1), "discharge_m3s": round(briefed * CFS, 3),
+            "formula": (f"Spread's August mean over Pacific's own long-term August mean ({len(p_aug)} days in "
+                        f"{len({k[:4] for k in p_aug})} Augusts, 1917 to 2025: {p_mean:.1f} cfs), times Pacific's "
+                        f"{p_day:g} cfs: {s_mean:.1f} x {p_day:g} / {p_mean:.1f} = {briefed:.1f} cfs"),
+            "why_not_used": (f"Spread's only Augusts (1917, 1918) were wet ones: Pacific ran {p_conc:.0f} cfs in them "
+                             f"against its long-term {p_mean:.0f}. Dividing by the long-term mean carries that wet "
+                             f"year into 2025 and gives Spread {briefed / p_day:.2f} of Pacific's flow; the same "
+                             f"Augusts give {s_mean / p_conc:.2f}, and the drainage areas "
+                             f"{area[SPREAD] / area[PACIFIC]:.2f} ({area[SPREAD]:g} over {area[PACIFIC]:g} square miles; "
+                             f"contributing {contrib[SPREAD]:g} over {contrib[PACIFIC]:g}: "
+                             f"{contrib[SPREAD] / contrib[PACIFIC]:.2f})"),
+        },
+        "cross_check_by_drainage_area_cfs": round(by_area, 1),
+        "same_rule_on_the_survey_days": {
+            k: {"pacific_cfs": P[k][0], "spread_modelled_cfs": round(P[k][0] * s_mean / p_conc, 1),
+                "spread_modelled_m3s": round(P[k][0] * s_mean / p_conc * CFS, 3), "what": w}
+            for k, w in (("2022-07-19", "NAIP, where the water threads are drawn from"),
+                         ("2022-09-23", "the lidar flight, whose ground the bed is cut from")) if k in P},
+        "inputs": {
+            SPREAD: {"name": s_name, "august_days": len(s_aug), "august_years": s_years, "august_mean_cfs": round(s_mean, 2),
+                     "aug_11_cfs": {y: S.get(f"{y}-08-11", (None,))[0] for y in s_years},
+                     "record": f"{min(S)} to {max(S)}, {len(S)} days", "drainage_mi2": area[SPREAD],
+                     "where": "the gauge stood about 330 m north-north-east of the ranch gate, at the old highway crossing"},
+            PACIFIC: {"name": p_name, "august_days": len(p_aug), "august_mean_cfs_all": round(p_mean, 2),
+                      "august_mean_cfs_same_years_as_spread": round(p_conc, 2), DAY: p_day, "approval": p_q,
+                      "drainage_mi2": area[PACIFIC]},
+        },
+        "sources": [f"USGS NWIS daily values, discharge (00060, daily mean), sites {SPREAD} and {PACIFIC}: "
+                    f"{NWIS_DV.format(site='<site>')}; site data {NWIS_SITE}; public domain (U.S. Geological Survey); "
+                    "cached in pipeline/terrain_cache/source/wyoming-creek/"],
+    }
+
+
+def _structure_axis(m, s_in=1.5, s_out=4.0):
+    """The local axis of a channel (unit east, north per lattice cell) from the structure tensor of its mask."""
+    from scipy import ndimage as ndi
+    a = ndi.gaussian_filter(m.astype(np.float32), s_in / CELL)
+    ge = ndi.sobel(a, 0)  # rows run east
+    gn = ndi.sobel(a, 1)
+    J11 = ndi.gaussian_filter(ge * ge, s_out / CELL)
+    J22 = ndi.gaussian_filter(gn * gn, s_out / CELL)
+    J12 = ndi.gaussian_filter(ge * gn, s_out / CELL)
+    # the gradient's dominant direction is across the channel; the axis is perpendicular to it
+    th = 0.5 * np.arctan2(2 * J12, J11 - J22)
+    coh = np.sqrt((J11 - J22) ** 2 + 4 * J12 ** 2) / np.maximum(J11 + J22, 1e-9)
+    return -np.sin(th), np.cos(th), coh
+
+
+def _edge_spans(wet_line, coord):
+    """Runs of wet samples along an edge: [[from, to], ...] in the edge's coordinate, metres."""
+    spans, start = [], None
+    for k, w in enumerate(list(wet_line) + [False]):
+        if w and start is None:
+            start = k
+        if not w and start is not None:
+            spans.append([float(coord[start]), float(coord[k - 1])])
+            start = None
+    return spans
+
+
+def _transect_wet(e_line, n_from, n_to, sv: Survey):
+    """Wetted samples along a north-south line of NAIP by the masks' wet rule (no bed test): the creek's whole
+    braid band where it crosses an edge, inside the cut and beyond it."""
+    n = np.arange(n_from, n_to + 1e-9, CELL)
+    e = np.full_like(n, e_line)
+    R, G, B, NIR = sv.naip(e, n)
+    vis = (R + G + B) / 3
+    ndwi = (G - NIR) / (G + NIR + 1e-6)
+    w = _ss(0.12, 0.22, ndwi) * _ss(80, 105, vis) * (1 - _ss(0.93, 0.99, B / np.maximum(R, 1)))
+    return n, w > 0.5
+
+
+def water(args=None, log=print):
+    from scipy import ndimage as ndi
+    from skimage.morphology import skeletonize
+    rec = discharge_record(log)
+    gmeta, ground = read_heights("ground")
+    wet_soft = read_png("wet.png").astype(np.float32) / 255
+    wet = _keep_components(wet_soft > 0.5, 160)  # threads of 40 m2 or more: the creek, not a stray pool or shadow
+    # where the water stands: the lowest ground within 2 m among the wet cells, smoothed over them (2 m)
+    BIG = 1e6
+    gw = np.where(wet, ground, BIG)
+    low = ndi.minimum_filter(gw, footprint=np.hypot(*np.mgrid[-4:5, -4:5]) <= 4)
+    low = np.where(wet & (low < BIG / 2), low, 0.0)
+    wf = wet.astype(np.float64)
+    surf = ndi.gaussian_filter(low * wf, 2.0 / CELL) / np.maximum(ndi.gaussian_filter(wf, 2.0 / CELL), 1e-9)
+    # depth (MODELLED): a parabola across each thread, its centre depth from the thread's width
+    dist = ndi.distance_transform_edt(wet) * CELL
+    skel = skeletonize(wet)
+    _, (ir, ic) = ndi.distance_transform_edt(~skel, return_indices=True)
+    hw = np.maximum(dist[ir, ic], CELL)
+    width = 2 * hw
+    d_c = np.clip(0.09 * np.sqrt(width), 0.10, 0.50)
+    depth = np.where(wet, np.maximum(d_c * (1 - (1 - np.clip(dist / hw, 0, 1)) ** 2), 0.02), 0.0)
+    bed = np.where(wet, surf - depth, ground)
+    surface = np.where(wet, surf, bed)
+    log(f"water: {float(wet.sum()) * CELL ** 2:.0f} m2 wet; thread widths {np.percentile(width[skel], [10, 50, 90]).round(1)} m; "
+        f"centre depths {np.percentile(d_c[skel], [10, 50, 90]).round(2)} m")
+    diff = (ground - surf)[wet]
+    # the domain: the water inside the wide cut, padded 6 m, on the lattice, inside the cut
+    r0, r1, c0, c1 = LAT.window(WIDE)
+    inside = np.zeros_like(wet)
+    inside[r0:r1 + 1, c0:c1 + 1] = wet[r0:r1 + 1, c0:c1 + 1]
+    rr, cc = np.nonzero(inside)
+    pad = 6.0
+    E, N = LAT.en()
+    dom = {"west": max(WIDE["west"], math.floor((E[rr, 0].min() - pad) / CELL) * CELL),
+           "east": min(WIDE["east"], math.ceil((E[rr, 0].max() + pad) / CELL) * CELL),
+           "south": max(WIDE["south"], math.floor((N[0, cc].min() - pad) / CELL) * CELL),
+           "north": min(WIDE["north"], math.ceil((N[0, cc].max() + pad) / CELL) * CELL)}
+    dom = {k: float(v) for k, v in dom.items()}
+    in_tight = (TIGHT["west"] <= dom["west"] and dom["east"] <= TIGHT["east"] and TIGHT["south"] <= dom["south"]
+                and dom["north"] <= TIGHT["north"])
+    if not in_tight:
+        log("water: the channel's domain runs outside the tight cut")
+    sub = Lattice(dom)
+    a0, a1, b0, b1 = LAT.window(dom)
+    win = (slice(a0, a1 + 1), slice(b0, b1 + 1))
+    # flow: along each thread's axis, pointed down the valley (the ground's fall at 15 m)
+    ax_e, ax_n, coh = _structure_axis(wet)
+    g15 = ndi.gaussian_filter(ground, 15.0 / CELL)
+    fe, fn = -np.gradient(g15, CELL, axis=0), -np.gradient(g15, CELL, axis=1)
+    sgn = np.sign(ax_e * fe + ax_n * fn)
+    sgn[sgn == 0] = 1
+    vmag = np.hypot(fe, fn)
+    use_axis = coh > 0.3
+    ue = np.where(use_axis, ax_e * sgn, fe / np.maximum(vmag, 1e-9))
+    un = np.where(use_axis, ax_n * sgn, fn / np.maximum(vmag, 1e-9))
+    slope = float(np.median(vmag[wet]))
+    bearing = float(np.degrees(np.arctan2(np.median(ue[wet]), np.median(un[wet]))) % 360)
+    flow = np.zeros((sub.H, sub.W, 3), np.uint8)
+    flow[..., 0] = np.round(128 + 127 * ue[win]).astype(np.uint8)
+    flow[..., 1] = np.round(128 + 127 * un[win]).astype(np.uint8)
+    flow[..., 2] = np.round(np.clip(depth[win] / 0.5, 0, 1) * 255).astype(np.uint8)
+    # inflow and outflow, for each cut: where the threads cross its edges, and which edge stands higher
+    sv = Survey()
+    cuts = {}
+    for name, cut in (("wide", WIDE), ("tight", TIGHT)):
+        q0, q1, p0, p1 = LAT.window(cut)
+        e0c, n0c = centre(cut)
+        edges = {  # (wet, surface, coordinate along the edge, world edge, world axis along it, world offset)
+            "east": (wet[q1, p0:p1 + 1], surf[q1, p0:p1 + 1], N[0, p0:p1 + 1], "+z", "x", n0c),
+            "north": (wet[q0:q1 + 1, p1], surf[q0:q1 + 1, p1], E[q0:q1 + 1, 0], "+x", "z", e0c),
+            "west": (wet[q0, p0:p1 + 1], surf[q0, p0:p1 + 1], N[0, p0:p1 + 1], "-z", "x", n0c),
+            "south": (wet[q0:q1 + 1, p0], surf[q0:q1 + 1, p0], E[q0:q1 + 1, 0], "-x", "z", e0c),
+        }
+        crossing = {k: v for k, v in edges.items() if v[0].any()}
+        if len(crossing) < 2:
+            raise CreekError(f"the threads cross {len(crossing)} edge(s) of the {name} cut")
+        level = {k: float(v[1][v[0]].mean()) for k, v in crossing.items()}
+        e_in, e_out = max(level, key=level.get), min(level, key=level.get)
+        w_in, _, co_in, wedge_in, wax_in, off_in = crossing[e_in]
+        spans_en = _edge_spans(w_in, co_in)
+        # the share of the creek entering here: this edge's wetted length over the braid band's whole wetted
+        # length along the same line, 150 m past the cut both ways
+        if e_in in ("east", "west"):
+            nn_, ww_ = _transect_wet(cut[e_in], cut["south"] - 150, cut["north"] + 150, sv)
+            inside_len = float(ww_[(nn_ >= cut["south"]) & (nn_ <= cut["north"])].sum() * CELL)
+            total_len = float(ww_.sum() * CELL)
+        else:
+            inside_len = total_len = float(w_in.sum() * CELL)
+        share = inside_len / max(total_len, 1e-9)
+        q_in = rec["discharge_m3s"] * share
+        a_, b_ = min(s[0] for s in spans_en), max(s[1] for s in spans_en)
+        cuts[name] = {
+            "domain_world": world_rect(dom, cut), "domain_world_what": "[x0, z0, x1, z1], metres in this cut's world",
+            "inflow": {"edge": e_in, "world_edge": wedge_in, "span_en": [a_, b_], "span_world": [a_ - off_in, b_ - off_in],
+                       "span_what": f"along the edge: gate {'north' if wax_in == 'x' else 'east'} (span_en) and world {wax_in} (span_world)",
+                       "threads_en": spans_en, "discharge_m3s": round(q_in, 4), "share_of_creek": round(share, 3),
+                       "share_what": (f"the wetted length the threads cross this edge with ({inside_len:.1f} m) over the "
+                                      f"braid band's whole wetted length on the same line, 150 m past the cut both ways "
+                                      f"({total_len:.1f} m; NAIP, 19 July 2022): the rest of the creek passes outside the slab")},
+            "outflow": {"edge": e_out, "world_edge": crossing[e_out][3],
+                        "threads_en": _edge_spans(crossing[e_out][0], crossing[e_out][2])},
+            "levels_by_edge_m": {k: round(v, 3) for k, v in level.items()},
+        }
+        log(f"water: {name}: in through the {e_in} edge ({len(spans_en)} threads, {share:.2f} of the creek's wetted "
+            f"length there: {q_in:.3f} m3/s), out through the {e_out} edge; levels {cuts[name]['levels_by_edge_m']}")
+    # the Manning check of the modelled depths: what they would carry across the wide cut's inflow edge
+    q0, q1, p0, p1 = LAT.window(WIDE)
+    in_edge = cuts["wide"]["inflow"]["edge"]
+    d_edge = {"east": depth[q1, p0:p1 + 1], "north": depth[q0:q1 + 1, p1], "west": depth[q0, p0:p1 + 1],
+              "south": depth[q0:q1 + 1, p0]}[in_edge]
+    manning = float(np.sum((1 / MANNING_N) * d_edge ** (5 / 3) * math.sqrt(max(slope, 1e-6)) * CELL))
+    stand = ["The water's depth is MODELLED: 0.1 to 0.5 m at a thread's centre from its width (0.09 sqrt(width), a "
+             "braided gravel channel's hydraulic geometry), a parabola across it; nothing measured it.",
+             "The threads are where NAIP saw water on 19 July 2022; Jack rode there on 11 August 2025 and the channels move "
+             "with every spring flood."]
+    bmeta, _ = write_heights("bed", bed, LAT,
+                             says="the island's bed: ground.bin with the July 2022 threads cut down by their modelled depth",
+                             sources=[DEM_SOURCE, NAIP_SOURCE], stand_ins=stand, log=log)
+    smeta, _ = write_heights("surface0", surface[win], sub,
+                             says="the still water surface over the channel's domain, the water's first state: the lowest "
+                                  "ground within 2 m among the wet cells, smoothed over them (2 m); dry cells carry the bed "
+                                  "(depth 0)", sources=[DEM_SOURCE, NAIP_SOURCE], stand_ins=stand, log=log)
+    cmeta, _ = write_heights("channel-bed", bed[win], sub,
+                             says="bed.bin over the channel's domain only, on the same lattice (for the water's solver)",
+                             sources=[DEM_SOURCE, NAIP_SOURCE], stand_ins=stand, log=log)
+    fdoc = write_png("flow.png", flow, "over the channel's domain (surface0's lattice, row 0 west, column 0 south): R = 128 "
+                     "+ 127 * east, G = 128 + 127 * north of the flow's unit direction (world +z, +x), B = the modelled depth "
+                     "over 0.5 m (0 dry)", log)
+    doc = load_doc()
+    sheets = doc.setdefault("sheets", {})
+    for key, meta in (("bed", bmeta), ("surface0", smeta), ("channel_bed", cmeta)):
+        sheets[key] = {"file": f"{meta['bin'][:-4]}.json", "url": URL_BASE + f"{meta['bin'][:-4]}.json", "bin": meta["bin"],
+                       "bytes": meta["bin_bytes"], "says": meta["says"], "rect_en": meta["rect_en_m"],
+                       "width": meta["width"], "height": meta["height"], "min_m": meta["min_m"], "max_m": meta["max_m"],
+                       "format": "the engine's heightfield (pipeline/island_heights.py)"}
+    sheets["bed"]["island_heightfield"] = ("yes: the island's ground is this (ISLANDS.md 9: the raster is the bed, water "
+                                           "included); ground.bin is the lidar's surface as surveyed")
+    sheets["flow"] = fdoc
+    doc["water"] = {
+        "record": rec,
+        "domain_en": dom,
+        "domain_lattice": {"rows": [a0, a1], "cols": [b0, b1], "cell_m": CELL},
+        "domain_what": ("the July 2022 threads inside the wide cut, padded 6 m; " +
+                        ("the same rectangle serves the tight cut (the threads lie in the corner the two cuts share). " if in_tight else "") +
+                        "It is smaller than the 420 x 80 m strip the core expected: the creek crosses the slab's north-east "
+                        "corner at about 28 degrees"),
+        "grid": [sub.W, sub.H],
+        "grid_what": "[nx along world x (north), nz along world z (east)]: samples at 0.5 m, on the border (surface0.json)",
+        "cuts": cuts,
+        "flow": {"bearing_deg": round(bearing, 1), "valley_slope": round(slope, 4),
+                 "what": ("each wet cell's direction is its thread's axis (the structure tensor of the wet mask, coherence "
+                          "over 0.3) pointed down the ground's fall at 15 m; elsewhere the fall itself; flow.png holds it")},
+        "depth": {"model": "centre depth 0.09 sqrt(width) clipped to 0.1..0.5 m, a parabola across the thread, at least 0.02 m",
+                  "thread_width_m_percentiles_10_50_90": [round(float(x), 2) for x in np.percentile(width[skel], [10, 50, 90])],
+                  "centre_depth_m_percentiles_10_50_90": [round(float(x), 3) for x in np.percentile(d_c[skel], [10, 50, 90])],
+                  "manning_check": {
+                      "what": (f"what the modelled depths would carry across the wide cut's inflow edge at the valley's "
+                               f"slope with Manning's n {MANNING_N} (d^(5/3) S^(1/2) / n per metre of width): a sense "
+                               f"check, not a calibration"),
+                      "m3s": round(manning, 3), "against_inflow_m3s": cuts["wide"]["inflow"]["discharge_m3s"]}},
+        "ground_under_water": {
+            "what": ("ground.bin less the surface over the wet cells: where the lidar's ground (23 September 2022) stands "
+                     "against the July water (the lidar has no return from much of the water and its ground there is "
+                     "interpolated)"),
+            "percentiles_5_50_95_m": [round(float(x), 3) for x in np.percentile(diff, [5, 50, 95])]},
+        "stand_ins": stand,
+        "world": "x = north - n0, z = east - e0 of the cut (cuts.<name>.centre_en); y = up; +z the near (east) edge, +x the right (north) edge",
+    }
+    save_doc(doc, log)
+    log(f"water: discharge {rec['discharge_cfs']} cfs ({rec['discharge_m3s']} m3/s; as briefed {rec['as_briefed']['discharge_cfs']} cfs); "
+        f"flow bearing {bearing:.0f} deg, valley slope {slope:.4f}; Manning check {manning:.3f} m3/s on the inflow edge")
+    return doc["water"]
 
 
 # ---------------------------------------------------------------- main

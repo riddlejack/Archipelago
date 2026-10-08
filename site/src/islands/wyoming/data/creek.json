@@ -353,6 +353,71 @@
    "what": "willow and tall shrub 0..1: the lidar height model 0.8 to 4 m, in leaf in NAIP (NDVI over 0.05), not the skirt of a tree over 5 m; the crowns themselves are in trees.bin",
    "values": "0..255 for 0..1",
    "lattice": "the creek lattice (row 0 west, column 0 south)"
+  },
+  "bed": {
+   "file": "bed.json",
+   "url": "/_islands/wyoming/creek/bed.json",
+   "bin": "bed.bin",
+   "bytes": 1622802,
+   "says": "the island's bed: ground.bin with the July 2022 threads cut down by their modelled depth",
+   "rect_en": {
+    "west": 980.0,
+    "east": 1440.0,
+    "south": -620.0,
+    "north": -180.0
+   },
+   "width": 881,
+   "height": 921,
+   "min_m": 15.887,
+   "max_m": 27.8686,
+   "format": "the engine's heightfield (pipeline/island_heights.py)",
+   "island_heightfield": "yes: the island's ground is this (ISLANDS.md 9: the raster is the bed, water included); ground.bin is the lidar's surface as surveyed"
+  },
+  "surface0": {
+   "file": "surface0.json",
+   "url": "/_islands/wyoming/creek/surface0.json",
+   "bin": "surface0.bin",
+   "bytes": 116064,
+   "says": "the still water surface over the channel's domain, the water's first state: the lowest ground within 2 m among the wet cells, smoothed over them (2 m); dry cells carry the bed (depth 0)",
+   "rect_en": {
+    "west": 1281.0,
+    "east": 1420.0,
+    "south": -303.5,
+    "north": -200.0
+   },
+   "width": 208,
+   "height": 279,
+   "min_m": 21.0302,
+   "max_m": 25.1159,
+   "format": "the engine's heightfield (pipeline/island_heights.py)"
+  },
+  "channel_bed": {
+   "file": "channel-bed.json",
+   "url": "/_islands/wyoming/creek/channel-bed.json",
+   "bin": "channel-bed.bin",
+   "bytes": 116064,
+   "says": "bed.bin over the channel's domain only, on the same lattice (for the water's solver)",
+   "rect_en": {
+    "west": 1281.0,
+    "east": 1420.0,
+    "south": -303.5,
+    "north": -200.0
+   },
+   "width": 208,
+   "height": 279,
+   "min_m": 20.8286,
+   "max_m": 25.1159,
+   "format": "the engine's heightfield (pipeline/island_heights.py)"
+  },
+  "flow": {
+   "file": "flow.png",
+   "url": "/_islands/wyoming/creek/flow.png",
+   "bytes": 33730,
+   "sha256": "e4f82a9cbdc1f415c86fd584e1dec8f71851ad1bd58e3c38f307ad75185c66d0",
+   "width": 208,
+   "height": 279,
+   "channels": 3,
+   "what": "over the channel's domain (surface0's lattice, row 0 west, column 0 south): R = 128 + 127 * east, G = 128 + 127 * north of the flow's unit direction (world +z, +x), B = the modelled depth over 0.5 m (0 dry)"
   }
  },
  "checks": {
@@ -663,5 +728,241 @@
     "licence": "public domain (USDA Farm Production and Conservation Business Center)"
    }
   ]
+ },
+ "water": {
+  "record": {
+   "name": "Spread Creek's discharge on 11 August 2025 (MODELLED: the creek has had no gauge since 1993)",
+   "discharge_cfs": 26.0,
+   "discharge_m3s": 0.737,
+   "derivation": "Spread Creek near Moran (USGS 13012500) has daily flows for 62 August days, all in 1917 and 1918: mean 83.7 cfs. Pacific Creek at Moran (USGS 13011500), the next drainage north, has daily flows for those same Augusts (mean 131.2 cfs) and on 2025-08-11 (40.8 cfs, approval A). The two creeks' ratio in the same Augusts, 0.638, times Pacific Creek's flow that day: 40.8 x 83.7 / 131.2 = 26.0 cfs = 0.737 m3/s.",
+   "as_briefed": {
+    "discharge_cfs": 37.5,
+    "discharge_m3s": 1.062,
+    "formula": "Spread's August mean over Pacific's own long-term August mean (2511 days in 81 Augusts, 1917 to 2025: 91.1 cfs), times Pacific's 40.8 cfs: 83.7 x 40.8 / 91.1 = 37.5 cfs",
+    "why_not_used": "Spread's only Augusts (1917, 1918) were wet ones: Pacific ran 131 cfs in them against its long-term 91. Dividing by the long-term mean carries that wet year into 2025 and gives Spread 0.92 of Pacific's flow; the same Augusts give 0.64, and the drainage areas 0.71 (120 over 169 square miles; contributing 99 over 166: 0.60)"
+   },
+   "cross_check_by_drainage_area_cfs": 29.0,
+   "same_rule_on_the_survey_days": {
+    "2022-07-19": {
+     "pacific_cfs": 138.0,
+     "spread_modelled_cfs": 88.1,
+     "spread_modelled_m3s": 2.494,
+     "what": "NAIP, where the water threads are drawn from"
+    },
+    "2022-09-23": {
+     "pacific_cfs": 63.3,
+     "spread_modelled_cfs": 40.4,
+     "spread_modelled_m3s": 1.144,
+     "what": "the lidar flight, whose ground the bed is cut from"
+    }
+   },
+   "inputs": {
+    "13012500": {
+     "name": "SPREAD CREEK NEAR MORAN, WY",
+     "august_days": 62,
+     "august_years": [
+      "1917",
+      "1918"
+     ],
+     "august_mean_cfs": 83.69,
+     "aug_11_cfs": {
+      "1917": 100.0,
+      "1918": 74.0
+     },
+     "record": "1917-07-01 to 1993-07-08, 271 days",
+     "drainage_mi2": 120.0,
+     "where": "the gauge stood about 330 m north-north-east of the ranch gate, at the old highway crossing"
+    },
+    "13011500": {
+     "name": "Pacific Creek at Moran, WY",
+     "august_days": 2511,
+     "august_mean_cfs_all": 91.06,
+     "august_mean_cfs_same_years_as_spread": 131.16,
+     "2025-08-11": 40.8,
+     "approval": [
+      "A"
+     ],
+     "drainage_mi2": 169.0
+    }
+   },
+   "sources": [
+    "USGS NWIS daily values, discharge (00060, daily mean), sites 13012500 and 13011500: https://waterservices.usgs.gov/nwis/dv/?format=json&sites=<site>&parameterCd=00060&statCd=00003&startDT=1917-01-01&endDT=2025-12-31; site data https://waterservices.usgs.gov/nwis/site/?format=rdb&sites=13012500,13011500&siteOutput=expanded; public domain (U.S. Geological Survey); cached in pipeline/terrain_cache/source/wyoming-creek/"
+   ]
+  },
+  "domain_en": {
+   "west": 1281.0,
+   "east": 1420.0,
+   "south": -303.5,
+   "north": -200.0
+  },
+  "domain_lattice": {
+   "rows": [
+    602,
+    880
+   ],
+   "cols": [
+    633,
+    840
+   ],
+   "cell_m": 0.5
+  },
+  "domain_what": "the July 2022 threads inside the wide cut, padded 6 m; the same rectangle serves the tight cut (the threads lie in the corner the two cuts share). It is smaller than the 420 x 80 m strip the core expected: the creek crosses the slab's north-east corner at about 28 degrees",
+  "grid": [
+   208,
+   279
+  ],
+  "grid_what": "[nx along world x (north), nz along world z (east)]: samples at 0.5 m, on the border (surface0.json)",
+  "cuts": {
+   "wide": {
+    "domain_world": [
+     96.5,
+     71.0,
+     200.0,
+     210.0
+    ],
+    "domain_world_what": "[x0, z0, x1, z1], metres in this cut's world",
+    "inflow": {
+     "edge": "east",
+     "world_edge": "+z",
+     "span_en": [
+      -297.5,
+      -245.0
+     ],
+     "span_world": [
+      102.5,
+      155.0
+     ],
+     "span_what": "along the edge: gate north (span_en) and world x (span_world)",
+     "threads_en": [
+      [
+       -297.5,
+       -277.5
+      ],
+      [
+       -255.5,
+       -245.0
+      ]
+     ],
+     "discharge_m3s": 0.6191,
+     "share_of_creek": 0.84,
+     "share_what": "the wetted length the threads cross this edge with (31.5 m) over the braid band's whole wetted length on the same line, 150 m past the cut both ways (37.5 m; NAIP, 19 July 2022): the rest of the creek passes outside the slab"
+    },
+    "outflow": {
+     "edge": "north",
+     "world_edge": "+x",
+     "threads_en": [
+      [
+       1287.0,
+       1297.0
+      ],
+      [
+       1361.5,
+       1372.5
+      ],
+      [
+       1387.0,
+       1388.0
+      ]
+     ]
+    },
+    "levels_by_edge_m": {
+     "east": 23.906,
+     "north": 21.648
+    }
+   },
+   "tight": {
+    "domain_world": [
+     6.5,
+     -9.0,
+     110.0,
+     130.0
+    ],
+    "domain_world_what": "[x0, z0, x1, z1], metres in this cut's world",
+    "inflow": {
+     "edge": "east",
+     "world_edge": "+z",
+     "span_en": [
+      -297.5,
+      -245.0
+     ],
+     "span_world": [
+      12.5,
+      65.0
+     ],
+     "span_what": "along the edge: gate north (span_en) and world x (span_world)",
+     "threads_en": [
+      [
+       -297.5,
+       -277.5
+      ],
+      [
+       -255.5,
+       -245.0
+      ]
+     ],
+     "discharge_m3s": 0.6191,
+     "share_of_creek": 0.84,
+     "share_what": "the wetted length the threads cross this edge with (31.5 m) over the braid band's whole wetted length on the same line, 150 m past the cut both ways (37.5 m; NAIP, 19 July 2022): the rest of the creek passes outside the slab"
+    },
+    "outflow": {
+     "edge": "north",
+     "world_edge": "+x",
+     "threads_en": [
+      [
+       1287.0,
+       1297.0
+      ],
+      [
+       1361.5,
+       1372.5
+      ],
+      [
+       1387.0,
+       1388.0
+      ]
+     ]
+    },
+    "levels_by_edge_m": {
+     "east": 23.906,
+     "north": 21.648
+    }
+   }
+  },
+  "flow": {
+   "bearing_deg": 303.3,
+   "valley_slope": 0.0198,
+   "what": "each wet cell's direction is its thread's axis (the structure tensor of the wet mask, coherence over 0.3) pointed down the ground's fall at 15 m; elsewhere the fall itself; flow.png holds it"
+  },
+  "depth": {
+   "model": "centre depth 0.09 sqrt(width) clipped to 0.1..0.5 m, a parabola across the thread, at least 0.02 m",
+   "thread_width_m_percentiles_10_50_90": [
+    2.24,
+    5.39,
+    9.22
+   ],
+   "centre_depth_m_percentiles_10_50_90": [
+    0.135,
+    0.209,
+    0.273
+   ],
+   "manning_check": {
+    "what": "what the modelled depths would carry across the wide cut's inflow edge at the valley's slope with Manning's n 0.035 (d^(5/3) S^(1/2) / n per metre of width): a sense check, not a calibration",
+    "m3s": 6.999,
+    "against_inflow_m3s": 0.6191
+   }
+  },
+  "ground_under_water": {
+   "what": "ground.bin less the surface over the wet cells: where the lidar's ground (23 September 2022) stands against the July water (the lidar has no return from much of the water and its ground there is interpolated)",
+   "percentiles_5_50_95_m": [
+    0.011,
+    0.068,
+    0.2
+   ]
+  },
+  "stand_ins": [
+   "The water's depth is MODELLED: 0.1 to 0.5 m at a thread's centre from its width (0.09 sqrt(width), a braided gravel channel's hydraulic geometry), a parabola across it; nothing measured it.",
+   "The threads are where NAIP saw water on 19 July 2022; Jack rode there on 11 August 2025 and the channels move with every spring flood."
+  ],
+  "world": "x = north - n0, z = east - e0 of the cut (cuts.<name>.centre_en); y = up; +z the near (east) edge, +x the right (north) edge"
  }
 }
