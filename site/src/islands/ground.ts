@@ -11,8 +11,18 @@
 //     small mip (its own blur), and what is left multiplies the layer's tint. Repeats of a 16 m tile across a
 //     900 m slab are then repeats of fine detail only, which the eye does not find; the slow variation is drawn
 //     noise from one small texture, not a repeat of anything.
-//   - Everything fine enough to alias is faded by its own footprint on the screen (fwidth): laminations,
-//     joints, partings, sparkle. Two frames 0.2 degrees of orbit apart must differ by the orbit only.
+//   - Everything fine enough to alias is faded by its own footprint on the screen (fwidth): beds, their groups,
+//     laminations, joints, partings, ledges, sparkle. Each is whole while its period is four pixels or more and
+//     gone into its mean by two (`band`), so a wall that is small on the screen is its mean colour, not a
+//     moiré. Two frames 0.2 degrees of orbit apart must differ by the orbit only.
+//   - A value read in more than one block (an If and what follows it, or two Ifs side by side) is held in a
+//     variable (toVar) made before the first of them. three (r186) writes a shared node's temporary where the
+//     node is first built; built inside an If, the temporary is assigned only when that branch runs and reads
+//     as zero everywhere after it. (The cut faces' normal was first built inside the coarse scale's block: once
+//     a face was small enough for that scale to be skipped, the normal was normalize(0 + push), which is NaN
+//     where the push is zero and straight up or down where a ledge pushes: black lines and moiré.)
+//   - No NaN from here whatever the footprint: lengths are guarded where they are divided by (`unit`), and the
+//     shading normal cannot be pushed through its own surface (`bend`).
 //   - One Fn writes the colour and, into properties, the normal, the roughness, the occlusion, the light
 //     multiplier and the sparkle; the material's other slots read those. three builds the colour first, the
 //     lights after it (so the sun's light can be multiplied where its shadow is received), and an emissive
@@ -294,6 +304,18 @@ const lin = (c: ColorRepresentation): N => {
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 /** A world direction in the camera's space (what a material's normalNode is given). */
 const toView = (n: N): N => (cameraViewMatrix as N).transformDirection(n);
+/** A vector at unit length; the zero vector stays zero (normalize would make it NaN). */
+const unit = (v: N): N => v.div(max(v.length(), 1e-20));
+/** A unit normal `n` leant by `push`, never past its own surface: what is left always faces at least a little the way `n` does, so it has a length. */
+const bend = (n: N, push: N): N => {
+  const bent = n.add(push).toVar();
+  return normalize(bent.add(n.mul(max(float(0.05).sub(dot(bent, n)), 0))));
+};
+/**
+ * How much of a repeating pattern shows, from its footprint (fwidth of its coordinate, in periods a pixel):
+ * all of it while a period is four pixels or more, none by two. What is left is the pattern's mean.
+ */
+const band = (footprint: N): N => float(1).sub(smoothstep(0.25, 0.5, footprint));
 /** 0 at a, 1 at b, either order. */
 const ramp = (v: N, [a, b]: Ramp): N => (a <= b ? smoothstep(a, b, v) : float(1).sub(smoothstep(b, a, v)));
 /** A hash of a 2D cell, 0..1 (Dave Hoskins, "hash without sine"; holds for cell numbers into the hundreds of thousands). */
@@ -324,9 +346,14 @@ interface Sampled {
 /**
  * One projection of a layer's set. `m` is the position on the projection's plane in metres, `mx` and `my` its
  * screen derivatives, U and V the world directions of the plane's two axes, `near` 0..1 how much the close
- * scale shows. Everything is read with explicit gradients or levels, so it may sit in a branch.
+ * scale shows. Everything is read with explicit gradients or levels, so it may sit in a branch. The three
+ * scales are three blocks side by side: the position and its derivatives are held in variables here, ahead of
+ * them; U, V, `near` and `foot` must come as constants or as variables made outside (the head note on blocks).
  */
-function sampleSet(L: Loaded, m: N, mx: N, my: N, U: N, V: N, near: N, foot: N, lean: boolean, turn: number): Sampled {
+function sampleSet(L: Loaded, mIn: N, mxIn: N, myIn: N, U: N, V: N, near: N, foot: N, lean: boolean, turn: number): Sampled {
+  const m = mIn.toVar();
+  const mx = mxIn.toVar();
+  const my = myIn.toVar();
   const d = L.def;
   const relief = d.relief ?? 1;
   const side0 = (L.diff.image as { width?: number } | null)?.width ?? 2048;
@@ -429,30 +456,36 @@ function bedding(B: GroundBedding, o: { yb: N; at: N; tangent: N; below: N; heig
   const i = floor(v);
   const f = fract(v);
   const fw = fwidth(v);
+  // The beds show while one is four pixels thick or more; by two they are their mean tone, and so are their
+  // ledges, partings and joints (a bed under two pixels cannot be drawn: its tone, taken per pixel, is noise
+  // that crawls as the camera turns, and its ledge lights alternate rows as floor and as ceiling).
+  const beds = band(fw).toVar();
   // one bed to the next: a step a tenth of a bed wide, or a pixel and a half
   const w = max(fw.mul(1.5), float(0.1));
   const t = f.sub(float(1).sub(w)).div(w).clamp(0, 1);
   const k = t.mul(t).mul(float(3).sub(t.mul(2)));
   const h0 = hash(i);
   const h1 = hash(i.add(1));
-  const tone = mix(lin(tones[0]), lin(tones[1]), mix(h0, h1, k)).toVar();
+  const tone = mix(lin(tones[0]), lin(tones[1]), mix(float(0.5), mix(h0, h1, k), beds)).toVar();
   // groups of beds, about four at a time, share a slower tone
   const vg = o.yb.div(T * 3.7).add(4096.37);
-  const wg = max(fwidth(vg).mul(1.5), float(0.05));
+  const fg = fwidth(vg);
+  const wg = max(fg.mul(1.5), float(0.05));
   const kg = smoothstep(float(1).sub(wg), float(1), fract(vg));
-  tone.mulAssign(mix(hash(floor(vg).add(71)), hash(floor(vg).add(72)), kg).mul(0.34).add(0.83));
+  tone.mulAssign(mix(float(0.5), mix(hash(floor(vg).add(71)), hash(floor(vg).add(72)), kg), band(fg)).mul(0.34).add(0.83));
   // the ledge: each bed stands a little proud of or behind the next; the step's riser turns the normal up or down
   const proud = hash(i.add(1).add(503)).sub(hash(i.add(503)));
   const rise = proud.mul(t.mul(float(1).sub(t)).mul(6)).div(w.mul(T)).mul(relief * 0.55);
-  const push = vec3(0, rise.negate().clamp(-0.75, 0.75), 0).toVar();
+  const lift: N = rise.negate().clamp(-0.75, 0.75).mul(beds);
+  const push = vec3(0, lift, 0).toVar();
   // the parting: a dark seam where two beds meet. Two in five have none; the rest come and go along the wall
   const wide = max(fw.mul(0.9), float(0.045));
   const line = float(1).sub(smoothstep(0, wide, min(f, float(1).sub(f))));
   const seam = smoothstep(0.4, 1, hash(i.add(f.step(0.5)).add(907))).mul(smoothstep(0.3, 0.62, o.n(11).r));
-  const groove = line.mul(seam).mul(float(0.045).div(wide)).toVar();
+  const groove = line.mul(seam).mul(float(0.045).div(wide)).mul(beds).toVar();
   if (B.lamination) {
     const v2 = o.yb.div(B.lamination).add(4096);
-    const seen = float(1).sub(smoothstep(0.25, 0.7, fwidth(v2)));
+    const seen = band(fwidth(v2));
     const w2 = max(fwidth(v2).mul(1.5), float(0.18));
     const k2 = smoothstep(float(1).sub(w2), float(1), fract(v2));
     const l = mix(hash(floor(v2).add(1301)), hash(floor(v2).add(1302)), k2);
@@ -476,7 +509,8 @@ function bedding(B: GroundBedding, o: { yb: N; at: N; tangent: N; below: N; heig
       const half = max(fa.mul(0.9), float(0.03 / spacing));
       const crack = float(1).sub(smoothstep(half.mul(0.5), half.mul(1.5), dist.abs()));
       const there = hash21(cell.add(vec2(13.7, 5.1))).step(0.55);
-      const seen = float(1).sub(smoothstep(0.25, 0.6, fa)).mul(there).mul(float(0.03 / spacing).div(half).clamp(0.25, 1)).mul(share);
+      // (staggered by the bed, so gone with the beds; and by its own spacing along the wall)
+      const seen = band(fa).mul(beds).mul(there).mul(float(0.03 / spacing).div(half).clamp(0.25, 1)).mul(share);
       groove.addAssign(crack.mul(seen).mul(0.6));
       push.addAssign(o.tangent.mul(dist.sign().mul(crack).mul(seen).mul(relief * 0.5)));
     };
@@ -639,16 +673,21 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
 
     const groundColour = Fn(() => {
       const wp = positionWorld;
-      const px = dFdx(wp);
-      const py = dFdy(wp);
+      const px = dFdx(wp).toVar();
+      const py = dFdy(wp).toVar();
       const g = inputs(wp, null);
+      // (the noise the bedding reads inside its layer's block is read here first, where every later reader finds it)
+      if (loaded.some((l) => l.def.projection === 'sides' && l.def.bedding)) {
+        g.noise(11);
+        g.noise(2.5);
+      }
       // metres a pixel covers here (the larger way), for the close scale and the sparkle
       const foot = max(px.length(), py.length()).toVar();
       // On a wall the texture's normal is not enough: a wall a few samples wide is, in that texture, a blend of
       // itself with the level ground above and below, and shades as a barrel. So how far the normal leans is taken
       // from the triangle itself (crisp at the wall's top and foot), and which way it faces from the texture
       // (smooth from one column of triangles to the next).
-      const flat = normalize(cross(px, py)).toVar();
+      const flat = unit(cross(px, py)).toVar();
       flat.assign(flat.mul(flat.y.sign()));
       const wall = smoothstep(0.3, 0.55, float(1).sub(flat.y));
       const horizontal = g.normal.xz.add(flat.xz.mul(0.02));
@@ -679,7 +718,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
         const d = L.def;
         const w = shows[index];
         const tint = tintOf(d, g).toVar();
-        const near = d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0);
+        const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0)).toVar();
         If(w.greaterThan(0.004), () => {
           const colour = vec3(0).toVar();
           const bumped = vec3(0).toVar();
@@ -688,8 +727,8 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
           if (d.projection === 'sides') {
             const warp = d.bedding ? g.noise(170).r.sub(0.5).mul(2 * (d.bedding.warp ?? 2)).add(g.noise(45).r.sub(0.5).mul(0.5 * (d.bedding.warp ?? 2))) : float(0);
             const yb = wp.y.add(warp).add(wp.x.mul(0.011)).add(wp.z.mul(0.006)).toVar();
-            const ybx = px.y.add(px.x.mul(0.011));
-            const yby = py.y.add(py.x.mul(0.011));
+            const ybx = px.y.add(px.x.mul(0.011)).toVar();
+            const yby = py.y.add(py.x.mul(0.011)).toVar();
             // how much of each projection: the sides by the normal's lean, the top where the ground is level
             const n = g.normal;
             const bx = max(n.x.abs().pow(3).sub(0.03), 0).toVar();
@@ -716,7 +755,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
             });
             if (d.bedding) {
               const side = float(1).sub(by);
-              const tangent = normalize(cross(vec3(0, 1, 0), n).add(vec3(1e-4, 0, 0)));
+              const tangent = normalize(cross(vec3(0, 1, 0), n).add(vec3(1e-4, 0, 0))).toVar();
               const beds = bedding(d.bedding, { yb, at: wp, tangent, below: g.below, height: wp.y, n: g.noise, tint: lin(d.tint) });
               colour.mulAssign(mix(vec3(1), beds.tone, side.mul(0.85).add(0.15)));
               colour.mulAssign(float(1).sub(beds.groove.mul(side).mul(0.55)));
@@ -757,7 +796,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
         rough.assign(mix(rough, wetRough, wet));
       }
 
-      const normal = normalize(g.normal.add(push)).toVar();
+      const normal = bend(g.normal, push).toVar();
 
       // Sparkle: facets in cells that follow the pixel's footprint (two sizes, cross-faded), each a small disc
       // with its own lean of up to about seventeen degrees. A facet glints when the sun, the eye and its lean
@@ -823,8 +862,9 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
       const run = uvAttribute().x; // metres along the border
       const g = inputs(wp, top);
       const under = top.sub(wp.y).max(0); // metres under the surface
-      const nFace = normalize(normalWorldGeometry);
-      const tangent = normalize(cross(vec3(0, 1, 0), nFace));
+      // (variables, made here: both are read inside the scales' blocks and after them; see the head note on blocks)
+      const nFace = unit(normalWorldGeometry).toVar();
+      const tangent = normalize(cross(vec3(0, 1, 0), nFace).add(vec3(1e-4, 0, 0))).toVar();
       const foot = max(dFdx(wp).length(), dFdy(wp).length()).toVar();
 
       const albedo = vec3(0.2, 0.16, 0.12).toVar();
@@ -838,7 +878,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
         // the set on the face: a whole number of repeats round the border, so no corner shows a join
         const fit = perimeter / Math.max(1, Math.round(perimeter / d.tile)) / d.tile;
         const m = vec2(run.div(fit), yb);
-        const near = d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0);
+        const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0)).toVar();
         const s = sampleSet(bedrock, m, dFdx(m), dFdy(m), tangent, vec3(0, 1, 0), near, foot, lean, 0);
         const colour = s.detail.toVar();
         push.assign(s.push);
@@ -878,7 +918,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec): Promise<
         occ.assign(mix(occ, float(1), k));
       }
 
-      fNormal.assign(toView(normalize(nFace.add(push))));
+      fNormal.assign(toView(bend(nFace, push)));
       fRough.assign(rough.clamp(0.04, 1));
       fOcc.assign(occ);
       fDirect.assign(spec.direct ? vec3(spec.direct(g)) : vec3(1));
