@@ -42,6 +42,8 @@ export interface SageOptions {
   bounds?: [number, number, number, number];
   /** device pixels per metre under which a shrub is not drawn (default 40, lod.ts SHRUB_CUT); a tuft of grass at twice it */
   minPx?: number;
+  /** the same for a tuft of grass, where twice the shrub's is not wanted (an orbit that keeps its shrubs to a few pixels has no use for tufts that small) */
+  grassPx?: number;
   /** the most triangles the sage submits in a frame, leaves, wood and ground shade together (default 1,150,000) */
   triangles?: number;
   /** put the plants into the sun's shadow map and let them take it. Only where the map is finer than a few centimetres a texel. */
@@ -80,6 +82,8 @@ export interface Sage {
   stats(): SageStats;
   /** for the study page: a factor on every plant's size on screen as the level of detail sees it (1: as it is) */
   debug: { detail: number };
+  /** the triangle budget (SageOptions.triangles), which a mount may change between updates: an orbit that comes in close has more plants large on screen than its first view */
+  budget: { triangles: number };
   dispose(): void;
 }
 
@@ -148,8 +152,8 @@ export function createSage(o: SageOptions): Sage {
   const object = new THREE.Group();
   object.name = 'sage';
   const U = makeUniforms();
-  const budget = o.triangles ?? 1_150_000;
-  const shrubCut = o.minPx ?? SHRUB_CUT, grassCut = o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT;
+  const allowed = { triangles: o.triangles ?? 1_150_000 };
+  const shrubCut = o.minPx ?? SHRUB_CUT, grassCut = o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT);
   const debug = { detail: 1 };
   let lib: Library | null = null;
   let field: Field | null = null;
@@ -231,12 +235,13 @@ export function createSage(o: SageOptions): Sage {
     if (!lib || !field) return;
     const t0 = performance.now();
     const hPx = viewportHeightPx ?? (viewportPx || (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200));
+    const budget = allowed.triangles;
     object.updateWorldMatrix(true, false);
     camera.updateWorldMatrix(true, false);
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail;
+    let key = hPx + '|' + debug.detail + '|' + budget;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
     lastKey = key;
@@ -395,7 +400,7 @@ export function createSage(o: SageOptions): Sage {
   };
 
   return {
-    object, ready, update, setWind, setSun, uniforms: U, debug,
+    object, ready, update, setWind, setSun, uniforms: U, debug, budget: allowed,
     stats() {
       stat.ready = lib !== null;
       if (lib && !stat.library) {

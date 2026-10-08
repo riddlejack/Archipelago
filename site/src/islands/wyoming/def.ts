@@ -14,7 +14,8 @@
 //   ?cut=flat                         THE MUSEUM DIORAMA (flat.ts): a flat 150 x 200 m slab of the sage flat at the ranch gate at
 //                                     true scale, the range a relief backdrop on its far edge, true from the gate's eye.
 //                                     Its own switches: &relief= &wall= &curve= (the backdrop's depth and body, metres),
-//                                     &cols= &rows= (its lattice), &gate=0, &dens= (the sage's stand, 0..1), &thick= (the slab);
+//                                     &cols= &rows= (its lattice), &canopy= (the valley's trees on it, metres; 0: bare ground),
+//                                     &bake=0|1 (its paint as a baked picture), &gate=0, &dens= (the sage's stand, 0..1), &thick= (the slab);
 //                                     ?view=gate|down, ?sky=, ?sage=a|b|0, ?sagePx=, ?az= &el= &dist=, ?t= as below
 //   ?cut=true                         the whole valley at true scale (36 x 37 km), to compare. Without it: THE HILL CUT
 //                                     (remap.ts), the hill where he stood true out to &R0= (200 m) and the valley and

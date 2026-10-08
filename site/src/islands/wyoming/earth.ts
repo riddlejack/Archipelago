@@ -77,8 +77,11 @@ export interface Near {
  * `P`: the fragment's real (east, north, up). `grow`: 0..1, how much of the full stand of sage grows here (cover,
  * slope, forest edge: ground.ts). `grass`: 0..1, the hill's grass country (dry gold grass, the sage scattered at
  * about a third of its stand). Returns the near albedo, its slope and its weight against the far material.
+ * `parts`: a ground whose camera never comes near enough for them, or whose plants always stand as geometry, leaves
+ * layers out of the graph altogether (the flat cut's orbit: flat.ts): `litter: false` the straws and the finest
+ * stones, `crowns: false` the sage as paint.
  */
-export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N, grass: N = float(0)): Near {
+export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N, grass: N = float(0), parts: { crowns?: boolean; litter?: boolean } = {}): Near {
   const p = P.xy;
   const a = length(dFdx(P));
   const b = length(dFdy(P));
@@ -181,10 +184,14 @@ export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N, grass:
   const littered = clamp(stain.mul(0.7).add(0.22), 0, 1);
   stones(1.13, 0.035, 0.15, 0.2, 11.3, 7.1);
   stones(0.31, 0.012, 0.06, 0.38, 3.7, 1.9);
-  stones(0.083, 0.005, 0.02, 0.5, 0.41, 0.17);
-  straws(0.093, littered, 0.13, 0.57);
-  straws(0.137, littered.mul(0.8), 5.31, 2.9);
-  straws(0.071, littered.mul(0.6), 1.77, 8.3);
+  if (parts.litter !== false) {
+    stones(0.083, 0.005, 0.02, 0.5, 0.41, 0.17);
+    straws(0.093, littered, 0.13, 0.57);
+    straws(0.137, littered.mul(0.8), 5.31, 2.9);
+    straws(0.071, littered.mul(0.6), 1.77, 8.3);
+  }
+  const weight = float(1).sub(smoothstep(0.22, 0.6, f)).mul(U.nearOn);
+  if (parts.crowns === false) return { albedo, slope, weight };
 
   // ---- the sage as paint, where the module's plants have stopped: px per metre as the module measures it
   const depth = max(dot(P.sub(U.camReal), U.camFwd), 0.5);
@@ -254,6 +261,5 @@ export function nearEarth(P: N, noise: Texture, U: NearUniforms, grow: N, grass:
   albedo = mix(albedo.mul(float(1).sub(under.mul(paint).mul(0.5))), crownAlbedo, painted);
   slope = mix(slope, crownSlope.add(leaf.ba.sub(0.5).mul(2.2)).add(leafy.ba.sub(0.5).mul(1.2)), painted);
 
-  const weight = float(1).sub(smoothstep(0.22, 0.6, f)).mul(U.nearOn);
   return { albedo, slope, weight };
 }

@@ -92,8 +92,17 @@ export interface BackdropSpec {
   /** Real east where the relief starts to fall back (the range's foot) and where it has fallen back whole (behind the crest). */
   front: number;
   back: number;
+  /**
+   * Metres the valley's trees stand over the ground (0: bare ground, as the sheets have it). The sheets are bare
+   * earth; WorldCover says where trees are. Within 9 km of the eye a tree cell is marched as ground this much
+   * higher (uneven at the size of a crown), so the cottonwoods of his gate frame stand as a dark band along the
+   * range's foot, in the forest's paint. MODELLED: their height is not measured. OFF (0) by default: a face of
+   * the raised ground shows one real place from top to bottom, so the band comes out a flat-topped hedge with the
+   * ground's colours drawn up it in streaks (seen at the gate camera, 15 m); trees want their own paint by height.
+   */
+  canopy: number;
 }
-export const BACKDROP: BackdropSpec = { cols: 2560, rows: 112, depth: 5, base: 0.8, curve: 3.2, front: -14000, back: -24000 };
+export const BACKDROP: BackdropSpec = { cols: 2560, rows: 112, depth: 5, base: 0.8, curve: 3.2, front: -14000, back: -24000, canopy: 0 };
 
 /**
  * THE GATE, from his frame (wyoming-20250808-002, the solved lens of data/poses.json: heading 276.16, pitch 5.09,
@@ -127,17 +136,21 @@ const TONE = {
   asphalt: [0.095, 0.094, 0.098],
   yellow: [0.5, 0.36, 0.05],
   white: [0.55, 0.55, 0.53],
-  log: [0.15, 0.1, 0.068],
-  logGrey: [0.2, 0.185, 0.165],
+  // (his gate frame: the posts are weathered grey, about sRGB 97, 105, 100 with the early afternoon sun across them)
+  log: [0.17, 0.13, 0.1],
+  logGrey: [0.27, 0.255, 0.235],
+  // dry August grass between the brush: his gate frame's verge, about sRGB 153, 159, 123
+  grass: [0.2, 0.2, 0.115],
   board: [0.05, 0.046, 0.042],
   topsoil: [0.06, 0.046, 0.034],
   silt: [0.2, 0.165, 0.13],
-  matrix: [0.165, 0.145, 0.122],
+  matrix: [0.2, 0.175, 0.145],
+  // quartzite, grey and tan, the odd dark volcanic and pink granite: the Snake's outwash
   cobble: [
-    [0.3, 0.29, 0.285],
-    [0.27, 0.225, 0.175],
-    [0.105, 0.1, 0.098],
-    [0.3, 0.23, 0.2],
+    [0.29, 0.28, 0.27],
+    [0.27, 0.23, 0.185],
+    [0.12, 0.115, 0.112],
+    [0.29, 0.24, 0.215],
   ],
 } as const;
 
@@ -215,6 +228,35 @@ export async function buildBackdrop(terrain: Terrain, rect: Rect, eye: [number, 
     const bot = d[k + rs.w] + (d[k + rs.w + 1] - d[k + rs.w]) * a;
     return top + (bot - top) * b;
   };
+  // the trees' tops (BackdropSpec.canopy): the cover's tree cells eased across their 10 m, a crown's lumps on top
+  const cg = terrain.sheets.coverGrid;
+  const cover = terrain.sheets.cover;
+  const tree = (i: number, j: number): number => (cover[Math.min(cg.h - 1, Math.max(0, j)) * cg.w + Math.min(cg.w - 1, Math.max(0, i))] === 10 ? 1 : 0);
+  const lump = (x: number, y: number): number => {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    const h = (a: number, b: number): number => {
+      let v = (Math.imul(a, 374761393) + Math.imul(b, 668265263)) | 0;
+      v = Math.imul(v ^ (v >>> 13), 1274126177);
+      return ((v ^ (v >>> 16)) >>> 0) / 4294967295;
+    };
+    const fx = smooth01(x - i);
+    const fy = smooth01(y - j);
+    const a = h(i, j) + (h(i + 1, j) - h(i, j)) * fx;
+    const b = h(i, j + 1) + (h(i + 1, j + 1) - h(i, j + 1)) * fx;
+    return a + (b - a) * fy;
+  };
+  const canopy = (e: number, n: number): number => {
+    const fi = (e - cg.west) / cg.cell - 0.5;
+    const fj = (cg.north - n) / cg.cell - 0.5;
+    const i = Math.floor(fi);
+    const j = Math.floor(fj);
+    const a = fi - i;
+    const b = fj - j;
+    const m = (tree(i, j) * (1 - a) + tree(i + 1, j) * a) * (1 - b) + (tree(i, j + 1) * (1 - a) + tree(i + 1, j + 1) * a) * b;
+    if (m <= 0.3) return 0;
+    return smooth01((m - 0.3) / 0.45) * o.canopy * (0.5 + 0.35 * lump(e / 6.5, n / 6.5) + 0.3 * lump(e / 19 + 7, n / 19 + 3));
+  };
   const K = REFRACTION.k / (2 * REFRACTION.R);
   const eb = rect.west;
   const W = rect.north - rect.south;
@@ -257,7 +299,7 @@ export async function buildBackdrop(terrain: Terrain, rect: Rect, eye: [number, 
       const e = eye[0] + ue * r;
       const n = eye[1] + un * r;
       if (e < endE || n < endS || n > endN) break;
-      const t = (H(e, n) + K * r * r - eye[2]) / r;
+      const t = (H(e, n) + (o.canopy > 0 && r < 9000 ? canopy(e, n) : 0) + K * r * r - eye[2]) / r;
       R[m] = r;
       T[m] = t;
       if (t > best) best = t;
@@ -440,6 +482,11 @@ interface SlabOptions {
   crestEast: number;
   /** How much of the full stand the plants are (the paint that stands in for them at small sizes follows it). */
   stand: number;
+  /**
+   * The orbit's ground: its plants stand as geometry at every size the orbit allows and its camera never comes
+   * within 100 m, so earth.ts's painted crowns, its straws and its finest stones are left out of the graph.
+   */
+  far: boolean;
 }
 
 /** The slab's ground: earth.ts's near earth (silt, stones, straws, dry grass; the sage as paint only where the plants have stopped), the road, the highway. */
@@ -471,10 +518,14 @@ function slabMaterial(tex: GroundTextures, L: Light, o: SlabOptions): MeshBasicN
   // ---- the earth, and dry grass on it in drifts
   const grass = clamp(float(0.5).add(n2.g.sub(0.5).mul(1.2)).add(n1.r.sub(0.5).mul(0.5)).add(verge.mul(0.4)), 0.1, 0.95).mul(float(1).sub(paved));
   const grow = float(1).sub(paved).mul(float(1).sub(verge.mul(0.85))).mul(o.stand);
-  const near = nearEarth(P, noise, U, grow, grass);
+  const near = nearEarth(P, noise, U, grow, grass, o.far ? { crowns: false, litter: false } : {});
   const far = mix(c3(PALETTE.sage), c3(PALETTE.grass), 0.55).mul(float(0.86).add(n2.r.mul(0.28)));
   let albedo: N = mix(far, near.albedo, near.weight);
   let slope: N = near.slope.mul(near.weight);
+  // (earth.ts's grass is single tufts, a hand across: from the orbit they are under a pixel, so the drifts are also laid as their mean colour)
+  const drift = smoothstep(0.34, 0.66, n1.g.mul(0.55).add(n2.r.mul(0.3)).add(n0.r.mul(0.15)).add(verge.mul(0.25)));
+  const tuftless = smoothstep(0.012, 0.05, fw);
+  albedo = mix(albedo, c3(TONE.grass).mul(float(0.78).add(n0.g.mul(0.3)).add(n1.r.mul(0.2))), drift.mul(0.62).mul(tuftless).mul(float(1).sub(paved)));
 
   // ---- gravel: the ranch road (two wheel lines packed a little darker, loose stone between and beside), the highway's shoulders
   const g0 = texture(noise, p.div(0.37).add(vec2(0.19, 0.71)));
@@ -529,28 +580,38 @@ function cutMaterial(tex: GroundTextures, L: Light): MeshBasicNodeMaterial {
   // beds a hand to a metre thick that wander, coarser and finer
   const bed = texture(noise, vec2(q.x.div(37), q.y.add(a.g.mul(1.4)).div(1.9)));
   const coarse = smoothstep(0.35, 0.65, bed.r);
-  let col: N = c3(TONE.matrix).mul(float(0.74).add(bed.g.mul(0.34)).add(c.r.sub(0.5).mul(0.26)).add(b.r.sub(0.5).mul(0.2)));
+  let col: N = c3(TONE.matrix).mul(float(0.8).add(bed.g.mul(0.3)).add(c.r.sub(0.5).mul(0.3)).add(b.r.sub(0.5).mul(0.2)));
+  // metres of face to a device pixel: a stone's edge is no sharper than that
+  const fw = max(length(dFdx(q)), length(dFdy(q)));
   const cobbles = (cell: number, r0: number, r1: number, share: N, ox: number, oy: number): void => {
-    // lying flat: a stone's long axis along the bed
-    const qq = q.add(vec2(ox, oy)).div(vec2(cell * 1.4, cell));
+    // lying flat: a stone's long axis along the bed, the lattice's rows sheared so they do not line up
+    const qs = q.add(vec2(ox, oy));
+    const qq = vec2(qs.x.add(qs.y.mul(0.37)).div(cell * 1.5), qs.y.div(cell));
     const id = floor(qq);
     const h1 = hash(id, 0, 0);
     const h2 = hash(id, 37.2, 91.7);
     const r = mix(float(r0), float(r1), h2.x.mul(h2.x)).div(cell);
     const centre = h1.sub(0.5).mul(float(1).sub(r.mul(2.1))).add(0.5);
-    const d = fract(qq).sub(centre);
-    const t = length(d).div(r).add(c.g.sub(0.5).mul(0.25));
+    const d0 = fract(qq).sub(centre).mul(vec2(1.5, 1));
+    // not round: squeezed along its own axis, its edge lumpy
+    const ang = h1.x.mul(6.283);
+    const ax = vec2(ang.cos(), ang.sin().mul(0.45));
+    const d = d0.add(ax.mul(dot(d0, ax)).mul(h2.y.mul(1.3)));
+    const t = length(d).div(r).add(c.g.sub(0.5).mul(0.42)).add(b.g.sub(0.5).mul(0.2));
     const there = step(h1.y, share);
-    const mk = float(1).sub(smoothstep(0.82, 1.04, t)).mul(there);
-    const kind = mix(mix(c3(TONE.cobble[0]), c3(TONE.cobble[1]), smoothstep(0.3, 0.7, h2.y)), mix(c3(TONE.cobble[2]), c3(TONE.cobble[3]), step(0.5, h1.x)), step(0.72, h2.x.add(h1.x).mul(0.5)));
-    // rounded: lighter above, darker under, and its own shade on the matrix beneath it
-    const round = float(1).sub(d.y.div(max(r, 1e-3)).mul(0.28)).mul(float(0.82).add(h1.x.mul(0.36)));
-    const under = float(1).sub(smoothstep(0.8, 1.35, length(d.sub(vec2(0, r.mul(0.3)))).div(r))).mul(there).mul(float(1).sub(mk));
-    col = mix(col.mul(float(1).sub(under.mul(0.4))), kind.mul(round).mul(float(0.9).add(c.r.mul(0.2))), mk);
+    const aa = clamp(fw.div(max(r.mul(cell), 1e-3)), 0.05, 0.6);
+    const mk = float(1).sub(smoothstep(float(0.95).sub(aa), float(0.95).add(aa), t)).mul(there);
+    const kind = mix(mix(c3(TONE.cobble[0]), c3(TONE.cobble[1]), smoothstep(0.25, 0.75, h2.y)), mix(c3(TONE.cobble[2]), c3(TONE.cobble[3]), step(0.5, h1.x)), step(0.8, h2.x.add(h1.x).mul(0.5)));
+    // a broken or rounded face: lighter above, darker under, its own mottle; and its shade on the matrix beneath it
+    const round = float(1).sub(d0.y.div(max(r, 1e-3)).mul(0.22)).mul(float(0.78).add(h1.x.mul(0.3)).add(c.r.sub(0.5).mul(0.3)));
+    const under = float(1).sub(smoothstep(0.85, 1.4, length(d.sub(vec2(0, r.mul(0.28)))).div(r))).mul(there).mul(float(1).sub(mk));
+    col = mix(col.mul(float(1).sub(under.mul(0.3))), kind.mul(round), mk);
   };
-  cobbles(0.62, 0.1, 0.29, mix(float(0.35), float(0.8), coarse), 3.1, 0.7);
-  cobbles(0.27, 0.045, 0.125, mix(float(0.45), float(0.85), coarse), 11.7, 5.3);
-  cobbles(0.11, 0.02, 0.05, float(0.6), 0.37, 2.9);
+  // (the smallest first: a cobble lies over the gravel round it, not under it)
+  cobbles(0.09, 0.016, 0.042, float(0.75), 0.37, 2.9);
+  cobbles(0.21, 0.035, 0.1, mix(float(0.5), float(0.9), coarse), 11.7, 5.3);
+  cobbles(0.47, 0.08, 0.225, mix(float(0.3), float(0.8), coarse), 3.1, 0.7);
+  cobbles(1.3, 0.22, 0.5, mix(float(0.04), float(0.3), coarse), 7.9, 1.3);
   // the soil over it
   const silt = float(1).sub(smoothstep(0.75, 1.25, depth.add(wav.mul(1.5))));
   const soil = float(1).sub(smoothstep(0.2, 0.36, depth.add(wav.mul(0.35))));
@@ -751,7 +812,7 @@ function buildGate(groundAt: (e: number, n: number) => number, rect: Rect, eye: 
  * window's edge while the last choice stands, the choice is made through a lens a quarter wider than the camera's,
  * with the module's own size measure corrected back.
  */
-function driveSage(sage: Sage, camera: PerspectiveCamera): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
+function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((camera: PerspectiveCamera) => number) | null): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
   const WIDE = 1.25;
   const lens = new PerspectiveCamera();
   const seen = new Matrix4().set(NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -798,6 +859,7 @@ function driveSage(sage: Sage, camera: PerspectiveCamera): { frame: (dt: number,
     lens.matrix.copy(camera.matrixWorld);
     lens.matrixWorld.copy(camera.matrixWorld);
     sage.debug.detail = WIDE;
+    if (budgetFor) sage.budget.triangles = budgetFor(camera);
     const t0 = performance.now();
     sage.update(dt, t, lens);
     lastMs = performance.now() - t0;
@@ -818,7 +880,7 @@ function driveSage(sage: Sage, camera: PerspectiveCamera): { frame: (dt: number,
 // the island
 
 /** The first view and the orbit's limits (degrees, metres; the target in world metres: north, up, east of the slab's centre). */
-const VIEW = { azimuth: -26, elevation: 13, distance: 330, minElevation: 4, maxElevation: 60, minDistance: 150, maxDistance: 520, target: [0, 1, -12] as [number, number, number], sagePx: 6 };
+const VIEW = { fov: 22, azimuth: -22, elevation: 7, distance: 390, minElevation: 4, maxElevation: 60, minDistance: 230, maxDistance: 760, target: [0, 1, -12] as [number, number, number], sagePx: 1.5, grassPx: 16, sageTris: 400_000 };
 
 export interface FlatDeps {
   poses: unknown;
@@ -849,6 +911,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
     ...BACKDROP,
     cols: num('cols', posed ? 5120 : BACKDROP.cols),
     rows: num('rows', posed ? 224 : BACKDROP.rows),
+    canopy: num('canopy', BACKDROP.canopy),
     depth: num('relief', BACKDROP.depth),
     base: num('wall', BACKDROP.base),
     curve: num('curve', BACKDROP.curve),
@@ -856,7 +919,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
   const rays = q.get('sky') !== 'plain' && !debug;
   const AIR0 = rays ? AIR_RAYS : AIR;
   const air: AirParams = { ...AIR0, H: num('H', AIR0.H), mie: AIR0.mie * num('haze', 1), gain: AIR0.gain * num('gain', 1) };
-  const baseDepth = num('thick', 13);
+  const baseDepth = num('thick', 9);
 
   let terrain: Terrain | null = null;
   let tex: GroundTextures | null = null;
@@ -880,7 +943,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       // THE FIRST VIEW: from the south-east and low: the whole slab on its plinth, the sage and the highway's turn-off
       // in front, the gate in the middle, the range standing along the far edge. The orbit is free to show the
       // cut faces and the backdrop's own back and ends.
-      fov: 32,
+      fov: num('fov', VIEW.fov),
       azimuth: num('az', VIEW.azimuth),
       elevation: num('el', VIEW.elevation),
       distance: num('dist', VIEW.distance),
@@ -988,7 +1051,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       const gg = new BufferGeometry();
       gg.setAttribute('position', new BufferAttribute(gp, 3));
       gg.setIndex(new BufferAttribute(gi, 1));
-      const slab = new Mesh(gg, slabMaterial(textures, light, { e0: cut.e0, n0: cut.n0, rect, sun, casters: logs.casters, crest, crestEast: B.crestEast, stand: num('dens', 1) }));
+      const slab = new Mesh(gg, slabMaterial(textures, light, { e0: cut.e0, n0: cut.n0, rect, sun, casters: logs.casters, crest, crestEast: B.crestEast, stand: num('dens', 1), far: q.has('earth') ? q.get('earth') === 'far' : !posed && view !== 'down' }));
       slab.name = 'wyoming flat ground';
       // ---- the backdrop's face, painted by the ground's own fragment stage at each vertex's real place
       const faceM = new MeshBasicNodeMaterial();
@@ -1075,6 +1138,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       ctx.onDispose(() => window.removeEventListener('resize', onResize));
 
       // ---- the sage: the open brush, kept off the roads, thinner on their verges, nothing behind the wall's foot
+      // (the orbit: every shrub as geometry down to 1.5 device px to the metre, under a window 1000 px wide at tier 2
+      // and the farthest zoom (2.0), so the ground needs no painted stand; tufts of grass only from 16, the near ground of a close orbit)
       const sagePx = num('sagePx', posed ? 40 : VIEW.sagePx);
       const sageArg = q.get('sage') ?? 'b';
       const dens = num('dens', 1);
@@ -1107,7 +1172,9 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
           sun: toSun,
           bounds: [rect.west + 4, rect.south + 0.8, rect.east - 0.8, rect.north - 0.8],
           minPx: sagePx,
-          triangles: num('sageTris', posed ? 1_150_000 : 700_000),
+          grassPx: posed || q.has('sagePx') ? undefined : VIEW.grassPx,
+          // (a leaf triangle costs the first view about 1.2 ms a hundred thousand; under about 300,000 the bushes thin to spikes)
+          triangles: num('sageTris', posed ? 1_150_000 : VIEW.sageTris),
           groundShade: q.get('shade') !== '0',
         });
         // the module's x east, y up, z south onto the world's x north, y up, z east (plants.ts mountSage)
@@ -1116,7 +1183,13 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         sage.object.updateMatrixWorld(true);
         sage.object.name = 'wyoming sage';
         ctx.world.add(sage.object);
-        drive = driveSage(sage, camera);
+        // the first view's budget out to the farthest zoom; a camera that comes in has more plants large in its window, and is
+        // given up to 1.6 times it by the nearest distance (the middle distance thins to spikes otherwise; the frame then costs more than the first view's)
+        const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
+        const about = new Vector3(...VIEW.target);
+        const eyeAt = new Vector3();
+        const budgetFor = posed || q.has('sageTris') ? null : (c: PerspectiveCamera): number => tris * (1 + 0.6 * smooth01((VIEW.distance - eyeAt.setFromMatrixPosition(c.matrixWorld).distanceTo(about)) / (VIEW.distance - VIEW.minDistance)));
+        drive = driveSage(sage, camera, budgetFor);
         const s = sage;
         ctx.onDispose(() => {
           ctx.world.remove(s.object);
