@@ -69,6 +69,12 @@ export interface Hour {
   soft: (dir: N) => N;
   deck: (P: N) => N;
   shafts: (view: N, reach: N) => N;
+  /**
+   * The deck as a LAYER over the core's dome (valley.ts): premultiplied rgb (the cloud, and with `lit` its shafts)
+   * and its cover, in a real-space unit direction. Its gaps are the dome's own sky (no veil of its own); it thins
+   * into the dome's horizon over the same slant distance the old sky faded it into its haze; none under the horizon.
+   */
+  layer: (dir: N, lit?: boolean) => N;
   fill: N;
   shaft: N;
   veilSun: N;
@@ -108,8 +114,17 @@ export function makeHour(clouds: Clouds, U: AirUniforms, air: Air, p: HourParams
     return mix(horizon, mix(horizon, seen, exp(far.div(-p.vis))), smoothstep(-0.004, 0.006, dir.z));
   };
   const dome = (dir: N): N => behind(dir).add(shafts(dir, min(float(1).div(max(dir.z, 0.012)).mul(float(clouds.params.deck).sub(C.z)), 60000)));
+  const layer = (dir: N, lit = true): N => {
+    const m = float(1).div(max(dir.z, 0.012));
+    const far = m.mul(float(clouds.params.deck).sub(C.z));
+    const f = clouds.at(C.xy.add(dir.xy.mul(far)));
+    const cover = float(1).sub(exp(f.g.mul(min(m, 7)).mul(-p.opacity))).mul(exp(far.div(-p.vis))).mul(smoothstep(-0.004, 0.006, dir.z));
+    const cloud = mix(bright, belly, smoothstep(0.12, 0.6, f.a).mul(smoothstep(0.3, 0.9, f.g).mul(0.5).add(0.5)));
+    const rgb = cloud.mul(cover);
+    return vec4(lit ? rgb.add(shafts(dir, min(m.mul(float(clouds.params.deck).sub(C.z)), 60000))) : rgb, cover);
+  };
   const soft = (dir: N): N => mix(horizon, mix(veilLo, veilHi, 0.5), smoothstep(0, 0.5, dir.z));
   const deck = (P: N): N => vec4(overcast.mul(sunLum), veilSun.mul(mix(float(p.under), float(1), clouds.at(clouds.over(P)).r)));
 
-  return { params: p, dome, behind, soft, deck, shafts: (view, reach) => shafts(view, reach), fill, shaft, veilSun, overcast };
+  return { params: p, dome, behind, soft, deck, shafts: (view, reach) => shafts(view, reach), layer, fill, shaft, veilSun, overcast };
 }

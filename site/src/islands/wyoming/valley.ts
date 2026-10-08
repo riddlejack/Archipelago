@@ -1,0 +1,130 @@
+// Wyoming island: THE VALLEY'S AIR under the horizon, and the sky over it, by compass bearing, from his frames.
+//
+// The haze floor (far.ts) dissolves the ground near the slab into what lies behind it; on the core's dome that was
+// the dome's own muted air under the horizon, near-white, so the slab floated in a white studio sweep and the range
+// stood on a hard band over a white gap. In his frames the ground under the range is the valley: green-gold flats
+// and dark tree lines a few kilometres off, fading into blue air at the range's foot. So under the horizon the air
+// here takes the valley's colours by bearing: at the horizon the blue-grey of the far valley at the range's foot,
+// darkening and warming with depression to the valley as it lies one to five kilometres off (tree lines and sage
+// through a little air), reached about 4 degrees down; toward the nadir every bearing eases to one colour (no fan,
+// no pinch). A function of the view direction only: no floor is modelled, nothing is textured, so it reads as air
+// over a valley, not as fog and not as a map.
+//
+//   lower(dir)   under the horizon: the valley's air (scene-linear), real-space unit direction (east, north, up)
+//   behind(dir)  what is drawn behind the world in that direction: over the horizon the core's dome with the hour's
+//                deck over it (sky.ts layer, without its shafts), under it lower(dir). The far world's floor and its
+//                edges dissolve into exactly this, and the sky layer (creek.ts) draws exactly this where nothing
+//                else is drawn, so the floor and the dome meet without a seam.
+//   stops()      the same colours as the core's sky stops (def.sky.stops): the dome's sky by bearing, and under its
+//                horizon the valley (what the environment's light takes from below).
+//
+// THE NUMBERS, as shown (sRGB), measured on his frames of 11 August (the 960 px renditions; medians of row bands,
+// the sky the darker 30 per cent of a band, 010 brought to 011's exposure, x 0.69 in light):
+//   west (range)  010 the far valley under the range 96,112,119; the tree line 65,72,63; 011 the foot 52,72,87, the
+//                 trees and brush 40,49,51 to 65,76,48; 007 the tree line 34,39,42, the flat in shade 57,62,42.
+//                 Sky: 011's top 124,166,204, over the range 130,167,209; 010's (scaled) 139,171,215 and 171,192,215.
+//   east (Leidy)  004 (the cover hill, 3:52 pm): far forested hills in haze 57,120,161 to 69,114,133, the valley's
+//                 forest and meadow 73,111,101 to 120,141,98. Sky 171,198,222 at its top, 152,188,219 lower.
+//   south         019 from the hill: the valley floor 96,102,82 to 102,106,89 (the far valley toward the south and
+//                 the Gros Ventre are unphotographed: between the two, warmer for the sage flats).
+// The foot is the far valley's colour with a little more air; the near colours the bands' darker mean (tree lines
+// and sage together), so the floor round the slab reads as the valley's depth, not its sunlit flat.
+import { Color, SRGBColorSpace, Vector3 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { IslandSky } from '../types';
+import { beforeToneMapping } from '../renderer';
+import type { Hour } from './sky';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const { asin, atan, cos, exp, float, max, mix, smoothstep, uniform, vec3 } = TSL as any;
+type N = any;
+type RGB = [number, number, number];
+
+export interface ValleyStop {
+  /** Compass bearing, degrees. */
+  bearing: number;
+  /** As shown, sRGB 0..255: the air at the range's foot (the horizon), the valley a few km off (4 degrees down). */
+  foot: RGB;
+  near: RGB;
+  /** The dome's sky in this bearing (the core's stops): straight up, and over the horizon. */
+  zenith: RGB;
+  horizon: RGB;
+}
+
+export const VALLEY_STOPS: ValleyStop[] = [
+  { bearing: 0, foot: [92, 108, 118], near: [64, 74, 58], zenith: [112, 152, 204], horizon: [170, 194, 218] },
+  { bearing: 70, foot: [80, 110, 124], near: [80, 100, 72], zenith: [118, 158, 206], horizon: [174, 199, 222] },
+  { bearing: 160, foot: [104, 114, 118], near: [98, 96, 70], zenith: [115, 155, 205], horizon: [174, 197, 220] },
+  { bearing: 220, foot: [106, 116, 120], near: [92, 92, 66], zenith: [114, 154, 205], horizon: [172, 195, 218] },
+  { bearing: 280, foot: [96, 110, 120], near: [68, 74, 56], zenith: [112, 152, 204], horizon: [166, 190, 214] },
+];
+
+export const VALLEY = {
+  /** Degrees of depression over which the foot gives way to the near valley (the foot holds to `hold`). */
+  hold: 0.12,
+  nearAt: 4.0,
+  /** Toward the nadir every bearing eases to their mean, from `nadirFrom` to `nadirAt` degrees down, `nadirDark` darker. */
+  nadirFrom: 35,
+  nadirAt: 85,
+  nadirDark: 0.85,
+  /** How sharply the bearings blend (a von Mises weight, exp(kappa cos(bearing - stop))): about 35 degrees across. */
+  kappa: 3.0,
+};
+
+const shown = (c: RGB): Color => new Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, SRGBColorSpace);
+
+/** The core's sky stops (def.sky.stops) from the same bearings. */
+export function valleyStops(stops: ValleyStop[] = VALLEY_STOPS): NonNullable<IslandSky['stops']> {
+  return stops.map((s) => ({ bearing: s.bearing, zenith: shown(s.zenith), horizon: shown(s.horizon), below: shown(s.foot), nadir: shown(s.near) }));
+}
+
+export interface Valley {
+  lower: (dir: N) => N;
+  behind: (dir: N) => N;
+}
+
+/**
+ * `dome(dirWorld)`: the core's ctx.sky.at (a world direction: x north, y up, z east), or null for the island's own
+ * sky (hour.behind, or `fallback`); `hour`: the deck laid over the dome.
+ */
+export function makeValley(dome: ((dirWorld: N) => N) | null, hour: Hour | null, fallback: ((dir: N) => N) | null, stops: ValleyStop[] = VALLEY_STOPS, p = VALLEY): Valley {
+  const lin = (c: RGB): N => uniform(new Vector3(...beforeToneMapping(c, 1)));
+  const S = stops.map((s) => ({ b: (s.bearing * Math.PI) / 180, foot: lin(s.foot), near: lin(s.near) }));
+  const mean = (k: 'near'): N => {
+    const acc = [0, 0, 0];
+    for (const s of stops) {
+      const c = beforeToneMapping(s[k], 1);
+      for (let i = 0; i < 3; i++) acc[i] += c[i] / stops.length;
+    }
+    return uniform(new Vector3(acc[0] * p.nadirDark, acc[1] * p.nadirDark, acc[2] * p.nadirDark));
+  };
+  const nadir = mean('near');
+  const lower = (dir: N): N => {
+    const b = atan(dir.x, dir.y);
+    let wSum: N = float(0);
+    let foot: N = vec3(0, 0, 0);
+    let near: N = vec3(0, 0, 0);
+    for (const s of S) {
+      const w = exp(cos(b.sub(s.b)).sub(1).mul(p.kappa));
+      wSum = wSum.add(w);
+      foot = foot.add(s.foot.mul(w));
+      near = near.add(s.near.mul(w));
+    }
+    const down = asin(max(dir.z.negate(), 0).min(1)).mul(180 / Math.PI);
+    const t = smoothstep(p.hold, p.nearAt, down);
+    const c = mix(foot, near, t).div(wSum);
+    return mix(c, nadir, smoothstep(p.nadirFrom, p.nadirAt, down));
+  };
+  const upper = (dir: N): N => {
+    if (dome) {
+      const base = dome(vec3(dir.y, dir.z, dir.x));
+      if (!hour) return base;
+      const l = hour.layer(dir, false);
+      return base.mul(float(1).sub(l.a)).add(l.rgb);
+    }
+    return hour ? hour.behind(dir) : fallback ? fallback(dir) : vec3(0, 0, 0);
+  };
+  // the horizon a line (the dome's is one): a hundredth of a degree either side
+  const behind = (dir: N): N => mix(lower(dir), upper(dir), smoothstep(-0.00017, 0.00017, dir.z));
+  return { lower, behind };
+}

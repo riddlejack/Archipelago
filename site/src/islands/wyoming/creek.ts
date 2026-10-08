@@ -31,7 +31,7 @@
 // window. ?view=flat stands at 010's solved eye on this ground with his lens; ?view=down&e=&n=&ppm=.
 // ADDRESS: &az= &el= &dist= the first view; &sagePx= &sageTris= &treeTris= the plants' cut and budgets; &sage=0
 // &trees=0 &still=0 &near=0 to take a part off; ?t= freezes island time.
-import { BackSide, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, PerspectiveCamera, RGBAFormat, RedFormat, SphereGeometry, UnsignedByteType, Vector3 } from 'three/webgpu';
+import { BackSide, BufferAttribute, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, PerspectiveCamera, RGBAFormat, RedFormat, SphereGeometry, UnsignedByteType, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef } from '../types';
 import creek from './data/creek.json';
@@ -45,11 +45,12 @@ import { trueCut, type Rect } from './remap';
 import { createSage, placeFromField, type Raster, type Sage } from './sage';
 import { Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
+import { makeValley, valleyStops, type Valley } from './valley';
 import { createTrees, type Trees } from './trees';
 import { downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, smoothstep, step, texture, vec2, vec3 } = TSL as any;
+const { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** The island's instant: 11 August 2025, 16:41 MDT. */
@@ -652,6 +653,8 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
   const frozen = q.has('t') ? num('t', 0) : null;
   const deckArg = q.get('deck') ?? 'rays';
   const rays = deckArg !== 'plain';
+  // the core's dome (def.sky) from his frames' colours by bearing (valley.ts); &dome=0: the island's own sky as before
+  const dome = q.get('dome') !== '0';
   const tight = q.has('cut2') && q.get('cut2') !== '0';
   const rect: Rect = { ...(tight ? CREEK_TIGHT : CREEK_WIDE) };
   const centre: [number, number] = [(rect.west + rect.east) / 2, (rect.south + rect.north) / 2];
@@ -671,6 +674,7 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
   let U: GroundUniforms | null = null;
   let light: Light | null = null;
   let hour: Hour | null = null;
+  let valleyOf: Valley | null = null;
   let clouds: Clouds | null = null;
   let meshH: ((e: number, n: number) => number) | null = null;
   let targetY = (bedMin + bedMax) / 2;
@@ -697,6 +701,10 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
     extent: { size: [cut.width, cut.depth], min: bedMin - 0.5, max: bedMax + 4, lat: record.gate.lat, lon: record.gate.lon, upBearingDeg: 270 },
     datum: 0,
     sun: { utc: q.get('sun') ?? WORLD_UTC, color: 0xfffaf0 },
+    // ON THE CORE'S DOME: its sky from his frames by bearing, the valley under its horizon (valley.ts). The island
+    // keeps its own light and air: the fill at the engine's clear-day strength (the ground's uniforms read it), and
+    // the core's haze held off (a visibility of 10,000 km), since every Wyoming material carries its own air.
+    ...(dome ? { sky: { stops: valleyStops() }, light: { fill: { intensity: 1.25 } }, air: { visibility: 1e7 } } : {}),
     camera: {
       fov: LENS.narrow,
       azimuth: num('az', VIEW.azimuth),
@@ -760,15 +768,12 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       targetY = H1(centre[0], centre[1]) + 1;
       cornerLow = Math.min(H1(rect.west, rect.south), H1(rect.west, rect.north), H1(rect.east, rect.south), H1(rect.east, rect.north));
       if (def.camera) def.camera.target = [0, targetY, 0];
-      // ---- the world round the slab: the range at its true place, the haze floor, at the hour, under the deck
+      // ---- the slab's own light: the ground's uniforms, the hour's air and deck
       if (rays) clouds = makeClouds({ ...CLOUDS });
-      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: AIR_FAR, clouds, instant: WORLD_UTC }));
-      lap('world ms');
       if (clouds) {
         const c = clouds;
         ctx.onDispose(() => c.dispose());
       }
-      // ---- the slab's own light: the ground's uniforms, the hour's air and deck
       const Us = (U = makeUniforms(cut));
       const air = makeAir(Us, rays ? AIR_RAYS : AIR);
       if (clouds) {
@@ -779,6 +784,12 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
         air.sky = hour.soft;
       }
       light = { U: Us, air };
+      // ---- what lies behind the world: the core's dome with the deck over it, the valley's air under the horizon
+      const core = ctx.sky && ctx.sky.shown ? ctx.sky : null;
+      const valley = (valleyOf = makeValley(core ? (d: N): N => core.at(d) : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d)));
+      // ---- the world round the slab: the range at its true place, the haze floor, at the hour, under the deck
+      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: AIR_FAR, clouds, instant: WORLD_UTC, behind: core ? valley.behind : null }));
+      lap('world ms');
       const tex = (T = placeTextures(pl));
       ctx.onDispose(() => {
         for (const t of tex.all) t.dispose();
@@ -789,7 +800,7 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       slab.name = 'wyoming creek ground';
       const parts: Mesh[] = [slab];
       if (q.get('still') !== '0') {
-        const skyFn = hour ? hour.dome : (d: N): N => air.sky(d);
+        const skyFn = core ? valley.behind : hour ? hour.dome : (d: N): N => air.sky(d);
         const wg = waterMesh(pl, rect, cut.e0, cut.n0);
         if (wg) {
           const water = new Mesh(wg, waterMaterial(light, skyFn, cut.e0, cut.n0, false));
@@ -827,15 +838,38 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       const toSun: [number, number, number] = [sd.z, sd.x, sd.y];
       const wind = record.wind.at_1600;
 
-      // ---- the hour's sky behind the world, unless the core draws its own dome (?deck=0: none)
-      const sky = new Mesh(new SphereGeometry(1, 48, 24), new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false }));
+      const core = ctx.sky && ctx.sky.shown ? ctx.sky : null;
+      const valley = valleyOf as Valley;
+      // ---- the hour's sky behind the world. On the core's dome: a LAYER where nothing else is drawn (in the
+      // transparent pass, near the far plane, depth tested): over the horizon the deck and its shafts laid over the
+      // dome (premultiplied), under it the valley's air, opaque (valley.ts). Without the dome: the island's own sky
+      // drawn first (?deck=0: none).
+      const sky = new Mesh(new SphereGeometry(1, 64, 48), new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false }));
       const dir = normalize(positionLocal);
-      (sky.material as MeshBasicNodeMaterial).colorNode = hour ? hour.dome(vec3(dir.z, dir.x, dir.y)) : light.air.sky(vec3(dir.z, dir.x, dir.y));
-      sky.name = 'wyoming creek sky';
+      const dReal = vec3(dir.z, dir.x, dir.y);
+      const skyMat = sky.material as MeshBasicNodeMaterial;
+      if (core) {
+        const up = smoothstep(-0.00017, 0.00017, dReal.z);
+        const l = hour && deckArg !== '0' ? hour.layer(dReal, true) : vec4(0, 0, 0, 0);
+        skyMat.colorNode = mix(valley.lower(dReal), l.rgb, up);
+        skyMat.opacityNode = mix(float(1), l.a, up);
+        skyMat.transparent = true;
+        skyMat.blending = CustomBlending;
+        skyMat.blendSrc = OneFactor;
+        skyMat.blendDst = OneMinusSrcAlphaFactor;
+        skyMat.blendSrcAlpha = OneFactor;
+        skyMat.blendDstAlpha = OneMinusSrcAlphaFactor;
+        skyMat.fog = false;
+        skyMat.toneMapped = false;
+      } else {
+        skyMat.colorNode = hour ? hour.dome(dReal) : light.air.sky(dReal);
+      }
+      sky.name = core ? 'wyoming creek sky layer (deck and valley over the dome)' : 'wyoming creek sky';
       sky.frustumCulled = false;
       sky.renderOrder = -1;
       ctx.world.add(sky);
-      const wantSky = deckArg !== '0' && !(ctx.sky && ctx.sky.shown);
+      const wantSky = core ? true : deckArg !== '0';
+      const skyR = core ? 0.97 : 0.5;
       sky.visible = wantSky;
 
       // ---- posed cameras
@@ -957,7 +991,7 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
         sky.visible = wantSky;
         if (wantSky) {
           sky.position.copy(camWorld);
-          sky.scale.setScalar(camera.far * 0.5);
+          sky.scale.setScalar(camera.far * skyR);
           sky.updateMatrixWorld();
         }
       });

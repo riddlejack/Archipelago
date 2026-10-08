@@ -62,9 +62,20 @@ export interface FarSpec {
   horizon: boolean;
   /** 'far' (the far material), 'full' (the near ground's own, for comparison), 'mask' (white, for the skyline check), 'albedo'. */
   material: 'far' | 'full' | 'mask' | 'albedo';
+  /**
+   * THE FOOT: the valley's air lies thickest on its floor, so ground low over the valley and far off goes into the
+   * air behind it: by its height over the slab's floor (curvature put back), all of `footMax` at the floor and none
+   * `foot` metres up, and by its horizontal distance from the camera, from none at `footFrom` to all at `footTo`.
+   * The range's foot, the moraines and the far valley's tree lines then fade into the valley's air (valley.ts) with
+   * no hard base line round the turn. 0: off.
+   */
+  foot: number;
+  footMax: number;
+  footFrom: number;
+  footTo: number;
 }
 
-export const FAR: FarSpec = { floor: 'haze', drop: 0, near: 1500, far: 9000, hole: 0, rim: 2500, budget: 2.0e6, horizon: false, material: 'far' };
+export const FAR: FarSpec = { floor: 'haze', drop: 0, near: 1500, far: 9000, hole: 0, rim: 2500, budget: 2.0e6, horizon: false, material: 'far', foot: 380, footMax: 0.62, footFrom: 2500, footTo: 16000 };
 
 export interface FarWorld {
   spec: FarSpec;
@@ -209,6 +220,13 @@ export function makeFar(o: FarOptions): FarWorld {
   const h = max(U.camReal.z.sub(floorZ), 1);
   const dNom = h.div(max(view.z.negate(), 1e-6));
   let a: N = spec.floor === 'haze' ? float(1).sub(smoothstep(spec.near, Math.max(spec.near + 1, spec.far), dNom)) : float(0);
+  // the foot: low ground far off goes into the valley's air (FarSpec.foot)
+  if (spec.foot > 0) {
+    const hz = length(D.xy);
+    const over = P.z.sub(floorZ).add(hz.mul(hz).mul(0.87 / 6371000 / 2));
+    const low = float(1).sub(smoothstep(0, spec.foot, over));
+    a = max(a, low.mul(low).mul(smoothstep(spec.footFrom, spec.footTo, hz)).mul(spec.footMax));
+  }
   // the data's edges
   const edge = min(min(P.x.sub(R.west), float(R.east).sub(P.x)), min(P.y.sub(R.south), float(R.north).sub(P.y)));
   a = max(a, float(1).sub(smoothstep(0, Math.max(1, spec.rim), edge)));
@@ -423,6 +441,8 @@ export interface MountWorldOptions extends Partial<FarSpec> {
   clouds?: Clouds | null;
   /** The instant the world is lit for (ISO UTC): the engine's sun is the def's; this is recorded for the checks. */
   instant?: string;
+  /** What the floor dissolves into, a real-space direction (valley.ts behind); else the core's dome, else the hour's sky. */
+  behind?: ((dir: N) => N) | null;
 }
 
 /**
@@ -432,8 +452,8 @@ export interface MountWorldOptions extends Partial<FarSpec> {
 export function mountWorld(ctx: IslandContext, opts: MountWorldOptions): FarWorld {
   const spec: FarSpec = { ...FAR, ...Object.fromEntries(Object.entries(opts).filter(([k]) => k in FAR)) } as FarSpec;
   const core = ctx.sky && ctx.sky.shown ? ctx.sky : null;
-  let behind: ((dir: N) => N) | null = null;
-  if (core) behind = (d: N): N => core.at(vec3(d.y, d.z, d.x));
+  let behind: ((dir: N) => N) | null = opts.behind ?? null;
+  if (!behind && core) behind = (d: N): N => core.at(vec3(d.y, d.z, d.x));
   const w = makeFar({ terrain: opts.terrain, derived: opts.derived, rect: opts.rect, e0: opts.e0, n0: opts.n0, spec, air: opts.air, clouds: opts.clouds ?? null, behind, debug: null });
   ctx.world.add(w.object);
   for (const m of w.ground.object.children) m.renderOrder = ctx.order.ground;

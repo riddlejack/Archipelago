@@ -155,7 +155,7 @@ export interface WorldRing {
   /** Every frame, after the lens rule: the light's numbers and the tiles for this camera. */
   update: (ctx: IslandContext, camera: PerspectiveCamera) => LodStats;
   /** The checks: the skyline marched from the sheets for a camera, device rows per column. */
-  skyline: (camera: PerspectiveCamera, width: number, height: number) => Float32Array;
+  skyline: (camera: PerspectiveCamera, width: number, height: number, stride?: number) => Float32Array;
   dispose: () => void;
 }
 
@@ -182,7 +182,7 @@ export function makeRing(o: RingOptions): WorldRing {
     rect: o.flat.rect,
     e0: o.flat.e0,
     n0: o.flat.n0,
-    spec: { floor: spec.floor, drop: spec.drop, near: spec.near, far: spec.far, hole: spec.hole, rim: spec.rim, budget: spec.budget, horizon: spec.horizon, material: spec.material },
+    spec: { ...FAR, floor: spec.floor, drop: spec.drop, near: spec.near, far: spec.far, hole: spec.hole, rim: spec.rim, budget: spec.budget, horizon: spec.horizon, material: spec.material },
     air: spec.air,
     clouds: o.clouds,
     behind: core ? (d: any): any => core.at(TSL.vec3(d.y, d.z, d.x)) : null,
