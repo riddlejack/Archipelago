@@ -1,9 +1,12 @@
-// ROUND TWO (October 8): every mass the PST LiDAR covers (all but the strip west of along -376) stands at its surveyed
-// height. Its walls are level, each at its own eave (the LiDAR's roof read 2 m inside the wall, the median along it);
-// its roof is the LiDAR's last-return surface itself (neighbours-roofs.ts: hips, ridges, terraces and courts as flown),
-// eased over the last 2 m to the nearest wall's eave; any part of that surface steeper than 60 degrees (a taller wing's
-// flank, a court's side) is drawn as wall. The palaces and palazzi carry fronts (neighbours-front.ts). The paragraphs
-// below describe night one's masses, which still hold for the unsurveyed strip and for the outlines.
+// ROUND TWO (October 8, a6): the neighbours as architecture. No surface of the survey is drawn. Each building is split
+// into wings by the PST LiDAR (regions of one roof level, traced square to its walls; courts and light wells the map
+// does not draw are found where the survey sees the ground), and each wing is a level box with planar walls on its
+// footprint's edges up to its own eave, a cornice, and a clean roof fitted to the LiDAR: a hip, a gable, or a flat
+// terrace with a parapet, whichever fits with the least error (pipeline/holy_cities_neighbours.py, its docstring the
+// method; the fit's RMS per wing is in context-map.ts and printed by data/build-context.py). Steps between wings and
+// party walls over a lower neighbour are walls of their own; gables rise to the roof's section. The palaces and
+// palazzi carry fronts (neighbours-front.ts). The paragraphs below describe night one's masses: the outlines, the
+// heights where the survey has none (the strip west of along -376), the gardens and the trees still hold.
 //
 // What stands round St Peter's, as quiet plain masses: the Apostolic Palace and the Sistine Chapel to the north, the
 // sacristy, the Teutonic college and the Sant'Uffizio to the south, the palaces at the square's mouth, the Passetto,
@@ -75,51 +78,12 @@ import { SLAB, site } from './frame';
 import { Mesh, toPart, type V3 } from './geom';
 import { groundY } from './levels';
 import { MAP_GARDENS, MAP_MASSES, MAP_TREES, type MapMass } from './context-map';
-import { ROOF_GRID, ROOF_SAMPLES } from './neighbours-roofs';
 import { KINDS, front } from './neighbours-front';
 import type { Parts } from './types';
-
-/** The LiDAR's roof surface (neighbours-roofs.ts), decoded once: y in the island's frame, NaN where there is none. */
-let SURFACE: Float32Array | null = null;
-function roofGrid(): Float32Array {
-  if (SURFACE) return SURFACE;
-  const bin = atob(ROOF_SAMPLES);
-  const out = new Float32Array(ROOF_GRID.w * ROOF_GRID.h);
-  for (let i = 0; i < out.length; i++) {
-    const q = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
-    out[i] = q ? q / 20 - 10 : NaN;
-  }
-  return (SURFACE = out);
-}
-/** The roof's height at a point (bilinear between the samples there are), or NaN. */
-export function roofAt(a: number, s: number): number {
-  const R = roofGrid(), G = ROOF_GRID;
-  const fx = Math.min(G.w - 1.001, Math.max(0, (a - G.a0) / G.step)), fy = Math.min(G.h - 1.001, Math.max(0, (s - G.s0) / G.step));
-  const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
-  const w = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
-  const z = [R[j * G.w + i], R[j * G.w + i + 1], R[(j + 1) * G.w + i], R[(j + 1) * G.w + i + 1]];
-  let sum = 0, wt = 0;
-  for (let k = 0; k < 4; k++) if (z[k] === z[k]) { sum += z[k] * w[k]; wt += w[k]; }
-  return wt > 1e-6 ? sum / wt : NaN;
-}
-/** Whether a point lies inside a ring of along, south pairs (even-odd). */
-function inRing(a: number, s: number, v: readonly number[], ring: readonly number[]): boolean {
-  let c = false;
-  for (let k = 0, n = ring.length; k < n; k++) {
-    const i = ring[k] * 2, j = ring[(k + 1) % n] * 2;
-    if (v[i + 1] > s !== v[j + 1] > s && a < v[i] + ((s - v[i + 1]) * (v[j] - v[i])) / (v[j + 1] - v[i + 1])) c = !c;
-  }
-  return c;
-}
-const BY_ID = new Map(MAP_MASSES.map((m) => [m.id, m]));
-/** Each mass's roof height at a point as built (filled by buildContext), for the checks against the LiDAR. */
-export const ROOF_AS_BUILT = new Map<string, (a: number, s: number) => number>();
 
 /** How far inside the slab's edge the masses are cut, so their cut faces do not lie in the border's plane. */
 const EDGE = 0.02;
 const BOX = { a0: SLAB.a0 + EDGE, a1: SLAB.a1 - EDGE, s0: SLAB.s0 + EDGE, s1: SLAB.s1 - EDGE };
-/** The roofs: rise per metre in from a wall, the furthest in that the roof still rises, the grid it is drawn on. */
-const ROOF = { pitch: 0.3, ridge: 8, cell: 3 };
 const CORNICE = { out: 0.45, deep: 0.7 };
 /** How far under the paving the walls are carried. */
 const BURY = 1.5;
@@ -186,210 +150,94 @@ function quad(m: Mesh, a: V3, b: V3, c: V3, d: V3, n: V3, u0: number, u1: number
   m.quad(i, i + 1, i + 2, i + 3);
 }
 
-/** One building: walls with their cornice, the faces where the slab cuts it, the roof. */
-function mass(b: MapMass, walls: Mesh, roofs: Mesh, fronts: { stone: Mesh; glass: Mesh; windows: number } | null): void {
-  const v = b.v;
-  // every wall of the outline and the courtyards, uncut: ax, as, bx, bs
-  const E: number[] = [];
+/** One building, wing by wing (context-map.ts Wing, pipeline/holy_cities_neighbours.py): each wing's walls level and
+ *  planar on its footprint's edges up to its eave, its cornice, its gables, its parapet where its roof is a terrace,
+ *  the steps between wings, the party walls over a lower neighbour, the faces where the slab cuts it, and its roof as
+ *  the planar facets fitted to the LiDAR. */
+function mass(b: MapMass, walls: Mesh, roofs: Mesh, terraces: Mesh, fronts: { stone: Mesh; glass: Mesh; windows: number } | null): void {
   let ground = 0, count = 0;
-  for (const ring of b.rings) {
-    for (let k = 0; k < ring.length; k++) {
-      const i = ring[k] * 2, j = ring[(k + 1) % ring.length] * 2;
-      E.push(v[i], v[i + 1], v[j], v[j + 1]);
-      ground += groundY(Math.min(BOX.a1, Math.max(BOX.a0, v[i])), Math.min(BOX.s1, Math.max(BOX.s0, v[i + 1])));
-      count++;
-    }
+  for (const ring of b.rings) for (const i of ring) {
+    ground += groundY(Math.min(BOX.a1, Math.max(BOX.a0, b.v[i * 2])), Math.min(BOX.s1, Math.max(BOX.s0, b.v[i * 2 + 1])));
+    count++;
   }
-  const top = ground / count + b.h;
-  const eave = top - CORNICE.deep;
-
-  // Each wall's own eave. From the LiDAR where it covers the mass: the roof read 2 m inside the wall every 2 m along
-  // it, the median, so a wing's walls are level and each wing stands at its own height (kept at least 6 m over the
-  // street for a palace or a palazzo, where the survey sees an unmapped court behind the wall). Else the mass's top.
-  const lidar = b.roof === 'lidar';
-  const EV: number[] = [];
-  for (let e = 0; e < E.length; e += 4) {
-    if (!lidar) { EV.push(top); continue; }
-    const ea = E[e + 2] - E[e], es = E[e + 3] - E[e + 1], l = Math.hypot(ea, es) || 1;
-    const ys: number[] = [];
-    for (let t = 1; t < l; t += 2) {
-      const y = roofAt(E[e] + (ea * t) / l + (-es / l) * 2, E[e + 1] + (es * t) / l + (ea / l) * 2);
-      if (y === y) ys.push(y);
-    }
-    ys.sort((x, y) => x - y);
-    const foot = groundY(Math.min(BOX.a1, Math.max(BOX.a0, E[e])), Math.min(BOX.s1, Math.max(BOX.s0, E[e + 1])));
-    const y = ys.length ? ys[ys.length >> 1] : (b.eave ?? top);
-    EV.push(b.kind === 'palace' || b.kind === 'palazzo' ? Math.max(y, foot + 6) : y);
-  }
-  // the roof's height at a point. Unsurveyed: the lowest of every wall's eave plus the pitch times the distance from it
-  // (a hip from each wing's own eave), up to 8 m in. Surveyed: the LiDAR's surface, eased to the walls (below).
-  const pitch = lidar ? 0.32 : ROOF.pitch;
-  const cap = lidar ? (b.ridge ?? top + 8) : Infinity;
-  const reach = ROOF.ridge;
-  const rise = (a: number, s: number): number => {
-    let best = Infinity, near = Infinity;
-    for (let e = 0, k = 0; e < E.length; e += 4, k++) {
-      const ex = E[e + 2] - E[e], es = E[e + 3] - E[e + 1], px = a - E[e], ps = s - E[e + 1];
-      const t = Math.max(0, Math.min(1, (px * ex + ps * es) / (ex * ex + es * es)));
-      const d = Math.hypot(px - ex * t, ps - es * t);
-      near = Math.min(near, d);
-      best = Math.min(best, EV[k] + Math.min(d, lidar ? Infinity : reach) * pitch);
-    }
-    if (!lidar) return Math.min(best, Math.max(cap, best - near * pitch));
-    // a surveyed mass: the LiDAR's surface itself (hips, ridges, terraces, courts as flown), eased over the last 2 m
-    // to the nearest wall's level eave so the walls stay level and the roof meets them
-    const L = roofAt(a, s);
-    if (L !== L) return Math.min(best, Math.max(cap, best - near * pitch));
-    let ev = top, dn = Infinity;
-    for (let e = 0, k = 0; e < E.length; e += 4, k++) {
-      const ex = E[e + 2] - E[e], es = E[e + 3] - E[e + 1], px = a - E[e], ps = s - E[e + 1];
-      const t = Math.max(0, Math.min(1, (px * ex + ps * es) / (ex * ex + es * es)));
-      const d = Math.hypot(px - ex * t, ps - es * t);
-      if (d < dn) { dn = d; ev = EV[k]; }
-    }
-    return ev + (L - ev) * Math.min(1, dn / 2);
-  };
-  const level = () => top;
-  const T = (a: number, s: number): number => (b.flat && !lidar ? level() : rise(a, s));
-  ROOF_AS_BUILT.set(b.id, T);
-  STEEP = walls;
-  const carve = b.carve.map((id) => BY_ID.get(id)).filter((m): m is MapMass => !!m);
-  const carved = (a: number, s: number) => carve.some((m) => inRing(a, s, m.v, m.rings[0]));
-
-  // the roof: the cap's triangles, cut at the slab's edge, and (hip and LiDAR) cut again on the grid
-  const C = lidar ? 1 : ROOF.cell;
-  for (let k = 0; k < b.t.length; k += 3) {
-    const i = b.t[k] * 2, j = b.t[k + 1] * 2, l = b.t[k + 2] * 2;
-    const tri = inBox([v[i], v[i + 1], v[j], v[j + 1], v[l], v[l + 1]]);
-    if (!tri.length) continue;
-    if (b.flat && !lidar) { fan(roofs, tri, level); continue; }
-    let a0 = Infinity, a1 = -Infinity, s0 = Infinity, s1 = -Infinity;
-    for (let q = 0; q < tri.length; q += 2) {
-      a0 = Math.min(a0, tri[q]); a1 = Math.max(a1, tri[q]);
-      s0 = Math.min(s0, tri[q + 1]); s1 = Math.max(s1, tri[q + 1]);
-    }
-    for (let ia = Math.floor(a0 / C); ia * C < a1; ia++) {
-      let strip = cut(tri, 0, ia * C, false);
-      if (strip.length >= 6) strip = cut(strip, 0, (ia + 1) * C, true);
-      if (strip.length < 6) continue;
-      for (let is = Math.floor(s0 / C); is * C < s1; is++) {
-        if (carve.length && carved((ia + 0.5) * C, (is + 0.5) * C)) continue;
-        let cell = cut(strip, 1, is * C, false);
-        if (cell.length >= 6) cell = cut(cell, 1, (is + 1) * C, true);
-        if (cell.length < 6) continue;
-        const pts: V3[] = [];
-        for (let q = 0; q < cell.length; q += 2) pts.push(at(cell[q], cell[q + 1], rise(cell[q], cell[q + 1])));
-        for (let q = 1; q + 1 < pts.length; q++) roofTri(roofs, pts[0], pts[q], pts[q + 1]);
-      }
-    }
-  }
-
-  // the walls and the cornice, ring by ring, in pieces of a metre or less where the roof is the LiDAR's
   const kind = b.kind === 'palace' || b.kind === 'palazzo' ? KINDS[b.kind] : null;
-  const ringStart = new Map<readonly number[], number>();
-  { let o = 0; for (const r of b.rings) { ringStart.set(r, o); o += r.length; } }
-  for (const ring of b.rings) {
-    const n = ring.length;
-    const P = ring.map((i) => [v[i * 2], v[i * 2 + 1]] as [number, number]);
-    const N = P.map((p, k) => {
-      const q = P[(k + 1) % n], da = q[0] - p[0], ds = q[1] - p[1], l = Math.hypot(da, ds) || 1;
-      return [ds / l, -da / l] as [number, number];
-    });
-    // the cornice's outer corner at each point: the two walls' offsets mitred, held to 2.5 times the projection
-    const O = P.map((p, k) => {
-      const n0 = N[(k + n - 1) % n], n1 = N[k];
-      const d = 1 + n0[0] * n1[0] + n0[1] * n1[1];
-      let oa = n0[0] + n1[0], os = n0[1] + n1[1];
-      if (d > 0.16) { oa /= d; os /= d; } else { oa = n1[0]; os = n1[1]; }
-      return [p[0] + oa * CORNICE.out, p[1] + os * CORNICE.out] as [number, number];
-    });
-    let run = 0;
-    for (let k = 0; k < n; k++) {
-      const p = P[k], q = P[(k + 1) % n], po = O[k], qo = O[(k + 1) % n];
-      const da = q[0] - p[0], ds = q[1] - p[1], len = Math.hypot(da, ds);
-      const u = run;
-      run += len;
-      // the part of this wall inside the slab (Liang and Barsky)
-      let t0 = 0, t1 = 1, out = false;
-      for (const [d, lo, hi, o] of [[da, BOX.a0, BOX.a1, p[0]], [ds, BOX.s0, BOX.s1, p[1]]] as const) {
-        if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) out = true; continue; }
-        const ta = (lo - o) / d, tb = (hi - o) / d;
-        t0 = Math.max(t0, Math.min(ta, tb));
-        t1 = Math.min(t1, Math.max(ta, tb));
+  b.wings.forEach((w, wi) => {
+    const E = w.e ?? ground / count + b.h;
+    // the roof's facets: planes, each y = E + c + ga * along + gs * south
+    for (const f of w.f) {
+      const flat = f.y[1] === 0 && f.y[2] === 0;
+      const y = (a: number, s: number) => E + f.y[0] + f.y[1] * a + f.y[2] * s;
+      for (let k = 0; k < f.t.length; k += 3) {
+        const p = [f.t[k], f.t[k + 1], f.t[k + 2]].map((i) => at(f.v[i * 2], f.v[i * 2 + 1], y(f.v[i * 2], f.v[i * 2 + 1])));
+        roofTri(flat ? terraces : roofs, p[0], p[1], p[2]);
+        // under a pitched roof, a level deck at the eave, so that where two planes of the fit do not quite meet (a jog
+        // of the plan the roof was laid out without) the gap shows roof, never the ground through it
+        if (!flat) roofTri(roofs, ...([f.t[k], f.t[k + 1], f.t[k + 2]].map((i) => at(f.v[i * 2], f.v[i * 2 + 1], E - 0.08)) as [V3, V3, V3]));
       }
-      if (out || t1 - t0 < 1e-6) continue;
-      const nrm = dir(N[k][0], N[k][1]);
-      const pieces = 1;
-      const ev = EV[ringStart.get(ring)! + k];
-      let free = Infinity;
-      for (let w = 0; w < pieces; w++) {
-        const ta = t0 + ((t1 - t0) * w) / pieces, tb = t0 + ((t1 - t0) * (w + 1)) / pieces;
-        const Aa = p[0] + da * ta, As = p[1] + ds * ta, Ba = p[0] + da * tb, Bs = p[1] + ds * tb;
-        const AOa = po[0] + (qo[0] - po[0]) * ta, AOs = po[1] + (qo[1] - po[1]) * ta;
-        const BOa = po[0] + (qo[0] - po[0]) * tb, BOs = po[1] + (qo[1] - po[1]) * tb;
-        const yA = ev, yB = ev;
-        free = Math.min(free, yA, yB);
-        const u0 = u + len * ta, u1 = u + len * tb;
-        quad(walls, at(Aa, As, groundY(Aa, As) - BURY), at(Ba, Bs, groundY(Ba, Bs) - BURY), at(Ba, Bs, yB - CORNICE.deep), at(Aa, As, yA - CORNICE.deep), nrm, u0, u1);
-        quad(walls, at(Aa, As, yA - CORNICE.deep), at(Ba, Bs, yB - CORNICE.deep), at(BOa, BOs, yB - CORNICE.deep), at(AOa, AOs, yA - CORNICE.deep), [0, -1, 0], u0, u1);
-        quad(walls, at(AOa, AOs, yA - CORNICE.deep), at(BOa, BOs, yB - CORNICE.deep), at(BOa, BOs, yB), at(AOa, AOs, yA), nrm, u0, u1);
-        quad(walls, at(AOa, AOs, yA), at(BOa, BOs, yB), at(Ba, Bs, yB), at(Aa, As, yA), [0, 1, 0], u0, u1);
-        // where the slab's edge cuts the wall, the cornice's end is closed
-        const along = dir(da / len, ds / len);
-        if (w === 0 && t0 > 0) quad(walls, at(Aa, As, yA - CORNICE.deep), at(AOa, AOs, yA - CORNICE.deep), at(AOa, AOs, yA), at(Aa, As, yA), [-along[0], 0, -along[2]], 0, CORNICE.out);
-        if (w === pieces - 1 && t1 < 1) quad(walls, at(Ba, Bs, yB - CORNICE.deep), at(BOa, BOs, yB - CORNICE.deep), at(BOa, BOs, yB), at(Ba, Bs, yB), along, 0, CORNICE.out);
+    }
+    let u = 0;
+    w.w.forEach((r, ri) => {
+      const [a0, s0, a1, s1] = r.e;
+      const da = a1 - a0, ds = s1 - s0, len = Math.hypot(da, ds);
+      if (len < 0.02) return;
+      const na = ds / len, ns = -da / len; // outward (the wing on the left, seen with south up)
+      const nrm = dir(na, ns), along = dir(da / len, ds / len);
+      const u0 = u, u1 = (u += len);
+      const prof = r.p ?? null;
+      if (r.k === 'cut') {
+        // the slab's cut: from under the paving to the roof's section
+        const pts: [number, number][] = prof && prof.length >= 4 ? [] : [[0, r.y ?? 0], [len, r.y ?? 0]];
+        if (prof && prof.length >= 4) for (let k = 0; k < prof.length; k += 2) pts.push([prof[k], prof[k + 1]]);
+        for (let k = 0; k + 1 < pts.length; k++) {
+          const [ta, ya] = pts[k], [tb, yb] = pts[k + 1];
+          if (tb - ta < 0.005) continue;
+          const A = [a0 + (da * ta) / len, s0 + (ds * ta) / len], B = [a0 + (da * tb) / len, s0 + (ds * tb) / len];
+          quad(walls, at(A[0], A[1], groundY(A[0], A[1]) - BURY), at(B[0], B[1], groundY(B[0], B[1]) - BURY), at(B[0], B[1], E + yb), at(A[0], A[1], E + ya), nrm, u0 + ta, u0 + tb);
+        }
+        return;
       }
-      // the front: a palace's or a palazzo's floors and windows on this wall
-      if (!kind || !fronts) continue;
-      const Aa = p[0] + da * t0, As = p[1] + ds * t0, Ba = p[0] + da * t1, Bs = p[1] + ds * t1;
-      const foot = groundY((Aa + Ba) / 2, (As + Bs) / 2);
-      // a party wall: another mass just outside it, whose eave the windows stay above
-      let blank = -Infinity;
-      for (const f of [0.2, 0.5, 0.8]) {
-        const oa = Aa + (Ba - Aa) * f + N[k][0] * 1.2, os = As + (Bs - As) * f + N[k][1] * 1.2;
-        for (const m of MAP_MASSES) {
-          if (m === b || !inRing(oa, os, m.v, m.rings[0]) || m.rings.slice(1).some((r) => inRing(oa, os, m.v, r))) continue;
-          blank = Math.max(blank, (m.ridge ?? foot + m.h) + 0.5);
+      const top = E + (r.y ?? 0);
+      const foot0 = r.b == null ? groundY(a0, s0) - BURY : E + r.b, foot1 = r.b == null ? groundY(a1, s1) - BURY : E + r.b;
+      const flatWing = w.r === 'flat';
+      // the wall, up to the cornice's underside
+      const cd = flatWing ? 0.35 : CORNICE.deep, co = flatWing ? 0.12 : CORNICE.out;
+      quad(walls, at(a0, s0, foot0), at(a1, s1, foot1), at(a1, s1, top - cd), at(a0, s0, top - cd), nrm, u0, u1);
+      // the cornice (a coping on a parapet), carried past both ends so the corners close; each run a hair higher than
+      // the last so that two cornices crossing at a corner do not share a plane
+      const lift = ((wi * 31 + ri) % 7) * 0.003;
+      const ea = da / len, es = ds / len;
+      const Aa = a0 - ea * co, As = s0 - es * co, Ba = a1 + ea * co, Bs = s1 + es * co;
+      const AO = [Aa + na * co, As + ns * co], BO = [Ba + na * co, Bs + ns * co];
+      const AI = [Aa - na * 0.5, As - ns * 0.5], BI = [Ba - na * 0.5, Bs - ns * 0.5];
+      const yb = top - cd + lift, yt = top + lift;
+      quad(walls, at(Aa, As, yb), at(Ba, Bs, yb), at(BO[0], BO[1], yb), at(AO[0], AO[1], yb), [0, -1, 0], u0, u1);
+      quad(walls, at(AO[0], AO[1], yb), at(BO[0], BO[1], yb), at(BO[0], BO[1], yt), at(AO[0], AO[1], yt), nrm, u0, u1);
+      // its top runs back over the wall's thickness (0.5 m), so a cornice or a coping seen from above is a band
+      quad(walls, at(AO[0], AO[1], yt), at(BO[0], BO[1], yt), at(BI[0], BI[1], yt), at(AI[0], AI[1], yt), [0, 1, 0], u0, u1);
+      quad(walls, at(Aa, As, yb), at(AO[0], AO[1], yb), at(AO[0], AO[1], yt), at(Aa, As, yt), [-along[0], 0, -along[2]], 0, co);
+      quad(walls, at(Ba, Bs, yb), at(BO[0], BO[1], yb), at(BO[0], BO[1], yt), at(Ba, Bs, yt), along, 0, co);
+      // a terrace's parapet: its inner face, down to the terrace
+      if (flatWing) quad(walls, at(AI[0], AI[1], E - 0.05), at(BI[0], BI[1], E - 0.05), at(BI[0], BI[1], yt), at(AI[0], AI[1], yt), [-nrm[0], 0, -nrm[2]], u0, u1);
+      // a gable: the wall carried up to the roof's section where it rises over the eave
+      if (prof && prof.length >= 4) {
+        for (let k = 0; k + 3 < prof.length; k += 2) {
+          const ta = prof[k], tb = prof[k + 2], ya = E + prof[k + 1], yz = E + prof[k + 3];
+          if (tb - ta < 0.005 || (ya <= top + 0.01 && yz <= top + 0.01)) continue;
+          const A = [a0 + (da * ta) / len, s0 + (ds * ta) / len], B = [a0 + (da * tb) / len, s0 + (ds * tb) / len];
+          quad(walls, at(A[0], A[1], top - 0.05), at(B[0], B[1], top - 0.05), at(B[0], B[1], Math.max(top, yz)), at(A[0], A[1], Math.max(top, ya)), nrm, u0 + ta, u0 + tb);
         }
       }
-      fronts.windows += front(kind, { a0: Aa, s0: As, a1: Ba, s1: Bs, na: N[k][0], ns: N[k][1], foot, free: free - CORNICE.deep, blank }, fronts.stone, fronts.glass);
-    }
-  }
-
-  // the faces where the slab's edge cuts the building: along each side, the stretches that lie inside the outline
-  // and outside its courtyards (the walls' crossings of the side, paired), closed from the ground to the roof
-  const sides: [0 | 1, number, number, number, [number, number]][] = [
-    [0, BOX.a0, BOX.s0, BOX.s1, [-1, 0]], [0, BOX.a1, BOX.s0, BOX.s1, [1, 0]],
-    [1, BOX.s0, BOX.a0, BOX.a1, [0, -1]], [1, BOX.s1, BOX.a0, BOX.a1, [0, 1]],
-  ];
-  for (const [ax, c, lo, hi, n2] of sides) {
-    const xs: number[] = [];
-    for (let e = 0; e < E.length; e += 4) {
-      const p = E[e + ax], q = E[e + 2 + ax];
-      if (p > c === q > c) continue;
-      const t = (c - p) / (q - p);
-      xs.push(E[e + 1 - ax] + (E[e + 3 - ax] - E[e + 1 - ax]) * t);
-    }
-    xs.sort((x, y) => x - y);
-    const nrm = dir(n2[0], n2[1]);
-    for (let k = 0; k + 1 < xs.length; k += 2) {
-      const w0 = Math.max(lo, xs[k]), w1 = Math.min(hi, xs[k + 1]);
-      if (w1 - w0 < 0.01) continue;
-      const pt = (w: number): [number, number] => (ax === 0 ? [c, w] : [w, c]);
-      const steps = Math.max(1, Math.ceil((w1 - w0) / 1));
-      for (let q = 0; q < steps; q++) {
-        const [a0, s0] = pt(w0 + ((w1 - w0) * q) / steps), [a1, s1] = pt(w0 + ((w1 - w0) * (q + 1)) / steps);
-        const y0 = T(a0, s0), y1 = T(a1, s1);
-        quad(walls, at(a0, s0, groundY(a0, s0) - BURY), at(a1, s1, groundY(a1, s1) - BURY), at(a1, s1, y1), at(a0, s0, y0), nrm, w0 + ((w1 - w0) * q) / steps, w0 + ((w1 - w0) * (q + 1)) / steps);
-      }
-    }
-  }
+      // the front: a palace's or a palazzo's floors and windows; over a lower wing or a neighbour, only above its roof
+      if (!kind || !fronts || len < 4) return;
+      const foot = groundY((a0 + a1) / 2, (s0 + s1) / 2);
+      const blank = r.b == null ? -Infinity : E + r.b + 1.1;
+      fronts.windows += front(kind, { a0, s0, a1, s1, na, ns, foot, free: top - cd, blank }, fronts.stone, fronts.glass);
+    });
+  });
 }
 
 /** A roof's triangle, flat-shaded, facing up, its uv in metres across the slope (u) and down it (v), so the tiles'
  *  rows run along the contours and their covers down the fall, continuous over a plane. */
-/** Where a roof triangle steeper than 60 degrees goes: it is a wall (a taller wing's flank or a court's side, as flown). */
-let STEEP: Mesh | null = null;
 function roofTri(m: Mesh, A: V3, B: V3, C: V3): void {
   const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -397,7 +245,6 @@ function roofTri(m: Mesh, A: V3, B: V3, C: V3): void {
   if (l < 1e-6) return;
   const sg = ny < 0 ? -1 / l : 1 / l;
   nx *= sg; ny *= sg; nz *= sg;
-  if (ny < 0.5 && STEEP) m = STEEP;
   const h = Math.hypot(nx, nz);
   // down the slope (horizontal), and along the contour
   const dx = h > 0.02 ? nx / h : 0, dz = h > 0.02 ? nz / h : 1, cx = -dz, cz = dx;
@@ -450,9 +297,9 @@ const TREES: { name: string; trunk: [number, number][]; crown: [number, number][
 ];
 
 export function buildContext(): Parts {
-  const walls = new Mesh(), roofs = new Mesh(), lawn = new Mesh();
+  const walls = new Mesh(), roofs = new Mesh(), terraces = new Mesh(), lawn = new Mesh();
   const fronts = { stone: new Mesh(), glass: new Mesh(), windows: 0 };
-  for (const b of MAP_MASSES) mass(b, walls, roofs, fronts);
+  for (const b of MAP_MASSES) mass(b, walls, roofs, terraces, fronts);
 
   // the gardens: 5 cm over the paving, each a hair over the last so that two the map overlaps do not lie in one plane
   MAP_GARDENS.forEach((g, n) => {
@@ -468,6 +315,7 @@ export function buildContext(): Parts {
   const parts: Parts = [
     toPart('context.wall', 'plaster', walls),
     toPart('context.roof', 'tile', roofs),
+    toPart('context.roof.terrace', 'tile', terraces),
     toPart('context.garden', 'garden', lawn, { castShadow: false }),
     toPart('context.front.stone', 'travertine', fronts.stone),
     toPart('context.front.glass', 'opening', fronts.glass, { castShadow: false }),

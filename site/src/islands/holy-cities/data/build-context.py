@@ -10,12 +10,10 @@ as points with a kind and a height. Nothing is clipped here: context.ts cuts eve
     pipeline/.venv/bin/python site/src/islands/holy-cities/data/build-context.py
 
 LIDAR (round two). When pipeline/holy_cities_lidar.py has cut the PST LiDAR to the slab (its npz under
-pipeline/terrain_cache/source/holy-cities/), every mass the LiDAR covers takes its roof from the survey: the script
-writes ../neighbours-roofs.ts, the last-return surface model in the island's y (metres above the paving round the
-obelisk) on a 1 m lattice in site coordinates, filled outward from 1.5 m inside each outline so that a wall's top
-reads the roof and never the street; context.ts draws walls up to it and the roof as that surface. Each such mass
-gets `roof: 'lidar'`, its eave and ridge as read (`eave`, `ridge`, metres above the paving), and `h` from the eave.
-Masses the LiDAR does not cover (west of along -376) keep the heights below and a hipped roof.
+pipeline/terrain_cache/source/holy-cities/), pipeline/holy_cities_neighbours.py splits every mass into wings and fits
+each a level box and a clean roof (hip, gable or flat terrace) to the survey: `wings` in context-map.ts, with each
+wing's RMS against the LiDAR printed here (WING lines). No surface of the survey is written. Masses the LiDAR does not
+cover (west of along -376) are one wing at the heights below with a hip at 30 percent.
 
 HEIGHTS (metres from the ground at the building to the top of its walls). Three kinds, named in the output:
   frame    settled in context.ts's scratch renders against Jack's frame DSC_7159 from the dome (FRAME below)
@@ -237,72 +235,16 @@ def kind_of(m):
     return "palazzo"
 
 def lidar(masses):
-    """Reads each mass's eave and ridge off the LiDAR, marks which are drawn from it, and writes neighbours-roofs.ts."""
-    import numpy as np, cv2
-    from scipy.ndimage import distance_transform_edt, median_filter
-    L = np.load(NPZ)
-    a, s, datum = L["a"], L["s"], float(L["datum"])
-    surf = np.fmin(L["dsm"], L["last"]) - datum           # the last return where a tree hangs over a roof or a court
-    ground = L["dtm"] - datum
-    ok = np.isfinite(surf)
-    filled = np.where(ok, surf, 0)
-    surf = np.where(ok, median_filter(filled, size=3), np.nan)
-    H, W = surf.shape
-    px = lambda poly: np.array([[(pa - a[0]) * 1.0, (ps - s[0]) * 1.0] for pa, ps in poly], np.float64)
-    claim = np.zeros((H, W), np.int32) - 1               # which mass's outline a cell lies in (the smallest wins)
-    deep = np.zeros((H, W), np.float32)                   # how far inside its outline a cell lies
-    order = sorted(range(len(masses)), key=lambda k: -abs(area(list(zip(masses[k]["v"][0::2], masses[k]["v"][1::2])))))
-    rows = []
-    for k in order:
-        m = masses[k]
-        V = list(zip(m["v"][0::2], m["v"][1::2]))
-        mask = np.zeros((H, W), np.uint8)
-        rings = [px([V[i] for i in r]) for r in m["rings"]]
-        cv2.fillPoly(mask, [np.round(r * 16).astype(np.int32) for r in rings], 1, lineType=cv2.LINE_8, shift=4)
-        inn = mask.astype(bool)
-        if not inn.any(): continue
-        d = distance_transform_edt(inn)
-        cover = ok[inn].mean()
-        m["kind"] = kind_of(m)
-        if cover < 0.9:
-            m["roof"] = "flat" if m["flat"] else "hip"; continue
-        claim[inn] = k
-        deep[inn] = d[inn]
-        rim = inn & (d >= INSIDE_RING) & (d < INSIDE_RING + 2)
-        core = inn & (d >= INSIDE_RING)
-        g = float(np.nanmedian(ground[inn]))
-        eave = float(np.nanpercentile(surf[rim], 25)) if rim.any() else float(np.nanmedian(surf[inn]))
-        ridge = float(np.nanpercentile(surf[core], 98)) if core.any() else eave
-        m.update(roof="lidar", src="lidar", eave=round(eave, 2), ridge=round(ridge, 2), h=round(eave - g, 1))
-        rows.append((m["id"], m["name"], eave, ridge, g))
-    # the roof surface: read from 1.5 m inside the outlines, filled outward to 2.5 m beyond them
-    valid = (claim >= 0) & (deep >= INSIDE_RING) & np.isfinite(surf)
-    _, (ii, jj) = distance_transform_edt(~valid, return_indices=True)
-    near = distance_transform_edt(claim < 0) <= 2.5
-    roof = np.where(near, surf[ii, jj], np.nan)
-    # crop to the slab
-    j0, j1 = int(SLAB["a0"] - a[0]), int(SLAB["a1"] - a[0]) + 1
-    i0, i1 = int(SLAB["s0"] - s[0]), int(SLAB["s1"] - s[0]) + 1
-    roof = roof[i0:i1, j0:j1]
-    q = np.where(np.isfinite(roof), np.clip(np.round((roof + 10) * 20), 1, 65535), 0).astype("<u2")
-    b64 = base64.b64encode(q.tobytes()).decode()
-    out = ["// The neighbours' roofs from the PST LiDAR (MASE, Lazio, 1 m, flown 2 May 2008; CC BY 4.0): the last-return surface",
-           "// in the island's y (metres above the paving round the obelisk), on a 1 m lattice in site coordinates over the slab,",
-           "// read from 1.5 m inside each outline and filled outward 2.5 m beyond it, so a wall's top reads the roof and not the",
-           "// street. WRITTEN BY data/build-context.py from pipeline/holy_cities_lidar.py's cut: change those, not this.",
-           "// Samples are uint16 little-endian, row by row from south s0 (north first), each (y + 10) * 20; 0 where none.",
-           "",
-           f"export const ROOF_GRID = {{ a0: {SLAB['a0']}, s0: {SLAB['s0']}, step: 1, w: {q.shape[1]}, h: {q.shape[0]}, datum: {datum:.2f} }} as const;",
-           f"export const ROOF_SAMPLES = '{b64}';", ""]
-    (HERE.parent / "neighbours-roofs.ts").write_text("\n".join(out))
-    print(f"neighbours-roofs.ts: {q.shape[1]} x {q.shape[0]}, {int((q > 0).sum())} samples, {len(b64) // 1024} KB; datum {datum:.2f} m")
-    for r in rows: print(f"  LIDAR {r[0]:22s} eave {r[2]:6.2f}  ridge {r[3]:6.2f}  ground {r[4]:6.2f}  {r[1][:40]}")
-    # the masses inside another's outline (the Sistine and the Paoline in the palace's): carved from the bigger's roof
+    """Each mass as wings with planar walls and clean roofs fitted to the survey (pipeline/holy_cities_neighbours.py)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("hcn", HERE.parents[4] / "pipeline" / "holy_cities_neighbours.py")
+    hcn = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hcn)
+    # the masses inside another's outline (the Sistine and the Paoline in the palace's): carved from the bigger
     for k, m in enumerate(masses):
-        m.setdefault("kind", kind_of(m)); m.setdefault("roof", "flat" if m["flat"] else "hip")
+        m["kind"] = kind_of(m); m["roof"] = "flat" if m["flat"] else "hip"
         V = list(zip(m["v"][0::2], m["v"][1::2]))
         cx, cs = sum(p[0] for p in V) / len(V), sum(p[1] for p in V) / len(V)
-        carve = []
         for o, n in enumerate(masses):
             if o == k or n is m: continue
             W2 = list(zip(n["v"][0::2], n["v"][1::2]))
@@ -310,6 +252,7 @@ def lidar(masses):
             if abs(area(outer)) < abs(area([V[i] for i in m["rings"][0]])): continue
             if inside((cx, cs), outer): masses[o].setdefault("_carve", []).append(m["id"])
     for m in masses: m["carve"] = m.pop("_carve", [])
+    hcn.build(masses, NPZ, SLAB, triangulate)
 
 def main():
     masses, left_out, notes, slivers = [], [], [], []
@@ -359,15 +302,29 @@ def main():
         else: kind, h = 0, 8.0 + 4 * hsh                      # 8 to 12 m
         trees += [round(a, 2), round(s, 2), kind, round(h, 1)]
 
-    if NPZ.exists(): lidar(masses)
-    else:
-        for m in masses: m.update(kind=kind_of(m), roof="flat" if m["flat"] else "hip", carve=[])
+    lidar(masses)
     j = lambda o: json.dumps(o, separators=(",", ":"), ensure_ascii=False)
     out = ["// What stands round St Peter's as OpenStreetMap maps it: the buildings, gardens and trees that touch the slab, copied",
            "// from data/plan.json ((c) OpenStreetMap contributors, ODbL 1.0) in site coordinates (frame.ts site(): metres along the",
            "// axis from the obelisk, east positive; metres south of it). Outlines as mapped (points on a straight run dropped),",
            "// not yet cut at the slab's edge. WRITTEN BY data/build-context.py: change that, not this. Heights and where each is",
            "// from: that script's FRAME, ASSUMED and the map's tags; context.ts's header says what they rest on.",
+           "",
+           "/** One wing: its eave (absolute y; null where the survey does not cover it: the mean ground plus h), its roof's form,",
+           " *  pitch and top over the eave, its RMS against the LiDAR (metres), its roof's facets (y = eave + y[0] + y[1] * along +",
+           " *  y[2] * south; v along, south pairs; t index triples) and its walls: e the run (along, south from, to; the wing on its",
+           " *  left seen with south up), k what the wall is, b its foot over the eave (null: the ground), y its top over the eave,",
+           " *  p the roof's section along it (t, y over the eave pairs) where the roof rises over the top (a gable, the slab's cut). */",
+           "export interface Wing {",
+           "  e: number | null;",
+           "  r: 'hip' | 'gable' | 'flat';",
+           "  pitch: number;",
+           "  top: number | null;",
+           "  rms: number | null;",
+           "  area: number;",
+           "  f: readonly { y: readonly [number, number, number]; v: readonly number[]; t: readonly number[] }[];",
+           "  w: readonly { e: readonly [number, number, number, number]; k: 'out' | 'step' | 'party' | 'cut'; b?: number; y?: number; p?: readonly number[] | null }[];",
+           "}",
            "",
            "export interface MapMass {",
            "  id: string;",
@@ -376,7 +333,7 @@ def main():
            "  h: number;",
            "  src: 'lidar' | 'frame' | 'tag' | 'assumed';",
            "  flat: boolean;",
-           "  /** the roof: the LiDAR's surface (neighbours-roofs.ts), a hip at ROOF's pitch, or flat */",
+           "  /** lidar: wings fitted to the survey; hip or flat: one wing at the assumed height */",
            "  roof: 'lidar' | 'hip' | 'flat';",
            "  /** the front context.ts gives it */",
            "  kind: 'palace' | 'palazzo' | 'church' | 'plain';",
@@ -387,6 +344,8 @@ def main():
            "  ridge?: number;",
            "  /** along, south pairs */",
            "  v: readonly number[];",
+           "  /** the wings (pipeline/holy_cities_neighbours.py): each a level box with a roof of planar facets fitted to the LiDAR */",
+           "  wings: readonly Wing[];",
            "  /** each ring as indices into v: the outline first (the building on its left, seen with south up), then the courtyards */",
            "  rings: readonly (readonly number[])[];",
            "  /** the cap as index triples into v */",
