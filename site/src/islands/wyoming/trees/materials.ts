@@ -13,8 +13,8 @@ import { ROW_SLOTS, SHADE_COLS, type Library } from './library';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
-  Fn, abs, attribute, fwidth, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, mix,
-  modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, texture, textureLoad,
+  Fn, abs, attribute, fwidth, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, min, mix,
+  modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, step, texture, textureLoad,
   transformDirection, uniform, vec2, vec3, vec4,
 } = TSL as any;
 
@@ -49,6 +49,8 @@ export interface TreeUniforms {
   sunShare: any;
   /** how dark the ground goes at a trunk's foot under a closed crown, of what the open sky gives it */
   underCrown: any;
+  /** device pixels to a metre of the trees' frame at one unit of depth (index.ts sets it each frame) */
+  pxK: any;
 }
 
 export function makeUniforms(): TreeUniforms {
@@ -59,6 +61,7 @@ export function makeUniforms(): TreeUniforms {
     sun: uniform(new THREE.Vector3(-0.545, 0.755, 0.365)),
     sunShare: uniform(new THREE.Vector3(0.75, 0.72, 0.68)),
     underCrown: uniform(0.5),
+    pxK: uniform(4000),
   };
 }
 
@@ -77,6 +80,9 @@ const record = (tex: THREE.Texture, slot: any, row0: any) => {
   return [at(0), at(1), at(2)];
 };
 const hash1 = (x: any) => fract(sin(x.mul(12.9898)).mul(43758.5453));
+const hash4 = (x: any) => fract(sin(vec4(x, x.add(17.13), x.add(31.71), x.add(59.3)).mul(12.9898)).mul(43758.5453));
+/** the narrowest a needle or a leaf is drawn, device pixels; a needle tuft's and an aspen leaf's own width, metres; a tuft's length over its width; how much wider than its twig a spray is */
+const FINE_PX = 1.6, NEEDLE_W = 0.005, LEAF_W = 0.08, NEEDLE_ASPECT = 3.5, SPRAY = 2;
 
 /**
  * The wind on a tree: one displacement over the tree's own frame, shared by foliage and wood, so nothing parts from
@@ -118,7 +124,7 @@ export function foliageMaterial(lib: Library, U: TreeUniforms): THREE.MeshLamber
   const skyI = floor(t0.w.add(0.5).div(32)), sky = skyI.div(31), deep = t0.w.sub(skyI.mul(32)).div(31);
   const kv = t2.z.add(0.5), valI = floor(kv.div(8)), kind = floor(kv).sub(valI.mul(8)), val = valI.div(127);
   const is = (k: number) => float(1).sub(abs(kind.sub(k)).clamp(0, 1));
-  const leaf = is(LEAF), dry = is(DRY), needle = is(NEEDLE).add(dry);
+  const leaf = is(LEAF), dry = is(DRY);
 
   const ny = float(1).sub(abs(t2.x)).sub(abs(t2.y)), fold = max(ny.negate(), 0);
   const crownN = normalize(vec3(t2.x.add(select(t2.x.greaterThanEqual(0), fold.negate(), fold)), ny, t2.y.add(select(t2.y.greaterThanEqual(0), fold.negate(), fold))));
@@ -134,14 +140,12 @@ export function foliageMaterial(lib: Library, U: TreeUniforms): THREE.MeshLamber
   // a blade that grows is drawn back into the crown, so the outline does not swell
   const mid = t0.xyz.add(t1.xyz.mul(0.5)).sub(crownN.mul(len.mul(lenK.sub(1)).mul(0.32)));
   const half = t1.xyz.mul(lenK.mul(0.5));
-  // A leaf is a triangle with its point at the stalk and its wide end at the tip. A twig is a lance: pointed where it
-  // leaves the branchlet and at its far end, with its one wide corner a third of the way out to one side (which side
-  // is the blade's roll), so a spray of them has no flat ends to read as arrowheads.
-  const wide = clamp(corner, 0, 1), c0 = float(1).sub(wide), c2 = clamp(corner.sub(1), 0, 1);
-  const run = mix(c0.mul(2).sub(1).add(c2.mul(0.7)), wide.mul(2).sub(1), leaf);
-  const across = mix(c2.mul(2), corner.sub(1.5).mul(2).mul(wide), leaf);
-  const tipward = mix(run.mul(0.5).add(0.5), wide, leaf);
-  const local = mid.add(half.mul(run).add(side.mul(across).mul(t1.w).mul(widK)).mul(shown));
+  // Every blade is a triangle with its point where it leaves its twig (or stalk), widening to its far end. An aspen's
+  // is a leaf. A conifer's is the card a spray of needles is cut from (below), so it is drawn SPRAY times wider than
+  // the twig: the cutting leaves a kite of raked needles inside it and none of the triangle's own outline.
+  const wide = clamp(corner, 0, 1), run = wide.mul(2).sub(1), across = corner.sub(1.5).mul(2).mul(wide), tipward = wide;
+  const halfW = t1.w.mul(widK).mul(mix(float(SPRAY), float(1), leaf));
+  const local = mid.add(half.mul(run).add(side.mul(across).mul(halfW)).mul(shown));
 
   const cy = cos(iPos.w), sy = sin(iPos.w);
   const still = yawed(local.mul(iLod.w), cy, sy).add(iPos.xyz);
@@ -149,7 +153,7 @@ export function foliageMaterial(lib: Library, U: TreeUniforms): THREE.MeshLamber
   const bladeN = yawed(normalize(cross(dir, side)), cy, sy);
   // an aspen leaf quakes on its stalk: its wide end swings across its own face; a twig's point barely trembles
   const tremble = sin(U.time.mul(hash1(slot.add(iPos.x)).mul(7).add(9)).add(hash1(slot.mul(1.7).add(iPos.z)).mul(6.2832)));
-  const free = mix(c0, wide, leaf);
+  const free = wide;
   // (a far blade stands for many and does not tremble as one: the tremble is of the blade's own length and dies with thinning)
   const flutter = bladeN.mul(tremble).mul(free).mul(len).mul(U.wind.z).mul(mix(0.006, 0.11, leaf)).mul(U.sway).div(grow.mul(grow));
   m.positionNode = still.add(swayOffset(U)(anchor, iPos.xyz, iTint.w, mix(float(1), float(1.5), leaf))).add(flutter);
@@ -178,15 +182,120 @@ export function foliageMaterial(lib: Library, U: TreeUniforms): THREE.MeshLamber
   // (an aspen's leaves pass light: the inside of its crown is green, not dark)
   const sunReach = max(float(1).sub(deep.mul(mix(0.8, 0.55, leaf))).mul(mix(mix(0.5, 0.7, leaf), 1, near)).mul(mix(float(1), smoothstep(0.08, 0.7, hfrac), crowd.mul(0.8))), mix(0.17, 0.3, leaf));
   const skyReach = mix(0.52, 1, sky).mul(mix(0.72, 1, near)).mul(mix(float(1), mix(0.5, 1, hfrac), crowd));
-  // a twig large enough on screen shows its needles: ranks raked forward off a darker stem, light and dark by turns
-  // about the twig's own mean (so nothing changes as they fall under a pixel and are let go)
-  const lie = vec3(c2, tipward, needle).toVarying('vTreeLie');
-  const x = lie.x.div(max(float(1).sub(abs(lie.y.sub(0.35))).mul(1.5), 1e-3)).clamp(0, 1);
-  const phase = lie.y.mul(13).add(x.mul(2.4));
-  const seen = float(1).sub(smoothstep(0.22, 0.5, fwidth(phase))).mul(lie.z);
-  const comb = mix(float(1), mix(0.74, 1.24, smoothstep(0.3, 0.7, abs(fract(phase).sub(0.5)).mul(2))).mul(mix(0.7, 1.04, smoothstep(0.06, 0.22, x))), seen);
-  m.colorNode = albedo.mul(sunReach).toVarying('vTreeColour').mul(comb);
+  // No blade is drawn as a plain triangle once it is larger than a needle tuft (a leaf): the pixel shader cuts the
+  // card into a fan of slivers from its point, `fan` across by `rows` along, a sliver to a cell, each FINE_PX wide
+  // on screen or a tuft's own width where that is wider. No two are alike: each has its own foot, length (it may lie
+  // over the row above), lean, curl and width, and a pixel asks the six that can reach it (the sage's leaves, the
+  // same way). A conifer's cells stop short at the fan's sides, so the spray is a ragged kite. Edges are a ramp a
+  // pixel wide, which alpha to coverage turns into covered samples.
+  const lie = vec2(across, wide).toVarying('vTreeLie');
+  const fine = float(FINE_PX).mul(mix(max(modelViewMatrix.mul(vec4(anchor, 1)).z.negate(), 0.1), float(1), cameraProjectionMatrix.element(3).element(3))).div(U.pxK).div(iLod.w);
+  const unitW = max(mix(float(NEEDLE_W), float(LEAF_W), leaf), fine);
+  const cutV = vec4(
+    max(floor(halfW.mul(2).div(unitW).add(0.5)), 1),
+    max(floor(len.mul(lenK).div(unitW.mul(mix(float(NEEDLE_ASPECT), float(1.15), leaf))).add(0.5)), 1),
+    hash1(slot.mul(0.731).add(iPos.x.mul(3.1)).add(iPos.z)), leaf).toVarying('vTreeCut');
+  const fan = floor(cutV.x.add(0.5)), rows = floor(cutV.y.add(0.5)), card = cutV.z, lf = cutV.w;
+  const cut = clamp(fan.add(rows).sub(2), 0, 1), cutL = clamp(rows.sub(1), 0, 1);
+  const u01 = clamp(lie.x.div(max(lie.y, 1e-4)).mul(0.5).add(0.5), 0, 0.9999);
+  const pxU = fwidth(u01), pxL = fwidth(lie.y).mul(rows);
+  const along0 = lie.y.mul(rows).add(hash1(card.mul(17.3)).sub(0.5).mul(cutL)), row0 = floor(along0);
+  const sliver = (dr: number, dc: number) => {
+    const r = row0.add(dr), y = along0.sub(r);
+    const fr = max(floor(fan.mul(r.add(1)).div(rows).add(0.5)), 1);
+    const shift = hash1(r.mul(3.7).add(card.mul(29.1))).mul(cutL);
+    const x = u01.mul(fr).add(shift), c = floor(x).add(dc);
+    const h = hash4(c.mul(2.11).add(r.mul(5.3)).add(card.mul(91.7)));
+    const t = y.sub(h.w.mul(0.35).mul(cutL)).div(mix(mix(0.85, 1, h.x), mix(0.75, 1.5, h.x), cutL));
+    const lean = h.z.sub(0.5).mul(2.2), curl = fract(h.y.mul(7.3)).sub(0.5);
+    const off = x.sub(c.add(0.5).add(h.y.sub(0.5).mul(0.5)).add(lean.mul(t)).add(curl.mul(t).mul(t)));
+    // a needle tuft is a lance, a leaf is round; (below zero outside its length, so nothing is left of it there)
+    const shape = mix(min(t.mul(5).add(0.35), float(1).sub(t).mul(3)), min(t.mul(float(1).sub(t)).mul(6.4), 1), lf);
+    const uc = c.add(0.5).sub(shift).div(fr).mul(2).sub(1);
+    const alive = step(r.add(0.5).div(rows), float(1.08).sub(pow(abs(uc), 1.5).mul(0.8).mul(float(1).sub(lf))).add(h.z.sub(0.5).mul(0.25)));
+    const halfS = fract(h.x.mul(5.7)).mul(0.5).add(0.7).mul(mix(0.8, 0.92, lf)).mul(0.5).mul(shape);
+    const alpha = clamp(halfS.sub(abs(off)).div(max(pxU.mul(fr), 1e-4)).add(0.5), 0, 1).mul(clamp(t.div(max(pxL, 1e-4)).add(0.5), 0, 1)).mul(alive);
+    return { alpha, own: h.w };
+  };
+  let { alpha: cover, own } = sliver(0, 0);
+  for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [-1, -1], [-1, 1]]) {
+    const k = sliver(dr, dc);
+    own = select(k.alpha.greaterThan(cover), k.own, own); cover = max(cover, k.alpha);
+  }
+  m.opacityNode = mix(float(1), cover, cut);
+  m.alphaTest = 0.01;
+  m.alphaToCoverage = true;
+  // each sliver has its own lightness, and a spray is darker at its stem than at its tips
+  const tone = mix(float(1), own.mul(0.6).add(0.7), cut).mul(mix(0.82, 1.08, lie.y));
+  m.colorNode = albedo.mul(sunReach).toVarying('vTreeColour').mul(tone);
   m.aoNode = skyReach.div(sunReach).toVarying('vTreeSky');
+  return m;
+}
+
+/**
+ * The far form: what a tree is where its blades are too few to carry it (index.ts draws it under 400 kept blades,
+ * and alone below FAR_LO pixels to the metre). Three alpha-cut triangles: two upright and crossed (a conifer's a
+ * spire of drooping tiers with ragged ends, point up; an aspen's a crown of bunches on a pale stem, point down) and
+ * one level at the crown's skirt (the crown from above). Geometry `position` = (card 0|1|2, corner 0|1|2, 0).
+ * Instance attributes: iPos (the foot, yaw), iShape (height, radius, the share of the height below the crown, 1 for
+ * an aspen), iTint (as the foliage's, but its last: 0..1 as the tree's own blades come in over it, when it is their dark inside).
+ */
+export function spireMaterial(U: TreeUniforms): THREE.MeshLambertNodeMaterial {
+  const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
+  const card = positionGeometry.x, corner = positionGeometry.y;
+  const iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iTint = attribute('iTint', 'vec4');
+  const tall = iShape.x, R = iShape.y, base = iShape.z, aspen = iShape.w;
+  const level = clamp(card.sub(1), 0, 1), wide = clamp(corner, 0, 1), sgn = corner.sub(1.5).mul(2).mul(wide);
+  const xU = sgn.mul(mix(1.3, 1.8, aspen)), yU = mix(float(1.04).mul(float(1).sub(wide)), wide.mul(1.04), aspen);
+  const ang = corner.mul(2.0944), xL = cos(ang).mul(2.3), zL = sin(ang).mul(2.3);
+  const yL = base.add(float(1).sub(base).mul(mix(0.1, 0.55, aspen)));
+  const turn = iPos.w.add(card.mul(1.5708)), ct = cos(turn), st = sin(turn);
+  const p = yawed(vec3(mix(xU, xL, level).mul(R), mix(yU, yL, level).mul(tall), level.mul(zL).mul(R)), ct, st).add(iPos.xyz);
+  m.positionNode = p.add(swayOffset(U)(p, iPos.xyz, tall, float(1)));
+  const out = yawed(vec3(mix(sgn, xL.mul(0.4), level), 0, level.mul(zL).mul(0.4)), ct, st);
+  const n = normalize(out.mul(0.75).add(vec3(0, mix(0.5, 1, level), 0)).add(towardsEye(p).mul(0.35)).add(U.sun.mul(0.25)));
+  m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vSpireN'));
+
+  const q = vec3(mix(xU, xL, level), mix(yU, zL, level), level).toVarying('vSpireAt');
+  const k = vec4(base, aspen, tall, fract(iPos.x.mul(0.37).add(iPos.z.mul(0.73)))).toVarying('vSpireOf');
+  const rad = R.toVarying('vSpireR');
+  const x = q.x, ax = abs(x), kb = k.x, seed = k.w, crown = max(float(1).sub(kb), 0.05);
+  // a conifer side on: tiers that droop outward, each bough its own length, its end in two or three teeth
+  const yy = q.y.sub(kb).div(crown);
+  const prof = pow(clamp(float(1).sub(yy), 0, 1), 0.8).mul(smoothstep(-0.04, 0.04, yy));
+  const b = yy.mul(max(k.z.mul(crown).mul(1.5), 4)).add(ax.mul(2.2)).add(seed.mul(7)).add(sin(yy.mul(9).add(seed.mul(40))).mul(0.5));
+  const band = floor(b), f = b.sub(band), fw = fwidth(b), far = smoothstep(0.35, 0.9, fw), sideOf = step(0, x);
+  const hb = hash1(band.mul(3.1).add(sideOf.mul(1.7)).add(seed.mul(57)));
+  const tooth = hash1(band.mul(5.3).add(floor(f.mul(3)).mul(2.9)).add(sideOf.mul(11)).add(seed.mul(13)));
+  // (where the tiers are under a pixel they are let go for their mean)
+  const reach = prof.mul(mix(hb.mul(0.4).add(0.6).mul(tooth.mul(0.3).add(0.7)), float(0.68), far));
+  const out01 = ax.div(max(reach, 1e-3)), th = mix(float(1), float(0.5), smoothstep(0.35, 1, out01));
+  const tiers = mix(clamp(f.div(max(fw, 1e-4)).add(0.5), 0, 1).mul(clamp(th.sub(f).div(max(fw, 1e-4)).add(0.5), 0, 1)), th, far);
+  const pxX = max(fwidth(x), 1e-4);
+  const aCon = clamp(reach.sub(ax).div(pxX).add(0.5), 0, 1).mul(tiers);
+  const lightCon = mix(mix(0.6, 1.12, clamp(f.div(th), 0, 1)), float(0.86), far).mul(mix(0.72, 1, clamp(out01, 0, 1)));
+  // an aspen side on: bunches of leaves about the crown's middle, sky between the outer ones, a pale stem under it
+  const cyc = kb.add(crown.mul(0.52)), e = vec2(x, q.y.sub(cyc).div(crown.mul(0.5))), rr = length(e);
+  const lump = (v: any, grid: number) => hash4(floor(v.x.mul(grid).add(seed.mul(9))).mul(7.1).add(floor(v.y.mul(grid).add(seed.mul(5))).mul(13.7)).add(seed.mul(31)));
+  const bunch = lump(e, 3.1);
+  const aLeaf = clamp(bunch.x.mul(0.34).add(0.7).sub(rr).div(max(fwidth(rr), 1e-4)).add(0.5), 0, 1).mul(step(bunch.y, mix(1.0, 0.8, smoothstep(0.35, 0.9, rr))));
+  const stem = clamp(float(0.09).div(max(rad, 0.05)).sub(ax).div(pxX).add(0.5), 0, 1).mul(step(q.y, cyc)).mul(step(0, q.y)).mul(float(1).sub(aLeaf));
+  // either from above
+  const rl = length(q.xy), star = lump(q.xy, 2.7);
+  const aTop = clamp(star.x.mul(0.3).add(0.72).sub(rl).div(max(fwidth(rl), 1e-4)).add(0.5), 0, 1);
+  const isLevel = step(0.5, q.z), isAspen = step(0.5, k.y);
+  m.opacityNode = mix(mix(aCon, max(aLeaf, stem), isAspen), aTop, isLevel);
+  m.alphaTest = 0.01;
+  m.alphaToCoverage = true;
+
+  const hue = iTint.x, lean = vec3(hue.mul(0.07).add(1), 1, hue.mul(-0.2).add(1));
+  const albedo = mix(mix(c3(PALETTE.needleIn), c3(PALETTE.needleOut), 0.4), mix(c3(PALETTE.leafFoot), c3(PALETTE.leafTip), 0.5), aspen).mul(iTint.y.mul(0.1).add(1)).mul(lean);
+  const hf = mix(yU, yL, level).clamp(0, 1), crowd = iTint.z;
+  const sunReach = max(float(0.5).mul(mix(float(1), smoothstep(0.08, 0.7, hf), crowd.mul(0.8))), 0.17);
+  const skyReach = float(0.74).mul(mix(float(1), mix(0.5, 1, hf), crowd));
+  const light = mix(mix(lightCon, mix(0.8, 1.1, bunch.z), isAspen), mix(0.75, 1.1, clamp(rl, 0, 1)).mul(mix(0.85, 1.1, star.z)), isLevel);
+  m.colorNode = mix(albedo.mul(sunReach).mul(mix(float(1), float(0.5), iTint.w)).toVarying('vSpireColour').mul(light), c3(PALETTE.paleLight).mul(0.45), stem.mul(isAspen).mul(float(1).sub(isLevel)));
+  m.aoNode = skyReach.div(sunReach).toVarying('vSpireSky');
   return m;
 }
 
@@ -267,7 +376,9 @@ export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number): THRE
   const cover = texture(lib.shadows, vec2(tx.add(clamp(uv.x, padU, 1 - padU)).div(SHADE_COLS), ty.add(clamp(uv.y, padV, 1 - padV)).div(lib.shadeRows))).r;
   const lit = float(1).sub(cover.mul(0.86));
   const open = float(1).sub(float(1).sub(U.underCrown).mul(float(1).sub(smoothstep(crownR.mul(0.25), crownR.mul(1.1), length(from)))));
-  m.colorNode = U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open));
+  // (iPos.w: 1 for a tree alone, less in a stand, where five and six shades lie over one another: each is weakened
+  // so that together they come to about one tree's shade, since the light can only be stopped once)
+  m.colorNode = pow(U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open)), vec3(iPos.w.toVarying('vTShadeW')));
   m.opacityNode = float(1);
   return m;
 }

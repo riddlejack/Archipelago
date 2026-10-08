@@ -20,7 +20,7 @@ import * as THREE from 'three/webgpu';
 import { CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P_SCALE, P_TALL, P_TREE, P_UP, P_VAL, P_YAW, type Cell, type Placement } from './field';
 import { MAX_BLADES, MAX_WOOD } from './grow';
 import { buildLibrary, type Library } from './library';
-import { foliageMaterial, makeUniforms, shadeMaterial, woodMaterial, type TreeUniforms } from './materials';
+import { foliageMaterial, makeUniforms, shadeMaterial, spireMaterial, woodMaterial, type TreeUniforms } from './materials';
 
 export type { Placement } from './field';
 export type { TreeUniforms } from './materials';
@@ -29,8 +29,10 @@ export { PALETTE } from './materials';
 /** device pixels per metre at which a tree keeps every blade (a twig is then about 20 px long) */
 export const FULL = 130;
 /** below this many device pixels per metre a tree is not drawn (a 15 m tree is then 24 px tall) */
-export const TREE_CUT = 1.6;
-const FEWEST = 24, POWER = 1.6;
+export const TREE_CUT = 0.6;
+/** below this many device pixels per metre a tree is its far form alone (materials.ts, spireMaterial); under SPIRE_UNDER kept blades it has both */
+export const FAR_LO = 6;
+const FEWEST = 24, SPIRE_UNDER = 400, K_MOST = 1.2;
 
 export interface TreesOptions {
   /** ground height, metres up, at (east, north) */
@@ -199,8 +201,15 @@ export function createTrees(o: TreesOptions): Trees {
     shadeBase.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1));
   }
 
+  const spireBase = new THREE.BufferGeometry();
+  {
+    const p = new Float32Array(27);
+    for (let i = 0; i < 9; i++) { p[i * 3] = Math.floor(i / 3); p[i * 3 + 1] = i % 3; }
+    spireBase.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  }
+
   const leafSizes = tierSizes(FEWEST, MAX_BLADES, Math.SQRT2), woodSizes = tierSizes(8, MAX_WOOD, 1.6);
-  let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null;
+  let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null, spire: Batch | null = null;
   const materials: THREE.Material[] = [];
   let viewportPx = 0;
   const size = new THREE.Vector2();
@@ -221,6 +230,11 @@ export function createTrees(o: TreesOptions): Trees {
       b.mesh.onBeforeRender = probe;
       object.add(b.mesh);
     }
+    const far = spireMaterial(U);
+    materials.push(far);
+    spire = new Batch(spireBase, 9, far, ['iPos', 'iShape', 'iTint'], 256);
+    spire.mesh.onBeforeRender = probe;
+    object.add(spire.mesh);
     if (o.groundShade !== false) {
       shade = new Batch(shadeBase, 18, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -9; // before any other transparent thing but the sage's shade: it darkens the ground and nothing else
@@ -233,7 +247,7 @@ export function createTrees(o: TreesOptions): Trees {
   const planes = new Float32Array(16);
   const corner = new THREE.Vector4();
   let lastKey = '';
-  let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024);
+  let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024), rel = new Float32Array(1024);
   const stat: TreesStats = { ready: false, trees: 0, triangles: { foliage: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null };
 
   const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
@@ -254,6 +268,7 @@ export function createTrees(o: TreesOptions): Trees {
 
     const worldScale = Math.hypot(object.matrixWorld.elements[0], object.matrixWorld.elements[1], object.matrixWorld.elements[2]);
     const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * debug.detail;
+    U.pxK.value = pxK;
     const ortho = camera.projectionMatrix.elements[15] === 1;
     for (let k = 0; k < 4; k++) {
       const s = k & 1 ? -1 : 1, r = k >> 1;
@@ -280,7 +295,7 @@ export function createTrees(o: TreesOptions): Trees {
     const visibleAtAll = ortho ? pxK >= TREE_CUT : true;
 
     // ---- which trees, and how large each is on screen
-    let n = 0, cells = 0, pending = 0;
+    let n = 0, cells = 0, pending = 0, sMost = 0;
     vCell = [];
     const take = (cell: Cell) => {
       const P = cell.trees;
@@ -296,11 +311,14 @@ export function createTrees(o: TreesOptions): Trees {
         if (s < TREE_CUT) continue;
         if (n === vS.length) {
           const grown = <T extends Float32Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
-          vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all);
+          vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all); rel = grown(rel);
         }
         vCell.push(cell); vOff[n] = q; vS[n] = s;
         const count = L.trees[P[q + P_TREE]].bladeCount;
-        all[n] = count; want[n] = count * Math.pow((s * P[q + P_SCALE]) / FULL, POWER);
+        // a kept blade keeps its size in pixels: the count falls with the square of the tree's size on screen
+        const se = s * P[q + P_SCALE], f = Math.min(1, se / FULL);
+        all[n] = count; want[n] = count * f * f; rel[n] = se;
+        if (se > sMost) sMost = se;
         n++;
       }
     };
@@ -369,40 +387,65 @@ export function createTrees(o: TreesOptions): Trees {
           H[hq + 3] = (o.heightAt(cE + awayN * half, cN - awayE * half) - o.heightAt(cE - awayN * half, cN + awayE * half)) / (2 * half);
         }
         const w = shade.next(), d = shade.data;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP] + 0.04; d[w + 2] = -P[q + P_N]; d[w + 3] = 0;
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP] + 0.04; d[w + 2] = -P[q + P_N]; d[w + 3] = 1 / (1 + 5 * P[q + P_CROWD]);
         d[w + 4] = p.tile; d[w + 5] = half; d[w + 6] = long; d[w + 7] = P[q + P_RADIUS];
         d[w + 8] = H[hq]; d[w + 9] = H[hq + 1]; d[w + 10] = H[hq + 2]; d[w + 11] = H[hq + 3];
         shadeTris += 6;
       }
     }
-    // one factor g on every count brings the view within budget; the trees that stand largest keep every blade
-    const left = Math.max(60_000, budget - woodTris - shadeTris);
-    const total = (g: number): number => { let s = 0; for (let i = 0; i < n; i++) s += leafSizes[tierOf(leafSizes, Math.max(FEWEST, Math.min(all[i], want[i] * g)))]; return s; };
-    let g = 1;
-    if (total(1) > left) {
-      let lo = 1e-4, hi = 1;
-      for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (total(mid) <= left) lo = mid; else hi = mid; }
-      g = lo;
+    // The budget is met from the middle and far distance: a tree's count is cut by (its size on screen over the
+    // largest tree's) to a power k, found for the view, so the trees that stand nearest keep what their size asks
+    // and the cut grows with distance (a far tree's cards are larger in pixels, cut into as many needles, and under
+    // SPIRE_UNDER of them its far form stands inside them). Only if k = K_MOST is not enough is there one factor g
+    // on every count as well.
+    if (spire) spire.count = 0;
+    const left = Math.max(60_000, budget - woodTris - shadeTris - n * 3);
+    const sTop = Math.max(1, Math.min(FULL, sMost));
+    const kept = (i: number, k: number, g: number): number => rel[i] < FAR_LO ? 0 : Math.max(FEWEST, Math.min(all[i], want[i] * g * Math.pow(Math.min(1, rel[i] / sTop), k)));
+    const total = (k: number, g: number): number => { let s = 0; for (let i = 0; i < n; i++) { const c = kept(i, k, g); if (c) s += leafSizes[tierOf(leafSizes, c)]; } return s; };
+    let g = 1, cutK = 0;
+    if (total(0, 1) > left) {
+      if (total(K_MOST, 1) > left) {
+        cutK = K_MOST;
+        let lo = 1e-4, hi = 1;
+        for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (total(cutK, mid) <= left) lo = mid; else hi = mid; }
+        g = lo;
+      } else {
+        let lo = 0, hi = K_MOST;
+        for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (total(mid, 1) <= left) hi = mid; else lo = mid; }
+        cutK = hi;
+      }
     }
     let leafTris = 0;
     for (let i = 0; i < n; i++) {
       const P = vCell[i].trees, q = vOff[i], s = vS[i];
       const p = L.trees[P[q + P_TREE]];
-      const keep = Math.max(FEWEST, Math.min(all[i], want[i] * g));
-      const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.next(), d = b.data;
-      // near the cut a tree sinks away rather than vanishing
-      const fade = Math.min(1, Math.max(0, (s / TREE_CUT - 1) / 0.25));
-      const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
-      d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
-      // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
-      d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = Math.sqrt(all[i] / (keep * 0.925)); d[w + 7] = scale;
-      d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
-      leafTris += leafSizes[tier];
+      const keep = kept(i, cutK, g);
+      if (keep) {
+        const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.next(), d = b.data;
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+        // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
+        d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = Math.sqrt(all[i] / (keep * 0.925)); d[w + 7] = P[q + P_SCALE];
+        d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
+        leafTris += leafSizes[tier];
+      }
+      if (spire && keep < SPIRE_UNDER) {
+        // the far form: whole where there are no blades or few, drawn in as they come; near the cut it sinks away
+        const u = Math.min(1, Math.max(0, (keep - 120) / (SPIRE_UNDER - 120))), fade = Math.min(1, Math.max(0, (s / TREE_CUT - 1) / 0.25));
+        const sink = 0.25 + 0.75 * fade * fade * (3 - 2 * fade), aspen = p.params.kind === 'aspen';
+        const w = spire.next(), d = spire.data;
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+        d[w + 4] = P[q + P_TALL] * sink; d[w + 5] = (aspen ? p.params.reach : p.radius * 0.9) * P[q + P_SCALE] * sink * (1 - u * u * (3 - 2 * u));
+        d[w + 6] = p.params.base * (aspen ? 1 : 0.85); d[w + 7] = aspen ? 1 : 0;
+        d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = u;
+        leafTris += 3;
+      }
     }
     let draws = 0;
     for (const b of leaves) { b.done(); if (b.count) draws++; }
     for (const b of wood) { b.done(); if (b.count) draws++; }
     if (shade) { shade.done(); if (shade.count) draws++; }
+    if (spire) { spire.done(); if (spire.count) draws++; }
     stat.trees = n; stat.g = g; stat.cells = cells; stat.pending = pending; stat.draws = draws;
     stat.triangles = { foliage: leafTris, wood: woodTris, shade: shadeTris, total: leafTris + woodTris + shadeTris };
     stat.updateMs = performance.now() - t0;
@@ -432,9 +475,9 @@ export function createTrees(o: TreesOptions): Trees {
     },
     dispose() {
       disposed = true;
-      for (const b of [...leaves, ...wood, ...(shade ? [shade] : [])]) { object.remove(b.mesh); b.dispose(); }
+      for (const b of [...leaves, ...wood, ...(shade ? [shade] : []), ...(spire ? [spire] : [])]) { object.remove(b.mesh); b.dispose(); }
       for (const m of materials) m.dispose();
-      leafBase.dispose(); woodBase.dispose(); shadeBase.dispose();
+      leafBase.dispose(); woodBase.dispose(); shadeBase.dispose(); spireBase.dispose();
       lib?.dispose();
     },
   };

@@ -23,7 +23,7 @@
 //   ?sage=a|b|0                       the sage's look (a: the closed flat, the default; b: the open brush), or none.
 //                                     The true cut only: with ?cut=diorama the sage is left out (its plants are true
 //                                     size and the diorama's ground is not), and the ground paints its stand instead
-//   ?trees=1|0                        the trees (trees/) round the hill where he stood (off unless asked: see TREES_ON). The true cut only.
+//   ?trees=1|0                        the trees (trees/) round the hill where he stood (on unless ?trees=0: see TREES_ON). The true cut only.
 //                                     &treeReach=<m> how far from the hill (1800), &treeTris= their triangle budget (900000)
 //   ?near=0                           the ground without the near earth (earth.ts)
 //   ?crest=<m>|0                      half-width of the open crest drawn where he stood (default 24; 0: the map's forest)
@@ -70,7 +70,7 @@ const GATE_UTC = GATE_FALLBACK.utc as string;
  * frame from the hill holds some 10,000 trees, the module's triangle budget is spent on their 24-blade floor, and the
  * near ones come out a tenth of their blades drawn three times the size (coarse triangles), below the bar.
  */
-const TREES_ON = false;
+const TREES_ON = true;
 
 export interface WyomingWorld {
   cut: Cut;
