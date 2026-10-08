@@ -104,7 +104,7 @@ function nearestAt(x: number, z: number): number {
   let beyond = NEAREST.beyond;
   if (x > bx0 && x < bx1 && z < face) {
     const depth = face - z;
-    beyond += 0.6 * depth * (1 - smooth01((depth - 60) / 40));
+    beyond += depth * (1 - smooth01((depth - 70) / 40));
   }
   return NEAREST.square + (beyond - NEAREST.square) * smooth01(out / NEAREST.band);
 }
