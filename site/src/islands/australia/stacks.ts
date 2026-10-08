@@ -32,7 +32,7 @@ import * as heath from './heath';
 import surveyLookout from './lookout/stacks.json';
 import surveyNear from './near/stacks.json';
 import { photoCamera } from './stacks/camera';
-import { addPiece } from './stacks/blocks';
+import { inOutline, scatterBlocks } from './stacks/blocks';
 import { blobSurvey, loftStack, seedOf, type Arrays, type Band, type LoftResult, type StackInput, type Surveyed } from './stacks/loft';
 import { groundBounce, loadRockTextures, rockMaterial, surfAlbedo } from './stacks/material';
 import photo from './stacks/photo.json';
@@ -63,19 +63,6 @@ export const colliders: CameraCollider[] = [];
 /** What the build measured (window.__stacks on lab pages): the fit's misses, sizes, the time it took. */
 export const report: { stacks: Omit<LoftResult, 'green' | 'foot'>[]; ms: number; leftovers: number[][] } = { stacks: [], ms: 0, leftovers: [] };
 
-/** A point inside a closed outline of (x, z) pairs. */
-function inFoot(poly: number[], x: number, z: number): boolean {
-  let c = false;
-  for (let i = 0, n = poly.length / 2, j = n - 1; i < n; j = i++) {
-    const xi = poly[2 * i];
-    const zi = poly[2 * i + 1];
-    const xj = poly[2 * j];
-    const zj = poly[2 * j + 1];
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-  }
-  return c;
-}
-
 /**
  * Rock the bake left standing out of the water near a stack that no stack's mesh covers (a sliver beside A, a knob of
  * a skirt): ground over `thr` metres within `r` of (x, z), in pieces that do not reach the window's edge (so not the
@@ -95,7 +82,7 @@ function leftovers(ctx: IslandContext, x0: number, z0: number, r: number, feet: 
       if (Math.abs(x) > W || Math.abs(z) > D) continue;
       const h = ctx.heightAt(x, z);
       g[j * n + i] = h;
-      if (h > thr && !feet.some((f) => inFoot(f, x, z))) keep[j * n + i] = 1;
+      if (h > thr && !feet.some((f) => inOutline(f, x, z))) keep[j * n + i] = 1;
     }
   }
   const seen = new Uint8Array(n * n);
@@ -151,39 +138,8 @@ export async function build(ctx: IslandContext): Promise<void> {
   const a: Arrays = { pos: [], nor: [], tint: [], shade: [], mark: [], index: [] };
   const green: number[] = [];
   const feet: number[][] = [];
-  /**
-   * Broken blocks over a foot's ground: on a jittered grid `spacing` apart inside the foot's outline, wherever the
-   * bake's ground stands over `above`, each set into it so it stands `rise` metres proud of it (fallen blocks; for a
-   * hugged rock, its surface broken into blocks).
-   */
-  const scatter = (key: string, foot: number[], spacing: number, size: [number, number], rise: [number, number], above: number, within?: (x: number, z: number) => boolean): void => {
-    let x0 = Infinity;
-    let x1 = -Infinity;
-    let z0 = Infinity;
-    let z1 = -Infinity;
-    for (let i = 0; i < foot.length; i += 2) {
-      x0 = Math.min(x0, foot[i]); x1 = Math.max(x1, foot[i]);
-      z0 = Math.min(z0, foot[i + 1]); z1 = Math.max(z1, foot[i + 1]);
-    }
-    const s0 = seedOf(key);
-    const rnd = (i: number, k: number): number => ((Math.sin(s0 * 0.137 + i * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
-    let i = 0;
-    for (let z = z0; z <= z1; z += spacing) {
-      for (let x = x0; x <= x1; x += spacing, i++) {
-        const px = x + (rnd(i, 1) - 0.5) * spacing * 0.9;
-        const pz = z + (rnd(i, 2) - 0.5) * spacing * 0.9;
-        if (!inFoot(foot, px, pz) || (within && !within(px, pz))) continue;
-        const g = ctx.heightAt(px, pz);
-        if (g < above) continue;
-        const hw = size[0] + (size[1] - size[0]) * rnd(i, 3);
-        const hh = (rise[0] + (rise[1] - rise[0]) * rnd(i, 4)) / 2 + 0.25;
-        const ang = rnd(i, 5) * Math.PI * 2;
-        const ax: [number, number] = [Math.cos(ang), Math.sin(ang)];
-        const az: [number, number] = [-ax[1], ax[0]];
-        addPiece(ctx, { x: px, z: pz, base: g - 0.5, hw, hh, hd: hw * (0.55 + 0.4 * rnd(i, 6)), ax, az, yaw: 0, roll: (rnd(i, 7) - 0.5) * 0.7, bedTilt: (rnd(i, 8) - 0.5) * 0.8, cuts: 2 + Math.floor(rnd(i, 9) * 3), round: 0.15, seed: s0 + i * 31 }, a);
-      }
-    }
-  };
+  // ?stacks=flat: his four stacks alone, in one flat colour (the rest is left out so it cannot touch their outlines)
+  const flat = ctx.query.get('stacks') === 'flat';
   const add = (inp: StackInput, fit: boolean): void => {
     const r = loftStack(ctx, fit ? cam : null, inp, sun, a);
     const { green: g, foot, ...rest } = r;
@@ -192,24 +148,26 @@ export async function build(ctx: IslandContext): Promise<void> {
     for (const v of g) green.push(v);
     const b = r.box;
     colliders.push({ box: [b[0] - 1.5, b[1], b[2] - 1.5, b[3] + 1.5, b[4] + 1.5, b[5] + 1.5] });
-    if (inp.hug) scatter(inp.name, foot, 1.9, [0.55, 1.3], [0.5, 1.4], 0.25);
+    if (flat) return;
+    if (inp.hug) scatterBlocks(ctx, seedOf(inp.name), foot, 1.9, [0.55, 1.3], [0.5, 1.4], 0.25, a);
     // blocks fallen from the stack, on its foot's skin in the swash
-    else scatter(inp.name + ' fallen', foot, 3.2, [0.4, 1.2], [0.4, 1.3], 0.1, (x, z) => ctx.heightAt(x, z) < 1.2);
+    else scatterBlocks(ctx, seedOf(inp.name + ' fallen'), foot, 3.2, [0.4, 1.2], [0.4, 1.3], 0.1, a, (x, z) => ctx.heightAt(x, z) < 1.2);
   };
   for (const s of survey.stacks) {
     const p = BY_KEY.get(s.key);
     // (the foot's skin covers what the bake has standing out of the still water round each foot)
+    if (flat && !p) continue;
     if (p) add({ name: p.letter, s, bearings: survey.bearings, top: p.top_m - datum, photo: p, bands: p.bands, fitFrom: 2.0, stopAt: 0.05 }, true);
-    else if (ANNEXES.has(s.key)) add({ name: s.key, s, bearings: survey.bearings, top: s.core_top_m + 0.45, bands: [], hug: true, stopAt: 0.05 }, false);
-    else add({ name: s.key, s, bearings: survey.bearings, top: s.top_m, bands: [], stopAt: 0.05 }, false);
+    else if (ANNEXES.has(s.key)) add({ name: s.key, s, bearings: survey.bearings, top: s.core_top_m + 0.45, bands: [], hug: true, stopAt: 0.05, coarse: 1.4 }, false);
+    else add({ name: s.key, s, bearings: survey.bearings, top: s.top_m, bands: [], stopAt: 0.05, coarse: 1.6 }, false);
   }
   // what the bake left standing near the stacks that none of them covers: hugged as low broken rock
-  for (const s of survey.stacks) {
+  for (const s of flat ? [] : survey.stacks) {
     for (const b of leftovers(ctx, s.x, s.z, s.reach_m + 32, feet)) {
       const blob = blobSurvey(ctx, b.x, b.z, `rock ${b.x.toFixed(1)},${b.z.toFixed(1)}`, b.top, 30, 0.5);
       if (!blob) continue;
       report.leftovers.push([+b.x.toFixed(1), +b.z.toFixed(1), +b.top.toFixed(1), +b.area.toFixed(0)]);
-      add({ name: blob.key, s: blob, bearings: 96, top: b.top + 0.35, bands: [], hug: true, stopAt: 0.05 }, false);
+      add({ name: blob.key, s: blob, bearings: 96, top: b.top + 0.35, bands: [], hug: true, stopAt: 0.05, coarse: 1.4 }, false);
     }
   }
 
@@ -225,7 +183,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   // the sea and the surf at each stack's foot light its faces back (the still level; the surf from the foam field)
   const bounce = groundBounce(ctx, { level: ctx.water?.level ?? 0, albedo: surfAlbedo(ctx), reach: 22 });
   // ?stacks=flat: the stacks in one flat colour, for measuring their silhouettes against his from his vantage
-  const material = ctx.query.get('stacks') === 'flat' ? new MeshBasicNodeMaterial({ color: 0xff00ff }) : rockMaterial(ctx, tex, { bounce, liveWet: true });
+  const material = flat ? new MeshBasicNodeMaterial({ color: 0xff00ff }) : rockMaterial(ctx, tex, { bounce, liveWet: true });
   const mesh = new Mesh(geometry, material);
   mesh.name = 'australia stacks';
   mesh.castShadow = true;

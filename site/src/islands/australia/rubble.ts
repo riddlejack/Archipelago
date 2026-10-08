@@ -22,7 +22,7 @@
 import { BufferAttribute, BufferGeometry, ClippingGroup, Mesh } from 'three/webgpu';
 import type { CameraCollider, IslandContext } from '../types';
 import { photoCamera, type PhotoCamera } from './stacks/camera';
-import { addPiece, type Piece } from './stacks/blocks';
+import { addPiece, scatterBlocks, type Piece } from './stacks/blocks';
 import { blobSurvey, lateral, loftStack, seedOf, type Arrays } from './stacks/loft';
 import { groundBounce, loadRockTextures, rockMaterial, surfAlbedo } from './stacks/material';
 import photo from './stacks/photo.json';
@@ -127,9 +127,12 @@ export async function build(ctx: IslandContext): Promise<void> {
         pieces.push(mk({ hw: hw * 0.8, hh: height(top), hd: hw * 0.8, roll: 0.1, cuts: 3, round: 0.2 }));
         break;
       case 'long low reef with a knob': {
-        // the reef awash, the knob at its right (east) end
-        pieces.push(mk({ hw, hh: height(1.4), hd: 2.6, roll: 0.03, bedTilt: 0.05, cuts: 3, round: 0.3, planes: [[0, 0.9, 0.44, 0.2], [0, 0.9, -0.44, 0.25]] }));
-        pieces.push(mk({ hw: 2.1, hh: height(top), hd: 1.8, roll: -0.08, cuts: 3, round: 0.3, planes: [[-0.75, 0.66, 0, 0.1]] }, hw - 2.6, 0.3));
+        // the reef awash in broken flat slabs along its length, the knob at its right (east) end a broken pyramid
+        for (let k = 0; k < 7; k++) {
+          const f = (k + 0.5) / 7;
+          pieces.push(mk({ hw: hw / 3.6 + 0.5 * r(50 + k), hh: height(0.7 + 0.8 * r(55 + k)), hd: 1.3 + 1.4 * r(60 + k), yaw: (r(75 + k) - 0.5) * 0.9, roll: (r(65 + k) - 0.5) * 0.3, bedTilt: 0.1, cuts: 4, round: 0.35 }, -hw + 2 * hw * f - 1.2, (r(70 + k) - 0.5) * 2.4));
+        }
+        pieces.push(mk({ hw: 2.1, hh: height(top), hd: 1.9, roll: -0.08, cuts: 3, round: 0.3, planes: [[-0.75, 0.66, 0, 0.1], [0.6, 0.8, 0.2, 0.25]] }, hw - 2.6, 0.3));
         break;
       }
       case 'low reef':
@@ -168,7 +171,9 @@ export async function build(ctx: IslandContext): Promise<void> {
     const blob = blobSurvey(ctx, tx, tz, 'E heap', top, 32, 0.5);
     if (blob) {
       const sun: [number, number, number] = [ctx.sunDirection.x, ctx.sunDirection.y, ctx.sunDirection.z];
-      const r = loftStack(ctx, null, { name: 'E heap', s: blob, bearings: 96, top: top + 0.3, bands: [], hug: true, stopAt: 0.05 }, sun, out);
+      const r = loftStack(ctx, null, { name: 'E heap', s: blob, bearings: 96, top: top + 0.3, bands: [], hug: true, stopAt: 0.05, coarse: 1.4 }, sun, out);
+      // its surface broken into the smaller pieces frame 09 shows between the big ones
+      scatterBlocks(ctx, seedOf('E heap pieces'), r.foot, 1.6, [0.35, 1.0], [0.4, 1.2], 0.15, out);
       const b = r.box;
       colliders.push({ box: [b[0] - 0.5, b[1], b[2] - 0.5, b[3] + 0.5, b[4] + 0.5, b[5] + 0.5] });
     }

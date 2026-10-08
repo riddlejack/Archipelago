@@ -10,7 +10,7 @@ const SRGB = (h: number): [number, number, number] => {
   return c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
 };
 // his rubble (colours.json): E1's lit face grey-cream, E10's top pale yellow, the shaded faces grey, the wet base dark
-const PAL = { body: SRGB(0xc9bca2), yellow: SRGB(0xd8c29c), grey: SRGB(0xb3ab9b), wet: SRGB(0x5d5c55), weed: SRGB(0x3b3922), kelp: SRGB(0x4a3f1e) };
+const PAL = { body: SRGB(0xb2a99a), yellow: SRGB(0xcbb797), grey: SRGB(0x99948a), wet: SRGB(0x5b5449), weed: SRGB(0x34331f), kelp: SRGB(0x463c1d) };
 
 type Out = Arrays;
 
@@ -40,7 +40,7 @@ export interface Piece {
 
 /** One broken block: a rounded box, cut by planes, roughened, turned and set into the ground. */
 export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, number, number, number, number, number] {
-  const n = Math.max(4, Math.min(14, Math.round(Math.max(p.hw, p.hh, p.hd) * 2 / 0.32)));
+  const n = Math.max(4, Math.min(10, Math.round(Math.max(p.hw, p.hh, p.hd) * 2 / 0.36)));
   const verts = new Map<string, number>();
   const local: number[] = [];
   const faces: number[] = [];
@@ -83,13 +83,13 @@ export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, numbe
   const H = [p.hw, p.hh, p.hd];
   const r = p.round * Math.min(p.hw, p.hh, p.hd);
   const planes: [number, number, number, number][] = [...(p.planes ?? [])];
-  for (let c = 0; c < p.cuts; c++) {
-    // a broken face across a corner or an edge
+  // broken faces across the corners and edges, and the top broken off at a slant: no block keeps a box's faces
+  for (let c = 0; c < p.cuts + 3; c++) {
     const nx = (rnd(10, c) - 0.5) * 2;
-    const ny = rnd(11, c) * 1.2 - 0.2;
+    const ny = c === 0 ? 1.4 + rnd(11, c) : rnd(11, c) * 1.2 - 0.2;
     const nz = (rnd(12, c) - 0.5) * 2;
     const l = Math.hypot(nx, ny, nz) || 1;
-    planes.push([nx / l, ny / l, nz / l, 0.55 + 0.35 * rnd(13, c)]);
+    planes.push([nx / l, ny / l, nz / l, (c === 0 ? 0.62 : 0.5) + 0.38 * rnd(13, c)]);
   }
   const NV = local.length / 3;
   const P = new Float64Array(NV * 3);
@@ -120,8 +120,8 @@ export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, numbe
     let y = P[v * 3 + 1];
     let z = P[v * 3 + 2];
     const l = Math.hypot(x / H[0], y / H[1], z / H[2]) || 1;
-    const amp = Math.min(0.18, size * 0.12);
-    const k = (noise3(x / 0.7, y / 0.6, z / 0.7, p.seed) - 0.5) * amp + (noise3(x / 0.25, y / 0.22, z / 0.25, p.seed + 1) - 0.5) * amp * 0.35;
+    const amp = Math.min(0.32, size * 0.24);
+    const k = (noise3(x / 0.9, y / 0.7, z / 0.9, p.seed) - 0.5) * amp + (noise3(x / 0.32, y / 0.28, z / 0.32, p.seed + 1) - 0.5) * amp * 0.45;
     x += (x / H[0] / l) * k;
     y += (y / H[1] / l) * k;
     z += (z / H[2] / l) * k;
@@ -187,7 +187,7 @@ export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, numbe
     const kelp = (1 - smooth(-0.1, 0.45, y)) * smooth(0.55, 0.7, noise3(x / 0.5, y / 2, z / 0.5, p.seed + 10));
     for (let i = 0; i < 3; i++) {
       c[i] *= blotch;
-      c[i] += (PAL.wet[i] - c[i]) * wet * 0.6;
+      c[i] += (PAL.wet[i] - c[i]) * wet * 0.5;
       c[i] += (PAL.weed[i] - c[i]) * weed * 0.85;
       c[i] += (PAL.kelp[i] - c[i]) * kelp * 0.9;
     }
@@ -207,3 +207,52 @@ export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, numbe
   return box;
 }
 
+
+/** A point inside a closed outline of (x, z) pairs. */
+export function inOutline(poly: number[], x: number, z: number): boolean {
+  let c = false;
+  for (let i = 0, n = poly.length / 2, j = n - 1; i < n; j = i++) {
+    const xi = poly[2 * i];
+    const zi = poly[2 * i + 1];
+    const xj = poly[2 * j];
+    const zj = poly[2 * j + 1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+}
+
+/**
+ * Broken blocks over a foot's ground: on a jittered grid `spacing` apart inside the outline, wherever the bake's
+ * ground stands over `above`, each set into it so it stands about `rise` metres proud of it (fallen blocks at a
+ * stack's foot; the broken surface of a low rock or of the 2005 heap).
+ */
+export function scatterBlocks(ctx: IslandContext, seed: number, foot: number[], spacing: number, size: [number, number], rise: [number, number], above: number, out: Arrays, within?: (x: number, z: number) => boolean): number {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (let i = 0; i < foot.length; i += 2) {
+    x0 = Math.min(x0, foot[i]); x1 = Math.max(x1, foot[i]);
+    z0 = Math.min(z0, foot[i + 1]); z1 = Math.max(z1, foot[i + 1]);
+  }
+  const rnd = (i: number, k: number): number => ((Math.sin(seed * 0.137 + i * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+  let i = 0;
+  let made = 0;
+  for (let z = z0; z <= z1; z += spacing) {
+    for (let x = x0; x <= x1; x += spacing, i++) {
+      const px = x + (rnd(i, 1) - 0.5) * spacing * 0.9;
+      const pz = z + (rnd(i, 2) - 0.5) * spacing * 0.9;
+      if (!inOutline(foot, px, pz) || (within && !within(px, pz))) continue;
+      const g = ctx.heightAt(px, pz);
+      if (g < above) continue;
+      const hw = size[0] + (size[1] - size[0]) * rnd(i, 3);
+      const hh = (rise[0] + (rise[1] - rise[0]) * rnd(i, 4)) / 2 + 0.25;
+      const ang = rnd(i, 5) * Math.PI * 2;
+      const ax: [number, number] = [Math.cos(ang), Math.sin(ang)];
+      const az: [number, number] = [-ax[1], ax[0]];
+      addPiece(ctx, { x: px, z: pz, base: g - 0.5, hw, hh, hd: hw * (0.55 + 0.4 * rnd(i, 6)), ax, az, yaw: 0, roll: (rnd(i, 7) - 0.5) * 0.7, bedTilt: (rnd(i, 8) - 0.5) * 0.8, cuts: 2 + Math.floor(rnd(i, 9) * 3), round: 0.22, seed: seed + i * 31 }, out);
+      made++;
+    }
+  }
+  return made;
+}

@@ -41,6 +41,8 @@ export interface StackInput {
   hug?: boolean;
   /** The foot's skin runs out over the bake's ground until the ground falls under this (world y). Default -0.25. */
   stopAt?: number;
+  /** Rings and columns this many times further apart (a rock out of his frame, a low rock). Default 1. */
+  coarse?: number;
 }
 
 /** What the generator writes: everything of all the stacks in one buffer set. */
@@ -71,8 +73,9 @@ export interface LoftResult {
 }
 
 const TAU = Math.PI * 2;
-const DY = 0.25;
-const COL = 0.36;
+/** Metres between rings and between columns along the girth, for his four stacks (a modelled rock takes `coarse`). */
+const DY = 0.28;
+const COL = 0.42;
 const MARGIN = 0.5;
 
 // ---------------------------------------------------------------- noise
@@ -249,7 +252,7 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
       heading = d;
       const step = Math.hypot(x - px, z - pz);
       perimeter += step;
-      arc[f] = arc[f - 1] + step / COL + turned / 0.2;
+      arc[f] = arc[f - 1] + step / (COL * (inp.coarse ?? 1)) + turned / (0.2 * (inp.coarse ?? 1));
       px = x;
       pz = z;
     }
@@ -529,7 +532,7 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
   // ---------------------------------------------------------------- the side rings
   const yLo = 0.35;
   const yTopSide = top - 0.3;
-  const NS = Math.max(4, Math.round((yTopSide - yLo) / DY) + 1);
+  const NS = Math.max(4, Math.round((yTopSide - yLo) / (DY * (inp.coarse ?? 1))) + 1);
   const ringY = new Float64Array(NS);
   for (let k = 0; k < NS; k++) ringY[k] = yLo + ((yTopSide - yLo) * k) / (NS - 1);
   const RX: Float64Array[] = [];
