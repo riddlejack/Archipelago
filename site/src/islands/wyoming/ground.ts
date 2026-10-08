@@ -656,10 +656,12 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const hemi = mix(U.groundE, U.skyE, dot(nReal, lean).mul(0.5).add(0.5));
   // the sheets cannot hold a gully's own walls: where the ground is shut in, half of that is taken off the sun too
   // (on the range more of it: a couloir's walls stand over it; and the rock's own gullies and fractures, rock.ts)
-  const cavity = mix(float(1), smoothstep(0.2, 0.85, mask.b), mix(float(0.5), float(0.8), wR));
+  const cavity = mix(float(1), smoothstep(0.2, 0.85, mask.b), mix(float(0.5), float(0.6), wR));
   const sunSeen = mix(float(1), R.sun, rockW);
   const skySeen = mix(float(1), R.sky, rockW).mul(mix(float(1), float(SKY_ON_RANGE), wR.mul(mountain)));
-  const irradiance = U.sunE.mul(nl.mul(lit).mul(cavity).mul(sunSeen)).add(hemi.mul(openSky).mul(skySeen));
+  // the hour's cloud (air.deck: clear sky is 0, 0, 0, 1): the sun's share through it, and the overcast's light from above
+  const deck = air.deck(P);
+  const irradiance = U.sunE.mul(nl.mul(lit).mul(cavity).mul(sunSeen).mul(deck.a)).add(hemi.mul(air.fill).add(deck.rgb.mul(nReal.z.mul(0.5).add(0.5))).mul(openSky).mul(skySeen));
   const land = albedo.mul(irradiance).mul(1 / Math.PI);
   // still water: a little of its own colour, the sky by Fresnel, the sun's glint
   const V = normalize(U.camReal.sub(P));

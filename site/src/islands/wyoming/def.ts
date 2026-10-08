@@ -15,7 +15,11 @@
 //   ?t=<seconds>                      freeze island time (and the drift)      ?zoom=  the orbit's start, of the fitted distance
 //   ?west= &east= &south= &north=     the true cut's slab, metres from the gate
 //   ?tau= &flat= &budget= &budgetFar= &horizon=0   level of detail (ground.ts)
-//   ?sky=0                            no sky behind a posed camera
+//   ?sky=rays|plain|0                 the hour's sky. rays (the default): the cloud of the rays photograph's minute, one
+//                                     field (clouds.ts) that is the sky from below (sky.ts), the sun's patches on the
+//                                     ground, the shafts in the air (shafts.ts), under that hour's air (air.ts AIR_RAYS).
+//                                     plain: the same minute under a clear sky, the thin air. 0: rays, and no sky drawn
+//                                     behind a posed camera.  &beam=sun: the gaps' light on the true sun (clouds.ts)
 //   ?sage=a|b|0                       the sage's look (a: the closed flat, the default; b: the open brush), or none.
 //                                     The true cut only: with ?cut=diorama the sage is left out (its plants are true
 //                                     size and the diorama's ground is not), and the ground paints its stand instead
@@ -42,7 +46,9 @@ import { BackSide, Mesh, MeshBasicNodeMaterial, SphereGeometry, Vector3 } from '
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef } from '../types';
 import record from './data/record.json';
-import { AIR, makeAir, type Air, type AirParams } from './air';
+import { AIR, AIR_RAYS, makeAir, type Air, type AirParams } from './air';
+import { CLOUDS, beamOfSun, makeClouds, type Clouds } from './clouds';
+import { makeHour, type Hour, type HourParams } from './sky';
 import { Ground, makeUniforms, type GroundNodes, type GroundUniforms, type LodOptions } from './ground';
 import { mountSage, type SageMount } from './plants';
 import { DATA, DEFAULT_SLAB, dioramaCut, displayToWorld, lift, pointToReal, toDisplay, trueCut, type Cut, type Rect } from './remap';
@@ -117,14 +123,19 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
   const baseDepth = Math.max(diorama ? 260 : 600, reach * 0.035);
 
   const lod: LodOptions = { tau: num('tau', 1), flat: num('flat', 0.35), budget: num('budget', 3.2e6), budgetFar: num('budgetFar', Math.min(2.0e6, num('budget', 3.2e6))), horizon: q.get('horizon') !== '0' };
+  // the hour's sky: the rays photograph's cloud, or the same minute clear (the flat outputs of ?debug stay clear)
+  const rays = q.get('sky') !== 'plain' && !debug;
+  const AIR0 = rays ? AIR_RAYS : AIR;
   const air: AirParams = {
-    ...AIR,
-    H: num('H', AIR.H),
-    mie: AIR.mie * num('haze', 1),
-    rayleigh: AIR.rayleigh.map((v) => v * num('rayleigh', 1)) as [number, number, number],
-    gain: AIR.gain * num('gain', 1),
-    clear: num('clear', AIR.clear),
+    ...AIR0,
+    H: num('H', AIR0.H),
+    mie: AIR0.mie * num('haze', 1),
+    rayleigh: AIR0.rayleigh.map((v) => v * num('rayleigh', 1)) as [number, number, number],
+    gain: AIR0.gain * num('gain', 1),
+    clear: num('clear', AIR0.clear),
   };
+  let clouds: Clouds | null = null;
+  let hour: Hour | null = null;
 
   let world: WyomingWorld | null = null;
   let islandTime = 0;
@@ -173,6 +184,16 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       lap('slopes, shadow, openness ms');
       const U = makeUniforms(cut);
       const theAir = makeAir(U, air);
+      if (rays) {
+        const field = (clouds = makeClouds({ ...CLOUDS, beam: q.get('beam') === 'sun' ? beamOfSun() : CLOUDS.beam }));
+        hour = makeHour(field, U, theAir);
+        theAir.deck = hour.deck;
+        theAir.fill = hour.fill;
+        theAir.shafts = hour.shafts;
+        theAir.sky = hour.soft;
+        ctx.onDispose(() => field.dispose());
+        lap('cloud field ms');
+      }
       const ground = new Ground(terrain, derived, cut, U, theAir, lod, { debug, diorama: cut.diorama });
       for (const tiles of ground.object.children) tiles.renderOrder = ctx.order.ground;
       lap('textures ms');
@@ -209,7 +230,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       // ---- the sky behind a camera that stands in the island's air (a posed view); the orbit keeps the void
       const sky = new Mesh(new SphereGeometry(1, 48, 24), new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false }));
       const dir = normalize(positionLocal);
-      (sky.material as MeshBasicNodeMaterial).colorNode = w.air.sky(vec3(dir.z, dir.x, dir.y));
+      (sky.material as MeshBasicNodeMaterial).colorNode = hour ? hour.dome(vec3(dir.z, dir.x, dir.y)) : w.air.sky(vec3(dir.z, dir.x, dir.y));
       sky.name = 'wyoming sky';
       sky.frustumCulled = false;
       sky.renderOrder = -1;
@@ -284,6 +305,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       const target = new Vector3(...(def.camera?.target ?? [0, (-baseDepth + (def.extent?.max ?? 0)) / 2, 0]));
       ctx.onFrame((_dt, t) => {
         islandTime = t;
+        if (clouds) clouds.update(frozen ?? t);
         if (rolled && !ctx.rig.isFree) {
           // a hand took the camera back to the orbit: stand it upright again
           rolled = false;
@@ -371,6 +393,15 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
           if (p.anisotropy !== undefined) a.anisotropy.value = p.anisotropy;
           if (p.clear !== undefined) a.clear.value = p.clear;
         },
+        /** The same for the hour's light (sky.ts): any of fill, shaft, veilSun, overcast [r, g, b]. */
+        setHour: (p: Partial<HourParams>) => {
+          if (!hour) return;
+          if (p.fill !== undefined) hour.fill.value = p.fill;
+          if (p.shaft !== undefined) hour.shaft.value = p.shaft;
+          if (p.veilSun !== undefined) hour.veilSun.value = p.veilSun;
+          if (p.overcast) hour.overcast.value.set(...p.overcast);
+        },
+        clouds: () => clouds,
       };
     },
   };

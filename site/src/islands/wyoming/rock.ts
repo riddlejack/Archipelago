@@ -26,7 +26,7 @@ export const ROCK = {
 } as const;
 
 /** What the sky's fill is worth on the range's rock against the valley's: high, dry air scatters less (ground.ts). */
-export const SKY_ON_RANGE = 0.72;
+export const SKY_ON_RANGE = 1.0;
 
 export interface RockIn {
   /** Real (east, north, up), the sheets' slope there [dE, dN], and ground.ts's own terms. */

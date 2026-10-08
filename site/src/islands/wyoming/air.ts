@@ -29,7 +29,7 @@ import * as TSL from 'three/tsl';
 // TSL's published types are narrower than its nodes (a number where a node is asked, a vec2 into a vec3):
 // the graph is checked by running it on both backends, not by the compiler.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { abs, dot, exp, float, length, max, mix, pow, select, uniform, vec3 } = TSL as any;
+const { abs, dot, exp, float, length, max, mix, pow, select, sqrt, uniform, vec3, vec4 } = TSL as any;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type N = any;
@@ -84,6 +84,21 @@ export const AIR: AirParams = {
   fade: 4000,
 };
 
+/**
+ * The air of the rays photograph's minute, under its cloud (sky.ts): what stands between the hill and the range in
+ * his frame is a pale blue haze the range's relief still reads through. Set on five patches of that frame from
+ * its own camera (def.ts ?view=rays; the numbers are with the task's report).
+ */
+export const AIR_RAYS: AirParams = {
+  ...AIR,
+  rayleigh: [4.2e-6, 23.1e-6, 71.6e-6],
+  mie: 13.3e-6,
+  gain: 0.2,
+  anisotropy: 0.1,
+  tint: [0.363, 0.881, 1.49],
+  clear: 0.1,
+};
+
 export interface AirUniforms {
   camReal: N;
   sun: N;
@@ -109,6 +124,15 @@ export interface Air {
   apply: (rgb: N, P: N) => N;
   /** The sky in a unit direction (real space). */
   sky: (dir: N) => N;
+  /**
+   * The hour's cloud, where there is one (sky.ts; def.ts sets these before the ground's material is built).
+   * deck(P): rgb the overcast's light from above on a level face, a the sun's share that reaches the real point P
+   * (clear: 0 and 1). fill: what is left of the engine's blue fill. shafts(view, reach): the lit air under the
+   * deck's holes along a ray from the camera, as radiance; `apply` adds it in front of what it is given.
+   */
+  deck: (P: N) => N;
+  fill: N;
+  shafts: ((view: N, reach: N) => N) | null;
 }
 
 export function makeAir(U: AirUniforms, p: AirParams = AIR): Air {
@@ -142,9 +166,13 @@ export function makeAir(U: AirUniforms, p: AirParams = AIR): Air {
     const x = b.sub(a);
     const ea = exp(a.negate().min(40));
     const column = L.mul(select(abs(x).lessThan(1e-3), ea, ea.sub(exp(b.negate().min(40))).div(x)));
-    const left = mix(clear, float(1), exp(max(U.camReal.z.sub(p.top), 0).div(-p.fade)));
+    const low = exp(max(U.camReal.z.sub(p.top), 0).div(-p.fade));
+    const left = mix(clear, float(1), low);
     const T = exp(betaR.add(betaM).mul(column.mul(left)).negate());
-    return mix(airlight(view), rgb, T);
+    const seen = mix(airlight(view), rgb, T);
+    // a shaft stands somewhere along the ray: its light loses half of what the ground behind it does
+    // (and from above the island's air, as the air itself, it is seen fainter: a standing column, not a stripe)
+    return self.shafts ? seen.add(self.shafts(view, L).mul(sqrt(T)).mul(mix(float(0.4), float(1), low))) : seen;
   };
 
   const sky = (dir: N): N => {
@@ -155,5 +183,6 @@ export function makeAir(U: AirUniforms, p: AirParams = AIR): Air {
     return mix(zenith.mul(sunLum), airlight(dir), k);
   };
 
-  return { params: p, betaR, betaM, H, gain, ambient, zenith, tint, anisotropy, clear, airlight, apply, sky };
+  const self: Air = { params: p, betaR, betaM, H, gain, ambient, zenith, tint, anisotropy, clear, airlight, apply, sky, deck: () => vec4(0, 0, 0, 1), fill: uniform(1), shafts: null };
+  return self;
 }
