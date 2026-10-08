@@ -231,6 +231,13 @@ export interface WaterChecks {
   edgeSea: (seconds?: number) => EdgeSea | null;
   /** The wind sea as built (null without one): its tiles, each tile's shortest wave and slope variance, the
    *  variance left to roughness, its significant height and peak wavelength, passes a full update takes. */
+  /** The surf as it stands (for weighing the breaking gate): every `every` columns between world x0 and x1, from the
+   *  waterline (the first dry cell going up from the sea edge) out to sea in bands of `band` metres, the share of
+   *  wet cells whose foam is over 0.3; and the share of columns with any such cell in the first band. */
+  surf: (x0: number, x1: number, every?: number, band?: number, bands?: number) => Promise<{ bands: number[]; continuous: number; columns: number }>;
+  /** Milliseconds a full update of the wind sea's tiles takes on the GPU: `n` updates at distinct times, one wait for
+   *  the GPU at the end, minus the same wait after `n` solver steps' worth of nothing (null without a wind sea). */
+  windseaCost: (n?: number) => Promise<{ ms: number; passes: number; live: number } | null>;
   windsea: () => { tiles: number[]; shortest: number[]; mss: number[]; residual: number; hs: number; peak: number; passes: number; live: number } | null;
 }
 export interface EdgeSea {
@@ -893,6 +900,46 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         return (n * 60) / seconds;
       };
       return { components: comps.length, hs, maxCrest: top, ratio: top / hs, bigPerMinute: perMinute(0.9), over75PerMinute: perMinute(0.75) };
+    },
+    surf: async (x0, x1, every = 8, band = 50, bands = 6) => {
+      const r = await solver.readback();
+      const f = await foam.readback();
+      const cover = new Array(bands).fill(0);
+      const count = new Array(bands).fill(0);
+      let any = 0;
+      let columns = 0;
+      const i0 = Math.max(0, Math.floor(x0 / dx + nx / 2));
+      const i1 = Math.min(nx - 1, Math.floor(x1 / dx + nx / 2));
+      for (let i = i0; i <= i1; i += every) {
+        let j0 = 0;
+        while (j0 < ny && r.H[4 * (j0 * nx + i)] - bed[j0 * nx + i] <= 1e-3) j0++;
+        if (j0 >= ny) continue;
+        columns++;
+        let near = false;
+        for (let j = j0; j < ny; j++) {
+          const b = Math.floor(((j - j0) * dx) / band);
+          if (b >= bands) break;
+          const k = j * nx + i;
+          if (r.H[4 * k] - bed[k] <= 1e-3) continue;
+          count[b]++;
+          if (f[4 * k] > 0.3) {
+            cover[b]++;
+            if (b === 0) near = true;
+          }
+        }
+        if (near) any++;
+      }
+      return { bands: cover.map((c, b) => Math.round((1000 * c) / Math.max(count[b], 1)) / 1000), continuous: Math.round((1000 * any) / Math.max(columns, 1)) / 1000, columns };
+    },
+    windseaCost: async (n = 600) => {
+      if (!windsea) return null;
+      await solver.flush();
+      const t0 = performance.now();
+      for (let k = 1; k <= n; k++) windsea.update(10000 + k * 0.02);
+      await solver.flush();
+      const ms = (performance.now() - t0) / n;
+      windsea.update(solver.time);
+      return { ms: Math.round(ms * 1000) / 1000, passes: windsea.passes, live: windsea.live };
     },
     windsea: () => (windsea ? { tiles: windsea.tiles, shortest: windsea.shortest, mss: windsea.mss, residual: windsea.residual, hs: windsea.hs, peak: windsea.peak, passes: windsea.passes, live: windsea.live } : null),
     run: async (seconds) => {
