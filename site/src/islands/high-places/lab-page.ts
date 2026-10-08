@@ -1,17 +1,16 @@
 // High places island: what its lab page runs (site/src/pages/lab/island-high-places.astro; the switches are listed
 // there). Mounts the island on the engine and, on request, stands the camera where the stack photograph was taken.
 import { mountIsland } from '../index';
-import { CUTS, type CutName } from './cut';
 import { loadHighPlaces } from './def';
 
 const q = new URLSearchParams(location.search);
 const host = document.getElementById('island');
 const line = document.querySelector<HTMLElement>('[data-island-minute]');
-const name = (CUTS as string[]).includes(q.get('cut') ?? '') ? (q.get('cut') as CutName) : 'bowl';
 
 async function start() {
   if (!host) return;
-  const { def, places } = await loadHighPlaces(name, q);
+  // the cut: ?cut= when it names one, else the island's default (the village; def.ts)
+  const { def, places } = await loadHighPlaces(undefined, q);
   const handle = await mountIsland(host, def);
   const stand = (e?: number, n?: number) => handle.setCamera(places.tripod(e, n));
   const c = places.cut.doc.places.church;

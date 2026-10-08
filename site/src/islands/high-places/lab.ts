@@ -1,13 +1,13 @@
 // The lab page's script: mounts the island on the page's canvas from the address's switches and hands the checks
-// a handle (window.__island). ?cut=bowl|town|lake  ?minute=<0..150 after 06:00>  ?hold  ?view=<name>
+// a handle (window.__island). ?cut=village|capped|bowl|town|lake  ?minute=<0..150 after 06:00>  ?hold  ?view=<name>
 // ?mirror=0  ?town=0  ?forest=0  ?scale=<render scale>  ?tripod=<east>,<north> (a candidate tripod spot, map metres)
-import { CUTS, type CutName } from './cut';
+import { cutFrom } from './cut';
 import { mountHighPlaces } from './island';
 
 const q = new URLSearchParams(location.search);
 const canvas = document.querySelector<HTMLCanvasElement>('[data-island-canvas]')!;
 const line = document.querySelector<HTMLElement>('[data-island-minute]');
-const cut = (CUTS as string[]).includes(q.get('cut') ?? '') ? (q.get('cut') as CutName) : 'bowl';
+const cut = cutFrom(q);
 
 declare global {
   interface Window { __island?: Record<string, unknown> }

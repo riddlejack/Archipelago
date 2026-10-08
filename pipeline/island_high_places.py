@@ -217,6 +217,10 @@ def fetch(refresh=False, only=None, log=print):
 # the near edge) and deep (near edge to far edge); up: the compass bearing the far edge faces; cell: metres per
 # height sample; master: which pair of windows it is cut from.
 CUTS = {
+    # size is (left to right as seen from the near edge, depth toward the far edge); with up 270 the far edge faces
+    # west, so size = (north-south, east-west) and the near edge is the lake side
+    "village": {"centre": (10.0, 20.0), "size": (1080.0, 860.0), "up": 270.0, "cell": 1.0, "master": "near",
+                "says": "the village from the lake: the old town from its south end to beyond the tripod, the wall behind it cut in section, the lake to about 400 m out"},
     "town": {"centre": (-100.0, -100.0), "size": (1300.0, 1100.0), "up": 270.0, "cell": 1.0, "master": "near",
              "says": "tight on the town: the lakefront, the two churches, the funicular, the wall above the Rudolfsturm"},
     "bowl": {"centre": (-50.0, -1200.0), "size": (3800.0, 2700.0), "up": 270.0, "cell": 2.0, "master": "near",
@@ -439,7 +443,7 @@ def _trees(M, log):
     return out
 
 
-CROWN_CELL = {"town": 0.5, "bowl": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
+CROWN_CELL = {"village": 0.5, "town": 0.5, "bowl": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
 
 
 def _crown_sheet(name, M, trees, log):

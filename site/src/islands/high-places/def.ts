@@ -3,13 +3,14 @@
 // the engine hangs the skirts and the plinth from the same heights file and carries the camera, the void and the
 // governor. The sun is driven here from the morning's record, 06:00 to 08:30 CEST, out and back.
 //
-// Three cuts for Jack to choose between (pipeline/island_high_places.py): `bowl` (default), `town`, `lake`.
+// Cuts for Jack to choose between (pipeline/island_high_places.py, cut.ts): `village` (the default), `capped` (the
+// bowl planed off at 760 m), and the earlier `bowl`, `town`, `lake`. `?cut=` picks one; `?cap=<m>` caps any cut.
 // Stand-ins on this island, by name: the lake's surface and its face on the cut (water-standin.ts) until the
 // engine's water and its mirror land; the lake's bed, which trees are broadleaved, and the high snow are drawn
 // (site/src/islands/SOURCES.md).
 import * as THREE from 'three/webgpu';
 import type { IslandContext, IslandDef } from '../types';
-import { BASE, loadCut, type Cut, type CutName } from './cut';
+import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
 import { createCanopy, createGround } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
@@ -41,8 +42,30 @@ export interface HighPlacesPlaces {
 /** Replayed minutes per real second: the morning in about a minute and a half, slower round the stack's minute. */
 const RATE = 1.9;
 
-export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchParams(location.search)) {
-  const cut = await loadCut(name);
+/** The orbit each cut opens on, and the closest view that holds on it (ISLANDS.md, section 9). */
+interface CutCamera { azimuth: number; elevation: number; distance: number; target: [number, number, number]; minDistance: number; minElevation: number }
+
+function cutCamera(cut: Cut): CutCamera {
+  const size = Math.max(cut.W, cut.D);
+  // night one's orbit: from the lake's north-east, the slab's whole box in the window
+  const wide: CutCamera = {
+    azimuth: 24, elevation: 33, distance: size * 1.85, target: [0, cut.top * 0.22, 0],
+    // Bowl: a house is a dozen pixels and a crown two or three texels at the nearest; under 12 degrees the far wall's
+    // trees are plain shapes seen large. Town: nearer than this the houses' walls are flat paint; lower, the plain
+    // trees stand. Widen each as its detail lands.
+    minDistance: size * (cut.name === 'town' ? 1.25 : 0.9),
+    minElevation: cut.name === 'town' ? 27 : cut.name === 'lake' ? 16 : 12,
+  };
+  if (cut.name !== 'village') return wide;
+  // the village: the town across the water from the lake side, the wall behind it, as his stack photograph has it
+  const [cx, cz] = cut.fromMap(28.8, 46.1);
+  return { ...wide, azimuth: 294, elevation: 25, distance: 1300, target: [cx, 40, cz], minDistance: size * 0.9, minElevation: 12 };
+}
+
+export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(location.search)) {
+  // the address's ?cut= when it names one, else the caller's, else the island's default (the village)
+  const name = cutFrom(q, asked);
+  const cut = await loadCut(name, q);
   const env = createEnv(cut);
   let minute = q.has('minute') ? Number(q.get('minute')) : COVER_MIN;
   let hold = q.has('hold');
@@ -66,6 +89,7 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
     },
   };
   const size = Math.max(cut.W, cut.D);
+  const view = cutCamera(cut);
   const nearOn = name !== 'lake' && q.get('near') !== '0';
   let trees: Trees | null = null;
   let canopy: THREE.Object3D | null = null;
@@ -81,19 +105,15 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
     light: { exposure: Number(q.get('exp') ?? 0.92) },
     camera: {
       fov: 30,
-      azimuth: Number(q.get('az') ?? 24),
-      elevation: Number(q.get('el') ?? 33),
-      target: [0, cut.doc.max_m * 0.22, 0],
+      azimuth: Number(q.get('az') ?? view.azimuth),
+      elevation: Number(q.get('el') ?? view.elevation),
+      target: view.target,
       // the slab is tall at one end: stand nearer than the engine's default, which fits its whole box
-      distance: Number(q.get('dist') ?? size * 1.85),
+      distance: Number(q.get('dist') ?? view.distance),
       near: size * 0.0004,
       far: size * 9,
-      // The closest view is the closest that holds at device pixels (ISLANDS.md, section 9). Bowl: a house is a dozen
-      // pixels and a crown two or three texels at the nearest; under 12 degrees the far wall's trees are plain
-      // shapes seen large. Town: nearer than this the houses' walls are flat paint; lower, the plain trees stand.
-      // Widen each as its detail lands.
-      minDistance: size * (name === 'town' ? 1.25 : 0.9),
-      minElevation: name === 'town' ? 27 : name === 'bowl' ? 12 : 16,
+      minDistance: view.minDistance,
+      minElevation: view.minElevation,
     },
     slab: { baseDepth: Math.max(140, -cut.doc.min_m + size * 0.02) },
 
@@ -130,9 +150,10 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
         // the canopy is only the dark between them, and the mirror must give the same hillside back)
         if (trees) group.add(trees.object);
       }
-      ctx.onDispose(() => { cut.cover.dispose(); cut.light.dispose(); cut.crown?.normal.dispose(); cut.crown?.kind.dispose(); });
+      ctx.onDispose(() => { cut.cover.dispose(); cut.light.dispose(); cut.planed?.dispose(); cut.crown?.normal.dispose(); cut.crown?.kind.dispose(); });
       return group;
     },
+    // (the cut's own heights, planed by the cap: the skirts follow the planed ground, not the engine's file)
     borderHeight: (x, z) => cut.heightAt(x, z),
 
     build: async (ctx) => {
