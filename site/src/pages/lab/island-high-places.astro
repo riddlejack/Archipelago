@@ -8,7 +8,7 @@
 //   ?view=church | front | roofs | wall   fixed looks at the town and the wall, for checking at 1:1
 //   ?tripod=<east>,<north>    a candidate tripod spot, metres east and north of the island's origin
 //   ?minute=<0..150>          minutes after 06:00 CEST on 28 April 2025 (63 is 07:03, the stack)    ?hold   stop the clock
-//   a click on the island, or ?descend: the arrival (the camera comes down to the tripod, the dawn mist fills
+//   the Enter control, or ?descend: the arrival (the camera comes down to the tripod, the dawn mist fills
 //                             the window, the stack photograph is under it; a click or Escape goes back)
 //   ?arrive=literal           the arrival with no cover: ends on the model's own view from the tripod
 //   ?mirror=0 ?town=0 ?forest=0 ?near=0 ?mist=0   pieces off, for looking    ?exp=   exposure
@@ -60,6 +60,22 @@
         pointer-events: auto;
         cursor: pointer;
       }
+      /* the door: a stand-in for the page shell's own control (ISLANDS.md, section 9) */
+      #enter {
+        position: fixed;
+        right: 32px;
+        bottom: 24px;
+        z-index: 2;
+        padding: 10px 16px;
+        border: 1px solid #c9cdc8;
+        border-radius: 2px;
+        background: transparent;
+        color: #e6e8e4;
+        font: 15px/1 ui-sans-serif, system-ui, sans-serif;
+        letter-spacing: 0.01em;
+        cursor: pointer;
+        transition: opacity 0.4s ease;
+      }
       #minute {
         position: fixed;
         left: 32px;
@@ -76,6 +92,7 @@
   <body>
     <div id="island"></div>
     <p id="minute" data-island-minute></p>
+    <button id="enter" type="button">Enter High places</button>
     <img id="cover" alt="" src="/photos/hallstatt-apr-20250428-001/3200.webp" />
     <script>
       import '../../islands/high-places/lab-page';

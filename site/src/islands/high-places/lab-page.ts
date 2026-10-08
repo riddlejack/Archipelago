@@ -29,7 +29,7 @@ async function start() {
   if (line) setInterval(() => (line.textContent = `The lake at dawn, 28 April 2025, ${places.label()}`), 250);
 
   // THE ARRIVAL (lab only: the descent itself is the engine's, step 5; this stands in for it so the cover can be
-  // judged). A click on the island, or ?descend, brings the camera down to the tripod. The dawn mist thickens as
+  // judged). The Enter control, or ?descend, brings the camera down to the tripod. The dawn mist thickens as
   // it comes and fills the window before the camera settles, and the stack photograph is under the mist: the
   // model is never held beside it. ?arrive=literal ends on the model's own view from the tripod, with no cover.
   const literal = q.get('arrive') === 'literal';
@@ -52,6 +52,8 @@ async function start() {
     const s = Math.min(1, Math.max(0, (t - 0.55) / 0.37));
     places.setArrive(literal ? 0 : s * s * (3 - 2 * s));
     if (cover) cover.style.opacity = !literal && t >= 1 ? '1' : '0';
+    const enter = document.getElementById('enter');
+    if (enter) enter.style.opacity = t > 0 ? '0' : '1';
   };
   const DESCENT_S = 6.5;
   let began = 0;
@@ -72,9 +74,13 @@ async function start() {
     start = null;
     places.setArrive(0);
     if (cover) cover.style.opacity = '0';
+    const enter = document.getElementById('enter');
+    if (enter) enter.style.opacity = '1';
     handle.setView({ az: def.camera?.azimuth, el: def.camera?.elevation, dist: def.camera?.distance });
   };
-  handle.onPick((e) => { if (e.type === 'up' && e.point) descend(); });
+  // The door is a control in the void, the page shell's (ISLANDS.md, section 9): a click on the slab is the island's
+  // toy (a stone in the lake, when the engine's water lands) and a drag orbits. Here a stand-in control calls descend.
+  document.getElementById('enter')?.addEventListener('click', descend);
   cover?.addEventListener('click', back);
   addEventListener('keydown', (e) => { if (e.key === 'Escape') back(); });
   if (q.has('descend')) setTimeout(descend, 1200);
