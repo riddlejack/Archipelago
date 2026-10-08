@@ -23,6 +23,10 @@ export interface SledMesh {
   give: Float32Array;
   /** how much of the sky a vertex sees: 1 in the open, less inside a hood */
   shade: Float32Array;
+  /** the run of the member a vertex is on (the wood's grain runs along it), a unit vector in the sled's frame */
+  axis: Float32Array;
+  /** what it is made of: KIND */
+  kind: Float32Array;
   index: Uint16Array;
   triangles: number;
 }
@@ -44,12 +48,26 @@ export const SLED = {
   lamp: [HEAD[0] + Math.cos(LOOK) * 0.172 - Math.sin(LOOK) * 0.118, HEAD[1] + Math.sin(LOOK) * 0.172 + Math.cos(LOOK) * 0.118, 0] as V3,
 };
 
-const WOOD: RGB = [0.4, 0.27, 0.14];
-const WOOD_DARK: RGB = [0.2, 0.13, 0.07];
+/** what a vertex is made of, for the material (dogs.ts): its grain, its sheen, its roughness */
+export const KIND = { cloth: 0, wood: 1, plastic: 2, rubber: 3, metal: 4, bag: 5, fur: 6, lens: 7 } as const;
+
+// varnished ash, as the stanchions and rails behind his team are in his frame of 24 March (abisko-20250324-015)
+const ASH: RGB = [0.52, 0.36, 0.19];
+const ASH_END: RGB = [0.36, 0.23, 0.11];
+const LASH: RGB = [0.13, 0.085, 0.045];
+const SHOE: RGB = [0.62, 0.64, 0.66];
+const BOW_TUBE: RGB = [0.018, 0.019, 0.022];
+const TAPE: RGB = [0.02, 0.02, 0.022];
+const ALU: RGB = [0.55, 0.56, 0.58];
+const STEEL: RGB = [0.3, 0.3, 0.31];
+const MAT: RGB = [0.025, 0.025, 0.027];
+const BAG_SIDE: RGB = [0.016, 0.017, 0.02];
+const BAG_SEAM: RGB = [0.28, 0.035, 0.025];
+const STRAP: RGB = [0.03, 0.03, 0.034];
 const BLACK: RGB = [0.014, 0.014, 0.017];
-const BAG: RGB = [0.05, 0.07, 0.13];
-const SKIN_FUR: RGB = [0.4, 0.33, 0.25];
-const SKIN_PALE: RGB = [0.66, 0.62, 0.54];
+const BAG: RGB = [0.022, 0.024, 0.03];
+const SKIN_FUR: RGB = [0.15, 0.115, 0.08];
+const SKIN_PALE: RGB = [0.42, 0.38, 0.31];
 const PARKA: RGB = [0.36, 0.05, 0.035];
 const PARKA_DARK: RGB = [0.1, 0.02, 0.018];
 const RUFF: RGB = [0.6, 0.5, 0.36];
@@ -76,13 +94,18 @@ type Tone = RGB | ((ca: number, sa: number) => RGB);
 interface Ring { p: V3; r: number; r2?: number; c: Tone; s?: number }
 
 export function sledMesh(): SledMesh {
-  const pos: number[] = [], col: number[] = [], give: number[] = [], shade: number[] = [], idx: number[] = [];
+  const pos: number[] = [], col: number[] = [], give: number[] = [], shade: number[] = [], idx: number[] = [], axes: number[] = [], kinds: number[] = [];
   /** set while the musher is being built */
   let giving = false;
+  /** what is being built: its material and the run of its grain */
+  let kind: number = KIND.cloth;
+  let grain: V3 = [0, 1, 0];
   const vert = (p: V3, c: RGB, s = 1) => {
     pos.push(p[0], p[1], p[2]);
     col.push(c[0], c[1], c[2]);
     shade.push(s);
+    axes.push(grain[0], grain[1], grain[2]);
+    kinds.push(kind);
     if (giving) {
       const t = Math.min(1, Math.max(0, (p[1] - 0.06) / 0.84));
       give.push(t * t * (3 - 2 * t), Math.exp(-(((p[1] - 0.5) / 0.24) ** 2)));
@@ -146,36 +169,140 @@ export function sledMesh(): SledMesh {
   };
 
   // ---- the sled ----
+  // A Nordic basket sled of the kind the tour kennels run, at true scale: ash runners on white plastic shoes,
+  // curled up at the front to a black plastic brush bow; four ash stanchions a side lashed to the runners and
+  // carrying a bed of five long slats on cross bridges and a top rail that sweeps down to the bow; the
+  // handlebar's uprights leaning back from the runners, braced to the basket, the driving bow taped where the
+  // hands go; rubber-topped footboards on the runner tails; a claw brake hinged under the bed's back with its
+  // two steel claws under the musher's feet; a drag mat on a cord between the runners; and a packed sled bag
+  // in the basket, piped at its seams and strapped down, a reindeer skin over it where Jack sits.
+  // Members are swept along their paths with a rounded square section (a superellipse) and smooth normals, so
+  // their edges catch the light as a turned and sanded edge does.
   const G = SLED.gauge;
+  type Paint = RGB | ((p: V3, t: number, ca: number, sa: number) => RGB);
+  const paint = (c: Paint, p: V3, t: number, ca: number, sa: number): RGB => (typeof c === 'function' ? c(p, t, ca, sa) : c);
+  const line = (a: V3, b: V3, n = 1): V3[] => Array.from({ length: n + 1 }, (_, i) => mid(a, b, i / n));
+  const bez = (a: V3, b: V3, c: V3, d: V3, n: number): V3[] => Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n, u = 1 - t, A = u * u * u, B = 3 * u * u * t, C = 3 * u * t * t, D = t * t * t;
+    return [A * a[0] + B * b[0] + C * c[0] + D * d[0], A * a[1] + B * b[1] + C * c[1] + D * d[1], A * a[2] + B * b[2] + C * c[2] + D * d[2]] as V3;
+  });
+  /**
+   * A member swept along a path: w across (the side of `up`) and h deep (toward `up`), a superellipse of power
+   * `sq` (2 round, 4 a square with eased corners), its ends closed. `size(t)` scales the section along the run.
+   */
+  const sweep = (path: V3[], w: number, h: number, c: Paint, k: number, up: V3 = [0, 1, 0], o: { sides?: number; sq?: number; size?: (t: number) => number; ends?: boolean } = {}) => {
+    const sides = o.sides ?? 12, e = 2 / (o.sq ?? 4);
+    kind = k;
+    grain = unit(sub(path[path.length - 1], path[0]));
+    const first = pos.length / 3, n = path.length;
+    const frames: { ax: V3; u: V3; s: V3 }[] = [];
+    for (let i = 0; i < n; i++) {
+      const ax = unit(sub(path[Math.min(n - 1, i + 1)], path[Math.max(0, i - 1)]));
+      let s = cross(ax, up);
+      if (Math.hypot(...s) < 1e-3) s = cross(ax, [1, 0, 0]);
+      s = unit(s);
+      frames.push({ ax, u: unit(cross(s, ax)), s });
+    }
+    path.forEach((p, i) => {
+      const f = frames[i], t = n > 1 ? i / (n - 1) : 0, z = o.size ? o.size(t) : 1;
+      for (let j = 0; j < sides; j++) {
+        const a = (j / sides) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        const ru = Math.sign(ca) * Math.abs(ca) ** e * h * 0.5 * z, rs = Math.sign(sa) * Math.abs(sa) ** e * w * 0.5 * z;
+        vert([p[0] + f.u[0] * ru + f.s[0] * rs, p[1] + f.u[1] * ru + f.s[1] * rs, p[2] + f.u[2] * ru + f.s[2] * rs], paint(c, p, t, ca, sa));
+      }
+    });
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < sides; j++) {
+      const a = first + i * sides + j, b = first + i * sides + ((j + 1) % sides);
+      idx.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+    if (o.ends === false) return;
+    for (const [i, flip] of [[0, true], [n - 1, false]] as [number, boolean][]) {
+      const f = frames[i], p = path[i], out = (flip ? -1 : 1) * Math.min(w, h) * 0.12;
+      const cv = vert([p[0] + f.ax[0] * out, p[1] + f.ax[1] * out, p[2] + f.ax[2] * out], paint(c, p, flip ? 0 : 1, 1, 0));
+      for (let j = 0; j < sides; j++) {
+        const a = first + i * sides + j, b = first + i * sides + ((j + 1) % sides);
+        if (flip) idx.push(cv, b, a); else idx.push(cv, a, b);
+      }
+    }
+  };
+  /** the varnished ash, a little darker on its end grain and where hands and boots wear it */
+  const ash: Paint = (_p, t) => (t < 0.02 || t > 0.98 ? ASH_END : ASH);
+  /** rawhide lashing wound round a joint: a short fat sleeve, ridged */
+  const lash = (at: V3, dir: V3, r: number, len = 0.026) => {
+    const d = unit(dir);
+    const path = line([at[0] - d[0] * len * 0.5, at[1] - d[1] * len * 0.5, at[2] - d[2] * len * 0.5], [at[0] + d[0] * len * 0.5, at[1] + d[1] * len * 0.5, at[2] + d[2] * len * 0.5], 6);
+    sweep(path, r, r, LASH, KIND.rubber, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], { sides: 10, sq: 3, size: (t) => 1 + 0.08 * Math.abs(Math.sin(t * Math.PI * 6)) });
+  };
+
+  const STAN = [-0.6, -0.15, 0.3, 0.72];
+  const railY = (x: number) => (x < 0.72 ? 0.465 - (x + 0.6) * 0.04 : 0.412 - (x - 0.72) * 0.6);
   for (const s of [-1, 1]) {
     const z = s * G;
-    // runner: long and thin, curling up at the front to the bow
-    beam([SLED.tail, 0.016, z], [SLED.front, 0.016, z], 0.05, 0.032, WOOD_DARK);
-    beam([0.85, 0.016, z], [1.03, 0.07, z], 0.045, 0.03, WOOD_DARK);
-    beam([1.02, 0.065, z], [1.11, 0.215, z * 0.96], 0.04, 0.03, WOOD_DARK);
-    // the foot pad on the runner's tail
-    beam([-1.42, 0.04, z], [-0.98, 0.04, z], 0.085, 0.016, BLACK);
-    // stanchions up to the rail, and the rail sweeping down to the bow
-    const rail = (x: number) => (x < 0.45 ? 0.66 - (x + 0.76) * 0.125 : 0.5 - (x - 0.45) * 0.52);
-    for (const x of [-0.1, 0.5]) beam([x, 0.03, z], [x, rail(x), z * 0.94], 0.03, 0.035, WOOD);
-    beam([-0.76, 0.66, z * 0.92], [0.45, rail(0.45), z * 0.94], 0.03, 0.036, WOOD);
-    beam([0.45, rail(0.45), z * 0.94], [0.9, rail(0.9), z * 0.94], 0.03, 0.034, WOOD);
-    beam([0.9, rail(0.9), z * 0.94], [1.11, 0.22, z * 0.9], 0.03, 0.032, WOOD);
-    // the handlebar's upright, leaning back
-    beam([-0.72, 0.03, z], [-0.86, 1.05, z * 0.9], 0.032, 0.04, WOOD);
+    // the shoe: white plastic under the whole runner, curling up with it
+    sweep([...line([SLED.tail, 0.006, z], [0.72, 0.006, z], 8), ...bez([0.72, 0.006, z], [0.95, 0.006, z], [1.05, 0.035, z], [1.1, 0.115, z], 8).slice(1)], 0.046, 0.012, SHOE, KIND.plastic, [0, 1, 0], { sq: 6 });
+    // the ash runner on it, curled in a long arc up to the brush bow
+    sweep([...line([SLED.tail, 0.03, z], [0.72, 0.03, z], 8), ...bez([0.72, 0.03, z], [0.98, 0.03, z], [1.1, 0.1, z], [1.13, 0.245, z * 0.97], 10).slice(1)], 0.024, 0.036, ash, KIND.wood);
+    // the footboard on the runner's tail, rubber-topped and ribbed
+    sweep(line([-1.47, 0.054, z], [-0.95, 0.054, z]), 0.1, 0.012, TAPE, KIND.rubber, [0, 1, 0], { sq: 8 });
+    for (let x = -1.43; x < -0.97; x += 0.045) sweep(line([x, 0.061, z - 0.045], [x, 0.061, z + 0.045]), 0.012, 0.006, TAPE, KIND.rubber, [0, 1, 0], { sides: 6, sq: 3 });
+    // the stanchions, lashed to the runner at the foot and to the bridge under the bed
+    for (const x of STAN) {
+      const top: V3 = [x + (x > 0.6 ? 0.03 : 0), railY(x), z * 0.955];
+      sweep(line([x, 0.048, z], top, 3), 0.026, 0.026, ash, KIND.wood, [1, 0, 0]);
+      lash([x, 0.06, z], sub(top, [x, 0.048, z]), 0.034);
+      lash([x, 0.19, z * 0.99], [0, 0, 1], 0.034, 0.03);
+    }
+    // the top rail, from the handlebar's brace forward and down in a sweep to the bow
+    sweep([...line([-0.66, railY(-0.6), z * 0.955], [0.72, railY(0.72), z * 0.955], 8), ...bez([0.72, railY(0.72), z * 0.955], [0.92, 0.36, z * 0.95], [1.06, 0.29, z * 0.95], [1.13, 0.255, z * 0.96], 8).slice(1)], 0.022, 0.03, ash, KIND.wood);
+    // the handlebar's upright, leaning back from the runner, and its brace to the basket
+    sweep(line([-0.74, 0.048, z], [-0.865, 0.955, z * 0.92], 6), 0.03, 0.034, ash, KIND.wood, [1, 0, 0]);
+    lash([-0.74, 0.07, z], [-0.13, 0.9, 0], 0.04, 0.035);
+    sweep(line([-0.6, railY(-0.6) - 0.01, z * 0.955], [-0.8, 0.72, z * 0.93], 2), 0.02, 0.024, ash, KIND.wood);
+    lash([-0.8, 0.715, z * 0.93], [-0.13, 0.9, 0], 0.04, 0.03);
   }
-  // the driving bow across the uprights, the bed, the cross pieces
-  beam([-0.86, 1.05, -G * 0.92], [-0.86, 1.05, G * 0.92], 0.036, 0.036, WOOD, [1, 0, 0]);
-  beam([-0.76, 0.2, 0], [0.88, 0.2, 0], 0.5, 0.03, WOOD);
-  // the brush bow: a black bar round the front
-  beam([1.1, 0.215, -G * 0.92], [1.2, 0.225, -0.1], 0.04, 0.05, BLACK, [1, 0, 0]);
-  beam([1.2, 0.225, -0.1], [1.2, 0.225, 0.1], 0.04, 0.05, BLACK, [1, 0, 0]);
-  beam([1.2, 0.225, 0.1], [1.1, 0.215, G * 0.92], 0.04, 0.05, BLACK, [1, 0, 0]);
-  // the bag packed in the basket, and the reindeer skin over it where he sits
-  beam([-0.7, 0.35, 0], [0.84, 0.33, 0], 0.45, 0.27, BAG);
-  beam([-0.42, 0.505, 0], [0.5, 0.49, 0], 0.5, 0.035, SKIN_FUR);
-  beam([-0.46, 0.5, 0], [-0.42, 0.5, 0], 0.54, 0.03, SKIN_PALE);
-  beam([0.5, 0.485, 0], [0.56, 0.47, 0], 0.54, 0.03, SKIN_PALE);
+  // the driving bow over the uprights, taped black where the musher's hands hold it
+  sweep(bez([-0.865, 0.955, -G * 0.92], [-0.9, 1.12, -G * 0.92], [-0.9, 1.12, G * 0.92], [-0.865, 0.955, G * 0.92], 20), 0.03, 0.032,
+    (p) => (Math.abs(p[2]) > 0.13 && Math.abs(p[2]) < 0.235 ? TAPE : ASH), KIND.wood, [1, 0, 0], { ends: false });
+  // the bridges under the bed, and its five long slats
+  for (const x of STAN) sweep(line([x, 0.19, -G * 0.99], [x, 0.19, G * 0.99]), 0.032, 0.024, ash, KIND.wood, [0, 1, 0]);
+  for (let i = -2; i <= 2; i++) sweep(line([-0.66, 0.209, i * 0.098], [0.8, 0.209, i * 0.098], 4), 0.07, 0.012, ash, KIND.wood, [0, 1, 0], { sq: 5 });
+  // the brush bow: a black plastic tube round the front, from one runner's curl to the other's
+  sweep(bez([1.13, 0.25, -G * 0.96], [1.27, 0.26, -G * 0.85], [1.27, 0.26, G * 0.85], [1.13, 0.25, G * 0.96], 18), 0.028, 0.028, BOW_TUBE, KIND.plastic, [0, 1, 0], { sq: 2, sides: 10 });
+  lash([1.13, 0.25, -G * 0.96], [0.8, 0, 0.6], 0.036, 0.03);
+  lash([1.13, 0.25, G * 0.96], [0.8, 0, -0.6], 0.036, 0.03);
+  // the bridle's loop under the bow, where the gangline is clipped
+  sweep(bez([1.06, 0.12, -0.06], [1.16, 0.2, -0.05], [1.16, 0.2, 0.05], [1.06, 0.12, 0.06], 10), 0.012, 0.012, [0.5, 0.09, 0.03], KIND.rubber, [0, 1, 0], { sq: 2, sides: 6 });
+
+  // the claw brake: a hinge bar across the back bridge, the aluminium bar back under his feet with its
+  // rubber pad, and two steel claws under it held clear of the snow by its bungee
+  sweep(line([-0.62, 0.155, -0.2], [-0.62, 0.155, 0.2]), 0.022, 0.022, STEEL, KIND.metal, [0, 1, 0], { sq: 2, sides: 8 });
+  sweep(line([-0.62, 0.15, 0], [-1.1, 0.11, 0], 3), 0.06, 0.022, ALU, KIND.metal, [0, 1, 0], { sq: 6 });
+  sweep(line([-1.08, 0.126, 0], [-0.93, 0.138, 0]), 0.066, 0.01, TAPE, KIND.rubber, [0, 1, 0], { sq: 8 });
+  for (const s of [-1, 1]) sweep(bez([-1.04, 0.1, s * 0.022], [-1.06, 0.06, s * 0.024], [-1.1, 0.04, s * 0.024], [-1.13, 0.022, s * 0.026], 6), 0.012, 0.016, STEEL, KIND.metal, [0, 0, 1], { size: (t) => 1 - t * 0.6 });
+  sweep(line([-0.98, 0.115, 0], [-0.8, 0.205, 0], 2), 0.01, 0.01, BLACK, KIND.rubber, [0, 1, 0], { sq: 2, sides: 6 });
+  // the drag mat on the snow between the runners, a length of track rubber with its lugs, on a cord
+  sweep(line([-1.44, 0.01, 0], [-1.0, 0.01, 0]), 0.3, 0.01, MAT, KIND.rubber, [0, 1, 0], { sq: 8 });
+  for (let x = -1.41; x < -1.02; x += 0.055) sweep(line([x, 0.018, -0.13], [x, 0.018, 0.13]), 0.016, 0.01, MAT, KIND.rubber, [0, 1, 0], { sides: 6, sq: 4 });
+  sweep(bez([-1.0, 0.015, 0], [-0.9, 0.02, 0], [-0.75, 0.1, 0], [-0.64, 0.15, 0], 6), 0.008, 0.008, BLACK, KIND.rubber, [0, 0, 1], { sq: 2, sides: 5 });
+
+  // the packed sled bag, filling the basket and standing a little proud of the rails; piped red at its seams
+  {
+    const X0 = -0.6, X1 = 0.8, n = 22;
+    const path: V3[] = [];
+    for (let i = 0; i <= n; i++) {
+      const x = X0 + (X1 - X0) * i / n;
+      const sag = 0.025 * Math.exp(-(((x - 0.25) / 0.22) ** 2));
+      path.push([x, 0.355 - sag * 0.5 + 0.006 * Math.sin(x * 23), 0]);
+    }
+    const size = (t: number) => { const a = Math.min(t, 1 - t) * (X1 - X0); return 0.62 + 0.38 * Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, a / 0.05)) ** 2)); };
+    sweep(path, 0.47, 0.29, (_p, _t, ca, sa) => (Math.abs(Math.abs(ca) - 0.707) < 0.12 && ca > 0 && Math.abs(Math.abs(sa) - 0.707) < 0.12 ? BAG_SEAM : ca > 0.3 ? BAG : BAG_SIDE), KIND.bag, [0, 1, 0], { sides: 24, sq: 5, size });
+    // two straps round it
+    for (const x of [-0.32, 0.5]) sweep(line([x - 0.02, 0.355, 0], [x + 0.02, 0.355, 0]), 0.478, 0.298, STRAP, KIND.rubber, [0, 1, 0], { sides: 24, sq: 5, ends: false });
+    // the reindeer skin over it where Jack sits, its edges paler and hanging over the bag's sides
+    sweep(line([-0.22, 0.497, 0], [0.62, 0.487, 0], 6), 0.5, 0.03, (_p, t, _ca, sa) => (Math.abs(sa) > 0.85 || t < 0.05 || t > 0.95 ? SKIN_PALE : SKIN_FUR), KIND.fur, [0, 1, 0], { sides: 16, sq: 3 });
+  }
+  grain = [0, 1, 0];
+  kind = KIND.cloth;
 
   // ---- people ----
   interface Person {
@@ -336,5 +463,8 @@ export function sledMesh(): SledMesh {
     const l = Math.hypot(normal[i], normal[i + 1], normal[i + 2]) || 1;
     normal[i] /= l; normal[i + 1] /= l; normal[i + 2] /= l;
   }
-  return { position, normal, color: new Float32Array(col), give: new Float32Array(give), shade: new Float32Array(shade), index: new Uint16Array(idx), triangles: idx.length / 3 };
+  return {
+    position, normal, color: new Float32Array(col), give: new Float32Array(give), shade: new Float32Array(shade),
+    axis: new Float32Array(axes), kind: new Float32Array(kinds), index: new Uint16Array(idx), triangles: idx.length / 3,
+  };
 }

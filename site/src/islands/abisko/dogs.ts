@@ -14,14 +14,14 @@
 // nothing.
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraViewMatrix, clamp, dot, float, fract, fwidth, length, max, mix, mx_noise_float, normalWorld, normalView,
+  abs, attribute, cameraViewMatrix, clamp, dot, float, fract, fwidth, length, max, mix, mx_noise_float, normalize, normalWorld, normalView,
   positionGeometry, positionViewDirection, positionWorld, pow, select, sign, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import type { Env } from './env';
 import { snowAt } from './dogs-ground';
 import { createLamp, type Lamp } from './dogs-lamp';
 import { bake, BONES, dogMesh, FOOTFALLS, GAIT, LINES, PART, PHASES } from './dogs-rig';
-import { SLED, sledMesh } from './dogs-sled';
+import { KIND, SLED, sledMesh } from './dogs-sled';
 import { createWake, swayAt } from './dogs-wake';
 import type { Terrain } from './terrain';
 
@@ -358,20 +358,24 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   const sledGeo = new THREE.BufferGeometry();
   {
     const n = sm.position.length / 3;
-    const v = new Float32Array(n * 12);
+    const v = new Float32Array(n * 16);
     for (let i = 0; i < n; i++) {
-      v.set(sm.position.subarray(i * 3, i * 3 + 3), i * 12);
-      v.set(sm.normal.subarray(i * 3, i * 3 + 3), i * 12 + 3);
-      v.set(sm.color.subarray(i * 3, i * 3 + 3), i * 12 + 6);
-      v.set(sm.give.subarray(i * 2, i * 2 + 2), i * 12 + 9);
-      v[i * 12 + 11] = sm.shade[i];
+      v.set(sm.position.subarray(i * 3, i * 3 + 3), i * 16);
+      v.set(sm.normal.subarray(i * 3, i * 3 + 3), i * 16 + 3);
+      v.set(sm.color.subarray(i * 3, i * 3 + 3), i * 16 + 6);
+      v.set(sm.give.subarray(i * 2, i * 2 + 2), i * 16 + 9);
+      v[i * 16 + 11] = sm.shade[i];
+      v.set(sm.axis.subarray(i * 3, i * 3 + 3), i * 16 + 12);
+      v[i * 16 + 15] = sm.kind[i];
     }
-    const vb = new THREE.InterleavedBuffer(v, 12);
+    const vb = new THREE.InterleavedBuffer(v, 16);
     sledGeo.setAttribute('position', new THREE.InterleavedBufferAttribute(vb, 3, 0));
     sledGeo.setAttribute('normal', new THREE.InterleavedBufferAttribute(vb, 3, 3));
     sledGeo.setAttribute('aTint', new THREE.InterleavedBufferAttribute(vb, 3, 6));
     sledGeo.setAttribute('aGive', new THREE.InterleavedBufferAttribute(vb, 2, 9));
     sledGeo.setAttribute('aShade', new THREE.InterleavedBufferAttribute(vb, 1, 11));
+    sledGeo.setAttribute('aAxis', new THREE.InterleavedBufferAttribute(vb, 3, 12));
+    sledGeo.setAttribute('aKind', new THREE.InterleavedBufferAttribute(vb, 1, 15));
     sledGeo.setIndex(new THREE.BufferAttribute(sm.index, 1));
   }
   const sledMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0 });
@@ -381,9 +385,28 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     // his hips sink as his knees go forward over the runners
     sledMat.positionNode = vec3(p.x.add(aGive.y.mul(uGive as N).mul(1.4)), p.y.sub(aGive.x.mul(uGive as N)), p.z);
     const tint = (attribute('aTint', 'vec3') as N).toVarying();
-    const weave = mx_noise_float((positionGeometry as N).toVarying().mul(vec3(60, 60, 60)));
-    const albedo = tint.mul(weave.mul(0.1).add(1)).toVar();
+    const pl = (positionGeometry as N).toVarying();
+    const kind = (attribute('aKind', 'float') as N).toVarying().toVar();
+    const is = (k: number) => float(1).sub(clamp(abs(kind.sub(k)).mul(2), 0, 1));
+    // the ash's grain runs along each member: long streaks and finer fibres, with the varnish over them
+    const ax = normalize((attribute('aAxis', 'vec3') as N).toVarying());
+    const along = dot(pl, ax);
+    const across = pl.sub(ax.mul(along));
+    const grain = mx_noise_float(across.mul(120).add(ax.mul(along.mul(2.2)))).mul(0.6)
+      .add(mx_noise_float(across.mul(460).add(ax.mul(along.mul(11)))).mul(0.25));
+    const weave = mx_noise_float(pl.mul(vec3(60, 60, 60)));
+    // the bag's nylon weave, the skin's hair lying down it, the plastic's and the rubber's faint mottle
+    const fine = mx_noise_float(pl.mul(vec3(700, 700, 700)));
+    const hair = mx_noise_float(pl.mul(vec3(90, 900, 260)));
+    const tone = float(1).add(weave.mul(0.1).mul(is(KIND.cloth)))
+      .add(grain.mul(0.3).mul(is(KIND.wood)))
+      .add(fine.mul(0.12).mul(is(KIND.bag).add(is(KIND.rubber))))
+      .add(hair.mul(0.35).mul(is(KIND.fur)))
+      .add(weave.mul(0.05).mul(is(KIND.plastic)));
+    const albedo = tint.mul(tone).toVar();
     sledMat.colorNode = albedo;
+    sledMat.roughnessNode = float(0.85).sub(is(KIND.wood).mul(0.45)).sub(is(KIND.plastic).mul(0.5)).sub(is(KIND.metal).mul(0.5)).add(is(KIND.fur).mul(0.1)).sub(is(KIND.bag).mul(0.12));
+    sledMat.metalnessNode = is(KIND.metal).mul(0.85);
     sledMat.emissiveNode = figureLight(env, lamp, albedo, (attribute('aShade', 'float') as N).toVarying());
     sledMat.maskNode = onStage(half);
   }
