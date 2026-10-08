@@ -15,9 +15,9 @@ import {
   abs, cameraPosition, cameraWorldMatrix, clamp, dot, exp, float, length, luminance, max, mix, mx_noise_float, normalize, positionGeometry,
   positionWorld, pow, smoothstep, uniform, uniformArray, uv, vec2, vec3, vec4,
 } from 'three/tsl';
-import { PALETTE, type Env } from './env';
+import type { Env } from './env';
 import { groundSheet, snowNode } from './dogs-ground';
-import { beforeTone, KEY_REF } from './ground-light';
+import { KEY_REF, OPEN } from './ground-light';
 import type { Terrain } from './terrain';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -56,7 +56,9 @@ const REACH = 14;
 const KEY_GAIN = 3.2;
 /** what clean black ice sends back of a lamp, beside snow */
 const ICE_FLOOR = 0.04;
-const EMBER: [number, number, number] = [0.5, 0.3, 0.13];
+/** what the lamp raises from clean ice: its own white, a little cooler through the ice (it was an amber ember, from
+ *  the candle-coloured lamp of night one) */
+const EMBER: [number, number, number] = [0.6, 0.62, 0.64];
 /** how much of the pool's multiplying the bare ice takes (what lies in the ice is lit; the ice itself is not) */
 const ICE_TAKES = 0.1;
 
@@ -105,7 +107,9 @@ export function createLamp(
   // open snow as the ground lights it this frame (ground-light.ts: the photograph's snow under the reference
   // key, a fifth of it by starlight): the pool multiplies the screen, so dividing by this makes the lamp's
   // light on open snow the same whatever the sky is doing
-  const open = beforeTone([PALETTE.snow.r, PALETTE.snow.g, PALETTE.snow.b]);
+  // (ground-light.ts OPEN: the cover's snow near the pine, which the land's open snow is fitted to; round A divided
+  // by the old green palette snow, so the pool tinted the pale lake snow and the bare ice a reddish brown)
+  const open = OPEN;
   const openLum = 0.2126 * open[0] + 0.7152 * open[1] + 0.0722 * open[2];
   const key = luminance(env.uSkyLight as N).mul(KEY_GAIN / KEY_REF);
   const snowNow = vec3(open[0], open[1], open[2]).mul(key.mul(0.8).add(0.2)).mul(1.12);
@@ -146,8 +150,12 @@ export function createLamp(
   lit.colorNode = (() => {
     const p = positionWorld;
     const e = beam(p).mul(shade(p)).mul(inside(p));
-    const takes = mix(float(ICE_TAKES), float(1), snowNode(terrain, p.xz));
-    return vec4(warm.mul(e).mul(takes).div(snowNow), 1);
+    const onSnow = snowNode(terrain, p.xz).toVar();
+    const takes = mix(float(ICE_TAKES), float(1), onSnow);
+    // (on snow the screen is divided by the snow's own colour, so the lamp's white is what shows; on the bare ice by
+    // its level only, so what lies in the ice keeps its colour and takes no tint of the snow's opposite)
+    const under = mix(vec3(luminance(snowNow)), snowNow, onSnow);
+    return vec4(warm.mul(e).mul(takes).div(under), 1);
   })();
   const pool = new THREE.Mesh(sheet.geometry, lit);
   pool.frustumCulled = false;

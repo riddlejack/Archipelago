@@ -50,7 +50,8 @@ export const hueOf = (v: number[]) => vec3(v[0] / lumOf(v), v[1] / lumOf(v), v[2
 // behind the pine (30, 94, 64) as the open snow, and from the orbit the whole land read as a green lawn: that band is
 // what snow far off and seen at grazing does (FAR below), not what the snow is
 const lin8 = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-const OPEN = beforeTone([59, 102, 104].map(lin8));
+/** (exported: what the headlamp's pool divides the screen by, dogs-lamp.ts snowNow) */
+export const OPEN = beforeTone([59, 102, 104].map(lin8));
 const SNOW = hueOf(OPEN);
 /** the cover's band of snow behind the pine, 20 to 60 m off and seen at a few degrees: the aurora's green, which
  *  snow takes as it is seen toward grazing (its forward scatter is mostly the low curtain's light) */
