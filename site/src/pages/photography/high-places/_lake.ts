@@ -39,8 +39,8 @@
 //    always leaves as the finished photograph: under its foot the water carries that photograph's reflection on, at
 //    the photograph's own scale and place (`head`: where the stage puts the picture; the lake has the image), until
 //    it is complete, and then gives way to the lake's own light over a screen (Jack, October 7, 2026). The lake
-//    stack's story is set down where the reflection is complete (--hp-reflect, his layout A: the finished reflection with open water to itself), and the rail's lines stay away until the water under them has come down to
-//    where pale ink holds (RAIL_GIVE). Both are worked out with the layout (read()): they follow the photograph's
+//    stack's story is set down where the reflection is complete (--hp-reflect, his layout A: the finished reflection with open water to itself), and the rail's lines stay away until the completed reflection has passed
+//    them (RAIL_GIVE). Both are worked out with the layout (read()): they follow the photograph's
 //    scale and crop in the window. Nothing of the lake is under the stage while that covers the window.
 //    The photograph's own water (above the stage's foot, once the build is done) and the lake's are one water to the
 //    pointer (lab/_high-places-reflect-glsl.ts): `head` below is all this module gives to that; the lake tells the
@@ -105,15 +105,21 @@ const LINES_MIN = 0.7;
 const RAIL_OUT = 0.085;
 const EXIT = 0.06;
 /** the rail comes back over this many px of scroll once the stage's foot is CLEAR px above the title */
-const BACK = 36;
+const BACK = 100;
 const CLEAR = 6;
 /** ...and, on the way to the water, as far again as the photograph's reflection runs under the stage's foot (it is
- *  as bright as the photograph, and pale lines do not hold on it) and RAIL_GIVE of a screen into its give-way, by
- *  where the water in the rail's column has come down to about the lake's own. Measured on the painted pixels at
- *  2000 x 1200 with the rail kept away: under the rail's title the water is at 0.27 (linear luminance; 0.46 at its
- *  95th percentile) with the stage's foot at the title, 0.14 (0.21) from here, and the lake's own lanes are at 0.18;
- *  pale ink holds to 0.16, and the lake holds what is brighter down behind the rail's lines, as it does its lanes. */
-const RAIL_GIVE = 0.42;
+ *  as bright as the photograph, and pale lines do not hold on it), and RAIL_GIVE of a screen into its give-way.
+ *  RAIL_GIVE was 0.42 until the review pass of October 8, 2026: the rail waited until the water in its column had
+ *  come down to about the lake's own (0.14 under the title), and so stayed away some 800 px after the stage's foot
+ *  had left the window. It is 0.13 now, and the rail is back 340 px sooner, over BACK px (36 before: the lake
+ *  holds what is brighter down behind the rail's lines as they come, and over 36 px that showed as the give-way's
+ *  pale streak dimming at a stroke). Tried at 0 (back as the completed reflection passes the title, 500 px
+ *  sooner): the type holds there too (the ground behind it at 0.11 linear luminance, 0.137 at its brightest, 5.3
+ *  to 1 under the pale ink at worst, as it has further down the lake), but only because the lake holds the whole
+ *  column down behind it, teal and streak alike, and the rail arrives on a sheet of darkened water. At 0.13 only
+ *  the streak is held. ?railgive=<share of a screen> to try another. */
+const RAIL_GIVE_TRY = typeof location === 'undefined' ? NaN : Number(new URLSearchParams(location.search).get('railgive') ?? NaN);
+const RAIL_GIVE = Number.isFinite(RAIL_GIVE_TRY) ? RAIL_GIVE_TRY : 0.13;
 /** the lake stack's story begins this far under where the reflection is complete (px) */
 const STORY_UNDER = 24;
 /** the scene's frames come in over the photograph in half a second (the transition in _HoldStill.astro, and the
