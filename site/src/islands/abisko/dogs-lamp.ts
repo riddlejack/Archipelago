@@ -150,12 +150,10 @@ export function createLamp(
   lit.colorNode = (() => {
     const p = positionWorld;
     const e = beam(p).mul(shade(p)).mul(inside(p));
-    const onSnow = snowNode(terrain, p.xz).toVar();
-    const takes = mix(float(ICE_TAKES), float(1), onSnow);
-    // (on snow the screen is divided by the snow's own colour, so the lamp's white is what shows; on the bare ice by
-    // its level only, so what lies in the ice keeps its colour and takes no tint of the snow's opposite)
-    const under = mix(vec3(luminance(snowNow)), snowNow, onSnow);
-    return vec4(warm.mul(e).mul(takes).div(under), 1);
+    const takes = mix(float(ICE_TAKES), float(1), snowNode(terrain, p.xz));
+    // (the screen is divided by the open snow's level, not its colour: the pool lies on the lake, whose thin
+    // wind-packed snow is grey over the black ice, and divided by the land's blue-green it took the opposite tint)
+    return vec4(warm.mul(e).mul(takes).div(luminance(snowNow)), 1);
   })();
   const pool = new THREE.Mesh(sheet.geometry, lit);
   pool.frustumCulled = false;
