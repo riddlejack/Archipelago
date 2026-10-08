@@ -193,9 +193,14 @@ export class IslandGovernor {
     // slow: most frames late, or a quarter of them doubled; it takes two such windows in a row (a second) to
     // act, so one burst of work does not cost the island its quality; the still only when most frames run at
     // half rate or worse at tier 3
-    const slow = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25);
+    // or uneven: one frame in twelve or more takes a period too long. Seen on his 120 Hz screen (October 8): a
+    // fifth of the frames doubled, the median still on time, and the picture switching between 8.3 and 16.7 ms
+    // four hundred times in twelve seconds, which judders worse than a steady 60 and which the two tests above
+    // let through
+    const late = s.filter((d) => d > P * 1.5).length / s.length;
+    const slow = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25) || late >= 0.08;
     this.slowRun = slow ? this.slowRun + 1 : 0;
-    const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms against ${P.toFixed(1)} ms`;
+    const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms, ${(late * 100).toFixed(0)}% late against ${P.toFixed(1)} ms`;
     if (slow && this.slowRun >= 2) {
       // first the rate: a fast display that cannot be held is locked to a clean half before any tier is lost
       if (this.lock === 'off' && this.canLock) {
