@@ -1,0 +1,837 @@
+{
+ "$comment": "bands.py: the beds of A, B, C and the mainland cliff as heights AHD, read off the cover at the solved camera.\n\nBand boundaries are read by eye on zoomed crops of the 3200 px cover (rows below), cross-checked against frame 06\n(DXR, 2023, CC BY-SA 4.0, looked at only) at matched scale: every boundary listed was found in both. Heights: the row's\nray meets a vertical plane at the stack's surveyed camera-facing face (B 595 m, C 796 m: the first survey cell above 1 m\nalong the ray at mid-height; A at its centre, 815 m) perpendicular to the line of sight. Cliff boundaries: rays cast to\nthe VCDEM 2021 'filled' surface. Ledges and notches: steps in the traced silhouette (silhouettes_stacks.json).\nDip: a bed line tracked across C and B (darkest row under the marker ledge per 10 px column), fitted, converted.\nColours: sRGB of the published cover (as shown), median of each band's box on its lit and its shaded side.",
+ "stacks": {
+  "B": {
+   "name": "tall",
+   "reference_column": 1265,
+   "face_plane_range_m": 595.0,
+   "metres_per_px": [
+    0.144,
+    0.143
+   ],
+   "cross_check": "frame 06 rows: crown 248, marker ledge 557, waterline 745 (scale 0.76 of 06 to the cover)",
+   "bands": [
+    {
+     "band": "cap",
+     "bottom_m_ahd": 48.0,
+     "top_m_ahd": 52.8,
+     "thickness_m": 4.8,
+     "rows_3200": [
+      565,
+      600
+     ],
+     "character": "red-brown crumbly karstified top (Hesse Clay remnant on the karst surface; pitted, dark-stained on the shaded side)",
+     "form": "rounded crown, pitted",
+     "frame06": "06: 248-300",
+     "srgb_lit": [
+      156,
+      150,
+      193
+     ],
+     "srgb_shaded": [
+      133,
+      166,
+      206
+     ]
+    },
+    {
+     "band": "upper yellow tower",
+     "bottom_m_ahd": 41.3,
+     "top_m_ahd": 48.0,
+     "thickness_m": 6.7,
+     "rows_3200": [
+      600,
+      648
+     ],
+     "character": "yellow grainstone (yellow Port Campbell Limestone), well bedded",
+     "form": "tower set back on the right; small overhang at its foot",
+     "frame06": "06: 300-358",
+     "srgb_lit": [
+      122,
+      157,
+      162
+     ],
+     "srgb_shaded": [
+      79,
+      80,
+      74
+     ]
+    },
+    {
+     "band": "thin-bedded plates",
+     "bottom_m_ahd": 37.2,
+     "top_m_ahd": 41.3,
+     "thickness_m": 4.1,
+     "rows_3200": [
+      648,
+      677
+     ],
+     "character": "thin hard beds between soft beds: a stack of plates (soft notching beds)",
+     "form": "plates stand proud about 1 m on the left; notches between them",
+     "frame06": "06: 358-395",
+     "srgb_lit": [
+      117,
+      99,
+      87
+     ],
+     "srgb_shaded": [
+      85,
+      77,
+      67
+     ]
+    },
+    {
+     "band": "middle yellow",
+     "bottom_m_ahd": 20.8,
+     "top_m_ahd": 37.2,
+     "thickness_m": 16.5,
+     "rows_3200": [
+      677,
+      793
+     ],
+     "character": "yellow grainstone, homogeneous, faint bedding every 1-2 m, one vertical joint",
+     "form": "steps out twice on the right (rows 735-750 and 765-780)",
+     "frame06": "06: 395-555",
+     "srgb_lit": [
+      116,
+      102,
+      92
+     ],
+     "srgb_shaded": [
+      111,
+      102,
+      91
+     ]
+    },
+    {
+     "band": "marker ledge",
+     "bottom_m_ahd": 20.2,
+     "top_m_ahd": 20.8,
+     "thickness_m": 0.6,
+     "rows_3200": [
+      793,
+      797
+     ],
+     "character": "the hard top of the marker horizon (Gallagher's correlative marker, top of the grey unit)",
+     "form": "a shelf: the lower block is wider by 3.6 m on the right and 0.7 m on the left",
+     "frame06": "06: 555-560",
+     "srgb_lit": [
+      60,
+      65,
+      73
+     ],
+     "srgb_shaded": [
+      68,
+      71,
+      78
+     ]
+    },
+    {
+     "band": "pitted burrowed band",
+     "bottom_m_ahd": 15.4,
+     "top_m_ahd": 20.2,
+     "thickness_m": 4.7,
+     "rows_3200": [
+      797,
+      830
+     ],
+     "character": "bioturbated grey-to-yellow wackestone (the marker horizon), yellow-brown with dark pits",
+     "form": "flush with the lower block; pitted",
+     "frame06": "06: 560-600 (vivid yellow-orange in 06's morning light)",
+     "srgb_lit": [
+      97,
+      88,
+      80
+     ],
+     "srgb_shaded": [
+      85,
+      84,
+      77
+     ]
+    },
+    {
+     "band": "grey lower",
+     "bottom_m_ahd": 7.5,
+     "top_m_ahd": 15.4,
+     "thickness_m": 8.0,
+     "rows_3200": [
+      830,
+      885
+     ],
+     "character": "grey clay-rich packstone/grainstone (grey Port Campbell Limestone), thinly bedded",
+     "form": "flares outward toward the foot",
+     "frame06": "06: 600-690",
+     "srgb_lit": [
+      92,
+      90,
+      86
+     ],
+     "srgb_shaded": [
+      90,
+      91,
+      92
+     ]
+    },
+    {
+     "band": "wet foot and notch",
+     "bottom_m_ahd": -1.0,
+     "top_m_ahd": 7.5,
+     "thickness_m": 8.4,
+     "rows_3200": [
+      885,
+      943
+     ],
+     "character": "dark wet grey limestone; a cave-notch at the right of the foot",
+     "form": "undercut: cave mouth about 11 m wide, 5-7 m high at the right foot; wave-cut skirt",
+     "frame06": "06: 690-745 (the arch-like cave at the right foot)",
+     "srgb_lit": [
+      35,
+      45,
+      59
+     ],
+     "srgb_shaded": [
+      60,
+      70,
+      85
+     ]
+    }
+   ],
+   "uncertainty_m": "boundary read +-2 px (B +-0.3 m, A/C +-0.4 m) on top of the camera's +-0.7 m common to all heights"
+  },
+  "C": {
+   "name": "wide",
+   "reference_column": 1500,
+   "face_plane_range_m": 796.0,
+   "metres_per_px": [
+    0.192,
+    0.189
+   ],
+   "cross_check": "frame 06 rows: crown 228, marker ledge 485 (green tufts on its right end), waterline 625",
+   "bands": [
+    {
+     "band": "cap",
+     "bottom_m_ahd": 48.7,
+     "top_m_ahd": 56.4,
+     "thickness_m": 7.7,
+     "rows_3200": [
+      546,
+      588
+     ],
+     "character": "red-brown dome of clay and ferricrete rubble (Hesse Clay cap) on the karstified top",
+     "form": "dome, 4-6 m thick at the crown",
+     "frame06": "06: 228-290",
+     "srgb_lit": [
+      161,
+      179,
+      210
+     ],
+     "srgb_shaded": [
+      210,
+      225,
+      236
+     ]
+    },
+    {
+     "band": "upper yellow",
+     "bottom_m_ahd": 41.4,
+     "top_m_ahd": 48.7,
+     "thickness_m": 7.3,
+     "rows_3200": [
+      588,
+      627
+     ],
+     "character": "yellow grainstone; a pale smooth wall under the dome on the right",
+     "form": "ledge at its base stands proud about 2 m on the left (rows 615-627)",
+     "frame06": "06: 290-340",
+     "srgb_lit": [
+      81,
+      101,
+      118
+     ],
+     "srgb_shaded": [
+      103,
+      107,
+      104
+     ]
+    },
+    {
+     "band": "dark-streaked yellow beds",
+     "bottom_m_ahd": 29.4,
+     "top_m_ahd": 41.4,
+     "thickness_m": 12.0,
+     "rows_3200": [
+      627,
+      691
+     ],
+     "character": "yellow grainstone with dark lichen-streaked bed partings every 1-1.5 m",
+     "form": "thinly bedded; ends in a proud bed at rows 677-691",
+     "frame06": "06: 340-420",
+     "srgb_lit": [
+      96,
+      95,
+      97
+     ],
+     "srgb_shaded": [
+      93,
+      92,
+      86
+     ]
+    },
+    {
+     "band": "notched band",
+     "bottom_m_ahd": 21.4,
+     "top_m_ahd": 29.4,
+     "thickness_m": 8.0,
+     "rows_3200": [
+      691,
+      733
+     ],
+     "character": "softer beds between two hard beds",
+     "form": "cut back about 1.6 m on the left (a waist notch)",
+     "frame06": "06: 420-485",
+     "srgb_lit": [
+      100,
+      97,
+      94
+     ],
+     "srgb_shaded": [
+      89,
+      89,
+      85
+     ]
+    },
+    {
+     "band": "marker ledge",
+     "bottom_m_ahd": 20.7,
+     "top_m_ahd": 21.4,
+     "thickness_m": 0.8,
+     "rows_3200": [
+      733,
+      737
+     ],
+     "character": "hard top of the marker horizon",
+     "form": "shelf: proud 1.2 m on both sides; green tufts on it in 06",
+     "frame06": "06: 485",
+     "srgb_lit": [
+      115,
+      99,
+      91
+     ],
+     "srgb_shaded": [
+      65,
+      72,
+      80
+     ]
+    },
+    {
+     "band": "pitted burrowed band",
+     "bottom_m_ahd": 16.3,
+     "top_m_ahd": 20.7,
+     "thickness_m": 4.4,
+     "rows_3200": [
+      737,
+      760
+     ],
+     "character": "bioturbated wackestone, pitted, yellow-brown with dark streaks",
+     "form": "flush",
+     "frame06": "06: 485-520",
+     "srgb_lit": [
+      113,
+      108,
+      101
+     ],
+     "srgb_shaded": [
+      86,
+      87,
+      84
+     ]
+    },
+    {
+     "band": "cream-grey",
+     "bottom_m_ahd": 8.6,
+     "top_m_ahd": 16.3,
+     "thickness_m": 7.7,
+     "rows_3200": [
+      760,
+      800
+     ],
+     "character": "grey-to-cream grainstone, faint beds",
+     "form": "flush",
+     "frame06": "06: 520-560",
+     "srgb_lit": [
+      105,
+      106,
+      110
+     ],
+     "srgb_shaded": [
+      90,
+      96,
+      102
+     ]
+    },
+    {
+     "band": "grey lower and foot",
+     "bottom_m_ahd": -0.6,
+     "top_m_ahd": 8.6,
+     "thickness_m": 9.3,
+     "rows_3200": [
+      800,
+      848
+     ],
+     "character": "grey clay-rich limestone, dark and wet at the foot",
+     "form": "undercut at the left foot by 2.5-4 m (rows 829-848)",
+     "frame06": "06: 560-625 (the big undercut at the left foot)",
+     "srgb_lit": [
+      100,
+      107,
+      116
+     ],
+     "srgb_shaded": [
+      50,
+      67,
+      87
+     ]
+    }
+   ],
+   "uncertainty_m": "boundary read +-2 px (B +-0.3 m, A/C +-0.4 m) on top of the camera's +-0.7 m common to all heights"
+  },
+  "A": {
+   "name": "thin",
+   "reference_column": 975,
+   "face_plane_range_m": 815.0,
+   "metres_per_px": [
+    0.19,
+    0.193
+   ],
+   "cross_check": "frame 06: A at 500-650 x 355-620",
+   "bands": [
+    {
+     "band": "cap plate",
+     "bottom_m_ahd": 36.1,
+     "top_m_ahd": 37.4,
+     "thickness_m": 1.3,
+     "rows_3200": [
+      655,
+      662
+     ],
+     "character": "a thin hard plate at the top, overhanging left",
+     "form": "overhangs the block below by 1-2 m on the left",
+     "frame06": "06: 360-370",
+     "srgb_lit": [
+      76,
+      153,
+      191
+     ],
+     "srgb_shaded": [
+      55,
+      57,
+      57
+     ]
+    },
+    {
+     "band": "upper block",
+     "bottom_m_ahd": 28.1,
+     "top_m_ahd": 36.1,
+     "thickness_m": 8.0,
+     "rows_3200": [
+      662,
+      704
+     ],
+     "character": "yellow grainstone, bedded",
+     "form": "leans left (seaward)",
+     "frame06": "06: 370-425",
+     "srgb_lit": [
+      94,
+      137,
+      116
+     ],
+     "srgb_shaded": [
+      45,
+      52,
+      51
+     ]
+    },
+    {
+     "band": "overhang bed",
+     "bottom_m_ahd": 27.5,
+     "top_m_ahd": 28.1,
+     "thickness_m": 0.6,
+     "rows_3200": [
+      704,
+      707
+     ],
+     "character": "a hard bed under the upper block",
+     "form": "the block above overhangs 1.6 m on the left; a ledge 1.4 m proud on the right",
+     "frame06": "06: 425-430",
+     "srgb_lit": [
+      95,
+      84,
+      56
+     ],
+     "srgb_shaded": [
+      17,
+      26,
+      32
+     ]
+    },
+    {
+     "band": "middle block",
+     "bottom_m_ahd": 19.4,
+     "top_m_ahd": 27.5,
+     "thickness_m": 8.1,
+     "rows_3200": [
+      707,
+      749
+     ],
+     "character": "yellow grainstone, thin bed partings",
+     "form": "narrow waist",
+     "frame06": "06: 430-490",
+     "srgb_lit": [
+      52,
+      60,
+      62
+     ],
+     "srgb_shaded": [
+      47,
+      60,
+      61
+     ]
+    },
+    {
+     "band": "marker ledge",
+     "bottom_m_ahd": 18.9,
+     "top_m_ahd": 19.4,
+     "thickness_m": 0.6,
+     "rows_3200": [
+      749,
+      752
+     ],
+     "character": "the marker horizon's hard top",
+     "form": "shelf 4.4 m proud on the right, 1 m on the left",
+     "frame06": "06: 490-495",
+     "srgb_lit": [
+      66,
+      65,
+      69
+     ],
+     "srgb_shaded": [
+      57,
+      63,
+      66
+     ]
+    },
+    {
+     "band": "dark burrowed band",
+     "bottom_m_ahd": 11.5,
+     "top_m_ahd": 18.9,
+     "thickness_m": 7.3,
+     "rows_3200": [
+      752,
+      790
+     ],
+     "character": "pitted, dark-stained wackestone",
+     "form": "flush",
+     "frame06": "06: 495-540",
+     "srgb_lit": [
+      56,
+      65,
+      67
+     ],
+     "srgb_shaded": [
+      35,
+      47,
+      53
+     ]
+    },
+    {
+     "band": "grey lower",
+     "bottom_m_ahd": 3.8,
+     "top_m_ahd": 11.5,
+     "thickness_m": 7.8,
+     "rows_3200": [
+      790,
+      830
+     ],
+     "character": "grey clay-rich limestone",
+     "form": "flush, slight taper inward downward on the left",
+     "frame06": "06: 540-590",
+     "srgb_lit": [
+      52,
+      71,
+      87
+     ],
+     "srgb_shaded": [
+      35,
+      70,
+      90
+     ]
+    },
+    {
+     "band": "wet foot",
+     "bottom_m_ahd": 0.8,
+     "top_m_ahd": 3.8,
+     "thickness_m": 2.9,
+     "rows_3200": [
+      830,
+      845
+     ],
+     "character": "dark wet limestone on a rock apron",
+     "form": "notched at the foot, apron spreads 2-3 m left",
+     "frame06": "06: 590-615",
+     "srgb_lit": [
+      28,
+      52,
+      79
+     ],
+     "srgb_shaded": [
+      12,
+      44,
+      74
+     ]
+    }
+   ],
+   "uncertainty_m": "boundary read +-2 px (B +-0.3 m, A/C +-0.4 m) on top of the camera's +-0.7 m common to all heights"
+  }
+ },
+ "cliff": {
+  "brink: top of the limestone face (base of the brown cap)": [
+   {
+    "px": [
+     2300,
+     648
+    ],
+    "m_ahd": 44.5,
+    "lat": -38.662789,
+    "lon": 143.101834,
+    "range_m": 235.7
+   },
+   {
+    "px": [
+     2620,
+     655
+    ],
+    "m_ahd": 44.0,
+    "lat": -38.662826,
+    "lon": 143.102166,
+    "range_m": 210.1
+   },
+   {
+    "px": [
+     2900,
+     662
+    ],
+    "m_ahd": 43.8,
+    "lat": -38.6629,
+    "lon": 143.102453,
+    "range_m": 185.6
+   }
+  ],
+  "dark bed line (upper)": [
+   {
+    "px": [
+     2300,
+     775
+    ],
+    "m_ahd": 38.1,
+    "lat": -38.66282,
+    "lon": 143.101896,
+    "range_m": 229.3
+   },
+   {
+    "px": [
+     2620,
+     780
+    ],
+    "m_ahd": 38.4,
+    "lat": -38.662835,
+    "lon": 143.102185,
+    "range_m": 208.1
+   },
+   {
+    "px": [
+     2900,
+     790
+    ],
+    "m_ahd": 39.1,
+    "lat": -38.662913,
+    "lon": 143.102477,
+    "range_m": 183.0
+   }
+  ],
+  "dark bed pair (mid-upper)": [
+   {
+    "px": [
+     2300,
+     838
+    ],
+    "m_ahd": 34.9,
+    "lat": -38.662831,
+    "lon": 143.101918,
+    "range_m": 227.1
+   },
+   {
+    "px": [
+     2620,
+     845
+    ],
+    "m_ahd": 35.6,
+    "lat": -38.662841,
+    "lon": 143.102197,
+    "range_m": 206.9
+   },
+   {
+    "px": [
+     2900,
+     855
+    ],
+    "m_ahd": 36.6,
+    "lat": -38.662916,
+    "lon": 143.102483,
+    "range_m": 182.4
+   }
+  ],
+  "dark bed line": [
+   {
+    "px": [
+     2300,
+     885
+    ],
+    "m_ahd": 32.6,
+    "lat": -38.662837,
+    "lon": 143.10193,
+    "range_m": 225.8
+   },
+   {
+    "px": [
+     2620,
+     890
+    ],
+    "m_ahd": 33.6,
+    "lat": -38.662845,
+    "lon": 143.102204,
+    "range_m": 206.1
+   },
+   {
+    "px": [
+     2900,
+     902
+    ],
+    "m_ahd": 34.9,
+    "lat": -38.662918,
+    "lon": 143.102488,
+    "range_m": 182.0
+   }
+  ],
+  "base of the gold upper face / top of the pale bed": [
+   {
+    "px": [
+     2300,
+     1035
+    ],
+    "m_ahd": 25.1,
+    "lat": -38.662854,
+    "lon": 143.101963,
+    "range_m": 222.4
+   },
+   {
+    "px": [
+     2620,
+     1040
+    ],
+    "m_ahd": 27.0,
+    "lat": -38.662856,
+    "lon": 143.102224,
+    "range_m": 204.0
+   },
+   {
+    "px": [
+     2900,
+     1055
+    ],
+    "m_ahd": 29.2,
+    "lat": -38.66293,
+    "lon": 143.102507,
+    "range_m": 179.9
+   }
+  ],
+  "base of the pale bed: overhang, the gold-to-grey change": [
+   {
+    "px": [
+     2300,
+     1095
+    ],
+    "m_ahd": 22.2,
+    "lat": -38.662861,
+    "lon": 143.101975,
+    "range_m": 221.1
+   },
+   {
+    "px": [
+     2620,
+     1100
+    ],
+    "m_ahd": 24.4,
+    "lat": -38.66286,
+    "lon": 143.102231,
+    "range_m": 203.3
+   },
+   {
+    "px": [
+     2900,
+     1110
+    ],
+    "m_ahd": 27.4,
+    "lat": -38.662941,
+    "lon": 143.102523,
+    "range_m": 178.0
+   }
+  ]
+ },
+ "dip": {
+  "C marker ledge shadow line": {
+   "columns": [
+    1410,
+    1640
+   ],
+   "rows_fit": [
+    737.3,
+    741.6
+   ],
+   "points_used": 7,
+   "across_m": 44.2,
+   "drop_left_m": -1.9,
+   "apparent_dip_deg_down_to_left": -2.46,
+   "left_points_to_bearing": 205.2
+  },
+  "B marker ledge shadow line": {
+   "columns": [
+    1165,
+    1285
+   ],
+   "rows_fit": [
+    796.0,
+    797.0
+   ],
+   "points_used": 11,
+   "across_m": 17.3,
+   "drop_left_m": -0.47,
+   "apparent_dip_deg_down_to_left": -1.57,
+   "left_points_to_bearing": 200.0
+  },
+  "C dark bed under the notched band": {
+   "columns": [
+    1400,
+    1620
+   ],
+   "rows_fit": [
+    731.8,
+    730.0
+   ],
+   "points_used": 21,
+   "across_m": 42.3,
+   "drop_left_m": -0.69,
+   "apparent_dip_deg_down_to_left": -0.94,
+   "left_points_to_bearing": 205.2
+  }
+ }
+}
