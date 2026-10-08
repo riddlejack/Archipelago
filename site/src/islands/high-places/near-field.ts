@@ -12,6 +12,7 @@ import { attribute, clamp, float, fwidth, length, log2, max, mix, normalWorld, s
 import { BASE, type Cut } from './cut';
 import { MESH_STEP } from './ground';
 import { leafOf, type Env } from './light';
+import { planedReader } from './trees';
 import { ATLAS_PX, leafAtlas } from './near-atlas';
 import { grow, lin, makeSink, type Kind, type Leaves, type Plant, type Sink, type Wood } from './near-plants';
 
@@ -155,6 +156,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
   const t = new Float32Array(await res.arrayBuffer());
   const survey = q.get('near') === 'survey';
   const groundAt = drawnGround(cut);
+  const planedAt = planedReader(cut);
   const group = new THREE.Group();
   group.name = 'near field';
 
@@ -170,6 +172,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     if (Math.abs(x) > cut.W / 2 - 1 || Math.abs(z) > cut.D / 2 - 1) continue;
     const y = groundAt(x, z);
     if (y < 0.05) continue; // land only
+    if (planedAt(x, z) > 0.2) continue; // nor where a cap planed the ground off
     const named = NAMED[i] ?? {};
     const useNamed = !(survey && named.photo);
     const h = (useNamed && named.h) || t[i * 7 + 3];

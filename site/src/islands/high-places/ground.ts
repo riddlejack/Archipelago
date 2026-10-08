@@ -3,14 +3,14 @@
 // crown is where a tree is. The ground's colours are read from the stack photograph; the forest's are leaf colours
 // measured on his photographs (light.ts, LEAF), and its sun side and shade come from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, float, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
-import type { Cut } from './cut';
+import { attribute, cameraPosition, dot, float, floor, fract, fwidth, hash, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { BASE, type Cut } from './cut';
 import { LEAF, leafNode, srgb, type Env } from './light';
 import { forestRise } from './trees';
 
 /** How many height samples to a mesh vertex: the ground's shape needs far fewer triangles than its shading, which
  *  is carried at the file's full resolution by a normal texture. */
-export const MESH_STEP: Record<string, number> = { town: 2, bowl: 2, lake: 2 };
+export const MESH_STEP: Record<string, number> = { town: 2, bowl: 2, capped: 2, lake: 2 };
 
 function grid(cut: Cut, y: (i: number) => number, step = 1) {
   const { w, h, W, D } = cut;
@@ -101,6 +101,53 @@ async function loadShared() {
   return out;
 }
 
+/** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
+ *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
+ *  surface is the bowl's (the same grid); under `?cap=` it is the cut's own file. Null too if that cannot be read
+ *  (the planed faces then fall back to cut.planed, with no depth). */
+const ABOVE_CAP = new WeakMap<Cut, Promise<THREE.DataTexture | null>>();
+function aboveCap(cut: Cut) {
+  let t = ABOVE_CAP.get(cut);
+  if (!t) ABOVE_CAP.set(cut, (t = readAboveCap(cut)));
+  return t;
+}
+async function readAboveCap(cut: Cut): Promise<THREE.DataTexture | null> {
+  if (cut.cap === null) return null;
+  const src = cut.name === 'capped' ? 'bowl' : cut.name;
+  try {
+    const [doc, bin] = await Promise.all([
+      fetch(`${BASE}/${src}/heights.json`).then((r) => r.json() as Promise<{ width: number; height: number; min_m: number; max_m: number }>),
+      fetch(`${BASE}/${src}/heights.bin`).then((r) => r.arrayBuffer()),
+    ]);
+    if (doc.width !== cut.w || doc.height !== cut.h) return null;
+    const raw = new Uint16Array(bin), k = (doc.max_m - doc.min_m) / 65535, n = cut.w * cut.h;
+    const px = new Uint16Array(n);
+    for (let i = 0; i < n; i++) px[i] = THREE.DataUtils.toHalfFloat(Math.max(-60, doc.min_m + raw[i] * k - cut.cap));
+    const t = new THREE.DataTexture(px, cut.w, cut.h, THREE.RedFormat, THREE.HalfFloatType);
+    t.colorSpace = THREE.NoColorSpace;
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  } catch {
+    return null;
+  }
+}
+
+/** The engine's cut faces for an island with its own ground (slab.ts, earthMaterial): a darker earth in faint beds
+ *  about 11 m and 2.6 m thick, each bed one tone drawn from its index, the join a pixel or so wide. The same here,
+ *  by `d`, metres below the surface the cap planed off: the planed top is the same rock in section as the slab's
+ *  sides, its beds following the mountain's shape down from where the surface stood. */
+function earthBeds(d: any) {
+  const beds = (thickness: number, seed: number) => {
+    const v = d.div(thickness).add(1000 + seed);
+    const i = floor(v);
+    const w = max(fwidth(v).mul(1.5), float(0.03));
+    return mix(hash(i), hash(i.add(1)), smoothstep(float(1).sub(w), float(1), fract(v)));
+  };
+  return vec3(0.38, 0.29, 0.21).mul(float(0.86).add(beds(11, 0).mul(0.2)).add(beds(2.6, 37).mul(0.09)));
+}
+
 export async function createGround(cut: Cut, env: Env) {
   const tex = await shared();
   const step = MESH_STEP[cut.name] ?? 1;
@@ -173,13 +220,35 @@ export async function createGround(cut: Cut, env: Env) {
   const rockAmt = max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can))));
   const yardAmt = smoothstep(0.2, 0.5, paved);
   const detail = mix(mix(grassD, rockD, rockAmt), yardD, yardAmt);
-  const albedo = mix(land.mul(mix(detail, tex.snow(p.xz), snow.mul(float(1).sub(rockAmt)))), bed, under);
+  const surface = mix(land.mul(mix(detail, tex.snow(p.xz), snow.mul(float(1).sub(rockAmt)))), bed, under);
+  // Where a cap planed the ground off, the top is a section through the mountain like the slab's sides (earthBeds):
+  // no ground cover, snow or forest on it; its edge is where the survey's own surface crossed the cap (a smooth
+  // contour, not the height grid's cells); under that edge a rind of what lay on top there (soil under forest and
+  // grass, the limestone's weathered skin on rock), its lower edge uneven, as the engine draws its rinds.
+  let planedK: any = float(0);
+  let albedo: any = surface;
+  if (cut.cap !== null) {
+    const capT = await aboveCap(cut);
+    const above = capT ? texture(capT, uvS).r : texture(cut.planed!, uvS).r.mul(8).sub(4);
+    const aa = max(fwidth(above), float(0.02));
+    planedK = smoothstep(aa.negate(), aa, above);
+    const d = capT ? max(above, 0.0) : float(0);
+    const rindDepth = env.n(p.xz.mul(0.09)).b.mul(2.6).add(2.0);
+    const rind = float(1).sub(smoothstep(rindDepth, rindDepth.add(max(fwidth(d).mul(1.2), float(0.15))), d));
+    const skin = mix(srgb(0x2e2418), stone.mul(0.82), smoothstep(0.25, 0.7, rock)).mul(env.n(p.xz.mul(2.5)).a.mul(0.22).add(0.89));
+    // darker toward the heart of the mountain, as the engine's faces darken toward the base
+    // (the beds wander a few metres, as the engine's own do, so the section reads as stone and not as a polished
+    // board: two smooth noises from the island's lookup, no tiled texture)
+    const warp = env.n(p.xz.mul(0.02).add(7.7)).r.sub(0.5).mul(7.0).add(env.n(p.xz.mul(0.16).add(3.1)).g.sub(0.5).mul(1.4));
+    const section = mix(earthBeds(d.add(warp)), skin, rind).mul(mix(float(1), float(0.72), smoothstep(0.0, 450.0, d)));
+    albedo = mix(surface, section, planedK);
+  }
   // what light gets down through the water: none of it deep
   const sunk = mix(float(1), float(0.12), smoothstep(0.0, 0.3, wet));
   const mat = new THREE.MeshBasicNodeMaterial();
   // under the forest the ground is in the trees' shade: the floor of a closed stand, lit by what sky gets down
   // between the crowns and by a fleck or two of sun (the same rule as the leaves over it)
-  const shadeUnder = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5)));
+  const shadeUnder = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5))).mul(float(1).sub(planedK));
   const inSun = env.shade(albedo, normalWorld);
   const inShade = env.foliage(vec3(LEAF.floor[0], LEAF.floor[1], LEAF.floor[2]), normalWorld, { ao: 0.45, sun: env.sunlit(p.xz).mul(0.12), sheen: 0.012 });
   mat.colorNode = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
@@ -232,7 +301,11 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   const X = (i: number) => ((i * step) / (w - 1) - 0.5) * cut.W, Z = (j: number) => ((j * step) / (h - 1) - 0.5) * cut.D;
   const has = (i: number, j: number) => hull[j * step * w + i * step] > 0.6;
   const open = (i: number, j: number) => !!o.skip && o.skip(...cut.toMap(X(i), Z(j)));
-  const idx = quads(gw, gh, (i, j) => (has(i, j) || has(i + 1, j) || has(i, j + 1) || has(i + 1, j + 1)) && !open(i, j));
+  // and open where a cap planed the ground off (the hull is blurred: it would hang over the planed face's edge)
+  const planedPx = cut.planed ? (cut.planed.image.data as Uint8Array) : null;
+  const planed = (i: number, j: number) => !!planedPx && planedPx[(j * step * w + i * step) * 4] > 127;
+  const bare = (i: number, j: number) => planed(i, j) || planed(i + 1, j) || planed(i, j + 1) || planed(i + 1, j + 1);
+  const idx = quads(gw, gh, (i, j) => (has(i, j) || has(i + 1, j) || has(i, j + 1) || has(i + 1, j + 1)) && !open(i, j) && !bare(i, j));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('lift', new THREE.BufferAttribute(lift, 1));
@@ -294,7 +367,7 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   // shows between them is the ground in their shade (createGround), and the rock where they stand on rock.
   const canopyM = texture(cut.light, uvS).g.mul(64.0);
   const need = mix(float(-2.0), float(70.0), forestRise.mul(forestRise)); // (the sheet holds heights to 64 m)
-  mat.opacityNode = smoothstep(need.sub(1.5), need.add(1.5), canopyM);
+  mat.opacityNode = smoothstep(need.sub(1.5), need.add(1.5), canopyM).mul(cut.planed ? smoothstep(0.6, 0.2, texture(cut.planed, uvS).r) : float(1));
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
   const mesh = new THREE.Mesh(geo, mat);

@@ -239,6 +239,18 @@ function restampKinds(cut: Cut, tops: { x: number; z: number; hgt: number; conif
   cut.crown!.kind = out;
 }
 
+/** How far a point of the slab is planed off by the cut's cap, 0..1 (cut.planed read bilinearly; 0 without a cap). */
+export function planedReader(cut: Cut): (x: number, z: number) => number {
+  const px = cut.planed ? (cut.planed.image.data as Uint8Array) : null;
+  if (!px) return () => 0;
+  const { w, h, W, D } = cut;
+  return (x, z) => {
+    const fi = Math.min(w - 1.001, Math.max(0, (x / W + 0.5) * (w - 1))), fj = Math.min(h - 1.001, Math.max(0, (z / D + 0.5) * (h - 1)));
+    const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j, q = (j * w + i) * 4;
+    return ((px[q] * (1 - a) + px[q + 4] * a) * (1 - b) + (px[q + w * 4] * (1 - a) + px[q + w * 4 + 4] * a) * b) / 255;
+  };
+}
+
 export interface Trees {
   object: THREE.Object3D;
   count: number;
@@ -256,11 +268,15 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   if (!res.ok) return null;
   const t = new Float32Array(await res.arrayBuffer());
   const n = t.length / 7;
+  // no tree stands where a cap planed the ground off (cut.planed, read bilinearly: not one whose foot is on the
+  // planed face, nor on its edge)
+  const planedAt = planedReader(cut);
   const ids: number[] = [];
   for (let i = 0; i < n; i++) {
     const e = t[i * 7], nn = t[i * 7 + 1];
     const [x, z] = cut.fromMap(e, nn);
     if (Math.abs(x) > cut.W / 2 - 1 || Math.abs(z) > cut.D / 2 - 1) continue;
+    if (planedAt(x, z) > 0.2) continue;
     if (o.skipNear && inNearField(e, nn)) continue;
     ids.push(i);
   }
@@ -321,7 +337,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
       const id = 1e6 + jz * 4099 + ix;
       const x = -W / 2 + 1 + (ix + 0.15 + 0.7 * hash(id * 1.7)) * STEP, z = -D / 2 + 1 + (jz + 0.15 + 0.7 * hash(id * 2.3 + 9)) * STEP;
       const hgt = canopyAt(x, z);
-      if (hgt < 5) continue;
+      if (hgt < 5 || planedAt(x, z) > 0.2) continue;
       // not where a surveyed top already stands, and of the nearest top's kind
       const ci = Math.floor((x + W / 2) / CELL), cj = Math.floor((z + D / 2) / CELL);
       let best = -1, bd = 1e9;

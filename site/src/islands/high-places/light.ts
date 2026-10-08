@@ -191,7 +191,7 @@ export function sunColour(altDeg: number): [number, number, number] {
  *  brown buds (FLUSH, in metres above the lake at 508 m). */
 export const LEAF = {
   beech: [0.1879, 0.2185, 0.0524],
-  bare: [0.127, 0.1199, 0.1007],
+  bare: [0.0893, 0.085, 0.0723],
   spruce: [0.067, 0.0882, 0.037],
   larch: [0.1614, 0.1834, 0.0624],
   /** the forest floor under a closed stand: litter, moss and the stems */
