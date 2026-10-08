@@ -430,6 +430,8 @@ function start(hosts: LayerHosts) {
   const NY = 9;
   let cont: number[][] | null = null;
   let contKey = '';
+  /** the window the rows made from the camera's constants (before the record is in) were made for */
+  let contDrawn = '';
   /** the rail's blocks, where they stand in the window while the rail holds */
   interface Block {
     el: HTMLElement;
@@ -453,6 +455,13 @@ function start(hosts: LayerHosts) {
   const readCont = () => {
     const key = `${vw}x${vh}`;
     if (cont && contKey === key) return;
+    // (Until the record is in, this is asked every frame the sky is near the window, so that the record's rows are
+    // taken the frame they come. The rows made from the constants meanwhile stand for the window they were made
+    // for: made again every frame, they had the evening's tables made again every frame too, and handed to the lake
+    // again, from the afternoon's top to two and a half screens above the dusk. Measured October 8, 2026: 2 to 3
+    // ms of a frame, which a 120 Hz screen does not have.)
+    if (cont && contDrawn === key && !climb.edgeAltitude(2)) return;
+    contDrawn = key;
     const rows: number[][] = [];
     for (let j = 0; j < NY; j++) {
       const above = 1 - j / (NY - 1);
