@@ -56,8 +56,9 @@ JACKET = os.path.join(SRC, "black-puffy-jacket")
 
 # kinds, as dogs-sled.ts KIND
 CLOTH, RUBBER, FUR = 0, 3, 6
-# the darkest albedo anything may have (linear): under the night sky and the lamp nothing crushes to black
-FLOOR = 0.03
+# the darkest albedo anything may have (linear), the whole range lifted to it so the texture's variation stays:
+# under the night sky and the lamp the folds of dark cloth on the side away from both must not crush to black
+FLOOR = 0.05
 
 
 def S(x, y, z):
@@ -578,6 +579,14 @@ def bake(me, colour, normal=None, kind=CLOTH, tint=None):
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
     nv = np.zeros((n, 3))
     np.add.at(nv, lv, N)
+    # a vertex whose corners face opposite ways (two-sided cloth panels sewn on one vertex) cancels out: it takes
+    # the mesh's own vertex normal
+    ln = np.linalg.norm(nv, axis=1)
+    weak = ln < 0.3 * cnt[:, 0]
+    if weak.any():
+        vn = np.empty(n * 3, np.float32)
+        me.vertices.foreach_get("normal", vn)
+        nv[weak] = vn.reshape(-1, 3)[weak]
     nv /= np.maximum(np.linalg.norm(nv, axis=1, keepdims=True), 1e-9)
     rgba = np.concatenate([col, np.full((n, 1), kind / 8.0)], axis=1)
     return rgba, nv
