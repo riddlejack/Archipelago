@@ -56,8 +56,9 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
   const reach = env.n(p.xz.mul(0.012)).r.mul(0.6).add(env.n(p.xz.mul(0.045).add(7.7)).g.mul(0.4));
   const body = mix(srgb(0x2f6f66), srgb(0x0d3a48), smoothstep(0.0, 0.16, depth))
     .mul(env.uSky.mul(0.62).add(env.uBounce)).mul(mix(0.82, 1.22, smoothstep(0.3, 0.75, reach)));
-  const edge = smoothstep(0.002, 0.012, depth);
-  const opacity = edge.mul(mix(mix(float(0.62), float(0.96), smoothstep(0.0, 0.07, depth)), float(1), fres));
+  // (the water is whole right up to a quay wall: it thins only over the last hand's depth of a shelving bank)
+  const edge = smoothstep(0.0006, 0.004, depth);
+  const opacity = edge.mul(mix(mix(float(0.78), float(0.96), smoothstep(0.0, 0.05, depth)), float(1), fres));
   const plain = new THREE.MeshBasicNodeMaterial({ transparent: true });
   plain.colorNode = mix(body, env.uSky.mul(0.9), fres);
   plain.opacityNode = opacity;
