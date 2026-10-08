@@ -19,7 +19,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  attribute, clamp, dot, float, fwidth, max, mix, normalLocal, normalMap, normalView,
+  attribute, clamp, dot, float, fwidth, max, mix, normalLocal, normalMap, normalView, select,
   positionLocal, positionViewDirection, positionWorld, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import type { Env } from './env';
@@ -40,8 +40,9 @@ const PURPLE: RGB = [0.3, 0.06, 0.5];
 const PIPING: RGB = [0.08, 0.22, 0.75];
 const BLUE_EYE: RGB = [0.22, 0.42, 0.75];
 const AMBER: RGB = [0.32, 0.17, 0.05];
-const WEB: RGB = [0.016, 0.016, 0.018];
-const NAVY: RGB = [0.012, 0.016, 0.04];
+/** black nylon webbing sends back a few per cent: it keeps its weave in the sky light rather than crush to black */
+const WEB: RGB = [0.032, 0.032, 0.036];
+const NAVY: RGB = [0.022, 0.028, 0.065];
 const RED: RGB = [0.42, 0.03, 0.02];
 const ORANGE: RGB = [0.6, 0.12, 0.02];
 /** Set side by side with his frames of 24 March 2025 (abisko-20250324-002, -003, -004, -005, -009, -011, -015):
@@ -164,9 +165,13 @@ export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: 
     let albedo: N = mix(fur, pink, smoothstep(0.3, 0.4, part).mul(smoothstep(0.7, 0.6, part)));
     albedo = mix(albedo, (cEye as N).xyz.mul(fine.add(0.5)), smoothstep(0.75, 0.9, part));
     // never quite black: a black coat keeps its form against black ice
-    albedo = max(albedo, vec3(0.016)).toVar();
+    albedo = max(albedo, vec3(0.03)).toVar();
     mat.colorNode = albedo;
-    mat.normalNode = normalMap(texture(normalTex, uvn), vec2(1.6, 1.6));
+    // the fur strands' normal map; where the wolf's texture collapses (inside the ears its uv barely moves across a
+    // triangle) the frame it builds from the uv's slopes is not a number and the pixel went pure black: there the
+    // surface's own normal stands
+    const strands = (normalMap(texture(normalTex, uvn), vec2(1.6, 1.6)) as N).toVar();
+    mat.normalNode = select(dot(strands, strands).greaterThan(0.25).and(dot(strands, strands).lessThan(4)), strands, normalView);
     // under its own body a dog sees less sky: the belly, the insides of the legs, under the jaw (the mask's white
     // field is that same underside, so it serves)
     const own = mix(float(1), float(0.55), m.x.mul(0.6));
@@ -198,7 +203,7 @@ export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: 
     const ribs = sin(along.mul(2 * Math.PI / 0.0016)).mul(float(1).sub(smoothstep(0.0003, 0.0009, fv))).mul(0.12);
     // the neck loop's fleece-lined pad is a shade lighter and duller than the webbing
     const cloth = mix(mix((cStrap as N).xyz, (cStrap as N).xyz.mul(1.6).add(0.006), isPad), (cCollar as N).xyz, isCollar);
-    const halbedo = max(mix(cloth.mul(float(1).add(ribs)), (cTrim as N).xyz, trim), vec3(0.014)).toVar();
+    const halbedo = max(mix(cloth.mul(float(1).add(ribs)), (cTrim as N).xyz, trim), vec3(0.024)).toVar();
     hmat.colorNode = halbedo;
     hmat.roughnessNode = float(0.78).sub(trim.mul(0.3));
     // the tape sends the headlamp back toward the lamp, and some of it to the eye

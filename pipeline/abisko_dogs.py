@@ -347,7 +347,11 @@ def main():
     trunk_n = int(trunk.sum())
     print(f"vertices {len(P2)}, triangles {len(I)}, trunk first {trunk_n}")
 
-    coat_png, normal_png = textures()
+    hx, hy = jp2["Head"][0], jp2["Head"][1]
+    fx, fy, fz = flat[:, 0] - hx, flat[:, 1] - hy, np.abs(flat[:, 2])
+    eyes = ((np.abs(fx - 0.07) < 0.035) & (np.abs(fy - 0.012) < 0.028) & (fz > 0.01) & hit.reshape(-1)).reshape(MS, MS)
+    furred = (flat[:, 7] > 0.25).reshape(MS, MS) & hit
+    coat_png, normal_png = textures(eyes, furred)
     hmesh, clips = harness(P2, N1, J2, W2, I, jp2, col[:, 0])
     far = decimate(P2, N1, UV, J2, W2, col, I, FAR_CELL)
     write_glb(P2, N1, UV, J2, W2, col, I, jp2, [coat_png, normal_png, mask_png], {"trunkTriangles": trunk_n, "withers": WITHERS, **clips}, hmesh, far)
@@ -440,10 +444,12 @@ def coat_fields(P, N, jp, S):
     belowjaw = np.clip(-ny, 0, 1)
     stripe = np.exp(-(z / 0.014) ** 2) * smooth(y, hy - 0.005, hy + 0.04) * (1 - smooth(fwd, 0.09, 0.15))
     goggle = np.exp(-(((y - (hy + 0.01)) / 0.02) ** 2)) * np.exp(-(((fwd - 0.075) / 0.04) ** 2)) * smooth(np.abs(z), 0.008, 0.02)
-    brow = np.exp(-(((y - (hy + 0.038)) / 0.011) ** 2) - (((fwd - 0.062) / 0.014) ** 2) - (((np.abs(z) - 0.024) / 0.011) ** 2))
+    # the eyebrow dots: one over the inner corner of each eye (they had merged into one patch on the crown)
+    brow = np.exp(-(((y - (hy + 0.025)) / 0.007) ** 2) - (((fwd - 0.068) / 0.012) ** 2) - (((np.abs(z) - 0.027) / 0.008) ** 2))
     # the crown stays dark: only the muzzle, cheeks, the brows and under the jaw take the mask's white
-    face = np.clip(0.1 + muzzle * 0.75 + cheek * 0.55 + belowjaw * 0.5 - stripe * 0.9 - goggle * 0.55 + brow * 0.9, 0, 1)
-    face = np.where(ear > 0.3, np.clip(-np.sign(z) * N[:, 2] * 0.7, 0, 1) * 0.85, face) * smooth(head, 0.2, 0.5)
+    face = np.clip(0.1 + muzzle * 0.75 + cheek * 0.55 + belowjaw * 0.5 - stripe * 0.9 - goggle * 0.55 + brow * 0.5, 0, 1)
+    # the ears: pale furnishings inside the cup (which opens forward as much as in toward the skull), dark outside
+    face = np.where(ear > 0.3, np.clip(-np.sign(z) * N[:, 2] * 0.6 + N[:, 0] * 0.8, 0, 1) * 0.9, face) * smooth(head, 0.2, 0.5)
     under = np.clip(belowjaw * 0.9 + jaw * 0.5, 0, 1) * head + under * (1 - head)
     # tan points: the legs above the socks, the cheeks, the brows, the sides of the chest, under the tail
     pts = legs * smooth(y, 0.04, 0.12) * (1 - smooth(y, 0.3, 0.42))
@@ -494,7 +500,7 @@ def raster(UV, I, vals, size):
     return out, hit
 
 
-def textures():
+def textures(eyes=None, furred=None):
     tex = SRC / "textures"
     base = np.asarray(Image.open(tex / "1074_baseColor.png").convert("RGB"), dtype=np.float32) / 255.0
     lin = np.where(base <= 0.04045, base / 12.92, ((base + 0.055) / 1.055) ** 2.4)
@@ -504,10 +510,16 @@ def textures():
     hue = cv2.cvtColor((base * 255).astype(np.uint8), cv2.COLOR_RGB2HSV_FULL)[..., 0].astype(np.float32) * (360 / 256)
     # B: the bare dark skin (nose, pads, lips, eye rims): dark and unsaturated
     dark = np.clip((0.06 - lum) / 0.04, 0, 1) * np.clip((0.55 - sat) / 0.2, 0, 1)
+    if furred is not None:
+        # the wolf's ears are painted dark inside, which read as bare skin (black at night): a husky's are furred
+        dark *= 1 - cv2.resize(furred.astype(np.float32), (dark.shape[1], dark.shape[0]), interpolation=cv2.INTER_LINEAR)
     dark = cv2.GaussianBlur(dark, (0, 0), 1.0)
     # A: the mouth's pink and the iris's amber
     pink = ((hue > 300) | (hue < 12)) & (sat > 0.22) & (lum > 0.08)
     iris = (hue > 15) & (hue < 45) & (sat > 0.55) & (lum > 0.05)
+    if eyes is not None:
+        # only in the eyes' own sockets: the wolf's tan crown has the iris's hue too (it drew a blue eye on the head)
+        iris &= cv2.resize(eyes.astype(np.uint8), (iris.shape[1], iris.shape[0]), interpolation=cv2.INTER_NEAREST) > 0
     part = np.where(iris, 1.0, np.where(pink, 0.5, 0.0)).astype(np.float32)
     # R: the strands, the fur's own light and dark against its neighbourhood
     fur = np.where(part > 0, np.float32(np.median(lum)), lum)

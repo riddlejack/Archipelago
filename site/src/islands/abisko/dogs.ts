@@ -877,6 +877,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       },
       /** set every dog's resting pose (for a still frame of the team at rest) */
       rest(r: Rest | Rest[]) {
+        state = 'rest'; held = null; played = null;
         for (let k = 0; k < COUNT; k++) { dogRest[k] = Array.isArray(r) ? r[k] : r; act[k].kind = null; if (acts) copyPose(acts.rest[dogRest[k]], pose[k]); dirty[k] = 1; }
         nextAct = 1e9;
       },
