@@ -65,19 +65,23 @@ class Ints {
 }
 
 /** Foliage cards: position, uv, `crown` (xyz the facing of the leaf mass it belongs to, w how open to the sky),
- *  `tint` (the card's own leaf colour, linear). */
+ *  `tint` (the card's own leaf colour, linear); and what the card has in common with the whole crown, which is all
+ *  that reads once a card is a few pixels across: `shape` (xyz the crown's own outward facing there, w how open the
+ *  crown's outside is at that height) and `base` (the crown's mean leaf colour). */
 export class Leaves {
-  p = new Run(); u = new Run(); c = new Run(); t = new Run(); i = new Ints();
+  p = new Run(); u = new Run(); c = new Run(); t = new Run(); s = new Run(); b = new Run(); i = new Ints();
   verts = 0;
-  /** A card from `at` along `d` (unit), facing `n` (unit, square to d). `fold` cups its two halves toward n. */
-  card(at: V3, d: V3, n: V3, length: number, width: number, cell: number, crown: V3, open: number, tint: V3, fold: number, flip: boolean) {
+  /** A card from `at` along `d` (unit), facing `n` (unit, square to d). `fold` cups its two halves toward n.
+   *  `shape`, `baseOpen`, `base`: the crown's at this card (see the class). */
+  card(at: V3, d: V3, n: V3, length: number, width: number, cell: number, crown: V3, open: number, tint: V3, fold: number, flip: boolean,
+    shape: V3 = crown, baseOpen = open, base: V3 = tint) {
     const w = cross(d, n);
     const [u0, v0, u1, v1] = cellUv(cell);
     const ua = flip ? u1 : u0, ub = flip ? u0 : u1, um = (u0 + u1) / 2;
     const hw = width / 2;
     const cols = fold > 0 ? 3 : 2;
     const k = cols * 2;
-    this.p.need(k * 3); this.u.need(k * 2); this.c.need(k * 4); this.t.need(k * 3); this.i.need(fold > 0 ? 12 : 6);
+    this.p.need(k * 3); this.u.need(k * 2); this.c.need(k * 4); this.t.need(k * 3); this.s.need(k * 4); this.b.need(k * 3); this.i.need(fold > 0 ? 12 : 6);
     for (let row = 0; row < 2; row++) {
       for (let col = 0; col < cols; col++) {
         const s = cols === 3 ? col - 1 : col * 2 - 1;
@@ -97,6 +101,12 @@ export class Leaves {
         const T = this.t.a, ot = this.t.n;
         T[ot] = tint[0]; T[ot + 1] = tint[1]; T[ot + 2] = tint[2];
         this.t.n += 3;
+        const Sa = this.s.a, os = this.s.n;
+        Sa[os] = shape[0]; Sa[os + 1] = shape[1]; Sa[os + 2] = shape[2]; Sa[os + 3] = baseOpen;
+        this.s.n += 4;
+        const Ba = this.b.a, ob = this.b.n;
+        Ba[ob] = base[0]; Ba[ob + 1] = base[1]; Ba[ob + 2] = base[2];
+        this.b.n += 3;
       }
     }
     const b = this.verts, I = this.i.a;
@@ -397,6 +407,8 @@ function crowned(out: Sink, P: Plant, S: Spec) {
   const count = Math.round(outer * (1 + S.inner));
   // (the forest's leaf, where given: its spread from crown to crown is the forest's, and inside the crown darker)
   const A = P.leaf ? mul(P.leaf, 0.9) : lin(S.leafA), B = P.leaf ? mul(P.leaf, 1.1) : lin(S.leafB), D = P.leaf ? mul(P.leaf, 0.45) : lin(S.deep);
+  // the crown's mean leaf colour, which is what a card a few pixels across shows (near-field.ts)
+  const base = mix3(A, B, 0.53);
   const cy = yb + cl * 0.5;
   for (let i = 0; i < count; i++) {
     const inside = i >= outer;
@@ -430,7 +442,10 @@ function crowned(out: Sink, P: Plant, S: Spec) {
     const open = inside ? 0.16 + 0.3 * f : (0.5 + 0.5 * stand) * lerp(0.58, 1, hgt ** 0.7);
     const crown = norm([o[0] * 0.8 + face[0] * 0.38, o[1] * 0.8 + face[1] * 0.38 + 0.12, o[2] * 0.8 + face[2] * 0.38]);
     const at = S.droop > 0.6 ? p : sub(p, mul(d, length * 0.4));
-    leaves.card(at, d, face, length, length * S.aspect, S.cells[Math.floor(r() * S.cells.length)], crown, open, tint, far ? 0 : S.fold, r() > 0.5);
+    // and the crown's own: its outward facing here, how open its outside (or its inside) is at this height, and its
+    // mean colour there (darker inside, as the cards there are)
+    const outside = inside ? 0.16 + 0.3 * 0.6 : 0.75 * lerp(0.58, 1, hgt ** 0.7);
+    leaves.card(at, d, face, length, length * S.aspect, S.cells[Math.floor(r() * S.cells.length)], crown, open, tint, far ? 0 : S.fold, r() > 0.5, o, outside, inside ? mix3(base, D, 0.6) : base);
   }
 }
 
@@ -451,16 +466,19 @@ function drooping(out: Sink, P: Plant) {
   const cb = H * 0.13, cl = H - cb;
   const whorls = Math.round(cl / (far ? 0.9 : 0.5));
   const A = lin(0x1c4424), B = lin(0x34702a), T = lin(0x5c9a32);
+  const base = mix3(A, B, 0.5);
   for (let w = 0; w < whorls; w++) {
     const t = (w + 0.5 * r()) / whorls;
     const y = P.y + cb + t * cl * 0.97;
     const reach = ((1 - t) ** 0.62 * 0.9 + 0.1) * (0.6 + 0.6 * r());
     const nb = t > 0.9 ? 2 : 4 + Math.floor(r() * 2);
+    let shape: V3 = UP;
     for (let b = 0; b < nb; b++) {
       if (r() < 0.1) continue; // a bough lost: the crown is not a cone
       const az = w * 2.4 + (b / nb) * Math.PI * 2 + (r() - 0.5) * 0.9;
       const L = Math.max(0.45, R * reach * (0.75 + 0.45 * r()));
       const out3: V3 = [Math.cos(az), 0, Math.sin(az)];
+      shape = norm([out3[0], 0.5, out3[2]]);
       const from = axis(y);
       const fall = L * (0.32 + 0.42 * r()) * (0.5 + 0.7 * (1 - t));
       const to: V3 = [from[0] + out3[0] * L, from[1] - fall, from[2] + out3[2] * L];
@@ -484,7 +502,7 @@ function drooping(out: Sink, P: Plant) {
           const tint = mul(mix3(mix3(A, B, r()), T, u * u * 0.5 * r()), 0.86 + 0.26 * r());
           const open = lerp(0.36, 1, u) * lerp(0.6, 1, t);
           const crown = norm([out3[0] * 0.8 + face[0] * 0.25, 0.4, out3[2] * 0.8 + face[2] * 0.25]);
-          out.leaf.card(at, d, face, length, length * 0.7, CARDS.droop[Math.floor(r() * 2)], crown, open, tint, far ? 0 : 0.18, r() > 0.5);
+          out.leaf.card(at, d, face, length, length * 0.7, CARDS.droop[Math.floor(r() * 2)], crown, open, tint, far ? 0 : 0.18, r() > 0.5, shape, lerp(0.68, 1, u) * lerp(0.6, 1, t), base);
         }
       }
       // and the bough's own end, in leaf along its length

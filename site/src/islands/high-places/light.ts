@@ -3,7 +3,7 @@
 // point only once the baked raster says the sun has cleared the ridges for it (light.png: the first minute of sun
 // on the surveyed surface, trees and roofs included), so the light's edge comes down the wall as the clock runs.
 import * as THREE from 'three/webgpu';
-import { abs, cameraPosition, clamp, dot, exp, float, fract, length, max, mix, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, cameraPosition, clamp, dot, exp, float, Fn, fract, fwidth, length, max, mix, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { Cut } from './cut';
 
 export const SPAN_MIN = 150;
@@ -265,6 +265,35 @@ export function leafNode(beech: any, seed: any, y: any, up: any = float(1)) {
   const dr = fract(seed.mul(3.17).add(0.61)).mul(2).sub(1).mul(SPREAD[1]);
   const db = fract(seed.mul(7.73).add(0.29)).mul(2).sub(1).mul(SPREAD[2]);
   return base.mul(exp(dv)).mul(vec3(exp(dr), 1, exp(db)));
+}
+
+/** How much of a pixel a cut-out leaf covers (or a tree cut out of its sheet), for alpha to coverage under MSAA.
+ *  `a`: the texture's coverage as its mips have it (the share of the texel the leaves cover, averaged as the mips
+ *  shrink); `lod`: log2 of the texels across a pixel. The leaf's edge is cut at `cut` over `w` of the coverage: while
+ *  a leaf is a few pixels across, `w` is the coverage's own change across a pixel (crisp, as it was: the alpha
+ *  sharpened by its own fwidth). Once it shrinks toward a pixel that cut flipped whole pixels on and off between
+ *  frames as the camera drifted (the town's trees and the forest's rims sparkled in orbit), so from `lo` to `hi`
+ *  lods `w` is held at least `soft`: the cut becomes a ramp, and a leaf finer than a pixel resolves to a steady
+ *  share of the pixel's samples, as a photograph's blur would have it. Not the bare coverage: alpha to coverage
+ *  takes the same samples for the same alpha on every card, so stacked rims never add up and the dark under the
+ *  stand showed through every crown's edge as an outline; a ramp of `soft` fills a rim within a pixel or so. The
+ *  coverage is raised by `gain` for every lod, as before, because the mips thin a far crown. A blend over the lods,
+ *  no switch to dither. Discards what covers nothing. (fwidth: this builds its own Fn; call it outside any If.) */
+export function leafCoverage(a: any, lod: any, o: { cut?: number; gain?: number; lo?: number; hi?: number; soft?: number; size?: any } = {}) {
+  const cut = o.cut ?? 0.4, gain = o.gain ?? 0.3;
+  const boosted = a.mul(lod.mul(gain).add(1));
+  // (`size`: the lod a card would have square to the camera, if the caller has it: one seen edge-on has a large
+  // footprint at any distance, and near the camera must keep its crisp cut)
+  const k = smoothstep(o.lo ?? 1.5, o.hi ?? 3.0, o.size ?? lod);
+  const w = max(fwidth(boosted), k.mul(o.soft ?? 0.5).max(1e-4));
+  // (up close the ramp starts at the cut, as three's own alpha to coverage has it, so a near crown is as dense as
+  // it was; far off it is centred on the cut)
+  const ramp = clamp(boosted.sub(cut).div(w).add(k.mul(0.5)), 0, 1);
+  return Fn(() => {
+    const cover = ramp.toVar();
+    cover.lessThanEqual(0.004).discard();
+    return cover;
+  })();
 }
 
 export const srgb = (hex: number) => {

@@ -8,10 +8,10 @@
 // (kindOf). Where the photograph of April 2025 plainly contradicts the older survey, the photograph's height is
 // used and said so in NAMED; `?near=survey` draws those at the survey's height instead.
 import * as THREE from 'three/webgpu';
-import { attribute, clamp, float, fwidth, length, log2, max, mix, normalWorld, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cameraProjectionMatrix, float, fwidth, length, log2, max, mix, normalWorld, positionWorld, screenSize, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
 import { MESH_STEP } from './ground';
-import { leafOf, type Env } from './light';
+import { leafCoverage, leafOf, type Env } from './light';
 import { planedReader } from './trees';
 import { ATLAS_PX, leafAtlas } from './near-atlas';
 import { grow, lin, makeSink, type Kind, type Leaves, type Plant, type Sink, type Wood } from './near-plants';
@@ -97,6 +97,11 @@ function leafGeometry(l: Leaves) {
   g.setAttribute('uv', new THREE.BufferAttribute(l.u.done(), 2));
   g.setAttribute('crown', new THREE.BufferAttribute(l.c.done(), 4));
   g.setAttribute('tint', new THREE.BufferAttribute(l.t.done(), 3));
+  // the crown's own facing and openness (snorm8: a crown's mean needs no more) and its mean colour
+  const s = l.s.done(), q = new Int8Array(s.length);
+  for (let i = 0; i < s.length; i++) q[i] = Math.round(Math.max(-1, Math.min(1, s[i])) * 127);
+  g.setAttribute('shape', new THREE.BufferAttribute(q, 4, true));
+  g.setAttribute('base', new THREE.BufferAttribute(l.b.done(), 3));
   g.setIndex(new THREE.BufferAttribute(l.i.done(), 1));
   g.computeBoundingSphere();
   return g;
@@ -118,24 +123,39 @@ function woodGeometry(w: Wood) {
 function leafMaterial(env: Env, atlas: THREE.Texture, petals?: [number, number]) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const at = uv();
-  const tex = texture(atlas, at);
   const crown = attribute('crown', 'vec4');
   const tint = attribute('tint', 'vec3');
-  // far away a card is a few pixels across: its leaves are kept from thinning to nothing
+  const shape = attribute('shape', 'vec4'), base = attribute('base', 'vec3');
+  // A leaf is cut out crisp while it is a few pixels across; finer than that it is the share of the pixel it
+  // covers (light.ts, leafCoverage), so the town's trees do not sparkle in orbit; far away a card is a few pixels
+  // across and its leaves are kept from thinning to nothing
   const lod = max(log2(length(fwidth(at)).mul(ATLAS_PX)), 0);
-  m.opacityNode = clamp(tex.r.mul(lod.mul(0.3).add(1)), 0, 1);
-  m.alphaTest = 0.4;
+  // How small a card is goes by its distance, not by its texture's footprint, which a card seen edge-on makes large
+  // at any distance: a pixel's width there in metres, against a card's 256 texels to about 0.65 m. The tripod's
+  // trees, 30 to 250 m off, are at sizes 1 to 4 and keep the crisp cut; a house at 600 m in orbit is at about 6.
+  const pixelM = cameraPosition.sub(positionWorld).length().mul(2).div((cameraProjectionMatrix as any).element(1).element(1).mul(screenSize.y));
+  const size = log2(pixelM.mul(394.0));
+  // (and read a mip blurrier past that, so the leaves' light and dark do not crawl)
+  const tex = texture(atlas, at).bias(smoothstep(5.0, 6.5, size));
+  m.opacityNode = leafCoverage(tex.r, lod, { gain: 0.3, lo: 4.0, hi: 5.5, size });
   m.alphaToCoverage = true;
-  let albedo: any = tint.mul(mix(0.6, 1.2, tex.g));
+  // Once a card is a few pixels across, what reads is the crown, not the card: overlapping cards of one crown lie
+  // closer together than the depth can tell apart from the orbit, and each with its own colour, facing and shade
+  // they speckled from frame to frame. So, as they shrink, each card takes the crown's mean colour, its outward
+  // facing and the openness of its outside (near-plants.ts, Leaves); up close every card is its own, as before.
+  // (most of the way, not all: the cards' own light and dark is the crown's texture at 600 m)
+  const asCrown = smoothstep(4.5, 5.8, size).mul(0.6);
+  let albedo: any = mix(tint, base, asCrown).mul(mix(0.6, 1.2, tex.g));
   if (petals) {
     const a = lin(petals[0]), b = lin(petals[1]);
     const flower = mix(vec3(a[0], a[1], a[2]), vec3(b[0], b[1], b[2]), smoothstep(0.55, 0.95, tex.g));
     albedo = mix(albedo, flower, smoothstep(0.4, 0.6, tex.b));
   }
-  const open = crown.w;
+  const open = mix(crown.w, shape.w, asCrown);
+  const facing = mix(crown.xyz, shape.xyz, asCrown).normalize();
   // the forest's own rule (light.ts, foliage): light comes a little way round a leaf, and its surface gives back
   // a little of the sky, so these trees and the forest's beside them are lit alike
-  m.colorNode = env.foliage(albedo, crown.xyz, { ao: open, wrap: 0.45 }).mul(mix(0.46, 1.0, open));
+  m.colorNode = env.foliage(albedo, facing, { ao: open, wrap: 0.45 }).mul(mix(0.46, 1.0, open));
   return m;
 }
 

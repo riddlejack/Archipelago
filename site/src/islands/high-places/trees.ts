@@ -10,9 +10,9 @@
 // ground. Still a stand-in for the species, which nobody surveyed. Each crown has one leaf colour, by species,
 // season and height, measured on his photographs (light.ts, LEAF); its sun side and its shade are the light's.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, clamp, float, fwidth, length, log2, max, mix, positionGeometry, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraNear, cameraPosition, clamp, float, floor as nodeFloor, fwidth, hash as nodeHash, length, log2, max, mix, positionGeometry, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
-import { leafOf, type Env } from './light';
+import { leafCoverage, leafOf, type Env } from './light';
 import { inNearField } from './near-field';
 
 /** 0: the forest is the canopy surface, seen from above; 1: its trees stand, seen from the side. The canopy
@@ -160,6 +160,34 @@ function paintTree(conifer: boolean, seed: number) {
         if (k) { out[o] = nx / k; out[o + 1] = ny / k; out[o + 2] = Math.max(1e-3, ao / k); }
       }
     }
+  }
+  // and on out to the cell's edges, from the nearest of what is drawn (two sweeps of a nearest-point transform): six
+  // texels are gone by the fourth mip, and past them the openness was 0, so a far crown's rim was averaged toward
+  // black and every crown wore a dark outline that crawled as the cards turned
+  const n0 = CELL_W * CELL_H, from = new Int32Array(n0).fill(-1), d2 = new Float32Array(n0).fill(1e18);
+  for (let i = 0; i < n0; i++) if (out[i * 4 + 3] > 0 || out[i * 4 + 2] > 0) { from[i] = i; d2[i] = 0; }
+  const sweep = (dir: 1 | -1) => {
+    const near = dir > 0 ? [[-1, 0], [0, -1], [-1, -1], [1, -1]] : [[1, 0], [0, 1], [1, 1], [-1, 1]];
+    for (let y = dir > 0 ? 0 : CELL_H - 1; y >= 0 && y < CELL_H; y += dir) {
+      for (let x = dir > 0 ? 0 : CELL_W - 1; x >= 0 && x < CELL_W; x += dir) {
+        const i = y * CELL_W + x;
+        for (const [dx, dy] of near) {
+          const X = x + dx, Y = y + dy;
+          if (X < 0 || Y < 0 || X >= CELL_W || Y >= CELL_H) continue;
+          const f = from[Y * CELL_W + X];
+          if (f < 0) continue;
+          const fx = (f % CELL_W) - x, fy = Math.floor(f / CELL_W) - y, d = fx * fx + fy * fy;
+          if (d < d2[i]) { d2[i] = d; from[i] = f; }
+        }
+      }
+    }
+  };
+  sweep(1);
+  sweep(-1);
+  for (let i = 0; i < n0; i++) {
+    const f = from[i];
+    if (f < 0 || f === i) continue;
+    out[i * 4] = out[f * 4]; out[i * 4 + 1] = out[f * 4 + 1]; out[i * 4 + 2] = out[f * 4 + 2];
   }
   return out;
 }
@@ -412,16 +440,33 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   const to = cameraPosition.xz.sub(aFoot.xz).normalize();
   const right = vec3(to.y, 0, to.x.negate());
   const corner = positionGeometry; // x -0.5..0.5, y 0 at the foot to 1 at the top
-  mat.positionNode = aFoot.add(right.mul(corner.x.mul(aDims.x))).add(vec3(0, 1, 0).mul(corner.y.mul(aDims.y).mul(forestRise)));
+  const stood = aFoot.add(right.mul(corner.x.mul(aDims.x))).add(vec3(0, 1, 0).mul(corner.y.mul(aDims.y).mul(forestRise)));
+  // The depth cannot tell apart surfaces closer than a step of it (z^2 / near / 2^24: half a metre at 1.4 km under
+  // the few-decimetre near plane the orbit had, a centimetre under its 20 m now): two trees side by side at one
+  // distance stand on nearly one plane, each card square to
+  // the camera, and a card's foot stands nearly in the steep bank it grows from, and both fought from frame to frame
+  // in stripes. So each card is drawn a little nearer along the line of sight: one to six steps of three times the
+  // depth's own (the projection's rounding is about as large again), set by its place, so it clears the ground it
+  // stands on and five in six of its neighbours are ordered (a larger orbit near plane would shrink all of it). Along
+  // each corner's own ray, so nothing moves on screen. Only while the trees stand full height: half folded, under a
+  // steeper camera, the canopy's surface is drawn among them and a card drawn nearer pokes its foot through it.
+  const toEye = cameraPosition.sub(stood);
+  const far = length(toEye);
+  const stepOfDepth = far.mul(far).div(cameraNear).mul(3 / 16777216).mul(smoothstep(0.9, 1.0, forestRise));
+  const level = nodeFloor(nodeHash(aFoot.x.mul(0.7313).add(aFoot.z.mul(1.3717))).mul(6)).add(1);
+  mat.positionNode = stood.add(toEye.div(far).mul(level.mul(stepOfDepth)));
   const flip = step(7.5, aDims.z), variant = aDims.z.sub(flip.mul(8));
   const side = float(1).sub(flip.mul(2));
   const u = clamp(mix(uv().x, uv().x.oneMinus(), flip), 0.012, 0.988);
   const at = vec2(variant.add(u).div(VARIANTS), uv().y);
-  const tex = texture(atlas, at);
-  // far off a card is a few pixels across: its tree is kept from thinning to nothing
+  // its rim cut out crisp while the leaf masses are a few pixels across, and as they shrink under that the share
+  // of the pixel they cover (light.ts, leafCoverage: no rim flipping from frame to frame in orbit); far off a card
+  // is a few pixels across and its tree is kept from thinning to nothing
   const lod = max(log2(length(fwidth(at.mul(vec2(CELL_W * VARIANTS, CELL_H))))), 0);
-  mat.opacityNode = clamp(tex.a.mul(lod.mul(0.35).add(1)), 0, 1);
-  mat.alphaTest = 0.4;
+  // and once the boughs are a pixel or two apart the sheet is read a mip blurrier: a spruce's tiers, two pixels
+  // apart, crawled in diagonal stripes as the card turned
+  const tex = texture(atlas, at).bias(smoothstep(2.0, 4.0, lod));
+  mat.opacityNode = leafCoverage(tex.a, lod, { gain: 0.35, lo: 1.0, hi: 2.5 });
   mat.alphaToCoverage = true;
   const nx = tex.r.mul(2).sub(1).mul(side), ny = tex.g.mul(2).sub(1);
   const nz = max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0.0).sqrt();
