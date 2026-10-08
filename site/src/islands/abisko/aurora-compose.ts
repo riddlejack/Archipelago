@@ -15,8 +15,8 @@
 // island's own ground, trees and cut faces hide the light behind them, with their own antialiased edges.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, cameraFar, cameraPosition, interleavedGradientNoise, max, mix, normalize, positionLocal, positionWorld, screenCoordinate,
-  screenUV, smoothstep, step, texture, vec2, vec3, vec4,
+  Fn, abs, cameraFar, dFdx, dFdy, cameraPosition, interleavedGradientNoise, max, mix, normalize, positionLocal, positionWorld, screenCoordinate,
+  screenUV, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { beforeAcesN, codeValueN } from './aurora-maths';
 import { skyRule } from './aurora-rule';
@@ -30,8 +30,33 @@ export interface Compose {
   dispose(): void;
 }
 
+/**
+ * The sum's resolution as a share of the frame's, across and up. The rays stand nearly upright, so their detail
+ * (ray edges, the fine folds seen edge-on) runs across the window and little runs up it: the sum is drawn at full
+ * width and half height, which is read back with a linear filter. Checked by difference image at 1:1 against full
+ * scale (the default orbit, 40 degrees, the brightest and the quietest minute). `?aurora=full` draws it at full
+ * scale for comparison; `globalThis.__auroraRes = [x, y]` changes it at run time (the interleaved bench).
+ */
+export const SUM_RES: [number, number] = [1, 0.5];
+
+/** the sum's height over the frame's, as drawn now (the curtains' pixel footprints read it) */
+export const uSumResY = uniform(SUM_RES[1]);
+
+/**
+ * How much `v` changes across one of the frame's pixels (fwidth, in the frame's pixels rather than the sum's): the
+ * curtains' antialiasing, their lower borders' softness and their cores' depth are all sized by it, so the light
+ * keeps the look it has at full scale. Build it outside any If().
+ */
+export const frameWidth = (v: Parameters<typeof dFdx>[0]) => abs(dFdx(v)).add(abs(dFdy(v)).mul(uSumResY));
+
 /** `scale` is the slab's width over 60 m. */
 export function createCompose(scale: number): Compose {
+  const res: [number, number] = [...SUM_RES];
+  try {
+    if (new URLSearchParams(globalThis.location?.search ?? '').get('aurora') === 'full') res[1] = 1;
+  } catch { /* no location: keep the default */ }
+  // TEMP (checks): the sum's resolution at run time
+  (globalThis as unknown as { __auroraRes?: [number, number] }).__auroraRes = res;
   const target = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, samples: 0 });
   target.texture.name = 'aurora light';
   target.texture.generateMipmaps = false;
@@ -88,7 +113,7 @@ export function createCompose(scale: number): Compose {
   shell.renderOrder = 200;
   shell.name = 'aurora';
 
-  // the sum is drawn just before the shell is, with the frame's own camera, at the frame's own size
+  // the sum is drawn just before the shell is, with the frame's own camera, at the frame's width and a share of its height
   const size = new THREE.Vector2();
   const clear = new THREE.Color();
   let busy = false;
@@ -99,9 +124,10 @@ export function createCompose(scale: number): Compose {
     const frame = renderer.getRenderTarget();
     if (frame) size.set(frame.width, frame.height);
     else renderer.getDrawingBufferSize(size);
-    const w = Math.max(1, Math.round(size.x));
-    const h = Math.max(1, Math.round(size.y));
+    const w = Math.max(1, Math.round(size.x * res[0]));
+    const h = Math.max(1, Math.round(size.y * res[1]));
     if (target.width !== w || target.height !== h) target.setSize(w, h);
+    uSumResY.value = h / Math.max(1, size.y);
     const mrt = renderer.getMRT();
     const autoClear = renderer.autoClear;
     renderer.getClearColor(clear);

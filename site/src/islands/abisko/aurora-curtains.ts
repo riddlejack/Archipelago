@@ -19,9 +19,10 @@
 // (the view from the pine), the bands over the slab for both.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, fwidth, int, inverseSqrt, length, max, min, mix, normalize,
+  Fn, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, int, inverseSqrt, length, max, min, mix, normalize,
   positionWorld, sin, smoothstep, step, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { frameWidth } from './aurora-compose';
 import { gnoiseN, pnoise, pnoiseN, vnoiseN } from './aurora-maths';
 import { BEYOND_M, OVER_RIM_M, RIM_TOP_M, skyRule } from './aurora-rule';
 import { PALETTE, type Env } from './env';
@@ -359,8 +360,8 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     const wV = vA.w;
     const k = vB.w;
     const sd = vSeed.x;
-    const du = fwidth(uu0).max(1e-4);
-    const dh = fwidth(relV).max(1e-3);
+    const du = frameWidth(uu0).max(1e-4);
+    const dh = frameWidth(relV).max(1e-3);
     const t = uRayT;
     // an octave fades out as its wavelength nears a pixel
     const lim = (n: N, freq: number) => mix(float(0.5), n, smoothstep(0.16, 0.42, du.mul(freq)).oneMinus());
@@ -537,7 +538,7 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     const uu0 = vR.x;
     const x = vR.y;
     const k = vR.z;
-    const du = fwidth(uu0).max(1e-4);
+    const du = frameWidth(uu0).max(1e-4);
     const t = uRayT;
     const lim = (n: N, freq: number) => mix(float(0.5), n, smoothstep(0.16, 0.42, du.mul(freq)).oneMinus());
     // the sheet's own bundles, so the ribbon is bright where its rays are

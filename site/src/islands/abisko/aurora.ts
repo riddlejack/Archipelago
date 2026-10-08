@@ -134,7 +134,8 @@ export function createAurora(env: Env, size: number): Aurora {
     const h = Math.min(0.25, Math.max(0, dt));
 
     // the ripple's clock runs faster when the field is restless
-    rayT += h * (0.35 + 1.5 * (0.15 + 0.85 * restless));
+    // TEMP (checks): globalThis.__auroraHold stops the ripple's clock, for difference images frame against frame
+    if (!(globalThis as unknown as { __auroraHold?: boolean }).__auroraHold) rayT += h * (0.35 + 1.5 * (0.15 + 0.85 * restless));
     curtains.uRayT.value = rayT;
 
     // each curtain's light: it comes up as the activity passes its threshold, eased, and rate-limited
