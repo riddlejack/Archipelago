@@ -1,0 +1,235 @@
+// The Holy Cities island's materials: Tivoli travertine, the dome's lead, the square's setts, the roofs' tiles, and
+// the evening's light on them. TSL node materials (three r186), one per MaterialId (types.ts).
+//
+// Nothing here is a photograph. Each stone is a few octaves of noise in world metres, coloured from Jack's frames:
+// the travertine and the paving from the square on Palm Sunday and from the dome the next day (the room's
+// _rome-data.ts lists the samples: travertine 131,122,111 to 165,157,148 under that overcast; the paving a blue-grey
+// about 100), the lead from his frame of the dome from the north (DSC_7194: grey sheets, pale where the rain runs,
+// near black where it does not). Estimated, all of it: how the weather lies is drawn, not surveyed.
+//
+// THE EVENING. The island's default hour is after sunset, when the basilica is lit as it is every night: floods on
+// the roof wash the drum and the dome from below, floods on the sagrato wash the façade, the colonnade's aisles are
+// lit from inside, the four standards round the obelisk light the paving, and the windows are lit from within. The
+// engine has one shadowed light (the key: here the afterglow). The floods are not lights in the scene: each is a
+// ring or a line evaluated in the material (the nearest point of the ring to the surface, the angle the surface
+// turns to it, a soft falloff), added as light the stone gives back. They throw no shadows: a cornice lit from
+// below shades nothing above it. Where they stand and how bright they are is drawn from how the place looks at
+// night, not from a lighting plan.
+import { MeshStandardNodeMaterial, type Material, type Node } from 'three/webgpu';
+import {
+  abs,
+  atan,
+  clamp,
+  color,
+  dot,
+  float,
+  floor,
+  fract,
+  fwidth,
+  hash,
+  length,
+  max,
+  mix,
+  mx_fractal_noise_float,
+  mx_noise_float,
+  normalWorld,
+  normalize,
+  positionWorld,
+  sin,
+  smoothstep,
+  uv,
+  vec2,
+  vec3,
+} from 'three/tsl';
+import { DOME_ALONG, FLOOR_Y, SLAB } from './frame';
+import { STEPS_FOOT_Y } from './levels';
+import { OVAL } from './published';
+import type { MaterialId } from './types';
+
+export type Hour = 'evening' | 'morning' | 'noon';
+
+/** Site coordinates in the engine's world for this island's slab (def.ts siteToWorld): x = -south, z = along less the slab's middle. */
+const WORLD_Z0 = -(SLAB.a0 + SLAB.a1) / 2;
+const w = (along: number, south: number, y: number) => vec3(-south, y, along + WORLD_Z0);
+
+type V3 = Node<'vec3'>;
+type F = Node<'float'>;
+
+/** Light from a horizontal ring (centre c, radius r) on a surface at p with normal n: the nearest point of the ring. */
+function ring(p: V3, n: V3, c: V3, r: number, reach: number): F {
+  const d = vec2(p.x.sub(c.x), p.z.sub(c.z));
+  const rho = max(length(d), 0.001);
+  const out = d.div(rho);
+  const toLight = vec3(out.x.mul(float(r).sub(rho)), c.y.sub(p.y), out.y.mul(float(r).sub(rho)));
+  const dist = max(length(toLight), 0.001);
+  const facing = max(dot(n, toLight.div(dist)), 0);
+  return facing.div(dist.div(reach).mul(dist.div(reach)).add(1));
+}
+/** Light from a level line from a to b (same height) on a surface at p with normal n: the nearest point of it. */
+function line(p: V3, n: V3, a: V3, b: V3, reach: number): F {
+  const ab = b.sub(a);
+  const t = clamp(dot(p.sub(a), ab).div(dot(ab, ab)), 0, 1);
+  const toLight = a.add(ab.mul(t)).sub(p);
+  const dist = max(length(toLight), 0.001);
+  const facing = max(dot(n, toLight.div(dist)), 0);
+  return facing.div(dist.div(reach).mul(dist.div(reach)).add(1));
+}
+/** Light from a lamp at q. */
+function lamp(p: V3, n: V3, q: V3, reach: number): F {
+  const toLight = q.sub(p);
+  const dist = max(length(toLight), 0.001);
+  const facing = max(dot(n, toLight.div(dist)), 0);
+  return facing.div(dist.div(reach).mul(dist.div(reach)).add(1));
+}
+
+/** The four lamp standards round the obelisk and the lamps at the square's mouth (OpenStreetMap, data/plan.json), site coordinates. */
+const LAMPS: [number, number][] = [
+  [17, -17], [-17, 17], [16, 17], [-17, -17],
+  [106, 42], [127, 38], [148, 35], [147, -35], [126, -38], [105, -41],
+];
+
+/** The evening's floods on a surface: warm light, as a colour to multiply the stone by. */
+function floods(): V3 {
+  const p = positionWorld;
+  const n = normalize(normalWorld);
+  const warm = vec3(1.0, 0.78, 0.52);
+  const white = vec3(1.0, 0.9, 0.74);
+  // the roof's floods round the drum, the lantern's own ring, the sagrato's line under the façade
+  // (a near ring on the roof for the drum, a far one for the dome's fields, which no near light meets squarely)
+  // (they are aimed: nothing of them falls below the roofs)
+  const aloft = smoothstep(FLOOR_Y + 30, FLOOR_Y + 46, p.y);
+  const dome = ring(p, n, w(DOME_ALONG, 0, FLOOR_Y + 46), 78, 70).mul(1.0).add(ring(p, n, w(DOME_ALONG, 0, FLOOR_Y + 55), 170, 190).mul(1.15)).mul(aloft);
+  const lantern = ring(p, n, w(DOME_ALONG, 0, FLOOR_Y + 107.2), 6.6, 6).mul(1.1);
+  const facade = line(p, n, w(-168, -58, STEPS_FOOT_Y + 1.5), w(-168, 58, STEPS_FOOT_Y + 1.5), 34).mul(1.5).mul(smoothstep(STEPS_FOOT_Y + 2.5, STEPS_FOOT_Y + 7, p.y));
+  // the body's walls take a low wash from the ground beside them, so the church does not stand black under its dome
+  const body = ring(p, n, w(DOME_ALONG, 0, 3), 125, 60).mul(0.5).mul(smoothstep(4, 12, p.y)).mul(float(1).sub(aloft));
+  // each hemicycle's middle aisle, on the half of its circle that the arm stands on
+  const aisle = (side: number): F => {
+    const c = w(0, side * OVAL.centre, 9.5);
+    const away = max(p.x.sub(c.x).mul(-side), 0).div(max(length(vec2(p.x.sub(c.x), p.z.sub(c.z))), 0.001));
+    return ring(p, n, c, OVAL.radius + 8.4, 9).mul(smoothstep(0.28, 0.5, away)).mul(1.5);
+  };
+  let lamps: F = float(0);
+  for (const [a, s] of LAMPS) if (a < SLAB.a1 - 4) lamps = lamps.add(lamp(p, n, w(a, s, 7.5), 13));
+  return white.mul(dome.add(lantern)).add(warm.mul(facade.add(body).add(aisle(-1)).add(aisle(1)).add(lamps.mul(0.9))));
+}
+
+/** Broad tone, 1 +- amount, on a world-space scale in metres. */
+const mottle = (scale: number, amount: number) => mx_fractal_noise_float(positionWorld.div(scale), 3, 2, 0.5).mul(amount).add(1);
+/** Runs of weather down a surface: 0 to 1, long down the height, narrow across. */
+const runs = (across: number, down: number) =>
+  smoothstep(-0.15, 0.6, mx_noise_float(vec3(positionWorld.x.div(across), positionWorld.y.div(down), positionWorld.z.div(across))));
+
+interface Stone {
+  material: MeshStandardNodeMaterial;
+  colour: V3;
+}
+const stone = (material: MeshStandardNodeMaterial, colour: V3): Stone => {
+  material.colorNode = colour;
+  return { material, colour };
+};
+
+function travertine(): Stone {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
+  const upright = float(1).sub(abs(normalize(normalWorld).y));
+  // the beds of the stone, a hand apart, and the weather that runs down what stands upright
+  const beds = mx_noise_float(vec3(positionWorld.x.mul(0.35), positionWorld.y.mul(7), positionWorld.z.mul(0.35))).mul(0.03);
+  const weather = runs(2.6, 15).mul(upright).mul(0.2);
+  const tone = mottle(11, 0.07).add(beds);
+  return stone(m, mix(color(0xd8cdb8), color(0x8d857a), weather).mul(tone));
+}
+
+function lead(): Stone {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.58, metalness: 0.25 });
+  // sheets about 0.9 m wide dressed over rolls, in courses about 2.3 m long (estimated from DSC_7194); the rolls
+  // and the courses' laps show only close up, so they fade where a sheet is under three pixels
+  const sheet = vec2(uv().x.div(0.9), uv().y.div(2.3));
+  const edge = abs(fract(sheet).sub(0.5)).mul(2);
+  const fine = max(fwidth(sheet.x), fwidth(sheet.y));
+  const near = float(1).sub(smoothstep(0.12, 0.4, fine));
+  const roll = smoothstep(0.86, 0.97, edge.x).mul(near);
+  const lap = smoothstep(0.9, 0.985, edge.y).mul(near);
+  // the rain's runs go down the dome: long down its height, a sheet or two wide round it (metres of arc at the
+  // dome's girth, about the dome's own axis, so fields and ribs weather as one surface)
+  const axis = w(DOME_ALONG, 0, 0);
+  const round = atan(positionWorld.x.sub(axis.x), positionWorld.z.sub(axis.z)).mul(25);
+  const run = (across: number, down: number, seed: number) => smoothstep(-0.1, 0.55, mx_noise_float(vec2(round.div(across).add(seed), positionWorld.y.div(down))));
+  const pale = run(1.3, 17, 0);
+  const dark = run(1.9, 23, 41.7).mul(float(1).sub(pale));
+  const perSheet = hash(floor(sheet.x).add(floor(sheet.y).mul(57))).sub(0.5).mul(0.08).mul(near);
+  const base = mix(mix(color(0x6d7279), color(0xa4a8aa), pale.mul(0.75)), color(0x3b3e42), dark.mul(0.7));
+  return stone(m, base.mul(mottle(7, 0.08).add(perSheet)).mul(float(1).add(roll.mul(0.22)).sub(lap.mul(0.18))));
+}
+
+function paving(): Stone {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
+  // sampietrini: setts about 11 cm, each its own grey, dark joints; they fade to their mean where a sett is under
+  // two pixels (from across the square the paving is one worn blue-grey, and so it is here)
+  const g = vec2(positionWorld.x, positionWorld.z).div(0.11);
+  const cell = floor(g);
+  const f = abs(fract(g).sub(0.5)).mul(2);
+  const fine = max(fwidth(g.x), fwidth(g.y));
+  const near = float(1).sub(smoothstep(0.25, 0.7, fine));
+  const sett = hash(cell.x.add(cell.y.mul(131.7))).sub(0.5).mul(0.22).mul(near);
+  const joint = smoothstep(0.82, 0.96, max(f.x, f.y)).mul(0.35).mul(near);
+  // where feet and wheels have polished it, and where the damp lies
+  const worn = mx_fractal_noise_float(vec3(positionWorld.x.div(23), 0, positionWorld.z.div(23)), 3, 2, 0.5);
+  const tone = float(1).add(worn.mul(0.025)).add(sett).sub(joint);
+  m.roughnessNode = float(0.9).sub(smoothstep(0.1, 0.6, worn).mul(0.08));
+  return stone(m, color(0x6a6c72).mul(tone));
+}
+
+function tile(): Stone {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+  // pan tiles: rows about 0.4 m down the slope (v), a cover every 0.22 m across it (u)
+  const t = vec2(uv().x.div(0.22), uv().y.div(0.4));
+  const fine = max(fwidth(t.x), fwidth(t.y));
+  const near = float(1).sub(smoothstep(0.2, 0.6, fine));
+  const round = abs(sin(t.x.mul(Math.PI))).mul(0.3).mul(near);
+  const each = hash(floor(t.x).add(floor(t.y).mul(91.3))).sub(0.5).mul(0.3).mul(near);
+  const lichen = smoothstep(0.1, 0.7, mx_fractal_noise_float(positionWorld.div(5), 3, 2, 0.5));
+  return stone(m, mix(color(0x8c6d5b), color(0x6c655d), lichen.mul(0.75)).mul(float(0.86).add(round.mul(0.7)).add(each.mul(0.7))).mul(mottle(9, 0.06)));
+}
+
+function plain(hex: number, roughness: number, metalness = 0): Stone {
+  return stone(new MeshStandardNodeMaterial({ roughness, metalness }), color(hex).mul(mottle(6, 0.05)));
+}
+
+/** The island's materials for an hour. */
+export function makeMaterials(hour: Hour): Record<MaterialId, Material> {
+  const stones: Record<MaterialId, Stone> = {
+    travertine: travertine(),
+    lead: lead(),
+    tile: tile(),
+    paving: paving(),
+    granite: plain(0x9a6f63, 0.55),
+    gilt: plain(0xd2a23c, 0.32, 1),
+    bronze: plain(0x3f4a40, 0.5, 0.7),
+    plaster: plain(0xd2b283, 0.9),
+    opening: plain(0x101216, 0.35),
+    water: plain(0x5f8796, 0.12),
+    strata: plain(0x5a4c40, 0.95),
+  };
+  if (hour === 'evening') {
+    const light = floods();
+    for (const id of Object.keys(stones) as MaterialId[]) {
+      const { material, colour } = stones[id];
+      if (id === 'opening') {
+        // lit from within: the drum's windows and the lantern fully, the lamps' lanterns, and the rest of the
+        // church's windows only faintly (at night its walls are floodlit and most of its windows are dark)
+        const p = positionWorld;
+        const axis = w(DOME_ALONG, 0, 0);
+        const underDome = smoothstep(36, 30, length(vec2(p.x.sub(axis.x), p.z.sub(axis.z)))).mul(smoothstep(FLOOR_Y + 48, FLOOR_Y + 56, p.y));
+        const lampGlass = smoothstep(11, 9, p.y).mul(smoothstep(WORLD_Z0 - 110, WORLD_Z0 - 90, p.z));
+        material.emissiveNode = vec3(1.0, 0.72, 0.4).mul(max(max(underDome.mul(2.6), lampGlass.mul(3.2)), 0.22));
+        continue;
+      }
+      if (id === 'strata') continue;
+      // gilt has nothing to mirror in the void: it takes the floods as a matte gold would
+      material.emissiveNode = colour.mul(light).mul(id === 'gilt' ? 1.6 : 1);
+    }
+  }
+  const out = {} as Record<MaterialId, Material>;
+  for (const id of Object.keys(stones) as MaterialId[]) out[id] = stones[id].material;
+  return out;
+}
