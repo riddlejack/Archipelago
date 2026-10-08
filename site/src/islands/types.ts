@@ -99,6 +99,28 @@
 //   Materials are TSL node materials from 'three/webgpu' and 'three/tsl' (r186). No GLSL ShaderMaterial: the
 //   same nodes run on the WebGPU backend and on the WebGL2 one.
 //
+// WATER (water/; `def.water`, a WaterSpec; the scheme and its credits are the head of water/reference.ts)
+//   A shallow-water sea over the slab's own ground: two fragment passes a step over two float32 textures, a
+//   cell about a metre wide (768 x 512 on a 3:2 slab). It steps 1/120 s of island time at a time from the
+//   frame loop (one step a frame at 120 Hz, two at 60, never more than four; none while paused, hidden or at
+//   tier 4), and its time is island time. The def gives data only: the still level, the swell of the island's
+//   record (height, period, the bearing it comes from) and the open edge; the swell comes in there on the
+//   incoming characteristic and what the bay sends back leaves.
+//   `ctx.water` (null without `def.water`; in place before `build`) is what materials and toys read:
+//     surface    T_h now as a texture node: `ctx.water.surface.load(ivec2(i, j))` is (eta, env, brk, spare) of
+//                cell (i, j): the free surface in world metres (a dry cell holds eta == its bed exactly), the
+//                wave envelope, the breaking measure (a foam source: smoothstep(0.06, 0.25, brk))
+//     velocity   T_v now: (u, v, qx, qy), the east and south faces' velocities in m/s and discharges in m2/s
+//     bed        BED: r is the bed at the cell's centre, world metres
+//     grid, cell, level     [nx, ny], the cell's side in metres, the still level
+//                Cell (i, j) has its centre at x = (i + 0.5) cell - W / 2, z = (j + 0.5) cell - D / 2. The
+//                textures are float32 with nearest filtering: read them with `.load`, not `.sample`.
+//                The nodes follow the solver's ping-pong; build materials from them, never from a Texture.
+//     setForcing(on)        the swell, faded in or out over 20 s
+//     disturb(x, z, radius, amplitude)   a Gaussian hump (sigma = radius, metres) added to the water there
+//     readback()            both textures and the bed as Float32Arrays, rows in cell order
+//   The engine draws a plain surface (water/surface.ts) at `ctx.order.water`.
+//
 // CAMERA
 //   Perspective; `ctx.rig` is a damped orbit about `camera.target`: a drag orbits (azimuth free, elevation
 //   between soft limits), wheel and pinch zoom between soft limits, a release keeps a capped part of its speed,
@@ -133,8 +155,15 @@
 //   pause() / resume()           stop the loop and the drift (setView and setCamera still draw a frame)
 //   bench(n)                     n frames back to back, each awaited to GPU completion; { median, p95, frames }
 //   remount()                    dispose and mount the same island again (the leak check); resolves with info()
+//   water                        null without a sea, else (each reads the solver's textures back):
+//     invariantStill(steps)      swell off, the still level over the real bed: max |eta - level| and max speed
+//                                (pass: both exactly 0); with 0 steps, whether the textures are float32
+//     invariantVolume(steps)     a closed tank, a 3 m hump dropped in the bay: relative volume drift (pass:
+//                                under 1e-5), least depth (pass: >= 0), any NaN. Default 72,000 steps (10 min)
+//     stats()                    solver time, max speed, mean level, wet cells, the largest breaking measure
+//     run(seconds)               step the sea that long off the frame loop, faster than real time
 //   Address: ?webgl (WebGL2 backend), ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b (two drift presets, see
-//   camera.ts), ?aa=msaa|fxaa|none (default msaa).
+//   camera.ts), ?aa=msaa|fxaa|none (default msaa), ?water=off (the island without its sea).
 
 import type {
   Color,
@@ -288,6 +317,60 @@ export interface GroundSurface {
   megabytes: number;
 }
 
+/** An island's sea (the manual, WATER). Data only. */
+export interface WaterSpec {
+  /** The still level, world metres (the tide of the island's record). */
+  level: number;
+  /** Cells across (x) and along (z); they must be square. Default 768 across and the rows that keeps them
+   *  square (512 on a 3:2 slab). */
+  grid?: [number, number];
+  /** The swell of the island's record: significant height in metres, period in seconds, and the compass
+   *  bearing it comes from. Left out: a still sea. */
+  swell?: { height: number; period: number; from: number };
+  /** The edge that is open sea, or null for a closed tank. Only the near edge is built. Default '+z'. */
+  open?: '+z' | null;
+  /** Whether the swell is on from the first frame. Default true. */
+  forcing?: boolean;
+}
+
+/** What `ctx.water.readback()` resolves with: the solver's textures as they stand, rows in cell order. */
+export interface WaterReadback {
+  nx: number;
+  ny: number;
+  /** The cell's side, metres. */
+  cell: number;
+  /** Solver seconds. */
+  time: number;
+  /** One float a cell: the bed at its centre, world metres. */
+  bed: Float32Array;
+  /** Four floats a cell: eta, env, brk, spare. */
+  surface: Float32Array;
+  /** Four floats a cell: u, v, qx, qy. */
+  velocity: Float32Array;
+}
+
+/** `ctx.water` (the manual, WATER). */
+export interface IslandWater {
+  /** T_h, T_v and BED as texture nodes that follow the solver: read a cell with `.load(ivec2(i, j))`. */
+  surface: TslNode;
+  velocity: TslNode;
+  bed: TslNode;
+  /** [nx, ny]. */
+  grid: [number, number];
+  /** The cell's side, metres. */
+  cell: number;
+  /** The still level, world metres. */
+  level: number;
+  /** Solver seconds (island time, in steps of 1/120 s). */
+  readonly time: number;
+  /** The swell on or off, faded over 20 s. */
+  setForcing: (on: boolean) => void;
+  /** Raise (or with a negative amplitude, lower) the water in a Gaussian patch: sigma = radius, metres. The
+   *  envelope is raised with it. */
+  disturb: (x: number, z: number, radius: number, amplitude: number) => void;
+  readback: () => Promise<WaterReadback>;
+}
+
 export interface IslandDef {
   /** The island's name, as in its folder. */
   id: string;
@@ -364,6 +447,8 @@ export interface IslandDef {
   ground?: (ctx: IslandContext) => Object3D | Promise<Object3D>;
   /** World y of the ground on the slab's border, for the skirts, when `ground` is given. Default: the heightfield. */
   borderHeight?: (x: number, z: number) => number;
+  /** The island's sea: a shallow-water solver over the ground, and a plain surface (the manual, WATER). */
+  water?: WaterSpec;
   /** Where an island adds its own meshes, sky and lights (to `ctx.world`), and its frame hooks. */
   build?: (ctx: IslandContext) => void | Promise<void>;
 }
@@ -393,6 +478,8 @@ export interface IslandContext {
   cutPlanes: Plane[];
   /** The engine's ground material once it is built (after `ground`, before `build`); null without `def.surface`. */
   surface: GroundSurface | null;
+  /** The island's sea once it is mounted (after the ground, before `build`); null without `def.water`. */
+  water: IslandWater | null;
   /** The address's query (the debug switches, and an island's own lab switches). */
   query: URLSearchParams;
   governor: IslandGovernor;

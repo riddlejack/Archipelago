@@ -9,6 +9,7 @@ import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsM
 import { ORDER, PLINTH_FLOOR_SRGB, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
 import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, MountOptions, PickEvent } from './types';
+import { mountWater, type Water, type WaterChecks } from './water';
 
 interface IslandWindow {
   ready: Promise<void>;
@@ -21,9 +22,13 @@ interface IslandWindow {
   bench: (n?: number) => Promise<BenchResult>;
   /** Dispose and mount the same island again on the same host (the leak check). */
   remount: () => Promise<IslandInfo>;
+  /** The sea's checks (water/index.ts), or null for an island without one. */
+  water: WaterChecks | null;
 }
 
 let mounted: IslandHandle | null = null;
+/** The mounted island's sea, for window.__island.water. */
+let sea: Water | null = null;
 
 /**
  * Intervals between animation frames while nothing is drawn yet: the display's own period, before the first
@@ -92,6 +97,9 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
     remount: async () => {
       await need().dispose();
       return (await mountIsland(host, def, opts)).info();
+    },
+    get water() {
+      return sea?.checks ?? null;
     },
   };
 
@@ -242,6 +250,7 @@ async function build(
       new Plane(new Vector3(1, 0, 0), width / 2),
     ],
     surface: null,
+    water: null,
     query: q,
     governor,
     onFrame: (fn) => {
@@ -306,6 +315,19 @@ async function build(
   world.add(parts.skirt, ...parts.body);
   if (parts.plinth) world.add(parts.plinth);
 
+  // ---- the sea (water/): the solver's textures and its plain surface
+  let water: Water | null = null;
+  if (def.water && q.get('water') !== 'off') {
+    water = mountWater(ctx, def.water);
+    ctx.water = water.api;
+    sea = water;
+    const mine = water;
+    disposeHooks.push(() => {
+      mine.dispose();
+      if (sea === mine) sea = null;
+    });
+  }
+
   if (def.build) await def.build(ctx);
 
   // ---- the frame
@@ -350,8 +372,13 @@ async function build(
   let frames = 0;
   let drawCalls = 0;
   let triangles = 0;
+  let seaTime = 0;
 
   const draw = (dt: number): void => {
+    // The sea steps by the island time that has passed since the last drawn frame (none while paused, since t
+    // stands still), and not at all on a still tier.
+    if (water && !governor.spec.still) water.advance(t - seaTime);
+    seaTime = t;
     for (const fn of frameHooks) fn(dt, t);
     light.update(governor.spec.shadow);
     if (ctx.shadows.dynamic) light.invalidate();
@@ -579,6 +606,8 @@ async function build(
         if (!v.free) rig.setView({ az: v.az + (k + 6) * 0.05 });
         newFrame();
         const t0 = performance.now();
+        // a bench frame carries what a 60 Hz frame carries: two steps of the sea (island time stands still)
+        water?.advance(1 / 60);
         draw(1 / 60);
         await gpuDone();
         if (k >= 0) times.push(performance.now() - t0);

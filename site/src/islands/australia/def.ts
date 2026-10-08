@@ -22,6 +22,7 @@ import type { GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, T
 import meta from './heights.json';
 import bin from './heights.bin?url';
 import { build } from './stacks';
+import { water } from './water';
 
 /**
  * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -147,6 +148,7 @@ const def: IslandDef = {
   // The neutral curve: his sand is bright and still peach, which ACES bleaches to beige (renderer.ts).
   light: { tone: 'neutral', exposure: 1.5, sky: { ground: 0xad947b, intensity: 1 } },
   surface,
+  water,
   build,
 };
 
