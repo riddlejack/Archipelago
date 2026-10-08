@@ -200,12 +200,16 @@
 //   Wheel and pinch zoom toward the point under the pointer (the sea's still surface, else the ground; about
 //   the centre over the void): zooming in scales the orbit about that point, so it stays under the pointer;
 //   zooming out never moves the centre away, it carries it home in proportion, home exactly at the opening
-//   distance. Only the hand's zoom carries it home, never a timer. Right-drag, shift-drag and two fingers pan:
-//   the centre travels over the ground with the hand, stays over the slab and rises and falls with the ground
-//   under it; a pan is never a pick. Every shown number follows its target by one exponential (0.1 s): nothing
-//   overshoots, nothing springs. The orbit's lens shift (the fit's) holds near the opening elevation and eases
-//   to none straight down. The camera keeps `camera.clearance` above the ground over the slab and outside
-//   `camera.colliders` (it rises, or holds off when it comes in sideways). Azimuth 0 looks from the
+//   distance. Only the hand's zoom carries it home, never a timer. The distance limits are soft stops: the zoom
+//   slows into them and never passes them, so nothing pulls back. Right-drag, shift-drag and two fingers pan
+//   (two fingers are read together once a frame: the point between them pans, their spread zooms about it):
+//   the centre travels over the ground with the hand (metres per CSS px at the centre), stays over the slab and
+//   rises and falls with the surface under it; a pan is never a pick. Every shown number follows its target by
+//   one exponential (0.1 s): nothing overshoots, nothing springs. The orbit's lens shift (the fit's) holds up to
+//   ten degrees above the opening elevation and eases to none straight down. The camera keeps
+//   `camera.clearance` above the surface over the slab (the ground, or the sea's still level where the bed lies
+//   under it) and outside `camera.colliders` (it rises, or holds off when it comes in sideways). An island that
+//   places the camera itself in a frame hook (Holy Cities' moving pivot) bypasses the moved centre and these. Azimuth 0 looks from the
 //   near edge (+z) toward the far one; positive azimuth carries the camera toward +x. `camera.far` is used as
 //   given; `camera.near` is the near plane's ceiling: it follows the distance when close (2% of it, never under
 //   1 cm); the defaults come from the slab's size and reach its far corner from the farthest orbit. Depth is reversed-z in a float buffer on both backends (1 m holds at 35 km with a near
