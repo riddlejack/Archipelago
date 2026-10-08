@@ -36,10 +36,12 @@
 //    (`range`), the room's photographs as what hides it and as its walls, every block of type the room sets on it
 //    given the water's ink. There is no view across the lake under the scene (Jack, October 7, 2026: the view is his
 //    photograph; _DawnBand.astro is kept, unmounted). What stands at the water's head is the Hold still stage, which
-//    always leaves as the finished photograph: the first water carries the colours of that photograph's last rows as
-//    shown, column for column (`head`: the finished picture's own image and where the stage puts it), and gives way
-//    to the lake's own light over a screen. While those colours are still bright under the rail's lines the rail
-//    stays away (RAIL_DEEP). Nothing of the lake is under the stage while that covers the window.
+//    always leaves as the finished photograph: under its foot the water carries that photograph's reflection on, at
+//    the photograph's own scale and place (`head`: where the stage puts the picture; the lake has the image), until
+//    it is complete, and then gives way to the lake's own light over a screen (Jack, October 7, 2026). The lake
+//    stack's story is set down where the reflection is complete (--hp-reflect, his layout A: the finished reflection with open water to itself), and the rail's lines stay away until the water under them has come down to
+//    where pale ink holds (RAIL_GIVE). Both are worked out with the layout (read()): they follow the photograph's
+//    scale and crop in the window. Nothing of the lake is under the stage while that covers the window.
 //    The afternoon (Jack, October 7, 2026: it stands on the water, no second ground): from JOIN_ABOVE px above
 //    February's foot the light of 27 April arrives on the same water, over a screen or more, to the top of the
 //    afternoon's first row (`afternoon`); the afternoon's title stands in that stretch. Its sky and its sun are the
@@ -53,7 +55,7 @@
 // frame works from the scroll position alone. Debug: the lab pieces' own (?still=, ?water=, ?tier=, ?at=);
 // window.__lake holds the two handles and state().
 import { STILL, anchor, mount as mountStill, type StillHandle } from '../../lab/_high-places-still';
-import { mount as mountDawn, type AfternoonLight, type DawnHandle } from '../../lab/_high-places-dawn';
+import { mount as mountDawn, reflectionRun, type AfternoonLight, type DawnHandle, type DawnHead } from '../../lab/_high-places-dawn';
 import { registerRoomLayer, type LayerHosts } from '../../../components/room/layers';
 import { HELD_ZONE, heldTitle } from './_held';
 
@@ -96,10 +98,15 @@ const EXIT = 0.06;
 /** the rail comes back over this many px of scroll once the stage's foot is CLEAR px above the title */
 const BACK = 36;
 const CLEAR = 6;
-/** ...and, on the way to the water, this much further: the first water under the stage's foot is as bright as the
- *  photograph (its own last rows' colours), and pale lines would not hold on it; it has sunk to the lake's own level
- *  this far down */
-const RAIL_DEEP = 130;
+/** ...and, on the way to the water, as far again as the photograph's reflection runs under the stage's foot (it is
+ *  as bright as the photograph, and pale lines do not hold on it) and RAIL_GIVE of a screen into its give-way, by
+ *  where the water in the rail's column has come down to about the lake's own. Measured on the painted pixels at
+ *  2000 x 1200 with the rail kept away: under the rail's title the water is at 0.27 (linear luminance; 0.46 at its
+ *  95th percentile) with the stage's foot at the title, 0.14 (0.21) from here, and the lake's own lanes are at 0.18;
+ *  pale ink holds to 0.16, and the lake holds what is brighter down behind the rail's lines, as it does its lanes. */
+const RAIL_GIVE = 0.42;
+/** the lake stack's story begins this far under where the reflection is complete (px) */
+const STORY_UNDER = 24;
 /** the scene's frames come in over the photograph in half a second (the transition in _HoldStill.astro, and the
  *  scene's own release); back at the top, the stage is put away HIDE_MS after they have started to go */
 const HIDE_MS = 600;
@@ -150,8 +157,6 @@ function start(hosts: LayerHosts) {
   const callIn = call ? q('[data-call-in]', call) : null;
   const opener = q('#hallstatt > figure[data-photo] .photo__frame');
   const openerImg = opener?.querySelector('img') ?? null;
-  const finalImg = q<HTMLImageElement>('[data-still-final]', band);
-  const baseImg = q<HTMLImageElement>('[data-still-base]', band);
   const rail = q('.rail');
   const railTitle = rail ? q('.rail__title', rail) : null;
   if (!opener) return null;
@@ -181,6 +186,7 @@ function start(hosts: LayerHosts) {
   let foot = 0; // page y of the band's foot: where the water begins
   let pinEnd = 0; // the scroll at which the stage starts to leave
   let whole = 0; // the scroll at which the scene has the window
+  let run = 0; // how far under the stage's foot the photograph's reflection is complete (px)
   let tIn = 0; // reduced motion: the title is fully up
   let tOut = 0; // and starts to go
   /** the opener's picture and the scene's at rest (cover-fitted to the window), in the pinned stage's own frame */
@@ -193,6 +199,29 @@ function start(hosts: LayerHosts) {
   /** the water's own title, in the page: its top, and its heading's top and foot (page y) */
   let callTop = 0;
   let callHead = [0, 0];
+
+  /** The photograph as the stage shows it when it leaves: cover-fitted to the window from 960 px, to the scene's own
+   *  block below that, held where the scene holds it. Its left edge and width, and the share of its height at which
+   *  the stage's foot cuts it. */
+  const pictureBox = (): DawnHead | null => {
+    const flat = mode === 'flat';
+    const sr = flat ? stage.getBoundingClientRect() : pin.getBoundingClientRect();
+    const bw = flat ? sr.width : room.clientWidth;
+    const bh = flat ? sr.height : window.innerHeight;
+    if (bw < 2 || bh < 2) return null;
+    const s = Math.max(bw / STILL.w, bh / STILL.h);
+    const at = anchor(bw / bh);
+    const w = STILL.w * s;
+    const h = STILL.h * s;
+    return { left: sr.left + (bw - w) * at.x, width: w, v: (bh - (bh - h) * at.y) / h };
+  };
+  /** The reflection's run under the stage's foot, and the story set down under it (the room's styles take
+   *  --hp-reflect as the story's distance from the band's foot). */
+  const reflection = () => {
+    const pb = pictureBox();
+    run = pb ? reflectionRun(pb) : 0;
+    put(room, 'reflect', '--hp-reflect', pb ? `${(run + STORY_UNDER).toFixed(1)}px` : '');
+  };
 
   const read = () => {
     dirty = false;
@@ -227,6 +256,7 @@ function start(hosts: LayerHosts) {
     }
     if (mode === 'flat') {
       stage.style.backgroundImage = '';
+      reflection();
       water?.measure();
       return;
     }
@@ -262,6 +292,7 @@ function start(hosts: LayerHosts) {
       tt = Math.max(0, Math.min(r.top, vh));
     }
     fit(F.y + SAFE_ROW * s - 8);
+    reflection();
     if (call && callIn && !callIn.hasAttribute('data-held')) {
       // (its block keeps its height while the title is held out of it)
       call.style.minHeight = '';
@@ -374,7 +405,7 @@ function start(hosts: LayerHosts) {
 
     // the rail: its lines away while the scene has the window, back as one piece once its foot has left
     const onWater = y >= foot - tt;
-    const back = smooth((y - (foot - tt + CLEAR + RAIL_DEEP)) / BACK);
+    const back = smooth((y - (foot - tt + CLEAR + run + RAIL_GIVE * vh)) / BACK);
     railBack = back;
     if (rail) put(rail, 'rail', '--hp-rail-o', num(Math.max(1 - smooth(yy / (RAIL_OUT * vh)), back)));
     if (railTitle) {
@@ -439,7 +470,7 @@ function start(hosts: LayerHosts) {
     get water() {
       return water;
     },
-    state: () => ({ mode, shown, here, seen, vh, bandTop, foot, pinEnd, whole, tIn, tOut, tOutEnd: tOut + TITLE_OUT * vh, O, F, title: { tl, tr, tt }, lockedSince, holdAt: holdAt() }),
+    state: () => ({ mode, shown, here, seen, vh, bandTop, foot, pinEnd, whole, run, railBack, tIn, tOut, tOutEnd: tOut + TITLE_OUT * vh, O, F, title: { tl, tr, tt }, lockedSince, holdAt: holdAt() }),
   };
   read();
   callArmed = mode !== 'flat' && window.scrollY + vh < callTop;
@@ -475,25 +506,8 @@ function start(hosts: LayerHosts) {
       return { from, to, railTo: end + (g ? RAIL_TO * window.innerHeight : 0), stirTo: end };
     },
     afternoonLight: () => (window as unknown as { __night?: { afternoon?: () => AfternoonLight | null } }).__night?.afternoon?.() ?? null,
-    // The photograph at the water's head: the finished picture as the stage shows it when it leaves (cover-fitted to
-    // the window from 960 px, to the scene's own block below that, held where the scene holds it), from the scene's
-    // own image of it once that is in (its last picture; where the scene is the still photograph, its only one), and
-    // until then from the opening photograph's file (the same picture in the gallery's edit).
-    head: () => {
-      const stillImg = baseImg && /\/final\./.test(baseImg.currentSrc || baseImg.src) ? baseImg : null;
-      const img = [finalImg, stillImg, openerImg].find((i) => i && i.complete && i.naturalWidth > 0) ?? null;
-      if (!img) return null;
-      const flat = mode === 'flat';
-      const sr = flat ? stage.getBoundingClientRect() : pin.getBoundingClientRect();
-      const bw = flat ? sr.width : room.clientWidth;
-      const bh = flat ? sr.height : window.innerHeight;
-      if (bw < 2 || bh < 2) return null;
-      const s = Math.max(bw / STILL.w, bh / STILL.h);
-      const at = anchor(bw / bh);
-      const w = STILL.w * s;
-      const h = STILL.h * s;
-      return { img, left: sr.left + (bw - w) * at.x, width: w, v: (bh - (bh - h) * at.y) / h };
-    },
+    // the photograph at the water's head, whose reflection the water carries on
+    head: pictureBox,
     // The dawn's clock (minutes after 06:00) at the window's middle: 06:40 at the top, the stack and its story by
     // 07:00, April's dawn rows round 07:20, the open water 07:32, and the sun clearing the ridge (07:41) while
     // February's rows have the window, 07:46 at their foot. It runs on its own between and only hurries toward these.
@@ -525,9 +539,6 @@ function start(hosts: LayerHosts) {
   // (the haze changes its picture with the governor's last tier, reduced motion and the window's width: the water's
   // foot follows)
   if (hazeGap) new MutationObserver(() => water?.measure()).observe(hazeGap, { attributes: true, attributeFilter: ['data-haze-mode'] });
-  // (the finished picture's own image comes in with the scene: the water's head is read from it then)
-  finalImg?.addEventListener('load', () => water?.head());
-  baseImg?.addEventListener('load', () => water?.head());
   // the scene, once the opening photograph itself is in (it is the first thing the visitor sees; the scene's own
   // first image is nearly as large)
   const mountScene = () => {

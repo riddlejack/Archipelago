@@ -14,8 +14,11 @@
 //  - the sun's height and bearing minute by minute (NOAA).
 //  - the wind: modelled (ECMWF IFS via Open-Meteo), 2.2 m/s from the south-south-east at 07:00: where the ripple
 //    runs and how its crests lie on the page.
-//  - the colours at the water's head: read from the photograph that stands there (its last rows as shown, column for
-//    column; colours only).
+//  - the water's head: the reflection in the photograph that stands there, carried on under its foot from the image
+//    the pipeline computes for it (public/_lab/high-places-still/reflect.avif, lab/_high-places-reflect-data.ts: the
+//    photograph's own water, then the rest of the reflection through the mirror measured on the photograph), at the
+//    photograph's own scale and place. How the lake's ripple comes into it and how it gives way to the lake's own
+//    light are DRAWN (the HEAD_ constants in the shader's file).
 // DRAWN
 //  - the time: the dawn runs from 06:40 on its own (a minute every AUTO_S seconds) and the page hurries it, a part
 //    of the way at a time: the room's foot is 07:45. It never runs back: a visitor who goes back up finds the
@@ -50,7 +53,9 @@
 // `afternoon().railTo`, where the haze has already taken it.
 //
 // Still (reduced motion, below 960 px, the governor's last tier, no WebGL2): one frame at 07:30 (T_STILL), redrawn
-// only when the window changes. Nothing is drawn while the ground is off screen, hidden or covered (`occluded`).
+// only when the window changes. Nothing is drawn while the ground is off screen, hidden or covered (`occluded`),
+// but for one frame when the head's image has come in and the head is about to be uncovered (so what comes up under
+// the photograph's foot is already there). The head works the same in every one of these.
 //
 // Debug: ?dawn=HH:MM pins the time; ?dawnt=<s> pins the water's own clock (its waves where they are that many
 // seconds in); ?dawnrate=<n> runs the clock n times as fast; ?tier=0..4; ?dawnperf collects frame times in
@@ -58,7 +63,8 @@
 import record from '../../atmosphere/records/generated/high-places/dawn.json';
 import { governor } from '../../components/room/governor';
 import { createWaterSim, type WaterSim } from '../../components/room/water-sim';
-import { FRAG, HEAD_BLUR, HEAD_N, HEAD_ROWS, MAX_RECTS, VERT, WAVE_AX, WAVE_AY, WAVE_NX, WAVE_NY } from './_high-places-dawn-glsl';
+import { FRAG, MAX_RECTS, VERT, WAVE_AX, WAVE_AY, WAVE_NX, WAVE_NY } from './_high-places-dawn-glsl';
+import { REFLECT } from './_high-places-reflect-data';
 
 // --- the camera -----------------------------------------------------------------------------------------------------
 /** the bearing the window's middle column looks along, and the bearings across the window */
@@ -155,12 +161,16 @@ const LAKE_RIDGE: [number, number, number] = [0.085, 0.125, 0.14];
 const RIPPLE_PX = 5.5;
 const RIPPLE_SPREAD = 0.24;
 const RIPPLE_FAN = 0.3;
-/** the photograph's colours at the lake's head: read from this share of its height above its foot as shown, and
- *  carried down the water this many windows */
-const HEAD_BAND = 0.003;
+/** The reflection at the lake's head. Once it is complete it gives way to the lake's own light over this many
+ *  windows; its image is asked for when the lake's top is within HEAD_NEAR windows of the window's foot (a 144 KB
+ *  file, 3600 x 1460: with its mipmaps 28 MB as a texture; at half that size each way, 7 MB, where the canvas has
+ *  fewer than half its px across the picture, as a phone's has), and, arriving with the head on screen, comes in
+ *  over HEAD_IN_S seconds. */
 const HEAD_REACH = 1;
-/** the photograph is read at this width at most (px) */
-const HEAD_W = 2048;
+const HEAD_NEAR = 1;
+const HEAD_IN_S = 0.4;
+/** the water's box begins this many px above its top, under the photograph that stands there (see measure()) */
+const HEAD_UNDER = 2;
 
 type RGB = [number, number, number];
 const hexLin = (hex: string): RGB => {
@@ -350,14 +360,17 @@ async function bakeLakeWaves(): Promise<Float32Array> {
   return out;
 }
 
-/** The picture standing at the water's head: its image, its left edge and width as shown (CSS px from the window's
- *  left), and the share of its height at which its foot as shown stands (1: its own last row). */
+/** The photograph standing at the water's head (the Sixty-eight frames photograph, whose reflection the head carries
+ *  on): its left edge and width as shown (CSS px from the window's left), and the share of its height at which its
+ *  foot as shown stands (1: its own last row). */
 export interface DawnHead {
-  img: HTMLImageElement;
   left: number;
   width: number;
   v: number;
 }
+/** How far under the foot of the photograph as shown its reflection is complete (CSS px): the mirrored picture has
+ *  run out in every column there. The lake's head is whole down to it, and the room sets the story down from it. */
+export const reflectionRun = (h: DawnHead) => Math.max(0, (REFLECT.complete - h.v * REFLECT.foot) * (h.width / REFLECT.w));
 export interface DawnAfternoon {
   from: number;
   to: number;
@@ -391,8 +404,8 @@ export interface DawnOptions {
   /** the clock's marks: [px from the host's top, minutes after 06:00], in page order (read with the layout); the
    *  minute the page asks for runs between them */
   clockMarks?: (hostRect: DOMRect) => [number, number][];
-  /** the photograph whose foot is the ground's top: the first water carries its last rows' colours (read with the
-   *  layout; null while its image is not in) */
+  /** the photograph whose foot is the ground's top: the first water carries its reflection on (read with the layout;
+   *  null where there is none) */
   head?: () => DawnHead | null;
   /** the stretch under dark photographs, px from the host's top: the water is darker and bluer there */
   dark?: (hostRect: DOMRect) => [number, number] | null;
@@ -411,8 +424,6 @@ export interface DawnOptions {
 }
 export interface DawnHandle {
   measure(): void;
-  /** the photograph at the head has changed (its image has come in): its colours are read again */
-  head(): void;
   /** the dawn's minute now (minutes after 06:00) */
   minute(): number;
   /** put the ground under every other ground the host has been given since (they are prepended as this one is) */
@@ -535,86 +546,69 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     dirtyDraw = true;
     wake();
   });
-  // the colours at the water's head (setHead)
-  const headTex = floatTex(5, gl.RGBA16F, gl.RGBA, HEAD_N, HEAD_ROWS, null, false);
-  let headKey = ''; // the picture and place the texture holds
-  let headWant = ''; // ...and the one being read
-  let headBox = [0, 1]; // the photograph's left edge and width, CSS px
-  let headOn = false;
-  let headMs = 0;
-  /** The photograph's last rows as shown, as colours: HEAD_N columns of linear light across it (the mean of the band
-   *  HEAD_BAND of its height above its foot, so a column is about two px of a 2000 px window: low-passed, never the
-   *  picture), and the same row blurred wider and wider (HEAD_ROWS rows) for the water further down. The picture is
-   *  decoded and made small off the page's own thread (a 3600 px file read in a frame is a frame lost); until its
-   *  colours are in, the texture keeps the last ones it had. */
+  // The reflection at the water's head: the image as a texture (as stored, sRGB: it is read as the photograph above
+  // it is drawn, and turned to linear light in the shader), with its mipmaps for a canvas with fewer px than it. A
+  // single texel stands in until it is asked for.
+  const reflTex = gl.createTexture()!;
+  gl.activeTexture(gl.TEXTURE5);
+  gl.bindTexture(gl.TEXTURE_2D, reflTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([89, 103, 115, 255]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  /** where the photograph stands (read with the layout): its left edge and width (CSS px), its row at the lake's top */
+  let headAt: { left: number; width: number; row: number; run: number } | null = null;
+  /** the image: the share of its size the texture holds (0: none yet), the one being fetched, how much of it is in */
+  let reflHas = 0;
+  let reflWant = 0;
+  let headIn = 0;
+  let headPrime = false; // it has come in while the head is covered: one frame is drawn under the cover
+  let reflFailed = false;
+  let reflMs = 0;
   const setHead = () => {
     const h = opts.head?.() ?? null;
-    if (!h || !h.img.complete || !h.img.naturalWidth || h.width < 2 || !('createImageBitmap' in window)) {
-      headOn = false;
-      return;
-    }
-    headBox = [h.left, h.width];
-    const key = `${h.img.currentSrc || h.img.src}|${h.v.toFixed(4)}`;
-    headOn = headKey !== '';
-    if (key === headKey || key === headWant) return;
-    headWant = key;
-    // (the whole picture at a known size, so its rows are counted the same whatever the file's own px are, a
-    // srcset's or not)
-    const nw = Math.min(HEAD_W, h.img.naturalWidth), nh = Math.max(4, Math.round((nw * h.img.naturalHeight) / h.img.naturalWidth));
-    const y1 = clamp(Math.round(h.v * nh), 2, nh), y0 = Math.max(0, y1 - Math.max(2, Math.round(HEAD_BAND * nh)));
-    createImageBitmap(h.img, { resizeWidth: nw, resizeHeight: nh, resizeQuality: 'high' })
+    headAt = h && h.width > 2 ? { left: h.left, width: h.width, row: h.v * REFLECT.foot, run: reflectionRun(h) } : null;
+  };
+  /** the image's px across one px of the canvas (the canvas is sized before this is asked) */
+  const reflDensity = () => (headAt ? REFLECT.w / headAt.width / Math.max(0.01, canvas.width / vw) : 1);
+  /** The image, fetched and decoded off the page's own thread, then handed to the GPU in one piece (measured: `head.ms`
+   *  in state()). At half its size each way where the canvas cannot show more; asked for again whole if a larger
+   *  window comes to need it. Until it is in, and if it cannot be read, the lake begins in its own light. */
+  const loadReflect = () => {
+    if (!headAt || !('createImageBitmap' in window)) return;
+    const k = reflDensity() >= 2 ? 0.5 : 1;
+    if (k <= reflHas || k <= reflWant) return;
+    reflWant = k;
+    const w = Math.round(REFLECT.w * k), h = Math.round(REFLECT.h * k);
+    fetch(`${REFLECT.base}/${REFLECT.file}?v=${REFLECT.v}`)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((blob) => createImageBitmap(blob, k < 1 ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } : undefined))
       .then((bmp) => {
-        if (dead || headWant !== key) return bmp.close();
+        if (dead || reflWant !== k) return bmp.close();
         const t0 = performance.now();
-        const c = document.createElement('canvas');
-        c.width = nw;
-        c.height = y1 - y0;
-        const ctx = c.getContext('2d', { willReadFrequently: true })!;
-        ctx.drawImage(bmp, 0, y0, nw, y1 - y0, 0, 0, nw, y1 - y0);
-        bmp.close();
-        const px = ctx.getImageData(0, 0, nw, y1 - y0).data;
-        const lin = new Float32Array(256).map((_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
-        const row = new Float32Array(HEAD_N * 3);
-        for (let i = 0; i < HEAD_N; i++) {
-          const x0 = Math.floor((i * nw) / HEAD_N), x1 = Math.max(x0 + 1, Math.floor(((i + 1) * nw) / HEAD_N));
-          let r = 0, g = 0, b = 0;
-          for (let y = 0; y < y1 - y0; y++) for (let x = x0; x < x1; x++) { const o = (y * nw + x) * 4; r += lin[px[o]]; g += lin[px[o + 1]]; b += lin[px[o + 2]]; }
-          const n = (y1 - y0) * (x1 - x0);
-          row.set([r / n, g / n, b / n], i * 3);
-        }
-        // (each wider row: the first one under a running mean three times over, which is a Gaussian near enough and
-        // costs the same however wide; the ends hold the picture's own edge colours)
-        const box = (src: Float32Array, w: number) => {
-          const r = (w - 1) >> 1, dst = new Float32Array(src.length);
-          for (let ch = 0; ch < 3; ch++) {
-            let acc = 0;
-            for (let j = -r; j <= r; j++) acc += src[clamp(j, 0, HEAD_N - 1) * 3 + ch];
-            for (let i = 0; i < HEAD_N; i++) {
-              dst[i * 3 + ch] = acc / w;
-              acc += src[Math.min(HEAD_N - 1, i + r + 1) * 3 + ch] - src[Math.max(0, i - r) * 3 + ch];
-            }
-          }
-          return dst;
-        };
-        const data = new Float32Array(HEAD_N * HEAD_ROWS * 4);
-        for (let k = 0; k < HEAD_ROWS; k++) {
-          const sigma = HEAD_BLUR * 2 ** k, w = 2 * Math.round((Math.sqrt(4 * sigma * sigma + 1) - 1) / 2) + 1;
-          const out = k ? box(box(box(row, w), w), w) : row;
-          for (let i = 0; i < HEAD_N; i++) data.set([out[i * 3], out[i * 3 + 1], out[i * 3 + 2], 1], (k * HEAD_N + i) * 4);
-        }
         gl.activeTexture(gl.TEXTURE5);
-        gl.bindTexture(gl.TEXTURE_2D, headTex);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, HEAD_N, HEAD_ROWS, gl.RGBA, gl.FLOAT, data);
-        headKey = key;
-        headOn = true;
-        headMs = performance.now() - t0;
+        gl.bindTexture(gl.TEXTURE_2D, reflTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        bmp.close();
+        reflMs = performance.now() - t0;
+        // (already there when the head is next seen; if it is on screen now, it comes in over a moment)
+        if (!reflHas) {
+          const seen = visible && !still() && top + (headAt?.run ?? 0) + HEAD_REACH * vh > window.scrollY;
+          headIn = seen ? 0 : 1;
+          headPrime = !visible;
+        }
+        reflHas = k;
+        reflWant = 0;
         dirtyDraw = true;
         wake();
       })
       .catch((e) => {
-        // (a picture that cannot be read: the lake begins in its own light)
-        console.error('dawn: the photograph at the head could not be read', e);
-        if (headWant === key) headWant = '';
+        console.error('dawn: the reflection at the head could not be read', e);
+        if (reflWant === k) reflWant = 0;
+        reflFailed = true;
       });
   };
 
@@ -629,6 +623,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let f = 1; // focal length, CSS px
   let CH = 1; // the canvas's height, CSS px
   let pan = 0; // its top, px from the box's top
+  let boxUp = 0; // the box begins this many whole px above the px nearest the ground's top (HEAD_UNDER and a part)
+  let boxH = 0; // its height
+  let footOff = 0; // the ground's top, less the px nearest it (the canvas counts the page from that px)
   let photos: [number, number, number, number][] = []; // the photographs, page px, as they are (the water's walls)
   let rects: [number, number, number, number][] = []; // page px
   let typeEls: HTMLElement[] = [];
@@ -651,8 +648,18 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     const af = opts.afternoon?.(hr) ?? null;
     const oy = hr.top + y;
     aft = af && af.to > af.from ? { from: oy + af.from, to: oy + af.to, railTo: oy + af.railTo, stirTo: oy + af.stirTo } : null;
-    box.style.top = `${Math.round(a)}px`;
-    box.style.height = `${Math.max(0, Math.round(b - a))}px`;
+    // (The box begins HEAD_UNDER px above the ground's top, under the photograph that stands there, and the canvas
+    // with it: begun on the px nearest the top, it could begin a device px under the photograph's foot, and that
+    // row of the page showed between the two as a line. Under the photograph the water draws what the photograph
+    // has there, so where the photograph's own edge is drawn soft (a page drawn at another scale) it is the same
+    // picture that lies under it, not the room's ground. The canvas counts the page as it did, from the px nearest
+    // the top, and the box's foot stays where it was.)
+    const bt = Math.floor(a) - HEAD_UNDER;
+    boxUp = Math.round(a) - bt;
+    footOff = a - Math.round(a);
+    boxH = Math.max(0, Math.round(b - a) + boxUp);
+    box.style.top = `${bt}px`;
+    box.style.height = `${boxH}px`;
     vw = document.documentElement.clientWidth;
     vh = window.innerHeight;
     CH = Math.round(vh * (1 + 2 * MARGIN));
@@ -930,7 +937,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     gl.bindTexture(gl.TEXTURE_2D, wavesTex);
     gl.uniform1i(u('uWaves'), 4);
     gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, headTex);
+    gl.bindTexture(gl.TEXTURE_2D, reflTex);
     gl.uniform1i(u('uHeadTex'), 5);
     if (sim) sim.bind(prog, 3);
     else gl.uniform4f(u('uSimField'), 0, 0, 1, 0);
@@ -947,7 +954,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     c3('uGlow', scale3(mix3(SKY.glowEarly, SKY.glowLate, smooth(-8, 0, clear)), 0.55 + 0.6 * smooth(-10, 0, clear)));
     c3('uSunCol', SKY.sun);
     gl.uniform1f(u('uT'), clockS);
-    const ctop = top + pan;
+    const ctop = top + pan - boxUp;
     gl.uniform1f(u('uCanvasTop'), ctop);
     gl.uniform1f(u('uScroll'), y);
     const de = darkEdges();
@@ -962,7 +969,13 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     c3('uLakeDeep', LAKE_DEEP);
     c3('uLakeRidge', LAKE_RIDGE);
     gl.uniform4f(u('uRipple'), RIPPLE, SWELL, SKY_LIGHT, SIM_LIGHT);
-    gl.uniform4f(u('uHead'), headBox[0], headBox[1], top, headOn ? HEAD_REACH * vh : 0);
+    // the head: where the photograph stands over the lake's top, and its reflection's image against it
+    const hd = reflHas ? headAt : null;
+    // (the canvas counts the page from the px nearest the ground's top: the head counts its rows from where
+    // the photograph's foot really is)
+    gl.uniform4f(u('uHead'), hd ? hd.left : 0, hd ? hd.width : 1, top + footOff, hd ? headIn : 0);
+    gl.uniform4f(u('uHeadAt'), hd ? hd.row - REFLECT.top : 0, hd ? REFLECT.w / hd.width : 1, hd ? Math.max(1, hd.run) : 1, Math.max(1, HEAD_REACH * vh));
+    gl.uniform2f(u('uHeadTex2'), 1 / REFLECT.h, hd ? Math.max(0, Math.log2(reflDensity() * reflHas)) : 0);
     gl.uniform1f(u('uHole'), HOLE_IN);
     gl.uniform1f(u('uFore'), FORE);
     // where type stands: the rail's lines (held in the window) and the words in the column on screen
@@ -1015,8 +1028,10 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     if (dead) return;
     const y = window.scrollY;
     const onScreen = top - y < vh && foot - y > 0 && !document.hidden;
+    // the head's image, once the lake is near
+    if (!reflFailed && headAt && top - y < (1 + HEAD_NEAR) * vh && foot - y > 0) loadReflect();
     // the canvas's place on the page: the window and a margin above and below, inside the box
-    const p = clamp(Math.round(y - top - MARGIN * vh), 0, Math.max(0, Math.round(foot - top) - CH));
+    const p = clamp(Math.round(y - top - MARGIN * vh) + boxUp, 0, Math.max(0, boxH - CH));
     if (p !== pan) {
       pan = p;
       canvas.style.transform = `translate3d(0,${pan}px,0)`;
@@ -1035,6 +1050,11 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     inks(y);
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
+    if (!onScreen || covered) {
+      // (the head's image has come in under the photograph: the canvas takes its first rows now, so they are there
+      // when the photograph's foot comes up)
+      if (headPrime && !document.hidden && top - y < (1 + HEAD_NEAR) * vh && foot - y > 0 && draw(y)) headPrime = false;
+    }
     if (!onScreen) {
       last = 0;
       if (sim?.active) sim.clear();
@@ -1054,6 +1074,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     }
     if (pinnedT !== null) clockS = pinnedT;
     else if (!st) clockS += dt;
+    if (headIn < 1) headIn = st || !visible ? 1 : Math.min(1, headIn + dt / HEAD_IN_S);
     if (opts.feedGovernor && !st && visible && gov.forced === null) gov.frame(dt * 1000, now);
     if (gov.tier !== tier) {
       tier = gov.tier;
@@ -1061,7 +1082,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     }
     if (visible) {
       if (sim && !st) {
-        sim.setView(0, (top + pan) / FORE, vw, CH / FORE);
+        sim.setView(0, (top + pan - boxUp) / FORE, vw, CH / FORE);
         sim.step(dt);
       }
       const fps = TIER_FPS[Math.min(4, tier)];
@@ -1112,13 +1133,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   document.fonts?.ready.then(remeasure);
   const handle: DawnHandle = {
     measure,
-    head: setHead,
     minute: () => minute,
     under: () => {
       if (host.firstElementChild !== box) host.prepend(box);
     },
     railFoot,
-    state: () => ({ minute, clock: clockText(minute), afternoon: aft, top, foot, vw, vh, f, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, clockS, bakeMs, skyline: SKYLINE_DEG, gain: gainNow, railBox, head: headOn ? [...headBox, headKey] : null, headMs, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
+    state: () => ({ minute, clock: clockText(minute), afternoon: aft, top, foot, vw, vh, f, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, clockS, bakeMs, skyline: SKYLINE_DEG, gain: gainNow, railBox, head: headAt ? { ...headAt, complete: top + headAt.run, gone: top + headAt.run + HEAD_REACH * vh, has: reflHas, in: headIn, ms: reflMs, lod: Math.max(0, Math.log2(reflDensity() * (reflHas || 1))), boxTop: box.offsetTop } : null, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
     destroy() {
       dead = true;
       window.removeEventListener('pointermove', onMove);

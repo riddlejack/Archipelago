@@ -142,6 +142,12 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   .room[data-room='high-places'] .visit > :is(.hs--lake, .hs--climb, .hp-note) {
     margin-top: 72px;
   }
+  /* The lake stack's story begins where the reflection under the Sixty-eight frames photograph is complete (Jack,
+     October 7, 2026, layout A: the finished reflection with open water to itself). How far that is under the band's
+     foot follows the photograph's scale and crop in the window: _lake.ts works it out with the layout. */
+  .room[data-room='high-places'] .visit > .hs--lake {
+    margin-top: var(--hp-reflect, 72px);
+  }
   .room[data-room='high-places'] .visit > :is(.hs--climb, .hp-note) {
     margin-bottom: 72px;
   }

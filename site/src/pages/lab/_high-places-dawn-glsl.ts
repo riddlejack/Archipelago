@@ -6,9 +6,13 @@
 //
 //  - The water (surface()): fine ripple in level bands of tone, lit only by what it gives back: the dawn sky over
 //    the record's skyline, the far ridge's shade under it, by the facet's tilt and Fresnel's law.
-//  - Its head: under the photograph's foot the first water carries the colours of the photograph's own last rows,
-//    column for column (uHeadTex: colours, low-passed; never the picture), drawn down the water as a reflection's
-//    streaks and broken by the ripple as it comes up, giving way to the lake's own light over uHead.w px.
+//  - Its head: under the photograph's foot the water is the photograph's own reflection carried on (uHeadTex: the
+//    image the pipeline computes for it, lab/_high-places-reflect-data.ts), column for column and row for row at
+//    the photograph's scale and place, until the mirrored picture has run out; then it gives way to the lake's own
+//    light over a screen. It is water: each facet gives the picture back from a little up, down or to one side of
+//    where flat water would, by its tilt, and the steepest give back the lake's own light. At the foot there is
+//    no ripple and every pixel is the image's own; the ripple comes up through the reflection and is the lake's
+//    own by the time the reflection has gone (the note over the head's block in surface()).
 //  - What the visitor stirs (components/room/water-sim.ts, on the lake's own plane) tilts the same facets.
 //  - February: the same water, darker and bluer under the dark frames (uDark).
 //  - The sun, from the minute it clears the ridge (uSunVis): its glitter on the facets that turn it to the eye, in
@@ -35,6 +39,7 @@
 //    shares uAftInk of the stretch, the water is too bright for the pale ink and not yet bright enough for the dark:
 //    a block of the rail is away while that passes under it, and the water behind it is left as it is.
 import { WATER_SIM_GLSL } from '../../components/room/water-sim';
+import { REFLECT } from './_high-places-reflect-data';
 
 export const MAX_RECTS = 24;
 /** The lake's baked field of ripple (bakeLakeWaves() in _high-places-dawn.ts): texels down the wind and across it,
@@ -43,9 +48,30 @@ export const MAX_RECTS = 24;
  *  and 2050 across: nothing repeats within a window. */
 export const WAVE_NX = 2048, WAVE_NY = 256;
 export const WAVE_AX = 2.8, WAVE_AY = 8;
-/** the colours along the foot of the photograph at the lake's head: columns across the photograph, and rows of the
- *  same colours blurred wider and wider (row r: HEAD_BLUR * 2^r columns, row 0 as read) */
-export const HEAD_N = 1024, HEAD_ROWS = 9, HEAD_BLUR = 0.75;
+/** The lake's head (drawn, by eye, against the photograph above it; the block in surface()). Shares "of a screen"
+ *  are of the window's height, measured down from where the reflection is complete.
+ *  The ripple: none at the photograph's foot, HEAD_CALM of the lake's own where the reflection is complete, all of
+ *  it HEAD_ROUGH of a screen under that.
+ *  The picture in a facet: a radian of tilt gives it back from HEAD_UP[0] widths of the picture up or down and
+ *  HEAD_SIDE[0] to one side on the reflection, and from further (HEAD_UP[1], HEAD_SIDE[1]) by HEAD_FAR of a screen
+ *  down the give-way, where the water is nearer the eye. A long slow sway moves it sideways too, up to HEAD_SWAY
+ *  widths at the ripple's full strength (its bends HEAD_SWAY_AT px across and down). What the visitor stirs moves
+ *  it HEAD_STIR widths a radian, from HEAD_STIR_IN px under the photograph's foot (the photograph's own water
+ *  above the foot is not stirred with the lake's: nothing may break along the foot).
+ *  Which facets give it back: all of them down to where it is complete. Under that a flat facet has half of it
+ *  HEAD_TAIL of a screen past where the mirrored picture ran out (by the place the facet looks to, so one that
+ *  leans away keeps it longer), the steepest go first (HEAD_STEEP: the steepness, in the ripple's rms, a facet may
+ *  have and still give it back where the give-way begins; that allowance falls away over HEAD_GONE of a screen),
+ *  and from HEAD_END of a screen the last of it goes, so that a screen down the water is the lake's own. A steep face of what the
+ *  visitor stirs (a slope from HEAD_WAKE[0] to HEAD_WAKE[1], radians) gives back the lake's own light anywhere.
+ *  Its light: whole on the photograph's glass; half way to what the lake's own water gives back of anything
+ *  (Fresnel's share at this slant, over the lake's own colour) HEAD_DIM of a screen under where it is complete. */
+export const HEAD_CALM = 0.3, HEAD_ROUGH = 0.8;
+export const HEAD_UP = [1.2, 6], HEAD_SIDE = [1.6, 4], HEAD_FAR = 0.3;
+export const HEAD_SWAY = 0.015, HEAD_SWAY_AT = [2600, 1100];
+export const HEAD_STIR = 0.35, HEAD_STIR_IN = 48, HEAD_WAKE = [0.035, 0.085];
+export const HEAD_TAIL = 0.3, HEAD_STEEP = 1.6, HEAD_GONE = 1.4, HEAD_END = 0.5;
+export const HEAD_DIM = 0.32;
 /** the linear luminance above which the water is held down behind words, and the ceiling it is pressed toward */
 export const WORD_KNEE = 0.115, WORD_TOP = 0.137;
 /** on the afternoon's water, under dark ink: the luminance below which the water is lifted behind words, and the
@@ -73,8 +99,10 @@ uniform float uVW;          // the window's width, CSS px
 uniform vec2 uCam;          // yaw (radians), focal length (CSS px): where each column of the page looks
 uniform sampler2D uNoise;   // R value noise, GB its gradient, A a second noise; tiles
 uniform sampler2D uWaves;   // the lake's ripple, baked: RG its slope down the wind and across it, in units of its rms; tiles
-uniform sampler2D uHeadTex; // the colours along the foot of the photograph at the lake's head (linear), blurred wider row by row
-uniform vec4 uHead;         // that photograph's left edge and width (page CSS px), the lake's top (page y), how far its colours reach (px; 0: none)
+uniform sampler2D uHeadTex; // the photograph's reflection carried on under its foot (the image as stored, sRGB), with its mipmaps
+uniform vec4 uHead;         // the photograph's left edge and width as shown (page CSS px), its foot (page y, as the canvas counts it), how much of the reflection is in (0: none yet)
+uniform vec4 uHeadAt;       // the image's row at the lake's top, its rows a CSS px, how far under the top the reflection is complete (px), the screen it gives way over (px)
+uniform vec2 uHeadTex2;     // one over the image's rows, the mip level it is read at
 uniform vec3 uSun;          // toward the sun (x east, y up, z north)
 uniform float uSunVis;      // how much of the disc stands over the ridge
 uniform vec3 uZen, uHor, uGlow, uSunCol;
@@ -111,11 +139,17 @@ out vec4 o;
 ${WATER_SIM_GLSL}
 const float WORD_KNEE = ${fl(WORD_KNEE)}, WORD_TOP = ${fl(WORD_TOP)};
 const float DARK_KNEE = ${fl(DARK_KNEE)}, DARK_FLOOR = ${fl(DARK_FLOOR)};
+// the head (the HEAD_ constants above); REFL_DONE: the row of the reflection's image at which it is complete
+const float REFL_DONE = ${fl(REFLECT.complete - REFLECT.top)};
+const float HEAD_CALM = ${fl(HEAD_CALM)}, HEAD_ROUGH = ${fl(HEAD_ROUGH)}, HEAD_FAR = ${fl(HEAD_FAR)};
+const float HEAD_UP_0 = ${fl(HEAD_UP[0])}, HEAD_UP_1 = ${fl(HEAD_UP[1])}, HEAD_SIDE_0 = ${fl(HEAD_SIDE[0])}, HEAD_SIDE_1 = ${fl(HEAD_SIDE[1])};
+const float HEAD_SWAY = ${fl(HEAD_SWAY)}, HEAD_SWAY_X = ${fl(HEAD_SWAY_AT[0])}, HEAD_SWAY_Y = ${fl(HEAD_SWAY_AT[1])};
+const float HEAD_STIR = ${fl(HEAD_STIR)}, HEAD_STIR_IN = ${fl(HEAD_STIR_IN)}, HEAD_WAKE_0 = ${fl(HEAD_WAKE[0])}, HEAD_WAKE_1 = ${fl(HEAD_WAKE[1])};
+const float HEAD_TAIL = ${fl(HEAD_TAIL)}, HEAD_STEEP = ${fl(HEAD_STEEP)}, HEAD_GONE = ${fl(HEAD_GONE)}, HEAD_END = ${fl(HEAD_END)}, HEAD_DIM = ${fl(HEAD_DIM)};
 const float AFT_FLAT = ${fl(AFT_FLAT)}, AFT_WIDE = ${fl(AFT_WIDE)}, AFT_SPARK_HIGH = ${fl(AFT_SPARK_HIGH)}, AFT_SPARK_LOW = ${fl(AFT_SPARK_LOW)};
-// the photograph's brightness at the lake's head has gone half way to the lake's own this many px under its foot
-const float HEAD_SINK = 44.0;
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
 // The lake, riding the page (pp: page CSS px): water seen at a slant from 5 ft up.
@@ -146,6 +180,9 @@ vec3 camRight, camFwd;
 // much of the sky's blue is in what the water gives back, how far the ridge has come out of its shade, how much of
 // the sky the water gives back, the sun's height there (degrees) and the column its light stands in
 float aftT, aftBlue, aftHaze, aftBody, aftAlt, aftX;
+// the share of anything a facet gives back (lakeLight() sets it), and how much of this pixel is the photograph's
+// reflection at its whole light (surface() sets it: 1 at the photograph's foot)
+float lakeF, headGlass;
 float ss(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // a value along four places down the page
 float knot(vec4 ky, vec4 kv, float y) {
@@ -207,6 +244,7 @@ vec3 lakeLight(vec2 slope, vec3 fw, vec3 rt, float px, out vec3 R) {
     // (and the water at this slant, far out, is a mirror: all of the sky, not Fresnel's quarter of it)
     F = mix(F, 1.0, aftBody);
   }
+  lakeF = F;
   return mix(uLakeDeep, mix(ridge, sky, open), F);
 }
 // gut: 1 between two photographs (a gutter), 0 in open water. glit: the dawn sun's glitter, to be laid over
@@ -218,9 +256,11 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
   vec2 W = vec2(pp.x, pp.y / uLake.z);
   vec2 D = uLake.xy, Dp = vec2(-D.y, D.x);
   vec2 q = vec2(dot(W, D), dot(W, Dp));
-  // the head: at the photograph's foot the water is the photograph's glass; the lake's own play comes up below it
-  float dh = max(pp.y - uHead.z, 0.0);
-  float live = uHead.w > 0.0 ? smoothstep(0.0, 0.14 * uHead.w, dh) : 1.0;
+  // the head: at the photograph's foot the water is the photograph's glass; the lake's own play comes up through the
+  // reflection and is whole by the time that has gone (gw: 0 where the reflection is complete, 1 a screen under it)
+  float dy = pp.y - uHead.z, dh = max(dy, 0.0);
+  float gw = (dh - uHeadAt.z) / uHeadAt.w;
+  float live = mix(1.0, gw < 0.0 ? HEAD_CALM * ss(dh / uHeadAt.z) : mix(HEAD_CALM, 1.0, ss(gw / HEAD_ROUGH)), uHead.w);
   float quiet = live * mix(1.0, 0.45, gut);
   // the swell's level bands (0..1, about a half), a little bowed so no band's edge is a ruled line
   float bow = (textureLod(uNoise, vec2(q.y / 5200.0, q.x / 90000.0) + vec2(0.37, 0.11), 0.0).r - 0.5) * 520.0;
@@ -249,24 +289,38 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
   vec3 rt = vec3(fw.z, 0.0, -fw.x);
   vec3 R;
   vec3 col = lakeLight(slope, fw, rt, pp.x, R);
-  // The head: the colours of the photograph's own last rows, column for column, drawn down the water. A reflection
-  // in rippled water: each facet gives it back from a little to one side (the streaks' edges are notched by the
-  // ripple), the facets that turn far enough give back the lake's own light instead, and it is read wider and
-  // wider the further it has come. Its brightness goes to the lake's own first; its colour stays longer.
-  if (uHead.w > 0.0 && dh < uHead.w) {
-    float along = dot(rip, vec2(1.0, 0.0)) * paw * live;
-    float side = (rip.y * 2.6 + rip.x * 0.7) * paw * live * 9.0 + simSlope.x * 260.0;
-    float blurPx = 0.11 * dh;
-    float cols = blurPx * ${fl(HEAD_N)} / uHead.y;                 // the blur in the texture's columns
-    float row = cols <= ${fl(HEAD_BLUR * 2)} ? cols / ${fl(HEAD_BLUR * 2)} : 1.0 + log2(cols / ${fl(HEAD_BLUR * 2)});
-    vec3 hc = textureLod(uHeadTex, vec2((pp.x + side - uHead.x) / uHead.y, (min(row, ${fl(HEAD_ROWS - 1)}) + 0.5) / ${fl(HEAD_ROWS)}), 0.0).rgb;
-    float far = dh / uHead.w;
-    float wL = 1.0 / (1.0 + (dh / HEAD_SINK) * (dh / HEAD_SINK));
-    float wC = pow(1.0 - smoothstep(0.0, 1.0, far), 2.4);
-    float Lh = max(lum(hc), 1e-4), Ll = lum(col);
-    vec3 held = hc * (mix(Ll, Lh, wL) / Lh);
-    float seen = 1.0 - 0.6 * smoothstep(0.5, 1.6, abs(along)) - min(0.5, length(simSlope) * 6.0);
-    col = mix(col, held, wC * max(seen, 0.0));
+  // The head: the photograph's reflection, carried on. Flat water gives the image back column for column and row
+  // for row where the photograph would have had it (at the foot, where nothing is tilted, every pixel is the
+  // image's own: no light of the lake's, no shoulder). A facet gives it back from where its tilt looks: one that
+  // leans away, from higher up the picture (nearer the shore); one that leans toward the eye, from lower down; to
+  // one side the same, and a long slow sway bends the streaks as a swell does. Down to where the mirrored picture
+  // has run out every facet gives it back. Under that it goes by the place each facet looks to: the further past
+  // the picture's end, the less of it (so it ends in a fringe the ripple and the sway draw, never on a row of the
+  // page), the steepest facets first, and what they give back instead is the lake's own light, by the same tilt.
+  // Its light is whole on the photograph's glass and comes down to the share water at this slant gives back of
+  // anything (the facet's own: Fresnel's), over the lake's own colour, so the last of it is its colours in the
+  // lake's light. What the visitor stirs tilts the facets the same way, and its steep faces give back the lake's
+  // own light.
+  headGlass = 0.0;
+  if (uHead.w > 0.0 && gw < 1.0) {
+    float g0 = max(gw, 0.0);
+    float far = ss(g0 / HEAD_FAR);
+    vec2 calm = slope - simSlope * uRipple.w;
+    float stirred = smoothstep(0.0, HEAD_STIR_IN, dh);
+    float sway = (textureLod(uNoise, vec2(pp.x / HEAD_SWAY_X + 0.19, pp.y / HEAD_SWAY_Y - uT * 0.004), 0.0).g - 0.5) * 2.0;
+    vec2 off = (vec2(calm.x * mix(HEAD_SIDE_0, HEAD_SIDE_1, far), calm.y * mix(HEAD_UP_0, HEAD_UP_1, far))
+      + simSlope * (HEAD_STIR * stirred) - vec2(sway * HEAD_SWAY * live, 0.0)) * -uHead.y;
+    float row = uHeadAt.x + (dy + off.y) * uHeadAt.y;
+    vec3 hc = toLin(textureLod(uHeadTex, vec2((pp.x + off.x - uHead.x) / uHead.y, row * uHeadTex2.x), uHeadTex2.y).rgb);
+    float t = g0 / HEAD_DIM;
+    float glass = 1.0 / (1.0 + t * t);
+    vec3 held = mix(uLakeDeep, hc, mix(lakeF, 1.0, glass));
+    float past = max(row - REFL_DONE, 0.0) / (uHeadAt.y * HEAD_TAIL * uHeadAt.w);
+    float thr = mix(HEAD_STEEP, -0.3, ss(g0 / HEAD_GONE));
+    float seen = (1.0 - smoothstep(thr - 0.3, thr + 0.3, length(rip) * paw * live)) * (1.0 - stirred * smoothstep(HEAD_WAKE_0, HEAD_WAKE_1, length(simSlope)));
+    float w = uHead.w * seen / (1.0 + past * past) * (1.0 - ss((gw - HEAD_END) / (1.0 - HEAD_END)));
+    headGlass = w * glass;
+    col = mix(col, held, w);
   }
   // under February's dark frames the same water is darker and bluer (its sky is slate there), page by page
   float dark = smoothstep(uDark.x, uDark.y, pp.y) * (1.0 - smoothstep(uDark.z, uDark.w, pp.y));
@@ -366,7 +420,8 @@ void main() {
   // a soft shoulder over the brightest light (the sun's glitter), so nothing burns out flat. (The afternoon's sky is
   // itself as bright as the dawn's glitter: there the shoulder stands higher, so its blue is given back whole.)
   float sh = mix(0.78, 0.95, aftBody), top = mix(0.98, 1.0, aftBody);
-  col = mix(col, sh + (top - sh) * (1.0 - exp(-(col - sh) / (top - sh))), step(sh, col));
+  // (not over the photograph's reflection at its whole light: at the foot it is the image's own pixels)
+  col = mix(col, sh + (top - sh) * (1.0 - exp(-(col - sh) / (top - sh))), step(sh, col) * (1.0 - headGlass));
   vec3 s8 = toSrgb(col);
   s8 += (hash(gl_FragCoord.xy + fract(uT)) - 0.5) / 255.0;
   o = vec4(s8, 1.0);
