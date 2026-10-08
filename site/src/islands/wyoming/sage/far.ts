@@ -39,7 +39,7 @@ const {
 
 /** bearings, and heights of eye (degrees), of the pictures */
 const AZ = 8;
-const EL = [5, 18, 34, 55];
+const EL = [5, 18, 34, 55, 88];
 /** device pixels across one picture of one plant */
 const T = FAR_T;
 /** plants across a view's block of pictures */
@@ -247,16 +247,17 @@ export function farMaterial(atlas: FarAtlas, U: SageUniforms): THREE.MeshLambert
   const cosE = clamp(camUp.y, 0, 1), sinE = sqrt(max(float(1).sub(cosE.mul(cosE)), 0));
   const reach = iFar.w.mul(1.04).mul(shrink), top = iFar.z.mul(2.04).mul(shrink);
   const lo = reach.mul(sinE).negate(), hi = top.mul(cosE).add(reach.mul(sinE));
-  const corner = positionGeometry.xy;
-  const P = foot.add(camRight.mul(corner.x.mul(reach))).add(camUp.mul(mix(lo, hi, corner.y.mul(0.5).add(0.5))));
-  m.positionNode = P;
-
-  // the view's direction in the plant's own frame (the plant turned back by its yaw), from the card's middle
+  // the view's direction (from the card's middle), and the plant's own frame (turned back by its yaw)
   const yaw = yawOf(iPos.w), cyw = cos(yaw), syw = sin(yaw);
   const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
   const axis = modelWorldMatrixInverse.mul(cameraWorldMatrix.mul(vec4(0, 0, 1, 0))).xyz;
   const ortho = cameraProjectionMatrix.element(3).element(3);
   const toEye = normalize(mix(eye.sub(centre), axis, ortho));
+  const corner = positionGeometry.xy;
+  // (the card stands a ball's radius towards the eye, in front of the plant's middle: seen from above it would
+  // otherwise lie in the ground at the plant's foot, and from the side its lower edge would go into the ground)
+  const P = foot.add(camRight.mul(corner.x.mul(reach))).add(camUp.mul(mix(lo, hi, corner.y.mul(0.5).add(0.5)))).add(toEye.mul(half));
+  m.positionNode = P;
   const d = yawed(toEye, cyw, syw.negate());
   const az = atan(d.x, d.z).div(2 * Math.PI).add(1);
   const ai = fract(az).mul(AZ);
@@ -353,7 +354,7 @@ export class FarChunks {
         const yw = packYaw(P[q + P_YAW], A.rho[pi] * sc);
         cards.push(x, y, z, yw, t, A.rho[pi] * sc, A.cy[pi] * sc, p.radius * sc, P[q + P_HUE], P[q + P_VAL], 0, 0);
         const tall = p.params.height * sc, footHalf = p.footHalf * sc;
-        shade.push(x, y, z, yw, p.tile, footHalf, tall, footHalf + tall * reach * 0.9 + 0.05, P[q + P_SLOPE_E], -P[q + P_SLOPE_N], 0, 0);
+        shade.push(x, y, z, yw, p.tile, footHalf, tall, footHalf * 1.42 + tall * reach + 0.1, P[q + P_SLOPE_E], -P[q + P_SLOPE_N], 0, 0);
         const r = A.rho[pi] * sc;
         x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2 * r);
       }

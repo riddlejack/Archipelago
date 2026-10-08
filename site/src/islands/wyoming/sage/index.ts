@@ -97,6 +97,8 @@ export interface Sage {
   debug: { detail: number; atlas?: FarAtlas };
   /** the triangle budget (SageOptions.triangles), which a mount may change between updates: an orbit that comes in close has more plants large on screen than its first view */
   budget: { triangles: number };
+  /** the cuts (SageOptions.minPx, grassPx), which a mount may change between updates: with the far level a shrub is a card from its own size down to minPx, so an orbit that goes far can lower it (1.5 holds a bush to 2 px) at the cost of the cards only */
+  cuts: { minPx: number; grassPx: number };
   dispose(): void;
 }
 
@@ -106,7 +108,7 @@ export function createSage(o: SageOptions): Sage {
   const U = makeUniforms();
   const allowed = { triangles: o.triangles ?? 1_150_000 };
   const farWanted = o.far !== false;
-  const shrubCut = o.minPx ?? SHRUB_CUT, grassCut = o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT);
+  const cuts = { minPx: o.minPx ?? SHRUB_CUT, grassPx: o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT) };
   const debug: { detail: number; atlas?: FarAtlas } = { detail: 1 };
   let lib: Library | null = null;
   let field: Field | null = null;
@@ -196,6 +198,8 @@ export function createSage(o: SageOptions): Sage {
     U.time.value = t;
     if (!lib || !field) return;
     const t0 = performance.now();
+    const shrubCut = cuts.minPx, grassCut = cuts.grassPx;
+    U.farCut.value = shrubCut;
     if (farWanted && !atlas && renderer) {
       atlas = bakeFar(renderer, lib, U, { leaf: leafBase, wood: woodBase, leafSizes, woodSizes });
       const sunUp0 = Math.max(0.26, U.sun.value.y);
@@ -205,7 +209,6 @@ export function createSage(o: SageOptions): Sage {
       for (let i = 0; i < atlas.rho.length; i++) if (atlas.tile[i] >= 0) farRho = Math.max(farRho, atlas.rho[i] * 1.18);
       U.farOn.value = 1;
       debug.atlas = atlas;
-      U.farCut.value = shrubCut;
       lastKey = '';
       stat.far = { ready: true, bakeMs: Math.round(atlas.ms), cards: 0, triangles: 0, atlas: [atlas.width, atlas.height] };
     }
@@ -219,7 +222,7 @@ export function createSage(o: SageOptions): Sage {
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + budget;
+    let key = hPx + '|' + debug.detail + '|' + budget + '|' + shrubCut + '|' + grassCut;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
     lastKey = key;
@@ -349,7 +352,7 @@ export function createSage(o: SageOptions): Sage {
       if (shade) {
         const w = shade.next(), d = shade.data, tall = p.params.height * scale, footHalf = p.footHalf * scale;
         d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
-        d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf + tall * sunReach * 0.9 + 0.05;
+        d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf * 1.42 + tall * sunReach + 0.1;
         d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
         shadeTris += 2;
       }
@@ -402,7 +405,7 @@ export function createSage(o: SageOptions): Sage {
   };
 
   return {
-    object, ready, update, setWind, setSun, uniforms: U, debug, budget: allowed,
+    object, ready, update, setWind, setSun, uniforms: U, debug, budget: allowed, cuts,
     stats() {
       stat.ready = lib !== null;
       if (lib && !stat.library) {
