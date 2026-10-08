@@ -1,7 +1,8 @@
 // Rome's head, as lines on the page: from the foot of the Old City's last photograph to the top of Palm Sunday's
-// first (join-table row 5 and the top of row 6; October 7, 2026). Numbers and layout reads only. Three modules stand
-// on these lines and must agree to the pixel: the world (_rome-shaft.ts: the sky, the far arm, the near balustrade,
-// the fronds' depth), the drawn fronds (_rome-fronds.ts) and the cloud (_rome-cloud.ts).
+// first (join-table row 5 and the top of row 6; October 7, 2026). Numbers and layout reads only (and one write, as
+// this module loads: the thick frame's track, at HEAD_SCREENS). Three modules stand on these lines and must agree
+// to the pixel: the world (_rome-shaft.ts: the sky, the far arm, the near balustrade, the fronds' depth), the drawn
+// fronds (_rome-fronds.ts) and the cloud (_rome-cloud.ts).
 //
 // Down the page:
 //   oc       the Old City's last photograph ends. Jerusalem's stone runs on under it for about 0.6 of a window and
@@ -19,12 +20,26 @@
 //            ride the page and the arm does not (it stands 190 px tall at the window's middle), so the arm is clear
 //            of every blade for the opening's height less those 190 px: at Jack's window about 0.57 of a window of
 //            scroll. The title is pinned 90 px down the window and 234 px tall, and stands on clear sky from when
-//            the cover's last blade is a hand over it to when the stand's tips are a hand under it: skyGap less
-//            0.245 of a window (0.465). What the window can hold of the cover's blades and the stand's tips at
-//            once, over and under the arm, is therefore a window less the opening: about an eighth of it each.
-//            The wings are what makes the frame through the rest.
+//            the cover's last blade over its own columns is a hand over it to when the stand's highest tip under
+//            them is a hand under it. Both ends are _rome-fronds.ts's, measured on the fronds as it built them:
+//            over the title's columns the cover's blades end 0.08 of a window above c1 (they are hung so), and
+//            under them the stand's highest blade, bent by the gustiest gust and with the fibres of its end,
+//            comes to about the `tips` line. At Jack's window the title is up for 0.56 of a window of scroll
+//            (0.465 until October 7, 2026, from c1 a hand over it to `tips` a hand under it; the scripted sweep
+//            loses a stride to the title's ramp and up to two more to where its strides fall, and read that as
+//            0.35 to 0.45). What the window can hold of the cover's blades and the stand's tips at once, over
+//            and under the arm, is therefore a window less the opening: about an eighth of it each. The wings
+//            are what makes the frame through the rest.
+//            THE THICK FRAME (?frame=thick, for Jack to compare with the frame as built; October 7, 2026: fronds along the top and the bottom, framing the Vatican behind). The opening is 0.46 of a window,
+//            the stand's crest three times as many fronds and the cover's last third of a window twice as many
+//            hanging blades: while the cover's foot still hangs through the window's top third, the stand is a
+//            mass across its bottom third, under the arm (at Jack's window, when c1 is 300 px down it). The
+//            price is the opening's: the arm is clear of every blade for about 0.3 of a window of scroll, and
+//            the title up for 0.32 of one, coming as the stand's tips reach the arm's foot. The page is shorter
+//            by the quarter of a window the opening is.
 //   tips     the highest tips of the fronds that rise from behind the near balustrade (none stands higher, however
-//            the wind takes it; from a tenth of a window under this line they are many)
+//            the wind takes it, but for the hair fibres of a blade's end, which come to a few pixels either side
+//            of it; from a tenth of a window under this line they are many)
 //   dense    from here down to the rail they are dense: no sky between them
 //   rail     the top of the near balustrade's rail, RAIL_ABOVE of a window over the first photograph
 //   first    the top of Palm Sunday's first photograph (the cardinals)
@@ -39,6 +54,10 @@ import { ORDER, ORDER_HEIGHT } from './_rome-data';
 /** The top of the balustrade's rail above the stylobate, metres. */
 export const RAIL_M = ORDER.column + ORDER.architrave + ORDER.frieze + ORDER.cornice + ORDER.balustrade;
 
+/** Which frame round the far arm: the frame as built, or the thick one with ?frame=thick (the header, c1..tips).
+ *  Chosen once as the page loads, as ?cover=cloud chooses the cover. Jack rules between them. */
+const THICK = typeof location !== 'undefined' && new URLSearchParams(location.search).get('frame') === 'thick';
+
 export const HEAD = {
   /** the rail's top above the first photograph's top, windows (300 px at Jack's) */
   railAbove: 0.25,
@@ -48,11 +67,17 @@ export const HEAD = {
    *  under them was open for half a window more than it looked) */
   tipsM: 5.0,
   /** the frame's opening: sky between the cover's last blade and the highest tip, windows (0.75 before the frame). At
-   *  Jack's window the far arm is clear in it for 0.57 of a window of scroll and the title up for 0.465. */
-  skyGap: 0.71,
+   *  Jack's window the far arm is clear in it for 0.57 of a window of scroll and the title up for 0.56 (the thick
+   *  frame: about 0.3 and 0.32). */
+  skyGap: THICK ? 0.46 : 0.71,
   /** and never less than the title needs to stand on clear sky for this much of a window of scroll (its own height
-   *  and a hand over and under it more: in a small window the title is nearly as tall and the window shorter) */
-  titleUp: 0.45,
+   *  and a hand over and under it more: in a small window the title is nearly as tall and the window shorter). It
+   *  stands about a tenth of a window longer than this asks, since its sky is measured on the fronds themselves. */
+  titleUp: THICK ? 0.2 : 0.45,
+  /** the stand's crest, and the hanging blades of the cover's last third of a window: this many for each one of
+   *  the frame as built */
+  crest: THICK ? 3 : 1,
+  foot: THICK ? 2 : 1,
   /** the cover's foot: its blades (its wisps) thin over this much, windows */
   footFringe: 0.4,
   /** the cover is whole from this far below the Old City's last photograph, windows (Jerusalem's stone ends at 0.6) */
@@ -65,6 +90,12 @@ export const HEAD = {
  *  whole for a window of scroll and forty pixels over. _HolyCities.astro sets the track to this. (5.8 before the
  *  frame; less now by the stand's tips, 0.6 m lower, and the opening, 0.04 of a window shorter.) */
 export const HEAD_SCREENS = 5.55;
+// (The thick frame's track is shorter by what its opening is, 0.25 of a window, so its cover is whole for the same
+// window of scroll: set once, here, before any scene has read the page.)
+if (THICK && typeof document !== 'undefined') {
+  const track = document.querySelector<HTMLElement>('[data-hc-passage="palms"]');
+  if (track) track.style.height = `${(HEAD_SCREENS - 0.25) * 100}vh`;
+}
 
 /** The far arm's place across the window, px from the window's middle: its left end and its right, as painted (it is
  *  240 m off: neither the window's size nor the elevation's scale moves it by a pixel that matters). Measured on

@@ -25,6 +25,16 @@
 //     gust would swing down behind the title's words are stiffer and hung a little higher. In a window too narrow
 //     for a wing beside the arm, that wing is left out. Under ?cover=cloud the wings and the crest are the same
 //     and the deck's underside is the frame's top.
+//   The title's sky (October 7, 2026). The title is on screen for as long as no frond is behind its words, and how
+//     long that is is measured here on the fronds as built, each posed as the gustiest gust bends it and with the
+//     fibres its blades' ends split into: it comes when the cover's last blade over its own columns is a hand over
+//     it, and goes when the stand's highest blade under them is a hand under it (titleStretch). Over its columns
+//     the cover's blades are hung to end TITLE_LIFT of a window above the cover's last blade elsewhere (c1), so it
+//     comes that much sooner, with the cover's last blades still hanging at the window's top beside it; a wing's
+//     fronds keep off its columns through that stretch too.
+//   The thick frame (?frame=thick; _rome-head.ts chooses, and has what it is for): a shorter opening, the crest
+//     three times as many fronds, the cover's last third of a window twice as many hanging blades. Nothing else
+//     differs, and without the switch nothing does.
 //   The cover out of Jerusalem (the default; ?cover=cloud puts the cloud there instead and none of these). A mass of
 //     the same fronds two windows and more deep, every one rooted at one of the window's two sides: its stalk runs
 //     on from its foot and off by that edge, so none ends inside the mass or on the sky. They point up where the
@@ -55,14 +65,14 @@
 //   still frame. Reduced motion and phones: the still frame (the fronds leaning in the mean wind, nothing moving,
 //   no pointer), redrawn only as the page moves. Debug: ?t=<seconds> pins the clock, ?wind=<mph> the mean wind
 //   (gusts in the record's proportion), ?calm no wind at all, ?photo=<id> the hour, ?tier=0..4, ?palms=off leaves
-//   the drawn fronds and the title out (the world, the far fronds and the cloud stay), ?cover=cloud.
+//   the drawn fronds and the title out (the world, the far fronds and the cloud stay), ?cover=cloud, ?frame=thick.
 //   window.__palms: state(), move(x, y), click(x, y), render().
 import { governor } from '../../../components/room/governor';
 import { FOCAL_PX, WALL_M } from './_elevator';
 import type { LightContext, LightHandle } from './_light';
 import { makeFrond, pose, paint, rng, BOX, type Frond, type Kind, type Pose } from './_palms-fronds';
 import { windAt, MPH, type WindNow } from './_palms-wind';
-import { ARM_X, coverKind, headLayout, RAIL_M, type Head } from './_rome-head';
+import { ARM_X, coverKind, HEAD, headLayout, RAIL_M, type Head } from './_rome-head';
 import { Z_RAIL_BACK, Z_RAIL_FRONT } from './_rome-shaft-glsl';
 import { announce, lite } from './_titles';
 
@@ -83,6 +93,10 @@ const T0 = 40;
 /** Under the rail's lines a frond is drawn through at least this much air (0 to 1): at 0.5 its darkest ink has a
  *  luminance of 0.27, and the rail's dark ink reads at 4.5:1 on it. */
 const RAIL_HAZE = 0.52;
+/** Over the title's columns the cover's blades end this much of the elevation's window above the line of its last
+ *  blade (c1), in any gust, and the title comes up that much sooner: while the cover's last blades still hang at
+ *  the window's top beside it. */
+const TITLE_LIFT = 0.08;
 
 interface Item {
   f: Frond;
@@ -201,6 +215,10 @@ export function romeFronds(ctx: LightContext): LightHandle {
   let standUp = 0;
   /** how many of the cover's blades were stiffened or hung higher for the title */
   let lifted = 0;
+  /** the title's clear sky, from the fronds as built: how far above c1 the cover's blades end over its columns (px;
+   *  0 under the cloud), and the highest the stand reaches in them, px over the rail, in the gustiest gust */
+  let titleLift = 0;
+  let titleFoot = 0;
   let photos: { left: number; top: number; right: number; bottom: number }[] = [];
   let allocated = false;
 
@@ -262,16 +280,23 @@ export function romeFronds(ctx: LightContext): LightHandle {
 
   function build(): void {
     let U = 1200 * head.scale; // the old scene's window height, at the elevation's scale: sizes are shares of it
-    const key = `${W}|${U.toFixed(1)}|${Math.round(head.cd - head.c0)}|${Math.round(head.c1 - head.cd)}|${Math.round(head.c0 - head.fringe)}|${Math.round(railEdge)}|${cover}|${Math.round(head.rail - head.c1)}|${Math.round(head.rail - head.tips)}|${Math.round(sideL)}|${Math.round(sideR)}|${Math.round(words[1])}`;
+    const key = `${W}|${U.toFixed(1)}|${Math.round(head.cd - head.c0)}|${Math.round(head.c1 - head.cd)}|${Math.round(head.c0 - head.fringe)}|${Math.round(railEdge)}|${cover}|${Math.round(head.rail - head.c1)}|${Math.round(head.rail - head.tips)}|${Math.round(sideL)}|${Math.round(sideR)}|${Math.round(words[0])}|${Math.round(words[1])}`;
     if (key === builtFor) return;
     builtFor = key;
     items = [];
     lifted = 0;
+    titleLift = cover === 'fronds' ? TITLE_LIFT * U : 0;
     const wide = W / (2000 * head.scale);
     const SWING = 0.42;
     /** The most the wind bends a frond at its tip, before its own stiffness: a 20 mph gust half across the view
      *  (0.29) and the sway's swing on it (0.09). The frame's edges are placed for a frond bent this far either way. */
     const GUST_BEND = 0.38;
+    /** How far past its tip a blade's end runs on in fibres (hair lines: _palms-fronds.ts leafDetail), for the i-th
+     *  of the n numbers pose() gave as tips (the blades' own are the last of them). */
+    const fibres = (it: Item, i: number, n: number): number => {
+      const k = (i - n) / 2 + it.f.n;
+      return k >= 0 && it.f.kind !== 'olive' && it.f.layer > 0 && it.f.lr[k] > 0.25 ? (0.045 + 0.06 * it.f.lr[k]) * it.f.ll[k] * it.L : 0;
+    };
     /** One frond at a place; `order` decides who is painted over whom within a set. Left out where it would stand
      *  dark under the rail's lines. */
     const put = (R: () => number, kind: Kind, layer: number, set: 0 | 1, line: number, x: number, dy: number, size: number, lean: number, pale = false): Item | null => {
@@ -386,7 +411,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
     // stalk, which runs on from its foot to the window's edge or to behind the rail, whichever it meets first, so
     // none ends on the sky. They are stiffer than the stand's (held nearer the hand), so they keep nearer their
     // side. The middle and far sizes by turns, and at the right (where the rail's lines are not) a near one now and
-    // then; palms more than the stand has, so a wing is of the cover's green.
+    // then; palms more than the stand has, so a wing is of the cover's green. Through the stretch above the opening
+    // that the title comes up in (titleLift), it keeps off the title's columns too.
     const inward = (it: Item, right: boolean, ya: number, yb: number): number => {
       let m = -1e9;
       for (const b of [-1, 0, 1]) {
@@ -405,6 +431,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
       if (room < 0.13 * U) return out;
       const R = rng(seed);
       const yc = head.c1 - head.rail, yt = -TOP;
+      const toTitle = right ? W - words[1] - 0.03 * U : words[0] - 0.03 * U; // from its edge to the title's columns
       // (its highest tips keep under the line the cover is whole to: nothing of it shows while the window is wholly cover)
       const y0 = Math.max(yc - 0.27 * U, head.cd - head.rail + 0.13 * U), y1 = yt + 0.32 * U;
       const n = Math.max(3, Math.round((y1 - y0) / (0.045 * U)));
@@ -424,7 +451,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
         it.lean = sgn * (corner ? 0.42 + 0.4 * r1 : kind === 'woven' ? 0.04 + 0.2 * r1 : 0.06 + 0.44 * r1 * r1);
         it.dy = ty + 0.93 * it.L * Math.cos(it.lean);
         // its foot this far outside the edge (inside it: negative)
-        const off = Math.max(-0.55 * room, inward(it, right, yc - 0.02 * U - it.dy, yt + 0.02 * U - it.dy) - room * (1 - 0.18 * r3), corner ? (0.012 + 0.02 * r2) * U : -1e9);
+        const off = Math.max(-0.55 * room, inward(it, right, yc - 0.02 * U - it.dy, yt + 0.02 * U - it.dy) - room * (1 - 0.18 * r3),
+          titleLift > 0 ? inward(it, right, yc - 0.02 * U - titleLift - it.dy, yc - 0.02 * U - it.dy) - toTitle : -1e9, corner ? (0.012 + 0.02 * r2) * U : -1e9);
         it.x = right ? W + off : -off;
         it.pole = Math.min((Math.max(0, -off) + 46) / Math.max(0.02, Math.sin(Math.abs(it.lean))), (36 - it.dy) / Math.cos(it.lean));
         it.sag = (r2 - 0.5) * 0.03 * it.pole;
@@ -433,10 +461,26 @@ export function romeFronds(ctx: LightContext): LightHandle {
       }
       return out.sort((a, b) => a.f.layer - b.f.layer);
     };
-    items.push(...stalked(crest(60413, Math.round(28 * wide))));
+    items.push(...stalked(crest(60413, Math.round(28 * wide * HEAD.crest))));
     items.push(...stalked(under(rank(4131, 1, LINE.rail, -0.95 * U, 0.08 * U, 0.8, false, [0, 1]))));
     items.push(...stalked(under(rank(20250413, 1, LINE.rail, -0.665 * U, 0.07 * U, 1, false))));
     items.push(...rank(13042025, 1, LINE.rail, 0, 0, 1, false));
+    // The title goes as the stand comes up under it: the highest any of these reaches in the title's columns, bent
+    // by the gustiest gust either way and parted by the pointer either way (bent, an arched or leaning one stands a
+    // little over the ceiling it was stood under), each blade with its fibres run on straight up from its tip (at
+    // Jack's window that comes to 4 px over the head's `tips` line: hair lines). The wings are not asked: in the
+    // opening's height they keep off these columns, and under it they are lower.
+    titleFoot = TOP;
+    const wa = words[0] - 0.03 * U, wb = words[1] + 0.03 * U;
+    for (const it of items) {
+      if (it.x - it.left > wb || it.x + it.right < wa) continue;
+      for (let k = 0; k < 9; k++) {
+        const b = (k % 3) - 1;
+        P.x = it.x; P.y = it.dy; P.L = it.L; P.lean = it.lean; P.bend = b * GUST_BEND * it.flex; P.push = (Math.floor(k / 3) - 1) * 0.3; P.gust = b ? 1 : 0; P.t = 0; P.pr = 0;
+        const n = pose(it.f, P, TIPS);
+        for (let i = 0; i < n; i += 2) if (TIPS[i] > wa && TIPS[i] < wb && fibres(it, i, n) - TIPS[i + 1] > titleFoot) titleFoot = fibres(it, i, n) - TIPS[i + 1];
+      }
+    }
     items.push(...wing(1304, false, sideL));
     items.push(...wing(2504, true, W - sideR));
     standUp = 0;
@@ -500,21 +544,22 @@ export function romeFronds(ctx: LightContext): LightHandle {
       // the frame's top: more hanging blades through the foot's last third of a window, so the cover's last blades
       // over the far arm are many (placed after the rest: the cover is the same fronds as it was, and these)
       const tail = span1 - 0.3 * U;
-      place(0, Math.round(8 * wide), FAR, [0.48, 0.7], tail);
-      place(1, Math.round(7 * wide), MID, [0.74, 1.06], tail);
-      place(2, Math.round(5 * wide), NEAR, [1.12, 1.4], tail);
-      // The title comes up as the cover's last blade leaves its place (`stretch` below: the line c1 a hand over its
-      // top). A hanging blade swings lower as a gust straightens it. Any of the cover's that would then reach under
-      // c1 in the title's columns is made as stiff as a plaited palm (it swings a third as far), and hung higher by
-      // what it is still over, so none is ever behind the words.
-      const floor = len + ft + 0.012 * UE;
+      place(0, Math.round(8 * wide * HEAD.foot), FAR, [0.48, 0.7], tail);
+      place(1, Math.round(7 * wide * HEAD.foot), MID, [0.74, 1.06], tail);
+      place(2, Math.round(5 * wide * HEAD.foot), NEAR, [1.12, 1.4], tail);
+      // The title comes up as the cover's last blade over its own columns leaves its place (titleStretch below: the
+      // line titleLift over c1, a hand over its top). A hanging blade swings lower as a gust straightens it. Any of
+      // the cover's that would then reach under that line in the title's columns, the fibres of its blades' ends
+      // counted, is made as stiff as a plaited palm (it swings a third as far), and hung higher by what it is still
+      // over, so none is ever behind the words.
+      const floor = len + ft + 0.012 * UE - titleLift;
       const xa = words[0] - 0.03 * UE, xb = words[1] + 0.03 * UE;
       const lowest = (it: Item): number => {
         let low = -1e9;
         for (const b of [-1, 0, 1]) {
           P.x = it.x; P.y = 0; P.L = it.L; P.lean = it.lean; P.bend = b * GUST_BEND * it.flex; P.push = 0; P.gust = b ? 1 : 0; P.t = 0; P.pr = 0;
           const n = pose(it.f, P, TIPS);
-          for (let i = 0; i < n; i += 2) if (TIPS[i] > xa && TIPS[i] < xb && TIPS[i + 1] > low) low = TIPS[i + 1];
+          for (let i = 0; i < n; i += 2) if (TIPS[i] > xa && TIPS[i] < xb && TIPS[i + 1] + fibres(it, i, n) > low) low = TIPS[i + 1] + fibres(it, i, n);
         }
         return it.dy + low;
       };
@@ -587,13 +632,14 @@ export function romeFronds(ctx: LightContext): LightHandle {
     }
     sideL = Math.max(0, Math.min(words[0] - 22, W / 2 + ARM_X[0] - 22));
     sideR = Math.min(W, W / 2 + ARM_X[1] + 28);
-    // the title stands on open sky: from where the cover's last blade has gone up past it to where the stand's
-    // highest tips come up under it (its box where it is pinned)
-    if (title) {
-      const top = parseFloat(getComputedStyle(title).top) || 0;
-      const h = title.offsetHeight;
-      stretch = [head.c1 - top + 24, head.tips - top - h - 36];
-    }
+  }
+  /** The title stands on open sky (its box where it is pinned): from where the cover's last blade over its columns
+   *  has gone up past it to where the stand's highest blade under them comes up to it, a hand between each time,
+   *  as build() left the two. */
+  function titleStretch(): void {
+    if (!title) return;
+    const top = parseFloat(getComputedStyle(title).top) || 0;
+    stretch = [head.c1 - titleLift - top + 24, head.rail - titleFoot - top - title.offsetHeight - 10];
   }
   function resize(): void {
     W = Math.max(1, document.documentElement.clientWidth);
@@ -609,6 +655,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     measurePage();
     strips();
     build();
+    titleStretch();
   }
 
   // --- the wind, eased toward the photograph in view (as _palms.ts) -------------------------------------------------
@@ -889,7 +936,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     resizeQ = requestAnimationFrame(() => {
       const w = Math.max(1, document.documentElement.clientWidth), vh = Math.max(1, window.innerHeight);
       if (w !== W || vh !== VH) resize();
-      else { const r = scroll!.getBoundingClientRect(); scrollDoc = { left: r.left, top: r.top + window.scrollY }; measurePage(); build(); }
+      else { const r = scroll!.getBoundingClientRect(); scrollDoc = { left: r.left, top: r.top + window.scrollY }; measurePage(); build(); titleStretch(); }
       shownKey = '';
       wake();
     });
@@ -914,7 +961,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     moving: () => moving(),
     state: () => ({
       megapixels: bands.flatMap((b) => b.strips.map((t) => (t.c.width * t.c.height) / 1e6)), pxPerCss: px, tier: gov.tier, still: still(), cover,
-      fronds: items.length, stand: items.filter((i) => i.set === 1).length, standUp, sides: [sideL, sideR], words, lifted, painted, pictures, drawMs: cost, phases, period, head, stretch, dismissed,
+      fronds: items.length, stand: items.filter((i) => i.set === 1).length, standUp, sides: [sideL, sideR], words, lifted, titleLift, titleFoot, painted, pictures, drawMs: cost, phases, period, head, stretch, dismissed,
       photo: aimed, mph: pinWind ?? now.speed * MPH, gustMph: now.gust * MPH, from: now.from, cloud: now.cloud, running: raf !== 0,
     }),
   };
