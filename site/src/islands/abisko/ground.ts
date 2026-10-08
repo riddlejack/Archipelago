@@ -15,7 +15,7 @@ import type { Env } from './env';
 import { FaceLight, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
 import { formField, snowTile, tillGrain, windField, type Relief } from './ground-tex';
 import detailDoc from './data/snow-detail.json';
-import { clickAt, crackAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3 } from './ice';
+import { clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3 } from './ice';
 
 export { iceCracks } from './ice';
 import { farCamera, farGround, type Terrain } from './terrain';
@@ -579,7 +579,7 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     let snow = mix(v3(SEC.snow), v3(SEC.snowDeep), clamp(rel.mul(0.8).add(lay.mul(0.22)), 0, 1));
     snow = snow.mul(float(1).sub(crusts.mul(0.2))).mul(float(1).sub(hoar.mul(w3.mul(0.25).add(0.3))));
     // --- the lake's ice and the water under it (ice.ts) ---
-    const sec = iceSection(iceFields(terrain), y, q, R.uvI, w3, aa);
+    const sec = iceSection(iceFields(terrain), { p: vec3(p.x, y, p.z), nf, view: normalize(cameraPosition.sub(p)), q, w3, aa });
     // --- the ground: peat and frozen soil over glacial till; bedrock under the far fells ---
     // The till is what the ice left: clay, silt, sand and stones of every size, unsorted. Its matrix and its
     // pockets are fields of the place in three dimensions, so the four corners join; its stones go by the metres

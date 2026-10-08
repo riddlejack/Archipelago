@@ -233,14 +233,53 @@ export function windField(look: 'a' | 'b', size: number, windDeg: number, n = 76
   return pack(n, h, e, false);
 }
 
-interface Seg { ax: number; az: number; bx: number; bz: number; wa: number; wb: number }
+interface Seg { ax: number; az: number; bx: number; bz: number; wa: number; wb: number; c: number }
 
-/** The lake ice's cracks as lines over the whole slab: long thermal cracks that end on one another, shorter ones
- * between them, a few stars; then their distance field. */
-export function crackField(size: number, n = 1024, seed = 311): Cracks {
+/**
+ * The lake's cracks as planes through the ice, for ice.ts to draw in depth: the segments, an index of them by
+ * cell, and a distance field of their traces for the far view (where a pixel is wider than a crack's detail).
+ * Each crack is a plane with its own lean (its dip, 70 to 90 degrees) and its own depth: the main ones mostly
+ * go through the ice, the lesser ones stop partway, and every crack shallows toward a free end.
+ */
+export interface CrackNet {
+  /** SEG floats a segment: ax, az, bx, bz (metres); k, how far its plane leans sideways for each metre down,
+   *  toward the segment's left normal (-dz, dx) / length (negative: to its right); da, db, its depth at a and b
+   *  (metres; ICE_M is through the ice); w, its weight at a and at b packed as round(wa * 1023) + round(wb * 1023) * 1024
+   *  (1 a main crack, toward 0 a hairline) */
+  seg: Float32Array;
+  count: number;
+  /** G x G cells of `cell` metres from (-size / 2, -size / 2), row-major along x, K segment ids a cell (-1 none):
+   *  every segment whose plane, from the surface to its depth, passes within `margin` of the cell */
+  ids: Float32Array;
+  G: number;
+  cell: number;
+  K: number;
+  margin: number;
+  /** cells that held more than K (their shallowest left out) */
+  overflow: number;
+  field: Cracks;
+}
+/** floats a segment, and the ice's thickness (metres) */
+export const SEG = 8;
+export const ICE_M = 0.8;
+/**
+ * A segment's depth at an end and its mitre there, in one float: whole millimetres of depth, and in the fraction
+ * the mitre's share along the segment (how far the sheet's end moves along it for a metre sideways at depth),
+ * -1.9..1.9 as 0.025..0.975; FREE (a free end, where the sheet stops square and is let fade) as 0.99.
+ */
+export const FREE = 1.96;
+export const packDepth = (d: number, m: number): number => Math.round(d * 1000) + Math.min(0.99, m * 0.25 + 0.5);
+export const depthOf = (v: number): number => Math.floor(v) / 1000;
+
+/** The lake ice's cracks: long thermal cracks that end on one another, shorter ones between them, a few stars,
+ * and fewer hairlines than grew (the main cracks carry the picture, as in his photograph). */
+export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
   const rand = rng(seed);
   const half = size / 2 + 1.5;
   const segs: Seg[] = [];
+  /** each grow() is a run of segs: its class (0 long, 1 between them, 2 lesser, 3 a star's ray, 4 hairline), the
+   *  run it left (-1 none), and the family it shares its plane with (a long crack grows both ways from one point) */
+  const runs: { cls: number; parent: number; fam: number; dir: number; first: number; end: number }[] = [];
   const STEP = 0.4;
 
   const hit = (ax: number, az: number, bx: number, bz: number, skipFrom: number): number => {
@@ -264,7 +303,9 @@ export function crackField(size: number, n = 1024, seed = 311): Cracks {
   };
 
   /** grow one way from a point, laying segments, until it meets an older crack, the slab's edge or its length */
-  const grow = (x: number, z: number, ang: number, maxLen: number, w: number, wander: number, own: number): void => {
+  const grow = (x: number, z: number, ang: number, maxLen: number, w: number, wander: number, own: number, cls: number, parent: number, fam = -1, dir = 1): void => {
+    const c = runs.length;
+    runs.push({ cls, parent, fam: fam < 0 ? c : fam, dir, first: segs.length, end: segs.length });
     let len = 0;
     let first = true;
     // every crack bends one way a little along its whole length, and wavers
@@ -280,16 +321,17 @@ export function crackField(size: number, n = 1024, seed = 311): Cracks {
       const fa = Math.min(1, (maxLen - len) / 1.6);
       const fb = Math.min(1, (maxLen - len - STEP) / 1.6);
       if (t <= 1) {
-        segs.push({ ax: x, az: z, bx: x + (nx - x) * t, bz: z + (nz - z) * t, wa: w * Math.max(0.15, fa), wb: w * Math.max(0.15, fa) });
-        return;
+        segs.push({ ax: x, az: z, bx: x + (nx - x) * t, bz: z + (nz - z) * t, wa: w * Math.max(0.15, fa), wb: w * Math.max(0.15, fa), c });
+        break;
       }
-      segs.push({ ax: x, az: z, bx: nx, bz: nz, wa: w * Math.max(0.12, fa), wb: w * Math.max(0.12, fb) });
+      segs.push({ ax: x, az: z, bx: nx, bz: nz, wa: w * Math.max(0.12, fa), wb: w * Math.max(0.12, fb), c });
       x = nx;
       z = nz;
       len += STEP;
       first = false;
-      if (Math.abs(x) > half || Math.abs(z) > half) return;
+      if (Math.abs(x) > half || Math.abs(z) > half) break;
     }
+    runs[c].end = segs.length;
   };
 
   // the long cracks, any bearing, laid first so the later ones end on them
@@ -299,11 +341,12 @@ export function crackField(size: number, n = 1024, seed = 311): Cracks {
     const ang = rand() * Math.PI;
     const w = 0.72 + rand() * 0.28;
     const own = segs.length;
-    grow(x, z, ang, 200, w, 0.085, own);
-    grow(x, z, ang + Math.PI, 200, w, 0.085, own);
+    const fam = runs.length;
+    grow(x, z, ang, 200, w, 0.085, own, 0, -1);
+    grow(x, z, ang + Math.PI, 200, w, 0.085, own, 0, -1, fam, -1);
   }
   // cracks between them: each leaves an older crack at a steep angle and ends on another, or dies out
-  const branch = (count: number, w0: number, w1: number, l0: number, l1: number, wander: number) => {
+  const branch = (count: number, w0: number, w1: number, l0: number, l1: number, wander: number, cls: number) => {
     for (let k = 0; k < count; k++) {
       const s = segs[Math.floor(rand() * segs.length)];
       const f = rand();
@@ -313,11 +356,11 @@ export function crackField(size: number, n = 1024, seed = 311): Cracks {
       const ang = Math.atan2(s.bz - s.az, s.bx - s.ax) + side * (Math.PI / 2 + (rand() - 0.5) * 1.0);
       const own = segs.length;
       // start a hair off the parent so the first step does not cross it
-      grow(x + Math.cos(ang) * 0.02, z + Math.sin(ang) * 0.02, ang, l0 + rand() * (l1 - l0), w0 + rand() * (w1 - w0), wander, own);
+      grow(x + Math.cos(ang) * 0.02, z + Math.sin(ang) * 0.02, ang, l0 + rand() * (l1 - l0), w0 + rand() * (w1 - w0), wander, own, cls, s.c);
     }
   };
-  branch(60, 0.42, 0.7, 4, 22, 0.11);
-  branch(110, 0.16, 0.4, 1.2, 9, 0.15);
+  branch(60, 0.42, 0.7, 4, 22, 0.11, 1);
+  branch(110, 0.16, 0.4, 1.2, 9, 0.15, 2);
   // stars: where the ice was struck or sprung, cracks running out from one point
   for (let k = 0; k < 7; k++) {
     const x = (rand() - 0.5) * size * 0.9;
@@ -326,11 +369,211 @@ export function crackField(size: number, n = 1024, seed = 311): Cracks {
     const a0 = rand() * Math.PI * 2;
     const own = segs.length;
     for (let r = 0; r < rays; r++) {
-      grow(x, z, a0 + ((r + (rand() - 0.5) * 0.6) / rays) * Math.PI * 2, 0.9 + rand() * 3.2, 0.55 + rand() * 0.4, 0.09, own);
+      grow(x, z, a0 + ((r + (rand() - 0.5) * 0.6) / rays) * Math.PI * 2, 0.9 + rand() * 3.2, 0.55 + rand() * 0.4, 0.09, own, 3, -1);
     }
   }
-  branch(120, 0.06, 0.2, 0.6, 4, 0.14);
+  branch(120, 0.06, 0.2, 0.6, 4, 0.14, 4);
 
+  // ---- fewer of the lesser cracks (the layout above is the island's as it was; a crack left out takes with it
+  // every crack that grew from it). Their own numbers, so the layout's draws are untouched. ----
+  const pick = rng(seed + 101);
+  const KEEP_BY = [1, 1, 0.55, 1, 0.3];
+  const kept = runs.map(() => true);
+  for (let c = 0; c < runs.length; c++) {
+    const r = runs[c];
+    const own = pick() < KEEP_BY[r.cls];
+    kept[c] = own && (r.parent < 0 || kept[r.parent]) && (r.fam === c || kept[r.fam]);
+  }
+
+  // ---- each family's plane: its lean and depth ----
+  const pp = rng(seed + 202);
+  const fams = new Map<number, { k: number; d: number; w: number }>();
+  for (let c = 0; c < runs.length; c++) {
+    const r = runs[c];
+    if (r.fam !== c) continue;
+    const lean = Math.tan(((pp() * 20) * Math.PI) / 180) * (pp() < 0.5 ? -1 : 1);
+    const u = pp();
+    const v = pp();
+    const d = r.cls === 0 ? (u < 0.6 ? ICE_M : 0.45 + 0.3 * v)
+      : r.cls === 1 ? (u < 0.3 ? ICE_M : 0.3 + 0.4 * v)
+      : r.cls === 2 ? 0.12 + 0.33 * v
+      : r.cls === 3 ? 0.35 + 0.45 * v
+      : 0.03 + 0.12 * v;
+    const s = segs[r.first];
+    fams.set(c, { k: lean, d, w: s ? s.wa : 1 });
+  }
+
+  // ---- the polylines, simplified (a crack's wander is kept to 6 mm, its segments up to a metre). A long crack
+  // grew both ways from one point: its two runs are one line, the second's reversed before the first. ----
+  const TOL = 0.006;
+  const MAXL = 1.0;
+  const out: number[] = [];
+  const lines = new Map<number, number[]>();
+  for (let c = 0; c < runs.length; c++) {
+    const r = runs[c];
+    if (!kept[c] || r.end <= r.first) continue;
+    const l = lines.get(r.fam) ?? [];
+    if (r.dir < 0) l.unshift(c);
+    else l.push(c);
+    lines.set(r.fam, l);
+  }
+  for (const [famId, parts] of lines) {
+    const fam = fams.get(famId)!;
+    const xs: number[] = [];
+    const zs: number[] = [];
+    const ws: number[] = [];
+    for (const c of parts) {
+      const r = runs[c];
+      const px: number[] = [segs[r.first].ax];
+      const pz: number[] = [segs[r.first].az];
+      const pw: number[] = [segs[r.first].wa];
+      for (let k = r.first; k < r.end; k++) {
+        px.push(segs[k].bx);
+        pz.push(segs[k].bz);
+        pw.push(segs[k].wb);
+      }
+      if (r.dir < 0) {
+        px.reverse();
+        pz.reverse();
+        pw.reverse();
+      }
+      // (where the two runs meet, the shared point once)
+      const skip = xs.length > 0 ? 1 : 0;
+      xs.push(...px.slice(skip));
+      zs.push(...pz.slice(skip));
+      ws.push(...pw.slice(skip));
+    }
+    const keep = new Uint8Array(xs.length);
+    keep[0] = keep[xs.length - 1] = 1;
+    const dp = (i0: number, i1: number): void => {
+      if (i1 - i0 < 2) return;
+      const ex = xs[i1] - xs[i0];
+      const ez = zs[i1] - zs[i0];
+      const el = Math.hypot(ex, ez) || 1e-9;
+      let worst = -1;
+      let at = -1;
+      for (let i = i0 + 1; i < i1; i++) {
+        const d = Math.abs((xs[i] - xs[i0]) * ez - (zs[i] - zs[i0]) * ex) / el;
+        if (d > worst) { worst = d; at = i; }
+      }
+      if (worst > TOL || el > MAXL) {
+        keep[at] = 1;
+        dp(i0, at);
+        dp(at, i1);
+      }
+    };
+    dp(0, xs.length - 1);
+    // the depth along it: the family's, shallowing toward a free end as its weight thins, and wandering a little
+    const wob = rng(seed + 303 + famId);
+    const ph = wob() * 10;
+    let s = 0;
+    const depth: number[] = [];
+    for (let i = 0; i < xs.length; i++) {
+      if (i > 0) s += Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+      const taper = Math.min(1, ws[i] / Math.max(fam.w, 1e-3));
+      const wander = fam.d >= ICE_M ? 1 : 0.85 + 0.15 * Math.sin(s * 1.7 + ph) * Math.sin(s * 0.63 + ph * 2.1);
+      depth.push(Math.min(ICE_M, fam.d * wander * (0.15 + 0.85 * taper)));
+    }
+    // the kept vertices, and each one's mitre: the way its plane's foot moves for a metre down, shared by the two
+    // segments that meet there (so their sheets meet at every depth); a free end is marked
+    const vi: number[] = [];
+    for (let i = 0; i < xs.length; i++) if (keep[i] && (vi.length === 0 || Math.hypot(xs[i] - xs[vi[vi.length - 1]], zs[i] - zs[vi[vi.length - 1]]) > 1e-4)) vi.push(i);
+    if (vi.length < 2) continue;
+    const nx: number[] = [];
+    const nz: number[] = [];
+    for (let q = 0; q + 1 < vi.length; q++) {
+      const ex = xs[vi[q + 1]] - xs[vi[q]];
+      const ez = zs[vi[q + 1]] - zs[vi[q]];
+      const el = Math.hypot(ex, ez);
+      nx.push(-ez / el);
+      nz.push(ex / el);
+    }
+    const mitre = (q: number, seg: number): number => {
+      // the mitre at vertex q, along segment seg's direction; FREE at either end of the line
+      if (q === 0 || q === vi.length - 1) return FREE;
+      const ax = nx[q - 1], az = nz[q - 1], bx = nx[q], bz = nz[q];
+      const den = 1 + ax * bx + az * bz;
+      if (den < 0.2) return FREE; // (a kink near a fold: let the two sheets end)
+      const mx = (ax + bx) / den;
+      const mz = (az + bz) / den;
+      // the segment's direction is its normal turned back: (nz, -nx)
+      return Math.max(-1.9, Math.min(1.9, mx * nz[seg] - mz * nx[seg]));
+    };
+    const lean = fam.k;
+    for (let q = 0; q + 1 < vi.length; q++) {
+      const i0 = vi[q];
+      const i1 = vi[q + 1];
+      out.push(
+        xs[i0], zs[i0], xs[i1], zs[i1], lean,
+        packDepth(depth[i0], mitre(q, q)), packDepth(depth[i1], mitre(q + 1, q)),
+        Math.round(Math.min(1, ws[i0]) * 1023) + Math.round(Math.min(1, ws[i1]) * 1023) * 1024,
+      );
+    }
+  }
+  const seg = Float32Array.from(out);
+  const count = seg.length / SEG;
+
+  // ---- the index: each cell lists the planes that pass within the margin of it ----
+  const cell = 0.5;
+  const G = Math.ceil(size / cell);
+  const K = 12;
+  const margin = 0.25;
+  const lists: number[][] = Array.from({ length: G * G }, () => []);
+  for (let i = 0; i < count; i++) {
+    const o = i * SEG;
+    const ax = seg[o], az = seg[o + 1], bx = seg[o + 2], bz = seg[o + 3], k = seg[o + 4], da = depthOf(seg[o + 5]), db = depthOf(seg[o + 6]);
+    const ex = bx - ax;
+    const ez = bz - az;
+    const el = Math.hypot(ex, ez);
+    const nx = -ez / el;
+    const nz = ex / el;
+    // the plane's footprint: the trace, and its foot moved sideways by the lean times the depth
+    const px = [ax, bx, bx + nx * k * db, ax + nx * k * da];
+    const pz = [az, bz, bz + nz * k * db, az + nz * k * da];
+    const reach = margin + cell * 0.7072;
+    const i0 = Math.max(0, Math.floor((Math.min(...px) - margin + size / 2) / cell));
+    const i1 = Math.min(G - 1, Math.floor((Math.max(...px) + margin + size / 2) / cell));
+    const j0 = Math.max(0, Math.floor((Math.min(...pz) - margin + size / 2) / cell));
+    const j1 = Math.min(G - 1, Math.floor((Math.max(...pz) + margin + size / 2) / cell));
+    for (let j = j0; j <= j1; j++) {
+      for (let ii = i0; ii <= i1; ii++) {
+        const cx = -size / 2 + (ii + 0.5) * cell;
+        const cz = -size / 2 + (j + 0.5) * cell;
+        // the cell's centre within reach of the footprint (a convex quad: inside it, or near an edge)
+        let pos = 0;
+        let neg = 0;
+        let dmin = 1e9;
+        for (let e = 0; e < 4; e++) {
+          const x0 = px[e], z0 = pz[e], x1 = px[(e + 1) % 4], z1 = pz[(e + 1) % 4];
+          const qx = x1 - x0, qz = z1 - z0;
+          const ql = qx * qx + qz * qz || 1e-12;
+          let t = ((cx - x0) * qx + (cz - z0) * qz) / ql;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          dmin = Math.min(dmin, Math.hypot(x0 + qx * t - cx, z0 + qz * t - cz));
+          const side = qx * (cz - z0) - qz * (cx - x0);
+          if (side > 0) pos++;
+          else if (side < 0) neg++;
+        }
+        if (pos === 0 || neg === 0 || dmin <= reach) lists[j * G + ii].push(i);
+      }
+    }
+  }
+  const ids = new Float32Array(G * G * K).fill(-1);
+  let overflow = 0;
+  for (let c = 0; c < G * G; c++) {
+    const l = lists[c];
+    if (l.length > K) {
+      overflow++;
+      l.sort((p, q) => Math.max(depthOf(seg[q * SEG + 5]), depthOf(seg[q * SEG + 6])) - Math.max(depthOf(seg[p * SEG + 5]), depthOf(seg[p * SEG + 6])));
+    }
+    for (let k = 0; k < Math.min(K, l.length); k++) ids[c * K + k] = l[k];
+  }
+
+  return { seg, count, ids, G, cell, K, margin, overflow, field: distanceField(seg, count, size, n) };
+}
+
+/** The traces' distance field (the far view's): RG the vector to the nearest trace, B the distance, A its weight. */
+function distanceField(seg: Float32Array, count: number, size: number, n: number): Cracks {
   const near = (size / n) * 2.5;
   const far = 1.6;
   const d2 = new Float32Array(n * n).fill(1e9);
@@ -339,30 +582,33 @@ export function crackField(size: number, n = 1024, seed = 311): Cracks {
   const wt = new Float32Array(n * n);
   const cell = size / (n - 1);
   const band = far + cell;
-  for (const s of segs) {
-    const i0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - band + size / 2) / cell));
-    const i1 = Math.min(n - 1, Math.ceil((Math.max(s.ax, s.bx) + band + size / 2) / cell));
-    const j0 = Math.max(0, Math.floor((Math.min(s.az, s.bz) - band + size / 2) / cell));
-    const j1 = Math.min(n - 1, Math.ceil((Math.max(s.az, s.bz) + band + size / 2) / cell));
-    const ex = s.bx - s.ax;
-    const ez = s.bz - s.az;
+  for (let s = 0; s < count; s++) {
+    const o = s * SEG;
+    const ax = seg[o], az = seg[o + 1], bx = seg[o + 2], bz = seg[o + 3];
+    const wa = (seg[o + 7] % 1024) / 1023;
+    const wb = Math.floor(seg[o + 7] / 1024) / 1023;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - band + size / 2) / cell));
+    const i1 = Math.min(n - 1, Math.ceil((Math.max(ax, bx) + band + size / 2) / cell));
+    const j0 = Math.max(0, Math.floor((Math.min(az, bz) - band + size / 2) / cell));
+    const j1 = Math.min(n - 1, Math.ceil((Math.max(az, bz) + band + size / 2) / cell));
+    const ex = bx - ax;
+    const ez = bz - az;
     const el = ex * ex + ez * ez || 1e-9;
     for (let j = j0; j <= j1; j++) {
       const pz = -size / 2 + j * cell;
       for (let i = i0; i <= i1; i++) {
         const px = -size / 2 + i * cell;
-        let t = ((px - s.ax) * ex + (pz - s.az) * ez) / el;
+        let t = ((px - ax) * ex + (pz - az) * ez) / el;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const cx = s.ax + ex * t - px;
-        const cz = s.az + ez * t - pz;
+        const cx = ax + ex * t - px;
+        const cz = az + ez * t - pz;
         const dd = cx * cx + cz * cz;
-        const o = j * n + i;
-        // a heavier crack wins a near tie, so a hairline that ends on a main crack does not thin it
-        if (dd < d2[o]) {
-          d2[o] = dd;
-          vx[o] = cx;
-          vz[o] = cz;
-          wt[o] = s.wa + (s.wb - s.wa) * t;
+        const o2 = j * n + i;
+        if (dd < d2[o2]) {
+          d2[o2] = dd;
+          vx[o2] = cx;
+          vz[o2] = cz;
+          wt[o2] = wa + (wb - wa) * t;
         }
       }
     }
