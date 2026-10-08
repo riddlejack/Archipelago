@@ -74,6 +74,15 @@
   "cell_m": 0.5,
   "width": 881,
   "height": 921,
+  "geo": [
+   979.75,
+   0.0,
+   0.5,
+   -620.25,
+   0.5,
+   0.0
+  ],
+  "geo_what": "A GDAL geotransform (pixel corner origin) of a picture of this lattice, pixel (col, row) = sample (i, j):\neast = g0 + col g1 + row g2, north = g3 + col g4 + row g5 (sage/place.ts reads fields this way).",
   "layout": "row j: east = rect.west + cell * j (row 0 the far, west edge); column i: north = rect.south + cell * i (column 0 the left, south edge); samples on the border"
  },
  "extent": {
@@ -290,9 +299,17 @@
    "width": 881,
    "height": 921,
    "channels": 1,
-   "what": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), greyer than lush grass, scaled so the most mottled tenth of open ground reads 1; 0 on tracks, gravel, water and bare ground; under tree crowns and their shade, filled from the ground round them",
+   "what": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), greyer than lush grass, scaled so the most mottled tenth of open ground reads 1; 0 on tracks, gravel, water and bare ground; under tree crowns (where NAIP shows them, leaning with height) and their shade, filled from the ground round them; faded out under a grove's closed canopy",
    "values": "0..255 for 0..1",
-   "lattice": "the creek lattice (row 0 west, column 0 south)"
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    979.75,
+    0.0,
+    0.5,
+    -620.25,
+    0.5,
+    0.0
+   ]
   },
   "tracks": {
    "file": "tracks.png",
@@ -304,7 +321,15 @@
    "channels": 1,
    "what": "tracks and trails 0..1: narrow bright lines on the open ground (a two-sided straight-line score on the white top-hat of NAIP brightness), pieces at least 10 m long and thin, widened to about 1.5 m",
    "values": "0..255 for 0..1",
-   "lattice": "the creek lattice (row 0 west, column 0 south)"
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    979.75,
+    0.0,
+    0.5,
+    -620.25,
+    0.5,
+    0.0
+   ]
   },
   "grass": {
    "file": "grass.png",
@@ -316,7 +341,15 @@
    "channels": 1,
    "what": "dry grass and meadow 0..1: what is left of the open ground when sage, bare ground, tracks, gravel and water are taken off (NAIP shows the July meadow green; his August frames show it straw)",
    "values": "0..255 for 0..1",
-   "lattice": "the creek lattice (row 0 west, column 0 south)"
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    979.75,
+    0.0,
+    0.5,
+    -620.25,
+    0.5,
+    0.0
+   ]
   },
   "gravel": {
    "file": "gravel.png",
@@ -328,7 +361,15 @@
    "channels": 1,
    "what": "gravel bar 0..1: bright, not green, under 0.6 m, inside the creek's bed (broad bright bare ground and the water, closed over at 10 m and filled, pieces over 1,500 m2); bars move year to year",
    "values": "0..255 for 0..1",
-   "lattice": "the creek lattice (row 0 west, column 0 south)"
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    979.75,
+    0.0,
+    0.5,
+    -620.25,
+    0.5,
+    0.0
+   ]
   },
   "wet": {
    "file": "wet.png",
@@ -340,7 +381,15 @@
    "channels": 1,
    "what": "wet channel 0..1: NDWI (green over near infrared) over 0.12 to 0.22, bright, the water's brown-green (blue under red; tree shadows on gravel are bluer), pieces over 4 m2, near the bed; NAIP of 19 July 2022",
    "values": "0..255 for 0..1",
-   "lattice": "the creek lattice (row 0 west, column 0 south)"
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    979.75,
+    0.0,
+    0.5,
+    -620.25,
+    0.5,
+    0.0
+   ]
   },
   "willow": {
    "file": "willow.png",
@@ -352,7 +401,15 @@
    "channels": 1,
    "what": "willow and tall shrub 0..1: the lidar height model 0.8 to 4 m, in leaf in NAIP (NDVI over 0.05), not the skirt of a tree over 5 m; the crowns themselves are in trees.bin",
    "values": "0..255 for 0..1",
-   "lattice": "the creek lattice (row 0 west, column 0 south)"
+   "lattice": "the creek lattice (row 0 west, column 0 south)",
+   "geo": [
+    979.75,
+    0.0,
+    0.5,
+    -620.25,
+    0.5,
+    0.0
+   ]
   },
   "bed": {
    "file": "bed.json",
@@ -417,7 +474,15 @@
    "width": 208,
    "height": 279,
    "channels": 3,
-   "what": "over the channel's domain (surface0's lattice, row 0 west, column 0 south): R = 128 + 127 * east, G = 128 + 127 * north of the flow's unit direction (world +z, +x), B = the modelled depth over 0.5 m (0 dry)"
+   "what": "over the channel's domain (surface0's lattice, row 0 west, column 0 south): R = 128 + 127 * east, G = 128 + 127 * north of the flow's unit direction (world +z, +x), B = the modelled depth over 0.5 m (0 dry)",
+   "geo": [
+    1280.75,
+    0.0,
+    0.5,
+    -303.75,
+    0.5,
+    0.0
+   ]
   }
  },
  "checks": {
@@ -558,6 +623,222 @@
    "max_abs_error_m": 0.0047,
    "median_abs_error_m": 0.001,
    "curvature_terms_vs_exact_max_abs_m": 0.0
+  },
+  "readback": {
+   "heights": {
+    "what": "Ten DEM posts inside the wide cut, carried into the frame by the exact path (UTM -> NAD83 lat/lon -> ECEF ->\nENU: wyoming_island.Frame), against the sheet read back from disk (bilinear between its samples).",
+    "points": [
+     {
+      "utm": [
+       538041.5,
+       4848135.5
+      ],
+      "dem_m": 2098.621,
+      "east": 1056.472,
+      "north": -252.602,
+      "up_exact": 18.034,
+      "up_sheet": 18.034,
+      "up_by_affine_terms": 18.034,
+      "error_m": -0.0
+     },
+     {
+      "utm": [
+       538319.5,
+       4847989.5
+      ],
+      "dem_m": 2104.52,
+      "east": 1333.855,
+      "north": -400.248,
+      "up_exact": 23.8732,
+      "up_sheet": 23.874,
+      "up_by_affine_terms": 23.8732,
+      "error_m": 0.0008
+     },
+     {
+      "utm": [
+       538232.5,
+       4847949.5
+      ],
+      "dem_m": 2103.626,
+      "east": 1246.572,
+      "north": -439.793,
+      "up_exact": 22.9945,
+      "up_sheet": 22.9956,
+      "up_by_affine_terms": 22.9945,
+      "error_m": 0.0011
+     },
+     {
+      "utm": [
+       538283.5,
+       4848174.5
+      ],
+      "dem_m": 2102.384,
+      "east": 1298.857,
+      "north": -214.919,
+      "up_exact": 21.7537,
+      "up_sheet": 21.7541,
+      "up_by_affine_terms": 21.7537,
+      "error_m": 0.0004
+     },
+     {
+      "utm": [
+       538188.5,
+       4848127.5
+      ],
+      "dem_m": 2101.046,
+      "east": 1203.53,
+      "north": -261.424,
+      "up_exact": 20.4327,
+      "up_sheet": 20.4318,
+      "up_by_affine_terms": 20.4327,
+      "error_m": -0.0009
+     },
+     {
+      "utm": [
+       538153.5,
+       4847821.5
+      ],
+      "dem_m": 2102.364,
+      "east": 1166.806,
+      "north": -567.443,
+      "up_exact": 21.7372,
+      "up_sheet": 21.7334,
+      "up_by_affine_terms": 21.7372,
+      "error_m": -0.0038
+     },
+     {
+      "utm": [
+       538214.5,
+       4848158.5
+      ],
+      "dem_m": 2101.753,
+      "east": 1229.72,
+      "north": -230.547,
+      "up_exact": 21.1357,
+      "up_sheet": 21.1334,
+      "up_by_affine_terms": 21.1357,
+      "error_m": -0.0023
+     },
+     {
+      "utm": [
+       538212.5,
+       4848134.5
+      ],
+      "dem_m": 2102.127,
+      "east": 1227.586,
+      "north": -254.553,
+      "up_exact": 21.5087,
+      "up_sheet": 21.5078,
+      "up_by_affine_terms": 21.5087,
+      "error_m": -0.0009
+     },
+     {
+      "utm": [
+       538301.5,
+       4847813.5
+      ],
+      "dem_m": 2105.751,
+      "east": 1314.865,
+      "north": -576.271,
+      "up_exact": 25.0951,
+      "up_sheet": 25.0994,
+      "up_by_affine_terms": 25.0951,
+      "error_m": 0.0043
+     },
+     {
+      "utm": [
+       538395.5,
+       4847941.5
+      ],
+      "dem_m": 2106.053,
+      "east": 1409.642,
+      "north": -448.704,
+      "up_exact": 25.3869,
+      "up_sheet": 25.3916,
+      "up_by_affine_terms": 25.3869,
+      "error_m": 0.0047
+     }
+    ],
+    "max_abs_error_m": 0.0047,
+    "median_abs_error_m": 0.001,
+    "curvature_terms_vs_exact_max_abs_m": 0.0
+   },
+   "bed_vs_ground": {
+    "bed_above_ground_max_m": 0.0,
+    "cells_cut_more_than_1_cm": 13191,
+    "deepest_cut_m": 0.695
+   },
+   "channel_bed_is_bed_window_max_diff_m": 0.0002,
+   "surface0_minus_channel_bed_min_m": -0.0001,
+   "quantisation_step_m": 0.000183,
+   "masks": {
+    "sage": {
+     "shape_ok": true,
+     "mean": 0.281
+    },
+    "tracks": {
+     "shape_ok": true,
+     "mean": 0.007
+    },
+    "grass": {
+     "shape_ok": true,
+     "mean": 0.455
+    },
+    "gravel": {
+     "shape_ok": true,
+     "mean": 0.195
+    },
+    "wet": {
+     "shape_ok": true,
+     "mean": 0.016
+    },
+    "willow": {
+     "shape_ok": true,
+     "mean": 0.004
+    }
+   },
+   "trees": {
+    "rows": 2715,
+    "matches_count": true,
+    "nan": 0
+   },
+   "files_match_their_records": {
+    "ground": true,
+    "sage": true,
+    "tracks": true,
+    "grass": true,
+    "gravel": true,
+    "wet": true,
+    "willow": true,
+    "bed": true,
+    "surface0": true,
+    "channel_bed": true,
+    "flow": true,
+    "trees": true
+   },
+   "bytes": {
+    "all_files": 4466140,
+    "a_cut_loads": 2833736,
+    "a_cut_loads_what": "bed, the water's two windows, flow, the trees and the six masks (not ground.bin)",
+    "files": {
+     "bed.bin": 1622802,
+     "bed.json": 2461,
+     "channel-bed.bin": 116064,
+     "channel-bed.json": 2482,
+     "flow.png": 33730,
+     "grass.png": 384795,
+     "gravel.png": 56014,
+     "ground.bin": 1622802,
+     "ground.json": 2085,
+     "sage.png": 335293,
+     "surface0.bin": 116064,
+     "surface0.json": 2574,
+     "tracks.png": 7966,
+     "trees.bin": 141180,
+     "wet.png": 10088,
+     "willow.png": 9740
+    }
+   }
   }
  },
  "masks": {

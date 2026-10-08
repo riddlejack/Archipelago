@@ -56,6 +56,21 @@ H = 921 px tall in the same layout (row 0 west, column 0 south), 8-bit grey, no 
                        the water record, the checks; written whole each time (read, update its own section,
                        write to a temporary file, rename)
 
+TREES. Every crown of 1.5 m or more over the lattice and 150 m west of it, from the lidar's 0.5 m height model (tops by a
+height-dependent window, watershed crowns, the base from the point cloud), classed conifer, deciduous, willow or shrub
+from NAIP and the crown's shape (`classify`). NAIP is not a true orthophoto: a crown stands in it about 0.24 m east
+and 0.05 m north of the lidar's for every metre of height (`naip_lean`, fitted; 4 m for a 16 m tree), so NAIP is
+read where it shows each part of a crown, and the masks treat crowns where NAIP shows them.
+
+WATER. The threads are NAIP's wet cells of 19 July 2022 (40 m2 or more); the still surface is the lowest ground within
+2 m among them, smoothed; the depth is MODELLED (0.1 to 0.5 m at a thread's centre from its width); the bed is the
+surface less the depth (bed.bin, the island's heightfield). Spread Creek's flow on 11 August 2025 is MODELLED from
+USGS 13012500 (its only Augusts, 1917 and 1918) and Pacific Creek (13011500), 40.8 cfs that day: the two creeks'
+ratio in the same Augusts times Pacific's flow (`discharge_record`; the briefed form, over Pacific's long-term August
+mean, is kept beside it with why it reads high). The threads are July 2022's: on that day the same rule gives Spread
+about 88 cfs against 26 on his, so the modelled depths over July's widths carry far more than the August inflow
+(creek.json water.depth.manning_check); the water's solver should expect to settle lower or narrower.
+
 Frames: docs/photography-run/islands/frames/wyoming-creek-extent-2026-10-08.jpg (NAIP with both cuts, the tree
 crowns, the solved eyes and their wedges) and wyoming-creek-masks-2026-10-08.jpg (the masks).
 """
@@ -139,8 +154,15 @@ class Lattice:
                 raise CreekError(f"{rect} does not fall on the lattice")
         return int(round(r0)), int(round(r1)), int(round(c0)), int(round(c1))
 
+    def geo(self):
+        """A GDAL geotransform (pixel corner origin) of a picture of this lattice, pixel (col, row) = sample (i, j):
+        east = g0 + col g1 + row g2, north = g3 + col g4 + row g5 (sage/place.ts reads fields this way)."""
+        h = self.cell / 2
+        return [self.rect["west"] - h, 0.0, self.cell, self.rect["south"] - h, self.cell, 0.0]
+
     def doc(self):
-        return {"rect_en": self.rect, "cell_m": self.cell, "width": self.W, "height": self.H,
+        return {"rect_en": self.rect, "cell_m": self.cell, "width": self.W, "height": self.H, "geo": self.geo(),
+                "geo_what": self.geo.__doc__.replace("\n        ", " "),
                 "layout": "row j: east = rect.west + cell * j (row 0 the far, west edge); column i: north = "
                           "rect.south + cell * i (column 0 the left, south edge); samples on the border"}
 
@@ -817,7 +839,8 @@ def compute_masks(rgbn, chm, lean=NAIP_LEAN_DEFAULT, log=print):
 MASK_WHAT = {
     "sage": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), "
             "greyer than lush grass, scaled so the most mottled tenth of open ground reads 1; 0 on tracks, gravel, water "
-            "and bare ground; under tree crowns and their shade, filled from the ground round them",
+            "and bare ground; under tree crowns (where NAIP shows them, leaning with height) and their shade, filled from "
+            "the ground round them; faded out under a grove's closed canopy",
     "tracks": "tracks and trails 0..1: narrow bright lines on the open ground (a two-sided straight-line score on the "
               "white top-hat of NAIP brightness), pieces at least 10 m long and thin, widened to about 1.5 m",
     "grass": "dry grass and meadow 0..1: what is left of the open ground when sage, bare ground, tracks, gravel and water "
@@ -841,7 +864,8 @@ def masks(args=None, log=print):
     for k in MASK_FILES:
         a = np.round(np.clip(mk[k], 0, 1) * 255).astype(np.uint8)
         sheets[k] = {**write_png(f"{k}.png", a, MASK_WHAT[k], log),
-                     "values": "0..255 for 0..1", "lattice": "the creek lattice (row 0 west, column 0 south)"}
+                     "values": "0..255 for 0..1", "lattice": "the creek lattice (row 0 west, column 0 south)",
+                     "geo": LAT.geo()}
     doc["masks"] = {
         "sources": [NAIP_SOURCE, CHM_SOURCE],
         "dates": "NAIP 19 July 2022; lidar 23 September 2022; his photographs 11 August 2025. The creek's channels and "
@@ -1459,7 +1483,7 @@ def water(args=None, log=print):
                        "format": "the engine's heightfield (pipeline/island_heights.py)"}
     sheets["bed"]["island_heightfield"] = ("yes: the island's ground is this (ISLANDS.md 9: the raster is the bed, water "
                                            "included); ground.bin is the lidar's surface as surveyed")
-    sheets["flow"] = fdoc
+    sheets["flow"] = {**fdoc, "geo": sub.geo()}
     doc["water"] = {
         "record": rec,
         "domain_en": dom,
@@ -1494,6 +1518,56 @@ def water(args=None, log=print):
     log(f"water: discharge {rec['discharge_cfs']} cfs ({rec['discharge_m3s']} m3/s; as briefed {rec['as_briefed']['discharge_cfs']} cfs); "
         f"flow bearing {bearing:.0f} deg, valley slope {slope:.4f}; Manning check {manning:.3f} m3/s on the inflow edge")
     return doc["water"]
+
+
+# ---------------------------------------------------------------- check
+
+def check(args=None, log=print):
+    """Reads every written file back and repeats the checks; the numbers go to creek.json `checks.readback`."""
+    doc = load_doc()
+    out = {}
+    gmeta, ground = read_heights("ground")
+    out["heights"] = check_heights(ground, log=log)
+    bmeta, bed = read_heights("bed")
+    smeta, s0 = read_heights("surface0")
+    cmeta, cb = read_heights("channel-bed")
+    a0, a1 = doc["water"]["domain_lattice"]["rows"]
+    b0, b1 = doc["water"]["domain_lattice"]["cols"]
+    q = max(bmeta["step_m"], cmeta["step_m"], smeta["step_m"])
+    out["bed_vs_ground"] = {"bed_above_ground_max_m": round(float((bed - ground).max()), 4),
+                            "cells_cut_more_than_1_cm": int(((ground - bed) > 0.01).sum()),
+                            "deepest_cut_m": round(float((ground - bed).max()), 3)}
+    out["channel_bed_is_bed_window_max_diff_m"] = round(float(np.abs(bed[a0:a1 + 1, b0:b1 + 1] - cb).max()), 4)
+    out["surface0_minus_channel_bed_min_m"] = round(float((s0 - cb).min()), 4)
+    out["quantisation_step_m"] = round(q, 6)
+    masks_ok = {}
+    for k in MASK_FILES:
+        a = read_png(f"{k}.png")
+        masks_ok[k] = {"shape_ok": a.shape == (LAT.H, LAT.W), "mean": round(float(a.mean()) / 255, 3)}
+    out["masks"] = masks_ok
+    t = doc["trees"]
+    a = np.frombuffer((OUT / "trees.bin").read_bytes(), dtype="<f4").reshape(-1, len(t["fields"]))
+    out["trees"] = {"rows": int(a.shape[0]), "matches_count": int(a.shape[0]) == t["count"], "nan": int(np.isnan(a).sum())}
+    sha = {}
+    for key, sh in doc["sheets"].items():
+        f = OUT / (sh.get("bin") or sh["file"])
+        sha[key] = hashlib.sha256(f.read_bytes()).hexdigest() == (
+            json.loads((OUT / sh["file"]).read_text())["bin_sha256"] if sh.get("bin") else sh["sha256"])
+    sha["trees"] = hashlib.sha256((OUT / "trees.bin").read_bytes()).hexdigest() == t["sha256"]
+    out["files_match_their_records"] = sha
+    sizes = {p.name: p.stat().st_size for p in sorted(OUT.iterdir()) if p.is_file()}
+    load = ["bed.bin", "surface0.bin", "channel-bed.bin", "flow.png", "trees.bin"] + [f"{k}.png" for k in MASK_FILES]
+    out["bytes"] = {"all_files": sum(sizes.values()), "a_cut_loads": sum(sizes[k] for k in load if k in sizes),
+                    "a_cut_loads_what": "bed, the water's two windows, flow, the trees and the six masks (not ground.bin)",
+                    "files": sizes}
+    bad = [k for k, v in sha.items() if not v]
+    if bad or not out["trees"]["matches_count"] or out["surface0_minus_channel_bed_min_m"] < -q:
+        raise CreekError(f"check failed: {bad} {out['trees']} {out['surface0_minus_channel_bed_min_m']}")
+    doc.setdefault("checks", {})["readback"] = out
+    save_doc(doc, log)
+    log(f"check: all files match their records; {out['bytes']['all_files']:,} bytes in creek/ ({out['bytes']['a_cut_loads']:,} a cut "
+        f"loads); bed vs ground {out['bed_vs_ground']}; surface0 - bed min {out['surface0_minus_channel_bed_min_m']} m")
+    return out
 
 
 # ---------------------------------------------------------------- main
