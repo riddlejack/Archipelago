@@ -2,9 +2,10 @@
 // lake); the forest is a second surface standing on it, the survey's first return minus its bare earth, so every
 // crown is where a tree is. Colours are his: read from the stack photograph's lit and shaded hillside.
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, float, max, mix, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, dot, float, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { Cut } from './cut';
-import { HIS, srgb, type Env } from './light';
+import { FOREST, srgb, type Env } from './light';
+import { forestRise } from './trees';
 
 /** How many height samples to a mesh vertex: the ground's shape needs far fewer triangles than its shading, which
  *  is carried at the file's full resolution by a normal texture. */
@@ -169,7 +170,11 @@ export async function createGround(cut: Cut, env: Env) {
   // what light gets down through the water: none of it deep
   const sunk = mix(float(1), float(0.12), smoothstep(0.0, 0.3, wet));
   const mat = new THREE.MeshBasicNodeMaterial();
-  mat.colorNode = env.shade(albedo, normalWorld).mul(sunk);
+  // under the forest the ground is in the trees' shade: dark, and the cool of the shade in his photograph
+  const shadeUnder = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5)));
+  const inSun = env.shade(albedo, normalWorld);
+  const inShade = env.shade2(vec3(FOREST.between[0][0], FOREST.between[0][1], FOREST.between[0][2]), vec3(FOREST.between[1][0], FOREST.between[1][1], FOREST.between[1][2]), normalWorld);
+  mat.colorNode = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ground';
   return { object: mesh, positions: pos };
@@ -205,18 +210,24 @@ function blurred(a: Float32Array, w: number, h: number, r: number) {
  *  over about nine metres: crown by crown a height field is a field of spikes when seen from the side. Its trees
  *  are in the shading: every surveyed crown stamped at its place and height (the crown sheets), beech or spruce
  *  (drawn), each with its own lit side under the low sun and the dark between it and its neighbours.
+ *  That is the forest from high above. Seen from the side a hull is melted wax, so there the trees themselves
+ *  stand (trees.ts) and this surface sinks nearly to the ground and darkens: it is then what shows
+ *  between the crowns, the forest's inside (`forestRise`, 0 from above to 1 from the side).
  *  `skip(east, north)`: map points where something else draws the trees (the near field), left open. */
 export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: number) => boolean } = {}) {
   const { w, h } = cut;
   const step = MESH_STEP[cut.name] ?? 1;
   const hull = blurred(cut.canopy, w, h, Math.max(1, Math.round(4.5 / cut.doc.cell_m[0])));
   const { pos, gw, gh } = grid(cut, (i) => cut.ground[i] + hull[i] * 0.86, step);
+  const lift = new Float32Array(gw * gh);
+  for (let j = 0, k = 0; j < gh; j++) for (let i = 0; i < gw; i++, k++) lift[k] = hull[j * step * w + i * step];
   const X = (i: number) => ((i * step) / (w - 1) - 0.5) * cut.W, Z = (j: number) => ((j * step) / (h - 1) - 0.5) * cut.D;
   const has = (i: number, j: number) => hull[j * step * w + i * step] > 0.6;
   const open = (i: number, j: number) => !!o.skip && o.skip(...cut.toMap(X(i), Z(j)));
   const idx = quads(gw, gh, (i, j) => (has(i, j) || has(i + 1, j) || has(i, j + 1) || has(i + 1, j + 1)) && !open(i, j));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('lift', new THREE.BufferAttribute(lift, 1));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
 
@@ -227,9 +238,12 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   const groundSlope = gn.xz.div(max(gn.y, 0.2));
   const tone = env.n(p.xz.mul(0.045).add(5.1)).g;
   const leafN = env.n(p.xz.mul(1.7));
-  const leaf = mix(srgb(HIS.litLeafDeep), srgb(HIS.litLeaf), tone).mul(0.62);
-  const needle = mix(srgb(0x2c5a40), srgb(0x3f7450), tone).mul(0.8);
-  let albedo: any, n: any, depthIn: any;
+  // his colours (light.ts, FOREST): a crown is one colour in the sun and another in the sky's light
+  const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
+  const F = FOREST;
+  const leaf = mix(v3(F.leafB[0]), v3(F.leafA[0]), tone), leafSh = mix(v3(F.leafB[1]), v3(F.leafA[1]), tone);
+  const needle = mix(v3(F.needleB[0]), v3(F.needleA[0]), tone), needleSh = mix(v3(F.needleB[1]), v3(F.needleA[1]), tone);
+  let albedo: any, albedoSh: any, n: any, depthIn: any;
   if (cut.crown) {
     const cn = texture(cut.crown.normal, uvS).xyz.mul(2).sub(1);
     const ck = texture(cut.crown.kind, uvS);
@@ -241,6 +255,7 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
     // (gently: a hard rim round every crown reads as scales, not trees)
     depthIn = mix(float(0.66), float(1.0), smoothstep(0.35, 0.9, cn.y));
     albedo = mix(needle, leaf, ck.r).mul(mix(0.8, 1.16, ck.g)).mul(mix(0.9, 1.08, leafN.b));
+    albedoSh = mix(needleSh, leafSh, ck.r);
   } else {
     // the whole lake: no crowns at this scale; stands of beech and spruce, soft-edged, the tallest leaning spruce
     const tall = texture(cut.light, uvS).g.mul(64.0);
@@ -250,9 +265,27 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
     n = mix(vec3(slope.x, 1, slope.y).normalize(), vec3(0, 1, 0), 0.3).normalize();
     depthIn = mix(float(0.7), float(1.0), cell.b);
     albedo = mix(needle, leaf, kind).mul(mix(0.9, 1.08, cell.g)).mul(mix(0.9, 1.08, leafN.b));
+    albedoSh = mix(needleSh, leafSh, kind);
   }
   const mat = new THREE.MeshBasicNodeMaterial();
-  mat.colorNode = env.shade(albedo, n, depthIn).mul(mix(0.72, 1.0, depthIn));
+  const above = env.shade2(albedo, albedoSh, n, depthIn).mul(mix(0.72, 1.0, depthIn));
+  // Under standing trees this surface is the foliage lower in the canopy, between and behind the crowns that
+  // stand out of it: the same crowns' colours with half the sun on them, and the dark between crowns at its darkest.
+  const v3b = v3(F.between[1]);
+  const inside = env.shade2(albedo.mul(0.5), mix(v3b, albedoSh, smoothstep(0.3, 0.95, depthIn)), n, depthIn).mul(mix(0.6, 1.0, depthIn));
+  mat.colorNode = mix(above, inside, forestRise);
+  // (0.86 of the canopy's height from above; under standing trees it lies down near the ground, a skin with no
+  // folds of its own to show against the slope: seen from the side the hull's smooth folds are the melted wax)
+  mat.positionNode = positionLocal.sub(vec3(0, attribute('lift', 'float').mul(0.8).sub(0.5).mul(forestRise), 0));
+  // The hull is the canopy smoothed over nine metres: it spreads a sheet over rock where single trees stand. From
+  // above nobody can tell; from the side that sheet is a skin on the cliff. As the trees rise it is let go, first
+  // where the survey's own canopy (2 m cells) is thin and at the last everywhere: under standing trees what
+  // shows between them is the ground in their shade (createGround), and the rock where they stand on rock.
+  const canopyM = texture(cut.light, uvS).g.mul(64.0);
+  const need = mix(float(-2.0), float(46.0), forestRise.mul(forestRise));
+  mat.opacityNode = smoothstep(need.sub(1.5), need.add(1.5), canopyM);
+  mat.alphaTest = 0.5;
+  mat.alphaToCoverage = true;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'canopy';
   return { object: mesh };

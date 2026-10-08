@@ -1,86 +1,194 @@
-// The forest near the camera: one tree for every crown the laser survey shows (pipeline/island_high_places.py
-// finds the tops of the surface model over the terrain model), at its surveyed height. Spruce and beech in April:
-// which crown is which is drawn. Two instanced shapes; the colours are his, from the stack's hillside.
+// The forest as trees: one for every crown the laser survey shows (pipeline/island_high_places.py finds the tops
+// of the surface model over the terrain model), at its surveyed place and height. From the tripod the slope
+// behind the town is a kilometre off and a tree on it is 40 to 130 pixels tall: what reads there is its outline
+// (a spruce's spire with its boughs' ragged rim, a beech's rounded head), its lit flank and its shaded one, and
+// the dark between it and its neighbours. So each tree is one upright card turned to the camera, cut out of a
+// drawn sheet of eight trees (four spruce, four beech) that carries each tree's own relief: which way every leaf
+// mass faces, and how deep in the crown it lies. Two triangles a tree; the 3D shapes these replace were 20 to 80.
+// Which crown is a spruce and which a beech is told from the survey's own height and shape: a spruce's top falls
+// away fast (metres within three metres of the tip), a beech's is a dome; the tallest lean spruce, and the higher
+// ground. Still a stand-in for the species, which nobody surveyed. The colours are his (light.ts, FOREST).
 import * as THREE from 'three/webgpu';
-import { attribute, float, mix, normalWorld, positionGeometry, positionLocal, positionWorld, smoothstep, uniform } from 'three/tsl';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { attribute, cameraPosition, clamp, float, fwidth, length, log2, max, mix, positionGeometry, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
-import { HIS, type Env } from './light';
+import { FOREST, type Env } from './light';
 import { inNearField } from './near-field';
+
+/** 0: the forest is the canopy surface, seen from above; 1: its trees stand, seen from the side. The canopy
+ *  (ground.ts) reads the same number: as the trees rise it sinks to the dark between them. */
+export const forestRise = uniform(0);
 
 const hash = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
+const rng = (seed: number) => {
+  let s = seed >>> 0;
+  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+};
+const sat = (v: number) => Math.min(1, Math.max(0, v));
+const ramp = (a: number, b: number, v: number) => { const t = sat((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-/** Parts merged, each keeping its own normals; `round` (per vertex, 0..1) says how far out in the crown it is. */
-function merged(parts: { g: THREE.BufferGeometry; round?: (p: THREE.Vector3) => number }[]) {
-  const out = parts.map(({ g, round }) => {
-    const n = mergeVertices(strip(g), 1e-4);
-    n.computeVertexNormals();
-    const p = n.attributes.position as THREE.BufferAttribute;
-    const r = new Float32Array(p.count);
-    const v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) r[i] = round ? round(v.fromBufferAttribute(p, i)) : 0.5;
-    n.setAttribute('out', new THREE.BufferAttribute(r, 1));
-    return n.toNonIndexed();
-  });
-  return mergeGeometries(out)!;
-}
-function strip(g: THREE.BufferGeometry) {
-  const n = g.index ? g.toNonIndexed() : g.clone();
-  n.deleteAttribute('uv');
-  n.deleteAttribute('normal');
-  return n;
-}
+const CELL_W = 256, CELL_H = 512, VARIANTS = 8, SS = 2;
 
-/** A spruce, one unit tall, one unit at its widest: seven whorls of boughs, each drooping, each ragged at its rim. */
-function spruce(tiers = 7, seg = 11, trunk = true) {
-  const parts: { g: THREE.BufferGeometry; round?: (p: THREE.Vector3) => number }[] = [];
-  for (let k = 0; k < tiers; k++) {
-    const t = k / (tiers - 1);
-    const y0 = 0.1 + 0.74 * t, r0 = 1.0 - 0.8 * t, hgt = 0.3 - 0.1 * t;
-    const g = new THREE.ConeGeometry(r0, hgt * (7 / tiers), seg, tiers > 4 ? 2 : 1, true);
-    const p = g.attributes.position as THREE.BufferAttribute;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const a = Math.atan2(v.z, v.x);
-      const rim = v.y < -hgt * 0.2 ? 1 : 0;
-      const rag = 1 + rim * 0.22 * Math.sin(a * 5.5 + k * 1.9) * Math.sin(a * 2 + k);
-      p.setXYZ(i, v.x * rag, v.y + hgt / 2 + y0 - rim * 0.03 * (1 + Math.sin(a * 7 + k)), v.z * rag);
+/** One tree, drawn as the surface a camera sees: leaf masses (boughs for a spruce) as overlapping rounded lumps,
+ *  nearest wins. Returns a CELL_W x CELL_H cell, row 0 the foot: R, G the surface's facing across and up the card
+ *  (* 0.5 + 0.5), B how open it is to the light (dark deep between the masses and on their undersides), A cover. */
+function paintTree(conifer: boolean, seed: number) {
+  const w = CELL_W * SS, h = CELL_H * SS, n = w * h;
+  const Z = new Float32Array(n).fill(-1e9), NX = new Float32Array(n), NY = new Float32Array(n), AO = new Float32Array(n);
+  const hit = new Uint8Array(n);
+  const r = rng(seed);
+  const cx = w / 2;
+  const blob = (bx: number, by: number, bz: number, rx: number, ry: number, open = 1) => {
+    bx = Math.min(w - rx - 2, Math.max(rx + 2, bx));
+    const x0 = Math.max(0, Math.floor(bx - rx)), x1 = Math.min(w - 1, Math.ceil(bx + rx));
+    const y0 = Math.max(0, Math.floor(by - ry)), y1 = Math.min(h - 1, Math.ceil(by + ry));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = (x + 0.5 - bx) / rx, dy = (y + 0.5 - by) / ry, d2 = dx * dx + dy * dy;
+        if (d2 >= 1) continue;
+        const z = bz + Math.sqrt(1 - d2) * rx, o = y * w + x;
+        if (z <= Z[o]) continue;
+        Z[o] = z; NX[o] = dx; NY[o] = dy; AO[o] = open; hit[o] = 1;
+      }
     }
-    g.rotateY(k * 0.7);
-    parts.push({ g, round: (q) => Math.min(1, Math.hypot(q.x, q.z) / Math.max(0.05, r0)) });
+  };
+  /** the crown as one smooth body at a pixel: how far it stands toward the camera there, and its facing */
+  let body: (x: number, y: number) => [number, number, number, number];
+  if (conifer) {
+    const v0 = 0.06 + r() * 0.07, tip = 0.985, base = (0.135 + r() * 0.035) * h, lean = (r() - 0.5) * 0.035 * h;
+    const prof = (v: number) => base * Math.pow(sat(1 - (v - v0) / (tip - v0)), 0.88) + 1.4 * SS;
+    const axis = (v: number) => cx + lean * v;
+    for (let y = 0; y < (v0 + 0.05) * h; y += 2 * SS) blob(cx, y, 0, 0.011 * h, 2.5 * SS, 0.12);
+    const tiers = 15 + Math.floor(r() * 5);
+    const gap = ((tip - v0) / tiers) * h;
+    for (let k = 0; k < tiers; k++) {
+      const v = v0 + (tip - 0.025 - v0) * Math.pow(k / (tiers - 1), 0.94);
+      const R = prof(v);
+      // the stem's own mass, so no sky shows through the middle of the tree
+      blob(axis(v), v * h, -R * 0.25, Math.max(2 * SS, R * 0.52), gap * 1.15, 0.72);
+      const boughs = 6 + Math.floor(r() * 4), a0 = r() * 6.283;
+      for (let i = 0; i < boughs; i++) {
+        const a = a0 + (i / boughs) * 6.283 + (r() - 0.5) * 0.5;
+        const reach = R * (0.7 + r() * 0.46); // a ragged rim: no two boughs the same length
+        const droop = reach * (0.22 + 0.12 * r());
+        // a bough droops toward its tip, and is three masses of needles from the stem out, the last the smallest
+        for (const [along, size] of [[0.36, 0.4], [0.64, 0.34], [0.88, 0.2]]) {
+          const rx = Math.max(1.6 * SS, reach * size * (0.85 + 0.3 * r())), ry = Math.max(1.5 * SS, gap * (0.42 + 0.34 * r()) * (1.25 - along * 0.6));
+          blob(axis(v) + Math.cos(a) * reach * along, v * h - droop * along * along - ry * 0.3, Math.sin(a) * reach * along, rx, ry);
+        }
+      }
+    }
+    blob(axis(tip), (tip - 0.014) * h, 0, 1.5 * SS, 0.02 * h);
+    body = (x, y) => {
+      const v = y / h, R = prof(v), u = (x - axis(v)) / R, zc = Math.sqrt(Math.max(0, 1 - u * u));
+      return [zc * R, u, 0.32, R];
+    };
+  } else {
+    const vb = 0.24 + r() * 0.13; // where the head begins
+    const cy = ((vb + 1) / 2 + 0.015) * h, Ry = ((1 - vb) / 2) * h * 0.95;
+    const Rx = (0.14 + r() * 0.03) * h, lean = (r() - 0.5) * 0.05 * h, skew = (r() - 0.5) * 0.3;
+    for (let y = 0; y < (vb + 0.12) * h; y += 2 * SS) blob(cx + lean * (y / h) * 0.3, y, -Rx * 0.5, (0.009 - (0.004 * y) / h) * h, 2.5 * SS, 0.12);
+    const hx = cx + lean * 0.5;
+    blob(hx, cy, -Rx * 0.55, Rx * 0.82, Ry * 0.84, 0.66);
+    // the head is a few great limbs' worth of foliage, each a cluster of leaf masses: ragged at the rim, with the
+    // dark of the head's inside between them
+    const limbs = 34 + Math.floor(r() * 14);
+    for (let i = 0; i < limbs; i++) {
+      // a point on the head's outside, the camera's side and the rim
+      const zc = -0.35 + 1.35 * r(), th = r() * 6.283, s = Math.sqrt(Math.max(0, 1 - zc * zc));
+      const dx = s * Math.cos(th), dy = s * Math.sin(th);
+      const egg = 1 - 0.16 * dy; // broadest below its middle
+      const out = 0.62 + 0.38 * r(), lr = (0.04 + 0.035 * r()) * h;
+      const lx = hx + (dx * Rx * egg + skew * dy * Rx * 0.3) * out, ly = cy + dy * Ry * out, lz = zc * Rx * out;
+      const leaves = 9 + Math.floor(r() * 7);
+      for (let j = 0; j < leaves; j++) {
+        const a = r() * 6.283, d = Math.sqrt(r()) * lr, br = (0.011 + 0.014 * r()) * h;
+        blob(lx + Math.cos(a) * d, ly + Math.sin(a) * d * 0.8, lz + (r() - 0.5) * lr, br, br * (0.7 + 0.25 * r()));
+      }
+    }
+    body = (x, y) => {
+      const vv = (y - cy) / (Ry + 0.04 * h), u = (x - hx) / (Rx * (1 - 0.16 * vv) + 0.05 * h);
+      const zc = Math.sqrt(Math.max(0, 1 - u * u - vv * vv));
+      return [zc * Rx, u, vv * 0.8 + 0.2, Rx];
+    };
   }
-  if (trunk) parts.push({ g: new THREE.CylinderGeometry(0.035, 0.06, 0.2, 5, 1, true).translate(0, 0.1, 0), round: () => 0.2 });
-  return merged(parts);
+  // each pixel's facing: half the lump's own, half the whole crown's (the tree still has a lit side and a shaded one)
+  const out = new Float32Array(CELL_W * CELL_H * 4);
+  for (let y = 0; y < CELL_H; y++) {
+    for (let x = 0; x < CELL_W; x++) {
+      let a = 0, nx = 0, ny = 0, ao = 0;
+      for (let sy = 0; sy < SS; sy++) {
+        for (let sx = 0; sx < SS; sx++) {
+          const X = x * SS + sx, Y = y * SS + sy, o = Y * w + X;
+          if (!hit[o]) continue;
+          const [zb, bu, bv, R] = body(X + 0.5, Y + 0.5);
+          const lz = Math.sqrt(Math.max(0, 1 - NX[o] * NX[o] - NY[o] * NY[o]));
+          const bz = Math.sqrt(Math.max(0, 1 - Math.min(1, bu * bu + bv * bv)));
+          let ex = NX[o] * 0.4 + bu * 0.6, ey = NY[o] * 0.4 + bv * 0.6;
+          const ez = lz * 0.4 + bz * 0.6, k = 1 / Math.max(1e-4, Math.hypot(ex, ey, ez));
+          ex *= k; ey *= k;
+          const deep = sat((zb - Z[o]) / (0.7 * R));
+          a++; nx += ex; ny += ey;
+          ao += AO[o] * (1 - 0.6 * deep) * (0.76 + 0.24 * ramp(-0.75, 0.15, NY[o]));
+        }
+      }
+      const o = (y * CELL_W + x) * 4;
+      if (a) {
+        // (leaves, not lumps: a grain at the texel's size)
+        const grain = 0.88 + 0.24 * hash(seed * 0.013 + x * 12.9898 + y * 78.233);
+        out[o] = nx / a; out[o + 1] = ny / a; out[o + 2] = sat((ao / a) * grain); out[o + 3] = a / (SS * SS);
+      }
+    }
+  }
+  // carry the facing out past the edge, so smaller mips do not fade the rim toward flat grey
+  for (let pass = 0; pass < 6; pass++) {
+    const src = out.slice();
+    for (let y = 0; y < CELL_H; y++) {
+      for (let x = 0; x < CELL_W; x++) {
+        const o = (y * CELL_W + x) * 4;
+        if (src[o + 3] > 0 || out[o + 2] > 0) continue;
+        let nx = 0, ny = 0, ao = 0, k = 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const X = x + dx, Y = y + dy;
+          if (X < 0 || Y < 0 || X >= CELL_W || Y >= CELL_H) continue;
+          const q = (Y * CELL_W + X) * 4;
+          if (src[q + 3] > 0 || src[q + 2] > 0) { nx += src[q]; ny += src[q + 1]; ao += src[q + 2]; k++; }
+        }
+        if (k) { out[o] = nx / k; out[o + 1] = ny / k; out[o + 2] = Math.max(1e-3, ao / k); }
+      }
+    }
+  }
+  return out;
 }
 
-/** A beech, one unit tall, one unit at its widest: a crown of many lobes, as leaves mass on the ends of boughs. */
-function beech(lobes = 9, fine = 1, trunk = true) {
-  const parts: { g: THREE.BufferGeometry; round?: (p: THREE.Vector3) => number }[] = [];
-  const centre = new THREE.Vector3(0, 0.63, 0);
-  for (let k = 0; k < lobes; k++) {
-    // lobes on a rough sphere about the crown's centre, fewer below; the first sits in the middle
-    const u = k === 0 ? 0 : 0.62 + 0.3 * hash(k * 7.1);
-    const th = k * 2.399963, ph = Math.acos(1 - 1.5 * ((k + 0.5) / lobes));
-    const dir = new THREE.Vector3(Math.sin(ph) * Math.cos(th), Math.cos(ph) * 0.9, Math.sin(ph) * Math.sin(th));
-    const c = lobes === 1 ? centre.clone() : centre.clone().add(new THREE.Vector3(dir.x * 0.62 * u, dir.y * 0.3 * u, dir.z * 0.62 * u));
-    const r = lobes === 1 ? 1.0 : k === 0 ? 0.62 : 0.3 + 0.16 * hash(k * 3.3 + 1);
-    const g = new THREE.IcosahedronGeometry(r, fine);
-    const p = g.attributes.position as THREE.BufferAttribute;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const lump = 1 + 0.14 * Math.sin(9 * v.x + k) * Math.sin(8 * v.z + 2 * k) + 0.08 * Math.sin(13 * v.y + k);
-      // the plain tree is one dome, its crown from a third of the way up to the top
-      p.setXYZ(i, c.x + v.x * lump, c.y + v.y * (lobes === 1 ? 0.36 : 0.74) * lump, c.z + v.z * lump);
+let ATLAS: THREE.DataTexture | null = null;
+/** Eight trees side by side: spruce 0 to 3, beech 4 to 7. */
+function treeAtlas() {
+  if (ATLAS) return ATLAS;
+  const W = CELL_W * VARIANTS, px = new Uint8Array(W * CELL_H * 4);
+  for (let v = 0; v < VARIANTS; v++) {
+    const cell = paintTree(v < VARIANTS / 2, 4801 + v * 977);
+    for (let y = 0; y < CELL_H; y++) {
+      for (let x = 0; x < CELL_W; x++) {
+        const s = (y * CELL_W + x) * 4, d = (y * W + v * CELL_W + x) * 4;
+        px[d] = Math.round((cell[s] * 0.5 + 0.5) * 255);
+        px[d + 1] = Math.round((cell[s + 1] * 0.5 + 0.5) * 255);
+        px[d + 2] = Math.round(cell[s + 2] * 255);
+        px[d + 3] = Math.round(cell[s + 3] * 255);
+      }
     }
-    parts.push({ g, round: (q) => Math.min(1, Math.hypot(q.x, (q.y - centre.y) / 0.6, q.z) / 0.95) });
   }
-  if (trunk) parts.push({ g: new THREE.CylinderGeometry(0.04, 0.075, 0.36, 5, 1, true).translate(0, 0.18, 0), round: () => 0.15 });
-  return merged(parts);
+  const t = new THREE.DataTexture(px, W, CELL_H, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return (ATLAS = t);
 }
 
 export interface Trees {
@@ -90,85 +198,198 @@ export interface Trees {
   follow(camera: THREE.Camera): void;
 }
 
-/** The forest's crowns as shapes, for a camera that looks along the slopes. From above the forest is the canopy
- *  surface with every crown in its shading (ground.ts) and these are folded away; as the camera comes down to
- *  look at a wall from the side they stand up out of that surface, each at its surveyed place and height, and
- *  give the wall its teeth. One plain shape per kind: they are never seen larger than a few dozen pixels. */
+/** The forest's trees, standing. From high above the forest is the canopy surface with every crown in its
+ *  shading (ground.ts) and these are folded into it; from the orbit's usual height down to the water's edge they
+ *  stand, each at its surveyed place and height, and the canopy sinks to the dark between them. */
 export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } = {}): Promise<Trees | null> {
   const res = await fetch(`${BASE}/trees.bin`);
   if (!res.ok) return null;
   const t = new Float32Array(await res.arrayBuffer());
   const n = t.length / 7;
-  // two rings: rounder within a kilometre of the town (the slope the lakefront is seen against), plain beyond
-  const pick: number[][] = [[], [], [], []];
+  const ids: number[] = [];
   for (let i = 0; i < n; i++) {
     const e = t[i * 7], nn = t[i * 7 + 1];
     const [x, z] = cut.fromMap(e, nn);
     if (Math.abs(x) > cut.W / 2 - 1 || Math.abs(z) > cut.D / 2 - 1) continue;
     if (o.skipNear && inNearField(e, nn)) continue;
-    pick[(Math.hypot(e, nn + 60) < 1000 ? 0 : 2) + (t[i * 7 + 5] > 0.5 ? 1 : 0)].push(i);
+    ids.push(i);
   }
-  if (pick.every((p) => !p.length)) return null;
+  if (!ids.length) return null;
+
+  // the survey's canopy at a point of the slab, metres over the ground
+  const { w, h, W, D } = cut;
+  const canopyAt = (x: number, z: number) => {
+    const fi = Math.min(w - 1.001, Math.max(0, (x / W + 0.5) * (w - 1))), fj = Math.min(h - 1.001, Math.max(0, (z / D + 0.5) * (h - 1)));
+    const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j, q = j * w + i;
+    return (cut.canopy[q] * (1 - a) + cut.canopy[q + 1] * a) * (1 - b) + (cut.canopy[q + w] * (1 - a) + cut.canopy[q + w + 1] * a) * b;
+  };
+  // when the sun reaches a tree: the baked raster is the surveyed surface at 2 m, where at a low sun every crown
+  // throws its shadow on the next and one cell says little about a whole tree. A tree's top is lit when its own
+  // cell is; the rest of it once a fair part of the ground round it is (the third earliest of nine cells within
+  // six metres). Between the two the light stands part of the way down the crown, as it does at dawn.
+  const lightPx = cut.light.image.data as Uint8Array;
+  const dawnAt = (x: number, z: number) => {
+    const i = Math.min(w - 1, Math.max(0, Math.round((x / W + 0.5) * (w - 1)))), j = Math.min(h - 1, Math.max(0, Math.round((z / D + 0.5) * (h - 1))));
+    return lightPx[(j * w + i) * 4];
+  };
+  const nine = new Float32Array(9);
+  const minute = (v: number) => (v >= 254.5 ? 1e6 : (v * 150) / 254);
+  /** [the minute the sun reaches the tree's top, the minute it has reached a fair part of the tree] */
+  const dawnOf = (x: number, z: number): [number, number] => {
+    const top = dawnAt(x, z);
+    nine[0] = top;
+    for (let a = 0; a < 8; a++) nine[a + 1] = dawnAt(x + 6 * Math.cos(a * 0.7854), z + 6 * Math.sin(a * 0.7854));
+    nine.sort();
+    return [minute(Math.min(top, nine[2])), minute(nine[2])];
+  };
+
+  // Between the surveyed tops the survey still shows canopy: the shoulders of those crowns and the trees under
+  // them. A tree is stood there too, as tall as the survey's canopy at that point, of its nearest top's kind, so
+  // that a slope of forest is foliage from end to end and not single trees on a dark ground.
+  const CELL = 4;
+  const gx = Math.ceil(W / CELL), gz = Math.ceil(D / CELL);
+  const near = new Int32Array(gx * gz).fill(-1);
+  const cellOf = (x: number, z: number) => Math.min(gz - 1, Math.max(0, Math.floor((z + D / 2) / CELL))) * gx + Math.min(gx - 1, Math.max(0, Math.floor((x + W / 2) / CELL)));
+  type Tree = { x: number; z: number; hgt: number; conifer: boolean; id: number; fill: boolean };
+  const all: Tree[] = [];
+  for (const i of ids) {
+    const [x, z] = cut.fromMap(t[i * 7], t[i * 7 + 1]);
+    const hgt = t[i * 7 + 3], gy = cut.heightAt(x, z), s2 = hash(i * 3 + 1);
+    // how fast the crown falls away from its top: the survey's canopy on a ring three metres out
+    let ring = 0;
+    for (let a = 0; a < 8; a++) ring += canopyAt(x + 3 * Math.cos(a * 0.7854), z + 3 * Math.sin(a * 0.7854));
+    const pointed = (hgt - ring / 8) / Math.min(5, Math.max(1.6, 0.4 * hgt));
+    const conifer = (pointed - 1) * 1.6 + Math.max(0, hgt - 27) / 8 + (gy - 450) / 1100 + (s2 - 0.5) * 0.6 > 0.2;
+    near[cellOf(x, z)] = all.length;
+    all.push({ x, z, hgt, conifer, id: i, fill: false });
+  }
+  const STEP = 6;
+  for (let jz = 0; jz * STEP < D - 2; jz++) {
+    for (let ix = 0; ix * STEP < W - 2; ix++) {
+      const id = 1e6 + jz * 4099 + ix;
+      const x = -W / 2 + 1 + (ix + 0.15 + 0.7 * hash(id * 1.7)) * STEP, z = -D / 2 + 1 + (jz + 0.15 + 0.7 * hash(id * 2.3 + 9)) * STEP;
+      const hgt = canopyAt(x, z);
+      if (hgt < 5) continue;
+      // not where a surveyed top already stands, and of the nearest top's kind
+      const ci = Math.floor((x + W / 2) / CELL), cj = Math.floor((z + D / 2) / CELL);
+      let best = -1, bd = 1e9;
+      for (let dj = -2; dj <= 2; dj++) {
+        for (let di = -2; di <= 2; di++) {
+          const a = ci + di, b = cj + dj;
+          if (a < 0 || b < 0 || a >= gx || b >= gz) continue;
+          const k = near[b * gx + a];
+          if (k < 0) continue;
+          const d = Math.hypot(all[k].x - x, all[k].z - z);
+          if (d < bd) { bd = d; best = k; }
+        }
+      }
+      if (bd < 3.0) continue;
+      if (o.skipNear && inNearField(...cut.toMap(x, z))) continue;
+      all.push({ x, z, hgt, conifer: best >= 0 ? all[best].conifer : hgt > 24, id, fill: true });
+    }
+  }
+  // Nearest the tripod first: from there the slope is many trees deep, and what is drawn first hides what is
+  // drawn after it before it is shaded. (From the orbit the order does not matter.)
+  const v = cut.doc.places.vantage;
+  all.sort((p, q) => Math.hypot(p.x - v.x, p.z - v.z) - Math.hypot(q.x - v.x, q.z - v.z));
+  const F = FOREST;
+  /** one kind's trees as instances of its card */
+  const stand = (list: Tree[], geo: THREE.BufferGeometry) => {
+    const count = list.length;
+    // (a pipeline takes eight vertex buffers: the card's two, the instance's matrix, and these four)
+    const foot = new Float32Array(count * 4), dims = new Float32Array(count * 4);
+    const lit = new Float32Array(count * 3), shaded = new Float32Array(count * 3);
+    const blend = (a: readonly (readonly number[])[], b: readonly (readonly number[])[], u: number, k: number, at: number) => {
+      for (let c = 0; c < 3; c++) {
+        lit[at + c] = (a[0][c] + (b[0][c] - a[0][c]) * u) * k;
+        shaded[at + c] = (a[1][c] + (b[1][c] - a[1][c]) * u) * (0.9 + 0.1 * k);
+      }
+    };
+    list.forEach(({ x, z, hgt, conifer, id: i, fill }, k) => {
+      const s = hash(i * 1.37 + 0.5), s2 = hash(i * 3 + 1), s3 = hash(i * 7 + 5);
+      const gy = cut.heightAt(x, z);
+      // a spruce is a third as wide as it is tall, a forest beech two fifths; young trees are stockier
+      const wide = (conifer ? 2.6 + 0.24 * hgt : 3.2 + 0.3 * hgt) * (0.85 + 0.3 * s) * (fill ? 1.15 : 1);
+      const drawn = (conifer ? 0.34 : 0.44) * hgt; // the crown's width in the sheet, for a card half as wide as tall
+      const wk = Math.min(conifer ? 1.3 : 1.6, Math.max(0.7, wide / drawn));
+      const [dawnTop, dawnAll] = dawnOf(x, z);
+      foot[k * 4] = x; foot[k * 4 + 1] = gy - 0.3; foot[k * 4 + 2] = z; foot[k * 4 + 3] = dawnAll;
+      dims[k * 4] = hgt * 0.5 * wk; dims[k * 4 + 1] = hgt * 1.03;
+      dims[k * 4 + 2] = (conifer ? 0 : 4) + Math.floor(s3 * 4) + (s > 0.5 ? 8 : 0); // which drawn tree; +8: mirrored
+      dims[k * 4 + 3] = dawnTop;
+      const bright = 0.82 + 0.36 * hash(i * 5 + 2);
+      if (conifer) {
+        // a few larches among the spruce, in new needles (the pointed yellow trees of the photograph's slope)
+        if (hash(i * 11 + 3) < 0.14 && hgt > 9) blend(F.larch, F.needleA, s2 * 0.4, bright, k * 3);
+        else blend(F.needleA, F.needleB, s2, bright, k * 3);
+      } else if (hash(i * 13 + 9) < 0.28) blend(F.leafC, F.leafB, s2, bright, k * 3);
+      else blend(F.leafA, F.leafB, s2 * s2, bright, k * 3);
+    });
+    geo.setAttribute('foot', new THREE.InstancedBufferAttribute(foot, 4));
+    geo.setAttribute('dims', new THREE.InstancedBufferAttribute(dims, 4));
+    geo.setAttribute('lit', new THREE.InstancedBufferAttribute(lit, 3));
+    geo.setAttribute('shaded', new THREE.InstancedBufferAttribute(shaded, 3));
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    mesh.frustumCulled = false;
+    return mesh;
+  };
+  // a beech's card is the whole cell; a spruce's is cut to its spire (less of the window shaded for nothing)
+  const whole = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  whole.deleteAttribute('normal');
+  const spire = new THREE.BufferGeometry();
+  spire.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.13, 1, 0, -0.13, 1, 0], 3));
+  spire.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.63, 1, 0.37, 1], 2));
+  spire.setIndex([0, 1, 2, 0, 2, 3]);
+
+  const atlas = treeAtlas();
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  const aFoot4 = attribute('foot', 'vec4'), aFoot = aFoot4.xyz, aDims = attribute('dims', 'vec4');
+  // the card stands upright and turns about its own stem to face the camera
+  const to = cameraPosition.xz.sub(aFoot.xz).normalize();
+  const right = vec3(to.y, 0, to.x.negate());
+  const corner = positionGeometry; // x -0.5..0.5, y 0 at the foot to 1 at the top
+  mat.positionNode = aFoot.add(right.mul(corner.x.mul(aDims.x))).add(vec3(0, 1, 0).mul(corner.y.mul(aDims.y).mul(forestRise)));
+  const flip = step(7.5, aDims.z), variant = aDims.z.sub(flip.mul(8));
+  const side = float(1).sub(flip.mul(2));
+  const u = clamp(mix(uv().x, uv().x.oneMinus(), flip), 0.012, 0.988);
+  const at = vec2(variant.add(u).div(VARIANTS), uv().y);
+  const tex = texture(atlas, at);
+  // far off a card is a few pixels across: its tree is kept from thinning to nothing
+  const lod = max(log2(length(fwidth(at.mul(vec2(CELL_W * VARIANTS, CELL_H))))), 0);
+  mat.opacityNode = clamp(tex.a.mul(lod.mul(0.35).add(1)), 0, 1);
+  mat.alphaTest = 0.4;
+  mat.alphaToCoverage = true;
+  const nx = tex.r.mul(2).sub(1).mul(side), ny = tex.g.mul(2).sub(1);
+  const nz = max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0.0).sqrt();
+  const facing = right.mul(nx).add(vec3(0, 1, 0).mul(ny)).add(vec3(to.x, 0, to.y).mul(nz)).normalize();
+  const open = tex.b;
+  // a crown's foot stands in its neighbours' shade; so does whatever lies deep between its own leaf masses
+  // (and new leaves let the light through: it comes most of the way round a crown)
+  // (the stem is drawn nearly closed: bark takes none of the leaves' colour, lit or shaded)
+  const leafy = smoothstep(0.1, 0.3, open);
+  const sun = mix(0.6, 1.0, smoothstep(0.05, 0.5, uv().y)).mul(mix(0.8, 1.0, open)).mul(leafy);
+  // the minute the sun reaches this tree's top (dims.w), and the whole of it (foot.w)
+  const has = (at: any) => smoothstep(at.sub(1.5), at.add(3.0), env.uMinute as any);
+  const reached = mix(has(aFoot4.w), has(aDims.w), smoothstep(0.3, 0.8, uv().y));
+  mat.colorNode = env.shade2(attribute('lit', 'vec3'), attribute('shaded', 'vec3'), facing, mix(0.55, 1.0, open).mul(mix(0.3, 1.0, leafy)), reached, sun, 0.7);
   const group = new THREE.Group();
   group.name = 'trees';
-  const uRise = uniform(0);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  const leafA = new THREE.Color(HIS.litLeafDeep), leafB = new THREE.Color(HIS.litLeaf);
-  const nA = new THREE.Color(0x2c5a40), nB = new THREE.Color(0x3f7450);
-  const c = new THREE.Color();
-  // (56 and 80 triangles near, 36 and 20 beyond: at 160 and 320 the near ring alone was five million)
-  [spruce(4, 7, false), beech(1, 1, false), spruce(3, 6, false), beech(1, 0, false)].forEach((geo, set) => {
-    const kind = set % 2;
-    const ids = pick[set];
-    if (!ids.length) return;
-    const tint = new Float32Array(ids.length * 3);
-    const centre = new Float32Array(ids.length * 3);
-    const foot = new Float32Array(ids.length * 3);
-    const mat = new THREE.MeshBasicNodeMaterial();
-    // (three applies the instance's matrix before positionNode: fold toward the tree's own foot, not the origin)
-    mat.positionNode = mix(attribute('foot', 'vec3'), positionLocal, uRise);
-    const hgt = positionGeometry.y; // 0 at the foot, 1 at the top of the unit tree
-    const inside = mix(float(0.72), float(1.0), smoothstep(0.1, 0.9, hgt));
-    const at = positionWorld.xz.add(positionWorld.y.mul(0.71));
-    const leafN = env.n(at.mul(kind === 1 ? 3.2 : 5.0));
-    const albedo = attribute('tint', 'vec3').mul(mix(0.84, 1.1, leafN.r));
-    const whole = positionWorld.sub(attribute('centre', 'vec3')).normalize();
-    const nrm = mix(normalWorld, whole, 0.8).add(leafN.gba.sub(0.5).mul(0.3)).normalize();
-    mat.colorNode = env.shade(albedo, nrm, inside).mul(mix(0.72, 1.0, inside));
-    const mesh = new THREE.InstancedMesh(geo, mat, ids.length);
-    ids.forEach((i, k) => {
-      const [x, z] = cut.fromMap(t[i * 7], t[i * 7 + 1]);
-      const h = t[i * 7 + 3], r = t[i * 7 + 4], s = t[i * 7 + 6];
-      q.setFromAxisAngle(up, s * Math.PI * 2);
-      const gy = cut.heightAt(x, z) - 0.3;
-      m.compose(new THREE.Vector3(x, gy, z), q, new THREE.Vector3(r * 0.8, h, r * 0.8));
-      mesh.setMatrixAt(k, m);
-      centre[k * 3] = x; centre[k * 3 + 1] = gy + h * (kind === 1 ? 0.6 : 0.4); centre[k * 3 + 2] = z;
-      foot[k * 3] = x; foot[k * 3 + 1] = gy; foot[k * 3 + 2] = z;
-      // the same colours the canopy gives this tree: its kind, and its own shade by its seed
-      const u = hash(i * 3 + 1);
-      if (kind === 1) c.copy(leafA).lerp(leafB, u).multiplyScalar(0.62 * (0.8 + 0.36 * s));
-      else c.copy(nA).lerp(nB, u).multiplyScalar(0.8 * (0.8 + 0.36 * s));
-      tint[k * 3] = c.r; tint[k * 3 + 1] = c.g; tint[k * 3 + 2] = c.b;
-    });
-    geo.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3));
-    geo.setAttribute('centre', new THREE.InstancedBufferAttribute(centre, 3));
-    geo.setAttribute('foot', new THREE.InstancedBufferAttribute(foot, 3));
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.frustumCulled = false;
-    group.add(mesh);
-  });
+  const spruces = all.filter((q) => q.conifer), beeches = all.filter((q) => !q.conifer);
+  if (spruces.length) group.add(stand(spruces, spire));
+  if (beeches.length) group.add(stand(beeches, whole));
+
   const gaze = new THREE.Vector3();
   group.visible = false;
   return {
     object: group,
-    count: pick.reduce((a, p) => a + p.length, 0),
+    count: all.length,
     follow(camera) {
-      // looking down more steeply than about 30 degrees the crowns are the canopy's; under about 18 they stand
+      // An upright card seen from 40 degrees up is still three quarters of its height; steeper than that the
+      // crowns are better told by the canopy's own shading, and by 65 degrees the trees are folded into it.
       camera.getWorldDirection(gaze);
       const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
-      const rise = 1 - THREE.MathUtils.smoothstep(down, 18, 30);
-      uRise.value = rise;
+      const rise = 1 - THREE.MathUtils.smoothstep(down, 40, 65);
+      forestRise.value = rise;
       group.visible = rise > 0.01;
     },
   };

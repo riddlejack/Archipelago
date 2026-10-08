@@ -19,7 +19,7 @@ import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
 import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
 import { createTown } from './town';
-import { createTrees, type Trees } from './trees';
+import { createTrees, forestRise, type Trees } from './trees';
 import { createLake, createWaterWall } from './water-standin';
 
 export interface HighPlacesPlaces {
@@ -65,6 +65,7 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
   const size = Math.max(cut.W, cut.D);
   const nearOn = name !== 'lake' && q.get('near') !== '0';
   let trees: Trees | null = null;
+  let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
 
   const def: IslandDef = {
@@ -116,16 +117,13 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
           return false;
         };
         setNearFabric(nearOn ? built : null);
-        group.add(createCanopy(cut, env, { skip: nearOn ? inNearField : undefined }).object);
+        canopy = createCanopy(cut, env, { skip: nearOn ? inNearField : undefined }).object;
+        group.add(canopy);
         // and for a camera that looks along the slopes, the crowns stand up out of it (trees.ts)
         trees = name === 'lake' ? null : await createTrees(cut, env, { skipNear: nearOn });
-        if (trees) {
-          // they are on a layer of their own that the lake's mirror does not draw: from where the mirror shows, the
-          // canopy under them gives the same picture, and they are most of the island's triangles
-          trees.object.traverse((o) => o.layers.set(1));
-          ctx.camera.layers.enable(1);
-          group.add(trees.object);
-        }
+        // (they are cards now, two triangles a tree, and the lake's mirror draws them too: under standing trees
+        // the canopy is only the dark between them, and the mirror must give the same hillside back)
+        if (trees) group.add(trees.object);
       }
       ctx.onDispose(() => { cut.cover.dispose(); cut.light.dispose(); cut.crown?.normal.dispose(); cut.crown?.kind.dispose(); });
       return group;
@@ -166,6 +164,8 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
       const give = () => {
         // the mirror only when the camera looks along the water (within about 20 degrees of level)
         trees?.follow(ctx.camera);
+        // with the trees fully up the canopy surface has let go everywhere (ground.ts): not drawn at all
+        if (canopy && trees) canopy.visible = forestRise.value < 0.995;
         mist?.follow(ctx.camera);
         ctx.camera.getWorldDirection(gaze);
         const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);

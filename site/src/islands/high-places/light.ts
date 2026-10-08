@@ -62,6 +62,11 @@ export interface Env {
   sunlit: (xz: any) => any;
   /** albedo, a unit normal, an occlusion 0..1: the lit colour */
   shade: (albedo: any, normal: any, ao?: any, xz?: any) => any;
+  /** The forest's rule: a leaf is one colour in the sun and another in the sky's light (in his photograph the
+   *  lit crowns are yellow and their shade is teal: no single albedo gives both). `sun` scales the direct light
+   *  (a crown's own shade on itself); light comes a little way round a leaf (`wrap`). `reached`: 0..1, whether the
+   *  sun has arrived, where the caller knows better than the raster at this point (a whole tree). */
+  shade2: (lit: any, shaded: any, normal: any, ao?: any, reached?: any, sun?: any, wrap?: number) => any;
   /** set the clock: minutes after 06:00 */
   setMinute(m: number): void;
   sunDir: THREE.Vector3;
@@ -92,6 +97,14 @@ export function createEnv(cut: Cut): Env {
     const ambient = mix(uBounce, uSky, up).mul(ao);
     return albedo.mul(direct.add(ambient));
   };
+  const shade2 = (lit: any, shaded: any, normal: any, ao: any = float(1), reached: any = sunlit(positionWorld.xz), sun: any = float(1), wrap = 0.25) => {
+    const nl = clamp(dot(normal, uSun).add(wrap).div(1 + wrap), 0, 1);
+    const k = nl.mul(reached).mul(sun);
+    const up = clamp(normal.y.mul(0.5).add(0.5), 0, 1);
+    const ambient = mix(uBounce, uSky, up).mul(ao);
+    // (the shade's colour leaves a face as the sun takes it: his lit crowns have almost no blue in them)
+    return lit.mul(uSunColor).mul(k).add(shaded.mul(ambient).mul(smoothstep(0.0, 0.6, k).oneMinus()));
+  };
   const sunDir = new THREE.Vector3();
   const { alt_deg, az_deg, step_min } = cut.doc.sun;
   let minute = COVER_MIN;
@@ -119,8 +132,23 @@ export function createEnv(cut: Cut): Env {
     const t = 6 * 60 + Math.round(minute);
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
-  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, shade, setMinute, sunDir, label };
+  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, shade, shade2, setMinute, sunDir, label };
 }
+
+/** The forest's colours as the stack photograph has them on the lit slope behind the town (k-means of that slope,
+ *  then taken back through this island's tone curve at 07:03, so that a crown in full sun comes out at the
+ *  photograph's yellow and its shade at the photograph's teal). Linear, as `shade2` takes them: [lit, shaded].
+ *  Measured: lit crowns #f3de17 to #ebd859, duller #cdc676, grey-green #adb58d, shade #78a19a, the dark between
+ *  crowns #18738b. */
+export const FOREST = {
+  leafA: [[0.42, 0.335, 0.0], [0.4, 0.66, 0.46]],     // beech in new leaf, full yellow
+  leafB: [[0.3, 0.31, 0.008], [0.34, 0.6, 0.44]],     // yellow-green
+  leafC: [[0.4, 0.33, 0.06], [0.42, 0.62, 0.46]],     // paler, half out
+  needleA: [[0.25, 0.26, 0.05], [0.14, 0.44, 0.42]],  // spruce, the sun on it
+  needleB: [[0.16, 0.19, 0.05], [0.09, 0.36, 0.4]],   // spruce, darker
+  larch: [[0.36, 0.32, 0.01], [0.26, 0.54, 0.44]],    // larch in new needles
+  between: [[0.03, 0.045, 0.03], [0.04, 0.15, 0.17]], // the dark between crowns
+} as const;
 
 export const srgb = (hex: number) => {
   const c = new THREE.Color(hex);
