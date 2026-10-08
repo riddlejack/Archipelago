@@ -18,9 +18,10 @@
 // flicker where nothing drives it). A lamp also swings, very slightly, from the top of its chain, on its own period.
 //
 // They stand only in open dark: in `region` (document px), never within CLEAR px of a photograph, its chain included,
-// never in `avoid` (the candle scene's title and its stands), never within EDGE of the window's sides. In the rail's
-// column the rail's lines are pinned to the window while the lights go by: a light there fades out while it is
-// within reach of them.
+// never in `avoid` (the candle scene's title and its stands), never within EDGE of the window's sides, and none in the
+// rail's column. The rail's lines are pinned to the window while the lights go by, and a light there used to fade out
+// as it came within reach of them (Jack, October 7, 2026: wall lanterns and candles vanished at random during his scroll). The lights are laid as they always were and those in the rail's
+// column are then left out, so the others hang where they hung. Nothing is read or set as the page scrolls.
 //
 // A click on the open wall plants a taper in a small brass dish on the ledge nearest below the click (or just above
 // it), where its flame is clear of photographs and of the trays; it kindles over a second and stays for the visit,
@@ -36,9 +37,7 @@
 // Sepulchre's last row. They thin out: a tray or two on the church's last ledge, and two or three lamps hanging in
 // the open wall round it, low enough that their chains clear the row above, so the lowest hang in the daylight that
 // comes up from below and are still burning in it. These are laid in a pass of their own, after the church's and on
-// their own numbers, so not one of the church's lights moves. None of them is in the rail's column, and the lamps
-// that hung in the rail's column low beside the last row are not hung: a light there has to go out as it meets the
-// rail's lines, and it did so with the way out in view (Jack saw it go dark, October 7).
+// their own numbers, so not one of the church's lights moves. None of them is in the rail's column.
 //
 // Elsewhere and the ending (October 7, 2026; _candles-wall.ts elsePlan): a second layer of these lights, mounted in
 // the ending's track, for the wall that stands again from Elsewhere to the page's foot (`ending`). A click plants a
@@ -72,7 +71,7 @@ export interface FloatOptions {
   region: () => { top: number; bottom: number }; // document px
   photos: () => FloatRect[]; // document px
   avoid?: () => FloatRect[]; // document px: no lamp here either
-  railText: () => FloatRect[]; // WINDOW px
+  railText: () => FloatRect[]; // WINDOW px (no longer read: no light hangs in the rail's column)
   railRight: () => number; // window px (0 where there is no rail column)
   ledges?: (top: number, bottom: number) => number[]; // the wall's ledges (middles, document px) where trays may stand (none given: none; the lab page's black)
   /** the arch's sill: its ledge's middle (document px) and the opening's sides (window px); trays stand on it between them */
@@ -95,7 +94,7 @@ export interface FloatEntry {
   flame: HTMLElement; // the flickering part
   born: number; // performance.now() when a visitor lit it, else -1
   seed: number;
-  shown: number; // 0..1: faded out near the rail's lines
+  shown: number; // 0..1: always 1 (it was the fade near the rail's lines; the ground and the nave still read it)
   lamp?: number; // 1: a hanging lamp (its bowl shades the wall below it)
   sill?: boolean; // it stands on the arch's sill (its light also falls into the opening: _candles.ts)
 }
@@ -547,12 +546,6 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     if (way && way.ledge > reg.bottom) {
       const vh = window.innerHeight;
       const top = ledgeTop(way.ledge);
-      // no light in the rail's column that would have to go out at the rail's lines while the last ledge is in view
-      lights = lights.filter((l) => {
-        if (!(l.inRail && l.yDoc > top - vh + 300)) return true;
-        l.el.remove();
-        return false;
-      });
       const Rw = rng(8632 + W);
       const left = Math.max(EDGE, railR + 24);
       const wide = W - left > 1300;
@@ -590,7 +583,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     }
     // the ending: the candles come back where the glass's light goes. A tray or two on the one ledge of the open wall
     // under Elsewhere's last row, and two or three lamps hanging in that wall, on their own numbers; none in the
-    // rail's column (a light there would have to go out at the rail's lines)
+    // rail's column
     if (own) {
       const Re = rng(9406 + W);
       const left = Math.max(EDGE, railR + 24);
@@ -630,40 +623,15 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       const sp = taperSprite();
       add('taper', sp, 1.1, c.x, c.yDoc - layerTop, { z: 16, I: 0.62, col: [1, 0.56, 0.22], smoke: 1 }, R);
     }
-    mask();
-  }
-
-  // In the rail's column: out while within reach of the rail's pinned lines.
-  let railBottom = 0;
-  function mask() {
-    if (!lights.some((l) => l.inRail)) return;
-    const texts = o.railText();
-    railBottom = texts.length ? Math.max(...texts.map((t) => t.bottom)) : 0;
-    const sy = window.scrollY;
-    for (const l of lights) {
-      if (!l.inRail) continue;
-      const top = l.yDoc - (l.kind === 'lamp' ? 60 : 50) - sy; // (a lamp's chain above this goes to the dark)
-      const t = Math.min(1, Math.max(0, (top - railBottom - 30) / 60));
-      const k = t * t * (3 - 2 * t);
-      if (Math.abs(k - l.shown) > 0.01 || (k === 0) !== (l.shown === 0)) {
-        l.shown = k;
-        l.el.style.opacity = (l.a * k).toFixed(3);
-        l.el.style.visibility = k <= 0 ? 'hidden' : '';
-      }
-    }
+    // none in the rail's column: laid with the rest (so the rest hang where they hung), then left out
+    lights = lights.filter((l) => {
+      if (!l.inRail) return true;
+      l.el.remove();
+      return false;
+    });
   }
 
   let visible = false;
-  let queued = false;
-  const onScroll = () => {
-    if (!visible || queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      layout();
-      mask();
-    });
-  };
   // A click on the open wall plants a taper on the ledge nearest below it (or just above it).
   let lastClick = '';
   const onClick = (e: MouseEvent) => {
@@ -705,10 +673,9 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     layer.classList.toggle('hc-float--still', still());
     layer.style.setProperty('--hc-float-play', visible ? 'running' : 'paused');
   };
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { visible = es[es.length - 1].isIntersecting; play(); onScroll(); }) : null;
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { visible = es[es.length - 1].isIntersecting; play(); if (visible) layout(); }) : null;
   io?.observe(layer);
   if (!io) visible = true;
-  window.addEventListener('scroll', onScroll, { passive: true });
   const onResize = () => { signature = ''; layout(); };
   window.addEventListener('resize', onResize);
   const ro = 'ResizeObserver' in window ? new ResizeObserver(() => layout()) : null;
@@ -721,11 +688,10 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     relayout: () => layout(),
     entries: () => lights,
     drive: (on: boolean) => layer.classList.toggle('hc-float--driven', on),
-    info: () => ({ lights: lights.length, lamps: lights.filter((l) => l.kind === 'lamp').length, trays: lights.filter((l) => l.kind === 'tray').length, tapers: lit.length, inRail: lights.filter((l) => l.inRail).length, lastClick, visible, railBottom }),
+    info: () => ({ lights: lights.length, lamps: lights.filter((l) => l.kind === 'lamp').length, trays: lights.filter((l) => l.kind === 'tray').length, tapers: lit.length, inRail: lights.filter((l) => l.inRail).length, lastClick, visible }),
     destroy() {
       io?.disconnect();
       ro?.disconnect();
-      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('click', onClick);
       layer.remove();
