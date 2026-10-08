@@ -4,8 +4,8 @@
 // other modules'.
 //
 // DRAWN FROM WHAT
-//  - The ground: the whole slab (frame.ts SLAB), following levels.ts's groundY, uvs in metres of the site (along,
-//    south).
+//  - The ground: the whole slab (frame.ts SLAB), following levels.ts's groundY (a net of 2 m squares over the oval's
+//    dish, planes outside it), uvs in metres of the site (along, south).
 //  - The oval: Bernini's own figures (published.ts OVAL): Serlio's fourth figure, each hemicycle's circle 66.27 m in
 //    radius about a centre 33.14 m from the obelisk, closed east and west by arcs of twice that radius about the
 //    two points where the circles cross. The paving's border band is that oval drawn inside itself.
@@ -36,15 +36,19 @@
 // ESTIMATED: every number in TRACED (square-paving.ts) and OBJECTS_ESTIMATED (square-objects.ts), each with its note.
 //
 // WHAT FALLS SHORT, said once.
-//  - The frame's ground is not level. Drawn out as a level plan, the bands of the two lanes to the fountains, which
-//    are straight, lie 0.5 m east of straight at 32 m from the obelisk and 1.1 m (north) to 1.7 m (south) at 50 m,
-//    and the band under the mouth's bollards lies 3 to 3.6 m beyond where the map has those bollards. Read as
-//    height, the paving rises away from the obelisk: about 0.2 m at 32 m, 0.4 to 0.6 m at 50 m, about a metre at
-//    the mouth. That dish is inferred from the one frame, not surveyed. The design was traced on a shallower one
-//    (0.14 mm for each square metre of distance, no more than 0.8 m) and then set out symmetrically; levels.ts
-//    draws the oval level, so beside the photograph this model's far bands lie short along the line of sight (the
-//    border band by 1.3 to 3.4 m) while those near the obelisk lie within 0.3 m. If levels.ts takes the dish, the
-//    long bands here need points along them (each is one quad between its corners today).
+//  - The frame's ground is not level, and the levels are inferred, not surveyed. Drawn out as a level plan, the
+//    straight bands of the two lanes to the fountains lie 0.5 m east of straight at 32 m from the obelisk and 1.1 m
+//    (north) to 1.7 m (south) at 50 m: the paving rises away from the obelisk. levels.ts now draws that dish
+//    (0.0002 x distance squared, easing to 1.1 m on the oval's edge) and the ground, the bands (a point every 2 m)
+//    and everything standing on them follow it. Measured on DSC_7159 through the eye above at 34 stations on the
+//    far bands (the fountain lanes, the border, the closing arcs, the mouth band), metres along the line of sight:
+//    over a level oval the model's bands lay 0.5 to 6.1 m short of the photographed ones (mean 2.8, rms 3.1); on
+//    the dish they lie within 1 m rms and 0.2 m in the mean. What is left is not the dish's: the north half's
+//    bands lie about 1.2 m beyond the photographed ones (the border, the closing arc) and the south half's 0.4 to
+//    1.2 m short, as a cross-fall of some 0.3 m or a turn of the design about the obelisk of about a degree would
+//    make them; neither is drawn. The design was traced on a shallower dish (0.14 mm for each square metre, no
+//    more than 0.8 m) and has not been read again on this one; along the line of sight a band's height and its
+//    place cannot be told apart in the one frame.
 //  - The western half of the design is under the Palm Sunday seating in the frame: it is the eastern half mirrored.
 //    The straight square before the steps shows no band in the frame (it is under chairs) and has none here.
 //  - Between the diagonal bands' two outer corners the border band is not drawn: the frame shows none there.
@@ -56,8 +60,7 @@
 //    No water. The lamp standard is one shape, and the block under it is checked only for the four round the obelisk.
 import type { Parts } from './types';
 import { AXIS_TURN, site, SLAB } from './frame';
-import { groundY, RETTA } from './levels';
-import { RISE } from './published';
+import { groundNormal, groundY, OVAL_HALF, RETTA } from './levels';
 import { Mesh, matMul, matRotY, matScale, matTranslate, toPart, type Mat4 } from './geom';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
 import { bollard, fountain, lamp, obelisk } from './square-objects';
@@ -66,23 +69,21 @@ import { buildPaving } from './square-paving';
 /** The two fountains on the map (plan.json, ways 244928138 and 244928574), in site coordinates. */
 export const FOUNTAINS = { maderno: [-0.2, -59.6], bernini: [-0.36, 59.92] } as const;
 
-/** The slab's ground: flat strips between the lines where the slope changes, each facing square to its own slope. */
+/** The side of a square of the ground's net where the dish is (a chord sags under a millimetre). */
+const NET = 2;
+
+/** The slab's ground on levels.ts's heights: a net of 2 m squares over the oval's dish, one strip for each plane
+ *  outside it (the level margins, the straight square's slope). */
 function ground(): Mesh {
   const m = new Mesh();
-  const cuts = [SLAB.a0, RETTA.to, RETTA.from, SLAB.a1];
-  const up = site(RISE, 0);
-  for (let k = 0; k + 1 < cuts.length; k++) {
-    const a0 = cuts[k], a1 = cuts[k + 1];
-    const sloped = Math.abs(groundY(a0) - groundY(a1)) > 1e-9;
-    const l = Math.hypot(RISE, 1);
-    const n: [number, number, number] = sloped ? [up[0] / l, 1 / l, up[1] / l] : [0, 1, 0];
-    const ids: number[] = [];
-    for (const [a, s] of [[a0, SLAB.s0], [a1, SLAB.s0], [a1, SLAB.s1], [a0, SLAB.s1]] as const) {
-      const [x, z] = site(a, s);
-      ids.push(m.vert([x, groundY(a, s), z], n, a, s));
-    }
-    m.quad(ids[0], ids[1], ids[2], ids[3]);
-  }
+  const run = (half: number): number[] => { const n = Math.ceil((2 * half) / NET); return Array.from({ length: n + 1 }, (_, k) => -half + (2 * half * k) / n); };
+  const A = [SLAB.a0, RETTA.to, ...run(OVAL_HALF.along), SLAB.a1];
+  const S = [SLAB.s0, ...run(OVAL_HALF.across), SLAB.s1];
+  const id: number[][] = A.map((a) => S.map((s) => {
+    const [x, z] = site(a, s);
+    return m.vert([x, groundY(a, s), z], groundNormal(a, s), a, s);
+  }));
+  for (let i = 0; i + 1 < A.length; i++) for (let j = 0; j + 1 < S.length; j++) m.quad(id[i][j], id[i + 1][j], id[i + 1][j + 1], id[i][j + 1]);
   return m;
 }
 

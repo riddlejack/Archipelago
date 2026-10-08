@@ -1,5 +1,5 @@
-// The design of travertine bands in the paving of St Peter's Square, as flat geometry lying 5 mm over the field of
-// setts. One piece of square.ts; its header says what is drawn from what. Everything here is set out in frame.ts's
+// The design of travertine bands in the paving of St Peter's Square, as geometry lying 5 mm over the field of
+// setts and following its dish (levels.ts), a point every 2 m. One piece of square.ts; its header says what is drawn from what. Everything here is set out in frame.ts's
 // site coordinates (metres along the axis from the obelisk, east positive; metres south of it) and is the same in
 // the four quadrants, mirrored in the two axes.
 //
@@ -8,12 +8,25 @@
 // and width below was read off that plan (TRACED, each with its note). Nothing of the photograph is in the model.
 import { OVAL, PAVING } from './published';
 import { site } from './frame';
-import { groundY } from './levels';
+import { groundNormal, groundY } from './levels';
 import { Mesh, type P2 } from './geom';
 
 const RAD = Math.PI / 180;
 /** How far the bands lie over the field (the brief's 5 mm: nothing coplanar). */
 const LIFT = 0.005;
+/** No band runs farther than this between two points set on the ground, so that it lies on the dish (levels.ts)
+ *  as the ground's own net does: a chord sags under a millimetre. */
+const STEP = 2;
+/** A line with points put in along its straight runs, none farther apart than STEP. */
+function dense(line: P2[], closed: boolean): P2[] {
+  const out: P2[] = [], n = line.length;
+  for (let k = 0; k < (closed ? n : n - 1); k++) {
+    const p = line[k], q = line[(k + 1) % n], m = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / STEP));
+    for (let i = 0; i < m; i++) out.push([p[0] + ((q[0] - p[0]) * i) / m, p[1] + ((q[1] - p[1]) * i) / m]);
+  }
+  if (!closed) out.push(line[n - 1]);
+  return out;
+}
 
 /** Read off the rectified frame. Metres. Good to about 0.15 m near the obelisk and 0.5 m at the oval's edge, where
  *  the frame's ground is no longer the level plane it was drawn out on (square.ts, WHAT FALLS SHORT). */
@@ -66,11 +79,11 @@ class Paving {
   m = new Mesh();
   private v(a: number, s: number): number {
     const [x, z] = site(a, s);
-    return this.m.vert([x, groundY(a, s) + LIFT, z], [0, 1, 0], a, s);
+    return this.m.vert([x, groundY(a, s) + LIFT, z], groundNormal(a, s), a, s);
   }
   /** A band of the given width along a line of site points, its corners mitred. */
-  strip(line: P2[], width: number, closed = false): void {
-    const n = line.length, h = width / 2;
+  strip(corners: P2[], width: number, closed = false): void {
+    const line = dense(corners, closed), n = line.length, h = width / 2;
     const L: number[] = [], R: number[] = [];
     const dir = (p: P2, q: P2): P2 => { const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
     for (let k = 0; k < n; k++) {

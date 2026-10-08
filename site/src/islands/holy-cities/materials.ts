@@ -22,6 +22,7 @@ import {
   clamp,
   color,
   dot,
+  exp,
   float,
   floor,
   fract,
@@ -42,9 +43,10 @@ import {
   vec3,
 } from 'three/tsl';
 import { DOME_ALONG, FLOOR_Y, SLAB } from './frame';
-import { STEPS_FOOT_Y } from './levels';
+import { OVAL_RIM_Y, STEPS_FOOT_Y } from './levels';
 import { OVAL } from './published';
 import type { MaterialId } from './types';
+import { FRONT, gustsHere, windClicks, windTime } from './wind';
 
 export type Hour = 'evening' | 'morning' | 'noon';
 
@@ -82,6 +84,10 @@ function lamp(p: V3, n: V3, q: V3, reach: number): F {
   return facing.div(dist.div(reach).mul(dist.div(reach)).add(1));
 }
 
+/** The lamps of each hemicycle's middle aisle, as one ring: metres behind the first row's circle, height (under the
+ *  vault, over the stylobate, which stands 0.48 m over the oval's rim), reach, gain. Drawn, not from a lighting plan. */
+export const AISLE = { behind: 8.4, y: OVAL_RIM_Y + 0.48 + 9.2, reach: 9, gain: 1.5 } as const;
+
 /** The four lamp standards round the obelisk and the lamps at the square's mouth (OpenStreetMap, data/plan.json), site coordinates. */
 const LAMPS: [number, number][] = [
   [17, -17], [-17, 17], [16, 17], [-17, -17],
@@ -102,12 +108,12 @@ function floods(): V3 {
   const lantern = ring(p, n, w(DOME_ALONG, 0, FLOOR_Y + 107.2), 6.6, 6).mul(1.1);
   const facade = line(p, n, w(-168, -58, STEPS_FOOT_Y + 1.5), w(-168, 58, STEPS_FOOT_Y + 1.5), 34).mul(1.5).mul(smoothstep(STEPS_FOOT_Y + 2.5, STEPS_FOOT_Y + 7, p.y));
   // the body's walls take a low wash from the ground beside them, so the church does not stand black under its dome
-  const body = ring(p, n, w(DOME_ALONG, 0, 3), 125, 60).mul(0.5).mul(smoothstep(4, 12, p.y)).mul(float(1).sub(aloft));
+  const body = ring(p, n, w(DOME_ALONG, 0, -6), 135, 90).mul(0.42).mul(smoothstep(5, 20, p.y)).mul(float(1).sub(aloft));
   // each hemicycle's middle aisle, on the half of its circle that the arm stands on
   const aisle = (side: number): F => {
-    const c = w(0, side * OVAL.centre, 9.5);
+    const c = w(0, side * OVAL.centre, AISLE.y);
     const away = max(p.x.sub(c.x).mul(-side), 0).div(max(length(vec2(p.x.sub(c.x), p.z.sub(c.z))), 0.001));
-    return ring(p, n, c, OVAL.radius + 8.4, 9).mul(smoothstep(0.28, 0.5, away)).mul(1.5);
+    return ring(p, n, c, OVAL.radius + AISLE.behind, AISLE.reach).mul(smoothstep(0.28, 0.5, away)).mul(AISLE.gain);
   };
   let lamps: F = float(0);
   for (const [a, s] of LAMPS) if (a < SLAB.a1 - 4) lamps = lamps.add(lamp(p, n, w(a, s, 7.5), 13));
@@ -128,6 +134,21 @@ const stone = (material: MeshStandardNodeMaterial, colour: V3): Stone => {
   material.colorNode = colour;
   return { material, colour };
 };
+
+/** A click's gust on the stones: the dust its front lifts, a pale ring that spreads from the click at the front's
+ *  speed and fades with it (wind.ts). 0 to about 1. Drawn: a way to see the gust leave, not a thing surveyed. */
+function gustDust(): F {
+  const here = vec2(positionWorld.x, positionWorld.z);
+  let dust: F = float(0);
+  for (const c of windClicks) {
+    const age = max(windTime.sub(c.z), 0);
+    const off = length(here.sub(vec2(c.x, c.y))).sub(age.mul(FRONT.speed));
+    const wide = age.mul(1.4).add(1.6);
+    const band = exp(off.div(wide).mul(off.div(wide)).negate());
+    dust = dust.add(band.mul(exp(age.div(-FRONT.life * 0.6))).mul(c.w));
+  }
+  return dust;
+}
 
 function travertine(): Stone {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
@@ -161,7 +182,7 @@ function lead(): Stone {
   return stone(m, base.mul(mottle(7, 0.08).add(perSheet)).mul(float(1).add(roll.mul(0.22)).sub(lap.mul(0.18))));
 }
 
-function paving(): Stone {
+function paving(gusts: F | null): Stone {
   const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   // sampietrini: setts about 11 cm, each its own grey, dark joints; they fade to their mean where a sett is under
   // two pixels (from across the square the paving is one worn blue-grey, and so it is here)
@@ -174,7 +195,8 @@ function paving(): Stone {
   const joint = smoothstep(0.82, 0.96, max(f.x, f.y)).mul(0.35).mul(near);
   // where feet and wheels have polished it, and where the damp lies
   const worn = mx_fractal_noise_float(vec3(positionWorld.x.div(23), 0, positionWorld.z.div(23)), 3, 2, 0.5);
-  const tone = float(1).add(worn.mul(0.025)).add(sett).sub(joint);
+  // the hour's gusts, drawn faintly on the stones as they cross (wind.ts): what the wind lifts, lighter
+  const tone = float(1).add(worn.mul(0.025)).add(sett).sub(joint).add(gustDust().mul(0.5)).add(gusts ? gusts.mul(0.05) : float(0));
   m.roughnessNode = float(0.9).sub(smoothstep(0.1, 0.6, worn).mul(0.08));
   return stone(m, color(0x6a6c72).mul(tone));
 }
@@ -196,12 +218,13 @@ function plain(hex: number, roughness: number, metalness = 0): Stone {
 }
 
 /** The island's materials for an hour. */
-export function makeMaterials(hour: Hour): Record<MaterialId, Material> {
+export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust: number }): Record<MaterialId, Material> {
+  const gusts = wind ? gustsHere(wind.down, wind.gust) : null;
   const stones: Record<MaterialId, Stone> = {
     travertine: travertine(),
     lead: lead(),
     tile: tile(),
-    paving: paving(),
+    paving: paving(gusts),
     granite: plain(0x9a6f63, 0.55),
     gilt: plain(0xd2a23c, 0.32, 1),
     bronze: plain(0x3f4a40, 0.5, 0.7),
@@ -220,13 +243,15 @@ export function makeMaterials(hour: Hour): Record<MaterialId, Material> {
         const p = positionWorld;
         const axis = w(DOME_ALONG, 0, 0);
         const underDome = smoothstep(36, 30, length(vec2(p.x.sub(axis.x), p.z.sub(axis.z)))).mul(smoothstep(FLOOR_Y + 48, FLOOR_Y + 56, p.y));
-        const lampGlass = smoothstep(11, 9, p.y).mul(smoothstep(WORLD_Z0 - 110, WORLD_Z0 - 90, p.z));
+        const lampGlass = smoothstep(11, 9, p.y).mul(smoothstep(WORLD_Z0 - 70, WORLD_Z0 - 55, p.z));
         material.emissiveNode = vec3(1.0, 0.72, 0.4).mul(max(max(underDome.mul(2.6), lampGlass.mul(3.2)), 0.22));
         continue;
       }
       if (id === 'strata') continue;
       // gilt has nothing to mirror in the void: it takes the floods as a matte gold would
-      material.emissiveNode = colour.mul(light).mul(id === 'gilt' ? 1.6 : 1);
+      const lit = colour.mul(light).mul(id === 'gilt' ? 1.6 : 1);
+      // the gust's dust catches what light there is over the dark square
+      material.emissiveNode = id === 'paving' ? lit.add(vec3(0.5, 0.47, 0.42).mul(gustDust().mul(0.11).add(gusts ? gusts.mul(0.016) : float(0)))) : lit;
     }
   }
   const out = {} as Record<MaterialId, Material>;

@@ -6,6 +6,8 @@
 //                                or the clear noon used to check the model against the photograph from the dome
 //   ?only=dome,basilica,colonnade,square   build only these modules
 //   ?look=flat                   one dark tone on white, for silhouettes
+//   ?fronds=0                    leave out the palm fronds at the colonnade's foot (a click on the island is a gust
+//                                over them: islands/holy-cities/fronds.ts)
 // and the engine's own switches (?webgl, ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b, ?aa=).
 ---
 
@@ -48,7 +50,16 @@
       import { holyCities } from '../../islands/holy-cities/def';
 
       const host = document.getElementById('island');
-      if (host) mountIsland(host, holyCities(location.search)).catch((e) => console.error(e));
+      if (host)
+        mountIsland(host, holyCities(location.search))
+          .then((handle) => {
+            // a click on the island is a gust over the square (islands/holy-cities/fronds.ts)
+            handle.onPick((e) => {
+              if (e.type !== 'up' || !e.point) return;
+              (globalThis as { __holyCities?: { gust?: (p: { x: number; z: number }) => void } }).__holyCities?.gust?.(e.point);
+            });
+          })
+          .catch((e) => console.error(e));
     </script>
   </body>
 </html>

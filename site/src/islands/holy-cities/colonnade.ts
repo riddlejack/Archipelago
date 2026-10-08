@@ -43,9 +43,17 @@
 //    supports stand 76.3 degrees either side of the cross axis. On DSC_7159 the eastern pavilions' supports of both
 //    arms then fall within about 0.4 m of the photographed ones; OpenStreetMap's four ends lie between 73 and 77 degrees
 //    and disagree with one another by 2 to 3 m.
-//  - LEVELS. The stylobate is three steps above levels.ts's paving, which is drawn level across the oval. DSC_7159
-//    has the colonnade about 1 m (1.0 to 1.5) higher against the obelisk's foot than that: the square falls toward
-//    the obelisk. Not corrected here: it is levels.ts's to settle, and the colonnade should rise with it.
+//  - LEVELS. One level for both arms: a building is level. The foot of the three steps stands on levels.ts's
+//    OVAL_RIM_Y, 1.1 m above the paving at the obelisk's foot, which is the level the square's dish is drawn to
+//    reach all round the oval's edge (levels.ts says from what: inferred from DSC_7159, not surveyed); the
+//    stylobate is three steps (0.48 m) above that. Before the dish this module stood on a level oval, and DSC_7159
+//    had the colonnade 1.0 to 1.5 m higher against the obelisk's foot than it was drawn. Checked on that frame
+//    through the square's fitted eye (square.ts) after the change: at the eastern ends of both arms the corner
+//    piers fall within about 0.3 m of the photographed ones across the view, and the cornice and the foot of the
+//    steps within about 0.5 m in height; the middle pavilions' and the western ends' balustrades follow the
+//    photographed ones within about 0.5 m (by eye on the drawn-over frame, not measured point by point). The
+//    paving under the pavilions' fronts is up to 15 mm under the rim, and at the western ends' outer corners the
+//    straight square's rise covers the lowest step.
 //  - The eastern ends carry a gabled roof whose gable looks toward the mouth of the square: read off DSC_7159 (the
 //    tiled gable behind each eastern pavilion's arms). The western ends stop square, for the corridors.
 //
@@ -80,6 +88,7 @@
 
 import { CORNICE_OUT, ORDER } from '../../pages/photography/holy-cities/_rome-data';
 import { site } from './frame';
+import { OVAL_RIM_Y } from './levels';
 import { Mesh, Path2, box, lathe, matBasis, matMul, matRotY, matScale, matTranslate, polygon, prism, skin, sweepPlan, toPart, type Mat4, type P2, type V3 } from './geom';
 import { ARC, BAY, C, LEVELS, PLINTH_HALF, R, R1, R_BACK, R_FRONT, R_LOW, R_TOP, TH, U_ARMS, U_E1, U_E4, U_END_LINES, U_MID, U_MID_LINES, U_REG, U_SAINTS, supports } from './colonnade-plan';
 import type { Parts } from './types';
@@ -87,8 +96,9 @@ import type { Parts } from './types';
 const RAD = Math.PI / 180;
 const [SX, SZ] = site(1, 0);
 const [TX, TZ] = site(0, 1);
-/** Site coordinates (x along the axis, z south of it) into the island's frame. */
-const M_SITE: Mat4 = matBasis([SX, 0, SZ], [0, 1, 0], [TX, 0, TZ]);
+/** Site coordinates (x along the axis, z south of it) into the island's frame, and the colonnade's own heights
+ *  (above the paving at the foot of its steps) onto that paving's level: one level for both arms (LEVELS, above). */
+const M_SITE: Mat4 = matBasis([SX, 0, SZ], [0, 1, 0], [TX, 0, TZ], [0, OVAL_RIM_Y, 0]);
 
 const EST = {
   /** a step's going */

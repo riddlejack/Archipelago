@@ -9,6 +9,9 @@ const squared = (profile: P2[]): Mesh => lathe(profile.map(([h, y]) => [Math.max
 
 /** Every foot goes this far into the ground, so that nothing lies in the paving's own plane. */
 const SINK = 0.05;
+/** A fountain's pool is level and nearly 10 m across on paving that slopes 2 percent (levels.ts's dish): its wall goes
+ *  this far down, so that its low side still stands in the ground. */
+const POOL_SINK = 0.3;
 
 /** Not from a source: read off Jack's frames in proportion (DSC_7159 through its fitted eye, DSC_6834, DSC_6992),
  *  or the figure commonly given where one is named. Good to about 0.3 m unless said. */
@@ -84,7 +87,7 @@ export function fountain(): Mesh {
   const E = OBJECTS_ESTIMATED.fountain;
   // the published girths as radii: the pool's wall is eight-sided (its corners on this radius), the bowl round
   const pool = FOUNTAIN.octagonalBasinCircumference / (16 * Math.sin(Math.PI / 8)), bowl = FOUNTAIN.upperBasinCircumference / (2 * Math.PI);
-  const eight = lathe([[1e-4, -SINK], [pool, -SINK], [pool, E.rim - 0.12], [pool + 0.1, E.rim], [pool - E.wall, E.rim], [pool - E.wall, E.floor], [E.stem, E.floor],
+  const eight = lathe([[1e-4, -POOL_SINK], [pool, -POOL_SINK], [pool, E.rim - 0.12], [pool + 0.1, E.rim], [pool - E.wall, E.rim], [pool - E.wall, E.floor], [E.stem, E.floor],
     [E.stem, E.bowlAt[0] - 0.2], [E.stem * 0.75, E.bowlAt[0]], [1e-4, E.bowlAt[0]]], { segments: 8 }).moved(matRotY(Math.PI / 8));
   const round = lathe([[1e-4, E.bowlAt[0] - 0.05], [0.9, E.bowlAt[0] - 0.05], [1.5, E.bowlAt[0] + 0.3], [bowl - 0.25, E.bowlAt[1] - 0.25], [bowl, E.bowlAt[1]], [bowl - 0.2, E.bowlAt[1]],
     [E.upper + 0.5, E.bowlAt[1] - 0.45], [E.upper, E.bowlAt[1] - 0.4], [E.upper, E.capAt[0] - 0.5], [E.cap * 0.55, E.capAt[0] - 0.35], [E.cap, E.capAt[0]], [E.cap, E.capAt[0] + 0.15],

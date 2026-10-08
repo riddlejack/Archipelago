@@ -34,10 +34,12 @@ export const SLAB = { a0: -425, a1: 125, s0: -128, s1: 128 } as const;
 /** The dome's axis in x, z: the centroid of OpenStreetMap way 117968816 (Cupola di San Pietro; its lantern, way
  *  117968821, centres within 1.4 m of it). */
 export const DOME_AXIS: [number, number] = [-322.72, 9.34];
-/** The floor of the basilica above the paving at the obelisk's foot, metres. PROVISIONAL (October 7, 2026): not yet
- *  from a source; the square rises to the sagrato and the steps rise to the portico. Every height taken from
- *  Letarouilly's plates is above this floor, so the whole church moves with this one number when it is settled. */
-export const FLOOR_Y = 6;
+/** The floor of the basilica above the paving at the obelisk's foot, metres. Not from a survey: the foot of the
+ *  basilica's steps as levels.ts has it (3.35 m: the oval's dish and the straight square's 3% rise) and 3.75 m of
+ *  steps, which is the difference between the height long printed for the cross's top above the ground (136.57 m)
+ *  and Letarouilly's plates 22 and 24 above the floor (132.75 m). Every height taken from the plates is above this
+ *  floor, so the whole church moves with this one number. */
+export const FLOOR_Y = 7.1;
 
 /** The axis the basilica, the obelisk and the square share: the bearing from the dome's axis to the obelisk, degrees
  *  clockwise from north (OpenStreetMap, the two centroids above; the line through the two fountains is square to it

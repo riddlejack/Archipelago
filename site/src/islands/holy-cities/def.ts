@@ -16,6 +16,8 @@
 //             for checking the model against that frame, not a look
 // Also ?only=dome,square,... (which modules are built), ?look=clay (plain stand-in tones in place of the materials)
 // and ?look=flat (one dark tone on white: silhouettes).
+// ?fronds=0 leaves out the palm fronds at the colonnade's foot and their wind (fronds.ts). ?wind=plain leaves the
+// hour's gusts off the paving (they are drawn there faintly as they cross: wind.ts, materials.ts).
 import {
   BufferAttribute,
   BufferGeometry,
@@ -31,9 +33,12 @@ import {
 import { bearingToWorld, sunPosition } from '../sun';
 import type { IslandContext, IslandDef } from '../types';
 import { AXIS_BEARING, ORIGIN, SLAB, bearing } from './frame';
+import { addFronds } from './fronds';
 import { buildIsland } from './index';
 import { groundY } from './levels';
 import { makeMaterials } from './materials';
+import { windTime } from './wind';
+import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
 import type { MaterialId, Part } from './types';
 
 export { SLAB };
@@ -118,7 +123,10 @@ export function holyCities(search = ''): IslandDef {
   const sunAt = sunPosition(HOURS[hour].utc, ORIGIN.lat, ORIGIN.lon);
 
   const clay = q.get('look') === 'clay';
-  const made = flat || clay ? null : makeMaterials(hour);
+  // the hour's wind from the record, for the gusts drawn on the stones (?wind=plain leaves them off)
+  const blowing = windAt(HOURS[hour].utc);
+  const [dx, , dz] = bearingToWorld(blowing.from + 180, 0, UP_BEARING);
+  const made = flat || clay ? null : makeMaterials(hour, q.get('wind') === 'plain' ? undefined : { down: [dx, dz], gust: blowing.gust });
   const materials = new Map<MaterialId, Material>();
   const materialFor = (id: MaterialId): Material => {
     let m = materials.get(id);
@@ -168,7 +176,9 @@ export function holyCities(search = ''): IslandDef {
     ...(hour === 'noon' ? { sun: { utc: HOURS.noon.utc } } : {}),
     light,
     // the far plane is long so that a check can look straight down from 20 km through a 1 degree lens (a plan)
-    camera: { azimuth: 28, elevation: 26, target: [0, 18, -25], driftPeriod: 170, far: 30000 },
+    // the first view looks up the square from its mouth to the façade and the dome; the orbit keeps to the distances
+    // at which the masses hold (the dome alone is modelled to be seen close)
+    camera: { azimuth: 38, elevation: 19, distance: 680, minDistance: 330, maxDistance: 1100, minElevation: 9, maxElevation: 72, target: [0, 18, -25], driftPeriod: 170, far: 30000 },
     slab: { baseDepth: 26, headroom: 150 },
     ground: () => {
       // the square's own ground (square.ts: the whole slab, at levels.ts's heights); a level plane stands in when
@@ -203,6 +213,12 @@ export function holyCities(search = ''): IslandDef {
       }
       ctx.world.add(group);
       (globalThis as unknown as { __holyCities?: HolyCitiesStats }).__holyCities = stats;
+      // the wind's clock (wind.ts): the stones' gusts and the fronds read it
+      ctx.onFrame((_dt, t) => {
+        windTime.value = t;
+      });
+      // the fronds in the wind of the hour, and `gust(worldPoint)` beside the numbers (fronds.ts)
+      if (q.get('fronds') !== '0') Object.assign(stats, addFronds(ctx, hour, HOURS[hour].utc));
 
       if (hour === 'evening') {
         // the afterglow stands in for the key: low in the west-north-west, where the sun went down
