@@ -16,7 +16,7 @@ import { createCrack, type Crack } from './crack';
 import fellsDoc from './data/fells.json';
 import shoreDoc from './data/shore.json';
 import { createEnv, type Env } from './env';
-import { createGround, type Ground } from './ground';
+import { createGround, loadSnowDetail, type Ground } from './ground';
 import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
 import { createDescent, type Descent, type DescentPhase } from './descent';
@@ -228,7 +228,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     async ground(ctx) {
       const terrain = await loadTerrain(BINS[cut], doc, BASE_DEPTH);
       const env = createEnv(ctx.governor.tier);
-      const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a');
+      const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a', await loadSnowDetail());
 
       // createGround's object holds the ground, its own cut faces and its own plinth. The engine hangs the
       // skirts, the cap and the plinth, so only what is drawn on terrain.ground goes into the world; the cut
@@ -279,6 +279,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         // what the island holds outside the world: the terrain's rasters, and the stand-in parts never drawn
         terrain.heightTex.dispose();
         terrain.metaTex.dispose();
+        terrain.lakeTex.dispose();
         terrain.skirt.dispose();
         for (const m of spare) {
           m.geometry?.dispose();

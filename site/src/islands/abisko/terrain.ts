@@ -1,6 +1,7 @@
 // The island's ground as data: one of the two cuts written by pipeline/island_abisko.py, read into heights (metres above
 // the lake's ice), the meta raster, a ground geometry, and the cut faces' skirts. No materials here.
 import * as THREE from 'three/webgpu';
+import { shapeLake } from './shore';
 
 export type CutName = 'shore' | 'fells';
 
@@ -12,6 +13,8 @@ export interface CutDoc {
   max_m: number;
   vantage: { x: number; z: number };
   wind_local_deg: number;
+  /** the record's wind, the compass bearing it blows from */
+  wind_from_deg: number;
   back_deg: number;
   ice_share: number;
 }
@@ -26,6 +29,8 @@ export interface Terrain {
   meta: Uint8Array;
   heightTex: THREE.DataTexture;
   metaTex: THREE.DataTexture;
+  /** the snow lying on the lake (shore.ts shapeLake), RGBA float per cell: depth m, tail, field, upwind fetch m */
+  lakeTex: THREE.DataTexture;
   ground: THREE.BufferGeometry;
   /** the four cut faces as one geometry; attribute `face`: x = top height (m), y = 1 land / 0 ice, z = distance along the face (m) */
   skirt: THREE.BufferGeometry;
@@ -34,6 +39,17 @@ export interface Terrain {
   heightAt(x: number, z: number): number;
   /** signed distance to the shore in metres, land positive */
   shoreAt(x: number, z: number): number;
+}
+
+/**
+ * The unit vector (slab x, z) the record's wind blows toward. +x faces the bearing back_deg + 90 and +z the
+ * bearing back_deg + 180 (pipeline/island_abisko.py to_geo), so a wind toward bearing b is (sin d, -cos d) with
+ * d = b - back_deg. (The cut's own wind_local_deg has x mirrored, (-sin d, -cos d): night one's drifts in the
+ * heights lie on that mirrored axis. The lake's snow here takes the record's.)
+ */
+export function windToward(doc: CutDoc): [number, number] {
+  const d = ((doc.wind_from_deg + 180 - doc.back_deg) * Math.PI) / 180;
+  return [Math.sin(d), -Math.cos(d)];
 }
 
 export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promise<Terrain> {
@@ -45,6 +61,14 @@ export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promi
   const heights = new Float32Array(n * n);
   const span = doc.max_m - doc.min_m;
   for (let i = 0; i < n * n; i++) heights[i] = doc.min_m + (raw[i] / 65535) * span;
+  // the lake's snow as the record's wind leaves it (the raster's own is rewritten here; the land's is the raster's)
+  const lake = shapeLake(heights, meta, n, doc.size_m, windToward(doc));
+  const lakeHalf = new Uint16Array(lake.data.length);
+  for (let i = 0; i < lake.data.length; i++) lakeHalf[i] = THREE.DataUtils.toHalfFloat(lake.data[i]);
+  const lakeTex = new THREE.DataTexture(lakeHalf, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+  lakeTex.magFilter = lakeTex.minFilter = THREE.LinearFilter;
+  lakeTex.wrapS = lakeTex.wrapT = THREE.ClampToEdgeWrapping;
+  lakeTex.needsUpdate = true;
 
   const heightTex = new THREE.DataTexture(heights, n, n, THREE.RedFormat, THREE.FloatType);
   heightTex.magFilter = heightTex.minFilter = THREE.LinearFilter;
@@ -130,7 +154,7 @@ export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promi
     return (get(i) * (1 - tc) + get(i + 1) * tc) * (1 - tr) + (get(i + n) * (1 - tc) + get(i + n + 1) * tc) * tr;
   };
   return {
-    doc, n, size, heights, meta, heightTex, metaTex, ground, skirt, depth,
+    doc, n, size, heights, meta, heightTex, metaTex, lakeTex, ground, skirt, depth,
     heightAt: sampleGrid((i) => heights[i]),
     shoreAt: sampleGrid((i) => ((meta[i * 4] - 128) / 127) * 32),
   };

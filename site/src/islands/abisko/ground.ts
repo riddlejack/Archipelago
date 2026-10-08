@@ -13,7 +13,8 @@ import {
 } from 'three/tsl';
 import type { Env } from './env';
 import { FaceLight, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
-import { crustTile, formField, lyingSnow, snowTile, tillGrain, windField, type Relief } from './ground-tex';
+import { formField, snowTile, tillGrain, windField, type Relief } from './ground-tex';
+import detailDoc from './data/snow-detail.json';
 import { clickAt, crackAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3 } from './ice';
 
 export { iceCracks } from './ice';
@@ -29,6 +30,16 @@ export interface Ground {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
+/** the close snow's scan (data/snow-detail.json): its tile and its slopes' kept span */
+const DETAIL = detailDoc as { tile_m: number; span: number[] };
+/** the scan on the lake's crust: a larger tile, so its grain is coarser; and how strong each grain is */
+const LAKE_TILE = 5.5;
+const LAND_GRAIN = 0.35;
+const LAKE_GRAIN = 0.9;
+/** the snow's colour over the light's own, fitted so the land's middle distance at the default orbit and minute
+ *  (20 March 22:40) shows as the cover's middle distance, sRGB 30, 94, 64 */
+const SNOW_TINT = [1.14, 1.42, 1.02];
+
 /** a relief field as a texture: mipmapped, so its fine relief fades with distance by itself */
 function reliefTexture(r: Relief, repeat: boolean): THREE.DataTexture {
   const t = new THREE.DataTexture(r.data, r.n, r.n, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -43,17 +54,6 @@ function reliefTexture(r: Relief, repeat: boolean): THREE.DataTexture {
 
 function plainTexture(data: Uint8Array, n: number): THREE.DataTexture {
   const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  t.magFilter = t.minFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
-  return t;
-}
-
-/** metres as a half-float texture: smooth where eight bits would step */
-function metreTexture(data: Float32Array, n: number): THREE.DataTexture {
-  const half = new Uint16Array(data.length);
-  for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i]);
-  const t = new THREE.DataTexture(half, n, n, THREE.RedFormat, THREE.HalfFloatType);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
@@ -82,12 +82,9 @@ interface Fields {
   wind: THREE.DataTexture;
   windGrad: number;
   windN: number;
-  crust: THREE.DataTexture;
-  crustGrad: number;
 }
 interface Shared {
   form: THREE.DataTexture;
-  lying: THREE.DataTexture;
   /** the till's grain, a tile (ground-tex.ts tillGrain): made when a cut face first asks for it */
   till?: THREE.DataTexture;
   looks: Partial<Record<'a' | 'b', Fields>>;
@@ -99,12 +96,10 @@ function release(terrain: Terrain): void {
   if (!s) return;
   releaseIce(terrain);
   s.form.dispose();
-  s.lying.dispose();
   s.till?.dispose();
   for (const f of Object.values(s.looks)) {
     f?.tile.dispose();
     f?.wind.dispose();
-    f?.crust.dispose();
   }
   cache.delete(terrain);
 }
@@ -113,27 +108,69 @@ function shared(terrain: Terrain): Shared {
   if (!s) {
     s = {
       form: plainTexture(formField(terrain.heights, terrain.n, terrain.size, terrain.doc.wind_local_deg), terrain.n),
-      lying: metreTexture(lyingSnow(terrain.meta, terrain.n), terrain.n),
       looks: {},
     };
     cache.set(terrain, s);
   }
   return s;
 }
-function fieldsFor(terrain: Terrain, look: 'a' | 'b'): Fields {
+/** the wind's tile and the island-wide field: the ice's mottle and the lake snow's wind-cut edges (never the land's) */
+function fieldsFor(terrain: Terrain): Fields {
   const s = shared(terrain);
-  if (!s.looks[look]) {
-    const tile = snowTile(look);
-    const wind = windField(look, terrain.size, terrain.doc.wind_local_deg);
+  if (!s.looks.a) {
+    const tile = snowTile('a');
+    const wind = windField('a', terrain.size, terrain.doc.wind_local_deg);
     const windTex = reliefTexture(wind, false);
-    windTex.anisotropy = 2; // slow forms: they do not need the tile's sharpness at a glancing eye
-    const crust = crustTile(look);
-    s.looks[look] = {
-      tile: reliefTexture(tile, true), tileGrad: tile.grad, wind: windTex, windGrad: wind.grad, windN: wind.n,
-      crust: reliefTexture(crust, true), crustGrad: crust.grad,
-    };
+    windTex.anisotropy = 2;
+    s.looks.a = { tile: reliefTexture(tile, true), tileGrad: tile.grad, wind: windTex, windGrad: wind.grad, windN: wind.n };
   }
-  return s.looks[look]!;
+  return s.looks.a!;
+}
+
+/** The close snow: snow_02's normal Gaussianised for stochastic tiling (pipeline/island_abisko_snow.py). */
+export interface SnowDetail {
+  tex: THREE.Texture;
+  lut: THREE.Texture;
+}
+export async function loadSnowDetail(): Promise<SnowDetail> {
+  const loader = new THREE.TextureLoader();
+  const [tex, lut] = await Promise.all([loader.loadAsync('/_islands/abisko/snow-detail.png'), loader.loadAsync('/_islands/abisko/snow-detail-lut.png')]);
+  tex.colorSpace = lut.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = 8;
+  lut.wrapS = lut.wrapT = THREE.ClampToEdgeWrapping;
+  lut.minFilter = lut.magFilter = THREE.LinearFilter;
+  lut.generateMipmaps = false;
+  tex.needsUpdate = lut.needsUpdate = true;
+  return { tex, lut };
+}
+
+/**
+ * The scan's slope at a world x, z: histogram-preserving stochastic tiling after Heitz and Neyret (2018). Three
+ * taps of the Gaussianised tile, each at its own random offset, from the corners of a triangle grid; blended with
+ * weights w and the spread restored, (sum w (G - 1/2)) / |w| + 1/2; read back through the LUT. No repeat shows,
+ * and the blend has the scan's own spread at every weight. Returns the slope (d/dx, d/dz), unscaled.
+ */
+function stochasticSlope(D: SnowDetail, uv: N): N {
+  const gx = dFdx(uv).toVar();
+  const gy = dFdy(uv).toVar();
+  const st = uv.mul(3.4641016).toVar();
+  const sk = vec2(st.x.sub(st.y.mul(0.57735027)), st.y.mul(1.15470054)).toVar();
+  const base = floor(sk).toVar();
+  const f = fract(sk).toVar();
+  const fz = float(1).sub(f.x).sub(f.y).toVar();
+  const up = fz.lessThan(0);
+  const w = select(up, vec3(fz.negate(), float(1).sub(f.y), float(1).sub(f.x)), vec3(fz, f.y, f.x)).toVar();
+  const v1 = select(up, base.add(vec2(1, 1)), base);
+  const v2 = select(up, base.add(vec2(1, 0)), base.add(vec2(0, 1)));
+  const v3c = select(up, base.add(vec2(0, 1)), base.add(vec2(1, 0)));
+  const tap = (v: N, salt: number) => texture(D.tex, uv.add(cellRand(v, float(salt)).xy)).grad(gx, gy).xy;
+  const g = tap(v1, 31).sub(0.5).mul(w.x).add(tap(v2, 31).sub(0.5).mul(w.y)).add(tap(v3c, 31).sub(0.5).mul(w.z))
+    .div(length(w)).add(0.5).toVar();
+  const lx = texture(D.lut, vec2(g.x, 0.5)).x;
+  const ly = texture(D.lut, vec2(g.y, 0.5)).y;
+  return vec2(lx.sub(0.5).mul(2 * DETAIL.span[0]), ly.sub(0.5).mul(2 * DETAIL.span[1]).negate());
 }
 
 /** the terrain's rasters at a world x, z (texel centres on the grid's vertices) */
@@ -155,241 +192,150 @@ function rasters(terrain: Terrain, xz: N) {
   };
 }
 
-/** The top: snow, ice, far fells. */
-export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b'): THREE.Material {
+/**
+ * The top: snow on the land, the lake's ice with the snow the wind leaves on it, and (the fells cut) the far
+ * fells. The land and the lake are two materials split hard at the shoreline (the raster's shore distance), and
+ * nothing of either crosses it. Where they meet, the bank (shore.ts) stands over the seam.
+ *
+ * The land's snow is his cover photograph's: smooth and matt, green from the aurora. Its forms are the
+ * geometry's (the drifts and hollows in the heights), lit by the key and the form light; what is finer than the
+ * grid is the CC0 scan snow_02's normal at a low amplitude, tiled stochastically, and a few glints.
+ * The lake's snow is wind-packed: drift tails off the bank, fields far out, scoured black ice between; its edges
+ * are cut by the wind's field, it is crusted (the same scan, coarser and stronger) and grey where it is thin.
+ */
+export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail): THREE.Material {
   const S = shared(terrain);
-  const F = fieldsFor(terrain, look);
+  const F = fieldsFor(terrain);
   const size = terrain.size;
-  const A = look === 'a';
-  // the tile at two sizes (metres a repeat), and the heights of the relief it carries at each
-  const T1 = A ? 4.7 : 3.1;
-  const T2 = A ? 0.67 : 0.43;
-  const H1 = A ? 0.026 : 0.014;
-  const H2 = A ? 0.0042 : 0.0022;
-  // the powder's grain has no direction, so its second size is turned against the first; the wind-packed tile is
-  // combed down the wind at both sizes
-  const ROT = A ? 0 : 0.37;
-  const cr = Math.cos(ROT);
-  const sr = Math.sin(ROT);
-  // the near tile (ground-tex.ts crustTile) at two sizes, each turned off the wind and off the other, and the
-  // heights of the lumps it carries at each; a crust lump's rise and a scoured hollow's drop
-  const K1 = A ? 4.2 : 3.4;
-  const K2 = A ? 1.1 : 0.9;
-  const KR1 = 0.31;
-  const KR2 = -0.74;
-  const HK1 = A ? 0.05 : 0.06;
-  const HK2 = A ? 0.003 : 0.006;
-  const HP = 0.065;
-  const HH = 0.012;
+  // the wind's tile at two sizes (metres a repeat): the ice's mottle and the lake snow's crust
+  const T1 = 4.7;
+  const T2 = 0.67;
   // the fells cut's true-scale ground reaches this far from the pine (null in the shore cut: all of it is)
   const nearM = (terrain.doc as { near_m?: number | null }).near_m ?? null;
+  const fells = terrain.doc.cut === 'fells';
 
   const surface = (): TopSurface => {
     const xz = positionWorld.xz.toVar();
     const R = rasters(terrain, xz);
-    // round the pine's foot the wind scours the pack to a bright crust
     const toPine = xz.sub(vec2(terrain.doc.vantage.x, terrain.doc.vantage.z));
-    // 1 where the ground is at true scale. In the fells cut the snow field's own look runs on past the true-scale
-    // ground and fades by distance, not by the squeeze (which sets in within a metre and would ring the field)
     const atScale = smoothstep(0.2, 0.8, R.scale);
     const near = (nearM === null ? atScale : max(atScale, float(1).sub(smoothstep(nearM, nearM + 6.5, length(toPine))))).toVar();
-    const land = smoothstep(-0.3, 0.3, R.shore).toVar();
+    // the split: hard at the shoreline, a pixel wide
+    const sh = R.shore.toVar();
+    const shE = max(fwidth(sh).mul(0.75), 0.004);
+    const land = smoothstep(shE.negate(), shE, sh).toVar();
     const view = normalize(cameraPosition.sub(positionWorld)).toVar();
     const ng = normalWorldGeometry;
     const form = texture(S.form, R.uvM).toVar();
-    const scour = exp(dot(toPine, toPine).mul(-1 / 2.0)).mul(near).toVar();
+    // footprint of a pixel on the ground, metres
+    const dX = dFdx(xz);
+    const dY = dFdy(xz);
+    const pixMin = min(length(dX), length(dY)).toVar();
 
-    // the wind's frame, and the tile laid in it at two sizes
+    // the wind's frame and its tile (the ice's and the lake snow's, never the land's)
     const w = vec2(env.uWind);
     const along = dot(xz, w);
     const across = dot(xz, vec2(w.y.negate(), w.x));
-    const uv1 = vec2(along, across).div(T1);
-    const uv2 = vec2(along.mul(cr).sub(across.mul(sr)), along.mul(sr).add(across.mul(cr))).div(T2).add(vec2(0.37, 0.11));
-    const t1 = texture(F.tile, uv1).toVar();
-    const t2 = texture(F.tile, uv2).toVar();
+    const t1 = texture(F.tile, vec2(along, across).div(T1)).toVar();
+    const t2 = texture(F.tile, vec2(along, across).div(T2).add(vec2(0.37, 0.11))).toVar();
     const toWorld = (g: N) => vec2(g.x.mul(w.x).sub(g.y.mul(w.y)), g.x.mul(w.y).add(g.y.mul(w.x)));
-    const g1 = toWorld(t1.yz.sub(0.5).mul((2 * F.tileGrad) / T1)).toVar(); // d(relief 0..1) / d(x, z), a metre
-    const q2 = t2.yz.sub(0.5).mul((2 * F.tileGrad) / T2);
-    const g2 = toWorld(vec2(q2.x.mul(cr).add(q2.y.mul(sr)), q2.y.mul(cr).sub(q2.x.mul(sr)))).toVar();
-
-    // the island-wide field
+    const g1 = toWorld(t1.yz.sub(0.5).mul((2 * F.tileGrad) / T1)).toVar();
+    const g2 = toWorld(t2.yz.sub(0.5).mul((2 * F.tileGrad) / T2)).toVar();
     const nu = F.windN;
     const fld = texture(F.wind, R.uvI.mul((nu - 1) / nu).add(0.5 / nu)).toVar();
-    const gF = fld.yz.sub(0.5).mul((2 * F.windGrad) / size).toVar();
 
-    // footprint of a pixel on the ground, metres
-    const pixMin = min(length(dFdx(xz)), length(dFdy(xz))).toVar();
+    // ---- the close grain: the scan, on the land at its own 2 m and fine, on the lake's crust coarser ----
+    const tileM = mix(float(LAKE_TILE), float(DETAIL.tile_m), land);
+    const slope = stochasticSlope(detail, xz.div(tileM)).toVar();
+    // (gone well before the grain is finer than a pixel: it would only shimmer)
+    const grain = float(1).sub(smoothstep(0.0025, 0.012, pixMin)).toVar();
 
-    // Within a few paces of the eye the snow is drawn from the near tile, which has no grain; beyond, from the
-    // wind's tile, whose combing an orbit reads as the wind and a standing eye reads as hatching. No orbit comes
-    // within 38 m of the slab, so the orbit's snow is the wind's tile alone.
-    const close = float(1).sub(smoothstep(18, 36, length(cameraPosition.sub(positionWorld)))).mul(near).toVar();
-    const afield = close.oneMinus().toVar();
-    const turned = (ang: number, k: number) => vec2(along.mul(Math.cos(ang)).sub(across.mul(Math.sin(ang))), along.mul(Math.sin(ang)).add(across.mul(Math.cos(ang)))).div(k);
-    const k1 = texture(F.crust, turned(KR1, K1)).toVar();
-    const k2 = texture(F.crust, turned(KR2, K2).add(vec2(0.23, 0.61))).toVar();
-    const slopeOf = (k: N, ang: number, k0: number) => {
-      const q = k.yz.sub(0.5).mul((2 * F.crustGrad) / k0);
-      return toWorld(vec2(q.x.mul(Math.cos(ang)).add(q.y.mul(Math.sin(ang))), q.y.mul(Math.cos(ang)).sub(q.x.mul(Math.sin(ang))))).toVar();
-    };
-    const d1 = slopeOf(k1, KR1, K1); // d(relief 0..1) / d(x, z), a metre
-    const d2 = slopeOf(k2, KR2, K2);
-    const pine12 = exp(dot(toPine, toPine).mul(-1 / 12)).toVar();
+    // ---- the land's snow ----
+    // the drifts are low and soft: their slopes are told a little louder, so the forms read under a high light
+    // (taken over 0.6 m, not from the grid's vertices: a crease finer than that is the grid's, not the snow's,
+    // and lit it draws a hairline down every crest)
+    const lean = mix(float(1), float(1.15), near);
+    const hd = 0.3 / size;
+    const hAt = (du: number, dv: number) => texture(terrain.heightTex, R.uvM.add(vec2(du, dv))).x;
+    const sx = hAt(-hd, 0).sub(hAt(hd, 0)).div(0.6).mul(lean);
+    const sz = hAt(0, -hd).sub(hAt(0, hd)).div(0.6).mul(lean);
+    const nLand = normalize(vec3(sx.sub(slope.x.mul(LAND_GRAIN).mul(grain)), 1, sz.sub(slope.y.mul(LAND_GRAIN).mul(grain))));
+    // a crest stands a little brighter, a hollow holds a little shade (the sky it sees is less): the heights' own forms
+    const stand = form.x.sub(0.5).mul(0.14).add(form.y.sub(0.5).mul(0.2)).mul(near);
+    const albedoLand = clamp(float(1).add(stand), 0.7, 1.3);
 
-    let grad: N;
-    let tone: N = float(0);
-    let crust: N = float(0);
-    let plateN: N = float(0);
-    let hollowN: N = float(0);
-    if (A) {
-      // Where a slope faces the wind the pack is scoured and crust stands in plates: lens-shaped, long down
-      // the wind, each a little proud of the snow round it with a sharp edge, cut from the wind field and frayed
-      // by the tile. In the lee the snow lies smooth.
-      const worn = max(smoothstep(0.44, 0.66, form.z.mul(0.6).add(fld.w.mul(0.5))), smoothstep(0.1, 0.5, scour)).toVar();
-      const f = fld.x.add(t1.x.sub(0.5).mul(0.085).add(t2.x.sub(0.5).mul(0.02)).mul(afield)).add(k1.x.sub(0.5).mul(0.07).mul(close)).add(scour.mul(0.3)).toVar();
-      const gf = gF.add(g1.mul(0.085).add(g2.mul(0.02)).mul(afield)).add(d1.mul(0.07).mul(close));
-      // (close to, a plate's long edge is a soft step: drawn sharp it is a hairline down the wind)
-      const e = clamp(fwidth(f).mul(1.2), mix(float(0.012), float(0.08), close), 0.2).toVar();
-      const plate = smoothstep(float(0.63).sub(e), float(0.63).add(e), f).toVar();
-      // the edge: where the plate's side climbs, 2.5 cm
-      const edge = plate.mul(plate.oneMinus()).mul(4).div(e.mul(2)).mul(float(1).sub(smoothstep(0.08, 0.2, e)));
-      // a plate's top is polished: the tile's relief lies lower on it
-      const rough = float(1).sub(plate.mul(worn).mul(0.55));
-      // under the plates the pack itself is ridged down the wind, a hand high: the same field, as relief
-      // (the long ridges and the plates' long edges are the wind's own lines: close to, they are half as tall)
-      const lines = mix(float(1), float(0.5), close);
-      grad = gf.mul(edge.mul(worn).mul(0.03)).add(gF.mul(worn.mul(0.5).add(0.5).mul(0.07))).mul(lines).add(g1.mul(rough.mul(H1)).add(g2.mul(rough.mul(H2))).mul(afield));
-      // seen from far the plates are streaks of cleaner snow, no more
-      const afar = smoothstep(0.008, 0.03, pixMin);
-      tone = plate.mul(worn).mul(mix(float(0.1), float(0.17), afar)).sub(worn.mul(0.03));
-      crust = plate.mul(worn).mul(0.8).add(0.2).mul(mix(float(1), float(0.4), afar));
-
-      // Close to: a wind crust, as the cover photograph has it underfoot. The snow is smooth, in low lumps with
-      // no grain. Where the near tile stands highest the crust is broken into lumps a finger or two proud:
-      // rounded, each its own shape (cut from the tile at two sizes and from the island's slow field, which
-      // does not come round again), bright and broken on top, lit on one flank and shaded on the other; more of
-      // them on the slopes that face the wind and round the pine. In the tile's lows a few small hollows the
-      // wind has scoured: the wall it cut is steep, the far side runs out.
-      const pF = k1.x.mul(0.7).add(k2.x.mul(0.1)).add(fld.w.sub(0.5).mul(0.22)).add(k1.w.sub(0.5).mul(0.16)).toVar();
-      const pD = d1.mul(0.7).add(d2.mul(0.1));
-      const pT = float(0.645).sub(pine12.mul(0.07)).sub(form.z.sub(0.5).mul(0.06));
-      const pE = max(fwidth(pF).mul(1.2), 0.06).toVar();
-      const pS = smoothstep(pT.sub(pE), pT.add(pE), pF).toVar();
-      const pRim = pS.mul(pS.oneMinus()).mul(4).div(pE.mul(2));
-      plateN = pS.mul(close).toVar();
-      const hF = k1.x.oneMinus().mul(0.5).add(k2.x.mul(0.3)).add(fld.x.sub(0.5).mul(0.2)).add(k2.w.sub(0.5).mul(0.1)).toVar();
-      const hD = d2.mul(0.3).sub(d1.mul(0.5)).toVar();
-      const lip = smoothstep(-0.2, 0.7, dot(hD.div(max(length(hD), 1e-4)), w));
-      const hE = max(fwidth(hF).mul(1.2), mix(float(0.06), float(0.015), lip)).toVar();
-      const hS = smoothstep(float(0.63).sub(hE), float(0.63).add(hE), hF).mul(pS.oneMinus()).toVar();
-      const cut = hD.mul(hS.mul(hS.oneMinus()).mul(4).div(hE.mul(2)).mul(HH)).toVar();
-      hollowN = hS.mul(close).toVar();
-      const lumps = d1.mul(pS.mul(-0.4).add(1).mul(HK1)).add(d2.mul(pS.mul(7).add(1).mul(HK2)));
-      grad = grad.add(lumps.add(pD.mul(pRim.mul(HP))).sub(cut.mul(min(float(1), float(1.2).div(max(length(cut), 1e-4))))).mul(close));
-    } else {
-      grad = gF.mul(0.12).add(g1.mul(H1).add(g2.mul(H2)).mul(mix(float(1), float(0.2), close)));
-      // Close to: powder. Round pillows from the near tile at two sizes; nothing has an edge.
-      grad = grad.add(d1.mul(HK1).add(d2.mul(HK2)).mul(close));
-    }
-    // Crusted lumps: where the fine relief stands highest its tops are broken crust, a few centimetres proud:
-    // ragged flakes drawn out down the wind, each a bright top with a lit and a shaded edge (the cover
-    // photograph's foreground has them, thickest round the trunk). Cut from the tile's own relief at its two
-    // sizes, so their edges are its edges; how many there are is the island-wide field's and the pine's doing,
-    // so they do not come round again with the tile. Gone before they are smaller than a pixel.
-    const lumpSeen = float(1).sub(smoothstep(0.012, 0.03, pixMin)).mul(near).mul(land).mul(afield).toVar();
-    const capF = t1.x.mul(0.62).add(t2.x.mul(0.38)).toVar();
-    const capG = g1.mul(0.62).add(g2.mul(0.38));
-    const capT = float(A ? 0.75 : 0.6).sub(pine12.mul(A ? 0.11 : 0.13)).sub(fld.w.sub(0.5).mul(0.1)).sub(form.z.sub(0.5).mul(0.06));
-    const capE = clamp(fwidth(capF).mul(1.2), A ? 0.008 : 0.02, 0.2).toVar();
-    const lumpH = smoothstep(capT.sub(capE), capT.add(capE), capF).mul(lumpSeen).toVar();
-    const capRim = lumpH.mul(lumpH.oneMinus()).mul(4).div(capE.mul(2)).mul(float(1).sub(smoothstep(0.08, 0.2, capE)));
-    grad = grad.add(capG.mul(capRim.mul(A ? 0.02 : 0.016)));
-    grad = grad.mul(near);
-    // the drifts are low: their slopes are told a little louder than they are, so the forms read
-    const lean = mix(float(1), float(A ? 2.4 : 2.0), near);
-    const nSnow = normalize(vec3(ng.x.div(ng.y).mul(lean).sub(grad.x), 1, ng.z.div(ng.y).mul(lean).sub(grad.y))).toVar();
-
-    // the snow lying on the lake: thick against the shore, thinning to patches with wind-cut edges; far out
-    // (the fells cut) the lake is white with long bare leads
-    // (the wind draws them out; a slower field with no direction keeps their edges from running ruler-straight)
-    const fray = fld.x.sub(0.5).mul(A ? 0.034 : 0.028).add(fld.w.sub(0.5).mul(0.03)).add(t1.x.sub(0.5).mul(A ? 0.012 : 0.008)).add(t1.w.sub(0.5).mul(0.006)).add(t2.x.sub(0.5).mul(0.003));
-    const lying = texture(S.lying, R.uvM).x.add(fray.mul(near)).sub(0.004).toVar();
-    const patches = smoothstep(0, 0.0025, lying).mul(float(1).sub(exp(max(lying, 0).mul(-1 / 0.0035))));
-    const leads = float(1).sub(smoothstep(0.63, 0.7, form.w.add(t1.w.sub(0.5).mul(0.06))).mul(0.92));
+    // ---- the snow lying on the lake ----
+    const lk = texture(terrain.lakeTex, R.uvM).toVar();
+    // its edges are cut by the wind (the wind's field and tile, long down the wind)
+    const fray = fld.x.sub(0.5).mul(0.016).add(t1.x.sub(0.5).mul(0.008)).add(t2.x.sub(0.5).mul(0.003)).mul(near);
+    const dl = lk.x.add(fray).toVar();
     // the slot: a click's crack and the black ice it opens (nothing on land)
     const click = clickAt(R.uvI).mul(land.oneMinus()).toVar();
-    const cover = mix(mix(leads, patches, near).mul(click.z.oneMinus()), 1, land).toVar();
+    const lakeCover = smoothstep(0.003, 0.008, dl).mul(click.z.oneMinus());
+    // thin snow is grey with the ice under it; packed, it is the land's white
+    const thick = smoothstep(0.004, 0.04, dl);
+    // sastrugi in the packed fields: the wind's tile as relief, ridged down the wind
+    const sas = lk.z.mul(smoothstep(0.012, 0.03, dl)).mul(near);
+    const lakeSlope = g1.mul(0.05).add(g2.mul(0.012)).mul(sas).add(slope.mul(LAKE_GRAIN).mul(grain));
+    const nLake = normalize(vec3(ng.x.div(ng.y).sub(lakeSlope.x), 1, ng.z.div(ng.y).sub(lakeSlope.y)));
+    const albedoLake = mix(float(0.5), float(1.1), thick).mul(t2.w.sub(0.5).mul(0.08).add(1));
 
-    // crests stand brighter, hollows hold shade (the sky they see is less), and the wind's long streaks show as a
-    // grain whatever the light; the fine relief's cavities darken
-    const stand = form.x.sub(0.5).mul(A ? 0.42 : 0.26).add(form.y.sub(0.5).mul(A ? 0.5 : 0.4)).add(form.w.sub(0.5).mul(mix(float(A ? 0.05 : 0.02), float(A ? 0.13 : 0.03), smoothstep(0.006, 0.03, pixMin))).mul(close.mul(-0.6).add(1))).mul(near);
-    // (a crust's crests are scoured brightest: the wind-packed look's own, and what tells it from powder at a distance)
-    const crest = A ? smoothstep(0.56, 0.8, form.x).mul(0.12).mul(near) : float(0);
-    const cavity = t2.x.oneMinus().mul(A ? 0.08 : 0.06).add(t1.x.oneMinus().mul(A ? 0.03 : 0.04)).mul(afield).add(k2.x.oneMinus().mul(0.03).add(k1.x.oneMinus().mul(0.03)).mul(close)).mul(near);
-    // a crust lump's top is the brightest snow there is, and not one white; a hollow holds a little shade
-    // (the photograph's lumps stand some three times the snow round them; which are the brightest is the slow field's doing)
-    const nearTone = smoothstep(0.25, 0.9, plateN).mul(k2.w.mul(0.5).add(0.75)).mul(t2.w.mul(0.5).add(0.75)).mul(k1.w.mul(0.9).add(0.45)).sub(hollowN.mul(0.08));
-    const closeTo = mix(float(0.55), float(1), smoothstep(0.006, 0.03, pixMin));
-    const scoured = scour.mul(t1.w.mul(0.9).add(0.5)).mul(A ? 0.95 : 0.8);
-    const albedo = clamp(float(1.14).add(stand.mul(closeTo).mul(scour.oneMinus())).add(crest).sub(cavity).add(tone.mul(near)).add(scoured).add(lumpH.mul(0.6)).add(nearTone), 0.55, 3.2).toVar();
+    const nSnow = normalize(mix(nLake, nLand, land)).toVar();
+    const cover = mix(lakeCover, 1, land).toVar();
 
-    // glints: facets fixed to the snow, a few pixels each whatever the distance, gone before they could crawl
-    const cell = A ? 0.0042 : 0.0026;
+    // glints: facets fixed to the snow, a few pixels each whatever the distance, most cells empty
+    const cell = 0.0042;
     const lod = log2(max(pixMin.mul(2.3 / cell), 1));
     const l0 = floor(lod);
     const lf = lod.sub(l0);
     const sA = exp2(l0).mul(cell);
-    // (close to, the sparkle gathers where the near tile's slow field says: a few patches of it, not a sowing)
-    const gather = mix(float(1), smoothstep(0.46, 0.7, k1.w.mul(0.6).add(fld.w.mul(0.5))), close);
-    const gone = float(1).sub(smoothstep(0.004, 0.016, pixMin)).mul(near).mul(cover).mul(gather);
+    const gone = float(1).sub(smoothstep(0.004, 0.016, pixMin)).mul(near).mul(cover);
     const facet = (sz: N, salt: number) => {
       const cuv = xz.div(sz);
       const id = floor(cuv);
       const r = cellRand(id, float(salt)).toVar();
-      const tilt = r.xy.sub(0.5).mul(A ? 2.2 : 1.8);
+      const tilt = r.xy.sub(0.5).mul(2.2);
       const at = r.zw.sub(0.5).mul(0.4).add(0.5);
-      const rad = A ? 0.4 : 0.3;
-      const spot = float(1).sub(smoothstep(rad * 0.45, rad, length(cuv.sub(id).sub(at))));
+      // (one cell in six holds a facet)
+      const here = step(0.83, fract(r.x.mul(7.31).add(r.w.mul(3.17))));
+      const spot = float(1).sub(smoothstep(0.18, 0.4, length(cuv.sub(id).sub(at)))).mul(here);
       return { n: normalize(nSnow.add(vec3(tilt.x, 0, tilt.y))).toVar(), k: spot };
     };
     const fa = facet(sA, 1);
     const fb = facet(sA.mul(2), 2);
 
-    // ---- the ice (ice.ts) ----
-    const ice = iceSurface(terrain, iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX: dFdx(xz), dY: dFdy(xz) });
+    // ---- the ice (ice.ts), on the lake only ----
+    const ice = iceSurface(terrain, iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX, dY });
 
-    // ---- the far fells (where the cut squeezes the ground): birch low down, scoured rock on the steep faces ----
-    const farLand = float(1).sub(smoothstep(0.06, 0.4, R.scale)).mul(land).toVar();
-    // Everything here is told by the real ground (its height above the lake, how far off it is, where the DEM's
-    // slope is too steep to hold snow: the raster's snow depth is thin there), never by the slab's own slopes,
-    // which the squeeze makes steep along every ray from the pine.
-    // The fall line of a squeezed fell runs along its ray, so gullies and ribs are streaks in (bearing, height).
-    const bearing = atan(toPine.y, toPine.x);
-    const gully = mx_noise_float(vec2(bearing.mul(230), R.elev.mul(0.0055))).toVar();
-    const rib = mx_noise_float(vec2(bearing.mul(560).add(7.3), R.elev.mul(0.014))).toVar();
-    const patch = mx_noise_float(xz.mul(0.42).add(11.0)).toVar();
-    // the birch: open snow with a few stands for the first few hundred metres (no dark line round the snow
-    // field), woods by a kilometre, thick on the fells' lower slopes, running out up the gullies by about 300 m
-    const reach = float(1).sub(smoothstep(0.014, 0.075, R.scale.mul(exp(patch.mul(1.5).add(form.w.sub(0.5).mul(1.2))))));
-    const treeline = float(1).sub(smoothstep(190, 330, R.elev.add(gully.mul(36)).add(patch.mul(75)).add(form.w.sub(0.5).mul(90))));
-    const lower = smoothstep(18, 110, R.elev).mul(0.5).add(0.5);
-    const wood = reach.mul(treeline).mul(lower).mul(smoothstep(0.4, 2.4, R.shore.add(form.w.sub(0.5).mul(1.6))));
-    // a wood is a tone with a grain, breaking into single stands only at its edges
-    const grain = t2.w.mul(0.55).add(t1.w.mul(0.45)).sub(0.5);
-    const forest = smoothstep(0.42, 0.56, wood.add(grain.mul(0.5)).add(rib.mul(0.08))).mul(0.92);
-    // scoured rock where the real slope is steep: bands and ribs down the fall line, snow lying in the gullies
-    const bare = float(1).sub(smoothstep(0.13, 0.36, R.depth));
-    const rock = smoothstep(0.42, 0.62, bare.add(rib.mul(0.3)).add(gully.mul(0.22))).mul(float(1).sub(forest)).mul(0.85);
-    // From down on the snow field (where he stood) the fells are what his photograph has: a low dark line under
-    // the sky, their snow unlit at that distance. From the orbit, above them, their snow is lit like the field's.
-    const fromBelow = float(1).sub(smoothstep(7, 15, cameraPosition.y)).mul(0.88);
-    const dark = max(max(forest, rock), fromBelow).mul(farLand).toVar();
-    const darkColour = mix(float(0.15).add(grain.mul(0.05)), float(0.3).add(rib.mul(0.06)), rock.mul(float(1).sub(forest))).toVar();
-    // the fells' snow: wind-packed and bright above the trees, shaded in the gullies, a little ribbed
-    const fellSnow = farLand.mul(smoothstep(150, 520, R.elev).mul(0.16).add(gully.mul(0.1)).add(rib.mul(0.05)));
+    let albedo: N = mix(albedoLake, albedoLand, land);
+    let dark: N = float(0);
+    let darkColour: N = float(0.2);
+    if (fells) {
+      // ---- the far fells (where the cut squeezes the ground): birch low down, scoured rock on the steep faces ----
+      const farLand = float(1).sub(smoothstep(0.06, 0.4, R.scale)).mul(land).toVar();
+      // Everything here is told by the real ground (its height above the lake, how far off it is, where the DEM's
+      // slope is too steep to hold snow: the raster's snow depth is thin there), never by the slab's own slopes.
+      const bearing = atan(toPine.y, toPine.x);
+      const gully = mx_noise_float(vec2(bearing.mul(230), R.elev.mul(0.0055))).toVar();
+      const rib = mx_noise_float(vec2(bearing.mul(560).add(7.3), R.elev.mul(0.014))).toVar();
+      const patch = mx_noise_float(xz.mul(0.42).add(11.0)).toVar();
+      const reach = float(1).sub(smoothstep(0.014, 0.075, R.scale.mul(exp(patch.mul(1.5).add(form.w.sub(0.5).mul(1.2))))));
+      const treeline = float(1).sub(smoothstep(190, 330, R.elev.add(gully.mul(36)).add(patch.mul(75)).add(form.w.sub(0.5).mul(90))));
+      const lower = smoothstep(18, 110, R.elev).mul(0.5).add(0.5);
+      const wood = reach.mul(treeline).mul(lower).mul(smoothstep(0.4, 2.4, R.shore.add(form.w.sub(0.5).mul(1.6))));
+      const fgrain = t2.w.mul(0.55).add(t1.w.mul(0.45)).sub(0.5);
+      const forest = smoothstep(0.42, 0.56, wood.add(fgrain.mul(0.5)).add(rib.mul(0.08))).mul(0.92);
+      const bare = float(1).sub(smoothstep(0.13, 0.36, R.depth));
+      const rock = smoothstep(0.42, 0.62, bare.add(rib.mul(0.3)).add(gully.mul(0.22))).mul(float(1).sub(forest)).mul(0.85);
+      // from down on the snow field the fells are a low dark line under the sky; from the orbit their snow is lit
+      const fromBelow = float(1).sub(smoothstep(7, 15, cameraPosition.y)).mul(0.88);
+      dark = max(max(forest, rock), fromBelow).mul(farLand).toVar();
+      darkColour = mix(float(0.15).add(fgrain.mul(0.05)), float(0.3).add(rib.mul(0.06)), rock.mul(float(1).sub(forest))).toVar();
+      albedo = albedo.add(farLand.mul(smoothstep(150, 520, R.elev).mul(0.16).add(gully.mul(0.1)).add(rib.mul(0.05))));
+    }
 
     return {
-      nSnow, albedo: albedo.add(fellSnow), cover, crust: max(crust, plateN.mul(0.8)), ice, view,
+      nSnow, albedo: albedo.toVar(), tint: v3(SNOW_TINT), cover, crust: land.oneMinus().mul(sas).mul(0.6), ice, view,
       facetA: fa.n, facetB: fb.n, glintA: fa.k.mul(lf.oneMinus()).mul(gone).toVar(), glintB: fb.k.mul(lf).mul(gone).toVar(),
       dark, darkColour,
     };
@@ -712,9 +658,9 @@ function plinthMaterial(env: Env, halfW: number, yTop: number): THREE.Material {
   return mat;
 }
 
-export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b'): Ground {
+export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail): Ground {
   const object = new THREE.Group();
-  const top = new THREE.Mesh(terrain.ground, groundMaterial(terrain, env, look));
+  const top = new THREE.Mesh(terrain.ground, groundMaterial(terrain, env, look, detail));
   top.receiveShadow = true;
   top.castShadow = false;
   // The far camera's ground (terrain.ts farGround, farCamera): the same vertices, every second one inside, drawn
@@ -744,6 +690,8 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b'): Groun
       top.geometry = terrain.ground;
       far?.dispose();
       (top.material as THREE.Material).dispose();
+      detail.tex.dispose();
+      detail.lut.dispose();
       (sides.material as THREE.Material).dispose();
       (plinth.material as THREE.Material).dispose();
       plinth.geometry.dispose();

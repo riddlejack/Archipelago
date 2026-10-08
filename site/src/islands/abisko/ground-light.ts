@@ -45,7 +45,10 @@ export const lumOf = (v: number[]) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v
 const pre = (c: THREE.Color) => beforeTone([c.r, c.g, c.b]);
 export const hueOf = (v: number[]) => vec3(v[0] / lumOf(v), v[1] / lumOf(v), v[2] / lumOf(v));
 
-const OPEN = pre(PALETTE.snow);
+// open snow: the cover's middle distance (sRGB 30, 94, 64, measured at 1:1 on 3200.webp, either side of the
+// pine and behind it), not the lamp-lit snow at his feet (env.ts PALETTE.snow, 51, 101, 94), which is bluer
+const lin8 = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+const OPEN = beforeTone([30, 94, 64].map(lin8));
 const SNOW = hueOf(OPEN);
 const BRIGHT = hueOf(pre(PALETTE.snowBright));
 const SHADE = hueOf(pre(PALETTE.snowShade));
@@ -74,6 +77,8 @@ export interface TopSurface {
   /** snow: its normal, its albedo about 1 (cavities and hollows under; crests and crust plates over), its cover 0..1 */
   nSnow: N;
   albedo: N;
+  /** the snow's colour over the light's (a vec3 near 1) */
+  tint: N;
   cover: N;
   /** how glazed the snow is here, 0 matt .. 1 a wind crust */
   crust: N;
@@ -152,11 +157,10 @@ export class TopLight extends THREE.LightingModel {
     const hard = pow(clamp(raw.add(look.wrap).div(1 + look.wrap), 0, 1), look.power).mul(1 / 0.9).mul(E);
     const level = soft.mul(look.soft).add(hard.mul(1 - look.soft)).mul(1 - STAR_SHARE).toVar();
     const rel = level.div(max(E0, 1e-3)).mul(1 / (1 - STAR_SHARE));
-    // (broken crust and the scoured patch at the trunk are the photograph's brightest snow, bluer-white, where
-    // the key reaches them; in the pine's shade they keep the shade's hue)
-    const tint = mix(mix(look.shade, SNOW, smoothstep(look.shadeAt[0], look.shadeAt[1], rel)), BRIGHT, max(smoothstep(1.3, 2.1, rel), smoothstep(1.3, 1.75, s.albedo).mul(smoothstep(0.75, 1.05, rel)).mul(0.8)));
+    // (the snow of his cover is matt: a lit crest is brighter, never whiter or bluer; the white-blue is the lamp's)
+    const tint = mix(look.shade, SNOW, smoothstep(look.shadeAt[0], look.shadeAt[1], rel));
     const snowHue = mix(keyHue, tint, KEEP).toVar();
-    const snow = snowHue.mul(s.albedo).mul(level.mul(SNOW_LUM));
+    const snow = snowHue.mul(s.albedo).mul(s.tint).mul(level.mul(SNOW_LUM));
     const dark = snowHue.mul(s.darkColour).mul(level.mul(SNOW_LUM));
     this.key = E0;
     this.hue = snowHue;
@@ -181,7 +185,7 @@ export class TopLight extends THREE.LightingModel {
     const up = s.nSnow.y.mul(0.5).add(0.5);
     const fill = irradiance.mul(0.3 / Math.PI);
     const star = mix(SKY, this.hue, clamp(this.key, 0, 1)).mul(up.mul(STAR_SHARE * SNOW_LUM));
-    const snow = mix(look.shade.mul(luminance(fill)), fill, 0.4).add(star).mul(s.albedo);
+    const snow = mix(look.shade.mul(luminance(fill)), fill, 0.4).add(star).mul(s.albedo).mul(s.tint);
     const dark = fill.add(star).mul(s.darkColour);
     const ice = s.ice.indirect(fill, env, s.view);
     reflectedLight.indirectDiffuse.addAssign(mix(ice.diffuse, mix(snow, dark, s.dark), s.cover));
