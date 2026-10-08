@@ -1,10 +1,11 @@
 // St Peter's below the dome: the tools basilica.ts and basilica-front.ts are cut with. The basilica's own frame
 // (its axis is not quite the square's), a wall standing on any line on plan with square openings left out and
-// their reveals built (ribbon), how a run of wall is divided into bays, and the repeated masses: the pilaster, the
-// turned column, the draped figure, the small lantern cupola. Sources and what is estimated: basilica.ts.
+// their reveals built (ribbon), how a run of wall is divided into bays, and the repeated pieces: the giant order's
+// pilaster and column with their bases and capitals as turned profiles, a small column, a baluster, the small
+// lantern cupola. Sources and what is estimated: basilica.ts; the figures are in figures.ts.
 
 import { AXIS_BEARING, DOME_AXIS, FLOOR_Y } from './frame';
-import { Mesh, awayFrom, face, lathe, lerp, matBasis, matMul, matRotY, matTranslate, sweepPlan, type Mat4, type P2, type V3 } from './geom';
+import { Mesh, Path2, awayFrom, box, lathe, lerp, matBasis, matMul, matRotY, matTranslate, prism, sweepPlan, type Mat4, type P2, type V3 } from './geom';
 
 const RAD = Math.PI / 180;
 
@@ -144,34 +145,65 @@ export function sheet(pts: V3[], toward: V3): Mesh {
   return m.finish();
 }
 
-/** The giant pilaster as a mass: a plinth and a moulded base, the shaft standing `proj` off the wall, a blocked
- *  capital of the right height that spreads to its abacus. Built with the wall behind x = 0 and its width along z;
- *  the mouldings keep the proportion they have on the 27.48 m order. */
+/** The giant Corinthian order's mouldings, as a mason's template: how far each stands out from the shaft's own
+ *  surface (metres) at each height, for an order `H` high (the mouldings keep the proportion they have on the
+ *  27.48 m order). The base is the Attic one on its plinth (two rounds with a hollow between); the capital is the
+ *  bell with its two rows of leaves and the scrolls' flare under the abacus, as turned rings: no leaf is carved. */
+function orderTemplate(H: number): { base: P2[]; y0: number; y1: number; bell: P2[]; abacus: [number, number]; k: number } {
+  const k = H / 27.48;
+  const base = new Path2(0.27 * k, 0.62 * k).round(0.14 * k, 0.32 * k, 5).round(-0.07 * k, 0.2 * k, 3).to(0.22 * k, 1.14 * k).round(0.1 * k, 0.22 * k, 4).to(0.09 * k, 1.36 * k).by(0, 0.07 * k).quarter(-0.09 * k, 0.14 * k, 'h', 3);
+  const y0 = 1.57 * k, y1 = H - 3.25 * k;
+  // (out from the shaft's surface at its head, up from the astragal's foot)
+  const bell: P2[] = [[0, 0], [0.09, 0.07], [0.09, 0.15], [0.02, 0.2], [0.05, 0.45], [0.16, 0.8], [0.26, 1.0], [0.3, 1.1], [0.25, 1.2], [0.2, 1.3], [0.27, 1.65], [0.4, 1.93], [0.47, 2.07], [0.41, 2.18], [0.42, 2.4], [0.64, 2.72]];
+  return { base: base.pts, y0, y1, bell: bell.map(([o, y]) => [o * k, y1 + y * k] as P2), abacus: [y1 + 2.74 * k, H], k };
+}
+
+/** The giant pilaster: a plinth and its Attic base, the shaft standing `proj` off the wall, the capital's bell and
+ *  the abacus over it. Built with the wall behind x = 0 and its width along z. */
 export function pilaster(w: number, H: number, proj: number): Mesh {
-  const k = H / 27.48, hw = w / 2;
-  const prof: P2[] = [[0.3 * k, 0], [0.3 * k, 0.75 * k], [0.16 * k, 0.95 * k], [0.16 * k, 1.2 * k], [0, 1.5 * k], [0, H - 3.2 * k], [0.07 * k, H - 3.05 * k], [0.07 * k, H - 2.85 * k], [0.3 * k, H - 0.55 * k], [0.38 * k, H - 0.5 * k], [0.38 * k, H]];
+  const t = orderTemplate(H), k = t.k, hw = w / 2;
+  const prof: P2[] = [[0.42 * k, 0], [0.42 * k, 0.62 * k], ...t.base, [0, t.y1], ...t.bell.slice(1)];
   const m = awayFrom(sweepPlan(prof, [[0, -hw], [proj, -hw], [proj, hw], [0, hw]]), [-1, H / 2, 0]);
-  m.add(face([0, H, -hw - 0.38 * k], [proj + 0.38 * k, 0, 0], [0, 0, w + 0.76 * k], [0, 1, 0]));
+  const a = 0.74 * k;
+  m.add(box(0, t.abacus[0], -hw - a, proj + a, H, hw + a, ['x-', 'y+']));
   return m;
 }
 
-/** A turned column: a plinth and torus, the shaft with its entasis (straight for a third, then drawn in to 0.85
- *  of the foot's diameter), an astragal, a plain bell and its abacus. `d` across at the foot, `H` high over all. */
+/** A column of the giant order: the square plinth and the Attic base, the shaft with its entasis (straight for a
+ *  third, then drawn in to 0.86 of the foot's diameter), the astragal, the capital's bell and its abacus, whose
+ *  four sides bow in between its horns. `d` across at the foot, `H` high over all. */
 export function column(d: number, H: number, segments = 20): Mesh {
-  const r = d / 2, k = H / 27.48;
-  const prof: P2[] = [[r * 1.38, 0], [r * 1.38, 0.62 * k], [r * 1.3, 0.66 * k], [r * 1.34, 0.95 * k], [r * 1.22, 1.2 * k], [r * 1.05, 1.36 * k], [r, 1.5 * k]];
-  const y0 = 1.5 * k, y1 = H - 3.2 * k;
-  for (let q = 1; q <= 8; q++) { const t = q / 8; prof.push([r * (1 - 0.15 * Math.pow(Math.max(0, (t - 0.3) / 0.7), 1.8)), lerp(y0, y1, t)]); }
-  prof.push([r * 0.93, y1 + 0.12 * k], [r * 0.93, y1 + 0.3 * k], [r * 0.86, y1 + 0.34 * k], [r * 0.9, y1 + 1.2 * k], [r * 1.08, y1 + 2.2 * k], [r * 1.32, y1 + 2.75 * k], [r * 1.42, y1 + 2.8 * k], [r * 1.42, H]);
-  return lathe(prof, { segments, crease: 40 });
+  const r = d / 2, t = orderTemplate(H), k = t.k, rTop = r * 0.86;
+  const prof: P2[] = t.base.map(([o, y]) => [r + o, y] as P2);
+  for (let q = 0; q <= 8; q++) { const u = q / 8; prof.push([r - (r - rTop) * Math.pow(Math.max(0, (u - 0.33) / 0.67), 1.8), lerp(t.y0, t.y1, u)]); }
+  for (const [o, y] of t.bell.slice(1)) prof.push([rTop + o, y]);
+  const m = lathe(prof, { segments, crease: 40 });
+  const pl = r + 0.42 * k;
+  m.add(box(-pl, 0, -pl, pl, 0.62 * k, pl, ['y-']));
+  // the abacus: a square of half-side a whose sides bow in by b, its horns cut short
+  const a = rTop + 0.52 * k, b = 0.14 * k, horn = rTop + 0.86 * k, poly: P2[] = [];
+  for (let q = 0; q < 40; q++) {
+    const f = (q / 40) * 2 * Math.PI, local = ((f + Math.PI / 4) % (Math.PI / 2)) - Math.PI / 4;
+    const R = Math.min(horn, a / Math.cos(local) - b * Math.cos(2 * local));
+    poly.push([R * Math.cos(f), R * Math.sin(f)]);
+  }
+  m.add(prism(poly, [0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0], t.abacus[0], H, { back: true, crease: 50 }));
+  return m;
 }
 
-/** A standing draped figure as a mass, `h` high: a turned body with shoulders and a head, drawn in front to back. */
-export function figure(h: number): Mesh {
-  const prof: P2[] = [[0.17, 0], [0.18, 0.06], [0.14, 0.45], [0.15, 0.66], [0.17, 0.78], [0.08, 0.83], [0.075, 0.88], [0.07, 0.95], [0.01, 1]];
-  const m = lathe(prof.map(([r, y]) => [r * h, y * h] as P2), { segments: 10, crease: 50 });
-  for (let q = 0; q < m.p.length; q += 3) m.p[q] *= 0.72;
+/** A small column of the order the doors and windows have (the entrances' own columns, a window's frame): a block,
+ *  a round base, a shaft drawn in a little, a cushion and a square abacus. `d` across, `H` high. */
+export function smallColumn(d: number, H: number): Mesh {
+  const r = d / 2;
+  const m = lathe([[r * 1.3, 0.3 * d], [r * 1.3, 0.42 * d], [r * 1.12, 0.55 * d], [r, 0.7 * d], [r, H * 0.4], [r * 0.87, H - 0.95 * d], [r * 0.95, H - 0.9 * d], [r * 0.87, H - 0.82 * d], [r * 1.05, H - 0.5 * d], [r * 1.3, H - 0.28 * d]], { segments: 10, crease: 40 });
+  m.add(box(-r * 1.35, 0, -r * 1.35, r * 1.35, 0.3 * d, r * 1.35, ['y-']));
+  m.add(box(-r * 1.4, H - 0.28 * d, -r * 1.4, r * 1.4, H, r * 1.4));
   return m;
+}
+
+/** A turned baluster one metre high, its foot at y = 0. */
+export function baluster(): Mesh {
+  return lathe([[0.085, 0], [0.085, 0.09], [0.06, 0.13], [0.118, 0.36], [0.05, 0.8], [0.085, 0.91], [0.085, 1]], { segments: 5, crease: 50 });
 }
 
 /** The small lantern cupola that stands on the terrace over each bay of the aisles: its drum, and its lead cap. */

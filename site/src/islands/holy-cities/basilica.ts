@@ -2,7 +2,9 @@
 // giant order all round, the roofs and what stands on them, the base the drum rises from. The façade, the steps and
 // the two corridors are in basilica-front.ts; the tools in basilica-kit.ts. Plain buffers (types.ts), no renderer.
 // Tonight's scope is the masses (the director's ruling): right in plan, height, proportion and silhouette. Nothing
-// here is carved, and every figure not from a source is under ESTIMATED.
+// here is carved, and every figure not from a source is under ESTIMATED. (October 8, second pass: the façade has
+// its own module, facade.ts, built to be seen from the orbit's nearest; the giant order's bases and capitals are
+// turned profiles in basilica-kit.ts; the figures are figures.ts's.)
 //
 // DRAWN FROM WHAT
 //  - The plan: OpenStreetMap's footprint (way 244159210, data/plan.json), set out again as one outline that is its

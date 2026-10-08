@@ -84,13 +84,14 @@
 //  - The roof: two slopes at 15 degrees to a ridge in the middle (Villani p. 108 has the two slopes, not the pitch).
 //  - The eastern gables: that they span the whole pavilion, their pitch (18 degrees) and their plain fronts. DSC_7159
 //    shows a tiled gable behind each eastern pavilion's arms and no more of it; it is probably smaller than drawn.
-//  - The arms of Alexander VII: a blocked shield 5.0 m high, off DSC_7086. A saint: one draped mass, turned.
+//  - The arms of Alexander VII: a blocked shield 5.0 m high, off DSC_7086. The saints are figures.ts's.
 
 import { CORNICE_OUT, ORDER } from '../../pages/photography/holy-cities/_rome-data';
 import { site } from './frame';
 import { OVAL_RIM_Y } from './levels';
 import { Mesh, Path2, box, lathe, matBasis, matMul, matRotY, matScale, matTranslate, polygon, prism, skin, sweepPlan, toPart, type Mat4, type P2, type V3 } from './geom';
 import { ARC, BAY, C, LEVELS, PLINTH_HALF, R, R1, R_BACK, R_FRONT, R_LOW, R_TOP, TH, U_ARMS, U_E1, U_E4, U_END_LINES, U_MID, U_MID_LINES, U_REG, U_SAINTS, supports } from './colonnade-plan';
+import { dealt, figure } from './figures';
 import type { Parts } from './types';
 
 const RAD = Math.PI / 180;
@@ -239,11 +240,10 @@ function baluster(h: number): Mesh {
   return lathe([[0.075, 0], [0.075, h * 0.1], [0.13, h * 0.3], [0.055, h * 0.72], [0.085, h * 0.9], [0.085, h]], { segments: 6, crease: 50 });
 }
 
-/** A saint: a draped figure as one turned mass, flattened front to back, on its block. 3.10 m; faces +x. */
-function saint(): Mesh {
+/** A saint: one of figures.ts's stances at 3.10 m, on its block; faces +x. */
+function saint(stance: number): Mesh {
   const H = ORDER.statue, b = ORDER.statuePlinth;
-  const prof: P2[] = [[0.43, 0], [0.4, 0.16], [0.36, 0.42], [0.39, 0.56], [0.43, 0.7], [0.38, 0.79], [0.14, 0.835], [0.18, 0.89], [0.165, 0.95], [0.001, 1]];
-  const m = lathe(prof.map(([r, y]) => [r, b + y * H] as P2), { segments: 12, crease: 60 }).moved(matScale(0.74, 1, 1));
+  const m = figure(stance).moved(matMul(matTranslate(0, b, 0), matScale(H)));
   m.add(box(-0.42, 0, -0.5, 0.42, b, 0.5, ['y-']));
   return m;
 }
@@ -359,7 +359,10 @@ export function buildColonnade(): Parts {
     fill(runs(postsOut.filter((u) => Math.abs(u) < U_E1 - 0.1), solidsOut, uEnd, faceOut.reg), faceOut.reg - 0.02 - t / 2);
     const ped = box(-EST.pedestalThrough / 2, -0.03, -EST.pedestal / 2, EST.pedestalThrough / 2, balH + 0.03, EST.pedestal / 2, ['y-']);
     parts.push(toPart('colonnade.pedestal', 'travertine', ped, { instances: new Float32Array(peds) }));
-    parts.push(toPart('colonnade.saint', 'travertine', saint(), { instances: new Float32Array(saints) }));
+    // the saints, dealt among the stances so that neighbours differ
+    const each: number[][] = [];
+    for (let k = 0; k < saints.length; k += 16) each.push(saints.slice(k, k + 16));
+    dealt(each).forEach((list, k) => { if (list.length) parts.push(toPart(`colonnade.saint.${k}`, 'travertine', saint(k), { instances: list })); });
     parts.push(toPart('colonnade.baluster', 'travertine', baluster(hBal), { instances: new Float32Array(bals), castShadow: false }));
   }
 
