@@ -26,7 +26,7 @@ import {
 
 export const SAND = {
   /** linear albedo of the lit sand; with the lab's sun and tone curve it lands on the photographs' lit face */
-  albedo: [0.80, 0.37, 0.07] as [number, number, number],
+  albedo: [0.84, 0.395, 0.083] as [number, number, number],
   /** ripples in one tile of ripples.png (the grown tile the worm's sand still reads) */
   wavesPerTile: 26,
   /** ripple spacing in metres: his (DSC_5106 and DSC_5107, 15 to 20 cm crest to crest; the exemplars are scaled to 17),
@@ -208,54 +208,71 @@ function byExample(tex: THREE.Texture, p: any, reachX: any, reachY: any, windTo:
   const E = EXEMPLAR;
   const texel = E.metresPerTexel * scale;
   const L = edge * scale;
-  const pxz = vec2(p.x, p.z);
-  // the triangle grid: the plane skewed so equilateral triangles of edge L are unit cells cut on a diagonal
-  const g = pxz.div(L);
-  const sk = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054));
-  const base = floor(sk);
-  const f = fract(sk);
-  const z = float(1).sub(f.x).sub(f.y);
-  const up = step(0, z); // 1 in the lower triangle of the cell, 0 in the upper (arithmetic, no branch)
-  const w = [mix(z.negate(), z, up), mix(float(1).sub(f.y), f.y, up), mix(float(1).sub(f.x), f.x, up)];
-  const ids = [
-    base.add(mix(vec2(1, 1), vec2(0, 0), up)),
-    base.add(mix(vec2(1, 0), vec2(0, 1), up)),
-    base.add(mix(vec2(0, 1), vec2(1, 0), up)),
-  ];
-  // sharpened weights: most of the ground is one vertex's sand whole, with short blends between
-  const sharp = w.map((x) => pow(x.max(0), 3));
-  const sum = sharp[0].add(sharp[1]).add(sharp[2]).max(1e-6);
-  const wn = sharp.map((x) => x.div(sum));
-  const norm = sqrt(wn[0].mul(wn[0]).add(wn[1].mul(wn[1])).add(wn[2].mul(wn[2]))).max(1e-4);
   const windAngle = Math.atan2(windTo[1], windTo[0]);
   const turn0 = Math.atan2(E.downwind[0][1], E.downwind[0][0]) - windAngle;
   const turn1 = Math.atan2(E.downwind[1][1], E.downwind[1][0]) - windAngle;
   const reach = edge / E.metresPerTexel; // a vertex's reach, texels
   const margin = reach * 1.08 + 12;
-  let slope: any = vec2(0, 0), height: any = float(0), albedo: any = float(0);
-  for (let i = 0; i < 3; i++) {
-    const h = hash4(ids[i].add(seed));
-    const second = step(E.firstShare, h.x); // 0: DSC_5107's patch, 1: DSC_5106's
-    const theta = mix(float(turn0), float(turn1), second).add(h.y.sub(0.5).mul(2 * 0.12)); // and up to 7 degrees either way
-    const c = cos(theta), s = sin(theta);
-    const rot = (v: any) => vec2(c.mul(v.x).sub(s.mul(v.y)), s.mul(v.x).add(c.mul(v.y)));
-    // the vertex in the world, and where its sand comes from in the patch (texels)
-    const vg = vec2(ids[i].x.add(ids[i].y.mul(0.5)), ids[i].y.mul(0.8660254)).mul(L);
-    const centre = vec2(mix(float(margin), float(E.cols - margin), h.z), mix(float(margin), float(E.rows - margin), h.w));
-    const local = rot(pxz.sub(vg)).div(texel).add(centre);
-    const atlas = vec2(E.cols, E.rows * E.patches);
-    const uv = vec2(local.x, local.y.add(second.mul(E.rows))).div(atlas);
-    const gx = rot(vec2(reachX.x, reachX.z)).div(texel).div(atlas);
-    const gy = rot(vec2(reachY.x, reachY.z)).div(texel).div(atlas);
-    const t = tapWhere(tex, uv, gx, gy, counts.mul(wn[i].sub(0.002)), [0.5, 0.5, 0.5, 0.5]);
-    const sp = t.xy.sub(0.5).mul(2 * E.slopeRange);
-    // back to the world: the transpose of the turn
-    const sw = vec2(c.mul(sp.x).add(s.mul(sp.y)), s.negate().mul(sp.x).add(c.mul(sp.y)));
-    slope = slope.add(sw.mul(wn[i]));
-    height = height.add(t.z.sub(0.5).mul(2 * E.heightRange * scale).mul(wn[i]));
-    albedo = albedo.add(t.w.sub(0.5).mul(2 * E.albedoRange).mul(wn[i]));
-  }
-  return { slope: slope.div(norm), height: height.div(norm), albedo: albedo.div(norm) };
+  const atlas = vec2(E.cols, E.rows * E.patches);
+  // All of it is behind one branch: where this size is not seen (most of the island from the orbit) none of the grid,
+  // the turns or the taps is worked out. What it reads is set down before the branch, and it measures nothing in it
+  // (the pixel's reach is handed in), so it is the same on either side of the branch's edge.
+  const out = Fn(() => {
+    const pxz = property('vec2'), rx = property('vec2'), ry = property('vec2'), k = property('float');
+    const slope = property('vec2'), height = property('float'), albedo = property('float');
+    pxz.assign(vec2(p.x, p.z));
+    rx.assign(vec2(reachX.x, reachX.z));
+    ry.assign(vec2(reachY.x, reachY.z));
+    k.assign(counts);
+    slope.assign(vec2(0, 0));
+    height.assign(0);
+    albedo.assign(0);
+    If(k.greaterThan(0), () => {
+      // the triangle grid: the plane skewed so equilateral triangles of edge L are unit cells cut on a diagonal
+      const g = pxz.div(L);
+      const sk = vec2(g.x.sub(g.y.mul(0.57735027)), g.y.mul(1.15470054));
+      const base = floor(sk);
+      const f = fract(sk);
+      const z = float(1).sub(f.x).sub(f.y);
+      const up = step(0, z); // 1 in the lower triangle of the cell, 0 in the upper (arithmetic, no branch)
+      const w = [mix(z.negate(), z, up), mix(float(1).sub(f.y), f.y, up), mix(float(1).sub(f.x), f.x, up)];
+      const ids = [
+        base.add(mix(vec2(1, 1), vec2(0, 0), up)),
+        base.add(mix(vec2(1, 0), vec2(0, 1), up)),
+        base.add(mix(vec2(0, 1), vec2(1, 0), up)),
+      ];
+      // sharpened weights: most of the ground is one vertex's sand whole, with short blends between; a vertex with
+      // under three hundredths of the blend is not read
+      const sharp = w.map((x) => pow(x.max(0), 3));
+      const sum = sharp[0].add(sharp[1]).add(sharp[2]).max(1e-6);
+      const wn = sharp.map((x) => x.div(sum));
+      const norm = sqrt(wn[0].mul(wn[0]).add(wn[1].mul(wn[1])).add(wn[2].mul(wn[2]))).max(1e-4);
+      let sl: any = vec2(0, 0), ht: any = float(0), al: any = float(0);
+      for (let i = 0; i < 3; i++) {
+        const h = hash4(ids[i].add(seed));
+        const second = step(E.firstShare, h.x); // 0: DSC_5107's patch, 1: DSC_5106's
+        const theta = mix(float(turn0), float(turn1), second).add(h.y.sub(0.5).mul(2 * 0.12)); // and up to 7 degrees either way
+        const c = cos(theta), s = sin(theta);
+        const rot = (v: any) => vec2(c.mul(v.x).sub(s.mul(v.y)), s.mul(v.x).add(c.mul(v.y)));
+        // the vertex in the world, and where its sand comes from in the patch (texels)
+        const vg = vec2(ids[i].x.add(ids[i].y.mul(0.5)), ids[i].y.mul(0.8660254)).mul(L);
+        const centre = vec2(mix(float(margin), float(E.cols - margin), h.z), mix(float(margin), float(E.rows - margin), h.w));
+        const local = rot(pxz.sub(vg)).div(texel).add(centre);
+        const uv = vec2(local.x, local.y.add(second.mul(E.rows))).div(atlas);
+        const t = tapWhere(tex, uv, rot(rx).div(texel).div(atlas), rot(ry).div(texel).div(atlas), wn[i].sub(0.03), [0.5, 0.5, 0.5, 0.5]);
+        const sp = t.xy.sub(0.5).mul(2 * E.slopeRange);
+        // back to the world: the transpose of the turn
+        sl = sl.add(vec2(c.mul(sp.x).add(s.mul(sp.y)), s.negate().mul(sp.x).add(c.mul(sp.y))).mul(wn[i]));
+        ht = ht.add(t.z.sub(0.5).mul(2 * E.heightRange * scale).mul(wn[i]));
+        al = al.add(t.w.sub(0.5).mul(2 * E.albedoRange).mul(wn[i]));
+      }
+      slope.assign(sl.div(norm));
+      height.assign(ht.div(norm));
+      albedo.assign(al.div(norm));
+    });
+    return vec4(slope, height, albedo);
+  })();
+  return { slope: out.xy, height: out.z, albedo: out.w };
 }
 
 /** The sand as nodes (colour, world normal, flash), for a ground that is sand in one place and rock in another. */
@@ -314,10 +331,13 @@ export function sandSurface(o: SandOptions) {
   const [l0, l1] = SAND.wavelengths;
   const seen = (lambda: number) => smoothstep(1.3, 3.2, float(lambda).div(footprint));
   const w0 = seen(l0);
-  const w1 = smoothstep(1.8, 3.6, float(l1).div(footprint)).mul(float(1).sub(smoothstep(2.0, 5.0, float(l0).div(footprint)))).mul(0.45).mul(u.forms);
+  const w1 = smoothstep(2.6, 4.6, float(l1).div(footprint)).mul(float(1).sub(smoothstep(2.0, 5.0, float(l0).div(footprint)))).mul(0.45).mul(u.forms);
   const shows = o.shows ?? float(1);
-  const near0 = byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37);
-  const far1 = byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21);
+  // (`?exemplar=0` leaves his sand out, for measuring what it costs)
+  const none = { slope: vec2(0, 0), height: float(0), albedo: float(0) };
+  const useExemplar = q.get('exemplar') !== '0';
+  const near0 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37) : none;
+  const far1 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21) : none;
   const slopeW = near0.slope.mul(w0).add(far1.slope.mul(w1)).mul(u.ripple).mul(rippled);
   // height as a share of a ripple's (for the tone near the lens), and the albedo's log
   const rippleHeight = near0.height.mul(w0).add(far1.height.mul(w1).div(5)).div(SAND.wavelengths[0] / 15).mul(rippled);
@@ -339,7 +359,7 @@ export function sandSurface(o: SandOptions) {
   const facing = dot(N0, wind3);
   const pale = saturate(facing.negate().mul(5)).mul(gentle).mul(0.7).add(saturate(patch.mul(1.8)).mul(0.3));
   const red = saturate(facing.mul(4)).mul(0.75).add(saturate(patch.negate().mul(1.8)).mul(0.25));
-  const hue = mix(vec3(1), vec3(1.07, 1.055, 1.03), pale).mul(mix(vec3(1), vec3(0.96, 0.88, 0.78), red));
+  const hue = mix(vec3(1), vec3(1.07, 1.055, 1.03), pale).mul(mix(vec3(1), vec3(0.99, 0.91, 0.8), red));
   // his sand's own speckle (darker grains are redder: the blue goes first)
   const grain = exp(vec3(0.9, 1.05, 1.35).mul(albedoLog));
 
@@ -351,8 +371,9 @@ export function sandSurface(o: SandOptions) {
   const gustN = gustNoise(noise, along, across, u.time, u.windMs);
   const exposed = saturate(float(1).sub(lee.mul(steep).mul(1.4))).mul(smoothstep(-0.25, 0.1, dot(N, wind3).negate().add(0.12)));
   const nearLens = float(1).sub(smoothstep(0.03, 0.09, footprint));
-  // (the threads' seven taps are read only near the lens: a branch, with everything it reads set down before it and
-  // its width worked out from the pixel's footprint, not fwidth, which may not be taken inside a branch)
+  // (the threads' four taps are read only near the lens and where a patch of them is: two branches, with everything
+  // they read set down before them and the width worked out from the pixel's footprint, not fwidth, which may not be
+  // taken inside a branch)
   const threads = Fn(() => {
     const fp = property('float'), ex = property('float'), al = property('float'), acr = property('float'), g = property('float');
     const out = property('float');
@@ -361,18 +382,22 @@ export function sandSurface(o: SandOptions) {
     If(ex.greaterThan(0.002), () => {
       const gw = smoothstep(-0.3, 0.6, g).mul(0.7).add(0.65); // 0.65 at a lull, 1.35 in a 31 mph gust
       const aa = al.sub(u.time.mul(u.windMs).mul(0.33).mul(gw)); // the grain cloud: a third of the 10 m wind
-      const bb = acr.add(sin(aa.mul(0.5).add(noise.at(acr.mul(0.25), 0.5, 0.17, 0.61).x.mul(8))).mul(0.45))
-        .add(turning(noise.at(aa.mul(0.1), acr.mul(0.3), 0.73, 0.29), u.time.mul(0.12)).mul(2.2));
-      // (a noise of these frequencies changes by about 1.3 a metre across the threads and 0.15 along them)
-      const n1 = turning(noise.at(aa.mul(0.03), bb.mul(0.32), 0.21, 0.83), u.time.mul(0.08)).mul(2.6);
-      const k1 = max(fp.mul(1.7), 0.11);
-      const line1 = exp(n1.div(k1).pow(2).negate()).mul(min(float(1), float(0.16).div(k1)));
-      const n2 = turning(noise.at(aa.mul(0.045), bb.mul(0.7), 0.47, 0.09), u.time.mul(0.1).add(3)).mul(2.6);
-      const k2 = max(fp.mul(3.6), 0.08);
-      const line2 = exp(n2.div(k2).pow(2).negate()).mul(min(float(1), float(0.12).div(k2))).mul(0.6);
+      // the patches the threads run in, first: where there are none, nothing more is read
       const patchy = smoothstep(-0.2, 0.45, noise.at(aa.mul(0.045), acr.mul(0.09), 0.61, 0.43).z.mul(2.6).add(gw.sub(1).mul(0.9)));
-      const grainy = smoothstep(-0.35, 0.6, noise.at(aa.div(fp.mul(1.6).max(0.004)), bb.mul(2), 0.13, 0.57).y.mul(2.6));
-      out.assign(max(line1, line2).mul(patchy).mul(mix(0.6, 1.0, grainy)).mul(0.5).mul(ex));
+      If(patchy.greaterThan(0.002), () => {
+        const bb = acr.add(sin(aa.mul(0.5).add(sin(acr.mul(1.7)).mul(2.1))).mul(0.45))
+          .add(turning(noise.at(aa.mul(0.1), acr.mul(0.3), 0.73, 0.29), u.time.mul(0.12)).mul(2.2));
+        // (a noise of these frequencies changes by about 1.3 a metre across the threads and 0.15 along them)
+        const n1 = turning(noise.at(aa.mul(0.03), bb.mul(0.32), 0.21, 0.83), u.time.mul(0.08)).mul(2.6);
+        const k1 = max(fp.mul(1.7), 0.11);
+        const line1 = exp(n1.div(k1).pow(2).negate()).mul(min(float(1), float(0.16).div(k1)));
+        // (the finer threads and the grains are the same tap's other channels, read at the finer scale's place)
+        const n2 = turning(noise.at(aa.mul(0.045), bb.mul(0.7), 0.47, 0.09), u.time.mul(0.1).add(3));
+        const k2 = max(fp.mul(3.6), 0.08);
+        const line2 = exp(n2.mul(2.6).div(k2).pow(2).negate()).mul(min(float(1), float(0.12).div(k2))).mul(0.6);
+        const grain = fract(sin(dot(vec2(floor(aa.div(fp.mul(1.6).max(0.004))), floor(bb.mul(2))), vec2(12.9898, 78.233))).mul(43758.5453));
+        out.assign(max(line1, line2).mul(patchy).mul(mix(0.6, 1.0, smoothstep(0.25, 0.75, grain))).mul(0.5).mul(ex));
+      });
     });
     return out;
   })();
@@ -401,6 +426,12 @@ export function sandSurface(o: SandOptions) {
     .mul(float(1).sub(smoothstep(0.08, 0.4, footprint))); // only near: from across the slab they would be specks
 
   const sandColour = u.albedo.mul(tone).mul(hue).mul(grain);
+  // A steep face turned from the sun (a slip face, a lee under a brink) looks out at the lit interdune and the next
+  // dune's lit back, and takes far more of their light than a hollow's floor does: its own warm bounce, coming in as
+  // the face turns from the sun, so the shade is a gradient lifted from the brink down, not a dark stroke.
+  const awayFromSun = smoothstep(0.12, -0.25, dot(N0, u.sun));
+  const facesLitSand = smoothstep(0.96, 0.82, N0.y);
+  const slipBounce = sandColour.mul(vec3(0.15, 0.068, 0.013)).mul(awayFromSun.mul(facesLitSand));
   return {
     uniforms: u,
     // a streamer is sand in the air, lit: paler and a little cooler than the packed surface under it (the room's
@@ -408,7 +439,7 @@ export function sandSurface(o: SandOptions) {
     color: mix(mix(sandColour, vec3(0.93, 0.74, 0.47), saturate(streamers.mul(0.55))), u.albedo.mul(1.22), saturate(threads)),
     /** world space, unit */
     normal: n,
-    emissive: vec3(1.0, 0.93, 0.8).mul(flash).mul(u.sparkle).mul(2.2),
+    emissive: vec3(1.0, 0.93, 0.8).mul(flash).mul(u.sparkle).mul(2.2).add(slipBounce),
     roughness: 0.94,
     sheen: 0.3,
     /** metres of his ripples' relief, for the engine's `surface.relief` when it takes one from an island's own ground */
@@ -436,8 +467,12 @@ export function createSandMaterial(o: SandOptions) {
 /** The sand's glancing sheen, linear. */
 export const SHEEN: [number, number, number] = [1.0, 0.72, 0.38];
 
-/** How much of the scene's sky fill the sand takes (the rest of its shade is its own bounce, below). */
-export const SAND_SKY_SHARE = 0.14;
-/** The light a shaded sand face gets from the lit sand round it, as a share of its own colour, linear: warm, so a lee
- * face goes the deep brown of the photographs (86, 48, 16 in DSC_5106), never grey. */
-export const SAND_BOUNCE: [number, number, number] = [0.034, 0.016, 0.005];
+/** How much of the scene's sky fill the sand takes (the rest of its shade is its own bounce, below). It was 0.14, and
+ * with the bounce at a twentieth of today's a face turned from the sun went to 25 12 9 from the orbit: black strokes
+ * along every slip face (the director, October 8, on the Tinfou cut). */
+export const SAND_SKY_SHARE = 0.3;
+/** The light a shaded sand face gets from the lit sand round it (lit sand throws a great deal of light into its own
+ * shadows), as a multiplier of its own colour, linear: the lit sand's colour at about a sixth of its strength, so
+ * the light is warm and the shade goes the deep saturated brown of the photographs (84 49 18 is the darkest tenth of
+ * DSC_5106's sand, 186 131 67 its middle), never grey or black. */
+export const SAND_BOUNCE: [number, number, number] = [0.135, 0.062, 0.012];
