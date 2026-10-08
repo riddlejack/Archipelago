@@ -1,0 +1,209 @@
+// Broken blocks of the limestone: the 2005 rubble (rubble.ts), and the fallen blocks and low rock at the stacks' feet
+// (stacks.ts). Each is a rounded box cut by a few planes (fresh broken faces), roughened, tilted as it fell, its own beds
+// tilted with it, wet and dark below the swash, weed and kelp at the waterline; written into the stacks' buffers and
+// drawn with their material (material.ts).
+import type { IslandContext } from '../../types';
+import { noise3, smooth, type Arrays } from './loft';
+
+const SRGB = (h: number): [number, number, number] => {
+  const c = [(h >> 16) & 255, (h >> 8) & 255, h & 255].map((v) => v / 255);
+  return c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+};
+// his rubble (colours.json): E1's lit face grey-cream, E10's top pale yellow, the shaded faces grey, the wet base dark
+const PAL = { body: SRGB(0xc9bca2), yellow: SRGB(0xd8c29c), grey: SRGB(0xb3ab9b), wet: SRGB(0x5d5c55), weed: SRGB(0x3b3922), kelp: SRGB(0x4a3f1e) };
+
+type Out = Arrays;
+
+export interface Piece {
+  /** centre of the base, world */
+  x: number;
+  z: number;
+  base: number;
+  /** half-sizes along `across`, up, `along` */
+  hw: number;
+  hh: number;
+  hd: number;
+  /** unit horizontal axes: across his view, and along it (away from him) */
+  ax: [number, number];
+  az: [number, number];
+  /** turn about the vertical, radians; tilt of the whole block (radians) about `along`, and of its beds */
+  yaw: number;
+  roll: number;
+  bedTilt: number;
+  cuts: number;
+  round: number;
+  seed: number;
+  /** extra plane cuts as (normal in the block's frame, offset as a share of the half-size along it) */
+  planes?: [number, number, number, number][];
+  yellow?: number;
+}
+
+/** One broken block: a rounded box, cut by planes, roughened, turned and set into the ground. */
+export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, number, number, number, number, number] {
+  const n = Math.max(4, Math.min(14, Math.round(Math.max(p.hw, p.hh, p.hd) * 2 / 0.32)));
+  const verts = new Map<string, number>();
+  const local: number[] = [];
+  const faces: number[] = [];
+  const rnd = (a: number, b = 0): number => {
+    let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(p.seed | 0, 0x9e3779b1);
+    h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  // a cube's six faces as grids, their shared edges welded
+  const key = (i: number, j: number, k: number): string => `${i},${j},${k}`;
+  const vid = (i: number, j: number, k: number): number => {
+    const s = key(i, j, k);
+    let v = verts.get(s);
+    if (v === undefined) {
+      v = local.length / 3;
+      verts.set(s, v);
+      local.push((i / n) * 2 - 1, (j / n) * 2 - 1, (k / n) * 2 - 1);
+    }
+    return v;
+  };
+  const face = (map: (a: number, b: number) => [number, number, number]): void => {
+    for (let a = 0; a < n; a++) {
+      for (let b = 0; b < n; b++) {
+        const v00 = vid(...map(a, b));
+        const v10 = vid(...map(a + 1, b));
+        const v01 = vid(...map(a, b + 1));
+        const v11 = vid(...map(a + 1, b + 1));
+        faces.push(v00, v10, v11, v00, v11, v01);
+      }
+    }
+  };
+  face((a, b) => [n, a, b]);
+  face((a, b) => [0, b, a]);
+  face((a, b) => [b, n, a]);
+  face((a, b) => [a, 0, b]);
+  face((a, b) => [a, b, n]);
+  face((a, b) => [b, a, 0]);
+  // shape it in the block's own frame (x across, y up, z along), sizes in metres
+  const H = [p.hw, p.hh, p.hd];
+  const r = p.round * Math.min(p.hw, p.hh, p.hd);
+  const planes: [number, number, number, number][] = [...(p.planes ?? [])];
+  for (let c = 0; c < p.cuts; c++) {
+    // a broken face across a corner or an edge
+    const nx = (rnd(10, c) - 0.5) * 2;
+    const ny = rnd(11, c) * 1.2 - 0.2;
+    const nz = (rnd(12, c) - 0.5) * 2;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    planes.push([nx / l, ny / l, nz / l, 0.55 + 0.35 * rnd(13, c)]);
+  }
+  const NV = local.length / 3;
+  const P = new Float64Array(NV * 3);
+  for (let v = 0; v < NV; v++) {
+    const q = [local[v * 3] * H[0], local[v * 3 + 1] * H[1], local[v * 3 + 2] * H[2]];
+    // rounded box
+    const inner = q.map((c, i) => Math.max(-(H[i] - r), Math.min(H[i] - r, c)));
+    const d = q.map((c, i) => c - inner[i]);
+    const dl = Math.hypot(d[0], d[1], d[2]) || 1;
+    for (let i = 0; i < 3; i++) q[i] = inner[i] + (d[i] / dl) * r;
+    // the cuts: flat broken faces
+    for (const [nx, ny, nz, off] of planes) {
+      const reach = Math.abs(nx) * H[0] + Math.abs(ny) * H[1] + Math.abs(nz) * H[2];
+      const s = q[0] * nx + q[1] * ny + q[2] * nz - off * reach;
+      if (s > 0) { q[0] -= nx * s; q[1] -= ny * s; q[2] -= nz * s; }
+    }
+    P.set(q, v * 3);
+  }
+  // roughen along the outward direction, more on the broken faces than on the bedding faces
+  const size = Math.min(p.hw, p.hh, p.hd);
+  const cy = Math.cos(p.yaw);
+  const sy = Math.sin(p.yaw);
+  const cr = Math.cos(p.roll);
+  const sr = Math.sin(p.roll);
+  const world = new Float64Array(NV * 3);
+  for (let v = 0; v < NV; v++) {
+    let x = P[v * 3];
+    let y = P[v * 3 + 1];
+    let z = P[v * 3 + 2];
+    const l = Math.hypot(x / H[0], y / H[1], z / H[2]) || 1;
+    const amp = Math.min(0.18, size * 0.12);
+    const k = (noise3(x / 0.7, y / 0.6, z / 0.7, p.seed) - 0.5) * amp + (noise3(x / 0.25, y / 0.22, z / 0.25, p.seed + 1) - 0.5) * amp * 0.35;
+    x += (x / H[0] / l) * k;
+    y += (y / H[1] / l) * k;
+    z += (z / H[2] / l) * k;
+    // tilt about the block's along-axis (z), then turn about the vertical, then into the world's axes
+    const x1 = x * cr - y * sr;
+    const y1 = x * sr + y * cr;
+    const x2 = x1 * cy - z * sy;
+    const z2 = x1 * sy + z * cy;
+    world[v * 3] = p.x + p.ax[0] * x2 + p.az[0] * z2;
+    world[v * 3 + 1] = p.base + p.hh + y1;
+    world[v * 3 + 2] = p.z + p.ax[1] * x2 + p.az[1] * z2;
+  }
+  // normals
+  const nor = new Float64Array(NV * 3);
+  for (let i = 0; i < faces.length; i += 3) {
+    const a = faces[i] * 3;
+    const b = faces[i + 1] * 3;
+    const c = faces[i + 2] * 3;
+    const ux = world[b] - world[a];
+    const uy = world[b + 1] - world[a + 1];
+    const uz = world[b + 2] - world[a + 2];
+    const wx = world[c] - world[a];
+    const wy = world[c + 1] - world[a + 1];
+    const wz = world[c + 2] - world[a + 2];
+    const nx = uy * wz - uz * wy;
+    const ny = uz * wx - ux * wz;
+    const nz = ux * wy - uy * wx;
+    for (const o of [a, b, c]) { nor[o] += nx; nor[o + 1] += ny; nor[o + 2] += nz; }
+  }
+  // the faces were wound outward if this points away from the middle
+  let flip = false;
+  {
+    let dot = 0;
+    for (let v = 0; v < NV; v++) dot += nor[v * 3] * (world[v * 3] - p.x) + nor[v * 3 + 2] * (world[v * 3 + 2] - p.z) + nor[v * 3 + 1] * (world[v * 3 + 1] - (p.base + p.hh));
+    flip = dot < 0;
+  }
+  const base = out.pos.length / 3;
+  const box: [number, number, number, number, number, number] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  const tb = Math.cos(p.bedTilt);
+  const sb = Math.sin(p.bedTilt);
+  for (let v = 0; v < NV; v++) {
+    const x = world[v * 3];
+    const y = world[v * 3 + 1];
+    const z = world[v * 3 + 2];
+    let nx = nor[v * 3];
+    let ny = nor[v * 3 + 1];
+    let nz = nor[v * 3 + 2];
+    const l = (Math.hypot(nx, ny, nz) || 1) * (flip ? -1 : 1);
+    nx /= l; ny /= l; nz /= l;
+    box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.min(box[2], z);
+    box[3] = Math.max(box[3], x); box[4] = Math.max(box[4], y); box[5] = Math.max(box[5], z);
+    // its beds, tilted as it fell
+    const lx = P[v * 3];
+    const ly = P[v * 3 + 1];
+    const bed = (lx * sb + ly * tb) / 0.95 + p.seed * 0.13;
+    // paint: pale yellow-grey, a fresher yellow on broken faces, darker and wet low down, weed at the waterline
+    const fresh = (p.yellow ?? 0.3) * smooth(0.4, 0.7, noise3(x / 1.5, y / 1.5, z / 1.5, p.seed + 5));
+    const c = [0, 1, 2].map((i) => PAL.body[i] + (PAL.yellow[i] - PAL.body[i]) * fresh + (PAL.grey[i] - PAL.body[i]) * 0.4 * (1 - Math.max(0, ny)));
+    const blotch = 0.88 + 0.24 * noise3(x / 2.3, y / 2.3, z / 2.3, p.seed + 6);
+    const swash = 1.4 + 0.8 * noise3(x / 3, 0, z / 3, p.seed + 7);
+    const wet = 1 - smooth(swash - 0.5, swash + 0.3, y);
+    const weed = (1 - smooth(0.2, 0.7 + 0.4 * noise3(x / 1.4, 0, z / 1.4, p.seed + 8), y)) * smooth(0.3, 0.55, noise3(x / 0.9, y / 0.6, z / 0.9, p.seed + 9));
+    const kelp = (1 - smooth(-0.1, 0.45, y)) * smooth(0.55, 0.7, noise3(x / 0.5, y / 2, z / 0.5, p.seed + 10));
+    for (let i = 0; i < 3; i++) {
+      c[i] *= blotch;
+      c[i] += (PAL.wet[i] - c[i]) * wet * 0.6;
+      c[i] += (PAL.weed[i] - c[i]) * weed * 0.85;
+      c[i] += (PAL.kelp[i] - c[i]) * kelp * 0.9;
+    }
+    // the sky a point sees: less low down between the blocks and on faces turned down
+    const ground = ctx.heightAt(x, z);
+    const ao = (0.55 + 0.45 * smooth(-0.2, 1.2, y - ground)) * (0.75 + 0.25 * (0.5 + 0.5 * ny));
+    out.pos.push(x, y, z);
+    out.nor.push(nx, ny, nz);
+    out.tint.push(c[0], c[1], c[2]);
+    out.shade.push(ao, 1, wet, bed);
+    out.mark.push(0.6, 0, Math.max(weed, kelp), 0);
+  }
+  for (let i = 0; i < faces.length; i += 3) {
+    if (flip) out.index.push(base + faces[i], base + faces[i + 2], base + faces[i + 1]);
+    else out.index.push(base + faces[i], base + faces[i + 1], base + faces[i + 2]);
+  }
+  return box;
+}
+
