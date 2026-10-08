@@ -5,7 +5,8 @@
 //   wheel     zooms toward the point under the pointer (a pinch on a trackpad arrives as a wheel with ctrl held):
 //             zooming in scales the orbit about that point, so it stays under the pointer; zooming out carries
 //             the centre home in proportion, reaching it exactly at the opening distance
-//   pinch     two fingers zoom toward the point between them, and pan as they move together
+//   pinch     two fingers, read together once a frame: the point between them pans with the hand and their
+//             spread zooms about it
 //   pan       right-drag, shift-drag, two fingers: the centre travels over the ground with the hand (never a pick)
 //   release   the orbit keeps the hand's speed, capped, and loses it in about half a second
 //   idle      after about 0.6 s without a hand the azimuth begins to turn by itself, easing in over 3 s,
@@ -24,7 +25,7 @@
 // Two drift presets for Jack to choose between, by address (they override the def on any island):
 //   ?orbit=a   elevation 30 degrees, one turn in 150 s (the default)
 //   ?orbit=b   elevation 42 degrees, one turn in 240 s
-import { Box3, Matrix4, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import { Box3, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
 
 const RAD = Math.PI / 180;
 const HALF_PI = Math.PI / 2;
@@ -167,6 +168,8 @@ const _x = new Vector3();
 const _y = new Vector3();
 const _z = new Vector3();
 const _p = new Vector3();
+const _keep = new Vector3();
+const _keepQ = new Quaternion();
 
 export class CameraRig {
   readonly camera: PerspectiveCamera;
@@ -220,10 +223,9 @@ export class CameraRig {
   private pick: { id: number; x: number; y: number; live: boolean } | null = null;
   /** the pointer that pans (right button, or shift held at the press) */
   private panId: number | null = null;
-  /** two fingers: the point between them last time */
-  private mid: { x: number; y: number } | null = null;
+  /** two fingers as last read: the point between them and their spread, CSS px */
+  private pinchFrom: { x: number; y: number; s: number } | null = null;
   private lastMove = 0;
-  private pinch = 0;
   private free: { position: Vector3; target: Vector3; fov: number; roll: number } | null = null;
   private path: Flight | null = null;
   /** the pose a flight has reached */
@@ -449,9 +451,8 @@ export class CameraRig {
     this.pick = null;
     this.pointers.clear();
     this.panId = null;
-    this.mid = null;
+    this.pinchFrom = null;
     this.hover = null;
-    this.pinch = 0;
     this.vAz = this.vEl = 0;
   }
 
@@ -696,6 +697,7 @@ export class CameraRig {
     const was: [number, number, number] = [this.az, this.el, Math.log(this.dist)];
     const pressed = this.pointers.size > 0;
     this.limitsHere();
+    if (this.pointers.size >= 2) this.pinchStep();
     const minEl = this.minEl;
     const maxEl = this.maxEl;
     this.idle += dt;
@@ -828,18 +830,39 @@ export class CameraRig {
       this.aim(this.free.target, this.az);
       if (this.free.roll) cam.rotateZ(this.free.roll * RAD);
     } else {
-      // the orbit's basis from its azimuth and elevation: at 90 degrees the far edge stays at the top
-      const ca = Math.cos(this.az);
-      const sa = Math.sin(this.az);
-      const ce = Math.cos(this.el);
-      const se = Math.sin(this.el);
       CameraRig.at(this.target, this.az, this.el, this.dist, cam.position);
-      _x.set(ca, 0, -sa);
-      _y.set(-se * sa, ce, -se * ca);
-      _z.set(sa * ce, se, ca * ce);
-      cam.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+      this.orient(this.az, this.el);
     }
     cam.updateMatrixWorld();
+  }
+
+  /** The orbit's basis from its azimuth and elevation: at 90 degrees the far edge stays at the top. */
+  private orient(az: number, el: number): void {
+    const ca = Math.cos(az);
+    const sa = Math.sin(az);
+    const ce = Math.cos(el);
+    const se = Math.sin(el);
+    _x.set(ca, 0, -sa);
+    _y.set(-se * sa, ce, -se * ca);
+    _z.set(sa * ce, se, ca * ce);
+    this.camera.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+  }
+
+  /** The world point under a client point in the view the camera is heading for (its targets): the point a
+   *  zoom must scale about to end under the pointer, while the shown view is still catching up. */
+  private pickTarget(x: number, y: number): Vector3 | null {
+    if (!this.pickAt) return null;
+    const cam = this.camera;
+    _keep.copy(cam.position);
+    _keepQ.copy(cam.quaternion);
+    CameraRig.at(this.tTarget, this.tAz, this.tEl, Math.exp(this.tLog), cam.position);
+    this.orient(this.tAz, this.tEl);
+    cam.updateMatrixWorld();
+    const p = this.pickAt(x, y);
+    cam.position.copy(_keep);
+    cam.quaternion.copy(_keepQ);
+    cam.updateMatrixWorld();
+    return p;
   }
 
   /** Listen on the host for the pointer and the wheel. The page never scrolls: the wheel is taken. */
@@ -871,7 +894,7 @@ export class CameraRig {
     this.pointers.clear();
     this.pick = null;
     this.panId = null;
-    this.mid = null;
+    this.pinchFrom = null;
     this.hover = null;
     this.host = null;
   }
@@ -916,9 +939,26 @@ export class CameraRig {
       this.onPointer?.({ type: 'down', x: e.clientX, y: e.clientY });
     } else {
       this.cancelPick(e.clientX, e.clientY);
-      this.pinch = this.spread();
-      this.mid = this.midpoint();
+      this.pinchFrom = this.fingers();
     }
+  }
+
+  /** The first two pointers: the point between them and their spread. */
+  private fingers(): { x: number; y: number; s: number } | null {
+    const p = [...this.pointers.values()];
+    return p.length < 2 ? null : { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, s: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) };
+  }
+
+  /** Two fingers since they were last read: pan by the move of the point between them, then zoom about it by
+   *  the change in their spread (in the view the camera is heading for, so the ground under the point between
+   *  the fingers stays under it). */
+  private pinchStep(): void {
+    const now = this.fingers();
+    const from = this.pinchFrom;
+    this.pinchFrom = now;
+    if (!now || !from) return;
+    if (now.x !== from.x || now.y !== from.y) this.panBy(now.x - from.x, now.y - from.y);
+    if (now.s > 1 && from.s > 1 && now.s !== from.s) this.zoomAt(Math.log(from.s / now.s), now.x, now.y);
   }
 
   private cancelPick(x: number, y: number): void {
@@ -928,15 +968,6 @@ export class CameraRig {
     }
   }
 
-  private spread(): number {
-    const p = [...this.pointers.values()];
-    return p.length < 2 ? 0 : Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-  }
-
-  private midpoint(): { x: number; y: number } | null {
-    const p = [...this.pointers.values()];
-    return p.length < 2 ? null : { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
-  }
 
   private move(e: PointerEvent): void {
     if (this.isLocked) return;
@@ -955,16 +986,8 @@ export class CameraRig {
       this.panBy(dx, dy);
       return;
     }
-    if (this.pointers.size >= 2) {
-      // two fingers: the point between them pans, their spread zooms toward it
-      const m = this.midpoint();
-      if (m && this.mid) this.panBy(m.x - this.mid.x, m.y - this.mid.y);
-      this.mid = m;
-      const s = this.spread();
-      if (this.pinch > 0 && s > 0 && m) this.zoomAt(Math.log(this.pinch / s), m.x, m.y);
-      this.pinch = s;
-      return;
-    }
+    // two fingers are read together once a frame (pinchStep), not one finger's move at a time
+    if (this.pointers.size >= 2) return;
     if (this.pick?.live) {
       // still a click: the orbit holds, and the drag, if it becomes one, starts from here
       if (Math.hypot(e.clientX - this.pick.x, e.clientY - this.pick.y) <= PICK_SLOP) return;
@@ -988,7 +1011,9 @@ export class CameraRig {
 
   private up(e: PointerEvent): void {
     if (!this.pointers.has(e.pointerId)) return;
+    if (this.pointers.size >= 2) this.pinchStep();
     this.pointers.delete(e.pointerId);
+    if (this.pointers.size < 2) this.pinchFrom = null;
     this.touched();
     if (e.pointerId === this.panId) {
       this.panId = null;
@@ -997,8 +1022,6 @@ export class CameraRig {
     if (this.pointers.size > 0) {
       // one finger of a pinch lifted: the other carries on as a drag, without a throw from the pinch
       this.vAz = this.vEl = 0;
-      this.pinch = 0;
-      this.mid = null;
       return;
     }
     // a hand that had stopped before letting go throws nothing
@@ -1028,11 +1051,13 @@ export class CameraRig {
    * distance, so a pan across a cliff is a slope, not a step).
    */
   private panBy(dx: number, dy: number): void {
-    const mpp = (2 * this.dist * Math.tan((this.shownFov * RAD) / 2)) / this.cssHeight();
-    const fwd = mpp / Math.max(Math.sin(this.el), PAN_MIN_SIN);
-    const ca = Math.cos(this.az);
-    const sa = Math.sin(this.az);
-    const r = this.dist * 0.15;
+    // in the view the camera is heading for, like the zoom
+    const d = Math.exp(this.tLog);
+    const mpp = (2 * d * Math.tan((this.shownFov * RAD) / 2)) / this.cssHeight();
+    const fwd = mpp / Math.max(Math.sin(this.tEl), PAN_MIN_SIN);
+    const ca = Math.cos(this.tAz);
+    const sa = Math.sin(this.tAz);
+    const r = d * 0.15;
     const t = this.tTarget;
     const before = this.groundNear(t.x, t.z, r);
     t.x += -dx * mpp * ca - dy * fwd * sa;
@@ -1065,7 +1090,7 @@ export class CameraRig {
     const step = dLog < 0 ? -toward(l1 - this.minLog, -dLog) : dLog > 0 ? toward(this.maxLog - l1, dLog) : 0;
     const l2 = l1 + step;
     if (step < 0 && x !== undefined && y !== undefined) {
-      const p = this.pickAt?.(x, y) ?? null;
+      const p = this.pickTarget(x, y);
       if (p) this.tTarget.sub(p).multiplyScalar(Math.exp(step)).add(p);
     } else if (step > 0 && !this.tTarget.equals(this.home)) {
       const f = Math.min(1, step / Math.max(HOME_MIN_SPAN, Math.log(this.fitted) - l1));

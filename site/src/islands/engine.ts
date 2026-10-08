@@ -283,8 +283,10 @@ async function build(
   measureView();
   const borderHeight = def.borderHeight ?? null;
   const heightAt = (x: number, z: number): number => (heightfield ? heightfield.heightAt(x, z) : borderHeight ? borderHeight(x, z) : 0);
-  // the camera keeps clear of the ground over the slab (the manual, CAMERA)
-  rig.ground = heightAt;
+  // the camera keeps clear of the surface over the slab (the manual, CAMERA): the ground, or the sea's still level
+  // where the bed lies under it; a pan's centre rides the same surface
+  const stillLevel = def.water && q.get('water') !== 'off' ? def.water.level : null;
+  rig.ground = stillLevel === null ? heightAt : (x, z) => Math.max(heightAt(x, z), stillLevel);
   const ctx: IslandContext = {
     def,
     renderer,
@@ -333,6 +335,13 @@ async function build(
     },
     view,
     onView: (fn) => {
+      if (viewHooks.size === 0) {
+        // the first hook is told the view now: the next call is when it has moved from this one
+        told.distance = view.distance;
+        told.centre.copy(view.centre);
+        told.azimuth = view.azimuth;
+        told.elevation = view.elevation;
+      }
       viewHooks.add(fn);
       fn(view);
       return () => viewHooks.delete(fn);
