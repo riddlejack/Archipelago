@@ -308,7 +308,10 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     reset,
     readback: async () => {
       const raw = (await renderer.readRenderTargetPixelsAsync(Pt[cur], 0, 0, nx, ny)) as unknown as Float32Array;
-      const stride = Math.floor(raw.length / ny);
+      // the row pitch as in solver.ts's read: WebGPU pads every row but the last to 256 bytes
+      const tight = 4 * nx;
+      const padded = (Math.ceil((nx * 16) / 256) * 256) / 4;
+      const stride = backend === 'webgl2' || raw.length < padded * (ny - 1) + tight ? tight : padded;
       const out = new Float32Array(4 * nx * ny);
       for (let j = 0; j < ny; j++) {
         const src = (backend === 'webgl2' ? ny - 1 - j : j) * stride;

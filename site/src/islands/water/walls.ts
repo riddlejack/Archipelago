@@ -20,7 +20,7 @@
 // adds the water's own light. Per pixel, with `down` metres of water above it and `up` metres to the bed:
 //   path    how far the line of sight runs in the water before the bed: (up + half the column) / its fall
 //   veil    exp(-absorption * (path + 1.15 column)): the bed behind, by the light that reached it and came out
-//   light   deep * (1 - exp(-absorption * path)) * exp(-absorption * 2.2 down): the column's own light, as an
+//   light   deep * (1 - exp(-absorption * path)) * exp(-absorption * 0.8 down): the column's own light, as an
 //           albedo under the engine's sun and sky, less of it and bluer the deeper the pixel
 // so thin water over a beach is clear and takes red first (the sand shows through, aqua), a deep face is the
 // surface's own blue at the top and navy by about six metres. On that: a clear aqua in the top metre (the
@@ -330,9 +330,9 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec):
       const path: TslNode = up.add(column.mul(0.5)).div(sink);
       const kept: TslNode = exp(absorb.mul(path).negate());
       through = kept.mul(exp(absorb.mul(column.mul(1.15)).negate())).mul(shade);
-      const body: TslNode = deep.mul(F(1).sub(kept)).mul(exp(absorb.mul(down.mul(2.2)).negate()));
+      const body: TslNode = deep.mul(F(1).sub(kept)).mul(exp(absorb.mul(down.mul(0.8)).negate()));
       // the top metre: the light is strongest just under the surface
-      const glow: TslNode = aqua.mul(exp(down.div(-1.1))).mul(F(1).sub(kept.y)).mul(0.65);
+      const glow: TslNode = aqua.mul(exp(down.div(-3.5))).mul(F(1).sub(kept.y)).mul(0.65);
       albedo = body.add(glow).mul(shade);
     }
     // the rim: a line along the top edge, a tenth of a metre or a pixel and a half, whichever is wider

@@ -167,6 +167,7 @@ async function build(
       azimuth: cam.azimuth ?? 0,
       elevation: preset?.elevation ?? cam.elevation ?? 30,
       distance: cam.distance ?? null,
+      zoom: cam.zoom ?? 1,
       minElevation: cam.minElevation ?? 12,
       maxElevation: cam.maxElevation ?? 75,
       minDistance: cam.minDistance ?? null,

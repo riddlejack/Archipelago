@@ -598,6 +598,8 @@ export interface IslandDef {
     azimuth?: number;
     elevation?: number;
     distance?: number;
+    /** Where the orbit starts as a share of the fitted distance (0.8 opens nearer; the limits follow). Ignored when `distance` is given. Default 1. */
+    zoom?: number;
     /** Soft limits. Defaults: elevation 12 to 75 degrees, distance 0.45 to 1.7 of the default. */
     minElevation?: number;
     maxElevation?: number;

@@ -635,7 +635,12 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   const read = async (t: RenderTarget): Promise<Float32Array> => {
     const raw = (await renderer.readRenderTargetPixelsAsync(t, 0, 0, nx, ny)) as unknown as Float32Array;
     if (!(raw instanceof Float32Array)) throw new Error('water: the state texture did not read back as float32');
-    const stride = Math.floor(raw.length / ny);
+    // WebGPU copies rows at a pitch of 256 bytes and does not pad the last one, so the pitch cannot be had by
+    // dividing the length by the rows (it was, and every width that is not a multiple of 16 read back garbage)
+    const tight = 4 * nx;
+    const padded = (Math.ceil((nx * 16) / 256) * 256) / 4;
+    const stride = backend === 'webgl2' || raw.length < padded * (ny - 1) + tight ? tight : padded;
+    if (raw.length < stride * (ny - 1) + tight) throw new Error(`water: the state texture read back ${raw.length} floats for ${nx} x ${ny}`);
     const out = new Float32Array(4 * nx * ny);
     for (let j = 0; j < ny; j++) {
       const src = (backend === 'webgl2' ? ny - 1 - j : j) * stride;

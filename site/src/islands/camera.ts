@@ -51,6 +51,8 @@ export interface RigOptions {
   elevation: number;
   /** Metres; null: fit the box to the window. */
   distance: number | null;
+  /** The start distance as a share of the fitted one (0.8 opens nearer); used when `distance` is null. */
+  zoom: number;
   minElevation: number;
   maxElevation: number;
   /** Metres; null: 0.45 and 1.7 of the fitted distance. */
@@ -191,7 +193,7 @@ export class CameraRig {
     const before = this.fitted;
     this.aspect = aspect;
     const fit = this.fit(aspect);
-    this.fitted = this.o.distance ?? fit.distance;
+    this.fitted = this.o.distance ?? fit.distance * this.o.zoom;
     this.shift = this.o.distance === null ? fit.shift : 0;
     this.lens();
     this.minLog = Math.log(this.o.minDistance ?? this.fitted * 0.45);

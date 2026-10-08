@@ -172,10 +172,11 @@ function surface(ctx: IslandContext): GroundSpec {
 }
 
 // Two cuts of the same coast, by address (the extent is Jack's to choose):
+//   ?cut=near    (default) 520 x 380 m round the stacks of the cover photograph, cells of 0.5 m, the sea edge
+//                about 30 m deep so the sea-side faces are a tall wall of water; the surf is a fifth of the slab.
+//                It opens nearer and lower than the fitted orbit, so the surf is large in the window at once.
 //   ?cut=coast   900 x 600 m: the lookout's headland, the whole beach and five stacks; the sea edge 12 to 18 m deep
-//   ?cut=near    520 x 380 m round the stacks of the cover photograph, cells of 0.5 m, the sea edge about 30 m
-//                deep so the sea-side faces are a tall wall of water; the surf is a quarter of the slab
-const NEAR = typeof location !== 'undefined' && new URLSearchParams(location.search).get('cut') === 'near';
+const NEAR = typeof location === 'undefined' || new URLSearchParams(location.search).get('cut') !== 'coast';
 
 const def: IslandDef = {
   id: 'australia',
@@ -186,6 +187,7 @@ const def: IslandDef = {
   // The drawn seabed falls to about 18 m at the sea edge and the base lies just under it, so the sea-side cut
   // faces are a wall of water over a thin band of sand and rock; the land-side faces stay strata.
   slab: { baseDepth: NEAR ? 36 : 22 },
+  camera: NEAR ? { azimuth: 24, elevation: 25, zoom: 0.88 } : undefined,
   surface,
   // the near cut is 520 x 380 m: 832 x 608 cells of 0.625 m keep them square (and a width that is a multiple of 16:
   // the checks' readback on WebGPU mishandles row padding at other widths; to fix in water/solver.ts)
