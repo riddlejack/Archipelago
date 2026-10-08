@@ -24,6 +24,7 @@ import { createDescent, type Descent, type DescentPhase } from './descent';
 import { createDogs, type Dogs } from './dogs';
 import { createScrub } from './scrub';
 import { createSpindrift } from './spindrift';
+import { createTreeFoot } from './stems';
 import { leanFaces, loadTerrain, type CutDoc, type CutName, type Terrain } from './terrain';
 
 export interface AbiskoOptions {
@@ -319,6 +320,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       // the shore's snowbank over the seam between the land's snow and the lake's ice
       const bank = createBank(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
       const pine = createPine(env);
+      // the snow cone at the pine's foot, its well's rim, and the dry stems through the snow round it and before it
+      const foot = createTreeFoot(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
       const scrub = createScrub(terrain, env);
       const drift = createSpindrift(terrain, env);
       const team = o.dogs === false ? null : createDogs(terrain, env);
@@ -327,10 +330,10 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       cracks = crack;
       const { x: vx, z: vz } = terrain.doc.vantage;
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
-      ctx.world.add(aurora.object, bank.object, pine.object, scrub.object, drift.object);
+      ctx.world.add(aurora.object, bank.object, foot.object, pine.object, scrub.object, drift.object);
       if (team) ctx.world.add(team.object);
 
-      const pieces: object[] = [ground, aurora, bank, pine, scrub, drift, crack, ...(team ? [team] : [])];
+      const pieces: object[] = [ground, aurora, bank, foot, pine, scrub, drift, crack, ...(team ? [team] : [])];
       // the team crosses once on arrival, a few seconds in (never at the still tier, where nothing runs)
       let arrival = team && ctx.governor.tier < 4 ? 2.5 : -1;
       ctx.onDispose(() => {
@@ -403,6 +406,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         light();
         ground.update(dt, t);
         pine.update(dt, t);
+        foot.update(dt, t, ctx.camera.position);
         scrub.update(dt, t);
         drift.update(dt, t);
         crack.update(dt, t);

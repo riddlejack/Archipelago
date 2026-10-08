@@ -146,7 +146,7 @@ const softPos = (x: number, k = 0.015): number => (x > 0 ? (x * x) / (x + k) : 0
 const softMax = (a: number, b: number, k = 0.03): number => b + softPos(a - b, k);
 
 /** the ground mesh's own height at x, z: its triangles as terrain.ts lays them (a, a + n, a + 1 / a + 1, a + n, a + n + 1) */
-function triHeight(t: Terrain): (x: number, z: number) => number {
+export function triHeight(t: Terrain): (x: number, z: number) => number {
   const { n, size, heights } = t;
   const half = size / 2;
   const cell = size / (n - 1);
@@ -625,7 +625,11 @@ export function buildBank(terrain: Terrain): Built {
  * slope (the attribute bankA.xy, nothing at the inner edge; the lake's snow takes the mesh's own normal). The light
  * model it makes (ground-light.ts TopLight) is handed a surface function that calls the ground's and tilts it.
  */
-function topMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail): THREE.Material {
+export function liftedGroundMaterial(
+  terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail,
+  /** more of his lamp here (irradiance, before the turn toward it), where a piece is lit beyond the ground's spill */
+  moreLamp?: () => N,
+): THREE.Material {
   const mat = groundMaterial(terrain, env, look, detail) as THREE.MeshBasicNodeMaterial;
   const make = mat.setupLightingModel.bind(mat) as unknown as () => unknown;
   mat.setupLightingModel = (() => {
@@ -637,7 +641,12 @@ function topMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDe
       const n0 = s.nSnow;
       // (the ground's normal as a slope, the bump's slope added: the normal of the ground plus the bump)
       const nSnow = normalize(n0.div(max(n0.y, 0.05)).sub(vec3(A.x, 0, A.y))).toVar();
-      return { ...s, nSnow };
+      // his lamp comes in low: what it gives a lifted slope goes by that slope's own turn toward it (ground.ts
+      // weighs the spill by the ground's normal; here the same weight is taken again with the lifted one)
+      const turn = (n: N) => clamp(n.dot(s.lampDir).mul(1.1).add(0.02), 0, 1);
+      let lamp = s.lamp.mul(turn(nSnow)).div(max(turn(n0), 0.05));
+      if (moreLamp) lamp = lamp.add(moreLamp().mul(turn(nSnow)));
+      return { ...s, nSnow, lamp };
     };
     return model;
   }) as unknown as typeof mat.setupLightingModel;
@@ -942,7 +951,7 @@ export function createBank(terrain: Terrain, env: Env, look: 'a' | 'b', detail: 
     object.add(m);
     return m;
   };
-  lod('abisko bank top', built.top, built.topFar, topMaterial(terrain, env, look, detail));
+  lod('abisko bank top', built.top, built.topFar, liftedGroundMaterial(terrain, env, look, detail));
   lod('abisko bank face', built.face, built.faceFar, faceMaterial(terrain, env, look, detail));
 
   // its shadow: the coarse set pushed 4 cm inside, drawn into the shadow map only, front faces (it lies under the
