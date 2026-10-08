@@ -4,8 +4,10 @@
 // footprint's edges up to its own eave, a cornice, and a clean roof fitted to the LiDAR: a hip, a gable, or a flat
 // terrace with a parapet, whichever fits with the least error (pipeline/holy_cities_neighbours.py, its docstring the
 // method; the fit's RMS per wing is in context-map.ts and printed by data/build-context.py). Steps between wings and
-// party walls over a lower neighbour are walls of their own; gables rise to the roof's section. The palaces and
-// palazzi carry fronts (neighbours-front.ts). The paragraphs below describe night one's masses: the outlines, the
+// party walls over a lower neighbour are walls of their own; gables rise to the roof's section. Every block with a
+// style record (neighbours-style.ts: the palaces, the palazzi, the Borgo, the Sistine) is built with its own front
+// (neighbours-front.ts: its openings cut through the wall, glass, casements, surrounds, heads, shutters, doors) and its
+// own cornice, and its plaster as photographed goes to occlusion.ts PLASTER. The paragraphs below describe night one's masses: the outlines, the
 // heights where the survey has none (the strip west of along -376), the gardens and the trees still hold.
 //
 // What stands round St Peter's, as quiet plain masses: the Apostolic Palace and the Sistine Chapel to the north, the
@@ -71,19 +73,22 @@
 //  - One height for the whole of the Apostolic Palace's outline: the map draws it as one building. The range by
 //    the corridor is from the frame; the block of Sixtus V (mostly beyond the slab's edge) is taller in fact.
 //  - ROOF: the pitch (30 percent, the usual fall of Roman pan tiles), the ridge no more than 8 m in from a wall.
-//  - CORNICE: 0.45 m out, 0.7 m deep.
+//  - CORNICE: 0.45 m out, 0.7 m deep, for a mass without a style record (a block with one takes its record's).
 //  - The trees' shapes and proportions, and the rule above for kind and height where the map names no species.
 //  - A floor of 4 m and a plinth of 1 m where only the map's `building:levels` is known.
 import { SLAB, site } from './frame';
 import { Mesh, toPart, type V3 } from './geom';
 import { groundY } from './levels';
 import { MAP_GARDENS, MAP_MASSES, MAP_TREES, type MapMass } from './context-map';
-import { KINDS, front } from './neighbours-front';
+import { front, type FrontMeshes } from './neighbours-front';
+import { plasters, styleOf } from './neighbours-style';
+import { PLASTER } from './occlusion';
 import type { Parts } from './types';
 
 /** How far inside the slab's edge the masses are cut, so their cut faces do not lie in the border's plane. */
 const EDGE = 0.02;
 const BOX = { a0: SLAB.a0 + EDGE, a1: SLAB.a1 - EDGE, s0: SLAB.s0 + EDGE, s1: SLAB.s1 - EDGE };
+/** The cornice of a mass without a style record (a palace's or a palazzo's is its record's: neighbours-style.ts). */
 const CORNICE = { out: 0.45, deep: 0.7 };
 /** How far under the paving the walls are carried. */
 const BURY = 1.5;
@@ -154,15 +159,17 @@ function quad(m: Mesh, a: V3, b: V3, c: V3, d: V3, n: V3, u0: number, u1: number
  *  planar on its footprint's edges up to its eave, its cornice, its gables, its parapet where its roof is a terrace,
  *  the steps between wings, the party walls over a lower neighbour, the faces where the slab cuts it, and its roof as
  *  the planar facets fitted to the LiDAR. */
-function mass(b: MapMass, walls: Mesh, roofs: Mesh, terraces: Mesh, fronts: { stone: Mesh; glass: Mesh; windows: number } | null): void {
+function mass(b: MapMass, walls: Mesh, roofs: Mesh, terraces: Mesh, fronts: (FrontMeshes & { windows: number }) | null): void {
   let ground = 0, count = 0;
   for (const ring of b.rings) for (const i of ring) {
     ground += groundY(Math.min(BOX.a1, Math.max(BOX.a0, b.v[i * 2])), Math.min(BOX.s1, Math.max(BOX.s0, b.v[i * 2 + 1])));
     count++;
   }
-  const kind = b.kind === 'palace' || b.kind === 'palazzo' ? KINDS[b.kind] : null;
+  let seed = 0;
+  for (let k = 0; k < b.id.length; k++) seed = (seed * 31 + b.id.charCodeAt(k)) % 1000003;
   b.wings.forEach((w, wi) => {
     const E = w.e ?? ground / count + b.h;
+    const st = styleOf(b.id, w.e);
     // the roof's facets: planes, each y = E + c + ga * along + gs * south
     for (const f of w.f) {
       const flat = f.y[1] === 0 && f.y[2] === 0;
@@ -199,23 +206,41 @@ function mass(b: MapMass, walls: Mesh, roofs: Mesh, terraces: Mesh, fronts: { st
       const top = E + (r.y ?? 0);
       const foot0 = r.b == null ? groundY(a0, s0) - BURY : E + r.b, foot1 = r.b == null ? groundY(a1, s1) - BURY : E + r.b;
       const flatWing = w.r === 'flat';
-      // the wall, up to the cornice's underside
-      const cd = flatWing ? 0.35 : CORNICE.deep, co = flatWing ? 0.12 : CORNICE.out;
-      quad(walls, at(a0, s0, foot0), at(a1, s1, foot1), at(a1, s1, top - cd), at(a0, s0, top - cd), nrm, u0, u1);
-      // the cornice (a coping on a parapet), carried past both ends so the corners close; each run a hair higher than
-      // the last so that two cornices crossing at a corner do not share a plane
+      // the cornice: a block's own (its style record), a plain one, or a coping on a terrace's parapet
+      const cornice = st ? st.cornice : CORNICE;
+      const cd = flatWing ? 0.35 : cornice.deep, co = flatWing ? 0.12 : cornice.out;
+      // the wall, up to the cornice's underside: a block with a style record (neighbours-style.ts) built whole with
+      // its front (its openings cut through it; a party wall over a neighbour's roof takes windows where it stands six
+      // metres or more over it), any other a plain face
+      if (st && fronts && len >= 4) {
+        const foot = groundY((a0 + a1) / 2, (s0 + s1) / 2);
+        fronts.windows += front(st, {
+          a0, s0, a1, s1, na, ns, foot, foot0, foot1, free: top - cd,
+          onRoof: r.b != null, blank: r.k === 'party' && top - cd - (E + (r.b ?? 0)) < 6, street: r.b == null, u0, seed: seed + wi * 97 + ri * 13,
+        }, fronts);
+      } else {
+        quad(walls, at(a0, s0, foot0), at(a1, s1, foot1), at(a1, s1, top - cd), at(a0, s0, top - cd), nrm, u0, u1);
+      }
+      // the cornice, carried past both ends so the corners close; each run a hair higher than the last so that two
+      // cornices crossing at a corner do not share a plane. Under the corona a fascia (the bed moulding and frieze,
+      // drawn as one step) a third as far out; a parapet's coping is one step.
       const lift = ((wi * 31 + ri) % 7) * 0.003;
       const ea = da / len, es = ds / len;
-      const Aa = a0 - ea * co, As = s0 - es * co, Ba = a1 + ea * co, Bs = s1 + es * co;
-      const AO = [Aa + na * co, As + ns * co], BO = [Ba + na * co, Bs + ns * co];
+      const yb = top - cd + lift, yt = top + lift, ym = flatWing ? yb : top - cd * 0.55 + lift;
+      const ledge = (o: number, y0: number, y1: number) => {
+        const Aa = a0 - ea * o, As = s0 - es * o, Ba = a1 + ea * o, Bs = s1 + es * o;
+        const AO = [Aa + na * o, As + ns * o], BO = [Ba + na * o, Bs + ns * o];
+        quad(walls, at(Aa, As, y0), at(Ba, Bs, y0), at(BO[0], BO[1], y0), at(AO[0], AO[1], y0), [0, -1, 0], u0, u1);
+        quad(walls, at(AO[0], AO[1], y0), at(BO[0], BO[1], y0), at(BO[0], BO[1], y1), at(AO[0], AO[1], y1), nrm, u0, u1);
+        quad(walls, at(Aa, As, y0), at(AO[0], AO[1], y0), at(AO[0], AO[1], y1), at(Aa, As, y1), [-along[0], 0, -along[2]], 0, o);
+        quad(walls, at(Ba, Bs, y0), at(BO[0], BO[1], y0), at(BO[0], BO[1], y1), at(Ba, Bs, y1), along, 0, o);
+        return { Aa, As, Ba, Bs, AO, BO };
+      };
+      if (!flatWing) ledge(co * 0.35, yb, ym);
+      const { Aa, As, Ba, Bs, AO, BO } = ledge(co, ym, yt);
       const AI = [Aa - na * 0.5, As - ns * 0.5], BI = [Ba - na * 0.5, Bs - ns * 0.5];
-      const yb = top - cd + lift, yt = top + lift;
-      quad(walls, at(Aa, As, yb), at(Ba, Bs, yb), at(BO[0], BO[1], yb), at(AO[0], AO[1], yb), [0, -1, 0], u0, u1);
-      quad(walls, at(AO[0], AO[1], yb), at(BO[0], BO[1], yb), at(BO[0], BO[1], yt), at(AO[0], AO[1], yt), nrm, u0, u1);
       // its top runs back over the wall's thickness (0.5 m), so a cornice or a coping seen from above is a band
       quad(walls, at(AO[0], AO[1], yt), at(BO[0], BO[1], yt), at(BI[0], BI[1], yt), at(AI[0], AI[1], yt), [0, 1, 0], u0, u1);
-      quad(walls, at(Aa, As, yb), at(AO[0], AO[1], yb), at(AO[0], AO[1], yt), at(Aa, As, yt), [-along[0], 0, -along[2]], 0, co);
-      quad(walls, at(Ba, Bs, yb), at(BO[0], BO[1], yb), at(BO[0], BO[1], yt), at(Ba, Bs, yt), along, 0, co);
       // a terrace's parapet: its inner face, down to the terrace
       if (flatWing) quad(walls, at(AI[0], AI[1], E - 0.05), at(BI[0], BI[1], E - 0.05), at(BI[0], BI[1], yt), at(AI[0], AI[1], yt), [-nrm[0], 0, -nrm[2]], u0, u1);
       // a gable: the wall carried up to the roof's section where it rises over the eave
@@ -227,11 +252,6 @@ function mass(b: MapMass, walls: Mesh, roofs: Mesh, terraces: Mesh, fronts: { st
           quad(walls, at(A[0], A[1], top - 0.05), at(B[0], B[1], top - 0.05), at(B[0], B[1], Math.max(top, yz)), at(A[0], A[1], Math.max(top, ya)), nrm, u0 + ta, u0 + tb);
         }
       }
-      // the front: a palace's or a palazzo's floors and windows; over a lower wing or a neighbour, only above its roof
-      if (!kind || !fronts || len < 4) return;
-      const foot = groundY((a0 + a1) / 2, (s0 + s1) / 2);
-      const blank = r.b == null ? -Infinity : E + r.b + 1.1;
-      fronts.windows += front(kind, { a0, s0, a1, s1, na, ns, foot, free: top - cd, blank }, fronts.stone, fronts.glass);
     });
   });
 }
@@ -297,8 +317,10 @@ const TREES: { name: string; trunk: [number, number][]; crown: [number, number][
 ];
 
 export function buildContext(): Parts {
+  // each mass's plaster as photographed (neighbours-style.ts), for the ground's bake to paint (occlusion.ts)
+  for (const [id, c] of plasters()) PLASTER.set(id, c);
   const walls = new Mesh(), roofs = new Mesh(), terraces = new Mesh(), lawn = new Mesh();
-  const fronts = { stone: new Mesh(), glass: new Mesh(), windows: 0 };
+  const fronts = { wall: walls, stone: new Mesh(), glass: new Mesh(), green: new Mesh(), brown: new Mesh(), windows: 0 };
   for (const b of MAP_MASSES) mass(b, walls, roofs, terraces, fronts);
 
   // the gardens: 5 cm over the paving, each a hair over the last so that two the map overlaps do not lie in one plane
@@ -319,6 +341,8 @@ export function buildContext(): Parts {
     toPart('context.garden', 'garden', lawn, { castShadow: false }),
     toPart('context.front.stone', 'travertine', fronts.stone),
     toPart('context.front.glass', 'opening', fronts.glass, { castShadow: false }),
+    toPart('context.front.shutter.green', 'garden', fronts.green, { castShadow: false }),
+    toPart('context.front.shutter.brown', 'garden', fronts.brown, { castShadow: false }),
   ];
 
   // the trees, each kind one shape set down at every mapped point of that kind, turned by its place
