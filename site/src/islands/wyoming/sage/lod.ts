@@ -53,3 +53,15 @@ export function solve(want: Float32Array, all: Float32Array, count: number, size
   for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (total(mid) <= budget) lo = mid; else hi = mid; }
   return lo;
 }
+
+/** the narrowest a leaf is drawn, device pixels: under it a card is cut into fewer leaves, each this wide (materials.ts) */
+export const FINE_PX = 1.6;
+/**
+ * A thinned plant draws each kept blade larger by sqrt(all / kept) (the leaf material then cuts an enlarged leaf into
+ * leaves and pays for the cutting itself). `scale`: device pixels to a metre of the plant's own frame.
+ * The instance's one number for both: 64 * the enlargement + 8192 * (the narrowest leaf in quarter-millimetres).
+ */
+export function packLod(all: number, kept: number, scale: number): number {
+  const grow = Math.min(126, Math.sqrt(all / (kept * 0.925)));
+  return Math.round(grow * 64) + 8192 * Math.min(1000, Math.round(FINE_PX / (Math.max(scale, 1) * 0.00025)));
+}

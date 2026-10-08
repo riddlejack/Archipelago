@@ -29,8 +29,8 @@ export const PALETTE = {
   sageTip: lin(148, 148, 118),
   /** the crown's body under the outer sprays: older leaves, less silver. Its dark comes from its depth (materials.ts),
    *  not from here: his crowns' darkest fifth (62,60,48) is as warm as their mean, so the body is no greener than the sprays. */
-  innerFoot: lin(118, 111, 84),
-  innerTip: lin(144, 140, 108),
+  innerFoot: lin(116, 114, 90),
+  innerTip: lin(136, 134, 104),
   stalkFoot: lin(150, 142, 112),
   stalkTip: lin(196, 188, 150),
   rabbitFoot: lin(84, 96, 48),

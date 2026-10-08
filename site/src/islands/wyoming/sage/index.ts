@@ -17,7 +17,7 @@ import * as THREE from 'three/webgpu';
 import { CELL, Field, PLACED, P_E, P_HUE, P_N, P_PLANT, P_RADIUS, P_SCALE, P_SLOPE_E, P_SLOPE_N, P_STALKS, P_UP, P_VAL, P_YAW, type Cell, type Look, type Trail } from './field';
 import { MAX_BLADES, MAX_WOOD } from './grow';
 import { buildLibrary, type Library } from './library';
-import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, solve, tierOf, tierSizes } from './lod';
+import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes } from './lod';
 import { leafMaterial, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 
 export type { Look, Trail } from './field';
@@ -377,7 +377,7 @@ export function createSage(o: SageOptions): Sage {
       const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
       d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
       // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
-      d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = Math.sqrt(all[i] / (keep * 0.925)); d[w + 7] = scale;
+      d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = packLod(all[i], keep, s * P[q + P_SCALE]); d[w + 7] = scale;
       d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_STALKS]; d[w + 11] = p.params.height * scale;
       leafTris += leafSizes[tier];
     }

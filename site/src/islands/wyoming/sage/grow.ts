@@ -15,21 +15,24 @@ import { BLADE_FLOATS, DRY_LEAF, FOOT, INNER_LEAF, GRASS_BLADE, GRASS_SEED, RABB
 
 const TAU = Math.PI * 2;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-export const MAX_BLADES = 65536;
+export const MAX_BLADES = 98304;
 export const MAX_WOOD = 2048;
-/** metres between neighbouring sprays on the crown's surface: about 400 to the square metre, as the plant has them */
-const SPACING = 0.05;
+/** metres between neighbouring sprays on the crown's surface: about 600 to the square metre, so the sprays themselves carry the crown */
+const SPACING = 0.041;
+/** a spray's length, metres, before its own half either way (the crown's top is ragged by that) */
+const SPRAY = 0.095;
 /** the share of the outer sprays that have a second, fine-leaved spray a hand's width under them */
-const UNDER_SHARE = 0.12;
+const UNDER_SHARE = 0.2;
 /**
- * The crown's body, under the outer sprays: two layers of open sprays of larger, older leaves, each layer set
- * deeper into its lobe (a fraction of the lobe's least radius, within `least` and `most` metres), its sprays farther
- * apart and its leaves fewer and larger, so the eye that looks between the outer sprays meets leaves, not the ground.
- * len: a leaf's length, metres; wide: half its width over its length.
+ * The crown's body, under the outer sprays: two layers of open sprays in the dark of the crown, each layer set
+ * deeper into its lobe (a fraction of the lobe's least radius, within `least` and `most` metres), so the eye that
+ * looks between the outer sprays meets dark leaves, not the ground. Its leaves are the outer leaves' size, in
+ * fascicles: one triangle is a fan of three leaves from one foot, which the leaf material cuts apart (materials.ts),
+ * so nothing drawn is larger than a leaf. len: a leaf's length, metres; wide: half the FAN's width over its length.
  */
 const BODY = [
-  { frac: 0.2, least: 0.03, most: 0.06, spacing: 0.045, blades: 7, len: 0.04, wide: 0.14 },
-  { frac: 0.4, least: 0.06, most: 0.13, spacing: 0.058, blades: 6, len: 0.055, wide: 0.17 },
+  { frac: 0.2, least: 0.03, most: 0.06, spacing: 0.038, blades: 7, len: 0.029, wide: 0.3 },
+  { frac: 0.4, least: 0.06, most: 0.13, spacing: 0.047, blades: 7, len: 0.031, wide: 0.31 },
 ] as const;
 const PIPE = 2.3;
 /** the body's leaf area as the light meets it, over what its blades measure (the outer sprays' own figure is near three) */
@@ -328,7 +331,7 @@ function growShrub(params: PlantParams): Plant {
     }
   });
   // a crown too large for its sprays to stand 5 cm apart keeps an even share of them, and its leaves are drawn larger by ls
-  const shellMost = rabbit ? 1100 : 1500;
+  const shellMost = rabbit ? 1100 : 2000;
   let shell = 0;
   for (let i = 0; i < I.length; i++) if (I[i] === 0) shell++;
   const ls = clamp(Math.sqrt(shell / shellMost), 1, 1.5);
@@ -466,10 +469,13 @@ function growShrub(params: PlantParams): Plant {
     const j = c2.a[i];
     if (dead1[c1.a[j]] && r() < 0.94) continue;
     const p: V3 = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], nn: V3 = [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]];
-    const lean = rabbit ? 0.35 : 0.6 * (1 - 0.45 * Math.max(0, nn[1]));
+    const lean = rabbit ? 0.35 : 0.46 * (1 - 0.45 * Math.max(0, nn[1]));
     const d = norm([nn[0] * lean + gauss(r) * 0.2, (rabbit ? 1.25 : 1) + Math.min(0, nn[1]) * 0.5 + gauss(r) * 0.08, nn[2] * lean + gauss(r) * 0.2]);
-    const len = (rabbit ? range(r, 0.1, 0.17) : range(r, 0.065, 0.13)) * (0.85 + 0.15 * ls);
-    const b: V3 = [p[0] - d[0] * len * 0.75, Math.max(0.02, p[1] - d[1] * len * 0.75), p[2] - d[2] * len * 0.75];
+    // a sage spray is half as long again as the mean or half as short, from a foot at the one depth: the short ones end
+    // inside the crown and the long ones stand out of it, so the outline is ragged, never a dome
+    const len = (rabbit ? range(r, 0.1, 0.17) : SPRAY * range(r, 0.5, 1.5)) * (0.85 + 0.15 * ls);
+    const sink = rabbit ? len * 0.75 : SPRAY * 0.72 * (0.85 + 0.15 * ls);
+    const b: V3 = [p[0] - d[0] * sink, Math.max(0.02, p[1] - d[1] * sink), p[2] - d[2] * sink];
     sprays.push({ b, d, len, n: nn, inner: I[i], sky: 1, depth: 0, lump: j });
     branches.push({ pts: [...at(node2, j), ...b], ra: R3 * 1.1, rb: R3 * 0.8, dead: false });
   }
@@ -491,7 +497,7 @@ function growShrub(params: PlantParams): Plant {
   // 7. how much sky each spray sees, and how deep it sits along the crown's own normal
   const grid = new Density(W * 0.5 + 0.25, H + 0.35, 0.065);
   for (const s of sprays) {
-    const leafArea = s.len * 0.045 * ls;
+    const leafArea = s.len * 0.043 * ls;
     grid.add(s.b[0] + s.d[0] * s.len * 0.6, s.b[1] + s.d[1] * s.len * 0.6, s.b[2] + s.d[2] * s.len * 0.6, leafArea);
   }
   for (const s of sprays) {
@@ -556,18 +562,18 @@ function growShrub(params: PlantParams): Plant {
     // the leaves: narrow wedges two to three centimetres long and four to six millimetres across the tip, crowded
     // up the shoot (a leaf every four or five millimetres), the lower ones standing out and the upper ones upright
     const lk = Math.sqrt(ls);
-    const nl = clamp(Math.round(s.len / (0.0046 * lk)), 9, 30);
+    const nl = clamp(Math.round(s.len / (0.005 * lk)), 9, 30);
     for (let i = 0; i < nl; i++) {
       const t = 0.08 + 0.92 * ((i + 0.5) / nl), phi = phase + i * 2.39996 + gauss(r) * 0.35;
-      const tilt = Math.max(0.1, (0.95 - 0.66 * t) * (1 + gauss(r) * 0.22));
+      const tilt = Math.max(0.1, (1.05 - 0.72 * t) * (1 + gauss(r) * 0.22));
       const e: V3 = [u[0] * Math.cos(phi) + v[0] * Math.sin(phi), u[1] * Math.cos(phi) + v[1] * Math.sin(phi), u[2] * Math.cos(phi) + v[2] * Math.sin(phi)];
       const ld = norm([s.d[0] * Math.cos(tilt) + e[0] * Math.sin(tilt), s.d[1] * Math.cos(tilt) + e[1] * Math.sin(tilt), s.d[2] * Math.cos(tilt) + e[2] * Math.sin(tilt)]);
-      const L = lk * (0.031 - 0.01 * t) * range(r, 0.7, 1.3);
+      const L = lk * (0.03 - 0.006 * t) * range(r, 0.8, 1.15);
       let side = norm(cross(ld, s.d));
       const roll = gauss(r) * 0.45, c = cross(ld, side);
       side = [side[0] * Math.cos(roll) + c[0] * Math.sin(roll), side[1] * Math.cos(roll) + c[1] * Math.sin(roll), side[2] * Math.cos(roll) + c[2] * Math.sin(roll)];
       const dry = s.depth > 0.35 && r() < 0.12;
-      B.add(at2(t), [ld[0] * L, ld[1] * L, ld[2] * L], L * range(r, 0.09, 0.13), side, s.n, s.sky * (0.72 + 0.28 * t), Math.min(1, s.depth + (1 - t) * 0.12), dry ? DRY_LEAF : SAGE_LEAF, 0.36 + 0.36 * t + sprayTone + gauss(r) * 0.07, g, 1 - t + r() * 0.7);
+      B.add(at2(t), [ld[0] * L, ld[1] * L, ld[2] * L], L * range(r, 0.1, 0.13), side, s.n, s.sky * (0.72 + 0.28 * t), Math.min(1, s.depth + (1 - t) * 0.12), dry ? DRY_LEAF : SAGE_LEAF, 0.36 + 0.36 * t + sprayTone + gauss(r) * 0.07, g, 1 - t + r() * 0.7);
     }
     // a flowering stalk from the spray's tip: a thin pale stem standing out of the crown, small heads close against
     // its upper half. Thin as a grass stem, no two the same height, leaning with the plant and each its own way.

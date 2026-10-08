@@ -22,7 +22,7 @@ import { DRY_LEAF, GRASS_BLADE, GRASS_SEED, INNER_LEAF, RABBIT_FLOWER, RABBIT_LE
 const {
   Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, min, mix,
   modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, texture, textureLoad,
-  transformDirection, uniform, vec2, vec3, vec4,
+  step, transformDirection, uniform, vec2, vec3, vec4,
 } = TSL as any;
 
 export interface SageUniforms {
@@ -51,6 +51,14 @@ export function makeUniforms(): SageUniforms {
   };
 }
 
+/** a sage leaf across its tip, metres, and its length over that: what a card is cut into (leafMaterial) */
+const LEAF_W = 0.006, LEAF_ASPECT = 4;
+/** the share of a fan's width that is leaf (the rest shows what is behind) */
+const FAN_SHARE = 0.76;
+
+/** the crown's body is its dark: the most of the sun that reaches a body leaf, how fast that falls with depth, the least, and the sky's share deep inside */
+const BODY_SUN = 0.6, BODY_DEPTH = 0.85, BODY_FLOOR = 0.4, BODY_SKY = 0.88;
+
 const c3 = (c: readonly [number, number, number]) => vec3(c[0], c[1], c[2]);
 
 /** turn v about +y by the angle whose cosine and sine are c, s (a plant's yaw) */
@@ -77,7 +85,7 @@ const hash1 = (x: any) => fract(sin(x.mul(12.9898)).mul(43758.5453));
 /**
  * Leaves, stalks, flower heads and grass. Geometry attribute `position` = (blade number, corner 0|1|2, 0).
  * Instance attributes: iPos (the plant's foot in the sage's frame, its yaw), iLod (first row, blades kept, how much
- * larger each kept blade is drawn, the plant's scale), iTint (hue -1..1, value -1..1, share of stalks, the plant's height).
+ * larger each kept blade is drawn and the narrowest leaf this view can show (one number: lod.ts packLod), the plant's scale), iTint (hue -1..1, value -1..1, share of stalks, the plant's height).
  */
 export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNodeMaterial {
   // blades are single sheets: both faces are drawn, and both go into a shadow map whichever face an engine draws there
@@ -105,7 +113,15 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
 
   // thinning: blades past the kept count are gone, the last of the kept shrink away, the rest are drawn larger so
   // the crown keeps its cover; a field may also ask for fewer flowering stalks
-  const keep = iLod.y, grow = iLod.z;
+  const keep = iLod.y;
+  // (iLod.z is two numbers, lod.ts packLod: how much larger a kept blade is drawn, and the narrowest leaf the view can show, in the plant's own metres)
+  const fineI = floor(iLod.z.add(0.5).div(8192)), grow0 = iLod.z.sub(fineI.mul(8192)).div(64), fine = fineI.mul(0.00025);
+  // An enlarged leaf is cut into leaves (below), so part of it is open: it is drawn larger again by what the cutting
+  // takes (across only once it is wider than a leaf and a half: 28% open; along as well once longer: half open), and
+  // the crown keeps its cover. What is never cut (stalks, grass, needles, flower heads) is not.
+  const single = clamp(needle.add(is(RABBIT_FLOWER)).add(is(GRASS_SEED)), 0, 1);
+  const open = smoothstep(1.1, 1.3, grow0).mul(0.28).add(smoothstep(1.3, 1.5, grow0).mul(0.26)).mul(float(1).sub(single));
+  const grow = grow0.div(sqrt(float(1).sub(open)));
   // (a stalk's second number is its own random, not a depth)
   const shown = clamp(keep.sub(slot).div(max(keep.mul(0.15), 1)), 0, 1).mul(mix(float(1), select(deep.greaterThan(iTint.z), float(0), float(1)), stalk));
   const depth = deep.mul(float(1).sub(stalk));
@@ -148,7 +164,31 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const vN = transformDirection(n, modelViewMatrix).toVarying('vSageN');
   const vSide = transformDirection(sideW, modelViewMatrix).mul(mix(0.55, 0.3, calm.div(0.65))).toVarying('vSageSide');
   const lie = vec2(across, wide).toVarying('vSageLie');
-  const keel = clamp(lie.x.div(max(lie.y, 1e-4)).mul(3), -1, 1);
+  // No leaf is ever drawn larger than a leaf. A triangle wider or longer than one leaf (the body's fascicles as they
+  // are grown; any blade a thinned plant draws larger) is a card: the pixel shader cuts it into a fan of leaves from
+  // the triangle's point, `fan` across by `rows` along, each a narrow wedge widening to its own tip with the card's
+  // dark showing between. A leaf there is LEAF_W wide, or `fine` (about a pixel and a half) where that is wider.
+  const leafW = max(float(LEAF_W), fine);
+  const fanV = mix(max(floor(t1.w.mul(2).mul(widK).div(leafW).add(0.5)), 1), float(1), single).toVarying('vSageFan');
+  const rowsV = mix(max(floor(len.mul(lenK).div(leafW.mul(LEAF_ASPECT)).add(0.5)), 1), float(1), single).toVarying('vSageRows');
+  const cardV = hash1(slot.mul(0.731).add(iPos.x.mul(3.1)).add(iPos.z)).toVarying('vSageCard');
+  const fan = floor(fanV.add(0.5)), rows = floor(rowsV.add(0.5));
+  const cutA = step(1.5, fan), cutL = step(1.5, rows), cut = max(cutA, cutL);
+  const u01 = clamp(lie.x.div(max(lie.y, 1e-4)).mul(0.5).add(0.5), 0, 0.9999);
+  // rows along the card; a row holds as many leaves as its width has room for, and starts at its own place across
+  // the fan, so no line of leaves runs from the point to the wide end
+  const along0 = min(lie.y.mul(rows), rows.sub(0.001)), row = floor(along0), fb = along0.sub(row);
+  const fanRow = max(floor(fan.mul(row.add(1)).div(rows).add(0.5)), 1);
+  // (and leans its own way, by up to most of a leaf's width from foot to tip: the rows of a card do not comb)
+  const fa0 = u01.mul(fanRow).add(hash1(row.mul(3.7).add(cardV.mul(29.1))).add(hash1(row.mul(9.1).add(cardV.mul(53.9))).sub(0.5).mul(fb).mul(1.7)).mul(cutL)), wedge = floor(fa0), fa = fa0.sub(wedge);
+  const own = hash1(wedge.mul(2.11).add(row.mul(5.3)).add(cardV.mul(91.7)));
+  // a leaf of a row widens from its foot and closes at its tip; leaves differ in width
+  const shape = mix(float(1), min(fb.mul(0.55).add(0.45), float(1).sub(fb).mul(5)), cutL);
+  const widthShare = hash1(own.mul(7.7).add(0.3)).mul(0.7).add(0.65).mul(FAN_SHARE).mul(shape);
+  const inLeaf = step(abs(fa.sub(0.5)), widthShare.mul(0.5));
+  m.opacityNode = mix(float(1), inLeaf, cut);
+  m.alphaTest = 0.5;
+  const keel = mix(clamp(lie.x.div(max(lie.y, 1e-4)).mul(3), -1, 1), fa.sub(0.5).mul(2.2).add(own.sub(0.5).mul(1.6)), cut);
   m.normalNode = normalize(vN.add(vSide.mul(keel)));
 
   const fromFoot = mix(wide, float(1).sub(wide), needle);
@@ -170,10 +210,13 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   // leaves and up off the ground, so the far side of the crown is hardly darker than the near. Measured: a body lit
   // less than this took the crown's darkest fifth to (30,33,19) from the saddle, against his (62,60,48).)
   const body = is(INNER_LEAF);
-  const sunReach = max(float(1).sub(depth.mul(mix(0.65, 0.8, body))).mul(mix(mix(0.48, 0.85, body), 1, near)), mix(0.14, 0.2, body));
-  const skyReach = mix(mix(0.5, 0.92, body), 1, sky).mul(mix(mix(0.74, 0.97, body), 1, near));
-  const warm = mix(vec3(1.05, 1.0, 1.0), vec3(1), smoothstep(0.15, 0.8, sky.mul(near)));
-  m.colorNode = albedo.mul(warm).mul(sunReach).toVarying('vSageColour');
+  const sunReach = mix(
+    max(float(1).sub(depth.mul(0.65)).mul(mix(0.56, 1, near)), 0.36),
+    max(float(1).sub(depth.mul(BODY_DEPTH)).mul(mix(BODY_SUN * 0.82, BODY_SUN, near)), BODY_FLOOR), body);
+  const skyReach = mix(mix(0.6, 1, sky).mul(mix(0.87, 1, near)), mix(BODY_SKY, 0.95, sky).mul(mix(0.9, 1, near)), body);
+  const warm = mix(vec3(1.09, 1.02, 1.06), vec3(1), smoothstep(0.15, 0.8, sky.mul(near)));
+  // (each leaf of a card has its own lightness, as each blade of a spray has)
+  m.colorNode = albedo.mul(warm).mul(sunReach).toVarying('vSageColour').mul(mix(float(1), own.mul(0.36).add(0.82), cut));
   m.aoNode = skyReach.div(sunReach).toVarying('vSageSky');
   return m;
 }
