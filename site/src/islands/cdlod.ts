@@ -576,6 +576,9 @@ export function makePatches(o: {
     box = { x0, z0, x1: Math.min(W / 2, x0 + L.size), z1: Math.min(D / 2, z0 + L.size), y0: L.min[iz * L.cols + ix], y1: L.max[iz * L.cols + ix] };
     return true;
   };
+  /** Whether the node's box meets a loaded detail window (only there may it be finer than baseLevel). */
+  const inWindow = (): boolean =>
+    hf.windows.some((w) => box.x0 < w.rect[2] && box.x1 > w.rect[0] && box.z0 < w.rect[3] && box.z1 > w.rect[1]);
   /** The node's need: its quads' width and its error at its nearest point, each over its limit (split above 1). */
   const need = (l: number, ix: number, iz: number): number => {
     const ex = Math.max(box.x0 - camPos.x, 0, camPos.x - box.x1);
@@ -587,7 +590,10 @@ export function makePatches(o: {
     let err = L.err[iz * L.cols + ix];
     // at the file's level and finer, where a cell is eight pixels or more, the creases the grid cuts across
     if (l <= fileLevel && spacing > px * 8) err = Math.max(err, (L.crease[iz * L.cols + ix] * L.q) / (4 * spacing));
-    return Math.max(L.q / (px * EDGE_PX), err / (px * ERROR_PX));
+    // Finer than the file's level the ground between samples is flat triangles (baseHeight), so quads there buy
+    // nothing but where relief or a detail window has more to draw (or a crease to cut, above)
+    const dense = l > fileLevel || o.reliefScale !== null || inWindow();
+    return Math.max(dense ? L.q / (px * EDGE_PX) : 0, err / (px * ERROR_PX));
   };
   const seen = (): boolean => {
     const m = CULL_MARGIN;
@@ -644,9 +650,6 @@ export function makePatches(o: {
     if (box.z0 <= -D / 2) put(2, c0, c1);
     if (box.x0 <= -W / 2) put(3, r0, r1);
   };
-  /** Whether the node's box meets a loaded detail window (only there may it be finer than baseLevel). */
-  const inWindow = (): boolean =>
-    hf.windows.some((w) => box.x0 < w.rect[2] && box.x1 > w.rect[0] && box.z0 < w.rect[3] && box.z1 > w.rect[1]);
   const visit = (l: number, ix: number, iz: number, k: number): void => {
     if (!nodeBox(l, ix, iz) || !seen()) return;
     const b = need(l, ix, iz);
