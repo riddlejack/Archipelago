@@ -33,7 +33,8 @@
     "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), up to 150 within 4 m of a building (yard; less on a slope, where it is garden)",
     "depth.png": "8-bit, same grid: 0 on land, else 1 + 253 * depth / 125 m",
     "crown-normal.webp, crown-kind.webp": "on their own finer grid (crown_sheets): every surveyed tree stamped as its crown; the crowns' facing (xyz * 0.5 + 0.5), and R beech or spruce, G the tree's own shade, B height / 64 m",
-    "light.png": "8-bit, same grid: when the sun first reaches the surface, value * 150 / 254 minutes after 06:00 CEST on 28 April 2025; 255: not within the span"
+    "light.png": "8-bit, same grid: when the sun first reaches the surface over the bare terrain's horizon (trees and roofs lit, casting no shadow), value * 150 / 254 minutes after 06:00 CEST on 28 April 2025; 255: not within the span",
+    "light-surface.png": "the same, over the surface model's own horizon (trees and roofs shading one another): the earlier raster, ?light=surface"
   },
   "crown_sheets": {
     "cell_m": 0.5,

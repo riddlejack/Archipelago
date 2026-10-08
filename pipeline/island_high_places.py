@@ -586,13 +586,22 @@ def _sweep(h, cell, alt, az, edge=None):
 
 def _arrival(osm, log):
     """The minute after DAWN['from'] at which the sun first reaches each cell of the bowl's surface (trees and
-    roofs included), on the bowl's 4 m grid: the near ridges from the laser survey, the far ones from Copernicus."""
+    roofs included), on the bowl's 4 m grid: the near ridges from the laser survey, the far ones from Copernicus.
+
+    `first`: the horizon is swept over the bare terrain (the survey's terrain model, then Copernicus), and each
+    cell's surface (a crown's top, a roof) is lit once it stands above that terrain's shadow. Trees and roofs cast
+    no shadow here: at a 10 degree sun a crown a little lower than the one east of it would count as unlit, and the
+    forest's own roughness, not the ridges, darkened half the slope behind the town at 07:03, which his photograph
+    has lit. A crown's own facing shades it in the material instead (the crown sheets).
+    `surface` (light-surface.png, `?light=surface`): the earlier sweep, over the surface model itself."""
     np, cv2 = _np()
     from . import terrain
     dtm, x0, y1, cell = load_window("bowl-dtm")
     dsm, _, _, dcell = load_window("bowl-dsm")
     h = dsm - LAKE_LEVEL_M  # 4 m, the surface
     hc = dcell
+    # the bare terrain on the surface's 4 m grid
+    ht = cv2.resize(dtm, (dsm.shape[1], dsm.shape[0]), interpolation=cv2.INTER_AREA) - LAKE_LEVEL_M
     # the far field: Copernicus on a 60 m grid, 26 km east and 16 km either side of the bowl
     grid = terrain.read_dem(terrain.DEFAULT_CACHE / "source" / f"{terrain.cop30_tile_name(*ORIGIN)}.tif")
     g = np.asarray(grid.values, dtype=np.float32).reshape(grid.height, grid.width)
@@ -613,6 +622,7 @@ def _arrival(osm, log):
     ty_top = np.full(cols, (fy1 - y1) / fc - 0.5, np.float32)
     ty_bot = np.full(cols, (fy1 - (y1 - rows * hc)) / fc - 0.5, np.float32)
     first = np.full(h.shape, 255, np.uint8)
+    first_s = np.full(h.shape, 255, np.uint8)
     table = _sun_table()
     for m, alt, az in table:
         if alt <= -0.6:
@@ -622,12 +632,16 @@ def _arrival(osm, log):
         edge = {"east": cv2.remap(Sf, ex[:, None], ey[:, None], cv2.INTER_LINEAR)[:, 0],
                 "top": cv2.remap(Sf, tx[None], ty_top[None], cv2.INTER_LINEAR)[0],
                 "bottom": cv2.remap(Sf, tx[None], ty_bot[None], cv2.INTER_LINEAR)[0]}
-        S = _sweep(h, hc, alt, az, edge)
-        lit = h >= S - 0.6
-        new = lit & (first == 255)
-        first[new] = min(254, int(round(m * 254 / DAWN["minutes"])))
-    log(f"light: sun reaches {(first < 255).mean() * 100:.0f}% of the bowl by {DAWN['minutes']} min after {DAWN['from']}")
-    return {"x0": x0, "y1": y1, "cell": hc, "first": first, "table": table}
+        v = min(254, int(round(m * 254 / DAWN["minutes"])))
+        S = _sweep(ht, hc, alt, az, edge)  # the terrain's shadow
+        new = (h >= S - 0.6) & (first == 255)
+        first[new] = v
+        S = _sweep(h, hc, alt, az, edge)  # the surface's own (the earlier raster)
+        new = (h >= S - 0.6) & (first_s == 255)
+        first_s[new] = v
+    log(f"light: sun reaches {(first < 255).mean() * 100:.0f}% of the bowl by {DAWN['minutes']} min after {DAWN['from']} "
+        f"(over the surface's own horizon {(first_s < 255).mean() * 100:.0f}%)")
+    return {"x0": x0, "y1": y1, "cell": hc, "first": first, "first_surface": first_s, "table": table}
 
 
 def _sample(arr, master_cell, mx0, my1, X, Y, out_cell, nearest=False):
@@ -699,8 +713,11 @@ def bake(only=None, log=print):
             ground = np.minimum(ground, cap).astype(np.float32)
             canopy = np.where(planed, 0, canopy).astype(np.float32)
             log(f"{name}: capped at {cap:.0f} m, {planed.mean() * 100:.1f}% of the slab planed")
-        first = _sample(light["first"].astype(np.float32), light["cell"], light["x0"], light["y1"], X, Y, c["cell"])
-        first = cv2.GaussianBlur(first, (0, 0), max(0.8, 6.0 / c["cell"]))
+        def arrival(a):
+            f = _sample(a.astype(np.float32), light["cell"], light["x0"], light["y1"], X, Y, c["cell"])
+            return cv2.GaussianBlur(f, (0, 0), max(0.8, 6.0 / c["cell"]))
+        first = arrival(light["first"])
+        first_s = arrival(light["first_surface"])
         out = PUBLIC / name
         out.mkdir(parents=True, exist_ok=True)
         crown = _crown_sheet(name, M, trees, log) if name in CROWN_CELL and trees is not None else None
@@ -712,6 +729,7 @@ def bake(only=None, log=print):
         Image.fromarray(np.ascontiguousarray(c8[..., :3]), "RGB").save(out / "cover.png", optimize=True)
         Image.fromarray(np.ascontiguousarray(c8[..., 3])).save(out / "depth.png", optimize=True)
         Image.fromarray(np.clip(np.round(first), 0, 255).astype(np.uint8)).save(out / "light.png", optimize=True)
+        Image.fromarray(np.clip(np.round(first_s), 0, 255).astype(np.uint8)).save(out / "light-surface.png", optimize=True)
         vx, vz = world_of(name, *VANTAGE_XY)
         gx, gz = world_of(name, *ll_to_xy(*VANTAGE_LL))
         cx, cz = world_of(name, *CHURCH_XY)
@@ -733,7 +751,8 @@ def bake(only=None, log=print):
                 "depth.png": "8-bit, same grid: 0 on land, else 1 + 253 * depth / 125 m",
                 "crown-normal.webp, crown-kind.webp": "on their own finer grid (crown_sheets): every surveyed tree stamped as its crown; the crowns' facing (xyz * 0.5 + 0.5), and R beech or spruce, G the tree's own shade, B height / 64 m",
                 **({"cap_m": "the height cap, metres above the lake: ground above it is planed off to it in heights.bin (the max), canopy and crowns are 0 there"} if "cap_m" in c else {}),
-                "light.png": f"8-bit, same grid: when the sun first reaches the surface, value * {DAWN['minutes']} / 254 minutes after {DAWN['from']} CEST on 28 April 2025; 255: not within the span",
+                "light.png": f"8-bit, same grid: when the sun first reaches the surface over the bare terrain's horizon (trees and roofs lit, casting no shadow), value * {DAWN['minutes']} / 254 minutes after {DAWN['from']} CEST on 28 April 2025; 255: not within the span",
+                "light-surface.png": "the same, over the surface model's own horizon (trees and roofs shading one another): the earlier raster, ?light=surface",
             },
             "crown_sheets": crown,
             "sun": {"from": DAWN["from"], "zone": "CEST", "date": "2025-04-28", "step_min": DAWN["step"],

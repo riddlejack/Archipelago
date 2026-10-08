@@ -8,6 +8,8 @@
 // in heights.bin); on any other cut `?cap=<metres above the lake>` planes it at load (`?cap=0` or none: no cap).
 // Under `?cap=` only this island's ground, skirts and heightAt are planed; the engine's own copy of the heights
 // (ctx.heightfield, ctx.heightAt: the camera's lift and the pointer's pick) is not.
+// The light's arrival (light.png): the sun's first minute on each cell's surface over the bare terrain's horizon;
+// `?light=surface` loads the earlier raster, swept over the surface model (trees and roofs shading one another).
 import * as THREE from 'three/webgpu';
 
 export type CutName = 'village' | 'capped' | 'town' | 'bowl' | 'lake';
@@ -65,7 +67,8 @@ export interface Cut {
   /** The forest's crowns, finer than the height grid (pipeline: _crown_sheet): the crowns' facing, and R beech or
    *  spruce, G the tree's own shade, B height / 64 m. Absent on the whole-lake cut. */
   crown?: { normal: THREE.Texture; kind: THREE.Texture };
-  /** R when the sun arrives (v * 150 / 254 minutes after 06:00; 255 never), G canopy height / 64 m */
+  /** R when the sun arrives over the bare terrain's horizon (v * 150 / 254 minutes after 06:00; 255 never; with
+   *  `?light=surface` the surface model's own horizon), G canopy height / 64 m */
   light: THREE.DataTexture;
   depth: Uint8Array;
   heightAt(x: number, z: number): number;
@@ -94,7 +97,7 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
     pixels(`${dir}/canopy.png`),
     pixels(`${dir}/cover.png`),
     pixels(`${dir}/depth.png`),
-    pixels(`${dir}/light.png`),
+    pixels(`${dir}/${q.get('light') === 'surface' ? 'light-surface' : 'light'}.png`),
   ]);
   const sheet = async (file: string) => {
     try {
