@@ -273,7 +273,7 @@ const STONE = { albedo: [0.3, 0.26, 0.215], deep: [0.9, 0.74, 0.55] } as const;
 const LAMP_UNIT = 0.0058;
 /** The title leaves at the page offset where an eye riding the window's middle would be this low (m over the nave's
  *  floor): the range it had when the camera went down with the page. */
-const TITLE_UNTIL = 1.45;
+const TITLE_UNTIL = 1.1; // (1.45 until October 7, 2026: its stretch then stood at the scripted mark, 0.4 to 0.45 of a window; nothing but dark stone is behind it for the 150 px more)
 const LIGHTS = 32;
 // a column's lower parts (as the shader draws them): the plinth's half width and height, the base's radius
 const COLUMN = { plh: 0.47, hpl: 0.72, rbs: 0.43 };
