@@ -18,6 +18,16 @@
 // and ?look=flat (one dark tone on white: silhouettes).
 // ?fronds=0 leaves out the palm fronds at the colonnade's foot and their wind (fronds.ts). ?wind=plain leaves the
 // hour's gusts off the paving (they are drawn there faintly as they cross: wind.ts, materials.ts).
+//
+// THE CAMERA (firstView and the frame hook in build, below). The slab is long and the dome stands 140 m over its far
+// half, so one fixed point to turn about cannot serve both ends of the zoom: about the slab's middle the whole island
+// sits centred in the window but the dome leaves its top as the camera comes in; about the façade's foot the dome
+// holds at the nearest but the slab sits low and runs out of the bottom. So the point the orbit turns about follows
+// the zoom: the slab's middle at the first view's distance and beyond, the façade's foot (night one's centre, the
+// one its nearest views were checked from) at the nearest. The first view's distance is fitted to the window as the
+// engine fits a slab's box (camera.ts), with the dome in the reckoning. The engine has no such centre yet (asked for
+// in CORE-REQUESTS.md, October 8): the hook places the camera after the rig has, on the rig's own azimuth, elevation
+// and distance, and if the engine ever runs its hooks before the rig the orbit simply turns about `camera.target`.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -28,11 +38,12 @@ import {
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   PlaneGeometry,
+  Vector3,
   type Material,
 } from 'three/webgpu';
 import { bearingToWorld, sunPosition } from '../sun';
 import type { IslandContext, IslandDef } from '../types';
-import { AXIS_BEARING, ORIGIN, SLAB, bearing } from './frame';
+import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, ORIGIN, SLAB, bearing } from './frame';
 import { addFronds } from './fronds';
 import { buildIsland } from './index';
 import { groundY } from './levels';
@@ -48,6 +59,59 @@ const DEPTH = SLAB.a1 - SLAB.a0;
 const GROUND = 'square.ground';
 /** The far edge looks west down the axis. */
 const UP_BEARING = (AXIS_BEARING + 180) % 360;
+/** How far the slab's flat base lies below the paving at the obelisk's foot. */
+const BASE = 26;
+const RAD = Math.PI / 180;
+
+/** The orbit: where it starts (from over the square's mouth, north of the axis, looking up it at the façade and the
+ *  dome), the nearest it comes (what the masses hold at: ISLANDS.md section 9), and the point it turns about there. */
+const ORBIT = { azimuth: 46, elevation: 21, fov: 32, nearest: 470, focus: [0, 18, -25] as [number, number, number] };
+/** `camera.target`: where the orbit turns about if the frame hook's centre is ever not applied (between the two). */
+const TARGET: [number, number, number] = [0, 8, 0];
+
+/** The first view for a window of this shape (width over height): the distance at which the whole island, the
+ *  slab with its plinth and the dome over it, stays inside the window through a turn at the starting elevation, and
+ *  the height of the point on the slab's middle to turn about so that the first view is centred top to bottom. */
+function firstView(aspect: number): { distance: number; y: number } {
+  const hw = WIDTH / 2 + WIDTH * 0.022, hd = DEPTH / 2 + WIDTH * 0.022, zDome = DOME_ALONG - (SLAB.a0 + SLAB.a1) / 2;
+  // the plinth's corners and the corners of what stands at the slab's edge; the cross, and the dome's shoulder
+  const pts: number[][] = [[0, FLOOR_Y + 132.75, zDome]];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push([sx * hw, -(BASE + WIDTH * 0.012), sz * hd], [sx * hw, 25, sz * hd]);
+  for (let k = 0; k < 8; k++) pts.push([30 * Math.cos(k * 0.7854), FLOOR_Y + 72, zDome + 30 * Math.sin(k * 0.7854)]);
+  const t = Math.tan((ORBIT.fov * RAD) / 2), ce = Math.cos(ORBIT.elevation * RAD), se = Math.sin(ORBIT.elevation * RAD);
+  /** How far the island reaches in the frame from azimuth a: to the side, down and up, the window's edges at 1. */
+  const reach = (a: number, d: number, y: number): [number, number, number] => {
+    const s = Math.sin(a * RAD), c = Math.cos(a * RAD);
+    let side = 0, lo = Infinity, hi = -Infinity;
+    for (const [px, py, pz] of pts) {
+      const along = px * s + pz * c, depth = d - along * ce - (py - y) * se;
+      const v = ((py - y) * ce - along * se) / depth / t;
+      side = Math.max(side, Math.abs(px * c - pz * s) / depth / t / aspect);
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    return [side, lo, hi];
+  };
+  let near = 420, far = 20000, y = 0;
+  for (let i = 0; i < 26; i++) {
+    const d = (near + far) / 2;
+    let a = -300, b = 300;
+    for (let j = 0; j < 20; j++) {
+      y = (a + b) / 2;
+      const r = reach(ORBIT.azimuth, d, y);
+      if (r[1] + r[2] > 0) a = y;
+      else b = y;
+    }
+    let inside = true;
+    for (let k = 0; k < 24 && inside; k++) {
+      const r = reach(ORBIT.azimuth + 15 * k, d, y);
+      inside = r[0] <= 0.94 && -r[1] <= 0.93 && r[2] <= 0.93;
+    }
+    if (inside) far = d;
+    else near = d;
+  }
+  return { distance: far, y };
+}
 
 export type Hour = 'evening' | 'morning' | 'noon';
 export const HOURS: Record<Hour, { utc: string }> = {
@@ -165,6 +229,9 @@ export function holyCities(search = ''): IslandDef {
     return built;
   };
 
+  // the first view for this window (the engine keeps an island's own distance when the window changes shape)
+  const first = firstView(typeof window === 'undefined' ? 5 / 3 : window.innerWidth / Math.max(1, window.innerHeight));
+
   const light: IslandDef['light'] =
     hour === 'evening'
       ? { exposure: 1.2, fill: { sky: 0x36436c, ground: 0x241c16, intensity: 1.3 } }
@@ -179,11 +246,23 @@ export function holyCities(search = ''): IslandDef {
     // noon is the real sun; the other two hours drive the key themselves in build()
     ...(hour === 'noon' ? { sun: { utc: HOURS.noon.utc } } : {}),
     light,
-    // the far plane is long so that a check can look straight down from 20 km through a 1 degree lens (a plan)
-    // the first view looks up the square from its mouth to the façade and the dome; the orbit keeps to the distances
-    // at which the masses hold (the dome alone is modelled to be seen close)
-    camera: { azimuth: 38, elevation: 19, distance: 680, minDistance: 470, maxDistance: 1100, minElevation: 11, maxElevation: 72, target: [0, 18, -25], driftPeriod: 170, far: 30000 },
-    slab: { baseDepth: 26, headroom: 150 },
+    // the first view fills the window with the whole island and the orbit keeps to the distances at which the masses
+    // hold (the dome alone is modelled to be seen close); the far plane is long so that a check can look straight
+    // down from 20 km through a 1 degree lens (a plan)
+    camera: {
+      fov: ORBIT.fov,
+      azimuth: ORBIT.azimuth,
+      elevation: ORBIT.elevation,
+      distance: first.distance,
+      minDistance: ORBIT.nearest,
+      maxDistance: Math.max(1100, first.distance * 1.45),
+      minElevation: 11,
+      maxElevation: 72,
+      target: TARGET,
+      driftPeriod: 170,
+      far: 30000,
+    },
+    slab: { baseDepth: BASE, headroom: 150 },
     ground: () => {
       // the square's own ground (square.ts: the whole slab, at levels.ts's heights); a level plane stands in when
       // the square is left out by ?only=
@@ -217,6 +296,19 @@ export function holyCities(search = ''): IslandDef {
       }
       ctx.world.add(group);
       (globalThis as unknown as { __holyCities?: HolyCitiesStats }).__holyCities = stats;
+      // the point the orbit turns about follows the zoom (THE CAMERA, at the head of this file): the rig has placed
+      // the camera for this frame; it is placed again here on the same azimuth, elevation and distance
+      const wide = new Vector3(0, first.y, 0), close = new Vector3(...ORBIT.focus), centre = new Vector3();
+      ctx.onFrame(() => {
+        const v = ctx.rig.view();
+        if (v.free) return;
+        const k = Math.min(1, Math.max(0, (first.distance - v.dist) / Math.max(1, first.distance - ORBIT.nearest)));
+        centre.lerpVectors(wide, close, k * k * (3 - 2 * k));
+        const ce = Math.cos(v.el * RAD);
+        ctx.camera.position.set(centre.x + v.dist * Math.sin(v.az * RAD) * ce, centre.y + v.dist * Math.sin(v.el * RAD), centre.z + v.dist * Math.cos(v.az * RAD) * ce);
+        ctx.camera.lookAt(centre);
+        ctx.camera.updateMatrixWorld();
+      });
       // the wind's clock (wind.ts): the stones' gusts and the fronds read it
       ctx.onFrame((_dt, t) => {
         windTime.value = t;
