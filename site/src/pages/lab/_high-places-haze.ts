@@ -1203,7 +1203,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     // the thin bank has settled into the backdrop by a little above the gap's foot (anchored to the page)
     settle: [H * (1 - a) + gapH - SETTLE_END * H, SETTLE_SPAN * H, 1],
     // where its ground ends (a room that gives the next part its own ground), the haze goes above the foot
-    foot: options.fadeBottom ? [groundTop + hazeH - window.scrollY, Math.max(1, vhOpt(options.fadeBottom))] : [1e7, 1],
+    foot: options.fadeBottom ? [groundTop + hazeH - (window.scrollY + lead), Math.max(1, vhOpt(options.fadeBottom))] : [1e7, 1],
     head: [-1e7, 1],
     glow: 0.8,
   });
@@ -1437,6 +1437,32 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     options.onActive?.(v);
   };
   const riseNow = (a: number) => (pinClock !== null ? pinClock * riseAt(a) : riseClock);
+  /** The picture's lead on the scroll position script reads (see frame): frames of travel (?hazelead=, 0: none),
+   *  at the screen's own period (the shortest gap between frames lately: a late frame is shown no later than a
+   *  prompt one's successor), and never more than LEAD_MAX px: a frame's travel at 2,900 px/s on a 120 Hz screen.
+   *  Faster than that the picture is behind by the rest, as it always was, and a page stopped dead from any pace
+   *  finds the picture no more than LEAD_MAX px ahead, for LEAD_SPAN ms. */
+  const LEAD = q.has('hazelead') && Number.isFinite(Number(q.get('hazelead'))) ? clamp(Number(q.get('hazelead')), 0, 3) : 1;
+  const LEAD_MAX = 24;
+  let lead = 0;
+  /** the page's pace is taken over this long, ms: script's frames do not always fall one to a frame of the page's
+   *  (a frame's travel read off two neighbouring frames came out anywhere from none to four frames' worth where the
+   *  page's frames ran unevenly, and the picture jumped about by as much); over LEAD_SPAN it is the pace itself */
+  const LEAD_SPAN = 40;
+  const leadLog: number[] = []; // ms, scrollY, ...: the last frames, oldest first
+  let period = 16.7;
+  const leadAt = (ms: number, sy: number): number => {
+    const n = leadLog.length;
+    const gap = n ? ms - leadLog[n - 2] : 0;
+    // (a pause in the frames: the page's pace is not known across it)
+    if (gap > 100 || gap < 0) leadLog.length = 0;
+    else if (gap > 2) period = gap < period ? gap : period + (Math.min(gap, 34) - period) * 0.05;
+    leadLog.push(ms, sy);
+    while (leadLog.length > 4 && ms - leadLog[2] >= LEAD_SPAN) leadLog.splice(0, 2);
+    const span = ms - leadLog[0];
+    if (span < 6) return 0;
+    return clamp(((sy - leadLog[1]) / span) * period * LEAD, -LEAD_MAX, LEAD_MAX);
+  };
   const frame = (ms: number) => {
     raf = 0;
     if (!visible) return;
@@ -1448,6 +1474,16 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     } else if (wantMode() !== mode) measure();
     const a = aNow();
     lastA = a;
+    // Where the page will be when this frame is shown. The canvas is fixed to the window and its picture follows
+    // the page, but a frame is drawn from the scroll position script was told, which is a frame behind the one the
+    // page is shown at: measured (the review pass of October 8, 2026, frames presented during a 1,200 px/s scroll
+    // against the page at rest at the same offset), the bands stood 20 px behind the page-laid silhouettes and
+    // photographs at 60 Hz, a frame's travel. So the picture alone is drawn a frame's travel ahead, at the pace
+    // the page has just moved: at a steady pace it is where the page is; when the page stops dead it is ahead for a
+    // few frames (LEAD_SPAN), by no more than a frame's travel. Measured after: 0 to 3 px at 60 Hz and at 120 Hz.
+    // (The title and the rail's lines are in the window: they take `a` itself.)
+    lead = LEAD ? leadAt(ms, window.scrollY) : 0;
+    const aPic = a + lead / Math.max(1, H);
 
     if (mode !== 'live') {
       // a still: the backdrop and the bank are each drawn once per layout; a frame only moves the pinned lines
@@ -1539,9 +1575,9 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
         clock += dt;
         riseClock += dt * riseAt(a);
       }
-      if (!held || a !== drawnA || dirty) {
+      if (!held || a !== drawnA || dirty || lead !== 0) {
         dprNow = size(W, H, TIER_MP[clamp(tier, 0, 3)]);
-        draw(W, H, dprNow, livePic(a, pinClock ?? clock, riseNow(a)));
+        draw(W, H, dprNow, livePic(aPic, pinClock ?? clock, riseNow(aPic)));
         canvas.style.visibility = 'visible';
         drawnA = a;
         dirty = false;
