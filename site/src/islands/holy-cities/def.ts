@@ -25,15 +25,20 @@
 // ?fronds=0 leaves out the palm fronds at the colonnade's foot and their wind (fronds.ts). ?wind=plain leaves the
 // hour's gusts off the paving (they are drawn there faintly as they cross: wind.ts, materials.ts).
 //
-// THE CAMERA (firstView and the frame hook in build, below). The slab is long and the dome stands 140 m over its far
-// half, so one fixed point to turn about cannot serve both ends of the zoom: about the slab's middle the whole island
-// sits centred in the window but the dome leaves its top as the camera comes in; about the façade's foot the dome
-// holds at the nearest but the slab sits low and runs out of the bottom. So the point the orbit turns about follows
-// the zoom: the slab's middle at the first view's distance and beyond, the façade's foot (night one's centre, the
-// one its nearest views were checked from) at the nearest. The first view's distance is fitted to the window as the
-// engine fits a slab's box (camera.ts), with the dome in the reckoning. The engine has no such centre yet (asked for
-// in CORE-REQUESTS.md, October 8): the hook places the camera after the rig has, on the rig's own azimuth, elevation
-// and distance, and if the engine ever runs its hooks before the rig the orbit simply turns about `camera.target`.
+// THE CAMERA (the engine's rig: the manual's CAMERA and ROUND TWO). The rig places the camera: a drag orbits, the
+// wheel zooms toward the point under the pointer and the orbit's centre travels there, a right-drag pans, and it can
+// look straight down. This file sets only what the engine cannot know:
+//  - the first view (firstView): the slab is long and the dome stands 140 m over its far half, so the engine's fit
+//    (the slab's box) would let the cross leave the window; the distance is fitted here with the dome in the
+//    reckoning, about a point on the ground (`distance`, `target`: HOME, firstView);
+//  - the nearest by place (NEAREST, nearestAt): 40 m over the square, the straight square, the steps and the sagrato,
+//    where the crowd, the procession and the altar are; 120 m over the neighbours (being rebuilt) and over the
+//    façade's face (its capitals and windows are plain at 1:1), eased between over NEAREST.band so a pan never jumps.
+//    A pointer on the façade puts the centre on the ground behind it, so behind the face the nearest grows with that
+//    depth and gives it back toward the dome, which may be seen from 120 m; lower angles within NEAREST.close;
+//  - what the camera never enters (colliders): the dome, its drum and its lantern by their own figures, and the
+//    rest (the façade and the basilica's body, the steps, the corridors, the colonnade's two arms, the obelisk's base
+//    and shaft, the fountains, and every neighbour's mass) read off the model's own parts at build as level boxes.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -44,15 +49,14 @@ import {
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   PlaneGeometry,
-  Vector3,
   type Material,
 } from 'three/webgpu';
 import { bearingToWorld, sunPosition } from '../sun';
-import type { IslandContext, IslandDef } from '../types';
+import type { CameraCollider, IslandContext, IslandDef } from '../types';
 import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, ORIGIN, SLAB, bearing } from './frame';
 import { addFronds } from './fronds';
 import { buildIsland } from './index';
-import { groundY } from './levels';
+import { OVAL_HALF, groundY } from './levels';
 import { PART_VARIANTS, makeMaterials } from './materials';
 import { windTime } from './wind';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
@@ -70,53 +74,174 @@ const BASE = 26;
 const RAD = Math.PI / 180;
 
 /** The orbit: where it starts (from over the square's mouth, north of the axis, looking up it at the façade and the
- *  dome), the nearest it comes (what the masses hold at: ISLANDS.md section 9), and the point it turns about there. */
-const ORBIT = { azimuth: 46, elevation: 21, fov: 32, nearest: 470, focus: [0, 18, -25] as [number, number, number] };
-/** `camera.target`: where the orbit turns about if the frame hook's centre is ever not applied (between the two). */
-const TARGET: [number, number, number] = [0, 8, 0];
+ *  dome) and its lens. */
+const ORBIT = { azimuth: 46, elevation: 21, fov: 32 };
+/** The nearest the orbit comes, metres, by where its centre is (THE CAMERA, at the head of this file): over the
+ *  square, the straight square, the steps and the sagrato; elsewhere; eased between over `band` metres outside the
+ *  square. Within `close.distance` the elevation may go down to `close.minElevation` degrees. */
+const NEAREST = { square: 40, beyond: 120, band: 25, close: { distance: 70, minElevation: 3 } };
+/** The square as world rectangles (x0, z0, x1, z1) beside the oval: the straight square between the corridors, the
+ *  steps and the sagrato up to the façade's face, and the mouth to the slab's near edge. */
+const SQUARE_RECTS: [number, number, number, number][] = [
+  [-62, 0, 62, 80],
+  [-53, -37.3, 53, 0],
+  [-62, 220, 62, 290],
+];
+/** The basilica's footprint behind the façade's face (world x0, z0, x1, z1), and the face's z. */
+const BASILICA_RECT: [number, number, number, number] = [-84, -260, 84, -37.3];
+const smooth01 = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+/** The nearest distance where the orbit's centre is (world x, z). */
+function nearestAt(x: number, z: number): number {
+  // metres outside the square: the oval (its centre on the obelisk, z 150), else the rectangles
+  const zo = z + (SLAB.a0 + SLAB.a1) / 2;
+  const r = Math.hypot(x / OVAL_HALF.across, zo / OVAL_HALF.along);
+  let out = Math.max(0, r - 1) * OVAL_HALF.along;
+  for (const [x0, z0, x1, z1] of SQUARE_RECTS) out = Math.min(out, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)));
+  // behind the façade's face the centre lies under the building a pointer touched: the deeper, the nearer the
+  // camera would come to the face, so the nearest grows with the depth, and gives it back toward the dome
+  const [bx0, , bx1, face] = BASILICA_RECT;
+  let beyond = NEAREST.beyond;
+  if (x > bx0 && x < bx1 && z < face) {
+    const depth = face - z;
+    beyond += 0.6 * depth * (1 - smooth01((depth - 60) / 40));
+  }
+  return NEAREST.square + (beyond - NEAREST.square) * smooth01(out / NEAREST.band);
+}
 
 /** The first view for a window of this shape (width over height): the distance at which the whole island, the
- *  slab with its plinth and the dome over it, stays inside the window through a turn at the starting elevation, and
- *  the height of the point on the slab's middle to turn about so that the first view is centred top to bottom. */
-function firstView(aspect: number): { distance: number; y: number } {
+ *  slab with its plinth and the dome over it, stays inside the window through a turn at the starting elevation,
+ *  turning about HOME. HOME is on the ground (the foot of the steps, a little under it): a zoom that finds no
+ *  ground under the pointer (the void, or a ray past the slab's far edge) is about this point, and one under the
+ *  ground would bring the camera down onto the paving looking into it. Night one's fit lifted the point so the
+ *  island sat centred top to bottom (17.5 m under the ground at 2000 by 1200); on the ground the island sits a
+ *  little low and 4 percent farther (798 m against 765). */
+const HOME: [number, number, number] = [0, 0, 0];
+function firstView(aspect: number): number {
   const hw = WIDTH / 2 + WIDTH * 0.022, hd = DEPTH / 2 + WIDTH * 0.022, zDome = DOME_ALONG - (SLAB.a0 + SLAB.a1) / 2;
   // the plinth's corners and the corners of what stands at the slab's edge; the cross, and the dome's shoulder
   const pts: number[][] = [[0, FLOOR_Y + 132.75, zDome]];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push([sx * hw, -(BASE + WIDTH * 0.012), sz * hd], [sx * hw, 25, sz * hd]);
   for (let k = 0; k < 8; k++) pts.push([30 * Math.cos(k * 0.7854), FLOOR_Y + 72, zDome + 30 * Math.sin(k * 0.7854)]);
   const t = Math.tan((ORBIT.fov * RAD) / 2), ce = Math.cos(ORBIT.elevation * RAD), se = Math.sin(ORBIT.elevation * RAD);
+  const [cx, cy, cz] = HOME;
   /** How far the island reaches in the frame from azimuth a: to the side, down and up, the window's edges at 1. */
-  const reach = (a: number, d: number, y: number): [number, number, number] => {
+  const reach = (a: number, d: number): [number, number, number] => {
     const s = Math.sin(a * RAD), c = Math.cos(a * RAD);
     let side = 0, lo = Infinity, hi = -Infinity;
-    for (const [px, py, pz] of pts) {
-      const along = px * s + pz * c, depth = d - along * ce - (py - y) * se;
-      const v = ((py - y) * ce - along * se) / depth / t;
+    for (const [qx, py, qz] of pts) {
+      const px = qx - cx, pz = qz - cz;
+      const along = px * s + pz * c, depth = d - along * ce - (py - cy) * se;
+      const v = ((py - cy) * ce - along * se) / depth / t;
       side = Math.max(side, Math.abs(px * c - pz * s) / depth / t / aspect);
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     }
     return [side, lo, hi];
   };
-  let near = 420, far = 20000, y = 0;
+  let near = 420, far = 20000;
   for (let i = 0; i < 26; i++) {
     const d = (near + far) / 2;
-    let a = -300, b = 300;
-    for (let j = 0; j < 20; j++) {
-      y = (a + b) / 2;
-      const r = reach(ORBIT.azimuth, d, y);
-      if (r[1] + r[2] > 0) a = y;
-      else b = y;
-    }
     let inside = true;
     for (let k = 0; k < 24 && inside; k++) {
-      const r = reach(ORBIT.azimuth + 15 * k, d, y);
+      const r = reach(ORBIT.azimuth + 15 * k, d);
       inside = r[0] <= 0.94 && -r[1] <= 0.93 && r[2] <= 0.93;
     }
     if (inside) far = d;
     else near = d;
   }
-  return { distance: far, y };
+  return far;
+}
+
+/** The dome's own colliders (dome.ts's parts, measured in the world October 8): the drum and its base as a cross of
+ *  two boxes round its circle (31.5 m), the shell as a sphere through the ribs' feet and the third lucarnes, the
+ *  lantern, and the ball and cross. */
+function domeColliders(): CameraCollider[] {
+  const z = DOME_ALONG - (SLAB.a0 + SLAB.a1) / 2, R = 31.5, k = 22.6;
+  return [
+    { box: [-R, 50, z - k, R, 88, z + k] },
+    { box: [-k, 50, z - R, k, 88, z + R] },
+    { sphere: [0, 85.5, z, 28.6] },
+    { box: [-8, 113, z - 8, 8, 134.5, z + 8] },
+    { box: [-1.5, 134, z - 1.5, 1.5, 143, z + 1.5] },
+  ];
+}
+
+/** The two fountains (square.fountain, instanced, so not read off the grid): their basins and caps, world boxes. */
+const FOUNTAIN_BOXES: [number, number, number, number, number, number][] = [
+  [54.8, 0, 144.8, 64.8, 9, 154.6],
+  [-64.8, 0, 144.8, -54.8, 9, 154.6],
+];
+
+/** Which parts are read as level boxes for the camera (instanced parts are left out: the figures stand inside what
+ *  their buildings make), and the grid they are read at, metres. */
+const SOLID = /^(basilica\.(body|roof|facade|steps|corridor)|colonnade\.(stylobate|entablature|roof)|square\.obelisk|context\.(wall|roof|front\.stone))/;
+const CELL = 4;
+
+/**
+ * The rest of what the camera never enters, read off the model's parts: every triangle of a solid part is sampled
+ * at half a cell into a grid of the highest point over each 4 m cell (in the world), the heights rounded up to
+ * whole cells, and the cells gathered into boxes (runs along x of one height, then runs of the same run along z).
+ * A box stands from under the ground to its height, so an arcade, a courtyard's edge or an overhang is solid.
+ */
+function solidColliders(parts: Part[]): CameraCollider[] {
+  const g = new Group();
+  setIntoWorld(g);
+  g.updateMatrixWorld(true);
+  const m = g.matrixWorld.elements;
+  const x0 = SLAB.s0 - 16, z0 = (SLAB.a0 - SLAB.a1) / 2 - 16;
+  const nx = Math.ceil((SLAB.s1 - SLAB.s0 + 32) / CELL), nz = Math.ceil((SLAB.a1 - SLAB.a0 + 32) / CELL);
+  const top = new Float32Array(nx * nz).fill(-Infinity);
+  const w = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (const p of parts) {
+    if (p.instances || !SOLID.test(p.name)) continue;
+    const P = p.positions, I = p.indices;
+    for (let t = 0; t < I.length; t += 3) {
+      for (let c = 0; c < 3; c++) {
+        const o = I[t + c] * 3, x = P[o], y = P[o + 1], z = P[o + 2];
+        w[c * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
+        w[c * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+        w[c * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      }
+      const e = Math.max(Math.hypot(w[3] - w[0], w[5] - w[2]), Math.hypot(w[6] - w[0], w[8] - w[2]), Math.hypot(w[6] - w[3], w[8] - w[5]));
+      const n = Math.max(1, Math.ceil(e / (CELL / 2)));
+      for (let u = 0; u <= n; u++) {
+        for (let v = 0; v <= n - u; v++) {
+          const a = u / n, b = v / n, c = 1 - a - b;
+          const x = c * w[0] + a * w[3] + b * w[6], y = c * w[1] + a * w[4] + b * w[7], z = c * w[2] + a * w[5] + b * w[8];
+          const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
+          if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
+          if (y > top[j * nx + i]) top[j * nx + i] = y;
+        }
+      }
+    }
+  }
+  // heights rounded up to whole cells; anything under 3 m (kerbs, the paving's bands) is left to the ground
+  const h = (i: number, j: number): number => {
+    const y = top[j * nx + i];
+    return y < 3 ? 0 : Math.ceil(y / CELL) * CELL;
+  };
+  const out: CameraCollider[] = [];
+  let open = new Map<string, [number, number, number, number]>();
+  for (let j = 0; j <= nz; j++) {
+    const next = new Map<string, [number, number, number, number]>();
+    if (j < nz) {
+      for (let i = 0; i < nx; ) {
+        const y = h(i, j);
+        let k = i + 1;
+        while (k < nx && h(k, j) === y) k++;
+        if (y > 0) {
+          const key = `${i},${k},${y}`;
+          next.set(key, open.get(key) ?? [i, k, y, j]);
+          open.delete(key);
+        }
+        i = k;
+      }
+    }
+    for (const [i, k, y, j0] of open.values()) out.push({ box: [x0 + i * CELL, -30, z0 + j0 * CELL, x0 + k * CELL, y, z0 + j * CELL] });
+    open = next;
+  }
+  return out;
 }
 
 export type Hour = 'palm' | 'evening' | 'morning' | 'noon';
@@ -221,6 +346,7 @@ export interface HolyCitiesStats {
   parts: { name: string; material: MaterialId; triangles: number; instances: number }[];
   triangles: number;
   buildMs: number;
+  colliders?: number;
 }
 
 /** The hour an address asks for. */
@@ -278,6 +404,7 @@ export function holyCities(search = ''): IslandDef {
 
   // the first view for this window (the engine keeps an island's own distance when the window changes shape)
   const first = firstView(typeof window === 'undefined' ? 5 / 3 : window.innerWidth / Math.max(1, window.innerHeight));
+  const colliders: CameraCollider[] = [];
 
   const light: IslandDef['light'] =
     hour === 'palm'
@@ -296,19 +423,23 @@ export function holyCities(search = ''): IslandDef {
     ...(hour === 'noon' ? { sun: { utc: HOURS.noon.utc } } : {}),
     ...(hour === 'palm' ? { sun: { utc: HOURS.palm.utc, ...PALM.sun }, void: { ...PALM.void }, sky: { stops: PALM.sky.stops.map((s) => ({ ...s })), sunGlow: PALM.sky.sunGlow }, air: { ...PALM.air } } : {}),
     light,
-    // the first view fills the window with the whole island and the orbit keeps to the distances at which the masses
-    // hold (the dome alone is modelled to be seen close); the far plane is long so that a check can look straight
-    // down from 20 km through a 1 degree lens (a plan)
+    // the first view fills the window with the whole island (firstView); the nearest by place, the angles and what
+    // the camera never enters are THE CAMERA's, at the head of this file (the colliders are filled in by build).
+    // The far plane is long so that a check can look straight down from 20 km through a 1 degree lens (a plan)
     camera: {
       fov: ORBIT.fov,
       azimuth: ORBIT.azimuth,
       elevation: ORBIT.elevation,
-      distance: first.distance,
-      minDistance: ORBIT.nearest,
-      maxDistance: Math.max(1100, first.distance * 1.45),
+      distance: first,
+      target: HOME,
+      minDistance: NEAREST.square,
+      maxDistance: Math.max(1100, first * 1.45),
       minElevation: 11,
-      maxElevation: 72,
-      target: TARGET,
+      maxElevation: 90,
+      limits: (x: number, z: number) => ({ minDistance: nearestAt(x, z) }),
+      close: { ...NEAREST.close },
+      colliders,
+      clearance: 2,
       driftPeriod: 170,
       far: 30000,
     },
@@ -346,19 +477,9 @@ export function holyCities(search = ''): IslandDef {
       }
       ctx.world.add(group);
       (globalThis as unknown as { __holyCities?: HolyCitiesStats }).__holyCities = stats;
-      // the point the orbit turns about follows the zoom (THE CAMERA, at the head of this file): the rig has placed
-      // the camera for this frame; it is placed again here on the same azimuth, elevation and distance
-      const wide = new Vector3(0, first.y, 0), close = new Vector3(...ORBIT.focus), centre = new Vector3();
-      ctx.onFrame(() => {
-        const v = ctx.rig.view();
-        if (v.free) return;
-        const k = Math.min(1, Math.max(0, (first.distance - v.dist) / Math.max(1, first.distance - ORBIT.nearest)));
-        centre.lerpVectors(wide, close, k * k * (3 - 2 * k));
-        const ce = Math.cos(v.el * RAD);
-        ctx.camera.position.set(centre.x + v.dist * Math.sin(v.az * RAD) * ce, centre.y + v.dist * Math.sin(v.el * RAD), centre.z + v.dist * Math.cos(v.az * RAD) * ce);
-        ctx.camera.lookAt(centre);
-        ctx.camera.updateMatrixWorld();
-      });
+      // what the camera never enters (THE CAMERA): the engine reads this list once build is done
+      colliders.push(...domeColliders(), ...solidColliders(parts), ...FOUNTAIN_BOXES.map((box) => ({ box })));
+      stats.colliders = colliders.length;
       // the wind's clock (wind.ts): the stones' gusts and the fronds read it
       ctx.onFrame((_dt, t) => {
         windTime.value = t;
