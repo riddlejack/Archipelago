@@ -1,7 +1,9 @@
-// Australia: 900 x 600 m of the Twelve Apostles coast (Geoscience Australia's 5 m LiDAR DEM, CC BY 4.0, baked at
-// 1 m with its slumped cliffs and stacks sculpted back into walls; the seabed is drawn; heights.json says both),
-// under the sun of the room's cover photograph, 17 March 2026 at 03:21:33 UTC (2:21 pm in Victoria): azimuth
-// 341.6, altitude 51.3.
+// Australia: the Twelve Apostles coast from the Victorian Coastal DEM 2021 (State of Victoria, DEECA; CC BY 4.0),
+// land and seabed measured in one survey (2007 land LiDAR, 2008-09 bathymetric LiDAR), baked at 0.5 m by
+// pipeline/island_australia.py: the slumped cliffs and stacks sculpted back into walls, each stack's interpolated
+// skirt cut back to a narrow ledge at mid-tide, the bed otherwise as measured with drawn ripples and gutters under
+// 0.3 m (heights.json's `stand_ins` says what is measured and what is drawn). Under the sun of the room's cover
+// photograph, 17 March 2026 at 03:21:33 UTC (2:21 pm in Victoria): azimuth 341.6, altitude 51.3.
 //
 // Step 2: the ground. Colours are read from the cover photograph (australia-20260317-003): the sunlit sand
 // 245,209,178, sand in the cliff's shadow 80,75,82, the cliff's gold body 160,118,80 under a dark brown cap
@@ -10,8 +12,8 @@
 // neutral tone curve and an exposure of 1.5 (measured at the lookout: sunlit sand 232,201,172, sand in the
 // cliff's shadow 76,76,88).
 //
-// The lookout, where he stood: the sculpt carried the clifftop flat to its edge, so the ground at x 393, z -98
-// is now 48.4 m, not the 44.2 m of the slumped bank. A camera 1.7 m above it: 393, 50.1, -98.
+// Where he stood (pipeline/australia_vantage/solve.json): GDA94 -38.664013, 143.104053, the eye 49.87 m AHD, 1.45 m
+// over the survey's clifftop; on the lookout cut x 399.05, z -161.76 (arrival.ts).
 //
 // Two sets for Jack to choose between, by address:
 //   ?set=a (default)  scanned: the rippled beach from the air, bedded strata on the walls, heath from the air
@@ -19,12 +21,16 @@
 import { DataTexture, LinearFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
 import { Fn, If, float, length, max, smoothstep, texture } from 'three/tsl';
 import type { GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
-import meta from './heights.json';
-import bin from './heights.bin?url';
+import metaLookout from './lookout/heights.json';
+import binLookout from './lookout/heights.bin?url';
 import metaNear from './near/heights.json';
 import binNear from './near/heights.bin?url';
 import { descent } from './arrival';
-import { build } from './stacks';
+import { build as buildStacks } from './stacks';
+import { build as buildRubble } from './rubble';
+import { build as buildCliff } from './cliff';
+import { build as buildHeath } from './heath';
+import { build as buildGull } from './gull';
 import { water } from './water';
 
 /**
@@ -173,29 +179,47 @@ function surface(ctx: IslandContext): GroundSpec {
 }
 
 // Two cuts of the same coast, by address (the extent is Jack's to choose):
-//   ?cut=near    (default) 520 x 380 m round the stacks of the cover photograph, cells of 0.5 m, the sea edge
-//                about 30 m deep so the sea-side faces are a tall wall of water; the surf is a fifth of the slab.
-//                It opens nearer and lower than the fitted orbit, so the surf is large in the window at once.
-//   ?cut=coast   900 x 600 m: the lookout's headland, the whole beach and five stacks; the sea edge 12 to 18 m deep
-const NEAR = typeof location === 'undefined' || new URLSearchParams(location.search).get('cut') !== 'coast';
+//   ?cut=lookout  (default) 850 x 400 m from where he stood (x 399, z -162, the clifftop behind him) past the thin
+//                 stack: all five rocks of his frame, the beach under the lookout; the sea edge 3 to 8.5 m deep (median
+//                 5 m), as measured. ?cut=coast is this cut too.
+//   ?cut=near     520 x 380 m round the cover's four stacks (round one's extent) on the same measured ground; the
+//                 sea edge 3 to 8 m deep.
+const CUT: 'lookout' | 'near' =
+  typeof location !== 'undefined' && new URLSearchParams(location.search).get('cut') === 'near' ? 'near' : 'lookout';
+const NEAR = CUT === 'near';
+// The lookout cut's opening view. The whole slab fitted to the window (1,295 m away) leaves the stacks and the
+// surf at 0.65 of their size in the near cut's opening (the director's rule: the signature as large as there), so the
+// orbit turns about the near cut's centre on the stacks (x -170, z 10 here) at the near cut's opening distance and
+// angles (837 m, azimuth 24, elevation 25): the stacks and their surf exactly as large as on the near cut, the
+// lookout's end of the slab running out of the window on the right until the hand zooms out (to 2,000 m, where the
+// whole slab is in the window from every side).
+const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distance: 837, target: [-170, 17, 10], maxDistance: 2000 };
 
 const def: IslandDef = {
   id: 'australia',
-  heights: NEAR ? { bin: binNear, meta: metaNear } : { bin, meta },
+  heights: NEAR ? { bin: binNear, meta: metaNear } : { bin: binLookout, meta: metaLookout },
   sun: { utc: '2026-03-17T03:21:33Z' },
   // The neutral curve: his sand is bright and still peach, which ACES bleaches to beige (renderer.ts).
   light: { tone: 'neutral', exposure: 1.5, sky: { ground: 0xad947b, intensity: 1 } },
-  // The drawn seabed falls to about 18 m at the sea edge and the base lies just under it, so the sea-side cut
-  // faces are a wall of water over a thin band of sand and rock; the land-side faces stay strata.
-  slab: { baseDepth: NEAR ? 36 : 22 },
-  camera: NEAR ? { azimuth: 24, elevation: 25, zoom: 0.88 } : undefined,
+  // The measured bed's deepest is 8.5 m on the lookout cut and 8.2 m on the near one; the base lies just under it,
+  // so the sea-side cut faces are a wall of water over a thin band of sand and reef; the land-side faces stay strata.
+  slab: { baseDepth: NEAR ? 8.75 : 9 },
+  camera: NEAR ? { azimuth: 24, elevation: 25, zoom: 0.88 } : LOOKOUT_CAMERA,
   surface,
-  // the near cut is 520 x 380 m: 832 x 608 cells of 0.625 m keep them square (and a width that is a multiple of 16:
-  // the checks' readback on WebGPU mishandles row padding at other widths; to fix in water/solver.ts)
-  water: NEAR ? { ...water, grid: [832, 608] } : water,
-  build,
+  // square cells and a width that is a multiple of 16 (the checks' readback on WebGPU mishandles row padding at
+  // other widths; to fix in water/solver.ts): the near cut 832 x 608 cells of 0.625 m, the lookout cut 1088 x 512 of
+  // 0.78125 m (1.1 times the near cut's count)
+  water: { ...water, grid: NEAR ? [832, 608] : [1088, 512] },
+  // the stacks, then the round-two builders (stubs until each lands), in this order
+  build: async (ctx) => {
+    await buildStacks(ctx);
+    await buildRubble(ctx);
+    await buildCliff(ctx);
+    await buildHeath(ctx);
+    await buildGull(ctx);
+  },
   // the door: his vantage for the cover photograph and the spray that closes over it (arrival.ts)
-  descent: descent(NEAR),
+  descent: descent(CUT),
 };
 
 export default def;

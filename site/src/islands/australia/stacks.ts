@@ -63,7 +63,7 @@ import {
   vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
-import surveyCoast from './stacks.json';
+import surveyLookout from './lookout/stacks.json';
 import surveyNear from './near/stacks.json';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -879,7 +879,7 @@ function normals(a: Arrays): Float32Array {
 
 export async function build(ctx: IslandContext): Promise<void> {
   if (!ctx.heightfield || ctx.query.get('stacks') === '0') return;
-  const survey = (ctx.query.get('cut') === 'coast' ? surveyCoast : surveyNear) as unknown as Survey;
+  const survey = (ctx.query.get('cut') === 'near' ? surveyNear : surveyLookout) as unknown as Survey;
   const towers: Tower[] = survey.stacks.map((s, id) => ({ cx: s.x, cz: s.z, top: s.top_m, reach: s.reach_m, id, s, survey }));
   if (towers.length === 0) return;
   const loader = new TextureLoader();

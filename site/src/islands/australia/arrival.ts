@@ -1,10 +1,15 @@
 // Australia's door (the manual in types.ts, DESCENT): where he stood for the cover photograph, and the cover that
 // closes over the arrival, spray and haze off the surf.
 //
-// The vantage. ?cut=coast: the lookout itself, x 393, z -98, the eye 1.7 m above the clifftop there (50.1 m),
-// looking along the beach to the stacks as the photograph does. The default cut ends 310 m short of the lookout,
-// so the camera stands on the same line of sight where it leaves that slab: the clifftop at its east end, a few
-// metres back from the edge, the heath under it in the lower right, the beach below, the stacks ahead.
+// The vantage, solved from the four stacks in the cover against VCDEM 2021 to 8 px RMS (pipeline/australia_vantage/
+// solve.json): GDA94 -38.664013, 143.104053, about 12 m back from the brink; the eye 49.87 m AHD, 1.45 m above the
+// survey's clifftop; the optical axis on bearing 292.85 at pitch -6.47; the pinhole equivalent of his lens at the
+// frame's centre, 29.3 degrees vertically; roll 0 (the solve's 1.23 is mostly Lightroom's crop rotation and its sign
+// is unconfirmed). In a slab of bearing 40 a bearing B points along (sin(B - 40), -cos(B - 40)).
+//   ?cut=lookout  the vantage itself: x 399.05, z -161.76 (the bake's own lat/lon mapping), y 49.87.
+//   ?cut=near     the slab ends 323 m short of the vantage, so the camera stands on his line of sight where it
+//                 enters that slab, 330 m from his eye: 12.45 m over the beach at x 253.7, z -74.5, looking the same way.
+// The target is 300 m along the axis.
 //
 // The cover, in the order it arrives (progress is the descent's clock, 0 to 1):
 //   from 0.55  a bank of spray stands up over the surf and the beach: soft puffs in the world between the
@@ -232,15 +237,15 @@ function makeCover(ctx: IslandContext, spec: IslandDescent): (progress: number) 
 }
 
 /** Australia's descent for a cut (def.ts): the vantage, and the cover. */
-export function descent(near: boolean): IslandDescent {
+export function descent(cut: 'lookout' | 'near'): IslandDescent {
   // one cover per mount: the def outlives an island that is put to sleep and woken again
   let made: { ctx: IslandContext; update: (p: number) => void } | null = null;
   const spec: IslandDescent = {
-    ...(near
-      ? { position: [251, 0, -163.5] as [number, number, number], target: [-185, 6, 15] as [number, number, number] }
-      : { position: [393, 0, -98] as [number, number, number], target: [-300, 5, 40] as [number, number, number] }),
-    eye: 1.7,
-    fov: 30,
+    ...(cut === 'near'
+      ? { position: [253.65, 12.45, -74.52] as [number, number, number], target: [-31.19, -21.35, 13.38] as [number, number, number] }
+      : { position: [399.05, 49.87, -161.76] as [number, number, number], target: [114.21, 16.07, -73.86] as [number, number, number] }),
+    fov: 29.3,
+    roll: 0,
     seconds: 3.5,
     colour: COVER_HEX,
     cover: (p, ctx) => {
