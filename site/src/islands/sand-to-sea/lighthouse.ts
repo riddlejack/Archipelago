@@ -1,18 +1,32 @@
-// Sand to sea island: the Far de Formentor (Emili Pou, lit 30 April 1863), modelled from two sources only:
-//  - OpenStreetMap: the keeper's house footprint (way 247384225: 20.0 m across its south-west face, 20.8 m deep,
-//    its walls on bearings 48 and 138 degrees, which is the slab's own axes within 3 degrees), the small white
-//    annex (way 474019775) and the light's character (node 274070169, seamark tags from the light list, E 0296:
-//    Fl(4) W 20 s, focal plane 210 m, range 21 nautical miles);
-//  - Jack's own photographs from the hill (the long exposure and the tripod frame), measured against that 20.0 m
-//    face: the house 5.3 m to its cornice, the tower 6.0 m across at the roof and 11.2 m from roof to gallery, the
-//    drum, lantern and cupola above it, the lamp's centre 21.8 m over the terrace (the published tower is 22 m).
-// Local frame: origin at the tower's foot on the terrace, y up, +x north-east (bearing 45) and +z south-east (135),
-// so the house's front (door, stair, balustrade) faces -x, towards the hill he stood on.
+// Sand to sea island: the Far de Formentor (Emili Pou, lit 30 April 1863; the present lantern and lens 1971) and the
+// terraces it stands on, built from the plan in lighthouse-plan.json (pipeline/island_sand_to_sea_lighthouse.py):
+//  - every height from Spain's 2024 LiDAR, the 50 cm terrain and surface models (PNOA, CC BY 4.0): the terrace at
+//    172.8 m, the house's cornice, roof terrace and parapet, the tower's galleries, lantern and dome as the surface
+//    model sees them from above, the annexes' roofs, each terrace's level and the ground at its walls' feet;
+//  - the plan of the house, the tower at its exact centre and the annexes from the Catastro's building parts,
+//    moved as a whole onto the LiDAR's buildings (the cadastral drawing sits 6.3 m south of them);
+//  - the finishes from photographs (Jack's frames and five on Wikimedia Commons; SOURCES.md): white render with pale
+//    stone quoins, cornice and parapet; the south-west face in bare ashlar; green louvred shutters; a stone
+//    balustrade on rubble terrace walls; a white tower weathered grey, two galleries, a lantern with diagonal
+//    astragals under a grey dome; the annexes' Mallorcan tiles.
+// What the plan does not measure is said where it is built (the tower's shaft under its first gallery, hidden from
+// above, from the Commons photographs' proportions against the surface model's gallery; the stairs are left out).
+//
+// The published focal plane, 210 m, does not fit the structure: the surface model's tower top (the vane) is 199.3 m
+// and the lantern's middle is 194.6 m; the lamp in Jack's frame, solved from its light trails on the road, is at
+// 194.5 m. The model stands at the LiDAR's heights; `LIGHTHOUSE.focalPlane` is the measured one.
+//
+// Frame: the plan's own, x toward bearing 45 and z toward bearing 135 from OpenStreetMap's lighthouse node, which is
+// where def.ts puts this group; its y origin is def.ts's terrace, 210 - LIGHTHOUSE.lampHeight (`LIGHTHOUSE.groupY`),
+// and everything inside is placed at its measured height above the sea less that.
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, cameraWorldMatrix, color, cos, cross, dot, exp, float, fract, max, mix, positionLocal, sin, smoothstep, step,
-  uniform, uv, varying, vec3, vec4,
+  attribute, cameraPosition, cameraWorldMatrix, color, cos, cross, dot, exp, float, floor, fract, fwidth, max, mix,
+  mx_noise_float, mx_worley_noise_vec2, positionLocal, sin, smoothstep, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { filteredPulsePeriodic } from '../tsl-helpers';
+import type { TslNode } from '../types';
+import plan from './lighthouse-plan.json';
 
 /** The light's character from the seamark tags: four flashes of 0.2 s in a 20 s period. */
 export const FORMENTOR_LIGHT = {
@@ -20,163 +34,757 @@ export const FORMENTOR_LIGHT = {
   /** seconds from the period's start at which each flash begins: 0.2+(3.1), 0.2+(3.1), 0.2+(3.1), 0.2+(9.9) */
   flashes: [0, 3.3, 6.6, 9.9],
   flash: 0.2,
+  /** as charted (OSM's seamark tags, the light list, the Ports de Balears sign); the structure's own is LIGHTHOUSE.focalPlane */
   focalPlaneM: 210,
   rangeNm: 21,
   source: 'OpenStreetMap node 274070169 (seamark:light:1:*; light list reference E 0296), ODbL',
 };
 
-export const LIGHTHOUSE = {
-  house: { front: 20.0, deep: 20.8, height: 5.3 },
-  tower: { baseRadius: 3.0, topRadius: 2.75, roofToGallery: 11.2 },
-  gallery: { radius: 3.55, thickness: 0.45 },
-  drum: { radius: 2.5, height: 3.5 },
-  lantern: { radius: 2.0, height: 2.7 },
-  cupola: { height: 1.7 },
-  lampHeight: 21.8, // above the terrace
-  // the white substation left of the house in his frames (OSM way 474019775, 18 m west and 5 m north of the tower)
-  annex: { x: -9.2, z: -16.3, w: 3.0, d: 2.2, height: 7.2 },
+// ---- the tower's heights (metres above the sea) -------------------------------------------------------------
+// From the 50 cm surface model's top-down rings round the house's centre (lighthouse-plan.json, tower.rings): the
+// second gallery's deck 192.78 (r 2.25 to 2.75), the dome 197.37 at r 1.0 and 196.41 at r 1.25 to 1.75 (a
+// hemisphere of 1.75 m on a rim at 195.95), the ventilator 198.14, the vane 199.27; the first gallery 6.35 m across
+// over 190 m. Below the galleries the shaft is hidden from above: its diameter and the corbels are from the
+// Commons photograph from the south (the shaft 0.97 of the first gallery at the roof, 0.91 under the corbel; the
+// upper stage 0.67 of it) and the sizes agree with the gallery's shadow on the 2023 orthophoto.
+const F = plan.house.floor;
+const TOWER = {
+  shaftFoot: 3.05, shaftRoof: 3.0, shaftTop: 2.82, corbelBottom: 189.15, deck1: 190.45, gallery1: 3.2,
+  drum: 2.12, drumTop: 192.25, deck2: 192.78, gallery2: 2.5, pedestal: 1.78, glazeBottom: 193.4, glazeTop: 195.75,
+  lantern: 1.65, domeRim: 195.95, dome: 1.75, ball: 198.0, vane: plan.tower.top,
 };
+const LAMP_Y = (TOWER.glazeBottom + TOWER.glazeTop) / 2;
 
-function ashlar() {
-  // pale buff limestone in courses about 0.45 m high, the joints only a shade darker: it must read as stone at the
-  // seam and as one pale block from across the slab
-  const m = new THREE.MeshStandardNodeMaterial();
-  const course = fract(positionLocal.y.div(0.45));
-  const joint = smoothstep(0.0, 0.07, course).mul(smoothstep(1.0, 0.93, course));
-  const brick = fract(positionLocal.z.add(positionLocal.x).div(0.9).add(step(0.5, fract(positionLocal.y.div(0.9))).mul(0.5)));
-  const vjoint = smoothstep(0.0, 0.04, brick).mul(smoothstep(1.0, 0.96, brick));
-  m.colorNode = mix(color(0xb3aa98), color(0xcfc6b2), joint.mul(vjoint));
-  m.roughness = 0.9;
+export const LIGHTHOUSE = {
+  /** def.ts's wiring: it puts this group at y = 210 - lampHeight and the arrival's beam at 210. 21.8 m is also the
+   *  lamp's measured height over the terrace (194.6 - 172.8): only the 210 is not the structure's. */
+  lampHeight: 21.8,
+  /** where def.ts puts the group's origin today, metres above the sea */
+  groupY: 210 - 21.8,
+  /** the lantern's middle, measured (the surface model; Jack's frame solved from its light trails says 194.5) */
+  focalPlane: LAMP_Y,
+  /** the lamp in this group's frame (add the group's position: `lh.localToWorld(LIGHTHOUSE.lampLocal.clone())`) */
+  lampLocal: new THREE.Vector3(plan.tower.cx, LAMP_Y - (210 - 21.8), plan.tower.cz),
+  /** where Jack stood for the lighthouse frame, in this group's frame (eye height included), and the frame's centre
+   *  as a true bearing and a pitch: from the frame's light trails on the road (the plan's `vantage`) */
+  vantageLocal: new THREE.Vector3(plan.vantage.x, plan.vantage.eye - (210 - 21.8), plan.vantage.z),
+  vantageLook: { bearingDeg: plan.vantage.centreBearingDeg, pitchDeg: plan.vantage.centrePitchDeg },
+};
+const GY = LIGHTHOUSE.groupY;
+
+// ---- geometry: one buffer per material, in the plan's frame at true heights ---------------------------------
+type V3 = [number, number, number];
+type UV = [number, number];
+
+class Builder {
+  p: number[] = [];
+  n: number[] = [];
+  t: number[] = [];
+  /** a planar quad, a b c d anticlockwise seen from the side it faces */
+  quad(a: V3, b: V3, c: V3, d: V3, ta: UV, tb: UV, tc: UV, td: UV) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    for (const [q, s] of [[a, ta], [b, tb], [c, tc], [a, ta], [c, tc], [d, td]] as [V3, UV][]) {
+      this.p.push(q[0], q[1], q[2]);
+      this.n.push(nx, ny, nz);
+      this.t.push(s[0], s[1]);
+    }
+  }
+  /** the same, wound so that it faces `out` whatever order the corners come in */
+  quadOut(a: V3, b: V3, c: V3, d: V3, ta: UV, tb: UV, tc: UV, td: UV, out: V3) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * out[0] + ny * out[1] + nz * out[2] >= 0) this.quad(a, b, c, d, ta, tb, tc, td);
+    else this.quad(a, d, c, b, ta, td, tc, tb);
+  }
+  triOut(a: V3, b: V3, c: V3, ta: UV, tb: UV, tc: UV, out: V3) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nx * out[0] + ny * out[1] + nz * out[2] >= 0) this.tri(a, b, c, ta, tb, tc);
+    else this.tri(a, c, b, ta, tc, tb);
+  }
+  tri(a: V3, b: V3, c: V3, ta: UV, tb: UV, tc: UV, n?: V3) {
+    let nn = n;
+    if (!nn) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      const l = Math.hypot(x, y, z) || 1;
+      nn = [x / l, y / l, z / l];
+    }
+    for (const [q, s] of [[a, ta], [b, tb], [c, tc]] as [V3, UV][]) {
+      this.p.push(q[0], q[1], q[2]);
+      this.n.push(nn[0], nn[1], nn[2]);
+      this.t.push(s[0], s[1]);
+    }
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.t, 2));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+/** A frame turned about y by `deg` (a bearing offset: clockwise seen from above) and moved to (cx, cz). */
+function frameAt(cx: number, cz: number, deg: number) {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return (x: number, y: number, z: number): V3 => [cx + x * c - z * s, y, cz + x * s + z * c];
+}
+type Frame = ReturnType<typeof frameAt>;
+
+/** A box between x0..x1, y0..y1, z0..z1 in frame T. UVs in metres: sides (along the face, height), top (x, z). */
+function box(b: Builder, T: Frame, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, skip = '') {
+  const P = (x: number, y: number, z: number) => T(x, y, z);
+  if (!skip.includes('+x')) b.quad(P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), [-z1, y0], [-z0, y0], [-z0, y1], [-z1, y1]);
+  if (!skip.includes('-x')) b.quad(P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), [z0, y0], [z1, y0], [z1, y1], [z0, y1]);
+  if (!skip.includes('+z')) b.quad(P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), [x0, y0], [x1, y0], [x1, y1], [x0, y1]);
+  if (!skip.includes('-z')) b.quad(P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), [-x1, y0], [-x0, y0], [-x0, y1], [-x1, y1]);
+  if (!skip.includes('+y')) b.quad(P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0), [x0, z1], [x1, z1], [x1, z0], [x0, z0]);
+  if (!skip.includes('-y')) b.quad(P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1), [x0, z0], [x1, z0], [x1, z1], [x0, z1]);
+}
+
+/** A surface of revolution about (cx, cz) through the profile [r, y] (bottom to top along the outside), `seg` sides.
+ *  UVs: (metres round at that radius, y). */
+function lathe(b: Builder, cx: number, cz: number, profile: [number, number][], seg = 48) {
+  for (let i = 0; i + 1 < profile.length; i++) {
+    const [r0, y0] = profile[i], [r1, y1] = profile[i + 1];
+    if (r0 === r1 && y0 === y1) continue;
+    for (let k = 0; k < seg; k++) {
+      const a0 = (k / seg) * Math.PI * 2, a1 = ((k + 1) / seg) * Math.PI * 2;
+      const P = (r: number, y: number, a: number): V3 => [cx + r * Math.cos(a), y, cz + r * Math.sin(a)];
+      if (r0 < 1e-4 && r1 < 1e-4) continue;
+      b.quad(P(r0, y0, a0), P(r1, y1, a0), P(r1, y1, a1), P(r0, y0, a1),
+        [a0 * r0, y0], [a0 * r1, y1], [a1 * r1, y1], [a1 * r0, y0]);
+    }
+  }
+}
+
+/** Smooth-shaded variant for the dome and the ventilator: the profile's own normals, averaged at its points. */
+function latheSmooth(b: Builder, cx: number, cz: number, profile: [number, number][], seg = 40) {
+  const nrm = profile.map((_, i) => {
+    const a = profile[Math.max(0, i - 1)], c = profile[Math.min(profile.length - 1, i + 1)];
+    const dr = c[0] - a[0], dy = c[1] - a[1];
+    const l = Math.hypot(dr, dy) || 1;
+    return [dy / l, -dr / l];
+  });
+  const at = (i: number, a: number) => {
+    const [r, y] = profile[i];
+    return { p: [cx + r * Math.cos(a), y, cz + r * Math.sin(a)] as V3, n: [nrm[i][0] * Math.cos(a), nrm[i][1], nrm[i][0] * Math.sin(a)] as V3, a, r };
+  };
+  for (let i = 0; i + 1 < profile.length; i++) {
+    for (let k = 0; k < seg; k++) {
+      const a0 = (k / seg) * Math.PI * 2, a1 = ((k + 1) / seg) * Math.PI * 2;
+      const A = at(i, a0), B = at(i + 1, a0), C = at(i + 1, a1), D = at(i, a1);
+      for (const q of [A, B, C, A, C, D]) {
+        b.p.push(...q.p);
+        b.n.push(...q.n);
+        b.t.push(q.a * q.r, q.p[1]);
+      }
+    }
+  }
+}
+
+/** A strip of wall along a polyline: from y0 to y1 at each point, `thick` metres, its face on the polyline's right
+ *  (looking along it, seen from above) when `faceRight`, else on its left; the body behind the face.
+ *  pts: [x, z, yBottom, yTop]. UVs: (metres along, height). */
+function wallAlong(b: Builder, pts: [number, number, number, number][], thick: number, faceRight = true) {
+  let s = 0;
+  const n = pts.length;
+  for (let i = 0; i + 1 < n; i++) {
+    const [x0, z0, b0, t0] = pts[i], [x1, z1, b1, t1] = pts[i + 1];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 1e-3) continue;
+    const dx = (x1 - x0) / L, dz = (z1 - z0) / L;
+    // the right of travel in the plan's frame (z is x turned clockwise seen from above)
+    const sg = faceRight ? 1 : -1;
+    const fx = -dz * sg, fz = dx * sg;
+    const back = (q: V3): V3 => [q[0] - fx * thick, q[1], q[2] - fz * thick];
+    const A: V3 = [x0, b0, z0], Bq: V3 = [x1, b1, z1], At: V3 = [x0, t0, z0], Bt: V3 = [x1, t1, z1];
+    const A2 = back(A), B2 = back(Bq), At2 = back(At), Bt2 = back(Bt);
+    b.quadOut(A, Bq, Bt, At, [s, b0], [s + L, b1], [s + L, t1], [s, t0], [fx, 0, fz]);
+    b.quadOut(At, Bt, Bt2, At2, [s, 0], [s + L, 0], [s + L, thick], [s, thick], [0, 1, 0]);
+    b.quadOut(A2, B2, Bt2, At2, [s, b0], [s + L, b1], [s + L, t1], [s, t0], [-fx, 0, -fz]);
+    if (i === 0) b.quadOut(A, A2, At2, At, [0, b0], [thick, b0], [thick, t0], [0, t0], [-dx, 0, -dz]);
+    if (i + 2 === n) b.quadOut(Bq, B2, Bt2, Bt, [0, b1], [thick, b1], [thick, t1], [0, t1], [dx, 0, dz]);
+    s += L;
+  }
+}
+
+/** A prism: the cross-section `prof` ([z, y], in frame T) carried along x from x0 to x1, closed at both ends. */
+function prism(b: Builder, T: Frame, prof: [number, number][], x0: number, x1: number) {
+  const n = prof.length;
+  const cz = prof.reduce((a, p) => a + p[0], 0) / n, cy = prof.reduce((a, p) => a + p[1], 0) / n;
+  const C0 = T(x0, cy, cz), C1 = T(x1, cy, cz);
+  const ax: V3 = [C1[0] - C0[0], 0, C1[2] - C0[2]];
+  const al = Math.hypot(ax[0], ax[2]) || 1;
+  ax[0] /= al; ax[2] /= al;
+  let run = 0;
+  for (let i = 0; i < n; i++) {
+    const [za, ya] = prof[i], [zb, yb] = prof[(i + 1) % n];
+    const mz = (za + zb) / 2, my = (ya + yb) / 2;
+    const M = T(x0, my, mz), Cc = T(x0, cy, cz);
+    const out: V3 = [M[0] - Cc[0], M[1] - Cc[1], M[2] - Cc[2]];
+    const len = Math.hypot(zb - za, yb - ya);
+    const horiz = Math.abs(yb - ya) < 0.25 * len;     // a top or a bottom: uv (x, along); a wall: uv (x, height)
+    b.quadOut(T(x0, ya, za), T(x1, ya, za), T(x1, yb, zb), T(x0, yb, zb),
+      [x0, horiz ? run : ya], [x1, horiz ? run : ya], [x1, horiz ? run + len : yb], [x0, horiz ? run + len : yb], out);
+    run += len;
+  }
+  const contour = prof.map(([z, y]) => new THREE.Vector2(z, y));
+  for (const [a, c, d] of THREE.ShapeUtils.triangulateShape(contour, [])) {
+    for (const [x, sgn] of [[x0, -1], [x1, 1]] as [number, number][]) {
+      const P = (k: number) => T(x, prof[k][1], prof[k][0]);
+      b.triOut(P(a), P(c), P(d), [prof[a][0], prof[a][1]], [prof[c][0], prof[c][1]], [prof[d][0], prof[d][1]], [ax[0] * sgn, 0, ax[2] * sgn]);
+    }
+  }
+}
+
+// ---- materials ------------------------------------------------------------------------------------------------
+// Every pattern is in metres (the geometry's uv: along the face, height above the sea) and falls to its mean as it
+// passes under a pixel (filteredPulsePeriodic), so nothing shimmers from the orbit.
+const hash = (p: TslNode) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
+const st = () => uv();
+
+/** Ashlar: pale buff limestone in courses 0.45 m high, blocks 0.7 to 1.2 m long, each its own tone, joints a shade
+ *  darker, weathered at the foot and under the cornices. */
+function ashlarMaterial(tint = 0xd6cbb1) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.86 });
+  const c = st();
+  const row = floor(c.y.div(0.45));
+  const u = c.x.add(hash(vec2(row, 3.1)).mul(1.7));
+  const len = mix(float(0.75), float(1.2), hash(vec2(row, 7.7)));
+  const id = vec2(floor(u.div(len)), row);
+  const tone = hash(id);
+  const hj = filteredPulsePeriodic(0, 0.018, c.y, 0.45);
+  const vj = filteredPulsePeriodic(0, 0.014, u, len);
+  const joint = max(hj, vj);
+  const weather = mx_noise_float(vec3(c.x.mul(0.6), c.y.mul(1.4), 0)).mul(0.5).add(0.5);
+  const base = mix(color(tint).mul(0.9), color(tint).mul(1.06), tone);
+  m.colorNode = mix(base, color(0x9c907c), joint.mul(0.7)).mul(mix(float(0.86), float(1.02), weather));
   return m;
 }
 
-/** `footDepth`: how far the terrace's masonry goes down to meet the ground under it, metres. */
-export function createLighthouse(footDepth = 3) {
-  const L = LIGHTHOUSE;
+/** Lime render, white weathered grey; `courses` shows the masonry's blocks faintly through it (the tower). */
+function renderMaterial(tint = 0xe9e5dc, courses = false) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
+  const c = st();
+  const n1 = mx_noise_float(vec3(c.x.mul(0.35), c.y.mul(0.9), 1.7)).mul(0.5).add(0.5);
+  const n2 = mx_noise_float(vec3(c.x.mul(2.2), c.y.mul(0.35), 4.1)).mul(0.5).add(0.5);   // streaks down the wall
+  let col: TslNode = color(tint).mul(mix(float(0.84), float(1.0), n1)).mul(mix(float(0.9), float(1.0), smoothstep(0.25, 0.65, n2)));
+  if (courses) {
+    const row = floor(c.y.div(0.5));
+    const u = c.x.add(hash(vec2(row, 1.3)).mul(2.0));
+    const joint = max(filteredPulsePeriodic(0, 0.03, c.y, 0.5), filteredPulsePeriodic(0, 0.025, u, 0.95));
+    col = mix(col, col.mul(0.86), joint.mul(0.55));
+  }
+  m.colorNode = col;
+  return m;
+}
+
+/** Rubble masonry: grey limestone stones of 0.2 to 0.5 m in pale lime mortar (the terrace and road walls). */
+function rubbleMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 });
+  const c = st();
+  const w = mx_worley_noise_vec2(vec2(c.x.div(0.4), c.y.div(0.2)));
+  const edge = w.y.sub(w.x);                                        // small at the stones' edges
+  const px = fwidth(c.y.div(0.2)).add(fwidth(c.x.div(0.4)));
+  const mortar = smoothstep(0.12, 0.02, edge).mul(smoothstep(0.9, 0.3, px));   // gone where a stone is under a pixel
+  const tone = mx_noise_float(vec3(c.x.div(0.4).floor(), c.y.div(0.2).floor(), 2.0)).mul(0.5).add(0.5);
+  const big = mx_noise_float(vec3(c.x.mul(0.3), c.y.mul(0.5), 9.0)).mul(0.5).add(0.5);
+  const stone = mix(color(0x9a8f7c), color(0xc4b79e), tone.mul(0.6).add(big.mul(0.4)));
+  m.colorNode = mix(stone.mul(mix(float(0.8), float(1.0), smoothstep(0.0, 0.25, w.x))), color(0x8e8576), mortar.mul(0.75));
+  return m;
+}
+
+/** Stone flags (the terraces): rows 0.45 m wide of slabs 0.4 to 0.8 m, pale and worn. */
+function flagsMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.82 });
+  const c = st();
+  const row = floor(c.y.div(0.45));
+  const u = c.x.add(hash(vec2(row, 5.3)).mul(1.3));
+  const len = mix(float(0.4), float(0.8), hash(vec2(row, 2.9)));
+  const tone = hash(vec2(floor(u.div(len)), row));
+  const joint = max(filteredPulsePeriodic(0, 0.012, c.y, 0.45), filteredPulsePeriodic(0, 0.012, u, len));
+  const dirt = mx_noise_float(vec3(c.x.mul(0.4), c.y.mul(0.4), 3.3)).mul(0.5).add(0.5);
+  m.colorNode = mix(mix(color(0xcfc6b4), color(0xe0d8c6), tone), color(0x8d8576), joint.mul(0.6)).mul(mix(float(0.82), float(1.0), dirt));
+  return m;
+}
+
+function gravelMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.97 });
+  const c = st();
+  const g = mx_noise_float(vec3(c.x.mul(9), c.y.mul(9), 0.5)).mul(0.5).add(0.5);
+  const b = mx_noise_float(vec3(c.x.mul(0.5), c.y.mul(0.5), 6.5)).mul(0.5).add(0.5);
+  m.colorNode = mix(color(0xa69c88), color(0xcfc5b0), g.mul(0.5).add(b.mul(0.5)));
+  return m;
+}
+
+/** The car park: worn asphalt. */
+function asphaltMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 });
+  const c = st();
+  const n = mx_noise_float(vec3(c.x.mul(0.7), c.y.mul(0.7), 5.5)).mul(0.5).add(0.5);
+  const g = mx_noise_float(vec3(c.x.mul(11), c.y.mul(11), 2.5)).mul(0.5).add(0.5);
+  m.colorNode = mix(color(0x55534f), color(0x6f6c66), n.mul(0.6).add(g.mul(0.4)));
+  return m;
+}
+
+/** The house's flat roof: terracotta tiles of 0.3 m (red on the 2024 orthophoto). */
+function roofRedMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.85 });
+  const c = st();
+  const joint = max(filteredPulsePeriodic(0, 0.012, c.x, 0.3), filteredPulsePeriodic(0, 0.012, c.y, 0.3));
+  const tone = hash(vec2(floor(c.x.div(0.3)), floor(c.y.div(0.3))));
+  const stain = mx_noise_float(vec3(c.x.mul(0.25), c.y.mul(0.25), 8.0)).mul(0.5).add(0.5);
+  m.colorNode = mix(mix(color(0xae7766), color(0xc08a78), tone), color(0x8a7e76), joint.mul(0.5)).mul(mix(float(0.84), float(1.0), stain));
+  return m;
+}
+
+/** Mallorcan pantiles (the annexes): channels 0.2 m apart down the slope, courses 0.36 m, orange weathered to buff. */
+function tilesMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8 });
+  const c = st();
+  const across = fract(c.x.div(0.2));
+  const fw = fwidth(c.x.div(0.2));
+  const roll = mix(sin(across.mul(Math.PI)), float(0.64), smoothstep(0.25, 0.7, fw));
+  const course = filteredPulsePeriodic(0, 0.05, c.y, 0.36);
+  const tone = hash(vec2(floor(c.x.div(0.2)), floor(c.y.div(0.36))));
+  const lichen = smoothstep(0.4, 0.8, mx_noise_float(vec3(c.x.mul(0.8), c.y.mul(0.8), 1.2)).mul(0.5).add(0.5));
+  const base = mix(color(0xb07a5a), color(0xcaa184), tone);
+  m.colorNode = mix(base, color(0xc9bda6), lichen.mul(0.7)).mul(mix(float(0.62), float(1.0), roll)).mul(mix(float(1), float(0.8), course));
+  return m;
+}
+
+/** Green louvred shutters (slats every 6 cm). */
+function shutterMaterial() {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.6 });
+  const slat = filteredPulsePeriodic(0, 0.018, uv().y, 0.06);
+  m.colorNode = mix(color(0x2a5a46), color(0x163528), slat.mul(0.8));
+  return m;
+}
+
+/** The lantern's glazing: diagonal astragals crossing (as in the 1971 lantern) over the glass; the glass glows with
+ *  `lamp` (0 by day, 1 at the top of a flash). */
+function glassMaterial(lamp: TslNode) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0.0 });
+  const c = st();
+  const a = c.x.add(c.y.mul(0.9)), b = c.x.sub(c.y.mul(0.9));
+  const bars = max(filteredPulsePeriodic(0, 0.045, a, 0.62), filteredPulsePeriodic(0, 0.045, b, 0.62));
+  m.colorNode = mix(mix(color(0x6d7f86), color(0xfff1c8), lamp), color(0x2b2e30), bars);
+  m.emissiveNode = vec3(1.0, 0.86, 0.55).mul(lamp).mul(float(14)).mul(float(1).sub(bars));
+  return m;
+}
+
+// ---- the build ----------------------------------------------------------------------------------------------
+/** `footDepth` is def.ts's and is not used: the terraces' walls go down to the ground the plan measured. */
+export function createLighthouse(_footDepth = 3) {
   const g = new THREE.Group();
-  const white = new THREE.MeshStandardNodeMaterial({ color: 0xf1efe8, roughness: 0.82 });
-  const stone = ashlar();
-  const green = new THREE.MeshStandardNodeMaterial({ color: 0x1f4a3c, roughness: 0.7 });
-  const dark = new THREE.MeshStandardNodeMaterial({ color: 0x2a2d2e, roughness: 0.6, metalness: 0.3 });
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = mesh.receiveShadow = true;
-    g.add(mesh);
-    return mesh;
-  };
-
-  // the terrace the house stands on, its balustrade and the stair down the front
-  const tw = L.house.front + 9, td = L.house.deep + 9;
-  add(new THREE.BoxGeometry(td, footDepth, tw), stone, 0, -footDepth / 2, 0);
-  const rail = (len: number, x: number, z: number, alongZ: boolean) => {
-    add(new THREE.BoxGeometry(alongZ ? 0.28 : len, 0.14, alongZ ? len : 0.28), white, x, 0.98, z);
-    add(new THREE.BoxGeometry(alongZ ? 0.24 : len, 0.16, alongZ ? len : 0.24), white, x, 0.08, z);
-    const n = Math.round(len / 0.34);
-    const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.085, 0.78, 6), white, n);
-    const mtx = new THREE.Matrix4();
-    for (let i = 0; i < n; i++) {
-      const t = ((i + 0.5) / n - 0.5) * len;
-      mtx.makeTranslation(alongZ ? x : x + t, 0.53, alongZ ? z + t : z);
-      post.setMatrixAt(i, mtx);
-    }
-    post.castShadow = true;
-    g.add(post);
-  };
-  const fx = -td / 2 + 0.2; // the front edge of the terrace
-  const stairHalf = 2.2;
-  rail(tw / 2 - stairHalf - 0.2, fx, -(tw / 2 + stairHalf) / 2, true);
-  rail(tw / 2 - stairHalf - 0.2, fx, (tw / 2 + stairHalf) / 2, true);
-  rail(td - 0.4, 0, -tw / 2 + 0.2, false);
-  rail(td - 0.4, 0, tw / 2 - 0.2, false);
-  const DROP = 3.3; // the lower terrace is a storey under the upper one
-  for (let i = 0; i < 10; i++) add(new THREE.BoxGeometry(0.36, 0.34, stairHalf * 2), stone, fx - 0.18 - i * 0.36, -0.17 - i * (DROP / 10), 0);
-  // the lower terrace: wider, running out in front (south-west) and round the sides, with its own balustrade
-  const lw = tw + 7, ld = td + 9;
-  const lcx = -2.5; // it reaches further forward than back
-  // Under the lower terrace the frames show rough rubble walling and then the rock itself, not dressed stone: a
-  // battered foot in the rock's own grey, so the terraces grow out of the headland instead of standing on a box.
-  const rubble = new THREE.MeshStandardNodeMaterial({ color: 0x8d877b, roughness: 0.95 });
-  const lowFoot = Math.max(1, footDepth - DROP) + 6;
-  const foot = new THREE.CylinderGeometry(Math.hypot(ld, lw) / 2, Math.hypot(ld, lw) / 2 + lowFoot * 0.55, lowFoot, 4, 1).rotateY(Math.PI / 4);
-  foot.scale(ld / Math.max(ld, lw), 1, lw / Math.max(ld, lw));
-  add(new THREE.BoxGeometry(ld, 1.2, lw), stone, lcx, -DROP - 0.6, 0);
-  add(foot, rubble, lcx, -DROP - 1.2 - lowFoot / 2, 0);
-  const lowRail = (len: number, x: number, z: number, alongZ: boolean) => {
-    add(new THREE.BoxGeometry(alongZ ? 0.28 : len, 0.14, alongZ ? len : 0.28), white, x, -DROP + 0.98, z);
-    add(new THREE.BoxGeometry(alongZ ? 0.24 : len, 0.86, alongZ ? len : 0.24), white, x, -DROP + 0.45, z);
-  };
-  lowRail(lw - 0.4, lcx - ld / 2 + 0.2, 0, true);
-  lowRail(ld - 0.4, lcx, -lw / 2 + 0.2, false);
-  lowRail(ld - 0.4, lcx, lw / 2 - 0.2, false);
-
-  // the keeper's house: one storey of ashlar under a cornice, five bays on the front
-  const hx = L.house.deep / 2, hz = L.house.front / 2, hh = L.house.height;
-  add(new THREE.BoxGeometry(L.house.deep, hh, L.house.front), stone, 0, hh / 2, 0);
-  add(new THREE.BoxGeometry(L.house.deep + 0.5, 0.32, L.house.front + 0.5), stone, 0, hh - 0.75, 0); // cornice
-  add(new THREE.BoxGeometry(L.house.deep + 0.2, 0.7, L.house.front + 0.2), stone, 0, hh - 0.2, 0); // parapet
-  for (const bay of [-2, -1, 1, 2]) {
-    add(new THREE.BoxGeometry(0.12, 2.0, 1.15), green, -hx - 0.03, 1.95, bay * (L.house.front / 5.6));
-    add(new THREE.BoxGeometry(0.2, 0.16, 1.5), stone, -hx - 0.06, 0.88, bay * (L.house.front / 5.6)); // sill
-  }
-  add(new THREE.BoxGeometry(0.12, 2.9, 1.5), new THREE.MeshStandardNodeMaterial({ color: 0xb8c4c6, roughness: 0.6 }), -hx - 0.03, 1.45, 0);
-  // the same bays on the two sides, so the house is not blank from the orbit
-  for (const side of [-1, 1]) for (const bay of [-1.5, -0.5, 0.5, 1.5]) {
-    add(new THREE.BoxGeometry(1.15, 2.0, 0.12), green, bay * (L.house.deep / 4.6), 1.95, side * (hz + 0.03));
-  }
-  // solar panels on the roof, as in his frames
-  for (const z of [1.6, 4.4]) {
-    const p = add(new THREE.BoxGeometry(2.2, 0.08, 2.4), dark, 2.6, hh + 0.75, z);
-    p.rotation.z = 0.5;
-  }
-
-  // the tower: white, a slight batter, rising through the house's roof
-  const T = L.tower;
-  const towerTop = hh + T.roofToGallery;
-  add(new THREE.CylinderGeometry(T.topRadius, T.baseRadius, towerTop, 48, 1), white, 0, towerTop / 2, 0);
-  add(new THREE.CylinderGeometry(T.topRadius + 0.22, T.topRadius + 0.05, 0.5, 48), white, 0, towerTop - 0.25, 0); // neck moulding
-  add(new THREE.CylinderGeometry(L.gallery.radius, L.gallery.radius - 0.35, L.gallery.thickness, 48), white, 0, towerTop + L.gallery.thickness / 2, 0);
-  const gy = towerTop + L.gallery.thickness;
-  add(new THREE.TorusGeometry(L.gallery.radius - 0.08, 0.035, 6, 64).rotateX(Math.PI / 2), dark, 0, gy + 1.0, 0);
-  add(new THREE.TorusGeometry(L.gallery.radius - 0.08, 0.025, 6, 64).rotateX(Math.PI / 2), dark, 0, gy + 0.52, 0);
-  const stan = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 5), dark, 24);
-  const m4 = new THREE.Matrix4();
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    m4.makeTranslation(Math.cos(a) * (L.gallery.radius - 0.08), gy + 0.5, Math.sin(a) * (L.gallery.radius - 0.08));
-    stan.setMatrixAt(i, m4);
-  }
-  g.add(stan);
-  add(new THREE.CylinderGeometry(L.drum.radius, L.drum.radius, L.drum.height, 40), white, 0, gy + L.drum.height / 2, 0);
-  add(new THREE.CylinderGeometry(L.drum.radius + 0.25, L.drum.radius + 0.1, 0.3, 40), white, 0, gy + L.drum.height - 0.15, 0);
-
-  // the lantern: glazing bars round the lamp, a cupola and its vane. The glass is the lamp's own glow, driven by
-  // `lamp` (0 by day, 1 at the top of a flash); the turning beam is the island's to add at the seam.
-  const ly = gy + L.drum.height;
+  g.name = 'Far de Formentor';
   const lamp = uniform(0);
-  const glass = new THREE.MeshStandardNodeMaterial({ roughness: 0.15, metalness: 0.0 });
-  glass.colorNode = mix(color(0x9fb4b8), color(0xfff1c8), lamp);
-  glass.emissiveNode = vec3(1.0, 0.86, 0.55).mul(lamp).mul(float(14));
-  add(new THREE.CylinderGeometry(L.lantern.radius, L.lantern.radius, L.lantern.height, 16, 1, true), glass, 0, ly + L.lantern.height / 2, 0);
-  const bars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, L.lantern.height, 0.07), dark, 16);
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    m4.makeTranslation(Math.cos(a) * L.lantern.radius, ly + L.lantern.height / 2, Math.sin(a) * L.lantern.radius);
-    bars.setMatrixAt(i, m4);
+  const B: Record<string, Builder> = {};
+  const bucket = (k: string) => (B[k] ??= new Builder());
+  const mats: Record<string, THREE.Material> = {
+    render: renderMaterial(),
+    tower: renderMaterial(0xe6e2d8, true),
+    ashlar: ashlarMaterial(),
+    stone: new THREE.MeshStandardNodeMaterial({ color: 0xd8cfba, roughness: 0.85 }),
+    rubble: rubbleMaterial(),
+    flags: flagsMaterial(),
+    gravel: gravelMaterial(),
+    asphalt: asphaltMaterial(),
+    roof: roofRedMaterial(),
+    tiles: tilesMaterial(),
+    shutter: shutterMaterial(),
+    wood: new THREE.MeshStandardNodeMaterial({ color: 0x5a3a24, roughness: 0.6 }),
+    // (the dark materials kept off pure black: in deep shade at tier 2 a darker metal and the panels went to 0, 0, 0)
+    metal: new THREE.MeshStandardNodeMaterial({ color: 0x3b3f42, roughness: 0.55, metalness: 0.2 }),
+    dome: new THREE.MeshStandardNodeMaterial({ color: 0xc3c7c8, roughness: 0.42, metalness: 0.25 }),
+    panel: new THREE.MeshStandardNodeMaterial({ color: 0x2b3550, roughness: 0.4, metalness: 0.0 }),
+    cream: new THREE.MeshStandardNodeMaterial({ color: 0xd9c9a0, roughness: 0.8 }),
+    glass: glassMaterial(lamp),
+  };
+
+  // --- the keeper's house: a 19.7 m square of one storey (Catastro), terrace 172.77, cornice top 177.81, roof
+  // terrace 178.00, parapet 178.57 (the surface model)
+  const H = plan.house;
+  const hw = 9.85;                                 // the Catastro's 19.7 m
+  const T = frameAt(H.cx, H.cz, H.bearingOffsetDeg);
+  const cornTop = H.corniceTop, cornBot = cornTop - 0.4, roofY = H.roof, parTop = Math.max(H.parapetTop, roofY + 0.55);
+  // walls: the south-west face (-x) bare ashlar, the others rendered
+  box(bucket('ashlar'), T, -hw, -hw + 0.6, F - 0.4, cornBot, -hw, hw, '+x+y-y+z-z');
+  box(bucket('render'), T, -hw, hw, F - 0.4, cornBot, -hw, hw, '-x+y-y');
+  // quoins on the rendered corners: alternate long and short blocks 0.45 m high, 3 cm proud
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    for (let y = F, k = 0; y < cornBot - 0.2; y += 0.45, k++) {
+      const long = k % 2 === 0 ? 0.62 : 0.34, short = k % 2 === 0 ? 0.34 : 0.62;
+      const y1 = Math.min(y + 0.43, cornBot);
+      // along x (on the ±z face) and along z (on the ±x face), from the corner
+      const xa = sx > 0 ? hw - long : -hw, xb = sx > 0 ? hw : -hw + long;
+      const za = sz > 0 ? hw - short : -hw, zb = sz > 0 ? hw : -hw + short;
+      box(bucket('ashlar'), T, xa, xb, y, y1, sz > 0 ? hw : -hw - 0.03, sz > 0 ? hw + 0.03 : -hw, sz > 0 ? '-z' : '+z');
+      box(bucket('ashlar'), T, sx > 0 ? hw : -hw - 0.03, sx > 0 ? hw + 0.03 : -hw, y, y1, za, zb, sx > 0 ? '-x' : '+x');
+    }
   }
-  g.add(bars);
-  const cy = ly + L.lantern.height;
-  add(new THREE.CylinderGeometry(L.lantern.radius + 0.18, L.lantern.radius + 0.18, 0.18, 32), dark, 0, cy + 0.09, 0);
-  add(new THREE.SphereGeometry(L.lantern.radius + 0.05, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, L.cupola.height / (L.lantern.radius + 0.05), 1), white, 0, cy + 0.18, 0);
-  add(new THREE.SphereGeometry(0.22, 12, 8), dark, 0, cy + 0.18 + L.cupola.height + 0.15, 0);
-  add(new THREE.CylinderGeometry(0.025, 0.025, 1.3, 5), dark, 0, cy + 0.18 + L.cupola.height + 0.9, 0);
+  // socle: a stone band at the foot, 0.4 m
+  box(bucket('ashlar'), T, -hw - 0.04, hw + 0.04, F - 0.3, F + 0.4, -hw - 0.04, hw + 0.04, '+y-y');
+  // the cornice, projecting 0.42 m in two steps (the surface model sees it to about half a metre beyond the walls)
+  box(bucket('stone'), T, -hw - 0.16, hw + 0.16, cornBot, cornBot + 0.18, -hw - 0.16, hw + 0.16, '');
+  box(bucket('stone'), T, -hw - 0.42, hw + 0.42, cornBot + 0.18, cornTop, -hw - 0.42, hw + 0.42, '+y');
+  // a frieze band under it
+  box(bucket('ashlar'), T, -hw - 0.035, hw + 0.035, cornBot - 0.45, cornBot, -hw - 0.035, hw + 0.035, '+y-y');
+  // the cornice's top as a ring round the parapet
+  {
+    const r = bucket('ashlar');
+    const o = hw + 0.42, i = hw;
+    box(r, T, -o, o, cornTop - 0.001, cornTop, -o, -i, '+x-x+z-z-y');
+    box(r, T, -o, o, cornTop - 0.001, cornTop, i, o, '+x-x+z-z-y');
+    box(r, T, -o, -i, cornTop - 0.001, cornTop, -i, i, '+x-x+z-z-y');
+    box(r, T, i, o, cornTop - 0.001, cornTop, -i, i, '+x-x+z-z-y');
+  }
+  // the parapet: large blocks flush with the wall, 0.5 m thick, a coping 6 cm proud
+  {
+    const r = bucket('ashlar');
+    const o = hw, i = hw - 0.5;
+    box(r, T, -o, o, cornTop, parTop - 0.08, -o, -i, '-y');
+    box(r, T, -o, o, cornTop, parTop - 0.08, i, o, '-y');
+    box(r, T, -o, -i, cornTop, parTop - 0.08, -i, i, '-y+z-z');
+    box(r, T, i, o, cornTop, parTop - 0.08, -i, i, '-y+z-z');
+    const s = bucket('stone');
+    box(s, T, -o - 0.06, o + 0.06, parTop - 0.08, parTop, -o - 0.06, -i + 0.04, '');
+    box(s, T, -o - 0.06, o + 0.06, parTop - 0.08, parTop, i - 0.04, o + 0.06, '');
+    box(s, T, -o - 0.06, -i + 0.04, parTop - 0.08, parTop, -i + 0.04, i - 0.04, '+z-z');
+    box(s, T, i - 0.04, o + 0.06, parTop - 0.08, parTop, -i + 0.04, i - 0.04, '+z-z');
+  }
+  // the roof terrace (red tiles), skylights and the solar panels on its south-east side (his frames, the photographs)
+  box(bucket('roof'), T, -hw + 0.5, hw - 0.5, roofY - 0.3, roofY, -hw + 0.5, hw - 0.5, '+x-x+z-z-y');
+  for (const [x, z] of [[-5.5, 4.8], [4.6, -5.2], [-4.8, -5.0]]) box(bucket('stone'), T, x - 0.55, x + 0.55, roofY, roofY + 0.35, z - 0.55, z + 0.55);
+  // three solar panels on frames south-east of the tower, tilted to the south (his frame shows them over the parapet)
+  for (const [x, z] of [[2.2, 5.2], [4.6, 5.2], [7.0, 5.2]]) {
+    const P = bucket('panel');
+    const x0 = x - 1.0, x1 = x + 1.0, z0 = z - 0.7, z1 = z + 0.7, y0 = roofY + 0.35, y1 = roofY + 1.45;
+    P.quadOut(T(x0, y0, z1), T(x1, y0, z1), T(x1, y1, z0), T(x0, y1, z0), [0, 0], [2, 0], [2, 1.5], [0, 1.5], [0, 1, 0]);
+    P.quadOut(T(x0, y0, z1), T(x1, y0, z1), T(x1, y1, z0), T(x0, y1, z0), [0, 0], [2, 0], [2, 1.5], [0, 1.5], [0, -1, 0]);
+    box(bucket('metal'), T, x - 0.05, x + 0.05, roofY, y1, z0 - 0.05, z0 + 0.05, '-y');
+  }
+  // openings: five bays a face, stone architraves 3 cm proud, sills, green louvred shutters (closed), and the doors
+  // (south-west face: the middle bay; south-east face: the cafe's door by the south corner, its shutters open)
+  const bays = [-7.4, -3.7, 0, 3.7, 7.4];
+  const opening = (face: '+x' | '-x' | '+z' | '-z', t: number, door: boolean) => {
+    const w = door ? 1.5 : 1.15, h = door ? 2.75 : 2.05, y0 = door ? F + 0.05 : F + 1.05, y1 = y0 + h;
+    // map (along t, out o) on the face to the house's frame
+    const at = (tt: number, o: number): [number, number] => face === '+x' ? [hw + o, -tt] : face === '-x' ? [-hw - o, tt] : face === '+z' ? [tt, hw + o] : [-tt, -hw - o];
+    const slab = (bk: string, t0: number, t1: number, ya: number, yb: number, o0: number, o1: number) => {
+      const [ax, az] = at(t0, o0), [bx, bz] = at(t1, o1);
+      box(bucket(bk), T, Math.min(ax, bx), Math.max(ax, bx), ya, yb, Math.min(az, bz), Math.max(az, bz));
+    };
+    const fr = 0.17;
+    slab('stone', t - w / 2 - fr, t - w / 2, y0 - (door ? 0 : 0.05), y1 + fr, 0, 0.04);
+    slab('stone', t + w / 2, t + w / 2 + fr, y0 - (door ? 0 : 0.05), y1 + fr, 0, 0.04);
+    slab('stone', t - w / 2 - fr, t + w / 2 + fr, y1, y1 + fr, 0, 0.05);
+    if (!door) slab('stone', t - w / 2 - fr - 0.05, t + w / 2 + fr + 0.05, y0 - 0.14, y0, 0, 0.12);
+    if (door) {
+      slab('wood', t - w / 2, t + w / 2, y0, y1, 0, 0.02);
+      slab('shutter', t - w / 2 - fr - 0.78, t - w / 2 - fr - 0.02, y0, y1, 0, 0.03);
+      slab('shutter', t + w / 2 + fr + 0.02, t + w / 2 + fr + 0.78, y0, y1, 0, 0.03);
+    } else slab('shutter', t - w / 2, t + w / 2, y0, y1, 0, 0.025);
+  };
+  for (const t of bays) {
+    opening('-x', t, t === 0);
+    opening('+z', t, t === -7.4);
+    opening('+x', t, false);
+    opening('-z', t, false);
+  }
+  // the cafe's sign over its door (dark wood, as in the photographs)
+  {
+    const t = -7.4, y = F + 3.25;
+    box(bucket('wood'), T, t - 0.75, t + 0.75, y, y + 0.55, hw, hw + 0.05);
+  }
 
-  // the white annex beside the house
-  const A = L.annex;
-  add(new THREE.BoxGeometry(A.w, A.height, A.d), white, A.x, A.height / 2 - 0.4, A.z);
-  add(new THREE.ConeGeometry(Math.hypot(A.w, A.d) / 2, 0.6, 4).rotateY(Math.PI / 4), white, A.x, A.height - 0.1, A.z);
+  // --- the tower, at the house's centre
+  const tx = plan.tower.cx, tz = plan.tower.cz;
+  latheSmooth(bucket('tower'), tx, tz, [
+    [TOWER.shaftFoot, F - 0.3], [TOWER.shaftRoof, roofY], [(TOWER.shaftRoof + TOWER.shaftTop) / 2, (roofY + TOWER.corbelBottom) / 2], [TOWER.shaftTop, TOWER.corbelBottom],
+  ], 56);
+  lathe(bucket('ashlar'), tx, tz, [
+    [TOWER.shaftTop, TOWER.corbelBottom], [2.9, TOWER.corbelBottom + 0.25], [3.05, TOWER.corbelBottom + 0.6], [TOWER.gallery1, TOWER.deck1 - 0.3],
+    [TOWER.gallery1, TOWER.deck1], [TOWER.drum, TOWER.deck1],
+  ]);
+  latheSmooth(bucket('tower'), tx, tz, [[TOWER.drum, TOWER.deck1], [TOWER.drum, (TOWER.deck1 + TOWER.drumTop) / 2], [TOWER.drum, TOWER.drumTop]], 48);
+  lathe(bucket('ashlar'), tx, tz, [
+    [TOWER.drum, TOWER.drumTop], [2.3, TOWER.drumTop + 0.18], [TOWER.gallery2, TOWER.deck2 - 0.22], [TOWER.gallery2, TOWER.deck2], [TOWER.pedestal, TOWER.deck2],
+  ]);
+  lathe(bucket('cream'), tx, tz, [[TOWER.pedestal, TOWER.deck2], [TOWER.pedestal, TOWER.glazeBottom - 0.05], [TOWER.lantern, TOWER.glazeBottom]]);
+  lathe(bucket('glass'), tx, tz, [[TOWER.lantern, TOWER.glazeBottom], [TOWER.lantern, TOWER.glazeTop]], 32);
+  // the lantern's roof rim, grey like the dome (the photograph from the south)
+  lathe(bucket('dome'), tx, tz, [
+    [TOWER.lantern, TOWER.glazeTop], [1.9, TOWER.glazeTop + 0.04], [1.9, TOWER.domeRim], [TOWER.dome, TOWER.domeRim],
+  ], 40);
+  {
+    const prof: [number, number][] = [];
+    for (let k = 0; k <= 10; k++) {
+      const a = (k / 10) * (Math.PI / 2);
+      prof.push([TOWER.dome * Math.cos(a), TOWER.domeRim + TOWER.dome * Math.sin(a)]);
+    }
+    latheSmooth(bucket('dome'), tx, tz, prof);
+    const ball: [number, number][] = [];
+    for (let k = 0; k <= 8; k++) {
+      const a = -Math.PI / 2 + (k / 8) * Math.PI;
+      ball.push([0.24 * Math.cos(a), TOWER.ball + 0.24 * Math.sin(a)]);
+    }
+    latheSmooth(bucket('metal'), tx, tz, ball, 16);
+    lathe(bucket('metal'), tx, tz, [[0.035, TOWER.ball + 0.2], [0.035, TOWER.vane], [0, TOWER.vane]], 8);
+    // the vane: a flat arrow 0.9 m long a little under the rod's tip
+    const v = bucket('metal'), y = TOWER.vane - 0.45;
+    box(v, frameAt(tx, tz, 20), -0.45, 0.45, y, y + 0.03, -0.015, 0.015);
+    box(v, frameAt(tx, tz, 20), 0.3, 0.45, y - 0.12, y + 0.15, -0.012, 0.012);
+  }
+  // the two galleries' railings: posts and two rails each
+  for (const [r, deck] of [[TOWER.gallery1 - 0.1, TOWER.deck1], [TOWER.gallery2 - 0.08, TOWER.deck2]]) {
+    const n = Math.round((2 * Math.PI * r) / 0.9);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const P = frameAt(tx + r * Math.cos(a), tz + r * Math.sin(a), 0);
+      box(bucket('metal'), P, -0.025, 0.025, deck, deck + 1.0, -0.025, 0.025, '-y');
+    }
+    lathe(bucket('metal'), tx, tz, [[r - 0.03, deck + 0.96], [r + 0.03, deck + 0.96], [r + 0.03, deck + 1.02], [r - 0.03, deck + 1.02], [r - 0.03, deck + 0.96]], 48);
+    lathe(bucket('metal'), tx, tz, [[r - 0.015, deck + 0.5], [r + 0.015, deck + 0.5], [r + 0.015, deck + 0.53], [r - 0.015, deck + 0.53], [r - 0.015, deck + 0.5]], 48);
+  }
+  // a door onto the upper gallery (south-west) and a small window low on the shaft's south-west side
+  {
+    const a = Math.PI + (H.bearingOffsetDeg * Math.PI) / 180;    // toward -x of the house: south-west
+    const P = frameAt(tx + (TOWER.drum + 0.01) * Math.cos(a), tz + (TOWER.drum + 0.01) * Math.sin(a), H.bearingOffsetDeg);
+    box(bucket('wood'), P, -0.04, 0.02, TOWER.deck1 + 0.05, TOWER.deck1 + 1.75, -0.4, 0.4);
+    const Q = frameAt(tx + (2.9 + 0.01) * Math.cos(a), tz + (2.9 + 0.01) * Math.sin(a), H.bearingOffsetDeg);
+    box(bucket('shutter'), Q, -0.04, 0.02, 183.4, 184.3, -0.22, 0.22);
+  }
 
-  return Object.assign(g, { lamp, lampHeight: L.lampHeight, light: FORMENTOR_LIGHT });
+  const later: (() => void)[] = [];
+  // --- the annexes (Catastro's parts on the surface model's roofs)
+  for (const an of plan.annexes) {
+    const A = frameAt(an.cx, an.cz, an.longBearingOffsetDeg);          // x along the long side
+    const L2 = an.long / 2, S2 = an.short / 2;
+    const base = an.groundLow - 0.4;
+    const ax = an as any;
+    if (ax.roof === 'mono') {
+      // the long annex: a lean-to of Mallorcan tiles, low toward the house, high on the cliff side; at its south-east
+      // end a lower block where the ground falls (its roof 1.9 m lower: the surface model's long profile)
+      const a = (an.longBearingOffsetDeg * Math.PI) / 180;
+      const zx = -Math.sin(a), zz = Math.cos(a);                       // the annex frame's +z in the plan's frame
+      const highSign = ax.highToward[0] * zx + ax.highToward[1] * zz > 0 ? 1 : -1;
+      const longSign = ax.longToward[0] * Math.cos(a) + ax.longToward[1] * Math.sin(a) > 0 ? 1 : -1;
+      const prof = (ax.longProfile ?? []) as number[][];
+      const drop = prof.findIndex((p, i) => i > 0 && prof[i - 1][1] - p[1] > 0.8);
+      const split = drop > 0 ? (prof[drop][0] + prof[drop - 1][0]) / 2 : L2;
+      for (const [s0, s1, lower] of [[-L2, split, 0], [split, L2, 1.9]] as [number, number, number][]) {
+        if (s1 - s0 < 0.5) continue;
+        const x0 = longSign > 0 ? s0 : -s1, x1 = longSign > 0 ? s1 : -s0;
+        const eaves = ax.eaves - lower, high = ax.high - lower;
+        const zLow = -highSign * S2, zHigh = highSign * S2;
+        const yAt = (z: number) => eaves + ((z - zLow) / (zHigh - zLow)) * (high - eaves);
+        prism(bucket('render'), A, [[zLow, base], [zHigh, base], [zHigh, high], [zLow, eaves]], x0, x1);
+        // the roof: tiles from 0.35 m beyond the low wall up over the high wall; uv x along the eaves, y up the slope
+        const zL = zLow - highSign * 0.35, zH = zHigh + highSign * 0.1;
+        const yL = yAt(zL) + 0.1, yH = yAt(zH) + 0.1;
+        const slope = Math.hypot(zH - zL, yH - yL);
+        const up: V3 = [0, 1, 0];
+        bucket('tiles').quadOut(A(x0 - 0.2, yL, zL), A(x1 + 0.2, yL, zL), A(x1 + 0.2, yH, zH), A(x0 - 0.2, yH, zH),
+          [x0, 0], [x1, 0], [x1, slope], [x0, slope], up);
+        // its underside and the edge of the overhang
+        const dn: V3 = [0, -1, 0];
+        bucket('render').quadOut(A(x0 - 0.2, yL - 0.1, zL), A(x1 + 0.2, yL - 0.1, zL), A(x1 + 0.2, yAt(zLow), zLow), A(x0 - 0.2, yAt(zLow), zLow),
+          [x0, 0], [x1, 0], [x1, 0.4], [x0, 0.4], dn);
+        const zo = A(0, 0, 1), z0p = A(0, 0, 0);
+        const outv: V3 = [(zo[0] - z0p[0]) * -highSign, 0, (zo[2] - z0p[2]) * -highSign];
+        bucket('tiles').quadOut(A(x0 - 0.2, yL - 0.1, zL), A(x1 + 0.2, yL - 0.1, zL), A(x1 + 0.2, yL, zL), A(x0 - 0.2, yL, zL),
+          [x0, -0.1], [x1, -0.1], [x1, 0], [x0, 0], outv);
+        // doors and small windows on the courtyard side (the low side), green
+        if (lower === 0) {
+          for (let s = s0 + 2.5; s < s1 - 1.5; s += 4.2) {
+            const xx = longSign > 0 ? s : -s;
+            const zc = zLow - highSign * 0.025;
+            box(bucket('shutter'), A, xx - 0.5, xx + 0.5, eaves - 2.7, eaves - 0.5, Math.min(zc, zLow), Math.max(zc, zLow));
+          }
+        }
+      }
+    } else {
+      // flat-roofed blocks: white, a stone coping; the kiosk (part1) taller, with a cornice, a door and its mast
+      const top = ax.top ?? an.roofMedian;
+      const kiosk = an.name === 'part1';
+      const foot = kiosk ? an.groundMid - 0.3 : base;
+      box(bucket('render'), A, -L2, L2, foot, top - (kiosk ? 0.45 : 0.12), -S2, S2, '-y');
+      box(bucket('stone'), A, -L2 - 0.06, L2 + 0.06, top - (kiosk ? 0.45 : 0.12), top, -S2 - 0.06, S2 + 0.06);
+      if (kiosk) {
+        box(bucket('stone'), A, -L2 - 0.14, L2 + 0.14, top - 0.3, top - 0.12, -S2 - 0.14, S2 + 0.14);
+        box(bucket('metal'), A, -0.45, 0.45, an.groundMid + 0.05, an.groundMid + 2.1, S2, S2 + 0.03);
+        box(bucket('shutter'), A, -0.3, 0.3, top - 1.5, top - 1.0, S2, S2 + 0.03);
+        box(bucket('stone'), A, -0.5, 0.5, an.groundMid + 2.5, an.groundMid + 3.1, S2, S2 + 0.03);
+        lathe(bucket('metal'), an.cx, an.cz, [[0.04, top], [0.03, top + 3.2], [0, top + 3.2]], 8);
+      } else {
+        box(bucket('shutter'), A, -0.5, 0.5, foot + 0.4 + Math.max(0, top - foot - 2.6), top - 0.4, S2, S2 + 0.03);
+      }
+      if (ax.balustrade) later.push(() => {
+        // its roof is a terrace at the car park's level: a balustrade along its outer long side and its ends
+        const P = (x: number, z: number) => { const q = A(x, 0, z); return [q[0], q[2]] as [number, number]; };
+        const sides: [number, number, number, number][] = [[-L2, S2, L2, S2], [L2, S2, L2, -S2], [-L2, -S2, -L2, S2]];
+        for (const [xa, za, xb, zb] of sides) {
+          const [p0x, p0z] = P(xa, za), [p1x, p1z] = P(xb, zb);
+          const mxz = P((xa + xb) / 2, (za + zb) / 2), c0 = P(0, 0);
+          const ox = mxz[0] - c0[0], oz = mxz[1] - c0[1], ol = Math.hypot(ox, oz) || 1;
+          const Lr = Math.hypot(p1x - p0x, p1z - p0z);
+          const rx = -(p1z - p0z) / Lr, rz = (p1x - p0x) / Lr;
+          balustrade(p0x, p0z, p1x, p1z, top, ox / ol, oz / ol, rx * ox + rz * oz > 0, true);
+        }
+      });
+    }
+  }
+
+  // --- the terraces: each a block of rubble masonry from its deck down to the ground at its walls' feet (no more
+  // than 4.5 m: past that the rock itself is the face), the deck paved; on its walls a stone balustrade, or over a
+  // cliff a solid parapet. A wall another, higher terrace already stands on is left to that one.
+  const polys = plan.terraces.map((t) => t.poly as number[][]);
+  const inside = (poly: number[][], x: number, z: number) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, zi] = poly[i], [xj, zj] = poly[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+    }
+    return c;
+  };
+  const balusters: THREE.Matrix4[] = [];
+  /** A stone balustrade on the edge x0,z0 to x1,z1 at `level`, its outside toward (ox, oz): plinth, balusters every
+   *  0.24 m, a handrail; a pier at the start when `pier`. */
+  const balustrade = (x0: number, z0: number, x1: number, z1: number, level: number, ox: number, oz: number, right: boolean, pier: boolean) => {
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    wallAlong(bucket('stone'), [[x0, z0, level - 0.02, level + 0.16], [x1, z1, level - 0.02, level + 0.16]], 0.3, right);
+    wallAlong(bucket('stone'), [[x0 + ox * 0.03, z0 + oz * 0.03, level + 0.82, level + 0.97], [x1 + ox * 0.03, z1 + oz * 0.03, level + 0.82, level + 0.97]], 0.36, right);
+    const ix = -ox * 0.15, iz = -oz * 0.15;
+    const k = Math.max(1, Math.round(L / 0.24));
+    for (let j = 0; j < k; j++) {
+      const f = (j + 0.5) / k;
+      balusters.push(new THREE.Matrix4().makeTranslation(x0 + (x1 - x0) * f + ix, level + 0.16, z0 + (z1 - z0) * f + iz));
+    }
+    if (pier) box(bucket('stone'), frameAt(x0 + ix, z0 + iz, (Math.atan2(z1 - z0, x1 - x0) * 180) / Math.PI), -0.2, 0.2, level - 0.02, level + 1.06, -0.2, 0.2);
+  };
+  /** A solid parapet of rubble with a stone coping (over the cliff, along the car park and the road). */
+  const parapet = (x0: number, z0: number, x1: number, z1: number, level: number, ox: number, oz: number, right: boolean) => {
+    wallAlong(bucket('rubble'), [[x0, z0, level - 0.02, level + 0.78], [x1, z1, level - 0.02, level + 0.78]], 0.45, right);
+    wallAlong(bucket('stone'), [[x0 + ox * 0.04, z0 + oz * 0.04, level + 0.78, level + 0.88], [x1 + ox * 0.04, z1 + oz * 0.04, level + 0.78, level + 0.88]], 0.53, right);
+  };
+  plan.terraces.forEach((t) => {
+    const poly = t.poly as number[][];
+    const level = t.level;
+    const higher = plan.terraces.map((u, k) => (u.level > level + 0.3 ? k : -1)).filter((k) => k >= 0);
+    const underHigher = (x: number, z: number) => higher.some((k) => inside(polys[k], x, z));
+    // the deck: the polygon, triangulated
+    const contour = poly.map(([x, z]) => new THREE.Vector2(x, z));
+    const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+    const deck = bucket(t.paving === 'gravel' ? 'gravel' : t.paving === 'asphalt' ? 'asphalt' : 'flags');
+    for (const [a, b, c] of tris) {
+      const pa = poly[a], pb = poly[b], pc = poly[c];
+      // keep the deck's triangles that are not under a higher terrace (they would only be hidden in it)
+      const mx = (pa[0] + pb[0] + pc[0]) / 3, mz = (pa[1] + pb[1] + pc[1]) / 3;
+      if (underHigher(mx, mz)) continue;
+      const A: V3 = [pa[0], level, pa[1]], Bv: V3 = [pb[0], level, pb[1]], C: V3 = [pc[0], level, pc[1]];
+      deck.triOut(A, Bv, C, [pa[0], pa[1]], [pb[0], pb[1]], [pc[0], pc[1]], [0, 1, 0]);
+    }
+    // the walls and what stands on them, edge by edge
+    const n = poly.length;
+    // orientation of the polygon in the plan's frame: the faces go outward
+    let area = 0;
+    for (let i = 0; i < n; i++) {
+      const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
+      area += x0 * z1 - x1 * z0;
+    }
+    t.edges.forEach((e, i) => {
+      const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      const L = Math.hypot(x1 - x0, z1 - z0);
+      if (L < 0.05) return;
+      // outward normal: for a polygon anticlockwise in (x, z) seen from above (area < 0 in this frame, where z is x
+      // turned clockwise) the outside is on the right of travel
+      const rx = -(z1 - z0) / L, rz = (x1 - x0) / L;
+      const outSign = area < 0 ? 1 : -1;
+      const ox = rx * outSign, oz = rz * outSign;
+      if (underHigher(mx + ox * 0.8, mz + oz * 0.8) || underHigher(mx - ox * 0.3, mz - oz * 0.3)) return;
+      const wall = e.drop > 0.5;
+      const depth = wall ? Math.min(e.drop + 0.5, 4.5) : 0.8;
+      wallAlong(bucket('rubble'), [[x0, z0, level - depth, level - 0.02], [x1, z1, level - depth, level - 0.02]], 0.5, outSign > 0);
+      if (!wall || e.capAbove < 0.55 || L < 0.8) return;
+      const cliff = e.drop > 6;
+      // a pier where the wall turns
+      const [px, pz] = poly[(i + n - 1) % n];
+      const turn = Math.abs(Math.atan2((x0 - px) * (z1 - z0) - (z0 - pz) * (x1 - x0), (x0 - px) * (x1 - x0) + (z0 - pz) * (z1 - z0)));
+      if (t.cap === 'balustrade' && !cliff) balustrade(x0, z0, x1, z1, level, ox, oz, outSign > 0, turn > 0.45);
+      else parapet(x0, z0, x1, z1, level, ox, oz, outSign > 0);
+    });
+  });
+
+  later.forEach((f) => f());
+
+  // --- the stairs between the terraces (OpenStreetMap's steps at the 50 cm terrain's levels): steps of about 17 cm
+  // on a solid flight, a stone stringer each side
+  for (const sw of (plan as any).stairs ?? []) {
+    const [ax0, az0, ay0] = sw.from as number[], [ax1, az1, ay1] = sw.to as number[];
+    const lowFirst = ay0 <= ay1;
+    const [lx, lz, ly] = lowFirst ? [ax0, az0, ay0] : [ax1, az1, ay1];
+    const [hx, hz, hy] = lowFirst ? [ax1, az1, ay1] : [ax0, az0, ay0];
+    const run = Math.hypot(hx - lx, hz - lz);
+    if (run < 0.5) continue;
+    const S = frameAt(lx, lz, (Math.atan2(hz - lz, hx - lx) * 180) / Math.PI);   // x up the flight
+    const steps = Math.max(2, Math.round((hy - ly) / 0.17));
+    const tread = run / steps, rise = (hy - ly) / steps, w2 = (sw.width ?? 2.2) / 2;
+    for (let k = 0; k < steps; k++) {
+      box(bucket('stone'), S, k * tread, run + 0.3, ly - 0.6, ly + (k + 1) * rise, -w2, w2, k === 0 ? '' : '-x');
+    }
+    for (const side of [-1, 1]) {
+      const zz = side * (w2 + 0.12);
+      const p0 = S(-0.2, 0, zz), p1 = S(run + 0.3, 0, zz);
+      wallAlong(bucket('stone'), [[p0[0], p0[2], ly - 0.6, ly + 0.3], [p1[0], p1[2], hy - 0.6, hy + 0.3]], 0.2, side > 0);
+    }
+  }
+
+  // --- the road's retaining walls below the complex, with their parapets (OpenStreetMap's lines, the 50 cm
+  // terrain's road and foot)
+  for (const w of plan.roadWalls) {
+    const pts = w.pts as number[][];
+    if (pts.length < 2) continue;
+    const faceRight = w.roadOn === 'left';               // the face is on the side away from the road
+    wallAlong(bucket('rubble'), pts.map(([x, z, top, foot]) => [x, z, Math.min(foot, top - 0.6) - 0.4, top + 0.75] as [number, number, number, number]), 0.5, faceRight);
+    wallAlong(bucket('stone'), pts.map(([x, z, top]) => [x, z, top + 0.75, top + 0.85] as [number, number, number, number]), 0.56, faceRight);
+  }
+
+  // --- meshes
+  for (const [k, b] of Object.entries(B)) {
+    if (!b.p.length) continue;
+    const mesh = new THREE.Mesh(b.geometry(), mats[k]);
+    mesh.name = `lighthouse ${k}`;
+    mesh.position.y = -GY;
+    mesh.castShadow = k !== 'glass';
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  if (balusters.length) {
+    // a turned baluster, 0.66 m: foot, belly, neck, cap (six sides: under a few pixels from anywhere but close by)
+    const prof: THREE.Vector2[] = [[0.065, 0], [0.045, 0.09], [0.07, 0.25], [0.04, 0.5], [0.065, 0.6], [0.065, 0.66]]
+      .map(([r, y]) => new THREE.Vector2(r, y));
+    const geo = new THREE.LatheGeometry(prof, 6);
+    const inst = new THREE.InstancedMesh(geo, mats.stone, balusters.length);
+    balusters.forEach((m, i) => inst.setMatrixAt(i, m));
+    inst.position.y = -GY;
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.name = 'lighthouse balusters';
+    g.add(inst);
+  }
+  return Object.assign(g, { lamp, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
 }
 
 /**
