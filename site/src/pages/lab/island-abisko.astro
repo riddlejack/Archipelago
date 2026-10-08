@@ -66,10 +66,31 @@
           monospace;
         letter-spacing: 0;
       }
+      /* the toy's prompt (the room's own words): in the void beside the lake, gone at the first click on the ice */
+      .call {
+        position: fixed;
+        left: 40px;
+        bottom: 96px;
+        margin: 0;
+        color: #e4ece7;
+        font: 28px/1.2 ui-serif, Georgia, serif;
+        letter-spacing: 0.005em;
+        opacity: 0;
+        transition: opacity 0.6s ease;
+        pointer-events: none;
+      }
+      .call[data-on] {
+        opacity: 0.94;
+      }
+      .call[data-gone] {
+        opacity: 0;
+        transition-duration: 0.3s;
+      }
     </style>
   </head>
   <body>
     <div id="island"></div>
+    <p class="call" data-island-call data-announce>Click the ice</p>
     <p class="glance">The aurora as recorded at Abisko, 20 to 24 March 2025.<small data-island-minute></small></p>
     <script>
       import { mountIsland } from '../../islands/index';
@@ -94,8 +115,10 @@
         mountIsland(host, def)
           .then((handle) => {
             const a = def.abisko;
+            const call = document.querySelector<HTMLElement>('[data-island-call]');
+            setTimeout(() => call?.setAttribute('data-on', ''), 1200);
             handle.onPick((e) => {
-              if (e.type === 'up') a.click(e.point);
+              if (e.type === 'up' && a.click(e.point)) call?.setAttribute('data-gone', '');
             });
             const checks: Pick<AbiskoChecks, 'setG' | 'label' | 'extremes' | 'vantage' | 'tree' | 'views' | 'lightMoves' | 'runDogs'> = {
               setG: (g, hold = true) => a.setG(g, hold),

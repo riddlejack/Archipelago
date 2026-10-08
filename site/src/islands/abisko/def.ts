@@ -12,6 +12,7 @@
 import { Group, MathUtils, Vector3, type Color, type Material, type Mesh, type Sprite, type Vector2 } from 'three/webgpu';
 import type { IslandContext, IslandDef } from '../types';
 import { createAurora } from './aurora';
+import { createCrack, type Crack } from './crack';
 import fellsDoc from './data/fells.json';
 import shoreDoc from './data/shore.json';
 import { createEnv, type Env } from './env';
@@ -66,8 +67,9 @@ export interface AbiskoChecks {
   lightMoves(): number;
   /** send the sled team across the ice; false if it is crossing, or left out */
   runDogs(): boolean;
-  /** a click on the island at a world point (the engine's pick): on the ice it sends the team */
-  click(point: { x: number; y: number; z: number } | null): void;
+  /** a click on the island at a world point (the engine's pick): on the ice it sends the team. True if it
+   *  landed on the ice; a click on land or in the void does nothing. */
+  click(point: { x: number; y: number; z: number } | null): boolean;
 }
 
 export type AbiskoIslandDef = IslandDef & { abisko: AbiskoChecks };
@@ -127,6 +129,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   let live: Live | null = null;
   let lightMoves = 0;
   let dogs: Dogs | null = null;
+  let cracks: Crack | null = null;
   const runDogs = (): boolean => {
     const ok = dogs ? dogs.run() : false;
     if (ok) askFrame();
@@ -161,8 +164,13 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     lightMoves: () => lightMoves,
     runDogs,
     click(point) {
-      if (!live || !point) return;
-      if (live.terrain.shoreAt(point.x, point.z) < -0.5 && point.y > -0.5) runDogs();
+      if (!live || !point) return false;
+      if (live.terrain.shoreAt(point.x, point.z) >= -0.5 || point.y <= -0.5) return false;
+      // the ice cracks where the click lands, and the team comes across again
+      cracks?.hit(point.x, point.z);
+      runDogs();
+      askFrame();
+      return true;
     },
   };
 
@@ -182,15 +190,17 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     camera: {
       fov: 32,
       azimuth: 28,
-      elevation: 17,
-      distance: 122,
+      elevation: 13,
+      distance: 130,
       minElevation: 8,
       maxElevation: 75,
       // the closest view is the closest that holds beside his photographs (ISLANDS section 9): at 80 m the pine is
       // about 340 device px tall and the snow's grain is finer than a pixel; widen as near detail lands
       minDistance: 80,
       maxDistance: 190,
-      target: [0, 7, 0],
+      // the orbit turns about a point well above the snow, so the island sits in the lower half of the window
+      // and the sky above its far rim has the upper half
+      target: [0, 11, 0],
       far: 900,
     },
 
@@ -277,12 +287,14 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       const drift = createSpindrift(terrain, env);
       const team = o.dogs === false ? null : createDogs(terrain, env);
       dogs = team;
+      const crack = createCrack(terrain, env);
+      cracks = crack;
       const { x: vx, z: vz } = terrain.doc.vantage;
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
       ctx.world.add(aurora.object, pine.object, scrub.object, drift.object);
       if (team) ctx.world.add(team.object);
 
-      const pieces: object[] = [ground, aurora, pine, scrub, drift, ...(team ? [team] : [])];
+      const pieces: object[] = [ground, aurora, pine, scrub, drift, crack, ...(team ? [team] : [])];
       // the team crosses once on arrival, a few seconds in (never at the still tier, where nothing runs)
       let arrival = team && ctx.governor.tier < 4 ? 2.5 : -1;
       ctx.onDispose(() => {
@@ -350,6 +362,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         pine.update(dt, t);
         scrub.update(dt, t);
         drift.update(dt, t);
+        crack.update(dt, t);
         if (team) {
           if (arrival >= 0 && t >= arrival) {
             arrival = -1;
