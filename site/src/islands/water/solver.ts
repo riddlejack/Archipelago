@@ -22,6 +22,10 @@
 //                    whatever the pointer's speed. Only velocity is written: the height pass still moves water
 //                    through faces alone. No face is pushed past `cap` (or past the speed it already has).
 //   the ramp down    setForcing(false) fades the swell out over rampSeconds the way it faded in
+//   the routing      with a ripple layer (ripples.ts), the stone, wake and disturbance passes give the solver only
+//                    the shallow water's share of what the hand does: each face (or cell) is weighted by
+//                    1 - smoothstep(route[0], route[1], still depth), the still depth over its sill (or its bed),
+//                    and the ripple layer takes the rest. Without one the weight is exactly 1.
 //   guards           max(h, hDry) under three divisions that the reference only reaches behind an `if`, so that
 //                    a flattened branch cannot make an infinity; each is the identity where its branch is taken.
 //                    The convex scale is 1 / max(sum, 1): 1 exactly where the reference does not scale.
@@ -110,6 +114,9 @@ export interface Solver {
   /** The wake pass: along the piece of path from (x0, z0) to (x1, z1), `along` m/s added in its direction and
    *  `apart` m/s away from it on both sides (at one `sigma` off the path), no face past `cap` m/s. */
   wake: (x0: number, z0: number, x1: number, z1: number, sigma: number, along: number, apart: number, cap: number) => void;
+  /** The routing (the head of this file): the still depths, metres, over which the stone, wake and disturbance
+   *  passes hand the hand's push from the solver to a ripple layer; null gives the solver all of it. */
+  setRoute: (band: [number, number] | null) => void;
   setForcing: (on: boolean) => void;
   readonly forcing: boolean;
   setSeaEdge: (edge: 'wall' | 'open') => void;
@@ -196,9 +203,18 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     kAlong: uniform(0),
     kApart: uniform(0),
     kCap: uniform(1),
+    // the routing: 1 with a ripple layer, and its band of still depth
+    route: uniform(0),
+    route0: uniform(1),
+    routeInv: uniform(1 / 3),
   } as Record<string, TslNode> & { swell: TslNode[] };
 
   const F = (x: number): TslNode => float(x);
+  /** The solver's share of the hand's push where the still water is `still` metres deep (the routing). */
+  const share = (still: TslNode): TslNode => {
+    const t: TslNode = clamp(still.sub(U.route0).mul(U.routeInv), 0, 1).toVar();
+    return F(1).sub(U.route.mul(t.mul(t).mul(F(3).sub(t.mul(2)))));
+  };
   const cell = (): { i: TslNode; j: TslNode; at: (di: number, dj: number) => TslNode } => {
     const ij: TslNode = ivec2(screenCoordinate.xy).toVar();
     const i = ij.x;
@@ -384,8 +400,9 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const zb: TslNode = B.load(c.at(0, 0)).r.toVar();
     const x = U.x0.add(float(c.i).mul(U.dx)).sub(U.wX);
     const z = U.z0.add(float(c.j).mul(U.dx)).sub(U.wZ);
-    const hump: TslNode = U.wAmp.mul(exp(x.mul(x).add(z.mul(z)).mul(U.wInv).negate())).toVar();
     const set = U.wMode.greaterThan(0.5);
+    // (a disturbance is routed; the first state and setSurface are not)
+    const hump: TslNode = U.wAmp.mul(exp(x.mul(x).add(z.mul(z)).mul(U.wInv).negate())).mul(select(set, F(1), share(U.level.sub(zb)))).toVar();
     const tilted = U.level.add(U.wTilt.mul(U.x0.add(float(c.i).mul(U.dx)))).add(hump);
     const wet = Hc.x.sub(zb).greaterThan(U.hDry);
     const eta: TslNode = select(set, max(zb, tilted), select(wet, max(zb, Hc.x.add(hump)), Hc.x)).toVar();
@@ -420,20 +437,24 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
         const jj = c.j.add(int(dj));
         return select(ii.greaterThanEqual(int(0)).and(ii.lessThan(int(nx))).and(jj.greaterThanEqual(int(0)).and(jj.lessThan(int(ny)))), d, F(0));
       });
-    const carries = (a: TslNode, b: TslNode): TslNode => smoothstep(F(0.02), F(0.4), min(a, b));
+    const beds = new Map<string, TslNode>();
+    const bedAt = (di: number, dj: number): TslNode => memo(beds, di, dj, () => B.load(c.at(di, dj)).r);
+    /** A face carries the stone where both its cells hold water, and (routed) where its still water is shallow. */
+    const carries = (a: TslNode, b: TslNode, di: number, dj: number, ei: number, ej: number): TslNode =>
+      smoothstep(F(0.02), F(0.4), min(a, b)).mul(share(U.level.sub(max(bedAt(di, dj), bedAt(ei, ej)))));
     const bell = (x: TslNode, z: TslNode): TslNode => U.sAmp.mul(exp(x.mul(x).add(z.mul(z)).mul(U.sInv).negate()));
     /** What the stone would move through the east and the south face of cell (i + di, j + dj), m2. */
     const qe = (di: number, dj: number): TslNode =>
       memo(east, di, dj, () => {
         const x: TslNode = cx.add(U.dx.mul(di + 0.5)).toVar();
         const z: TslNode = cz.add(U.dx.mul(dj)).toVar();
-        return bell(x, z).mul(x).mul(carries(depthAt(di, dj), depthAt(di + 1, dj)));
+        return bell(x, z).mul(x).mul(carries(depthAt(di, dj), depthAt(di + 1, dj), di, dj, di + 1, dj));
       });
     const qs = (di: number, dj: number): TslNode =>
       memo(south, di, dj, () => {
         const x: TslNode = cx.add(U.dx.mul(di)).toVar();
         const z: TslNode = cz.add(U.dx.mul(dj + 0.5)).toVar();
-        return bell(x, z).mul(z).mul(carries(depthAt(di, dj), depthAt(di, dj + 1)));
+        return bell(x, z).mul(z).mul(carries(depthAt(di, dj), depthAt(di, dj + 1), di, dj, di, dj + 1));
       });
     /** How much of what it is asked for a cell can give: it never gives more than 0.8 of its depth. */
     const limit = (di: number, dj: number): TslNode =>
@@ -478,7 +499,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       const hL: TslNode = max(Hc.x.sub(sill), 0).toVar();
       const hR: TslNode = max(HF.x.sub(sill), 0).toVar();
       // thin water is not pushed: none under 5 cm, all of it from half a metre
-      const d: TslNode = push.mul(smoothstep(F(0.05), F(0.5), min(hL, hR))).toVar();
+      const d: TslNode = push.mul(smoothstep(F(0.05), F(0.5), min(hL, hR))).mul(share(U.level.sub(sill))).toVar();
       const most: TslNode = max(abs(own), U.kCap).toVar();
       const us: TslNode = clamp(own.add(d), most.negate(), most).toVar();
       const h0: TslNode = U.level.sub(sill).toVar();
@@ -675,6 +696,13 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     },
     get forcing() {
       return forcing;
+    },
+    setRoute: (band) => {
+      U.route.value = band ? 1 : 0;
+      if (band) {
+        U.route0.value = band[0];
+        U.routeInv.value = 1 / Math.max(band[1] - band[0], 1e-3);
+      }
     },
     setSeaEdge: (edge) => {
       seaEdge = edge;

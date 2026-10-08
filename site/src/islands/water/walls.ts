@@ -4,8 +4,9 @@
 //
 // How it meets its neighbours. The wall is a strip between two lines that already exist:
 //   its top vertices are the surface mesh's edge vertices (surface.ts): the same cells, the same x and z, and a
-//   height worked out by the same arithmetic in the same order (`levelAt` below is that file's vertex stage), so
-//   the two meshes share that edge and nothing shows between them on a crest or in a trough;
+//   height worked out by the same arithmetic in the same order (`levelAt` below is that file's vertex stage, the
+//   ripple layer's height included: the border's blocks always take all of it), so the two meshes share that
+//   edge and nothing shows between them on a crest or in a trough;
 //   its bottom vertices are the land skirt's top vertices (slab.ts skirtGeometry): the same samples of the
 //   border's ground, so the wall stands on the earth face and never lies over it (nothing to z-fight).
 // The two lines have different spacings (a water cell, a heights sample), so the strip is zipped between them:
@@ -47,6 +48,7 @@ import {
 } from 'three/webgpu';
 import {
   Fn,
+  If,
   attribute,
   cameraPosition,
   dFdx,
@@ -70,6 +72,7 @@ import {
   vec3,
 } from 'three/tsl';
 import type { IslandContext, TslNode, WaterSpec, WaterWalls } from '../types';
+import type { Ripples } from './ripples';
 import type { Solver } from './solver';
 
 /** As surface.ts: a cell is water when it holds more than this, and coverage fades in between these depths. */
@@ -91,7 +94,7 @@ const BANDS_CHECK: WaterWalls = {
 };
 
 /** The walls, added to `ctx.world` (which frees their geometry and materials with the island). */
-export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec): void {
+export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, ripples: Ripples | null = null): void {
   const lab = ctx.query.get('walls');
   if (lab === 'off' || (spec.walls === false && lab !== 'bands')) return;
   const opts: WaterWalls = lab === 'bands' ? BANDS_CHECK : spec.walls || {};
@@ -250,6 +253,14 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec):
     const count: TslNode = wsum.toVar();
     const wetC = wet[4].greaterThan(0.5);
     const y: TslNode = select(wetC, eta[4], select(count.greaterThan(0.5), esum.div(max(count, 1)), zC.sub(0.5))).toVar();
+    if (ripples) {
+      // as surface.ts: the ripple layer's height where the cell is wet (the border's vertices take all of it)
+      const lift: TslNode = F(0).toVar();
+      If(ripples.awake.greaterThan(0.5), () => {
+        lift.assign(ripples.atCell(i, j).x.mul(wet[4]));
+      });
+      return { y: y.add(lift), wet: wet[4] };
+    }
     return { y, wet: wet[4] };
   };
 

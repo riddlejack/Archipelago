@@ -24,6 +24,8 @@
 //             own face passes nothing);
 //             and at the swash's edge: water a few centimetres deep that is moving, and most of all the cells
 //             at its front (a dry neighbour that is beach, and the cell's velocity toward it)
+//             and where the hand breaks the surface in open water: where the ripple layer (ripples.ts) is
+//             steeper than RIPPLE_STEEP (a stone's dip, the trough under a fast pass), modestly
 //   dies      at exp(-dt / life): `life` seconds in the surf, fewer over deep water, and in a second or two on
 //             the film of a few centimetres while it runs back down the sand; a film that has stopped (the top
 //             of a swash's run) keeps its foam as the sand does
@@ -54,6 +56,7 @@ import {
 } from 'three/webgpu';
 import { Fn, If, clamp, float, floor, int, ivec2, length, max, min, mix, screenCoordinate, select, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { TslNode, WaterLook } from '../types';
+import type { Ripples } from './ripples';
 import type { Solver } from './solver';
 
 /** The most foam a cell holds: a little over 1, so that a fresh sheet stays whole for a moment. */
@@ -80,6 +83,9 @@ const FILM_RUN: [number, number] = [0.12, 0.55];
  *  pair below is a wall. Metres. */
 const BEACH = 0.22;
 const WALL: [number, number] = [0.25, 0.6];
+/** The ripple layer's slope between which the hand's foam is born (none under the first), and how much at most a second. */
+const RIPPLE_STEEP: [number, number] = [0.3, 0.8];
+const RIPPLE_FOAM = 1;
 /** The lace's noise: texels a side. */
 export const LACE = 256;
 
@@ -109,7 +115,7 @@ export interface Foam {
   dispose: () => void;
 }
 
-export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', solver: Solver, look: WaterLook | undefined): Foam {
+export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', solver: Solver, look: WaterLook | undefined, ripples: Ripples | null = null): Foam {
   const { nx, ny, dx } = solver;
   const p = foamingOf(look);
   const target = (name: string): RenderTarget => {
@@ -223,7 +229,9 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       const front: TslNode = smoothstep(0.01, 0.04, hC).mul(F(1).sub(smoothstep(0.15, 0.5, hC)));
       const edge: TslNode = front.mul(smoothstep(0.2, 1.0, speed)).mul(F(1).sub(wallV)).add(advance.mul(5));
       // (the breaking measure is a rate over the depth, and runs away in a film: a front needs water to break in)
-      const born: TslNode = bore.mul(smoothstep(FILM[0], FILM[1], hC)).mul(p.breaking).add(impact.mul(p.impact)).add(edge.mul(p.swash));
+      let born: TslNode = bore.mul(smoothstep(FILM[0], FILM[1], hC)).mul(p.breaking).add(impact.mul(p.impact)).add(edge.mul(p.swash));
+      // the hand, where it breaks the surface in open water (exactly nothing while the ripples sleep)
+      if (ripples) born = born.add(smoothstep(RIPPLE_STEEP[0], RIPPLE_STEEP[1], ripples.atCell(ij.x, ij.y).yz.length()).mul(RIPPLE_FOAM));
 
       // ---- dies: slowly in the surf, sooner over deep water, and at once on the film the swash leaves on the
       // sand as it drains (the sand drinks it)
