@@ -19,6 +19,7 @@ export const HIS = {
 
 /** Four fields of smooth noise in one small tiling texture (32 cells across): a lookup in place of arithmetic.
  *  The island's materials ask for dozens of octaves a pixel; computed, they cost a 4000 px frame its rate. */
+let NOISE: ReturnType<typeof noiseTexture> | null = null;
 function noiseTexture() {
   const cells = 32, up = 16, size = cells * up;
   const px = new Uint8Array(size * size * 4);
@@ -81,7 +82,7 @@ export function createEnv(cut: Cut): Env {
   const uBounce = uniform(new THREE.Color(0.1, 0.1, 0.08));
   const uTime = uniform(0);
   const size = vec2(cut.W, cut.D);
-  const nTex = noiseTexture();
+  const nTex = (NOISE ??= noiseTexture()); // one for the page (see ground.ts shared(): nothing disposed a fresh one per mount)
   const n = (uvNode: any) => texture(nTex, uvNode.div(32));
   const slabUv = (xz: any) => xz.div(size).add(0.5);
   const sunlit = (xz: any) => {

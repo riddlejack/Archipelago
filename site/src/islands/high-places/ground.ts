@@ -80,7 +80,13 @@ const SETS = { grass: ['leafy_grass', 0.2476, 2.0], cliff: ['marble_cliff_03', 0
   face: ['cliff_side', 0.114, 1.83], cobble: ['worn_rock_natural_01', 0.2928, 2.0], snow: ['snow_02', 0.38, 2.0] } as const;
 type SetName = keyof typeof SETS;
 
-async function shared() {
+// (loaded once for the page, not once a mount: nothing disposed these, and every remount or return to this
+// island on the islands page left another copy of each on the GPU; core thread, October 8)
+let SHARED_SETS: ReturnType<typeof loadShared> | null = null;
+function shared() {
+  return (SHARED_SETS ??= loadShared());
+}
+async function loadShared() {
   const loader = new THREE.TextureLoader();
   const out = {} as Record<SetName, (uvNode: any) => any>;
   await Promise.all((Object.keys(SETS) as SetName[]).map(async (k) => {

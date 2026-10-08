@@ -16,6 +16,7 @@ import { ATLAS_PX, leafAtlas } from './near-atlas';
 import { grow, lin, makeSink, type Kind, type Leaves, type Plant, type Sink, type Wood } from './near-plants';
 
 /** The lakefront strip the tripod looks along, in the island's map (metres east, north of the origin). */
+let LEAVES: ReturnType<typeof leafAtlas> | null = null;
 export const BOUNDS = { e0: -70, e1: 90, n0: -80, n1: 290 };
 
 /** Does the near field draw the surveyed tree at this map point (metres east, north of the origin)? */
@@ -182,7 +183,7 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     kinds[kind] = (kinds[kind] ?? 0) + 1;
     count++;
   }
-  const atlas = leafAtlas();
+  const atlas = (LEAVES ??= leafAtlas()); // one for the page, as the other per-mount textures here (core thread, October 8)
   const mats = {
     wood: woodMaterial(env),
     leaf: leafMaterial(env, atlas),

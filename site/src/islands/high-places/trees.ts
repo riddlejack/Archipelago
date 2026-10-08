@@ -198,7 +198,9 @@ function treeAtlas() {
 function restampKinds(cut: Cut, tops: { x: number; z: number; hgt: number; conifer: boolean; id: number }[], bin: Float32Array) {
   const sheet = cut.crown?.kind;
   const img = sheet?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
-  if (!sheet || !img || !img.width) return;
+  // (a remount reuses the cut: its kinds sheet is then the DataTexture stamped below, already right, and not
+  // something a canvas can draw: without this the second mount threw; core thread, October 8)
+  if (!sheet || !img || !img.width || (sheet as THREE.DataTexture).isDataTexture) return;
   const nx = img.width, nz = img.height;
   const cv = new OffscreenCanvas(nx, nz);
   const g = cv.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' });
