@@ -10,6 +10,7 @@ import { col, frame, Kit, type Frame, type M2, type M3 } from './boathouses-kit'
 import { edgeMaterial, PART } from './boathouses-material';
 import type { Env } from './light';
 import { drawnGround } from './near-field';
+import { Build } from './town-material';
 
 interface Apron { kind: 'stone' | 'piles'; depth: number; hw?: number; tall?: number; rail?: number[] }
 interface Look {
@@ -182,12 +183,12 @@ function house(k: Kit, g: Ground, F: Fitted, look: Look, nth: number): Rect | nu
     : [[...C(e, -1), baseTop], [...C(e, 1), baseTop], [...C(e, 1), top], [...C(e, -1), highTop(-1)]];
   if (look.front === 'shelter') {
     k.habit = [look.weather, top - baseTop, seed];
-    k.face(ends(-1), PART.BOARD, wood, inside);
+    k.face(ends(-1), PART.BOARD, wood, inside, undefined, true); // its inside is seen through the open side
     const n = Math.max(2, Math.round((2 * L) / 2.4));
     for (const s of [-1, 1]) {
       for (let i = 0; i <= n; i++) k.box(f, -L + 0.1 + ((2 * L - 0.2) * i) / n, s * (W - 0.1), 0.075, 0.075, baseTop, highTop(s), PART.PLANK, trim);
       k.habit = [look.weather, 99, seed];
-      k.face([[...C(-1, s), baseTop], [...C(1, s), baseTop], [...C(1, s), baseTop + 0.95], [...C(-1, s), baseTop + 0.95]], PART.BOARD, wood, inside);
+      k.face([[...C(-1, s), baseTop], [...C(1, s), baseTop], [...C(1, s), baseTop + 0.95], [...C(-1, s), baseTop + 0.95]], PART.BOARD, wood, inside, undefined, true);
       k.beam([...C(-1, s), baseTop + 0.98], [...C(1, s), baseTop + 0.98], 0.09, PART.PLANK, trim);
     }
     k.face([[...C(-1, -1), baseTop + 0.02], [...C(1, -1), baseTop + 0.02], [...C(1, 1), baseTop + 0.02], [...C(-1, 1), baseTop + 0.02]], PART.PLANK, col(look.wood, 0.9), [f.c[0], f.c[1], -5], f.n);
@@ -514,7 +515,7 @@ function fence(k: Kit, S: Shore[], runs: [number, number][], n0: number, n1: num
       k.quad([P(i, -0.06, 0.42), P(j, -0.06, 0.42), P(j, -0.42, 0.42), P(i, -0.42, 0.42)], [up, up, up, up], [[u0, 0.03], [u1, 0.03], [u1, 0.3], [u0, 0.3]], PART.STONE, COPE_C);
       k.habit = [0.9, 99, 0.23];
       const h = 1.42 + ((i * 0.618) % 1) * 0.09; // each length of it its own height: put up a panel at a time
-      k.quad([P(i, -0.2, 0.42), P(j, -0.2, 0.42), P(j, -0.2, h), P(i, -0.2, h)], [N(i, 1), N(j, 1), N(j, 1), N(i, 1)], [[u0, 0.9], [u1, 0.9], [u1, h + 0.48], [u0, h + 0.48]], PART.BOARD, boards);
+      k.quad([P(i, -0.2, 0.42), P(j, -0.2, 0.42), P(j, -0.2, h), P(i, -0.2, h)], [N(i, 1), N(j, 1), N(j, 1), N(i, 1)], [[u0, 0.9], [u1, 0.9], [u1, h + 0.48], [u0, h + 0.48]], PART.BOARD, boards, true);
       k.quad([P(i, -0.14, h), P(j, -0.14, h), P(j, -0.28, h), P(i, -0.28, h)], [up, up, up, up], [[u0, 0], [u1, 0], [u1, 0.14], [u0, 0.14]], PART.PLAIN, cap);
       if ((i - i0) % 2 === 0) k.post(S[i].e - S[i].ne * 0.3, S[i].n - S[i].nn * 0.3, S[i].top + 0.42, S[i].top + 1.56, 0.07, cap, { sides: 4, part: PART.PLAIN, turn: 0.5 });
     }
@@ -603,11 +604,41 @@ export async function createWatersEdge(cut: Cut, env: Env, _q: URLSearchParams):
     stage(k, frame([lv.e, lv.n], facing(lv)), -0.6, 6.2, 1.3, Math.min(0.8, lv.top - 0.15), { wood: col(0x857a69), seed: 0.77, tall: 0.95, rail: [1] });
   }
 
-  const mesh = new THREE.Mesh(k.b.geometry(), edgeMaterial(env));
+  // the pebbles a hand or two under the water go into a mesh of their own, drawn a step farther off: from the orbit
+  // the depth buffer cannot tell them from the water's surface just over them, and the water must always win
+  // (October 8: the shore's "static" from above)
+  const [rest, under] = split(k.b, PART.PEBBLE);
+  const mesh = new THREE.Mesh(rest, edgeMaterial(env));
+  if (under) {
+    const deep = edgeMaterial(env);
+    deep.polygonOffset = true;
+    deep.polygonOffsetFactor = 1;
+    deep.polygonOffsetUnits = 4;
+    const pebbles = new THREE.Mesh(under, deep);
+    pebbles.name = "water's edge: pebbles";
+    mesh.add(pebbles);
+  }
   mesh.name = "water's edge";
   mesh.userData.edge = {
     triangles: k.triangles, inHouses: afterHouses, houses: built,
     quay: runs.map(([a, b]) => [Math.round(S[a].n), Math.round(S[b].n), Math.round(S[b].s - S[a].s)]),
   };
   return { object: mesh };
+}
+
+/** The builder's triangles in two geometries: those of one part, and the rest. */
+function split(b: Kit['b'], part: number): [THREE.BufferGeometry, THREE.BufferGeometry | null] {
+  const sel = [new Build(), new Build()];
+  for (let t = 0; t < b.part.length; t += 3) {
+    const o = sel[b.part[t] === part ? 1 : 0];
+    for (let v = t; v < t + 3; v++) {
+      o.pos.push(b.pos[v * 3], b.pos[v * 3 + 1], b.pos[v * 3 + 2]);
+      o.nor.push(b.nor[v * 3], b.nor[v * 3 + 1], b.nor[v * 3 + 2]);
+      o.uvs.push(b.uvs[v * 2], b.uvs[v * 2 + 1]);
+      o.part.push(b.part[v]);
+      o.tint.push(b.tint[v * 3], b.tint[v * 3 + 1], b.tint[v * 3 + 2]);
+      o.habit.push(b.habit[v * 3], b.habit[v * 3 + 1], b.habit[v * 3 + 2]);
+    }
+  }
+  return [sel[0].geometry(), sel[1].part.length ? sel[1].geometry() : null];
 }

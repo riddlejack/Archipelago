@@ -38,20 +38,39 @@ export class Out {
     b.tint.push(c.r, c.g, c.b);
     b.habit.push(0, 0, 0.5);
   }
-  /** a convex polygon in a wall's frame; `uv` defaults to metres along the wall and up it */
+  /** a convex polygon in a wall's frame; `uv` defaults to metres along the wall and up it. It is wound to face
+   *  where `n` points (the frame (u, z, d) is right-handed), so the row can be drawn one-sided. */
   poly(f: Frame, pts: V3[], n: V3, part: number, col: THREE.Color | THREE.Color[], uv?: (p: V3) => P2) {
     if (pts.length < 3) return;
     const ne = f.ux * n[0] + f.nx * n[2], nn = f.uy * n[0] + f.ny * n[2];
-    const one = (i: number) => {
+    // the polygon's own normal (Newell's), against the one it is given
+    let wu = 0, wz = 0, wd = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      wu += (a[1] - b[1]) * (a[2] + b[2]);
+      wz += (a[2] - b[2]) * (a[0] + b[0]);
+      wd += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    const flip = wu * n[0] + wz * n[1] + wd * n[2] < 0;
+    const one = (k: number) => {
+      const i = flip ? (pts.length - k) % pts.length : k;
       const p = pts[i];
       const t = uv ? uv(p) : [p[0], p[1]];
       this.put(f.ox + f.ux * p[0] + f.nx * p[2], f.oy + f.uy * p[0] + f.ny * p[2], p[1], ne, nn, n[1], t[0], t[1], part, Array.isArray(col) ? col[i] : col);
     };
     for (let i = 1; i < pts.length - 1; i++) { one(0); one(i); one(i + 1); this.triangles++; }
   }
-  /** a triangle straight in the map (x east, y north, z up) */
+  /** a thin board seen from either side (a baluster, a bracket, a bargeboard, a dormer's roof): the polygon twice,
+   *  back to back, each wound to its own side, so the row can be drawn one-sided */
+  sheet(f: Frame, pts: V3[], n: V3, part: number, col: THREE.Color | THREE.Color[], uv?: (p: V3) => P2) {
+    this.poly(f, pts, n, part, col, uv);
+    this.poly(f, pts, [-n[0], -n[1], -n[2]], part, col, uv);
+  }
+  /** a triangle straight in the map (x east, y north, z up), wound to face where `n` points */
   mapTri(p: number[][], n: number[], uv: number[][], part: number, c: THREE.Color) {
-    for (let i = 0; i < 3; i++) this.put(p[i][0], p[i][1], p[i][2], n[0], n[1], n[2], uv[i][0], uv[i][1], part, c);
+    const e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], e2 = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+    const s = (e1[1] * e2[2] - e1[2] * e2[1]) * n[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * n[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * n[2];
+    for (const i of s < 0 ? [0, 2, 1] : [0, 1, 2]) this.put(p[i][0], p[i][1], p[i][2], n[0], n[1], n[2], uv[i][0], uv[i][1], part, c);
     this.triangles++;
   }
   /** a box in a wall's frame. `no`: faces left out, of f(ront) k(back) l(eft) r(ight) t(op) b(ottom).

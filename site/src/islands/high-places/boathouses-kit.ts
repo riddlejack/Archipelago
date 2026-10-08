@@ -35,8 +35,9 @@ export class Kit {
   get triangles() { return this.b.pos.length / 9; }
 
   /** A flat face from map points, turned to face away from `inside`. uv in metres: u level (or along the map
-   *  direction `along`), v up the face, from its lowest point. */
-  face(pts: M3[], part: number, c: THREE.Color, inside: M3, along?: M2) {
+   *  direction `along`), v up the face, from its lowest point. `two`: a board seen from either side (the edge is
+   *  drawn one-sided), so the face again, back to back, turned toward `inside`. */
+  face(pts: M3[], part: number, c: THREE.Color, inside: M3, along?: M2, two = false) {
     const v = pts.map((q) => this.p(q[0], q[1], q[2]));
     const nrm = new THREE.Vector3().subVectors(v[1], v[0]).cross(new THREE.Vector3().subVectors(v[2], v[0]));
     const centre = v.reduce((s, q) => s.add(q), new THREE.Vector3()).multiplyScalar(1 / v.length);
@@ -45,11 +46,14 @@ export class Kit {
     const u = along ? this.p(along[0], along[1], 0).sub(this.p(0, 0, 0)) : undefined;
     const from = this.b.habit.length;
     this.b.face(v, part, c, u, lowest);
+    if (two) this.b.face([...v].reverse(), part, c, u, lowest);
     this.mark(from);
   }
 
-  /** A quad with its corners' own normals and uv (for a surface that runs on along a line): slab-frame points. */
-  quad(P: THREE.Vector3[], N: THREE.Vector3[], UV: M2[], part: number, c: THREE.Color) {
+  /** A quad with its corners' own normals and uv (for a surface that runs on along a line): slab-frame points.
+   *  `two`: seen from either side, as `face`. */
+  quad(P: THREE.Vector3[], N: THREE.Vector3[], UV: M2[], part: number, c: THREE.Color, two = false) {
+    if (two) this.quad(P, N.map((q) => q.clone().negate()), UV, part, c);
     const g = new THREE.Vector3().subVectors(P[1], P[0]).cross(new THREE.Vector3().subVectors(P[2], P[0]));
     const order = g.dot(N[0]) >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
     const b = this.b;

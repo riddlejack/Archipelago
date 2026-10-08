@@ -101,7 +101,9 @@ export interface TownOptions {
 }
 
 export async function createTown(cut: Cut, env: Env, o: TownOptions = {}): Promise<{ object: THREE.Object3D } | null> {
-  const mat = townMaterial(env);
+  // one-sided: every fitted building is closed and wound outward, so its faces turned away (an eave's soffit
+  // seen from above, a fascia's back) are never drawn to fight the face in front of them for the depth
+  const mat = townMaterial(env, THREE.FrontSide);
   const group = new THREE.Group();
   group.name = 'town';
   // the 1 m window holds every building of the town and bowl cuts; the simpler far set is the whole lake's

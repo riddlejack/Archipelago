@@ -443,7 +443,7 @@ export async function createLakefront(cut: Cut, env: Env, _q: URLSearchParams): 
         out.box(f, x - 0.06, x + 0.06, z - 0.3, z - 0.16, d0, d1 + 0.06, PLAIN, dark, { no: 'kt', under: 0.7 });
         out.box(f, x - 0.06, x + 0.06, z - 0.03, g.top, d1 - 0.14, d1 - 0.02, PLAIN, t, { no: 'tb' });
         if (g.lowest && ground(u, x, 0.6) < z - 1.6) out.beam(f, [x, z - 1.05, d0], [x, z - 0.3, d1 - 0.25], 0.09, 0.1, PLAIN, dark);
-        if (g.top > z + 1.6) for (const s of [-1, 1]) { const x2 = x + s * 0.5; if (x2 > a && x2 < e) out.poly(f, [[x, g.top - 0.55, d1 - 0.08], [x2, g.top - 0.02, d1 - 0.08], [x2, g.top - 0.12, d1 - 0.08], [x, g.top - 0.68, d1 - 0.08]], [0, 0, 1], PLAIN, dark); }
+        if (g.top > z + 1.6) for (const s of [-1, 1]) { const x2 = x + s * 0.5; if (x2 > a && x2 < e) out.sheet(f, [[x, g.top - 0.55, d1 - 0.08], [x2, g.top - 0.02, d1 - 0.08], [x2, g.top - 0.12, d1 - 0.08], [x, g.top - 0.68, d1 - 0.08]], [0, 0, 1], PLAIN, dark); }
       }
       // rails round the three open sides
       for (const [r0, r1, w] of [[z + 0.97, z + 1.05, 0.13], [z + 0.1, z + 0.16, 0.07]] as const) {
@@ -453,20 +453,20 @@ export async function createLakefront(cut: Cut, env: Env, _q: URLSearchParams): 
       }
       const zb = z + 0.16, zt = z + 0.97, df = d1 - 0.08;
       if (st.front === 'boards') {
-        out.poly(f, [[a, zb, df], [e, zb, df], [e, zt, df], [a, zt, df]], [0, 0, 1], BOARDS, t);
-        for (const x of [a + 0.035, e - 0.035]) out.poly(f, [[x, zb, d0], [x, zb, df], [x, zt, df], [x, zt, d0]], [x < (a + e) / 2 ? -1 : 1, 0, 0], BOARDS, t, (p) => [p[2], p[1]]);
+        out.sheet(f, [[a, zb, df], [e, zb, df], [e, zt, df], [a, zt, df]], [0, 0, 1], BOARDS, t);
+        for (const x of [a + 0.035, e - 0.035]) out.sheet(f, [[x, zb, d0], [x, zb, df], [x, zt, df], [x, zt, d0]], [x < (a + e) / 2 ? -1 : 1, 0, 0], BOARDS, t, (p) => [p[2], p[1]]);
       } else {
         const pitch = 0.145, wv = 0.1;
         const m = Math.floor((e - a - 0.2) / pitch);
         const x0 = (a + e) / 2 - (m * pitch) / 2;
         for (let i = 0; i <= m; i++) {
           const x = x0 + i * pitch, c = C(st.timber, 0.86 + 0.2 * rnd(b.seed, 500 + i));
-          out.poly(f, [[x - wv / 2, zb, df], [x + wv / 2, zb, df], [x + wv / 2, zt, df], [x - wv / 2, zt, df]], [0, 0, 1], PLAIN, c);
+          out.sheet(f, [[x - wv / 2, zb, df], [x + wv / 2, zb, df], [x + wv / 2, zt, df], [x - wv / 2, zt, df]], [0, 0, 1], PLAIN, c);
         }
         const ms = Math.floor((DEPTH - 0.25) / pitch);
         for (const x of [a + 0.035, e - 0.035]) for (let i = 0; i <= ms; i++) {
           const d = d0 + 0.1 + i * pitch;
-          out.poly(f, [[x, zb, d - wv / 2], [x, zb, d + wv / 2], [x, zt, d + wv / 2], [x, zt, d - wv / 2]], [x < (a + e) / 2 ? -1 : 1, 0, 0], PLAIN, t);
+          out.sheet(f, [[x, zb, d - wv / 2], [x, zb, d + wv / 2], [x, zt, d + wv / 2], [x, zt, d - wv / 2]], [x < (a + e) / 2 ? -1 : 1, 0, 0], PLAIN, t);
         }
       }
     }
@@ -498,7 +498,7 @@ export async function createLakefront(cut: Cut, env: Env, _q: URLSearchParams): 
           const ext = free ? 0.74 * Math.sign(-du) : 0;
           const a: P2 = [lo[0] + ext, lo[1] + ext * slope], c: P2 = hi;
           const d = 0.5 + 0.045;
-          out.poly(f, [[a[0], a[1] - 0.12, d], [c[0], c[1] - 0.12, d], [c[0], c[1] + 0.29, d], [a[0], a[1] + 0.29, d]], [0, 0, 1], PLAIN, col);
+          out.sheet(f, [[a[0], a[1] - 0.12, d], [c[0], c[1] - 0.12, d], [c[0], c[1] + 0.29, d], [a[0], a[1] + 0.29, d]], [0, 0, 1], PLAIN, col);
           const s = Math.sign(du);
           purlin(hi[0] - s * 0.1, hi[1] - 0.1 * Math.abs(slope));
           purlin(lo[0] + s * 0.14, lo[1] + 0.14 * Math.abs(slope));
@@ -538,9 +538,9 @@ export async function createLakefront(cut: Cut, env: Env, _q: URLSearchParams): 
       const ze = zt - 0.1, over = 0.16, sl = Math.hypot(rise + 0.1, w / 2 + over);
       for (const s of [-1, 1]) {
         const x = c + s * (w / 2 + over);
-        out.poly(f, [[x, ze, dF + over], [c, zr, dF + over], [c, zr, back(zr)], [x, ze, back(ze)]], [(s * (rise + 0.1)) / sl, (w / 2 + over) / sl, 0], ROOF, roof, (p) => [p[2], Math.hypot(p[0] - x, p[1] - ze)]);
+        out.sheet(f, [[x, ze, dF + over], [c, zr, dF + over], [c, zr, back(zr)], [x, ze, back(ze)]], [(s * (rise + 0.1)) / sl, (w / 2 + over) / sl, 0], ROOF, roof, (p) => [p[2], Math.hypot(p[0] - x, p[1] - ze)]);
         // the verge board on its front
-        out.poly(f, [[x, ze - 0.02, dF + over + 0.01], [c, zr - 0.02, dF + over + 0.01], [c, zr - 0.2, dF + over + 0.01], [x, ze - 0.2, dF + over + 0.01]], [0, 0, 1], PLAIN, C(st.barge ?? st.timber, 0.85));
+        out.sheet(f, [[x, ze - 0.02, dF + over + 0.01], [c, zr - 0.02, dF + over + 0.01], [c, zr - 0.2, dF + over + 0.01], [x, ze - 0.2, dF + over + 0.01]], [0, 0, 1], PLAIN, C(st.barge ?? st.timber, 0.85));
       }
     }
 
@@ -612,7 +612,7 @@ export async function createLakefront(cut: Cut, env: Env, _q: URLSearchParams): 
   }
 
   if (!out.triangles) return null;
-  const mat = townMaterial(env);
+  const mat = townMaterial(env, THREE.FrontSide); // one-sided, as the fitted town (every polygon is wound to its normal)
   // from the orbit the depth buffer cannot tell the skin from the fitted wall behind it: the skin is drawn a
   // step nearer, so it is always the one seen
   mat.polygonOffset = true;
