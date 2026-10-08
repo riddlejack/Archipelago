@@ -10,7 +10,7 @@
 // light the sky throws; it writes the key's direction only when the sky's brightest part has moved 0.6 degrees
 // from where the light was last put, because every move redraws the engine's shadow map.
 import { Group, MathUtils, Vector3, type Color, type Material, type Mesh, type Sprite, type Vector2 } from 'three/webgpu';
-import type { CameraCollider, IslandContext, IslandDef } from '../types';
+import type { CameraCollider, IslandContext, IslandDef, IslandDescent, IslandHandle } from '../types';
 import { createAurora } from './aurora';
 import { createBank } from './bank';
 import { createCrack, type Crack } from './crack';
@@ -20,7 +20,7 @@ import { createEnv, type Env } from './env';
 import { createGround, loadSnowDetail, type Ground, type SnowDetail } from './ground';
 import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
-import { createDescent, type Descent, type DescentPhase } from './descent';
+import { COVER_HEX, createCover, type Cover } from './descent';
 import { createDogs, type Dogs } from './dogs';
 import { createScrub } from './scrub';
 import { createSpindrift } from './spindrift';
@@ -73,16 +73,19 @@ export interface AbiskoChecks {
   /** a click on the island at a world point (the engine's pick): on the ice it sends the team. True if it
    *  landed on the ice; a click on land or in the void does nothing. */
   click(point: { x: number; y: number; z: number } | null): boolean;
-  /** the door (descent.ts): the camera comes down to the vantage and, unless `cover` is false, a cloud bank
-   *  covers the window; resolves when the window is wholly cloud (uncovered: when the camera rests) */
+  /** the door, the engine's (handle.descend, as the page's Enter): the camera flies to the vantage and the cloud
+   *  bank (descent.ts) covers the window; resolves when it is covered, and holds there until ascend(). `cover`
+   *  is no longer taken: the uncovered arrival is the engine's ?descent=literal */
   descend(o?: { cover?: boolean }): Promise<void>;
-  /** the way back: the cloud thins and the camera rises to the orbit it left */
+  /** the way back, the engine's (handle.ascend): the cloud sinks and the camera rises to the orbit it left */
   ascend(): Promise<void>;
   /** 0 no cloud ... 1 the window is the even cloud */
   covered(): number;
-  /** for the checks: where the descent is (path 0 on the orbit, 1 at the vantage), or null while not mounted */
-  descentState(): { phase: DescentPhase; path: number; cover: number } | null;
-  /** for the checks: the path sampled, from the orbit as it stands or a given one; rows as descent.ts gives them */
+  /** for the checks: the descent's progress as the cloud last had it (ctx.descent) and the cloud's rise, or null
+   *  while not mounted */
+  descentState(): { progress: number; cover: number } | null;
+  /** kept for the lab page's checks; empty, since the path is the engine's now (hold it with __island.descentAt(p)
+   *  and read the camera) */
   descentPath(n?: number, from?: { az: number; el: number; dist: number }): number[][];
 }
 
@@ -146,7 +149,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   let lightMoves = 0;
   let dogs: Dogs | null = null;
   let cracks: Crack | null = null;
-  let door: Descent | null = null;
+  let door: Cover | null = null;
   const runDogs = (): boolean => {
     const ok = dogs ? dogs.run() : false;
     if (ok) askFrame();
@@ -162,6 +165,23 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     if (!v) throw new Error(`abisko: no view ${name}`);
     live.ctx.rig.setFree(v.position, v.target, v.fov);
     askFrame();
+  };
+
+  // The door (the manual in types.ts, DESCENT): where he stood, the views' `vantage` (laid in ground(), where
+  // the ground's height is known; the engine reads it after build), and the cloud bank that closes over the
+  // arrival, driven by the engine's progress. At 1 the window is COVER_HEX, which the room opens under.
+  const descent: IslandDescent = {
+    position: [0, 2, 10],
+    target: [0, 2, 0],
+    fov: 62,
+    seconds: 3.5,
+    colour: COVER_HEX,
+    cover: (p) => door?.cover(p),
+  };
+  /** The engine's handle for this island while it is mounted (the lab's window.__island, which every mount sets). */
+  const engine = (): IslandHandle | null => {
+    const h = (globalThis as { __island?: { handle?: IslandHandle | null } }).__island?.handle ?? null;
+    return h && live && h.ctx === live.ctx ? h : null;
   };
 
   const abisko: AbiskoChecks = {
@@ -189,14 +209,15 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       askFrame();
       return true;
     },
-    descend(o) {
-      if (!door) throw new Error('abisko: the island is not mounted');
-      return door.descend(o);
+    descend() {
+      const h = engine();
+      if (!h?.descend) throw new Error('abisko: the island is not mounted');
+      return h.descend();
     },
-    ascend: () => (door ? door.ascend() : Promise.resolve()),
+    ascend: () => engine()?.ascend?.() ?? Promise.resolve(),
     covered: () => door?.covered() ?? 0,
     descentState: () => door?.state() ?? null,
-    descentPath: (n, from) => door?.samples(n, from) ?? [],
+    descentPath: () => [],
   };
 
   const colliders: CameraCollider[] = [];
@@ -204,6 +225,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   return {
     id: 'abisko',
     abisko,
+    descent,
     extent: { size: [doc.size_m, doc.size_m], min: doc.min_m, max: doc.max_m, lat: doc.site.lat, lon: doc.site.lon, upBearingDeg: doc.back_deg },
     // the lake's ice is y = 0
     datum: 0,
@@ -303,6 +325,12 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
           snow: { position: [vx + 6, h(vx + 6, vz - 6) + 1.3, vz - 6], target: [vx + 14, h(vx + 14, vz - 14), vz - 14], fov: 50 },
         },
       };
+
+      // the door ends at the vantage view
+      const v = live.views.vantage;
+      descent.position = [...v.position];
+      descent.target = [...v.target];
+      descent.fov = v.fov;
 
       ctx.onDispose(() => {
         // what the island holds outside the world: the terrain's rasters, and the stand-in parts never drawn
@@ -406,9 +434,9 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       ctx.fill.intensity = FILL_INTENSITY;
       light();
 
-      // the door: its frame hook goes in ahead of the island's, so the camera is on its path before any
-      // piece's update reads it
-      door = createDescent(ctx, env, () => (live ? live.views.vantage : { position: [0, 2, 10], target: [0, 2, 0] }));
+      // the door's cover: the bank of cloud the engine's descent drives (the engine makes its first call, with 0,
+      // after build)
+      door = createCover(ctx, env);
       ctx.onDispose(() => {
         door = null;
       });
