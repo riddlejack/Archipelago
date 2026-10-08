@@ -1,5 +1,6 @@
-// The way into Meteora and Meteora's ground (High places room, pieces 3 and 4): haze rising off the dark lake,
-// clearing to a Greek afternoon, and staying, thin, as the ground behind Meteora's photographs.
+// The way into Meteora and Meteora's ground (High places room, pieces 3 and 4): haze rising off the water as a
+// bank of cloud, closing over the window, thinning to a Greek afternoon, and staying, thin, as the ground behind
+// Meteora's photographs.
 //
 //   const haze = mount(host, { gap, title, pinned: '.rail__inner > *', dark, ground: meteoraSection, feedGovernor: true });
 //
@@ -25,24 +26,36 @@
 // gap's top met the foot of the window (timeline() below), so the same place on the page shows the same picture
 // from above and from below. Only the drift is on a clock: each layer slides along the horizon by itself, the
 // way the modelled 10 m wind blew, and folds slowly. In order:
-//   - four layers of haze come up from the foot of the window: the farthest with the gap's top, the three nearer
-//     ones from under the window's foot, each faster than the last, until they too are up with it. None is ever
-//     above the gap's top, so nothing of the haze is behind the rows above;
-//   - once the gap's top has left the window the layers' tops go on up out of sight and the farthest one closes
-//     (the cover): from there the window is opaque, the rail included, and what is seen is the far haze through
-//     three sets of paler bands, each drifting at its own pace. The rail's lines (`pinned`) fade out ahead of the
-//     haze and are told which ground they stand on (data-haze-on);
-//   - as the cover closes the haze itself goes from the mist over the lake (cool, dim) to the afternoon's (pale,
-//     lit from the sun's side, the sun a wide brightness in it), and under it the ground turns;
+//   - a bank of cloud comes up from the foot of the window, seen from the side, in four layers at four depths
+//     (Jack, October 7, 2026, asking for layered haze like Abisko's bank; until then the haze rose as long bands on one
+//     sheet). The farthest comes up with the gap's top: large, pale, flattened by distance. The three nearer ones
+//     come up from under the window's foot one after another, each quicker and brighter and finer than the last,
+//     slowing as they arrive, so the four stand at four heights the whole way up. Each has heads that rise and
+//     fall along its top, a lit crown on each and the head's own shade under it, and is lit from the side the
+//     record's sun stood on. None is ever above the gap's top, so nothing of the haze is behind the rows above.
+//     The bank's top stands under that line by the height of its heads: its highest heads about a tenth of a
+//     screen under the gap's top, most of its top three or four tenths;
+//   - as the gap's top leaves the window the heads go on up out of sight and the farthest layer closes over the
+//     whole window (the cover, where it always was): from there the window is opaque, the rail included. Under
+//     their heads the nearer layers are whole; further down they open into loose masses with air between, so as
+//     the heads leave, the window becomes the far haze seen through three sets of nearer cloud, each a different
+//     size, each drifting at its own pace, all lit from the one side. The rail's lines (`pinned`) fade out ahead
+//     of the haze and are told which ground they stand on (data-haze-on);
+//   - as the cover closes the haze's light goes from the afternoon over the water to Meteora's (the sun a wide
+//     brightness in it), and under it the ground turns;
 //   - the title is up while the window is covered, in an ink computed from the haze under it;
-//   - then, for more than a screen and a half with nothing over it, the bank thins to the dry afternoon's haze:
-//     a broad uneven front comes down the window at one pace, the near layers first and streak by streak. Above
-//     it the layers are not gone: each is left open, in long thin bands, at a strength the record's humidity
-//     sets (BACK, AIR). The front reaches the foot of the window as the photograph's top comes in, and the last
-//     of the bank goes as the photograph rises;
-//   - from there on the picture is the backdrop: the same four layers at the same places on the page, moving up
-//     with it, behind the photographs, across the rail and the column alike, to the ground's foot. The rail's
-//     lines come back over it as the photograph rises. Nothing finishes and nothing restarts.
+//   - then, with nothing over it, the bank thins: a broad uneven front comes down the window at one pace, and a
+//     place thins when the front has come far enough for that place, mass by mass and wisp by wisp. Above the
+//     front the bank is not gone: it is thin, the same masses eroded and paler, the far ones behind the near,
+//     still lit from the one side, at a strength the record's humidity sets (AIR). The front reaches the foot of
+//     the window as the photograph's top comes in, and the last of the bank goes as the photograph rises;
+//   - over the last stretch of the gap (SETTLE_SPAN, anchored to the page) the thin bank settles into the
+//     backdrop: long thin bands along the horizon, as the haze behind the photographs has always been drawn
+//     (BACK, BACK_LOOK: unchanged by the bank's redrawing, so the ground under the photographs is as quiet as it
+//     was). From the gap's foot down the picture is the backdrop alone: the same four layers at the same places
+//     on the page, moving up with it, behind the photographs, across the rail and the column alike, to the
+//     ground's foot. The rail's lines come back over it as the photograph rises. Nothing finishes and nothing
+//     restarts.
 // In the backdrop the layers also rise slowly, by the wind's northward part (north is up the page), so a band
 // crosses a gutter or a line of the rail within a few seconds.
 //
@@ -50,7 +63,8 @@
 // ECMWF IFS, modelled, not measured): the mean relative humidity of 15:00 to 17:00 EEST on 4 May 2025 sets how
 // thick the far layers are and how much haze the afternoon is left with (dry air: thin and broken); the mean 10 m
 // wind sets which way the layers drift and rise; the sun's bearing at 16:30 (computed) sets the side the haze is
-// lit from. Its colours are the far ridges of DSC_7805 and the sky of DSC_7821, as the record has them.
+// lit from. Its colours are the far ridges of DSC_7805 (its shade) and the sky of DSC_7821, as the record has
+// them; the warm white the sun leaves on a head takes its hue from the sunlit valley floor of DSC_7799.
 //
 // Inks: the ground is pale everywhere, under the thickest of the backdrop too, so type on it is dark. The module
 // works out a dark ink and the palest muted ink that still holds 4.6:1 on the darkest the backdrop can paint, and
@@ -63,9 +77,9 @@
 // and a fling back up through its stretch does not bring it up at all. The page's scroll is never held.
 //
 // Still (reduced motion, below 960 px, ?haze=still, and the governor's last tier when it is taken before the
-// passage is reached): one bank drawn once across the gap and anchored to the page: loose bands over the dark,
-// closing to a solid bank, the ground turning under it, the title in the page on the bank, and an uneven foot
-// thinning onto the pale ground above the photograph; and the backdrop drawn once over the whole ground, held
+// passage is reached): one bank drawn once across the gap and anchored to the page, in the same look: its heads
+// over the water, the four layers at four heights, closing to a solid bank, the ground turning under it, the
+// title in the page on the bank, and an uneven foot thinning onto the pale ground above the photograph; and the backdrop drawn once over the whole ground, held
 // where a composed clock puts it, coming in unevenly below the ground's top (a picture in the page: no work on
 // scroll). The governor's last tier met on or after the passage holds the moving picture where it had got to: a
 // frame when the window has moved, none otherwise. Without WebGL: the panel, as a long turn of the ground, and
@@ -90,8 +104,8 @@
 // foot at the top) and pins the clock; ?haze=back puts the page a window below the ground's top (the backdrop,
 // beside the first rows) and pins the clock; &hazeat=<seconds> pins the clock alone; ?haze=still; ?haze=off (no
 // haze: the panel and the field alone, as without WebGL);
-// ?tier=0..4 holds the governor (0: 2.5 MP; 1: 1.8; 2: 1.3; 3: 0.9 at 30 frames a second; 4: the still, or the
-// moving picture held at 0.9 MP if it is met on screen).
+// ?tier=0..4 holds the governor (0: 4.6 MP; 1: 3.2; 2: 2.2; 3: 1.4 at 30 frames a second; 4: the still, or the
+// moving picture held at 1.4 MP if it is met on screen).
 import record from '../../atmosphere/records/generated/high-places/meteora.json';
 import { governor, TIER_MAX } from '../../components/room/governor';
 import { BAKE_FRAG, FRAG, VERT } from './_high-places-haze-glsl';
@@ -132,7 +146,9 @@ const smooth = (x: number) => {
 // The gap's top leaves the top of the window at a = 1; its foot (the photograph's top) meets the foot of the
 // window at a = G and the top of the window at a = G + 1.
 export function timeline(G: number) {
-  const cover = 1.14; // the layers' tops have gone up out of the window and the far one has closed
+  // the far layer has closed over the whole window (the nearer layers' heads are still going up out of it, and
+  // have by about a = 1.3: liftAt)
+  const cover = 1.14;
   const thinFrom = cover + 0.44;
   // the thinning front comes down the window the whole of the stretch the haze has to itself: when the
   // photograph's top meets the foot of the window (a = G) only the foot's last tenth has bank left in it, and that
@@ -140,7 +156,7 @@ export function timeline(G: number) {
   const thinTo = Math.max(thinFrom + 0.5, G + 0.3);
   const railFrom = Math.max(thinFrom + 0.2, G);
   return {
-    /** the air between the bands closes over this stretch */
+    /** the air over and between the heads closes over this stretch */
     fillFrom: 1.03,
     cover,
     /** the ground turns under the cover */
@@ -205,9 +221,17 @@ const cssRgb = (c: RGB) => `rgb(${c.map((v) => Math.round(v)).join(' ')})`;
 
 // The haze's colours, from the record. The frames' own blues are too deep to cover a window with (the far ridge
 // of DSC_7805 is at lightness 0.61, the sky of DSC_7821 at 0.74): each keeps its hue and its chroma and is lifted
-// to the lightness the haze is drawn at. A: the mist over the lake, cooler and dimmer. B: the afternoon's.
+// to the lightness the haze is drawn at. The shade is the far ridges' blue and is the darkest thing the haze ever
+// paints (the inks are worked out against it). The lit colour is a warm white: the record has no warm sky to take
+// it from (the horizon of DSC_7821 is a cool white), so it is given the hue of the sunlit valley floor of DSC_7799
+// at a white's lightness and a little chroma.
+//   A: the bank as it rises off the water. Until October 7, 2026 it rose off February's dark lake and was dim; it
+//      rises off the afternoon's bright water now, and a bank is told from bright blue by white heads and
+//      grey-blue shade, so its body is pale.
+//   B: the afternoon's haze, under the cover.
+//   back: the backdrop's own body and light, as they were (HAZE.back): the haze behind the photographs is as it was.
 const REC = record as unknown as {
-  colours: { valley: { DSC_7783: { light: Lch } } };
+  colours: { valley: { DSC_7783: { light: Lch }; DSC_7799: { light: Lch } } };
   photos: Record<string, { name: string; left: Lch[]; right: Lch[] }>;
 };
 const HZ = record.colours.haze;
@@ -218,21 +242,25 @@ const sky = HZ.DSC_7821.sky_high.oklch as Lch;
 const horizon = HZ.DSC_7821.sky_horizon.oklch as Lch;
 const ridge21 = HZ.DSC_7821.ridge_far.oklch as Lch;
 const valley = REC.colours.valley.DSC_7783.light;
+const sunlit = REC.colours.valley.DSC_7799.light;
 const midHue = (a: number, b: number, t = 0.5) => a + (((b - a + 540) % 360) - 180) * t;
+/** the warm white the sun leaves on a head: the sunlit valley's hue, a white's lightness */
+const WARM: Lch = [0.975, 0.014, sunlit[2] - 14];
 export const HAZE = {
-  farA: lchToRgb([0.66, ridge[1], ridge[2]]),
-  nearA: lchToRgb([0.83, sky[1] * 1.15, midHue(sky[2], ridge[2], 0.45)]),
+  farA: lchToRgb([0.84, ridge[1] * 0.6, ridge[2]]),
+  nearA: lchToRgb([0.93, sky[1] * 0.55, midHue(sky[2], ridge[2], 0.45)]),
   shadeA: lchToRgb([0.62, ridgeNear[1] * 0.9, ridgeNear[2]]),
-  litA: lchToRgb([0.93, horizon[1] * 1.3, midHue(horizon[2], sky[2])]),
+  litA: lchToRgb([WARM[0], WARM[1] * 0.8, WARM[2]]),
   farB: lchToRgb([0.765, ridge21[1] * 0.9, midHue(ridge21[2], air[2])]),
   nearB: lchToRgb([0.9, sky[1] * 0.88, sky[2]]),
   shadeB: lchToRgb([0.69, air[1], air[2]]),
-  litB: lchToRgb([0.975, horizon[1], horizon[2]]),
+  litB: lchToRgb(WARM),
+  back: { far: lchToRgb([0.765, ridge21[1] * 0.9, midHue(ridge21[2], air[2])]), near: lchToRgb([0.9, sky[1] * 0.88, sky[2]]), lit: lchToRgb([0.975, horizon[1], horizon[2]]) },
 } as const;
 /** The dark ink on the haze: near-black in the haze's own hue. The pale one is for a record that drew it dark. */
 const INK_DARK = lchToRgb([0.17, 0.03, ridge[2]]);
 const INK_PALE: RGB = [246, 243, 237];
-/** The darkest the haze is painted at a turn t: its shade (a band's unlit side). */
+/** The darkest the haze is painted at a turn t: its shade (the unlit side of a head or a band). */
 const hazeFloor = (t: number): RGB => mixRgb(HAZE.shadeA, HAZE.shadeB, t);
 /** The title's ink for the haze under it at a turn t, and for the pale ground it leaves. */
 export function titleInk(t: number, light: RGB): RGB {
@@ -273,14 +301,20 @@ const LIGHT: [number, number] = (() => {
 })();
 
 // --- the layers --------------------------------------------------------------------------------------------
-// In viewport heights. A moving layer's top line is at H * (1 + c - r * a) on screen, never above the gap's top
-// plus its margin m; v is its drift, viewport heights a second at a wind of 1 m/s (u: its pace in the backdrop,
-// where it goes the wind's whole way, across and up the page; the far layers, whose bands are the ones seen
-// there, are not left as slow as they are in the bank). The farthest layer is with the
-// gap's top from the start (the haze comes up with the page), has the only solid body, and is the one the cover
-// closes; the three nearer ones come up from under the foot of the window, each faster than the last, and stay
-// banded all the way down. Once a layer is up with the gap's top it moves with the page: under the cover, and
-// behind the photographs, all four are anchored to it.
+// In viewport heights. The farthest layer's top line is the gap's top, a margin m under it, from the start: the
+// haze comes up with the page, and nothing of it is ever above that line (the shader's ceiling). Each nearer
+// layer's line starts further under it (lag: under the window's foot at first) and catches it up, quicker the
+// nearer it is and slowing as it arrives (lagAt), so through the whole rise the four stand at four heights and
+// move at four paces; from a = until on, a layer is anchored to the page, under the cover and behind the
+// photographs. v is its drift, viewport heights a second at a wind of 1 m/s (u: its pace in the backdrop, where
+// it goes the wind's whole way, across and up the page; the far layers, whose bands are the ones seen there, are
+// not left as slow as they are in the bank).
+// A layer's look as a bank (the shader's bank()): freq, its main billows' cycles per viewport height; amp, how far
+// its heads stand over the valleys between them; depth, from a head's top to where it is solid; room, how far
+// under its line its highest head stands (its wisps go that far up); flat, how far distance flattens it; open,
+// how far it opens into loose masses deep under its heads (the farthest not at all: it is the one the cover
+// closes); crown and shade, how bright a head's crown is and how deep the shade under it. Thinned (above the
+// front): eroded by `erode`, left at `left` of its strength, times what the record's humidity leaves (AIR).
 interface Look {
   freq: number;
   alpha: number;
@@ -289,27 +323,75 @@ interface Look {
   contrast: number;
   soft: number;
   seed: number;
-  stretch: number;
+  room: number;
   tone: number;
   thin: number;
-  /** the loose bands above its body: how far under its line the body begins */
-  rise: number;
-  /** how solid its body is, 0..1 */
-  solid: number;
-  /** how far the cover's fill closes it */
+  open: number;
   fill: number;
-  /** how much of its banding it keeps inside */
+  flat: number;
+  crown: number;
+  shade: number;
+  erode: number;
+  left: number;
+  /** its light: how strongly its large masses are lit, how much of its fine relief is lit inside it, how far
+   *  distance pales its shade */
+  mass: number;
+  fine: number;
+  pale: number;
+}
+/** A layer as the backdrop has it (the shader's back()): the long bands behind the photographs, as they were. */
+interface BackLook {
+  freq: number;
+  alpha: number;
+  contrast: number;
+  soft: number;
+  stretch: number;
+  solid: number;
   keep: number;
+  /** the cover's fill closed it: it is at full strength under the bands */
+  filled: boolean;
 }
 const far = (x: number) => x * (0.7 + 0.3 * DENSITY);
-const LAYERS: { r: number; c: number; m: number; v: number; u: number; look: Look }[] = [
-  { r: 1, c: -0.3, m: 0.03, v: 0.004, u: 0.009, look: { freq: 2.0, alpha: far(0.86), amp: 0.16, depth: 0.24, contrast: 2.0, soft: 0.6, seed: 0.13, stretch: 5.0, tone: 0, thin: (1 - DENSITY) * 0.1, rise: 0.04, solid: 1, fill: 1, keep: 0.35 } },
-  { r: 1.02, c: 0.06, m: 0.03, v: 0.0065, u: 0.0105, look: { freq: 2.8, alpha: far(0.9), amp: 0.22, depth: 0.3, contrast: 1.9, soft: 0.6, seed: 0.41, stretch: 4.6, tone: 0.4, thin: (1 - DENSITY) * 0.08, rise: 0.08, solid: 0.5, fill: 0, keep: 0.85 } },
-  { r: 1.2, c: 0.12, m: 0.03, v: 0.01, u: 0.012, look: { freq: 3.8, alpha: far(0.96), amp: 0.22, depth: 0.26, contrast: 1.9, soft: 0.55, seed: 0.67, stretch: 4.0, tone: 0.72, thin: (1 - DENSITY) * 0.04, rise: 0.14, solid: 0.55, fill: 0, keep: 0.85 } },
-  { r: 1.45, c: 0.32, m: 0.03, v: 0.014, u: 0.014, look: { freq: 5.0, alpha: 1, amp: 0.2, depth: 0.22, contrast: 2.0, soft: 0.5, seed: 0.89, stretch: 3.6, tone: 1, thin: 0, rise: 0.16, solid: 0.6, fill: 0, keep: 0.85 } },
+const LAYERS: { m: number; lag: number; until: number; v: number; u: number; look: Look; back: BackLook }[] = [
+  {
+    m: 0.03, lag: 0, until: 1, v: 0.004, u: 0.009,
+    look: { freq: 1.6, alpha: far(1.15), amp: 0.3, depth: 0.24, contrast: 1.6, soft: 0.52, seed: 0.13, room: 0.12, tone: 0, thin: (1 - DENSITY) * 0.1, open: 0, fill: 1, flat: 1.4, crown: 0.32, shade: 0.12, erode: 0.4, left: 0.8, mass: 1.7, fine: 0.2, pale: 0.5 },
+    back: { freq: 2.0, alpha: far(0.86), contrast: 2.0, soft: 0.6, stretch: 5.0, solid: 1, keep: 0.35, filled: true },
+  },
+  {
+    m: 0.03, lag: 0.22, until: 1.25, v: 0.0065, u: 0.0105,
+    look: { freq: 1.95, alpha: far(1.2), amp: 0.32, depth: 0.24, contrast: 1.5, soft: 0.48, seed: 0.41, room: 0.14, tone: 0.4, thin: (1 - DENSITY) * 0.08, open: 0.45, fill: 0, flat: 1.28, crown: 0.3, shade: 0.14, erode: 0.14, left: 0.7, mass: 1.5, fine: 0.22, pale: 0.4 },
+    back: { freq: 2.8, alpha: far(0.9), contrast: 1.9, soft: 0.6, stretch: 4.6, solid: 0.5, keep: 0.85, filled: false },
+  },
+  {
+    m: 0.03, lag: 0.46, until: 1.35, v: 0.01, u: 0.012,
+    look: { freq: 2.4, alpha: far(1.25), amp: 0.34, depth: 0.2, contrast: 1.45, soft: 0.44, seed: 0.67, room: 0.17, tone: 0.72, thin: (1 - DENSITY) * 0.04, open: 0.5, fill: 0, flat: 1.16, crown: 0.26, shade: 0.18, erode: 0.16, left: 0.66, mass: 1.3, fine: 0.22, pale: 0.3 },
+    back: { freq: 3.8, alpha: far(0.96), contrast: 1.9, soft: 0.55, stretch: 4.0, solid: 0.55, keep: 0.85, filled: false },
+  },
+  {
+    m: 0.03, lag: 0.8, until: 1.45, v: 0.014, u: 0.014,
+    look: { freq: 3.0, alpha: 1, amp: 0.32, depth: 0.17, contrast: 1.45, soft: 0.3, seed: 0.89, room: 0.2, tone: 1, thin: 0, open: 0.55, fill: 0, flat: 1.1, crown: 0.26, shade: 0.22, erode: 0.18, left: 0.66, mass: 1.3, fine: 0.25, pale: 0.2 },
+    back: { freq: 5.0, alpha: 1, contrast: 2.0, soft: 0.5, stretch: 3.6, solid: 0.6, keep: 0.85, filled: false },
+  },
 ];
-/** Once the gap's top has left the window each layer's top goes up past its line by this, out of sight. */
-const LIFT = 0.7;
+/** How far under the gap's top (and its margin) a layer's line stands at a: none for the farthest; a nearer one
+ *  sets out `lag` under it and has caught it up by `until`, slowing as it arrives. */
+const lagAt = (i: number, a: number) => LAYERS[i].lag * Math.pow(clamp(1 - a / LAYERS[i].until, 0, 1), 1.6);
+/** A moving layer's top line at a, viewport heights from the top of the window. */
+const lineAt = (i: number, a: number) => 1 - a + LAYERS[i].m + lagAt(i, a);
+/** As the gap's top leaves the window each layer's heads go on up past its line, out of sight, over LIFT_SPAN of
+ *  a screen (its pattern stays where it was): from there the window is under the layers' bodies. A head has its
+ *  `room` to rise through before it meets the ceiling, and the ceiling has left the window by then. */
+const LIFT = 1.0;
+const LIFT_SPAN = 0.45;
+const liftAt = (a: number) => LIFT * smooth((a - 1) / LIFT_SPAN);
+/** The steps towards the sun the shading takes, over a layer's freq (viewport heights): a short one for its fine
+ *  relief, a longer one for its masses, which are read blurred to about LIGHT_MIP mip levels (a 1,024 px noise
+ *  whose coarsest masses are 256 texels across: level 3.1 is some 9 texels, so four octaves of mass are left and
+ *  the grain is gone). */
+const LIGHT_STEP = 0.12;
+const LIGHT_REACH = 0.13;
+const LIGHT_MIP = 3.1;
 /** the still bank's top lines, viewport heights below the gap's top */
 const STILL_LINES = [0.03, 0.07, 0.12, 0.16];
 const STILL_CLOCK = 7.3;
@@ -318,9 +400,9 @@ const STILL_CLOCK = 7.3;
 /** How much haze the dry afternoon is left with, from the modelled humidity: 0.5 at this record's 33%, more in
  * wetter air. */
 const AIR = 0.37 + 0.6 * DENSITY;
-/** What each layer is left as where the bank has thinned, farthest first. thin: how far it is opened into bands
- * (the far layer, the solid one, the furthest); alpha: its strength, times AIR (0.92, 0.82, 0.72, 0.6 at this
- * record: the far, blue bands the strongest, since they are what shows on a pale ground). */
+/** What each layer is left as where the bank has settled into the backdrop, farthest first. thin: how far it is
+ * opened into bands (the far layer, the solid one, the furthest); alpha: its strength, times AIR (0.92, 0.82,
+ * 0.72, 0.6 at this record: the far, blue bands the strongest, since they are what shows on a pale ground). */
 const BACK = [
   { thin: 0.52, alpha: 1.84 },
   { thin: 0.3, alpha: 1.64 },
@@ -331,6 +413,11 @@ const BACK = [
  * it keeps; how soft its bands' edges are against the bank's, how far the far bands go to the shade's deeper blue;
  * how far the long slow masses are damped, and how strongly the bands are drawn in their place. */
 const BACK_LOOK = [0.4, 0.55, 0.6, 0.62, 0.65, 0.7, 1.9] as const;
+/** The thin bank settles into the backdrop over the last SETTLE_SPAN of a screen of the gap, and has by
+ *  SETTLE_END of a screen above its foot (the opening photograph's top): the haze behind the photographs is the
+ *  backdrop alone. */
+const SETTLE_SPAN = 0.7;
+const SETTLE_END = 0.08;
 /** The still backdrop: its clock, and how far below the ground's top it has come in (viewport heights). */
 const BACK_STILL_CLOCK = 52;
 const BACK_STILL_HEAD = 0.4;
@@ -511,7 +598,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
       prog = program(FRAG);
       g.useProgram(prog);
-      for (const u of ['uRes', 'uDpr', 'uVH', 'uTime', 'uNoise', 'uA', 'uB', 'uC', 'uD', 'uE', 'uFarA', 'uNearA', 'uShadeA', 'uLitA', 'uUnderA', 'uFarB', 'uNearB', 'uShadeB', 'uLitB', 'uUnderB', 'uTurn', 'uFill', 'uFront', 'uBack', 'uBack2', 'uBack3', 'uLight', 'uGlow', 'uFoot', 'uHead'])
+      for (const u of ['uRes', 'uDpr', 'uVH', 'uTime', 'uNoise', 'uA', 'uB', 'uC', 'uD', 'uT', 'uL', 'uP', 'uQ', 'uBack', 'uBkTone', 'uFarA', 'uNearA', 'uShadeA', 'uLitA', 'uUnderA', 'uFarB', 'uNearB', 'uShadeB', 'uLitB', 'uUnderB', 'uBkFar', 'uBkNear', 'uBkLit', 'uCeil', 'uTurn', 'uFill', 'uFront', 'uSettle', 'uLight', 'uGlow', 'uFoot', 'uHead'])
         U[u] = g.getUniformLocation(prog, u);
       g.disable(g.BLEND);
       return true;
@@ -768,7 +855,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
       backStill.style.display = 'none';
       if (backStill.width !== 1) backStill.width = backStill.height = 1;
     } else {
-      // the still bank, px below the gap's top: loose bands over the dark from the top, closing between fill0 and
+      // the still bank, px below the gap's top: its heads over the water at the top, closing between fill0 and
       // fill1, the ground turning under the closed part, the title on it, and a foot above the photograph
       const tH = title ? title.getBoundingClientRect().height : 0;
       stillTitleH = tH;
@@ -824,6 +911,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   const rgb = (name: string, c: RGB) => gl!.uniform3f(U[name], c[0] / 255, c[1] / 255, c[2] / 255);
   interface Pic {
     lines: number[]; // each layer's top line, css px from the canvas's top
+    ceil: number; // nothing is drawn above this, css px from the canvas's top
     drift: number[];
     rise: number[];
     thin: number[];
@@ -832,6 +920,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     turn: [number, number, number];
     fill: [number, number, number];
     front: [number, number, number];
+    settle: [number, number, number];
     foot: [number, number];
     head: [number, number];
     glow: number;
@@ -851,19 +940,35 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     const B: number[] = [];
     const C: number[] = [];
     const D: number[] = [];
-    const E: number[] = [];
+    const T: number[] = [];
+    const L: number[] = [];
+    const P: number[] = [];
+    const Q: number[] = [];
     LAYERS.forEach((l, i) => {
-      E.push(pic.lift[i], pic.rise[i], BACK[i].thin, BACK[i].alpha);
-      A.push(pic.lines[i], l.look.freq, pic.drift[i], pic.thin[i]);
-      B.push(l.look.alpha, l.look.amp, l.look.depth, l.look.contrast);
-      C.push(l.look.soft, l.look.seed, l.look.stretch, l.look.tone);
-      D.push(l.look.rise, l.look.solid, l.look.fill, l.look.keep);
+      const k = l.look;
+      const b = l.back;
+      A.push(pic.lines[i], k.freq, pic.drift[i], pic.thin[i]);
+      B.push(k.alpha, k.amp, k.depth, k.contrast);
+      C.push(k.soft, k.seed, k.room, k.tone);
+      D.push(k.open, k.fill, pic.lift[i], k.flat);
+      T.push(k.erode, Math.min(1, k.left * (0.5 + AIR)), k.crown, k.shade);
+      // (the mip bias that reads its rounded masses at LIGHT_MIP whatever the canvas's size: that noise is laid
+      // 0.275 freq of the texture to a viewport height)
+      L.push(LIGHT_MIP - Math.log2((k.freq * 0.275 * 1024) / Math.max(1, H * dpr)), k.mass, k.fine, k.pale);
+      // the backdrop: its bands' softness against the bank's, its long slow masses damped, and its strength
+      P.push(b.freq, b.stretch, b.soft * BACK_LOOK[3], pic.rise[i]);
+      Q.push(b.solid, b.contrast * 1.6 * b.keep * (1 - BACK_LOOK[5]), BACK[i].thin, (b.filled ? 1 : b.alpha) * BACK[i].alpha);
     });
     g.uniform4fv(U.uA, A);
     g.uniform4fv(U.uB, B);
     g.uniform4fv(U.uC, C);
     g.uniform4fv(U.uD, D);
-    g.uniform4fv(U.uE, E);
+    g.uniform4fv(U.uT, T);
+    g.uniform4fv(U.uL, L);
+    g.uniform4fv(U.uP, P);
+    g.uniform4fv(U.uQ, Q);
+    g.uniform4f(U.uBack, BACK_LOOK[6], BACK_LOOK[0], BACK_LOOK[2], BACK_LOOK[4]);
+    g.uniform4fv(U.uBkTone, LAYERS.map((l) => l.look.tone * (1 - BACK_LOOK[1])));
     rgb('uFarA', HAZE.farA);
     rgb('uNearA', HAZE.nearA);
     rgb('uShadeA', HAZE.shadeA);
@@ -874,13 +979,15 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     rgb('uShadeB', HAZE.shadeB);
     rgb('uLitB', HAZE.litB);
     rgb('uUnderB', light);
+    rgb('uBkFar', HAZE.back.far);
+    rgb('uBkNear', HAZE.back.near);
+    rgb('uBkLit', HAZE.back.lit);
+    g.uniform1f(U.uCeil, pic.ceil);
     g.uniform3f(U.uTurn, pic.turn[0], pic.turn[1], pic.turn[2]);
     g.uniform3f(U.uFill, pic.fill[0], pic.fill[1], pic.fill[2]);
     g.uniform3f(U.uFront, pic.front[0], pic.front[1], pic.front[2]);
-    g.uniform3f(U.uBack, BACK_LOOK[0], BACK_LOOK[1], BACK_LOOK[2]);
-    g.uniform2f(U.uBack2, BACK_LOOK[3], BACK_LOOK[4]);
-    g.uniform2f(U.uBack3, BACK_LOOK[5], BACK_LOOK[6]);
-    g.uniform2f(U.uLight, LIGHT[0], LIGHT[1]);
+    g.uniform3f(U.uSettle, pic.settle[0], pic.settle[1], pic.settle[2]);
+    g.uniform4f(U.uLight, LIGHT[0], LIGHT[1], LIGHT_STEP, LIGHT_REACH);
     // the sun, a wide brightness on its own side of the window, clear of the title
     g.uniform4f(U.uGlow, LIGHT[0] < 0 ? w * 0.2 : w * 0.8, h * 0.08, Math.max(w, h) * 0.5, pic.glow);
     g.uniform2f(U.uFoot, pic.foot[0], pic.foot[1]);
@@ -892,17 +999,20 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   const riseAt = (a: number) => smooth((a - tl.thinFrom) / (tl.thinTo - tl.thinFrom));
   /** The moving picture at a, clock t and rise-clock r (seconds): the passage, then the backdrop. */
   const livePic = (a: number, t: number, r: number): Pic => ({
-    lines: LAYERS.map((l) => H * Math.max(1 + l.c - l.r * a, 1 - a + l.m)),
+    lines: LAYERS.map((_, i) => H * lineAt(i, a)),
+    ceil: H * (1 - a + LAYERS[0].m),
     drift: LAYERS.map((l) => (t * l.v + r * (l.u - l.v)) * EAST),
     rise: LAYERS.map((l) => r * l.u * NORTH),
     thin: LAYERS.map((l) => l.look.thin),
-    // once the gap's top has left the window each layer's top goes up past its line, out of sight, so the whole
+    // as the gap's top leaves the window each layer's heads go up past its line, out of sight, so the whole
     // window is under its body; its pattern stays where it was
-    lift: LAYERS.map(() => clamp(4 * (a - 1), 0, LIFT)),
+    lift: LAYERS.map(() => liftAt(a)),
     time: t,
     turn: [smooth((a - tl.lightFrom) / (tl.lightTo - tl.lightFrom)), 0, 0],
     fill: [smooth((a - tl.fillFrom) / (tl.cover - tl.fillFrom)), -2e6, -1e6],
     front: a > tl.thinFrom ? [frontAt(a, tl) * H, FRONT_HALF * 2 * H, 1] : [-1e6, 1, 0],
+    // the thin bank has settled into the backdrop by a little above the gap's foot (anchored to the page)
+    settle: [H * (1 - a) + gapH - SETTLE_END * H, SETTLE_SPAN * H, 1],
     // where its ground ends (a room that gives the next part its own ground), the haze goes above the foot
     foot: options.fadeBottom ? [groundTop + hazeH - window.scrollY, Math.max(1, vhOpt(options.fadeBottom))] : [1e7, 1],
     head: [-1e7, 1],
@@ -910,6 +1020,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   });
   const stillPic = (): Pic => ({
     lines: STILL_LINES.map((v) => v * H),
+    ceil: STILL_LINES[0] * H,
     drift: LAYERS.map(() => 0),
     rise: LAYERS.map(() => 0),
     thin: LAYERS.map((l) => l.look.thin),
@@ -918,6 +1029,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     turn: [0, still.turn0, 1 / Math.max(1, still.turn1 - still.turn0)],
     fill: [1, still.fill0, still.fill1],
     front: [-1e6, 1, 0],
+    settle: [1e7, 1, 0],
     foot: [still.foot, still.footFade],
     head: [-1e7, 1],
     glow: 0.5,
@@ -925,6 +1037,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   /** The still backdrop: the thinned layers over the whole ground, in a canvas whose top is the ground's. */
   const backStillPic = (): Pic => ({
     lines: LAYERS.map((l) => gapTop + l.m * H - groundTop),
+    ceil: gapTop + LAYERS[0].m * H - groundTop,
     drift: LAYERS.map((l) => BACK_STILL_CLOCK * l.u * EAST),
     rise: LAYERS.map((l) => BACK_STILL_CLOCK * l.u * NORTH),
     thin: LAYERS.map((l) => l.look.thin),
@@ -933,6 +1046,8 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
     turn: [1, 0, 0],
     fill: [1, -2e6, -1e6],
     front: [1e7, 1, 1],
+    // (the backdrop alone, everywhere)
+    settle: [-1e7, 1, 1],
     foot: options.fadeBottom ? [hazeH, Math.max(1, vhOpt(options.fadeBottom))] : [1e7, 1],
     head: [0, BACK_STILL_HEAD * H],
     glow: 0,
@@ -977,7 +1092,7 @@ export function mount(host: HTMLElement, options: HazeOptions): HazeHandle {
   const livePinned = (a: number) => {
     const onLight = a >= (tl.swapFrom + tl.swapTo) / 2;
     // before the turn: each line goes ahead of the highest of the layers' lines, coming up under it
-    const line = Math.min(...LAYERS.map((l) => H * Math.max(1 + l.c - l.r * a, 1 - a + l.m)));
+    const line = H * Math.min(...LAYERS.map((_, i) => lineAt(i, a)));
     // after it: the haze has the window to itself until the bank has thinned; they come back, all together, over
     // the backdrop as the photograph rises
     const back = smooth((a - tl.railFrom) / (tl.railTo - tl.railFrom));

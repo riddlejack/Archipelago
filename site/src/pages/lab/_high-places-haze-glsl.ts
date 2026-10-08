@@ -1,32 +1,51 @@
 // Shaders for the haze passage (_high-places-haze.ts). The method is the Abisko cloud bank's
-// (photography/abisko/_cloud.ts), copied here and changed for air instead of cloud: one draw at mount bakes four
-// tileable noise fields into a texture; each frame reads it at several scales, so four layers are shaded at the
-// canvas's own pixels cheaply and none repeats a shape visibly. What is different:
-// - the noise is read stretched along the horizon (each layer by its own amount), so the haze lies in long bands,
-//   as the mist does over the lake in DSC_7487, where the cloud bank stands in heads;
-// - under a layer's top line there is first a stretch of loose bands with clear air between them (its `rise`), then
-//   its body, standing higher and lower along the window (a few slow waves, worked out, not read from the texture);
-//   nothing of a layer is above its line. Its `lift` takes its top up past the line, out of the window, while its
-//   pattern stays where it was;
-// - the bands are fine where they stand in clear air at a layer's top, and long and slow deep inside it;
-// - only the farthest layer has a solid body. The three nearer ones stay banded all the way down (`solid` under 1),
-//   so under the cover the window is the far haze seen through three sets of paler bands, each drifting at its own
-//   pace: the depth is real, not painted. Every band is lit from the side the sun stood on, and once the light has
-//   turned the sun itself is a wide brightness in the haze;
-// - `fill` closes the farthest layer (the cover: the window is opaque from then on); the thinning front opens the
-//   layers again from the top of the window down, the near ones first and streak by streak, so what is left never
-//   ends in an outline. Above the front the haze is not gone: each layer is left at its own thinness and strength
-//   (uE.z, uE.w), which is the dry afternoon's haze that stays behind the photographs. The same four layers, the
-//   same pattern, the same places: the bank thins into the backdrop, nothing is redrawn;
-// - in the backdrop each layer's pattern also rises on its own clock (uE.y: the wind's northward part), its light
-//   is flatter (thin air has no lit heads) and the nearer layers are drawn bluer, so they show on the pale ground;
-// - two sets of colours, the mist over the lake and the afternoon's haze, and the turn between them.
-// Metal-safe: every smoothstep has its edges in order.
+// (photography/abisko/_cloud.ts), copied here, not imported: one draw at mount bakes four tileable noise fields
+// into a texture; each frame reads it at several scales and rotations, so four layers are shaded at the canvas's
+// own pixels cheaply and none repeats a shape visibly.
+//
+// Each layer is drawn two ways, and a place shows one, the other, or a share of each:
+//
+// The bank (bank()): cloud seen from the side, as Abisko's is. A layer's top is a row of heads that rise and fall
+// along the window (two slow profiles on a long swell, and a field of rounded masses, so no column of the edge
+// repeats the next), soft, with wisps; its body is noise folded by a slow warp, coarse to fine. Four of them at
+// four depths: the far ones large, pale, flattened by distance and slow, the near one detailed and bright. What
+// is its own here:
+// - the light, from the record's side (uLight), at two scales. A step towards the sun, clear air lights a place
+//   and cloud shades it: a short step over the layer's fine relief (its edge's wisps and folds), and a longer one
+//   over its masses read blurred (a mip bias), so the body is modelled and not grained. The heads and the
+//   sun-side flanks are lit, the hollows and the lee flanks in shade. On top of that each head has a lit crown
+//   (clear air over it; the highest heads the most) and its own shade under the crown, going out further down.
+//   The shade is the far ridges' blue, paled by distance on the far layers; the light is a warm white;
+// - under its heads a layer is whole for a stretch (so a near layer hides the far ones' bodies, and each reads as
+//   a bank in front of the next); deeper down the three nearer ones open into loose masses with air between them
+//   (uD.x), and the farther layers show through: under the cover the window is the far haze seen through three
+//   sets of nearer cloud, each a different size, each drifting at its own pace. The depth is real, not painted.
+//   How far down a place is under its heads is told by the body's own masses, not by the heads' profile, or the
+//   shade and the opening would hang under the heads in curtains;
+// - nothing of the haze is above the ceiling (uCeil: the gap's top). A layer's top line may stand below it (the
+//   near layers come up from under the window's foot), and its lift (uD.z) takes its heads up past the ceiling,
+//   out of the window, while its pattern stays where it was;
+// - the fill (uFill) closes the farthest layer everywhere under the ceiling (the cover: the window is opaque from
+//   then on);
+// - the thinning front (uFront) opens the layers again from the top of the window down. A place thins when the
+//   front has come far enough for that place, by the body's own masses and wisps, so the bank goes mass by mass
+//   and what is left never ends in an outline. Above the front the bank is thin (uT): the same masses, eroded and
+//   paler, the nearer ones drawn bluer so they show on the pale ground, still lit from the one side.
+//
+// The backdrop (back()): what the haze is behind the photographs, as it was before the bank was redrawn: long
+// thin bands along the horizon, each layer stretched by its own amount, its light flat, the nearer layers drawn
+// bluer so they show on the pale ground, each rising slowly on its own clock. It is the only thing drawn from the
+// gap's foot down. Over the last stretch of the gap (uSettle, anchored to the page) the thin bank settles into
+// it: a place there shows a share of each, the same share whenever it is passed.
+//
+// Two sets of colours for the bank (rising off the water, and the afternoon's haze under the cover) and the turn
+// between them. Metal-safe: every smoothstep has its edges in order.
 
 export const VERT = `attribute vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
-// Periodic gradient noise, so the baked texture tiles. R: fbm, base period 4. G: billows, base period 8.
-// B, A: fbm, base period 2 (the warp). Read with mipmaps: a band read small is the mean of what is under it.
+// Periodic gradient noise, so the baked texture tiles. R: fbm, base period 4. G: billows (rounded masses, narrow
+// creases between them), base period 8. B, A: fbm, base period 2 (the warp, and the heads' profiles). Read with
+// mipmaps: a band read small is the mean of what is under it.
 export const BAKE_FRAG = `precision highp float;
 uniform vec2 uSize;
 vec2 hash2(vec2 p, float s){
@@ -73,101 +92,231 @@ export const FRAG = `precision highp float;
 uniform vec2 uRes;
 uniform float uDpr, uVH, uTime;
 uniform sampler2D uNoise;
-uniform vec4 uA[4]; // top line (css px from the canvas's top), freq, drift (viewport heights), thin (0..1)
+// the bank, farthest layer first
+uniform vec4 uA[4]; // top line (css px from the canvas's top), freq, drift (viewport heights), thin (0..1: the record's)
 uniform vec4 uB[4]; // alpha, amp, depth, contrast
-uniform vec4 uC[4]; // soft, seed, stretch, tone (0 far .. 1 near)
-uniform vec4 uD[4]; // rise, solid, how far the cover's fill closes it, how much banding it keeps inside
-uniform vec4 uE[4]; // lift: how far its top has gone up past its line (viewport heights), its pattern staying put;
-                    // rise: how far its pattern has drifted up (viewport heights); and above the front, where the
-                    // bank has thinned to the backdrop: how thin it is left (0..1) and at what strength (0..1)
-uniform vec3 uFarA, uNearA, uShadeA, uLitA, uUnderA; // the mist over the lake, and the lake under it
+uniform vec4 uC[4]; // soft, seed, room (how far under its line its highest head stands), tone (0 far .. 1 near)
+uniform vec4 uD[4]; // open (how far it opens deep down), how far the cover's fill closes it, lift (its heads gone
+                    // up past its line, viewport heights, its pattern staying put), flat (how far distance flattens it)
+uniform vec4 uT[4]; // thinned, above the front: how far it is eroded, at what strength it is left; and its light:
+                    // how bright its heads' crowns are, how deep the shade under them
+uniform vec4 uL[4]; // its light: how far blurred its large masses are read for it (a mip bias), how strongly they are
+                    // lit, how much of its fine relief is lit inside it (at its edge, all), how far its shade is paled by distance
+// the backdrop: the same four as they are left behind the photographs
+uniform vec4 uP[4]; // freq, stretch along the horizon, softness of its bands' edges, how far its pattern has risen (viewport heights)
+uniform vec4 uQ[4]; // its body, how strongly its long slow masses are drawn, how far it is opened into bands, its strength
+uniform vec4 uBack; // the backdrop's look: how strongly its bands are drawn, how flat its light is (0..1), how much
+                    // of the sun's brightness it keeps, how far its far bands go to the shade's blue
+uniform vec4 uBkTone; // and each layer's tone in it (the nearer layers are drawn bluer there, so they show on the pale ground)
+uniform vec3 uFarA, uNearA, uShadeA, uLitA, uUnderA; // the bank rising off the water, and the water under it
 uniform vec3 uFarB, uNearB, uShadeB, uLitB, uUnderB; // the afternoon's haze, and the pale ground under it
-uniform vec3 uTurn;  // from A to B: clamp(x + (y - uTurn.y) * uTurn.z, 0, 1), y in css px
-uniform vec3 uFill;  // the far layer closes: amount (0..1), and for a still bank the heights (css px) it closes between
-uniform vec3 uFront; // the thinning front: y (css px), width (css px), on (0 or 1): the backdrop above it, the bank below
-uniform vec3 uBack;  // the backdrop's look: how flat its light is (0..1), how far the near layers go to the far blue (0..1),
-                     // how much of the sun's brightness it keeps (0..1)
-uniform vec2 uBack3; // and: how far its long slow masses are damped (0..1), how strongly its bands are drawn instead
-uniform vec2 uBack2; // and: how soft its bands' edges are against the bank's (1: the same), how far its bands go to the shade's blue (0..1)
-uniform vec2 uLight; // towards the light: x right, y down
-uniform vec4 uGlow;  // the sun in the haze: x, y (css px), radius (css px), strength
-uniform vec2 uFoot;  // a still bank's foot: y (css px) where it ends, and the fade above it
-uniform vec2 uHead;  // a still backdrop's head: y (css px) where it begins, and the fade below it
+uniform vec3 uBkFar, uBkNear, uBkLit;                // the backdrop's own (its shade is the afternoon's)
+uniform float uCeil;   // nothing of the haze is above this (css px): the gap's top
+uniform vec3 uTurn;    // from A to B: clamp(x + (y - uTurn.y) * uTurn.z, 0, 1), y in css px
+uniform vec3 uFill;    // the far layer closes: amount (0..1), and for a still bank the heights (css px) it closes between
+uniform vec3 uFront;   // the thinning front: y (css px), width (css px), on (0 or 1): thinned above it, the bank whole below
+uniform vec3 uSettle;  // where the thin bank has settled into the backdrop: y (css px), the stretch above it (css px)
+                       // over which it does, on (0 or 1)
+uniform vec4 uLight;   // towards the light: x right, y down; and the steps towards it the shading takes (over
+                       // freq): the short one for a layer's fine relief, the long one for its large masses
+uniform vec4 uGlow;    // the sun in the haze: x, y (css px), radius (css px), strength
+uniform vec2 uFoot;    // a still bank's foot: y (css px) where it ends, and the fade above it
+uniform vec2 uHead;    // a still backdrop's head: y (css px) where it begins, and the fade below it
 
 vec4 T(vec2 p){ return texture2D(uNoise, p); }
-mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+// (read blurred: b mip levels up)
+vec4 TB(vec2 p, float b){ return texture2D(uNoise, p, b); }
+vec2 cs(float a){ return vec2(cos(a), sin(a)); }
+// (a turn by the angle whose cosine and sine are r)
+vec2 rt(vec2 r, vec2 v){ return vec2(r.x * v.x + r.y * v.y, r.x * v.y - r.y * v.x); }
 // A slow rise and fall along the window, 0..1 (x in viewport heights): four waves that never line up twice in a
-// window. Not read from the texture: its eight bits, spread over a swell's height, would show as steps.
+// window. Not read from the texture: its eight bits, spread over a front's width, would show as steps.
 float wave(float x, float seed){
   return 0.5 + 0.5 * (0.42 * sin(x * 2.1 + seed * 17.0) + 0.3 * sin(x * 3.7 + seed * 41.0 + 1.3) + 0.18 * sin(x * 6.3 + seed * 29.0 + 4.1) + 0.1 * sin(x * 11.9 + seed * 53.0));
 }
 
-// A layer at p (x, and depth below its top line, viewport heights): its density with the cover's fill (what is
-// seen), in open without it (what the light falls on), and in n its banding.
-float shape(vec2 p, vec4 A, vec4 B, vec4 C, vec4 D, vec4 E, float thin, float gate, float k, float fill, out float open, out float n){
-  float t = uTime;
-  float freq = A.y, amp = B.y, depth = B.z, seed = C.y;
-  // long swells along the top: where the body stands higher
-  float swell = smoothstep(0.2, 0.8, wave(p.x + t * 0.002, seed));
-  float rel = p.y + E.x - D.x - amp * (1.0 - swell);
-  // the bands: noise read stretched along the horizon, folded a little by a slow warp (and, in the backdrop, risen)
-  vec2 q = vec2(p.x / C.z, p.y + E.y);
-  vec2 w = (T(rot(0.35 + seed) * q * freq * 0.1 + vec2(t * 0.0014, seed)).ba - 0.5) * (0.7 / freq);
-  vec2 qw = q + w;
-  float n1 = T(rot(0.07 + seed * 0.2) * qw * (freq / 4.0) + vec2(seed * 0.21, t * 0.0008)).r;
-  vec4 t2 = T(rot(-0.1 + seed * 0.15) * (qw + w * 0.6) * (freq * 2.3 / 8.0) + vec2(0.37, seed));
-  float rim = 1.0 - smoothstep(0.0, depth * 1.2, rel);
-  float n2 = mix(t2.r, t2.g, rim * 0.6);
-  float n3 = T(rot(0.13 - seed * 0.1) * (qw + w) * (freq * 5.4 / 4.0) + vec2(seed, 0.53)).r;
-  // fine at the top, where the bands stand in clear air; deep in the haze only the long slow ones are left
-  float deep = smoothstep(0.0, depth * 2.6, rel);
-  n = n1 * (0.5 + 0.34 * deep) + n2 * (0.3 - 0.16 * deep) + n3 * (0.2 - 0.18 * deep);
-  float body = smoothstep(-0.02, depth, rel) * D.y;
-  // the bands stand clear of the body near the top, and flatten with depth by as much as the layer lets them
-  float env = smoothstep(0.0, 0.08, p.y) * smoothstep(-D.x - 0.04, 0.02, rel) * (D.w + (1.0 - D.w) * (1.0 - smoothstep(0.0, depth * 2.2, rel)));
-  // thinning takes the haze streak by streak (the fine bands, undamped), so what is left never ends in an outline
-  float streak = n2 * 0.45 + n3 * 0.55;
-  // (in the backdrop the long slow masses give way to the bands: thin air lies in layers, evenly, not in banks)
-  float bands = n2 * 0.7 + n3 * 0.3;
-  open = body + (n - 0.5) * B.w * 1.6 * env * (1.0 - k * uBack3.x) + k * uBack3.y * (bands - 0.5) - thin * (1.75 - 1.5 * streak);
-  // (the fill lets go as soon as the front reaches a place, so the far layer thins over the front's whole width,
-  // unevenly, by its bands; held to the last, it would end in a line of its own)
-  return open + fill * D.z * (1.0 - smoothstep(0.0, 0.35, gate)) * 2.0 * smoothstep(0.0, 0.2, rel) * smoothstep(0.0, 0.08, p.y);
+// --- the bank -------------------------------------------------------------------------------------------------
+// The heads along a layer's top (0 a valley .. 1 a head): a slow profile across the window at two scales, on a
+// long swell, so the bank stands higher and lower along the window as well as in heads.
+float crest(float x, float freq, float seed, float t){
+  float h1 = T(vec2(x * freq * 0.09 + seed * 0.37, 0.29 + seed * 0.13 + t * 0.0006)).b;
+  float h2 = T(vec2(x * freq * 0.21 + seed * 0.71, 0.61 + seed * 0.07)).a;
+  float h = smoothstep(0.34, 0.66, h1 * 0.62 + h2 * 0.38);
+  h = h * h * (3.0 - 2.0 * h);
+  return mix(h, wave(x * freq * 0.4, seed), 0.3);
+}
+// The body's noise at q, folded by the warp w: x the whole of it (coarse to fine), y its fine part alone (what
+// thinning leaves last), z its coarsest part alone. Rounded billows at the edge (rim 1), smooth inside, where
+// creases would read as texture.
+vec3 grain(vec2 q, vec2 w, float freq, float seed, float rim, vec2 r1, vec2 r2, vec2 r3, float t){
+  float n1 = T(rt(r1, q + w) * (freq * 0.25) + vec2(seed * 0.21, t * 0.0009)).r;
+  vec4 t2 = T(rt(r2, q + w * 1.6) * (freq * 0.275) + vec2(0.37, seed));
+  float n2 = mix(t2.r, t2.g, rim);
+  float n3 = T(rt(r3, q + w * 2.0) * (freq * 0.625) + vec2(seed, 0.53)).g;
+  // (more of the fine at the edge: a bank's top is wisps and folds, its inside is not)
+  return vec3(mix(n1 * 0.6 + n2 * 0.32 + n3 * 0.08, n1 * 0.44 + n2 * 0.34 + n3 * 0.22, rim), n2 * 0.5 + n3 * 0.5, n1);
+}
+// The body's masses at q, read blurred (b mip levels up): what the light models, each with a sun side and a lee
+// side. The smooth noise, not the billows: blurred, a billow's creases leave the lattice they were made on.
+// (Not folded by the warp: the mip level is chosen from how fast the place read changes across the screen, and
+// a warped place changes unevenly, which shows as ripples.)
+float lumps(vec2 q, float freq, float seed, vec2 r2, float b){
+  return TB(rt(r2, q) * (freq * 0.275) + vec2(0.37, seed), b).r;
+}
+// What the light falls on at a depth rel under a layer's heads, where the body's noise is n: the edge's ramp, and
+// the body's fine relief: all of it at the edge, the share inside of it further in.
+float relief(float rel, float n, float depth, float contrast, float inside){
+  float inner = 1.0 - smoothstep(0.02, depth * 2.0, rel);
+  return smoothstep(-0.03, depth * 0.8, rel) + (n - 0.5) * contrast * 1.5 * mix(inside, 1.0, inner) * smoothstep(-0.14, 0.04, rel);
 }
 
-vec4 layer(vec4 A, vec4 B, vec4 C, vec4 D, vec4 E, vec2 css, float hash, float turn, float fill){
-  vec2 p = vec2(css.x / uVH + A.z, (css.y - A.x) / uVH);
-  if (p.y <= 0.0) return vec4(0.0);
-  // the front is no line: it stands higher and lower along the window, and reaches the near layers first, so the
-  // far haze, the blue one, is the last to thin
-  float fy = css.y - C.w * 0.12 * uVH + (wave(css.x / uVH * 1.3, C.y + 0.5) - 0.5) * 0.1 * uVH + (wave(css.x / uVH * 0.47, C.y + 2.3) - 0.5) * uFront.y * 0.4;
-  // k: 0 the bank, whole .. 1 the backdrop
-  float k = uFront.z * (1.0 - smoothstep(uFront.x - 0.5 * uFront.y, uFront.x + 0.5 * uFront.y, fy));
-  float thin = max(A.w, k * E.z);
-  if (thin >= 0.999) return vec4(0.0);
-  float gate = max(A.w, k);
-  float n, nu, o, ou;
-  float d = shape(p, A, B, C, D, E, thin, gate, k, fill, o, n);
-  float sft = C.x * mix(1.0, uBack2.x, k);
-  float lo = 0.5 - 0.45 * sft, hi = 0.5 + 0.45 * sft;
-  float al = smoothstep(lo, hi, d + (hash - 0.5) * 0.01) * (1.0 - smoothstep(0.86, 0.999, thin));
+vec4 bank(vec4 A, vec4 B, vec4 C, vec4 D, vec4 TT, vec4 L, vec2 p, float env, float th, float hash, float turn, float fill, vec2 css){
+  float t = uTime;
+  float freq = A.y, amp = B.y, depth = B.z, seed = C.y;
+  // distance flattens a far layer: its pattern is read wider than it is tall
+  vec2 q = vec2(p.x / D.w, p.y);
+  // the depth under the highest a head can stand; the heads themselves matter only near the top
+  float top = p.y + D.z - C.z;
+  bool edge = top - amp * 1.45 < depth * 2.2;
+  vec2 rm = cs(0.9 + seed);
+  // (the heads at their own scale: a far layer's body is large, but its top is not one long arc)
+  float hf = mix(freq, 2.6, 0.6);
+  float heads = 1.0, mass = 0.62;
+  if (edge) {
+    heads = crest(p.x, hf, seed, t);
+    mass = T(rt(rm, q) * hf * 0.16 + vec2(seed * 0.43, 0.17)).g;
+  }
+  float rel = top - amp * (1.0 - heads) - amp * 0.7 * (0.62 - mass);
+  // domain warp: the cloud folds and tears
+  vec2 w = (T(rt(cs(0.4 + seed), q) * freq * 0.11 + vec2(t * 0.0015, seed)).ba - 0.5) * (1.0 / freq);
+  vec2 r1 = cs(1.1 + seed), r2 = cs(2.3 + seed), r3 = cs(-0.7 + seed);
+  float rim = 1.0 - smoothstep(0.0, depth * 1.2, rel);
+  vec3 n = grain(q, w, freq, seed, rim, r1, r2, r3, t);
+  // how far down a place is under its heads, by the body's own large masses (were it by the heads' profile,
+  // their shade and the opening under them would hang in curtains)
+  float under = top - amp * 0.7 + (n.z - 0.5) * 0.9;
+  // whole under its heads; deeper down it opens into loose masses with air between them
+  float inner = 1.0 - smoothstep(0.02, depth * 2.0, rel);
+  float deep = smoothstep(depth * 1.6 + 0.2, depth * 1.6 + 0.7, under);
+  // The front thins a place when it has come far enough for that place: each has its own moment, by the body's
+  // own masses and wisps, so the bank goes mass by mass and wisp by wisp and what is left never ends in an
+  // outline (lt: 0 whole .. 1 thinned).
+  float tau = 0.15 + 0.7 * clamp((mix(n.z, n.y, 0.35) - 0.3) * 2.5, 0.0, 1.0);
+  float lt = smoothstep(tau - 0.22, tau + 0.22, th * 1.44 - 0.22);
+  // (thinned, a layer is loose masses all through: the farthest too, which was whole)
+  float loose = max(deep * (0.25 + 1.5 * D.x), lt * 0.8);
+  float d = smoothstep(-0.03, depth * 0.8, rel) * (1.0 - D.x * deep)
+    + (n.x - 0.5) * B.w * 1.5 * max(max(inner * (1.0 + 0.6 * rim), 0.08), loose) * smoothstep(-0.14, 0.04, rel);
+  // the cover's fill: the far layer closes everywhere under the ceiling. It lets go early in a place's thinning,
+  // while the layer's own body still stands there, so its going is not seen: what is seen is the body opening
+  float held = fill * D.y * (1.0 - smoothstep(0.0, 0.45, lt));
+  d += held * 2.0;
+  // thinned, and thin by the record: the fine wisps are what is left last
+  d -= (A.w + lt * TT.x) * (1.6 - 1.3 * n.y);
+  float lo = 0.5 - 0.45 * C.x, hi = 0.5 + 0.45 * C.x;
+  float al = smoothstep(lo, hi, d + (hash - 0.5) * 0.01) * env;
   if (al <= 0.0) return vec4(0.0);
-  // lit from the sun's side: clear air towards the light lights a point, haze towards it shades it
-  shape(p + uLight * (0.1 / A.y), A, B, C, D, E, thin, gate, k, fill, ou, nu);
-  float inside = smoothstep(hi, hi + 0.6, o);
-  float lit = 0.56 + (clamp(o - ou, -0.4, 0.4) * 1.3 * (1.0 - 0.8 * inside) + clamp((n - 0.5) * 2.0, -0.26, 0.4) * inside) * (1.0 - k * uBack.x);
+  // Lit from the sun's side, at two scales. A step towards the light, clear air lights a place and cloud shades
+  // it: so the heads and the sun-side flanks are lit, the hollows and the lee flanks in shade.
+  float lit = 0.56;
+  // its rounded masses, read blurred, and a long step: the body is modelled, not grained
+  vec2 lq = vec2(uLight.x / D.w, uLight.y);
+  float c0 = lumps(q, freq, seed, r2, L.x);
+  float c1 = lumps(q + lq * (uLight.w / freq), freq, seed, r2, L.x);
+  lit += clamp((c0 - c1) * L.y, -0.2, 0.2);
+  // the edge's own wisps and folds, and a short step
+  if (edge || L.z > 0.0) {
+    float s = uLight.z / freq;
+    vec2 pl = p + uLight.xy * s;
+    vec2 ql = vec2(pl.x / D.w, pl.y);
+    float relu = rel + uLight.y * s;
+    if (edge) {
+      float hu = crest(pl.x, hf, seed, t);
+      float mu = T(rt(rm, ql) * hf * 0.16 + vec2(seed * 0.43, 0.17)).g;
+      relu = top + uLight.y * s - amp * (1.0 - hu) - amp * 0.7 * (0.62 - mu);
+    }
+    vec3 nu = grain(ql, w, freq, seed, 1.0 - smoothstep(0.0, depth * 1.2, relu), r1, r2, r3, t);
+    lit += clamp(relief(rel, n.x, depth, B.w, L.z) - relief(relu, nu.x, depth, B.w, L.z), -0.5, 0.5) * 1.3;
+  }
+  // a head's crown has clear air over it; under the crown the head shades its own body, and further down the
+  // shade goes out
+  // (the highest heads take the most light, and no two crowns are lit alike)
+  lit += TT.z * (1.0 - smoothstep(0.0, depth * 1.3, rel)) * smoothstep(-0.14, 0.0, rel) * (0.3 + 0.7 * heads) * (0.4 + 1.2 * mass);
+  lit -= TT.w * smoothstep(depth * 0.5, depth * 2.2, rel) * (1.0 - smoothstep(depth * 1.2, depth * 1.2 + 0.6, under));
+  // once the light has turned the sun itself is a wide brightness in the haze
   vec2 g = (css - uGlow.xy) / uGlow.z;
-  lit += uGlow.w * turn * exp(-dot(g, g)) * (0.24 + 0.5 * (n - 0.3)) * mix(1.0, uBack.z, k);
+  lit += uGlow.w * turn * exp(-dot(g, g)) * (0.24 + 0.5 * (n.x - 0.3));
   lit = clamp(lit, 0.0, 1.0);
-  float tone = C.w * (1.0 - k * uBack.y);
-  vec3 shade = mix(uShadeA, uShadeB, turn);
-  vec3 body = mix(mix(mix(uFarA, uNearA, tone), mix(uFarB, uNearB, tone), turn), shade, k * uBack2.y * (1.0 - C.w));
-  vec3 bright = mix(uLitA, uLitB, turn);
+  // (thinned, the nearer layers are drawn bluer: white on a pale ground would not show)
+  float tone = C.w * (1.0 - 0.45 * lt);
+  vec3 body = mix(mix(uFarA, uNearA, tone), mix(uFarB, uNearB, tone), turn);
+  // (distance takes the edge off a far layer's highlights, and pales its shade)
+  vec3 shade = mix(mix(uShadeA, uShadeB, turn), body, L.w);
+  vec3 bright = mix(body, mix(uLitA, uLitB, turn), 0.4 + 0.6 * C.w);
   vec3 c = lit < 0.56 ? mix(shade, body, lit / 0.56) : mix(body, bright, (lit - 0.56) / 0.44);
   // the thin trailing parts take a little of the ground under them
   c = mix(c, mix(uUnderA, uUnderB, turn), 0.22 * (1.0 - al) * (1.0 - al));
-  al *= mix(B.x, 1.0, fill * D.z) * mix(1.0, E.w, k);
+  al *= mix(B.x, 1.0, held) * mix(1.0, TT.y, lt);
   return vec4(c * al, al);
+}
+
+// --- the backdrop ---------------------------------------------------------------------------------------------
+// A layer as it is left behind the photographs, at p (x, and depth below its top line, far above; viewport
+// heights): o its density, n its long slow masses.
+float bands(vec2 p, float seed, vec4 P, vec4 Q, vec2 r0, vec2 r1, vec2 r2, vec2 r3, out float n){
+  float t = uTime;
+  float freq = P.x;
+  // noise read stretched along the horizon, folded a little by a slow warp, and risen
+  vec2 q = vec2(p.x / P.y, p.y + P.w);
+  vec2 w = (T(rt(r0, q) * freq * 0.1 + vec2(t * 0.0014, seed)).ba - 0.5) * (0.7 / freq);
+  vec2 qw = q + w;
+  float n1 = T(rt(r1, qw) * (freq / 4.0) + vec2(seed * 0.21, t * 0.0008)).r;
+  float n2 = T(rt(r2, qw + w * 0.6) * (freq * 2.3 / 8.0) + vec2(0.37, seed)).r;
+  float n3 = T(rt(r3, qw + w) * (freq * 5.4 / 4.0) + vec2(seed, 0.53)).r;
+  n = n1 * 0.84 + n2 * 0.14 + n3 * 0.02;
+  // (thin air lies in layers, evenly, not in banks: the bands are drawn in the long slow masses' place, and what
+  // is opened is opened streak by streak)
+  return Q.x + (n - 0.5) * Q.y + uBack.x * (n2 * 0.7 + n3 * 0.3 - 0.5) - Q.z * (1.75 - 1.5 * (n2 * 0.45 + n3 * 0.55));
+}
+
+vec4 back(vec4 C, vec4 P, vec4 Q, float tone, vec2 p, float hash, float turn, vec2 css){
+  float seed = C.y;
+  vec2 r0 = cs(0.35 + seed), r1 = cs(0.07 + seed * 0.2), r2 = cs(-0.1 + seed * 0.15), r3 = cs(0.13 - seed * 0.1);
+  float n, nu;
+  float o = bands(p, seed, P, Q, r0, r1, r2, r3, n);
+  float lo = 0.5 - 0.45 * P.z, hi = 0.5 + 0.45 * P.z;
+  float al = smoothstep(lo, hi, o + (hash - 0.5) * 0.01) * (1.0 - smoothstep(0.86, 0.999, Q.z));
+  if (al <= 0.0) return vec4(0.0);
+  float ou = bands(p + uLight.xy * (0.1 / P.x), seed, P, Q, r0, r1, r2, r3, nu);
+  float inside = smoothstep(hi, hi + 0.6, o);
+  // (thin air has no lit heads: its light is flatter)
+  float lit = 0.56 + (clamp(o - ou, -0.4, 0.4) * 1.3 * (1.0 - 0.8 * inside) + clamp((n - 0.5) * 2.0, -0.26, 0.4) * inside) * (1.0 - uBack.y);
+  vec2 g = (css - uGlow.xy) / uGlow.z;
+  lit += uGlow.w * turn * exp(-dot(g, g)) * (0.24 + 0.5 * (n - 0.3)) * uBack.z;
+  lit = clamp(lit, 0.0, 1.0);
+  vec3 shade = mix(uShadeA, uShadeB, turn);
+  // (the far bands go to the shade's deeper blue)
+  vec3 body = mix(mix(uBkFar, uBkNear, tone), shade, uBack.w * (1.0 - C.w));
+  vec3 c = lit < 0.56 ? mix(shade, body, lit / 0.56) : mix(body, uBkLit, (lit - 0.56) / 0.44);
+  c = mix(c, mix(uUnderA, uUnderB, turn), 0.22 * (1.0 - al) * (1.0 - al));
+  al *= Q.w;
+  return vec4(c * al, al);
+}
+
+vec4 layer(vec4 A, vec4 B, vec4 C, vec4 D, vec4 TT, vec4 L, vec4 P, vec4 Q, float tone, vec2 css, float hash, float turn, float fill, float settle){
+  float yc = (css.y - uCeil) / uVH;
+  if (yc <= 0.0) return vec4(0.0);
+  vec2 p = vec2(css.x / uVH + A.z, (css.y - A.x) / uVH);
+  // the front is no line: it stands higher and lower along the window, and reaches the near layers first, so the
+  // far haze, the blue one, is the last to thin
+  float fy = css.y - C.w * 0.12 * uVH + (wave(css.x / uVH * 1.3, C.y + 0.5) - 0.5) * 0.1 * uVH + (wave(css.x / uVH * 0.47, C.y + 2.3) - 0.5) * uFront.y * 0.4;
+  // th: 0 the bank, whole .. 1 thinned; k: how much of the backdrop this place shows
+  float th = uFront.z * (1.0 - smoothstep(uFront.x - 0.5 * uFront.y, uFront.x + 0.5 * uFront.y, fy));
+  float k = th * settle;
+  vec4 o = vec4(0.0);
+  if (k < 0.999) o = bank(A, B, C, D, TT, L, p, smoothstep(0.0, 0.07, yc), th, hash, turn, fill, css) * (1.0 - k);
+  if (k > 0.001) o += back(C, P, Q, tone, p, hash, turn, css) * k;
+  return o;
 }
 
 void main(){
@@ -176,11 +325,13 @@ void main(){
   float turn = clamp(uTurn.x + (css.y - uTurn.y) * uTurn.z, 0.0, 1.0);
   turn = turn * turn * (3.0 - 2.0 * turn);
   float fill = uFill.x * smoothstep(uFill.y, uFill.z, css.y);
+  // the thin bank settles into the backdrop over a stretch of the page, higher and lower along the window
+  float settle = uSettle.z * smoothstep(uSettle.x - uSettle.y, uSettle.x, css.y + (wave(css.x / uVH * 0.8, 0.57) - 0.5) * uSettle.y * 0.3);
   // front to back
-  vec4 o = layer(uA[3], uB[3], uC[3], uD[3], uE[3], css, hash, turn, fill);
+  vec4 o = layer(uA[3], uB[3], uC[3], uD[3], uT[3], uL[3], uP[3], uQ[3], uBkTone[3], css, hash, turn, fill, settle);
   for (int i = 2; i >= 0; i--) {
     if (o.a > 0.998) break;
-    vec4 l = layer(uA[i], uB[i], uC[i], uD[i], uE[i], css, hash, turn, fill);
+    vec4 l = layer(uA[i], uB[i], uC[i], uD[i], uT[i], uL[i], uP[i], uQ[i], uBkTone[i], css, hash, turn, fill, settle);
     o += l * (1.0 - o.a);
   }
   // a still bank ends in an uneven foot, and so does the backdrop where its ground ends
