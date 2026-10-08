@@ -270,6 +270,50 @@
         2.0
       ]
     },
+    "damp_beach_sand_02": {
+      "authors": [
+        "Dimitrios Savva"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 962522,
+          "file": "damp_beach_sand_02/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/damp_beach_sand_02/damp_beach_sand_02_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "46f330d62572c09a5316d12d130dd7bda4c8f06810d6382044ee3474b9453130"
+        },
+        "diff": {
+          "bytes": 1260012,
+          "file": "damp_beach_sand_02/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/damp_beach_sand_02/damp_beach_sand_02_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "cbb2d8d9f098fa97250a8e8cc3f60e2cf4907e9de6475ff192e3cd10baec739f"
+        },
+        "nor": {
+          "bytes": 1588026,
+          "file": "damp_beach_sand_02/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/damp_beach_sand_02/damp_beach_sand_02_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "f376a20f8a91657eeca6c99d929714466c170d662c993d37f88626ca491e4d39"
+        }
+      },
+      "name": "Damp Beach Sand 02",
+      "page": "https://polyhaven.com/a/damp_beach_sand_02",
+      "resolution": "2k",
+      "tile_m": [
+        1.87,
+        1.87
+      ]
+    },
     "leafy_grass": {
       "authors": [
         "Charlotte Baglioni"
@@ -356,6 +400,50 @@
       "tile_m": [
         5.748,
         5.748
+      ]
+    },
+    "sand_03": {
+      "authors": [
+        "Charlotte Baglioni"
+      ],
+      "maps": {
+        "arm": {
+          "bytes": 257474,
+          "file": "sand_03/arm.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sand_03/sand_03_arm_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "718e03899a3fd8abc48f33ac171896ab5ddc199666d76aba0aa2411b10172c3d"
+        },
+        "diff": {
+          "bytes": 1284616,
+          "file": "sand_03/diff.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sand_03/sand_03_diff_2k.jpg",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "af4803379150ff0cd29c3d9b8442d08f2c56470292d4bd5c878e065ea279901a"
+        },
+        "nor": {
+          "bytes": 1830188,
+          "file": "sand_03/nor.webp",
+          "from": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sand_03/sand_03_nor_gl_2k.png",
+          "px": [
+            2048,
+            2048
+          ],
+          "sha256": "f404086927d4b1e227556d3690c1a6c40c5145c51810f009a424862e560f90ef"
+        }
+      },
+      "name": "Sand 03",
+      "page": "https://polyhaven.com/a/sand_03",
+      "resolution": "2k",
+      "tile_m": [
+        2.0,
+        2.0
       ]
     },
     "snow_02": {
