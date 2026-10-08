@@ -10,7 +10,7 @@
 // light the sky throws; it writes the key's direction only when the sky's brightest part has moved 0.6 degrees
 // from where the light was last put, because every move redraws the engine's shadow map.
 import { Group, MathUtils, Vector3, type Color, type Material, type Mesh, type Sprite, type Vector2 } from 'three/webgpu';
-import type { IslandContext, IslandDef } from '../types';
+import type { CameraCollider, IslandContext, IslandDef } from '../types';
 import { createAurora } from './aurora';
 import { createBank } from './bank';
 import { createCrack, type Crack } from './crack';
@@ -199,6 +199,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     descentPath: (n, from) => door?.samples(n, from) ?? [],
   };
 
+  const colliders: CameraCollider[] = [];
+
   return {
     id: 'abisko',
     abisko,
@@ -209,6 +211,10 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     slab: { baseDepth: BASE_DEPTH, headroom: 9 },
     // night: the fill starts black and takes the aurora's colour in build(), before the first frame
     light: { exposure: 1, fill: { sky: 0x000000, ground: 0x000000, intensity: FILL_INTENSITY } },
+    // the island draws its own sky (the aurora and the stars); the engine's dome only carries the cover's night:
+    // the zenith above his tree (sRGB 46,51,54) and the green the aurora throws on the sky near the horizon
+    sky: 'night',
+    night: { zenith: 0x07090b, horizon: 0x0f2219 },
     // the stand-in's default look: the slab low in the window, its upper half left to the sky. The orbit turns
     // about a point above the snow, and its lowest elevation (less the rig's 5 degrees of give) still holds the
     // camera above that point, so above the ground, at every distance.
@@ -218,11 +224,28 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       elevation: 13,
       distance: 116,
       minElevation: 8,
-      maxElevation: 75,
-      // the closest view is the closest that holds beside his photographs (ISLANDS section 9): at 80 m the pine is
-      // about 340 device px tall and the snow's grain is finer than a pixel; widen as near detail lands
-      minDistance: 80,
+      // straight down (Jack could not tilt further down)
+      maxElevation: 90,
+      // the closest view is the closest that holds beside his photographs (ISLANDS section 9). Round two brought
+      // the near detail (the snow's grain from the scan, the bank, the dogs, the pine's needles, the cracks in
+      // depth), so the camera may come to each thing as close as it holds, by where the orbit's centre is
+      minDistance: 2,
       maxDistance: 190,
+      limits: (x, z) => {
+        const t = live?.terrain;
+        if (!t) return {};
+        const sd = t.shoreAt(x, z);
+        const { x: px, z: pz } = t.doc.vantage;
+        // the bank and the shore: 1 m; the ice and the team on it: 1.5 m; the pine and the open snow: 2 m
+        if (Math.abs(sd) < 2) return { minDistance: 1 };
+        if (sd < 0) return { minDistance: 1.5 };
+        if (Math.hypot(x - px, z - pz) < 6) return { minDistance: 2 };
+        return { minDistance: 2 };
+      },
+      // close in, the camera may come down to the snow's own level and look along it
+      close: { distance: 12, minElevation: 2 },
+      // the pine's trunk (filled in build, where the ground's height is known)
+      colliders,
       // the orbit turns about a point well above the snow, so the island sits in the lower half of the window
       // and the sky above its far rim has the upper half
       target: [0, 7.5, 0],
@@ -330,6 +353,9 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       cracks = crack;
       const { x: vx, z: vz } = terrain.doc.vantage;
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
+      const py = terrain.heightAt(vx, vz);
+      colliders.length = 0;
+      colliders.push({ box: [vx - 0.45, py - 0.5, vz - 0.45, vx + 0.45, py + 3.2, vz + 0.45] });
       ctx.world.add(aurora.object, bank.object, foot.object, pine.object, scrub.object, drift.object);
       if (team) ctx.world.add(team.object);
 
