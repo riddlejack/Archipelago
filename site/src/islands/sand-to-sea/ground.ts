@@ -7,7 +7,7 @@
 // sand.ts has the taps).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, dot, float, mix, normalWorld, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
+  Fn, dot, float, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
 } from 'three/tsl';
 import { type CapeSheets, capeSurface } from './cape-ground';
 import { rockSurface } from './rock';
@@ -163,19 +163,28 @@ export function createGroundMaterial(o: GroundOptions) {
   // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
   m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
     .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)));
-  // A soft terminator. The dunes' slip faces stand at 33 degrees and the island's sun at 34, so whole faces lie
-  // within a degree or two of the light, and there a shadow map (half-metre texels across this slab) cannot say
-  // lit from shaded: it breaks into a dotted lattice along every brink. So direct light is faded out over the last
-  // few degrees of incidence on the ground's own (unrippled) normal; it was next to nothing there anyway.
+  // A soft terminator. The shadow map is drawn from the 2 m mesh's faces turned from the sun (lit faces are culled
+  // from it), so a face turned from the sun reads its own depth back and breaks into a dotted lattice; the half-metre
+  // sheet's normal can call such a face lit (at a crisp brink it did, all along every slip face). So direct light
+  // comes in over the first few degrees of the sun on the mesh's own normal, the surface the map holds: nothing where
+  // the mesh turns from the sun (no lattice can show), whole by eight degrees. Over a rounded brink that normal turns
+  // slowly, so the shade grades across the lee instead of stopping at a line; the sheet's normal still shades the
+  // ripples and the rolls inside it. (It was a switch over one to six degrees on the sheet's normal.)
+  const meshIncidence = dot(normalize(normalWorldGeometry), sand.uniforms.sun);
   const incidence = dot(macroNormal, sand.uniforms.sun);
-  // (over one to six degrees only: a back turned a little further from a low sun must keep the raking light that
-  // shows its ripples)
-  // And sand is rough: a back turned from the sun does not go dark as fast as a smooth sheet would (grains facing
-  // the light still catch it), so its direct light is lifted where the sun is low on it, by up to a third. This is
-  // what holds the lit backs at his frame's tones at 16:43, when the sun stands 25 degrees up.
-  const rough = mix(float(1), float(1.32).sub(smoothstep(0.28, 0.6, incidence).mul(0.32)), sandK);
+  // (off the sand, the stone and the cape keep the old switch on the sheet's normal: its 50 cm survey stood on a 2 m
+  // mesh has faces the mesh cannot see)
+  const terminator = mix(smoothstep(0.02, 0.11, incidence), smoothstep(0.0, 0.14, meshIncidence), sandK);
+  // And sand is rough: a face turned a little from a low sun does not go dark as fast as a smooth sheet would (grains
+  // facing the light still catch it), so its direct light is lifted, by a sixth across the lit backs. This is what
+  // holds the lit backs at his frame's tones at 16:43, when the sun stands 25 degrees up. The lift is the same over
+  // every lit back, so a back turned to the sun is brighter than one turned from it, as Lambert has it: the bodies keep
+  // their modelling. (It was a third at a grazing sun falling to nothing at 37 degrees, which took most of the
+  // difference between a back's swells away; the dunes read flat from the orbit.) Not in the lees: a face near the
+  // terminator keeps its shade, the deep brown of his frame's lee.
+  const rough = mix(float(1), float(1.17), sandK.mul(smoothstep(0.06, 0.24, incidence)));
   // (on the cape, what stands toward the sun shades the ground behind it: the canopy marched toward the light)
   const kept = cape ? mix(float(1), cape.sunKept, capeK) : float(1);
-  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(smoothstep(0.02, 0.11, incidence)).mul(rough).mul(kept));
+  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept));
   return Object.assign(m, { sandUniforms: sand.uniforms });
 }
