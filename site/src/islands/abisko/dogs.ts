@@ -19,8 +19,8 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  abs, attribute, cameraViewMatrix, clamp, dot, float, length, mix, mx_noise_float, normalize, normalWorld, normalView,
-  positionGeometry, positionViewDirection, positionWorld, pow, vec3, uniform,
+  abs, attribute, cameraPosition, clamp, dot, float, fwidth, length, max, mix, mx_noise_float, normalize, normalLocal, normalWorld, normalView,
+  positionGeometry, positionLocal, positionViewDirection, positionWorld, pow, sin, smoothstep, vec3, uniform, uv,
 } from 'three/tsl';
 import type { Env } from './env';
 import { snowAt } from './dogs-ground';
@@ -28,7 +28,7 @@ import { createLamp, type Lamp } from './dogs-lamp';
 import { LINES } from './dogs-rig';
 import { KIND, SLED, sledMesh } from './dogs-sled';
 import { createWake, swayAt } from './dogs-wake';
-import { createHuskies } from './dogs-husky';
+import { createHuskies, ORDER } from './dogs-husky';
 import { blankPose, copyPose, lerpPose, type Pose } from './dogs-pose';
 import { GALLOP, TROT, gaitPose, runFace, standPose } from './dogs-gait';
 import { createActs, type ActKind, type Acts, type Rest } from './dogs-acts';
@@ -36,6 +36,10 @@ import type { Terrain } from './terrain';
 
 export interface Dogs {
   object: THREE.Object3D;
+  /** ?team=rest (the default) or ?team=cross */
+  readonly mode: 'rest' | 'cross';
+  /** the musher's headlamp: its light at a world point (lamp.glow), for whatever else it should warm */
+  lamp: Lamp;
   update(dt: number, t: number): void;
   /** Send the team across the ice. False if it is already under way. */
   run(): boolean;
@@ -69,6 +73,11 @@ const SCREEN_DEEP: [number, number] = [0.474, 0.88];
 const FLATTEN = 0.29;
 /** the MakeHuman musher and Jack (pipeline/abisko_figures.py) */
 const FIGURES_URL = '/_islands/abisko/figures.bin';
+/** what a device pixel covers at the team, metres, beyond which a harness strap (25 mm) is under a pixel and
+ *  is not drawn */
+const HARNESS_FAR = 0.02;
+/** ... and beyond which the far body is drawn (its 16 mm grid is about two device pixels there) */
+const FAR = 0.008;
 /** A curve is no tighter than this, metres: a sled at a gallop on ice. */
 const TIGHTEST = 30;
 /** The line keeps this far from the cut edges it is not crossing, metres. */
@@ -80,7 +89,11 @@ const KNOT = 0.45;
 const STRIDE0 = [0.0, 0.56, 0.31, 0.83, 0.64, 0.17, 0.92, 0.45];
 const SIZE = [1.0, 0.97, 1.02, 1.0, 0.96, 1.03, 1.05, 1.02];
 const OTHER_LEAD = [0, 1, 1, 0, 0, 0, 1, 1];
-const ROPE: [number, number, number] = [0.78, 0.14, 0.05];
+/** the red-orange braided line of his frames (abisko-20250324-005, -015), linear */
+const ROPE: [number, number, number] = [0.62, 0.075, 0.022];
+/** the rope's radius (an 11 mm line) and how much longer than the span each kind of line is, at rest and at a run */
+const ROPE_R = 0.0055;
+const SLACK = { gang: [0.05, 0.0008], tug: [0.16, 0.0015], neck: [0.12, 0.02] };
 /** at rest: how each dog begins, how far it has turned from the line (radians), its breath's phase */
 const REST0: Rest[] = ['stand', 'lie', 'stand', 'sit', 'lie', 'stand', 'lie', 'stand'];
 const TURN = [0.12, -0.3, 0.2, 0.35, -0.25, -0.15, 0.4, 0.1];
@@ -212,9 +225,11 @@ export function figureLight(env: Env, lamp: Lamp, albedo: N, shade: N = float(1)
   const sheen = mix(vec3(0.5), albedo, 0.4);
   // the lamp: full on what faces it, and a line of it along the edges of what is turned away
   const glow = lamp.glow(positionWorld).toVar();
-  const facing = clamp(dot(normalWorld, lamp.toward(positionWorld)).add(0.35).div(1.35), 0, 1);
+  const facing = clamp(dot(normalWorld, lamp.toward(positionWorld)).add(0.35).div(1.35), 0, 1).toVar();
   const lit = albedo.mul(0.7).add(0.012).mul(glow).mul(facing).mul(shade.mul(0.5).add(0.5));
-  const lampRim = sheen.mul(glow).mul(edge).mul(0.9);
+  // the edge line is the lamp grazing fur and cloth: only where the lamp reaches round to it, never on a side
+  // turned full away (a paw sole, the far side of a tail) and by the same falling-off glow as the rest
+  const lampRim = sheen.mul(glow).mul(edge).mul(smoothstep(0.12, 0.5, facing)).mul(0.6);
   return albedo.mul(around).add(sheen.mul(rim)).add(lit).add(lampRim);
 }
 
@@ -228,10 +243,10 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   const half = terrain.size / 2;
   const snow = snowAt(terrain);
   const line = findLine(terrain, snow);
-  if (!line) return { object, update() {}, run: () => false, running: false };
-
   const COUNT = PAIRS * 2;
-  const lamp = createLamp(terrain, env, line, { lateral: LATERAL });
+  const lamp = createLamp(terrain, env, line ?? { length: 1, at(_s, o) { o.x = 0; o.z = 0; o.hx = 1; o.hz = 0; } }, { lateral: LATERAL });
+  if (!line) return { object, mode: MODE, lamp, update() {}, run: () => false, running: false };
+
   object.add(lamp.object);
 
   // ---- the dogs ----
@@ -265,7 +280,9 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     sledGeo.setAttribute('aKind', new THREE.InterleavedBufferAttribute(vb, 1, 15));
     sledGeo.setIndex(new THREE.BufferAttribute(sm.index, 1));
   }
-  const sledMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0 });
+  // the whole team draws after the lamp's pool on the ground (dogs-husky.ts ORDER), so nothing of it that lies in
+  // the pool's sheet (a runner, a rope on the snow, a paw) takes the pool's light a second time
+  const sledMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, transparent: true, depthWrite: true });
   {
     const aGive = attribute('aGive', 'vec2') as N;
     const p = positionGeometry as N;
@@ -301,8 +318,25 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   const sled = new THREE.Mesh(sledGeo, sledMat);
   sled.frustumCulled = false;
   sled.castShadow = true;
+  sled.renderOrder = ORDER;
   sled.matrixAutoUpdate = false;
   object.add(sled);
+  // detail by what a device pixel covers at the middle of the team when it was last drawn (the shadow map's
+  // camera is not an eye): past HARNESS_FAR a strap is under a pixel and the harnesses are left out
+  let pixel = 0;
+  const mid = new THREE.Vector3();
+  let eye: THREE.PerspectiveCamera | null = null, canvas: HTMLCanvasElement | null = null;
+  const measure = () => {
+    if (!eye) return;
+    pixel = (eye.position.distanceTo(mid) * 2 * Math.tan((eye.fov * Math.PI) / 360)) / (eye.zoom * (canvas?.height || 1200));
+  };
+  sled.onBeforeRender = (r, _s, camera) => {
+    const c = camera as THREE.PerspectiveCamera;
+    if (!c.isPerspectiveCamera) return;
+    eye = c;
+    canvas = (r as unknown as { domElement: HTMLCanvasElement }).domElement;
+    measure();
+  };
 
   // The musher and Jack as proportioned people in winter clothes: MakeHuman bodies posed and dressed in
   // pipeline/abisko_figures.py (a binary glTF, COLOR_0 the albedo and the kind). They ride the sled as a child
@@ -353,26 +387,81 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     people.name = 'abisko-team-people';
     people.frustumCulled = false;
     people.castShadow = true;
+    people.renderOrder = ORDER;
     sled.add(people);
     sledGeo.setDrawRange(0, sm.people);
     figureTriangles = ni / 3;
     for (const p of parts) p.geo.dispose();
   }, undefined, () => { /* the drawn figures stay */ });
 
-  // ---- the gangline, and each dog's tug line and neck line: straight lengths ----
+  // ---- the gangline, and each dog's tug line and neck line: braided rope that sags, slack on the snow at rest ----
   const ROPES = PAIRS + 1 + COUNT * 2;
-  const ropeMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
+  const SEG = 18, SIDES = 6, RING = SEG + 1;
+  const ropeMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, transparent: true, depthWrite: true });
   {
-    const albedo = vec3(ROPE[0], ROPE[1], ROPE[2]);
+    // a line seen from far off keeps about a device pixel's width (thinner, it would flicker in and out)
+    const away = length(cameraPosition.sub(positionLocal));
+    ropeMat.positionNode = (positionLocal as N).add((normalLocal as N).mul(max(away.mul(0.00013).sub(ROPE_R), 0)));
+    // the braid: strands winding round the line, faded out before they could alias
+    const r = uv() as N;
+    const fade = float(1).sub(smoothstep(0.002, 0.006, fwidth(r.y)));
+    const braid = sin(r.y.mul(2 * Math.PI / 0.011).add(r.x.mul(2 * Math.PI * 2))).mul(fade).mul(0.22);
+    const albedo = vec3(ROPE[0], ROPE[1], ROPE[2]).mul(braid.add(1)).toVar();
     ropeMat.colorNode = albedo;
     ropeMat.emissiveNode = figureLight(env, lamp, albedo);
     ropeMat.maskNode = onStage(half);
   }
-  const ropeGeo = new THREE.BoxGeometry(1, 1, 1).translate(0.5, 0, 0);
-  const rope = new THREE.InstancedMesh(ropeGeo, ropeMat, ROPES);
-  rope.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const ropeGeo = new THREE.BufferGeometry();
+  const rPos = new Float32Array(ROPES * RING * SIDES * 3), rNrm = new Float32Array(ROPES * RING * SIDES * 3), rUv = new Float32Array(ROPES * RING * SIDES * 2);
+  {
+    const idx: number[] = [];
+    for (let r = 0; r < ROPES; r++) for (let k = 0; k < SEG; k++) for (let j = 0; j < SIDES; j++) {
+      const a = (r * RING + k) * SIDES + j, b = (r * RING + k) * SIDES + ((j + 1) % SIDES);
+      idx.push(a, a + SIDES, b, b, a + SIDES, b + SIDES);
+    }
+    ropeGeo.setIndex(idx);
+  }
+  ropeGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3).setUsage(THREE.DynamicDrawUsage));
+  ropeGeo.setAttribute('normal', new THREE.BufferAttribute(rNrm, 3).setUsage(THREE.DynamicDrawUsage));
+  ropeGeo.setAttribute('uv', new THREE.BufferAttribute(rUv, 2).setUsage(THREE.DynamicDrawUsage));
+  const rope = new THREE.Mesh(ropeGeo, ropeMat);
   rope.frustumCulled = false;
+  rope.castShadow = true;
+  rope.renderOrder = ORDER;
   object.add(rope);
+  const rc = new THREE.Vector3(), rt = new THREE.Vector3(), rn = new THREE.Vector3(), rb = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const cy = new Float32Array(RING), cxs = new Float32Array(RING), czs = new Float32Array(RING);
+  /** Rope k from a to b, `slack` its length over the span less one: it hangs in a shallow curve (a parabola, the
+   *  catenary's small-sag form) and lies on the snow wherever the curve would go under it. */
+  const ropeTo = (k: number, a: THREE.Vector3, b: THREE.Vector3, slack: number) => {
+    const span = a.distanceTo(b);
+    const sag = span * Math.sqrt((3 * Math.max(slack, 0)) / 8);
+    for (let i = 0; i < RING; i++) {
+      const t = i / SEG;
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+      cxs[i] = x; czs[i] = z;
+      cy[i] = Math.max(a.y + (b.y - a.y) * t - 4 * sag * t * (1 - t), terrain.heightAt(x, z) + ROPE_R * 0.9);
+    }
+    let along = 0;
+    for (let i = 0; i < RING; i++) {
+      const i0 = Math.max(0, i - 1), i1 = Math.min(SEG, i + 1);
+      rt.set(cxs[i1] - cxs[i0], cy[i1] - cy[i0], czs[i1] - czs[i0]).normalize();
+      rn.crossVectors(rt, UP);
+      if (rn.lengthSq() < 1e-6) rn.set(1, 0, 0);
+      rn.normalize();
+      rb.crossVectors(rn, rt);
+      if (i) along += Math.hypot(cxs[i] - cxs[i - 1], cy[i] - cy[i - 1], czs[i] - czs[i - 1]);
+      rc.set(cxs[i], cy[i], czs[i]);
+      for (let j = 0; j < SIDES; j++) {
+        const ang = (j / SIDES) * Math.PI * 2, c = Math.cos(ang), sn = Math.sin(ang);
+        const o = ((k * RING + i) * SIDES + j);
+        const nx = rn.x * c + rb.x * sn, ny = rn.y * c + rb.y * sn, nz = rn.z * c + rb.z * sn;
+        rNrm[o * 3] = nx; rNrm[o * 3 + 1] = ny; rNrm[o * 3 + 2] = nz;
+        rPos[o * 3] = rc.x + nx * ROPE_R; rPos[o * 3 + 1] = rc.y + ny * ROPE_R; rPos[o * 3 + 2] = rc.z + nz * ROPE_R;
+        rUv[o * 2] = j / SIDES; rUv[o * 2 + 1] = along;
+      }
+    }
+  };
 
   /** where each thing rides, metres behind the lead pair's station */
   const dogBack = (i: number) => Math.floor(i / 2) * GAP;
@@ -440,9 +529,10 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   let armed = MODE === 'cross';
   const STILL = env.tier >= 4;
   const READY = 0.8;
-  const AWAY = 5;
+  const AWAY = 3;
   const HOME_DECEL = 2.2;
-  const homeDist = lead0 + NOSE + TAIL_BACK + 1;
+  // home: the leaders come in at the line's first edge (the sled follows them out of the wings)
+  const homeDist = lead0 + NOSE + 0.3;
   const homeT = (homeDist - HOME_DECEL) / TROT.speed + (2 * HOME_DECEL) / TROT.speed;
   /** the leaders' station on the way home, from the line's start edge, easing to a stop at the spot */
   const homeLead = (t: number) => {
@@ -545,15 +635,6 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     line.at(lead - knotBack(k), pt);
     out.set(pt.x, terrain.heightAt(pt.x, pt.z) + lineY, pt.z);
   };
-  const ropeTo = (k: number, a: THREE.Vector3, b: THREE.Vector3, r: number) => {
-    vx.subVectors(b, a);
-    vz.set(-vx.z, 0, vx.x);
-    if (vz.lengthSq() < 1e-8) vz.set(0, 0, 1);
-    vz.normalize().multiplyScalar(r);
-    vy.crossVectors(vx, vz).normalize().multiplyScalar(r);
-    rope.setMatrixAt(k, m4.makeBasis(vx, vy, vz).setPosition(a));
-  };
-
   /** Everything where it is: the leaders' station `lead`, the sled rocking by `go` (0 still .. 1 at a run), the
    *  dogs turned from the line by `turn` (0 .. 1 of their resting turns), the lamp's strength. */
   const placeTeam = (lead: number, go: number, turn: number, lampOn: number, e: number) => {
@@ -571,14 +652,20 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       if (dirty[i]) {
         dog.set(pose[i]);
         const P = huskies.poser!;
-        tugAt[i].copy(P.pos[P.index('Tail1')]).add(vq.set(-0.02, 0.025, 0));
-        collarAt[i].copy(P.pos[P.index('Neck1')]).add(vq.set(0.02, -0.04, 0));
+        // the tug line's snap on the harness's tug loop, the neck line's on the collar's ring, as posed
+        const tg = huskies.tug, nk = huskies.neck;
+        if (tg) tugAt[i].copy(tg.at).sub(P.skel.rest[tg.bone]).applyQuaternion(P.abs[tg.bone]).add(P.pos[tg.bone]);
+        else tugAt[i].copy(P.pos[P.index('Tail1')]).add(vq.set(-0.02, 0.025, 0));
+        if (nk) collarAt[i].copy(nk.at).sub(P.skel.rest[nk.bone]).applyQuaternion(P.abs[nk.bone]).add(P.pos[nk.bone]);
+        else collarAt[i].copy(P.pos[P.index('Neck1')]).add(vq.set(0.02, -0.04, 0));
         dirty[i] = 0;
       }
     }
 
     // the sled rides the ground under its runners, and rocks a little as it glides; it swings on its bridle to
     // either side of the dogs' line (dogs-wake.ts swayAt), so the marks it leaves are where it ran
+    line.at(lead - GAP * 1.5, pt);
+    mid.set(pt.x, terrain.heightAt(pt.x, pt.z) + 0.4, pt.z);
     const sSled = lead - SLED_BACK;
     line.at(sSled + SLED.tail, pt);
     const swT = swayAt(sSled + SLED.tail) * go;
@@ -614,12 +701,14 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     }
     lamp.body(PAIRS, ox + hx * 0.15, oz + hz * 0.15);
 
-    // the gangline, knot to knot, and the bridle to the sled's bow
+    // the gangline, knot to knot, and the bridle to the sled's bow: taut at a run, slack on the snow at rest
+    const taut = Math.min(1, go * 1.6);
+    const slack = (k: keyof typeof SLACK) => SLACK[k][0] + (SLACK[k][1] - SLACK[k][0]) * taut;
     for (let k = 0; k < PAIRS + 1; k++) {
       knot(lead, k, vp);
       if (k + 1 < PAIRS + 1) knot(lead, k + 1, vq);
       else vq.set(SLED.bridle[0], SLED.bridle[1], 0).applyMatrix4(sled.matrix);
-      ropeTo(k, vp, vq, 0.0065);
+      ropeTo(k, vp, vq, slack('gang'));
     }
     // each dog's tug line back to the gangline, and its neck line in to it
     for (let i = 0; i < COUNT && ready; i++) {
@@ -629,13 +718,13 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       line.at(s + LINES.tugTo[0], pt);
       vq.set(pt.x, terrain.heightAt(pt.x, pt.z) + lineY, pt.z);
       vp.copy(tugAt[i]).applyMatrix4(root.matrix);
-      ropeTo(PAIRS + 1 + i * 2, vp, vq, 0.0045);
+      ropeTo(PAIRS + 1 + i * 2, vp, vq, slack('tug'));
       line.at(s + LINES.neckTo[0], pt);
       vq.set(pt.x, terrain.heightAt(pt.x, pt.z) + lineY + (LINES.neckTo[1] - LINE_Y), pt.z);
       vp.copy(collarAt[i]).applyMatrix4(root.matrix);
-      ropeTo(PAIRS + 2 + i * 2, vp, vq, 0.004);
+      ropeTo(PAIRS + 2 + i * 2, vp, vq, slack('neck'));
     }
-    rope.instanceMatrix.needsUpdate = true;
+    for (const at of ['position', 'normal', 'uv']) ropeGeo.attributes[at].needsUpdate = true;
   };
 
   let turnNow = 1;
@@ -723,6 +812,8 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
 
   const self: Dogs = {
     object,
+    mode: MODE,
+    lamp,
     get running() {
       return state === 'ready' || state === 'run' || state === 'home' || (state === 'rest' && (act.some((a) => a.kind) || !!played)) || (now() - began < FADE);
     },
@@ -749,10 +840,12 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       void dt;
       last = t;
       if (!armed && t > 3.2) armed = true;
+      measure();
+      huskies.detail(pixel < FAR, pixel < HARNESS_FAR);
       if (STILL && MODE === 'cross') {
         if (state === 'idle') { state = 'run'; held = { state: 'run', t: crossS * 0.5 }; object.visible = true; }
       }
-      if (MODE === 'cross' && state === 'idle' && t - began > FADE) { object.visible = false; return; }
+      if (!held && MODE === 'cross' && state === 'idle' && t - began > FADE) { object.visible = false; return; }
       object.visible = true;
       step(t);
     },
@@ -768,7 +861,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       seconds: crossS,
       restLead,
       ends: [where(0), where(line.length)],
-      get triangles() { return huskies.triangles + sm.triangles + ROPES * 12; },
+      get triangles() { return huskies.triangles + sm.triangles + ROPES * SEG * SIDES * 2; },
       parts: { get dogs() { return huskies.triangles; }, sled: sm.triangles, get people() { return figureTriangles; }, wake: wake.triangles, lamp: lamp.triangles },
       get ready() { return huskies.ready; },
       at: where,
@@ -787,6 +880,8 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
         for (let k = 0; k < COUNT; k++) { dogRest[k] = Array.isArray(r) ? r[k] : r; act[k].kind = null; if (acts) copyPose(acts.rest[dogRest[k]], pose[k]); dirty[k] = 1; }
         nextAct = 1e9;
       },
+      /** step the team alone to island time t (the rest of the island stays as it is): for the no-crawl check */
+      tick(t: number) { self.update(1 / 120, t); },
       /** hold the run (state 'run' or 'home') t seconds in; null lets it go */
       hold(st: State | null, t = 0) { held = st ? { state: st, t } : null; if (st) object.visible = true; },
       where(e: number) {

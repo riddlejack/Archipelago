@@ -46,8 +46,8 @@ export interface Gait {
   flex: number;
 }
 
-export const GALLOP: Gait = { speed: 5.5, freq: 3.1, duty: 0.17, touch: [0, 0.07, 0.52, 0.44], lift: [0.09, 0.12], flex: 1 };
-export const TROT: Gait = { speed: 2.0, freq: 2.6, duty: 0.42, touch: [0, 0.5, 0.5, 0], lift: [0.05, 0.07], flex: 0 };
+export const GALLOP: Gait = { speed: 5.5, freq: 3.1, duty: 0.17, touch: [0, 0.07, 0.52, 0.44], lift: [0.09, 0.15], flex: 1 };
+export const TROT: Gait = { speed: 2.4, freq: 2.9, duty: 0.42, touch: [0, 0.5, 0.5, 0], lift: [0.05, 0.07], flex: 0 };
 
 // ---- the body over a gallop's stride (dogs-rig.ts, scaled to this dog) ----
 const hipX = keyed([[0.0, 0.03], [0.12, 0.006], [0.27, -0.027], [0.44, -0.025], [0.62, -0.006], [0.8, 0.02], [0.93, 0.032]]);
@@ -55,7 +55,9 @@ const hipY = (ph: number) => -0.012 - 0.018 * Math.cos(TAU * (ph - 0.135)) + 0.0
 const shoY = (ph: number) => -0.01 - 0.02 * Math.cos(TAU * (ph - 0.59)) + 0.003 * Math.cos(TAU * 2 * (ph - 0.34));
 /** the back's arch: roached when gathered, a shade hollow at full stretch (radians across the four bones) */
 const arch = keyed([[0.0, 0.16], [0.14, 0.05], [0.3, -0.05], [0.44, -0.06], [0.6, 0.02], [0.78, 0.13], [0.9, 0.19]]);
-const hockAng = (D: number) => keyed([[0, 0.3], [D * 0.5, -0.08], [D, -0.62], [D + 0.08, -1.0], [0.46, -1.28], [0.66, -0.85], [0.84, -0.05], [0.95, 0.33]]);
+// the hock: flexed hard only as the paw leaves (it trails, sole up), then opening through the swing so the leg
+// folds under the belly with the long bone slanting back, not lying flat behind (which read as a knot)
+const hockAng = (D: number) => keyed([[0, 0.3], [D * 0.5, -0.08], [D, -0.62], [D + 0.08, -0.95], [0.4, -1.02], [0.57, -0.72], [0.73, -0.3], [0.86, 0.08], [0.95, 0.33]]);
 const wristAng = (D: number) => keyed([[0, 0.5], [D * 0.5, 0.25], [D, -0.42], [D + 0.1, -1.5], [0.48, -1.95], [0.66, -1.2], [0.83, 0.05], [0.94, 0.55]]);
 const trotHock = (D: number) => keyed([[0, 0.38], [D * 0.5, 0.2], [D, -0.25], [D + 0.12, -0.7], [0.72, -0.45], [0.88, 0.1], [0.96, 0.4]]);
 const trotWrist = (D: number) => keyed([[0, 0.25], [D * 0.5, 0.12], [D, -0.35], [D + 0.12, -1.1], [0.74, -0.6], [0.88, 0.1], [0.96, 0.3]]);
@@ -110,8 +112,9 @@ export function gaitPose(poser: Poser, base: Pose) {
           x = A - stance + stance * swingE(Math.pow(s, 0.9), -1.5);
           y = g.lift[0] * Math.pow(Math.sin(Math.PI * s), 0.85) + 0.015 * Math.sin(TAU * s);
         } else {
+          // a fore paw flicks up behind the elbow as it leaves, then comes through low
           x = A - stance + stance * swingE(Math.pow(s, 1.15), -2);
-          y = g.lift[1] * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.9)), 0.85);
+          y = g.lift[1] * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.62)), 0.85);
         }
       }
       const L = out.legs[i];
@@ -119,7 +122,10 @@ export function gaitPose(poser: Poser, base: Pose) {
       // the gait's foot place, blended in by `amount` from the base pose's
       L.x += (x - L.x) * amount;
       L.y += (foot.y + y - L.y) * amount;
-      L.z = foot.z;
+      // a hind paw reaching forward passes outside the fore legs (in the gathered moment all four are under the
+      // body, and in one plane they would pass through each other); a fore paw in the air tucks in a little
+      const wide = hind ? 0.03 * smooth((swing - 0.35) * 3) * smooth((1 - swing) * 5) : -0.012 * smooth(swing * 6) * smooth((1 - swing) * 4);
+      L.z = foot.z + Math.sign(foot.z) * wide * amount * g.flex;
       L.da += (da - L.da) * amount;
       // toes flat while down, curling with the long bone in the air
       const rig = rigs[i];

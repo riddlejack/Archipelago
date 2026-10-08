@@ -38,24 +38,27 @@ export function createActs(poser: Poser): Acts {
 
   const stand = standPose(poser);
 
-  // ---- lying in harness: the sphinx, the belly on the snow, fore legs out in front, hind legs folded ----
+  // ---- lying in harness, at ease: the chest on the snow, the fore legs out in front, the hips rolled onto one
+  // side with both hind legs folded beside the belly (the stifle forward, the hock on the snow behind it, the
+  // long bone flat on the snow and the paw forward), the tail laid round toward them ----
   const lie = copyPose(stand, blankPose());
   {
-    lie.hip[1] = back.y - 0.29;
-    lie.hip[0] = back.x + 0.02;
-    lie.pitch[0] = 0.04; lie.pitch[3] = 0.05;
-    // the hips rolled a little to one side, as a dog lies at ease
-    lie.twist[0] = 0.22; lie.twist[1] = -0.08;
-    lie.neck[0] = 0.32; lie.neck[3] = 0.1; lie.head[0] = -0.2; lie.ears = 0.15;
-    for (let k = 0; k < 8; k++) { lie.tail[k * 2] = k === 0 ? -0.25 : -0.05; lie.tail[k * 2 + 1] = k < 5 ? 0.16 : 0.1; }
+    lie.hip[1] = back.y - 0.315;
+    lie.hip[0] = back.x + 0.03;
+    lie.pitch[0] = 0.02; lie.pitch[1] = 0.03; lie.pitch[3] = 0.06;
+    // the hips rolled onto the right side, the chest still upright on its breastbone
+    lie.twist[0] = 0.42; lie.twist[1] = -0.16; lie.twist[2] = -0.12; lie.twist[3] = -0.06;
+    lie.bend[0] = 0.1; lie.bend[1] = 0.05;
+    lie.neck[0] = 0.3; lie.neck[3] = 0.08; lie.head[0] = -0.18; lie.ears = 0.15;
+    for (let k = 0; k < 8; k++) { lie.tail[k * 2] = k === 0 ? -0.15 : 0.02; lie.tail[k * 2 + 1] = k < 6 ? -0.2 : -0.12; }
     for (let i = 0; i < 4; i++) {
       const L = lie.legs[i];
       if (i < 2) {
-        // the hind paw beside the belly, the hock on the snow behind it
-        L.x = hipJ.x + 0.15; L.y = 0.035; L.z = (i ? 1 : -1) * 0.14; L.da = 1.45; L.toe = 1.62; L.splay = i ? 0.75 : 0.45;
+        // both hind paws to the left of the belly's line (the side the hips rolled away from)
+        L.x = hipJ.x + (i ? 0.07 : 0.03); L.y = 0.025; L.z = i ? 0.02 : -0.13; L.da = 1.52; L.toe = 1.6; L.splay = i ? -0.15 : 0.55;
       } else {
         // the forearms along the snow, the paws ahead
-        L.x = shoJ.x + 0.22; L.y = 0.03; L.z = (i === 3 ? 1 : -1) * 0.075; L.da = 1.5; L.toe = 1.62;
+        L.x = shoJ.x + 0.21; L.y = 0.03; L.z = (i === 3 ? 1 : -1) * 0.07; L.da = 1.5; L.toe = 1.62;
       }
     }
   }

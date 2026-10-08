@@ -32,8 +32,16 @@ What it does:
    the part (0 fur, 0.5 mouth and tongue, 1 iris).
    The normal map is the wolf's own (fur strands), re-encoded. The front legs get a wrist (the wolf's forearm
    bone ran from elbow to pastern, so a galloping fore leg could not fold).
-5. Triangles are ordered with the trunk and neck first (extras.trunkTriangles), so the harness can be drawn
-   as a second pass of only that range.
+5. Triangles are ordered with the trunk and neck first (extras.trunkTriangles).
+6. The harness (mesh "harness"): an X-back of webbing with a thickness, laid over the bind pose by rays from the
+   trunk's axis and skinned as the skin under it (harness()): the padded neck loop, the breastbone strap, the side
+   straps, the two top straps crossing over the back to the tug loop, and a collar. COLOR_0 r is the kind
+   (webbing, pad, collar, loop), g the chest's breath; uv is across the band (0..1 on its face) and along it in
+   metres. extras.tugLoop and collarRing are where the tug and neck lines clip on, on the bones named.
+7. The far body (mesh "husky-far", decimate()): the skin clustered on a 16 mm grid, a sixth of the triangles,
+   drawn where a device pixel covers 8 mm or more of the team.
+
+    --out <file>   write somewhere else (a worktree's scratch copy)
 """
 from __future__ import annotations
 
@@ -51,6 +59,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "pipeline/terrain_cache/source/sketchfab/grey-wolf-rebuilt/gltf"
 OUT = ROOT / "site/public/_islands/abisko/husky.bin"
 WITHERS = 0.58
+# the far body's grid (pipeline: decimate): the team is drawn with it when the eye is far enough off that a cell
+# is a couple of device pixels (dogs.ts FAR)
+FAR_CELL = 0.016
 
 CT = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -186,7 +197,10 @@ def regions(J, W, names):
 
 
 def main():
+    global OUT
     debug = Path(sys.argv[sys.argv.index("--debug") + 1]) if "--debug" in sys.argv else None
+    if "--out" in sys.argv:
+        OUT = Path(sys.argv[sys.argv.index("--out") + 1]).resolve()
     w = load()
     P = to_dog(w["P"])
     N = to_dog(w["N"])
@@ -334,7 +348,9 @@ def main():
     print(f"vertices {len(P2)}, triangles {len(I)}, trunk first {trunk_n}")
 
     coat_png, normal_png = textures()
-    write_glb(P2, N1, UV, J2, W2, col, I, jp2, [coat_png, normal_png, mask_png], {"trunkTriangles": trunk_n, "withers": WITHERS})
+    hmesh, clips = harness(P2, N1, J2, W2, I, jp2, col[:, 0])
+    far = decimate(P2, N1, UV, J2, W2, col, I, FAR_CELL)
+    write_glb(P2, N1, UV, J2, W2, col, I, jp2, [coat_png, normal_png, mask_png], {"trunkTriangles": trunk_n, "withers": WITHERS, **clips}, hmesh, far)
 
     if debug:
         debug.mkdir(parents=True, exist_ok=True)
@@ -425,7 +441,8 @@ def coat_fields(P, N, jp, S):
     stripe = np.exp(-(z / 0.014) ** 2) * smooth(y, hy - 0.005, hy + 0.04) * (1 - smooth(fwd, 0.09, 0.15))
     goggle = np.exp(-(((y - (hy + 0.01)) / 0.02) ** 2)) * np.exp(-(((fwd - 0.075) / 0.04) ** 2)) * smooth(np.abs(z), 0.008, 0.02)
     brow = np.exp(-(((y - (hy + 0.038)) / 0.011) ** 2) - (((fwd - 0.062) / 0.014) ** 2) - (((np.abs(z) - 0.024) / 0.011) ** 2))
-    face = np.clip(0.3 + muzzle * 0.65 + cheek * 0.55 + belowjaw * 0.5 - stripe * 0.9 - goggle * 0.55 + brow * 0.9, 0, 1)
+    # the crown stays dark: only the muzzle, cheeks, the brows and under the jaw take the mask's white
+    face = np.clip(0.1 + muzzle * 0.75 + cheek * 0.55 + belowjaw * 0.5 - stripe * 0.9 - goggle * 0.55 + brow * 0.9, 0, 1)
     face = np.where(ear > 0.3, np.clip(-np.sign(z) * N[:, 2] * 0.7, 0, 1) * 0.85, face) * smooth(head, 0.2, 0.5)
     under = np.clip(belowjaw * 0.9 + jaw * 0.5, 0, 1) * head + under * (1 - head)
     # tan points: the legs above the socks, the cheeks, the brows, the sides of the chest, under the tail
@@ -511,7 +528,261 @@ def textures():
     return b1.getvalue(), b2.getvalue()
 
 
-def write_glb(P, N, UV, J, W, col, I, jp, images, extras):
+# ---- the harness: an X-back sewn of webbing, laid over the bind pose and skinned as the skin under it ----
+# His team's harnesses (abisko-20250324-005, -015): black webbing about 25 mm wide with a reflective trim, a padded
+# loop round the base of the neck, a strap down the breastbone to the girth behind the elbows, a side strap from
+# there up each flank to the croup, and two straps from the neck loop back over the withers that cross over the
+# back (the X) and run to the croup, where everything meets at the tug loop above the root of the tail. A collar
+# behind the skull carries the neck line's snap. Each strap is a band of webbing with its own thickness: a
+# six-sided section (the outer face, two edges, the inner face) a few millimetres off the coat.
+WEB_W, WEB_T = 0.025, 0.0026
+PAD_W, PAD_T = 0.034, 0.0085
+COL_W, COL_T = 0.02, 0.0035
+LIFT = 0.0022
+# COLOR_0.r: what a vertex is (the shader in dogs-husky.ts): webbing, the padded neck loop, the collar, the loop
+K_WEB, K_PAD, K_COLLAR, K_LOOP = 0.0, 1 / 3, 2 / 3, 1.0
+
+
+def ray_hits(P, I, o, d):
+    """The first hit of each ray o + t d (t > 0) on the mesh: point, triangle and barycentrics, or none."""
+    A = P[I[:, 0]]
+    E1 = P[I[:, 1]] - A
+    E2 = P[I[:, 2]] - A
+    out = []
+    for r in range(len(o)):
+        pv = np.cross(d[r], E2)
+        det = (E1 * pv).sum(1)
+        ok = np.abs(det) > 1e-14
+        inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+        tv = o[r] - A
+        u = (tv * pv).sum(1) * inv
+        qv = np.cross(tv, E1)
+        v = (qv @ d[r]) * inv
+        t = (qv * E2).sum(1) * inv
+        m = ok & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 1e-5)
+        if not m.any():
+            out.append(None)
+            continue
+        k = np.nonzero(m)[0][np.argmin(t[m])]
+        out.append((o[r] + d[r] * t[k], k, np.array([1 - u[k] - v[k], u[k], v[k]])))
+    return out
+
+
+def harness(P, N, J, W, I, jp, breath):
+    """The harness and collar as one skinned mesh: positions, normals, uv (across the band 0..1 on its face, along
+    it in metres), joints, weights, COLOR_0 (r the kind), indices; and where the tug and neck lines clip on."""
+    nj = int(J.max()) + 1
+    yc = lambda x: np.interp(x, [-0.26, -0.18, -0.06, 0.06, 0.18, 0.3], [0.48, 0.47, 0.44, 0.44, 0.45, 0.47])
+
+    def trunk(x, th):
+        return np.array([x, yc(x), 0.0]), np.array([0.0, np.cos(th), np.sin(th)])
+
+    def ring(c, axis_deg, th):
+        a = np.radians(axis_deg)
+        u = np.array([-np.sin(a), np.cos(a), 0.0])
+        return np.array(c, float), np.cos(th) * u + np.sin(th) * np.array([0.0, 0.0, 1.0])
+
+    def fore(c, deg):
+        a = np.radians(deg)
+        return np.array(c, float), np.array([np.cos(a), np.sin(a), 0.0])
+
+    def lay(ctrl, step=0.007, closed=False):
+        """Rays through the control rays, dense; their hits smoothed along the path: points, normals, weights."""
+        O = np.array([c[0] for c in ctrl])
+        D = np.array([c[1] for c in ctrl])
+        D /= np.linalg.norm(D, axis=1, keepdims=True)
+        if closed:
+            O = np.vstack([O, O[:1]])
+            D = np.vstack([D, D[:1]])
+        # a rough length to choose the density: the first hits of the control rays
+        rough = ray_hits(P, I, O, D)
+        Hc = np.array([h[0] if h else O[k] for k, h in enumerate(rough)])
+        seg = np.linalg.norm(np.diff(Hc, axis=0), axis=1)
+        n = max(8, int(seg.sum() / step))
+        s = np.concatenate([[0], np.cumsum(seg)]) / seg.sum()
+        t = np.linspace(0, 1, n + 1)
+        if closed:
+            t = t[:-1]
+        o = np.stack([np.interp(t, s, O[:, a]) for a in range(3)], 1)
+        d = np.stack([np.interp(t, s, D[:, a]) for a in range(3)], 1)
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        hits = ray_hits(P, I, o, d)
+        keep = [k for k, h in enumerate(hits) if h is not None]
+        if len(keep) < len(hits):
+            print(f"  harness: {len(hits) - len(keep)} of {len(hits)} rays missed")
+        S = np.array([hits[k][0] for k in keep])
+        Nn = np.array([(N[I[hits[k][1]]] * hits[k][2][:, None]).sum(0) for k in keep])
+        Wt = np.zeros((len(keep), nj + 1))
+        for r, k in enumerate(keep):
+            tri, bc = hits[k][1], hits[k][2]
+            Wt[r, nj] = breath[I[tri]] @ bc
+            for c in range(3):
+                for j, w in zip(J[I[tri, c]], W[I[tri, c]]):
+                    Wt[r, j] += w * bc[c]
+        # webbing does not follow every facet: smooth the path, its normals and its weights over a few cm
+        for _ in range(6):
+            if closed:
+                S = (np.roll(S, 1, 0) + 2 * S + np.roll(S, -1, 0)) / 4
+                Nn = (np.roll(Nn, 1, 0) + 2 * Nn + np.roll(Nn, -1, 0)) / 4
+                Wt = (np.roll(Wt, 1, 0) + 2 * Wt + np.roll(Wt, -1, 0)) / 4
+            else:
+                S[1:-1] = (S[:-2] + 2 * S[1:-1] + S[2:]) / 4
+                Nn[1:-1] = (Nn[:-2] + 2 * Nn[1:-1] + Nn[2:]) / 4
+                Wt[1:-1] = (Wt[:-2] + 2 * Wt[1:-1] + Wt[2:]) / 4
+        Nn /= np.linalg.norm(Nn, axis=1, keepdims=True)
+        return S, Nn, Wt
+
+    parts = []
+
+    def band(S, Nn, Wt, width, thick, lift, kind, closed=False):
+        if closed:
+            T = np.roll(S, -1, 0) - np.roll(S, 1, 0)
+        else:
+            T = np.gradient(S, axis=0)
+        T /= np.linalg.norm(T, axis=1, keepdims=True)
+        B = np.cross(Nn, T)
+        B /= np.linalg.norm(B, axis=1, keepdims=True)
+        Nn = np.cross(T, B)
+        if np.isscalar(lift):
+            lift = np.full(len(S), lift)
+        lift = lift[:, None]
+        inner = S + Nn * lift
+        outer = S + Nn * (lift + thick)
+        mid = (inner + outer) / 2
+        h = width / 2
+        e = thick * 0.35
+        ring6 = [(outer - B * h, Nn - 0.3 * B, 0.0), (outer + B * h, Nn + 0.3 * B, 1.0), (mid + B * (h + e), B, 1.12),
+                 (inner + B * h, -Nn + 0.3 * B, 1.25), (inner - B * h, -Nn - 0.3 * B, -0.25), (mid - B * (h + e), -B, -0.12)]
+        n = len(S)
+        along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(S, axis=0), axis=1))])
+        Pv = np.stack([r[0] for r in ring6], 1).reshape(-1, 3)
+        Nv = np.stack([r[1] / np.linalg.norm(r[1], axis=1, keepdims=True) for r in ring6], 1).reshape(-1, 3)
+        UVv = np.stack([np.stack([np.full(n, r[2]), along], 1) for r in ring6], 1).reshape(-1, 2)
+        Wv = np.repeat(Wt, 6, 0)
+        tris = []
+        last = n if closed else n - 1
+        for i in range(last):
+            i2 = (i + 1) % n
+            for k in range(6):
+                a, b = i * 6 + k, i * 6 + (k + 1) % 6
+                c, d = i2 * 6 + k, i2 * 6 + (k + 1) % 6
+                tris += [(a, b, c), (b, d, c)]
+        if not closed:
+            for i in (0, n - 1):
+                tris += [(i * 6, i * 6 + 1, i * 6 + 4), (i * 6 + 1, i * 6 + 3, i * 6 + 4), (i * 6 + 1, i * 6 + 2, i * 6 + 3), (i * 6 + 4, i * 6 + 5, i * 6)]
+        tris = np.array(tris)
+        # wind every triangle outward (its face along its vertices' normals)
+        fn = np.cross(Pv[tris[:, 1]] - Pv[tris[:, 0]], Pv[tris[:, 2]] - Pv[tris[:, 0]])
+        flip = (fn * Nv[tris].sum(1)).sum(1) < 0
+        tris[flip] = tris[flip][:, [0, 2, 1]]
+        parts.append((Pv, Nv, UVv, Wv, tris, np.full(len(Pv), kind)))
+
+    PI = np.pi
+    # the padded loop round the base of the neck: its top before the withers, its bottom on the breastbone
+    nl = [ring((0.29, 0.47, 0), 21, th) for th in np.linspace(0, 2 * PI, 16, endpoint=False)]
+    S, Nn, Wt = lay(nl, closed=True)
+    band(S, Nn, Wt, PAD_W, PAD_T, LIFT, K_PAD, closed=True)
+    # the collar behind the skull
+    cl = [ring((0.372, 0.505, 0), 44, th) for th in np.linspace(0, 2 * PI, 16, endpoint=False)]
+    S, Nn, Wt = lay(cl, closed=True)
+    band(S, Nn, Wt, COL_W, COL_T, LIFT, K_COLLAR, closed=True)
+    collar_ring = S[np.argmin(S[:, 1])] + np.array([0.004, -0.012, 0])
+    # the breastbone strap: from under the neck loop down between the fore legs to the girth behind the elbows
+    br = [fore((0.24, 0.45, 0), -28), fore((0.22, 0.45, 0), -55), fore((0.19, 0.45, 0), -80), fore((0.13, 0.45, 0), -90), fore((0.07, 0.45, 0), -90)]
+    S, Nn, Wt = lay(br)
+    band(S, Nn, Wt, WEB_W, WEB_T, LIFT, K_WEB)
+    for sd in (-1, 1):
+        # the side strap: from the girth up behind the elbow and along the flank to the croup
+        sdp = [trunk(0.07, sd * (PI - 0.05)), trunk(0.065, sd * 2.6), trunk(0.03, sd * 2.0), trunk(-0.04, sd * 1.5), trunk(-0.11, sd * 1.05), trunk(-0.16, sd * 0.78)]
+        S, Nn, Wt = lay(sdp)
+        band(S, Nn, Wt, WEB_W, WEB_T, LIFT + 0.0012, K_WEB)
+        # the top strap: from the neck loop over the withers on this side, across the back (the X) to the
+        # other side of the croup, and on to the tug loop; one strap lies over the other where they cross
+        tp = [trunk(0.225, sd * 0.62), trunk(0.16, sd * 0.45), trunk(0.08, sd * 0.24), trunk(0.0, 0.0), trunk(-0.08, -sd * 0.3),
+              trunk(-0.15, -sd * 0.72), trunk(-0.2, -sd * 0.4), trunk(-0.235, -sd * 0.08)]
+        S, Nn, Wt = lay(tp)
+        x = S[:, 0]
+        lift = LIFT + 0.0026 + (WEB_T + 0.0006) * (sd > 0) * np.exp(-((x - 0.0) / 0.05) ** 2)
+        band(S, Nn, Wt, WEB_W, WEB_T, lift, K_WEB)
+    # the tug loop: a short loop of webbing standing up over the root of the tail, on the pelvis
+    top = ray_hits(P, I, np.array([[-0.245, 0.45, 0.0]]), np.array([[0.0, 1.0, 0.0]]))[0]
+    base = top[0] + np.array([0, 0.004, 0])
+    R0 = 0.016
+    th = np.linspace(0, 2 * PI, 24, endpoint=False)
+    c = base + np.array([0, R0, 0])
+    S = np.stack([c[0] + R0 * np.sin(th), c[1] - R0 * np.cos(th), np.zeros_like(th)], 1)
+    Nn = np.stack([np.sin(th), -np.cos(th), np.zeros_like(th)], 1)
+    Wt = np.zeros((len(S), nj + 1))
+    Wt[:, NAMES.index("Back")] = 1
+    band(S, Nn, Wt, 0.02, 0.003, 0.0, K_LOOP, closed=True)
+    tug_loop = c + np.array([0, R0, 0])
+
+    Pv = np.vstack([p[0] for p in parts])
+    Nv = np.vstack([p[1] for p in parts])
+    UVv = np.vstack([p[2] for p in parts])
+    Wv = np.vstack([p[3] for p in parts])
+    hbreath = Wv[:, nj]
+    Wv = Wv[:, :nj]
+    kind = np.concatenate([p[5] for p in parts])
+    base = np.cumsum([0] + [len(p[0]) for p in parts])
+    Iv = np.vstack([p[4] + base[k] for k, p in enumerate(parts)])
+    order = np.argsort(-Wv, axis=1)[:, :4]
+    Jv = order
+    Wq = np.take_along_axis(Wv, order, 1)
+    Wq /= Wq.sum(1, keepdims=True)
+    col = np.stack([kind, np.clip(hbreath, 0, 1), np.zeros(len(Pv)), np.ones(len(Pv))], 1)
+    print(f"harness: {len(Pv)} vertices, {len(Iv)} triangles")
+    return (Pv, Nv, UVv, Jv, Wq, col, Iv), {"tugLoop": tug_loop.round(4).tolist(), "tugBone": "Back",
+                                           "collarRing": collar_ring.round(4).tolist(), "collarBone": "Neck3"}
+
+
+def decimate(P, N, UV, J, W, col, I, cell):
+    """The far body: vertices clustered on a grid of `cell` metres (never across a seam of the texture, so a
+    chart keeps its own texels), each cluster at its vertices' mean with their mean normal, weights and colour;
+    triangles that collapse are dropped."""
+    # the texture's charts: triangles joined by shared vertices
+    parent = np.arange(len(P))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for t in I:
+        r0 = find(t[0])
+        for v in t[1:]:
+            r = find(v)
+            if r != r0:
+                parent[r] = r0
+    chart = np.array([find(v) for v in range(len(P))])
+    key = np.floor(P / cell).astype(np.int64)
+    keys = np.stack([key[:, 0], key[:, 1], key[:, 2], chart], 1)
+    uniq, cid = np.unique(keys, axis=0, return_inverse=True)
+    cid = cid.reshape(-1)
+    n = len(uniq)
+    cnt = np.bincount(cid, minlength=n)[:, None].astype(float)
+    avg = lambda A: np.stack([np.bincount(cid, A[:, k], n) for k in range(A.shape[1])], 1) / cnt
+    P2, UV2, C2 = avg(P), avg(UV), avg(col)
+    N2 = avg(N)
+    N2 /= np.maximum(np.linalg.norm(N2, axis=1, keepdims=True), 1e-9)
+    nj = int(J.max()) + 1
+    Wf = np.zeros((len(P), nj))
+    for k in range(4):
+        Wf[np.arange(len(P)), J[:, k]] += W[:, k]
+    Wc = avg(Wf)
+    J2 = np.argsort(-Wc, axis=1)[:, :4]
+    W2 = np.take_along_axis(Wc, J2, 1)
+    W2 /= W2.sum(1, keepdims=True)
+    T = cid[I]
+    ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])
+    T = T[ok]
+    T = np.unique(np.sort(T, 1), axis=0, return_index=True)[1]
+    T = cid[I][ok][np.sort(T)]
+    print(f"far body: cell {cell * 100:.1f} cm, {n} vertices, {len(T)} triangles")
+    return P2, N2, UV2, J2, W2, C2, T
+
+
+def write_glb(P, N, UV, J, W, col, I, jp, images, extras, hmesh=None, far=None):
     chunks = []
     views = []
     accessors = []
@@ -564,6 +835,36 @@ def write_glb(P, N, UV, J, W, col, I, jp, images, extras):
     ibm_i = len(accessors) - 1
     mesh_node = len(nodes)
     nodes.append({"name": "husky", "mesh": 0, "skin": 0})
+    meshes = [{"name": "husky", "primitives": [{"attributes": attrs, "indices": ind, "material": 0}]}]
+    roots = [0, mesh_node]
+    if hmesh is not None:
+        hP, hN, hUV, hJ, hW, hcol, hI = hmesh
+        hattrs = {
+            "POSITION": accessor(hP.astype(np.float32), 5126, "VEC3", minmax=True),
+            "NORMAL": accessor(hN.astype(np.float32), 5126, "VEC3"),
+            "TEXCOORD_0": accessor(hUV.astype(np.float32), 5126, "VEC2"),
+            "JOINTS_0": accessor(hJ.astype(np.uint8), 5121, "VEC4"),
+            "WEIGHTS_0": accessor(hW.astype(np.float32), 5126, "VEC4"),
+            "COLOR_0": accessor((hcol * 255 + 0.5).astype(np.uint8), 5121, "VEC4", normalized=True),
+        }
+        hind = accessor(hI.astype(np.uint32).reshape(-1), 5125, "SCALAR", target=34963)
+        meshes.append({"name": "harness", "primitives": [{"attributes": hattrs, "indices": hind, "material": 1}]})
+        roots.append(len(nodes))
+        nodes.append({"name": "harness", "mesh": 1, "skin": 0})
+    if far is not None:
+        fP, fN, fUV, fJ, fW, fcol, fI = far
+        fattrs = {
+            "POSITION": accessor(fP.astype(np.float32), 5126, "VEC3", minmax=True),
+            "NORMAL": accessor(fN.astype(np.float32), 5126, "VEC3"),
+            "TEXCOORD_0": accessor(fUV.astype(np.float32), 5126, "VEC2"),
+            "JOINTS_0": accessor(fJ.astype(np.uint8), 5121, "VEC4"),
+            "WEIGHTS_0": accessor(fW.astype(np.float32), 5126, "VEC4"),
+            "COLOR_0": accessor((np.clip(fcol, 0, 1) * 255 + 0.5).astype(np.uint8), 5121, "VEC4", normalized=True),
+        }
+        find_ = accessor(fI.astype(np.uint32).reshape(-1), 5125, "SCALAR", target=34963)
+        meshes.append({"name": "husky-far", "primitives": [{"attributes": fattrs, "indices": find_, "material": 0}]})
+        roots.append(len(nodes))
+        nodes.append({"name": "husky-far", "mesh": len(meshes) - 1, "skin": 0})
     imgs = [add(b) for b in images]
     gl = {
         "asset": {"version": "2.0", "generator": "pipeline/abisko_dogs.py",
@@ -572,12 +873,13 @@ def write_glb(P, N, UV, J, W, col, I, jp, images, extras):
         "extensionsUsed": ["EXT_texture_webp"],
         "extensionsRequired": ["EXT_texture_webp"],
         "scene": 0,
-        "scenes": [{"nodes": [0, mesh_node]}],
+        "scenes": [{"nodes": roots}],
         "nodes": nodes,
         "skins": [{"joints": list(range(len(NAMES))), "inverseBindMatrices": ibm_i, "skeleton": 0}],
-        "meshes": [{"name": "husky", "primitives": [{"attributes": attrs, "indices": ind, "material": 0}]}],
+        "meshes": meshes,
         "materials": [{"name": "coat", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 0.9},
-                       "normalTexture": {"index": 1}, "occlusionTexture": {"index": 2}}],
+                       "normalTexture": {"index": 1}, "occlusionTexture": {"index": 2}},
+                      {"name": "harness", "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.7}}],
         "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}],
         "images": [{"bufferView": v, "mimeType": "image/webp", "name": nm} for v, nm in zip(imgs, ["coat", "normal", "masks"])],
         "textures": [{"sampler": 0, "extensions": {"EXT_texture_webp": {"source": k}}} for k in range(len(imgs))],
@@ -592,7 +894,7 @@ def write_glb(P, N, UV, J, W, col, I, jp, images, extras):
     out += struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(blob), 0x004E4942) + blob
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(out)
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(out) / 1e6:.2f} MB)")
+    print(f"wrote {OUT} ({len(out) / 1e6:.2f} MB)")
 
 
 if __name__ == "__main__":

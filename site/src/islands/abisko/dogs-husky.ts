@@ -4,8 +4,14 @@
 //
 // The coats are his team's of 24 March 2025: black-grey agouti with tan legs (most of them), a pure white dog
 // with blue eyes, black and white with a white mask and blue eyes, black with a white chest and tan points,
-// and a wolf-grey and tan (the howler). The harnesses are black X-backs with neon yellow-green reflective trim
-// (one purple), drawn as a second pass of the trunk lifted off the fur, cut to the straps per pixel.
+// and a wolf-grey and tan (the howler). The harnesses are black X-backs of webbing with a reflective trim (neon
+// yellow-green on most, purple on one, blue on the white dog), each a skinned mesh of its own from the pipeline:
+// a padded neck loop, the breastbone strap, the side straps, the two top straps crossing over the back to the tug
+// loop over the root of the tail; and a collar behind the skull for the neck line's snap.
+//
+// The team is drawn after the headlamp's pool on the ground (dogs-lamp.ts), which lies a few centimetres over the
+// snow and multiplies whatever is under it on the screen: drawn before it, a paw on the snow or a tail tip lying
+// in it took the pool's light a second time and glowed orange. ORDER puts every part of the team after it.
 //
 // They are lit as the figures are (dogs.ts figureLight: the sky round, a rim, the headlamp). Fur takes the sky
 // at its edges whatever its colour, which is what parts a black dog from black ice; the darkest coat is lifted
@@ -13,8 +19,8 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  abs, attribute, clamp, dot, float, fwidth, max, min, mix, normalGeometry, normalLocal, normalMap, normalView, positionGeometry,
-  positionLocal, positionViewDirection, positionWorld, pow, smoothstep, texture, uniform, uv, vec2, vec3,
+  attribute, clamp, dot, float, fwidth, max, mix, normalLocal, normalMap, normalView,
+  positionLocal, positionViewDirection, positionWorld, pow, sin, smoothstep, texture, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import type { Env } from './env';
 import type { Lamp } from './dogs-lamp';
@@ -28,30 +34,42 @@ const URL_ = '/_islands/abisko/husky.bin';
 
 /** A coat, linear albedo: the back (the dark of the agouti), its lighter flanks, the white, the tan points;
  *  how high the white reaches (lower is more white), the face mask's share, the points' share, the eyes. */
-export interface Coat { back: RGB; side: RGB; under: RGB; points: RGB; reach: number; mask: number; tan: number; eye: RGB; harness: RGB; trim: RGB }
+export interface Coat { back: RGB; side: RGB; under: RGB; points: RGB; reach: number; mask: number; tan: number; eye: RGB; harness: RGB; trim: RGB; collar: RGB }
 const NEON: RGB = [0.42, 0.85, 0.03];
-const PURPLE: RGB = [0.22, 0.05, 0.42];
+const PURPLE: RGB = [0.3, 0.06, 0.5];
+const PIPING: RGB = [0.08, 0.22, 0.75];
 const BLUE_EYE: RGB = [0.22, 0.42, 0.75];
 const AMBER: RGB = [0.32, 0.17, 0.05];
-const WEB: RGB = [0.018, 0.018, 0.02];
+const WEB: RGB = [0.016, 0.016, 0.018];
+const NAVY: RGB = [0.012, 0.016, 0.04];
+const RED: RGB = [0.42, 0.03, 0.02];
+const ORANGE: RGB = [0.6, 0.12, 0.02];
+/** Set side by side with his frames of 24 March 2025 (abisko-20250324-002, -003, -004, -005, -009, -011, -015):
+ *  greys, not browns; white on the faces, chests and legs of most of them. */
 export const COATS: Coat[] = [
-  // black-grey agouti with tan legs (the most common in his frames)
-  { back: [0.035, 0.032, 0.03], side: [0.2, 0.19, 0.17], under: [0.7, 0.67, 0.6], points: [0.42, 0.26, 0.13], reach: 0.62, mask: 0.55, tan: 0.85, eye: AMBER, harness: WEB, trim: NEON },
-  // black and white, a white mask, blue eyes
-  { back: [0.022, 0.022, 0.024], side: [0.05, 0.05, 0.055], under: [0.78, 0.77, 0.74], points: [0.7, 0.7, 0.68], reach: 0.5, mask: 1, tan: 0, eye: BLUE_EYE, harness: WEB, trim: NEON },
-  // pure white, blue eyes
-  { back: [0.68, 0.66, 0.6], side: [0.78, 0.77, 0.72], under: [0.82, 0.81, 0.77], points: [0.74, 0.7, 0.62], reach: -1, mask: 1, tan: 0.15, eye: BLUE_EYE, harness: WEB, trim: NEON },
-  // black-grey agouti with tan legs
-  { back: [0.03, 0.028, 0.027], side: [0.15, 0.14, 0.125], under: [0.66, 0.62, 0.54], points: [0.38, 0.23, 0.11], reach: 0.66, mask: 0.45, tan: 0.9, eye: AMBER, harness: WEB, trim: PURPLE },
-  // black with a white chest and tan points
-  { back: [0.02, 0.019, 0.02], side: [0.03, 0.029, 0.03], under: [0.74, 0.72, 0.68], points: [0.36, 0.2, 0.08], reach: 0.8, mask: 0.12, tan: 1, eye: AMBER, harness: WEB, trim: NEON },
-  // wolf-grey and tan: the howler
-  { back: [0.09, 0.07, 0.05], side: [0.3, 0.24, 0.16], under: [0.62, 0.55, 0.42], points: [0.45, 0.3, 0.16], reach: 0.7, mask: 0.6, tan: 0.9, eye: AMBER, harness: WEB, trim: NEON },
-  // black and white, blue eyes
-  { back: [0.025, 0.025, 0.027], side: [0.07, 0.068, 0.07], under: [0.76, 0.75, 0.72], points: [0.66, 0.64, 0.6], reach: 0.55, mask: 0.9, tan: 0.1, eye: BLUE_EYE, harness: WEB, trim: NEON },
-  // black-grey agouti with tan legs
-  { back: [0.04, 0.037, 0.034], side: [0.22, 0.2, 0.18], under: [0.72, 0.69, 0.62], points: [0.44, 0.28, 0.14], reach: 0.6, mask: 0.6, tan: 0.8, eye: AMBER, harness: WEB, trim: NEON },
+  // black-grey agouti: a dark saddle, silver-grey sides, tan only at the cheeks, brows and legs, a pale chin
+  { back: [0.03, 0.03, 0.032], side: [0.13, 0.13, 0.135], under: [0.72, 0.71, 0.67], points: [0.36, 0.25, 0.15], reach: 0.5, mask: 0.72, tan: 0.55, eye: AMBER, harness: WEB, trim: NEON, collar: RED },
+  // black and white with a white mask and blue eyes (abisko-20250324-009)
+  { back: [0.02, 0.02, 0.022], side: [0.045, 0.045, 0.05], under: [0.8, 0.8, 0.78], points: [0.78, 0.78, 0.76], reach: 0.36, mask: 1, tan: 0, eye: BLUE_EYE, harness: WEB, trim: NEON, collar: RED },
+  // pure white with blue eyes (abisko-20250324-002, -015): a navy harness with blue piping
+  { back: [0.72, 0.71, 0.68], side: [0.8, 0.79, 0.76], under: [0.84, 0.83, 0.8], points: [0.8, 0.77, 0.72], reach: -1, mask: 1, tan: 0.1, eye: BLUE_EYE, harness: NAVY, trim: PIPING, collar: RED },
+  // grey and white (abisko-20250324-003): grey back, white face, chest and legs
+  { back: [0.07, 0.07, 0.074], side: [0.2, 0.2, 0.205], under: [0.8, 0.8, 0.77], points: [0.78, 0.77, 0.74], reach: 0.4, mask: 0.95, tan: 0.05, eye: BLUE_EYE, harness: WEB, trim: PURPLE, collar: RED },
+  // black with a white chest and tan points (abisko-20250324-005)
+  { back: [0.018, 0.018, 0.02], side: [0.026, 0.026, 0.028], under: [0.74, 0.73, 0.7], points: [0.38, 0.22, 0.09], reach: 0.62, mask: 0.4, tan: 1, eye: BLUE_EYE, harness: WEB, trim: NEON, collar: ORANGE },
+  // wolf-grey and tan: the howler (abisko-20250324-011)
+  { back: [0.06, 0.056, 0.05], side: [0.24, 0.21, 0.165], under: [0.62, 0.58, 0.5], points: [0.42, 0.31, 0.19], reach: 0.6, mask: 0.62, tan: 0.8, eye: AMBER, harness: WEB, trim: NEON, collar: RED },
+  // black and white, blue eyes (abisko-20250324-004, the one on its back)
+  { back: [0.022, 0.022, 0.024], side: [0.06, 0.06, 0.064], under: [0.8, 0.79, 0.77], points: [0.76, 0.75, 0.73], reach: 0.42, mask: 1, tan: 0, eye: BLUE_EYE, harness: WEB, trim: NEON, collar: RED },
+  // black-grey agouti
+  { back: [0.035, 0.034, 0.035], side: [0.15, 0.148, 0.15], under: [0.74, 0.72, 0.68], points: [0.38, 0.27, 0.16], reach: 0.52, mask: 0.7, tan: 0.5, eye: AMBER, harness: WEB, trim: NEON, collar: RED },
 ];
+
+/** where the team draws: after the lamp's pool on the ground (160, 161), before the snow in the air (200) */
+export const ORDER = 170;
+
+/** where a line clips on, in the bind pose (dog frame), and the bone it rides */
+export interface Clip { at: THREE.Vector3; bone: number }
 
 export interface HuskyDog {
   /** placed on the ice: position on the ground under its station, turned to its heading */
@@ -69,24 +87,41 @@ export interface Huskies {
   ready: boolean;
   onReady(fn: () => void): void;
   triangles: number;
+  /** the tug line's snap on the harness's tug loop; the neck line's on the collar */
+  tug: Clip | null;
+  neck: Clip | null;
+  /** the detail drawn: the full body or the far one (pipeline decimate: a sixth of the triangles), and the
+   *  harnesses (left out where a strap is under a pixel) */
+  detail(full: boolean, harness: boolean): void;
 }
 
 export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: (env: Env, lamp: Lamp, albedo: N, shade?: N) => N, stage: N): Huskies {
   const object = new THREE.Group();
   object.name = 'abisko-huskies';
-  const self: Huskies = { object, poser: null, dogs: [], ready: false, onReady(fn) { if (self.ready) fn(); else waiting.push(fn); }, triangles: 0 };
+  const harnesses: THREE.Object3D[] = [], fulls: THREE.Object3D[] = [], fars: THREE.Object3D[] = [];
+  const self: Huskies = {
+    object, poser: null, dogs: [], ready: false, onReady(fn) { if (self.ready) fn(); else waiting.push(fn); }, triangles: 0, tug: null, neck: null,
+    detail(full, harness) {
+      for (const h of harnesses) h.visible = harness;
+      if (!fars.length) return;
+      for (const b of fulls) b.visible = full;
+      for (const b of fars) b.visible = !full;
+    },
+  };
   const waiting: (() => void)[] = [];
 
   new GLTFLoader().load(URL_, (gltf) => {
-    let src: THREE.SkinnedMesh | null = null;
-    gltf.scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) src = o as THREE.SkinnedMesh; });
-    if (!src) return;
-    const mesh = src as THREE.SkinnedMesh;
+    const found: Record<string, THREE.SkinnedMesh> = {};
+    gltf.scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) found[o.name] = o as THREE.SkinnedMesh; });
+    const mesh = found.husky;
+    if (!mesh) return;
+    const hsrc = found.harness ?? null;
+    const fsrc = found['husky-far'] ?? null;
     const geo = mesh.geometry as THREE.BufferGeometry;
     const gm = mesh.material as THREE.MeshStandardMaterial;
     const coatTex = gm.map!, normalTex = gm.normalMap!, maskTex = gm.aoMap!;
     for (const t of [coatTex, normalTex, maskTex]) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true; }
-    const trunk = (gltf.asset?.extras as { trunkTriangles?: number } | undefined)?.trunkTriangles ?? 0;
+    const extras = (gltf.asset?.extras ?? {}) as { tugLoop?: number[]; tugBone?: string; collarRing?: number[]; collarBone?: string };
 
     // the skeleton: names, parents and rest places in the dog's frame (the bind frames are pure translations)
     const bones = mesh.skeleton.bones;
@@ -95,9 +130,11 @@ export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: 
     const rest = mesh.skeleton.boneInverses.map((m) => new THREE.Vector3().setFromMatrixPosition(m).negate());
     const poser = new Poser(makeSkel(names, parent, rest));
     self.poser = poser;
+    if (extras.tugLoop) self.tug = { at: new THREE.Vector3(...extras.tugLoop), bone: poser.index(extras.tugBone ?? 'Back') };
+    if (extras.collarRing) self.neck = { at: new THREE.Vector3(...extras.collarRing), bone: poser.index(extras.collarBone ?? 'Neck3') };
 
     // ---- the coat ----
-    const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
+    const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0, transparent: true, depthWrite: true });
     const cBack = uniform(new THREE.Vector4()).onObjectUpdate((f: N) => f.object.userData.cBack);
     const cSide = uniform(new THREE.Vector4()).onObjectUpdate((f: N) => f.object.userData.cSide);
     const cUnder = uniform(new THREE.Vector4()).onObjectUpdate((f: N) => f.object.userData.cUnder);
@@ -138,28 +175,36 @@ export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: 
     mat.emissiveNode = figureLight(env, lamp, albedo, own).add((env.uSkyLight as N).mul(sheen).mul(mix(vec3(0.6), albedo, 0.3)));
     mat.maskNode = stage;
 
-    // ---- the harness: the trunk again, lifted 5 mm off the fur, kept only on the straps ----
-    const hmat = new THREE.MeshStandardNodeMaterial({ roughness: 0.6, metalness: 0 });
+    // ---- the harness and collar: webbing with a thickness, skinned as the coat under it ----
+    const hmat = new THREE.MeshStandardNodeMaterial({ roughness: 0.74, metalness: 0, transparent: true, depthWrite: true });
     const cStrap = uniform(new THREE.Vector4()).onObjectUpdate((f: N) => f.object.userData.cStrap);
     const cTrim = uniform(new THREE.Vector4()).onObjectUpdate((f: N) => f.object.userData.cTrim);
-    hmat.positionNode = (positionLocal as N).add((normalLocal as N).mul(float(0.005).add((vcol.x as N).mul(uBreath))));
-    const p = (positionGeometry as N).toVarying().toVar();
-    const nb = (normalGeometry as N).toVarying().toVar();
-    const strap = straps(p, nb).toVar();
-    // the webbing black; the reflective tape along both edges
-    const across = strap.y;
-    const tape = smoothstep(0.66, 0.72, across).mul(smoothstep(0.94, 0.88, across));
-    const halbedo = max(mix((cStrap as N).xyz.mul(float(1).sub(across.mul(across).mul(0.4))), (cTrim as N).xyz, tape), vec3(0.03)).toVar();
+    const cCollar = uniform(new THREE.Vector4()).onObjectUpdate((f: N) => f.object.userData.cCollar);
+    const hcol = attribute('color', 'vec4') as N;
+    // over the ribs it rides the chest's breath
+    hmat.positionNode = (positionLocal as N).add((normalLocal as N).mul((hcol.y as N).mul(uBreath)));
+    const kind = (hcol.x as N).toVar();
+    const isCollar = smoothstep(0.5, 0.6, kind).mul(smoothstep(0.85, 0.75, kind));
+    const isPad = smoothstep(0.2, 0.3, kind).mul(smoothstep(0.45, 0.35, kind));
+    const huv = uv() as N;
+    const u = huv.x.toVar(), along = huv.y.toVar();
+    // the outer face is u 0..1; the edges and the inner face lie outside it
+    const fu = fwidth(u).max(1e-4).toVar();
+    const fv = fwidth(along).max(1e-5).toVar();
+    const band = (a: number, b: number) => smoothstep(float(a).sub(fu), float(a).add(fu), u).mul(smoothstep(float(b).add(fu), float(b).sub(fu), u));
+    // the reflective trim: a narrow band in from each edge of the webbing and the neck loop (not the collar)
+    const trim = band(0.1, 0.22).add(band(0.78, 0.9)).mul(float(1).sub(isCollar)).toVar();
+    // the webbing's weave: fine ribs across it, faded out before they could alias
+    const ribs = sin(along.mul(2 * Math.PI / 0.0016)).mul(float(1).sub(smoothstep(0.0003, 0.0009, fv))).mul(0.12);
+    // the neck loop's fleece-lined pad is a shade lighter and duller than the webbing
+    const cloth = mix(mix((cStrap as N).xyz, (cStrap as N).xyz.mul(1.6).add(0.006), isPad), (cCollar as N).xyz, isCollar);
+    const halbedo = max(mix(cloth.mul(float(1).add(ribs)), (cTrim as N).xyz, trim), vec3(0.014)).toVar();
     hmat.colorNode = halbedo;
-    // the tape sends the headlamp straight back to the man wearing it, and a little to the eye
-    hmat.emissiveNode = figureLight(env, lamp, halbedo).add((cTrim as N).xyz.mul(lamp.glow(positionWorld)).mul(tape).mul(0.6));
-    hmat.maskNode = (stage as N).and(strap.x.greaterThan(0.5));
+    hmat.roughnessNode = float(0.78).sub(trim.mul(0.3));
+    // the tape sends the headlamp back toward the lamp, and some of it to the eye
+    hmat.emissiveNode = figureLight(env, lamp, halbedo).add((cTrim as N).xyz.mul(lamp.glow(positionWorld)).mul(trim).mul(0.45));
+    hmat.maskNode = stage;
 
-    // the harness draws only the trunk's triangles: the index range the pipeline put first
-    const hgeo = new THREE.BufferGeometry();
-    for (const [k, a] of Object.entries(geo.attributes)) hgeo.setAttribute(k, a);
-    hgeo.setIndex(geo.index);
-    hgeo.setDrawRange(0, trunk * 3);
     for (let i = 0; i < count; i++) {
       const c = COATS[i % COATS.length];
       const root = new THREE.Group();
@@ -171,30 +216,51 @@ export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: 
       body.bind(sk, new THREE.Matrix4());
       body.frustumCulled = false;
       body.castShadow = true;
-      const harness = new THREE.SkinnedMesh(hgeo, hmat);
-      harness.bind(sk, new THREE.Matrix4());
-      harness.frustumCulled = false;
-      root.add(body, harness);
+      body.renderOrder = ORDER;
+      root.add(body);
       const ud = { cBack: new THREE.Vector4(...c.back, c.mask), cSide: new THREE.Vector4(...c.side, 0), cUnder: new THREE.Vector4(...c.under, c.reach),
-        cPoints: new THREE.Vector4(...c.points, c.tan), cEye: new THREE.Vector4(...c.eye, 0), cStrap: new THREE.Vector4(...c.harness, 0), cTrim: new THREE.Vector4(...c.trim, 0), breath: 0 };
+        cPoints: new THREE.Vector4(...c.points, c.tan), cEye: new THREE.Vector4(...c.eye, 0), cStrap: new THREE.Vector4(...c.harness, 0), cTrim: new THREE.Vector4(...c.trim, 0),
+        cCollar: new THREE.Vector4(...c.collar, 0), breath: 0 };
       body.userData = ud;
-      harness.userData = ud;
+      fulls.push(body);
+      if (fsrc) {
+        const far = new THREE.SkinnedMesh(fsrc.geometry, mat);
+        far.bind(sk, new THREE.Matrix4());
+        far.frustumCulled = false;
+        far.castShadow = true;
+        far.renderOrder = ORDER;
+        far.userData = ud;
+        far.visible = false;
+        root.add(far);
+        fars.push(far);
+      }
+      if (hsrc) {
+        const harness = new THREE.SkinnedMesh(hsrc.geometry, hmat);
+        harness.bind(sk, new THREE.Matrix4());
+        harness.frustumCulled = false;
+        harness.castShadow = true;
+        harness.renderOrder = ORDER;
+        harness.userData = ud;
+        root.add(harness);
+        harnesses.push(harness);
+      }
       object.add(root);
       const dog: HuskyDog = {
         root,
-        breath: 0,
+        // the material reads it each frame, so a resting dog breathes though its pose is not rewritten
+        get breath() { return ud.breath; },
+        set breath(v: number) { ud.breath = v; },
         set(pose) {
           poser.solve(pose);
           for (let b = 0; b < boneCopies.length; b++) {
             boneCopies[b].quaternion.copy(poser.local[b]);
             boneCopies[b].position.copy(poser.offset[b]);
           }
-          ud.breath = dog.breath;
         },
       };
       self.dogs.push(dog);
     }
-    self.triangles = (geo.index!.count / 3 + trunk) * count;
+    self.triangles = (geo.index!.count / 3 + (hsrc ? hsrc.geometry.index!.count / 3 : 0)) * count;
     self.ready = true;
     for (const fn of waiting.splice(0)) fn();
   }, undefined, (e) => { console.warn('abisko: the huskies did not load', e); });
@@ -208,36 +274,4 @@ function cloneBones(bones: THREE.Bone[]): THREE.Bone[] {
     if (pi >= 0) out[pi].add(out[i]);
   });
   return out;
-}
-
-/**
- * The X-back harness on the dog's bind pose (metres, the dog's frame): a loop round the base of the neck, a
- * strap down the breastbone and under the chest, two straps along the back that cross over the croup to the
- * tug loop at the tail, and one along each flank from behind the elbow to the hip. x: 1 on a strap; y: 0 at a
- * strap's middle .. 1 at its edge (for the tape). Box-filtered over the pixel so a strap never shimmers.
- */
-function straps(p: N, n: N): N {
-  const W = 0.017;
-  const terms: N[] = [];
-  // d: metres from a strap's middle line; on: 0..1 where that strap is
-  const take = (d: N, on: N) => { terms.push(abs(d).div(W).add(float(1).sub(on).mul(1e3))); };
-  // the neck loop: a plane across the base of the neck
-  const nd = p.x.sub(0.3).mul(0.8).add(p.y.sub(0.5).mul(0.6));
-  take(nd, smoothstep(0.24, 0.27, p.x));
-  // the breastbone strap, from the loop down between the fore legs and back under the chest
-  take(p.z, smoothstep(0.1, 0.13, p.x).mul(smoothstep(0.36, 0.33, p.x.add(p.y.mul(0.0)))).mul(smoothstep(0.47, 0.44, p.y)).mul(smoothstep(-0.1, 0.1, n.y.negate().add(n.x))));
-  // the back straps: either side of the spine, crossing over the croup to the root of the tail
-  const cx = smoothstep(-0.06, -0.22, p.x);
-  const zl = float(0.036).mul(float(1).sub(cx.mul(2)));
-  const onTop = smoothstep(0.3, 0.55, n.y).mul(smoothstep(-0.25, -0.22, p.x)).mul(smoothstep(0.24, 0.2, p.x));
-  take(p.z.sub(zl), onTop);
-  take(p.z.add(zl), onTop);
-  // the flank straps: along each side, from behind the elbow back to the hip, rising to meet the back straps
-  const yl = mix(float(0.43), float(0.5), smoothstep(-0.05, -0.2, p.x));
-  const onSide = smoothstep(0.35, 0.6, abs(n.z)).mul(smoothstep(-0.21, -0.18, p.x)).mul(smoothstep(0.16, 0.12, p.x));
-  take(p.y.sub(yl), onSide);
-  const best = terms.reduce((a, b) => min(a, b)).toVar();
-  const f = fwidth(best).max(1e-4);
-  const inside = smoothstep(float(1).add(f), float(1).sub(f), best);
-  return vec2(inside, best);
 }
