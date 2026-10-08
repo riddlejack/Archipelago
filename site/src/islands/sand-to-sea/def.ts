@@ -166,7 +166,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       target: [0, 35, 0],
       // The closest view that holds, by place (ISLANDS section 9; the core's round-two camera): on the erg down to a
       // dune's crest at a few metres; over the valley and the drawn hills (their relief is the survey's, transplanted)
-      // about 45 m; on the measured cape what the 50 cm ground holds, about 35 m from the rock; over open sea 60 m.
+      // about 45 m; on the measured cape what the 50 cm ground holds, about 35 m from the rock, 90 m from a cliff's
+      // face; over open sea 60 m.
       limits: (x, z) => {
         const [xs] = worldToSlab(layout, L, W, x, z);
         const s = (a: number, b: number, v: number) => {
@@ -176,7 +177,13 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         const ergTo = meta.composition.duneField.toX + 30, capeFrom = meta.composition.capeMeasuredFromX;
         let d = 6 + (45 - 6) * s(ergTo - 20, ergTo + 40, xs);
         d += (35 - d) * s(capeFrom - 40, capeFrom + 10, xs);
-        if (ctx0 && ctx0.heightAt(x, z) < -2) d = Math.max(d, 60);
+        if (ctx0) {
+          if (ctx0.heightAt(x, z) < -2) d = Math.max(d, 60);
+          // a cliff is a 2 m heightfield stood on end: its face smears under about 90 m, so the camera stops there
+          // (until the engine's finer detail windows land)
+          const gx = (ctx0.heightAt(x + 3, z) - ctx0.heightAt(x - 3, z)) / 6, gz = (ctx0.heightAt(x, z + 3) - ctx0.heightAt(x, z - 3)) / 6;
+          d = Math.max(d, 35 + 55 * s(0.8, 2.0, Math.hypot(gx, gz)));
+        }
         return { minDistance: q.has('mind') ? Number(q.get('mind')) : d };
       },
       // low angles once close: a crest at eye height, the surf at the cliff foot
