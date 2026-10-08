@@ -116,7 +116,8 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   const leafA = new THREE.Color(HIS.litLeafDeep), leafB = new THREE.Color(HIS.litLeaf);
   const nA = new THREE.Color(0x2c5a40), nB = new THREE.Color(0x3f7450);
   const c = new THREE.Color();
-  [spruce(5, 8, false), beech(1, 2, false), spruce(3, 6, false), beech(1, 0, false)].forEach((geo, set) => {
+  // (56 and 80 triangles near, 36 and 20 beyond: at 160 and 320 the near ring alone was five million)
+  [spruce(4, 7, false), beech(1, 1, false), spruce(3, 6, false), beech(1, 0, false)].forEach((geo, set) => {
     const kind = set % 2;
     const ids = pick[set];
     if (!ids.length) return;
