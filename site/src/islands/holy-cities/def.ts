@@ -529,7 +529,9 @@ export function holyCities(search = ''): IslandDef {
       if (hour === 'palm') (ctx.scene as unknown as { environmentIntensity: number }).environmentIntensity = PALM.env;
       if (flat) ctx.scene.background = new Color(0xffffff);
       // lab probes, ?probe=a,b (each its own file, loaded only when asked for; any of them together)
-      const probes = q.get('probe')?.split(',') ?? [], probing: Promise<void>[] = [];
+      // the crowd and the dressed square are on by default for Jack's review (director, October 8, evening);
+      // ?probe=none turns them off
+      const probes = (q.get('probe') ?? 'crowd').split(','), probing: Promise<void>[] = [];
       // a probe, ?probe=crowd (loaded only when asked for): the Palm Sunday crowd and procession (probe-crowd.ts)
       if (probes.includes('crowd')) probing.push(import('./probe-crowd').then((m) => void Object.assign(stats, { crowd: m.addCrowd(ctx, hour, HOURS[hour].utc) })));
       // with the crowd, the square dressed for the Mass: the altar's canopy, the ambo, the steps' lawns, the olive

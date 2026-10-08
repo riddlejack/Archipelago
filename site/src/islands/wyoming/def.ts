@@ -131,8 +131,9 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
   // is its own small island on the same sheets and the same sage (flat.ts): nothing below is its.
   // ?cut=hill and ?cut=true are the two cuts below.
   const cutArg = q.get('cut');
-  // ?cut=creek: the sage flat by Spread Creek with the range as the world round it (creek.ts)
-  if (cutArg === 'creek') return makeCreekDef(search, { poses: posesJson, sheetsBase });
+  // the sage flat by Spread Creek with the range as the world round it (creek.ts): THE DEFAULT since the director's
+  // ruling of October 8, evening (round two's place A); the gate cut stays as ?cut=flat
+  if (cutArg === null || cutArg === '' || cutArg === 'creek') return makeCreekDef(search, { poses: posesJson, sheetsBase });
   if (cutArg !== 'hill' && cutArg !== 'true') return makeFlatDef(search, { poses: posesJson, sheetsBase });
   const num = (k: string, d: number): number => {
     const v = q.get(k);

@@ -224,7 +224,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         sunDir: ctx.sunDirection.toArray() as [number, number, number], cape,
       });
       sandUniforms = material.sandUniforms;
-      if (q.has('worm')) forWorm = { material, normal, ripples };
+      // on by default for Jack's review (director, October 8, evening); ?worm=0 turns it off
+      if (q.get('worm') !== '0') forWorm = { material, normal, ripples };
       const mesh = new THREE.Mesh(groundGeometry(ctx.heightfield!), material);
       mesh.name = 'sand to sea ground';
       mesh.castShadow = mesh.receiveShadow = true;
