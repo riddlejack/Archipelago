@@ -21,6 +21,8 @@ import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes }
 import { leafMaterial, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 
 export type { Look, Trail } from './field';
+export { placeFromField, sampler, type FieldRasters, type Placement, type Raster } from './place';
+import type { Placement } from './place';
 export type { SageUniforms } from './materials';
 export { PALETTE, SOURCES } from './palette';
 
@@ -50,6 +52,8 @@ export interface SageOptions {
   shadowMap?: boolean;
   /** draw each plant's shade on the ground (default true; turn off where a fine shadow map already does it) */
   groundShade?: boolean;
+  /** the plants already placed from mapped fields (placeFromField): density, trail and look's layers are then not used */
+  placement?: Placement;
 }
 
 export interface SageStats {
@@ -203,7 +207,7 @@ export function createSage(o: SageOptions): Sage {
     if (disposed) { l.dispose(); return; }
     lib = l;
     field = new Field(l.plants, { sage: l.sage, rabbitbrush: l.rabbitbrush, grass: l.grass }, {
-      seed: o.seed ?? 811, look: o.look ?? 'a', heightAt: o.heightAt, density: o.density, trails: o.trail ? (Array.isArray(o.trail) ? o.trail : [o.trail]) : [], bounds: o.bounds,
+      seed: o.seed ?? 811, look: o.look ?? 'a', heightAt: o.heightAt, density: o.density, trails: o.trail ? (Array.isArray(o.trail) ? o.trail : [o.trail]) : [], bounds: o.bounds, placement: o.placement,
     });
     const leaf = leafMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03);
     materials.push(leaf, bark, under);

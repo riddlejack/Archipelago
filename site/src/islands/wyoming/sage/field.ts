@@ -11,6 +11,7 @@
 // all three. Each layer of a cell needs only the layers above it in the cells around it.
 import { hash2, valueNoise } from './rng';
 import type { PlantInfo } from './library';
+import { GRASS, RABBIT, binPlacement, type Placement } from './place';
 
 export const CELL = 8;
 
@@ -28,6 +29,8 @@ export interface FieldOptions {
   trails: Trail[];
   /** nothing stands outside this rectangle [east0, north0, east1, north1] */
   bounds?: [number, number, number, number];
+  /** the plants already placed from mapped fields (place.ts placeFromField): then the seeded layers, density and trails are not used */
+  placement?: Placement;
 }
 
 /** floats per placed plant in a cell's list */
@@ -79,9 +82,11 @@ export class Field {
   private readonly cands = new Map<string, Cand[]>();
   private readonly cells = new Map<string, Cell>();
   private readonly segs: { ax: number; ay: number; bx: number; by: number; half: number }[] = [];
+  private readonly bins: Map<string, number[]> | null;
 
   constructor(private readonly plants: PlantInfo[], private readonly bySpecies: { sage: number[]; rabbitbrush: number[]; grass: number[] }, private readonly o: FieldOptions) {
     this.spec = LOOKS[o.look];
+    this.bins = o.placement ? binPlacement(o.placement, CELL) : null;
     for (const t of o.trails) for (let i = 0; i + 1 < t.points.length; i++) this.segs.push({ ax: t.points[i][0], ay: t.points[i][1], bx: t.points[i + 1][0], by: t.points[i + 1][1], half: t.width / 2 });
   }
 
@@ -176,7 +181,13 @@ export class Field {
     const hit = this.cells.get(key);
     if (hit) return hit;
     const all: { c: Cand; kind: number }[] = [];
-    this.spec.layers.forEach((L, li) => { for (const c of this.layer(li, ci, cj)) all.push({ c, kind: L.kind }); });
+    const P0 = this.o.placement;
+    if (P0 && this.bins) {
+      for (const i of this.bins.get(key) ?? []) {
+        const k = P0.kind[i];
+        all.push({ c: { e: P0.east[i], n: P0.north[i], r: P0.radius[i], rank: P0.rank[i], h: P0.h[i], rabbit: k === RABBIT }, kind: k === GRASS ? 3 : k === RABBIT ? 1 : k });
+      }
+    } else this.spec.layers.forEach((L, li) => { for (const c of this.layer(li, ci, cj)) all.push({ c, kind: L.kind }); });
     const plants = new Float32Array(all.length * PLACED);
     let low = Infinity, high = -Infinity;
     const s = this.o.seed;
