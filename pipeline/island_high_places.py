@@ -219,8 +219,12 @@ def fetch(refresh=False, only=None, log=print):
 CUTS = {
     # size is (left to right as seen from the near edge, depth toward the far edge); with up 270 the far edge faces
     # west, so size = (north-south, east-west) and the near edge is the lake side
-    "village": {"centre": (10.0, 20.0), "size": (1080.0, 860.0), "up": 270.0, "cell": 1.0, "master": "near",
-                "says": "the village from the lake: the old town from its south end to beyond the tripod, the wall behind it cut in section, the lake to about 400 m out"},
+    # the village: map north -520..+560 (the old town's south end to beyond the tripod), east -620..+440 (the wall
+    # 650 m behind the shore, cut in section at 570 m above the lake, to 400 m out on the lake). The far edge was
+    # tried at east -420, -520 and -620: the default view's checks (def.ts) held at all three, so the wall is kept
+    # as big as the slab carries
+    "village": {"centre": (-90.0, 20.0), "size": (1080.0, 1060.0), "up": 270.0, "cell": 1.0, "master": "near",
+                "says": "the village from the lake: the old town from its south end to beyond the tripod, the wall behind it cut in section 650 m back, the lake to about 400 m out"},
     "town": {"centre": (-100.0, -100.0), "size": (1300.0, 1100.0), "up": 270.0, "cell": 1.0, "master": "near",
              "says": "tight on the town: the lakefront, the two churches, the funicular, the wall above the Rudolfsturm"},
     "bowl": {"centre": (-50.0, -1200.0), "size": (3800.0, 2700.0), "up": 270.0, "cell": 2.0, "master": "near",

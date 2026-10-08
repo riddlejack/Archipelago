@@ -1,12 +1,12 @@
 {
   "$comment": "Written by pipeline/island_high_places.py; do not edit by hand.",
   "name": "high-places/village",
-  "says": "the village from the lake: the old town from its south end to beyond the tripod, the wall behind it cut in section, the lake to about 400 m out",
+  "says": "the village from the lake: the old town from its south end to beyond the tripod, the wall behind it cut in section 650 m back, the lake to about 400 m out",
   "width": 1081,
-  "height": 861,
+  "height": 1061,
   "size_m": [
     1080.0,
-    860.0
+    1060.0
   ],
   "cell_m": [
     1.0,
@@ -14,20 +14,20 @@
   ],
   "encoding": "uint16-le",
   "min_m": -102.16,
-  "max_m": 466.775,
+  "max_m": 570.112,
   "sea_level_m": 0,
   "lake_level_m_above_adria": 507.86,
   "up_bearing_deg": 270.0,
   "centre": {
     "lat": 47.56238,
-    "lon": 13.649433
+    "lon": 13.648102
   },
   "centre_map_m": [
-    10.0,
+    -90.0,
     20.0
   ],
   "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
-  "bin_sha256": "495103e06e319603773cae41ca59af40ad3a4084e800511f630abccfe1baddec",
+  "bin_sha256": "f03a03987e8dc49ef86e7e413c5a7ec296681b49b364902d459972374f0b3973",
   "layers": {
     "canopy.png": "8-bit, same grid: height of trees over the ground in steps of 0.25 m (surface model minus terrain model; roofs, water and anything under 1.5 m removed)",
     "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), up to 150 within 4 m of a building (yard; less on a slope, where it is garden)",
@@ -38,7 +38,7 @@
   "crown_sheets": {
     "cell_m": 0.5,
     "width": 2160,
-    "height": 1720
+    "height": 2120
   },
   "sun": {
     "from": "06:00",
@@ -206,7 +206,7 @@
   "places": {
     "vantage": {
       "x": 230.0,
-      "z": 45.0,
+      "z": 145.0,
       "heading_deg": 192.8,
       "pitch_deg": 2.3,
       "fov_v_deg": 26.8,
@@ -216,12 +216,12 @@
     },
     "vantage_gps": {
       "x": 201.25,
-      "z": 43.43,
+      "z": 143.43,
       "basis": "the tripod photograph's GPS (the phone, 22 minutes before the stack)"
     },
     "church": {
       "x": 26.1,
-      "z": 18.8
+      "z": 118.8
     }
   },
   "sources": [

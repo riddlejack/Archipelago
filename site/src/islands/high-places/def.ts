@@ -57,9 +57,14 @@ function cutCamera(cut: Cut): CutCamera {
     minElevation: cut.name === 'town' ? 27 : cut.name === 'lake' ? 16 : 12,
   };
   if (cut.name !== 'village') return wide;
-  // the village: the town across the water from the lake side, the wall behind it, as his stack photograph has it
+  // The village: the town across the water from the lake (the camera east by north of it, looking west by south),
+  // low, as his stack photograph is; the town in the window's lower third and the wall rising behind it to the
+  // slab's cut edge, the lake under it giving them back. The orbit turns about a point 130 m over the church.
+  // Checked at 2000 x 1200 CSS px on the lab page: the lakefront from the church to the tripod spot 523 px, the
+  // Evangelical tower 101 px (its helm 56), water 0.28 of the slab's top in the window. At 1:1 the houses hold to
+  // about 600 m (nearer, their walls are flat paint and their roofs blocks): the closest the orbit comes.
   const [cx, cz] = cut.fromMap(28.8, 46.1);
-  return { ...wide, azimuth: 294, elevation: 25, distance: 1300, target: [cx, 40, cz], minDistance: size * 0.9, minElevation: 12 };
+  return { ...wide, azimuth: 15, elevation: 15, distance: 870, target: [cx, 130, cz], minDistance: 600, minElevation: 12 };
 }
 
 export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(location.search)) {
@@ -115,7 +120,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       minDistance: view.minDistance,
       minElevation: view.minElevation,
     },
-    slab: { baseDepth: Math.max(140, -cut.doc.min_m + size * 0.02) },
+    // (the village: the base just under the deepest bed on its lake face, so that face is the water over a band of bed)
+    slab: { baseDepth: name === 'village' ? -cut.doc.min_m + 6 : Math.max(140, -cut.doc.min_m + size * 0.02) },
 
     ground: async (ctx) => {
       const group = new THREE.Group();
