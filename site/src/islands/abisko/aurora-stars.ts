@@ -7,7 +7,7 @@
 // shell goes on down (the stars that were under the horizon at that minute), and the island's rule for its sky
 // (aurora-rule.ts) ends it above the line of the far rim, so the void beside and under the island stays a void.
 import * as THREE from 'three/webgpu';
-import { cameraPosition, exp, float, instancedBufferAttribute, length, mix, normalize, screenDPR, smoothstep, step, uniform, uv, varying, vec4 } from 'three/tsl';
+import { cameraPosition, exp, float, instancedBufferAttribute, length, max, mix, normalize, screenDPR, smoothstep, step, uniform, uv, varying, vec4 } from 'three/tsl';
 import starsDoc from '../../atmosphere/sky/generated/stars.json';
 import { apply, gmstDeg, julianDate, precessionMatrix, radecToVec, starColour } from '../../atmosphere/sky/sky';
 import { beforeAces } from './aurora-maths';
@@ -20,6 +20,8 @@ const MIN_ALT = 8;
 /** the shell's lower edge for the orbit's camera, degrees of altitude (its steepest sky is about 25 degrees down) */
 const LOWEST_ALT = -40;
 const DEG = Math.PI / 180;
+/** the camera's height over its distance from the slab's centre between which the stars under the island come out */
+const HIGH_CAMERA = [0.7, 0.86] as const;
 
 export interface Stars {
   object: THREE.Object3D;
@@ -43,7 +45,6 @@ export function createStars(backDeg: number, epochMs: number, magLimit: number, 
     const mag = doc.data[i + 2] / 100;
     const dec = doc.data[i + 1] / 1e4;
     if (mag > magLimit) break; // the catalogue is brightest first
-    if (90 - LAT + dec < LOWEST_ALT) continue; // never clears the shell's edge from here
     const v = apply(P, radecToVec(doc.data[i] / 1e4, dec));
     const bv = doc.data[i + 3] === 9999 ? null : doc.data[i + 3] / 100;
     // its light as shown at the centre of its point (display-linear), and its radius in device pixels
@@ -68,8 +69,14 @@ export function createStars(backDeg: number, epochMs: number, magLimit: number, 
   const fromSlab = smoothstep(Math.sin(MIN_ALT * DEG), Math.sin(19 * DEG), d.y).mul(exp(float(1).div(sinAlt).sub(1).mul(-0.25)));
   // from the orbit: the sky behind the island, as far down as the rule lets it be seen, thinning to the shell's edge
   const rule = skyRule(scale);
-  const fromOrbit = rule.seen(normalize(d.mul(STAR_RADIUS_M * scale).sub(cameraPosition)))
-    .mul(smoothstep(Math.sin(LOWEST_ALT * DEG), Math.sin((LOWEST_ALT + 12) * DEG), d.y));
+  // and from over the island (the orbit's camera above about 45 degrees, where the rule's sky has left the top
+  // of the frame and the whole of it looks down): the stars under Abisko at that minute, all the way down, so
+  // the island lies over a sky and not over nothing. The island hides those behind it, as it does every star
+  const high = smoothstep(HIGH_CAMERA[0], HIGH_CAMERA[1], cameraPosition.y.div(length(cameraPosition).max(1e-3)));
+  const fromOrbit = max(
+    rule.seen(normalize(d.mul(STAR_RADIUS_M * scale).sub(cameraPosition))).mul(smoothstep(Math.sin(LOWEST_ALT * DEG), Math.sin((LOWEST_ALT + 12) * DEG), d.y)),
+    high,
+  );
   const fade = mix(fromOrbit, fromSlab, rule.inside).mul(uOut);
   const sizePx = aCol.w.mul(4).add(1);
   const vLight = varying(vec4(aCol.xyz.mul(fade), aCol.w));
