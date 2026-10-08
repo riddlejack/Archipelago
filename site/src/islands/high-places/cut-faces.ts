@@ -26,7 +26,7 @@
 // clasts made here; no texture repeats at the scales the camera can see: each pattern is laid at two scales turned
 // against each other. No If() blocks: every derivative is taken on a continuous value in straight-line code.
 import * as THREE from 'three/webgpu';
-import { abs, clamp, dot, float, floor, fract, fwidth, hash, int, ivec2, max, min, mix, normalWorld, positionWorld, round, select, smoothstep, step, texture, textureLoad, uv, vec2, vec3 } from 'three/tsl';
+import { abs, clamp, dot, float, floor, fract, fwidth, hash, int, ivec2, max, min, mix, normalWorld, positionWorld, round, select, smoothstep, step, texture, textureLoad, uniformArray, uv, vec2, vec3 } from 'three/tsl';
 import { filteredPulsePeriodic, filteredStep } from '../tsl-helpers';
 import { BASE, type Cut } from './cut';
 import type { Env } from './light';
@@ -70,11 +70,11 @@ async function pixels(url: string): Promise<{ data: Uint8ClampedArray; w: number
   return { data: g.getImageData(0, 0, bmp.width, bmp.height).data, w: bmp.width, h: bmp.height };
 }
 
-const GEO = new WeakMap<Cut, Promise<Geology | null>>();
+const GEO = new Map<string, Promise<Geology | null>>();
 /** The cut's geology (null if it was never baked: the faces then fall back to plain Dachstein limestone). */
 export function loadGeology(cut: Cut): Promise<Geology | null> {
-  let g = GEO.get(cut);
-  if (!g) GEO.set(cut, (g = readGeology(cut)));
+  let g = GEO.get(cut.name);
+  if (!g) GEO.set(cut.name, (g = readGeology(cut)));
   return g;
 }
 async function readGeology(cut: Cut): Promise<Geology | null> {
@@ -263,19 +263,17 @@ put(RIND_CODE0 + RIND.scree, 5, lin(0.33, 0.315, 0.29), 0.09, lin(0.52, 0.5, 0.4
 put(RIND_CODE0 + RIND.made, 5, lin(0.11, 0.095, 0.08), 0.12, lin(0.42, 0.4, 0.36), lin(0.46, 0.44, 0.39), 0.5); // fill with rubble; old walls (mortar)
 put(RIND_CODE0 + RIND.silt, 6, lin(0.17, 0.18, 0.15), 0.02, lin(0.22, 0.225, 0.19), lin(0.14, 0.15, 0.12), 0.4);
 
-let TABLE_TEX: THREE.DataTexture | null = null;
-function tableTexture() {
-  if (TABLE_TEX) return TABLE_TEX;
-  const px = new Float32Array(64 * 3 * 4);
+// (a uniform array, not a texture: the ground's material, which draws the planed tops with this, is near the 16
+// textures a shader stage may sample)
+let TABLE_U: any = null;
+function tableUniform() {
+  if (TABLE_U) return TABLE_U;
+  const v: THREE.Vector4[] = [];
   for (let code = 0; code < 64; code++) {
     const rows = TABLE[code] ?? TABLE[39];
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) px[(r * 64 + code) * 4 + c] = rows[r][c];
+    for (let r = 0; r < 3; r++) v.push(new THREE.Vector4(...rows[r]));
   }
-  const t = new THREE.DataTexture(px, 64, 3, THREE.RGBAFormat, THREE.FloatType);
-  t.magFilter = t.minFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
-  t.needsUpdate = true;
-  return (TABLE_TEX = t);
+  return (TABLE_U = uniformArray(v, 'vec4'));
 }
 
 /** One baked tile of clasts (made once for the page): a jittered grid of 22 x 22 cells over 512 texels, nearest
@@ -356,6 +354,8 @@ export interface SectionInputs {
   fault: any;
   /** the Dachstein limestone's base here, metres above the lake (world y) */
   base: any;
+  /** the section's second axis for its patterns, metres (world y on a face; on a planed top the other map axis) */
+  t?: any;
 }
 
 /**
@@ -363,14 +363,15 @@ export interface SectionInputs {
  * through ground.ts, the planed tops of a capped cut. `relief` is the cliff scan (reliefTexture), or null.
  */
 export function sectionAlbedo(env: Env, g: SectionInputs, relief: THREE.Texture | null) {
-  const table = tableTexture();
+  const table = tableUniform();
   const clasts = clastTile();
   const rows = (code: any) => {
-    const c = ivec2(int(clamp(code, 0, 63)), int(0));
-    return [textureLoad(table, c), textureLoad(table, c.add(ivec2(0, 1))), textureLoad(table, c.add(ivec2(0, 2)))];
+    const c = int(clamp(code, 0, 63)).mul(3);
+    return [table.element(c), table.element(c.add(1)), table.element(c.add(2))];
   };
   const { p, s, d } = g;
-  const y = p.y;
+  const y = g.t ?? p.y; // the section's second axis, for its patterns (world y on a face)
+  const wy = p.y; // metres above the lake, for the beds
   // how many metres a pixel spans here: patterns finer than about a pixel fade to their mean
   const foot = max(max(fwidth(s), fwidth(y)), float(1e-4));
   const nA = env.n(vec2(s.mul(0.31), y.mul(0.37)));
@@ -444,7 +445,7 @@ export function sectionAlbedo(env: Env, g: SectionInputs, relief: THREE.Texture 
   const cover = select(cLook.greaterThan(5.5), laminated(cr), select(cLook.greaterThan(4.5), clastic(cr, clastAt(cr[1].w, 2)), chaotic(cr)));
 
   // ---- the rock: under the Dachstein limestone's base, the Raibl beds and the Wetterstein dolomite
-  const below = g.base.sub(y); // metres under the base (negative: above it)
+  const below = g.base.sub(wy); // metres under the base (negative: above it)
   const isDach = float(1).sub(min(abs(g.rock.sub(DACHSTEIN)), 1));
   const deepUnit = select(below.greaterThan(RAIBL_M), float(WETTERSTEIN), float(RAIBL));
   const unit = select(isDach.greaterThan(0.5).and(below.greaterThan(0)), deepUnit, g.rock);
@@ -452,7 +453,7 @@ export function sectionAlbedo(env: Env, g: SectionInputs, relief: THREE.Texture 
   const look = kr[0].w;
   // the beds: parallel to the base, wandering a little (two smooth noises from the island's lookup)
   const warp = broad.a.sub(0.5).mul(3.0).add(nB.a.sub(0.5).mul(0.6));
-  const bedY = y.sub(g.base).add(warp); // metres above the base along the beds
+  const bedY = wy.sub(g.base).add(warp); // metres above the base along the beds
   const thick = kr[1].w;
   const v = bedY.div(thick);
   const vw = fwidth(v);
@@ -513,7 +514,7 @@ export function sectionAlbedo(env: Env, g: SectionInputs, relief: THREE.Texture 
   rockCol = rockCol.mul(float(1).sub(streak));
   const crushed = float(1).sub(smoothstep(1.0, 4.5, g.fault.add(nA.a.mul(1.5))));
   // (the fault's breccia: the same rock crushed, darker and browner, broken in blocks, its edges uneven)
-  rockCol = mix(rockCol, rockCol.mul(vec3(0.74, 0.69, 0.62)).mul(blob.a.mul(0.3).add(0.82)), crushed.mul(smoothstep(0.3, 0.6, blob2.g).mul(0.4).add(0.5)));
+  rockCol = mix(rockCol, rockCol.mul(vec3(0.8, 0.78, 0.74)).mul(blob.a.mul(0.3).add(0.8)), crushed.mul(smoothstep(0.3, 0.6, blob2.g).mul(0.3).add(0.3)));
   // the cliff scan's grain at device pixels, faded where its finest detail would alias
   if (relief) {
     const lum = (q: any) => dot(texture(relief, q).rgb, vec3(0.2126, 0.7152, 0.0722)).div(RELIEF_MEAN);
@@ -527,10 +528,16 @@ export function sectionAlbedo(env: Env, g: SectionInputs, relief: THREE.Texture 
   return { albedo: rind.mul(inRind).add(cover.mul(inCover)).add(rockCol.mul(inRock)), inRind, inCover, inRock, bedY, bankV, bankW, foot };
 }
 
+const BORDER = new Map<string, ReturnType<typeof borderTexture>>();
+
 /** The cut faces' material (def.ts `slab.cutMaterial`). */
 export async function createCutFaces(cut: Cut, env: Env, ctx: { slab: { baseY: number } }) {
   const [geo, relief] = await Promise.all([loadGeology(cut), reliefTexture().catch(() => null)]);
-  const { tex: border, n } = await borderTexture(cut, geo);
+  // (made once for the page for each cut and cap: a remount reuses it, so nothing is left on the GPU by a remount)
+  const key = `${cut.name}:${cut.cap}`;
+  let made = BORDER.get(key);
+  if (!made) BORDER.set(key, (made = borderTexture(cut, geo)));
+  const { tex: border, n } = await made;
   const cell = cut.W / (cut.w - 1);
   const s = uv().x;
   const fi = clamp(s.div(cell), 0, n - 1.001);
@@ -565,4 +572,66 @@ export async function createCutFaces(cut: Cut, env: Env, ctx: { slab: { baseY: n
   mat.colorNode = albedo.mul(direct.add(ambient));
   // (the engine's own skirt is drawn with the ground; nothing here moves it)
   return mat;
+}
+
+/** The cut's geology on its grid as textures (made once for the page): the codes read at the nearest sample, the
+ *  thicknesses between samples; and the Dachstein limestone's base by map north. */
+const GRID = new Map<string, { n1: THREE.DataTexture; n2: THREE.DataTexture }>();
+function gridTextures(cut: Cut, geo: Geology) {
+  let t = GRID.get(cut.name);
+  if (t) return t;
+  const make = (data: Uint8ClampedArray) => {
+    const x = new THREE.DataTexture(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), geo.w, geo.h, THREE.RGBAFormat, THREE.UnsignedByteType);
+    x.colorSpace = THREE.NoColorSpace;
+    x.magFilter = x.minFilter = THREE.NearestFilter;
+    x.wrapS = x.wrapT = THREE.ClampToEdgeWrapping;
+    x.generateMipmaps = false;
+    x.needsUpdate = true;
+    return x;
+  };
+  t = { n1: make(geo.g1), n2: make(geo.g2) };
+  GRID.set(cut.name, t);
+  return t;
+}
+
+/**
+ * The planed top of a capped cut as the same section as its faces (ground.ts): the albedo of what lay `d` metres
+ * under the surface the survey had, at this point of the slab (positionWorld), from the cut's geology on its grid.
+ * Beds are cut by the plane where the structure carries them, so they meet the faces' beds at the slab's edge.
+ */
+export async function planedSection(cut: Cut, env: Env, d: any) {
+  const geo = await loadGeology(cut);
+  const relief = null; // (the cliff scan's grain is for the faces; the ground's own sets already sample near the limit)
+  const p = positionWorld;
+  if (!geo) {
+    return sectionAlbedo(env, { p, s: p.x, t: p.z, d, surface: float(DACHSTEIN), rock: float(DACHSTEIN), rindKind: float(RIND.forest), rindT: float(0.6), coverT: float(0), fault: float(64), base: float(-2000) }, relief).albedo;
+  }
+  const g = gridTextures(cut, geo);
+  // a sample's own texel: grid sample i lies at x = (i / (w - 1) - 0.5) W
+  const fx = p.x.div(cut.W).add(0.5).mul(cut.w - 1).add(0.5).div(cut.w);
+  const fz = p.z.div(cut.D).add(0.5).mul(cut.h - 1).add(0.5).div(cut.h);
+  const at = vec2(fx, fz);
+  const c1 = round(texture(g.n1, at).mul(255)), c2 = round(texture(g.n2, at).mul(255));
+  const t1 = texture(g.n1, at).mul(255), t2 = texture(g.n2, at).mul(255);
+  // the base by map north along the section, and the east dip across it (the same as the faces' border texture)
+  const st = geo.doc.structure;
+  const up = THREE.MathUtils.degToRad(cut.doc.up_bearing_deg);
+  const sx = Math.sin(up), sy = Math.cos(up), rx = Math.cos(up), ry = -Math.sin(up);
+  const [ce, cn] = cut.doc.centre_map_m;
+  const e = p.x.mul(rx).sub(p.z.mul(sx)).add(ce);
+  const n = p.x.mul(ry).sub(p.z.mul(sy)).add(cn);
+  // (only the stretch of the section the cut spans, as a uniform array)
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => cut.toMap((a * cut.W) / 2, (b * cut.D) / 2)[1]);
+  const lo = Math.max(0, Math.floor((Math.min(...corners) - st.north_from_m) / st.north_step_m) - 1);
+  const hi = Math.min(st.base_m_asl.length - 1, Math.ceil((Math.max(...corners) - st.north_from_m) / st.north_step_m) + 1);
+  const span = uniformArray(st.base_m_asl.slice(lo, hi + 1), 'float');
+  const fi = clamp(n.sub(st.north_from_m).div(st.north_step_m).sub(lo), 0, hi - lo - 0.001);
+  const i0 = floor(fi);
+  const f = mix(span.element(int(i0)), span.element(int(i0).add(1)), fi.sub(i0));
+  const base = f.sub(e.sub(st.profile_east_m).mul(Math.tan(THREE.MathUtils.degToRad(st.east_dip_deg)))).sub(st.lake_level_m_asl);
+  return sectionAlbedo(env, {
+    p, s: p.x, t: p.z, d,
+    surface: c1.r, rock: c1.g, rindKind: c2.r,
+    rindT: t2.g.mul(0.02), coverT: t1.b.mul(0.5), fault: t2.b.mul(0.25), base,
+  }, relief).albedo;
 }

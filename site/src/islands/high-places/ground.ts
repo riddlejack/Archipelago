@@ -4,8 +4,9 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, exp, float, floor, fract, fwidth, hash, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, dot, exp, float, fwidth, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
+import { planedSection } from './cut-faces';
 import { GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
 import { forestRise } from './trees';
 
@@ -183,20 +184,6 @@ async function readAboveCap(cut: Cut): Promise<THREE.DataTexture | null> {
   }
 }
 
-/** The engine's cut faces for an island with its own ground (slab.ts, earthMaterial): a darker earth in faint beds
- *  about 11 m and 2.6 m thick, each bed one tone drawn from its index, the join a pixel or so wide. The same here,
- *  by `d`, metres below the surface the cap planed off: the planed top is the same rock in section as the slab's
- *  sides, its beds following the mountain's shape down from where the surface stood. */
-function earthBeds(d: any) {
-  const beds = (thickness: number, seed: number) => {
-    const v = d.div(thickness).add(1000 + seed);
-    const i = floor(v);
-    const w = max(fwidth(v).mul(1.5), float(0.03));
-    return mix(hash(i), hash(i.add(1)), smoothstep(float(1).sub(w), float(1), fract(v)));
-  };
-  return vec3(0.38, 0.29, 0.21).mul(float(0.86).add(beds(11, 0).mul(0.2)).add(beds(2.6, 37).mul(0.09)));
-}
-
 export async function createGround(cut: Cut, env: Env) {
   const tex = await shared();
   const step = MESH_STEP[cut.name] ?? 1;
@@ -285,10 +272,10 @@ export async function createGround(cut: Cut, env: Env) {
     .mul(float(1).sub(under)).mul(float(1).sub(snow));
   const detail = mix(mix(grassD, rockD, rockAmt), yardD, yardAmt);
   const surface = mix(land.mul(mix(detail, tex.snow(p.xz), snow.mul(float(1).sub(rockAmt)))), bed, under);
-  // Where a cap planed the ground off, the top is a section through the mountain like the slab's sides (earthBeds):
+  // Where a cap planed the ground off, the top is a section through the mountain like the slab's sides (cut-faces.ts):
   // no ground cover, snow or forest on it; its edge is where the survey's own surface crossed the cap (a smooth
-  // contour, not the height grid's cells); under that edge a rind of what lay on top there (soil under forest and
-  // grass, the limestone's weathered skin on rock), its lower edge uneven, as the engine draws its rinds.
+  // contour, not the height grid's cells); under that edge the rind of what lay on top there and the loose deposits,
+  // then the rock, its beds where the structure carries them, so they meet the faces' beds at the slab's edge.
   let planedK: any = float(0);
   let albedo: any = surface;
   if (cut.cap !== null) {
@@ -297,14 +284,9 @@ export async function createGround(cut: Cut, env: Env) {
     const aa = max(fwidth(above), float(0.02));
     planedK = smoothstep(aa.negate(), aa, above);
     const d = capT ? max(above, 0.0) : float(0);
-    const rindDepth = env.n(p.xz.mul(0.09)).b.mul(2.6).add(2.0);
-    const rind = float(1).sub(smoothstep(rindDepth, rindDepth.add(max(fwidth(d).mul(1.2), float(0.15))), d));
-    const skin = mix(srgb(0x2e2418), stone.mul(0.82), smoothstep(0.25, 0.7, rock)).mul(env.n(p.xz.mul(2.5)).a.mul(0.22).add(0.89));
-    // darker toward the heart of the mountain, as the engine's faces darken toward the base
-    // (the beds wander a few metres, as the engine's own do, so the section reads as stone and not as a polished
-    // board: two smooth noises from the island's lookup, no tiled texture)
-    const warp = env.n(p.xz.mul(0.02).add(7.7)).r.sub(0.5).mul(7.0).add(env.n(p.xz.mul(0.16).add(3.1)).g.sub(0.5).mul(1.4));
-    const section = mix(earthBeds(d.add(warp)), skin, rind).mul(mix(float(1), float(0.72), smoothstep(0.0, 450.0, d)));
+    // the same section as the cut faces (cut-faces.ts): the rind, the loose deposits and the rock of the cut's geology,
+    // as they lay at this depth under the surface the survey had; darker toward the heart of the mountain
+    const section = (await planedSection(cut, env, d)).mul(mix(float(1), float(0.72), smoothstep(0.0, 450.0, d)));
     albedo = mix(surface, section, planedK);
   }
   // what light gets down through the water: none of it deep
