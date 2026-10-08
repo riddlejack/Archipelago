@@ -98,6 +98,21 @@ export const ANSWER = [6, 40];
 const PATH_MS = 700;
 const PATH_PX = 220;
 
+/** The wake as it is laid (the review pass of October 8, 2026). One furrow along the pointer's path, as the lake
+ *  had it, showed on the photograph as a glass rod for its first second: a single smooth trench, steep enough to
+ *  pull colours hundreds of px along itself, and no rings until its waves had had time to part. So a path is laid
+ *  already parted: a narrower, shallower furrow (FINE of the wake's radius, CENTRE of its depth) with a low ridge
+ *  either side of it (SIDE of its depth, APART radii out: the furrow's own first crest), which is the cross-section
+ *  the furrow would have opened into; and every RING px of path a small stone's dent, which opens into rings at
+ *  once (a stone reads as water in its first frame). A path is laid when there are LONG radii of it, or after
+ *  WAIT ms (three strokes a time: the simulation takes four a step). */
+const WAKE_LAID = { fine: 0.62, centre: 0.5, side: 0.3, apart: 1.9, long: 2.6, wait: 50, ring: 90, ringRadius: 0.62, ringDepth: 2.4 };
+/** The look-up never moves further than this, image px across and rows up or down (a soft limit: the water's own
+ *  rings, which move it by a fraction of these, are as they were; the fresh furrow's walls, which moved it by
+ *  several times as much, are held to what a steep ripple gives back). */
+const LIMIT_U = 50;
+const LIMIT_V = 200;
+
 // --- the numbers a visit may try others of (the photograph's water's debug switches, read once, by a mount) ---------
 export interface OneTune {
   reachV: number;
@@ -110,16 +125,33 @@ export interface OneTune {
   stone: { radius: number; depth: number };
   depthPow: number;
   depthMin: number;
+  /** the wake as laid (false: the one furrow, as it was, and no limit on the look-up: ?wake=old) */
+  laid: typeof WAKE_LAID | null;
+  limit: [number, number];
 }
 let tuned: OneTune | null = null;
 /** ?rky= ?rkx= (the reaches), ?rfar= ?rside= (the far shore's), ?rfrom= ?rto= ?rfars= (the settling), ?rdepth=
- *  ?rrad= ?rdpow= ?rdmin= (the wake), ?rstone= */
+ *  ?rrad= ?rdpow= ?rdmin= (the wake), ?rstone=; ?wake=old (the one furrow), ?wfine= ?wcentre= ?wside= ?wapart=
+ *  ?wring= ?wringd= (the wake as laid), ?rlu= ?rlv= (the look-up's limit) */
 export function oneTune(): OneTune {
   if (tuned) return tuned;
   const Q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
   const num = (key: string, d: number) => (Q.has(key) && Number.isFinite(Number(Q.get(key))) ? Number(Q.get(key)) : d);
   const from = num('rfrom', SETTLE[0]);
+  const old = Q.get('wake') === 'old';
   tuned = {
+    laid: old
+      ? null
+      : {
+          ...WAKE_LAID,
+          fine: num('wfine', WAKE_LAID.fine),
+          centre: num('wcentre', WAKE_LAID.centre),
+          side: num('wside', WAKE_LAID.side),
+          apart: num('wapart', WAKE_LAID.apart),
+          ring: num('wring', WAKE_LAID.ring),
+          ringDepth: num('wringd', WAKE_LAID.ringDepth),
+        },
+    limit: old ? [1e6, 1e6] : [Math.max(1, num('rlu', LIMIT_U)), Math.max(1, num('rlv', LIMIT_V))],
     reachV: num('rky', REACH_V),
     reachU: num('rkx', REACH_U),
     farV: num('rfar', FAR_V),
@@ -198,6 +230,7 @@ uniform vec4 uOneU;         // world u of column 0, world v per CSS px below the
 uniform vec4 uOneK;         // rows up or down for a slope of one toward the camera, px across at the foot, the far shore's share more of the first, the least share of the second
 uniform vec4 uOneS;         // the settling: whole until, flat by (seconds); the share of that time it takes at the horizon; px under the foot by which the lake's own clock has it
 uniform vec2 uOneT;         // seconds since the water was last touched within reach of the foot, and anywhere
+uniform vec2 uOneL;         // the furthest a look-up moves: image px across, rows up or down
 float oneShore(float col) { return texture(uShore, vec2((col / ${REFLECT.shoreStep.toFixed(1)} + 0.5) / ${REFLECT.shore.length.toFixed(1)}, 0.5)).r; }
 float oneG(float row) { return clamp((row - uOne.y) / (uOne.z - uOne.y), 0.0, 1.0); }
 float oneV(float row) {
@@ -221,7 +254,9 @@ vec2 oneTilt(float col, float row, float hr) {
   float sv = mix(0.5 * (wa.y + wb.y), (wb.z - wa.z) / (2.0 * hv), smoothstep(1.5 * cell, 3.0 * cell, dv));
   float su = 0.5 * (wa.x + wb.x) * min(1.0, 3.0 * cell / max(dv, 1e-3));
   float g = oneG(row), far = (1.0 - g) * (1.0 - g);
-  return vec2(uOneK.y * max(g, uOneK.w) * su, uOneK.x * (1.0 + uOneK.z * far) * sv);
+  vec2 d = vec2(uOneK.y * max(g, uOneK.w) * su, uOneK.x * (1.0 + uOneK.z * far) * sv);
+  // (a soft limit: a ring's facets, far inside it, are as they were; a fresh furrow's walls are held to it)
+  return uOneL * tanh(d / uOneL);
 }
 vec2 oneLook(vec2 at, vec2 d) {
   float qx = clamp(at.x + d.x, 0.5, ${(REFLECT.w - 0.5).toFixed(1)});
@@ -252,6 +287,7 @@ export function oneUniforms(gl: WebGL2RenderingContext, loc: (name: string) => W
   gl.uniform4f(loc('uOneK'), t.reachV * ONE_SHOWN, t.reachU * ONE_SHOWN, t.farV, t.sideMin);
   gl.uniform4f(loc('uOneS'), t.settle[0], t.settle[1], t.farSettle, ONE_BELOW / m.k);
   gl.uniform2f(loc('uOneT'), tS, tH);
+  gl.uniform2f(loc('uOneL'), t.limit[0], t.limit[1]);
 }
 
 // --- the join: where the foot is, the two waters, one pointer, two clocks -----------------------------------------------
@@ -355,6 +391,9 @@ const touched = (v: number, took: boolean, now: number) => {
   // (within reach of the foot: where the stage's field is, whether or not the stage is live)
   if (!foot || v <= foot.v + ONE_BELOW + ONE_EDGE) touchS = now;
 };
+/** px of path since the last ring was laid, and when a path was last laid */
+let ringRun = 0;
+let laidAt = -1e12;
 const onMove = (e: PointerEvent) => {
   // (Chrome sends a move with unchanged coordinates when the page moves under a resting pointer)
   const same = e.screenX === sx && e.screenY === sy;
@@ -368,12 +407,61 @@ const onMove = (e: PointerEvent) => {
   const now = clock();
   if (last && now - last.at < PATH_MS && (p.lake && last.lake ? Math.hypot(p.u - last.u, p.v - last.v) : Math.hypot(e.clientX - last.cx, e.clientY - last.cy)) < PATH_PX) {
     const t = oneTune();
-    const k = strokeAt((p.g + last.g) / 2, coarsest(), t.wake, t);
-    const radius = k.radius * (0.8 + 0.5 * Math.random());
-    const depth = k.depth * (0.7 + 0.6 * Math.random());
+    const laid = t.laid;
+    const cell = coarsest();
+    const k = strokeAt((p.g + last.g) / 2, cell, t.wake, t);
     let took = false;
-    for (const w of waters) took = w.stroke(last.u, last.v, p.u, p.v, radius, depth) || took;
+    if (!laid) {
+      const radius = k.radius * (0.8 + 0.5 * Math.random());
+      const depth = k.depth * (0.7 + 0.6 * Math.random());
+      for (const w of waters) took = w.stroke(last.u, last.v, p.u, p.v, radius, depth) || took;
+    } else {
+      const du = p.u - last.u;
+      const dv = p.v - last.v;
+      const len = Math.hypot(du, dv);
+      const r = Math.max(RADIUS_CELLS * cell, k.radius * laid.fine);
+      // (the path gathers until there is a stroke's length of it, or it has waited long enough: a stroke is laid
+      // clear of the last one's end, see below, so it wants to be longer than it is wide)
+      if (len < laid.long * r && now - laidAt < laid.wait) return;
+      laidAt = now;
+      if (len > 0.01) {
+        // Each stroke stops a radius short of the path's two ends. Laid end to end, two strokes each press their
+        // whole depth where they meet, and the furrow was a string of beads a pointer's move apart; a radius
+        // short, what the two press there adds up to the furrow's own depth (0.77 against 0.75).
+        const short = Math.min(r, 0.5 * len - 0.25) / len;
+        const au = last.u + du * short;
+        const av = last.v + dv * short;
+        const bu = p.u - du * short;
+        const bv = p.v - dv * short;
+        // (the simulation deepens a stroke by its length over its radius: here by the path's, over the wake's own)
+        const depth = (k.depth * (0.85 + 0.3 * Math.random()) * Math.min(1.6, len / k.radius)) / Math.min(1.6, (len * (1 - 2 * short)) / r);
+        // the furrow, and a ridge either side of it where its first crest would stand
+        const off = r * laid.apart;
+        const nu = (-dv / len) * off;
+        const nv = (du / len) * off;
+        const c = depth * laid.centre;
+        const sd = -depth * laid.side;
+        for (const w of waters) {
+          took = w.stroke(au + nu, av + nv, bu + nu, bv + nv, r, sd) || took;
+          took = w.stroke(au, av, bu, bv, r, c) || took;
+          took = w.stroke(au - nu, av - nv, bu - nu, bv - nv, r, sd) || took;
+        }
+        // a small stone's dent now and then along the way: rings, from its first frame
+        ringRun += len;
+        if (ringRun >= laid.ring) {
+          ringRun = 0;
+          const ring = strokeAt((p.g + last.g) / 2, cell, t.stone, t);
+          const rr = Math.max(RADIUS_CELLS * cell, ring.radius * laid.ringRadius * (0.9 + 0.3 * Math.random()));
+          const rd = k.depth * laid.ringDepth * (0.7 + 0.6 * Math.random());
+          const side = (Math.random() - 0.5) * 1.2;
+          for (const w of waters) took = w.drop(p.u + nu * side, p.v + nv * side, rr, rd) || took;
+        }
+      }
+    }
     touched(Math.min(last.v, p.v), took, now);
+  } else {
+    // (a path begins: its first ring is laid a third of the way to the next)
+    ringRun = (oneTune().laid?.ring ?? 0) * 0.66;
   }
   last = { ...p, cx: e.clientX, cy: e.clientY, at: now };
 };
