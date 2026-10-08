@@ -32,10 +32,19 @@
 //   a stone   the solver's stone's own shape as a displacement at rest: a dip `depth` deep that comes back to the
 //             level at `radius`, under a raised rim, so it has no volume (a Laplacian of a Gaussian). Released,
 //             it rebounds and sends out a ring train, the long rings first.
-//   a wake    along a piece of the pointer's path (the solver's wake's weights along it, so pieces laid end to end
-//             are one path), a trough under the path with a low ridge either side (the second derivative of a
-//             Gaussian across it: no volume either). A pointer that moves slowly over the water leaves a V of
-//             short waves behind it; a fast stroke leaves a line that splits into two trains moving apart.
+//   a wake    a chain of splashes along the pointer's path, carried from piece to piece so pieces laid end to end
+//             are one chain: each splash the stone's shape (a dip under a rim, no volume), a few metres across and
+//             the next a few metres on, a little off the path, dip and hump in turn, each jittered a little in
+//             place, size and depth (a fixed sequence, so a stroke is the same every run). Why not a trough along
+//             the path (round two's first wake, kept behind `wake: 'line'`): a fast stroke is a line source, and
+//             a line's waves are plane waves that keep their crests parallel to it; the long ones (over about 20
+//             m, where this kernel's speed stops growing with length) do not spread at all, and it left two
+//             parallel creases that still read 3 and 5 s later (8 October 2026, his stroke). A chain of short
+//             splashes throws rings, which spread in two dimensions and fade as they go; and dip and hump in turn
+//             cancel along the path, so what the splashes put into waves long enough to run parallel to it sums
+//             to about nothing (what is left is the jitter's share). Measured on his stroke (near cut, the mean
+//             of 61 rows along the path, so a line's slope and not the rings'): 78, 67, 35 and 8.5 mm a metre at
+//             1.5, 3, 5 and 10 s for the trough; 11, 6.6, 4.4 and 0.9 for the chain.
 //   a hump    (`disturb`, for toys) the Gaussian it asks for. It has volume, which the kernel cannot carry well
 //             (its longest waves travel together at about 4.5 m/s): toys should prefer stones.
 // Everything goes in as a displacement of both h(n) and h(n-1), so the water answers on the frame the hand moves.
@@ -85,6 +94,22 @@ const SHALLOW_RATE = 5;
 /** Extra damping near the slab's border: BORDER_RATE a second at the edge, none BORDER metres in. */
 const BORDER = 12.5;
 const BORDER_RATE = 6;
+/** The wake's chain (the head of this file), in the wake's own sigma and depth: each splash a stone's shape whose
+ *  dip comes back to the level at CHAIN_RADIUS sigmas (at least CHAIN_MIN_CELLS of the layer's cells), CHAIN_DEPTH
+ *  times the wake's depth, the next CHAIN_GAP sigmas on (at least 1.5 radii), off the path by up to CHAIN_SIDE
+ *  sigmas either way, dip and hump in turn, each jittered by up to these shares of the gap, the radius and the
+ *  depth (CHAIN_JITTER). At most CHAIN_MAX splashes a piece. Chosen 8 October 2026 by eye from his stroke's fixed
+ *  camera on Australia (the near cut: sigma 3.2 m, so splashes 3.9 m to the level, 5.8 m apart, 1.55 m deep at a
+ *  full pass): radii of 0.5 to 1 sigma at up to 1.2 times the depth read as a faint row of dots from that
+ *  distance at 1.5 s; twice the depth at 0.7 sigma left its foam as a dotted line at 3 s; 1.4 sigma at 1.9 times
+ *  read about as this, with heights up to 1.1 m against 0.95. */
+const CHAIN_RADIUS = 1.2;
+const CHAIN_MIN_CELLS = 1.6;
+const CHAIN_GAP = 1.8;
+const CHAIN_SIDE = 0.25;
+const CHAIN_DEPTH = 1.6;
+const CHAIN_JITTER: [number, number, number] = [0.35, 0.2, 0.3];
+const CHAIN_MAX = 16;
 
 /**
  * The vertical-derivative kernel (the head of this file): weights of the offsets (i, j), i >= j >= 0, i^2 + j^2
@@ -131,6 +156,8 @@ export interface RippleOptions {
   damping?: number;
   /** Solver cells to a side of the layer's cell. Default: the whole number nearest CELL metres, at least 1. */
   scale?: number;
+  /** The wake's source: 'chain' (default), splashes along the path; 'line', round two's first trough along it. */
+  wake?: 'chain' | 'line';
 }
 
 export interface Ripples {
@@ -356,6 +383,18 @@ export function createRipples(renderer: WebGPURenderer, backend: 'webgpu' | 'web
   let lastIn = -Infinity;
   let dirty = false;
   let base = o.damping ?? DAMPING;
+  // the wake's chain: metres to the next splash along the path, the next one's sign, and a fixed sequence for
+  // the jitter (mulberry32), so a stroke's splashes are the same every run
+  const wakeMode = o.wake ?? 'chain';
+  let chainNext = 0;
+  let chainSign = -1;
+  let seed = 0x5eed7a11;
+  const rnd = (): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
 
   const clear = (): void => {
     const was = renderer.getRenderTarget();
@@ -483,15 +522,42 @@ export function createRipples(renderer: WebGPURenderer, backend: 'webgpu' | 'web
     wake: (x0, z0, x1, z1, sigma, depth) => {
       const len = Math.hypot(x1 - x0, z1 - z0);
       if (!(len > 1e-6) || !(sigma > 0) || depth === 0) return;
-      U.sX.value = x0;
-      U.sZ.value = z0;
-      U.kTx.value = (x1 - x0) / len;
-      U.kTz.value = (z1 - z0) / len;
-      U.kLen.value = len;
-      U.sInv.value = 1 / (2 * sigma * sigma);
-      U.kInvEnd.value = 1 / (0.8 * sigma);
-      U.sAmp.value = depth;
-      source(1);
+      if (wakeMode === 'line') {
+        U.sX.value = x0;
+        U.sZ.value = z0;
+        U.kTx.value = (x1 - x0) / len;
+        U.kTz.value = (z1 - z0) / len;
+        U.kLen.value = len;
+        U.sInv.value = 1 / (2 * sigma * sigma);
+        U.kInvEnd.value = 1 / (0.8 * sigma);
+        U.sAmp.value = depth;
+        source(1);
+        return;
+      }
+      // the chain (the head of this file): splashes every CHAIN_GAP sigmas along the path, carried from piece to
+      // piece, dip and hump in turn
+      const tx = (x1 - x0) / len;
+      const tz = (z1 - z0) / len;
+      const radius = Math.max(CHAIN_RADIUS * sigma, CHAIN_MIN_CELLS * dx);
+      const gap = Math.max(CHAIN_GAP * sigma, 1.5 * radius);
+      const j = (w: number): number => 1 + w * (2 * rnd() - 1);
+      let s = chainNext;
+      for (let n = 0; s <= len; n++) {
+        if (n >= CHAIN_MAX) {
+          s = len;
+          break;
+        }
+        const off = CHAIN_SIDE * sigma * (2 * rnd() - 1);
+        const r = radius * j(CHAIN_JITTER[1]);
+        U.sX.value = x0 + tx * s - tz * off;
+        U.sZ.value = z0 + tz * s + tx * off;
+        U.sInv.value = 1 / (r * r);
+        U.sAmp.value = chainSign * CHAIN_DEPTH * depth * j(CHAIN_JITTER[2]);
+        source(0);
+        chainSign = -chainSign;
+        s += gap * j(CHAIN_JITTER[0]);
+      }
+      chainNext = s - len;
     },
     hump: (x, z, sigma, amplitude) => {
       U.sX.value = x;
@@ -502,6 +568,9 @@ export function createRipples(renderer: WebGPURenderer, backend: 'webgpu' | 'web
     },
     reset: () => {
       clear();
+      chainNext = 0;
+      chainSign = -1;
+      seed = 0x5eed7a11;
       time = 0;
       steps = 0;
       lastIn = -Infinity;

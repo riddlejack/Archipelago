@@ -196,7 +196,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   });
   // the ripple layer (ripples.ts): on unless the def says false or the address ?ripples=off
   const rippleSpec = spec.ripples === false ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
-  const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined }) : null;
+  const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined, wake: ctx.query.get('wake') === 'line' ? 'line' : undefined }) : null;
   solver.setRoute(ripples ? ROUTE : null);
   const foam = createFoam(ctx.renderer, ctx.backend, solver, spec.look, ripples);
   // ?foam=off: the field is never stepped and its sheet is not drawn (for measuring what the foam costs)
@@ -242,8 +242,9 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
    *  RIPPLE_STONE[1] times the solver's stone's depth out to RIPPLE_STONE[0] times its radius (8 October 2026,
    *  by eye from the opening orbit and from close on Australia: the solver's own size left a ring train too
    *  small to find from the orbit by 2 s; a deeper dip at 1.5 times the radius read as a white donut of foam,
-   *  not as rings). A wake: across RIPPLE_WAKE[0] times the solver's wake's radius, a
-   *  trough RIPPLE_WAKE[1] of that deep at a full pass. */
+   *  not as rings). A wake: its scale RIPPLE_WAKE[0] times the solver's wake's radius and its depth
+   *  RIPPLE_WAKE[1] of that at a full pass, which ripples.ts lays as a chain of splashes (?wake=line: as round
+   *  two's first trough along the path, for comparing). */
   const RIPPLE_STONE: [number, number] = [2, 2];
   const RIPPLE_WAKE: [number, number] = [1.4, 0.3];
   const isStill = (): boolean => ctx.governor.spec.still;
