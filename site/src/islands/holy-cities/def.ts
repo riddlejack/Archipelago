@@ -227,8 +227,8 @@ export function holyCities(search = ''): IslandDef {
       if (hour === 'evening') {
         // the afterglow stands in for the key: low in the west-north-west, where the sun went down
         ctx.sunDirection.fromArray(bearingToWorld(sunAt.azimuth, 11, UP_BEARING));
-        ctx.sun.color.set(0xffb48c);
-        ctx.sun.intensity = 0.7;
+        ctx.sun.color.set(0xf2b49a);
+        ctx.sun.intensity = 0.5;
       } else if (hour === 'morning') {
         // the sun's true bearing behind full cloud: a little direction, no hard shadow to speak of
         ctx.sunDirection.fromArray(bearingToWorld(sunAt.azimuth, Math.max(sunAt.altitude, 30), UP_BEARING));

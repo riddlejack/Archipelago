@@ -235,7 +235,8 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     granite: plain(0x8a6f66, 0.6),
     gilt: plain(0xd2a23c, 0.32, 1),
     bronze: plain(0x3f4a40, 0.5, 0.7),
-    plaster: plain(0xd2b283, 0.9),
+    // the neighbours' walls: Roman ochre by day, kept low so that at dusk they stand back from the lit church
+    plaster: plain(hour === 'evening' ? 0x6f665a : 0xc9ad84, 0.92),
     opening: plain(0x101216, 0.35),
     water: plain(0x5f8796, 0.12),
     strata: plain(0x5a4c40, 0.95),
