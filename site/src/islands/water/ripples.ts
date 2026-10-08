@@ -20,9 +20,9 @@
 //   the best fit to |k| that a disc of radius 6 can hold (113 taps; least squares on the relative error over 0.25
 //   to 2 rad a cell, held positive everywhere, summing to zero): within 10% of |k| from 0.38 to 2 rad a cell
 //   (waves 3 to 16 cells long), and below that it falls toward k^2 (longer waves travel no faster than about
-//   16 cells' worth: 4.5 m/s on Australia's 0.625 m cells), which a radius of 6 cannot help.
+//   16 cells' worth: 5.6 m/s on 1.25 m cells), which a radius of 6 cannot help.
 //   The damping: a, the paper's single rate, plus nu, a damping of the motion's own Laplacian, so the shortest
-//   waves (the grid's own, a few cells long) die in a second or two while the train's body fades over about ten.
+//   waves (the grid's own, a few cells long) die in a few seconds while the train's body fades over about ten.
 //   And an extra rate in water shallower than about 2.5 m (the solver owns the swash: the ripples fade before
 //   they reach it, not reflect off it) and near the slab's border (the sea goes on past the cut: what reaches it
 //   goes out, it does not come back).
@@ -39,6 +39,8 @@
 //   a hump    (`disturb`, for toys) the Gaussian it asks for. It has volume, which the kernel cannot carry well
 //             (its longest waves travel together at about 4.5 m/s): toys should prefer stones.
 // Everything goes in as a displacement of both h(n) and h(n-1), so the water answers on the frame the hand moves.
+// The layer's cell is about 1.25 m (CELL): the hand's waves are 5 to 25 m long, which is where a radius-6 kernel
+// on that cell is true; on Australia's own 0.625 m cells it looked the same and cost about six times as much.
 //
 // Drawn (surface.ts, walls.ts): a pass a frame (while awake) writes a half-float texture of (h, dh/dx, dh/dz)
 // at the drawn instant (the state moved on by the fraction of a step the frame is past it: h + (h - h(n-1)) f,

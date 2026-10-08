@@ -125,6 +125,7 @@
 //                The nodes follow the solver's ping-pong; build materials from them, never from a Texture.
 //     setForcing(on)        the swell, faded in or out over 20 s
 //     disturb(x, z, radius, amplitude)   a Gaussian hump (sigma = radius, metres) added to the water there
+//                           (routed: over deep water the ripple layer takes it, below)
 //     stone(x, z, radius?, depth?)   a stone dropped there (below); false if none was
 //     push(x0, z0, x1, z1, speed)    one piece of a wake's path (below)
 //     readback()            both textures and the bed as Float32Arrays, rows in cell order
@@ -282,6 +283,30 @@
 //                                (pass: finite, depth >= 0, drift under 1e-5)
 //   Address: ?webgl (WebGL2 backend), ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b (two drift presets, see
 //   camera.ts), ?aa=msaa|fxaa|none (default msaa), ?water=off (the island without its sea),
+//   The ripple layer (water/ripples.ts, whose head has the scheme and the numbers). The hand's waves on deep water
+//   are not the solver's: its equations have no dispersion, so a stroke there left two ridges that crossed the
+//   bay. Beside it runs a linear field of small waves by Tessendorf's iWave (J. Tessendorf, "Interactive Water
+//   Surfaces", Game Programming Gems 4, 2004; written from the paper): d2h/dt2 + a dh/dt = -g G(h), G the
+//   vertical derivative (|k|, deep water's omega^2 = g k) as a 113-tap kernel of radius 6 fitted to |k| (within
+//   10% over waves 3 to 16 cells long), stepped at 60 Hz by the paper's leapfrog in one fragment pass over an RG
+//   float32 texture, on cells of about 1.25 m (Australia's solver cells two by two). So every length travels at
+//   its own speed: a stroke spreads into two trains that move apart and fade, a stone into a ring train, the
+//   long waves first. Damped by a (0.45 a second, `water.ripples.damping`), more for the shortest waves, in water
+//   under 2.5 m (the solver owns the swash) and near the cut (the sea goes on past it); land holds it at zero.
+//   The routing: the pointer's wake, the click's stone and `disturb` go to the ripples where the still water is
+//   deep and to the solver on the swash, by a weight from 1 m to 4 m of still depth (the solver's stone, wake and
+//   disturbance passes take 1 - that weight face by face), so the hand still runs the swash up the beach and on
+//   open water makes waves. `stone` and `push` on ctx.water route the same way. Foam is born where the ripples
+//   are steeper than 0.3. Drawn: the sheet takes their slopes at every pixel (one filtered read) and their
+//   height at its vertices where its lattice is 1.25 or 2.5 m, the cut walls' top the same height; a pass a frame
+//   writes what is drawn for the frame's instant (moved on by the fraction of a step), so they move at 120 Hz.
+//   It sleeps 15 s after the last thing put in (relaxing over the last 6 s, then cleared to exact zero): asleep it
+//   costs no pass and the sheet reads nothing. Measured 8 October 2026 on Australia (shared GPU): a step and its
+//   drawn pass about 0.5 ms; the default view's bench median 0.2 to 0.8 ms over the same view with ?ripples=off
+//   right after a stroke, no difference asleep. `water.ripples: false` (or ?ripples=off) turns it off and gives
+//   the solver all of the hand; ?ripcell=fine runs it on the solver's own cells (the same look at about six times
+//   the cost). window.__island.water.ripples() reads it; rippleDecay() drops a stone in the deepest water and
+//   reads it until it sleeps; stress() checks it for NaN.
 //   ?walls=off (the sea without its cut walls), ?walls=bands (the bands option on any sea, for the check: 0.8 m
 //   of ice over dark water under a flat top), ?mesh=full (the layered ground's mesh with two triangles at every
 //   sample, for measuring against the one it draws: longer steps over flat ground, slab.ts, groundIndex).
@@ -302,9 +327,11 @@
 //   surface.relief(g)     ACCEPTED. Metres of relief finer than any raster, along the normal, near the camera.
 //   sky, night, air       ACCEPTED. The sky dome, its colours by bearing, the haze (call 33).
 //   exposureCheck         ACCEPTED. A sunlit patch of the cover photograph for the exposure check.
-//   water.wind, water.ripples, water.mirror, water.domain, water.openEdges
-//                         ACCEPTED. The wind sea, the ripple layer, the reflection, the solver's rectangle and its
-//                         open edges. (`water.open` stays as it is.)
+//   water.ripples         WORKS. The dispersive ripple layer for the hand and toys (WATER, the ripple layer); on by
+//                         default, false turns it off, { damping } sets its base damping a (per second).
+//   water.wind, water.mirror, water.domain, water.openEdges
+//                         ACCEPTED. The wind sea, the reflection, the solver's rectangle and its open edges.
+//                         (`water.open` stays as it is.)
 //   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
 //   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre;
 //                         onView(fn) is called on a drawn frame when any of them has moved by 2% or more of the
@@ -501,7 +528,8 @@ export interface WaterSpec {
   /** ROUND TWO (accepted): the record's wind at the island's minute (m/s, the compass bearing it blows from, fetch in
    *  metres): the wind sea's spectrum. */
   wind?: { speed: number; from: number; fetch?: number };
-  /** ROUND TWO (accepted): the dispersive ripple layer for the pointer, stones and toys. Default on. */
+  /** ROUND TWO (works): the dispersive ripple layer for the pointer, stones and toys (the manual, WATER). Default on;
+   *  false: off (the solver takes all of the hand). `damping`: its base damping a, per second (default 0.45). */
   ripples?: boolean | { damping?: number };
   /** ROUND TWO (accepted): a true reflection on still water. */
   mirror?: boolean;
