@@ -12,7 +12,7 @@ import {
   mx_noise_float, mx_noise_vec3, normalWorldGeometry, normalize, positionWorld, select, sin, smoothstep, sqrt, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Env } from './env';
-import { FaceLight, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
+import { FaceLight, GRAZE_FILTER, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
 import { formField, snowTile, tillGrain, windField, type Relief } from './ground-tex';
 import { carvedFor, packForm } from './snow-sastrugi';
 import detailDoc from './data/snow-detail.json';
@@ -52,12 +52,21 @@ const BEAM_CORE = 0.82;
 const BEAM_FLOOD = 0.012;
 /** how much more of the scan's relief the low lamp finds than the high aurora (LAND_GRAIN) */
 const LAMP_RELIEF = 0.7;
-/** the snow's colour over the light's own, fitted so the land's middle distance at the default orbit and minute
- *  (20 March 22:40) shows as the cover's middle distance, sRGB 30, 94, 64 */
-const SNOW_TINT = [0.96, 1.25, 0.88];
-/** the lake's wind-packed snow: firmer and finer-grained than the land's, so paler under the same light (less of
- *  the aurora's green, more of its white), as the packed snow on the lake in his daylight frames stands whiter than the land's */
-const LAKE_TINT = [1.6, 1.22, 1.55];
+/** the snow's colour over the light's own: near white (snow's albedo is), fitted so the land's open snow at the
+ *  default orbit and minute (20 March 22:40) shows as the cover's snow near the pine, sRGB 59, 102, 104 */
+export const SNOW_TINT = [1.3, 1.3, 1.3];
+/** how loud the land's wind-carving is told to the light (snow-sastrugi.ts carves it at its own scale) */
+const CARVE = 0.55;
+/** the lake's wind-packed snow: firmer and finer-grained than the land's, so a little paler under the same light, as
+ *  the packed snow on the lake in his daylight frames stands whiter than the land's */
+export const LAKE_TINT = [1.45, 1.38, 1.45];
+/** seen toward grazing, snow goes the aurora's green (the cover's band behind the pine, 20 to 60 m off at a few
+ *  degrees, against the pale blue-white round its foot); from the orbit, some degrees steeper, it does not. A filter
+ *  on a tint, for the land, the lake's snow and the bank alike */
+export const grazeTint = (tint: N, nSnow: N, view: N): N =>
+  tint.mul(mix(vec3(1), v3(GRAZE_FILTER), float(1).sub(smoothstep(0.04, 0.22, clamp(dot(nSnow, view), 0, 1))).mul(0.9)
+    // (lying snow only: a wall of snow seen edge-on, the bank's face, is not a field seen far off, and green there reads as moss)
+    .mul(smoothstep(0.75, 0.93, nSnow.y))));
 /** his trail: where he stood, from the pine's foot (def.ts views.vantage), and a pace */
 const TRAIL_FROM = [-3.4, 9.2];
 const PACE = 0.72;
@@ -256,7 +265,9 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     // the ground's forms and the land's wind-carved snow (snow-sastrugi.ts): the carving's slope high-pass (the
     // heights carry the rest), the sky the snow sees; mipmapped, so far off it averages to the heights' own slope
     const form = texture(S.form, clamp(xz.div(size).add(0.5), 0, 1)).toVar();
-    const carvedSlope = form.xy.mul(2).sub(1).mul(S.carvedSpan).mul(land).toVar();
+    // (told at a little over half: with the snow its own pale colour the carving no longer has to break up a green
+    // field, and at full strength its lee faces read as dark dashes all over the land, where the cover's snow is smooth)
+    const carvedSlope = form.xy.mul(2).sub(1).mul(S.carvedSpan * CARVE).mul(land).toVar();
     // footprint of a pixel on the ground, metres
     const dX = dFdx(xz);
     const dY = dFdy(xz);
@@ -423,8 +434,60 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const trailFar = max(tLine(0.24), tLine(-0.24)).mul(tIn).mul(smoothstep(0.006, 0.015, pixMin)).mul(land).mul(tDots).toVar();
     mAlb.mulAssign(float(1).sub(trailFar.mul(0.1)));
     mVis.mulAssign(float(1).sub(trailFar.mul(0.22)));
-    const nLandH = normalize(nLand.add(vec3(mSlope.x.negate(), 0, mSlope.y.negate())));
-    const albedoLand = exp(det.z.mul(GRAIN_GAIN)).mul(mAlb);
+    // ---- the crust's lenses: the cover's crisp white lenses round the pine's foot and across its foreground. The
+    // wind's glazed crust lies bare in lens-shaped plates along the wind, a hand to a stride long and a centimetre
+    // or two proud, paler and bluer than the snow round them (ground-light.ts takes `crust` toward the cover's
+    // brightest white, 138, 176, 221, and gives it the crust's sheen), each with a rim that falls away: lit on the
+    // side toward the light, a hairline of shade on the other. Two sizes, each one lens or none to a cell of a grid
+    // in the wind's frame; more where the wind worked the snow hard (the carving's own measure) and along his trail.
+    // Their edges are a pixel wide; where a lens is under a few pixels across it is drawn as its mean, so nothing
+    // crawls in orbit.
+    const worked = clamp(form.z, 0, 1).toVar();
+    const nearTrail = float(1).sub(smoothstep(0.4, 1.6, abs(dot(xz.sub(tA), tP)))).mul(step(-1.0, dot(xz.sub(tA), tD))).mul(step(dot(xz.sub(tA), tD), tL + 1.0));
+    // (they lie in clusters where the wind bared the crust, sparse between: the wind's field over the slab and its tile)
+    const clusters = smoothstep(0.38, 0.72, fld.x.mul(0.55).add(t1.w.mul(0.45))).mul(1.6).add(0.15).toVar();
+    const nearPine = float(1).sub(smoothstep(1.2, 5.5, length(toPine))).toVar();
+    const lensK = float(0).toVar();
+    const lensSlope = vec2(0).toVar();
+    const lensMean = float(0).toVar();
+    const lensSet = (cellA: number, cellC: number, salt: number, base: number, nearPx: number, farPx: number) => {
+      const density = clamp(worked.mul(1.1).add(0.35).mul(base).mul(clusters).add(nearTrail.mul(0.45)).add(nearPine.mul(0.45)), 0, 0.85).mul(land);
+      const seen = float(1).sub(smoothstep(nearPx, farPx, pixMin)).toVar();
+      // (about an eighth of a cell's area is lens where one lies; beyond the crisp range that is what a pixel holds)
+      lensMean.addAssign(density.mul(0.12).mul(seen.oneMinus()));
+      If(seen.greaterThan(0), () => {
+        const c = vec2(along.div(cellA), across.div(cellC)).toVar();
+        const id = floor(c);
+        const r = cellRand(id, float(salt)).toVar();
+        const m0 = vec2(c.x.sub(id.x).sub(r.x.mul(0.5).add(0.25)).mul(cellA), c.y.sub(id.y).sub(r.y.mul(0.5).add(0.25)).mul(cellC));
+        // (each turned off the wind by up to about 20 degrees, its own way)
+        const ang = fract(r.y.mul(31.7).add(r.z.mul(7.1))).sub(0.5).mul(0.7);
+        const ca = ang.cos().toVar();
+        const sa = ang.sin().toVar();
+        const m = vec2(m0.x.mul(ca).add(m0.y.mul(sa)), m0.y.mul(ca).sub(m0.x.mul(sa))).toVar();
+        const hx = r.z.mul(0.22).add(0.16).mul(cellA).toVar();
+        const hy = r.w.mul(0.12).add(0.1).mul(cellC).toVar();
+        const u = m.x.div(hx).toVar();
+        // a vesica, pointed at both ends, its outline a little ragged
+        const wob = sin(u.mul(9).add(r.x.mul(40))).mul(0.08).add(sin(u.mul(23).add(r.y.mul(40))).mul(0.04)).add(1);
+        const edgeM = max(abs(m.y).sub(hy.mul(max(float(1).sub(u.mul(u)), 0)).mul(wob)), abs(u).sub(1).mul(hx)).toVar();
+        const on = step(fract(r.x.mul(13.7).add(r.w.mul(5.3))), density).mul(seen).toVar();
+        const aa = max(pixMin.mul(0.6), fwidth(edgeM).mul(0.7)).toVar();
+        const inside = float(1).sub(smoothstep(aa.negate(), aa, edgeM)).mul(on);
+        // the rim, outside the outline and a pixel or a centimetre and a half wide: it falls away outward
+        const rimW = max(aa.mul(2.2), 0.015);
+        const rim = smoothstep(aa.negate().mul(0.5), aa, edgeM).mul(float(1).sub(smoothstep(rimW.mul(0.5), rimW, edgeM))).mul(on);
+        const outL = normalize(vec2(m.x.div(hx.mul(hx)), m.y.div(hy.mul(hy))).add(vec2(1e-5, 0)));
+        const outW = vec2(outL.x.mul(ca).sub(outL.y.mul(sa)), outL.y.mul(ca).add(outL.x.mul(sa)));
+        const outWorld = vec2(outW.x.mul(w.x).sub(outW.y.mul(w.y)), outW.x.mul(w.y).add(outW.y.mul(w.x)));
+        lensK.assign(max(lensK, inside));
+        lensSlope.addAssign(outWorld.mul(rim.mul(-0.5)));
+      });
+    };
+    lensSet(1.3, 0.62, 61, 0.3, 0.012, 0.03);
+    lensSet(2.3, 1.05, 67, 0.12, 0.03, 0.075);
+    const nLandH = normalize(nLand.add(vec3(mSlope.x.add(lensSlope.x).negate(), 0, mSlope.y.add(lensSlope.y).negate())));
+    const albedoLand = exp(det.z.mul(GRAIN_GAIN)).mul(mAlb).mul(lensK.mul(1.0).add(lensMean.mul(1.0)).add(1));
 
     // ---- the snow lying on the lake ----
     const lk = texture(terrain.lakeTex, R.uvM).toVar();
@@ -514,8 +577,8 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     }
 
     return {
-      nSnow, albedo: albedo.toVar(), tint: mix(v3(LAKE_TINT), v3(SNOW_TINT), land), cover, crust: land.oneMinus().mul(sas.mul(0.6).add(0.3)), ice, view,
-      vis: mix(float(1), visForm.mul(mVis), land), lamp: lampE, lampDir: lDir,
+      nSnow, albedo: albedo.toVar(), tint: grazeTint(mix(v3(LAKE_TINT), v3(SNOW_TINT), land), nSnow, view), cover, crust: mix(sas.mul(0.6).add(0.3), max(lensK, lensMean), land), ice, view,
+      vis: mix(float(1), visForm.mul(mVis).mul(lensK.mul(0.08).add(1)), land), lamp: lampE, lampDir: lDir,
       facetA: fa.n, facetB: fb.n, glintA: fa.k.mul(lf.oneMinus()).mul(gone).toVar(), glintB: fb.k.mul(lf).mul(gone).toVar(),
       dark, darkColour,
     };

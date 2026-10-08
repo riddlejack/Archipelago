@@ -27,7 +27,7 @@ import {
   normalLocal, normalWorldGeometry, normalize, positionLocal, positionWorld, select, smoothstep, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Env } from './env';
-import { groundMaterial, type SnowDetail } from './ground';
+import { LAKE_TINT, SNOW_TINT, grazeTint, groundMaterial, type SnowDetail } from './ground';
 import { FaceLight, LOOKS, TopLight, type TopSurface } from './ground-light';
 import { noise } from './ground-tex';
 import detailDoc from './data/snow-detail.json';
@@ -50,12 +50,10 @@ export interface Bank {
 // ---- the face's snow: the land's look, as ground.ts gives it, on a wall ----
 /** the close snow's scan (data/snow-detail.json): its tile, its slopes' and its albedo's kept spans */
 const DETAIL = detailDoc as { tile_m: number; span: number[] };
-/** (ground.ts LAND_GRAIN, GRAIN_GAIN, SNOW_TINT: the land's grain, its albedo's grain, its colour over the light's) */
+/** (ground.ts LAND_GRAIN, GRAIN_GAIN: the land's grain, its albedo's grain; the snow's colour over the light's is
+ *  ground.ts SNOW_TINT, and a crust slab lying on the lake is the lake's snow, LAKE_TINT) */
 const LAND_GRAIN = 0.35;
 const GRAIN_GAIN = 3.2;
-const SNOW_TINT = [0.96, 1.25, 0.88];
-/** a crust slab lying on the lake: wind-packed, as the lake's snow it lies on (ground.ts LAKE_TINT), a little of the land's */
-const SLAB_TINT = [1.6, 1.22, 1.55];
 
 /** four numbers 0..1 for a cell of a grid, the same for that cell for good (ground.ts cellRand) */
 const cellRand = Fn(([id, salt]: N[]) => {
@@ -729,7 +727,7 @@ function faceMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowD
     const fa = facet(sA, 1);
     const fb = facet(sA.mul(2), 2);
     return {
-      nSnow, albedo, tint: v3(SNOW_TINT), cover: float(1), crust: wall.mul(0.12), ice: NO_ICE, view,
+      nSnow, albedo, tint: grazeTint(v3(SNOW_TINT), nSnow, view), cover: float(1), crust: wall.mul(0.12), ice: NO_ICE, view,
       vis, lamp: float(0), lampDir: vec3(0, 1, 0),
       facetA: fa.n, facetB: fb.n, glintA: fa.k.mul(lf.oneMinus()).mul(gone).toVar(), glintB: fb.k.mul(lf).mul(gone).toVar(),
       dark: float(0), darkColour: float(0.2),
@@ -919,7 +917,7 @@ function slabMaterial(env: Env, look: 'a' | 'b'): THREE.Material {
     // a broken edge is fresh, finer and brighter than the weathered top
     const albedo = mix(float(1.0), float(1.18), smoothstep(0.3, 0.9, float(1).sub(abs(ng.y))));
     return {
-      nSnow, albedo, tint: v3(SLAB_TINT), cover: float(1), crust: float(0.45), ice: NO_ICE, view,
+      nSnow, albedo, tint: grazeTint(v3(LAKE_TINT), nSnow, view), cover: float(1), crust: float(0.45), ice: NO_ICE, view,
       vis: clamp(float(0.85).add(ng.y.mul(0.15)), 0.7, 1.0).add(smoothstep(0.3, 0.9, float(1).sub(abs(ng.y))).mul(0.6)), lamp: float(0), lampDir: vec3(0, 1, 0),
       facetA: nSnow, facetB: nSnow, glintA: float(0), glintB: float(0), dark: float(0), darkColour: float(0.2),
     };

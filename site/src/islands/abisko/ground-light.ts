@@ -45,11 +45,19 @@ export const lumOf = (v: number[]) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v
 const pre = (c: THREE.Color) => beforeTone([c.r, c.g, c.b]);
 export const hueOf = (v: number[]) => vec3(v[0] / lumOf(v), v[1] / lumOf(v), v[2] / lumOf(v));
 
-// open snow: the cover's middle distance (sRGB 30, 94, 64, measured at 1:1 on 3200.webp, either side of the
-// pine and behind it), not the lamp-lit snow at his feet (env.ts PALETTE.snow, 51, 101, 94), which is bluer
+// open snow: the cover's snow near the pine, round its foot and either side of the lamp's pool (sRGB 59, 102, 104,
+// measured at 1:1 on 3200.webp): pale blue-white with the aurora's green cast. Round A took the middle distance
+// behind the pine (30, 94, 64) as the open snow, and from the orbit the whole land read as a green lawn: that band is
+// what snow far off and seen at grazing does (FAR below), not what the snow is
 const lin8 = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-const OPEN = beforeTone([30, 94, 64].map(lin8));
+const OPEN = beforeTone([59, 102, 104].map(lin8));
 const SNOW = hueOf(OPEN);
+/** the cover's band of snow behind the pine, 20 to 60 m off and seen at a few degrees: the aurora's green, which
+ *  snow takes as it is seen toward grazing (its forward scatter is mostly the low curtain's light) */
+const FAR_PRE = beforeTone([31, 95, 63].map(lin8));
+/** what turns the open snow's colour into the far band's, channel by channel at the same luminance: the surface
+ *  takes it toward grazing (ground.ts), so the direct light and the sky's alike go green there */
+export const GRAZE_FILTER = OPEN.map((v, i) => (FAR_PRE[i] / lumOf(FAR_PRE)) / (v / lumOf(OPEN)));
 const BRIGHT = hueOf(pre(PALETTE.snowBright));
 const SHADE = hueOf(pre(PALETTE.snowShade));
 /** open, level snow under the reference key */
@@ -59,7 +67,7 @@ const SNOW_LUM = lumOf(OPEN);
  * key's colour as it stands this minute (1 wholly the photograph's). The aurora's light is itself fitted to the
  * photograph's snow, so the two agree at an ordinary minute; the key's share is what lets a storm's pink show.
  */
-const KEEP = 0.6;
+const KEEP = 0.8;
 /**
  * Starlight: what the ground keeps when the record is quiet, in the photograph's sky's hue, as a share of the
  * open snow's level under the reference key. The key's own share is cut by as much, so the two sum to the
@@ -133,8 +141,10 @@ export interface SnowLook {
 }
 
 export const LOOKS: Record<'a' | 'b', SnowLook> = {
-  // wind-packed: a firm terminator, the photograph's green shade, a sheen on the crust, few hard glints
-  a: { soft: 0.56, model: 2.6, wrap: 0.12, power: 1.3, shade: mix(SHADE, ZENITH, 0.5), shadeAt: [0.5, 1.0], sheen: 0.6, sheenPower: 22, glint: 5.5, glintCos: 0.9978 },
+  // wind-packed: the photograph's green shade, a sheen on the crust, few hard glints; the terminator wraps a
+  // little (round A's 0.12 left the sastrugi's lee faces near black, dark dashes that read as stones from the orbit;
+  // the cover's drift shadows are soft and only a little darker than the open snow, 46, 98, 87 against 59, 102, 104)
+  a: { soft: 0.62, model: 2.6, wrap: 0.35, power: 1.3, shade: mix(SHADE, ZENITH, 0.5), shadeAt: [0.5, 1.0], sheen: 0.6, sheenPower: 22, glint: 5.5, glintCos: 0.9978 },
   // powder: the light wraps well round, the shade goes blue and reaches up every flank turned from the light, no
   // sheen, many small glints
   b: { soft: 0.68, model: 1.7, wrap: 0.7, power: 0.85, shade: hueOf([0.38, 0.98, 1.45]), shadeAt: [0.74, 1.0], sheen: 0.0, sheenPower: 8, glint: 1.5, glintCos: 0.9915 },
@@ -176,13 +186,17 @@ export class TopLight extends THREE.LightingModel {
     const level = soft.mul(look.soft).add(hard.mul(1 - look.soft)).mul(1 - STAR_SHARE).mul(s.vis).toVar();
     const rel = level.div(max(E0, 1e-3)).mul(1 / (1 - STAR_SHARE));
     // (the snow of his cover is matt: a lit crest is brighter, never whiter or bluer; the white-blue is the lamp's)
-    const tint = mix(look.shade, SNOW, smoothstep(look.shadeAt[0], look.shadeAt[1], rel));
+    // (the cover's snow runs from green in its shade to blue-white at its brightest, the lenses and the drift's lit
+    // crest at 138, 176, 221: a flank or a crust lit over the level snow goes toward that white, one turned away
+    // toward the shade's green; the surface's tint turns all of it greener toward grazing, as the band behind the pine)
+    const lit = mix(look.shade, SNOW, smoothstep(look.shadeAt[0], look.shadeAt[1], rel));
+    const tint = mix(lit, BRIGHT, smoothstep(1.05, 1.6, rel).mul(0.55).add(s.crust.mul(0.7)).min(0.85));
     const snowHue = mix(keyHue, tint, KEEP).toVar();
     // snow scatters forward: seen low toward the light it is brighter and paler, a broad lobe about the mirror
     // direction that grows toward grazing (the far snow from the orbit; never a highlight)
     const nv = clamp(dot(s.nSnow, s.view), 0, 1);
     const fwd = pow(clamp(dot(L.negate().reflect(s.nSnow), s.view), 0, 1), 3).mul(pow(nv.oneMinus(), 2)).mul(FWD).mul(s.vis);
-    const snow = snowHue.mul(s.albedo).mul(s.tint).mul(level.mul(SNOW_LUM)).add(mix(snowHue, ZENITH, 0.35).mul(fwd.mul(E0).mul(SNOW_LUM)));
+    const snow = snowHue.mul(s.albedo).mul(s.tint).mul(level.mul(SNOW_LUM)).add(snowHue.mul(fwd.mul(E0).mul(SNOW_LUM)));
     const dark = snowHue.mul(s.darkColour).mul(level.mul(SNOW_LUM));
     this.key = E0;
     this.hue = snowHue;
