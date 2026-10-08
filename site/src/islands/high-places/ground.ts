@@ -201,8 +201,10 @@ export async function createGround(cut: Cut, env: Env) {
   const grit = env.n(p.xz.mul(3.1)).b;
   const yard = mix(srgb(0x8f8a7c), srgb(0xb3ac9c), grit).mul(mix(0.85, 1.0, patch));
   const bed = mix(srgb(0x9aa58f), srgb(0x55604f), smoothstep(0.0, 0.25, wet)); // pale silt, darker with depth
-  const soil = mix(grass, floor, smoothstep(0.02, 0.12, can));
   const steep = smoothstep(0.8, 0.62, normalWorld.y);
+  // (on steep or rocky ground the trees stand in scree and the rock's own skin, not in a ring of meadow: a lime ring
+  // round every tree on the cliffs showed at 1:1 from the tripod)
+  const soil = mix(mix(grass, stone.mul(0.72), max(smoothstep(0.25, 0.7, rock), steep)), floor, smoothstep(0.02, 0.12, can));
   const lot = mix(mix(soil, stone, max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can))))), yard, smoothstep(0.2, 0.5, paved));
   const land = mix(lot, road, smoothstep(0.72, 0.92, paved));
   const under = smoothstep(0.0, 0.006, wet);
@@ -334,7 +336,7 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
     depthIn = mix(float(0.66), float(1.0), smoothstep(0.35, 0.9, cn.y));
     // each crown its own leaf colour, by kind, by its seed (the same seed the standing tree has, so a crown keeps
     // its colour through the fold) and by height (light.ts, leafNode); a leaf's grain over it
-    albedo = leafNode(ck.r, ck.g, p.y).mul(mix(0.92, 1.06, leafN.b));
+    albedo = leafNode(ck.r, ck.g, p.y, gn.y).mul(mix(0.92, 1.06, leafN.b));
     // how far under the stand's top this point of the crowns lies (the crowns' sheet against the hull)
     below = max(hullM.mul(1.05).sub(ck.b.mul(64.0)), 0.0);
   } else {
@@ -345,7 +347,7 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
     const slope = groundSlope.add(vec2(leafN.r.sub(0.5), leafN.g.sub(0.5)).mul(0.5));
     n = mix(vec3(slope.x, 1, slope.y).normalize(), vec3(0, 1, 0), 0.3).normalize();
     depthIn = mix(float(0.7), float(1.0), cell.b);
-    albedo = leafNode(kind, cell.a, p.y).mul(mix(0.92, 1.06, leafN.b));
+    albedo = leafNode(kind, cell.a, p.y, gn.y).mul(mix(0.92, 1.06, leafN.b));
     below = mix(float(0.0), float(5.0), cell.g);
   }
   const mat = new THREE.MeshBasicNodeMaterial();

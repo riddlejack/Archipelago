@@ -205,12 +205,18 @@ const FLUSH = { beech: [380, 720], larch: [520, 880], jitter: 120 } as const;
 const fr = (v: number) => v - Math.floor(v);
 const sstep = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** Of the conifers, the share that are larch: a tenth on gentle ground, rising to nearly half on the steep rocky
+ *  slopes (larch is the pioneer of steep limestone; the pointed trees lit yellow on the rock behind the church in
+ *  the stack and in -003 are larch). `up`: the ground's facing, its y. Drawn, as the kinds are: nobody surveyed it. */
+const larchShare = (up: number) => 0.1 + 0.36 * sstep(0.8, 0.55, up);
+
 /** A crown's leaf colour (linear albedo) from its kind, its seed (0..1, the survey's per-crown seed as the canopy's
- *  sheet carries it) and its height above the lake. The same rule as `leafNode`, for the cards and the near field. */
-export function leafOf(conifer: boolean, seed: number, y: number): [number, number, number] {
+ *  sheet carries it), its height above the lake and the facing of the ground it stands on (its y). The same rule as
+ *  `leafNode`, for the cards and the near field. */
+export function leafOf(conifer: boolean, seed: number, y: number, up = 1): [number, number, number] {
   const L = LEAF;
   const out = [0, 0, 0];
-  const larch = conifer && fr(seed * 2.03 + 0.41) < 0.12;
+  const larch = conifer && fr(seed * 2.03 + 0.41) < larchShare(up);
   const j = (seed - 0.5) * FLUSH.jitter;
   for (let c = 0; c < 3; c++) {
     const beech = L.bare[c] + (L.beech[c] - L.bare[c]) * (1 - sstep(FLUSH.beech[0], FLUSH.beech[1], y + j));
@@ -224,13 +230,14 @@ export function leafOf(conifer: boolean, seed: number, y: number): [number, numb
   return [out[0] * v * Math.exp(dr), out[1] * v, out[2] * v * Math.exp(db)];
 }
 
-/** `leafOf` as nodes: `beech` 0..1 (the canopy sheet's kind), `seed` 0..1, `y` metres above the lake. */
-export function leafNode(beech: any, seed: any, y: any) {
+/** `leafOf` as nodes: `beech` 0..1 (the canopy sheet's kind), `seed` 0..1, `y` metres above the lake, `up` the
+ *  ground's facing, its y. */
+export function leafNode(beech: any, seed: any, y: any, up: any = float(1)) {
   const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
   const j = seed.sub(0.5).mul(FLUSH.jitter);
   const bee = mix(v3(LEAF.bare), v3(LEAF.beech), smoothstep(FLUSH.beech[0], FLUSH.beech[1], y.add(j)).oneMinus());
   const lar = mix(v3(LEAF.bare), v3(LEAF.larch), smoothstep(FLUSH.larch[0], FLUSH.larch[1], y.add(j)).oneMinus());
-  const isLarch = step(fract(seed.mul(2.03).add(0.41)), 0.12);
+  const isLarch = step(fract(seed.mul(2.03).add(0.41)), smoothstep(0.55, 0.8, up).oneMinus().mul(0.36).add(0.1));
   const base = mix(mix(v3(LEAF.spruce), lar, isLarch), bee, beech);
   const dv = fract(seed.mul(5.31).add(0.17)).mul(2).sub(1).mul(SPREAD[0]);
   const dr = fract(seed.mul(3.17).add(0.61)).mul(2).sub(1).mul(SPREAD[1]);

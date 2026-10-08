@@ -379,13 +379,14 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
       dims[k * 4 + 2] = (conifer ? 0 : 4) + Math.floor(s3 * 4) + (s > 0.5 ? 8 : 0); // which drawn tree; +8: mirrored
       dims[k * 4 + 3] = dawnTop;
       // its leaf colour (by kind, seed and the height of its crown), and how far it stands above its neighbours
-      const [r, g, b] = leafOf(conifer, seed, gy + 0.6 * hgt);
+      const gx = (cut.heightAt(x + 3, z) - cut.heightAt(x - 3, z)) / 6, gz = (cut.heightAt(x, z + 3) - cut.heightAt(x, z - 3)) / 6;
+      const [r, g, b] = leafOf(conifer, seed, gy + 0.6 * hgt, 1 / Math.hypot(gx, 1, gz));
       let ring = 0;
       for (let a = 0; a < 8; a++) ring += canopyAt(x + 5 * Math.cos(a * 0.7854), z + 5 * Math.sin(a * 0.7854));
       leaf[k * 4] = r; leaf[k * 4 + 1] = g; leaf[k * 4 + 2] = b; leaf[k * 4 + 3] = Math.max(-8, Math.min(12, hgt - ring / 8));
       // the ground's rise per metre under it, and the stand's spacing (a crown's breadth)
-      gnd[k * 4] = (cut.heightAt(x + 3, z) - cut.heightAt(x - 3, z)) / 6;
-      gnd[k * 4 + 1] = (cut.heightAt(x, z + 3) - cut.heightAt(x, z - 3)) / 6;
+      gnd[k * 4] = gx;
+      gnd[k * 4 + 1] = gz;
       gnd[k * 4 + 2] = Math.min(10, Math.max(4, 2 * rad));
     });
     geo.setAttribute('foot', new THREE.InstancedBufferAttribute(foot, 4));
