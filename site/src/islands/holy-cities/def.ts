@@ -8,10 +8,16 @@
 // axis at the façade and the dome, as a visitor walking up Via della Conciliazione has it. World x = metres north
 // of the axis, world z = metres east along it, both from the slab's centre (SLAB, in frame.ts's site coordinates).
 //
-// THE HOUR (the address's ?hour=). Jack rules on it; evening is the director's default for night one.
+// THE HOUR (the address's ?hour=). The default is Palm Sunday at 10:15 (round two's plan, approved October 8).
+//   palm      13 April 2025, 10:15 CEST (08:15 UTC), the procession going up the axis to the altar: the real sun
+//             (117.5 degrees, 39.5 up) behind the record's 7/8 mid and high deck (altocumulus and altostratus with
+//             cirrostratus over them, nothing below 1,500 m, 15 to 20 km visibility, brief sun: the references file
+//             docs/references/2026-10-08-palm-sunday-2025-and-vatican-data.md). So the drawn sky carries most of the
+//             light and a soft key from the sun's bearing gives the stone its direction and soft shadows (PALM, below)
 //   evening   the afterglow as a weak key from the west-north-west, a deep blue fill, the openings lit from within
+//             (night one's default)
 //   morning   Palm Sunday, 13 April 2025, 09:30: the real sun's bearing, under the day's full overcast (ERA5 has 99
-//             to 100 percent cloud; the room's _palms-wind.json), so a soft key and a high fill
+//             to 100 percent cloud; the room's _palms-wind.json), so a soft key and a high fill (night one's day)
 //   noon      14 April 2025, 12:12, the minute of Jack's photograph of the square from the dome, with a clear sun:
 //             for checking the model against that frame, not a look
 // Also ?only=dome,square,... (which modules are built), ?look=clay (plain stand-in tones in place of the materials)
@@ -113,12 +119,32 @@ function firstView(aspect: number): { distance: number; y: number } {
   return { distance: far, y };
 }
 
-export type Hour = 'evening' | 'morning' | 'noon';
+export type Hour = 'palm' | 'evening' | 'morning' | 'noon';
 export const HOURS: Record<Hour, { utc: string }> = {
+  palm: { utc: '2025-04-13T08:15:00Z' },
   evening: { utc: '2025-04-13T17:44:22Z' },
   morning: { utc: '2025-04-13T07:30:00Z' },
   noon: { utc: '2025-04-14T10:12:08Z' },
 };
+
+/** The palm hour's light, sky and air (THE HOUR, at the head of this file). Values from Jack's frames, sampled in
+ *  their sRGB (each box x, y, w, h in pixels of the 2200 px rendition, a mean in linear light):
+ *    the sky   DSC_7086 (-009, 11:51, looking north across the square at the north hemicycle): the top edge
+ *              40-2160 x 10-70, 239,248,255; just over the colonnade 1300,200,200,40, 235,245,253. DSC_6834 (-001,
+ *              09:12, looking west-north-west at the façade): the top right corner 2140,4,56,56, 229,242,255. Both are
+ *              clipped in blue: a bright, cool, nearly white deck, a little darker and bluer away from the sun (west
+ *              north-west) than across it (north). Nothing in his frames is a cream sky toward the basilica; the
+ *              sun's side (east-south-east, over the Tiber) is the bright one at this hour.
+ *    the stone DSC_6834's clean shafts of the lower order 695,300,50,300 and 955,300,45,300: 193,189,186 and
+ *              200,197,193 (the façade faces the sun's side, 29 degrees off it). The exposure is set so that the
+ *              same shafts come out at that value and hue from 110 m (materials.ts holds the stone's albedo).
+ *  The key is the sun dimmed by the deck (a disc seen through altostratus: soft shadows, its direction kept), and the
+ *  drawn sky is most of the light: its glow round the sun is the deck's bright side. Estimated, the split between
+ *  them: about a quarter of the light on level stone comes straight from the sun. */
+const PALM = {
+  sun: { color: 0xfff4e6, intensity: 1.5 },
+  light: { exposure: 1, tone: 'neutral', sky: { zenith: 0xf3f5f6, horizon: 0xc4cad0, ground: 0x8e8a83, intensity: 1, glow: 1.1 } },
+} as const;
 
 /** Plain stand-in tones (?look=clay), for looking at the geometry without the materials. */
 const CLAY: Record<MaterialId, { color: number; roughness: number; metalness?: number }> = {
@@ -182,7 +208,7 @@ export interface HolyCitiesStats {
 }
 
 /** The hour an address asks for. */
-export const hourOf = (search = ''): Hour => (['evening', 'morning', 'noon'] as const).find((h) => h === new URLSearchParams(search).get('hour')) ?? 'evening';
+export const hourOf = (search = ''): Hour => (['palm', 'evening', 'morning', 'noon'] as const).find((h) => h === new URLSearchParams(search).get('hour')) ?? 'palm';
 
 /** The island's definition for an address's query (see the head of this file). */
 export function holyCities(search = ''): IslandDef {
@@ -235,18 +261,21 @@ export function holyCities(search = ''): IslandDef {
   const first = firstView(typeof window === 'undefined' ? 5 / 3 : window.innerWidth / Math.max(1, window.innerHeight));
 
   const light: IslandDef['light'] =
-    hour === 'evening'
-      ? { exposure: 1.2, fill: { sky: 0x36436c, ground: 0x241c16, intensity: 1.3 } }
-      : hour === 'morning'
-        ? { exposure: 1, fill: { sky: 0xdfe6ee, ground: 0x8d8780, intensity: 1.5 } }
-        : { exposure: 1 };
+    hour === 'palm'
+      ? { ...PALM.light, sky: { ...PALM.light.sky } }
+      : hour === 'evening'
+        ? { exposure: 1.2, fill: { sky: 0x36436c, ground: 0x241c16, intensity: 1.3 } }
+        : hour === 'morning'
+          ? { exposure: 1, fill: { sky: 0xdfe6ee, ground: 0x8d8780, intensity: 1.5 } }
+          : { exposure: 1 };
 
   return {
     id: 'holy-cities',
     extent: { size: [WIDTH, DEPTH], min: 0, max: 8, lat: ORIGIN.lat, lon: ORIGIN.lon, upBearingDeg: UP_BEARING },
     datum: 0,
-    // noon is the real sun; the other two hours drive the key themselves in build()
+    // noon and palm are the real sun (palm's dimmed by the deck); the other two hours drive the key in build()
     ...(hour === 'noon' ? { sun: { utc: HOURS.noon.utc } } : {}),
+    ...(hour === 'palm' ? { sun: { utc: HOURS.palm.utc, ...PALM.sun } } : {}),
     light,
     // the first view fills the window with the whole island and the orbit keeps to the distances at which the masses
     // hold (the dome alone is modelled to be seen close); the far plane is long so that a check can look straight
@@ -316,7 +345,16 @@ export function holyCities(search = ''): IslandDef {
         windTime.value = t;
       });
       // the fronds in the wind of the hour, and `gust(worldPoint)` beside the numbers (fronds.ts)
-      if (q.get('fronds') !== '0') Object.assign(stats, addFronds(ctx, hour, HOURS[hour].utc));
+      if (q.get('fronds') !== '0') Object.assign(stats, addFronds(ctx, hour === 'palm' ? 'morning' : hour, HOURS[hour].utc));
+      // for the light's checks: set the exposure, the key and the sky's share at once (island.mjs eval:)
+      Object.assign(stats, {
+        tune: (o: { exposure?: number; sun?: number; env?: number }) => {
+          if (o.exposure !== undefined) ctx.exposure = o.exposure;
+          if (o.sun !== undefined) ctx.sun.intensity = o.sun;
+          if (o.env !== undefined) (ctx.scene as unknown as { environmentIntensity: number }).environmentIntensity = o.env;
+          ctx.requestFrame();
+        },
+      });
 
       if (hour === 'evening') {
         // the afterglow stands in for the key: low in the west-north-west, where the sun went down

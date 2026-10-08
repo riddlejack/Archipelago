@@ -49,7 +49,7 @@ import { OVAL } from './published';
 import type { MaterialId } from './types';
 import { FRONT, gustsHere, windClicks, windTime } from './wind';
 
-export type Hour = 'evening' | 'morning' | 'noon';
+export type Hour = 'palm' | 'evening' | 'morning' | 'noon';
 
 /** Site coordinates in the engine's world for this island's slab (def.ts siteToWorld): x = -south, z = along less the slab's middle. */
 const WORLD_Z0 = -(SLAB.a0 + SLAB.a1) / 2;
