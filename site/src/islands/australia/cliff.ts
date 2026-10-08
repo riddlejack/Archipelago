@@ -34,9 +34,9 @@ import { cliffMaterial, loadTextures } from './cliff/material';
 export { stripBounce } from './cliff/bounce';
 
 /** The beach's light thrown back, scaled to his pixels at his vantage (the log: material.ts's calibration). */
-const BOUNCE = 2.5;
+const BOUNCE = 3.2;
 /** The sky's light on the face (the material's ao), scaled with BOUNCE to his pixels. */
-const SKY = 0.5;
+const SKY = 0.7;
 
 const metaOf = (cut: 'lookout' | 'near'): FaceMeta => (cut === 'near' ? metaNear : metaLookout) as unknown as FaceMeta;
 
@@ -225,15 +225,22 @@ function plants(ctx: IslandContext, walls: Wall[]): void {
           count++;
         }
       }
-      // the ledges in his frame that carry green
+      // the ledges in his frame that carry green: on the top of each ledge (where the face below stands out
+      // from the face above), not on the bare wall
+      const out = (y: number): number => {
+        const q = pointAt(w, s, y).p;
+        return (q[0] - field(w, s, FIELD.x)) * nx + (q[2] - field(w, s, FIELD.z)) * nz;
+      };
       for (const m of marks) {
         if (Math.abs(s - m.s) > m.half) continue;
-        for (let y = m.y0; y < m.y1; y += 1.6 + rand() * 2.2) {
-          if (rand() < 0.45) continue;
-          const q = pointAt(w, s, y);
+        for (let y = m.y0; y < m.y1; y += 0.25) {
+          const step = out(y - 0.3) - out(y + 0.3);
+          if (step < 0.18 || rand() < 0.5) continue;
+          const q = pointAt(w, s, y - 0.1);
           if (!q.inside || !inSlab(q.p, 1.5)) continue;
-          plant(ctx, [q.p[0] + nx * 0.35, q.p[1], q.p[2] + nz * 0.35], 0.5 + 0.8 * rand(), rand() < 0.5 ? 'dark' : 'shrub');
+          plant(ctx, [q.p[0] - nx * 0.1, q.p[1], q.p[2] - nz * 0.1], 0.4 + 0.6 * rand(), rand() < 0.5 ? 'dark' : 'mat');
           count++;
+          y += 1.5;
         }
       }
     }

@@ -446,8 +446,12 @@ def design(cut, w, survey, cam, log):
             on = smoothstep(b0 - 0.15, b0 + 0.1, yb_reg) * (1 - smoothstep(b1 - 0.1, b1 + 0.15, yb_reg))
             along = smoothstep(-0.1, 0.5, vnoise(s[i], 21 + 30 * ((seed * 0.37) % 1), seed))
             o += amp * on * along * smoothstep(0.5, 3.0, rel)
-        # the alcove over the slump: back under the overhang, its roof at the change
+        # the alcove over the slump: back under the overhang, its roof at the change. The bake's wall stands where
+        # the bare-earth survey interpolated it between the clifftop and the slump, in front of the alcove's back, so
+        # the face over the alcove is brought forward (the overhang his cover shows) to make room for it under the
+        # roof; its brink stays on his traced line (cast again onto this face)
         if slump[i] > 0.01:
+            o += 3.0 * slump[i] * smoothstep(yg - 3.0, yg + 0.3, R)
             roof = yg - 0.6
             floor_ = 8.5
             depth = 3.5 * slump[i]

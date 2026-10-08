@@ -49,7 +49,7 @@ export function readWalls(meta: FaceMeta, buf: ArrayBuffer): Wall[] {
     const marks: Wall['marks'] = [];
     for (const f of meta.features) {
       if (f.wall !== w.name) continue;
-      const kind = /seep/.test(f.name) ? 'seep' : /flowstone/.test(f.name) ? 'flow' : /green on face|green ledges/.test(f.name) ? 'green' : /^alcove/.test(f.name) ? 'alcove' : null;
+      const kind = /flowstone/.test(f.name) ? 'flow' : /seep/.test(f.name) ? 'seep' : /green on face|green ledges/.test(f.name) ? 'green' : /^alcove/.test(f.name) ? 'alcove' : null;
       if (kind) marks.push({ kind, s: f.s, half: f.half, y0: f.y0, y1: f.y1 });
     }
     return {
@@ -333,7 +333,10 @@ function grid(c: Chunk, level: number): Grid {
     for (let j = 0; j < nr; j++) {
       const y = Math.min(hi, Math.max(lo, c.y0 + j * dy));
       const talus = talusAt(w, s, y);
-      const o = offsetAt(w, s, y) + relief(R, s, y, dy, talus);
+      // where the sheet runs out or in fast with height (an overhang's roof, a ledge's top) the relief, which moves
+      // points along the level normal, would fold it: it fades there
+      const lean = Math.abs(offsetAt(w, s, y + 0.3) - offsetAt(w, s, y - 0.3)) / 0.6;
+      const o = offsetAt(w, s, y) + relief(R, s, y, dy, talus) / (1 + 2.5 * lean * lean);
       const k = (j * nc + i) * 3;
       pos[k] = x0 + nx * o;
       pos[k + 1] = y;
