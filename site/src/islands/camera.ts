@@ -381,6 +381,16 @@ export class CameraRig {
   private nearFor(d: number): number {
     return Math.min(this.nearCeil, Math.max(NEAR_MIN, d * NEAR_SHARE));
   }
+  /** The near plane off the orbit (a flight, a free vantage): half the camera's height over the surface under it,
+   *  never above the island's own near, so a vantage at eye level keeps the ground at its feet whatever the
+   *  island's near is (an island may then give a large near for its orbit's depth precision). */
+  private nearAt(p: Vector3): number {
+    const a = this.o.area;
+    if (!this.ground || !a) return this.nearCeil;
+    const x = Math.min(a.hw, Math.max(-a.hw, p.x));
+    const z = Math.min(a.hd, Math.max(-a.hd, p.z));
+    return Math.min(this.nearCeil, Math.max(NEAR_MIN, 0.5 * (p.y - this.ground(x, z))));
+  }
 
   /** Metres the camera keeps from the ground and the colliders at a distance from the centre. */
   private clearanceFor(d: number): number {
@@ -396,11 +406,11 @@ export class CameraRig {
     if (this.path) {
       fov = this.flown.fov;
       shift = this.flown.shift;
-      near = this.nearCeil;
+      near = this.nearAt(this.flown.position);
     } else if (this.free) {
       fov = this.free.fov;
       shift = 0;
-      near = this.nearCeil;
+      near = this.nearAt(this.free.position);
     } else {
       fov = this.orbitFov();
       shift = this.orbitShift(fov);
