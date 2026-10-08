@@ -105,13 +105,15 @@ const PATH_PX = 220;
  *  either side of it (SIDE of its depth, APART radii out: the furrow's own first crest), which is the cross-section
  *  the furrow would have opened into; and every RING px of path a small stone's dent, which opens into rings at
  *  once (a stone reads as water in its first frame). A path is laid when there are LONG radii of it, or after
- *  WAIT ms (three strokes a time: the simulation takes four a step). */
-const WAKE_LAID = { fine: 0.62, centre: 0.5, side: 0.3, apart: 1.9, long: 2.6, wait: 50, ring: 90, ringRadius: 0.62, ringDepth: 2.4 };
+ *  WAIT ms (three strokes a time: the simulation takes four a step). (CENTRE 0.5, SIDE 0.3 and a ring's depth 2.4
+ *  first, with the look-up's limit at 50 and 200: the furrow still shone as a line for its first third of a
+ *  second, and by a second and a half the water was a braid. As they are, the rings are what is seen.) */
+const WAKE_LAID = { fine: 0.62, centre: 0.34, side: 0.22, apart: 1.9, long: 2.6, wait: 50, ring: 90, ringRadius: 0.62, ringDepth: 3 };
 /** The look-up never moves further than this, image px across and rows up or down (a soft limit: the water's own
  *  rings, which move it by a fraction of these, are as they were; the fresh furrow's walls, which moved it by
  *  several times as much, are held to what a steep ripple gives back). */
-const LIMIT_U = 50;
-const LIMIT_V = 200;
+const LIMIT_U = 40;
+const LIMIT_V = 140;
 
 // --- the numbers a visit may try others of (the photograph's water's debug switches, read once, by a mount) ---------
 export interface OneTune {
