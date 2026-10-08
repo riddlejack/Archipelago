@@ -253,7 +253,8 @@
 //   Address: ?webgl (WebGL2 backend), ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b (two drift presets, see
 //   camera.ts), ?aa=msaa|fxaa|none (default msaa), ?water=off (the island without its sea),
 //   ?walls=off (the sea without its cut walls), ?walls=bands (the bands option on any sea, for the check: 0.8 m
-//   of ice over dark water under a flat top).
+//   of ice over dark water under a flat top), ?mesh=full (the layered ground's mesh with two triangles at every
+//   sample, for measuring against the one it draws: longer steps over flat ground, slab.ts, groundIndex).
 
 import type {
   Color,

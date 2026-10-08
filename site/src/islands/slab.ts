@@ -10,9 +10,134 @@ export const ORDER = { ground: 0, water: 100, afterWater: 200 } as const;
 /** Objects on this layer are drawn into the shadow map and nowhere else. */
 export const SHADOW_LAYER = 1;
 
+/** Cells along the side of a block of the ground: the longest step its mesh takes. */
+const BLOCK = 8;
+
+/**
+ * The ground's triangles where its material shades from a texture (ground.ts) and the mesh only has to be the
+ * ground's shape: every sample where the ground turns, and a step of 2, 4 or 8 samples where that draws the
+ * same ground. Why: a triangle a pixel or two across is shaded once for every triangle that touches a pixel
+ * (and under 4x MSAA every one of them does), so a 0.5 m mesh seen from the orbit ran the ground's whole
+ * material three times a pixel. Australia's near cut is 1.58 M triangles at every sample and about 0.4 M here;
+ * the default view's frame went from 11.3 to 8 ms.
+ *   - The slab is cut into blocks of BLOCK cells. A block takes the longest step at which every cell of that
+ *     size is flat: all the samples it passes over lie within a fiftieth of a sample's spacing of the plane
+ *     through its corners (1 cm on a 0.5 m ground), so does its own twist, and none of its edges climbs more
+ *     than 0.6 (31 degrees: the ground's material takes a wall's lean from the triangle itself from 45, so a
+ *     wall keeps the triangles it had).
+ *   - Blocks on the slab's border keep every sample: the cut faces share each of their top vertices.
+ *   - Where a block meets one with a shorter step, its cells along that side are fans from their middle
+ *     sample to every vertex the neighbour has on the shared edge: no T-junction, so no pinhole.
+ * A cell is split as before, along the diagonal whose ends are nearer in height. ?mesh=full draws every sample
+ * (for measuring against this).
+ */
+function groundIndex(hf: Heightfield): Uint32Array {
+  const { nx, nz, width, depth, y } = hf;
+  const cx = nx - 1;
+  const cz = nz - 1;
+  const dx = width / cx;
+  const dz = depth / cz;
+  const idx = new Uint32Array(cx * cz * 6);
+  let o = 0;
+  const quad = (a: number, b: number, c: number, d: number): void => {
+    if (Math.abs(y[a] - y[d]) <= Math.abs(y[b] - y[c])) {
+      idx[o++] = a; idx[o++] = c; idx[o++] = d;
+      idx[o++] = a; idx[o++] = d; idx[o++] = b;
+    } else {
+      idx[o++] = a; idx[o++] = c; idx[o++] = b;
+      idx[o++] = b; idx[o++] = c; idx[o++] = d;
+    }
+  };
+  const full = typeof location !== 'undefined' && new URLSearchParams(location.search).get('mesh') === 'full';
+  const bx = Math.ceil(cx / BLOCK);
+  const bz = Math.ceil(cz / BLOCK);
+  const tol = 0.02 * Math.min(dx, dz);
+  /** Whether the cell of side s at (i, j) is flat (above). */
+  const flat = (i: number, j: number, s: number): boolean => {
+    const a = y[j * nx + i];
+    const b = y[j * nx + i + s];
+    const c = y[(j + s) * nx + i];
+    const d = y[(j + s) * nx + i + s];
+    if (Math.abs(a + d - b - c) > tol * 4) return false;
+    if (Math.max(Math.abs(a - b), Math.abs(c - d)) > 0.6 * s * dx || Math.max(Math.abs(a - c), Math.abs(b - d)) > 0.6 * s * dz) return false;
+    for (let v = 0; v <= s; v++) {
+      const fv = v / s;
+      const p = a + (c - a) * fv;
+      const q = b + (d - b) * fv;
+      for (let u = 0; u <= s; u++) {
+        if (Math.abs(y[(j + v) * nx + i + u] - (p + ((q - p) * u) / s)) > tol) return false;
+      }
+    }
+    return true;
+  };
+  const step = new Uint8Array(bx * bz).fill(1);
+  if (!full) {
+    for (let q = 1; q < bz - 1; q++) {
+      for (let p = 1; p < bx - 1; p++) {
+        for (let s = BLOCK; s > 1; s >>= 1) {
+          let ok = true;
+          for (let v = 0; v < BLOCK && ok; v += s) for (let u = 0; u < BLOCK && ok; u += s) ok = flat(p * BLOCK + u, q * BLOCK + v, s);
+          if (ok) {
+            step[q * bx + p] = s;
+            break;
+          }
+        }
+      }
+    }
+  }
+  const ring: number[] = [];
+  for (let q = 0; q < bz; q++) {
+    for (let p = 0; p < bx; p++) {
+      const i0 = p * BLOCK;
+      const j0 = q * BLOCK;
+      const s = step[q * bx + p];
+      if (s === 1) {
+        const i1 = Math.min(cx, i0 + BLOCK);
+        const j1 = Math.min(cz, j0 + BLOCK);
+        for (let j = j0; j < j1; j++) {
+          for (let i = i0; i < i1; i++) quad(j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1);
+        }
+        continue;
+      }
+      // (a block with a step is never on the border, so it has all four neighbours)
+      const west = Math.min(s, step[q * bx + p - 1]);
+      const east = Math.min(s, step[q * bx + p + 1]);
+      const north = Math.min(s, step[(q - 1) * bx + p]);
+      const south = Math.min(s, step[(q + 1) * bx + p]);
+      for (let v = 0; v < BLOCK; v += s) {
+        for (let u = 0; u < BLOCK; u += s) {
+          const i = i0 + u;
+          const j = j0 + v;
+          const eW = u === 0 ? west : s;
+          const eE = u + s === BLOCK ? east : s;
+          const eN = v === 0 ? north : s;
+          const eS = v + s === BLOCK ? south : s;
+          if (eW === s && eE === s && eN === s && eS === s) {
+            quad(j * nx + i, j * nx + i + s, (j + s) * nx + i, (j + s) * nx + i + s);
+            continue;
+          }
+          // round the cell the way its two triangles go: down the west edge, along the south, up the east, back along the north
+          ring.length = 0;
+          for (let t = 0; t < s; t += eW) ring.push((j + t) * nx + i);
+          for (let t = 0; t < s; t += eS) ring.push((j + s) * nx + i + t);
+          for (let t = 0; t < s; t += eE) ring.push((j + s - t) * nx + i + s);
+          for (let t = 0; t < s; t += eN) ring.push(j * nx + i + s - t);
+          const middle = (j + s / 2) * nx + i + s / 2;
+          for (let k = 0; k < ring.length; k++) {
+            idx[o++] = middle; idx[o++] = ring[k]; idx[o++] = ring[(k + 1) % ring.length];
+          }
+        }
+      }
+    }
+  }
+  return idx.slice(0, o);
+}
+
 /**
  * The ground: positions, and with `shaded` smooth normals from central differences and uv (0..1 across x and
- * along z). The ground material of ground.ts reads its normals from a texture and needs positions only.
+ * along z), a vertex and two triangles at every sample. The ground material of ground.ts reads its normals
+ * from a texture and needs positions only: its mesh (`shaded` false) takes longer steps over flat ground
+ * (groundIndex, above).
  */
 export function groundGeometry(hf: Heightfield, shaded = true): BufferGeometry {
   const { nx, nz, width, depth, y } = hf;
@@ -35,22 +160,27 @@ export function groundGeometry(hf: Heightfield, shaded = true): BufferGeometry {
   }
   // two triangles a cell, split along the diagonal whose ends are nearer in height, so a ridge or a cliff
   // running either way keeps a straight edge instead of a saw
-  const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
-  let o = 0;
-  for (let j = 0; j < nz - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i;
-      const b = a + 1;
-      const c = a + nx;
-      const d = c + 1;
-      if (Math.abs(y[a] - y[d]) <= Math.abs(y[b] - y[c])) {
-        idx[o++] = a; idx[o++] = c; idx[o++] = d;
-        idx[o++] = a; idx[o++] = d; idx[o++] = b;
-      } else {
-        idx[o++] = a; idx[o++] = c; idx[o++] = b;
-        idx[o++] = b; idx[o++] = c; idx[o++] = d;
+  let idx: Uint32Array;
+  if (shaded) {
+    idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
+    let o = 0;
+    for (let j = 0; j < nz - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const a = j * nx + i;
+        const b = a + 1;
+        const c = a + nx;
+        const d = c + 1;
+        if (Math.abs(y[a] - y[d]) <= Math.abs(y[b] - y[c])) {
+          idx[o++] = a; idx[o++] = c; idx[o++] = d;
+          idx[o++] = a; idx[o++] = d; idx[o++] = b;
+        } else {
+          idx[o++] = a; idx[o++] = c; idx[o++] = b;
+          idx[o++] = b; idx[o++] = c; idx[o++] = d;
+        }
       }
     }
+  } else {
+    idx = groundIndex(hf);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
