@@ -26,6 +26,11 @@ const WINDOW_MS = 500;
 const UP_WINDOWS = 6;
 /** Comfortable windows at tier 0 under the lock before the full rate is tried once more (20 s). */
 const RETRY_WINDOWS = 40;
+/** Windows after a mount in which nothing is judged: textures are still arriving, shaders compiling, and the
+ *  display's own period is still being read (seen on his screen: a 120 Hz display read as 100 Hz for the first
+ *  second, three quarters of its frames counted late, and the island locked to 60 before it had drawn its fifth
+ *  frame). Three seconds. */
+const WARM_WINDOWS = 6;
 const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
 
 export interface TierSpec {
@@ -78,7 +83,7 @@ export class IslandGovernor {
   private sinceDraw = 0;
   private winStart = 0;
   private faster = 0;
-  private settle = 0;
+  private settle = WARM_WINDOWS;
   private good = 0;
   private slowRun = 0;
   private retried = false;
@@ -131,6 +136,8 @@ export class IslandGovernor {
 
   /** Forget the current window (a hidden page, a pause, a resize). */
   reset(): void {
+    // a second's grace after a hidden page, a pause or a resize
+    this.settle = Math.max(this.settle, 2);
     this.raw.length = 0;
     this.drawn.length = 0;
     this.sinceDraw = 0;
