@@ -144,6 +144,22 @@ export const HOURS: Record<Hour, { utc: string }> = {
 const PALM = {
   sun: { color: 0xfff4e6, intensity: 1.5 },
   light: { exposure: 1, tone: 'neutral', sky: { zenith: 0xf3f5f6, horizon: 0xc4cad0, ground: 0x8e8a83, intensity: 1, glow: 1.1 } },
+  // the void as shown until the core's sky lands: the deck's pearl at the window's middle, its grey at the corners
+  void: { centre: 0xe2e7ea, corner: 0xb4bcc3 },
+  // the sky by bearing (the core draws it when its piece lands): pearl overhead everywhere; the horizon brightest and
+  // warmest on the sun's side (117 degrees, over the Tiber), a cooler grey toward the basilica (west) as DSC_6834's
+  // corner has it, DSC_7086's paler cool white to the north
+  sky: {
+    stops: [
+      { bearing: 0, zenith: 0xeef1f3, horizon: 0xe3e9ee, below: 0xb9bec2, nadir: 0x8e8a83 },
+      { bearing: 117, zenith: 0xf1f2f2, horizon: 0xeeefec, below: 0xc2c3c0, nadir: 0x8e8a83 },
+      { bearing: 200, zenith: 0xeef1f3, horizon: 0xe4e8ea, below: 0xbabdbf, nadir: 0x8e8a83 },
+      { bearing: 288, zenith: 0xebeff2, horizon: 0xd8e1e8, below: 0xb1b8be, nadir: 0x8e8a83 },
+    ],
+    sunGlow: 0.5,
+  },
+  // the meteorological range of the morning's synops (Ciampino, 06 and 09 UTC): 15 to 20 km
+  air: { visibility: 17500 },
 } as const;
 
 /** Plain stand-in tones (?look=clay), for looking at the geometry without the materials. */
@@ -275,7 +291,7 @@ export function holyCities(search = ''): IslandDef {
     datum: 0,
     // noon and palm are the real sun (palm's dimmed by the deck); the other two hours drive the key in build()
     ...(hour === 'noon' ? { sun: { utc: HOURS.noon.utc } } : {}),
-    ...(hour === 'palm' ? { sun: { utc: HOURS.palm.utc, ...PALM.sun } } : {}),
+    ...(hour === 'palm' ? { sun: { utc: HOURS.palm.utc, ...PALM.sun }, void: { ...PALM.void }, sky: { stops: PALM.sky.stops.map((s) => ({ ...s })), sunGlow: PALM.sky.sunGlow }, air: { ...PALM.air } } : {}),
     light,
     // the first view fills the window with the whole island and the orbit keeps to the distances at which the masses
     // hold (the dome alone is modelled to be seen close); the far plane is long so that a check can look straight

@@ -56,6 +56,13 @@
         letter-spacing: 0.01em;
         pointer-events: none;
       }
+      /* on the palm hour's light void the words are dark */
+      .glance.day {
+        color: #34312c;
+      }
+      .glance.day small {
+        color: #5c5850;
+      }
       .glance small {
         display: block;
         min-height: 1.4em;
@@ -68,7 +75,7 @@
   <body>
     <div id="island"></div>
     <!-- Draft words, for Jack: the first line is the plan's; the second is this thread's. -->
-    <p class="glance">The wind over the square on Palm Sunday, 13 April 2025.<small id="glance-wind"></small></p>
+    <p class="glance" id="glance">The wind over the square on Palm Sunday, 13 April 2025.<small id="glance-wind"></small></p>
     <script>
       import { mountIsland } from '../../islands/index';
       import { HOURS, holyCities, hourOf } from '../../islands/holy-cities/def';
@@ -78,6 +85,11 @@
       // the record's wind at the island's hour, in words (modelled: ERA5 through Open-Meteo)
       const hour = hourOf(location.search);
       const wind = windWords(HOURS[hour === 'noon' ? 'morning' : hour].utc);
+      // the palm hour stands on a day's void (def.ts PALM): the page's ground and words follow it
+      if (hour === 'palm') {
+        document.getElementById('glance')?.classList.add('day');
+        document.body.style.background = '#b4bcc3';
+      }
       const line = document.getElementById('glance-wind');
       if (line) line.textContent = `${wind.mph} mph from the ${wind.from}, gusts to ${wind.gustMph}, modelled. Click the square for a gust.`;
       if (host)
