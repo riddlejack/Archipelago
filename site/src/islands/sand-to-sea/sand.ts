@@ -165,11 +165,15 @@ export function sandSurface(o: SandOptions) {
     .add(noise.at(along.div(9.5), across.div(27), 0.3457, 0.3672).x.mul(0.085));
   const swellB = noise.at(along.div(70), across.div(46), 0.0566, 0.4844).w.mul(0.1);
   const gentle = smoothstep(0.82, 0.93, N0.y); // none on a slip face
-  const N = normalize(N0.add(wind3.mul(swellA).add(side3.mul(swellB)).mul(gentle).mul(u.swell)));
   // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the
   // two (so a foreshortened slope counts as far)
   const reachX = dFdx(p), reachY = dFdy(p);
   const footprint = max(length(reachX), length(reachY)).max(1e-4);
+  // The swells have their full depth (some seven degrees) only for a camera standing among them, where a low sun
+  // must pool on the back as it does in his foreground: light on the rises, soft shade lying in the hollows. From
+  // across the slab they keep the three degrees they had, or they would mottle every dune.
+  const among = float(1).sub(smoothstep(0.1, 0.55, footprint));
+  const N = normalize(N0.add(wind3.mul(swellA).add(side3.mul(swellB)).mul(gentle).mul(u.swell).mul(mix(float(1), float(2.4), among))));
 
   // where there are ripples: not on a slip face (steep and facing downwind), thinner on anything steep
   const lee = saturate(dot(N, wind3).mul(3.0));
@@ -181,7 +185,7 @@ export function sandSurface(o: SandOptions) {
   // (nor in the wind's shadow just over a brink: any face turned downwind by more than a few degrees is smooth.
   // Without this the ripples run on under each crest into grazing light and stitch a dark dotted seam along it.)
   const sheltered = smoothstep(0.06, 0.24, dot(N0, wind3));
-  const rippled = float(1).sub(slip).mul(float(1).sub(sheltered)).mul(mix(0.35, 1.0, stand)).mul(mix(0.55, 1.0, standNear));
+  const rippled = float(1).sub(slip).mul(float(1).sub(sheltered)).mul(mix(0.2, 1.0, stand)).mul(mix(0.45, 1.0, standNear));
 
   // a size shows once its ripple is a few pixels wide, and gives way as the next size down comes in
   const [l0, l1, l2] = SAND.wavelengths;
@@ -196,7 +200,7 @@ export function sandSurface(o: SandOptions) {
     // crests bend a little over tens of wavelengths, differently at each size, so the three never line up (one tap
     // of the noise: two of its four are the bend's two parts)
     const f = 1 / (lambda * 60);
-    const warp = noise.at(p.x.mul(f), p.z.mul(f), ou, ov).xy.mul(lambda * 3.2);
+    const warp = noise.at(p.x.mul(f), p.z.mul(f), ou, ov).xy.mul(lambda * 2.2);
     const uv = vec2(along, across).add(warp).div(tile);
     // the tap's reach: the pixel's reach on the ground laid along the wind and across it (the bend would add under a
     // tenth to it, and is left out)

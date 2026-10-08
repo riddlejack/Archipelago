@@ -141,6 +141,10 @@ export function createGroundMaterial(o: GroundOptions) {
   const incidence = dot(macroNormal, sand.uniforms.sun);
   // (over one to six degrees only: a back turned a little further from a low sun must keep the raking light that
   // shows its ripples)
-  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(smoothstep(0.02, 0.11, incidence)));
+  // And sand is rough: a back turned from the sun does not go dark as fast as a smooth sheet would (grains facing
+  // the light still catch it), so its direct light is lifted where the sun is low on it, by up to a third. This is
+  // what holds the lit backs at his frame's tones at 16:43, when the sun stands 25 degrees up.
+  const rough = mix(float(1), float(1.32).sub(smoothstep(0.28, 0.6, incidence).mul(0.32)), sandK);
+  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(smoothstep(0.02, 0.11, incidence)).mul(rough));
   return Object.assign(m, { sandUniforms: sand.uniforms });
 }
