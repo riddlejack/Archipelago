@@ -11,14 +11,14 @@
 // ADDRESS (on top of the engine's own switches, types.ts):
 //   ?view=gate|rays|riders|family|cover   the camera where a photograph was taken (views.ts, data/poses.json)
 //   ?view=down&e=&n=&ppm=             straight down on a real (east, north), ppm CSS px per metre
-//   ?cut=flat                         THE MUSEUM DIORAMA (flat.ts): a flat 90 x 120 m slab of the sage flat at the ranch gate at
+//   no ?cut= (or ?cut=flat)           THE DEFAULT, THE MUSEUM DIORAMA (flat.ts): a flat 90 x 120 m slab of the sage flat at the ranch gate at
 //                                     true scale, the range a relief backdrop on its far edge, true from the gate's eye.
 //                                     &slab=wide: 150 x 200 m (any other by &west= &east= &south= &north=, metres from the gate).
 //                                     Its own switches: &relief= &wall= &curve= (the backdrop's depth and body, metres),
 //                                     &cols= &rows= (its lattice), &canopy= (the valley's trees on it, metres; 0: bare ground),
 //                                     &bake=0|1 (its paint as a baked picture), &brush=0 (no painted brush at its foot), &gate=0, &dens= (the sage's stand, 0..1), &thick= (the slab);
 //                                     ?view=gate|down, ?sky=, ?sage=a|b|0, ?sagePx=, ?az= &el= &dist=, ?t= as below
-//   ?cut=true                         the whole valley at true scale (36 x 37 km), to compare. Without it: THE HILL CUT
+//   ?cut=true                         the whole valley at true scale (36 x 37 km), to compare. ?cut=hill: THE HILL CUT
 //                                     (remap.ts), the hill where he stood true out to &R0= (200 m) and the valley and
 //                                     range folded onto a slab that reaches &slab=west,east,south,north metres from
 //                                     the saddle (470,300,300,380); &back= the real east coordinate its far rim stands
@@ -124,8 +124,11 @@ export function setSheetsBase(url: string): void {
 
 export function makeDef(search: string = typeof location !== 'undefined' ? location.search : ''): IslandDef {
   const q = new URLSearchParams(search);
-  // the flat cut is its own small island on the same sheets and the same sage (flat.ts): nothing below is its
-  if (q.get('cut') === 'flat') return makeFlatDef(search, { poses: posesJson, sheetsBase });
+  // the flat cut, THE DEFAULT (the director's ruling, October 8: the one cut that is a slab on a plinth in the void),
+  // is its own small island on the same sheets and the same sage (flat.ts): nothing below is its.
+  // ?cut=hill and ?cut=true are the two cuts below.
+  const cutArg = q.get('cut');
+  if (cutArg !== 'hill' && cutArg !== 'true') return makeFlatDef(search, { poses: posesJson, sheetsBase });
   const num = (k: string, d: number): number => {
     const v = q.get(k);
     return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d;
