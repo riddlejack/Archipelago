@@ -73,7 +73,12 @@ export function rockSurface(o: RockOptions) {
   prepare(o.tone);
   const noise = noiseTaps(o.noise);
   const p = positionWorld;
-  const N = normalize(o.macroNormal ?? normalWorld);
+  // The ground's normal: the baked half-metre sheet's on gentle ground, and on a steep face the mesh's own. A top-down
+  // sheet read on a face steeper than about 45 degrees covers a metre or more of the face with each of its texels, and
+  // drew the cliffs as vertical streaks (the director's check of October 8); the faces take their relief from the tile
+  // laid from the side below instead.
+  const sideOn = smoothstep(0.72, 0.5, normalWorld.y);
+  const N = normalize(mix(o.macroNormal ?? normalWorld, normalWorld, sideOn));
   const shows = o.shows ?? float(1);
   const green = o.green ?? o.limestone, damp = o.damp ?? float(0), dusting = o.dusting ?? float(0);
   // the pixel's reach on the ground, across and down (taken once, here: the taps below sit behind branches)
@@ -144,9 +149,11 @@ export function rockSurface(o: RockOptions) {
   // from the nearest view; from further off it is let go before it can crawl. (The ground has such a tap already,
   // for the sand's edge, and hands it over.)
   const fine = (o.grain ?? noise.at(p.x.div(1.6), p.z.div(1.6), 0.21, 0.58)).mul(smoothstep(1.5, 0.6, footprint));
-  const lime = mix(vec3(0.44, 0.41, 0.36), vec3(0.58, 0.535, 0.455), slow); // the faces
-  const limeTop = vec3(0.40, 0.40, 0.385); // weathered tops and gentle ground: greyer
-  const limeCliff = mix(vec3(0.62, 0.54, 0.40), vec3(0.70, 0.66, 0.57), slow); // fresh faces: paler, warmer
+  // The cape's limestone at his day frame's value (008: the lit faces at a median of 141 135 125, a warm mid grey, not
+  // white; the orthophoto's bare stone is scaled to the same albedo in cape-ground.ts, so the two meet at a cliff's lip)
+  const lime = mix(vec3(0.20, 0.188, 0.165), vec3(0.285, 0.268, 0.235), slow); // the faces
+  const limeTop = vec3(0.215, 0.212, 0.2); // weathered tops and gentle ground: greyer
+  const limeCliff = mix(vec3(0.225, 0.21, 0.185), vec3(0.31, 0.29, 0.255), slow); // fresh faces: a little warmer
   // the foothills (the Atlas's southern feet): ochre stone in the ravine walls, and on gentle ground a pale dun
   // gravel, the colour of the sand where the dunes have blown a little over it
   const ochre = mix(vec3(0.47, 0.31, 0.18), vec3(0.60, 0.43, 0.26), slow);
@@ -164,9 +171,22 @@ export function rockSurface(o: RockOptions) {
   // (the tile's height is the stone's true height, blocks and all, so it is not used to darken hollows: the tone
   // sheet already carries the joints and pits)
   const hollow = float(0);
+  // On the cape's faces, from the side (every noise here is of all three axes: noise.solid turns its pattern over down
+  // a face, so nothing is combed down a cliff): the red iron stain of his frame 008, in broad patches and in runs down
+  // the face, most near the foot; and the sparse dark scrub rooted on the ledges, single bushes a metre or two across,
+  // which fade to their mean darkening before they are under a pixel or two.
+  const onFace = cliff.mul(o.limestone);
+  const stainPatch = noise.solid(p, 16, 10, 0.41, 0.17).mul(0.6).add(noise.solid(p, 3.2, 12, 0.07, 0.93).mul(0.5));
+  const iron = smoothstep(0.22, 0.62, stainPatch.add(smoothstep(70, 4, p.y).mul(0.25))).mul(onFace);
+  const scrubField = noise.solid(p, 2.4, 1.8, 0.71, 0.29).add(ledge.mul(0.5)).add(noise.solid(p, 11, 8, 0.33, 0.61).mul(0.35));
+  const scrubSeen = smoothstep(1.4, 0.45, footprint);
+  const scrubDots = smoothstep(0.66, 0.74, scrubField).mul(onFace);
   const rockColor = stone.mul(tone)
     .mul(float(1).add(bedTone.mul(0.13)))
-    .mul(float(1).sub(saturate(joint.mul(0.5).add(streak.mul(0.2)).add(hollow))));
+    .mul(float(1).sub(saturate(joint.mul(0.5).add(streak.mul(0.2)).add(hollow))))
+    .mul(mix(vec3(1), vec3(1.3, 0.93, 0.72), iron.mul(0.75)))
+    .mul(float(1).sub(onFace.mul(0.1).mul(float(1).sub(scrubSeen))));
+  const faceColor = mix(rockColor, vec3(0.022, 0.027, 0.017), scrubDots.mul(scrubSeen));
 
   // What grows, in the order it comes along the arc: dry grass, a thin straw sward in tussocks that knits and turns
   // olive as the ground greens; scrub, which begins as single tufts beside the dunes, is cushions across the
@@ -193,13 +213,13 @@ export function rockSurface(o: RockOptions) {
     const g = property('vec4'), h = property('vec4'), q = property('vec4');
     P.assign(p);
     Nn.assign(N);
-    stoneC.assign(rockColor);
+    stoneC.assign(faceColor);
     toneB.assign(mix(vec3(1), b.tone, k1.mul(0.6)));
     grain.assign(fine.xyz);
     g.assign(vec4(green, damp, o.vegetation, o.limestone));
     h.assign(vec4(sheetCover, swardCover, grows, slow));
     q.assign(vec4(a.height.mul(k0), b.height, foothill, smoothstep(1.2, 0.5, footprint)));
-    out.assign(vec4(rockColor, 0));
+    out.assign(vec4(faceColor, 0));
     rise.assign(0);
     If(canGrow.greaterThan(0), () => {
       const greenH = g.x, dampH = g.y, vegH = g.z, limeH = g.w, growsH = h.z, slowH = h.w, bH = q.y;

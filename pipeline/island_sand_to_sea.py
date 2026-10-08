@@ -1507,6 +1507,12 @@ def describe(c, rec, manifest, files, eng):
         },
         "heightRange": {"min": round(float(h.min()), 2), "max": round(float(h.max()), 2)},
         "seaLevel": 0,
+        **({"surveySea": {"m": sv["sea"], "says": "the survey's own open water (the median of its returns over the sea more than 40 m "
+                                                 "from land), in the survey's heights: the measured ground is the survey less this, so y = 0 "
+                                                 "is that water. Heights under lighthouse.survey, and lighthouse-plan.json's, are the survey's "
+                                                 "own: take this off them for y. (Before October 8, 16:30 the survey was read as metres above "
+                                                 "the sea: 0.)"}}
+           if sv and "sea" in sv else {}),
         "sun": rec["sun"], "wind": rec["wind"],
         "lighthouse": {"x": round(lh["x"], 2), "z": round(lh["z"], 2), "groundY": round(lhy, 2), "lat": lh["lat"], "lon": lh["lon"],
                        **({"seatedOnHeightfield": c["seat"]} if c.get("seat") else {}),
@@ -1651,7 +1657,7 @@ def write_layout(c, rec, manifest, out, log=print):
     c["seat"] = None
     if c.get("survey") and PLAN.is_file():
         node = next(n for n in c["ways"]["nodes"] if n["id"] == LIGHTHOUSE_NODE)
-        c["seat"] = seat_complex(h2, 4 * FINE, node["x"], node["z"], log=log)
+        c["seat"] = seat_complex(h2, 4 * FINE, node["x"], node["z"], sea=c["survey"].get("sea", 0.0), log=log)
     e = h2[::-1, :] if lay["engine"]["far"] == "z = W" else h2[::-1, ::-1].T
     lo, hi = float(e.min()), float(e.max())
     q = np.ascontiguousarray(np.round((e - lo) / (hi - lo) * 65535)).astype("<u2")
@@ -1973,6 +1979,34 @@ def previews(c, rec, out, log=print):
 # --- CLI ------------------------------------------------------------------------------------
 
 
+def soften_back_corner(c, log=print):
+    """Layout t: the measured cape's back corner at the cut (a spur 85 to 120 m high between the back bay and an inlet,
+    its west face standing 30 to 60 m over the drawn hills beside it) read as a fin from the back (the 166 degree side).
+    Over the cut's last 90 m by the back bay, the measured ground is capped by a slope of 25 degrees up from the drawn
+    hills' height just west of the cut, so the spur's west end runs down into the hills as a ridge; the cap is eased in
+    over 40 m across and fades out toward the front by z = W - 180. Nothing else is touched (his hill is 200 m east)."""
+    h, xf, zf, xc, W = c["h"], c["xf"], c["zf"], c["xc"], c["lay"]["W"]
+    j0 = int(np.searchsorted(zf, W - 200))
+    i_w = int(np.searchsorted(xf, xc - 15))
+    i0, i1 = int(np.searchsorted(xf, xc - 30)), int(np.searchsorted(xf, xc + 110))
+    sub = h[j0:, i0:i1]
+    west = cv2.GaussianBlur(h[j0:, i_w - 10:i_w + 1].mean(axis=1, keepdims=True).astype(np.float32), (0, 0), 6.0)
+    X = xf[i0:i1][None, :]
+    Z = zf[j0:][:, None]
+    cap = np.maximum(west, 0.5) + np.maximum(X - (xc - 15), 0) * math.tan(math.radians(25.0))
+    wz = smoothstep(W - 180, W - 120, Z) * (1 - smoothstep(xc + 50, xc + 100, X))
+    low = np.minimum(sub, cap)
+    new = np.where(sub > 0.3, sub + wz * (low - sub), sub)
+    new = np.where(sub > 0.3, np.maximum(new, 0.3), new)
+    moved = np.abs(new - sub)
+    h[j0:, i0:i1] = cv2.GaussianBlur(new.astype(np.float32), (0, 0), 2.0) * (moved > 0.01) + new * (moved <= 0.01)
+    info = {"cells": int((moved > 0.05).sum()), "loweredMax": round(float(moved.max()), 1),
+            "zone": f"x {xc - 30:.0f} to {xc + 110:.0f}, z over {W - 200:.0f}", "capSlopeDeg": 25.0}
+    log(f"{c['id']}: the back corner softened: {info['cells']} cells lowered, up to {info['loweredMax']} m ({info['zone']})")
+    c["backCorner"] = info
+    return info
+
+
 def bake(layouts, out, preview, bench=True, log=print):
     from . import island_sand_to_sea_cape as C
     manifest = load_manifest()
@@ -1986,7 +2020,10 @@ def bake(layouts, out, preview, bench=True, log=print):
         cape = C.Cape50(fallback=cape5, log=log)
         shift, shift_info = C.osm_shift(cape, osm, log=log)
         lh = next(e for e in osm["elements"] if e.get("id") == LIGHTHOUSE_NODE)
-        survey = {"shift": shift, "shiftInfo": shift_info, "lighthouse": C.lighthouse_facts(cape, lh["lat"], lh["lon"], log)}
+        survey = {"shift": shift, "shiftInfo": shift_info, "lighthouse": C.lighthouse_facts(cape, lh["lat"], lh["lon"], log),
+                  "sea": cape.sea}
+        log(f"cape: the slab's sea level, in the survey's heights: 0.00 m before (the survey read as metres above the sea), "
+            f"{cape.sea:.2f} m now (its open water); the measured ground is the survey less {cape.sea:.2f} m")
     else:
         log("cape: the 50 cm sheets are not in the cache; the 5 m model (MDT05) is used")
         cape, shift = cape5, (0.0, 0.0)
@@ -1994,6 +2031,7 @@ def bake(layouts, out, preview, bench=True, log=print):
         if LAYOUTS[lid].get("compose") == "tinfou":
             from .island_sand_to_sea_tinfou import compose_t
             c = compose_t(cape, osm, rec, shift=shift, log=log)
+            soften_back_corner(c, log=log)
         else:
             c = compose(lid, cape, osm, rec, bench=bench, shift=shift, log=log)
         c["survey"] = survey

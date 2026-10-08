@@ -24,7 +24,7 @@ import {
   attribute, cameraPosition, cameraWorldMatrix, color, cos, cross, dot, exp, float, floor, fract, fwidth, max, mix,
   mx_noise_float, mx_worley_noise_vec2, positionLocal, sin, smoothstep, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { filteredPulsePeriodic } from '../tsl-helpers';
+import { filteredPulse, filteredPulsePeriodic } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import plan from './lighthouse-plan.json';
 
@@ -253,9 +253,11 @@ function prism(b: Builder, T: Frame, prof: [number, number][], x0: number, x1: n
 const hash = (p: TslNode) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 const st = () => uv();
 
-/** Ashlar: pale buff limestone in courses 0.45 m high, blocks 0.7 to 1.2 m long, each its own tone, joints a shade
- *  darker, weathered at the foot and under the cornices. */
-function ashlarMaterial(tint = 0xd6cbb1) {
+/** Ashlar: honey sandstone weathered grey, in courses 0.45 m high, blocks 0.7 to 1.2 m long, each its own tone, joints
+ *  a shade darker, weathered at the foot and under the cornices. Its value is his frame's: at dusk the south-west face
+ *  reads 146 144 139 where the white tower reads 212 211 219, so the stone sends back 0.44 of what the tower's render
+ *  does (an albedo of about 0.33 to the render's 0.75); by day the Commons photographs show it honey to tan. */
+function ashlarMaterial(tint = 0xa89d86) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.86 });
   const c = st();
   const row = floor(c.y.div(0.45));
@@ -268,7 +270,7 @@ function ashlarMaterial(tint = 0xd6cbb1) {
   const joint = max(hj, vj);
   const weather = mx_noise_float(vec3(c.x.mul(0.6), c.y.mul(1.4), 0)).mul(0.5).add(0.5);
   const base = mix(color(tint).mul(0.9), color(tint).mul(1.06), tone);
-  m.colorNode = mix(base, color(0x9c907c), joint.mul(0.7)).mul(mix(float(0.86), float(1.02), weather));
+  m.colorNode = mix(base, color(tint).mul(0.72), joint.mul(0.7)).mul(mix(float(0.86), float(1.02), weather));
   return m;
 }
 
@@ -289,7 +291,8 @@ function renderMaterial(tint = 0xe9e5dc, courses = false) {
   return m;
 }
 
-/** Rubble masonry: grey limestone stones of 0.2 to 0.5 m in pale lime mortar (the terrace and road walls). */
+/** Rubble masonry: tan limestone stones of 0.2 to 0.5 m in pale lime mortar (the terrace and road walls; tan in the
+ *  Commons photographs, and in his frame at the house's own value: 147 140 131 against the wall's 146 144 139). */
 function rubbleMaterial() {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 });
   const c = st();
@@ -299,8 +302,8 @@ function rubbleMaterial() {
   const mortar = smoothstep(0.12, 0.02, edge).mul(smoothstep(0.9, 0.3, px));   // gone where a stone is under a pixel
   const tone = mx_noise_float(vec3(c.x.div(0.4).floor(), c.y.div(0.2).floor(), 2.0)).mul(0.5).add(0.5);
   const big = mx_noise_float(vec3(c.x.mul(0.3), c.y.mul(0.5), 9.0)).mul(0.5).add(0.5);
-  const stone = mix(color(0x9a8f7c), color(0xc4b79e), tone.mul(0.6).add(big.mul(0.4)));
-  m.colorNode = mix(stone.mul(mix(float(0.8), float(1.0), smoothstep(0.0, 0.25, w.x))), color(0x8e8576), mortar.mul(0.75));
+  const stone = mix(color(0x8f7f66), color(0xbba785), tone.mul(0.6).add(big.mul(0.4)));
+  m.colorNode = mix(stone.mul(mix(float(0.8), float(1.0), smoothstep(0.0, 0.25, w.x))), color(0xb3a68f), mortar.mul(0.6));
   return m;
 }
 
@@ -371,6 +374,19 @@ function shutterMaterial() {
   return m;
 }
 
+/** The keeper's door on the south-west face: pale blue, and lit from inside at dusk as in his frame (172 182 192 there,
+ *  brighter than the wall round it); `glow` 0 by day, 1 in the blue hour. */
+function doorMaterial(glow: TslNode) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.45 });
+  const c = st();
+  // two leaves, each with a glazed upper panel over a solid lower one (the glass is what the light comes through)
+  // (uv: metres across the door from its middle, and height above the sea; the house's floor is F)
+  const glass = filteredPulse(0.1, 0.62, c.x.abs()).mul(smoothstep(F + 1.15, F + 1.25, c.y)).mul(smoothstep(F + 2.62, F + 2.52, c.y));
+  m.colorNode = mix(color(0x8fa6b8), color(0xb9c9d6), glass.mul(0.6));
+  m.emissiveNode = vec3(0.55, 0.68, 0.86).mul(glow).mul(mix(float(0.9), float(2.4), glass));
+  return m;
+}
+
 /** The lantern's glazing: diagonal astragals crossing (as in the 1971 lantern) over the glass; the glass glows with
  *  `lamp` (0 by day, 1 at the top of a flash). */
 function glassMaterial(lamp: TslNode) {
@@ -389,6 +405,7 @@ export function createLighthouse(_footDepth = 3) {
   const g = new THREE.Group();
   g.name = 'Far de Formentor';
   const lamp = uniform(0);
+  const doorGlow = uniform(0);
   const B: Record<string, Builder> = {};
   const bucket = (k: string) => (B[k] ??= new Builder());
   const mats: Record<string, THREE.Material> = {
@@ -407,7 +424,9 @@ export function createLighthouse(_footDepth = 3) {
     // (the dark materials kept off pure black: in deep shade at tier 2 a darker metal and the panels went to 0, 0, 0)
     metal: new THREE.MeshStandardNodeMaterial({ color: 0x3b3f42, roughness: 0.55, metalness: 0.2 }),
     dome: new THREE.MeshStandardNodeMaterial({ color: 0xc3c7c8, roughness: 0.42, metalness: 0.25 }),
-    panel: new THREE.MeshStandardNodeMaterial({ color: 0x2b3550, roughness: 0.4, metalness: 0.0 }),
+    panel: new THREE.MeshStandardNodeMaterial({ color: 0x27314a, roughness: 0.28, metalness: 0.0 }),
+    alu: new THREE.MeshStandardNodeMaterial({ color: 0xa4a8ab, roughness: 0.4, metalness: 0.3 }),
+    door: doorMaterial(doorGlow),
     cream: new THREE.MeshStandardNodeMaterial({ color: 0xd9c9a0, roughness: 0.8 }),
     glass: glassMaterial(lamp),
   };
@@ -466,13 +485,34 @@ export function createLighthouse(_footDepth = 3) {
   // the roof terrace (red tiles), skylights and the solar panels on its south-east side (his frames, the photographs)
   box(bucket('roof'), T, -hw + 0.5, hw - 0.5, roofY - 0.3, roofY, -hw + 0.5, hw - 0.5, '+x-x+z-z-y');
   for (const [x, z] of [[-5.5, 4.8], [4.6, -5.2], [-4.8, -5.0]]) box(bucket('stone'), T, x - 0.55, x + 0.55, roofY, roofY + 0.35, z - 0.55, z + 0.55);
-  // three solar panels on frames south-east of the tower, tilted to the south (his frame shows them over the parapet)
-  for (const [x, z] of [[2.2, 5.2], [4.6, 5.2], [7.0, 5.2]]) {
-    const P = bucket('panel');
-    const x0 = x - 1.0, x1 = x + 1.0, z0 = z - 0.7, z1 = z + 0.7, y0 = roofY + 0.35, y1 = roofY + 1.45;
-    P.quadOut(T(x0, y0, z1), T(x1, y0, z1), T(x1, y1, z0), T(x0, y1, z0), [0, 0], [2, 0], [2, 1.5], [0, 1.5], [0, 1, 0]);
-    P.quadOut(T(x0, y0, z1), T(x1, y0, z1), T(x1, y1, z0), T(x0, y1, z0), [0, 0], [2, 0], [2, 1.5], [0, 1.5], [0, -1, 0]);
-    box(bucket('metal'), T, x - 0.05, x + 0.05, roofY, y1, z0 - 0.05, z0 + 0.05, '-y');
+  // the solar panels by the tower: two arrays on frames just south-east of it, facing south and tilted 30 degrees, as
+  // his frame shows them (two dark panels in light frames right of the tower's foot, their tops about 1.2 m over the
+  // cornice from his hill) and the Commons photographs (on the roof by the tower)
+  {
+    const tilt = (30 * Math.PI) / 180, faceSouth = ((180 - (45 + H.bearingOffsetDeg)) * Math.PI) / 180;
+    // the panel's own axes in the house's frame: `a` along its width (level), `s` up its slope (toward the north)
+    const cs = Math.cos(faceSouth), sn = Math.sin(faceSouth);       // south in the house's frame: (cos, sin) of (x, z)
+    const southX = cs, southZ = sn, ax = -southZ, az = southX;
+    for (const [cx, cz] of [[0.2, 4.6], [2.7, 6.9]]) {
+      const w2 = 1.35, len = 1.7, y0 = roofY + 0.45;
+      const corner = (u: number, v: number): V3 => {
+        const h = v * Math.sin(tilt), back = v * Math.cos(tilt);
+        return T(cx + ax * u - southX * back, y0 + h, cz + az * u - southZ * back);
+      };
+      bucket('panel').quadOut(corner(-w2, 0), corner(w2, 0), corner(w2, len), corner(-w2, len), [0, 0], [2 * w2, 0], [2 * w2, len], [0, len], [southX, 1, southZ]);
+      bucket('alu').quadOut(corner(-w2, 0), corner(w2, 0), corner(w2, len), corner(-w2, len), [0, 0], [2 * w2, 0], [2 * w2, len], [0, len], [-southX, -1, -southZ]);
+      // the frame round the glass, a little proud, and the legs
+      for (const [u0, u1, v0, v1] of [[-w2 - 0.04, w2 + 0.04, -0.04, 0.03], [-w2 - 0.04, w2 + 0.04, len - 0.03, len + 0.04],
+        [-w2 - 0.04, -w2 + 0.03, 0, len], [w2 - 0.03, w2 + 0.04, 0, len], [-0.02, 0.02, 0, len]] as [number, number, number, number][]) {
+        const lift = (q: V3): V3 => [q[0], q[1] + 0.02, q[2]];
+        bucket('alu').quadOut(lift(corner(u0, v0)), lift(corner(u1, v0)), lift(corner(u1, v1)), lift(corner(u0, v1)), [0, 0], [1, 0], [1, 1], [0, 1], [southX, 1, southZ]);
+      }
+      for (const [u, v] of [[-w2 + 0.1, len - 0.1], [w2 - 0.1, len - 0.1]]) {
+        const top = corner(u, v);
+        const F2 = frameAt(top[0], top[2], 0);
+        box(bucket('alu'), F2, -0.03, 0.03, roofY, top[1], -0.03, 0.03, '-y');
+      }
+    }
   }
   // openings: five bays a face, stone architraves 3 cm proud, sills, green louvred shutters (closed), and the doors
   // (south-west face: the middle bay; south-east face: the cafe's door by the south corner, its shutters open)
@@ -491,7 +531,7 @@ export function createLighthouse(_footDepth = 3) {
     slab('stone', t - w / 2 - fr, t + w / 2 + fr, y1, y1 + fr, 0, 0.05);
     if (!door) slab('stone', t - w / 2 - fr - 0.05, t + w / 2 + fr + 0.05, y0 - 0.14, y0, 0, 0.12);
     if (door) {
-      slab('wood', t - w / 2, t + w / 2, y0, y1, 0, 0.02);
+      slab(face === '-x' ? 'door' : 'wood', t - w / 2, t + w / 2, y0, y1, 0, 0.02);
       slab('shutter', t - w / 2 - fr - 0.78, t - w / 2 - fr - 0.02, y0, y1, 0, 0.03);
       slab('shutter', t + w / 2 + fr + 0.02, t + w / 2 + fr + 0.78, y0, y1, 0, 0.03);
     } else slab('shutter', t - w / 2, t + w / 2, y0, y1, 0, 0.025);
@@ -767,7 +807,7 @@ export function createLighthouse(_footDepth = 3) {
     const mesh = new THREE.Mesh(b.geometry(), mats[k]);
     mesh.name = `lighthouse ${k}`;
     mesh.position.y = -GY;
-    mesh.castShadow = k !== 'glass';
+    mesh.castShadow = k !== 'glass' && k !== 'door';
     mesh.receiveShadow = true;
     g.add(mesh);
   }
@@ -784,7 +824,7 @@ export function createLighthouse(_footDepth = 3) {
     inst.name = 'lighthouse balusters';
     g.add(inst);
   }
-  return Object.assign(g, { lamp, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
+  return Object.assign(g, { lamp, doorGlow, lampHeight: LIGHTHOUSE.lampHeight, light: FORMENTOR_LIGHT, lampLocal: LIGHTHOUSE.lampLocal.clone() });
 }
 
 /**

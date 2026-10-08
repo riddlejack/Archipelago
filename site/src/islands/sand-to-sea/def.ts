@@ -23,6 +23,8 @@ import type { IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
 import { type Layout, createGroundMaterial, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival } from './arrival';
+import { type CapeSheets, loadCapeSheets } from './cape-ground';
+import { createCapeTrees } from './cape-trees';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
 
@@ -34,7 +36,13 @@ export const DUNES_UTC = '2025-04-03T16:43:00Z';
 /** What the bake's meta.json holds that the island reads. */
 export interface SlabMeta {
   size: { L: number; W: number };
-  wind: { dunes: { fromDeg: number; towardDeg: number; mph: number; gustMph: number } };
+  wind: {
+    dunes: { fromDeg: number; towardDeg: number; mph: number; gustMph: number };
+    formentor?: { fromDeg: number; towardDeg: number; mph: number; gustMph: number };
+  };
+  /** the survey's own open water in its heights (the measured ground is the survey less this; lighthouse.survey and
+   * lighthouse-plan.json are the survey's own heights) */
+  surveySea?: { m: number };
   lighthouse: {
     x: number; z: number; groundY: number;
     /** what the 50 cm survey says (pipeline/island_sand_to_sea_cape.py, lighthouse_facts) */
@@ -114,7 +122,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   // at 178.0 and the tower's top at 199.3). Before the survey it was the charted focal plane (210 m) less the lamp's
   // measured height over the terrace (21.8 m): 188.2 m, which stood the house on 9 m of masonry over the 5 m model's
   // 179 m; the chart's 210 m is some 12 m over the surveyed tower.
-  const TERRACE_Y = meta.lighthouse.survey?.houseFloorY ?? 210 - LIGHTHOUSE.lampHeight;
+  // The survey's heights stand its own open water (1.55 m) over the island's sea level (October 8): the bake takes it
+  // off the ground, and the survey's numbers here (the house, the tower, lighthouse-plan.json's) are moved down by it.
+  const SEA = meta.surveySea?.m ?? 0;
+  const TERRACE_Y = (meta.lighthouse.survey?.houseFloorY ?? 210 - LIGHTHOUSE.lampHeight) - SEA;
 
   const places: SandToSeaPlaces = {
     layout, meta, upBearing: up, toWorld, ctx: null, uniforms: null, worm: null, arrival: null,
@@ -122,6 +133,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   };
   let sandUniforms: any = null;
   let noiseTile: THREE.Texture | null = null;
+  /** the measured cape's ground from the orthophoto and the canopy, where the bake has written it */
+  let capeSheets: CapeSheets | null = null;
   /** what the worm toy takes from the ground (only kept with `?worm`) */
   let forWorm: { material: THREE.Material; normal: THREE.Texture; ripples: THREE.Texture } | null = null;
 
@@ -133,7 +146,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     const sv = meta.lighthouse.survey;
     const [ox, oz] = toWorld(meta.lighthouse.x, meta.lighthouse.z);
     const [tx, tz] = sv ? [sv.towerWorld[0], sv.towerWorld[2]] : [ox, oz];
-    const floor = TERRACE_Y, roof = sv?.houseRoofY ?? TERRACE_Y + 5, top = sv?.towerTopY ?? TERRACE_Y + LIGHTHOUSE.lampHeight + 3;
+    const floor = TERRACE_Y, roof = sv ? sv.houseRoofY - SEA : TERRACE_Y + 5, top = sv ? sv.towerTopY - SEA : TERRACE_Y + LIGHTHOUSE.lampHeight + 3;
     const box = (cx: number, cz: number, half: number, y0: number, y1: number) =>
       ({ box: [cx - half, y0, cz - half, cx + half, y1, cz + half] as [number, number, number, number, number, number] });
     return [box(tx, tz, 10.6, floor - 1, roof + 1.5), box(tx, tz, 4.2, floor - 1, top + 1.5)];
@@ -194,17 +207,18 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     slab: { baseDepth: 85 },
 
     ground: async (ctx) => {
-      const [masks, aux, normal, ripples, rockTile, rockTone, noise] = await Promise.all([
+      const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
         load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`), load(`${ROOT}/ripples.png`),
         loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255]),
-        loadData(`${ROOT}/noise.png`),
+        loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
       ]);
-      ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise].forEach((t) => t.dispose()));
+      capeSheets = cape;
+      ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise, cape?.albedo, cape?.cover, cape?.tones].forEach((t) => t?.dispose()));
       noiseTile = noise;
       const material = createGroundMaterial({
         layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs,
         capeFromX: meta.composition.capeMeasuredFromX, duneToX: layout === 't' ? meta.composition.duneField.toX : undefined,
-        sunDir: ctx.sunDirection.toArray() as [number, number, number],
+        sunDir: ctx.sunDirection.toArray() as [number, number, number], cape,
       });
       sandUniforms = material.sandUniforms;
       if (q.has('worm')) forWorm = { material, normal, ripples };
@@ -248,13 +262,38 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const LH = LIGHTHOUSE as typeof LIGHTHOUSE & { groupY?: number; lampLocal?: THREE.Vector3; vantageLocal?: THREE.Vector3 };
       const GROUP_Y = LH.groupY ?? 210 - LIGHTHOUSE.lampHeight;
       const [lx, lz] = toWorld(meta.lighthouse.x, meta.lighthouse.z);
-      const lh = createLighthouse(Math.max(3, GROUP_Y - ctx.heightAt(lx, lz) + 4));
-      lh.position.set(lx, GROUP_Y, lz);
+      const lh = createLighthouse(Math.max(3, GROUP_Y - SEA - ctx.heightAt(lx, lz) + 4));
+      lh.position.set(lx, GROUP_Y - SEA, lz);
       lh.rotation.y = ((up - 315) * Math.PI) / 180; // the model's +x is bearing 45, as layout A's world x is
       ctx.world.add(lh);
       lh.updateMatrixWorld(true);
+      // the keeper's door lit from inside once the sun is down (his frame: pale blue, brighter than the wall)
+      ctx.onFrame(() => {
+        const el = (Math.asin(Math.max(-1, Math.min(1, ctx.sunDirection.y))) * 180) / Math.PI;
+        const k = Math.min(1, Math.max(0, (3 - el) / 8));
+        lh.doorGlow.value = k * k * (3 - 2 * k);
+      });
       if (LH.lampLocal) places.lamp.copy(lh.localToWorld(LH.lampLocal.clone()));
-      else places.lamp.set(lx, GROUP_Y + LIGHTHOUSE.lampHeight, lz);
+      else places.lamp.set(lx, GROUP_Y - SEA + LIGHTHOUSE.lampHeight, lz);
+
+      // the cape's pines and the maquis' shrubs near the camera, where the real place has them (cape-trees.ts)
+      if (capeSheets && !q.has('notrees')) {
+        const sheets = capeSheets;
+        fetch(`${dir}/${sheets.meta.trees.file}`).then((r) => (r.ok ? r.json() : null)).then((doc) => {
+          if (!doc || !places.ctx) return;
+          const wf = meta.wind.formentor ?? meta.wind.dunes;
+          const w = bearingToWorld(wf.towardDeg, 0, up);
+          const trees = createCapeTrees({
+            crowns: doc.crowns, toWorld, heightAt: ctx.heightAt, noise: noiseTile!, windTo: [w[0], w[2]], windMs: wf.mph * 0.44704,
+            reach: q.has('reach') ? Number(q.get('reach')) : undefined,
+          });
+          trees.renderOrder = ctx.order.ground;
+          ctx.world.add(trees);
+          ctx.shadows.invalidate();
+          ctx.onFrame((_dt, t) => trees.update(ctx.camera, t));
+          ctx.requestFrame();
+        }).catch((e) => console.warn('sand to sea: the cape\'s trees did not load', e));
+      }
 
       // where he stood (a check, where the lighthouse's own solve is given: below). The long exposure's own geometry (its sea horizon crosses the house 2.9 m above the terrace,
       // 346 m away) puts the lens 5.6 m above the house's floor. On the 50 cm survey that is 178.6 m, and the phone's

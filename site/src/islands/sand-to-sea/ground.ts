@@ -7,8 +7,9 @@
 // sand.ts has the taps).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, dot, float, mix, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
+  Fn, dot, float, mix, normalWorld, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
 } from 'three/tsl';
+import { type CapeSheets, capeSurface } from './cape-ground';
 import { rockSurface } from './rock';
 import { SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, sandSurface } from './sand';
 
@@ -44,6 +45,8 @@ export interface GroundOptions {
   windTo: [number, number];
   sunDir: [number, number, number];
   windMs: number;
+  /** the measured cape's ground from the orthophoto and the canopy (cape-ground.ts); left out, the cape is painted */
+  cape?: CapeSheets | null;
 }
 
 /**
@@ -113,28 +116,42 @@ export function createGroundMaterial(o: GroundOptions) {
 
   // (each surface is told how much of it shows, and does not read its tiles where that is nothing)
   const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK });
+  // The measured cape from the real place (cape-ground.ts): its own colour and plants wherever its sheets lie, on land,
+  // off the sand, and never on a cliff: every sheet is top-down, so on steep ground (the mesh's own normal, which a
+  // top-down sheet cannot streak) the weight falls away and the cliffs take rock.ts's stone from the side.
+  const cape = o.cape ? capeSurface({
+    sheets: o.cape, xs, zs, layout: o.layout, macroNormal, noise: o.noise, rockTone: o.rockTone, sunDir: o.sunDir,
+  }) : null;
+  const capeK = cape
+    ? cape.inside.mul(A.b).mul(smoothstep(0.55, 0.8, normalWorld.y)).mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
+    : float(0);
   // The foothills' ochre gives way to the cape's limestone over a few hundred metres and along no line: the bake's
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
   const rock = rockSurface({
     tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir,
-    shows: float(1).sub(sandK),
+    shows: float(1).sub(sandK).mul(float(1).sub(capeK.mul(0.999))), // (under the cape's own ground the stone is not read)
   });
+
+  const rockColor: any = cape ? mix(rock.color, cape.color, capeK) : rock.color;
+  const rockNormal: any = cape ? normalize(mix(rock.normal, cape.normal, capeK)) : rock.normal;
+  const rockRough: any = cape ? mix(rock.roughness, cape.roughness, capeK) : rock.roughness;
 
   const wet = M.b.mul(smoothstep(-1.5, 0.3, p.y)); // only the land's wetness; under the sea it is the sea's business
   const road = smoothstep(0.35, 0.65, A.r);
   const kerb = smoothstep(0.12, 0.3, A.r).mul(float(1).sub(smoothstep(0.38, 0.6, A.r))); // the mask's own edge
 
-  let color: any = mix(rock.color, sand.color, sandK);
+  let color: any = mix(rockColor, sand.color, sandK);
   color = color.mul(mix(float(1), float(0.56), saturate(wet.mul(1.15)))); // wet sand and wet stone are darker
   color = mix(color, vec3(0.2, 0.195, 0.19), road);
-  color = mix(color, vec3(0.6, 0.57, 0.5), kerb.mul(0.85));
-  const normal = normalize(mix(mix(rock.normal, sand.normal, sandK), macroNormal, road));
+  // (the kerb at the cape's stone's own value: a pale line along every road read as paint once the stone was his grey)
+  color = mix(color, cape ? vec3(0.26, 0.25, 0.235) : vec3(0.6, 0.57, 0.5), kerb.mul(0.85));
+  const normal = normalize(mix(mix(rockNormal, sand.normal, sandK), macroNormal, road));
 
   const m = new THREE.MeshPhysicalNodeMaterial();
   m.colorNode = color;
   m.normalNode = transformNormalToView(normal);
-  m.roughnessNode = mix(mix(rock.roughness, float(sand.roughness), sandK), float(0.42), saturate(wet.mul(0.9))).mul(mix(float(1), float(0.9), road));
+  m.roughnessNode = mix(mix(rockRough, float(sand.roughness), sandK), float(0.42), saturate(wet.mul(0.9))).mul(mix(float(1), float(0.9), road));
   m.metalness = 0;
   m.specularIntensity = 0.25;
   m.sheenNode = vec3(...SHEEN).mul(sandK).mul(sand.sheen);
@@ -157,6 +174,8 @@ export function createGroundMaterial(o: GroundOptions) {
   // the light still catch it), so its direct light is lifted where the sun is low on it, by up to a third. This is
   // what holds the lit backs at his frame's tones at 16:43, when the sun stands 25 degrees up.
   const rough = mix(float(1), float(1.32).sub(smoothstep(0.28, 0.6, incidence).mul(0.32)), sandK);
-  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(smoothstep(0.02, 0.11, incidence)).mul(rough));
+  // (on the cape, what stands toward the sun shades the ground behind it: the canopy marched toward the light)
+  const kept = cape ? mix(float(1), cape.sunKept, capeK) : float(1);
+  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(smoothstep(0.02, 0.11, incidence)).mul(rough).mul(kept));
   return Object.assign(m, { sandUniforms: sand.uniforms });
 }
