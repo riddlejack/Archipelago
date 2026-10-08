@@ -1,11 +1,26 @@
 // The Holy Cities island's materials: Tivoli travertine, the dome's lead, the square's setts, the roofs' tiles, and
 // the evening's light on them. TSL node materials (three r186), one per MaterialId (types.ts).
 //
-// Nothing here is a photograph. Each stone is a few octaves of noise in world metres, coloured from Jack's frames:
-// the travertine and the paving from the square on Palm Sunday and from the dome the next day (the room's
-// _rome-data.ts lists the samples: travertine 131,122,111 to 165,157,148 under that overcast; the paving a blue-grey
-// about 100), the lead from his frame of the dome from the north (DSC_7194: grey sheets, pale where the rain runs,
-// near black where it does not). Estimated, all of it: how the weather lies is drawn, not surveyed.
+// Nothing here is a photograph. Each stone is a few octaves of noise in world metres, coloured from Jack's frames
+// (round two, October 8: resampled for the palm hour and checked beside them at 1:1; each box is x, y, w, h in
+// pixels of the published rendition, a mean in linear light, as shown):
+//   the travertine  DSC_6834 (-001, 2200 px; the façade at 09:12, overcast; cleaned in 1999): the giant order's shafts
+//                   695,300,50,300 and 700,250,60,200, 193,189,186 and 192,190,187, a clean cream-grey; the walls
+//                   set back between them 1027,260,16,330, 135,118,104, a warm tan; the pilasters 1458,300,30,300,
+//                   172,162,152; the steps 300,1110,600,40, 184,183,181. Grey only low on the columns and under what
+//                   projects: the soot of night one's look is gone
+//   the setts       DSC_7159 (-20250414-004, 3200 px; the square from the dome, 12:12 the next day, also overcast): the
+//                   retta 1150,1200,100,50 and 1000,1320,80,50, 157,161,164 and 150,152,152; the oval 920,1130,80,50,
+//                   128,130,131. A mid grey, a little cool. Against the colonnade's shafts in the same frame
+//                   (752,960,10,100, 182,180,180) they are 0.6 of them in linear light, which at the façade's exposure
+//                   would put them near 125; shown on their own they are near 150. Set between the two: about 138 at
+//                   that camera, 0.78 of the island's shafts there
+//   the lead        DSC_7159's cupolas 790,1960,110,90 and 2360,1990,110,80, 147,148,151 and 136,136,138; the nave's
+//                   roof 900,1830,300,40, 139,133,135
+//   the tiles       DSC_7159's basilica roofs 1220,1900,290,180, 146,131,106 (old tiles under lichen); the cotto of
+//                   the terrace over the façade 2600,1900,250,150, 168,151,144
+//   the granite     DSC_7159's obelisk 1592,900,18,280, 132,123,116
+// Estimated, all of it: how the weather lies is drawn, not surveyed.
 //
 // THE EVENING. The island's default hour is after sunset, when the basilica is lit as it is every night: floods on
 // the roof wash the drum and the dome from below, floods on the sagrato wash the façade, the colonnade's aisles are
@@ -157,6 +172,8 @@ function gustDust(): F {
  *  frame of the lower order on Palm Sunday (DSC_6834, overcast): shafts about 193,192,191, walls 181,174,169, the
  *  entablature's underside 125,111,99, the capitals 97,88,80, under a balcony 58,45,34. `shelter` is the model's
  *  own reckoning of where that is (occlusion.ts), with the surface's facing for the parts it does not cover. */
+/** The travertine's patina where it is set back: DSC_6834's walls between the columns. */
+const PATINA = 0xa18b78;
 function travertine(): { stone: Stone; shelter: F } {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
   const n = normalize(normalWorld);
@@ -183,13 +200,18 @@ function travertine(): { stone: Stone; shelter: F } {
   const crust = clamp(shelter.mul(mx_noise_float(positionWorld.div(1.8)).mul(0.4).add(1)).sub(0.18), 0, 1);
   const drip = smoothstep(0.04, 0.3, baked).mul(float(1).sub(smoothstep(0.5, 0.9, crust))).mul(narrow).mul(upright);
   const wash = float(1).sub(broad).mul(upright).mul(float(1).sub(crust));
-  let c: V3 = mix(color(0xdad4c9), color(0xc9c0b1), patch).mul(float(1).add(block.mul(0.11)));
-  c = mix(c, color(0x8f887e), streak.mul(0.5));
-  c = mix(c, color(0xe9e4da), wash.mul(0.16));
-  c = mix(c, color(0x9b9484), top.mul(0.4));
-  c = mix(c, color(0x7a7168), drip.mul(0.55));
-  c = mix(c, color(0x6e6257), smoothstep(0.1, 0.6, crust).mul(0.62));
-  c = mix(c, color(0x3c332b), smoothstep(0.5, 1, crust).mul(0.8));
+  // (round two) the stone as DSC_6834 has it since the cleaning: a clean cream-grey where it stands open, a warm
+  // tan where it is set back and shut in (the walls between the columns), grey and darker only in the deepest
+  // shelter; the runs and drips faint
+  let c: V3 = mix(color(0xd3d1ce), color(0xc6c2bd), patch).mul(float(1).add(block.mul(0.08)));
+  c = mix(c, color(0xa8a49d), streak.mul(0.18));
+  c = mix(c, color(0xdddbd6), wash.mul(0.1));
+  c = mix(c, color(0xbdb9b2), top.mul(0.25));
+  // (not on the sagrato's steps, below the portico's floor: DSC_6834 has them a clean light grey, risers and treads)
+  const stepsBelow = smoothstep(FLOOR_Y - 0.3, FLOOR_Y + 0.8, positionWorld.y);
+  c = mix(c, color(PATINA), smoothstep(0.005, 0.12, shelter).mul(float(1).sub(top)).mul(stepsBelow).mul(0.85));
+  c = mix(c, color(0x948a80), drip.mul(0.15));
+  c = mix(c, color(0x7a6a5d), smoothstep(0.55, 1, crust).mul(0.5));
   c = c.mul(float(1).sub(joint.mul(0.28)));
   // the sky's light falls off with the shelter; and the key's shadow is looked up a little off the surface, which
   // keeps the shadow map's own grain off the upright faces
@@ -216,7 +238,7 @@ function lead(): Stone {
   const pale = run(1.3, 17, 0);
   const dark = run(1.9, 23, 41.7).mul(float(1).sub(pale));
   const perSheet = hash(floor(sheet.x).add(floor(sheet.y).mul(57))).sub(0.5).mul(0.08).mul(near);
-  const base = mix(mix(color(0x6d7279), color(0xa4a8aa), pale.mul(0.75)), color(0x3b3e42), dark.mul(0.7));
+  const base = mix(mix(color(0x8c9095), color(0xb2b5b7), pale.mul(0.6)), color(0x63676c), dark.mul(0.45));
   return stone(m, base.mul(mottle(7, 0.08).add(perSheet)).mul(float(1).add(roll.mul(0.22)).sub(lap.mul(0.18))));
 }
 
@@ -236,10 +258,20 @@ function paving(gusts: F | null): Stone {
   // the hour's gusts, drawn faintly on the stones as they cross (wind.ts): what the wind lifts, lighter
   const tone = float(1).add(worn.mul(0.025)).add(sett).sub(joint).add(gustDust().mul(0.5)).add(gusts ? gusts.mul(0.05) : float(0));
   m.roughnessNode = float(0.9).sub(smoothstep(0.1, 0.6, worn).mul(0.08));
-  return stone(m, color(0x6a6c72).mul(tone));
+  return stone(m, color(SETTS).mul(tone));
 }
+/** The setts' albedo: DSC_7159's mid grey, a little cool. */
+const SETTS = 0x787b7e;
 
-function tile(): Stone {
+/** Roofs: the basilica's old tiles under lichen and the colonnade's (DSC_7159), the cotto of the terrace over the
+ *  façade, and the neighbours' coppi (night one's colour, theirs to change). */
+const TILES = {
+  tile: { fresh: 0x8e8274, lichen: 0x7c796e, amount: 0.6 },
+  cotto: { fresh: 0xa98575, lichen: 0x8f8178, amount: 0.35 },
+  coppi: { fresh: 0x8c6d5b, lichen: 0x6c655d, amount: 0.75 },
+} as const;
+function tile(kind: keyof typeof TILES = 'tile'): Stone {
+  const k = TILES[kind];
   const m = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
   // pan tiles: rows about 0.4 m down the slope (v), a cover every 0.22 m across it (u)
   const t = vec2(uv().x.div(0.22), uv().y.div(0.4));
@@ -248,15 +280,18 @@ function tile(): Stone {
   const round = abs(sin(t.x.mul(Math.PI))).mul(0.3).mul(near);
   const each = hash(floor(t.x).add(floor(t.y).mul(91.3))).sub(0.5).mul(0.3).mul(near);
   const lichen = smoothstep(0.1, 0.7, mx_fractal_noise_float(positionWorld.div(5), 3, 2, 0.5));
-  return stone(m, mix(color(0x8c6d5b), color(0x6c655d), lichen.mul(0.75)).mul(float(0.86).add(round.mul(0.7)).add(each.mul(0.7))).mul(mottle(9, 0.06)));
+  return stone(m, mix(color(k.fresh), color(k.lichen), lichen.mul(k.amount)).mul(float(0.86).add(round.mul(0.7)).add(each.mul(0.7))).mul(mottle(9, 0.06)));
 }
 
 function plain(hex: number, roughness: number, metalness = 0): Stone {
   return stone(new MeshStandardNodeMaterial({ roughness, metalness }), color(hex).mul(mottle(6, 0.05)));
 }
 
-/** The island's materials for an hour. */
-export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust: number }): Record<MaterialId, Material> {
+/** Parts that take their own variant of their material (def.ts), by the part's name. */
+export const PART_VARIANTS: Record<string, 'cotto' | 'coppi'> = { 'basilica.facade.terrace': 'cotto', 'context.roof': 'coppi' };
+
+/** The island's materials for an hour, and the variants some parts take by name (PART_VARIANTS). */
+export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust: number }): { byId: Record<MaterialId, Material>; variants: Record<'cotto' | 'coppi', Material> } {
   // the gusts are drawn on the square only: the oval, and the straight square up to the steps
   const onSquare = (): F => {
     const o = w(0, 0, 0);
@@ -271,7 +306,7 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     lead: lead(),
     tile: tile(),
     paving: paving(gusts),
-    granite: plain(0x8a6f66, 0.6),
+    granite: plain(0x8e857e, 0.6),
     gilt: plain(0xd2a23c, 0.32, 1),
     bronze: plain(0x3f4a40, 0.5, 0.7),
     // the neighbours' walls: Roman ochre by day, kept low so that at dusk they stand back from the lit church
@@ -281,8 +316,10 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     strata: plain(0x5a4c40, 0.95),
     garden: plain(0x3d4a34, 0.95),
   };
+  const extra: Record<'cotto' | 'coppi', Stone> = { cotto: tile('cotto'), coppi: tile('coppi') };
   if (hour === 'evening') {
     const light = floods();
+    for (const v of Object.values(extra)) v.material.emissiveNode = v.colour.mul(light);
     for (const id of Object.keys(stones) as MaterialId[]) {
       const { material, colour } = stones[id];
       if (id === 'opening') {
@@ -305,5 +342,5 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
   }
   const out = {} as Record<MaterialId, Material>;
   for (const id of Object.keys(stones) as MaterialId[]) out[id] = stones[id].material;
-  return out;
+  return { byId: out, variants: { cotto: extra.cotto.material, coppi: extra.coppi.material } };
 }

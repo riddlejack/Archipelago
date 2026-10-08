@@ -53,7 +53,7 @@ import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, ORIGIN, SLAB, bearing } from './fram
 import { addFronds } from './fronds';
 import { buildIsland } from './index';
 import { groundY } from './levels';
-import { makeMaterials } from './materials';
+import { PART_VARIANTS, makeMaterials } from './materials';
 import { windTime } from './wind';
 import { windAt } from '../../pages/photography/holy-cities/_palms-wind';
 import type { MaterialId, Part } from './types';
@@ -142,7 +142,7 @@ export const HOURS: Record<Hour, { utc: string }> = {
  *  drawn sky is most of the light: its glow round the sun is the deck's bright side. Estimated, the split between
  *  them: about a quarter of the light on level stone comes straight from the sun. */
 const PALM = {
-  sun: { color: 0xfff4e6, intensity: 1.5 },
+  sun: { color: 0xfffaf2, intensity: 1.5 },
   light: { exposure: 1, tone: 'neutral', sky: { zenith: 0xf3f5f6, horizon: 0xc4cad0, ground: 0x8e8a83, intensity: 1, glow: 1.1 } },
   // the void as shown until the core's sky lands: the deck's pearl at the window's middle, its grey at the corners
   void: { centre: 0xe2e7ea, corner: 0xb4bcc3 },
@@ -246,7 +246,7 @@ export function holyCities(search = ''): IslandDef {
       if (flat) {
         m = new MeshBasicNodeMaterial({ color: 0x1c1c1c });
       } else if (made) {
-        m = made[id];
+        m = made.byId[id];
       } else {
         const c = CLAY[id];
         const s = new MeshStandardNodeMaterial({ color: c.color, roughness: c.roughness, metalness: c.metalness ?? 0 });
@@ -260,6 +260,9 @@ export function holyCities(search = ''): IslandDef {
     }
     return m;
   };
+
+  /** A part's material: its own variant where it has one (materials.ts PART_VARIANTS), else its material's. */
+  const materialOf = (p: Part): Material => (made && PART_VARIANTS[p.name] ? made.variants[PART_VARIANTS[p.name]] : materialFor(p.material));
 
   // the model is built once, for the ground and for the rest
   let built: Part[] | null = null;
@@ -318,7 +321,7 @@ export function holyCities(search = ''): IslandDef {
       const laid = model().filter((p) => p.name === GROUND);
       if (laid.length) {
         setIntoWorld(group);
-        for (const p of laid) group.add(meshOf(p, materialFor(p.material)));
+        for (const p of laid) group.add(meshOf(p, materialOf(p)));
       } else {
         const plane = new Mesh(new PlaneGeometry(WIDTH, DEPTH), materialFor('paving'));
         plane.rotation.x = -Math.PI / 2;
@@ -336,7 +339,7 @@ export function holyCities(search = ''): IslandDef {
       setIntoWorld(group);
       const stats: HolyCitiesStats = { hour, parts: [], triangles: 0, buildMs };
       for (const p of parts) {
-        group.add(meshOf(p, materialFor(p.material)));
+        group.add(meshOf(p, materialOf(p)));
         const n = p.instances ? p.instances.length / 16 : 1;
         stats.parts.push({ name: p.name, material: p.material, triangles: p.indices.length / 3, instances: p.instances ? n : 0 });
         stats.triangles += (p.indices.length / 3) * n;
