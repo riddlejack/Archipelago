@@ -4,8 +4,10 @@
 // at the water in front of him; the page is the lake's surface at that slant and the canvas rides the page. Nothing
 // of the far shore is drawn: the view across the lake is his photograph, which stands at the water's head.
 //
-//  - The water (surface()): fine ripple in level bands of tone, lit only by what it gives back: the dawn sky over
-//    the record's skyline, the far ridge's shade under it, by the facet's tilt and Fresnel's law.
+//  - The water (surface()): fine ripple where the wind is on it, in patches with glassy lanes between, over level
+//    bands of tone; lit only by what it gives back: the dawn sky over the record's skyline, the far ridge's shade
+//    under it, by the facet's tilt and Fresnel's law. Its crests are short, broken and never evenly spaced, after
+//    the water in his own frames (Jack, October 7, 2026, likened the field before this one to wood grain).
 //  - Its head: under the photograph's foot the water is the photograph's own reflection carried on (uHeadTex: the
 //    image the pipeline computes for it, lab/_high-places-reflect-data.ts), column for column and row for row at
 //    the photograph's scale and place, until the mirrored picture has run out; then it gives way to the lake's own
@@ -13,14 +15,19 @@
 //    where flat water would, by its tilt, and the steepest give back the lake's own light. At the foot there is
 //    no ripple and every pixel is the image's own; the ripple comes up through the reflection and is the lake's
 //    own by the time the reflection has gone (the note over the head's block in surface()).
-//  - What the visitor stirs (components/room/water-sim.ts, on the lake's own plane) tilts the same facets. In the
-//    head it is one water with the photograph's above the foot (lab/_high-places-reflect-glsl.ts): the reflection is
-//    shown there as the photograph's own water shows it, by the same look-up from the same numbers, from the first
-//    row under the foot, so a wake that crosses the foot is one wake; that way of showing it is handed over to the
-//    lake's own as the reflection gives way.
-//  - February: the same water, darker and bluer under the dark frames (uDark).
-//  - The sun, from the minute it clears the ridge (uSunVis): its glitter on the facets that turn it to the eye, in
-//    the columns that look toward it.
+//  - What the visitor stirs (components/room/water-sim.ts, on the lake's own plane) is the same surface: it tilts
+//    the same facets, and the ripple lies on it. The ripple is read where the stirred water under each pixel was at
+//    rest, so its crests bend and bunch round a ring or a wake and close back as the water settles (as he asked, ripple and wake act as a single surface). In the head it is one water with the
+//    photograph's above the foot (lab/_high-places-reflect-glsl.ts): the reflection is shown there as the
+//    photograph's own water shows it, by the same look-up from the same numbers, from the first row under the foot,
+//    so a wake that crosses the foot is one wake; that way of showing it is handed over to the lake's own as the
+//    reflection gives way.
+//  - February: the same water, darker and bluer under the dark frames (uDark), and quieter.
+//  - The sun's glitter, wherever the sun is on the water (the dawn's from the minute it clears the ridge, uSunVis;
+//    the afternoon's from where that light arrives): sparks on the smallest facets over the whole width, thickest in
+//    the column the sun stands in and thinning steadily away from it, many where a catspaw ruffles the water and
+//    none in a glassy lane, none close to a photograph or behind words. Under the dawn's sun, besides, its own path
+//    on the water, where the facets turn its disc to the eye.
 //  - Nothing is drawn under a photograph (uRect); the water runs up to its edge. Between two photographs it is the
 //    same water at lower contrast.
 //  - Type on the water is pale. Behind words (the rail's lines, the words in the column) only the water's brightest
@@ -36,8 +43,10 @@
 //    stands and how thick its glitter lies are a place on the page (the row there, uAftK*): nothing of it follows
 //    the scroll. The sun itself is not drawn: the sky is paler in the columns toward it (uAftGlow) and its glitter
 //    stands on the facets that turn it to the eye, few while it is high and more as it comes down. (Drawn: the
-//    sun's bearing. The camera faces east and the afternoon's sun is behind it; its light is kept in the rail's
-//    column, where the room's sky had it, at its real height.)
+//    sun's bearing. The camera faces east and the afternoon's sun is behind it; its light is kept toward the rail's
+//    column, where the room's sky had it, at its real height.) A steep face that leans toward the eye, of the
+//    ripple in a catspaw or of a wake, shows a little of the lake's own depth through the sky: that is what a wake
+//    is seen by on water as bright as this.
 //    Type on the afternoon's water is dark: behind words there it is the water's darkest things that are lifted,
 //    with the same soft knee turned over (DARK_KNEE, DARK_FLOOR). Where the light is arriving, between the two
 //    shares uAftInk of the stretch, the water is too bright for the pale ink and not yet bright enough for the dark:
@@ -49,10 +58,37 @@ import { ONE_WATER_GLSL } from './_high-places-reflect-glsl';
 export const MAX_RECTS = 24;
 /** The lake's baked field of ripple (bakeLakeWaves() in _high-places-dawn.ts): texels down the wind and across it,
  *  and the water's px a texel each way. Down the wind a texel is half a CSS px of the page (the page shows the water
- *  foreshortened); across it the crests are long, so the texels are too. One tile is about 1030 px of the page down
- *  and 2050 across: nothing repeats within a window. */
-export const WAVE_NX = 2048, WAVE_NY = 256;
-export const WAVE_AX = 2.8, WAVE_AY = 8;
+ *  foreshortened); across it the crests are short and of every length, so a texel is 4 px. One tile is about 1030 px
+ *  of the page down and 2050 across, and it is read at two sizes, a few degrees apart, under catspaws that are not
+ *  the tile's: nothing repeats within a window. It has WAVE_LEVELS levels, each half the one before, for a canvas
+ *  with fewer px than the field has texels (a screen at 1x, the governor's lower tiers). */
+export const WAVE_NX = 2048, WAVE_NY = 512;
+export const WAVE_AX = 2.8, WAVE_AY = 4;
+export const WAVE_LEVELS = 4;
+/** Where the wind is on the water (drawn, by eye, against the water in DSC_7654 and DSC_7639: ruffled patches with
+ *  glassy lanes between them). Two slow noises, level bands a thousand px long and patches a few hundred px across,
+ *  make one number, about a half; the ripple stands at PAW_CALM of itself where that is under PAW[0] (a tenth of
+ *  the water) and whole where it is over PAW[1] (a third of it). Under February's dark frames it stands at
+ *  DARK_HUSH of itself: dusk water is quieter. */
+export const PAW = [0.36, 0.54], PAW_CALM = 0.14;
+export const DARK_HUSH = 0.72;
+/** The ripple's crests are peaked (drawn, after his frames: short dark dashes on plain silver, not a sine of tone).
+ *  A facet's slope, s in units of the field's rms, is shown as s * s^2 / (s^2 + RIP_PEAK^2), times RIP_GAIN (which
+ *  keeps the rms at one unit): the steep part of a crest keeps its slope, and the third of the water that stands
+ *  under a quarter of the rms is all but flat, so a crest shows only as far as it is steep and no two are the same
+ *  length. */
+export const RIP_PEAK = 1.0, RIP_GAIN = 1.58;
+/** The ripple rides what the visitor stirs (drawn, by eye): the water under a ring's face is carried along it, and
+ *  the ripple with it, RIDE px of the water's own plane for a slope of one, so the ripple's crests bend and bunch
+ *  round a ring and close back as it passes; on a crest of the stirred water the ripple is steeper and in a trough
+ *  flatter, RIDE_BUNCH of itself for a px of height (never less than RIDE_LOW of itself or more than RIDE_HIGH).
+ *  On the afternoon's water (where a degree of tilt is a step of blue, and on the dawn's the whole way from ridge to
+ *  sky) the stirred slope turns the light AFT_STIR times as far as on the dawn's and the ripple stands at AFT_RIPPLE
+ *  of itself; and a face that leans toward the eye by more than AFT_FACE[0] (radians: the ripple's own slope and
+ *  the stirred water's, together) shows the lake's own depth through the sky it gives back, at most AFT_FACE_DEEP
+ *  of it from AFT_FACE[1]. */
+export const RIDE = 130, RIDE_BUNCH = 0.5, RIDE_LOW = 0.45, RIDE_HIGH = 1.9;
+export const AFT_STIR = 1.7, AFT_FACE = [0.012, 0.07], AFT_FACE_DEEP = 0.5, AFT_RIPPLE = 1.25;
 /** The lake's head (drawn, by eye, against the photograph above it; the block in surface()). Shares "of a screen"
  *  are of the window's height, measured down from where the reflection is complete.
  *  The ripple: none at the photograph's foot, HEAD_CALM of the lake's own where the reflection is complete, all of
@@ -88,10 +124,23 @@ export const DARK_KNEE = 0.285, DARK_FLOOR = 0.228;
 /** The afternoon's sky as the water gives it back (by eye, against the room's own sky pane of October 6): flat
  *  water gives back the sky AFT_FLAT degrees up; a degree of a facet's tilt is AFT_WIDE degrees of sky. */
 export const AFT_FLAT = 22, AFT_WIDE = 6.5;
-/** The afternoon's glitter (drawn, by eye): a facet of the smallest ripple sparks where it stands steeper than a
- *  threshold, in units of that ripple's own rms: AFT_SPARK_HIGH with the sun 44 degrees up (about one facet in two
- *  hundred), AFT_SPARK_LOW with it 13 up (about one in twenty-five). */
-export const AFT_SPARK_HIGH = 2.6, AFT_SPARK_LOW = 1.75;
+/** The sun's glitter (drawn, by eye; Jack, October 7, 2026: keep the glitter, but spread it over the whole water, densest in the sun's direction and sparse elsewhere, as on water ruffled by wind). A facet of the smallest ripple sparks where it stands steeper, toward the eye, than a
+ *  threshold, in units of that ripple's own rms on water the wind is fully on. In the column the sun stands in:
+ *  AFT_SPARK_HIGH with the afternoon's sun 44 degrees up (about one facet in fifty), AFT_SPARK_LOW with it 13 up
+ *  (about one in twelve), DAWN_SPARK for the dawn's sun. Away from that column the threshold rises at an even
+ *  pace, by SPARK_FAR over SPARK_REACH window widths: sparks over the whole water, thickest toward the sun and
+ *  thinning steadily to a tenth or so as many at the far side. The smallest ripple stands at SPARK_WIND of itself where the wind is fully on the water and at SPARK_CALM
+ *  in a glassy lane, which is no sparks there. A face of what the visitor stirs that leans toward the eye lifts its
+ *  facets by SPARK_STIR of the threshold's units for a radian (by one unit at most). No spark stands within
+ *  SPARK_SHY[0] px of a photograph (as far as a photograph's hole may stand from its edge), and all of them from
+ *  SPARK_SHY[1]; under February's dark frames the threshold is SPARK_DUSK higher and the sparks at
+ *  SPARK_DUSK_LIGHT of their light. */
+export const AFT_SPARK_HIGH = 2.3, AFT_SPARK_LOW = 1.5, DAWN_SPARK = 1.9;
+export const SPARK_FAR = 1.1, SPARK_REACH = 0.9, SPARK_CALM = 0.45, SPARK_WIND = 1.1, SPARK_STIR = 22;
+/** the two sizes the field is read at for the smallest facets (of its own size), and how much longer than the
+ *  field's own their crests are drawn across the wind (a spark is a short dash, as in his frames) */
+export const SPARK_SIZE = [1, 0.7], SPARK_LONG = [1.8, 1.4];
+export const SPARK_SHY = [36, 110], SPARK_DUSK = 0.3, SPARK_DUSK_LIGHT = 0.6;
 
 const fl = (x: number) => (Number.isInteger(x) ? `${x}.0` : String(x));
 
@@ -106,7 +155,9 @@ uniform float uDpr;         // device px per CSS px
 uniform float uVW;          // the window's width, CSS px
 uniform vec2 uCam;          // yaw (radians), focal length (CSS px): where each column of the page looks
 uniform sampler2D uNoise;   // R value noise, GB its gradient, A a second noise; tiles
-uniform sampler2D uWaves;   // the lake's ripple, baked: RG its slope down the wind and across it, in units of its rms; tiles
+uniform sampler2D uWaves;   // the lake's ripple, baked: RG its slope down the wind and across it, in units of its rms; tiles; with its levels
+uniform float uWaveLod;     // the level of it a canvas px is a texel of, down the wind, at the field's own size
+uniform float uSparkK;      // one over the rms of the two smallest reads' slopes down the wind, summed, at the levels they are read at
 uniform sampler2D uHeadTex; // the photograph's reflection carried on under its foot (the image as stored, sRGB), with its mipmaps
 uniform vec4 uHead;         // the photograph's left edge and width as shown (page CSS px), its foot (page y, as the canvas counts it), how much of the reflection is in (0: none yet)
 uniform vec4 uHeadAt;       // the image's row at the lake's top, its rows a CSS px, how far under the top the reflection is complete (px), the screen it gives way over (px)
@@ -156,7 +207,13 @@ const float HEAD_UP_0 = ${fl(HEAD_UP[0])}, HEAD_UP_1 = ${fl(HEAD_UP[1])}, HEAD_S
 const float HEAD_SWAY = ${fl(HEAD_SWAY)}, HEAD_SWAY_X = ${fl(HEAD_SWAY_AT[0])}, HEAD_SWAY_Y = ${fl(HEAD_SWAY_AT[1])};
 const float HEAD_STIR = ${fl(HEAD_STIR)}, HEAD_HAND = ${fl(HEAD_HAND)}, HEAD_WAKE_0 = ${fl(HEAD_WAKE[0])}, HEAD_WAKE_1 = ${fl(HEAD_WAKE[1])};
 const float HEAD_TAIL = ${fl(HEAD_TAIL)}, HEAD_STEEP = ${fl(HEAD_STEEP)}, HEAD_GONE = ${fl(HEAD_GONE)}, HEAD_END = ${fl(HEAD_END)}, HEAD_DIM = ${fl(HEAD_DIM)};
-const float AFT_FLAT = ${fl(AFT_FLAT)}, AFT_WIDE = ${fl(AFT_WIDE)}, AFT_SPARK_HIGH = ${fl(AFT_SPARK_HIGH)}, AFT_SPARK_LOW = ${fl(AFT_SPARK_LOW)};
+const float AFT_FLAT = ${fl(AFT_FLAT)}, AFT_WIDE = ${fl(AFT_WIDE)}, AFT_SPARK_HIGH = ${fl(AFT_SPARK_HIGH)}, AFT_SPARK_LOW = ${fl(AFT_SPARK_LOW)}, DAWN_SPARK = ${fl(DAWN_SPARK)};
+const float SPARK_FAR = ${fl(SPARK_FAR)}, SPARK_REACH = ${fl(SPARK_REACH)}, SPARK_CALM = ${fl(SPARK_CALM)}, SPARK_WIND = ${fl(SPARK_WIND)}, SPARK_STIR = ${fl(SPARK_STIR)};
+const float RIP_PEAK2 = ${fl(RIP_PEAK * RIP_PEAK)}, RIP_GAIN = ${fl(RIP_GAIN)};
+const float SPARK_SHY_0 = ${fl(SPARK_SHY[0])}, SPARK_SHY_1 = ${fl(SPARK_SHY[1])}, SPARK_DUSK = ${fl(SPARK_DUSK)}, SPARK_DUSK_LIGHT = ${fl(SPARK_DUSK_LIGHT)};
+const float PAW_0 = ${fl(PAW[0])}, PAW_1 = ${fl(PAW[1])}, PAW_CALM = ${fl(PAW_CALM)}, DARK_HUSH = ${fl(DARK_HUSH)};
+const float RIDE = ${fl(RIDE)}, RIDE_BUNCH = ${fl(RIDE_BUNCH)}, RIDE_LOW = ${fl(RIDE_LOW)}, RIDE_HIGH = ${fl(RIDE_HIGH)};
+const float AFT_STIR = ${fl(AFT_STIR)}, AFT_FACE_0 = ${fl(AFT_FACE[0])}, AFT_FACE_1 = ${fl(AFT_FACE[1])}, AFT_FACE_DEEP = ${fl(AFT_FACE_DEEP)}, AFT_RIPPLE = ${fl(AFT_RIPPLE)};
 float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 toSrgb(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 vec3 toLin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
@@ -164,23 +221,30 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 
 // The lake, riding the page (pp: page CSS px): water seen at a slant from 5 ft up.
 //
-// Its surface is a field of fine ripple with a continuous spectrum, baked once (bakeLakeWaves() in
-// _high-places-dawn.ts), read at two sizes a few degrees apart and carried rigidly down the wind, each at its own
-// speed, so the two drift through each other and the pattern never stands still or bends. It lies on the water's own
-// plane, which the page shows foreshortened (uLake.z of its height): on the page the crests are 5 to 9 px apart and
-// each runs a hundred px or more, a couple of degrees off level, as the record's wind lays them. How high it stands
-// changes slowly in level bands (catspaws) that drift down the wind faster than the waves.
+// Its surface is a field of fine ripple with a wide, continuous spectrum, baked once (bakeLakeWaves() in
+// _high-places-dawn.ts): waves of many lengths heading every way within half a right angle or so of downwind, as a
+// breeze lays them. It is read at two sizes, fifteen degrees apart, each carried rigidly down the wind at its own
+// speed, so the two drift through each other and the pattern never stands still. It lies on the water's own plane,
+// which the page shows foreshortened (uLake.z of its height): on the page the crests are 3 to 6 px apart and never
+// evenly, each a dash some tens of px long, a couple of degrees off level, no two parallel. Its crests are peaked
+// (RIP_PEAK): a crest shows only as far as it is steep, so it is broken, and the water between two crests is flat.
+// Where the wind is on the water changes slowly, in patches and lanes (catspaws) that drift down the wind: the
+// ripple stands whole in a ruffled patch and all but nothing in a glassy lane.
 //
 // Under the ripple a long, low swell: level bands a few hundred px through and thousands long, drifting slowly.
 // With the catspaws it is what makes the broad tone. Flat water gives back the bright sky just over the ridge: a
-// silver lane. Where the ripple stands, the facets that lean away give back the ridge instead, as fine dark lines,
-// so a ruffled patch is darker by its lines and never by a shade. Where the swell leans away, more of the ridge
+// silver lane. Where the ripple stands, the facets that lean away give back the ridge instead, as fine dark dashes,
+// so a ruffled patch is darker by its dashes and never by a shade. Where the swell leans away, more of the ridge
 // is given back, and the ripple shows light on it.
 //
 // Its light is what it gives back, by the facet's tilt, and nothing is shaded like a relief: the eye's line down to
 // the water (uLakeSky.zw) is mirrored off the facet; above the far ridge's skyline (the record's, from where he
 // stood) that is the dawn sky, and under it the ridge in its own shade. How much of either: Fresnel's law for
-// water, over the lake's own green-black. What the visitor stirs tilts the same facets.
+// water, over the lake's own green-black.
+//
+// What the visitor stirs is the same surface. It tilts the same facets, and the ripple lies on it: the ripple under
+// a pixel is read where that water was before it was stirred (the note in surface()), so a ring bends the crests it
+// crosses and they close behind it.
 //
 // The afternoon is the same surface under another sky (the header's note): from where its light begins to arrive
 // the facet gives back the sky of 27 April by the height it looks to, and the ridge sunlit and hazy.
@@ -193,6 +257,9 @@ float aftT, aftBlue, aftHaze, aftBody, aftAlt, aftX;
 // the share of anything a facet gives back (lakeLight() sets it), and how much of this pixel is the photograph's
 // reflection at its whole light (surface() sets it: 1 at the photograph's foot)
 float lakeF, headGlass;
+// how far this pixel is from the nearest photograph (CSS px; main() sets it), and how much of the lake's own depth a
+// steep face that leans toward the eye shows through the afternoon's sky (surface() sets it)
+float photoD, aftFace;
 float ss(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 // a value along four places down the page
 float knot(vec4 ky, vec4 kv, float y) {
@@ -209,10 +276,12 @@ vec3 aftSky(float e, float m) {
   c = mix(c, mix(uAftSkyHi[3], uAftSkyLo[3], m), ss((14.0 - e) / 8.0));
   return mix(c, mix(uAftSkyHi[4], uAftSkyLo[4], m), ss((6.0 - e) / 6.0));
 }
-// the baked ripple k times its size, turned by (c, s), carried down the wind at speed px/s: its slope, turned back
+// the baked ripple k times its size, turned by (c, s), carried down the wind at speed px/s: its slope, turned back.
+// (Read at the level of the field a canvas px is a texel of, less a half: a level too coarse softens the finest
+// crests more than a canvas at 1x can spare, and the field holds little that is finer than two of its texels.)
 vec2 lakeWave(vec2 q, float c, float s, float k, float speed, vec2 off) {
   vec2 r = vec2(c * q.x - s * q.y, s * q.x + c * q.y);
-  vec2 g = textureLod(uWaves, vec2(r.x - uT * speed, r.y) / (k * WAVE_SPAN) + off, 0.0).rg;
+  vec2 g = textureLod(uWaves, vec2(r.x - uT * speed, r.y) / (k * WAVE_SPAN) + off, uWaveLod - log2(k) - 0.5).rg;
   return vec2(c * g.x + s * g.y, c * g.y - s * g.x);
 }
 // what a facet of the water gives back: slope (x right, y toward the eye), on the eye's line fw (level), rt to its
@@ -253,6 +322,10 @@ vec3 lakeLight(vec2 slope, vec3 fw, vec3 rt, float px, out vec3 R) {
     ridge = mix(ridge, hazeA, aftHaze);
     // (and the water at this slant, far out, is a mirror: all of the sky, not Fresnel's quarter of it)
     F = mix(F, 1.0, aftBody);
+    // (but for a steep face that leans toward the eye, of the ripple or of what the visitor stirs: the eye looks into
+    // it, and some of what it shows is the lake's own depth, as the near face of a wake, or of a ripple in a catspaw,
+    // is darker than the sky on the water round it)
+    F *= 1.0 - aftFace * aftBody;
   }
   lakeF = F;
   return mix(uLakeDeep, mix(ridge, sky, open), F);
@@ -262,38 +335,65 @@ vec3 lakeLight(vec2 slope, vec3 fw, vec3 rt, float px, out vec3 R) {
 vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
   glit = vec3(0.0);
   glitA = vec3(0.0);
-  // the water's plane under this pixel (px across, px toward the eye), and the wind's frame on it (down it, across)
-  vec2 W = vec2(pp.x, pp.y / uLake.z);
-  vec2 D = uLake.xy, Dp = vec2(-D.y, D.x);
-  vec2 q = vec2(dot(W, D), dot(W, Dp));
   // the head: at the photograph's foot the water is the photograph's glass; the lake's own play comes up through the
   // reflection and is whole by the time that has gone (gw: 0 where the reflection is complete, 1 a screen under it)
   float dy = pp.y - uHead.z, dh = max(dy, 0.0);
   float gw = (dh - uHeadAt.z) / uHeadAt.w;
   float live = mix(1.0, gw < 0.0 ? HEAD_CALM * ss(dh / uHeadAt.z) : mix(HEAD_CALM, 1.0, ss(gw / HEAD_ROUGH)), uHead.w);
   float quiet = live * mix(1.0, 0.45, gut);
-  // the swell's level bands (0..1, about a half), a little bowed so no band's edge is a ruled line
-  float bow = (textureLod(uNoise, vec2(q.y / 5200.0, q.x / 90000.0) + vec2(0.37, 0.11), 0.0).r - 0.5) * 520.0;
-  float t1 = textureLod(uNoise, vec2((q.x + bow - uT * 7.0) / 30000.0, q.y / 60000.0) + vec2(0.13, 0.57), 0.0).r;
-  float t2 = textureLod(uNoise, vec2((q.x + bow * 0.5 - uT * 12.0) / 14000.0, q.y / 34000.0) + vec2(0.71, 0.29), 0.0).a;
-  float tone = t1 * 0.7 + t2 * 0.3;
-  // catspaws: they change how high the ripple stands, never where its crests are
-  float gust = textureLod(uNoise, vec2((q.x - uT * 34.0) / 7400.0, q.y / 31000.0) + vec2(0.41, 0.83), 0.0).a;
-  float paw = mix(0.4, 1.0, smoothstep(0.36, 0.62, gust));
-  // the ripple at two sizes (on the page its crests are about 5.5 and 7.5 px apart)
-  vec2 m1 = lakeWave(q, 1.0, 0.0, 1.0, 21.0, vec2(0.0));
-  vec2 m2 = lakeWave(q, 0.9945, 0.1045, 1.36, 26.0, vec2(0.37, 0.61));
-  vec2 rip = m1 * 0.78 + m2 * 0.62;
-  vec2 sw = rip * (uRipple.x * paw * quiet * uLake.w);
-  // (x right, y toward the eye)
-  vec2 slope = D * sw.x + Dp * sw.y;
-  slope.y -= (tone - 0.5) * uRipple.y * quiet;
+  // What the visitor stirs, first: the ripple lies on it.
   vec4 s = waterSim(vec2(pp.x, pp.y / uFore));
   vec2 simSlope = s.xy * uSimK;
   // (pressed toward a ceiling, as the sea's: the faint far rings stay readable, and the steepest face of a splash
   // or a wake turns the light about as far as from sky to ridge and no further, so it is never a hard band)
   simSlope /= 1.0 + length(simSlope) / 0.09;
-  slope += simSlope * uRipple.w;
+  // The water under this pixel was somewhere else before it was stirred: a ring carries the water on its faces along
+  // with it, and the ripple that lies on that water. So the ripple, its catspaws and its swell are read where this
+  // water was at rest (pr), and the ripple stands steeper on a crest of the stirred water, where it is bunched, and
+  // flatter in a trough. Round a ring the crests bend, close up and part, and as the ring dies they are back where
+  // they were. (ride: how much of that. In the head, down to where the reflection is complete, the picture is
+  // looked up through the stirred surface the photograph's own way and the ripple under it is left where it lies;
+  // the lake's own way comes in under that, over the same HEAD_HAND of a screen.)
+  float ride = mix(1.0, ss(gw / HEAD_HAND), uHead.w);
+  vec2 pr = pp - vec2(simSlope.x, simSlope.y * uFore) * (RIDE * ride);
+  float bunch = clamp(1.0 + s.z * RIDE_BUNCH * ride, RIDE_LOW, RIDE_HIGH);
+  // the water's plane under it (px across, px toward the eye), and the wind's frame on it (down it, across)
+  vec2 W = vec2(pr.x, pr.y / uLake.z);
+  vec2 D = uLake.xy, Dp = vec2(-D.y, D.x);
+  vec2 q = vec2(dot(W, D), dot(W, Dp));
+  // the swell's level bands (0..1, about a half), a little bowed so no band's edge is a ruled line
+  float bow = (textureLod(uNoise, vec2(q.y / 5200.0, q.x / 90000.0) + vec2(0.37, 0.11), 0.0).r - 0.5) * 520.0;
+  float t1 = textureLod(uNoise, vec2((q.x + bow - uT * 7.0) / 30000.0, q.y / 60000.0) + vec2(0.13, 0.57), 0.0).r;
+  float t2 = textureLod(uNoise, vec2((q.x + bow * 0.5 - uT * 12.0) / 14000.0, q.y / 34000.0) + vec2(0.71, 0.29), 0.0).a;
+  float tone = t1 * 0.7 + t2 * 0.3;
+  // catspaws: where the wind is on the water and where it is not. Long level bands and, across them, patches a few
+  // hundred px wide, each drifting down the wind at its own pace: a ruffled patch, a glassy lane, and every strength
+  // between. They change how high the ripple stands, never where its crests are.
+  // (bowed as the swell's bands are, each its own way, so the edge of a patch is never a level line)
+  float gust = textureLod(uNoise, vec2((q.x - bow * 1.2 - uT * 34.0) / 7400.0, q.y / 9000.0) + vec2(0.41, 0.83), 0.0).a;
+  float patchy = textureLod(uNoise, vec2((q.x + bow * 0.7 - uT * 23.0) / 6200.0, q.y / 5200.0) + vec2(0.07, 0.31), 0.0).r;
+  float wind = smoothstep(PAW_0, PAW_1, gust * 0.5 + patchy * 0.5);
+  float paw = mix(PAW_CALM, 1.0, wind);
+  // under February's dark frames (the same water, darker and bluer: below) it is quieter too
+  float dark = smoothstep(uDark.x, uDark.y, pp.y) * (1.0 - smoothstep(uDark.z, uDark.w, pp.y));
+  // the ripple at two sizes, fifteen degrees apart on the water (on the page its crests are 3 to 4 px apart in the
+  // one and 4 to 6 in the other, and the two cross at a few degrees)
+  vec2 m1 = lakeWave(q, 1.0, 0.0, 1.0, 18.0, vec2(0.0));
+  vec2 m2 = lakeWave(q, 0.9659, 0.2588, 1.4, 30.0, vec2(0.37, 0.61));
+  vec2 rip = m1 * 0.82 + m2 * 0.57;
+  // (its crests peaked: the constants' note)
+  float rr = dot(rip, rip);
+  rip *= RIP_GAIN * rr / (rr + RIP_PEAK2);
+  vec2 sw = rip * (uRipple.x * paw * quiet * uLake.w * bunch * mix(1.0, DARK_HUSH, dark) * mix(1.0, AFT_RIPPLE, aftBody));
+  // (x right, y toward the eye)
+  vec2 slope = D * sw.x + Dp * sw.y;
+  // (how far the ripple's own facet and the stirred water's lean toward the eye, for the afternoon's light)
+  float lean = -(slope.y + simSlope.y * ride);
+  slope.y -= (tone - 0.5) * uRipple.y * quiet;
+  // what the visitor stirs tilts the same facets (further on the afternoon's water: the constants' note)
+  vec2 stir = simSlope * (uRipple.w * mix(1.0, AFT_STIR, aftBody));
+  slope += stir;
+  aftFace = AFT_FACE_DEEP * smoothstep(AFT_FACE_0, AFT_FACE_1, lean);
   // the light: this column of the page looks where the dawn's view looks there
   vec3 fw = normalize(camRight * ((pp.x - uVW * 0.5) / uCam.y) + camFwd);
   vec3 rt = vec3(fw.z, 0.0, -fw.x);
@@ -320,7 +420,7 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
   if (uHead.w > 0.0 && gw < 1.0) {
     float g0 = max(gw, 0.0);
     float far = ss(g0 / HEAD_FAR);
-    vec2 calm = slope - simSlope * uRipple.w;
+    vec2 calm = slope - stir;
     float hand = uOneOn * (1.0 - ss(g0 / HEAD_HAND));
     float sway = (textureLod(uNoise, vec2(pp.x / HEAD_SWAY_X + 0.19, pp.y / HEAD_SWAY_Y - uT * 0.004), 0.0).g - 0.5) * 2.0;
     vec2 off = (vec2(calm.x * mix(HEAD_SIDE_0, HEAD_SIDE_1, far), calm.y * mix(HEAD_UP_0, HEAD_UP_1, far))
@@ -347,31 +447,45 @@ vec3 surface(vec2 pp, float gut, out vec3 glit, out vec3 glitA) {
     col = mix(col, held, w);
   }
   // under February's dark frames the same water is darker and bluer (its sky is slate there), page by page
-  float dark = smoothstep(uDark.x, uDark.y, pp.y) * (1.0 - smoothstep(uDark.z, uDark.w, pp.y));
   col = mix(col, col * vec3(0.4, 0.5, 0.69), dark);
-  // once the sun is over the ridge: its glitter, where a facet of the smallest ripple turns it to the eye. It stands
-  // under the sun (the rail's column), thick where a catspaw ruffles the water and thin in the lanes.
+  // The sun's glitter, wherever the sun is on the water: the dawn's from the minute it clears the ridge, the
+  // afternoon's from where that light arrives. A facet of the smallest ripple sparks where it turns the sun to the
+  // eye: where it stands steeper than a threshold, toward the eye. The threshold is lowest in the column the sun
+  // stands in and rises steadily away from it, so the sparks lie over the whole water, thickest toward the sun and
+  // thin at the far side. They are the ripple's own: many where a catspaw ruffles the water, none in a glassy lane,
+  // none in the head while the water there is still the photograph's glass, and more along a face of what the visitor
+  // stirs that leans toward the eye. They keep off a photograph's edge.
   if (uSunVis > 0.001 || aftBody > 0.001) {
-    vec2 f1 = lakeWave(q, 0.9903, 0.1392, 0.61, 31.0, vec2(0.29, 0.47));
-    vec2 f2 = lakeWave(q, 0.9962, -0.0872, 0.47, 37.0, vec2(0.83, 0.19));
+    vec2 f1 = lakeWave(vec2(q.x, q.y / ${fl(SPARK_LONG[0])}), 0.9903, 0.1392, ${fl(SPARK_SIZE[0])}, 31.0, vec2(0.29, 0.47));
+    vec2 f2 = lakeWave(vec2(q.x, q.y / ${fl(SPARK_LONG[1])}), 0.9962, -0.0872, ${fl(SPARK_SIZE[1])}, 37.0, vec2(0.83, 0.19));
+    float steep = (f1.x + f2.x) * uSparkK * mix(SPARK_CALM, SPARK_WIND, wind) * smoothstep(0.3, 0.85, live)
+      + clamp(-simSlope.y * SPARK_STIR, -1.0, 1.0) * ride;
+    float shy = smoothstep(SPARK_SHY_0, SPARK_SHY_1, photoD);
     if (uSunVis > 0.001 && aftT < 0.25) {
-      vec2 fsw = (f1 + f2) * (0.0095 * (0.4 + 0.6 * paw) * quiet * uLake.w);
+      // (the dawn's sun stands where the record has it: in the rail's column, a few degrees over the line flat water
+      // gives back)
+      float sunX = uVW * 0.5 + uCam.y * dot(uSun, camRight) / max(dot(uSun, camFwd), 0.2);
+      float need = DAWN_SPARK + SPARK_DUSK * dark + SPARK_FAR * min(abs(pp.x - sunX) / (SPARK_REACH * uVW), 1.0);
+      // (and under the sun itself its path on the water, as the water's own facets lay it: where one of them, the
+      // smallest too, turns the sun's disc to the eye; thinner through a glassy lane, never broken off by one. With a
+      // faint warm sheen round it.)
+      // (the smallest facets' slope here: 0.015 radians rms down the wind where the wind is fully on the water, at
+      // whatever level of the field the canvas reads)
+      vec2 fsw = (f1 + f2) * (uSparkK * 0.015 * (0.66 + 0.34 * wind) * quiet * uLake.w);
       vec2 fs = slope + D * fsw.x + Dp * fsw.y;
       vec3 Rg = reflect(fw * uLakeSky.w - vec3(0.0, uLakeSky.z, 0.0), normalize(vec3(0.0, 1.0, 0.0) - rt * fs.x + fw * fs.y));
       float cs = max(dot(Rg, uSun), 0.0);
+      float lit = max(smoothstep(need, need + 0.34, steep) * shy * mix(1.0, SPARK_DUSK_LIGHT, dark), pow(cs, 7000.0) * (0.55 + 0.45 * wind));
       // (the dawn's sun is gone from the water a quarter of the way into the afternoon's light)
-      glit = uSunCol * uSunVis * (pow(cs, 7000.0) * 4.0 * (0.55 + 0.45 * smoothstep(0.34, 0.6, gust)) + pow(cs, 420.0) * 0.04) * (1.0 - ss(aftT / 0.25));
+      glit = uSunCol * uSunVis * (lit * 4.0 + pow(cs, 420.0) * 0.04) * (1.0 - ss(aftT / 0.25));
     }
-    // The afternoon's sun, in the columns that look toward it. It stands high over the line the eye looks along,
-    // so only the steepest of the smallest facets turn it to the eye: a spark here and there, more where a catspaw
-    // ruffles the water. As it comes down, row by row, less steep ones do, and the sparks thicken. They thin out
-    // to either side of its column, and are never a sheet.
+    // The afternoon's sun stands high over the line the eye looks along, so only the steepest of the smallest
+    // facets turn it to the eye: a spark here and there. As it comes down, row by row, less steep ones do, and the
+    // sparks thicken. Never a sheet.
     if (aftBody > 0.001) {
-      float steep = (f1.x + f2.x) * 0.72 * (0.62 + 0.38 * paw) * mix(1.0, 0.8, gut);
-      float side = (pp.x - aftX + (f1.y - f2.y) * 26.0) / (0.72 * uAftGlow.x);
-      float need = mix(AFT_SPARK_LOW, AFT_SPARK_HIGH, clamp((aftAlt - 13.0) / 31.0, 0.0, 1.0)) + 1.15 * side * side;
+      float need = mix(AFT_SPARK_LOW, AFT_SPARK_HIGH, clamp((aftAlt - 13.0) / 31.0, 0.0, 1.0)) + SPARK_FAR * min(abs(pp.x - aftX) / (SPARK_REACH * uVW), 1.0);
       vec3 core = mix(uAftCore[1], uAftCore[0], clamp((aftAlt - 13.0) / 17.0, 0.0, 1.0));
-      glitA = core * (aftBody * 2.6 * smoothstep(need, need + 0.34, steep));
+      glitA = core * (aftBody * 2.6 * shy * smoothstep(need, need + 0.34, steep));
     }
   }
   return col;
@@ -390,6 +504,7 @@ void main() {
     if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd;
   }
   float gut = 1.0 - smoothstep(14.0, 44.0, d2);
+  photoD = d1;
   vec2 wp = vec2(pp.x, pp.y - uScroll);          // window px
   float yaw = uCam.x;
   camFwd = vec3(sin(yaw), 0.0, cos(yaw));
@@ -419,13 +534,10 @@ void main() {
     vec4 b = uType[i];
     wordK = max(wordK, 1.0 - smoothstep(6.0, uWordFeather, length(max(max(b.xy - wp, wp - b.zw), 0.0))));
   }
-  // (the sun's glitter is laid over the water everywhere but behind words: it thins out toward them)
-  col += glit * (1.0 - wordK);
-  // (The afternoon's stands in the rail's own column, and is many sparks once the sun is low: thinned round the
-  // rail's lines as a box, the strip of it left beside them would be a bright bar. It begins under the rail's
-  // lines instead, the whole width of its column, and comes in down the same feather.)
-  float railK = uRailBox.x > 0.0 ? uRailBox.w * (1.0 - smoothstep(10.0, uRailBox.z, max(wp.y - uRailBox.y, 0.0))) : 0.0;
-  col += glitA * (1.0 - max(wordK, railK));
+  // (the sun's glitter, the dawn's and the afternoon's, is laid over the water everywhere but behind words: it thins
+  // out toward them down the knee's own feather and is gone well before them, from where the knee is at six tenths
+  // of its strength: a spark is many times the pale ink's ceiling, and a tenth of one behind a word would fail it)
+  col += (glit + glitA) * (1.0 - smoothstep(0.0, 0.6, wordK));
   if (wordK > 0.0) {
     float L = lum(col);
     float Lc = L <= WORD_KNEE ? L : WORD_KNEE + (WORD_TOP - WORD_KNEE) * (1.0 - exp(-(L - WORD_KNEE) / (WORD_TOP - WORD_KNEE)));

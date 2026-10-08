@@ -25,14 +25,19 @@
 //    morning on.
 //  - the sky's colours through the dawn, from his frames of that morning (DSC_7487 at 06:44, DSC_7639 and DSC_7654
 //    at 07:18 and 07:24).
-//  - the water: a baked field of fine ripple (bakeLakeWaves) carried down the record's wind in level bands, over a
-//    long low swell, lit by what it gives back (surface() in the shader). Its sizes, its speeds and its level are by
-//    eye, against the water in DSC_7654; the level is set so that pale ink holds on it.
+//  - the water: a baked field of fine ripple (bakeLakeWaves) carried down the record's wind, standing where the
+//    wind is on the water (ruffled patches, glassy lanes between), over a long low swell, lit by what it gives back
+//    (surface() in the shader). Its sizes, its speeds, its patches and its level are by eye, against the water in
+//    his own frames of that morning (DSC_7654, DSC_7639, the lower halves; the stack's first frame): crests a few px
+//    apart and never evenly, short, broken. The level is set so that pale ink holds on it.
+//  - the sun's glitter: sparks on the smallest facets across the whole water, thickest toward the sun (the
+//    shader's file).
 //
 // The pointer: on the water, its path leaves a wake and a click drops a stone (components/room/water-sim.ts, shared
 // with Sand to sea's sea), on the lake's own plane. The photographs are its walls. A wake is kept off only by a
 // photograph or a clip itself; a stone also by a control (a link, a button, a line that opens). Captions, the rail's
-// lines and its drawing, and the words of a story stand on the water: the wake runs under them.
+// lines and its drawing, and the words of a story stand on the water: the wake runs under them. The ripple lies on
+// what is stirred: it is read through the simulation's surface, so a wake bends it (the shader's file).
 //
 // One water with the photograph's own, above the foot (lab/_high-places-reflect-glsl.ts: read its head). This
 // module is the lake's side of that:
@@ -54,10 +59,11 @@
 // and from there to the haze it gives back that afternoon's sky. REAL: the sky's blues (measured in his frames at
 // two heights of the sun) and the sun's height at each row's time, from the room's record (`afternoonLight`,
 // photography/high-places/_night.ts; records/generated/high-places/evening.json). DRAWN: the sun's bearing (it is
-// behind this camera: its light is kept in the rail's column, where the room's sky had it), how wide a degree of
-// tilt is drawn in the sky, how many of the smallest facets spark at each height of the sun. The afternoon is a
-// place on the page, not a time on the clock: the same row always stands on the same light. The ripple there is
-// still the dawn's (the same wind).
+// behind this camera: its light is kept toward the rail's column, where the room's sky had it), how wide a degree
+// of tilt is drawn in the sky, how many of the smallest facets spark at each height of the sun and how they thin out
+// away from its column. The afternoon is a place on the page, not a time on the clock: the same row always stands
+// on the same light. The ripple there is still the dawn's (the same wind), drawn a quarter higher so that it shows
+// in that light.
 //
 // Inks: every block of `type` standing on the water is given the pale ink (data-water-ink="pale", --ink,
 // --ink-muted); behind words the shader holds the water's brightest things down (WORD_KNEE, WORD_TOP), so the ink
@@ -78,7 +84,7 @@
 import record from '../../atmosphere/records/generated/high-places/dawn.json';
 import { governor } from '../../components/room/governor';
 import { createWaterSim, type WaterSim } from '../../components/room/water-sim';
-import { FRAG, MAX_RECTS, VERT, WAVE_AX, WAVE_AY, WAVE_NX, WAVE_NY } from './_high-places-dawn-glsl';
+import { FRAG, MAX_RECTS, SPARK_SIZE, VERT, WAVE_AX, WAVE_AY, WAVE_LEVELS, WAVE_NX, WAVE_NY } from './_high-places-dawn-glsl';
 import { REFLECT } from './_high-places-reflect-data';
 import { ONE_ABOVE, ONE_EDGE, ONE_LAST, ONE_SHOWN, ONE_STEP, join, oneMap, oneShoreTexture, oneSteps, oneSynced, oneTune, oneUniforms, setFoot, sinceTouch, type OnePoint } from './_high-places-reflect-glsl';
 
@@ -144,7 +150,8 @@ export const LAKE_WATER = { cell: 4, gravity: 1600, damping: 0.16, viscosity: 0.
  *  lab/_high-places-reflect-glsl.ts, ONE_WAKE, ONE_STONE, ONE_SHOWN) */
 const SIM_SHOWN = ONE_SHOWN;
 /** how much of what the visitor stirs is shown in the water's light (the light turns from ridge to sky on a few
- *  degrees of tilt: at its whole strength every dent of a wake is a hard bead) */
+ *  degrees of tilt: at its whole strength every dent of a wake is a hard bead). The ripple itself rides what is
+ *  stirred, whole (RIDE, in the shader's file). */
 const SIM_LIGHT = 0.5;
 /** the water under the rows is seen at a slant, as from the shore above it: its rings are ellipses this much
  *  shorter than wide (the simulation runs in the water's own px, the page's height divided by this) */
@@ -160,9 +167,10 @@ const LAKE_SLANT = 0.18;
 const LAKE_VIEW_DEG = 14.6;
 const LAKE_EDGE_DEG = 3;
 const LAKE_FAR_M = 30;
-/** the ripple's slope (rms, radians: about two thirds of a degree, so one crest is a small change of light), and
- *  the long swell's (radians a unit of its tone: the level bands go from the ridge given back to a silver lane) */
-const RIPPLE = 0.011;
+/** the ripple's slope where the wind is fully on the water (rms, radians: about two thirds of a degree; its crests
+ *  are peaked, so the steepest of them are two or three times that and the water between them is flat), and the
+ *  long swell's (radians a unit of its tone: the level bands go from the ridge given back to a silver lane) */
+const RIPPLE = 0.012;
 const SWELL = 0.09;
 /** the dawn sky over the ridge as the water gives it back, against the picture's white. By eye: with Fresnel's own
  *  third of it, a silver lane stands a little over the pale ink's ceiling (0.17 against 0.14) and the lake's mean
@@ -171,12 +179,16 @@ const SKY_LIGHT = 0.8;
 /** the lake's own colour under its surface, and the far ridge in its own shade as the water gives it back (linear) */
 const LAKE_DEEP: [number, number, number] = [0.01, 0.03, 0.026];
 const LAKE_RIDGE: [number, number, number] = [0.085, 0.125, 0.14];
-/** the ripple's crests on the page: this many px apart at the field's own size (the shader reads it once more a
- *  third larger); how far the wave lengths spread about that (log); how far the headings spread about the wind's
- *  (radians on the water's plane: on the page, crests some twenty times as long as they are apart) */
-const RIPPLE_PX = 5.5;
-const RIPPLE_SPREAD = 0.24;
-const RIPPLE_FAN = 0.3;
+/** The ripple's waves on the page (by eye, against the water in DSC_7654, DSC_7639 and the stack's first frame,
+ *  where the wind is on it: crests 3 to 4 px apart, never evenly, of every length, broken). RIPPLE_PX: the wave
+ *  length the field's heights are gathered about, px of the page (its slopes, which are what is seen, a little
+ *  finer: about 3.4; the shader reads the field once more at 1.4 times the size). RIPPLE_SPREAD: how far the wave
+ *  lengths spread about that (log: from under two thirds of it to over one and a half). RIPPLE_FAN: how far the
+ *  headings spread about the wind's (radians on the water's plane, as a breeze's ripple does: on the page a crest
+ *  is some five to ten times as long as the crests are apart, and no two are parallel). */
+const RIPPLE_PX = 4;
+const RIPPLE_SPREAD = 0.42;
+const RIPPLE_FAN = 0.62;
 /** The reflection at the lake's head. Once it is complete it gives way to the lake's own light over this many
  *  windows; its image is asked for when the lake's top is within HEAD_NEAR windows of the window's foot (a 144 KB
  *  file, 3600 x 1460: with its mipmaps 28 MB as a texture; at half that size each way, 7 MB, where the canvas has
@@ -292,37 +304,48 @@ function makeNoise(N = 256): Uint8Array {
 
 /** The lake's ripple, baked once (after Sand to sea's sea, lab/_sand-to-sea-sea.ts, bakeWaves): a random water
  *  surface with a continuous spectrum on a tile of WAVE_NX by WAVE_NY texels (WAVE_AX by WAVE_AY of the water's px
- *  each) that repeats without a seam. Its waves are RIPPLE_PX of the page from crest to crest, give or take
- *  RIPPLE_SPREAD (a lake's ripple in a light, steady wind comes in trains of one length, more or less), heading
- *  within RIPPLE_FAN of downwind (+x: long-crested), each with its own random phase; thousands of them, so the
- *  field has no lattice in it. RG: the slope down the wind and across it, together one unit of rms. An inverse FFT
- *  of the spectrum (only the columns that hold a wave are transformed first, then every row); as floats, so
- *  nothing is stepped where the light turns on a degree of tilt. It is some tens of ms of work, done a few ms at a
- *  time between the page's own frames (the lake is more than a screen below the top of the page). */
+ *  each) that repeats without a seam. Its waves are gathered about RIPPLE_PX of the page from crest to crest and
+ *  spread widely about that (RIPPLE_SPREAD), heading anywhere within RIPPLE_FAN or so of downwind (+x), each with
+ *  its own random phase; hundreds of thousands of them, so the field has no lattice in it, no two crests are the
+ *  same distance apart, and a crest runs only as far as its neighbours in the spectrum agree. (The field before
+ *  this one kept to one wave length and one heading, more or less: long even lines, which read as the grain of a
+ *  planed board.) RG: the slope down the wind and across it, together one unit of rms. An inverse FFT of the
+ *  spectrum (the columns that hold a wave first, then every row); as floats, so nothing is stepped where the light
+ *  turns on a degree of tilt. It is a few hundred ms of work, done a few ms at a time between the page's own frames
+ *  (the lake is more than a screen below the top of the page; state().bakeMs says how long it took). */
 async function bakeLakeWaves(): Promise<Float32Array> {
+  // (a breath between slices of work: a message to itself, which the page's own frames and the visitor's input come
+  // before, and which, unlike a timer of no length, is not made to wait 4 ms each time)
+  const pipe = new MessageChannel();
   let since = performance.now();
   const breathe = async () => {
     if (performance.now() - since < 5) return;
-    await new Promise<void>((r) => setTimeout(r, 0));
+    await new Promise<void>((r) => { pipe.port1.onmessage = () => r(); pipe.port2.postMessage(0); });
     since = performance.now();
   };
   const NX = WAVE_NX, NY = WAVE_NY, M = NX * NY;
   let sd = 0x9e3779b9;
   const rnd = () => { sd ^= sd << 13; sd ^= sd >>> 17; sd ^= sd << 5; return ((sd >>> 0) + 0.5) / 4294967296; };
   const gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
-  const hr = new Float64Array(M), hi = new Float64Array(M);
   // (radians a px of the water's plane)
   const kp = (2 * Math.PI) / (RIPPLE_PX / LAKE_SLANT);
-  const kxOf = (i: number) => (2 * Math.PI * (i < NX / 2 ? i : i - NX)) / (NX * WAVE_AX), kyOf = (j: number) => (2 * Math.PI * (j < NY / 2 ? j : j - NY)) / (NY * WAVE_AY);
-  let iMax = 0;
+  const kxOf = (i: number) => (2 * Math.PI * i) / (NX * WAVE_AX), kyOf = (j: number) => (2 * Math.PI * (j < NY / 2 ? j : j - NY)) / (NY * WAVE_AY);
+  // Both slopes from one transform. The surface is the real part of the transform of a spectrum H that holds only
+  // waves heading down the wind (kx > 0); its slope down the wind is the real part of the transform of i kx H, and
+  // across it of i ky H. The real part of a one-sided spectrum's transform is the transform of that spectrum made
+  // symmetric (its conjugate at -k), which is real; so the transform of (the one made symmetric) + i (the other
+  // made symmetric) has the slope down the wind as its real part and the slope across as its imaginary part.
+  const re = new Float64Array(M), im = new Float64Array(M);
   for (let j = 0; j < NY; j++) {
+    const ky = kyOf(j), jm = ((NY - j) % NY) * NX;
     for (let i = 1; i < NX / 2; i++) {
-      const kx = kxOf(i), ky = kyOf(j), k = Math.hypot(kx, ky);
+      const kx = kxOf(i), k = Math.hypot(kx, ky);
       const a = Math.exp(-0.5 * (Math.log(k / kp) / RIPPLE_SPREAD) ** 2 - 0.5 * (Math.atan2(ky, kx) / RIPPLE_FAN) ** 2);
       if (a < 1e-4) continue;
-      hr[j * NX + i] = gauss() * a;
-      hi[j * NX + i] = gauss() * a;
-      if (i > iMax) iMax = i;
+      const hr = gauss() * a, hi = gauss() * a;
+      const o = j * NX + i, om = jm + NX - i;
+      re[o] = -kx * hi - ky * hr; im[o] = kx * hr - ky * hi;
+      re[om] = -kx * hi + ky * hr; im[om] = -kx * hr - ky * hi;
     }
     if (!(j & 15)) await breathe();
   }
@@ -347,32 +370,23 @@ async function bakeLakeWaves(): Promise<Float32Array> {
       }
     }
   };
-  /** the surface's slope down the wind (0) or across it (1): its spectrum times i k; and its mean square */
-  const slope = async (which: 0 | 1): Promise<[Float64Array, number]> => {
-    const re = new Float64Array(M), im = new Float64Array(M);
-    for (let j = 0; j < NY; j++) for (let i = 1; i <= iMax; i++) {
-      const o = j * NX + i, m = which ? kyOf(j) : kxOf(i);
-      re[o] = -hi[o] * m; im[o] = hr[o] * m;
-    }
-    await breathe();
-    for (let i = 1; i <= iMax; i++) {
-      fft(re, im, i, NX, NY);
-      if (!(i & 31)) await breathe();
-    }
-    for (let j = 0; j < NY; j++) {
-      fft(re, im, j * NX, 1, NX);
-      if (!(j & 7)) await breathe();
-    }
-    let v = 0;
-    for (let o = 0; o < M; o++) v += re[o] * re[o];
-    return [re, v / M];
-  };
-  const [sx, vx] = await slope(0);
-  const [sy, vy] = await slope(1);
+  // (every column that holds a wave: all but kx = 0 and the one at the tile's own limit; then every row)
+  for (let i = 1; i < NX; i++) {
+    if (i !== NX / 2) fft(re, im, i, NX, NY);
+    if (!(i & 31)) await breathe();
+  }
+  for (let j = 0; j < NY; j++) {
+    fft(re, im, j * NX, 1, NX);
+    if (!(j & 7)) await breathe();
+  }
+  pipe.port1.close();
+  pipe.port2.close();
+  let v = 0;
+  for (let o = 0; o < M; o++) v += re[o] * re[o] + im[o] * im[o];
   // (the two slopes keep their true proportion: together they are one unit)
-  const ks = 1 / Math.sqrt(vx + vy);
+  const ks = 1 / Math.sqrt(v / M);
   const out = new Float32Array(M * 2);
-  for (let o = 0; o < M; o++) { out[o * 2] = sx[o] * ks; out[o * 2 + 1] = sy[o] * ks; }
+  for (let o = 0; o < M; o++) { out[o * 2] = re[o] * ks; out[o * 2 + 1] = im[o] * ks; }
   return out;
 }
 
@@ -546,17 +560,42 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  // the lake's ripple (floats, read as they are: at the sizes they are read nothing is finer than the canvas); nothing
-  // is drawn until it is baked
+  // the lake's ripple (floats), with WAVE_LEVELS levels, each the mean of four texels of the one before: a canvas
+  // with fewer px than the field has texels reads the level its px are the texels of (uWaveLod), so the finest
+  // crests are never finer than the canvas can carry. Nothing is drawn until it is baked.
   const bake0 = performance.now();
   const wavesTex = floatTex(4, gl.RG16F, gl.RG, WAVE_NX, WAVE_NY, null, true);
   let wavesReady = false;
   let bakeMs = 0;
+  /** the rms of the field's slope down the wind at each of its levels (the glitter's thresholds are in units of it) */
+  const waveDown = new Float32Array(WAVE_LEVELS).fill(1);
+  const downRms = (d: Float32Array) => {
+    let v = 0;
+    for (let o = 0; o < d.length; o += 2) v += d[o] * d[o];
+    return Math.sqrt(v / (d.length / 2));
+  };
   bakeLakeWaves().then((data) => {
     if (dead) return;
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, wavesTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WAVE_NX, WAVE_NY, gl.RG, gl.FLOAT, data);
+    let lw = WAVE_NX, lh = WAVE_NY, prev = data;
+    waveDown[0] = downRms(data);
+    for (let l = 1; l < WAVE_LEVELS; l++) {
+      const w = lw >> 1, h = lh >> 1, next = new Float32Array(w * h * 2);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const a = (2 * y * lw + 2 * x) * 2, b = a + lw * 2, o = (y * w + x) * 2;
+          next[o] = (prev[a] + prev[a + 2] + prev[b] + prev[b + 2]) * 0.25;
+          next[o + 1] = (prev[a + 1] + prev[a + 3] + prev[b + 1] + prev[b + 3]) * 0.25;
+        }
+      gl.texImage2D(gl.TEXTURE_2D, l, gl.RG16F, w, h, 0, gl.RG, gl.FLOAT, next);
+      waveDown[l] = downRms(next);
+      lw = w; lh = h; prev = next;
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, WAVE_LEVELS - 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     wavesReady = true;
     bakeMs = performance.now() - bake0;
     dirtyDraw = true;
@@ -985,6 +1024,15 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, wavesTex);
     gl.uniform1i(u('uWaves'), 4);
+    // (a canvas px in texels of the field, down the wind, where a texel is WAVE_AX px of the water's plane)
+    const waveLod = Math.log2(vw / canvas.width / (WAVE_AX * LAKE_SLANT));
+    gl.uniform1f(u('uWaveLod'), waveLod);
+    // (the smallest facets' two reads, at the levels the shader reads them at: lakeWave() there)
+    const downAt = (size: number) => {
+      const l = clamp(waveLod - Math.log2(size) - 0.5, 0, WAVE_LEVELS - 1), i = Math.min(Math.floor(l), WAVE_LEVELS - 2);
+      return waveDown[i] + (waveDown[i + 1] - waveDown[i]) * (l - i);
+    };
+    gl.uniform1f(u('uSparkK'), 1 / Math.hypot(downAt(SPARK_SIZE[0]), downAt(SPARK_SIZE[1])));
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, reflTex);
     gl.uniform1i(u('uHeadTex'), 5);
