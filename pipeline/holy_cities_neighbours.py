@@ -1,50 +1,63 @@
 #!/usr/bin/env python3
 """The Holy Cities island's neighbours as architecture: each building split into wings, each wing a level box with a
 clean roof fitted to the PST LiDAR (hip, gable or flat terrace with a parapet, whichever fits with the least error).
-No surface of the survey is drawn: the survey only chooses the planes.
+No surface of the survey is drawn: the survey only chooses the wings and the planes.
 
 Called by site/src/islands/holy-cities/data/build-context.py (which writes context-map.ts); needs shapely (added to
 pipeline/.venv for this, October 8), numpy, scipy, opencv.
 
 THE METHOD, per building (its OpenStreetMap outline with its courtyards, cut at the slab's edge, less any smaller
 building inside it, such as the Sistine Chapel inside the Apostolic Palace's outline):
- 1. WINGS. The roof's level near each point (the 85th percentile of the last-return surface over 7 m round it, so a
-    hip's slope and a chimney do not split a wing), clustered into levels at least 2 m apart (peaks of the levels'
-    histogram); each level's connected regions are wings, regions under 40 m2 go to the neighbour they share most
-    edge with. The regions are traced on a grid turned to the building's own walls (its dominant edge direction), so
-    the steps between wings run square to its walls; the largest wing is the outline less the others, so the wings
-    tile the outline exactly.
- 2. ROOF. Each wing's roof is min(top, eave + pitch * D), where D is the distance in from the wing's walls by the
-    straight skeleton (the lower envelope of one plane per wall, each valid on its own strip; at a re-entrant corner
-    the higher of the two, so the valley is a crease): a hip from every wall, a gable from the walls along the wing's
-    long axis only (its ends rise as gable walls), or flat (a terrace at `top`, a parapet round it). Eave, pitch and
-    top are searched on a grid against the LiDAR cells at least 1.5 m inside the wing (the edge cells mix roof and
-    street); the form with the least RMS wins, flat when it is within 0.1 m of the best.
- 3. FACETS. The roof is built exactly as planar polygons (the lower envelope by half-planes, shapely), so ridges,
-    hips and valleys are lines, not a sampled surface. Walls: each wing edge is the outline's wall (`out`, up to the
-    wing's eave, its gable above it), a step between wings (`step`, from the lower wing's eave to this wing's, drawn
-    by the higher), a party wall against another building (`party`, above that building's eave), or the slab's cut
-    (`cut`, up to the roof's section).
+ 0. COURTS. Courts and light wells the map lacks, found where the survey sees the ground inside the outline; they are
+    written back into the mass's rings (context-map.ts), so the ground's shelter (occlusion.ts) sees them open.
+ 1. WINGS, from the survey's roof itself (October 8, a6c): neighbouring cells of the last-return surface are one roof
+    where the surface runs on smoothly between them (a step under 0.75 m, or a steady slope: its second difference
+    under 0.35 m), so a wing ends where the eave steps; pieces under 30 m2 go to the nearest wing. Each wing is traced
+    on a 1.5 m grid turned to the building's walls (its steps square to them); the largest wing is the outline less
+    the others, so the wings tile the outline exactly. Then each wing whose roof does not fit within 0.5 m (the best
+    85 percent of its cells) is cut in two along a line (the building's grid or one of the wing's own wall directions,
+    1.5 m apart) where that lowers the error most (by 40 percent at least, both halves 40 m2 or more), and each half
+    again; or, where its fitted roof stands 4 m or more over the survey (a light well, a court floored above the
+    street, a lower range between high ones), that stretch is carved out as a wing of its own when it lowers the whole
+    error by 40 percent (the trimmed error cannot see a well under 15 percent of the wing).
+ 2. ROOF. Each wing's roof is min(top, eave + pitch * D), D a distance in from its walls that is continuous by
+    construction: the least over its walls of max(|n.(p - a)|, how far p lies past either end of the wall), so a
+    wall's plane holds over its own strip and a square cone stands at each of its ends. On a plan whose walls are
+    square to each other this is the straight skeleton exactly (hips at the corners, valleys from the re-entrant
+    ones); round any other plan it is still one surface with no tear. Forms: a hip from every wall, a gable from the
+    walls along the wing's long axis only (its ends rise as gable walls), or flat (a terrace at `top`, a parapet round
+    it). Pitch (0.15 to 1), top and eave by least squares on the best 85 percent of the cells at least 1.5 m inside the
+    wing (the edge cells mix roof and street); flat when its error is within 0.05 m of the best.
+ 3. FACETS. The roof as planar polygons, exactly: for each plane of each wall (and the flat top), the region where it
+    is the least, as a convex cell less the convex regions where any other wall is lower (shapely), so ridges, hips and
+    valleys are lines and the facets tile the wing (checked: their areas sum to the wing's). Walls: each wing edge is
+    the outline's wall (`out`, up to the wing's eave, its gable above it), a step between wings (`step`, from the lower
+    wing's eave to this wing's, drawn by the higher), a party wall against another building (`party`, above that
+    building's eave), or the slab's cut (`cut`, up to the roof's section).
 """
 import math
+import os
 
 import cv2
 import numpy as np
-from scipy.ndimage import distance_transform_edt, label, median_filter, percentile_filter, gaussian_filter1d
+from scipy.ndimage import distance_transform_edt, label, median_filter, percentile_filter
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 import shapely
 from shapely import set_precision
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-MIN_WING = 80.0        # m2: a smaller region joins its neighbour
-LEVEL_GAP = 2.5        # m: levels closer than this are one wing
+MIN_WING = 40.0        # m2: a cut leaves no wing smaller than this
+MIN_PIECE = 30         # cells (m2): a smaller piece of smooth roof joins the nearest wing
+JUMP = 0.75            # m: a step between neighbouring cells that ends a wing (unless the slope runs on steadily)
 INSIDE = 1.5           # m: cells nearer a wall than this are not fitted (the LiDAR's edge cells mix roof and street)
-STEP = 1.5             # m: the turned grid the wings and courts are traced on (their steps square to the walls)
+STEP = 1.5             # m: the turned grid the wings, courts and cuts are traced on (their steps square to the walls)
 PARAPET = 1.0          # m: a terrace's parapet over its floor
-BIG = 400.0
 ROOF_PLAN = 0.8        # m: the plan the roof is laid out on drops jogs smaller than this
-OVER = 1.5             # m: how far outside its wall a roof plane stays valid
+GOOD = 0.5             # m: a wing whose best 85 percent fit within this is not cut
+PITCHES = np.arange(0.15, 1.0001, 0.025)
 
 
 def parts(g, least=0.05):
@@ -101,86 +114,93 @@ def edges_of(W):
     return out
 
 
-def candidates(W, keep):
-    """The planes of the distance field: for each kept wall, d = n . (p - a) over its strip; at each re-entrant corner
-    between two kept walls, the higher of the two over the wedge beyond both. Each is (validity polygon, n, a)."""
-    out = []
-    # the roof is laid out on the plan less its jogs (Douglas-Peucker, 0.8 m), each plane valid a little outside its wall
-    # too, so a jog's own short plane cannot cut a wedge of its own deep into the roof
+
+
+def roof_walls(W, keep):
+    """The walls the roof rises from: the wing's plan less its jogs (Douglas-Peucker, ROOF_PLAN), the kept edges, each
+    as arrays (a, t, n, L): its start, its direction, its inward normal, its length."""
     Ws = W.simplify(ROOF_PLAN)
-    if not isinstance(Ws, Polygon) or Ws.is_empty: Ws = W
+    if not isinstance(Ws, Polygon) or Ws.is_empty or not Ws.is_valid: Ws = W
+    out = []
     for ring in edges_of(Ws):
-        n = len(ring)
-        for k, (a, b) in enumerate(ring):
+        for a, b in ring:
             if not keep(a, b): continue
-            t = (b - a) / np.hypot(*(b - a))
-            nin = np.array([-t[1], t[0]])                      # inward
-            strip = Polygon([a - nin * OVER, b - nin * OVER, b + nin * BIG, a + nin * BIG])
-            out.append((strip, nin, a))
-        for k in range(n):
-            a0, b0 = ring[k - 1]
-            a1, b1 = ring[k]
-            if not (keep(a0, b0) and keep(a1, b1)): continue
-            t0 = (b0 - a0) / np.hypot(*(b0 - a0)); t1 = (b1 - a1) / np.hypot(*(b1 - a1))
-            if t0[0] * t1[1] - t0[1] * t1[0] > -1e-6: continue    # convex or straight: not re-entrant
-            v = a1
-            n0 = np.array([-t0[1], t0[0]]); n1 = np.array([-t1[1], t1[0]])
-            # the wedge: beyond the end of wall 0 (along t0) and before the start of wall 1 (against t1), inside both
-            wedge = Polygon([v, v + t0 * BIG, v + (t0 - t1) * BIG, v - t1 * BIG])
-            if not wedge.is_valid or wedge.area < 1e-6: continue
-            # where d0 >= d1 the plane of wall 0, else wall 1's
-            for nn, aa, other_n, other_a in ((n0, a0, n1, a1), (n1, a1, n0, a0)):
-                out.append((areal(wedge.intersection(halfplane(nn - other_n, -np.dot(nn, aa) + np.dot(other_n, other_a), v))), nn, aa))
+            L = float(np.hypot(*(b - a)))
+            t = (b - a) / L
+            out.append((a, t, np.array([-t[1], t[0]]), L))
     return out
 
 
-def halfplane(g, c, centre, R=BIG):
-    """The polygon where g . p + c >= 0 (a big square round a point, cut)."""
-    sq = box(centre[0] - R, centre[1] - R, centre[0] + R, centre[1] + R)
-    gl = np.hypot(*g)
-    if gl < 1e-7: return sq if c >= 0 else Polygon()
-    u = g / gl
-    p0 = -u * (c / gl)                                          # a point on the line
-    t = np.array([-u[1], u[0]])
-    p0 = p0 + t * np.dot(np.array(centre) - p0, t)              # near the centre
-    return areal(sq.intersection(Polygon([p0 - t * 3 * R, p0 + t * 3 * R, p0 + t * 3 * R + u * 3 * R, p0 - t * 3 * R + u * 3 * R])))
-
-
-def field(P, cands):
-    """D at points P (N, 2): the least valid plane (inf where none is valid)."""
-    from shapely import contains_xy
+def field(P, walls):
+    """D at points P (N, 2): the least over the walls of max(|n.(p - a)|, -t.(p - a), t.(p - a) - L); inf with none."""
+    if not walls: return np.full(len(P), np.inf)
+    A = np.array([w[0] for w in walls]); T = np.array([w[1] for w in walls]); N = np.array([w[2] for w in walls])
+    L = np.array([w[3] for w in walls])
     D = np.full(len(P), np.inf)
-    for V, n, a in cands:
-        if V.is_empty: continue
-        ok = contains_xy(V, P[:, 0], P[:, 1])
-        d = (P - a) @ n
-        D = np.where(ok & (d >= -OVER), np.minimum(D, d), D)
+    for k0 in range(0, len(walls), 64):
+        sl = slice(k0, k0 + 64)
+        Q = P[:, None, :] - A[None, sl, :]
+        tt = np.einsum("nkj,kj->nk", Q, T[sl]); pp = np.einsum("nkj,kj->nk", Q, N[sl])
+        f = np.maximum(np.abs(pp), np.maximum(-tt, tt - L[None, sl]))
+        D = np.minimum(D, f.min(1))
     return D
 
 
-def envelope(W, cands):
-    """The wing as planar facets of the distance field: [(polygon, n, a)], d = n . (p - a) on each; None where no
-    plane is valid. Overlays snapped to 5 mm (shapely's grid_size) so the pieces stay robust."""
-    G = 0.005
-    facets = [(W, None, None)]
-    for V, n, a in cands:
-        if V.is_empty: continue
-        nxt = []
-        for R, m, b in facets:
-            X = areal(R.intersection(V, grid_size=G))
-            if X.is_empty or X.area < 1e-3:
-                nxt.append((R, m, b)); continue
-            if m is not None:
-                # where n.(p-a) < m.(p-b): (m - n).p + (n.a - m.b) > 0
-                X = areal(X.intersection(halfplane(m - n, np.dot(n, a) - np.dot(m, b), np.array(R.centroid.coords[0])), grid_size=G))
-            # and only where this plane's d is not negative (inward of its wall)
-            H = areal(X.intersection(halfplane(n, -np.dot(n, a) + OVER, np.array(R.centroid.coords[0])), grid_size=G)) if not X.is_empty else X
-            if H.is_empty or H.area < 1e-3:
-                nxt.append((R, m, b)); continue
-            for p in parts(H, 1e-3): nxt.append((p, n, a))
-            for p in parts(areal(R.difference(H, grid_size=G)), 1e-3): nxt.append((p, m, b))
-        facets = nxt
-    return facets
+def planes_of(walls, dtop):
+    """Each wall's function as its planes (g, c), value g.p + c; the flat top as one more 'wall' of one plane."""
+    out = []
+    for a, t, n, L in walls:
+        out.append([(n, -float(n @ a)), (-n, float(n @ a)), (-t, float(t @ a)), (t, -float(t @ a) - L)])
+    if np.isfinite(dtop): out.append([(np.zeros(2), float(dtop))])
+    return out
+
+
+def clip(C, g, c, strict=False):
+    """A convex polygon (n, 2) cut to g.p + c >= 0 (Sutherland-Hodgman)."""
+    if len(C) < 3: return C
+    v = C @ g + c
+    if (v >= 0).all(): return C
+    if (v <= 0).all(): return C[:0]
+    out = []
+    n = len(C)
+    for i in range(n):
+        P, Q, vp, vq = C[i], C[(i + 1) % n], v[i], v[(i + 1) % n]
+        if vp >= 0: out.append(P)
+        if (vp >= 0) != (vq >= 0): out.append(P + (vp / (vp - vq)) * (Q - P))
+    return np.array(out) if len(out) >= 3 else C[:0]
+
+
+def facets_exact(W, F):
+    """The lower envelope of the functions F (each the max of its planes) over the wing W, as [(polygon, (g, c))]:
+    each plane's region is the convex cell where it is its function's max, within W, less every convex region where
+    another function is lower (ties go to the earlier function)."""
+    x0, y0, x1, y1 = W.bounds
+    B = np.array([[x0 - 1, y0 - 1], [x1 + 1, y0 - 1], [x1 + 1, y1 + 1], [x0 - 1, y1 + 1]], float)
+    same = lambda g, c, g2, c2: abs(g[0] - g2[0]) < 1e-9 and abs(g[1] - g2[1]) < 1e-9 and abs(c - c2) < 1e-7
+    out = []
+    for w, Fw in enumerate(F):
+        for k, (g, c) in enumerate(Fw):
+            C = B
+            for k2, (g2, c2) in enumerate(Fw):
+                if k2 != k: C = clip(C, g - g2, c - c2)
+            if len(C) < 3: continue
+            R = W.intersection(Polygon(C))
+            if R.is_empty or R.area < 1e-5: continue
+            Cr = np.array(R.envelope.exterior.coords)[:-1] if R.envelope.geom_type == "Polygon" else C
+            subs = []
+            for v, Fv in enumerate(F):
+                if v == w: continue
+                K = Cr
+                for (g2, c2) in Fv:
+                    if same(g, c, g2, c2):
+                        if v < w: continue           # a tie: the earlier function keeps it
+                        K = K[:0]; break
+                    K = clip(K, g - g2, c - c2)      # this plane above the other's: the other is lower there
+                    if len(K) < 3: break
+                if len(K) >= 3: subs.append(Polygon(K))
+            if subs: R = R.difference(shapely.union_all(subs))
+            for p in parts(R, 1e-5): out.append((p, (g, c)))
+    return out
 
 
 # --- wings -----------------------------------------------------------------------------------------------------------------
@@ -199,7 +219,7 @@ def dominant(F):
     return math.radians(int(np.argmax(hist)))
 
 
-def trace(r, F, S):
+def trace(r, F, S, opening=True):
     """A region of the survey's grid as a polygon, traced on a 1.5 m grid turned to the building's walls (so its steps
     run square to them), opened and closed by one cell, simplified by 0.3 m."""
     th = dominant(F)
@@ -212,7 +232,7 @@ def trace(r, F, S):
     j = np.clip(np.round(cx + U * c - V * sn - S.a[0]).astype(int), 0, r.shape[1] - 1)
     i = np.clip(np.round(cy + U * sn + V * c - S.s[0]).astype(int), 0, r.shape[0] - 1)
     q = r[i, j].astype(np.uint8)
-    q = cv2.morphologyEx(q, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    if opening: q = cv2.morphologyEx(q, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     q = cv2.morphologyEx(q, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     cs, hier = cv2.findContours(q, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     def back(z):
@@ -245,75 +265,157 @@ def courts(F, S):
     return set_precision(F.difference(g.buffer(0.25)), 0.01) if not g.is_empty else F
 
 
+
+
+def smooth_pieces(m, S):
+    """The roof cells of a mask as pieces of smooth roof: neighbours are joined where the surface runs on between them
+    (a step under JUMP, or a steady slope), 4-connected. Returns a label image (0 outside) and the labels by size."""
+    y = S.y
+    ok = m & np.isfinite(y) & (y - S.ground > 2.5)
+    H, Wd = y.shape
+    idx = -np.ones((H, Wd), np.int64)
+    n = int(ok.sum())
+    idx[ok] = np.arange(n)
+    rows, cols = [], []
+    for axis in (0, 1):
+        d = np.diff(y, axis=axis)                                      # d[k] between cell k and k + 1
+        pad = np.full((1, d.shape[1]) if axis == 0 else (d.shape[0], 1), np.nan)
+        prev = np.concatenate([pad, d[:-1]] if axis == 0 else [pad, d[:, :-1]], axis=axis)
+        nxt = np.concatenate([d[1:], pad] if axis == 0 else [d[:, 1:], pad], axis=axis)
+        with np.errstate(invalid="ignore"):
+            steady = (np.abs(d - prev) < 0.35) & (np.abs(d - nxt) < 0.35)
+            join = (np.abs(d) < JUMP) | steady
+        if axis == 0: i0, i1 = idx[:-1], idx[1:]
+        else: i0, i1 = idx[:, :-1], idx[:, 1:]
+        sel = join & (i0 >= 0) & (i1 >= 0)
+        rows.append(i0[sel]); cols.append(i1[sel])
+    r, c = np.concatenate(rows), np.concatenate(cols)
+    G = coo_matrix((np.ones(len(r)), (r, c)), shape=(n, n))
+    k, lab1 = connected_components(G, directed=False)
+    lab = np.zeros((H, Wd), np.int64)
+    lab[ok] = lab1 + 1
+    return lab
+
+
 def wings_of(F, S, ok_cover):
-    """The outline's wings from the survey (a list of polygons tiling F)."""
+    """The outline's wings from the survey's smooth pieces of roof: [(polygon, False)] tiling F."""
     m = S.mask(F)
-    if not ok_cover or m.sum() < 2 * MIN_WING: return [F]
-    y = S.y.copy()
-    inside = m & np.isfinite(y)
-    _, (ii, jj) = distance_transform_edt(~inside, return_indices=True)
-    yf = y[ii, jj]                                               # the roof carried outward over the street
-    lvl = percentile_filter(yf, 85, size=7)
-    vals = lvl[m]
-    lo, hi = np.floor(vals.min()), np.ceil(vals.max()) + 0.25
-    bins = np.arange(lo, hi + 0.25, 0.25)
-    h, _ = np.histogram(vals, bins)
-    hs = gaussian_filter1d(h.astype(float), 3)
-    peaks = [k for k in range(1, len(hs) - 1) if hs[k] >= hs[k - 1] and hs[k] > hs[k + 1] and h[max(0, k - 4):k + 5].sum() > 0.04 * len(vals)]
-    centres = sorted([bins[k] + 0.125 for k in peaks], key=lambda c: -hs[int((c - lo) / 0.25)])
-    keep = []
-    for c in centres:
-        if all(abs(c - k) >= LEVEL_GAP for k in keep): keep.append(c)
-    if len(keep) < 2: return [F]
-    keep = np.array(sorted(keep))
-    cls = np.full(m.shape, -1)
-    cls[m] = np.argmin(np.abs(lvl[m][:, None] - keep[None, :]), 1)
-    # connected regions of each level; small ones joined to the neighbour they touch most
-    lab = np.zeros(m.shape, np.int32)
-    n = 0
-    for c in range(len(keep)):
-        l, k = label(cls == c, structure=np.ones((3, 3)))
-        lab[l > 0] = l[l > 0] + n
-        n += k
-    while True:
-        ids, counts = np.unique(lab[m], return_counts=True)
-        small = [(c, i) for i, c in zip(ids, counts) if c < MIN_WING]
-        if not small or len(ids) == 1: break
-        _, i = min(small)
-        r = lab == i
-        ring = cv2.dilate(r.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & ~r & m
-        nb = lab[ring]
-        if nb.size == 0: lab[r] = 0; m = m & ~r; continue
-        lab[r] = np.bincount(nb).argmax()
-    ids, counts = np.unique(lab[m], return_counts=True)
-    if len(ids) < 2: return [F]
+    if not ok_cover or m.sum() < 2 * MIN_WING: return [(F, False)]
+    lab = smooth_pieces(m, S)
+    ids, counts = np.unique(lab[lab > 0], return_counts=True)
+    big = ids[counts >= MIN_PIECE]
+    if len(big) < 2: return [(F, False)]
+    keep = np.isin(lab, big)
+    # every cell of the outline goes to the nearest big piece
+    _, (ii, jj) = distance_transform_edt(~keep, return_indices=True)
+    full = np.where(m, lab[ii, jj], 0)
+    ids, counts = np.unique(full[m], return_counts=True)
     order = ids[np.argsort(-counts)]
-    polys = [trace(lab == w, F, S) for w in order[1:]]
+    polys = [trace(full == w, F, S) for w in order[1:]]
     out, taken = [], Polygon()
     for g in polys:
-        g = g.intersection(F).difference(taken)
-        g = set_precision(g, 0.01)
-        for p in parts(g, MIN_WING):
-            out.append(p)
+        g = set_precision(g.intersection(F).difference(taken), 0.01)
+        for p in parts(g, MIN_WING): out.append((p, False))
         taken = unary_union([taken, g])
     rest = set_precision(F.difference(taken), 0.01)
-    big = [p for p in parts(rest, 1.0)]
-    # crumbs of the rest (under MIN_WING) join the wing they touch most
-    for p in sorted(big, key=lambda p: -p.area):
+    for p in sorted(parts(rest, 1.0), key=lambda p: -p.area):
         if p.area >= MIN_WING or not out:
-            out.append(p); continue
-        best = max(range(len(out)), key=lambda k: out[k].boundary.intersection(p.boundary).length)
-        if out[best].boundary.intersection(p.boundary).length > 0.1:
-            out[best] = parts(set_precision(unary_union([out[best], p]), 0.01))[0] if len(parts(set_precision(unary_union([out[best], p]), 0.01))) == 1 else out[best]
-    return [p for p in out if p.area > 1.0]
+            out.append((p, False)); continue
+        # a crumb of the rest joins the wing (not a well) it shares most edge with
+        cand = [k for k in range(len(out)) if not out[k][1]] or list(range(len(out)))
+        best = max(cand, key=lambda k: out[k][0].boundary.intersection(p.boundary).length)
+        if out[best][0].boundary.intersection(p.boundary).length > 0.1:
+            u = parts(set_precision(unary_union([out[best][0], p]), 0.01))
+            if len(u) == 1: out[best] = (u[0], out[best][1])
+    return [(p, w) for p, w in out if p.area > 1.0]
+
+
+def directions(W, F):
+    """The directions a wing may be cut along: the building's grid (both ways) and each of the wing's own walls 6 m or
+    longer, mod 180 degrees, 3 degrees apart."""
+    th = dominant(F)
+    ang = [th, th + math.pi / 2]
+    for ring in edges_of(W):
+        for a, b in ring:
+            if np.hypot(*(b - a)) >= 6.0: ang.append(math.atan2(b[1] - a[1], b[0] - a[0]))
+    out = []
+    for t in ang:
+        t = t % math.pi
+        if all(min(abs(t - o), math.pi - abs(t - o)) > math.radians(3) for o in out): out.append(t)
+    return out
+
+
+def cuts(W, F, S, on_cut, depth=0, f=None):
+    """A wing cut in two along a line (the building's grid or one of its own walls' directions, 1.5 m apart) while that
+    lowers its error by 40 percent (both halves 40 m2 or more), recursively. Returns [(polygon, fit)]."""
+    if f is None: f = fit(W, S, on_cut)[0] or fit(W, S, on_cut, inside=0.5)[0]   # a small piece: its cells 1 m in
+    if f is None or depth >= 6 or W.area < 2 * MIN_WING or f["rms85"] <= GOOD: return [(W, f)]
+    ring = np.array(W.exterior.coords)
+    fq = fit(W, S, on_cut, quick=True)[0]                          # the halves are weighed by the same quick fit
+    parent, parent_full = fq["rms85"] ** 2, fq["mse"]
+    best = None
+    R = 2 * (W.bounds[2] - W.bounds[0] + W.bounds[3] - W.bounds[1])
+    for th in directions(W, F):
+        e = np.array([math.cos(th), math.sin(th)]); d = np.array([-e[1], e[0]])   # the line along e, stepped along d
+        pr = ring @ d
+        for c in np.arange(pr.min() + STEP, pr.max() - STEP + 1e-6, STEP):
+            o = d * c
+            half = Polygon([o - e * R, o + e * R, o + e * R + d * R, o - e * R + d * R])
+            sides = [parts(set_precision(W.intersection(half), 0.01), 1.0), parts(set_precision(W.difference(half), 0.01), 1.0)]
+            if any(not s for s in sides) or any(p.area < MIN_WING for s in sides for p in s): continue
+            tot, nn, fits = 0.0, 0, []
+            for s in sides:
+                for p in s:
+                    g = fit(orient(p, 1.0), S, on_cut, quick=True)[0]
+                    if g is None: tot = None; break
+                    tot += g["rms85"] ** 2 * g["n"]; nn += g["n"]; fits.append(p)
+                if tot is None: break
+            if tot is None or nn == 0: continue
+            if best is None or tot / nn < best[0]: best = (tot / nn, fits)
+    # and the well: where the fitted roof stands 4 m or more over the survey (a court floored above the street, a
+    # light well, a lower range between high ones), traced as its own piece(s), each fitted, the rest round it
+    mk = S.mask(W)
+    i, j = np.nonzero(mk & np.isfinite(S.y))
+    if len(i):
+        low = np.zeros(mk.shape, bool)
+        low[i, j] = model_at(f, np.stack([S.a[j], S.s[i]], 1)) - S.y[i, j] > 4.0
+        ll, nl = label(low, structure=np.ones((3, 3)))
+        keep = np.zeros_like(low)
+        for k in range(1, nl + 1):
+            if (ll == k).sum() >= 15: keep |= ll == k
+        if keep.any():
+            Lp = set_precision(trace(keep, F, S, opening=False).intersection(W), 0.01)
+            wells = parts(Lp, 12.0)
+            rest = parts(set_precision(W.difference(unary_union(wells)), 0.01), 12.0) if wells else []
+            if wells and rest:
+                # weighed on the whole error (the trimmed error cannot see a well under 15 percent of the wing): taken
+                # when it lowers that by 40 percent and the trimmed error does not rise by more than a fifth; a piece
+                # too small to fit is counted at the parent's error
+                tot, full, nn = 0.0, 0.0, 0
+                for p in wells + rest:
+                    g, Pp, _ = fit(orient(p, 1.0), S, on_cut, quick=True, inside=0.5 if p in wells else INSIDE)
+                    if g is None: tot += parent * len(Pp); full += parent_full * len(Pp); nn += len(Pp); continue
+                    tot += g["rms85"] ** 2 * g["n"]; full += g["mse"] * g["n"]; nn += g["n"]
+                if nn and full / nn < 0.6 * parent_full and tot / nn <= 1.2 * parent:
+                    return [q for p in wells + rest for q in cuts(orient(p, 1.0), F, S, on_cut, depth + 1)]
+    if best is None or best[0] > parent * 0.6: return [(W, f)]
+    return [q for p in best[1] for q in cuts(orient(p, 1.0), F, S, on_cut, depth + 1)]
 
 
 # --- the fit ---------------------------------------------------------------------------------------------------------------
 
+def tsse(r, keep=0.85):
+    """The sum of squares of the best 85 percent of residuals: chimneys, lanterns, trees and skylights do not steer
+    the planes."""
+    a = np.abs(r)
+    k = max(1, int(len(a) * keep))
+    a = np.partition(a, k - 1)[:k]
+    return float(np.dot(a, a)), k
+
+
 def trimmed(r, keep=0.85):
-    """The RMS of the best 85 percent of residuals: chimneys, lanterns, trees and skylights do not steer the planes."""
-    a = np.sort(np.abs(r))[: max(1, int(len(r) * keep))]
-    return float(math.sqrt(np.mean(a * a)))
+    s, k = tsse(r, keep)
+    return math.sqrt(s / k)
 
 
 def long_axis(W):
@@ -324,83 +426,93 @@ def long_axis(W):
     return (e0 / L0 if L0 >= L1 else e1 / L1), max(L0, L1) / max(1e-6, min(L0, L1))
 
 
-def fit(W, S, cut_edge, ground):
-    """The wing's roof: form, eave, pitch, top, and the RMS against the survey (None when it has no cover)."""
+def inner_cells(W, S, inside=INSIDE):
     m = S.mask(W)
-    inner = distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1] >= INSIDE + 0.5
+    inner = distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1] >= inside + 0.5
     P, Y = S.cells(m & inner)
     good = np.isfinite(Y)
-    P, Y = P[good], Y[good]
-    forms = {}
-    keep_all = lambda a, b: not cut_edge(a, b)
-    axis, aspect = long_axis(W)
-    keep_long = lambda a, b: keep_all(a, b) and abs(np.dot((b - a) / np.hypot(*(b - a)), axis)) > 0.94
-    if len(Y) < 12:
-        return None, P, Y
-    rim = np.percentile(Y, 15)
+    return P[good], Y[good]
+
+
+def search(D, Y, pitches=PITCHES):
+    """Pitch, eave and top for min(top, eave + pitch * D) against Y, least trimmed squares."""
     tops = np.unique(np.round(np.r_[np.percentile(Y, [70, 80, 88, 94, 98, 99.5]), np.inf], 2))
-    for name, keep in (("hip", keep_all), ("gable", keep_long)):
+    best = None
+    for p in pitches:
+        r0 = Y - p * D
+        e0 = float(np.median(r0))
+        for t in tops:
+            e = e0
+            for _ in range(2):
+                sel = e + p * D < t
+                if sel.sum() < 6: break
+                e = float(np.median(r0[sel]))
+            if t < e + 0.3: continue
+            c, _ = tsse(np.minimum(e + p * D, t) - Y)
+            if best is None or c < best[0]: best = (c, e, float(p), float(t))
+    return best
+
+
+def fit(W, S, cut_edge, quick=False, flat_only=False, inside=INSIDE):
+    """The wing's roof: form, eave, pitch, top, walls, and its errors against the survey (None when it has no cover)."""
+    P, Y = inner_cells(W, S, inside)
+    if len(Y) < 12: return None, P, Y
+    forms = {}
+    axis, aspect = long_axis(W)
+    keep_all = lambda a, b: not cut_edge(a, b)
+    keep_long = lambda a, b: keep_all(a, b) and abs(np.dot((b - a) / np.hypot(*(b - a)), axis)) > 0.94
+    pitches = PITCHES if W.area >= 200 else PITCHES[PITCHES <= 0.6 + 1e-6]   # a steep pyramid only where it is big
+    for name, keep in () if flat_only else (("hip", keep_all), ("gable", keep_long)):
         if name == "gable" and aspect < 1.35: continue
-        C = candidates(W, keep)
-        D = field(P, C)
-        if not np.isfinite(D).any(): continue
-        D = np.where(np.isfinite(D), D, np.nanmax(np.where(np.isfinite(D), D, np.nan)))
-        best = None
-        for p in np.arange(0.20, 0.51, 0.025):
-            for e in np.arange(rim - 2.0, rim + 1.01, 0.1):
-                base = e + p * D
-                for t in tops:
-                    if t < e + 0.3: continue
-                    r = trimmed(np.minimum(base, t) - Y)
-                    if best is None or r < best[0]: best = (r, e, p, t)
-        full = math.sqrt(np.mean((np.minimum(best[1] + best[2] * D, best[3]) - Y) ** 2))
-        forms[name] = dict(rms=full, eave=best[1], pitch=best[2], top=best[3], cands=C)
+        walls = roof_walls(W, keep)
+        if not walls: continue
+        D = field(P, walls)
+        if not np.isfinite(D).all(): continue
+        b = search(D, Y, pitches[::2] if quick else pitches)
+        if b is None: continue
+        forms[name] = dict(cost=b[0], eave=b[1], pitch=b[2], top=b[3], walls=walls)
     t = float(np.median(Y))
-    forms["flat"] = dict(rms=math.sqrt(np.mean((t - Y) ** 2)), eave=t, pitch=0.0, top=t, cands=[])
-    pick = min(forms, key=lambda k: forms[k]["rms"])
-    if forms["flat"]["rms"] < forms[pick]["rms"] + 0.05: pick = "flat"
+    forms["flat"] = dict(cost=tsse(Y - t)[0], eave=t, pitch=0.0, top=t, walls=[])
+    pick = min(forms, key=lambda k: forms[k]["cost"])
+    k85 = max(1, int(len(Y) * 0.85))
+    if math.sqrt(forms["flat"]["cost"] / k85) < math.sqrt(forms[pick]["cost"] / k85) + 0.05: pick = "flat"
     f = forms[pick]
     f["roof"] = pick
+    f["n"] = len(Y)
+    f["rms85"] = math.sqrt(f["cost"] / k85)
+    f["mse"] = float(np.mean((model_at(f, P) - Y) ** 2))
     return f, P, Y
 
 
 def assumed(W, eave, flat, cut_edge):
     """A wing the survey does not cover: a hip at 30 percent from the given eave, up to 4 m over it (or flat)."""
-    if flat: return dict(roof="flat", eave=eave, pitch=0.0, top=eave, rms=None, cands=[])
-    return dict(roof="hip", eave=eave, pitch=0.3, top=eave + 4.0, rms=None, cands=candidates(W, lambda a, b: not cut_edge(a, b)))
+    if flat: return dict(roof="flat", eave=eave, pitch=0.0, top=eave, walls=[])
+    return dict(roof="hip", eave=eave, pitch=0.3, top=eave + 4.0, walls=roof_walls(W, lambda a, b: not cut_edge(a, b)))
 
 
 def model_at(f, P):
-    if f["roof"] == "flat": return np.full(len(P), f["top"])
-    D = field(P, f["cands"])
-    D = np.where(np.isfinite(D), D, 1e3)
-    return np.minimum(f["top"], f["eave"] + f["pitch"] * D)
+    if f["roof"] == "flat" or not f["walls"]: return np.full(len(P), f["top"])
+    return np.minimum(f["top"], f["eave"] + f["pitch"] * field(P, f["walls"]))
 
 
 def facets(W, f):
-    """The wing's roof as planar polygons: [(polygon, (c, ga, gs))] with y = c + ga * a + gs * s."""
-    if f["roof"] == "flat":
+    """The wing's roof as planar polygons: [(polygon, (c, ga, gs))] with y = c + ga * a + gs * s; one polygon per plane
+    where they join. Checked: the facets' areas sum to the wing's."""
+    if f["roof"] == "flat" or not f["walls"]:
         return [(W, (f["top"], 0.0, 0.0))]
+    e, p = f["eave"], f["pitch"]
+    dtop = (f["top"] - e) / p if np.isfinite(f["top"]) else np.inf
     out = []
-    t = f["top"]
-    for R, n, a in envelope(W, f["cands"]):
-        if n is None:
-            out.append((R, (t, 0.0, 0.0))); continue
-        # y = e + p * n.(p - a): flat at the top where that is lower
-        g = f["pitch"] * n
-        c = f["eave"] - f["pitch"] * np.dot(n, a)
-        if np.isfinite(t):
-            # sloped where c + g.p <= t
-            Hs = areal(R.intersection(halfplane(-g, t - c, np.array(R.centroid.coords[0])), grid_size=0.005))
-            for p in parts(Hs, 1e-3): out.append((p, (float(c), float(g[0]), float(g[1]))))
-            for p in parts(R.difference(Hs, grid_size=0.005), 1e-3): out.append((p, (t, 0.0, 0.0)))
-        else:
-            out.append((R, (float(c), float(g[0]), float(g[1]))))
-    # one polygon per plane
+    for poly, (g, c) in facets_exact(W, planes_of(f["walls"], dtop)):
+        out.append((poly, (float(e + p * c), float(p * g[0]), float(p * g[1]))))
     by = {}
-    for p, pl in out:
-        by.setdefault(tuple(round(v, 5) for v in pl), []).append(p)
-    return [(q, pl) for pl, ps in by.items() for q in parts(shapely.union_all(ps, grid_size=0.005), 1e-3)]
+    for q, pl in out:
+        by.setdefault(tuple(round(v, 6) for v in pl), []).append(q)
+    res = [(q, pl) for pl, ps in by.items() for q in parts(shapely.union_all(ps), 1e-5)]
+    got = sum(q.area for q, _ in res)
+    if abs(got - W.area) > 1e-3 * W.area + 0.01:
+        print(f"  FACETS: {got:.2f} m2 of facets for a wing of {W.area:.2f} m2")
+    return res
 
 
 def profile(F, a, b, nin):
@@ -433,6 +545,28 @@ def outline(m):
     return Polygon(rings[0], rings[1:]).buffer(0)
 
 
+def with_courts(m, F0, F1, triangulate):
+    """The courts found in the survey (F0 less F1, those clear of the outline's edge) written into the mass's rings as
+    holes, and its triangles redone, so the ground's shelter (occlusion.ts) and the plaster raster see them open."""
+    V = list(zip(m["v"][0::2], m["v"][1::2]))
+    outer = [V[i] for i in m["rings"][0]]
+    holes = [[V[i] for i in r] for r in m["rings"][1:]]
+    O = Polygon(outer)
+    new = [p for p in parts(F0.difference(F1), 4.0) if O.buffer(-0.05).contains(p)]
+    if not new: return
+    for p in new:
+        r = orient(Polygon(p.exterior), -1.0)                   # holes clockwise in (along, south)
+        holes.append([(round(x, 2), round(y, 2)) for x, y in list(r.exterior.coords)[:-1]])
+    P, tris, stuck = triangulate(outer, holes)
+    rings, n0 = [list(range(len(outer)))], len(outer)
+    for h in holes:
+        rings.append(list(range(n0, n0 + len(h)))); n0 += len(h)
+    m["v"] = [round(c, 2) for q in P for c in q]
+    m["rings"] = rings
+    m["t"] = [i for t in tris for i in t]
+    m["_courts"] = len(new)
+
+
 def build(masses, npz, slab, triangulate, edge=0.02):
     """Adds `wings` to each mass (context-map.ts MapMass.wings) and resets its eave, ridge and h from them. Prints one line
     per wing: the form chosen and its RMS against the survey. Heights in the island's y; every wing's figures are
@@ -454,11 +588,20 @@ def build(masses, npz, slab, triangulate, edge=0.02):
         mk = S.mask(Fm)
         cover = bool(mk.sum()) and float(np.isfinite(S.y[mk]).mean()) >= 0.9
         g = float(np.nanmedian(S.ground[mk])) if cover else None
-        if cover and m.get("kind") != "plain": Fm = courts(Fm, S)
+        if cover and m.get("kind") != "plain":
+            F0 = Fm
+            Fm = courts(Fm, S)
+            if Fm is not F0: with_courts(m, F0, Fm, triangulate)
         wl = []
-        for W in [q for w in (wings_of(Fm, S, cover) if cover else [Fm]) for q in parts(w, 1.0)]:
+        pieces = []
+        for w, isw in (wings_of(Fm, S, cover) if cover else [(Fm, False)]):
+            for W in parts(w, 1.0):
+                W = orient(W, 1.0)
+                if not cover: pieces.append((W, None))
+                elif isw: pieces.append((W, fit(W, S, on_cut, flat_only=True)[0] or dict(assumed(W, float(np.nanmedian(S.y[S.mask(W)])), True, on_cut), abs=True)))
+                else: pieces += cuts(W, Fm, S, on_cut)
+        for W, f in pieces:
             W = orient(W, 1.0)
-            f = fit(W, S, on_cut, g)[0] if cover else None
             if f is None:
                 f = assumed(W, 0.0 if not cover else float(np.nanpercentile(S.y[S.mask(W)], 20)), m.get("flat", False), on_cut)
                 f["abs"] = cover
@@ -518,14 +661,15 @@ def build(masses, npz, slab, triangulate, edge=0.02):
             # the facets, triangulated (constrained Delaunay), each plane relative to the eave
             fl = []
             for poly, (c, ga, gs) in fac:
-                poly = poly.simplify(0.02)
-                if poly.is_empty or poly.area < 1e-3: continue
+                poly = shapely.remove_repeated_points(poly, 0.002)
+                if poly.is_empty or poly.area < 1e-4: continue
                 idx, P, T = {}, [], []
                 for tri in shapely.constrained_delaunay_triangles(poly).geoms:
-                    q = list(tri.exterior.coords)[:3]
-                    if abs((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) < 2e-4: continue
-                    for v in q:
-                        k = (round(v[0], 2), round(v[1], 2))
+                    q = [(round(v[0], 3), round(v[1], 3)) for v in list(tri.exterior.coords)[:3]]
+                    cr = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])
+                    if abs(cr) < 2e-6: continue
+                    if cr > 0: q = [q[0], q[2], q[1]]               # clockwise in (along, south): up, in the world
+                    for k in q:
                         if k not in idx: idx[k] = len(P); P.append(k)
                         T.append(idx[k])
                 if T: fl.append(dict(y=[round(c - f["eave"], 3), round(ga, 5), round(gs, 5)], v=[x for q in P for x in q], t=T))
@@ -547,8 +691,24 @@ def build(masses, npz, slab, triangulate, edge=0.02):
             m["ridge"] = round(max(w["e"] + (w["top"] if w["top"] is not None else 0) + (PARAPET if w["r"] == "flat" else 0) for w in ws), 2)
             m["h"] = round(m["eave"] - m["_ground"], 1)
             m["roof"] = "lidar"; m["src"] = "lidar"
+    if os.environ.get("HCN_DUMP"):
+        # the model's roof and the wings on the survey's lattice, for looking at the fit (not used by the island)
+        Mh = np.full(S.y.shape, np.nan); Lb = np.zeros(S.y.shape, np.int32); k = 0
+        for m in masses:
+            for f in m["_wings"]:
+                k += 1
+                mk = S.mask(f["W"]); i, j = np.nonzero(mk)
+                if f["abs"]: Mh[i, j] = model_at(f, np.stack([S.a[j], S.s[i]], 1))
+                Lb[i, j] = k
+        np.savez_compressed(os.environ["HCN_DUMP"], model=Mh, lab=Lb, y=S.y, ground=S.ground, a=S.a, s=S.s)
     for m in masses:
-        for k in ("_wings", "_cover", "_ground"): m.pop(k, None)
+        for k in ("_wings", "_cover", "_ground", "_courts"): m.pop(k, None)
+    by = {}
+    for r in report:
+        if r[7] is not None: by.setdefault(r[0], []).append(r)
+    for mid, rs in by.items():
+        A = sum(r[9] for r in rs)
+        print(f"  BUILDING {mid:20s} {len(rs):2d} wings  RMS {math.sqrt(sum(r[9] * r[7] ** 2 for r in rs) / A):5.2f}  best-85% {math.sqrt(sum(r[9] * r[10] ** 2 for r in rs) / A):5.2f}  {A:7.0f} m2  {rs[0][1][:30]}")
     for r in report:
         rms = f"{r[7]:5.2f} ({r[10]:4.2f})" if r[7] is not None else "  -  "
         rid = f"{r[8]:+5.2f}" if r[8] is not None else "  -  "
