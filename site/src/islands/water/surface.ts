@@ -162,18 +162,27 @@ const FOAM_SEEN = 0.012;
 const FILM_LIFT = 0.06;
 const FILM_WALL = 0.6;
 const FILM_REACH = 3;
-/** The lace is drawn out along the way its water has come: the directions it is laid in (over a half turn),
- *  how many times longer than wide its two sizes are, and the metres of travel under which the swell's own
- *  heading stands in for the water's. */
+/** The net is drawn out along the way its water has come: the directions it is laid in (over a half turn), how
+ *  many times longer than wide its drawn-out size is, the metres of travel under which the swell's own heading
+ *  stands in for the water's, and how far the axis wanders from place to place, radians at the most. */
 const DRAW_BINS = 8;
-const DRAW: [number, number] = [5, 7];
+const DRAW = 2.6;
 const DRAW_REST = 0.6;
+const DRAW_WANDER = 0.6;
+/** The net's sizes, coarse to fine: the strength of each one's lines. */
+const NET: [number, number, number, number] = [1, 1, 0.5, 0.35];
+/** The level the net is cut at, for the thinnest foam and for the thickest (a size's lines stand while the
+ *  level is under its weight), and the amounts of foam those are: a line between. */
+const CUT: [number, number] = [1.15, 0.08];
+const CUT_AT: [number, number] = [0.12, 1.13];
+/** A size's waves give way to its mean between these many texels of it a pixel (as powers of two). */
+const KEPT: [number, number] = [1.2, 3.4];
 /** Foam's shade in the sun: where it is thin and where it is dense (1 is the foam's own albedo). */
 const BODY: [number, number] = [0.56, 0.8];
 /** The amounts of foam between which its share of the water runs from none to all. */
 const SHARE: [number, number] = [0.1, 1.15];
 /** How much of the water a dense foam's veil of small bubbles hides between its streaks. */
-const VEIL = 0.75;
+const VEIL = 0.4;
 /** How much of the water's own colour gives way to the milk under thick foam. */
 const MILK = 0.9;
 /** The surface's own polish, as a GGX alpha squared: what is left when every ripple is resolved. */
@@ -208,7 +217,7 @@ function lookOf(l: WaterLook | undefined) {
     refraction: l?.refraction ?? 1,
     foam: new Color(l?.foam ?? 0xeef1ee),
     milk: new Color(l?.milk ?? 0xa9d2d0),
-    lace: l?.lace?.tiles ?? ([9.7, 2.6, 0.67] as [number, number, number]),
+    lace: l?.lace?.tiles ?? ([32, 11, 3.6] as [number, number, number]),
     warp: l?.lace?.warp ?? 0.7,
   };
 }
@@ -741,26 +750,28 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
 
     /**
      * FOAM: (coverage, shade) of the white water at the pixel, for the 'foam' draw. The foam field gives an
-     * amount and the place the water came from (foam.ts); the foam is cut from one tiling texture of four ranked
-     * noise fields (foam.ts laceTexture) read at that place, at four sizes:
-     *   a broad read (41 m) that bends the place a little, makes the amount patchy and tears the sheet
-     *   the lace (9.7 m a tile) and a finer read (2.6 m), both drawn out along the way the water has come
-     *     (5 and 7 times longer than wide: `drawn`, below), so cells are long and a thin foam is streaks
-     *   the finest (0.67 m, tier 0 only): pinholes in thin foam and the grain of a sheet
-     * Three cuts: a soft density from the broad read and the lace (sheets and gaps metres across, whose edges
-     * are a thinning); the foam itself, the drawn-out reads over a level that falls as the density rises, cut
-     * as sharp as the pixel (a sheet with long holes big and small where dense, nothing where thin); and
-     * threads, contours of the drawn-out lace, thin and broken over metres. Between them a veil of bubbles too
-     * small to draw, as thick as the density, and the shade runs from grey where foam is thin to its own white
-     * where it is dense, with lumps: a sheet has body. Every sharp cut is as wide as the pixel (its footprint
-     * on the pattern, in the field's own units), and each size gives way to its mean share as its waves pass
-     * under the pixel: from far off the foam is its amount. Nothing here moves by itself: the pattern is
-     * fixed to the water, and on sand the water has left (the film: positionNode above) to the sand.
-     * Credit: cutting lace from noise contours (threads where 1 - |2n - 1| nears 1, as wide as the amount; a
-     * sheet where a second field stands over a falling level; threads broken where foam is thin; pinholes), in
-     * place of even Voronoi cells, follows `laceLayer` and `lace` in shaders.js of reality-js (aiimpl/reality-js,
-     * MIT, copyright (c) 2026 ai_impl). Its noise is computed per pixel and re-forms on a clock; this one is a
-     * texture read at the water's own material coordinates and does not.
+     * amount and the place the water came from (foam.ts); the foam is a net cut from one tiling texture of four
+     * ranked noise fields (foam.ts laceTexture) read at that place, at four sizes (a hole is half a wave):
+     *   a broad read (72 m a tile, holes 1.4 to 6 m) that bends the place a little, makes the amount patchy,
+     *     turns the axis the next is drawn out along, and gives the net its widest holes
+     *   a drawn-out read (32 m, holes 0.6 to 2.7 m across and DRAW times that along the way the water has come)
+     *   two finer reads (11 m and 3.6 m, the last at tier 0 only): the small holes of a thick sheet, and the
+     *     net from close by
+     * The white is each field's ridge, the lines where it passes its middle: lines that run on and join, round
+     * dark rounded holes, so the white is the connected part. The ridges are joined (a cube root of summed
+     * cubes) and cut at one level that falls as the amount rises: thin foam is lengths of the coarse lines
+     * lying along the water's way, more is a net with holes metres across, and where the level falls under the
+     * fine sizes' strength their nets close the holes until a sheet is left with a few small ones. So a band
+     * is as dense as its foam is fresh. Round the lines lies a veil of bubbles too small to draw, and the shade
+     * runs from grey where foam is thin to its own white where it is dense, with lumps. The cut is as wide as
+     * the pixel (its footprint on the pattern, by each ridge's slope), and a size whose waves pass under the
+     * pixel draws no lines and whitens the share of the ground they held: from far off the foam is its amount.
+     * Nothing here moves by itself: the pattern is fixed to the water, and on sand the water has left (the
+     * film: positionNode above) to the sand.
+     * Credit: cutting lace from noise contours (threads where 1 - |2n - 1| nears 1; threads broken where foam
+     * is thin), in place of even Voronoi cells, follows `laceLayer` and `lace` in shaders.js of reality-js
+     * (aiimpl/reality-js, MIT, copyright (c) 2026 ai_impl). Its noise is computed per pixel and re-forms on a
+     * clock; this one is a texture read at the water's own material coordinates and does not.
      */
     const lace = Fn(() => {
       const wetW: TslNode = max(vWet, 1e-4);
@@ -778,8 +789,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         out.assign(vec2(plain, 1));
         return out;
       }
-      const [T1, T2, T3] = look.lace;
-      const T0 = 41;
+      const [TA, TB, TC] = look.lace;
+      const T0 = 72;
       // the pattern's metres under a pixel (the short way across it, or an eighth of the long way)
       const lx: TslNode = length(gx);
       const ly: TslNode = length(gy);
@@ -793,21 +804,34 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         return LAC.sample(r(at)).grad(r(gx), r(gy));
       };
       /** 1 while a size's waves (10 to 43 texels) are wider than the pixel, 0 once they are under it. */
-      const kept = (tile: number): TslNode => F(1).sub(smoothstep(1, 3.2, log2(max(foot.mul(LACE / tile), 1e-6))));
+      const kept = (tile: number): TslNode => F(1).sub(smoothstep(KEPT[0], KEPT[1], log2(max(foot.mul(LACE / tile), 1e-6))));
       /** v over t, the cut as wide as `a` either side. */
       const over = (v: TslNode, t: TslNode, a: TslNode): TslNode => smoothstep(t.sub(a), t.add(a), v);
+      /** How near a ranked field is to its middle contour: 1 on it, 0 at the field's hills and hollows. */
+      const ridge = (n: TslNode): TslNode => F(1).sub(n.mul(2).sub(1).abs());
       If(field.x.mul(cover).greaterThan(FOAM_SEEN).and(vDead.lessThan(1e-7)), () => {
-        // ---- the axis the foam is drawn out along: the way its water has come (the offset; an axis has no
+        const k0: TslNode = kept(T0).toVar();
+        const kA: TslNode = kept(TA).toVar();
+        const kB: TslNode = kept(TB).toVar();
+        const S0: TslNode = tap(q, T0, 0).toVar();
+        const cov: TslNode = clamp(field.x.mul(S0.b.mul(1.1).add(0.45)), 0, FOAM_MAX).toVar();
+        const qw: TslNode = q.add(S0.rg.sub(0.5).mul(look.warp)).toVar();
+        // ---- the axis the net is drawn out along: the way its water has come (the offset; an axis has no
         // sign, so it is summed at twice its angle, and water going out and back keeps one axis), or the
-        // swell's heading where the water has hardly moved. The noise is read in two of DRAW_BINS fixed frames,
-        // the ones either side of that axis, each `ratio` times longer along it than across: a read in a
+        // swell's heading where the water has hardly moved; and it wanders from place to place with the broad
+        // read (DRAW_WANDER), as the water's own eddies turn it. The noise is read in two of DRAW_BINS fixed
+        // frames, the ones either side of that axis, each DRAW times longer along it than across: a read in a
         // fixed frame cannot swim when the axis turns; the two change places by their weights.
         const o: TslNode = field.zw;
         const axis: TslNode = vec2(o.x.mul(o.x).sub(o.y.mul(o.y)), o.x.mul(o.y).mul(2))
           .div(max(length(o), 1e-3))
           .add(vec2(travel2[0] * DRAW_REST + 1e-5, travel2[1] * DRAW_REST))
           .toVar();
-        const bin: TslNode = atan(axis.y, axis.x).mul(DRAW_BINS / (2 * Math.PI)).add(DRAW_BINS).toVar();
+        const bin: TslNode = atan(axis.y, axis.x)
+          .mul(DRAW_BINS / (2 * Math.PI))
+          .add(DRAW_BINS)
+          .add(S0.r.add(S0.g).sub(1).mul((DRAW_WANDER * DRAW_BINS) / Math.PI))
+          .toVar();
         const b0: TslNode = floor(bin).toVar();
         const wb: TslNode = smoothstep(0.2, 0.8, bin.sub(b0)).toVar();
         const th0: TslNode = mod(b0, DRAW_BINS).mul(Math.PI / DRAW_BINS).toVar();
@@ -825,63 +849,47 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           };
           return mix(one(c0, s0, th0), one(c1, s1, th1), wb).sub(0.5).div(spread).add(0.5);
         };
-        const k0: TslNode = kept(T0).toVar();
-        const k1: TslNode = kept(T1).toVar();
-        const k2: TslNode = kept(T2).toVar();
-        const S0: TslNode = tap(q, T0, 0).toVar();
-        const cov: TslNode = clamp(field.x.mul(S0.b.mul(1.1).add(0.45)), 0, FOAM_MAX).toVar();
-        const qw: TslNode = q.add(S0.rg.sub(0.5).mul(look.warp)).toVar();
-        const S1: TslNode = drawn(qw, T1, DRAW[0]).toVar();
-        const S2: TslNode = drawn(qw, T2, DRAW[1]).toVar();
-        // a ranked field's slope is about 0.1 a texel; a contour's measure 1 - |2n - 1| has twice that
-        const per1 = (0.1 * LACE) / T1;
-        const per2 = (0.1 * LACE) / T2;
-        // ---- the foam's density: the broad read's metres and the lace drawn out, over a level that falls as
-        // the amount rises, cut softly (1.3 of the field's own spread either side): sheets, tongues and gaps
-        // metres across whose edges are a thinning, not a line. Each size gives way to its mean share as its
-        // waves pass under the pixel (a ranked field's mean over a level is a ramp half its weight wide).
-        const [W0, W1] = [0.8, 1];
-        const sdB = Math.sqrt((W0 * W0 + W1 * W1) / 12) / (W0 + W1);
-        const nB: TslNode = S0.a.mul(W0).add(S1.b.mul(W1)).div(W0 + W1);
-        const s: TslNode = smoothstep(SHARE[0], SHARE[1], cov).toVar();
-        const levelB: TslNode = mix(0.5 + 2.0 * sdB, 0.5 - 2.6 * sdB, s);
-        const soft: TslNode = max(foot.mul((W1 * per1 * 0.5) / (W0 + W1)), 1.3 * sdB).add(F(1).sub(k1).mul((W1 * 0.5) / (W0 + W1)));
-        const dens: TslNode = mix(s, over(nB, levelB, soft), max(k1, k0)).toVar();
-        // ---- the foam itself: the finer read drawn out (with the lace's fourth field, so its cells are of two
-        // sizes), cut as sharp as the pixel over a level that falls as the density rises: where the foam is
-        // dense a sheet with a few long holes, where it is thin streaks and flecks lying along the water's way
-        // (thin foam has no flecks of its own: the level stands over the field until the density is a third)
-        const [V2, V1, V0] = [0.6, 1, 0.5];
-        const VS = V2 + V1 + V0;
-        const sdM = Math.sqrt((V2 * V2 + V1 * V1 + V0 * V0) / 12) / VS;
-        const m: TslNode = S2.b.mul(V2).add(S1.a.mul(V1)).add(S0.g.mul(V0)).div(VS);
-        const levelM: TslNode = mix(0.5 + 3.4 * sdM, 0.5 - 2.7 * sdM, pow(dens, 1.5));
-        const aM: TslNode = max(foot.mul(k2.mul(V2 * per2).add(V1 * per1)).mul(0.5 / VS), 0.004).add(F(1).sub(k2).mul((V2 * 0.5) / VS));
-        // (the few flecks that stand over the level in a thin foam are faint: a scatter of white marks is not foam)
-        const fine: TslNode = mix(dens, over(m, levelM, aM).mul(smoothstep(0.26, 0.6, dens)), k1).toVar();
-        // ---- threads: contours of the lace (drawn out, so its cells are long), wrinkled by the finer read;
-        // thin, and broken where foam is thin
-        const r1: TslNode = F(1).sub(S1.r.add(S2.r.sub(0.5).mul(0.25)).mul(2).sub(1).abs());
-        const w1: TslNode = clamp(cov.mul(0.16).add(0.008), 0, 0.2).toVar();
-        const a1: TslNode = max(foot.mul(k2.mul(0.25 * per2).add(per1)), 0.008);
-        const t1: TslNode = mix(w1, over(r1, F(1).sub(w1), a1), k1);
-        // (broken over metres, by the broad read, so a thread runs on; and faint where there is little foam)
-        const unbroken: TslNode = mix(clamp(cov.mul(0.8).add(0.44), 0, 1), smoothstep(0.42, 0.6, S0.r.mul(0.6).add(S1.g.mul(0.4)).add(cov.mul(0.7))), k1)
-          .mul(smoothstep(0.08, 0.45, cov).mul(0.85))
-          .toVar();
-        const white: TslNode = F(1).sub(F(1).sub(fine).mul(F(1).sub(t1.mul(unbroken)))).toVar();
-        // lumps: the sheet's own light and dark
-        const lump: TslNode = S2.a.sub(0.5).mul(0.2).add(S2.g.sub(0.5).mul(0.12)).mul(k2).add(S1.g.sub(0.5).mul(k1).mul(0.22)).toVar();
+        const A: TslNode = drawn(qw, TA, DRAW).toVar();
+        const B: TslNode = tap(qw, TB, 1.1).toVar();
+        // (the finest size, tier 0 only)
+        const vC: TslNode = F(0).toVar();
+        const kC: TslNode = F(0).toVar();
+        const lump: TslNode = A.g.sub(0.5).mul(kA).mul(0.2).add(B.g.sub(0.5).mul(kB).mul(0.2)).toVar();
         If(uLaceFine.greaterThan(0.5), () => {
-          const k3: TslNode = kept(T3).toVar();
-          const S3: TslNode = tap(qw, T3, 2.3).toVar();
-          const a3: TslNode = max(foot.mul((0.05 * LACE) / T3), 0.01);
-          // pinholes, fewer as the foam thickens
-          white.mulAssign(mix(F(1), over(S3.r, F(0.2), a3), F(1).sub(dens).mul(0.75).mul(k3)));
-          lump.addAssign(S3.a.sub(0.5).mul(k3).mul(0.16));
+          const C: TslNode = tap(qw, TC, 2.3).toVar();
+          kC.assign(kept(TC));
+          vC.assign(max(ridge(C.r), 0).mul(kC).mul(NET[3]));
+          lump.addAssign(C.g.sub(0.5).mul(kC).mul(0.16));
         });
-        // between the streaks a veil of bubbles too small to draw, as thick as the foam is dense
-        const veil: TslNode = dens.mul(dens).mul(VEIL).add(smoothstep(0.2, 0.8, cov).mul(0.1));
+        // ---- the net. Each size's ridge is its field's middle contour: a line that wanders on without an end
+        // and closes round the field's hills and hollows, so what it leaves dark are rounded holes. The broad
+        // one is bent by the drawn-out one and that by the next, so a line is ragged at every size under it,
+        // and each is stronger in some places than others (by a field of another size), so that as the foam
+        // thins its lines break into lengths, here before there.
+        const s: TslNode = smoothstep(SHARE[0], SHARE[1], cov).toVar();
+        const [w0, wA, wB, wC] = NET;
+        const v0: TslNode = max(ridge(S0.a.add(A.b.sub(0.5).mul(0.3))), 0).mul(k0).mul(A.a.mul(0.36).add(0.82)).mul(w0).toVar();
+        const vA: TslNode = max(ridge(A.r.add(B.b.sub(0.5).mul(0.25))), 0).mul(kA).mul(S0.g.mul(0.36).add(0.82)).mul(wA).toVar();
+        const vB: TslNode = max(ridge(B.r), 0).mul(kB).mul(wB).toVar();
+        // The sizes are joined as a cube root of summed cubes: each line stands by its own strength (a net
+        // stays joined however thin), and two that meet fill the corner between them (a hole is round).
+        const cubes: TslNode = v0.mul(v0).mul(v0).add(vA.mul(vA).mul(vA)).add(vB.mul(vB).mul(vB)).add(vC.mul(vC).mul(vC));
+        const net: TslNode = pow(max(cubes, 1e-6), 1 / 3).toVar();
+        // The level the net is cut at falls as the foam thickens: over the two coarse sizes' strength there
+        // are only lengths of line, wisps; under it a net whose lines widen and whose holes close; under the
+        // fine sizes' strength their nets fill the holes, and a sheet is left with a few small ones.
+        const level: TslNode = mix(F(CUT[0]), F(CUT[1]), clamp(cov.sub(CUT_AT[0]).div(CUT_AT[1] - CUT_AT[0]), 0, 1)).toVar();
+        // the cut, as wide as the pixel: a ranked field's slope is about 0.1 a texel and a ridge's twice that
+        const slope = (tile: number): number => (0.2 * LACE) / tile;
+        const lean = (v: TslNode): TslNode => v.div(net).mul(v.div(net));
+        const steep: TslNode = lean(v0).mul(w0 * slope(T0)).add(lean(vA).mul(wA * slope(TA))).add(lean(vB).mul(wB * slope(TB))).add(lean(vC).mul(wC * slope(TC)));
+        const cut: TslNode = over(net, level, max(foot.mul(steep).mul(0.55), 0.012));
+        // a size whose waves are under the pixel draws no lines: it whitens the share of the ground they held
+        const held = (k: TslNode, w: number): TslNode => F(1).sub(F(1).sub(k).mul(clamp(F(1).sub(level.div(w)), 0, 1)));
+        const white: TslNode = F(1).sub(F(1).sub(cut).mul(held(k0, w0)).mul(held(kA, wA)).mul(held(kB, wB)).mul(held(kC, wC))).toVar();
+        // round the lines a veil of bubbles too small to draw, thinning into the holes: a hole's middle is water
+        const dens: TslNode = s;
+        const veil: TslNode = dens.mul(dens).mul(VEIL).mul(smoothstep(level.mul(0.4), level, net));
         const alpha: TslNode = mix(veil, F(1), white.mul(mix(F(0.8), F(0.98), dens))).mul(smoothstep(0.02, 0.1, cov)).mul(cover);
         // thin foam is grey with the water under it, a thick sheet is the foam's own white
         const shade: TslNode = mix(F(BODY[0]), F(BODY[1]), dens).mul(lump.add(1));

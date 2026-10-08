@@ -496,9 +496,10 @@ export interface WaterLook {
   foam?: ColorRepresentation;
   /** The foam field (water/foam.ts). */
   foaming?: WaterFoaming;
-  /** The lace foam thins into: the repeats in metres of its three sizes, coarse to fine (default
-   *  [9.7, 2.6, 0.67]; holes are a fiftieth to a fifth of a repeat; lower tiers shed the third), and how far
-   *  a broad noise bends the pattern, metres (default 0.7; much more folds it like marbled paper). */
+  /** The net foam thins into: the repeats in metres of its three sizes under the broad one (72 m), coarse to
+   *  fine (default [32, 11, 3.6]; a hole is a fiftieth to a twelfth of a repeat across, and the first size is
+   *  drawn out along the water's way; lower tiers shed the third), and how far a broad noise bends the
+   *  pattern, metres (default 0.7; much more folds it like marbled paper). */
   lace?: { tiles?: [number, number, number]; warp?: number };
   /** Water that foam lies on or has just left: what its bubbles send back, as an albedo (sRGB). Default 0xa9d2d0. */
   milk?: ColorRepresentation;

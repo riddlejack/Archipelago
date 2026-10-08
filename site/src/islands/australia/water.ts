@@ -25,7 +25,7 @@ export const water: WaterSpec = {
     wind: { speed: 2.96, from: 199 },
     ripple: { slope: 0.135, tiles: [23, 5.3] },
     foaming: { life: [6, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },
-    lace: { tiles: [9.7, 2.6, 0.67], warp: 0.7 },
+    lace: { tiles: [32, 11, 3.6], warp: 0.7 },
     milk: 0x96b9ae,
   },
 };
