@@ -679,6 +679,56 @@ def _bridge(keep, weak, reach=24):
     return out
 
 
+NAIP_LEAN_DEFAULT = (0.24, 0.055)
+
+
+def naip_lean(rgbn, chm, log=print):
+    """NAIP is not a true orthophoto: a tree's crown stands in it displaced from where the lidar has it, by an
+    amount proportional to its height (relief displacement, radially from the camera's nadir). Fitted here: the
+    shift of the height model's tall cells (8 to 14 m and 14 m and over) that best matches NAIP's near infrared over
+    visible (high on crowns, low on shadow and ground), on the lattice, in 0.5 m steps; the lean is the shift over
+    the cells' mean height, the two classes' mean. Returns (east, north) metres per metre of height and the fit."""
+    R, G, B, NIR = rgbn
+    nv = NIR / np.maximum((R + G + B) / 3, 1)
+    f = (nv - nv.mean()) / nv.std()
+    ch0 = np.nan_to_num(chm, nan=0.0)
+    fit = []
+    for lo, hi in ((8.0, 14.0), (14.0, 60.0)):
+        sel = (ch0 >= lo) & (ch0 < hi)
+        if sel.sum() < 500:
+            continue
+        M = sel.astype(np.float32)
+        M = (M - M.mean()) / M.std()
+        best = None
+        for dr in range(-16, 17):
+            Mr = np.roll(M, dr, 0)
+            for dc in range(-16, 17):
+                c = float((np.roll(Mr, dc, 1)[20:-20, 20:-20] * f[20:-20, 20:-20]).mean())
+                if best is None or c > best[0]:
+                    best = (c, dr, dc)
+        hm = float(ch0[sel].mean())
+        fit.append({"heights_m": [lo, hi], "mean_height_m": round(hm, 2), "shift_east_m": best[1] * CELL,
+                    "shift_north_m": best[2] * CELL, "correlation": round(best[0], 3)})
+    if not fit:
+        return NAIP_LEAN_DEFAULT, {"fit": [], "note": "too few tall cells; the default lean"}
+    k = (float(np.mean([x["shift_east_m"] / x["mean_height_m"] for x in fit])),
+         float(np.mean([x["shift_north_m"] / x["mean_height_m"] for x in fit])))
+    log(f"masks: NAIP's lean {k[0]:+.3f} m east, {k[1]:+.3f} m north per metre of height ({fit})")
+    return k, {"east_per_m": round(k[0], 4), "north_per_m": round(k[1], 4), "fit": fit, "what": naip_lean.__doc__.replace("\n    ", " ")}
+
+
+def naip_footprint(mask, ch0, lean):
+    """Where the cells of `mask` (lattice) are seen in NAIP: each cell swept from its foot to its top's lean."""
+    out = mask.copy()
+    rr, cc = np.nonzero(mask)
+    z = ch0[rr, cc]
+    for f in (0.25, 0.5, 0.75, 1.0):
+        r2 = np.clip(np.round(rr + f * lean[0] * z / CELL).astype(int), 0, mask.shape[0] - 1)
+        c2 = np.clip(np.round(cc + f * lean[1] * z / CELL).astype(int), 0, mask.shape[1] - 1)
+        out[r2, c2] = True
+    return out
+
+
 def lattice_inputs(sv: Survey = None):
     sv = sv or Survey()
     E, N = LAT.en()
@@ -689,7 +739,7 @@ def lattice_inputs(sv: Survey = None):
     return rgbn, chm
 
 
-def compute_masks(rgbn, chm, log=print):
+def compute_masks(rgbn, chm, lean=NAIP_LEAN_DEFAULT, log=print):
     """Each 0..1 on the lattice; see `masks` for what each says."""
     from scipy import ndimage as ndi
     from skimage import measure, morphology
@@ -708,7 +758,11 @@ def compute_masks(rgbn, chm, log=print):
     corr = ndi.binary_fill_holes(_keep_components(ndi.binary_closing(broad | core, structure=morphology.disk(10)), 6000))
     core &= ndi.binary_dilation(corr, iterations=40)
     wet = w * ndi.binary_dilation(core, iterations=1)
-    gravel = _ss(125, 150, vis) * (1 - _ss(0.03, 0.10, ndvi)) * (ch0 < 0.6) * corr * (1 - wet)
+    leaning = naip_footprint(ch0 > 1.5, ch0, lean)
+    g_raw = _ss(125, 150, vis) * (1 - _ss(0.03, 0.10, ndvi))
+    g_ok = (~ndi.binary_dilation(leaning, iterations=1)).astype(np.float32)  # under a leaning crown: from round it
+    g_fill = ndi.gaussian_filter(g_raw * g_ok, 4.0) / np.maximum(ndi.gaussian_filter(g_ok, 4.0), 1e-6)
+    gravel = np.where(g_ok > 0, g_raw, g_fill) * (ch0 < 0.6) * corr * (1 - wet)
     # willow and tall shrub: 0.8 to 4 m in the height model, in leaf, not the skirt of a tree over 5 m
     lab, n = ndi.label(ch0 >= 0.8)
     mx = ndi.maximum(ch0, lab, range(1, n + 1)) if n else np.zeros(0)
@@ -716,7 +770,7 @@ def compute_masks(rgbn, chm, log=print):
     willow = ndi.binary_opening((ch0 >= 0.8) & (ch0 <= 4.0) & (ndvi > 0.05) & ~in_tree)
     willow = ndi.gaussian_filter(willow.astype(np.float32), 0.6)
     # trees, their shade (dark beside a crown), and what NAIP cannot see under them
-    crown = ndi.binary_dilation(ch0 > 1.5, iterations=2)
+    crown = ndi.binary_dilation(naip_footprint(ch0 > 1.5, ch0, lean), iterations=2)  # in NAIP's geometry
     bg = ndi.gaussian_filter(ndi.grey_closing(vis, size=(7, 7)), 1.0)
     dark = 1 - vis / np.maximum(bg, 1)
     shade = ndi.binary_dilation(ndi.binary_dilation(ch0 > 2.0, iterations=16) & (dark > 0.25), iterations=1)
@@ -779,7 +833,9 @@ MASK_WHAT = {
 
 def masks(args=None, log=print):
     rgbn, chm = lattice_inputs()
-    mk, stats = compute_masks(rgbn, chm, log)
+    lean, lean_doc = naip_lean(rgbn, chm, log)
+    mk, stats = compute_masks(rgbn, chm, lean, log)
+    stats['naip_lean'] = lean_doc
     doc = load_doc()
     sheets = doc.setdefault("sheets", {})
     for k in MASK_FILES:
@@ -847,6 +903,288 @@ def draw_masks(rgbn, mk, log=print):
         ws._text(d, (x0, y0 + 6), label, 20, bold=True, stroke=0)
     ws._scale_bar(d, v, gut + 20, H - 22, 100, [0, 50, 100], size=18)
     ws._fit_jpeg(sheet, MASKS_JPG, 1_950_000)
+
+
+# ---------------------------------------------------------------- 4. trees
+
+TREE_AREA = {"west": GRID["west"] - TREES_WEST, "east": GRID["east"], "south": GRID["south"], "north": GRID["north"]}
+TREE_MIN_M = 1.5          # a crown's top at least this far above the bare earth
+TREE_FIELDS = ("east", "north", "up", "height", "radius", "base", "class", "conf",
+               "crown_east", "crown_north", "ndvi", "nir_vis", "returns")
+TREE_CLASSES = ("conifer", "deciduous", "willow", "shrub")
+WIN_RADII_M = (0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 3.5)
+
+
+def win_radius(h):
+    """The radius a top must be the highest within, by its height: 0.75 m for a shrub, 0.6 + 0.09 h for a tree
+    (1.5 m at 10 m, 2.4 m at 20), at most 3.5 m."""
+    return np.clip(0.6 + 0.09 * np.asarray(h), 0.75, 3.5)
+
+
+def _chm_window(rect, pad=12):
+    import rasterio
+    from rasterio.windows import Window
+    d = survey_doc("chm-0.5m.tif")
+    to = ws.ToNative(d)
+    ce, cn = np.array([rect["west"], rect["east"], rect["west"], rect["east"]]), \
+        np.array([rect["north"], rect["north"], rect["south"], rect["south"]])
+    c, r = to(ce, cn)
+    c0, c1 = int(math.floor(c.min())) - pad, int(math.ceil(c.max())) + pad
+    r0, r1 = int(math.floor(r.min())) - pad, int(math.ceil(r.max())) + pad
+    with rasterio.open(SURVEY / "chm-0.5m.tif") as ds:
+        a = ds.read(1, window=Window(c0, r0, c1 - c0, r1 - r0)).astype(np.float32)
+        tf = ds.transform
+    a[a <= ws.NODATA + 1] = np.nan
+    return a, (c0, r0), tf, d
+
+
+def _native_to_en(d, col, row):
+    """Pixel (col, row) of a survey raster (corner origin) to the gate's east, north (ground at the gate's height)."""
+    e = d["e"][0] + d["e"][1] * col + d["e"][2] * row
+    n = d["n"][0] + d["n"][1] * col + d["n"][2] * row
+    return e, n
+
+
+def segment_crowns(ch):
+    """Tops (a variable window by height) and their crowns (watershed on the smoothed height model)."""
+    from scipy import ndimage as ndi
+    from skimage.morphology import disk
+    from skimage.segmentation import watershed
+    h0 = np.nan_to_num(ch, nan=0.0)
+    hs = ndi.gaussian_filter(h0, 1.0)
+    cand = (hs == ndi.maximum_filter(hs, size=3)) & (hs >= TREE_MIN_M)
+    need = win_radius(hs)
+    ok = np.zeros_like(cand)
+    for k, rad in enumerate(WIN_RADII_M):
+        lo = WIN_RADII_M[k - 1] if k else 0.0
+        sel = cand & (need > lo) & (need <= rad)
+        if sel.any():
+            mf = ndi.maximum_filter(hs, footprint=disk(int(round(rad / CELL))))
+            ok |= sel & (hs >= mf)
+    # one top per plateau
+    lab, n = ndi.label(ok)
+    tops = np.array(ndi.center_of_mass(ok, lab, range(1, n + 1))).round().astype(int) if n else np.zeros((0, 2), int)
+    markers = np.zeros(h0.shape, np.int32)
+    markers[tops[:, 0], tops[:, 1]] = np.arange(1, len(tops) + 1)
+    mask = hs >= 0.8
+    seg = watershed(-hs, markers, mask=mask)
+    # trim each crown to its own height: cells under a quarter of its top (and under 0.8 m) are ground between
+    top_h = np.zeros(len(tops) + 1, np.float32)
+    top_h[1:] = hs[tops[:, 0], tops[:, 1]]
+    seg[(seg > 0) & (h0 < np.maximum(0.8, 0.25 * top_h[seg]))] = 0
+    # and to 2.2 times its window, so a basin cannot run along a hedge
+    rr, cc = np.nonzero(seg)
+    lbl = seg[rr, cc]
+    far = np.hypot(rr - tops[lbl - 1, 0], cc - tops[lbl - 1, 1]) * CELL > 2.2 * win_radius(top_h[lbl]) + 1.0
+    seg[rr[far], cc[far]] = 0
+    return tops, seg, hs
+
+
+def _laz_points(xmin, ymin, xmax, ymax, log=print):
+    """Every kept return (noise and withheld dropped) of the park's lidar in a UTM box: x, y, z, class."""
+    import laspy
+    out = []
+    for p in sorted((SURVEY / "raw" / "lpc" / "WY_GrandTetonNP_D22").glob("*.laz")):
+        with laspy.open(p, laz_backend=laspy.LazBackend.Lazrs) as f:
+            hd = f.header
+            if hd.maxs[0] < xmin or hd.mins[0] > xmax or hd.maxs[1] < ymin or hd.mins[1] > ymax:
+                continue
+            for pts in f.chunk_iterator(6_000_000):
+                x, y = np.asarray(pts.x), np.asarray(pts.y)
+                cls = np.asarray(pts.classification)
+                k = (x >= xmin) & (x <= xmax) & (y >= ymin) & (y <= ymax) & (cls != 7) & (cls != 18) \
+                    & ~np.asarray(pts.withheld, bool)
+                if k.any():
+                    out.append(np.stack([x[k], y[k], np.asarray(pts.z)[k], cls[k].astype(np.float64)], 1))
+            log(f"trees: read {p.name}")
+    return np.concatenate(out) if out else np.zeros((0, 4))
+
+
+def crown_table(log=print):
+    import rasterio
+    from scipy import ndimage as ndi
+    from scipy.ndimage import map_coordinates
+    ch, (c0, r0), tf, d = _chm_window(TREE_AREA)
+    tops, seg, hs = segment_crowns(ch)
+    n = len(tops)
+    log(f"trees: {n} tops of {TREE_MIN_M} m or more in the window")
+    idx = np.arange(1, n + 1)
+    h0 = np.nan_to_num(ch, nan=0.0)
+    area = ndi.sum(np.ones_like(h0), seg, idx) * CELL ** 2
+    # the raw height at the top: the highest return cell within 1 m
+    hmax = ndi.maximum(h0, seg, idx)
+    com = np.array(ndi.center_of_mass(np.ones_like(h0), seg, idx))
+    tc, tr_ = tops[:, 1] + c0 + 0.5, tops[:, 0] + r0 + 0.5
+    e, nn = _native_to_en(d, tc, tr_)
+    ce, cn = _native_to_en(d, com[:, 1] + c0 + 0.5, com[:, 0] + r0 + 0.5)
+    # the upper crown's colour (cells over 60 % of the top: sunlit, not the skirt or its shadow)
+    upper = (seg > 0) & (h0 >= 0.6 * np.r_[0, hmax][seg])
+    rr, cc = np.nonzero(upper)
+    ue, un = _native_to_en(d, cc + c0 + 0.5, rr + r0 + 0.5)
+    sv = Survey()
+    lean = (load_doc().get('masks', {}).get('stats', {}).get('naip_lean') or {})
+    k = (lean.get('east_per_m', NAIP_LEAN_DEFAULT[0]), lean.get('north_per_m', NAIP_LEAN_DEFAULT[1]))
+    zc = h0[rr, cc]
+    R, G, B, NIR = sv.naip(ue + k[0] * zc, un + k[1] * zc)  # where NAIP shows that part of the crown
+    lbl = seg[rr, cc]
+    cnt = np.bincount(lbl, minlength=n + 1)[1:]
+    mean = lambda v: np.bincount(lbl, weights=v, minlength=n + 1)[1:] / np.maximum(cnt, 1)
+    vis = (R + G + B) / 3
+    f_ndvi = mean((NIR - R) / (NIR + R + 1e-6))
+    f_nirvis = mean(NIR / np.maximum(vis, 1))
+    f_vis = mean(vis)
+    # the ground under each top, and the lidar's returns in each crown (for its base)
+    gh = sv.ground_h(e, nn, order=3)
+    up = up_of(gh, e, nn, survey_doc("dem-1m.tif"))
+    x0, y1 = tf * (c0, r0)
+    x1, y0 = tf * (c0 + ch.shape[1], r0 + ch.shape[0])
+    P = _laz_points(x0, y0, x1, y1, log)
+    with rasterio.open(SURVEY / "dem-1m.tif") as ds:
+        dt = ds.transform
+        inv = ~dt
+        pc, pr = inv * (P[:, 0], P[:, 1])
+        dc0, dr0 = int(pc.min()) - 2, int(pr.min()) - 2
+        dw, dh = int(pc.max()) - dc0 + 3, int(pr.max()) - dr0 + 3
+        dem = ds.read(1, window=rasterio.windows.Window(dc0, dr0, dw, dh)).astype(np.float64)
+    dem[dem <= ws.NODATA + 1] = np.nan
+    hag = P[:, 2] - map_coordinates(dem, [pr - dr0 - 0.5, pc - dc0 - 0.5], order=1, cval=np.nan)
+    inv2 = ~tf
+    qc, qr = inv2 * (P[:, 0], P[:, 1])
+    qc, qr = np.floor(qc).astype(int) - c0, np.floor(qr).astype(int) - r0
+    okp = (qc >= 0) & (qc < seg.shape[1]) & (qr >= 0) & (qr < seg.shape[0]) & np.isfinite(hag)
+    plbl = np.zeros(len(P), np.int64)
+    plbl[okp] = seg[qr[okp], qc[okp]]
+    veg = (plbl > 0) & (P[:, 3] != 2) & (hag > 0.3)
+    base = np.full(n, np.nan)
+    rets = np.bincount(plbl[plbl > 0], minlength=n + 1)[1:]
+    order = np.argsort(plbl[veg], kind="stable")
+    lv, hv = plbl[veg][order], hag[veg][order]
+    starts = np.searchsorted(lv, idx)
+    ends = np.searchsorted(lv, idx, side="right")
+    for k in range(n):
+        if ends[k] - starts[k] >= 8:
+            base[k] = np.percentile(hv[starts[k]:ends[k]], 5)
+    radius = np.sqrt(area / math.pi)
+    # how pointed the top is: the fall of the crown 1.0 to 1.5 m out from the top, over its height
+    rr, cc = np.nonzero(seg)
+    lbl = seg[rr, cc]
+    dist = np.hypot(rr - tops[lbl - 1, 0], cc - tops[lbl - 1, 1]) * CELL
+    ring = (dist >= 1.0) & (dist <= 1.5)
+    rs = np.bincount(lbl[ring], weights=h0[rr[ring], cc[ring]], minlength=n + 1)[1:]
+    rk = np.bincount(lbl[ring], minlength=n + 1)[1:]
+    drop = np.where(rk > 0, (hmax - rs / np.maximum(rk, 1)) / hmax, 0.0)
+    log(f"trees: {len(P):,} returns read; {int(np.isfinite(base).sum())} crowns with eight or more vegetation returns")
+    return {"east": e, "north": nn, "up": up, "height": hmax, "radius": radius, "base": base,
+            "crown_east": ce, "crown_north": cn, "ndvi": f_ndvi, "nir_vis": f_nirvis, "vis": f_vis,
+            "nir": f_nirvis * f_vis, "drop": drop, "returns": rets.astype(np.float64), "area": area}, (seg, tops, c0, r0, d)
+
+
+def classify(T):
+    """conifer 0, deciduous 1, willow 2, shrub 3, and a confidence 0..1 from the margin of the rule.
+
+    Over 4 m: the deciduous score s = (NIR - 160) / 20 + (NIR / visible - 1.5) / 0.15 - (fall - 0.12) / 0.08
+    - (height / radius - 5.5) / 2 (NAIP over the upper crown where NAIP shows it, leaning with height; `fall` how
+    pointed the top is): s > 0 deciduous (bright in near infrared, a soft top, a broad crown), else conifer (dark,
+    pointed, narrow). Under 4 m: leafy and bright (NIR at least 160,
+    NIR / visible at least 1.4) willow; dark and pointed (NIR under 150, fall at least 0.15) a young conifer; else
+    shrub. The confidence is |s| / 2 (over 4 m) or the distance from the leafy thresholds (under), clipped to 1."""
+    h, nir, nv, drop = T["height"], T["nir"], T["nir_vis"], T["drop"]
+    cls = np.zeros(len(h), np.int32)
+    conf = np.zeros(len(h))
+    tall = h >= 4.0
+    hr = h / np.maximum(T["radius"], 0.25)
+    s = (nir - 160) / 20 + (nv - 1.5) / 0.15 - (drop - 0.12) / 0.08 - (hr - 5.5) / 2
+    cls[tall] = np.where(s[tall] > 0, 1, 0)
+    conf[tall] = np.clip(np.abs(s[tall]) / 2, 0, 1)
+    low = ~tall
+    leafy = (nir >= 160) & (nv >= 1.4)
+    young = (nir < 150) & (drop >= 0.15)
+    cls[low & leafy] = 2
+    cls[low & ~leafy & young] = 0
+    cls[low & ~leafy & ~young] = 3
+    m = np.minimum(np.abs(nir - 160) / 20, np.abs(nv - 1.4) / 0.15)
+    conf[low] = np.clip(m[low], 0, 1)
+    return cls, conf
+
+
+def trees(args=None, log=print):
+    from scipy import ndimage as ndi
+    T, (seg, tops, c0, r0, d) = crown_table(log)
+    cls, conf = classify(T)
+    T["class"], T["conf"] = cls.astype(np.float64), conf
+    base = T["base"].copy()
+    fallback = {0: 0.1, 1: 0.3, 2: 0.0, 3: 0.0}
+    nob = ~np.isfinite(base)
+    for k, f in fallback.items():
+        base[nob & (cls == k)] = f * T["height"][nob & (cls == k)]
+    T["base"] = np.clip(base, 0, 0.9 * T["height"])
+    order = np.lexsort((T["north"], T["east"]))
+    a = np.stack([T[f][order] for f in TREE_FIELDS], 1).astype("<f4")
+    data = a.tobytes()
+    _write(OUT / "trees.bin", data, log)
+    # checks: isolated trees in the open (a height-model blob over 3 m on its own) should be one crown each
+    ch, _, _, _ = _chm_window(TREE_AREA)
+    blob, nb = ndi.label(np.nan_to_num(ch) >= 3.0)
+    tops_in = np.bincount(blob[tops[:, 0], tops[:, 1]], minlength=nb + 1)[1:]
+    sizes = np.bincount(blob.ravel(), minlength=nb + 1)[1:] * CELL ** 2
+    small = (sizes >= 2) & (sizes <= 40)
+    one = int((tops_in[small] == 1).sum())
+    none_ = int((tops_in[small] == 0).sum())
+    many = int((tops_in[small] > 1).sum())
+    cover = float(((seg > 0) & (np.nan_to_num(ch) >= 3.0)).sum() / max(1, (np.nan_to_num(ch) >= 3.0).sum()))
+    inside = (T["east"] >= WIDE["west"]) & (T["east"] <= WIDE["east"]) & (T["north"] >= WIDE["south"]) & (T["north"] <= WIDE["north"])
+    inside_t = (T["east"] >= TIGHT["west"]) & (T["east"] <= TIGHT["east"]) & (T["north"] >= TIGHT["south"]) & (T["north"] <= TIGHT["north"])
+    counts = lambda m: {c: int(((cls == k) & m).sum()) for k, c in enumerate(TREE_CLASSES)}
+    doc = load_doc()
+    doc["trees"] = {
+        "file": "trees.bin", "url": URL_BASE + "trees.bin", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+        "count": int(len(order)), "fields": list(TREE_FIELDS), "encoding": "float32 little-endian, one row of the fields per crown, sorted by east then north",
+        "field_what": {
+            "east, north": "the top's place in the gate's frame (m); the stem stands there",
+            "up": "the bare earth at the top's place, `up` in the gate's frame (the same datum as ground.bin; read from the DEM so it holds off the lattice too)",
+            "height": "the top above the bare earth (m): the highest 0.5 m height-model cell in the crown",
+            "radius": "the crown's radius (m) from its area: sqrt(area / pi), the watershed basin trimmed to cells over a quarter of the top",
+            "base": "the crown's base above the bare earth (m): the 5th percentile of the lidar's non-ground returns over 0.3 m in the crown "
+                    "(where fewer than eight, a fraction of the height by class: conifer 0.1, deciduous 0.3, willow and shrub 0)",
+            "class": "0 conifer, 1 deciduous, 2 willow, 3 shrub (see rule)",
+            "conf": "0..1, the class rule's margin",
+            "crown_east, crown_north": "the crown's centroid (a leaning or one-sided crown stands off its top)",
+            "ndvi, nir_vis": "NAIP over the upper crown: (NIR - red) / (NIR + red), NIR over the mean of red, green and blue",
+            "returns": "lidar returns in the crown"},
+        "area_en": TREE_AREA,
+        "area_what": "the creek lattice (the wide cut plus 20 m) and 150 m more to the west, where the far edge looks into the grove",
+        "method": ("tops: the 0.5 m height model (lidar flown 23 September 2022) smoothed by a 0.5 m Gaussian; a top is the highest point "
+                   f"within a radius by its height ({win_radius.__doc__.split(':', 1)[1].strip()}), at least {TREE_MIN_M} m; crowns: "
+                   "watershed of the smoothed model from the tops over cells of 0.8 m or more, each trimmed to a quarter of its top and to "
+                   "2.2 times its window"),
+        "rule": classify.__doc__.split("\n\n", 1)[1].replace("\n    ", " ").strip(),
+        "counts": {"all": counts(np.ones(len(cls), bool)), "in_wide": counts(inside), "in_tight": counts(inside_t)},
+        "heights_m_percentiles_10_50_90": {c: [round(float(x), 1) for x in np.percentile(T["height"][cls == k], [10, 50, 90])]
+                                            for k, c in enumerate(TREE_CLASSES) if (cls == k).any()},
+        "checks": {
+            "isolated_blobs_2_to_40_m2_over_3_m": {"one_top": one, "no_top": none_, "more_than_one": many,
+                                                   "what": "height-model blobs over 3 m standing alone (2 to 40 m2): a lone tree in the "
+                                                           "sage should be exactly one crown"},
+            "height_model_over_3_m_inside_a_crown": round(cover, 3),
+            "mean_confidence_by_class": {c: round(float(conf[cls == k].mean()), 2) for k, c in enumerate(TREE_CLASSES) if (cls == k).any()},
+            "low_confidence_under_0.25": int((conf < 0.25).sum()),
+            "how_sure": ("positions and heights are measured (the lidar's 15 returns a square metre); crowns in the open are one to "
+                         "one with the height model's blobs (above); in the closed grove the watershed splits and joins crowns "
+                         "it cannot tell apart. The class has no reference: by eye on NAIP and colour infrared the grove band in "
+                         "the west is a bright, soft-topped deciduous stand and the scattered dark, long-shadowed trees on the "
+                         "flat and the bars are conifers, and the rule follows that; species (aspen or cottonwood; spruce, fir or "
+                         "lodgepole) are not told apart"),
+        },
+        "sources": [CHM_SOURCE, NAIP_SOURCE],
+    }
+    save_doc(doc, log)
+    log(f"trees: {len(order)} crowns: {doc['trees']['counts']['all']}; in the wide cut {doc['trees']['counts']['in_wide']}; "
+        f"isolated blobs one/none/many {one}/{none_}/{many}")
+    draw_extent(Survey(), flat_eyes(), log)
+    return T
+
+
+# ---------------------------------------------------------------- main
 
 
 # ---------------------------------------------------------------- main

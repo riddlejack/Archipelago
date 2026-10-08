@@ -285,8 +285,8 @@
   "sage": {
    "file": "sage.png",
    "url": "/_islands/wyoming/creek/sage.png",
-   "bytes": 351645,
-   "sha256": "6c4064db11b212f4613c701bd6b3ca6b7da75088599a1e71c38a60abcb8fc4c9",
+   "bytes": 335293,
+   "sha256": "8cc875a20a0dbb9bbba394d97d9924472a4061168e6ea3858b3294c115f88b46",
    "width": 881,
    "height": 921,
    "channels": 1,
@@ -297,8 +297,8 @@
   "tracks": {
    "file": "tracks.png",
    "url": "/_islands/wyoming/creek/tracks.png",
-   "bytes": 8517,
-   "sha256": "83a2e9d8d70f175a63ef200e76ee79b204a70f50d633d40fe58cdb39b120d0db",
+   "bytes": 7966,
+   "sha256": "31d96b34e2a9810e8f6e06e8780320b12252bb5959babead781b6051c75e5049",
    "width": 881,
    "height": 921,
    "channels": 1,
@@ -309,8 +309,8 @@
   "grass": {
    "file": "grass.png",
    "url": "/_islands/wyoming/creek/grass.png",
-   "bytes": 392556,
-   "sha256": "a5e7d61fb1ba36367c0a14559e4a15ea9fdcbbeb69662e0bbd79ca591628aef8",
+   "bytes": 384795,
+   "sha256": "7420239a5b0904066651edbb332e191a6df97e7f8888d9c59b9fedbc8546cd28",
    "width": 881,
    "height": 921,
    "channels": 1,
@@ -321,8 +321,8 @@
   "gravel": {
    "file": "gravel.png",
    "url": "/_islands/wyoming/creek/gravel.png",
-   "bytes": 45509,
-   "sha256": "80d0e8ffe3057a40cc72900dc5eeed15a42ac84f1f098e956be037791bfc9f4d",
+   "bytes": 56014,
+   "sha256": "51f1d34dd349fd76ccbeace3692ac611996fffed4b3e8b2b857fe0b38f9f4008",
    "width": 881,
    "height": 921,
    "channels": 1,
@@ -511,16 +511,157 @@
   "partition": "on open ground sage + grass + tracks + gravel + wet + bare soil (not a sheet: the rest) is about 1; willow and the trees stand on it",
   "stats": {
    "mottle_calibration": [
-    0.018024375662207603,
-    0.07225526869297028
+    0.017639677971601486,
+    0.06902220100164413
    ],
    "track_score_thresholds": [
-    3.9413795471191406,
-    4.933854579925537
+    3.800309181213379,
+    4.831878662109375
    ],
-   "track_pieces": 34,
-   "track_m2": 737.75
+   "track_pieces": 31,
+   "track_m2": 740.75,
+   "naip_lean": {
+    "east_per_m": 0.2362,
+    "north_per_m": 0.0535,
+    "fit": [
+     {
+      "heights_m": [
+       8.0,
+       14.0
+      ],
+      "mean_height_m": 11.3,
+      "shift_east_m": 2.5,
+      "shift_north_m": 0.5,
+      "correlation": 0.252
+     },
+     {
+      "heights_m": [
+       14.0,
+       60.0
+      ],
+      "mean_height_m": 15.92,
+      "shift_east_m": 4.0,
+      "shift_north_m": 1.0,
+      "correlation": 0.326
+     }
+    ],
+    "what": "NAIP is not a true orthophoto: a tree's crown stands in it displaced from where the lidar has it, by an\namount proportional to its height (relief displacement, radially from the camera's nadir). Fitted here: the\nshift of the height model's tall cells (8 to 14 m and 14 m and over) that best matches NAIP's near infrared over\nvisible (high on crowns, low on shadow and ground), on the lattice, in 0.5 m steps; the lean is the shift over\nthe cells' mean height, the two classes' mean. Returns (east, north) metres per metre of height and the fit."
+   }
   },
   "frame": "docs/photography-run/islands/frames/wyoming-creek-masks-2026-10-08.jpg"
+ },
+ "trees": {
+  "file": "trees.bin",
+  "url": "/_islands/wyoming/creek/trees.bin",
+  "bytes": 141180,
+  "sha256": "a7f907c8d9a9d1cc871344aab16f787ca86f49ab154b712fcd1308ba5e9b7550",
+  "count": 2715,
+  "fields": [
+   "east",
+   "north",
+   "up",
+   "height",
+   "radius",
+   "base",
+   "class",
+   "conf",
+   "crown_east",
+   "crown_north",
+   "ndvi",
+   "nir_vis",
+   "returns"
+  ],
+  "encoding": "float32 little-endian, one row of the fields per crown, sorted by east then north",
+  "field_what": {
+   "east, north": "the top's place in the gate's frame (m); the stem stands there",
+   "up": "the bare earth at the top's place, `up` in the gate's frame (the same datum as ground.bin; read from the DEM so it holds off the lattice too)",
+   "height": "the top above the bare earth (m): the highest 0.5 m height-model cell in the crown",
+   "radius": "the crown's radius (m) from its area: sqrt(area / pi), the watershed basin trimmed to cells over a quarter of the top",
+   "base": "the crown's base above the bare earth (m): the 5th percentile of the lidar's non-ground returns over 0.3 m in the crown (where fewer than eight, a fraction of the height by class: conifer 0.1, deciduous 0.3, willow and shrub 0)",
+   "class": "0 conifer, 1 deciduous, 2 willow, 3 shrub (see rule)",
+   "conf": "0..1, the class rule's margin",
+   "crown_east, crown_north": "the crown's centroid (a leaning or one-sided crown stands off its top)",
+   "ndvi, nir_vis": "NAIP over the upper crown: (NIR - red) / (NIR + red), NIR over the mean of red, green and blue",
+   "returns": "lidar returns in the crown"
+  },
+  "area_en": {
+   "west": 830.0,
+   "east": 1440.0,
+   "south": -620.0,
+   "north": -180.0
+  },
+  "area_what": "the creek lattice (the wide cut plus 20 m) and 150 m more to the west, where the far edge looks into the grove",
+  "method": "tops: the 0.5 m height model (lidar flown 23 September 2022) smoothed by a 0.5 m Gaussian; a top is the highest point within a radius by its height (0.75 m for a shrub, 0.6 + 0.09 h for a tree\n(1.5 m at 10 m, 2.4 m at 20), at most 3.5 m.), at least 1.5 m; crowns: watershed of the smoothed model from the tops over cells of 0.8 m or more, each trimmed to a quarter of its top and to 2.2 times its window",
+  "rule": "Over 4 m: the deciduous score s = (NIR - 160) / 20 + (NIR / visible - 1.5) / 0.15 - (fall - 0.12) / 0.08\n- (height / radius - 5.5) / 2 (NAIP over the upper crown where NAIP shows it, leaning with height; `fall` how\npointed the top is): s > 0 deciduous (bright in near infrared, a soft top, a broad crown), else conifer (dark,\npointed, narrow). Under 4 m: leafy and bright (NIR at least 160,\nNIR / visible at least 1.4) willow; dark and pointed (NIR under 150, fall at least 0.15) a young conifer; else\nshrub. The confidence is |s| / 2 (over 4 m) or the distance from the leafy thresholds (under), clipped to 1.",
+  "counts": {
+   "all": {
+    "conifer": 1265,
+    "deciduous": 772,
+    "willow": 546,
+    "shrub": 132
+   },
+   "in_wide": {
+    "conifer": 737,
+    "deciduous": 476,
+    "willow": 16,
+    "shrub": 100
+   },
+   "in_tight": {
+    "conifer": 322,
+    "deciduous": 100,
+    "willow": 3,
+    "shrub": 44
+   }
+  },
+  "heights_m_percentiles_10_50_90": {
+   "conifer": [
+    6.7,
+    12.9,
+    18.6
+   ],
+   "deciduous": [
+    10.6,
+    15.8,
+    20.5
+   ],
+   "willow": [
+    1.9,
+    2.2,
+    2.8
+   ],
+   "shrub": [
+    2.3,
+    2.9,
+    3.7
+   ]
+  },
+  "checks": {
+   "isolated_blobs_2_to_40_m2_over_3_m": {
+    "one_top": 614,
+    "no_top": 12,
+    "more_than_one": 164,
+    "what": "height-model blobs over 3 m standing alone (2 to 40 m2): a lone tree in the sage should be exactly one crown"
+   },
+   "height_model_over_3_m_inside_a_crown": 0.965,
+   "mean_confidence_by_class": {
+    "conifer": 0.76,
+    "deciduous": 0.65,
+    "willow": 0.87,
+    "shrub": 0.6
+   },
+   "low_confidence_under_0.25": 347,
+   "how_sure": "positions and heights are measured (the lidar's 15 returns a square metre); crowns in the open are one to one with the height model's blobs (above); in the closed grove the watershed splits and joins crowns it cannot tell apart. The class has no reference: by eye on NAIP and colour infrared the grove band in the west is a bright, soft-topped deciduous stand and the scattered dark, long-shadowed trees on the flat and the bars are conifers, and the rule follows that; species (aspen or cottonwood; spruce, fir or lodgepole) are not told apart"
+  },
+  "sources": [
+   {
+    "dataset": "USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (flown 23 September 2022), as a 0.5 m height model (highest return less the 1 m DEM): pipeline/terrain_cache/source/wyoming-survey/chm-0.5m.tif",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey"
+   },
+   {
+    "dataset": "USDA NAIP 2022, 0.6 m, four bands (red, green, blue, near infrared), flown 19 July 2022 (quarter quads wy_m_4311013_sw/nw and wy_m_4311012_*)",
+    "via": "Microsoft Planetary Computer, collection `naip`; pipeline/terrain_cache/source/wyoming-survey/naip.tif",
+    "licence": "public domain (USDA Farm Production and Conservation Business Center)"
+   }
+  ]
  }
 }
