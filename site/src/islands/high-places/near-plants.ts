@@ -18,6 +18,8 @@ export interface Plant {
   seed: number;
   /** 0 the lakefront's trees, 1 the slope's (larger cards, fewer) */
   lod: 0 | 1;
+  /** a leaf colour (linear) in place of the kind's own: the forest's (light.ts, leafOf) */
+  leaf?: V3;
 }
 
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -393,7 +395,8 @@ function crowned(out: Sink, P: Plant, S: Spec) {
   const grow = far ? 1.42 : 1;
   const outer = Math.round(area * S.per * (far ? 0.52 : 1));
   const count = Math.round(outer * (1 + S.inner));
-  const A = lin(S.leafA), B = lin(S.leafB), D = lin(S.deep);
+  // (the forest's leaf, where given: its spread from crown to crown is the forest's, and inside the crown darker)
+  const A = P.leaf ? mul(P.leaf, 0.9) : lin(S.leafA), B = P.leaf ? mul(P.leaf, 1.1) : lin(S.leafB), D = P.leaf ? mul(P.leaf, 0.45) : lin(S.deep);
   const cy = yb + cl * 0.5;
   for (let i = 0; i < count; i++) {
     const inside = i >= outer;

@@ -3,7 +3,7 @@
 // point only once the baked raster says the sun has cleared the ridges for it (light.png: the first minute of sun
 // on the surveyed surface, trees and roofs included), so the light's edge comes down the wall as the clock runs.
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, max, mix, positionWorld, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, cameraPosition, clamp, dot, exp, float, fract, length, max, mix, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { Cut } from './cut';
 
 export const SPAN_MIN = 150;
@@ -63,11 +63,16 @@ export interface Env {
   sunlit: (xz: any) => any;
   /** albedo, a unit normal, an occlusion 0..1: the lit colour */
   shade: (albedo: any, normal: any, ao?: any, xz?: any) => any;
-  /** The forest's rule: a leaf is one colour in the sun and another in the sky's light (in his photograph the
-   *  lit crowns are yellow and their shade is teal: no single albedo gives both). `sun` scales the direct light
-   *  (a crown's own shade on itself); light comes a little way round a leaf (`wrap`). `reached`: 0..1, whether the
-   *  sun has arrived, where the caller knows better than the raster at this point (a whole tree). */
-  shade2: (lit: any, shaded: any, normal: any, ao?: any, reached?: any, sun?: any, wrap?: number) => any;
+  /** The forest's rule: one leaf colour (`albedo`, linear), and the light does the rest. The sun's colour by the
+   *  leaf's facing (light comes a little way round a leaf: `wrap`) times `sun`, how much of the direct light gets
+   *  there (the sun's arrival, the crown's own shade and its neighbours'); the sky's light by how open the leaf is
+   *  (`ao`); and a sheen of the sky off the leaves' surface, strongest seen edge-on, which is what greys a shaded
+   *  slope. `sun` defaults to the sun's arrival at this point. */
+  foliage: (albedo: any, normal: any, o?: { ao?: any; sun?: any; wrap?: number; sheen?: number }) => any;
+  /** How far down from a crown's top the low sun gets between the crowns of a closed stand, metres: `spacing`
+   *  times (the tangent of the sun's height less the ground's rise toward the sun). `grad`: the ground's rise
+   *  per metre along x and z. Negative: the stand's own shade covers the whole crown. */
+  sunDepth: (grad: any, spacing: any) => any;
   /** set the clock: minutes after 06:00 */
   setMinute(m: number): void;
   sunDir: THREE.Vector3;
@@ -98,13 +103,22 @@ export function createEnv(cut: Cut): Env {
     const ambient = mix(uBounce, uSky, up).mul(ao);
     return albedo.mul(direct.add(ambient));
   };
-  const shade2 = (lit: any, shaded: any, normal: any, ao: any = float(1), reached: any = sunlit(positionWorld.xz), sun: any = float(1), wrap = 0.25) => {
+  const foliage = (albedo: any, normal: any, o: { ao?: any; sun?: any; wrap?: number; sheen?: number } = {}) => {
+    const wrap = o.wrap ?? 0.25, ao = o.ao ?? float(1), sun = o.sun ?? sunlit(positionWorld.xz);
     const nl = clamp(dot(normal, uSun).add(wrap).div(1 + wrap), 0, 1);
-    const k = nl.mul(reached).mul(sun);
     const up = clamp(normal.y.mul(0.5).add(0.5), 0, 1);
-    const ambient = mix(uBounce, uSky, up).mul(ao);
-    // (the shade's colour leaves a face as the sun takes it: his lit crowns have almost no blue in them)
-    return lit.mul(uSunColor).mul(k).add(shaded.mul(ambient).mul(smoothstep(0.0, 0.6, k).oneMinus()));
+    const direct = uSunColor.mul(nl).mul(sun);
+    const fill = mix(uBounce, uSky, up).mul(ao);
+    // a leaf's waxy surface gives back a few per cent of the sky, most of it edge-on (Fresnel): in the shade that is
+    // a fair part of what a leaf sends back, and it cools and greys a shaded hillside
+    const edge = float(1).sub(abs(dot(normal, cameraPosition.sub(positionWorld).normalize())));
+    const sheen = uSky.mul(float(o.sheen ?? 0.05).mul(float(1).add(pow(edge, 3).mul(1.5)))).mul(ao);
+    return albedo.mul(direct.add(fill)).add(sheen);
+  };
+  const sunDepth = (grad: any, spacing: any) => {
+    const flat = max(length(vec2(uSun.x, uSun.z)), 1e-3);
+    const toward = vec2(uSun.x, uSun.z).div(flat);
+    return float(spacing).mul(uSun.y.div(flat).sub(dot(grad, toward)));
   };
   const sunDir = new THREE.Vector3();
   const { alt_deg, az_deg, step_min } = cut.doc.sun;
@@ -121,9 +135,13 @@ export function createEnv(cut: Cut): Env {
     sunDir.set(bx * ca, Math.sin(THREE.MathUtils.degToRad(alt)), bz * ca).normalize();
     (uSun.value as THREE.Vector3).copy(sunDir);
     uMinute.value = minute;
-    // low sun is warm and weak; by 08:30 it is near white. The sky is the light of everything still in shade.
+    // The sun's strength as before (its luminance rising from 2.4 to 3.6 as it climbs); its colour is what the
+    // morning's air leaves of it (sunColour). The sky is the light of everything still in shade.
     const k = THREE.MathUtils.smoothstep(alt, 0, 24);
-    (uSunColor.value as THREE.Color).setRGB(3.4 + 0.5 * k, 2.25 + 1.35 * k, 1.05 + 2.2 * k);
+    const lum = 0.2126 * (3.4 + 0.5 * k) + 0.7152 * (2.25 + 1.35 * k) + 0.0722 * (1.05 + 2.2 * k);
+    const [cr, cg, cb] = sunColour(alt);
+    const cl = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+    (uSunColor.value as THREE.Color).setRGB((cr * lum) / cl, (cg * lum) / cl, (cb * lum) / cl);
     const d = THREE.MathUtils.smoothstep(alt, -4, 14);
     (uSky.value as THREE.Color).setRGB(0.2 + 0.36 * d, 0.3 + 0.42 * d, 0.5 + 0.42 * d);
     (uBounce.value as THREE.Color).setRGB(0.07 + 0.1 * d, 0.09 + 0.1 * d, 0.1 + 0.07 * d);
@@ -133,23 +151,92 @@ export function createEnv(cut: Cut): Env {
     const t = 6 * 60 + Math.round(minute);
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
-  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, shade, shade2, setMinute, sunDir, label };
+  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, shade, foliage, sunDepth, setMinute, sunDir, label };
 }
 
-/** The forest's colours as the stack photograph has them on the lit slope behind the town (k-means of that slope,
- *  then taken back through this island's tone curve at 07:03, so that a crown in full sun comes out at the
- *  photograph's yellow and its shade at the photograph's teal). Linear, as `shade2` takes them: [lit, shaded].
- *  Measured: lit crowns #f3de17 to #ebd859, duller #cdc676, grey-green #adb58d, shade #78a19a, the dark between
- *  crowns #18738b. */
-export const FOREST = {
-  leafA: [[0.42, 0.335, 0.0], [0.4, 0.66, 0.46]],     // beech in new leaf, full yellow
-  leafB: [[0.3, 0.31, 0.008], [0.34, 0.6, 0.44]],     // yellow-green
-  leafC: [[0.4, 0.33, 0.06], [0.42, 0.62, 0.46]],     // paler, half out
-  needleA: [[0.25, 0.26, 0.05], [0.14, 0.44, 0.42]],  // spruce, the sun on it
-  needleB: [[0.16, 0.19, 0.05], [0.09, 0.36, 0.4]],   // spruce, darker
-  larch: [[0.36, 0.32, 0.01], [0.26, 0.54, 0.44]],    // larch in new needles
-  between: [[0.03, 0.045, 0.03], [0.04, 0.15, 0.17]], // the dark between crowns
+/** The sun's colour through the morning's air, normalised to red: what is left of sunlight above the air (in sRGB
+ *  about 1 : 0.88 : 0.87) after the path through it to the lake (Beer-Lambert at a wavelength for each of sRGB's
+ *  primaries, 612, 549 and 464 nm: Rayleigh at the lake's height, ozone at 300 DU, and aerosol of 0.3 at 550 nm
+ *  with an Angstrom exponent of 1.3, a hazy spring morning with the mist bank of his frames; the path's length
+ *  from the sun's height by Kasten and Young). At 07:03, 10.5 degrees up, that is 1 : 0.64 : 0.29.
+ *  Measured against his photographs: his lit slope at dawn has red to green of 1.13 (frame -003), 1.20 (the
+ *  phone's -002) and 1.23 (the stack), and the same forest in daylight 0.86 (-006); a leaf of 0.86 under this sun
+ *  and the island's sky comes out at 1.18. */
+export function sunColour(altDeg: number): [number, number, number] {
+  const a = Math.max(0.5, altDeg);
+  const m = 1 / (Math.sin(THREE.MathUtils.degToRad(a)) + 0.50572 * Math.pow(a + 6.07995, -1.6364));
+  const tau = [0.0592 + 0.261 + 0.036, 0.0922 + 0.3007 + 0.027, 0.1834 + 0.374 + 0.005];
+  const top = [1, 0.88, 0.87];
+  const t = tau.map((v, i) => top[i] * Math.exp(-v * m));
+  return [1, t[1] / t[0], t[2] / t[0]];
+}
+
+/** Leaf colours at the end of April, by species: linear albedo in the island's light (the exposure the island
+ *  uses). One colour a leaf; the light makes its sun side and its shade (Env.foliage). Measured on his photographs,
+ *  not drawn:
+ *  - their hue: the forest of 28 April in daylight, frame -006 from above the lake (crowns lit from above under a
+ *    near-white light): fresh beech red to green 0.86 (exp of the mean of the logs over the lit half, blurred to the
+ *    crowns' size) and blue to green 0.40 on average, 0.32 for the tenth of crowns with least air before them (the
+ *    1.5 km of morning air adds blue; a young beech leaf's measured reflectance gives 0.2 to 0.25): taken as 0.24;
+ *    spruce darker and bluer (0.76, 0.42), larch paler (0.88, 0.34);
+ *  - their value: spruce about 0.4 of beech (the same frame), larch 0.85; the beech's level set so that a crown in
+ *    full sun at 07:03 comes out at about 0.8 of white, where the island's tone curve still holds its colour (the
+ *    stack's lit slope is brighter and more saturated than any light on a leaf gives through that curve: its grade);
+ *  - crown to crown (`SPREAD`): the standard deviations of those logs between crowns in frames -002, -003 and -006
+ *    (red to green 0.05 to 0.08, blue to green 0.17 to 0.19, value 0.10 to 0.15, of which the light's facing
+ *    takes part), applied as even spreads of the same deviation.
+ *  Beech in bud (`bare`): high up the leaves are not out yet at the end of April. Beech unfolds its leaves at about
+ *  500 m in the middle of April in a warm spring (April 2025 was one) and about three days later for every 100 m, so
+ *  on the 28th it is in full leaf to about 900 m, unfolding to about 1,100 m, and above that still grey twigs and
+ *  brown buds (FLUSH, in metres above the lake at 508 m). */
+export const LEAF = {
+  beech: [0.1879, 0.2185, 0.0524],
+  bare: [0.127, 0.1199, 0.1007],
+  spruce: [0.067, 0.0882, 0.037],
+  larch: [0.1614, 0.1834, 0.0624],
+  /** the forest floor under a closed stand: litter, moss and the stems */
+  floor: [0.05, 0.056, 0.038],
 } as const;
+/** half-widths of the even spreads, in natural logs: value, red to green, blue to green (sd times 1.73) */
+const SPREAD = [0.16, 0.087, 0.21] as const;
+/** Beech in full leaf below (metres above the lake, 508 m), in bud above, jittered crown by crown. Larch is a week
+ *  ahead of beech. */
+const FLUSH = { beech: [380, 720], larch: [520, 880], jitter: 120 } as const;
+const fr = (v: number) => v - Math.floor(v);
+const sstep = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** A crown's leaf colour (linear albedo) from its kind, its seed (0..1, the survey's per-crown seed as the canopy's
+ *  sheet carries it) and its height above the lake. The same rule as `leafNode`, for the cards and the near field. */
+export function leafOf(conifer: boolean, seed: number, y: number): [number, number, number] {
+  const L = LEAF;
+  const out = [0, 0, 0];
+  const larch = conifer && fr(seed * 2.03 + 0.41) < 0.12;
+  const j = (seed - 0.5) * FLUSH.jitter;
+  for (let c = 0; c < 3; c++) {
+    const beech = L.bare[c] + (L.beech[c] - L.bare[c]) * (1 - sstep(FLUSH.beech[0], FLUSH.beech[1], y + j));
+    const lar = L.bare[c] + (L.larch[c] - L.bare[c]) * (1 - sstep(FLUSH.larch[0], FLUSH.larch[1], y + j));
+    out[c] = conifer ? (larch ? lar : L.spruce[c]) : beech;
+  }
+  const dv = (fr(seed * 5.31 + 0.17) * 2 - 1) * SPREAD[0];
+  const dr = (fr(seed * 3.17 + 0.61) * 2 - 1) * SPREAD[1];
+  const db = (fr(seed * 7.73 + 0.29) * 2 - 1) * SPREAD[2];
+  const v = Math.exp(dv);
+  return [out[0] * v * Math.exp(dr), out[1] * v, out[2] * v * Math.exp(db)];
+}
+
+/** `leafOf` as nodes: `beech` 0..1 (the canopy sheet's kind), `seed` 0..1, `y` metres above the lake. */
+export function leafNode(beech: any, seed: any, y: any) {
+  const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
+  const j = seed.sub(0.5).mul(FLUSH.jitter);
+  const bee = mix(v3(LEAF.bare), v3(LEAF.beech), smoothstep(FLUSH.beech[0], FLUSH.beech[1], y.add(j)).oneMinus());
+  const lar = mix(v3(LEAF.bare), v3(LEAF.larch), smoothstep(FLUSH.larch[0], FLUSH.larch[1], y.add(j)).oneMinus());
+  const isLarch = step(fract(seed.mul(2.03).add(0.41)), 0.12);
+  const base = mix(mix(v3(LEAF.spruce), lar, isLarch), bee, beech);
+  const dv = fract(seed.mul(5.31).add(0.17)).mul(2).sub(1).mul(SPREAD[0]);
+  const dr = fract(seed.mul(3.17).add(0.61)).mul(2).sub(1).mul(SPREAD[1]);
+  const db = fract(seed.mul(7.73).add(0.29)).mul(2).sub(1).mul(SPREAD[2]);
+  return base.mul(exp(dv)).mul(vec3(exp(dr), 1, exp(db)));
+}
 
 export const srgb = (hex: number) => {
   const c = new THREE.Color(hex);

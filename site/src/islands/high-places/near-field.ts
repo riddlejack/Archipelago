@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, clamp, float, fwidth, length, log2, max, mix, normalWorld, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
 import { MESH_STEP } from './ground';
-import type { Env } from './light';
+import { leafOf, type Env } from './light';
 import { ATLAS_PX, leafAtlas } from './near-atlas';
 import { grow, lin, makeSink, type Kind, type Leaves, type Plant, type Sink, type Wood } from './near-plants';
 
@@ -132,9 +132,9 @@ function leafMaterial(env: Env, atlas: THREE.Texture, petals?: [number, number])
     albedo = mix(albedo, flower, smoothstep(0.4, 0.6, tex.b));
   }
   const open = crown.w;
-  // light comes a little way round a leaf
-  const n = crown.xyz.add(env.uSun.mul(0.3)).normalize();
-  m.colorNode = env.shade(albedo, n, open).mul(mix(0.46, 1.0, open));
+  // the forest's own rule (light.ts, foliage): light comes a little way round a leaf, and its surface gives back
+  // a little of the sky, so these trees and the forest's beside them are lit alike
+  m.colorNode = env.foliage(albedo, crown.xyz, { ao: open, wrap: 0.45 }).mul(mix(0.46, 1.0, open));
   return m;
 }
 
@@ -177,6 +177,9 @@ export async function createNearField(cut: Cut, env: Env, q: URLSearchParams): P
     const kind = named.kind ?? kindOf(i, t[i * 7 + 2], h, t[i * 7 + 5]);
     const lod: 0 | 1 = t[i * 7 + 2] > 13 ? 1 : 0;
     const plant: Plant = { kind, x, y, z, h, r, seed: t[i * 7 + 6] * 0.731 + hash(i) * 0.269, lod };
+    // the slope's beech and hazel take the forest's leaf colour (light.ts, LEAF): the same beech as the trees
+    // standing above them, by seed and height
+    if (kind === 'beech' || kind === 'hazel') plant.leaf = leafOf(false, Math.round(t[i * 7 + 6] * 255) / 255, y + 0.6 * h);
     const band = Math.floor((n - BOUNDS.n0) / BAND);
     if (!sinks.has(band)) sinks.set(band, makeSink());
     grow(sinks.get(band)!, plant);

@@ -1,10 +1,11 @@
 // The bowl's ground and its forest. The ground is the laser survey's bare earth (with the drawn bed under the
 // lake); the forest is a second surface standing on it, the survey's first return minus its bare earth, so every
-// crown is where a tree is. Colours are his: read from the stack photograph's lit and shaded hillside.
+// crown is where a tree is. The ground's colours are read from the stack photograph; the forest's are leaf colours
+// measured on his photographs (light.ts, LEAF), and its sun side and shade come from the light.
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, dot, float, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { Cut } from './cut';
-import { FOREST, srgb, type Env } from './light';
+import { LEAF, leafNode, srgb, type Env } from './light';
 import { forestRise } from './trees';
 
 /** How many height samples to a mesh vertex: the ground's shape needs far fewer triangles than its shading, which
@@ -176,10 +177,11 @@ export async function createGround(cut: Cut, env: Env) {
   // what light gets down through the water: none of it deep
   const sunk = mix(float(1), float(0.12), smoothstep(0.0, 0.3, wet));
   const mat = new THREE.MeshBasicNodeMaterial();
-  // under the forest the ground is in the trees' shade: dark, and the cool of the shade in his photograph
+  // under the forest the ground is in the trees' shade: the floor of a closed stand, lit by what sky gets down
+  // between the crowns and by a fleck or two of sun (the same rule as the leaves over it)
   const shadeUnder = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5)));
   const inSun = env.shade(albedo, normalWorld);
-  const inShade = env.shade2(vec3(FOREST.between[0][0], FOREST.between[0][1], FOREST.between[0][2]), vec3(FOREST.between[1][0], FOREST.between[1][1], FOREST.between[1][2]), normalWorld);
+  const inShade = env.foliage(vec3(LEAF.floor[0], LEAF.floor[1], LEAF.floor[2]), normalWorld, { ao: 0.45, sun: env.sunlit(p.xz).mul(0.12), sheen: 0.012 });
   mat.colorNode = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'ground';
@@ -242,14 +244,11 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   const cov = texture(cut.cover, uvS);
   const gn = texture(groundNormal(cut), uvS).xyz.mul(2).sub(1);
   const groundSlope = gn.xz.div(max(gn.y, 0.2));
-  const tone = env.n(p.xz.mul(0.045).add(5.1)).g;
   const leafN = env.n(p.xz.mul(1.7));
-  // his colours (light.ts, FOREST): a crown is one colour in the sun and another in the sky's light
-  const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
-  const F = FOREST;
-  const leaf = mix(v3(F.leafB[0]), v3(F.leafA[0]), tone), leafSh = mix(v3(F.leafB[1]), v3(F.leafA[1]), tone);
-  const needle = mix(v3(F.needleB[0]), v3(F.needleA[0]), tone), needleSh = mix(v3(F.needleB[1]), v3(F.needleA[1]), tone);
-  let albedo: any, albedoSh: any, n: any, depthIn: any;
+  // the ground's rise per metre, for the stand's own shade (env.sunDepth, as the standing trees have it)
+  const grad = gn.xz.negate().div(max(gn.y, 0.2));
+  const hullM = attribute('lift', 'float');
+  let albedo: any, n: any, depthIn: any, below: any;
   if (cut.crown) {
     const cn = texture(cut.crown.normal, uvS).xyz.mul(2).sub(1);
     const ck = texture(cut.crown.kind, uvS);
@@ -260,8 +259,11 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
     // dark where a crown falls away to the gap beside it
     // (gently: a hard rim round every crown reads as scales, not trees)
     depthIn = mix(float(0.66), float(1.0), smoothstep(0.35, 0.9, cn.y));
-    albedo = mix(needle, leaf, ck.r).mul(mix(0.8, 1.16, ck.g)).mul(mix(0.9, 1.08, leafN.b));
-    albedoSh = mix(needleSh, leafSh, ck.r);
+    // each crown its own leaf colour, by kind, by its seed (the same seed the standing tree has, so a crown keeps
+    // its colour through the fold) and by height (light.ts, leafNode); a leaf's grain over it
+    albedo = leafNode(ck.r, ck.g, p.y).mul(mix(0.92, 1.06, leafN.b));
+    // how far under the stand's top this point of the crowns lies (the crowns' sheet against the hull)
+    below = max(hullM.mul(1.05).sub(ck.b.mul(64.0)), 0.0);
   } else {
     // the whole lake: no crowns at this scale; stands of beech and spruce, soft-edged, the tallest leaning spruce
     const tall = texture(cut.light, uvS).g.mul(64.0);
@@ -270,15 +272,18 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
     const slope = groundSlope.add(vec2(leafN.r.sub(0.5), leafN.g.sub(0.5)).mul(0.5));
     n = mix(vec3(slope.x, 1, slope.y).normalize(), vec3(0, 1, 0), 0.3).normalize();
     depthIn = mix(float(0.7), float(1.0), cell.b);
-    albedo = mix(needle, leaf, kind).mul(mix(0.9, 1.08, cell.g)).mul(mix(0.9, 1.08, leafN.b));
-    albedoSh = mix(needleSh, leafSh, kind);
+    albedo = leafNode(kind, cell.a, p.y).mul(mix(0.92, 1.06, leafN.b));
+    below = mix(float(0.0), float(5.0), cell.g);
   }
   const mat = new THREE.MeshBasicNodeMaterial();
-  const above = env.shade2(albedo, albedoSh, n, depthIn).mul(mix(0.72, 1.0, depthIn));
+  // The stand's own shade, as the standing trees have it (trees.ts) but averaged over the crowns seen from above:
+  // the tops take the low sun as far down as it gets between them, the gaps not.
+  const stand = max(smoothstep(below.sub(4.0), below.add(3.0), env.sunDepth(grad, 7.0)), 0.15);
+  const arrived = env.sunlit(p.xz);
+  const above = env.foliage(albedo, n, { ao: depthIn, sun: arrived.mul(stand), wrap: 0.5 }).mul(mix(0.82, 1.0, depthIn));
   // Under standing trees this surface is the foliage lower in the canopy, between and behind the crowns that
-  // stand out of it: the same crowns' colours with half the sun on them, and the dark between crowns at its darkest.
-  const v3b = v3(F.between[1]);
-  const inside = env.shade2(albedo.mul(0.5), mix(v3b, albedoSh, smoothstep(0.3, 0.95, depthIn)), n, depthIn).mul(mix(0.6, 1.0, depthIn));
+  // stand out of it: the same crowns' colours, little of the sky and a fleck of the sun on them.
+  const inside = env.foliage(albedo, n, { ao: depthIn.mul(0.42), sun: arrived.mul(0.18), sheen: 0.015 }).mul(mix(0.6, 1.0, depthIn));
   mat.colorNode = mix(above, inside, forestRise);
   // (0.86 of the canopy's height from above; under standing trees it lies down near the ground, a skin with no
   // folds of its own to show against the slope: seen from the side the hull's smooth folds are the melted wax)
