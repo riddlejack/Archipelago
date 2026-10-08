@@ -14,7 +14,7 @@ import {
 import type { Env } from './env';
 import { FaceLight, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
 import { crackField, crustTile, formField, lyingSnow, snowTile, windField, type Cracks, type Relief } from './ground-tex';
-import type { Terrain } from './terrain';
+import { farCamera, farGround, type Terrain } from './terrain';
 
 export interface Ground {
   object: THREE.Object3D;
@@ -689,6 +689,17 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b'): Groun
   const top = new THREE.Mesh(terrain.ground, groundMaterial(terrain, env, look));
   top.receiveShadow = true;
   top.castShadow = false;
+  // The far camera's ground (terrain.ts farGround, farCamera): the same vertices, every second one inside, drawn
+  // from the orbit at its default distance and beyond. It shares the terrain's draw range, which crack.ts
+  // changes to have its canvas uploaded: whichever grid is drawn sees the change.
+  const far = farGround(terrain.ground, terrain.n);
+  if (far) {
+    far.drawRange = terrain.ground.drawRange;
+    top.onBeforeRender = (r, _scene, camera) => {
+      const want = farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, top.geometry === far) ? far : terrain.ground;
+      if (top.geometry !== want) top.geometry = want;
+    };
+  }
   const sides = new THREE.Mesh(terrain.skirt, cutFaceMaterial(terrain, env));
   sides.castShadow = true;
   const w = terrain.size * 1.03;
@@ -701,6 +712,9 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b'): Groun
     dispose() {
       // the fields are shared by the two materials: both go, with the plinth; the terrain's own stay
       release(terrain);
+      // (the engine frees the geometry the top holds: that is the terrain's own again, and the far grid goes here)
+      top.geometry = terrain.ground;
+      far?.dispose();
       (top.material as THREE.Material).dispose();
       (sides.material as THREE.Material).dispose();
       (plinth.material as THREE.Material).dispose();

@@ -4,11 +4,13 @@
 import * as THREE from 'three/webgpu';
 import { float, Fn, mx_noise_float, positionLocal, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { Env } from './env';
-import type { Terrain } from './terrain';
+import { farCamera, farGround, type Terrain } from './terrain';
 
 export interface Spindrift {
   object: THREE.Object3D;
   update(dt: number, t: number): void;
+  /** frees the far grid (the engine frees the sheets' own geometry and materials with the world) */
+  dispose(): void;
 }
 
 /** Wind speed in m/s at which drift starts to lift, and at which it runs in full streamers. */
@@ -21,6 +23,8 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
   const geo = new THREE.PlaneGeometry(terrain.size, terrain.size, seg, seg);
   geo.rotateX(-Math.PI / 2); // uv (0, 1) is now z = -half: flip v to the rasters' row 0
   const half = terrain.size / 2;
+  // for the far camera, where the ground's own far grid is drawn (terrain.ts farCamera): every second vertex
+  const far = env.tier >= 3 ? null : farGround(geo, seg + 1);
   // metres the pattern has travelled down the wind (integrated on the CPU so a change of wind never jumps it)
   const uTravel = uniform(0);
 
@@ -54,9 +58,15 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
       const lit = (env.uSkyLight as unknown as ReturnType<typeof vec3>).mul(0.5).add(vec3(0.012, 0.02, 0.024));
       return vec4(lit, alpha);
     })();
-    const mesh = new THREE.Mesh(geo, m);
+    const mesh = new THREE.Mesh<THREE.BufferGeometry>(geo, m);
     mesh.renderOrder = 200;
     mesh.frustumCulled = false;
+    if (far) {
+      mesh.onBeforeRender = (r, _scene, camera) => {
+        const want = farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, mesh.geometry === far) ? far : geo;
+        if (mesh.geometry !== want) mesh.geometry = want;
+      };
+    }
     return mesh;
   };
   object.add(sheet(0.07, 0.5, 1.3));
@@ -66,6 +76,10 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
     object,
     update(dt) {
       uTravel.value = (uTravel.value as number) + dt * (env.uWindSpeed.value as number);
+    },
+    dispose() {
+      for (const c of object.children) (c as THREE.Mesh).geometry = geo;
+      far?.dispose();
     },
   };
 }

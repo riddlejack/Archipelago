@@ -23,7 +23,7 @@ import { createDescent, type Descent, type DescentPhase } from './descent';
 import { createDogs, type Dogs } from './dogs';
 import { createScrub } from './scrub';
 import { createSpindrift } from './spindrift';
-import { loadTerrain, type CutDoc, type CutName, type Terrain } from './terrain';
+import { leanFaces, loadTerrain, type CutDoc, type CutName, type Terrain } from './terrain';
 
 export interface AbiskoOptions {
   /** the extent: the true-scale shore, or the shore with the skyline squeezed onto its rim */
@@ -301,6 +301,13 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         for (const mat of materialsOf(skirt)) mat.dispose();
         skirt.material = sides;
       }
+      // and in fewer slivers: the same outline and the same vertices along the ground's edge (terrain.ts
+      // leanFaces; it gives null, and the engine's own geometry stays, if that is not laid out as it expects)
+      const lean = skirt?.isMesh ? leanFaces(skirt.geometry) : null;
+      if (skirt && lean) {
+        skirt.geometry.dispose();
+        skirt.geometry = lean;
+      }
 
       const aurora = createAurora(env, terrain.size);
       const pine = createPine(env);
@@ -310,8 +317,6 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       dogs = team;
       const crack = createCrack(terrain, env);
       cracks = crack;
-      // TEMP (ex-perf, the cost table): the pieces by hand; removed before the report
-      (globalThis as unknown as { __abiskoParts?: object }).__abiskoParts = { ctx, env, ground, aurora, pine, scrub, drift, crack, team };
       const { x: vx, z: vz } = terrain.doc.vantage;
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
       ctx.world.add(aurora.object, pine.object, scrub.object, drift.object);
