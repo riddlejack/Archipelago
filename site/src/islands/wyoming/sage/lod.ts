@@ -1,43 +1,53 @@
-// Level of detail by size on screen, in device pixels per metre at the bush (so a crown a metre across is that many
-// pixels wide), from the camera's projection alone: the same rule under the island's perspective orbit and under
-// the room's straight-down orthographic camera. It is per metre, not per crown, so that a small bush beside a large
-// one is drawn with the same size of leaf.
-import type * as THREE from 'three/webgpu';
+// Level of detail, and the triangle budget.
+//
+// A plant's blades are in an order whose every prefix is the whole plant thinned evenly (grow.ts). A plant on screen
+// keeps the first n of them and draws each larger by sqrt(all / n), so its cover, outline, mean colour and dark
+// inside hold while n runs from everything down to a dozen: there are no models to swap and nothing to pop.
+//
+// n follows the plant's size on screen: device pixels per metre at its foot, from the camera's projection alone, so
+// the same rule holds under a perspective orbit and under a straight-down orthographic camera. At FULL pixels per
+// metre or more a plant keeps all its blades; below that the count falls with the square of the scale (a blade
+// keeps its size in pixels). If a view would still ask for more triangles than the budget, one factor g < 1 is
+// found for the whole view and every count is multiplied by it: the budget holds by construction, in any view.
+//
+// A draw can only issue one blade count for all its instances, so the counts are rounded up to tiers a factor
+// sqrt(2) apart (each tier one draw); the blades between a plant's n and its tier are collapsed in the vertex shader.
 
-/** at or above this many device pixels per metre a bush gets level 0, 1, 2, 3; below the last, level 4 */
-export const LOD_PIXELS = [550, 200, 70, 28] as const;
-export const LODS = 5;
+/** device pixels per metre at which a plant keeps every blade it has (a sage leaf is then about three pixels wide) */
+export const FULL = 300;
+/** below this many device pixels per metre a shrub is not drawn (a metre of crown is then under 40 pixels), and below GRASS_CUT a tuft of grass */
+export const SHRUB_CUT = 40;
+export const GRASS_CUT = 80;
+/** the fewest blades a drawn plant keeps */
+export const FEWEST = 10;
+
+/** the blade counts a draw may issue, ascending, each sqrt(2) times the last, ending at `most` */
+export function tierSizes(least: number, most: number): number[] {
+  const out: number[] = [];
+  for (let n = least; n < most * 0.99; n *= Math.SQRT2) out.push(Math.round(n));
+  out.push(most);
+  return out;
+}
+
+/** the first tier that holds n */
+export function tierOf(sizes: number[], n: number): number {
+  let lo = 0, hi = sizes.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (sizes[mid] >= n) hi = mid; else lo = mid + 1; }
+  return lo;
+}
 
 /**
- * Device pixels per metre at a world point, for a viewport heightPx tall. With clip = P * V * p, a metre across the
- * view covers P[1][1] / clip.w of half the viewport's height: w is the view depth for a perspective camera and 1 for
- * an orthographic one, so nothing here asks which it is.
+ * The factor g (0..1) on every plant's blade count that brings the view within `budget` triangles.
+ * want[i] is plant i's count at g = 1 before its own cap, all[i] its whole blade count; count is how many are listed.
  */
-export function pixelsPerMetre(camera: THREE.Camera, heightPx: number, x: number, y: number, z: number): number {
-  const v = camera.matrixWorldInverse.elements, p = camera.projectionMatrix.elements;
-  const vx = v[0] * x + v[4] * y + v[8] * z + v[12], vy = v[1] * x + v[5] * y + v[9] * z + v[13], vz = v[2] * x + v[6] * y + v[10] * z + v[14];
-  const w = p[3] * vx + p[7] * vy + p[11] * vz + p[15];
-  return (0.5 * heightPx * p[5]) / Math.max(w, 1e-3);
-}
-
-/** the level for px device pixels per metre; prev (if given) is kept until px has moved 12% past a threshold */
-export function pickLod(px: number, prev = -1): number {
-  let l: number = LOD_PIXELS.length;
-  for (let i = 0; i < LOD_PIXELS.length; i++) if (px >= LOD_PIXELS[i]) { l = i; break; }
-  if (prev < 0 || prev === l) return l;
-  const edge = LOD_PIXELS[Math.min(prev, l)];
-  return Math.abs(px - edge) / edge < 0.12 ? prev : l;
-}
-
-/** whether a ball of radius r metres at a world point touches the view, with a margin in metres (for what casts shadows into it) */
-export function inView(camera: THREE.Camera, x: number, y: number, z: number, r: number, margin = 0): boolean {
-  const v = camera.matrixWorldInverse.elements, p = camera.projectionMatrix.elements;
-  const vx = v[0] * x + v[4] * y + v[8] * z + v[12], vy = v[1] * x + v[5] * y + v[9] * z + v[13], vz = v[2] * x + v[6] * y + v[10] * z + v[14];
-  const w = p[3] * vx + p[7] * vy + p[11] * vz + p[15];
-  const reach = r + margin;
-  if (w < -reach) return false;
-  const ww = Math.max(w, 1e-3);
-  const cx = (p[0] * vx + p[4] * vy + p[8] * vz + p[12]) / ww, cy = (p[1] * vx + p[5] * vy + p[9] * vz + p[13]) / ww;
-  const rx = (p[0] * reach) / ww, ry = (p[5] * reach) / ww;
-  return Math.abs(cx) < 1 + rx && Math.abs(cy) < 1 + ry;
+export function solve(want: Float32Array, all: Float32Array, count: number, sizes: number[], budget: number): number {
+  const total = (g: number): number => {
+    let t = 0;
+    for (let i = 0; i < count; i++) t += sizes[tierOf(sizes, Math.max(FEWEST, Math.min(all[i], want[i] * g)))];
+    return t;
+  };
+  if (total(1) <= budget) return 1;
+  let lo = 1e-4, hi = 1;
+  for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (total(mid) <= budget) lo = mid; else hi = mid; }
+  return lo;
 }

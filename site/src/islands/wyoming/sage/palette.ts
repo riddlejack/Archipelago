@@ -1,37 +1,50 @@
-// The sage's colours, sampled from Jack's frames (sRGB 0-255; the patches are recorded in SOURCES below) and then
-// lifted to albedo: a photograph records lit colour, so the brightest fifth of a sunlit patch stands in for the
-// surface's own colour and the darkest fifth for what the shade inside a crown does to it.
-import * as THREE from 'three/webgpu';
-
-const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+// The sage's colours. Jack's frames give what the camera recorded (sRGB 0-255; the patches are in SOURCES); the
+// albedos below are what the leaf, wood and shade materials need for the lit, tone-mapped crown to come out there
+// under the island's own light (sun 3.6 at 49 degrees, fill 1.25, ACES at exposure 1: types.ts LIGHT, wyoming/def.ts).
+// They were set by measuring renders against the patches (the study page), not by eye.
+//
+// The marks for a sunlit crown: brightest fifth (159,158,132), darkest fifth (62,60,48), mean (121,110,87).
 
 export const SOURCES = {
-  leafTip: 'DSC_8047 crop [520,420,180,80] and [700,80,200,80], brightest fifth (159,158,132) / (160,159,133)',
-  leafMid: 'DSC_8047 crop [700,80,200,80] mean (130,128,106); pointing [560,760,60,40] mean (115,105,88)',
-  leafDeep: 'DSC_8047 crop [520,420,180,80] darkest fifth (62,60,48); pointing [450,755,80,50] darkest fifth (52,47,45)',
-  stalk: 'DSC_8047 crop [200,150,120,90] brightest fifth (171,168,137); pointing [880,855,75,45] brightest fifth (147,134,105)',
-  bark: 'DSC_8047 crop [740,200,110,110] darkest fifth (29,26,24), mean (79,73,67); pointing [585,810,22,30] (80,73,67)',
-  deadWood: 'DSC_8047 crop [740,200,110,110] brightest fifth (153,142,130)',
-  rabbitLeaf: 'pointing [390,920,90,35] mean (87,84,53), brightest fifth (109,106,67); atlas rabbitbrush tones (124,110,55), (111,108,72)',
-  rabbitFlower: 'atlas rabbitbrush tones (143,118,66), (138,125,42) and the flower heads of 8692-01',
-  earth: 'pointing [700,830,40,30] trail dust mean (147,136,129), brightest fifth (166,155,148); DSC_8047 crop [820,520,140,70] mean (155,142,133), brightest fifth (200,187,176)',
+  leafBright: 'wyoming-20250808-004 crop [520,420,180,80] and [700,80,200,80], brightest fifth (159,158,132) / (160,159,133)',
+  leafMean: 'wyoming-20250811-023 [880,855,75,45] mean (121,110,87); wyoming-20250808-004 crop [700,80,200,80] mean (130,128,106)',
+  leafDark: 'wyoming-20250808-004 crop [520,420,180,80] darkest fifth (62,60,48); wyoming-20250811-023 [450,755,80,50] darkest fifth (52,47,45)',
+  stalk: 'wyoming-20250808-004 crop [200,150,120,90] brightest fifth (171,168,137); wyoming-20250811-023 [880,855,75,45] brightest fifth (147,134,105)',
+  bark: 'wyoming-20250808-004 crop [740,200,110,110] darkest fifth (29,26,24), mean (79,73,67); wyoming-20250811-023 [585,810,22,30] (80,73,67)',
+  deadWood: 'wyoming-20250808-004 crop [740,200,110,110] brightest fifth (153,142,130)',
+  rabbitLeaf: 'wyoming-20250811-023 [390,920,90,35] mean (87,84,53), brightest fifth (109,106,67)',
+  rabbitFlower: 'the yellow heads in wyoming-20250811-023 and on the hilltop of wyoming-20250811-026',
+  earth: 'wyoming-20250811-023 [700,830,40,30] trail dust mean (147,136,129); wyoming-20250808-004 crop [820,520,140,70] mean (155,142,133)',
 } as const;
 
+/** sRGB 0-255 to linear 0-1 */
+const lin = (r: number, g: number, b: number): [number, number, number] => {
+  const f = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  return [f(r), f(g), f(b)];
+};
+
+/** Albedo, linear. For each kind of blade: the colour at its foot and at its tip. */
 export const PALETTE = {
-  leafTip: srgb(148, 143, 112),
-  leafMid: srgb(112, 108, 82),
-  leafDeep: srgb(58, 57, 40),
-  stalkTip: srgb(178, 168, 124),
-  stalkLow: srgb(124, 118, 84),
-  twig: srgb(124, 118, 96),
-  barkDark: srgb(58, 50, 45),
-  barkLight: srgb(120, 108, 98),
-  deadDark: srgb(110, 102, 94),
-  deadLight: srgb(182, 172, 160),
-  rabbitDeep: srgb(86, 88, 46),
-  rabbitLeaf: srgb(150, 146, 80),
-  rabbitFlower: srgb(224, 180, 40),
-  earth: srgb(176, 162, 146),
-  earthDark: srgb(140, 126, 112),
-  litter: srgb(96, 86, 76),
+  sageFoot: lin(96, 100, 82),
+  sageTip: lin(168, 172, 150),
+  stalkFoot: lin(150, 142, 112),
+  stalkTip: lin(196, 188, 150),
+  rabbitFoot: lin(84, 96, 48),
+  rabbitTip: lin(132, 140, 72),
+  flowerFoot: lin(176, 146, 40),
+  flowerTip: lin(232, 196, 52),
+  grassFoot: lin(132, 124, 82),
+  grassTip: lin(206, 190, 138),
+  seedFoot: lin(178, 158, 110),
+  seedTip: lin(204, 184, 136),
+  dryFoot: lin(118, 106, 88),
+  dryTip: lin(160, 146, 122),
+  barkDark: lin(52, 46, 42),
+  barkLight: lin(112, 102, 94),
+  deadDark: lin(128, 120, 112),
+  deadLight: lin(192, 184, 174),
+  /** the stand-in earth of the study page */
+  earth: lin(176, 162, 146),
+  earthDark: lin(140, 126, 112),
+  litter: lin(110, 100, 90),
 } as const;

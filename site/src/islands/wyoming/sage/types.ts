@@ -1,77 +1,70 @@
-// The sage's data, free of three.js: a bush is wood (branches) and sprigs (leaf tufts, flower stalks), in metres,
-// y up, the foot at the origin. Everything a renderer needs is here; nothing here knows about cameras or materials.
+// The sage's data, free of three.js. A plant (a sagebrush, a rabbitbrush, a tuft of bunchgrass) is grown once into
+// two lists of records, in metres, y up, the foot at the origin:
+//   blades   one triangle each: a leaf (its point at the leaf's foot, widening to the tip), a needle (a grass blade,
+//            a flowering stalk: its point at the tip), a flower head
+//   wood     one tapering segment each, drawn as a ribbon turned to the eye
+// Both lists are ordered so that ANY PREFIX is an even sample of the whole plant: a far bush is the first few
+// hundred of the same blades the near bush has, drawn larger. That is the whole of the level of detail (lod.ts).
 
-export type Species = 'sage' | 'rabbitbrush';
-/** cushion: low, leaves to the ground. round: the common dome. leggy: bare dark wood below a lifted crown. */
+export type Species = 'sage' | 'rabbitbrush' | 'grass';
+/** cushion: low, leaves to the ground. round: the common uneven mound. leggy: bare dark stems below a lifted crown. */
 export type Habit = 'cushion' | 'round' | 'leggy';
 
-export interface BushParams {
+export interface PlantParams {
   seed: number;
   species: Species;
   habit: Habit;
-  /** metres, foot to the top of the leaves (flower stalks stand above this) */
+  /** metres, foot to the top of the leaves (flowering stalks stand above this) */
   height: number;
   /** metres across the crown */
   width: number;
   /** 0..1: the share of the crown's limbs that are dead, grey and bare */
   dead: number;
-  /** 0..1: how many of the upper sprigs carry a flowering stalk (August) */
+  /** 0..1: how many of the upper sprays carry a flowering stalk (August) */
   stalks: number;
 }
 
-/** what a sprig is, as the materials number it */
-export const SAGE_LEAF = 0, SAGE_STALK = 1, RABBIT_LEAF = 2, RABBIT_FLOWER = 3;
+/** what a blade is, as the leaf material numbers it (three bits) */
+export const SAGE_LEAF = 0, SAGE_STALK = 1, RABBIT_LEAF = 2, RABBIT_FLOWER = 3, GRASS_BLADE = 4, GRASS_SEED = 5, DRY_LEAF = 6;
 
-/** Sprigs as parallel arrays; index i is one sprig. The order is shuffled so any prefix is spread over the crown. */
-export interface Sprigs {
-  count: number;
-  /** xyz of the sprig's foot (where it leaves the wood) */
-  base: Float32Array;
-  /** unit xyz: the way it grows */
-  dir: Float32Array;
-  /** unit xyz: the crown's outward normal at the sprig, for rounded shading */
-  normal: Float32Array;
-  /** metres from foot to tip */
-  size: Float32Array;
-  /** 0 on the crown's surface, towards 1 deep inside */
-  depth: Float32Array;
-  /** SAGE_LEAF, SAGE_STALK, RABBIT_LEAF or RABBIT_FLOWER */
-  kind: Uint8Array;
-  /** two per sprig: hue and value jitter, each -1..1 */
-  tint: Float32Array;
-  /** radians about dir */
-  roll: Float32Array;
-}
+/** floats per blade record and per wood record (three texels of four each, see library.ts) */
+export const BLADE_FLOATS = 12, WOOD_FLOATS = 12;
 
-export interface Branch {
-  /** 0 stem from the foot, 1 limb, 2 twig, 3 twiglet (to one sprig, or a bare dead end) */
-  level: 0 | 1 | 2 | 3;
-  dead: boolean;
-  /** the path, xyz per point, at least two points */
-  pts: number[];
-  /** radius at the first and last point, metres */
-  r0: number;
-  r1: number;
-}
-
-export interface Bush {
-  params: BushParams;
-  /** height of the crown's underside above the foot */
-  crownBase: number;
-  /** the largest horizontal reach of any sprig from the foot */
+/**
+ * Blade record, 12 floats:
+ *   0..2  the triangle's point (a leaf's foot, a needle's tip), metres
+ *   3     sky * 32 + depth, each 0..31: how much sky the blade sees, and how deep it sits along the crown's normal
+ *         (for a flowering stalk the second number is the stalk's own random, so a field can ask for fewer stalks)
+ *   4..6  from the point to the middle of the wide end, metres
+ *   7     half the width of the wide end, metres
+ *   8..9  the crown's outward normal there, octahedral
+ *   10    kind + 8 * value (value 0..127: the blade's own lightness)
+ *   11    roll, radians: the turn of the wide end about the blade's axis
+ * Wood record, 12 floats:
+ *   0..2  one end, 3 its radius; 4..6 the other end, 7 its radius (metres)
+ *   8     how much sky the wood sees, 0..1
+ *   9     1 dead (grey, barkless), 0 live
+ *   10    metres along the branch at the first end (for the bark's streaks)
+ *   11    a random 0..1 per branch
+ */
+export interface Plant {
+  params: PlantParams;
+  /** the largest horizontal reach of any blade from the foot, metres */
   radius: number;
-  branches: Branch[];
-  /** leaf tufts (and a rabbitbrush's flower heads) */
-  tufts: Sprigs;
-  /** sage flowering stalks, kept apart because they have their own geometry and thin out sooner */
-  stalks: Sprigs;
+  /** foot to the highest blade, metres (stalks included) */
+  top: number;
+  blades: Float32Array;
+  bladeCount: number;
+  wood: Float32Array;
+  woodCount: number;
+  /** wood is ordered thickest first; woodRadii[i] is segment i's larger radius, so a radius cut is a prefix */
+  woodRadii: Float32Array;
+  /**
+   * the crown seen from straight above in three layers of height, FOOT x FOOT, RGBA 0..255 over the square
+   * [-footHalf, footHalf]: R low third, G middle, B top (each how much of the light that layer stops), A all three
+   */
+  footprint: Uint8Array;
+  footHalf: number;
 }
 
-/** a bush standing somewhere: foot position in the patch's frame and a turn about y */
-export interface Placed {
-  bush: Bush;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-}
+export const FOOT = 64;

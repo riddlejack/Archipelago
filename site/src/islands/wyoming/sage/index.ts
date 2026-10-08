@@ -1,67 +1,393 @@
-// The Wyoming sage: bushes grown from seeds (bush.ts), placed by a seeded field (field.ts), and drawn by one of the
-// constructions. The level of detail is chosen per bush from its size on screen (lod.ts), which holds under the
-// island's perspective orbit and under the room's straight-down orthographic camera alike.
+// The Wyoming sage: big sagebrush, rabbitbrush and bunchgrass as geometry (leaves on grown wood, no photograph in
+// it), for the island's orbit and for the room's straight-down sheet alike.
+//
+//   const sage = createSage({ heightAt, density, trail, look: 'a', wind: { speed: 2.93, fromDeg: 316 }, sun: [e, n, u] });
+//   world.add(sage.object);                     // the object's frame: x east, y up, z SOUTH (so north is -z), metres
+//   each frame: sage.update(dt, t, camera);     // t: the island's clock, seconds
+//
+// How it is made (each file says more):
+//   grow.ts      one plant from a seed: lobes, sprays, wood, the sky each spray sees, every leaf its own blade
+//   library.ts   56 plants grown once at load, in slices, packed into textures the vertex shaders read
+//   field.ts     where plants stand: seeded, the same at a point whoever asks, a cell at a time
+//   lod.ts       how many of a plant's blades a view keeps, and the triangle budget
+//   materials.ts leaves, wood and the shade on the ground, in TSL
+// Nothing here knows the islands engine. An island mounted with another frame turns `object`; a point's size on
+// screen is taken through the object's own world matrix, so a turned or scaled mount needs nothing else.
 import * as THREE from 'three/webgpu';
-import type { Builder } from './leaves';
-import { LODS, inView, pickLod, pixelsPerMetre } from './lod';
-import type { Placed } from './types';
+import { CELL, Field, PLACED, P_E, P_HUE, P_N, P_PLANT, P_RADIUS, P_SCALE, P_SLOPE_E, P_SLOPE_N, P_STALKS, P_UP, P_VAL, P_YAW, type Cell, type Look, type Trail } from './field';
+import { MAX_BLADES, MAX_WOOD } from './grow';
+import { buildLibrary, type Library } from './library';
+import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, solve, tierOf, tierSizes } from './lod';
+import { leafMaterial, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 
-export * from './types';
-export { growBush } from './bush';
-export { bushParams, scatter, trailAcross, trailAt, trailDistance, type Trail } from './field';
-export { LOD_PIXELS, inView, pickLod, pixelsPerMetre } from './lod';
+export type { Look, Trail } from './field';
+export type { SageUniforms } from './materials';
 export { PALETTE, SOURCES } from './palette';
-export { sunTowards, swayAmount, swayTime, windTowards } from './sway';
-export { leavesBuilder, type Builder } from './leaves';
 
-export interface SageStats { bushes: number; perLod: number[]; triangles: number; draws: number }
+export interface SageOptions {
+  /** ground height, metres up, at (east, north) */
+  heightAt: (east: number, north: number) => number;
+  /** 0..1 at (east, north): how much of the full stand grows there (land cover, slope). Absent: 1 everywhere. */
+  density?: (east: number, north: number) => number;
+  /** bare trails: lines of (east, north) points with a width, metres */
+  trail?: Trail | Trail[];
+  /** a: the closed flat of "Pointing the way through the sage". b: the open brush of the family frame. */
+  look?: Look;
+  /** the wind: metres a second, and the compass bearing it blows FROM in degrees */
+  wind?: { speed: number; fromDeg: number };
+  /** unit vector towards the sun: east, north, up */
+  sun?: [number, number, number];
+  seed?: number;
+  /** nothing stands outside [east0, north0, east1, north1] */
+  bounds?: [number, number, number, number];
+  /** the most triangles the sage submits in a frame, leaves, wood and ground shade together (default 1,150,000) */
+  triangles?: number;
+  /** put the plants into the sun's shadow map and let them take it. Only where the map is finer than a few centimetres a texel. */
+  shadowMap?: boolean;
+  /** draw each plant's shade on the ground (default true; turn off where a fine shadow map already does it) */
+  groundShade?: boolean;
+}
+
+export interface SageStats {
+  ready: boolean;
+  /** plants drawn this frame, and of them how many are grass */
+  plants: number;
+  grass: number;
+  triangles: { leaves: number; wood: number; shade: number; total: number };
+  draws: number;
+  /** the budget's factor on every blade count this frame (1: the view is within budget as it is) */
+  g: number;
+  /** cells looked at this frame, and cells in view not yet worked out */
+  cells: number;
+  pending: number;
+  /** milliseconds the last update took on the CPU, and the last one that changed anything */
+  updateMs: number;
+  library: { plants: number; blades: number; wood: number; growMs: number; wallMs: number; bytes: number } | null;
+}
 
 export interface Sage {
   object: THREE.Group;
-  /**
-   * Choose each bush's level from its size on screen and rebuild the draws if any changed. heightPx is the drawing
-   * buffer's height. Bushes outside the view by more than `margin` metres (their shadows no longer reach it) are left out.
-   */
-  update(camera: THREE.Camera, heightPx: number, margin?: number): boolean;
+  /** resolves when the library is grown and the first plants can be drawn */
+  ready: Promise<void>;
+  /** dt, t in seconds on the island's clock; viewportHeightPx is the drawing buffer's height (found from the renderer if absent) */
+  update(dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number): void;
+  setWind(speed: number, fromDeg: number): void;
+  /** unit vector towards the sun: east, north, up */
+  setSun(east: number, north: number, up: number): void;
+  uniforms: SageUniforms;
   stats(): SageStats;
+  /** for the study page: a factor on every plant's size on screen as the level of detail sees it (1: as it is) */
+  debug: { detail: number };
   dispose(): void;
 }
 
-/**
- * Note for the full flat: a change of level rebuilds every draw here, which is right for a patch of a few hundred
- * bushes and wrong for thousands under a moving camera; there the bushes should be grouped in cells of a few metres
- * and only the cells whose level changed rebuilt.
- */
-export function createSage(placed: Placed[], build: Builder): Sage {
+const STRIDE = 12;
+const NAMES = ['iPos', 'iLod', 'iTint'];
+
+/** One draw: a base geometry, a count of blades (or segments) each instance draws, and the instances. */
+class Batch {
+  mesh: THREE.Mesh;
+  data: Float32Array;
+  count = 0;
+  private cap: number;
+  constructor(private readonly base: THREE.BufferGeometry, private readonly range: number, material: THREE.Material, private readonly names: string[], cap = 32) {
+    this.cap = cap;
+    this.data = new Float32Array(cap * STRIDE);
+    this.mesh = new THREE.Mesh(this.geometry(), material);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+  private geometry(): THREE.InstancedBufferGeometry {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', this.base.getAttribute('position'));
+    if (this.base.index) g.setIndex(this.base.index);
+    g.setDrawRange(0, this.range);
+    const buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
+    buffer.setUsage(THREE.DynamicDrawUsage);
+    this.names.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
+    g.instanceCount = 0;
+    return g;
+  }
+  /** the offset of a new instance's record in `data` */
+  next(): number {
+    if (this.count === this.cap) {
+      this.cap *= 2;
+      const d = new Float32Array(this.cap * STRIDE);
+      d.set(this.data);
+      this.data = d;
+      const old = this.mesh.geometry;
+      this.mesh.geometry = this.geometry();
+      // the shared base attributes stay: only this batch's own instance buffer goes
+      for (const name of this.names) old.deleteAttribute(name);
+      old.deleteAttribute('position'); old.setIndex(null);
+      old.dispose();
+    }
+    return this.count++ * STRIDE;
+  }
+  done() {
+    const g = this.mesh.geometry as THREE.InstancedBufferGeometry;
+    g.instanceCount = this.count;
+    this.mesh.visible = this.count > 0;
+    if (this.count > 0) {
+      const buffer = (g.getAttribute('iPos') as THREE.InterleavedBufferAttribute).data;
+      buffer.clearUpdateRanges();
+      buffer.addUpdateRange(0, this.count * STRIDE);
+      buffer.needsUpdate = true;
+    }
+  }
+  dispose() {
+    const g = this.mesh.geometry;
+    g.deleteAttribute('position'); g.setIndex(null);
+    g.dispose();
+  }
+}
+
+export function createSage(o: SageOptions): Sage {
   const object = new THREE.Group();
-  const lods = new Int8Array(placed.length).fill(-1);
-  let triangles = 0;
-  const clear = () => {
-    for (const m of object.children as THREE.Mesh[]) m.geometry.dispose();
-    object.clear();
+  object.name = 'sage';
+  const U = makeUniforms();
+  const budget = o.triangles ?? 1_150_000;
+  const debug = { detail: 1 };
+  let lib: Library | null = null;
+  let field: Field | null = null;
+  let disposed = false;
+
+  const setWind = (speed: number, fromDeg: number) => {
+    const a = (fromDeg * Math.PI) / 180;
+    // blowing FROM a bearing: towards (-sin, -cos) in (east, north); south is +z here
+    U.wind.value.set(-Math.sin(a), Math.cos(a), speed);
   };
+  const setSun = (east: number, north: number, up: number) => {
+    const l = Math.hypot(east, north, up) || 1;
+    U.sun.value.set(east / l, up / l, -north / l);
+  };
+  setWind(o.wind?.speed ?? 2.93, o.wind?.fromDeg ?? 316);
+  if (o.sun) setSun(o.sun[0], o.sun[1], o.sun[2]);
+
+  // ---- the shared base geometries: blade numbers and corners, nothing else
+  const leafBase = new THREE.BufferGeometry();
+  {
+    const p = new Float32Array(MAX_BLADES * 9);
+    for (let i = 0; i < MAX_BLADES; i++) for (let c = 0; c < 3; c++) { p[(i * 3 + c) * 3] = i; p[(i * 3 + c) * 3 + 1] = c; }
+    leafBase.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  }
+  const woodBase = new THREE.BufferGeometry();
+  {
+    const p = new Float32Array(MAX_WOOD * 12), ix = new Uint16Array(MAX_WOOD * 6);
+    for (let i = 0; i < MAX_WOOD; i++) {
+      [[-1, 0], [1, 0], [-1, 1], [1, 1]].forEach(([u, v], c) => { p[(i * 4 + c) * 3] = i; p[(i * 4 + c) * 3 + 1] = u; p[(i * 4 + c) * 3 + 2] = v; });
+      ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
+    }
+    woodBase.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    woodBase.setIndex(new THREE.BufferAttribute(ix, 1));
+  }
+  const shadeBase = new THREE.BufferGeometry();
+  shadeBase.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3));
+  shadeBase.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 1, 2, 3]), 1));
+
+  const leafSizes = tierSizes(12, MAX_BLADES), woodSizes = tierSizes(8, MAX_WOOD);
+  let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null;
+  const materials: THREE.Material[] = [];
+  let viewportPx = 0;
+  const size = new THREE.Vector2();
+  const probe = (renderer: unknown) => { viewportPx = (renderer as THREE.WebGPURenderer).getDrawingBufferSize(size).y; };
+
+  const ready = buildLibrary(o.seed ?? 811).then((l) => {
+    if (disposed) { l.dispose(); return; }
+    lib = l;
+    field = new Field(l.plants, { sage: l.sage, rabbitbrush: l.rabbitbrush, grass: l.grass }, {
+      seed: o.seed ?? 811, look: o.look ?? 'a', heightAt: o.heightAt, density: o.density, trails: o.trail ? (Array.isArray(o.trail) ? o.trail : [o.trail]) : [], bounds: o.bounds,
+    });
+    const leaf = leafMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03);
+    materials.push(leaf, bark, under);
+    leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
+    wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
+    for (const b of [...leaves, ...wood]) {
+      b.mesh.castShadow = b.mesh.receiveShadow = o.shadowMap === true;
+      b.mesh.onBeforeRender = probe;
+      object.add(b.mesh);
+    }
+    if (o.groundShade !== false) {
+      shade = new Batch(shadeBase, 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
+      shade.mesh.renderOrder = -10; // before any other transparent thing: it darkens the ground and nothing else
+      object.add(shade.mesh);
+    }
+  });
+
+  // ---- per frame
+  const PV = new THREE.Matrix4(), inv = new THREE.Matrix4(), view = new THREE.Matrix4();
+  const planes = new Float32Array(16);
+  const corner = new THREE.Vector4();
+  let lastKey = '';
+  let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024);
+  const centreUp = new Map<number, number>();
+  const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null };
+
+  const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
+    U.time.value = t;
+    if (!lib || !field) return;
+    const t0 = performance.now();
+    const hPx = viewportHeightPx ?? (viewportPx || (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200));
+    object.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    view.copy(camera.matrixWorld).invert();
+    PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
+    const e = PV.elements;
+    let key = hPx + '|' + debug.detail;
+    for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
+    if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
+    lastKey = key;
+
+    // a metre of the sage's frame at a point, in device pixels: P[1][1] / w of half the viewport's height
+    const worldScale = Math.hypot(object.matrixWorld.elements[0], object.matrixWorld.elements[1], object.matrixWorld.elements[2]);
+    const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * debug.detail;
+    const ortho = camera.projectionMatrix.elements[15] === 1;
+    // the four side planes of the view in the sage's frame (rows of PV: w +- x, w +- y), normalised
+    for (let k = 0; k < 4; k++) {
+      const s = k & 1 ? -1 : 1, r = k >> 1;
+      const a = e[3] + s * e[r], b = e[7] + s * e[4 + r], c = e[11] + s * e[8 + r], d = e[15] + s * e[12 + r], l = Math.hypot(a, b, c) || 1;
+      planes[k * 4] = a / l; planes[k * 4 + 1] = b / l; planes[k * 4 + 2] = c / l; planes[k * 4 + 3] = d / l;
+    }
+    // the ground the view can hold: the view volume's corners, and for a perspective camera no farther than where a metre falls under the cut
+    inv.copy(PV).invert();
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, finite = true;
+    for (const z of [-1, 0, 1]) for (const y of [-1, 1]) for (const x of [-1, 1]) {
+      corner.set(x, y, z, 1).applyMatrix4(inv);
+      const px = corner.x / corner.w, pz = corner.z / corner.w;
+      if (!Number.isFinite(px) || !Number.isFinite(pz)) { finite = false; continue; }
+      x0 = Math.min(x0, px); x1 = Math.max(x1, px); z0 = Math.min(z0, pz); z1 = Math.max(z1, pz);
+    }
+    inv.copy(object.matrixWorld).invert();
+    corner.set(camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14], 1).applyMatrix4(inv);
+    const camX = corner.x, camZ = corner.z;
+    if (!ortho) {
+      const far = pxK / SHRUB_CUT;
+      if (!finite) { x0 = camX - far; x1 = camX + far; z0 = camZ - far; z1 = camZ + far; }
+      x0 = Math.max(x0, camX - far); x1 = Math.min(x1, camX + far); z0 = Math.max(z0, camZ - far); z1 = Math.min(z1, camZ + far);
+    }
+    if (o.bounds) { x0 = Math.max(x0, o.bounds[0]); x1 = Math.min(x1, o.bounds[2]); z0 = Math.max(z0, -o.bounds[3]); z1 = Math.min(z1, -o.bounds[1]); }
+    const visibleAtAll = ortho ? pxK >= SHRUB_CUT : true;
+
+    // ---- which plants, and how large each is on screen
+    let n = 0, cells = 0, pending = 0, grassCount = 0;
+    vCell = [];
+    if (visibleAtAll && x1 > x0 && z1 > z0) {
+      const ci0 = Math.floor((x0 - 1.3) / CELL), ci1 = Math.floor((x1 + 1.3) / CELL), cj0 = Math.floor((-z1 - 1.3) / CELL), cj1 = Math.floor((-z0 - 1.3) / CELL) + 1;
+      const half = CELL / 2 + 1.3, reach = Math.hypot(half, half);
+      for (let cj = cj0; cj <= cj1; cj++) for (let ci = ci0; ci <= ci1; ci++) {
+        const cx = (ci + 0.5) * CELL, cn = (cj + 0.5) * CELL, ck = ci * 73856093 + cj * 19349663;
+        let cyUp = centreUp.get(ck);
+        if (cyUp === undefined) { cyUp = o.heightAt(cx, cn); centreUp.set(ck, cyUp); }
+        // the cell as a ball about its middle (the ground within it taken to lie within 6 m of its middle's height)
+        let out = false;
+        for (let k = 0; k < 4 && !out; k++) out = planes[k * 4] * cx + planes[k * 4 + 1] * (cyUp + 0.6) + planes[k * 4 + 2] * -cn + planes[k * 4 + 3] < -(reach + 6);
+        if (out) continue;
+        if (!ortho) {
+          const w = e[3] * cx + e[7] * cyUp + e[11] * -cn + e[15];
+          if (w < -(reach + 6) || pxK / Math.max(w - reach, 0.01) < SHRUB_CUT * 0.9 && w > reach) continue;
+        }
+        if (!field.has(ci, cj) && performance.now() - t0 > 6) { pending++; continue; }
+        const cell = field.cell(ci, cj);
+        cells++;
+        const P = cell.plants;
+        for (let i = 0; i < cell.count; i++) {
+          const q = i * PLACED, x = P[q + P_E], y = P[q + P_UP], z = -P[q + P_N], rad = P[q + P_RADIUS];
+          let gone = false;
+          for (let k = 0; k < 4 && !gone; k++) gone = planes[k * 4] * x + planes[k * 4 + 1] * (y + rad * 0.5) + planes[k * 4 + 2] * z + planes[k * 4 + 3] < -(rad + 0.35);
+          if (gone) continue;
+          const w = ortho ? 1 : e[3] * x + e[7] * y + e[11] * z + e[15];
+          if (w < 0.05) continue;
+          const s = pxK / w;
+          const p = lib.plants[P[q + P_PLANT]];
+          const grass = p.params.species === 'grass';
+          if (s < (grass ? GRASS_CUT : SHRUB_CUT)) continue;
+          if (n === vS.length) {
+            const grown = <T extends Float32Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
+            vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all);
+          }
+          vCell.push(cell); vOff[n] = q; vS[n] = s;
+          const sc = s * P[q + P_SCALE];
+          all[n] = p.bladeCount; want[n] = p.bladeCount * Math.min(1, (sc / FULL) ** 2);
+          if (grass) grassCount++;
+          n++;
+        }
+      }
+    }
+
+    // ---- wood first (its share is small and set by what is thick enough to see), then the leaves within what is left
+    for (const b of leaves) b.count = 0;
+    for (const b of wood) b.count = 0;
+    if (shade) shade.count = 0;
+    let woodTris = 0, shadeTris = 0;
+    const sunUp = Math.max(0.26, U.sun.value.y), sunReach = Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp;
+    for (let i = 0; i < n; i++) {
+      const P = vCell[i].plants, q = vOff[i], s = vS[i];
+      const p = lib.plants[P[q + P_PLANT]];
+      if (p.woodCount === 0) continue;
+      const scale = P[q + P_SCALE];
+      // segments whose half-width is at least 0.42 of a pixel: the list is thickest first, so that is a prefix
+      const thin = 0.42 / (s * scale);
+      let lo = 0, hi = p.woodCount;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (p.woodRadii[mid] >= thin) lo = mid + 1; else hi = mid; }
+      if (lo >= 4) {
+        const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.next(), d = b.data;
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+        d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;
+        d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = 0; d[w + 11] = p.params.height * scale;
+        woodTris += woodSizes[tier] * 2;
+      }
+      if (shade) {
+        const w = shade.next(), d = shade.data, tall = p.params.height * scale, footHalf = p.footHalf * scale;
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+        d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf + tall * sunReach * 0.9 + 0.05;
+        d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
+        shadeTris += 2;
+      }
+    }
+    const g = solve(want, all, n, leafSizes, Math.max(50_000, budget - woodTris - shadeTris));
+    let leafTris = 0;
+    for (let i = 0; i < n; i++) {
+      const P = vCell[i].plants, q = vOff[i], s = vS[i];
+      const p = lib.plants[P[q + P_PLANT]];
+      const keep = Math.max(FEWEST, Math.min(all[i], want[i] * g));
+      const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.next(), d = b.data;
+      // near the cut a plant sinks away rather than vanishing
+      const cut = p.params.species === 'grass' ? GRASS_CUT : SHRUB_CUT;
+      const fade = Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
+      const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
+      d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+      // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
+      d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = Math.sqrt(all[i] / (keep * 0.925)); d[w + 7] = scale;
+      d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_STALKS]; d[w + 11] = p.params.height * scale;
+      leafTris += leafSizes[tier];
+    }
+    let draws = 0;
+    for (const b of leaves) { b.done(); if (b.count) draws++; }
+    for (const b of wood) { b.done(); if (b.count) draws++; }
+    if (shade) { shade.done(); if (shade.count) draws++; }
+    stat.plants = n; stat.grass = grassCount; stat.g = g; stat.cells = cells; stat.pending = pending; stat.draws = draws;
+    stat.triangles = { leaves: leafTris, wood: woodTris, shade: shadeTris, total: leafTris + woodTris + shadeTris };
+    stat.updateMs = performance.now() - t0;
+    (stat as SageStats & { changeMs?: number }).changeMs = stat.updateMs;
+  };
+
   return {
-    object,
-    update(camera, heightPx, margin = 2.5) {
-      camera.updateMatrixWorld();
-      let changed = false;
-      placed.forEach((p, i) => {
-        const y = p.y + p.bush.params.height * 0.5;
-        const l = inView(camera, p.x, y, p.z, p.bush.radius, margin) ? pickLod(pixelsPerMetre(camera, heightPx, p.x, y, p.z), lods[i]) : -1;
-        if (l !== lods[i]) { lods[i] = l; changed = true; }
-      });
-      if (!changed) return false;
-      clear();
-      const built = build(placed, lods);
-      triangles = built.triangles;
-      for (const m of built.meshes) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; object.add(m); }
-      return true;
-    },
+    object, ready, update, setWind, setSun, uniforms: U, debug,
     stats() {
-      const perLod = new Array(LODS).fill(0);
-      lods.forEach((l) => { if (l >= 0) perLod[l]++; });
-      return { bushes: placed.length, perLod, triangles, draws: object.children.length };
+      stat.ready = lib !== null;
+      if (lib && !stat.library) {
+        let blades = 0, w = 0;
+        for (const p of lib.plants) { blades += p.bladeCount; w += p.woodCount; }
+        stat.library = { plants: lib.plants.length, blades, wood: w, growMs: Math.round(lib.growMs), wallMs: Math.round(lib.wallMs), bytes: lib.bytes };
+      }
+      return stat;
     },
-    dispose: clear,
+    dispose() {
+      disposed = true;
+      for (const b of [...leaves, ...wood, ...(shade ? [shade] : [])]) { object.remove(b.mesh); b.dispose(); }
+      for (const m of materials) m.dispose();
+      leafBase.dispose(); woodBase.dispose(); shadeBase.dispose();
+      lib?.dispose();
+    },
   };
 }

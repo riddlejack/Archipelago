@@ -1,77 +1,235 @@
-// Node materials for the sage drawn in code: leaves (and stalks, and a rabbitbrush's flower heads) and wood.
-// Nothing here reads or writes depth, offsets polygons or compares depths, so it is the same under standard and
-// reversed-z depth. The wood is closed tubes (open only at their ends), one-sided, and casts from either face.
-// TSL only; one sun and a sky fill light them through three's standard model, with the crown's own shape (how deep
-// a sprig sits, how high) darkening the inside so the wood reads dark under silver tips.
+// Node materials for the sage: leaves (every blade of every plant), wood, and the shade the plants lay on the ground.
+//
+// The geometry is not in vertex buffers. A vertex knows only "blade number, corner"; the instance says which
+// plant of the library it is drawing and how many of that plant's blades to keep; the vertex shader reads the
+// blade's record from the library texture (library.ts) and builds the triangle. One draw is therefore "N blades of
+// whatever plants these instances are", and every level of detail of every plant comes out of a few such draws.
+//
+// Shade comes from the material itself, since the island's shadow map is metres to a texel: each blade carries how
+// much sky it sees (grown with the plant, by marching through its crown) and how deep it sits along the crown's own
+// normal; blades on the far side of a crown, seen through it, are darker again. Nothing here reads or writes
+// depth, offsets polygons or compares depths, so it is the same under standard and reversed-z depth.
+// TSL only, both backends.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraViewMatrix, cross, dot, float, mix, mx_noise_float, normalGeometry, normalize, oneMinus, positionLocal, select, sign, smoothstep, transformDirection, vec2, vec3 } from 'three/tsl';
+import * as TSL from 'three/tsl';
+import { FOOT_COLS, ROW_SLOTS, type Library } from './library';
 import { PALETTE } from './palette';
-import { sunTowards, swayOffset } from './sway';
+import { swayOffset } from './sway';
+import { DRY_LEAF, GRASS_BLADE, GRASS_SEED, RABBIT_FLOWER, RABBIT_LEAF, SAGE_LEAF, SAGE_STALK } from './types';
 
-const c3 = (c: THREE.Color) => vec3(c.r, c.g, c.b);
+// TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const {
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, ivec2, length, max, min, mix,
+  modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, normalize, positionGeometry, pow, select, sin, smoothstep, sqrt, texture, textureLoad,
+  transformDirection, uniform, vec2, vec3, vec4,
+} = TSL as any;
 
-/** rotate v by the unit quaternion q */
-export const turn = (v: any, q: any) => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
-
-/** the instanced sprig's vertex in the patch's frame, swaying with its bush */
-export function sprigPosition() {
-  const iBase = attribute('iBase', 'vec4'), iQuat = attribute('iQuat', 'vec4'), iBush = attribute('iBush', 'vec4');
-  const world = turn(positionLocal.mul(iBase.w), iQuat).add(iBase.xyz);
-  return world.add(swayOffset(world, iBush));
+export interface SageUniforms {
+  /** seconds on the island's clock */
+  time: any;
+  /** xy: the unit direction the wind blows towards in the sage's frame (x east, y south); z: its speed, m/s */
+  wind: any;
+  /** 0 holds everything still, 1 lets the wind move it */
+  sway: any;
+  /** unit vector towards the sun in the sage's frame (x east, y up, z south) */
+  sun: any;
+  /** per channel: the share of the light on open ground that is the sun's own (the rest is the sky's) */
+  sunShare: any;
+  /** how dark the ground goes straight under a closed crown, of what the open sky gives it */
+  underCrown: any;
 }
+
+export function makeUniforms(): SageUniforms {
+  return {
+    time: uniform(0),
+    wind: uniform(new THREE.Vector3(0.691, 0.723, 2.93)),
+    sway: uniform(1),
+    sun: uniform(new THREE.Vector3(-0.545, 0.755, 0.365)),
+    sunShare: uniform(new THREE.Vector3(0.75, 0.72, 0.68)),
+    underCrown: uniform(0.45),
+  };
+}
+
+const c3 = (c: readonly [number, number, number]) => vec3(c[0], c[1], c[2]);
+
+/** turn v about +y by the angle whose cosine and sine are c, s (a plant's yaw) */
+const yawed = (v: any, c: any, s: any) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
+
+/** unit vector from a point of the sage's frame towards the eye: the camera's position, or its axis if it is orthographic */
+const towardsEye = (p: any) => {
+  const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+  const axis = modelWorldMatrixInverse.mul(cameraWorldMatrix.mul(vec4(0, 0, 1, 0))).xyz;
+  const ortho = cameraProjectionMatrix.element(3).element(3);
+  return normalize(mix(eye.sub(p), axis, ortho));
+};
+
+/** three texels of a record: slot is the record's number within its plant, row0 the plant's first row */
+const record = (tex: THREE.Texture, slot: any, row0: any) => {
+  const r = floor(slot.add(0.5).div(ROW_SLOTS));
+  const x = slot.sub(r.mul(ROW_SLOTS)).mul(3), y = r.add(row0);
+  const at = (k: number) => textureLoad(tex, ivec2(vec2(x.add(k + 0.25), y.add(0.25))));
+  return [at(0), at(1), at(2)];
+};
+
+const hash1 = (x: any) => fract(sin(x.mul(12.9898)).mul(43758.5453));
 
 /**
- * A sprig's shading normal in view space: its own face turned to the outside, pulled towards the crown's normal
- * (so a crown shades as one rounded body), then leant towards the sun by `through` (thin leaves pass light, so the
- * far side of a crown is not black).
+ * Leaves, stalks, flower heads and grass. Geometry attribute `position` = (blade number, corner 0|1|2, 0).
+ * Instance attributes: iPos (the plant's foot in the sage's frame, its yaw), iLod (first row, blades kept, how much
+ * larger each kept blade is drawn, the plant's scale), iTint (hue -1..1, value -1..1, share of stalks, the plant's height).
  */
-export function sprigNormal(round = 0.6, through = 0.3) {
-  const iQuat = attribute('iQuat', 'vec4'), iCanopy = attribute('iCanopy', 'vec4');
-  const own = turn(normalGeometry, iQuat);
-  const outward = own.mul(sign(dot(own, iCanopy.xyz).add(1e-4)));
-  const n = normalize(mix(outward, iCanopy.xyz, round)).add(sunTowards.mul(through));
-  return transformDirection(normalize(n).toVarying('vSprigN'), cameraViewMatrix);
-}
+export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNodeMaterial {
+  // blades are single sheets: both faces are drawn, and both go into a shadow map whichever face an engine draws there
+  const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
+  const slot = positionGeometry.x, corner = positionGeometry.y;
+  const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4');
+  const [t0, t1, t2] = record(lib.blades, slot, iLod.x);
 
-export function leafMaterial(): THREE.MeshStandardNodeMaterial {
-  // blades are single sheets: both faces are drawn, and both go into the shadow map whichever face the engine draws there
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
-  const iCanopy = attribute('iCanopy', 'vec4'), iTint = attribute('iTint', 'vec4'), leaf = attribute('leaf', 'vec4');
-  m.positionNode = sprigPosition();
-  m.normalNode = sprigNormal(0.6, 0.3);
+  const skyI = floor(t0.w.add(0.5).div(32)), sky = skyI.div(31), deep = t0.w.sub(skyI.mul(32)).div(31);
+  const kv = t2.z.add(0.5), valI = floor(kv.div(8)), kind = floor(kv).sub(valI.mul(8)), val = valI.div(127);
+  const is = (k: number) => float(1).sub(abs(kind.sub(k)).clamp(0, 1));
+  /** a needle has its point at the tip (grass, a stalk, a rabbitbrush leaf); a leaf has its point at the foot */
+  const needle = is(SAGE_STALK).add(is(RABBIT_LEAF)).add(is(GRASS_BLADE));
+  const stalk = is(SAGE_STALK);
 
-  const kind = iTint.x, along = leaf.x, up = leaf.y, shoot = leaf.z;
-  const outer = oneMinus(iCanopy.w);
-  // sage: dark green at a blade's foot, grey-green along it, silver at the tips of the outer, upper leaves
-  const body = mix(c3(PALETTE.leafDeep), c3(PALETTE.leafMid), smoothstep(0, 0.75, along.mul(0.65).add(up.mul(0.45))));
-  const silver = smoothstep(0.3, 1, along.mul(0.55).add(up.mul(0.55))).mul(outer);
-  const hue = iTint.y;
-  const sage = mix(mix(body, c3(PALETTE.leafTip), silver), c3(PALETTE.twig), shoot).mul(vec3(hue.mul(0.06).add(1), 1, hue.mul(-0.15).add(1)));
-  const stalk = mix(c3(PALETTE.stalkLow), c3(PALETTE.stalkTip), smoothstep(0, 0.8, along)).mul(vec3(1, hue.mul(0.04).add(1), hue.mul(-0.08).add(1)));
-  const rabbitLeaf = mix(mix(c3(PALETTE.rabbitDeep), c3(PALETTE.rabbitLeaf), smoothstep(0, 0.8, along.mul(0.6).add(up.mul(0.5)))), c3(PALETTE.rabbitLeaf), shoot);
-  const flower = mix(c3(PALETTE.rabbitLeaf), c3(PALETTE.rabbitFlower), smoothstep(0.05, 0.4, along.add(up.mul(0.4)))).mul(vec3(1, hue.mul(0.06).add(1), 1));
-  const base = select(kind.lessThan(0.5), sage, select(kind.lessThan(1.5), stalk, select(kind.lessThan(2.5), rabbitLeaf, flower)));
-  const value = iTint.z.mul(0.2).add(leaf.w.sub(0.5).mul(0.22)).add(1);
-  // the crown's own shade: deep sprigs and low sprigs see little sky
-  const open = mix(0.52, 1, outer.pow(1.4)).mul(mix(0.66, 1, smoothstep(0, 0.55, iTint.w)));
-  m.colorNode = base.mul(value).mul(open).toVarying('vLeafColour');
-  m.roughnessNode = float(0.72);
-  m.metalnessNode = float(0);
+  // the crown's outward normal, unfolded
+  const ny = float(1).sub(abs(t2.x)).sub(abs(t2.y)), fold = max(ny.negate(), 0);
+  const crownN = normalize(vec3(t2.x.add(select(t2.x.greaterThanEqual(0), fold.negate(), fold)), ny, t2.y.add(select(t2.y.greaterThanEqual(0), fold.negate(), fold))));
+
+  // the blade's own frame: its axis, and the wide end's direction from the roll
+  const len = max(length(t1.xyz), 1e-5), dir = t1.xyz.div(len);
+  const sg = select(dir.z.greaterThanEqual(0), float(1), float(-1)), a = float(-1).div(sg.add(dir.z)), b = dir.x.mul(dir.y).mul(a);
+  const b1 = vec3(sg.mul(dir.x).mul(dir.x).mul(a).add(1), sg.mul(b), sg.mul(dir.x).negate()), b2 = vec3(b, dir.y.mul(dir.y).mul(a).add(sg), dir.y.negate());
+  const side = b1.mul(cos(t2.w)).add(b2.mul(sin(t2.w)));
+
+  // thinning: blades past the kept count are gone, the last of the kept shrink away, the rest are drawn larger so
+  // the crown keeps its cover; a field may also ask for fewer flowering stalks
+  const keep = iLod.y, grow = iLod.z;
+  // (a stalk's second number is its own random, not a depth)
+  const shown = clamp(keep.sub(slot).div(max(keep.mul(0.15), 1)), 0, 1).mul(mix(float(1), select(deep.greaterThan(iTint.z), float(0), float(1)), stalk));
+  const depth = deep.mul(float(1).sub(stalk));
+  const lenK = mix(pow(grow, 0.85), pow(grow, 0.2), needle), widK = mix(pow(grow, 1.15), pow(grow, 1.5), needle);
+  // a leaf that grows is drawn back into the crown, so the outline does not swell
+  const mid = t0.xyz.add(t1.xyz.mul(0.5)).sub(crownN.mul(len.mul(lenK.sub(1)).mul(0.3)).mul(float(1).sub(needle)));
+  const half = t1.xyz.mul(lenK.mul(0.5));
+  const wide = step01(corner), across = corner.sub(1.5).mul(2).mul(wide); // 0 at the point; -1, +1 at the wide end's corners
+  const local = mid.add(half.mul(wide.mul(2).sub(1)).add(side.mul(across).mul(t1.w).mul(widK)).mul(shown));
+
+  const cy = cos(iPos.w), sy = sin(iPos.w);
+  const still = yawed(local.mul(iLod.w), cy, sy).add(iPos.xyz);
+  // the free end of a blade trembles a little in a gust: a leaf's tip, a needle's point
+  const free = mix(wide, float(1).sub(wide), needle);
+  const bladeN = yawed(normalize(cross(dir, side)), cy, sy);
+  const flex = float(1).add(stalk.mul(2.2)).add(is(GRASS_BLADE).add(is(GRASS_SEED)).mul(2.6)).add(is(RABBIT_LEAF).add(is(RABBIT_FLOWER)).mul(0.6));
+  const tremble = sin(U.time.mul(hash1(slot.add(iPos.x)).mul(3).add(5.5)).add(hash1(slot.mul(1.7).add(iPos.z)).mul(6.2832)));
+  const flutter = bladeN.mul(tremble).mul(free).mul(len).mul(U.wind.z.mul(0.012)).mul(U.sway);
+  const placed = still.add(swayOffset(U)(still, iPos.xyz, iTint.w, flex)).add(flutter);
+  m.positionNode = placed;
+
+  // ---- shade and colour, worked out per vertex
+  const eye = towardsEye(still);
+  const crownW = yawed(crownN, cy, sy);
+  /** 1 on the side of the crown that faces the eye, 0 on the far side seen through it */
+  const near = smoothstep(-0.55, 0.3, dot(crownW, eye));
+  const outward = bladeN.mul(select(dot(bladeN, crownW).greaterThanEqual(0), float(1), float(-1)));
+  // a crown shades as one rounded body; thin leaves pass a little light, so the far side of it is not black
+  const n = normalize(normalize(mix(outward, crownW, 0.62)).add(U.sun.mul(0.28)));
+  m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vSageN'));
+
+  const fromFoot = mix(wide, float(1).sub(wide), needle);
+  const pick = (c: Record<number, readonly [number, number, number]>) => Object.entries(c).reduce((sum: any, [k, v]) => (sum ? sum.add(c3(v).mul(is(Number(k)))) : c3(v).mul(is(Number(k)))), null as any);
+  const foot = pick({ [SAGE_LEAF]: PALETTE.sageFoot, [SAGE_STALK]: PALETTE.stalkFoot, [RABBIT_LEAF]: PALETTE.rabbitFoot, [RABBIT_FLOWER]: PALETTE.flowerFoot, [GRASS_BLADE]: PALETTE.grassFoot, [GRASS_SEED]: PALETTE.seedFoot, [DRY_LEAF]: PALETTE.dryFoot });
+  const tip = pick({ [SAGE_LEAF]: PALETTE.sageTip, [SAGE_STALK]: PALETTE.stalkTip, [RABBIT_LEAF]: PALETTE.rabbitTip, [RABBIT_FLOWER]: PALETTE.flowerTip, [GRASS_BLADE]: PALETTE.grassTip, [GRASS_SEED]: PALETTE.seedTip, [DRY_LEAF]: PALETTE.dryTip });
+  // a far blade stands for many: its own lightness is drawn towards the plant's middle, so a thinned crown does not sparkle
+  const calm = clamp(grow.sub(1).div(5), 0, 0.65);
+  const value = mix(val, float(0.5), calm).sub(0.5).mul(0.75).add(1).add(iTint.y.mul(0.1));
+  const hue = iTint.x.add(hash1(slot.mul(0.37).add(3.1)).sub(0.5).mul(mix(0.9, 0.3, calm)));
+  // hue: towards grey-blue (negative) or towards olive (positive); the flowers and the grass keep their own
+  const lean = vec3(hue.mul(0.05).add(1), 1, hue.mul(-0.13).add(1));
+  const albedo = mix(foot, tip, fromFoot.mul(0.85).add(0.08)).mul(value).mul(mix(lean, vec3(1), is(RABBIT_FLOWER).add(is(GRASS_BLADE)).add(is(GRASS_SEED)).mul(0.7)));
+
+  // the sun reaches a blade less the deeper it sits and not at all through the whole crown; the sky reaches it by
+  // what was measured when the plant was grown. Deep shade is warm: what light there is has come off other leaves.
+  const sunReach = max(float(1).sub(depth.mul(0.8)).mul(mix(0.34, 1, near)), 0.08);
+  const skyReach = mix(0.2, 1, sky).mul(mix(0.5, 1, near));
+  const warm = mix(vec3(1.1, 1.0, 0.82), vec3(1), smoothstep(0.15, 0.8, sky.mul(near)));
+  m.colorNode = albedo.mul(warm).mul(sunReach).toVarying('vSageColour');
+  m.aoNode = skyReach.div(sunReach).toVarying('vSageSky');
   return m;
 }
 
-export function woodMaterial(): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial();
-  const wood = attribute('wood', 'vec4'), bush = attribute('bush', 'vec4');
-  m.positionNode = positionLocal.add(swayOffset(positionLocal, bush));
-  // shreddy bark: long streaks along the branch, broken around it
-  const streak = mx_noise_float(vec2(wood.y.mul(9), wood.x.mul(38))).mul(0.5).add(0.5);
-  const fine = mx_noise_float(vec2(wood.y.mul(31), wood.x.mul(160))).mul(0.5).add(0.5);
-  const grain = smoothstep(0.25, 0.8, streak.mul(0.7).add(fine.mul(0.3)));
+/** 0 at corner 0 (the point), 1 at corners 1 and 2 (the wide end) */
+function step01(corner: any) { return clamp(corner, 0, 1); }
+
+/**
+ * Wood: each segment a tapering ribbon turned to the eye and shaded round. Geometry attribute `position` =
+ * (segment number, -1|+1 across, 0|1 along). Instance attributes as the leaves', with iLod = (first row, segments
+ * kept, width factor, the plant's scale).
+ */
+export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNodeMaterial {
+  const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
+  const slot = positionGeometry.x, u = positionGeometry.y, v = positionGeometry.z;
+  const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4');
+  const [t0, t1, t2] = record(lib.wood, slot, iLod.x);
+  const cy = cos(iPos.w), sy = sin(iPos.w);
+  const sway = swayOffset(U);
+  const end = (p: any) => { const w = yawed(p.mul(iLod.w), cy, sy).add(iPos.xyz); return w.add(sway(w, iPos.xyz, iTint.w, float(1))); };
+  const a = end(t0.xyz), b = end(t1.xyz);
+  const p = mix(a, b, v);
+  const eye = towardsEye(p);
+  const axis = normalize(b.sub(a));
+  const across = normalize(cross(axis, eye));
+  const shown = clamp(iLod.y.sub(slot).div(max(iLod.y.mul(0.12), 1)), 0, 1);
+  const rad = mix(t0.w, t1.w, v).mul(iLod.w).mul(iLod.z).mul(shown);
+  m.positionNode = p.add(across.mul(u).mul(rad));
+  // round: the normal swings from one edge through the eye to the other
+  const n = normalize(eye.mul(sqrt(float(1).sub(u.mul(u).mul(0.72)))).add(across.mul(u).mul(0.85)));
+  m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vWoodN'));
+  // shreddy bark: long streaks along the branch, broken across it
+  const st = vec2(u.mul(1.6).add(t2.w.mul(37)), t2.z.add(mix(float(0), length(t1.xyz.sub(t0.xyz)), v)).mul(34)).toVarying('vWoodSt');
+  const grain = smoothstep(0.2, 0.8, mx_noise_float(st).mul(0.5).add(0.5).mul(0.7).add(mx_noise_float(st.mul(vec2(3.1, 4.3))).mul(0.5).add(0.5).mul(0.3)));
   const live = mix(c3(PALETTE.barkDark), c3(PALETTE.barkLight), grain);
   const dead = mix(c3(PALETTE.deadDark), c3(PALETTE.deadLight), grain);
-  m.colorNode = mix(live, dead, wood.z).mul(wood.w);
-  m.roughnessNode = float(0.9);
-  m.metalnessNode = float(0);
+  const reach = mix(0.25, 1, t2.x).toVarying('vWoodSky');
+  m.colorNode = mix(live, dead, t2.y.toVarying('vWoodDead')).mul(mix(0.55, 1, reach));
+  m.aoNode = reach;
+  return m;
+}
+
+/**
+ * The shade a plant lays on the ground: one flat square per plant, multiplying what is under it. The plant's crown
+ * from above, in three layers of height (library.ts, feet), is slid along the sun's direction by each layer's
+ * height, which is the crown's shadow for any sun and any turn of the plant; straight under the crown the sky is
+ * shut out as well. Drawn after the ground, before anything else transparent; it writes no depth.
+ * Geometry `position` = corner (-1..1, 0, -1..1). Instance attributes: iPos (foot, yaw), iFoot (tile, the tile's
+ * half-width in metres, the crown's height, the square's half-width), iSlope (the ground's rise per metre east and south).
+ */
+export function shadeMaterial(lib: Library, U: SageUniforms, lift: number): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.DstColorFactor; m.blendDst = THREE.ZeroFactor;
+  m.blendEquationAlpha = THREE.AddEquation; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
+  m.toneMapped = false; m.fog = false;
+  const iPos = attribute('iPos', 'vec4'), iFoot = attribute('iFoot', 'vec4'), iSlope = attribute('iSlope', 'vec4');
+  const off = vec2(positionGeometry.x, positionGeometry.z).mul(iFoot.w);
+  m.positionNode = vec3(iPos.x.add(off.x), iPos.y.add(off.x.mul(iSlope.x)).add(off.y.mul(iSlope.y)).add(lift), iPos.z.add(off.y));
+  // back into the plant's own frame
+  const cy = cos(iPos.w), sy = sin(iPos.w);
+  const q = vec2(off.x.mul(cy).sub(off.y.mul(sy)), off.y.mul(cy).add(off.x.mul(sy))).toVarying('vShadeQ');
+  const sunQ = vec2(U.sun.x.mul(cy).sub(U.sun.z.mul(sy)), U.sun.z.mul(cy).add(U.sun.x.mul(sy))).div(max(U.sun.y, 0.26)).toVarying('vShadeSun');
+  const tile = iFoot.x.toVarying('vShadeTile'), half = iFoot.y.toVarying('vShadeHalf'), tall = iFoot.z.toVarying('vShadeTall');
+  const tx = tile.sub(floor(tile.add(0.5).div(FOOT_COLS)).mul(FOOT_COLS)), ty = floor(tile.add(0.5).div(FOOT_COLS));
+  const read = (height: number) => {
+    const uv = q.add(sunQ.mul(tall.mul(height))).div(half.mul(2)).add(0.5);
+    const inside = smoothstep(0, 0.03, min(min(uv.x, uv.y), min(float(1).sub(uv.x), float(1).sub(uv.y))));
+    const pad = 0.5 / 64;
+    return texture(lib.feet, vec2(tx.add(clamp(uv.x, pad, 1 - pad)).div(FOOT_COLS), ty.add(clamp(uv.y, pad, 1 - pad)).div(lib.feetRows))).mul(inside);
+  };
+  const lit = float(1).sub(read(0.22).r.mul(0.92)).mul(float(1).sub(read(0.55).g.mul(0.92))).mul(float(1).sub(read(0.85).b.mul(0.92)));
+  const open = float(1).sub(read(0).a.mul(float(1).sub(U.underCrown)));
+  const k = U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open));
+  m.colorNode = k;
+  m.opacityNode = float(1);
   return m;
 }
