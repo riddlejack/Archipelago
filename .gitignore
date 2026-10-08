@@ -9,3 +9,4 @@ tools/triage/cache-build.log
 
 # island rasters over 1 MB (reproduced by pipeline/island_abisko.py)
 site/public/_islands/abisko/*.bin
+pipeline/terrain_cache/island-sand-to-sea/*50CM*.tif
