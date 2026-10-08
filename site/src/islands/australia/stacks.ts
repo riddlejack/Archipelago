@@ -26,7 +26,7 @@
 // ?stacks=0 leaves the bake's cores bare; ?stacks=flat draws the stacks in one flat colour (the silhouette check).
 // `colliders` (filled at build) and `collidersFor(cut)` (from the survey alone, for a def) are boxes round each
 // stack for camera.colliders.
-import { BufferAttribute, BufferGeometry, ClippingGroup, Mesh, MeshBasicNodeMaterial } from 'three/webgpu';
+import { ClippingGroup, Mesh, MeshBasicNodeMaterial } from 'three/webgpu';
 import type { CameraCollider, IslandContext } from '../types';
 import * as heath from './heath';
 import surveyLookout from './lookout/stacks.json';
@@ -34,6 +34,7 @@ import surveyNear from './near/stacks.json';
 import { photoCamera } from './stacks/camera';
 import { inOutline, scatterBlocks } from './stacks/blocks';
 import { blobSurvey, loftStack, seedOf, type Arrays, type Band, type LoftResult, type StackInput, type Surveyed } from './stacks/loft';
+import { creaseGeometry } from './stacks/crease';
 import { groundBounce, loadRockTextures, rockMaterial, surfAlbedo } from './stacks/material';
 import photo from './stacks/photo.json';
 
@@ -149,13 +150,11 @@ export async function build(ctx: IslandContext): Promise<void> {
     const b = r.box;
     colliders.push({ box: [b[0] - 1.5, b[1], b[2] - 1.5, b[3] + 1.5, b[4] + 1.5, b[5] + 1.5] });
     if (flat) return;
-    if (inp.hug) scatterBlocks(ctx, seedOf(inp.name), foot, 1.9, [0.55, 1.3], [0.5, 1.4], 0.25, a);
-    // blocks fallen from the stack on its foot's skin: scattered in the swash, and heaped over the bake's raised
-    // ground round a foot (the sculpt's tiers, the survey's skirt), so no foot stands on a smooth plate
-    else {
-      scatterBlocks(ctx, seedOf(inp.name + ' fallen'), foot, 3.2, [0.4, 1.2], [0.4, 1.3], 0.1, a, (x, z) => ctx.heightAt(x, z) < 1.2);
-      scatterBlocks(ctx, seedOf(inp.name + ' heaped'), foot, 2.1, [0.6, 1.4], [0.6, 1.5], 1.2, a);
-    }
+    // no collar of boulders round a foot: his stacks rise straight out of the surf on a narrow dark wet apron, and
+    // fallen blocks lie only where his photograph shows them (a few at B's foot and by D); a low hugged rock is broken
+    // by its own blocky skin (loft.ts), with a few loose pieces on it
+    if (inp.hug) scatterBlocks(ctx, seedOf(inp.name), foot, 4.2, [0.5, 1.1], [0.4, 0.9], 0.4, a);
+    else if (inp.name === 'B' || inp.name === 'D') scatterBlocks(ctx, seedOf(inp.name + ' fallen'), foot, 4.5, [0.4, 1.0], [0.4, 1.0], 0.1, a, (x, z) => ctx.heightAt(x, z) < 0.9);
   };
   for (const s of survey.stacks) {
     const p = BY_KEY.get(s.key);
@@ -177,14 +176,8 @@ export async function build(ctx: IslandContext): Promise<void> {
     }
   }
 
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(a.pos), 3));
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(a.nor), 3));
-  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(a.tint), 3));
-  geometry.setAttribute('shade', new BufferAttribute(new Float32Array(a.shade), 4));
-  geometry.setAttribute('mark', new BufferAttribute(new Float32Array(a.mark), 4));
-  geometry.setIndex(new BufferAttribute(new Uint32Array(a.index), 1));
-  geometry.computeBoundingSphere();
+  // hard edges where the rock breaks (stacks/crease.ts)
+  const geometry = creaseGeometry(a);
 
   // the sea and the surf at each stack's foot light its faces back (the still level; the surf from the foam field)
   const bounce = groundBounce(ctx, { level: ctx.water?.level ?? 0, albedo: surfAlbedo(ctx), reach: 22 });

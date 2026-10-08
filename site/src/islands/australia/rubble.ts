@@ -19,11 +19,12 @@
 // has them under 1 m): the water runs through them until the core takes them (a request in the log).
 //
 // ?rubble=0 leaves them out. `colliders` holds a box round each block (filled at build).
-import { BufferAttribute, BufferGeometry, ClippingGroup, Mesh } from 'three/webgpu';
+import { ClippingGroup, Mesh } from 'three/webgpu';
 import type { CameraCollider, IslandContext } from '../types';
 import { photoCamera, type PhotoCamera } from './stacks/camera';
 import { addPiece, scatterBlocks, type Piece } from './stacks/blocks';
 import { blobSurvey, lateral, loftStack, seedOf, type Arrays } from './stacks/loft';
+import { creaseGeometry } from './stacks/crease';
 import { groundBounce, loadRockTextures, rockMaterial, surfAlbedo } from './stacks/material';
 import photo from './stacks/photo.json';
 
@@ -205,14 +206,8 @@ export async function build(ctx: IslandContext): Promise<void> {
     }
   }
   if (!out.index.length) return;
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(out.pos), 3));
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(out.nor), 3));
-  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(out.tint), 3));
-  geometry.setAttribute('shade', new BufferAttribute(new Float32Array(out.shade), 4));
-  geometry.setAttribute('mark', new BufferAttribute(new Float32Array(out.mark), 4));
-  geometry.setIndex(new BufferAttribute(new Uint32Array(out.index), 1));
-  geometry.computeBoundingSphere();
+  // hard edges where the rock breaks (stacks/crease.ts)
+  const geometry = creaseGeometry(out);
   const tex = await loadRockTextures(ctx);
   const bounce = groundBounce(ctx, { level, albedo: surfAlbedo(ctx), reach: 10 });
   const mesh = new Mesh(geometry, rockMaterial(ctx, tex, { bounce, liveWet: true }));

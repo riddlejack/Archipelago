@@ -82,7 +82,8 @@ export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, numbe
   face((a, b) => [b, a, 0]);
   // shape it in the block's own frame (x across, y up, z along), sizes in metres
   const H = [p.hw, p.hh, p.hd];
-  const r = p.round * Math.min(p.hw, p.hh, p.hd);
+  // (fresh breaks in bedded limestone: angular, edges barely worn; frame 09, the cover's E)
+  const r = p.round * 0.25 * Math.min(p.hw, p.hh, p.hd);
   const planes: [number, number, number, number][] = [...(p.planes ?? [])];
   // broken faces across the corners and edges, and the top broken off at a slant: no block keeps a box's faces
   for (let c = 0; c < p.cuts + 3; c++) {
@@ -121,7 +122,7 @@ export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, numbe
     let y = P[v * 3 + 1];
     let z = P[v * 3 + 2];
     const l = Math.hypot(x / H[0], y / H[1], z / H[2]) || 1;
-    const amp = Math.min(0.32, size * 0.24);
+    const amp = Math.min(0.12, size * 0.09);
     const k = (noise3(x / 0.9, y / 0.7, z / 0.9, p.seed) - 0.5) * amp + (noise3(x / 0.32, y / 0.28, z / 0.32, p.seed + 1) - 0.5) * amp * 0.45;
     x += (x / H[0] / l) * k;
     y += (y / H[1] / l) * k;
