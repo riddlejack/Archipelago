@@ -95,6 +95,8 @@ The water (`water/reference.ts`, `water/solver.ts`): the shallow-water scheme is
 
 The water's surface (`water/surface.ts`): written here, no file ported. Formulas: the mean Fresnel fit of E. Bruneton, F. Neyret and N. Holzschuch, "Real-time realistic ocean lighting using seamless transitions from geometry to BRDF" (2010; their demo code is BSD-3, none taken); the mean square slope of wind ripples from C. Cox and W. Munk (1954); specular antialiasing after A. Kaplanyan et al.; the shadow-only lighting follows three.js `ShadowMaskModel` (MIT). Wind for the ripples: Open-Meteo (ECMWF), 17 March 2026, from the room's record.
 
+The foam (`water/foam.ts`, and the FOAM part of `water/surface.ts`): the transport pass's scheme (bore, impact and advancing-edge sources; semi-Lagrangian foam; material coordinates carried and restored; a wetness memory) follows `src/simulation.js` `transport` of Saltreach (`iamtechartist/coastal-simulation`, MIT, © 2026 Techartist). The lace cut from noise contours rather than Voronoi cells follows `laceLayer` / `lace` in `shaders.js` of `aiimpl/reality-js` (MIT, © 2026 ai_impl). `cankilic-gh/shore-water` was not opened.
+
 ## Abisko (`site/src/islands/abisko/`)
 
 | Source | What is used | Where | Licence |
