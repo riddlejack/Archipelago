@@ -112,8 +112,9 @@ export async function loadSandToSea(layout: Layout = 'a', q = new URLSearchParam
   const def: IslandDef = {
     id: 'sand-to-sea',
     heights: { bin: `${dir}/heights.bin`, meta: heights },
-    // (?utc= moves the sun, for looking)
-    sun: { utc: q.get('utc') ?? DUNES_UTC, color: new THREE.Color().setRGB(1.0, 0.94, 0.84), intensity: Number(q.get('sun') ?? 2.7) },
+    // (?utc= moves the sun, for looking. 3.3: with the sun 25 degrees up a level back comes out at his frame's lit sand,
+    // 200 150 85 against his 196 to 208, 140 to 156, 71 to 87; it was 2.7 for the 34 degrees of 16:00)
+    sun: { utc: q.get('utc') ?? DUNES_UTC, color: new THREE.Color().setRGB(1.0, 0.94, 0.84), intensity: Number(q.get('sun') ?? 3.3) },
     light: {
       exposure: Number(q.get('exp') ?? 0.85),
       // the fill is the open afternoon sky over warm ground; the sand takes only a share of it (ground.ts)
