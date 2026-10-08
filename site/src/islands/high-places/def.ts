@@ -11,7 +11,9 @@ import * as THREE from 'three/webgpu';
 import type { IslandContext, IslandDef } from '../types';
 import { BASE, loadCut, type Cut, type CutName } from './cut';
 import { createCanopy, createGround } from './ground';
+import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
+import { createLakefront, isModelled } from './lakefront';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
 import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
@@ -132,7 +134,10 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
     build: async (ctx) => {
       places.ctx = ctx;
       if (q.get('town') !== '0') {
-        const town = await createTown(cut, env);
+        const built = q.get('row') !== 'painted', edge = q.get('edge') !== '0';
+        const town = await createTown(cut, env, { bare: built ? isModelled : undefined, leaveOut: edge ? isBoathouse : undefined });
+        if (built) { const row = await createLakefront(cut, env, q); if (row) ctx.world.add(row.object); }
+        if (edge) { const we = await createWatersEdge(cut, env, q); if (we) ctx.world.add(we.object); }
         if (town) ctx.world.add(town.object);
         const heroes = createHeroes(cut, env);
         if (heroes) ctx.world.add(heroes.object);

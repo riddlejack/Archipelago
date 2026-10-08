@@ -25,7 +25,7 @@ const rnd = (seed: number, k: number) => {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
 
-async function load(name: string, cut: Cut): Promise<THREE.BufferGeometry | null> {
+async function load(name: string, cut: Cut, o: TownOptions): Promise<THREE.BufferGeometry | null> {
   const [jr, br] = await Promise.all([fetch(`${BASE}/${name}.json`), fetch(`${BASE}/${name}.bin`)]);
   if (!jr.ok || !br.ok) return null;
   const doc = (await jr.json()) as TownDoc;
@@ -38,7 +38,7 @@ async function load(name: string, cut: Cut): Promise<THREE.BufferGeometry | null
 
   const inside = doc.buildings.map((b) => {
     const [x, z] = cut.fromMap(b.centroid[0], b.centroid[1]);
-    return Math.abs(x) < cut.W / 2 - 6 && Math.abs(z) < cut.D / 2 - 6;
+    return Math.abs(x) < cut.W / 2 - 6 && Math.abs(z) < cut.D / 2 - 6 && !o.leaveOut?.(b.osm);
   });
   let count = 0;
   for (const b of doc.buildings) if (inside[b.i]) count += b.index_count;
@@ -58,9 +58,10 @@ async function load(name: string, cut: Cut): Promise<THREE.BufferGeometry | null
     const shade = 0.9 + 0.16 * rnd(b.seed, 4);
     // most gables here are boarded; some are rendered like the wall under them
     const boarded = rnd(b.seed, 5) < 0.7;
+    const bare = !!o.bare?.(b.osm);
     // of the houses, about a third are boarded above the ground floor and a third carry galleries
     const big = b.index_count > 60;
-    const h0 = big && rnd(b.seed, 6) < 0.34 ? 1 : 0, h1 = big && rnd(b.seed, 7) < 0.38 ? 1 : 0, h2 = rnd(b.seed, 8);
+    const h0 = !bare && big && rnd(b.seed, 6) < 0.34 ? 1 : 0, h1 = !bare && big && rnd(b.seed, 7) < 0.38 ? 1 : 0, h2 = rnd(b.seed, 8);
     for (let k = 0; k < b.index_count; k++, o++) {
       const v = I[b.first_index + k];
       const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2];
@@ -74,6 +75,7 @@ async function load(name: string, cut: Cut): Promise<THREE.BufferGeometry | null
       uv[o * 2 + 1] = UV[v * 2 + 1];
       let p = PT[v];
       if (p === 1 && !boarded) p = 6;
+      if (p === 0 && bare) p = 6; // its windows are built (lakefront.ts), not painted
       part[o] = p;
       c.copy(p === 2 || p === 3 ? roof : p === 1 || p === 4 ? wood : wall).multiplyScalar(shade);
       tint[o * 3] = c.r; tint[o * 3 + 1] = c.g; tint[o * 3 + 2] = c.b;
@@ -91,13 +93,20 @@ async function load(name: string, cut: Cut): Promise<THREE.BufferGeometry | null
   return g;
 }
 
-export async function createTown(cut: Cut, env: Env): Promise<{ object: THREE.Object3D } | null> {
+export interface TownOptions {
+  /** buildings whose walls are left plain: their windows are modelled elsewhere */
+  bare?: (osm: number) => boolean;
+  /** buildings drawn elsewhere entirely */
+  leaveOut?: (osm: number) => boolean;
+}
+
+export async function createTown(cut: Cut, env: Env, o: TownOptions = {}): Promise<{ object: THREE.Object3D } | null> {
   const mat = townMaterial(env);
   const group = new THREE.Group();
   group.name = 'town';
   // the 1 m window holds every building of the town and bowl cuts; the simpler far set is the whole lake's
   for (const name of cut.name === 'lake' ? ['buildings', 'buildings-far'] : ['buildings']) {
-    const g = await load(name, cut).catch(() => null);
+    const g = await load(name, cut, o).catch(() => null);
     if (g) group.add(new THREE.Mesh(g, mat));
   }
   return group.children.length ? { object: group } : null;
