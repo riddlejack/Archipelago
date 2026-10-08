@@ -647,6 +647,8 @@ async function build(
     light.update(governor.spec.shadow);
     if (ctx.shadows.dynamic) light.invalidate();
     if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
+    // the water's mirror (water/mirror.ts) is drawn from this frame's camera before the scene's pass reads it
+    water?.beforeScene();
     frame.render();
     frames++;
     drawCalls = renderer.info.render.drawCalls;

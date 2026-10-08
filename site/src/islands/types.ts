@@ -252,6 +252,38 @@
 //   canvas shows the plain pointer (the page's own cursor everywhere else, and while pressed). A drag still
 //   orbits and the wheel still zooms; a finger makes neither (it never hovers, and a tap is a click: a stone).
 //   At tier 4 (the still, which reduced motion holds) there is no stone and no wake.
+//   Still water (a sea with no `swell`: a lake). The solver at rest sleeps: while nothing has reached it since
+//   the last reset and no swell comes in, it and the foam take no passes and their textures stay the still state
+//   bit for bit (the ripple layer keeps its own sleep, below). A stone, a wake or a disturbance whose footprint
+//   has still water shallower than 4 m wakes it (deeper, the ripple layer takes all of the hand and the solver
+//   is not touched); from 20 s after the last touch it is read back every 5 s, and once the water deeper than
+//   5 cm stands within 3 mm of the level with no current (under 0.2 m/s) and no foam is left, it sleeps: put
+//   back to the still state if every wet cell is within a millimetre, else as it stands (a shelf's standing
+//   waves after a stone near the shore take minutes to come down that far: the solver's own damping). The
+//   water's time runs on through sleep (`ctx.water.time`).
+//   `checks.stats()` reports `asleep` and `sleeps`. Under 2 m/s of wind there is no wind sea on still water
+//   (its spectrum's saturated tail keeps an rms slope of about 0.055 at any wind, which is no mirror from a
+//   tripod a metre up): the look's ripples, `look.ripple.slope` (0.005 to 0.01 for glassy water), under their
+//   gusts and slicks, draw the cat's paws. The bed is seen through the column at the heights' full resolution
+//   with `look.absorption` by depth, and the sun's glint as everywhere.
+//   What the still look reads (surface.ts): look.absorption (per metre, r g b), look.deep (sRGB albedo of a
+//   column too deep to show its bed), look.crest (share a metre), look.ripple.slope (rms slope) and
+//   look.ripple.tiles (metres), look.wind (m/s and bearing, when `water.wind` is absent: the ripples' drift and
+//   gusts), look.refraction (1 as water, the copy route only), look.milk (sRGB; only under foam);
+//   walls.bands for the cut walls.
+//   The mirror (water/mirror.ts; `water.mirror: true`, or a WaterMirror). The scene drawn again from the camera
+//   reflected in the still level, clipped there (a ClippingGroup round the island's world, enabled for that
+//   pass only: reversed-z float on both backends, no oblique near plane), into a target the surface reads in
+//   place of the sky where the scene stands, along the direction each pixel's own slopes (the swell, the wind
+//   sea or ripples, the ripple layer's rings) mirror, with Fresnel as the sky, and drawn out into a vertical
+//   streak by the slopes inside the pixel. Drawn only while the shallowest angle down to the water in the
+//   window is under `fade[1]` degrees (default 40), all of it under `fade[0]` (28), smoothly between; only the
+//   window's band the water can cover is drawn, at the drawing buffer's pixels times `scale` (default 1).
+//   `leaveOut: [k]` keeps layer k out of it (the engine shows k to the scene's camera). The sky stays the
+//   surface's own; the water's draws are never in it; whatever the island hangs in the world over the water
+//   (mist) is. Islands without `mirror` pay nothing. ?mirror=off compares; checks.mirror() reports the fade,
+//   the shallowest angle and the pixels drawn. Cost (High places' village, 4000 x 2400, WebGPU): +1.4 ms at
+//   its default orbit (fade 0.25), +3.9 ms from the tripod.
 //
 // CAMERA
 //   Perspective; `ctx.rig` is a damped orbit about a centre that starts at `camera.target` (home): a drag orbits
@@ -464,9 +496,10 @@
 //                         else the slab's longer side).
 //   water.swell.spectrum, water.breaking
 //                         WORK. The swell as a spectrum at the open edge (default on), and the breaking gate (WATER).
-//   water.mirror, water.domain, water.openEdges
-//                         ACCEPTED. The reflection, the solver's rectangle and its open edges.
-//                         (`water.open` stays as it is.)
+//   water.mirror          WORKS. The still water's mirror (WATER, the mirror), and the still regime (WATER, still
+//                         water): a lake's solver sleeps at rest.
+//   water.domain, water.openEdges
+//                         ACCEPTED. The solver's rectangle and its open edges. (`water.open` stays as it is.)
 //   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
 //   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre,
 //                         the azimuth and elevation (degrees); onView(fn) is called on a drawn frame when the
@@ -682,12 +715,28 @@ export interface WaterSpec {
   /** ROUND TWO (works): the dispersive ripple layer for the pointer, stones and toys (the manual, WATER). Default on;
    *  false: off (the solver takes all of the hand). `damping`: its base damping a, per second (default 0.45). */
   ripples?: boolean | { damping?: number };
-  /** ROUND TWO (accepted): a true reflection on still water. */
-  mirror?: boolean;
+  /** ROUND TWO (works): a true reflection on still water: the scene drawn again as the water gives it back, read
+   *  through the surface's own slopes (the manual, WATER, the mirror). true for the defaults. Left out: the sky alone. */
+  mirror?: boolean | WaterMirror;
   /** ROUND TWO (accepted): the solver's rectangle of the slab, world metres x0, z0, x1, z1 (default the whole slab). */
   domain?: [number, number, number, number];
   /** ROUND TWO (accepted): the domain's open edges (default: `open`). */
   openEdges?: ('+x' | '-x' | '+z' | '-z')[];
+}
+
+/** `water.mirror` as data (the manual, WATER, the mirror). */
+export interface WaterMirror {
+  /** The target's size as a share of the drawing buffer's (which the governor's tiers already scale). Default 1:
+   *  the reflection at the window's own pixels. */
+  scale?: number;
+  /** Degrees: the shallowest angle down to the water in the window under which all of the reflection is drawn, and
+   *  over which none is (and it costs nothing). Default [28, 40]. */
+  fade?: [number, number];
+  /** Layers kept out of the reflection (2 to 31): put a heavy object on one with `object.layers.set(k)`; the
+   *  engine shows that layer to the scene's camera. Default none. */
+  leaveOut?: number[];
+  /** MSAA samples of the reflection's target. Default 4 (0 for none). */
+  samples?: number;
 }
 
 /** The swell at the open edge as a spectrum (the default; `spectrum: false` keeps round one's five fixed components):

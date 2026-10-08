@@ -3,6 +3,7 @@
 // read the textures back. Mounted by the engine when the island's def has `water`; the manual is in types.ts (WATER).
 import type { IslandContext, IslandWater, PickEvent, WaterSpec } from '../types';
 import { createFoam } from './foam';
+import { createMirror, optionsOf, type Mirror, type MirrorStats } from './mirror';
 import { ROUTE, SLEEP, createRipples } from './ripples';
 import { GRAVITY, createSolver, type SwellComponent } from './solver';
 import { makeSurface } from './surface';
@@ -85,6 +86,9 @@ function swellOf(spec: WaterSpec, upBearing: number, plain = false): SwellCompon
   return out;
 }
 
+/** The wind (m/s) under which still water has no wind sea (windOf). */
+const GLASSY = 2;
+
 /** The breaking gate (reference.ts THE GATE): the def's `breaking`, or the lab's ?breaking=e0,e1. */
 function gateOf(spec: WaterSpec, query: URLSearchParams): [number, number] {
   const lab = query.get('breaking')?.split(',').map(Number);
@@ -98,6 +102,13 @@ function windOf(spec: WaterSpec, query: URLSearchParams, slab: { width: number; 
   if (query.get('windsea') === 'off') return null;
   const lab = query.get('wind')?.split(',').map(Number);
   const w = lab && lab.length >= 2 && lab.every(Number.isFinite) ? { speed: lab[0], from: lab[1] } : (spec.wind ?? spec.look?.wind ?? { speed: 3, from: 0 });
+  // Still water (no swell) under GLASSY m/s: no wind sea. Its spectrum keeps Phillips' saturated tail at any wind
+  // (alpha >= 0.0081), so its finest tile never holds less than a mean square slope of about 0.003 (rms 0.055),
+  // and from a tripod a metre over the water, where a slope of a degree turns the mirrored ray past the far
+  // shore, that is no mirror at all (8 October 2026, High places' lake at 0.25 to 1.5 m/s). A lake in so light
+  // an air is glassy in reaches with cat's paws between them: the tiling ripples at the look's own slope under
+  // their gusts and slicks draw that. ?windsea=on builds it anyway.
+  if (!spec.swell && w.speed < GLASSY && query.get('windsea') !== 'on') return null;
   const open = spec.open !== null && spec.swell !== undefined;
   const fetch = (w as { fetch?: number }).fetch ?? (open ? 100000 : Math.max(slab.width, slab.depth));
   return { speed: w.speed, from: w.from, fetch };
@@ -151,6 +162,12 @@ export interface WaterStats {
   maxFoam: number;
   foamCells: number;
   wetGround: number;
+  /** The still regime: whether the solver is asleep (no passes), and the times it has gone to sleep since mount. */
+  asleep: boolean;
+  sleeps: number;
+  /** The last read before sleep: the largest offset from the level (m) and face speed (m/s) where the water is
+   *  deeper than 5 cm, and the most foam anywhere. */
+  quiet: { off: number; speed: number; foam: number; at: number[] } | null;
 }
 export interface RippleStats {
   /** Whether the layer is stepping, its seconds since its last reset, and the steps taken. */
@@ -245,6 +262,9 @@ export interface WaterChecks {
    *  the GPU at the end, minus the same wait after `n` solver steps' worth of nothing (null without a wind sea). */
   windseaCost: (n?: number) => Promise<{ ms: number; passes: number; live: number } | null>;
   windsea: () => { tiles: number[]; shortest: number[]; mss: number[]; residual: number; hs: number; peak: number; passes: number; live: number } | null;
+  /** The mirror as it stands (null without `water.mirror`). */
+  mirror: () => MirrorStats | null;
+  mirrorProbe: () => Promise<unknown>;
 }
 export interface EdgeSea {
   components: number;
@@ -264,6 +284,8 @@ export interface Water {
   /** Called by the engine with every pick (the manual, PICKS): a click on the water is a stone, a pointer
    *  passing over it a wake. */
   pointer: (e: PickEvent) => void;
+  /** Called by the engine after the frame's hooks, just before the scene's pass: the mirror's own pass. */
+  beforeScene: () => void;
   checks: WaterChecks;
   dispose: () => void;
 }
@@ -301,6 +323,55 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const rippleSpec = spec.ripples === false ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
   const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined, wake: ctx.query.get('wake') === 'line' ? 'line' : undefined }) : null;
   solver.setRoute(ripples ? ROUTE : null);
+  // ---- the still regime (the manual, WATER, still water). A sea with no swell coming in (none, or forcing off and
+  // faded) and nothing done to it since the last reset is asleep: no solver or foam passes, its textures as they
+  // stand (the still state, bit for bit). A hand that reaches the solver (a stone, a wake or a disturbance whose
+  // footprint has still water under ROUTE[1] metres: deeper, the solver's share is exactly 0 and the ripple layer
+  // takes it all) wakes it. Awake and unforced, QUIET seconds after the last touch it is read back; once the water
+  // deeper than QUIET_DEPTH stands within QUIET_OFF of the level with no current and no foam is left, it sleeps:
+  // put back to the still state if every wet cell is within a millimetre, else as it stands (else it is read
+  // again RECHECK seconds later).
+  // The water's clock runs on through sleep: `clock()` is the solver's time plus the time it slept, and is what
+  // the surface, the wind sea and the hand's timing read (on a sea that never sleeps, the solver's time).
+  const QUIET = 20;
+  const RECHECK = 5;
+  /** Metres: water shallower than this (films on a bank) is not asked to be still before the sea sleeps. */
+  const QUIET_DEPTH = 0.05;
+  /** Metres and m/s: the most the water deeper than that may stand off the level, and move, for the sea to sleep.
+   *  (8 October 2026, High places' lake: after a stone on its shelf the solver's own damping takes the shelf's
+   *  standing waves from 2 cm at 1.5 min to 5.5 mm at 6 min; their speed in 10 to 20 cm of water is that
+   *  height times sqrt(g / h), so the speed is not asked to be small, only not a current.) */
+  const QUIET_OFF = 3e-3;
+  const QUIET_SPEED = 0.2;
+  let lastQuiet: { off: number; speed: number; foam: number; at: number[] } | null = null;
+  let asleep = false;
+  let sleeps = 0;
+  let slept = 0;
+  let lastTouch = 0;
+  let touches = 0;
+  let checking = false;
+  let nextCheck = 0;
+  const clock = (): number => slept + solver.time;
+  const timed: typeof solver = Object.create(solver, { time: { get: clock } });
+  const forced = (): boolean => swellComponents.length > 0 && solver.forcing;
+  const wake = (): void => {
+    touches++;
+    lastTouch = clock();
+    nextCheck = 0;
+    asleep = false;
+  };
+  /** Whether a footprint `reach` metres round the segment (x0, z0)-(x1, z1) has still water shallower than the
+   *  depth at which the solver's share of the hand is exactly 0 (with no ripple layer, whether it is wet at all). */
+  const reachesSolver = (x0: number, z0: number, x1: number, z1: number, reach: number): boolean => {
+    if (!ripples) return true;
+    const lv = Math.fround(spec.level);
+    const i0 = Math.max(0, Math.floor((Math.min(x0, x1) - reach) / dx + nx / 2));
+    const i1 = Math.min(nx - 1, Math.floor((Math.max(x0, x1) + reach) / dx + nx / 2));
+    const j0 = Math.max(0, Math.floor((Math.min(z0, z1) - reach) / dx + ny / 2));
+    const j1 = Math.min(ny - 1, Math.floor((Math.max(z0, z1) + reach) / dx + ny / 2));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (lv - bed[j * nx + i] < ROUTE[1] + 0.01) return true;
+    return false;
+  };
   // ---- the wind sea (windsea.ts): on wherever the island has wind (its own, or the look's), off with ?windsea=off
   const wind = windOf(spec, ctx.query, ctx.slab);
   let windsea: WindSea | null = null;
@@ -315,17 +386,94 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     if (ctx.governor.tier !== 0) windsea.setTier(ctx.governor.tier);
   }
   const ws = windsea;
-  const stopWind = ws ? ctx.onFrame(() => ws.update(solver.time)) : () => {};
+  const stopWind = ws ? ctx.onFrame(() => ws.update(clock())) : () => {};
   const stopWindTier = ws ? ctx.governor.onChange((tier) => ws.setTier(tier)) : () => {};
   const foam = createFoam(ctx.renderer, ctx.backend, solver, spec.look, ripples, windsea);
   // ?foam=off: the field is never stepped and its sheet is not drawn (for measuring what the foam costs)
   const foaming = ctx.query.get('foam') !== 'off';
-  const surface = makeSurface(ctx, solver, foam, foaming, ripples, windsea);
+  // ---- the mirror (mirror.ts): over the rectangle the still water covers; ?mirror=off leaves the sky alone
+  const mirrorOpts = ctx.query.get('mirror') === 'off' ? null : optionsOf(spec.mirror);
+  // (lab: ?mirrorsamples=n, ?mirrorscale=s, for weighing what the mirror costs)
+  if (mirrorOpts && ctx.query.has('mirrorsamples')) mirrorOpts.samples = Number(ctx.query.get('mirrorsamples'));
+  if (mirrorOpts && ctx.query.has('mirrorscale')) mirrorOpts.scale = Number(ctx.query.get('mirrorscale')) || 1;
+  let mirror: Mirror | null = null;
+  if (mirrorOpts) {
+    const lv = Math.fround(spec.level);
+    let ix0 = nx;
+    let ix1 = -1;
+    let jz0 = ny;
+    let jz1 = -1;
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        if (bed[j * nx + i] >= lv) continue;
+        if (i < ix0) ix0 = i;
+        if (i > ix1) ix1 = i;
+        if (j < jz0) jz0 = j;
+        if (j > jz1) jz1 = j;
+      }
+    }
+    if (ix1 >= 0) mirror = createMirror(ctx, spec.level, [ix0 * dx - width / 2, jz0 * dx - depth / 2, (ix1 + 1) * dx - width / 2, (jz1 + 1) * dx - depth / 2], mirrorOpts);
+  }
+  const surface = makeSurface(ctx, timed, foam, foaming, ripples, windsea, mirror ? mirror.colour : null);
   ctx.world.add(surface.mesh);
+  const walled = ctx.world.children.length;
   mountWalls(ctx, solver, spec, ripples, windsea);
+  // the water's own draws are never in its reflection
+  mirror?.hide(surface.mesh, ...ctx.world.children.slice(walled));
 
   let acc = 0;
   let busy = false;
+  /** The still regime's going to sleep (above). */
+  const settle = (): void => {
+    if (asleep || checking || busy || forced() || beats.length > 0) return;
+    if (touches === 0 && (swellComponents.length === 0 || solver.steps === 0)) {
+      // never touched since the last reset, and nothing ever came in: the still state as it was made
+      asleep = true;
+      sleeps++;
+      return;
+    }
+    const now = clock();
+    if (now - lastTouch < QUIET || now < nextCheck) return;
+    checking = true;
+    const seen = touches;
+    void Promise.all([solver.readback(), foam.readback()])
+      .then(([r, f]) => {
+        if (busy || touches !== seen || forced()) return;
+        // the water that shows (deeper than QUIET_DEPTH): off the level and moving; and the foam anywhere
+        let off = 0;
+        let speed = 0;
+        let most = 0;
+        let at = 0;
+        for (let k = 0; k < nx * ny; k++) {
+          most = Math.max(most, f[4 * k]);
+          if (!(r.H[4 * k] - bed[k] > QUIET_DEPTH)) continue;
+          off = Math.max(off, Math.abs(r.H[4 * k] - level32));
+          const v = Math.max(Math.abs(r.V[4 * k]), Math.abs(r.V[4 * k + 1]));
+          if (v > speed) {
+            speed = v;
+            at = k;
+          }
+        }
+        const i = at % nx;
+        lastQuiet = { off, speed, foam: most, at: [(i + 0.5) * dx - width / 2, ((at - i) / nx + 0.5) * dx - depth / 2, r.H[4 * at] - bed[at], bed[at]] };
+        if (off < QUIET_OFF && speed < QUIET_SPEED && most < 0.01 && Number.isFinite(off + speed)) {
+          // all of it within a millimetre: back to the still state bit for bit; else (films left on a bank by a
+          // swash, which the scheme holds where they lie) asleep as it stands
+          const m = measure(r.H, r.V);
+          if (m.maxOffLevel < 1e-3 && m.maxSpeed < 1e-3) {
+            slept += solver.time;
+            solver.reset();
+            foam.reset();
+          }
+          asleep = true;
+          sleeps++;
+          ctx.requestFrame();
+        } else nextCheck = clock() + RECHECK;
+      })
+      .finally(() => {
+        checking = false;
+      });
+  };
   const advance = (seconds: number): void => {
     if (busy) return;
     acc += seconds;
@@ -334,12 +482,16 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       n = MAX_STEPS;
       acc = 0;
     } else acc -= n * WATER_DT;
-    if (n > 0) {
+    if (asleep) {
+      // (the water's clock runs on; the ripple layer below keeps its own sleep)
+      slept += n * WATER_DT;
+    } else if (n > 0) {
       splash();
       solver.step(n);
       // the foam takes the frame's steps as one
       if (foaming) foam.step(n * WATER_DT);
     }
+    settle();
     // the ripples keep the solver's clock (and write what is drawn once a frame, after whatever the hand put in)
     ripples?.advance(n * WATER_DT);
     // whitecaps only while the sea is forced (a still sea makes no foam)
@@ -392,17 +544,21 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const dropStone = (x: number, z: number, radius = stoneRadius, deep = stoneDepth): boolean => {
     if (isStill() || !wetAt(x, z)) return false;
     // one stone in `every` seconds of the sea's time (a reset sea starts the count again)
-    if (solver.time < lastStone) {
+    if (clock() < lastStone) {
       lastStone = -Infinity;
       beats = [];
     }
-    if (solver.time - lastStone < stoneEvery - 1e-9) return false;
-    lastStone = solver.time;
+    if (clock() - lastStone < stoneEvery - 1e-9) return false;
+    lastStone = clock();
     const r = Math.max(radius, 3 * dx);
     const i = Math.floor(x / dx + nx / 2);
     const j = Math.floor(z / dx + ny / 2);
     const beat = r / Math.sqrt(GRAVITY * Math.max(level32p - bed[j * nx + i], 1));
-    for (const [t, share] of BEATS) beats.push({ at: solver.time + t * beat, x, z, radius: r, deep: Math.max(0, deep) * share });
+    // (the solver's beats only where its share is not exactly 0: the still regime)
+    if (forced() || reachesSolver(x, z, x, z, 3 * r + 2 * dx)) {
+      wake();
+      for (const [t, share] of BEATS) beats.push({ at: clock() + t * beat, x, z, radius: r, deep: Math.max(0, deep) * share });
+    }
     // the ripples take the deep water's share of it as one dip: their own dispersion makes the rings that follow
     ripples?.stone(x, z, RIPPLE_STONE[0] * r, RIPPLE_STONE[1] * Math.max(0, deep));
     splash();
@@ -412,7 +568,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   /** The beats that are due, before the sea's next steps. */
   const splash = (): void => {
     if (beats.length === 0) return;
-    const now = solver.time + 1e-9;
+    const now = clock() + 1e-9;
     beats = beats.filter((b) => {
       if (b.at > now) return true;
       solver.stone(b.x, b.z, b.radius, b.deep);
@@ -423,7 +579,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     if (isStill()) return;
     const a = wakeSpeed * Math.min(1, Math.max(0, speed) / wakeFull);
     if (!(a > 0)) return;
-    solver.wake(x0, z0, x1, z1, wakeSigma, WAKE_ALONG * a, a, 2 * wakeSpeed);
+    if (forced() || reachesSolver(x0, z0, x1, z1, 4 * wakeSigma + 2 * dx)) {
+      wake();
+      solver.wake(x0, z0, x1, z1, wakeSigma, WAKE_ALONG * a, a, 2 * wakeSpeed);
+    }
     const rs = RIPPLE_WAKE[0] * wakeSigma;
     ripples?.wake(x0, z0, x1, z1, rs, RIPPLE_WAKE[1] * rs * (a / wakeSpeed));
   };
@@ -538,6 +697,9 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       foam.reset();
       ripples?.reset();
       acc = 0;
+      // (the still state again: a sea with nothing coming in sleeps on the next frame)
+      touches = 0;
+      asleep = false;
       busy = false;
       ctx.requestFrame();
     }
@@ -659,6 +821,9 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         maxFoam: f.maxFoam,
         foamCells: f.foamCells,
         wetGround: f.wetGround,
+        asleep,
+        sleeps,
+        quiet: lastQuiet,
       };
     },
     column: async (x, span = 12) => {
@@ -1004,10 +1169,12 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       for (let k = 1; k <= n; k++) windsea.update(10000 + k * 0.02);
       await solver.flush();
       const ms = (performance.now() - t0) / n;
-      windsea.update(solver.time);
+      windsea.update(clock());
       return { ms: Math.round(ms * 1000) / 1000, passes: windsea.passes, live: windsea.live };
     },
     windsea: () => (windsea ? { tiles: windsea.tiles, shortest: windsea.shortest, mss: windsea.mss, residual: windsea.residual, hs: windsea.hs, peak: windsea.peak, passes: windsea.passes, live: windsea.live } : null),
+    mirror: () => mirror?.stats() ?? null,
+    mirrorProbe: () => mirror?.probe() ?? Promise.resolve(null),
     run: async (seconds) => {
       if (busy) throw new Error('water: a check is running');
       busy = true;
@@ -1031,11 +1198,17 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     cell: dx,
     level: spec.level,
     get time() {
-      return solver.time;
+      return clock();
     },
-    setForcing: (on) => solver.setForcing(on),
+    setForcing: (on) => {
+      solver.setForcing(on);
+      wake();
+    },
     disturb: (x, z, radius, amplitude) => {
-      solver.disturb(x, z, radius, amplitude);
+      if (forced() || reachesSolver(x, z, x, z, 4 * radius + 2 * dx)) {
+        wake();
+        solver.disturb(x, z, radius, amplitude);
+      }
       ripples?.hump(x, z, Math.max(radius, 1e-3), amplitude);
       ctx.requestFrame();
     },
@@ -1051,9 +1224,11 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     api,
     advance,
     pointer,
+    beforeScene: () => mirror?.render(),
     checks,
     dispose: () => {
       cursor(false);
+      mirror?.dispose();
       solver.dispose();
       foam.dispose();
       ripples?.dispose();
