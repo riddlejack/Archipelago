@@ -160,7 +160,7 @@
 //     readback()            both textures and the bed as Float32Arrays, rows in cell order
 //   The engine draws the surface (water/surface.ts) at `ctx.order.water`: what lies under it seen through a
 //   column that takes red first (Beer-Lambert over the solver's own depth), the drawn sky mirrored by Fresnel's
-//   rule, the sun's glint, the engine's shadow, and wind ripples at two scales carried by the flow. Two draws
+//   rule, the sun's glint, the engine's shadow, and the wind sea carried by the flow (below). Two draws
 //   (a multiply, then an add), no copy of the frame, the same on both backends; a vertex every second cell.
 //   Foam (water/foam.ts, a third pass a frame beside the solver's two, which it reads and never writes): white
 //   water is born where the solver's breaking measure is high, where water runs along a wall or strikes it
@@ -175,7 +175,8 @@
 //   GroundSpec's `wetness` is sand that stays dark after the swash has gone.
 //   `def.water.look` (a WaterLook) holds an island's numbers: absorption, the deep colour, the wind, the ripples,
 //   the foam's sources and life, the lace's sizes.
-//   Tier 1 and up shed the fine ripple scale and the lace's finest; tier 2 and up their anisotropic filtering.
+//   Tier 1 and up shed the lace's finest (and the wind sea's finest tile; with ?windsea=off the fine ripple scale);
+//   tier 2 and up the anisotropic filtering.
 //   The foam itself is at every tier.
 //   The cut walls (water/walls.ts). Where the slab's cut passes through the water, the water is cut too: on
 //   every stretch of the border whose bed is under the water, a translucent wall from the bed's profile (the
@@ -352,6 +353,28 @@
 //   the solver all of the hand; ?ripcell=fine runs it on the solver's own cells (the same look at about six times
 //   the cost). window.__island.water.ripples() reads it; rippleDecay() drops a stone in the deepest water and
 //   reads it until it sleeps; stress() checks it for NaN.
+//   The swell's spectrum (round two). `water.swell` comes in at the open edge as a spectrum unless `spectrum: false`:
+//   JONSWAP in frequency round the record's period (gamma 3.3), a cos^2s spread round its bearing (s 20), 32 components
+//   of equal energy (summing to (Hs / 4)^2) at seeded frequencies, directions and phases, so wave groups come and go
+//   and every visit is the same sea. Each is a cosine on the edge's cells only. The crests it gives the edge are as a
+//   Gaussian sea's: on Australia over five minutes the highest stands 0.85 Hs over the level (a wave about 1.7 Hs).
+//   `spectrum: false` (or ?spectrum=off) gives round one's five fixed components.
+//   The breaking gate. `water.breaking: [e0, e1]` (default [0.25, 0.45]; ?breaking=e0,e1 in the lab): a face's wave
+//   steepens and breaks where its envelope passes e0 of the still depth and is all bore by e1 (water/reference.ts).
+//   Lower numbers start the surf farther out over a shelving bed.
+//   The wind sea (water/windsea.ts). From `water.wind` (or `look.wind`): a JONSWAP sea for the wind's speed and
+//   fetch, spread round its heading, in three repeating tiles (the largest about 3.5 peak wavelengths, at least 40 m;
+//   each next a fifth of it; at Australia's 2.96 m/s 40, 8 and 1.6 m, a sea of Hs 0.24 m peaking at 7.7 m) by an
+//   inverse FFT of 256 x 256 in five fragment passes a tile (radix 16), updated at most 70 times a second. It takes
+//   the tiling ripples' place at every pixel (slopes, carried by the water's flow, under the gusts; what a pixel's
+//   footprint cannot show goes to roughness), lifts the sheet's fine blocks and the cut walls' top, and fades out
+//   over still water under 0.3 to 2 m, where the solver's waves break and under foam, so the open sea is moving
+//   before the surf takes it. Whitecaps feed the foam field only from about 5 m/s (none at 3; full from 7). Tier 1
+//   sheds the finest tile, tier 2 the middle one, tier 3 halves the rate. Measured 8 October 2026 (WebGPU, shared GPU):
+//   a full update of three tiles 0.45 ms (0.40 at ?wsn=128). ?windsea=off gives the old ripple texture; ?wind=12,199
+//   any wind in the lab; ?wsn=128 smaller tiles. window.__island.water.windsea() reads it, windseaCost() times it,
+//   edgeSea() measures the swell the edge is given, surf(x0, x1) the foam's cover out from the waterline.
+//   ?manning=n (lab) sets the bed's friction (default 0.025), for weighing what damps the swell over a shelf.
 //   ?walls=off (the sea without its cut walls), ?walls=bands (the bands option on any sea, for the check: 0.8 m
 //   of ice over dark water under a flat top), ?mesh=full (the layered ground's mesh with two triangles at every
 //   sample, for measuring against the one it draws: longer steps over flat ground, slab.ts, groundIndex).
@@ -386,8 +409,13 @@
 //                         node tools/page-checks/exposure.mjs <url> <outDir> [name:x,y,w,h[/x,y,w,h] ...].
 //   water.ripples         WORKS. The dispersive ripple layer for the hand and toys (WATER, the ripple layer); on by
 //                         default, false turns it off, { damping } sets its base damping a (per second).
-//   water.wind, water.mirror, water.domain, water.openEdges
-//                         ACCEPTED. The wind sea, the reflection, the solver's rectangle and its open edges.
+//   water.wind            WORKS. The wind sea (WATER, the wind sea): { speed, from, fetch? } at the island's minute;
+//                         left out, `look.wind` drives it (fetch: open sea where the sea has an open edge and a swell,
+//                         else the slab's longer side).
+//   water.swell.spectrum, water.breaking
+//                         WORK. The swell as a spectrum at the open edge (default on), and the breaking gate (WATER).
+//   water.mirror, water.domain, water.openEdges
+//                         ACCEPTED. The reflection, the solver's rectangle and its open edges.
 //                         (`water.open` stays as it is.)
 //   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
 //   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre,
@@ -574,7 +602,11 @@ export interface WaterSpec {
   grid?: [number, number];
   /** The swell of the island's record: significant height in metres, period in seconds, and the compass
    *  bearing it comes from. Left out: a still sea. */
-  swell?: { height: number; period: number; from: number };
+  swell?: { height: number; period: number; from: number; spectrum?: false | WaterSwellSpectrum };
+  /** The breaking gate (water/reference.ts THE GATE): a face's wave starts to break where its envelope stands e0
+   *  of the still depth over the tide level and is all bore by e1. Default [0.25, 0.45]. The lab's
+   *  ?breaking=e0,e1 overrides it. */
+  breaking?: [number, number];
   /** The edge that is open sea, or null for a closed tank. Only the near edge is built. Default '+z'. */
   open?: '+z' | null;
   /** Whether the swell is on from the first frame. Default true. */
@@ -587,8 +619,9 @@ export interface WaterSpec {
   /** The pointer on the water (the manual, WATER): a click drops a stone, a pointer passing over leaves a wake.
    *  Left out: both, at their defaults. false, or either one false: off (an island whose click is its own toy). */
   pointer?: WaterPointer | false;
-  /** ROUND TWO (accepted): the record's wind at the island's minute (m/s, the compass bearing it blows from, fetch in
-   *  metres): the wind sea's spectrum. */
+  /** ROUND TWO (works): the record's wind at the island's minute (m/s, the compass bearing it blows from, fetch in
+   *  metres): the wind sea's spectrum (water/windsea.ts; the manual, WATER). Left out: `look.wind`, and a fetch of
+   *  100 km on an open sea with a swell, else the slab's longer side. */
   wind?: { speed: number; from: number; fetch?: number };
   /** ROUND TWO (works): the dispersive ripple layer for the pointer, stones and toys (the manual, WATER). Default on;
    *  false: off (the solver takes all of the hand). `damping`: its base damping a, per second (default 0.45). */
@@ -599,6 +632,19 @@ export interface WaterSpec {
   domain?: [number, number, number, number];
   /** ROUND TWO (accepted): the domain's open edges (default: `open`). */
   openEdges?: ('+x' | '-x' | '+z' | '-z')[];
+}
+
+/** The swell at the open edge as a spectrum (the default; `spectrum: false` keeps round one's five fixed components):
+ *  JONSWAP in frequency round the record's period, a cos^2s spread round its bearing (no component more than 70
+ *  degrees off straight in), equal energies summing to (Hs / 4)^2, seeded phases (every visit the same sea). */
+export interface WaterSwellSpectrum {
+  /** Default 32 (each a cosine on the edge's cells only). */
+  components?: number;
+  /** JONSWAP's peak enhancement. Default 3.3. */
+  gamma?: number;
+  /** s in cos^2s(theta / 2). Default 20 (about 17 degrees either side). */
+  spread?: number;
+  seed?: number;
 }
 
 /** The sea's two answers to the pointer. Lengths in metres; the defaults are for a slab `W` metres wide. */

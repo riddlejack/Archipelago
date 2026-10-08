@@ -136,6 +136,7 @@ import type { IslandContext, TslNode, WaterLook } from '../types';
 import { FOAM_MAX, LACE, laceTexture, type Foam } from './foam';
 import type { Ripples } from './ripples';
 import type { Solver } from './solver';
+import type { WindSea } from './windsea';
 
 /** A cell is drawn as water when it holds more than this, metres. */
 const WET = 1e-3;
@@ -383,7 +384,7 @@ function sheetIndex(mx: number, my: number, step: Uint8Array): Uint32Array {
   return idx.slice(0, o);
 }
 
-export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null): WaterSurface {
+export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null, windsea: WindSea | null = null): WaterSurface {
   const { nx, ny, dx } = solver;
   const W = ctx.slab.width;
   const D = ctx.slab.depth;
@@ -677,14 +678,16 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       return vec4(c.wet.mul(c.eta.sub(solver.level)), c.wet, c.slope.x, c.slope.y);
     })(),
   );
-  // (the cell's own velocity, its east and south faces', and the foam over it, for the milk: both where wet)
+  // (the cell's own velocity, its east and south faces', the foam over it, for the milk, and the wave envelope, for
+  // the wind sea's fade: all where wet)
   const flowPass = fieldPass(
     'water sheet flow pass',
     Fn(() => {
       const { i, j } = texelCell();
       const at: TslNode = ivec2(i, j).toVar();
-      const wet: TslNode = select(solver.H.load(at).x.sub(solver.B.load(at).r).greaterThan(WET), F(1), F(0)).toVar();
-      return vec4(solver.V.load(at).xy.mul(wet), foam.T.load(at).x.mul(wet), 0);
+      const Hc: TslNode = solver.H.load(at).toVar();
+      const wet: TslNode = select(Hc.x.sub(solver.B.load(at).r).greaterThan(WET), F(1), F(0)).toVar();
+      return vec4(solver.V.load(at).xy.mul(wet), foam.T.load(at).x.mul(wet), Hc.y.mul(wet));
     })(),
   );
   const writeFields = (): void => {
@@ -746,6 +749,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         });
         y = y.add(lift);
       }
+      // the wind sea's height (windsea.ts lift: its first tile, faded where the swell breaks and over shallows) on the
+      // blocks fine enough to carry it, as the ripples'
+      if (windsea) y = y.add(windsea.lift(i, j, c.wet.mul(attribute('rippleFine', 'float'))));
       if (part !== 'foam') return vec3(positionLocal.x, y, positionLocal.z);
       vSlope.assign(c.slope);
       vWet.assign(c.wet);
@@ -1017,7 +1023,22 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const kept = (tile: number): TslNode => F(1).sub(smoothstep(1.5, 5, log2(max(foot.mul(RIPPLE / tile), 1e-6))));
       const lostA: TslNode = F(1).sub(kept(tileA));
       const lostB: TslNode = mix(F(1), F(1).sub(kept(tileB)), uFine);
-      const ripple: TslNode = sA.add(sBw).mul(Math.SQRT1_2).mul(ruffle).toVar();
+      let ripple: TslNode = sA.add(sBw).mul(Math.SQRT1_2).mul(ruffle).toVar();
+      let lost: TslNode = ruffle.mul(ruffle).mul(lostA.add(lostB).mul(0.5));
+      if (windsea) {
+        // the wind sea in place of the tiling ripples (windsea.ts; ?windsea=off for the old): its slopes under the
+        // same gusts and the same crests' roughening, faded where the swell breaks, over shallows and under foam;
+        // what its tiles cannot show at this footprint, and what no tile holds, as roughness
+        const still: TslNode = depth.sub(level.sub(solver.level));
+        const calm: TslNode = windsea
+          .fade(still, afloat.w.div(wetW))
+          .mul(F(1).sub(smoothstep(0.05, 0.6, afloat.z.div(wetW))))
+          .mul(smoothstep(0.02, 0.5, h));
+        const amp: TslNode = patch.mul(stood).mul(calm).toVar();
+        const ws = windsea.pixel(here, flow, foot);
+        ripple = ws.slope.mul(amp).toVar();
+        lost = ws.lost.mul(amp.mul(amp));
+      }
       const slope: TslNode = swell.add(ripple).toVar();
       const N: TslNode = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
       // GGX alpha squared: the polish, the slopes the mips took (alpha^2 = the mean square slope), and the change
@@ -1026,7 +1047,6 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const sdx: TslNode = dFdx(slope);
       const sdy: TslNode = dFdy(slope);
       const across: TslNode = min(dot(sdx, sdx).add(dot(sdy, sdy)).mul(0.5), 0.09);
-      const lost: TslNode = ruffle.mul(ruffle).mul(lostA.add(lostB).mul(0.5));
       const a2: TslNode = clamp(F(POLISH).add(lost).add(across), POLISH, 0.25).toVar();
 
       // ---- the mirror: mean Fresnel over the slopes inside the pixel (Bruneton's fit), the sky where the mirror points

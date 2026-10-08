@@ -121,6 +121,8 @@ export interface Solver {
   readonly forcing: boolean;
   setSeaEdge: (edge: 'wall' | 'open') => void;
   readonly seaEdge: 'wall' | 'open';
+  /** The breaking gate (e0, e1): reference.ts THE GATE (options.gate, default [0.25, 0.45]). */
+  readonly gate: [number, number];
   /** Both state textures as they stand, rows in cell order. */
   readback: () => Promise<{ H: Float32Array; V: Float32Array }>;
   /** Resolves when the GPU has done every step asked of it so far (one texel read back). */
@@ -128,12 +130,16 @@ export interface Solver {
   dispose: () => void;
 }
 
-const SWELL_MAX = 5;
+/** The most swell components the open edge sums (index.ts: five fixed ones, or a spectrum of 24 to 48). Each is a
+ *  uniform and a cosine in the velocity pass, evaluated on the last row's cells only. */
+export const SWELL_LIMIT = 64;
 
 export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', o: SolverOptions): Solver {
   const { nx, ny, dx, bed, dt } = o;
   if (bed.length !== nx * ny) throw new Error(`water: ${bed.length} bed cells for ${nx} x ${ny}`);
-  if (o.swell.length > SWELL_MAX) throw new Error(`water: ${o.swell.length} swell components, ${SWELL_MAX} at most`);
+  if (o.swell.length > SWELL_LIMIT) throw new Error(`water: ${o.swell.length} swell components, ${SWELL_LIMIT} at most`);
+  // the uniforms the velocity pass sums: as many as the island's swell has (at least one, so the pass compiles)
+  const SWELL_MAX = Math.max(1, o.swell.length);
   const manning = o.manning ?? 0.025;
   const hDryM = o.hDry ?? 1e-4;
   const cflCap = o.cflCap ?? 0.2;
@@ -708,6 +714,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       seaEdge = edge;
       U.open.value = edge === 'open' ? 1 : 0;
     },
+    gate: [gateE[0], gateE[1]],
     get seaEdge() {
       return seaEdge;
     },

@@ -73,6 +73,7 @@ import {
 } from 'three/tsl';
 import type { IslandContext, TslNode, WaterSpec, WaterWalls } from '../types';
 import type { Ripples } from './ripples';
+import type { WindSea } from './windsea';
 import type { Solver } from './solver';
 
 /** As surface.ts: a cell is water when it holds more than this, and coverage fades in between these depths. */
@@ -94,7 +95,7 @@ const BANDS_CHECK: WaterWalls = {
 };
 
 /** The walls, added to `ctx.world` (which frees their geometry and materials with the island). */
-export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, ripples: Ripples | null = null): void {
+export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, ripples: Ripples | null = null, windsea: WindSea | null = null): void {
   const lab = ctx.query.get('walls');
   if (lab === 'off' || (spec.walls === false && lab !== 'bands')) return;
   const opts: WaterWalls = lab === 'bands' ? BANDS_CHECK : spec.walls || {};
@@ -252,7 +253,9 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
     }
     const count: TslNode = wsum.toVar();
     const wetC = wet[4].greaterThan(0.5);
-    const y: TslNode = select(wetC, eta[4], select(count.greaterThan(0.5), esum.div(max(count, 1)), zC.sub(0.5))).toVar();
+    let y: TslNode = select(wetC, eta[4], select(count.greaterThan(0.5), esum.div(max(count, 1)), zC.sub(0.5))).toVar();
+    // as surface.ts: the wind sea's height where the cell is wet (the border's vertices are all fine)
+    if (windsea) y = y.add(windsea.lift(i, j, wet[4]));
     if (ripples) {
       // as surface.ts: the ripple layer's height where the cell is wet (the border's vertices take all of it)
       const lift: TslNode = F(0).toVar();

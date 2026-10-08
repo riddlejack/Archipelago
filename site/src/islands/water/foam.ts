@@ -57,6 +57,7 @@ import {
 import { Fn, If, clamp, float, floor, int, ivec2, length, max, min, mix, screenCoordinate, select, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { TslNode, WaterLook } from '../types';
 import type { Ripples } from './ripples';
+import type { WindSea } from './windsea';
 import type { Solver } from './solver';
 
 /** The most foam a cell holds: a little over 1, so that a fresh sheet stays whole for a moment. */
@@ -115,7 +116,7 @@ export interface Foam {
   dispose: () => void;
 }
 
-export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', solver: Solver, look: WaterLook | undefined, ripples: Ripples | null = null): Foam {
+export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', solver: Solver, look: WaterLook | undefined, ripples: Ripples | null = null, windsea: WindSea | null = null): Foam {
   const { nx, ny, dx } = solver;
   const p = foamingOf(look);
   const target = (name: string): RenderTarget => {
@@ -232,6 +233,8 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       let born: TslNode = bore.mul(smoothstep(FILM[0], FILM[1], hC)).mul(p.breaking).add(impact.mul(p.impact)).add(edge.mul(p.swash));
       // the hand, where it breaks the surface in open water (exactly nothing while the ripples sleep)
       if (ripples) born = born.add(smoothstep(RIPPLE_STEEP[0], RIPPLE_STEEP[1], ripples.atCell(ij.x, ij.y).yz.length()).mul(RIPPLE_FOAM));
+      // whitecaps where the wind sea's crests would fold over (windsea.ts; none in a light wind, none while unforced)
+      if (windsea) born = born.add(windsea.whitecap(ij.x, ij.y));
 
       // ---- dies: slowly in the surf, sooner over deep water, and at once on the film the swash leaves on the
       // sand as it drains (the sand drinks it)
