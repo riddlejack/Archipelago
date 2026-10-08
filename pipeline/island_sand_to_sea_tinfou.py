@@ -55,9 +55,22 @@ FIX = (30.24, -5.60)                 # his phone's fix on the dune frames (as th
 BIG_DUNE = {"lat": 30.2400, "lon": -5.6003, "height": 15.0, "across": 150.0, "along": 120.0,
             "says": "the one bump of the Copernicus 30 m model over the patch, about 12 to 14 m and 150 x 120 m; "
                     "a 30 m model under-reads a crest, so it stands 15 m here"}
-REPOSE = 32.0                        # degrees: the slip faces
+REPOSE = 32.0                        # degrees: true repose, on the big dune's upper slip face only
 RIDGE_H = 0.085                      # a ridge's height as a share of its spacing (4.7 m at 55 m)
 DOMES_R = 95.0                       # metres round the judging vantage where the dunes are low domes
+# The forms, after his frames (DSC_5104 to 5107): soft bodies, not crisp crescents. Below a rounded brink a lee's slope
+# rises to its steepest and then eases out over a broad apron into the hollow (a bell in the slope, short above its
+# steepest, long below), so the low sun (24.9 degrees up, 43 degrees off the lees' fall line) grades across it instead
+# of stopping at a line.
+LEE_DEG = (16.0, 27.0)               # a ridge's steepest lee: a low one's (2 m), a tall one's (8 m and over)
+LEE_SHAPE = (1.5, 3.0)               # the bell: its steepest point below the brink, and its apron's length, in units of
+                                     # the brink's rounding (which is the dune's height over its steepest slope)
+BIG_SHAPE = (1.15, 2.4)              # the big dune's: repose on its upper slip face, then its own apron
+DOME_LEE = 24.0                      # the low domes' steepest lee, round the judging vantage
+BACK_DEG = 11.0                      # no windward back steeper than this at its steepest
+SWELL = (0.18, 0.24)                 # swells and hollows on the bodies, at 12 to 25 m and at 35 to 55 m: shares of the
+                                     # dune's height
+ROUND = 1.6                          # metres: the wind's last rounding of everything (a Gaussian's sigma)
 HAMADA = (4.5, 20.0, 1.25)           # the hamada's height: at the front, its rise to the back, the curve
 VALLEY_Y = (2.2, 19.0)               # the valley floor at the cove's head and at the slab's back edge
 TERRACE = (24.0, 40.0)               # metres between terrace risers along the valley, least and most
@@ -160,15 +173,58 @@ def bearing_vec(bearing):
 _TABLE = None
 
 
+def back_table(n=512):
+    """A dune's windward back from its toe (0) to its brink (1), after his frames: a hollow toe, a short straight run
+    and a long convex crest that rounds over into the lee (its slope falls to a fifth of its steepest at the brink),
+    so a back is a dome to the low sun, not a plane. Returns (t, height 0..1, steepest slope as a multiple of height
+    over length)."""
+    from pipeline.island_sand_to_sea import smoothstep
+    t = np.linspace(0, 1, n)
+    slope = smoothstep(0.0, 0.32, t) * (1 - 0.8 * smoothstep(0.4, 1.0, t))
+    s = np.concatenate([[0], np.cumsum((slope[1:] + slope[:-1]) / 2)]) / (n - 1)
+    return t, s / s[-1], float(slope.max() / s[-1])
+
+
 def stoss(t):
-    """The windward side from its toe (0) to the brink (1): the bake's windward table (a hollow toe, a straight back,
-    a rounding crest that still meets the slip face at a third of its steepest, so the brink stays crisp)."""
+    """The windward side from its toe (0) to the brink (1) (back_table)."""
     global _TABLE
     if _TABLE is None:
-        from pipeline.island_sand_to_sea import windward_table
-        _TABLE = windward_table()[:2]
-    tt, ss = _TABLE
+        _TABLE = back_table()
+    tt, ss, _ = _TABLE
     return np.interp(np.clip(t, 0, 1).ravel(), tt, ss).reshape(np.shape(t))
+
+
+def stoss_steep():
+    """The windward table's steepest slope, as a multiple of height over length."""
+    stoss(0.5)
+    return _TABLE[2]
+
+
+def lee_table(shape, n=4096):
+    """A lee's fall below its brink, from its slope: a bell over x (x in units of the brink's rounding w), its peak at
+    x0, a Gaussian of width 1 above the peak and of width r below it (the apron). Returns (x, fall 0..1 at x, the
+    fall's whole as a multiple of the peak slope times w, and x where 98 percent of the fall is done). A lee of height
+    H and steepest slope tan(theta) has w = H / (tan(theta) * whole)."""
+    x0, r = shape
+    x = np.linspace(0.0, x0 + 4.5 * r, n)
+    s = np.where(x < x0, np.exp(-(x - x0) ** 2), np.exp(-((x - x0) / r) ** 2))
+    d = np.concatenate([[0.0], np.cumsum((s[1:] + s[:-1]) * 0.5 * (x[1] - x[0]))])
+    whole = float(d[-1])
+    fall = d / whole
+    return x, fall, whole, float(x[np.searchsorted(fall, 0.98)])
+
+
+def lee_fall(d, H, tan_lee, table):
+    """Height under a brink of height H at d metres down the lee (d >= 0), for a lee of steepest slope tan_lee."""
+    x, fall, whole, _ = table
+    w = np.maximum(H, 0.05) / (tan_lee * whole)
+    return H * (1 - np.interp((np.maximum(d, 0) / w).ravel(), x, fall).reshape(np.shape(d)))
+
+
+def smax(a, b, k):
+    """A soft maximum: the higher of two surfaces, their meeting (a hollow's floor) rounded over about k metres."""
+    h = np.clip(0.5 + 0.5 * (a - b) / k, 0, 1)
+    return b + (a - b) * h + k * h * (1 - h)
 
 
 def ridge_field(X, Z, inside_d, wind, ridges, rng, jx, jz, big):
@@ -203,7 +259,9 @@ def ridge_field(X, Z, inside_d, wind, ridges, rng, jx, jz, big):
     P = lam0 * (1.3 + 1.3 * value_noise(rng, s, n, 300, 200))
     ph = (s - n * slide) / P + n / lam0 * 0.618
     fr = ph - np.floor(ph)
-    bulge = 0.34 * lam0 * (1 - np.abs(2 * fr - 1) ** 1.5) * (0.6 + 0.8 * value_noise(rng, s, n, 200, 150))
+    # (the crescents' links rounded: a sine, not a cusp, so neighbouring crescents run into each other softly)
+    arch = np.sin(np.pi * fr) ** 1.3
+    bulge = 0.34 * lam0 * arch * (0.6 + 0.8 * value_noise(rng, s, n, 200, 150))
     u = (n - warp + bulge) / lam
     kid = np.floor(u)
     f = u - kid                          # 0 at a brink, rising down the wind to the next brink at 1
@@ -214,6 +272,8 @@ def ridge_field(X, Z, inside_d, wind, ridges, rng, jx, jz, big):
     kmin_, kmax_ = int(np.floor(u.min())) - 2, int(np.ceil(u.max())) + 3
     lat_a = rng.random((kmax_ - kmin_ + 1, int((smax_ - smin_) / 90) + 4)).astype(np.float32)
     lat_b = rng.random((kmax_ - kmin_ + 1, int((smax_ - smin_) / 230) + 4)).astype(np.float32)
+    # domes and saddles along each crest, 30 to 60 m apart
+    lat_c = rng.random((kmax_ - kmin_ + 1, int((smax_ - smin_) / 38) + 4)).astype(np.float32)
 
     def lattice(lat, cell, kk):
         cc = ((s - smin_) / cell).astype(np.float32)
@@ -221,29 +281,44 @@ def ridge_field(X, Z, inside_d, wind, ridges, rng, jx, jz, big):
         return np.clip(cv2.remap(lat, cc, rr_, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT), 0, 1)
 
     def height(kk):
-        # each ridge breaks into stretches along its length, lower at the horns and near the outline
+        # each ridge breaks into stretches along its length, lower at the horns and near the outline, rising and
+        # falling into domes and saddles between
         brk = _smooth(0.1, 0.38, lattice(lat_a, 90.0, kk))
-        horn = 0.55 + 0.45 * (1 - np.abs(2 * fr - 1)) ** 0.7
+        horn = 0.55 + 0.45 * arch ** 0.6
         edge = _smooth(0, 70, inside_d)
-        return RIDGE_H * lam * brk * horn * (0.45 + 0.55 * edge) * (0.72 + 0.56 * lattice(lat_b, 230.0, kk))
+        dome = 0.7 + 0.6 * lattice(lat_c, 38.0, kk)
+        return RIDGE_H * lam * brk * horn * dome * (0.45 + 0.55 * edge) * (0.72 + 0.56 * lattice(lat_b, 230.0, kk))
 
-    Hk, Hn = height(kid), height(kid + 1)   # the ridge whose lee this is, and the one whose back rises ahead
-    tan_r = math.tan(math.radians(REPOSE))
-    lee = Hk - tan_r * f * lam
-    fs = np.clip(Hk / (tan_r * lam), 0, 0.5)
-    toe = fs + 0.1 + 0.12 * value_noise(rng, s, n, 90, 70)
-    back = Hn * stoss((f - toe) / np.maximum(1 - toe, 0.2))
-    y = np.maximum(np.maximum(lee, back), 0)
-    # the patch is sand all through: a sheet a metre or so thick lies between the ridges and thins out at the outline
-    y = y + 1.1 * _smooth(0.2, 0.8, value_noise(rng, s, n, 80, 60)) + 0.5
-    y = y * _smooth(-25, 25, inside_d)
-    # the low domes round the judging vantage (his frames): the same sand smoothed, lower, with soft lees
-    dj = np.hypot(X - jx, Z - jz)
-    wd = _smooth(DOMES_R, DOMES_R * 0.45, dj)
     step = float(X[0, 1] - X[0, 0])
-    soft = cv2.GaussianBlur(y.astype(np.float32), (0, 0), 7.0 / step) * 0.9 + 0.9 * _smooth(DOMES_R, 0, dj) * (value_noise(rng, s, n, 70, 55) - 0.3)
-    y = y + wd * (np.maximum(soft, 0) - y)
-    # the big dune: a crescent 15 m high, its slip face down the wind, horns forward
+    # the low domes round the judging vantage (his frames): the same ridges, lower, with soft lees
+    dj = np.hypot(X - jx, Z - jz)
+    wd = _smooth(DOMES_R, DOMES_R * 0.4, dj)
+    Hk, Hn = height(kid), height(kid + 1)   # the ridge whose lee this is, and the one whose back rises ahead
+    Hk, Hn = Hk * (1 - 0.15 * wd), Hn * (1 - 0.15 * wd)
+    # the lee: a rounded brink, its steepest a third of the way down, a broad apron into the hollow; taller ridges
+    # stand steeper, none at repose
+    lee_t = lee_table(LEE_SHAPE)
+    deg = LEE_DEG[0] + (LEE_DEG[1] - LEE_DEG[0]) * _smooth(2.0, 8.0, Hk)
+    tan_lee = np.tan(np.radians(deg + (DOME_LEE - deg) * wd))
+    d_lee = f * lam                          # metres down the lee from this ridge's brink (along the wave vector)
+    lee = lee_fall(d_lee, Hk, tan_lee, lee_t)
+    apron = lee_t[3] * np.maximum(Hk, 0.05) / (tan_lee * lee_t[2])   # where the lee's apron runs out
+    # the next ridge's back rises from about where this lee's apron runs out (sooner if it must, so no back is steeper
+    # than BACK_DEG), with a hollow toe, a straight back and a rounding crest
+    e = (1 - f) * lam                        # metres upwind of the next brink
+    toe = np.clip(apron * 0.8 / lam + 0.08 * (value_noise(rng, s, n, 90, 70) - 0.5), 0.12, 0.6)
+    back_len = np.maximum(lam * (1 - toe), Hn * stoss_steep() / math.tan(math.radians(BACK_DEG)))
+    back = Hn * stoss(1 - e / back_len)
+    y = np.maximum(smax(lee, back, 0.9), 0)
+    # swells and hollows on the bodies, lying mostly across the wind (crest-parallel), as large as the dune is tall;
+    # stronger on the low domes
+    body = cv2.GaussianBlur(np.maximum(Hk, Hn).astype(np.float32), (0, 0), 12.0 / step)
+    sw = (SWELL[0] * (value_noise(rng, s, n, 30, 15) - 0.5) * 2.4 + SWELL[1] * (value_noise(rng, s, n, 62, 40) - 0.5) * 2.4)
+    y = np.maximum(y + body * sw * (1 + 1.0 * wd), 0)
+    # the patch is sand all through: a sheet a metre or so thick lies between the ridges and thins out at the outline
+    y = (y + 1.1 * _smooth(0.2, 0.8, value_noise(rng, s, n, 80, 60)) + 0.5) * _smooth(-25, 25, inside_d)
+    # the big dune: a crescent 15 m high, its slip face down the wind, horns forward; repose on its upper slip face
+    # only, below a rounded brink, then a broad apron
     a = (X - big["x"]) * wind[0] + (Z - big["z"]) * wind[1]
     b = -(X - big["x"]) * wind[1] + (Z - big["z"]) * wind[0]
     half = big["across"] / 2
@@ -251,19 +326,24 @@ def ridge_field(X, Z, inside_d, wind, ridges, rng, jx, jz, big):
     aq = np.abs(q)
     crest = 0.28 * big["along"] * (aq ** 1.7 - 0.25)
     H = big["height"] * (1 - aq ** 2.0) ** 1.2
-    back_len = big["along"] * 0.78
-    tb = 1 + (a - crest) / back_len
-    yb = np.where(tb <= 1, H * stoss(tb), H - tan_r * (a - crest))
+    back_l = big["along"] * 0.78
+    tb = 1 + (a - crest) / back_l
+    tan_big = np.tan(np.radians(LEE_DEG[1] + (REPOSE - LEE_DEG[1]) * _smooth(6.0, 12.0, H)))
+    yb = np.where(tb <= 1, H * stoss(tb), lee_fall(a - crest, H, tan_big, lee_table(BIG_SHAPE)))
     yb = np.where(aq < 1, np.maximum(yb, 0), 0)
     out = (y ** 4 + yb ** 4) ** 0.25
-    return out.astype(np.float32), {"wave": k.tolist(), "crest": s_hat.tolist(), "slide": round(slide, 3), "obliqueDeg": round(math.degrees(dw), 1)}
+    # the wind's last rounding
+    out = cv2.GaussianBlur(out.astype(np.float32), (0, 0), ROUND / step)
+    return out.astype(np.float32), {"wave": k.tolist(), "crest": s_hat.tolist(), "slide": round(slide, 3), "obliqueDeg": round(math.degrees(dw), 1),
+                                    "leeDeg": list(LEE_DEG), "bigLeeDeg": REPOSE, "domeLeeDeg": DOME_LEE}
 
 
 def find_judging(h, sand, xf, zf, x0, z0, radius, bearing, eye=1.7, step=4.0, log=print):
     """The judging vantage, as night one's was found on layout a: a spot within `radius` of (x0, z0) from which,
     looking along `bearing` with an eye 1.7 m up, the skyline is a dune's crest 60 to 170 m off standing 1.5 to 5
-    degrees over the eye, with a hollow in front (the near ground under the eye) and nothing nearer standing in the
-    way: DSC_5106's composition. Returns (x, z, score, what it sees)."""
+    degrees over the eye, with a hollow in front (the near ground falling away under the eye, 2.5 degrees under it
+    within 40 m, so the lens looks over it into the hollow and the lee beyond) and nothing nearer standing in the way:
+    DSC_5106's composition. Returns (x, z, score, what it sees)."""
     from pipeline.island_sand_to_sea import sample_h
     d = bearing_vec(bearing)
     ds_ = np.arange(4.0, 260.0, 2.0)
@@ -290,7 +370,7 @@ def find_judging(h, sand, xf, zf, x0, z0, radius, bearing, eye=1.7, step=4.0, lo
             near = ang[dd < 40]
             front = float(np.max(ang[dd < 0.55 * dsky])) if dsky > 20 else 99
             sc = (-abs(sky - 2.5) - 0.02 * abs(dsky - 110) - 1.5 * max(0.0, front - (sky - 1.5))
-                  - 2.0 * max(0.0, float(near.max()) + 0.5) - 0.005 * math.hypot(xx - x0, zz - z0))
+                  - 2.0 * max(0.0, float(near.max()) + 2.5) - 0.005 * math.hypot(xx - x0, zz - z0))
             if 50 <= dsky <= 200 and (best is None or sc > best[2]):
                 best = (float(xx), float(zz), sc, {"skylineDeg": round(sky, 2), "skylineM": dsky, "nearestDeg": round(float(near.max()), 2)})
     if best is None:

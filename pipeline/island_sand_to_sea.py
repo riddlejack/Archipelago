@@ -1594,9 +1594,11 @@ def stand_ins(c, manifest, xc, sv, tinfou):
         e = c["erg"]
         drawn = ("Drawn: everything at smaller x. The erg: the real Tinfou patch's outline (traced from Sentinel-2 of 2 April 2025) at its true "
                  f"size and bearing about his fix; ridges at the spacing and trend measured inside it ({e['ridges']['wavelength']} m, crests "
-                 f"{e['ridges']['crestTrend']} degrees), their positions drawn, as linked crescents whose slip faces face down the recorded wind "
-                 f"({e['ridgeField']['obliqueDeg']} degrees oblique to the measured ridges' normal); the bigger dune of the Copernicus 30 m model "
-                 "where it stands, 15 m; low domes round the judging vantage. The hamada, flat; the valley of his Atlas frame with "
+                 f"{e['ridges']['crestTrend']} degrees), their positions drawn, as linked crescents whose lees face down the recorded wind "
+                 f"({e['ridgeField']['obliqueDeg']} degrees oblique to the measured ridges' normal), their forms after his frames: rounded backs "
+                 "with swells and hollows, rounded brinks over broad lee aprons (steepest " f"{e['ridgeField']['leeDeg'][0]:.0f} to "
+                 f"{e['ridgeField']['leeDeg'][1]:.0f} degrees); the bigger dune of the Copernicus 30 m model where it stands, 15 m, at repose on "
+                 "its upper slip face only; low domes round the judging vantage. The hamada, flat; the valley of his Atlas frame with "
                  f"{e['terraces']} terraces and a stream down to a cove and its beach; the east hills, an apron to the cape's shoulder cut by a "
                  "graded drainage, crossed by rock ribs; the measured ground faded in under them over the last 100 m or so.")
     else:
