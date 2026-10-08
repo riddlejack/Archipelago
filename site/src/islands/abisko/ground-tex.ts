@@ -161,6 +161,45 @@ export function snowTile(look: 'a' | 'b', n = 768, seed = 7): Relief {
 }
 
 /**
+ * The near snow's relief, a tile (it wraps): what a standing eye sees within a few paces and no orbit resolves.
+ * Lumps with no grain to them: bent so no two lie alike, a third longer down the wind (u) than across and no
+ * more. Plates and scoured hollows are cut from it where it is drawn, at whatever size it is seen.
+ * 'a' a wind crust: lumps at every size from a forearm to a finger, and a tooth.
+ * 'b' powder: round pillows, no crease and nothing fine.
+ * A: a second, slower lump field, unrelated: which lumps are crusted, where the sparkle gathers.
+ */
+export function crustTile(look: 'a' | 'b', n = 768, seed = 53): Relief {
+  const h = new Float32Array(n * n);
+  const e = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) {
+    const v = j / n;
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      const o = j * n + i;
+      const wx = noise(u * 3, v * 3, seed + 1, 3, 3) + 0.5 * noise(u * 7, v * 7, seed + 2, 7, 7);
+      const wy = noise(u * 3, v * 3, seed + 3, 3, 3) + 0.5 * noise(u * 7, v * 7, seed + 4, 7, 7);
+      const uu = u + 0.045 * wx;
+      const vv = v + 0.045 * wy;
+      if (look === 'a') {
+        const l1 = noise(uu * 5, vv * 7, seed + 5, 5, 7);
+        const l2 = noise(uu * 11, vv * 15, seed + 6, 11, 15);
+        const l3 = noise(uu * 25, vv * 31, seed + 7, 25, 31);
+        const l4 = noise(u * 61, v * 67, seed + 8, 61, 67);
+        const g = noise(u * 149, v * 157, seed + 9, 149, 157);
+        h[o] = 0.55 * l1 + 0.32 * l2 + 0.13 * l3 + 0.035 * l4 + 0.012 * g;
+      } else {
+        const l1 = noise(uu * 6, vv * 6, seed + 5, 6, 6);
+        const l2 = noise(uu * 13, vv * 13, seed + 6, 13, 13);
+        const l3 = noise(uu * 29, vv * 29, seed + 7, 29, 29);
+        h[o] = 0.6 * l1 + 0.3 * l2 + 0.08 * l3;
+      }
+      e[o] = 0.5 + 0.6 * (0.6 * noise(uu * 4 + 0.5, vv * 5 + 0.5, seed + 10, 4, 5) + 0.4 * noise(uu * 9, vv * 11, seed + 11, 9, 11));
+    }
+  }
+  return pack(n, h, e, true);
+}
+
+/**
  * The island-wide wind forms, one field over the whole slab (it does not repeat). Axes are the slab's x and z.
  * 'a': the field the sastrugi's scarps are cut from, long down the wind (windDeg, the angle of +x toward +z).
  * 'b': pillows.

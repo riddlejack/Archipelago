@@ -68,6 +68,21 @@ const FORM_SIN = Math.sin((24 * Math.PI) / 180);
 const FORM_COS = Math.cos((24 * Math.PI) / 180);
 const FORM_BEARING = vec2(-0.6, -0.8);
 
+// The aurora in the ice. It is a band of light across half the sky, not a lamp, so what the black ice returns of
+// it is a wide sheen in its own green that rises gently toward the mirror direction, with a small soft core.
+// Both are given as they should show under the reference key (sRGB), carried back through the tone mapping,
+// and the key's level is held at SHEEN_KEY_MAX, so no minute's key can take the ice to white.
+const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+const SHEEN_WIDE = beforeTone([26, 94, 80].map(lin));
+const SHEEN_PEAK = beforeTone([70, 162, 136].map(lin));
+const SHEEN_HUE = hueOf(SHEEN_PEAK);
+const SHEEN_WIDE_LUM = lumOf(SHEEN_WIDE);
+const SHEEN_CORE_LUM = lumOf(SHEEN_PEAK) - lumOf(SHEEN_WIDE);
+const SHEEN_KEY_MAX = 1.2;
+/** the two lobes' tightness: the wide one spans the lake from the orbit, the core a few metres of it */
+const SHEEN_WIDE_POWER = 130;
+const SHEEN_CORE_POWER = 2400;
+
 /** What the top's surface function hands the light: all world space, all already in variables. */
 export interface TopSurface {
   /** snow: its normal, its albedo about 1 (cavities and hollows under; crests and crust plates over), its cover 0..1 */
@@ -98,8 +113,9 @@ export interface SnowLook {
   /** how far the key wraps past the terminator, and the falloff's power (above 1 a firmer terminator) */
   wrap: number;
   power: number;
-  /** the shade's hue at unit luminance */
+  /** the shade's hue at unit luminance, and the levels (open snow 1) between which it gives way to the open snow's */
   shade: N;
+  shadeAt: [number, number];
   /** a crust's sheen toward the light: strength and tightness */
   sheen: number;
   sheenPower: number;
@@ -110,9 +126,10 @@ export interface SnowLook {
 
 export const LOOKS: Record<'a' | 'b', SnowLook> = {
   // wind-packed: a firm terminator, the photograph's green shade, a sheen on the crust, few hard glints
-  a: { soft: 0.56, model: 2.6, wrap: 0.12, power: 1.3, shade: SHADE, sheen: 0.6, sheenPower: 22, glint: 5.5, glintCos: 0.9978 },
-  // powder: the light wraps well round, the shade goes blue, no sheen, many small glints
-  b: { soft: 0.68, model: 1.7, wrap: 0.7, power: 0.85, shade: vec3(0.4, 1.02, 1.26), sheen: 0.0, sheenPower: 8, glint: 1.5, glintCos: 0.9915 },
+  a: { soft: 0.56, model: 2.6, wrap: 0.12, power: 1.3, shade: SHADE, shadeAt: [0.55, 0.9], sheen: 0.6, sheenPower: 22, glint: 5.5, glintCos: 0.9978 },
+  // powder: the light wraps well round, the shade goes blue and reaches up every flank turned from the light, no
+  // sheen, many small glints
+  b: { soft: 0.68, model: 1.7, wrap: 0.7, power: 0.85, shade: hueOf([0.38, 0.98, 1.45]), shadeAt: [0.74, 1.0], sheen: 0.0, sheenPower: 8, glint: 1.5, glintCos: 0.9915 },
 };
 
 export class TopLight extends THREE.LightingModel {
@@ -152,7 +169,7 @@ export class TopLight extends THREE.LightingModel {
     const rel = level.div(max(E0, 1e-3)).mul(1 / (1 - STAR_SHARE));
     // (broken crust and the scoured patch at the trunk are the photograph's brightest snow, bluer-white, where
     // the key reaches them; in the pine's shade they keep the shade's hue)
-    const tint = mix(mix(look.shade, SNOW, smoothstep(0.55, 0.9, rel)), BRIGHT, max(smoothstep(1.3, 2.1, rel), smoothstep(1.3, 1.75, s.albedo).mul(smoothstep(0.75, 1.05, rel)).mul(0.8)));
+    const tint = mix(mix(look.shade, SNOW, smoothstep(look.shadeAt[0], look.shadeAt[1], rel)), BRIGHT, max(smoothstep(1.3, 2.1, rel), smoothstep(1.3, 1.75, s.albedo).mul(smoothstep(0.75, 1.05, rel)).mul(0.8)));
     const snowHue = mix(keyHue, tint, KEEP).toVar();
     const snow = snowHue.mul(s.albedo).mul(level.mul(SNOW_LUM));
     const dark = snowHue.mul(s.darkColour).mul(level.mul(SNOW_LUM));
@@ -170,14 +187,14 @@ export class TopLight extends THREE.LightingModel {
     const sheen = pow(clamp(dot(s.nSnow, H), 0, 1), look.sheenPower).mul(s.crust).mul(look.sheen * 0.16);
     const facing = clamp(raw.mul(3).add(0.5), 0, 1);
     const snowSpec = BRIGHT.mul(gA.add(gB).mul(look.glint)).add(mix(SNOW, BRIGHT, 0.4).mul(sheen)).mul(E).mul(facing).mul(s.dark.oneMinus());
-    // ice: a tight highlight from the key, and a broad one for the curtain's length
-    const nh = clamp(dot(s.nIce, H), 0, 1);
-    const a2 = 0.02 * 0.02;
-    const den = nh.mul(nh).mul(a2 - 1).add(1);
-    const tight = float(a2 / Math.PI).div(den.mul(den)).mul(0.25);
+    // ice: the curtain's sheen (see SHEEN_WIDE). No lamp's highlight: the widest thing in the sky has no point
+    // to reflect. The surface's dimples only trouble it a little (half their tilt), so the core is a soft
+    // patch and not a scatter of sparks; toward a glancing eye the ice returns more, up to three times.
+    const nh = clamp(dot(normalize(mix(vec3(0, 1, 0), s.nIce, 0.5)), H), 0, 1);
     const fres = pow(clamp(float(1).sub(dot(s.view, H)), 0, 1), 5).mul(0.98).add(0.02);
-    const broad = pow(nh, 60).mul(1.6);
-    const iceSpec = lightColor.mul(1 / KEY_REF).mul(tight.add(broad).mul(fres).mul(nl));
+    const lobes = pow(nh, SHEEN_WIDE_POWER).mul(SHEEN_WIDE_LUM).add(pow(nh, SHEEN_CORE_POWER).mul(SHEEN_CORE_LUM));
+    const sheenHue = mix(SHEEN_HUE, lightColor.div(max(luminance(lightColor), 1e-4)), 0.3);
+    const iceSpec = sheenHue.mul(lobes.mul(clamp(E, 0, SHEEN_KEY_MAX)).mul(clamp(fres.mul(1 / 0.02), 1, 3)).mul(nl));
     reflectedLight.directSpecular.addAssign(mix(iceSpec, snowSpec, s.cover));
   }
 
