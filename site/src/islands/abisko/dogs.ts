@@ -13,6 +13,7 @@
 // stepped clock shows the same crossing. While no crossing is under way the whole object is hidden and costs
 // nothing.
 import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   abs, attribute, cameraViewMatrix, clamp, dot, float, fract, fwidth, length, max, mix, mx_noise_float, normalize, normalWorld, normalView,
   positionGeometry, positionViewDirection, positionWorld, pow, select, sign, smoothstep, texture, uniform, vec2, vec3,
@@ -54,6 +55,8 @@ const SCREEN_RIGHT: [number, number] = [0.88, -0.474];
 /** The default orbit's line of sight along the ground, and how far its elevation flattens a length lying along it. */
 const SCREEN_DEEP: [number, number] = [0.474, 0.88];
 const FLATTEN = 0.29;
+/** the MakeHuman musher and Jack (pipeline/abisko_figures.py) */
+const FIGURES_URL = '/_islands/abisko/figures.bin';
 /** A curve is no tighter than this, metres: a sled at a gallop on ice. */
 const TIGHTEST = 30;
 /** The line keeps this far from the cut edges it is not crossing, metres. */
@@ -354,6 +357,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
 
   // ---- the sled, the musher and Jack: one rigid body; only the musher's knees give ----
   const uGive = uniform(0);
+  let figureTriangles = 0;
   const sm = sledMesh();
   const sledGeo = new THREE.BufferGeometry();
   {
@@ -415,6 +419,61 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   sled.castShadow = true;
   sled.matrixAutoUpdate = false;
   object.add(sled);
+
+  // The musher and Jack as proportioned people in winter clothes: MakeHuman bodies posed and dressed in
+  // pipeline/abisko_figures.py (a binary glTF, COLOR_0 the albedo and the kind). They ride the sled as a child
+  // of it and take its material; until they arrive (or if they cannot), the drawn figures stand in.
+  new GLTFLoader().load(FIGURES_URL, (gltf) => {
+    const parts: { geo: THREE.BufferGeometry; giving: boolean }[] = [];
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) parts.push({ geo: m.geometry as THREE.BufferGeometry, giving: /musher/.test(m.name) || /musher/.test(m.parent?.name ?? '') });
+    });
+    let n = 0, ni = 0;
+    for (const p of parts) { n += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
+    const v = new Float32Array(n * 16);
+    const index = new Uint32Array(ni);
+    let base = 0, k = 0;
+    for (const p of parts) {
+      const P = p.geo.attributes.position, Nn = p.geo.attributes.normal, C = p.geo.attributes.color;
+      for (let i = 0; i < P.count; i++) {
+        const o = (base + i) * 16, y = P.getY(i);
+        v[o] = P.getX(i); v[o + 1] = y; v[o + 2] = P.getZ(i);
+        v[o + 3] = Nn.getX(i); v[o + 4] = Nn.getY(i); v[o + 5] = Nn.getZ(i);
+        v[o + 6] = C.getX(i); v[o + 7] = C.getY(i); v[o + 8] = C.getZ(i);
+        if (p.giving) {
+          // as dogs-sled.ts gives the drawn musher: hips and above sink as the knees go forward
+          const t = Math.min(1, Math.max(0, (y - 0.06) / 0.84));
+          v[o + 9] = t * t * (3 - 2 * t);
+          v[o + 10] = Math.exp(-(((y - 0.5) / 0.24) ** 2));
+        }
+        v[o + 11] = 1;
+        v[o + 13] = 1;
+        v[o + 15] = Math.round(C.getW(i) * 8);
+      }
+      if (p.geo.index) for (let i = 0; i < p.geo.index.count; i++) index[k++] = base + p.geo.index.getX(i);
+      else for (let i = 0; i < P.count; i++) index[k++] = base + i;
+      base += P.count;
+    }
+    const geo = new THREE.BufferGeometry();
+    const vb = new THREE.InterleavedBuffer(v, 16);
+    geo.setAttribute('position', new THREE.InterleavedBufferAttribute(vb, 3, 0));
+    geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(vb, 3, 3));
+    geo.setAttribute('aTint', new THREE.InterleavedBufferAttribute(vb, 3, 6));
+    geo.setAttribute('aGive', new THREE.InterleavedBufferAttribute(vb, 2, 9));
+    geo.setAttribute('aShade', new THREE.InterleavedBufferAttribute(vb, 1, 11));
+    geo.setAttribute('aAxis', new THREE.InterleavedBufferAttribute(vb, 3, 12));
+    geo.setAttribute('aKind', new THREE.InterleavedBufferAttribute(vb, 1, 15));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+    const people = new THREE.Mesh(geo, sledMat);
+    people.name = 'abisko-team-people';
+    people.frustumCulled = false;
+    people.castShadow = true;
+    sled.add(people);
+    sledGeo.setDrawRange(0, sm.people);
+    figureTriangles = ni / 3;
+    for (const p of parts) p.geo.dispose();
+  }, undefined, () => { /* the drawn figures stay */ });
 
   // ---- the gangline: straight lengths from the bridle to the leaders ----
   const ROPES = PAIRS + 1;
@@ -587,7 +646,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       seconds: crossS,
       ends: [where(0), where(line.length)],
       triangles: dm.triangles * COUNT + sm.triangles + ROPES * 12,
-      parts: { dog: dm.triangles, sled: sm.triangles, wake: wake.triangles, lamp: lamp.triangles },
+      parts: { dog: dm.triangles, sled: sm.triangles, get people() { return figureTriangles; }, wake: wake.triangles, lamp: lamp.triangles },
       at: where,
       lead: (e: number) => GAIT.speed * e - NOSE,
       /** hold the crossing e seconds in (null lets it run on); draw a frame afterwards (setView does) */

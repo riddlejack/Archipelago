@@ -29,6 +29,8 @@ export interface SledMesh {
   kind: Float32Array;
   index: Uint16Array;
   triangles: number;
+  /** where the drawn figures' triangles begin in the index (×3): the MakeHuman figures (figures.bin) replace them */
+  people: number;
 }
 
 // the musher's head, and the way he looks (a little down, at his dogs)
@@ -44,8 +46,12 @@ export const SLED = {
   bow: 1.2,
   /** the bridle's ring under the bow */
   bridle: [1.12, 0.2] as [number, number],
-  /** the headlamp at the brow of the musher's hood */
-  lamp: [HEAD[0] + Math.cos(LOOK) * 0.172 - Math.sin(LOOK) * 0.118, HEAD[1] + Math.sin(LOOK) * 0.172 + Math.cos(LOOK) * 0.118, 0] as V3,
+  /** the headlamp at the brow of the musher's hood (the MakeHuman musher's, pipeline/abisko_figures.py) */
+  lamp: [-0.797, 1.712, 0] as V3,
+  /** the way his head looks, radians up from level */
+  look: LOOK,
+  /** Jack's eye at the viewfinder (the MakeHuman figure's right eye) */
+  eye: [0.182, 1.4435, 0.032] as V3,
 };
 
 /** what a vertex is made of, for the material (dogs.ts): its grain, its sheen, its roughness */
@@ -304,6 +310,25 @@ export function sledMesh(): SledMesh {
   grain = [0, 1, 0];
   kind = KIND.cloth;
 
+  // Jack's camera at his right eye, as the MakeHuman figure holds it: a mid-size DSLR body with its prism and
+  // grip, the eyecup, and a standard zoom with its ribbed ring, its hood and the dark glass in it
+  {
+    const [ex, ey, ez] = SLED.eye;
+    const CAM: RGB = [0.022, 0.022, 0.025];
+    const ly = ey - 0.042;
+    sweep(line([ex + 0.022, ey - 0.036, ez], [ex + 0.096, ey - 0.036, ez]), 0.135, 0.098, CAM, KIND.plastic, [0, 1, 0], { sq: 5 });
+    sweep(line([ex + 0.03, ey - 0.046, ez + 0.058], [ex + 0.118, ey - 0.046, ez + 0.058]), 0.042, 0.09, BLACK, KIND.rubber, [0, 1, 0], { sq: 3 });
+    sweep(line([ex + 0.034, ey + 0.016, ez], [ex + 0.084, ey + 0.012, ez]), 0.062, 0.042, CAM, KIND.plastic, [0, 1, 0], { sq: 4 });
+    sweep(line([ex + 0.004, ey, ez], [ex + 0.024, ey, ez]), 0.036, 0.03, BLACK, KIND.rubber, [0, 1, 0], { sq: 3 });
+    sweep(line([ex + 0.094, ly, ez], [ex + 0.104, ly, ez]), 0.066, 0.066, STEEL, KIND.metal, [0, 1, 0], { sq: 2, sides: 16 });
+    sweep(line([ex + 0.104, ly, ez], [ex + 0.19, ly, ez], 8), 0.072, 0.072, (_p, t) => (t > 0.3 && t < 0.75 && Math.floor(t * 40) % 2 ? BLACK : CAM), KIND.rubber, [0, 1, 0], { sq: 2, sides: 16 });
+    sweep(line([ex + 0.19, ly, ez], [ex + 0.236, ly, ez], 3), 0.084, 0.084, CAM, KIND.plastic, [0, 1, 0], { sq: 2, sides: 16, size: (t) => 1 + 0.12 * t, ends: false });
+    sweep(line([ex + 0.2, ly, ez], [ex + 0.203, ly, ez]), 0.07, 0.07, LENS, KIND.lens, [0, 1, 0], { sq: 2, sides: 16 });
+  }
+  grain = [0, 1, 0];
+  kind = KIND.cloth;
+  const people = idx.length;
+
   // ---- people ----
   interface Person {
     /** per side (-1 left, 1 right): ankle, knee, hip; the way the foot points */
@@ -419,7 +444,7 @@ export function sledMesh(): SledMesh {
   });
   // his headlamp: a small housing on a band at the hood's brow
   {
-    const [lx, ly] = SLED.lamp;
+    const lx = HEAD[0] + Math.cos(LOOK) * 0.172 - Math.sin(LOOK) * 0.118, ly = HEAD[1] + Math.sin(LOOK) * 0.172 + Math.cos(LOOK) * 0.118;
     const c = Math.cos(LOOK), s = Math.sin(LOOK);
     beam([lx - c * 0.05, ly - s * 0.05, 0], [lx - c * 0.004, ly - s * 0.004, 0], 0.062, 0.046, LAMP_BODY);
   }
@@ -465,6 +490,6 @@ export function sledMesh(): SledMesh {
   }
   return {
     position, normal, color: new Float32Array(col), give: new Float32Array(give), shade: new Float32Array(shade),
-    axis: new Float32Array(axes), kind: new Float32Array(kinds), index: new Uint16Array(idx), triangles: idx.length / 3,
+    axis: new Float32Array(axes), kind: new Float32Array(kinds), index: new Uint16Array(idx), triangles: idx.length / 3, people,
   };
 }
