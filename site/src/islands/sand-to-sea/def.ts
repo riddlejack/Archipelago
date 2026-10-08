@@ -22,7 +22,7 @@ import { bearingToWorld } from '../sun';
 import type { IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
 import { type Layout, createGroundMaterial, orientation, slabToWorld, worldToSlab } from './ground';
-import { type Arrival, createArrival } from './arrival';
+import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
 import { type CapeSheets, loadCapeSheets } from './cape-ground';
 import { createCapeTrees } from './cape-trees';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
@@ -131,6 +131,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     layout, meta, upBearing: up, toWorld, ctx: null, uniforms: null, worm: null, arrival: null,
     vantage: new THREE.Vector3(), lamp: new THREE.Vector3(), vantageWalk: null,
   };
+  /** the door: the engine's descent to his hill as night falls (arrival.ts) */
+  const door = sandToSeaDescent(q);
   let sandUniforms: any = null;
   let noiseTile: THREE.Texture | null = null;
   /** the measured cape's ground from the orthophoto and the canopy, where the bake has written it */
@@ -205,6 +207,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       colliders: lighthouseColliders(),
     },
     slab: { baseDepth: 85 },
+    descent: door.spec,
 
     ground: async (ctx) => {
       const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
@@ -330,12 +333,28 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
 
       // STAND-IN: the sea as a flat sheet, clear over the shallows and blue with depth, until the engine's water
       // (matt on purpose: a flat sheet with a mirror's gloss throws one blown glare at the low sun)
-      const sea = new THREE.MeshPhysicalNodeMaterial({ transparent: true, roughness: 0.55, metalness: 0, specularIntensity: 0.25 });
+      const sea = new THREE.MeshPhysicalNodeMaterial({ transparent: true, roughness: 0.55, metalness: 0 });
       const bed = texture(htex, vec2(positionWorld.x, positionWorld.z).sub(vec2(...min)).div(vec2(...size))).r;
       const depth = bed.negate();
       const murk = float(1).sub(depth.mul(-0.11).exp()); // Beer-Lambert, by eye
-      sea.colorNode = mix(vec3(0.07, 0.42, 0.44), vec3(0.008, 0.07, 0.19), smoothstep(0.0, 1.0, murk));
-      sea.opacityNode = smoothstep(0.0, 0.35, depth).mul(mix(float(0.55), float(0.97), murk));
+      // Through the descent it goes over to what stands behind it outside the slab (the sky dome along the same ray,
+      // or with none the void), so the slab's square edge never shows when the dusk's sea comes in round it
+      // (descent-seam.ts, `standInSea`).
+      const toBackdrop = uniform(0);
+      sea.colorNode = mix(mix(vec3(0.07, 0.42, 0.44), vec3(0.008, 0.07, 0.19), smoothstep(0.0, 1.0, murk)), vec3(0, 0, 0), toBackdrop);
+      // (behind it: the dome along the same ray; with no dome, the engine's void at the same pixel of the window, which
+      // is made after `build`, so it is taken on the first frame)
+      if (ctx.def.sky) sea.emissiveNode = ctx.sky.at(positionWorld.sub(cameraPosition).normalize()).mul(toBackdrop);
+      else {
+        const off = ctx.onFrame(() => {
+          off();
+          if (!ctx.scene.backgroundNode) return;
+          sea.emissiveNode = (ctx.scene.backgroundNode as any).mul(toBackdrop);
+          sea.needsUpdate = true;
+        });
+      }
+      sea.specularIntensityNode = float(0.25).mul(toBackdrop.oneMinus());
+      sea.opacityNode = mix(smoothstep(0.0, 0.35, depth).mul(mix(float(0.55), float(0.97), murk)), float(1), toBackdrop);
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(hf.width, hf.depth).rotateX(-Math.PI / 2), sea);
       sheet.name = 'sea (stand-in)';
       sheet.renderOrder = ctx.order.water;
@@ -371,17 +390,17 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         });
       }
 
-      // the seam, behind its switch: the camera down to the hill as night falls, the dark, his photograph (arrival.ts)
-      if (q.has('arrive') || q.has('arriveAt')) {
-        places.arrival = createArrival({
-          ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
-          sand: sandUniforms, plumes: plumes.plumeUniforms,
-          roads: (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
-            const [wx, wz] = toWorld(xs, zs);
-            return [wx, y, wz] as [number, number, number];
-          })),
-        });
-      }
+      // the door: the camera down to the hill as night falls, the dark (arrival.ts); the old lab switch plays the same
+      const seam = {
+        ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
+        sand: sandUniforms, plumes: plumes.plumeUniforms, standInSea: { toBackdrop },
+        roads: (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
+          const [wx, wz] = toWorld(xs, zs);
+          return [wx, y, wz] as [number, number, number];
+        })),
+      };
+      door.attach(seam);
+      if (q.has('arrive') || q.has('arriveAt')) places.arrival = createArrival(seam);
 
       // the clock: `?t=` holds it (a capture wants the same frame twice)
       const held = q.has('t') ? Number(q.get('t')) : null;

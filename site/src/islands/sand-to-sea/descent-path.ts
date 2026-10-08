@@ -5,7 +5,8 @@
 // camera comes in. The flight is written about his vantage V: the camera's distance from V across the ground
 // shrinks with the eased progress, the bearing it stands at swings round to the line it comes in on (done by 88%
 // of the way), and its height eases from the orbit's onto that line. The line is chosen from the ground, once per
-// mount: it comes in from behind him at a glide (12 to 26 degrees), as near straight behind as the knoll allows
+// mount: it comes in from behind him at a glide (12 to 33 degrees), as near straight behind as the knoll allows,
+// with a metre to spare over its margin where a line has it
 // (the knoll's top stands 40 m over his eye 100 m behind him, so straight behind wants a dive; a little to the
 // side, where the cape falls to the sea, the glide is gentle). A terrain lift, smoothed along the path, is the net
 // under it. The orbit's own speed when Enter is pressed is carried in and dies away in a third of a second
@@ -107,6 +108,9 @@ export interface DescentPath {
   end: () => Pose;
   /** For the checks: the line chosen, and the path's least clearance over the ground and the lighthouse. */
   probe: () => Record<string, unknown>;
+  /** For the checks: every line the search weighs, its metres to spare (negative: the ground or the lamp's sight
+   *  fails), by glide and bearing from straight behind him. */
+  lines: () => Record<string, Record<string, number>>;
 }
 
 export function createDescentPath(o: {
@@ -141,15 +145,19 @@ export function createDescentPath(o: {
     }
     return least;
   };
+  // (a line that clears its margin by under SPARE metres counts as if it were 12 degrees steeper. On `t` the spare is
+  // bound by the slope just behind his eye, not by the knoll: from a 12 degree glide to a 33 degree dive it grows only
+  // from 0.2 to 1.9 m at 50 degrees round (lines(), October 8); the first choice had 0.2 m)
+  const SPARE = 1;
   let chosen = { bearing: 0, glide: 26 * RAD, clear: -Infinity, b: back.clone() };
   {
     let best = Infinity;
-    for (const g of [12, 14, 16, 18, 21, 24, 27]) {
-      for (const a of [0, 10, -10, 20, -20, 30, -30, 40, -40, 50, -50, 60, -60]) {
+    for (const g of [12, 14, 16, 18, 21, 24, 27, 30, 33]) {
+      for (let a = -70; a <= 70; a += 5) {
         const b = turn(back, a * RAD);
         const c = lineClear(b, g * RAD);
         if (c < 0) continue;
-        const cost = g * 2 + Math.abs(a);
+        const cost = g * 2 + Math.abs(a) + (c < SPARE ? 24 : 0);
         if (cost < best) { best = cost; chosen = { bearing: a, glide: g * RAD, clear: c, b }; }
       }
     }
@@ -265,6 +273,14 @@ export function createDescentPath(o: {
     end: () => {
       const e = endPose();
       return { position: [V.x, V.y, V.z], target: [e.aim.x, e.aim.y, e.aim.z], fov: e.fov, roll: 0 };
+    },
+    lines: () => {
+      const out: Record<string, Record<string, number>> = {};
+      for (const g of [12, 14, 16, 18, 21, 24, 27, 30, 33]) {
+        out[g] = {};
+        for (let a = -70; a <= 70; a += 10) out[g][a] = Math.round(lineClear(turn(back, a * RAD), g * RAD) * 10) / 10;
+      }
+      return out;
     },
     probe: () => ({
       line: { bearingFromBehindDeg: chosen.bearing, glideDeg: chosen.glide / RAD, clearM: Math.round(chosen.clear * 10) / 10 },

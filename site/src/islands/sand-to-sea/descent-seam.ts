@@ -14,6 +14,16 @@
 //               0.9, as the camera comes to rest on the hill.
 //   the trails  the long exposure's light trails run up and down the hairpins (0.5 to 0.86): a warm white lane
 //               one way, a red lane the other, each drawn by a moving head that leaves the lane lit behind it.
+//               As in his frame, each lane is several cars' streaks side by side (a white core in an amber
+//               glow), and the headlights wash the road and the rock beside it amber (a pool of light draped on
+//               the ground along the road), so the trails sit on the hairpins and do not float.
+//   the sea     the island's own sea (the stand-in sheet, def.ts) goes over to what stands behind it outside the
+//               slab (0.03 to 0.2), so the slab's square edge never shows against the dusk's sea, which then
+//               comes in over both (0.12 to 0.36).
+//   the shade   after the sun the sky's own light is brightest over where it went: the fill is a hemisphere
+//               tipped toward the afterglow, so faces turned west take its light and faces turned away the
+//               darker east, and the ground's relief reads in the blue hour (his frame's land is grey rock with
+//               dark maquis, not a flat dark).
 //   the dark    from 0.84 the dark of the night closes over everything but the lamp's flare, which is the last
 //               light and goes at 0.985; at 1 the whole window is COVER exactly (the engine lays the same
 //               colour over the canvas there, and the room opens under it).
@@ -23,7 +33,7 @@
 // colour the darks of his frame and the rail do not move as it clears, and what comes up out of the dark is his
 // sky, his lamp and his trails.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, exp, mix, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, exp, float, fract, mix, positionWorld, sin, smoothstep, uniform, vec3 } from 'three/tsl';
 import { beforeToneMapping } from '../renderer';
 import type { IslandContext, TslNode } from '../types';
 import { createBeam } from './lighthouse';
@@ -37,10 +47,14 @@ export const COVER_HEX = '#0a1225';
  *  window (from 1 km out) and the dark a second to close as the camera comes to rest; the engine's 3.5 s would put
  *  the sun down in under two seconds and the camera through the swing at over a kilometre a second. */
 export const SECONDS = 6.5;
+/** The sky's light in the blue hour (the fill's intensity once the sun is gone; `?duskFill=` for looking). */
+const DUSK_FILL = Number(new URLSearchParams(location.search).get('duskFill') ?? 0.7);
 
 export const MARKS = {
   lightEnd: 0.86, // the sun is at the record's dusk (it crosses the horizon near 0.6)
-  dome: [0.04, 0.42], // the dusk sky and sea come in round the island
+  dome: [0.04, 0.42], // the dusk sky comes in round the island
+  sea: [0.12, 0.36], // the dusk sea comes in round the island, over the island's own
+  seaOut: [0.03, 0.2], // the island's own sea goes over to what stands behind it outside the slab
   lamp: [0.44, 0.58], // the lamp comes on
   trails: [0.5, 0.86], // the trails' heads run the road
   dark: [0.84, 1.0], // the night's dark closes over everything but the lamp's flare
@@ -87,6 +101,8 @@ export interface SeamOptions {
   plumes: any;
   /** the road's centrelines in world metres, [x, y, z] (the long exposure's trails); may be empty */
   roads?: [number, number, number][][];
+  /** the island's own sea (def.ts): its hand-over to what stands behind it outside the slab, 0 to 1 */
+  standInSea?: { toBackdrop: { value: number } };
 }
 
 export interface Seam {
@@ -162,67 +178,124 @@ export function createSeam(o: SeamOptions): Seam {
   beam.visible = false;
   ctx.world.add(beam);
 
-  // ---- the long exposure's trails on the road: one lane warm white, the other red, each run by a head
+  // ---- the long exposure's trails on the road: one lane warm white, the other red, each run by a head; and the light
+  // the headlamps throw on the road and the rock beside it
   const trailGlow = uniform(0);
   const head = uniform(0); // 0..1 of each line, from its start for the white lane and from its end for the red
-  let trailMesh: THREE.Mesh | null = null;
+  const trailMeshes: THREE.Mesh[] = [];
   if (o.roads?.length) {
-    const pos: number[] = [], lane: number[] = [], run: number[] = [], idx: number[] = [];
-    for (const line of o.roads) {
-      if (line.length < 2) continue;
-      const base = pos.length / 3;
-      const cum = [0];
-      for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][2] - line[i - 1][2]));
-      const total = cum[cum.length - 1] || 1;
-      for (let i = 0; i < line.length; i++) {
-        const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
-        const dx = b[0] - a[0], dz = b[2] - a[2], n = Math.hypot(dx, dz) || 1;
-        const px = -dz / n, pz = dx / n;
-        // four vertices across: two lanes, each 1.1 m wide, 0.5 m either side of the centreline
-        for (const [off, l] of [[-1.6, 0], [-0.5, 0], [0.5, 1], [1.6, 1]] as [number, number][]) {
-          pos.push(line[i][0] + px * off, line[i][1] + 0.7, line[i][2] + pz * off);
-          lane.push(l, off < -1 || off > 1 ? 1 : -1);
-          run.push(cum[i] / total, total);
-        }
-        if (i < line.length - 1) {
-          const k = base + i * 4;
-          idx.push(k, k + 4, k + 1, k + 1, k + 4, k + 5, k + 2, k + 6, k + 3, k + 3, k + 6, k + 7);
+    // each line resampled at 2 m (the draped light follows the ground between the survey's points)
+    const lines = o.roads.filter((l) => l.length >= 2).map((line) => {
+      const out: [number, number, number][] = [line[0]];
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1], b = line[i];
+        const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 2));
+        for (let k = 1; k <= n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, a[2] + ((b[2] - a[2]) * k) / n]);
+      }
+      return out;
+    });
+    /** a ribbon along every line: `across` offsets (m) from the centreline, each vertex given (offset, lane), its
+     *  run along the line (0..1, metres in all) and its height from `y` */
+    const ribbon = (across: [number, number][], y: (p: [number, number, number], x: number, z: number) => number) => {
+      const pos: number[] = [], lane: number[] = [], run: number[] = [], idx: number[] = [];
+      const k = across.length;
+      for (const line of lines) {
+        const base = pos.length / 3;
+        const cum = [0];
+        for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][2] - line[i - 1][2]));
+        const total = cum[cum.length - 1] || 1;
+        for (let i = 0; i < line.length; i++) {
+          const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+          const dx = b[0] - a[0], dz = b[2] - a[2], n = Math.hypot(dx, dz) || 1;
+          const px = -dz / n, pz = dx / n;
+          for (const [off, l] of across) {
+            const x = line[i][0] + px * off, z = line[i][2] + pz * off;
+            pos.push(x, y(line[i], x, z), z);
+            lane.push(off, l);
+            run.push(cum[i] / total, total);
+          }
+          if (i < line.length - 1) {
+            const v = base + i * k;
+            for (let j = 0; j < k - 1; j++) idx.push(v + j, v + k + j, v + j + 1, v + j + 1, v + k + j, v + k + j + 1);
+          }
         }
       }
-    }
-    if (idx.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('lane', new THREE.Float32BufferAttribute(lane, 2));
       g.setAttribute('run', new THREE.Float32BufferAttribute(run, 2));
       g.setIndex(idx);
-      const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-      const which: TslNode = attribute('lane', 'vec2');
-      const along: TslNode = attribute('run', 'vec2');
-      // the white lane runs from the line's start, the red from its end
-      const u: TslNode = mix(along.x, along.x.oneMinus(), which.x);
-      // lit behind the head (a 25 m soft edge), and the head itself brighter, as a car's lamps are
-      const soft: TslNode = along.y.reciprocal().mul(25);
-      const lit = smoothstep(head.sub(soft), head.add(soft), u).oneMinus();
-      const off: TslNode = u.sub(head).div(soft.mul(1.4));
-      const tip = exp(off.mul(off).negate()).mul(1.6);
-      m.colorNode = mix(vec3(1.0, 0.8, 0.46), vec3(0.9, 0.12, 0.04), which.x)
-        .mul(smoothstep(1.0, 0.15, which.y.abs()))
-        .mul(lit.add(tip))
-        .mul(trailGlow);
-      const trails = new THREE.Mesh(g, m);
-      trails.name = 'descent trails';
-      trails.renderOrder = ctx.order.afterWater;
-      trails.visible = false;
-      ctx.world.add(trails);
-      trailMesh = trails;
+      return g;
+    };
+    const which: TslNode = attribute('lane', 'vec2'); // x: metres across from the centreline, y: the lane (0 white, 1 red)
+    const along: TslNode = attribute('run', 'vec2');
+    // the white lane runs from the line's start, the red from its end
+    const u: TslNode = mix(along.x, along.x.oneMinus(), which.y);
+    // lit behind the head (a 25 m soft edge), and the head itself brighter, as a car's lamps are
+    const soft: TslNode = along.y.reciprocal().mul(25);
+    const lit: TslNode = smoothstep(head.sub(soft), head.add(soft), u).oneMinus();
+    const off: TslNode = u.sub(head).div(soft.mul(1.4));
+    const tip: TslNode = exp(off.mul(off).negate()).mul(1.6);
+    const metres: TslNode = u.mul(along.y);
+    /** a car's streak `at` metres from the centreline, 0.18 m wide, its brightness changing along the road (each
+     *  car's lamps came and went over the exposure) */
+    const streak = (at: number, seed: number, w = 0.18): TslNode => {
+      const d: TslNode = which.x.abs().sub(at).div(w);
+      const along1: TslNode = fract(sin(metres.mul(0.021).add(seed).floor().mul(12.9898).add(seed * 7.1)).mul(43758.5453));
+      return exp(d.mul(d).negate()).mul(float(0.55).add(along1.mul(0.45)));
+    };
+    const lanes = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    // lanes from 0.25 to 2.2 m either side of the centreline: three streaks each, in a soft amber glow
+    const core: TslNode = streak(0.75, 1.3).add(streak(1.15, 4.7, 0.14).mul(0.8)).add(streak(1.6, 9.2, 0.2).mul(0.6));
+    const glowX: TslNode = which.x.abs().sub(1.15).div(0.9);
+    const halo: TslNode = exp(glowX.mul(glowX).negate());
+    const white: TslNode = vec3(1.0, 0.88, 0.66).mul(core).add(vec3(1.0, 0.46, 0.14).mul(halo).mul(0.35));
+    const red: TslNode = vec3(0.95, 0.16, 0.06).mul(core.mul(0.7).add(halo.mul(0.3)));
+    lanes.colorNode = mix(white, red, which.y).mul(lit.add(tip)).mul(trailGlow);
+    const acrossLanes: [number, number][] = [];
+    for (const side of [-1, 1]) for (const m of [0.25, 0.55, 0.75, 0.95, 1.15, 1.35, 1.6, 1.9, 2.2]) acrossLanes.push([side * m, side < 0 ? 0 : 1]);
+    acrossLanes.sort((a, b) => a[0] - b[0]);
+    // the two lanes are two ribbons (a ribbon across the centreline would blend white into red)
+    for (const l of [0, 1]) {
+      const t = new THREE.Mesh(ribbon(acrossLanes.filter((a) => a[1] === l), (p) => p[1] + 0.7), lanes);
+      t.name = 'descent trails';
+      t.renderOrder = ctx.order.afterWater;
+      t.visible = false;
+      ctx.world.add(t);
+      trailMeshes.push(t);
     }
+    // the headlamps' light on the road and the rock beside it, draped on the ground (a little over it), amber, from
+    // both lanes (his frame: the walls of the cuttings and the scree beside the road washed orange)
+    const pool = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+    const fall: TslNode = which.x.abs().div(5);
+    const litBoth: TslNode = smoothstep(head.sub(soft), head.add(soft), along.x).oneMinus().max(smoothstep(head.sub(soft), head.add(soft), along.x.oneMinus()).oneMinus());
+    pool.colorNode = vec3(1.0, 0.42, 0.12).mul(exp(fall.mul(fall).negate())).mul(0.3).mul(litBoth).mul(trailGlow);
+    const acrossPool: [number, number][] = [-10, -7, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 7, 10].map((m) => [m, 0]);
+    const ground = new THREE.Mesh(ribbon(acrossPool, (p, x, z) => Math.max(ctx.heightAt(x, z), p[1] - 0.6) + 0.35), pool);
+    ground.name = 'descent trails, their light on the ground';
+    ground.renderOrder = ctx.order.afterWater;
+    ground.visible = false;
+    ctx.world.add(ground);
+    trailMeshes.push(ground);
   }
+  // ---- everything the descent draws is drawn once, with nothing to show, on the island's second frame (under its
+  // fade-in), so no pipeline is first built in the middle of the flight (a 150 ms frame when the trails came on)
+  {
+    const warm: THREE.Object3D[] = [dome, seaSheet, veil, beam, ...trailMeshes];
+    let n = 0;
+    const off = ctx.onFrame(() => {
+      n++;
+      if (last > 0) { off(); return; }
+      if (n === 2) for (const m of warm) m.visible = true;
+      if (n === 3) { for (const m of warm) m.visible = false; off(); }
+    });
+  }
+
   // ---- the day as it stood before the descent touched anything (taken now, at mount, after build)
   const day = {
     sunDir: ctx.sunDirection.clone(),
     sunColor: ctx.sun.color.clone(), sunIntensity: ctx.sun.intensity,
-    fillSky: ctx.fill.color.clone(), fillGround: ctx.fill.groundColor.clone(), fillIntensity: ctx.fill.intensity,
+    fillSky: ctx.fill.color.clone(), fillGround: ctx.fill.groundColor.clone(), fillIntensity: ctx.fill.intensity, fillPos: ctx.fill.position.clone(),
     exposure: ctx.exposure, voidCentre: ctx.void.centre.clone(), voidCorner: ctx.void.corner.clone(),
     veil: o.plumes?.amount?.value ?? 1, sparkle: o.sand?.sparkle?.value ?? 1,
     sandSun: o.sand?.sun?.value?.clone?.() ?? null, plumeSun: o.plumes?.sun?.value?.clone?.() ?? null,
@@ -260,7 +333,9 @@ export function createSeam(o: SeamOptions): Seam {
     if (o.plumes?.amount) o.plumes.amount.value = day.veil;
     o.lampGlow.value = 0;
     dome.visible = seaSheet.visible = veil.visible = beam.visible = false;
-    if (trailMesh) trailMesh.visible = false;
+    for (const t of trailMeshes) t.visible = false;
+    if (o.standInSea) o.standInSea.toBackdrop.value = 0;
+    ctx.fill.position.copy(day.fillPos);
   };
 
   const apply = (p: number, literal = false) => {
@@ -284,8 +359,13 @@ export function createSeam(o: SeamOptions): Seam {
     ctx.sun.color.copy(day.sunColor).lerp(shown.setRGB(1, 0.74, 0.46), ss(26, 8, elDeg)).lerp(shown.setRGB(1, 0.45, 0.2), ss(9, 0, elDeg));
     const set1 = ss(0.35, 0.82, w), blue = ss(0.8, 1, w);
     ctx.fill.color.copy(day.fillSky).lerp(shown.setRGB(0.62, 0.62, 0.82), set1).lerp(shown.setRGB(0.3, 0.44, 0.82), blue);
-    ctx.fill.groundColor.copy(day.fillGround).lerp(shown.setRGB(0.3, 0.24, 0.2), set1).lerp(shown.setRGB(0.05, 0.07, 0.11), blue);
-    ctx.fill.intensity = lerp(day.fillIntensity, 0.24, blue); // the sky's own light stays through the sunset and dims in the blue hour
+    ctx.fill.groundColor.copy(day.fillGround).lerp(shown.setRGB(0.22, 0.2, 0.24), set1).lerp(shown.setRGB(0.07, 0.1, 0.18), blue);
+    // the sky's own light stays through the sunset and the blue hour (a long exposure's: his land reads as grey rock),
+    // tipped toward the afterglow so the ground's relief reads by it (up to 60 degrees from overhead, toward where the
+    // sun went: west faces take the sky's colour, east faces the darker east)
+    ctx.fill.intensity = lerp(day.fillIntensity, DUSK_FILL, ss(0.35, 1, w));
+    const tip = ss(0.3, 0.8, w) * 60 * RAD;
+    ctx.fill.position.set(Math.sin(a) * Math.sin(tip), Math.cos(tip), -Math.cos(a) * Math.sin(tip));
     const exposure = day.exposure * lerp(1, 1.12, w);
     ctx.exposure = exposure;
     // the sand and the veil hold the sun themselves
@@ -302,7 +382,8 @@ export function createSeam(o: SeamOptions): Seam {
     for (const name of STOPS) set(name, lerp3(lerp3(SKY.A[name], SKY.B[name], ab), SKY.C[name], bc), exposure);
     set('cover', COVER, exposure);
     U.domeIn.value = ss(M.dome[0], M.dome[1], p);
-    U.seaIn.value = ss(M.dome[0] + 0.06, M.dome[1] + 0.06, p);
+    U.seaIn.value = ss(M.sea[0], M.sea[1], p);
+    if (o.standInSea) o.standInSea.toBackdrop.value = ss(M.seaOut[0], M.seaOut[1], p);
     U.dark.value = dark;
     U.dip.value = Math.sqrt((2 * Math.max(0, ctx.camera.position.y)) / 6371000);
     const round = ss(0, 0.5, p);
@@ -326,7 +407,7 @@ export function createSeam(o: SeamOptions): Seam {
     seaSheet.visible = U.seaIn.value > 0 && dark < 1;
     veil.visible = dark > 0;
     beam.visible = on > 0 && flareOut > 0;
-    if (trailMesh) trailMesh.visible = trailGlow.value > 0 && dark < 1;
+    for (const t of trailMeshes) t.visible = trailGlow.value > 0 && dark < 1;
   };
 
   const cam = ctx.camera;

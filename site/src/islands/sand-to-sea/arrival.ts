@@ -54,6 +54,7 @@ function partsFor(o: SeamOptions): Parts {
   (window as unknown as { __sandToSeaDescent?: unknown }).__sandToSeaDescent = {
     probe: () => ({ ...parts.path.probe(), ...parts.seam.probe() }),
     pose: (p: number) => parts.path.pose(p),
+    lines: () => parts.path.lines(),
   };
   return parts;
 }
