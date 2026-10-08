@@ -386,10 +386,16 @@ function paving(gusts: F | null): Stone {
   m.roughnessNode = float(0.9).sub(smoothstep(0.1, 0.6, worn).mul(0.08));
   // (round two) what stands round it and at its feet shuts out part of the sky (the value range, above)
   m.aoNode = pavingOpen();
-  return stone(m, color(SETTS).mul(tone));
+  // each sett a little warmer or cooler than the next (basalt, worn), their mean the albedo below
+  const hue = mix(float(0.5), hash(cell.x.mul(17.31).add(cell.y.mul(57.13))), near);
+  return stone(m, mix(color(SETTS.cool), color(SETTS.warm), hue).mul(tone));
 }
-/** The setts' albedo: DSC_7159's mid grey, a little cool. */
-const SETTS = 0x787b7e;
+/** The setts' albedo (round two, the hue): a warm-neutral mid grey. DSC_7159 has them 157,161,164 and 150,152,152
+ *  (boxes 1150,1200,100,50 and 1000,1320,80,50), a hair cool, but that frame's white balance is cooler than the palm
+ *  morning's: the travertine of its colonnade reads 180,178,179 where DSC_6834's façade reads 191,188,185, about 2.5
+ *  of b* warmer. Carried to the palm morning's balance, which the island's travertine is set by, the setts are b* +1
+ *  to +1.5, a warm-neutral grey (their pixels at 1:1 from DSC_7159's eye were b* -1.4 before, the slate blue). */
+const SETTS = { cool: 0x797a7b, warm: 0x807c77 };
 
 /** Roofs: the basilica's old tiles under lichen and the colonnade's (DSC_7159), the cotto of the terrace over the
  *  façade, and the neighbours' coppi (night one's colour, theirs to change). */
