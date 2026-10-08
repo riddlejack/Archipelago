@@ -125,19 +125,23 @@
 //                The nodes follow the solver's ping-pong; build materials from them, never from a Texture.
 //     setForcing(on)        the swell, faded in or out over 20 s
 //     disturb(x, z, radius, amplitude)   a Gaussian hump (sigma = radius, metres) added to the water there
+//     stone(x, z, radius?, depth?)   a stone dropped there (below); false if none was
+//     push(x0, z0, x1, z1, speed)    one piece of a wake's path (below)
 //     readback()            both textures and the bed as Float32Arrays, rows in cell order
 //   The engine draws the surface (water/surface.ts) at `ctx.order.water`: what lies under it seen through a
 //   column that takes red first (Beer-Lambert over the solver's own depth), the drawn sky mirrored by Fresnel's
 //   rule, the sun's glint, the engine's shadow, and wind ripples at two scales carried by the flow. Two draws
 //   (a multiply, then an add), no copy of the frame, the same on both backends; a vertex every second cell.
 //   Foam (water/foam.ts, a third pass a frame beside the solver's two, which it reads and never writes): white
-//   water is born where the solver's breaking measure is high, where fast water runs beside a wall and at the
-//   swash's moving edge; it is carried by the solver's velocity, lasts `look.foaming.life` seconds (longer in
-//   the surf than over deep water) and is left on the sand for a few seconds where the swash drains. The surface
-//   draws it a third time over the other two: a sheet where there is much, lace where there is less (contours
-//   of a tiling noise at three sizes, `look.lace`, read at the place the water came from, so the pattern rides
-//   the flow and is still when the water is), threads where there is little; under it the water is milky
-//   (`look.milk`). A still sea has none. The wetness memory is for the ground: `foamAt(g.position.xz).y` in a
+//   water is born where the solver's breaking measure is high, where water runs along a wall or strikes it
+//   face-on, and at the swash's moving edge (most at its front); it is carried by the solver's velocity, lasts
+//   `look.foaming.life` seconds (longer in the surf than over deep water) and is left on the sand for a few
+//   seconds where the swash stops and drains. The surface draws it a third time over the other two, on the
+//   water and on sand the water has just left: a sheet with body where there is much, torn into long holes and
+//   streaks where there is less, threads where there is little (a tiling noise at three sizes, `look.lace`,
+//   read at the place the water came from and drawn out along the way it came, so the pattern rides the flow,
+//   lies along it and is still when the water is); under it the water is milky (`look.milk`). A still sea has
+//   none. Wind ripples are patchy: gusts and slicks at two sizes, rougher on crests than in troughs. The wetness memory is for the ground: `foamAt(g.position.xz).y` in a
 //   GroundSpec's `wetness` is sand that stays dark after the swash has gone.
 //   `def.water.look` (a WaterLook) holds an island's numbers: absorption, the deep colour, the wind, the ripples,
 //   the foam's sources and life, the lace's sizes.
@@ -160,6 +164,32 @@
 //     walls: { rim: false }             no bright line along the top
 //   Abisko's ice: `walls: { flat: true, bands: [{ thickness: 0.8, color: ice }, { thickness: 0, color: dark }] }`.
 //   The walls draw at `ctx.order.water`, write no depth and cast no shadow; they are the same at every tier.
+//   The pointer on the water (water/index.ts, and two write passes in water/solver.ts, whose head has the
+//   arithmetic). The sea takes the engine's picks itself, on every island with a sea, unless `water.pointer`
+//   says otherwise (false, or `stone: false`, `wake: false`, or their sizes):
+//     a click on the water   ('up' with `water`) drops a stone: a dip `depth` deep (default 0.36 radius) that
+//                            comes back to the old level at `radius` (default W / 110: 8 m on a 900 m slab),
+//                            its water moved into a rim round it through the cells' faces, so none is made and
+//                            no cell is emptied (in thin water the stone is smaller; on dry ground it is
+//                            nothing). The splash is three beats in the sea's time: the dip, the water thrown
+//                            back up as it closes (0.6 of it, 1.15 radius / sqrt(g h) later), a second dip
+//                            (0.4, at 2.3), so two or three rings leave the place one behind another, cross
+//                            the bay at sqrt(g h) and lap the beach and the stacks. One stone in 0.12 s of the
+//                            sea's time; clicks inside that are dropped.
+//     a pointer passing over ('move' with `water`) leaves a wake: each frame the water under the piece of path
+//                            from where the pointer was to where it is is pushed along the path (half) and
+//                            apart from it on both sides (sigma W / 225: 4 m), up to 1.5 m/s for a pointer
+//                            at W / 12 a second or faster and in proportion under that (a still pointer does
+//                            nothing). Only velocity is written, so no water is made; the pieces sum to one
+//                            smooth path at any pointer speed; no face is pushed past 3 m/s. A furrow opens
+//                            under the pointer and its two sides run apart at sqrt(g h): a V behind a
+//                            pointer that moves at a few times that speed, two lines behind a fast one. They
+//                            leave by the open edge or break on the beach.
+//   The push is along the path and apart from it because a push along a straight path alone has no divergence
+//   but at its two ends, and would raise no ripple between them. Over water that answers the pointer the
+//   canvas shows the plain pointer (the page's own cursor everywhere else, and while pressed). A drag still
+//   orbits and the wheel still zooms; a finger makes neither (it never hovers, and a tap is a click: a stone).
+//   At tier 4 (the still, which reduced motion holds) there is no stone and no wake.
 //
 // CAMERA
 //   Perspective; `ctx.rig` is a damped orbit about `camera.target`: a drag orbits (azimuth free, elevation
@@ -183,8 +213,20 @@
 //
 // PICKS
 //   `handle.onPick(fn)`: 'down' on every primary pointer press, 'up' when it is released without having become
-//   a drag, 'cancel' when it became one. Each carries the world point under the pointer (on the ground or a cut
-//   face; null in the void). The engine does nothing with them.
+//   a drag (a click), 'cancel' when it became one, and 'move' while a mouse or a pen passes over the island
+//   with no button down (never a finger). A press that travels under 5 CSS px is a click and turns nothing;
+//   past that it is a drag and orbits. Each pick carries
+//     point     the world point under the pointer on the ground or a cut face (the bed, where there is water;
+//               null in the void)
+//     water     on an island with a sea, the point on its still surface under the pointer (y = the still
+//               level): null over land, in the void, on a cut wall of water, and where ground stands in front.
+//               It is the ray against the still level, not the moving surface; what the pointer touches is
+//               `water ?? point`
+//     velocity  'move' only: how fast `water ?? point` is going, world m/s, from the last 'move' to this one;
+//               zero on the first after a rest of 150 ms or after the void
+//   'move' comes once a drawn frame at most, only when the pointer itself has moved (a still pointer over a
+//   drifting island sends none), not while paused, and it is not a hand on the camera: the drift goes on.
+//   The engine does nothing with picks but hand them to the island's sea (WATER, the pointer on the water).
 //
 // CHECKS (window.__island, on every page that mounts an island)
 //   ready                        a promise: the first frame is drawn
@@ -202,6 +244,12 @@
 //                                under 1e-5), least depth (pass: >= 0), any NaN. Default 72,000 steps (10 min)
 //     stats()                    solver time, max speed, mean level, wet cells, the largest breaking measure
 //     run(seconds)               step the sea that long off the frame loop, faster than real time
+//     poke(x, z)                 a click's stone at world (x, z) without a pointer; false if none was dropped
+//     stroke(x0, z0, x1, z1, seconds)   a pointer's pass along that line in that much island time, on the
+//                                frame loop (the island must be running); resolves with the pieces drawn
+//     stress(stones, strokes)    a closed tank: 200 stones and 50 strokes at random wet places, the sea stepped
+//                                between them: max speed, least depth, any NaN, volume drift against the start
+//                                (pass: finite, depth >= 0, drift under 1e-5)
 //   Address: ?webgl (WebGL2 backend), ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b (two drift presets, see
 //   camera.ts), ?aa=msaa|fxaa|none (default msaa), ?water=off (the island without its sea),
 //   ?walls=off (the sea without its cut walls), ?walls=bands (the bands option on any sea, for the check: 0.8 m
@@ -378,6 +426,23 @@ export interface WaterSpec {
   walls?: WaterWalls | false;
   /** How the water looks (water/surface.ts). Left out: a clear temperate sea under a light breeze. */
   look?: WaterLook;
+  /** The pointer on the water (the manual, WATER): a click drops a stone, a pointer passing over leaves a wake.
+   *  Left out: both, at their defaults. false, or either one false: off (an island whose click is its own toy). */
+  pointer?: WaterPointer | false;
+}
+
+/** The sea's two answers to the pointer. Lengths in metres; the defaults are for a slab `W` metres wide. */
+export interface WaterPointer {
+  /** A click on the water. `radius`: where the dip it makes comes back up to the old level (default W / 110,
+   *  8 m on a 900 m slab, and never under three cells). `depth`: the dip at its centre (default 0.36 radius).
+   *  `every`: the least time between two stones, seconds of the sea's time (default 0.12; clicks inside it are
+   *  dropped). */
+  stone?: boolean | { radius?: number; depth?: number; every?: number };
+  /** A pointer passing over the water. `radius`: the sigma of the push's footprint across the path (default
+   *  W / 225, 4 m on a 900 m slab, and never under two cells). `speed`: the push a full pass gives the water,
+   *  m/s (default 1.5). `full`: the pointer speed at which the push reaches that, world m/s (default W / 12
+   *  a second); under it the push is in proportion, over it capped. */
+  wake?: boolean | { radius?: number; speed?: number; full?: number };
 }
 
 /** The look of an island's water: data for water/surface.ts, whose head says what each number does. */
@@ -482,6 +547,13 @@ export interface IslandWater {
   /** Raise (or with a negative amplitude, lower) the water in a Gaussian patch: sigma = radius, metres. The
    *  envelope is raised with it. */
   disturb: (x: number, z: number, radius: number, amplitude: number) => void;
+  /** Drop a stone at (x, z): a dip of `depth` metres out to `radius` with a raised rim round it, the water
+   *  moved and none made (the manual, WATER). Defaults: the island's stone. False if nothing was dropped (dry
+   *  ground there, a still tier, or inside the stone's `every`). */
+  stone: (x: number, z: number, radius?: number, depth?: number) => boolean;
+  /** Push the water along the straight path from (x0, z0) to (x1, z1) as a pointer passing at `speed` world
+   *  m/s would (one frame's piece of a wake; pieces laid end to end make one smooth path). */
+  push: (x0: number, z0: number, x1: number, z1: number, speed: number) => void;
   readback: () => Promise<WaterReadback>;
 }
 
@@ -618,10 +690,15 @@ export interface IslandContext {
 }
 
 export interface PickEvent {
-  /** down: a press; up: released without a drag (a click); cancel: the press became a drag. */
-  type: 'down' | 'up' | 'cancel';
-  /** The world point under the pointer, or null in the void. */
+  /** down: a press; up: released without a drag (a click); cancel: the press became a drag; move: a mouse or
+   *  a pen passing over with no button down, once a frame at most. */
+  type: 'down' | 'up' | 'cancel' | 'move';
+  /** The world point under the pointer on the ground or a cut face, or null in the void. */
   point: Vector3 | null;
+  /** The point on the sea's still surface under the pointer, or null (no sea there, or land in front). */
+  water: Vector3 | null;
+  /** 'move': the world velocity of `water ?? point`, m/s (zero after a rest). Otherwise null. */
+  velocity: Vector3 | null;
   /** The pointer in CSS px from the window's top left. */
   client: [number, number];
 }

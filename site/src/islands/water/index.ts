@@ -1,9 +1,9 @@
 // An island's sea: the solver (solver.ts, the scheme of reference.ts on the GPU), the foam field that rides it
 // (foam.ts), its surface (surface.ts), the stepping, and the checks that read the textures back. Mounted by the engine when the
 // island's def has `water`; the manual is in types.ts (WATER).
-import type { IslandContext, IslandWater, WaterSpec } from '../types';
+import type { IslandContext, IslandWater, PickEvent, WaterSpec } from '../types';
 import { createFoam } from './foam';
-import { createSolver, type SwellComponent } from './solver';
+import { GRAVITY, createSolver, type SwellComponent } from './solver';
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
 
@@ -83,7 +83,24 @@ export interface WaterStats {
   foamCells: number;
   wetGround: number;
 }
-/** window.__island.water. The two invariants leave the sea as it was at mount (still, time 0). */
+export interface StressResult {
+  backend: string;
+  /** Stones dropped and strokes drawn (a stone asked for inside the stone's `every` is not dropped). */
+  stones: number;
+  strokes: number;
+  seconds: number;
+  volume: number;
+  /** As VolumeResult: at the end, and the worst at any reading (one every ten stones or strokes). Pass: under 1e-5. */
+  drift: number;
+  worst: number;
+  /** Pass: >= 0. */
+  minDepth: number;
+  maxSpeed: number;
+  nan: boolean;
+  pass: boolean;
+  ms: number;
+}
+/** window.__island.water. The invariants and the stress leave the sea as it was at mount (still, time 0). */
 export interface WaterChecks {
   invariantStill: (steps?: number) => Promise<StillResult>;
   invariantVolume: (steps?: number) => Promise<VolumeResult>;
@@ -94,12 +111,24 @@ export interface WaterChecks {
    *  cell (going up the slab from the near edge) to `span` landward: z, bed, depth, foam and wetness, for
    *  looking at the swash. */
   column: (x: number, span?: number) => Promise<{ z: number[]; bed: number[]; depth: number[]; foam: number[]; wet: number[] }>;
+  /** A click's stone at world (x, z), without a pointer. False if none was dropped (dry ground there, a still
+   *  tier, pointer.stone off, or inside the stone's `every`). */
+  poke: (x: number, z: number) => boolean;
+  /** A pointer's pass from (x0, z0) to (x1, z1) in `seconds` of island time, on the frame loop (so it wants the
+   *  island running), a piece a frame. Resolves with the pieces drawn. */
+  stroke: (x0: number, z0: number, x1: number, z1: number, seconds?: number) => Promise<number>;
+  /** A closed tank, the swell off: stones and strokes at random wet places (a fixed sequence), the sea stepped
+   *  between them. Pass: finite, no depth under 0, volume drift under 1e-5. */
+  stress: (stones?: number, strokes?: number) => Promise<StressResult>;
 }
 
 export interface Water {
   api: IslandWater;
   /** Called by the engine before a frame's hooks with the island time that has passed. */
   advance: (seconds: number) => void;
+  /** Called by the engine with every pick (the manual, PICKS): a click on the water is a stone, a pointer
+   *  passing over it a wake. */
+  pointer: (e: PickEvent) => void;
   checks: WaterChecks;
   dispose: () => void;
 }
@@ -147,10 +176,108 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       acc = 0;
     } else acc -= n * WATER_DT;
     if (n > 0) {
+      splash();
       solver.step(n);
       // the foam takes the frame's steps as one
       if (foaming) foam.step(n * WATER_DT);
     }
+  };
+
+  // ---- the pointer on the water (the manual, WATER). Nothing at a still tier (which reduced motion holds).
+  const level32p = Math.fround(spec.level);
+  const part = <T extends object>(v: boolean | T | undefined): T | null => (v === false ? null : v === true || v === undefined ? ({} as T) : v);
+  const stoneSpec = spec.pointer === false ? null : part(spec.pointer?.stone);
+  const wakeSpec = spec.pointer === false ? null : part(spec.pointer?.wake);
+  const stoneRadius = Math.max(stoneSpec?.radius ?? width / 110, 3 * dx);
+  const stoneDepth = stoneSpec?.depth ?? 0.36 * stoneRadius;
+  const stoneEvery = stoneSpec?.every ?? 0.12;
+  const wakeSigma = Math.max(wakeSpec?.radius ?? width / 225, 2 * dx);
+  const wakeSpeed = wakeSpec?.speed ?? 1.5;
+  const wakeFull = wakeSpec?.full ?? width / 12;
+  /** Of a wake's push, the part along the path (the rest of this file's numbers part the water from it). */
+  const WAKE_ALONG = 0.5;
+  const isStill = (): boolean => ctx.governor.spec.still;
+  /** Whether the still sea covers (x, z). The passes themselves go by the depth there is. */
+  const wetAt = (x: number, z: number): boolean => {
+    const i = Math.floor(x / dx + nx / 2);
+    const j = Math.floor(z / dx + ny / 2);
+    return i >= 0 && i < nx && j >= 0 && j < ny && bed[j * nx + i] < level32p;
+  };
+  /** A stone's splash is three beats, each a stone pass: the dip, the water thrown back up out of it as it
+   *  closes, and a second, smaller dip, at the times the hole's own rebound keeps (in units of radius over
+   *  the wave speed there), so the rings leave the place one behind another. [time, share of the depth]. */
+  const BEATS: [number, number][] = [
+    [0, 1],
+    [1.15, -0.6],
+    [2.3, 0.4],
+  ];
+  let lastStone = -Infinity;
+  let beats: { at: number; x: number; z: number; radius: number; deep: number }[] = [];
+  const dropStone = (x: number, z: number, radius = stoneRadius, deep = stoneDepth): boolean => {
+    if (isStill() || !wetAt(x, z)) return false;
+    // one stone in `every` seconds of the sea's time (a reset sea starts the count again)
+    if (solver.time < lastStone) {
+      lastStone = -Infinity;
+      beats = [];
+    }
+    if (solver.time - lastStone < stoneEvery - 1e-9) return false;
+    lastStone = solver.time;
+    const r = Math.max(radius, 3 * dx);
+    const i = Math.floor(x / dx + nx / 2);
+    const j = Math.floor(z / dx + ny / 2);
+    const beat = r / Math.sqrt(GRAVITY * Math.max(level32p - bed[j * nx + i], 1));
+    for (const [t, share] of BEATS) beats.push({ at: solver.time + t * beat, x, z, radius: r, deep: Math.max(0, deep) * share });
+    splash();
+    ctx.requestFrame();
+    return true;
+  };
+  /** The beats that are due, before the sea's next steps. */
+  const splash = (): void => {
+    if (beats.length === 0) return;
+    const now = solver.time + 1e-9;
+    beats = beats.filter((b) => {
+      if (b.at > now) return true;
+      solver.stone(b.x, b.z, b.radius, b.deep);
+      return false;
+    });
+  };
+  const pushWater = (x0: number, z0: number, x1: number, z1: number, speed: number): void => {
+    if (isStill()) return;
+    const a = wakeSpeed * Math.min(1, Math.max(0, speed) / wakeFull);
+    if (!(a > 0)) return;
+    solver.wake(x0, z0, x1, z1, wakeSigma, WAKE_ALONG * a, a, 2 * wakeSpeed);
+  };
+  const canvas = ctx.renderer.domElement as HTMLCanvasElement;
+  let plain = false;
+  /** A plain pointer over water that answers it; the page's own cursor everywhere else and while pressed. */
+  const cursor = (on: boolean): void => {
+    if (on === plain) return;
+    plain = on;
+    canvas.style.cursor = on ? 'default' : '';
+  };
+  let trail: { x: number; z: number; ms: number } | null = null;
+  const pointer = (e: PickEvent): void => {
+    if (busy || isStill()) {
+      trail = null;
+      cursor(false);
+      return;
+    }
+    if (e.type !== 'move') {
+      trail = null;
+      cursor(false);
+      if (e.type === 'up' && stoneSpec && e.water) dropStone(e.water.x, e.water.z);
+      return;
+    }
+    const w = e.water;
+    cursor(w !== null && (stoneSpec !== null || wakeSpec !== null));
+    if (!wakeSpec || !w || !e.velocity) {
+      trail = null;
+      return;
+    }
+    // one piece of path a frame, from where the pointer was to where it is; a rest ends the path
+    const now = performance.now();
+    if (trail && now - trail.ms < 150) pushWater(trail.x, trail.z, w.x, w.z, Math.hypot(e.velocity.x, e.velocity.z));
+    trail = { x: w.x, z: w.z, ms: now };
   };
 
   // ---- checks (doubles on the CPU, from the textures read back; reference.ts measure and volume)
@@ -206,6 +333,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       // the foam at 60 Hz, as a 60 Hz screen steps it
       for (let k = 0; k < n; k += 2) {
         const m = Math.min(2, n - k);
+        splash();
         solver.step(m);
         if (foaming) foam.step(m * WATER_DT);
       }
@@ -221,6 +349,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     try {
       return await fn();
     } finally {
+      beats = [];
       solver.setSeaEdge(edge);
       solver.setForcing(forcing);
       solver.reset();
@@ -332,6 +461,114 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       }
       return out;
     },
+    poke: (x, z) => stoneSpec !== null && dropStone(x, z),
+    stroke: (x0, z0, x1, z1, seconds = 1) =>
+      new Promise<number>((res) => {
+        const speed = Math.hypot(x1 - x0, z1 - z0) / Math.max(seconds, 1e-3);
+        let t0: number | null = null;
+        let px = x0;
+        let pz = z0;
+        let pieces = 0;
+        const stop = ctx.onFrame((_dt, t) => {
+          if (t0 === null) t0 = t;
+          const f = Math.min(1, (t - t0) / Math.max(seconds, 1e-3));
+          const x = x0 + (x1 - x0) * f;
+          const z = z0 + (z1 - z0) * f;
+          if (f > 0 && wakeSpec && wetAt(x, z) && wetAt(px, pz)) {
+            pushWater(px, pz, x, z, speed);
+            pieces++;
+          }
+          px = x;
+          pz = z;
+          if (f >= 1) {
+            stop();
+            res(pieces);
+          }
+        });
+        ctx.requestFrame();
+      }),
+    stress: (stones = 200, strokes = 50) =>
+      guarded(async () => {
+        const t0 = performance.now();
+        solver.setForcing(false);
+        solver.setSeaEdge('wall');
+        solver.reset();
+        foam.reset();
+        lastStone = -Infinity;
+        const first = await read();
+        const v0 = first.volume;
+        // a fixed sequence (mulberry32)
+        let seed = 0x2f6e2b1;
+        const rnd = (): number => {
+          seed = (seed + 0x6d2b79f5) | 0;
+          let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+          return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+        };
+        const wetPlace = (): [number, number] => {
+          for (let tries = 0; tries < 10000; tries++) {
+            const i = Math.floor(rnd() * nx);
+            const j = Math.floor(rnd() * ny);
+            if (bed[j * nx + i] < level32p - 0.05) return [(i + 0.5) * dx - width / 2, (j + 0.5) * dx - depth / 2];
+          }
+          throw new Error('water: no wet place found');
+        };
+        let worst = 0;
+        let maxSpeed = 0;
+        let minDepth = first.minDepth;
+        let nonFinite = first.nonFinite;
+        let last = first;
+        const tally = async (): Promise<void> => {
+          last = await read();
+          worst = Math.max(worst, Math.abs(last.volume - v0) / v0);
+          maxSpeed = Math.max(maxSpeed, last.maxSpeed);
+          minDepth = Math.min(minDepth, last.minDepth);
+          nonFinite += last.nonFinite;
+        };
+        const total = stones + strokes;
+        let dropped = 0;
+        let drawn = 0;
+        for (let k = 0; k < total; k++) {
+          // the strokes spread evenly among the stones
+          if (Math.floor(((k + 1) * strokes) / total) > Math.floor((k * strokes) / total)) {
+            const [ax, az] = wetPlace();
+            const [bx, bz] = wetPlace();
+            const seconds = 0.3 + 0.5 * rnd();
+            const n = Math.max(2, Math.round(seconds * 60));
+            for (let f = 1; f <= n; f++) {
+              splash();
+              pushWater(ax + ((bx - ax) * (f - 1)) / n, az + ((bz - az) * (f - 1)) / n, ax + ((bx - ax) * f) / n, az + ((bz - az) * f) / n, Math.hypot(bx - ax, bz - az) / seconds);
+              solver.step(2);
+              if (foaming) foam.step(2 * WATER_DT);
+            }
+            await solver.flush();
+            drawn++;
+          } else {
+            const [x, z] = wetPlace();
+            if (dropStone(x, z)) dropped++;
+            // 0.15 to 0.4 s to the next
+            await run(18 + Math.floor(rnd() * 30));
+          }
+          if (k % 10 === 9) await tally();
+        }
+        await run(600);
+        await tally();
+        const drift = (last.volume - v0) / v0;
+        return {
+          backend: ctx.backend,
+          stones: dropped,
+          strokes: drawn,
+          seconds: solver.time,
+          volume: v0,
+          drift,
+          worst,
+          minDepth,
+          maxSpeed,
+          nan: nonFinite > 0 || !Number.isFinite(drift),
+          pass: worst < 1e-5 && minDepth >= 0 && nonFinite === 0 && Number.isFinite(drift),
+          ms: Math.round(performance.now() - t0),
+        };
+      }),
     run: async (seconds) => {
       if (busy) throw new Error('water: a check is running');
       busy = true;
@@ -362,6 +599,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       solver.disturb(x, z, radius, amplitude);
       ctx.requestFrame();
     },
+    stone: dropStone,
+    push: pushWater,
     readback: async () => {
       const r = await solver.readback();
       return { nx, ny, cell: dx, time: solver.time, bed, surface: r.H, velocity: r.V };
@@ -371,8 +610,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   return {
     api,
     advance,
+    pointer,
     checks,
     dispose: () => {
+      cursor(false);
       solver.dispose();
       foam.dispose();
       surface.dispose();

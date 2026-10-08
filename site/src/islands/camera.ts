@@ -1,6 +1,7 @@
 // The island's camera: a damped orbit about one point, with an idle drift. No walking.
 //
-//   drag     orbits: azimuth free, elevation between soft limits (a little give past them, then back)
+//   drag     orbits: azimuth free, elevation between soft limits (a little give past them, then back). A press
+//            that has not yet travelled PICK_SLOP is still a click and turns nothing.
 //   wheel    zooms between soft limits (a pinch on a trackpad arrives as a wheel with ctrl held)
 //   pinch    two pointers zoom
 //   release  the orbit keeps the hand's speed, capped, and loses it in about half a second
@@ -82,6 +83,8 @@ export class CameraRig {
   drift = true;
   /** Called for a press, a click and a press that became a drag. */
   onPointer: ((p: RigPointer) => void) | null = null;
+  /** Where a mouse or a pen last passed over the host with no button down, until takeHover() reads it. */
+  private hover: { x: number; y: number } | null = null;
   /** Called when the hand has done something (the still tier draws on it). */
   onInput: (() => void) | null = null;
 
@@ -354,6 +357,9 @@ export class CameraRig {
     on('pointerup', (e) => this.up(e));
     on('pointercancel', (e) => this.up(e));
     on('lostpointercapture', (e) => this.up(e));
+    on('pointerleave', () => {
+      this.hover = null;
+    });
     on('wheel', (e) => this.wheel(e), { passive: false });
     // Safari's own pinch would zoom the page
     on('gesturestart' as keyof HTMLElementEventMap, (e) => e.preventDefault(), { passive: false });
@@ -365,7 +371,17 @@ export class CameraRig {
     this.off.length = 0;
     this.pointers.clear();
     this.pick = null;
+    this.hover = null;
     this.host = null;
+  }
+
+  /** The pointer's place (CSS px) if a mouse or a pen has moved over the host with no button down since the
+   *  last call, else null: once a frame, for the 'move' pick. A finger never hovers. Moving over the island is
+   *  not a hand on the camera: the drift and a free vantage carry on. */
+  takeHover(): { x: number; y: number } | null {
+    const h = this.hover;
+    this.hover = null;
+    return h;
   }
 
   private touched(): void {
@@ -382,6 +398,7 @@ export class CameraRig {
       /* a synthetic pointer has nothing to capture */
     }
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.hover = null;
     this.touched();
     this.vAz = this.vEl = 0;
     this.lastMove = e.timeStamp;
@@ -408,7 +425,10 @@ export class CameraRig {
 
   private move(e: PointerEvent): void {
     const p = this.pointers.get(e.pointerId);
-    if (!p) return;
+    if (!p) {
+      if (this.pointers.size === 0 && e.buttons === 0 && e.pointerType !== 'touch') this.hover = { x: e.clientX, y: e.clientY };
+      return;
+    }
     const dx = e.clientX - p.x;
     const dy = e.clientY - p.y;
     p.x = e.clientX;
@@ -421,7 +441,13 @@ export class CameraRig {
       this.pinch = s;
       return;
     }
-    if (this.pick?.live && Math.hypot(e.clientX - this.pick.x, e.clientY - this.pick.y) > PICK_SLOP) this.cancelPick(e.clientX, e.clientY);
+    if (this.pick?.live) {
+      // still a click: the orbit holds, and the drag, if it becomes one, starts from here
+      if (Math.hypot(e.clientX - this.pick.x, e.clientY - this.pick.y) <= PICK_SLOP) return;
+      this.cancelPick(e.clientX, e.clientY);
+      this.lastMove = e.timeStamp;
+      return;
+    }
     const minEl = this.o.minElevation * RAD;
     const maxEl = this.o.maxElevation * RAD;
     const stepAz = -dx * DRAG_AZ;

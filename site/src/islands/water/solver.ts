@@ -7,6 +7,20 @@
 //   the write pass   createSim's first state and setSurface as one fragment pass (mode 1: eta = max(zb, level +
 //                    tilt x + a Gaussian hump), env = |eta - level|), and a dropped disturbance (mode 0: the hump
 //                    is added to wet cells only, and env is raised to |eta - level| as the porting rule asks)
+//   the stone pass   a hand's stone, on T_h: water moved outward from a point through the cells' faces (the
+//                    displacement A r exp(-r2 / 2 sigma2) along r, whose divergence is a dip 2A deep that comes
+//                    back to the old level at r = sigma sqrt 2 under a raised rim), so what one cell loses its
+//                    neighbour gains and no water is made. A face carries nothing where either cell is dry
+//                    (fading in over the first 0.4 m of depth) and a cell gives at most 0.8 of its depth (each
+//                    face's flux is scaled by its giving cell's limit), so no depth goes under zero. env is
+//                    raised to |eta - level| as in the write pass.
+//   the wake pass    a hand's push, on T_v: along a straight piece of path, a velocity added to the faces' u and
+//                    v (and the discharges set from them as the velocity pass sets them: q = u x fluxDepth):
+//                    along the path's direction, and away from the path on both sides, under a Gaussian across
+//                    it and a weight along it (the difference of two sigmoids at the piece's ends) that sums to
+//                    one over pieces laid end to end, so a path drawn a frame at a time is one smooth push
+//                    whatever the pointer's speed. Only velocity is written: the height pass still moves water
+//                    through faces alone. No face is pushed past `cap` (or past the speed it already has).
 //   the ramp down    setForcing(false) fades the swell out over rampSeconds the way it faded in
 //   guards           max(h, hDry) under three divisions that the reference only reaches behind an `if`, so that
 //                    a flattened branch cannot make an infinity; each is the identity where its branch is taken.
@@ -28,7 +42,7 @@ import {
   Vector3,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, If, abs, clamp, cos, exp, float, int, ivec2, max, min, pow, screenCoordinate, select, sqrt, texture, uniform, vec4 } from 'three/tsl';
+import { Fn, If, abs, clamp, cos, exp, float, int, ivec2, max, min, pow, screenCoordinate, select, smoothstep, sqrt, tanh, texture, uniform, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
 
 export const GRAVITY = 9.81;
@@ -90,6 +104,12 @@ export interface Solver {
   reset: (surface?: { tilt?: number; x?: number; z?: number; sigma?: number; amp?: number }) => void;
   /** Add a Gaussian hump (sigma = radius) to the wet cells, and raise the envelope with it. */
   disturb: (x: number, z: number, radius: number, amplitude: number) => void;
+  /** The stone pass: a dip `depth` deep at (x, z) that comes back to the old level at `radius`, its water
+   *  moved out into a rim round it. */
+  stone: (x: number, z: number, radius: number, depth: number) => void;
+  /** The wake pass: along the piece of path from (x0, z0) to (x1, z1), `along` m/s added in its direction and
+   *  `apart` m/s away from it on both sides (at one `sigma` off the path), no face past `cap` m/s. */
+  wake: (x0: number, z0: number, x1: number, z1: number, sigma: number, along: number, apart: number, cap: number) => void;
   setForcing: (on: boolean) => void;
   readonly forcing: boolean;
   setSeaEdge: (edge: 'wall' | 'open') => void;
@@ -160,6 +180,22 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     wZ: uniform(0),
     wInv: uniform(1),
     wAmp: uniform(0),
+    // the stone pass
+    sX: uniform(0),
+    sZ: uniform(0),
+    sInv: uniform(1),
+    sAmp: uniform(0),
+    // the wake pass
+    kX: uniform(0),
+    kZ: uniform(0),
+    kTx: uniform(1),
+    kTz: uniform(0),
+    kLen: uniform(0),
+    kInvSig: uniform(1),
+    kInvEnd: uniform(1),
+    kAlong: uniform(0),
+    kApart: uniform(0),
+    kCap: uniform(1),
   } as Record<string, TslNode> & { swell: TslNode[] };
 
   const F = (x: number): TslNode => float(x);
@@ -358,6 +394,105 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   });
   const zero = Fn(() => vec4(0, 0, 0, 0));
 
+  // ---- the stone pass (not a pass of the scheme; the head of this file)
+  const stone = Fn(() => {
+    const c = cell();
+    const Hc: TslNode = H.load(c.at(0, 0)).toVar();
+    // the cell's centre from the stone
+    const cx: TslNode = U.x0.add(float(c.i).mul(U.dx)).sub(U.sX).toVar();
+    const cz: TslNode = U.z0.add(float(c.j).mul(U.dx)).sub(U.sZ).toVar();
+    const memo = (m: Map<string, TslNode>, di: number, dj: number, make: () => TslNode): TslNode => {
+      const k = `${di},${dj}`;
+      let n = m.get(k);
+      if (!n) m.set(k, (n = make().toVar()));
+      return n;
+    };
+    const depths = new Map<string, TslNode>();
+    const east = new Map<string, TslNode>();
+    const south = new Map<string, TslNode>();
+    const limits = new Map<string, TslNode>();
+    /** The depth of cell (i + di, j + dj); none beyond the grid. */
+    const depthAt = (di: number, dj: number): TslNode =>
+      memo(depths, di, dj, () => {
+        const d = max(H.load(c.at(di, dj)).x.sub(B.load(c.at(di, dj)).r), 0);
+        if (di === 0 && dj === 0) return d;
+        const ii = c.i.add(int(di));
+        const jj = c.j.add(int(dj));
+        return select(ii.greaterThanEqual(int(0)).and(ii.lessThan(int(nx))).and(jj.greaterThanEqual(int(0)).and(jj.lessThan(int(ny)))), d, F(0));
+      });
+    const carries = (a: TslNode, b: TslNode): TslNode => smoothstep(F(0.02), F(0.4), min(a, b));
+    const bell = (x: TslNode, z: TslNode): TslNode => U.sAmp.mul(exp(x.mul(x).add(z.mul(z)).mul(U.sInv).negate()));
+    /** What the stone would move through the east and the south face of cell (i + di, j + dj), m2. */
+    const qe = (di: number, dj: number): TslNode =>
+      memo(east, di, dj, () => {
+        const x: TslNode = cx.add(U.dx.mul(di + 0.5)).toVar();
+        const z: TslNode = cz.add(U.dx.mul(dj)).toVar();
+        return bell(x, z).mul(x).mul(carries(depthAt(di, dj), depthAt(di + 1, dj)));
+      });
+    const qs = (di: number, dj: number): TslNode =>
+      memo(south, di, dj, () => {
+        const x: TslNode = cx.add(U.dx.mul(di)).toVar();
+        const z: TslNode = cz.add(U.dx.mul(dj + 0.5)).toVar();
+        return bell(x, z).mul(z).mul(carries(depthAt(di, dj), depthAt(di, dj + 1)));
+      });
+    /** How much of what it is asked for a cell can give: it never gives more than 0.8 of its depth. */
+    const limit = (di: number, dj: number): TslNode =>
+      memo(limits, di, dj, () => {
+        const out = max(qe(di, dj), 0).add(max(qe(di - 1, dj).negate(), 0)).add(max(qs(di, dj), 0).add(max(qs(di, dj - 1).negate(), 0)));
+        return min(depthAt(di, dj).mul(U.dx).mul(0.8).div(max(out, 1e-9)), 1);
+      });
+    const fe = (di: number, dj: number): TslNode => qe(di, dj).mul(select(qe(di, dj).greaterThan(0), limit(di, dj), limit(di + 1, dj)));
+    const fs = (di: number, dj: number): TslNode => qs(di, dj).mul(select(qs(di, dj).greaterThan(0), limit(di, dj), limit(di, dj + 1)));
+    const net: TslNode = fe(0, 0).sub(fe(-1, 0)).add(fs(0, 0).sub(fs(0, -1))).toVar();
+    const eta: TslNode = Hc.x.sub(net.div(U.dx)).toVar();
+    return vec4(eta, max(Hc.y, abs(eta.sub(U.level))), Hc.z, 0);
+  });
+
+  // ---- the wake pass (not a pass of the scheme; the head of this file)
+  const wake = Fn(() => {
+    const c = cell();
+    const Vc: TslNode = V.load(c.at(0, 0)).toVar();
+    const Hc: TslNode = H.load(c.at(0, 0)).toVar();
+    const He: TslNode = H.load(c.at(1, 0)).toVar();
+    const Hs: TslNode = H.load(c.at(0, 1)).toVar();
+    const zC: TslNode = B.load(c.at(0, 0)).r.toVar();
+    const zE: TslNode = B.load(c.at(1, 0)).r.toVar();
+    const zS: TslNode = B.load(c.at(0, 1)).r.toVar();
+    // the cell's centre from the path's start
+    const cx: TslNode = U.x0.add(float(c.i).mul(U.dx)).sub(U.kX).toVar();
+    const cz: TslNode = U.z0.add(float(c.j).mul(U.dx)).sub(U.kZ).toVar();
+    const end = (t: TslNode): TslNode => tanh(clamp(t.mul(U.kInvEnd), -8, 8));
+    /** The push at (rx, rz) from the path's start: its x part (axis 0) or its z part (axis 1). */
+    const pushAt = (rx: TslNode, rz: TslNode, axis: 0 | 1): TslNode => {
+      const t: TslNode = rx.mul(U.kTx).add(rz.mul(U.kTz)).toVar();
+      // across the path, in sigmas: positive on the side of (-tz, tx)
+      const s: TslNode = rz.mul(U.kTx).sub(rx.mul(U.kTz)).mul(U.kInvSig).toVar();
+      const g: TslNode = end(t).sub(end(t.sub(U.kLen))).mul(0.5).mul(exp(s.mul(s).mul(-0.5))).toVar();
+      const along = U.kAlong.mul(g);
+      // s exp(-s2 / 2) is exp(-1/2) at its greatest, one sigma out
+      const apart = U.kApart.mul(g).mul(s).mul(Math.exp(0.5));
+      return axis === 0 ? along.mul(U.kTx).sub(apart.mul(U.kTz)) : along.mul(U.kTz).add(apart.mul(U.kTx));
+    };
+    const face = (exists: TslNode, zF: TslNode, HF: TslNode, own: TslNode, q: TslNode, push: TslNode): [TslNode, TslNode] => {
+      const sill: TslNode = max(zC, zF).toVar();
+      const hL: TslNode = max(Hc.x.sub(sill), 0).toVar();
+      const hR: TslNode = max(HF.x.sub(sill), 0).toVar();
+      // thin water is not pushed: none under 5 cm, all of it from half a metre
+      const d: TslNode = push.mul(smoothstep(F(0.05), F(0.5), min(hL, hR))).toVar();
+      const most: TslNode = max(abs(own), U.kCap).toVar();
+      const us: TslNode = clamp(own.add(d), most.negate(), most).toVar();
+      const h0: TslNode = U.level.sub(sill).toVar();
+      const fwd = us.greaterThan(0);
+      const depth = fluxDepth(gate(h0, Hc.y, HF.y), select(fwd, hL, hR), select(fwd, hR, hL), h0);
+      const moved = exists.and(d.notEqual(0));
+      return [select(moved, us, own), select(moved, us.mul(depth), q)];
+    };
+    const half = U.dx.mul(0.5);
+    const [u, qx] = face(c.i.lessThan(int(nx - 1)), zE, He, Vc.x, Vc.z, pushAt(cx.add(half), cz, 0));
+    const [w, qy] = face(c.j.lessThan(int(ny - 1)), zS, Hs, Vc.y, Vc.w, pushAt(cx, cz.add(half), 1));
+    return vec4(u, w, qx, qy);
+  });
+
   const quad = (name: string, node: TslNode): QuadMesh => {
     const m = new NodeMaterial();
     m.name = name;
@@ -372,6 +507,8 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   const qHgt = quad('water height pass', height());
   const qWrite = quad('water write pass', write());
   const qZero = quad('water zero pass', zero());
+  const qStone = quad('water stone pass', stone());
+  const qWake = quad('water wake pass', wake());
 
   // ---- the swell (reference.ts setSwell: doubles here, float32 on the GPU)
   let time = 0;
@@ -451,6 +588,37 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     renderer.setRenderTarget(was);
   };
 
+  const stonePass: Solver['stone'] = (x, z, radius, depth) => {
+    const sigma = Math.max(radius, 1e-3) / Math.SQRT2;
+    U.sX.value = x;
+    U.sZ.value = z;
+    U.sInv.value = 1 / (2 * sigma * sigma);
+    U.sAmp.value = depth / 2;
+    const was = renderer.getRenderTarget();
+    into(Ht[1 - h], qStone);
+    flipH();
+    renderer.setRenderTarget(was);
+  };
+  const wakePass: Solver['wake'] = (x0, z0, x1, z1, sigma, along, apart, cap) => {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (!(len > 1e-6) || !(sigma > 0)) return;
+    U.kX.value = x0;
+    U.kZ.value = z0;
+    U.kTx.value = (x1 - x0) / len;
+    U.kTz.value = (z1 - z0) / len;
+    U.kLen.value = len;
+    U.kInvSig.value = 1 / sigma;
+    // the piece's ends are as soft as its sides
+    U.kInvEnd.value = 1 / (0.8 * sigma);
+    U.kAlong.value = along;
+    U.kApart.value = apart;
+    U.kCap.value = cap;
+    const was = renderer.getRenderTarget();
+    into(Vt[1 - v], qWake);
+    flipV();
+    renderer.setRenderTarget(was);
+  };
+
   const reset: Solver['reset'] = (surface = {}) => {
     const was = renderer.getRenderTarget();
     into(Vt[0], qZero);
@@ -495,6 +663,8 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     step,
     reset,
     disturb: (x, z, radius, amplitude) => writePass(0, 0, x, z, Math.max(radius, 1e-3), amplitude),
+    stone: stonePass,
+    wake: wakePass,
     setForcing: (on) => {
       forcing = on;
     },
@@ -515,7 +685,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     dispose: () => {
       for (const t of [...Ht, ...Vt]) t.dispose();
       bedTex.dispose();
-      for (const q of [qVel, qHgt, qWrite, qZero]) (q.material as NodeMaterial).dispose();
+      for (const q of [qVel, qHgt, qWrite, qZero, qStone, qWake]) (q.material as NodeMaterial).dispose();
     },
   };
 }

@@ -410,6 +410,7 @@ async function build(
     let drew = false;
     if (due || dirty) {
       const dt = Math.min(0.1, lastDrawn ? (now - lastDrawn) / 1000 : 0);
+      if (!paused) hoverPick(now);
       const moving = paused ? false : rig.update(dt);
       if (!governor.spec.still || moving || dirty) {
         if (!paused) t += dt;
@@ -476,10 +477,41 @@ async function build(
     }
     return null;
   };
-  rig.onPointer = (p) => {
-    if (pickers.size === 0) return;
-    const e: PickEvent = { type: p.type, point: pointUnder(p.x, p.y), client: [p.x, p.y] };
+  /** The sea's still surface under the pointer (the ray of the last pointUnder, whose ground point is given):
+   *  null where there is no sea, where the ray meets the still level outside the slab (the void, a cut wall)
+   *  or over land, and where ground stands in front of it. */
+  const seaLevel = water && def.water ? def.water.level : null;
+  const waterUnder = (ground: Vector3 | null): Vector3 | null => {
+    if (seaLevel === null || dir.y > -1e-6 || origin.y <= seaLevel) return null;
+    const s = (seaLevel - origin.y) / dir.y;
+    const x = origin.x + dir.x * s;
+    const z = origin.z + dir.z * s;
+    if (Math.abs(x) > width / 2 || Math.abs(z) > depth / 2 || heightAt(x, z) >= seaLevel) return null;
+    if (ground && ground.distanceTo(origin) < s) return null;
+    return new Vector3(x, seaLevel, z);
+  };
+  const send = (e: PickEvent): void => {
+    water?.pointer(e);
     for (const fn of pickers) fn(e);
+  };
+  rig.onPointer = (p) => {
+    if (pickers.size === 0 && !water) return;
+    const point = pointUnder(p.x, p.y);
+    send({ type: p.type, point, water: waterUnder(point), velocity: null, client: [p.x, p.y] });
+  };
+  /** The 'move' pick: once a drawn frame at most, and only when the pointer itself has moved. */
+  let hoverLast: { at: Vector3; ms: number } | null = null;
+  const hoverPick = (now: number): void => {
+    const h = rig.takeHover();
+    if (!h || (pickers.size === 0 && !water)) return;
+    const point = pointUnder(h.x, h.y);
+    const sea = waterUnder(point);
+    const at = sea ?? point;
+    const velocity = new Vector3();
+    // a pointer that rested starts afresh: no speed from where it was
+    if (at && hoverLast && now - hoverLast.ms < 150 && now > hoverLast.ms) velocity.subVectors(at, hoverLast.at).multiplyScalar(1000 / (now - hoverLast.ms));
+    hoverLast = at ? { at: at.clone(), ms: now } : null;
+    send({ type: 'move', point, water: sea, velocity, client: [h.x, h.y] });
   };
 
   // ---- the page
