@@ -109,7 +109,8 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   // (a stalk's second number is its own random, not a depth)
   const shown = clamp(keep.sub(slot).div(max(keep.mul(0.15), 1)), 0, 1).mul(mix(float(1), select(deep.greaterThan(iTint.z), float(0), float(1)), stalk));
   const depth = deep.mul(float(1).sub(stalk));
-  const lenK = mix(pow(grow, 0.85), pow(grow, 0.2), needle), widK = mix(pow(grow, 1.15), pow(grow, 1.5), needle);
+  // (a thinned plant's flowering stalks are fewer and only a little thicker: they thin out with distance, they do not turn to pickets)
+  const lenK = mix(pow(grow, 0.85), pow(grow, 0.2), needle), widK = mix(mix(pow(grow, 1.15), pow(grow, 1.2), needle), pow(grow, 0.85), stalk);
   // a leaf that grows is drawn back into the crown, so the outline does not swell
   const mid = t0.xyz.add(t1.xyz.mul(0.5)).sub(crownN.mul(len.mul(lenK.sub(1)).mul(0.3)).mul(float(1).sub(needle)));
   const half = t1.xyz.mul(lenK.mul(0.5));
@@ -121,9 +122,10 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   // the free end of a blade trembles a little in a gust: a leaf's tip, a needle's point
   const free = mix(wide, float(1).sub(wide), needle);
   const bladeN = yawed(normalize(cross(dir, side)), cy, sy);
-  const flex = float(1).add(stalk.mul(2.2)).add(is(GRASS_BLADE).add(is(GRASS_SEED)).mul(2.6)).add(is(RABBIT_LEAF).add(is(RABBIT_FLOWER)).mul(0.6));
+  // (a flowering stalk bends with its crown, as one body: given its own readier bend it left the spray it stands on)
+  const flex = float(1).add(is(GRASS_BLADE).add(is(GRASS_SEED)).mul(2.6)).add(is(RABBIT_LEAF).add(is(RABBIT_FLOWER)).mul(0.6));
   const tremble = sin(U.time.mul(hash1(slot.add(iPos.x)).mul(3).add(5.5)).add(hash1(slot.mul(1.7).add(iPos.z)).mul(6.2832)));
-  const flutter = bladeN.mul(tremble).mul(free).mul(len).mul(U.wind.z.mul(0.012)).mul(U.sway);
+  const flutter = bladeN.mul(tremble).mul(free).mul(len).mul(U.wind.z.mul(0.012)).mul(float(1).sub(stalk.mul(0.7))).mul(U.sway);
   const placed = still.add(swayOffset(U)(still, iPos.xyz, iTint.w, flex)).add(flutter);
   m.positionNode = placed;
 
@@ -133,17 +135,27 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   /** 1 on the side of the crown that faces the eye, 0 on the far side seen through it */
   const near = smoothstep(-0.55, 0.3, dot(crownW, eye));
   const outward = bladeN.mul(select(dot(bladeN, crownW).greaterThanEqual(0), float(1), float(-1)));
-  // a crown shades as one rounded body; thin leaves pass a little light, so the far side of it is not black
-  const n = normalize(normalize(mix(outward, crownW, 0.62)).add(U.sun.mul(0.28)));
-  m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vSageN'));
+  // a far blade stands for many: its own lightness is drawn towards the plant's middle, so a thinned crown does not sparkle
+  const calm = clamp(grow.sub(1).div(5), 0, 0.65);
+  // A crown shades as one rounded body, and thin leaves pass a little light, so the far side of it is not black. A
+  // blade that is itself (not standing for many) keeps more of its own facing, and is not flat: it arches from foot
+  // to tip (the normal leans back at the foot and forward at the tip) and is folded along its midrib (the two
+  // halves face a little apart: worked out per pixel from where the pixel lies across the blade), so the light
+  // changes along and across every leaf that is large enough on screen to show it.
+  const dirW = yawed(dir, cy, sy), sideW = yawed(side, cy, sy);
+  const arched = outward.add(dirW.mul(wide.mul(2).sub(1)).mul(mix(0.5, 0.2, needle)));
+  const n = normalize(normalize(mix(arched, crownW, mix(0.46, 0.64, calm.div(0.65)))).add(U.sun.mul(0.36)));
+  const vN = transformDirection(n, modelViewMatrix).toVarying('vSageN');
+  const vSide = transformDirection(sideW, modelViewMatrix).mul(mix(0.55, 0.3, calm.div(0.65))).toVarying('vSageSide');
+  const lie = vec2(across, wide).toVarying('vSageLie');
+  const keel = clamp(lie.x.div(max(lie.y, 1e-4)).mul(3), -1, 1);
+  m.normalNode = normalize(vN.add(vSide.mul(keel)));
 
   const fromFoot = mix(wide, float(1).sub(wide), needle);
   const pick = (c: Record<number, readonly [number, number, number]>) => Object.entries(c).reduce((sum: any, [k, v]) => (sum ? sum.add(c3(v).mul(is(Number(k)))) : c3(v).mul(is(Number(k)))), null as any);
   const foot = pick({ [SAGE_LEAF]: PALETTE.sageFoot, [SAGE_STALK]: PALETTE.stalkFoot, [RABBIT_LEAF]: PALETTE.rabbitFoot, [RABBIT_FLOWER]: PALETTE.flowerFoot, [GRASS_BLADE]: PALETTE.grassFoot, [GRASS_SEED]: PALETTE.seedFoot, [DRY_LEAF]: PALETTE.dryFoot });
   const tip = pick({ [SAGE_LEAF]: PALETTE.sageTip, [SAGE_STALK]: PALETTE.stalkTip, [RABBIT_LEAF]: PALETTE.rabbitTip, [RABBIT_FLOWER]: PALETTE.flowerTip, [GRASS_BLADE]: PALETTE.grassTip, [GRASS_SEED]: PALETTE.seedTip, [DRY_LEAF]: PALETTE.dryTip });
-  // a far blade stands for many: its own lightness is drawn towards the plant's middle, so a thinned crown does not sparkle
-  const calm = clamp(grow.sub(1).div(5), 0, 0.65);
-  const value = mix(val, float(0.5), calm).sub(0.5).mul(0.75).add(1).add(iTint.y.mul(0.1));
+  const value = mix(val, float(0.5), calm).sub(0.5).mul(0.62).add(1).add(iTint.y.mul(0.1));
   const hue = iTint.x.add(hash1(slot.mul(0.37).add(3.1)).sub(0.5).mul(mix(0.9, 0.3, calm)));
   // hue: towards grey-blue (negative) or towards olive (positive); the flowers and the grass keep their own
   const lean = vec3(hue.mul(0.05).add(1), 1, hue.mul(-0.13).add(1));
@@ -151,9 +163,11 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
 
   // the sun reaches a blade less the deeper it sits and not at all through the whole crown; the sky reaches it by
   // what was measured when the plant was grown. Deep shade is warm: what light there is has come off other leaves.
-  const sunReach = max(float(1).sub(depth.mul(0.8)).mul(mix(0.34, 1, near)), 0.08);
-  const skyReach = mix(0.2, 1, sky).mul(mix(0.5, 1, near));
-  const warm = mix(vec3(1.1, 1.0, 0.82), vec3(1), smoothstep(0.15, 0.8, sky.mul(near)));
+  // (the floors are the light that comes up off the bright ground and through the leaves themselves: measured on his
+  // crowns, the darkest fifth of a sunlit crown is a quarter of its brightest fifth in linear light, not black)
+  const sunReach = max(float(1).sub(depth.mul(0.65)).mul(mix(0.48, 1, near)), 0.14);
+  const skyReach = mix(0.5, 1, sky).mul(mix(0.74, 1, near));
+  const warm = mix(vec3(1.05, 1.0, 1.0), vec3(1), smoothstep(0.15, 0.8, sky.mul(near)));
   m.colorNode = albedo.mul(warm).mul(sunReach).toVarying('vSageColour');
   m.aoNode = skyReach.div(sunReach).toVarying('vSageSky');
   return m;
@@ -182,7 +196,8 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const across = normalize(cross(axis, eye));
   const shown = clamp(iLod.y.sub(slot).div(max(iLod.y.mul(0.12), 1)), 0, 1);
   const rad = mix(t0.w, t1.w, v).mul(iLod.w).mul(iLod.z).mul(shown);
-  m.positionNode = p.add(across.mul(u).mul(rad));
+  // each ribbon runs most of its own half-width past its ends, so where a limb turns the joint is closed, not a notch
+  m.positionNode = p.add(across.mul(u).mul(rad)).add(axis.mul(v.mul(2).sub(1)).mul(rad).mul(0.9));
   // round: the normal swings from one edge through the eye to the other
   const n = normalize(eye.mul(sqrt(float(1).sub(u.mul(u).mul(0.72)))).add(across.mul(u).mul(0.85)));
   m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vWoodN'));
@@ -191,9 +206,10 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const grain = smoothstep(0.2, 0.8, mx_noise_float(st).mul(0.5).add(0.5).mul(0.7).add(mx_noise_float(st.mul(vec2(3.1, 4.3))).mul(0.5).add(0.5).mul(0.3)));
   const live = mix(c3(PALETTE.barkDark), c3(PALETTE.barkLight), grain);
   const dead = mix(c3(PALETTE.deadDark), c3(PALETTE.deadLight), grain);
-  const reach = mix(0.25, 1, t2.x).toVarying('vWoodSky');
-  m.colorNode = mix(live, dead, t2.y.toVarying('vWoodDead')).mul(mix(0.55, 1, reach));
-  m.aoNode = reach;
+  const reach = mix(0.5, 1, t2.x).toVarying('vWoodSky');
+  m.colorNode = mix(live, dead, t2.y.toVarying('vWoodDead')).mul(mix(0.78, 1, reach));
+  // under a crown the wood is lit from below as much as from above, by the bright ground round the plant
+  m.aoNode = reach.mul(1.7);
   return m;
 }
 

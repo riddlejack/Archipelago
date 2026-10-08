@@ -14,7 +14,7 @@ import { BLADE_FLOATS, DRY_LEAF, FOOT, GRASS_BLADE, GRASS_SEED, RABBIT_FLOWER, R
 
 const TAU = Math.PI * 2;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-export const MAX_BLADES = 32768;
+export const MAX_BLADES = 49152;
 export const MAX_WOOD = 2048;
 /** metres between neighbouring sprays on the crown's surface: about 400 to the square metre, as the plant has them */
 const SPACING = 0.05;
@@ -452,6 +452,11 @@ function growShrub(params: PlantParams): Plant {
   const groupPos: number[] = [], wait: number[] = [];
   const foot: { x: number; y: number; z: number; rad: number; a: number }[] = [];
   const tone = gauss(r) * 0.06; // the plant's own lightness
+  // flowering stalks: on the parts of the crown that flower this year (patches a forearm across), all leaning a
+  // little one way with the plant, each its own height and lean besides
+  const flowers = params.stalks > 0.02;
+  const leanAz = r() * TAU, leanBy = range(r, 0.04, 0.2);
+  const plantLean: V3 = [Math.cos(leanAz) * leanBy, 0, Math.sin(leanAz) * leanBy];
   for (const s of sprays) {
     const g = wait.length;
     groupPos.push(s.b[0], s.b[1], s.b[2]);
@@ -459,7 +464,7 @@ function growShrub(params: PlantParams): Plant {
     const [u, v] = basis(s.d);
     const bx = gauss(r) * 0.1 * s.len, bz = gauss(r) * 0.1 * s.len;
     const at2 = (t: number): V3 => [s.b[0] + s.d[0] * s.len * t + (u[0] * bx + v[0] * bz) * t * t, s.b[1] + s.d[1] * s.len * t + (u[1] * bx + v[1] * bz) * t * t, s.b[2] + s.d[2] * s.len * t + (u[2] * bx + v[2] * bz) * t * t];
-    const sprayTone = tone + gauss(r) * 0.05;
+    const sprayTone = tone + gauss(r) * 0.1; // spray to spray the silver varies: some catch the light, some are older and greyer
     const tipP = at2(1);
     foot.push({ x: tipP[0], y: tipP[1], z: tipP[2], rad: 0.05 + s.len * 0.35, a: 0.5 });
     const phase = r() * TAU;
@@ -486,38 +491,45 @@ function growShrub(params: PlantParams): Plant {
       }
       continue;
     }
-    const nl = clamp(Math.round(s.len / (0.0072 * ls)), 6, 20);
+    // the leaves: narrow wedges two to three centimetres long and four to six millimetres across the tip, crowded
+    // up the shoot (a leaf every four or five millimetres), the lower ones standing out and the upper ones upright
+    const lk = Math.sqrt(ls);
+    const nl = clamp(Math.round(s.len / (0.0046 * lk)), 9, 30);
     for (let i = 0; i < nl; i++) {
-      const t = 0.1 + 0.9 * ((i + 0.5) / nl), phi = phase + i * 2.39996 + gauss(r) * 0.35;
-      const tilt = Math.max(0.12, (0.98 - 0.62 * t) * (1 + gauss(r) * 0.2));
+      const t = 0.08 + 0.92 * ((i + 0.5) / nl), phi = phase + i * 2.39996 + gauss(r) * 0.35;
+      const tilt = Math.max(0.1, (0.95 - 0.66 * t) * (1 + gauss(r) * 0.22));
       const e: V3 = [u[0] * Math.cos(phi) + v[0] * Math.sin(phi), u[1] * Math.cos(phi) + v[1] * Math.sin(phi), u[2] * Math.cos(phi) + v[2] * Math.sin(phi)];
       const ld = norm([s.d[0] * Math.cos(tilt) + e[0] * Math.sin(tilt), s.d[1] * Math.cos(tilt) + e[1] * Math.sin(tilt), s.d[2] * Math.cos(tilt) + e[2] * Math.sin(tilt)]);
-      const L = ls * (0.036 - 0.015 * t) * range(r, 0.75, 1.25);
+      const L = lk * (0.031 - 0.01 * t) * range(r, 0.7, 1.3);
       let side = norm(cross(ld, s.d));
       const roll = gauss(r) * 0.45, c = cross(ld, side);
       side = [side[0] * Math.cos(roll) + c[0] * Math.sin(roll), side[1] * Math.cos(roll) + c[1] * Math.sin(roll), side[2] * Math.cos(roll) + c[2] * Math.sin(roll)];
       const dry = s.depth > 0.35 && r() < 0.12;
-      B.add(at2(t), [ld[0] * L, ld[1] * L, ld[2] * L], L * range(r, 0.15, 0.21), side, s.n, s.sky * (0.72 + 0.28 * t), Math.min(1, s.depth + (1 - t) * 0.12), dry ? DRY_LEAF : SAGE_LEAF, 0.4 + 0.3 * t + sprayTone + gauss(r) * 0.07, g, 1 - t + r() * 0.7);
+      B.add(at2(t), [ld[0] * L, ld[1] * L, ld[2] * L], L * range(r, 0.09, 0.13), side, s.n, s.sky * (0.72 + 0.28 * t), Math.min(1, s.depth + (1 - t) * 0.12), dry ? DRY_LEAF : SAGE_LEAF, 0.36 + 0.36 * t + sprayTone + gauss(r) * 0.07, g, 1 - t + r() * 0.7);
     }
-    // a flowering stalk from the spray's tip: a pale stem standing above the crown with small heads up its length
-    if (s.inner === 0 && s.n[1] > 0.15 && r() < params.stalks * 0.5 * (0.35 + 0.65 * s.n[1])) {
+    // a flowering stalk from the spray's tip: a thin pale stem standing out of the crown, small heads close against
+    // its upper half. Thin as a grass stem, no two the same height, leaning with the plant and each its own way.
+    const patch = noise3(tipP[0] * 2.6 + 3, tipP[1] * 2.6, tipP[2] * 2.6 + 8, ns + 23);
+    const here = clamp((patch - 0.38) / 0.16, 0, 1);
+    if (flowers && s.inner === 0 && s.n[1] > 0.1 && r() < params.stalks * 0.85 * (0.3 + 0.7 * s.n[1]) * here) {
       const sg = wait.length;
-      const sd = norm([s.n[0] * 0.22 + gauss(r) * 0.13, 1, s.n[2] * 0.22 + gauss(r) * 0.13]);
-      const SL = range(r, 0.12, 0.3) * (0.8 + 0.35 * params.stalks);
+      const sd = norm([s.n[0] * 0.3 + plantLean[0] + gauss(r) * 0.24, 1, s.n[2] * 0.3 + plantLean[2] + gauss(r) * 0.24]);
+      const SL = (0.05 + 0.3 * r() ** 1.8) * (0.75 + 0.4 * params.stalks);
       const from = at2(0.8), tip: V3 = [from[0] + sd[0] * SL, from[1] + sd[1] * SL, from[2] + sd[2] * SL];
-      groupPos.push(from[0], from[1], from[2]); wait.push(0);
+      // a stalk comes into a thinned plant in its own turn, as a spray's leaves do: a far bush keeps its share of them, not all
+      groupPos.push(from[0], from[1], from[2]); wait.push(Math.floor(r() * 14));
       const own = r(), old = r() < 0.2; // last year's stalk: grey and bare
       const [su, sv] = basis(sd);
       const up: V3 = [s.n[0] * 0.35, 0.94, s.n[2] * 0.35];
-      B.add(tip, [-sd[0] * SL, -sd[1] * SL, -sd[2] * SL], 0.0021, su, up, 1, own, SAGE_STALK, (old ? 0.22 : 0.5) + gauss(r) * 0.08, sg, -1);
-      const heads = old ? 0 : 5 + Math.floor(r() * 4);
+      B.add(tip, [-sd[0] * SL, -sd[1] * SL, -sd[2] * SL], range(r, 0.0011, 0.0017), su, up, 1, own, SAGE_STALK, (old ? 0.22 : 0.5) + gauss(r) * 0.1, sg, -1);
+      const heads = old ? 0 : Math.round(SL * range(r, 22, 40));
       const ph = r() * TAU;
       for (let i = 0; i < heads; i++) {
-        const t = 0.3 + 0.67 * ((i + 0.5) / heads), phi = ph + i * 2.39996, tilt = range(r, 0.85, 1.5);
+        const t = 0.35 + 0.63 * ((i + r()) / heads), phi = ph + i * 2.39996, tilt = range(r, 0.3, 0.95);
         const e: V3 = [su[0] * Math.cos(phi) + sv[0] * Math.sin(phi), su[1] * Math.cos(phi) + sv[1] * Math.sin(phi), su[2] * Math.cos(phi) + sv[2] * Math.sin(phi)];
         const ld = norm([sd[0] * Math.cos(tilt) + e[0] * Math.sin(tilt), sd[1] * Math.cos(tilt) + e[1] * Math.sin(tilt), sd[2] * Math.cos(tilt) + e[2] * Math.sin(tilt)]);
-        const L = range(r, 0.012, 0.021);
-        B.add([from[0] + sd[0] * SL * t, from[1] + sd[1] * SL * t, from[2] + sd[2] * SL * t], [ld[0] * L, ld[1] * L, ld[2] * L], L * 0.32, norm(cross(ld, sd)), up, 1, own, SAGE_STALK, 0.62 + gauss(r) * 0.1, sg, i * 0.5 + r() * 0.5);
+        const L = range(r, 0.006, 0.012);
+        B.add([from[0] + sd[0] * SL * t, from[1] + sd[1] * SL * t, from[2] + sd[2] * SL * t], [ld[0] * L, ld[1] * L, ld[2] * L], L * 0.26, norm(cross(ld, sd)), up, 1, own, SAGE_STALK, 0.6 + gauss(r) * 0.1, sg, i * 0.5 + r() * 0.5);
       }
     }
   }
@@ -616,7 +628,9 @@ export function specs(seed: number): PlantParams[] {
     const height = Math.max(0.28, Math.min(1.35, width * aspect * (width > 1.3 ? 0.85 : 1)));
     const d = r();
     const dead = d < 0.5 ? range(r, 0, 0.06) : d < 0.86 ? range(r, 0.1, 0.28) : range(r, 0.38, 0.6);
-    out.push({ seed: seed * 7919 + i * 104729 + 13, species: 'sage', habit, height, width, dead, stalks: range(r, 0.35, 1) ** 1.2 });
+    // in a given August about half the bushes flower, some thickly and most thinly
+    const fl = r(), stalks = fl < 0.4 ? 0 : range(r, 0.2, 1) ** 1.6;
+    out.push({ seed: seed * 7919 + i * 104729 + 13, species: 'sage', habit, height, width, dead, stalks });
   }
   for (let i = 0; i < 4; i++) {
     const width = 0.45 + i * 0.15 + range(r, -0.02, 0.02);

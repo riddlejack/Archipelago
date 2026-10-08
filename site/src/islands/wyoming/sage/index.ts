@@ -307,29 +307,49 @@ export function createSage(o: SageOptions): Sage {
           }
           vCell.push(cell); vOff[n] = q; vS[n] = s;
           const sc = s * P[q + P_SCALE];
-          all[n] = p.bladeCount; want[n] = p.bladeCount * Math.min(1, (sc / FULL) ** 2);
+          // not capped at the plant's own count here: when the view is over budget the factor g falls on this, so the
+          // plants that stand largest on screen keep every blade they have and the thinning is taken from the far ones,
+          // and a blade is then about the same size in pixels wherever it stands (lod.ts)
+          all[n] = p.bladeCount; want[n] = p.bladeCount * (sc / FULL) ** 2;
           if (grass) grassCount++;
           n++;
         }
       }
     }
 
-    // ---- wood first (its share is small and set by what is thick enough to see), then the leaves within what is left
+    // ---- wood first (what is thick enough to see, within a fifth of the budget), then the leaves within what is left
     for (const b of leaves) b.count = 0;
     for (const b of wood) b.count = 0;
     if (shade) shade.count = 0;
     let woodTris = 0, shadeTris = 0;
     const sunUp = Math.max(0.26, U.sun.value.y), sunReach = Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp;
+    // A plant draws the segments whose half-width is at least `px` of a pixel: the list is thickest first, so that is
+    // a prefix. px is 0.42 where the view can afford it; a view full of near plants (the saddle) raises it until the
+    // wood fits its share, which takes the hair-thin twigs under the leaves of the middle distance and nothing thick.
+    const woodKept = (i: number, px: number): number => {
+      const P = vCell[i].plants, q = vOff[i];
+      const p = lib!.plants[P[q + P_PLANT]];
+      if (p.woodCount === 0) return 0;
+      const thin = px / (vS[i] * P[q + P_SCALE]);
+      let lo = 0, hi = p.woodCount;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (p.woodRadii[mid] >= thin) lo = mid + 1; else hi = mid; }
+      return lo >= 4 ? lo : 0;
+    };
+    const woodTotal = (px: number): number => { let t = 0; for (let i = 0; i < n; i++) { const k = woodKept(i, px); if (k) t += woodSizes[tierOf(woodSizes, k)] * 2; } return t; };
+    let woodPx = 0.42;
+    const woodMost = budget * 0.2;
+    if (woodTotal(woodPx) > woodMost) {
+      let lo = woodPx, hi = 6;
+      for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > woodMost) lo = mid; else hi = mid; }
+      woodPx = hi;
+    }
     for (let i = 0; i < n; i++) {
-      const P = vCell[i].plants, q = vOff[i], s = vS[i];
+      const P = vCell[i].plants, q = vOff[i];
       const p = lib.plants[P[q + P_PLANT]];
       if (p.woodCount === 0) continue;
       const scale = P[q + P_SCALE];
-      // segments whose half-width is at least 0.42 of a pixel: the list is thickest first, so that is a prefix
-      const thin = 0.42 / (s * scale);
-      let lo = 0, hi = p.woodCount;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (p.woodRadii[mid] >= thin) lo = mid + 1; else hi = mid; }
-      if (lo >= 4) {
+      const lo = woodKept(i, woodPx);
+      if (lo) {
         const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.next(), d = b.data;
         d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
         d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;

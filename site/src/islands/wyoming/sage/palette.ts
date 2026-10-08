@@ -25,8 +25,8 @@ const lin = (r: number, g: number, b: number): [number, number, number] => {
 
 /** Albedo, linear. For each kind of blade: the colour at its foot and at its tip. */
 export const PALETTE = {
-  sageFoot: lin(96, 100, 82),
-  sageTip: lin(168, 172, 150),
+  sageFoot: lin(100, 98, 76),
+  sageTip: lin(148, 148, 118),
   stalkFoot: lin(150, 142, 112),
   stalkTip: lin(196, 188, 150),
   rabbitFoot: lin(84, 96, 48),
@@ -39,8 +39,8 @@ export const PALETTE = {
   seedTip: lin(204, 184, 136),
   dryFoot: lin(118, 106, 88),
   dryTip: lin(160, 146, 122),
-  barkDark: lin(52, 46, 42),
-  barkLight: lin(112, 102, 94),
+  barkDark: lin(64, 59, 60),
+  barkLight: lin(126, 115, 106),
   deadDark: lin(128, 120, 112),
   deadLight: lin(192, 184, 174),
   /** the stand-in earth of the study page */

@@ -8,7 +8,9 @@
 // the same rule holds under a perspective orbit and under a straight-down orthographic camera. At FULL pixels per
 // metre or more a plant keeps all its blades; below that the count falls with the square of the scale (a blade
 // keeps its size in pixels). If a view would still ask for more triangles than the budget, one factor g < 1 is
-// found for the whole view and every count is multiplied by it: the budget holds by construction, in any view.
+// found for the whole view, which is FULL raised by 1 / sqrt(g): the plants that stand larger than that keep every
+// blade, the rest are thinned to the one blade size in pixels. So the thinning is taken from the middle and far
+// distance, never from the bush under the horse, and the budget holds by construction, in any view.
 //
 // A draw can only issue one blade count for all its instances, so the counts are rounded up to tiers a factor
 // sqrt(2) apart (each tier one draw); the blades between a plant's n and its tier are collapsed in the vertex shader.
