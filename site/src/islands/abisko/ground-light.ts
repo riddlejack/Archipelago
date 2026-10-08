@@ -71,9 +71,14 @@ const FWD = 0.9;
 export const SKY = hueOf([PALETTE.sky.r, PALETTE.sky.g, PALETTE.sky.b]);
 /** the cover's dark zenith, sRGB 46, 51, 54: what a hollow or a lee face sees more of, the curtain less */
 const ZENITH = hueOf([46, 51, 54].map(lin8));
-/** his lamp on the snow, as the cover shows it: what it adds to the aurora-lit snow at his feet (median sRGB 73,
- *  116, 125 against 29, 94, 63 beyond the lamp's reach), a cold blue-white through the camera's white balance */
-const LAMP_HUE = hueOf([0.055, 0.065, 0.155]);
+/** his lamp on the snow, as the cover shows it: what it adds to the aurora-lit snow at the trunk's foot, where it
+ *  is strongest (sRGB 112, 148, 189 against the open snow's 30, 94, 64, both carried back through the tone mapping,
+ *  the open snow's share taken at three quarters: the cone's face is turned from the curtain), a cold blue-white through the camera's white balance. (The old fit,
+ *  from his feet, 73, 116, 125, held a lot of the aurora's green and showed the strong lamp lavender.) */
+const LAMP_HUE = (() => {
+  const foot = beforeTone([112, 148, 189].map(lin8));
+  return hueOf(foot.map((v, i) => Math.max(1e-4, v - OPEN[i] * 0.75)));
+})();
 /** the form light's height above the horizon (sine, cosine), and its bearing when the key stands overhead */
 const FORM_SIN = Math.sin((24 * Math.PI) / 180);
 const FORM_COS = Math.cos((24 * Math.PI) / 180);

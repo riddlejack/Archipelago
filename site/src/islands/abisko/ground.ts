@@ -14,6 +14,7 @@ import {
 import type { Env } from './env';
 import { FaceLight, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
 import { formField, snowTile, tillGrain, windField, type Relief } from './ground-tex';
+import { carvedFor, packForm } from './snow-sastrugi';
 import detailDoc from './data/snow-detail.json';
 import { clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3 } from './ice';
 
@@ -41,8 +42,14 @@ const LAKE_GRAIN = 0.45;
  *  the scan's own): the cover's snow at 1:1 has a grain of about 4 levels in sRGB, sensor and snow together */
 const OCT2_M = 24;
 const GRAIN_GAIN = 3.2;
-/** his lamp's strength on the snow: at 3 m, on level snow, about eight tenths of the aurora's light at the reference */
-const LAMP_POWER = 11;
+/** his lamp's strength on the snow, fitted at the trunk's foot: the snow cone's face toward him (about 10 m out, 20
+ *  degrees off the beam's axis) takes about 1.5 times the open snow's light, as the cover's foot (sRGB 112, 148, 189)
+ *  stands over its open snow (30, 94, 64) (0.8 is the aurora's at the reference) */
+const LAMP_POWER = 450;
+/** the beam (tree-look.ts lampOn's core and soft edge); its flood is fainter than the pine's, so the snow at his feet
+ *  is lit a little and the pool from the orbit is the tongue toward the trunk, not a spot where nobody stands */
+const BEAM_CORE = 0.82;
+const BEAM_FLOOD = 0.012;
 /** how much more of the scan's relief the low lamp finds than the high aurora (LAND_GRAIN) */
 const LAMP_RELIEF = 0.7;
 /** the snow's colour over the light's own, fitted so the land's middle distance at the default orbit and minute
@@ -63,14 +70,6 @@ function reliefTexture(r: Relief, repeat: boolean): THREE.DataTexture {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
-}
-
-function plainTexture(data: Uint8Array, n: number): THREE.DataTexture {
-  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
 }
@@ -99,7 +98,10 @@ interface Fields {
   windN: number;
 }
 interface Shared {
+  /** the ground's forms (ground-tex.ts formField) with the land's wind-carved snow (snow-sastrugi.ts packForm): the
+   *  slope's high-pass, the sky the snow sees, the far fells' streaks; mipmapped */
   form: THREE.DataTexture;
+  carvedSpan: number;
   /** the till's grain, a tile (ground-tex.ts tillGrain): made when a cut face first asks for it */
   till?: THREE.DataTexture;
   looks: Partial<Record<'a' | 'b', Fields>>;
@@ -121,8 +123,12 @@ function release(terrain: Terrain): void {
 function shared(terrain: Terrain): Shared {
   let s = cache.get(terrain);
   if (!s) {
+    const raw = formField(terrain.heights, terrain.n, terrain.size, terrain.doc.wind_local_deg);
+    // (the carving is made with the heights, shore.ts shapeLake; a terrain without one carves nothing)
+    const c = carvedFor(terrain.heights) ?? { m: 256, data: new Uint8Array(256 * 256 * 4).fill(128).map((v, i) => (i % 4 === 2 ? 0 : v)), slopeSpan: 0 };
     s = {
-      form: plainTexture(formField(terrain.heights, terrain.n, terrain.size, terrain.doc.wind_local_deg), terrain.n),
+      form: reliefTexture({ n: c.m, data: packForm(raw, terrain.n, c), grad: 1 }, false),
+      carvedSpan: c.slopeSpan,
       looks: {},
     };
     cache.set(terrain, s);
@@ -247,7 +253,10 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const land = smoothstep(shE.negate(), shE, sh).toVar();
     const view = normalize(cameraPosition.sub(positionWorld)).toVar();
     const ng = normalWorldGeometry;
-    const form = texture(S.form, R.uvM).toVar();
+    // the ground's forms and the land's wind-carved snow (snow-sastrugi.ts): the carving's slope high-pass (the
+    // heights carry the rest), the sky the snow sees; mipmapped, so far off it averages to the heights' own slope
+    const form = texture(S.form, clamp(xz.div(size).add(0.5), 0, 1)).toVar();
+    const carvedSlope = form.xy.mul(2).sub(1).mul(S.carvedSpan).mul(land).toVar();
     // footprint of a pixel on the ground, metres
     const dX = dFdx(xz);
     const dY = dFdy(xz);
@@ -294,10 +303,11 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const hAt = (du: number, dv: number) => texture(terrain.heightTex, R.uvM.add(vec2(du, dv))).x;
     const sx = hAt(-hd, 0).sub(hAt(hd, 0)).div(0.6).mul(lean);
     const sz = hAt(0, -hd).sub(hAt(0, hd)).div(0.6).mul(lean);
-    const nLand = normalize(vec3(sx.sub(slope.x.mul(LAND_GRAIN)), 1, sz.sub(slope.y.mul(LAND_GRAIN))));
+    const nLand = normalize(vec3(sx.sub(slope.x.mul(LAND_GRAIN)).sub(carvedSlope.x), 1, sz.sub(slope.y.mul(LAND_GRAIN)).sub(carvedSlope.y)));
     // how much of the sky a point sees: a crest more, a hollow less (the heights' own forms, a metre and several
     // across). The light takes it: a hollow is darker and, with less of the curtain in it, nearer the sky's grey.
-    const visForm = clamp(form.x.sub(0.5).mul(0.2).add(form.y.sub(0.5).mul(0.24)).mul(near).add(1), 0.7, 1.2);
+    // (and where the wind worked the snow hard it is packed finer and a little whiter: snow-sastrugi.ts packForm)
+    const visForm = clamp(form.z.mul(2).sub(1).mul(0.4).mul(near).add(1), 0.7, 1.2);
 
     // His lamp (the pine's: tree-trace.ts LAMP, where he stood, aimed at the fork). The beam is on the trunk; the
     // snow takes its spill, wide and soft, falling with the square of the distance and gone by twenty metres. It is
@@ -398,6 +408,21 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
       // (what stands proud, a lump or a plate, stands up into the lamp's low light: its top takes more of it)
       mLamp.assign(mix(float(1), bLamp, holeSeen).mul(lump.mul(0.8).add(1)));
     });
+    // ... and past where a hole is drawn, the trail as it reads from further off: two lines of pits, each pace a pit
+    // in shade with its rim of broken crust, averaged over the pixel (the holes' own mean, a little darker and less of
+    // the sky), so from the orbit his walk to the pine and back is a line in the snow
+    const tRel = xz.sub(tA).toVar();
+    const tAl = dot(tRel, tD).toVar();
+    const tAc = dot(tRel, tP).toVar();
+    const tW = fwidth(tAc).add(0.02).toVar();
+    const tLine = (o: number) => float(1).sub(smoothstep(float(0.1).sub(tW.mul(0.5)), float(0.2).add(tW), abs(tAc.sub(o))));
+    const tIn = smoothstep(-0.25, 0.25, tAl).mul(float(1).sub(smoothstep(tL - 0.1, tL + 0.35, tAl)));
+    // (the paces themselves while a pace is several pixels; their mean beyond)
+    const tPace = float(1).sub(smoothstep(0.06, 0.14, pixMin));
+    const tDots = mix(float(0.75), float(0.5).add(float(0.5).mul(sin(tAl.mul(6.2832 / PACE)))), tPace);
+    const trailFar = max(tLine(0.24), tLine(-0.24)).mul(tIn).mul(smoothstep(0.006, 0.015, pixMin)).mul(land).mul(tDots).toVar();
+    mAlb.mulAssign(float(1).sub(trailFar.mul(0.1)));
+    mVis.mulAssign(float(1).sub(trailFar.mul(0.22)));
     const nLandH = normalize(nLand.add(vec3(mSlope.x.negate(), 0, mSlope.y.negate())));
     const albedoLand = exp(det.z.mul(GRAIN_GAIN)).mul(mAlb);
 
@@ -421,13 +446,21 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const nSnow = normalize(mix(nLake, nLandH, land)).toVar();
     const cover = mix(lakeCover, 1, land).toVar();
 
-    // (a headlamp lights the ground ahead of him, not at his feet)
-    const spill = smoothstep(-0.1, 0.9, dot(lDir.negate(), v3(lampAxis)));
+    // (a headlamp aimed at the fork: the pine's own beam (tree-look.ts lampOn), a core of about 7 degrees with a
+    // soft edge to 26 and a faint flood. On the snow the core comes down only toward the trunk's foot, so its pool is
+    // a long tongue from a few metres before the tree to the foot and past it; at his feet only the flood)
+    const onAxis = dot(lDir.negate(), v3(lampAxis)).toVar();
+    // (the flood is a headlamp's: forward, to about 50 degrees off the axis, so the snow under his boots is not in it)
+    const beam = smoothstep(0.895, 0.992, onAxis).mul(BEAM_CORE).add(smoothstep(0.62, 0.84, onAxis).mul(BEAM_FLOOD));
     // (it comes in low, so it finds the crust's relief the high aurora does not: a face toward it bright, one turned
     // away left to the aurora's green, as at his feet in the cover)
     const nLampN = normalize(nSnow.add(vec3(slope.x.negate(), 0, slope.y.negate()).mul(LAMP_RELIEF).mul(land)));
-    const lampE = spill.mul(mLamp).mul(LAMP_POWER).div(dLamp.mul(dLamp).add(4)).mul(smoothstep(20, 11, dLamp))
-      .mul(clamp(dot(nLampN, lDir).mul(1.1).add(0.02), 0, 1)).toVar();
+    // (snow lit at grazing throws much of it back the way it came: seen from beside the lamp, as his camera saw it,
+    // level snow far down the beam is brighter than a matt surface would be; seen from anywhere else it is not)
+    const nl = clamp(dot(nLampN, lDir).mul(1.1).add(0.02), 0, 1);
+    const retro = smoothstep(0.985, 0.999, dot(view, lDir));
+    const lampE = beam.mul(mLamp).mul(LAMP_POWER).div(dLamp.mul(dLamp).add(1)).mul(smoothstep(22, 13, dLamp))
+      .mul(nl.mul(float(1).add(nl.oneMinus().mul(2.2).add(0.8).mul(retro)))).toVar();
 
     // glints: facets fixed to the snow, a few pixels each whatever the distance, most cells empty
     const cell = 0.0042;

@@ -9,7 +9,7 @@
 // material where they stand, its normal tilted by their slope), so they meet the snow with no line and take his lamp
 // as it does. The stems are one static mesh of thin three-sided tubes, drawn only within 45 m of the tree.
 import * as THREE from 'three/webgpu';
-import { cameraPosition, clamp, dot, float, length, mix, normalize, normalWorldGeometry, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, clamp, dot, float, mix, normalize, normalWorldGeometry, positionWorld, vec3 } from 'three/tsl';
 import { liftedGroundMaterial, triHeight } from './bank';
 import type { Env } from './env';
 import type { SnowDetail } from './ground';
@@ -27,11 +27,6 @@ export interface TreeFoot {
 const AXIS: [number, number] = [-0.03, 0.02];
 /** the patch the cone and the well's rim are drawn on, metres round the axis */
 const PATCH_R = 1.7;
-/** his lamp's hot spot at the trunk's foot: the beam is aimed at the fork and the snow under the trunk is in it, as
- *  bright in the cover as the snow at his feet (the ground's own spill falls with the square of the distance, and is
- *  a tenth of that there). Irradiance at the foot (0.8 is the aurora's at the reference), and the spot's radius. */
-const FOOT_LAMP = 1.8;
-const FOOT_SPOT: [number, number] = [0.6, 1.5];
 /** the stems are drawn within this many metres of the tree */
 const STEMS_NEAR = 45;
 
@@ -279,8 +274,9 @@ export function createTreeFoot(terrain: Terrain, env: Env, look: 'a' | 'b', deta
   const from: [number, number] = [vx - 3.4, vz + 9.2];
 
   const patchGeo = footPatch(terrain, foot[0], foot[1], wind);
-  const patchMat = liftedGroundMaterial(terrain, env, look, detail, () =>
-    float(1).sub(smoothstep(FOOT_SPOT[0], FOOT_SPOT[1], length(positionWorld.xz.sub(vec2(foot[0], foot[1]))))).mul(FOOT_LAMP));
+  // (his lamp on the cone is the ground's own beam, ground.ts: aimed at the fork, its core reaches the foot, and the
+  // cone's face turned toward him takes it squarely; no hot spot of its own)
+  const patchMat = liftedGroundMaterial(terrain, env, look, detail);
   const patch = new THREE.Mesh(patchGeo, patchMat);
   patch.name = 'abisko tree foot snow';
   patch.receiveShadow = true;

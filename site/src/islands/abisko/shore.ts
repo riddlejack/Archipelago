@@ -6,6 +6,7 @@
 //               geometry, a few centimetres to fifteen) and returns a raster for the top's material.
 //   shoreline   the zero contour of the shore distance, as smoothed polylines (for the bank).
 import { noise } from './ground-tex';
+import { carveLand } from './snow-sastrugi';
 
 /** what shapeLake hands the material, per cell (RGBA float): depth (m), tail (0..1), field (0..1), upwind fetch to land (m, capped) */
 export interface LakeSnow {
@@ -106,6 +107,41 @@ export function shapeLake(heights: Float32Array, meta: Uint8Array, n: number, si
       blurred[i] = (depth[i] * 4 + (depth[i - 1] + depth[i + 1] + depth[i - n] + depth[i + n]) * 2 + depth[i - n - 1] + depth[i - n + 1] + depth[i + n - 1] + depth[i + n + 1]) / 16;
     }
   }
+  // the shore distance for the blend under the bank, Gaussian-blurred (sigma 1.5 cells, radius 3): the raster's
+  // is 8-bit, 25 cm a step, and blended by it the lake's last 0.6 m stood in terraces of 3 to 5 cm
+  const sdSoft = new Float32Array(n * n);
+  {
+    const R = 3;
+    const g: number[] = [];
+    for (let k = -R; k <= R; k++) g.push(Math.exp(-(k * k) / (2 * 1.5 * 1.5)));
+    const tmp = new Float32Array(n * n);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        let s = 0;
+        let w = 0;
+        for (let k = -R; k <= R; k++) {
+          const cc = c + k;
+          if (cc < 0 || cc >= n) continue;
+          s += sdAt(r * n + cc) * g[k + R];
+          w += g[k + R];
+        }
+        tmp[r * n + c] = s / w;
+      }
+    }
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        let s = 0;
+        let w = 0;
+        for (let k = -R; k <= R; k++) {
+          const rr = r + k;
+          if (rr < 0 || rr >= n) continue;
+          s += tmp[rr * n + c] * g[k + R];
+          w += g[k + R];
+        }
+        sdSoft[r * n + c] = s / w;
+      }
+    }
+  }
   for (let i = 0; i < n * n; i++) {
     const sd = sdAt(i);
     const scale = (meta[i * 4 + 1] / 255) ** 2;
@@ -113,9 +149,11 @@ export function shapeLake(heights: Float32Array, meta: Uint8Array, n: number, si
     data[i * 4] = blurred[i] * atScale;
     if (sd >= 0.2 || atScale <= 0) continue;
     // the lake's top is the snow; the last 0.6 m to the shore is under the bank, where the old blend stays
-    const k = smooth(0, -0.6, sd) * atScale;
+    const k = smooth(0, -0.6, Math.min(sdSoft[i], 0)) * atScale;
     heights[i] = heights[i] * (1 - k) + Math.max(blurred[i], 0) * k;
   }
+  // and the land's snow, carved by the same wind (snow-sastrugi.ts)
+  carveLand(heights, meta, n, size, wind);
   return { n, data };
 }
 
