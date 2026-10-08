@@ -1,0 +1,367 @@
+// The Abisko island on the shared engine (site/src/islands; the manual is the head of types.ts): the shore of
+// Torneträsk under the aurora of 20 to 24 March 2025. This is island.ts's assembly and its frame logic with the
+// engine's stage in place of the stand-in's.
+//
+// The island brings its own ground (snow and ice over its own rasters), the material of the cut faces, the
+// aurora, the pine at the cut's vantage, the scrub and the spindrift. The engine brings the renderer, the
+// camera, the skirts, cap and plinth, the key light with its shadow map, the fill and the tiers.
+//
+// The key light is the aurora, so the def has no `sun`. Every frame the hook writes the key's colour from the
+// light the sky throws; it writes the key's direction only when the sky's brightest part has moved 0.6 degrees
+// from where the light was last put, because every move redraws the engine's shadow map.
+import { Group, MathUtils, Vector3, type Color, type Material, type Mesh, type Sprite, type Vector2 } from 'three/webgpu';
+import type { IslandContext, IslandDef } from '../types';
+import { createAurora } from './aurora';
+import fellsDoc from './data/fells.json';
+import shoreDoc from './data/shore.json';
+import { createEnv, type Env } from './env';
+import { createGround, type Ground } from './ground';
+import { createPine } from './pine';
+import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
+import { createDogs, type Dogs } from './dogs';
+import { createScrub } from './scrub';
+import { createSpindrift } from './spindrift';
+import { loadTerrain, type CutDoc, type CutName, type Terrain } from './terrain';
+
+export interface AbiskoOptions {
+  /** the extent: the true-scale shore, or the shore with the skyline squeezed onto its rim */
+  cut?: CutName;
+  /** the snow's look, one of two material sets */
+  snow?: 'a' | 'b';
+  /** where the record starts: replayed minutes along the four nights, or a named minute; default 20 March 22:40 */
+  g?: number | 'brightest' | 'quietest';
+  /** hold the record at g instead of playing it */
+  hold?: boolean;
+  /** start at one of the free views instead of the orbit */
+  view?: AbiskoViewName;
+  /** the sled team: crosses the ice once on arrival and again on a click on the ice; false leaves it out */
+  dogs?: boolean;
+}
+
+/** A free camera, in the shape __island.setCamera takes: metres in the slab's frame, degrees. */
+export interface AbiskoView {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov?: number;
+}
+
+export type AbiskoViewName = 'vantage' | 'tree' | 'ice' | 'snow';
+
+/** What the lab page and the checks hold of a mounted island (window.__abisko). */
+export interface AbiskoChecks {
+  /** replayed minutes along the four nights, now */
+  g(): number;
+  /** the record's minute now, in CET: "21 March, 01:40" */
+  label(): string;
+  setG(g: number, hold?: boolean): void;
+  extremes: { brightest: number; quietest: number };
+  /** the free views, or null while the island is not mounted */
+  views(): Record<AbiskoViewName, AbiskoView> | null;
+  /** put the camera at a free view; the orbit and its drift rest until the pointer or __island.setView */
+  view(name: AbiskoViewName): void;
+  /** the door's view: standing where the photograph was taken */
+  vantage(): void;
+  tree(): void;
+  /** how many times the key light has been moved since mount (each move redraws the shadow map) */
+  lightMoves(): number;
+  /** send the sled team across the ice; false if it is crossing, or left out */
+  runDogs(): boolean;
+  /** a click on the island at a world point (the engine's pick): on the ice it sends the team */
+  click(point: { x: number; y: number; z: number } | null): void;
+}
+
+export type AbiskoIslandDef = IslandDef & { abisko: AbiskoChecks };
+
+type Doc = CutDoc & { site: { lat: number; lon: number } };
+// written by pipeline/island_abisko.py into site/public (too large for git; the script reproduces them)
+const BINS: Record<CutName, string> = { shore: '/_islands/abisko/shore.bin', fells: '/_islands/abisko/fells.bin' };
+const DOCS = { shore: shoreDoc, fells: fellsDoc } as unknown as Record<CutName, Doc>;
+
+/** Replayed minutes per real second: slower where the record is active, as the room plays it. */
+const RATE_QUIET = 1.8;
+const RATE_ACTIVE = 0.6;
+const EASE_S = 2.6;
+/** The slab's foot below the lake's ice, metres (the terrain's own default, and the engine's base). */
+const BASE_DEPTH = 7;
+/** The fill is the same sky seen dimly from every side: this share of the key's colour, at this strength. */
+const FILL_SHARE = 0.25;
+const FILL_INTENSITY = 0.2;
+/** The key light follows the sky's brightest part in steps of this many degrees. */
+/** The key light's strength over the aurora's own light (three's Lambert divides by pi: open snow should land
+ *  near sRGB 95,160,140 at the record's brightest minute, brighter than the photograph's so it reads small). */
+const KEY_GAIN = 3.2;
+const LIGHT_STEP_DEG = 0.6;
+const COS_LIGHT_STEP = Math.cos(MathUtils.degToRad(LIGHT_STEP_DEG));
+
+interface Live {
+  ctx: IslandContext;
+  terrain: Terrain;
+  env: Env;
+  ground: Ground;
+  /** the material createGround made for its own cut faces; it goes onto the engine's */
+  sides: Material | null;
+  views: Record<AbiskoViewName, AbiskoView>;
+}
+
+const materialsOf = (m: Mesh): Material[] => (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []);
+
+export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
+  const cut: CutName = o.cut === 'fells' ? 'fells' : 'shore';
+  const doc = DOCS[cut];
+  const ends = extremes();
+
+  let g = typeof o.g === 'string' ? ends[o.g] : (o.g ?? gOf(0, '22:40'));
+  let hold = !!o.hold;
+  // the record's three signals as shown, eased toward the minute's own
+  let intensity = 0;
+  let restless = 0;
+  let activity = 0;
+  const snap = (): void => {
+    const m = moment(g);
+    intensity = m.intensity;
+    restless = m.restless;
+    activity = m.activity;
+  };
+  snap();
+
+  let live: Live | null = null;
+  let lightMoves = 0;
+  let dogs: Dogs | null = null;
+  const runDogs = (): boolean => {
+    const ok = dogs ? dogs.run() : false;
+    if (ok) askFrame();
+    return ok;
+  };
+
+  /** The engine draws by itself except while paused and at the still tier; there a change made from outside the loop asks for its frame the way a hand on the camera does. */
+  const askFrame = (): void => live?.ctx.rig.onInput?.();
+
+  const show = (name: AbiskoViewName): void => {
+    if (!live) throw new Error('abisko: the island is not mounted');
+    const v = live.views[name];
+    if (!v) throw new Error(`abisko: no view ${name}`);
+    live.ctx.rig.setFree(v.position, v.target, v.fov);
+    askFrame();
+  };
+
+  const abisko: AbiskoChecks = {
+    g: () => g,
+    label: () => label(g),
+    setG(v, h = hold) {
+      g = v;
+      hold = h;
+      snap();
+      askFrame();
+    },
+    extremes: ends,
+    views: () => live?.views ?? null,
+    view: show,
+    vantage: () => show('vantage'),
+    tree: () => show('tree'),
+    lightMoves: () => lightMoves,
+    runDogs,
+    click(point) {
+      if (!live || !point) return;
+      if (live.terrain.shoreAt(point.x, point.z) < -0.5 && point.y > -0.5) runDogs();
+    },
+  };
+
+  return {
+    id: 'abisko',
+    abisko,
+    extent: { size: [doc.size_m, doc.size_m], min: doc.min_m, max: doc.max_m, lat: doc.site.lat, lon: doc.site.lon, upBearingDeg: doc.back_deg },
+    // the lake's ice is y = 0
+    datum: 0,
+    // the pine and the scrub pines stand up to 8 m over the ground: the shadow map must take them in
+    slab: { baseDepth: BASE_DEPTH, headroom: 9 },
+    // night: the fill starts black and takes the aurora's colour in build(), before the first frame
+    light: { exposure: 1, fill: { sky: 0x000000, ground: 0x000000, intensity: FILL_INTENSITY } },
+    // the stand-in's default look: the slab low in the window, its upper half left to the sky. The orbit turns
+    // about a point above the snow, and its lowest elevation (less the rig's 5 degrees of give) still holds the
+    // camera above that point, so above the ground, at every distance.
+    camera: {
+      fov: 32,
+      azimuth: 28,
+      elevation: 17,
+      distance: 122,
+      minElevation: 8,
+      maxElevation: 75,
+      // the closest view is the closest that holds beside his photographs (ISLANDS section 9): at 80 m the pine is
+      // about 340 device px tall and the snow's grain is finer than a pixel; widen as near detail lands
+      minDistance: 80,
+      maxDistance: 190,
+      target: [0, 7, 0],
+      far: 900,
+    },
+
+    async ground(ctx) {
+      const terrain = await loadTerrain(BINS[cut], doc, BASE_DEPTH);
+      const env = createEnv(ctx.governor.tier);
+      const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a');
+
+      // createGround's object holds the ground, its own cut faces and its own plinth. The engine hangs the
+      // skirts, the cap and the plinth, so only what is drawn on terrain.ground goes into the world; the cut
+      // faces' material is kept for the engine's skirt (build), and the rest is never drawn.
+      const tops: Mesh[] = [];
+      const spare: Mesh[] = [];
+      let sides: Material | null = null;
+      ground.object.traverse((c) => {
+        const m = c as Mesh;
+        if (!m.isMesh) return;
+        if (m.geometry === terrain.ground) tops.push(m);
+        else {
+          spare.push(m);
+          if (m.geometry === terrain.skirt) sides = materialsOf(m)[0] ?? null;
+        }
+      });
+      if (tops.length === 0) throw new Error('abisko: createGround gave no mesh on terrain.ground');
+      let top: Mesh | Group;
+      if (tops.length === 1) {
+        top = tops[0];
+        top.removeFromParent();
+      } else {
+        top = new Group();
+        for (const m of tops) top.add(m);
+      }
+      top.name = 'abisko ground';
+
+      const h = (x: number, z: number): number => terrain.heightAt(x, z);
+      const { x: vx, z: vz } = terrain.doc.vantage;
+      const foot = h(vx, vz);
+      live = {
+        ctx,
+        terrain,
+        env,
+        ground,
+        sides,
+        views: {
+          // the seam's view: standing height, the pine a little right of centre as in the photograph (a
+          // stand-in until Jack says where he stood)
+          vantage: { position: [vx - 3.4, h(vx - 3.4, vz + 9.2) + 1.5, vz + 9.2], target: [vx - 1.2, foot + 4.6, vz], fov: 62 },
+          tree: { position: [vx + 9, foot + 5, vz + 13], target: [vx, foot + 3, vz] },
+          ice: { position: [-terrain.size * 0.2, 1.3, terrain.size * 0.46], target: [-terrain.size * 0.3, 0, terrain.size * 0.2], fov: 50 },
+          snow: { position: [vx + 6, h(vx + 6, vz - 6) + 1.3, vz - 6], target: [vx + 14, h(vx + 14, vz - 14), vz - 14], fov: 50 },
+        },
+      };
+
+      ctx.onDispose(() => {
+        // what the island holds outside the world: the terrain's rasters, and the stand-in parts never drawn
+        terrain.heightTex.dispose();
+        terrain.metaTex.dispose();
+        terrain.skirt.dispose();
+        for (const m of spare) {
+          m.geometry?.dispose();
+          for (const mat of materialsOf(m)) if (mat !== sides) mat.dispose();
+        }
+        live = null;
+      });
+      return top;
+    },
+
+    borderHeight: (x, z) => (live ? live.terrain.heightAt(x, z) : 0),
+
+    build(ctx) {
+      if (!live) throw new Error('abisko: build() before ground()');
+      const { terrain, env, ground, sides } = live;
+
+      // the engine's cut faces (slab.ts names the mesh) in the island's material
+      const skirt = ctx.world.getObjectByName('island skirt') as Mesh | undefined;
+      if (skirt?.isMesh && sides) {
+        for (const mat of materialsOf(skirt)) mat.dispose();
+        skirt.material = sides;
+      }
+
+      const aurora = createAurora(env, terrain.size);
+      const pine = createPine(env);
+      const scrub = createScrub(terrain, env);
+      const drift = createSpindrift(terrain, env);
+      const team = o.dogs === false ? null : createDogs(terrain, env);
+      dogs = team;
+      const { x: vx, z: vz } = terrain.doc.vantage;
+      pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
+      ctx.world.add(aurora.object, pine.object, scrub.object, drift.object);
+      if (team) ctx.world.add(team.object);
+
+      const pieces: object[] = [ground, aurora, pine, scrub, drift, ...(team ? [team] : [])];
+      // the team crosses once on arrival, a few seconds in (never at the still tier, where nothing runs)
+      let arrival = team && ctx.governor.tier < 4 ? 2.5 : -1;
+      ctx.onDispose(() => {
+        // three draws every Sprite with one geometry of its own, shared by all sprites on the page. The
+        // engine's sweep of the world would dispose it, and the next island's sprites (the stars ride on
+        // one) then draw with destroyed buffers. So sprites leave the world first; only their materials go.
+        const sprites: Sprite[] = [];
+        ctx.world.traverse((c) => {
+          if ((c as Sprite).isSprite) sprites.push(c as Sprite);
+        });
+        for (const s of sprites) {
+          s.removeFromParent();
+          s.material.dispose();
+        }
+        // a piece that holds something outside its meshes may free it here
+        for (const p of pieces) (p as { dispose?: () => void }).dispose?.();
+      });
+
+      // the wind blows one way across this cut; its speed is the record's
+      const wl = MathUtils.degToRad(terrain.doc.wind_local_deg);
+      (env.uWind.value as Vector2).set(Math.cos(wl), Math.sin(wl));
+      let windMinute = NaN;
+
+      // the key light and the fill, from the sky
+      const toSky = new Vector3();
+      const placed = new Vector3();
+      lightMoves = 0;
+      const light = (): void => {
+        (env.uSkyLight.value as Color).copy(aurora.light);
+        ctx.sun.color.copy(aurora.light);
+        ctx.sun.intensity = KEY_GAIN;
+        ctx.fill.color.copy(aurora.light).multiplyScalar(FILL_SHARE);
+        if (toSky.copy(aurora.keyDir).lengthSq() < 1e-12) return;
+        toSky.normalize();
+        if (lightMoves > 0 && placed.dot(toSky) >= COS_LIGHT_STEP) return;
+        placed.copy(toSky);
+        ctx.sunDirection.copy(toSky);
+        lightMoves++;
+      };
+      ctx.fill.groundColor.setRGB(0, 0, 0);
+      ctx.fill.intensity = FILL_INTENSITY;
+      light();
+
+      ctx.onFrame((dt, t) => {
+        const now = moment(g);
+        if (!hold) g = (g + dt * (RATE_QUIET + (RATE_ACTIVE - RATE_QUIET) * now.activity)) % SPAN_MIN;
+        const k = hold ? 1 : 1 - Math.exp(-dt / EASE_S);
+        intensity += (now.intensity - intensity) * k;
+        restless += (now.restless - restless) * k;
+        activity += (now.activity - activity) * k;
+        env.uTime.value = t;
+        env.uMinute.value = g;
+        env.uIntensity.value = intensity;
+        env.uRestless.value = restless;
+        env.uActivity.value = activity;
+        // the modelled wind is hourly: looked up once a replayed minute
+        const minute = Math.floor(now.ms / 60000);
+        if (minute !== windMinute) {
+          windMinute = minute;
+          env.uWindSpeed.value = windAt(now.ms).ms;
+        }
+        aurora.update(dt, t);
+        light();
+        ground.update(dt, t);
+        pine.update(dt, t);
+        scrub.update(dt, t);
+        drift.update(dt, t);
+        if (team) {
+          if (arrival >= 0 && t >= arrival) {
+            arrival = -1;
+            team.run();
+          }
+          team.update(dt, t);
+          // its shadows move with it: the shadow map is redrawn each frame only while it crosses
+          ctx.shadows.dynamic = team.running;
+        }
+      });
+
+      if (o.view) show(o.view);
+    },
+  };
+}

@@ -1,0 +1,59 @@
+// What every piece of the island shares: the photograph's colours, the wind in the slab's frame, the record's
+// state for this frame as uniforms, and the tier. Pieces read it; island.ts writes it once a frame.
+import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import paletteDoc from './data/palette.json';
+
+type Rgb = [number, number, number];
+const lin = (k: keyof typeof paletteDoc.colours) => new THREE.Color(...(paletteDoc.colours[k].linear as Rgb));
+
+/** Linear-light colours sampled from the cover photograph by pipeline/island_abisko_palette.py. */
+export const PALETTE = {
+  auroraCore: lin('aurora_core'),
+  auroraBody: lin('aurora_body'),
+  auroraFar: lin('aurora_far'),
+  sky: lin('sky'),
+  horizon: lin('horizon'),
+  snow: lin('snow'),
+  snowBright: lin('snow_bright'),
+  snowShade: lin('snow_shade'),
+  trunkLit: lin('trunk_lit'),
+  crown: lin('crown'),
+  crownLit: lin('crown_lit'),
+  // not in the photograph: the lower border and the tall tops of an active curtain (the room's values)
+  pink: new THREE.Color(0.9, 0.28, 0.58),
+  red: new THREE.Color(0.62, 0.1, 0.17),
+  violet: new THREE.Color(0.42, 0.3, 0.8),
+};
+
+export interface Env {
+  /** 0 full ... 4 a still */
+  tier: number;
+  /** seconds on the stage's clock */
+  uTime: ReturnType<typeof uniform>;
+  /** the record at this frame, each 0 to 1, already eased */
+  uIntensity: ReturnType<typeof uniform>;
+  uRestless: ReturnType<typeof uniform>;
+  uActivity: ReturnType<typeof uniform>;
+  /** replayed minutes along the four nights (the curtains' shapes run on this, not on real time) */
+  uMinute: ReturnType<typeof uniform>;
+  /** the light the aurora throws on the ground: colour times strength, linear */
+  uSkyLight: ReturnType<typeof uniform>;
+  /** unit vector the wind blows toward, in the slab's x and z, and its speed in m/s */
+  uWind: ReturnType<typeof uniform>;
+  uWindSpeed: ReturnType<typeof uniform>;
+}
+
+export function createEnv(tier: number): Env {
+  return {
+    tier,
+    uTime: uniform(0),
+    uIntensity: uniform(0.5),
+    uRestless: uniform(0.3),
+    uActivity: uniform(0.5),
+    uMinute: uniform(0),
+    uSkyLight: uniform(new THREE.Color(0.1, 0.6, 0.3)),
+    uWind: uniform(new THREE.Vector2(1, 0)),
+    uWindSpeed: uniform(4),
+  };
+}

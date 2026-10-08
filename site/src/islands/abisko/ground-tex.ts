@@ -1,0 +1,417 @@
+// The ground's drawn fields, made once on the CPU when the island mounts (no three here, so the checks can run
+// them in node): the snow's fine relief as a tile, the island-wide wind forms, the lake's crack network as a
+// distance field, and the ground's own forms read from its heights. Every relief field carries its own gradient, so one tap gives a normal.
+//
+// A relief field is RGBA8: R the height (0 to 1), G and B its gradient along the field's two axes (0.5 is flat;
+// multiply the decoded -1..1 by `grad` for height units per axis unit), A a second, unrelated field.
+
+export interface Relief {
+  n: number;
+  data: Uint8Array;
+  /** decoded gradient * grad = d(height 0..1) / d(axis unit); the axis unit is the whole field's width */
+  grad: number;
+}
+
+export interface Cracks {
+  n: number;
+  /** RG the vector to the nearest crack (decoded -1..1 times `near` metres, its length capped at `near`), B the
+   * distance to it (0..1 times `far` metres), A that crack's weight (1 a main crack, toward 0 a hairline) */
+  data: Uint8Array;
+  near: number;
+  far: number;
+}
+
+export function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// 2D gradient noise on an integer lattice, hashed; `px`, `py` > 0 wrap the lattice (a tile), 0 leaves it open.
+const GRAD = (() => {
+  const g = new Float32Array(512);
+  for (let i = 0; i < 256; i++) {
+    const a = (i / 256) * Math.PI * 2 + 0.11;
+    g[i * 2] = Math.cos(a);
+    g[i * 2 + 1] = Math.sin(a);
+  }
+  return g;
+})();
+
+function lat(ix: number, iy: number, seed: number): number {
+  let h = Math.imul(ix, 0x27d4eb2d) ^ Math.imul(iy, 0x165667b1) ^ seed;
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) & 255;
+}
+
+export function noise(x: number, y: number, seed: number, px = 0, py = 0): number {
+  const xf = Math.floor(x);
+  const yf = Math.floor(y);
+  const fx = x - xf;
+  const fy = y - yf;
+  let x0 = xf;
+  let y0 = yf;
+  let x1 = xf + 1;
+  let y1 = yf + 1;
+  if (px > 0) { x0 = ((x0 % px) + px) % px; x1 = ((x1 % px) + px) % px; }
+  if (py > 0) { y0 = ((y0 % py) + py) % py; y1 = ((y1 % py) + py) % py; }
+  const a = lat(x0, y0, seed) * 2;
+  const b = lat(x1, y0, seed) * 2;
+  const c = lat(x0, y1, seed) * 2;
+  const d = lat(x1, y1, seed) * 2;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const na = GRAD[a] * fx + GRAD[a + 1] * fy;
+  const nb = GRAD[b] * (fx - 1) + GRAD[b + 1] * fy;
+  const nc = GRAD[c] * fx + GRAD[c + 1] * (fy - 1);
+  const nd = GRAD[d] * (fx - 1) + GRAD[d + 1] * (fy - 1);
+  return (na + (nb - na) * u + (nc + (nd - nc) * u - (na + (nb - na) * u)) * v) * 1.5;
+}
+
+/** Heights (any range) and a second field (0..1) into a relief: normalised, with central-difference gradients. */
+function pack(n: number, h: Float32Array, extra: Float32Array, wrap: boolean): Relief {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < h.length; i++) { if (h[i] < lo) lo = h[i]; if (h[i] > hi) hi = h[i]; }
+  const k = 1 / (hi - lo || 1);
+  const gx = new Float32Array(n * n);
+  const gy = new Float32Array(n * n);
+  let gmax = 0;
+  for (let j = 0; j < n; j++) {
+    const jm = wrap ? (j + n - 1) % n : Math.max(0, j - 1);
+    const jp = wrap ? (j + 1) % n : Math.min(n - 1, j + 1);
+    for (let i = 0; i < n; i++) {
+      const im = wrap ? (i + n - 1) % n : Math.max(0, i - 1);
+      const ip = wrap ? (i + 1) % n : Math.min(n - 1, i + 1);
+      const o = j * n + i;
+      // per axis unit (the field's width): a texel is 1 / n of it
+      gx[o] = ((h[j * n + ip] - h[j * n + im]) * k * n) / (ip - im === 2 || wrap ? 2 : 1);
+      gy[o] = ((h[jp * n + i] - h[jm * n + i]) * k * n) / (jp - jm === 2 || wrap ? 2 : 1);
+      const m = Math.max(Math.abs(gx[o]), Math.abs(gy[o]));
+      if (m > gmax) gmax = m;
+    }
+  }
+  // the rare steepest texels are clipped so the rest keep their precision
+  const sorted = Float32Array.from({ length: 4096 }, (_, q) => {
+    const o = Math.floor(((q + 0.5) / 4096) * n * n);
+    return Math.max(Math.abs(gx[o]), Math.abs(gy[o]));
+  }).sort();
+  const grad = Math.min(gmax, sorted[Math.floor(4096 * 0.995)] * 1.6) || 1;
+  const data = new Uint8Array(n * n * 4);
+  for (let o = 0; o < n * n; o++) {
+    data[o * 4] = Math.round((h[o] - lo) * k * 255);
+    data[o * 4 + 1] = Math.round(Math.min(1, Math.max(0, 0.5 + (0.5 * gx[o]) / grad)) * 255);
+    data[o * 4 + 2] = Math.round(Math.min(1, Math.max(0, 0.5 + (0.5 * gy[o]) / grad)) * 255);
+    data[o * 4 + 3] = Math.round(Math.min(1, Math.max(0, extra[o])) * 255);
+  }
+  return { n, data, grad };
+}
+
+/**
+ * The snow's fine relief, a tile (it wraps). Axis u runs down the wind.
+ * 'a' wind-packed: ridges and grooves drawn out along the wind, small scarps across it.
+ * 'b' powder: an even, soft grain with no direction.
+ * A: an even speckle with no direction (the thresholds' grain, the ice's bubbles).
+ */
+export function snowTile(look: 'a' | 'b', n = 768, seed = 7): Relief {
+  const h = new Float32Array(n * n);
+  const e = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) {
+    const v = j / n;
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      const o = j * n + i;
+      if (look === 'a') {
+        const w1 = noise(u * 3, v * 5, seed + 1, 3, 5);
+        const w2 = noise(u * 7, v * 9, seed + 2, 7, 9);
+        const vv = v + 0.012 * w1 + 0.004 * w2;
+        // a packed surface is smooth and combed: fine grooves drawn straight down the wind over a low swell.
+        // Nothing in it may stand out from the rest (a patch of ripples, a lone ridge): it would be seen again
+        // at every repeat.
+        const comb = 0.6 * noise(u * 2, vv * 53, seed + 3, 2, 53) + 0.3 * noise(u * 5, vv * 127, seed + 4, 5, 127) + 0.16 * noise(u * 11, vv * 263, seed + 5, 11, 263);
+        const rip = noise(u * 43, v * 11, seed + 12, 43, 11);
+        // small crust edges: a staircase cut from a field long down the wind, each tread flat, each riser sharp
+        const f = 2.2 * noise(u * 2, vv * 8, seed + 6, 2, 8) + 0.9 * noise(u * 5, vv * 21, seed + 7, 5, 21) + u * 2;
+        const fs = f - Math.floor(f);
+        const stair = Math.floor(f) - 2 * u + (fs > 0.9 ? (fs - 0.9) / 0.1 : 0);
+        const swell = noise(u * 5, v * 11, seed + 8, 5, 11) + 0.6 * noise(u * 11, v * 23, seed + 9, 11, 23);
+        const grain = noise(u * 190, v * 190, seed + 10, 190, 190);
+        h[o] = 0.32 * comb + 0.05 * rip + 0.13 * stair + 0.09 * swell + 0.035 * grain;
+      } else {
+        const p1 = noise(u * 9, v * 9, seed + 3, 9, 9);
+        const p2 = noise(u * 23, v * 23, seed + 4, 23, 23);
+        const p3 = noise(u * 57, v * 57, seed + 5, 57, 57);
+        const p4 = noise(u * 131, v * 131, seed + 6, 131, 131);
+        // pillows: rounded tops, soft creases between
+        const b1 = Math.sqrt(p1 * p1 + 0.01);
+        const b2 = Math.sqrt(p2 * p2 + 0.02);
+        h[o] = 0.5 * b1 + 0.24 * b2 + 0.14 * (p3 * 0.5 + 0.5) + 0.07 * (p4 * 0.5 + 0.5);
+      }
+      const q = 0.5 * noise(u * 43, v * 43, seed + 11, 43, 43) + 0.33 * noise(u * 101, v * 101, seed + 12, 101, 101) + 0.22 * noise(u * 233, v * 233, seed + 13, 233, 233);
+      e[o] = 0.5 + 0.62 * q;
+    }
+  }
+  return pack(n, h, e, true);
+}
+
+/**
+ * The island-wide wind forms, one field over the whole slab (it does not repeat). Axes are the slab's x and z.
+ * 'a': the field the sastrugi's scarps are cut from, long down the wind (windDeg, the angle of +x toward +z).
+ * 'b': pillows.
+ * A: a slow field with no direction, for breaking up anything that repeats.
+ */
+export function windField(look: 'a' | 'b', size: number, windDeg: number, n = 768, seed = 31): Relief {
+  const h = new Float32Array(n * n);
+  const e = new Float32Array(n * n);
+  const cw = Math.cos((windDeg * Math.PI) / 180);
+  const sw = Math.sin((windDeg * Math.PI) / 180);
+  for (let j = 0; j < n; j++) {
+    const z = (j / (n - 1) - 0.5) * size;
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1) - 0.5) * size;
+      const o = j * n + i;
+      const wx = noise(x / 11 + 40, z / 11 + 7, seed + 1);
+      const wz = noise(x / 11 - 9, z / 11 + 60, seed + 2);
+      const a = x * cw + z * sw + 1.6 * wx;
+      const c = -x * sw + z * cw + 1.6 * wz;
+      if (look === 'a') {
+        h[o] = 0.55 * noise(a / 3.4, c / 0.62, seed + 3) + 0.3 * noise(a / 1.5, c / 0.3, seed + 4) + 0.45 * noise(a / 8.5, c / 1.9, seed + 5);
+      } else {
+        const p1 = noise(x / 2.3 + 0.3 * wx, z / 2.3 + 0.3 * wz, seed + 3);
+        const p2 = noise(x / 0.95, z / 0.95, seed + 4);
+        const p3 = noise(a / 6.5, c / 2.6, seed + 5);
+        h[o] = 0.62 * Math.sqrt(p1 * p1 + 0.012) + 0.2 * Math.sqrt(p2 * p2 + 0.03) + 0.2 * p3;
+      }
+      e[o] = 0.5 + 0.5 * noise(x / 6.3 + 3, z / 6.3 + 11, seed + 9) + 0.25 * noise(x / 2.1, z / 2.1, seed + 10);
+    }
+  }
+  return pack(n, h, e, false);
+}
+
+interface Seg { ax: number; az: number; bx: number; bz: number; wa: number; wb: number }
+
+/** The lake ice's cracks as lines over the whole slab: long thermal cracks that end on one another, shorter ones
+ * between them, a few stars; then their distance field. */
+export function crackField(size: number, n = 1024, seed = 311): Cracks {
+  const rand = rng(seed);
+  const half = size / 2 + 1.5;
+  const segs: Seg[] = [];
+  const STEP = 0.4;
+
+  const hit = (ax: number, az: number, bx: number, bz: number, skipFrom: number): number => {
+    // the nearest crossing of a to b with a crack laid before skipFrom, as a fraction of a to b; 2 if none
+    let best = 2;
+    const rx = bx - ax;
+    const rz = bz - az;
+    for (let k = 0; k < skipFrom; k++) {
+      const s = segs[k];
+      const sx = s.bx - s.ax;
+      const sz = s.bz - s.az;
+      const den = rx * sz - rz * sx;
+      if (Math.abs(den) < 1e-9) continue;
+      const qx = s.ax - ax;
+      const qz = s.az - az;
+      const t = (qx * sz - qz * sx) / den;
+      const u = (qx * rz - qz * rx) / den;
+      if (t > 1e-4 && t <= 1 && u >= 0 && u <= 1 && t < best) best = t;
+    }
+    return best;
+  };
+
+  /** grow one way from a point, laying segments, until it meets an older crack, the slab's edge or its length */
+  const grow = (x: number, z: number, ang: number, maxLen: number, w: number, wander: number, own: number): void => {
+    let len = 0;
+    let first = true;
+    // every crack bends one way a little along its whole length, and wavers
+    let bend = (rand() - 0.5) * 0.03;
+    while (len < maxLen) {
+      ang += bend + (rand() - 0.5) * wander;
+      if (rand() < 0.02) bend = (rand() - 0.5) * 0.03;
+      if (rand() < 0.05) ang += (rand() - 0.5) * 0.8; // a kink
+      const nx = x + Math.cos(ang) * STEP;
+      const nz = z + Math.sin(ang) * STEP;
+      const t = first ? 2 : hit(x, z, nx, nz, own);
+      // toward a free end the crack thins to a hair
+      const fa = Math.min(1, (maxLen - len) / 1.6);
+      const fb = Math.min(1, (maxLen - len - STEP) / 1.6);
+      if (t <= 1) {
+        segs.push({ ax: x, az: z, bx: x + (nx - x) * t, bz: z + (nz - z) * t, wa: w * Math.max(0.15, fa), wb: w * Math.max(0.15, fa) });
+        return;
+      }
+      segs.push({ ax: x, az: z, bx: nx, bz: nz, wa: w * Math.max(0.12, fa), wb: w * Math.max(0.12, fb) });
+      x = nx;
+      z = nz;
+      len += STEP;
+      first = false;
+      if (Math.abs(x) > half || Math.abs(z) > half) return;
+    }
+  };
+
+  // the long cracks, any bearing, laid first so the later ones end on them
+  for (let k = 0; k < 17; k++) {
+    const x = (rand() - 0.5) * size;
+    const z = (rand() - 0.5) * size;
+    const ang = rand() * Math.PI;
+    const w = 0.72 + rand() * 0.28;
+    const own = segs.length;
+    grow(x, z, ang, 200, w, 0.085, own);
+    grow(x, z, ang + Math.PI, 200, w, 0.085, own);
+  }
+  // cracks between them: each leaves an older crack at a steep angle and ends on another, or dies out
+  const branch = (count: number, w0: number, w1: number, l0: number, l1: number, wander: number) => {
+    for (let k = 0; k < count; k++) {
+      const s = segs[Math.floor(rand() * segs.length)];
+      const f = rand();
+      const x = s.ax + (s.bx - s.ax) * f;
+      const z = s.az + (s.bz - s.az) * f;
+      const side = rand() < 0.5 ? 1 : -1;
+      const ang = Math.atan2(s.bz - s.az, s.bx - s.ax) + side * (Math.PI / 2 + (rand() - 0.5) * 1.0);
+      const own = segs.length;
+      // start a hair off the parent so the first step does not cross it
+      grow(x + Math.cos(ang) * 0.02, z + Math.sin(ang) * 0.02, ang, l0 + rand() * (l1 - l0), w0 + rand() * (w1 - w0), wander, own);
+    }
+  };
+  branch(60, 0.42, 0.7, 4, 22, 0.11);
+  branch(110, 0.16, 0.4, 1.2, 9, 0.15);
+  // stars: where the ice was struck or sprung, cracks running out from one point
+  for (let k = 0; k < 7; k++) {
+    const x = (rand() - 0.5) * size * 0.9;
+    const z = (rand() - 0.5) * size * 0.9;
+    const rays = 5 + Math.floor(rand() * 4);
+    const a0 = rand() * Math.PI * 2;
+    const own = segs.length;
+    for (let r = 0; r < rays; r++) {
+      grow(x, z, a0 + ((r + (rand() - 0.5) * 0.6) / rays) * Math.PI * 2, 0.9 + rand() * 3.2, 0.55 + rand() * 0.4, 0.09, own);
+    }
+  }
+  branch(120, 0.06, 0.2, 0.6, 4, 0.14);
+
+  const near = (size / n) * 2.5;
+  const far = 1.6;
+  const d2 = new Float32Array(n * n).fill(1e9);
+  const vx = new Float32Array(n * n);
+  const vz = new Float32Array(n * n);
+  const wt = new Float32Array(n * n);
+  const cell = size / (n - 1);
+  const band = far + cell;
+  for (const s of segs) {
+    const i0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - band + size / 2) / cell));
+    const i1 = Math.min(n - 1, Math.ceil((Math.max(s.ax, s.bx) + band + size / 2) / cell));
+    const j0 = Math.max(0, Math.floor((Math.min(s.az, s.bz) - band + size / 2) / cell));
+    const j1 = Math.min(n - 1, Math.ceil((Math.max(s.az, s.bz) + band + size / 2) / cell));
+    const ex = s.bx - s.ax;
+    const ez = s.bz - s.az;
+    const el = ex * ex + ez * ez || 1e-9;
+    for (let j = j0; j <= j1; j++) {
+      const pz = -size / 2 + j * cell;
+      for (let i = i0; i <= i1; i++) {
+        const px = -size / 2 + i * cell;
+        let t = ((px - s.ax) * ex + (pz - s.az) * ez) / el;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const cx = s.ax + ex * t - px;
+        const cz = s.az + ez * t - pz;
+        const dd = cx * cx + cz * cz;
+        const o = j * n + i;
+        // a heavier crack wins a near tie, so a hairline that ends on a main crack does not thin it
+        if (dd < d2[o]) {
+          d2[o] = dd;
+          vx[o] = cx;
+          vz[o] = cz;
+          wt[o] = s.wa + (s.wb - s.wa) * t;
+        }
+      }
+    }
+  }
+  const data = new Uint8Array(n * n * 4);
+  for (let o = 0; o < n * n; o++) {
+    const d = Math.sqrt(d2[o]);
+    const k = d > near ? near / d : 1;
+    data[o * 4] = Math.round((0.5 + (0.5 * vx[o] * k) / near) * 255);
+    data[o * 4 + 1] = Math.round((0.5 + (0.5 * vz[o] * k) / near) * 255);
+    data[o * 4 + 2] = Math.round(Math.min(1, d / far) * 255);
+    data[o * 4 + 3] = Math.round(Math.min(1, wt[o]) * 255);
+  }
+  return { n, data, near, far };
+}
+
+/** three box passes each way over an n x n field: near enough a Gaussian of that radius (cells) */
+function boxBlur(src: Float32Array, n: number, radius: number): Float32Array {
+  let a = src;
+  const r = Math.max(1, Math.round(radius));
+  for (let pass = 0; pass < 3; pass++) {
+    const b = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) {
+      let acc = 0;
+      for (let i = -r; i <= r; i++) acc += a[j * n + Math.min(n - 1, Math.max(0, i))];
+      for (let i = 0; i < n; i++) {
+        b[j * n + i] = acc / (2 * r + 1);
+        acc += a[j * n + Math.min(n - 1, i + r + 1)] - a[j * n + Math.max(0, i - r)];
+      }
+    }
+    const c = new Float32Array(n * n);
+    for (let i = 0; i < n; i++) {
+      let acc = 0;
+      for (let j = -r; j <= r; j++) acc += b[Math.min(n - 1, Math.max(0, j)) * n + i];
+      for (let j = 0; j < n; j++) {
+        c[j * n + i] = acc / (2 * r + 1);
+        acc += b[Math.min(n - 1, j + r + 1) * n + i] - b[Math.max(0, j - r) * n + i];
+      }
+    }
+    a = c;
+  }
+  return a;
+}
+
+/**
+ * The snow's depth on the lake, metres, from the meta raster's A channel (n x n RGBA8), smoothed: the raster
+ * holds it in steps of 4 mm, and where the snow thins to nothing each step would show as a line along the grid.
+ * Land is left out (its pack is far deeper and would bleed onto the ice at the shore): there the value is the
+ * shore's own lying snow, 0.1 m.
+ */
+export function lyingSnow(meta: Uint8Array, n: number): Float32Array {
+  const d = new Float32Array(n * n);
+  for (let o = 0; o < n * n; o++) d[o] = meta[o * 4] > 128 ? 0.1 : meta[o * 4 + 3] / 255;
+  return boxBlur(d, n, 1);
+}
+
+/**
+ * The ground's own forms, read from its heights (n x n, metres), for shading that does not wait on the light:
+ * R how far a point stands above (over 0.5) or below its surroundings a metre or two round, G the same over
+ * several metres, B how squarely its slope faces the wind (over 0.5 windward: scoured; under: the lee, where snow
+ * settles). A is not of the heights: long streaks down the wind, for the far lake's bare leads and the far
+ * forest's thinning.
+ */
+export function formField(heights: Float32Array, n: number, size: number, windDeg: number): Uint8Array {
+  const cell = size / (n - 1);
+  const blur = (src: Float32Array, radius: number) => boxBlur(src, n, radius);
+  const fine = blur(heights, 0.25 / cell);
+  const mid = blur(heights, 1.1 / cell);
+  const broad = blur(heights, 3.6 / cell);
+  const cw = Math.cos((windDeg * Math.PI) / 180);
+  const sw = Math.sin((windDeg * Math.PI) / 180);
+  const out = new Uint8Array(n * n * 4);
+  const b8 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const o = j * n + i;
+      const gx = (mid[j * n + Math.min(n - 1, i + 1)] - mid[j * n + Math.max(0, i - 1)]) / (2 * cell);
+      const gz = (mid[Math.min(n - 1, j + 1) * n + i] - mid[Math.max(0, j - 1) * n + i]) / (2 * cell);
+      out[o * 4] = b8(0.5 + (fine[o] - mid[o]) / 0.16);
+      out[o * 4 + 1] = b8(0.5 + (mid[o] - broad[o]) / 0.5);
+      // rising down the wind: the slope faces the wind
+      out[o * 4 + 2] = b8(0.5 + (gx * cw + gz * sw) / 0.24);
+      const x = i * cell;
+      const z = j * cell;
+      const al = x * cw + z * sw;
+      const ac = -x * sw + z * cw;
+      out[o * 4 + 3] = b8(0.5 + 0.34 * noise(al / 11, ac / 1.3, 811) + 0.2 * noise(al / 4.2, ac / 0.55, 812) + 0.12 * noise(x / 3.1, z / 3.1, 813));
+    }
+  }
+  return out;
+}

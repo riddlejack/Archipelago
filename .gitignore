@@ -6,3 +6,6 @@ dist/
 # triage thumbnails and index (regenerated)
 tools/triage/cache/
 tools/triage/cache-build.log
+
+# island rasters over 1 MB (reproduced by pipeline/island_abisko.py)
+site/public/_islands/abisko/*.bin

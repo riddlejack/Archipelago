@@ -90,3 +90,15 @@ Australia (`australia/def.ts`); textures from [Poly Haven](https://polyhaven.com
 Not measured, and said so in `heights.json` (`stand_ins`): the steepness of every cliff and stack (sculpted from the 5 m grid's slumped banks: walls at about 81 degrees on the line where the measured slope was half-way up, the stacks' faces in drawn tiers, the wall's line moved by up to about 3 m of drawn noise), and the seabed round each stack. Heights of the clifftop, the stacks' crowns and the beach are the survey's.
 
 Colours of the sand, the rock and the heath are read from Jack's cover photograph (australia-20260317-003); the beds, joints, stains and the wet band are drawn.
+
+## Abisko (`site/src/islands/abisko/`)
+
+| Source | What is used | Where | Licence |
+| --- | --- | --- | --- |
+| Copernicus DEM GLO-30 Public (tiles N68 E018, N68 E019) | The ground's tilt and shoreline at true scale, and the skyline squeezed onto the `fells` cut's rim; drifts, the shore's ridge and the snow on the ice are drawn (`data/*.json` say so) | `pipeline/island_abisko.py` to `site/public/_islands/abisko/*.bin` | Copernicus DEM licence (free of charge to the general public); © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA |
+| INTERMAGNET, Abisko observatory (ABK), one-minute X, 20 to 24 March 2025 | The aurora's brightness, restlessness and richness, minute by minute (the room's record and mapping, `atmosphere/aurora/activity.ts`) | `record.ts` | INTERMAGNET data terms (as the Abisko room's colophon states them) |
+| Open-Meteo Historical Weather API (ECMWF IFS) | The modelled wind for the record's hours: the drifts' direction, the spindrift, the sway | `record.ts` | CC BY 4.0, Open-Meteo.com |
+| HYG star database v4.4 | Star positions and magnitudes over the island | `aurora-stars.ts` (from `atmosphere/sky/generated/stars.json`) | CC BY-SA 4.0, astronexus |
+| Jack's photograph `abisko-20250324-012` and `abisko-20250322-007` | The island's colours (sampled), the pine's outline (traced), the ice's colours | `pipeline/island_abisko_palette.py`, `tree-trace.ts`, `ground-tex.ts` | his own |
+
+Modelled, not measured: the lake bed under the ice (shaped from the shore), the ice's thickness on the cut face (0.8 m), the pine's place on the slab (a stand-in until Jack gives it).
