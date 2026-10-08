@@ -4,6 +4,7 @@
 // on the surveyed surface, trees and roofs included), so the light's edge comes down the wall as the clock runs.
 import * as THREE from 'three/webgpu';
 import { abs, cameraPosition, clamp, dot, exp, float, Fn, fract, fwidth, length, max, mix, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
+import type { IslandContext } from '../types';
 import type { Cut } from './cut';
 
 export const SPAN_MIN = 150;
@@ -61,6 +62,19 @@ export interface Env {
   slabUv: (xz: any) => any;
   /** 0..1: has the sun arrived at this world point */
   sunlit: (xz: any) => any;
+  /** The light from the sky and the ground's bounce on a surface facing `normal` (world, unit), before occlusion:
+   *  the sky's irradiance to first order in the normal (the dome's, when one is on: brighter toward the sun's side
+   *  of the sky, so a face turned west at dawn takes less than one turned east), plus the bounce from below. With
+   *  no dome it is exactly the old mix(uBounce, uSky, up). */
+  ambient: (normal: any) => any;
+  /** The dome's colour in a world direction (scene-linear), or the island's sky colour when no dome is on. */
+  skyAt: (dir: any) => any;
+  /** Take the island's sky light from the engine's dome (ctx.sky; nothing happens without one). */
+  useSky(ctx: IslandContext): void;
+  /** true once the dome lights the island */
+  domed(): boolean;
+  /** the scale the dome's light was given to keep the island's level */
+  skyInfo(): { domeScale: number };
   /** albedo, a unit normal, an occlusion 0..1: the lit colour */
   shade: (albedo: any, normal: any, ao?: any, xz?: any) => any;
   /** The forest's rule: one leaf colour (`albedo`, linear), and the light does the rest. The sun's colour by the
@@ -86,6 +100,11 @@ export function createEnv(cut: Cut): Env {
   const uSky = uniform(new THREE.Color(0.3, 0.4, 0.6));
   const uBounce = uniform(new THREE.Color(0.1, 0.1, 0.08));
   const uTime = uniform(0);
+  // the sky's irradiance to first order (Ramamoorthi and Hanrahan 2001, bands 0 and 1): E(n)/pi = c0 + c1 . n
+  const uC0 = uniform(new THREE.Color(0.15, 0.2, 0.25));
+  const uCx = uniform(new THREE.Color(0, 0, 0));
+  const uCy = uniform(new THREE.Color(0.15, 0.2, 0.25));
+  const uCz = uniform(new THREE.Color(0, 0, 0));
   const size = vec2(cut.W, cut.D);
   const nTex = (NOISE ??= noiseTexture()); // one for the page (see ground.ts shared(): nothing disposed a fresh one per mount)
   const n = (uvNode: any) => texture(nTex, uvNode.div(32));
@@ -96,19 +115,21 @@ export function createEnv(cut: Cut): Env {
     // the sun's disc takes about three minutes to clear a ridge
     return smoothstep(at.sub(1.5), at.add(3.0), uMinute).mul(float(1).sub(step(254.5, v)));
   };
+  const ambient = (normal: any) => {
+    const up = clamp(normal.y.mul(0.5).add(0.5), 0, 1);
+    const sky = (uC0 as any).add((uCx as any).mul(normal.x)).add((uCy as any).mul(normal.y)).add((uCz as any).mul(normal.z)).max(0);
+    return sky.add((uBounce as any).mul(float(1).sub(up)));
+  };
   const shade = (albedo: any, normal: any, ao: any = float(1), xz: any = positionWorld.xz) => {
     const nl = max(dot(normal, uSun), 0);
     const direct = uSunColor.mul(nl).mul(sunlit(xz));
-    const up = clamp(normal.y.mul(0.5).add(0.5), 0, 1);
-    const ambient = mix(uBounce, uSky, up).mul(ao);
-    return albedo.mul(direct.add(ambient));
+    return albedo.mul(direct.add(ambient(normal).mul(ao)));
   };
   const foliage = (albedo: any, normal: any, o: { ao?: any; sun?: any; wrap?: number; sheen?: number } = {}) => {
     const wrap = o.wrap ?? 0.25, ao = o.ao ?? float(1), sun = o.sun ?? sunlit(positionWorld.xz);
     const nl = clamp(dot(normal, uSun).add(wrap).div(1 + wrap), 0, 1);
-    const up = clamp(normal.y.mul(0.5).add(0.5), 0, 1);
     const direct = uSunColor.mul(nl).mul(sun);
-    const fill = mix(uBounce, uSky, up).mul(ao);
+    const fill = ambient(normal).mul(ao);
     // a leaf's waxy surface gives back a few per cent of the sky, most of it edge-on (Fresnel): in the shade that is
     // a fair part of what a leaf sends back, and it cools and greys a shaded hillside
     const edge = float(1).sub(abs(dot(normal, cameraPosition.sub(positionWorld).normalize())));
@@ -142,16 +163,107 @@ export function createEnv(cut: Cut): Env {
     const [cr, cg, cb] = sunColour(alt);
     const cl = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
     (uSunColor.value as THREE.Color).setRGB((cr * lum) / cl, (cg * lum) / cl, (cb * lum) / cl);
+    if (dome && Math.abs(alt - domeAlt) < 0.25) return;
+    if (dome) { domeLight(alt); return; }
     const d = THREE.MathUtils.smoothstep(alt, -4, 14);
     (uSky.value as THREE.Color).setRGB(0.2 + 0.36 * d, 0.3 + 0.42 * d, 0.5 + 0.42 * d);
     (uBounce.value as THREE.Color).setRGB(0.07 + 0.1 * d, 0.09 + 0.1 * d, 0.1 + 0.07 * d);
+    // (no dome: the sky is uniform over the upper half, c0 = c1y = half of it, so ambient() is mix(uBounce, uSky, up))
+    (uC0.value as THREE.Color).copy(uSky.value as THREE.Color).multiplyScalar(0.5);
+    (uCy.value as THREE.Color).copy(uSky.value as THREE.Color).multiplyScalar(0.5);
+    (uCx.value as THREE.Color).setRGB(0, 0, 0);
+    (uCz.value as THREE.Color).setRGB(0, 0, 0);
   };
+  // ---- the dome (a sky on): the sky's light is the dome's own, integrated over the upper half of the sphere
+  // (24 bearings by 8 heights, the sample's solid angle and the cosine to each axis), read back into scene-linear
+  // light from the dome as shown (useSky), redone when the sun
+  // has climbed a quarter of a degree, since the glow round it moves with it. The bounce is the valley's: what its
+  // ground (forest and meadow, the leaves' mean albedo, LEAF and GRASS) sends back of the dome's light on it and of
+  // the sun on the share of it lit at that minute (light.png over the slab).
+  let dome: ((d: readonly number[]) => [number, number, number]) | null = null;
+  let domeAlt = NaN;
+  let litShare: number[] = [];
+  let domeScale = 1;
+  const GROUND_ALBEDO = [0.115, 0.14, 0.05];
+  const domeLight = (alt: number) => {
+    if (!dome) return;
+    domeAlt = alt;
+    const NA = 24, NE = 8;
+    const c0 = [0, 0, 0], cx = [0, 0, 0], cy = [0, 0, 0], cz = [0, 0, 0];
+    for (let j = 0; j < NE; j++) {
+      const e0 = (j / NE) * Math.PI / 2, e1 = ((j + 1) / NE) * Math.PI / 2, el = (e0 + e1) / 2;
+      const dOmega = ((Math.sin(e1) - Math.sin(e0)) * 2 * Math.PI) / NA;
+      for (let i = 0; i < NA; i++) {
+        const a = ((i + 0.5) / NA) * 2 * Math.PI;
+        const d = [Math.cos(el) * Math.sin(a), Math.sin(el), -Math.cos(el) * Math.cos(a)];
+        const L = dome(d);
+        for (let k = 0; k < 3; k++) {
+          c0[k] += (L[k] * dOmega) / (4 * Math.PI);
+          cx[k] += (L[k] * d[0] * dOmega) / (2 * Math.PI);
+          cy[k] += (L[k] * d[1] * dOmega) / (2 * Math.PI);
+          cz[k] += (L[k] * d[2] * dOmega) / (2 * Math.PI);
+        }
+      }
+    }
+    // The dome's level: its map is his frames' sky as shown, which sets its hue and how it is spread round the sky,
+    // but not how bright the sky is beside the sun (the phone's dawn sky and the stack were exposed apart). The level
+    // stays the island's: the sky on a face turned up keeps the luminance it had beside this sun (about a quarter of
+    // the sun's on a face square to it at 07:03, the clear-sky share at that height through a hazy spring air; the
+    // leaves were measured under it), and the dome gives its colour and its spread.
+    const d = THREE.MathUtils.smoothstep(alt, -4, 14);
+    const want = 0.2126 * (0.2 + 0.36 * d) + 0.7152 * (0.3 + 0.42 * d) + 0.0722 * (0.5 + 0.42 * d);
+    const have = 0.2126 * (c0[0] + cy[0]) + 0.7152 * (c0[1] + cy[1]) + 0.0722 * (c0[2] + cy[2]);
+    const k = have > 1e-6 ? want / have : 1;
+    for (const c of [c0, cx, cy, cz]) for (let q = 0; q < 3; q++) c[q] *= k;
+    domeScale = k;
+    (uC0.value as THREE.Color).setRGB(c0[0], c0[1], c0[2]);
+    (uCx.value as THREE.Color).setRGB(cx[0], cx[1], cx[2]);
+    (uCy.value as THREE.Color).setRGB(cy[0], cy[1], cy[2]);
+    (uCz.value as THREE.Color).setRGB(cz[0], cz[1], cz[2]);
+    // the sky on a face turned up: what every other material of the island reads as uSky
+    (uSky.value as THREE.Color).setRGB(c0[0] + cy[0], c0[1] + cy[1], c0[2] + cy[2]);
+    const sc = uSunColor.value as THREE.Color;
+    const lit = litShare.length ? litShare[Math.min(litShare.length - 1, Math.max(0, Math.round(minute)))] : 0.4;
+    const onGround = Math.sin(THREE.MathUtils.degToRad(Math.max(0, alt))) * lit;
+    const sk = uSky.value as THREE.Color;
+    (uBounce.value as THREE.Color).setRGB(
+      GROUND_ALBEDO[0] * (sk.r + sc.r * onGround), GROUND_ALBEDO[1] * (sk.g + sc.g * onGround), GROUND_ALBEDO[2] * (sk.b + sc.b * onGround));
+  };
+  const useSky = (ctx: IslandContext) => {
+    const shown = ctx.sky.shown;
+    if (!shown) return;
+    // (the dome as shown, back to linear light on the display: its colours as he sees them. Not the scene-linear light
+    // that comes out as them under the tone curve: undone through ACES's shoulder, the pale dawn blue is a blue of
+    // red to blue 1 : 12, and a grey rock lit by it came out a saturated blue; as shown it is 1 : 2.2, a clear sky's)
+    const lin = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    dome = (d) => {
+      const c = shown(d, 1);
+      return [lin(c[0]), lin(c[1]), lin(c[2])];
+    };
+    skyAtNode = (dir: any) => ctx.sky.at(dir);
+    // the share of the slab's ground in sun, minute by minute (light.png)
+    const px = cut.light.image.data as Uint8Array;
+    const count = new Float32Array(SPAN_MIN + 1);
+    let all = 0;
+    for (let q = 0; q < px.length; q += 4 * 7) {
+      const v = px[q];
+      all++;
+      if (v < 255) count[Math.min(SPAN_MIN, Math.ceil((v * SPAN_MIN) / 254))]++;
+    }
+    litShare = [];
+    let run = 0;
+    for (let m = 0; m <= SPAN_MIN; m++) { run += count[m]; litShare.push(run / Math.max(1, all)); }
+    domeAlt = NaN;
+    setMinute(minute);
+  };
+  let skyAtNode: (dir: any) => any = () => uSky;
+  const skyAt = (dir: any) => skyAtNode(dir);
   setMinute(COVER_MIN);
   const label = () => {
     const t = 6 * 60 + Math.round(minute);
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   };
-  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, shade, foliage, sunDepth, setMinute, sunDir, label };
+  return { n, uMinute, uSun, uSunColor, uSky, uBounce, uTime, slabUv, sunlit, ambient, skyAt, useSky, domed: () => !!dome, skyInfo: () => ({ domeScale }), shade, foliage, sunDepth, setMinute, sunDir, label };
 }
 
 /** The sun's colour through the morning's air, normalised to red: what is left of sunlight above the air (in sRGB

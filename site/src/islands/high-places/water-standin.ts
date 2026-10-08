@@ -2,7 +2,7 @@
 // sheet that gives the scene back (three's planar reflector), and the water's face on the cut. Both are the
 // engine's to draw once its water lands; they are here so the bowl reads as a lake and the mirror can be judged.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, mix, positionWorld, pow, reflector, smoothstep, texture, uniform } from 'three/tsl';
+import { attribute, cameraPosition, float, mix, positionWorld, pow, reflector, smoothstep, texture, uniform, vec3 } from 'three/tsl';
 import type { Cut } from './cut';
 import { srgb, type Env } from './light';
 
@@ -59,8 +59,11 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
   // (the water is whole right up to a quay wall: it thins only over the last hand's depth of a shelving bank)
   const edge = smoothstep(0.0006, 0.004, depth);
   const opacity = edge.mul(mix(mix(float(0.78), float(0.96), smoothstep(0.0, 0.05, depth)), float(1), fres));
+  // what the still surface gives back where the mirror has nothing: the sky in the reflected direction (the dome's,
+  // when one is on, so the lake's far reaches take the sky's colours as the orbit turns)
+  const skyBack = env.skyAt(vec3(view.x.negate(), view.y.abs(), view.z.negate()).normalize()).mul(0.9);
   const plain = new THREE.MeshBasicNodeMaterial({ transparent: true });
-  plain.colorNode = mix(body, env.uSky.mul(0.9), fres);
+  plain.colorNode = mix(body, skyBack, fres);
   plain.opacityNode = opacity;
   const uMirror = uniform(0);
   let mirrored: THREE.MeshBasicNodeMaterial | null = null;
@@ -72,7 +75,7 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
     mirrorOf = (c: THREE.Camera) => (mirror as unknown as { reflector: { getVirtualCamera(c: THREE.Camera): THREE.Camera } }).reflector.getVirtualCamera(c);
     mirrored = new THREE.MeshBasicNodeMaterial({ transparent: true });
     // (`uMirror` 0: the same picture as the plain lake, so the change of material at 0 cannot be seen)
-    mirrored.colorNode = mix(body, mix((env.uSky as any).mul(0.9), mirror.rgb, uMirror), fres);
+    mirrored.colorNode = mix(body, mix(skyBack, mirror.rgb, uMirror), fres);
     mirrored.opacityNode = opacity;
   }
   const mat = mirrored ?? plain;

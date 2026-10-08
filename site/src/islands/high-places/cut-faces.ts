@@ -564,9 +564,8 @@ export async function createCutFaces(cut: Cut, env: Env, ctx: { slab: { baseY: n
   const arrive = r2.z.add(dFace.mul(0.08));
   const sun = smoothstep(arrive.sub(1.5), arrive.add(3.0), env.uMinute as any).mul(float(1).sub(step(399.0, r2.z)));
   const direct = (env.uSunColor as any).mul(max(dot(nrm, env.uSun as any), 0)).mul(sun);
-  const up = clamp(nrm.y.mul(0.5).add(0.5), 0, 1);
   const ao = mix(float(1), float(0.78), smoothstep(0.0, 260.0, dFace));
-  const ambient = mix(env.uBounce as any, env.uSky as any, up).mul(ao);
+  const ambient = env.ambient(nrm).mul(ao);
   const mat = new THREE.MeshBasicNodeMaterial();
   mat.name = 'high places cut faces';
   mat.colorNode = albedo.mul(direct.add(ambient));

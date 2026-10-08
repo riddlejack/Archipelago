@@ -159,6 +159,12 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     // oblique near plane). `?depth=` overrides.
     depth: (q.get('depth') as IslandDef['depth']) ?? (standin ? 'standard' : undefined),
     light: { exposure: Number(q.get('exp') ?? 0.92) },
+    // The sky (ISLANDS 11, call 33): the dome of his frames' colours at 07:03 (pipeline/island_sky.py, from the stack,
+    // the tripod's earlier frames and the phone's dawn sky), turning with the orbit; the island's light takes its
+    // sky light from it (light.ts useSky). ?sky=void keeps the slate void to compare.
+    sky: q.get('sky') === 'void' ? undefined : { map: `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_sky/high-places.png` },
+    // the morning's air: the visibility the dome's JSON gives (20 km, turbidity 3.3: a hazy spring dawn over the lake)
+    air: q.get('sky') === 'void' ? undefined : { visibility: 20000 },
     camera: {
       fov: 30,
       azimuth: Number(q.get('az') ?? view.azimuth),
@@ -215,6 +221,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     },
 
     ground: async (ctx) => {
+      env.useSky(ctx); // (the dome's light, before any material of the island is made)
       const group = new THREE.Group();
       group.name = 'high places ground';
       const ground = await createGround(cut, env);
@@ -304,7 +311,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         const sky = env.uSky.value as THREE.Color;
         ctx.fill.color.setRGB(sky.r, sky.g, sky.b);
         ctx.fill.groundColor.setRGB(sky.r * 0.35, sky.g * 0.36, sky.b * 0.34);
-        ctx.fill.intensity = 1.5;
+        // (under the dome the engine's environment is the sky's light; a fill as well would light its meshes twice)
+        ctx.fill.intensity = env.domed() ? 0 : 1.5;
       };
       give();
       ctx.onFrame((dt, t) => {
