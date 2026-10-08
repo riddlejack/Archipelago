@@ -14,8 +14,8 @@ export interface Spindrift {
 }
 
 /** Wind speed in m/s at which drift starts to lift, and at which it runs in full streamers. */
-const LIFT_MS = 2.5;
-const FULL_MS = 7;
+const LIFT_MS = 1.5;
+const FULL_MS = 5.5;
 
 export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
   const object = new THREE.Group();
@@ -55,7 +55,7 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
       const open = smoothstep(4, -3, shore).mul(0.55).add(0.45);
       const edge = smoothstep(0, 2.2, float(half).sub(p.x.abs())).mul(smoothstep(0, 2.2, float(half).sub(p.y.abs())));
       const alpha = smoothstep(0.12, 0.62, body).mul(smoothstep(-0.25, 0.35, gust)).mul(run.mul(0.75).add(0.25)).mul(open).mul(edge).mul(strength);
-      const lit = (env.uSkyLight as unknown as ReturnType<typeof vec3>).mul(0.5).add(vec3(0.012, 0.02, 0.024));
+      const lit = (env.uSkyLight as unknown as ReturnType<typeof vec3>).mul(1.5).add(vec3(0.02, 0.03, 0.034));
       return vec4(lit, alpha);
     })();
     const mesh = new THREE.Mesh<THREE.BufferGeometry>(geo, m);
@@ -69,8 +69,8 @@ export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
     }
     return mesh;
   };
-  object.add(sheet(0.07, 0.5, 1.3));
-  if (env.tier < 3) object.add(sheet(0.3, 0.26, 4.1));
+  object.add(sheet(0.07, 0.78, 1.3));
+  if (env.tier < 3) object.add(sheet(0.3, 0.42, 4.1));
 
   return {
     object,

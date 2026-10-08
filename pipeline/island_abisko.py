@@ -196,7 +196,9 @@ def cut(name, m):
     ground = np.where(land, base * ramp + 0.18 * ramp, 0.0)
     drifts = field(rng, N, cell, 22, 7, wind_local) * 0.20 + field(rng, N, cell, 9, 3.2, wind_local) * 0.09
     hummock = np.maximum(field(rng, N, cell, 2.6, 2.6, 0), -0.3) * 0.07
-    ridge = np.exp(-((sd - 1.6) / 1.5) ** 2) * (0.38 + 0.22 * field(rng, N, cell, 9, 9, 0))
+    # the shore's pushed ice: low, and it comes and goes along the shore (a level even ridge reads as a kerb)
+    along = np.clip(field(rng, N, cell, 11, 11, 0) * 0.9 + 0.35, 0, 1)
+    ridge = np.exp(-((sd - 1.4) / 1.1) ** 2) * (0.07 + 0.2 * along) * (1 + 0.5 * field(rng, N, cell, 2.5, 2.5, 0))
     snow_land = (drifts + hummock + ridge) * detail
     # the wind's hollow round the pine's foot, and the low drift in its lee
     tr = np.hypot(X - vx, Z - vz)
