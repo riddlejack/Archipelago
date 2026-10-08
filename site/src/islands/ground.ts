@@ -73,7 +73,7 @@ import type { GroundBedding, GroundInputs, GroundLayer, GroundSpec, GroundSurfac
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const TEXTURES = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_textures`;
+const TEXTURES = `${(import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_textures`;
 const RAD = Math.PI / 180;
 /** The mip at which a 2K map is 8 texels across: the "own blur" every sample is divided by. */
 const LOW_TEXELS = 8;
