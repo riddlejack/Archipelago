@@ -42,6 +42,9 @@
 //    stack's story is set down where the reflection is complete (--hp-reflect, his layout A: the finished reflection with open water to itself), and the rail's lines stay away until the water under them has come down to
 //    where pale ink holds (RAIL_GIVE). Both are worked out with the layout (read()): they follow the photograph's
 //    scale and crop in the window. Nothing of the lake is under the stage while that covers the window.
+//    The photograph's own water (above the stage's foot, once the build is done) and the lake's are one water to the
+//    pointer (lab/_high-places-reflect-glsl.ts): `head` below is all this module gives to that; the lake tells the
+//    photograph's water where the foot is, and the two share the pointer, the look-up and the settling there.
 //    The afternoon (Jack, October 7, 2026: it stands on the water, no second ground): from JOIN_ABOVE px above
 //    February's foot the light of 27 April arrives on the same water, over a screen or more, to the top of the
 //    afternoon's first row (`afternoon`); the afternoon's title stands in that stretch. Its sky and its sun are the

@@ -34,6 +34,21 @@
 // photograph or a clip itself; a stone also by a control (a link, a button, a line that opens). Captions, the rail's
 // lines and its drawing, and the words of a story stand on the water: the wake runs under them.
 //
+// One water with the photograph's own, above the foot (lab/_high-places-reflect-glsl.ts: read its head). This
+// module is the lake's side of that:
+//   - it says where the foot is (setFoot, with the layout), in its own coordinates, which are the one water's below
+//     the foot;
+//   - it is one of the two waters the one pointer asks (`at`) and hands its strokes to (`stroke`, `drop`); the
+//     lake's own listeners are that pointer's now, and a path that crosses the foot is one path;
+//   - its simulation's field follows the window, not the canvas, so with the head in the window it reaches up over
+//     the photograph's water as far as the window does (the canvas holds at the lake's top there and the rows of
+//     field under the window's margin were idle), and a stroke on the photograph's water is in it too;
+//   - while the stage still covers the window, strokes within ONE_ABOVE units of the foot are taken all the same and
+//     the simulation is kept going without a picture, so that the wake is there, in one piece, when the foot comes
+//     up (it is let go when the photograph's water has settled);
+//   - in the head the reflection is shown through the stirred surface as the photograph's water shows it (the
+//     shader's file).
+//
 // The afternoon (Jack, October 7, 2026: the afternoon stands on water, its water giving back the blue of that sky pane at full brightness). The same canvas, ripple and facets under the afternoon's rows: over
 // a stretch of the page (`afternoon().from` to `.to`, a screen or more) the light of 27 April arrives on the water,
 // and from there to the haze it gives back that afternoon's sky. REAL: the sky's blues (measured in his frames at
@@ -59,12 +74,13 @@
 //
 // Debug: ?dawn=HH:MM pins the time; ?dawnt=<s> pins the water's own clock (its waves where they are that many
 // seconds in); ?dawnrate=<n> runs the clock n times as fast; ?tier=0..4; ?dawnperf collects frame times in
-// window.__dawnPerf; window.__dawn.state().
+// window.__dawnPerf and measures the simulation's GPU time (state().simGpuMs); window.__dawn.state().
 import record from '../../atmosphere/records/generated/high-places/dawn.json';
 import { governor } from '../../components/room/governor';
 import { createWaterSim, type WaterSim } from '../../components/room/water-sim';
 import { FRAG, MAX_RECTS, VERT, WAVE_AX, WAVE_AY, WAVE_NX, WAVE_NY } from './_high-places-dawn-glsl';
 import { REFLECT } from './_high-places-reflect-data';
+import { ONE_ABOVE, ONE_EDGE, ONE_LAST, ONE_SHOWN, ONE_STEP, join, oneMap, oneShoreTexture, oneSteps, oneSynced, oneTune, oneUniforms, setFoot, sinceTouch, type OnePoint } from './_high-places-reflect-glsl';
 
 // --- the camera -----------------------------------------------------------------------------------------------------
 /** the bearing the window's middle column looks along, and the bearings across the window */
@@ -124,9 +140,9 @@ const TIER_SCALE = [1, 0.75, 0.6, 0.5, 0.6];
 const TIER_FPS = [0, 0, 0, 30, 0];
 /** the water: cm, the lake's own tuning of the shared simulation */
 export const LAKE_WATER = { cell: 4, gravity: 1600, damping: 0.16, viscosity: 0.006, radius: 10, rest: 22 };
-const WAKE = { radius: 10, depth: 0.8 };
-const STONE = { radius: 7, depth: 10 };
-const SIM_SHOWN = 2.4;
+/** (the wake and the stone, and how much of the simulated slope is shown, are the one water's:
+ *  lab/_high-places-reflect-glsl.ts, ONE_WAKE, ONE_STONE, ONE_SHOWN) */
+const SIM_SHOWN = ONE_SHOWN;
 /** how much of what the visitor stirs is shown in the water's light (the light turns from ridge to sky on a few
  *  degrees of tilt: at its whole strength every dent of a wake is a hard bead) */
 const SIM_LIGHT = 0.5;
@@ -554,6 +570,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   gl.bindTexture(gl.TEXTURE_2D, reflTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([89, 103, 115, 255]));
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  // the shoreline in the photograph, a row of knots: no look-up of the stirred head goes above it
+  gl.activeTexture(gl.TEXTURE6);
+  const shoreTex = oneShoreTexture(gl);
   /** where the photograph stands (read with the layout): its left edge and width (CSS px), its row at the lake's top */
   let headAt: { left: number; width: number; row: number; run: number } | null = null;
   /** the image: the share of its size the texture holds (0: none yet), the one being fetched, how much of it is in */
@@ -566,6 +585,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   const setHead = () => {
     const h = opts.head?.() ?? null;
     headAt = h && h.width > 2 ? { left: h.left, width: h.width, row: h.v * REFLECT.foot, run: reflectionRun(h) } : null;
+    // where the one water's two halves meet: the picture's row at the stage's foot, and the foot in the lake's own
+    // coordinates (the canvas counts the page from the px nearest the ground's top: see measure())
+    setFoot(headAt && sim ? { row: headAt.row, s: headAt.width / REFLECT.w, u0: headAt.left, v: (top + footOff) / FORE, k: 1 / FORE } : null);
   };
   /** the image's px across one px of the canvas (the canvas is sized before this is asked) */
   const reflDensity = () => (headAt ? REFLECT.w / headAt.width / Math.max(0.01, canvas.width / vw) : 1);
@@ -614,6 +636,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
 
   // --- the water --------------------------------------------------------------------------------------------------------
   const sim: WaterSim | null = createWaterSim(gl, LAKE_WATER);
+  if (sim && perf) sim.measure(true);
 
   // --- the layout -------------------------------------------------------------------------------------------------------
   let top = 0; // the ground's top and foot, page px
@@ -833,42 +856,68 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   // follows a link or opens a line drops nothing.
   const PICTURE = `${opts.covers}, img, video, picture, canvas`;
   const CONTROL = 'a, button, summary, input, select, textarea, label, dialog';
-  let px = NaN, py = NaN, pAt = 0;
-  const pointAt = (e: PointerEvent, stone = false): [number, number] | null => {
-    if (!sim || still() || e.pointerType === 'touch' || !visible) return null;
-    const t = e.target as Element | null;
-    const pic = t?.closest?.(PICTURE) ?? null;
-    if ((pic && pic !== canvas) || (stone && t?.closest?.(CONTROL))) return null;
-    const py = e.clientY + window.scrollY;
-    // (all the water: from its head down to where the haze rises off it; without an afternoon, to its foot)
-    if (py < top + 2 || py > (aft ? aft.stirTo : foot - FOOT_FADE * 0.6)) return null;
-    return [e.clientX, py / FORE];
-  };
-  const onMove = (e: PointerEvent) => {
-    const at = pointAt(e);
-    if (!at) {
-      px = NaN;
+  /** The simulation's field, as world v of its view's top, at a scroll position. It follows the window (the canvas
+   *  holds at the lake's top while the head is in the window, and the field goes on up over the photograph's water,
+   *  as far as the window does); while the stage still covers the window, it lies as it will when the stage's foot
+   *  first comes up. Below the head it is the canvas's own place, as it has always been. */
+  const simTop = (y: number) => (top + Math.min(pan, Math.round(Math.max(y, top - vh) - top - MARGIN * vh) + boxUp) - boxUp) / FORE;
+  /** strokes were taken while the lake could not be seen (the stage over the window): its water is kept going */
+  let stirUnder = false;
+  /** A stroke whose lowest point is at world v falls in the field: anywhere in it while the lake is seen; within
+   *  ONE_ABOVE of the foot while it is not (and only once the photograph's water is live, which is when the foot
+   *  is known to the other water). */
+  /** A step of the water in the frame at `now`. While the photograph's water is awake the two keep one beat (the
+   *  same steps in the same frames, counted in one place; a frame that takes none leaves the field where it lies,
+   *  so nothing is stepped for the page's having moved). Otherwise as ever: the field under the window, the frame's
+   *  own time. */
+  const stepSim = (y: number, dt: number, now: number) => {
+    if (!sim) return;
+    if (!oneSynced()) {
+      sim.setView(0, simTop(y), vw, CH / FORE);
+      sim.step(dt);
       return;
     }
-    const now = performance.now();
-    // (a path: from where the pointer last was on the water, if that was a moment ago and near)
-    if (Number.isFinite(px) && now - pAt < 700 && Math.hypot(at[0] - px, at[1] - py) < 220) {
-      sim!.stroke(px, py, at[0], at[1], WAKE.radius * (0.8 + 0.5 * Math.random()), WAKE.depth * (0.7 + 0.6 * Math.random()));
+    const n = oneSteps(now);
+    if (n) sim.setView(0, simTop(y), vw, CH / FORE);
+    sim.step(n * ONE_STEP);
+  };
+  const takes = (v: number): boolean => {
+    if (!sim || still() || !wavesReady) return false;
+    if (visible) return v >= simTop(window.scrollY) - ONE_EDGE;
+    const vF = (top + footOff) / FORE;
+    const y = window.scrollY;
+    // (the stage over the window, or its foot at the window's own: the lake is under it or just under the window)
+    return headAt !== null && y <= top - vh + 2 && v >= vF - ONE_ABOVE && v <= vF + ONE_EDGE;
+  };
+  const leave = join({
+    cell: () => (sim && !still() ? LAKE_WATER.cell : 0),
+    /** The pointer's place on the lake: all the water, from its head down to where the haze rises off it; without
+     *  an afternoon, to its foot. */
+    at(e, stone): OnePoint | null {
+      if (!sim || still() || e.pointerType === 'touch' || !visible) return null;
+      const t = e.target as Element | null;
+      const pic = t?.closest?.(PICTURE) ?? null;
+      if ((pic && pic !== canvas) || (stone && t?.closest?.(CONTROL))) return null;
+      const py = e.clientY + window.scrollY;
+      if (py < top || py > (aft ? aft.stirTo : foot - FOOT_FADE * 0.6)) return null;
+      // (the water's own px: the page's height divided by its slant, counted as the canvas counts the page)
+      return { u: e.clientX, v: (py + footOff) / FORE, g: 1, lake: true };
+    },
+    stroke(u0, v0, u1, v1, radius, depth) {
+      if (!takes(Math.max(v0, v1))) return false;
+      sim!.stroke(u0, v0, u1, v1, radius, depth);
+      if (!visible) stirUnder = true;
       wake();
-    }
-    px = at[0];
-    py = at[1];
-    pAt = now;
-  };
-  const onDown = (e: PointerEvent) => {
-    if (e.button !== 0) return;
-    const at = pointAt(e, true);
-    if (!at) return;
-    sim!.drop(at[0], at[1], STONE.radius, STONE.depth);
-    wake();
-  };
-  window.addEventListener('pointermove', onMove, { passive: true });
-  window.addEventListener('pointerdown', onDown, { passive: true });
+      return true;
+    },
+    drop(pu, pv, radius, depth) {
+      if (!takes(pv)) return false;
+      sim!.drop(pu, pv, radius, depth);
+      if (!visible) stirUnder = true;
+      wake();
+      return true;
+    },
+  });
 
   // --- the frame -----------------------------------------------------------------------------------------------------------
   let raf = 0;
@@ -910,7 +959,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     return lightU;
   };
 
-  const draw = (y: number) => {
+  const draw = (y: number, now = performance.now()) => {
     if (!checkLinked() || !wavesReady) return false;
     const m = minute;
     const alt = lerpArr(SUN.alt, m), az = lerpArr(SUN.az, m);
@@ -976,6 +1025,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     gl.uniform4f(u('uHead'), hd ? hd.left : 0, hd ? hd.width : 1, top + footOff, hd ? headIn : 0);
     gl.uniform4f(u('uHeadAt'), hd ? hd.row - REFLECT.top : 0, hd ? REFLECT.w / hd.width : 1, hd ? Math.max(1, hd.run) : 1, Math.max(1, HEAD_REACH * vh));
     gl.uniform2f(u('uHeadTex2'), 1 / REFLECT.h, hd ? Math.max(0, Math.log2(reflDensity() * reflHas)) : 0);
+    // the head as one water with the photograph's: the shared look-up's numbers, in the lake's own coordinates
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, shoreTex);
+    gl.uniform1i(u('uShore'), 6);
+    gl.uniform1f(u('uOneOn'), hd ? 1 : 0);
+    if (hd) oneUniforms(gl, u, oneMap(hd.width / REFLECT.w, hd.row, (top + footOff) / FORE, hd.left, 1 / FORE), LAKE_WATER.cell, ONE_LAST, now);
     gl.uniform1f(u('uHole'), HOLE_IN);
     gl.uniform1f(u('uFore'), FORE);
     // where type stands: the rail's lines (held in the window) and the words in the column on screen
@@ -1050,17 +1105,34 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     inks(y);
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now;
+    const st = still();
+    // The photograph's water was stirred near its foot while the stage is over the window: the lake's water under
+    // it is kept going, with no picture made, until the stage's foot comes up (then it is the lake's as ever) or
+    // the photograph's water has settled.
+    let under = false;
+    if (stirUnder && !visible) {
+      if (st || !sim || document.hidden || sinceTouch(now)[0] > oneTune().settle[1] + 1) {
+        stirUnder = false;
+        sim?.clear();
+      } else {
+        stepSim(y, dt, now);
+        under = true;
+      }
+    }
     if (!onScreen || covered) {
       // (the head's image has come in under the photograph: the canvas takes its first rows now, so they are there
       // when the photograph's foot comes up)
-      if (headPrime && !document.hidden && top - y < (1 + HEAD_NEAR) * vh && foot - y > 0 && draw(y)) headPrime = false;
+      if (headPrime && !document.hidden && top - y < (1 + HEAD_NEAR) * vh && foot - y > 0 && draw(y, now)) headPrime = false;
     }
     if (!onScreen) {
+      if (under) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       last = 0;
       if (sim?.active) sim.clear();
       return; // (woken by the scroll)
     }
-    const st = still();
     // the clock: on its own, hurried toward the page's minute, never back
     if (pinned !== null) minute = pinned;
     // (a ground that was moving and has dropped to the still tier keeps its minute: nothing runs back)
@@ -1081,15 +1153,13 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       resize();
     }
     if (visible) {
-      if (sim && !st) {
-        sim.setView(0, (top + pan - boxUp) / FORE, vw, CH / FORE);
-        sim.step(dt);
-      }
+      stirUnder = false;
+      if (sim && !st) stepSim(y, dt, now);
       const fps = TIER_FPS[Math.min(4, tier)];
       const due = !fps || now - lastDraw >= 1000 / fps - 3;
       if ((due && !st) || dirtyDraw) {
         const t0 = performance.now();
-        if (draw(y)) {
+        if (draw(y, now)) {
           dirtyDraw = false;
           lastDraw = now;
           if (perf) perfLog.push(performance.now() - t0);
@@ -1138,11 +1208,11 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       if (host.firstElementChild !== box) host.prepend(box);
     },
     railFoot,
-    state: () => ({ minute, clock: clockText(minute), afternoon: aft, top, foot, vw, vh, f, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, clockS, bakeMs, skyline: SKYLINE_DEG, gain: gainNow, railBox, head: headAt ? { ...headAt, complete: top + headAt.run, gone: top + headAt.run + HEAD_REACH * vh, has: reflHas, in: headIn, ms: reflMs, lod: Math.max(0, Math.log2(reflDensity() * (reflHas || 1))), boxTop: box.offsetTop } : null, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
+    state: () => ({ minute, clock: clockText(minute), afternoon: aft, top, foot, vw, vh, f, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, simSize: sim?.size ?? [0, 0], simGpuMs: Math.round((sim?.gpuMs() ?? 0) * 100) / 100, simTop: simTop(window.scrollY), stirUnder, footV: (top + footOff) / FORE, clockS, bakeMs, skyline: SKYLINE_DEG, gain: gainNow, railBox, head: headAt ? { ...headAt, complete: top + headAt.run, gone: top + headAt.run + HEAD_REACH * vh, has: reflHas, in: headIn, ms: reflMs, lod: Math.max(0, Math.log2(reflDensity() * (reflHas || 1))), boxTop: box.offsetTop } : null, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
     destroy() {
       dead = true;
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerdown', onDown);
+      leave();
+      setFoot(null);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', measure);
       sim?.destroy();
