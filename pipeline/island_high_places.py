@@ -225,16 +225,18 @@ CUTS = {
              "says": "the whole lake from Obertraun to Steeg between the Plassen and the Sarstein"},
 }
 VANTAGE_LL = (47.56419, 13.65001)  # the tripod photograph's GPS (content.json): the phone's place, not the tripod's
-# Where the tripod stood for the stack (good to about 10 m). Candidate spots were rendered beside the photograph
-# three times over the night; this one fits its composition every time: the Evangelical tower fills the same share
-# of the frame, the ferry lies under its gable, the lakefront row fills the right third with no near building in
-# front of it, and the foreground is water. It is 8 m from the phone's GPS fix. The phone's photograph of the
-# tripod, 22 minutes earlier, shows it a metre or two off a bank with a rail: a spot by the bank does not fit the
-# stack's frame (a near boathouse stands in it), so the tripod was probably carried further out between the two.
-# Heading from where the tower sits in the frame (0.85 degrees right of centre), pitch from the far waterline,
-# the field from the 30 mm lens and the crop. Jack to confirm on the choices page, and whether he moved it.
-VANTAGE_XY = (46.0, 222.0)
-VANTAGE_VIEW = {"heading_deg": 192.0, "pitch_deg": 2.3, "fov_v_deg": 26.8, "eye_m": 1.0, "aspect": 5390 / 3390}
+# Where the tripod stood for the stack (good to about 8 m). Two churches fix it. In the stack photograph (30 mm on
+# DX, a known field) the east end of Maria am Berg's choir stands at the frame's right edge, 17.4 degrees right of
+# the Evangelical tower: that holds only along one arc out on the lake. On that arc, this is where the near
+# boathouse falls just outside the frame and the whole foreground is water, as in the photograph: 190 m from the
+# tower, 29 m from the phone's GPS fix. Checked on the model with both churches built: the choir comes into the top
+# right corner here and is out of frame from every spot tried nearer the phone's fix. (Earlier spots, kept wrong
+# for hours: (46, 222), which fitted the tower's size but loses the choir, and two by the bank from the phone's
+# photograph of the tripod, taken 22 minutes before.) At 190 m the photograph's tower implies a spire about 48 m
+# over the lake; the 1 m survey reads 44. Heading from where the tower sits in the frame (0.85 degrees right of
+# centre), pitch from the far waterline. Jack to confirm on the choices page.
+VANTAGE_XY = (55.0, 250.0)
+VANTAGE_VIEW = {"heading_deg": 192.8, "pitch_deg": 2.3, "fov_v_deg": 26.8, "eye_m": 1.0, "aspect": 5390 / 3390}
 CHURCH_XY = (28.8, 46.1)  # the Evangelical church's tower
 LAKE_SEED_XY = (600.0, 0.0)  # open water off the town
 LAKE_TOL_M = 1.2  # about the level: the survey's water tilts
@@ -710,7 +712,7 @@ def bake(only=None, log=print):
                     "az_deg": [round(z, 3) for _, _, z in light["table"]],
                     "engine": "NOAA solar position with refraction (pipeline/high_places_dawn.py)"},
             "places": {"vantage": {"x": round(vx, 2), "z": round(vz, 2), **VANTAGE_VIEW,
-                                   "basis": "from the stack photograph's composition (candidate spots rendered beside it: the tower's share of the frame, the ferry under the gable, the lakefront row at the right, open water in front); 8 m from the phone's GPS; good to about 10 m; Jack to confirm"},
+                                   "basis": "two churches in the stack photograph: the choir of Maria am Berg at the frame's right edge, 17.4 degrees right of the Evangelical tower, fixes an arc on the lake; on it, where the near boathouse is just out of frame and the foreground is water; 190 m from the tower, 29 m from the phone's GPS; good to about 8 m; Jack to confirm"},
                        "vantage_gps": {"x": round(gx, 2), "z": round(gz, 2), "basis": "the tripod photograph's GPS (the phone, 22 minutes before the stack)"},
                        "church": {"x": round(cx, 2), "z": round(cz, 2)}},
             "sources": [

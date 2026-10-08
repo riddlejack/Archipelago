@@ -201,14 +201,14 @@
   },
   "places": {
     "vantage": {
-      "x": -1578.0,
-      "z": -554.0,
-      "heading_deg": 192.0,
+      "x": -1550.0,
+      "z": -545.0,
+      "heading_deg": 192.8,
       "pitch_deg": 2.3,
       "fov_v_deg": 26.8,
       "eye_m": 1.0,
       "aspect": 1.5899705014749264,
-      "basis": "from the stack photograph's composition (candidate spots rendered beside it: the tower's share of the frame, the ferry under the gable, the lakefront row at the right, open water in front); 8 m from the phone's GPS; good to about 10 m; Jack to confirm"
+      "basis": "two churches in the stack photograph: the choir of Maria am Berg at the frame's right edge, 17.4 degrees right of the Evangelical tower, fixes an arc on the lake; on it, where the near boathouse is just out of frame and the foreground is water; 190 m from the tower, 29 m from the phone's GPS; good to about 8 m; Jack to confirm"
     },
     "vantage_gps": {
       "x": -1578.75,

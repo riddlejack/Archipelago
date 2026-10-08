@@ -150,12 +150,14 @@ function evangelical(s: Site) {
     const t = THREE.MathUtils.degToRad(b + 22.5 + i * 45);
     oct.push([tc[0] + Math.sin(t) * 3.3, tc[1] + Math.cos(t) * 3.3]);
   }
-  s.spire(oct, top, [tc[0], tc[1], 45.0], ROOF, slate);
+  // (the tip: the 1 m survey reads 44 m; from the tripod's distance the stack photograph gives about 47 with the
+  // cross to 49: a spire's last metres are thinner than the survey's cell)
+  s.spire(oct, top, [tc[0], tc[1], 47.0], ROOF, slate);
   // the ball and the cross
   const cr = col(0xc9b46a);
-  s.prism(rect(tc[0], tc[1], b, 0.07, 0.07), 44.6, 47.2, PLAIN, cr);
-  s.prism(rect(tc[0], tc[1], b + 90, 0.5, 0.07), 46.3, 46.45, PLAIN, cr);
-  s.prism(rect(tc[0], tc[1], b, 0.2, 0.2), 45.1, 45.5, PLAIN, cr);
+  s.prism(rect(tc[0], tc[1], b, 0.07, 0.07), 46.6, 49.2, PLAIN, cr);
+  s.prism(rect(tc[0], tc[1], b + 90, 0.5, 0.07), 48.3, 48.45, PLAIN, cr);
+  s.prism(rect(tc[0], tc[1], b, 0.2, 0.2), 47.1, 47.5, PLAIN, cr);
 }
 
 function mariaAmBerg(s: Site) {
