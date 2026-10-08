@@ -281,6 +281,78 @@
    "min_m": 15.887,
    "max_m": 27.8686,
    "step_m": 0.00018282636114945954
+  },
+  "sage": {
+   "file": "sage.png",
+   "url": "/_islands/wyoming/creek/sage.png",
+   "bytes": 351645,
+   "sha256": "6c4064db11b212f4613c701bd6b3ca6b7da75088599a1e71c38a60abcb8fc4c9",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), greyer than lush grass, scaled so the most mottled tenth of open ground reads 1; 0 on tracks, gravel, water and bare ground; under tree crowns and their shade, filled from the ground round them",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)"
+  },
+  "tracks": {
+   "file": "tracks.png",
+   "url": "/_islands/wyoming/creek/tracks.png",
+   "bytes": 8517,
+   "sha256": "83a2e9d8d70f175a63ef200e76ee79b204a70f50d633d40fe58cdb39b120d0db",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "tracks and trails 0..1: narrow bright lines on the open ground (a two-sided straight-line score on the white top-hat of NAIP brightness), pieces at least 10 m long and thin, widened to about 1.5 m",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)"
+  },
+  "grass": {
+   "file": "grass.png",
+   "url": "/_islands/wyoming/creek/grass.png",
+   "bytes": 392556,
+   "sha256": "a5e7d61fb1ba36367c0a14559e4a15ea9fdcbbeb69662e0bbd79ca591628aef8",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "dry grass and meadow 0..1: what is left of the open ground when sage, bare ground, tracks, gravel and water are taken off (NAIP shows the July meadow green; his August frames show it straw)",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)"
+  },
+  "gravel": {
+   "file": "gravel.png",
+   "url": "/_islands/wyoming/creek/gravel.png",
+   "bytes": 45509,
+   "sha256": "80d0e8ffe3057a40cc72900dc5eeed15a42ac84f1f098e956be037791bfc9f4d",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "gravel bar 0..1: bright, not green, under 0.6 m, inside the creek's bed (broad bright bare ground and the water, closed over at 10 m and filled, pieces over 1,500 m2); bars move year to year",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)"
+  },
+  "wet": {
+   "file": "wet.png",
+   "url": "/_islands/wyoming/creek/wet.png",
+   "bytes": 10088,
+   "sha256": "b019fc93609457faf48f243163d335389e12683db2c81d4ce32eef1236a6bd30",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "wet channel 0..1: NDWI (green over near infrared) over 0.12 to 0.22, bright, the water's brown-green (blue under red; tree shadows on gravel are bluer), pieces over 4 m2, near the bed; NAIP of 19 July 2022",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)"
+  },
+  "willow": {
+   "file": "willow.png",
+   "url": "/_islands/wyoming/creek/willow.png",
+   "bytes": 9740,
+   "sha256": "ac271734017ab8ee4496ecf9eb112e2993185ac2292b10dad997cb7d02117400",
+   "width": 881,
+   "height": 921,
+   "channels": 1,
+   "what": "willow and tall shrub 0..1: the lidar height model 0.8 to 4 m, in leaf in NAIP (NDVI over 0.05), not the skirt of a tree over 5 m; the crowns themselves are in trees.bin",
+   "values": "0..255 for 0..1",
+   "lattice": "the creek lattice (row 0 west, column 0 south)"
   }
  },
  "checks": {
@@ -422,5 +494,33 @@
    "median_abs_error_m": 0.001,
    "curvature_terms_vs_exact_max_abs_m": 0.0
   }
+ },
+ "masks": {
+  "sources": [
+   {
+    "dataset": "USDA NAIP 2022, 0.6 m, four bands (red, green, blue, near infrared), flown 19 July 2022 (quarter quads wy_m_4311013_sw/nw and wy_m_4311012_*)",
+    "via": "Microsoft Planetary Computer, collection `naip`; pipeline/terrain_cache/source/wyoming-survey/naip.tif",
+    "licence": "public domain (USDA Farm Production and Conservation Business Center)"
+   },
+   {
+    "dataset": "USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (flown 23 September 2022), as a 0.5 m height model (highest return less the 1 m DEM): pipeline/terrain_cache/source/wyoming-survey/chm-0.5m.tif",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey"
+   }
+  ],
+  "dates": "NAIP 19 July 2022; lidar 23 September 2022; his photographs 11 August 2025. The creek's channels and bars move with every spring flood, so the water and the gravel are where they were in July 2022, not where he saw them",
+  "partition": "on open ground sage + grass + tracks + gravel + wet + bare soil (not a sheet: the rest) is about 1; willow and the trees stand on it",
+  "stats": {
+   "mottle_calibration": [
+    0.018024375662207603,
+    0.07225526869297028
+   ],
+   "track_score_thresholds": [
+    3.9413795471191406,
+    4.933854579925537
+   ],
+   "track_pieces": 34,
+   "track_m2": 737.75
+  },
+  "frame": "docs/photography-run/islands/frames/wyoming-creek-masks-2026-10-08.jpg"
  }
 }

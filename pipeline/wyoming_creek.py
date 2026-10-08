@@ -589,6 +589,266 @@ def heights(args=None, log=print):
     return back
 
 
+# ---------------------------------------------------------------- 3. masks
+
+NAIP_SOURCE = {
+    "dataset": "USDA NAIP 2022, 0.6 m, four bands (red, green, blue, near infrared), flown 19 July 2022 "
+               "(quarter quads wy_m_4311013_sw/nw and wy_m_4311012_*)",
+    "via": "Microsoft Planetary Computer, collection `naip`; pipeline/terrain_cache/source/wyoming-survey/naip.tif",
+    "licence": "public domain (USDA Farm Production and Conservation Business Center)",
+}
+CHM_SOURCE = {
+    "dataset": "USGS 3DEP lidar point cloud WY_GrandTetonNP_D22 (flown 23 September 2022), as a 0.5 m height model "
+               "(highest return less the 1 m DEM): pipeline/terrain_cache/source/wyoming-survey/chm-0.5m.tif",
+    "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey",
+}
+MASK_FILES = ("sage", "tracks", "grass", "gravel", "wet", "willow")
+
+
+def _ss(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def _keep_components(m, min_cells):
+    from scipy import ndimage as ndi
+    lab, n = ndi.label(m)
+    if n == 0:
+        return m
+    sz = ndi.sum(m, lab, range(1, n + 1))
+    return np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) >= min_cells))
+
+
+def _line_score(th, half=30, K=24):
+    """How much each cell lies on a straight bright line: for each of K bearings, the mean of `th` along a line
+    `half` cells long ahead of the cell and the mean along one behind it; the smaller of the two (a line runs on
+    through the cell; a lone bright spot does not), its best bearing, less the median over the bearings (a
+    mottle that is bright every way scores nothing)."""
+    import cv2
+    stack = []
+    for k in range(K):
+        a = math.pi * k / K
+        kf = np.zeros((2 * half + 1, 2 * half + 1), np.float32)
+        kb = kf.copy()
+        for s in np.linspace(1, half, 3 * half):
+            kf[int(round(half + s * math.sin(a))), int(round(half + s * math.cos(a)))] = 1
+            kb[int(round(half - s * math.sin(a))), int(round(half - s * math.cos(a)))] = 1
+        f = cv2.filter2D(th, -1, kf / kf.sum(), borderType=cv2.BORDER_REFLECT)
+        b = cv2.filter2D(th, -1, kb / kb.sum(), borderType=cv2.BORDER_REFLECT)
+        stack.append(np.minimum(f, b))
+    stack = np.stack(stack)
+    return stack.max(0) - np.median(stack, 0)
+
+
+def _long_thin(m, min_m):
+    from skimage import measure
+    lab = measure.label(m)
+    keep = np.zeros(m.shape, bool)
+    for r in measure.regionprops(lab):
+        if r.axis_major_length * CELL >= min_m and r.eccentricity > 0.95:
+            keep[lab == r.label] = True
+    return keep
+
+
+def _bridge(keep, weak, reach=24):
+    """Carry each piece on along its own bearing (its points' principal axis) up to `reach` cells past either end,
+    over cells of `weak`, so a trail NAIP shows broken comes back whole; a run of 6 cells off `weak` stops it."""
+    from skimage import measure
+    from skimage.draw import line
+    out = keep.copy()
+    H, W = keep.shape
+    for r in measure.regionprops(measure.label(keep)):
+        c = r.coords.astype(np.float64)
+        mu = c.mean(0)
+        u = np.linalg.svd(c - mu, full_matrices=False)[2][0]
+        t = (c - mu) @ u
+        for end, sgn in ((t.min(), -1), (t.max(), 1)):
+            p0 = mu + u * end
+            p1 = p0 + sgn * u * reach
+            rr, cc = line(int(round(p0[0])), int(round(p0[1])), int(round(p1[0])), int(round(p1[1])))
+            ok = (rr >= 0) & (rr < H) & (cc >= 0) & (cc < W)
+            miss = 0
+            for a, b in zip(rr[ok], cc[ok]):
+                if weak[a, b]:
+                    out[a, b] = True
+                    miss = 0
+                else:
+                    miss += 1
+                    if miss >= 6:
+                        break
+    return out
+
+
+def lattice_inputs(sv: Survey = None):
+    sv = sv or Survey()
+    E, N = LAT.en()
+    rgbn = sv.naip(E.ravel(), N.ravel()).reshape(4, LAT.H, LAT.W).astype(np.float32)
+    chm = sv.chm(E.ravel(), N.ravel(), order=0).reshape(LAT.H, LAT.W).astype(np.float32)
+    if np.isnan(rgbn).any():
+        raise CreekError("NAIP has empty samples on the lattice")
+    return rgbn, chm
+
+
+def compute_masks(rgbn, chm, log=print):
+    """Each 0..1 on the lattice; see `masks` for what each says."""
+    from scipy import ndimage as ndi
+    from skimage import measure, morphology
+    from skimage.filters import apply_hysteresis_threshold
+    R, G, B, NIR = rgbn
+    vis = (R + G + B) / 3
+    ndvi = (NIR - R) / (NIR + R + 1e-6)
+    ndwi = (G - NIR) / (G + NIR + 1e-6)
+    ch0 = np.nan_to_num(chm, nan=0.0)
+    # wet: green over near infrared, bright, the creek's brown-green (blue under red: shadows are bluer), low
+    w = (_ss(0.12, 0.22, ndwi) * _ss(80, 105, vis) * (1 - _ss(0.93, 0.99, B / np.maximum(R, 1))) * (ch0 < 1.0))
+    core = _keep_components(ndi.binary_opening(w > 0.5), 16)
+    # the creek's bed: broad bright bare ground and the water, closed over and filled, at least 1,500 m2
+    bare_b = _ss(140, 165, vis) * (1 - _ss(0.03, 0.10, ndvi)) * (ch0 < 0.6)
+    broad = ndi.binary_opening(bare_b > 0.5, structure=morphology.disk(3))
+    corr = ndi.binary_fill_holes(_keep_components(ndi.binary_closing(broad | core, structure=morphology.disk(10)), 6000))
+    core &= ndi.binary_dilation(corr, iterations=40)
+    wet = w * ndi.binary_dilation(core, iterations=1)
+    gravel = _ss(125, 150, vis) * (1 - _ss(0.03, 0.10, ndvi)) * (ch0 < 0.6) * corr * (1 - wet)
+    # willow and tall shrub: 0.8 to 4 m in the height model, in leaf, not the skirt of a tree over 5 m
+    lab, n = ndi.label(ch0 >= 0.8)
+    mx = ndi.maximum(ch0, lab, range(1, n + 1)) if n else np.zeros(0)
+    in_tree = np.isin(lab, 1 + np.flatnonzero(np.asarray(mx) > 5.0))
+    willow = ndi.binary_opening((ch0 >= 0.8) & (ch0 <= 4.0) & (ndvi > 0.05) & ~in_tree)
+    willow = ndi.gaussian_filter(willow.astype(np.float32), 0.6)
+    # trees, their shade (dark beside a crown), and what NAIP cannot see under them
+    crown = ndi.binary_dilation(ch0 > 1.5, iterations=2)
+    bg = ndi.gaussian_filter(ndi.grey_closing(vis, size=(7, 7)), 1.0)
+    dark = 1 - vis / np.maximum(bg, 1)
+    shade = ndi.binary_dilation(ndi.binary_dilation(ch0 > 2.0, iterations=16) & (dark > 0.25), iterations=1)
+    hidden = crown | shade
+    # tracks: narrow bright lines on the open ground, by the two-sided line score, then long thin pieces only
+    th = (vis - ndi.grey_opening(vis, size=(5, 5))).astype(np.float32)
+    th[hidden | corr | (wet > 0.3)] = 0
+    sc = _line_score(th)
+    open_ = ~(hidden | corr | (wet > 0.3))
+    hi, lo = np.percentile(sc[open_], 99.0), np.percentile(sc[open_], 96.5)
+    m = apply_hysteresis_threshold(sc, lo, hi) & open_
+    m &= ~ndi.binary_dilation(hidden | corr, iterations=6)  # bar edges and crown rims make short bright lines
+    keep = _long_thin(m, 6.0)
+    keep = _bridge(keep, sc > np.percentile(sc[open_], 90.0), reach=40) & open_
+    keep = _long_thin(keep, 10.0)
+    tracks = ndi.gaussian_filter(ndi.binary_dilation(keep, iterations=1).astype(np.float32), 0.6) * open_
+    tracks[:8], tracks[-8:], tracks[:, :8], tracks[:, -8:] = 0, 0, 0, 0  # the line filter's reflected border
+    # bare ground off the bed (soft): bright and not green
+    bare = _ss(145, 165, vis) * (1 - _ss(0.0, 0.08, ndvi)) * (1 - corr)
+    # sage: the shrub-scale mottle of the open ground, greyer than lush grass; filled under crowns and shade
+    hp = np.abs(vis - ndi.gaussian_filter(vis, 3.0))
+    mottle = ndi.gaussian_filter(hp, 2.0) / np.maximum(ndi.gaussian_filter(vis, 6.0), 1)
+    grey = 1 - _ss(1.12, 1.35, NIR / np.maximum(vis, 1))
+    valid = (~hidden & ~corr & (wet < 0.3)).astype(np.float32)
+    m_lo, m_hi = np.percentile(mottle[valid > 0], 10), np.percentile(mottle[valid > 0], 85)
+    raw = _ss(m_lo, m_hi, mottle) * (0.55 + 0.45 * grey) * (1 - bare)
+    num, den = ndi.gaussian_filter(raw * valid, 4.0), ndi.gaussian_filter(valid, 4.0)
+    fill = np.where(den > 0.02, num / np.maximum(den, 1e-6), 0)
+    sage_raw = np.where(valid > 0, ndi.gaussian_filter(raw, 1.0), fill)
+    clear = (1 - gravel) * (1 - wet) * (1 - tracks) * (1 - corr * 0.85)
+    canopy = ndi.gaussian_filter((ch0 > 2.0).astype(np.float32), 16.0)  # an 8 m neighbourhood's crown cover
+    clear *= 1 - _ss(0.25, 0.6, canopy)  # a grove's floor is needles and shade, not sage
+    sage = np.clip(sage_raw / max(np.percentile(sage_raw[valid > 0], 90), 1e-6), 0, 1) * clear
+    grass = np.clip(1 - sage - bare - gravel - wet - tracks, 0, 1) * (1 - corr * 0.7)
+    stats = {"mottle_calibration": [float(m_lo), float(m_hi)], "track_score_thresholds": [float(lo), float(hi)],
+             "track_pieces": int(measure.label(keep).max()), "track_m2": float(keep.sum() * CELL ** 2)}
+    log(f"masks: wet {float((wet > 0.5).sum()) * CELL ** 2:.0f} m2, gravel {float((gravel > 0.5).sum()) * CELL ** 2:.0f} m2, "
+        f"willow {float((willow > 0.5).sum()) * CELL ** 2:.0f} m2, tracks {float((tracks > 0.5).sum()) * CELL ** 2:.0f} m2 "
+        f"in {stats['track_pieces']} pieces")
+    return {"sage": sage, "tracks": tracks, "grass": grass, "gravel": gravel, "wet": wet, "willow": willow,
+            "_bed": corr, "_hidden": hidden, "_bare": bare}, stats
+
+
+MASK_WHAT = {
+    "sage": "sage cover 0..1: the shrub-scale mottle of the open ground in NAIP (0.6 m does not resolve a single bush), "
+            "greyer than lush grass, scaled so the most mottled tenth of open ground reads 1; 0 on tracks, gravel, water "
+            "and bare ground; under tree crowns and their shade, filled from the ground round them",
+    "tracks": "tracks and trails 0..1: narrow bright lines on the open ground (a two-sided straight-line score on the "
+              "white top-hat of NAIP brightness), pieces at least 10 m long and thin, widened to about 1.5 m",
+    "grass": "dry grass and meadow 0..1: what is left of the open ground when sage, bare ground, tracks, gravel and water "
+             "are taken off (NAIP shows the July meadow green; his August frames show it straw)",
+    "gravel": "gravel bar 0..1: bright, not green, under 0.6 m, inside the creek's bed (broad bright bare ground and the "
+              "water, closed over at 10 m and filled, pieces over 1,500 m2); bars move year to year",
+    "wet": "wet channel 0..1: NDWI (green over near infrared) over 0.12 to 0.22, bright, the water's brown-green (blue "
+           "under red; tree shadows on gravel are bluer), pieces over 4 m2, near the bed; NAIP of 19 July 2022",
+    "willow": "willow and tall shrub 0..1: the lidar height model 0.8 to 4 m, in leaf in NAIP (NDVI over 0.05), not the "
+              "skirt of a tree over 5 m; the crowns themselves are in trees.bin",
+}
+
+
+def masks(args=None, log=print):
+    rgbn, chm = lattice_inputs()
+    mk, stats = compute_masks(rgbn, chm, log)
+    doc = load_doc()
+    sheets = doc.setdefault("sheets", {})
+    for k in MASK_FILES:
+        a = np.round(np.clip(mk[k], 0, 1) * 255).astype(np.uint8)
+        sheets[k] = {**write_png(f"{k}.png", a, MASK_WHAT[k], log),
+                     "values": "0..255 for 0..1", "lattice": "the creek lattice (row 0 west, column 0 south)"}
+    doc["masks"] = {
+        "sources": [NAIP_SOURCE, CHM_SOURCE],
+        "dates": "NAIP 19 July 2022; lidar 23 September 2022; his photographs 11 August 2025. The creek's channels and "
+                 "bars move with every spring flood, so the water and the gravel are where they were in July 2022, "
+                 "not where he saw them",
+        "partition": "on open ground sage + grass + tracks + gravel + wet + bare soil (not a sheet: the rest) is about 1; "
+                     "willow and the trees stand on it",
+        "stats": stats,
+        "frame": str(MASKS_JPG.relative_to(REPO)),
+    }
+    save_doc(doc, log)
+    draw_masks(rgbn, mk, log)
+    return mk
+
+
+def north_up(a):
+    """A lattice array (row east, column north) as a picture with north up and east to the right."""
+    return np.swapaxes(a, 0, 1)[::-1]
+
+
+def draw_masks(rgbn, mk, log=print):
+    P = 640
+    panels = []
+    rgb = np.clip(np.moveaxis(rgbn[:3], 0, -1), 0, 255).astype(np.uint8)
+    panels.append(("NAIP, 19 July 2022", north_up(rgb)))
+    over = rgb.astype(np.float32).copy()
+    for k, col in (("grass", (210, 190, 90)), ("sage", (60, 120, 70)), ("gravel", (245, 245, 235)),
+                   ("tracks", (255, 60, 40)), ("wet", (20, 110, 255)), ("willow", (255, 0, 255))):
+        a = np.clip(mk[k], 0, 1)[..., None] * (0.75 if k in ("grass", "sage") else 0.9)
+        over = over * (1 - a) + np.array(col, np.float32) * a
+    panels.append(("all six over NAIP", north_up(over.astype(np.uint8))))
+    cmap = {"sage": (90, 200, 110), "tracks": (255, 90, 60), "grass": (230, 200, 90), "gravel": (240, 240, 230),
+            "wet": (40, 140, 255), "willow": (255, 60, 255)}
+    for k in MASK_FILES:
+        a = np.clip(mk[k], 0, 1)[..., None]
+        img = (np.array([18, 18, 18], np.float32) * (1 - a) + np.array(cmap[k], np.float32) * a).astype(np.uint8)
+        panels.append((f"{k}: " + MASK_WHAT[k].split(":")[0].split(" 0..1")[0], north_up(img)))
+    cols, gut, head, cap = 4, 14, 80, 34
+    rows = math.ceil(len(panels) / cols)
+    ph = int(round(P * LAT.W / LAT.H))
+    W = cols * P + (cols + 1) * gut
+    H = head + rows * (ph + cap + gut) + 40
+    sheet = Image.new("RGB", (W, H), (18, 18, 18))
+    d = ImageDraw.Draw(sheet)
+    ws._text(d, (gut, 14), "Spread Creek: the masks on the creek lattice (wide cut + 20 m), north up", 30, bold=True, stroke=0)
+    ws._text(d, (gut, 52), "east 980 to 1440, north -620 to -180 m from the gate; red line: the wide cut, yellow: the tight "
+             "cut; 0.5 m sheets shown at about 0.72 m a pixel", 18, (200, 200, 200), stroke=0)
+    v = ws.View(GRID["west"], GRID["north"], (GRID["east"] - GRID["west"]) / P, P, ph)
+    for k, (label, img) in enumerate(panels):
+        x0 = gut + (k % cols) * (P + gut)
+        y0 = head + (k // cols) * (ph + cap + gut)
+        im = Image.fromarray(img).resize((P, ph), Image.LANCZOS)
+        dd = ImageDraw.Draw(im)
+        for r, col in ((WIDE, (255, 80, 80)), (TIGHT, (255, 230, 0))):
+            a0, b0 = v.px(r["west"], r["north"])
+            a1, b1 = v.px(r["east"], r["south"])
+            dd.rectangle([float(a0), float(b0), float(a1), float(b1)], outline=col, width=2)
+        sheet.paste(im, (x0, y0 + cap))
+        ws._text(d, (x0, y0 + 6), label, 20, bold=True, stroke=0)
+    ws._scale_bar(d, v, gut + 20, H - 22, 100, [0, 50, 100], size=18)
+    ws._fit_jpeg(sheet, MASKS_JPG, 1_950_000)
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv=None):
