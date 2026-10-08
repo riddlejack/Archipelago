@@ -12,11 +12,12 @@
 import { Group, MathUtils, Vector3, type Color, type Material, type Mesh, type Sprite, type Vector2 } from 'three/webgpu';
 import type { IslandContext, IslandDef } from '../types';
 import { createAurora } from './aurora';
+import { createBank } from './bank';
 import { createCrack, type Crack } from './crack';
 import fellsDoc from './data/fells.json';
 import shoreDoc from './data/shore.json';
 import { createEnv, type Env } from './env';
-import { createGround, loadSnowDetail, type Ground } from './ground';
+import { createGround, loadSnowDetail, type Ground, type SnowDetail } from './ground';
 import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
 import { createDescent, type Descent, type DescentPhase } from './descent';
@@ -114,6 +115,8 @@ interface Live {
   ground: Ground;
   /** the material createGround made for its own cut faces; it goes onto the engine's */
   sides: Material | null;
+  /** the close snow's scan, shared by the ground and the bank */
+  detail: SnowDetail;
   views: Record<AbiskoViewName, AbiskoView>;
 }
 
@@ -228,7 +231,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     async ground(ctx) {
       const terrain = await loadTerrain(BINS[cut], doc, BASE_DEPTH);
       const env = createEnv(ctx.governor.tier);
-      const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a', await loadSnowDetail());
+      const detail = await loadSnowDetail();
+      const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
 
       // createGround's object holds the ground, its own cut faces and its own plinth. The engine hangs the
       // skirts, the cap and the plinth, so only what is drawn on terrain.ground goes into the world; the cut
@@ -265,6 +269,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         env,
         ground,
         sides,
+        detail,
         views: {
           // the seam's view: standing height, the pine a little right of centre as in the photograph (a
           // stand-in until Jack says where he stood)
@@ -294,7 +299,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
 
     build(ctx) {
       if (!live) throw new Error('abisko: build() before ground()');
-      const { terrain, env, ground, sides } = live;
+      const { terrain, env, ground, sides, detail } = live;
 
       // the engine's cut faces (slab.ts names the mesh) in the island's material
       const skirt = ctx.world.getObjectByName('island skirt') as Mesh | undefined;
@@ -311,6 +316,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       }
 
       const aurora = createAurora(env, terrain.size);
+      // the shore's snowbank over the seam between the land's snow and the lake's ice
+      const bank = createBank(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
       const pine = createPine(env);
       const scrub = createScrub(terrain, env);
       const drift = createSpindrift(terrain, env);
@@ -320,10 +327,10 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       cracks = crack;
       const { x: vx, z: vz } = terrain.doc.vantage;
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
-      ctx.world.add(aurora.object, pine.object, scrub.object, drift.object);
+      ctx.world.add(aurora.object, bank.object, pine.object, scrub.object, drift.object);
       if (team) ctx.world.add(team.object);
 
-      const pieces: object[] = [ground, aurora, pine, scrub, drift, crack, ...(team ? [team] : [])];
+      const pieces: object[] = [ground, aurora, bank, pine, scrub, drift, crack, ...(team ? [team] : [])];
       // the team crosses once on arrival, a few seconds in (never at the still tier, where nothing runs)
       let arrival = team && ctx.governor.tier < 4 ? 2.5 : -1;
       ctx.onDispose(() => {
