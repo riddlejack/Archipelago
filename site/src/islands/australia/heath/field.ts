@@ -42,8 +42,8 @@ export const TUFT = 8;
  *  Rhagodia-Leucopogon greens 116,125,55 and 137,161,92; the cushion bush's silver 164,171,138; dark Alyxia 104,102,83
  *  lit over 37,40,37). These are albedos: what the light of his minute and the neutral curve turn into those. */
 export const PALETTE: Record<number, { base: [number, number, number]; alt: [number, number, number] }> = {
-  [KIND.TUSSOCK]: { base: [122, 132, 110], alt: [168, 150, 104] }, // blue-grey green, straw
-  [KIND.CUSHION]: { base: [146, 152, 136], alt: [132, 140, 124] }, // silver grey
+  [KIND.TUSSOCK]: { base: [112, 126, 106], alt: [150, 140, 98] }, // blue-grey green, straw
+  [KIND.CUSHION]: { base: [126, 132, 118], alt: [116, 124, 108] }, // silver grey
   [KIND.OLEARIA]: { base: [110, 120, 98], alt: [124, 132, 108] }, // grey-green
   [KIND.RHAGODIA]: { base: [92, 112, 66], alt: [106, 122, 72] }, // shiny green over grey
   [KIND.ALYXIA]: { base: [62, 76, 52], alt: [72, 86, 56] }, // dark green
@@ -564,7 +564,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const R = 0.2 + 0.12 * rand();
       if (u > (cover * tStep * tStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.0) continue;
-      const dead = Math.min(7, Math.floor((0.15 + 0.5 * rand() * rand() + 0.25 * st.e) * 8));
+      const dead = Math.min(7, Math.floor((0.06 + 0.35 * rand() * rand() + 0.15 * st.e) * 8));
       tufts.push(px, heightAt(px, pz), pz, rand() * 6.283 + 8 * dead, h, h * (0.55 + 0.35 * rand()), 0.06 + 0.1 * st.e, plantColour(KIND.TUSSOCK, rand() * 0.6, rand() * 2 - 1));
       mark(occ, px, pz, R * 0.85);
       counts.tussocks++;

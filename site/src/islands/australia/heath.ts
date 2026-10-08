@@ -231,7 +231,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   const tierHook = (tier: number) => {
     const k = tier >= 3 ? 0.5 : tier >= 2 ? 0.7 : 1;
     if (mode !== 'near') {
-      U.near.value = 22 * k;
+      U.near.value = 19 * k;
       U.far.value = 180 * k;
     }
     U.sway.value = tier >= 4 ? 0 : 1;

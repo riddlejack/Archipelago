@@ -277,7 +277,7 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string): MeshStan
   // the tops catch the light and carry the season's new growth, a little yellower (the cover's lit tops)
   const tops: N = smoothstep(0.55, 0.95, normalize(nW).y).mul(nearV);
   m.colorNode = colour.mul(mix(0.72, 1.12, leafy)).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.12, 1.1, 0.92), tops));
-  m.aoNode = mix(0.45, 1, smoothstep(0.05, 0.85, upV)).mul(mix(0.75, 1, leafy)).mul(inside);
+  m.aoNode = mix(0.25, 1, smoothstep(0.1, 0.9, upV)).mul(mix(0.7, 1, leafy)).mul(inside);
   return m;
 }
 
@@ -340,7 +340,7 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
   const faceV: N = cross(right, up).toVarying(cluster ? 'vHeathClusterF' : 'vHeathSprigF');
   const colour: N = unpackColour(iB.w).toVarying(cluster ? 'vHeathClusterColour' : 'vHeathSprigColour');
   // the inside of the shell is darker than its outside, and the underside darker than the top
-  const openV: N = clamp(dir.y.mul(0.45).add(0.6), 0, 1).mul(float(1).sub(A.w.mul(1.5))).toVarying(cluster ? 'vHeathClusterOpen' : 'vHeathSprigOpen');
+  const openV: N = clamp(dir.y.mul(0.6).add(0.42), 0, 1).mul(float(1).sub(A.w.mul(1.8))).toVarying(cluster ? 'vHeathClusterOpen' : 'vHeathSprigOpen');
   const t: N = texture(atlas, uv);
   const ign: N = dither();
   const shown: N = cluster ? step(ign, fadeA).mul(step(fadeB, ign)) : step(fadeA, ign);
@@ -354,7 +354,8 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
   const factor: N = t.rgb.div(max(t.a, 0.02)).mul(2);
   const tops: N = smoothstep(0.55, 0.95, normalize(nEV).y);
   m.colorNode = colour.mul(factor).mul(mix(vec3(1), vec3(1.12, 1.1, 0.92), tops));
-  m.aoNode = mix(0.38, 1, openV);
+  // the sky reaches the top of the shell and hardly into it or under it (his 010: dark insides, bright tops)
+  m.aoNode = mix(0.16, 1, openV.mul(openV));
   return m;
 }
 

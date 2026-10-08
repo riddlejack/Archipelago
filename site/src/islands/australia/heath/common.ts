@@ -30,8 +30,8 @@ export function makeUniforms(windTo: [number, number], speed: number): HeathUnif
     windTo: uniform(new Vector2(windTo[0], windTo[1])),
     windSpeed: uniform(speed),
     sway: uniform(1),
-    near: uniform(22),
-    nearBand: uniform(7),
+    near: uniform(19),
+    nearBand: uniform(6),
     far: uniform(180),
     farBand: uniform(40),
   };

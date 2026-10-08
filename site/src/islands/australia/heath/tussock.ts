@@ -106,7 +106,7 @@ function material(U: HeathUniforms, lite: boolean, name: string): MeshStandardNo
   const toLite: N = nearShare(U, dCam);
   const toCanopy: N = farShare(U, dCam, TUFT_FAR);
   const push: N = windPush(U, iA.x, iA.z, seed.add(id.mul(0.13))).mul(0.06).mul(t.mul(t)).mul(Lb);
-  const w0: N = lite ? float(0.014) : float(0.0042);
+  const w0: N = lite ? float(0.016) : float(0.0056);
   const width: N = w0.mul(pow(float(1).sub(t), 0.6)).mul(mix(0.8, 1.25, h2));
   const centre: N = iA.xyz
     .add(dirH.mul(crown.add(xr)))
