@@ -229,6 +229,15 @@ CUTS = {
              "says": "tight on the town: the lakefront, the two churches, the funicular, the wall above the Rudolfsturm"},
     "bowl": {"centre": (-50.0, -1200.0), "size": (3800.0, 2700.0), "up": 270.0, "cell": 2.0, "master": "near",
              "says": "the town in its bowl: the lake's south basin, the town on its delta, Lahn, and the wall the stack photograph looks at, three kilometres down the shore"},
+    # his cap (October 8): the bowl planed off at 760 m above the lake, where the forest gives way to rock and where the
+    # stack photograph's top edge meets the wall in the middle of its frame (180 to 206 degrees: 543 to 711 m). The
+    # far side was to be pulled in (east -950, north -2450), but traced over the 1 m survey from the tripod the
+    # photograph's frame (192.8 +- 20.7 degrees) reaches east -1555 at its right edge (the Hirlatz flank above the
+    # Echerntal) and north -3298 at its left (the far wall down the lake): that extent would lose 7.9% of the
+    # frame's rays, the bowl's loses 1.1% (beyond the survey's window), so the bowl's extent is kept. The cap planes
+    # 1.6% of the frame's rays (its top corners stand 758 to 937 m). Baked into heights.bin; canopy 0 where planed.
+    "capped": {"centre": (-50.0, -1200.0), "size": (3800.0, 2700.0), "up": 270.0, "cell": 2.0, "master": "near", "cap_m": 760.0,
+               "says": "his cap: the town in its bowl, planed off at 760 m above the lake where the forest meets the rock; the wall the stack photograph looks at kept to the top of its frame"},
     "lake": {"centre": (600.0, 1800.0), "size": (9600.0, 7200.0), "up": 270.0, "cell": 5.0, "master": "bowl",
              "says": "the whole lake from Obertraun to Steeg between the Plassen and the Sarstein"},
 }
@@ -447,7 +456,7 @@ def _trees(M, log):
     return out
 
 
-CROWN_CELL = {"village": 0.5, "town": 0.5, "bowl": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
+CROWN_CELL = {"village": 0.5, "town": 0.5, "bowl": 1.5, "capped": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
 
 
 def _crown_sheet(name, M, trees, log):
@@ -505,6 +514,10 @@ def _crown_sheet(name, M, trees, log):
     args = (M["cell"], M["x0"], M["y1"], X, Y, cell)
     can = _sample(M["canopy"], *args)
     stand = _sample(np.ascontiguousarray(M["cover"][..., 1]), *args) / 255.0
+    if c.get("cap_m") is not None:  # no crown stands on ground the cap planed off
+        planed = _sample(M["ground"], *args) > c["cap_m"]
+        H[planed] = 0
+        can = np.where(planed, 0, can)
     free = own < 0
     H = np.where(free, can * 0.55, H)
     H = np.where((can <= 0.2) & free, 0, H)
@@ -680,6 +693,12 @@ def bake(only=None, log=print):
         cover = np.stack([_sample(np.ascontiguousarray(M["cover"][..., k]), *args) for k in range(4)], -1)
         water = _sample(M["water"].astype(np.float32), *args) > 0.5
         cover[..., 3] = np.where(water, np.maximum(cover[..., 3], 1), 0)
+        cap = c.get("cap_m")
+        if cap is not None:  # the cap: ground above it planed off, and no canopy stands there
+            planed = ground > cap
+            ground = np.minimum(ground, cap).astype(np.float32)
+            canopy = np.where(planed, 0, canopy).astype(np.float32)
+            log(f"{name}: capped at {cap:.0f} m, {planed.mean() * 100:.1f}% of the slab planed")
         first = _sample(light["first"].astype(np.float32), light["cell"], light["x0"], light["y1"], X, Y, c["cell"])
         first = cv2.GaussianBlur(first, (0, 0), max(0.8, 6.0 / c["cell"]))
         out = PUBLIC / name
@@ -705,6 +724,7 @@ def bake(only=None, log=print):
             "min_m": round(lo, 3), "max_m": round(hi, 3), "sea_level_m": 0, "lake_level_m_above_adria": LAKE_LEVEL_M,
             "up_bearing_deg": c["up"], "centre": {"lat": round(clat, 6), "lon": round(clon, 6)},
             "centre_map_m": list(c["centre"]),
+            **({"cap_m": c["cap_m"]} if "cap_m" in c else {}),
             "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
             "bin_sha256": hashlib.sha256(q.tobytes()).hexdigest(),
             "layers": {
@@ -712,6 +732,7 @@ def bake(only=None, log=print):
                 "cover.png": "RGB, same grid: R bare rock (steep ground with no canopy), G how broadleaved the forest is (drawn), B 255 on a road or path (OSM ways by class), up to 150 within 4 m of a building (yard; less on a slope, where it is garden)",
                 "depth.png": "8-bit, same grid: 0 on land, else 1 + 253 * depth / 125 m",
                 "crown-normal.webp, crown-kind.webp": "on their own finer grid (crown_sheets): every surveyed tree stamped as its crown; the crowns' facing (xyz * 0.5 + 0.5), and R beech or spruce, G the tree's own shade, B height / 64 m",
+                **({"cap_m": "the height cap, metres above the lake: ground above it is planed off to it in heights.bin (the max), canopy and crowns are 0 there"} if "cap_m" in c else {}),
                 "light.png": f"8-bit, same grid: when the sun first reaches the surface, value * {DAWN['minutes']} / 254 minutes after {DAWN['from']} CEST on 28 April 2025; 255: not within the span",
             },
             "crown_sheets": crown,
