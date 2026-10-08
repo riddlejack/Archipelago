@@ -4,6 +4,18 @@
 //
 //   import { romeShaft } from './_rome-shaft';      // a LightGround
 //
+// SINCE OCTOBER 8, 2026 THE FAR VIEW IS A SECOND CANVAS, FIXED TO THE WINDOW. The sky and the far arm of the colonnade
+// (what moves at about a hundredth of the page's pace) are drawn in a canvas fixed to the window, inside a box laid
+// in the page directly under this module's page-laid canvas and clipped to itself (a clip-path clips a fixed child on
+// the compositor); the page-laid canvas is clear wherever its ray reaches the far view, so the two make the picture
+// the one canvas made (at thirteen offsets, three pixels of 125 million differ by more than 8/255). Why: a canvas
+// laid in the page and put back at the window by script trails the compositor's scroll by a frame or more, and a far
+// thing in it stands that whole distance from its place (the far arm: 10 px at the median at 120 Hz in a 1,200 px/s
+// scroll, 18 at worst); in a canvas fixed to the window it stands about nothing from it (0.3 px). The far canvas is
+// redrawn when its picture changes (the cloud's clock, the eye's slow travel), not with the page, and is let go
+// where the far view cannot show. ?far=script gives the one canvas as it was, to compare. What follows describes
+// that one canvas and still holds for everything nearer than the far view.
+//
 // WHAT IT IS
 //   One canvas laid in the page (in .scroll, under every section's photographs and the rail's text), the window's
 //   size and a tenth above and below, at the screen's own pixels, moved with the page each frame and drawn for the
@@ -70,12 +82,12 @@
 //   ?romesky=<windows>; ?romesaints=on stands the saints on their pedestals; ?tier=0..4. window.__rome.info().
 
 import { governor } from '../../../components/room/governor';
-import { PX_PER_M, registerShaftGround } from './_elevator';
+import { PX_PER_M, WALL_M, registerShaftGround } from './_elevator';
 import type { LightContext, LightHandle } from './_light';
 import { LIGHTS, SAINTS } from './_rome-data';
 import { CLOUD_LUM, mountRomeCloud, type RomeCloud } from './_rome-cloud';
 import { coverKind, headLayout, restBox, type Head } from './_rome-head';
-import { DETAIL_FS, LEVELS, MASS_FS, MAX_PHOTOS, QUAD_VS, SAINT_CELLS, WORLD_FS } from './_rome-shaft-glsl';
+import { DETAIL_FS, FAR_FS, FAR_NEAREST, LEVELS, MASS_FS, MAX_PHOTOS, QUAD_VS, SAINT_CELLS, STAND_WHOLE, WORLD_FS } from './_rome-shaft-glsl';
 import { sunPosition } from './_sun';
 import { OBELISK } from './_sun-table';
 import { lite } from './_titles';
@@ -101,12 +113,22 @@ const SECTIONS = ['palm-sunday', 'st-peters-dome', 'april-21', 'rome-street'];
 /** What the rail's inks are told of the head's grounds: the least luminance painted behind the rail's lines where
  *  the fronds stand (theirs here and the drawn ones over them, both held pale there), and under the cloud. */
 const FROND_LUM = 0.26;
+/** The far view's canvas (the sky, the far arm), fixed to the window. Kept (its store taken, its box shown) while its
+ *  stretch of the page is within FAR_KEEP of a window of the window. Painted for the rows of the window the stretch
+ *  has and FAR_REACH of a window more each way (the compositor moves the page before script runs again), and again
+ *  when the eye's travel has moved the nearest thing in it a quarter of a device pixel, when its sky's clock is due
+ *  and when the page has come to rest: FAR_EVERY ms apart at the least. */
+const FAR_KEEP = 0.5;
+const FAR_REACH = 0.25;
+const FAR_EVERY = 33;
 
 interface Layout {
   top: number;
   styl: number;
   water: number;
   scale: number;
+  /** the stretch where the far view can show: from, to (document px, on whole device pixels) */
+  far: [number, number];
   head: Head;
   quiet: [number, number, number, number];
   still: [number, number, number, number];
@@ -367,6 +389,9 @@ export function romeShaft(ctx: LightContext): LightHandle {
   /** The saints stand on their pedestals only when asked for: ?romesaints=on (see SAINTS_SHOWN below). */
   const saintsOn = SAINTS_SHOWN || query.get('romesaints') === 'on';
   const lightPin = ({ morning: 1, noon: 2, evening: 3 } as Record<string, number>)[query.get('romelight') ?? ''] ?? 0;
+  /** ?far=script: the far view drawn in the page-laid canvas and put back at the window by script with the rest, as
+   *  it was until October 8, 2026 (to compare). Chosen once as the page loads. */
+  const farFixed = query.get('far') !== 'script';
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
 
@@ -390,6 +415,18 @@ export function romeShaft(ctx: LightContext): LightHandle {
   const cover = coverKind();
   // the cloud out of Jerusalem, where that is the cover: its own canvas over this one, drawn in this module's frame
   const cloud: RomeCloud | null = cover === 'cloud' ? mountRomeCloud(scroll, canvas.nextSibling as Element | null) : null;
+  // the far view: a canvas fixed to the window, in a box laid in the page directly under the world's canvas and
+  // clipped to itself (a clip-path clips a fixed child, on the compositor). The box is the stretch of the page where
+  // the far view can show (size() places it); the compositor carries it past the canvas, and script moves neither.
+  const farBox = document.createElement('div');
+  farBox.setAttribute('aria-hidden', 'true');
+  farBox.dataset.hcRomeFar = '';
+  farBox.style.cssText = 'position:absolute;left:0;top:0;z-index:0;pointer-events:none;clip-path:inset(0);visibility:hidden;';
+  const farCanvas = document.createElement('canvas');
+  farCanvas.style.cssText = 'position:fixed;left:0;top:0;display:block;pointer-events:none;';
+  farBox.appendChild(farCanvas);
+  const fgl = farFixed ? farCanvas.getContext('webgl2', { antialias: false, alpha: true, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'high-performance' }) : null;
+  if (fgl) scroll.insertBefore(farBox, canvas);
 
   const quad = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -457,19 +494,54 @@ export function romeShaft(ctx: LightContext): LightHandle {
   gl.bindTexture(gl.TEXTURE_2D, saints);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  // the far arm's saints: small, baked now
-  const farTex = gl.createTexture()!;
-  gl.bindTexture(gl.TEXTURE_2D, farTex);
+  // the far arm's saints: small, baked now, for this canvas (a blade's edge over the far view) and for the far view's own
+  let farSaints: Uint8Array | null = null;
   try {
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, FAR_W * 3, FAR_H, 0, gl.RGBA, gl.UNSIGNED_BYTE, bakeFarSaints());
-    gl.generateMipmap(gl.TEXTURE_2D);
+    farSaints = bakeFarSaints();
   } catch (err) {
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
     console.error('holy cities: the far saints were not baked', err);
   }
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const farTexture = (g: WebGL2RenderingContext): WebGLTexture => {
+    const tex = g.createTexture()!;
+    g.bindTexture(g.TEXTURE_2D, tex);
+    g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false);
+    g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (farSaints) {
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, FAR_W * 3, FAR_H, 0, g.RGBA, g.UNSIGNED_BYTE, farSaints);
+      g.generateMipmap(g.TEXTURE_2D);
+    } else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, 1, 1, 0, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
+    return tex;
+  };
+  const farTex = farTexture(gl);
+  // the far view's own pass, on its own canvas: until it is ready (and if it never is) the world's canvas draws
+  // the far view itself, as with ?far=script
+  let farP: Program | null = null;
+  let farVao: WebGLVertexArrayObject | null = null;
+  let farOwnTex: WebGLTexture | null = null;
+  if (fgl) {
+    fgl.bindBuffer(fgl.ARRAY_BUFFER, fgl.createBuffer()!);
+    fgl.bufferData(fgl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), fgl.STATIC_DRAW);
+    farVao = fgl.createVertexArray()!;
+    fgl.bindVertexArray(farVao);
+    fgl.enableVertexAttribArray(0);
+    fgl.vertexAttribPointer(0, 2, fgl.FLOAT, false, 0, 0);
+    fgl.bindVertexArray(null);
+    farOwnTex = farTexture(fgl);
+    program(fgl, QUAD_VS, FAR_FS, (p) => {
+      if (!p || dead) return;
+      // (as the world's: the pipeline built now, on one pixel)
+      fgl.viewport(0, 0, 1, 1);
+      fgl.useProgram(p.p);
+      fgl.bindVertexArray(farVao);
+      fgl.drawArrays(fgl.TRIANGLE_STRIP, 0, 4);
+      fgl.bindVertexArray(null);
+      fgl.flush();
+      farP = p;
+      lastKey = '';
+      request();
+    });
+  }
   let saintsReady = false;
   const bake = () => {
     if (saintsReady) return;
@@ -508,7 +580,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     });
     return [a, b];
   };
-  let lay: Layout = { top: 0, styl: 0, water: 0, scale: 1, head: headLayout(ctx.room, skyQ, lite()), quiet: [0, 0, 0, 0], still: [0, 0, 0, 0], light: [0, 0, 0, 0] };
+  let lay: Layout = { top: 0, styl: 0, water: 0, scale: 1, far: [0, 0], head: headLayout(ctx.room, skyQ, lite()), quiet: [0, 0, 0, 0], still: [0, 0, 0, 0], light: [0, 0, 0, 0] };
   function layout(): Layout {
     const vh = window.innerHeight;
     // the head's lines, the elevation's scale and the stylobate: _rome-head.ts (the fronds and the cloud stand on the same)
@@ -522,13 +594,20 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const palm = ctx.section('palm-sunday');
     const palmTop = docTop(palm);
     const first = Number.isFinite(firstTop) ? firstTop : palmTop;
+    // the first row this canvas paints: the cover's first tips where the cover is the fronds (their depth is drawn
+    // here); under the cloud, a line well inside it, where the sky begins
+    const top = cover === 'fronds' ? head.fringe : head.c0 + SKY_UNDER_CLOUD * vh;
+    const dpr = window.devicePixelRatio || 1;
+    const onPixel = (y: number) => Math.round(y * dpr) / dpr;
     return {
-      // the first row this canvas paints: the cover's first tips where the cover is the fronds (their depth is drawn
-      // here); under the cloud, a line well inside it, where the sky begins
-      top: cover === 'fronds' ? head.fringe : head.c0 + SKY_UNDER_CLOUD * vh,
+      top,
       styl: head.styl,
       water,
       scale: head.scale,
+      // The far view can show from where the cover's air ends (the fronds' is whole to past the head's cd; under
+      // the cloud, from this canvas's first row, behind the deck) to where the stand's air is whole (STAND_WHOLE
+      // under the head's dense line). Above and below, the fronds' depth hides it.
+      far: [onPixel(cover === 'fronds' ? head.cd : top), onPixel(head.dense + STAND_WHOLE * head.scale)],
       head,
       quiet: [first - 0.35 * vh, first + 0.4 * vh, romeFoot - 0.1 * vh, romeFoot + 0.25 * vh],
       still: [docTop(april) - 0.35 * vh, docTop(april), docBottom(april), docBottom(april) + 0.35 * vh],
@@ -548,6 +627,18 @@ export function romeShaft(ctx: LightContext): LightHandle {
   /** the canvas's own pixels while it is on screen (off screen its store is given back: 46 MB a buffer at 2x) */
   let cw = 2;
   let ch = 2;
+  /** the far view's canvas: its own pixels while it is kept (38 MB a buffer at 2x) */
+  let fw = 2;
+  let fh = 2;
+  let farOn = false;
+  /** what it was last painted for: the layout (farKey), the scroll, the clock, the instant, and the rows of the window it holds (css px) */
+  let farKey = '';
+  let farSy = NaN;
+  let farClock = NaN;
+  let farAt = 0;
+  let farRows: [number, number] = [0, 0];
+  let farMs = 0;
+  let farDraws = 0;
   function size() {
     const vh = window.innerHeight;
     W = document.documentElement.clientWidth;
@@ -564,6 +655,17 @@ export function romeShaft(ctx: LightContext): LightHandle {
     scrollDoc = { left: r.left, top: r.top + window.scrollY };
     canvas.style.left = `${-r.left}px`;
     lay = layout();
+    if (fgl) {
+      farBox.style.left = `${-r.left}px`;
+      farBox.style.top = `${lay.far[0] - scrollDoc.top}px`;
+      farBox.style.width = `${W}px`;
+      farBox.style.height = `${Math.max(0, lay.far[1] - lay.far[0])}px`;
+      farCanvas.style.width = `${W}px`;
+      farCanvas.style.height = `${vh}px`;
+      fw = Math.max(2, Math.round(W * px));
+      fh = Math.max(2, Math.round(vh * px));
+      farKey = '';
+    }
     cloud?.layout(lay.head, W, scrollDoc.top, r.left);
     // the near column behind the rail's text column; with no rail (a phone), off the window's left edge
     const rail = ctx.railText();
@@ -643,10 +745,15 @@ export function romeShaft(ctx: LightContext): LightHandle {
     massH = massW = 0;
     massKey = '';
   };
+  /** The lowest row of the page where the world's pass reads the fronds' depth (document px): where a ray still
+   *  clears the cornice at the colonnade's front (the shader's yAtFront). That is the cornice's own line on the page
+   *  but for the lens over the front's set-back, a sixth of a metre in the tallest window. (Until October 8, 2026 the
+   *  ring was kept two windows under the rail, a pass a frame for rows nothing read.) */
+  const massFoot = () => lay.styl - (LEVELS.cornice - 0.25) * PX_PER_M * lay.scale;
   /** Whether a stretch of the page (document px) has any of the fronds' depth in it. */
   const hasMass = (a: number, b: number): boolean => {
     const h = lay.head;
-    return (b > h.tips - 10 && a < h.rail + 2 * h.vh) || (cover === 'fronds' && b > h.fringe && a < h.c1 + 8);
+    return (b > h.tips - 10 && a < massFoot()) || (cover === 'fronds' && b > h.fringe && a < h.c1 + 8);
   };
   /** Bring the ring up to the band that begins at `bandTop`: shade the rows it does not yet hold. */
   function mass(bandTop: number): boolean {
@@ -668,7 +775,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
       massKey = '';
     }
     const b0 = Math.round(bandTop * px);
-    const b1 = b0 + ch;
+    const b1 = Math.max(b0, Math.min(b0 + ch, Math.ceil(massFoot() * px)));
     if (key !== massKey || b0 >= massTo || b1 <= massFrom) {
       massKey = key;
       massFrom = massTo = b0;
@@ -706,6 +813,81 @@ export function romeShaft(ctx: LightContext): LightHandle {
     return true;
   }
 
+  // ---- the far view's canvas
+  const farIdle = () => {
+    if (!farOn) return;
+    farOn = false;
+    farBox.style.visibility = 'hidden';
+    farCanvas.width = farCanvas.height = 2;
+    farKey = '';
+  };
+  /**
+   * Keep the far view's canvas for this frame and paint it if it is due (FAR_KEEP and what follows it). Returns
+   * whether the canvas holds the far view, so that the world's leaves it clear. `runs`: its sky's clock is running;
+   * `rested`: the page has not moved since the last frame.
+   */
+  function farFrame(now: number, sy: number, vh: number, t: number, runs: boolean, rested: boolean): boolean {
+    const [a, b] = lay.far;
+    if (!fgl || !farP || b <= a || sy + vh < a - FAR_KEEP * vh || sy > b + FAR_KEEP * vh) {
+      farIdle();
+      return false;
+    }
+    if (!farOn) {
+      farOn = true;
+      farBox.style.visibility = '';
+    }
+    if (farCanvas.width !== fw || farCanvas.height !== fh) {
+      farCanvas.width = fw;
+      farCanvas.height = fh;
+      farKey = '';
+    }
+    const reach = FAR_REACH * vh;
+    const need0 = Math.max(0, a - sy - reach);
+    const need1 = Math.min(vh, b - sy + reach);
+    if (need1 <= need0) return true; // (kept, and none of its stretch near the window yet)
+    const key = `${fw}|${fh}|${W}|${vh}|${px}|${a}|${b}|${lay.styl}|${lay.scale}|${railRight}|${lay.light}|${lay.still}`;
+    // the nearest thing in it moves this many device pixels in the window for a pixel of the page
+    const wall = WALL_M / lay.scale;
+    const rate = (wall / (wall + FAR_NEAREST)) * px;
+    let due = key !== farKey || farRows[0] > need0 || farRows[1] < need1;
+    if (!due && now - farAt >= FAR_EVERY) due = Math.abs(sy - farSy) * rate >= 0.25 || (runs && t !== farClock) || (rested && sy !== farSy);
+    if (due) {
+      const started = performance.now();
+      const row0 = Math.floor(Math.max(0, a - sy - 2 * reach) * px);
+      const row1 = Math.min(fh, Math.ceil(Math.min(vh, b - sy + 2 * reach) * px));
+      fgl.viewport(0, 0, fw, fh);
+      fgl.enable(fgl.SCISSOR_TEST);
+      fgl.scissor(0, fh - row1, fw, row1 - row0);
+      fgl.disable(fgl.BLEND);
+      fgl.useProgram(farP.p);
+      fgl.bindVertexArray(farVao);
+      fgl.activeTexture(fgl.TEXTURE0);
+      fgl.bindTexture(fgl.TEXTURE_2D, farOwnTex);
+      fgl.uniform1i(farP.u.uFar, 0);
+      fgl.uniform2f(farP.u.uRes, W, vh);
+      // (the world's dither is still in its own canvas: the same grain here, row for row, with the page at rest)
+      fgl.uniform4f(farP.u.uView, sy, vh, ch - fh + Math.round(Math.round((sy - MARGIN * vh) * px) - sy * px), t);
+      fgl.uniform4f(farP.u.uLay, lay.top, lay.styl, lay.water, lay.scale);
+      fgl.uniform4f(farP.u.uCol, colX, px, QUIET, railRight);
+      fgl.uniform4f(farP.u.uStill, ...lay.still);
+      fgl.uniform4f(farP.u.uLightY, ...lay.light);
+      fgl.uniform3fv(farP.u.uSun, suns);
+      fgl.uniform4f(farP.u.uDbg, lightPin, 0, 0, 0);
+      fgl.drawArrays(fgl.TRIANGLE_STRIP, 0, 4);
+      fgl.bindVertexArray(null);
+      farKey = key;
+      farSy = sy;
+      farClock = t;
+      farAt = now;
+      farRows = [row0 / px, row1 / px];
+      farMs = performance.now() - started;
+      farDraws++;
+    }
+    // (painted for another place of the page: one more frame, so that it rests exactly where the page does)
+    if (sy !== farSy) request();
+    return true;
+  }
+
   // ---- the loop
   const t0 = performance.now();
   const clock = () => (pinT !== null ? pinT : (performance.now() - t0) / 1000);
@@ -717,6 +899,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
   let cloudMoving = false;
   let lastDraw = 0;
   let lastKey = '';
+  let lastSy = NaN;
   let drawn: Record<string, unknown> = {};
   const uP = new Float32Array(MAX_PHOTOS * 4);
   const request = () => {
@@ -729,6 +912,8 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const sy = window.scrollY;
     if (!ready || !worldP) return;
     if (gov.tier !== tierSeen) size();
+    const rested = sy === lastSy;
+    lastSy = sy;
     // the cloud first: its head stands over Jerusalem's stone, above where this canvas begins
     const cloudStill = still();
     cloud?.frame(sy, vh, cloudStill ? STILL_T : clock(), cloudStill, gov.tier);
@@ -741,6 +926,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
       canvas.style.visibility = 'hidden';
       if (canvas.width > 2) canvas.width = canvas.height = 2;
       freeMass();
+      farIdle();
       moving = false;
       lastKey = '';
       return;
@@ -759,8 +945,12 @@ export function romeShaft(ctx: LightContext): LightHandle {
     moving = !isStill && pinT === null && !allStill;
     if (moving) request();
     const t = isStill ? STILL_T : clock();
-    const key = `${sy}|${vh}|${W}|${px}|${lay.styl}|${lay.top}|${lay.water}|${saintsReady}|${settledCount}|${massP ? 1 : 0}`;
-    const every = hasSky ? 30 : 110;
+    // the far view on its own canvas, where it has one: this canvas is then clear of it between lay.far's lines
+    const farHeld = farFrame(now, sy, vh, t, moving, rested);
+    const key = `${sy}|${vh}|${W}|${px}|${lay.styl}|${lay.top}|${lay.water}|${saintsReady}|${settledCount}|${massP ? 1 : 0}|${farHeld ? 1 : 0}`;
+    // (with the far view's own pass on the page the sky is that canvas's everywhere it is seen: nothing in this one
+    // moves faster than the light on the stone)
+    const every = hasSky && !farP ? 30 : 110;
     if (key === lastKey && (!moving || now - lastDraw < every)) return;
     lastKey = key;
     lastDraw = now;
@@ -810,6 +1000,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     gl!.uniform4fv(worldP.u.uP, uP);
     gl!.uniform1i(worldP.u.uNP, np);
     gl!.uniform4f(worldP.u.uDbg, lightPin, saintsOn && saintsReady ? 1 : 0, 0, 0);
+    gl!.uniform3f(worldP.u.uFarY, farHeld ? lay.far[0] : 0, farHeld ? lay.far[1] : 0, farP ? 1 : 0);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     gl!.bindVertexArray(null);
     drawn = { ms: performance.now() - started, photos: np, t, bandTop, eye: (lay.styl - (sy + vh / 2)) / (PX_PER_M * lay.scale) };
@@ -872,7 +1063,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
   request();
 
   (window as unknown as { __rome?: unknown }).__rome = {
-    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (cw * ch) / 1e6, px, mountMs, readyMs, tier: gov.tier, still: still(), visible, moving, scale: lay.scale, layout: lay, cover, column: colX, saints: saintsReady, cloud: cloud?.info(), massRows, ...drawn }),
+    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (cw * ch) / 1e6, px, mountMs, readyMs, tier: gov.tier, still: still(), visible, moving, scale: lay.scale, layout: lay, cover, column: colX, saints: saintsReady, cloud: cloud?.info(), massRows, ...drawn, far: fgl ? { canvas: [farCanvas.width, farCanvas.height], ready: !!farP, kept: farOn, rows: farRows, at: farSy, ms: farMs, draws: farDraws } : null }),
     bake,
   };
 
@@ -895,6 +1086,8 @@ export function romeShaft(ctx: LightContext): LightHandle {
       gl!.deleteTexture(farTex);
       gl!.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();
+      fgl?.getExtension('WEBGL_lose_context')?.loseContext();
+      farBox.remove();
     },
   };
 }

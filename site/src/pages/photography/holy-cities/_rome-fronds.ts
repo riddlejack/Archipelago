@@ -789,6 +789,16 @@ export function romeFronds(ctx: LightContext): LightHandle {
 
   /** Paint the strips of one phase of the picture in hand into the hidden band; show the band when it is whole. */
   function paintPhase(j: Job): void {
+    // Where the rail's skyline is over the band's top (the page has gone down past the stand) no frond can show in
+    // the band: no picture is painted, and the last one stays where it stands on the page. (Until October 8, 2026
+    // every frond of the stand's foot was posed and painted into a clip that held nothing, and the cleared strips
+    // shown, each frame for the half window of scroll under the rail: the head of Palm Sunday's rows.)
+    if (j.clipBottom <= Math.max(0, j.clipTop)) {
+      painted = 0;
+      cost = 0;
+      job = null;
+      return;
+    }
     const began = performance.now();
     const back = bands[1 - front];
     const bendAt = (v: number) => BEND_AT_10_MPH * (Math.max(0, v) / 10) ** 1.5;
