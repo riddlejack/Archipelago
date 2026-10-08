@@ -1,0 +1,4009 @@
+{
+ "$comment": "Written by pipeline/wyoming_island_poses.py; do not edit by hand.",
+ "what": "Where each of five Wyoming photographs was taken and where its camera pointed, solved from the photograph's far skyline against the USGS 3DEP 1/3 arc-second elevation model. The D7500 recorded no positions: every position here but the gate's is an inference with a stated region, not a record.",
+ "conventions": {
+  "heading_deg": "of the optical axis, degrees clockwise from true north",
+  "pitch_deg": "of the optical axis, positive above the horizon",
+  "roll_deg": "positive when the camera is turned anticlockwise about its axis as seen from behind it (the horizon in the picture then falls to the right)",
+  "hfov_deg, vfov_deg": "the picture's angular width and height through the principal point",
+  "pixel": "(u, v) from the top left of the image at the stated size",
+  "picture_centre": "the direction of the picture's middle pixel (the optical axis where the crop is centred)",
+  "east_north_m_from_gate": "metres east and north of the gate on the local tangent plane"
+ },
+ "method": {
+  "skyline_of_the_photograph": "The photograph's far skyline. Each pixel of the rendition is labelled sky, far ground or other by the best-fitting of a few hand-placed seed boxes (a Gaussian in RGB per box: FRAMES[..]['seeds']); a column carries a skyline point where sky stands for H rows above a row and far ground for H rows below it, and no sky returns within 6H rows under it (a cloud's underside). Columns under people, hair, posts and trees carry none (they label `other`, or are masked by hand: `mask_cols`, each with its reason). No model enters this step.",
+  "skyline_of_the_model": "The model's skyline. From a candidate eye (the DEM's ground plus the eye height: 2.4 m on a horse, 1.6 m standing), a ray per bearing is marched from 40 m to `d_max` through the 3DEP grid (bilinear), the ground's elevation angle taken as wyoming_range's `angle_deg` takes it (curvature with standard refraction, k = 0.13); the largest angle per bearing is the skyline. Near ground is in from 40 m, so a local hill hides what it hides. The DEM is bare earth: forest stands up to about 25 m above it, which matters on near ridgelines (`canopy_m`, used for the cover only, below the treeline, and said there).",
+  "camera": "The camera. A pinhole: heading and pitch of the optical axis, roll about it, a focal length in pixels and a principal point. Where the camera's own full frame is cached (pipeline/terrain_cache/wyoming-sage/, the JPEG inside the NEF) the rendition is registered against it (SIFT, a similarity by RANSAC), which gives the crop, so the principal point is known and the focal length is the lens's own times the rendition's scale. Each skyline pixel is turned into a direction and compared with the model's skyline at its bearing; the residual is the distance normal to the model's skyline, in pixels. Levenberg-Marquardt with Cauchy weights. No lens distortion is modelled.",
+  "position": "Position. A grid of candidate eyes, coarse (250 m; 100 m for the cover) then fine (50 m; 25 m), the camera re-fitted at each; the score is the RMS of the residual truncated at 1/365 of the picture's width. The far skyline fixes the eye across the line of sight (near peaks slide against far ones) but hardly along it: a few per cent of focal length stand for a few hundred metres, and a marked focal length is only nominal. So the search is run with the focal length held at its mark and again with it free inside a tolerance (F_TOL); the eye reported is the best of the second, and the uncertainty is every eye of the second whose score is within MARGIN of the best. Both are checked on the gate frame, whose position is known, searched blind (`validation`). The rays frame has two more witnesses, used in turn on the skyline's near-ties: the reach of the Snake in the picture against the DEM's level water (the eye's height over the valley), and the next exposure on the card, solved the same way. The cover has no range in it: its skyline is near ridges, every eye is tried against the whole compass, and the place is fixed by parallax.",
+  "refraction_k": 0.13,
+  "earth_radius_m": 6371000.0,
+  "margin": 0.1,
+  "truncation": "the residual is truncated at 1/365 of the picture's width (6 px at 2200)",
+  "focal_tolerance": {
+   "phone": [
+    -0.03,
+    0.03
+   ],
+   "prime": [
+    0.0,
+    0.03
+   ],
+   "zoom": [
+    -0.05,
+    0.05
+   ]
+  }
+ },
+ "gate": {
+  "lat": 43.7875722222222,
+  "lon": -110.540336111111,
+  "ground_m": 2080.5,
+  "from": "the phone's GPS in the gate photograph (content.json)"
+ },
+ "validation": {
+  "what": "the gate frame's position searched as the others' are, from a start 2.1 km off, and compared with its GPS; `nominal` holds the focal length at the phone's marked 24 mm, `band` lets it move from -3% to +3% of it",
+  "nominal": {
+   "best_east_m": -300.0,
+   "best_north_m": 0.0,
+   "miss_m": 300,
+   "miss_bearing_deg": 270.0,
+   "best_score_px": 1.563,
+   "score_at_gps_px": 2.768,
+   "score_at_gps_over_best": 1.771,
+   "focal_over_marked_at_best": 1.0,
+   "region_long_m": 414,
+   "region_short_m": 180,
+   "region_long_axis_bearing_deg": 16.2,
+   "region_holds_gps": false,
+   "region_margin": 0.1
+  },
+  "band": {
+   "best_east_m": 250.0,
+   "best_north_m": -100.0,
+   "miss_m": 269,
+   "miss_bearing_deg": 111.8,
+   "best_score_px": 1.47,
+   "score_at_gps_px": 1.515,
+   "score_at_gps_over_best": 1.031,
+   "focal_over_marked_at_best": 1.0292,
+   "region_long_m": 1000,
+   "region_short_m": 371,
+   "region_long_axis_bearing_deg": 96.5,
+   "region_holds_gps": true,
+   "region_margin": 0.1
+  },
+  "focal_fitted_at_gps_over_marked": 1.0158
+ },
+ "phone_fixes": [
+  {
+   "id": "wyoming-20250808-001",
+   "title": "The river bend under the range",
+   "lat": 43.7999916666667,
+   "lon": -110.560547222222,
+   "local": "2025-08-08T16:08:21-06:00",
+   "east_m": -1627,
+   "north_m": 1380,
+   "what": "another Wyoming photograph with the phone's own GPS: where Jack was at that minute"
+  }
+ ],
+ "frames": [
+  {
+   "slug": "gate",
+   "title": "The gate and the range",
+   "id": "wyoming-20250808-002",
+   "image": {
+    "file": "/photos/wyoming-20250808-002/2200.webp",
+    "width": 2200,
+    "height": 1650
+   },
+   "lat": 43.787572,
+   "lon": -110.540336,
+   "ground_m": 2080.5,
+   "eye_height_m": 1.6,
+   "eye_m": 2082.1,
+   "from_gate": {
+    "east_m": 0,
+    "north_m": 0,
+    "distance_m": 0,
+    "bearing_deg": 0.0,
+    "above_gate_m": 0.0
+   },
+   "heading_deg": 276.16,
+   "pitch_deg": 5.088,
+   "roll_deg": 1.069,
+   "hfov_deg": 70.741,
+   "vfov_deg": 56.063,
+   "focal_px": 1549.5,
+   "principal_point_px": [
+    1100.0,
+    825.0
+   ],
+   "picture_centre": {
+    "heading_deg": 276.16,
+    "pitch_deg": 5.088
+   },
+   "focal_basis": "the phone's 24 mm equivalent (on the diagonal of a 4:3 frame)",
+   "principal_point_basis": "the picture's centre (a phone's full frame)",
+   "focal_over_marked": 1.0158,
+   "residual": {
+    "columns": 895,
+    "rms_px": 2.3,
+    "rms_deg": 0.085,
+    "median_abs_px": 0.75,
+    "median_abs_deg": 0.0276,
+    "truncated_rms_px": 1.51,
+    "truncated_at_px": 6.0,
+    "within_truncation": 0.984,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 895,
+    "of": 2200,
+    "masked_by_hand": [
+     {
+      "from": 0,
+      "to": 470,
+      "why": "the air freshener and its blurred edge"
+     },
+     {
+      "from": 2030,
+      "to": 2200,
+      "why": "the brace and the near cottonwoods"
+     }
+    ]
+   },
+   "position": {
+    "basis": "the phone's GPS in the photograph (content.json, source exif)",
+    "uncertainty": null
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": -0.013,
+    "edge_px": -6.9,
+    "edge_percent": -0.63,
+    "truncated_rms_px_without": 1.51,
+    "truncated_rms_px_with": 1.46,
+    "median_abs_px_without": 0.75,
+    "median_abs_px_with": 0.71,
+    "heading_with_deg": 276.165,
+    "pitch_with_deg": 5.086,
+    "roll_with_deg": 1.062
+   },
+   "peaks": [
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 255.425,
+     "distance_km": 21.73,
+     "angle_deg": 4.761,
+     "pixel": [
+      515.8,
+      814.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 815.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 256.336,
+     "distance_km": 21.66,
+     "angle_deg": 5.487,
+     "pixel": [
+      544.7,
+      794.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 796.0
+    },
+    {
+     "name": "Teewinot Mountain",
+     "qid": "Q7694616",
+     "lat": 43.747083,
+     "lon": -110.779769,
+     "dem_m": 3747.9,
+     "bearing_deg": 256.904,
+     "distance_km": 19.75,
+     "angle_deg": 4.745,
+     "pixel": [
+      560.8,
+      816.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 818.0
+    },
+    {
+     "name": "Table Mountain",
+     "qid": "Q7673147",
+     "lat": 43.746806,
+     "lon": -110.851898,
+     "dem_m": 3384.3,
+     "bearing_deg": 259.838,
+     "distance_km": 25.43,
+     "angle_deg": 2.833,
+     "pixel": [
+      645.5,
+      874.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 875.0
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 265.143,
+     "distance_km": 18.11,
+     "angle_deg": 3.485,
+     "pixel": [
+      798.1,
+      861.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 862.0
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 265.61,
+     "distance_km": 19.18,
+     "angle_deg": 3.573,
+     "pixel": [
+      811.2,
+      859.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 861.0
+    },
+    {
+     "name": "The Jaw",
+     "qid": "Q8535817",
+     "lat": 43.778472,
+     "lon": -110.787361,
+     "dem_m": 3467.7,
+     "bearing_deg": 267.164,
+     "distance_km": 19.86,
+     "angle_deg": 3.914,
+     "pixel": [
+      854.7,
+      850.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 851.0
+    },
+    {
+     "name": "Mount Saint John",
+     "qid": "Q6923396",
+     "lat": 43.781806,
+     "lon": -110.773009,
+     "dem_m": 3481.0,
+     "bearing_deg": 268.114,
+     "distance_km": 18.69,
+     "angle_deg": 4.208,
+     "pixel": [
+      881.2,
+      843.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 844.5
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 270.328,
+     "distance_km": 18.27,
+     "angle_deg": 4.031,
+     "pixel": [
+      941.6,
+      850.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 851.0
+    },
+    {
+     "name": "Maidenform Peak",
+     "qid": "Q8535811",
+     "lat": 43.824954,
+     "lon": -110.851157,
+     "dem_m": 3393.4,
+     "bearing_deg": 279.569,
+     "distance_km": 25.29,
+     "angle_deg": 2.87,
+     "pixel": [
+      1191.1,
+      886.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 887.0
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 283.259,
+     "distance_km": 21.0,
+     "angle_deg": 4.225,
+     "pixel": [
+      1292.0,
+      851.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 851.5
+    },
+    {
+     "name": "Mount Moran",
+     "qid": "Q1546616",
+     "lat": 43.835046,
+     "lon": -110.776528,
+     "dem_m": 3842.9,
+     "bearing_deg": 285.646,
+     "distance_km": 19.67,
+     "angle_deg": 5.038,
+     "pixel": [
+      1357.9,
+      829.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 830.5
+    },
+    {
+     "name": "Raynolds Peak",
+     "qid": "Q7299349",
+     "lat": 43.870694,
+     "lon": -110.825787,
+     "dem_m": 3324.4,
+     "bearing_deg": 292.08,
+     "distance_km": 24.69,
+     "angle_deg": 2.784,
+     "pixel": [
+      1540.6,
+      892.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 893.0
+    },
+    {
+     "name": "Traverse Peak",
+     "qid": "Q7836165",
+     "lat": 43.867824,
+     "lon": -110.794861,
+     "dem_m": 3368.2,
+     "bearing_deg": 293.696,
+     "distance_km": 22.28,
+     "angle_deg": 3.217,
+     "pixel": [
+      1588.1,
+      880.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 882.0
+    },
+    {
+     "name": "Bivouac Peak",
+     "qid": "Q4919268",
+     "lat": 43.868472,
+     "lon": -110.78412,
+     "dem_m": 3297.2,
+     "bearing_deg": 294.787,
+     "distance_km": 21.53,
+     "angle_deg": 3.147,
+     "pixel": [
+      1620.7,
+      882.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 883.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "Position from the phone's GPS; heading, pitch, roll and field of view from the skyline between the gate posts, the Grand Teton to past Mount Moran. Taken through a windscreen.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 0.75 px median, 2.3 px RMS, over 895 columns); the position is the phone's GPS."
+  },
+  {
+   "slug": "rays",
+   "title": "Rays over the Grand Teton",
+   "id": "wyoming-20250811-003",
+   "image": {
+    "file": "/photos/wyoming-20250811-003/2160.webp",
+    "width": 2160,
+    "height": 1215
+   },
+   "lat": 43.773172,
+   "lon": -110.522322,
+   "ground_m": 2297.6,
+   "eye_height_m": 2.4,
+   "eye_m": 2300.0,
+   "from_gate": {
+    "east_m": 1450,
+    "north_m": -1600,
+    "distance_m": 2159,
+    "bearing_deg": 137.8,
+    "above_gate_m": 217.2
+   },
+   "heading_deg": 260.725,
+   "pitch_deg": -4.397,
+   "roll_deg": 0.171,
+   "hfov_deg": 40.419,
+   "vfov_deg": 23.397,
+   "focal_px": 2933.9,
+   "principal_point_px": [
+    1069.2,
+    603.4
+   ],
+   "picture_centre": {
+    "heading_deg": 260.937,
+    "pitch_deg": -4.477
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.40569)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0174,
+   "residual": {
+    "columns": 1616,
+    "rms_px": 2.13,
+    "rms_deg": 0.0415,
+    "median_abs_px": 1.09,
+    "median_abs_deg": 0.0214,
+    "truncated_rms_px": 1.95,
+    "truncated_at_px": 5.9,
+    "within_truncation": 0.973,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1616,
+    "of": 2160,
+    "masked_by_hand": [
+     {
+      "from": 1690,
+      "to": 2160,
+      "why": "the hair and the veil of its blur"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline, then the river's place in the picture",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 1.894,
+     "threshold_px": 2.083,
+     "long_m": 365,
+     "short_m": 132,
+     "long_axis_bearing_deg": 77.4,
+     "area_ha": 2.2,
+     "furthest_from_best_m": 304,
+     "ground_min_m": 2268,
+     "ground_max_m": 2303,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       1150,
+       -1650
+      ],
+      [
+       1250,
+       -1600
+      ],
+      [
+       1350,
+       -1600
+      ],
+      [
+       1400,
+       -1600
+      ],
+      [
+       1450,
+       -1600
+      ],
+      [
+       1300,
+       -1550
+      ],
+      [
+       1350,
+       -1550
+      ],
+      [
+       1400,
+       -1550
+      ],
+      [
+       1450,
+       -1550
+      ]
+     ],
+     "river": {
+      "what": "the reach of the Snake in the picture against the DEM's level water as each candidate eye would see it: mean distance in pixels from the photograph's water to the nearest water the model shows (60 when the model shows none there)",
+      "box_px": [
+       840,
+       478,
+       1010,
+       512
+      ],
+      "box_why": "the bright reach of the Snake under the Grand, picked by eye; nothing else in the box is sky-bright",
+      "kept_under_px": 20.0,
+      "skyline_near_ties": 55,
+      "kept": 9,
+      "at_skyline_best_with_marked_focal": {
+       "east_m": 950.0,
+       "north_m": -1550.0,
+       "river_px": 35.2
+      },
+      "ride": {
+       "frame": "DSC_8599 (the camera's JPEG, at half size; not a photograph on the site)",
+       "east_m": 1400.0,
+       "north_m": -1550.0,
+       "lat": 43.773622,
+       "lon": -110.522943,
+       "ground_m": 2300.6,
+       "heading_deg": 147.55,
+       "score_px": 4.69,
+       "truncated_at_px": 7.6,
+       "best_score_elsewhere_px": 5.7,
+       "grid_step_m": 50.0,
+       "when": "its clock is not in the cached file; by the card's counter it is 8 of the 42 exposures between the rays frame and the cover, 7 min 54 s apart: a minute or two after the rays frame",
+       "kept_within_m": 400.0,
+       "river_kept_within": 9,
+       "set_aside": {
+        "cells_east_north_m_from_gate": [],
+        "why": "these eyes fit the skyline and the river as well, but stand further from the next frame's eye than a horse walks in the minute or two between the two exposures"
+       }
+      },
+      "at_chosen_eye_px": 11.2
+     },
+     "camp": {
+      "what": "where the ray through the ground under the camp's vehicles meets the model's ground, against their distance by their size; recorded, not used to choose the eye (a few metres of the eye's own place move this ray's first meeting with near ground a long way)",
+      "pixel": [
+       45.0,
+       609.1
+      ],
+      "ray_meets_ground_m": 638.0,
+      "by_size_m": [
+       530.0,
+       640.0
+      ],
+      "by_size_how": "heights of the pickup (24 px, about 1.95 m) and the trailer (50 px, about 4.0 m) in the camera's full frame"
+     },
+     "with_focal_held_at_marked": {
+      "best_east_m": 950.0,
+      "best_north_m": -1550.0,
+      "score_px": 1.89,
+      "from_chosen_eye_m": 502
+     }
+    }
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.071,
+    "edge_px": 10.4,
+    "edge_percent": 0.96,
+    "truncated_rms_px_without": 1.95,
+    "truncated_rms_px_with": 1.64,
+    "median_abs_px_without": 1.09,
+    "median_abs_px_with": 0.94,
+    "heading_with_deg": 260.75,
+    "pitch_with_deg": -4.414,
+    "roll_with_deg": 0.238
+   },
+   "peaks": [
+    {
+     "name": "Prospectors Mountain",
+     "qid": "Q7250845",
+     "lat": 43.649213,
+     "lon": -110.849398,
+     "dem_m": 3426.4,
+     "bearing_deg": 242.444,
+     "distance_km": 29.68,
+     "angle_deg": 2.057,
+     "pixel": [
+      95.3,
+      262.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 270.0
+    },
+    {
+     "name": "Albright Peak",
+     "qid": "Q4712693",
+     "lat": 43.670694,
+     "lon": -110.813935,
+     "dem_m": 3218.9,
+     "bearing_deg": 244.169,
+     "distance_km": 26.06,
+     "angle_deg": 1.918,
+     "pixel": [
+      193.1,
+      271.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 274.0
+    },
+    {
+     "name": "Static Peak",
+     "qid": "Q7604143",
+     "lat": 43.682731,
+     "lon": -110.81625,
+     "dem_m": 3444.7,
+     "bearing_deg": 247.037,
+     "distance_km": 25.67,
+     "angle_deg": 2.453,
+     "pixel": [
+      351.2,
+      245.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 246.0
+    },
+    {
+     "name": "Buck Mountain",
+     "qid": "Q4982897",
+     "lat": 43.689213,
+     "lon": -110.819213,
+     "dem_m": 3635.5,
+     "bearing_deg": 248.729,
+     "distance_km": 25.62,
+     "angle_deg": 2.884,
+     "pixel": [
+      442.6,
+      223.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 223.5
+    },
+    {
+     "name": "Mount Wister",
+     "qid": "Q6924636",
+     "lat": 43.701806,
+     "lon": -110.816898,
+     "dem_m": 3496.8,
+     "bearing_deg": 251.565,
+     "distance_km": 24.96,
+     "angle_deg": 2.648,
+     "pixel": [
+      594.1,
+      237.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 237.0
+    },
+    {
+     "name": "Veiled Peak",
+     "qid": "Q7918670",
+     "lat": 43.700787,
+     "lon": -110.825972,
+     "dem_m": 3451.3,
+     "bearing_deg": 251.846,
+     "distance_km": 25.69,
+     "angle_deg": 2.466,
+     "pixel": [
+      609.0,
+      247.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 247.0
+    },
+    {
+     "name": "Nez Perce Peak",
+     "qid": "Q7021542",
+     "lat": 43.719306,
+     "lon": -110.797454,
+     "dem_m": 3622.8,
+     "bearing_deg": 254.932,
+     "distance_km": 22.9,
+     "angle_deg": 3.217,
+     "pixel": [
+      770.5,
+      209.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 209.5
+    },
+    {
+     "name": "Cloudveil Dome",
+     "qid": "Q5135781",
+     "lat": 43.71875,
+     "lon": -110.807639,
+     "dem_m": 3663.9,
+     "bearing_deg": 255.308,
+     "distance_km": 23.7,
+     "angle_deg": 3.2,
+     "pixel": [
+      790.1,
+      210.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 210.0
+    },
+    {
+     "name": "South Teton",
+     "qid": "Q7568629",
+     "lat": 43.718657,
+     "lon": -110.818472,
+     "dem_m": 3811.3,
+     "bearing_deg": 255.807,
+     "distance_km": 24.55,
+     "angle_deg": 3.427,
+     "pixel": [
+      816.0,
+      198.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 198.0
+    },
+    {
+     "name": "Middle Teton",
+     "qid": "Q2060335",
+     "lat": 43.729861,
+     "lon": -110.81125,
+     "dem_m": 3899.2,
+     "bearing_deg": 258.376,
+     "distance_km": 23.7,
+     "angle_deg": 3.768,
+     "pixel": [
+      949.1,
+      181.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 181.0
+    },
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 260.251,
+     "distance_km": 22.81,
+     "angle_deg": 3.984,
+     "pixel": [
+      1046.0,
+      171.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 170.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 261.128,
+     "distance_km": 22.77,
+     "angle_deg": 4.669,
+     "pixel": [
+      1091.4,
+      135.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 135.0
+    },
+    {
+     "name": "Teewinot Mountain",
+     "qid": "Q7694616",
+     "lat": 43.747083,
+     "lon": -110.779769,
+     "dem_m": 3747.9,
+     "bearing_deg": 262.102,
+     "distance_km": 20.88,
+     "angle_deg": 3.886,
+     "pixel": [
+      1141.6,
+      176.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 177.0
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 270.212,
+     "distance_km": 19.49,
+     "angle_deg": 2.589,
+     "pixel": [
+      1563.8,
+      243.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 244.5
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 270.382,
+     "distance_km": 20.57,
+     "angle_deg": 2.716,
+     "pixel": [
+      1572.9,
+      236.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 238.5
+    },
+    {
+     "name": "The Jaw",
+     "qid": "Q8535817",
+     "lat": 43.778472,
+     "lon": -110.787361,
+     "dem_m": 3467.7,
+     "bearing_deg": 271.678,
+     "distance_km": 21.29,
+     "angle_deg": 3.057,
+     "pixel": [
+      1642.2,
+      218.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 222.5
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "The range's skyline fixes the line of sight and the eye across it (Teewinot and Nez Perce stand in front of the crest and slide against it). Along the line of sight it cannot tell a kilometre from none, so two more witnesses are used: the reach of the Snake under the Grand (only eyes that put the model's water on it are kept: that is the eye's height over the valley), and the next frame on the card with a skyline, which solves to the same hilltop a minute or two later. Found on the way, and not in this record: with the lens let 3 % shorter than its mark, a lower hill 800 m west-south-west on the same line of sight fits the skyline and the river as well, at a focal length 1 to 2 % under the mark; the lens's limit and the next frame both speak against it, but it is the place to look if Jack says the dot is wrong.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.09 px median, 2.13 px RMS, over 1616 columns); the position is known to a region about 365 m long by 132 m wide, its long axis toward 77 degrees, on the hilltop the next frame on the card was taken from."
+  },
+  {
+   "slug": "cover",
+   "title": "A wrangler above the valley",
+   "id": "wyoming-20250811-026",
+   "image": {
+    "file": "/photos/wyoming-20250811-026/3200.webp",
+    "width": 3200,
+    "height": 2133
+   },
+   "lat": 43.772542,
+   "lon": -110.520707,
+   "ground_m": 2269.5,
+   "eye_height_m": 2.4,
+   "eye_m": 2271.9,
+   "from_gate": {
+    "east_m": 1580,
+    "north_m": -1670,
+    "distance_m": 2299,
+    "bearing_deg": 136.6,
+    "above_gate_m": 189.1
+   },
+   "heading_deg": 138.117,
+   "pitch_deg": -3.681,
+   "roll_deg": -2.647,
+   "hfov_deg": 42.092,
+   "vfov_deg": 28.771,
+   "focal_px": 4158.0,
+   "principal_point_px": [
+    1628.4,
+    1047.6
+   ],
+   "picture_centre": {
+    "heading_deg": 137.713,
+    "pitch_deg": -3.923
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.58497)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0,
+   "residual": {
+    "columns": 3092,
+    "rms_px": 6.64,
+    "rms_deg": 0.0915,
+    "median_abs_px": 2.57,
+    "median_abs_deg": 0.0354,
+    "truncated_rms_px": 4.24,
+    "truncated_at_px": 8.8,
+    "within_truncation": 0.894,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 3092,
+    "of": 3200,
+    "masked_by_hand": []
+   },
+   "position": {
+    "basis": "solved from the skyline of near ridges",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 4.217,
+     "threshold_px": 4.638,
+     "long_m": 340,
+     "short_m": 128,
+     "long_axis_bearing_deg": 166.5,
+     "area_ha": 2.1,
+     "furthest_from_best_m": 190,
+     "ground_min_m": 2248,
+     "ground_max_m": 2284,
+     "touches_search_edge": false,
+     "grid_step_m": 25.0,
+     "cells_east_north_m_from_gate": [
+      [
+       1605,
+       -1795
+      ],
+      [
+       1555,
+       -1770
+      ],
+      [
+       1580,
+       -1770
+      ],
+      [
+       1605,
+       -1770
+      ],
+      [
+       1530,
+       -1745
+      ],
+      [
+       1555,
+       -1745
+      ],
+      [
+       1580,
+       -1745
+      ],
+      [
+       1605,
+       -1745
+      ],
+      [
+       1505,
+       -1720
+      ],
+      [
+       1530,
+       -1720
+      ],
+      [
+       1555,
+       -1720
+      ],
+      [
+       1580,
+       -1720
+      ],
+      [
+       1605,
+       -1720
+      ],
+      [
+       1505,
+       -1695
+      ],
+      [
+       1530,
+       -1695
+      ],
+      [
+       1555,
+       -1695
+      ],
+      [
+       1580,
+       -1695
+      ],
+      [
+       1605,
+       -1695
+      ],
+      [
+       1555,
+       -1670
+      ],
+      [
+       1580,
+       -1670
+      ],
+      [
+       1555,
+       -1645
+      ],
+      [
+       1580,
+       -1645
+      ],
+      [
+       1555,
+       -1620
+      ],
+      [
+       1580,
+       -1620
+      ],
+      [
+       1530,
+       -1595
+      ],
+      [
+       1555,
+       -1595
+      ],
+      [
+       1530,
+       -1570
+      ],
+      [
+       1555,
+       -1570
+      ],
+      [
+       1505,
+       -1545
+      ],
+      [
+       1530,
+       -1545
+      ],
+      [
+       1505,
+       -1520
+      ],
+      [
+       1530,
+       -1520
+      ],
+      [
+       1505,
+       -1495
+      ]
+     ],
+     "canopy_m": 15.0,
+     "treeline_m": 2950.0,
+     "what_moves_it": {
+      "focal_held_at_marked": {
+       "best_east_m": 1580.0,
+       "best_north_m": -1670.0,
+       "score_px": 4.22,
+       "moved_m": 0
+      },
+      "canopy_0_m": {
+       "best_east_m": 1605.0,
+       "best_north_m": -1695.0,
+       "score_px": 4.34,
+       "moved_m": 35,
+       "heading_deg": 138.25
+      },
+      "canopy_25_m": {
+       "best_east_m": 1580.0,
+       "best_north_m": -1695.0,
+       "score_px": 4.07,
+       "moved_m": 25,
+       "heading_deg": 137.95
+      }
+     },
+     "searched": {
+      "east_m": [
+       0.0,
+       3000.0
+      ],
+      "north_m": [
+       -3000.0,
+       0.0
+      ],
+      "coarse_step_m": 100.0
+     },
+     "best_score_elsewhere_px": 5.61,
+     "best_score_elsewhere_what": "the best truncated RMS of any eye on the 100 m grid more than 150 m from the solved one (the truncation itself is 8.8 px)"
+    }
+   },
+   "from_start": {
+    "what": "from the rays frame's solved eye, taken 7 min 54 s earlier on the same ride",
+    "distance_m": 148
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.076,
+    "edge_px": 17.9,
+    "edge_percent": 1.12,
+    "truncated_rms_px_without": 4.24,
+    "truncated_rms_px_with": 4.11,
+    "median_abs_px_without": 2.57,
+    "median_abs_px_with": 2.12,
+    "heading_with_deg": 138.183,
+    "pitch_with_deg": -3.707,
+    "roll_with_deg": -2.609
+   },
+   "peaks": [
+    {
+     "name": "Mount Leidy",
+     "qid": "Q20714882",
+     "lat": 43.725139,
+     "lon": -110.405972,
+     "dem_m": 3146.5,
+     "bearing_deg": 119.727,
+     "distance_km": 10.62,
+     "angle_deg": 4.668,
+     "pixel": [
+      207.9,
+      483.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 492.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "No range in the picture: the skyline is one forested ridge 3.5 to 4 km off and Mount Leidy's cone at 10.6 km, so the eye's place moves the whole skyline, and one spot fits far better than any other within 1.5 km. The ridge carries forest the bare-earth model lacks (15 m is added below the treeline) and is well out of focus in the photograph, so the skyline fits to a few pixels, not one.",
+   "confidence": "The heading is good to a few tenths of a degree (the skyline fits to 2.57 px median, 6.64 px RMS, over 3092 columns, with a forest's height unknown); the position is known to a region about 340 m long by 128 m wide, its long axis toward 166 degrees; no other spot within 1.5 km fits nearly as well, so treat the spot as good to about a hundred metres."
+  },
+  {
+   "slug": "riders",
+   "title": "Three riders toward Mount Moran",
+   "id": "wyoming-20250809-003",
+   "image": {
+    "file": "/photos/wyoming-20250809-003/3600.webp",
+    "width": 3600,
+    "height": 2025
+   },
+   "lat": 43.787572,
+   "lon": -110.560835,
+   "ground_m": 2053.6,
+   "eye_height_m": 2.4,
+   "eye_m": 2056.0,
+   "from_gate": {
+    "east_m": -1650,
+    "north_m": 0,
+    "distance_m": 1650,
+    "bearing_deg": 270.0,
+    "above_gate_m": -26.8
+   },
+   "heading_deg": 284.427,
+   "pitch_deg": -2.43,
+   "roll_deg": -1.45,
+   "hfov_deg": 36.123,
+   "vfov_deg": 20.789,
+   "focal_px": 5519.7,
+   "principal_point_px": [
+    1800.0,
+    1012.5
+   ],
+   "picture_centre": {
+    "heading_deg": 284.427,
+    "pitch_deg": -2.43
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568), the picture taken as a crop 4773 sensor pixels wide (the archive file's width; no camera frame is cached to check the crop against)",
+   "principal_point_basis": "the picture's centre (the crop's place in the frame is unknown)",
+   "focal_over_marked": 1.0296,
+   "residual": {
+    "columns": 2428,
+    "rms_px": 3.59,
+    "rms_deg": 0.0373,
+    "median_abs_px": 1.6,
+    "median_abs_deg": 0.0167,
+    "truncated_rms_px": 3.27,
+    "truncated_at_px": 9.9,
+    "within_truncation": 0.975,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 2428,
+    "of": 3600,
+    "masked_by_hand": [
+     {
+      "from": 2400,
+      "to": 2600,
+      "why": "the second rider's head and sweater"
+     },
+     {
+      "from": 2900,
+      "to": 3600,
+      "why": "the near rider and the blur of his shoulder"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": true,
+   "position": {
+    "basis": "solved from the skyline",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 3.367,
+     "threshold_px": 3.703,
+     "long_m": 475,
+     "short_m": 390,
+     "long_axis_bearing_deg": 104.3,
+     "area_ha": 13.5,
+     "furthest_from_best_m": 335,
+     "ground_min_m": 2048,
+     "ground_max_m": 2055,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       -1750,
+       -150
+      ],
+      [
+       -1700,
+       -150
+      ],
+      [
+       -1650,
+       -150
+      ],
+      [
+       -1850,
+       -100
+      ],
+      [
+       -1800,
+       -100
+      ],
+      [
+       -1750,
+       -100
+      ],
+      [
+       -1700,
+       -100
+      ],
+      [
+       -1650,
+       -100
+      ],
+      [
+       -1600,
+       -100
+      ],
+      [
+       -1900,
+       -50
+      ],
+      [
+       -1850,
+       -50
+      ],
+      [
+       -1800,
+       -50
+      ],
+      [
+       -1750,
+       -50
+      ],
+      [
+       -1700,
+       -50
+      ],
+      [
+       -1650,
+       -50
+      ],
+      [
+       -1600,
+       -50
+      ],
+      [
+       -1950,
+       0
+      ],
+      [
+       -1900,
+       0
+      ],
+      [
+       -1850,
+       0
+      ],
+      [
+       -1800,
+       0
+      ],
+      [
+       -1750,
+       0
+      ],
+      [
+       -1700,
+       0
+      ],
+      [
+       -1650,
+       0
+      ],
+      [
+       -1600,
+       0
+      ],
+      [
+       -1550,
+       0
+      ],
+      [
+       -1950,
+       50
+      ],
+      [
+       -1900,
+       50
+      ],
+      [
+       -1850,
+       50
+      ],
+      [
+       -1800,
+       50
+      ],
+      [
+       -1750,
+       50
+      ],
+      [
+       -1700,
+       50
+      ],
+      [
+       -1650,
+       50
+      ],
+      [
+       -1600,
+       50
+      ],
+      [
+       -1550,
+       50
+      ],
+      [
+       -1950,
+       100
+      ],
+      [
+       -1900,
+       100
+      ],
+      [
+       -1850,
+       100
+      ],
+      [
+       -1800,
+       100
+      ],
+      [
+       -1750,
+       100
+      ],
+      [
+       -1700,
+       100
+      ],
+      [
+       -1650,
+       100
+      ],
+      [
+       -1600,
+       100
+      ],
+      [
+       -1550,
+       100
+      ],
+      [
+       -1950,
+       150
+      ],
+      [
+       -1900,
+       150
+      ],
+      [
+       -1850,
+       150
+      ],
+      [
+       -1800,
+       150
+      ],
+      [
+       -1750,
+       150
+      ],
+      [
+       -1700,
+       150
+      ],
+      [
+       -1650,
+       150
+      ],
+      [
+       -1600,
+       150
+      ],
+      [
+       -1550,
+       150
+      ],
+      [
+       -1900,
+       200
+      ],
+      [
+       -1750,
+       200
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": -2150.0,
+      "best_north_m": 100.0,
+      "score_px": 3.8,
+      "from_chosen_eye_m": 510
+     }
+    }
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.089,
+    "edge_px": 17.0,
+    "edge_percent": 0.95,
+    "truncated_rms_px_without": 3.27,
+    "truncated_rms_px_with": 2.74,
+    "median_abs_px_without": 1.6,
+    "median_abs_px_with": 1.18,
+    "heading_with_deg": 284.455,
+    "pitch_with_deg": -2.443,
+    "roll_with_deg": -1.399
+   },
+   "peaks": [
+    {
+     "name": "The Jaw",
+     "qid": "Q8535817",
+     "lat": 43.778472,
+     "lon": -110.787361,
+     "dem_m": 3467.7,
+     "bearing_deg": 266.894,
+     "distance_km": 18.21,
+     "angle_deg": 4.361,
+     "pixel": [
+      32.0,
+      379.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 394.5
+    },
+    {
+     "name": "Mount Saint John",
+     "qid": "Q6923396",
+     "lat": 43.781806,
+     "lon": -110.773009,
+     "dem_m": 3481.0,
+     "bearing_deg": 267.918,
+     "distance_km": 17.04,
+     "angle_deg": 4.713,
+     "pixel": [
+      139.0,
+      342.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 356.5
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 270.346,
+     "distance_km": 16.62,
+     "angle_deg": 4.531,
+     "pixel": [
+      392.4,
+      360.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 364.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 275.092,
+     "distance_km": 18.83,
+     "angle_deg": 4.407,
+     "pixel": [
+      872.2,
+      368.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 369.5
+    },
+    {
+     "name": "Maidenform Peak",
+     "qid": "Q8535811",
+     "lat": 43.824954,
+     "lon": -110.851157,
+     "dem_m": 3393.4,
+     "bearing_deg": 280.216,
+     "distance_km": 23.67,
+     "angle_deg": 3.142,
+     "pixel": [
+      1378.8,
+      483.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 485.0
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 284.359,
+     "distance_km": 19.4,
+     "angle_deg": 4.661,
+     "pixel": [
+      1776.0,
+      326.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 325.5
+    },
+    {
+     "name": "Mount Moran",
+     "qid": "Q1546616",
+     "lat": 43.835046,
+     "lon": -110.776528,
+     "dem_m": 3842.9,
+     "bearing_deg": 287.037,
+     "distance_km": 18.09,
+     "angle_deg": 5.57,
+     "pixel": [
+      2033.1,
+      230.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 231.0
+    },
+    {
+     "name": "Raynolds Peak",
+     "qid": "Q7299349",
+     "lat": 43.870694,
+     "lon": -110.825787,
+     "dem_m": 3324.4,
+     "bearing_deg": 293.595,
+     "distance_km": 23.18,
+     "angle_deg": 3.042,
+     "pixel": [
+      2679.9,
+      457.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 464.0
+    },
+    {
+     "name": "Traverse Peak",
+     "qid": "Q7836165",
+     "lat": 43.867824,
+     "lon": -110.794861,
+     "dem_m": 3368.2,
+     "bearing_deg": 295.504,
+     "distance_km": 20.79,
+     "angle_deg": 3.531,
+     "pixel": [
+      2869.4,
+      402.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 409.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "No camera frame is cached for this one, so the crop is taken on trust (the archive file's 4773 px as sensor pixels) and its place in the frame is unknown: the optical axis is taken at the picture's centre. The skyline asks for a focal length 3 % longer than the marked 30 mm, the edge of what is allowed (let wholly free in an earlier run it chose 2.75 %); held at the mark it puts the eye 510 m nearer the range. The range is slightly out of focus (the lens was at f/1.4 on the riders).",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.6 px median, 3.59 px RMS, over 2428 columns); the position is known to a region about 475 m long by 390 m wide, its long axis toward 104 degrees, long along the line of sight because the focal length (the crop) is only known to 3 %."
+  },
+  {
+   "slug": "two",
+   "title": "Two in the sage below the peaks",
+   "id": "wyoming-20250808-004",
+   "image": {
+    "file": "/photos/wyoming-20250808-004/2200.webp",
+    "width": 2200,
+    "height": 1467
+   },
+   "lat": 43.801973,
+   "lon": -110.555244,
+   "ground_m": 2051.8,
+   "eye_height_m": 1.6,
+   "eye_m": 2053.4,
+   "from_gate": {
+    "east_m": -1200,
+    "north_m": 1600,
+    "distance_m": 2000,
+    "bearing_deg": 323.1,
+    "above_gate_m": -28.7
+   },
+   "heading_deg": 265.72,
+   "pitch_deg": -1.813,
+   "roll_deg": -2.402,
+   "hfov_deg": 34.952,
+   "vfov_deg": 23.713,
+   "focal_px": 3493.8,
+   "principal_point_px": [
+    1099.9,
+    733.5
+   ],
+   "picture_centre": {
+    "heading_deg": 265.721,
+    "pitch_deg": -1.812
+   },
+   "focal_basis": "38 mm on the D7500 (9004 px across 5568) times the rendition's scale in the camera's full frame (0.39519)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 0.9819,
+   "residual": {
+    "columns": 1686,
+    "rms_px": 5.8,
+    "rms_deg": 0.0952,
+    "median_abs_px": 1.43,
+    "median_abs_deg": 0.0234,
+    "truncated_rms_px": 2.78,
+    "truncated_at_px": 6.0,
+    "within_truncation": 0.884,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1686,
+    "of": 2200,
+    "masked_by_hand": []
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from -5% to +5% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 2.826,
+     "threshold_px": 3.108,
+     "long_m": 2070,
+     "short_m": 438,
+     "long_axis_bearing_deg": 85.9,
+     "area_ha": 74.8,
+     "furthest_from_best_m": 1373,
+     "ground_min_m": 2038,
+     "ground_max_m": 2061,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       -1750,
+       1450
+      ],
+      [
+       -1700,
+       1450
+      ],
+      [
+       -1650,
+       1450
+      ],
+      [
+       -1600,
+       1450
+      ],
+      [
+       -1550,
+       1450
+      ],
+      [
+       -1500,
+       1450
+      ],
+      [
+       -1450,
+       1450
+      ],
+      [
+       -1400,
+       1450
+      ],
+      [
+       -1350,
+       1450
+      ],
+      [
+       -1300,
+       1450
+      ],
+      [
+       -1250,
+       1450
+      ],
+      [
+       -1200,
+       1450
+      ],
+      [
+       -1150,
+       1450
+      ],
+      [
+       -1100,
+       1450
+      ],
+      [
+       -1050,
+       1450
+      ],
+      [
+       -1000,
+       1450
+      ],
+      [
+       -950,
+       1450
+      ],
+      [
+       -900,
+       1450
+      ],
+      [
+       -850,
+       1450
+      ],
+      [
+       -800,
+       1450
+      ],
+      [
+       -1850,
+       1500
+      ],
+      [
+       -1800,
+       1500
+      ],
+      [
+       -1750,
+       1500
+      ],
+      [
+       -1700,
+       1500
+      ],
+      [
+       -1650,
+       1500
+      ],
+      [
+       -1600,
+       1500
+      ],
+      [
+       -1550,
+       1500
+      ],
+      [
+       -1500,
+       1500
+      ],
+      [
+       -1450,
+       1500
+      ],
+      [
+       -1400,
+       1500
+      ],
+      [
+       -1350,
+       1500
+      ],
+      [
+       -1300,
+       1500
+      ],
+      [
+       -1250,
+       1500
+      ],
+      [
+       -1200,
+       1500
+      ],
+      [
+       -1150,
+       1500
+      ],
+      [
+       -1100,
+       1500
+      ],
+      [
+       -1050,
+       1500
+      ],
+      [
+       -1000,
+       1500
+      ],
+      [
+       -950,
+       1500
+      ],
+      [
+       -900,
+       1500
+      ],
+      [
+       -850,
+       1500
+      ],
+      [
+       -800,
+       1500
+      ],
+      [
+       -750,
+       1500
+      ],
+      [
+       -700,
+       1500
+      ],
+      [
+       -650,
+       1500
+      ],
+      [
+       -600,
+       1500
+      ],
+      [
+       -550,
+       1500
+      ],
+      [
+       -500,
+       1500
+      ],
+      [
+       -450,
+       1500
+      ],
+      [
+       -400,
+       1500
+      ],
+      [
+       -350,
+       1500
+      ],
+      [
+       -300,
+       1500
+      ],
+      [
+       -1850,
+       1550
+      ],
+      [
+       -1800,
+       1550
+      ],
+      [
+       -1750,
+       1550
+      ],
+      [
+       -1700,
+       1550
+      ],
+      [
+       -1650,
+       1550
+      ],
+      [
+       -1600,
+       1550
+      ],
+      [
+       -1550,
+       1550
+      ],
+      [
+       -1500,
+       1550
+      ],
+      [
+       -1450,
+       1550
+      ],
+      [
+       -1400,
+       1550
+      ],
+      [
+       -1350,
+       1550
+      ],
+      [
+       -1300,
+       1550
+      ],
+      [
+       -1250,
+       1550
+      ],
+      [
+       -1200,
+       1550
+      ],
+      [
+       -1150,
+       1550
+      ],
+      [
+       -1100,
+       1550
+      ],
+      [
+       -1050,
+       1550
+      ],
+      [
+       -1000,
+       1550
+      ],
+      [
+       -950,
+       1550
+      ],
+      [
+       -900,
+       1550
+      ],
+      [
+       -850,
+       1550
+      ],
+      [
+       -800,
+       1550
+      ],
+      [
+       -750,
+       1550
+      ],
+      [
+       -700,
+       1550
+      ],
+      [
+       -650,
+       1550
+      ],
+      [
+       -600,
+       1550
+      ],
+      [
+       -550,
+       1550
+      ],
+      [
+       -500,
+       1550
+      ],
+      [
+       -450,
+       1550
+      ],
+      [
+       -400,
+       1550
+      ],
+      [
+       -350,
+       1550
+      ],
+      [
+       -300,
+       1550
+      ],
+      [
+       -250,
+       1550
+      ],
+      [
+       -200,
+       1550
+      ],
+      [
+       -150,
+       1550
+      ],
+      [
+       -100,
+       1550
+      ],
+      [
+       -50,
+       1550
+      ],
+      [
+       0,
+       1550
+      ],
+      [
+       50,
+       1550
+      ],
+      [
+       -1850,
+       1600
+      ],
+      [
+       -1800,
+       1600
+      ],
+      [
+       -1750,
+       1600
+      ],
+      [
+       -1700,
+       1600
+      ],
+      [
+       -1650,
+       1600
+      ],
+      [
+       -1600,
+       1600
+      ],
+      [
+       -1550,
+       1600
+      ],
+      [
+       -1500,
+       1600
+      ],
+      [
+       -1450,
+       1600
+      ],
+      [
+       -1400,
+       1600
+      ],
+      [
+       -1350,
+       1600
+      ],
+      [
+       -1300,
+       1600
+      ],
+      [
+       -1250,
+       1600
+      ],
+      [
+       -1200,
+       1600
+      ],
+      [
+       -1150,
+       1600
+      ],
+      [
+       -1100,
+       1600
+      ],
+      [
+       -1050,
+       1600
+      ],
+      [
+       -1000,
+       1600
+      ],
+      [
+       -950,
+       1600
+      ],
+      [
+       -900,
+       1600
+      ],
+      [
+       -850,
+       1600
+      ],
+      [
+       -800,
+       1600
+      ],
+      [
+       -750,
+       1600
+      ],
+      [
+       -700,
+       1600
+      ],
+      [
+       -650,
+       1600
+      ],
+      [
+       -600,
+       1600
+      ],
+      [
+       -550,
+       1600
+      ],
+      [
+       -500,
+       1600
+      ],
+      [
+       -450,
+       1600
+      ],
+      [
+       -400,
+       1600
+      ],
+      [
+       -350,
+       1600
+      ],
+      [
+       -300,
+       1600
+      ],
+      [
+       -250,
+       1600
+      ],
+      [
+       -200,
+       1600
+      ],
+      [
+       -150,
+       1600
+      ],
+      [
+       -100,
+       1600
+      ],
+      [
+       -50,
+       1600
+      ],
+      [
+       0,
+       1600
+      ],
+      [
+       50,
+       1600
+      ],
+      [
+       100,
+       1600
+      ],
+      [
+       150,
+       1600
+      ],
+      [
+       -1850,
+       1650
+      ],
+      [
+       -1800,
+       1650
+      ],
+      [
+       -1750,
+       1650
+      ],
+      [
+       -1700,
+       1650
+      ],
+      [
+       -1650,
+       1650
+      ],
+      [
+       -1600,
+       1650
+      ],
+      [
+       -1550,
+       1650
+      ],
+      [
+       -1500,
+       1650
+      ],
+      [
+       -1450,
+       1650
+      ],
+      [
+       -1400,
+       1650
+      ],
+      [
+       -1350,
+       1650
+      ],
+      [
+       -1300,
+       1650
+      ],
+      [
+       -1250,
+       1650
+      ],
+      [
+       -1200,
+       1650
+      ],
+      [
+       -1150,
+       1650
+      ],
+      [
+       -1100,
+       1650
+      ],
+      [
+       -1050,
+       1650
+      ],
+      [
+       -1000,
+       1650
+      ],
+      [
+       -950,
+       1650
+      ],
+      [
+       -900,
+       1650
+      ],
+      [
+       -850,
+       1650
+      ],
+      [
+       -800,
+       1650
+      ],
+      [
+       -750,
+       1650
+      ],
+      [
+       -700,
+       1650
+      ],
+      [
+       -650,
+       1650
+      ],
+      [
+       -600,
+       1650
+      ],
+      [
+       -550,
+       1650
+      ],
+      [
+       -500,
+       1650
+      ],
+      [
+       -450,
+       1650
+      ],
+      [
+       -400,
+       1650
+      ],
+      [
+       -350,
+       1650
+      ],
+      [
+       -300,
+       1650
+      ],
+      [
+       -250,
+       1650
+      ],
+      [
+       -200,
+       1650
+      ],
+      [
+       -150,
+       1650
+      ],
+      [
+       -100,
+       1650
+      ],
+      [
+       -50,
+       1650
+      ],
+      [
+       0,
+       1650
+      ],
+      [
+       50,
+       1650
+      ],
+      [
+       100,
+       1650
+      ],
+      [
+       150,
+       1650
+      ],
+      [
+       -1800,
+       1700
+      ],
+      [
+       -1750,
+       1700
+      ],
+      [
+       -1700,
+       1700
+      ],
+      [
+       -1650,
+       1700
+      ],
+      [
+       -1600,
+       1700
+      ],
+      [
+       -1550,
+       1700
+      ],
+      [
+       -1500,
+       1700
+      ],
+      [
+       -1450,
+       1700
+      ],
+      [
+       -1400,
+       1700
+      ],
+      [
+       -1350,
+       1700
+      ],
+      [
+       -1300,
+       1700
+      ],
+      [
+       -1250,
+       1700
+      ],
+      [
+       -1200,
+       1700
+      ],
+      [
+       -1150,
+       1700
+      ],
+      [
+       -1100,
+       1700
+      ],
+      [
+       -1050,
+       1700
+      ],
+      [
+       -1000,
+       1700
+      ],
+      [
+       -950,
+       1700
+      ],
+      [
+       -900,
+       1700
+      ],
+      [
+       -850,
+       1700
+      ],
+      [
+       -800,
+       1700
+      ],
+      [
+       -750,
+       1700
+      ],
+      [
+       -700,
+       1700
+      ],
+      [
+       -650,
+       1700
+      ],
+      [
+       -600,
+       1700
+      ],
+      [
+       -550,
+       1700
+      ],
+      [
+       -500,
+       1700
+      ],
+      [
+       -450,
+       1700
+      ],
+      [
+       -400,
+       1700
+      ],
+      [
+       -350,
+       1700
+      ],
+      [
+       -300,
+       1700
+      ],
+      [
+       -250,
+       1700
+      ],
+      [
+       -200,
+       1700
+      ],
+      [
+       -150,
+       1700
+      ],
+      [
+       -100,
+       1700
+      ],
+      [
+       -50,
+       1700
+      ],
+      [
+       0,
+       1700
+      ],
+      [
+       50,
+       1700
+      ],
+      [
+       100,
+       1700
+      ],
+      [
+       150,
+       1700
+      ],
+      [
+       -1700,
+       1750
+      ],
+      [
+       -1650,
+       1750
+      ],
+      [
+       -1600,
+       1750
+      ],
+      [
+       -1550,
+       1750
+      ],
+      [
+       -1500,
+       1750
+      ],
+      [
+       -1450,
+       1750
+      ],
+      [
+       -1400,
+       1750
+      ],
+      [
+       -1350,
+       1750
+      ],
+      [
+       -1300,
+       1750
+      ],
+      [
+       -1250,
+       1750
+      ],
+      [
+       -1200,
+       1750
+      ],
+      [
+       -1150,
+       1750
+      ],
+      [
+       -1100,
+       1750
+      ],
+      [
+       -1050,
+       1750
+      ],
+      [
+       -1000,
+       1750
+      ],
+      [
+       -950,
+       1750
+      ],
+      [
+       -900,
+       1750
+      ],
+      [
+       -850,
+       1750
+      ],
+      [
+       -800,
+       1750
+      ],
+      [
+       -750,
+       1750
+      ],
+      [
+       -700,
+       1750
+      ],
+      [
+       -650,
+       1750
+      ],
+      [
+       -600,
+       1750
+      ],
+      [
+       -550,
+       1750
+      ],
+      [
+       -500,
+       1750
+      ],
+      [
+       -450,
+       1750
+      ],
+      [
+       -400,
+       1750
+      ],
+      [
+       -350,
+       1750
+      ],
+      [
+       -300,
+       1750
+      ],
+      [
+       -250,
+       1750
+      ],
+      [
+       -200,
+       1750
+      ],
+      [
+       -150,
+       1750
+      ],
+      [
+       -100,
+       1750
+      ],
+      [
+       -50,
+       1750
+      ],
+      [
+       0,
+       1750
+      ],
+      [
+       50,
+       1750
+      ],
+      [
+       100,
+       1750
+      ],
+      [
+       150,
+       1750
+      ],
+      [
+       -1350,
+       1800
+      ],
+      [
+       -1300,
+       1800
+      ],
+      [
+       -1250,
+       1800
+      ],
+      [
+       -1200,
+       1800
+      ],
+      [
+       -1150,
+       1800
+      ],
+      [
+       -1100,
+       1800
+      ],
+      [
+       -1050,
+       1800
+      ],
+      [
+       -1000,
+       1800
+      ],
+      [
+       -950,
+       1800
+      ],
+      [
+       -900,
+       1800
+      ],
+      [
+       -850,
+       1800
+      ],
+      [
+       -800,
+       1800
+      ],
+      [
+       -750,
+       1800
+      ],
+      [
+       -700,
+       1800
+      ],
+      [
+       -650,
+       1800
+      ],
+      [
+       -600,
+       1800
+      ],
+      [
+       -550,
+       1800
+      ],
+      [
+       -500,
+       1800
+      ],
+      [
+       -450,
+       1800
+      ],
+      [
+       -400,
+       1800
+      ],
+      [
+       -350,
+       1800
+      ],
+      [
+       -300,
+       1800
+      ],
+      [
+       -250,
+       1800
+      ],
+      [
+       -200,
+       1800
+      ],
+      [
+       -150,
+       1800
+      ],
+      [
+       -100,
+       1800
+      ],
+      [
+       -50,
+       1800
+      ],
+      [
+       0,
+       1800
+      ],
+      [
+       50,
+       1800
+      ],
+      [
+       100,
+       1800
+      ],
+      [
+       150,
+       1800
+      ],
+      [
+       -650,
+       1850
+      ],
+      [
+       -600,
+       1850
+      ],
+      [
+       -550,
+       1850
+      ],
+      [
+       -500,
+       1850
+      ],
+      [
+       -450,
+       1850
+      ],
+      [
+       -400,
+       1850
+      ],
+      [
+       -350,
+       1850
+      ],
+      [
+       -300,
+       1850
+      ],
+      [
+       -250,
+       1850
+      ],
+      [
+       -200,
+       1850
+      ],
+      [
+       -150,
+       1850
+      ],
+      [
+       -100,
+       1850
+      ],
+      [
+       -50,
+       1850
+      ],
+      [
+       0,
+       1850
+      ],
+      [
+       50,
+       1850
+      ],
+      [
+       100,
+       1850
+      ],
+      [
+       150,
+       1850
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": -850.0,
+      "best_north_m": 1650.0,
+      "score_px": 2.84,
+      "from_chosen_eye_m": 354
+     }
+    }
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": -0.069,
+    "edge_px": -7.5,
+    "edge_percent": -0.69,
+    "truncated_rms_px_without": 2.78,
+    "truncated_rms_px_with": 2.58,
+    "median_abs_px_without": 1.43,
+    "median_abs_px_with": 1.59,
+    "heading_with_deg": 265.721,
+    "pitch_with_deg": -1.807,
+    "roll_with_deg": -2.396
+   },
+   "peaks": [
+    {
+     "name": "Middle Teton",
+     "qid": "Q2060335",
+     "lat": 43.729861,
+     "lon": -110.81125,
+     "dem_m": 3899.2,
+     "bearing_deg": 248.781,
+     "distance_km": 22.07,
+     "angle_deg": 4.696,
+     "pixel": [
+      16.1,
+      366.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 368.0
+    },
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 250.372,
+     "distance_km": 21.05,
+     "angle_deg": 4.995,
+     "pixel": [
+      120.6,
+      345.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 346.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 251.293,
+     "distance_km": 20.96,
+     "angle_deg": 5.753,
+     "pixel": [
+      178.5,
+      296.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 291.5
+    },
+    {
+     "name": "Table Mountain",
+     "qid": "Q7673147",
+     "lat": 43.746806,
+     "lon": -110.851898,
+     "dem_m": 3384.3,
+     "bearing_deg": 255.66,
+     "distance_km": 24.6,
+     "angle_deg": 3.001,
+     "pixel": [
+      466.9,
+      462.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 467.0
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 259.45,
+     "distance_km": 17.13,
+     "angle_deg": 3.786,
+     "pixel": [
+      701.0,
+      406.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 405.5
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 260.275,
+     "distance_km": 18.19,
+     "angle_deg": 3.865,
+     "pixel": [
+      751.7,
+      399.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 400.0
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 264.979,
+     "distance_km": 17.14,
+     "angle_deg": 4.401,
+     "pixel": [
+      1038.7,
+      355.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 356.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 270.212,
+     "distance_km": 19.2,
+     "angle_deg": 4.326,
+     "pixel": [
+      1359.2,
+      345.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 348.0
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 279.474,
+     "distance_km": 19.51,
+     "angle_deg": 4.643,
+     "pixel": [
+      1940.2,
+      294.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 295.0
+    },
+    {
+     "name": "Mount Moran",
+     "qid": "Q1546616",
+     "lat": 43.835046,
+     "lon": -110.776528,
+     "dem_m": 3842.9,
+     "bearing_deg": 281.78,
+     "distance_km": 18.13,
+     "angle_deg": 5.567,
+     "pixel": [
+      2089.0,
+      225.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 222.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "Full frame of the 18-300 at a marked 38 mm (a zoom's marked focal length is loose, 5 % allowed, and at 4 m focus it breathes); the range shows in gaps between near spruce, the Grand to Mount Moran, out of focus.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.43 px median, 5.8 px RMS, over 1686 columns); the position is known to a region about 2070 m long by 438 m wide, its long axis toward 86 degrees, long along the line of sight because a zoom's marked focal length is loose."
+  }
+ ],
+ "clock": {
+  "what": "whether the shafts in the rays frame point at the sun at the hour a brief gives (14:44:47) or the hour the camera's corrected clock gives (15:44:47): sunbeams are parallel, so in the picture they lie on lines through the sun's own place",
+  "region": {
+   "columns": [
+    760,
+    1690
+   ],
+   "rows": "14 px under the model's skyline to row 420",
+   "centre_px": [
+    1194.9,
+    325.0
+   ],
+   "pixels": 167048
+  },
+  "measure": "the field is how much whiter than the blue haze a pixel is; for a candidate convergence point the field is averaged along each line through it, and the share of the field's variance those means explain is the score; candidates are every lean from -60 to +60 degrees (of the line through the region's centre, positive when its top leans right) at 29 distances from 250 px to parallel",
+  "hours": {
+   "brief": {
+    "local": "2025-08-11T14:44:47-0600",
+    "sun_azimuth_deg": 215.87,
+    "sun_altitude_deg": 56.82,
+    "sun_in_picture_px": [
+     -2417,
+     -7266
+    ],
+    "in_front_of_camera": true,
+    "sunbeam_lean_at_centre_deg": -25.4,
+    "score": 0.1559
+   },
+   "camera": {
+    "local": "2025-08-11T15:44:47-0600",
+    "sun_azimuth_deg": 236.24,
+    "sun_altitude_deg": 48.98,
+    "sun_in_picture_px": [
+     -402,
+     -3756
+    ],
+    "in_front_of_camera": true,
+    "sunbeam_lean_at_centre_deg": -21.4,
+    "score": 0.1772
+   }
+  },
+  "shafts": {
+   "lean_at_centre_deg": 20.0,
+   "lean_within_10pc_of_best_deg": [
+    8.0,
+    30.0
+   ],
+   "score": 0.557,
+   "score_floor": 0.2396,
+   "convergence_px": [
+    1387,
+    -204
+   ],
+   "convergence_azimuth_deg": 266.8,
+   "convergence_altitude_deg": 10.9
+  },
+  "verdict": "The shafts point at neither hour's sun. They lean +20 degrees from vertical at the middle of the range's face (anywhere from +8 to +30 scores within a tenth of the best), their top to the right; sunbeams must lie on lines through the sun, which at 15:44:47 stood at azimuth 236.24, altitude 48.98 (lean -21.4) and at 14:44:47 at azimuth 215.87, altitude 56.82 (lean -25.4): both to the left, and only 4.0 degrees apart, less than the measure can resolve. Lines through either sun explain 0.18 and 0.16 of the shafts' pattern against 0.56 for the measured lines (and 0.24 for a typical wrong direction). So this photograph does not support one hour over the other; the shafts are not beams from the sun (they hang like rain under the cloud), and the clock has to be settled another way.",
+  "evening_check": {
+   "photo": {
+    "id": "wyoming-20250809-010",
+    "title": "In the meadow below the Grand Teton",
+    "camera_local": "2025-08-08T20:23:57-06:00",
+    "camera_offset": "+01:00"
+   },
+   "seen": "looked at, not measured: the meadow and the figure are in open shade, the tree and bushes cast no shadow, nothing is rim-lit, and the sky behind the range is bright: the sun was already behind the range",
+   "eye": "the gate (the meadow's own place is not known; it is within a few kilometres)",
+   "hours": {
+    "camera": {
+     "local": "2025-08-08T20:23:57-0600",
+     "sun_azimuth_deg": 291.0,
+     "sun_altitude_deg": 1.4,
+     "skyline_deg": 2.59,
+     "sun_centre_above_skyline_deg": -1.19,
+     "right_of_the_grand_deg": 34.7
+    },
+    "one_hour_earlier": {
+     "local": "2025-08-08T19:23:57-0600",
+     "sun_azimuth_deg": 280.93,
+     "sun_altitude_deg": 11.6,
+     "skyline_deg": 3.27,
+     "sun_centre_above_skyline_deg": 8.33,
+     "right_of_the_grand_deg": 24.6
+    }
+   },
+   "sun_leaves_the_skyline_local": "2025-08-08T20:07:40-0600",
+   "exposure_ev100": 8.9,
+   "exposure_what": "the exposure Jack chose for the shaded meadow (shutter, aperture and ISO as one number); open shade by day is about 12, a cloud over a sun 12 degrees up about 11, the minutes after the sun has gone about 9",
+   "verdict": "Seen from the gate on 8 August, the sun's upper limb left the range's skyline at 20:07. At the camera's 20:23:57 the sun's centre stood 1.2 degrees below the skyline; one hour earlier it stood 8.3 degrees above it, 25 degrees right of the Grand, and would have raked the meadow with direct light. The photograph shows open shade, exposed at EV 8.9, the light of sundown and not of a cloud over a high sun, so the camera's clock is right to well within the hour on that evening; every D7500 file carries the same offset, so the same clock made the rays frame three days later: 15:44:47, not 14:44:47. What this cannot rule out is the clock having been reset between the two days."
+  }
+ },
+ "sheet": {
+  "file": "where.jpg (in the scratch folder; for Jack to confirm or correct each spot)",
+  "east_m": [
+   -5200.0,
+   3105.0
+  ],
+  "north_m": [
+   -3531.785714285714,
+   3586.785714285714
+  ],
+  "metres_per_pixel": 4.7457142857142856
+ },
+ "summits": {
+  "source": "Wikidata (CC0): mountains within 50 km of the gate, coordinates P625, GNIS id P590",
+  "query": "SELECT ?item ?itemLabel ?coord ?elev ?gnis WHERE {\n  SERVICE wikibase:around { ?item wdt:P625 ?coord . bd:serviceParam wikibase:center \"Point(-110.5403 43.7876)\"^^geo:wktLiteral .\n    bd:serviceParam wikibase:radius \"50\" . }\n  ?item wdt:P31/wdt:P279* wd:Q8502 .\n  OPTIONAL { ?item wdt:P2044 ?elev . }\n  OPTIONAL { ?item wdt:P590 ?gnis . }\n  SERVICE wikibase:label { bd:serviceParam wikibase:language \"en\". }\n}",
+  "fetched_at": "2026-10-08T03:35:53Z",
+  "items": [
+   {
+    "qid": "Q107665205",
+    "name": "Peak 10484",
+    "lat": 43.848611,
+    "lon": -110.876389,
+    "gnis_id": null
+   },
+   {
+    "qid": "Q109920939",
+    "name": "Peak 10988",
+    "lat": 43.643056,
+    "lon": -110.866389,
+    "gnis_id": null
+   },
+   {
+    "qid": "Q110196934",
+    "name": "Cody Peak",
+    "lat": 43.585555555,
+    "lon": -110.89,
+    "gnis_id": null
+   },
+   {
+    "qid": "Q1546616",
+    "name": "Mount Moran",
+    "lat": 43.835277777,
+    "lon": -110.776388888,
+    "gnis_id": "1601557"
+   },
+   {
+    "qid": "Q1754294",
+    "name": "Mount Owen",
+    "lat": 43.7469,
+    "lon": -110.798,
+    "gnis_id": "1605575"
+   },
+   {
+    "qid": "Q2060335",
+    "name": "Middle Teton",
+    "lat": 43.73,
+    "lon": -110.811,
+    "gnis_id": "1601431"
+   },
+   {
+    "qid": "Q20714882",
+    "name": "Mount Leidy",
+    "lat": 43.72533611,
+    "lon": -110.40550556,
+    "gnis_id": "1600889"
+   },
+   {
+    "qid": "Q2078034",
+    "name": "Grand Teton",
+    "lat": 43.741194444,
+    "lon": -110.802416666,
+    "gnis_id": "1609199"
+   },
+   {
+    "qid": "Q38466086",
+    "name": "Breccia Peak",
+    "lat": 43.788,
+    "lon": -110.0755,
+    "gnis_id": "1598362"
+   },
+   {
+    "qid": "Q46907773",
+    "name": "Angle Mountain",
+    "lat": 43.82245,
+    "lon": -110.14602,
+    "gnis_id": null
+   },
+   {
+    "qid": "Q4712693",
+    "name": "Albright Peak",
+    "lat": 43.6708,
+    "lon": -110.814,
+    "gnis_id": "1597090"
+   },
+   {
+    "qid": "Q4861220",
+    "name": "Barlow Peak",
+    "lat": 44.1828,
+    "lon": -110.377,
+    "gnis_id": "1597931"
+   },
+   {
+    "qid": "Q4873236",
+    "name": "Battleship Mountain",
+    "lat": 43.7233,
+    "lon": -110.869,
+    "gnis_id": "1597973"
+   },
+   {
+    "qid": "Q49008936",
+    "name": "Antoinette Peak",
+    "lat": 43.394444444,
+    "lon": -110.409722222,
+    "gnis_id": "1597084"
+   },
+   {
+    "qid": "Q49010481",
+    "name": "Baldy Mountain",
+    "lat": 43.7888,
+    "lon": -110.323,
+    "gnis_id": "1597901"
+   },
+   {
+    "qid": "Q49013927",
+    "name": "Black Peak",
+    "lat": 43.413888888,
+    "lon": -110.360833333,
+    "gnis_id": "1585606"
+   },
+   {
+    "qid": "Q49015216",
+    "name": "Boyles Hill",
+    "lat": 43.470277777,
+    "lon": -110.830833333,
+    "gnis_id": "1598348"
+   },
+   {
+    "qid": "Q49016377",
+    "name": "Buckskin Point",
+    "lat": 43.573611111,
+    "lon": -110.073888888,
+    "gnis_id": "1598461"
+   },
+   {
+    "qid": "Q49017019",
+    "name": "Burnt Mountain",
+    "lat": 43.525555555,
+    "lon": -110.131388888,
+    "gnis_id": "1586176"
+   },
+   {
+    "qid": "Q49017064",
+    "name": "Burro Hill",
+    "lat": 43.838333333,
+    "lon": -110.3675,
+    "gnis_id": "1598529"
+   },
+   {
+    "qid": "Q49017512",
+    "name": "Cache Peak",
+    "lat": 43.423888888,
+    "lon": -110.610555555,
+    "gnis_id": "1598570"
+   },
+   {
+    "qid": "Q49022135",
+    "name": "Corner Peak",
+    "lat": 43.376666666,
+    "lon": -110.377777777,
+    "gnis_id": "1586982"
+   },
+   {
+    "qid": "Q49023282",
+    "name": "Crystal Peak",
+    "lat": 43.476388888,
+    "lon": -110.388055555,
+    "gnis_id": "1587277"
+   },
+   {
+    "qid": "Q49023635",
+    "name": "Darwin Peak",
+    "lat": 43.388888888,
+    "lon": -110.308055555,
+    "gnis_id": "1587358"
+   },
+   {
+    "qid": "Q49024019",
+    "name": "Deer Creek Mountain",
+    "lat": 43.615,
+    "lon": -110.191111111,
+    "gnis_id": "1604770"
+   },
+   {
+    "qid": "Q49026967",
+    "name": "East Leidy",
+    "lat": 43.703333333,
+    "lon": -110.369444444,
+    "gnis_id": "1599511"
+   },
+   {
+    "qid": "Q49033169",
+    "name": "Gravel Mountain",
+    "lat": 43.925277777,
+    "lon": -110.364444444,
+    "gnis_id": "1608708"
+   },
+   {
+    "qid": "Q49033170",
+    "name": "Gravel Peak",
+    "lat": 44.03,
+    "lon": -110.331944444,
+    "gnis_id": "1600053"
+   },
+   {
+    "qid": "Q49033707",
+    "name": "Green Mountain",
+    "lat": 43.4177,
+    "lon": -110.7633,
+    "gnis_id": "1604229"
+   },
+   {
+    "qid": "Q49033709",
+    "name": "Green Mountain",
+    "lat": 43.674444444,
+    "lon": -110.315555555,
+    "gnis_id": "1600077"
+   },
+   {
+    "qid": "Q49034180",
+    "name": "Grouse Mountain",
+    "lat": 43.721944444,
+    "lon": -110.2575,
+    "gnis_id": "1600126"
+   },
+   {
+    "qid": "Q49036925",
+    "name": "Hominy Peak",
+    "lat": 44.038055555,
+    "lon": -110.905,
+    "gnis_id": "1600374"
+   },
+   {
+    "qid": "Q49037841",
+    "name": "Huckleberry Mountain",
+    "lat": 44.08827,
+    "lon": -110.60021,
+    "gnis_id": "1600449"
+   },
+   {
+    "qid": "Q49039495",
+    "name": "Jackson Peak",
+    "lat": 43.4625,
+    "lon": -110.626388888,
+    "gnis_id": "1590033"
+   },
+   {
+    "qid": "Q49040256",
+    "name": "Joy Peak",
+    "lat": 43.950277777,
+    "lon": -110.175,
+    "gnis_id": "1600664"
+   },
+   {
+    "qid": "Q49043697",
+    "name": "Lava Mountain",
+    "lat": 43.676944444,
+    "lon": -110.029166666,
+    "gnis_id": "1600862"
+   },
+   {
+    "qid": "Q49052065",
+    "name": "Mount Berry",
+    "lat": 44.05771,
+    "lon": -110.7966,
+    "gnis_id": "1598121"
+   },
+   {
+    "qid": "Q49054265",
+    "name": "Mount Randolph",
+    "lat": 43.879722222,
+    "lon": -110.345555555,
+    "gnis_id": "1608712"
+   },
+   {
+    "qid": "Q49057685",
+    "name": "Nowlin Peak",
+    "lat": 43.460277777,
+    "lon": -110.646388888,
+    "gnis_id": "1592314"
+   },
+   {
+    "qid": "Q49060614",
+    "name": "Pendergraft Peak",
+    "lat": 43.885,
+    "lon": -109.951944444,
+    "gnis_id": "1602091"
+   },
+   {
+    "qid": "Q49061241",
+    "name": "Pilgrim Mountain",
+    "lat": 43.9405,
+    "lon": -110.57826,
+    "gnis_id": "1602139"
+   },
+   {
+    "qid": "Q49061336",
+    "name": "Pilot Knob",
+    "lat": 43.714166666,
+    "lon": -110.047222222,
+    "gnis_id": "1602143"
+   },
+   {
+    "qid": "Q49062054",
+    "name": "Pinnacle Buttes",
+    "lat": 43.748611111,
+    "lon": -109.957777777,
+    "gnis_id": "1602179"
+   },
+   {
+    "qid": "Q49062176",
+    "name": "Pinnacle Peak",
+    "lat": 43.387222222,
+    "lon": -110.528611111,
+    "gnis_id": "1602182"
+   },
+   {
+    "qid": "Q49062328",
+    "name": "Pinyon Peak",
+    "lat": 44.061666666,
+    "lon": -110.399722222,
+    "gnis_id": "1602190"
+   },
+   {
+    "qid": "Q49065843",
+    "name": "Pyramid Peak",
+    "lat": 43.455555555,
+    "lon": -110.466944444,
+    "gnis_id": "1593078"
+   },
+   {
+    "qid": "Q49070853",
+    "name": "Saint John Overlook",
+    "lat": 43.60939,
+    "lon": -110.08129,
+    "gnis_id": "1597118"
+   },
+   {
+    "qid": "Q49072484",
+    "name": "Shadow Mountain",
+    "lat": 43.71133,
+    "lon": -110.58493,
+    "gnis_id": "1602808"
+   },
+   {
+    "qid": "Q49074074",
+    "name": "Simpson Peaks",
+    "lat": 43.8363,
+    "lon": -110.0788,
+    "gnis_id": "1602933"
+   },
+   {
+    "qid": "Q49074888",
+    "name": "Smokehouse Mountain",
+    "lat": 43.901111111,
+    "lon": -110.058611111,
+    "gnis_id": "1594496"
+   },
+   {
+    "qid": "Q49075098",
+    "name": "Snow King Mountain",
+    "lat": 43.462222222,
+    "lon": -110.763888888,
+    "gnis_id": "1609158"
+   },
+   {
+    "qid": "Q49075421",
+    "name": "Soda Mountain",
+    "lat": 43.943055555,
+    "lon": -110.101111111,
+    "gnis_id": "1603055"
+   },
+   {
+    "qid": "Q49077840",
+    "name": "Steamboat Mountain",
+    "lat": 44.0466,
+    "lon": -110.7072,
+    "gnis_id": "1603351"
+   },
+   {
+    "qid": "Q49077843",
+    "name": "Steamboat Peak",
+    "lat": 43.378333333,
+    "lon": -110.3525,
+    "gnis_id": "1595005"
+   },
+   {
+    "qid": "Q49079006",
+    "name": "Sublette Peak",
+    "lat": 43.749722222,
+    "lon": -110.038611111,
+    "gnis_id": "1603419"
+   },
+   {
+    "qid": "Q49080071",
+    "name": "Sunday Peak",
+    "lat": 43.492777777,
+    "lon": -110.195555555,
+    "gnis_id": "1603441"
+   },
+   {
+    "qid": "Q49080958",
+    "name": "Table Mountain",
+    "lat": 43.4916,
+    "lon": -110.5955,
+    "gnis_id": "1602749"
+   },
+   {
+    "qid": "Q49082015",
+    "name": "Terrace Mountain",
+    "lat": 43.871666666,
+    "lon": -110.150277777,
+    "gnis_id": "1603576"
+   },
+   {
+    "qid": "Q49084915",
+    "name": "Tripod Peak",
+    "lat": 43.695555555,
+    "lon": -110.145555555,
+    "gnis_id": "1603774"
+   },
+   {
+    "qid": "Q49086390",
+    "name": "Two Ocean Mountain",
+    "lat": 43.741111111,
+    "lon": -110.086388888,
+    "gnis_id": "1603844"
+   },
+   {
+    "qid": "Q49088979",
+    "name": "Whetstone Mountain",
+    "lat": 43.98745,
+    "lon": -110.43742,
+    "gnis_id": "1604120"
+   },
+   {
+    "qid": "Q4919268",
+    "name": "Bivouac Peak",
+    "lat": 43.8689,
+    "lon": -110.784,
+    "gnis_id": "1598199"
+   },
+   {
+    "qid": "Q4923448",
+    "name": "Blacktail Butte",
+    "lat": 43.6353,
+    "lon": -110.693,
+    "gnis_id": "1598230"
+   },
+   {
+    "qid": "Q4982897",
+    "name": "Buck Mountain",
+    "lat": 43.6894,
+    "lon": -110.819,
+    "gnis_id": "1609072"
+   },
+   {
+    "qid": "Q5131008",
+    "name": "Cleaver Peak",
+    "lat": 43.8353,
+    "lon": -110.847,
+    "gnis_id": "1598796"
+   },
+   {
+    "qid": "Q5135781",
+    "name": "Cloudveil Dome",
+    "lat": 43.7189,
+    "lon": -110.808,
+    "gnis_id": "1598817"
+   },
+   {
+    "qid": "Q5281303",
+    "name": "Disappointment Peak",
+    "lat": 43.7336,
+    "lon": -110.793,
+    "gnis_id": "1599263"
+   },
+   {
+    "qid": "Q5286497",
+    "name": "Doane Peak",
+    "lat": 43.9114,
+    "lon": -110.779,
+    "gnis_id": "1599276"
+   },
+   {
+    "qid": "Q5309542",
+    "name": "Dry Ridge Mountain",
+    "lat": 43.8747,
+    "lon": -110.872,
+    "gnis_id": "1599381"
+   },
+   {
+    "qid": "Q5325369",
+    "name": "Eagles Rest Peak",
+    "lat": 43.9,
+    "lon": -110.759,
+    "gnis_id": "1597142"
+   },
+   {
+    "qid": "Q5364057",
+    "name": "Elk Mountain",
+    "lat": 43.9772,
+    "lon": -110.802,
+    "gnis_id": "1599591"
+   },
+   {
+    "qid": "Q5468637",
+    "name": "Forellen Peak",
+    "lat": 44.0089,
+    "lon": -110.829,
+    "gnis_id": "1599791"
+   },
+   {
+    "qid": "Q5473493",
+    "name": "Fossil Mountain",
+    "lat": 43.6536,
+    "lon": -110.919,
+    "gnis_id": "1599811"
+   },
+   {
+    "qid": "Q5602764",
+    "name": "Green Lakes Mountain",
+    "lat": 43.8628,
+    "lon": -110.878,
+    "gnis_id": "1600074"
+   },
+   {
+    "qid": "Q5915997",
+    "name": "Housetop Mountain",
+    "lat": 43.6244,
+    "lon": -110.948,
+    "gnis_id": "1600438"
+   },
+   {
+    "qid": "Q6653046",
+    "name": "Littles Peak",
+    "lat": 43.8061,
+    "lon": -110.87,
+    "gnis_id": "1601061"
+   },
+   {
+    "qid": "Q6908627",
+    "name": "Moose Mountain",
+    "lat": 43.9375,
+    "lon": -110.856,
+    "gnis_id": "1601548"
+   },
+   {
+    "qid": "Q6919610",
+    "name": "Mount Bannon",
+    "lat": 43.6717,
+    "lon": -110.908,
+    "gnis_id": "1597138"
+   },
+   {
+    "qid": "Q6921045",
+    "name": "Mount Hancock",
+    "lat": 44.1553,
+    "lon": -110.418,
+    "gnis_id": "1600187"
+   },
+   {
+    "qid": "Q6921363",
+    "name": "Mount Hunt",
+    "lat": 43.6311,
+    "lon": -110.861,
+    "gnis_id": "1600459"
+   },
+   {
+    "qid": "Q6921485",
+    "name": "Mount Jedediah Smith",
+    "lat": 43.6822,
+    "lon": -110.892,
+    "gnis_id": "1600594"
+   },
+   {
+    "qid": "Q6922132",
+    "name": "Mount Meek",
+    "lat": 43.6858,
+    "lon": -110.882,
+    "gnis_id": "1601347"
+   },
+   {
+    "qid": "Q6923396",
+    "name": "Mount Saint John",
+    "lat": 43.7819,
+    "lon": -110.773,
+    "gnis_id": "1602688"
+   },
+   {
+    "qid": "Q6924636",
+    "name": "Mount Wister",
+    "lat": 43.7019,
+    "lon": -110.817,
+    "gnis_id": "1605586"
+   },
+   {
+    "qid": "Q6924655",
+    "name": "Mount Woodring",
+    "lat": 43.8031,
+    "lon": -110.794,
+    "gnis_id": "1609175"
+   },
+   {
+    "qid": "Q7021542",
+    "name": "Nez Perce Peak",
+    "lat": 43.7194,
+    "lon": -110.797,
+    "gnis_id": "1609129"
+   },
+   {
+    "qid": "Q7114859",
+    "name": "Owl Peak",
+    "lat": 43.9778,
+    "lon": -110.795,
+    "gnis_id": "1601977"
+   },
+   {
+    "qid": "Q7250845",
+    "name": "Prospectors Mountain",
+    "lat": 43.6494,
+    "lon": -110.849,
+    "gnis_id": "1602319"
+   },
+   {
+    "qid": "Q7289739",
+    "name": "Rammell Mountain",
+    "lat": 43.9031,
+    "lon": -110.902,
+    "gnis_id": "1605577"
+   },
+   {
+    "qid": "Q7292777",
+    "name": "Ranger Peak",
+    "lat": 43.9286,
+    "lon": -110.764,
+    "gnis_id": "1602392"
+   },
+   {
+    "qid": "Q7299349",
+    "name": "Raynolds Peak",
+    "lat": 43.8708,
+    "lon": -110.826,
+    "gnis_id": null
+   },
+   {
+    "qid": "Q7304634",
+    "name": "Red Mountain",
+    "lat": 43.9783,
+    "lon": -110.872,
+    "gnis_id": "1602457"
+   },
+   {
+    "qid": "Q7312826",
+    "name": "Rendezvous Mountain",
+    "lat": 43.5972,
+    "lon": -110.871,
+    "gnis_id": "1602485"
+   },
+   {
+    "qid": "Q7354839",
+    "name": "Rock of Ages",
+    "lat": 43.7742,
+    "lon": -110.779,
+    "gnis_id": "1602600"
+   },
+   {
+    "qid": "Q7354988",
+    "name": "Rockchuck Peak",
+    "lat": 43.7883,
+    "lon": -110.768,
+    "gnis_id": "1602603"
+   },
+   {
+    "qid": "Q7361230",
+    "name": "Rolling Thunder Mountain",
+    "lat": 43.8906,
+    "lon": -110.811,
+    "gnis_id": "1602621"
+   },
+   {
+    "qid": "Q7460571",
+    "name": "Shadow Peak",
+    "lat": 43.715,
+    "lon": -110.793,
+    "gnis_id": "1602809"
+   },
+   {
+    "qid": "Q7492416",
+    "name": "Sheep Mountain",
+    "lat": 43.5439,
+    "lon": -110.524,
+    "gnis_id": "1609152"
+   },
+   {
+    "qid": "Q7568629",
+    "name": "South Teton",
+    "lat": 43.7186,
+    "lon": -110.819,
+    "gnis_id": "1603204"
+   },
+   {
+    "qid": "Q7574387",
+    "name": "Spearhead Peak",
+    "lat": 43.6369,
+    "lon": -110.911,
+    "gnis_id": "1594768"
+   },
+   {
+    "qid": "Q7604143",
+    "name": "Static Peak",
+    "lat": 43.6828,
+    "lon": -110.816,
+    "gnis_id": "1603346"
+   },
+   {
+    "qid": "Q7647066",
+    "name": "Survey Peak",
+    "lat": 44.0403,
+    "lon": -110.85,
+    "gnis_id": "1603461"
+   },
+   {
+    "qid": "Q7661333",
+    "name": "Symmetry Spire",
+    "lat": 43.7736,
+    "lon": -110.766,
+    "gnis_id": "1603499"
+   },
+   {
+    "qid": "Q7673147",
+    "name": "Table Mountain",
+    "lat": 43.7467,
+    "lon": -110.852,
+    "gnis_id": "1603510"
+   },
+   {
+    "qid": "Q7694499",
+    "name": "Teepe Pillar",
+    "lat": 43.7358,
+    "lon": -110.801,
+    "gnis_id": null
+   },
+   {
+    "qid": "Q7694616",
+    "name": "Teewinot Mountain",
+    "lat": 43.7472,
+    "lon": -110.78,
+    "gnis_id": "1603547"
+   },
+   {
+    "qid": "Q7773309",
+    "name": "The Wall",
+    "lat": 43.8831,
+    "lon": -110.838,
+    "gnis_id": null
+   },
+   {
+    "qid": "Q7796089",
+    "name": "Thor Peak",
+    "lat": 43.8308,
+    "lon": -110.795,
+    "gnis_id": "1603642"
+   },
+   {
+    "qid": "Q7836165",
+    "name": "Traverse Peak",
+    "lat": 43.8681,
+    "lon": -110.795,
+    "gnis_id": "1603755"
+   },
+   {
+    "qid": "Q7918670",
+    "name": "Veiled Peak",
+    "lat": 43.7008,
+    "lon": -110.826,
+    "gnis_id": "1603916"
+   },
+   {
+    "qid": "Q8024350",
+    "name": "Window Peak",
+    "lat": 43.8564,
+    "lon": -110.854,
+    "gnis_id": "1604240"
+   },
+   {
+    "qid": "Q8524288",
+    "name": "Signal Mountain",
+    "lat": 43.8489,
+    "lon": -110.567,
+    "gnis_id": "1604453"
+   },
+   {
+    "qid": "Q8535811",
+    "name": "Maidenform Peak",
+    "lat": 43.825,
+    "lon": -110.851,
+    "gnis_id": "1601230"
+   },
+   {
+    "qid": "Q8535817",
+    "name": "The Jaw",
+    "lat": 43.7783,
+    "lon": -110.787,
+    "gnis_id": "1603602"
+   },
+   {
+    "qid": "Q8536101",
+    "name": "Mount Glory",
+    "lat": 43.5069,
+    "lon": -110.95,
+    "gnis_id": "1599956"
+   }
+  ]
+ },
+ "dataset": {
+  "dem": {
+   "name": "USGS 3D Elevation Program (3DEP) 1/3 arc-second DEM, seamless 1 x 1 degree GeoTIFF",
+   "tile": "USGS_13_n44w111",
+   "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n44w111/USGS_13_n44w111.tif",
+   "sha256": "4b2b5a46a724e8b0f1324d0b74089be62ec09e4e0791ff0f52cd43829579b12f",
+   "bytes": 415445573,
+   "last_modified": "Wed, 29 Jan 2025 19:56:39 GMT",
+   "fetched_at": "2026-10-04T17:27:02Z",
+   "licence": "U.S. Geological Survey, public domain",
+   "licence_url": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+   "surface": "bare-earth elevation model (DEM)",
+   "vertical_datum": "NAVD88",
+   "horizontal_datum": "NAD83",
+   "resolution": "1/3 arc-second, about 10 m"
+  }
+ }
+}
