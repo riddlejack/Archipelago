@@ -26,6 +26,8 @@ export interface PlantParams {
 
 /** what a blade is, as the leaf material numbers it (three bits) */
 export const SAGE_LEAF = 0, SAGE_STALK = 1, RABBIT_LEAF = 2, RABBIT_FLOWER = 3, GRASS_BLADE = 4, GRASS_SEED = 5, DRY_LEAF = 6;
+/** a leaf of the crown's body, under the outer sprays: larger, older, and lit less (grow.ts BODY) */
+export const INNER_LEAF = 7;
 
 /** floats per blade record and per wood record (three texels of four each, see library.ts) */
 export const BLADE_FLOATS = 12, WOOD_FLOATS = 12;

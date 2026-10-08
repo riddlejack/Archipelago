@@ -317,7 +317,7 @@ export function createSage(o: SageOptions): Sage {
       }
     }
 
-    // ---- wood first (what is thick enough to see, within a fifth of the budget), then the leaves within what is left
+    // ---- wood first (what is thick enough to see, within a seventh of the budget: a closed crown hides its twigs), then the leaves within what is left
     for (const b of leaves) b.count = 0;
     for (const b of wood) b.count = 0;
     if (shade) shade.count = 0;
@@ -337,7 +337,7 @@ export function createSage(o: SageOptions): Sage {
     };
     const woodTotal = (px: number): number => { let t = 0; for (let i = 0; i < n; i++) { const k = woodKept(i, px); if (k) t += woodSizes[tierOf(woodSizes, k)] * 2; } return t; };
     let woodPx = 0.42;
-    const woodMost = budget * 0.2;
+    const woodMost = budget * 0.15;
     if (woodTotal(woodPx) > woodMost) {
       let lo = woodPx, hi = 6;
       for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > woodMost) lo = mid; else hi = mid; }

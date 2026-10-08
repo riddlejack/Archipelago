@@ -15,7 +15,7 @@ import * as TSL from 'three/tsl';
 import { FOOT_COLS, ROW_SLOTS, type Library } from './library';
 import { PALETTE } from './palette';
 import { swayOffset } from './sway';
-import { DRY_LEAF, GRASS_BLADE, GRASS_SEED, RABBIT_FLOWER, RABBIT_LEAF, SAGE_LEAF, SAGE_STALK } from './types';
+import { DRY_LEAF, GRASS_BLADE, GRASS_SEED, INNER_LEAF, RABBIT_FLOWER, RABBIT_LEAF, SAGE_LEAF, SAGE_STALK } from './types';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -153,8 +153,8 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
 
   const fromFoot = mix(wide, float(1).sub(wide), needle);
   const pick = (c: Record<number, readonly [number, number, number]>) => Object.entries(c).reduce((sum: any, [k, v]) => (sum ? sum.add(c3(v).mul(is(Number(k)))) : c3(v).mul(is(Number(k)))), null as any);
-  const foot = pick({ [SAGE_LEAF]: PALETTE.sageFoot, [SAGE_STALK]: PALETTE.stalkFoot, [RABBIT_LEAF]: PALETTE.rabbitFoot, [RABBIT_FLOWER]: PALETTE.flowerFoot, [GRASS_BLADE]: PALETTE.grassFoot, [GRASS_SEED]: PALETTE.seedFoot, [DRY_LEAF]: PALETTE.dryFoot });
-  const tip = pick({ [SAGE_LEAF]: PALETTE.sageTip, [SAGE_STALK]: PALETTE.stalkTip, [RABBIT_LEAF]: PALETTE.rabbitTip, [RABBIT_FLOWER]: PALETTE.flowerTip, [GRASS_BLADE]: PALETTE.grassTip, [GRASS_SEED]: PALETTE.seedTip, [DRY_LEAF]: PALETTE.dryTip });
+  const foot = pick({ [SAGE_LEAF]: PALETTE.sageFoot, [SAGE_STALK]: PALETTE.stalkFoot, [RABBIT_LEAF]: PALETTE.rabbitFoot, [RABBIT_FLOWER]: PALETTE.flowerFoot, [GRASS_BLADE]: PALETTE.grassFoot, [GRASS_SEED]: PALETTE.seedFoot, [DRY_LEAF]: PALETTE.dryFoot, [INNER_LEAF]: PALETTE.innerFoot });
+  const tip = pick({ [SAGE_LEAF]: PALETTE.sageTip, [SAGE_STALK]: PALETTE.stalkTip, [RABBIT_LEAF]: PALETTE.rabbitTip, [RABBIT_FLOWER]: PALETTE.flowerTip, [GRASS_BLADE]: PALETTE.grassTip, [GRASS_SEED]: PALETTE.seedTip, [DRY_LEAF]: PALETTE.dryTip, [INNER_LEAF]: PALETTE.innerTip });
   const value = mix(val, float(0.5), calm).sub(0.5).mul(0.62).add(1).add(iTint.y.mul(0.1));
   const hue = iTint.x.add(hash1(slot.mul(0.37).add(3.1)).sub(0.5).mul(mix(0.9, 0.3, calm)));
   // hue: towards grey-blue (negative) or towards olive (positive); the flowers and the grass keep their own
@@ -165,8 +165,13 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   // what was measured when the plant was grown. Deep shade is warm: what light there is has come off other leaves.
   // (the floors are the light that comes up off the bright ground and through the leaves themselves: measured on his
   // crowns, the darkest fifth of a sunlit crown is a quarter of its brightest fifth in linear light, not black)
-  const sunReach = max(float(1).sub(depth.mul(0.65)).mul(mix(0.48, 1, near)), 0.14);
-  const skyReach = mix(0.5, 1, sky).mul(mix(0.74, 1, near));
+  // (the crown's body, under the outer sprays, is the crown's dark where the sun would have lit it: the sun reaches
+  // it by its depth. In shade it is no darker than the sprays over it: what lights it there has come through the
+  // leaves and up off the ground, so the far side of the crown is hardly darker than the near. Measured: a body lit
+  // less than this took the crown's darkest fifth to (30,33,19) from the saddle, against his (62,60,48).)
+  const body = is(INNER_LEAF);
+  const sunReach = max(float(1).sub(depth.mul(mix(0.65, 0.8, body))).mul(mix(mix(0.48, 0.85, body), 1, near)), mix(0.14, 0.2, body));
+  const skyReach = mix(mix(0.5, 0.92, body), 1, sky).mul(mix(mix(0.74, 0.97, body), 1, near));
   const warm = mix(vec3(1.05, 1.0, 1.0), vec3(1), smoothstep(0.15, 0.8, sky.mul(near)));
   m.colorNode = albedo.mul(warm).mul(sunReach).toVarying('vSageColour');
   m.aoNode = skyReach.div(sunReach).toVarying('vSageSky');
@@ -206,7 +211,7 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const grain = smoothstep(0.2, 0.8, mx_noise_float(st).mul(0.5).add(0.5).mul(0.7).add(mx_noise_float(st.mul(vec2(3.1, 4.3))).mul(0.5).add(0.5).mul(0.3)));
   const live = mix(c3(PALETTE.barkDark), c3(PALETTE.barkLight), grain);
   const dead = mix(c3(PALETTE.deadDark), c3(PALETTE.deadLight), grain);
-  const reach = mix(0.5, 1, t2.x).toVarying('vWoodSky');
+  const reach = mix(0.62, 1, t2.x).toVarying('vWoodSky');
   m.colorNode = mix(live, dead, t2.y.toVarying('vWoodDead')).mul(mix(0.78, 1, reach));
   // under a crown the wood is lit from below as much as from above, by the bright ground round the plant
   m.aoNode = reach.mul(1.7);

@@ -8,17 +8,32 @@
 // The order of work: the crown's lobes, spray points on their outer surface (roughened, with bare patches) and
 // thinly inside it; wood grown back from the sprays to the foot by clustering (sprays to twig ends, twig ends to
 // limbs, limbs to stems, each stem with its own foot); how much sky each spray sees, by marching through the
-// crown's own leaf density; then every leaf of every spray as its own blade, so no rosette is ever repeated.
+// crown's own leaf density; then every leaf of every spray as its own blade, so no rosette is ever repeated. Under
+// the outer sprays the crown has a body (BODY): leaves at every depth the eye reaches, so nothing shows through it.
 import { gauss, hash2, mulberry32, range, type Rng } from './rng';
-import { BLADE_FLOATS, DRY_LEAF, FOOT, GRASS_BLADE, GRASS_SEED, RABBIT_FLOWER, RABBIT_LEAF, SAGE_LEAF, SAGE_STALK, WOOD_FLOATS, type Habit, type Plant, type PlantParams } from './types';
+import { BLADE_FLOATS, DRY_LEAF, FOOT, INNER_LEAF, GRASS_BLADE, GRASS_SEED, RABBIT_FLOWER, RABBIT_LEAF, SAGE_LEAF, SAGE_STALK, WOOD_FLOATS, type Habit, type Plant, type PlantParams } from './types';
 
 const TAU = Math.PI * 2;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-export const MAX_BLADES = 49152;
+export const MAX_BLADES = 65536;
 export const MAX_WOOD = 2048;
 /** metres between neighbouring sprays on the crown's surface: about 400 to the square metre, as the plant has them */
 const SPACING = 0.05;
+/** the share of the outer sprays that have a second, fine-leaved spray a hand's width under them */
+const UNDER_SHARE = 0.12;
+/**
+ * The crown's body, under the outer sprays: two layers of open sprays of larger, older leaves, each layer set
+ * deeper into its lobe (a fraction of the lobe's least radius, within `least` and `most` metres), its sprays farther
+ * apart and its leaves fewer and larger, so the eye that looks between the outer sprays meets leaves, not the ground.
+ * len: a leaf's length, metres; wide: half its width over its length.
+ */
+const BODY = [
+  { frac: 0.2, least: 0.03, most: 0.06, spacing: 0.045, blades: 7, len: 0.04, wide: 0.14 },
+  { frac: 0.4, least: 0.06, most: 0.13, spacing: 0.058, blades: 6, len: 0.055, wide: 0.17 },
+] as const;
 const PIPE = 2.3;
+/** the body's leaf area as the light meets it, over what its blades measure (the outer sprays' own figure is near three) */
+const BODY_SHADE = 2;
 
 type V3 = [number, number, number];
 const norm = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -186,9 +201,11 @@ function spread(n: number): Int32Array {
  * The blades in their final order. Groups (sprays, stalks) are walked along a space-filling curve and then taken in
  * bit-reversed order, so any run of groups is spread over the whole crown; the list is built in rounds, one blade
  * from each group per round (its lowest key first), and a group may sit out the first `wait` rounds (sprays deep in
- * the crown, which a far view hardly sees). A prefix of the list is therefore the whole plant, thinned evenly.
+ * the crown, which a far view hardly sees) and then give a blade only every `every` rounds (the body's sprays have
+ * few leaves: they are spent over as many rounds as an outer spray's many). A prefix of the list is therefore the
+ * whole plant, thinned evenly, outside and in.
  */
-function ordered(b: Blades, groupPos: number[], wait: number[]): { blades: Float32Array; count: number } {
+function ordered(b: Blades, groupPos: number[], wait: number[], every?: number[]): { blades: Float32Array; count: number } {
   const groups = wait.length;
   const lists: number[][] = Array.from({ length: groups }, () => []);
   for (let i = 0; i < b.n; i++) lists[b.group[i]].push(i);
@@ -203,14 +220,16 @@ function ordered(b: Blades, groupPos: number[], wait: number[]): { blades: Float
   const along = Array.from({ length: groups }, (_, g) => g).sort((p, s) => code[p] - code[s]);
   const turn = spread(groups);
   let rounds = 0;
-  for (let g = 0; g < groups; g++) rounds = Math.max(rounds, lists[g].length + wait[g]);
+  for (let g = 0; g < groups; g++) rounds = Math.max(rounds, lists[g].length * (every?.[g] ?? 1) + wait[g]);
   const count = Math.min(MAX_BLADES, b.n);
   const out = new Float32Array(count * BLADE_FLOATS);
   let w = 0;
   for (let round = 0; round < rounds && w < count; round++) {
     for (let k = 0; k < groups && w < count; k++) {
-      const g = along[turn[k]], j = round - wait[g];
-      if (j < 0 || j >= lists[g].length) continue;
+      const g = along[turn[k]], e = every?.[g] ?? 1, since = round - wait[g];
+      if (since < 0 || since % e) continue;
+      const j = since / e;
+      if (j >= lists[g].length) continue;
       const o = lists[g][j] * BLADE_FLOATS;
       out.set(b.rec.subarray(o, o + BLADE_FLOATS), w * BLADE_FLOATS);
       w++;
@@ -301,7 +320,7 @@ function growShrub(params: PlantParams): Plant {
       }
       if (buried) continue;
       P.push(px, py, pz); N.push(nn[0], nn[1], nn[2]); I.push(0);
-      if (r() < 0.4) {
+      if (r() < UNDER_SHARE) {
         const f = range(r, 0.045, 0.12);
         const qy = py - nn[1] * f - f * 0.3;
         if (qy > 0.035) { P.push(px - nn[0] * f, qy, pz - nn[2] * f); N.push(nn[0], nn[1], nn[2]); I.push(f / 0.12); }
@@ -326,6 +345,39 @@ function growShrub(params: PlantParams): Plant {
   }
   let n = I.length;
 
+  // 2b. the crown's body: points on shells inside each lobe that follow the outer surface's lumps, whatever is bare
+  // or dead above them (its own random numbers, so the outer crown is the same plant with or without it)
+  interface Inner { p: V3; n: V3; layer: number; sky: number; depth: number }
+  const body: Inner[] = [];
+  const ri = mulberry32((Math.imul(params.seed, 0x85ebca6b) ^ 0x2f6b1d53) >>> 0);
+  const bk = Math.sqrt(ls); // a large crown's body is of larger leaves, farther apart, as its outer sprays are
+  if (!rabbit) lobes.forEach((L, li) => {
+    const least = Math.min(L.rx, L.ry, L.rz);
+    BODY.forEach((Y, layer) => {
+      const d = Math.min(clamp(Y.frac * least, Y.least, Y.most), least * 0.62);
+      const sp = Y.spacing * bk;
+      const m = Math.ceil(areaOf({ ...L, rx: L.rx - d, ry: L.ry - d, rz: L.rz - d }) / (sp * sp));
+      const phase = ri() * TAU;
+      for (let i = 0; i < m; i++) {
+        const v = 1 - (2 * (i + 0.5)) / m, s = Math.sqrt(1 - v * v), th = i * GOLDEN + phase;
+        const ux = s * Math.cos(th), uz = s * Math.sin(th);
+        const nn = norm([ux / L.rx, v / L.ry, uz / L.rz]);
+        if (nn[1] < underCut - 0.12) continue;
+        const sx = L.cx + ux * L.rx, sy = L.cy + v * L.ry, sz = L.cz + uz * L.rz;
+        const rough = (noise3(sx * 3.3, sy * 3.3, sz * 3.3, ns) - 0.5) * 0.15 * Math.min(1, W) + (noise3(sx * 8.5, sy * 8.5, sz * 8.5, ns + 3) - 0.5) * 0.055;
+        const px = L.cx + ux * (L.rx - d) + nn[0] * rough + gauss(ri) * sp * 0.25, py = L.cy + v * (L.ry - d) + nn[1] * rough + gauss(ri) * sp * 0.25, pz = L.cz + uz * (L.rz - d) + nn[2] * rough + gauss(ri) * sp * 0.25;
+        if (py < 0.04) continue;
+        let buried = false;
+        for (let k = 0; k < lobes.length && !buried; k++) {
+          if (k === li) continue;
+          const M = lobes[k];
+          buried = ((px - M.cx) / M.rx) ** 2 + ((py - M.cy) / M.ry) ** 2 + ((pz - M.cz) / M.rz) ** 2 < 0.3;
+        }
+        if (!buried) body.push({ p: [px, py, pz], n: nn, layer, sky: 1, depth: 0 });
+      }
+    });
+  });
+
   // 3. fit the crown to the asked width and height; the foot stays a little off the crown's middle
   let minx = Infinity, maxx = -Infinity, minz = Infinity, maxz = -Infinity, maxy = 0;
   for (let i = 0; i < n; i++) {
@@ -335,6 +387,7 @@ function growShrub(params: PlantParams): Plant {
   const sxz = W / Math.max(maxx - minx, maxz - minz, 0.2), sy = H / Math.max(maxy, 0.1);
   const ox = ((minx + maxx) / 2) * 0.7, oz = ((minz + maxz) / 2) * 0.7;
   for (let i = 0; i < n; i++) { P[i * 3] = (P[i * 3] - ox) * sxz; P[i * 3 + 1] *= sy; P[i * 3 + 2] = (P[i * 3 + 2] - oz) * sxz; }
+  for (const q of body) q.p = [(q.p[0] - ox) * sxz, Math.max(0.03, q.p[1] * sy), (q.p[2] - oz) * sxz];
   const crownBase = Math.max(0.03, lowest * sy);
 
   // 4. wood grown back from the sprays: twig ends, limbs, stems
@@ -446,10 +499,19 @@ function growShrub(params: PlantParams): Plant {
     s.sky = grid.sky(tip);
     s.depth = 1 - Math.exp(-grid.tau(tip, s.n) * 1.6);
   }
+  // the body is lit through the outer sprays and through itself (the outer sprays and the wood keep the light they
+  // had: `grid` holds the outer leaves alone): pale where the crown above it is bare, dark under a closed top
+  const full = new Density(W * 0.5 + 0.25, H + 0.35, 0.065);
+  full.d.set(grid.d);
+  for (const q of body) { const Y = BODY[q.layer]; full.add(q.p[0], q.p[1], q.p[2], Y.blades * Y.len * Y.len * Y.wide * bk * bk * BODY_SHADE); }
+  for (const q of body) {
+    q.sky = full.sky(q.p);
+    q.depth = 1 - Math.exp(-full.tau(q.p, q.n) * 1.6);
+  }
 
   // 8. every leaf of every spray, and the flowering stalks
   const B = new Blades();
-  const groupPos: number[] = [], wait: number[] = [];
+  const groupPos: number[] = [], wait: number[] = [], every: number[] = [];
   const foot: { x: number; y: number; z: number; rad: number; a: number }[] = [];
   const tone = gauss(r) * 0.06; // the plant's own lightness
   // flowering stalks: on the parts of the crown that flower this year (patches a forearm across), all leaning a
@@ -460,7 +522,7 @@ function growShrub(params: PlantParams): Plant {
   for (const s of sprays) {
     const g = wait.length;
     groupPos.push(s.b[0], s.b[1], s.b[2]);
-    wait.push(s.depth > 0.6 ? 2 : s.depth > 0.3 ? 1 : 0);
+    wait.push(s.depth > 0.6 ? 2 : s.depth > 0.3 ? 1 : 0); every.push(1);
     const [u, v] = basis(s.d);
     const bx = gauss(r) * 0.1 * s.len, bz = gauss(r) * 0.1 * s.len;
     const at2 = (t: number): V3 => [s.b[0] + s.d[0] * s.len * t + (u[0] * bx + v[0] * bz) * t * t, s.b[1] + s.d[1] * s.len * t + (u[1] * bx + v[1] * bz) * t * t, s.b[2] + s.d[2] * s.len * t + (u[2] * bx + v[2] * bz) * t * t];
@@ -517,7 +579,7 @@ function growShrub(params: PlantParams): Plant {
       const SL = (0.05 + 0.3 * r() ** 1.8) * (0.75 + 0.4 * params.stalks);
       const from = at2(0.8), tip: V3 = [from[0] + sd[0] * SL, from[1] + sd[1] * SL, from[2] + sd[2] * SL];
       // a stalk comes into a thinned plant in its own turn, as a spray's leaves do: a far bush keeps its share of them, not all
-      groupPos.push(from[0], from[1], from[2]); wait.push(Math.floor(r() * 14));
+      groupPos.push(from[0], from[1], from[2]); wait.push(Math.floor(r() * 14)); every.push(1);
       const own = r(), old = r() < 0.2; // last year's stalk: grey and bare
       const [su, sv] = basis(sd);
       const up: V3 = [s.n[0] * 0.35, 0.94, s.n[2] * 0.35];
@@ -533,7 +595,28 @@ function growShrub(params: PlantParams): Plant {
       }
     }
   }
-  const { blades, count } = ordered(B, groupPos, wait);
+  // the body's sprays: open, a few leaves spread wide about an axis that leans out with the crown, the lower leaves
+  // lying nearly across it and the upper ones standing, so a layer closes the view along the crown's normal
+  for (const q of body) {
+    const Y = BODY[q.layer], g = wait.length;
+    groupPos.push(q.p[0], q.p[1], q.p[2]); wait.push(Math.floor(ri() * 3)); every.push(3);
+    const a = norm([q.n[0] + gauss(ri) * 0.18, 0.35 + q.n[1] + gauss(ri) * 0.12, q.n[2] + gauss(ri) * 0.18]);
+    const [u, v] = basis(a);
+    const phase = ri() * TAU, stem = Y.len * bk * range(ri, 0.3, 0.7), sprayTone = tone + gauss(ri) * 0.08;
+    if (q.layer === 0) foot.push({ x: q.p[0], y: q.p[1], z: q.p[2], rad: 0.06 * bk, a: 0.45 });
+    for (let i = 0; i < Y.blades; i++) {
+      const t = (i + 0.5) / Y.blades, phi = phase + i * 2.39996 + gauss(ri) * 0.3;
+      const tilt = clamp(1.35 - 0.35 * t + gauss(ri) * 0.12, 0.6, 1.5);
+      const e: V3 = [u[0] * Math.cos(phi) + v[0] * Math.sin(phi), u[1] * Math.cos(phi) + v[1] * Math.sin(phi), u[2] * Math.cos(phi) + v[2] * Math.sin(phi)];
+      const ld = norm([a[0] * Math.cos(tilt) + e[0] * Math.sin(tilt), a[1] * Math.cos(tilt) + e[1] * Math.sin(tilt), a[2] * Math.cos(tilt) + e[2] * Math.sin(tilt)]);
+      const L = Y.len * bk * range(ri, 0.75, 1.25);
+      let side = norm(cross(ld, a));
+      const roll = gauss(ri) * 0.3, c = cross(ld, side);
+      side = [side[0] * Math.cos(roll) + c[0] * Math.sin(roll), side[1] * Math.cos(roll) + c[1] * Math.sin(roll), side[2] * Math.cos(roll) + c[2] * Math.sin(roll)];
+      B.add([q.p[0] + a[0] * stem * t, q.p[1] + a[1] * stem * t, q.p[2] + a[2] * stem * t], [ld[0] * L, ld[1] * L, ld[2] * L], L * Y.wide * range(ri, 0.85, 1.15), side, q.n, q.sky * (0.8 + 0.2 * t), q.depth, INNER_LEAF, 0.55 + 0.25 * t + sprayTone + gauss(ri) * 0.07, g, 1 - t + ri() * 0.7);
+    }
+  }
+  const { blades, count } = ordered(B, groupPos, wait, every);
 
   // 9. the wood as segments, thickest first
   const seg: number[] = [];
