@@ -10,9 +10,32 @@
 // the wall they stand against given as a rule.
 //
 // It is a vertex's number, so it is only as fine as the mesh: the walls are cut to cells of about 2.4 by 1.7 m for
-// it (basilica-kit.ts ribbon), and a moulding carries it on its profile. NOT COVERED: the dome and the colonnade
-// (their size; the material darkens their soffits by their facing alone).
+// it (basilica-kit.ts ribbon), and a moulding carries it on its profile. NOT COVERED here: the dome's drum and the
+// colonnade (pieces set down many times, which one number per vertex cannot tell apart); the material reckons them
+// from their plans instead (materials.ts, colonnadeOpen and drumOpen).
+//
+// THE GROUND'S SHELTER (round two, October 8). Under the palm hour's overcast the sky is most of the light, so what
+// stands on the paving darkens it: the foot of every wall, the streets and courts between the neighbours, the paving
+// before the colonnade, round the obelisk, the lamp standards, the fountains' basins and every bollard. Two rasters in
+// the engine's world frame (x metres north of the axis, z metres east along it, from the slab's centre), filled once
+// when the basilica is reckoned (its parts are what bakeShelter is given; the neighbours, the colonnade and the
+// square's objects are read from their plans):
+//  - COARSE, 1 m over the whole slab. What stands at each cell (the neighbours at their LiDAR eaves, the colonnade's
+//    band at its terrace, the basilica's own vertices, the obelisk's die and shaft), then from each open cell the
+//    horizon in eight directions out to 40 m. Channel 0: the share of an overcast sky (CIE, brighter overhead) a
+//    level surface there still sees. Channel 1: the same for an upright wall standing just behind the cell, with the
+//    wall's own building left out (a direction that meets stone within 2.5 m is not counted): how open the street or
+//    court is that the wall looks onto.
+//  - FINE, 0.25 m over the square: the contact of the small things the coarse cells cannot hold (the bollards, the
+//    lamp standards' blocks, the fountains' basins, the obelisk's platform), as the share of the sky each one leaves.
+// Geometry only, like the rest of this file; how dark it reads is the material's (materials.ts).
 
+import { AXIS_BEARING, SLAB, bearing } from './frame';
+import { MAP_MASSES } from './context-map';
+import { BAY, C, LEVELS, R, U_E4 } from './colonnade-plan';
+import { OVAL_RIM_Y, groundY } from './levels';
+import { FOUNTAINS } from './square';
+import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
 import type { Part } from './types';
 
 /** A grid of bits over a box. */
@@ -116,6 +139,7 @@ export function bakeShelter(parts: Part[], ground: (x: number, z: number) => num
     for (const q of receivers) q.soot = shelterOf(q.positions, q.normals, solid, cell, reach);
   }
   for (const q of parts) if (q.instances && stone(q)) bakeAlone(q, against(q.name));
+  bakeGround(parts);
 }
 
 /** The shelter of one piece on its own, in its own frame, at the size it is set down (its first instance's). */
@@ -127,4 +151,153 @@ export function bakeAlone(part: Part, against?: Against): void {
   cells.add(part.positions, part.indices);
   const solid: Solid = against ? (x, y, z) => cells.has(x, y, z) || against(x, y, z) : cells.has;
   part.soot = shelterOf(part.positions, part.normals, solid, cell, reach);
+}
+
+// --- the ground's shelter ------------------------------------------------------------------------------------------------
+
+/** The coarse raster: 1 m cells over the slab, x across (world x from -128), z along (world z from -275). */
+export const COARSE = { cell: 1, x0: -(SLAB.s1 - SLAB.s0) / 2, z0: -(SLAB.a1 - SLAB.a0) / 2, nx: SLAB.s1 - SLAB.s0, nz: SLAB.a1 - SLAB.a0 } as const;
+/** The fine raster: 0.25 m cells over the square (the oval, the fountains, the mouth and the straight square's foot). */
+export const FINE = { cell: 0.25, x0: -112, z0: -12, nx: 896, nz: 1152 } as const;
+/** The rasters' texels, RGBA bytes (coarse: R the level surface's share of the sky, G the upright wall's; fine: R),
+ *  255 where nothing has been reckoned, so a material that reads them before the bake (or without the basilica, under
+ *  ?only=) sees open sky. Filled in place by bakeGround; `baked` then calls each listener (the material's textures). */
+export const GROUND = {
+  coarse: new Uint8Array(COARSE.nx * COARSE.nz * 4).fill(255),
+  fine: new Uint8Array(FINE.nx * FINE.nz * 4).fill(255),
+  baked: [] as (() => void)[],
+  ms: 0,
+};
+
+/** Island frame (x east, z south) to the engine's world (x north of the axis, z east along it from the slab's centre). */
+const [AX, AZ] = bearing(AXIS_BEARING);
+const MID_A = (SLAB.a0 + SLAB.a1) / 2, MID_S = (SLAB.s0 + SLAB.s1) / 2;
+const toWorld = (x: number, z: number): [number, number] => [MID_S - (z * AX - x * AZ), x * AX + z * AZ - MID_A];
+const siteToWorld = (along: number, south: number): [number, number] => [MID_S - south, along - MID_A];
+
+/** The share of a uniform-luminance CIE overcast sky (1 + 2 sin el) a level surface sees above a horizon at
+ *  elevation e (sin e = s), and an upright one facing that way: each 1 with no horizon. */
+const LEVEL_K = 7 / 6;
+const levelOpen = (s: number) => (LEVEL_K - (s * s) / 2 - (2 * s * s * s) / 3) / LEVEL_K;
+const uprightOpen = (s: number) => {
+  // the integral of (1 + 2 sin el) cos^2 el from the horizon up, over its value from 0 (pi/4 + 2/3)
+  const e = Math.asin(Math.min(1, Math.max(0, s))), c = Math.cos(e);
+  const f = (a: number, ca: number, sa: number) => a / 2 + (sa * ca) / 2 + (2 / 3) * (1 - ca * ca * ca);
+  return 1 - f(e, c, s) / f(Math.PI / 2, 0, 1);
+};
+
+/** What stands on each coarse cell (metres, absolute; -Infinity where it is open paving), and the paving's level. */
+function standing(parts: Part[]): { top: Float32Array; floor: Float32Array } {
+  const { nx, nz, x0, z0 } = COARSE;
+  const top = new Float32Array(nx * nz).fill(-Infinity), floor = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) floor[j * nx + i] = groundY(z0 + j + 0.5 + MID_A, MID_S - (x0 + i + 0.5));
+  const raise = (i: number, j: number, y: number) => {
+    if (i >= 0 && j >= 0 && i < nx && j < nz && y > top[j * nx + i]) top[j * nx + i] = y;
+  };
+  // the neighbours: each outline less its courts, at its eave (the LiDAR's, else the mean ground plus its height)
+  for (const b of MAP_MASSES) {
+    const v = b.v;
+    let a0 = Infinity, a1 = -Infinity, s0 = Infinity, s1 = -Infinity, g = 0;
+    for (let k = 0; k < v.length; k += 2) { a0 = Math.min(a0, v[k]); a1 = Math.max(a1, v[k]); s0 = Math.min(s0, v[k + 1]); s1 = Math.max(s1, v[k + 1]); g += groundY(v[k], v[k + 1]); }
+    const y = b.eave ?? g / (v.length / 2) + b.h;
+    for (let s = Math.floor(s0); s <= s1; s++) for (let a = Math.floor(a0); a <= a1; a++) {
+      const pa = a + 0.5, ps = s + 0.5;
+      let inside = false;
+      b.rings.forEach((ring, r) => { if (inRing(pa, ps, v, ring)) inside = r === 0 ? true : false; });
+      if (!inside) continue;
+      const [x, z] = siteToWorld(pa, ps);
+      raise(Math.floor(x - x0), Math.floor(z - z0), y);
+    }
+  }
+  // the colonnade: both arms between the first row's face and the fourth's back, at the terrace
+  const terrace = OVAL_RIM_Y + LEVELS.terrace, end = Math.cos(U_E4 * BAY);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const along = z0 + j + 0.5 + MID_A, south = MID_S - (x0 + i + 0.5);
+    for (const sg of [1, -1]) {
+      const rs = sg * south - C, rho = Math.hypot(along, rs);
+      if (rho > R[0] - 0.8 && rho < R[3] + 0.8 && rs / rho > end) raise(i, j, terrace);
+    }
+  }
+  // the basilica, the façade and the corridors: every vertex of what was reckoned (their walls are cut fine)
+  for (const q of parts) {
+    if (q.instances) continue;
+    const p = q.positions;
+    for (let k = 0; k < p.length; k += 3) {
+      const [x, z] = toWorld(p[k], p[k + 2]);
+      raise(Math.floor(x - x0), Math.floor(z - z0), p[k + 1]);
+    }
+  }
+  // the obelisk: its die, and its shaft over it
+  const [ox, oz] = siteToWorld(0, 0);
+  for (let dj = -2; dj <= 1; dj++) for (let di = -2; di <= 1; di++) raise(Math.floor(ox - x0) + di, Math.floor(oz - z0) + dj, 8.25);
+  for (let dj = -1; dj <= 0; dj++) for (let di = -1; di <= 0; di++) raise(Math.floor(ox - x0) + di, Math.floor(oz - z0) + dj, 33.6);
+  // a cell that stands no more than 0.3 m over its paving is paving (a kerb, a step's nosing)
+  for (let k = 0; k < top.length; k++) if (top[k] < floor[k] + 0.3) top[k] = -Infinity;
+  return { top, floor };
+}
+
+/** Steps out from a cell (metres): fine near, coarser far, to 40 m. */
+const STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6.5, 8, 10, 12.5, 15.5, 19, 23.5, 29, 35, 40];
+const DIRS = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)] as [number, number]);
+
+/** Fills GROUND from the parts reckoned and the plans. Called once the basilica is reckoned (bakeShelter). */
+export function bakeGround(parts: Part[]): void {
+  const t0 = typeof performance === 'undefined' ? 0 : performance.now();
+  const { nx, nz } = COARSE;
+  const { top, floor } = standing(parts);
+  const out = GROUND.coarse;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const c = j * nx + i, o = c * 4;
+    if (top[c] > -Infinity) { out[o] = 255; out[o + 1] = 255; continue; }
+    const g = floor[c];
+    let level = 0, upright = 0, counted = 0;
+    for (const [dx, dz] of DIRS) {
+      let best = 0, near = Infinity;
+      for (const t of STEPS) {
+        const ii = Math.floor(i + 0.5 + dx * t), jj = Math.floor(j + 0.5 + dz * t);
+        if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) break;
+        const h = top[jj * nx + ii] - g;
+        if (h > 0) { if (near === Infinity) near = t; const tan = h / t; if (tan > best) best = tan; }
+      }
+      const s = best / Math.sqrt(1 + best * best);
+      level += levelOpen(s);
+      if (near > 2.5) { upright += uprightOpen(s); counted++; }
+    }
+    out[o] = Math.round((level / DIRS.length) * 255);
+    out[o + 1] = Math.round((counted ? upright / counted : 1) * 255);
+  }
+  // the fine raster: each small thing as a round post of radius r and height h on the paving; the share of the sky a
+  // level surface at distance d from its side still sees, multiplied over every post near enough
+  const fine = GROUND.fine, F = FINE;
+  const post = (x: number, z: number, r: number, h: number) => {
+    const reach = Math.min(3 * h, r + 6);
+    const i0 = Math.max(0, Math.floor((x - reach - F.x0) / F.cell)), i1 = Math.min(F.nx - 1, Math.ceil((x + reach - F.x0) / F.cell));
+    const j0 = Math.max(0, Math.floor((z - reach - F.z0) / F.cell)), j1 = Math.min(F.nz - 1, Math.ceil((z + reach - F.z0) / F.cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const d = Math.hypot(F.x0 + (i + 0.5) * F.cell - x, F.z0 + (j + 0.5) * F.cell - z) - r;
+      if (d < 0 || d > reach) continue;
+      // the post's width seen from there, as a share of the round, times how much of the sky's weight lies below its top
+      const width = Math.asin(Math.min(1, r / (r + d))) / Math.PI;
+      const s = h / Math.hypot(h, d);
+      const shut = width * (1 - levelOpen(s)) * 2;
+      const o = (j * F.nx + i) * 4;
+      fine[o] = Math.max(115, Math.round(fine[o] * Math.max(0, 1 - shut)));
+    }
+  };
+  for (let k = 0; k < MAP_BOLLARDS.length; k += 2) { const [x, z] = toWorld(MAP_BOLLARDS[k], MAP_BOLLARDS[k + 1]); post(x, z, 0.26, 0.95); }
+  for (let k = 0; k < MAP_LAMPS.length; k += 2) { const [x, z] = toWorld(MAP_LAMPS[k], MAP_LAMPS[k + 1]); post(x, z, 1.15, 1.9); }
+  for (const [a, s] of Object.values(FOUNTAINS)) { const [x, z] = siteToWorld(a, s); post(x, z, 4.8, 0.9); }
+  { const [x, z] = siteToWorld(0, 0); post(x, z, 5.6, 0.55); post(x, z, 2.4, 8.25); }
+  GROUND.ms = (typeof performance === 'undefined' ? 0 : performance.now()) - t0;
+  for (const f of GROUND.baked) f();
+}
+
+/** Whether (a, s) lies inside one ring of an outline (even-odd). */
+function inRing(a: number, s: number, v: readonly number[], ring: readonly number[]): boolean {
+  let c = false;
+  for (let k = 0, l = ring.length - 1; k < ring.length; l = k++) {
+    const i = ring[k] * 2, j = ring[l] * 2;
+    if (v[i + 1] > s !== v[j + 1] > s && a < v[i] + ((s - v[i + 1]) * (v[j] - v[i])) / (v[j + 1] - v[i + 1])) c = !c;
+  }
+  return c;
 }

@@ -30,7 +30,7 @@
 // turns to it, a soft falloff), added as light the stone gives back. They throw no shadows: a cornice lit from
 // below shades nothing above it. Where they stand and how bright they are is drawn from how the place looks at
 // night, not from a lighting plan.
-import { MeshStandardNodeMaterial, type Material, type Node } from 'three/webgpu';
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, MeshStandardNodeMaterial, RGBAFormat, UnsignedByteType, type Material, type Node } from 'three/webgpu';
 import {
   abs,
   atan,
@@ -52,15 +52,22 @@ import {
   normalWorld,
   normalize,
   positionWorld,
+  pow,
+  select,
   sin,
   smoothstep,
+  sqrt,
+  texture,
   uv,
   vec2,
   vec3,
 } from 'three/tsl';
+import { BAY, C as ARM_C, LEVELS, R as ROW, U_E4 } from './colonnade-plan';
+import { DRUM } from './dome-plates';
 import { DOME_ALONG, FLOOR_Y, SLAB } from './frame';
-import { OVAL_RIM_Y, STEPS_FOOT_Y } from './levels';
-import { OVAL } from './published';
+import { DISH, OVAL_HALF, OVAL_RIM_Y, RETTA, STEPS_FOOT_Y } from './levels';
+import { COARSE, FINE, GROUND } from './occlusion';
+import { OVAL, RISE } from './published';
 import type { MaterialId } from './types';
 import { FRONT, gustsHere, windClicks, windTime } from './wind';
 
@@ -142,6 +149,124 @@ const mottle = (scale: number, amount: number) => mx_fractal_noise_float(positio
 const runs = (across: number, down: number) =>
   smoothstep(-0.15, 0.6, mx_noise_float(vec3(positionWorld.x.div(across), positionWorld.y.div(down), positionWorld.z.div(across))));
 
+// --- the value range under the overcast (round two, October 8) ------------------------------------------------------------
+// Under the palm hour's deck the sky is most of the light, so the stone is modelled by what it can see of the sky: the
+// colonnade's aisles under their roof between four rows, the drum's walls between its buttresses, the streets and
+// courts between the neighbours, the foot of everything standing on the paving and the paving round it. Each is a
+// share of the sky (1 open) and goes to the material's ambient occlusion: the key's own shadows are the engine's.
+
+/** The paving's level at a world point (levels.ts groundY, the same figures, for the shader). */
+const MID_A = (SLAB.a0 + SLAB.a1) / 2;
+const CLOSE = (Math.sqrt(3) / 2) * OVAL.radius;
+const D1 = DISH.rim / (DISH.k * OVAL_HALF.across);
+function groundAt(p: V3): F {
+  const along = p.z.add(MID_A), south = p.x.negate();
+  const d = max(length(vec2(along, south)), 0.001);
+  const a = abs(along).div(d), s = abs(south).div(d);
+  const R0 = OVAL.radius, C0 = OVAL.centre;
+  const e = select(
+    s.mul(CLOSE).lessThan(a.mul(2 * C0)),
+    a.mul(-CLOSE).add(sqrt(max(float(4 * R0 * R0).sub(s.mul(s).mul(CLOSE * CLOSE)), 0))),
+    s.mul(C0).add(sqrt(max(float(R0 * R0).sub(a.mul(a).mul(C0 * C0)), 0))),
+  );
+  const q = d.div(e);
+  const x = d.mul(float(1).add(float(OVAL_HALF.across).div(e).sub(1).mul(q.mul(q))));
+  const t = max(x.sub(D1), 0), l = OVAL_HALF.across - D1;
+  const dish = select(x.lessThanEqual(D1), x.mul(x).mul(DISH.k), t.sub(t.mul(t).div(2 * l)).mul(2 * DISH.k * D1).add(DISH.k * D1 * D1));
+  const out = select(along.greaterThanEqual(-OVAL_HALF.along), float(DISH.rim), float(RETTA.from).sub(max(along, RETTA.to)).mul(RISE));
+  return select(d.lessThan(e), dish, out);
+}
+
+/** The ground's two rasters (occlusion.ts GROUND), as textures over the same bytes, refreshed once they are baked. */
+let rasters: { coarse: DataTexture; fine: DataTexture } | null = null;
+function groundRasters(): { coarse: DataTexture; fine: DataTexture } {
+  if (rasters) return rasters;
+  const make = (data: Uint8Array, w: number, h: number) => {
+    const t = new DataTexture(data, w, h, RGBAFormat, UnsignedByteType);
+    t.magFilter = LinearFilter;
+    t.minFilter = LinearFilter;
+    t.wrapS = t.wrapT = ClampToEdgeWrapping;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  };
+  const r = { coarse: make(GROUND.coarse, COARSE.nx, COARSE.nz), fine: make(GROUND.fine, FINE.nx, FINE.nz) };
+  GROUND.baked.push(() => {
+    r.coarse.needsUpdate = true;
+    r.fine.needsUpdate = true;
+  });
+  return (rasters = r);
+}
+const coarseAt = (x: F, z: F) => texture(groundRasters().coarse, vec2(x.sub(COARSE.x0).div(COARSE.nx * COARSE.cell), z.sub(COARSE.z0).div(COARSE.nz * COARSE.cell)));
+const fineAt = (x: F, z: F) => texture(groundRasters().fine, vec2(x.sub(FINE.x0).div(FINE.nx * FINE.cell), z.sub(FINE.z0).div(FINE.nz * FINE.cell)));
+
+/** The paving's share of the sky: what stands round it (the coarse raster) and the small things at its feet (the fine). */
+const pavingOpen = (): F => coarseAt(positionWorld.x, positionWorld.z).r.mul(fineAt(positionWorld.x, positionWorld.z).r);
+
+/** An upright face standing on the paving: the street or court it looks onto (the coarse raster's second channel, read
+ *  a little in front of it), opening up with the height over the paving, and the darkening at its foot where it meets
+ *  the stone. 1 for what faces up. */
+function standingOpen(p: V3, n: V3): F {
+  const upright = float(1).sub(abs(n.y));
+  const h = p.y.sub(groundAt(p));
+  const street = mix(coarseAt(p.x.add(n.x.mul(1.3)), p.z.add(n.z.mul(1.3))).g, float(1), smoothstep(0, 24, h));
+  const foot = mix(float(0.58), float(1), smoothstep(0.02, 1.2, h));
+  return mix(float(1), street.mul(foot), upright);
+}
+
+/** The colonnade's inside: how much of the sky a point under its roof sees through the four rows, from its depth
+ *  between the first row and the fourth (colonnade-plan.ts R), its height under the soffit and its facing. A long
+ *  gallery open at both sides (the section's view factors), each row passed letting through about 0.62 of what
+ *  reaches it (Villani's intercolumniations: 12 3/4 palmi clear in 19 1/4), and the floor and the shafts giving
+ *  back a little. 1 outside it. ESTIMATED: the rows' share and the bounce. */
+function colonnadeOpen(p: V3, n: V3): F {
+  const along = p.z.add(MID_A), south = p.x.negate();
+  const soffit = OVAL_RIM_Y + LEVELS.soffit, tall = LEVELS.soffit - LEVELS.stylobate;
+  const end = Math.cos(U_E4 * BAY);
+  const under = float(1).sub(smoothstep(soffit + 0.3, soffit + 0.9, p.y));
+  const h = clamp(float(soffit).sub(p.y), 0.2, tall);
+  let open: F = float(1);
+  for (const sg of [1, -1]) {
+    const rs = south.mul(sg).sub(ARM_C);
+    const rho = max(length(vec2(along, rs)), 0.01);
+    const arm = smoothstep(end - 0.03, end + 0.03, rs.div(rho));
+    const band = smoothstep(ROW[0] - 1.3, ROW[0] - 0.5, rho).mul(float(1).sub(smoothstep(ROW[3] + 0.5, ROW[3] + 1.3, rho)));
+    const d1 = max(rho.sub(ROW[0]), 0.3), d2 = max(float(ROW[3]).sub(rho), 0.3);
+    const l1 = length(vec2(h, d1)), l2 = length(vec2(h, d2));
+    const t1 = pow(float(0.62), clamp(rho.sub(ROW[0] - 1.5).div(4.9), 0, 3));
+    const t2 = pow(float(0.62), clamp(float(ROW[3] + 1.5).sub(rho).div(4.9), 0, 3));
+    // a level surface sees both openings above their sills up to the soffit's edge; an upright one the opening it faces
+    const up = float(1).sub(d1.div(l1)).mul(t1).add(float(1).sub(d2.div(l2)).mul(t2)).mul(0.5);
+    const s1 = h.div(l1).mul(t1), s2 = h.div(l2).mul(t2);
+    const nr = n.z.mul(along).sub(n.x.mul(sg).mul(rs)).div(rho);
+    const side = max(nr.negate(), 0).mul(s1).add(max(nr, 0).mul(s2)).add(float(1).sub(abs(nr)).mul(s1.add(s2)).mul(0.5));
+    const facing = mix(side, up, abs(n.y));
+    const o = facing.add(float(1).sub(facing).mul(0.08));
+    open = open.mul(mix(float(1), o, arm.mul(band).mul(under)));
+  }
+  return open;
+}
+
+/** The drum between its sixteen buttresses (DRUM.outside: the wall at 24.9 m, the paired columns' fronts at about
+ *  29.1 m, from the order's base to its top): the wall and the buttresses' flanks see the sky between the buttresses
+ *  either side (a fin's view factor in plan), the fronts see it all. The ribs and buttresses stand 11.25 degrees off
+ *  the axis (dome.ts). ESTIMATED: the buttress taken as 1.9 m either side of its axis. */
+function drumOpen(p: V3, n: V3): F {
+  const O = DRUM.outside;
+  const front = O.column[1] + 0.7, deep = front - O.face, half = 1.9;
+  const dx = p.x, dz = p.z.sub(DOME_ALONG - MID_A);
+  const rho = max(length(vec2(dx, dz)), 0.01);
+  const u = atan(dx, dz).div(Math.PI / 8).sub(0.5);
+  const s = abs(u.sub(floor(u.add(0.5)))).mul(Math.PI / 8).mul(rho);
+  const sA = max(s.sub(half), 0.05), sB = max(rho.mul(Math.PI / 8).sub(s).sub(half), 0.05);
+  const wall = sA.div(length(vec2(sA, deep))).add(sB.div(length(vec2(sB, deep)))).mul(0.5);
+  const depth = clamp(float(front).sub(rho).div(deep), 0, 1);
+  const o = mix(float(1), wall.add(float(1).sub(wall).mul(0.1)), depth.mul(float(1).sub(abs(n.y))));
+  const gate = smoothstep(O.face - 1.2, O.face - 0.6, rho).mul(float(1).sub(smoothstep(O.projection, O.projection + 0.6, rho)))
+    .mul(smoothstep(FLOOR_Y + O.base - 0.6, FLOOR_Y + O.base, positionWorld.y)).mul(float(1).sub(smoothstep(FLOOR_Y + O.top, FLOOR_Y + O.top + 0.6, positionWorld.y)));
+  return mix(float(1), o, gate);
+}
+
 interface Stone {
   material: MeshStandardNodeMaterial;
   colour: V3;
@@ -215,7 +340,8 @@ function travertine(): { stone: Stone; shelter: F } {
   c = c.mul(float(1).sub(joint.mul(0.28)));
   // the sky's light falls off with the shelter; and the key's shadow is looked up a little off the surface, which
   // keeps the shadow map's own grain off the upright faces
-  m.aoNode = float(1).sub(shelter.mul(0.55));
+  // (round two) and the colonnade's aisles, the drum's recesses, the streets and the feet (the value range, above)
+  m.aoNode = float(1).sub(shelter.mul(0.55)).mul(colonnadeOpen(positionWorld, n)).mul(drumOpen(positionWorld, n)).mul(standingOpen(positionWorld, n));
   m.receivedShadowPositionNode = positionWorld.add(n.mul(0.35));
   return { stone: stone(m, c), shelter };
 }
@@ -258,6 +384,8 @@ function paving(gusts: F | null): Stone {
   // the hour's gusts, drawn faintly on the stones as they cross (wind.ts): what the wind lifts, lighter
   const tone = float(1).add(worn.mul(0.025)).add(sett).sub(joint).add(gustDust().mul(0.5)).add(gusts ? gusts.mul(0.05) : float(0));
   m.roughnessNode = float(0.9).sub(smoothstep(0.1, 0.6, worn).mul(0.08));
+  // (round two) what stands round it and at its feet shuts out part of the sky (the value range, above)
+  m.aoNode = pavingOpen();
   return stone(m, color(SETTS).mul(tone));
 }
 /** The setts' albedo: DSC_7159's mid grey, a little cool. */
@@ -287,6 +415,15 @@ function plain(hex: number, roughness: number, metalness = 0): Stone {
   return stone(new MeshStandardNodeMaterial({ roughness, metalness }), color(hex).mul(mottle(6, 0.05)));
 }
 
+/** The neighbours' plaster: a plain wall, darker where its street or court is narrow, at its foot, and under its
+ *  cornice (what faces down sees only the street). */
+function plaster(hex: number): Stone {
+  const st = plain(hex, 0.92);
+  const n = normalize(normalWorld);
+  st.material.aoNode = standingOpen(positionWorld, n).mul(float(1).sub(smoothstep(-0.2, -0.7, n.y).mul(0.55)));
+  return st;
+}
+
 /** Parts that take their own variant of their material (def.ts), by the part's name. */
 export const PART_VARIANTS: Record<string, 'cotto' | 'coppi'> = { 'basilica.facade.terrace': 'cotto', 'context.roof': 'coppi' };
 
@@ -310,7 +447,7 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     gilt: plain(0xd2a23c, 0.32, 1),
     bronze: plain(0x3f4a40, 0.5, 0.7),
     // the neighbours' walls: Roman ochre by day, kept low so that at dusk they stand back from the lit church
-    plaster: plain(hour === 'evening' ? 0x6f665a : 0xc9ad84, 0.92),
+    plaster: plaster(hour === 'evening' ? 0x6f665a : 0xc9ad84),
     opening: plain(0x101216, 0.35),
     water: plain(0x5f8796, 0.12),
     strata: plain(0x5a4c40, 0.95),
