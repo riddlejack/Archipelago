@@ -444,7 +444,7 @@
    },
    "width": 208,
    "height": 279,
-   "min_m": 21.0302,
+   "min_m": 20.8834,
    "max_m": 25.1159,
    "format": "the engine's heightfield (pipeline/island_heights.py)"
   },
@@ -469,8 +469,8 @@
   "flow": {
    "file": "flow.png",
    "url": "/_islands/wyoming/creek/flow.png",
-   "bytes": 33730,
-   "sha256": "e4f82a9cbdc1f415c86fd584e1dec8f71851ad1bd58e3c38f307ad75185c66d0",
+   "bytes": 30715,
+   "sha256": "d43fa8bb3ca26daddd0b17779e4709268a89d228cc22179bb4c9f4304e56eee5",
    "width": 208,
    "height": 279,
    "channels": 3,
@@ -817,15 +817,15 @@
     "trees": true
    },
    "bytes": {
-    "all_files": 4466140,
-    "a_cut_loads": 2833736,
+    "all_files": 4463125,
+    "a_cut_loads": 2830721,
     "a_cut_loads_what": "bed, the water's two windows, flow, the trees and the six masks (not ground.bin)",
     "files": {
      "bed.bin": 1622802,
      "bed.json": 2461,
      "channel-bed.bin": 116064,
      "channel-bed.json": 2482,
-     "flow.png": 33730,
+     "flow.png": 30715,
      "grass.png": 384795,
      "gravel.png": 56014,
      "ground.bin": 1622802,
@@ -1230,6 +1230,18 @@
     "what": "what the modelled depths would carry across the wide cut's inflow edge at the valley's slope with Manning's n 0.035 (d^(5/3) S^(1/2) / n per metre of width): a sense check, not a calibration",
     "m3s": 6.999,
     "against_inflow_m3s": 0.6191
+   },
+   "first_state": {
+    "what": "surface0 carries the modelled flow, not July 2022's: the July surface drawn down uniformly over the cut bed until Manning's discharge across the wide cut's inflow edge equals its modelled inflow (the core asked, October 8); the bed is unchanged",
+    "drawdown_m": 0.159,
+    "manning_m3s": 0.6191,
+    "wet_m2": 1914.2,
+    "july_wet_m2": 3297.8,
+    "depth_m_percentiles_50_90_max_where_wet": [
+     0.058,
+     0.114,
+     0.171
+    ]
    }
   },
   "ground_under_water": {

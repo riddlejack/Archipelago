@@ -1457,6 +1457,30 @@ def water(args=None, log=print):
     d_edge = {"east": depth[q1, p0:p1 + 1], "north": depth[q0:q1 + 1, p1], "west": depth[q0, p0:p1 + 1],
               "south": depth[q0:q1 + 1, p0]}[in_edge]
     manning = float(np.sum((1 / MANNING_N) * d_edge ** (5 / 3) * math.sqrt(max(slope, 1e-6)) * CELL))
+    # The first state carries the modelled flow (the core, October 8: a state carrying July 2022's flow would drain
+    # for minutes at load and show as a flood receding). The July surface is drawn down uniformly over the cut bed,
+    # by bisection, until Manning's discharge across the wide cut's inflow edge equals its modelled inflow; the bed
+    # (the channels' shape) is unchanged, so the threads narrow and the thinnest run dry, as a low creek's do.
+    target = cuts["wide"]["inflow"]["discharge_m3s"]
+    sqrt_s = math.sqrt(max(slope, 1e-6))
+
+    def q_at(dd):
+        return float(np.sum((1 / MANNING_N) * np.maximum(d_edge - dd, 0.0) ** (5 / 3) * sqrt_s * CELL))
+
+    draw = 0.0
+    if q_at(0.0) > target:
+        lo, hi = 0.0, float(d_edge.max())
+        for _ in range(60):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if q_at(mid) > target else (lo, mid)
+        draw = 0.5 * (lo + hi)
+    depth1 = np.where(wet, np.maximum(depth - draw, 0.0), 0.0)
+    wet1 = depth1 > 0.005
+    surface = np.where(wet1, surf - draw, bed)
+    flow[..., 2] = np.round(np.clip(depth1[win] / 0.5, 0, 1) * 255).astype(np.uint8)
+    manning1 = q_at(draw)
+    log(f"water: first state drawn down {draw:.3f} m to carry {target:.3f} m3/s across the inflow edge "
+        f"(Manning {manning1:.3f}); wet {float(wet1.sum()) * CELL ** 2:.0f} m2 of the July {float(wet.sum()) * CELL ** 2:.0f}")
     stand = ["The water's depth is MODELLED: 0.1 to 0.5 m at a thread's centre from its width (0.09 sqrt(width), a "
              "braided gravel channel's hydraulic geometry), a parabola across it; nothing measured it.",
              "The threads are where NAIP saw water on 19 July 2022; Jack rode there on 11 August 2025 and the channels move "
@@ -1505,7 +1529,15 @@ def water(args=None, log=print):
                       "what": (f"what the modelled depths would carry across the wide cut's inflow edge at the valley's "
                                f"slope with Manning's n {MANNING_N} (d^(5/3) S^(1/2) / n per metre of width): a sense "
                                f"check, not a calibration"),
-                      "m3s": round(manning, 3), "against_inflow_m3s": cuts["wide"]["inflow"]["discharge_m3s"]}},
+                      "m3s": round(manning, 3), "against_inflow_m3s": cuts["wide"]["inflow"]["discharge_m3s"]},
+                  "first_state": {
+                      "what": ("surface0 carries the modelled flow, not July 2022's: the July surface drawn down "
+                               "uniformly over the cut bed until Manning's discharge across the wide cut's inflow edge "
+                               "equals its modelled inflow (the core asked, October 8); the bed is unchanged"),
+                      "drawdown_m": round(draw, 4), "manning_m3s": round(manning1, 4),
+                      "wet_m2": round(float(wet1.sum()) * CELL ** 2, 1), "july_wet_m2": round(float(wet.sum()) * CELL ** 2, 1),
+                      "depth_m_percentiles_50_90_max_where_wet": [round(float(x), 3) for x in
+                                                                  np.percentile(depth1[wet1], [50, 90, 100])] if wet1.any() else None}},
         "ground_under_water": {
             "what": ("ground.bin less the surface over the wet cells: where the lidar's ground (23 September 2022) stands "
                      "against the July water (the lidar has no return from much of the water and its ground there is "
