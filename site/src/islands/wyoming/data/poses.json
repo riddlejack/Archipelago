@@ -413,7 +413,14 @@
    ],
    "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
    "note": "Position from the phone's GPS; heading, pitch, roll and field of view from the skyline between the gate posts, the Grand Teton to past Mount Moran. Taken through a windscreen.",
-   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 0.75 px median, 2.3 px RMS, over 895 columns); the position is the phone's GPS."
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 0.75 px median, 2.3 px RMS, over 895 columns); the position is the phone's GPS.",
+   "enu": {
+    "east_m": 0.0,
+    "north_m": -0.0,
+    "ground_up_m": 0.01,
+    "eye_up_m": 1.61,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; at these distances it differs from the frame azimuth by under 0.02 degrees."
+   }
   },
   {
    "slug": "rays",
@@ -863,7 +870,14 @@
    ],
    "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
    "note": "The range's skyline fixes the line of sight and the eye across it (Teewinot and Nez Perce stand in front of the crest and slide against it). Along the line of sight it cannot tell a kilometre from none, so two more witnesses are used: the reach of the Snake under the Grand (only eyes that put the model's water on it are kept: that is the eye's height over the valley), and the next frame on the card with a skyline, which solves to the same hilltop a minute or two later. Found on the way, and not in this record: with the lens let 3 % shorter than its mark, a lower hill 800 m west-south-west on the same line of sight fits the skyline and the river as well, at a focal length 1 to 2 % under the mark; the lens's limit and the next frame both speak against it, but it is the place to look if Jack says the dot is wrong.",
-   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.09 px median, 2.13 px RMS, over 1616 columns); the position is known to a region about 365 m long by 132 m wide, its long axis toward 77 degrees, on the hilltop the next frame on the card was taken from."
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.09 px median, 2.13 px RMS, over 1616 columns); the position is known to a region about 365 m long by 132 m wide, its long axis toward 77 degrees, on the hilltop the next frame on the card was taken from.",
+   "enu": {
+    "east_m": 1450.9,
+    "north_m": -1600.4,
+    "ground_up_m": 216.74,
+    "eye_up_m": 219.14,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; at these distances it differs from the frame azimuth by under 0.02 degrees."
+   }
   },
   {
    "slug": "cover",
@@ -1145,7 +1159,14 @@
    ],
    "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
    "note": "No range in the picture: the skyline is one forested ridge 3.5 to 4 km off and Mount Leidy's cone at 10.6 km, so the eye's place moves the whole skyline, and one spot fits far better than any other within 1.5 km. The ridge carries forest the bare-earth model lacks (15 m is added below the treeline) and is well out of focus in the photograph, so the skyline fits to a few pixels, not one.",
-   "confidence": "The heading is good to a few tenths of a degree (the skyline fits to 2.57 px median, 6.64 px RMS, over 3092 columns, with a forest's height unknown); the position is known to a region about 340 m long by 128 m wide, its long axis toward 166 degrees; no other spot within 1.5 km fits nearly as well, so treat the spot as good to about a hundred metres."
+   "confidence": "The heading is good to a few tenths of a degree (the skyline fits to 2.57 px median, 6.64 px RMS, over 3092 columns, with a forest's height unknown); the position is known to a region about 340 m long by 128 m wide, its long axis toward 166 degrees; no other spot within 1.5 km fits nearly as well, so treat the spot as good to about a hundred metres.",
+   "enu": {
+    "east_m": 1580.9,
+    "north_m": -1670.4,
+    "ground_up_m": 188.59,
+    "eye_up_m": 190.99,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; at these distances it differs from the frame azimuth by under 0.02 degrees."
+   }
   },
   {
    "slug": "riders",
@@ -1616,7 +1637,14 @@
    ],
    "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
    "note": "No camera frame is cached for this one, so the crop is taken on trust (the archive file's 4773 px as sensor pixels) and its place in the frame is unknown: the optical axis is taken at the picture's centre. The skyline asks for a focal length 3 % longer than the marked 30 mm, the edge of what is allowed (let wholly free in an earlier run it chose 2.75 %); held at the mark it puts the eye 510 m nearer the range. The range is slightly out of focus (the lens was at f/1.4 on the riders).",
-   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.6 px median, 3.59 px RMS, over 2428 columns); the position is known to a region about 475 m long by 390 m wide, its long axis toward 104 degrees, long along the line of sight because the focal length (the crop) is only known to 3 %."
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.6 px median, 3.59 px RMS, over 2428 columns); the position is known to a region about 475 m long by 390 m wide, its long axis toward 104 degrees, long along the line of sight because the focal length (the crop) is only known to 3 %.",
+   "enu": {
+    "east_m": -1650.5,
+    "north_m": 0.2,
+    "ground_up_m": -27.11,
+    "eye_up_m": -24.71,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; at these distances it differs from the frame azimuth by under 0.02 degrees."
+   }
   },
   {
    "slug": "two",
@@ -3072,7 +3100,14 @@
    ],
    "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
    "note": "Full frame of the 18-300 at a marked 38 mm (a zoom's marked focal length is loose, 5 % allowed, and at 4 m focus it breathes); the range shows in gaps between near spruce, the Grand to Mount Moran, out of focus.",
-   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.43 px median, 5.8 px RMS, over 1686 columns); the position is known to a region about 2070 m long by 438 m wide, its long axis toward 86 degrees, long along the line of sight because a zoom's marked focal length is loose."
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.43 px median, 5.8 px RMS, over 1686 columns); the position is known to a region about 2070 m long by 438 m wide, its long axis toward 86 degrees, long along the line of sight because a zoom's marked focal length is loose.",
+   "enu": {
+    "east_m": -1200.1,
+    "north_m": 1600.7,
+    "ground_up_m": -29.01,
+    "eye_up_m": -27.41,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; at these distances it differs from the frame azimuth by under 0.02 degrees."
+   }
   }
  ],
  "clock": {
