@@ -95,6 +95,9 @@ function cutCamera(cut: Cut): CutCamera {
       limits: (x, z) => ({ minDistance: villageNearest(cut, x, z) }), close: CLOSE,
     };
   }
+  // capped: night one's orbit a little farther out, so the base's near corner stays in the window through a whole turn
+  // on the islands page (at 1.85 it ran off the bottom at azimuths 114 and 294; the page clears only its words)
+  if (cut.name === 'capped') return { ...wide, distance: size * 2.05 };
   if (cut.name !== 'village') return wide;
   // The village: the old town from the lake side (the camera east by south, square to the lakefront's run), the
   // wall rising behind it to the slab's cut edge. The orbit turns about the slab's centre 93 m up, the height that
