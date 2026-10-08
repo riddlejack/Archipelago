@@ -8,7 +8,8 @@ import { makeLight } from './light';
 import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
-import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, MountOptions, PickEvent } from './types';
+import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandView, MountOptions, PickEvent } from './types';
+import { float, uniform, vec4 } from 'three/tsl';
 import { mountWater, type Water, type WaterChecks } from './water';
 
 interface IslandWindow {
@@ -247,6 +248,21 @@ async function build(
     centre: def.void?.centre !== undefined ? new Color(def.void.centre) : shown(VOID_CENTRE),
     corner: def.void?.corner !== undefined ? new Color(def.void.corner) : shown(VOID_CORNER),
   };
+  // ROUND TWO (the manual): what the camera reaches, the sky's stubs, the page's band
+  const view: IslandView = { metresPerPixel: 1, distance: 1, centre: new Vector3() };
+  const viewHooks = new Set<(v: IslandView) => void>();
+  const told = { distance: NaN, centre: new Vector3() };
+  const skyHorizon = uniform(new Color(def.light?.sky?.horizon ?? 0x94a3b5).multiplyScalar(def.light?.sky?.intensity ?? 1));
+  const noAir = vec4(0, 0, 0, 1);
+  const farDepth = float(1e9);
+  /** ctx.view from the camera as placed (a device pixel at the point looked at, through the vertical field of view). */
+  const measureView = (): void => {
+    view.centre.copy(rig.centre);
+    view.distance = Math.max(1e-6, camera.position.distanceTo(view.centre));
+    const devicePx = Math.max(1, cssH * Math.min(window.devicePixelRatio || 1, 2));
+    view.metresPerPixel = (2 * view.distance * Math.tan((camera.fov * Math.PI) / 360)) / devicePx;
+  };
+  measureView();
   const borderHeight = def.borderHeight ?? null;
   const heightAt = (x: number, z: number): number => (heightfield ? heightfield.heightAt(x, z) : borderHeight ? borderHeight(x, z) : 0);
   const ctx: IslandContext = {
@@ -295,6 +311,15 @@ async function build(
     get descent() {
       return descentP;
     },
+    view,
+    onView: (fn) => {
+      viewHooks.add(fn);
+      fn(view);
+      return () => viewHooks.delete(fn);
+    },
+    sky: { at: () => skyHorizon, haze: () => noAir },
+    sceneDepth: farDepth,
+    frame: { top: 0 },
   };
 
   // ---- the ground, the cut faces, the plinth
@@ -402,7 +427,20 @@ async function build(
   let triangles = 0;
   let seaTime = 0;
 
+  /** ctx.view, and the island's onView hooks when the view has moved by 2% of the distance. */
+  const updateView = (): void => {
+    measureView();
+    if (viewHooks.size === 0) return;
+    const moved = Math.max(Math.abs(view.distance - told.distance), view.centre.distanceTo(told.centre));
+    if (!(moved < 0.02 * view.distance)) {
+      told.distance = view.distance;
+      told.centre.copy(view.centre);
+      for (const fn of viewHooks) fn(view);
+    }
+  };
+
   const draw = (dt: number): void => {
+    updateView();
     // The sea steps by the island time that has passed since the last drawn frame (none while paused, since t
     // stands still), and not at all on a still tier.
     if (water && !governor.spec.still) water.advance(t - seaTime);
@@ -824,6 +862,7 @@ async function build(
         }
       }
       frameHooks.clear();
+      viewHooks.clear();
       pickers.clear();
       frame.dispose();
       const seen = new Set<Material>();

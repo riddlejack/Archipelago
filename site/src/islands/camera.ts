@@ -270,6 +270,10 @@ export class CameraRig {
   get fittedDistance(): number {
     return this.fitted;
   }
+  /** The point the camera looks at: the orbit's centre, a free vantage's target, or a flight's (read only). */
+  get centre(): Vector3 {
+    return this.path ? this.flown.target : this.free ? this.free.target : this.target;
+  }
   get maxDistance(): number {
     return Math.exp(this.maxLog + GIVE_DIST);
   }

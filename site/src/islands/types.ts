@@ -286,6 +286,40 @@
 //   of ice over dark water under a flat top), ?mesh=full (the layered ground's mesh with two triangles at every
 //   sample, for measuring against the one it draws: longer steps over flat ground, slab.ts, groundIndex).
 
+// ROUND TWO (the contract, landed 8 October 2026 with stubs; docs/photography-run/islands/core-log.md, the plan)
+//   The names below are fixed now so the islands can build against them; each is marked by what it does today.
+//   ACCEPTED means the engine takes the field and does nothing with it yet: an island may set it now and it
+//   starts working when its piece lands, with no change on the island's side. Bearings are compass degrees.
+//   camera.limits(x, z)   ACCEPTED. The closest distance and lowest elevation that hold where the orbit's centre is.
+//   camera.close          ACCEPTED. { distance, minElevation }: lower elevations allowed when the camera is close.
+//   camera.colliders      ACCEPTED. Boxes, spheres or objects the camera never enters.
+//   camera.clearance      ACCEPTED. Metres kept above the ground under the camera.
+//   camera.horizon        ACCEPTED. { below, top }: under `below` degrees, the horizon held `top` of the window
+//                         under the page's words (`ctx.frame.top`).
+//   camera.lens(el, d)    ACCEPTED. The vertical field of view at an elevation and distance.
+//   camera.maxElevation   Works as before; its default becomes 90 (straight down) when the camera lands.
+//   detail                ACCEPTED. Finer heights rasters over rectangles, for the CDLOD ground.
+//   surface.relief(g)     ACCEPTED. Metres of relief finer than any raster, along the normal, near the camera.
+//   sky, night, air       ACCEPTED. The sky dome, its colours by bearing, the haze (call 33).
+//   exposureCheck         ACCEPTED. A sunlit patch of the cover photograph for the exposure check.
+//   water.wind, water.ripples, water.mirror, water.domain, water.openEdges
+//                         ACCEPTED. The wind sea, the ripple layer, the reflection, the solver's rectangle and its
+//                         open edges. (`water.open` stays as it is.)
+//   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
+//   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre;
+//                         onView(fn) is called on a drawn frame when any of them has moved by 2% or more of the
+//                         distance (and once at once), for switching an island's own detail.
+//   ctx.sky.at(dir)       STUB. A TSL vec3, scene-linear: today the drawn sky's horizon colour whatever `dir` is.
+//   ctx.sky.haze(pos)     STUB. A TSL vec4 for a world position: rgb the light the air adds, a the share of the
+//                         surface that comes through (shade = colour * a + rgb). Today vec4(0, 0, 0, 1): no air.
+//   ctx.sceneDepth        STUB. A TSL float, metres from the camera to the opaque scene at the pixel. Today a far
+//                         number (1e9), so a soft edge built on it shows no softening until it lands.
+//   ctx.frame.top         WORKS on lab pages (0). The page's words band, CSS px; the page sets it when it lands.
+//   tsl-helpers.ts        WORKS. filteredStep(edge, x) and filteredPulse(a, b, x): a step and a band whose edge
+//                         spreads over the pixel's footprint (fwidth), so a pattern fades to its mean instead of
+//                         flickering when it is finer than a pixel. Build them outside any If() (section above,
+//                         the black-pixel hazard), as fwidth must be.
+//
 import type {
   Color,
   ColorRepresentation,
@@ -426,6 +460,9 @@ export interface GroundSpec {
   direct?: (g: GroundInputs) => TslNode;
   /** How dark the cut faces' rock is at the slab's base, as a multiplier. Default 0.5. */
   depthShade?: number;
+  /** ROUND TWO (accepted): metres of relief finer than any raster, added along the normal near the camera and faded
+   *  by the pixel's footprint (sand ripples, rock bedding, drifted snow). */
+  relief?: (g: GroundInputs) => TslNode;
 }
 
 /** The engine's ground material, built from a GroundSpec (ground.ts). */
@@ -460,6 +497,17 @@ export interface WaterSpec {
   /** The pointer on the water (the manual, WATER): a click drops a stone, a pointer passing over leaves a wake.
    *  Left out: both, at their defaults. false, or either one false: off (an island whose click is its own toy). */
   pointer?: WaterPointer | false;
+  /** ROUND TWO (accepted): the record's wind at the island's minute (m/s, the compass bearing it blows from, fetch in
+   *  metres): the wind sea's spectrum. */
+  wind?: { speed: number; from: number; fetch?: number };
+  /** ROUND TWO (accepted): the dispersive ripple layer for the pointer, stones and toys. Default on. */
+  ripples?: boolean | { damping?: number };
+  /** ROUND TWO (accepted): a true reflection on still water. */
+  mirror?: boolean;
+  /** ROUND TWO (accepted): the solver's rectangle of the slab, world metres x0, z0, x1, z1 (default the whole slab). */
+  domain?: [number, number, number, number];
+  /** ROUND TWO (accepted): the domain's open edges (default: `open`). */
+  openEdges?: ('+x' | '-x' | '+z' | '-z')[];
 }
 
 /** The sea's two answers to the pointer. Lengths in metres; the defaults are for a slab `W` metres wide. */
@@ -644,6 +692,19 @@ export interface IslandDef {
     /** Used as given. Defaults come from the slab's size. */
     near?: number;
     far?: number;
+    /** ROUND TWO (accepted): the closest distance and lowest elevation that hold where the orbit's centre is (world x, z). */
+    limits?: (x: number, z: number) => { minDistance?: number; minElevation?: number };
+    /** ROUND TWO (accepted): within `distance` metres of the centre, elevation may go down to `minElevation`. */
+    close?: { distance: number; minElevation: number };
+    /** ROUND TWO (accepted): what the camera never enters. */
+    colliders?: CameraCollider[];
+    /** ROUND TWO (accepted): metres kept between the camera and the ground under it. */
+    clearance?: number;
+    /** ROUND TWO (accepted): below `below` degrees of elevation the horizon is held `top` (a share of the window's
+     *  height) under the page's words. */
+    horizon?: { below: number; top: number };
+    /** ROUND TWO (accepted): the vertical field of view, degrees, at an elevation (degrees) and distance (metres). */
+    lens?: (elevation: number, distance: number) => number;
   };
   /** Default 'auto': reversed-z where the backend has it. All islands on a page should agree (one renderer). */
   depth?: DepthScheme;
@@ -673,6 +734,60 @@ export interface IslandDef {
   build?: (ctx: IslandContext) => void | Promise<void>;
   /** The door: where he stood for the cover photograph, and the cover that closes over the arrival (the manual, DESCENT). */
   descent?: IslandDescent;
+  /** ROUND TWO (accepted): finer heights rasters over rectangles of the slab, loaded as the camera comes near. */
+  detail?: DetailWindow[];
+  /** ROUND TWO (accepted): the sky dome (call 33), or 'night' for an island that draws its own sky (Abisko). */
+  sky?: IslandSky | 'night';
+  /** ROUND TWO (accepted): with `sky: 'night'`, the dome's and the haze's two colours as shown. */
+  night?: { zenith: ColorRepresentation; horizon: ColorRepresentation };
+  /** ROUND TWO (accepted): the air between the camera and the ground. */
+  air?: IslandAir;
+  /** ROUND TWO (accepted): for the exposure check, a rectangle of the cover photograph (photo pixels: x, y, w, h)
+   *  showing sunlit ground; the check renders from the descent's vantage and compares. `photo` is its id. */
+  exposureCheck?: { photo: string; patch: [number, number, number, number] };
+}
+
+/** ROUND TWO: a volume the camera never enters (world metres). */
+export type CameraCollider =
+  | { box: [number, number, number, number, number, number] }
+  | { sphere: [number, number, number, number] }
+  | { object: Object3D };
+
+/** ROUND TWO: a finer heights raster over a rectangle (world metres x0, z0, x1, z1), in the engine's format and datum,
+ *  loaded when the camera comes within `near` metres. */
+export interface DetailWindow {
+  name: string;
+  rect: [number, number, number, number];
+  bin: string;
+  meta: HeightsMeta;
+  near: number;
+}
+
+/** ROUND TWO: the sky. Hues by direction from pipeline/island_sky.py (`map`, a small equirectangular sRGB image with
+ *  north at its centre), or a colour band per compass bearing (`stops`), over a physical sky for the sun's hour. */
+export interface IslandSky {
+  map?: string;
+  stops?: { bearing: number; zenith: ColorRepresentation; horizon: ColorRepresentation; below: ColorRepresentation; nadir: ColorRepresentation }[];
+  /** Jack's choice: 'true' (default) or 'lowered' (the photograph's whole gradient behind the island). */
+  horizon?: 'true' | 'lowered';
+  /** How much of the physical sky's brightness round the sun shows through the hues, 0 to 1. Default 0.6. */
+  sunGlow?: number;
+}
+
+/** ROUND TWO: the air. `visibility` in metres (the meteorological range); `mist` a low layer: its top (world y),
+ *  density per metre and colour. */
+export interface IslandAir {
+  visibility: number;
+  mist?: { top: number; density: number; colour?: ColorRepresentation };
+}
+
+/** ROUND TWO: what the camera reaches (ctx.view). */
+export interface IslandView {
+  /** World metres a device pixel covers at the orbit's centre (or the point looked at, off the orbit). */
+  metresPerPixel: number;
+  /** The camera's distance from that point, metres. */
+  distance: number;
+  centre: Vector3;
 }
 
 export interface IslandDescent {
@@ -692,7 +807,8 @@ export interface IslandDescent {
    *  the room opens under it. Left out: no layer, and the room opens as it always does. */
   colour?: string;
   /** Called on every frame of a descent with progress 0 to 1, and once at mount with 0 (build the cover there). */
-  cover?: (progress: number, ctx: IslandContext) => void;
+  cover?: (progress: number, ctx: IslandContext) => void;  /** ROUND TWO (accepted): a flight through a model: the camera at progress p (0 to 1), in place of the engine's path. */
+  path?: (p: number, ctx: IslandContext) => { position: [number, number, number]; target: [number, number, number]; fov?: number; roll?: number };
 }
 
 export interface IslandContext {
@@ -745,6 +861,17 @@ export interface IslandContext {
   exposure: number;
   /** How far the descent has come, 0 to 1 on the clock: 0 outside one, 1 while it is held at its end. */
   readonly descent: number;
+  /** ROUND TWO (works): what the camera reaches, updated on every drawn frame. */
+  readonly view: IslandView;
+  /** ROUND TWO (works): called on a drawn frame when the view has moved by 2% of the distance or more, and once at once. */
+  onView: (fn: (v: IslandView) => void) => () => void;
+  /** ROUND TWO (stubs): the sky's colour in a world direction (vec3, scene-linear), and the air at a world position
+   *  (vec4: rgb added, a transmitted; shade = colour * a + rgb). See the manual, ROUND TWO. */
+  sky: { at: (direction: TslNode) => TslNode; haze: (position: TslNode) => TslNode };
+  /** ROUND TWO (stub): metres from the camera to the opaque scene at the pixel, for transparent materials. */
+  sceneDepth: TslNode;
+  /** ROUND TWO: the band the page's words take along the top, CSS px (0 on a lab page). */
+  frame: { top: number };
 }
 
 export interface PickEvent {

@@ -4,6 +4,7 @@ export { makeGround } from './ground';
 export { releaseRenderer } from './renderer';
 export { sunPosition, bearingToWorld } from './sun';
 export { ORBIT_PRESETS } from './camera';
+export { filteredStep, filteredPulse } from './tsl-helpers';
 export type { CameraRig } from './camera';
 export type { IslandGovernor, TierSpec } from './governor';
 export type { Heightfield } from './heightfield';
