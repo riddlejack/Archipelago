@@ -238,7 +238,7 @@ interface Seg { ax: number; az: number; bx: number; bz: number; wa: number; wb: 
 /**
  * The lake's cracks as planes through the ice, for ice.ts to draw in depth: the segments, an index of them by
  * cell, and a distance field of their traces for the far view (where a pixel is wider than a crack's detail).
- * Each crack is a plane with its own lean (its dip, 70 to 90 degrees) and its own depth: the main ones mostly
+ * Each crack is a plane with its own lean (its dip, 56 to 86 degrees) and its own depth: the main ones mostly
  * go through the ice, the lesser ones stop partway, and every crack shallows toward a free end.
  */
 export interface CrackNet {
@@ -258,6 +258,10 @@ export interface CrackNet {
   /** cells that held more than K (their shallowest left out) */
   overflow: number;
   field: Cracks;
+  /** where main cracks meet and the stars' points, where the ice is crushed: 4 floats each (x, z, radius m, size
+   *  0..1); listed in the index after the segments, as ids count + j, ahead of any segment in their cells */
+  centres: Float32Array;
+  nCentres: number;
 }
 /** floats a segment, and the ice's thickness (metres) */
 export const SEG = 8;
@@ -282,9 +286,13 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
   const runs: { cls: number; parent: number; fam: number; dir: number; first: number; end: number }[] = [];
   const STEP = 0.4;
 
+  /** the run the last hit() met (-1 none), and the junctions: [x, z, the run that ended or left, the run it met] */
+  let hitRun = -1;
+  const junctions: number[][] = [];
   const hit = (ax: number, az: number, bx: number, bz: number, skipFrom: number): number => {
     // the nearest crossing of a to b with a crack laid before skipFrom, as a fraction of a to b; 2 if none
     let best = 2;
+    hitRun = -1;
     const rx = bx - ax;
     const rz = bz - az;
     for (let k = 0; k < skipFrom; k++) {
@@ -297,7 +305,10 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
       const qz = s.az - az;
       const t = (qx * sz - qz * sx) / den;
       const u = (qx * rz - qz * rx) / den;
-      if (t > 1e-4 && t <= 1 && u >= 0 && u <= 1 && t < best) best = t;
+      if (t > 1e-4 && t <= 1 && u >= 0 && u <= 1 && t < best) {
+        best = t;
+        hitRun = s.c;
+      }
     }
     return best;
   };
@@ -322,6 +333,7 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
       const fb = Math.min(1, (maxLen - len - STEP) / 1.6);
       if (t <= 1) {
         segs.push({ ax: x, az: z, bx: x + (nx - x) * t, bz: z + (nz - z) * t, wa: w * Math.max(0.15, fa), wb: w * Math.max(0.15, fa), c });
+        junctions.push([x + (nx - x) * t, z + (nz - z) * t, c, hitRun]);
         break;
       }
       segs.push({ ax: x, az: z, bx: nx, bz: nz, wa: w * Math.max(0.12, fa), wb: w * Math.max(0.12, fb), c });
@@ -357,6 +369,7 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
       const own = segs.length;
       // start a hair off the parent so the first step does not cross it
       grow(x + Math.cos(ang) * 0.02, z + Math.sin(ang) * 0.02, ang, l0 + rand() * (l1 - l0), w0 + rand() * (w1 - w0), wander, own, cls, s.c);
+      junctions.push([x, z, runs.length - 1, s.c]);
     }
   };
   branch(60, 0.42, 0.7, 4, 22, 0.11, 1);
@@ -368,6 +381,7 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
     const rays = 5 + Math.floor(rand() * 4);
     const a0 = rand() * Math.PI * 2;
     const own = segs.length;
+    junctions.push([x, z, -1, -1]);
     for (let r = 0; r < rays; r++) {
       grow(x, z, a0 + ((r + (rand() - 0.5) * 0.6) / rays) * Math.PI * 2, 0.9 + rand() * 3.2, 0.55 + rand() * 0.4, 0.09, own, 3, -1);
     }
@@ -391,7 +405,8 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
   for (let c = 0; c < runs.length; c++) {
     const r = runs[c];
     if (r.fam !== c) continue;
-    const lean = Math.tan(((pp() * 20) * Math.PI) / 180) * (pp() < 0.5 ? -1 : 1);
+    // (his sheets are broad from above: the main cracks lean 4 to 34 degrees off the vertical)
+    const lean = Math.tan(((4 + pp() * 30) * Math.PI) / 180) * (pp() < 0.5 ? -1 : 1);
     const u = pp();
     const v = pp();
     const d = r.cls === 0 ? (u < 0.6 ? ICE_M : 0.45 + 0.3 * v)
@@ -474,41 +489,7 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
       const wander = fam.d >= ICE_M ? 1 : 0.85 + 0.15 * Math.sin(s * 1.7 + ph) * Math.sin(s * 0.63 + ph * 2.1);
       depth.push(Math.min(ICE_M, fam.d * wander * (0.15 + 0.85 * taper)));
     }
-    // the kept vertices, and each one's mitre: the way its plane's foot moves for a metre down, shared by the two
-    // segments that meet there (so their sheets meet at every depth); a free end is marked
-    const vi: number[] = [];
-    for (let i = 0; i < xs.length; i++) if (keep[i] && (vi.length === 0 || Math.hypot(xs[i] - xs[vi[vi.length - 1]], zs[i] - zs[vi[vi.length - 1]]) > 1e-4)) vi.push(i);
-    if (vi.length < 2) continue;
-    const nx: number[] = [];
-    const nz: number[] = [];
-    for (let q = 0; q + 1 < vi.length; q++) {
-      const ex = xs[vi[q + 1]] - xs[vi[q]];
-      const ez = zs[vi[q + 1]] - zs[vi[q]];
-      const el = Math.hypot(ex, ez);
-      nx.push(-ez / el);
-      nz.push(ex / el);
-    }
-    const mitre = (q: number, seg: number): number => {
-      // the mitre at vertex q, along segment seg's direction; FREE at either end of the line
-      if (q === 0 || q === vi.length - 1) return FREE;
-      const ax = nx[q - 1], az = nz[q - 1], bx = nx[q], bz = nz[q];
-      const den = 1 + ax * bx + az * bz;
-      if (den < 0.2) return FREE; // (a kink near a fold: let the two sheets end)
-      const mx = (ax + bx) / den;
-      const mz = (az + bz) / den;
-      // the segment's direction is its normal turned back: (nz, -nx)
-      return Math.max(-1.9, Math.min(1.9, mx * nz[seg] - mz * nx[seg]));
-    };
-    const lean = fam.k;
-    for (let q = 0; q + 1 < vi.length; q++) {
-      const i0 = vi[q];
-      const i1 = vi[q + 1];
-      out.push(
-        xs[i0], zs[i0], xs[i1], zs[i1], lean,
-        packDepth(depth[i0], mitre(q, q)), packDepth(depth[i1], mitre(q + 1, q)),
-        Math.round(Math.min(1, ws[i0]) * 1023) + Math.round(Math.min(1, ws[i1]) * 1023) * 1024,
-      );
-    }
+    laySheets(xs, zs, keep, depth, ws, fam.k, out);
   }
   const seg = Float32Array.from(out);
   const count = seg.length / SEG;
@@ -558,6 +539,31 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
       }
     }
   }
+  // ---- the crushed centres: every star's point, and some of the places where main cracks meet (where a long
+  // crack ends on another, more often; where a crack between them leaves or ends on one, less). Their own
+  // numbers, so the layout's draws are untouched. ----
+  const cp = rng(seed + 404);
+  const cen: number[] = [];
+  for (const [x, z, c, o] of junctions) {
+    if (Math.abs(x) > size / 2 - 0.3 || Math.abs(z) > size / 2 - 0.3) continue;
+    const roll = cp();
+    const big = cp();
+    if (c < 0) {
+      // a star's point
+      cen.push(x, z, 0.055 + 0.04 * big, 1);
+      continue;
+    }
+    if (!kept[c] || o < 0 || !kept[o]) continue;
+    const a = runs[c].cls;
+    const b = runs[o].cls;
+    if (a > 1 || b > 1) continue;
+    const chance = a === 0 && b === 0 ? 0.75 : 0.3;
+    if (roll > chance) continue;
+    cen.push(x, z, (a === 0 && b === 0 ? 0.045 : 0.03) + 0.04 * big * big, a === 0 && b === 0 ? 0.8 : 0.55);
+  }
+  const centres = Float32Array.from(cen);
+  const nCentres = centres.length / 4;
+
   const ids = new Float32Array(G * G * K).fill(-1);
   let overflow = 0;
   for (let c = 0; c < G * G; c++) {
@@ -566,10 +572,133 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
       overflow++;
       l.sort((p, q) => Math.max(depthOf(seg[q * SEG + 5]), depthOf(seg[q * SEG + 6])) - Math.max(depthOf(seg[p * SEG + 5]), depthOf(seg[p * SEG + 6])));
     }
+  }
+  // (a centre goes ahead of the segments in every cell within its reach: its lobes and the blobs round it)
+  for (let j = 0; j < nCentres; j++) {
+    const x = centres[j * 4];
+    const z = centres[j * 4 + 1];
+    const reach = centres[j * 4 + 2] * 2.6 + margin;
+    for (let jj = Math.max(0, Math.floor((z - reach + size / 2) / cell)); jj <= Math.min(G - 1, Math.floor((z + reach + size / 2) / cell)); jj++) {
+      for (let ii = Math.max(0, Math.floor((x - reach + size / 2) / cell)); ii <= Math.min(G - 1, Math.floor((x + reach + size / 2) / cell)); ii++) {
+        lists[jj * G + ii].unshift(count + j);
+      }
+    }
+  }
+  for (let c = 0; c < G * G; c++) {
+    const l = lists[c];
     for (let k = 0; k < Math.min(K, l.length); k++) ids[c * K + k] = l[k];
   }
 
-  return { seg, count, ids, G, cell, K, margin, overflow, field: distanceField(seg, count, size, n) };
+  return { seg, count, ids, G, cell, K, margin, overflow, field: distanceField(seg, count, size, n), centres, nCentres };
+}
+
+/**
+ * The warp that makes the cracks jagged: a tile of two fractal fields (R and G, the warp's two components, 0.5
+ * none), n x n, wrapping, with its mip chain (each level the box mean of the one above), for ice.ts to sample at
+ * two scales. Seven octaves, each half the wavelength of the last and 0.6 of its amplitude (rough at every
+ * scale, as a fracture is), from half the tile to four texels. B and A: a third and fourth, for the crushed snow's
+ * lobes. Normalised so the fields' largest excursion is the full byte.
+ */
+export function jagTile(n = 256, seed = 613): { n: number; levels: Uint8Array[] } {
+  const f = new Float32Array(n * n * 4);
+  for (let ch = 0; ch < 4; ch++) {
+    for (let o = 1; o <= 7; o++) {
+      const per = 2 ** o;
+      const amp = 0.6 ** (o - 1);
+      const s = seed + ch * 31 + o * 7;
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) f[(j * n + i) * 4 + ch] += noise((i / n) * per, (j / n) * per, s, per, per) * amp;
+      }
+    }
+  }
+  const big = [0, 0, 0, 0];
+  for (let k = 0; k < n * n * 4; k++) big[k & 3] = Math.max(big[k & 3], Math.abs(f[k]));
+  const top = new Uint8Array(n * n * 4);
+  for (let k = 0; k < n * n * 4; k++) top[k] = Math.round(127.5 + (127.5 * f[k]) / big[k & 3]);
+  const levels = [top];
+  for (let m = n; m > 1; m >>= 1) {
+    const src = levels[levels.length - 1];
+    const h = m >> 1;
+    const dst = new Uint8Array(h * h * 4);
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < h; i++) {
+        for (let c = 0; c < 4; c++) {
+          const a = ((2 * j) * m + 2 * i) * 4 + c;
+          dst[(j * h + i) * 4 + c] = Math.round((src[a] + src[a + 4] + src[a + m * 4] + src[a + m * 4 + 4]) / 4);
+        }
+      }
+    }
+    levels.push(dst);
+  }
+  return { n, levels };
+}
+
+/**
+ * A crack's polyline as plane segments (SEG floats each, the CrackNet layout) pushed onto out: the kept vertices
+ * (keep[i] 1), each one's mitre (the way its plane's foot moves for a metre down, shared by the two segments that
+ * meet there, so their sheets meet at every depth; FREE at the line's ends and at a fold), its depth and weight.
+ * Returns how many segments it laid. crack.ts lays a click's cracks with it too.
+ */
+export function laySheets(xs: ArrayLike<number>, zs: ArrayLike<number>, keep: ArrayLike<number>, depth: ArrayLike<number>, ws: ArrayLike<number>, lean: number, out: number[], ends?: number[]): number {
+  const vi: number[] = [];
+  for (let i = 0; i < xs.length; i++) if (keep[i] && (vi.length === 0 || Math.hypot(xs[i] - xs[vi[vi.length - 1]], zs[i] - zs[vi[vi.length - 1]]) > 1e-4)) vi.push(i);
+  if (vi.length < 2) return 0;
+  const nx: number[] = [];
+  const nz: number[] = [];
+  for (let q = 0; q + 1 < vi.length; q++) {
+    const ex = xs[vi[q + 1]] - xs[vi[q]];
+    const ez = zs[vi[q + 1]] - zs[vi[q]];
+    const el = Math.hypot(ex, ez);
+    nx.push(-ez / el);
+    nz.push(ex / el);
+  }
+  const mitre = (q: number, seg: number): number => {
+    // the mitre at vertex q, along segment seg's direction; FREE at either end of the line
+    if (q === 0 || q === vi.length - 1) return FREE;
+    const ax = nx[q - 1], az = nz[q - 1], bx = nx[q], bz = nz[q];
+    const den = 1 + ax * bx + az * bz;
+    if (den < 0.2) return FREE; // (a kink near a fold: let the two sheets end)
+    const mx = (ax + bx) / den;
+    const mz = (az + bz) / den;
+    // the segment's direction is its normal turned back: (nz, -nx)
+    return Math.max(-1.9, Math.min(1.9, mx * nz[seg] - mz * nx[seg]));
+  };
+  for (let q = 0; q + 1 < vi.length; q++) {
+    const i0 = vi[q];
+    const i1 = vi[q + 1];
+    out.push(
+      xs[i0], zs[i0], xs[i1], zs[i1], lean,
+      packDepth(depth[i0], mitre(q, q)), packDepth(depth[i1], mitre(q + 1, q)),
+      Math.round(Math.min(1, ws[i0]) * 1023) + Math.round(Math.min(1, ws[i1]) * 1023) * 1024,
+    );
+    ends?.push(i0, i1);
+  }
+  return vi.length - 1;
+}
+
+/** Douglas-Peucker over a polyline: marks in keep (1) the points that hold it to tol, its pieces at most maxL long. */
+export function simplify(xs: ArrayLike<number>, zs: ArrayLike<number>, tol: number, maxL: number): Uint8Array {
+  const keep = new Uint8Array(xs.length);
+  keep[0] = keep[xs.length - 1] = 1;
+  const dp = (i0: number, i1: number): void => {
+    if (i1 - i0 < 2) return;
+    const ex = xs[i1] - xs[i0];
+    const ez = zs[i1] - zs[i0];
+    const el = Math.hypot(ex, ez) || 1e-9;
+    let worst = -1;
+    let at = -1;
+    for (let i = i0 + 1; i < i1; i++) {
+      const d = Math.abs((xs[i] - xs[i0]) * ez - (zs[i] - zs[i0]) * ex) / el;
+      if (d > worst) { worst = d; at = i; }
+    }
+    if (worst > tol || el > maxL) {
+      keep[at] = 1;
+      dp(i0, at);
+      dp(at, i1);
+    }
+  };
+  dp(0, xs.length - 1);
+  return keep;
 }
 
 /** The traces' distance field (the far view's): RG the vector to the nearest trace, B the distance, A its weight. */

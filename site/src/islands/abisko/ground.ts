@@ -771,10 +771,9 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     const aboveLake = smoothstep(aa.negate(), aa, y);
     const lake = sec.lake;
     let colour = mix(mix(lake, snow, aboveLake), ground, isGround);
-    // the bright lines: where the snow's top meets the face, and the ice's top
+    // the bright line where the land's snow meets the face (the lake has none: its snow-ice is the section's own, ice.ts)
     const snowRim = float(1).sub(smoothstep(0.02, 0.05, down)).mul(float(1).sub(isGround));
-    const iceRim = float(1).sub(smoothstep(0.012, 0.03, abs(y.add(0.012)))).mul(float(1).sub(landK)).mul(float(1).sub(isGround));
-    colour = mix(colour, v3(SEC.rim), max(snowRim, iceRim.mul(0.8)));
+    colour = mix(colour, v3(SEC.rim), snowRim.mul(landK));
     // the bed's cobbles, wet, some standing a little proud of it into the water
     colour = mix(colour, mix(cob.colour, matrix, 0.14).mul(vec3(0.74, 0.78, 0.84)), cob.inside.mul(wet));
     return { colour: colour.toVar(), normal: nf };

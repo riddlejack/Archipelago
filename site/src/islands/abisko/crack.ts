@@ -24,6 +24,8 @@
 import * as THREE from 'three/webgpu';
 import type { Env } from './env';
 import { iceCracks } from './ground';
+import { CLICK_K, CLICK_MAX, CLICK_SEG, CLICK_SLOTS, iceClick } from './ice';
+import { ICE_M, SEG, depthOf, laySheets, simplify } from './ground-tex';
 import type { Terrain } from './terrain';
 
 export interface Crack {
@@ -218,7 +220,15 @@ interface Fracture {
   wedges: number[];
   chips: number[];
   blob: number[];
+  /** its cracks as planes going down through the ice (ice.ts iceClick): CLICK_SEG floats each, its slot there,
+   *  and the clock at the hit */
+  planes: Float32Array;
+  slot: number;
+  hitClock: number;
 }
+
+/** how long after its tip has passed a crack is still going down (ice.ts CLICK_GROW_S) */
+const SINK_S = 0.9;
 
 export function createCrack(terrain: Terrain, env: Env): Crack {
   const size = terrain.size;
@@ -509,6 +519,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       aFine: 1, aSec: 1, aMain: 1, aClear: 1,
       wx: (env.uWind.value as THREE.Vector2).x, wz: (env.uWind.value as THREE.Vector2).y,
       patch: [], patchDrawn: 0, wedges: [], chips: [], blob: [],
+      planes: new Float32Array(0), slot: 0, hitClock: 0,
     };
     // beside an old fracture the ice is already relieved: fewer primaries, shorter
     const relieved = nearest(x, z, 2.5, null);
@@ -1083,12 +1094,14 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     f.heal = 0;
     f.healFor = seconds;
     f.healDrawn = -1;
+    iceClick.slot(f.slot, f.hitClock, clock, seconds);
     dropSegs(f);
   }
   function remove(f: Fracture): void {
     const i = fractures.indexOf(f);
     if (i >= 0) fractures.splice(i, 1);
     dropSegs(f);
+    relay();
     redraw(f.bx, f.by, f.bx + f.bw, f.by + f.bh);
     f.main.width = f.main.height = 0;
     f.clear.width = f.clear.height = 0;
@@ -1128,14 +1141,23 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     }
     const f = fracture(x, z);
     dress(f);
+    const used = new Set(fractures.map((o) => o.slot));
+    f.slot = 0;
+    while (used.has(f.slot) && f.slot < CLICK_SLOTS - 1) f.slot++;
     fractures.push(f);
+    planes(f);
+    f.hitClock = clock;
+    iceClick.slot(f.slot, clock, 1e9, 1);
     if (env.tier >= 4) {
-      // a still: the finished fracture at once
+      // a still: the finished fracture at once, gone down to its depths
       f.age = f.growEnd;
+      f.hitClock = clock - f.growEnd - SINK_S * 2;
+      iceClick.slot(f.slot, f.hitClock, 1e9, 1);
       grow(f, true);
       f.grown = true;
-      flush();
     }
+    relay();
+    flush();
     return true;
   }
 
@@ -1163,6 +1185,116 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     changed = false;
   }
 
+  // ---- the cracks in depth: each line as planes, laid once at the hit; the ice grows them down by the clock ----
+  /** seconds, counted as the fractures' ages are (ice.ts reads it as iceClick.clock) */
+  let clock = 0;
+  /** when a crack's tip passed s metres along it, seconds after the hit (the inverse of reach) */
+  const bornAt = (c: Line, s: number): number => {
+    const q = (s * c.k) / Math.max(c.budget, 1e-6);
+    return q >= 0.999 ? c.f.growEnd : Math.min(c.f.growEnd, c.start - c.tau * Math.log(1 - q));
+  };
+  function planes(f: Fracture): void {
+    const r = rng(f.seed ^ 0x51ab);
+    const lay: number[] = [];
+    const ends: number[] = [];
+    const more: number[] = [];
+    // the crushed ice at the point (ice.ts draws it as the network's centres): x, z, radius, size; rank 3
+    lay.push(f.x, f.z, 0.06 + 0.035 * r(), 1, 0, 0, 0, 0);
+    more.push(0, 0, f.slot, 3);
+    for (const c of f.lines) {
+      const n = c.x.length;
+      if (n < 2 || c.len < 0.03) continue;
+      const keep = simplify(c.x, c.z, 0.003, 0.4);
+      // its lean, as the network's (4 to 34 degrees off the vertical, either way); a primary mostly through the ice
+      const lean = Math.tan(((4 + r() * 30) * Math.PI) / 180) * (r() < 0.5 ? -1 : 1);
+      const d0 = c.rank === 0 ? (r() < 0.55 ? ICE_M : 0.45 + 0.3 * r()) : c.rank === 1 ? 0.18 + 0.3 * r() : 0.03 + 0.1 * r();
+      const w0 = c.rank === 0 ? 0.92 : c.rank === 1 ? 0.55 : 0.22;
+      const depth = new Float32Array(n);
+      const ws = new Float32Array(n);
+      const born = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        // a crack that ran out shallows toward its tip; one that stopped on another goes down to its end
+        const taper = c.state === 1 ? Math.min(1, (c.len - c.s[i]) / 0.8) : 1;
+        depth[i] = Math.min(ICE_M, d0 * (0.15 + 0.85 * taper));
+        ws[i] = w0 * Math.max(0.3, taper);
+        born[i] = bornAt(c, c.s[i]);
+      }
+      ends.length = 0;
+      const m = laySheets(c.x, c.z, keep, depth, ws, lean, lay, ends);
+      for (let j = 0; j < m; j++) more.push(born[ends[j * 2]], born[ends[j * 2 + 1]], f.slot, c.rank);
+    }
+    const count = lay.length / SEG;
+    f.planes = new Float32Array(count * CLICK_SEG);
+    for (let i = 0; i < count; i++) {
+      f.planes.set(lay.slice(i * SEG, i * SEG + SEG), i * CLICK_SEG);
+      f.planes.set(more.slice(i * 4, i * 4 + 4), i * CLICK_SEG + SEG);
+    }
+  }
+  let idsBuf: Float32Array | null = null;
+  /** every live fracture's planes into the ice's texture and index (on a hit, and when one is removed) */
+  function relay(): void {
+    const { G, cell, size: sz } = iceClick.grid(terrain);
+    const all = new Float32Array(CLICK_MAX * CLICK_SEG);
+    let count = 0;
+    for (const f of fractures) {
+      // (a fracture's slot may have changed since its planes were laid)
+      const n = Math.min(f.planes.length / CLICK_SEG, CLICK_MAX - count);
+      for (let i = 0; i < n; i++) {
+        all.set(f.planes.subarray(i * CLICK_SEG, i * CLICK_SEG + CLICK_SEG), (count + i) * CLICK_SEG);
+        all[(count + i) * CLICK_SEG + SEG + 2] = f.slot;
+      }
+      count += n;
+    }
+    idsBuf ??= new Float32Array(G * G * CLICK_K);
+    idsBuf.fill(-1);
+    const lists = new Map<number, number[]>();
+    const margin = 0.25;
+    for (let i = 0; i < count; i++) {
+      const o = i * CLICK_SEG;
+      if (all[o + SEG + 3] > 2.5) {
+        // a crushed point: every cell within its reach
+        const reach = all[o + 2] * 2.6 + margin;
+        for (let j = Math.max(0, Math.floor((all[o + 1] - reach + sz / 2) / cell)); j <= Math.min(G - 1, Math.floor((all[o + 1] + reach + sz / 2) / cell)); j++) {
+          for (let ii = Math.max(0, Math.floor((all[o] - reach + sz / 2) / cell)); ii <= Math.min(G - 1, Math.floor((all[o] + reach + sz / 2) / cell)); ii++) {
+            const key = j * G + ii;
+            const l = lists.get(key);
+            if (l) l.unshift(i);
+            else lists.set(key, [i]);
+          }
+        }
+        continue;
+      }
+      const ax = all[o], az = all[o + 1], bx = all[o + 2], bz = all[o + 3], k = all[o + 4];
+      const da = depthOf(all[o + 5]);
+      const db = depthOf(all[o + 6]);
+      const el = Math.hypot(bx - ax, bz - az) || 1e-9;
+      const nx = -(bz - az) / el;
+      const nz = (bx - ax) / el;
+      const px = [ax, bx, bx + nx * k * db, ax + nx * k * da];
+      const pz = [az, bz, bz + nz * k * db, az + nz * k * da];
+      const i0 = Math.max(0, Math.floor((Math.min(...px) - margin + sz / 2) / cell));
+      const i1 = Math.min(G - 1, Math.floor((Math.max(...px) + margin + sz / 2) / cell));
+      const j0 = Math.max(0, Math.floor((Math.min(...pz) - margin + sz / 2) / cell));
+      const j1 = Math.min(G - 1, Math.floor((Math.max(...pz) + margin + sz / 2) / cell));
+      for (let j = j0; j <= j1; j++) {
+        for (let ii = i0; ii <= i1; ii++) {
+          const key = j * G + ii;
+          const l = lists.get(key);
+          if (l) l.push(i);
+          else lists.set(key, [i]);
+        }
+      }
+    }
+    for (const [key, l] of lists) {
+      // (a crowded cell keeps its deepest)
+      const key2 = (i: number): number => (all[i * CLICK_SEG + SEG + 3] > 2.5 ? 10 : Math.max(depthOf(all[i * CLICK_SEG + 5]), depthOf(all[i * CLICK_SEG + 6])));
+      if (l.length > CLICK_K) l.sort((p, q) => key2(q) - key2(p));
+      for (let k = 0; k < Math.min(CLICK_K, l.length); k++) idsBuf[key * CLICK_K + k] = l[k];
+    }
+    iceClick.set(terrain, all, count, idsBuf);
+    changed = true;
+  }
+
   /** seconds since the canvas was last drawn to while a fracture grows */
   let owed = 0;
   function tick(dt: number): void {
@@ -1171,6 +1303,8 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       return;
     }
     dt = clamp(dt, 0, 0.1);
+    clock += dt;
+    iceClick.clock = clock;
     // a growing fracture is drawn, and the canvas uploaded, at most DRAW_HZ times a second: every frame at
     // 60 Hz, every other at 120
     owed += dt;
@@ -1231,7 +1365,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       stand = null;
     },
     get active(): boolean {
-      for (const f of fractures) if (f.heal >= 0 || !f.grown) return true;
+      for (const f of fractures) if (f.heal >= 0 || !f.grown || f.age < f.growEnd + SINK_S) return true;
       return false;
     },
   };

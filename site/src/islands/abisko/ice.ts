@@ -18,11 +18,11 @@
 // its light, which ground-light.ts TopLight calls from direct() and indirect().
 import * as THREE from 'three/webgpu';
 import {
-  Break, If, Loop, abs, clamp, dot, exp, float, floor, fract, ivec2, length, luminance, max, min, mix, mx_noise_float,
-  fwidth, normalize, pow, select, smoothstep, sqrt, step, texture, textureLoad, uint, uniform, vec2, vec3, vec4,
+  Break, If, Loop, abs, clamp, dot, exp, float, floor, fract, ivec2, length, log2, luminance, max, min, mix, mx_noise_float,
+  fwidth, normalize, pow, select, smoothstep, sqrt, step, texture, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { KEY_REF, STAR_SHARE, SKY, beforeTone, hueOf, lumOf } from './ground-light';
-import { ICE_M, SEG, crackNet, type CrackNet } from './ground-tex';
+import { ICE_M, SEG, crackNet, jagTile, type CrackNet } from './ground-tex';
 import type { Terrain } from './terrain';
 import type { Env } from './env';
 
@@ -51,11 +51,15 @@ export function ramp(t: N, stops: number[][]): N {
 // milk of a crack's plane runs up this ramp as it thickens.
 const ICE_BODY = [[0, 3, 6, 7], [0.25, 4, 8, 9], [0.5, 6, 13, 14], [0.75, 10, 22, 25], [1, 21, 52, 58]]
   .map(([p, r, g, b]) => [p, ...shown(r, g, b)]);
-const ICE_GLOW = [
-  [0, 7, 16, 18], [0.16, 10, 37, 42], [0.32, 16, 60, 67], [0.48, 27, 82, 91], [0.62, 38, 93, 102],
-  [0.74, 56, 106, 116], [0.84, 74, 125, 135], [0.92, 101, 145, 154], [1, 131, 161, 168],
-].map(([p, r, g, b]) => [p, ...shown(r, g, b)]);
 const ICE_SNOW = shown(214, 221, 224);
+// A crack's sheet as his regrade shows it (abisko-20250322-007, sampled): through the black, a teal that goes
+// grey-cyan as the milk thickens, to near white where it is thickest and nearest the surface.
+const SHEET = [
+  [0, 5, 12, 14], [0.12, 9, 38, 44], [0.28, 15, 68, 78], [0.45, 42, 100, 112], [0.62, 95, 142, 154],
+  [0.8, 142, 178, 188], [0.92, 178, 202, 210], [1, 212, 226, 231],
+].map(([p, r, g, b]) => [p, ...shown(r, g, b)]);
+// the crushed snow at a centre: whiter than the packed snow in a trace, a little blue in its shadows
+const CRUSH = shown(232, 238, 240);
 
 /** a hash: four numbers 0..1 for an integer cell and a salt (the ground's cellRand) */
 function hash4(id: N, salt: number): N {
@@ -120,6 +124,73 @@ const SEG_ROW = 256;
 const WALK = 5;
 /** the ice's index of refraction */
 const ICE_N = 1.31;
+
+// ---- a click's cracks in depth ----
+/** segments a row of the click's texture (three texels each), and its rows: 4096 at most */
+const CLICK_ROW = SEG_ROW;
+const CLICK_ROWS = 16;
+export const CLICK_SEG = 12;
+export const CLICK_MAX = CLICK_ROW * CLICK_ROWS;
+export const CLICK_K = 8;
+/** fractures alive at once at most (crack.ts: four, and two healing) */
+export const CLICK_SLOTS = 6;
+/** how long a crack takes to go down to its depth after its tip has passed, seconds */
+const CLICK_GROW_S = 0.9;
+const clickClock = uniform(0);
+const clickLive = uniform(0);
+/** per slot: the clock at the hit, at the start of its heal (1e9 before), the heal's length */
+const clickFx = uniformArray(Array.from({ length: CLICK_SLOTS }, () => new THREE.Vector4(-1e9, 1e9, 1, 0)), 'vec4');
+/**
+ * The click's cracks as planes, for crack.ts: it lays a fracture's cracks as segments (ground-tex.ts laySheets, and
+ * then born a, born b, slot, rank) and their index once at the hit, and from then on only moves the clock: each
+ * crack goes down from its trace after its tip has passed, and comes up again as it heals (hairlines first).
+ */
+export const iceClick = {
+  /** seconds, as crack.ts counts them (its own clamped steps) */
+  get clock(): number { return clickClock.value as number; },
+  set clock(v: number) { clickClock.value = v; },
+  slot(i: number, hitAt: number, healAt: number, healFor: number): void {
+    (clickFx.array[i] as THREE.Vector4).set(hitAt, healAt, Math.max(healFor, 1e-3), 0);
+  },
+  /** the segments (CLICK_SEG floats each) and every cell's ids (-1 ends a list); count 0 clears */
+  set(terrain: Terrain, seg: Float32Array, count: number, ids: Float32Array): void {
+    const F = iceFields(terrain);
+    const sd = F.clickSegs.image.data as Float32Array;
+    sd.fill(0);
+    sd.set(seg.subarray(0, Math.min(count, CLICK_MAX) * CLICK_SEG));
+    (F.clickCells.image.data as Float32Array).set(ids);
+    F.clickSegs.needsUpdate = true;
+    F.clickCells.needsUpdate = true;
+    clickLive.value = count > 0 ? 1 : 0;
+  },
+  grid(terrain: Terrain): { G: number; cell: number; size: number } {
+    const F = iceFields(terrain);
+    return { G: F.net.G, cell: F.net.cell, size: F.size };
+  },
+};
+
+/** 1 where a click's crack has been reached by its tip (and is not healed), at t along a segment */
+function clickTraced(S: N, t: N): N {
+  const fx: N = clickFx.element(S.t2.z.add(0.5).toInt());
+  const h = clamp(clickClock.sub(fx.y).div(fx.z), 0, 1);
+  const r = S.t2.w;
+  const gone = select(r.lessThan(0.5), smoothstep(0.34, 0.8, h), select(r.lessThan(1.5), smoothstep(0.14, 0.55, h), smoothstep(0, 0.3, h)));
+  return step(mix(S.t2.x, S.t2.y, t), clickClock.sub(fx.x)).mul(step(gone, 0.5));
+}
+
+/** A click's segment as the network's, with its depth now: grown down behind its tip, shrunk as it heals. */
+function clickNow(S: N, t: N): N {
+  const fx: N = clickFx.element(S.t2.z.add(0.5).toInt());
+  const age = clickClock.sub(fx.x);
+  const born = mix(S.t2.x, S.t2.y, t);
+  const gr = clamp(age.sub(born).div(CLICK_GROW_S), 0, 1);
+  const grown = float(1).sub(pow(float(1).sub(gr), 3));
+  const h = clamp(clickClock.sub(fx.y).div(fx.z), 0, 1);
+  const r = S.t2.w;
+  const level = select(r.lessThan(0.5), float(1).sub(smoothstep(0.34, 0.8, h)),
+    select(r.lessThan(1.5), float(1).sub(smoothstep(0.14, 0.55, h)), float(1).sub(smoothstep(0, 0.3, h))));
+  return mix(S.da, S.db, t).mul(grown).mul(level.mul(0.85).add(0.15)).mul(step(0.001, level));
+}
 /** 1 draws the cracks in depth, 0 only from the far view's field (for the lab's benches: window.__abiskoIce) */
 export const iceDepth = uniform(1);
 if (typeof window !== 'undefined') (window as unknown as { __abiskoIce: object }).__abiskoIce = { depth: iceDepth };
@@ -142,15 +213,24 @@ export interface IceFields {
   cells: THREE.DataTexture;
   /** the far view's: RG the vector to the nearest trace, B the distance, A its weight (RGBA8, linear) */
   cracks: THREE.DataTexture;
+  /** the warp that makes every crack jagged (ground-tex.ts jagTile): RGBA8, wrapping, its own mips */
+  jag: THREE.DataTexture;
+  /** a click's cracks as planes (crack.ts lays them; iceClick): CLICK_SEG floats a segment in three texels, the
+   *  network's two and (born at a, born at b (seconds after the hit), the fracture's slot, its rank); and their
+   *  index, the network's cells with CLICK_K ids each */
+  clickSegs: THREE.DataTexture;
+  clickCells: THREE.DataTexture;
 }
 const cache = new WeakMap<Terrain, IceFields>();
 export function iceFields(terrain: Terrain): IceFields {
   let f = cache.get(terrain);
   if (!f) {
     const net = crackNet(terrain.size);
-    const rows = Math.max(1, Math.ceil(net.count / SEG_ROW));
+    const rows = Math.max(1, Math.ceil((net.count + net.nCentres) / SEG_ROW));
     const sd = new Float32Array(SEG_ROW * 2 * rows * 4);
     sd.set(net.seg);
+    // (the crushed centres after the segments: (x, z, radius, size), then nothing)
+    for (let j = 0; j < net.nCentres; j++) sd.set(net.centres.subarray(j * 4, j * 4 + 4), (net.count + j) * SEG);
     const segs = floatTex(sd, SEG_ROW * 2, rows);
     const cells = floatTex(net.ids, (net.G * net.K) / 4, net.G);
     const C = net.field;
@@ -158,7 +238,17 @@ export function iceFields(terrain: Terrain): IceFields {
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     t.magFilter = t.minFilter = THREE.LinearFilter;
     t.needsUpdate = true;
-    f = { net, size: terrain.size, segs, cells, cracks: t };
+    const J = jagTile();
+    const jag = new THREE.DataTexture(J.levels[0], J.n, J.n, THREE.RGBAFormat, THREE.UnsignedByteType);
+    jag.mipmaps = J.levels.map((data, i) => ({ data, width: J.n >> i, height: J.n >> i })) as unknown as typeof jag.mipmaps;
+    jag.wrapS = jag.wrapT = THREE.RepeatWrapping;
+    jag.magFilter = THREE.LinearFilter;
+    jag.minFilter = THREE.LinearMipmapLinearFilter;
+    jag.generateMipmaps = false;
+    jag.needsUpdate = true;
+    const clickSegs = floatTex(new Float32Array(CLICK_ROW * 3 * CLICK_ROWS * 4), CLICK_ROW * 3, CLICK_ROWS);
+    const clickCells = floatTex(new Float32Array(net.G * net.G * CLICK_K).fill(-1), (net.G * CLICK_K) / 4, net.G);
+    f = { net, size: terrain.size, segs, cells, cracks: t, jag, clickSegs, clickCells };
     cache.set(terrain, f);
   }
   return f;
@@ -169,6 +259,9 @@ export function releaseIce(terrain: Terrain): void {
   f.cracks.dispose();
   f.segs.dispose();
   f.cells.dispose();
+  f.jag.dispose();
+  f.clickSegs.dispose();
+  f.clickCells.dispose();
   cache.delete(terrain);
 }
 
@@ -184,11 +277,11 @@ export function crackAt(F: IceFields, uvn: N) {
 
 /** One segment of the network, read by id: its trace a to b, its unit direction and left normal, its plane's lean
  *  k (metres sideways toward the normal for each metre down), its depth at a and b, its weight at a and b. */
-function segment(F: IceFields, id: N) {
+function segment(F: IceFields, id: N, tex: THREE.DataTexture = F.segs, stride = 2) {
   const row = floor(id.div(SEG_ROW));
-  const col = id.sub(row.mul(SEG_ROW)).mul(2);
-  const t0 = textureLoad(F.segs, ivec2(vec2(col.add(0.25), row.add(0.25))));
-  const t1 = textureLoad(F.segs, ivec2(vec2(col.add(1.25), row.add(0.25))));
+  const col = id.sub(row.mul(SEG_ROW)).mul(stride);
+  const t0 = textureLoad(tex, ivec2(vec2(col.add(0.25), row.add(0.25))));
+  const t1 = textureLoad(tex, ivec2(vec2(col.add(1.25), row.add(0.25))));
   const a = t0.xy;
   const e = t0.zw.sub(t0.xy);
   const len = max(length(e), 1e-5);
@@ -199,8 +292,10 @@ function segment(F: IceFields, id: N) {
   const mb = fract(t1.z).sub(0.5).mul(4);
   const freeA = step(1.9, ma);
   const freeB = step(1.9, mb);
+  // (a click's: when it was born at either end, its fracture's slot, its rank)
+  const t2 = stride > 2 ? textureLoad(tex, ivec2(vec2(col.add(2.25), row.add(0.25)))) : vec4(0);
   return {
-    a, e, len, eh, n: vec2(eh.y.negate(), eh.x), k: t1.x, da: floor(t1.y).div(1000), db: floor(t1.z).div(1000),
+    t2, a, e, len, eh, n: vec2(eh.y.negate(), eh.x), k: t1.x, da: floor(t1.y).div(1000), db: floor(t1.z).div(1000),
     ma: ma.mul(freeA.oneMinus()), mb: mb.mul(freeB.oneMinus()), freeA, freeB,
     wa: t1.w.sub(wHi.mul(1024)).div(1023), wb: wHi.div(1023),
   };
@@ -223,8 +318,9 @@ const endFade = (S: N, t: N): N =>
  * stretch of s the ray spends in that cell ([sIn, sOut)) and whether this is the cell it starts in. A plane is
  * listed in every cell it passes near, so visit counts a crossing only in the cell where it falls.
  */
-function walkCells(F: IceFields, from: N, dir: N, sMax: N, visit: (id: N, sIn: N, sOut: N, first: N) => void): void {
-  const { G, K, cell } = F.net;
+function walkCells(F: IceFields, from: N, dir: N, sMax: N, visit: (id: N, sIn: N, sOut: N, first: N) => void,
+  cells: THREE.DataTexture = F.cells, K: number = F.net.K): void {
+  const { G, cell } = F.net;
   const half = F.size / 2;
   const g0 = from.add(half).div(cell).toVar();
   const dc = dir.div(cell).toVar();
@@ -248,7 +344,7 @@ function walkCells(F: IceFields, from: N, dir: N, sMax: N, visit: (id: N, sIn: N
         const slot = float(i);
         const tx = floor(slot.mul(0.25));
         const c = slot.sub(tx.mul(4));
-        const ids = textureLoad(F.cells, ivec2(vec2(cx.mul(K / 4).add(tx).add(0.25), cz.add(0.25))));
+        const ids = textureLoad(cells, ivec2(vec2(cx.mul(K / 4).add(tx).add(0.25), cz.add(0.25))));
         const id = select(c.lessThan(0.5), ids.x, select(c.lessThan(1.5), ids.y, select(c.lessThan(2.5), ids.z, ids.w))).toVar();
         If(id.lessThan(0), () => {
           Break();
@@ -325,8 +421,35 @@ const SHEEN_KEY_MAX = 1.2;
 const SHEEN_WIDE_POWER = 130;
 const SHEEN_CORE_POWER = 2400;
 
+// ---- the jag: the network is laid straight, and the ice reads it through a warp ----
+//
+// A fracture is rough at every scale: it wanders over metres, zigzags over centimetres, kinks over millimetres.
+// The segments are straight, so every place the ice looks up the network (the traces, the planes at depth, the
+// centres, the far view's field) is first moved by one warp of the plane, a fractal of two tiles (ground-tex.ts
+// jagTile): a coarse one 5 m across, and a fine one 0.43 m across turned 37 degrees. Every crack goes through the
+// same warp, so where two meet they still meet, and a line's mitred joints stay joined. The warp drifts a little
+// with depth, so a sheet is rough and not a ruled surface. Each tile is read at the mip of the pixel's footprint,
+// so what is finer than a pixel is averaged away and nothing crawls.
+const JAG_P1 = 5.0;
+const JAG_P2 = 0.43;
+/** the largest excursion of each (metres) */
+const JAG_A1 = 0.09;
+const JAG_A2 = 0.016;
+/** a bound on how far the warp can move a plane between two points of the ray (for the walk's early test) */
+const JAG_MAX = 2 * (JAG_A1 + JAG_A2);
+function warpAt(F: IceFields, xz: N, z: N, a: N): N {
+  const n = F.jag.image.width;
+  const lod1 = log2(max(a.mul((2 * n) / JAG_P1), 1));
+  const c = texture(F.jag, xz.add(vec2(z.mul(0.12), z.mul(-0.08))).div(JAG_P1), lod1).xy.sub(0.5);
+  const q = vec2(xz.x.mul(0.799).sub(xz.y.mul(0.602)), xz.x.mul(0.602).add(xz.y.mul(0.799))).add(vec2(z.mul(0.55), z.mul(0.21)));
+  const lod2 = log2(max(a.mul((2 * n) / JAG_P2), 1));
+  const f = texture(F.jag, q.div(JAG_P2).add(0.31), lod2).xy.sub(0.5);
+  return c.mul(2 * JAG_A1).add(f.mul(2 * JAG_A2));
+}
+
 /** What the view ray gathers on its way down through the ice: the planes' milk (already dimmed by the ice over
- *  it), what of the black still comes through, the frost along the planes' tops, and the nearest trace. */
+ *  it), what of the black still comes through, the frost along the planes' tops, the nearest trace, and the
+ *  crushed snow of a centre. */
 interface Gathered {
   milk: N;
   T: N;
@@ -335,70 +458,158 @@ interface Gathered {
   dTr: N;
   wTr: N;
   aTr: N;
+  /** a centre's crushed snow here (0..1), and how near one is (1 at its middle, fading over a few radii) */
+  crush: N;
+  crushNear: N;
 }
 const gathered = (): Gathered => ({
   milk: float(0).toVar(), T: float(1).toVar(), frost: float(0).toVar(),
   dTr: float(1e3).toVar(), wTr: float(0).toVar(), aTr: float(1e-3).toVar(),
+  crush: float(0).toVar(), crushNear: float(0).toVar(),
 });
 
 /**
- * Down through the ice from p (world x, z on the ice's top), along v (metres sideways for each metre down), with
- * the pixel's footprint dX, dY (world x, z). For each crack's plane: the depth f at which the ray crosses it
- * (s0 / (k - v.n), where s0 is p's distance from the trace along the plane's normal), held to the plane (0 to its
- * depth there) and counted in the cell where the ray is at that depth; box-filtered over the footprint carried
- * down to that depth. The plane is milkier for a main crack, toward its top, and where the ray goes through it at
- * a slant (seen edge-on a sheet of frost is thick); it thins toward its foot.
+ * A crushed centre (where main cracks meet, a star's point): the ice there was broken small and snow and frost were
+ * pushed into it, so from above it is a white mass, irregular, lobed, with blobs of it lying round about (his
+ * photograph: two white ovals off the centre), and the cracks leaving it are packed wide near it. y is the pixel's
+ * point through the warp; a its footprint (half, metres).
  */
-function gatherTop(F: IceFields, p: N, v: N, dX: N, dY: N, g: Gathered): void {
+function centre(F: IceFields, id: N, y: N, a: N, g: Gathered, tex: THREE.DataTexture = F.segs, stride = 2, reveal: N = float(1)): void {
+  const row = floor(id.div(SEG_ROW));
+  const col = id.sub(row.mul(SEG_ROW)).mul(stride);
+  const c = textureLoad(tex, ivec2(vec2(col.add(0.25), row.add(0.25))));
+  const r = c.z;
+  const rel = y.sub(c.xy);
+  const d = length(rel);
+  // lobes: the radius pushed in and out by the warp's other two fields, coarse and fine
+  const lob = texture(F.jag, y.div(0.9).add(c.xy.mul(0.37)), log2(max(a.mul((2 * F.jag.image.width) / 0.9), 1))).zw.sub(0.5);
+  const fin = texture(F.jag, y.div(0.16).add(0.53), log2(max(a.mul((2 * F.jag.image.width) / 0.16), 1))).zw.sub(0.5);
+  const rr = r.mul(lob.x.mul(1.4).add(fin.x.mul(0.9)).add(1));
+  const mass = float(1).sub(smoothstep(rr.sub(a), rr.add(a), d)).mul(min(rr.div(a), 1));
+  // blobs round it: four, each its own size and place, longer than wide, some missing
+  const h = hash4(vec2(floor(c.x.mul(97)), floor(c.y.mul(97))), 41);
+  const h2 = hash4(vec2(floor(c.x.mul(53)), floor(c.y.mul(89))), 43);
+  let blobs: N = float(0);
+  for (let k = 0; k < 4; k++) {
+    const ang = h.x.mul(6.283).add(k * 1.7).add((k === 0 ? h2.x : k === 1 ? h2.y : k === 2 ? h2.z : h2.w).mul(0.9));
+    const dist = r.mul((k === 0 ? h.y : k === 1 ? h.z : k === 2 ? h.w : h2.x).mul(1.3).add(1.25));
+    const br = r.mul((k === 0 ? h2.y : k === 1 ? h2.z : k === 2 ? h2.w : h.y).mul(0.22).add(0.1));
+    const dir = vec2(ang.cos(), ang.sin());
+    const o = rel.sub(dir.mul(dist));
+    const e = length(vec2(dot(o, dir).mul(0.75), dot(o, vec2(dir.y.negate(), dir.x)).mul(1.25)).add(fin.mul(br.mul(0.5))));
+    blobs = max(blobs, float(1).sub(smoothstep(br.sub(a), br.add(a), e)).mul(min(br.div(a), 1)).mul(step(0.25, (k === 0 ? h.z : k === 1 ? h.w : k === 2 ? h2.x : h2.y))));
+  }
+  g.crush.assign(max(g.crush, max(mass, blobs).mul(c.w.mul(0.3).add(0.7)).mul(reveal)));
+  g.crushNear.assign(max(g.crushNear, c.w.mul(exp(d.div(r).mul(-0.55))).mul(reveal)));
+}
+
+/** What one plane's sheet gives a ray that crosses it at depth f (held to z, its depth D, at t along it). */
+function sheetMilk(g: Gathered, S: N, p: N, v: N, vLen: N, f: N, z: N, D: N, t: N, den: N, aS: N): void {
+  const af = aS.div(abs(den));
+  const cov = clamp(min(f.add(af), D).sub(max(f.sub(af), 0)).div(af.mul(2)), 0, 1);
+  const w = mix(S.wa, S.wb, t);
+  const h = p.add(v.mul(z));
+  const relD = z.div(max(D, 0.02));
+  // The sheet's milk, as in his photographs: white-cyan, broad, brightest just under the trace and thinning
+  // away down it, in clouds and feathers; fibrous, with hackles running down it (fine along the crack, long
+  // down the dip) and arrest lines along it (where the fracture paused); each finer texture goes before it
+  // is finer than the pixel.
+  const fineK = float(1).sub(smoothstep(0.003, 0.015, af)).toVar();
+  const midK = float(1).sub(smoothstep(0.012, 0.05, af));
+  const hackle = mx_noise_float(vec3(h.x.mul(30), z.mul(3.2), h.y.mul(30))).mul(fineK.mul(fineK)).mul(0.8);
+  const arrest = mx_noise_float(vec3(h.x.mul(2.2), z.mul(30), h.y.mul(2.2))).mul(fineK).mul(0.4);
+  const patch = mx_noise_float(vec3(h.x.mul(1.3), z.mul(2.5), h.y.mul(1.3)).add(vec3(0.37, 5.1, 0.73)));
+  const puff = mx_noise_float(vec3(h.x.mul(5.5), z.mul(7), h.y.mul(5.5)).add(vec3(3.1, 0.4, 8.2))).mul(midK);
+  // (in clouds, big and small, with clear gaps between them; fibrous through them)
+  const cloud = smoothstep(-0.55, 0.45, patch).mul(smoothstep(-0.45, 0.35, puff).mul(0.75).add(0.25));
+  const tex = clamp(hackle.add(arrest).add(1), 0.15, 2.2).mul(cloud.mul(0.9).add(0.1));
+  // brightest under the trace; it gives out at a depth of its own along the crack, raggedly (feathered)
+  const lim = puff.mul(0.18).add(patch.mul(0.22)).add(0.72);
+  const prof = exp(z.mul(-1 / 0.3)).mul(0.7).add(0.3).mul(float(1).sub(smoothstep(lim.sub(0.35), lim, relD).mul(0.92)));
+  const dens = mix(float(1.5), float(14), w.mul(w)).mul(tex).mul(prof);
+  const path = min(vLen.mul(sqrt(S.k.mul(S.k).add(1))).div(abs(den)), 6).mul(0.06).add(0.03);
+  const alpha = float(1).sub(exp(dens.mul(path).negate())).mul(cov).mul(endFade(S, t));
+  g.milk.addAssign(g.T.mul(alpha).mul(exp(z.mul(-1 / 0.6))));
+  g.T.mulAssign(float(1).sub(alpha.mul(0.7)));
+  // frost in the plane's top, a few millimetres to a couple of centimetres, more in some stretches than others
+  const fz = smoothstep(-0.25, 0.6, mx_noise_float(vec3(h.x.mul(9), 1.7, h.y.mul(9))));
+  const fd = w.mul(fz.mul(fz)).mul(0.012).add(0.001);
+  const cf = clamp(min(f.add(af), fd).sub(max(f.sub(af), 0)).div(af.mul(2)), 0, 1);
+  g.frost.assign(max(g.frost, cf.mul(fz.mul(0.7).add(0.15)).mul(endFade(S, t))));
+}
+
+/**
+ * Down through the ice from p (world x, z on the ice's top), along v (metres sideways for each metre down), with
+ * the pixel's footprint dX, dY (world x, z), through the warp (Vs, the warp at p). For each crack's plane: the
+ * depth f at which the ray crosses it (s0 / (k - v.n), where s0 is the warped point's distance from the trace
+ * along the plane's normal; once with the warp at the top, again with the warp where that first answer says),
+ * held to the plane (0 to its depth there) and counted in the cell where the ray is at that depth; box-filtered
+ * over the footprint carried down to that depth. The plane is milkier for a main crack, toward its top, and where
+ * the ray goes through it at a slant (seen edge-on a sheet of frost is thick); it thins toward its foot.
+ */
+function gatherTop(F: IceFields, p: N, v: N, dX: N, dY: N, g: Gathered, Vs: N, aMax: N): void {
   const vLen = sqrt(dot(v, v).add(1)).toVar();
-  walkCells(F, p, v, float(ICE_M), (id, sIn, sOut, first) => {
-    const S = segment(F, id);
-    const rel = p.sub(S.a).toVar();
-    const s0 = dot(rel, S.n);
-    const u0 = dot(rel, S.eh);
+  const y0 = p.sub(Vs).toVar();
+  /** one plane: its depth along it now, and whether its trace is there yet (a click's grows) */
+  const plane = (S: N, sIn: N, sOut: N, first: N, depthAt: (t: N) => N, traced: (t: N) => N): void => {
+    const rel0 = y0.sub(S.a).toVar();
+    const s00 = dot(rel0, S.n).toVar();
     const den0 = S.k.sub(dot(v, S.n));
     const den = select(abs(den0).lessThan(1e-4), select(den0.lessThan(0), float(-1e-4), float(1e-4)), den0).toVar();
-    const f = s0.div(den).toVar();
-    const ve = dot(v, S.eh);
-    const fc = clamp(f, 0, ICE_M);
-    const D = mix(S.da, S.db, clamp(u0.add(ve.mul(fc)).div(S.len), 0, 1)).toVar();
-    const z = min(fc, D).toVar();
-    const t = sheetT(S, u0.add(ve.mul(z)), z).toVar();
-    // the pixel's footprint across the plane's trace (half), and that in depth along the ray
+    // the pixel's footprint across the plane's trace (half)
     const aS = abs(dot(dX, S.n)).add(abs(dot(dY, S.n))).mul(0.5).add(1e-5).toVar();
-    If(z.greaterThanEqual(sIn).and(z.lessThan(sOut)).and(t.greaterThanEqual(0)).and(t.lessThan(1)), () => {
-      const af = aS.div(abs(den));
-      const cov = clamp(min(f.add(af), D).sub(max(f.sub(af), 0)).div(af.mul(2)), 0, 1);
-      const w = mix(S.wa, S.wb, t);
-      const h = p.add(v.mul(z));
-      const relD = z.div(max(D, 0.02));
-      // The sheet's milk, as in his photographs: thickest just under the trace and thinning away down it, in
-      // patches; fibrous, with hackles running down it (fine along the crack, long down the dip) and arrest lines
-      // along it (where the fracture paused); each finer texture goes before it is finer than the pixel.
-      const fineK = float(1).sub(smoothstep(0.003, 0.015, af)).toVar();
-      const hackle = mx_noise_float(vec3(h.x.mul(26), z.mul(2.6), h.y.mul(26))).mul(fineK.mul(fineK)).mul(0.55);
-      const arrest = mx_noise_float(vec3(h.x.mul(2.2), z.mul(30), h.y.mul(2.2))).mul(fineK).mul(0.45);
-      const patch = mx_noise_float(vec3(h.x.mul(1.3), z.mul(2.5), h.y.mul(1.3)).add(vec3(0.37, 5.1, 0.73))).mul(0.75);
-      const tex = clamp(hackle.add(arrest).add(patch).add(1), 0.08, 2.2);
-      const prof = exp(z.mul(-1 / 0.2)).mul(0.85).add(0.15).mul(float(1).sub(smoothstep(0.45, 1, relD).mul(0.9)));
-      const dens = mix(float(0.06), float(0.32), w).mul(tex).mul(prof);
-      const path = min(vLen.mul(sqrt(S.k.mul(S.k).add(1))).div(abs(den)), 6);
-      const alpha = float(1).sub(exp(dens.mul(path).negate())).mul(cov).mul(endFade(S, t));
-      g.milk.addAssign(g.T.mul(alpha).mul(exp(z.mul(-1 / 0.5))));
-      g.T.mulAssign(float(1).sub(alpha));
-      // frost in the plane's top, a few millimetres to a couple of centimetres, more in some stretches than others
-      const fz = smoothstep(-0.25, 0.6, mx_noise_float(vec3(h.x.mul(9), 1.7, h.y.mul(9))));
-      const fd = w.mul(fz.mul(fz)).mul(0.01).add(0.001);
-      const cf = clamp(min(f.add(af), fd).sub(max(f.sub(af), 0)).div(af.mul(2)), 0, 1);
-      g.frost.assign(max(g.frost, cf.mul(fz.mul(0.7).add(0.15)).mul(endFade(S, t))));
+    // (could the ray cross this plane inside the ice, and in this cell, wherever the warp puts it?)
+    const fA = s00.div(den);
+    const slack = float(JAG_MAX).div(abs(den));
+    If(fA.add(slack).greaterThanEqual(max(sIn, 0)).and(fA.sub(slack).lessThan(min(sOut, ICE_M))), () => {
+      const f0 = clamp(fA, 0, ICE_M);
+      const V1 = warpAt(F, p.add(v.mul(f0)), f0, aMax);
+      const rel = p.sub(V1).sub(S.a).toVar();
+      const s0 = dot(rel, S.n);
+      const u0 = dot(rel, S.eh);
+      const f = s0.div(den).toVar();
+      const ve = dot(v, S.eh);
+      const fc = clamp(f, 0, ICE_M);
+      const D = depthAt(clamp(u0.add(ve.mul(fc)).div(S.len), 0, 1)).toVar();
+      const z = min(fc, D).toVar();
+      const t = sheetT(S, u0.add(ve.mul(z)), z).toVar();
+      If(D.greaterThan(0.002).and(z.greaterThanEqual(sIn)).and(z.lessThan(sOut)).and(t.greaterThanEqual(0)).and(t.lessThan(1)), () => {
+        sheetMilk(g, S, p, v, vLen, f, z, D, t, den, aS);
+      });
     });
-    // the trace, from the cell the ray starts in
-    const tt = clamp(u0.div(S.len), 0, 1);
-    const dd = length(rel.sub(S.e.mul(tt)));
-    const closer = dd.lessThan(g.dTr).and(first.greaterThan(0.5));
+    // the trace, from the cell the ray starts in (through the warp at the top)
+    const tt = clamp(dot(rel0, S.eh).div(S.len), 0, 1);
+    const dd = length(rel0.sub(S.e.mul(tt)));
+    const closer = dd.lessThan(g.dTr).and(first.greaterThan(0.5)).and(traced(tt).greaterThan(0.5));
     g.wTr.assign(select(closer, mix(S.wa, S.wb, tt), g.wTr));
     g.aTr.assign(select(closer, aS, g.aTr));
     g.dTr.assign(select(closer, dd, g.dTr));
+  };
+  walkCells(F, p, v, float(ICE_M), (id, sIn, sOut, first) => {
+    If(id.greaterThanEqual(F.net.count), () => {
+      If(first.greaterThan(0.5), () => {
+        centre(F, id, y0, aMax, g);
+      });
+    }).Else(() => {
+      const S = segment(F, id);
+      plane(S, sIn, sOut, first, (t) => mix(S.da, S.db, t), () => float(1));
+    });
+  });
+  // a click's cracks, through the same warp: each trace there once its tip has passed, each plane going down
+  // behind it; and the crushed ice at the point
+  If(clickLive.greaterThan(0.5), () => {
+    walkCells(F, p, v, float(ICE_M), (id, sIn, sOut, first) => {
+      const S = segment(F, id, F.clickSegs, 3);
+      If(S.t2.w.greaterThan(2.5), () => {
+        If(first.greaterThan(0.5), () => {
+          const fx: N = clickFx.element(S.t2.z.add(0.5).toInt());
+          const h = clamp(clickClock.sub(fx.y).div(fx.z), 0, 1);
+          centre(F, id, y0, aMax, g, F.clickSegs, 3, smoothstep(0, 0.25, clickClock.sub(fx.x)).mul(float(1).sub(smoothstep(0.34, 0.8, h))));
+        });
+      }).Else(() => {
+        plane(S, sIn, sOut, first, (t) => clickNow(S, t), (t) => clickTraced(S, t));
+      });
+    }, F.clickCells, CLICK_K);
   });
 }
 
@@ -443,12 +654,14 @@ export function iceSurface(terrain: Terrain, F: IceFields, i: IceInputs): IceSur
   const aMax = length(dX).add(length(dY)).mul(0.5).toVar();
   const exact = float(1).sub(smoothstep(F.net.margin * 0.45, F.net.margin * 0.9, aMax)).mul(iceDepth).toVar();
   const g = gathered();
+  // the warp at the top (the jag): every look-up of the network below is made through it
+  const Vs = warpAt(F, xz, float(0), aMax).toVar();
   If(exact.greaterThan(0), () => {
-    gatherTop(F, xz, v, dX, dY, g);
+    gatherTop(F, xz, v, dX, dY, g, Vs, aMax);
   });
 
   // the far view: the traces' distance field, and the sheets as a soft band beside them
-  const m = crackAt(F, uvI);
+  const m = crackAt(F, uvI.sub(Vs.div(size)));
   const farLift = m.w.mul(exp(m.d.mul(-1 / 0.16))).mul(0.42);
   const d = mix(m.d, g.dTr, exact);
   const w = mix(m.w, g.wTr, exact);
@@ -457,14 +670,16 @@ export function iceSurface(terrain: Terrain, F: IceFields, i: IceInputs): IceSur
   const swell = smoothstep(0.35, 0.85, fld.x).mul(1.4).add(t1.w.mul(0.7)).add(0.25);
   // and here and there a drift of it over the crack, a hand or two wide
   const blob = smoothstep(0.76, 0.93, fld.x.mul(0.7).add(fld.w.mul(0.45))).mul(smoothstep(0.55, 0.85, w)).mul(t1.w.mul(0.05).add(0.02));
-  const half = mix(float(0.0005), float(0.0022), w.mul(w)).mul(swell).add(blob);
-  // (jagged: the trace wanders a millimetre either way, close up)
-  const jag = mx_noise_float(xz.mul(14)).mul(0.002).add(mx_noise_float(xz.mul(70)).mul(0.0009)).mul(float(1).sub(smoothstep(0.002, 0.008, aa)));
-  const core = float(1).sub(smoothstep(half.sub(aa), half.add(aa), d.add(jag))).mul(min(half.div(aa), 1).mul(0.5).add(0.5));
+  // (near a crushed centre the cracks are packed wide with what was pushed into them)
+  const crushNear = g.crushNear.mul(exact).toVar();
+  const pool = smoothstep(0.35, 0.75, texture(F.jag, xz.div(0.23).add(0.17), log2(max(aMax.mul((2 * F.jag.image.width) / 0.23), 1))).z);
+  const half = mix(float(0.0004), float(0.0016), w.mul(w)).mul(swell).add(blob).add(crushNear.mul(crushNear).mul(pool.mul(0.03).add(0.004)));
+  const core = float(1).sub(smoothstep(half.sub(aa), half.add(aa), d)).mul(min(half.div(aa), 1).mul(0.5).add(0.5));
   // hairlines on the surface only, finer than the network: its own field, turned and mirrored so it has no edge,
   // in some plates and not others
   const jit = vec2(fld.x.sub(0.5), fld.w.sub(0.5)).mul(0.3 / size).toVar();
-  const hp = vec2(xz.x.mul(0.94).sub(xz.y.mul(0.342)), xz.x.mul(0.342).add(xz.y.mul(0.94))).mul(3.3 / size).add(0.5).add(jit.mul(2.2)).toVar();
+  const y0 = xz.sub(Vs);
+  const hp = vec2(y0.x.mul(0.94).sub(y0.y.mul(0.342)), y0.x.mul(0.342).add(y0.y.mul(0.94))).mul(3.3 / size).add(0.5).add(jit.mul(2.2)).toVar();
   const flip = step(0.5, fract(hp.mul(0.5))).mul(2).sub(1); // which way the mirror runs here
   const hm = crackAt(F, abs(fract(hp.mul(0.5)).mul(2).sub(1)));
   const hd = hm.d.div(3.3);
@@ -479,18 +694,26 @@ export function iceSurface(terrain: Terrain, F: IceFields, i: IceInputs): IceSur
   // the plates: mottled, darker and lighter by plate-sized fields; the clear ice milky where a crack's sheet is
   const mottle = clamp(fld.w.mul(1.1).add(t1.w.mul(0.6)).add(t2.w.mul(0.35)).sub(0.42), 0, 1);
   const body = ramp(mottle, ICE_BODY);
-  const milk = mix(farLift, g.milk.mul(1.5), exact);
+  // (the slot's cores are drawn on a canvas of 3 cm texels: from afar, where they are finer than that; close to,
+  // the click's traces are the shader's, above. Read through the warp, so the two lie where each other's are.)
+  const clickW = clickAt(uvI.sub(Vs.div(size))).mul(step(0.001, click.x.add(click.y).add(click.z)));
+  // (round a crushed centre the ice is broken small all through, and milkier)
+  // (and over a few hands round it, a cloud of fine fractures: milky in patches)
+  const broken = smoothstep(0.3, 0.7, texture(F.jag, xz.div(0.7).add(0.41), log2(max(aMax.mul((2 * F.jag.image.width) / 0.7), 1))).w);
+  const milk = mix(farLift, g.milk.mul(1.25).add(crushNear.mul(0.35)).add(pow(crushNear, 0.35).mul(broken.mul(0.22).add(0.06))), exact);
   const bub = bubbles(xz, v, aMax).mul(0.5);
-  const lift = max(clamp(max(milk, max(hair.mul(0.55), bub)), 0, 1).mul(near), click.y);
-  const clear = ramp(lift, ICE_GLOW);
+  // (the slot's lift beside a click's cracks is drawn flat; its sheets are the planes now, so it is only a tint)
+  const lift = max(clamp(max(milk, max(hair.mul(0.55), bub)), 0, 1).mul(near), clickW.y.mul(0.32));
+  const clear = ramp(lift, SHEET);
   // grains of snow lying on the ice, fine and coarse, thick in places and thin in others
   const thickly = smoothstep(0.3, 0.7, fld.x.mul(0.6).add(t1.w.mul(0.5)));
   const specks = smoothstep(0.74, 0.8, t2.w).mul(thickly).mul(0.9).add(smoothstep(0.79, 0.84, t1.w).mul(smoothstep(0.4, 0.7, t2.w)).mul(0.85));
   // the packed snow is not one white: thinner toward its edges, grey where the ice shows through it
   const packed = core.mul(t2.w.mul(0.35).add(0.68)).mul(smoothstep(-0.4, 0.6, float(1).sub(d.div(max(half, 1e-4)))).mul(0.4).add(0.6));
   const frost = g.frost.mul(exact).mul(t2.w.mul(0.3).add(0.7));
-  const white = max(clamp(max(packed, frost).add(specks), 0, 1).mul(near), click.x);
-  const ice = mix(max(body, clear), v3(ICE_SNOW), white).toVar();
+  const white = max(clamp(max(packed, frost).add(specks), 0, 1).mul(near), clickW.x.mul(smoothstep(0.003, 0.009, aMax)));
+  const crush = g.crush.mul(exact).mul(near).toVar();
+  const ice = mix(mix(max(body, clear), v3(ICE_SNOW), white), v3(CRUSH).mul(t2.w.mul(0.12).add(0.9)), crush).toVar();
   // its surface: all but flat, dimpled
   const dimple = g1.mul(0.001).add(g2.mul(0.00035)).mul(near);
   const nIce = normalize(vec3(dimple.x.negate(), 1, dimple.y.negate())).toVar();
@@ -531,8 +754,10 @@ export function iceSurface(terrain: Terrain, F: IceFields, i: IceInputs): IceSur
 // white snow-ice on top (snow that flooded and froze), clear black congelation ice under it, dark water.
 const SEC = {
   rim: shown(226, 244, 248),
-  snowIce: shown(176, 188, 193),
-  snowIceLow: shown(132, 148, 155),
+  snowIce: shown(208, 216, 220),
+  snowIceLow: shown(184, 195, 201),
+  snowIceGrain: shown(240, 244, 245),
+  snowIceBubble: shown(150, 164, 170),
   clear: shown(7, 17, 20),
   clearHigh: shown(14, 33, 38),
   bubble: shown(170, 196, 202),
@@ -570,14 +795,38 @@ export function iceSection(F: IceFields, s: SectionInputs): { lake: N; isWater: 
   // metres of the face to a pixel (fwidth before any branch)
   const px = max(max(fwidth(q), fwidth(y)), 1e-5).toVar();
   const fine = float(1).sub(smoothstep(0.002, 0.012, px)).toVar();
-  // --- the snow-ice: a white layer 10 to 15 cm, granular, its base wavering ---
-  const hs = mx_noise_float(vec2(q.mul(0.55), 3.7)).mul(0.025).add(0.125).add(w3.mul(0.006)).toVar();
-  const inSI = float(1).sub(smoothstep(hs.sub(aa), hs.add(aa), z));
-  // (granular; in thin layers where the lake flooded its snow more than once; grey where the bubbles are thick)
-  const grain = mx_noise_float(vec2(q.mul(110), y.mul(110))).mul(fine).mul(0.1).add(mx_noise_float(vec2(q.mul(9), y.mul(26))).mul(0.08));
-  const layers = smoothstep(0.55, 0.95, abs(mx_noise_float(vec2(q.mul(2.2), z.mul(38).add(mx_noise_float(vec2(q.mul(1.4), 2.2)).mul(1.2)))))).mul(0.12);
-  const greyed = smoothstep(0.15, 0.7, mx_noise_float(vec2(q.mul(3.1), z.mul(9)).add(4.4))).mul(0.18);
-  const snowIce = mix(v3(SEC.snowIce), v3(SEC.snowIceLow), smoothstep(0.1, 1, z.div(hs)).mul(0.75).add(greyed)).mul(grain.sub(layers).add(1));
+  // --- the snow-ice: snow that flooded and froze, 10 to 17 cm: white, granular, full of small bubbles; its foot
+  // uneven, in lobes and fingers into the clear ice under it ---
+  const lobes = mx_noise_float(vec2(q.mul(3.3), 1.9));
+  const hs = mx_noise_float(vec2(q.mul(0.55), 3.7)).mul(0.025).add(0.13).add(lobes.mul(0.016)).add(w3.mul(0.006))
+    .add(max(mx_noise_float(vec2(q.mul(17), 5.3)), 0).mul(0.02).mul(smoothstep(-0.2, 0.5, lobes)))
+    .add(mx_noise_float(vec2(q.mul(70), 2.9)).mul(0.003)).toVar();
+  // (and under it, in places, a centimetre or two of ice clouded with bubbles before the clear)
+  const haze = float(1).sub(smoothstep(0, mx_noise_float(vec2(q.mul(6), 8.1)).mul(0.012).add(0.012), z.sub(hs))).mul(step(hs, z))
+    .mul(smoothstep(-0.1, 0.5, mx_noise_float(vec2(q.mul(2.4), 4.6)))).mul(0.5);
+  const inSI = max(float(1).sub(smoothstep(hs.sub(aa), hs.add(aa), z)), haze);
+  // (granular: grains of a millimetre or two, each its own white; in thin layers where the lake flooded its snow
+  // more than once; greyer where the bubbles are thick, and toward its foot)
+  const gc = vec2(q, y).div(0.0018);
+  const gh = hash4(floor(gc), 23);
+  const grainK = float(1).sub(smoothstep(0.0009, 0.0035, px));
+  const gr = gh.z.mul(0.0005).add(0.00035);
+  const inGrain = float(1).sub(smoothstep(gr.sub(px), gr.add(px), length(fract(gc).sub(gh.yw.mul(0.4).add(0.3)).mul(0.0018)))).mul(grainK);
+  const grain = gh.x.sub(0.5).mul(0.2).mul(inGrain).add(mx_noise_float(vec2(q.mul(40), y.mul(40))).mul(0.06)).add(mx_noise_float(vec2(q.mul(9), y.mul(26))).mul(0.05));
+  const layers = smoothstep(0.55, 0.95, abs(mx_noise_float(vec2(q.mul(2.2), z.mul(38).add(mx_noise_float(vec2(q.mul(1.4), 2.2)).mul(1.2)))))).mul(0.07);
+  const greyed = smoothstep(0.25, 0.8, mx_noise_float(vec2(q.mul(3.1), z.mul(9)).add(4.4))).mul(0.25);
+  let snowIce: N = mix(v3(SEC.snowIce), v3(SEC.snowIceLow), smoothstep(0.35, 1, z.div(hs)).mul(0.7).add(greyed)).mul(grain.sub(layers).add(1));
+  snowIce = mix(snowIce, v3(SEC.snowIceGrain), step(0.8, gh.x).mul(inGrain));
+  // bubbles: round, a third of a millimetre to a millimetre and a half, a grey disc with a bright edge
+  const bc = vec2(q, y).div(0.004);
+  const bh2 = hash4(floor(bc), 31);
+  const bo = fract(bc).sub(bh2.xy.mul(0.5).add(0.25)).mul(0.004);
+  const brad = bh2.z.mul(0.0011).add(0.0003);
+  const bd = length(bo);
+  const bubK = float(1).sub(smoothstep(0.0005, 0.002, px)).mul(step(0.62, bh2.w));
+  const inBub = float(1).sub(smoothstep(brad.sub(px), brad.add(px), bd)).mul(bubK);
+  const bubEdge = float(1).sub(smoothstep(0, px.mul(1.5), abs(bd.sub(brad)))).mul(bubK);
+  snowIce = mix(mix(snowIce, v3(SEC.snowIceBubble), inBub.mul(0.6)), v3(SEC.snowIceGrain), bubEdge.mul(0.5));
   // --- the clear ice: black, a little teal where the light comes down into it, in vertical columns ---
   const colK = float(1).sub(smoothstep(0.004, 0.02, px));
   const column = mx_noise_float(vec2(q.mul(36), y.mul(1.4))).mul(colK);
@@ -613,15 +862,17 @@ export function iceSection(F: IceFields, s: SectionInputs): { lake: N; isWater: 
   // (a hair inside the slab, so the face's own cell is the one the index has)
   const E = vec3(p.x.sub(nf.x.mul(0.002)), y, p.z.sub(nf.z.mul(0.002))).toVar();
   const SIN = 0.45;
+  // (the network through the warp, as on the top: the jag)
+  const Vf = warpAt(F, E.xz, max(z, 0), px).toVar();
   If(z.greaterThan(-0.01).and(z.lessThan(ICE_M + 0.02)), () => {
-    walkCells(F, E.xz, dIn.xz, float(SIN), (id, sIn, sOut, first) => {
-      const S = segment(F, id);
-      const rel = E.xz.sub(S.a).toVar();
+    /** one plane where it meets the face (its line, from the cell the face is in) and behind it (its milk) */
+    const visit = (S: N, id: N, shift: N, sIn: N, sOut: N, first: N, depthAt: (t: N) => N): void => {
+      const rel = E.xz.sub(shift).sub(S.a).toVar();
       const G0 = dot(rel, S.n).add(S.k.mul(E.y)).toVar();
       // where the plane meets the face: its distance across, in the face, and how deep this crack goes here
       If(first.greaterThan(0.5), () => {
         const t = sheetT(S, dot(rel, S.eh), max(z, 0));
-        const D = mix(S.da, S.db, clamp(t, 0, 1));
+        const D = depthAt(clamp(t, 0, 1));
         const w = mix(S.wa, S.wb, clamp(t, 0, 1));
         const relD = z.div(max(D, 0.02));
         const grad = max(sqrt(dot(along, S.n).mul(dot(along, S.n)).add(S.k.mul(S.k))), 0.08);
@@ -641,7 +892,7 @@ export function iceSection(F: IceFields, s: SectionInputs): { lake: N; isWater: 
         // fractured: whiter in places, greyer in others; it ends a little raggedly at its depth
         const tone = mx_noise_float(vec2(z.mul(26), id.mul(0.73))).mul(0.3).add(0.75);
         const inDepth = float(1).sub(smoothstep(D.sub(0.015), D.add(0.005), z.add(mx_noise_float(vec2(gd.mul(90), id)).mul(0.01))));
-        const live = step(0, t).mul(step(t, 1)).mul(step(-0.002, z));
+        const live = step(0, t).mul(step(t, 1)).mul(step(-0.002, z)).mul(step(0.002, D));
         sheet.assign(max(sheet, max(line.mul(tone), halo).mul(inDepth).mul(live)));
       });
       // the plane behind the face, seen through the clear ice
@@ -650,8 +901,8 @@ export function iceSection(F: IceFields, s: SectionInputs): { lake: N; isWater: 
       If(sHit.greaterThanEqual(sIn).and(sHit.lessThan(sOut)).and(sHit.greaterThan(0.004)), () => {
         const P = E.add(dIn.mul(sHit));
         const zh = P.y.negate();
-        const t = sheetT(S, dot(P.xz.sub(S.a), S.eh), max(zh, 0));
-        const D = mix(S.da, S.db, clamp(t, 0, 1));
+        const t = sheetT(S, dot(P.xz.sub(shift).sub(S.a), S.eh), max(zh, 0));
+        const D = depthAt(clamp(t, 0, 1));
         const w = mix(S.wa, S.wb, clamp(t, 0, 1));
         const ok = step(0, t).mul(step(t, 1)).mul(step(0, zh)).mul(float(1).sub(smoothstep(D.mul(0.85), D, zh)));
         const path = min(sqrt(S.k.mul(S.k).add(1)).div(abs(Gd)), 7);
@@ -660,6 +911,19 @@ export function iceSection(F: IceFields, s: SectionInputs): { lake: N; isWater: 
         milk.addAssign(T.mul(alpha));
         T.mulAssign(float(1).sub(alpha));
       });
+    };
+    walkCells(F, E.xz, dIn.xz, float(SIN), (id, sIn, sOut, first) => {
+      If(id.lessThan(F.net.count), () => {
+        const S = segment(F, id);
+        visit(S, id, Vf, sIn, sOut, first, (t) => mix(S.da, S.db, t));
+      });
+    });
+    // a click's cracks, to their depth now (through no warp: their traces are the slot's)
+    If(clickLive.greaterThan(0.5), () => {
+      walkCells(F, E.xz, dIn.xz, float(SIN), (id, sIn, sOut, first) => {
+        const S = segment(F, id, F.clickSegs, 3);
+        visit(S, id.add(7000), vec2(0), sIn, sOut, first, (t) => clickNow(S, t));
+      }, F.clickCells, CLICK_K);
     });
   });
   // (the snow-ice is white through: what lies behind it does not show)
