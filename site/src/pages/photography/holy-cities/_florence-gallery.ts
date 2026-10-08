@@ -32,7 +32,7 @@
 //     lily, the Medici arms). The moulding of the cornice at the walk's edge and of the sill are drawn as an ogee
 //     under a fillet: their true sections are not in either source at a size to measure.
 //
-// The frame: x metres along the wall from the gallery's start (the rail's pier), y metres up from the walk's floor
+// The frame: x metres along the wall from the gallery's start (off the window's left: _florence-view.ts FLANK), y metres up from the walk's floor
 // (so everything is under 0), z metres into the wall from the wall plane (so everything stands at z <= 0). A vertex
 // is thirteen numbers: its place, its normal, two surface coordinates in metres, its material, its stone's own number,
 // how open the place is to the sky (1: wholly), and how far it is from the stone's two nearest joints.
@@ -205,7 +205,7 @@ export function buildGallery(length: number): GalleryMesh {
     { pts: [[0.012, -GAL.foot], [0, -GAL.foot]], smooth: false, mat: GMAT.WHITE, occ: 0.6 },
   ], 0, L, 2.5 * P, 0.83);
 
-  // --- what closes the gallery's end at the pier (it throws shadow; the eye never stands left of it) ---------------------
+  // --- what closes the gallery's end at its start, off the window (it throws shadow; the eye never stands left of it) ---
   const endSeed = g.stone++;
   g.cheek(0, [[0, 0], [GAL.out, 0], [GAL.out, -GAL.arch], [0, -GAL.arch]], -1, GMAT.WHITE, endSeed, () => 1, (d, y) => [d, -y]);
   g.cheek(0, [[0, -GAL.arch], [FRONT, -GAL.arch], [FRONT, -GAL.abacus], [0, -GAL.abacus]], -1, GMAT.WHITE, endSeed, () => 1, (d, y) => [d, -y]);

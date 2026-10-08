@@ -20,9 +20,13 @@
 //     octagon's own west side is 21 m long and the nave meets it); the aisle roof's rise (1.5 m); the tribune's upper
 //     body as five sides of a regular octagon 10.4 m from its centre; every surface pattern (after frames -003 and
 //     -006, not measured).
-//   Not built, because the view never holds them (the frame's foot is 8.1° under the eye's level and the eye stays
-//     above 44 m): the chapels round the tribunes, the aisle's wall below its roof, the sacristies under the exedrae,
-//     the façade, the pavement. The bell tower is here only as the thing that throws its shadow across the nave.
+//   Not built, because the view never holds them (the frame's foot is 8.1° under the eye's level, and the eye is
+//     42.8 m up when the near gallery begins to take the window's foot and 42 m when its edge is there: the lowest
+//     thing then in the window is 32 m up at the octagon and 28.5 m at the tribune): the chapels round the tribunes,
+//     the aisle's wall below its roof, the sacristies under the exedrae, the façade, the pavement. The nave's
+//     clerestory is drawn for a far view: its head comes into the window's foot at the left, 20 to 40 m from the
+//     eye, and the pan stops before more of it does (_florence-view.ts EYE_END). The bell tower is here only as the
+//     thing that throws its shadow across the nave.
 import {
   ARC_R, ATTIC_R, BUTT_R, CONE_R, CORE_R, CORNICE_R, DRUM_FOOT, LANTERN_PARTS as LANT, PLATFORM, PLATFORM_R, R0, S8, SPRING, TOP_T, TOWER_H,
   arcR, arcZ, corner, cornerAngle, face, faceAngle, type P2, type V3,

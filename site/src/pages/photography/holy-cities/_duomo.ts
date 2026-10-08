@@ -14,9 +14,12 @@
 // WHAT IS DRAWN FROM WHAT
 //   The view. From the east side of the top of Giotto's bell tower, 99 m from the dome's axis by the two
 //     OpenStreetMap footprints, toward that axis: bearing 72.5°, level. The eye comes down that side of the tower
-//     with the page: from 129 m (above the cross, 115 m) to about the nave's ridge (47.5 m) by the time the near
-//     gallery enters the window's foot, and on from there at the wall's rate. The lens, the raised frame and what
-//     is licence: _florence-view.ts's header.
+//     with the page: from 129 m (above the cross, 115 m) to a little under the nave's eave (42 m; it was 47.5 m,
+//     the nave's ridge, until Jack asked for the pan to go lower down the building, October 7)
+//     by the time the near gallery enters the window's foot, and on from there at the wall's rate. On the way the
+//     nave's roof comes in from the left and the octagon's body, the exedra on its south-west side and the south
+//     tribune's half-dome come up under the drum. The lens, the raised frame, what is licence and why the pan stops
+//     where it does: _florence-view.ts's header and EYE_END.
 //   The dome, the drum, the lantern: as measured and estimated on October 4 (the paragraphs below the sources, and
 //     _duomo-model.ts). Estimated from frames -003, -004 and -006: every surface's colour and weathering, the
 //     lantern's parts. The visitors on the gallery are in frame -004; here they walk.
@@ -44,20 +47,28 @@
 //     the small frieze under it (with them the gallery would come into the window a third of a screen sooner and
 //     stand over the drum and the roof: the descent's composition is not mine to change); the leaf under each nose;
 //     the gargoyles; the roundels that are figures. Drawn at about seven eighths of the size Sgrilli's shares of
-//     4 3/4 braccia give, to stand in the 1.31 m the page has between its top and the first photograph. It ends
-//     against a plain pier of the white that fills the rail's column, so that nothing of it, and none of its shadow,
-//     lies behind the rail's words. Its marble's weather is drawn.
+//     4 3/4 braccia give, to stand in the 1.31 m the page has between its top and the first photograph. It runs
+//     from one edge of the window to the other (third round, October 7: the plain pier that filled the rail's
+//     column is gone; the gallery starts off the window's left). Its marble's weather is drawn.
 //   The cladding. White marble from Carrara, green from Prato, red from Siena (SOURCES), in the flank's scheme as
 //     frame -006 has it: tiers of upright white panels each in a green border with a fine green line inside it and
 //     a small red flower at its heart, white stiles between them, and a red course, a white roll and a green course
-//     between tiers. Not measured: the panels' sizes are estimated from -006, and the scheme is set out to the page,
-//     so that the photographs keep the eye: a plain hand of white under the gallery's sill, a tier from there to a
-//     plain white course laid under the label between the Duomo's rows and the street's, the next from there to
-//     just under the last photograph, and its closing courses and the tiers below them stand in the open; the panels
-//     are stepped along the wall so that no upright border lies in a gap between photographs, and the two tiers set
-//     to the page begin behind the sill and the label's course so that no border lies along a photograph's head;
-//     the borders are slim and drawn as stone long in the weather; in a window with no rail (captions lie on the
-//     wall there) the wall is the white alone. The white is Carrara's own (second round): a clean, faintly cool
+//     between tiers. Not measured: the panels' sizes are estimated from -006. Along the wall the scheme is set out by
+//     the building and runs from one edge of the window to the other (third round, October 7; Jack, of the first
+//     round's plain pier under the rail: the patterns did not match up): a panel to two bays
+//     of the gallery over it, a white stile under every second corbel. No buttress is drawn: the nave's bays, by
+//     the clerestory's round windows on the Nelli/Sgrilli elevation (_florence-mesh.ts), are some 19.5 m, four
+//     times the window's width, and the stretch shown is taken between two of them. The one thing read from the
+//     page along the wall is how far along the flank the window stands, within a panel's width: the whole wall is
+//     slid so that no upright border lies in a 12 px gap between photographs (_florence-view.ts planFor). Down the
+//     wall the tiers are still set to the page, so that the photographs keep the eye: a plain hand of white under
+//     the gallery's sill, a tier from there to a plain white course laid under the label between the Duomo's rows
+//     and the street's, the next from there to just under the last photograph, and its closing courses and the
+//     tiers below them stand in the open; the two tiers set to the page begin behind the sill and the label's
+//     course so that no border lies along a photograph's head. The borders are slim and drawn as stone long in
+//     the weather. Under the rail's words the scheme's dark end (the green, the red, the shade in the gallery's
+//     arches) is lifted to a floor so that the words keep 4.5:1 on every painted pixel (_florence-glsl.ts QUIET);
+//     in a window with no rail (captions lie on the wall there) the wall is the white alone. The white is Carrara's own (second round): a clean, faintly cool
 //     white with grey veining, lit as the eye has it standing close to a white wall in that sun, less given to the
 //     low sun's yellow than the far view is. The wall is not drawn under a photograph that has arrived and come to
 //     rest (it hides it).
@@ -126,7 +137,7 @@ import type { LightContext, LightHandle } from './_light';
 import { announce } from './_titles';
 
 /** The track's length in screens (the title is pinned in it; the first row follows it). */
-export const DUOMO_SCREENS = 2.2;
+export const DUOMO_SCREENS = 2.3;
 /** For a page that knows only where the marble's top is (the lab page): the first photograph's top stands this many screens under it. */
 export const DUOMO_WALL_LEAD = 0.52;
 /** For the lab page's own title: it shows from this far into the track (screens risen). */
