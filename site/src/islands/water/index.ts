@@ -235,6 +235,12 @@ export interface WaterChecks {
    *  waterline (the first dry cell going up from the sea edge) out to sea in bands of `band` metres, the share of
    *  wet cells whose foam is over 0.3; and the share of columns with any such cell in the first band. */
   surf: (x0: number, x1: number, every?: number, band?: number, bands?: number) => Promise<{ bands: number[]; continuous: number; columns: number }>;
+  /** The surf across the shore, sampled every `every` seconds for `seconds` as the sea runs: from the sea edge in at
+   *  the column through world x, every `stride` cells, the still depth, the significant height (4 x the standard
+   *  deviation of eta), the mean breaking measure, the share of samples with the measure over the foam's first
+   *  threshold, the mean foam and the share over 0.3, the mean milky film and the mean dissipation (foam.ts FILM,
+   *  DISSIPATION: th (r / h) q^2, a second). */
+  transect: (x: number, seconds?: number, every?: number, stride?: number) => Promise<{ z: number[]; depth: number[]; hs: number[]; brk: number[]; breaking: number[]; foam: number[]; white: number[]; film: number[]; loss: number[]; ratio: number[]; rise: number[] }>;
   /** Milliseconds a full update of the wind sea's tiles takes on the GPU: `n` updates at distinct times, one wait for
    *  the GPU at the end, minus the same wait after `n` solver steps' worth of nothing (null without a wind sea). */
   windseaCost: (n?: number) => Promise<{ ms: number; passes: number; live: number } | null>;
@@ -359,8 +365,12 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
    *  small to find from the orbit by 2 s; a deeper dip at 1.5 times the radius read as a white donut of foam,
    *  not as rings). A wake: its scale RIPPLE_WAKE[0] times the solver's wake's radius and its depth
    *  RIPPLE_WAKE[1] of that at a full pass, which ripples.ts lays as a chain of splashes (?wake=line: as round
-   *  two's first trough along the path, for comparing). */
-  const RIPPLE_STONE: [number, number] = [2, 2];
+   *  two's first trough along the path, for comparing). ?stone=a,b in the lab sets RIPPLE_STONE (8 October 2026,
+   *  water's third pass, with the wind sea and the dome's reflection in: [1, 1.5] and [0.7, 2.5] read no better
+   *  than [2, 2] at 2 and 5 s, and [0.7, 2.5] throws a white disc of foam by 2 s; the layer's largest slope at
+   *  5 s is 0.14 against the wind sea's rms 0.135, so the rings are under the glitter at any of these). */
+  const labStone = ctx.query.get('stone')?.split(',').map(Number);
+  const RIPPLE_STONE: [number, number] = labStone?.length === 2 && labStone.every((v) => v > 0) ? [labStone[0], labStone[1]] : [2, 2];
   const RIPPLE_WAKE: [number, number] = [1.4, 0.3];
   const isStill = (): boolean => ctx.governor.spec.still;
   /** Whether the still sea covers (x, z). The passes themselves go by the depth there is. */
@@ -668,6 +678,59 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         out.wet.push(r3(f[4 * k + 1]));
       }
       return out;
+    },
+    transect: async (x, seconds = 20, every = 0.25, stride = 4) => {
+      if (busy) throw new Error('water: a check is running');
+      busy = true;
+      try {
+        const i = Math.max(0, Math.min(nx - 1, Math.floor(x / dx + nx / 2)));
+        const js: number[] = [];
+        for (let j = ny - 1; j >= 0 && level32p - bed[j * nx + i] > -0.5; j -= stride) js.push(j);
+        const n = js.length;
+        const s1 = new Float64Array(n), s2 = new Float64Array(n), b1 = new Float64Array(n), bOn = new Float64Array(n);
+        const f1 = new Float64Array(n), fOn = new Float64Array(n), m1 = new Float64Array(n), l1 = new Float64Array(n), e1 = new Float64Array(n), pk = new Float64Array(n), cnt = new Float64Array(n);
+        const samples = Math.max(1, Math.round(seconds / every));
+        for (let q = 0; q < samples; q++) {
+          await run(Math.max(1, Math.round(every / WATER_DT)));
+          const r = await solver.readback();
+          const f = await foam.readback();
+          const fm = await foam.readbackFilm();
+          js.forEach((j, m) => {
+            const k = j * nx + i;
+            const e = r.H[4 * k];
+            if (e - bed[k] <= hDry) return;
+            cnt[m]++;
+            s1[m] += e;
+            s2[m] += e * e;
+            b1[m] += r.H[4 * k + 2];
+            if (r.H[4 * k + 2] > 0.12) bOn[m]++;
+            f1[m] += f[4 * k];
+            if (f[4 * k] > 0.3) fOn[m]++;
+            m1[m] += fm[4 * k];
+            l1[m] += fm[4 * k + 2];
+            e1[m] += r.H[4 * k + 1] / Math.max(level32p - bed[k], 0.05);
+            pk[m] = Math.max(pk[m], (r.H[4 * k + 2] * Math.sqrt(GRAVITY * Math.max(e - bed[k], 0.05))) / dx);
+          });
+        }
+        const r3 = (v: number): number => Math.round(v * 1000) / 1000;
+        const per = (a: Float64Array, m: number): number => (cnt[m] > 0 ? a[m] / cnt[m] : 0);
+        return {
+          z: js.map((j) => r3((j + 0.5) * dx - depth / 2)),
+          depth: js.map((j) => r3(level32p - bed[j * nx + i])),
+          hs: js.map((_, m) => r3(4 * Math.sqrt(Math.max(0, per(s2, m) - per(s1, m) ** 2)))),
+          brk: js.map((_, m) => r3(per(b1, m))),
+          breaking: js.map((_, m) => r3(per(bOn, m))),
+          foam: js.map((_, m) => r3(per(f1, m))),
+          white: js.map((_, m) => r3(per(fOn, m))),
+          film: js.map((_, m) => r3(per(m1, m))),
+          loss: js.map((_, m) => r3(per(l1, m))),
+          ratio: js.map((_, m) => r3(per(e1, m))),
+          rise: js.map((_, m) => r3(pk[m])),
+        };
+      } finally {
+        busy = false;
+        ctx.requestFrame();
+      }
     },
     poke: (x, z) => stoneSpec !== null && dropStone(x, z),
     stroke: (x0, z0, x1, z1, seconds = 1) =>

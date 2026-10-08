@@ -58,7 +58,8 @@ import { Fn, If, clamp, float, floor, int, ivec2, length, max, min, mix, screenC
 import type { TslNode, WaterLook } from '../types';
 import type { Ripples } from './ripples';
 import type { WindSea } from './windsea';
-import type { Solver } from './solver';
+import { BREAK_FLOOR, type Solver } from './solver';
+import { GRAVITY } from './reference';
 
 /** The most foam a cell holds: a little over 1, so that a fresh sheet stays whole for a moment. */
 export const FOAM_MAX = 1.3;
@@ -84,6 +85,10 @@ const FILM_RUN: [number, number] = [0.12, 0.55];
  *  pair below is a wall. Metres. */
 const BEACH = 0.22;
 const WALL: [number, number] = [0.25, 0.6];
+/** ROLLER: the rate at which a face lifts the water, as a share of its depth a second, between which foam starts to
+ *  ride it and rides it at `foaming.roller` of its speed (a bore's front in the surf lifts it by about 1 a second;
+ *  the open swell's faces by under 0.1). */
+const ROLL: [number, number] = [0.15, 0.6];
 /** The ripple layer's slope between which the hand's foam is born (none under the first), and how much at most a second. */
 const RIPPLE_STEEP: [number, number] = [0.3, 0.8];
 const RIPPLE_FOAM = 1;
@@ -99,12 +104,24 @@ export function foamingOf(l: WaterLook | undefined) {
     impact: f?.impact ?? 2.5,
     swash: f?.swash ?? 0.9,
     drying: f?.drying ?? 45,
+    dissipation: f?.dissipation ?? 3,
+    roller: f?.roller ?? 0.9,
+    film: {
+      life: f?.film?.life ?? 25,
+      fill: f?.film?.fill ?? 0.4,
+      stir: f?.film?.stir ?? 0.4,
+      sand: f?.film?.sand ?? 0.06,
+      spread: f?.film?.spread ?? 3,
+      cloud: f?.film?.cloud ?? 0.6,
+    },
   };
 }
 
 export interface Foam {
   /** (foam, wet, ox, oz) now, as a texture node that follows the ping-pong: `.load(ivec2(i, j))`. */
   readonly T: TslNode;
+  /** The milky film now (FILM, above): (film, wet, loss, 0) a cell, as a texture node that follows its ping-pong. */
+  readonly M: TslNode;
   /** The field at a world (x, z) node, between the four cell centres round it. */
   at: (xz: TslNode) => TslNode;
   /** One step of `dt` seconds from the solver's textures as they stand. */
@@ -113,6 +130,8 @@ export interface Foam {
   reset: () => void;
   /** Four floats a cell, rows in cell order. */
   readback: () => Promise<Float32Array>;
+  /** The film's four floats a cell, the same way. */
+  readbackFilm: () => Promise<Float32Array>;
   dispose: () => void;
 }
 
@@ -125,10 +144,34 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     return t;
   };
   const Pt = [target('water foam 0'), target('water foam 1')];
+  const Mt = [target('water film 0'), target('water film 1')];
   let cur = 0;
+  let curM = 0;
   const P: TslNode = texture(Pt[0].texture);
+  const M: TslNode = texture(Mt[0].texture);
   const { H, V, B } = solver;
   const F = (x: number): TslNode => float(x);
+  const [e0, e1] = solver.gate;
+
+  /**
+   * The surf at a cell (DISSIPATION, above): `zone`, how far the cell is inside the surf zone (its last waves'
+   * crests against the still depth, as the gate reads them, from half its first number); `loss`, the bore's
+   * dissipation there now, per second: th (r / h) q^2, where th is the gate (the scheme turns that share of the
+   * wave into a bore that loses energy), r / h the rate at which the front lifts the cell over its depth (from
+   * the breaking measure: brk c / dx), and q = min(env / (e1 h0), 1) the bore's height against the height at
+   * which the gate has the wave all bore (a bore of height H loses rho g c H^3 / 4h a metre of front, so a
+   * passage leaves about (H / H_sat)^3 of the foam a saturated bore leaves).
+   */
+  const surfOf = (hC: TslNode, zbC: TslNode, envC: TslNode, brkC: TslNode): { zone: TslNode; loss: TslNode; rise: TslNode } => {
+    const h0: TslNode = F(solver.level).sub(zbC).toVar();
+    const ratio: TslNode = envC.div(max(h0, 0.05)).toVar();
+    const shallow = h0.lessThan(0.05);
+    const th: TslNode = select(shallow, F(1), smoothstep(e0, e1, ratio));
+    const zone: TslNode = select(shallow, F(1), smoothstep(e0 * 0.5, e1, ratio)).toVar();
+    const q: TslNode = min(ratio.div(e1), 1);
+    const rise: TslNode = brkC.mul(max(hC, BREAK_FLOOR).mul(GRAVITY).sqrt()).div(dx).toVar();
+    return { zone, loss: th.mul(q).mul(q).mul(rise).toVar(), rise };
+  };
 
   const U = {
     dt: uniform(1 / 120),
@@ -139,6 +182,8 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     keepFilm: uniform(1),
     keepWet: uniform(1),
     keepRest: uniform(1),
+    keepMilk: uniform(1),
+    spread: uniform(0),
   };
 
   const transport = Fn(() => {
@@ -150,15 +195,18 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     const eta: TslNode[] = [];
     const zb: TslNode[] = [];
     const brk: TslNode[] = [];
+    let envC: TslNode = F(0);
     for (let dj = -1; dj <= 1; dj++) {
       for (let di = -1; di <= 1; di++) {
         const Hk: TslNode = H.load(at(di, dj)).toVar();
         eta.push(Hk.x);
         brk.push(Hk.z);
+        if (di === 0 && dj === 0) envC = Hk.y;
         zb.push(B.load(at(di, dj)).r.toVar());
       }
     }
     const hC: TslNode = eta[4].sub(zb[4]).toVar();
+    const surf = surfOf(hC, zb[4], envC, brk[4]);
     const own: TslNode = P.load(ij).toVar();
     // (a drained cell's pattern belongs to the sand now: it stays where it lies)
     const out: TslNode = vec4(own.x.mul(U.keepStrand), own.y.mul(U.keepWet), own.zw).toVar();
@@ -170,10 +218,22 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       const vN: TslNode = select(j.greaterThan(int(0)), V.load(at(0, -1)).y, F(0));
       const vel: TslNode = vec2(Vc.x.add(uW), Vc.y.add(vN)).mul(0.5).toVar();
       const speed: TslNode = length(vel).toVar();
+      // ROLLER: on the rising face of a wave in the surf zone, white water rides the face toward where it is going
+      // at the long wave's speed, sqrt(g h), not at the water's own (a few tenths of that): the share of it that
+      // does goes from none where the face lifts the water by ROLL[0] of its depth a second to `roller` by ROLL[1].
+      // A foam particle on a face that carries it at a share R of the face's speed is moved on by about R / (1 - R)
+      // of the face's width as the face passes, so bores carry their foam in across the trough, where the gate has
+      // shut and nothing new is born, and leave it on the inner bank and the beach.
+      const lvl = (n: number): TslNode => select(eta[n].sub(zb[n]).greaterThan(H_WET), eta[n], eta[4]);
+      const grad: TslNode = vec2(lvl(5).sub(lvl(3)), lvl(7).sub(lvl(1))).div(2 * dx).toVar();
+      const steep: TslNode = length(grad).toVar();
+      const roll: TslNode = smoothstep(ROLL[0], ROLL[1], surf.rise).mul(surf.zone).mul(smoothstep(1e-3, 1e-2, steep)).mul(p.roller);
+      const faceVel: TslNode = grad.negate().div(max(steep, 1e-6)).mul(max(hC, BREAK_FLOOR).mul(GRAVITY).sqrt());
+      const carry: TslNode = mix(vel, faceVel, roll).toVar();
 
       // ---- carried: where this water was a step ago (never more than two cells off)
-      const px: TslNode = clamp(float(i).sub(clamp(vel.x.mul(U.dtdx), -2, 2)), 0, nx - 1).toVar();
-      const pz: TslNode = clamp(float(j).sub(clamp(vel.y.mul(U.dtdx), -2, 2)), 0, ny - 1).toVar();
+      const px: TslNode = clamp(float(i).sub(clamp(carry.x.mul(U.dtdx), -2, 2)), 0, nx - 1).toVar();
+      const pz: TslNode = clamp(float(j).sub(clamp(carry.y.mul(U.dtdx), -2, 2)), 0, ny - 1).toVar();
       const i0: TslNode = clamp(floor(px), 0, nx - 2).toVar();
       const j0: TslNode = clamp(floor(pz), 0, ny - 2).toVar();
       const fx: TslNode = px.sub(i0).toVar();
@@ -230,7 +290,9 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       const front: TslNode = smoothstep(0.01, 0.04, hC).mul(F(1).sub(smoothstep(0.15, 0.5, hC)));
       const edge: TslNode = front.mul(smoothstep(0.2, 1.0, speed)).mul(F(1).sub(wallV)).add(advance.mul(5));
       // (the breaking measure is a rate over the depth, and runs away in a film: a front needs water to break in)
-      let born: TslNode = bore.mul(smoothstep(FILM[0], FILM[1], hC)).mul(p.breaking).add(impact.mul(p.impact)).add(edge.mul(p.swash));
+      // the surf's own dissipation: every bore's front where the gate has it breaking, in proportion to the energy
+      // it loses there (DISSIPATION, above), so the whole surf zone whitens, not only the steepest crests
+      let born: TslNode = bore.mul(p.breaking).add(surf.loss.mul(p.dissipation)).mul(smoothstep(FILM[0], FILM[1], hC)).add(impact.mul(p.impact)).add(edge.mul(p.swash));
       // the hand, where it breaks the surface in open water (exactly nothing while the ripples sleep)
       if (ripples) born = born.add(smoothstep(RIPPLE_STEEP[0], RIPPLE_STEEP[1], ripples.atCell(ij.x, ij.y).yz.length()).mul(RIPPLE_FOAM));
       // whitecaps where the wind sea's crests would fold over (windsea.ts; none in a light wind, none while unforced)
@@ -240,7 +302,8 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       // sand as it drains (the sand drinks it)
       // (a film that has stopped, the top of a swash's run, keeps its foam as the sand does: the line it leaves)
       const film: TslNode = mix(U.keepStrand, U.keepFilm, smoothstep(FILM_RUN[0], FILM_RUN[1], speed));
-      const keep: TslNode = mix(film, mix(U.keepSurf, U.keepDeep, smoothstep(1.5, 5, hC)), smoothstep(FILM[0] * 0.5, FILM[1], hC));
+      // (deep water by the depth there, and only outside the surf zone: the lookout's surf breaks in 3 to 6 m)
+      const keep: TslNode = mix(film, mix(U.keepSurf, U.keepDeep, smoothstep(1.5, 5, hC).mul(F(1).sub(surf.zone))), smoothstep(FILM[0] * 0.5, FILM[1], hC));
       out.assign(
         vec4(
           clamp(carried.x.mul(keep).add(born.mul(U.dt)), 0, FOAM_MAX),
@@ -259,6 +322,71 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     return vec4(0, select(wet, F(1), F(0)), 0, 0);
   });
 
+  /**
+   * FILM. The milky water between the bores: bubbles and stirred sand that stay in the water after the foam on
+   * top has gone, so the surf zone stays pale and the bed does not show through it. A cell holds (film, wet, loss):
+   * film 0 to 1, how clouded the water is; wet, 1 if the cell was under water last step (what may be carried
+   * from); loss, the surf's dissipation there (surfOf, kept for reading). A step: carried by the water's own
+   * velocity (as the foam, from where the water was), spread a little (`film.spread`, m2/s: the surf's own
+   * mixing), filled toward 1 under foam (`film.fill` a second, times the foam up to 1), by the dissipation
+   * itself (`film.stir` times the loss) and by the waves' stirring of the bed inside the surf zone (`film.sand` a
+   * second, times the zone), and gone at exp(-dt / `film.life`). Dry cells hold none. Nothing
+   * reaches the solver, and with a still sea every term is 0.
+   */
+  const filmStep = Fn(() => {
+    const ij: TslNode = ivec2(screenCoordinate.xy).toVar();
+    const i = ij.x;
+    const j = ij.y;
+    const at = (di: number, dj: number): TslNode => ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)));
+    const Hc: TslNode = H.load(ij).toVar();
+    const zbC: TslNode = B.load(ij).r.toVar();
+    const hC: TslNode = Hc.x.sub(zbC).toVar();
+    const out: TslNode = vec4(0, 0, 0, 0).toVar();
+    If(hC.greaterThan(H_WET), () => {
+      const Vc: TslNode = V.load(ij).toVar();
+      const uW: TslNode = select(i.greaterThan(int(0)), V.load(at(-1, 0)).x, F(0));
+      const vN: TslNode = select(j.greaterThan(int(0)), V.load(at(0, -1)).y, F(0));
+      const vel: TslNode = vec2(Vc.x.add(uW), Vc.y.add(vN)).mul(0.5).toVar();
+      const px: TslNode = clamp(float(i).sub(clamp(vel.x.mul(U.dtdx), -2, 2)), 0, nx - 1).toVar();
+      const pz: TslNode = clamp(float(j).sub(clamp(vel.y.mul(U.dtdx), -2, 2)), 0, ny - 1).toVar();
+      const i0: TslNode = clamp(floor(px), 0, nx - 2).toVar();
+      const j0: TslNode = clamp(floor(pz), 0, ny - 2).toVar();
+      const fx: TslNode = px.sub(i0).toVar();
+      const fz: TslNode = pz.sub(j0).toVar();
+      const a: TslNode = ivec2(int(i0), int(j0)).toVar();
+      const M00: TslNode = M.load(a).toVar();
+      const M10: TslNode = M.load(a.add(ivec2(1, 0))).toVar();
+      const M01: TslNode = M.load(a.add(ivec2(0, 1))).toVar();
+      const M11: TslNode = M.load(a.add(ivec2(1, 1))).toVar();
+      const w00: TslNode = F(1).sub(fx).mul(F(1).sub(fz)).mul(M00.y).toVar();
+      const w10: TslNode = fx.mul(F(1).sub(fz)).mul(M10.y).toVar();
+      const w01: TslNode = F(1).sub(fx).mul(fz).mul(M01.y).toVar();
+      const w11: TslNode = fx.mul(fz).mul(M11.y).toVar();
+      const ws: TslNode = w00.add(w10).add(w01).add(w11).toVar();
+      const carried: TslNode = M00.x.mul(w00).add(M10.x.mul(w10)).add(M01.x.mul(w01)).add(M11.x.mul(w11)).div(max(ws, 1e-6)).toVar();
+      // spread: the four neighbours that were wet, against the cell as it was
+      const ownM: TslNode = M.load(ij).x;
+      let lap: TslNode = F(0);
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n: TslNode = M.load(at(di, dj));
+        lap = lap.add(n.x.sub(ownM).mul(n.y));
+      }
+      const surf = surfOf(hC, zbC, Hc.y, Hc.z);
+      const foamHere: TslNode = min(P.load(ij).x, 1);
+      const film: TslNode = carried.add(lap.mul(U.spread)).toVar();
+      // (and the sand the waves stir off the bed wherever they are large against the depth: the surf zone's own
+      // turbidity, `film.sand` a second times how far the cell is inside the zone)
+      const source: TslNode = foamHere.mul(p.film.fill).add(surf.zone.mul(p.film.sand)).mul(F(1).sub(film)).add(surf.loss.mul(p.film.stir).mul(smoothstep(FILM[0], FILM[1], hC)));
+      out.assign(vec4(clamp(film.mul(U.keepMilk).add(source.mul(U.dt)), 0, 1), 1, surf.loss, 0));
+    });
+    return out;
+  });
+  const filmFirst = Fn(() => {
+    const ij: TslNode = ivec2(screenCoordinate.xy).toVar();
+    const wet = H.load(ij).x.sub(B.load(ij).r).greaterThan(H_WET);
+    return vec4(0, select(wet, F(1), F(0)), 0, 0);
+  });
+
   const quad = (name: string, node: TslNode): QuadMesh => {
     const m = new NodeMaterial();
     m.name = name;
@@ -271,6 +399,8 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
   };
   const qStep = quad('water foam pass', transport());
   const qFirst = quad('water foam first pass', first());
+  const qFilm = quad('water film pass', filmStep());
+  const qFilmFirst = quad('water film first pass', filmFirst());
 
   const into = (t: RenderTarget, q: QuadMesh): void => {
     const was = renderer.getRenderTarget();
@@ -282,6 +412,10 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     cur = 1 - cur;
     P.value = Pt[cur].texture;
   };
+  const flipM = (): void => {
+    curM = 1 - curM;
+    M.value = Mt[curM].texture;
+  };
   const step = (dt: number): void => {
     if (!(dt > 0)) return;
     U.dt.value = dt;
@@ -292,12 +426,18 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     U.keepFilm.value = Math.exp(-dt / FILM_LIFE);
     U.keepWet.value = Math.exp(-dt / p.drying);
     U.keepRest.value = Math.exp(-dt / REST);
+    U.keepMilk.value = Math.exp(-dt / p.film.life);
+    U.spread.value = Math.min(0.2, (p.film.spread * dt) / (dx * dx));
     into(Pt[1 - cur], qStep);
     flip();
+    into(Mt[1 - curM], qFilm);
+    flipM();
   };
   const reset = (): void => {
     into(Pt[1 - cur], qFirst);
     flip();
+    into(Mt[1 - curM], qFilmFirst);
+    flipM();
   };
   reset();
 
@@ -312,27 +452,31 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     return mix(mix(P.load(a), P.load(a.add(ivec2(1, 0))), fx), mix(P.load(a.add(ivec2(0, 1))), P.load(a.add(ivec2(1, 1))), fx), fy);
   };
 
+  const read = async (t: RenderTarget): Promise<Float32Array> => {
+    const raw = (await renderer.readRenderTargetPixelsAsync(t, 0, 0, nx, ny)) as unknown as Float32Array;
+    // the row pitch as in solver.ts's read: WebGPU pads every row but the last to 256 bytes
+    const tight = 4 * nx;
+    const padded = (Math.ceil((nx * 16) / 256) * 256) / 4;
+    const stride = backend === 'webgl2' || raw.length < padded * (ny - 1) + tight ? tight : padded;
+    const out = new Float32Array(4 * nx * ny);
+    for (let j = 0; j < ny; j++) {
+      const src = (backend === 'webgl2' ? ny - 1 - j : j) * stride;
+      out.set(raw.subarray(src, src + 4 * nx), j * 4 * nx);
+    }
+    return out;
+  };
+
   return {
     T: P,
+    M,
     at,
     step,
     reset,
-    readback: async () => {
-      const raw = (await renderer.readRenderTargetPixelsAsync(Pt[cur], 0, 0, nx, ny)) as unknown as Float32Array;
-      // the row pitch as in solver.ts's read: WebGPU pads every row but the last to 256 bytes
-      const tight = 4 * nx;
-      const padded = (Math.ceil((nx * 16) / 256) * 256) / 4;
-      const stride = backend === 'webgl2' || raw.length < padded * (ny - 1) + tight ? tight : padded;
-      const out = new Float32Array(4 * nx * ny);
-      for (let j = 0; j < ny; j++) {
-        const src = (backend === 'webgl2' ? ny - 1 - j : j) * stride;
-        out.set(raw.subarray(src, src + 4 * nx), j * 4 * nx);
-      }
-      return out;
-    },
+    readback: () => read(Pt[cur]),
+    readbackFilm: () => read(Mt[curM]),
     dispose: () => {
-      for (const t of Pt) t.dispose();
-      for (const q of [qStep, qFirst]) (q.material as NodeMaterial).dispose();
+      for (const t of [...Pt, ...Mt]) t.dispose();
+      for (const q of [qStep, qFirst, qFilm, qFilmFirst]) (q.material as NodeMaterial).dispose();
     },
   };
 }
