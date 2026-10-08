@@ -56,6 +56,9 @@
 //  - The six aisle lanterns: the first pair from DSC_7159 (107 m east, 21.5 m off the axis, 5 m across), the
 //    others at a bay of 23.5 m.
 
+import { AXIS_BEARING, bearing } from './frame';
+import { groundY } from './levels';
+import { bakeShelter } from './occlusion';
 import { FACADE } from './published';
 import type { Parts } from './types';
 import { Mesh, awayFrom, ball, box, lathe, matRotY, matTranslate, polygon, prism, sweepPlan, toPart, wall, type Mat4, type P2 } from './geom';
@@ -171,6 +174,15 @@ export function buildBasilica(): Parts {
     toPart('basilica.lantern', 'travertine', lc.stone, { instances: instances(SETB, lcAt) }),
     toPart('basilica.lantern.cap', 'lead', lc.lead, { instances: instances(SETB, lcAt) }),
   ];
-  return [...parts, ...buildFront()];
+  const all = [...parts, ...buildFront()];
+  // the stone's shelter (occlusion.ts): the body, the façade and the corridors as one building standing on the
+  // square's ground; a pilaster stands against its wall, a column a little off it, a baluster between its plinth
+  // and its rail
+  const [ax, az] = bearing(AXIS_BEARING);
+  bakeShelter(all, (x, z) => groundY(x * ax + z * az, z * ax - x * az), (name) =>
+    name.endsWith('pilaster') ? (x, y) => x < 0 || y < 0 : name.endsWith('column') ? (x, y) => x < -0.95 || y < 0 : name.endsWith('baluster') ? (_x, y) => y < 0 || y > 1 : (_x, y) => y < -0.03);
+  // (a flight of steps is all inside corners at this grain; trodden and washed, it keeps little of it)
+  for (const q of all) if (q.name === 'basilica.steps' && q.soot) for (let k = 0; k < q.soot.length; k++) q.soot[k] *= 0.5;
+  return all;
 }
 

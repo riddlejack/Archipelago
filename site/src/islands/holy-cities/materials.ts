@@ -19,6 +19,7 @@ import { MeshStandardNodeMaterial, type Material, type Node } from 'three/webgpu
 import {
   abs,
   atan,
+  attribute,
   clamp,
   color,
   dot,
@@ -150,14 +151,51 @@ function gustDust(): F {
   return dust;
 }
 
-function travertine(): Stone {
+/** Tivoli travertine as it stands in Rome: ashlar in courses about a metre high, each block its own tone; pale
+ *  where the rain washes it, grey in the runs below every ledge, and black where the rain never comes (under the
+ *  cornices, in the capitals' leaves, in the niches), which is where the stone keeps its soot. Coloured from Jack's
+ *  frame of the lower order on Palm Sunday (DSC_6834, overcast): shafts about 193,192,191, walls 181,174,169, the
+ *  entablature's underside 125,111,99, the capitals 97,88,80, under a balcony 58,45,34. `shelter` is the model's
+ *  own reckoning of where that is (occlusion.ts), with the surface's facing for the parts it does not cover. */
+function travertine(): { stone: Stone; shelter: F } {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
-  const upright = float(1).sub(abs(normalize(normalWorld).y));
-  // the beds of the stone, a hand apart, and the weather that runs down what stands upright
-  const beds = mx_noise_float(vec3(positionWorld.x.mul(0.35), positionWorld.y.mul(7), positionWorld.z.mul(0.35))).mul(0.03);
-  const weather = runs(2.6, 15).mul(upright).mul(0.2);
-  const tone = mottle(11, 0.07).add(beds);
-  return stone(m, mix(color(0xd8cdb8), color(0x8d857a), weather).mul(tone));
+  const n = normalize(normalWorld);
+  const upright = float(1).sub(abs(n.y));
+  const under = smoothstep(-0.2, -0.7, n.y);
+  const top = smoothstep(0.45, 0.85, n.y);
+  const baked = attribute('soot', 'float');
+  // the courses: blocks 1.04 m high and 2.3 m long breaking joint; they fade to their mean where a course is
+  // under three pixels or so, and they are an upright wall's (a ledge's top is one stone)
+  const course = positionWorld.y.div(1.04), length = uv().x.div(2.3);
+  const row = floor(course), along = length.add(row.mul(0.5));
+  const fine = max(fwidth(course), fwidth(length));
+  const near = float(1).sub(smoothstep(0.3, 0.8, fine)).mul(smoothstep(0.4, 0.8, upright));
+  const block = hash(floor(along).add(row.mul(57))).sub(0.5).mul(near);
+  const joint = max(smoothstep(0.93, 0.985, abs(fract(course).sub(0.5)).mul(2)), smoothstep(0.972, 0.994, abs(fract(along).sub(0.5)).mul(2))).mul(near);
+  // broad patches of weather; the runs down what stands upright, narrow ones inside broad ones; and where the
+  // rain washes it pale. (Four noises in all: the stone is most of the picture and is paid for on every pixel.)
+  const patch = smoothstep(-0.35, 0.5, mx_noise_float(positionWorld.div(11)));
+  const narrow = runs(0.5, 6.5), broad = runs(2.6, 15);
+  const streak = narrow.mul(broad).mul(upright);
+  // shut in from the sky: the reckoning (less on what lies level: a step's tread is washed), and anything that
+  // faces down; the crust's edge is ragged, and below it the dirt runs down in narrow streaks
+  const shelter = clamp(baked.mul(float(1).sub(top.mul(0.75))).add(under.mul(0.7)), 0, 1);
+  const crust = clamp(shelter.mul(mx_noise_float(positionWorld.div(1.8)).mul(0.4).add(1)).sub(0.18), 0, 1);
+  const drip = smoothstep(0.04, 0.3, baked).mul(float(1).sub(smoothstep(0.5, 0.9, crust))).mul(narrow).mul(upright);
+  const wash = float(1).sub(broad).mul(upright).mul(float(1).sub(crust));
+  let c: V3 = mix(color(0xdad4c9), color(0xc9c0b1), patch).mul(float(1).add(block.mul(0.11)));
+  c = mix(c, color(0x8f887e), streak.mul(0.5));
+  c = mix(c, color(0xe9e4da), wash.mul(0.16));
+  c = mix(c, color(0x9b9484), top.mul(0.4));
+  c = mix(c, color(0x7a7168), drip.mul(0.55));
+  c = mix(c, color(0x6e6257), smoothstep(0.1, 0.6, crust).mul(0.62));
+  c = mix(c, color(0x3c332b), smoothstep(0.5, 1, crust).mul(0.8));
+  c = c.mul(float(1).sub(joint.mul(0.28)));
+  // the sky's light falls off with the shelter; and the key's shadow is looked up a little off the surface, which
+  // keeps the shadow map's own grain off the upright faces
+  m.aoNode = float(1).sub(shelter.mul(0.55));
+  m.receivedShadowPositionNode = positionWorld.add(n.mul(0.35));
+  return { stone: stone(m, c), shelter };
 }
 
 function lead(): Stone {
@@ -227,8 +265,9 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     return max(oval, straight);
   };
   const gusts = wind ? gustsHere(wind.down, wind.gust).mul(onSquare()) : null;
+  const trav = travertine();
   const stones: Record<MaterialId, Stone> = {
-    travertine: travertine(),
+    travertine: trav.stone,
     lead: lead(),
     tile: tile(),
     paving: paving(gusts),
@@ -258,7 +297,8 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
       }
       if (id === 'strata' || id === 'garden') continue;
       // gilt has nothing to mirror in the void: it takes the floods as a matte gold would
-      const lit = colour.mul(light).mul(id === 'gilt' ? 1.6 : 1);
+      // (the travertine's floods fall off a little where the stone is shut in, so its recesses read at night too)
+      const lit = id === 'travertine' ? colour.mul(light).mul(float(1.12).sub(trav.shelter.mul(0.4))) : colour.mul(light).mul(id === 'gilt' ? 1.6 : 1);
       // the gust's dust catches what light there is over the dark square
       material.emissiveNode = id === 'paving' ? lit.add(vec3(0.5, 0.47, 0.42).mul(gustDust().mul(0.11).add(gusts ? gusts.mul(0.016) : float(0)))) : lit;
     }

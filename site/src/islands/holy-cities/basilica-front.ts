@@ -75,7 +75,8 @@ export function buildFront(): Parts {
   const stone = new Mesh(), dark = new Mesh(), tile = new Mesh(), lead = new Mesh();
   const f = facade(stone, dark, tile, lead);
   const fig = f.fig.map((m) => matMul(SETB, m));
-  steps(stone, fig);
+  const flight = new Mesh();
+  steps(flight, fig);
   const cStone = new Mesh(), cDark = new Mesh(), cTile = new Mesh(), cPil: Mat4[] = [];
   // north: outer west, outer east, inner east, inner west; south: inner west, inner east, outer east, outer west
   corridor([[-196, -65.39], [-87.64, -59.91], [-87.83, -49.55], [-196, -54.47]], 2, cStone, cDark, cTile, cPil, fig);
@@ -84,6 +85,7 @@ export function buildFront(): Parts {
   const figs = dealt(fig, { 0: 0 });
   return [
     toPart('basilica.facade', 'travertine', stone, { matrix: SETB }),
+    toPart('basilica.steps', 'travertine', flight, { matrix: SETB }),
     toPart('basilica.facade.opening', 'opening', dark, { matrix: SETB, glow: 1 }),
     toPart('basilica.facade.pilaster', 'travertine', pilaster(FACADE.column.diameter, L.order, 0.45), { instances: instances(SETB, f.pil) }),
     toPart('basilica.facade.column', 'travertine', column(FACADE.column.diameter, FACADE.column.height), { instances: instances(SETB, f.col) }),

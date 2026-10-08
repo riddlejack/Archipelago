@@ -53,6 +53,9 @@ export interface Part {
   castShadow?: boolean;
   /** 0 to 1 per vertex: how much of the evening's inner light this vertex carries (windows, the lantern); absent = 0 */
   glow?: Float32Array;
+  /** 0 to 1 per vertex: how shut in from the open sky this vertex is (occlusion.ts): the travertine's ambient
+   *  occlusion and its soot; absent = 0 */
+  soot?: Float32Array;
 }
 
 /** A module's whole output. */

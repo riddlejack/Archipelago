@@ -149,6 +149,8 @@ function meshOf(part: Part, material: Material): Mesh {
   g.setAttribute('normal', new BufferAttribute(part.normals, 3));
   if (part.uvs) g.setAttribute('uv', new BufferAttribute(part.uvs, 2));
   if (part.glow) g.setAttribute('glow', new BufferAttribute(part.glow, 1));
+  // the travertine reads its shelter (occlusion.ts); a part that was not reckoned is open to the sky
+  if (part.material === 'travertine') g.setAttribute('soot', new BufferAttribute(part.soot ?? new Float32Array(part.positions.length / 3), 1));
   g.setIndex(new BufferAttribute(part.indices, 1));
   let mesh: Mesh;
   if (part.instances) {

@@ -92,6 +92,7 @@ import { OVAL_RIM_Y } from './levels';
 import { Mesh, Path2, box, lathe, matBasis, matMul, matRotY, matScale, matTranslate, polygon, prism, skin, sweepPlan, toPart, type Mat4, type P2, type V3 } from './geom';
 import { ARC, BAY, C, LEVELS, PLINTH_HALF, R, R1, R_BACK, R_FRONT, R_LOW, R_TOP, TH, U_ARMS, U_E1, U_E4, U_END_LINES, U_MID, U_MID_LINES, U_REG, U_SAINTS, supports } from './colonnade-plan';
 import { dealt, figure } from './figures';
+import { bakeAlone } from './occlusion';
 import type { Parts } from './types';
 
 const RAD = Math.PI / 180;
@@ -362,7 +363,12 @@ export function buildColonnade(): Parts {
     // the saints, dealt among the stances so that neighbours differ
     const each: number[][] = [];
     for (let k = 0; k < saints.length; k += 16) each.push(saints.slice(k, k + 16));
-    dealt(each).forEach((list, k) => { if (list.length) parts.push(toPart(`colonnade.saint.${k}`, 'travertine', saint(k), { instances: list })); });
+    dealt(each).forEach((list, k) => {
+      if (!list.length) return;
+      const part = toPart(`colonnade.saint.${k}`, 'travertine', saint(k), { instances: list });
+      bakeAlone(part, (_x, y) => y < 0);
+      parts.push(part);
+    });
     parts.push(toPart('colonnade.baluster', 'travertine', baluster(hBal), { instances: new Float32Array(bals), castShadow: false }));
   }
 

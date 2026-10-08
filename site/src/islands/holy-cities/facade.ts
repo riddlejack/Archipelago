@@ -198,7 +198,19 @@ function pediment(stone: Mesh): void {
   stone.add(proud(chevron(0, 0.6), 0, 0, 3.5));
   stone.add(proud(chevron(0.55, 1.15), 0, 0, 2.75));
   const t = 1.1;
-  stone.add(proud([[-(a - t / Math.sin(slope)), y], [a - t / Math.sin(slope), y], [0, y + h - t / Math.cos(slope)]], 0, 0, 2.05));
+  // (the field as a fan about its middle, so that its shelter lies along its edges and not over the whole of it)
+  const field: P2[] = [];
+  const corners: P2[] = [[-(a - t / Math.sin(slope)), y], [a - t / Math.sin(slope), y], [0, y + h - t / Math.cos(slope)]];
+  corners.forEach((p, k) => { const q = corners[(k + 1) % 3]; for (let e = 0; e < 6; e++) field.push([p[0] + ((q[0] - p[0]) * e) / 6, p[1] + ((q[1] - p[1]) * e) / 6]); });
+  const mid: P2 = [0, y + (h - t / Math.cos(slope)) * 0.36], inner = field.map(([p, q]) => [mid[0] + (p - mid[0]) * 0.6, mid[1] + (q - mid[1]) * 0.6] as P2);
+  const fan = new Mesh(), at = (p: P2) => fan.vert([plane(0) + 2.05, p[1], p[0]], [1, 0, 0], p[0], p[1]);
+  const ring0 = field.map(at), ring1 = inner.map(at), hub = at(mid);
+  for (let k = 0; k < field.length; k++) {
+    const k1 = (k + 1) % field.length;
+    fan.quad(ring0[k], ring0[k1], ring1[k1], ring1[k]);
+    fan.tri(ring1[k], ring1[k1], hub);
+  }
+  stone.add(fan.finish());
   // the arms: the shield, the tiara over it and the two keys' bows either side
   const cy = y + 0.75;
   const half: P2[] = [[0, 0], [1.05, 0.25], [1.75, 1.1], [1.9, 2.2], [1.6, 3.1], [1.95, 3.6], [1.2, 3.95], [0.55, 3.7]];

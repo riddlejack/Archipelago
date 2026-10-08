@@ -80,6 +80,15 @@ const cuts = (v: number[]): number[] => {
   for (const q of s) if (!out.length || q - out[out.length - 1] > 1e-6) out.push(q);
   return out;
 };
+/** Values with more put evenly between any two that are further apart than `most`. */
+const finer = (v: number[], most: number): number[] => {
+  const out: number[] = [];
+  for (let k = 0; k < v.length; k++) {
+    if (k) { const n = Math.ceil((v[k] - v[k - 1]) / most - 1e-6); for (let q = 1; q < n; q++) out.push(v[k - 1] + ((v[k] - v[k - 1]) * q) / n); }
+    out.push(v[k]);
+  }
+  return out;
+};
 function quadN(a: V3, b: V3, c: V3, d: V3, n: V3, u = 1, v = 1): Mesh {
   const m = new Mesh();
   m.quad(m.vert(a, n, 0, 0), m.vert(b, n, u, 0), m.vert(c, n, u, v), m.vert(d, n, 0, v));
@@ -90,8 +99,9 @@ function quadN(a: V3, b: V3, c: V3, d: V3, n: V3, u = 1, v = 1): Mesh {
  *  jambs go into `stone` and its back, `depth` behind the face, into `dark` (or into `stone` for a niche). */
 export function ribbon(run: Run, y0: number, y1: number, holes: Hole[], stone: Mesh, dark: Mesh, depth = 0.8): void {
   const hs = holes.filter((h) => h.s1 > h.s0 && h.s0 > 1e-3 && h.s1 < run.L - 1e-3 && h.y0 >= y0 - 1e-6 && h.y1 <= y1 + 1e-6);
-  const ss = cuts([...run.S, ...hs.flatMap((h) => [h.s0, h.s1])]);
-  const ys = cuts([y0, y1, ...hs.flatMap((h) => [h.y0, h.y1])]);
+  // (cut to cells of at most 2.4 by 1.7 m, so that what is reckoned per vertex, the stone's shelter, has somewhere to lie)
+  const ss = finer(cuts([...run.S, ...hs.flatMap((h) => [h.s0, h.s1])]), 2.4);
+  const ys = finer(cuts([y0, y1, ...hs.flatMap((h) => [h.y0, h.y1])]), 1.7);
   const st = ss.map((s) => run.at(s));
   const m = new Mesh();
   const id = new Map<number, number>();
