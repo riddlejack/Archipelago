@@ -278,14 +278,16 @@ function growShrub(params: PlantParams): Plant {
   const K = rabbit ? 1 + (W > 0.6 ? 1 : 0) + (r() < 0.4 ? 1 : 0) : clamp(Math.round((habit === 'cushion' ? 2.2 : 2.8) + W * 2.3 + gauss(r) * 0.8), 2, 8);
   const lobes: Lobe[] = [];
   const a0 = r() * TAU, shy = r() * TAU, shyWide = range(r, 0.5, 1.3);
+  // how far the crown is one mound (1) or several lobes standing apart round a small middle (0.6): bush to bush
+  const parts = rabbit ? 1 : range(r, 0.6, 1);
   let lowest = Infinity;
   for (let k = 0; k < K; k++) {
     const centre = k === 0;
     const ang = a0 + (k / Math.max(1, K - 1)) * TAU + range(r, -0.45, 0.45);
-    let off = centre ? W * range(r, 0, 0.08) : W * range(r, 0.2, 0.34);
+    let off = centre ? W * range(r, 0, 0.08) : W * range(r, 0.2, 0.38 - 0.04 * parts);
     const away = Math.abs(((ang - shy + Math.PI * 3) % TAU) - Math.PI);
     if (!centre && away < shyWide) off *= range(r, 0.55, 0.8);
-    const hr = Math.max(0.11, (W / 2 - off) * range(r, 0.82, 1.12));
+    const hr = Math.max(0.11, (W / 2 - off) * range(r, 0.82, 1.12) * (centre ? parts : 1));
     const top = H * (centre ? 1 : rabbit ? range(r, 0.8, 1) : range(r, 0.56, 0.97));
     const under = rabbit ? top * range(r, 0.08, 0.2) : habit === 'cushion' ? top * range(r, 0.03, 0.12) : habit === 'leggy' ? top * range(r, 0.44, 0.6) : top * range(r, 0.26, 0.46);
     const ry = Math.max(0.07, (top - under) / 2);
@@ -298,7 +300,7 @@ function growShrub(params: PlantParams): Plant {
   const areaOf = (L: Lobe) => 4 * Math.PI * (((L.rx * L.ry) ** pw + (L.rx * L.rz) ** pw + (L.ry * L.rz) ** pw) / 3) ** (1 / pw);
   const spacing = SPACING;
   const underCut = habit === 'cushion' || rabbit ? -0.15 : habit === 'leggy' ? -0.3 : -0.42;
-  const bare = rabbit ? 0 : range(r, 0.2, 0.33) + params.dead * 0.08;
+  const bare = rabbit ? 0 : range(r, 0.16, 0.38) + params.dead * 0.08; // bush to bush, closed or open
   const P: number[] = [], N: number[] = [], I: number[] = [];
   lobes.forEach((L, li) => {
     const n = Math.ceil(areaOf(L) / (spacing * spacing));
@@ -431,7 +433,7 @@ function growShrub(params: PlantParams): Plant {
   for (let j = 0; j < k0; j++) r0[j] = Math.max(R3 * 2, r0[j] ** (1 / PIPE));
   // the pipe model gives the proportions; the thickest stem is then held to what a crown this wide stands on
   // (several stems each a finger to a thumb thick, never one trunk)
-  const most = rabbit ? 0.006 : clamp(W * 0.014 * range(r, 0.8, 1.2), 0.007, 0.024);
+  const most = rabbit ? 0.005 : clamp(W * 0.0095 * range(r, 0.8, 1.2), 0.005, 0.015);
   const girth = Math.min(1, most / Math.max(...r0));
   for (let j = 0; j < k0; j++) r0[j] *= girth;
   for (let j = 0; j < k1; j++) r1[j] = Math.max(R3 * 1.3, r1[j] * girth);
@@ -449,12 +451,12 @@ function growShrub(params: PlantParams): Plant {
     const a: V3 = [Math.cos(az) * fr, -0.04, Math.sin(az) * fr];
     const out = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const ta = norm([(b[0] - a[0]) * 1.3, out * 0.45 + 0.04, (b[2] - a[2]) * 1.3]);
-    branches.push({ pts: limb(r, a, b, ta, norm([b[0] * 0.3, 1, b[2] * 0.3]), 5, 0.05), ra: r0[j] * 1.25, rb: r0[j] * 0.9, dead: dead0[j] === 1 });
+    branches.push({ pts: limb(r, a, b, ta, norm([b[0] * 0.3, 1, b[2] * 0.3]), 5, 0.085), ra: r0[j] * 1.15, rb: r0[j] * 0.9, dead: dead0[j] === 1 });
   }
   for (let j = 0; j < k1; j++) {
     const a = at(node0, c0.a[j]), b = at(node1, j);
     const ta = norm([b[0] - a[0], (b[1] - a[1]) * 0.5, b[2] - a[2]]);
-    branches.push({ pts: limb(r, a, b, ta, norm([(b[0] - a[0]) * 0.4, 1, (b[2] - a[2]) * 0.4]), 3, 0.07), ra: r1[j], rb: r1[j] * 0.75, dead: dead1[j] === 1 });
+    branches.push({ pts: limb(r, a, b, ta, norm([(b[0] - a[0]) * 0.4, 1, (b[2] - a[2]) * 0.4]), 3, 0.1), ra: r1[j], rb: r1[j] * 0.75, dead: dead1[j] === 1 });
   }
   for (let j = 0; j < k2; j++) {
     const a = at(node1, c1.a[j]), b = at(node2, j);
@@ -519,7 +521,7 @@ function growShrub(params: PlantParams): Plant {
   const B = new Blades();
   const groupPos: number[] = [], wait: number[] = [], every: number[] = [];
   const foot: { x: number; y: number; z: number; rad: number; a: number }[] = [];
-  const tone = gauss(r) * 0.06; // the plant's own lightness
+  const tone = gauss(r) * 0.1; // the plant's own lightness
   // flowering stalks: on the parts of the crown that flower this year (patches a forearm across), all leaning a
   // little one way with the plant, each its own height and lean besides
   const flowers = params.stalks > 0.02;
@@ -548,13 +550,13 @@ function growShrub(params: PlantParams): Plant {
         // a needle: its point is the tip
         B.add([p[0] + ld[0] * L, p[1] + ld[1] * L, p[2] + ld[2] * L], [-ld[0] * L, -ld[1] * L, -ld[2] * L], ls * range(r, 0.0017, 0.0025), side, s.n, s.sky * (0.72 + 0.28 * t), Math.min(1, s.depth + (1 - t) * 0.12), RABBIT_LEAF, 0.45 + 0.25 * t + sprayTone + gauss(r) * 0.06, g, 1 - t + r() * 0.7);
       }
-      if (s.inner === 0 && s.n[1] > 0.2 && r() < 0.8) { // a flat-topped head of yellow flowers on the shoot's tip
-        const nf = 5 + Math.floor(r() * 3);
+      if (s.inner === 0 && s.n[1] > 0.2 && r() < 0.9) { // a flat-topped cluster of small yellow heads on the shoot's tip
+        const nf = 14 + Math.floor(r() * 9), spreadR = ls * range(r, 0.012, 0.022);
         for (let i = 0; i < nf; i++) {
-          const phi = phase + i * 2.39996, sp = range(r, 0.35, 0.95);
+          const phi = phase + i * 2.39996, rr = spreadR * Math.sqrt((i + 0.5) / nf), sp = range(r, 0.2, 0.7);
           const ld = norm([Math.cos(phi) * sp + s.d[0] * 0.3, 1, Math.sin(phi) * sp + s.d[2] * 0.3]);
-          const L = ls * range(r, 0.011, 0.018);
-          B.add([tipP[0] + Math.cos(phi) * 0.004, tipP[1] - 0.004, tipP[2] + Math.sin(phi) * 0.004], [ld[0] * L, ld[1] * L, ld[2] * L], L * 0.42, norm(cross(ld, [Math.cos(phi), 0, Math.sin(phi)])), [s.n[0] * 0.4, 0.92, s.n[2] * 0.4], Math.min(1, s.sky + 0.1), 0, RABBIT_FLOWER, 0.5 + gauss(r) * 0.12, g, -1 + i * 0.3);
+          const L = ls * range(r, 0.0045, 0.007);
+          B.add([tipP[0] + Math.cos(phi) * rr, tipP[1] - 0.004 - rr * 0.25 + gauss(r) * 0.002, tipP[2] + Math.sin(phi) * rr], [ld[0] * L, ld[1] * L, ld[2] * L], L * 0.5, norm(cross(ld, [Math.cos(phi), 0, Math.sin(phi)])), [s.n[0] * 0.4, 0.92, s.n[2] * 0.4], Math.min(1, s.sky + 0.1), 0, RABBIT_FLOWER, 0.5 + gauss(r) * 0.14, g, -1 + i * 0.2);
         }
       }
       continue;
