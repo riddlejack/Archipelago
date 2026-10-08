@@ -120,7 +120,25 @@ LAYOUTS = {
         "engine": {"up_bearing_deg": 45.0, "far": "x = L", "left": "z = W"},
         "view_az": 40.0,
     },
+    # The Tinfou-sized cut (pipeline/island_sand_to_sea_tinfou.py): the real dune patch at its true size, his Atlas
+    # valley in terraces down to a cove, and the cape from the 50 cm survey from 150 m behind his hill to the tip.
+    "t": {
+        "name": "the Tinfou-sized cut", "L": 1440.0, "W": 720.0, "vantage": (820.0, 526.0), "behind": 205.0,
+        "compose": "tinfou",
+        # his phone's fix on the dune frames, in slab metres (the patch is laid round it at its true size and bearing)
+        "fix": (90.0, 250.0),
+        "judge_downwind": 85.0,
+        # the valley's line from the cove's head (front) to beyond the back edge
+        "valley": [(389, 152), (377, 225), (403, 320), (387, 420), (367, 520), (385, 630), (397, 780)],
+        "cove": [(140, -80), (148, 0), (162, 48), (190, 92), (232, 124), (285, 142), (335, 150), (389, 152), (434, 144),
+                 (470, 126), (500, 102), (522, 76), (538, 48), (548, 18), (552, -80)],
+        "back_bay": [(533, 800), (537, 720), (551, 684), (573, 656), (603, 632), (645, 614), (685, 800)],
+        "dune_scale": 1.0,
+        "engine": {"up_bearing_deg": 315.0, "far": "z = W", "left": "x = 0"},
+        "view_az": 55.0,
+    },
 }
+DEFAULT_LAYOUTS = ("t", "a", "b")
 PLATEAU = (42.0, 56.0)    # the dune base above the sea: at the front edge, at the back
 WASH_HALF = 14.0          # half the wash bed's width, about
 BEACH = (34.0, 0.065)     # the cove's beach: metres from the water to the berm, and its slope
@@ -873,9 +891,11 @@ def wadi(lay, z1, rng):
             "braid": braid, "zmouth": zmouth, "braid_z": float(zb)}
 
 
-def compose(lid, cape, osm, rec, bench=True, log=print):
-    """Everything about one layout's ground, on the fine grid, as a dict of arrays and facts."""
+def compose(lid, cape, osm, rec, bench=True, shift=(0.0, 0.0), log=print):
+    """Everything about one layout's ground, on the fine grid, as a dict of arrays and facts. On the 50 cm survey
+    the road's bench and the buildings' pads are the survey's own: nothing is cut, the ways only mark the masks."""
     lay = LAYOUTS[lid]
+    survey = hasattr(cape, "canopy")
     fr = Frame(lay)
     L, W = lay["L"], lay["W"]
     rng = np.random.default_rng(SEED + ord(lid))
@@ -1094,9 +1114,10 @@ def compose(lid, cape, osm, rec, bench=True, log=print):
     log(f"{lid}: sand {time.time() - t0:.1f} s ({len(thrown)} dunes, the thickest sand {float(sand.max()):.1f} m)")
 
     # The cape's road as the bench it is, and the buildings' pads (stated in standIns).
-    ways = osm_ways(osm, fr)
+    ways = osm_ways(osm, fr, shift)
     road_px = np.zeros(h.shape, np.float32)
     built_px = np.zeros(h.shape, np.uint8)
+    bench = bench and not survey
     for wy in ways["roads"]:
         h, road_px = lay_road(h, road_px, wy, xc, L, W, bench)
     for b in ways["buildings"]:
@@ -1111,21 +1132,8 @@ def compose(lid, cape, osm, rec, bench=True, log=print):
             wgt = cv2.GaussianBlur(pad.astype(np.float32), (0, 0), 2.0)
             h = (h + wgt * (float(np.percentile(h[m.astype(bool)], 95)) - h)).astype(np.float32)
 
-    # The shore and the bed. The DEM has no seabed: it is drawn from the distance to the coast.
-    land = h > 0
-    sd = signed_distance(~land, FINE, soften=1.0)                 # positive on land
-    lh = cv2.GaussianBlur(np.where(land, h, 0), (0, 0), 20 / FINE) / np.maximum(cv2.GaussianBlur(land.astype(np.float32), (0, 0), 20 / FINE), 1e-3)
-    _, lab = cv2.distanceTransformWithLabels(land.astype(np.uint8) ^ 1, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
-    lut = np.zeros(int(lab.max()) + 1, np.float32)
-    lut[lab[land]] = lh[land]
-    steep = cv2.GaussianBlur(lut[lab], (0, 0), 30 / FINE)
-    k = smoothstep(2.0, 28.0, steep)
-    d = np.maximum(-sd, 0)
-    depth = (9 + 25 * k) * (1 - np.exp(-d / (110 - 62 * k))) + 0.02 * d
-    bed = -cv2.GaussianBlur(depth.astype(np.float32), (0, 0), 3 / FINE)
-    h = np.where(land, h * smoothstep(0.0, 3.0, sd + 0.25) ** 0.5, np.minimum(bed, -0.02)).astype(np.float32)
-    h[:, true_cols] = np.where(land[:, true_cols], np.maximum(h[:, true_cols], 0.05), h[:, true_cols])
-    del lab, lut, steep, depth, bed, lh
+    # The shore and the bed.
+    h, bed_info = shore_and_bed(h, xx_f, xc, true_cols, log=log)
     log(f"{lid}: shore and bed {time.time() - t0:.1f} s")
 
     # Masks.
@@ -1147,6 +1155,14 @@ def compose(lid, cape, osm, rec, bench=True, log=print):
     riparian = np.exp(-((np.abs(dw_f) - half_f - 9) / 9.0) ** 2) * (zz_f > zmouth + 30)
     veg = (0.1 + 0.14 * smoothstep(0, 160, dout_all)) + 0.5 * t_f + 0.38 * riparian + 0.16 * hollow + 0.3 * chan + 0.3 * bar_f * in_bed
     veg *= (1 - smoothstep(34, 54, slope)) * (1 - m_sand) * (1 - wash_m) * (1 - smoothstep(0, 1, road_px)) * (built_px == 0)
+    # on the measured cape the cover is the survey's: anything standing 6 cm over the bare earth counts in part, from
+    # 0.6 m in full (low garrigue barely parts the surface model from the terrain: a third of the land stands over
+    # 0.1 m, about the orthophoto's cover)
+    canopy = np.zeros_like(h)
+    if survey:
+        canopy = cape.canopy(fr, xf, zf) * smoothstep(xc - 2, xc + 20, xx_f)
+        cover = smoothstep(0.06, 0.6, cv2.GaussianBlur(canopy, (0, 0), 0.7 / FINE))
+        veg = veg + smoothstep(xc - 2, xc + 20, xx_f) * ((0.24 + 0.76 * cover) * (1 - smoothstep(0, 1, road_px)) - veg)
     veg *= smoothstep(1.5, 5.0, h)
     veg = np.clip(veg, 0, 1) * land
     rockw = np.where(true_cols[None, :], 1.0, smoothstep(REAL_FROM, 1.0, t_f))
@@ -1158,7 +1174,45 @@ def compose(lid, cape, osm, rec, bench=True, log=print):
         "ways": ways, "wadi": wd, "bed": wash_m.astype(np.float32), "z1": z1, "xf": xf, "zf": zf, "bench": bench, "t": t_f, "bed_reach": dw_f - half_f,
         "dunes": thrown, "ribs": float(np.abs(ribs).max()),
         "field_edge": float(np.percentile(X1[field], 99.5)) if field.any() else 0.0,
+        "canopy": canopy, "bedInfo": bed_info,
     }
+
+
+def shore_and_bed(h, xx_f, xc, true_cols, log=print):
+    """The shore's last few metres and the bed under the sea, on the fine grid (h > 0 is land).
+
+    Off the measured cape the bed is island_sand_to_sea_cape.cape_bed (the isobaths' profile with a fall at the
+    cliff foot); off the drawn shores (the cove, the bays) it is drawn from the distance to the coast, steep under
+    high ground and shallow off a beach; the two are blended over the 120 m before the cut. Both are modelled."""
+    from .island_sand_to_sea_cape import cape_bed
+    land = h > 0
+    sd = signed_distance(~land, FINE, soften=1.0)                 # positive on land
+    lh = cv2.GaussianBlur(np.where(land, h, 0), (0, 0), 20 / FINE) / np.maximum(cv2.GaussianBlur(land.astype(np.float32), (0, 0), 20 / FINE), 1e-3)
+    _, lab = cv2.distanceTransformWithLabels(land.astype(np.uint8) ^ 1, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    lut = np.zeros(int(lab.max()) + 1, np.float32)
+    lut[lab[land]] = lh[land]
+    near = lut[lab]
+    steep = cv2.GaussianBlur(near, (0, 0), 30 / FINE)
+    k = smoothstep(2.0, 28.0, steep)
+    d = np.maximum(-sd, 0)
+    drawn = (9 + 25 * k) * (1 - np.exp(-d / (110 - 62 * k))) + 0.02 * d
+    measured = cape_bed(d, cv2.GaussianBlur(near, (0, 0), 10 / FINE))
+    wc = smoothstep(xc - 160.0, xc - 40.0, xx_f)
+    depth = drawn + wc * (measured - drawn)
+    bed = -cv2.GaussianBlur(depth.astype(np.float32), (0, 0), 1.5 / FINE)
+    h = np.where(land, h * smoothstep(0.0, 3.0, sd + 0.25) ** 0.5, np.minimum(bed, -0.02)).astype(np.float32)
+    h[:, true_cols] = np.where(land[:, true_cols], np.maximum(h[:, true_cols], 0.05), h[:, true_cols])
+    sea_c = (~land) & (wc > 0.99)
+    info = {"capeBed": "modelled: the isobaths' profile from the coast (island_sand_to_sea_cape.ISOBATHS) with a fall at the cliff foot",
+            "deepestOffCape": round(float(-h[sea_c].min()), 1) if sea_c.any() else None,
+            "atTheCut": {}}
+    for name, cut in (("front", (slice(0, 2), slice(None))), ("back", (slice(-2, None), slice(None))), ("tip", (slice(None), slice(-2, None)))):
+        e = h[cut][(~land[cut]) & (wc[cut] > 0.99)]
+        if e.size:
+            info["atTheCut"][name] = {"medianDepth": round(float(-np.median(e)), 1), "deepest": round(float(-e.min()), 1)}
+    log(f"bed: off the cape to {info['deepestOffCape']} m; on the cut faces {info['atTheCut']}")
+    del lab, lut, steep, depth, bed, lh, near
+    return h, info
 
 
 def slope_deg(h, cell):
@@ -1181,15 +1235,18 @@ ROAD_KINDS = ("tertiary", "unclassified", "secondary", "service")
 PATH_KINDS = ("path", "footway", "steps", "pedestrian", "track")
 
 
-def osm_ways(osm, fr):
+def osm_ways(osm, fr, shift=(0.0, 0.0)):
+    """OpenStreetMap's ways in slab metres. `shift` (metres east, north) registers the ways on the 50 cm survey
+    (island_sand_to_sea_cape.osm_shift); the nodes (the lighthouse, the viewpoints) are left where they are mapped."""
     out = {"roads": [], "paths": [], "buildings": [], "walls": [], "cliffs": [], "coast": [], "nodes": []}
+    dlat, dlon = shift[1] / fr.mlat, shift[0] / fr.mlon
     for e in osm["elements"]:
         t = e.get("tags", {})
         if e["type"] == "node":
             x, z = fr.to_slab(e["lat"], e["lon"])
             out["nodes"].append({"id": e["id"], "tags": t, "x": x, "z": z, "lat": e["lat"], "lon": e["lon"]})
             continue
-        xz = [fr.to_slab(p["lat"], p["lon"]) for p in e.get("geometry", [])]
+        xz = [fr.to_slab(p["lat"] + dlat, p["lon"] + dlon) for p in e.get("geometry", [])]
         item = {"id": e["id"], "tags": t, "xz": xz}
         hw = t.get("highway")
         if hw in ROAD_KINDS:
@@ -1412,8 +1469,10 @@ def describe(c, rec, manifest, files, eng):
     wd = c["wadi"]
     zs = c["z1"][(c["z1"] >= wd["zmouth"]) & (c["z1"] <= W)][::6]
     wx = np.interp(zs, c["z1"], wd["x"])
+    tinfou = lay.get("compose") == "tinfou"
+    sv = c.get("survey")
     sandy = c["sand"] > 0.3
-    onward = road_onward(c)
+    onward = None if lay.get("compose") == "tinfou" else road_onward(c)
     roads = group(ways["roads"], "highway")
     if onward is not None:
         roads.append({"osmWay": max(ways["roads"], key=lambda w: len(w["xz"]))["id"], "kind": "tertiary", "ref": "Ma-2210", "measured": False,
@@ -1426,8 +1485,11 @@ def describe(c, rec, manifest, files, eng):
 
     doc = {
         "island": "sand-to-sea", "layout": c["id"], "name": lay["name"],
-        "what": "A composed slab, not a map: a dune field, a wadi and eroded foothills drawn against the last "
-                "880 m of Cap de Formentor, which is measured and unwarped. See standIns.",
+        "what": (f"A composed slab, not a map: the real Tinfou dune patch at its true size, his Atlas valley in terraces down to a cove, and "
+                 f"eroded hills, drawn against the last {L - xc:.0f} m of Cap de Formentor, which is measured and unwarped. See standIns."
+                 if lay.get("compose") == "tinfou" else
+                 f"A composed slab, not a map: a dune field, a wadi and eroded foothills drawn against the last "
+                 f"{L - xc:.0f} m of Cap de Formentor, which is measured and unwarped. See standIns."),
         "size": {"L": L, "W": W, "unit": "metres"},
         "axes": {"x": "along the arc from the dune end (0) to the sea end (L); true bearing 45",
                  "y": "up; metres above the sea (the seabed is negative)",
@@ -1447,9 +1509,11 @@ def describe(c, rec, manifest, files, eng):
         "seaLevel": 0,
         "sun": rec["sun"], "wind": rec["wind"],
         "lighthouse": {"x": round(lh["x"], 2), "z": round(lh["z"], 2), "groundY": round(lhy, 2), "lat": lh["lat"], "lon": lh["lon"],
+                       **({"seatedOnHeightfield": c["seat"]} if c.get("seat") else {}),
                        "name": lh["tags"].get("name"), "osmNode": lh["id"], "osmTags": seamark,
-                       "note": "No tower dimensions are given: OpenStreetMap carries none. seamark:light:1:height is the "
-                               "light's height above the sea, as charted."},
+                       "note": "x, z are OpenStreetMap's node, as mapped (not moved by the ways' registration). No tower "
+                               "dimensions are given there. seamark:light:1:height is the light's height above the sea, as charted.",
+                       **({"survey": {**sv["lighthouse"], **survey_tower(sv["lighthouse"], fr, lay)}} if sv else {})},
         "vantage": {"x": round(fr.xv, 2), "z": round(fr.zv, 2), "groundY": round(vy, 2), "lat": VANTAGE["lat"], "lon": VANTAGE["lon"],
                     "source": VANTAGE["source"],
                     "summit": {"x": round(sx, 2), "z": round(sz, 2), "groundY": round(sy, 2),
@@ -1462,55 +1526,117 @@ def describe(c, rec, manifest, files, eng):
                                      "lighthouseGroundBelowVantage": round(vy - lhy, 2)},
                     **({"osmViewpoint": {"osmNode": vp["id"], "metresAway": round(math.hypot(vp["x"] - fr.xv, vp["z"] - fr.zv), 1)}} if vp else {})},
         "composition": {
-            "capeMeasuredFromX": xc, "seaBeyondCape": {k: round(v, 1) for k, v in c["margins"].items()},
-            "duneField": {"toX": round(c["field_edge"], 1), "baseY": list(PLATEAU), "reposeDeg": REPOSE_DEG,
+            "capeMeasuredFromX": xc, "seaBeyondCape": {k: (round(v, 1) if v is not None else None) for k, v in c["margins"].items()},
+            **({"erg": c["erg"], "hillsRelief": c["relief"], "judging": {"x": c["erg"]["judging"][0], "z": c["erg"]["judging"][1],
+                                             "note": "the lab's ?view=dunes default: down the wind of the big dune's brink, on the low domes"}}
+               if tinfou else {}),
+            "duneField": {"toX": round(c["field_edge"], 1), "baseY": (c["erg"]["hamadaY"] if tinfou else list(PLATEAU)), "reposeDeg": REPOSE_DEG,
                           "thickestSand": round(float(c["sand"].max()), 1),
                           "highestCrestY": round(float(h[sandy].max()), 1) if sandy.any() else None,
                           "dunes": [{"x": round(d["x"], 1), "z": round(d["z"], 1), "width": round(d["w"], 1), "height": round(d.get("stands", d["H"]), 1)}
                                     for d in sorted(c["dunes"], key=lambda d: -d["H"])]},
             "wadi": {"bedWidthRange": [round(2 * float(wd["half"].min()), 1), round(2 * float(wd["half"].max()), 1)],
-                     "braidAtZ": round(wd["braid_z"], 1),
+                     "braidAtZ": (None if tinfou else round(wd["braid_z"], 1)),
+                     **({"says": "the valley's floor in terraces (bedWidth is the floor's width) and its stream"} if tinfou else {}),
                      "centreline": [[round(float(a), 1), round(float(b), 1), round(float(sample_h(h, a, b)), 2), round(2 * float(np.interp(b, c["z1"], wd["half"])), 1)]
                                     for a, b in zip(wx, zs)],
                      "centrelineColumns": ["x", "z", "bedY", "bedWidth"]},
-            "coveHead": [lay["wash"][-1][0], lay["wash"][-1][1]],
+            "coveHead": list(lay["valley"][0]) if tinfou else [lay["wash"][-1][0], lay["wash"][-1][1]],
+            **({"bed": c["bedInfo"]} if c.get("bedInfo") else {}),
         },
         "roads": roads, "paths": group(ways["paths"], "highway"),
         "walls": group(ways["walls"], "barrier"), "cliffs": group(ways["cliffs"], "natural"),
         "buildings": buildings, "viewpoints": viewpoints,
         "coastline": coast_lines(halve(c["land"].astype(np.float32)) > 0.5, CELL),
-        "standIns": [
-            f"Measured: the ground at x >= {xc:.0f} (IGN MDT05, 5 m, whole metres dequantised to within {manifest['dem'].get('dequantised_within_m', 0.5)} m, "
-            "resampled by a cubic spline, rotated, no vertical exaggeration), and every road, path, wall, cliff line and building on it, from OpenStreetMap.",
-            "Drawn: everything at smaller x. The dunes (low rounded barchanoid ridges thrown across the modelled wind, their lees soft shoulders under the angle of repose), "
-            "the wadi and its fan, the cove and its beach, the back bay, and the foothills: an apron from the wadi to the cape's shoulder, cut by a "
-            "graded drainage with 36 degree ravine walls, crossed by three dipping rock ribs; the measured ground is faded in under them over the "
-            "last 100 m or so before the cape.",
-            "Drawn: the whole seabed. The DEM codes the sea as zero; the bed is a function of the distance to the shore, steep under cliffs "
-            "(about 35 m deep 150 m out), shallow off the beach.",
-            "Drawn: the shore's last 3 m (a ramp from the water to the DEM's first land height) and the rounding of the DEM's 5 m coast steps.",
-            ("Drawn from measured lines: the road's bench (6 m wide, level across, the DEM's heights along the OpenStreetMap centreline smoothed "
-             "over 24 m) and level pads under the buildings.") if c["bench"] else "The road and buildings are marked in aux.png only; the ground under them is the DEM's.",
-            "Not in this data: wind ripples (a tiling material detail), rock relief finer than the DEM's 5 m, the lighthouse tower.",
-        ],
-        "sources": [
-            {"name": manifest["dem"]["dataset"], "url": manifest["dem"]["url"], "licence": manifest["dem"]["licence"],
-             "licenceUrl": manifest["dem"]["licence_url"], "notice": manifest["dem"]["notice"], "fetched": manifest["dem"]["fetched_at"],
-             "sha256": manifest["dem"]["sha256"], "file": "pipeline/terrain_cache/island-sand-to-sea/" + manifest["dem"]["file"]},
-            {"name": "OpenStreetMap, through the Overpass API", "url": manifest["osm"]["endpoint"], "query": manifest["osm"]["query"],
-             "licence": manifest["osm"]["licence"], "licenceUrl": manifest["osm"]["licence_url"], "notice": manifest["osm"]["notice"],
-             "fetched": manifest["osm"]["fetched_at"], "osmBase": manifest["osm"]["timestamp_osm_base"], "sha256": manifest["osm"]["sha256"],
-             "file": "pipeline/terrain_cache/island-sand-to-sea/" + manifest["osm"]["file"]},
-            {"name": "Wind at the dunes: " + rec["wind"]["dunes"]["source"], "url": rec["wind"]["dunes"]["url"],
-             "licence": rec["wind"]["dunes"]["licence"], "fetched": rec["wind"]["dunes"]["fetched"],
-             "sha256": sha256_file(ROOM / "_sand-wind.json"), "file": "site/src/pages/photography/sand-to-sea/_sand-wind.json"},
-            {"name": "Wind at Formentor: " + rec["wind"]["formentor"]["source"], "url": rec["wind"]["formentor"]["url"],
-             "licence": rec["wind"]["formentor"]["licence"], "fetched": rec["wind"]["formentor"]["fetched"],
-             "sha256": sha256_file(ROOM / "_records.ts"), "file": "site/src/pages/photography/sand-to-sea/_records.ts (FORMENTOR_HOUR)"},
-            {"name": "The vantage: " + VANTAGE["source"], "licence": "Jack Riddle's own photograph"},
-        ],
+        "standIns": stand_ins(c, manifest, xc, sv, tinfou),
+        "sources": sources(manifest, rec, sv, tinfou),
     }
     return doc
+
+
+def survey_tower(f, fr, lay):
+    """The surveyed tower's place in slab metres and in the engine's world."""
+    x, z = fr.to_slab(f["towerLatLon"][0], f["towerLatLon"][1])
+    X, Z = to_world(lay, x, z)
+    return {"towerX": round(x, 2), "towerZ": round(z, 2), "towerWorld": [round(X, 2), f["towerTopY"], round(Z, 2)]}
+
+
+def stand_ins(c, manifest, xc, sv, tinfou):
+    if sv:
+        sh = sv["shift"]
+        measured = (f"Measured: the ground at x >= {xc:.0f}: PNOA-LiDAR's 2024 bare-earth model at 0.5 m (MDT50CM, float metres, no "
+                    "dequantising), read through the slab's frame by a cubic B-spline, true to scale, rotated, no vertical exaggeration. "
+                    f"Land is the survey's ground over {2.4} m or rough; the water's own returns (0.9 to 2.1 m) are sea. Every road, path, "
+                    f"wall, cliff line and building on it is OpenStreetMap's, moved {sh[0]:+.1f} m east and {sh[1]:+.1f} m north onto the "
+                    "survey's road bench (the lighthouse's node is not moved). canopy.png is the surface model less the bare earth.")
+        shore = ("Drawn: the shore's last 3 m (a ramp from the water to the survey's first land height). Modelled: the seabed off the cape, "
+                 "a profile of the distance from the coast through the median distances of IDEIB's 10 m isobaths (10 m at 142 m, 20 m at 202 m, "
+                 "30 m at 292 m; used as a guide to shape only, their licence unconfirmed) with a fall of 2 to 9 m at the cliff foot growing "
+                 "with the cliff's height; EMODnet's DTM was sampled and not used (within 1 km of the cape it is satellite-derived "
+                 "bathymetry, saturating near 15 to 20 m, 30 to 50 m shallower than the isobaths). Drawn: the bed off the drawn shores.")
+        roads = "The road and buildings are marked in aux.png only; the ground under them is the survey's (its road bench and the bare earth under the buildings)."
+        missing = "Not in this data: wind ripples (a tiling material detail), the lighthouse's tower (lighthouse.ts), the plants as objects (canopy.png has their heights)."
+    else:
+        measured = (f"Measured: the ground at x >= {xc:.0f} (IGN MDT05, 5 m, whole metres dequantised to within {manifest['dem'].get('dequantised_within_m', 0.5)} m, "
+                    "resampled by a cubic spline, rotated, no vertical exaggeration), and every road, path, wall, cliff line and building on it, from OpenStreetMap.")
+        shore = ("Drawn: the whole seabed (a function of the distance to the shore, steep under cliffs, shallow off the beach), the shore's last 3 m "
+                 "and the rounding of the DEM's 5 m coast steps.")
+        roads = (("Drawn from measured lines: the road's bench (6 m wide, level across, the DEM's heights along the OpenStreetMap centreline smoothed "
+                  "over 24 m) and level pads under the buildings.") if c["bench"] else "The road and buildings are marked in aux.png only; the ground under them is the DEM's.")
+        missing = "Not in this data: wind ripples (a tiling material detail), rock relief finer than the DEM's 5 m, the lighthouse tower."
+    if tinfou:
+        e = c["erg"]
+        drawn = ("Drawn: everything at smaller x. The erg: the real Tinfou patch's outline (traced from Sentinel-2 of 2 April 2025) at its true "
+                 f"size and bearing about his fix; ridges at the spacing and trend measured inside it ({e['ridges']['wavelength']} m, crests "
+                 f"{e['ridges']['crestTrend']} degrees), their positions drawn, as linked crescents whose slip faces face down the recorded wind "
+                 f"({e['ridgeField']['obliqueDeg']} degrees oblique to the measured ridges' normal); the bigger dune of the Copernicus 30 m model "
+                 "where it stands, 15 m; low domes round the judging vantage. The hamada, flat; the valley of his Atlas frame with "
+                 f"{e['terraces']} terraces and a stream down to a cove and its beach; the east hills, an apron to the cape's shoulder cut by a "
+                 "graded drainage, crossed by rock ribs; the measured ground faded in under them over the last 100 m or so.")
+    else:
+        drawn = ("Drawn: everything at smaller x. The dunes (low rounded barchanoid ridges thrown across the modelled wind, their lees soft shoulders under the angle of repose), "
+                 "the wadi and its fan, the cove and its beach, the back bay, and the foothills: an apron from the wadi to the cape's shoulder, cut by a "
+                 "graded drainage with 36 degree ravine walls, crossed by three dipping rock ribs; the measured ground is faded in under them over the "
+                 "last 100 m or so before the cape.")
+    return [measured, drawn, shore, roads, missing]
+
+
+def sources(manifest, rec, sv, tinfou):
+    from . import island_sand_to_sea_cape as C
+    out = []
+    if sv:
+        out.append({"name": C.SURVEY["dataset"] + ", flown " + C.SURVEY["flown"], "url": C.SURVEY["source"], "licence": C.SURVEY["licence"],
+                    "licenceUrl": C.SURVEY["licence_url"], "notice": C.SURVEY["notice"], "grid": C.SURVEY["grid"],
+                    "files": ["pipeline/terrain_cache/island-sand-to-sea/" + C.MDT.format(k) for k in C.SHEETS]
+                    + ["pipeline/terrain_cache/island-sand-to-sea/" + C.MDS.format(k) for k in C.SHEETS],
+                    "osmShiftM": list(sv["shift"]), "osmShiftCheck": sv["shiftInfo"]})
+        out.append({"name": C.EMODNET["dataset"] + " (sampled, not used: see standIns)", "url": C.EMODNET["url"],
+                    "licence": C.EMODNET["licence"], "file": "pipeline/terrain_cache/island-sand-to-sea/" + C.EMODNET["file"]})
+        out.append({"name": "IDEIB GOIB_Altimetria_IB layer 21 (Batimetria), 10 m isobaths: median distances only, as a guide to the bed's shape",
+                    "url": "https://ideib.caib.es/geoserveis/rest/services/public/GOIB_Altimetria_IB/MapServer/21",
+                    "licence": "not confirmed (copyright SITIBSA); the polygons are not kept"})
+    out.append({"name": manifest["dem"]["dataset"] + (" (outside the 50 cm window only)" if sv else ""), "url": manifest["dem"]["url"],
+                "licence": manifest["dem"]["licence"], "licenceUrl": manifest["dem"]["licence_url"], "notice": manifest["dem"]["notice"],
+                "fetched": manifest["dem"]["fetched_at"], "sha256": manifest["dem"]["sha256"],
+                "file": "pipeline/terrain_cache/island-sand-to-sea/" + manifest["dem"]["file"]})
+    out.append({"name": "OpenStreetMap, through the Overpass API", "url": manifest["osm"]["endpoint"], "query": manifest["osm"]["query"],
+                "licence": manifest["osm"]["licence"], "licenceUrl": manifest["osm"]["licence_url"], "notice": manifest["osm"]["notice"],
+                "fetched": manifest["osm"]["fetched_at"], "osmBase": manifest["osm"]["timestamp_osm_base"], "sha256": manifest["osm"]["sha256"],
+                "file": "pipeline/terrain_cache/island-sand-to-sea/" + manifest["osm"]["file"]})
+    if tinfou:
+        from . import island_sand_to_sea_tinfou as T
+        out.append({"name": T.S2["dataset"], "url": T.S2["url"], "licence": T.S2["licence"],
+                    "file": "pipeline/terrain_cache/island-sand-to-sea/" + T.S2_FILE})
+        out.append({"name": T.GLO30["dataset"] + " (the bigger dune's place and height, read once)", "url": T.GLO30["url"],
+                    "licence": T.GLO30["licence"], "file": "pipeline/terrain_cache/island-sand-to-sea/" + T.GLO30_FILE})
+    out.append({"name": "Wind at the dunes: " + rec["wind"]["dunes"]["source"], "url": rec["wind"]["dunes"]["url"],
+                "licence": rec["wind"]["dunes"]["licence"], "fetched": rec["wind"]["dunes"]["fetched"],
+                "sha256": sha256_file(ROOM / "_sand-wind.json"), "file": "site/src/pages/photography/sand-to-sea/_sand-wind.json"})
+    out.append({"name": "Wind at Formentor: " + rec["wind"]["formentor"]["source"], "url": rec["wind"]["formentor"]["url"],
+                "licence": rec["wind"]["formentor"]["licence"], "fetched": rec["wind"]["formentor"]["fetched"],
+                "sha256": sha256_file(ROOM / "_records.ts"), "file": "site/src/pages/photography/sand-to-sea/_records.ts (FORMENTOR_HOUR)"})
+    out.append({"name": "The vantage: " + VANTAGE["source"], "licence": "Jack Riddle's own photograph"})
+    return out
 
 
 def write_layout(c, rec, manifest, out, log=print):
@@ -1520,6 +1646,12 @@ def write_layout(c, rec, manifest, out, log=print):
     out.mkdir(parents=True, exist_ok=True)
     # the engine's heightfield: 2 m, uint16, row 0 the far edge, column 0 the left edge
     h2 = quarter(h)
+    # the lighthouse's terraces seated on it (their walls meet the ground: island_sand_to_sea_cape.seat_complex)
+    from .island_sand_to_sea_cape import PLAN, seat_complex
+    c["seat"] = None
+    if c.get("survey") and PLAN.is_file():
+        node = next(n for n in c["ways"]["nodes"] if n["id"] == LIGHTHOUSE_NODE)
+        c["seat"] = seat_complex(h2, 4 * FINE, node["x"], node["z"], log=log)
     e = h2[::-1, :] if lay["engine"]["far"] == "z = W" else h2[::-1, ::-1].T
     lo, hi = float(e.min()), float(e.max())
     q = np.ascontiguousarray(np.round((e - lo) / (hi - lo) * 65535)).astype("<u2")
@@ -1553,6 +1685,13 @@ def write_layout(c, rec, manifest, out, log=print):
     Image.fromarray(np.round(np.clip(aux, 0, 1) * 255).astype(np.uint8), "RGB").save(out / "aux.png", optimize=True)
     n = normal_map(h, FINE)
     Image.fromarray(np.round((n * 0.5 + 0.5) * 255).astype(np.uint8), "RGB").save(out / "normal.png", compress_level=9)
+    # the canopy's height over the bare earth on the measured cape (0.1 m steps to 25.5 m), for the pines and scrub
+    canopy = c.get("canopy")
+    if canopy is not None:
+        Image.fromarray(np.clip(np.round(canopy / 0.1), 0, 255).astype(np.uint8), "L").save(out / "canopy.png", optimize=True)
+    if c.get("fields") is not None:
+        Image.fromarray(np.round(np.clip(np.stack([halve(c["fields"][..., k]) for k in range(3)], -1), 0, 1) * 255).astype(np.uint8),
+                        "RGB").save(out / "fields.png", optimize=True)
     nz1, nx1 = masks.shape[:2]
     order = "row j is z = j * cell from the front edge (image row 0 is z = 0); column i is x = i * cell; the first and last samples sit on the slab's edges"
     files = {
@@ -1568,11 +1707,22 @@ def write_layout(c, rec, manifest, out, log=print):
         "normal": {"file": "normal.png", "nx": h.shape[1], "nz": h.shape[0], "cell": FINE, "order": order,
                    "encoding": "RGB = (n * 0.5 + 0.5) * 255, n the ground's unit normal in slab axes (x, y up, z); "
                                "in the engine's world it is " + eng["vectorFromSlab"]},
+        **({"canopy": {"file": "canopy.png", "nx": h.shape[1], "nz": h.shape[0], "cell": FINE, "order": order,
+                       "encoding": "grey 8-bit: metres of canopy over the bare earth = value * 0.1 (to 25.5 m); the 50 cm surface model "
+                                   "less the bare-earth model, on the measured cape's land only (0 elsewhere)",
+                       "classes": {"trees": "over about 1.5 m", "shrubs": "0.3 to 1.5 m"}, "readBy": "nothing yet (the pines and scrub task)"}}
+           if canopy is not None else {}),
+        **({"fields": {"file": "fields.png", "nx": nx1, "nz": nz1, "cell": CELL, "order": order,
+                       "channels": {"R": "the valley's irrigated terrace fields", "G": "the terrace risers' line (stone walls)",
+                                    "B": "the stream's channel"}, "readBy": "nothing yet (the materials task)"}}
+           if c.get("fields") is not None else {}),
     }
     doc = describe(c, rec, manifest, files, eng)
     _atomic_write_bytes(out / "meta.json", _json_bytes(doc))
-    for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "aux.png", "normal.png"):
+    for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "aux.png", "normal.png", "canopy.png", "fields.png"):
         f = out / name
+        if not f.is_file():
+            continue
         log(f"{lid}: wrote {f.relative_to(paths.REPO_ROOT) if f.is_relative_to(paths.REPO_ROOT) else f} {f.stat().st_size / 1e6:.2f} MB")
         if f.stat().st_size > 8e6:
             raise IslandError(f"{f} is over 8 MB")
@@ -1655,7 +1805,7 @@ def preview_plan(c, rec, path, width=2400):
     for wy in c["ways"]["roads"]:
         for q in runs_inside(wy["xz"], c["xc"], lay["L"], lay["W"]):
             cv2.polylines(img, [np.array([P(a, b) for a, b in q[::4]], np.int32)], False, (255, 214, 120), 1, cv2.LINE_AA)
-    onward = road_onward(c)
+    onward = None if c["lay"].get("compose") == "tinfou" else road_onward(c)
     if onward is not None:
         for a, b in onward[::24]:
             cv2.circle(img, P(a, b), 1, (255, 214, 120), -1, cv2.LINE_AA)
@@ -1813,7 +1963,8 @@ def previews(c, rec, out, log=print):
     crops = [("crop-dunes", (big["x"] + 60, big["z"], 70.0), (1500, 1000)),
              ("crop-cape", ((fr.xv + lh["x"]) / 2 + 20, fr.zv - 60, 150.0), (1500, 1000)),
              ("crop-middle", (xm + 150, lay["W"] * 0.5, 60.0), (1500, 1000)),
-             ("crop-cove", (lay["wash"][-1][0] + 40, lay["wash"][-1][1] + 20, 10.0), (1500, 1000))]
+             ("crop-cove", ((lay["valley"][0] if "valley" in lay else lay["wash"][-1])[0] + 40,
+                            (lay["valley"][0] if "valley" in lay else lay["wash"][-1])[1] + 20, 10.0), (1500, 1000))]
     preview_oblique(c, rec, out / f"{lid}-oblique.png", crops, az=lay["view_az"])
     preview_profile(c, out / f"{lid}-profile.png")
     log(f"{lid}: previews in {out}")
@@ -1823,14 +1974,29 @@ def previews(c, rec, out, log=print):
 
 
 def bake(layouts, out, preview, bench=True, log=print):
+    from . import island_sand_to_sea_cape as C
     manifest = load_manifest()
     osm = json.loads((CACHE / manifest["osm"]["file"]).read_text(encoding="utf-8"))
     rec = records()
     print_records(rec, log)
-    cape = Cape(CACHE / manifest["dem"]["file"], log)
-    manifest["dem"]["dequantised_within_m"] = round(cape.worst, 2)
+    cape5 = Cape(CACHE / manifest["dem"]["file"], log)
+    manifest["dem"]["dequantised_within_m"] = round(cape5.worst, 2)
+    survey = None
+    if C.available():
+        cape = C.Cape50(fallback=cape5, log=log)
+        shift, shift_info = C.osm_shift(cape, osm, log=log)
+        lh = next(e for e in osm["elements"] if e.get("id") == LIGHTHOUSE_NODE)
+        survey = {"shift": shift, "shiftInfo": shift_info, "lighthouse": C.lighthouse_facts(cape, lh["lat"], lh["lon"], log)}
+    else:
+        log("cape: the 50 cm sheets are not in the cache; the 5 m model (MDT05) is used")
+        cape, shift = cape5, (0.0, 0.0)
     for lid in layouts:
-        c = compose(lid, cape, osm, rec, bench=bench, log=log)
+        if LAYOUTS[lid].get("compose") == "tinfou":
+            from .island_sand_to_sea_tinfou import compose_t
+            c = compose_t(cape, osm, rec, shift=shift, log=log)
+        else:
+            c = compose(lid, cape, osm, rec, bench=bench, shift=shift, log=log)
+        c["survey"] = survey
         doc = write_layout(c, rec, manifest, out, log)
         lh, v = doc["lighthouse"], doc["vantage"]
         log(f"{lid}: {doc['size']['L']:.0f} x {doc['size']['W']:.0f} m; lighthouse x {lh['x']} z {lh['z']} ground {lh['groundY']} m; "
@@ -1848,7 +2014,7 @@ def main(argv=None):
     f.add_argument("--refresh", action="store_true")
     sub.add_parser("records")
     b = sub.add_parser("bake")
-    b.add_argument("--layout", default="all", choices=["a", "b", "all"])
+    b.add_argument("--layout", default="all", choices=sorted(LAYOUTS) + ["all"])
     b.add_argument("--out", default=str(OUT), help="the folder that holds one folder per layout")
     b.add_argument("--preview", default=None, help="a folder for the look-at images")
     b.add_argument("--no-bench", action="store_true", help="leave the DEM untouched under the road and buildings")
@@ -1859,7 +2025,7 @@ def main(argv=None):
         elif args.cmd == "records":
             print_records(records())
         else:
-            bake(sorted(LAYOUTS) if args.layout == "all" else [args.layout], Path(args.out), args.preview, bench=not args.no_bench)
+            bake(list(DEFAULT_LAYOUTS) if args.layout == "all" else [args.layout], Path(args.out), args.preview, bench=not args.no_bench)
     except (IslandError, TerrainError) as e:
         print(f"island_sand_to_sea: {e}", file=sys.stderr)
         return 1

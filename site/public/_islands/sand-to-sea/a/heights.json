@@ -13,8 +13,8 @@
     2.0
   ],
   "encoding": "uint16-le",
-  "min_m": -45.305,
-  "max_m": 230.486,
+  "min_m": -71.709,
+  "max_m": 233.842,
   "sea_level_m": 0,
   "up_bearing_deg": 315.0,
   "centre": {
@@ -26,5 +26,5 @@
   "far_edge": "z = W",
   "left_edge": "x = 0",
   "from": "the 0.5 m composed ground, low-passed by a tent four fine cells wide and sampled every 2 m (meta.json; the fine relief is in normal.png)",
-  "bin_sha256": "20c3a3887b9c32d2cc396369ef424e60cce54f311ed6b23c85174bb9f62878f1"
+  "bin_sha256": "cb1f1c80b75948542159cef5cf7f7d9db2ac375172f0901c9ea4de00e5c2edf5"
 }
