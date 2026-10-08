@@ -34,9 +34,13 @@ const TAU_FOLLOW = 0.1;
 const TAU_THROW = 0.45;
 /** Time constant of a soft limit pulling back, s. */
 const TAU_LIMIT = 0.2;
-/** Give past an elevation limit, radians, and past a distance limit, in log distance. */
+/** Give past an elevation limit, radians (a drag's), and the margin past the farthest distance the far plane
+ *  allows for, in log distance. */
 const GIVE_EL = 5 * RAD;
 const GIVE_DIST = 0.09;
+/** The zoom's soft stop: within this much log distance of a distance limit, each step closes an exponentially
+ *  smaller share of what is left, so the zoom slows into the limit and never passes it (no give, no pull-back). */
+const SOFT_DIST = 0.1;
 /** A throw's cap, radians per second. */
 const MAX_THROW_AZ = 2.4;
 const MAX_THROW_EL = 1.2;
@@ -1047,14 +1051,19 @@ export class CameraRig {
    * Zoom by dLog (log distance; negative is in) toward the client point (x, y). In: the orbit's target scales
    * about the world point under the pointer, so that point stays under it. Out: never about the pointer; the
    * centre's target moves home in proportion to the zoom, reaching home exactly at the opening distance. Over the
-   * void, or without a point, the zoom is about the centre.
+   * void, or without a point, the zoom is about the centre. The distance limits are soft stops (SOFT_DIST).
    */
   private zoomAt(dLog: number, x?: number, y?: number): void {
     const l1 = this.tLog;
-    const next = l1 + dLog * this.slope(l1, dLog, this.minLog, this.maxLog, GIVE_DIST);
-    // one coarse wheel notch must not carry the target past the give
-    const l2 = Math.min(this.maxLog + GIVE_DIST, Math.max(this.minLog - GIVE_DIST, next));
-    const step = l2 - l1;
+    /** how far a step of `want` (> 0) goes toward a limit `room` away */
+    const toward = (room: number, want: number): number => {
+      if (room <= 0) return 0;
+      const free = Math.max(0, room - SOFT_DIST);
+      if (want <= free) return want;
+      return free + Math.min(room, SOFT_DIST) * (1 - Math.exp(-(want - free) / SOFT_DIST));
+    };
+    const step = dLog < 0 ? -toward(l1 - this.minLog, -dLog) : dLog > 0 ? toward(this.maxLog - l1, dLog) : 0;
+    const l2 = l1 + step;
     if (step < 0 && x !== undefined && y !== undefined) {
       const p = this.pickAt?.(x, y) ?? null;
       if (p) this.tTarget.sub(p).multiplyScalar(Math.exp(step)).add(p);
