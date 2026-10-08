@@ -10,7 +10,7 @@ import { forestRise } from './trees';
 
 /** How many height samples to a mesh vertex: the ground's shape needs far fewer triangles than its shading, which
  *  is carried at the file's full resolution by a normal texture. */
-export const MESH_STEP: Record<string, number> = { town: 2, bowl: 2, capped: 2, lake: 2 };
+export const MESH_STEP: Record<string, number> = { village: 2, town: 2, bowl: 2, capped: 2, lake: 2 };
 
 function grid(cut: Cut, y: (i: number) => number, step = 1) {
   const { w, h, W, D } = cut;
