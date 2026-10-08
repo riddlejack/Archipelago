@@ -34,7 +34,18 @@
 // `copy`: one draw that reads three's copy of the frame so far (viewportSharedTexture) at a place moved by the
 // surface's slope: the bed's picture bends under the ripples. See the note at ROUTE below for which is used.
 //
-// Slopes. The swell's, from eta at the solver's resolution (a vertex a cell, central differences). On it, wind
+// The sheet and what it carries (8 October 2026). The mesh carries the water's height and nothing else. What
+// the picture takes from the sea (its level, whether it is wet, the swell's slope, the flow, the foam over it)
+// is worked out once a frame into two small textures, a texel for every vertex of the lattice (every second
+// cell: FIELD below), and read at the pixel between its four texels. So the sheet's triangles can be as large
+// as the height allows: under 4x MSAA a pixel is shaded once for every triangle that touches it, and a lattice
+// of 1.25 m seen from the orbit ran the whole picture about 1.7 times a pixel. The veil and the light are drawn
+// with the lattice's every vertex only where the bed is shallow (the surf, the beaches, round the stacks) and
+// on the slab's border (walls.ts stands on those vertices), and with steps of 2 and 4 over deeper water, where
+// the swell is long (sheetIndex below; ?wmesh=full draws every vertex, for measuring against). The foam's
+// draw keeps the whole lattice and its own vertex stage: it is cut to where the foam is by other means.
+//
+// Slopes. The swell's, from eta at the solver's resolution (central differences, a cell either side). On it, wind
 // ripples from one tiling texture of slopes (a sum of sines round the wind's bearing, built here) laid at two
 // scales that travel downwind at their own speeds and are carried by the water's own velocity (two phases of
 // the flow, cross-faded), under gusts that pass at the wind's speed. The texture's mips average slopes, and
@@ -47,17 +58,21 @@ import {
   CustomBlending,
   DataTexture,
   FloatType,
+  HalfFloatType,
   LightingModel,
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
   NearestFilter,
+  NoBlending,
   NoColorSpace,
   NodeMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  QuadMesh,
   RGBAFormat,
   RedFormat,
+  RenderTarget,
   RepeatWrapping,
   SrcColorFactor,
   UnsignedByteType,
@@ -95,6 +110,7 @@ import {
   positionWorld,
   pow,
   reflect,
+  screenCoordinate,
   screenUV,
   select,
   sin,
@@ -125,8 +141,17 @@ const RIPPLE = 256;
 const RIPPLE_RANGE = 3;
 /** Seconds one phase of the flow carries the ripples before it hands over to the other. */
 const FLOW_PERIOD = 2.6;
-/** Cells between the sheet's vertices (the address's ?wmesh overrides it, for measuring). */
+/** Cells between the lattice's vertices: the sheet's finest triangles, and the texels of what the picture reads. */
 const MESH_STRIDE = 2;
+/** Lattice cells along the side of a block of the sheet: a block takes one step (sheetIndex). */
+const BLOCK = 8;
+/** Still water shallower than the first (metres, anywhere in a block or two cells round it) keeps every vertex;
+ *  shallower than the second takes steps of 2, deeper steps of 4. Measured on Australia's sea at 60 s: the
+ *  height a step of 2 loses is 13 to 24 cm (mean of a block's worst) where the bed is 1 to 3 m down and bores
+ *  run, 2.7 cm at 4 to 8 m; a step of 4 loses 2.6 cm at 12 to 20 m (a sixth of a pixel from the orbit). */
+const DEEP: [number, number] = [4, 12];
+/** A block whose bed stands this far over the still level everywhere is never wet, and has no triangles. */
+const NEVER_WET = 6;
 /** Foam lies on water deeper than this: it fades in between these depths, metres. */
 const FOAM_FADE: [number, number] = [0.002, 0.012];
 /** Foam on sand the water has just left is drawn this far over the sand, metres; ground that stands more than
@@ -275,6 +300,72 @@ class WaterLight extends LightingModel {
   }
 }
 
+/**
+ * The veil's and the light's triangles over a lattice of mx by my vertices: per block of BLOCK cells a step
+ * (`step`: 0 none, 1 every vertex, 2 or 4), as slab.ts groundIndex does it for the ground. A cell of a block
+ * that meets one with a shorter step is a fan from its middle vertex to every vertex the neighbour has on the
+ * shared side: no T-junction. A stepped block is never on the border, so it has four neighbours.
+ */
+function sheetIndex(mx: number, my: number, step: Uint8Array): Uint32Array {
+  const cx = mx - 1;
+  const cz = my - 1;
+  const bx = Math.ceil(cx / BLOCK);
+  const bz = Math.ceil(cz / BLOCK);
+  const idx = new Uint32Array(cx * cz * 6);
+  let o = 0;
+  // (the split of the whole lattice's cells, so a block at step 1 is the sheet it was)
+  const quad = (a: number, b: number, c: number, d: number): void => {
+    idx[o++] = a; idx[o++] = c; idx[o++] = b;
+    idx[o++] = b; idx[o++] = c; idx[o++] = d;
+  };
+  const ring: number[] = [];
+  for (let q = 0; q < bz; q++) {
+    for (let p = 0; p < bx; p++) {
+      const s = step[q * bx + p];
+      if (s === 0) continue;
+      const i0 = p * BLOCK;
+      const j0 = q * BLOCK;
+      if (s === 1) {
+        const i1 = Math.min(cx, i0 + BLOCK);
+        const j1 = Math.min(cz, j0 + BLOCK);
+        for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) quad(j * mx + i, j * mx + i + 1, (j + 1) * mx + i, (j + 1) * mx + i + 1);
+        continue;
+      }
+      // (a neighbour with no triangles asks nothing of the shared side)
+      const side = (n: number): number => Math.min(s, step[n] || s);
+      const west = side(q * bx + p - 1);
+      const east = side(q * bx + p + 1);
+      const north = side((q - 1) * bx + p);
+      const south = side((q + 1) * bx + p);
+      for (let v = 0; v < BLOCK; v += s) {
+        for (let u = 0; u < BLOCK; u += s) {
+          const i = i0 + u;
+          const j = j0 + v;
+          const eW = u === 0 ? west : s;
+          const eE = u + s === BLOCK ? east : s;
+          const eN = v === 0 ? north : s;
+          const eS = v + s === BLOCK ? south : s;
+          if (eW === s && eE === s && eN === s && eS === s) {
+            quad(j * mx + i, j * mx + i + s, (j + s) * mx + i, (j + s) * mx + i + s);
+            continue;
+          }
+          // round the cell the way its two triangles go: down the west side, along the south, up the east, back along the north
+          ring.length = 0;
+          for (let t = 0; t < s; t += eW) ring.push((j + t) * mx + i);
+          for (let t = 0; t < s; t += eS) ring.push((j + s) * mx + i + t);
+          for (let t = 0; t < s; t += eE) ring.push((j + s - t) * mx + i + s);
+          for (let t = 0; t < s; t += eN) ring.push(j * mx + i + s - t);
+          const middle = (j + s / 2) * mx + i + s / 2;
+          for (let k = 0; k < ring.length; k++) {
+            idx[o++] = middle; idx[o++] = ring[k]; idx[o++] = ring[(k + 1) % ring.length];
+          }
+        }
+      }
+    }
+  }
+  return idx.slice(0, o);
+}
+
 export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true): WaterSurface {
   const { nx, ny, dx } = solver;
   const W = ctx.slab.width;
@@ -283,9 +374,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const route: Route = ctx.query.get('water') === 'copy' ? 'copy' : 'through';
   const F = (x: number): TslNode => float(x);
 
-  // ---- the grid: a vertex at the centre of every `stride`-th cell (and of the last), the outermost ring moved
+  // ---- the lattice: a vertex at the centre of every `stride`-th cell (and of the last), the outermost ring moved
   // out to the slab's edge. Slopes are still the solver's own, cell to cell; only the sheet's facets are wider.
-  const stride = Math.max(1, Math.round(Number(ctx.query.get('wmesh') ?? MESH_STRIDE)) || MESH_STRIDE);
+  const stride = MESH_STRIDE;
   const mx = Math.ceil((nx - 1) / stride) + 1;
   const my = Math.ceil((ny - 1) / stride) + 1;
   const pos = new Float32Array(mx * my * 3);
@@ -315,6 +406,34 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(pos, 3));
   geometry.setIndex(new BufferAttribute(idx, 1));
+  // the veil's and the light's triangles (the head of this file; sheetIndex): a step for every block, by its bed
+  let lean = geometry;
+  if (ctx.query.get('wmesh') !== 'full') {
+    const bx = Math.ceil((mx - 1) / BLOCK);
+    const bz = Math.ceil((my - 1) / BLOCK);
+    const step = new Uint8Array(bx * bz);
+    for (let q = 0; q < bz; q++) {
+      for (let p = 0; p < bx; p++) {
+        let top = -Infinity;
+        let low = Infinity;
+        const i1 = Math.min(nx - 1, (p + 1) * BLOCK * stride + 2);
+        const j1 = Math.min(ny - 1, (q + 1) * BLOCK * stride + 2);
+        for (let j = Math.max(0, q * BLOCK * stride - 2); j <= j1; j++) {
+          for (let i = Math.max(0, p * BLOCK * stride - 2); i <= i1; i++) {
+            const b = solver.bed[j * nx + i];
+            if (b > top) top = b;
+            if (b < low) low = b;
+          }
+        }
+        const border = p === 0 || q === 0 || p === bx - 1 || q === bz - 1;
+        const still = solver.level - top;
+        step[q * bx + p] = low > solver.level + NEVER_WET ? 0 : border || still < DEEP[0] ? 1 : still < DEEP[1] ? 2 : 4;
+      }
+    }
+    lean = new BufferGeometry();
+    lean.setAttribute('position', geometry.getAttribute('position'));
+    lean.setIndex(new BufferAttribute(sheetIndex(mx, my, step), 1));
+  }
 
   // ---- the ground under the pixel: the island's heights as they are (the solver's bed is coarser)
   const hf = ctx.heightfield;
@@ -452,17 +571,122 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   // material asks the geometry for a `uv` it does not have, and warns.)
   const foamAtVertex: TslNode = texture(foam.T.value);
 
+  /** A cell and its eight neighbours, as the sheet's vertex stage and the picture's textures both take them:
+   *  where the sheet stands there (a wet cell at its eta; a dry one beside the water at the water's level; one
+   *  far from it tucked under the ground), whether the cell is wet, its eta, the swell's slope (d eta / dx and
+   *  d eta / dz by central differences), its bed, and (if asked) the lowest bed of the nine. */
+  const column = (i: TslNode, j: TslNode, withLowest = false): { y: TslNode; wet: TslNode; eta: TslNode; slope: TslNode; zC: TslNode; lowest: TslNode } => {
+    const eta: TslNode[] = [];
+    const wet: TslNode[] = [];
+    let zC: TslNode = F(0);
+    let lowest: TslNode = F(1e6);
+    for (let dj = -1; dj <= 1; dj++) {
+      for (let di = -1; di <= 1; di++) {
+        const at = ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)));
+        const Hk: TslNode = solver.H.load(at).toVar();
+        const zk: TslNode = solver.B.load(at).r.toVar();
+        eta.push(Hk.x);
+        wet.push(select(Hk.x.sub(zk).greaterThan(WET), F(1), F(0)).toVar());
+        if (di === 0 && dj === 0) zC = zk;
+        if (withLowest) lowest = min(lowest, zk);
+      }
+    }
+    let wsum: TslNode = F(0);
+    let esum: TslNode = F(0);
+    for (let n = 0; n < 9; n++) {
+      wsum = wsum.add(wet[n]);
+      esum = esum.add(wet[n].mul(eta[n]));
+    }
+    const count: TslNode = wsum.toVar();
+    const wetC = wet[4].greaterThan(0.5);
+    const y: TslNode = select(wetC, eta[4], select(count.greaterThan(0.5), esum.div(max(count, 1)), zC.sub(0.5))).toVar();
+    const lvl = (n: number): TslNode => select(wet[n].greaterThan(0.5), eta[n], y);
+    const slope: TslNode = vec2(lvl(5).sub(lvl(3)), lvl(7).sub(lvl(1))).div(2 * dx);
+    return { y, wet: wet[4], eta: eta[4], slope, zC, lowest };
+  };
+
+  // ---- what the picture reads of the sea (the head of this file): two textures, a texel a lattice vertex,
+  // written after the frame's steps (the engine steps the sea before its frame hooks) and read between four
+  // texels by the sampler: half floats, which every backend filters (eight loads a pixel of float32 in each
+  // draw cost the default view 0.55 ms, as much as the wider triangles saved). The level is kept from the still
+  // level, so a half float holds it to half a millimetre within a metre of it and a millimetre within two.
+  const fieldTarget = (name: string): RenderTarget => {
+    const t = new RenderTarget(mx, my, { type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+    t.texture.name = name;
+    return t;
+  };
+  const levelTarget = fieldTarget('water sheet level');
+  const flowTarget = fieldTarget('water sheet flow');
+  const fieldMaterials: NodeMaterial[] = [];
+  const fieldPass = (name: string, node: TslNode): QuadMesh => {
+    const m = new NodeMaterial();
+    fieldMaterials.push(m);
+    m.name = name;
+    m.fragmentNode = node;
+    m.blending = NoBlending;
+    m.depthTest = false;
+    m.depthWrite = false;
+    m.toneMapped = false;
+    return new QuadMesh(m);
+  };
+  const texelCell = (): { i: TslNode; j: TslNode } => {
+    const ij: TslNode = ivec2(screenCoordinate.xy).toVar();
+    return { i: ij.x.mul(int(stride)).clamp(int(0), int(nx - 1)).toVar(), j: ij.y.mul(int(stride)).clamp(int(0), int(ny - 1)).toVar() };
+  };
+  // (eta over the still level where wet, wet, the swell's slope): a dry texel carries no weight in the level between four
+  const levelPass = fieldPass(
+    'water sheet level pass',
+    Fn(() => {
+      const { i, j } = texelCell();
+      const c = column(i, j);
+      return vec4(c.wet.mul(c.eta.sub(solver.level)), c.wet, c.slope.x, c.slope.y);
+    })(),
+  );
+  // (the cell's own velocity, its east and south faces', and the foam over it, for the milk: both where wet)
+  const flowPass = fieldPass(
+    'water sheet flow pass',
+    Fn(() => {
+      const { i, j } = texelCell();
+      const at: TslNode = ivec2(i, j).toVar();
+      const wet: TslNode = select(solver.H.load(at).x.sub(solver.B.load(at).r).greaterThan(WET), F(1), F(0)).toVar();
+      return vec4(solver.V.load(at).xy.mul(wet), foam.T.load(at).x.mul(wet), 0);
+    })(),
+  );
+  const writeFields = (): void => {
+    const was = ctx.renderer.getRenderTarget();
+    ctx.renderer.setRenderTarget(levelTarget);
+    levelPass.render(ctx.renderer);
+    ctx.renderer.setRenderTarget(flowTarget);
+    flowPass.render(ctx.renderer);
+    ctx.renderer.setRenderTarget(was);
+  };
+  writeFields();
+  const stopFields = ctx.onFrame(writeFields);
+  const LV: TslNode = texture(levelTarget.texture);
+  const FL: TslNode = texture(flowTarget.texture);
+  /** Where a world (x, z) lies on the lattice, as the place in those textures: a vertex is its texel's middle.
+   *  The outermost vertices stand on the slab's edge, so the first and the last steps have their own lengths. */
+  const latticeAt = (xz: TslNode): TslNode => {
+    const along = (x: TslNode, n: number, m: number, size: number): TslNode => {
+      const first = (stride + 0.5) * dx;
+      const last = (Math.min((m - 2) * stride, n - 1) + 0.5) * dx;
+      const s: TslNode = x.add(size / 2).toVar();
+      const inner = s.div(dx).sub(0.5).div(stride);
+      return clamp(select(s.lessThan(first), s.div(first), select(s.greaterThan(last), s.sub(last).div(size - last).add(m - 2), inner)), 0, m - 1);
+    };
+    return vec2(along(xz.x, nx, mx, W).add(0.5).div(mx), along(xz.y, ny, my, D).add(0.5).div(my));
+  };
+
   /**
    * One material of the surface. `part`: 'veil' multiplies the frame by the water's transmittance, 'light'
    * adds what the water sends back (the two draws of the `through` route); 'whole' is the copy route's one draw;
    * 'foam' lays the white water over whichever went before (FOAM below).
    */
   const make = (part: Part): NodeMaterial => {
+    // (the foam's draw only: its own vertex stage carries what its picture reads)
     const vWet: TslNode = varyingProperty('float', 'waterWet');
     const vEta: TslNode = varyingProperty('float', 'waterEta');
     const vSlope: TslNode = varyingProperty('vec2', 'waterSlope');
-    const vFlow: TslNode = varyingProperty('vec2', 'waterFlow');
-    const vMilk: TslNode = varyingProperty('float', 'waterMilk');
     const vDead: TslNode = varyingProperty('float', 'waterNoFoam');
 
     const material = new NodeMaterial();
@@ -477,42 +701,14 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const im: TslNode = k.sub(jm.mul(int(mx)));
       const i: TslNode = im.mul(int(stride)).clamp(int(0), int(nx - 1)).toVar();
       const j: TslNode = jm.mul(int(stride)).clamp(int(0), int(ny - 1)).toVar();
-      // the cell and its eight neighbours
-      const eta: TslNode[] = [];
-      const wet: TslNode[] = [];
-      let zC: TslNode = F(0);
-      let lowest: TslNode = F(1e6);
-      for (let dj = -1; dj <= 1; dj++) {
-        for (let di = -1; di <= 1; di++) {
-          const at = ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)));
-          const Hk: TslNode = solver.H.load(at).toVar();
-          const zk: TslNode = solver.B.load(at).r.toVar();
-          eta.push(Hk.x);
-          wet.push(select(Hk.x.sub(zk).greaterThan(WET), F(1), F(0)).toVar());
-          if (di === 0 && dj === 0) zC = zk;
-          if (part === 'foam') lowest = min(lowest, zk);
-        }
-      }
-      let wsum: TslNode = F(0);
-      let esum: TslNode = F(0);
-      for (let n = 0; n < 9; n++) {
-        wsum = wsum.add(wet[n]);
-        esum = esum.add(wet[n].mul(eta[n]));
-      }
-      const count: TslNode = wsum.toVar();
-      const wetC = wet[4].greaterThan(0.5);
-      // a dry vertex beside the water stands at the water's level; one far from it is tucked under the ground
-      const y: TslNode = select(wetC, eta[4], select(count.greaterThan(0.5), esum.div(max(count, 1)), zC.sub(0.5))).toVar();
-      const lvl = (n: number): TslNode => select(wet[n].greaterThan(0.5), eta[n], y);
-      // d eta / dx and d eta / dz by central differences
-      vSlope.assign(vec2(lvl(5).sub(lvl(3)), lvl(7).sub(lvl(1))).div(2 * dx));
-      vWet.assign(wet[4]);
-      vEta.assign(wet[4].mul(eta[4]));
-      // the cell's own velocity: its east and south faces'
-      if (part === 'light' || part === 'whole') vFlow.assign(solver.V.load(ivec2(i, j)).xy.mul(wet[4]));
-      // the foam over the cell, for the milk under it
-      if (part !== 'foam') vMilk.assign(foam.T.load(ivec2(i, j)).x.mul(wet[4]));
+      const c = column(i, j, part === 'foam');
+      const y = c.y;
       if (part !== 'foam') return vec3(positionLocal.x, y, positionLocal.z);
+      vSlope.assign(c.slope);
+      vWet.assign(c.wet);
+      vEta.assign(c.wet.mul(c.eta));
+      const zC = c.zC;
+      const lowest = c.lowest;
       // the film: ground a swash can reach (no more than FILM_REACH over the still level, and no wall) carries
       // the foam's sheet on itself, so that what a swash leaves is drawn where it lies (`lace` draws it only
       // where the wetness memory says the water has just been). The height is the solver's own bed under the
@@ -695,17 +891,21 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     });
 
     const picture = (sunLit: TslNode | null): TslNode => {
-      const wetW: TslNode = max(vWet, 1e-4);
-      const level: TslNode = vEta.div(wetW).toVar();
       const here: TslNode = positionWorld.xz;
+      // the sea at the pixel, between the lattice's four vertices round it
+      const lattice: TslNode = latticeAt(here).toVar();
+      const sea: TslNode = LV.sample(lattice).toVar();
+      const afloat: TslNode = FL.sample(lattice).toVar();
+      const wetW: TslNode = max(sea.y, 1e-4);
+      const level: TslNode = sea.x.div(wetW).add(solver.level).toVar();
       // the pixel's level is the wet vertices' (a dry vertex carries no weight), its depth that level over the ground
       const depth: TslNode = level.sub(groundAt(here)).toVar();
-      const cover: TslNode = smoothstep(FADE[0], FADE[1], depth).mul(smoothstep(0, 0.12, vWet)).toVar();
+      const cover: TslNode = smoothstep(FADE[0], FADE[1], depth).mul(smoothstep(0, 0.12, sea.y)).toVar();
       const h: TslNode = max(depth, 0).toVar();
       const toEye: TslNode = cameraPosition.sub(positionWorld).toVar();
       const range: TslNode = length(toEye).toVar();
       const V: TslNode = toEye.div(range).toVar();
-      const swell: TslNode = vSlope.toVar();
+      const swell: TslNode = sea.zw.toVar();
 
       // ---- the path through the water, by the level surface (a ripple must not flicker the colour)
       const cosV: TslNode = clamp(V.y, 0.05, 1);
@@ -714,7 +914,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const T: TslNode = exp(absorb.mul(path).negate()).toVar();
       // the milk: water that foam has just left, or lies on, is full of bubbles; they send the light back
       // before the column can colour it. None in water too thin to hold any.
-      const milk: TslNode = smoothstep(0.02, 0.6, vMilk.div(wetW)).mul(F(1).sub(exp(h.mul(-3)))).mul(MILK).toVar();
+      const milk: TslNode = smoothstep(0.02, 0.6, afloat.z.div(wetW)).mul(F(1).sub(exp(h.mul(-3)))).mul(MILK).toVar();
 
       if (part === 'veil') {
         // Fresnel by the swell's slope, every ripple inside the mean
@@ -732,7 +932,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const lx: TslNode = length(ddx);
       const ly: TslNode = length(ddy);
       const foot: TslNode = max(min(lx, ly), max(lx, ly).div(8)).toVar();
-      const flow: TslNode = vFlow.div(wetW).toVar();
+      const flow: TslNode = afloat.xy.div(wetW).toVar();
       // the gusts: slow patches of ruffled water with slicks between them, at two sizes, passing at the wind's
       // speed; and the swell's own hand in it: a crest stands up into the wind, a trough lies in its lee
       const gust: TslNode = RIP.sample(here.div(gustTile).sub(uDriftG)).b;
@@ -867,7 +1067,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const sheet = (part: Part, order: number): Mesh => {
     const material = make(part);
     materials.push(material);
-    const m = new Mesh(geometry, material);
+    const m = new Mesh(part === 'foam' ? geometry : lean, material);
     m.name = material.name;
     m.renderOrder = order;
     m.frustumCulled = false;
@@ -894,7 +1094,11 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     mesh,
     dispose: () => {
       stopFrame();
+      stopFields();
       stopTier();
+      levelTarget.dispose();
+      flowTarget.dispose();
+      for (const m of fieldMaterials) m.dispose();
       fineTex.dispose();
       rippleTex.dispose();
       laceTex.dispose();
