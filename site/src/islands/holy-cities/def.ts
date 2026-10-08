@@ -332,6 +332,8 @@ export function holyCities(search = ''): IslandDef {
       if (flat) ctx.scene.background = new Color(0xffffff);
       // lab probes, ?probe=a,b (each its own file, loaded only when asked for; any of them together)
       const probes = q.get('probe')?.split(',') ?? [], probing: Promise<void>[] = [];
+      // a probe, ?probe=crowd (loaded only when asked for): the Palm Sunday crowd and procession (probe-crowd.ts)
+      if (probes.includes('crowd')) probing.push(import('./probe-crowd').then((m) => void Object.assign(stats, { crowd: m.addCrowd(ctx, hour, HOURS[hour].utc) })));
       // ?probe=fountains: the fountains in the wind (probe-fountains.ts)
       if (probes.includes('fountains')) probing.push(import('./probe-fountains').then((m) => void Object.assign(stats, { fountains: m.addFountains(ctx, HOURS[hour].utc) })));
       if (probing.length) return Promise.all(probing).then(() => undefined);
