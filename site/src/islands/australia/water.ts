@@ -10,7 +10,7 @@
 // whose ripples have a mean square slope of 0.003 + 0.00512 * 2.96 = 0.018 (Cox and Munk), an rms of 0.135.
 //
 // The foam (step 3c) is read from the same photograph: behind each broken wave a sheet that has thinned to lace
-// and streaks by the time the next arrives 8.65 s later (so foam lasts 6 s in the surf), pale milky water where
+// and streaks by the time the next arrives 8.65 s later; on the measured bed the surf zone is a continuous white band 100 to 200 m wide (Sentinel-2, his cover), so foam in the surf lasts 9 s, longer than one period, and the band holds between sets; pale milky water where
 // it has just gone (150,185,174 as an albedo: a grey-green, where the clear shallows are blue), and sand that
 // stays dark for most of a minute above the swash (def.ts `wetness` carries it some metres further up as damp).
 import type { WaterSpec } from '../types';
@@ -24,7 +24,7 @@ export const water: WaterSpec = {
     deep: 0x2f5b8a,
     wind: { speed: 2.96, from: 199 },
     ripple: { slope: 0.135, tiles: [23, 5.3] },
-    foaming: { life: [6, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },
+    foaming: { life: [9, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },
     lace: { tiles: [32, 11, 3.6], warp: 0.7 },
     milk: 0x96b9ae,
   },
