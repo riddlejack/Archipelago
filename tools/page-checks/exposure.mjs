@@ -61,7 +61,7 @@ const spec = await page.ev(`(() => {
   const v = d.descent;
   if (!v) return null;
   const y = v.eye !== undefined ? __island.handle.ctx.heightAt(v.position[0], v.position[2]) + v.eye : v.position[1];
-  return { position: [v.position[0], y, v.position[2]], target: v.target, fov: v.fov ?? __island.handle.ctx.camera.fov, check: d.exposureCheck ?? null, tone: d.light?.tone ?? 'aces', exposure: __island.info().exposure };
+  return { position: [v.position[0], y, v.position[2]], target: v.target, fov: v.fov ?? __island.handle.ctx.camera.fov, check: d.exposureCheck ?? null, tone: d.light?.tone ?? 'aces', exposure: __island.info().exposure, sky: !!(d.sky && d.sky !== 'night') || new URLSearchParams(location.search).has('sky') };
 })()`);
 if (!spec) {
   console.error('the island has no descent: no vantage to render from');
@@ -282,7 +282,12 @@ patches.forEach((p, i) => {
   const his = s255(photoLin);
   rows.push({ name: p.name, rect: p.rect, frameRect: p.frameRect ?? p.rect, his, frame: before, after: at, diff: at.map((v, k) => v - his[k]) });
 });
-console.log(`exposure in force ${spec.exposure}; the exposure that matches his ${patches[0].name}: ${matched.toFixed(3)} (x${(matched / spec.exposure).toFixed(3)})`);
+if (spec.sky) {
+  // Under the world layer the dome is anchored to his photograph as shown and the sun is scaled to the dome, so all
+  // light goes as 1 / exposure and the exposure cancels on screen: the factor is the patch's albedo gain instead
+  // (in linear light), with the light left as it is.
+  console.log(`a sky is set: the exposure cancels on screen (dome and sun scale with it). His ${patches[0].name} asks for its albedo x${(matched / spec.exposure).toFixed(3)} in linear light; the columns "at" below show the frame with that gain`);
+} else console.log(`exposure in force ${spec.exposure}; the exposure that matches his ${patches[0].name}: ${matched.toFixed(3)} (x${(matched / spec.exposure).toFixed(3)})`);
 const signed = (d) => d.map((v) => (v > 0 ? '+' : '') + v).join(', ');
 for (const r of rows) console.log(`  ${r.name.padEnd(14)} his ${r.his.join(',').padEnd(12)} frame ${r.frame.join(',').padEnd(12)} (${signed(r.frame.map((v, k) => v - r.his[k]))})  at ${matched.toFixed(2)}: ${r.after.join(',').padEnd(12)} (${signed(r.diff)})`);
 
