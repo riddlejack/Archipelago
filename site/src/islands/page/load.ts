@@ -35,7 +35,9 @@ export const LOAD: Record<IslandId, (q: URLSearchParams) => Promise<Woken>> = {
 
   'sand-to-sea': async (q) => {
     const { loadSandToSea } = await import('../sand-to-sea/def');
-    const { def, places } = await loadSandToSea('a', q);
+    // the island's own default layout (the Tinfou cut, 't'), or ?layout=a|b as its lab page reads it
+    const asked = q.get('layout');
+    const { def, places } = await loadSandToSea(asked === 'a' || asked === 'b' ? asked : 't', q);
     return {
       def,
       wire: (handle) => {
