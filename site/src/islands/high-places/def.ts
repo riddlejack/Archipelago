@@ -6,9 +6,9 @@
 // Cuts for Jack to choose between (pipeline/island_high_places.py, cut.ts): `village` (the default: the old town),
 // `village-wide` (the village with the wall 650 m back), `capped` (the bowl planed off at 760 m), and the earlier
 // `bowl`, `town`, `lake`. `?cut=` picks one; `?cap=<m>` caps any cut.
-// Stand-ins on this island, by name: the lake's surface and its face on the cut (water-standin.ts) until the
-// engine's water and its mirror land; the lake's bed, which trees are broadleaved, and the high snow are drawn
-// (site/src/islands/SOURCES.md).
+// The lake is the engine's still water with its mirror (water/, the manual's WATER; `?lake=standin` puts round
+// one's stand-in back, water-standin.ts, for comparing). Stand-ins on this island, by name: the lake's bed, which
+// trees are broadleaved, and the high snow are drawn (site/src/islands/SOURCES.md).
 import * as THREE from 'three/webgpu';
 import type { IslandContext, IslandDef } from '../types';
 import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
@@ -142,6 +142,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   const size = Math.max(cut.W, cut.D);
   const view = cutCamera(cut);
   const nearOn = name !== 'lake' && q.get('near') !== '0';
+  // round one's lake (three's planar reflector over a flat colour), kept behind a switch for comparing
+  const standin = q.get('lake') === 'standin';
+  // the still water's cells: 1 m on the village (the core's tested grid, 580 x 560), coarser on the wider cuts
+  const cell = Math.max(1, size / 600);
   let trees: Trees | null = null;
   let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
@@ -150,9 +154,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     id: 'high-places',
     heights: { bin: `${BASE}/${name}/heights.bin`, meta: cut.doc as any },
     datum: 0,
-    // STAND-IN's need: three's planar reflector clips at the water with an oblique near plane, which is written for
-    // the ordinary depth range. Until the engine's own mirror lands this island asks for it (`?depth=` overrides).
-    depth: (q.get('depth') as IslandDef['depth']) ?? 'standard',
+    // the page's depth scheme (reversed-z: the engine's mirror is built for it, and depth adds no static, 0.04% at
+    // 75 degrees and 2,600 m); only the stand-in lake needs the ordinary range (three's reflector clips with an
+    // oblique near plane). `?depth=` overrides.
+    depth: (q.get('depth') as IslandDef['depth']) ?? (standin ? 'standard' : undefined),
     light: { exposure: Number(q.get('exp') ?? 0.92) },
     camera: {
       fov: 30,
@@ -176,6 +181,32 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       // water with no blotches (the mist thinned by its path, E3), the town reads as roofs, streets and the quay
       maxElevation: 90,
     },
+    // The lake: still water (no swell), its solver asleep until touched, a true mirror of the town and the wall.
+    // Its look is the core's starting point, checked from the tripod on the village (the core, 8 October); the wind
+    // is the record's at the town, not ERA5's 2.25 m/s at 10 m: his stack frame's mirror says near calm, and
+    // 0428-004 and -005 show faint cat's paws. A stone is a lake's, not the sea's default (5.3 m across, 1.9 m deep).
+    water: standin
+      ? undefined
+      : {
+          level: 0,
+          grid: [Math.round(cut.W / cell), Math.round(cut.D / cell)],
+          mirror: true,
+          look: {
+            wind: { speed: 1, from: 160 },
+            absorption: [0.5, 0.11, 0.17],
+            deep: 0x174a4c,
+            ripple: { slope: 0.008 },
+            milk: 0x9cc8c0,
+          },
+          walls: {
+            bands: [
+              { thickness: 3, color: 0x4f9a94, opacity: 0.78, blend: 6 },
+              { thickness: 15, color: 0x1d5560, opacity: 0.9, blend: 15 },
+              { thickness: 0, color: 0x06202a, opacity: 0.97 },
+            ],
+          },
+          pointer: { stone: { radius: Math.max(3 * cell, 2.5), depth: 0.3 } },
+        },
     // (the villages: the base just under the deepest bed on the lake face, so that face is the water over a band of bed)
     slab: {
       baseDepth: name === 'village' || name === 'village-wide' ? -cut.doc.min_m + 6 : Math.max(140, -cut.doc.min_m + size * 0.02),
@@ -239,13 +270,14 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         const near = await createNearField(cut, env, q);
         if (near) ctx.world.add(near.object);
       }
-      // STAND-INS for the engine's water
-      const lake = createLake(cut, env, ctx.world, q.get('mirror') !== '0');
-      (lake.userData as { mirrorCamera?: (c: THREE.Camera) => THREE.Camera }).mirrorCamera?.(ctx.camera).layers.disable(1);
-      lake.renderOrder = ctx.order.water;
-      const wall = createWaterWall(cut, env);
-      wall.renderOrder = ctx.order.water + 1;
-      ctx.world.add(lake, wall);
+      // round one's stand-ins for the engine's water (?lake=standin)
+      const lake = standin ? createLake(cut, env, ctx.world, q.get('mirror') !== '0') : null;
+      if (lake) {
+        lake.renderOrder = ctx.order.water;
+        const wall = createWaterWall(cut, env);
+        wall.renderOrder = ctx.order.water + 1;
+        ctx.world.add(lake, wall);
+      }
       if (q.get('mist') !== '0') {
         mist = createMist(cut, env, ctx.order.afterWater);
         ctx.world.add(mist.object);
@@ -253,15 +285,16 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
 
       const gaze = new THREE.Vector3();
       const give = () => {
-        // the mirror only when the camera looks along the water (within about 20 degrees of level)
         trees?.follow(ctx.camera);
         // with the trees fully up the canopy surface has let go everywhere (ground.ts): not drawn at all
         if (canopy && trees) canopy.visible = forestRise.value < 0.995;
         mist?.follow(ctx.camera);
-        ctx.camera.getWorldDirection(gaze);
-        const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
-        // (in over six degrees of tilt; where it starts, the lake gives back the sky alone and so does the mirror)
-        (lake.userData as { setMirror?: (a: number) => void }).setMirror?.(1 - THREE.MathUtils.smoothstep(down, 19, 25));
+        if (lake) {
+          // the stand-in's mirror only when the camera looks along the water (within about 20 degrees of level)
+          ctx.camera.getWorldDirection(gaze);
+          const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
+          (lake.userData as { setMirror?: (a: number) => void }).setMirror?.(1 - THREE.MathUtils.smoothstep(down, 19, 25));
+        }
         // the engine's own light (its skirts take it): the island's sun, kept above the slab; it reaches the lake's
         // level only late in the morning, so until then it lights nothing of the engine's
         ctx.sunDirection.set(env.sunDir.x, Math.max(0.06, env.sunDir.y), env.sunDir.z).normalize();
