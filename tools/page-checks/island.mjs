@@ -94,7 +94,8 @@ await settle();
 console.log('info:', JSON.stringify(await page.ev('__island.info()')));
 
 // PNG, just enough of it: the DevTools socket stalls on a screenshot much over 3 MB, so a frame is taken as tiles
-// of at most 1000x600 CSS px and joined here into one image, pixel for pixel.
+// of at most 500x300 CSS px and joined here into one image, pixel for pixel. (A tile of textured ground at device
+// pixels compresses to about 2 bytes a pixel: 1000x600 CSS px of it at 2x is 4 to 5 MB and never arrives.)
 /** A PNG (8-bit RGB or RGBA, not interlaced) as { width, height, channels, data } with rows unfiltered. */
 function decodePng(buf) {
   let o = 8;
@@ -159,7 +160,7 @@ const save = async (name, rect) => {
   const pw = Math.round(R.width * DPR);
   const ph = Math.round(R.height * DPR);
   const out = Buffer.alloc(pw * ph * 3);
-  const TW = 1000, TH = 600;
+  const TW = 500, TH = 300;
   for (let ty = 0; ty < R.height; ty += TH) {
     for (let tx = 0; tx < R.width; tx += TW) {
       const clip = { x: R.x + tx, y: R.y + ty, width: Math.min(TW, R.width - tx), height: Math.min(TH, R.height - ty), scale: 1 };

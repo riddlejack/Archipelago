@@ -1,8 +1,8 @@
 // The slab: the ground as one mesh at the heightfield's resolution, the four cut faces dropping from its border
 // to a flat base, a thin dark plinth under it, and an unseen body inside it that casts its shadow on the plinth.
-// Step 1 materials only: a matte clay on the ground, a darker earth with faint horizontal bands on the cut
-// faces, enough to judge geometry and light. The ground and cut-face materials are replaced in step 2.
-import { BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
+// The materials here are step 1's, kept for an island without `def.surface`: a matte clay on the ground, a
+// darker earth with faint horizontal bands on the cut faces. The ground's real material is ground.ts.
+import { BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector3, type Material } from 'three/webgpu';
 import { float, floor, fract, fwidth, hash, max, mix, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
 import type { Heightfield } from './heightfield';
 
@@ -10,12 +10,15 @@ export const ORDER = { ground: 0, water: 100, afterWater: 200 } as const;
 /** Objects on this layer are drawn into the shadow map and nowhere else. */
 export const SHADOW_LAYER = 1;
 
-/** The ground: positions, smooth normals from central differences, uv (0..1 across x and along z). */
-export function groundGeometry(hf: Heightfield): BufferGeometry {
+/**
+ * The ground: positions, and with `shaded` smooth normals from central differences and uv (0..1 across x and
+ * along z). The ground material of ground.ts reads its normals from a texture and needs positions only.
+ */
+export function groundGeometry(hf: Heightfield, shaded = true): BufferGeometry {
   const { nx, nz, width, depth, y } = hf;
   const pos = new Float32Array(nx * nz * 3);
-  const nor = new Float32Array(nx * nz * 3);
-  const uv = new Float32Array(nx * nz * 2);
+  const nor = shaded ? new Float32Array(nx * nz * 3) : null;
+  const uv = shaded ? new Float32Array(nx * nz * 2) : null;
   for (let j = 0; j < nz; j++) {
     const z = (j / (nz - 1) - 0.5) * depth;
     for (let i = 0; i < nx; i++) {
@@ -23,9 +26,11 @@ export function groundGeometry(hf: Heightfield): BufferGeometry {
       pos[k * 3] = (i / (nx - 1) - 0.5) * width;
       pos[k * 3 + 1] = y[k];
       pos[k * 3 + 2] = z;
-      hf.normalAt(i, j, nor, k * 3);
-      uv[k * 2] = i / (nx - 1);
-      uv[k * 2 + 1] = j / (nz - 1);
+      if (nor && uv) {
+        hf.normalAt(i, j, nor, k * 3);
+        uv[k * 2] = i / (nx - 1);
+        uv[k * 2 + 1] = j / (nz - 1);
+      }
     }
   }
   // two triangles a cell, split along the diagonal whose ends are nearer in height, so a ridge or a cliff
@@ -49,8 +54,10 @@ export function groundGeometry(hf: Heightfield): BufferGeometry {
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
-  g.setAttribute('normal', new BufferAttribute(nor, 3));
-  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  if (nor && uv) {
+    g.setAttribute('normal', new BufferAttribute(nor, 3));
+    g.setAttribute('uv', new BufferAttribute(uv, 2));
+  }
   g.setIndex(new BufferAttribute(idx, 1));
   g.computeBoundingBox();
   g.computeBoundingSphere();
@@ -72,7 +79,11 @@ export interface SlabShape {
 
 /**
  * The four cut faces as one geometry: from each border sample straight down to the base. Normals point out of
- * the face; uv is (metres along the face, world y), for the strata of step 2.
+ * the face. Attributes beside position and normal, for the cut faces' material (the engine's or an island's):
+ *   uv      (metres round the border, anticlockwise seen from above, from the near left corner; world y)
+ *   along   metres along this face from its left end as seen from outside (it starts again on each face)
+ *   top     world y of the ground above (the same on a column's two vertices)
+ *   depth   metres below that ground: 0 on the top vertex, top - base on the bottom one
  */
 export function skirtGeometry(s: SlabShape): BufferGeometry {
   const { width: W, depth: D, baseY, nx, nz } = s;
@@ -88,9 +99,13 @@ export function skirtGeometry(s: SlabShape): BufferGeometry {
   const pos = new Float32Array(verts * 3);
   const nor = new Float32Array(verts * 3);
   const uv = new Float32Array(verts * 2);
+  const tops = new Float32Array(verts);
+  const alongs = new Float32Array(verts);
+  const depths = new Float32Array(verts);
   const idx = new Uint32Array(faces.reduce((a, f) => a + (f.count - 1) * 6, 0));
   let v = 0;
   let o = 0;
+  let run = 0;
   for (const f of faces) {
     const first = v;
     const length = f.n[0] !== 0 ? D : W;
@@ -105,11 +120,15 @@ export function skirtGeometry(s: SlabShape): BufferGeometry {
         nor[v * 3] = f.n[0];
         nor[v * 3 + 1] = 0;
         nor[v * 3 + 2] = f.n[2];
-        uv[v * 2] = t * length;
+        uv[v * 2] = run + t * length;
         uv[v * 2 + 1] = yy;
+        tops[v] = top;
+        alongs[v] = t * length;
+        depths[v] = top - yy;
         v++;
       }
     }
+    run += length;
     for (let k = 0; k < f.count - 1; k++) {
       const tl = first + k * 2;
       const bl = tl + 1;
@@ -123,6 +142,9 @@ export function skirtGeometry(s: SlabShape): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('normal', new BufferAttribute(nor, 3));
   g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.setAttribute('top', new BufferAttribute(tops, 1));
+  g.setAttribute('along', new BufferAttribute(alongs, 1));
+  g.setAttribute('depth', new BufferAttribute(depths, 1));
   g.setIndex(new BufferAttribute(idx, 1));
   g.computeBoundingBox();
   g.computeBoundingSphere();
@@ -211,13 +233,16 @@ export interface SlabParts {
   floor: Vector3;
 }
 
-/** The cut faces, the cap under the slab and the plinth, as meshes that cast and take the sun's shadow. */
-export function buildSlab(s: SlabShape, plinth: { margin: number; thickness: number } | null): SlabParts {
+/**
+ * The cut faces, the cap under the slab and the plinth, as meshes that cast and take the sun's shadow. `faces`
+ * is the cut faces' material (the ground's, or an island's own); without it, step 1's earth.
+ */
+export function buildSlab(s: SlabShape, plinth: { margin: number; thickness: number } | null, faces: Material | null = null): SlabParts {
   const least = new Vector3();
   const slate = plinthMaterial(least);
   // The cut faces take the sun's shadow but do not cast it: a face turned from the sun shares its top edge with
   // the ground, and a caster that close reads as a dark rim along the slab's two far borders.
-  const skirt = new Mesh(skirtGeometry(s), earthMaterial());
+  const skirt = new Mesh(skirtGeometry(s), faces ?? earthMaterial());
   skirt.name = 'island skirt';
   skirt.castShadow = false;
   skirt.receiveShadow = true;

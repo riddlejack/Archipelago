@@ -9,8 +9,17 @@
 // what 24 bits hold, else the ordinary one.
 //
 // Frame: the scene is drawn into a half-float target with 4x MSAA (pass()), resolved, tone mapped (ACES
-// filmic) and converted to sRGB in one output pass, and dithered there by half a code value either way so the
-// void's slow gradient does not band in 8 bits. ?aa=fxaa and ?aa=none are kept for measuring against MSAA.
+// filmic, or for an island that asks the Khronos neutral curve) and converted to sRGB in one output pass, and
+// dithered there by half a code value either way so the void's slow gradient does not band in 8 bits.
+// ?aa=fxaa and ?aa=none are kept for measuring against MSAA.
+//
+// The two curves. ACES filmic is the default: a film's shoulder, which also bleaches bright colour toward
+// white. That is wrong for one thing the islands need: ground whose colour is the subject. His sunlit sand at
+// the Twelve Apostles is 245,209,178 on the screen; under ACES no real sand's albedo comes out there (it would
+// take a scene colour of 1.66, 0.59, 0.30, a terracotta), and a sand-coloured albedo comes out 204,191,172, a
+// grey beige. The neutral curve (Khronos PBR Neutral) leaves hue and saturation alone until 0.76 and only then
+// rolls off, so an albedo read from the photograph comes out as the photograph. An island chooses with
+// `def.light.tone`.
 //
 // The void: a dark slate radial gradient, rgb 30,34,40 at the window's centre to 9,11,14 in its corners as
 // shown, whatever the exposure (an island may give its own two colours, and change them frame by frame). It is
@@ -18,6 +27,7 @@
 // three colours it is drawn with are found by inverting the tone curve here.
 import {
   ACESFilmicToneMapping,
+  NeutralToneMapping,
   PCFShadowMap,
   RenderPipeline,
   SRGBColorSpace,
@@ -162,12 +172,47 @@ function aces(rgb: number[], exposure: number): number[] {
   ];
 }
 
+/** three's neutral curve (the same file, neutralToneMapping: Khronos PBR Neutral), in numbers. */
+function neutral(rgb: number[], exposure: number): number[] {
+  const c = rgb.map((v) => v * exposure);
+  const x = Math.min(c[0], c[1], c[2]);
+  const offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  for (let k = 0; k < 3; k++) c[k] -= offset;
+  const peak = Math.max(c[0], c[1], c[2]);
+  const start = 0.8 - 0.04;
+  if (peak < start) return c;
+  const d = 1 - start;
+  const newPeak = 1 - (d * d) / (peak + d - start);
+  const g = 1 - 1 / (0.15 * (peak - newPeak) + 1);
+  return c.map((v) => (v * newPeak) / peak + (newPeak - (v * newPeak) / peak) * g);
+}
+
+export type Tone = 'aces' | 'neutral';
+let tone: Tone = 'aces';
+/** The curve in force (the last island's choice). */
+export const toneInForce = (): Tone => tone;
+/** Choose the curve for the island about to be mounted; its frame (makeFrame) is built with it. */
+export function setTone(renderer: WebGPURenderer, t: Tone): void {
+  tone = t;
+  renderer.toneMapping = t === 'neutral' ? NeutralToneMapping : ACESFilmicToneMapping;
+}
+
 /** The scene-linear colour that the tone curve turns into `srgb` (0..255) at this exposure: Newton on all three channels at once (the curve mixes them). */
 export function beforeToneMapping(srgb: number[], exposure: number): [number, number, number] {
   const want = srgb.map((c) => srgbToLinear(c / 255));
+  if (tone === 'neutral') {
+    // Below the curve's shoulder it only takes a toe off the least channel: out = c - (m - 6.25 m^2) for m, the
+    // least, under 0.08, so the least comes out 6.25 m^2 and the others keep their distance from it.
+    const least = Math.min(want[0], want[1], want[2]);
+    if (Math.max(want[0], want[1], want[2]) < 0.7 && least < 0.04) {
+      const m = Math.sqrt(least / 6.25);
+      return [(want[0] - least + m) / exposure, (want[1] - least + m) / exposure, (want[2] - least + m) / exposure];
+    }
+  }
+  const curve = tone === 'neutral' ? neutral : aces;
   const x = [0.03, 0.03, 0.03];
   for (let it = 0; it < 60; it++) {
-    const y = aces(x, exposure);
+    const y = curve(x, exposure);
     const e = [want[0] - y[0], want[1] - y[1], want[2] - y[2]];
     if (Math.max(Math.abs(e[0]), Math.abs(e[1]), Math.abs(e[2])) < 1e-9) break;
     // the Jacobian by small steps: J[row][col] = d out[row] / d in[col]
@@ -176,7 +221,7 @@ export function beforeToneMapping(srgb: number[], exposure: number): [number, nu
       const h = Math.max(1e-6, x[c] * 1e-3);
       const xs = x.slice();
       xs[c] += h;
-      const ys = aces(xs, exposure);
+      const ys = curve(xs, exposure);
       for (let r = 0; r < 3; r++) J[r][c] = (ys[r] - y[r]) / h;
     }
     const det =

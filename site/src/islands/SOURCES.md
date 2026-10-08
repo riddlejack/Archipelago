@@ -49,3 +49,44 @@ Not measured, and said so in `heights.json` (`stand_ins`): the seabed is drawn (
 - **The two churches** are modelled by hand: plans from their OSM rings, heights from the surface model (the Evangelical church's tower 44 m over the lake, its ridge 22 m), openings and proportions from Jack's own stack photograph; nothing copied from any other picture.
 - **Colours** of forest, rock, walls and roofs are read from Jack's stack photograph by region.
 - **Modelled, not measured** (stand-ins nobody can check): the lake's bed (no bathymetry of the Hallstätter See is open: it falls from each shore at the slope of the ground above it toward the published 125 m); which trees are broadleaved and which conifer, and each crown's width (their places and heights are surveyed); snow on the high ground; the survey is of September 2025 and the photograph of April 2025.
+
+## Holy Cities (`site/src/islands/holy-cities/`)
+
+| Source | What is used | Where | Licence |
+| --- | --- | --- | --- |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright), through the Overpass API (base 2026-10-08; the query is `data/query.overpassql`) | The plan as mapped: the basilica's footprint and the parts on its roof, the colonnade's outline, the corridors, the obelisk, the fountains, bollards, lamps, the paving's spokes; the site's axis (88.34 degrees, the dome's centroid to the obelisk's) | `data/plan.json` (written by `data/build-plan.py`), `frame.ts` | © OpenStreetMap contributors, ODbL 1.0 |
+| Paul Letarouilly and Alphonse Simil, *Le Vatican et la basilique de Saint-Pierre de Rome*, vol. 1 (Paris, 1882), plates 7, 22 and 24, in ETH-Bibliothek Zürich's scans (e-rara) | The dome's measured section: the drum, both shells, the lantern, the ball and cross, the levels at the crossing. Traced by the Holy Cities room's first thread; figures only | `site/src/pages/lab/_holy-cities-dome-data.ts`, read by `dome*.ts` and `basilica*.ts` | Public domain |
+| The Vatican, "St. Peter's Basilica, augmented reality" (vatican.va/content/vatican/en/ra.html and its pages) | Published dimensions: the façade, the obelisk, the fountains, the colonnade's counts and lengths, the dome's diameters, the sundial, the wind discs, the centre stones | `published.ts` | Facts; no text or image taken |
+| Marcello Villani, *Il colonnato di piazza S. Pietro* (Roma: Gangemi, 2016), the author's copy in the Università "G. d'Annunzio" repository | Bernini's own figures for the oval (890 by 670 palmi, Serlio's fourth figure), 142 columns and 44 pilasters an arm, the order's dimensions in palmi | `published.ts`; the room's `_rome-data.ts` | Facts and short quotations; nothing reproduced |
+| Italian and English Wikipedia, "Piazza San Pietro", "St. Peter's Square" | The 3% rise toward the façade; the colonnade's three steps; the obelisk's 41 m to the cross | `published.ts`, `levels.ts` | Facts (CC BY-SA text not reproduced) |
+| ECMWF ERA5 reanalysis through the Open-Meteo historical weather API | The wind and cloud over the square on 13 April 2025 (modelled, not measured) | the room's `_palms-wind.json` | CC BY 4.0 |
+| Jack's own photographs of 13 and 14 April 2025 | Measured from, never shown: the dome's outline and details (from the north), the square, its paving and the roofs (from the lantern's walkway), the colonnade's order and saints | checks, and each module's ESTIMATED list | His |
+
+Modelled, not measured, and said so where it is done: the ground's levels (`levels.ts`: no survey; open surface models smear the basilica across the square); the evening's floods (`materials.ts`: where the lights stand and how bright they are is drawn from how the place looks at night, not from a lighting plan); every stone's weathering. Each module's header lists its own estimated dimensions.
+
+Looked at, nothing taken: third-party 3D models of St Peter's (none fetched; Jack has ruled that an open-licensed one may be used, credited, where it agrees with the plans).
+
+## Engine and Australia, step 2: the ground (appended by the core's step 2 executor, October 8, 2026)
+
+Engine (`ground.ts`, `light.ts`, `renderer.ts`, `pipeline/island_heights.py`):
+
+- **Khronos PBR Neutral tone mapping** (the curve an island may ask for with `def.light.tone: 'neutral'`). Drawn by three.js's own `NeutralToneMapping` (MIT, © three.js authors; the curve is the Khronos Group's, published in the glTF Sample Viewer under Apache 2.0). Its arithmetic is copied in plain numbers into `renderer.ts` (`neutral`) so the void and the plinth can be drawn to come out at fixed colours, as the ACES fit already is.
+- **A hash of a 2D cell** in `ground.ts` (`hash21`): Dave Hoskins, "Hash without Sine" (Shadertoy 4djSRW), MIT, © 2014 David Hoskins. Four lines, written again in TSL.
+- **three.js r186**, as before, now also: `ClippingGroup` (what `ctx.cutPlanes` is for), the PMREM filtering of the drawn sky, `hash` (PCG, from pcg-random.org by way of three's `nodes/math/Hash.js`). MIT.
+- **OpenCV** 5.0 (`opencv-python-headless`, Apache 2.0; already pinned in `pipeline/requirements.txt`): distance transforms, the bilateral filter and morphology in `--sculpt cliffs`. Offline only; nothing of it ships.
+- Written here, no code taken: the ground's layers (each scale of a texture divided by its own blur and faded by its footprint; the same idea as the "detail texture over a macro variation" of game terrains), the bedding, joints and sparkle, the sky map, the sky-visibility raster (horizon angles on eight bearings), and the cliff sculpt.
+
+Australia (`australia/def.ts`); textures from [Poly Haven](https://polyhaven.com), all CC0, fetched at 2K by `pipeline/island_textures.py` into `site/public/_islands/_textures/` (its `manifest.json` has the pages and hashes):
+
+| Set | Texture | Authors | Used for |
+| --- | --- | --- | --- |
+| a (default) | Aerial Beach 01 | Rob Tuytel | the beach and the seabed |
+| a | Cliff Side | Dario Barresi, James Ray Cock, Jenelle van Heerden | the limestone of the cliffs, the stacks and the cut faces |
+| a | Aerial Grass Rock | Rob Tuytel | the heath |
+| b | Aerial Beach 02 | Rob Tuytel | the beach and the seabed |
+| b | Worn Rock Natural 01 | Dimitrios Savva, Rob Tuytel | the limestone |
+| b | Leafy Grass | Charlotte Baglioni | the heath |
+
+Not measured, and said so in `heights.json` (`stand_ins`): the steepness of every cliff and stack (sculpted from the 5 m grid's slumped banks: walls at about 81 degrees on the line where the measured slope was half-way up, the stacks' faces in drawn tiers, the wall's line moved by up to about 3 m of drawn noise), and the seabed round each stack. Heights of the clifftop, the stacks' crowns and the beach are the survey's.
+
+Colours of the sand, the rock and the heath are read from Jack's cover photograph (australia-20260317-003); the beds, joints, stains and the wet band are drawn.

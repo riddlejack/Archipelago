@@ -11,7 +11,25 @@
 // reads as grain at device pixels): nine hardware-filtered comparisons under a tent, each against the depth
 // the receiver's own plane has at that tap; a penumbra about four texels wide (about a metre on the Australia
 // slab at 4096), the same on both backends.
-import { Color, DirectionalLight, HemisphereLight, Vector2, Vector3, type ColorRepresentation } from 'three/webgpu';
+import {
+  Color,
+  DataTexture,
+  DataUtils,
+  DirectionalLight,
+  EquirectangularReflectionMapping,
+  HalfFloatType,
+  HemisphereLight,
+  LinearFilter,
+  LinearSRGBColorSpace,
+  PMREMGenerator,
+  RGBAFormat,
+  Vector2,
+  Vector3,
+  type ColorRepresentation,
+  type RenderTarget,
+  type Scene,
+  type WebGPURenderer,
+} from 'three/webgpu';
 import { SHADOW_LAYER } from './slab';
 import { Fn, dFdx, dFdy, float, texture, uniform, vec2, type vec3 } from 'three/tsl';
 
@@ -22,9 +40,68 @@ export interface LightBox {
   y1: number;
 }
 
+export interface SkySpec {
+  zenith?: ColorRepresentation;
+  horizon?: ColorRepresentation;
+  ground?: ColorRepresentation;
+  intensity?: number;
+  glow?: number;
+}
+
+/**
+ * A drawn sky as an equirectangular map (64 x 32, half float; three filters it into the environment's mips):
+ * the zenith's colour easing to the horizon's, a broad glow round the sun (the sun itself is the key light,
+ * not in the map), and below the horizon what the ground gives back. Linear radiance.
+ */
+function skyTexture(o: SkySpec, sun: Vector3): DataTexture {
+  const W = 64;
+  const H = 32;
+  const k = o.intensity ?? 1;
+  const glow = o.glow ?? 0.6;
+  const zenith = new Color(o.zenith ?? 0x5473a3);
+  const horizon = new Color(o.horizon ?? 0x94a3b5);
+  const ground = new Color(o.ground ?? 0x7b7061);
+  const data = new Uint16Array(W * H * 4);
+  const c = new Color();
+  for (let j = 0; j < H; j++) {
+    const lat = ((j + 0.5) / H - 0.5) * Math.PI;
+    for (let i = 0; i < W; i++) {
+      const lon = ((i + 0.5) / W - 0.5) * 2 * Math.PI;
+      const dx = Math.cos(lon) * Math.cos(lat);
+      const dy = Math.sin(lat);
+      const dz = Math.sin(lon) * Math.cos(lat);
+      if (dy >= 0) {
+        c.copy(zenith).lerp(horizon, Math.pow(1 - dy, 2.6));
+        const toSun = Math.max(0, dx * sun.x + dy * sun.y + dz * sun.z);
+        c.multiplyScalar(1 + glow * (Math.pow(toSun, 6) + 0.6 * Math.pow(toSun, 40)));
+      } else {
+        // just under the horizon the sky's own haze still shows; lower, the ground
+        const t = Math.min(1, -dy / 0.18);
+        c.copy(horizon).multiplyScalar(0.75).lerp(ground, t * t * (3 - 2 * t));
+      }
+      const q = (j * W + i) * 4;
+      data[q] = DataUtils.toHalfFloat(c.r * k);
+      data[q + 1] = DataUtils.toHalfFloat(c.g * k);
+      data[q + 2] = DataUtils.toHalfFloat(c.b * k);
+      data[q + 3] = DataUtils.toHalfFloat(1);
+    }
+  }
+  const t = new DataTexture(data, W, H, RGBAFormat, HalfFloatType);
+  t.name = 'island sky';
+  t.mapping = EquirectangularReflectionMapping;
+  t.colorSpace = LinearSRGBColorSpace;
+  t.minFilter = LinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+
 export interface IslandLight {
   sun: DirectionalLight;
   fill: HemisphereLight;
+  /** Give the scene its sky (if the island asked for one) for the light's direction as it stands. */
+  environment: (scene: Scene, renderer: WebGPURenderer) => void;
   /** Unit vector from the ground toward the light; the island may write it. */
   direction: Vector3;
   /** Place the light and refit the shadow if the direction or the map's size changed. True when it did. */
@@ -36,8 +113,22 @@ export interface IslandLight {
 
 export function makeLight(
   box: LightBox,
-  o: { sunColor: ColorRepresentation; sunIntensity: number; sky: ColorRepresentation; ground: ColorRepresentation; fill: number },
+  o: { sunColor: ColorRepresentation; sunIntensity: number; sky: ColorRepresentation; ground: ColorRepresentation; fill: number; environment?: SkySpec | null },
 ): IslandLight {
+  // The sky is filtered into the environment's mips here, with a generator of the island's own, and both are
+  // freed with the island: left to three (scene.environment = the drawn map) every mount would leave a
+  // generator, its seven plane geometries and a render target behind.
+  let skyMap: DataTexture | null = null;
+  let filtered: RenderTarget | null = null;
+  let generator: PMREMGenerator | null = null;
+  const freeSky = (): void => {
+    filtered?.dispose();
+    generator?.dispose();
+    skyMap?.dispose();
+    filtered = null;
+    generator = null;
+    skyMap = null;
+  };
   const sun = new DirectionalLight(new Color(o.sunColor), o.sunIntensity);
   sun.name = 'island sun';
   sun.castShadow = true;
@@ -147,6 +238,14 @@ export function makeLight(
     sun,
     fill,
     direction,
+    environment: (scene, renderer) => {
+      if (!o.environment) return;
+      freeSky();
+      skyMap = skyTexture(o.environment, direction);
+      generator = new PMREMGenerator(renderer);
+      filtered = generator.fromEquirectangular(skyMap) as unknown as RenderTarget;
+      scene.environment = filtered.texture;
+    },
     update,
     invalidate: () => {
       sun.shadow.needsUpdate = true;
@@ -154,6 +253,7 @@ export function makeLight(
     dispose: () => {
       sun.dispose();
       fill.dispose();
+      freeSky();
     },
   };
 }

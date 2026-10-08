@@ -1,10 +1,11 @@
 // mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
-import { Color, Group, Mesh, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
+import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { CameraRig, ORBIT_PRESETS } from './camera';
 import { IslandGovernor } from './governor';
+import { makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
 import { makeLight } from './light';
-import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, type Antialias } from './renderer';
+import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
 import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, MountOptions, PickEvent } from './types';
@@ -184,6 +185,7 @@ async function build(
   const { renderer, canvas, backend } = shared;
   const exposure = def.light?.exposure ?? 1;
   renderer.toneMappingExposure = exposure;
+  setTone(renderer, def.light?.tone ?? 'aces');
 
   // ---- the scene
   const scene = new Scene();
@@ -196,7 +198,8 @@ async function build(
     sunIntensity: def.sun?.intensity ?? 3.6,
     sky: def.light?.fill?.sky ?? 0xbdd3f2,
     ground: def.light?.fill?.ground ?? 0x6b6258,
-    fill: def.light?.fill?.intensity ?? 1.25,
+    fill: def.light?.fill?.intensity ?? (def.light?.sky ? 0 : 1.25),
+    environment: def.light?.sky ?? null,
   });
   scene.add(light.sun, light.sun.target, light.fill);
   if (def.sun) {
@@ -232,6 +235,14 @@ async function build(
     heightfield,
     heightAt,
     slab: { width, depth, minY, maxY, baseY },
+    cutPlanes: [
+      new Plane(new Vector3(0, 0, -1), depth / 2),
+      new Plane(new Vector3(-1, 0, 0), width / 2),
+      new Plane(new Vector3(0, 0, 1), depth / 2),
+      new Plane(new Vector3(1, 0, 0), width / 2),
+    ],
+    surface: null,
+    query: q,
     governor,
     onFrame: (fn) => {
       frameHooks.add(fn);
@@ -255,12 +266,22 @@ async function build(
   };
 
   // ---- the ground, the cut faces, the plinth
+  // the sky first: the environment must be in place before the first material is compiled
+  light.update(governor.spec.shadow);
+  light.environment(scene, renderer);
+  let surface: Ground | null = null;
+  if (def.surface) {
+    surface = await makeGround(ctx, typeof def.surface === 'function' ? await def.surface(ctx) : def.surface);
+    ctx.surface = surface;
+    disposeHooks.push(() => surface?.dispose());
+  }
   let ground: Object3D;
   if (def.ground) {
     ground = await def.ground(ctx);
   } else {
     if (!heightfield) throw new Error(`island ${def.id}: no heights and no ground()`);
-    const mesh = new Mesh(groundGeometry(heightfield), clayMaterial());
+    const own = def.groundMaterial ? await def.groundMaterial(ctx) : null;
+    const mesh = new Mesh(groundGeometry(heightfield, own !== null || !surface), own ?? surface?.material ?? clayMaterial());
     mesh.name = 'island ground';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -280,6 +301,7 @@ async function build(
       nz: heightfield && !(def.ground && borderHeight) ? heightfield.nz : Math.round(depth / step) + 1,
     },
     plinth,
+    def.slab?.cutMaterial ? await def.slab.cutMaterial(ctx) : (surface?.faces ?? null),
   );
   world.add(parts.skirt, ...parts.body);
   if (parts.plinth) world.add(parts.plinth);
@@ -375,6 +397,7 @@ async function build(
 
   const stopTierWatch = governor.onChange(() => {
     rig.drift = !governor.spec.still;
+    surface?.setTier(governor.tier);
     resize = true;
   });
   rig.drift = !governor.spec.still;
@@ -507,7 +530,7 @@ async function build(
     depth: shared.depth,
     antialias: frame.antialias === 'msaa' ? 'msaa 4x' : frame.antialias,
     shadowMap: light.sun.shadow.mapSize.x,
-    toneMapping: 'ACES filmic',
+    toneMapping: def.light?.tone === 'neutral' ? 'Khronos neutral' : 'ACES filmic',
     near: camera.near,
     far: camera.far,
     view: rig.view(),
@@ -602,6 +625,7 @@ async function build(
         }
       });
       light.dispose();
+      scene.environment = null;
       scene.clear();
       canvas.remove();
       canvas.style.transition = '';

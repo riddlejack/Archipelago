@@ -28,13 +28,43 @@
 //                 heights: { bin, meta }
 //
 // THE SLAB
-//   The engine's ground is one mesh at the file's resolution with smooth normals. From its border, skirt quads
-//   drop straight down to a flat base (`slab.baseDepth` below the datum, by default 8% of the slab's width), so
-//   each cut face shows the ground's profile; a thin dark plinth, a little wider than the slab, lies under it.
+//   The engine's ground is one mesh at the file's resolution. From its border, skirt quads drop straight down
+//   to a flat base (`slab.baseDepth` below the datum, by default 8% of the slab's width), so each cut face
+//   shows the ground's profile; a thin dark plinth, a little wider than the slab, lies under it.
 //   An island with its own ground (tiles, LOD, a displaced sheet) gives `ground(ctx)` and returns its object;
 //   the engine then builds only the skirts and the plinth, following `borderHeight(x, z)` (world y on the
 //   border; called after ground() has resolved, so it may read what ground() loaded). Without a heights file
 //   such an island also gives `extent`.
+//   `ctx.cutPlanes` are the slab's four vertical planes, normals pointing in. On this renderer clipping belongs
+//   to a group, not a material: `const g = new ClippingGroup(); g.clippingPlanes = ctx.cutPlanes;` and what is
+//   added to g is cut at the slab's faces (three/webgpu's ClippingGroup; its children still cast whole shadows
+//   unless `g.clipShadows = true`).
+//
+// THE GROUND'S MATERIAL (ground.ts; `def.surface`, a GroundSpec; without one the slab is step 1's clay)
+//   Layers from the bottom up. Each is one texture set of site/public/_islands/_textures/ (diff, nor, arm),
+//   laid at two scales in metres (`tile`, and `tile * coarse`) and, for ground the camera may stand on, a
+//   third (`close`), all three with their own low frequencies divided out, so no repeat can be seen at any
+//   zoom: what varies across tens of metres is the layer's `tint` under drawn noise (`tone`). A layer lies where
+//   its ramps of height, slope and depth below the local top say, pushed by noise at its edge, and where its
+//   own `mask` node says. `projection: 'sides'` lays the set on steep ground from the side (triplanar), with
+//   `bedding`: horizontal beds a few metres thick that wander, ledges in the normal, vertical joints, a cap and
+//   a foot of other colours. `sparkle` scatters small facets that catch the sun and turn with the camera
+//   (their size follows the pixel, so they never crawl). `wetness` (a 0..1 node; the water step drives it)
+//   darkens and smooths; `direct` multiplies the sun's light (a baked arrival raster, cloud shadow).
+//   Normals are per pixel: the heightfield's own from a texture (`GroundInputs.normal`), then the layers'.
+//   The same texture carries how much sky each point sees (ambient light falls off at a cliff's foot).
+//   The cut faces are the ground cut through: the layer marked `bedrock` with its beds continuing down from
+//   the surface and darkening toward the base, under a rind of whatever layer lies on top there (`rind`).
+//   An island with its own cut faces gives `slab.cutMaterial(ctx)`: a node material for the skirt, whose
+//   vertex attributes are `position`, `normal` (out of the face), `uv` (metres round the border, anticlockwise
+//   seen from above, from the near left corner; world y), `along` (metres along this face from its left end as
+//   seen from outside), `top` (world y of the ground above) and `depth` (metres below that ground). In TSL:
+//   `attribute('top', 'float')`, `attribute('depth', 'float')`, `attribute('along', 'float')`, `uv()`.
+//   An island whose material is its own but whose ground is the engine's heightfield mesh gives
+//   `groundMaterial(ctx)` (the mesh then carries `normal` and `uv`, 0..1 across x and along z); the lighter
+//   alternative to `ground(ctx)`. An island with its own ground mesh can wear the engine's material:
+//   `makeGround(ctx, spec)`. Which wins: `ground`, then `groundMaterial`, then `surface`, then clay.
+//   Tiers 2 and up drop the coarse scale, the sparkle and anisotropic filtering.
 //
 // LIGHT
 //   One DirectionalLight, `ctx.sun`, with a PCF shadow map fitted to the whole slab (4096 at tier 0). With
@@ -45,9 +75,13 @@
 //   The shadow map is drawn once and again only when the light moves, the tier changes or the island calls
 //   `ctx.shadows.invalidate()`; an island with moving casters sets `ctx.shadows.dynamic = true`.
 //   `ctx.fill` is a HemisphereLight, the low sky light that keeps faces turned from the sun dark, not black
-//   (`def.light.fill`). `def.light.exposure` is the tone-mapping exposure. No environment map is forced.
-//   Tone mapping is ACES filmic for every island, output sRGB; the void is drawn so that it comes out the
-//   same whatever the exposure: a dark slate, or the island's own two colours (`def.void`: the window's centre
+//   (`def.light.fill`). `def.light.exposure` is the tone-mapping exposure. No environment map is forced:
+//   `def.light.sky` asks for one, a small drawn sky (zenith, horizon, the ground's bounce, a glow round the
+//   sun) that lights every material from all round and is what smooth and wet ground reflects. With a sky
+//   the fill is 0 unless the island sets it.
+//   Tone mapping is ACES filmic unless the island asks for the neutral curve (`def.light.tone`; why, at the
+//   head of renderer.ts), output sRGB; the void is drawn so that it comes out the same whatever the curve and
+//   the exposure: a dark slate, or the island's own two colours (`def.void`: the window's centre
 //   and its corners, as shown). Both can be driven from a frame hook: `ctx.exposure = 0.7` and
 //   `ctx.void.centre.set(0x05070a)` (two three Colors; write to them, the engine redraws the void when they
 //   change). A descent from day to dusk does both.
@@ -108,8 +142,10 @@ import type {
   DirectionalLight,
   Group,
   HemisphereLight,
+  Material,
   Object3D,
   PerspectiveCamera,
+  Plane,
   Scene,
   Vector3,
   WebGPURenderer,
@@ -132,6 +168,125 @@ export interface HeightsMeta {
 }
 
 export type DepthScheme = 'auto' | 'reversed' | 'logarithmic' | 'standard';
+
+/** A TSL node (three/tsl). Loosely typed: islands and the engine build them, three checks them. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type TslNode = any;
+
+/** What a layer's `mask`, `wetness` and `direct` are given: the ground at the pixel being drawn. */
+export interface GroundInputs {
+  /** World position, metres. On a cut face: the point of the ground straight above. */
+  position: TslNode;
+  /** World y of the ground. */
+  height: TslNode;
+  /** The ground's own unit normal in the world, before any layer's detail. */
+  normal: TslNode;
+  /** 0 on level ground, 1 on a vertical wall (1 - normal.y), smoothed over a sample or two so that a rule laid
+   *  on it has a clean edge. */
+  steep: TslNode;
+  /** 0..1 across the slab (x) and along it (z; 0 at the far edge). */
+  uv: TslNode;
+  /** Metres below the highest ground within about 12 m: 0 on a plateau, a wall's height at its foot. */
+  below: TslNode;
+  /** How much of the sky this ground sees beyond its own slope, 0..1. */
+  sky: TslNode;
+  /** Four fields (rgba, each 0..1) of smooth noise fixed to the world, at the rung nearest this wavelength in
+   *  metres of 2.5, 11, 45 and 170 (one texture read per rung, shared by everything that asks). */
+  noise: (wavelength: number) => TslNode;
+}
+
+/** A ramp: 0 at the first value, 1 at the second (either order). */
+export type Ramp = [number, number];
+
+export interface GroundBedding {
+  /** Metres between partings, and the finer set between them (it fades out under a pixel). */
+  thickness: number;
+  lamination?: number;
+  /** How far the beds wander from level, metres. Default 2. */
+  warp?: number;
+  /** How strongly the ledges show in the normal, 0..1. Default 0.6. */
+  relief?: number;
+  /** Metres between vertical joints; 0 for none. Default 6. */
+  joints?: number;
+  /** Each bed takes a tone between these two multipliers of the layer's tint. Default [0.8, 1.15]. */
+  tones?: [ColorRepresentation, ColorRepresentation];
+  /** The top of a wall: within `depth` metres of the local top the rock takes this colour. */
+  cap?: { depth: number; tint: ColorRepresentation };
+  /** The foot: below `height` metres above the datum (ground only, not the cut faces). */
+  foot?: { height: number; tint: ColorRepresentation };
+  /** Dark streaks down the wall, 0..1. Default 0.3. */
+  stain?: number;
+}
+
+export interface GroundLayer {
+  name: string;
+  /** A texture set's folder under /_islands/_textures/. */
+  texture: string;
+  /** Which maps beside the colour are fetched. Default both. Without `arm` the layer's roughness is `roughness`. */
+  normal?: boolean;
+  arm?: boolean;
+  /** Metres one repeat covers; the coarse scale as a multiple of it (default 4.3; 0 for none); and, for ground
+   *  the camera may stand on, a third, smaller repeat in metres that comes in only close to the camera. */
+  tile: number;
+  coarse?: number;
+  close?: number;
+  /** The colour the layer averages to (albedo, sRGB). */
+  tint: ColorRepresentation;
+  /** Slow tonal change across the ground, 0..1 (default 0.12), and a second colour it drifts toward. */
+  tone?: number;
+  drift?: ColorRepresentation;
+  /** Default 0.92, or the set's own roughness map times this when `arm` is fetched. */
+  roughness?: number;
+  /** Strength of the set's normal map. Default 1. */
+  relief?: number;
+  /** How strongly the set's own light and dark show in the colour: 1 as scanned (default), less to calm it.
+   *  And how much of the set's own change of hue is kept, 0..1 (default 0.25). */
+  contrast?: number;
+  hue?: number;
+  /** Where the layer lies (all that are given are multiplied): by world y, by slope in degrees, by metres
+   *  below the local top. The first layer is everywhere. */
+  height?: Ramp;
+  slope?: Ramp;
+  below?: Ramp;
+  /** A ragged edge: the ramps are pushed by noise of this wavelength by so many metres (height, below) and
+   *  degrees (slope). */
+  edge?: { wavelength: number; metres?: number; degrees?: number };
+  /** Multiplied into the layer's weight: the island's own raster or rule. */
+  mask?: (g: GroundInputs) => TslNode;
+  /** 'top' (default) lays the set from above; 'sides' from the side on steep ground and from above on the rest. */
+  projection?: 'top' | 'sides';
+  bedding?: GroundBedding;
+  /** Small sun-catching facets, 0..1 (how many). */
+  sparkle?: number;
+  /** How wet ground of this layer looks at wetness 1: albedo multiplier (default 0.55) and roughness (default 0.3). */
+  wet?: { darken?: number; roughness?: number };
+  /** On the cut faces: this layer shows as a band so many metres deep under the surface, in this colour
+   *  (default: its tint, a little darker). */
+  rind?: { depth: number; tint?: ColorRepresentation };
+  /** The rock the cut faces are made of under the rinds. One layer. */
+  bedrock?: boolean;
+}
+
+export interface GroundSpec {
+  /** From the bottom up. */
+  layers: GroundLayer[];
+  /** 0..1: wet ground. The water step will drive it from its simulation. */
+  wetness?: (g: GroundInputs) => TslNode;
+  /** Multiplies the sun's light on the ground and the cut faces (a float or a colour node). */
+  direct?: (g: GroundInputs) => TslNode;
+  /** How dark the cut faces' rock is at the slab's base, as a multiplier. Default 0.5. */
+  depthShade?: number;
+}
+
+/** The engine's ground material, built from a GroundSpec (ground.ts). */
+export interface GroundSurface {
+  /** For the ground mesh. */
+  material: Material;
+  /** For the cut faces (the skirt's attributes are in the manual). */
+  faces: Material;
+  /** Megabytes of texture files fetched for it. */
+  megabytes: number;
+}
 
 export interface IslandDef {
   /** The island's name, as in its folder. */
@@ -156,8 +311,16 @@ export interface IslandDef {
   light?: {
     /** Tone-mapping exposure. Default 1. */
     exposure?: number;
-    /** The sky fill (a HemisphereLight). Defaults are a clear day's. */
+    /** The tone curve: 'aces' (default; a film's shoulder, bright colour bleaches toward white) or 'neutral'
+     *  (Khronos PBR Neutral: hue and saturation kept until 0.76, then a roll-off; for ground whose colour is
+     *  the subject, as bright sand is). The void comes out the same under either. */
+    tone?: 'aces' | 'neutral';
+    /** The sky fill (a HemisphereLight). Defaults are a clear day's; with `sky`, intensity defaults to 0. */
     fill?: { sky?: ColorRepresentation; ground?: ColorRepresentation; intensity?: number };
+    /** A drawn sky as the scene's environment: ambient light and reflections for every material. Colours are
+     *  linear-light radiances as sRGB hex times `intensity` (default 1); `glow` is how much brighter the sky is
+     *  round the sun (default 0.6); `ground` is what the lower half gives back (the bounce off sand, snow). */
+    sky?: { zenith?: ColorRepresentation; horizon?: ColorRepresentation; ground?: ColorRepresentation; intensity?: number; glow?: number };
   };
   camera?: {
     /** Vertical field of view, degrees. Default 32. */
@@ -190,7 +353,13 @@ export interface IslandDef {
     plinth?: { margin?: number; thickness?: number } | false;
     /** How far above the highest ground the island's own meshes reach, metres (a dome, trees), so the shadow map takes them in. Default 0. */
     headroom?: number;
+    /** The island's own material for the cut faces (the skirt's attributes are in the manual, THE GROUND'S MATERIAL). */
+    cutMaterial?: (ctx: IslandContext) => Material | Promise<Material>;
   };
+  /** The island's own material on the engine's heightfield mesh (which then has `normal` and `uv`). */
+  groundMaterial?: (ctx: IslandContext) => Material | Promise<Material>;
+  /** The ground's material and the cut faces' (ground.ts). Left out: step 1's clay and plain earth. */
+  surface?: GroundSpec | ((ctx: IslandContext) => GroundSpec | Promise<GroundSpec>);
   /** The island's own ground in place of the engine's heightfield mesh. */
   ground?: (ctx: IslandContext) => Object3D | Promise<Object3D>;
   /** World y of the ground on the slab's border, for the skirts, when `ground` is given. Default: the heightfield. */
@@ -220,6 +389,12 @@ export interface IslandContext {
   heightAt: (x: number, z: number) => number;
   /** The slab in world metres: its size, its lowest and highest ground, and its flat base. */
   slab: { width: number; depth: number; minY: number; maxY: number; baseY: number };
+  /** The slab's four vertical planes, normals pointing in, for a ClippingGroup (the manual, THE SLAB). */
+  cutPlanes: Plane[];
+  /** The engine's ground material once it is built (after `ground`, before `build`); null without `def.surface`. */
+  surface: GroundSurface | null;
+  /** The address's query (the debug switches, and an island's own lab switches). */
+  query: URLSearchParams;
   governor: IslandGovernor;
   /** Run before every drawn frame: dt and t in seconds. Returns the way to stop. */
   onFrame: (fn: (dt: number, t: number) => void) => () => void;

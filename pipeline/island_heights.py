@@ -4,7 +4,8 @@
         network: a crop of Geoscience Australia's 5 m LiDAR DEM (WCS, CC BY 4.0), kept as
         terrain_cache/islands/<ID>/dem.tif with a manifest (URL, hash, licence, fetch time)
     python -m pipeline.island_heights bake --name ID --dem PATH --centre LAT,LON --size W,D
-            --up-bearing DEG [--cell M] [--sea synth|keep] [--valid MIN,MAX] [--vertical K] [--out DIR] [--preview PNG]
+            --up-bearing DEG [--cell M] [--sea synth|keep] [--sculpt cliffs] [--valid MIN,MAX] [--vertical K]
+            [--out DIR] [--preview PNG]
         offline: cuts a rectangle of ground, W metres across and D metres deep, centred on LAT,LON and turned so
         that its far edge faces the compass bearing DEG, from a north-up lat/lon float GeoTIFF (the GA crop above,
         or any terrain_cache/<region>/dem.tif), and writes the engine's two files into DIR
@@ -24,6 +25,16 @@ the DEM has cells at exactly zero) replaces them with a drawn seabed and says so
 an equilibrium beach profile (Dean, depth = A d^(2/3) of the distance d to the shore), and round each stack a
 steeper apron from a shallow rock platform, whichever is shallower. `--sea keep` leaves the DEM as it is (lakes,
 land-only islands).
+
+`--sculpt cliffs` is for coasts of sheer rock that a 5 m bare-earth grid has slumped into banks and cones. On the
+baked grid (use `--cell 1`) every band of ground steeper than about 35 degrees becomes a wall: the ground above
+the wall is carried flat to its edge at the height measured there, the ground below likewise, and between them
+the wall stands at about 81 degrees on the line where the slumped slope was half-way up, under a short bevelled
+cap. The line wanders a metre or two (buttresses, re-entrants). A stack keeps its measured top as a flat crown
+and stands in the drawn sea, its slumped skirt gone; its wall stands where the cone was a third of the way up
+and is stepped in tiers (near-vertical risers and ledges a couple of metres wide, broad on one side of the stack
+and gone on another). Nothing outside those bands moves. It is recorded in `stand_ins` (see `sculpt_cliffs`).
+The sculpt needs OpenCV (`opencv-python-headless`, in requirements.txt).
 """
 
 import argparse
@@ -180,8 +191,10 @@ def _distance(to, dx, dy):
     return out
 
 
-def synth_sea(h, dx, dy, valid=(-50.0, 9000.0), log=print):
-    """Replace the sea (cells at exactly zero, and noise) with a drawn seabed. Returns (heights, notes)."""
+def synth_sea(h, dx, dy, valid=(-50.0, 9000.0), log=print, parts=None):
+    """Replace the sea (cells at exactly zero, and noise) with a drawn seabed. Returns (heights, notes).
+    `parts`, a dict, is filled with what the sculpt needs: the beach profile's depth everywhere (`dean`) and
+    which cells are stacks (`stacks`)."""
     with np.errstate(invalid="ignore"):
         bad = ~np.isfinite(h) | (h < valid[0]) | (h > valid[1])
     land = ~bad & (h > 0)
@@ -217,6 +230,9 @@ def synth_sea(h, dx, dy, valid=(-50.0, 9000.0), log=print):
         d_stack = _distance(stacks, dx, dy)
         depth = np.minimum(depth, STACK_PLATFORM_M + STACK_APRON * d_stack)
     out = np.where(land, np.where(bad, 0.0, h), -depth)
+    if parts is not None:
+        parts["dean"] = DEAN_A * np.power(d_main, 2 / 3)
+        parts["stacks"] = stacks
     tops = sorted((round(float(h[labels == k].max()), 1) for k in np.unique(labels[stacks])), reverse=True)
     log(f"sea: {int((~land).sum())} cells drawn, mainland {int(mainland.sum())} cells, {n_stacks} stacks, tops (m) {tops[:24]}")
     notes = [
@@ -272,11 +288,201 @@ def sample_cubic(a, col, row):
     return np.clip(out, near.min(axis=0), near.max(axis=0))
 
 
+# --- sculpt --------------------------------------------------------------------------------
+
+# `--sculpt cliffs`. Angles in degrees, lengths in metres.
+SCULPT_STEEP_DEG = 35.0       # a band of ground must hold a slope steeper than this to be made a wall
+SCULPT_SHOULDER_DEG = 28.0    # and reaches out to where the slumped slope has eased to this
+SCULPT_FEATHER_M = 5.0        # the band is widened by this, and the new ground comes in across it
+SCULPT_WALL_DEG = 81.0        # the wall: about 6.3 up for 1 across, so a 60 m wall keeps nine or ten rows at 1 m
+SCULPT_WALL_MAX_DEG = 88.0    # a stack too narrow for that is steepened as far as this, to keep a flat crown
+SCULPT_TIER_M = 10.0          # a stack's face is stepped in tiers at least this high,
+SCULPT_LEDGE_M = 2.2          # each with a ledge about this wide
+SCULPT_STACK_LINE = 0.36      # a stack's wall stands where its cone was this far up (a cliff's: half-way)
+SCULPT_BEVEL_DEG = 55.0       # the cap: the wall's top 8% (1 to 4.5 m; 3% on a stack) leans back at this
+SCULPT_MIN_RELIEF_M = 6.0     # lower steps than this are left as they are
+SCULPT_ANALYSIS_M = 3.5       # the slumped slope is read after a blur this wide (the 5 m grid's own steps)
+SCULPT_WANDER_M = 1.0         # 1: the wall's line wanders up to about 3 m (1.6 and 0.25 m creased, 1.3 m slow)
+
+
+def _disc(r):
+    n = int(math.floor(r))
+    y, x = np.ogrid[-n:n + 1, -n:n + 1]
+    return (x * x + y * y <= r * r + 0.5).astype(np.uint8)
+
+
+def _value_noise(shape, cell, wavelength, seed):
+    """Smooth noise in about -1..1 with the given wavelength in metres: a random lattice, bicubic between."""
+    import cv2
+    H, W = shape
+    rng = np.random.default_rng(seed)
+    gh, gw = int(H * cell / wavelength) + 4, int(W * cell / wavelength) + 4
+    lattice = rng.uniform(-1, 1, (gh, gw)).astype(np.float32)
+    big = cv2.resize(lattice, (int(round(gw * wavelength / cell)), int(round(gh * wavelength / cell))), interpolation=cv2.INTER_CUBIC)
+    return big[:H, :W].astype(np.float64)
+
+
+def _carry(values, anchor, cell, sigma):
+    """`values` carried from the anchor cells to everywhere: each cell takes its nearest anchor's, and the whole
+    is then smoothed over `sigma` metres."""
+    import cv2
+    _, label = cv2.distanceTransformWithLabels((~anchor).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE,
+                                               labelType=cv2.DIST_LABEL_PIXEL)
+    table = np.zeros(int(label.max()) + 1)
+    table[label[anchor]] = values[anchor]
+    return _blur(table[label], sigma / cell)
+
+
+def _distance_px(mask):
+    import cv2
+    return cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+
+
+def smooth_keeping_edges(h, sigma_cells=SMOOTH_SIGMA, sigma_m=2.0):
+    """What `smooth_gentle` is for (survey striping, the stepped waterline), without its blur reaching across a
+    cliff: a bilateral filter, so a cell is averaged only with neighbours within a couple of metres of its height."""
+    import cv2
+    return cv2.bilateralFilter(h.astype(np.float32), -1, sigma_m, sigma_cells).astype(np.float64)
+
+
+def sculpt_cliffs(h, cell, sea=None, log=print):
+    """Slumped banks and cones into walls and flat-topped stacks (see the module's docstring). `h` is the baked
+    grid, `cell` its spacing in metres. `sea`, where the seabed is drawn, is a dict of two rasters on the same
+    grid: `dean`, the beach profile's depth in metres (zero on the mainland), and `stacks`, true on and near a
+    stack. Returns (heights, notes, numbers)."""
+    import cv2
+    k0 = math.tan(math.radians(SCULPT_WALL_DEG))
+    k_max = math.tan(math.radians(SCULPT_WALL_MAX_DEG))
+    k_bevel = math.tan(math.radians(SCULPT_BEVEL_DEG))
+    g = _blur(h, SCULPT_ANALYSIS_M / cell)
+    gz, gx = np.gradient(g, cell, cell)
+    slope = np.hypot(gx, gz)
+    seed = slope > math.tan(math.radians(SCULPT_STEEP_DEG))
+    if not seed.any():
+        return h, [], {"walls": 0.0}
+    # the band: ground past the shoulder slope that holds steep ground, widened by the feather
+    n, label = cv2.connectedComponents((slope > math.tan(math.radians(SCULPT_SHOULDER_DEG))).astype(np.uint8), connectivity=8)
+    keep = np.zeros(n, bool)
+    keep[np.unique(label[seed])] = True
+    keep[0] = False
+    band = cv2.dilate(keep[label].astype(np.uint8), _disc(SCULPT_FEATHER_M / cell)).astype(bool)
+    # round a stack, off the mainland: where the sea is drawn again
+    offshore = np.zeros(h.shape, bool) if sea is None else sea["stacks"] & (sea["dean"] > 0.05)
+    dean = None if sea is None else sea["dean"]
+    # which side of a wall the ground beside it is on: above or below the middle of the relief round it
+    reach = _disc(24 / cell)
+    hi, lo = cv2.dilate(h, reach), cv2.erode(h, reach)
+    upper_side = h > (hi + lo) / 2
+    beside = (hi - lo) > SCULPT_MIN_RELIEF_M   # only ground with a wall near it says which side it is on
+    # what keeps its height: the ground outside the band, and the crown of ground that is steep all over.
+    # A stack has one crown, its highest point within 15 m; the clifftop inside the band is its own.
+    crown = np.where(offshore, cv2.dilate(h, _disc(15 / cell)), cv2.dilate(h, _disc(8 / cell)))
+    top = (band | offshore) & upper_side & (h >= crown - 0.6)
+    above = (~(band | offshore) & upper_side & beside) | top
+    below = ~(band | offshore) & ~upper_side & beside
+    if not above.any() or not below.any():
+        return h, [], {"walls": 0.0}
+    T = _carry(np.where(top, crown, h), above, cell, 2.0)
+    F = _carry(h, below, cell, 4.0)
+    if dean is not None:
+        # a stack stands in the sea: its wall goes down to the rock platform, not to its slumped skirt
+        F = np.where(offshore, -np.minimum(dean, STACK_PLATFORM_M), F)
+    T = np.maximum(T, F)
+    H = T - F
+    # the wall's line: where the slumped slope was half-way up (lower on a stack, whose cone is all slump: the
+    # tower is then as broad as the cone was a third of the way up). Metres from it, positive on the upper side
+    mid = F + H * np.where(offshore, SCULPT_STACK_LINE, 0.5)
+    inside = g > mid
+    d_in, to_out = cv2.distanceTransformWithLabels(inside.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE, labelType=cv2.DIST_LABEL_PIXEL)
+    d_out, to_in = cv2.distanceTransformWithLabels((~inside).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE, labelType=cv2.DIST_LABEL_PIXEL)
+    d = _blur(np.where(inside, d_in - 0.5, 0.5 - d_out) * cell, 1.0 / cell)
+    # how much room the top has: on a stack, the widest it gets
+    room = cv2.dilate(np.maximum(d, 0).astype(np.float32), _disc(30 / cell)).astype(np.float64)
+    room = _blur(room, 3 / cell)
+    # A cliff's wall is one sheer face. A stack's is stepped (below), so its face as a whole leans more: it is
+    # given three quarters of the room its top has.
+    k = np.clip(H / np.maximum(np.where(offshore, 0.75, 0.6) * room, 0.5), np.where(offshore, 3.0, k0), k_max)
+    if SCULPT_WANDER_M:
+        # The line wanders: noise read at each cell's nearest point of the line, so the offset is the same all the
+        # way up a wall (a buttress or a re-entrant from foot to top) and the wall's steepness is untouched.
+        a, b, c, e = (_value_noise(h.shape, cell, w, s) for w, s in ((26, 11), (9, 12), (60, 13), (15, 15)))
+        wander = 1.6 * (1 - 2 * np.abs(a)) + 0.25 * (1 - 2 * np.abs(b)) + 1.3 * c
+        wander = np.where(offshore, 1.4 * (1 - 2 * np.abs(e)) + 0.5 * (1 - 2 * np.abs(b)) + 1.0 * c, wander)
+        on_line = np.zeros(h.shape)
+        for mask, lab in ((inside, to_out), (~inside, to_in)):
+            table = np.zeros(int(lab.max()) + 1)
+            table[lab[~mask]] = wander[~mask]
+            on_line[mask] = table[lab[mask]]
+        d = d + SCULPT_WANDER_M * np.clip(room / 12, 0.25, 1) * _blur(on_line, 1.0 / cell)
+        k = np.where(offshore, k, np.minimum(k * (1 + 0.15 * _value_noise(h.shape, cell, 45, 14)), k_max))
+    bevel = np.minimum(np.where(offshore, np.clip(0.03 * H, 0.5, 1.5), np.clip(0.08 * H, 1.0, 4.5)), 0.25 * room * k_bevel)
+    d_cap = (T - bevel - mid) / k
+    rise = mid + k * d
+    if offshore.any():
+        # A stack's face in tiers, as its beds weather: a riser near the vertical, then a ledge a couple of metres
+        # wide that climbs a little, at levels that hold round the stack (and wander a metre). Each tier is given
+        # at least SCULPT_LEDGE_M of ground, so a narrow stack has fewer and taller tiers.
+        tier = np.clip(SCULPT_LEDGE_M * 1.35 * k, SCULPT_TIER_M, 3 * SCULPT_TIER_M)
+        level = 1.2 * _value_noise(h.shape, cell, 38, 16)
+        u = (rise + level) / tier
+        j = np.floor(u)
+        # the share of a tier's ground its riser takes: it differs from tier to tier and round the stack, so a
+        # ledge is broad on one side and gone on another (a sheer face there), as weathering leaves them
+        side = _value_noise(h.shape, cell, 17, 17) + 0.5 * np.sin(j * 4.1 + 0.7)
+        riser = np.clip(0.3 + 0.12 * np.sin(j * 12.9898 + 1.3) + 0.55 * side, 0.16, 1.0)
+        f = u - j
+        stepped = (j + np.minimum(1.0, f / riser) * 0.86 + f * 0.14) * tier - level
+        rise = np.where(offshore, stepped, rise)
+    body = np.clip(rise, F, T - bevel)
+    cap = np.minimum(T, T - bevel + k_bevel * (d - d_cap))
+    made = np.where(d > d_cap, np.maximum(cap, body), body)
+    # the new ground comes in over the band's outer few metres, which were gentle already
+    w = np.clip(_distance_px(band) * cell / SCULPT_FEATHER_M, 0, 1)
+    w = w * w * (3 - 2 * w)
+    w = w * np.clip((H - SCULPT_MIN_RELIEF_M / 2) / (SCULPT_MIN_RELIEF_M / 2), 0, 1)
+    if offshore.any():
+        # round a stack: the drawn seabed again, from the wall's foot (the skirt of the slumped cone is gone)
+        beyond = np.maximum(0.0, -d - (mid - F) / k)
+        seabed = -np.minimum(dean, STACK_PLATFORM_M + STACK_APRON * beyond)
+        made = np.where(offshore & (beyond > 0), seabed, made)
+        edge = np.clip(_distance_px(offshore) * cell / SCULPT_FEATHER_M, 0, 1)
+        w = np.where(offshore, np.maximum(w, edge * edge * (3 - 2 * edge)), w)
+    out = h + (made - h) * w
+    wall = (w > 0.5) & (made > F + 0.5) & (made < T - 0.05)
+    gz, gx = np.gradient(out, cell, cell)
+    steep = np.degrees(np.arctan(np.hypot(gx, gz)))
+    numbers = {
+        "walls": round(float(wall.mean()) * 100, 2),
+        "wall_slope_deg_median": round(float(np.median(steep[wall])), 1) if wall.any() else 0.0,
+        "moved_cells_percent": round(float((np.abs(out - h) > 0.05).mean()) * 100, 2),
+        "largest_rise_m": round(float((out - h).max()), 1), "largest_fall_m": round(float((out - h).min()), 1),
+    }
+    log(f"sculpt: walls {numbers['walls']}% of the slab at a median {numbers['wall_slope_deg_median']} degrees; "
+        f"{numbers['moved_cells_percent']}% of cells moved, by +{numbers['largest_rise_m']} to {numbers['largest_fall_m']} m")
+    notes = [
+        "The cliffs and stacks are sculpted, not measured in their steepness: the source is a 5 m bare-earth grid, "
+        "which shows a sheer 60 m cliff as a bank some 20 m wide and a stack as a cone. In every band of ground "
+        f"steeper than about {SCULPT_STEEP_DEG:.0f} degrees (out to where it eases to {SCULPT_SHOULDER_DEG:.0f}, and "
+        f"{SCULPT_FEATHER_M:.0f} m more) the ground above is carried flat to the edge at the height measured where the "
+        "band begins, the ground below likewise, and a wall is stood between them on the line where the measured slope "
+        f"was half-way up ({SCULPT_STACK_LINE:.0%} of the way up on a stack): about {SCULPT_WALL_DEG:.0f} degrees (to "
+        f"{SCULPT_WALL_MAX_DEG:.0f} on a narrow stack), its top 8% "
+        f"bevelled to {SCULPT_BEVEL_DEG:.0f}. The line is moved by up to about {3.0 * SCULPT_WANDER_M:.0f} m of drawn "
+        "noise (buttresses and re-entrants). Heights of the clifftop, the stacks' tops and the beach are the measured "
+        "ones; nothing outside the bands is moved."
+        + (" Each stack keeps its highest measured point as a flat crown and stands in the drawn sea: the skirt of its "
+           "cone is replaced by the drawn seabed from the wall's foot. A stack's face is drawn in tiers (risers and "
+           f"ledges about {SCULPT_LEDGE_M:.0f} m wide at levels that hold round the stack): the ledges are not measured."
+           if offshore.any() else ""),
+    ]
+    return out, notes, numbers
+
+
 # --- bake ----------------------------------------------------------------------------------
 
 
 def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0, out=None, preview=None,
-         valid=(-50.0, 9000.0), log=print):
+         valid=(-50.0, 9000.0), log=print, sculpt=None):
     lat_c, lon_c = centre
     W_m, D_m = size
     a, lon0, lat0, dlon, dlat = read_geotiff(dem)
@@ -284,14 +490,22 @@ def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0
     m_lon = 111320.0 * math.cos(math.radians(lat_c))
     dx, dy = dlon * m_lon, dlat * m_lat
     notes = []
+    parts = {}
     with np.errstate(invalid="ignore"):
         has_zero_sea = bool((a == 0).mean() > 0.02)
     if sea == "synth" or (sea == "auto" and has_zero_sea):
-        a, notes = synth_sea(a, dx, dy, valid, log)
-        a = smooth_gentle(a, dx, dy)
-        notes.append(f"Ground gentler than a slope of {SMOOTH_KEEP_SLOPE} is smoothed over about {SMOOTH_SIGMA * dx:.0f} m "
-                     "(survey striping and the stepped waterline of the grid); cliffs and stacks are smoothed over about "
-                     f"{SMOOTH_STEEP_SIGMA * dx:.0f} m, enough to take off the grid's stair-steps.")
+        a, notes = synth_sea(a, dx, dy, valid, log, parts)
+        if sculpt == "cliffs":
+            # the blend of `smooth_gentle` reaches across a cliff and leaves a beaded moat along its top and foot
+            a = smooth_keeping_edges(a)
+            notes.append(f"The ground is smoothed over about {SMOOTH_SIGMA * dx:.0f} m among cells within a couple of "
+                         "metres of each other's height (survey striping and the stepped waterline of the grid); "
+                         "nothing is averaged across a cliff.")
+        else:
+            a = smooth_gentle(a, dx, dy)
+            notes.append(f"Ground gentler than a slope of {SMOOTH_KEEP_SLOPE} is smoothed over about {SMOOTH_SIGMA * dx:.0f} m "
+                         "(survey striping and the stepped waterline of the grid); cliffs and stacks are smoothed over about "
+                         f"{SMOOTH_STEEP_SIGMA * dx:.0f} m, enough to take off the grid's stair-steps.")
     else:
         with np.errstate(invalid="ignore"):
             a = np.where(np.isfinite(a) & (a >= valid[0]) & (a <= valid[1]), a, np.nan)
@@ -312,7 +526,20 @@ def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0
         raise IslandError(
             f"the slab leaves the DEM: columns {col.min():.0f}..{col.max():.0f} of {a.shape[1]}, "
             f"rows {row.min():.0f}..{row.max():.0f} of {a.shape[0]}")
-    h = sample_cubic(a, col, row) * vertical
+    h = sample_cubic(a, col, row)
+    sculpted = None
+    if sculpt == "cliffs":
+        drawn = None
+        if parts:
+            import cv2
+            near = cv2.dilate(parts["stacks"].astype(np.uint8), _disc(35 / min(dx, dy)))
+            ci, ri = np.clip(np.rint(col).astype(int), 0, a.shape[1] - 1), np.clip(np.rint(row).astype(int), 0, a.shape[0] - 1)
+            drawn = {"dean": np.maximum(0.0, sample_cubic(parts["dean"], col, row)), "stacks": near[ri, ci].astype(bool)}
+        h, more, sculpted = sculpt_cliffs(h, min(W_m / (width - 1), D_m / (height - 1)), drawn, log)
+        notes += more
+    elif sculpt:
+        raise IslandError(f"--sculpt: unknown kind {sculpt!r} (cliffs)")
+    h = h * vertical
     lo, hi = float(h.min()), float(h.max())
     if hi - lo < 0.5:
         raise IslandError("no relief in the slab")
@@ -339,6 +566,8 @@ def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0
         "bin_sha256": hashlib.sha256(q.tobytes()).hexdigest(),
         "sources": [src], "stand_ins": notes,
     }
+    if sculpted:
+        meta["sculpt"] = {"kind": sculpt, **sculpted}
     (out / "heights.json").write_text(json.dumps(meta, indent=2) + "\n")
     log(f"{name}: {width} x {height} samples, {lo:.1f} to {hi:.1f} m, {len(q.tobytes())} bytes -> {out}")
     if preview:
@@ -369,6 +598,7 @@ def main(argv=None):
     b.add_argument("--up-bearing", type=float, required=True)
     b.add_argument("--cell", type=float, default=2.0)
     b.add_argument("--sea", choices=("auto", "synth", "keep"), default="auto")
+    b.add_argument("--sculpt", choices=("cliffs",), help="steep ground into walls and flat-topped stacks (see the docstring)")
     b.add_argument("--vertical", type=float, default=1.0)
     b.add_argument("--valid", default="-50,9000", help="MIN,MAX metres; DEM cells outside are treated as missing")
     b.add_argument("--out")
@@ -380,7 +610,7 @@ def main(argv=None):
         else:
             bake(args.name, Path(args.dem), _pair(args.centre, "--centre"), _pair(args.size, "--size"),
                  args.up_bearing, args.cell, args.sea, args.vertical, args.out, args.preview,
-                 tuple(_pair(args.valid, "--valid")))
+                 tuple(_pair(args.valid, "--valid")), sculpt=args.sculpt)
     except IslandError as e:
         print(f"island_heights: {e}", file=sys.stderr)
         return 1
