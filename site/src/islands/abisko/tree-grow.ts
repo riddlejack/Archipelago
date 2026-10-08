@@ -372,7 +372,7 @@ export function growHero(thin = 1): Grown {
       const mid: V3 = [tw[4], tw[5], tw[6]];
       const lead = norm(add(add(mul(norm(sub(T, mid)), 0.8), mul(out, 0.55)), [0, 0.4, 0]));
       const n = norm(add(out, [0, 0.5, 0]));
-      shoots(tufts, T, lead, n, shootLen, 1, r, 2);
+      shoots(tufts, T, lead, n, shootLen, 1, r, 3);
       // older needles a little way back along the twig
       if (bd > 0.2 && r() < 0.5) tufts.push({ p: add(mix(B, T, 0.6 + r() * 0.15), mul(bow, 0.9)), dir: splay(lead, 0.8 + r() * 0.5, r), n, len: shootLen * 0.8, sway: 0.9, lamp: 1, sky: 1 });
     }

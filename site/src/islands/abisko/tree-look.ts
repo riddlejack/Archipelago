@@ -58,9 +58,10 @@ function needleAtlas(): THREE.DataTexture {
   let h = 99173;
   const r = () => { h = (Math.imul(h, 1664525) + 1013904223) >>> 0; return h / 4294967296; };
   // most needles dark, some catching the light: the speckle a pine's foliage has from a distance
+  // Scots pine: grey to blue-green needles, a few catching the light paler and greyer (frost on them), never yellow
   const green = (young: number) => {
-    if (r() < 0.3 + young * 0.2) return `hsl(${(72 + r() * 26).toFixed(0)},${(18 + r() * 14).toFixed(0)}%,${(34 + r() * 14).toFixed(0)}%)`;
-    return `hsl(${(96 + r() * 34).toFixed(0)},${(24 + r() * 18).toFixed(0)}%,${(9 + r() * 10).toFixed(0)}%)`;
+    if (r() < 0.16 + young * 0.12) return `hsl(${(118 + r() * 34).toFixed(0)},${(8 + r() * 10).toFixed(0)}%,${(30 + r() * 14).toFixed(0)}%)`;
+    return `hsl(${(112 + r() * 44).toFixed(0)},${(14 + r() * 14).toFixed(0)}%,${(8 + r() * 10).toFixed(0)}%)`;
   };
   const needle = (x0: number, y0: number, x1: number, y1: number, bend: number, w: number, c: string) => {
     const mx = (x0 + x1) / 2 - (y1 - y0) * bend, my = (y0 + y1) / 2 + (x1 - x0) * bend;
@@ -93,9 +94,10 @@ function needleAtlas(): THREE.DataTexture {
       const t = 0.02 + 0.98 * Math.pow((i + r()) / n, 0.8);
       const [x, y] = tw(t);
       const sideSign = i % 2 ? 1 : -1;
-      const ang = ((84 - 70 * Math.pow(t, 1.5)) * (0.7 + r() * 0.6) * Math.PI) / 180;
-      const fore = 0.45 + 0.55 * r();
-      const L = (96 + r() * 40) * (0.8 + 0.25 * Math.sin(Math.PI * Math.min(1, t + 0.2)));
+      // (Scots pine's needles are long for its shoot, 4 to 7 cm on 12 to 16, and set forward: a foxtail, not a spruce's brush)
+      const ang = ((58 - 30 * Math.pow(t, 1.5)) * (0.75 + r() * 0.5) * Math.PI) / 180;
+      const fore = 0.6 + 0.4 * r();
+      const L = (150 + r() * 70) * (0.75 + 0.3 * Math.sin(Math.PI * Math.min(1, t + 0.2)));
       const x1 = Math.min(ox + 250, Math.max(ox + 6, x + sideSign * Math.sin(ang) * L * fore));
       const y1 = Math.min(oy + 507, Math.max(oy + 5, y + Math.cos(ang) * L));
       needle(x, y, x1, y1, sideSign * (0.03 + r() * 0.1), 1.7 + r() * 1.1, green(t * t));
@@ -266,7 +268,10 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const floor = smoothstep(0.0012, 0.006, foot).mul(0.34).add(0.14);
     const near = top.mul(mix(floor, float(1), f.z.pow(0.7)));
     const mean = mix(vec3(0.3, 0.298, 0.288), vec3(0.33, 0.28, 0.19), smoothstep(0.35, 0.75, zone).mul(0.4)).mul(streak.mul(0.5).add(0.72));
-    const albedo = mix(near, mean, far);
+    // hoar frost on the bark: on what faces up and in the fissures' lips, in patches, grey-white
+    const rimed = smoothstep(0.1, 0.75, normalLocal.y).mul(smoothstep(-0.25, 0.45, mx_noise_float(aBark.mul(vec3(38, 38, 14)).add(3)))).mul(0.6)
+      .add(smoothstep(0.35, 0.05, f.z).mul(0.18).mul(far.oneMinus()));
+    const albedo = mix(mix(near, mean, far), vec3(0.66, 0.69, 0.72), clamp(rimed, 0, 0.7));
     bark.colorNode = albedo;
     bark.normalNode = bumped(field, float(0.016).mul(far.oneMinus()).mul(thin.mul(0.6).oneMinus()), 0.003);
     bark.roughnessNode = mix(float(0.97), float(0.86), f.z);
@@ -285,7 +290,8 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const silver = mix(vec3(0.15, 0.155, 0.158), vec3(0.42, 0.425, 0.42), f.y);
     const stain = mx_noise_float(aBark.mul(vec3(7, 7, 2.2))).mul(0.5).add(0.5);
     const near = mix(silver.mul(0.3), silver, f.z).mul(mix(float(0.5), float(1.1), stain));
-    const albedo = mix(near, vec3(0.27, 0.275, 0.275).mul(mix(float(0.55), float(1.1), stain)), far);
+    const rimed = smoothstep(0.15, 0.8, normalLocal.y).mul(smoothstep(-0.2, 0.5, mx_noise_float(aBark.mul(vec3(44, 44, 16)).add(9)))).mul(0.55);
+    const albedo = mix(mix(near, vec3(0.27, 0.275, 0.275).mul(mix(float(0.55), float(1.1), stain)), far), vec3(0.66, 0.69, 0.72), rimed);
     dead.colorNode = albedo;
     dead.normalNode = bumped(field, float(0.006).mul(far.oneMinus()), 0.0015);
     dead.emissiveNode = lit(albedo, 0.12);
@@ -382,7 +388,12 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     m.positionNode = positionLocal.add(stir(aBase.xyz, aBase.w)).add(shiver);
     // dark in at the twig and the shoot's foot, lighter at the needles' ends
     const depth = select(end, length(uv().sub(0.5)).mul(2), uv().y.mul(0.6).add(abs(uv().x.sub(0.5)).mul(0.8)));
-    const albedo = tex.rgb.mul(aSeed.x.mul(0.5).add(0.75)).mul(mix(float(0.5), float(1.25), clamp(depth, 0, 1))).mul(mix(float(0.6), float(1.15), aPuff.w)).mul(1.8);
+    const raw = tex.rgb.mul(aSeed.x.mul(0.5).add(0.75)).mul(mix(float(0.5), float(1.25), clamp(depth, 0, 1))).mul(mix(float(0.6), float(1.15), aPuff.w)).mul(1.8);
+    // hoar frost: grey-white crystals furring the needles toward their ends, most on the tufts that face up and lie open
+    const upTo = transformNormalToView(vec3(0, 1, 0));
+    const facesUp = smoothstep(-0.2, 0.7, dot(normalize(transformNormalToView(normalize(aPuff.xyz.add(aDir.mul(0.35))))), normalize(upTo)));
+    const frost = facesUp.mul(aPuff.w.mul(0.6).add(0.4)).mul(smoothstep(0.45, 1.0, clamp(depth, 0, 1))).mul(aSeed.w.mul(0.6).add(0.4)).mul(0.42);
+    const albedo = mix(raw, vec3(0.5, 0.54, 0.57), frost);
     // by the lamp the needles are rimed: a frosted grey-green, most at their ends
     const rime = mix(albedo, vec3(0.17, 0.215, 0.185).mul(tex.g.mul(5).add(0.3)), clamp(depth, 0, 1).mul(0.4).add(0.2));
     // seen from under, a tuft is in its own shade: the key and the sky are on its upper side
