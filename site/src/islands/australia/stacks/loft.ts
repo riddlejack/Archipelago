@@ -136,23 +136,24 @@ const SRGB = (h: number): [number, number, number] => {
 // Calibrated against his cover at the solved camera under the island's sky dome: band by band on B and C (the render
 // warped to his pixels, medians over the same pixels) for their ratios to each other and their hues, then set
 // absolutely by tools/page-checks/exposure.mjs on patches of B's lit and shaded faces and C's front at exposure 1.5
-// (an albedo gain of 1.77, 1.93, 1.82 in linear light over the ratios). The cap a pale pinkish brown, the foot a
-// dark wet grey.
+// (an albedo gain of 1.77, 1.93, 1.82 in linear light over the ratios), then each band's median against his once
+// more in the same frame (blue held: his blue at 600 to 800 m is partly the air's). The cap a pale pinkish brown,
+// the foot a dark wet grey.
 const PAL = {
-  yellow: SRGB(0xd7b57d),
-  yellowPale: SRGB(0xd5b97d),
-  marker: SRGB(0xa8855f),
-  pitted: SRGB(0xd1b17b),
-  grey: SRGB(0xaea087),
-  greyCream: SRGB(0xc6b392),
-  plates: SRGB(0xc9ab69),
-  cap: SRGB(0xc58b5e),
-  capDark: SRGB(0x936444),
-  wet: SRGB(0x3e3a3e),
+  yellow: SRGB(0xc3ab7e),
+  yellowPale: SRGB(0xc1ac7e),
+  marker: SRGB(0x947b5d),
+  pitted: SRGB(0xc3a87d),
+  grey: SRGB(0x9d9a89),
+  greyCream: SRGB(0xb6ad93),
+  plates: SRGB(0xaf986a),
+  cap: SRGB(0xc88e5d),
+  capDark: SRGB(0x956643),
+  wet: SRGB(0x373b40),
   weed: SRGB(0x46482c),
-  lichen: SRGB(0x807052),
-  hug: SRGB(0x9f9078),
-  foot: SRGB(0x6d625d),
+  lichen: SRGB(0x746a53),
+  hug: SRGB(0x908a79),
+  foot: SRGB(0x62645f),
 };
 
 type Kind = 'ledge' | 'wider' | 'notch' | 'plates' | 'overhang' | 'flare' | 'recess' | 'cap' | 'foot';
