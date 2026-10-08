@@ -119,7 +119,12 @@
 //     setForcing(on)        the swell, faded in or out over 20 s
 //     disturb(x, z, radius, amplitude)   a Gaussian hump (sigma = radius, metres) added to the water there
 //     readback()            both textures and the bed as Float32Arrays, rows in cell order
-//   The engine draws a plain surface (water/surface.ts) at `ctx.order.water`.
+//   The engine draws the surface (water/surface.ts) at `ctx.order.water`: what lies under it seen through a
+//   column that takes red first (Beer-Lambert over the solver's own depth), the drawn sky mirrored by Fresnel's
+//   rule, the sun's glint, the engine's shadow, and wind ripples at two scales carried by the flow. Two draws
+//   (a multiply, then an add), no copy of the frame, the same on both backends; a vertex every second cell.
+//   `def.water.look` (a WaterLook) holds an island's numbers: absorption, the deep colour, the wind, the ripples.
+//   Tier 1 and up shed the fine ripple scale; tier 2 and up its anisotropic filtering.
 //   The cut walls (water/walls.ts). Where the slab's cut passes through the water, the water is cut too: on
 //   every stretch of the border whose bed is under the water, a translucent wall from the bed's profile (the
 //   land skirt's own top edge) up to the surface (the surface mesh's own edge, so its top moves with the waves
@@ -353,6 +358,28 @@ export interface WaterSpec {
   /** The cut walls where the slab's faces pass through the water (the manual, WATER). Default: walls coloured
    *  by depth below the moving surface. false: none. */
   walls?: WaterWalls | false;
+  /** How the water looks (water/surface.ts). Left out: a clear temperate sea under a light breeze. */
+  look?: WaterLook;
+}
+
+/** The look of an island's water: data for water/surface.ts, whose head says what each number does. */
+export interface WaterLook {
+  /** What the water takes from light passing through it, per metre of path, for red, green and blue
+   *  (Beer-Lambert: a path of L metres passes exp(-absorption * L)). Default [0.5, 0.16, 0.09]. */
+  absorption?: [number, number, number];
+  /** What a column too deep to show its bed sends back, as an albedo under the island's light (sRGB). Default 0x2f5b8a. */
+  deep?: ColorRepresentation;
+  /** How much brighter the column's own light is a metre above the still level (and darker below it). Default 0.3. */
+  crest?: number;
+  /** The wind the ripples run before: m/s, and the compass bearing it comes from. Default 3 m/s from 0. */
+  wind?: { speed: number; from: number };
+  /** The wind ripples: their rms slope (Cox and Munk 1954: the mean square slope is 0.003 + 0.00512 U; default
+   *  0.13), and the two repeats they are laid at, metres (default [23, 5.3]). */
+  ripple?: { slope?: number; tiles?: [number, number] };
+  /** How far the bed's picture is bent by the surface, 1 as water does (only where the copy route draws). Default 1. */
+  refraction?: number;
+  /** Foam's colour, as an albedo (sRGB). Default 0xeef1ee. */
+  foam?: ColorRepresentation;
 }
 
 /** One band of a water wall, from the top down. */
@@ -491,7 +518,7 @@ export interface IslandDef {
   ground?: (ctx: IslandContext) => Object3D | Promise<Object3D>;
   /** World y of the ground on the slab's border, for the skirts, when `ground` is given. Default: the heightfield. */
   borderHeight?: (x: number, z: number) => number;
-  /** The island's sea: a shallow-water solver over the ground, and a plain surface (the manual, WATER). */
+  /** The island's sea: a shallow-water solver over the ground, and its surface (the manual, WATER). */
   water?: WaterSpec;
   /** Where an island adds its own meshes, sky and lights (to `ctx.world`), and its frame hooks. */
   build?: (ctx: IslandContext) => void | Promise<void>;

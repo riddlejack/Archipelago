@@ -1,6 +1,6 @@
-// The water's plain surface (step 3a): one grid mesh over the solver's domain, a vertex per cell, lifted to eta
-// in the vertex stage. One translucent blue-green lit by the engine's sun; white where the solver's breaking
-// measure is high. No refraction, no foam field, no side walls: those are the look's steps.
+// The water's surface and its look (step 3b): one grid mesh over the solver's domain, a vertex per cell, lifted
+// to eta in the vertex stage, and shaded as water: what lies under it seen through a column that takes red
+// first, the sky mirrored by Fresnel's rule, the sun's glint, wind ripples that ride the flow.
 //
 // The waterline. A dry cell holds eta == zb, so a mesh lifted to eta alone would lie on the sand as a skin and
 // meet it in a sawtooth. Instead:
@@ -9,69 +9,268 @@
 //   the pixel's level is the wet vertices' own (dry ones carry no weight), and its depth is that level less the
 //   ground at the pixel, read from the island's heights at their full resolution;
 //   coverage fades in between 4 mm and 4 cm of that depth, so the sheet is gone before it meets the ground.
-import { BufferAttribute, BufferGeometry, Color, DataTexture, FloatType, Mesh, MeshStandardNodeMaterial, NearestFilter, RedFormat } from 'three/webgpu';
+//
+// The picture, per pixel (all in scene-linear light, before the tone curve):
+//   out = under * mix(1, T (1 - F) (1 - foam), cover) + cover * (scatter + F * sky + glint + foam)
+//   T        exp(-absorption * L), per channel (Beer-Lambert). L is the light's path in the water: down from
+//            the sun and back up to the eye, depth * (1 / cos(sun, refracted) + 1 / cos(view, refracted)).
+//            The depth is the solver's own, exact over the ground: level less the heights under the pixel.
+//   scatter  deep * E * (1 - T): what the column itself sends back, building toward the deep colour as the bed
+//            is lost. E is the light arriving: the sun through the swell's own slope (and its shadow: the
+//            engine's map, filtered as the ground's is) plus the sky.
+//   F        Fresnel for water (0.02 head on), averaged over the slopes a pixel cannot resolve
+//            (Bruneton, Neyret and Holzschuch 2010, "Real-time realistic ocean lighting": their fit).
+//   sky      the island's drawn sky in the mirror direction: light.ts skyTexture's upper half, in closed form.
+//   glint    the sun in a GGX lobe as wide as the slopes inside the pixel, so it never aliases.
+//   foam     where the solver's breaking measure is high; a placeholder until the foam field (foamCoverage).
+//
+// How `under` gets there (the route). `through`: two draws of the mesh, the first multiplying what is already
+// in the frame by the transmittance (blend: zero, source colour), the second adding the light. Exact per
+// channel, antialiased by the pass's own MSAA, the same on both backends, and no copy of the frame.
+// `copy`: one draw that reads three's copy of the frame so far (viewportSharedTexture) at a place moved by the
+// surface's slope: the bed's picture bends under the ripples. See the note at ROUTE below for which is used.
+//
+// Slopes. The swell's, from eta at the solver's resolution (a vertex a cell, central differences). On it, wind
+// ripples from one tiling texture of slopes (a sum of sines round the wind's bearing, built here) laid at two
+// scales that travel downwind at their own speeds and are carried by the water's own velocity (two phases of
+// the flow, cross-faded), under gusts that pass at the wind's speed. The texture's mips average slopes, and
+// what they average away comes back as roughness, so a far pixel holds a broad glitter and a near one facets.
+import {
+  AddEquation,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  CustomBlending,
+  DataTexture,
+  FloatType,
+  LightingModel,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  NearestFilter,
+  NoColorSpace,
+  NodeMaterial,
+  OneFactor,
+  RGBAFormat,
+  RedFormat,
+  RepeatWrapping,
+  SrcColorFactor,
+  UnsignedByteType,
+  Vector2,
+  Vector3,
+  Vector4,
+  ZeroFactor,
+} from 'three/webgpu';
 import {
   Fn,
+  If,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
   clamp,
+  dFdx,
+  dFdy,
+  dot,
   exp,
   float,
   floor,
   int,
   ivec2,
+  length,
+  log2,
   max,
+  min,
   mix,
   normalize,
   positionLocal,
   positionWorld,
+  pow,
+  reflect,
+  screenUV,
   select,
   smoothstep,
+  sqrt,
   texture,
-  transformNormalToView,
+  uniform,
   varyingProperty,
+  vec2,
   vec3,
+  vec4,
   vertexIndex,
+  viewportSharedTexture,
 } from 'three/tsl';
-import type { IslandContext, TslNode } from '../types';
+import type { IslandContext, TslNode, WaterLook } from '../types';
 import type { Solver } from './solver';
 
 /** A cell is drawn as water when it holds more than this, metres. */
 const WET = 1e-3;
 /** Coverage fades in between these depths, metres. */
 const FADE: [number, number] = [0.004, 0.04];
-/** The depth at which the body's opacity has come 63% of the way, metres (opaque by about 4 m). */
-const CLEAR = 1.3;
+/** Water's index, and what a head-on ray gives back: ((n - 1) / (n + 1))^2. */
+const INDEX = 1.333;
+const F0 = 0.02;
+/** The ripple texture: texels a side, and the range its 8 bits hold, in units of its own rms slope. */
+const RIPPLE = 256;
+const RIPPLE_RANGE = 3;
+/** Seconds one phase of the flow carries the ripples before it hands over to the other. */
+const FLOW_PERIOD = 2.6;
+/** Cells between the sheet's vertices (the address's ?wmesh overrides it, for measuring). */
+const MESH_STRIDE = 2;
+/** The surface's own polish, as a GGX alpha squared: what is left when every ripple is resolved. */
+const POLISH = 0.0009;
+
+/**
+ * ROUTE. 'through', unless the address says ?water=copy (kept for looking at; WebGPU only was tried).
+ * The copy route was built and measured first (4000x2400, WebGPU, tier 0, the default orbit, 8 October 2026):
+ * its frame took about twice the through route's (medians 15 to 19 ms against 9 ms on a shared GPU, where no
+ * water at all took 5). three's copy in the middle of a pass has to end the 4x MSAA half-float pass, resolve
+ * and store it, copy the resolve, and load every sample back. It also has no scene depth to test its moved
+ * sample against (the pass's depth is multisampled and cannot be read while it is drawn into), so a sample is
+ * only known to be under water by the island's heights. So the bed's picture is tinted, not bent.
+ */
+type Route = 'through' | 'copy';
 
 export interface WaterSurface {
   mesh: Mesh;
   dispose: () => void;
 }
 
+/** The look's numbers with their defaults (types.ts, WaterLook). */
+function lookOf(l: WaterLook | undefined) {
+  return {
+    absorption: l?.absorption ?? [0.5, 0.16, 0.09],
+    deep: new Color(l?.deep ?? 0x2f5b8a),
+    crest: l?.crest ?? 0.3,
+    slope: l?.ripple?.slope ?? 0.13,
+    tiles: l?.ripple?.tiles ?? [23, 5.3],
+    wind: l?.wind ?? { speed: 3, from: 0 },
+    refraction: l?.refraction ?? 1,
+    foam: new Color(l?.foam ?? 0xeef1ee),
+  };
+}
+
+/**
+ * Slopes of a wind-ruffled surface that tiles: 104 sines whose wave vectors are whole numbers of cycles a tile
+ * (4 to 36), within about half a radian of the wind's heading, each with its own share of the slope's variance.
+ * R and G hold d/dx and d/dz in units of the pattern's rms slope (0.5 is level), B its height.
+ */
+function rippleTexture(heading: [number, number]): DataTexture {
+  const N = RIPPLE;
+  const sx = new Float32Array(N * N);
+  const sz = new Float32Array(N * N);
+  const hh = new Float32Array(N * N);
+  let seed = 20260317;
+  const rnd = (): number => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const wind = Math.atan2(heading[1], heading[0]);
+  for (let c = 0; c < 104; c++) {
+    // more of the variance in the longer waves, a tail of short ones
+    const cycles = 4 * Math.pow(9, Math.pow(rnd(), 1.5));
+    // about half a radian either side of the wind (three uniforms make a bell)
+    const off = (rnd() + rnd() + rnd() - 1.5) * 1.1;
+    // no two components alike: a Rayleigh-like share each
+    const share = Math.sqrt(-Math.log(1 - 0.98 * rnd()));
+    const kx = Math.round(cycles * Math.cos(wind + off));
+    const kz = Math.round(cycles * Math.sin(wind + off));
+    const k = Math.hypot(kx, kz);
+    const phase = rnd() * 2 * Math.PI;
+    if (k < 1) continue;
+    const step = (2 * Math.PI * kx) / N;
+    const cs = Math.cos(step);
+    const sn = Math.sin(step);
+    for (let j = 0; j < N; j++) {
+      const p0 = (2 * Math.PI * kz * j) / N + phase;
+      let co = Math.cos(p0);
+      let si = Math.sin(p0);
+      const row = j * N;
+      for (let i = 0; i < N; i++) {
+        sx[row + i] += ((share * kx) / k) * co;
+        sz[row + i] += ((share * kz) / k) * co;
+        hh[row + i] += (share * si) / k;
+        const c2 = co * cs - si * sn;
+        si = si * cs + co * sn;
+        co = c2;
+      }
+    }
+  }
+  let m2 = 0;
+  let h2 = 0;
+  for (let q = 0; q < N * N; q++) {
+    m2 += sx[q] * sx[q] + sz[q] * sz[q];
+    h2 += hh[q] * hh[q];
+  }
+  const ks = 1 / Math.sqrt(m2 / (N * N));
+  const kh = 1 / Math.sqrt(h2 / (N * N));
+  const data = new Uint8Array(N * N * 4);
+  const pack = (v: number): number => Math.max(0, Math.min(255, Math.round((0.5 + v / (2 * RIPPLE_RANGE)) * 255)));
+  for (let q = 0; q < N * N; q++) {
+    data[4 * q] = pack(sx[q] * ks);
+    data[4 * q + 1] = pack(sz[q] * ks);
+    data[4 * q + 2] = pack(hh[q] * kh);
+    data[4 * q + 3] = 255;
+  }
+  const t = new DataTexture(data, N, N, RGBAFormat, UnsignedByteType);
+  t.name = 'water ripples';
+  t.colorSpace = NoColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** The lighting model of a material that only wants the sun's shadow from the engine's lights: the picture is `shade(sun)`. */
+class WaterLight extends LightingModel {
+  private readonly lit: TslNode;
+  constructor(private readonly shade: (sun: TslNode) => TslNode) {
+    super();
+    this.lit = float(1).toVar('waterSun');
+  }
+  direct(input: Parameters<LightingModel['direct']>[0]): void {
+    const shadow = (input as unknown as { lightNode: { shadowNode: TslNode | null } }).lightNode.shadowNode;
+    if (shadow !== null) this.lit.mulAssign(shadow);
+  }
+  finish(input: Parameters<LightingModel['finish']>[0]): void {
+    (input as unknown as { context: { outgoingLight: TslNode } }).context.outgoingLight.rgb.assign(this.shade(this.lit));
+  }
+}
+
 export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
   const { nx, ny, dx } = solver;
   const W = ctx.slab.width;
   const D = ctx.slab.depth;
+  const look = lookOf(ctx.def.water?.look);
+  const route: Route = ctx.query.get('water') === 'copy' ? 'copy' : 'through';
+  const F = (x: number): TslNode => float(x);
 
-  // ---- the grid: a vertex at every cell centre, the outermost ring moved out to the slab's edge
-  const pos = new Float32Array(nx * ny * 3);
-  for (let j = 0; j < ny; j++) {
+  // ---- the grid: a vertex at the centre of every `stride`-th cell (and of the last), the outermost ring moved
+  // out to the slab's edge. Slopes are still the solver's own, cell to cell; only the sheet's facets are wider.
+  const stride = Math.max(1, Math.round(Number(ctx.query.get('wmesh') ?? MESH_STRIDE)) || MESH_STRIDE);
+  const mx = Math.ceil((nx - 1) / stride) + 1;
+  const my = Math.ceil((ny - 1) / stride) + 1;
+  const pos = new Float32Array(mx * my * 3);
+  for (let jm = 0; jm < my; jm++) {
+    const j = Math.min(jm * stride, ny - 1);
     const z = j === 0 ? -D / 2 : j === ny - 1 ? D / 2 : (j + 0.5) * dx - D / 2;
-    for (let i = 0; i < nx; i++) {
-      const k = 3 * (j * nx + i);
+    for (let im = 0; im < mx; im++) {
+      const i = Math.min(im * stride, nx - 1);
+      const k = 3 * (jm * mx + im);
       pos[k] = i === 0 ? -W / 2 : i === nx - 1 ? W / 2 : (i + 0.5) * dx - W / 2;
       pos[k + 2] = z;
     }
   }
-  const idx = new Uint32Array((nx - 1) * (ny - 1) * 6);
+  const idx = new Uint32Array((mx - 1) * (my - 1) * 6);
   let o = 0;
-  for (let j = 0; j < ny - 1; j++) {
-    for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i;
+  for (let j = 0; j < my - 1; j++) {
+    for (let i = 0; i < mx - 1; i++) {
+      const a = j * mx + i;
       idx[o++] = a;
-      idx[o++] = a + nx;
+      idx[o++] = a + mx;
       idx[o++] = a + 1;
       idx[o++] = a + 1;
-      idx[o++] = a + nx;
-      idx[o++] = a + nx + 1;
+      idx[o++] = a + mx;
+      idx[o++] = a + mx + 1;
     }
   }
   const geometry = new BufferGeometry();
@@ -94,64 +293,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
   fineTex.generateMipmaps = false;
   fineTex.needsUpdate = true;
   const G: TslNode = texture(fineTex);
-
-  const vWet: TslNode = varyingProperty('float', 'waterWet');
-  const vEta: TslNode = varyingProperty('float', 'waterEta');
-  const vBrk: TslNode = varyingProperty('float', 'waterBrk');
-  const vNormal: TslNode = varyingProperty('vec3', 'waterNormal');
-  const F = (x: number): TslNode => float(x);
-
-  const material = new MeshStandardNodeMaterial();
-  material.name = 'water surface';
-  material.transparent = true;
-  material.depthWrite = false;
-  material.roughness = 0.16;
-  material.metalness = 0;
-
-  material.positionNode = Fn(() => {
-    const k: TslNode = int(vertexIndex).toVar();
-    const j: TslNode = k.div(int(nx)).toVar();
-    const i: TslNode = k.sub(j.mul(int(nx))).toVar();
-    // the cell and its eight neighbours
-    const eta: TslNode[] = [];
-    const wet: TslNode[] = [];
-    let brkC: TslNode = F(0);
-    let zC: TslNode = F(0);
-    for (let dj = -1; dj <= 1; dj++) {
-      for (let di = -1; di <= 1; di++) {
-        const at = ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)));
-        const Hk: TslNode = solver.H.load(at).toVar();
-        const zk: TslNode = solver.B.load(at).r.toVar();
-        eta.push(Hk.x);
-        wet.push(select(Hk.x.sub(zk).greaterThan(WET), F(1), F(0)).toVar());
-        if (di === 0 && dj === 0) {
-          brkC = Hk.z;
-          zC = zk;
-        }
-      }
-    }
-    let wsum: TslNode = F(0);
-    let esum: TslNode = F(0);
-    for (let n = 0; n < 9; n++) {
-      wsum = wsum.add(wet[n]);
-      esum = esum.add(wet[n].mul(eta[n]));
-    }
-    const count: TslNode = wsum.toVar();
-    const wetC = wet[4].greaterThan(0.5);
-    // a dry vertex beside the water stands at the water's level; one far from it is tucked under the ground
-    const y: TslNode = select(wetC, eta[4], select(count.greaterThan(0.5), esum.div(max(count, 1)), zC.sub(0.5))).toVar();
-    const lvl = (n: number): TslNode => select(wet[n].greaterThan(0.5), eta[n], y);
-    vNormal.assign(normalize(vec3(lvl(3).sub(lvl(5)), 2 * dx, lvl(1).sub(lvl(7)))));
-    vWet.assign(wet[4]);
-    vEta.assign(wet[4].mul(eta[4]));
-    vBrk.assign(wet[4].mul(brkC));
-    return vec3(positionLocal.x, y, positionLocal.z);
-  })();
-
-  /** The ground at the pixel: the heights between their four samples. */
-  const ground = Fn(() => {
-    const u: TslNode = clamp(positionWorld.x.div(W).add(0.5).mul(fw - 1), 0, fw - 1).toVar();
-    const v: TslNode = clamp(positionWorld.z.div(D).add(0.5).mul(fh - 1), 0, fh - 1).toVar();
+  /** The ground at a world (x, z): the heights between their four samples. */
+  const groundAt = (xz: TslNode): TslNode => {
+    const u: TslNode = clamp(xz.x.div(W).add(0.5).mul(fw - 1), 0, fw - 1).toVar();
+    const v: TslNode = clamp(xz.y.div(D).add(0.5).mul(fh - 1), 0, fh - 1).toVar();
     const i0: TslNode = clamp(floor(u), 0, fw - 2).toVar();
     const j0: TslNode = clamp(floor(v), 0, fh - 2).toVar();
     const fx = u.sub(i0);
@@ -162,25 +307,343 @@ export function makeSurface(ctx: IslandContext, solver: Solver): WaterSurface {
     const g01 = G.load(a.add(ivec2(0, 1))).r;
     const g11 = G.load(a.add(ivec2(1, 1))).r;
     return mix(mix(g00, g10, fx), mix(g01, g11, fx), fy);
-  });
+  };
 
-  // the pixel's level is the wet vertices' (a dry vertex carries no weight), its depth that level over the ground
-  const depth: TslNode = vEta.div(max(vWet, 1e-4)).sub(ground());
-  const cover: TslNode = smoothstep(FADE[0], FADE[1], depth).mul(smoothstep(0, 0.12, vWet));
-  const body: TslNode = F(1).sub(exp(max(depth, 0).div(-CLEAR)));
-  // the reference's breaking measure, with the range its header gives a foam source
-  const white: TslNode = smoothstep(0.06, 0.25, vBrk);
-  const sea = new Color(0x1c6f7c);
-  const foam = new Color(0xf4f6f4);
-  material.colorNode = mix(vec3(sea.r, sea.g, sea.b), vec3(foam.r, foam.g, foam.b), white);
-  material.opacityNode = cover.mul(max(F(0.05).add(body.mul(0.92)), white.mul(0.9)));
-  material.normalNode = transformNormalToView(normalize(vNormal));
+  // ---- the wind and the ripples
+  // The slab's -z faces `up`; a bearing b is the direction (sin(b - up), -cos(b - up)) in (x, z).
+  const up = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
+  const toward = ((look.wind.from + 180 - up) * Math.PI) / 180;
+  const heading: [number, number] = [Math.sin(toward), -Math.cos(toward)];
+  const rippleTex = rippleTexture(heading);
+  const RIP: TslNode = texture(rippleTex);
+  const [tileA, tileB] = look.tiles;
+  // the second scale is the first turned, so the two never line up
+  const turn = 0.31;
+  const cB = Math.cos(turn);
+  const sB = Math.sin(turn);
+  // each scale travels downwind at about the speed of its own middle wavelength, sqrt(g L / 2 pi), a tenth of a tile
+  const speedA = Math.sqrt((9.81 * tileA * 0.1) / (2 * Math.PI));
+  const speedB = Math.sqrt((9.81 * tileB * 0.1) / (2 * Math.PI));
+  const gustTile = 190;
 
-  const mesh = new Mesh(geometry, material);
+  // ---- what changes frame by frame
+  const uSun = uniform(new Vector3(1, 1, 1));
+  const uSunDir = uniform(new Vector3(0, 1, 0));
+  const uSunPath = uniform(1.2);
+  const uDriftA = uniform(new Vector2());
+  const uDriftB = uniform(new Vector2());
+  const uDriftG = uniform(new Vector2());
+  /** (seconds into phase 0, seconds into phase 1, both about their middles; weight of phase 0; spare). */
+  const uFlow = uniform(new Vector4(0, 0, 1, 0));
+  /** 1 while the fine scale is laid, and while the bed's picture is bent (tiers shed them). */
+  const uFine = uniform(1);
+  const uBend = uniform(1);
+  const sunColour = new Color();
+  const wrap = (v: number): number => v - Math.floor(v);
+  const perFrame = (): void => {
+    const t = solver.time;
+    sunColour.copy(ctx.sun.color).multiplyScalar(ctx.sun.intensity);
+    uSun.value.set(sunColour.r, sunColour.g, sunColour.b);
+    uSunDir.value.copy(ctx.sunDirection).normalize();
+    // the sun's path down to a metre of depth, after Snell: 1 / cos of the refracted ray; never more than 2.5 m
+    const sinT = Math.sqrt(Math.max(0, 1 - uSunDir.value.y * uSunDir.value.y)) / INDEX;
+    uSunPath.value = Math.min(2.5, 1 / Math.sqrt(1 - sinT * sinT));
+    uDriftA.value.set(wrap((heading[0] * speedA * t) / tileA), wrap((heading[1] * speedA * t) / tileA));
+    // the fine scale lies in its own turned frame
+    const bx = (cB * heading[0] - sB * heading[1]) * speedB * t;
+    const bz = (sB * heading[0] + cB * heading[1]) * speedB * t;
+    uDriftB.value.set(wrap(bx / tileB), wrap(bz / tileB));
+    uDriftG.value.set(wrap((heading[0] * look.wind.speed * t) / gustTile), wrap((heading[1] * look.wind.speed * t) / gustTile));
+    const p0 = wrap(t / FLOW_PERIOD);
+    const p1 = wrap(t / FLOW_PERIOD + 0.5);
+    uFlow.value.set((p0 - 0.5) * FLOW_PERIOD, (p1 - 0.5) * FLOW_PERIOD, 1 - Math.abs(2 * p0 - 1), 0);
+  };
+  perFrame();
+  const stopFrame = ctx.onFrame(perFrame);
+  const setTier = (tier: number): void => {
+    uBend.value = tier >= 1 ? 0 : 1;
+    uFine.value = tier >= 1 ? 0 : 1;
+    rippleTex.anisotropy = tier >= 2 ? 1 : 8;
+    rippleTex.needsUpdate = true;
+  };
+  if (ctx.governor.tier !== 0) setTier(ctx.governor.tier);
+  const stopTier = ctx.governor.onChange((tier) => setTier(tier));
+
+  // ---- the sky the water mirrors: light.ts skyTexture, upper half (the island's own colours, or its fill's)
+  const skySpec = ctx.def.light?.sky;
+  const fillSky = new Color(ctx.def.light?.fill?.sky ?? 0xbdd3f2);
+  const zenith = new Color(skySpec ? (skySpec.zenith ?? 0x5473a3) : fillSky);
+  const horizon = new Color(skySpec ? (skySpec.horizon ?? 0x94a3b5) : fillSky);
+  const skyK = skySpec ? (skySpec.intensity ?? 1) : (ctx.def.light?.fill?.intensity ?? 1.25) / Math.PI;
+  const glow = skySpec ? (skySpec.glow ?? 0.6) : 0;
+  const zen = vec3(zenith.r * skyK, zenith.g * skyK, zenith.b * skyK);
+  const hor = vec3(horizon.r * skyK, horizon.g * skyK, horizon.b * skyK);
+  const skyIn = (dir: TslNode): TslNode => {
+    const base = mix(zen, hor, pow(F(1).sub(clamp(dir.y, 0, 1)), 2.6));
+    const toSun: TslNode = max(dot(dir, uSunDir), 0).toVar();
+    const t2 = toSun.mul(toSun);
+    const t6 = t2.mul(t2).mul(t2);
+    return base.mul(F(1).add(F(glow).mul(t6.add(pow(toSun, 40).mul(0.6)))));
+  };
+  /** What the whole sky lays on a level surface, as a radiance (the cosine-weighted mean of the above, near enough). */
+  const skyMean = vec3(
+    (zenith.r * 0.62 + horizon.r * 0.38) * skyK,
+    (zenith.g * 0.62 + horizon.g * 0.38) * skyK,
+    (zenith.b * 0.62 + horizon.b * 0.38) * skyK,
+  );
+  const absorb = vec3(look.absorption[0], look.absorption[1], look.absorption[2]);
+  const deep = vec3(look.deep.r, look.deep.g, look.deep.b);
+  const foamColour = vec3(look.foam.r, look.foam.g, look.foam.b);
+
+  /**
+   * One material of the surface. `part`: 'veil' multiplies the frame by the water's transmittance, 'light'
+   * adds what the water sends back (the two draws of the `through` route); 'whole' is the copy route's one draw.
+   */
+  const make = (part: 'veil' | 'light' | 'whole'): NodeMaterial => {
+    const vWet: TslNode = varyingProperty('float', 'waterWet');
+    const vEta: TslNode = varyingProperty('float', 'waterEta');
+    const vSlope: TslNode = varyingProperty('vec2', 'waterSlope');
+    const vFlow: TslNode = varyingProperty('vec2', 'waterFlow');
+
+    const material = new NodeMaterial();
+    material.name = `water ${part}`;
+    material.transparent = true;
+    material.depthWrite = false;
+    material.lights = part !== 'veil';
+
+    material.positionNode = Fn(() => {
+      const k: TslNode = int(vertexIndex).toVar();
+      const jm: TslNode = k.div(int(mx)).toVar();
+      const im: TslNode = k.sub(jm.mul(int(mx)));
+      const i: TslNode = im.mul(int(stride)).clamp(int(0), int(nx - 1)).toVar();
+      const j: TslNode = jm.mul(int(stride)).clamp(int(0), int(ny - 1)).toVar();
+      // the cell and its eight neighbours
+      const eta: TslNode[] = [];
+      const wet: TslNode[] = [];
+      let zC: TslNode = F(0);
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const at = ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)));
+          const Hk: TslNode = solver.H.load(at).toVar();
+          const zk: TslNode = solver.B.load(at).r.toVar();
+          eta.push(Hk.x);
+          wet.push(select(Hk.x.sub(zk).greaterThan(WET), F(1), F(0)).toVar());
+          if (di === 0 && dj === 0) zC = zk;
+        }
+      }
+      let wsum: TslNode = F(0);
+      let esum: TslNode = F(0);
+      for (let n = 0; n < 9; n++) {
+        wsum = wsum.add(wet[n]);
+        esum = esum.add(wet[n].mul(eta[n]));
+      }
+      const count: TslNode = wsum.toVar();
+      const wetC = wet[4].greaterThan(0.5);
+      // a dry vertex beside the water stands at the water's level; one far from it is tucked under the ground
+      const y: TslNode = select(wetC, eta[4], select(count.greaterThan(0.5), esum.div(max(count, 1)), zC.sub(0.5))).toVar();
+      const lvl = (n: number): TslNode => select(wet[n].greaterThan(0.5), eta[n], y);
+      // d eta / dx and d eta / dz by central differences
+      vSlope.assign(vec2(lvl(5).sub(lvl(3)), lvl(7).sub(lvl(1))).div(2 * dx));
+      vWet.assign(wet[4]);
+      vEta.assign(wet[4].mul(eta[4]));
+      // the cell's own velocity: its east and south faces'
+      if (part !== 'veil') vFlow.assign(solver.V.load(ivec2(i, j)).xy.mul(wet[4]));
+      return vec3(positionLocal.x, y, positionLocal.z);
+    })();
+
+    /**
+     * Foam's coverage at a world (x, z), 0..1. THE FOAM STEP SUPPLIES THIS: until the foam field exists it is the
+     * solver's breaking measure, read per pixel between the four cell centres round it, with the range the
+     * reference's header gives a foam source.
+     */
+    const foamCoverage = (xz: TslNode): TslNode => {
+      const u: TslNode = clamp(xz.x.div(dx).add(nx / 2 - 0.5), 0, nx - 1).toVar();
+      const v: TslNode = clamp(xz.y.div(dx).add(ny / 2 - 0.5), 0, ny - 1).toVar();
+      const i0: TslNode = clamp(floor(u), 0, nx - 2).toVar();
+      const j0: TslNode = clamp(floor(v), 0, ny - 2).toVar();
+      const fx = u.sub(i0);
+      const fy = v.sub(j0);
+      const a: TslNode = ivec2(int(i0), int(j0)).toVar();
+      const b00 = solver.H.load(a).z;
+      const b10 = solver.H.load(a.add(ivec2(1, 0))).z;
+      const b01 = solver.H.load(a.add(ivec2(0, 1))).z;
+      const b11 = solver.H.load(a.add(ivec2(1, 1))).z;
+      return smoothstep(0.06, 0.25, mix(mix(b00, b10, fx), mix(b01, b11, fx), fy));
+    };
+
+    const picture = (sunLit: TslNode | null): TslNode => {
+      const wetW: TslNode = max(vWet, 1e-4);
+      const level: TslNode = vEta.div(wetW).toVar();
+      const here: TslNode = positionWorld.xz;
+      // the pixel's level is the wet vertices' (a dry vertex carries no weight), its depth that level over the ground
+      const depth: TslNode = level.sub(groundAt(here)).toVar();
+      const cover: TslNode = smoothstep(FADE[0], FADE[1], depth).mul(smoothstep(0, 0.12, vWet)).toVar();
+      const h: TslNode = max(depth, 0).toVar();
+      const toEye: TslNode = cameraPosition.sub(positionWorld).toVar();
+      const range: TslNode = length(toEye).toVar();
+      const V: TslNode = toEye.div(range).toVar();
+      const white: TslNode = foamCoverage(here).toVar();
+      const swell: TslNode = vSlope.toVar();
+
+      // ---- the path through the water, by the level surface (a ripple must not flicker the colour)
+      const cosV: TslNode = clamp(V.y, 0.05, 1);
+      const cosVt: TslNode = sqrt(F(1).sub(F(1).sub(cosV.mul(cosV)).div(INDEX * INDEX)));
+      const path: TslNode = h.mul(uSunPath.add(F(1).div(cosVt)));
+      const T: TslNode = exp(absorb.mul(path).negate()).toVar();
+
+      if (part === 'veil') {
+        // Fresnel by the swell's slope, every ripple inside the mean
+        const Ns: TslNode = normalize(vec3(swell.x.negate(), 1, swell.y.negate()));
+        const mu: TslNode = clamp(dot(Ns, V), 0, 1);
+        const sigma = look.slope * Math.SQRT1_2;
+        const Fm = pow(F(1).sub(mu), 5 * Math.exp(-2.69 * sigma)).div(1 + 22.7 * Math.pow(sigma, 1.5));
+        const Fr = F(F0).add(Fm.mul(1 - F0));
+        return mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(white)), cover);
+      }
+
+      // ---- ripples: a pixel's footprint on the water, metres (the short way across it, or an eighth of the long way)
+      const ddx: TslNode = dFdx(here);
+      const ddy: TslNode = dFdy(here);
+      const lx: TslNode = length(ddx);
+      const ly: TslNode = length(ddy);
+      const foot: TslNode = max(min(lx, ly), max(lx, ly).div(8)).toVar();
+      const flow: TslNode = vFlow.div(wetW).toVar();
+      // the gusts: slow patches of more and less ruffled water, passing at the wind's speed
+      const gust: TslNode = RIP.sample(here.div(gustTile).sub(uDriftG)).b;
+      // thin water carries none; a breaking front is all foam
+      const ruffle: TslNode = F(look.slope).mul(F(0.5).add(gust)).mul(smoothstep(0.02, 0.5, h)).toVar();
+      const two = (uv: TslNode, carried: TslNode): TslNode => {
+        const a = RIP.sample(uv.sub(carried.mul(uFlow.x))).rg;
+        const b = RIP.sample(uv.sub(carried.mul(uFlow.y))).rg;
+        return mix(b, a, uFlow.z).sub(0.5).mul(2 * RIPPLE_RANGE);
+      };
+      const sA: TslNode = two(here.div(tileA).sub(uDriftA), flow.div(tileA));
+      const hereB: TslNode = vec2(here.x.mul(cB).sub(here.y.mul(sB)), here.x.mul(sB).add(here.y.mul(cB)));
+      const flowB: TslNode = vec2(flow.x.mul(cB).sub(flow.y.mul(sB)), flow.x.mul(sB).add(flow.y.mul(cB)));
+      // the fine scale is not read at all once a tier has shed it
+      const gB: TslNode = Fn(() => {
+        const g: TslNode = vec2(0, 0).toVar();
+        If(uFine.greaterThan(0.5), () => {
+          g.assign(two(hereB.div(tileB).sub(uDriftB), flowB.div(tileB)));
+        });
+        return g;
+      })().toVar();
+      const sBw: TslNode = vec2(gB.x.mul(cB).add(gB.y.mul(sB)), gB.y.mul(cB).sub(gB.x.mul(sB)));
+      // each scale holds half the variance; the texture's waves are 8 to 64 texels long, and a mip of footprint f
+      // has averaged away those shorter than about 2 f
+      const kept = (tile: number): TslNode => F(1).sub(smoothstep(1.5, 5, log2(max(foot.mul(RIPPLE / tile), 1e-6))));
+      const lostA: TslNode = F(1).sub(kept(tileA));
+      const lostB: TslNode = mix(F(1), F(1).sub(kept(tileB)), uFine);
+      const ripple: TslNode = sA.add(sBw).mul(Math.SQRT1_2).mul(ruffle).toVar();
+      const slope: TslNode = swell.add(ripple).toVar();
+      const N: TslNode = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
+      // GGX alpha squared: the polish, the slopes the mips took (alpha^2 = the mean square slope), and the change
+      // of the resolved slope across the pixel (Kaplanyan and others' specular antialiasing: half the squared
+      // derivative, capped)
+      const sdx: TslNode = dFdx(slope);
+      const sdy: TslNode = dFdy(slope);
+      const across: TslNode = min(dot(sdx, sdx).add(dot(sdy, sdy)).mul(0.5), 0.09);
+      const lost: TslNode = ruffle.mul(ruffle).mul(lostA.add(lostB).mul(0.5));
+      const a2: TslNode = clamp(F(POLISH).add(lost).add(across), POLISH, 0.25).toVar();
+
+      // ---- the mirror: mean Fresnel over the slopes inside the pixel (Bruneton's fit), the sky where the mirror points
+      const mu: TslNode = clamp(dot(N, V), 0, 1).toVar();
+      const sigma: TslNode = sqrt(a2.mul(0.5));
+      const Fm: TslNode = pow(F(1).sub(mu), exp(sigma.mul(-2.69)).mul(5)).div(F(1).add(pow(sigma, 1.5).mul(22.7)));
+      const Fr: TslNode = F(F0).add(Fm.mul(1 - F0)).toVar();
+      const R: TslNode = reflect(V.negate(), N).toVar();
+      // a facet that mirrors downward shows other water, which shows the sky lower down: fold it up
+      const Rup: TslNode = normalize(vec3(R.x, R.y.abs().add(sqrt(a2).mul(0.5)), R.z));
+      const mirror: TslNode = skyIn(Rup).mul(Fr);
+
+      // ---- the sun's glint
+      const lit: TslNode = sunLit ?? F(1);
+      const L: TslNode = uSunDir;
+      const Hv: TslNode = normalize(L.add(V)).toVar();
+      const nh: TslNode = clamp(dot(N, Hv), 0, 1);
+      const nl: TslNode = clamp(dot(N, L), 0, 1);
+      const vh: TslNode = clamp(dot(V, Hv), 0.05, 1);
+      const dd: TslNode = nh.mul(nh).mul(a2.sub(1)).add(1);
+      const Dggx: TslNode = a2.div(dd.mul(dd).mul(Math.PI));
+      const Fh: TslNode = F(F0).add(pow(F(1).sub(vh), 5).mul(1 - F0));
+      // Kelemen's visibility, 1 / (4 (v.h)^2)
+      const glint: TslNode = uSun.mul(lit).mul(nl).mul(Dggx).mul(Fh).div(vh.mul(vh).mul(4));
+
+      // ---- the column's own light
+      const Ns: TslNode = normalize(vec3(swell.x.negate(), 1, swell.y.negate()));
+      const crest: TslNode = F(1).add(clamp(level.sub(ctx.def.water?.level ?? 0), -1, 1.5).mul(look.crest));
+      const arriving: TslNode = uSun.mul(lit).mul(max(dot(Ns, L), 0)).div(Math.PI).add(skyMean).toVar();
+      const scatter: TslNode = deep.mul(arriving).mul(F(1).sub(T)).mul(F(1).sub(Fr)).mul(crest);
+      const foamLit: TslNode = foamColour.mul(arriving);
+      const sent: TslNode = mix(scatter.add(mirror).add(glint), foamLit, white).mul(cover);
+      if (part === 'light') return sent;
+
+      // ---- the copy route: the frame so far, read where the bent ray lands. A ray through a surface of slope s
+      // turns by about (1 - 1 / n) s, so the bed's picture moves depth * (1 - 1 / n) * s; never more than half
+      // the depth, and not at all if the place it would be read from is dry.
+      const move: TslNode = ripple.add(swell).mul(h).mul((1 - 1 / INDEX) * look.refraction).mul(uBend).toVar();
+      const far: TslNode = length(move);
+      const capped: TslNode = move.mul(min(F(1), h.mul(0.5).div(max(far, 1e-5)))).toVar();
+      const wetThere: TslNode = smoothstep(0.02, 0.2, level.sub(groundAt(here.add(capped))));
+      const moved: TslNode = capped.mul(wetThere);
+      const VP: TslNode = cameraProjectionMatrix.mul(cameraViewMatrix);
+      const c0: TslNode = VP.mul(vec4(positionWorld, 1)).toVar();
+      const c1: TslNode = VP.mul(vec4(positionWorld.x.add(moved.x), positionWorld.y, positionWorld.z.add(moved.y), 1)).toVar();
+      const shift: TslNode = c1.xy.div(c1.w).sub(c0.xy.div(c0.w)).mul(vec2(0.5, -0.5));
+      const under: TslNode = viewportSharedTexture(screenUV.add(shift)).rgb;
+      return under.mul(mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(white)), cover)).add(sent);
+    };
+
+    if (part === 'veil') {
+      material.colorNode = picture(null);
+      material.blending = CustomBlending;
+      material.blendEquation = AddEquation;
+      material.blendSrc = ZeroFactor;
+      material.blendDst = SrcColorFactor;
+      material.blendSrcAlpha = ZeroFactor;
+      material.blendDstAlpha = OneFactor;
+    } else {
+      material.setupLightingModel = () => new WaterLight(picture) as unknown as ReturnType<NodeMaterial['setupLightingModel']>;
+      if (part === 'light') {
+        material.blending = CustomBlending;
+        material.blendEquation = AddEquation;
+        material.blendSrc = OneFactor;
+        material.blendDst = OneFactor;
+        material.blendSrcAlpha = ZeroFactor;
+        material.blendDstAlpha = OneFactor;
+      }
+    }
+    return material;
+  };
+
+  const materials: NodeMaterial[] = [];
+  const sheet = (part: 'veil' | 'light' | 'whole', order: number): Mesh => {
+    const material = make(part);
+    materials.push(material);
+    const m = new Mesh(geometry, material);
+    m.name = material.name;
+    m.renderOrder = order;
+    m.frustumCulled = false;
+    m.castShadow = false;
+    m.receiveShadow = part !== 'veil';
+    return m;
+  };
+  let mesh: Mesh;
+  if (route === 'copy') mesh = sheet('whole', ctx.order.water);
+  else {
+    mesh = sheet('veil', ctx.order.water);
+    // the second draw rides on the first (the engine adds and frees one object)
+    mesh.add(sheet('light', ctx.order.water + 0.5));
+  }
   mesh.name = 'water surface';
-  mesh.renderOrder = ctx.order.water;
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
-  return { mesh, dispose: () => fineTex.dispose() };
+
+  return {
+    mesh,
+    dispose: () => {
+      stopFrame();
+      stopTier();
+      fineTex.dispose();
+      rippleTex.dispose();
+    },
+  };
 }
