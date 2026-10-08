@@ -893,7 +893,7 @@ function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((camera: P
  * seven tenths the near edge's size, not half. Nearer than `minDistance` the middle distance's brush thins to
  * spikes inside its triangle budget; lower than 4 degrees the camera is under the sage's tops.
  */
-const VIEW = { fov: 22, azimuth: -22, elevation: 7, distance: 390, minElevation: 4, maxElevation: 60, minDistance: 230, maxDistance: 760, target: [0, 1, -12] as [number, number, number], sagePx: 1.5, grassPx: 16, sageTris: 400_000 };
+const VIEW = { fov: 22, azimuth: -22, elevation: 7, distance: 415, minElevation: 4, maxElevation: 60, minDistance: 230, maxDistance: 760, target: [0, 1, -12] as [number, number, number], sagePx: 1.5, grassPx: 16, sageTris: 400_000 };
 
 export interface FlatDeps {
   poses: unknown;
