@@ -192,12 +192,23 @@
 //   At tier 4 (the still, which reduced motion holds) there is no stone and no wake.
 //
 // CAMERA
-//   Perspective; `ctx.rig` is a damped orbit about `camera.target`: a drag orbits (azimuth free, elevation
-//   between soft limits), wheel and pinch zoom between soft limits, a release keeps a capped part of its speed,
-//   and after about three seconds without a hand the azimuth drifts again by itself. Azimuth 0 looks from the
-//   near edge (+z) toward the far one; positive azimuth carries the camera toward +x. `camera.near` and
-//   `camera.far` are used as given; the defaults come from the slab's size and reach its far corner from the
-//   farthest orbit. Depth is reversed-z in a float buffer on both backends (1 m holds at 35 km with a near
+//   Perspective; `ctx.rig` is a damped orbit about a centre that starts at `camera.target` (home): a drag orbits
+//   (azimuth free, elevation between soft limits, up to straight down: `maxElevation` defaults to 90, where the
+//   picture keeps the slab's far edge at the top and turns with the azimuth), a release keeps a capped part of
+//   its speed, and after about three seconds without a hand the azimuth drifts again by itself, slower as the
+//   camera comes close (a third of its pace at the closest distance), about wherever the centre now is.
+//   Wheel and pinch zoom toward the point under the pointer (the sea's still surface, else the ground; about
+//   the centre over the void): zooming in scales the orbit about that point, so it stays under the pointer;
+//   zooming out never moves the centre away, it carries it home in proportion, home exactly at the opening
+//   distance. Only the hand's zoom carries it home, never a timer. Right-drag, shift-drag and two fingers pan:
+//   the centre travels over the ground with the hand, stays over the slab and rises and falls with the ground
+//   under it; a pan is never a pick. Every shown number follows its target by one exponential (0.1 s): nothing
+//   overshoots, nothing springs. The orbit's lens shift (the fit's) holds near the opening elevation and eases
+//   to none straight down. The camera keeps `camera.clearance` above the ground over the slab and outside
+//   `camera.colliders` (it rises, or holds off when it comes in sideways). Azimuth 0 looks from the
+//   near edge (+z) toward the far one; positive azimuth carries the camera toward +x. `camera.far` is used as
+//   given; `camera.near` is the near plane's ceiling: it follows the distance when close (2% of it, never under
+//   1 cm); the defaults come from the slab's size and reach its far corner from the farthest orbit. Depth is reversed-z in a float buffer on both backends (1 m holds at 35 km with a near
 //   plane of a few decimetres); where a WebGL2 context lacks EXT_clip_control the engine falls back to a
 //   logarithmic buffer if far / near asks for it, else to the ordinary one. `def.depth` forces a scheme.
 //   `ctx.rig.setFree(position, target, fov, roll?)` puts the camera anywhere (the orbit and the drift rest until
@@ -262,7 +273,8 @@
 //   ready                        a promise: the first frame is drawn
 //   info()                       backend, tier, rate lock, display Hz, canvas and CSS size, draw calls, triangles,
 //                                depth scheme, samples, shadow size, view, renderer memory counts, contexts made
-//   setView({ az, el, dist })    degrees and metres, at once, no easing; any part may be left out
+//   setView({ az, el, dist, centre })   degrees, metres and the orbit's centre (world), at once, no easing; any
+//                                part may be left out (the centre stays where the hand left it)
 //   setCamera({ position, target, fov })   a free vantage
 //   pause() / resume()           stop the loop and the drift (setView and setCamera still draw a frame)
 //   bench(n)                     n frames back to back, each awaited to GPU completion; { median, p95, frames }
@@ -290,14 +302,24 @@
 //   The names below are fixed now so the islands can build against them; each is marked by what it does today.
 //   ACCEPTED means the engine takes the field and does nothing with it yet: an island may set it now and it
 //   starts working when its piece lands, with no change on the island's side. Bearings are compass degrees.
-//   camera.limits(x, z)   ACCEPTED. The closest distance and lowest elevation that hold where the orbit's centre is.
-//   camera.close          ACCEPTED. { distance, minElevation }: lower elevations allowed when the camera is close.
-//   camera.colliders      ACCEPTED. Boxes, spheres or objects the camera never enters.
-//   camera.clearance      ACCEPTED. Metres kept above the ground under the camera.
-//   camera.horizon        ACCEPTED. { below, top }: under `below` degrees, the horizon held `top` of the window
-//                         under the page's words (`ctx.frame.top`).
-//   camera.lens(el, d)    ACCEPTED. The vertical field of view at an elevation and distance.
-//   camera.maxElevation   Works as before; its default becomes 90 (straight down) when the camera lands.
+//   camera.limits(x, z)   WORKS. { minDistance?, minElevation? } that hold where the orbit's centre is, called every
+//                         frame with the centre's target; left out, the def's own limits.
+//   camera.close          WORKS. { distance, minElevation }: within `distance` metres, elevation may go down to
+//                         `minElevation`, eased in from 1.6 times the distance.
+//   camera.colliders      WORKS. { box: [x0, y0, z0, x1, y1, z1] } (min and max corners), { sphere: [x, y, z, r] }
+//                         or { object } (its world bounding box, read once after `build`): the camera stays the
+//                         clearance outside each.
+//   camera.clearance      WORKS. Metres kept above the ground under the camera, over the slab. Default four
+//                         times the near plane (which follows the distance when close).
+//   camera.horizon        WORKS. { below, top, angle?, band? }: the line `angle` degrees above the true horizon
+//                         (default 0) is held `top` (a share of the window's height) under the page's words
+//                         (`ctx.frame.top`) up to `below` degrees of elevation, easing back to the orbit's own
+//                         shift across `band` degrees (default 6). Wyoming: { below: 12, top: 0.15, angle: 5.4 }.
+//   camera.lens(el, d)    WORKS. The vertical field of view (degrees) at an elevation (degrees) and distance
+//                         (metres), every frame with the horizon's shift; the island carries its own policy, the
+//                         engine clamps to 10..90. (A lens that changes with distance moves the zoom's point a
+//                         little off the pointer.)
+//   camera.maxElevation   WORKS. Default 90 (straight down).
 //   detail                ACCEPTED. Finer heights rasters over rectangles, for the CDLOD ground.
 //   surface.relief(g)     ACCEPTED. Metres of relief finer than any raster, along the normal, near the camera.
 //   sky, night, air       ACCEPTED. The sky dome, its colours by bearing, the haze (call 33).
@@ -306,9 +328,10 @@
 //                         ACCEPTED. The wind sea, the ripple layer, the reflection, the solver's rectangle and its
 //                         open edges. (`water.open` stays as it is.)
 //   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
-//   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre;
-//                         onView(fn) is called on a drawn frame when any of them has moved by 2% or more of the
-//                         distance (and once at once), for switching an island's own detail.
+//   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre,
+//                         the azimuth and elevation (degrees); onView(fn) is called on a drawn frame when the
+//                         distance or the centre has moved by 2% or more of the distance, or the azimuth or the
+//                         elevation by a degree or more (and once at once), for switching an island's own detail.
 //   ctx.sky.at(dir)       STUB. A TSL vec3, scene-linear: today the drawn sky's horizon colour whatever `dir` is.
 //   ctx.sky.haze(pos)     STUB. A TSL vec4 for a world position: rgb the light the air adds, a the share of the
 //                         surface that comes through (shade = colour * a + rgb). Today vec4(0, 0, 0, 1): no air.
@@ -681,7 +704,7 @@ export interface IslandDef {
     distance?: number;
     /** Where the orbit starts as a share of the fitted distance (0.8 opens nearer; the limits follow). Ignored when `distance` is given. Default 1. */
     zoom?: number;
-    /** Soft limits. Defaults: elevation 12 to 75 degrees, distance 0.45 to 1.7 of the default. */
+    /** Soft limits. Defaults: elevation 12 to 90 degrees (straight down), distance 0.45 to 1.7 of the default. */
     minElevation?: number;
     maxElevation?: number;
     minDistance?: number;
@@ -690,21 +713,27 @@ export interface IslandDef {
     driftPeriod?: number;
     /** The point the orbit turns about. Default: the slab's centre, a little under its mean top. */
     target?: [number, number, number];
-    /** Used as given. Defaults come from the slab's size. */
+    /** `far` is used as given; `near` is the near plane's ceiling (it follows the distance when close). Defaults
+     *  come from the slab's size. */
     near?: number;
     far?: number;
-    /** ROUND TWO (accepted): the closest distance and lowest elevation that hold where the orbit's centre is (world x, z). */
+    /** ROUND TWO (works): the closest distance and lowest elevation (degrees) that hold where the orbit's centre is
+     *  (world x, z); called every frame with the centre's target. */
     limits?: (x: number, z: number) => { minDistance?: number; minElevation?: number };
-    /** ROUND TWO (accepted): within `distance` metres of the centre, elevation may go down to `minElevation`. */
+    /** ROUND TWO (works): within `distance` metres of the centre, elevation may go down to `minElevation` degrees
+     *  (eased in from 1.6 times the distance). */
     close?: { distance: number; minElevation: number };
-    /** ROUND TWO (accepted): what the camera never enters. */
+    /** ROUND TWO (works): what the camera never enters (kept the clearance outside). */
     colliders?: CameraCollider[];
-    /** ROUND TWO (accepted): metres kept between the camera and the ground under it. */
+    /** ROUND TWO (works): metres kept between the camera and the ground under it (over the slab) and the colliders.
+     *  Default four times the near plane. */
     clearance?: number;
-    /** ROUND TWO (accepted): below `below` degrees of elevation the horizon is held `top` (a share of the window's
-     *  height) under the page's words. */
-    horizon?: { below: number; top: number };
-    /** ROUND TWO (accepted): the vertical field of view, degrees, at an elevation (degrees) and distance (metres). */
+    /** ROUND TWO (works): the line `angle` degrees above the true horizon (default 0) held `top` (a share of the
+     *  window's height) under the page's words, fully up to `below` degrees of elevation, easing back to the orbit's
+     *  own lens shift across `band` degrees (default 6). */
+    horizon?: { below: number; top: number; angle?: number; band?: number };
+    /** ROUND TWO (works): the vertical field of view, degrees, at an elevation (degrees) and distance (metres),
+     *  evaluated every frame; clamped to 10..90. */
     lens?: (elevation: number, distance: number) => number;
   };
   /** Default 'auto': reversed-z where the backend has it. All islands on a page should agree (one renderer). */
@@ -748,7 +777,8 @@ export interface IslandDef {
   exposureCheck?: { photo: string; patch: [number, number, number, number] };
 }
 
-/** ROUND TWO: a volume the camera never enters (world metres). */
+/** ROUND TWO: a volume the camera never enters (world metres): a box by its min and max corners, a sphere by its
+ *  centre and radius, or an object by its world bounding box (read once after `build`). */
 export type CameraCollider =
   | { box: [number, number, number, number, number, number] }
   | { sphere: [number, number, number, number] }
@@ -789,6 +819,9 @@ export interface IslandView {
   /** The camera's distance from that point, metres. */
   distance: number;
   centre: Vector3;
+  /** The orbit's azimuth and elevation, degrees (off the orbit: the line of sight's). */
+  azimuth: number;
+  elevation: number;
 }
 
 export interface IslandDescent {
@@ -907,7 +940,7 @@ export interface IslandInfo {
   toneMapping: string;
   near: number;
   far: number;
-  view: { az: number; el: number; dist: number; free: boolean };
+  view: { az: number; el: number; dist: number; free: boolean; centre: [number, number, number] };
   /** three's own counts of what is alive on the GPU. */
   memory: { geometries: number; textures: number; renderTargets: number; programs: number };
   /** How many renderers (GPU contexts) this page has made. 1 is the mark. */
@@ -929,7 +962,7 @@ export interface IslandHandle {
   dispose: () => Promise<void>;
   onPick: (fn: (e: PickEvent) => void) => () => void;
   info: () => IslandInfo;
-  setView: (v: { az?: number; el?: number; dist?: number }) => void;
+  setView: (v: { az?: number; el?: number; dist?: number; centre?: [number, number, number] }) => void;
   setCamera: (c: { position: [number, number, number]; target: [number, number, number]; fov?: number; roll?: number }) => void;
   /** Play the descent (the manual, DESCENT); resolves when the window is covered. Only on an island with `def.descent`. */
   descend?: () => Promise<void>;
