@@ -27,7 +27,7 @@ const COTTON: { lit: RGB; mid: RGB; dark: RGB; under: RGB; twig: RGB } = {
   lit: [112, 128, 72], mid: [86, 104, 56], dark: [60, 76, 40], under: [128, 140, 104], twig: [92, 82, 66],
 };
 const WILLOW: { lit: RGB; mid: RGB; dark: RGB; under: RGB; twig: RGB } = {
-  lit: [116, 128, 90], mid: [92, 104, 72], dark: [70, 82, 56], under: [158, 164, 146], twig: [108, 78, 58],
+  lit: [112, 130, 80], mid: [86, 106, 62], dark: [62, 78, 46], under: [150, 158, 136], twig: [108, 78, 58],
 };
 
 const mixC = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];

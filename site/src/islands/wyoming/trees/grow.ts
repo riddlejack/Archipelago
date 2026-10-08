@@ -462,18 +462,18 @@ function willow(P: TreeParams) {
     let x = Math.cos(a) * f, y = 0, z = Math.sin(a) * f;
     const tilt = range(r, 0.08, 0.5) * (0.5 + f / (R * 0.22 + 1e-3)), az = a + gauss(r) * 0.4;
     let dx = Math.sin(tilt) * Math.cos(az), dy = Math.cos(tilt), dz = Math.sin(tilt) * Math.sin(az);
-    const L = (H * range(r, 0.55, 1.05)) / Math.max(0.65, dy), n = 7, step = L / n, rs = range(r, 0.008, 0.02), rnd = r();
+    const L = (H * range(r, 0.55, 1.05)) / Math.max(0.65, dy), n = 7, step = L / n, rs = range(r, 0.006, 0.013), rnd = r();
     for (let i = 0; i < n; i++) {
       dx += Math.cos(az) * 0.05 + gauss(r) * 0.05; dz += Math.sin(az) * 0.05 + gauss(r) * 0.05; dy -= 0.025;
       const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
       const qx = x + dx * step, qy = y + dy * step, qz = z + dz * step;
       wood(x, y, z, rs * (1 - 0.7 * i / n), qx, qy, qz, rs * (1 - 0.7 * (i + 1) / n), 0.7, STEM, i * step, rnd, 1);
-      for (let d = r() * 0.03, side = 0; d < step; d += range(r, 0.012, 0.024), side++) {
+      for (let d = r() * 0.02, side = 0; d < step; d += range(r, 0.006, 0.012), side++) {
         const s = (i * step + d) / L;
-        if (s < 0.25) continue;
+        if (s < 0.15) continue;
         const px = x + dx * d, py = y + dy * d, pz = z + dz * d, oh = Math.hypot(px, pz) || 1e-3, ox = px / oh, oz = pz / oh;
-        let ex = dx * 0.6 + ox * 0.35 + gauss(r) * 0.3, ey = dy * 0.5 + gauss(r) * 0.3, ez = dz * 0.6 + oz * 0.35 + gauss(r) * 0.3;
-        const len = range(r, 0.16, 0.24) / (Math.hypot(ex, ey, ez) || 1); ex *= len; ey *= len; ez *= len;
+        let ex = dx * 0.5 + ox * 0.45 + gauss(r) * 0.4, ey = dy * 0.4 + gauss(r) * 0.35, ez = dz * 0.5 + oz * 0.45 + gauss(r) * 0.4;
+        const len = range(r, 0.2, 0.3) / (Math.hypot(ex, ey, ez) || 1); ex *= len; ey *= len; ez *= len;
         const nx = ox * 0.5 + gauss(r) * 0.5, ny = 0.6 + gauss(r) * 0.4, nz = oz * 0.5 + gauss(r) * 0.5;
         blade(px, py, pz, ex, ey, ez, Math.hypot(ex, ey, ez) * 0.4, ox * 0.8, 0.5, oz * 0.8, 0.5, 0.5, SPRAY_W, 0.5 + gauss(r) * 0.2, rollFor(ex, ey, ez, nx, ny, nz));
       }

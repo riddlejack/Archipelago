@@ -1285,7 +1285,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         const list = G.trees
           .map(([e, n, h, r, c]) => ({ east: e - G.centre[0] + ce, north: n - G.centre[1] + cn, height: h, radius: r, class: kinds[c] }))
           .filter((t) => t.east > rect.west + 1 && t.east < rect.east - 1 && t.north > rect.south + 1 && t.north < rect.north - 1);
-        const sd = ctx.sunDirection, wind = record.wind.at_1545;
+        // (the record's wind nearest the round-two hour, 4:41 pm: 3.0 m/s from 317 degrees at 4 pm)
+        const sd = ctx.sunDirection, wind = record.wind.at_1600;
         const g = (grove = mountGrove({ trees: list, heightAt: groundAt, wind: { speed: wind.speed_ms, fromDeg: wind.from_deg }, sun: [sd.z, sd.x, sd.y], groundShade: q.get('shade') !== '0', triangles: num('treeTris', 1_000_000) }));
         g.object.rotation.y = -Math.PI / 2;
         g.object.position.set(-cut.n0, 0, -cut.e0);
