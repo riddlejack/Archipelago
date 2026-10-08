@@ -52,7 +52,7 @@ interface Fitted { osm: number; f: Frame; L: number; W: number; face: 'end' | 's
 /** a boat's way in from the lake: the quay's wall stops for it */
 interface Rect { f: Frame; a0: number; a1: number; hw: number }
 
-const STONE_C = col(0xa7a598), COPE_C = col(0xb9b7ab), PILE_C = col(0x57483a), DARK_C = col(0x2b2520), VOID_C = col(0x06080a);
+const STONE_C = col(0xa7a598), COPE_C = col(0xb9b7ab), PILE_C = col(0x57483a), DARK_C = col(0x2b2520), VOID_C = col(0x1d1914); // the dark inside an open boathouse: deep, but the daylight bounced in keeps it off pure black
 
 /** The fitted boathouses this module rebuilds: each one's footprint as a rectangle on its ridge, and its heights. */
 async function fitted(g: Ground): Promise<Fitted[]> {
