@@ -56,6 +56,9 @@ export interface Place {
   /** the SVG's viewBox: x, y, width, height (metres; y down from the top of the box, the ground at 0) */
   view: [number, number, number, number];
   svg: string;
+  /** the ids the SVG defines (a mask): the drawing's second copy, which carries the other ink where a light and a
+   *  dark ground meet behind it (_Place.astro, _inks.ts), is given its own */
+  ids: string[];
   labels: PlaceLabel[];
 }
 
@@ -194,10 +197,11 @@ function florence(): Place {
   const view: [number, number, number, number] = [-3, -115, 159, 117];
   // the tower stands in front of the church's west end: the church is masked out behind its silhouette
   const towerShape = `${path(Tw.plinth, T, true)}${path(Tw.body, T, true)}${path(Tw.crown, T, true)}`;
+  const towerMask = 'hc-place-florence-tower';
   const svg = [
-    `<defs><mask id="hc-place-florence-tower" maskUnits="userSpaceOnUse" x="${view[0]}" y="${view[1]}" width="${view[2]}" height="${view[3]}"><rect x="${view[0]}" y="${view[1]}" width="${view[2]}" height="${view[3]}" fill="#fff"/><path d="${towerShape}" fill="#000"/></mask></defs>`,
+    `<defs><mask id="${towerMask}" maskUnits="userSpaceOnUse" x="${view[0]}" y="${view[1]}" width="${view[2]}" height="${view[3]}"><rect x="${view[0]}" y="${view[1]}" width="${view[2]}" height="${view[3]}" fill="#fff"/><path d="${towerShape}" fill="#000"/></mask></defs>`,
     `<path class="hc-place__ground" d="M-2.5 0H155.5"/>`,
-    `<g mask="url(#hc-place-florence-tower)">`,
+    `<g mask="url(#${towerMask})">`,
     `<path class="hc-place__mass" d="${path(C.mass, E, true)}"/>`,
     `<path class="hc-place__fine" d="${C.lines.map((l) => path(l, E, false)).join('')}"/>`,
     `<g class="hc-place__fine">${C.rounds.map((r) => ell(r, E, E0.k)).join('')}</g>`,
@@ -222,6 +226,7 @@ function florence(): Place {
     label: 'Florence cathedral and its bell tower from the south, after the measured plates of 1733: the nave, the tribunes, the drum and the dome with its lantern, and the bell tower in front of the west end, with a mark on the tower’s terrace where the photographs of the dome were taken',
     view,
     svg,
+    ids: [towerMask],
     labels: [{ text: 'Where I stood', x: lx, y: ly }],
   };
 }

@@ -6,18 +6,30 @@
 // caption stand where they stand in every section, and nothing in the rail moves when the drawing comes or goes.
 // Desk only (960 px and wider, where the rail is pinned beside the photographs); on a phone it is not shown.
 // Debug: `?place=florence` pins one.
+//
+// Its inks: the drawing and its labels are set down twice, one copy exactly over the other (`data-hc-ink-layer`). The
+// second is not shown until a light and a dark ground meet behind the drawing: then the rail's inks (_inks.ts) give
+// each copy the ink of one side and cut each to its own side of the ground's line, so the drawing reads on both as a
+// block of the rail's text does. Nothing is laid behind it. With one ground behind it, and without the script, it is
+// the first copy alone in the rail's ink.
 import { PLACES } from './_place';
 const local = (process.env.PUBLISH ?? '') !== '1';
+/** The drawing's second copy: the same marks, its ids its own. */
+const over = (svg: string, ids: string[]) => ids.reduce((s, id) => s.replaceAll(id, `${id}-over`), svg);
 ---
 
 {
   PLACES.map((p) => (
     <figure class="hc-place" data-hc-place-figure={p.id} role="img" aria-label={p.label}>
-      <svg viewBox={p.view.join(' ')} aria-hidden="true" set:html={p.svg} />
-      {p.labels.map((l) => (
-        <span class="hc-place__label" aria-hidden="true" style={`left:${(l.x * 100).toFixed(2)}%;top:${(l.y * 100).toFixed(2)}%`}>
-          {local && <span class="hc-place__draft">Draft</span>}
-          {l.text}
+      {[p.svg, over(p.svg, p.ids)].map((svg, k) => (
+        <span class:list={['hc-place__layer', k === 1 && 'hc-place__layer--over']} data-hc-ink-layer aria-hidden="true">
+          <svg viewBox={p.view.join(' ')} aria-hidden="true" set:html={svg} />
+          {p.labels.map((l) => (
+            <span class="hc-place__label" aria-hidden="true" style={`left:${(l.x * 100).toFixed(2)}%;top:${(l.y * 100).toFixed(2)}%`}>
+              {local && <span class="hc-place__draft">Draft</span>}
+              {l.text}
+            </span>
+          ))}
         </span>
       ))}
     </figure>
@@ -50,14 +62,29 @@ const local = (process.env.PUBLISH ?? '') !== '1';
       width: min(calc(var(--rail, 300px) - 56px), 38vh);
     }
   }
-  .hc-place > svg {
+  /* The two copies: the first stands in the figure's flow and gives it its size; the second lies exactly over it and
+     is shown only while the drawing has two inks (_inks.ts sets `hc-ink-bands` on the figure, and on each copy its ink
+     and the part of the box it keeps). */
+  .hc-place__layer {
+    display: block;
+    position: relative;
+  }
+  .hc-place__layer--over {
+    display: none;
+    position: absolute;
+    inset: 0;
+  }
+  .hc-place.hc-ink-bands > .hc-place__layer--over {
+    display: block;
+  }
+  .hc-place svg {
     display: block;
     width: 100%;
     height: auto;
     overflow: visible;
   }
   /* Every line keeps its weight in CSS px whatever size it is drawn at: nothing under 1 px. */
-  .hc-place > svg * {
+  .hc-place svg * {
     vector-effect: non-scaling-stroke;
     stroke-linejoin: round;
     stroke-linecap: round;

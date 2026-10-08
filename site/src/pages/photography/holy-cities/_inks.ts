@@ -19,13 +19,24 @@
 //     takes both inks, each on its own side of that line on the page, the line riding the page under the text, as the
 //     dune's crest and the wet sand's edge do in Sand to sea's rail (sand-to-sea/_ground.ts). Nothing fades through
 //     a mid tone; nothing is laid behind the text.
+//   - A drawing in the rail (the place drawing at its foot, _Place.astro) is treated as a block of text is, and it is
+//     tall, so it takes both inks across EVERY line of the ground inside its box (the gallery's edge coming up through
+//     it; the head of a track; the foot of the marble), not the first only. Glyphs can be filled with a split ground;
+//     an SVG's strokes cannot, so the drawing is set down twice, one copy over the other (`data-hc-ink-layer`): the
+//     first copy takes the ink of the side its top stands on, the second the other side's, and each is cut
+//     (clip-path) to the bands of the box that are its side's. The cuts are the ground's own lines, on whole device
+//     pixels; where one copy is cut away the other shows, so nothing is drawn twice and nothing lies behind either.
 //   - A pure function of the scroll position and of the page as laid out: the grounds answer for a place on the page
 //     without their flames' flicker, so an ink never changes at rest and is the same arriving from above or below.
 //   - Where no painted ground answers (the landing, the Holy Sepulchre's rows, Elsewhere, the ending) the block is
 //     left to the shell's inks, as before.
 //
-// No layout is read while the page scrolls: the blocks' boxes are read when the rail or the page is laid out again.
-// Debug: ?inks=off leaves every block to the shell; window.__hcInks.state() says what each block has.
+// No layout is read while the page scrolls: the blocks' boxes are read when the rail or the page is laid out again
+// (a drawing that comes or goes is such a time: its box is read, and its ink set, before the frame it first shows in).
+// On a scroll frame the grounds are asked along each block's stretch of the page and a style is written only where
+// an ink or a line has changed.
+// Debug: ?inks=off leaves every block to the shell; window.__hcInks.state() says what each block has, and
+// window.__hcInks.lum(y) what the grounds say at a page offset.
 
 import { shaftLumAt } from './_elevator';
 
@@ -40,6 +51,11 @@ const OVER = 1.06;
 const UNDER = 0.94;
 /** The steps an ink moves toward white or black in (so a scroll rewrites a block's colour rarely). */
 const STEPS = 24;
+/** A drawing is cut along at most this many lines of the ground; a ground that crosses the mark more often inside one
+ *  box is wavering about it, and the drawing takes the side most of it is on, as a block of text does. */
+const MAX_CUTS = 4;
+/** How far past its box a drawing's copies are kept, px (a stroke's half width, a label's overhang). */
+const SPILL = 40;
 
 type Role = 'ink' | 'muted' | 'accent';
 type Rgb = [number, number, number];
@@ -83,6 +99,8 @@ interface Block {
   pinned: boolean;
   /** it draws with the room's ink variables (a drawing), not with its own colour (text) */
   vars: boolean;
+  /** a drawing's two copies of itself, where it has them: it can then take both inks */
+  layers: [HTMLElement, HTMLElement] | null;
   key: string;
 }
 interface Plan {
@@ -91,6 +109,17 @@ interface Plan {
   a: string;
   b?: string;
   y?: number;
+  side: 'light' | 'dark' | 'split';
+}
+/** What a drawing with two copies takes: the ink of each side, and the lines between them. */
+interface Bands {
+  key: string;
+  light: string | null;
+  dark: string | null;
+  /** the side its top stands on */
+  topLight: boolean;
+  /** the ground's lines inside the box, px from its top, downward; the sides alternate across them */
+  cuts: number[];
   side: 'light' | 'dark' | 'split';
 }
 
@@ -151,6 +180,92 @@ function planFor(role: Role, y0: number, y1: number): Plan | null {
   return { key: `o|${ink}`, a: ink, side: light ? 'light' : 'dark' };
 }
 
+/**
+ * What a drawing takes over the stretch of the page from y0 to y1 (document px), or null where no ground answers:
+ * every line at which the ground crosses the mark inside it, and one ink for all of it that stands on each side.
+ * `win` is where y0 stands in the window (CSS px) and `dpr` the screen's device px to a CSS px: a line is put on a
+ * whole device pixel of the screen, so neither copy is left half covering a row.
+ */
+function bandsFor(role: Role, y0: number, y1: number, win: number, dpr: number): Bands | null {
+  const n = Math.max(2, Math.ceil((y1 - y0) / 4));
+  const h = y1 - y0;
+  // the light side's range of the ground, and the dark side's
+  const lo = [Infinity, Infinity];
+  const hi = [-Infinity, -Infinity];
+  const raw: number[] = [];
+  let count = 0;
+  let lightN = 0;
+  let topLight = true;
+  let prevY = 0;
+  let prevLight = true;
+  for (let k = 0; k <= n; k++) {
+    const y = y0 + (h * k) / n;
+    const l = shaftLumAt(y);
+    if (l === null) continue;
+    const light = l < MARK;
+    const s = light ? 0 : 1;
+    lo[s] = Math.min(lo[s], l);
+    hi[s] = Math.max(hi[s], l);
+    if (light) lightN++;
+    if (!count) topLight = light;
+    else if (light !== prevLight) {
+      // the ground crosses the mark between the last place asked and this one: find the line (the grounds may step there)
+      let a = prevY;
+      let b = y;
+      for (let i = 0; i < 6; i++) {
+        const m = (a + b) / 2;
+        const lm = shaftLumAt(m);
+        if (lm === null) break;
+        if (lm < MARK === prevLight) a = m;
+        else b = m;
+      }
+      raw.push((a + b) / 2 - y0);
+    }
+    count++;
+    prevY = y;
+    prevLight = light;
+  }
+  if (!count) return null;
+  // on whole device pixels; a band with no row of its own left is no band
+  const cuts: number[] = [];
+  let top = topLight;
+  for (const r of raw) {
+    const c = Math.round((Math.round((win + r) * dpr) / dpr - win) * 100) / 100;
+    if (c <= 0) top = !top;
+    else if (c >= h) break;
+    else if (cuts.length && c <= cuts[cuts.length - 1]) cuts.pop();
+    else cuts.push(c);
+  }
+  if (cuts.length > MAX_CUTS) {
+    cuts.length = 0;
+    top = lightN * 2 >= count;
+  }
+  if (!cuts.length) {
+    // one side: the ground that is on it (where some of the ground is on the other side, as far as the mark)
+    const both = lightN > 0 && lightN < count;
+    const ink = top ? inkOn(role, true, Math.min(lo[0], MARK), both ? MARK : hi[0]) : inkOn(role, false, both ? MARK : lo[1], Math.max(hi[1], MARK));
+    return { key: `o|${ink}`, light: top ? ink : null, dark: top ? null : ink, topLight: top, cuts, side: top ? 'light' : 'dark' };
+  }
+  const light = inkOn(role, true, lo[0], hi[0]);
+  const dark = inkOn(role, false, lo[1], hi[1]);
+  return { key: `b|${light}|${dark}|${top ? 'l' : 'd'}|${cuts.join(',')}`, light, dark, topLight: top, cuts, side: 'split' };
+}
+
+/** The part of its box a copy keeps: every second band from `first` (0: from the top band; 1: from the one under it),
+ *  as one outline that runs down the left side from band to band. The box's own top and foot are kept with a spill. */
+function clipOf(cuts: number[], first: 0 | 1): string {
+  const edges = [`${-SPILL}px`, ...cuts.map((c) => `${c}px`), `calc(100% + ${SPILL}px)`];
+  const l = `${-SPILL}px`;
+  const r = `calc(100% + ${SPILL}px)`;
+  const pts: string[] = [];
+  for (let k = first; k + 1 < edges.length; k += 2) pts.push(`${l} ${edges[k]}`, `${r} ${edges[k]}`, `${r} ${edges[k + 1]}`, `${l} ${edges[k + 1]}`);
+  return `polygon(${pts.join(',')})`;
+}
+
+/** The room's ink variables, which a drawing draws with; and all that is written on a drawing's copy. */
+const VARS = ['--ink', '--ink-muted', '--accent'];
+const INKS = [...VARS, 'clip-path'];
+
 const STYLE = `
 .hc-ink-split{background-image:linear-gradient(to bottom,var(--hc-ink-a) 0,var(--hc-ink-a) var(--hc-ink-y),var(--hc-ink-b) var(--hc-ink-y),var(--hc-ink-b) 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 `;
@@ -187,7 +302,9 @@ function mount(room: HTMLElement): void {
     const take = (el: HTMLElement, role: Role, vars: boolean, pin: boolean) => {
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return;
-      next.push({ el, role, vars, pinned: pin, top: pin ? r.top : r.top + y, bottom: pin ? r.bottom : r.bottom + y, key: old.get(el) ?? '' });
+      const copies = vars ? el.querySelectorAll<HTMLElement>(':scope > [data-hc-ink-layer]') : null;
+      const layers: Block['layers'] = copies && copies.length === 2 ? [copies[0], copies[1]] : null;
+      next.push({ el, role, vars, layers, pinned: pin, top: pin ? r.top : r.top + y, bottom: pin ? r.bottom : r.bottom + y, key: old.get(el) ?? '' });
     };
     if (railInner) for (const [sel, role, vars] of RAIL) for (const el of railInner.querySelectorAll<HTMLElement>(sel)) take(el, role, vars, pinned);
     if (column) for (const el of column.querySelectorAll<HTMLElement>('.visit__label')) take(el, 'muted', false, false);
@@ -201,9 +318,32 @@ function mount(room: HTMLElement): void {
     if (b.key === '') return;
     b.key = '';
     const st = b.el.style;
-    b.el.classList.remove('hc-ink-split');
+    b.el.classList.remove('hc-ink-split', 'hc-ink-bands');
     delete b.el.dataset.hcInk;
     for (const p of ['color', '--ink', '--ink-muted', '--accent', '--hc-ink-a', '--hc-ink-b', '--hc-ink-y']) st.removeProperty(p);
+    for (const l of b.layers ?? []) for (const p of INKS) l.style.removeProperty(p);
+  };
+  /** A drawing's two copies: one ink for all of it (the first copy alone, as the drawing was), or both, each copy
+   *  cut to its side's bands. */
+  const paintBands = (b: Block, p: Bands) => {
+    if (b.key === p.key || !b.layers) return;
+    b.key = p.key;
+    b.el.dataset.hcInk = p.side;
+    const st = b.el.style;
+    if (!p.cuts.length) {
+      b.el.classList.remove('hc-ink-bands');
+      for (const l of b.layers) for (const v of INKS) l.style.removeProperty(v);
+      const ink = (p.topLight ? p.light : p.dark) ?? '';
+      for (const v of VARS) st.setProperty(v, ink);
+      return;
+    }
+    for (const v of VARS) st.removeProperty(v);
+    b.layers.forEach((l, k) => {
+      const ink = (p.topLight === (k === 0) ? p.light : p.dark) ?? '';
+      for (const v of VARS) if (l.style.getPropertyValue(v) !== ink) l.style.setProperty(v, ink);
+      l.style.clipPath = clipOf(p.cuts, k as 0 | 1);
+    });
+    b.el.classList.add('hc-ink-bands');
   };
   const paint = (b: Block, p: Plan, y0: number, y1: number) => {
     if (b.key === p.key) return;
@@ -220,7 +360,7 @@ function mount(room: HTMLElement): void {
     }
     b.el.classList.remove('hc-ink-split');
     if (b.vars) {
-      // a drawing takes one side: the one most of it stands on
+      // a drawing set down once (no second copy to carry the other ink) takes one side: the one most of it stands on
       const mid = p.b !== undefined && p.y !== undefined && p.y < (y1 - y0) / 2 ? p.b : p.a;
       st.setProperty('--ink', mid);
       st.setProperty('--ink-muted', mid);
@@ -241,6 +381,15 @@ function mount(room: HTMLElement): void {
       const y1 = b.pinned ? y + b.bottom : b.bottom;
       // (a label far from the window is left as it is: it is painted when it comes near)
       if (!b.pinned && (y1 < y - vh || y0 > y + 2 * vh)) continue;
+      if (b.layers) {
+        const q = bandsFor(b.role, y0, y1, y0 - y, window.devicePixelRatio || 1);
+        if (!q) clear(b);
+        else paintBands(b, q);
+        const up = q ? (q.topLight ? q.light : q.dark) : undefined;
+        const down = q && q.cuts.length ? (q.topLight ? q.dark : q.light) : undefined;
+        out.push({ el: b.el.className.split(' ')[0], y0: Math.round(y0), y1: Math.round(y1), side: q?.side ?? null, a: up ?? undefined, b: down ?? undefined, line: q?.cuts[0], cuts: q?.cuts });
+        continue;
+      }
       const p = planFor(b.role, y0, y1);
       if (!p) clear(b);
       else paint(b, p, y0, y1);
@@ -270,12 +419,20 @@ function mount(room: HTMLElement): void {
     if (column) ro.observe(column);
     // the caption's lines wrap as its words change: its blocks' boxes move
     for (const el of railInner?.querySelectorAll<HTMLElement>('.rail__now, .rail__now > *, .rail__instrument') ?? []) ro.observe(el);
+    // a drawing comes and goes with its city's sections (it is held to the window, so nothing else in the rail moves
+    // when it does): its box is read as it comes, and its ink set, before the frame it is first painted in
+    const shown = new ResizeObserver(() => {
+      read();
+      if (queued) cancelAnimationFrame(queued);
+      frame();
+    });
+    for (const [sel, , vars] of RAIL) if (vars) for (const el of railInner?.querySelectorAll<HTMLElement>(sel) ?? []) shown.observe(el);
   }
   // (a ground registers when its module mounts, which may be after this: read again once the room has settled)
   window.setTimeout(relayout, 600);
   window.setTimeout(relayout, 2500);
   relayout();
-  (window as unknown as { __hcInks: unknown }).__hcInks = { state: () => state, mark: MARK, relayout };
+  (window as unknown as { __hcInks: unknown }).__hcInks = { state: () => state, mark: MARK, relayout, lum: (docY: number) => shaftLumAt(docY) };
 }
 
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('inks') !== 'off') {
