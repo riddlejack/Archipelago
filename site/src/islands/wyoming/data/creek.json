@@ -1,0 +1,273 @@
+{
+ "$comment": "Written by pipeline/wyoming_creek.py (its docstring is the manual); do not edit by hand.",
+ "what": "The Wyoming island's new slab: the sage flat by Spread Creek (Grand Teton National Park), where Jack rode on 11 August 2025, 16:34 to 16:47. Every sheet listed here is baked from the open survey (pipeline/wyoming_survey.py) by pipeline/wyoming_creek.py.",
+ "frame": "record.json `frame`: east, north, up metres from the ranch gate (the phone's GPS in IMG_2360), through WGS84 ECEF; up has the Earth's curvature in it",
+ "world": {
+  "x": "north - n0 (+x north, the right edge)",
+  "y": "up (the gate's ground is 0)",
+  "z": "east - e0 (-z west, the far edge, facing the range; +z east, the near edge)",
+  "e0_n0": "the cut's centre (cuts.<name>.centre_en)",
+  "up_bearing_deg": 270.0,
+  "as": "remap.ts (WORLD) and flat.ts: x = north' - n0, y = up', z = east' - e0"
+ },
+ "cuts": {
+  "wide": {
+   "rect_en": {
+    "west": 1000.0,
+    "east": 1420.0,
+    "south": -600.0,
+    "north": -200.0
+   },
+   "size_m": [
+    400.0,
+    420.0
+   ],
+   "size_what": "[across (x, north-south), deep (z, east-west)]",
+   "centre_en": [
+    1210.0,
+    -400.0
+   ],
+   "lattice_rows": [
+    40,
+    880
+   ],
+   "lattice_cols": [
+    40,
+    840
+   ],
+   "world_from_en": "x = north - (-400), y = up, z = east - (1210)"
+  },
+  "tight": {
+   "rect_en": {
+    "west": 1160.0,
+    "east": 1420.0,
+    "south": -420.0,
+    "north": -200.0
+   },
+   "size_m": [
+    220.0,
+    260.0
+   ],
+   "size_what": "[across (x, north-south), deep (z, east-west)]",
+   "centre_en": [
+    1290.0,
+    -310.0
+   ],
+   "lattice_rows": [
+    360,
+    880
+   ],
+   "lattice_cols": [
+    400,
+    840
+   ],
+   "world_from_en": "x = north - (-310), y = up, z = east - (1290)"
+  }
+ },
+ "lattice": {
+  "rect_en": {
+   "west": 980.0,
+   "east": 1440.0,
+   "south": -620.0,
+   "north": -180.0
+  },
+  "cell_m": 0.5,
+  "width": 881,
+  "height": 921,
+  "layout": "row j: east = rect.west + cell * j (row 0 the far, west edge); column i: north = rect.south + cell * i (column 0 the left, south edge); samples on the border"
+ },
+ "extent": {
+  "why": "Spread Creek crosses any north-up rectangle at about 28 degrees (its braids run west-north-west), so it cannot fill a north edge end to end. The wide cut takes the wet braids across its north-east (in through the east edge, out through the north edge), the dry side branch of the fan with its gravel bars diagonally through the middle, the conifer band and the grove's edge in the west half, and the open sage with the riders' main trail (north -540 to -615) in the south and south-east. It is 40 m wider north to south than the asked 360 so the trail stays on it. The tight cut is the wide cut's north-east corner: braids, bars, trees in its west half, sage between the branches; it cannot also hold the brief's two eyes (they lie 240 m south-west of the braids).",
+  "brief_eyes_en": {
+   "flat (brief)": [
+    1050.0,
+    -500.0
+   ],
+   "trail": [
+    900.0,
+    -600.0
+   ]
+  },
+  "poses_eyes": [
+   {
+    "slug": "flat",
+    "id": "wyoming-20250811-010",
+    "title": "Two riders on the flat, the range ahead",
+    "e": 1350.6,
+    "n": -500.0,
+    "heading": 291.768,
+    "hfov": 41.646
+   },
+   {
+    "slug": "moran",
+    "id": "wyoming-20250811-011",
+    "title": "Yellow brush, dust and Mount Moran",
+    "e": 600.2,
+    "n": -300.1,
+    "heading": 281.615,
+    "hfov": 33.291
+   },
+   {
+    "slug": "treeline",
+    "id": "wyoming-20250811-007",
+    "title": "The flat, the tree line and the range",
+    "e": 1800.8,
+    "n": -800.0,
+    "heading": 260.559,
+    "hfov": 41.825
+   },
+   {
+    "slug": "trail",
+    "id": "wyoming-20250811-008",
+    "title": "Two riders on the trail toward the trees",
+    "e": 900.4,
+    "n": -600.1,
+    "heading": 284.432,
+    "hfov": 42.774
+   }
+  ],
+  "eye_note": "The brief's flat eye (1050, -500) is poses.json's `flat` re-solved with the rays frame's focal length; poses.json's own `flat` is (1351, -500). Both are inside the wide cut. The eyes are good to 250 to 550 m along the line of sight (poses.json `uncertainty`), the trail's to 1.2 km.",
+  "scores": {
+   "chosen wide": {
+    "rect_en": {
+     "west": 1000.0,
+     "east": 1420.0,
+     "south": -600.0,
+     "north": -200.0
+    },
+    "wet_m2": 3623,
+    "gravel_percent": 28.9,
+    "creek_bed_percent": 40.1,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 68.1,
+    "trees_over_4m_percent_west_half": 17.1,
+    "trees_over_4m_percent_east_half": 9.6,
+    "open_sage_percent_east_half": 37.6,
+    "eye_distance_m": {
+     "flat (brief)": 0,
+     "trail": 100,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 400,
+     "treeline (poses.json)": 430,
+     "trail (poses.json)": 100
+    }
+   },
+   "chosen tight": {
+    "rect_en": {
+     "west": 1160.0,
+     "east": 1420.0,
+     "south": -420.0,
+     "north": -200.0
+    },
+    "wet_m2": 3203,
+    "gravel_percent": 43.0,
+    "creek_bed_percent": 57.9,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 57.3,
+    "trees_over_4m_percent_west_half": 16.4,
+    "trees_over_4m_percent_east_half": 8.6,
+    "open_sage_percent_east_half": 25.3,
+    "eye_distance_m": {
+     "flat (brief)": 136,
+     "trail": 316,
+     "flat (poses.json)": 80,
+     "moran (poses.json)": 560,
+     "treeline (poses.json)": 538,
+     "trail (poses.json)": 316
+    }
+   },
+   "wide at 420 x 360 (north -540 to -180)": {
+    "rect_en": {
+     "west": 1000.0,
+     "east": 1420.0,
+     "south": -540.0,
+     "north": -180.0
+    },
+    "wet_m2": 4660,
+    "gravel_percent": 30.9,
+    "creek_bed_percent": 42.5,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 63.3,
+    "trees_over_4m_percent_west_half": 16.4,
+    "trees_over_4m_percent_east_half": 10.8,
+    "open_sage_percent_east_half": 32.0,
+    "eye_distance_m": {
+     "flat (brief)": 0,
+     "trail": 117,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 400,
+     "treeline (poses.json)": 461,
+     "trail (poses.json)": 116
+    }
+   },
+   "wide at 420 x 360 (north -580 to -220)": {
+    "rect_en": {
+     "west": 1000.0,
+     "east": 1420.0,
+     "south": -580.0,
+     "north": -220.0
+    },
+    "wet_m2": 2905,
+    "gravel_percent": 28.3,
+    "creek_bed_percent": 39.6,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 67.6,
+    "trees_over_4m_percent_west_half": 16.9,
+    "trees_over_4m_percent_east_half": 10.0,
+    "open_sage_percent_east_half": 37.1,
+    "eye_distance_m": {
+     "flat (brief)": 0,
+     "trail": 102,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 400,
+     "treeline (poses.json)": 440,
+     "trail (poses.json)": 102
+    }
+   },
+   "wide 60 m east (more braids, the trail eye 171 m off)": {
+    "rect_en": {
+     "west": 1060.0,
+     "east": 1480.0,
+     "south": -540.0,
+     "north": -180.0
+    },
+    "wet_m2": 8134,
+    "gravel_percent": 35.5,
+    "creek_bed_percent": 50.0,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 63.3,
+    "trees_over_4m_percent_west_half": 13.9,
+    "trees_over_4m_percent_east_half": 8.3,
+    "open_sage_percent_east_half": 28.0,
+    "eye_distance_m": {
+     "flat (brief)": 10,
+     "trail": 171,
+     "flat (poses.json)": 0,
+     "moran (poses.json)": 460,
+     "treeline (poses.json)": 413,
+     "trail (poses.json)": 171
+    }
+   },
+   "tight centred on the brief's flat eye": {
+    "rect_en": {
+     "west": 1100.0,
+     "east": 1360.0,
+     "south": -420.0,
+     "north": -200.0
+    },
+    "wet_m2": 1737,
+    "gravel_percent": 39.9,
+    "creek_bed_percent": 52.3,
+    "north_60m_strip_mostly_bed_percent_of_its_length": 56.9,
+    "trees_over_4m_percent_west_half": 16.6,
+    "trees_over_4m_percent_east_half": 11.3,
+    "open_sage_percent_east_half": 28.5,
+    "eye_distance_m": {
+     "flat (brief)": 94,
+     "trail": 269,
+     "flat (poses.json)": 80,
+     "moran (poses.json)": 500,
+     "treeline (poses.json)": 582,
+     "trail (poses.json)": 269
+    }
+   }
+  },
+  "scores_what": "crude 1 m cover over the rectangle from NAIP (19 July 2022) and the lidar height model: wet = NDWI > 0.12, bright, low; gravel = bright, NDVI < 0.05, under 0.6 m; trees over 4 m; open sage = under 1.2 m, NDVI < 0.15, not wet or gravel. Only for choosing; the sheets use the masks step's finer cover",
+  "frame": "docs/photography-run/islands/frames/wyoming-creek-extent-2026-10-08.jpg"
+ }
+}
