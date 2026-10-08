@@ -47,7 +47,8 @@ export const LOAD: Record<IslandId, (q: URLSearchParams) => Promise<Woken>> = {
 
   'high-places': async (q) => {
     const { loadHighPlaces } = await import('../high-places/def');
-    const { def } = await loadHighPlaces('bowl', q);
+    // the island's own default cut, and its ?cut= (High places' thread, October 8: the village)
+    const { def } = await loadHighPlaces(undefined, q);
     return { def };
   },
 
