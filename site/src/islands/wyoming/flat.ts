@@ -893,7 +893,7 @@ function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((camera: P
  * seven tenths the near edge's size, not half. Nearer than `minDistance` the middle distance's brush thins to
  * spikes inside its triangle budget; lower than 4 degrees the camera is under the sage's tops.
  */
-const VIEW = { fov: 22, azimuth: -22, elevation: 7, distance: 415, minElevation: 4, maxElevation: 60, minDistance: 230, maxDistance: 760, target: [0, 1, -12] as [number, number, number], sagePx: 1.5, grassPx: 16, sageTris: 400_000 };
+const VIEW = { fov: 22, azimuth: -22, elevation: 7, distance: 415, minElevation: 4, maxElevation: 60, minDistance: 230, maxDistance: 760, target: [22, 1, -4] as [number, number, number], sagePx: 1.5, grassPx: 16, sageTris: 400_000 };
 
 export interface FlatDeps {
   poses: unknown;
@@ -969,7 +969,8 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       maxDistance: VIEW.maxDistance * size,
       driftPeriod: frozen === null ? 300 : 0,
       near: 0.3,
-      target: [num('tn', VIEW.target[0]), num('tu', VIEW.target[1]), num('te', VIEW.target[2] * size)],
+      // (a little north-east of the slab's middle: from the south-east the near corner stands larger than the far one, and the whole slab then sits in the window)
+      target: [num('tn', VIEW.target[0] * size), num('tu', VIEW.target[1]), num('te', VIEW.target[2] * size)],
     },
     // (the gate's posts and the wall stand up to 12 m over the ground: the shadow map takes them in)
     slab: {
@@ -1214,7 +1215,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         // the first view's budget out to the farthest zoom; a camera that comes in has more plants large in its window, and is
         // given up to 1.6 times it by the nearest distance (the middle distance thins to spikes otherwise; the frame then costs more than the first view's)
         const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
-        const about = new Vector3(VIEW.target[0], VIEW.target[1], VIEW.target[2] * size);
+        const about = new Vector3(VIEW.target[0] * size, VIEW.target[1], VIEW.target[2] * size);
         const eyeAt = new Vector3();
         const budgetFor = posed || q.has('sageTris') ? null : (c: PerspectiveCamera): number => tris * (1 + 0.6 * smooth01((VIEW.distance * size - eyeAt.setFromMatrixPosition(c.matrixWorld).distanceTo(about)) / ((VIEW.distance - VIEW.minDistance) * size)));
         drive = driveSage(sage, camera, budgetFor);
