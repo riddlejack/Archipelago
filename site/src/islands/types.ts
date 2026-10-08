@@ -84,11 +84,20 @@
 //   site/public/_islands/_sky/<island>.png and a JSON naming its sources; or `sky.stops`, colour bands by
 //   bearing), so it turns with the orbit. Each texel is the colour that comes out as the photograph's under the
 //   island's own curve and exposure; over it the clear sky's glow round the sun for the island's sun (the Perez
-//   circumsolar factor, Preetham 1999, to the power `sky.sunGlow`, default 0.6) and the sun's disc. Under the
-//   horizon: just below it his sea or land (a sea horizon from his vantage), then light, muted air by bearing,
-//   a little darker toward the nadir, where every bearing meets one colour. `horizon: 'lowered'` (or
-//   ?horizon=lowered) squeezes the dome so its horizon stands at -30 degrees: from the orbit the photograph's
-//   sky and sea stand behind the island. With a sky:
+//   circumsolar factor, Preetham 1999, to the power `sky.sunGlow`, default 0.6) and the sun's disc. The horizon
+//   is a line: the map's sky and ground are read apart. Under it the map's band: over the bearings the map's
+//   JSON names as sea (`sea`, from the coast's line and his frames) his water to the horizon, over land his land
+//   through the air; from about 2 degrees down it gives way to air: light, cool and muted, the horizon's haze in
+//   that bearing a little toward the band, its bearing's share easing out as cos(elevation)^1.5, so every
+//   bearing meets one colour at the nadir (no fan, no pinch), gaining a sixth of depth there. Clouds: where the
+//   JSON names a patch (`clouds`, cut from his frame by the pipeline) his cumulus is drawn over the sky at the
+//   bearings and elevations his frame saw them, on a plane 1 km up drifting on the record's wind (`water.wind`
+//   or `water.look.wind`; still without one), from his frame's arrangement half a 20-minute loop either way and
+//   fading out and in at the loop's turn; in the background only (not the light, not the haze). `horizon:
+//   'lowered'` (or ?horizon=lowered) tilts the dome about the camera's right axis, so its horizon is a great
+//   circle lying straight across the window at 0.62 of the way from the centre to the top edge through the
+//   orbit, climbing out of the window past 50 degrees down and easing to the true horizon at eye level (the
+//   haze tilts with it, the light does not; the sun and its glow stay where the sun is). With a sky:
 //     the environment is the dome itself (its sky, and under the horizon the photographs' own ground, easing to
 //     `light.sky.ground` where the island gives one: a far map cannot know the sand at a cliff's foot), filtered
 //     at mount and again when the sun moves by half a degree; the

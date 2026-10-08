@@ -3,7 +3,7 @@
   "island": "australia",
   "map": "australia.png",
   "layout": "equirectangular 512 x 256, sRGB; row 0 the zenith, the last row the nadir; north at the centre column, east to its right",
-  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed); under the horizon the photographs' own colours (sea, sand, lake, land), unmuted",
+  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), softened above the horizon only; under the horizon to 10 degrees: over the sea his water per row (the darker 40 per cent of the frames' water: the sea between whitecaps); over land his heath's median through the air from 300 m up; the sea's arc [127.0, 312.0]; below that its last row",
   "glow_removed": 0.6,
   "turbidity": 2.0,
   "visibility_m": 60000,
@@ -13,6 +13,28 @@
     "altitude": 51.28
   },
   "model": "Preetham, Shirley, Smits 1999, A Practical Analytic Model for Daylight (SIGGRAPH)",
+  "sea": [
+    127.0,
+    312.0
+  ],
+  "band_depth": 10.0,
+  "clouds": {
+    "map": "australia-clouds.png",
+    "from": "australia-20260317-003",
+    "bearing": [
+      273.6,
+      312.2
+    ],
+    "elevation": [
+      0.0,
+      7.263
+    ],
+    "size": [
+      1440,
+      271
+    ],
+    "cloud_share": 0.241
+  },
   "sources": [
     {
       "id": "australia-20260317-003",
@@ -32,6 +54,8 @@
       "pitch_used": -6.16,
       "sky_px": 194010,
       "ground_px": 993600,
+      "water_px": 261633,
+      "land_px": 60399,
       "anchors": [
         [
           "sky",
@@ -40,7 +64,21 @@
             0.124,
             0.187,
             0.207
-          ]
+          ],
+          {
+            "low": [
+              0.121,
+              0.189,
+              0.209
+            ],
+            "at": 2.0,
+            "high": [
+              0.137,
+              0.186,
+              0.203
+            ],
+            "at_high": 6.1
+          }
         ],
         [
           "sky",
@@ -49,7 +87,21 @@
             0.142,
             0.204,
             0.213
-          ]
+          ],
+          {
+            "low": [
+              0.145,
+              0.208,
+              0.215
+            ],
+            "at": 2.5,
+            "high": [
+              0.136,
+              0.2,
+              0.211
+            ],
+            "at_high": 4.4
+          }
         ],
         [
           "sky",
@@ -58,7 +110,21 @@
             0.189,
             0.215,
             0.198
-          ]
+          ],
+          {
+            "low": [
+              0.191,
+              0.218,
+              0.199
+            ],
+            "at": 2.9,
+            "high": [
+              0.183,
+              0.212,
+              0.193
+            ],
+            "at_high": 4.5
+          }
         ]
       ]
     },
@@ -78,6 +144,8 @@
       "vfov": 6.93,
       "sky_px": 153253,
       "ground_px": 675360,
+      "water_px": 326406,
+      "land_px": 242409,
       "anchors": [
         [
           "sky",
@@ -86,7 +154,21 @@
             0.092,
             0.151,
             0.198
-          ]
+          ],
+          {
+            "low": [
+              0.092,
+              0.151,
+              0.198
+            ],
+            "at": 0.8,
+            "high": [
+              0.092,
+              0.151,
+              0.198
+            ],
+            "at_high": 1.8
+          }
         ]
       ]
     },
@@ -106,6 +188,8 @@
       "vfov": 5.47,
       "sky_px": 357604,
       "ground_px": 440640,
+      "water_px": 320562,
+      "land_px": 77629,
       "anchors": [
         [
           "sky",
@@ -114,7 +198,21 @@
             0.126,
             0.17,
             0.203
-          ]
+          ],
+          {
+            "low": [
+              0.126,
+              0.17,
+              0.203
+            ],
+            "at": 1.1,
+            "high": [
+              0.126,
+              0.17,
+              0.203
+            ],
+            "at_high": 2.1
+          }
         ]
       ]
     }

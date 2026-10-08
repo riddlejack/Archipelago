@@ -283,6 +283,8 @@ async function build(
           upBearing: def.heights?.meta?.up_bearing_deg ?? def.extent?.upBearingDeg ?? 0,
           exposure,
           night,
+          camera,
+          wind: def.water?.wind ?? def.water?.look?.wind ?? null,
           bounce:
             def.light?.sky?.ground !== undefined
               ? (() => {
@@ -570,7 +572,7 @@ async function build(
       // the page's veil (or lift) eases out well below its words' band, so it never reads as a line
       const bottom = (ctx.frame.top * 2.4) / Math.max(1, cssH);
       const halfDiagonal = Math.hypot(box.hw, box.hd);
-      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, view.distance - halfDiagonal, scene, renderer);
+      sky.update(light.direction, { amount: ctx.frame.top > 0 ? ctx.frame.veil : 0, bottom }, view.distance - halfDiagonal, scene, renderer, t);
       // ?sky= on an island that lights itself: its own fill would double the dome's light
       if (labSky && !night) light.fill.intensity = 0;
     }

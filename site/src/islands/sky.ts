@@ -10,11 +10,11 @@
 // drawn in the dome (not in the light it gives: the key light is the sun). The dome is the scene's background,
 // sampled per pixel by direction, so it turns with the orbit.
 //
-// Under the horizon the dome is air, not ground: with `horizon: 'true'` the photographs' colours there (sea,
-// sand, lake, land) are desaturated and mixed mostly toward the horizon's own haze in that bearing, and darken a
-// little toward the nadir, where every bearing meets one colour (no seam at the pole). With 'lowered' the
-// whole dome is squeezed so the horizon stands at -30 degrees (sine -0.5): from the orbit the photograph's sky
-// and its sea or land then stand behind the island, less muted.
+// Under the horizon the dome is air, not ground (see AIR below): the map's band of his sea or land holds from the
+// horizon (a sharp line: the sky and the ground are read from the map apart) and gives way to light, muted air
+// that meets one colour at the nadir. His frame's clouds, where the map's JSON names a patch, lie over the sky on
+// a plane drifting on the record's wind. With 'lowered' the dome is tilted about the camera's right axis, so its
+// horizon is a great circle lying straight across the window (LOWERED below).
 //
 // THE LIGHT. The environment is the dome itself, drawn into a 256 x 128 target and filtered into the
 // environment's mips (PMREM) at mount and again whenever the sun has moved by half a degree; the hemisphere
@@ -48,6 +48,7 @@ import {
   RenderTarget,
   RepeatWrapping,
   Vector3,
+  type PerspectiveCamera,
   type Scene,
   type WebGPURenderer,
 } from 'three/webgpu';
@@ -63,6 +64,7 @@ import {
   normalize,
   float,
   fract,
+  fwidth,
   length,
   max,
   mix,
@@ -95,15 +97,31 @@ export interface SkyMapMeta {
   glow_removed?: number;
   turbidity?: number;
   visibility_m?: number;
+  /** His frame's clouds, cut from its sky: a patch by bearing and elevation (pipeline/island_sky.py). */
+  clouds?: { map: string; bearing: [number, number]; elevation: [number, number] } | null;
 }
 
 export type Horizon = 'true' | 'lowered';
 
-/** Under the horizon, by choice: how much of the photographs' hue shows through the air, its saturation, how much it darkens toward the nadir. */
-const AIR: Record<Horizon, { hue: number; sat: number; dark: number; lower: number }> = {
-  true: { hue: 0.4, sat: 0.65, dark: 0.18, lower: 0 },
-  lowered: { hue: 0.85, sat: 0.9, dark: 0.3, lower: -0.5 },
-};
+/**
+ * Under the horizon. The map's band (his sea to a sharp horizon, his land through the air) holds from the horizon
+ * and gives way to air between `band0` and `band1` (sines of the depression: about 2 and 11.5 degrees). The air:
+ * the horizon's haze in that bearing mixed `fromBand` toward the band's colour 2 degrees down, its saturation
+ * `sat` of that; its bearing's share eases out as cos(elevation)^1.5, so every bearing meets one colour at the
+ * nadir (their mean) and no fan or pinch shows there; `dark` of depth gained toward the nadir.
+ */
+const AIR = { band0: 0.035, band1: 0.2, fromBand: 0.35, sat: 0.6, dark: 0.16 };
+/**
+ * The lowered horizon: a great circle, tilted about the camera's right axis, so it lies straight across the
+ * window. Its height: `above` of the way from the window's centre to its top edge while the orbit looks down by
+ * up to `climbFrom` degrees; from there it climbs out of the window as fast as the camera tips, so looking down
+ * shows only air; at eye level it is the true horizon (the tilt eases to 0 over `knee` degrees).
+ */
+const LOWERED = { above: 0.62, climbFrom: 50, knee: 4 };
+/** Cumulus base over the coast (metres): with the wind, how fast the clouds cross the sky. */
+const CLOUD_BASE = 1000;
+/** The clouds drift from his frame's arrangement for half this either way (s), then fade and begin again there. */
+const CLOUD_LOOP = 1200;
 
 // ---------------------------------------------------------------------------------------------------------------
 // the physical sky's numbers
@@ -228,6 +246,10 @@ export interface WorldSkyOptions {
   /** The island's own word for what its ground gives back (`light.sky.ground` times its intensity, linear): the
    *  environment's lower half eases to it, since a far map cannot know the sand at a cliff's foot. */
   bounce?: [number, number, number] | null;
+  /** The camera the background is drawn for (the lowered horizon's tilt follows it). */
+  camera?: PerspectiveCamera | null;
+  /** The record's wind (`water.wind` or `water.look.wind`): the clouds drift on it. */
+  wind?: { speed: number; from: number } | null;
 }
 
 export interface WorldSky {
@@ -247,18 +269,23 @@ export interface WorldSky {
   sunLight: (altitude: number) => { colour: [number, number, number]; intensity: number };
   /** Give the scene the dome as its environment (at mount, and when the sun has moved). */
   environment: (scene: Scene, renderer: WebGPURenderer) => void;
-  /** Per drawn frame: the sun's direction (world, toward the light) and the page's veil. True when the environment was redrawn. */
-  update: (sun: Vector3, veil: { amount: number; bottom: number }, hazeStart: number, scene: Scene, renderer: WebGPURenderer) => boolean;
+  /** Per drawn frame: the sun's direction (world, toward the light), the page's veil, the island's time (s, the
+   *  clouds' drift). True when the environment was redrawn. */
+  update: (sun: Vector3, veil: { amount: number; bottom: number }, hazeStart: number, scene: Scene, renderer: WebGPURenderer, t?: number) => boolean;
   dispose: () => void;
 }
 
 /** The sky for an island. `mapUrl` or `sky.stops` gives the colours; `sun` its direction at mount (world). */
 export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Vector3): Promise<WorldSky> {
-  const src = mapUrl ? await loadMap(mapUrl) : mapFromStops(o.sky.stops ?? []);
+  const cloudMeta = mapUrl && o.meta.clouds && !o.night ? o.meta.clouds : null;
+  const [src, cloudSrc] = await Promise.all([
+    mapUrl ? loadMap(mapUrl) : Promise.resolve(mapFromStops(o.sky.stops ?? [])),
+    cloudMeta ? loadMap(mapUrl!.replace(/[^/]*$/, cloudMeta.map)).catch(() => null) : Promise.resolve(null),
+  ]);
   const visibility = Math.max(100, o.air.visibility);
   const T = o.meta.turbidity ?? turbidityFor(visibility);
   const glowPower = o.night ? 0 : (o.sky.sunGlow ?? o.meta.glow_removed ?? GLOW_DEFAULT);
-  const air = AIR[o.horizon];
+  const lowered = o.horizon === 'lowered';
 
   // ---- the map in light: each texel what comes out as the photograph's colour (rows from the nadir up)
   const base = new Float32Array(MW * MH * 3);
@@ -293,23 +320,63 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   map.generateMipmaps = false;
   map.needsUpdate = true;
 
+  // ---- his frame's clouds in light (rows from the horizon up), and their place
+  let clouds: DataTexture | null = null;
+  let cloudBase: Float32Array | null = null;
+  const cw = cloudSrc?.w ?? 1;
+  const ch = cloudSrc?.h ?? 1;
+  if (cloudSrc && cloudMeta) {
+    cloudBase = new Float32Array(cw * ch * 4);
+    const ch16 = new Uint16Array(cw * ch * 4);
+    for (let j = 0; j < ch; j++) {
+      for (let i = 0; i < cw; i++) {
+        const p = ((ch - 1 - j) * cw + i) * 4;
+        const q = (j * cw + i) * 4;
+        const a = cloudSrc.data[p + 3] / 255;
+        const L = a > 0 ? sceneFromShown([cloudSrc.data[p], cloudSrc.data[p + 1], cloudSrc.data[p + 2]], o.exposure) : [0, 0, 0];
+        for (let c = 0; c < 3; c++) {
+          cloudBase[q + c] = L[c];
+          ch16[q + c] = DataUtils.toHalfFloat(L[c]);
+        }
+        cloudBase[q + 3] = a;
+        ch16[q + 3] = DataUtils.toHalfFloat(a);
+      }
+    }
+    clouds = new DataTexture(ch16, cw, ch, RGBAFormat, HalfFloatType);
+    clouds.name = 'island sky clouds';
+    clouds.colorSpace = LinearSRGBColorSpace;
+    clouds.wrapS = ClampToEdgeWrapping;
+    clouds.wrapT = ClampToEdgeWrapping;
+    clouds.minFilter = LinearFilter;
+    clouds.magFilter = LinearFilter;
+    clouds.generateMipmaps = false;
+    clouds.needsUpdate = true;
+  }
+  const cb0 = cloudMeta?.bearing[0] ?? 0;
+  const cbSpan = (cloudMeta?.bearing[1] ?? 1) - cb0;
+  const ceTop = (cloudMeta?.elevation[1] ?? 1) * RAD;
+
   // ---- the glow's numbers
   const [, , Cy, Dy, Ey] = perezY(T);
   const G90 = 1 + Cy * Math.exp((Dy * Math.PI) / 2);
 
   const uSun = uniform(sun.clone().normalize());
   const uUp = uniform(o.upBearing * RAD);
-  const uLower = uniform(air.lower);
   const uGlow = uniform(glowPower);
-  const uHue = uniform(air.hue);
-  const uSat = uniform(air.sat);
-  const uDark = uniform(air.dark);
   const uDisc = uniform(new Vector3());
   const uBounce = uniform(new Vector3(...(o.bounce ?? [0, 0, 0])));
   const uBounceOn = uniform(o.bounce ? 1 : 0);
   const uVeil = uniform(0);
   const uVeilBottom = uniform(0.2);
   const uBeta = uniform(3.912 / visibility);
+  /** the lowered horizon's tilt: the camera's right axis (world) and the angle (radians) */
+  const uTiltAxis = uniform(new Vector3(1, 0, 0));
+  const uTilt = uniform(0);
+  /** the clouds' drift on the plane of their base (world x, z, in base heights) and the loop's fade */
+  const uDrift = uniform(new Vector3());
+  const uCloudFade = uniform(1);
+  /** the air at the nadir: every bearing's air, averaged (set below from the CPU twin) */
+  const uNadir = uniform(new Vector3());
   /** Metres of the view's path that are not air: the orbit's distance less the slab's half-diagonal (see haze). */
   const uHazeStart = uniform(0);
   const mist = o.air.mist;
@@ -320,50 +387,85 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   const uMistOwn = uniform(mistColour ? 1 : 0);
   const PI = Math.PI;
   const lumW = vec3(0.2126, 0.7152, 0.0722);
+  /** the map's rows either side of the horizon: the sky and the ground are read apart, so the horizon is a line */
+  const vSkyMin = 0.5 + 0.5 / MH;
+  const vGroundMax = 0.5 - 0.5 / MH;
+  const vHaze = 0.5 + 2 / 180;
+  const vBand = 0.5 - 2 / 180;
 
   /**
    * The dome in a world direction; `disc`: with the sun's disc; `light`: under the horizon the photographs' own
-   * ground (sea, sand, land: the bounce the island is lit by), not the air the eye is shown. Returns vec3, linear.
+   * ground (sea, sand, land: the bounce the island is lit by), not the air the eye is shown, and never tilted;
+   * `cloud`: his frame's clouds over the sky, and the horizon drawn a pixel wide (by the screen's derivatives:
+   * the background only, never a vertex stage). Returns vec3, linear.
    */
-  const dome = (dirIn: TslNode, disc: boolean, light = false): TslNode => {
-    const d = (dirIn as ReturnType<typeof vec3>).normalize();
+  const dome = (dirIn: TslNode, disc: boolean, light = false, cloud = false): TslNode => {
+    const d0 = (dirIn as ReturnType<typeof vec3>).normalize();
+    // the lowered horizon: the direction turned up about the camera's right axis (Rodrigues), so the dome's
+    // horizon is a great circle lying straight across the window
+    let d = d0;
+    if (lowered && !light) {
+      const k = uTiltAxis;
+      const ct = cos(uTilt);
+      const st = sin(uTilt);
+      d = d0.mul(ct).add(k.cross(d0).mul(st)).add(k.mul(k.dot(d0).mul(float(1).sub(ct)))).normalize();
+    }
     const a0 = atan(d.x, d.z.negate()); // from the world's -z, clockwise seen from above
     const s = d.y.clamp(-1, 1);
-    const sp = s.greaterThanEqual(uLower).select(s.sub(uLower).div(float(1).sub(uLower)), s.sub(uLower).div(float(1).add(uLower))).clamp(-1, 1);
-    const el = asin(sp);
+    const el = asin(s);
     const u = fract(a0.add(uUp).div(2 * PI).add(0.5));
     const v = el.div(PI).add(0.5);
-    const at = texture(map, vec2(u, v)).rgb;
-    const haze = texture(map, vec2(u, 0.5 + 2 / 180)).rgb;
-    // the direction as the dome is drawn (the elevation squeezed when the horizon is lowered), for the glow
-    const ce = cos(el);
-    const dd = vec3(sin(a0).mul(ce), sp, cos(a0).negate().mul(ce));
-    const cg = dot(dd, uSun).clamp(-1, 1);
+    const skyC = texture(map, vec2(u, v.max(vSkyMin))).rgb;
+    const groundC = texture(map, vec2(u, v.min(vGroundMax))).rgb;
+    // the horizon a line about a pixel wide (the background is not multisampled)
+    const hw = cloud ? fwidth(s).max(0.0002) : float(light ? 0.004 : 0.0015);
+    const above = smoothstep(hw.negate(), hw, s);
+    // the glow round the sun, from the true direction (the sun stays where it lights from); under the horizon
+    // the air's forward scatter only, weaker, and gone toward the nadir
+    const cg = dot(d0, uSun).clamp(-1, 1);
     const gamma = acos(cg);
     const G = float(1).add(exp(gamma.mul(Dy)).mul(Cy)).add(cg.mul(cg).mul(Ey)).div(G90);
-    const above = smoothstep(-0.03, 0.03, sp);
-    // under the horizon the glow is the air's forward scatter only: weaker, and gone toward the nadir
-    const glow = pow(max(G, 0.0001), uGlow.mul(mix(float(0.3).mul(float(1).sub(sp.negate().clamp(0, 1))), 1, above)));
-    // under the horizon: just below it the photographs' own sea or land (a sea horizon from his vantage); further
-    // down air, its hue from the photographs, mostly the horizon's haze, a little darker toward the nadir
-    const depth = sp.negate().clamp(0, 1);
-    const grey = dot(at, lumW);
-    const hue = mix(vec3(grey), at, uSat);
-    // the horizon's haze differs by bearing; toward the nadir it gives way to the map's own colour there, which is
-    // one colour for every bearing (else the bearings would meet at the nadir as a fan)
-    const hazeD = mix(haze, at, smoothstep(0.3, 0.9, depth));
-    const airC = mix(hazeD, hue, uHue).mul(float(1).sub(uDark.mul(smoothstep(0, 1, depth))));
-    const below = light ? mix(at, uBounce, uBounceOn.mul(smoothstep(0, 0.3, depth))) : mix(at, airC, smoothstep(0.01, 0.08, depth));
-    let c = mix(below, at, above).mul(glow);
+    const depth = s.negate().clamp(0, 1);
+    const glow = pow(max(G, 0.0001), uGlow.mul(mix(float(0.3).mul(float(1).sub(depth)), 1, above)));
+    let below: TslNode;
+    if (light) {
+      below = mix(groundC, uBounce, uBounceOn.mul(smoothstep(0, 0.3, depth)));
+    } else {
+      // the air: the haze over the horizon in this bearing toward the band's colour, muted; its bearing's share
+      // easing out toward the nadir, where every bearing meets their mean
+      const haze = texture(map, vec2(u, vHaze)).rgb;
+      const band = texture(map, vec2(u, vBand)).rgb;
+      const tint = mix(haze, band, AIR.fromBand);
+      const airB = mix(vec3(dot(tint, lumW)), tint, AIR.sat);
+      const w = pow(float(1).sub(depth.mul(depth)).max(0), 0.75);
+      const air = mix(uNadir, airB, w).mul(float(1).sub(smoothstep(0, 1, depth).mul(AIR.dark)));
+      below = mix(groundC, air, smoothstep(AIR.band0, AIR.band1, depth));
+    }
+    let c = mix(below, skyC, above).mul(glow);
+    if (cloud && clouds) {
+      // his clouds on the plane of their base, carried by the wind: the point of the plane seen in this direction,
+      // less the drift, looked up in the patch (so clouds low over the horizon hardly move, as from the shore)
+      const q = vec2(d.x, d.z).div(s.max(0.004));
+      const qs = q.sub(vec2(uDrift.x, uDrift.z));
+      const ds = vec3(qs.x, 1, qs.y).normalize();
+      const bs = atan(ds.x, ds.z.negate()).add(uUp).mul(180 / PI);
+      const du = fract(bs.sub(cb0).add(540).div(360)).mul(360).sub(180);
+      const cu = du.div(cbSpan);
+      const cv = asin(ds.y).div(ceTop);
+      const inside = smoothstep(0, 0.002, cu).mul(smoothstep(1, 0.998, cu)).mul(smoothstep(0, 0.004, cv)).mul(smoothstep(1, 0.996, cv));
+      const cc = texture(clouds, vec2(cu.clamp(0, 1), cv.clamp(0, 1)));
+      c = mix(c, cc.rgb, cc.a.mul(inside).mul(above).mul(uCloudFade).mul(smoothstep(0.0, 0.01, s)));
+    }
     if (disc) {
       // the disc: 0.27 degrees in radius, its edge a hundredth of a degree soft
-      const inDisc = smoothstep(Math.cos(0.285 * RAD), Math.cos(0.265 * RAD), cg).mul(smoothstep(-0.01, 0.01, sp));
+      const inDisc = smoothstep(Math.cos(0.285 * RAD), Math.cos(0.265 * RAD), cg).mul(above);
       c = c.add(uDisc.mul(inDisc));
     }
     return c;
   };
 
-  // ---- the CPU twin (the page's words, the plinth, the sun's strength)
+
+  // ---- the CPU twin (the page's words, the plinth, the sun's strength): the same sums as the nodes
   const sample = (u: number, v: number, out: number[]): number[] => {
     const x = (((u * MW - 0.5) % MW) + MW) % MW;
     const y = Math.min(MH - 1, Math.max(0, v * MH - 0.5));
@@ -380,52 +482,137 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
     }
     return out;
   };
+  const sampleCloud = (u: number, v: number, out: number[]): number[] => {
+    const x = Math.min(cw - 1, Math.max(0, u * cw - 0.5));
+    const y = Math.min(ch - 1, Math.max(0, v * ch - 0.5));
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const x1 = Math.min(cw - 1, x0 + 1);
+    const y1 = Math.min(ch - 1, y0 + 1);
+    const fx = x - x0;
+    const fy = y - y0;
+    for (let c = 0; c < 4; c++) {
+      const a = cloudBase![(y0 * cw + x0) * 4 + c] * (1 - fx) + cloudBase![(y0 * cw + x1) * 4 + c] * fx;
+      const b = cloudBase![(y1 * cw + x0) * 4 + c] * (1 - fx) + cloudBase![(y1 * cw + x1) * 4 + c] * fx;
+      out[c] = a * (1 - fy) + b * fy;
+    }
+    return out;
+  };
   const smooth = (e0: number, e1: number, x: number): number => {
     const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
     return t * t * (3 - 2 * t);
   };
+  /** The lowered horizon's tilt for a camera: [axis x, y, z, angle]. */
+  const tiltFor = (cam: PerspectiveCamera | null | undefined): [number, number, number, number] => {
+    if (!lowered || !cam) return [1, 0, 0, 0];
+    cam.updateMatrixWorld();
+    const m = cam.matrixWorld.elements;
+    const fy = -m[9] / (Math.hypot(m[8], m[9], m[10]) || 1);
+    const down = Math.asin(Math.min(1, Math.max(-1, -fy))) / RAD; // degrees the view looks below level
+    const h0 = Math.atan(Math.tan((cam.fov * RAD) / 2) * LOWERED.above) / RAD;
+    const h = h0 + Math.max(0, down - LOWERED.climbFrom);
+    const x = down - h;
+    const k = LOWERED.knee;
+    const angle = (0.5 * (x + Math.sqrt(x * x + k * k)) - 0.5 * k) * RAD;
+    const n = Math.hypot(m[0], m[1], m[2]) || 1;
+    return [m[0] / n, m[1] / n, m[2] / n, Math.max(0, angle)];
+  };
   const tA = [0, 0, 0];
+  const tS = [0, 0, 0];
+  const tG = [0, 0, 0];
   const tH = [0, 0, 0];
-  const colourAt = (dirIn: readonly number[]): [number, number, number] => {
+  const tB = [0, 0, 0];
+  const tC = [0, 0, 0, 0];
+  const nadirC = [0, 0, 0];
+  let tiltNow: [number, number, number, number] = [1, 0, 0, 0];
+  const colourAt = (dirIn: readonly number[], tilt: [number, number, number, number] = tiltNow, withClouds = false): [number, number, number] => {
     const n = Math.hypot(dirIn[0], dirIn[1], dirIn[2]) || 1;
-    const d = [dirIn[0] / n, dirIn[1] / n, dirIn[2] / n];
+    const d0 = [dirIn[0] / n, dirIn[1] / n, dirIn[2] / n];
+    let d = d0;
+    if (tilt[3] !== 0) {
+      const [kx, ky, kz, a] = tilt;
+      const ct = Math.cos(a);
+      const st = Math.sin(a);
+      const kd = kx * d0[0] + ky * d0[1] + kz * d0[2];
+      const cx = ky * d0[2] - kz * d0[1];
+      const cy = kz * d0[0] - kx * d0[2];
+      const cz = kx * d0[1] - ky * d0[0];
+      d = [d0[0] * ct + cx * st + kx * kd * (1 - ct), d0[1] * ct + cy * st + ky * kd * (1 - ct), d0[2] * ct + cz * st + kz * kd * (1 - ct)];
+      const m = Math.hypot(d[0], d[1], d[2]) || 1;
+      d = [d[0] / m, d[1] / m, d[2] / m];
+    }
     const a0 = Math.atan2(d[0], -d[2]);
     const s = Math.min(1, Math.max(-1, d[1]));
-    const lo = uLower.value as number;
-    const sp = Math.min(1, Math.max(-1, s >= lo ? (s - lo) / (1 - lo) : (s - lo) / (1 + lo)));
-    const el = Math.asin(sp);
+    const el = Math.asin(s);
     const u = ((((a0 + (uUp.value as number)) / (2 * Math.PI) + 0.5) % 1) + 1) % 1;
-    sample(u, el / Math.PI + 0.5, tA);
-    sample(u, 0.5 + 2 / 180, tH);
-    const ce = Math.cos(el);
+    const v = el / Math.PI + 0.5;
+    sample(u, Math.max(v, vSkyMin), tS);
+    sample(u, Math.min(v, vGroundMax), tG);
+    sample(u, vHaze, tH);
+    sample(u, vBand, tB);
     const sv = uSun.value as Vector3;
-    const cg = Math.min(1, Math.max(-1, Math.sin(a0) * ce * sv.x + sp * sv.y - Math.cos(a0) * ce * sv.z));
+    const cg = Math.min(1, Math.max(-1, d0[0] * sv.x + d0[1] * sv.y + d0[2] * sv.z));
     const G = (1 + Cy * Math.exp(Dy * Math.acos(cg)) + Ey * cg * cg) / G90;
-    const above = smooth(-0.03, 0.03, sp);
-    const glow = Math.pow(Math.max(G, 0.0001), (uGlow.value as number) * (0.3 * (1 - Math.min(1, Math.max(0, -sp))) * (1 - above) + above));
-    const depth = Math.min(1, Math.max(0, -sp));
-    const grey = tA[0] * 0.2126 + tA[1] * 0.7152 + tA[2] * 0.0722;
-    const w = uHue.value as number;
-    const dark = 1 - (uDark.value as number) * smooth(0, 1, depth);
-    const toAir = smooth(0.01, 0.08, depth);
-    const toNadir = smooth(0.3, 0.9, depth);
+    const above = s > 0 ? 1 : s < 0 ? 0 : 0.5;
+    const depth = Math.min(1, Math.max(0, -s));
+    const glow = Math.pow(Math.max(G, 0.0001), (uGlow.value as number) * (0.3 * (1 - depth) * (1 - above) + above));
+    const tint = [0, 1, 2].map((c) => tH[c] + (tB[c] - tH[c]) * AIR.fromBand);
+    const grey = tint[0] * 0.2126 + tint[1] * 0.7152 + tint[2] * 0.0722;
+    const w = Math.pow(Math.max(0, 1 - depth * depth), 0.75);
+    const dark = 1 - AIR.dark * smooth(0, 1, depth);
+    const toAir = smooth(AIR.band0, AIR.band1, depth);
     const out: [number, number, number] = [0, 0, 0];
     for (let c = 0; c < 3; c++) {
-      const hue = grey + (tA[c] - grey) * (uSat.value as number);
-      const hz = tH[c] + (tA[c] - tH[c]) * toNadir;
-      const airC = (hz + (hue - hz) * w) * dark;
-      const below = tA[c] + (airC - tA[c]) * toAir;
-      out[c] = (below + (tA[c] - below) * above) * glow;
+      const airB = grey + (tint[c] - grey) * AIR.sat;
+      const air = (nadirC[c] + (airB - nadirC[c]) * w) * dark;
+      const below = tG[c] + (air - tG[c]) * toAir;
+      tA[c] = (below + (tS[c] - below) * above) * glow;
+      out[c] = tA[c];
+    }
+    if (withClouds && cloudBase && s > 0.004) {
+      // at the frame's own arrangement (the drift is a few degrees an hour near the horizon)
+      const q = [d[0] / s, d[2] / s];
+      const dr = uDrift.value as Vector3;
+      const qx = q[0] - dr.x;
+      const qz = q[1] - dr.z;
+      const m = Math.hypot(qx, 1, qz);
+      const bs = (Math.atan2(qx / m, -qz / m) + (uUp.value as number)) / RAD;
+      const du = ((((bs - cb0 + 540) / 360) % 1) + 1) % 1 * 360 - 180;
+      const cu = du / cbSpan;
+      const cv = Math.asin(1 / m) / ceTop;
+      if (cu >= 0 && cu <= 1 && cv >= 0 && cv <= 1) {
+        sampleCloud(cu, cv, tC);
+        const a = tC[3] * (uCloudFade.value as number) * smooth(0, 0.01, s);
+        for (let c = 0; c < 3; c++) out[c] = out[c] + (tC[c] - out[c]) * a;
+      }
     }
     return out;
   };
+  // the air at the nadir: every bearing's air at the horizon's foot, averaged (the twin with w = 1, no darkening)
+  {
+    const acc = [0, 0, 0];
+    const N = 64;
+    for (let k = 0; k < N; k++) {
+      const u = (k + 0.5) / N;
+      sample(u, vHaze, tH);
+      sample(u, vBand, tB);
+      const tint = [0, 1, 2].map((c) => tH[c] + (tB[c] - tH[c]) * AIR.fromBand);
+      const grey = tint[0] * 0.2126 + tint[1] * 0.7152 + tint[2] * 0.0722;
+      for (let c = 0; c < 3; c++) acc[c] += (grey + (tint[c] - grey) * AIR.sat) / N;
+    }
+    nadirC[0] = acc[0];
+    nadirC[1] = acc[1];
+    nadirC[2] = acc[2];
+    (uNadir.value as Vector3).set(acc[0], acc[1], acc[2]);
+  }
   let exposureNow = o.exposure;
   const shown = (d: readonly number[], scale = 1, exposure = exposureNow): [number, number, number] => {
-    const c = colourAt(d);
+    // for the page's words: the camera as it stands now (the words' check turns the orbit itself), with clouds
+    const c = colourAt(d, tiltFor(o.camera), true);
     return shownFromScene([c[0] * scale, c[1] * scale, c[2] * scale], exposure);
   };
   const zenithLum = (): number => {
-    const c = colourAt([0, 1, 0]);
+    const c = colourAt([0, 1, 0], [1, 0, 0, 0]);
     return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
   };
   const sunLight = (altitude: number): { colour: [number, number, number]; intensity: number } => sunThroughAir(altitude, visibility, zenithLum());
@@ -460,9 +647,9 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
     return vec4(output.rgb.mul(h.a).add(h.rgb), output.a);
   })();
 
-  // ---- the background: the dome with its disc, the page's veil darkening the sky toward the top edge
+  // ---- the background: the dome with its clouds and disc, the page's veil darkening the sky toward the top edge
   const veil = float(1).sub(uVeil.mul(float(1).sub(smoothstep(uVeilBottom.mul(0.3), uVeilBottom, screenUV.y))));
-  const background = dome(positionLocal, !o.night).mul(veil);
+  const background = dome(positionLocal, !o.night, false, true).mul(veil);
 
   // ---- the environment: the dome drawn into a small target and filtered
   let envTarget: RenderTarget | null = null;
@@ -512,12 +699,29 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   };
   sunDisc();
 
+  // the wind, toward where it blows, in the world's x and z (the world's -z faces upBearing)
+  const toward = o.wind && o.wind.speed > 0 ? ((o.wind.from + 180 - o.upBearing) * RAD) : null;
+  const windX = toward === null ? 0 : Math.sin(toward) * o.wind!.speed;
+  const windZ = toward === null ? 0 : -Math.cos(toward) * o.wind!.speed;
+
   let lastEnv = -Infinity;
-  const update = (sunDir: Vector3, v: { amount: number; bottom: number }, hazeStart: number, scene: Scene, renderer: WebGPURenderer): boolean => {
+  const update = (sunDir: Vector3, v: { amount: number; bottom: number }, hazeStart: number, scene: Scene, renderer: WebGPURenderer, t = 0): boolean => {
     exposureNow = renderer.toneMappingExposure;
     uHazeStart.value = Math.max(0, hazeStart);
     uVeil.value = v.amount;
     uVeilBottom.value = Math.max(0.01, v.bottom);
+    if (lowered) {
+      tiltNow = tiltFor(o.camera);
+      (uTiltAxis.value as Vector3).set(tiltNow[0], tiltNow[1], tiltNow[2]);
+      uTilt.value = tiltNow[3];
+    }
+    if (clouds) {
+      // from his frame's arrangement, half a loop either way, fading out and back in at the turn
+      const tc = (((t + CLOUD_LOOP / 2) % CLOUD_LOOP) + CLOUD_LOOP) % CLOUD_LOOP;
+      const lived = tc - CLOUD_LOOP / 2;
+      (uDrift.value as Vector3).set((windX * lived) / CLOUD_BASE, 0, (windZ * lived) / CLOUD_BASE);
+      uCloudFade.value = smooth(0, 45, tc) * (1 - smooth(CLOUD_LOOP - 45, CLOUD_LOOP, tc));
+    }
     const sv = uSun.value as Vector3;
     if (sv.distanceToSquared(sunDir) > 1e-10) {
       sv.copy(sunDir).normalize();
@@ -537,13 +741,14 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
     fog,
     at: (direction) => dome(direction, false),
     haze,
-    colourAt,
+    colourAt: (d) => colourAt(d),
     shown,
     sunLight,
     environment,
     update,
     dispose: () => {
       map.dispose();
+      clouds?.dispose();
       envTarget?.dispose();
       pmrem?.dispose();
       generator?.dispose();
