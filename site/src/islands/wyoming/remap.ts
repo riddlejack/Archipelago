@@ -30,8 +30,10 @@ export interface Rect {
 export const DATA: Rect = { ...record.sheets.slab_h.edges };
 /** The 10 m block. */
 export const RANGE: Rect = { ...record.sheets.range_h.edges };
+/** The second 10 m block: the hill where he stood, the ranch flat, the river (near-h). */
+export const NEAR: Rect = { ...record.sheets.near_h.edges };
 /** The slab of the true cut unless the address says otherwise. */
-export const DEFAULT_SLAB: Rect = { west: -26000, east: 5000, south: -17000, north: 16000 };
+export const DEFAULT_SLAB: Rect = { west: -26000, east: 13500, south: -17000, north: 16000 };
 
 /** Terrestrial refraction as the record's checks take it: a point d metres off appears k d^2 / (2 R) higher. */
 export const REFRACTION = { k: record.frame.refraction_used_by_checks.k, R: record.frame.refraction_used_by_checks.r_earth_m };

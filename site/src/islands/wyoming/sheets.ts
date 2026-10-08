@@ -1,15 +1,16 @@
-// Wyoming island: the four baked sheets (data/record.json, `sheets`) read into numbers, and what is derived from
+// Wyoming island: the five baked sheets (data/record.json, `sheets`) read into numbers, and what is derived from
 // them at load: one continuous ground, its slopes, the sun's cast shadow for one instant, how open each place is
 // to the sky, and a coarse grid of bounds and roughness for choosing level of detail. No three.js here.
 //
 // The PNGs are decoded by hand (DecompressionStream and the five PNG filters) rather than through a canvas, so
 // nothing can colour-manage or premultiply the 16 bits packed in R and G.
 //
-// ONE GROUND. range-h (10 m) and slab-h (30 m) are both read bilinearly at texel centres and mixed by a weight
+// ONE GROUND. near-h (10 m: the hill, the ranch flat, the river) is mixed over slab-h the same way, by a weight that
+// falls to 0 over BLEND metres inside each of its four edges (`nearWeight`). range-h (10 m) and slab-h (30 m) are both read bilinearly at texel centres and mixed by a weight
 // that is 1 in the range block and falls to 0 over BLEND metres inside its east and west edges, where the
 // record's `checks.overlap` says the two differ by up to 5.9 m and 14.6 m: no step where they meet.
 import record from './data/record.json';
-import { DATA, RANGE, type Rect } from './remap';
+import { DATA, NEAR, RANGE, type Rect } from './remap';
 
 export const BLEND = 600;
 
@@ -30,6 +31,8 @@ export interface HeightSheet extends Grid {
 export interface Sheets {
   range: HeightSheet;
   slab: HeightSheet;
+  /** near-h: 10 m over the hill, the ranch flat and the river. It and range-h do not overlap. */
+  near: HeightSheet;
   /** range-snow on range's grid, 0..255. */
   snow: Uint8Array;
   /** slab-cover: WorldCover's class codes on a 10 m grid over slab's extent. */
@@ -143,13 +146,14 @@ export async function loadSheets(base: string, read: (url: string) => Promise<Ar
   return res.arrayBuffer();
 }): Promise<Sheets> {
   const s = record.sheets;
-  const [rh, sh, sn, cv] = await Promise.all(
-    [s.range_h.file, s.slab_h.file, s.range_snow.file, s.slab_cover.file].map(async (f) => decodePng(await read(base + f))),
+  const [rh, sh, sn, cv, nh] = await Promise.all(
+    [s.range_h.file, s.slab_h.file, s.range_snow.file, s.slab_cover.file, s.near_h.file].map(async (f) => decodePng(await read(base + f))),
   );
   const cover = s.slab_cover;
   return {
     range: heights(rh, s.range_h),
     slab: heights(sh, s.slab_h),
+    near: heights(nh, s.near_h),
     snow: grey(sn, s.range_snow),
     cover: grey(cv, cover),
     coverGrid: { w: cover.width, h: cover.height, west: cover.edges.west, north: cover.edges.north, cell: cover.metres_per_texel },
@@ -166,6 +170,13 @@ const smooth01 = (t: number): number => {
 
 /** How much of the ground at this east is range-h's (the rest is slab-h's). */
 export const rangeWeight = (e: number): number => smooth01((RANGE.east - e) / BLEND) * smooth01((e - RANGE.west) / BLEND);
+
+/**
+ * How much of the ground at this place is near-h's: 1 inside the block, falling to 0 over BLEND metres inside each
+ * of its four edges (the record's `checks.overlap_near`: the 30 m mean stands off by up to 5.3 m where it ends).
+ */
+export const nearWeight = (e: number, n: number): number =>
+  smooth01((NEAR.east - e) / BLEND) * smooth01((e - NEAR.west) / BLEND) * smooth01((NEAR.north - n) / BLEND) * smooth01((n - NEAR.south) / BLEND);
 
 function bilinear(s: HeightSheet, e: number, n: number): number {
   let fi = (e - s.west) / s.cell - 0.5;
@@ -345,7 +356,7 @@ export interface Coarse {
   rough: Float32Array[];
 }
 
-function coarse(range: HeightSheet, slab: HeightSheet): Coarse {
+function coarse(range: HeightSheet, slab: HeightSheet, near: HeightSheet): Coarse {
   const cols = Math.ceil((DATA.east - DATA.west) / COARSE);
   const rows = Math.ceil((DATA.north - DATA.south) / COARSE);
   const min = new Float32Array(cols * rows).fill(Infinity);
@@ -360,7 +371,7 @@ function coarse(range: HeightSheet, slab: HeightSheet): Coarse {
     }
     return out;
   };
-  for (const s of [range, slab]) {
+  for (const s of [range, slab, near]) {
     const ci = cellOf(s, 1, s.w, true);
     const cj = cellOf(s, 1, s.h, false);
     for (let j = 0; j < s.h; j++) {
@@ -421,6 +432,7 @@ function coarse(range: HeightSheet, slab: HeightSheet): Coarse {
     return out;
   };
   const rl = losses(range, ROUGH_LEVELS, () => false);
+  const nl = losses(near, ROUGH_LEVELS, () => false);
   // slab-h's own levels are 60, 120, 240, 480 m; its bilinear patches are met exactly only by a 10 m lattice,
   // so 20 and 40 m take the 60 m loss, 80 takes 120, 160 takes 240, 320 takes 480. In the range block's core
   // slab-h is not the ground.
@@ -428,6 +440,7 @@ function coarse(range: HeightSheet, slab: HeightSheet): Coarse {
   const slabLevel = [0, 0, 1, 2, 3];
   for (let c = 0; c < cols * rows; c++) {
     let accR = 0;
+    let accN = 0;
     const accS = [0, 0, 0, 0];
     let run = 0;
     for (let k = 0; k < 4; k++) {
@@ -436,7 +449,8 @@ function coarse(range: HeightSheet, slab: HeightSheet): Coarse {
     }
     for (let k = 0; k < ROUGH_LEVELS; k++) {
       accR += rl[k][c];
-      rough[k][c] = Math.max(accR, accS[slabLevel[k]]);
+      accN += nl[k][c];
+      rough[k][c] = Math.max(accR, accN, accS[slabLevel[k]]);
     }
     if (min[c] === Infinity) {
       min[c] = 0;
@@ -457,7 +471,7 @@ export interface Fine {
   max: Float32Array;
 }
 
-function fine(range: HeightSheet, slab: HeightSheet): Fine {
+function fine(range: HeightSheet, slab: HeightSheet, near: HeightSheet): Fine {
   const cols = Math.ceil((DATA.east - DATA.west) / FINE);
   const rows = Math.ceil((DATA.north - DATA.south) / FINE);
   const min = new Float32Array(cols * rows).fill(Infinity);
@@ -468,8 +482,7 @@ function fine(range: HeightSheet, slab: HeightSheet): Fine {
   };
   const col = (e: number): number => Math.min(cols - 1, Math.max(0, Math.floor((e - DATA.west) / FINE)));
   const row = (n: number): number => Math.min(rows - 1, Math.max(0, Math.floor((DATA.north - n) / FINE)));
-  {
-    const s = range;
+  for (const s of [range, near]) {
     const ci = new Int32Array(s.w);
     for (let i = 0; i < s.w; i++) ci[i] = col(s.west + (i + 0.5) * s.cell);
     for (let j = 0; j < s.h; j++) {
@@ -517,6 +530,9 @@ export interface Derived {
   /** 0..255, 255 in the sun. */
   rangeShadow: Uint8Array;
   slabShadow: Uint8Array;
+  nearSlope: Float32Array;
+  nearShadow: Uint8Array;
+  nearOpen: Uint8Array;
   /** 0..255, 255 open to the sky. */
   rangeOpen: Uint8Array;
   slabOpen: Uint8Array;
@@ -528,12 +544,19 @@ export class Terrain {
   readonly fine: Fine;
   constructor(sheets: Sheets) {
     this.sheets = sheets;
-    this.coarse = coarse(sheets.range, sheets.slab);
-    this.fine = fine(sheets.range, sheets.slab);
+    this.coarse = coarse(sheets.range, sheets.slab, sheets.near);
+    this.fine = fine(sheets.range, sheets.slab, sheets.near);
   }
 
   /** up at (east, north), metres: the one ground, as the mesh draws it at its finest. Outside the sheets: their edge. */
   heightAt(e: number, n: number): number {
+    const wn = nearWeight(e, n);
+    if (wn >= 1) return bilinear(this.sheets.near, e, n);
+    if (wn > 0) {
+      // near-h and range-h do not overlap: under near-h's edge the other ground is slab-h's alone
+      const s = bilinear(this.sheets.slab, e, n);
+      return s + (bilinear(this.sheets.near, e, n) - s) * wn;
+    }
     const w = rangeWeight(e);
     if (w >= 1) return bilinear(this.sheets.range, e, n);
     const s = bilinear(this.sheets.slab, e, n);
@@ -590,8 +613,11 @@ export class Terrain {
 
   /** Slopes, the cast shadow for `sun` (toward the sun: east, north, up) and openness, for both sheets. */
   derive(sun: [number, number, number]): Derived {
-    const { range, slab } = this.sheets;
+    const { range, slab, near } = this.sheets;
     return {
+      nearSlope: slopes(near),
+      nearShadow: castShadow(near, sun),
+      nearOpen: openness(near),
       rangeSlope: slopes(range),
       slabSlope: slopes(slab),
       rangeShadow: castShadow(range, sun),

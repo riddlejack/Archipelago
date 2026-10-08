@@ -48,7 +48,8 @@ import {
 import * as TSL from 'three/tsl';
 import record from './data/record.json';
 import type { Air } from './air';
-import { DATA, RANGE, REFRACTION, REFRACTION_FADE, stretch, toRealEN, type Cut, type Rect } from './remap';
+import { nearEarth } from './earth';
+import { DATA, NEAR, RANGE, REFRACTION, REFRACTION_FADE, stretch, toRealEN, type Cut, type Rect } from './remap';
 import { BLEND, FINE, type Derived, type Grid, type Sheets, type Terrain } from './sheets';
 
 // TSL's published types are narrower than its nodes (a number where a node is asked, a vec2 into a vec3):
@@ -221,6 +222,9 @@ function noiseTexture(): DataTexture {
 export interface GroundTextures {
   rangeH: DataTexture;
   slabH: DataTexture;
+  nearH: DataTexture;
+  nearSlope: DataTexture;
+  nearMask: DataTexture;
   rangeSlope: DataTexture;
   slabSlope: DataTexture;
   rangeMask: DataTexture;
@@ -231,8 +235,11 @@ export interface GroundTextures {
 }
 
 export function makeTextures(s: Sheets, d: Derived): GroundTextures {
-  const { range, slab } = s;
+  const { range, slab, near } = s;
   const t = {
+    nearH: heightTexture(near.data, near.w, near.h, 'wyoming near-h'),
+    nearSlope: slopeTexture(d.nearSlope, near.w, near.h, 'wyoming near slope'),
+    nearMask: maskTexture(null, d.nearShadow, d.nearOpen, near.w, near.h, 'wyoming near mask'),
     rangeH: heightTexture(range.data, range.w, range.h, 'wyoming range-h'),
     slabH: heightTexture(slab.data, slab.w, slab.h, 'wyoming slab-h'),
     rangeSlope: slopeTexture(d.rangeSlope, range.w, range.h, 'wyoming range slope'),
@@ -269,6 +276,21 @@ export interface GroundUniforms {
   sunE: N;
   skyE: N;
   groundE: N;
+  /** The camera's forward in real space, and device pixels per radian: what the near earth measures a plant's size on screen by, as the sage does. */
+  camFwd: N;
+  pxPerRad: N;
+  /** 1 when the sage stands on the ground as geometry; how closed its stand is; 0 turns the near earth off (earth.ts). */
+  sageOn: N;
+  stand: N;
+  nearOn: N;
+  /**
+   * The open crest: a line (east, north to east, north) and a half-width in metres within which the land cover's
+   * trees are taken off. DRAWN from his cover photograph, not mapped: WorldCover's 10 m cells call the narrow open
+   * ridge he rode along forest. A half-width of 0 leaves the map as it is.
+   */
+  crestA: N;
+  crestB: N;
+  crestR: N;
 }
 
 export function makeUniforms(cut: Cut): GroundUniforms {
@@ -288,6 +310,14 @@ export function makeUniforms(cut: Cut): GroundUniforms {
     sunE: uniform(new Vector3(3.6, 3.4, 3.1)),
     skyE: uniform(new Vector3(0.45, 0.56, 0.75)),
     groundE: uniform(new Vector3(0.06, 0.05, 0.04)),
+    camFwd: uniform(new Vector3(0, 0, -1)),
+    pxPerRad: uniform(3000),
+    sageOn: uniform(0),
+    stand: uniform(1),
+    nearOn: uniform(1),
+    crestA: uniform(new Vector2()),
+    crestB: uniform(new Vector2(1, 0)),
+    crestR: uniform(0),
   };
 }
 
@@ -295,6 +325,12 @@ const uvOf = (en: N, r: Rect): N => vec2(en.x.sub(r.west).div(r.east - r.west), 
 const smooth01 = (t: N): N => smoothstep(0, 1, t);
 /** sheets.ts `rangeWeight`, as a node. */
 const rangeWeightNode = (east: N): N => smooth01(float(RANGE.east).sub(east).div(BLEND)).mul(smooth01(east.sub(RANGE.west).div(BLEND)));
+/** sheets.ts `nearWeight`, as a node. */
+const nearWeightNode = (en: N): N =>
+  smooth01(float(NEAR.east).sub(en.x).div(BLEND))
+    .mul(smooth01(en.x.sub(NEAR.west).div(BLEND)))
+    .mul(smooth01(float(NEAR.north).sub(en.y).div(BLEND)))
+    .mul(smooth01(en.y.sub(NEAR.south).div(BLEND)));
 
 export interface GroundNodes {
   /** Display (east', north') to real (east, north) and k = r' / r: vec3. */
@@ -323,7 +359,8 @@ export function makeNodes(t: GroundTextures, U: GroundUniforms): GroundNodes {
   const height = (en: N): N => {
     const a = texture(t.rangeH, uvOf(en, RANGE)).level(0);
     const b = texture(t.slabH, uvOf(en, DATA)).level(0);
-    return mix(b.r.add(b.g), a.r.add(a.g), rangeWeightNode(en.x));
+    const c = texture(t.nearH, uvOf(en, NEAR)).level(0);
+    return mix(mix(b.r.add(b.g), a.r.add(a.g), rangeWeightNode(en.x)), c.r.add(c.g), nearWeightNode(en));
   };
   const lift = (p: N): N => {
     const dv = p.xy.sub(U.camReal.xy);
@@ -335,7 +372,7 @@ export function makeNodes(t: GroundTextures, U: GroundUniforms): GroundNodes {
     const r = toReal(d);
     return vec3(r.xy, U.saddle.z.add(w.y.sub(U.saddle.z).div(r.z)));
   };
-  const masks = (en: N): N => mix(texture(t.slabMask, uvOf(en, DATA)), texture(t.rangeMask, uvOf(en, RANGE)), rangeWeightNode(en.x));
+  const masks = (en: N): N => mix(mix(texture(t.slabMask, uvOf(en, DATA)), texture(t.rangeMask, uvOf(en, RANGE)), rangeWeightNode(en.x)), texture(t.nearMask, uvOf(en, NEAR)), nearWeightNode(en));
   return { toReal, height, lift, realOfWorld, shadow: (en) => masks(en).g, open: (en) => masks(en).b };
 }
 
@@ -491,9 +528,11 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const wR = rangeWeightNode(P.x);
   const uvR = uvOf(P, RANGE);
   const uvS = uvOf(P, DATA);
-  const slope0 = mix(texture(t.slabSlope, uvS).rg, texture(t.rangeSlope, uvR).rg, wR);
+  const wN = nearWeightNode(P);
+  const uvN = uvOf(P, NEAR);
+  const slope0 = mix(mix(texture(t.slabSlope, uvS).rg, texture(t.rangeSlope, uvR).rg, wR), texture(t.nearSlope, uvN).rg, wN);
   const maskR = texture(t.rangeMask, uvR);
-  const mask = mix(texture(t.slabMask, uvS), maskR, wR);
+  const mask = mix(mix(texture(t.slabMask, uvS), maskR, wR), texture(t.nearMask, uvN), wN);
   const cover = texture(t.cover, uvS).bias(1);
 
   // the breakup at four sizes: about 2 to 80 cm, 0.4 to 12 m, 3 to 100 m, 25 to 800 m; and down the fall line on
@@ -525,7 +564,12 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   // covers, their edges set by the breakup so that a 10 m map does not draw 10 m stairs
   const edge = n1.r.sub(0.5).mul(0.34).add(n2.g.sub(0.5).mul(0.3));
   const water = smoothstep(0.47, 0.53, cover.b.add(n2.r.sub(0.5).mul(0.08)));
-  const trees = smoothstep(0.4, 0.56, cover.r.add(edge)).mul(float(1).sub(steep)).mul(float(1).sub(high));
+  // the open crest (see GroundUniforms.crestA): no trees within its half-width, its edge set by the breakup
+  const cba = U.crestB.sub(U.crestA);
+  const cpa = P.xy.sub(U.crestA);
+  const cd = length(cpa.sub(cba.mul(clamp(dot(cpa, cba).div(max(dot(cba, cba), 1)), 0, 1)))).add(n1.r.sub(0.5).mul(16));
+  const wooded = float(1).sub(float(1).sub(smoothstep(U.crestR.mul(0.6), U.crestR.mul(1.2).add(0.01), cd)).mul(smoothstep(0.5, 1, U.crestR)));
+  const trees = smoothstep(0.4, 0.56, cover.r.add(edge)).mul(float(1).sub(steep)).mul(float(1).sub(high)).mul(wooded);
   const bare = smoothstep(0.42, 0.6, cover.g.add(edge));
   const lichen = smoothstep(0.4, 0.6, cover.a.add(edge));
 
@@ -556,13 +600,24 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const flat = mix(c3(PALETTE.sage), c3(PALETTE.grass), sageMix).mul(float(0.8).add(n3.g.mul(0.28)).add(n0.g.sub(0.5).mul(0.3)));
   const meadow = c3(PALETTE.meadow).mul(float(0.8).add(n2.r.mul(0.5)));
   const turf = mix(c3(PALETTE.alpine), c3(PALETTE.talus).mul(0.72), smoothstep(0.35, 0.75, n1.r.mul(0.7).add(n2.g.mul(0.3)))).mul(float(0.85).add(n2.r.mul(0.3)));
-  const open = mix(mix(flat, meadow, mountain.mul(float(1).sub(high))), turf, max(high, lichen));
+  // the greener slopes are the range's: east of the valley a hill of this height is sage and dry grass (his rays and cover frames)
+  const meadowW = mountain.mul(float(1).sub(high)).mul(float(1).sub(smoothstep(-10000, -7000, P.x)));
+  const open = mix(mix(flat, meadow, meadowW), turf, max(high, lichen));
   const forest = mix(c3(PALETTE.forest), c3(PALETTE.forestLit), n1.g).mul(float(0.75).add(n2.r.mul(0.5)));
   const earth = c3(PALETTE.bare).mul(float(0.72).add(n1.r.mul(0.36)).add(n0.r.mul(0.2)));
   // late snow is white; the mapped ice is grey where its firn has gone
   const snowTone = mix(c3(PALETTE.snow), c3(PALETTE.ice), glacier.mul(smoothstep(0.45, 0.7, n2.g.add(n1.r.sub(0.5).mul(0.3)))));
 
   let albedo: N = mix(open, earth, bare.mul(float(1).sub(mountain.mul(0.6))));
+  // near the camera the open ground is earth.ts's: the earth itself, and the sage as paint beyond the plants
+  const openGround = float(1).sub(max(high, lichen)).mul(float(1).sub(meadowW)).mul(float(1).sub(water));
+  const grow = openGround
+    .mul(float(1).sub(smoothstep(0.445, 0.6, tanSlope)))
+    .mul(float(1).sub(smoothstep(0.06, 0.5, texture(t.cover, uvS).bias(3).r).mul(wooded)))
+    .mul(float(1).sub(bare.mul(0.8)));
+  const near = nearEarth(P, t.noise, U, grow);
+  const nearW = near.weight.mul(openGround).mul(float(1).sub(trees)).mul(float(1).sub(rocky)).mul(float(1).sub(snow));
+  albedo = mix(albedo, near.albedo, nearW);
   albedo = mix(albedo, forest, trees);
   albedo = mix(albedo, rock, rocky);
   albedo = mix(albedo, snowTone, snow);
@@ -572,7 +627,7 @@ function groundMaterial(t: GroundTextures, U: GroundUniforms, nodes: GroundNodes
   const tilt = n0.ba.sub(0.5).mul(0.45).add(n1.ba.sub(0.5).mul(rough)).add(n2.ba.sub(0.5).mul(rough.mul(0.85))).add(nV.ba.sub(0.5).mul(wall).mul(0.9));
   // a lake lies on the level surface, which is not a plane in this frame (record: frame.level_surface)
   const level = vec2(P.x.div(-record.frame.level_surface.r_east_m), P.y.div(-record.frame.level_surface.r_north_m));
-  const slope = mix(slope0.add(tilt), level, water);
+  const slope = mix(slope0.add(mix(tilt, near.slope.add(n0.ba.sub(0.5).mul(0.3)), nearW)), level, water);
   const nGround = normalize(vec3(slope.x.negate(), slope.y.negate(), 1));
   // a forest's crowns stand up whatever the slope under them
   const nReal = normalize(mix(nGround, vec3(0, 0, 1), trees.mul(0.35)));
@@ -780,7 +835,7 @@ export class Ground {
     const su = c.saddle[2];
     const lo = st[0] - 1;
     const hi = st[1] + 1;
-    const slabOnly = rw >= RANGE.east || re <= RANGE.west;
+    const slabOnly = (rw >= RANGE.east || re <= RANGE.west) && (rw >= NEAR.east || re <= NEAR.west || rs >= NEAR.north || rn <= NEAR.south);
     b = {
       minY: su + (lo - su) * (lo >= su ? kMin : kMax),
       maxY: su + (hi - su) * (hi >= su ? kMax : kMin) + 4,
@@ -802,6 +857,10 @@ export class Ground {
     U.camReal.value.set(camReal[0], camReal[1], camReal[2]);
     U.yRef.value = yRef;
     const pxPerRad = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    U.pxPerRad.value = pxPerRad;
+    const cm = camera.matrixWorld.elements;
+    // the camera looks down its own -z; real space is (world z, world x, world y)
+    U.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();
     this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     // nothing moved: the tiles stand
     const key = `${this.vp.elements.join(',')}|${heightPx}|${yRef}`;

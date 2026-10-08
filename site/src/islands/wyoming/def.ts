@@ -1,9 +1,10 @@
 // Wyoming: the valley below the Tetons as an island, the range its far wall (the far edge faces west).
-// 31 x 33 km of USGS 3DEP ground (10 m on the range block, 30 m elsewhere), ESA WorldCover and mapped ice
+// 39.5 x 33 km of USGS 3DEP ground (10 m on the range block and on the hill, the ranch flat and the river; 30 m elsewhere), ESA WorldCover and mapped ice
 // (data/record.json has every source), under the sun of the rays photograph: 11 August 2025, 3:44:47 pm.
 //
 // The frames and the two cuts are in remap.ts, the sheets and what is derived from them in sheets.ts, the ground
-// (tiles, level of detail, material) in ground.ts, the air and the sky in air.ts, the posed cameras in views.ts.
+// (tiles, level of detail, material) in ground.ts, the open ground near the camera in earth.ts, the sage's mount and
+// where it grows in plants.ts (the sage itself: sage/), the air and the sky in air.ts, the posed cameras in views.ts.
 //
 // ADDRESS (on top of the engine's own switches, types.ts):
 //   ?view=gate|rays|riders|family|cover   the camera where a photograph was taken (views.ts, data/poses.json)
@@ -15,6 +16,14 @@
 //   ?west= &east= &south= &north=     the true cut's slab, metres from the gate
 //   ?tau= &flat= &budget= &budgetFar= &horizon=0   level of detail (ground.ts)
 //   ?sky=0                            no sky behind a posed camera
+//   ?sage=a|b|0                       the sage's look (a: the closed flat, the default; b: the open brush), or none.
+//                                     The true cut only: with ?cut=diorama the sage is left out (its plants are true
+//                                     size and the diorama's ground is not), and the ground paints its stand instead
+//   ?near=0                           the ground without the near earth (earth.ts)
+//   ?crest=<m>|0                      half-width of the open crest drawn where he stood (default 24; 0: the map's forest)
+//   ?about=centre                     the orbit turns about the slab's middle at every distance (by default its
+//                                     centre slides to the hill where he stood as a hand brings the camera in:
+//                                     the nearest distance is 300 m from the hilltop)
 //   ?debug=marks|albedo|normal|masks|light     flat outputs for the checks
 //   ?H= &haze= &rayleigh= &gain=      the air (air.ts): scale height, and multipliers on the rest; &clear=1: the
 //                                     closed form alone, also for a camera above the island's air
@@ -35,6 +44,7 @@ import type { IslandContext, IslandDef } from '../types';
 import record from './data/record.json';
 import { AIR, makeAir, type Air, type AirParams } from './air';
 import { Ground, makeUniforms, type GroundNodes, type GroundUniforms, type LodOptions } from './ground';
+import { mountSage, type SageMount } from './plants';
 import { DATA, DEFAULT_SLAB, dioramaCut, displayToWorld, lift, pointToReal, toDisplay, trueCut, type Cut, type Rect } from './remap';
 import { Terrain, loadSheets } from './sheets';
 import { GATE_FALLBACK, PATCHES, downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
@@ -139,6 +149,8 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       elevation: num('el', 27),
       driftPeriod: frozen === null ? 300 : 0,
       near: diorama ? 0.3 : 0.5,
+      // a hand can bring the orbit down to the hill (see `about` in build): 300 m from its top
+      ...(diorama ? {} : { minDistance: 300 }),
     },
     slab: { baseDepth },
 
@@ -233,6 +245,40 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       window.addEventListener('resize', onResize);
       ctx.onDispose(() => window.removeEventListener('resize', onResize));
 
+      // ---- the sage, on the true ground only: its plants are true size and the diorama's ground is squeezed
+      const sageArg = q.get('sage') ?? 'a';
+      const raysAt: [number, number] = poses.rays ? [poses.rays.east, poses.rays.north] : [1450.9, -1600.4];
+      const coverAt: [number, number] = poses.cover ? [poses.cover.east, poses.cover.north] : [1580.9, -1670.4];
+      // the open crest between the two places he stood and 70 m on toward the cover frame's view: drawn from that
+      // photograph (WorldCover calls the ridge forest); ?crest=0 leaves the map as it is, ?crest=<m> sets its half-width
+      const crest = { a: [coverAt[0] + 49.5, coverAt[1] - 49.5] as [number, number], b: raysAt, r: num('crest', 24) };
+      U.crestA.value.set(crest.a[0], crest.a[1]);
+      U.crestB.value.set(crest.b[0], crest.b[1]);
+      U.crestR.value = crest.r;
+      let mount: SageMount | null = null;
+      if (!diorama && sageArg !== '0' && !debug) {
+        const sd = ctx.sunDirection;
+        const toSun = (utc === SUN_UTC ? record.sun.rays_photograph.toward_sun_enu : [sd.z, sd.x, sd.y]) as [number, number, number];
+        mount = mountSage(ctx.world, terrain, cut, { look: sageArg === 'b' ? 'b' : 'a', sun: toSun, rays: raysAt, cover: coverAt, crest });
+        const m = mount;
+        ctx.onDispose(() => m.dispose());
+      }
+      U.sageOn.value = mount ? 1 : 0;
+      U.stand.value = sageArg === 'b' ? 0.55 : 1;
+      U.nearOn.value = q.get('near') === '0' ? 0 : 1;
+
+      // ---- the orbit's centre: the slab's middle from afar, the hill where he stood once a hand brings the camera
+      // in. The engine's rig turns about one fixed point; the camera it has placed is carried across here, by the
+      // same amount at every azimuth, so the turn stays a turn.
+      const slide = !diorama && q.get('about') !== 'centre';
+      const rigAt = new Vector3();
+      const wrote = new Vector3(NaN, NaN, NaN);
+      const carry = new Vector3();
+      const smooth = (x: number): number => {
+        const c = Math.min(1, Math.max(0, x));
+        return c * c * (3 - 2 * c);
+      };
+
       // ---- every frame: the light's numbers, the camera in both spaces, the tiles
       const camWorld = new Vector3();
       const target = new Vector3(...(def.camera?.target ?? [0, (-baseDepth + (def.extent?.max ?? 0)) / 2, 0]));
@@ -243,6 +289,16 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
           rolled = false;
           camera.up.set(0, 1, 0);
           camera.lookAt(target);
+          camera.updateMatrixWorld();
+        }
+        if (slide && !ctx.rig.isFree) {
+          if (!camera.position.equals(wrote)) rigAt.copy(camera.position);
+          const farLog = Math.log(ctx.rig.fittedDistance * 0.62);
+          const nearLog = Math.log(2500);
+          const k = 1 - smooth((Math.log(Math.max(1, rigAt.distanceTo(target))) - nearLog) / (farLog - nearLog));
+          carry.set(...w.place(raysAt[0], raysAt[1], 2)).sub(target);
+          camera.position.copy(rigAt).addScaledVector(carry, k);
+          wrote.copy(camera.position);
           camera.updateMatrixWorld();
         }
         const s = ctx.sunDirection;
@@ -256,6 +312,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
         const over = camD[0] > cut.rect.west && camD[0] < cut.rect.east && camD[1] > cut.rect.south && camD[1] < cut.rect.north;
         const yRef = over ? ground.displayHeight(camD[0], camD[1]) : 0;
         ground.update(camera, camD, camReal, yRef, ctx.renderer.domElement.height);
+        if (mount) mount.update(_dt, frozen ?? t, camera);
         sky.visible = wantSky && ctx.rig.isFree && over && camD[2] - yRef < 6000;
         if (sky.visible) {
           sky.position.copy(camWorld);
@@ -276,6 +333,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       });
       (window as unknown as { __wyoming?: unknown }).__wyoming = {
         world: w,
+        sage: mount,
         timings,
         patches: PATCHES,
         /** What stands: the cut, the sun against the record's, the camera, the tiles. */
