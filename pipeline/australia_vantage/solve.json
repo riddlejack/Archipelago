@@ -1,0 +1,351 @@
+{
+ "$comment": "Twelve Apostles cover (australia-20260317-003), camera solved against VCDEM 2021 2.5 m (scripts in this folder: solve3.py on solve2.py, rays.py, cam.py, demlib.py). Pixels are the 3200 px rendition.",
+ "vantage": {
+  "lat_gda2020": -38.664,
+  "lon_gda2020": 143.104059,
+  "lat_gda94": -38.664013,
+  "lon_gda94": 143.104053,
+  "eye_m_ahd": 49.87,
+  "ground_m_ahd_vcdem": 48.41,
+  "ground_m_ahd_ga5m": 47.29,
+  "eye_above_vcdem_ground_m": 1.45,
+  "brink": "about 12 m back from the cliff's brink along the line of sight (ground 48 m falling to 38 m at 12 m, 17 m at 16 m)",
+  "companion_gps": [
+   -38.664,
+   143.10405
+  ],
+  "metres_from_companion_gps": 0.8,
+  "jack_phone_gps": [
+   -38.6642694,
+   143.1038361
+  ],
+  "metres_from_jack_phone_gps": 35.6
+ },
+ "camera": {
+  "yaw_optical_axis_deg": 292.85,
+  "pitch_optical_axis_deg": -6.47,
+  "roll_deg": 1.23,
+  "roll_convention": "+ = the level horizon rises to the right in the published frame (includes Lightroom's crop rotation, CropAngle -1.339)",
+  "image_centre_direction_deg": [
+   295.71,
+   -6.71
+  ],
+  "f_px_3200": 4085.5,
+  "k1": 0.99,
+  "distortion_model": "u = cx + f x (1 + k1 r^2), v = cy - f y (1 + k1 r^2), x, y, r = tan-plane coords in units of f",
+  "principal_point_px_3200": [
+   1396.4,
+   1053.4
+  ],
+  "principal_point_source": "frame centre carried through Lightroom's crop (CropLeft 0.145624, CropTop 0.118117, CropRight 0.956084, CropBottom 0.88815, CropAngle -1.339406); a free fit puts it at (1408, 1036)",
+  "lightroom": "LensManualDistortionAmount +60, LensProfileEnable 0: a strong pincushion warp; with Lightroom keeping the frame corners fixed it predicts f = 4084 and k1 = 1.14, which the free fit reproduces (f 4085.5, k1 0.99)",
+  "hfov_deg_through_pp": 38.6,
+  "vfov_deg_through_pp": 27.7,
+  "left_edge_bearing": 275.44,
+  "right_edge_bearing": 314.04,
+  "top_edge_elev": 7.21,
+  "bottom_edge_elev": -20.45,
+  "pinhole_note": "a pinhole renderer cannot match the photo's periphery (it is stretched up to ~15-20% at the right edge); pinhole equivalents at the centre: hfov 42.8, vfov 29.3 with f 4085"
+ },
+ "params_array": [
+  5.114872568573591,
+  -0.002760309624985941,
+  49.86534778325331,
+  292.8497499617789,
+  -6.471432615840163,
+  1.2329673041914817,
+  4085.5223710327373,
+  1396.4,
+  1053.4,
+  0.9899060083074864
+ ],
+ "slab": {
+  "near_520x380": {
+   "centre": [
+    -38.661903,
+    143.097768
+   ],
+   "xz": [
+    569.0,
+    -171.8
+   ],
+   "inside": false
+  },
+  "coast_900x600": {
+   "centre": [
+    -38.66267,
+    143.09965
+   ],
+   "xz": [
+    389.0,
+    -131.8
+   ],
+   "inside": true
+  },
+  "eye_y": 49.87,
+  "heading_in_slab_note": "a bearing B points along (sin(B-40), -cos(B-40)) in (x, z)"
+ },
+ "residuals_px": "thin  base du  -20.0 width   26.8 dv    8.2 | top du   25.1 dv   15.1\ntall  base du    5.7 width  -71.5 dv   -0.7 | top du    5.2 dv   14.6\nwide  base du   -8.8 width  -24.4 dv    0.7 | top du    9.9 dv    8.9\nrock  base du   -9.9 width   -0.6 dv    2.8 | top du  -10.4 dv    6.4\nfar   base du    nan width    nan dv    nan | top du   -2.0 dv    8.2\nhorizon dv [np.float64(-0.8), np.float64(-0.0), np.float64(1.1)]\nhead dv [  5.1  -1.5  -0.   -3.3 -10.   -6.   -6.3 -10.7  -7.8  -8.6  -9.1]\nnear dv [-19.9 -10.9  -6.  -10.7  -0.1   6.    6.8   5.    8.7   6.5]\nedge du [ 38.8  22.9  18.3  18.9  -9.5 -28.3]\neye above ground 1.45\n",
+ "observations": {
+  "stacks": {
+   "thin": {
+    "base": [
+     955,
+     1050,
+     843
+    ],
+    "top": [
+     955,
+     655
+    ]
+   },
+   "tall": {
+    "base": [
+     1125,
+     1345,
+     939
+    ],
+    "top": [
+     1210,
+     566
+    ]
+   },
+   "wide": {
+    "base": [
+     1377,
+     1670,
+     845
+    ],
+    "top": [
+     1480,
+     547
+    ]
+   },
+   "rock": {
+    "base": [
+     1385,
+     1560,
+     1090
+    ],
+    "top": [
+     1470,
+     945
+    ]
+   },
+   "far": {
+    "top": [
+     1545,
+     542
+    ]
+   }
+  },
+  "horizon": [
+   [
+    30,
+    590.5
+   ],
+   [
+    210,
+    594.5
+   ],
+   [
+    390,
+    597.5
+   ]
+  ],
+  "headland_skyline": [
+   [
+    1620,
+    567
+   ],
+   [
+    1660,
+    567
+   ],
+   [
+    1700,
+    561
+   ],
+   [
+    1800,
+    560
+   ],
+   [
+    1840,
+    556
+   ],
+   [
+    1900,
+    529
+   ],
+   [
+    1940,
+    526
+   ],
+   [
+    1980,
+    523
+   ],
+   [
+    2060,
+    498
+   ],
+   [
+    2100,
+    495
+   ],
+   [
+    2140,
+    492
+   ]
+  ],
+  "near_cliff_skyline_scrub_1m": [
+   [
+    2300,
+    424
+   ],
+   [
+    2400,
+    385
+   ],
+   [
+    2500,
+    372
+   ],
+   [
+    2600,
+    365
+   ],
+   [
+    2700,
+    346
+   ],
+   [
+    2800,
+    331
+   ],
+   [
+    2900,
+    321
+   ],
+   [
+    3000,
+    317
+   ],
+   [
+    3100,
+    306
+   ],
+   [
+    3150,
+    303
+   ]
+  ],
+  "near_cliff_far_edge_v_u": [
+   [
+    780,
+    2009
+   ],
+   [
+    860,
+    2015
+   ],
+   [
+    940,
+    2010
+   ],
+   [
+    1020,
+    2000
+   ],
+   [
+    1100,
+    2019
+   ],
+   [
+    1180,
+    2027
+   ]
+  ]
+ },
+ "variants": {
+  "tied k1 (Lightroom keeps frame corners)": {
+   "lat": -38.664005,
+   "lon": 143.104076,
+   "metres_from_final": 1.6,
+   "eye_ahd": 50.02,
+   "yaw": 292.85,
+   "pitch": -6.45,
+   "roll": 1.11,
+   "f": 4084.4,
+   "k1": 1.136,
+   "cx": 1396.4,
+   "cy": 1053.4
+  },
+  "scrub 0 m": {
+   "lat": -38.664001,
+   "lon": 143.104064,
+   "metres_from_final": 0.5,
+   "eye_ahd": 49.29,
+   "yaw": 292.83,
+   "pitch": -6.42,
+   "roll": 1.34,
+   "f": 4105.2,
+   "k1": 1.08,
+   "cx": 1396.4,
+   "cy": 1053.4
+  },
+  "scrub 2 m": {
+   "lat": -38.664002,
+   "lon": 143.104062,
+   "metres_from_final": 0.3,
+   "eye_ahd": 50.52,
+   "yaw": 292.87,
+   "pitch": -6.5,
+   "roll": 1.11,
+   "f": 4087.0,
+   "k1": 0.921,
+   "cx": 1396.4,
+   "cy": 1053.4
+  },
+  "principal point free": {
+   "lat": -38.664001,
+   "lon": 143.104064,
+   "metres_from_final": 0.5,
+   "eye_ahd": 49.99,
+   "yaw": 293.0,
+   "pitch": -6.24,
+   "roll": 1.36,
+   "f": 4108.5,
+   "k1": 0.968,
+   "cx": 1407.9032660226053,
+   "cy": 1036.3621007418424
+  },
+  "principal point at image centre, k1 free": {
+   "lat": -38.663975,
+   "lon": 143.104005,
+   "metres_from_final": 5.4,
+   "eye_ahd": 50.21,
+   "yaw": 295.57,
+   "pitch": -6.84,
+   "roll": 1.72,
+   "f": 4000.0,
+   "k1": 1.138,
+   "cx": 1600.0,
+   "cy": 1066.5
+  },
+  "principal point at image centre, no distortion (rejected: rms 11.7, horizon off 30-50 px)": {
+   "lat": -38.66397,
+   "lon": 143.104021,
+   "metres_from_final": 4.7,
+   "eye_ahd": 48.17,
+   "yaw": 295.36,
+   "pitch": -6.7,
+   "roll": 1.96,
+   "f": 4216.3,
+   "k1": 0.0,
+   "cx": 1600.0,
+   "cy": 1066.5
+  }
+ }
+}
