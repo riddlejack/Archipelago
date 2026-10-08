@@ -1,0 +1,51 @@
+{
+  "$comment": "Written by pipeline/island_heights.py; do not edit by hand.",
+  "name": "australia",
+  "width": 1041,
+  "height": 761,
+  "size_m": [
+    520.0,
+    380.0
+  ],
+  "cell_m": [
+    0.5,
+    0.5
+  ],
+  "encoding": "uint16-le",
+  "min_m": -30.747,
+  "max_m": 70.125,
+  "sea_level_m": 0,
+  "up_bearing_deg": 40.0,
+  "centre": {
+    "lat": -38.661903,
+    "lon": 143.097768
+  },
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
+  "bin_sha256": "0a13d3cd5e459c2d59e137f974f0c19e5fdc36f4953ed4c282ef36f0d9fbdf28",
+  "sources": [
+    {
+      "file": "pipeline/terrain_cache/islands/australia/dem.tif",
+      "dataset": "Digital Elevation Model (DEM) of Australia derived from LiDAR, 5 metre grid (Geoscience Australia)",
+      "licence": "Creative Commons Attribution 4.0 International",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/legalcode",
+      "notice": "\u00a9 Commonwealth of Australia (Geoscience Australia) 2025",
+      "surface": "bare earth, heights in metres above the Australian Height Datum; the sea is coded zero",
+      "url": "https://services.ga.gov.au/gis/services/DEM_LiDAR_5m_2025/MapServer/WCSServer?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=1&CRS=EPSG:4283&BBOX=143.087,-38.675,143.112,-38.657&WIDTH=435&HEIGHT=399&FORMAT=GeoTIFF",
+      "fetched": "2026-10-08T03:15:06Z",
+      "sha256": "5a0cc60a4296709eb49c54d87825525c0e728e69edf8936aa1f9517498323fe6"
+    }
+  ],
+  "stand_ins": [
+    "The seabed is drawn, not measured: the source DEM codes the sea as zero. Off the mainland it is an equilibrium beach profile (depth = 0.16 d^(2/3) m at d metres from the shore); round each stack a rock platform 1.6 m down, deepening 0.22 m per metre. Beyond 60 m from the shore it also falls 0.12 m per metre, so the slab's sea edge is deep enough for its cut face to be a wall of water.",
+    "The ground is smoothed over about 6 m among cells within a couple of metres of each other's height (survey striping and the stepped waterline of the grid); nothing is averaged across a cliff.",
+    "The cliffs and stacks are sculpted, not measured in their steepness: the source is a 5 m bare-earth grid, which shows a sheer 60 m cliff as a bank some 20 m wide and a stack as a cone. In every band of ground steeper than about 35 degrees (out to where it eases to 28, and 5 m more) the ground above is carried flat to the edge at the height measured where the band begins, the ground below likewise, and a wall is stood between them on the line where the measured slope was half-way up (36% of the way up on a stack): about 81 degrees (to 88 on a narrow stack), its top 8% bevelled to 55. The line is moved by up to about 3 m of drawn noise (buttresses and re-entrants). Heights of the clifftop, the stacks' tops and the beach are the measured ones; nothing outside the bands is moved. Each stack keeps its highest measured point as a flat crown and stands in the drawn sea: the skirt of its cone is replaced by the drawn seabed from the wall's foot. A stack's face is drawn in tiers (risers and ledges about 2 m wide at levels that hold round the stack): the ledges are not measured."
+  ],
+  "sculpt": {
+    "kind": "cliffs",
+    "walls": 4.6,
+    "wall_slope_deg_median": 80.5,
+    "moved_cells_percent": 23.6,
+    "largest_rise_m": 28.4,
+    "largest_fall_m": -30.8
+  }
+}

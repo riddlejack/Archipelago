@@ -549,6 +549,14 @@ def bake(name, dem, centre, size, up_bearing, cell=2.0, sea="auto", vertical=1.0
         notes += more
     elif sculpt:
         raise IslandError(f"--sculpt: unknown kind {sculpt!r} (cliffs)")
+    if OFFSHORE[1]:
+        # the drawn deep bed: where a stack's apron meets the offshore fall the join is ragged; below 3 m (out of
+        # the surf and of sight from above, but seen in the cut faces) it is smoothed over about 7 m
+        import cv2
+        cell_m = min(W_m / (width - 1), D_m / (height - 1))
+        soft = cv2.GaussianBlur(h.astype(np.float32), (0, 0), 7.0 / cell_m).astype(np.float64)
+        w = np.clip((-h - 3.0) / 3.0, 0, 1)
+        h = np.where(h < 0, h * (1 - w) + np.minimum(soft, -3.0) * w, h)
     h = h * vertical
     lo, hi = float(h.min()), float(h.max())
     if hi - lo < 0.5:

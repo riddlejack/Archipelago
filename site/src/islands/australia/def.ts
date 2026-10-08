@@ -21,6 +21,8 @@ import { float, max, smoothstep, texture } from 'three/tsl';
 import type { GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
 import meta from './heights.json';
 import bin from './heights.bin?url';
+import metaNear from './near/heights.json';
+import binNear from './near/heights.bin?url';
 import { build } from './stacks';
 import { water } from './water';
 
@@ -151,17 +153,25 @@ function surface(ctx: IslandContext): GroundSpec {
   };
 }
 
+// Two cuts of the same coast, by address (the extent is Jack's to choose):
+//   ?cut=coast   900 x 600 m: the lookout's headland, the whole beach and five stacks; the sea edge 12 to 18 m deep
+//   ?cut=near    520 x 380 m round the stacks of the cover photograph, cells of 0.5 m, the sea edge about 30 m
+//                deep so the sea-side faces are a tall wall of water; the surf is a quarter of the slab
+const NEAR = typeof location !== 'undefined' && new URLSearchParams(location.search).get('cut') === 'near';
+
 const def: IslandDef = {
   id: 'australia',
-  heights: { bin, meta },
+  heights: NEAR ? { bin: binNear, meta: metaNear } : { bin, meta },
   sun: { utc: '2026-03-17T03:21:33Z' },
   // The neutral curve: his sand is bright and still peach, which ACES bleaches to beige (renderer.ts).
   light: { tone: 'neutral', exposure: 1.5, sky: { ground: 0xad947b, intensity: 1 } },
   // The drawn seabed falls to about 18 m at the sea edge and the base lies just under it, so the sea-side cut
   // faces are a wall of water over a thin band of sand and rock; the land-side faces stay strata.
-  slab: { baseDepth: 22 },
+  slab: { baseDepth: NEAR ? 36 : 22 },
   surface,
-  water,
+  // the near cut is 520 x 380 m: 832 x 608 cells of 0.625 m keep them square (and a width that is a multiple of 16:
+  // the checks' readback on WebGPU mishandles row padding at other widths; to fix in water/solver.ts)
+  water: NEAR ? { ...water, grid: [832, 608] } : water,
   build,
 };
 
