@@ -90,6 +90,7 @@ import {
 import {
   Fn,
   If,
+  Loop,
   atan,
   attribute,
   cameraPosition,
@@ -133,7 +134,7 @@ import {
   viewportSharedTexture,
 } from 'three/tsl';
 import type { IslandContext, TslNode, WaterLook } from '../types';
-import { FOAM_MAX, LACE, laceTexture, type Foam } from './foam';
+import { FOAM_MAX, LACE, foamingOf, laceTexture, type Foam } from './foam';
 import type { Ripples } from './ripples';
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
@@ -194,6 +195,8 @@ const SHARE: [number, number] = [0.1, 1.15];
 const VEIL = 0.4;
 /** How much of the water's own colour gives way to the milk under thick foam. */
 const MILK = 0.9;
+/** How far the film's clouded water is paled from the deep colour toward the milk (foam.ts FILM). */
+const FILM_PALE = 0.35;
 /** The surface's own polish, as a GGX alpha squared: what is left when every ripple is resolved. */
 const POLISH = 0.0009;
 
@@ -575,7 +578,11 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   if (ctx.governor.tier !== 0) setTier(ctx.governor.tier);
   const stopTier = ctx.governor.onChange((tier) => setTier(tier));
 
-  // ---- the sky the water mirrors: light.ts skyTexture, upper half (the island's own colours, or its fill's)
+  // ---- the sky the water mirrors. With a dome (sky.ts: `def.sky`, or the lab's ?sky=<name>), the dome itself in
+  // the mirror direction (ctx.sky.at), and the light it lays on the water its own mean over the upper half,
+  // weighed by the cosine (SKY_MEAN, a pass of one texel a frame, so it follows the sun's glow). Without one,
+  // light.ts skyTexture's upper half in closed form (the island's own colours, or its fill's), as before.
+  const domeSky = ctx.sky.shown !== null;
   const skySpec = ctx.def.light?.sky;
   const fillSky = new Color(ctx.def.light?.fill?.sky ?? 0xbdd3f2);
   const zenith = new Color(skySpec ? (skySpec.zenith ?? 0x5473a3) : fillSky);
@@ -584,19 +591,46 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const glow = skySpec ? (skySpec.glow ?? 0.6) : 0;
   const zen = vec3(zenith.r * skyK, zenith.g * skyK, zenith.b * skyK);
   const hor = vec3(horizon.r * skyK, horizon.g * skyK, horizon.b * skyK);
-  const skyIn = (dir: TslNode): TslNode => {
+  const drawnSky = (dir: TslNode): TslNode => {
     const base = mix(zen, hor, pow(F(1).sub(clamp(dir.y, 0, 1)), 2.6));
     const toSun: TslNode = max(dot(dir, uSunDir), 0).toVar();
     const t2 = toSun.mul(toSun);
     const t6 = t2.mul(t2).mul(t2);
     return base.mul(F(1).add(F(glow).mul(t6.add(pow(toSun, 40).mul(0.6)))));
   };
+  const skyIn = (dir: TslNode): TslNode => (domeSky ? ctx.sky.at(dir) : drawnSky(dir));
   /** What the whole sky lays on a level surface, as a radiance (the cosine-weighted mean of the above, near enough). */
-  const skyMean = vec3(
+  const drawnMean = vec3(
     (zenith.r * 0.62 + horizon.r * 0.38) * skyK,
     (zenith.g * 0.62 + horizon.g * 0.38) * skyK,
     (zenith.b * 0.62 + horizon.b * 0.38) * skyK,
   );
+  // SKY_MEAN: E / pi of the dome over a level surface, from SKY_N directions stratified for a cosine's weight
+  // (the mean of the radiance over directions drawn with density cos / pi is E / pi)
+  const SKY_N: [number, number] = [8, 16];
+  const meanTarget = new RenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+  meanTarget.texture.name = 'water sky mean';
+  let meanPass: QuadMesh | null = null;
+  if (domeSky) {
+    const m = new NodeMaterial();
+    m.name = 'water sky mean pass';
+    m.fragmentNode = Fn(() => {
+      const sum: TslNode = vec3(0, 0, 0).toVar();
+      Loop({ start: 0, end: SKY_N[0] * SKY_N[1], type: 'int' }, ({ i }: { i: TslNode }) => {
+        const a: TslNode = float(i.div(int(SKY_N[1]))).add(0.5).div(SKY_N[0]);
+        const b: TslNode = float(i.mod(int(SKY_N[1]))).add(0.5).div(SKY_N[1]).mul(2 * Math.PI);
+        const r: TslNode = sqrt(a);
+        sum.addAssign(ctx.sky.at(vec3(r.mul(cos(b)), sqrt(F(1).sub(a)), r.mul(sin(b)))));
+      });
+      return vec4(sum.div(SKY_N[0] * SKY_N[1]), 1);
+    })();
+    m.blending = NoBlending;
+    m.depthTest = false;
+    m.depthWrite = false;
+    m.toneMapped = false;
+    meanPass = new QuadMesh(m);
+  }
+  const skyMean: TslNode = domeSky ? texture(meanTarget.texture).load(ivec2(0, 0)).rgb : drawnMean;
   const absorb = vec3(look.absorption[0], look.absorption[1], look.absorption[2]);
   const deep = vec3(look.deep.r, look.deep.g, look.deep.b);
   const foamColour = vec3(look.foam.r, look.foam.g, look.foam.b);
@@ -653,6 +687,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   };
   const levelTarget = fieldTarget('water sheet level');
   const flowTarget = fieldTarget('water sheet flow');
+  const filmTarget = fieldTarget('water sheet film');
   const fieldMaterials: NodeMaterial[] = [];
   const fieldPass = (name: string, node: TslNode): QuadMesh => {
     const m = new NodeMaterial();
@@ -690,18 +725,36 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       return vec4(solver.V.load(at).xy.mul(wet), foam.T.load(at).x.mul(wet), Hc.y.mul(wet));
     })(),
   );
+  // (the milky film over it, where wet: foam.ts FILM)
+  const filmPass = fieldPass(
+    'water sheet film pass',
+    Fn(() => {
+      const { i, j } = texelCell();
+      const at: TslNode = ivec2(i, j).toVar();
+      const wet: TslNode = select(solver.H.load(at).x.sub(solver.B.load(at).r).greaterThan(WET), F(1), F(0));
+      return vec4(foam.M.load(at).x.mul(wet), 0, 0, 0);
+    })(),
+  );
   const writeFields = (): void => {
     const was = ctx.renderer.getRenderTarget();
     ctx.renderer.setRenderTarget(levelTarget);
     levelPass.render(ctx.renderer);
     ctx.renderer.setRenderTarget(flowTarget);
     flowPass.render(ctx.renderer);
+    ctx.renderer.setRenderTarget(filmTarget);
+    filmPass.render(ctx.renderer);
+    if (meanPass) {
+      ctx.renderer.setRenderTarget(meanTarget);
+      meanPass.render(ctx.renderer);
+    }
     ctx.renderer.setRenderTarget(was);
   };
   writeFields();
   const stopFields = ctx.onFrame(writeFields);
   const LV: TslNode = texture(levelTarget.texture);
   const FL: TslNode = texture(flowTarget.texture);
+  const FM: TslNode = texture(filmTarget.texture);
+  const CLOUD = foamingOf(ctx.def.water?.look).film.cloud;
   /** Where a world (x, z) lies on the lattice, as the place in those textures: a vertex is its texel's middle.
    *  The outermost vertices stand on the slab's edge, so the first and the last steps have their own lengths. */
   const latticeAt = (xz: TslNode): TslNode => {
@@ -974,7 +1027,13 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const T: TslNode = exp(absorb.mul(path).negate()).toVar();
       // the milk: water that foam has just left, or lies on, is full of bubbles; they send the light back
       // before the column can colour it. None in water too thin to hold any.
-      const milk: TslNode = smoothstep(0.02, 0.6, afloat.z.div(wetW)).mul(F(1).sub(exp(h.mul(-3)))).mul(MILK).toVar();
+      // And the film (foam.ts FILM): water the surf has clouded with bubbles and sand between the bores. It hides
+      // the bed (up to CLOUD of it), and what the column sends back there is the water's own deep colour paled
+      // FILM_PALE of the way to the milk: stirred water reads as deep water, a little milky, not as the bed.
+      const thick: TslNode = F(1).sub(exp(h.mul(-3))).toVar();
+      const fromFoam: TslNode = smoothstep(0.02, 0.6, afloat.z.div(wetW)).mul(MILK).mul(thick).toVar();
+      const filmed: TslNode = FM.sample(lattice).x.div(wetW).mul(CLOUD).mul(thick).toVar();
+      const milk: TslNode = F(1).sub(F(1).sub(fromFoam).mul(F(1).sub(filmed))).toVar();
 
       if (part === 'veil') {
         // Fresnel by the swell's slope, every ripple inside the mean
@@ -1077,7 +1136,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const crest: TslNode = F(1).add(clamp(lifted.sub(ctx.def.water?.level ?? 0), -1, 1.5).mul(look.crest));
       const arriving: TslNode = uSun.mul(lit).mul(max(dot(Ns, L), 0)).div(Math.PI).add(skyMean).toVar();
       const scatter: TslNode = deep.mul(arriving).mul(F(1).sub(T)).mul(F(1).sub(Fr)).mul(crest);
-      const milky: TslNode = mix(scatter, milkColour.mul(arriving).mul(F(1).sub(Fr)), milk);
+      const clouded: TslNode = mix(scatter, mix(deep, milkColour, FILM_PALE).mul(arriving).mul(F(1).sub(Fr)).mul(crest), filmed);
+      const milky: TslNode = mix(clouded, milkColour.mul(arriving).mul(F(1).sub(Fr)), fromFoam);
       const sent: TslNode = milky.add(mirror).add(glint).mul(cover);
       if (part === 'light') return sent;
 
@@ -1172,6 +1232,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       stopTier();
       levelTarget.dispose();
       flowTarget.dispose();
+      filmTarget.dispose();
+      meanTarget.dispose();
+      (meanPass?.material as NodeMaterial | undefined)?.dispose();
       for (const m of fieldMaterials) m.dispose();
       fineTex.dispose();
       rippleTex.dispose();

@@ -757,6 +757,20 @@ export interface WaterFoaming {
   swash?: number;
   /** Seconds the wetness memory lasts after the water has gone (to 1/e). Default 45. */
   drying?: number;
+  /** Foam from the surf's own dissipation (water/foam.ts, DISSIPATION): born on every bore's front where the gate
+   *  has the swell breaking, th (r / h) q^2 a second times this (r / h: how fast the front lifts the water over its
+   *  depth; q: the bore's height over the depth), so a passing bore of height H in depth h leaves about this times
+   *  (H / h)^3 behind it. Default 3. */
+  dissipation?: number;
+  /** How much of a breaking face's speed the white water on it rides at (water/foam.ts, ROLLER): 0 leaves foam to
+   *  the water's own velocity; default 0.9 (a bore carries its foam in across a trough where nothing is born). */
+  roller?: number;
+  /** The milky film (water/foam.ts, FILM): water clouded by bubbles and stirred sand between the bores. `life`
+   *  seconds (to 1/e, default 25); `fill` how fast foam clouds the water under it, a second (default 0.4); `stir`
+   *  how much film the dissipation makes, as `dissipation` makes foam (default 0.4); `sand` how fast the waves'
+   *  stirring of the bed clouds the water inside the surf zone, a second (default 0.06); `spread` its mixing, m2/s
+   *  (default 3); `cloud` how much of the water's own colour and of the bed a full film hides, its light the deep colour a little paled toward `milk` (default 0.6). */
+  film?: { life?: number; fill?: number; stir?: number; sand?: number; spread?: number; cloud?: number };
 }
 
 /** One band of a water wall, from the top down. */
