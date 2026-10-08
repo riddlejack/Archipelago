@@ -315,10 +315,11 @@
 //   ctx.sceneDepth        STUB. A TSL float, metres from the camera to the opaque scene at the pixel. Today a far
 //                         number (1e9), so a soft edge built on it shows no softening until it lands.
 //   ctx.frame.top         WORKS on lab pages (0). The page's words band, CSS px; the page sets it when it lands.
-//   tsl-helpers.ts        WORKS. filteredStep(edge, x) and filteredPulse(a, b, x): a step and a band whose edge
-//                         spreads over the pixel's footprint (fwidth), so a pattern fades to its mean instead of
-//                         flickering when it is finer than a pixel. Build them outside any If() (section above,
-//                         the black-pixel hazard), as fwidth must be.
+//   tsl-helpers.ts        WORKS. filteredStep(edge, x), filteredPulse(a, b, x) and filteredPulsePeriodic(a, b, u,
+//                         period): a step, a band and a repeated band (windows, boards, tiles) box-filtered over the
+//                         pixel's footprint, so a pattern finer than a pixel greys to its mean share instead of
+//                         flickering. Give the periodic one the continuous coordinate, never its fract. Build them
+//                         outside any If() (the black-pixel hazard), as fwidth must be.
 //
 import type {
   Color,
