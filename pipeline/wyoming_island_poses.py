@@ -1875,8 +1875,382 @@ def confidence(name, rec):
     return head + where + tail
 
 
+# --- the cover again, on ground a horse can stand on (--ground) ---------------------------------------
+# The skyline does not see the ground under the horse: the unconstrained solve put the cover on a 36 degree face.
+# Run only by --ground, on the record already written: every eye within `beyond_m` of the skyline's region whose
+# ground within `within_m` slopes no more than `slope_max_deg` is fitted to the skyline as before, and the near
+# ground it would show is set against the photograph's: the pale crest's far edge (its brow), column by column.
+# The DEM's posts are 10 m apart: it tells a broad crest from a steep face, not where on the crest a horse stood.
+
+GROUND = dict(
+    within_m=15.0, slope_max_deg=12.0, beyond_m=150.0, step_m=12.5, brow_min_m=40.0, fall_max_deg=12.0,
+    brow_tol_deg=1.0, rays_slope_max_deg=20.0, rays_reach_m=250.0, H=24, cols=(1420, 2500),
+    # seed boxes in the 3200 px rendition, by eye: the pale crest (dry grass, sage), what lies beyond it (forest,
+    # the green meadow), and anything else (the conifers standing on the crest, the horse, the shirt)
+    seeds=dict(sky=[(1760, 1680, 2400, 2000), (1520, 1360, 1840, 1520), (2080, 1440, 2400, 1568), (2800, 1632, 3120, 1744)],
+               far=[(1600, 1040, 2400, 1200), (1440, 720, 2400, 880), (1600, 1200, 2240, 1250)],
+               other=[(2544, 1152, 2688, 1504), (2960, 1248, 3120, 1520), (800, 1600, 1280, 2080), (896, 896, 1216, 1280)]))
+POSE_KEYS = ("lat", "lon", "ground_m", "eye_m", "from_gate", "heading_deg", "pitch_deg", "roll_deg", "hfov_deg",
+             "vfov_deg", "focal_px", "principal_point_px", "picture_centre", "focal_over_marked", "residual", "enu",
+             "from_start", "radial_distortion_check", "peaks", "confidence")
+
+
+def ground_en(gate, e, n):
+    """The DEM's ground (bilinear) at metres east and north of the gate."""
+    mx, my = terrain.metres_per_degree(gate[0])
+    g = land()
+    return g.sample(g.z, gate[0] + np.asarray(n, dtype=np.float64) / my,
+                    gate[1] + np.asarray(e, dtype=np.float64) / mx).astype(np.float64)
+
+
+def slope_at(gate, e, n, span=10.0):
+    """The ground's slope in degrees, by central differences one DEM post across."""
+    e, n = np.asarray(e, dtype=np.float64), np.asarray(n, dtype=np.float64)
+    gx = (ground_en(gate, e + span / 2, n) - ground_en(gate, e - span / 2, n)) / span
+    gy = (ground_en(gate, e, n + span / 2) - ground_en(gate, e, n - span / 2)) / span
+    return np.degrees(np.arctan(np.hypot(gx, gy)))
+
+
+def slope_within(gate, e, n, within):
+    """The steepest slope at a point and on two rings round it (half way out, and at `within` metres)."""
+    out = slope_at(gate, e, n)
+    for rr in (within / 2.0, within):
+        for a in np.arange(0.0, 360.0, 45.0):
+            out = np.maximum(out, slope_at(gate, np.asarray(e) + rr * math.sin(a * RAD), np.asarray(n) + rr * math.cos(a * RAD)))
+    return out
+
+
+def near_ground(lat, lon, eye_m, bearings, r_max=300.0, dr=1.0, gap=30.0):
+    """The near ground from an eye, bearing by bearing: its brow, the first ground that nothing nearer stands above and
+    that hides all the ground for `gap` metres beyond it. Distance, angle, how far the ground has fallen there from
+    the eye's own, and the steepest 10 m of the way to it."""
+    g = land()
+    r = np.arange(3.0, r_max + gap + dr, dr)
+    la, lo = wr.dest(lat, lon, bearings[None, :], r[:, None])
+    z = g.sample(g.z, la, lo).astype(np.float64)
+    z0 = ground_m(lat, lon)
+    A = np.degrees(np.arctan2(z - (z0 + eye_m), r[:, None]))
+    fut = np.full_like(A, -np.inf)
+    for s in range(1, int(round(gap / dr)) + 1):
+        fut[:-s] = np.maximum(fut[:-s], A[s:])
+    isb = (A >= np.maximum.accumulate(A, axis=0) - 1e-12) & (A > fut) & (r[:, None] <= r_max)
+    has = isb.any(axis=0)
+    i = np.where(has, isb.argmax(axis=0), 0)
+    j = np.arange(len(bearings))
+    k = int(round(10.0 / dr))
+    sl = np.degrees(np.arctan(np.abs(z[k:] - z[:-k]) / 10.0))
+    steep = np.array([sl[:max(int(ii) - k, 1), jj].max() for ii, jj in zip(i, j)])
+    nan = np.nan
+    return {"has": has, "dist": np.where(has, r[i], nan), "angle": np.where(has, A[i, j], nan),
+            "fall": np.where(has, z0 - z[i, j], nan), "steepest": np.where(has, steep, nan)}
+
+
+def photo_brow(im):
+    """Where the pale crest ends in the photograph: in each column of GROUND['cols'] (between the rider and the first
+    conifer standing on the crest), the topmost row of the lower half with H rows of crest under it and none over it."""
+    c = GROUND
+    lab = classify(im, c["seeds"])  # 0 the crest, 1 what lies beyond, 2 anything else
+    h, w = lab.shape
+    cs = np.vstack([np.zeros((1, w)), np.cumsum((lab == 0).astype(np.float64), axis=0)])
+    H = c["H"]
+    v = np.arange(max(H, h // 2), h - H)
+    edge = ((cs[v + H] - cs[v]) / H >= 0.7) & ((cs[v] - cs[v - H]) / H <= 0.3)
+    xs = np.arange(c["cols"][0], c["cols"][1])
+    has = edge[:, xs].any(axis=0)
+    top = v[edge[:, xs].argmax(axis=0)]
+    return np.stack([xs[has], top[has]], axis=1).astype(np.float64)
+
+
+def brow_fit(lat, lon, eye_m, x, w, h, brow_px):
+    """The model's brow from an eye, through the camera fitted there, against the photograph's: the model's row less
+    the photograph's at each clear column (pixels; positive: the model's brow stands lower in the frame)."""
+    az, _ = pix_to_dir(x, np.array([0.0, w - 1.0]), np.array([h * 0.6, h * 0.6]))
+    rel = (az - x[0] + 180.0) % 360.0 - 180.0
+    b = np.arange(x[0] + rel.min() - 2.0, x[0] + rel.max() + 2.0, 0.1)
+    ng = near_ground(lat, lon, eye_m, b)
+    u, v, _f = dir_to_pix(x, b, np.where(ng["has"], ng["angle"], -6.0))
+    o = np.argsort(u)
+    at = lambda q: np.interp(brow_px[:, 0], u[o], np.where(ng["has"], q, np.nan)[o], left=np.nan, right=np.nan)
+    dv = at(v) - brow_px[:, 1]
+    ok = np.isfinite(dv)
+    med = lambda q: float(np.nanmedian(at(q))) if ok.any() else float("nan")
+    return {"in_view": float(ok.mean()), "dv_px": float(np.median(dv[ok])) if ok.any() else float("nan"),
+            "abs_px": float(np.median(np.abs(dv[ok]))) if ok.any() else float("nan"),
+            "dist_m": med(ng["dist"]), "fall_m": med(ng["fall"]), "steepest_deg": med(ng["steepest"]),
+            "line": (u, v, ng["has"], ng["dist"])}
+
+
+def points_search(gate, E, N, jobs, **job):
+    """As grid_search, for a list of eyes."""
+    import multiprocessing as mp
+
+    land()
+    _JOB.clear()
+    _JOB.update(job, lat0=gate[0], lon0=gate[1], E=np.asarray(E, dtype=np.float64), N=np.asarray(N, dtype=np.float64))
+    n = len(E)
+    score, cams = np.full(n, np.inf), np.full((n, 6), np.nan)
+    with mp.get_context("fork").Pool(max(1, jobs)) as pool:
+        for i, s, x, _z in pool.imap_unordered(_job, range(n), chunksize=4):
+            score[i], cams[i] = s, x
+    return score, cams
+
+
+def record_enu(lat, lon, eye_height):
+    """A spot in record.json's frame (east, north, up at the gate through WGS84), its ground read from the sheets."""
+    from pipeline import wyoming_island as wi
+
+    rec = json.loads(wi.RECORD.read_text(encoding="utf-8"))
+    o = rec["frame"]["origin"]
+    e, n, _u = wi.Frame(o["lat"], o["lon"], o["height_m"]).enu(lat, lon, ground_m(lat, lon))
+    up = float(wi._ground_up(wi.load_sheets(rec), np.array([e]), np.array([n]))[0])
+    return {"east_m": round(float(e), 1), "north_m": round(float(n), 1), "ground_up_m": round(up, 2),
+            "eye_up_m": round(up + eye_height, 2)}
+
+
+def ground_solve(scratch, jobs):
+    """The cover solved again with the ground as a constraint, and the rays frame's ground checked; poses.json is
+    rewritten in place (the cover's pose replaced, the skyline-only one kept under `unconstrained`)."""
+    G = GROUND
+    doc = json.loads(OUT.read_text(encoding="utf-8"))
+    frames = {f["slug"]: f for f in doc["frames"]}
+    cov, rays = frames["cover"], frames["rays"]
+    base = cov.get("unconstrained") or {k: cov[k] for k in POSE_KEYS if k in cov}
+    name, c = "cover", FRAMES["cover"]
+    gate = gate_position()
+    pts, _lab, im = photo_skyline(name)
+    h, w = im.shape[:2]
+    intr = intrinsics(name, w, h)
+    T = w * TRUNC_FRAC
+    canopy = cov["position"]["uncertainty"]["canopy_m"]
+    cells = np.array(cov["position"]["uncertainty"]["cells_east_north_m_from_gate"], dtype=np.float64)
+    be, bn = enu(gate[0], gate[1], base["lat"], base["lon"])
+    xb = [base["heading_deg"], base["pitch_deg"], base["roll_deg"], base["focal_px"], *base["principal_point_px"]]
+    sec = (xb[0] - 45.0, xb[0] + 45.0)
+    flo, fhi, free = f_bounds(intr, "band")
+    # every eye within reach of the skyline's region, and its ground
+    st = G["step_m"]
+    E, N = np.meshgrid(np.arange(cells[:, 0].min() - G["beyond_m"], cells[:, 0].max() + G["beyond_m"] + 1e-6, st),
+                       np.arange(cells[:, 1].min() - G["beyond_m"], cells[:, 1].max() + G["beyond_m"] + 1e-6, st))
+    E, N = E.ravel(), N.ravel()
+    reach = np.hypot(E[:, None] - cells[None, :, 0], N[:, None] - cells[None, :, 1]).min(axis=1)
+    E, N, reach = E[reach <= G["beyond_m"]], N[reach <= G["beyond_m"]], reach[reach <= G["beyond_m"]]
+    slope = slope_within(gate, E, N, G["within_m"])
+    flat = slope <= G["slope_max_deg"]
+    log(f"ground: {len(E)} eyes within {G['beyond_m']:g} m of the skyline's region; {int(flat.sum())} on ground of "
+        f"{G['slope_max_deg']:g} degrees or less within {G['within_m']:g} m")
+    key = _key(name, "ground", st, G["beyond_m"], G["slope_max_deg"], G["within_m"], canopy, len(pts), xb)
+    job = dict(x_start=np.array(xb), bstep=0.03, kind="mid", far_point=None, scan=6.0, scan_step=0.2, eye_m=c["eye_m"],
+               pts=pts, free=free, lo=[-INF, -60, -15, flo, 0, 0], hi=[INF, 60, 15, fhi, w, h], sector=sec,
+               d_max=c["d_max"], trunc=T, canopy_m=canopy)
+    Es, Ns = np.append(E[flat], be), np.append(N[flat], bn)  # the last is the unconstrained eye, the same way
+    r = _cached(scratch, key, False, lambda: dict(zip(("score", "cams"), points_search(gate, Es, Ns, jobs, **job))))
+    score, cams = r["score"], r["cams"]
+    best0 = float(score[-1])
+    bpx = photo_brow(im)
+    rows = []
+    for i in range(len(Es)):
+        if not np.isfinite(score[i]):
+            continue
+        la, lo_ = offset(gate[0], gate[1], Es[i], Ns[i])
+        bf = brow_fit(la, lo_, c["eye_m"], cams[i], w, h, bpx)
+        deg = bf["abs_px"] * math.degrees(1.0 / cams[i][3])
+        holds = bool(bf["in_view"] >= 0.8 and bf["dist_m"] >= G["brow_min_m"] and bf["fall_m"] > 0.0
+                     and bf["steepest_deg"] <= G["fall_max_deg"])
+        total = ((score[i] - best0) / (MARGIN * best0)) ** 2 + (deg / G["brow_tol_deg"]) ** 2
+        rows.append(dict(i=i, e=float(Es[i]), n=float(Ns[i]), score=float(score[i]), brow_deg=deg, holds=holds,
+                         total=float(total), **{k: v for k, v in bf.items() if k != "line"}))
+    old_row, rows = rows[-1], rows[:-1]
+    good = sorted([q for q in rows if q["holds"]], key=lambda q: q["total"])
+    forced = not good
+    ranked = good or sorted(rows, key=lambda q: q["total"])
+    fmt = lambda q: (f"{q['e']:+7.1f} E {q['n']:+8.1f} N  sky {q['score']:.2f} px  brow {q['dv_px']:+6.0f} px "
+                     f"({q['brow_deg']:.2f} deg) at {q['dist_m']:.0f} m, fall {q['fall_m']:.1f} m, steepest "
+                     f"{q['steepest_deg']:.0f} deg, in view {q['in_view']:.2f}  total {q['total']:.2f}")
+    log(f"ground: photograph's brow: {len(bpx)} columns, rows {np.percentile(bpx[:, 1], [10, 50, 90]).round()} of {h}")
+    log("ground: unconstrained eye  " + fmt(old_row))
+    for q in ranked[:8]:
+        log("ground:   " + fmt(q))
+    by_sky = sorted(good, key=lambda q: q["score"])[:1] + sorted(good, key=lambda q: q["brow_deg"])[:1]
+    for q in by_sky:
+        log("ground:   (by one term alone) " + fmt(q))
+    q = ranked[0]
+    lat, lon = offset(gate[0], gate[1], q["e"], q["n"])
+    fx = cams[q["i"]]
+    x, e, m = final_fit(name, pts, lat, lon, fx, intr, w, h, [1, 1, 1, 0, 0, 0], float(fx[3]), float(fx[3]), canopy, sec)
+    rec = pose_record(name, lat, lon, x, e, m, intr, w, h, pts, gate)
+    bf = brow_fit(lat, lon, c["eye_m"], x, w, h, bpx)
+    re_, rn = enu(gate[0], gate[1], rays["lat"], rays["lon"])
+    moved = math.hypot(q["e"] - be, q["n"] - bn)
+    sl_here, sl_15 = float(slope_at(gate, q["e"], q["n"])), float(slope_within(gate, q["e"], q["n"], G["within_m"]))
+    # the rays frame's ground, the same way (reported; the pose is changed only over `rays_slope_max_deg`)
+    xr = [rays["heading_deg"], rays["pitch_deg"], rays["roll_deg"], rays["focal_px"], *rays["principal_point_px"]]
+    rw, rh = rays["image"]["width"], rays["image"]["height"]
+    raz, _ = pix_to_dir(xr, np.array([0.0, rw - 1.0]), np.array([rh / 2.0, rh / 2.0]))
+    rrel = (raz - xr[0] + 180.0) % 360.0 - 180.0
+    rb = np.arange(xr[0] + rrel.min(), xr[0] + rrel.max(), 0.25)
+    rg = near_ground(rays["lat"], rays["lon"], rays["eye_height_m"], rb)
+    _ru, rv, _rf = dir_to_pix(xr, rb[rg["has"]], rg["angle"][rg["has"]])
+    rays_check = {
+        "slope_deg": round(float(slope_at(gate, re_, rn)), 1),
+        "steepest_within_15_m_deg": round(float(slope_within(gate, re_, rn, G["within_m"])), 1),
+        "bearings_with_a_brow": round(float(rg["has"].mean()), 2),
+        "brow_distance_m": round(float(np.nanmedian(rg["dist"])), 0) if rg["has"].any() else None,
+        "ground_falls_to_brow_m": round(float(np.nanmedian(rg["fall"])), 1) if rg["has"].any() else None,
+        "brow_row_px_of_height": [round(float(np.median(rv)), 0), rh] if rg["has"].any() else None,
+        "changed": False,
+        "what": ("the 10 m ground at the rays frame's solved eye: its slope, and the model's near-ground brow across the "
+                 "frame (median distance, the fall to it, the row the camera puts it at); the photograph's own knoll "
+                 "was not measured")}
+    log("ground: rays " + json.dumps({k: v for k, v in rays_check.items() if k != "what"}))
+    new = dict(cov)
+    new["unconstrained"] = {"what": "the skyline alone (no ground constraint): the pose as first solved", **base}
+    new.update(rec)
+    new["slug"], new["title"] = cov["slug"], cov["title"]
+    new["enu"] = {**record_enu(lat, lon, c["eye_m"]), "_readme": cov.get("enu", {}).get("_readme", "In record.json frame (ENU at the gate).")}
+    new["from_start"] = {"what": base.get("from_start", {}).get("what", "from the rays frame's solved eye"),
+                         "distance_m": round(math.hypot(q["e"] - re_, q["n"] - rn))}
+    new["radial_distortion_check"] = distortion_check(pts, m, x, w)
+    peaks = []
+    for s in base.get("peaks", []):
+        dist = wr.sk._distance(lat, lon, s["lat"], s["lon"])
+        brg = bearing_to(lat, lon, s["lat"], s["lon"])
+        ang = float(wr.angle_deg(s["dem_m"], rec["eye_m"], dist))
+        pu, pv, _f = dir_to_pix(x, np.array([brg]), np.array([ang]))
+        nearp = pts[np.abs(pts[:, 0] - pu[0]) <= 2.0]
+        peaks.append({**s, "bearing_deg": round(brg, 3), "distance_km": round(dist / 1000, 2), "angle_deg": round(ang, 3),
+                      "pixel": [round(float(pu[0]), 1), round(float(pv[0]), 1)],
+                      "photo_skyline_v": round(float(np.median(nearp[:, 1])), 1) if len(nearp) else None})
+    new["peaks"] = peaks
+    med0, med1 = base["residual"]["median_abs_px"], rec["residual"]["median_abs_px"]
+    new["position"] = {**cov["position"], "basis": "solved from the skyline of near ridges, then the ground the photograph shows under the horse"}
+    new["ground_constraint"] = {
+        "what": ("the skyline alone put this eye on a face the 10 m ground slopes "
+                 f"{float(slope_at(gate, be, bn)):.0f} degrees at. Every eye on a {st:g} m grid within {G['beyond_m']:g} m of "
+                 f"the skyline's region whose ground within {G['within_m']:g} m slopes no more than {G['slope_max_deg']:g} "
+                 "degrees was fitted to the skyline as before, and its near ground set against the photograph's: the "
+                 "brow of the pale crest, column by column. The eye is the one with the least sum of two squares: its "
+                 f"skyline score over the unconstrained best in units of the margin ({MARGIN:.0%}), and its brow's "
+                 f"median miss in units of {G['brow_tol_deg']:g} degree. The ground's posts are 10 m apart: this picks a "
+                 "crest, not a spot on it"),
+        "forced": forced,
+        "forced_what": ("no eye within reach held both: this is the least bad, and `holds` says what it breaks" if forced else None),
+        "eyes_tried": int(len(E)), "eyes_on_gentle_ground": int(flat.sum()), "eyes_holding_all": len(good),
+        "slope_here_deg": round(sl_here, 1), "steepest_within_15_m_deg": round(sl_15, 1),
+        "unconstrained_slope_deg": round(float(slope_at(gate, be, bn)), 1),
+        "moved_m": round(moved), "from_skyline_region_m": round(float(np.hypot(cells[:, 0] - q["e"], cells[:, 1] - q["n"]).min())),
+        "from_rays_m": round(math.hypot(q["e"] - re_, q["n"] - rn)),
+        "skyline": {"median_abs_px": med1, "unconstrained_median_abs_px": med0, "ratio": round(med1 / med0, 2),
+                    "truncated_rms_px": rec["residual"]["truncated_rms_px"],
+                    "unconstrained_truncated_rms_px": base["residual"]["truncated_rms_px"],
+                    "grid_score_px": round(q["score"], 2), "unconstrained_grid_score_px": round(best0, 2)},
+        "photograph_brow": {
+            "how": (f"pixels labelled pale crest, beyond or other by seed boxes (as the skyline's); in each of columns "
+                    f"{G['cols'][0]} to {G['cols'][1]} (between the rider and the first conifer on the crest) the topmost "
+                    f"row of the lower half with {G['H']} rows of crest under it and none over it"),
+            "columns": int(len(bpx)), "row_px_10_50_90": [round(float(v)) for v in np.percentile(bpx[:, 1], [10, 50, 90])],
+            "of_height": h,
+            "up_the_lower_half": round(float((h - np.median(bpx[:, 1])) / (h / 2.0)), 2)},
+        "model_brow": {"row_less_photograph_px": round(bf["dv_px"]), "median_abs_px": round(bf["abs_px"]),
+                       "median_abs_deg": round(bf["abs_px"] * math.degrees(1.0 / x[3]), 2),
+                       "distance_m": round(bf["dist_m"]), "ground_falls_m": round(bf["fall_m"], 1),
+                       "steepest_10_m_deg": round(bf["steepest_deg"], 1), "columns_with_a_brow": round(bf["in_view"], 2),
+                       "at_unconstrained_eye": {"row_less_photograph_px": None if not np.isfinite(old_row["dv_px"]) else round(old_row["dv_px"]),
+                                                "distance_m": None if not np.isfinite(old_row["dist_m"]) else round(old_row["dist_m"]),
+                                                "columns_with_a_brow": round(old_row["in_view"], 2)}},
+        "holds": {"slope": bool(sl_15 <= G["slope_max_deg"]), "brow_in_view": bool(bf["in_view"] >= 0.8),
+                  "brow_at_least_40_m": bool(bf["dist_m"] >= G["brow_min_m"]),
+                  "falls_gently": bool(bf["fall_m"] > 0 and bf["steepest_deg"] <= G["fall_max_deg"]),
+                  "skyline_within_twice": bool(med1 <= 2.0 * med0),
+                  "within_250_m_of_rays": bool(math.hypot(q["e"] - re_, q["n"] - rn) <= G["rays_reach_m"])},
+        "near_ties": [{"east_m": t["e"], "north_m": t["n"], "skyline_score_px": round(t["score"], 2),
+                       "brow_miss_deg": round(t["brow_deg"], 2), "brow_distance_m": round(t["dist_m"])} for t in ranked[:8]],
+        "rays": rays_check}
+    cells_good = np.array([[t["e"], t["n"]] for t in good if t["total"] <= ranked[0]["total"] + 1.0]) if good else np.zeros((0, 2))
+    spread = float(np.hypot(cells_good[:, 0] - q["e"], cells_good[:, 1] - q["n"]).max()) if len(cells_good) else 0.0
+    new["ground_constraint"]["near_tie_spread_m"] = round(spread)
+    new["confidence"] = (
+        f"Heading good to a few tenths of a degree (the skyline fits to {med1} px median here, {med0} px at the "
+        f"unconstrained best). The spot is an inference from two weak witnesses: the skyline holds it to a region about "
+        f"{cov['position']['uncertainty']['long_m']} m by {cov['position']['uncertainty']['short_m']} m, and the 10 m ground "
+        f"picks the crest inside or beside it where a horse can stand and the near ground falls away as the photograph "
+        f"shows; eyes that do nearly as well lie up to {round(spread)} m from this one. Treat it as the right crest, good "
+        "to about fifty to a hundred metres, not as the spot. Where he stood is Jack's to confirm.")
+    doc["frames"] = [new if f["slug"] == "cover" else f for f in doc["frames"]]
+    OUT.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    log(f"ground: cover {rec['lat']}, {rec['lon']}  moved {moved:.0f} m  slope {sl_here:.1f} ({sl_15:.1f} within 15 m)  "
+        f"skyline median {med1} px (was {med0})  heading {rec['heading_deg']} pitch {rec['pitch_deg']} roll {rec['roll_deg']} "
+        f"hfov {rec['hfov_deg']}  brow {bf['dv_px']:+.0f} px at {bf['dist_m']:.0f} m  forced {forced}; wrote {OUT.relative_to(ROOT)}")
+    ground_pictures(Path(scratch), gate, im, base, new, rays, x, bf, bpx, cells, (E, N, slope), canopy)
+    return new
+
+
+def ground_pictures(scratch, gate, im, base, new, rays, x, bf, bpx, cells, tried, canopy):
+    """ground-map.jpg: the hilltop's hillshade, 600 m square, slope tinted over 12 and over 25 degrees, the old and new
+    eyes with their view wedges and the rays eye. cover-ground.jpg: the photograph with the model's skyline (red),
+    nearer crests (magenta) and near-ground brow (cyan) from the new eye, and the photograph's own brow (yellow)."""
+    f1, f2 = ImageFont.truetype(FONT, 22), ImageFont.truetype(FONT, 17)
+    oe, on = enu(gate[0], gate[1], base["lat"], base["lon"])
+    ne, nn = enu(gate[0], gate[1], new["lat"], new["lon"])
+    re_, rn = enu(gate[0], gate[1], rays["lat"], rays["lon"])
+    ce, cn = (oe + ne + re_) / 3.0, (on + nn + rn) / 3.0
+    half, mpp, S = 300.0, 2.0, 3
+    es, ns = np.arange(ce - half, ce + half, mpp), np.arange(cn + half, cn - half, -mpp)
+    EE, NN = np.meshgrid(es, ns)
+    z = ground_en(gate, EE, NN)
+    sh = hillshade(cv2.GaussianBlur(z, (0, 0), 1.5), mpp, mpp)
+    sl = slope_at(gate, EE, NN)
+    rgb = np.repeat((60 + 180 * sh)[:, :, None], 3, axis=2)
+    for lim, col, a in ((12.0, (235, 190, 60), 0.35), (25.0, (200, 60, 40), 0.45)):
+        k = sl > lim
+        rgb[k] = rgb[k] * (1 - a) + np.array(col) * a
+    pic = Image.fromarray(rgb.clip(0, 255).astype(np.uint8)).resize((len(es) * S, len(ns) * S), Image.BICUBIC)
+    d = ImageDraw.Draw(pic, "RGBA")
+    xy = lambda e, n: ((e - es[0]) / mpp * S, (ns[0] - n) / mpp * S)
+    for lv in range(int(z.min() // 10 * 10), int(z.max()) + 10, 10):  # contours every 10 m
+        cs_ = cv2.findContours(((z >= lv) * 255).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)[0]
+        for cc in cs_:
+            if len(cc) > 8:
+                d.line([(float(p[0][0]) * S, float(p[0][1]) * S) for p in cc], fill=(40, 40, 40, 90), width=1)
+    for a, b in cells:
+        px, py = xy(a, b)
+        d.rectangle([px - 3, py - 3, px + 3, py + 3], outline=(255, 255, 255, 200))
+    for a, b, s_ in zip(*tried):
+        if s_ <= GROUND["slope_max_deg"]:
+            px, py = xy(a, b)
+            d.ellipse([px - 2, py - 2, px + 2, py + 2], fill=(0, 90, 200, 150))
+    for (e0, n0, p, col, label) in ((oe, on, base, (213, 94, 0), "skyline alone"), (ne, nn, new, (0, 114, 178), "with the ground"),
+                                    (re_, rn, rays, (120, 60, 160), "rays")):
+        hd, hf = p["heading_deg"], p["hfov_deg"]
+        px, py = xy(e0, n0)
+        wedge = [(px, py)] + [xy(e0 + 150.0 * math.sin(t * RAD), n0 + 150.0 * math.cos(t * RAD))
+                              for t in np.linspace(hd - hf / 2, hd + hf / 2, 12)]
+        d.polygon(wedge, fill=col + (55,), outline=col + (255,))
+        d.ellipse([px - 7, py - 7, px + 7, py + 7], fill=col + (255,), outline=(255, 255, 255, 255), width=2)
+        d.text((px + 11, py - 26), label, font=f1, fill=col + (255,), stroke_width=3, stroke_fill=(255, 255, 255, 255))
+    d.line([(20, pic.height - 24), (20 + 100 / mpp * S, pic.height - 24)], fill=(0, 0, 0, 255), width=4)
+    d.text((20, pic.height - 52), "100 m   north up   yellow: over 12°, red: over 25°   white squares: the skyline's region   "
+           "blue dots: gentle ground tried   contours 10 m", font=f2, fill=(0, 0, 0, 255), stroke_width=3, stroke_fill=(255, 255, 255, 255))
+    pic.convert("RGB").save(scratch / "ground-map.jpg", quality=90)
+    vis = draw_model(im, new["lat"], new["lon"], new["eye_height_m"], x, FRAMES["cover"]["d_max"], canopy)
+    diff = (vis != im).any(axis=2)
+    thick = cv2.dilate(np.where(diff[:, :, None], vis, 0).astype(np.uint8), np.ones((5, 5), np.uint8))
+    out = np.where(thick.any(axis=2)[:, :, None], thick, im).astype(np.uint8)
+    out = np.ascontiguousarray(out)
+    u, v, has, dist = bf["line"]
+    o = np.argsort(u)
+    for a, b in zip(o[:-1], o[1:]):
+        if has[a] and has[b]:
+            cv2.line(out, (int(u[a]), int(v[a])), (int(u[b]), int(v[b])), (0, 255, 255), 6, cv2.LINE_AA)
+    for cx_, cy_ in bpx[::12]:
+        cv2.circle(out, (int(cx_), int(cy_)), 5, (255, 235, 0), -1)
+    Image.fromarray(out).resize((1600, round(1600 * im.shape[0] / im.shape[1])), Image.LANCZOS).save(scratch / "cover-ground.jpg", quality=88)
+    log(f"ground: wrote {scratch / 'ground-map.jpg'} and {scratch / 'cover-ground.jpg'}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="wyoming_island_poses", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--ground", action="store_true", help="the cover solved again on ground a horse can stand on, from "
+                    "the record already written (nothing else is solved; see `ground_solve`)")
     ap.add_argument("--scratch", default=str(Path(tempfile.gettempdir()) / "wyoming-island-poses"))
     ap.add_argument("--only", default="", help="comma-separated frames to solve again (gate,rays,cover,riders,two); "
                     "the others are kept from the record already written")
@@ -1887,6 +2261,9 @@ def main(argv=None):
     args = ap.parse_args(argv)
     scratch = Path(args.scratch)
     scratch.mkdir(parents=True, exist_ok=True)
+    if args.ground:
+        ground_solve(scratch, args.jobs)
+        return 0
     only = [s for s in args.only.split(",") if s] or ORDER
     old = json.loads(OUT.read_text(encoding="utf-8")) if OUT.is_file() else {}
     gate = gate_position()

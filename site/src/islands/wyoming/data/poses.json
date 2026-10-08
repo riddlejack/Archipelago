@@ -888,44 +888,44 @@
     "width": 3200,
     "height": 2133
    },
-   "lat": 43.772542,
-   "lon": -110.520707,
-   "ground_m": 2269.5,
+   "lat": 43.771867,
+   "lon": -110.520862,
+   "ground_m": 2269.6,
    "eye_height_m": 2.4,
-   "eye_m": 2271.9,
+   "eye_m": 2272.0,
    "from_gate": {
-    "east_m": 1580,
-    "north_m": -1670,
-    "distance_m": 2299,
-    "bearing_deg": 136.6,
+    "east_m": 1567,
+    "north_m": -1745,
+    "distance_m": 2346,
+    "bearing_deg": 138.1,
     "above_gate_m": 189.1
    },
-   "heading_deg": 138.117,
-   "pitch_deg": -3.681,
-   "roll_deg": -2.647,
-   "hfov_deg": 42.092,
-   "vfov_deg": 28.771,
-   "focal_px": 4158.0,
+   "heading_deg": 137.51,
+   "pitch_deg": -3.498,
+   "roll_deg": -2.403,
+   "hfov_deg": 41.733,
+   "vfov_deg": 28.513,
+   "focal_px": 4197.2,
    "principal_point_px": [
     1628.4,
     1047.6
    ],
    "picture_centre": {
-    "heading_deg": 137.713,
-    "pitch_deg": -3.923
+    "heading_deg": 137.111,
+    "pitch_deg": -3.74
    },
    "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.58497)",
    "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
-   "focal_over_marked": 1.0,
+   "focal_over_marked": 1.0094,
    "residual": {
     "columns": 3092,
-    "rms_px": 6.64,
-    "rms_deg": 0.0915,
-    "median_abs_px": 2.57,
-    "median_abs_deg": 0.0354,
-    "truncated_rms_px": 4.24,
+    "rms_px": 8.01,
+    "rms_deg": 0.1093,
+    "median_abs_px": 2.82,
+    "median_abs_deg": 0.0384,
+    "truncated_rms_px": 4.43,
     "truncated_at_px": 8.8,
-    "within_truncation": 0.894,
+    "within_truncation": 0.875,
     "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
    },
    "skyline_columns": {
@@ -934,7 +934,7 @@
     "masked_by_hand": []
    },
    "position": {
-    "basis": "solved from the skyline of near ridges",
+    "basis": "solved from the skyline of near ridges, then the ground the photograph shows under the horse",
     "uncertainty": {
      "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
      "margin": 0.1,
@@ -1124,20 +1124,20 @@
    },
    "from_start": {
     "what": "from the rays frame's solved eye, taken 7 min 54 s earlier on the same ride",
-    "distance_m": 148
+    "distance_m": 187
    },
    "radial_distortion_check": {
     "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
-    "k1": 0.076,
-    "edge_px": 17.9,
-    "edge_percent": 1.12,
-    "truncated_rms_px_without": 4.24,
-    "truncated_rms_px_with": 4.11,
-    "median_abs_px_without": 2.57,
-    "median_abs_px_with": 2.12,
-    "heading_with_deg": 138.183,
-    "pitch_with_deg": -3.707,
-    "roll_with_deg": -2.609
+    "k1": 0.029,
+    "edge_px": 6.8,
+    "edge_percent": 0.42,
+    "truncated_rms_px_without": 4.43,
+    "truncated_rms_px_with": 4.4,
+    "median_abs_px_without": 2.82,
+    "median_abs_px_with": 2.72,
+    "heading_with_deg": 137.528,
+    "pitch_with_deg": -3.512,
+    "roll_with_deg": -2.392
    },
    "peaks": [
     {
@@ -1146,26 +1146,237 @@
      "lat": 43.725139,
      "lon": -110.405972,
      "dem_m": 3146.5,
-     "bearing_deg": 119.727,
-     "distance_km": 10.62,
-     "angle_deg": 4.668,
+     "bearing_deg": 119.341,
+     "distance_km": 10.59,
+     "angle_deg": 4.679,
      "pixel": [
-      207.9,
-      483.9
+      216.2,
+      484.9
      ],
      "on_skyline": true,
-     "photo_skyline_v": 492.0
+     "photo_skyline_v": 489.0
     }
    ],
    "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
    "note": "No range in the picture: the skyline is one forested ridge 3.5 to 4 km off and Mount Leidy's cone at 10.6 km, so the eye's place moves the whole skyline, and one spot fits far better than any other within 1.5 km. The ridge carries forest the bare-earth model lacks (15 m is added below the treeline) and is well out of focus in the photograph, so the skyline fits to a few pixels, not one.",
-   "confidence": "The heading is good to a few tenths of a degree (the skyline fits to 2.57 px median, 6.64 px RMS, over 3092 columns, with a forest's height unknown); the position is known to a region about 340 m long by 128 m wide, its long axis toward 166 degrees; no other spot within 1.5 km fits nearly as well, so treat the spot as good to about a hundred metres.",
+   "confidence": "Heading good to a few tenths of a degree (the skyline fits to 2.82 px median here, 2.57 px at the unconstrained best). The spot is an inference from two weak witnesses: the skyline holds it to a region about 340 m by 128 m, and the 10 m ground picks the crest inside or beside it where a horse can stand and the near ground falls away as the photograph shows; eyes that do nearly as well lie up to 40 m from this one. Treat it as the right crest, good to about fifty to a hundred metres, not as the spot. Where he stood is Jack's to confirm.",
    "enu": {
-    "east_m": 1580.9,
-    "north_m": -1670.4,
-    "ground_up_m": 188.59,
-    "eye_up_m": 190.99,
+    "east_m": 1568.5,
+    "north_m": -1745.4,
+    "ground_up_m": 188.6,
+    "eye_up_m": 191.0,
     "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; at these distances it differs from the frame azimuth by under 0.02 degrees."
+   },
+   "unconstrained": {
+    "what": "the skyline alone (no ground constraint): the pose as first solved",
+    "lat": 43.772542,
+    "lon": -110.520707,
+    "ground_m": 2269.5,
+    "eye_m": 2271.9,
+    "from_gate": {
+     "east_m": 1580,
+     "north_m": -1670,
+     "distance_m": 2299,
+     "bearing_deg": 136.6,
+     "above_gate_m": 189.1
+    },
+    "heading_deg": 138.117,
+    "pitch_deg": -3.681,
+    "roll_deg": -2.647,
+    "hfov_deg": 42.092,
+    "vfov_deg": 28.771,
+    "focal_px": 4158.0,
+    "principal_point_px": [
+     1628.4,
+     1047.6
+    ],
+    "picture_centre": {
+     "heading_deg": 137.713,
+     "pitch_deg": -3.923
+    },
+    "focal_over_marked": 1.0,
+    "residual": {
+     "columns": 3092,
+     "rms_px": 6.64,
+     "rms_deg": 0.0915,
+     "median_abs_px": 2.57,
+     "median_abs_deg": 0.0354,
+     "truncated_rms_px": 4.24,
+     "truncated_at_px": 8.8,
+     "within_truncation": 0.894,
+     "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+    },
+    "enu": {
+     "east_m": 1580.9,
+     "north_m": -1670.4,
+     "ground_up_m": 188.59,
+     "eye_up_m": 190.99,
+     "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; at these distances it differs from the frame azimuth by under 0.02 degrees."
+    },
+    "from_start": {
+     "what": "from the rays frame's solved eye, taken 7 min 54 s earlier on the same ride",
+     "distance_m": 148
+    },
+    "radial_distortion_check": {
+     "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+     "k1": 0.076,
+     "edge_px": 17.9,
+     "edge_percent": 1.12,
+     "truncated_rms_px_without": 4.24,
+     "truncated_rms_px_with": 4.11,
+     "median_abs_px_without": 2.57,
+     "median_abs_px_with": 2.12,
+     "heading_with_deg": 138.183,
+     "pitch_with_deg": -3.707,
+     "roll_with_deg": -2.609
+    },
+    "peaks": [
+     {
+      "name": "Mount Leidy",
+      "qid": "Q20714882",
+      "lat": 43.725139,
+      "lon": -110.405972,
+      "dem_m": 3146.5,
+      "bearing_deg": 119.727,
+      "distance_km": 10.62,
+      "angle_deg": 4.668,
+      "pixel": [
+       207.9,
+       483.9
+      ],
+      "on_skyline": true,
+      "photo_skyline_v": 492.0
+     }
+    ],
+    "confidence": "The heading is good to a few tenths of a degree (the skyline fits to 2.57 px median, 6.64 px RMS, over 3092 columns, with a forest's height unknown); the position is known to a region about 340 m long by 128 m wide, its long axis toward 166 degrees; no other spot within 1.5 km fits nearly as well, so treat the spot as good to about a hundred metres."
+   },
+   "ground_constraint": {
+    "what": "the skyline alone put this eye on a face the 10 m ground slopes 36 degrees at. Every eye on a 12.5 m grid within 150 m of the skyline's region whose ground within 15 m slopes no more than 12 degrees was fitted to the skyline as before, and its near ground set against the photograph's: the brow of the pale crest, column by column. The eye is the one with the least sum of two squares: its skyline score over the unconstrained best in units of the margin (10%), and its brow's median miss in units of 1 degree. The ground's posts are 10 m apart: this picks a crest, not a spot on it",
+    "forced": false,
+    "forced_what": null,
+    "eyes_tried": 1197,
+    "eyes_on_gentle_ground": 137,
+    "eyes_holding_all": 53,
+    "slope_here_deg": 3.4,
+    "steepest_within_15_m_deg": 10.7,
+    "unconstrained_slope_deg": 36.4,
+    "moved_m": 76,
+    "from_skyline_region_m": 12,
+    "from_rays_m": 187,
+    "skyline": {
+     "median_abs_px": 2.82,
+     "unconstrained_median_abs_px": 2.57,
+     "ratio": 1.1,
+     "truncated_rms_px": 4.43,
+     "unconstrained_truncated_rms_px": 4.24,
+     "grid_score_px": 4.42,
+     "unconstrained_grid_score_px": 4.22
+    },
+    "photograph_brow": {
+     "how": "pixels labelled pale crest, beyond or other by seed boxes (as the skyline's); in each of columns 1420 to 2500 (between the rider and the first conifer on the crest) the topmost row of the lower half with 24 rows of crest under it and none over it",
+     "columns": 1058,
+     "row_px_10_50_90": [
+      1112,
+      1296,
+      1341
+     ],
+     "of_height": 2133,
+     "up_the_lower_half": 0.78
+    },
+    "model_brow": {
+     "row_less_photograph_px": -30,
+     "median_abs_px": 43,
+     "median_abs_deg": 0.58,
+     "distance_m": 93,
+     "ground_falls_m": 8.2,
+     "steepest_10_m_deg": 11.0,
+     "columns_with_a_brow": 1.0,
+     "at_unconstrained_eye": {
+      "row_less_photograph_px": -329,
+      "distance_m": 95,
+      "columns_with_a_brow": 1.0
+     }
+    },
+    "holds": {
+     "slope": true,
+     "brow_in_view": true,
+     "brow_at_least_40_m": true,
+     "falls_gently": true,
+     "skyline_within_twice": true,
+     "within_250_m_of_rays": true
+    },
+    "near_ties": [
+     {
+      "east_m": 1567.5,
+      "north_m": -1745.0,
+      "skyline_score_px": 4.42,
+      "brow_miss_deg": 0.59,
+      "brow_distance_m": 93
+     },
+     {
+      "east_m": 1580.0,
+      "north_m": -1745.0,
+      "skyline_score_px": 4.35,
+      "brow_miss_deg": 1.05,
+      "brow_distance_m": 81
+     },
+     {
+      "east_m": 1605.0,
+      "north_m": -1757.5,
+      "skyline_score_px": 4.38,
+      "brow_miss_deg": 1.11,
+      "brow_distance_m": 50
+     },
+     {
+      "east_m": 1567.5,
+      "north_m": -1820.0,
+      "skyline_score_px": 5.12,
+      "brow_miss_deg": 1.81,
+      "brow_distance_m": 45
+     },
+     {
+      "east_m": 1492.5,
+      "north_m": -1820.0,
+      "skyline_score_px": 5.73,
+      "brow_miss_deg": 0.71,
+      "brow_distance_m": 98
+     },
+     {
+      "east_m": 1492.5,
+      "north_m": -1807.5,
+      "skyline_score_px": 5.65,
+      "brow_miss_deg": 1.43,
+      "brow_distance_m": 106
+     },
+     {
+      "east_m": 1505.0,
+      "north_m": -1820.0,
+      "skyline_score_px": 5.75,
+      "brow_miss_deg": 1.0,
+      "brow_distance_m": 90
+     },
+     {
+      "east_m": 1492.5,
+      "north_m": -1832.5,
+      "skyline_score_px": 5.81,
+      "brow_miss_deg": 0.15,
+      "brow_distance_m": 86
+     }
+    ],
+    "rays": {
+     "slope_deg": 19.8,
+     "steepest_within_15_m_deg": 20.3,
+     "bearings_with_a_brow": 0.48,
+     "brow_distance_m": 226.0,
+     "ground_falls_to_brow_m": 21.3,
+     "brow_row_px_of_height": [
+      705.0,
+      1215
+     ],
+     "changed": false,
+     "what": "the 10 m ground at the rays frame's solved eye: its slope, and the model's near-ground brow across the frame (median distance, the fall to it, the row the camera puts it at); the photograph's own knoll was not measured"
+    },
+    "near_tie_spread_m": 40
    }
   },
   {
