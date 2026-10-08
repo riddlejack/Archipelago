@@ -126,8 +126,13 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       target: view.target,
       // the slab is tall at one end: stand nearer than the engine's default, which fits its whole box
       distance: Number(q.get('dist') ?? view.distance),
-      near: size * 0.0004,
+      // the near plane's ceiling: the engine's orbit draws with min(20, 2% of the distance), so from 1 km out the
+      // depth buffer has 20 m of near plane to work with (it had a few decimetres: the houses' faces fought each
+      // other from far off); off the orbit (the descent, a vantage) the engine keeps half the eye's height
+      near: 20,
       far: size * 9,
+      // metres the camera keeps above the ground (the engine's default would be four near planes, 80 m)
+      clearance: 12,
       minDistance: view.minDistance,
       minElevation: view.minElevation,
     },
