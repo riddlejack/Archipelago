@@ -12,6 +12,7 @@
 import * as THREE from 'three/webgpu';
 import type { IslandContext, IslandDef } from '../types';
 import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
+import { createCutFaces } from './cut-faces';
 import { createCanopy, createGround } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
@@ -176,7 +177,11 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       maxElevation: 90,
     },
     // (the villages: the base just under the deepest bed on the lake face, so that face is the water over a band of bed)
-    slab: { baseDepth: name === 'village' || name === 'village-wide' ? -cut.doc.min_m + 6 : Math.max(140, -cut.doc.min_m + size * 0.02) },
+    slab: {
+      baseDepth: name === 'village' || name === 'village-wide' ? -cut.doc.min_m + 6 : Math.max(140, -cut.doc.min_m + size * 0.02),
+      // what the cut cuts (cut-faces.ts: the survey's rind, the map's deposits and rock); ?faces=engine: the engine's earth
+      cutMaterial: q.get('faces') === 'engine' ? undefined : (ctx) => createCutFaces(cut, env, ctx),
+    },
 
     ground: async (ctx) => {
       const group = new THREE.Group();
