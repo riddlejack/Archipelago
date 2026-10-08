@@ -13,7 +13,10 @@ import {
 } from 'three/tsl';
 import type { Env } from './env';
 import { FaceLight, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
-import { crackField, crustTile, formField, lyingSnow, snowTile, tillGrain, windField, type Cracks, type Relief } from './ground-tex';
+import { crustTile, formField, lyingSnow, snowTile, tillGrain, windField, type Relief } from './ground-tex';
+import { clickAt, crackAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3 } from './ice';
+
+export { iceCracks } from './ice';
 import { farCamera, farGround, type Terrain } from './terrain';
 
 export interface Ground {
@@ -57,56 +60,6 @@ function metreTexture(data: Float32Array, n: number): THREE.DataTexture {
   return t;
 }
 
-const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
-// (linear, as whatever is handed to the slot will be: the slot is compiled once, for this texture's filtering)
-blank.magFilter = blank.minFilter = THREE.LinearFilter;
-blank.needsUpdate = true;
-const slot = texture(blank);
-/** the ground's top materials alive now, which the slot marks when its texture changes (iceCracks.touch) */
-const live = new Set<THREE.MeshBasicNodeMaterial>();
-/**
- * The slot for cracks made while the island is watched (the click that cracks the ice): one texture over the
- * whole slab, read by the ice with one tap at uv = (x / size + 0.5, z / size + 0.5), the rasters' own frame
- * (u across x, v along z, row 0 at z = -size / 2). To draw into the ice, hand it a texture of any size:
- *
- *     iceCracks.texture = myTexture;   // RGBA8, linear filter, clamp to edge, not flipped; redraw it and set
- *                                      // myTexture.needsUpdate = true as the crack grows
- *
- * R  a fresh crack's snow-filled core, 0 to 1: drawn as the lake's own cracks' cores are (the photograph's white)
- * G  the clear ice lifted beside it, 0 to 1, already blurred by whoever draws it: the same teal-to-cyan ramp
- * B  black ice opened round the click, 0 to 1: the snow lying on the ice is cleared by that much
- * On land the slot does nothing. The default is one black texel: the picture is as it was.
- *
- * After redrawing the texture call iceCracks.touch() (setting .texture calls it for you). three only looks at
- * a material's textures again on a frame where it has seen something of the mesh, its material or its lights
- * change, and the ground's top keeps its nodes inside its lighting model, where three does not look: on a held
- * minute, a paused island or a still tier nothing changes, and the new texels would wait. touch() changes a
- * number three does watch on each live top material and the ground never reads (aoMapIntensity: there is no
- * aoMap), so the next frame drawn refreshes that material's bindings once: the swapped texture is bound, the
- * redrawn one uploaded. It compiles nothing and draws nothing itself.
- */
-export const iceCracks = {
-  get texture(): THREE.Texture { return slot.value; },
-  set texture(t: THREE.Texture) { slot.value = t; iceCracks.touch(); },
-  touch(): void { for (const m of live) m.aoMapIntensity += 1; },
-};
-
-/** a colour ramp: stops as [position, r, g, b], linear between them */
-function ramp(t: N, stops: number[][]): N {
-  let c: N = vec3(stops[0][1], stops[0][2], stops[0][3]);
-  for (let i = 1; i < stops.length; i++) {
-    const a = stops[i - 1][0];
-    const b = stops[i][0];
-    c = mix(c, vec3(stops[i][1], stops[i][2], stops[i][3]), clamp(t.sub(a).div(b - a), 0, 1));
-  }
-  return c;
-}
-
-/** an sRGB colour (0..255) as the scene colour that reaches the screen as it, through the tone mapping */
-const shown = (r: number, g: number, b: number): number[] =>
-  beforeTone([r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)));
-const v3 = (c: number[]) => vec3(c[0], c[1], c[2]);
-
 /** four numbers 0..1 for a cell of a grid, the same for that cell for good */
 const cellRand = Fn(([id, salt]: N[]) => {
   const x = id.x.add(65536).toUint();
@@ -123,17 +76,6 @@ const cellRand = Fn(([id, salt]: N[]) => {
   ).div(255);
 });
 
-// The black ice's colours, sampled from the room's ice-crack photograph (ref crack-full.png; sRGB as it shows):
-// its ice by lightness from the darkest plate to clear teal (the 2nd, 10th, 25th, 40th, 60th percentile of its
-// ice), and its clear ice by distance from a snow-filled crack, far to near (the median at each distance).
-const ICE_BODY = [[0, 3, 6, 7], [0.25, 4, 8, 9], [0.5, 6, 13, 14], [0.75, 10, 22, 25], [1, 21, 52, 58]]
-  .map(([p, r, g, b]) => [p, ...shown(r, g, b)]);
-const ICE_GLOW = [
-  [0, 7, 16, 18], [0.16, 10, 37, 42], [0.32, 16, 60, 67], [0.48, 27, 82, 91], [0.62, 38, 93, 102],
-  [0.74, 56, 106, 116], [0.84, 74, 125, 135], [0.92, 101, 145, 154], [1, 131, 161, 168],
-].map(([p, r, g, b]) => [p, ...shown(r, g, b)]);
-const ICE_SNOW = shown(214, 221, 224);
-
 interface Fields {
   tile: THREE.DataTexture;
   tileGrad: number;
@@ -144,8 +86,6 @@ interface Fields {
   crustGrad: number;
 }
 interface Shared {
-  cracks: THREE.DataTexture;
-  crack: Cracks;
   form: THREE.DataTexture;
   lying: THREE.DataTexture;
   /** the till's grain, a tile (ground-tex.ts tillGrain): made when a cut face first asks for it */
@@ -157,7 +97,7 @@ const cache = new WeakMap<Terrain, Shared>();
 function release(terrain: Terrain): void {
   const s = cache.get(terrain);
   if (!s) return;
-  s.cracks.dispose();
+  releaseIce(terrain);
   s.form.dispose();
   s.lying.dispose();
   s.till?.dispose();
@@ -171,9 +111,7 @@ function release(terrain: Terrain): void {
 function shared(terrain: Terrain): Shared {
   let s = cache.get(terrain);
   if (!s) {
-    const crack = crackField(terrain.size);
     s = {
-      crack, cracks: plainTexture(crack.data, crack.n),
       form: plainTexture(formField(terrain.heights, terrain.n, terrain.size, terrain.doc.wind_local_deg), terrain.n),
       lying: metreTexture(lyingSnow(terrain.meta, terrain.n), terrain.n),
       looks: {},
@@ -215,16 +153,6 @@ function rasters(terrain: Terrain, xz: N) {
     /** snow depth, metres */
     depth: meta.w,
   };
-}
-
-/** the crack field at an island uv: distance to the nearest crack (m), the unit vector toward it, its weight */
-function crackAt(S: Shared, uvn: N) {
-  const C = S.crack;
-  const c = texture(S.cracks, uvn.mul((C.n - 1) / C.n).add(0.5 / C.n));
-  const v = c.xy.sub(0.5).mul(2 * C.near);
-  const dn = length(v);
-  const df = c.z.mul(C.far);
-  return { d: mix(dn, df, smoothstep(C.near * 0.5, C.near * 0.85, df)).toVar(), dir: v.div(max(dn, 1e-5)), w: c.w.toVar() };
 }
 
 /** The top: snow, ice, far fells. */
@@ -389,7 +317,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b'): THR
     const patches = smoothstep(0, 0.0025, lying).mul(float(1).sub(exp(max(lying, 0).mul(-1 / 0.0035))));
     const leads = float(1).sub(smoothstep(0.63, 0.7, form.w.add(t1.w.sub(0.5).mul(0.06))).mul(0.92));
     // the slot: a click's crack and the black ice it opens (nothing on land)
-    const click = slot.sample(R.uvI).xyz.mul(land.oneMinus()).toVar();
+    const click = clickAt(R.uvI).mul(land.oneMinus()).toVar();
     const cover = mix(mix(leads, patches, near).mul(click.z.oneMinus()), 1, land).toVar();
 
     // crests stand brighter, hollows hold shade (the sky they see is less), and the wind's long streaks show as a
@@ -427,64 +355,8 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b'): THR
     const fa = facet(sA, 1);
     const fb = facet(sA.mul(2), 2);
 
-    // ---- the ice ----
-    // what lies below a point of the surface is seen shifted toward the eye (refracted), and the cracks' planes lean
-    const sinR = sqrt(max(float(1).sub(view.y.mul(view.y)), 0)).div(1.31);
-    const tanR = sinR.div(sqrt(float(1).sub(sinR.mul(sinR))));
-    const shift = view.xz.div(max(length(view.xz), 1e-4)).mul(tanR).add(vec2(0.3, 0.2)).toVar();
-
-    // no crack runs true: the field is read a little off its place, by the island's slow field and the tile
-    const jit = vec2(fld.x.sub(0.5), fld.w.sub(0.5)).mul(0.3 / size).add(vec2(t1.w.sub(0.5), t1.x.sub(0.5)).mul(0.012 / size)).mul(near).toVar();
-    const dX = dFdx(xz);
-    const dY = dFdy(xz);
-    const m = crackAt(S, R.uvI.add(jit));
-    // snow packed in the crack: hair-thin to a hand wide along its length, in blobs
-    const swell = smoothstep(0.35, 0.85, fld.x).mul(1.5).add(t1.w.mul(0.8)).add(0.2);
-    // and here and there a drift of it over the crack, a hand or two wide
-    const blob = smoothstep(0.74, 0.92, fld.x.mul(0.7).add(fld.w.mul(0.45))).mul(smoothstep(0.5, 0.8, m.w)).mul(t1.w.mul(0.06).add(0.03));
-    const half = mix(float(0.002), float(0.016), m.w.mul(m.w)).mul(swell).add(blob);
-    const aa = abs(dot(m.dir, dX)).add(abs(dot(m.dir, dY))).mul(0.7).add(0.0004);
-    const core = float(1).sub(smoothstep(half.sub(aa), half.add(aa), m.d));
-    // the crack's plane, seen through the ice on the side it leans to: bright at the trace, fading with depth
-    const side = dot(shift, m.dir.negate());
-    const zSeen = m.d.div(max(side, 0.03));
-    const deep = mix(float(0.06), float(0.6), m.w).mul(fld.w.mul(0.9).add(0.55));
-    const plane = step(0, side).mul(float(1).sub(smoothstep(deep.mul(0.45), deep, zSeen))).mul(exp(zSeen.div(deep).mul(-1.1))).mul(smoothstep(0.12, 0.5, m.w));
-    const sheet = plane.mul(t2.w.mul(0.7).add(t1.w.mul(0.5)).add(0.3));
-    // the clear ice lifts beside the heavy cracks, along some stretches and not others, never an even tube
-    const lit = smoothstep(0.2, 0.7, fld.w.mul(0.6).add(fld.x.mul(0.5))).mul(0.8).add(0.2);
-    const halo = m.w.mul(m.w).mul(exp(m.d.mul(-1 / 0.2))).mul(lit).mul(t1.w.mul(0.7).add(0.62)).add(m.w.mul(exp(m.d.mul(-1 / 0.035))).mul(0.5));
-    // a second layer of cracks under the first, half a metre down
-    const below = crackAt(S, vec2(R.uvI.y, float(1).sub(R.uvI.x)).add(vec2(shift.y, shift.x.negate()).mul(-0.5 / size)).add(vec2(jit.y, jit.x).mul(1.6)));
-    const under = float(1).sub(smoothstep(0.006, 0.06, below.d)).mul(below.w).mul(0.42).add(below.w.mul(exp(below.d.mul(-1 / 0.18))).mul(0.3));
-    // hairlines: the same field, finer, turned and mirrored so it has no edge
-    const hp = vec2(xz.x.mul(0.94).sub(xz.y.mul(0.342)), xz.x.mul(0.342).add(xz.y.mul(0.94))).mul(3.3 / size).add(0.5).add(jit.mul(2.2)).toVar();
-    const flip = step(0.5, fract(hp.mul(0.5))).mul(2).sub(1); // which way the mirror runs here
-    const hm = crackAt(S, abs(fract(hp.mul(0.5)).mul(2).sub(1)));
-    const hd = hm.d.div(3.3);
-    const hdir = hm.dir.mul(flip);
-    const rx = vec2(dX.x.mul(0.94).sub(dX.y.mul(0.342)), dX.x.mul(0.342).add(dX.y.mul(0.94)));
-    const ry = vec2(dY.x.mul(0.94).sub(dY.y.mul(0.342)), dY.x.mul(0.342).add(dY.y.mul(0.94)));
-    const ha = abs(dot(hdir, rx)).add(abs(dot(hdir, ry))).mul(0.7).add(0.0003);
-    const hw = hm.w.mul(0.0026).add(0.0012);
-    const hair = float(1).sub(smoothstep(hw.sub(ha), hw.add(ha), hd)).mul(hm.w.mul(0.5).add(0.3)).mul(min(hw.div(ha), 1).mul(0.6).add(0.4));
-    const hairHalo = hm.w.mul(exp(hd.mul(-1 / 0.035))).mul(0.32);
-
-    // the plates: mottled, darker and lighter by plate-sized fields; the clear ice lifts beside the cracks
-    const mottle = clamp(fld.w.mul(1.1).add(t1.w.mul(0.6)).add(t2.w.mul(0.35)).sub(0.42), 0, 1);
-    const body = ramp(mottle, ICE_BODY);
-    const lift = max(clamp(max(max(halo, sheet.mul(0.95)), max(under, max(hair.mul(0.7), hairHalo))), 0, 1).mul(near), click.y);
-    const clear = ramp(lift, ICE_GLOW);
-    // bubbles and grains of snow frozen in near the surface, fine and coarse, thick in places and thin in others
-    const thickly = smoothstep(0.3, 0.7, fld.x.mul(0.6).add(t1.w.mul(0.5)));
-    const specks = smoothstep(0.74, 0.8, t2.w).mul(thickly).mul(0.9).add(smoothstep(0.79, 0.84, t1.w).mul(smoothstep(0.4, 0.7, t2.w)).mul(0.85));
-    // the packed snow is not one white: thinner toward its edges, grey where the ice shows through it
-    const packed = core.mul(t2.w.mul(0.35).add(0.68)).mul(smoothstep(-0.4, 0.6, float(1).sub(m.d.div(max(half, 1e-4)))).mul(0.4).add(0.6));
-    const white = max(clamp(packed.add(specks), 0, 1).mul(near), click.x);
-    const ice = mix(max(body, clear), v3(ICE_SNOW), white).toVar();
-    // its surface: all but flat, dimpled
-    const dimple = g1.mul(0.001).add(g2.mul(0.00035)).mul(near);
-    const nIce = normalize(vec3(dimple.x.negate(), 1, dimple.y.negate())).toVar();
+    // ---- the ice (ice.ts) ----
+    const ice = iceSurface(terrain, iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX: dFdx(xz), dY: dFdy(xz) });
 
     // ---- the far fells (where the cut squeezes the ground): birch low down, scoured rock on the steep faces ----
     const farLand = float(1).sub(smoothstep(0.06, 0.4, R.scale)).mul(land).toVar();
@@ -517,7 +389,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b'): THR
     const fellSnow = farLand.mul(smoothstep(150, 520, R.elev).mul(0.16).add(gully.mul(0.1)).add(rib.mul(0.05)));
 
     return {
-      nSnow, albedo: albedo.add(fellSnow), cover, crust: max(crust, plateN.mul(0.8)), nIce, ice, view,
+      nSnow, albedo: albedo.add(fellSnow), cover, crust: max(crust, plateN.mul(0.8)), ice, view,
       facetA: fa.n, facetB: fb.n, glintA: fa.k.mul(lf.oneMinus()).mul(gone).toVar(), glintB: fb.k.mul(lf).mul(gone).toVar(),
       dark, darkColour,
     };
@@ -527,8 +399,8 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b'): THR
   mat.lights = true;
   mat.side = THREE.FrontSide;
   mat.setupLightingModel = () => new TopLight(surface, LOOKS[look], env);
-  live.add(mat);
-  mat.addEventListener('dispose', () => live.delete(mat));
+  liveTops.add(mat);
+  mat.addEventListener('dispose', () => liveTops.delete(mat));
   return mat;
 }
 
@@ -537,11 +409,6 @@ const SEC = {
   snow: shown(176, 200, 210),
   snowDeep: shown(126, 156, 172),
   rim: shown(226, 244, 248),
-  iceTop: shown(178, 214, 220),
-  iceMid: shown(88, 158, 170),
-  iceLow: shown(42, 112, 128),
-  water: shown(22, 62, 92),
-  waterDeep: shown(9, 28, 52),
   peat: shown(40, 31, 25),
   peatLight: shown(74, 57, 43),
   peatFibre: shown(96, 72, 50),
@@ -618,19 +485,8 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     const hoar = smoothstep(0.78, 0.97, rel);
     let snow = mix(v3(SEC.snow), v3(SEC.snowDeep), clamp(rel.mul(0.8).add(lay.mul(0.22)), 0, 1));
     snow = snow.mul(float(1).sub(crusts.mul(0.2))).mul(float(1).sub(hoar.mul(w3.mul(0.25).add(0.3))));
-    // --- ice: milky at the top with fine columns of bubbles, clearer and tealer below; cracks cut through it ---
-    const di = y.negate();
-    const cols = smoothstep(0.1, 0.55, mx_noise_float(vec2(q.mul(70), y.mul(3.2)))).mul(float(1).sub(smoothstep(0.05, 0.55, di)));
-    const milk = float(1).sub(smoothstep(0.0, 0.3, di.add(w3.mul(0.05))));
-    let ice = mix(mix(v3(SEC.iceLow), v3(SEC.iceMid), float(1).sub(smoothstep(0.2, 0.75, di))), v3(SEC.iceTop), milk.mul(0.85).add(cols.mul(0.35)));
-    const ck = crackAt(S, R.uvI);
-    const split = float(1).sub(smoothstep(0.004, 0.02, ck.d)).mul(float(1).sub(smoothstep(ck.w.mul(0.5), ck.w.mul(0.8).add(0.02), di))).mul(smoothstep(0.2, 0.5, ck.w));
-    ice = mix(ice, v3(SEC.rim), split.mul(0.8));
-    // --- water under the ice ---
-    const dw = float(-0.8).sub(y);
-    // (a little light comes down through the ice: the water is palest under it, and never black)
-    const water = mix(v3(SEC.waterDeep), v3(SEC.water), exp(max(dw, 0).mul(-1 / 1.6))).mul(w3.mul(0.06).add(1));
-    const isWater = float(1).sub(smoothstep(aa.negate(), aa, y.add(0.8).add(w3.mul(0.008))));
+    // --- the lake's ice and the water under it (ice.ts) ---
+    const sec = iceSection(iceFields(terrain), y, q, R.uvI, w3, aa);
     // --- the ground: peat and frozen soil over glacial till; bedrock under the far fells ---
     // The till is what the ice left: clay, silt, sand and stones of every size, unsorted. Its matrix and its
     // pockets are fields of the place in three dimensions, so the four corners join; its stones go by the metres
@@ -820,7 +676,7 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
 
     // put together: ground under its surface; above it, snow over the lake's level and on the land, ice and water under it
     const aboveLake = smoothstep(aa.negate(), aa, y);
-    const lake = mix(ice, water, isWater);
+    const lake = sec.lake;
     let colour = mix(mix(lake, snow, aboveLake), ground, isGround);
     // the bright lines: where the snow's top meets the face, and the ice's top
     const snowRim = float(1).sub(smoothstep(0.02, 0.05, down)).mul(float(1).sub(isGround));

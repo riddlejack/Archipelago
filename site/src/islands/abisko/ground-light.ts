@@ -15,6 +15,7 @@
 import * as THREE from 'three/webgpu';
 import { cameraWorldMatrix, clamp, dot, float, length, luminance, max, mix, normalize, pow, smoothstep, vec2, vec3 } from 'three/tsl';
 import { PALETTE, type Env } from './env';
+import type { IceSurface } from './ice';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -40,9 +41,9 @@ export function beforeTone(target: number[]): number[] {
   }
   return x;
 }
-const lumOf = (v: number[]) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+export const lumOf = (v: number[]) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 const pre = (c: THREE.Color) => beforeTone([c.r, c.g, c.b]);
-const hueOf = (v: number[]) => vec3(v[0] / lumOf(v), v[1] / lumOf(v), v[2] / lumOf(v));
+export const hueOf = (v: number[]) => vec3(v[0] / lumOf(v), v[1] / lumOf(v), v[2] / lumOf(v));
 
 const OPEN = pre(PALETTE.snow);
 const SNOW = hueOf(OPEN);
@@ -61,27 +62,12 @@ const KEEP = 0.6;
  * open snow's level under the reference key. The key's own share is cut by as much, so the two sum to the
  * photograph's exposure at the reference.
  */
-const STAR_SHARE = 0.2;
-const SKY = hueOf([PALETTE.sky.r, PALETTE.sky.g, PALETTE.sky.b]);
+export const STAR_SHARE = 0.2;
+export const SKY = hueOf([PALETTE.sky.r, PALETTE.sky.g, PALETTE.sky.b]);
 /** the form light's height above the horizon (sine, cosine), and its bearing when the key stands overhead */
 const FORM_SIN = Math.sin((24 * Math.PI) / 180);
 const FORM_COS = Math.cos((24 * Math.PI) / 180);
 const FORM_BEARING = vec2(-0.6, -0.8);
-
-// The aurora in the ice. It is a band of light across half the sky, not a lamp, so what the black ice returns of
-// it is a wide sheen in its own green that rises gently toward the mirror direction, with a small soft core.
-// Both are given as they should show under the reference key (sRGB), carried back through the tone mapping,
-// and the key's level is held at SHEEN_KEY_MAX, so no minute's key can take the ice to white.
-const lin = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
-const SHEEN_WIDE = beforeTone([26, 94, 80].map(lin));
-const SHEEN_PEAK = beforeTone([70, 162, 136].map(lin));
-const SHEEN_HUE = hueOf(SHEEN_PEAK);
-const SHEEN_WIDE_LUM = lumOf(SHEEN_WIDE);
-const SHEEN_CORE_LUM = lumOf(SHEEN_PEAK) - lumOf(SHEEN_WIDE);
-const SHEEN_KEY_MAX = 1.2;
-/** the two lobes' tightness: the wide one spans the lake from the orbit, the core a few metres of it */
-const SHEEN_WIDE_POWER = 130;
-const SHEEN_CORE_POWER = 2400;
 
 /** What the top's surface function hands the light: all world space, all already in variables. */
 export interface TopSurface {
@@ -91,9 +77,8 @@ export interface TopSurface {
   cover: N;
   /** how glazed the snow is here, 0 matt .. 1 a wind crust */
   crust: N;
-  /** ice: its normal (dimpled), the colour of what lies in it at the photograph's exposure */
-  nIce: N;
-  ice: N;
+  /** the lake's ice (ice.ts): its colour and normal, and its own share of the light */
+  ice: IceSurface;
   /** from the ground to the eye */
   view: N;
   /** glints: two sizes of facet, each a normal and a weight */
@@ -175,11 +160,9 @@ export class TopLight extends THREE.LightingModel {
     const dark = snowHue.mul(s.darkColour).mul(level.mul(SNOW_LUM));
     this.key = E0;
     this.hue = snowHue;
-    // ice: what lies in it is seen by the light it scatters back; in the pine's shadow about half
-    const nl = clamp(dot(s.nIce, L), 0, 1).toVar();
-    const iceHue = mix(keyHue, vec3(1), 0.93);
-    const ice = s.ice.mul(iceHue).mul(E.mul(nl).mul(0.55 / 0.9).add(E0.mul(0.45)).mul(1 - STAR_SHARE));
-    reflectedLight.directDiffuse.addAssign(mix(ice, mix(snow, dark, s.dark), s.cover));
+    // ice (ice.ts)
+    const ice = s.ice.direct({ L, H, E, E0, keyHue, lightColor });
+    reflectedLight.directDiffuse.addAssign(mix(ice.diffuse, mix(snow, dark, s.dark), s.cover));
 
     // snow's glints and the crust's sheen: the photograph's brightest
     const gA = smoothstep(look.glintCos, 1.0, dot(s.facetA, H)).mul(s.glintA);
@@ -187,15 +170,7 @@ export class TopLight extends THREE.LightingModel {
     const sheen = pow(clamp(dot(s.nSnow, H), 0, 1), look.sheenPower).mul(s.crust).mul(look.sheen * 0.16);
     const facing = clamp(raw.mul(3).add(0.5), 0, 1);
     const snowSpec = BRIGHT.mul(gA.add(gB).mul(look.glint)).add(mix(SNOW, BRIGHT, 0.4).mul(sheen)).mul(E).mul(facing).mul(s.dark.oneMinus());
-    // ice: the curtain's sheen (see SHEEN_WIDE). No lamp's highlight: the widest thing in the sky has no point
-    // to reflect. The surface's dimples only trouble it a little (half their tilt), so the core is a soft
-    // patch and not a scatter of sparks; toward a glancing eye the ice returns more, up to three times.
-    const nh = clamp(dot(normalize(mix(vec3(0, 1, 0), s.nIce, 0.5)), H), 0, 1);
-    const fres = pow(clamp(float(1).sub(dot(s.view, H)), 0, 1), 5).mul(0.98).add(0.02);
-    const lobes = pow(nh, SHEEN_WIDE_POWER).mul(SHEEN_WIDE_LUM).add(pow(nh, SHEEN_CORE_POWER).mul(SHEEN_CORE_LUM));
-    const sheenHue = mix(SHEEN_HUE, lightColor.div(max(luminance(lightColor), 1e-4)), 0.3);
-    const iceSpec = sheenHue.mul(lobes.mul(clamp(E, 0, SHEEN_KEY_MAX)).mul(clamp(fres.mul(1 / 0.02), 1, 3)).mul(nl));
-    reflectedLight.directSpecular.addAssign(mix(iceSpec, snowSpec, s.cover));
+    reflectedLight.directSpecular.addAssign(mix(ice.specular, snowSpec, s.cover));
   }
 
   indirect(builder: N): void {
@@ -208,14 +183,9 @@ export class TopLight extends THREE.LightingModel {
     const star = mix(SKY, this.hue, clamp(this.key, 0, 1)).mul(up.mul(STAR_SHARE * SNOW_LUM));
     const snow = mix(look.shade.mul(luminance(fill)), fill, 0.4).add(star).mul(s.albedo);
     const dark = fill.add(star).mul(s.darkColour);
-    const ice = s.ice.mul(luminance(fill).mul(6).add(STAR_SHARE));
-    reflectedLight.indirectDiffuse.addAssign(mix(ice, mix(snow, dark, s.dark), s.cover));
-    // the lake carries the sky: the aurora's light in the ice's surface, strongest at a glancing eye
-    const nv = clamp(dot(s.nIce, s.view), 0, 1);
-    const fres = pow(float(1).sub(nv), 5).mul(0.98).add(0.02);
-    const sky = env.uSkyLight;
-    const mirror = mix(sky, vec3(0.3, 1.0, 0.86).mul(luminance(sky)), 0.5).mul(0.03 / KEY_REF).add(SKY.mul(0.004)).mul(fres);
-    reflectedLight.indirectSpecular.addAssign(mirror.mul(s.cover.oneMinus()));
+    const ice = s.ice.indirect(fill, env, s.view);
+    reflectedLight.indirectDiffuse.addAssign(mix(ice.diffuse, mix(snow, dark, s.dark), s.cover));
+    reflectedLight.indirectSpecular.addAssign(ice.specular.mul(s.cover.oneMinus()));
   }
 }
 
