@@ -492,12 +492,12 @@ export interface SlabParts {
  * The cut faces, the cap under the slab and the plinth, as meshes that cast and take the sun's shadow. `faces`
  * is the cut faces' material (the ground's, or an island's own); without it, step 1's earth.
  */
-export function buildSlab(s: SlabShape, plinth: { margin: number; thickness: number } | null, faces: Material | null = null): SlabParts {
+export function buildSlab(s: SlabShape, plinth: { margin: number; thickness: number } | null, faces: Material | null = null, lean = true): SlabParts {
   const least = new Vector3();
   const slate = plinthMaterial(least);
   // The cut faces take the sun's shadow but do not cast it: a face turned from the sun shares its top edge with
   // the ground, and a caster that close reads as a dark rim along the slab's two far borders.
-  const skirt = new Mesh(skirtGeometry(s), faces ?? earthMaterial());
+  const skirt = new Mesh(skirtGeometry(s, lean), faces ?? earthMaterial());
   skirt.name = 'island skirt';
   skirt.castShadow = false;
   skirt.receiveShadow = true;

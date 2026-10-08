@@ -152,9 +152,9 @@ function floatTexture(data: Float32Array, w: number, h: number, rgba = false): D
 /**
  * The one grid: (PATCH + 1)^2 vertices at integer (i, 0, j), every quad split along the same diagonal, and a
  * skirt: each border vertex again with y = 1 (the vertex stage hangs it below its twin), joined to it by quads
- * facing out of the patch. `index` draws both; `bare` the grid alone (the shadow's caster has no joins to close).
+ * facing out of the patch.
  */
-function gridAttributes(PATCH: number): { position: BufferAttribute; normal: BufferAttribute; index: BufferAttribute; bare: BufferAttribute } {
+function gridAttributes(PATCH: number): { position: BufferAttribute; normal: BufferAttribute; uv: BufferAttribute; index: BufferAttribute } {
   const n = PATCH + 1;
   const ring: [number, number][] = [];
   for (let i = 0; i < PATCH; i++) ring.push([i, 0]);
@@ -164,12 +164,17 @@ function gridAttributes(PATCH: number): { position: BufferAttribute; normal: Buf
   const count = n * n + ring.length;
   const pos = new Float32Array(count * 3);
   const nor = new Float32Array(count * 3);
+  // uv: 0..1 across the patch (not the slab: an island's material reads positionWorld; three's WebGL2 shadow path
+  // asks for a uv attribute when a material moves its shadow position, and warns without one)
+  const uv = new Float32Array(count * 2);
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const k = j * n + i;
       pos[k * 3] = i;
       pos[k * 3 + 2] = j;
       nor[k * 3 + 1] = 1;
+      uv[k * 2] = i / PATCH;
+      uv[k * 2 + 1] = j / PATCH;
     }
   }
   ring.forEach(([i, j], r) => {
@@ -178,6 +183,8 @@ function gridAttributes(PATCH: number): { position: BufferAttribute; normal: Buf
     pos[k * 3 + 1] = 1;
     pos[k * 3 + 2] = j;
     nor[k * 3 + 1] = 1;
+    uv[k * 2] = i / PATCH;
+    uv[k * 2 + 1] = j / PATCH;
   });
   // the diagonal from (i, j) to (i + 1, j + 1) in every quad: a fully morphed grid is then its parent's,
   // triangle for triangle
@@ -191,7 +198,6 @@ function gridAttributes(PATCH: number): { position: BufferAttribute; normal: Buf
       idx.push(a, c, d, a, d, b);
     }
   }
-  const bare = idx.length;
   // the skirt: round the border (anticlockwise seen from above, +y), each piece a quad facing out
   ring.forEach(([i, j], r) => {
     const [i2, j2] = ring[(r + 1) % ring.length];
@@ -211,8 +217,8 @@ function gridAttributes(PATCH: number): { position: BufferAttribute; normal: Buf
   return {
     position: new BufferAttribute(pos, 3),
     normal: new BufferAttribute(nor, 3),
+    uv: new BufferAttribute(uv, 2),
     index: new BufferAttribute(all, 1),
-    bare: new BufferAttribute(all.slice(0, bare), 1),
   };
 }
 
@@ -242,8 +248,10 @@ export function makePatches(o: {
 
   // ---- the levels
   const windowSpacing = o.detail.map((d) => Math.max((d.rect[2] - d.rect[0]) / (d.meta.width - 1), (d.rect[3] - d.rect[1]) / (d.meta.height - 1)));
-  let quad0 = Math.min(spacing, ...windowSpacing) / SUB;
-  if (o.reliefScale) quad0 = Math.min(quad0, o.reliefScale / 4);
+  // the finest quad outside detail windows, and inside them
+  let quadBase = spacing / SUB;
+  if (o.reliefScale) quadBase = Math.min(quadBase, o.reliefScale / 4);
+  const quad0 = Math.min(quadBase, ...windowSpacing.map((w) => w / 2));
   const count = Math.max(1, Math.ceil(Math.log2(Math.max(W, D) / (PATCH * quad0) - 1e-9)) + 1);
   const levels: Level[] = [];
   for (let l = 0; l < count; l++) {
@@ -254,6 +262,9 @@ export function makePatches(o: {
     const n = cols * rows;
     levels.push({ q, size, cols, rows, min: new Float32Array(n), max: new Float32Array(n), err: new Float32Array(n), crease: new Float32Array(n) });
   }
+  /** The finest level drawn outside a loaded detail window. */
+  let baseLevel = 0;
+  while (baseLevel + 1 < count && levels[baseLevel].q < quadBase * 0.9999) baseLevel++;
   /** The finest level whose quads are no wider than the file's spacing: from it down, the error is nil. */
   let fileLevel = 0;
   while (fileLevel + 1 < count && levels[fileLevel + 1].q <= spacing * 1.0001) fileLevel++;
@@ -434,6 +445,7 @@ export function makePatches(o: {
   geometry.setIndex(grid.index);
   geometry.setAttribute('position', grid.position);
   geometry.setAttribute('normal', grid.normal);
+  geometry.setAttribute('uv', grid.uv);
   const setInstances = (): void => {
     geometry.setAttribute('cdlodPatch', new InstancedBufferAttribute(patchData.a, 4));
     geometry.setAttribute('cdlodNode', new InstancedBufferAttribute(patchData.b, 4));
@@ -632,10 +644,13 @@ export function makePatches(o: {
     if (box.z0 <= -D / 2) put(2, c0, c1);
     if (box.x0 <= -W / 2) put(3, r0, r1);
   };
+  /** Whether the node's box meets a loaded detail window (only there may it be finer than baseLevel). */
+  const inWindow = (): boolean =>
+    hf.windows.some((w) => box.x0 < w.rect[2] && box.x1 > w.rect[0] && box.z0 < w.rect[3] && box.z1 > w.rect[1]);
   const visit = (l: number, ix: number, iz: number, k: number): void => {
     if (!nodeBox(l, ix, iz) || !seen()) return;
     const b = need(l, ix, iz);
-    if (b <= 1 || l === 0) {
+    if (b <= 1 || l === 0 || (l <= baseLevel && !inWindow())) {
       emit(l, ix, iz, k);
       return;
     }

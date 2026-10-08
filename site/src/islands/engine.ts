@@ -439,6 +439,8 @@ async function build(
     },
     plinth,
     def.slab?.cutMaterial ? await def.slab.cutMaterial(ctx) : (surface?.faces ?? null),
+    // lab: ?skirt=full, the cut faces as one column a border sample (before the lean skirt), for comparison
+    q.get('skirt') !== 'full',
   );
   world.add(parts.skirt, ...parts.body);
   if (parts.plinth) world.add(parts.plinth);
