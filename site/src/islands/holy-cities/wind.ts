@@ -26,3 +26,4 @@ export function gustsHere(down: [number, number], gust: number): Node<'float'> {
   const lull = mx_noise_float(vec2(carried, dot(here, vec2(-down[1], down[0])).div(GUSTS.across).add(windTime.mul(0.04))));
   return smoothstep(-0.1, 0.55, lull);
 }
+

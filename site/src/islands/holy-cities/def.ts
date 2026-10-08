@@ -69,6 +69,7 @@ const CLAY: Record<MaterialId, { color: number; roughness: number; metalness?: n
   opening: { color: 0x14161a, roughness: 0.4 },
   water: { color: 0x6f97a6, roughness: 0.15 },
   strata: { color: 0x5a4c40, roughness: 0.95 },
+  garden: { color: 0x3d4a34, roughness: 0.95 },
 };
 
 /** The model's frame (x east, z south, the obelisk at the origin) set into the engine's world. */
@@ -163,7 +164,7 @@ export function holyCities(search = ''): IslandDef {
 
   const light: IslandDef['light'] =
     hour === 'evening'
-      ? { exposure: 1.2, fill: { sky: 0x3a4f8c, ground: 0x241c16, intensity: 1.5 } }
+      ? { exposure: 1.2, fill: { sky: 0x36436c, ground: 0x241c16, intensity: 1.3 } }
       : hour === 'morning'
         ? { exposure: 1, fill: { sky: 0xdfe6ee, ground: 0x8d8780, intensity: 1.5 } }
         : { exposure: 1 };
@@ -178,7 +179,7 @@ export function holyCities(search = ''): IslandDef {
     // the far plane is long so that a check can look straight down from 20 km through a 1 degree lens (a plan)
     // the first view looks up the square from its mouth to the façade and the dome; the orbit keeps to the distances
     // at which the masses hold (the dome alone is modelled to be seen close)
-    camera: { azimuth: 38, elevation: 19, distance: 680, minDistance: 330, maxDistance: 1100, minElevation: 9, maxElevation: 72, target: [0, 18, -25], driftPeriod: 170, far: 30000 },
+    camera: { azimuth: 38, elevation: 19, distance: 680, minDistance: 470, maxDistance: 1100, minElevation: 11, maxElevation: 72, target: [0, 18, -25], driftPeriod: 170, far: 30000 },
     slab: { baseDepth: 26, headroom: 150 },
     ground: () => {
       // the square's own ground (square.ts: the whole slab, at levels.ts's heights); a level plane stands in when

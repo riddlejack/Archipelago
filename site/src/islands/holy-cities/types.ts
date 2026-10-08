@@ -31,7 +31,9 @@ export type MaterialId =
   /** the fountains' water */
   | 'water'
   /** the slab's cut faces: the ground in section */
-  | 'strata';
+  | 'strata'
+  /** the gardens' grass and the crowns of their trees */
+  | 'garden';
 
 /** One piece of the island: triangles in the frame above, or one shape set down many times. */
 export interface Part {

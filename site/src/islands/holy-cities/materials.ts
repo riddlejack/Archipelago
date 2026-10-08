@@ -219,7 +219,14 @@ function plain(hex: number, roughness: number, metalness = 0): Stone {
 
 /** The island's materials for an hour. */
 export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust: number }): Record<MaterialId, Material> {
-  const gusts = wind ? gustsHere(wind.down, wind.gust) : null;
+  // the gusts are drawn on the square only: the oval, and the straight square up to the steps
+  const onSquare = (): F => {
+    const o = w(0, 0, 0);
+    const oval = smoothstep(108, 92, length(vec2(positionWorld.x.sub(o.x), positionWorld.z.sub(o.z))));
+    const straight = smoothstep(62, 48, abs(positionWorld.x.sub(o.x))).mul(smoothstep(o.z.sub(152), o.z.sub(140), positionWorld.z)).mul(smoothstep(o.z.sub(60), o.z.sub(75), positionWorld.z));
+    return max(oval, straight);
+  };
+  const gusts = wind ? gustsHere(wind.down, wind.gust).mul(onSquare()) : null;
   const stones: Record<MaterialId, Stone> = {
     travertine: travertine(),
     lead: lead(),
@@ -232,6 +239,7 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     opening: plain(0x101216, 0.35),
     water: plain(0x5f8796, 0.12),
     strata: plain(0x5a4c40, 0.95),
+    garden: plain(0x3d4a34, 0.95),
   };
   if (hour === 'evening') {
     const light = floods();
@@ -244,10 +252,10 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
         const axis = w(DOME_ALONG, 0, 0);
         const underDome = smoothstep(36, 30, length(vec2(p.x.sub(axis.x), p.z.sub(axis.z)))).mul(smoothstep(FLOOR_Y + 48, FLOOR_Y + 56, p.y));
         const lampGlass = smoothstep(11, 9, p.y).mul(smoothstep(WORLD_Z0 - 70, WORLD_Z0 - 55, p.z));
-        material.emissiveNode = vec3(1.0, 0.72, 0.4).mul(max(max(underDome.mul(2.6), lampGlass.mul(3.2)), 0.22));
+        material.emissiveNode = vec3(1.0, 0.72, 0.4).mul(max(max(underDome.mul(2.6), lampGlass.mul(3.2)), 0.06));
         continue;
       }
-      if (id === 'strata') continue;
+      if (id === 'strata' || id === 'garden') continue;
       // gilt has nothing to mirror in the void: it takes the floods as a matte gold would
       const lit = colour.mul(light).mul(id === 'gilt' ? 1.6 : 1);
       // the gust's dust catches what light there is over the dark square
