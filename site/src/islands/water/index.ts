@@ -4,6 +4,7 @@
 import type { IslandContext, IslandWater, WaterSpec } from '../types';
 import { createSolver, type SwellComponent } from './solver';
 import { makeSurface } from './surface';
+import { mountWalls } from './walls';
 
 /** The solver's fixed step: seconds of island time. One step a frame at 120 Hz, two at 60 Hz. */
 export const WATER_DT = 1 / 120;
@@ -119,6 +120,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   });
   const surface = makeSurface(ctx, solver);
   ctx.world.add(surface.mesh);
+  mountWalls(ctx, solver, spec);
 
   let acc = 0;
   let busy = false;

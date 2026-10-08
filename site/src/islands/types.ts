@@ -120,6 +120,23 @@
 //     disturb(x, z, radius, amplitude)   a Gaussian hump (sigma = radius, metres) added to the water there
 //     readback()            both textures and the bed as Float32Arrays, rows in cell order
 //   The engine draws a plain surface (water/surface.ts) at `ctx.order.water`.
+//   The cut walls (water/walls.ts). Where the slab's cut passes through the water, the water is cut too: on
+//   every stretch of the border whose bed is under the water, a translucent wall from the bed's profile (the
+//   land skirt's own top edge) up to the surface (the surface mesh's own edge, so its top moves with the waves
+//   and tapers out with the waterline on a beach). By default it is the surface's own water seen from the side,
+//   from the same absorption and deep colour (two draws, as the surface: one multiplies what stands behind by
+//   what the water lets through, one adds the water's light): thin water over a beach is clear, a deep face
+//   runs from the surface's colour, with a clear aqua in its top metre, to navy by about 6 m, darker in the
+//   last metre over the bed, under a thin bright rim. `water.walls` changes that, as data:
+//     walls: false                      no walls
+//     walls: { bands: [...] }           in place of the depth gradient, bands from the top down, each
+//                                       { thickness (m), color, opacity? (default 0.92), blend? (metres over which
+//                                       it runs into the next; default a clean line) }; the last runs on to the
+//                                       bed whatever its thickness
+//     walls: { flat: true }             the top is the still level, not the moving surface (ice)
+//     walls: { rim: false }             no bright line along the top
+//   Abisko's ice: `walls: { flat: true, bands: [{ thickness: 0.8, color: ice }, { thickness: 0, color: dark }] }`.
+//   The walls draw at `ctx.order.water`, write no depth and cast no shadow; they are the same at every tier.
 //
 // CAMERA
 //   Perspective; `ctx.rig` is a damped orbit about `camera.target`: a drag orbits (azimuth free, elevation
@@ -163,7 +180,9 @@
 //     stats()                    solver time, max speed, mean level, wet cells, the largest breaking measure
 //     run(seconds)               step the sea that long off the frame loop, faster than real time
 //   Address: ?webgl (WebGL2 backend), ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b (two drift presets, see
-//   camera.ts), ?aa=msaa|fxaa|none (default msaa), ?water=off (the island without its sea).
+//   camera.ts), ?aa=msaa|fxaa|none (default msaa), ?water=off (the island without its sea),
+//   ?walls=off (the sea without its cut walls), ?walls=bands (the bands option on any sea, for the check: 0.8 m
+//   of ice over dark water under a flat top).
 
 import type {
   Color,
@@ -331,6 +350,31 @@ export interface WaterSpec {
   open?: '+z' | null;
   /** Whether the swell is on from the first frame. Default true. */
   forcing?: boolean;
+  /** The cut walls where the slab's faces pass through the water (the manual, WATER). Default: walls coloured
+   *  by depth below the moving surface. false: none. */
+  walls?: WaterWalls | false;
+}
+
+/** One band of a water wall, from the top down. */
+export interface WaterBand {
+  /** Metres. The last band runs on to the bed whatever this says. */
+  thickness: number;
+  /** Albedo, sRGB. */
+  color: ColorRepresentation;
+  /** 0..1. Default 0.92. */
+  opacity?: number;
+  /** Metres over which this band runs into the next. Default 0: a clean line. */
+  blend?: number;
+}
+
+/** How an island's water walls differ from the default (water/walls.ts). */
+export interface WaterWalls {
+  /** Drawn in place of the depth gradient. */
+  bands?: WaterBand[];
+  /** The wall's top is the still level, not the moving surface (ice over a lake). Default false. */
+  flat?: boolean;
+  /** The bright line along the top edge. Default true. */
+  rim?: boolean;
 }
 
 /** What `ctx.water.readback()` resolves with: the solver's textures as they stand, rows in cell order. */
