@@ -6,44 +6,55 @@
 //   square from the dome the next day, rome-first-20250414-004): sectors of dark grey plastic chairs in the straight
 //   square and the oval's western half, rows facing the basilica, aisles between sectors and a clear aisle on the
 //   axis; the standing crowd in the oval's eastern half, dense against the seats and thinning toward the mouth; the
-//   ring inside the obelisk's bollards kept clear; priests in white seated on the sagrato's two wings. PEOPLE in all
-//   (?people= overrides it). About half hold a date-palm frond, a quarter an olive sprig; the fronds move by
+//   ring inside the obelisk's bollards kept clear; priests in white seated on the sagrato's two wings (?people= scales the
+//   standing crowd to a total). Most hold an olive sprig, a few a palm frond (THE BRANCHES); they move by
 //   fronds.ts's wind model in the hour's wind and its gust field, and answer a click's front (wind.ts).
 //   The procession and the altar's canopy are probe-procession.ts.
 //
 // HOW IT IS DRAWN
 //   Each kind of thing (a standing figure, a seated figure in its chair, an empty chair, a hat, a palm, an olive) is
 //   one instanced mesh per level of detail. The square is cut into CELL-metre cells; every frame each cell is given a
-//   level by its distance from the camera (and whether it is in view): far beyond MID, mid inside it, near inside
-//   NEAR (a palm frond keeps its mid level only inside FROND_MID and is the far strips beyond). The far level of a
-//   kind is one static mesh holding every instance, which drops (collapses to a point) the instances of cells drawn
-//   nearer; the mid and near levels are meshes whose instance buffers are refilled from the
-//   cells at that level when the levels change. So the first view is five draw calls, and nothing is uploaded while
-//   the levels stand still.
-//   THE PEOPLE (wave A, item 3's gate) are MakeHuman figures from people.bin (people.ts; pipeline/holy_cities_people.py):
-//   four bodies, men and women of two ages, in five poses (standing on one leg, a palm held up, an olive sprig at the
-//   chest, seated, seated folding a palm), dressed by garment shells and coloured per person here from his frames -006
-//   and -009. Near is about 1,500 triangles, mid 400; far is one shape a pose of tens of triangles. Each figure's pose is
-//   baked into its geometry (three applies the instance matrix before a material's positionNode). The crowd appears
-//   when the file has loaded (`ready`).
+//   level by its distance from the camera (and whether it is in view): near inside NEAR, mid inside MID, low inside
+//   LOW, far inside DISTANT, distant beyond (and out of view). The far level of a kind is one static mesh holding every instance, which drops (collapses to a
+//   point) the instances of cells drawn nearer; the nearer levels are meshes whose instance buffers are refilled from
+//   the cells at that level when the levels change. So the first view is a few draw calls, and nothing is uploaded
+//   while the levels stand still.
+//   THE PEOPLE are MakeHuman figures from people.bin (people.ts; pipeline/holy_cities_people.py): eight bodies, men and
+//   women of about 22 to 72, in six poses (at rest with a sprig low, a sprig at the chest, a palm held up, a phone held
+//   up to film, seated, seated folding a palm), dressed by garment shells and coloured per person here from his frames
+//   -006 and -009 (people.ts, by area); caps, sun hats, hoods, backpacks and shoulder bags are their own meshes on the
+//   figure's anchors. Four levels: near (under NEAR) about 1,500 triangles, mid (to MID) 400, low (to LOW) 150, far one
+//   shape a pose of tens. Each figure's pose is baked into its geometry (three applies the instance matrix before a
+//   material's positionNode), with three motions as offsets per vertex that `moves` plays per person: the head turning
+//   and the weight shifting on a slow rhythm of the person's own (rates that share no period, so neighbours never move
+//   in step), the branch lifted now and then, and the branch (or phone, or open hand) raised overhead as the
+//   procession passes beside them (WAVE): the head of the column read from probe-procession.ts's clock along its route
+//   (ROUTE, its constants copied), each person by the place along the route nearest to them, raised from just before
+//   the head reaches them until the tail has gone by, and lowered once the column has stood at the altar a while.
+//   ?wave=0 keeps everyone's branch down as the column passes (for comparison). The crowd appears when the file has
+//   loaded (`ready`).
+//   THE BRANCHES (the references file, Part 1): 200,000 olive sprigs were given out and 150 palms, and his frames show
+//   few tall palms (a handful in -009, a group near the front in -006). So most people hold an olive sprig (about 0.3
+//   to 0.5 m, grey-green above and silver-white below, at the chest, low at the side or raised); palm fronds are a few
+//   percent, in groups (PALM_GROUPS).
 //   The palm frond is people.ts's, at its true size (frame -005: about 1.2 m, leaflets to about 0.3 m): it reads by its
 //   two faces (dark above, pale below, the end yellowed, as in his frame -006), not by being drawn wider. It is held in
 //   the figure's own hand at the anchor the pipeline wrote, leaving it the pose's way.
 //   Its motion is fronds.ts's vertex-stage model, copied (fronds.ts does not export it): the lean with the square of
 //   the local speed between the record's mean and its gust by a noise field carried downwind, each frond's own swing,
 //   the leaflets' shiver (scaled to the frond's length), the clicks' fronts. The pivot is the hand, not the ground.
-//   SHEEN (?sheen=0 leaves it off): what the gust does to the frond's colour. As the frond is pushed past its lean in
-//   the mean wind its leaflets turn and show their paler side; drawn as a mix toward a pale grey-green by how far the
-//   bend is past that lean. A look, and the probe's answer to whether the wind reads from the first view.
+//   SHEEN (?sheen=0 leaves it off): what the gust does to a branch's colour. As it is pushed past its lean in the mean
+//   wind its leaves turn and show their paler side: an olive's silver-white undersides leaf by leaf (each its own
+//   threshold), a frond's leaflets as a mix toward a pale grey-green, by how far the bend is past that lean.
 //
 // WHAT IS FROM WHERE
 //   The clothes' colours: people.ts (k-means and named garments of his frames -009 and -006, where each is said there). The chairs, the rows facing the basilica and the sectors: -20250414-004 (the square from the
 //   dome) and -009. The olive sprigs: -010. Places: levels.ts (groundY), the oval (published.ts OVAL, Serlio's figure
 //   as levels.ts draws it), the corridors' inner faces (basilica-front.ts, the map's outlines), the bollards and
 //   lamps (square-map.ts), the fountains (square.ts).
-// ESTIMATED (all of it a guess unless named above): the chair's proportions; the shares of bodies, sunglasses, hats and long coats; the seat pitch
-//   (0.56 m), the row pitch (0.95 m), sectors of 16 by 12 with 2.4 and 3 m aisles; the share seated (SEATED); how
-//   the standing crowd thins (STAND); who holds what; the frond's length when held (1.0 to 1.6 m) and how it is held;
+// ESTIMATED (all of it a guess unless named above): the chair's proportions; the shares of bodies, poses, phones, hats, hoods, bags,
+//   sunglasses and long coats; the standing crowd's spacing (HEX) and density (EAST, WEST); the motions' rates; the seat pitch
+//   (0.56 m), the row pitch (0.95 m), sectors of 16 by 12 with 2.4 and 3 m aisles; the share of seats taken (SEAT_TAKEN); who holds what; the frond's length when held (1.0 to 1.6 m) and how it is held;
 //   the sheen's colour and strength; the clear ring (inside the bollards, 27.5 m) and the aisles.
 import {
   BufferAttribute,
@@ -71,6 +82,7 @@ import {
   dot,
   exp,
   float,
+  floor,
   frontFacing,
   int,
   length,
@@ -84,6 +96,7 @@ import {
   sin,
   smoothstep,
   step,
+  uniform,
   uniformArray,
   varying,
   vec2,
@@ -101,25 +114,28 @@ import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
 import { FRONT, GUSTS, windClicks, windTime } from './wind';
 import { addProcession, type ProcessionInfo } from './probe-procession';
-import { BODIES, COATS, HATS, LEGS, POSES, SHIRTS, heldFrond, loadPeople, type People, type Pose } from './people';
+import { BAGS, BODIES, COATS, HATS, LEGS, POSES, SHIRTS, distantFigure, heldFrond, loadPeople, type Figure, type People, type Pose } from './people';
 
-/** How many people are in the square: one number (the official figure will replace it). ?people= overrides. */
-export const PEOPLE = 25000;
-/** The share of PEOPLE seated (the rest stand, less the priests on the sagrato). ESTIMATED. */
-const SEATED = 0.6;
+/** How many people: no fixed number. The seats are taken at SEAT_TAKEN and the standing crowd is as dense as its
+ *  places allow (HEX, EAST, WEST); the total lands between the day's two counts (AP and LaPresse: more than 20,000;
+ *  Vatican News: about 40,000) and `info.people` says it. ?people= scales the standing crowd to that total. */
+const SEAT_TAKEN = 0.9;
 /** Levels of detail: metres from the camera to a cell's nearest point. */
-const NEAR = 28;
-const MID = 130;
-/** Palm fronds keep their mid level only this near; beyond it, out to MID, they are the far strips. */
-const FROND_MID = 110;
-/** The cells' side, metres. */
-const CELL = 24;
+const NEAR = 18;
+const MID = 50;
+const LOW = 110;
+/** Beyond this the people are the distant level (people.ts distantFigure), a few pixels tall. */
+const DISTANT = 260;
+/** The cells' side, metres (small enough that a cell's nearest point says how near its people are). */
+const CELL = 12;
 /** fronds.ts LEAN (not exported there): the turn at a frond's tip for a wind speed, and its own swing. */
 const LEAN = { max: 0.5, v0: 6, tremble: 0.012 } as const;
 /** The gust's paler side: how far toward PALE at full turn. */
 const SHEEN = 0.62;
 /** The frond's pale side: the highlight of the frond in Jack's frame -002 (k-means, #afbda0), a little lighter. */
 const PALE = 0xb8c4a5;
+/** An olive leaf's underside, the silver the gust turns up (his frame -010's heaped sprigs, the leaves' backs). */
+const SILVER = 0xd3d7ca;
 
 const WORLD_Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const WORLD_X0 = (SLAB.s0 + SLAB.s1) / 2;
@@ -203,8 +219,47 @@ function seatOk(a: number, s: number): boolean {
   const retta = a <= -79 && a >= -147.8 && s > northFace(a) + 3 && s < southFace(a) - 3;
   return (oval || retta) && clear(a, s, 0.4);
 }
-/** The standing crowd's density along the axis, relative: dense against the seats, thin at the mouth. */
-const STAND = (a: number) => 0.12 + Math.exp(-(a + 2) / 26);
+/** The standing crowd: a jittered hexagonal lattice HEX metres apart (about three people a square metre where every
+ *  place is kept: shoulder to shoulder, as his -009 has them by the seats and the fountains), each place kept by the
+ *  density there. East of the seats (the oval's eastern half) it is full against the seats and the ring and thins
+ *  toward the mouth (EAST); west of the obelisk, where the seats leave room, a few stand in the aisles between sectors
+ *  and along their edges, more on open ground (WEST); everywhere a noise breaks the edges into stragglers. */
+const HEX = 0.57;
+const EAST = (a: number) => (a < 22 ? 1 : 0.08 + 0.92 * Math.exp(-(a - 22) / 14));
+const WEST = { aisle: 0.08, open: 0.5, apart: 1.6 } as const;
+/** How near the oval's edge anyone stands (the colonnade's foot), and the band over which the crowd thins to it. */
+const STAND_EDGE = 1.8, STAND_FADE = 3.0;
+/** Groups carrying palms (his -006: a group near the front of the standing crowd; -009: a handful), as centres
+ *  (metres along the axis, metres south) and radii; inside a group about a third hold a palm, elsewhere one in a
+ *  hundred and fifty. */
+const PALM_GROUPS: [number, number, number][] = [[4, -14, 5], [9, 22, 4], [2, 41, 4.5], [18, -36, 3.5], [-12, -58, 3], [-40, 30, 3], [-95, -20, 3], [26, 8, 4], [-60, 70, 3.5], [11, -64, 3]];
+/** The procession's route as probe-procession.ts lays it (its constants, copied): the column waits on the axis east of
+ *  the obelisk back to 64 m, rounds the obelisk 13.5 m out on its north side, and walks up the axis to the altar's foot
+ *  at -176.2 m, at 1 m/s on its own clock ((30 + t) mod 200 s), 49 ranks 1.6 m apart behind its head. Metres of its
+ *  first file's path: the head starts at ROUTE.head and stops at ROUTE.end. */
+const ROUTE = { from: 64, round: 13.5, head: 92.906, end: 255.406, walk: 1.0, column: 49 * 1.6 } as const;
+/** Where along the route a person at (a, s) sees the column go by, and how far from it they are. */
+function alongRoute(a: number, s: number): [number, number] {
+  if (a <= -ROUTE.round) return [ROUTE.head - ROUTE.round - a, Math.abs(s)];
+  if (a >= ROUTE.round) return [ROUTE.from - a, Math.abs(s)];
+  if (s < 0) return [ROUTE.from - ROUTE.round + 0.5 + ROUTE.round * Math.atan2(-s, a), Math.abs(Math.hypot(a, s) - ROUTE.round)];
+  return [0, 1e4];
+}
+/** Who answers the procession: those within WAVE.reach metres of its route, nearly all beside the aisle and fewer
+ *  further back. */
+const WAVE = { reach: 16, near: 3, share: 0.92 } as const;
+
+/** Value noise, -1 to 1, smooth, on a unit lattice. */
+function vnoise(x: number, y: number): number {
+  const h = (i: number, j: number) => {
+    let n = Math.imul(i, 374761393) + Math.imul(j, 668265263);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 2147483648 - 1;
+  };
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
+}
 
 /** The sagrato (basilica-front.ts: the top step 173.3 m west of the obelisk, the façade 187.3; frame.ts FLOOR_Y). */
 export const SAGRATO = { a0: -173.3, a1: -187.3, y: 7.08 } as const;
@@ -219,53 +274,104 @@ export interface Who {
   scale: number;
   /** 0 standing, 1 seated in a chair, 2 an empty chair */
   pose: 0 | 1 | 2;
+  /** the figure's pose (people.ts POSES) */
+  stance: Pose;
   coat: number;
   legs: number;
   /** 0 light to 1 dark */
   skin: number;
-  /** 0 black, 0.5 brown, 1 grey */
+  /** 0 black, 0.33 brown, 0.66 fair, 1 white; 2 bald */
   hair: number;
   /** 0, or the hat's colour */
   hat: number;
-  /** 1 a cap, 2 a sun hat (when `hat`) */
-  hatKind: 0 | 1 | 2;
-  /** BODIES (people.ts): 0 a man of about 35, 1 of about 60, 2 a woman of about 30, 3 of about 60 */
+  /** 1 a cap, 2 a sun hat (when `hat`), 3 a hood up (`hat` its colour) */
+  hatKind: 0 | 1 | 2 | 3;
+  /** BODIES (people.ts), 0 to 7 */
   body: number;
   /** the V at the throat: a shirt, a jumper, a scarf, or the coat zipped */
   shirt: number;
   /** 1 sunglasses, 2 a long coat (its hem over the thighs), both 3 */
   flags: number;
-  /** seated with a palm: folding it (his frame -002) rather than holding it up */
-  fold: boolean;
+  /** 0 nothing, 1 a backpack, 2 a shoulder bag; `bagColour` */
+  bag: 0 | 1 | 2;
+  bagColour: number;
   /** 0 nothing, 1 a palm frond, 2 an olive sprig */
   holds: 0 | 1 | 2;
+  /** the procession (WAVE): where along its route, how far they raise, the raise they hold by themselves, and the
+   *  person's own phase (plus 2 when they hold nothing to lift) */
+  wave: [number, number, number, number];
 }
 
-export function layout(people = PEOPLE, seed = 413): { who: Who[]; seats: number; seated: number; standing: number; clergy: number } {
+/** The bodies' shares (people.ts BODIES: men of about 22, 40, 60, 72, women of about 22, 35, 55, 70). ESTIMATED: a
+ *  Palm Sunday crowd with as many over fifty as under. */
+const BODY_SHARE = [0.1, 0.15, 0.13, 0.07, 0.1, 0.15, 0.18, 0.12];
+const pickIndex = (w: readonly number[], r: number) => {
+  let x = r * w.reduce((t, v) => t + v, 0);
+  for (let i = 0; i < w.length; i++) if ((x -= w[i]) <= 0) return i;
+  return w.length - 1;
+};
+
+export function layout(people = 0, seed = 413): { who: Who[]; seats: number; seated: number; standing: number; clergy: number; phones: number } {
   const rand = rng(seed);
   const who: Who[] = [];
-  const dress = (w: Partial<Who> & Pick<Who, 'a' | 's' | 'y' | 'yaw' | 'pose'>, white = false): Who => {
-    const r = rand();
-    const old = rand() < 0.32, woman = !white && rand() < 0.5;
+  let phones = 0;
+  const palmHere = (a: number, s: number) => {
+    for (const [ga, gs, r] of PALM_GROUPS) if (Math.hypot(a - ga, s - gs) < r * (0.8 + 0.4 * rand())) return 0.42;
+    return 0.016;
+  };
+  const dress = (w: Pick<Who, 'a' | 's' | 'y' | 'yaw' | 'pose'> & Partial<Who>, white = false): Who => {
+    const seated = w.pose !== 0;
+    const body = white ? [0, 1, 1, 2, 3][Math.floor(rand() * 5)] : pickIndex(BODY_SHARE, rand());
+    const man = body < 4, age = body % 4;
     const coat = white ? ALB : pick(COATS, rand());
-    const hatOn = !white && rand() < (w.pose === 0 ? 0.06 : 0.04);
-    const hatKind: 1 | 2 = rand() < 0.55 ? 1 : 2;
-    const p: Who = {
-      scale: 0.94 + 0.12 * rand(),
+    // hair: mostly dark (his -009: dark brown and black, a few fair), greying with age (fewer women: dyed); some of
+    // the oldest men bald
+    let hair = 0.6 * Math.pow(rand(), 1.7);
+    if (age === 2 && rand() < (man ? 0.5 : 0.3)) hair = 0.7 + 0.3 * rand();
+    if (age === 3) hair = man ? (rand() < 0.45 ? 2 : 0.7 + 0.3 * rand()) : rand() < 0.6 ? 0.7 + 0.3 * rand() : 0.4 * rand();
+    // what they hold: an olive sprig most, a palm in the groups, a phone held up some (standing)
+    const palmP = white ? 0 : palmHere(w.a, w.s);
+    const r = rand();
+    let holds: 0 | 1 | 2 = 0, stance: Pose = seated ? 'seated' : 'rest';
+    if (white) holds = 0;
+    else if (r < palmP) {
+      holds = 1;
+      stance = seated ? (rand() < 0.4 ? 'fold' : 'seated') : 'palm';
+    } else if (!seated && r < palmP + 0.1) {
+      stance = 'phone';
+      holds = rand() < 0.6 ? 2 : 0;
+      phones++;
+    } else if (rand() < 0.8) {
+      holds = 2;
+      stance = seated ? 'seated' : rand() < 0.55 ? 'olive' : 'rest';
+    }
+    const hk = rand();
+    const hatKind: 0 | 1 | 2 | 3 = white ? 0 : hk < 0.045 ? 1 : hk < 0.065 ? 2 : hk < 0.09 ? 3 : 0;
+    const hat = hatKind === 1 ? pick(HATS.cap, rand()) : hatKind === 2 ? pick(HATS.sun, rand()) : hatKind === 3 ? (rand() < 0.6 ? coat : [0x7a7a7e, 0x2b2f38, 0xd8d6d0][Math.floor(rand() * 3)]) : 0;
+    const bagR = rand();
+    const bag: 0 | 1 | 2 = white || seated ? 0 : bagR < 0.14 ? 1 : bagR < 0.3 ? 2 : 0;
+    // the procession: those beside its route raise what they hold as it passes
+    const [Lp, dist] = alongRoute(w.a, w.s);
+    const answers = !white && dist < WAVE.reach && rand() < WAVE.share * (1 - Math.max(0, Math.min(1, (dist - WAVE.near) / (WAVE.reach - WAVE.near))));
+    const base = holds && rand() < 0.045 ? 0.35 + 0.45 * rand() : 0;
+    return {
+      scale: 0.97 + 0.06 * rand(),
+      stance,
       coat,
       legs: white ? ALB : pick(LEGS, rand()),
       skin: Math.pow(rand(), 1.6),
-      hair: old && rand() < 0.6 ? 0.8 + 0.2 * rand() : 0.55 * rand(),
-      hat: hatOn ? pick(HATS[hatKind === 1 ? 'cap' : 'sun'], rand()) : 0,
-      hatKind: hatOn ? hatKind : 0,
-      body: (woman ? 2 : 0) + (old ? 1 : 0),
-      shirt: white ? ALB : rand() < 0.6 ? coat : pick(SHIRTS, rand()),
-      flags: white ? 2 : (rand() < (w.pose === 0 ? 0.24 : 0.16) ? 1 : 0) + (rand() < 0.35 ? 2 : 0),
-      fold: rand() < 0.35,
-      holds: r < 0.5 ? 1 : r < 0.75 ? 2 : 0,
+      hair,
+      hat,
+      hatKind,
+      body,
+      shirt: white ? ALB : rand() < 0.55 ? coat : pick(SHIRTS, rand()),
+      flags: white ? 2 : (rand() < (seated ? 0.16 : 0.24) ? 1 : 0) + (rand() < 0.3 ? 2 : 0),
+      bag,
+      bagColour: bag ? pick(BAGS, rand()) : 0,
+      holds,
+      wave: [answers ? Lp : -1e4, answers ? 0.7 + 0.3 * rand() : 0, base, rand() + (holds || stance === 'phone' ? 0 : 2)],
       ...w,
     };
-    return p;
   };
   // the seats, every one, then which are taken
   const seats: [number, number][] = [];
@@ -293,44 +399,63 @@ export function layout(people = PEOPLE, seed = 413): { who: Who[]; seats: number
         who.push(dress({ a, s, y: SAGRATO.y, yaw: 0, pose: 1 }, true));
         clergy++;
       }
-  const seatedWanted = Math.min(seats.length, Math.round(people * SEATED));
-  const take = seatedWanted / Math.max(1, seats.length);
   let seated = 0;
+  const seatGrid = new Map<number, [number, number][]>();
   for (const [a, s] of seats) {
+    const key = Math.floor(a) * 4096 + Math.floor(s + 2048);
+    (seatGrid.get(key) ?? seatGrid.set(key, []).get(key)!).push([a, s]);
     const y = groundY(a, s);
-    if (rand() < take) {
+    if (rand() < SEAT_TAKEN) {
       who.push(dress({ a, s, y, yaw: Math.PI, pose: 1 }));
       seated++;
-    } else who.push(dress({ a, s, y, yaw: Math.PI, pose: 2, holds: 0, hat: 0 }));
+    } else who.push(dress({ a, s, y, yaw: Math.PI, pose: 2, holds: 0, hat: 0, hatKind: 0 }));
   }
-  // the standing crowd: candidates on a jittered 0.6 m grid, kept with a probability that follows STAND
+  /** metres to the nearest seat, up to 3 */
+  const seatDist = (a: number, s: number) => {
+    let d = 3;
+    const ia = Math.floor(a), is = Math.floor(s + 2048);
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (const [sa, ss] of seatGrid.get((ia + i) * 4096 + is + j) ?? []) d = Math.min(d, Math.hypot(a - sa, s - ss));
+    return d;
+  };
+  // the standing crowd: the lattice's places, kept by the density there
   const cand: [number, number, number][] = [];
-  for (let a = -2.2; a < 76; a += 0.6)
-    for (let s = -100; s < 100; s += 0.6) {
-      const ja = a + (rand() - 0.5) * 0.24, js = s + (rand() - 0.5) * 0.24;
-      if (!inOval(ja, js, MARGIN) || Math.hypot(ja, js) < RING || !awayFromFountains(ja, js)) continue;
-      // the procession's column waits in an aisle on the axis east of the ring (probe-procession.ts)
-      if (Math.abs(js) < 2.4 && ja < 64) continue;
-      if (!clear(ja, js, 0.35)) continue;
-      cand.push([ja, js, STAND(ja)]);
+  const rowH = HEX * Math.sqrt(3) / 2;
+  for (let row = 0, a = -147.8; a < 80; row++, a += rowH)
+    for (let s = -110 + (row % 2) * HEX / 2; s < 110; s += HEX) {
+      const ja = a + (rand() - 0.5) * 0.22, js = s + (rand() - 0.5) * 0.22;
+      const d = Math.hypot(ja, js);
+      const inO = inOval(ja, js, STAND_EDGE);
+      const retta = ja <= -79 && ja >= -147.8 && js > northFace(ja) + 1.5 && js < southFace(ja) - 1.5;
+      if ((!inO && !retta) || d < RING + 0.3) continue;
+      if (Math.hypot(ja - FOUNTAINS.maderno[0], js - FOUNTAINS.maderno[1]) < 8.5 || Math.hypot(ja - FOUNTAINS.bernini[0], js - FOUNTAINS.bernini[1]) < 8.5) continue;
+      // the procession's aisle: up the axis to the steps, and east of the ring where the column waits
+      if (Math.abs(js) < (ja < -2.5 ? AISLE : 2.4) && ja < 64) continue;
+      if (!clear(ja, js, 0.3)) continue;
+      let f: number;
+      if (ja > -2.5) f = EAST(ja);
+      else {
+        const sd = seatDist(ja, js);
+        if (sd < 0.5) continue;
+        f = sd < WEST.apart ? WEST.aisle : WEST.open;
+      }
+      // thinning to the colonnade's foot, and the noise that breaks every edge
+      if (inO && d > 1e-6) f *= Math.min(1, Math.max(0, (ovalEdge(ja / d, js / d) - d - STAND_EDGE) / STAND_FADE));
+      f = Math.min(1, Math.max(0, f + 0.42 * vnoise(ja / 6.5, js / 6.5) * (1 - 0.75 * f)));
+      if (f > 0.004) cand.push([ja, js, f]);
     }
-  const standWanted = Math.max(0, people - seated - clergy);
-  let k = standWanted / Math.max(1e-6, cand.reduce((t, c) => t + c[2], 0));
-  for (let it = 0; it < 8; it++) {
-    const got = cand.reduce((t, c) => t + Math.min(1, k * c[2]), 0);
-    if (got <= 0) break;
-    k *= standWanted / got;
-  }
+  const natural = cand.reduce((t, c) => t + c[2], 0);
+  const k = people > 0 ? Math.max(0, people - seated - clergy) / Math.max(1, natural) : 1;
   let standing = 0;
+  const ax = wx(ALTAR[1]), az = wz(ALTAR[0]);
   for (const [a, s, f] of cand) {
     if (rand() >= Math.min(1, k * f)) continue;
-    const x = wx(s), z = wz(a), ax = wx(ALTAR[1]), az = wz(ALTAR[0]);
+    const x = wx(s), z = wz(a);
     let yaw = Math.atan2(ax - x, az - z) + (rand() - 0.5) * 0.9;
     if (rand() < 0.08) yaw = rand() * 2 * Math.PI;
     who.push(dress({ a, s, y: groundY(a, s), yaw, pose: 0 }));
     standing++;
   }
-  return { who, seats: seats.length, seated, standing, clergy };
+  return { who, seats: seats.length, seated, standing, clergy, phones };
 }
 
 // --- the chairs and the hats (the people themselves are people.ts's) -----------------------------------------------------
@@ -360,6 +485,41 @@ function hat(kind: 1 | 2, lod: 'near' | 'mid'): Mesh {
     m.add(tag(lathe([[0.175, -0.082], [0.168, -0.076], [0.11, -0.062], [0.108, -0.06], [0.106, -0.03], [0.098, 0.012], [0.0001, 0.018]], { segments: seg + 4, crease: 50 }), ([, y]) => (y > -0.062 && y < -0.035 ? 4 : 2)));
   }
   return m;
+}
+
+/** A hood up (origin at the crown, +y the head's up, +z its forward): a shell over the head and down the nape, open
+ *  at the face. Part 2 is its colour. */
+function hood(lod: 'near' | 'mid'): Mesh {
+  const m = new Mesh();
+  const nu = lod === 'near' ? 16 : 8, nv = lod === 'near' ? 9 : 5;
+  const P = (u: number, v: number): V3 => {
+    // u round the head from the back (0) through the sides, v from the top (0) down; the face's opening in front
+    const th = Math.PI * 2 * u, ph = Math.PI * 0.62 * v;
+    const r = 0.128 + 0.012 * v;
+    return [Math.sin(th) * Math.sin(ph) * r, -0.105 + Math.cos(ph) * 0.15 - 0.06 * v * v, -Math.cos(th) * Math.sin(ph) * r * 1.06 - 0.012];
+  };
+  const vtx = (q: V3) => m.vert(q, vunit([q[0], q[1] + 0.105, q[2] + 0.012]));
+  for (let i = 0; i < nu; i++)
+    for (let j = 0; j < nv; j++) {
+      const u0 = i / nu, u1 = (i + 1) / nu, v0 = j / nv, v1 = (j + 1) / nv;
+      // leave the face open: in front (u near 0.5) below the brow
+      const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+      if (Math.abs(um - 0.5) < 0.17 && vm > 0.32) continue;
+      m.quad(vtx(P(u0, v0)), vtx(P(u0, v1)), vtx(P(u1, v1)), vtx(P(u1, v0)));
+    }
+  return tag(m, 2);
+}
+/** A backpack on the back (origin between the shoulder blades, +y the torso's up, +z its forward). Part 2. */
+function backpack(): Mesh {
+  const m = new Mesh();
+  m.add(box(-0.15, -0.3, -0.17, 0.15, 0.13, 0.0, []));
+  return tag(m, 2);
+}
+/** A shoulder bag at the left hip (origin there, +y the torso's up, +z its forward). Part 2. */
+function shoulderBag(): Mesh {
+  const m = new Mesh();
+  m.add(box(0.0, -0.13, -0.13, 0.065, 0.11, 0.13, []));
+  return tag(m, 2);
 }
 
 function geometryOf(m: Mesh): BufferGeometry {
@@ -400,90 +560,157 @@ const vunit = (a: V3): V3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
-/** An olive sprig as handed out that morning (frame -010): a twig about 0.55 m with narrow leaves along its upper
- *  part. Near: the twig and fourteen leaves; far: two crossed strips. Foot at the origin, +y up. */
-const OLIVE_LENGTH = 0.55;
-function oliveLevels(): { near: BufferGeometry; far: BufferGeometry } {
+/** An olive sprig as handed out that morning (frame -010's heaps; the record: 200,000 of them): a twig about 0.42 m
+ *  (instances scale it to 0.3 to 0.5) with two side shoots and narrow leaves, 5 to 7 cm, grey-green above and
+ *  silver-white below. Near: the twig and 26 leaves; mid: 10 leaves; far: two crossed strips, a soft tuft. Foot at the
+ *  origin, +y up. `leaf`: x along the leaf, y its own phase (when it flips silver in a gust), z across it (2: wood). */
+const OLIVE_LENGTH = 0.42;
+function oliveLevels(): { near: BufferGeometry; mid: BufferGeometry; far: BufferGeometry } {
   const rand = rng(1004);
-  const near: Sheet = { pos: [], nor: [], leaf: [], idx: [] };
   const put = (s: Sheet, p: V3, n: V3, l: [number, number, number]) => {
     s.pos.push(...p);
     s.nor.push(...n);
     s.leaf.push(...l);
     return s.pos.length / 3 - 1;
   };
-  const stem = (u: number): V3 => [0.03 * u * u, OLIVE_LENGTH * u, 0.05 * u * u];
-  // the twig: a flat strip (both sides drawn)
-  for (let k = 0; k < 3; k++) {
-    const p0 = stem(k / 3), p1 = stem((k + 1) / 3), w = 0.006;
-    const a = put(near, [p0[0] - w, p0[1], p0[2]], [0, 0, 1], [0, 0, 2]), b = put(near, [p0[0] + w, p0[1], p0[2]], [0, 0, 1], [0, 0, 2]);
-    const c = put(near, [p1[0] + w, p1[1], p1[2]], [0, 0, 1], [0, 0, 2]), d = put(near, [p1[0] - w, p1[1], p1[2]], [0, 0, 1], [0, 0, 2]);
-    near.idx.push(a, b, c, a, c, d);
-  }
-  for (let j = 0; j < 14; j++) {
-    const u = 0.28 + 0.7 * (j / 13);
-    const p = stem(u);
-    const turn = j * 2.4 + rand() * 0.6;
-    const out: V3 = [Math.cos(turn), 0, Math.sin(turn)];
-    const dir = vunit([out[0] * 0.75, 0.65, out[2] * 0.75]);
-    const side = vunit(vcross(dir, [0, 1, 0]));
-    const n = vunit(vcross(side, dir));
-    const L = 0.055 + 0.02 * rand(), W = 0.008;
-    const phase = rand();
-    const tip: V3 = [p[0] + dir[0] * L, p[1] + dir[1] * L, p[2] + dir[2] * L];
-    const mid: V3 = [p[0] + dir[0] * L * 0.45, p[1] + dir[1] * L * 0.45, p[2] + dir[2] * L * 0.45];
-    const a = put(near, p, n, [0, phase, 0]);
-    const b = put(near, [mid[0] + side[0] * W, mid[1] + side[1] * W, mid[2] + side[2] * W], n, [0.5, phase, 1]);
-    const c = put(near, tip, n, [1, phase, 0]);
-    const d = put(near, [mid[0] - side[0] * W, mid[1] - side[1] * W, mid[2] - side[2] * W], n, [0.5, phase, -1]);
-    near.idx.push(a, b, c, a, c, d);
-  }
+  const stem = (u: number): V3 => [0.025 * u * u, OLIVE_LENGTH * u, 0.04 * u * u];
+  const shoots: [V3, V3, number][] = [[stem(0.45), vunit([0.55, 0.8, 0.1]), 0.13], [stem(0.6), vunit([-0.5, 0.82, -0.2]), 0.11]];
+  const make = (leaves: number, wood: boolean): Sheet => {
+    const sh: Sheet = { pos: [], nor: [], leaf: [], idx: [] };
+    if (wood)
+      for (let k = 0; k < 3; k++) {
+        const p0 = stem(k / 3), p1 = stem((k + 1) / 3), w = 0.005;
+        const a = put(sh, [p0[0] - w, p0[1], p0[2]], [0, 0, 1], [0, 0, 2]), b = put(sh, [p0[0] + w, p0[1], p0[2]], [0, 0, 1], [0, 0, 2]);
+        const c = put(sh, [p1[0] + w, p1[1], p1[2]], [0, 0, 1], [0, 0, 2]), d = put(sh, [p1[0] - w, p1[1], p1[2]], [0, 0, 1], [0, 0, 2]);
+        sh.idx.push(a, b, c, a, c, d);
+      }
+    for (let j = 0; j < leaves; j++) {
+      // along the main twig's upper two thirds, and the two shoots
+      const t = (j + 0.5) / leaves;
+      let p: V3, up: V3;
+      if (j % 3 === 2 && shoots.length) {
+        const [s0, sd, sl] = shoots[j % 2];
+        const u = 0.3 + 0.7 * rand();
+        p = [s0[0] + sd[0] * sl * u, s0[1] + sd[1] * sl * u, s0[2] + sd[2] * sl * u];
+        up = sd;
+      } else {
+        p = stem(0.3 + 0.7 * t);
+        up = [0, 1, 0];
+      }
+      const turn = j * 2.4 + rand() * 0.7;
+      const out: V3 = [Math.cos(turn), 0, Math.sin(turn)];
+      const dir = vunit([out[0] * 0.7 + up[0] * 0.6, up[1] * 0.6 + 0.1, out[2] * 0.7 + up[2] * 0.6]);
+      const side = vunit(vcross(dir, [0, 1, 0.01]));
+      const n = vunit(vcross(side, dir));
+      const L = 0.05 + 0.022 * rand(), W = wood ? 0.0075 : 0.011;
+      const ph = rand();
+      const tip: V3 = [p[0] + dir[0] * L, p[1] + dir[1] * L, p[2] + dir[2] * L];
+      const mid: V3 = [p[0] + dir[0] * L * 0.45, p[1] + dir[1] * L * 0.45, p[2] + dir[2] * L * 0.45];
+      const a = put(sh, p, n, [0, ph, 0]);
+      const b = put(sh, [mid[0] + side[0] * W, mid[1] + side[1] * W, mid[2] + side[2] * W], n, [0.5, ph, 1]);
+      const c = put(sh, tip, n, [1, ph, 0]);
+      const d = put(sh, [mid[0] - side[0] * W, mid[1] - side[1] * W, mid[2] - side[2] * W], n, [0.5, ph, -1]);
+      sh.idx.push(a, b, c, a, c, d);
+    }
+    return sh;
+  };
   const far: Sheet = { pos: [], nor: [], leaf: [], idx: [] };
   for (const [ux, uz] of [[1, 0], [0, 1]]) {
-    const w = 0.045;
-    const p0 = stem(0.2), p1 = stem(1);
+    // the leaves' true spread either side of the twig (two leaves of 5 to 7 cm): 10 to 13 cm across
+    const p0 = stem(0.25), p1 = stem(1.05), w0 = 0.05, w1 = 0.065;
     const n: V3 = [uz, 0, -ux];
-    const a = put(far, [p0[0] - ux * w, p0[1], p0[2] - uz * w], n, [0, 0.5, 0]), b = put(far, [p0[0] + ux * w, p0[1], p0[2] + uz * w], n, [0, 0.5, 0]);
-    const c = put(far, [p1[0] + ux * w * 0.5, p1[1], p1[2] + uz * w * 0.5], n, [1, 0.5, 0]), d = put(far, [p1[0] - ux * w * 0.5, p1[1], p1[2] - uz * w * 0.5], n, [1, 0.5, 0]);
+    const a = put(far, [p0[0] - ux * w0, p0[1], p0[2] - uz * w0], n, [0, 0.5, 0]), b = put(far, [p0[0] + ux * w0, p0[1], p0[2] + uz * w0], n, [0, 0.5, 0]);
+    const c = put(far, [p1[0] + ux * w1, p1[1], p1[2] + uz * w1], n, [1, 0.5, 0]), d = put(far, [p1[0] - ux * w1, p1[1], p1[2] - uz * w1], n, [1, 0.5, 0]);
     far.idx.push(a, b, c, a, c, d);
   }
-  return { near: sheetGeometry(near), far: sheetGeometry(far) };
+  return { near: sheetGeometry(make(26, true)), mid: sheetGeometry(make(10, false)), far: sheetGeometry(far) };
 }
 
 // --- materials ---------------------------------------------------------------------------------------------------------
-/** Drop an instance (to a point under the slab) whose cell is drawn at a nearer level. */
-function shown(cellState: TslNode, upTo: number): TslNode {
-  return cellState.element(int(attribute('cell', 'float'))).lessThanEqual(float(upTo + 0.5));
+/** Drop an instance (to a point under the slab) whose cell is drawn at another level: shown at states lo to hi. */
+function shown(cellState: TslNode, upTo: number, lo = 0): TslNode {
+  const st = cellState.element(int(attribute('cell', 'float')));
+  return lo > 0 ? st.lessThanEqual(float(upTo + 0.5)).and(st.greaterThan(float(lo - 0.5))) : st.lessThanEqual(float(upTo + 0.5));
 }
 
-/** The people's material: each vertex's garment (people.ts PART) coloured from its person's `coat` (rgb, hair code),
- *  `legs` (rgb, skin), `inner` (the V's rgb; flags: 1 sunglasses, 2 a long coat) and `extra` (a hat's rgb, the
- *  crowd's density round them, which shades the lower body the way the press of people does in frame -009). */
-function figureMaterial(cellState: TslNode | null, upTo = 0, far = false): Material {
+/** The procession's head along its route (ROUTE: metres of its first file's path) and whether the people still answer
+ *  it (1 while it walks; to 0 once it has stood at the altar a few seconds), set every frame from its clock. */
+const procHead = uniform(-1e4);
+const procOn = uniform(1);
+
+/** A person's motions now (people.ts: the offsets `mR`, `mT`, `mS` are played by these): the head's turn (-1 to 1)
+ *  and the weight's shift on rates of their own that share no period (so no two neighbours move in step), now and then
+ *  the branch lifted part way, and the raise as the procession passes beside them. `wave` is Who.wave. */
+function moves(wave: TslNode): { raise: TslNode; turn: TslNode; shift: TslNode } {
+  const t: TslNode = windTime;
+  const ph = fract(wave.w);
+  const turn = sin(t.mul(ph.mul(0.17).add(0.19)).add(ph.mul(40))).mul(0.62).add(sin(t.mul(fract(ph.mul(7.3)).mul(0.06).add(0.07)).add(ph.mul(91))).mul(0.45));
+  const shift = sin(t.mul(fract(ph.mul(13.1)).mul(0.05).add(0.05)).add(ph.mul(57)));
+  // the lift: about one person in twelve has their branch part way up at any moment (none without one)
+  const lift = smoothstep(0.82, 0.99, sin(t.mul(fract(ph.mul(3.7)).mul(0.03).add(0.035)).add(ph.mul(23)))).mul(0.6).mul(step(wave.w, 1.5));
+  // metres the head is past them, less their own lag (up to 2.5 s): up as it nears, down when the tail has gone by
+  const past = procHead.sub(wave.x).sub(fract(ph.mul(5.3)).mul(2.5));
+  const pass = smoothstep(-7, -1.5, past).mul(float(1).sub(smoothstep(ROUTE.column + 1, ROUTE.column + 7, past))).mul(procOn);
+  const raise = min(max(wave.z.add(lift), wave.y.mul(pass)), 1);
+  return { raise, turn: clamp(turn, -1, 1), shift };
+}
+/** An offset in a figure's frame into the world: turned by its yaw and scaled (`spin` is cos and sin of the yaw, times
+ *  the scale; three's makeRotationY). */
+function spun(d: TslNode, spin: TslNode): TslNode {
+  return vec3(d.x.mul(spin.x).add(d.z.mul(spin.y)), d.y.mul(length(spin)), d.z.mul(spin.x).sub(d.x.mul(spin.y)));
+}
+
+/** An sRGB colour packed as its hex number (exact in a float) to scene-linear. */
+function unpacked(v: TslNode): TslNode {
+  const r = floor(v.div(65536)), g = floor(v.sub(r.mul(65536)).div(256)), b = v.sub(r.mul(65536)).sub(g.mul(256));
+  return pow(vec3(r, g, b).div(255), vec3(2.2));
+}
+/** The people's material: each vertex's garment (people.ts PART) coloured from its person's `look0` (the coat's, the
+ *  trousers', the V's and the hat's colours, each packed as its hex) and `look1` (the hair's code, the skin, the
+ *  flags: 1 sunglasses, 2 a long coat; and the crowd's density round them, which shades the lower body the way the
+ *  press of people does in frame -009); moved by `moves` (`wave`, `spin`). A draw has sixteen vertex inputs: the
+ *  colours are packed so the far level (which adds `cell`) stays inside them. */
+function figureMaterial(cellState: TslNode | null, upTo = 0, far = false, lo = 0, still = false): Material {
   const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   const pa: TslNode = attribute('pa', 'vec2');
   const part: TslNode = pa.x;
-  const coat: TslNode = attribute('coat', 'vec4');
-  const legs: TslNode = attribute('legs', 'vec4');
-  const inner: TslNode = attribute('inner', 'vec4');
-  const extra: TslNode = attribute('extra', 'vec4');
-  const skin = mix(color(0xe0bca6), color(0x6b4636), legs.w);
-  let hair: TslNode = mix(mix(color(0x16120f), color(0x5a4232), smoothstep(0, 0.5, coat.w)), color(0xb2aea6), smoothstep(0.6, 1, coat.w));
+  const look0: TslNode = attribute('look0', 'vec4');
+  const look1: TslNode = attribute('look1', 'vec4');
+  const coat = { xyz: unpacked(look0.x) }, legs = { xyz: unpacked(look0.y) }, inner = { xyz: unpacked(look0.z), w: look1.z };
+  const extra = { xyz: unpacked(look0.w), w: look1.w };
+  const skin = mix(color(0xe0bca6), color(0x6b4636), look1.y);
+  // hair: black to brown (0 to 0.33), brown to fair (0.4 to 0.66), grey to white (to 1); 2 is a bald head
+  const hc: TslNode = look1.x;
+  let hair: TslNode = select(hc.lessThan(0.66), mix(mix(color(0x120f0d), color(0x3b2a20), smoothstep(0, 0.33, hc)), color(0x8a6c48), smoothstep(0.4, 0.66, hc)), mix(color(0x6c6965), color(0xb4b0a8), smoothstep(0.66, 1, hc)));
+  hair = select(hc.greaterThan(1.5), skin.mul(0.92), hair);
   // far, the hat is the head's top
-  if (far) hair = select(extra.x.add(extra.y).add(extra.z).greaterThan(0.001), extra.xyz, hair);
+  if (far) hair = select(look0.w.greaterThan(0.5), extra.xyz, hair);
   const glasses = fract(inner.w.mul(0.5)).greaterThan(0.25), long = inner.w.greaterThan(1.5);
   const eyes = select(glasses, color(0x0b0b0c), skin.mul(0.8));
   const albedo = select(
     part.lessThan(0.5),
     skin,
     select(part.lessThan(1.5), hair, select(part.lessThan(2.5), coat.xyz, select(part.lessThan(3.5), legs.xyz, select(part.lessThan(4.5), color(0x1a1816),
-      select(part.lessThan(5.5), inner.xyz, select(part.lessThan(6.5), select(long, coat.xyz, legs.xyz), eyes)))))),
+      select(part.lessThan(5.5), inner.xyz, select(part.lessThan(6.5), select(long, coat.xyz, legs.xyz), select(part.lessThan(7.5), eyes, color(0x232327)))))))),
   );
   const press = float(1).sub(extra.w.mul(0.5).mul(float(1).sub(smoothstep(0.25, 1.45, attribute('position', 'vec3').y))));
   const occ = pa.y.mul(0.8).add(0.2).mul(press);
   m.colorNode = albedo.mul(occ.mul(0.35).add(0.65));
   m.aoNode = occ;
-  if (cellState) m.positionNode = select(shown(cellState, upTo), positionLocal, vec3(0, -60, 0));
+  // (the distant level has no motions to play)
+  const mv = still ? null : moves(attribute('wave', 'vec4'));
+  const moved = mv ? positionLocal.add(spun(attribute('mR', 'vec3').mul(mv.raise).add(attribute('mT', 'vec3').mul(mv.turn)).add(attribute('mS', 'vec3').mul(mv.shift)), attribute('spin', 'vec2'))) : positionLocal;
+  m.positionNode = cellState ? select(shown(cellState, upTo, lo), moved, vec3(0, -60, 0)) : moved;
+  return m;
+}
+/** What a person wears on an anchor (a hat, a hood, a backpack, a bag): part 2 its colour (`col`), 4 a dark band or
+ *  underside; moved with its anchor (`mr`, `mt`, `ms`: the anchor's offsets in the world) by the person's `moves`. */
+function attachedMaterial(): Material {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, side: DoubleSide });
+  const pa: TslNode = attribute('pa', 'vec2');
+  m.colorNode = select(pa.x.lessThan(3), attribute('col', 'vec4').xyz, color(0x1a1816)).mul(pa.y.mul(0.3).add(0.7));
+  const mv = moves(attribute('wave', 'vec4'));
+  m.positionNode = positionLocal.add(attribute('mr', 'vec4').xyz.mul(mv.raise)).add(attribute('mt', 'vec4').xyz.mul(mv.turn)).add(attribute('ms', 'vec4').xyz.mul(mv.shift));
   return m;
 }
 function chairMaterial(cellState: TslNode | null, upTo = 0): Material {
@@ -492,12 +719,22 @@ function chairMaterial(cellState: TslNode | null, upTo = 0): Material {
   return m;
 }
 
+/** A turn of `v` about the unit `axis` by `angle` (Rodrigues). */
+function rotated(v: TslNode, axis: TslNode, angle: TslNode): TslNode {
+  return v.mul(cos(angle)).add(cross(axis, v).mul(sin(angle))).add(axis.mul(dot(axis, v)).mul(float(1).sub(cos(angle))));
+}
+
 /** fronds.ts's motion (its addFronds, copied: the same lean, gust field, swing, shiver and clicks' fronts; without the
- *  turn round a column's shaft), pivoting at `foot`. Returns where the vertex goes and how far the frond is bent. */
+ *  turn round a column's shaft), pivoting at the hand: the hand moves with the person (`lift` raised, `shiftv` the
+ *  weight's shift) and the branch turns from the way it is held to the way it is held up (`tilt`: axis, angle).
+ *  Returns where the vertex goes and how far the branch is bent. */
 function frondMotion(wind: WindNow, down: [number, number]): { place: TslNode; size: TslNode } {
   const foot: TslNode = attribute('foot', 'vec4');
   const kin: TslNode = attribute('kin', 'vec4');
   const leaf: TslNode = attribute('leaf', 'vec3');
+  const tilt: TslNode = attribute('tilt', 'vec4');
+  const mv = moves(attribute('wave', 'vec4'));
+  const hand = foot.xyz.add(attribute('lift', 'vec4').xyz.mul(mv.raise)).add(attribute('shiftv', 'vec4').xyz.mul(mv.shift));
   const t: TslNode = windTime;
   const stiff = kin.y;
   const here = vec2(foot.x, foot.z);
@@ -522,18 +759,15 @@ function frondMotion(wind: WindNow, down: [number, number]): { place: TslNode; s
     const strength = c.w.mul(exp(age.div(-FRONT.life))).mul(float(1).sub(smoothstep(FRONT.life * 2, FRONT.life * 3, age))).mul(step(0, tau));
     bend = bend.add(from.div(max(dist, 0.5)).mul(blow.sub(spring).mul(strength).mul(FRONT.push).div(stiff)));
   }
-  const rel = positionLocal.sub(foot.xyz);
+  const rel = rotated(positionLocal.sub(foot.xyz), tilt.xyz, tilt.w.mul(mv.raise));
   const size = length(bend);
   const dir = bend.div(max(size, 1e-5));
   const axis = vec3(dir.y, 0, dir.x.negate());
   const angle = min(size.mul(clamp(length(rel).div(foot.w), 0, 1.2)), 1.3);
-  const turned = rel
-    .mul(cos(angle))
-    .add(cross(axis, rel).mul(sin(angle)))
-    .add(axis.mul(dot(axis, rel)).mul(float(1).sub(cos(angle))));
+  const turned = rotated(rel, axis, angle);
   const shiver = pow(leaf.x, 1.5).mul(speed.mul(0.008).add(size.mul(0.08)));
   const beat = t.mul(leaf.y.mul(2.5).add(3.2).mul(2 * Math.PI)).add(leaf.y.add(kin.x.mul(7)).mul(6.283));
-  const place = foot.xyz.add(turned).add(axis.mul(sin(beat)).add(vec3(0, 0.6, 0).mul(sin(beat.mul(1.31)))).mul(shiver).mul(foot.w.div(3.6)));
+  const place = hand.add(turned).add(axis.mul(sin(beat)).add(vec3(0, 0.6, 0).mul(sin(beat.mul(1.31)))).mul(shiver).mul(foot.w.div(3.6)));
   return { place, size: size.mul(stiff) };
 }
 
@@ -542,11 +776,10 @@ function frondMaterial(kind: 'palm' | 'olive', wind: WindNow, down: [number, num
   const { place, size } = frondMotion(wind, down);
   m.positionNode = cellState ? select(shown(cellState, upTo), place, vec3(0, -60, 0)) : place;
   const tip = (v: number) => LEAN.max * (1 - Math.exp(-(v * v) / (LEAN.v0 * LEAN.v0)));
-  // how far the frond is turned past its lean in the hour's mean wind, 0 to 1 (a click's front is more than a gust)
+  // how far the branch is turned past its lean in the hour's mean wind, 0 to 1 (a click's front is more than a gust)
   const turn = varying(smoothstep(tip(wind.speed) * 1.1, Math.max(tip(wind.gust), tip(wind.speed) * 1.1 + 0.05), size));
   const leaf: TslNode = attribute('leaf', 'vec3');
   const kin: TslNode = attribute('kin', 'vec4');
-  let own: TslNode;
   if (kind === 'palm') {
     // his frame -006: the leaflets' upper faces a dark grey-green, their folded undersides pale and nearly silver, the
     // leaflets' points and the frond's end dried yellow, the rachis yellow-green; each frond its own shade. Far, where
@@ -558,14 +791,18 @@ function frondMaterial(kind: 'palm' | 'olive', wind: WindNow, down: [number, num
     const under = mix(color(0x98a089), color(0xaeb39d), leaf.y);
     let blade: TslNode = far ? mix(upper, under, 0.55) : select(frontFacing, upper, under);
     blade = mix(blade, color(0xb8ae78), smoothstep(0.72, 1.0, q).mul(0.55));
-    own = mix(mix(blade, color(0xc6b56f), smoothstep(0.8, 1.0, span).mul(0.75)), color(0xa59d5f), rachis).mul(kin.y.mul(0.2).add(0.86));
+    const own = mix(mix(blade, color(0xc6b56f), smoothstep(0.8, 1.0, span).mul(0.75)), color(0xa59d5f), rachis).mul(kin.y.mul(0.2).add(0.86));
+    m.colorNode = sheen ? mix(own, color(PALE), turn.mul(SHEEN)) : own;
   } else {
-    // olive: dark grey-green above, silver below (frame -010)
-    const upper = mix(color(0x667258), color(0x7d876c), kin.x);
-    own = select(frontFacing, upper, color(0xb2b7a5));
-    own = mix(own, color(0x8c7a5a), step(1.5, leaf.z).mul(0.7));
+    // olive: dark grey-green above, silver-white below (frame -010; the record's 200,000 sprigs). In a gust each leaf
+    // flips at its own strength and shows its silver back; far, the tuft is the two faces' mean and silvers by the turn.
+    const upper = mix(color(0x55604a), color(0x6c7659), kin.x);
+    const under = color(0xc3c8b8);
+    let own: TslNode = far ? mix(upper, under, 0.35) : select(frontFacing, upper, under);
+    own = mix(own, color(0x7a6a50), step(1.5, leaf.z).mul(0.8));
+    const flip = far ? turn.mul(0.85) : smoothstep(leaf.y.mul(0.55), leaf.y.mul(0.55).add(0.2), turn).mul(step(leaf.z, 1.5));
+    m.colorNode = sheen ? mix(own, color(SILVER), flip) : own;
   }
-  m.colorNode = sheen ? mix(own, color(kind === 'palm' ? PALE : 0xd2d5c8), turn.mul(SHEEN)) : own;
   return m;
 }
 
@@ -612,21 +849,29 @@ export interface CrowdInfo {
   emptySeats: number;
   standing: number;
   clergy: number;
+  phones: number;
   palms: number;
   olives: number;
   hats: number;
+  hoods: number;
+  backpacks: number;
+  bags: number;
   cells: number;
   wind: WindNow;
   sheen: boolean;
   /** triangles of one instance at each level (filled when the people have loaded) */
   triangles: Record<string, number[]>;
   buildMs: number;
+  /** ms: the layout, the file's fetch and unpacking, the placing */
+  layoutMs?: number;
+  loadMs?: number;
+  placeMs?: number;
   /** the people's file (people.ts) has loaded and the crowd is placed; rejects if it could not */
   ready: Promise<void>;
   /** bytes of people.bin */
   peopleBytes: number;
   /** the cells at each level now, and instances drawn at each */
-  census: () => { far: number; mid: number; near: number; drawn: Record<string, number[]> };
+  census: () => { distant: number; far: number; low: number; mid: number; near: number; drawn: Record<string, number[]> };
   procession: ProcessionInfo;
   /** the camera as it stands (for holding a view still as a free vantage: the orbit's drift stops) */
   pose: () => { position: number[]; target: number[]; fov: number };
@@ -637,14 +882,15 @@ export interface CrowdInfo {
 export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdInfo {
   const t0 = performance.now();
   const q = ctx.query;
-  const people = Math.max(0, Math.min(60000, Number(q.get('people') ?? PEOPLE) || 0));
+  const people = Math.max(0, Math.min(60000, Number(q.get('people') ?? 0) || 0));
   const sheen = q.get('sheen') !== '0';
   const wind = windAt(utc);
   const [dwx, , dwz] = bearingToWorld(wind.from + 180, 0, UP_BEARING);
   const down: [number, number] = [dwx, dwz];
   const plan = layout(people);
+  const layoutMs = Math.round(performance.now() - t0);
   const procession = addProcession(ctx, hour);
-  const census = { far: 0, mid: 0, near: 0, drawn: {} as Record<string, number[]> };
+  const census = { distant: 0, far: 0, low: 0, mid: 0, near: 0, drawn: {} as Record<string, number[]> };
   const info: CrowdInfo = {
     people: plan.seated + plan.standing + plan.clergy,
     seats: plan.seats,
@@ -652,9 +898,13 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
     emptySeats: plan.seats - plan.seated,
     standing: plan.standing,
     clergy: plan.clergy,
+    phones: plan.phones,
     palms: 0,
     olives: 0,
     hats: 0,
+    hoods: 0,
+    backpacks: 0,
+    bags: 0,
     cells: 0,
     wind,
     sheen,
@@ -671,7 +921,9 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
     },
   };
   info.ready = loadPeople().then((lib) => {
-    Object.assign(info, place(ctx, lib, plan, wind, down, sheen));
+    const t1 = performance.now();
+    Object.assign(info, place(ctx, lib, plan, wind, down, sheen, procession));
+    Object.assign(info, { layoutMs, loadMs: Math.round(t1 - t0) - layoutMs, placeMs: Math.round(performance.now() - t1) });
     info.peopleBytes = lib.bytes;
     info.buildMs = Math.round(performance.now() - t0);
   });
@@ -680,7 +932,7 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
 }
 
 /** The crowd's meshes, from the people's file and the layout; every frame after, each cell's level from the camera. */
-function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>, wind: WindNow, down: [number, number], sheen: boolean): Partial<CrowdInfo> {
+function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>, wind: WindNow, down: [number, number], sheen: boolean, procession: ProcessionInfo): Partial<CrowdInfo> {
   const q = ctx.query;
   // the cells, from every instance's place
   const NX = Math.ceil((SLAB.s1 - SLAB.s0) / CELL);
@@ -703,21 +955,26 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     return i;
   };
 
+  // ?crowdShadow=0: the crowd takes no shadows (for measuring)
+  const shadowed = q.get('crowdShadow') !== '0';
   const rand = rng(77);
   const chairG = { near: geometryOf(chair('near')), far: geometryOf(chair('far')) };
-  const hatG = { 1: { near: geometryOf(hat(1, 'near')), mid: geometryOf(hat(1, 'mid')) }, 2: { near: geometryOf(hat(2, 'near')), mid: geometryOf(hat(2, 'mid')) } };
+  const hatG = { 1: { near: geometryOf(hat(1, 'near')), mid: geometryOf(hat(1, 'mid')) }, 2: { near: geometryOf(hat(2, 'near')), mid: geometryOf(hat(2, 'mid')) }, 3: { near: geometryOf(hood('near')), mid: geometryOf(hood('mid')) } };
+  const packG = geometryOf(backpack()), bagG = geometryOf(shoulderBag());
   const frond = heldFrond();
   const olive = oliveLevels();
 
-  // one value a cell (the slab holds at most 11 by 23 of them)
+  // one value a cell (the slab holds at most 22 by 46 of them)
   const cellState = uniformArray(new Array(Math.ceil((SLAB.s1 - SLAB.s0) / CELL) * Math.ceil((SLAB.a1 - SLAB.a0) / CELL)).fill(0), 'float');
-  const figFar = figureMaterial(cellState, 0, true);
+  const figDistant = figureMaterial(cellState, 0, true, 0, true);
+  const figFar = figureMaterial(cellState, 1, true, 1);
   const figDynamic = figureMaterial(null);
-  const chairStatic = chairMaterial(cellState, 2);
+  const worn = attachedMaterial();
+  const chairStatic = chairMaterial(cellState, 3);
   const chairDynamic = chairMaterial(null);
   const palmStatic = frondMaterial('palm', wind, down, sheen, cellState, 1, true);
   const palmDynamic = frondMaterial('palm', wind, down, sheen, null);
-  const oliveStatic = frondMaterial('olive', wind, down, sheen, cellState, 2);
+  const oliveStatic = frondMaterial('olive', wind, down, sheen, cellState, 2, true);
   const oliveDynamic = frondMaterial('olive', wind, down, sheen, null);
 
   const kind = (name: string, levels: Level[], attrs: Record<string, number>, grow = 0): Kind => ({
@@ -728,37 +985,46 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     attrs: Object.fromEntries(Object.entries(attrs).map(([k, size]) => [k, { size, data: [] as number[] }])),
     grow,
   });
-  const FIG = { coat: 4, legs: 4, inner: 4, extra: 4 };
-  // far: one shape a pose for everyone in it; mid and near: each figure its own (capacity: a share of its people)
-  const farKinds = Object.fromEntries(POSES.map((p) => [p, kind(`far-${p}`, [{ geometry: lib.far[p], states: [0], capacity: 0, material: figFar, shadow: true }], FIG)])) as Record<Pose, Kind>;
+  // cell states: 0 distant (beyond DISTANT, or out of view), 1 far (beyond LOW), 2 low, 3 mid (inside MID), 4 near
+  // (inside NEAR)
+  const FIG = { look0: 4, look1: 4, wave: 4, spin: 2 };
+  const WORN = { col: 4, wave: 4, mr: 4, mt: 4, ms: 4 };
+  const HELD = { foot: 4, kin: 4, wave: 4, lift: 4, shiftv: 4, tilt: 4 };
+  // far: one shape a pose for everyone in it; low, mid and near: each figure its own (capacity: a share of its people)
+  const farKinds = Object.fromEntries(POSES.filter((p) => lib.far[p]).map((p) => [p, kind(`far-${p}`, [{ geometry: lib.far[p], states: [1], capacity: 0, material: figFar }], FIG)])) as Record<Pose, Kind>;
+  const distantKinds = [false, true].map((seated) => kind(`distant-${seated ? 'seated' : 'standing'}`, [{ geometry: distantFigure(seated), states: [0], capacity: 0, material: figDistant }], FIG));
   const figKinds = lib.figures.map((f) => kind(f.name, [
-    { geometry: f.mid, states: [1, 2], capacity: -1, material: figDynamic },
-    { geometry: f.near, states: [3], capacity: -0.4, material: figDynamic },
+    { geometry: f.low, states: [2], capacity: -1, material: figDynamic },
+    { geometry: f.mid, states: [3], capacity: -0.6, material: figDynamic },
+    { geometry: f.near, states: [4], capacity: -0.3, material: figDynamic },
   ], FIG));
+  const wornKind = (name: string, mid: BufferGeometry, near: BufferGeometry) => kind(name, [
+    { geometry: mid, states: [2, 3], capacity: -1, material: worn },
+    { geometry: near, states: [4], capacity: -0.4, material: worn },
+  ], WORN);
   const kinds = {
-    ...Object.fromEntries(POSES.map((p) => [`far-${p}`, farKinds[p]])),
+    ...Object.fromEntries(Object.entries(farKinds).map(([p, k]) => [`far-${p}`, k])),
+    ...Object.fromEntries(distantKinds.map((k) => [k.name, k])),
     ...Object.fromEntries(figKinds.map((k) => [k.name, k])),
     chairs: kind('chairs', [
-      { geometry: chairG.far, states: [0, 1, 2], capacity: 0, material: chairStatic, shadow: true },
-      { geometry: chairG.near, states: [3], capacity: -0.4, material: chairDynamic },
+      { geometry: chairG.far, states: [0, 1, 2, 3], capacity: 0, material: chairStatic, shadow: true },
+      { geometry: chairG.near, states: [4], capacity: -0.4, material: chairDynamic },
     ], {}),
-    cap: kind('cap', [
-      { geometry: hatG[1].mid, states: [1, 2], capacity: -1, material: figDynamic },
-      { geometry: hatG[1].near, states: [3], capacity: -0.5, material: figDynamic },
-    ], FIG),
-    sunhat: kind('sunhat', [
-      { geometry: hatG[2].mid, states: [1, 2], capacity: -1, material: figDynamic },
-      { geometry: hatG[2].near, states: [3], capacity: -0.5, material: figDynamic },
-    ], FIG),
+    cap: wornKind('cap', hatG[1].mid, hatG[1].near),
+    sunhat: wornKind('sunhat', hatG[2].mid, hatG[2].near),
+    hood: wornKind('hood', hatG[3].mid, hatG[3].near),
+    backpack: wornKind('backpack', packG, packG),
+    bag: wornKind('bag', bagG, bagG),
     palms: kind('palms', [
       { geometry: frond.far, states: [0, 1], capacity: 0, material: palmStatic },
-      { geometry: frond.mid, states: [2], capacity: -1, material: palmDynamic },
-      { geometry: frond.near, states: [3], capacity: -0.4, material: palmDynamic },
-    ], { foot: 4, kin: 4 }, 2),
+      { geometry: frond.mid, states: [2, 3], capacity: -1, material: palmDynamic },
+      { geometry: frond.near, states: [4], capacity: -0.4, material: palmDynamic },
+    ], HELD, 2),
     olives: kind('olives', [
       { geometry: olive.far, states: [0, 1, 2], capacity: 0, material: oliveStatic },
-      { geometry: olive.near, states: [3], capacity: -0.4, material: oliveDynamic },
-    ], { foot: 4, kin: 4 }, 1),
+      { geometry: olive.mid, states: [3], capacity: -0.6, material: oliveDynamic },
+      { geometry: olive.near, states: [4], capacity: -0.3, material: oliveDynamic },
+    ], HELD, 1.2),
   };
   const figIndex = new Map(lib.figures.map((f, i) => [`${f.body}-${f.pose}`, i]));
 
@@ -773,7 +1039,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   };
 
   const M = new Matrix4(), F = new Matrix4(), R2 = new Matrix4(), P = new Vector3(), S = new Vector3();
-  const D = new Vector3(), Y = new Vector3(0, 1, 0), Qt = new Quaternion(), Xa = new Vector3(), Ya = new Vector3(), Za = new Vector3();
+  const D = new Vector3(), Du = new Vector3(), Y = new Vector3(0, 1, 0), Qt = new Quaternion(), Xa = new Vector3(), Ya = new Vector3(), Za = new Vector3();
   const col = new Color();
   const push = (k: Kind, m: Matrix4, cell: number, attrs: Record<string, number[]>) => {
     k.matrices.push(...m.elements);
@@ -784,7 +1050,17 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     col.setHex(hex);
     return [col.r, col.g, col.b];
   };
-  let palms = 0, olives = 0, hats = 0;
+  /** an anchor's offsets (figure frame, nine numbers) into the world for one person: three vec4s */
+  const movesOf = (mv: number[], c: number, sn: number, sc: number) => [0, 3, 6].map((o) => [(mv[o] * c + mv[o + 2] * sn) * sc, mv[o + 1] * sc, (mv[o + 2] * c - mv[o] * sn) * sc, 0]);
+  /** a frame on the figure (origin, up, forward in the figure's frame) into the world */
+  const frameAt = (o: number[], up: number[], fw: number[]) => {
+    Za.fromArray(fw);
+    Ya.fromArray(up);
+    Xa.crossVectors(Ya, Za).normalize();
+    Za.crossVectors(Xa, Ya);
+    return F.copy(M).multiply(R2.makeBasis(Xa, Ya, Za).setPosition(o[0], o[1], o[2]));
+  };
+  let palms = 0, olives = 0, hats = 0, hoods = 0, packs = 0, bags = 0;
   for (const w of plan.who) {
     const x = wx(w.s), z = wz(w.a);
     const cell = cellOf(x, w.y, z);
@@ -792,36 +1068,61 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     // every seat has its chair, taken or not
     if (w.pose !== 0) push(kinds.chairs, M, cell, {});
     if (w.pose === 2) continue;
-    const pose: Pose = w.pose === 0 ? (w.holds === 1 ? 'palm' : w.holds === 2 ? 'olive' : 'rest') : w.holds === 1 && w.fold ? 'fold' : 'seated';
-    const fi = figIndex.get(`${BODIES[w.body]}-${pose}`) ?? figIndex.get(`man-${pose}`)!;
-    const f = lib.figures[fi];
+    const fi = figIndex.get(`${BODIES[w.body]}-${w.stance}`) ?? figIndex.get(`${w.body < 4 ? 'm60' : 'w55'}-${w.stance}`) ?? figIndex.get(`${BODIES[w.body]}-seated`)!;
+    const f: Figure = lib.figures[fi];
+    const c = Math.cos(w.yaw), sn = Math.sin(w.yaw);
     const look = {
-      coat: [...rgb(w.coat), w.hair],
-      legs: [...rgb(w.legs), w.skin],
-      inner: [...rgb(w.shirt), w.flags],
-      extra: [...(w.hat ? rgb(w.hat) : [0, 0, 0]), press(w)],
+      look0: [w.coat, w.legs, w.shirt, w.hat && w.hatKind !== 3 ? w.hat : 0],
+      look1: [w.hair, w.skin, w.flags, press(w)],
+      wave: w.wave,
+      spin: [c * w.scale, sn * w.scale],
     };
     push(figKinds[fi], M, cell, look);
-    push(farKinds[pose], M, cell, look);
+    push(farKinds[f.pose] ?? farKinds[w.pose === 0 ? 'rest' : 'seated'], M, cell, look);
+    push(distantKinds[w.pose === 0 ? 0 : 1], M, cell, look);
+    const wear = (k: Kind, o: number[], up: number[], fw: number[], mv: number[], colour: number) => {
+      const [mr, mt, ms] = movesOf(mv, c, sn, w.scale);
+      push(k, frameAt(o, up, fw), cell, { col: [...rgb(colour), 0], wave: w.wave, mr, mt, ms });
+    };
     if (w.hat && w.hatKind) {
-      Za.fromArray(f.fwd);
-      Ya.fromArray(f.up);
-      Xa.crossVectors(Ya, Za).normalize();
-      Za.crossVectors(Xa, Ya);
-      F.copy(M).multiply(R2.makeBasis(Xa, Ya, Za).setPosition(f.crown[0], f.crown[1], f.crown[2]));
-      push(w.hatKind === 1 ? kinds.cap : kinds.sunhat, F, cell, { coat: [...rgb(w.hat), 0], legs: [0, 0, 0, 0], inner: [0, 0, 0, 0], extra: [0, 0, 0, 0] });
-      hats++;
+      wear(w.hatKind === 1 ? kinds.cap : w.hatKind === 2 ? kinds.sunhat : kinds.hood, f.crown, f.up, f.fwd, f.moves.crown, w.hat);
+      if (w.hatKind === 3) hoods++;
+      else hats++;
+    }
+    if (w.bag === 1) {
+      wear(kinds.backpack, f.back, f.tup, f.tfwd, f.moves.back, w.bagColour);
+      packs++;
+    } else if (w.bag === 2) {
+      wear(kinds.bag, f.hip, f.tup, f.tfwd, f.moves.hip, w.bagColour);
+      bags++;
     }
     if (w.holds && f.hand && f.dir) {
       // in the figure's hand (people.ts anchors), leaving it its own way: a frond turned about its rachis at random
       const palm = w.holds === 1;
-      const len = palm ? 1.0 + 0.6 * rand() : OLIVE_LENGTH * (0.8 + 0.4 * rand());
-      D.fromArray(f.dir).add(S.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(palm ? 0.35 : 0.5)).normalize();
+      const len = palm ? 1.0 + 0.6 * rand() : OLIVE_LENGTH * (0.75 + 0.45 * rand());
+      const jit = [rand() - 0.5, rand() - 0.5, rand() - 0.5];
+      D.fromArray(f.dir).add(S.set(jit[0], jit[1], jit[2]).multiplyScalar(palm ? 0.35 : 0.5)).normalize();
+      Du.fromArray(f.dirUp ?? f.dir).add(S.set(jit[0], jit[1], jit[2]).multiplyScalar(0.25)).normalize();
       Qt.setFromUnitVectors(Y, D);
       F.copy(M).multiply(R2.makeTranslation(f.hand[0], f.hand[1], f.hand[2])).multiply(R2.makeRotationFromQuaternion(Qt)).multiply(R2.makeRotationY((rand() - 0.5) * 2.6));
       F.scale(S.setScalar(len / (palm ? frond.length : OLIVE_LENGTH)));
       P.set(f.hand[0], f.hand[1], f.hand[2]).applyMatrix4(M);
-      push(palm ? kinds.palms : kinds.olives, F, cell, { foot: [P.x, P.y, P.z, len], kin: [rand(), (0.8 + 0.45 * rand()) * (palm ? 1 : 1.6), 0, 0] });
+      // the turn from held to held up, in the world: the person's yaw applied to both ways
+      D.applyAxisAngle(Y, w.yaw);
+      Du.applyAxisAngle(Y, w.yaw);
+      const ax = new Vector3().crossVectors(D, Du);
+      const angle = Math.acos(Math.min(1, Math.max(-1, D.dot(Du))));
+      if (ax.lengthSq() < 1e-10) ax.set(1, 0, 0);
+      ax.normalize();
+      const [lift, , shiftv] = movesOf(f.moves.hand, c, sn, w.scale);
+      push(palm ? kinds.palms : kinds.olives, F, cell, {
+        foot: [P.x, P.y, P.z, len],
+        kin: [rand(), (0.8 + 0.45 * rand()) * (palm ? 1 : 1.7), 0, 0],
+        wave: w.wave,
+        lift,
+        shiftv,
+        tilt: [ax.x, ax.y, ax.z, angle],
+      });
       if (palm) palms++;
       else olives++;
     }
@@ -852,9 +1153,11 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     const cellAttr = new Float32Array(n);
     for (let j = 0; j < n; j++) cellAttr[j] = k.cells[order[j]];
     const placed: Placed[] = k.levels.map((level) => {
-      const dynamic = !level.states.includes(0);
+      // static (capacity 0): one mesh of every instance that drops those of cells at other levels; dynamic: refilled
+      const dynamic = level.capacity !== 0;
       // a negative capacity is a share of the kind's instances
-      if (dynamic && level.capacity < 0) level.capacity = Math.ceil(n * -level.capacity) + 32;
+      // every dynamic level can hold all of its kind (the levels' distances, not a cap, bound what it draws)
+      if (dynamic) level.capacity = n;
       const cap = dynamic ? level.capacity : n;
       const g = level.geometry.clone();
       const mesh = new InstancedMesh(g, level.material, Math.max(1, cap));
@@ -885,8 +1188,10 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
       }
       mesh.name = `crowd.${k.name}.${level.states.join('')}`;
       mesh.castShadow = !!level.shadow;
-      mesh.receiveShadow = true;
-      mesh.renderOrder = ctx.order.ground;
+      mesh.receiveShadow = shadowed;
+      // nearest levels first, and all before the slab and the buildings: the depth test then turns away the paving
+      // and the people hidden behind the nearer ones before they are shaded (a dense crowd overlaps itself many times)
+      mesh.renderOrder = ctx.order.ground - 1 - Math.max(...level.states);
       ctx.world.add(mesh);
       return { level, mesh, dynamic, buffers };
     });
@@ -894,25 +1199,24 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   });
 
   // every frame: each cell's level from the camera, and the nearer levels refilled when any cell's level changes
-  const state = new Int8Array(nCells);
+  // -1: no level yet, so the first pass fills every level
+  const state = new Int8Array(nCells).fill(-1);
   const next = new Int8Array(nCells);
   const dist = new Float32Array(nCells);
   const inv = new Matrix4();
   const v = new Vector3();
   const byDistance = Array.from({ length: nCells }, (_, i) => i);
   const lodOverride = q.get('lod');
-  const refill = () => {
+  const refill = (touched: boolean[]) => {
     for (const s of sorted)
       for (const p of s.placed) {
-        if (!p.dynamic) continue;
+        if (!p.dynamic || !p.level.states.some((st) => touched[st])) continue;
         let n = 0;
-        const cap = p.level.capacity;
         const arr = p.mesh.instanceMatrix.array as Float32Array;
         for (const c of byDistance) {
           if (!p.level.states.includes(state[c])) continue;
           const len = s.len[c];
           if (!len) continue;
-          if (n + len > cap) continue;
           const from = s.start[c];
           arr.set(s.matrices.subarray(from * 16, (from + len) * 16), n * 16);
           s.attrs.forEach((a, k) => (p.buffers[k].array as Float32Array).set(a.data.subarray(from * a.size, (from + len) * a.size), n * a.size));
@@ -930,9 +1234,18 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
         });
       }
   };
+  const last = new Float32Array(18).fill(NaN);
   const assign = () => {
     const cam = ctx.camera;
     cam.updateMatrixWorld();
+    // nothing to do while the camera stands still
+    const e = cam.matrixWorld.elements;
+    let same = cam.fov === last[16] && cam.aspect === last[17];
+    for (let i = 0; i < 16 && same; i++) same = Math.fround(e[i]) === last[i];
+    if (same) return;
+    last.set(e);
+    last[16] = cam.fov;
+    last[17] = cam.aspect;
     inv.copy(cam.matrixWorld).invert();
     const tanV = Math.tan((cam.fov * Math.PI) / 360), tanH = tanV * cam.aspect;
     const kV = Math.sqrt(1 + tanV * tanV), kH = Math.sqrt(1 + tanH * tanH);
@@ -945,36 +1258,35 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
       const r = Math.hypot(CELL / 2, CELL / 2, (b.y1 - b.y0) / 2);
       const d = -v.z;
       const seen = d > -r && Math.abs(v.x) <= d * tanH + r * kH && Math.abs(v.y) <= d * tanV + r * kV;
-      next[c] = lodOverride === 'far' || !seen ? 0 : lodOverride === 'near' ? 3 : dist[c] < NEAR ? 3 : dist[c] < FROND_MID ? 2 : dist[c] < MID ? 1 : 0;
+      next[c] = lodOverride === 'far' || !seen ? 0 : lodOverride === 'near' ? 4 : dist[c] < NEAR ? 4 : dist[c] < MID ? 3 : dist[c] < LOW ? 2 : dist[c] < DISTANT ? 1 : 0;
     }
     byDistance.sort((a, b) => dist[a] - dist[b]);
-    // keep each nearer level within its meshes' capacity: what does not fit goes a level out
-    const used = sorted.map((s) => s.placed.map(() => 0));
-    for (const c of byDistance) {
-      for (let lv = next[c]; lv > 0; lv--) {
-        let fits = true;
-        sorted.forEach((s, i) => s.placed.forEach((p, j) => {
-          if (p.dynamic && p.level.states.includes(lv) && used[i][j] + s.len[c] > p.level.capacity) fits = false;
-        }));
-        if (fits) {
-          sorted.forEach((s, i) => s.placed.forEach((p, j) => {
-            if (p.dynamic && p.level.states.includes(lv)) used[i][j] += s.len[c];
-          }));
-          break;
-        }
-        next[c] = lv - 1;
-      }
-    }
     let changed = false;
+    const touched = [false, false, false, false, false];
     for (let c = 0; c < nCells; c++) {
-      if (next[c] !== state[c]) changed = true;
+      if (next[c] !== state[c]) {
+        changed = true;
+        touched[next[c]] = touched[state[c]] = true;
+      }
       state[c] = next[c];
       (cellState.array as number[])[c] = state[c];
     }
-    if (changed) refill();
+    if (changed) refill(touched);
   };
   assign();
   ctx.onFrame(assign);
+  // the procession's head along its route, from its clock (probe-procession.ts runs its own frame hook first)
+  const still = q.get('wave') === '0';
+  const follow = () => {
+    if (still) return void (procOn.value = 0);
+    const c = procession.clock();
+    const head = ROUTE.head + ROUTE.walk * c;
+    procHead.value = Math.min(head, ROUTE.end);
+    const stood = head - ROUTE.end;
+    procOn.value = 1 - Math.min(1, Math.max(0, (stood - 4) / 8));
+  };
+  follow();
+  ctx.onFrame(follow);
 
 
   const tris = (g: BufferGeometry) => (g.index ? g.index.count / 3 : 0);
@@ -982,15 +1294,20 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     palms,
     olives,
     hats,
+    hoods,
+    backpacks: packs,
+    bags,
     cells: nCells,
     triangles: Object.fromEntries(Object.values(kinds).map((k) => [k.name, k.levels.map((l) => tris(l.geometry))])),
     census: () => {
-      const n = [0, 0, 0, 0];
+      const n = [0, 0, 0, 0, 0];
       for (let c = 0; c < nCells; c++) n[state[c]]++;
       return {
-        far: n[0],
-        mid: n[1] + n[2],
-        near: n[3],
+        distant: n[0],
+        far: n[1],
+        low: n[2],
+        mid: n[3],
+        near: n[4],
         drawn: Object.fromEntries(sorted.map((s) => [s.kind.name, s.placed.map((p) => (p.dynamic ? p.mesh.count : s.n))])),
       };
     },

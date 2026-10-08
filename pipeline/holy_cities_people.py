@@ -1,42 +1,53 @@
-"""Palm Sunday's people for the Holy Cities island's crowd: MakeHuman bodies, posed, dressed and baked to three
-levels of detail in one binary the island loads (site/src/islands/holy-cities/people.ts reads it).
+"""Palm Sunday's people for the Holy Cities island's crowd: MakeHuman bodies, posed, dressed and baked to four
+levels of detail with three baked motions, in one binary the island loads (site/src/islands/holy-cities/people.ts).
 
     blender -b --python-exit-code 1 -P pipeline/holy_cities_people.py -- site/public/_islands/holy-cities/people.bin [sheet.png]
 
-(`sheet.png`, if given: every figure at its three levels, rendered with a sample of the crowd's colours, for looking.)
+(`sheet.png`, if given: every figure at its levels, at rest and raised, in a sample of the crowd's colours, for looking.)
+PEOPLE_ONLY=body:pose,... builds only those (for trying a change).
 
 Needs Blender and the MPFB extension, as pipeline/abisko_figures.py (whose header says how they are installed). The
 bodies are MakeHuman's base mesh and default rig through MPFB 2: MakeHuman's output is CC0 (the MakeHuman FAQ); MPFB
 is GPL and only runs here, nothing of its code ships. No MakeHuman clothing or hair asset is used: the clothes and the
 hair are shells made here from the posed body, as Abisko's script makes its parkas.
 
-WHAT IT MAKES. Four bodies (a man of about 35 and one of about 60 and heavier; a woman of about 30 with long hair and
-one of about 60, heavier, with a bob; adults only) in five poses (POSES): standing with the weight on one leg; standing
-holding a palm frond up in the right hand; standing holding an olive sprig at the chest in both hands; seated on a
-plastic chair, hands in the lap; seated leaning forward folding a palm (his frame rome-first-20250413-002). Each is:
+WHAT IT MAKES. Eight bodies, adults only (BODIES: men of about 22, 40, 60 and 72, women of about 22, 35, 55 and 70; slim
+to heavy, tall to short; long hair, hair to the shoulder, a bob, short curls; the men's short hair is the scalp's
+own shell, which the island colours dark, grey or as skin for a bald head) in six poses (POSES): standing at rest,
+weight on one leg, a branch held low in the right hand; standing holding an olive sprig at the chest in both hands;
+standing holding a palm frond up; standing with a phone held up to film (his frame -009, 11:51: many phones held up),
+a sprig in the other hand; seated on a plastic chair with a sprig in the lap; seated leaning forward folding a palm
+(his frame -002; two bodies only). Each is:
 1. posed with Abisko's two-bone IK (the pelvis placed, the spine aimed at the chest, the neck and the head at their
-   targets, legs and arms onto ankles and wrists with knees and elbows toward their poles, fingers closed round what
-   the hand holds);
+   targets, legs and arms onto ankles and wrists with knees and elbows toward their poles; a hand that holds closes
+   round it, one that holds nothing stays open);
 2. dressed: every vertex classed by the bone that moves it most and then by where it is (shoes; trousers; a hem over
    the upper thigh that the island colours as the coat's or the trousers'; the coat or jacket; a V at the throat that
    is a shirt, scarf or the coat zipped; hands and face bare; hair over the scalp and down the nape, with a mass of
-   long hair or a bob for the women; a band over the eyes the island colours dark for sunglasses or as skin) and
-   pushed out along its normal by the garment's thickness;
-3. fused into one skin by a voxel remesh (fingers become a fist, so a face or a hand has no detail to identify),
-   smoothed, and decimated to about 1,500 and 400 triangles; the far level (tens of triangles) is the first body's
-   in each pose, decimated again;
+   hair by the body; a band over the eyes the island colours dark for sunglasses or as skin; the phone) and pushed
+   out along its normal by the garment's thickness;
+3. fused into one skin by a voxel remesh (fingers become mitts, so a face or a hand has no detail to identify),
+   smoothed, and decimated to about 1,500 (near), 400 (mid) and 150 (low) triangles; the far level (tens of
+   triangles) is one body's in each pose, rings round its slices;
 4. each triangle given the garment it came from (`part`), its vertices split where the garment changes so colours
-   stay crisp, and each vertex an occlusion (the share of 32 rays round its normal that leave the figure and its chair).
+   stay crisp, and each vertex an occlusion (the share of 32 rays round its normal that leave the figure and its chair);
+5. given three motions as offsets per vertex (MORPHS), by skinning every level to the posed rig (each vertex takes the
+   bone weights of the body's nearest vertex) and posing the rig again: `raise`, the branch (or the phone, or an open
+   hand) lifted overhead, which the island plays as the procession passes and now and then by itself; `turn`, the head
+   turned 0.5 rad to the left (the island plays it either way, by a person's own slow rhythm); `shift`, the weight moved
+   to the other leg (seated: a lean to the side).
 The island colours each figure from the crowd's palette (people.ts); nothing here is a colour.
 
 THE FRAME. The island's: metres, y up, the figure facing +z with its right hand toward -x, its feet on y = 0.
 Seated figures sit on a chair whose seat is 0.455 m high and centred on the origin (the chair is the island's).
 
-THE FILE. 'HCP1', a uint32 byte length of a JSON header, the header (padded to 4 bytes), then the arrays it points at
-(byte offsets from the start of the data): per figure and level, float32 positions (xyz), normals (xyz), part and
-occlusion (two floats a vertex), and uint16 triangle indices. The header also gives each figure's anchors: the hand
-that holds (its point and the direction a frond or sprig leaves it) and the crown with the head's up and forward (for
-a hat).
+THE FILE. 'HCP2', a uint32 byte length of a JSON header, the header (padded to 4 bytes), then the arrays it points at
+(byte offsets from the start of the data), per figure and level: positions as int16 (xyz, metres times QPOS),
+normals as int8 (xyz times 127), part and occlusion as uint8 (occlusion times 255), the three motions' offsets as
+int16 (raise xyz, turn xyz, shift xyz, metres times QPOS), and uint16 triangle indices. The header also gives each
+figure's anchors (the figure's frame): the hand that holds and the way a branch leaves it, at rest and raised; the
+crown with the head's up and forward (a hat or a hood); the back between the shoulder blades with the torso's up and
+forward (a backpack); the left hip (a bag); and each anchor's offsets under the three motions.
 """
 import json
 import math
@@ -68,54 +79,91 @@ def T(v):
     return (v.x, v.z, -v.y)
 
 
-PARTS = dict(skin=0, hair=1, top=2, legs=3, shoes=4, shirt=5, hem=6, eyes=7)
+PARTS = dict(skin=0, hair=1, top=2, legs=3, shoes=4, shirt=5, hem=6, eyes=7, phone=8)
 # how far each garment stands off the skin (m)
-THICK = dict(top=0.03, shirt=0.024, hem=0.024, legs=0.013, shoes=0.014, hair=0.008, skin=0.0, eyes=0.002)
-TARGETS = dict(near=1500, mid=400, far=56)
+THICK = dict(top=0.03, shirt=0.024, hem=0.024, legs=0.013, shoes=0.014, hair=0.008, skin=0.0, eyes=0.002, phone=0.0)
+TARGETS = dict(near=1500, mid=400, low=150, far=56)
 VOXEL = 0.008
+MORPHS = ("raise", "turn", "shift")
+QPOS = 8192.0
+# the body whose far level stands for every body in a pose
+FAR_BODY = "m40"
 
+# MakeHuman's age macro: 0.1875 is 11 years, 0.5 is 25, 1 is 90 (linear between). Hair: None is the scalp's own shell.
 BODIES = {
-    "man": dict(macro=dict(gender=1.0, age=0.58, muscle=0.5, weight=0.52, height=0.55, proportions=0.5), hair=None, stoop=0.0),
-    "man2": dict(macro=dict(gender=1.0, age=0.78, muscle=0.42, weight=0.8, height=0.42, proportions=0.5), hair=None, stoop=0.035),
-    "woman": dict(macro=dict(gender=0.0, age=0.55, muscle=0.45, weight=0.45, height=0.5, proportions=0.5, cupsize=0.5), hair="long", stoop=0.0),
-    "woman2": dict(macro=dict(gender=0.0, age=0.8, muscle=0.4, weight=0.76, height=0.38, proportions=0.5, cupsize=0.6), hair="bob", stoop=0.03),
+    "m22": dict(macro=dict(gender=1.0, age=0.44, muscle=0.55, weight=0.42, height=0.62, proportions=0.55), hair=None, stoop=0.0),
+    "m40": dict(macro=dict(gender=1.0, age=0.615, muscle=0.5, weight=0.56, height=0.52, proportions=0.5), hair=None, stoop=0.0),
+    "m60": dict(macro=dict(gender=1.0, age=0.77, muscle=0.42, weight=0.82, height=0.42, proportions=0.5), hair=None, stoop=0.035),
+    "m72": dict(macro=dict(gender=1.0, age=0.86, muscle=0.38, weight=0.62, height=0.36, proportions=0.45), hair=None, stoop=0.05),
+    "w22": dict(macro=dict(gender=0.0, age=0.44, muscle=0.45, weight=0.38, height=0.55, proportions=0.55, cupsize=0.45), hair="long", stoop=0.0),
+    "w35": dict(macro=dict(gender=0.0, age=0.577, muscle=0.45, weight=0.55, height=0.46, proportions=0.5, cupsize=0.55), hair="shoulder", stoop=0.0),
+    "w55": dict(macro=dict(gender=0.0, age=0.73, muscle=0.4, weight=0.74, height=0.4, proportions=0.5, cupsize=0.6), hair="bob", stoop=0.025),
+    "w70": dict(macro=dict(gender=0.0, age=0.846, muscle=0.36, weight=0.66, height=0.32, proportions=0.45, cupsize=0.6), hair="curls", stoop=0.045),
+}
+# hair masses: centre (back along the head's forward, up along its up) and radii (side, up, forward)
+HAIR = {
+    "long": ((-0.088, -0.1), (0.083, 0.155, 0.052)),
+    "shoulder": ((-0.075, -0.045), (0.086, 0.118, 0.066)),
+    "bob": ((-0.062, 0.0), (0.088, 0.1, 0.078)),
+    "curls": ((-0.05, 0.035), (0.084, 0.082, 0.086)),
 }
 
 # Poses, in the island's frame. pelvis(R) is the hip joints' midpoint (R: the rest body's hipY, ankleY); lean is the
 # chest's offset (x, z) over a torso of its rest length; pitch the head's (radians, up +); ankles and wrists are
-# points (callables of R for the standing heights) or ('sh', offset) from the posed shoulder; poles are directions.
+# points (callables of R for the standing heights) or ('sh', offset) from the posed shoulder or ('abs', point; a
+# negative y is below the neck); poles are directions. `raise` overrides keys for the raised pose; `holds` the hand
+# that holds a branch and the way it leaves the hand (raised: `holds_up`); `phone`, the hand with a phone.
 SEAT_HIP = 0.455 + 0.098
+UP_R = ("sh", (-0.06, 0.43, 0.14))
 POSES = {
     "rest": dict(
         pelvis=lambda R: (0.035, R["hipY"] - 0.014, 0.0), lean=(-0.03, 0.0), pitch=-0.12,
         ankle=dict(L=lambda R: (0.085, R["ankleY"], 0.0), R=lambda R: (-0.16, R["ankleY"] + 0.012, 0.11)),
         knee_pole=dict(L=(0.1, 0, 1), R=(-0.3, 0, 1)),
-        wrist=dict(L=("sh", (0.07, -0.47, 0.03)), R=("sh", (-0.06, -0.45, 0.07))),
-        elbow_pole=dict(L=(0.6, 0, -1), R=(-0.6, 0, -1)), curl=dict(L=25, R=30), holds=None,
+        wrist=dict(L=("sh", (0.07, -0.47, 0.03)), R=("sh", (-0.1, -0.41, 0.13))),
+        elbow_pole=dict(L=(0.6, 0, -1), R=(-1, 0, -0.6)), curl=dict(L=10, R=55), holds=dict(hand="R", dir=(-0.05, 0.6, 0.8)),
+        **{"raise": dict(wrist=dict(L=("sh", (0.07, -0.47, 0.03)), R=UP_R), elbow_pole=dict(L=(0.6, 0, -1), R=(-1, 0.2, -0.3)), pitch=0.12)},
+        holds_up=(0.0, 1.0, -0.12),
+    ),
+    "olive": dict(
+        pelvis=lambda R: (0.0, R["hipY"] - 0.006, 0.0), lean=(0.0, 0.015), pitch=-0.3,
+        ankle=dict(L=lambda R: (0.1, R["ankleY"], 0.0), R=lambda R: (-0.1, R["ankleY"], 0.01)),
+        knee_pole=dict(L=(0.1, 0, 1), R=(-0.1, 0, 1)),
+        wrist=dict(L=("sh", (0.08, -0.46, 0.05)), R=("abs", (-0.13, -0.24, 0.31))),
+        elbow_pole=dict(L=(0.6, 0, -1), R=(-1, -0.7, -0.4)), curl=dict(L=12, R=60),
+        holds=dict(hand="R", dir=(0.0, 1.0, 0.3)),
+        **{"raise": dict(wrist=dict(L=("sh", (0.07, -0.45, 0.06)), R=UP_R), elbow_pole=dict(L=(0.6, 0, -1), R=(-1, 0.2, -0.3)), pitch=0.15, curl=dict(L=12, R=60))},
+        holds_up=(0.0, 1.0, -0.12),
     ),
     "palm": dict(
         pelvis=lambda R: (0.0, R["hipY"] - 0.006, 0.0), lean=(0.0, 0.0), pitch=0.04,
         ankle=dict(L=lambda R: (0.11, R["ankleY"], 0.02), R=lambda R: (-0.11, R["ankleY"], -0.03)),
         knee_pole=dict(L=(0.1, 0, 1), R=(-0.1, 0, 1)),
         wrist=dict(L=("sh", (-0.02, -0.36, 0.2)), R=("sh", (-0.07, 0.1, 0.3))),
-        elbow_pole=dict(L=(0.7, -0.5, -0.5), R=(-0.6, -1.0, -0.1)), curl=dict(L=45, R=70),
+        elbow_pole=dict(L=(0.7, -0.5, -0.5), R=(-0.6, -1.0, -0.1)), curl=dict(L=12, R=70),
         holds=dict(hand="R", dir=(-0.1, 1.0, 0.14)),
+        **{"raise": dict(wrist=dict(L=("sh", (0.05, -0.42, 0.1)), R=UP_R), elbow_pole=dict(L=(0.6, 0, -1), R=(-1, 0.2, -0.3)), pitch=0.15)},
+        holds_up=(-0.05, 1.0, -0.05),
     ),
-    "olive": dict(
-        pelvis=lambda R: (0.0, R["hipY"] - 0.006, 0.0), lean=(0.0, 0.015), pitch=-0.3,
-        ankle=dict(L=lambda R: (0.1, R["ankleY"], 0.0), R=lambda R: (-0.1, R["ankleY"], 0.01)),
+    "phone": dict(
+        pelvis=lambda R: (-0.02, R["hipY"] - 0.008, 0.0), lean=(0.01, -0.01), pitch=0.12,
+        ankle=dict(L=lambda R: (0.12, R["ankleY"], 0.04), R=lambda R: (-0.1, R["ankleY"], -0.02)),
         knee_pole=dict(L=(0.1, 0, 1), R=(-0.1, 0, 1)),
-        wrist=dict(L=("abs", (0.035, -0.26, 0.2)), R=("abs", (-0.035, -0.26, 0.2))),
-        elbow_pole=dict(L=(1, -0.7, -0.4), R=(-1, -0.7, -0.4)), curl=dict(L=60, R=60),
-        holds=dict(hand="both", dir=(0.0, 1.0, 0.3)),
+        wrist=dict(L=("sh", (0.06, -0.44, 0.1)), R=("sh", (0.06, 0.2, 0.36))),
+        elbow_pole=dict(L=(0.6, 0, -1), R=(-1, -0.6, -0.2)), curl=dict(L=55, R=45),
+        holds=dict(hand="L", dir=(0.05, 0.45, 0.9)), phone="R",
+        **{"raise": dict(wrist=dict(L=("sh", (0.06, -0.44, 0.1)), R=("sh", (0.02, 0.4, 0.26))), pitch=0.3)},
+        holds_up=(0.05, 0.45, 0.9),
     ),
     "seated": dict(
         pelvis=lambda R: (0.0, SEAT_HIP, -0.05), lean=(0.0, -0.035), pitch=-0.05, seated=True,
         ankle=dict(L=lambda R: (0.13, R["ankleY"], 0.43), R=lambda R: (-0.12, R["ankleY"], 0.4)),
         knee_pole=dict(L=(0.1, 0.6, 1), R=(-0.1, 0.6, 1)),
-        wrist=dict(L=("abs", (0.1, 0.63, 0.2)), R=("abs", (-0.1, 0.64, 0.22))),
-        elbow_pole=dict(L=(1, -0.2, -0.6), R=(-1, -0.2, -0.6)), curl=dict(L=40, R=60),
+        wrist=dict(L=("abs", (0.1, 0.63, 0.2)), R=("abs", (-0.13, 0.75, 0.27))),
+        elbow_pole=dict(L=(1, -0.2, -0.6), R=(-1, -0.2, -0.6)), curl=dict(L=15, R=60),
         holds=dict(hand="R", dir=(-0.12, 1.0, -0.22)),
+        **{"raise": dict(wrist=dict(L=("abs", (0.1, 0.63, 0.2)), R=UP_R), elbow_pole=dict(L=(1, -0.2, -0.6), R=(-1, 0.2, -0.3)), pitch=0.15, lean=(0.0, 0.02))},
+        holds_up=(0.0, 1.0, -0.12),
     ),
     "fold": dict(
         pelvis=lambda R: (0.0, SEAT_HIP, -0.03), lean=(0.0, 0.2), pitch=-0.65, seated=True,
@@ -124,8 +172,29 @@ POSES = {
         wrist=dict(L=("abs", (0.07, 0.69, 0.37)), R=("abs", (-0.1, 0.72, 0.35))),
         elbow_pole=dict(L=(1, -0.3, -0.3), R=(-1, -0.3, -0.3)), curl=dict(L=55, R=55),
         holds=dict(hand="R", dir=(0.55, -0.3, 0.78)),
+        **{"raise": dict()},
+        holds_up=(0.0, 1.0, -0.12),
     ),
 }
+# who is built in which pose (folding a palm is rare: two bodies)
+ONLY_BODIES = {"fold": ("m60", "w55")}
+
+
+def variant(P, kind):
+    """the pose for a motion: raised, the head turned, or the weight shifted"""
+    V = dict(P)
+    if kind == "raise":
+        V.update(P["raise"])
+    elif kind == "turn":
+        V["yaw"] = 0.5
+    elif kind == "shift":
+        if P.get("seated"):
+            V["lean"] = (P["lean"][0] + 0.06, P["lean"][1])
+        else:
+            pel = P["pelvis"]
+            V["pelvis"] = lambda R, pel=pel: tuple(a + b for a, b in zip(pel(R), (-0.05, -0.006, 0.0)))
+            V["lean"] = (P["lean"][0] + 0.03, P["lean"][1])
+    return V
 
 
 def update():
@@ -152,6 +221,27 @@ def aim(rig, name, target):
     M.translation = pb.matrix.translation
     pb.matrix = M
     update()
+
+
+def turn(rig, name, axis, angle):
+    """turn a posed bone (world) about an axis through its head"""
+    pb = rig.pose.bones[name]
+    mw = rig.matrix_world
+    pivot = mw @ pb.head
+    Rw = Matrix.Translation(pivot) @ Matrix.Rotation(angle, 4, axis.normalized()) @ Matrix.Translation(-pivot)
+    pb.matrix = mw.inverted() @ Rw @ mw @ pb.matrix
+    update()
+
+
+def reset(rig, loc):
+    for pb in rig.pose.bones:
+        pb.matrix_basis = Matrix.Identity(4)
+    rig.location = loc
+    update()
+
+
+def bone_mats(rig):
+    return {pb.name: rig.matrix_world @ pb.matrix for pb in rig.pose.bones}
 
 
 def two_bone(a, t, l1, l2, pole):
@@ -183,6 +273,8 @@ def pose(rig, P, stoop):
         aim(rig, b, head_t)
     p = P["pitch"]
     aim(rig, "head", wh(rig, "head") + B(0, math.cos(p), -math.sin(p)))
+    if P.get("yaw"):
+        turn(rig, "head", B(0, 1, 0), P["yaw"])
     rest = rig.data.bones
     seg = lambda a, b: (rest[b].head_local - rest[a].head_local).length * rig.scale[0]
     for side in ("L", "R"):
@@ -245,21 +337,28 @@ def posed_mesh(body, rig):
         kd.insert(v.co, v.index)
     kd.balance()
     bones = set(b.name for b in rig.data.bones)
-    reg_full = []
+    reg_full, wts_full = [], []
     for v in body.data.vertices:
         best, w = None, 0.0
+        ws = []
         for g in v.groups:
             n = names.get(g.group, "")
-            if n in bones and g.weight > w:
-                best, w = n, g.weight
+            if n in bones and g.weight > 0:
+                ws.append((n, g.weight))
+                if g.weight > w:
+                    best, w = n, g.weight
+        tot = sum(x for _, x in ws) or 1.0
+        wts_full.append([(n, x / tot) for n, x in ws] or [("head", 1.0)])
         reg_full.append(region_of_bone(best) if best else "head")
     body.evaluated_get(dg).to_mesh_clear()
     for m, sv in mods:
         m.show_viewport = sv
     update()
-    reg = [reg_full[kd.find(v.co)[1]] for v in me.vertices]
+    near = [kd.find(v.co)[1] for v in me.vertices]
+    reg = [reg_full[i] for i in near]
+    wts = [wts_full[i] for i in near]
     me.transform(body.matrix_world)
-    return me, reg
+    return me, reg, wts
 
 
 def link(name, me):
@@ -293,7 +392,20 @@ def build(bname, pname):
     macro["race"] = {"asian": 0.2, "caucasian": 0.7, "african": 0.1}
     body = HumanService.create_human(mask_helpers=True, detailed_helpers=True, extra_vertex_groups=True, feet_on_ground=True, scale=0.1, macro_detail_dict=macro)
     rig = HumanService.add_builtin_rig(body, "default")
-    pose(rig, P, body_d["stoop"])
+    loc0 = rig.location.copy()
+    stoop = body_d["stoop"]
+    # the motions' bones first (the rig is posed again for each), then the pose itself, last, for the mesh
+    mats = {}
+    for kind in MORPHS:
+        reset(rig, loc0)
+        pose(rig, variant(P, kind), stoop)
+        mats[kind] = bone_mats(rig)
+        if kind == "raise" and P.get("holds"):
+            hand_up = hand_point(rig, P["holds"]["hand"] if P["holds"]["hand"] != "both" else "R")
+    reset(rig, loc0)
+    pose(rig, P, stoop)
+    base = bone_mats(rig)
+    D = {k: {b: m @ base[b].inverted() for b, m in mats[k].items()} for k in MORPHS}
     # the head's frame: up along the head bone, forward toward the eyes
     hb, ht = wh(rig, "head"), wt(rig, "head")
     up = (ht - hb).normalized()
@@ -306,17 +418,31 @@ def build(bname, pname):
     tfwd = B(0, 0, 1)
     tfwd = (tfwd - tup * tfwd.dot(tup)).normalized()
     tside = tup.cross(tfwd)
-    def hand(sd):
-        w, e = wh(rig, f"wrist.{sd}"), wh(rig, f"lowerarm02.{sd}")
-        return w + (w - e).normalized() * 0.075
     anchors = {}
+    hand_base = None
     if P["holds"]:
-        hp = (hand("L") + hand("R")) / 2 if P["holds"]["hand"] == "both" else hand(P["holds"]["hand"])
-        anchors["hand"] = [round(c, 4) for c in T(hp)]
+        h = P["holds"]["hand"]
+        hand_base = (hand_point(rig, "L") + hand_point(rig, "R")) / 2 if h == "both" else hand_point(rig, h)
         anchors["dir"] = [round(c, 4) for c in T(B(*P["holds"]["dir"]).normalized())]
+        anchors["dirUp"] = [round(c, 4) for c in T(B(*P["holds_up"]).normalized())]
     rig_pts = dict(shoulder=max(wh(rig, "upperarm01.L").z, wh(rig, "upperarm01.R").z), hip=(wh(rig, "upperleg01.L").z + wh(rig, "upperleg01.R").z) / 2,
                    seated=P.get("seated", False))
-    me, reg = posed_mesh(body, rig)
+    me, reg, wts = posed_mesh(body, rig)
+    kd_body = KDTree(len(me.vertices))
+    for v in me.vertices:
+        kd_body.insert(v.co, v.index)
+    kd_body.balance()
+
+    def skin(pt):
+        """where a point (Blender world) goes under each motion: the bone weights of the body's nearest vertex"""
+        w = wts[kd_body.find(pt)[1]]
+        out = []
+        for k in MORPHS:
+            q = Vector((0.0, 0.0, 0.0))
+            for bn, x in w:
+                q += (D[k][bn] @ pt) * x
+            out.append(q - pt)
+        return out
 
     # ---- dress ----
     bm = bmesh.new()
@@ -358,15 +484,21 @@ def build(bname, pname):
     bm.free()
     body_o = link(bname + "_dressed", me)
     for o in list(bpy.data.objects):
-        if o is not body_o:
+        if o is not body_o and o.type == "MESH":
             bpy.data.objects.remove(o)
     parts = [(body_o, face_reg)]
     hair = body_d["hair"]
-    if hair == "long":
-        o, r = ellipsoid("hair", eyes - fwd * 0.088 - up * 0.1, (side, up, fwd), (0.083, 0.155, 0.052), "hair")
+    if hair:
+        (cf, cu), radii = HAIR[hair]
+        o, r = ellipsoid("hair", eyes + fwd * cf + up * cu, (side, up, fwd), radii, "hair")
         parts.append((o, [r] * len(o.data.polygons)))
-    elif hair == "bob":
-        o, r = ellipsoid("hair", eyes - fwd * 0.062 + up * 0.0, (side, up, fwd), (0.088, 0.1, 0.078), "hair")
+    if P.get("phone"):
+        # a phone in the hand, its screen to the face: 75 x 155 x 9 mm
+        hp = hand_point(rig, P["phone"])
+        to_face = (eyes - hp).normalized()
+        ax = to_face.cross(Vector((0, 0, 1))).normalized()
+        ay = ax.cross(to_face).normalized()
+        o, r = slab("phone", hp + to_face * 0.01, (ax, ay, to_face), (0.0375, 0.0775, 0.0045), "phone")
         parts.append((o, [r] * len(o.data.polygons)))
     srcs = []
     for o, freg in parts:
@@ -394,9 +526,27 @@ def build(bname, pname):
 
     hit = fine.ray_cast(eyes - fwd * 0.03 + up * 0.5, -up, 1.0)
     crown = hit[0] if hit[0] is not None else eyes + up * 0.12
-    anchors["crown"] = [round(c, 4) for c in T(crown)]
+    # the back between the shoulder blades and the left hip, where the figure's surface is
+    sh_mid = (wh(rig, "upperarm01.L") + wh(rig, "upperarm01.R")) / 2
+    back_c = sh_mid - tup * 0.17
+    hit = fine.ray_cast(back_c - tfwd * 0.6, tfwd, 0.8)
+    back = hit[0] if hit[0] is not None else back_c - tfwd * 0.14
+    hip_c = (wh(rig, "upperleg01.L") + wh(rig, "upperleg01.R")) / 2 + tup * 0.06
+    # a bag hangs at the left hip, a little behind it (clear of an arm hanging at the side)
+    hip = hip_c + tside * 0.215 - tfwd * 0.07
+    pts = dict(crown=crown, back=back, hip=hip)
+    if hand_base is not None:
+        pts["hand"] = hand_base
+    for k, pt in pts.items():
+        anchors[k] = [round(c, 4) for c in T(pt)]
+        anchors[k + "Moves"] = [round(c, 4) for d in skin(pt) for c in T(d)]
+    if hand_base is not None:
+        # the raised hand is the variant's own hand, not the skinned point (the IK put it there)
+        anchors["handMoves"][0:3] = [round(c, 4) for c in T(hand_up - hand_base)]
     anchors["up"] = [round(c, 4) for c in T(up)]
     anchors["fwd"] = [round(c, 4) for c in T(fwd)]
+    anchors["tup"] = [round(c, 4) for c in T(tup)]
+    anchors["tfwd"] = [round(c, 4) for c in T(tfwd)]
 
     seated = P.get("seated", False)
     occluders = [fine]
@@ -412,34 +562,61 @@ def build(bname, pname):
 
     levels = {}
     for lv, target in TARGETS.items():
-        if lv == "far" and bname != "man":
+        if lv == "far" and bname != ONLY_BODIES.get(pname, (FAR_BODY,))[0]:
             continue
-        cp = fig.copy()
-        cp.data = fig.data.copy()
-        bpy.context.collection.objects.link(cp)
-        bpy.context.view_layer.objects.active = cp
         if lv == "far":
             levels[lv] = bake_far(fig, rig_pts, srcs)
+        else:
+            cp = fig.copy()
+            cp.data = fig.data.copy()
+            bpy.context.collection.objects.link(cp)
+            bpy.context.view_layer.objects.active = cp
+            dm = cp.modifiers.new("dec", "DECIMATE")
+            dm.ratio = min(1.0, target / max(1, sum(len(p.vertices) - 2 for p in cp.data.polygons)))
+            bpy.ops.object.modifier_apply(modifier="dec")
+            levels[lv] = bake(cp, srcs, occluders)
             bpy.data.objects.remove(cp)
-            continue
-        dm = cp.modifiers.new("dec", "DECIMATE")
-        dm.ratio = min(1.0, target / max(1, sum(len(p.vertices) - 2 for p in cp.data.polygons)))
-        bpy.ops.object.modifier_apply(modifier="dec")
-        levels[lv] = bake(cp, srcs, occluders if lv != "far" else [])
-        bpy.data.objects.remove(cp)
+        # the motions, per vertex
+        pos = levels[lv][0]
+        mv = []
+        for i in range(0, len(pos), 3):
+            for d in skin(B(pos[i], pos[i + 1], pos[i + 2])):
+                mv.extend(T(d))
+        levels[lv] = levels[lv] + (mv,)
     top = max(v.co.z for v in fig.data.vertices)
-    print(f"FIGURE {bname}/{pname}: {', '.join(f'{k} {len(v[4]) // 3} tris' for k, v in levels.items())}, top {top:.3f}")
+    print(f"FIGURE {bname}/{pname}: {', '.join(f'{k} {len(v[4]) // 3} tris' for k, v in levels.items())}, top {top:.3f}", flush=True)
     return levels, anchors, top
 
 
+def hand_point(rig, sd):
+    w, e = wh(rig, f"wrist.{sd}"), wh(rig, f"lowerarm02.{sd}")
+    return w + (w - e).normalized() * 0.075
+
+
+def slab(name, centre, axes, half, region):
+    """a thin box (the phone) along three axes"""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=2.0)
+    M = Matrix.Identity(4)
+    for k in range(3):
+        for j in range(3):
+            M[j][k] = axes[k][j] * half[k]
+    M.translation = centre
+    bm.transform(M)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    return link(name, me), region
+
+
 def bake_far(fig, R, srcs):
-    """the far level: rings of five round the body's slices and a head of two cones, tens of triangles"""
+    """the far level: five rings of five round the body's slices and a head of two cones, about 60 triangles"""
     co = [v.co for v in fig.data.vertices]
     sh, hip = R["shoulder"], R["hip"]
     if R["seated"]:
-        hs = [0.02, 0.13, 0.34, 0.47, 0.6, hip + 0.16, sh - 0.17, sh + 0.02]
+        hs = [0.02, 0.47, hip + 0.16, sh - 0.17, sh + 0.02]
     else:
-        hs = [0.02, 0.12, 0.46, hip - 0.06, hip + 0.13, sh - 0.2, sh + 0.02]
+        hs = [0.02, 0.46, hip + 0.02, sh - 0.18, sh + 0.02]
     bm = bmesh.new()
     rings = []
     for h in hs:
@@ -554,35 +731,44 @@ def main():
         offset += len(b)
         return at
 
+    q16 = lambda a: [max(-32767, min(32767, round(x * QPOS))) for x in a]
+    q8 = lambda a: [max(-127, min(127, round(x * 127))) for x in a]
+
+    def record(pos, nor, part, ao, idx, mv):
+        return dict(vertices=len(part), triangles=len(idx) // 3, position=put(q16(pos), "h"), normal=put(q8(nor), "b"),
+                    part=put([int(p) for p in part], "B"), ao=put([max(0, min(255, round(a * 255))) for a in ao], "B"),
+                    morph=put(q16(mv), "h"), index=put(idx, "H"))
+
     far = {}
     only = [tuple(x.split(":")) for x in os.environ.get("PEOPLE_ONLY", "").split(",") if x]
     for pname in POSES:
-        for bname in BODIES:
+        for bname in ONLY_BODIES.get(pname, BODIES):
             if only and (bname, pname) not in only:
                 continue
             levels, anchors, top = build(bname, pname)
             entry = dict(name=f"{bname}-{pname}", body=bname, pose=pname, top=round(top, 4), anchors=anchors, levels={})
-            for lv, (pos, nor, part, ao, idx) in levels.items():
-                attr = []
-                for p, a in zip(part, ao):
-                    attr.extend((float(p), round(a, 3)))
-                rec = dict(vertices=len(part), triangles=len(idx) // 3, position=put(pos, "f"), normal=put(nor, "f"), attr=put(attr, "f"), index=put(idx, "H"))
+            for lv, data in levels.items():
+                rec = record(*data)
                 if lv == "far":
                     far[pname] = rec
                 else:
                     entry["levels"][lv] = rec
             figures.append(entry)
     header = dict(
-        version=1,
+        version=2,
         source="pipeline/holy_cities_people.py: MakeHuman (CC0) through MPFB 2; clothes and hair made in the script",
         parts=PARTS,
+        morphs=list(MORPHS),
+        qpos=QPOS,
+        bodies=list(BODIES),
+        poses=list(POSES),
         figures=figures,
         far=far,
     )
     hb = json.dumps(header, separators=(",", ":")).encode()
     hb += b" " * ((4 - len(hb) % 4) % 4)
     with open(OUT, "wb") as fh:
-        fh.write(b"HCP1")
+        fh.write(b"HCP2")
         fh.write(struct.pack("<I", len(hb)))
         fh.write(hb)
         for b in blobs:
@@ -593,54 +779,58 @@ def main():
 
 
 def sheet(header, data, path):
-    """every figure at its three levels in a sample of the crowd's colours (Workbench, vertex colours)"""
+    """every figure: near at rest and raised, mid, low (and the far level of its pose) in a sample of the crowd's
+    colours (Workbench, vertex colours)"""
     import array
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
-    pal = {0: (0.62, 0.42, 0.33), 1: (0.05, 0.04, 0.035), 2: (0.03, 0.035, 0.06), 3: (0.09, 0.11, 0.2), 4: (0.02, 0.02, 0.02),
-           5: (0.75, 0.75, 0.72), 6: (0.03, 0.035, 0.06), 7: (0.01, 0.01, 0.01)}
+    pal = {0: (0.62, 0.42, 0.33), 1: (0.05, 0.04, 0.035), 2: (0.55, 0.62, 0.78), 3: (0.09, 0.11, 0.2), 4: (0.02, 0.02, 0.02),
+           5: (0.85, 0.85, 0.82), 6: (0.55, 0.62, 0.78), 7: (0.01, 0.01, 0.01), 8: (0.3, 0.3, 0.32)}
 
-    def floats(at, n):
-        a = array.array("f")
-        a.frombytes(data[at:at + 4 * n])
+    def arr(fmt, at, n):
+        a = array.array(fmt)
+        a.frombytes(data[at:at + a.itemsize * n])
         return a
 
-    def shorts(at, n):
-        a = array.array("H")
-        a.frombytes(data[at:at + 2 * n])
-        return a
-
-    def make(rec, x, z):
-        P = floats(rec["position"], rec["vertices"] * 3)
-        A = floats(rec["attr"], rec["vertices"] * 2)
-        I = shorts(rec["index"], rec["triangles"] * 3)
+    def make(rec, x, z, raised=0.0):
+        n = rec["vertices"]
+        P = arr("h", rec["position"], n * 3)
+        Mv = arr("h", rec["morph"], n * 9)
+        Pt = arr("B", rec["part"], n)
+        A = arr("B", rec["ao"], n)
+        I = arr("H", rec["index"], rec["triangles"] * 3)
+        q = header["qpos"]
+        pts = [B((P[3 * i] + raised * Mv[9 * i]) / q, (P[3 * i + 1] + raised * Mv[9 * i + 1]) / q, (P[3 * i + 2] + raised * Mv[9 * i + 2]) / q) + Vector((x, 0, z)) for i in range(n)]
         me = bpy.data.meshes.new("m")
-        me.from_pydata([B(P[3 * i], P[3 * i + 1], P[3 * i + 2]) + Vector((x, 0, z)) for i in range(rec["vertices"])], [], [tuple(I[3 * t:3 * t + 3]) for t in range(rec["triangles"])])
+        me.from_pydata(pts, [], [tuple(I[3 * t:3 * t + 3]) for t in range(rec["triangles"])])
         ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-        for i in range(rec["vertices"]):
-            c, a = pal[int(A[2 * i])], A[2 * i + 1]
+        for i in range(n):
+            c, a = pal[Pt[i]], A[i] / 255
             ca.data[i].color = (c[0] * (0.4 + 0.6 * a), c[1] * (0.4 + 0.6 * a), c[2] * (0.4 + 0.6 * a), 1)
         for p in me.polygons:
             p.use_smooth = True
         link("f", me)
 
-    n = len(header["figures"])
-    for i, f in enumerate(header["figures"]):
-        for j, lv in enumerate(("near", "mid")):
-            make(f["levels"][lv], i * 0.8, j * 2.1)
-        if f["body"] == "man" and f["pose"] in header["far"]:
-            make(header["far"][f["pose"]], i * 0.8, 4.2)
+    figs = header["figures"]
+    n = len(figs)
+    for i, f in enumerate(figs):
+        make(f["levels"]["near"], i * 0.8, 0.0)
+        make(f["levels"]["near"], i * 0.8, 2.4, 1.0)
+        make(f["levels"]["mid"], i * 0.8, 4.8)
+        make(f["levels"]["low"], i * 0.8, 7.2)
+        if f["pose"] in header["far"] and (i == 0 or figs[i - 1]["pose"] != f["pose"]):
+            make(header["far"][f["pose"]], i * 0.8, 9.6)
     scn = bpy.context.scene
     scn.render.engine = "BLENDER_WORKBENCH"
     scn.display.shading.light = "STUDIO"
     scn.display.shading.color_type = "VERTEX"
     w = n * 0.8 + 0.4
-    scn.render.resolution_x, scn.render.resolution_y = int(w * 250), int(6.6 * 250)
+    scn.render.resolution_x, scn.render.resolution_y = int(w * 120), int(12 * 120)
     cam = bpy.data.cameras.new("c")
     cam.type = "ORTHO"
-    cam.ortho_scale = max(w, 6.6)
+    cam.ortho_scale = max(w, 12)
     co = link("cam", cam)
-    co.location = (w / 2 - 0.4, -20.0, 3.2)
+    co.location = (w / 2 - 0.4, -20.0, 5.8)
     co.rotation_euler = (math.radians(90), 0, 0)
     scn.camera = co
     scn.render.filepath = path
