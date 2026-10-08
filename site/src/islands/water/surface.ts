@@ -135,6 +135,7 @@ import {
 import type { IslandContext, TslNode, WaterLook } from '../types';
 import { FOAM_MAX, LACE, laceTexture, type Foam } from './foam';
 import type { Ripples } from './ripples';
+import type { Mirror } from './mirror';
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
 
@@ -384,7 +385,7 @@ function sheetIndex(mx: number, my: number, step: Uint8Array): Uint32Array {
   return idx.slice(0, o);
 }
 
-export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null, windsea: WindSea | null = null): WaterSurface {
+export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null, windsea: WindSea | null = null, reflection: Mirror['colour'] | null = null): WaterSurface {
   const { nx, ny, dx } = solver;
   const W = ctx.slab.width;
   const D = ctx.slab.depth;
@@ -1057,7 +1058,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const R: TslNode = reflect(V.negate(), N).toVar();
       // a facet that mirrors downward shows other water, which shows the sky lower down: fold it up
       const Rup: TslNode = normalize(vec3(R.x, R.y.abs().add(sqrt(a2).mul(0.5)), R.z));
-      const mirror: TslNode = skyIn(Rup).mul(Fr);
+      // MIRROR (mirror.ts, `water.mirror`): the scene's reflection over the sky's, through the same slopes
+      const mirror: TslNode = (reflection ? reflection(skyIn(Rup), Rup, a2) : skyIn(Rup)).mul(Fr);
 
       // ---- the sun's glint
       const lit: TslNode = sunLit ?? F(1);
