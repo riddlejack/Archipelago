@@ -1,6 +1,6 @@
 {
  "$comment": "Written by pipeline/wyoming_island_poses.py; do not edit by hand.",
- "what": "Where each of five Wyoming photographs was taken and where its camera pointed, solved from the photograph's far skyline against the USGS 3DEP 1/3 arc-second elevation model. The D7500 recorded no positions: every position here but the gate's is an inference with a stated region, not a record.",
+ "what": "Where each of 14 Wyoming photographs was taken and where its camera pointed, solved from the photograph's far skyline against the USGS 3DEP 1/3 arc-second elevation model. The D7500 recorded no positions: every position here but the gate's is an inference with a stated region, not a record.",
  "conventions": {
   "heading_deg": "of the optical axis, degrees clockwise from true north",
   "pitch_deg": "of the optical axis, positive above the horizon",
@@ -3319,6 +3319,5180 @@
     "eye_up_m": -27.41,
     "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; at these distances it differs from the frame azimuth by under 0.02 degrees."
    }
+  },
+  {
+   "slug": "flat",
+   "title": "Two riders on the flat, the range ahead",
+   "id": "wyoming-20250811-010",
+   "image": {
+    "file": "/photos/wyoming-20250811-010/2200.webp",
+    "width": 2200,
+    "height": 1467
+   },
+   "lat": 43.783072,
+   "lon": -110.523564,
+   "ground_m": 2105.9,
+   "eye_height_m": 2.4,
+   "eye_m": 2108.3,
+   "from_gate": {
+    "east_m": 1350,
+    "north_m": -500,
+    "distance_m": 1440,
+    "bearing_deg": 110.3,
+    "above_gate_m": 25.4
+   },
+   "heading_deg": 291.768,
+   "pitch_deg": 0.823,
+   "roll_deg": -1.061,
+   "hfov_deg": 41.646,
+   "vfov_deg": 28.461,
+   "focal_px": 2892.3,
+   "principal_point_px": [
+    1100.0,
+    733.5
+   ],
+   "picture_centre": {
+    "heading_deg": 291.769,
+    "pitch_deg": 0.824
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.39512)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0298,
+   "residual": {
+    "columns": 1759,
+    "rms_px": 1.46,
+    "rms_deg": 0.029,
+    "median_abs_px": 0.91,
+    "median_abs_deg": 0.0181,
+    "truncated_rms_px": 1.41,
+    "truncated_at_px": 6.0,
+    "within_truncation": 0.993,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1759,
+    "of": 2200,
+    "masked_by_hand": [
+     {
+      "from": 1110,
+      "to": 1500,
+      "why": "the cottonwoods and the near rider's hat"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": true,
+   "position": {
+    "basis": "solved from the skyline",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 1.451,
+     "threshold_px": 1.596,
+     "long_m": 552,
+     "short_m": 413,
+     "long_axis_bearing_deg": 93.9,
+     "area_ha": 15.8,
+     "furthest_from_best_m": 412,
+     "ground_min_m": 2098,
+     "ground_max_m": 2107,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       1150,
+       -700
+      ],
+      [
+       1200,
+       -700
+      ],
+      [
+       1250,
+       -700
+      ],
+      [
+       1100,
+       -650
+      ],
+      [
+       1150,
+       -650
+      ],
+      [
+       1200,
+       -650
+      ],
+      [
+       1250,
+       -650
+      ],
+      [
+       1300,
+       -650
+      ],
+      [
+       1050,
+       -600
+      ],
+      [
+       1100,
+       -600
+      ],
+      [
+       1150,
+       -600
+      ],
+      [
+       1200,
+       -600
+      ],
+      [
+       1250,
+       -600
+      ],
+      [
+       1300,
+       -600
+      ],
+      [
+       1350,
+       -600
+      ],
+      [
+       1000,
+       -550
+      ],
+      [
+       1050,
+       -550
+      ],
+      [
+       1100,
+       -550
+      ],
+      [
+       1150,
+       -550
+      ],
+      [
+       1200,
+       -550
+      ],
+      [
+       1250,
+       -550
+      ],
+      [
+       1300,
+       -550
+      ],
+      [
+       1350,
+       -550
+      ],
+      [
+       1400,
+       -550
+      ],
+      [
+       1000,
+       -500
+      ],
+      [
+       1050,
+       -500
+      ],
+      [
+       1100,
+       -500
+      ],
+      [
+       1150,
+       -500
+      ],
+      [
+       1200,
+       -500
+      ],
+      [
+       1250,
+       -500
+      ],
+      [
+       1300,
+       -500
+      ],
+      [
+       1350,
+       -500
+      ],
+      [
+       1400,
+       -500
+      ],
+      [
+       950,
+       -450
+      ],
+      [
+       1000,
+       -450
+      ],
+      [
+       1050,
+       -450
+      ],
+      [
+       1100,
+       -450
+      ],
+      [
+       1150,
+       -450
+      ],
+      [
+       1200,
+       -450
+      ],
+      [
+       1250,
+       -450
+      ],
+      [
+       1300,
+       -450
+      ],
+      [
+       1350,
+       -450
+      ],
+      [
+       1400,
+       -450
+      ],
+      [
+       1450,
+       -450
+      ],
+      [
+       950,
+       -400
+      ],
+      [
+       1000,
+       -400
+      ],
+      [
+       1050,
+       -400
+      ],
+      [
+       1100,
+       -400
+      ],
+      [
+       1150,
+       -400
+      ],
+      [
+       1200,
+       -400
+      ],
+      [
+       1250,
+       -400
+      ],
+      [
+       1300,
+       -400
+      ],
+      [
+       1350,
+       -400
+      ],
+      [
+       1400,
+       -400
+      ],
+      [
+       1450,
+       -400
+      ],
+      [
+       1000,
+       -350
+      ],
+      [
+       1050,
+       -350
+      ],
+      [
+       1100,
+       -350
+      ],
+      [
+       1150,
+       -350
+      ],
+      [
+       1200,
+       -350
+      ],
+      [
+       1250,
+       -350
+      ],
+      [
+       1300,
+       -350
+      ],
+      [
+       1350,
+       -350
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": 750.0,
+      "best_north_m": -300.0,
+      "score_px": 1.7,
+      "from_chosen_eye_m": 632
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": 1050.0,
+      "best_north_m": -500.0,
+      "score_px": 1.54,
+      "from_chosen_eye_m": 300,
+      "slope_deg": 1.2
+     }
+    }
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.036,
+    "edge_px": 5.7,
+    "edge_percent": 0.52,
+    "truncated_rms_px_without": 1.41,
+    "truncated_rms_px_with": 1.24,
+    "median_abs_px_without": 0.91,
+    "median_abs_px_with": 0.78,
+    "heading_with_deg": 291.779,
+    "pitch_with_deg": 0.819,
+    "roll_with_deg": -1.067
+   },
+   "peaks": [
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 271.778,
+     "distance_km": 19.62,
+     "angle_deg": 3.667,
+     "pixel": [
+      46.0,
+      597.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 599.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 275.727,
+     "distance_km": 21.85,
+     "angle_deg": 3.64,
+     "pixel": [
+      266.4,
+      599.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 602.0
+    },
+    {
+     "name": "Maidenform Peak",
+     "qid": "Q8535811",
+     "lat": 43.824954,
+     "lon": -110.851157,
+     "dem_m": 3393.4,
+     "bearing_deg": 280.159,
+     "distance_km": 26.7,
+     "angle_deg": 2.652,
+     "pixel": [
+      504.5,
+      649.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 651.5
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 283.726,
+     "distance_km": 22.42,
+     "angle_deg": 3.88,
+     "pixel": [
+      688.8,
+      584.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 585.5
+    },
+    {
+     "name": "Mount Moran",
+     "qid": "Q1546616",
+     "lat": 43.835046,
+     "lon": -110.776528,
+     "dem_m": 3842.9,
+     "bearing_deg": 285.98,
+     "distance_km": 21.11,
+     "angle_deg": 4.616,
+     "pixel": [
+      803.6,
+      546.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 546.0
+    },
+    {
+     "name": "Raynolds Peak",
+     "qid": "Q7299349",
+     "lat": 43.870694,
+     "lon": -110.825787,
+     "dem_m": 3324.4,
+     "bearing_deg": 291.999,
+     "distance_km": 26.13,
+     "angle_deg": 2.563,
+     "pixel": [
+      1110.0,
+      645.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 647.0
+    },
+    {
+     "name": "Eagles Rest Peak",
+     "qid": "Q5325369",
+     "lat": 43.898657,
+     "lon": -110.759398,
+     "dem_m": 3425.9,
+     "bearing_deg": 304.278,
+     "distance_km": 22.87,
+     "angle_deg": 3.208,
+     "pixel": [
+      1738.8,
+      597.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 596.5
+    },
+    {
+     "name": "Doane Peak",
+     "qid": "Q5286497",
+     "lat": 43.911343,
+     "lon": -110.77912,
+     "dem_m": 3461.9,
+     "bearing_deg": 304.925,
+     "distance_km": 24.97,
+     "angle_deg": 3.006,
+     "pixel": [
+      1773.4,
+      606.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 605.0
+    },
+    {
+     "name": "Ranger Peak",
+     "qid": "Q7292777",
+     "lat": 43.928657,
+     "lon": -110.763565,
+     "dem_m": 3461.2,
+     "bearing_deg": 310.155,
+     "distance_km": 25.15,
+     "angle_deg": 2.981,
+     "pixel": [
+      2058.4,
+      598.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 601.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "On the sage flat between the Snake and the hill the cover was taken from: Mount Moran over the two riders, a cottonwood stand right of centre. The skyline asks for a focal length at the +3 % edge of its tolerance, and along the line of sight a per cent of focal length is worth about 200 m: held at the rays frame's the eye is about 300 m west-north-west, held at the mark about 630 m west. The time order favours the western ones (the moran frame, five minutes later, solves about 750 m from this eye: faster than a walk). WorldCover calls the ground here tree cover; the photograph shows open sage round the camera.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 0.91 px median, 1.46 px RMS, over 1759 columns); the position is known to a region about 552 m long by 413 m wide, its long axis toward 94 degrees.",
+   "enu": {
+    "east_m": 1350.6,
+    "north_m": -500.0,
+    "ground_up_m": 25.21,
+    "eye_up_m": 27.61,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.01 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "tree cover",
+    "within_30_m": {
+     "tree cover": 0.61,
+     "grassland": 0.39
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 10,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 4520,
+      "of_9_bearings": 9
+     }
+    }
+   }
+  },
+  {
+   "slug": "moran",
+   "title": "Yellow brush, dust and Mount Moran",
+   "id": "wyoming-20250811-011",
+   "image": {
+    "file": "/photos/wyoming-20250811-011/2200.webp",
+    "width": 2200,
+    "height": 1238
+   },
+   "lat": 43.784872,
+   "lon": -110.532882,
+   "ground_m": 2092.2,
+   "eye_height_m": 2.4,
+   "eye_m": 2094.6,
+   "from_gate": {
+    "east_m": 600,
+    "north_m": -300,
+    "distance_m": 671,
+    "bearing_deg": 116.6,
+    "above_gate_m": 11.8
+   },
+   "heading_deg": 281.615,
+   "pitch_deg": -2.365,
+   "roll_deg": -1.511,
+   "hfov_deg": 33.291,
+   "vfov_deg": 19.119,
+   "focal_px": 3673.2,
+   "principal_point_px": [
+    1256.2,
+    523.7
+   ],
+   "picture_centre": {
+    "heading_deg": 279.137,
+    "pitch_deg": -3.782
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.50899)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0153,
+   "residual": {
+    "columns": 2051,
+    "rms_px": 1.85,
+    "rms_deg": 0.0289,
+    "median_abs_px": 1.15,
+    "median_abs_deg": 0.018,
+    "truncated_rms_px": 1.8,
+    "truncated_at_px": 6.0,
+    "within_truncation": 0.99,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 2051,
+    "of": 2200,
+    "masked_by_hand": [
+     {
+      "from": 2120,
+      "to": 2200,
+      "why": "the willow leaves at the right edge"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline, on ground a horse stands on",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 1.864,
+     "threshold_px": 2.051,
+     "long_m": 750,
+     "short_m": 405,
+     "long_axis_bearing_deg": 97.8,
+     "area_ha": 22.8,
+     "furthest_from_best_m": 364,
+     "ground_min_m": 2082,
+     "ground_max_m": 2098,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       750,
+       -500
+      ],
+      [
+       800,
+       -500
+      ],
+      [
+       850,
+       -500
+      ],
+      [
+       600,
+       -450
+      ],
+      [
+       650,
+       -450
+      ],
+      [
+       700,
+       -450
+      ],
+      [
+       750,
+       -450
+      ],
+      [
+       800,
+       -450
+      ],
+      [
+       850,
+       -450
+      ],
+      [
+       350,
+       -400
+      ],
+      [
+       400,
+       -400
+      ],
+      [
+       450,
+       -400
+      ],
+      [
+       500,
+       -400
+      ],
+      [
+       550,
+       -400
+      ],
+      [
+       600,
+       -400
+      ],
+      [
+       650,
+       -400
+      ],
+      [
+       700,
+       -400
+      ],
+      [
+       750,
+       -400
+      ],
+      [
+       800,
+       -400
+      ],
+      [
+       850,
+       -400
+      ],
+      [
+       900,
+       -400
+      ],
+      [
+       250,
+       -350
+      ],
+      [
+       300,
+       -350
+      ],
+      [
+       350,
+       -350
+      ],
+      [
+       400,
+       -350
+      ],
+      [
+       450,
+       -350
+      ],
+      [
+       500,
+       -350
+      ],
+      [
+       550,
+       -350
+      ],
+      [
+       650,
+       -350
+      ],
+      [
+       700,
+       -350
+      ],
+      [
+       750,
+       -350
+      ],
+      [
+       800,
+       -350
+      ],
+      [
+       850,
+       -350
+      ],
+      [
+       900,
+       -350
+      ],
+      [
+       250,
+       -300
+      ],
+      [
+       300,
+       -300
+      ],
+      [
+       350,
+       -300
+      ],
+      [
+       400,
+       -300
+      ],
+      [
+       450,
+       -300
+      ],
+      [
+       500,
+       -300
+      ],
+      [
+       550,
+       -300
+      ],
+      [
+       600,
+       -300
+      ],
+      [
+       650,
+       -300
+      ],
+      [
+       700,
+       -300
+      ],
+      [
+       750,
+       -300
+      ],
+      [
+       800,
+       -300
+      ],
+      [
+       850,
+       -300
+      ],
+      [
+       900,
+       -300
+      ],
+      [
+       950,
+       -300
+      ],
+      [
+       250,
+       -250
+      ],
+      [
+       300,
+       -250
+      ],
+      [
+       350,
+       -250
+      ],
+      [
+       400,
+       -250
+      ],
+      [
+       450,
+       -250
+      ],
+      [
+       500,
+       -250
+      ],
+      [
+       550,
+       -250
+      ],
+      [
+       600,
+       -250
+      ],
+      [
+       650,
+       -250
+      ],
+      [
+       700,
+       -250
+      ],
+      [
+       750,
+       -250
+      ],
+      [
+       800,
+       -250
+      ],
+      [
+       850,
+       -250
+      ],
+      [
+       900,
+       -250
+      ],
+      [
+       950,
+       -250
+      ],
+      [
+       300,
+       -200
+      ],
+      [
+       350,
+       -200
+      ],
+      [
+       400,
+       -200
+      ],
+      [
+       450,
+       -200
+      ],
+      [
+       500,
+       -200
+      ],
+      [
+       550,
+       -200
+      ],
+      [
+       600,
+       -200
+      ],
+      [
+       650,
+       -200
+      ],
+      [
+       700,
+       -200
+      ],
+      [
+       750,
+       -200
+      ],
+      [
+       800,
+       -200
+      ],
+      [
+       850,
+       -200
+      ],
+      [
+       900,
+       -200
+      ],
+      [
+       950,
+       -200
+      ],
+      [
+       300,
+       -150
+      ],
+      [
+       350,
+       -150
+      ],
+      [
+       400,
+       -150
+      ],
+      [
+       450,
+       -150
+      ],
+      [
+       500,
+       -150
+      ],
+      [
+       550,
+       -150
+      ],
+      [
+       600,
+       -150
+      ],
+      [
+       650,
+       -150
+      ],
+      [
+       700,
+       -150
+      ],
+      [
+       750,
+       -150
+      ],
+      [
+       800,
+       -150
+      ],
+      [
+       400,
+       -100
+      ],
+      [
+       450,
+       -100
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": 300.0,
+      "best_north_m": -250.0,
+      "score_px": 1.9,
+      "from_chosen_eye_m": 304
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": 650.0,
+      "best_north_m": -300.0,
+      "score_px": 1.87,
+      "from_chosen_eye_m": 50,
+      "slope_deg": 1.1
+     }
+    }
+   },
+   "ground_constraint": {
+    "what": "the skyline's fine grid kept only where the 10 m ground within 15 m of the eye slopes no more than 12 degrees (the cover's thresholds: ground a horse stands on); the eye is the best kept one and the region is the kept eyes within the margin of the skyline's own best. The ground's posts are 10 m apart: this tells a flat or a crest from a face, nothing finer",
+    "slope_max_deg": 12.0,
+    "within_m": 15.0,
+    "skyline_best": {
+     "east_m": 600.0,
+     "north_m": -300.0,
+     "score_px": 1.864,
+     "slope_deg": 0.7,
+     "steepest_within_deg": 3.2
+    },
+    "chosen_score_px": 1.864,
+    "chosen_over_skyline_best": 1.0,
+    "steepest_within_deg": 3.2,
+    "moved_m": 0,
+    "region_eyes_before": 92,
+    "region_eyes_kept": 91,
+    "region_before": {
+     "long_m": 750,
+     "short_m": 405,
+     "long_axis_bearing_deg": 97.8
+    },
+    "slope_here_deg": 0.7
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.053,
+    "edge_px": 5.3,
+    "edge_percent": 0.48,
+    "truncated_rms_px_without": 1.8,
+    "truncated_rms_px_with": 1.47,
+    "median_abs_px_without": 1.15,
+    "median_abs_px_with": 0.97,
+    "heading_with_deg": 281.631,
+    "pitch_with_deg": -2.375,
+    "roll_with_deg": -1.481
+   },
+   "peaks": [
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 266.221,
+     "distance_km": 18.68,
+     "angle_deg": 3.335,
+     "pixel": [
+      231.9,
+      176.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 180.5
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 266.616,
+     "distance_km": 19.76,
+     "angle_deg": 3.428,
+     "pixel": [
+      259.0,
+      169.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 170.0
+    },
+    {
+     "name": "The Jaw",
+     "qid": "Q8535817",
+     "lat": 43.778472,
+     "lon": -110.787361,
+     "dem_m": 3467.7,
+     "bearing_deg": 268.093,
+     "distance_km": 20.44,
+     "angle_deg": 3.763,
+     "pixel": [
+      359.3,
+      146.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 147.0
+    },
+    {
+     "name": "Mount Saint John",
+     "qid": "Q6923396",
+     "lat": 43.781806,
+     "lon": -110.773009,
+     "dem_m": 3481.0,
+     "bearing_deg": 269.07,
+     "distance_km": 19.28,
+     "angle_deg": 4.038,
+     "pixel": [
+      424.9,
+      126.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 127.0
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 271.234,
+     "distance_km": 18.87,
+     "angle_deg": 3.86,
+     "pixel": [
+      570.4,
+      136.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 137.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 275.382,
+     "distance_km": 21.09,
+     "angle_deg": 3.814,
+     "pixel": [
+      843.2,
+      135.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 135.0
+    },
+    {
+     "name": "Maidenform Peak",
+     "qid": "Q8535811",
+     "lat": 43.824954,
+     "lon": -110.851157,
+     "dem_m": 3393.4,
+     "bearing_deg": 280.008,
+     "distance_km": 25.93,
+     "angle_deg": 2.767,
+     "pixel": [
+      1144.2,
+      196.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 198.0
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 283.674,
+     "distance_km": 21.65,
+     "angle_deg": 4.061,
+     "pixel": [
+      1377.8,
+      106.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 106.5
+    },
+    {
+     "name": "Mount Moran",
+     "qid": "Q1546616",
+     "lat": 43.835046,
+     "lon": -110.776528,
+     "dem_m": 3842.9,
+     "bearing_deg": 286.011,
+     "distance_km": 20.33,
+     "angle_deg": 4.836,
+     "pixel": [
+      1527.4,
+      51.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 51.0
+    },
+    {
+     "name": "Raynolds Peak",
+     "qid": "Q7299349",
+     "lat": 43.870694,
+     "lon": -110.825787,
+     "dem_m": 3324.4,
+     "bearing_deg": 292.206,
+     "distance_km": 25.36,
+     "angle_deg": 2.677,
+     "pixel": [
+      1936.1,
+      178.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 182.0
+    },
+    {
+     "name": "Traverse Peak",
+     "qid": "Q7836165",
+     "lat": 43.867824,
+     "lon": -110.794861,
+     "dem_m": 3368.2,
+     "bearing_deg": 293.787,
+     "distance_km": 22.95,
+     "angle_deg": 3.087,
+     "pixel": [
+      2041.3,
+      147.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 152.0
+    },
+    {
+     "name": "Bivouac Peak",
+     "qid": "Q4919268",
+     "lat": 43.868472,
+     "lon": -110.78412,
+     "dem_m": 3297.2,
+     "bearing_deg": 294.848,
+     "distance_km": 22.19,
+     "angle_deg": 3.015,
+     "pixel": [
+      2113.0,
+      149.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 154.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "Five minutes after the flat frame, at the flat's west end: rabbitbrush in flower, willows and a conifer belt, Mount Moran over them. The picture is a crop (4323 of the camera's 5568 px), registered on the camera's own frame; the skyline fits a focal length inside its tolerance, and the lens-held eye is beside this one. Kept to ground a horse stands on (the floodplain is gentle: it moves nothing much).",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.15 px median, 1.85 px RMS, over 2051 columns); the position is known to a region about 750 m long by 405 m wide, its long axis toward 98 degrees; kept to ground a horse stands on (91 of 92 near-best eyes; the skyline's own best stood on 3.2 degrees).",
+   "enu": {
+    "east_m": 600.2,
+    "north_m": -300.1,
+    "ground_up_m": 11.71,
+    "eye_up_m": 14.11,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.01 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "grassland",
+    "within_30_m": {
+     "grassland": 0.92,
+     "tree cover": 0.08
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 20,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 3840,
+      "of_9_bearings": 9
+     }
+    }
+   }
+  },
+  {
+   "slug": "treeline",
+   "title": "The flat, the tree line and the range",
+   "id": "wyoming-20250811-007",
+   "image": {
+    "file": "/photos/wyoming-20250811-007/2200.webp",
+    "width": 2200,
+    "height": 1467
+   },
+   "lat": 43.780372,
+   "lon": -110.517974,
+   "ground_m": 2116.1,
+   "eye_height_m": 2.4,
+   "eye_m": 2118.5,
+   "from_gate": {
+    "east_m": 1800,
+    "north_m": -800,
+    "distance_m": 1970,
+    "bearing_deg": 114.0,
+    "above_gate_m": 35.6
+   },
+   "heading_deg": 260.559,
+   "pitch_deg": 0.46,
+   "roll_deg": -2.074,
+   "hfov_deg": 41.825,
+   "vfov_deg": 28.589,
+   "focal_px": 2878.8,
+   "principal_point_px": [
+    1100.0,
+    733.5
+   ],
+   "picture_centre": {
+    "heading_deg": 260.56,
+    "pitch_deg": 0.46
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.39512)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.025,
+   "residual": {
+    "columns": 1422,
+    "rms_px": 1.25,
+    "rms_deg": 0.0249,
+    "median_abs_px": 0.77,
+    "median_abs_deg": 0.0152,
+    "truncated_rms_px": 1.25,
+    "truncated_at_px": 6.0,
+    "within_truncation": 1.0,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1422,
+    "of": 2200,
+    "masked_by_hand": [
+     {
+      "from": 0,
+      "to": 700,
+      "why": "the conifer stand in front of the range's south end"
+     },
+     {
+      "from": 2140,
+      "to": 2200,
+      "why": "a cottonwood's crown at the edge"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline, on ground a horse stands on",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 1.324,
+     "threshold_px": 1.456,
+     "long_m": 551,
+     "short_m": 252,
+     "long_axis_bearing_deg": 90.4,
+     "area_ha": 9.8,
+     "furthest_from_best_m": 350,
+     "ground_min_m": 2108,
+     "ground_max_m": 2119,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       1650,
+       -900
+      ],
+      [
+       1700,
+       -900
+      ],
+      [
+       1750,
+       -900
+      ],
+      [
+       1800,
+       -900
+      ],
+      [
+       1850,
+       -900
+      ],
+      [
+       1900,
+       -900
+      ],
+      [
+       1950,
+       -900
+      ],
+      [
+       1550,
+       -850
+      ],
+      [
+       1600,
+       -850
+      ],
+      [
+       1650,
+       -850
+      ],
+      [
+       1700,
+       -850
+      ],
+      [
+       1750,
+       -850
+      ],
+      [
+       1800,
+       -850
+      ],
+      [
+       1850,
+       -850
+      ],
+      [
+       1900,
+       -850
+      ],
+      [
+       1950,
+       -850
+      ],
+      [
+       1450,
+       -800
+      ],
+      [
+       1500,
+       -800
+      ],
+      [
+       1550,
+       -800
+      ],
+      [
+       1600,
+       -800
+      ],
+      [
+       1650,
+       -800
+      ],
+      [
+       1700,
+       -800
+      ],
+      [
+       1750,
+       -800
+      ],
+      [
+       1800,
+       -800
+      ],
+      [
+       1850,
+       -800
+      ],
+      [
+       1900,
+       -800
+      ],
+      [
+       1950,
+       -800
+      ],
+      [
+       1550,
+       -750
+      ],
+      [
+       1600,
+       -750
+      ],
+      [
+       1650,
+       -750
+      ],
+      [
+       1700,
+       -750
+      ],
+      [
+       1750,
+       -750
+      ],
+      [
+       1800,
+       -750
+      ],
+      [
+       1850,
+       -750
+      ],
+      [
+       1900,
+       -750
+      ],
+      [
+       1950,
+       -750
+      ],
+      [
+       1800,
+       -700
+      ],
+      [
+       1850,
+       -700
+      ],
+      [
+       1900,
+       -700
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": 1200.0,
+      "best_north_m": -750.0,
+      "score_px": 1.69,
+      "from_chosen_eye_m": 602
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": 1650.0,
+      "best_north_m": -850.0,
+      "score_px": 1.35,
+      "from_chosen_eye_m": 158,
+      "slope_deg": 1.3
+     }
+    }
+   },
+   "ground_constraint": {
+    "what": "the skyline's fine grid kept only where the 10 m ground within 15 m of the eye slopes no more than 12 degrees (the cover's thresholds: ground a horse stands on); the eye is the best kept one and the region is the kept eyes within the margin of the skyline's own best. The ground's posts are 10 m apart: this tells a flat or a crest from a face, nothing finer",
+    "slope_max_deg": 12.0,
+    "within_m": 15.0,
+    "skyline_best": {
+     "east_m": 1800.0,
+     "north_m": -800.0,
+     "score_px": 1.324,
+     "slope_deg": 1.2,
+     "steepest_within_deg": 1.5
+    },
+    "chosen_score_px": 1.324,
+    "chosen_over_skyline_best": 1.0,
+    "steepest_within_deg": 1.5,
+    "moved_m": 0,
+    "region_eyes_before": 39,
+    "region_eyes_kept": 39,
+    "region_before": {
+     "long_m": 551,
+     "short_m": 252,
+     "long_axis_bearing_deg": 90.4
+    },
+    "slope_here_deg": 1.2
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.027,
+    "edge_px": 4.3,
+    "edge_percent": 0.39,
+    "truncated_rms_px_without": 1.25,
+    "truncated_rms_px_with": 1.13,
+    "median_abs_px_without": 0.77,
+    "median_abs_px_with": 0.75,
+    "heading_with_deg": 260.549,
+    "pitch_with_deg": 0.459,
+    "roll_with_deg": -2.095
+   },
+   "peaks": [
+    {
+     "name": "Nez Perce Peak",
+     "qid": "Q7021542",
+     "lat": 43.719306,
+     "lon": -110.797454,
+     "dem_m": 3622.8,
+     "bearing_deg": 253.267,
+     "distance_km": 23.45,
+     "angle_deg": 3.579,
+     "pixel": [
+      726.3,
+      588.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 591.5
+    },
+    {
+     "name": "Cloudveil Dome",
+     "qid": "Q5135781",
+     "lat": 43.71875,
+     "lon": -110.807639,
+     "dem_m": 3663.9,
+     "bearing_deg": 253.691,
+     "distance_km": 24.25,
+     "angle_deg": 3.551,
+     "pixel": [
+      747.9,
+      589.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 591.5
+    },
+    {
+     "name": "South Teton",
+     "qid": "Q7568629",
+     "lat": 43.718657,
+     "lon": -110.818472,
+     "dem_m": 3811.3,
+     "bearing_deg": 254.233,
+     "distance_km": 25.09,
+     "angle_deg": 3.762,
+     "pixel": [
+      775.1,
+      577.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 579.0
+    },
+    {
+     "name": "Middle Teton",
+     "qid": "Q2060335",
+     "lat": 43.729861,
+     "lon": -110.81125,
+     "dem_m": 3899.2,
+     "bearing_deg": 256.69,
+     "distance_km": 24.22,
+     "angle_deg": 4.112,
+     "pixel": [
+      898.8,
+      556.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 556.5
+    },
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 258.458,
+     "distance_km": 23.3,
+     "angle_deg": 4.341,
+     "pixel": [
+      987.4,
+      542.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 542.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 259.314,
+     "distance_km": 23.25,
+     "angle_deg": 5.013,
+     "pixel": [
+      1029.2,
+      506.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 507.0
+    },
+    {
+     "name": "Teewinot Mountain",
+     "qid": "Q7694616",
+     "lat": 43.747083,
+     "lon": -110.779769,
+     "dem_m": 3747.9,
+     "bearing_deg": 260.105,
+     "distance_km": 21.35,
+     "angle_deg": 4.282,
+     "pixel": [
+      1070.2,
+      542.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 541.0
+    },
+    {
+     "name": "Mount Owen",
+     "qid": "Q1754294",
+     "lat": 43.746898,
+     "lon": -110.797269,
+     "dem_m": 3937.0,
+     "bearing_deg": 260.674,
+     "distance_km": 22.74,
+     "angle_deg": 4.485,
+     "pixel": [
+      1098.4,
+      530.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 531.0
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 267.9,
+     "distance_km": 19.85,
+     "angle_deg": 3.062,
+     "pixel": [
+      1465.7,
+      588.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 588.0
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 268.187,
+     "distance_km": 20.93,
+     "angle_deg": 3.162,
+     "pixel": [
+      1480.1,
+      582.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 582.0
+    },
+    {
+     "name": "The Jaw",
+     "qid": "Q8535817",
+     "lat": 43.778472,
+     "lon": -110.787361,
+     "dem_m": 3467.7,
+     "bearing_deg": 269.534,
+     "distance_km": 21.63,
+     "angle_deg": 3.485,
+     "pixel": [
+      1548.5,
+      562.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 563.0
+    },
+    {
+     "name": "Mount Saint John",
+     "qid": "Q6923396",
+     "lat": 43.781806,
+     "lon": -110.773009,
+     "dem_m": 3481.0,
+     "bearing_deg": 270.534,
+     "distance_km": 20.48,
+     "angle_deg": 3.727,
+     "pixel": [
+      1599.6,
+      548.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 547.5
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 272.598,
+     "distance_km": 20.08,
+     "angle_deg": 3.551,
+     "pixel": [
+      1707.4,
+      551.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 552.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 276.382,
+     "distance_km": 22.33,
+     "angle_deg": 3.533,
+     "pixel": [
+      1909.0,
+      542.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 543.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "The first of the four on the flat: the Grand Teton over a cottonwood line, a conifer stand at the left hiding the range's south end. The band's best and the lens-held eye score alike and stand close; held at the mark the eye is about 600 m west. Kept to ground a horse stands on.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 0.77 px median, 1.25 px RMS, over 1422 columns); the position is known to a region about 551 m long by 252 m wide, its long axis toward 90 degrees, long along the line of sight: the range's skyline fixes the eye across it and hardly along it; kept to ground a horse stands on (39 of 39 near-best eyes; the skyline's own best stood on 1.5 degrees).",
+   "enu": {
+    "east_m": 1800.8,
+    "north_m": -800.0,
+    "ground_up_m": 35.28,
+    "eye_up_m": 37.68,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.02 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "grassland",
+    "within_30_m": {
+     "grassland": 0.89,
+     "cropland": 0.11
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 510,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 5095,
+      "of_9_bearings": 2
+     }
+    }
+   }
+  },
+  {
+   "slug": "trail",
+   "title": "Two riders on the trail toward the trees",
+   "id": "wyoming-20250811-008",
+   "image": {
+    "file": "/photos/wyoming-20250811-008/2200.webp",
+    "width": 2200,
+    "height": 1467
+   },
+   "lat": 43.782172,
+   "lon": -110.529155,
+   "ground_m": 2096.5,
+   "eye_height_m": 2.4,
+   "eye_m": 2098.9,
+   "from_gate": {
+    "east_m": 900,
+    "north_m": -600,
+    "distance_m": 1082,
+    "bearing_deg": 123.7,
+    "above_gate_m": 16.0
+   },
+   "heading_deg": 284.432,
+   "pitch_deg": -2.232,
+   "roll_deg": -0.513,
+   "hfov_deg": 42.774,
+   "vfov_deg": 29.272,
+   "focal_px": 2808.7,
+   "principal_point_px": [
+    1100.0,
+    733.5
+   ],
+   "picture_centre": {
+    "heading_deg": 284.433,
+    "pitch_deg": -2.233
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.39514)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0,
+   "residual": {
+    "columns": 844,
+    "rms_px": 8.27,
+    "rms_deg": 0.1688,
+    "median_abs_px": 1.19,
+    "median_abs_deg": 0.0242,
+    "truncated_rms_px": 2.85,
+    "truncated_at_px": 6.0,
+    "within_truncation": 0.831,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 844,
+    "of": 2200,
+    "masked_by_hand": [
+     {
+      "from": 0,
+      "to": 610,
+      "why": "the cottonwood at the left"
+     },
+     {
+      "from": 2040,
+      "to": 2200,
+      "why": "the cottonwood at the right"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 2.876,
+     "threshold_px": 3.163,
+     "long_m": 1256,
+     "short_m": 1040,
+     "long_axis_bearing_deg": 79.1,
+     "area_ha": 72.0,
+     "furthest_from_best_m": 825,
+     "ground_min_m": 2094,
+     "ground_max_m": 2143,
+     "touches_search_edge": false,
+     "grid_step_m": 100.0,
+     "cells_east_north_m_from_gate": [
+      [
+       1200,
+       -1100
+      ],
+      [
+       1300,
+       -1100
+      ],
+      [
+       1400,
+       -1100
+      ],
+      [
+       700,
+       -1000
+      ],
+      [
+       800,
+       -1000
+      ],
+      [
+       900,
+       -1000
+      ],
+      [
+       1000,
+       -1000
+      ],
+      [
+       1100,
+       -1000
+      ],
+      [
+       1400,
+       -1000
+      ],
+      [
+       600,
+       -900
+      ],
+      [
+       700,
+       -900
+      ],
+      [
+       800,
+       -900
+      ],
+      [
+       900,
+       -900
+      ],
+      [
+       1000,
+       -900
+      ],
+      [
+       1300,
+       -900
+      ],
+      [
+       1400,
+       -900
+      ],
+      [
+       1500,
+       -900
+      ],
+      [
+       1600,
+       -900
+      ],
+      [
+       700,
+       -800
+      ],
+      [
+       800,
+       -800
+      ],
+      [
+       900,
+       -800
+      ],
+      [
+       1000,
+       -800
+      ],
+      [
+       1100,
+       -800
+      ],
+      [
+       1200,
+       -800
+      ],
+      [
+       1300,
+       -800
+      ],
+      [
+       1400,
+       -800
+      ],
+      [
+       1500,
+       -800
+      ],
+      [
+       1600,
+       -800
+      ],
+      [
+       1700,
+       -800
+      ],
+      [
+       700,
+       -700
+      ],
+      [
+       800,
+       -700
+      ],
+      [
+       900,
+       -700
+      ],
+      [
+       1000,
+       -700
+      ],
+      [
+       1100,
+       -700
+      ],
+      [
+       1200,
+       -700
+      ],
+      [
+       1300,
+       -700
+      ],
+      [
+       1400,
+       -700
+      ],
+      [
+       1500,
+       -700
+      ],
+      [
+       1600,
+       -700
+      ],
+      [
+       1700,
+       -700
+      ],
+      [
+       800,
+       -600
+      ],
+      [
+       900,
+       -600
+      ],
+      [
+       1000,
+       -600
+      ],
+      [
+       1100,
+       -600
+      ],
+      [
+       1200,
+       -600
+      ],
+      [
+       1300,
+       -600
+      ],
+      [
+       1400,
+       -600
+      ],
+      [
+       1500,
+       -600
+      ],
+      [
+       1600,
+       -600
+      ],
+      [
+       1700,
+       -600
+      ],
+      [
+       800,
+       -500
+      ],
+      [
+       900,
+       -500
+      ],
+      [
+       1000,
+       -500
+      ],
+      [
+       1100,
+       -500
+      ],
+      [
+       1200,
+       -500
+      ],
+      [
+       1300,
+       -500
+      ],
+      [
+       1400,
+       -500
+      ],
+      [
+       1500,
+       -500
+      ],
+      [
+       1600,
+       -500
+      ],
+      [
+       1700,
+       -500
+      ],
+      [
+       900,
+       -400
+      ],
+      [
+       1000,
+       -400
+      ],
+      [
+       1100,
+       -400
+      ],
+      [
+       1200,
+       -400
+      ],
+      [
+       1300,
+       -400
+      ],
+      [
+       1400,
+       -400
+      ],
+      [
+       1500,
+       -400
+      ],
+      [
+       1000,
+       -300
+      ],
+      [
+       1100,
+       -300
+      ],
+      [
+       1200,
+       -300
+      ],
+      [
+       1300,
+       -300
+      ],
+      [
+       1100,
+       -200
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": 900.0,
+      "best_north_m": -600.0,
+      "score_px": 2.88,
+      "from_chosen_eye_m": 0
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": 1250.0,
+      "best_north_m": -750.0,
+      "score_px": 2.91,
+      "from_chosen_eye_m": 381,
+      "slope_deg": 1.6
+     }
+    }
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.064,
+    "edge_px": 10.8,
+    "edge_percent": 0.98,
+    "truncated_rms_px_without": 2.85,
+    "truncated_rms_px_with": 2.82,
+    "median_abs_px_without": 1.19,
+    "median_abs_px_with": 1.04,
+    "heading_with_deg": 284.424,
+    "pitch_with_deg": -2.243,
+    "roll_with_deg": -0.548
+   },
+   "peaks": [
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 276.109,
+     "distance_km": 21.42,
+     "angle_deg": 3.742,
+     "pixel": [
+      685.1,
+      441.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 442.0
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 284.252,
+     "distance_km": 22.01,
+     "angle_deg": 3.98,
+     "pixel": [
+      1088.4,
+      427.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 429.0
+    },
+    {
+     "name": "Mount Moran",
+     "qid": "Q1546616",
+     "lat": 43.835046,
+     "lon": -110.776528,
+     "dem_m": 3842.9,
+     "bearing_deg": 286.584,
+     "distance_km": 20.7,
+     "angle_deg": 4.735,
+     "pixel": [
+      1202.8,
+      389.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 390.0
+    },
+    {
+     "name": "Bivouac Peak",
+     "qid": "Q4919268",
+     "lat": 43.868472,
+     "lon": -110.78412,
+     "dem_m": 3297.2,
+     "bearing_deg": 295.222,
+     "distance_km": 22.59,
+     "angle_deg": 2.948,
+     "pixel": [
+      1634.4,
+      471.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 474.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "The weakest of the four on the flat: the range shows only in gaps between cottonwoods (Mount Moran's top and the range to its right), and some tree tops pass for skyline (RMS far over the median), so the region is about a kilometre across. Its place in time, two minutes after the treeline frame and five before the flat frame, says more than its skyline does.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.19 px median, 8.27 px RMS, over 844 columns); the position is known to a region about 1256 m long by 1040 m wide, its long axis toward 79 degrees.",
+   "enu": {
+    "east_m": 900.4,
+    "north_m": -600.1,
+    "ground_up_m": 15.96,
+    "eye_up_m": 18.36,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.01 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "tree cover",
+    "within_30_m": {
+     "tree cover": 0.97,
+     "grassland": 0.03
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 10,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 4160,
+      "of_9_bearings": 9
+     }
+    }
+   }
+  },
+  {
+   "slug": "small",
+   "title": "The range with small riders",
+   "id": "wyoming-20250809-017",
+   "image": {
+    "file": "/photos/wyoming-20250809-017/2048.webp",
+    "width": 2048,
+    "height": 1365
+   },
+   "lat": 43.794772,
+   "lon": -110.527912,
+   "ground_m": 2143.9,
+   "eye_height_m": 2.4,
+   "eye_m": 2146.3,
+   "from_gate": {
+    "east_m": 1000,
+    "north_m": 800,
+    "distance_m": 1281,
+    "bearing_deg": 51.3,
+    "above_gate_m": 63.4
+   },
+   "heading_deg": 266.654,
+   "pitch_deg": 6.121,
+   "roll_deg": 0.371,
+   "hfov_deg": 42.371,
+   "vfov_deg": 28.969,
+   "focal_px": 2642.0,
+   "principal_point_px": [
+    1023.9,
+    682.3
+   ],
+   "picture_centre": {
+    "heading_deg": 266.655,
+    "pitch_deg": 6.117
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.36786)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0104,
+   "residual": {
+    "columns": 1800,
+    "rms_px": 1.72,
+    "rms_deg": 0.0373,
+    "median_abs_px": 0.91,
+    "median_abs_deg": 0.0197,
+    "truncated_rms_px": 1.66,
+    "truncated_at_px": 5.6,
+    "within_truncation": 0.987,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1800,
+    "of": 2048,
+    "masked_by_hand": [
+     {
+      "from": 1755,
+      "to": 1945,
+      "why": "the conifer at the right standing over Mount Moran"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline, on ground a horse stands on",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 1.67,
+     "threshold_px": 1.784,
+     "long_m": 651,
+     "short_m": 248,
+     "long_axis_bearing_deg": 90.8,
+     "area_ha": 2.5,
+     "furthest_from_best_m": 403,
+     "ground_min_m": 2099,
+     "ground_max_m": 2160,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       950,
+       750
+      ],
+      [
+       1000,
+       750
+      ],
+      [
+       1000,
+       800
+      ],
+      [
+       1050,
+       800
+      ],
+      [
+       1150,
+       800
+      ],
+      [
+       1000,
+       850
+      ],
+      [
+       1150,
+       850
+      ],
+      [
+       1350,
+       850
+      ],
+      [
+       1400,
+       850
+      ],
+      [
+       800,
+       950
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": 750.0,
+      "best_north_m": 850.0,
+      "score_px": 1.69,
+      "from_chosen_eye_m": 255
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": 1150.0,
+      "best_north_m": 900.0,
+      "score_px": 1.69,
+      "from_chosen_eye_m": 180,
+      "slope_deg": 26.1
+     }
+    }
+   },
+   "ground_constraint": {
+    "what": "the skyline's fine grid kept only where the 10 m ground within 15 m of the eye slopes no more than 12 degrees (the cover's thresholds: ground a horse stands on); the eye is the best kept one and the region is the kept eyes within the margin of the skyline's own best. The ground's posts are 10 m apart: this tells a flat or a crest from a face, nothing finer; then the near brow, as for the cover (see `brow`), and the region is the brow's near-ties",
+    "slope_max_deg": 12.0,
+    "within_m": 15.0,
+    "skyline_best": {
+     "east_m": 1400.0,
+     "north_m": 950.0,
+     "score_px": 1.67,
+     "slope_deg": 11.6,
+     "steepest_within_deg": 13.7
+    },
+    "chosen_score_px": 1.718,
+    "chosen_over_skyline_best": 1.029,
+    "steepest_within_deg": 9.3,
+    "moved_m": 427,
+    "region_eyes_before": 79,
+    "region_eyes_kept": 10,
+    "region_before": {
+     "long_m": 802,
+     "short_m": 345,
+     "long_axis_bearing_deg": 85.3
+    },
+    "brow": {
+     "what": "the photograph's near brow (where the near ground ends against what lies beyond, in columns 600 to 1300) against the model's from each gentle eye within 30% of the skyline's best, through the camera fitted there; the eye is the one with the least sum of two squares, as for the cover: its skyline score over the best in units of the margin, and its brow's median miss in units of 1 degree",
+     "photograph_brow": {
+      "columns": 700,
+      "of_width": 2048,
+      "row_px_10_50_90": [
+       1059,
+       1061,
+       1076
+      ]
+     },
+     "eyes_tested": 58,
+     "holding": 51,
+     "chosen": {
+      "brow_miss_deg": 0.46,
+      "brow_row_less_photograph_px": -21,
+      "brow_distance_m": 112,
+      "ground_falls_m": 0.6,
+      "holds": true
+     },
+     "near_ties": [
+      {
+       "east_m": 1000.0,
+       "north_m": 800.0,
+       "skyline_score_px": 1.72,
+       "brow_miss_deg": 0.46,
+       "brow_distance_m": 112
+      },
+      {
+       "east_m": 1350.0,
+       "north_m": 850.0,
+       "skyline_score_px": 1.72,
+       "brow_miss_deg": 0.65,
+       "brow_distance_m": 82
+      },
+      {
+       "east_m": 1400.0,
+       "north_m": 850.0,
+       "skyline_score_px": 1.72,
+       "brow_miss_deg": 0.65,
+       "brow_distance_m": 117
+      },
+      {
+       "east_m": 1150.0,
+       "north_m": 850.0,
+       "skyline_score_px": 1.7,
+       "brow_miss_deg": 0.91,
+       "brow_distance_m": 158
+      },
+      {
+       "east_m": 1000.0,
+       "north_m": 750.0,
+       "skyline_score_px": 1.78,
+       "brow_miss_deg": 0.63,
+       "brow_distance_m": 202
+      },
+      {
+       "east_m": 1050.0,
+       "north_m": 800.0,
+       "skyline_score_px": 1.72,
+       "brow_miss_deg": 0.88,
+       "brow_distance_m": 110
+      },
+      {
+       "east_m": 950.0,
+       "north_m": 750.0,
+       "skyline_score_px": 1.78,
+       "brow_miss_deg": 0.66,
+       "brow_distance_m": 145
+      },
+      {
+       "east_m": 1150.0,
+       "north_m": 800.0,
+       "skyline_score_px": 1.74,
+       "brow_miss_deg": 0.92,
+       "brow_distance_m": 268
+      }
+     ],
+     "near_tie_spread_m": 403
+    },
+    "slope_here_deg": 7.7
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.043,
+    "edge_px": 6.6,
+    "edge_percent": 0.65,
+    "truncated_rms_px_without": 1.66,
+    "truncated_rms_px_with": 1.37,
+    "median_abs_px_without": 0.91,
+    "median_abs_px_with": 0.94,
+    "heading_with_deg": 266.662,
+    "pitch_with_deg": 6.124,
+    "roll_with_deg": 0.386
+   },
+   "peaks": [
+    {
+     "name": "Mount Wister",
+     "qid": "Q6924636",
+     "lat": 43.701806,
+     "lon": -110.816898,
+     "dem_m": 3496.8,
+     "bearing_deg": 246.095,
+     "distance_km": 25.41,
+     "angle_deg": 2.943,
+     "pixel": [
+      32.4,
+      813.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 819.0
+    },
+    {
+     "name": "Veiled Peak",
+     "qid": "Q7918670",
+     "lat": 43.700787,
+     "lon": -110.825972,
+     "dem_m": 3451.3,
+     "bearing_deg": 246.522,
+     "distance_km": 26.12,
+     "angle_deg": 2.758,
+     "pixel": [
+      54.3,
+      823.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 822.0
+    },
+    {
+     "name": "Nez Perce Peak",
+     "qid": "Q7021542",
+     "lat": 43.719306,
+     "lon": -110.797454,
+     "dem_m": 3622.8,
+     "bearing_deg": 248.905,
+     "distance_km": 23.22,
+     "angle_deg": 3.548,
+     "pixel": [
+      178.7,
+      787.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 787.5
+    },
+    {
+     "name": "Cloudveil Dome",
+     "qid": "Q5135781",
+     "lat": 43.71875,
+     "lon": -110.807639,
+     "dem_m": 3663.9,
+     "bearing_deg": 249.477,
+     "distance_km": 24.0,
+     "angle_deg": 3.524,
+     "pixel": [
+      207.5,
+      789.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 790.0
+    },
+    {
+     "name": "South Teton",
+     "qid": "Q7568629",
+     "lat": 43.718657,
+     "lon": -110.818472,
+     "dem_m": 3811.3,
+     "bearing_deg": 250.166,
+     "distance_km": 24.82,
+     "angle_deg": 3.741,
+     "pixel": [
+      242.5,
+      779.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 779.0
+    },
+    {
+     "name": "Middle Teton",
+     "qid": "Q2060335",
+     "lat": 43.729861,
+     "lon": -110.81125,
+     "dem_m": 3899.2,
+     "bearing_deg": 252.498,
+     "distance_km": 23.87,
+     "angle_deg": 4.107,
+     "pixel": [
+      358.5,
+      765.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 765.0
+    },
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 254.123,
+     "distance_km": 22.9,
+     "angle_deg": 4.349,
+     "pixel": [
+      437.8,
+      755.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 755.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 254.983,
+     "distance_km": 22.83,
+     "angle_deg": 5.04,
+     "pixel": [
+      480.0,
+      723.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 725.0
+    },
+    {
+     "name": "Mount Owen",
+     "qid": "Q1754294",
+     "lat": 43.746898,
+     "lon": -110.797269,
+     "dem_m": 3937.0,
+     "bearing_deg": 256.266,
+     "distance_km": 22.27,
+     "angle_deg": 4.51,
+     "pixel": [
+      540.6,
+      750.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 750.0
+    },
+    {
+     "name": "Table Mountain",
+     "qid": "Q7673147",
+     "lat": 43.746806,
+     "lon": -110.851898,
+     "dem_m": 3384.3,
+     "bearing_deg": 258.526,
+     "distance_km": 26.56,
+     "angle_deg": 2.566,
+     "pixel": [
+      645.2,
+      842.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 844.0
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 263.02,
+     "distance_km": 19.18,
+     "angle_deg": 3.091,
+     "pixel": [
+      855.3,
+      820.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 822.0
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 263.576,
+     "distance_km": 20.25,
+     "angle_deg": 3.195,
+     "pixel": [
+      881.1,
+      816.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 817.0
+    },
+    {
+     "name": "The Jaw",
+     "qid": "Q8535817",
+     "lat": 43.778472,
+     "lon": -110.787361,
+     "dem_m": 3467.7,
+     "bearing_deg": 265.116,
+     "distance_km": 20.91,
+     "angle_deg": 3.535,
+     "pixel": [
+      952.3,
+      801.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 802.5
+    },
+    {
+     "name": "Mount Saint John",
+     "qid": "Q6923396",
+     "lat": 43.781806,
+     "lon": -110.773009,
+     "dem_m": 3481.0,
+     "bearing_deg": 265.893,
+     "distance_km": 19.73,
+     "angle_deg": 3.794,
+     "pixel": [
+      988.2,
+      789.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 789.5
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 267.939,
+     "distance_km": 19.28,
+     "angle_deg": 3.623,
+     "pixel": [
+      1082.4,
+      797.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 799.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 272.351,
+     "distance_km": 21.41,
+     "angle_deg": 3.617,
+     "pixel": [
+      1286.5,
+      798.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 800.0
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 280.618,
+     "distance_km": 21.81,
+     "angle_deg": 3.895,
+     "pixel": [
+      1679.1,
+      783.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 784.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "9 August, the afternoon ride: from a sage meadow on the hills north-east of the gate, above the Snake, the whole range from the Grand to Mount Moran, three riders at the meadow's edge, aspens and a buck-and-rail fence on the brow. The skyline alone leaves a region long along the line of sight on a hillside, its best eye on 14 degrees; kept to ground a horse stands on and to the meadow's brow (as the cover was), the eye moves west along the line of sight. The brow's near-ties reach back east to where the four frame, four minutes earlier, solves: the time order prefers that end.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 0.91 px median, 1.72 px RMS, over 1800 columns); the position is known to a region about 651 m long by 248 m wide, its long axis toward 91 degrees, long along the line of sight: the range's skyline fixes the eye across it and hardly along it; kept to ground a horse stands on (10 of 79 near-best eyes; the skyline's own best stood on 13.7 degrees).",
+   "enu": {
+    "east_m": 1000.3,
+    "north_m": 800.3,
+    "ground_up_m": 63.23,
+    "eye_up_m": 65.63,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.01 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "grassland",
+    "within_30_m": {
+     "grassland": 1.0
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 470,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 4060,
+      "of_9_bearings": 9
+     }
+    }
+   }
+  },
+  {
+   "slug": "four",
+   "title": "Four riders, the range behind",
+   "id": "wyoming-20250809-016",
+   "image": {
+    "file": "/photos/wyoming-20250809-016/2200.webp",
+    "width": 2200,
+    "height": 1467
+   },
+   "lat": 43.795222,
+   "lon": -110.520458,
+   "ground_m": 2160.7,
+   "eye_height_m": 1.6,
+   "eye_m": 2162.3,
+   "from_gate": {
+    "east_m": 1600,
+    "north_m": 850,
+    "distance_m": 1812,
+    "bearing_deg": 62.0,
+    "above_gate_m": 80.2
+   },
+   "heading_deg": 264.744,
+   "pitch_deg": 1.678,
+   "roll_deg": 0.769,
+   "hfov_deg": 41.687,
+   "vfov_deg": 28.49,
+   "focal_px": 2889.2,
+   "principal_point_px": [
+    1100.0,
+    733.5
+   ],
+   "picture_centre": {
+    "heading_deg": 264.745,
+    "pitch_deg": 1.678
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.39519)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0285,
+   "residual": {
+    "columns": 1707,
+    "rms_px": 1.91,
+    "rms_deg": 0.0378,
+    "median_abs_px": 1.05,
+    "median_abs_deg": 0.0209,
+    "truncated_rms_px": 1.85,
+    "truncated_at_px": 6.0,
+    "within_truncation": 0.989,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1707,
+    "of": 2200,
+    "masked_by_hand": [
+     {
+      "from": 790,
+      "to": 915,
+      "why": "the second rider's head"
+     },
+     {
+      "from": 1100,
+      "to": 1230,
+      "why": "the third rider's head"
+     },
+     {
+      "from": 1495,
+      "to": 1655,
+      "why": "the fourth rider's hat"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": true,
+   "position": {
+    "basis": "solved from the skyline, on ground a horse stands on",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 1.928,
+     "threshold_px": 2.121,
+     "long_m": 802,
+     "short_m": 430,
+     "long_axis_bearing_deg": 86.9,
+     "area_ha": 12.5,
+     "furthest_from_best_m": 658,
+     "ground_min_m": 2136,
+     "ground_max_m": 2177,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       1200,
+       650
+      ],
+      [
+       1250,
+       650
+      ],
+      [
+       1000,
+       700
+      ],
+      [
+       1050,
+       700
+      ],
+      [
+       1100,
+       700
+      ],
+      [
+       1150,
+       700
+      ],
+      [
+       1350,
+       700
+      ],
+      [
+       1500,
+       700
+      ],
+      [
+       1550,
+       700
+      ],
+      [
+       1600,
+       700
+      ],
+      [
+       1650,
+       700
+      ],
+      [
+       950,
+       750
+      ],
+      [
+       1000,
+       750
+      ],
+      [
+       1150,
+       750
+      ],
+      [
+       1200,
+       750
+      ],
+      [
+       1250,
+       750
+      ],
+      [
+       1300,
+       750
+      ],
+      [
+       1350,
+       750
+      ],
+      [
+       1400,
+       750
+      ],
+      [
+       1450,
+       750
+      ],
+      [
+       1500,
+       750
+      ],
+      [
+       1550,
+       750
+      ],
+      [
+       1600,
+       750
+      ],
+      [
+       1650,
+       750
+      ],
+      [
+       950,
+       800
+      ],
+      [
+       1000,
+       800
+      ],
+      [
+       1050,
+       800
+      ],
+      [
+       1150,
+       800
+      ],
+      [
+       1200,
+       800
+      ],
+      [
+       1250,
+       800
+      ],
+      [
+       1300,
+       800
+      ],
+      [
+       1350,
+       800
+      ],
+      [
+       1450,
+       800
+      ],
+      [
+       1500,
+       800
+      ],
+      [
+       1550,
+       800
+      ],
+      [
+       1600,
+       800
+      ],
+      [
+       1650,
+       800
+      ],
+      [
+       1700,
+       800
+      ],
+      [
+       1000,
+       850
+      ],
+      [
+       1050,
+       850
+      ],
+      [
+       1150,
+       850
+      ],
+      [
+       1200,
+       850
+      ],
+      [
+       1250,
+       850
+      ],
+      [
+       1300,
+       850
+      ],
+      [
+       1350,
+       850
+      ],
+      [
+       1400,
+       850
+      ],
+      [
+       1600,
+       850
+      ],
+      [
+       1400,
+       900
+      ],
+      [
+       1650,
+       950
+      ],
+      [
+       1600,
+       1050
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": 1000.0,
+      "best_north_m": 800.0,
+      "score_px": 1.97,
+      "from_chosen_eye_m": 602
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": 1350.0,
+      "best_north_m": 850.0,
+      "score_px": 1.96,
+      "from_chosen_eye_m": 250,
+      "slope_deg": 5.3
+     }
+    }
+   },
+   "ground_constraint": {
+    "what": "the skyline's fine grid kept only where the 10 m ground within 15 m of the eye slopes no more than 12 degrees (the cover's thresholds: ground a horse stands on); the eye is the best kept one and the region is the kept eyes within the margin of the skyline's own best. The ground's posts are 10 m apart: this tells a flat or a crest from a face, nothing finer",
+    "slope_max_deg": 12.0,
+    "within_m": 15.0,
+    "skyline_best": {
+     "east_m": 1550.0,
+     "north_m": 850.0,
+     "score_px": 1.928,
+     "slope_deg": 5.2,
+     "steepest_within_deg": 15.0
+    },
+    "chosen_score_px": 1.931,
+    "chosen_over_skyline_best": 1.002,
+    "steepest_within_deg": 10.0,
+    "moved_m": 50,
+    "region_eyes_before": 75,
+    "region_eyes_kept": 50,
+    "region_before": {
+     "long_m": 802,
+     "short_m": 428,
+     "long_axis_bearing_deg": 86.6
+    },
+    "slope_here_deg": 4.4
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.027,
+    "edge_px": 4.3,
+    "edge_percent": 0.39,
+    "truncated_rms_px_without": 1.85,
+    "truncated_rms_px_with": 1.65,
+    "median_abs_px_without": 1.05,
+    "median_abs_px_with": 1.07,
+    "heading_with_deg": 264.742,
+    "pitch_with_deg": 1.675,
+    "roll_with_deg": 0.754
+   },
+   "peaks": [
+    {
+     "name": "Buck Mountain",
+     "qid": "Q4982897",
+     "lat": 43.689213,
+     "lon": -110.819213,
+     "dem_m": 3635.5,
+     "bearing_deg": 243.945,
+     "distance_km": 26.74,
+     "angle_deg": 3.049,
+     "pixel": [
+      5.0,
+      639.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 645.0
+    },
+    {
+     "name": "Mount Wister",
+     "qid": "Q6924636",
+     "lat": 43.701806,
+     "lon": -110.816898,
+     "dem_m": 3496.8,
+     "bearing_deg": 246.534,
+     "distance_km": 25.98,
+     "angle_deg": 2.839,
+     "pixel": [
+      151.5,
+      654.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 659.5
+    },
+    {
+     "name": "Veiled Peak",
+     "qid": "Q7918670",
+     "lat": 43.700787,
+     "lon": -110.825972,
+     "dem_m": 3451.3,
+     "bearing_deg": 246.94,
+     "distance_km": 26.69,
+     "angle_deg": 2.66,
+     "pixel": [
+      173.9,
+      664.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 668.0
+    },
+    {
+     "name": "Nez Perce Peak",
+     "qid": "Q7021542",
+     "lat": 43.719306,
+     "lon": -110.797454,
+     "dem_m": 3622.8,
+     "bearing_deg": 249.316,
+     "distance_km": 23.79,
+     "angle_deg": 3.42,
+     "pixel": [
+      305.1,
+      628.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 629.0
+    },
+    {
+     "name": "Cloudveil Dome",
+     "qid": "Q5135781",
+     "lat": 43.71875,
+     "lon": -110.807639,
+     "dem_m": 3663.9,
+     "bearing_deg": 249.862,
+     "distance_km": 24.58,
+     "angle_deg": 3.4,
+     "pixel": [
+      334.5,
+      630.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 631.0
+    },
+    {
+     "name": "South Teton",
+     "qid": "Q7568629",
+     "lat": 43.718657,
+     "lon": -110.818472,
+     "dem_m": 3811.3,
+     "bearing_deg": 250.522,
+     "distance_km": 25.4,
+     "angle_deg": 3.615,
+     "pixel": [
+      370.2,
+      620.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 621.0
+    },
+    {
+     "name": "Middle Teton",
+     "qid": "Q2060335",
+     "lat": 43.729861,
+     "lon": -110.81125,
+     "dem_m": 3899.2,
+     "bearing_deg": 252.813,
+     "distance_km": 24.46,
+     "angle_deg": 3.967,
+     "pixel": [
+      492.1,
+      605.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 606.0
+    },
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 254.41,
+     "distance_km": 23.49,
+     "angle_deg": 4.197,
+     "pixel": [
+      575.8,
+      595.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 596.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 255.249,
+     "distance_km": 23.42,
+     "angle_deg": 4.87,
+     "pixel": [
+      620.0,
+      562.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 563.5
+    },
+    {
+     "name": "Teewinot Mountain",
+     "qid": "Q7694616",
+     "lat": 43.747083,
+     "lon": -110.779769,
+     "dem_m": 3747.9,
+     "bearing_deg": 255.672,
+     "distance_km": 21.5,
+     "angle_deg": 4.135,
+     "pixel": [
+      641.1,
+      600.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 602.0
+    },
+    {
+     "name": "Mount Owen",
+     "qid": "Q1754294",
+     "lat": 43.746898,
+     "lon": -110.797269,
+     "dem_m": 3937.0,
+     "bearing_deg": 256.505,
+     "distance_km": 22.87,
+     "angle_deg": 4.349,
+     "pixel": [
+      684.2,
+      590.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 591.5
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 263.092,
+     "distance_km": 19.78,
+     "angle_deg": 2.946,
+     "pixel": [
+      1017.6,
+      668.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 667.5
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 263.628,
+     "distance_km": 20.85,
+     "angle_deg": 3.055,
+     "pixel": [
+      1044.7,
+      663.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 662.0
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 267.862,
+     "distance_km": 19.88,
+     "angle_deg": 3.463,
+     "pixel": [
+      1258.3,
+      645.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 645.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 272.162,
+     "distance_km": 22.01,
+     "angle_deg": 3.473,
+     "pixel": [
+      1476.8,
+      646.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 647.5
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 280.215,
+     "distance_km": 22.39,
+     "angle_deg": 3.749,
+     "pixel": [
+      1899.8,
+      632.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 633.5
+    },
+    {
+     "name": "Mount Moran",
+     "qid": "Q1546616",
+     "lat": 43.835046,
+     "lon": -110.776528,
+     "dem_m": 3842.9,
+     "bearing_deg": 282.251,
+     "distance_km": 21.02,
+     "angle_deg": 4.49,
+     "pixel": [
+      2011.5,
+      592.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 593.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "The group on the same meadow north-east of the gate, taken on foot (the riders' faces stand above the far horizon: the camera was below a rider's eye), so the eye is 1.6 m. Heads and hats hide three stretches of the skyline, masked by hand. Region long along the line of sight; kept to ground a horse stands on.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.05 px median, 1.91 px RMS, over 1707 columns); the position is known to a region about 802 m long by 430 m wide, its long axis toward 87 degrees; kept to ground a horse stands on (50 of 75 near-best eyes; the skyline's own best stood on 15.0 degrees).",
+   "enu": {
+    "east_m": 1600.4,
+    "north_m": 850.4,
+    "ground_up_m": 79.9,
+    "eye_up_m": 81.5,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.01 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "tree cover",
+    "within_30_m": {
+     "tree cover": 0.97,
+     "grassland": 0.03
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 10,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 4740,
+      "of_9_bearings": 9
+     }
+    }
+   }
+  },
+  {
+   "slug": "back",
+   "title": "Looking back from the saddle",
+   "id": "wyoming-20250809-019",
+   "image": {
+    "file": "/photos/wyoming-20250809-019/2200.webp",
+    "width": 2200,
+    "height": 1467
+   },
+   "lat": 43.793422,
+   "lon": -110.531018,
+   "ground_m": 2130.3,
+   "eye_height_m": 2.4,
+   "eye_m": 2132.7,
+   "from_gate": {
+    "east_m": 750,
+    "north_m": 650,
+    "distance_m": 992,
+    "bearing_deg": 49.1,
+    "above_gate_m": 49.9
+   },
+   "heading_deg": 258.961,
+   "pitch_deg": -3.97,
+   "roll_deg": -0.257,
+   "hfov_deg": 42.337,
+   "vfov_deg": 28.957,
+   "focal_px": 2840.6,
+   "principal_point_px": [
+    1100.0,
+    733.5
+   ],
+   "picture_centre": {
+    "heading_deg": 258.962,
+    "pitch_deg": -3.97
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.39518)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0113,
+   "residual": {
+    "columns": 1689,
+    "rms_px": 1.71,
+    "rms_deg": 0.0345,
+    "median_abs_px": 1.1,
+    "median_abs_deg": 0.0221,
+    "truncated_rms_px": 1.61,
+    "truncated_at_px": 6.0,
+    "within_truncation": 0.994,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1689,
+    "of": 2200,
+    "masked_by_hand": [
+     {
+      "from": 0,
+      "to": 445,
+      "why": "the conifer stand at the left"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline, on ground a horse stands on",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 1.625,
+     "threshold_px": 1.788,
+     "long_m": 701,
+     "short_m": 150,
+     "long_axis_bearing_deg": 83.5,
+     "area_ha": 4.0,
+     "furthest_from_best_m": 450,
+     "ground_min_m": 2126,
+     "ground_max_m": 2167,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       550,
+       600
+      ],
+      [
+       600,
+       600
+      ],
+      [
+       600,
+       650
+      ],
+      [
+       650,
+       650
+      ],
+      [
+       700,
+       650
+      ],
+      [
+       750,
+       650
+      ],
+      [
+       1200,
+       650
+      ],
+      [
+       750,
+       700
+      ],
+      [
+       800,
+       700
+      ],
+      [
+       850,
+       700
+      ],
+      [
+       900,
+       700
+      ],
+      [
+       950,
+       700
+      ],
+      [
+       1000,
+       700
+      ],
+      [
+       1050,
+       700
+      ],
+      [
+       1100,
+       700
+      ],
+      [
+       1150,
+       700
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": 600.0,
+      "best_north_m": 500.0,
+      "score_px": 1.68,
+      "from_chosen_eye_m": 212
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": 900.0,
+      "best_north_m": 600.0,
+      "score_px": 1.67,
+      "from_chosen_eye_m": 158,
+      "slope_deg": 13.7
+     }
+    }
+   },
+   "ground_constraint": {
+    "what": "the skyline's fine grid kept only where the 10 m ground within 15 m of the eye slopes no more than 12 degrees (the cover's thresholds: ground a horse stands on); the eye is the best kept one and the region is the kept eyes within the margin of the skyline's own best. The ground's posts are 10 m apart: this tells a flat or a crest from a face, nothing finer",
+    "slope_max_deg": 12.0,
+    "within_m": 15.0,
+    "skyline_best": {
+     "east_m": 750.0,
+     "north_m": 600.0,
+     "score_px": 1.625,
+     "slope_deg": 16.1,
+     "steepest_within_deg": 18.1
+    },
+    "chosen_score_px": 1.664,
+    "chosen_over_skyline_best": 1.024,
+    "steepest_within_deg": 8.9,
+    "moved_m": 50,
+    "region_eyes_before": 55,
+    "region_eyes_kept": 16,
+    "region_before": {
+     "long_m": 757,
+     "short_m": 340,
+     "long_axis_bearing_deg": 81.9
+    },
+    "slope_here_deg": 4.8
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.035,
+    "edge_px": 5.8,
+    "edge_percent": 0.53,
+    "truncated_rms_px_without": 1.61,
+    "truncated_rms_px_with": 1.41,
+    "median_abs_px_without": 1.1,
+    "median_abs_px_with": 0.9,
+    "heading_with_deg": 258.95,
+    "pitch_with_deg": -3.981,
+    "roll_with_deg": -0.269
+   },
+   "peaks": [
+    {
+     "name": "Mount Wister",
+     "qid": "Q6924636",
+     "lat": 43.701806,
+     "lon": -110.816898,
+     "dem_m": 3496.8,
+     "bearing_deg": 246.176,
+     "distance_km": 25.12,
+     "angle_deg": 3.01,
+     "pixel": [
+      449.8,
+      384.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 389.5
+    },
+    {
+     "name": "Veiled Peak",
+     "qid": "Q7918670",
+     "lat": 43.700787,
+     "lon": -110.825972,
+     "dem_m": 3451.3,
+     "bearing_deg": 246.605,
+     "distance_km": 25.84,
+     "angle_deg": 2.821,
+     "pixel": [
+      472.5,
+      394.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 398.5
+    },
+    {
+     "name": "Nez Perce Peak",
+     "qid": "Q7021542",
+     "lat": 43.719306,
+     "lon": -110.797454,
+     "dem_m": 3622.8,
+     "bearing_deg": 249.029,
+     "distance_km": 22.93,
+     "angle_deg": 3.629,
+     "pixel": [
+      597.4,
+      354.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 358.5
+    },
+    {
+     "name": "Cloudveil Dome",
+     "qid": "Q5135781",
+     "lat": 43.71875,
+     "lon": -110.807639,
+     "dem_m": 3663.9,
+     "bearing_deg": 249.603,
+     "distance_km": 23.72,
+     "angle_deg": 3.601,
+     "pixel": [
+      626.9,
+      355.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 358.0
+    },
+    {
+     "name": "South Teton",
+     "qid": "Q7568629",
+     "lat": 43.718657,
+     "lon": -110.818472,
+     "dem_m": 3811.3,
+     "bearing_deg": 250.296,
+     "distance_km": 24.54,
+     "angle_deg": 3.818,
+     "pixel": [
+      662.2,
+      344.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 347.5
+    },
+    {
+     "name": "Middle Teton",
+     "qid": "Q2060335",
+     "lat": 43.729861,
+     "lon": -110.81125,
+     "dem_m": 3899.2,
+     "bearing_deg": 252.662,
+     "distance_km": 23.59,
+     "angle_deg": 4.191,
+     "pixel": [
+      782.2,
+      326.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 328.0
+    },
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 254.314,
+     "distance_km": 22.62,
+     "angle_deg": 4.439,
+     "pixel": [
+      865.3,
+      313.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 314.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 255.185,
+     "distance_km": 22.55,
+     "angle_deg": 5.138,
+     "pixel": [
+      908.8,
+      278.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 278.0
+    },
+    {
+     "name": "Teewinot Mountain",
+     "qid": "Q7694616",
+     "lat": 43.747083,
+     "lon": -110.779769,
+     "dem_m": 3747.9,
+     "bearing_deg": 255.621,
+     "distance_km": 20.63,
+     "angle_deg": 4.397,
+     "pixel": [
+      931.0,
+      316.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 313.5
+    },
+    {
+     "name": "Mount Owen",
+     "qid": "Q1754294",
+     "lat": 43.746898,
+     "lon": -110.797269,
+     "dem_m": 3937.0,
+     "bearing_deg": 256.489,
+     "distance_km": 22.0,
+     "angle_deg": 4.604,
+     "pixel": [
+      974.4,
+      305.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 305.0
+    },
+    {
+     "name": "Table Mountain",
+     "qid": "Q7673147",
+     "lat": 43.746806,
+     "lon": -110.851898,
+     "dem_m": 3384.3,
+     "bearing_deg": 258.736,
+     "distance_km": 26.28,
+     "angle_deg": 2.624,
+     "pixel": [
+      1087.3,
+      405.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 402.5
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 263.378,
+     "distance_km": 18.92,
+     "angle_deg": 3.177,
+     "pixel": [
+      1319.1,
+      375.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 375.0
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 263.921,
+     "distance_km": 19.99,
+     "angle_deg": 3.278,
+     "pixel": [
+      1346.5,
+      370.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 369.0
+    },
+    {
+     "name": "The Jaw",
+     "qid": "Q8535817",
+     "lat": 43.778472,
+     "lon": -110.787361,
+     "dem_m": 3467.7,
+     "bearing_deg": 265.47,
+     "distance_km": 20.64,
+     "angle_deg": 3.619,
+     "pixel": [
+      1424.6,
+      352.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 351.0
+    },
+    {
+     "name": "Mount Saint John",
+     "qid": "Q6923396",
+     "lat": 43.781806,
+     "lon": -110.773009,
+     "dem_m": 3481.0,
+     "bearing_deg": 266.279,
+     "distance_km": 19.47,
+     "angle_deg": 3.886,
+     "pixel": [
+      1465.6,
+      338.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 337.0
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 268.362,
+     "distance_km": 19.02,
+     "angle_deg": 3.714,
+     "pixel": [
+      1571.8,
+      345.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 345.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 272.782,
+     "distance_km": 21.17,
+     "angle_deg": 3.696,
+     "pixel": [
+      1802.0,
+      342.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 344.5
+    },
+    {
+     "name": "Maidenform Peak",
+     "qid": "Q8535811",
+     "lat": 43.824954,
+     "lon": -110.851157,
+     "dem_m": 3393.4,
+     "bearing_deg": 277.883,
+     "distance_km": 25.93,
+     "angle_deg": 2.683,
+     "pixel": [
+      2077.9,
+      390.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 388.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "Three minutes after the small-riders frame, at the west end of the same ridge where it falls toward the highway: a conifer stand at the left hides the range's south end, the Grand to the range north of Mount Moran over the valley; the rider's hat stands below the skyline. The skyline alone put the eye on an 18 degree face; kept to ground a horse stands on it moves a step and the region narrows across the view.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 1.1 px median, 1.71 px RMS, over 1689 columns); the position is known to a region about 701 m long by 150 m wide, its long axis toward 84 degrees, long along the line of sight: the range's skyline fixes the eye across it and hardly along it; kept to ground a horse stands on (16 of 55 near-best eyes; the skyline's own best stood on 18.1 degrees).",
+   "enu": {
+    "east_m": 750.2,
+    "north_m": 650.2,
+    "ground_up_m": 49.71,
+    "eye_up_m": 52.11,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.01 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "grassland",
+    "within_30_m": {
+     "grassland": 1.0
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 100,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 4070,
+      "of_9_bearings": 9
+     }
+    }
+   }
+  },
+  {
+   "slug": "dust",
+   "title": "Riders ahead in the dust",
+   "id": "wyoming-20250809-015",
+   "image": {
+    "file": "/photos/wyoming-20250809-015/2048.webp",
+    "width": 2048,
+    "height": 1365
+   },
+   "lat": 43.794772,
+   "lon": -110.526049,
+   "ground_m": 2153.5,
+   "eye_height_m": 2.4,
+   "eye_m": 2155.9,
+   "from_gate": {
+    "east_m": 1150,
+    "north_m": 800,
+    "distance_m": 1401,
+    "bearing_deg": 55.2,
+    "above_gate_m": 73.1
+   },
+   "heading_deg": 261.896,
+   "pitch_deg": 1.236,
+   "roll_deg": -1.383,
+   "hfov_deg": 42.647,
+   "vfov_deg": 29.167,
+   "focal_px": 2623.2,
+   "principal_point_px": [
+    1023.9,
+    682.4
+   ],
+   "picture_centre": {
+    "heading_deg": 261.898,
+    "pitch_deg": 1.233
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.36784)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0033,
+   "residual": {
+    "columns": 1642,
+    "rms_px": 2.03,
+    "rms_deg": 0.0442,
+    "median_abs_px": 0.99,
+    "median_abs_deg": 0.0216,
+    "truncated_rms_px": 1.67,
+    "truncated_at_px": 5.6,
+    "within_truncation": 0.987,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1642,
+    "of": 2048,
+    "masked_by_hand": [
+     {
+      "from": 1530,
+      "to": 1795,
+      "why": "the near rider's hat and its blur"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline, on ground a horse stands on",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 1.693,
+     "threshold_px": 1.863,
+     "long_m": 650,
+     "short_m": 202,
+     "long_axis_bearing_deg": 89.7,
+     "area_ha": 7.2,
+     "furthest_from_best_m": 453,
+     "ground_min_m": 2143,
+     "ground_max_m": 2169,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       1100,
+       700
+      ],
+      [
+       1150,
+       700
+      ],
+      [
+       1350,
+       700
+      ],
+      [
+       1150,
+       750
+      ],
+      [
+       1200,
+       750
+      ],
+      [
+       1250,
+       750
+      ],
+      [
+       1300,
+       750
+      ],
+      [
+       1350,
+       750
+      ],
+      [
+       1400,
+       750
+      ],
+      [
+       1450,
+       750
+      ],
+      [
+       1000,
+       800
+      ],
+      [
+       1050,
+       800
+      ],
+      [
+       1150,
+       800
+      ],
+      [
+       1200,
+       800
+      ],
+      [
+       1250,
+       800
+      ],
+      [
+       1300,
+       800
+      ],
+      [
+       1350,
+       800
+      ],
+      [
+       1450,
+       800
+      ],
+      [
+       1500,
+       800
+      ],
+      [
+       1550,
+       800
+      ],
+      [
+       1000,
+       850
+      ],
+      [
+       1050,
+       850
+      ],
+      [
+       1150,
+       850
+      ],
+      [
+       1200,
+       850
+      ],
+      [
+       1250,
+       850
+      ],
+      [
+       1300,
+       850
+      ],
+      [
+       1350,
+       850
+      ],
+      [
+       1400,
+       850
+      ],
+      [
+       1600,
+       850
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": 1100.0,
+      "best_north_m": 750.0,
+      "score_px": 1.69,
+      "from_chosen_eye_m": 71
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": 1500.0,
+      "best_north_m": 800.0,
+      "score_px": 1.83,
+      "from_chosen_eye_m": 350,
+      "slope_deg": 4.3
+     }
+    }
+   },
+   "ground_constraint": {
+    "what": "the skyline's fine grid kept only where the 10 m ground within 15 m of the eye slopes no more than 12 degrees (the cover's thresholds: ground a horse stands on); the eye is the best kept one and the region is the kept eyes within the margin of the skyline's own best. The ground's posts are 10 m apart: this tells a flat or a crest from a face, nothing finer",
+    "slope_max_deg": 12.0,
+    "within_m": 15.0,
+    "skyline_best": {
+     "east_m": 1100.0,
+     "north_m": 750.0,
+     "score_px": 1.693,
+     "slope_deg": 9.2,
+     "steepest_within_deg": 14.6
+    },
+    "chosen_score_px": 1.722,
+    "chosen_over_skyline_best": 1.017,
+    "steepest_within_deg": 5.2,
+    "moved_m": 71,
+    "region_eyes_before": 44,
+    "region_eyes_kept": 29,
+    "region_before": {
+     "long_m": 652,
+     "short_m": 258,
+     "long_axis_bearing_deg": 87.6
+    },
+    "slope_here_deg": 4.1
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.033,
+    "edge_px": 5.1,
+    "edge_percent": 0.5,
+    "truncated_rms_px_without": 1.67,
+    "truncated_rms_px_with": 1.51,
+    "median_abs_px_without": 0.99,
+    "median_abs_px_with": 0.88,
+    "heading_with_deg": 261.906,
+    "pitch_with_deg": 1.234,
+    "roll_with_deg": -1.357
+   },
+   "peaks": [
+    {
+     "name": "Static Peak",
+     "qid": "Q7604143",
+     "lat": 43.682731,
+     "lon": -110.81625,
+     "dem_m": 3444.7,
+     "bearing_deg": 241.982,
+     "distance_km": 26.43,
+     "angle_deg": 2.688,
+     "pixel": [
+      72.9,
+      631.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 633.0
+    },
+    {
+     "name": "Buck Mountain",
+     "qid": "Q4982897",
+     "lat": 43.689213,
+     "lon": -110.819213,
+     "dem_m": 3635.5,
+     "bearing_deg": 243.61,
+     "distance_km": 26.31,
+     "angle_deg": 3.116,
+     "pixel": [
+      155.9,
+      609.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 611.0
+    },
+    {
+     "name": "Mount Wister",
+     "qid": "Q6924636",
+     "lat": 43.701806,
+     "lon": -110.816898,
+     "dem_m": 3496.8,
+     "bearing_deg": 246.232,
+     "distance_km": 25.55,
+     "angle_deg": 2.905,
+     "pixel": [
+      287.3,
+      618.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 619.0
+    },
+    {
+     "name": "Veiled Peak",
+     "qid": "Q7918670",
+     "lat": 43.700787,
+     "lon": -110.825972,
+     "dem_m": 3451.3,
+     "bearing_deg": 246.653,
+     "distance_km": 26.26,
+     "angle_deg": 2.721,
+     "pixel": [
+      308.1,
+      627.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 627.0
+    },
+    {
+     "name": "Nez Perce Peak",
+     "qid": "Q7021542",
+     "lat": 43.719306,
+     "lon": -110.797454,
+     "dem_m": 3622.8,
+     "bearing_deg": 249.039,
+     "distance_km": 23.36,
+     "angle_deg": 3.503,
+     "pixel": [
+      423.4,
+      588.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 590.0
+    },
+    {
+     "name": "Cloudveil Dome",
+     "qid": "Q5135781",
+     "lat": 43.71875,
+     "lon": -110.807639,
+     "dem_m": 3663.9,
+     "bearing_deg": 249.603,
+     "distance_km": 24.14,
+     "angle_deg": 3.48,
+     "pixel": [
+      450.5,
+      589.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 590.5
+    },
+    {
+     "name": "South Teton",
+     "qid": "Q7568629",
+     "lat": 43.718657,
+     "lon": -110.818472,
+     "dem_m": 3811.3,
+     "bearing_deg": 250.283,
+     "distance_km": 24.96,
+     "angle_deg": 3.696,
+     "pixel": [
+      482.8,
+      579.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 580.0
+    },
+    {
+     "name": "Middle Teton",
+     "qid": "Q2060335",
+     "lat": 43.729861,
+     "lon": -110.81125,
+     "dem_m": 3899.2,
+     "bearing_deg": 252.607,
+     "distance_km": 24.01,
+     "angle_deg": 4.059,
+     "pixel": [
+      592.4,
+      560.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 561.0
+    },
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 254.226,
+     "distance_km": 23.04,
+     "angle_deg": 4.297,
+     "pixel": [
+      667.8,
+      548.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 548.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 255.08,
+     "distance_km": 22.97,
+     "angle_deg": 4.983,
+     "pixel": [
+      706.8,
+      516.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 516.0
+    },
+    {
+     "name": "Mount Owen",
+     "qid": "Q1754294",
+     "lat": 43.746898,
+     "lon": -110.797269,
+     "dem_m": 3937.0,
+     "bearing_deg": 256.358,
+     "distance_km": 22.42,
+     "angle_deg": 4.455,
+     "pixel": [
+      766.4,
+      540.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 540.0
+    },
+    {
+     "name": "Table Mountain",
+     "qid": "Q7673147",
+     "lat": 43.746806,
+     "lon": -110.851898,
+     "dem_m": 3384.3,
+     "bearing_deg": 258.591,
+     "distance_km": 26.7,
+     "angle_deg": 2.53,
+     "pixel": [
+      871.1,
+      626.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 627.0
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 263.076,
+     "distance_km": 19.33,
+     "angle_deg": 3.038,
+     "pixel": [
+      1075.9,
+      598.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 598.0
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 263.624,
+     "distance_km": 20.4,
+     "angle_deg": 3.144,
+     "pixel": [
+      1100.9,
+      593.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 592.5
+    },
+    {
+     "name": "The Jaw",
+     "qid": "Q8535817",
+     "lat": 43.778472,
+     "lon": -110.787361,
+     "dem_m": 3467.7,
+     "bearing_deg": 265.152,
+     "distance_km": 21.05,
+     "angle_deg": 3.483,
+     "pixel": [
+      1170.5,
+      575.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 576.0
+    },
+    {
+     "name": "Mount Saint John",
+     "qid": "Q6923396",
+     "lat": 43.781806,
+     "lon": -110.773009,
+     "dem_m": 3481.0,
+     "bearing_deg": 265.926,
+     "distance_km": 19.88,
+     "angle_deg": 3.737,
+     "pixel": [
+      1205.7,
+      563.0
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 562.5
+    },
+    {
+     "name": "Rockchuck Peak",
+     "qid": "Q7354988",
+     "lat": 43.788287,
+     "lon": -110.767917,
+     "dem_m": 3392.3,
+     "bearing_deg": 267.956,
+     "distance_km": 19.43,
+     "angle_deg": 3.566,
+     "pixel": [
+      1299.4,
+      568.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 568.0
+    },
+    {
+     "name": "Mount Woodring",
+     "qid": "Q6924655",
+     "lat": 43.802361,
+     "lon": -110.794491,
+     "dem_m": 3531.0,
+     "bearing_deg": 272.336,
+     "distance_km": 21.56,
+     "angle_deg": 3.565,
+     "pixel": [
+      1503.9,
+      561.3
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 564.0
+    },
+    {
+     "name": "Thor Peak",
+     "qid": "Q7796089",
+     "lat": 43.830602,
+     "lon": -110.795139,
+     "dem_m": 3663.6,
+     "bearing_deg": 280.548,
+     "distance_km": 21.96,
+     "angle_deg": 3.843,
+     "pixel": [
+      1904.8,
+      531.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 534.5
+    },
+    {
+     "name": "Mount Moran",
+     "qid": "Q1546616",
+     "lat": 43.835046,
+     "lon": -110.776528,
+     "dem_m": 3842.9,
+     "bearing_deg": 282.648,
+     "distance_km": 20.59,
+     "angle_deg": 4.604,
+     "pixel": [
+      2011.9,
+      489.5
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 493.0
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "Twenty minutes before the four frame, on the same ridge: three riders ahead in the dust, the range hazed and backlit (the lowest contrast of the set); the near rider's hat masked by hand. Unlike the others the skyline fits best at the marked focal length; held at the rays frame's the eye is about 400 m east and fits worse. Kept to ground a horse stands on.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 0.99 px median, 2.03 px RMS, over 1642 columns); the position is known to a region about 650 m long by 202 m wide, its long axis toward 90 degrees, long along the line of sight: the range's skyline fixes the eye across it and hardly along it; kept to ground a horse stands on (29 of 44 near-best eyes; the skyline's own best stood on 14.6 degrees).",
+   "enu": {
+    "east_m": 1150.2,
+    "north_m": 800.3,
+    "ground_up_m": 72.98,
+    "eye_up_m": 75.38,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.01 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "grassland",
+    "within_30_m": {
+     "grassland": 1.0
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 590,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 4380,
+      "of_9_bearings": 9
+     }
+    }
+   }
+  },
+  {
+   "slug": "river",
+   "title": "The range over the river",
+   "id": "wyoming-20250809-012",
+   "image": {
+    "file": "/photos/wyoming-20250809-012/2048.webp",
+    "width": 2048,
+    "height": 1365
+   },
+   "lat": 43.802873,
+   "lon": -110.56332,
+   "ground_m": 2040.5,
+   "eye_height_m": 2.4,
+   "eye_m": 2042.9,
+   "from_gate": {
+    "east_m": -1850,
+    "north_m": 1700,
+    "distance_m": 2512,
+    "bearing_deg": 312.6,
+    "above_gate_m": -39.9
+   },
+   "heading_deg": 249.784,
+   "pitch_deg": 2.227,
+   "roll_deg": -0.374,
+   "hfov_deg": 42.387,
+   "vfov_deg": 28.98,
+   "focal_px": 2640.9,
+   "principal_point_px": [
+    1023.9,
+    682.4
+   ],
+   "picture_centre": {
+    "heading_deg": 249.785,
+    "pitch_deg": 2.224
+   },
+   "focal_basis": "30 mm on the D7500 (7108 px across 5568) times the rendition's scale in the camera's full frame (0.36784)",
+   "principal_point_basis": "the centre of the camera's full frame, carried into the rendition by the registration",
+   "focal_over_marked": 1.0101,
+   "residual": {
+    "columns": 1031,
+    "rms_px": 1.15,
+    "rms_deg": 0.0249,
+    "median_abs_px": 0.5,
+    "median_abs_deg": 0.0107,
+    "truncated_rms_px": 0.9,
+    "truncated_at_px": 5.6,
+    "within_truncation": 0.995,
+    "what": "distance normal to the model's skyline at each clear column of the photograph's far skyline, in pixels of the solved image; degrees are pixels times the angle of one pixel at the principal point"
+   },
+   "skyline_columns": {
+    "clear": 1031,
+    "of": 2048,
+    "masked_by_hand": [
+     {
+      "from": 0,
+      "to": 175,
+      "why": "the spruce at the left"
+     },
+     {
+      "from": 1610,
+      "to": 2048,
+      "why": "the spruce stand at the right"
+     }
+    ]
+   },
+   "focal_at_tolerance_edge": false,
+   "position": {
+    "basis": "solved from the skyline, on ground a horse stands on",
+    "uncertainty": {
+     "what": "every eye on the fine grid whose truncated RMS is within 10% of the best, with the focal length allowed from +0% to +3% of the marked one; the margin is the one that holds the gate frame's GPS when that frame is searched blind (see validation)",
+     "margin": 0.1,
+     "best_score_px": 0.946,
+     "threshold_px": 1.041,
+     "long_m": 620,
+     "short_m": 271,
+     "long_axis_bearing_deg": 72.2,
+     "area_ha": 10.2,
+     "furthest_from_best_m": 316,
+     "ground_min_m": 2038,
+     "ground_max_m": 2046,
+     "touches_search_edge": false,
+     "grid_step_m": 50.0,
+     "cells_east_north_m_from_gate": [
+      [
+       -2000,
+       1600
+      ],
+      [
+       -1950,
+       1600
+      ],
+      [
+       -2100,
+       1650
+      ],
+      [
+       -2050,
+       1650
+      ],
+      [
+       -2000,
+       1650
+      ],
+      [
+       -1950,
+       1650
+      ],
+      [
+       -1900,
+       1650
+      ],
+      [
+       -1850,
+       1650
+      ],
+      [
+       -1800,
+       1650
+      ],
+      [
+       -1750,
+       1650
+      ],
+      [
+       -2100,
+       1700
+      ],
+      [
+       -2050,
+       1700
+      ],
+      [
+       -2000,
+       1700
+      ],
+      [
+       -1950,
+       1700
+      ],
+      [
+       -1900,
+       1700
+      ],
+      [
+       -1850,
+       1700
+      ],
+      [
+       -1800,
+       1700
+      ],
+      [
+       -1750,
+       1700
+      ],
+      [
+       -1700,
+       1700
+      ],
+      [
+       -1650,
+       1700
+      ],
+      [
+       -2000,
+       1750
+      ],
+      [
+       -1950,
+       1750
+      ],
+      [
+       -1900,
+       1750
+      ],
+      [
+       -1850,
+       1750
+      ],
+      [
+       -1800,
+       1750
+      ],
+      [
+       -1750,
+       1750
+      ],
+      [
+       -1700,
+       1750
+      ],
+      [
+       -1650,
+       1750
+      ],
+      [
+       -1950,
+       1800
+      ],
+      [
+       -1900,
+       1800
+      ],
+      [
+       -1850,
+       1800
+      ],
+      [
+       -1800,
+       1800
+      ],
+      [
+       -1750,
+       1800
+      ],
+      [
+       -1700,
+       1800
+      ],
+      [
+       -1650,
+       1800
+      ],
+      [
+       -1550,
+       1800
+      ],
+      [
+       -1850,
+       1850
+      ],
+      [
+       -1800,
+       1850
+      ],
+      [
+       -1700,
+       1850
+      ],
+      [
+       -1650,
+       1850
+      ],
+      [
+       -1600,
+       1850
+      ]
+     ],
+     "with_focal_held_at_marked": {
+      "best_east_m": -2050.0,
+      "best_north_m": 1650.0,
+      "score_px": 1.02,
+      "from_chosen_eye_m": 206
+     },
+     "with_focal_of_the_rays_frame": {
+      "what": "the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; that frame's eye is held along its line of sight by the river and the next frame on the card); recorded, not used to choose",
+      "focal_over_marked": 1.0174,
+      "best_east_m": -1700.0,
+      "best_north_m": 1750.0,
+      "score_px": 0.97,
+      "from_chosen_eye_m": 158,
+      "slope_deg": 0.3
+     }
+    }
+   },
+   "ground_constraint": {
+    "what": "the skyline's fine grid kept only where the 10 m ground within 15 m of the eye slopes no more than 12 degrees (the cover's thresholds: ground a horse stands on); the eye is the best kept one and the region is the kept eyes within the margin of the skyline's own best. The ground's posts are 10 m apart: this tells a flat or a crest from a face, nothing finer",
+    "slope_max_deg": 12.0,
+    "within_m": 15.0,
+    "skyline_best": {
+     "east_m": -1850.0,
+     "north_m": 1700.0,
+     "score_px": 0.946,
+     "slope_deg": 0.7,
+     "steepest_within_deg": 2.1
+    },
+    "chosen_score_px": 0.946,
+    "chosen_over_skyline_best": 1.0,
+    "steepest_within_deg": 2.1,
+    "moved_m": 0,
+    "region_eyes_before": 44,
+    "region_eyes_kept": 41,
+    "region_before": {
+     "long_m": 620,
+     "short_m": 271,
+     "long_axis_bearing_deg": 72.6
+    },
+    "slope_here_deg": 0.7
+   },
+   "radial_distortion_check": {
+    "what": "the same eye and focal length with one radial term let go: the pinhole point the lens lands at (a, b) is (a, b)(1 + k1 r^2), a and b in focal lengths from the principal point, k1 > 0 barrel. Not applied to the pose above. Where it is large and lowers the residual, the photograph sits inside the pinhole's prediction toward the frame's edges by about `edge_px`",
+    "k1": 0.031,
+    "edge_px": 4.8,
+    "edge_percent": 0.47,
+    "truncated_rms_px_without": 0.9,
+    "truncated_rms_px_with": 0.83,
+    "median_abs_px_without": 0.5,
+    "median_abs_px_with": 0.48,
+    "heading_with_deg": 249.787,
+    "pitch_with_deg": 2.227,
+    "roll_with_deg": -0.357
+   },
+   "peaks": [
+    {
+     "name": "Prospectors Mountain",
+     "qid": "Q7250845",
+     "lat": 43.649213,
+     "lon": -110.849398,
+     "dem_m": 3426.4,
+     "bearing_deg": 233.477,
+     "distance_km": 28.64,
+     "angle_deg": 2.654,
+     "pixel": [
+      252.1,
+      662.6
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 663.0
+    },
+    {
+     "name": "Albright Peak",
+     "qid": "Q4712693",
+     "lat": 43.670694,
+     "lon": -110.813935,
+     "dem_m": 3218.9,
+     "bearing_deg": 233.959,
+     "distance_km": 24.93,
+     "angle_deg": 2.604,
+     "pixel": [
+      276.1,
+      665.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 666.0
+    },
+    {
+     "name": "Static Peak",
+     "qid": "Q7604143",
+     "lat": 43.682731,
+     "lon": -110.81625,
+     "dem_m": 3444.7,
+     "bearing_deg": 236.763,
+     "distance_km": 24.32,
+     "angle_deg": 3.204,
+     "pixel": [
+      413.8,
+      637.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 638.0
+    },
+    {
+     "name": "Buck Mountain",
+     "qid": "Q4982897",
+     "lat": 43.689213,
+     "lon": -110.819213,
+     "dem_m": 3635.5,
+     "bearing_deg": 238.504,
+     "distance_km": 24.13,
+     "angle_deg": 3.682,
+     "pixel": [
+      497.7,
+      615.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 616.0
+    },
+    {
+     "name": "Mount Wister",
+     "qid": "Q6924636",
+     "lat": 43.701806,
+     "lon": -110.816898,
+     "dem_m": 3496.8,
+     "bearing_deg": 241.199,
+     "distance_km": 23.26,
+     "angle_deg": 3.486,
+     "pixel": [
+      625.5,
+      625.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 625.5
+    },
+    {
+     "name": "Nez Perce Peak",
+     "qid": "Q7021542",
+     "lat": 43.719306,
+     "lon": -110.797454,
+     "dem_m": 3622.8,
+     "bearing_deg": 243.783,
+     "distance_km": 20.97,
+     "angle_deg": 4.226,
+     "pixel": [
+      746.3,
+      590.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 591.0
+    },
+    {
+     "name": "South Teton",
+     "qid": "Q7568629",
+     "lat": 43.718657,
+     "lon": -110.818472,
+     "dem_m": 3811.3,
+     "bearing_deg": 245.528,
+     "distance_km": 22.53,
+     "angle_deg": 4.4,
+     "pixel": [
+      827.2,
+      582.9
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 583.5
+    },
+    {
+     "name": "Middle Teton",
+     "qid": "Q2060335",
+     "lat": 43.729861,
+     "lon": -110.81125,
+     "dem_m": 3899.2,
+     "bearing_deg": 247.901,
+     "distance_km": 21.5,
+     "angle_deg": 4.851,
+     "pixel": [
+      936.6,
+      561.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 562.0
+    },
+    {
+     "name": "Teepe Pillar",
+     "qid": "Q7694499",
+     "lat": 43.738102,
+     "lon": -110.802083,
+     "dem_m": 3923.8,
+     "bearing_deg": 249.493,
+     "distance_km": 20.48,
+     "angle_deg": 5.168,
+     "pixel": [
+      1009.7,
+      546.8
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 547.0
+    },
+    {
+     "name": "Grand Teton",
+     "qid": "Q2078034",
+     "lat": 43.74125,
+     "lon": -110.802361,
+     "dem_m": 4194.9,
+     "bearing_deg": 250.436,
+     "distance_km": 20.38,
+     "angle_deg": 5.949,
+     "pixel": [
+      1052.8,
+      510.4
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 511.0
+    },
+    {
+     "name": "Table Mountain",
+     "qid": "Q7673147",
+     "lat": 43.746806,
+     "lon": -110.851898,
+     "dem_m": 3384.3,
+     "bearing_deg": 255.04,
+     "distance_km": 23.99,
+     "angle_deg": 3.106,
+     "pixel": [
+      1266.3,
+      639.7
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 640.0
+    },
+    {
+     "name": "Symmetry Spire",
+     "qid": "Q7661333",
+     "lat": 43.773565,
+     "lon": -110.765046,
+     "dem_m": 3207.2,
+     "bearing_deg": 258.691,
+     "distance_km": 16.52,
+     "angle_deg": 3.968,
+     "pixel": [
+      1436.5,
+      597.2
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 598.0
+    },
+    {
+     "name": "Rock of Ages",
+     "qid": "Q7354839",
+     "lat": 43.77412,
+     "lon": -110.778565,
+     "dem_m": 3305.0,
+     "bearing_deg": 259.591,
+     "distance_km": 17.57,
+     "angle_deg": 4.04,
+     "pixel": [
+      1479.0,
+      593.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 594.0
+    },
+    {
+     "name": "Mount Saint John",
+     "qid": "Q6923396",
+     "lat": 43.781806,
+     "lon": -110.773009,
+     "dem_m": 3481.0,
+     "bearing_deg": 262.149,
+     "distance_km": 16.99,
+     "angle_deg": 4.771,
+     "pixel": [
+      1600.6,
+      556.1
+     ],
+     "on_skyline": true,
+     "photo_skyline_v": 557.5
+    }
+   ],
+   "peaks_what": "named summits the camera puts on the picture's skyline: `pixel` is where the model puts the summit, `photo_skyline_v` the row of the photograph's own skyline in that column",
+   "note": "9 August, mid-morning on the ride: across the Snake to a spruce bank with the Grand Teton over it; the spruce hide the range's foot and its north half, so the skyline is the Grand and its neighbours. It fits to half a pixel. The phone's GPS put him at this bend of the river the day before (`phone_fixes`: 8 August, 16:08), a few hundred metres away.",
+   "confidence": "Heading and field of view are good to about a tenth of a degree (the skyline fits to 0.5 px median, 1.15 px RMS, over 1031 columns); the position is known to a region about 620 m long by 271 m wide, its long axis toward 72 degrees, long along the line of sight: the range's skyline fixes the eye across it and hardly along it; kept to ground a horse stands on (41 of 44 near-best eyes; the skyline's own best stood on 2.1 degrees).",
+   "enu": {
+    "east_m": -1850.1,
+    "north_m": 1700.8,
+    "ground_up_m": -40.47,
+    "eye_up_m": -38.07,
+    "_readme": "In record.json frame (ENU at the gate). Heading is degrees from true north at the spot; here it differs from the frame azimuth by 0.02 degrees."
+   },
+   "land_cover_check": {
+    "what": "ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on nine bearings across the picture's middle third. It calls the sage flat grassland and much of the Snake's gravel bare; a witness, not used to choose",
+    "at_eye": "tree cover",
+    "within_30_m": {
+     "tree cover": 0.61,
+     "grassland": 0.39
+    },
+    "first_ahead": {
+     "tree cover": {
+      "median_m": 90,
+      "of_9_bearings": 9
+     },
+     "permanent water": {
+      "median_m": 370,
+      "of_9_bearings": 9
+     }
+    }
+   }
   }
  ],
  "clock": {
@@ -3415,13 +8589,13 @@
   "file": "where.jpg (in the scratch folder; for Jack to confirm or correct each spot)",
   "east_m": [
    -5200.0,
-   3105.0
+   3450.0
   ],
   "north_m": [
-   -3531.785714285714,
-   3586.785714285714
+   -3679.6428571428573,
+   3734.6428571428573
   ],
-  "metres_per_pixel": 4.7457142857142856
+  "metres_per_pixel": 4.942857142857143
  },
  "summits": {
   "source": "Wikidata (CC0): mountains within 50 km of the gate, coordinates P625, GNIS id P590",

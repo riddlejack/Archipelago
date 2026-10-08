@@ -1,4 +1,4 @@
-"""Where Jack stood: the camera of five Wyoming photographs, from the skyline in each against the 10 m elevation model.
+"""Where Jack stood: the camera of fourteen Wyoming photographs, from the skyline in each against the 10 m elevation model.
 
 The Wyoming island's camera ends by descending to where a photograph was taken, and the rendered range is judged
 beside his range photographs. The D7500 recorded no positions, so each frame's camera is solved here from its own
@@ -57,6 +57,14 @@ gate on the local tangent plane.
 The clock. A brief gave the rays frame as 2:44 pm; the camera's corrected clock says 3:44 pm. `clock` measures where
 the shafts in that frame converge and where the sun stood at each hour; the shafts turn out not to point at the sun
 at either hour (see the record), so a second check is made on a frame taken at sundown by the same clock.
+
+Added 8 October (NEW: nine more range frames, to choose the island's new place from evidence). They are solved as the
+riders and two frames are, with three things recorded beside each and one applied where asked. Recorded: where the
+eye goes with the focal length held at the one the rays frame solved to (the same 30 mm lens; `rays_lens`), the island's
+own frame (`enu`), and what WorldCover calls the ground there (`land_cover_check`). Applied where a frame declares
+`ground=True` (its skyline-only region long along the line of sight): the eye kept to ground a horse stands on, the
+cover's slope thresholds (`far_ground`), and for the small-riders frame the cover's brow term as well. The sheet's
+thumbnails go to two columns past five frames, and its enlarged inset holds only the 11 August hill.
 """
 
 import argparse
@@ -136,8 +144,111 @@ FRAMES = {
                    other=[(1050, 480, 1250, 560), (830, 360, 950, 420)]),
         mask_cols=[],
         search=dict(east=(-5000.0, 4000.0), north=(-5000.0, 5000.0))),
+    # 11 August, the sage flat after the hill ride (16:34 to 16:47): the range seen from the valley floor
+    "flat": dict(
+        id="wyoming-20250811-010", width=2200, eye_m=2.4, lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8691"),
+        sector=(240.0, 340.0), d_max=40000.0, band=(500, 800), H=10,
+        seeds=dict(sky=[(20, 470, 200, 560), (600, 470, 750, 520), (1000, 560, 1110, 620), (1550, 520, 1700, 580),
+                        (1900, 530, 2150, 580)],
+                   far=[(50, 660, 250, 740), (650, 620, 900, 720), (1550, 650, 1800, 720), (1950, 640, 2150, 720),
+                        (350, 680, 550, 740)],
+                   other=[(50, 770, 300, 800), (1150, 640, 1230, 740), (1280, 640, 1420, 720), (1700, 790, 1900, 820)]),
+        mask_cols=[(1110, 1500, "the cottonwoods and the near rider's hat")],
+        search=dict(east=(-7000.0, 4000.0), north=(-6000.0, 6000.0))),
+    "moran": dict(
+        id="wyoming-20250811-011", width=2200, eye_m=2.4, ground=True,
+        lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8692-2"),
+        sector=(235.0, 325.0), d_max=40000.0, band=(30, 330), H=8,
+        seeds=dict(sky=[(300, 20, 500, 90), (850, 60, 1000, 110), (1150, 100, 1250, 140), (1900, 80, 2050, 140),
+                        (20, 120, 120, 190)],
+                   far=[(250, 200, 450, 280), (1450, 120, 1650, 220), (800, 200, 1000, 260), (1850, 210, 2050, 250)],
+                   other=[(300, 400, 500, 450), (1100, 330, 1300, 400), (1800, 260, 1950, 360)]),
+        mask_cols=[(2120, 2200, "the willow leaves at the right edge")],
+        search=dict(east=(-7000.0, 4000.0), north=(-6000.0, 6000.0))),
+    "treeline": dict(
+        id="wyoming-20250811-007", width=2200, eye_m=2.4, ground=True,
+        lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8667"),
+        sector=(215.0, 305.0), d_max=40000.0, band=(480, 720), H=8,
+        seeds=dict(sky=[(1150, 470, 1300, 560), (750, 470, 900, 540), (1400, 470, 1550, 530), (1800, 470, 1950, 520),
+                        (300, 470, 500, 540)],
+                   far=[(950, 580, 1100, 650), (1500, 600, 1700, 650), (1850, 580, 2000, 620), (1180, 600, 1250, 635)],
+                   other=[(200, 620, 450, 700), (1980, 620, 2060, 680), (1500, 700, 1700, 740), (1050, 680, 1250, 740)]),
+        mask_cols=[(0, 700, "the conifer stand in front of the range's south end"),
+                   (2140, 2200, "a cottonwood's crown at the edge")],
+        search=dict(east=(-7000.0, 4000.0), north=(-6000.0, 6000.0))),
+    "trail": dict(
+        id="wyoming-20250811-008", width=2200, eye_m=2.4, lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8669"),
+        sector=(240.0, 330.0), d_max=40000.0, band=(360, 620), H=8,
+        seeds=dict(sky=[(650, 360, 800, 420), (1450, 400, 1600, 450), (1700, 380, 1900, 450), (850, 380, 1000, 430)],
+                   far=[(1150, 420, 1300, 480), (1250, 440, 1350, 490), (1450, 480, 1550, 500), (1880, 480, 2000, 500)],
+                   other=[(100, 400, 400, 600), (900, 520, 1100, 600), (1450, 520, 1650, 600), (2080, 430, 2180, 550)]),
+        mask_cols=[(0, 610, "the cottonwood at the left"), (2040, 2200, "the cottonwood at the right")],
+        search=dict(east=(-7000.0, 4000.0), north=(-6000.0, 6000.0))),
+    # 9 August, the afternoon ride (15:48 to 16:16): the range from a high meadow and a saddle
+    "small": dict(
+        id="wyoming-20250809-017", width=2048, eye_m=2.4, ground=True,
+        lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8454"),
+        sector=(220.0, 320.0), d_max=40000.0, band=(700, 960), H=8,
+        seeds=dict(sky=[(100, 700, 300, 760), (800, 700, 1000, 780), (1300, 700, 1500, 790), (1950, 700, 2040, 810),
+                        (650, 760, 720, 820)],
+                   far=[(400, 820, 600, 900), (900, 850, 1100, 920), (1300, 860, 1450, 920), (1600, 820, 1700, 880),
+                        (100, 860, 300, 920)],
+                   other=[(1820, 820, 1880, 900), (50, 960, 200, 1000), (1500, 960, 1700, 1040)]),
+        mask_cols=[(1755, 1945, "the conifer at the right standing over Mount Moran")],
+        search=dict(east=(-8000.0, 8000.0), north=(-8000.0, 8000.0)),
+        # the meadow's brow against the valley floor beyond it, between the aspens at the left and the fence: seeds
+        # as for the cover's (sky: the meadow below the brow; far: what lies beyond; other: aspens, fence, riders)
+        brow=dict(cols=(600, 1300), rows=(990, 1160), H=10, r_max=800.0,
+                  seeds=dict(sky=[(650, 1110, 1250, 1200), (800, 1075, 1200, 1100)],
+                             far=[(700, 1000, 1200, 1040), (600, 1045, 900, 1055), (1000, 1030, 1250, 1050)],
+                             other=[(100, 1000, 450, 1080), (1550, 1000, 1750, 1100), (1330, 1030, 1390, 1070)]))),
+    "four": dict(
+        id="wyoming-20250809-016", width=2200, eye_m=1.6, ground=True,
+        lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8440"),
+        sector=(220.0, 315.0), d_max=40000.0, band=(540, 800), H=8,
+        seeds=dict(sky=[(100, 560, 300, 620), (950, 560, 1100, 640), (1700, 560, 1850, 640), (2100, 540, 2190, 590),
+                        (400, 560, 520, 595)],
+                   far=[(500, 650, 700, 720), (1300, 680, 1450, 740), (1900, 640, 2100, 720), (100, 690, 250, 760),
+                        (1700, 690, 1850, 760)],
+                   other=[(800, 760, 900, 850), (1500, 700, 1600, 760), (1120, 700, 1200, 760), (400, 720, 470, 780),
+                          (0, 760, 100, 840)]),
+        mask_cols=[(790, 915, "the second rider's head"), (1100, 1230, "the third rider's head"),
+                   (1495, 1655, "the fourth rider's hat")],
+        search=dict(east=(-8000.0, 8000.0), north=(-8000.0, 8000.0))),
+    "back": dict(
+        id="wyoming-20250809-019", width=2200, eye_m=2.4, ground=True,
+        lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8470"),
+        sector=(215.0, 305.0), d_max=40000.0, band=(270, 560), H=8,
+        seeds=dict(sky=[(500, 280, 650, 340), (1100, 300, 1250, 370), (1500, 290, 1650, 330), (1950, 290, 2100, 350),
+                        (250, 260, 400, 300)],
+                   far=[(850, 380, 1000, 450), (1300, 400, 1450, 470), (1700, 400, 1850, 470), (1950, 430, 2100, 480),
+                        (600, 400, 700, 440)],
+                   other=[(100, 380, 300, 470), (200, 520, 500, 580), (790, 440, 840, 500), (2050, 530, 2190, 590)]),
+        mask_cols=[(0, 445, "the conifer stand at the left")],
+        search=dict(east=(-8000.0, 8000.0), north=(-8000.0, 8000.0))),
+    "dust": dict(
+        id="wyoming-20250809-015", width=2048, eye_m=2.4, ground=True,
+        lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8408"),
+        sector=(215.0, 310.0), d_max=40000.0, band=(470, 760), H=8,
+        seeds=dict(sky=[(100, 470, 300, 560), (900, 470, 1100, 540), (1400, 470, 1600, 540), (300, 520, 400, 570)],
+                   far=[(500, 620, 700, 680), (1100, 600, 1300, 660), (1850, 580, 2000, 650), (100, 660, 300, 700)],
+                   other=[(1600, 620, 1720, 700), (100, 740, 300, 790), (700, 730, 780, 790)]),
+        mask_cols=[(1530, 1795, "the near rider's hat and its blur")],
+        search=dict(east=(-8000.0, 8000.0), north=(-8000.0, 8000.0))),
+    # 9 August, the morning: the Snake
+    "river": dict(
+        id="wyoming-20250809-012", width=2048, eye_m=2.4, ground=True,
+        lens=dict(kind="d7500", focal_mm=30.0, full="DSC_8305"),
+        sector=(210.0, 310.0), d_max=40000.0, band=(460, 740), H=8,
+        seeds=dict(sky=[(300, 460, 500, 560), (1100, 460, 1250, 540), (600, 480, 700, 560), (1400, 470, 1550, 560)],
+                   far=[(950, 560, 1100, 640), (800, 580, 900, 640), (1150, 600, 1250, 640), (250, 670, 350, 690)],
+                   other=[(100, 700, 300, 760), (1300, 600, 1340, 700), (1700, 580, 1900, 700), (620, 640, 680, 720)]),
+        mask_cols=[(0, 175, "the spruce at the left"), (1610, 2048, "the spruce stand at the right")],
+        search=dict(east=(-7000.0, 3000.0), north=(-7000.0, 7000.0))),
 }
-ORDER = ["gate", "rays", "cover", "riders", "two"]
+# The first five, then (8 October) more of the range frames, solved to choose the island's new place from evidence
+NEW = ["flat", "moran", "treeline", "trail", "small", "four", "back", "dust", "river"]
+ORDER = ["gate", "rays", "cover", "riders", "two"] + NEW
 
 
 def log(*a):
@@ -884,7 +995,11 @@ def write_overlays(name, scratch, im, canvas, seen, pts):
 
 # --- the sheet for Jack: where.jpg -----------------------------------------------------------------
 
-COLOURS = {"gate": (20, 20, 20), "rays": (230, 159, 0), "cover": (213, 94, 0), "riders": (0, 114, 178), "two": (0, 158, 115)}
+COLOURS = {"gate": (20, 20, 20), "rays": (230, 159, 0), "cover": (213, 94, 0), "riders": (0, 114, 178), "two": (0, 158, 115),
+           # 11 August on the flat in purples, 9 August's afternoon ride in blues and teals, the river in brown
+           "flat": (120, 40, 160), "moran": (170, 80, 200), "treeline": (90, 60, 130), "trail": (200, 120, 220),
+           "small": (20, 60, 160), "four": (60, 130, 220), "back": (0, 120, 120), "dust": (40, 180, 200),
+           "river": (140, 90, 40)}
 
 
 def hillshade(z, dx, dy, az=315.0, alt=45.0):
@@ -1074,14 +1189,20 @@ def where_sheet(scratch, poses, gate, titles, fixes=()):
     d.polygon([(MW - 50, 26), (MW - 62, 54), (MW - 38, 54)], fill=(0, 0, 0))
     d.text((MW - 58, 114), "N", fill=(0, 0, 0), font=f_m)
     ty, th_w = 10, 600
-    for name in ORDER:
+    ncol = 1 if len(ORDER) <= 5 else 2  # more than five frames: two columns of smaller thumbnails
+    nrow = -(-len(ORDER) // ncol)
+    cw = (th_w - 10 * (ncol - 1)) // ncol
+    t_h = int((MH - 20 - nrow * 46) / nrow)
+    for k, name in enumerate(ORDER):
         im = Image.fromarray(rendition(name))
-        t_h = int((MH - 20 - 5 * 46) / 5)
-        im.thumbnail((th_w, t_h))
-        sheet.paste(im, (MW + 25, ty))
-        d.rectangle([MW + 25, ty + im.height + 4, MW + 25 + 26, ty + im.height + 30], fill=COLOURS[name])
-        d.text((MW + 25 + 34, ty + im.height + 4), titles[name], fill=(0, 0, 0), font=f_m)
-        ty += t_h + 46
+        im.thumbnail((cw, t_h))
+        tx = MW + 25 + (k % ncol) * (cw + 10)
+        ty = 10 + (k // ncol) * (t_h + 46)
+        sheet.paste(im, (tx, ty))
+        d.rectangle([tx, ty + im.height + 4, tx + 26, ty + im.height + 30], fill=COLOURS[name])
+        f_t = f_m if ncol == 1 else f_s
+        title = titles[name] if d.textlength(titles[name], font=f_t) <= cw - 34 else titles[name][:28] + "..."
+        d.text((tx + 34, ty + im.height + 4), title, fill=(0, 0, 0), font=f_t)
     y = MH + 12
     d.text((20, y), "Where each photograph was taken, as solved from its skyline against the USGS 10 m elevation model.",
            fill=(0, 0, 0), font=f_b)
@@ -1117,6 +1238,8 @@ def f_bounds(intr, tag):
     fn = intr["f_nom"]
     if tag == "nominal":
         return fn, fn, [1, 1, 1, 0, 0, 0]
+    if tag == "lens":  # held at the focal length the rays frame solved to (the same 30 mm lens): see `rays_lens`
+        return fn * intr["lens_ratio"], fn * intr["lens_ratio"], [1, 1, 1, 0, 0, 0]
     if tag == "band":
         return fn * (1 + intr["tol"][0]), fn * (1 + intr["tol"][1]), [1, 1, 1, 1, 0, 0]
     return fn, fn * 1.6, [1, 1, 1, 1, 0, 0]  # "free": no shorter than the lens allows
@@ -1279,6 +1402,18 @@ def solve_gate(scratch, fresh, jobs):
     return rec, val, dict(pts=pts, im=im, x=x, m=m, lat=gate[0], lon=gate[1], canopy=0.0, maps=maps)
 
 
+def rays_lens():
+    """The 30 mm lens's focal length as the rays frame solved it (over the marked one), from the record already written:
+    of the five first frames the one whose eye is held along its line of sight by two more witnesses (the river and the
+    next frame on the card), so its focal length is the best evidence of the lens's own."""
+    if not OUT.is_file():
+        return None
+    for f in json.loads(OUT.read_text(encoding="utf-8")).get("frames", []):
+        if f["slug"] == "rays":
+            return float(f["focal_over_marked"])
+    return None
+
+
 def solve_far(name, scratch, fresh, jobs):
     """A frame whose far skyline is the range: position by search, the camera at the best eye."""
     c = FRAMES[name]
@@ -1289,6 +1424,12 @@ def solve_far(name, scratch, fresh, jobs):
     x0, s0 = initial_camera(pts, gate[0], gate[1], c["eye_m"], c["sector"], c["d_max"], intr, w, h, free_f=intr["tol"] is None)
     tags = ("nominal", "band") if intr["tol"] else ("free",)
     maps = search_maps(name, scratch, fresh, jobs, pts, intr, w, h, gate[0], gate[1], x0, c["search"], tags)
+    lens_map = None
+    if name in NEW and c["lens"].get("focal_mm") == 30.0 and rays_lens():
+        # a witness along the line of sight, recorded and not used to choose: the same search with the focal length
+        # held at the rays frame's (the method's eye stays the best with the focal length inside its tolerance)
+        intr["lens_ratio"] = rays_lens()
+        lens_map = search_maps(name, scratch, fresh, jobs, pts, intr, w, h, gate[0], gate[1], x0, c["search"], ("lens",))
     # the eye is the best with the focal length free inside its tolerance (a marked focal length is nominal: the gate
     # frame's phone is 1.6 % longer than its mark); the same search with the focal length held is recorded beside it
     pick = wide = tags[-1]
@@ -1340,13 +1481,20 @@ def solve_far(name, scratch, fresh, jobs):
             log(f"  {name}: {len(ok)} of {len(rows)} skyline near-ties put the river within {WATER[name]['max_px']:.0f} px; "
                 f"best {wd:.1f} px at {be:+.0f} E {bn:+.0f} N (the skyline's own best with the marked focal length: "
                 f"{river['at_skyline_best_with_marked_focal']['river_px']} px)")
+    gc = None
+    if c.get("ground"):
+        # an eye on ground a horse stands on: of the skyline's fine grid, only eyes whose 10 m ground within
+        # GROUND['within_m'] slopes no more than GROUND['slope_max_deg'] (the cover's thresholds); see `far_ground`
+        be, bn, bx, also, g_margin, gc = far_ground(name, maps[wide]["fine"], gate, also)
+        flo = fhi = float(bx[3])
+        free = [1, 1, 1, 0, 0, 0]
     lat, lon = offset(gate[0], gate[1], be, bn)
     x, e, m = final_fit(name, pts, lat, lon, bx, intr, w, h, free, flo, fhi)
     rec = pose_record(name, lat, lon, x, e, m, intr, w, h, pts, gate)
     ratio = float(x[3]) / intr["f_nom"] - 1.0
     rec["focal_at_tolerance_edge"] = bool(min(abs(ratio - intr["tol"][0]), abs(ratio - intr["tol"][1])) < 0.002
                                           and abs(ratio) > 0.002)
-    R = region(maps[wide]["fine"], gate[0], gate[1], also=also)
+    R = region(maps[wide]["fine"], gate[0], gate[1], margin=g_margin if gc else MARGIN, also=also)
     rec["position"] = {"basis": "solved from the skyline" + (", then the river's place in the picture" if river else ""),
                        "uncertainty": uncertainty_record(R, intr, wide, be, bn, {"river": river} if river else None)}
     if river:
@@ -1357,7 +1505,113 @@ def solve_far(name, scratch, fresh, jobs):
         rec["position"]["uncertainty"]["with_focal_held_at_marked"] = {
             "best_east_m": fe, "best_north_m": fn2, "score_px": round(fs, 2),
             "from_chosen_eye_m": round(math.hypot(fe - be, fn2 - bn))}
+    if lens_map:
+        le, ln, ls, lx = argbest(lens_map["lens"]["fine"])
+        rec["position"]["uncertainty"]["with_focal_of_the_rays_frame"] = {
+            "what": ("the same search with the focal length held at the one the rays frame solved to (the same 30 mm lens; "
+                     "that frame's eye is held along its line of sight by the river and the next frame on the card); "
+                     "recorded, not used to choose"),
+            "focal_over_marked": round(intr["lens_ratio"], 4), "best_east_m": le, "best_north_m": ln,
+            "score_px": round(ls, 2), "from_chosen_eye_m": round(math.hypot(le - be, ln - bn)),
+            "slope_deg": round(float(slope_at(gate, le, ln)), 1)}
+    if gc:
+        rec["position"]["basis"] += ", on ground a horse stands on"
+        gc["slope_here_deg"] = round(float(slope_at(gate, be, bn)), 1)
+        rec["ground_constraint"] = gc
     return rec, dict(pts=pts, im=im, x=x, m=m, lat=lat, lon=lon, canopy=0.0, maps=maps, region=R, water=water)
+
+
+def far_ground(name, fine, gate, also=None):
+    """The ground constraint for a frame whose skyline is the range: every eye of the skyline's fine grid is kept only
+    where the 10 m ground within GROUND['within_m'] of it slopes no more than GROUND['slope_max_deg'] (a horse stands
+    there); the eye is the best kept one. Nothing about the skyline fit changes. Returns the eye, its camera, the mask
+    of kept cells for the region, and the record of what the constraint did."""
+    G = GROUND
+    E, N = np.meshgrid(fine["east"], fine["north"])
+    sl = slope_within(gate, E.ravel(), N.ravel(), G["within_m"]).reshape(E.shape)
+    gentle = sl <= G["slope_max_deg"]
+    keep = gentle if also is None else (gentle & also)
+    sc = fine["score"]
+    best0 = float(np.nanmin(sc if also is None else np.where(also, sc, np.inf)))
+    i0 = np.unravel_index(int(np.nanargmin(sc if also is None else np.where(also, sc, np.inf))), sc.shape)
+    near = sc <= best0 * (1.0 + MARGIN)
+    if not keep.any():
+        raise SystemExit(f"{name}: no eye on the fine grid stands on ground of {G['slope_max_deg']:g} degrees or less")
+    brow = None
+    spec = FRAMES[name].get("brow")
+    if spec:
+        # the cover's second term: the near ground's brow the model shows from each gentle eye near the skyline's best,
+        # through the camera fitted there, against the photograph's own (see `photo_brow`, `brow_fit`)
+        im = rendition(name)
+        h, w = im.shape[:2]
+        bpx = photo_brow(im, spec)
+        rows = []
+        for i, j in zip(*np.nonzero(keep & (sc <= best0 * (1.0 + 3.0 * MARGIN)))):
+            e, n = float(fine["east"][j]), float(fine["north"][i])
+            la, lo_ = offset(gate[0], gate[1], e, n)
+            x = fine["cams"][i, j]
+            bf = brow_fit(la, lo_, FRAMES[name]["eye_m"], x, w, h, bpx, r_max=spec["r_max"])
+            deg = bf["abs_px"] * math.degrees(1.0 / x[3])
+            holds = bool(bf["in_view"] >= 0.8 and bf["dist_m"] >= G["brow_min_m"] and bf["fall_m"] > 0.0)
+            total = ((float(sc[i, j]) - best0) / (MARGIN * best0)) ** 2 + (deg / G["brow_tol_deg"]) ** 2
+            rows.append((total, not holds, i, j, e, n, deg, bf))
+        rows.sort(key=lambda r: (r[1], r[0]))
+        if not rows:
+            raise SystemExit(f"{name}: no gentle eye within reach of the skyline's best to test the brow from")
+        top = rows[0]
+        k = (top[2], top[3])
+        tie = [r for r in rows if not r[1] and r[0] <= top[0] + 1.0] or [top]
+        brow = {"what": ("the photograph's near brow (where the near ground ends against what lies beyond, in columns "
+                         f"{spec['cols'][0]} to {spec['cols'][1]}) against the model's from each gentle eye within "
+                         f"{3 * MARGIN:.0%} of the skyline's best, through the camera fitted there; the eye is the one with "
+                         "the least sum of two squares, as for the cover: its skyline score over the best in units of the "
+                         f"margin, and its brow's median miss in units of {G['brow_tol_deg']:g} degree"),
+                "photograph_brow": {"columns": int(len(bpx)), "of_width": w,
+                                    "row_px_10_50_90": [round(float(v)) for v in np.percentile(bpx[:, 1], [10, 50, 90])]
+                                    if len(bpx) else None},
+                "eyes_tested": len(rows), "holding": sum(1 for r in rows if not r[1]),
+                "chosen": {"brow_miss_deg": round(top[6], 2), "brow_row_less_photograph_px": round(top[7]["dv_px"]),
+                           "brow_distance_m": round(top[7]["dist_m"]), "ground_falls_m": round(top[7]["fall_m"], 1),
+                           "holds": not top[1]},
+                "near_ties": [{"east_m": r[4], "north_m": r[5], "skyline_score_px": round(float(sc[r[2], r[3]]), 2),
+                               "brow_miss_deg": round(r[6], 2), "brow_distance_m": round(r[7]["dist_m"])} for r in tie[:8]],
+                "near_tie_spread_m": round(max(math.hypot(r[4] - top[4], r[5] - top[5]) for r in tie))}
+        keep = np.zeros_like(keep)
+        for r in tie:
+            keep[r[2], r[3]] = True
+    else:
+        k = np.unravel_index(int(np.nanargmin(np.where(keep, sc, np.inf))), sc.shape)
+    be, bn = float(fine["east"][k[1]]), float(fine["north"][k[0]])
+    e0, n0 = float(fine["east"][i0[1]]), float(fine["north"][i0[0]])
+    R0 = region(fine, gate[0], gate[1], also=also)
+    gc = {"what": (f"the skyline's fine grid kept only where the 10 m ground within {G['within_m']:g} m of the eye slopes no "
+                   f"more than {G['slope_max_deg']:g} degrees (the cover's thresholds: ground a horse stands on); the eye is "
+                   "the best kept one and the region is the kept eyes within the margin of the skyline's own best. The "
+                   "ground's posts are 10 m apart: this tells a flat or a crest from a face, nothing finer"),
+          "slope_max_deg": G["slope_max_deg"], "within_m": G["within_m"],
+          "skyline_best": {"east_m": e0, "north_m": n0, "score_px": round(best0, 3),
+                           "slope_deg": round(float(slope_at(gate, e0, n0)), 1),
+                           "steepest_within_deg": round(float(sl[i0]), 1)},
+          "chosen_score_px": round(float(sc[k]), 3), "chosen_over_skyline_best": round(float(sc[k]) / best0, 3),
+          "steepest_within_deg": round(float(sl[k]), 1), "moved_m": round(math.hypot(be - e0, bn - n0)),
+          "region_eyes_before": int(near.sum() if also is None else (near & also).sum()),
+          "region_eyes_kept": int((near & keep).sum()),
+          "region_before": {"long_m": round(R0["long_m"]), "short_m": round(R0["short_m"]),
+                            "long_axis_bearing_deg": round(R0["long_axis_bearing_deg"], 1)}}
+    if brow:
+        gc["brow"] = brow
+        gc["what"] += "; then the near brow, as for the cover (see `brow`), and the region is the brow's near-ties"
+    log(f"  {name}: ground: {gc['region_eyes_kept']} of {gc['region_eyes_before']} near-best eyes on gentle ground; "
+        f"skyline best {e0:+.0f} E {n0:+.0f} N on {gc['skyline_best']['steepest_within_deg']} deg, chosen {be:+.0f} E "
+        f"{bn:+.0f} N on {gc['steepest_within_deg']} deg ({gc['moved_m']} m, score x{gc['chosen_over_skyline_best']})")
+    margin = MARGIN
+    if brow:
+        margin = float(np.nanmax(np.where(keep, sc, -np.inf))) / float(np.nanmin(sc)) - 1.0 + 1e-9
+    elif not (near & keep).any():  # no gentle eye within the margin of the skyline's best: the region is the chosen eye's own
+        margin = float(sc[k]) / float(np.nanmin(sc)) * (1.0 + MARGIN) - 1.0
+        gc["forced"] = ("no eye on gentle ground is within the margin of the skyline's best; the region is every gentle eye "
+                        "within the margin of the chosen one")
+    return be, bn, fine["cams"][k], keep, margin, gc
 
 
 def uncertainty_record(R, intr, tag, be, bn, extra=None):
@@ -1854,6 +2108,46 @@ NOTES = {
                "The range is slightly out of focus (the lens was at f/1.4 on the riders)."),
     "two": ("Full frame of the 18-300 at a marked 38 mm (a zoom's marked focal length is loose, 5 % allowed, and at 4 m "
             "focus it breathes); the range shows in gaps between near spruce, the Grand to Mount Moran, out of focus."),
+    # 8 October. For each, `with_focal_of_the_rays_frame` is where the eye goes with the focal length held at the one the
+    # rays frame solved to (the same 30 mm lens); `land_cover_check` is what WorldCover calls the ground there.
+    "flat": ("On the sage flat between the Snake and the hill the cover was taken from: Mount Moran over the two riders, "
+             "a cottonwood stand right of centre. The skyline asks for a focal length at the +3 % edge of its tolerance, "
+             "and along the line of sight a per cent of focal length is worth about 200 m: held at the rays frame's the "
+             "eye is about 300 m west-north-west, held at the mark about 630 m west. The time order favours the western "
+             "ones (the moran frame, five minutes later, solves about 750 m from this eye: faster than a walk). WorldCover "
+             "calls the ground here tree cover; the photograph shows open sage round the camera."),
+    "moran": ("Five minutes after the flat frame, at the flat's west end: rabbitbrush in flower, willows and a conifer "
+              "belt, Mount Moran over them. The picture is a crop (4323 of the camera's 5568 px), registered on the "
+              "camera's own frame; the skyline fits a focal length inside its tolerance, and the lens-held eye is beside "
+              "this one. Kept to ground a horse stands on (the floodplain is gentle: it moves nothing much)."),
+    "treeline": ("The first of the four on the flat: the Grand Teton over a cottonwood line, a conifer stand at the left "
+                 "hiding the range's south end. The band's best and the lens-held eye score alike and stand close; held "
+                 "at the mark the eye is about 600 m west. Kept to ground a horse stands on."),
+    "trail": ("The weakest of the four on the flat: the range shows only in gaps between cottonwoods (Mount Moran's top and "
+              "the range to its right), and some tree tops pass for skyline (RMS far over the median), so the region is "
+              "about a kilometre across. Its place in time, two minutes after the treeline frame and five before the flat "
+              "frame, says more than its skyline does."),
+    "small": ("9 August, the afternoon ride: from a sage meadow on the hills north-east of the gate, above the Snake, the "
+              "whole range from the Grand to Mount Moran, three riders at the meadow's edge, aspens and a buck-and-rail "
+              "fence on the brow. The skyline alone leaves a region long along the line of sight on a hillside, its best "
+              "eye on 14 degrees; kept to ground a horse stands on and to the meadow's brow (as the cover was), the eye "
+              "moves west along the line of sight. The brow's near-ties reach back east to where the four frame, four "
+              "minutes earlier, solves: the time order prefers that end."),
+    "four": ("The group on the same meadow north-east of the gate, taken on foot (the riders' faces stand above the far "
+             "horizon: the camera was below a rider's eye), so the eye is 1.6 m. Heads and hats hide three stretches of "
+             "the skyline, masked by hand. Region long along the line of sight; kept to ground a horse stands on."),
+    "back": ("Three minutes after the small-riders frame, at the west end of the same ridge where it falls toward the "
+             "highway: a conifer stand at the left hides the range's south end, the Grand to the range north of Mount "
+             "Moran over the valley; the rider's hat stands below the skyline. The skyline alone put the eye on an 18 "
+             "degree face; kept to ground a horse stands on it moves a step and the region narrows across the view."),
+    "dust": ("Twenty minutes before the four frame, on the same ridge: three riders ahead in the dust, the range hazed "
+             "and backlit (the lowest contrast of the set); the near rider's hat masked by hand. Unlike the others the "
+             "skyline fits best at the marked focal length; held at the rays frame's the eye is about 400 m east and fits "
+             "worse. Kept to ground a horse stands on."),
+    "river": ("9 August, mid-morning on the ride: across the Snake to a spruce bank with the Grand Teton over it; the "
+              "spruce hide the range's foot and its north half, so the skyline is the Grand and its neighbours. It fits to "
+              "half a pixel. The phone's GPS put him at this bend of the river the day before (`phone_fixes`: 8 August, "
+              "16:08), a few hundred metres away."),
 }
 
 
@@ -1871,7 +2165,17 @@ def confidence(name, rec):
     tail = {"rays": ", on the hilltop the next frame on the card was taken from.",
             "cover": "; no other spot within 1.5 km fits nearly as well, so treat the spot as good to about a hundred metres.",
             "riders": ", long along the line of sight because the focal length (the crop) is only known to 3 %.",
-            "two": ", long along the line of sight because a zoom's marked focal length is loose."}[name]
+            "two": ", long along the line of sight because a zoom's marked focal length is loose."}.get(name)
+    if tail is None:  # the frames added on 8 October: said from the region itself
+        off = abs((u["long_axis_bearing_deg"] - rec["heading_deg"] + 90.0) % 180.0 - 90.0)
+        along = u["long_m"] >= 2.0 * u["short_m"] and off <= 30.0
+        tail = (", long along the line of sight: the range's skyline fixes the eye across it and hardly along it"
+                if along else "")
+        g = rec.get("ground_constraint")
+        if g:
+            tail += (f"; kept to ground a horse stands on ({g['region_eyes_kept']} of {g['region_eyes_before']} near-best "
+                     f"eyes; the skyline's own best stood on {g['skyline_best']['steepest_within_deg']} degrees)")
+        tail += "."
     return head + where + tail
 
 
@@ -1945,15 +2249,17 @@ def near_ground(lat, lon, eye_m, bearings, r_max=300.0, dr=1.0, gap=30.0):
             "fall": np.where(has, z0 - z[i, j], nan), "steepest": np.where(has, steep, nan)}
 
 
-def photo_brow(im):
+def photo_brow(im, spec=None):
     """Where the pale crest ends in the photograph: in each column of GROUND['cols'] (between the rider and the first
-    conifer standing on the crest), the topmost row of the lower half with H rows of crest under it and none over it."""
-    c = GROUND
+    conifer standing on the crest), the topmost row of the lower half with H rows of crest under it and none over it.
+    `spec` (a frame's `brow`, same keys, and optionally `rows`) stands in for GROUND for the frames added later."""
+    c = spec or GROUND
     lab = classify(im, c["seeds"])  # 0 the crest, 1 what lies beyond, 2 anything else
     h, w = lab.shape
     cs = np.vstack([np.zeros((1, w)), np.cumsum((lab == 0).astype(np.float64), axis=0)])
     H = c["H"]
-    v = np.arange(max(H, h // 2), h - H)
+    r0, r1 = c.get("rows", (h // 2, h))
+    v = np.arange(max(H, r0), min(r1, h) - H)
     edge = ((cs[v + H] - cs[v]) / H >= 0.7) & ((cs[v] - cs[v - H]) / H <= 0.3)
     xs = np.arange(c["cols"][0], c["cols"][1])
     has = edge[:, xs].any(axis=0)
@@ -1961,13 +2267,13 @@ def photo_brow(im):
     return np.stack([xs[has], top[has]], axis=1).astype(np.float64)
 
 
-def brow_fit(lat, lon, eye_m, x, w, h, brow_px):
+def brow_fit(lat, lon, eye_m, x, w, h, brow_px, r_max=300.0):
     """The model's brow from an eye, through the camera fitted there, against the photograph's: the model's row less
     the photograph's at each clear column (pixels; positive: the model's brow stands lower in the frame)."""
     az, _ = pix_to_dir(x, np.array([0.0, w - 1.0]), np.array([h * 0.6, h * 0.6]))
     rel = (az - x[0] + 180.0) % 360.0 - 180.0
     b = np.arange(x[0] + rel.min() - 2.0, x[0] + rel.max() + 2.0, 0.1)
-    ng = near_ground(lat, lon, eye_m, b)
+    ng = near_ground(lat, lon, eye_m, b, r_max=r_max)
     u, v, _f = dir_to_pix(x, b, np.where(ng["has"], ng["angle"], -6.0))
     o = np.argsort(u)
     at = lambda q: np.interp(brow_px[:, 0], u[o], np.where(ng["has"], q, np.nan)[o], left=np.nan, right=np.nan)
@@ -2252,7 +2558,7 @@ def main(argv=None):
     ap.add_argument("--ground", action="store_true", help="the cover solved again on ground a horse can stand on, from "
                     "the record already written (nothing else is solved; see `ground_solve`)")
     ap.add_argument("--scratch", default=str(Path(tempfile.gettempdir()) / "wyoming-island-poses"))
-    ap.add_argument("--only", default="", help="comma-separated frames to solve again (gate,rays,cover,riders,two); "
+    ap.add_argument("--only", default="", help="comma-separated frames to solve again (any of ORDER: gate,rays,...,river); "
                     "the others are kept from the record already written")
     ap.add_argument("--fresh", action="store_true", help="ignore the cached searches in the scratch folder")
     ap.add_argument("--jobs", type=int, default=max(1, min(10, (os.cpu_count() or 2) - 2)))
@@ -2303,6 +2609,14 @@ def main(argv=None):
                              "summit, `photo_skyline_v` the row of the photograph's own skyline in that column")
         rec = {"slug": name, "title": titles[name], **rec, "note": NOTES[name]}
         rec["confidence"] = confidence(name, rec)
+        if name in NEW:  # the island's own frame, as the first five carry it (written for them on 7 October)
+            conv = abs(rec["lon"] - gate[1]) * math.sin(math.radians(rec["lat"]))
+            rec["enu"] = {**record_enu(rec["lat"], rec["lon"], FRAMES[name]["eye_m"]),
+                          "_readme": ("In record.json frame (ENU at the gate). Heading is degrees from true north at the "
+                                      f"spot; here it differs from the frame azimuth by {conv:.2f} degrees.")}
+            lc = land_cover_check(rec)
+            if lc:
+                rec["land_cover_check"] = lc
         canvas = draw_model(c["im"], c["lat"], c["lon"], FRAMES[name]["eye_m"], c["x"], FRAMES[name]["d_max"], c["canopy"])
         if c.get("water") is not None:
             canvas = canvas.copy()
@@ -2326,19 +2640,23 @@ def main(argv=None):
             log(f"poses: the evening check was not made ({err})")
     # the sheet
     sheet_poses = {}
+    hill_e, hill_n = frames["cover"]["from_gate"]["east_m"], frames["cover"]["from_gate"]["north_m"]
     for name in ORDER:
         f = frames[name]
         u = (f["position"].get("uncertainty") or {})
+        # the inset enlarges the 11 August hill: frames well above the valley and within 1.5 km of the cover
+        on_hill = (f["from_gate"]["above_gate_m"] > 60.0
+                   and math.hypot(f["from_gate"]["east_m"] - hill_e, f["from_gate"]["north_m"] - hill_n) < 1500.0)
         sheet_poses[name] = {"lat": f["lat"], "lon": f["lon"], "heading_deg": f["picture_centre"]["heading_deg"],
                              "hfov_deg": f["hfov_deg"], "_cells": u.get("cells_east_north_m_from_gate", []),
-                             "_cell_step": u.get("grid_step_m", 0.0), "_hill": f["from_gate"]["above_gate_m"] > 60.0,
+                             "_cell_step": u.get("grid_step_m", 0.0), "_hill": on_hill,
                              "_alt": (((u.get("river") or {}).get("ride") or {}).get("set_aside") or {}).get(
                                  "cells_east_north_m_from_gate", [])}
     fixes = phone_fixes()
     sheet, extent = where_sheet(scratch, sheet_poses, gate, titles, fixes)
     doc = {
         "$comment": "Written by pipeline/wyoming_island_poses.py; do not edit by hand.",
-        "what": ("Where each of five Wyoming photographs was taken and where its camera pointed, solved from the "
+        "what": (f"Where each of {len(ORDER)} Wyoming photographs was taken and where its camera pointed, solved from the "
                  "photograph's far skyline against the USGS 3DEP 1/3 arc-second elevation model. The D7500 recorded no "
                  "positions: every position here but the gate's is an inference with a stated region, not a record."),
         "conventions": {"heading_deg": "of the optical axis, degrees clockwise from true north",
@@ -2371,6 +2689,47 @@ def main(argv=None):
     OUT.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     log(f"poses: wrote {OUT.relative_to(ROOT)}; overlays, clock.jpg and {sheet.name} in {scratch}")
     return 0
+
+
+def land_cover_check(rec):
+    """What ESA WorldCover 2021 (the island's own sheet, slab-cover.png, at 10 m) calls the ground at the eye and round
+    it, and the first tree cover and water ahead in the picture's middle third: a witness to set against what the
+    photograph shows near the camera, recorded and not used to choose. None where the sheet is not baked."""
+    from pipeline import wyoming_island as wi
+
+    rec_doc = json.loads(wi.RECORD.read_text(encoding="utf-8"))
+    sh = rec_doc["sheets"].get("slab_cover")
+    path = ROOT / "site" / "public" / "_islands" / "wyoming" / sh["file"] if sh else None
+    if not path or not path.is_file():
+        return None
+    Image.MAX_IMAGE_PIXELS = None
+    cov = np.asarray(Image.open(path))
+    W, N0, st = sh["edges"]["west"], sh["edges"]["north"], sh["metres_per_texel"]
+
+    def at(e, n):
+        r, c = int((N0 - n) // st), int((e - W) // st)
+        return int(cov[r, c]) if 0 <= r < cov.shape[0] and 0 <= c < cov.shape[1] else None
+
+    names = {int(k): v for k, v in sh["classes"].items()}
+    e0, n0 = rec["enu"]["east_m"], rec["enu"]["north_m"]
+    ring = [at(e0 + r * math.sin(a * RAD), n0 + r * math.cos(a * RAD)) for r in (10.0, 20.0, 30.0) for a in range(0, 360, 30)]
+    hd, hf = rec["picture_centre"]["heading_deg"], rec["hfov_deg"]
+    ahead = {}
+    for code in (10, 80):
+        hits = []
+        for b in np.linspace(hd - hf / 6.0, hd + hf / 6.0, 9):
+            for d in np.arange(10.0, 6000.0, 10.0):
+                if at(e0 + d * math.sin(b * RAD), n0 + d * math.cos(b * RAD)) == code:
+                    hits.append(float(d))
+                    break
+        ahead[names[code]] = {"median_m": round(float(np.median(hits))) if hits else None, "of_9_bearings": len(hits)}
+    return {"what": ("ESA WorldCover 2021 at 10 m (the island's slab-cover sheet): the class at the eye, the shares on "
+                     "rings 10, 20 and 30 m round it, and how far ahead the first tree cover and the first water lie on "
+                     "nine bearings across the picture's middle third. It calls the sage flat grassland and much of the "
+                     "Snake's gravel bare; a witness, not used to choose"),
+            "at_eye": names.get(at(e0, n0)), "within_30_m": {names.get(k, str(k)): round(ring.count(k) / len(ring), 2)
+                                                             for k in sorted(set(ring), key=lambda q: -ring.count(q))},
+            "first_ahead": ahead}
 
 
 def _para(a, b):
