@@ -13,6 +13,18 @@
 // dithered there by half a code value either way so the void's slow gradient does not band in 8 bits.
 // ?aa=fxaa and ?aa=none are kept for measuring against MSAA.
 //
+// The depth read (Frame.readDepth): what is drawn under one pixel, as a world point. It is taken from the frame
+// on the screen, whose depth stays in the scene pass's depth texture until the next frame: at once, a 1x1 float
+// target is drawn by a quad that samples that texture at the pixel (the resolved one on WebGL2, sample 0 of the
+// multisampled one on WebGPU), and read back without a stall (readRenderTargetPixelsAsync: resolved when the
+// GPU has finished). Each frame keeps the camera it was drawn with (two matrix copies), so the depth goes to
+// view z by the scheme in force (reversed-z, the ordinary one, logarithmic) and along that frame's ray to the
+// world point; the far value (the void, the sky dome, which writes no depth) is no point. One read at a time; a
+// newer request replaces one waiting. A request in an animation frame not yet drawn (inside the frame loop
+// before the picture, or a frame the loop skipped) waits for the next drawn frame. Nothing else is drawn or read
+// while nobody asks (the camera asks once at a wheel's or a pinch's start, camera.ts), but for one read at the
+// first frame, which makes its pipeline.
+//
 // The two curves. ACES filmic is the default: a film's shoulder, which also bleaches bright colour toward
 // white. That is wrong for one thing the islands need: ground whose colour is the subject. His sunlit sand at
 // the Twelve Apostles is 245,209,178 on the screen; under ACES no real sand's albedo comes out there (it would
@@ -27,11 +39,21 @@
 // three colours it is drawn with are found by inverting the tone curve here.
 import {
   ACESFilmicToneMapping,
+  FloatType,
+  Matrix4,
+  NearestFilter,
   NeutralToneMapping,
+  NoBlending,
+  NodeMaterial,
   PCFShadowMap,
+  QuadMesh,
+  RGBAFormat,
   RenderPipeline,
+  RenderTarget,
   SRGBColorSpace,
+  Vector2,
   Vector3,
+  WebGLCoordinateSystem,
   WebGPURenderer,
   type Camera,
   type Scene,
@@ -306,8 +328,21 @@ export function beforeToneMapping(srgb: number[], exposure: number): [number, nu
   return [x[0], x[1], x[2]];
 }
 
+/** A depth read's answer: the world point drawn under the pixel (null where the depth is the far value), and the
+ *  pixel's ray in the frame the depth was read from. */
+export interface DepthHit {
+  point: Vector3 | null;
+  origin: Vector3;
+  dir: Vector3;
+}
+
 export interface Frame {
   render: () => void;
+  /**
+   * What is drawn under the window's point (u, v), each 0..1 from the top left, in the frame on the screen: null
+   * if a newer request replaced this one while it waited, or the read failed.
+   */
+  readDepth: (u: number, v: number) => Promise<DepthHit | null>;
   /** The window's shape changed. */
   setAspect: (aspect: number) => void;
   /**
@@ -349,9 +384,122 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   const pipeline = new RenderPipeline(renderer, dithered);
   pipeline.outputColorTransform = false;
 
+  // ---- the depth read
+  const pickUv = uniform(new Vector2(0.5, 0.5));
+  let pickTarget: RenderTarget | null = null;
+  let pickQuad: QuadMesh | null = null;
+  let pickMaterial: NodeMaterial | null = null;
+  let wanted: { u: number; v: number; done: (h: DepthHit | null) => void } | null = null;
+  let reading = false;
+  let gone = false;
+  /** the last drawn frame: its camera, its drawing buffer's size (0 before the first) and three's frame id */
+  const shot = { world: new Matrix4(), projInv: new Matrix4(), near: 0.1, far: 1000, gl: false, w: 0, h: 0, frame: -1 };
+  /** three's frame id: it moves on at every animation frame, drawn or not, and a pass whose texture is sampled
+   *  in a frame it has not been drawn in is drawn again first (the whole scene) */
+  const nodes = (renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number } } })._nodes;
+  const frameId = (): number => nodes?.nodeFrame?.frameId ?? renderer.info.frame;
+  const drawingBuffer = new Vector2();
+  /** The pixel's depth (raw, 0..1) to the world: view z by the scheme, then along the pixel's ray. */
+  const toWorld = (d: number, su: number, sv: number, world: Matrix4, projInv: Matrix4, near: number, far: number, gl: boolean): DepthHit => {
+    const origin = new Vector3().setFromMatrixPosition(world);
+    // a point on the pixel's ray in view space (any depth inside the frustum will do)
+    const ray = new Vector3(su * 2 - 1, 1 - sv * 2, gl ? 0 : 0.5).applyMatrix4(projInv);
+    const dir = ray.clone().normalize().transformDirection(world);
+    const reversed = renderer.reversedDepthBuffer === true;
+    const log = (renderer as unknown as { logarithmicDepthBuffer?: boolean }).logarithmicDepthBuffer === true;
+    const atFar = reversed ? d <= 1e-7 : d >= 1 - 1e-7;
+    if (!Number.isFinite(d) || atFar || !(ray.z < 0)) return { point: null, origin, dir };
+    let viewZ: number;
+    if (reversed) viewZ = (near * far) / ((near - far) * d - near);
+    else if (log) viewZ = -near * Math.pow(far / near, d);
+    else viewZ = (near * far) / ((far - near) * d - far);
+    const point = ray.multiplyScalar(viewZ / ray.z).applyMatrix4(world);
+    return { point, origin, dir };
+  };
+  /** Draw the wanted pixel's depth, from the last drawn frame (still in the pass's depth texture), into the 1x1
+   *  target, and start its read. Only in the animation frame that frame was drawn in (after it, or between it and
+   *  the next): otherwise the request waits for the next drawn frame, so the scene is never drawn twice for it,
+   *  and a request made inside a frame before its picture (a pinch, read in the rig's update) gets that picture. */
+  const readPick = (): void => {
+    if (!wanted || reading || gone || shot.w === 0 || frameId() !== shot.frame) return;
+    renderer.getDrawingBufferSize(drawingBuffer);
+    if (drawingBuffer.x !== shot.w || drawingBuffer.y !== shot.h) return;
+    const w = wanted;
+    wanted = null;
+    if (!pickTarget || !pickQuad) {
+      pickTarget = new RenderTarget(1, 1, { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
+      pickTarget.texture.name = 'island depth pick';
+      const m = new NodeMaterial();
+      m.name = 'island depth pick';
+      m.fragmentNode = vec4(scenePass.getTextureNode('depth').sample(pickUv).x, 0, 0, 1);
+      m.blending = NoBlending;
+      m.depthTest = false;
+      m.depthWrite = false;
+      m.toneMapped = false;
+      pickMaterial = m;
+      pickQuad = new QuadMesh(m);
+    }
+    const W = shot.w;
+    const H = shot.h;
+    const su = (Math.min(W - 1, Math.max(0, Math.floor(w.u * W))) + 0.5) / W;
+    const sv = (Math.min(H - 1, Math.max(0, Math.floor(w.v * H))) + 0.5) / H;
+    pickUv.value.set(su, sv);
+    const world = shot.world.clone();
+    const projInv = shot.projInv.clone();
+    const { near, far, gl } = shot;
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(pickTarget);
+    pickQuad.render(renderer);
+    renderer.setRenderTarget(was);
+    reading = true;
+    renderer.readRenderTargetPixelsAsync(pickTarget, 0, 0, 1, 1).then(
+      (raw) => {
+        reading = false;
+        w.done(gone ? null : toWorld((raw as unknown as Float32Array)[0], su, sv, world, projInv, near, far, gl));
+        readPick();
+      },
+      () => {
+        reading = false;
+        w.done(null);
+        readPick();
+      },
+    );
+  };
+  const readDepth = (u: number, v: number): Promise<DepthHit | null> =>
+    new Promise<DepthHit | null>((done) => {
+      if (gone) {
+        done(null);
+        return;
+      }
+      wanted?.done(null);
+      wanted = { u, v, done };
+      readPick();
+    });
+  let warmed = false;
+
   return {
     antialias,
-    render: () => pipeline.render(),
+    render: () => {
+      pipeline.render();
+      // the camera this frame was drawn with, for a depth read before the next one (two matrix copies)
+      shot.world.copy(camera.matrixWorld);
+      shot.projInv.copy(camera.projectionMatrixInverse);
+      const persp = camera as Camera & { near?: number; far?: number };
+      shot.near = persp.near ?? 0.1;
+      shot.far = persp.far ?? 1000;
+      shot.gl = camera.coordinateSystem === WebGLCoordinateSystem && renderer.reversedDepthBuffer !== true;
+      renderer.getDrawingBufferSize(drawingBuffer);
+      shot.w = drawingBuffer.x;
+      shot.h = drawingBuffer.y;
+      shot.frame = frameId();
+      if (wanted) readPick();
+      else if (!warmed) {
+        // the read's pipeline is made once, at the first frame, so a gesture's first read is not slowed by it
+        warmed = true;
+        void readDepth(0.5, 0.5);
+      }
+    },
+    readDepth,
     setAspect: (a) => {
       aspect.value = a;
     },
@@ -360,6 +508,11 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       [centre, mid, corner].forEach((c, i) => stops[i].value.fromArray(beforeToneMapping(c as number[], e)));
     },
     dispose: () => {
+      gone = true;
+      wanted?.done(null);
+      wanted = null;
+      pickMaterial?.dispose();
+      pickTarget?.dispose();
       pipeline.dispose();
       scenePass.dispose();
       voidNode.dispose();

@@ -259,10 +259,19 @@
 //   picture keeps the slab's far edge at the top and turns with the azimuth), a release keeps a capped part of
 //   its speed, and after about three seconds without a hand the azimuth drifts again by itself, slower as the
 //   camera comes close (a third of its pace at the closest distance), about wherever the centre now is.
-//   Wheel and pinch zoom toward the point under the pointer (the sea's still surface, else the ground; about
-//   the centre over the void): zooming in scales the orbit about that point, so it stays under the pointer;
-//   zooming out never moves the centre away, it carries it home in proportion, home exactly at the opening
-//   distance. Only the hand's zoom carries it home, never a timer. The distance limits are soft stops: the zoom
+//   Wheel and pinch zoom toward the point under the pointer: zooming in scales the orbit about that point, so
+//   it stays under the pointer; zooming out never moves the centre away, it carries it home in proportion, home
+//   exactly at the opening distance. The point is what is drawn there, whatever made it (a dome, a house, a
+//   stack, a pine, a dog): at a zoom gesture's first step in (a run of wheel events under 300 ms apart with the
+//   pointer still within 5 px, or one pinch) the depth of the frame on the screen is read under the pointer on
+//   the GPU (renderer.ts, Frame.readDepth: a 1x1 pass and an asynchronous read, nothing at all while no gesture
+//   begins) and the gesture's zoom waits for it, at most 40 ms. The drawn point wins where it lies over the slab
+//   and nearer along the ray than the sea's still surface and the ground by more than 0.3% of its distance;
+//   the gesture then keeps it. Else, or if the read has not come in time, the sea's still surface, else the
+//   ground, under the pointer at each step; over the void (or scenery beyond the slab), about the centre. So an
+//   island's own meshes need nothing to be zoomed into, but only what writes depth is found: a material with
+//   depthWrite off (glass, a veil, the water's surface) is looked through. Clicks and hovers (PICKS) still go
+//   to the ground and the sea. Only the hand's zoom carries it home, never a timer. The distance limits are soft stops: the zoom
 //   slows into them and never passes them, so nothing pulls back. Right-drag, shift-drag and two fingers pan
 //   (two fingers are read together once a frame: the point between them pans, their spread zooms about it):
 //   the centre travels over the ground with the hand (metres per CSS px at the centre), stays over the slab and
