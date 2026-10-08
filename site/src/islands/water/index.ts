@@ -1,8 +1,9 @@
 // An island's sea: the solver (solver.ts, the scheme of reference.ts on the GPU), the foam field that rides it
-// (foam.ts), its surface (surface.ts), the stepping, and the checks that read the textures back. Mounted by the engine when the
-// island's def has `water`; the manual is in types.ts (WATER).
+// (foam.ts), the ripple layer beside it (ripples.ts), its surface (surface.ts), the stepping, and the checks that
+// read the textures back. Mounted by the engine when the island's def has `water`; the manual is in types.ts (WATER).
 import type { IslandContext, IslandWater, PickEvent, WaterSpec } from '../types';
 import { createFoam } from './foam';
+import { ROUTE, SLEEP, createRipples } from './ripples';
 import { GRAVITY, createSolver, type SwellComponent } from './solver';
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
@@ -83,6 +84,31 @@ export interface WaterStats {
   foamCells: number;
   wetGround: number;
 }
+export interface RippleStats {
+  /** Whether the layer is stepping, its seconds since its last reset, and the steps taken. */
+  awake: boolean;
+  time: number;
+  steps: number;
+  /** The largest |h| over the cells, metres, and where (world x, z). */
+  maxH: number;
+  at: [number, number];
+  /** The sum of h^2 over the cells times a cell's area, m^4: falls as the layer's energy goes. */
+  sumH2: number;
+  /** The steepest slope (central differences), and the cells steeper than 0.05. */
+  maxSlope: number;
+  steep: number;
+  nonFinite: number;
+}
+export interface RippleDecayResult {
+  backend: string;
+  /** Seconds after the stone at which the layer was read, and its largest |h| then, metres. */
+  seconds: number[];
+  maxH: number[];
+  nonFinite: number;
+  /** Pass: under 1 mm by 15 s (read just before it would sleep), and finite throughout. */
+  pass: boolean;
+  ms: number;
+}
 export interface StressResult {
   backend: string;
   /** Stones dropped and strokes drawn (a stone asked for inside the stone's `every` is not dropped). */
@@ -96,6 +122,9 @@ export interface StressResult {
   /** Pass: >= 0. */
   minDepth: number;
   maxSpeed: number;
+  /** The ripple layer at the readings: its largest |h| at any, and cells not finite (pass: 0). */
+  rippleMax: number;
+  rippleNonFinite: number;
   nan: boolean;
   pass: boolean;
   ms: number;
@@ -120,6 +149,13 @@ export interface WaterChecks {
   /** A closed tank, the swell off: stones and strokes at random wet places (a fixed sequence), the sea stepped
    *  between them. Pass: finite, no depth under 0, volume drift under 1e-5. */
   stress: (stones?: number, strokes?: number) => Promise<StressResult>;
+  /** The ripple layer as it stands (null without one). */
+  ripples: () => Promise<RippleStats | null>;
+  /** A stone in the deepest water (or at x, z), the swell off, the layer read at `at` seconds after it (default
+   *  0.5, 2, 5, 10 and 14.9 s, just before it would sleep). Null without a ripple layer. */
+  rippleDecay: (x?: number, z?: number, at?: number[]) => Promise<RippleDecayResult | null>;
+  /** The ripple layer's h along the row of cells through z, from x0 to x1, millimetres (null without one). */
+  rippleRow: (z: number, x0: number, x1: number) => Promise<number[] | null>;
 }
 
 export interface Water {
@@ -158,12 +194,16 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     swell: swellOf(spec, upBearing),
     forcing: spec.forcing ?? true,
   });
-  const foam = createFoam(ctx.renderer, ctx.backend, solver, spec.look);
+  // the ripple layer (ripples.ts): on unless the def says false or the address ?ripples=off
+  const rippleSpec = spec.ripples === false ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
+  const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined }) : null;
+  solver.setRoute(ripples ? ROUTE : null);
+  const foam = createFoam(ctx.renderer, ctx.backend, solver, spec.look, ripples);
   // ?foam=off: the field is never stepped and its sheet is not drawn (for measuring what the foam costs)
   const foaming = ctx.query.get('foam') !== 'off';
-  const surface = makeSurface(ctx, solver, foam, foaming);
+  const surface = makeSurface(ctx, solver, foam, foaming, ripples);
   ctx.world.add(surface.mesh);
-  mountWalls(ctx, solver, spec);
+  mountWalls(ctx, solver, spec, ripples);
 
   let acc = 0;
   let busy = false;
@@ -181,6 +221,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       // the foam takes the frame's steps as one
       if (foaming) foam.step(n * WATER_DT);
     }
+    // the ripples keep the solver's clock (and write what is drawn once a frame, after whatever the hand put in)
+    ripples?.advance(n * WATER_DT);
   };
 
   // ---- the pointer on the water (the manual, WATER). Nothing at a still tier (which reduced motion holds).
@@ -196,6 +238,14 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const wakeFull = wakeSpec?.full ?? width / 12;
   /** Of a wake's push, the part along the path (the rest of this file's numbers part the water from it). */
   const WAKE_ALONG = 0.5;
+  /** What the ripple layer is given of the hand (ripples.ts; this file routes it by still depth). A stone: a dip
+   *  RIPPLE_STONE[1] times the solver's stone's depth out to RIPPLE_STONE[0] times its radius (8 October 2026,
+   *  by eye from the opening orbit and from close on Australia: the solver's own size left a ring train too
+   *  small to find from the orbit by 2 s; a deeper dip at 1.5 times the radius read as a white donut of foam,
+   *  not as rings). A wake: across RIPPLE_WAKE[0] times the solver's wake's radius, a
+   *  trough RIPPLE_WAKE[1] of that deep at a full pass. */
+  const RIPPLE_STONE: [number, number] = [2, 2];
+  const RIPPLE_WAKE: [number, number] = [1.4, 0.3];
   const isStill = (): boolean => ctx.governor.spec.still;
   /** Whether the still sea covers (x, z). The passes themselves go by the depth there is. */
   const wetAt = (x: number, z: number): boolean => {
@@ -227,6 +277,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     const j = Math.floor(z / dx + ny / 2);
     const beat = r / Math.sqrt(GRAVITY * Math.max(level32p - bed[j * nx + i], 1));
     for (const [t, share] of BEATS) beats.push({ at: solver.time + t * beat, x, z, radius: r, deep: Math.max(0, deep) * share });
+    // the ripples take the deep water's share of it as one dip: their own dispersion makes the rings that follow
+    ripples?.stone(x, z, RIPPLE_STONE[0] * r, RIPPLE_STONE[1] * Math.max(0, deep));
     splash();
     ctx.requestFrame();
     return true;
@@ -246,6 +298,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     const a = wakeSpeed * Math.min(1, Math.max(0, speed) / wakeFull);
     if (!(a > 0)) return;
     solver.wake(x0, z0, x1, z1, wakeSigma, WAKE_ALONG * a, a, 2 * wakeSpeed);
+    const rs = RIPPLE_WAKE[0] * wakeSigma;
+    ripples?.wake(x0, z0, x1, z1, rs, RIPPLE_WAKE[1] * rs * (a / wakeSpeed));
   };
   const canvas = ctx.renderer.domElement as HTMLCanvasElement;
   let plain = false;
@@ -336,6 +390,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         splash();
         solver.step(m);
         if (foaming) foam.step(m * WATER_DT);
+        ripples?.advance(m * WATER_DT);
       }
       done += n;
       await solver.flush();
@@ -354,10 +409,45 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       solver.setForcing(forcing);
       solver.reset();
       foam.reset();
+      ripples?.reset();
       acc = 0;
       busy = false;
       ctx.requestFrame();
     }
+  };
+  const rippleStats = async (): Promise<RippleStats | null> => {
+    if (!ripples) return null;
+    const r = await ripples.readback();
+    // (on the layer's own grid)
+    const { nx, ny, dx } = ripples;
+    let maxH = 0;
+    let at: [number, number] = [0, 0];
+    let sum = 0;
+    let nonFinite = 0;
+    for (let k = 0; k < nx * ny; k++) {
+      const v = r.h[k];
+      if (!Number.isFinite(v + r.prev[k])) {
+        nonFinite++;
+        continue;
+      }
+      sum += v * v;
+      if (Math.abs(v) > maxH) {
+        maxH = Math.abs(v);
+        const i = k % nx;
+        at = [(i + 0.5) * dx - width / 2, ((k - i) / nx + 0.5) * dx - depth / 2];
+      }
+    }
+    let maxSlope = 0;
+    let steep = 0;
+    for (let j = 1; j < ny - 1; j++) {
+      for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i;
+        const s = Math.hypot(r.h[k + 1] - r.h[k - 1], r.h[k + nx] - r.h[k - nx]) / (2 * dx);
+        if (s > maxSlope) maxSlope = s;
+        if (s > 0.05) steep++;
+      }
+    }
+    return { awake: !ripples.asleep, time: ripples.time, steps: ripples.steps, maxH, at, sumH2: sum * dx * dx, maxSlope, steep, nonFinite };
   };
   const checks: WaterChecks = {
     invariantStill: (steps = 72000) =>
@@ -366,6 +456,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         solver.setForcing(false);
         solver.reset();
         foam.reset();
+        ripples?.reset();
         await run(steps);
         const m = await read();
         const f = await readFoam();
@@ -494,6 +585,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         solver.setSeaEdge('wall');
         solver.reset();
         foam.reset();
+        ripples?.reset();
         lastStone = -Infinity;
         const first = await read();
         const v0 = first.volume;
@@ -518,12 +610,19 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         let minDepth = first.minDepth;
         let nonFinite = first.nonFinite;
         let last = first;
+        let rippleMax = 0;
+        let rippleNonFinite = 0;
         const tally = async (): Promise<void> => {
           last = await read();
           worst = Math.max(worst, Math.abs(last.volume - v0) / v0);
           maxSpeed = Math.max(maxSpeed, last.maxSpeed);
           minDepth = Math.min(minDepth, last.minDepth);
           nonFinite += last.nonFinite;
+          const r = await rippleStats();
+          if (r) {
+            rippleMax = Math.max(rippleMax, r.maxH);
+            rippleNonFinite += r.nonFinite;
+          }
         };
         const total = stones + strokes;
         let dropped = 0;
@@ -540,6 +639,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
               pushWater(ax + ((bx - ax) * (f - 1)) / n, az + ((bz - az) * (f - 1)) / n, ax + ((bx - ax) * f) / n, az + ((bz - az) * f) / n, Math.hypot(bx - ax, bz - az) / seconds);
               solver.step(2);
               if (foaming) foam.step(2 * WATER_DT);
+              ripples?.advance(2 * WATER_DT);
             }
             await solver.flush();
             drawn++;
@@ -564,11 +664,74 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
           worst,
           minDepth,
           maxSpeed,
-          nan: nonFinite > 0 || !Number.isFinite(drift),
-          pass: worst < 1e-5 && minDepth >= 0 && nonFinite === 0 && Number.isFinite(drift),
+          rippleMax,
+          rippleNonFinite,
+          nan: nonFinite > 0 || rippleNonFinite > 0 || !Number.isFinite(drift),
+          pass: worst < 1e-5 && minDepth >= 0 && nonFinite === 0 && rippleNonFinite === 0 && Number.isFinite(drift),
           ms: Math.round(performance.now() - t0),
         };
       }),
+    ripples: rippleStats,
+    rippleRow: async (z: number, x0: number, x1: number) => {
+      if (!ripples) return null;
+      const r = await ripples.readback();
+      const { nx, dx } = ripples;
+      const j = Math.floor((z + depth / 2) / dx);
+      const out: number[] = [];
+      for (let i = Math.floor((x0 + width / 2) / dx); i <= Math.floor((x1 + width / 2) / dx); i++) out.push(Math.round(r.h[j * nx + i] * 1000));
+      return out;
+    },
+    rippleDecay: async (x, z, at = [0.5, 2, 5, 10, SLEEP - 0.1]) => {
+      if (!ripples) return null;
+      return guarded(async () => {
+        const t0 = performance.now();
+        solver.setForcing(false);
+        solver.setSeaEdge('wall');
+        solver.reset();
+        foam.reset();
+        ripples.reset();
+        lastStone = -Infinity;
+        // the deepest still water, unless told where
+        let px = x;
+        let pz = z;
+        if (px === undefined || pz === undefined) {
+          let low = Infinity;
+          for (let k = 0; k < nx * ny; k++) {
+            const i = k % nx;
+            const j = (k - i) / nx;
+            if (i < 40 || j < 40 || i >= nx - 40 || j >= ny - 40) continue;
+            if (bed[k] < low) {
+              low = bed[k];
+              px = (i + 0.5) * dx - width / 2;
+              pz = (j + 0.5) * dx - depth / 2;
+            }
+          }
+        }
+        if (!dropStone(px as number, pz as number)) throw new Error('water: no stone was dropped there');
+        const seconds: number[] = [];
+        const maxH: number[] = [];
+        let nonFinite = 0;
+        let done = 0;
+        for (const s of at) {
+          const want = Math.round(s / WATER_DT);
+          if (want > done) await run(want - done);
+          done = Math.max(done, want);
+          const r = await rippleStats();
+          seconds.push(s);
+          maxH.push(r ? r.maxH : NaN);
+          nonFinite += r ? r.nonFinite : 0;
+        }
+        const lastH = maxH[maxH.length - 1];
+        return {
+          backend: ctx.backend,
+          seconds,
+          maxH,
+          nonFinite,
+          pass: nonFinite === 0 && lastH < 1e-3 && seconds[seconds.length - 1] <= SLEEP,
+          ms: Math.round(performance.now() - t0),
+        };
+      });
+    },
     run: async (seconds) => {
       if (busy) throw new Error('water: a check is running');
       busy = true;
@@ -597,6 +760,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     setForcing: (on) => solver.setForcing(on),
     disturb: (x, z, radius, amplitude) => {
       solver.disturb(x, z, radius, amplitude);
+      ripples?.hump(x, z, Math.max(radius, 1e-3), amplitude);
       ctx.requestFrame();
     },
     stone: dropStone,
@@ -616,6 +780,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       cursor(false);
       solver.dispose();
       foam.dispose();
+      ripples?.dispose();
       surface.dispose();
     },
   };

@@ -50,6 +50,12 @@
 // scales that travel downwind at their own speeds and are carried by the water's own velocity (two phases of
 // the flow, cross-faded), under gusts that pass at the wind's speed. The texture's mips average slopes, and
 // what they average away comes back as roughness, so a far pixel holds a broad glitter and a near one facets.
+//
+// The ripple layer (ripples.ts), while it is awake: its slopes are added to the swell's at every pixel (one
+// filtered read of its drawn field), so the hand's waves catch the sky and the sun wherever they are; and its
+// height is added to the sheet's at every vertex where the lattice is fine enough to carry it (a block at a step
+// of 1 or 2, 1.25 or 2.5 m between vertices; the steps of 4 over the deepest water keep the swell's height and
+// take the ripples by their slopes alone). Asleep, neither is read.
 import {
   AddEquation,
   BufferAttribute,
@@ -85,6 +91,7 @@ import {
   Fn,
   If,
   atan,
+  attribute,
   cameraPosition,
   cameraProjectionMatrix,
   cameraViewMatrix,
@@ -127,6 +134,7 @@ import {
 } from 'three/tsl';
 import type { IslandContext, TslNode, WaterLook } from '../types';
 import { FOAM_MAX, LACE, laceTexture, type Foam } from './foam';
+import type { Ripples } from './ripples';
 import type { Solver } from './solver';
 
 /** A cell is drawn as water when it holds more than this, metres. */
@@ -375,7 +383,7 @@ function sheetIndex(mx: number, my: number, step: Uint8Array): Uint32Array {
   return idx.slice(0, o);
 }
 
-export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true): WaterSurface {
+export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null): WaterSurface {
   const { nx, ny, dx } = solver;
   const W = ctx.slab.width;
   const D = ctx.slab.depth;
@@ -415,6 +423,11 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(pos, 3));
   geometry.setIndex(new BufferAttribute(idx, 1));
+  // how much of the ripple layer's height a vertex takes: all of it unless a block it belongs to is drawn at a
+  // step of 4 (or has no triangles); set from the steps below
+  const fineness = new Float32Array(mx * my).fill(1);
+  const fineAttr = new BufferAttribute(fineness, 1);
+  geometry.setAttribute('rippleFine', fineAttr);
   // the veil's and the light's triangles (the head of this file; sheetIndex): a step for every block, by its bed
   let lean = geometry;
   if (ctx.query.get('wmesh') !== 'full') {
@@ -442,6 +455,19 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     lean = new BufferGeometry();
     lean.setAttribute('position', geometry.getAttribute('position'));
     lean.setIndex(new BufferAttribute(sheetIndex(mx, my, step), 1));
+    for (let jm = 0; jm < my; jm++) {
+      for (let im = 0; im < mx; im++) {
+        let w = 1;
+        for (let q = Math.max(0, Math.floor((jm - 1) / BLOCK)); q <= Math.min(bz - 1, Math.floor(jm / BLOCK)); q++) {
+          for (let p = Math.max(0, Math.floor((im - 1) / BLOCK)); p <= Math.min(bx - 1, Math.floor(im / BLOCK)); p++) {
+            const st = step[q * bx + p];
+            if (st === 0 || st > 2) w = 0;
+          }
+        }
+        fineness[jm * mx + im] = w;
+      }
+    }
+    lean.setAttribute('rippleFine', fineAttr);
   }
 
   // ---- the ground under the pixel: the island's heights as they are (the solver's bed is coarser)
@@ -711,7 +737,15 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const i: TslNode = im.mul(int(stride)).clamp(int(0), int(nx - 1)).toVar();
       const j: TslNode = jm.mul(int(stride)).clamp(int(0), int(ny - 1)).toVar();
       const c = column(i, j, part === 'foam');
-      const y = c.y;
+      let y: TslNode = c.y;
+      if (ripples) {
+        // the ripple layer's height where the vertex is wet and its blocks are fine enough (the head of this file)
+        const lift: TslNode = F(0).toVar();
+        If(ripples.awake.greaterThan(0.5), () => {
+          lift.assign(ripples.atCell(i, j).x.mul(c.wet).mul(attribute('rippleFine', 'float')));
+        });
+        y = y.add(lift);
+      }
       if (part !== 'foam') return vec3(positionLocal.x, y, positionLocal.z);
       vSlope.assign(c.slope);
       vWet.assign(c.wet);
@@ -913,7 +947,19 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const toEye: TslNode = cameraPosition.sub(positionWorld).toVar();
       const range: TslNode = length(toEye).toVar();
       const V: TslNode = toEye.div(range).toVar();
-      const swell: TslNode = sea.zw.toVar();
+      // the ripple layer while it is awake, one filtered read: (h, dh/dx, dh/dz). Its slope rides on the swell's;
+      // its height lifts the crests' light and ruffle as the swell's own does (not the column's depth)
+      const rip: TslNode = ripples
+        ? Fn(() => {
+            const r: TslNode = vec3(0, 0, 0).toVar();
+            If(ripples.awake.greaterThan(0.5), () => {
+              r.assign(ripples.at(here).xyz);
+            });
+            return r;
+          })().toVar()
+        : vec3(0, 0, 0);
+      const swell: TslNode = sea.zw.add(rip.yz).toVar();
+      const lifted: TslNode = level.add(rip.x);
 
       // ---- the path through the water, by the level surface (a ripple must not flicker the colour)
       const cosV: TslNode = clamp(V.y, 0.05, 1);
@@ -946,7 +992,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const gust: TslNode = RIP.sample(here.div(gustTile).sub(uDriftG)).b;
       const gust3: TslNode = RIP.sample(here.div(gustTile / 3).sub(uDriftG.mul(3)).add(0.37)).b;
       const patch: TslNode = smoothstep(0.22, 0.78, gust.mul(0.6).add(gust3.mul(0.4))).mul(1.3).add(0.3);
-      const stood: TslNode = clamp(level.sub(solver.level).mul(0.5), -0.4, 0.5).add(1);
+      const stood: TslNode = clamp(lifted.sub(solver.level).mul(0.5), -0.4, 0.5).add(1);
       // thin water carries none; a breaking front is all foam
       const ruffle: TslNode = F(look.slope).mul(patch).mul(stood).mul(smoothstep(0.02, 0.5, h)).toVar();
       const two = (uv: TslNode, carried: TslNode): TslNode => {
@@ -1008,7 +1054,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
 
       // ---- the column's own light
       const Ns: TslNode = normalize(vec3(swell.x.negate(), 1, swell.y.negate()));
-      const crest: TslNode = F(1).add(clamp(level.sub(ctx.def.water?.level ?? 0), -1, 1.5).mul(look.crest));
+      const crest: TslNode = F(1).add(clamp(lifted.sub(ctx.def.water?.level ?? 0), -1, 1.5).mul(look.crest));
       const arriving: TslNode = uSun.mul(lit).mul(max(dot(Ns, L), 0)).div(Math.PI).add(skyMean).toVar();
       const scatter: TslNode = deep.mul(arriving).mul(F(1).sub(T)).mul(F(1).sub(Fr)).mul(crest);
       const milky: TslNode = mix(scatter, milkColour.mul(arriving).mul(F(1).sub(Fr)), milk);
