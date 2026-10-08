@@ -4,9 +4,15 @@
 //             straight down. A press that has not yet travelled PICK_SLOP is still a click and turns nothing.
 //   wheel     zooms toward the point under the pointer (a pinch on a trackpad arrives as a wheel with ctrl held):
 //             zooming in scales the orbit about that point, so it stays under the pointer; zooming out carries
-//             the centre home in proportion, reaching it exactly at the opening distance
+//             the centre home in proportion, reaching it exactly at the opening distance. The point is what is
+//             drawn there (a dome, a house, a dog): at a gesture's first step in, the frame's depth under the
+//             pointer is read on the GPU (drawnAt, a frame or two) and the gesture's zoom is held until it comes,
+//             at most HOLD_MS; it wins where it stands in front of the ground and the sea, and the gesture keeps
+//             it. Else, or if it has not come in time, the ground or the sea under the pointer at each step, as
+//             ever; over the void, the centre. A gesture is a run of wheel events less than GESTURE_GAP apart
+//             with the pointer within PICK_SLOP of where it began, or one pinch.
 //   pinch     two fingers, read together once a frame: the point between them pans with the hand and their
-//             spread zooms about it
+//             spread zooms about it (about the drawn point as the wheel does, asked at its first step in)
 //   pan       right-drag, shift-drag, two fingers: the centre travels over the ground with the hand (never a pick)
 //   release   the orbit keeps the hand's speed, capped, and loses it in about half a second
 //   idle      after about 0.6 s without a hand the azimuth begins to turn by itself, easing in over 3 s,
@@ -68,6 +74,10 @@ const NEAR_MIN = 0.01;
 const SHIFT_HOLD = 10 * RAD;
 /** A pan's forward step is the vertical one over the sine of the elevation, but never over less than this. */
 const PAN_MIN_SIN = Math.sin(12 * RAD);
+/** Wheel events further apart than this begin a new zoom gesture (which asks for the drawn point again), ms. */
+const GESTURE_GAP = 300;
+/** A gesture's zoom waits at most this long for the drawn point under the pointer, then goes about the ground, ms. */
+const HOLD_MS = 40;
 /** The search for a clear pose: elevation in steps of this, distance in factors of this. */
 const CLEAR_EL_STEP = 0.5 * RAD;
 const CLEAR_DIST_STEP = 1.01;
@@ -185,6 +195,10 @@ export class CameraRig {
   onInput: (() => void) | null = null;
   /** The world point under a client point (CSS px) as the camera is shown, or null over the void (the engine's). */
   pickAt: ((x: number, y: number) => Vector3 | null) | null = null;
+  /** What is drawn under a client point in the frame on the screen (its depth, read on the GPU), when it stands
+   *  in front of the ground and the sea; null where it does not, over the void, or when the read fails (the
+   *  engine's). Resolves when the GPU has finished that frame, usually within a frame or two. */
+  drawnAt: ((x: number, y: number) => Promise<Vector3 | null>) | null = null;
   /** The ground's height at world (x, z), over `area` (the engine's heightAt). */
   ground: ((x: number, z: number) => number) | null = null;
   /** What the camera never enters (the engine resolves `camera.colliders` after build). */
@@ -225,6 +239,19 @@ export class CameraRig {
   private panId: number | null = null;
   /** two fingers as last read: the point between them and their spread, CSS px */
   private pinchFrom: { x: number; y: number; s: number } | null = null;
+  /** The zoom gesture under way: its kind, where it began (CSS px), its last step (ms), and the point it zooms
+   *  about: undefined until its first step in, then pending while the drawn point is read (its steps held),
+   *  then the drawn point, or null for the ground and the sea under the pointer at each step. */
+  private gesture: {
+    kind: 'wheel' | 'pinch';
+    x: number;
+    y: number;
+    last: number;
+    anchor?: Vector3 | null;
+    pending: boolean;
+    held: { d: number; x: number; y: number }[];
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null = null;
   private lastMove = 0;
   private free: { position: Vector3; target: Vector3; fov: number; roll: number } | null = null;
   private path: Flight | null = null;
@@ -462,6 +489,7 @@ export class CameraRig {
     this.pointers.clear();
     this.panId = null;
     this.pinchFrom = null;
+    this.endGesture();
     this.hover = null;
     this.vAz = this.vEl = 0;
   }
@@ -470,6 +498,7 @@ export class CameraRig {
    *  waits as after any input. */
   setView(v: { az?: number; el?: number; dist?: number; centre?: [number, number, number] }): void {
     this.path = null;
+    this.endGesture();
     if (this.free) this.leaveFree();
     if (v.az !== undefined) this.az = this.tAz = v.az * RAD;
     if (v.el !== undefined) this.el = this.tEl = Math.min(HALF_PI, v.el * RAD);
@@ -491,6 +520,7 @@ export class CameraRig {
    *  (Vantage); the orbit and the drift rest until setView or a hand. */
   setFree(position: [number, number, number], target: [number, number, number], fov?: number, roll = 0): void {
     this.path = null;
+    this.endGesture();
     this.free = { position: new Vector3().fromArray(position), target: new Vector3().fromArray(target), fov: fov ?? this.o.fov, roll };
     this.vAz = this.vEl = 0;
     this.lens();
@@ -905,6 +935,7 @@ export class CameraRig {
     this.pick = null;
     this.panId = null;
     this.pinchFrom = null;
+    this.endGesture();
     this.hover = null;
     this.host = null;
   }
@@ -950,6 +981,8 @@ export class CameraRig {
     } else {
       this.cancelPick(e.clientX, e.clientY);
       this.pinchFrom = this.fingers();
+      // a new pinch is a new gesture: it asks for the drawn point again
+      this.endGesture(true);
     }
   }
 
@@ -968,7 +1001,7 @@ export class CameraRig {
     this.pinchFrom = now;
     if (!now || !from) return;
     if (now.x !== from.x || now.y !== from.y) this.panBy(now.x - from.x, now.y - from.y);
-    if (now.s > 1 && from.s > 1 && now.s !== from.s) this.zoomAt(Math.log(from.s / now.s), now.x, now.y);
+    if (now.s > 1 && from.s > 1 && now.s !== from.s) this.zoomStep(Math.log(from.s / now.s), now.x, now.y, 'pinch', performance.now());
   }
 
   private cancelPick(x: number, y: number): void {
@@ -1023,7 +1056,10 @@ export class CameraRig {
     if (!this.pointers.has(e.pointerId)) return;
     if (this.pointers.size >= 2) this.pinchStep();
     this.pointers.delete(e.pointerId);
-    if (this.pointers.size < 2) this.pinchFrom = null;
+    if (this.pointers.size < 2) {
+      this.pinchFrom = null;
+      if (this.gesture?.kind === 'pinch') this.endGesture(true);
+    }
     this.touched();
     if (e.pointerId === this.panId) {
       this.panId = null;
@@ -1087,8 +1123,10 @@ export class CameraRig {
    * about the world point under the pointer, so that point stays under it. Out: never about the pointer; the
    * centre's target moves home in proportion to the zoom, reaching home exactly at the opening distance. Over the
    * void, or without a point, the zoom is about the centre. The distance limits are soft stops (SOFT_DIST).
+   * `anchor`, the gesture's drawn point, is the point when given; else the ground or the sea under the pointer
+   * in the view the camera is heading for.
    */
-  private zoomAt(dLog: number, x?: number, y?: number): void {
+  private zoomAt(dLog: number, x?: number, y?: number, anchor: Vector3 | null = null): void {
     const l1 = this.tLog;
     /** how far a step of `want` (> 0) goes toward a limit `room` away */
     const toward = (room: number, want: number): number => {
@@ -1100,7 +1138,7 @@ export class CameraRig {
     const step = dLog < 0 ? -toward(l1 - this.minLog, -dLog) : dLog > 0 ? toward(this.maxLog - l1, dLog) : 0;
     const l2 = l1 + step;
     if (step < 0 && x !== undefined && y !== undefined) {
-      const p = this.pickTarget(x, y);
+      const p = anchor ?? this.pickTarget(x, y);
       if (p) this.tTarget.sub(p).multiplyScalar(Math.exp(step)).add(p);
     } else if (step > 0 && !this.tTarget.equals(this.home)) {
       const f = Math.min(1, step / Math.max(HOME_MIN_SPAN, Math.log(this.fitted) - l1));
@@ -1117,7 +1155,60 @@ export class CameraRig {
     // a trackpad pinch arrives as small deltas with ctrl held
     const d = e.deltaY * unit * (e.ctrlKey ? 0.01 : 0.0012);
     this.touched();
-    this.zoomAt(Math.min(0.35, Math.max(-0.35, d)), e.clientX, e.clientY);
+    this.zoomStep(Math.min(0.35, Math.max(-0.35, d)), e.clientX, e.clientY, 'wheel', e.timeStamp);
+  }
+
+  /**
+   * One step of a zoom gesture (dLog as zoomAt's) at the client point (x, y), at `now` ms. A wheel event further
+   * than GESTURE_GAP from the last, or with the pointer moved past PICK_SLOP from where the gesture began, begins
+   * a new one. The first step in asks for the drawn point under the pointer and holds the gesture's steps until
+   * it comes (or HOLD_MS passes); steps out before it go at once (they never use the pointer).
+   */
+  private zoomStep(dLog: number, x: number, y: number, kind: 'wheel' | 'pinch', now: number): void {
+    let g = this.gesture;
+    if (!g || g.kind !== kind || (kind === 'wheel' && (!(now - g.last <= GESTURE_GAP) || Math.hypot(x - g.x, y - g.y) > PICK_SLOP))) {
+      this.endGesture(true);
+      g = this.gesture = { kind, x, y, last: now, pending: false, held: [], timer: null };
+    }
+    g.last = now;
+    if (g.pending) {
+      g.held.push({ d: dLog, x, y });
+      return;
+    }
+    if (dLog < 0 && g.anchor === undefined) {
+      if (!this.drawnAt) {
+        g.anchor = null;
+      } else {
+        const gesture = g;
+        gesture.pending = true;
+        gesture.held.push({ d: dLog, x, y });
+        const settle = (p: Vector3 | null): void => {
+          if (this.gesture !== gesture || !gesture.pending) return;
+          if (gesture.timer !== null) clearTimeout(gesture.timer);
+          gesture.timer = null;
+          gesture.pending = false;
+          gesture.anchor = p;
+          const held = gesture.held;
+          gesture.held = [];
+          for (const s of held) this.zoomAt(s.d, s.x, s.y, p);
+          this.onInput?.();
+        };
+        gesture.timer = setTimeout(() => settle(null), HOLD_MS);
+        this.drawnAt(x, y).then(settle, () => settle(null));
+        return;
+      }
+    }
+    this.zoomAt(dLog, x, y, g.anchor ?? null);
+  }
+
+  /** The gesture under way ends. Steps still held go about the ground and the sea under the pointer when the
+   *  hand goes on (`flush`: a new gesture, a pinch's end), and are dropped for a lock or a set view. */
+  private endGesture(flush = false): void {
+    const g = this.gesture;
+    if (!g) return;
+    if (g.timer !== null) clearTimeout(g.timer);
+    this.gesture = null;
+    if (flush && g.pending) for (const s of g.held) this.zoomAt(s.d, s.x, s.y);
   }
 
   /** The orbit as numbers for a report: degrees and metres, and the centre (world metres). */

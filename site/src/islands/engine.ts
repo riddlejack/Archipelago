@@ -750,9 +750,15 @@ async function build(
   const pickers = new Set<(e: PickEvent) => void>();
   const origin = new Vector3();
   const dir = new Vector3();
-  const pointUnder = (cx: number, cy: number): Vector3 | null => {
-    origin.setFromMatrixPosition(camera.matrixWorld);
-    dir.set((cx / cssW) * 2 - 1, 1 - (cy / cssH) * 2, 0.5).unproject(camera).sub(origin).normalize();
+  /** The ground or a cut face under a client point as the camera is shown, or along `ray` (a frame's) when given. */
+  const pointUnder = (cx: number, cy: number, ray?: { origin: Vector3; dir: Vector3 }): Vector3 | null => {
+    if (ray) {
+      origin.copy(ray.origin);
+      dir.copy(ray.dir);
+    } else {
+      origin.setFromMatrixPosition(camera.matrixWorld);
+      dir.set((cx / cssW) * 2 - 1, 1 - (cy / cssH) * 2, 0.5).unproject(camera).sub(origin).normalize();
+    }
     // the slab's box, then a march down the ray to the ground
     let t0 = 0;
     let t1 = Infinity;
@@ -811,6 +817,24 @@ async function build(
   rig.pickAt = (cx, cy) => {
     const point = pointUnder(cx, cy);
     return waterUnder(point) ?? point;
+  };
+  // ... unless something drawn stands in front of them there (a dome, a house, a stack, a dog): the frame's depth
+  // under the pointer, asked at a zoom gesture's start (camera.ts). It counts over the slab only (scenery beyond
+  // it, a far range, is never zoomed toward), and only where it is nearer along the frame's own ray than the
+  // ground and the sea by more than DRAWN_AHEAD of the distance (else the ground pick stands, as before).
+  const DRAWN_AHEAD = 0.003;
+  rig.drawnAt = async (cx, cy) => {
+    // the read is of a drawn frame: on a still tier, or paused, there may be none until one is asked for
+    dirty = true;
+    const hit = await frame.readDepth(cx / cssW, cy / cssH);
+    if (disposed || !hit?.point) return null;
+    const p = hit.point;
+    if (Math.abs(p.x) > width / 2 + 1e-3 || Math.abs(p.z) > depth / 2 + 1e-3) return null;
+    const ground = pointUnder(cx, cy, hit);
+    const under = waterUnder(ground) ?? ground;
+    const at = p.distanceTo(hit.origin);
+    if (under && at >= under.distanceTo(hit.origin) - Math.max(0.05, DRAWN_AHEAD * at)) return null;
+    return p;
   };
   rig.onPointer = (p) => {
     if (pickers.size === 0 && !water) return;
