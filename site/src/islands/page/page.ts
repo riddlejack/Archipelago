@@ -1,0 +1,293 @@
+// The islands page's one script (site/src/pages/lab/islands.astro): one island alive in the void, and the switch.
+//
+// The words are all in the page's HTML before this runs; this only chooses which room's words show. An island's
+// code is asked for when it is chosen (load.ts), mounted on the page's one host with the engine's mountIsland, and
+// disposed before the next is mounted: one renderer for the page's life (the manual, types.ts, MOUNTING).
+//
+// THE SWITCH. A choice (an arrow, a name, the left and right keys, a swipe on the words on a phone) marks the name
+// and sets the address at once. Then, in order: the picture and the room's words go down to the void (FADE_MS; the
+// host's opacity, over a page whose ground is the void's own gradient, so nothing flashes), the island is disposed,
+// the next room's words come up, the next island is loaded and mounted unseen, and the picture comes up (FADE_MS).
+// Only one island is ever mounted. A choice made during any of this is kept: the loop always ends on the last one
+// chosen, and while the picture is down the words follow each choice at once. Reduced motion: no fade, a cut.
+// An island that fails to load or mount leaves the void, one quiet line, and a switch that still works.
+//
+// THE DOOR. The "Enter <room>" control and the Enter key play the island's descent when the engine's handle has
+// one (handle.descend, awaited) and then go to the room; without one they go straight there. A click on the slab
+// is the island's toy. `?door=click` makes a click on the slab the door instead, for comparison.
+//
+// THE FRAME. The words stand in the void and the island must never pass under them: frame.ts, after each mount.
+//
+// Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click,
+// ?frame=off (each island as its thread framed it, words or no words), ?fail=<name> (that island's load fails:
+// for the check), and the engine's and the islands' own switches.
+// Checks: window.__islandsPage { state(), idle(), go(name) }; the engine's window.__island is the mounted island's.
+import { mountIsland } from '../index';
+import type { IslandHandle } from '../types';
+import { clearTheWords } from './frame';
+import { LOAD } from './load';
+import { ORDER, type IslandId } from './words';
+
+/** Each way, ms. The stylesheet's transitions read the same number (--fade). */
+const FADE_MS = 400;
+
+/** The descent is the engine's to add to its handle; until then there is none. */
+type Handle = IslandHandle & { descend?: () => Promise<void> };
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+
+export function startPage(): void {
+  const host = document.getElementById('island');
+  const words = document.querySelector<HTMLElement>('[data-words]');
+  if (!host || !words) return;
+  const root = document.documentElement;
+  const fault = document.querySelector<HTMLElement>('[data-fault]');
+  const blocks = [...document.querySelectorAll<HTMLElement>('[data-room-words]')];
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-room-link]')];
+  const q = new URLSearchParams(location.search);
+  const doorClick = q.get('door') === 'click';
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const fadeMs = (): number => (reduced.matches ? 0 : FADE_MS);
+  root.style.setProperty('--fade', `${FADE_MS}ms`);
+
+  const n = ORDER.length;
+  const at = (i: number): number => ((i % n) + n) % n;
+  const first = ORDER.indexOf((q.get('island') ?? '') as IslandId);
+
+  /** the last room chosen */
+  let wanted = first < 0 ? 0 : first;
+  /** the room whose island is mounted, or whose mount failed; null in between */
+  let awake: number | null = null;
+  let handle: Handle | null = null;
+  /** the picture is up (the host is opaque, or on its way there) */
+  let up = false;
+  let running = false;
+  let entering = false;
+  let failed = false;
+  /** how far back the page moved the island's orbit to clear the words (frame.ts): 1 is not at all */
+  let moved = 1;
+  /** the room whose words are up (the page's HTML shows the first before this runs); null while they are down */
+  let said: number | null = wanted;
+  let waiters: (() => void)[] = [];
+
+  // ---- what shows
+  const mark = (i: number): void => {
+    for (const a of links) {
+      if (a.dataset.roomLink === ORDER[i]) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
+    }
+    root.dataset.island = ORDER[i];
+    const u = new URL(location.href);
+    if (u.searchParams.get('island') !== ORDER[i]) {
+      u.searchParams.set('island', ORDER[i]);
+      history.replaceState(history.state, '', u);
+    }
+  };
+  /** The room's words, coming up out of the void. */
+  const say = (i: number): void => {
+    if (said === i) return;
+    said = i;
+    for (const b of blocks) b.hidden = b.dataset.roomWords !== ORDER[i];
+    words.style.transition = 'none';
+    words.style.opacity = '0';
+    void words.offsetWidth;
+    words.style.transition = '';
+    words.style.opacity = '1';
+  };
+  const setFault = (on: boolean): void => {
+    failed = on;
+    if (fault) fault.hidden = !on;
+  };
+  const hrefOf = (i: number): string =>
+    blocks.find((b) => b.dataset.roomWords === ORDER[i])?.querySelector<HTMLAnchorElement>('[data-enter]')?.href ?? `/photography/${ORDER[i]}/`;
+
+  // ---- the switch
+  const sleepIsland = async (): Promise<void> => {
+    const h = handle;
+    handle = null;
+    awake = null;
+    if (h) {
+      try {
+        await h.dispose();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  };
+
+  async function run(): Promise<void> {
+    if (running) return;
+    running = true;
+    try {
+      while (awake !== wanted) {
+        if (up) {
+          host!.style.opacity = '0';
+          words!.style.opacity = '0';
+          said = null;
+          up = false;
+          await sleep(fadeMs());
+        }
+        await sleepIsland();
+        const target = wanted;
+        say(target);
+        setFault(false);
+        try {
+          if (q.get('fail') === ORDER[target]) throw new Error(`islands page: ${ORDER[target]} was asked to fail (?fail)`);
+          const woken = await LOAD[ORDER[target]](q);
+          if (wanted !== target) continue; // chosen again while its code came: nothing was mounted
+          const h: Handle = await mountIsland(host!, woken.def);
+          handle = h;
+          awake = target;
+          // the engine fades its canvas in by itself; here the host carries the fade, so the canvas is simply there
+          const canvas = host!.querySelector('canvas');
+          if (canvas) {
+            canvas.style.transition = 'none';
+            canvas.style.opacity = '1';
+          }
+          // the island out from under the words through its whole turn (frame.ts)
+          moved = q.get('frame') === 'off' ? 1 : clearTheWords(h);
+          if (doorClick) {
+            h.onPick((e) => {
+              if (e.type === 'up' && e.point) void enter();
+            });
+          } else woken.wire?.(h);
+        } catch (e) {
+          console.error(e);
+          await sleepIsland();
+          host!.replaceChildren(); // a canvas a failed mount may have left
+          if (wanted === target) {
+            awake = target; // nothing more to try for this room: the void, and one line
+            setFault(true);
+          }
+          continue;
+        }
+        if (wanted !== target) continue; // chosen again while it was mounting: it never shows
+        await frame();
+        host!.style.opacity = '1';
+        up = true;
+        await sleep(fadeMs());
+      }
+    } finally {
+      running = false;
+      const w = waiters;
+      waiters = [];
+      for (const fn of w) fn();
+      if (awake !== wanted) void run();
+    }
+  }
+
+  const choose = (i: number): void => {
+    if (entering) return;
+    const next = at(i);
+    if (next === wanted && failed && !running) awake = null; // the same room again after a failure: once more
+    else if (next === wanted) return;
+    wanted = next;
+    mark(wanted);
+    // the picture is down: the words follow the choice at once (an arrow pressed while an island loads answers)
+    if (!up) {
+      say(wanted);
+      setFault(false);
+    }
+    void run();
+  };
+
+  // ---- the door
+  async function enter(): Promise<void> {
+    if (entering) return;
+    entering = true;
+    root.dataset.entering = '';
+    const href = hrefOf(wanted);
+    try {
+      if (handle && awake === wanted && up) await handle.descend?.();
+    } catch (e) {
+      console.error(e);
+    }
+    location.assign(href);
+  }
+  // back from the room by the browser's own Back, the page as it was left: the door opens again
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    entering = false;
+    delete root.dataset.entering;
+  });
+
+  // ---- hands
+  const plain = (e: MouseEvent): boolean => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+  for (const a of links) {
+    a.addEventListener('click', (e) => {
+      if (!plain(e)) return;
+      e.preventDefault();
+      choose(ORDER.indexOf(a.dataset.roomLink as IslandId));
+    });
+  }
+  document.querySelector('[data-prev]')?.addEventListener('click', () => choose(wanted - 1));
+  document.querySelector('[data-next]')?.addEventListener('click', () => choose(wanted + 1));
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-enter]')) {
+    a.addEventListener('click', (e) => {
+      if (!plain(e)) return;
+      e.preventDefault();
+      void enter();
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      choose(wanted - 1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      choose(wanted + 1);
+    } else if (e.key === 'Enter') {
+      // on a link or a button the key is that control's own
+      if ((e.target as Element | null)?.closest?.('a, button')) return;
+      e.preventDefault();
+      void enter();
+    }
+  });
+
+  // A phone: a swipe left or right on the words under the island switches (the strip takes touches only at phone
+  // width, islands.astro); a drag on the island itself still orbits, as everywhere.
+  const strip = document.querySelector<HTMLElement>('[data-strip]');
+  if (strip) {
+    let from: { id: number; x: number; y: number } | null = null;
+    let swiped = false;
+    strip.addEventListener('pointerdown', (e) => {
+      from = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      swiped = false;
+    });
+    strip.addEventListener('pointerup', (e) => {
+      if (!from || from.id !== e.pointerId) return;
+      const dx = e.clientX - from.x;
+      const dy = e.clientY - from.y;
+      from = null;
+      if (Math.abs(dx) < 40 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      swiped = true;
+      choose(wanted + (dx < 0 ? 1 : -1));
+    });
+    strip.addEventListener('pointercancel', () => (from = null));
+    // the click that ends a swipe is not a press on the control it ended over
+    strip.addEventListener(
+      'click',
+      (e) => {
+        if (!swiped) return;
+        swiped = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      true,
+    );
+  }
+
+  // ---- checks
+  (window as unknown as { __islandsPage?: unknown }).__islandsPage = {
+    state: () => ({ wanted: ORDER[wanted], awake: awake === null ? null : ORDER[awake], mounted: !!handle, up, running, entering, failed, moved, descent: !!handle?.descend }),
+    idle: (): Promise<void> => (running ? new Promise<void>((r) => waiters.push(r)) : Promise.resolve()),
+    go: (name: IslandId) => choose(ORDER.indexOf(name)),
+  };
+
+  // ---- the first island wakes by itself
+  mark(wanted);
+  for (const b of blocks) b.hidden = b.dataset.roomWords !== ORDER[wanted];
+  void run();
+}
