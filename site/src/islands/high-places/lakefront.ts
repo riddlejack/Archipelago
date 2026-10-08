@@ -13,7 +13,7 @@ import { BASE, type Cut } from './cut';
 import type { Env } from './light';
 import { townMaterial } from './town-material';
 import { area, band, BOARDS, C, clip, covered, Out, PLAIN, ROOF, Solid, topAt, WALL, type Frame, type P2, type V3 } from './lakefront-geom';
-import { MODELLED, styleFor, type Style } from './lakefront-houses';
+import { MODELLED, SPLITS, styleFor, type Style } from './lakefront-houses';
 
 /** Is this building (by its OpenStreetMap way id) modelled here? */
 export function isModelled(osm: number): boolean {
@@ -148,6 +148,14 @@ export async function createLakefront(cut: Cut, env: Env, _q: URLSearchParams): 
         if (dir > 0) { if (zs[i] > hi) hi = zs[i]; else if (zs[i] < hi - 0.8) { peaks++; dir = -1; lo = zs[i]; loI = i; } }
         else if (zs[i] < lo) { lo = zs[i]; loI = i; } else if (zs[i] > lo + 0.8) { if (peaks) cuts.push(us[loI]); dir = 1; hi = zs[i]; }
       }
+      // and where two houses meet under one footprint (lakefront-houses.ts, SPLITS)
+      const facing = (THREE.MathUtils.radToDeg(Math.atan2(s.g.nx, s.g.ny)) + 360) % 360;
+      for (const f of SPLITS[b.osm] ?? []) {
+        if (angle(f.bearing, facing) > 12 || Math.abs(s.f.uy) < 0.2) continue;
+        const u = (f.north - s.f.oy) / s.f.uy;
+        if (u > s.u0 + 1 && u < s.u1 - 1 && !cuts.some((c) => Math.abs(c - u) < 1)) cuts.push(u);
+      }
+      cuts.sort((a, c) => a - c);
       const edges = [s.u0, ...cuts, s.u1];
       for (let j = 0; j < edges.length - 1; j++) {
         const ua = edges[j], ub = edges[j + 1];

@@ -423,7 +423,76 @@ function quay(k: Kit, g: Ground, S: Shore[], stops: Rect[]): [number, number][] 
       k.face([[v.e + v.ne * 0.1, v.n + v.nn * 0.1, -0.9], [v.e + v.ne * 0.07, v.n + v.nn * 0.07, v.top], [far[0], far[1], v.top], [far[0], far[1], -0.9]], PART.STONE, STONE_C, [w.e - w.ne * 2, w.n - w.nn * 2, 0]);
     }
   }
+  softEdges(k, g, S, runs);
   return runs;
+}
+
+// Where the bank is not a quay it is still not lawn running into the lake. Two stretches (map northings):
+// the hotel's garden south of the quay, a low garden wall of a course and a half with a gravel walk behind it;
+// and the bank by the tripod, which his tripod photograph shows as it grew (stones and ivy under the trees):
+// a line of rough stones set against the bank, no two the same height, and no coping.
+const SOFT: { n: [number, number]; kind: 'garden' | 'stones' }[] = [{ n: [-36, 60], kind: 'garden' }, { n: [200, 226], kind: 'stones' }];
+
+function softEdges(k: Kit, g: Ground, S: Shore[], runs: [number, number][]) {
+  if (!runs.length) return;
+  const up = new THREE.Vector3(0, 1, 0);
+  const o = k.p(0, 0, 0);
+  const P = (j: number, out: number, y: number) => k.p(S[j].e + S[j].ne * out, S[j].n + S[j].nn * out, y);
+  const N = (j: number) => k.p(S[j].ne, S[j].nn, 0).sub(o).normalize();
+  const rnd = (i: number, c: number) => { const v = Math.sin(i * 12.9898 + c * 78.233) * 43758.5453; return v - Math.floor(v); };
+  // the gaps the quay leaves: before its first run, and between one run and the next
+  const gaps: [number, number, boolean, boolean][] = [[0, runs[0][0], false, true]];
+  for (let r = 0; r + 1 < runs.length; r++) gaps.push([runs[r][1], runs[r + 1][0], true, true]);
+  for (const [a, b, joinA, joinB] of gaps) {
+    if (b - a < 3) continue;
+    const mid = S[(a + b) >> 1].n;
+    const kind = SOFT.find((q) => mid >= q.n[0] && mid <= q.n[1])?.kind;
+    if (!kind) continue;
+    const stones = kind === 'stones';
+    const tint = stones ? col(0x8f9484) : STONE_C, cope = stones ? col(0x8a917c) : COPE_C;
+    // its height: level for the garden's wall; for the stones each metre its own. Where it meets the quay it
+    // takes the quay's own height there (the quay's head comes down to a foot), and a free end dies into the bank.
+    const top: number[] = [], wide: number[] = [];
+    for (let i = a; i <= b; i++) {
+      let t = stones ? 0.46 + 0.3 * rnd(i, 1) : 0.51;
+      const dA = (i - a) / 4, dB = (b - i) / 4;
+      if (dA < 1) t = (joinA ? S[a].top : 0.12) + (t - (joinA ? S[a].top : 0.12)) * dA * dA * (3 - 2 * dA);
+      if (dB < 1) t = (joinB ? S[b].top : 0.12) + (t - (joinB ? S[b].top : 0.12)) * dB * dB * (3 - 2 * dB);
+      top.push(t);
+      wide.push(stones ? 0.5 + 0.35 * rnd(i, 2) : 0.4);
+    }
+    k.habit = [0.5, 99, stones ? 0.83 : 0.61];
+    const flat: M2[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (let i = a; i < b; i++) {
+      const j = i + 1, u0 = S[i].s, u1 = S[j].s;
+      // the garden's wall runs level from point to point; a stone keeps its own height for its metre
+      const t0 = top[i - a], t1 = stones ? t0 : top[j - a], w0 = wide[i - a], w1 = stones ? w0 : wide[j - a];
+      // the face, battered a hand, its courses hung from the top
+      k.quad([P(i, 0.1, -0.9), P(j, 0.1, -0.9), P(j, 0, t1), P(i, 0, t0)], [N(i), N(j), N(j), N(i)], [[u0, 2.5 - t0], [u1, 2.5 - t1], [u1, 3.4], [u0, 3.4]], PART.STONE, tint);
+      k.quad([P(i, 0, t0), P(j, 0, t1), P(j, -w1, t1), P(i, -w0, t0)], [up, up, up, up], [[u0 + 0.39, 0.37], [u1 + 0.39, 0.37], [u1 + 0.39, 0.37 + w1], [u0 + 0.39, 0.37 + w0]], PART.STONE, cope);
+      // a stone's end where the next is lower or higher
+      if (stones && j < b) {
+        const tn = top[j - a], lo = Math.min(t0, tn), hi = Math.max(t0, tn), wn = Math.max(w0, wide[j - a]);
+        const along = k.p(S[j].e - S[i].e, S[j].n - S[i].n, 0).sub(o).normalize().multiplyScalar(t0 > tn ? 1 : -1);
+        k.quad([P(j, 0, lo), P(j, -wn, lo), P(j, -wn, hi), P(j, 0, hi)], [along, along, along, along], [[0, 0.34], [wn, 0.34], [wn, 0.34 + hi - lo], [0, 0.34 + hi - lo]], PART.STONE, tint);
+      }
+      // behind it: gravel, out to where the bank comes up to it, then down into the bank
+      const back = (m: number, t: number, w: number): [THREE.Vector3, THREE.Vector3] => {
+        let r = w + 0.3;
+        while (r < (stones ? w + 0.9 : 3.2) && g(S[m].e - S[m].ne * r, S[m].n - S[m].nn * r) < t - 0.1) r += 0.3;
+        const e = S[m].e - S[m].ne * (r + 0.8), n = S[m].n - S[m].nn * (r + 0.8);
+        return [P(m, -r, t), k.p(e, n, Math.min(t, g(e, n)) - 0.25)];
+      };
+      const [bi, di] = back(i, t0, w0), [bj, dj] = back(j, t1, w1);
+      k.quad([P(i, -w0, t0), P(j, -w1, t1), bj, bi], [up, up, up, up], flat, PART.PEBBLE, COPE_C);
+      k.quad([bi, bj, dj, di], [up, up, up, up], flat, PART.PEBBLE, COPE_C);
+      // at its foot, under a hand of clear water: the bank's pebbles, kept over the drawn bed
+      const toe = (m: number, out: number, y: number) => P(m, out, Math.max(y, g(S[m].e + S[m].ne * out, S[m].n + S[m].nn * out) + 0.06));
+      k.quad([P(i, 0.08, -0.02), P(j, 0.08, -0.02), toe(j, 0.8, -0.1), toe(i, 0.8, -0.1)], [up, up, up, up], flat, PART.PEBBLE, COPE_C);
+      k.quad([toe(i, 0.8, -0.1), toe(j, 0.8, -0.1), toe(j, 1.6, -0.2), toe(i, 1.6, -0.2)], [up, up, up, up], flat, PART.PEBBLE, COPE_C);
+      k.quad([toe(i, 1.6, -0.2), toe(j, 1.6, -0.2), P(j, 2.2, -1.4), P(i, 2.2, -1.4)], [up, up, up, up], flat, PART.PEBBLE, COPE_C);
+    }
+  }
 }
 
 /** The plank fence on its low wall, along the quay's edge between two northings. */
@@ -484,7 +553,12 @@ export async function createWatersEdge(cut: Cut, env: Env, _q: URLSearchParams):
   let runs: [number, number][] = [];
   let S: Shore[] = [];
   if (cut.doc.cell_m[0] <= 2) {
-    S = shoreline(g, paved, 15, 252);
+    // (from northing -36, the south end of the hotel's garden; the quay proper is looked for from 15 on, as it
+    // was, and what is counted along the shore is counted from there, so nothing built on it has moved)
+    S = shoreline(g, paved, -36, 252);
+    const base = Math.max(0, S.findIndex((v) => v.n >= 15));
+    const s0 = S[base].s;
+    S.forEach((v, i) => { v.s -= s0; if (i < base) v.built = false; });
     runs = quay(k, g, S, stops);
     const at = (n: number) => S.reduce((b, v) => (Math.abs(v.n - n) < Math.abs(b.n - n) ? v : b), S[0]);
     const facing = (v: Shore) => THREE.MathUtils.radToDeg(Math.atan2(v.ne, v.nn));
@@ -500,7 +574,8 @@ export async function createWatersEdge(cut: Cut, env: Env, _q: URLSearchParams):
     let reach = 0.3;
     while (reach < 4 && g(...gang.at(reach, 0)) < 0.05) reach += 0.1;
     stage(k, gang, -0.1, reach + 0.5, 0.65, 1.12, { wood: col(0x8a8172), seed: 0.4, rail: [-1, 1] });
-    S.forEach((v, i) => {
+    S.forEach((v, at) => {
+      const i = at - base;
       if (v.n < 126.5 || v.n > 137 || i % 3 || !walled(v)) return;
       k.habit = [0.85, 99, (i * 0.37) % 1];
       k.post(v.e + v.ne * 0.5, v.n + v.nn * 0.5, -1.3, v.top + 0.35 + ((i * 0.61) % 1) * 0.35, 0.17, PILE_C, { turn: i * 0.2 });

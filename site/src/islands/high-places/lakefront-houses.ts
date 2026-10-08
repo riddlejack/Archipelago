@@ -80,8 +80,10 @@ const NAMED: Record<number, Style> = {
     galleries: [{ bearing: 80, floors: [1, 2, 3] }, { bearing: 351, floors: [1, 2], from: 0, to: 0.3 }] },
   // the white inn north of the church (tagged a hotel; its gable overlays the white gable with the red sign):
   // white render, grey-beige shutters, grey weathered galleries, dark bargeboards, a wide slate roof
+  // (its footprint in OpenStreetMap runs on north under the next house: see INN_END_N. In the photograph the long
+  // gallery runs from an eighth to four fifths of the inn's own front, and the upper one is 5.3 m under the peak.)
   329761896: { ...base, wall: 0xf1eee7, gable: 'render', timber: 0x8c8882, barge: 0x46372b, shutter: 0xbcb6a8, bay: 4.0, win: 1.05, storeys: 3, roof: 0x3c4449, shop: true, chimneys: 2,
-    galleries: [{ bearing: 68, floors: [2], from: 0.05, to: 0.95, minLen: 12 }, { bearing: 68, floors: [3], centred: 7.5, minLen: 12 }] },
+    galleries: [{ bearing: 68, floors: [2], from: 0.12, to: 0.8, minLen: 12 }, { bearing: 68, floors: [3], centred: 5.3, minLen: 12 }] },
   // the house behind the ferry with the boarded dormer and the red banners
   329761910: { ...base, wall: 0xeeebe4, gable: 'boards', timber: 0x6e4a3c, bay: 3.1, roof: 0x353d44, dormers: 55, banners: 55, shop: true, chimneys: 1 },
   // the big chalet behind the carved galleries: boards over a rendered ground floor (its fitted roof is flat,
@@ -91,6 +93,23 @@ const NAMED: Record<number, Style> = {
   329761899: { ...base, wall: 0xeae6de, gable: 'boards', timber: 0x6f5038, barge: 0x4a372a, shutter: 0x6a4a36, bay: 2.7, galleries: [{ bearing: 100, floors: [3] }], roof: 0x424446 },
   // the timber veranda and shop row on the quay in front of the inn
   1047514604: { ...base, wall: 0x7a5840, timber: 0x6b4a36, timberWalls: true, gable: 'boards', bay: 2.4, win: 1.5, shop: true, roof: 0x474645 },
+};
+
+/** The white inn's footprint (way 329761896) runs on north under the next house. Two readings, and they differ:
+ *  - The laser survey's roof lines along the front (metres from the front's south corner, heights over the lake):
+ *    the south eave 13.0 at 0, a ridge 17.7 at 7.4 (northing 96), a valley 15.0 at 11.9 (northing 100), then the
+ *    next roof's hipped end, set back a metre or two, under its own ridge at northing 105.5.
+ *  - The stack photograph: the inn's white front, its shutters and its long gallery run on past that valley as
+ *    one face, to about 15.8 m (northing 103.6), where the yellow-and-white house begins; the gable's peak stands
+ *    at 44 hundredths of that front, which is the survey's ridge (7.4 of 15.8 is 0.47).
+ *  His photograph is the bar, so the front is cut at 103.6: south of it the inn, north of it the yellow-and-white
+ *  house, whose front goes on in the next footprint (ROW_325's first). It was one white front of 18.5 m.
+ *  Not built: the fitted roof over both is still the bake's one gable (ridge at 8.5 m, no valley, no second
+ *  roof). A roof made from the survey's lines above is the next step, and belongs in the bake. */
+export const INN_END_N = 103.6;
+/** Walls cut where two houses meet under one footprint: the wall facing `bearing`, at this northing. */
+export const SPLITS: Record<number, { bearing: number; north: number }[]> = {
+  329761896: [{ bearing: 68, north: INN_END_N }],
 };
 
 export const MODELLED = new Set<number>([
@@ -108,10 +127,11 @@ const rnd = (seed: number, k: number) => {
 };
 const pick = <T>(a: T[], r: number) => a[Math.floor(r * a.length) % a.length];
 
-/** What a wall of this building is made of; `north` is where the wall stands (only way 329761909 uses it). */
+/** What a wall of this building is made of; `north` is where the wall stands (ways 329761909 and 329761896 use it). */
 const memo = new Map<number, Style>();
 export function styleFor(osm: number, seed: number, area: number, wallHeight: number, north: number): Style {
   if (osm === 329761909) return ROW_325.find((z) => north < z.north)!.style;
+  if (osm === 329761896 && north > INN_END_N) return ROW_325[0].style;
   const named = NAMED[osm] ?? memo.get(osm);
   if (named) return named;
   const made = generic(seed, area, wallHeight);
