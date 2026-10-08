@@ -1,0 +1,249 @@
+// The page's one renderer, the frame's pipeline, and the void.
+//
+// Renderer: three's WebGPURenderer on its WebGPU backend, or on its WebGL2 backend when the browser has no
+// WebGPU adapter or the address says ?webgl. It is made once and kept between islands (types.ts, MOUNTING).
+//
+// Depth: reversed-z in a 32-bit float buffer. On WebGPU that is always there; on WebGL2 it needs
+// EXT_clip_control, which the engine looks for on the context it creates itself before three is told what to
+// do, so three never has to warn and fall back. Without it: a logarithmic buffer when far / near is beyond
+// what 24 bits hold, else the ordinary one.
+//
+// Frame: the scene is drawn into a half-float target with 4x MSAA (pass()), resolved, tone mapped (ACES
+// filmic) and converted to sRGB in one output pass, and dithered there by half a code value either way so the
+// void's slow gradient does not band in 8 bits. ?aa=fxaa and ?aa=none are kept for measuring against MSAA.
+//
+// The void: a dark slate radial gradient, rgb 30,34,40 at the window's centre to 9,11,14 in its corners as
+// shown, whatever the exposure. It is the scene's background (so an island's additive sky adds onto it), which
+// puts it before tone mapping; the three colours it is drawn with are found by inverting the tone curve here.
+import {
+  ACESFilmicToneMapping,
+  PCFShadowMap,
+  RenderPipeline,
+  SRGBColorSpace,
+  Vector3,
+  WebGPURenderer,
+  type Camera,
+  type Scene,
+} from 'three/webgpu';
+import { float, interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import type { DepthScheme } from './types';
+
+export type Backend = 'webgpu' | 'webgl2';
+export type Depth = Exclude<DepthScheme, 'auto'>;
+export type Antialias = 'msaa' | 'fxaa' | 'none';
+
+export interface SharedRenderer {
+  renderer: WebGPURenderer;
+  canvas: HTMLCanvasElement;
+  backend: Backend;
+  depth: Depth;
+}
+
+let shared: SharedRenderer | null = null;
+let made = 0;
+
+/** How many renderers this page has made. */
+export const contextsMade = (): number => made;
+
+async function hasWebGPU(): Promise<boolean> {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter: () => Promise<unknown> } }).gpu;
+  if (!gpu) return false;
+  try {
+    return (await gpu.requestAdapter()) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A repair for three r186's WebGL2 backend under reversed depth. A pass's depth texture is then a 32-bit float
+ * one (PassNode.setup), but the multisampled renderbuffer it is resolved from is made 24-bit: the test meant to
+ * make it float compares three's FloatType with gl.FLOAT (webgl-fallback/utils/WebGLTextureUtils.js,
+ * setupRenderBufferStorage), which never match. The resolve is then refused on every frame ("glBlitFramebuffer:
+ * Depth/stencil buffer format combination not allowed for blit"), the scene's depth never reaches its texture,
+ * and the depth the frame is drawn with is 24-bit fixed point, which is not what reversed-z is for.
+ * So on the context the engine creates, a multisampled 24-bit depth buffer is made a 32-bit float one. The WebGPU
+ * backend needs nothing. An island's own multisampled target must give its depth texture FloatType, as three's do.
+ */
+function floatMultisampledDepth(gl: WebGL2RenderingContext): void {
+  const make = gl.renderbufferStorageMultisample.bind(gl);
+  gl.renderbufferStorageMultisample = (target, samples, format, width, height) =>
+    make(target, samples, format === gl.DEPTH_COMPONENT24 ? gl.DEPTH_COMPONENT32F : format, width, height);
+}
+
+/**
+ * The page's renderer, made on first use. `depth` 'auto' takes reversed-z where it can be had; `farOverNear`
+ * decides between the logarithmic and the ordinary buffer where it cannot.
+ */
+export async function acquireRenderer(want: { webgl: boolean; depth: DepthScheme; farOverNear: number }): Promise<SharedRenderer> {
+  const backend: Backend = !want.webgl && (await hasWebGPU()) ? 'webgpu' : 'webgl2';
+  if (shared && shared.backend === backend && (want.depth === 'auto' || want.depth === shared.depth)) return shared;
+  if (shared) await releaseRenderer();
+
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none';
+  let depth: Depth;
+  let context: WebGL2RenderingContext | undefined;
+  if (backend === 'webgpu') {
+    depth = want.depth === 'auto' ? 'reversed' : want.depth;
+  } else {
+    // the same attributes three would ask for: the canvas itself is neither multisampled nor read back
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, depth: true, stencil: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('island: this browser gives neither a WebGPU adapter nor a WebGL2 context');
+    context = gl;
+    const clip = gl.getExtension('EXT_clip_control') !== null;
+    if (want.depth === 'auto' || (want.depth === 'reversed' && !clip)) depth = clip ? 'reversed' : want.farOverNear > 2e4 ? 'logarithmic' : 'standard';
+    else depth = want.depth;
+    if (depth === 'reversed') floatMultisampledDepth(gl);
+  }
+  const renderer = new WebGPURenderer({
+    canvas,
+    context,
+    forceWebGL: backend === 'webgl2',
+    antialias: false,
+    alpha: true,
+    powerPreference: 'high-performance',
+    reversedDepthBuffer: depth === 'reversed',
+    logarithmicDepthBuffer: depth === 'logarithmic',
+  } as ConstructorParameters<typeof WebGPURenderer>[0]);
+  await renderer.init();
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  made++;
+  shared = { renderer, canvas, backend, depth };
+  return shared;
+}
+
+/** Destroy the page's renderer and its context (a page that is done with islands, or a change of depth scheme). */
+export async function releaseRenderer(): Promise<void> {
+  if (!shared) return;
+  const s = shared;
+  shared = null;
+  s.canvas.remove();
+  await s.renderer.dispose();
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// the void
+
+/** The void as shown, sRGB 0..255: the window's centre, halfway out, the corners. */
+const VOID_SRGB: [number, number, number][] = [
+  [30, 34, 40],
+  [17.5, 20.5, 25],
+  [9, 11, 14],
+];
+
+const srgbToLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+
+/** three's ACES filmic curve (nodes/display/ToneMappingFunctions.js, acesFilmicToneMapping), in numbers. */
+function aces(rgb: number[], exposure: number): number[] {
+  const s = exposure / 0.6;
+  const r = rgb[0] * s;
+  const g = rgb[1] * s;
+  const b = rgb[2] * s;
+  const fit = (x: number): number => (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081);
+  const i0 = fit(0.59719 * r + 0.35458 * g + 0.04823 * b);
+  const i1 = fit(0.076 * r + 0.90834 * g + 0.01566 * b);
+  const i2 = fit(0.0284 * r + 0.13383 * g + 0.83777 * b);
+  const clamp = (x: number): number => Math.min(1, Math.max(0, x));
+  return [
+    clamp(1.60475 * i0 - 0.53108 * i1 - 0.07367 * i2),
+    clamp(-0.10208 * i0 + 1.10813 * i1 - 0.00605 * i2),
+    clamp(-0.00327 * i0 - 0.07276 * i1 + 1.07602 * i2),
+  ];
+}
+
+/** The scene-linear colour that the tone curve turns into `srgb` (0..255) at this exposure: Newton on all three channels at once (the curve mixes them). */
+export function beforeToneMapping(srgb: number[], exposure: number): [number, number, number] {
+  const want = srgb.map((c) => srgbToLinear(c / 255));
+  const x = [0.03, 0.03, 0.03];
+  for (let it = 0; it < 60; it++) {
+    const y = aces(x, exposure);
+    const e = [want[0] - y[0], want[1] - y[1], want[2] - y[2]];
+    if (Math.max(Math.abs(e[0]), Math.abs(e[1]), Math.abs(e[2])) < 1e-9) break;
+    // the Jacobian by small steps: J[row][col] = d out[row] / d in[col]
+    const J = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (let c = 0; c < 3; c++) {
+      const h = Math.max(1e-6, x[c] * 1e-3);
+      const xs = x.slice();
+      xs[c] += h;
+      const ys = aces(xs, exposure);
+      for (let r = 0; r < 3; r++) J[r][c] = (ys[r] - y[r]) / h;
+    }
+    const det =
+      J[0][0] * (J[1][1] * J[2][2] - J[1][2] * J[2][1]) -
+      J[0][1] * (J[1][0] * J[2][2] - J[1][2] * J[2][0]) +
+      J[0][2] * (J[1][0] * J[2][1] - J[1][1] * J[2][0]);
+    if (Math.abs(det) < 1e-12) break;
+    // Cramer's rule for J d = e
+    const col = (k: number): number => {
+      const M = J.map((row, r) => row.map((v, c) => (c === k ? e[r] : v)));
+      return (
+        (M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) -
+          M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) +
+          M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0])) /
+        det
+      );
+    };
+    for (let c = 0; c < 3; c++) x[c] = Math.max(1e-6, x[c] + col(c));
+  }
+  return [x[0], x[1], x[2]];
+}
+
+export interface Frame {
+  render: () => void;
+  /** The window's shape changed. */
+  setAspect: (aspect: number) => void;
+  /** The exposure changed: draw the void so that it still comes out the same. */
+  setExposure: (exposure: number) => void;
+  antialias: Antialias;
+  dispose: () => void;
+}
+
+/** The frame's pipeline for a scene and a camera, with the void as the scene's background. */
+export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera, antialias: Antialias): Frame {
+  const stops = [uniform(new Vector3()), uniform(new Vector3()), uniform(new Vector3())];
+  const aspect = uniform(1);
+  // 0 at the window's centre, 1 in its corners
+  const p = screenUV.sub(0.5).mul(vec2(aspect, 1));
+  const t = p.length().div(vec2(aspect, 1).mul(0.5).length()).clamp(0, 1);
+  // the curve through the three colours at t = 0, 0.5, 1
+  const w0 = t.sub(0.5).mul(t.sub(1)).mul(2);
+  const w1 = t.mul(t.sub(1)).mul(-4);
+  const w2 = t.mul(t.sub(0.5)).mul(2);
+  const voidNode = stops[0].mul(w0).add(stops[1].mul(w1)).add(stops[2].mul(w2)).max(0);
+  scene.backgroundNode = voidNode;
+
+  const scenePass = pass(scene, camera, { samples: antialias === 'msaa' ? 4 : 0 });
+  let shown = renderOutput(scenePass);
+  if (antialias === 'fxaa') shown = fxaa(shown) as unknown as typeof shown;
+  // half a code value either way, a different pattern in each channel
+  const n = vec3(
+    interleavedGradientNoise(screenCoordinate.xy),
+    interleavedGradientNoise(screenCoordinate.xy.add(vec2(47, 17))),
+    interleavedGradientNoise(screenCoordinate.xy.add(vec2(101, 59))),
+  );
+  const dithered = vec4(shown.rgb.add(n.sub(0.5).mul(float(1 / 255))), 1);
+  const pipeline = new RenderPipeline(renderer, dithered);
+  pipeline.outputColorTransform = false;
+
+  return {
+    antialias,
+    render: () => pipeline.render(),
+    setAspect: (a) => {
+      aspect.value = a;
+    },
+    setExposure: (e) => {
+      VOID_SRGB.forEach((c, i) => stops[i].value.fromArray(beforeToneMapping(c, e)));
+    },
+    dispose: () => {
+      pipeline.dispose();
+      scenePass.dispose();
+      voidNode.dispose();
+      scene.backgroundNode = null;
+    },
+  };
+}

@@ -1,0 +1,48 @@
+---
+// Lab: the Australia island on the shared island engine (site/src/islands, manual in types.ts).
+// A bare page: no Room.astro, nothing but the void and the slab. The body never scrolls.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Island: Australia (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #0b0d10;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #island:active {
+        cursor: grabbing;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <script>
+      import { mountIsland } from '../../islands/index';
+      import def from '../../islands/australia/def';
+
+      const host = document.getElementById('island');
+      if (host) mountIsland(host, def).catch((e) => console.error(e));
+    </script>
+  </body>
+</html>

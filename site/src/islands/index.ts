@@ -1,0 +1,9 @@
+// The island engine's door. The manual is the head of types.ts.
+export { mountIsland } from './engine';
+export { releaseRenderer } from './renderer';
+export { sunPosition, bearingToWorld } from './sun';
+export { ORBIT_PRESETS } from './camera';
+export type { CameraRig } from './camera';
+export type { IslandGovernor, TierSpec } from './governor';
+export type { Heightfield } from './heightfield';
+export type * from './types';

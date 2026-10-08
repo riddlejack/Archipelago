@@ -1,0 +1,587 @@
+// mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
+import { Group, Mesh, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
+import { CameraRig, ORBIT_PRESETS } from './camera';
+import { IslandGovernor } from './governor';
+import { loadHeightfield, type Heightfield } from './heightfield';
+import { makeLight } from './light';
+import { acquireRenderer, beforeToneMapping, contextsMade, makeFrame, type Antialias } from './renderer';
+import { ORDER, PLINTH_FLOOR_SRGB, buildSlab, clayMaterial, groundGeometry } from './slab';
+import { bearingToWorld, sunPosition } from './sun';
+import type { BenchResult, IslandContext, IslandDef, IslandHandle, IslandInfo, MountOptions, PickEvent } from './types';
+
+interface IslandWindow {
+  ready: Promise<void>;
+  handle: IslandHandle | null;
+  info: () => IslandInfo | null;
+  setView: IslandHandle['setView'];
+  setCamera: IslandHandle['setCamera'];
+  pause: () => void;
+  resume: () => void;
+  bench: (n?: number) => Promise<BenchResult>;
+  /** Dispose and mount the same island again on the same host (the leak check). */
+  remount: () => Promise<IslandInfo>;
+}
+
+let mounted: IslandHandle | null = null;
+
+/**
+ * Intervals between animation frames while nothing is drawn yet: the display's own period, before the first
+ * heavy frame can hide it (a page that cannot hold 120 Hz from its first frame would otherwise pass for a
+ * 60 Hz one and never be locked to a clean half).
+ */
+function probeDisplay(): { stop: () => number[]; enough: () => Promise<void> } {
+  const got: number[] = [];
+  const began = performance.now();
+  let last = 0;
+  let id = 0;
+  let told: (() => void) | null = null;
+  const step = (now: number): void => {
+    if (last) got.push(now - last);
+    last = now;
+    if (told && (got.length >= 8 || performance.now() - began > 250)) told();
+    if (got.length < 90) id = requestAnimationFrame(step);
+  };
+  id = requestAnimationFrame(step);
+  return {
+    stop: () => {
+      cancelAnimationFrame(id);
+      return got;
+    },
+    /** Eight intervals, or a quarter of a second, whichever comes first (at once on a hidden page). */
+    enough: () =>
+      new Promise<void>((res) => {
+        if (got.length >= 8 || document.visibilityState === 'hidden') res();
+        else {
+          told = res;
+          setTimeout(res, 300);
+        }
+      }),
+  };
+}
+
+export async function mountIsland(host: HTMLElement, def: IslandDef, opts: MountOptions = {}): Promise<IslandHandle> {
+  if (mounted) throw new Error(`island: ${mounted.ctx.def.id} is mounted; dispose it before mounting ${def.id}`);
+  const search = opts.search ?? location.search;
+  const q = new URLSearchParams(search);
+  const w = window as unknown as { __island?: IslandWindow };
+
+  let readyDone!: () => void;
+  let readyFail!: (e: unknown) => void;
+  const ready = new Promise<void>((res, rej) => {
+    readyDone = res;
+    readyFail = rej;
+  });
+  ready.catch(() => undefined);
+  let handle: IslandHandle | null = null;
+  const need = (): IslandHandle => {
+    if (!handle) throw new Error('island: not ready');
+    return handle;
+  };
+  w.__island = {
+    ready,
+    get handle() {
+      return handle;
+    },
+    info: () => handle?.info() ?? null,
+    setView: (v) => need().setView(v),
+    setCamera: (c) => need().setCamera(c),
+    pause: () => need().pause(),
+    resume: () => need().resume(),
+    bench: (n) => need().bench(n),
+    remount: async () => {
+      await need().dispose();
+      return (await mountIsland(host, def, opts)).info();
+    },
+  };
+
+  try {
+    handle = await mount(host, def, q, search);
+    mounted = handle;
+    readyDone();
+    return handle;
+  } catch (e) {
+    readyFail(e);
+    throw e;
+  }
+}
+
+async function mount(host: HTMLElement, def: IslandDef, q: URLSearchParams, search: string): Promise<IslandHandle> {
+  const probe = probeDisplay();
+  const governor = new IslandGovernor(search);
+  try {
+    return await build(host, def, q, probe, governor);
+  } catch (e) {
+    probe.stop();
+    governor.dispose();
+    throw e;
+  }
+}
+
+async function build(
+  host: HTMLElement,
+  def: IslandDef,
+  q: URLSearchParams,
+  probe: ReturnType<typeof probeDisplay>,
+  governor: IslandGovernor,
+): Promise<IslandHandle> {
+
+  // ---- the slab's numbers, from the heights' header or the island's own extent
+  const meta = def.heights?.meta;
+  const datum = def.datum ?? meta?.sea_level_m ?? 0;
+  const size = meta ? meta.size_m : def.extent?.size;
+  if (!size) throw new Error(`island ${def.id}: neither heights nor extent`);
+  const width = size[0];
+  const depth = size[1];
+  const minY = (meta ? meta.min_m : def.extent!.min) - datum;
+  const maxY = (meta ? meta.max_m : def.extent!.max) - datum;
+  const baseY = -(def.slab?.baseDepth ?? width * 0.08);
+  if (baseY >= minY) throw new Error(`island ${def.id}: the base (${baseY} m) is above the lowest ground (${minY} m)`);
+  const plinth =
+    def.slab?.plinth === false
+      ? null
+      : { margin: def.slab?.plinth?.margin ?? width * 0.022, thickness: def.slab?.plinth?.thickness ?? width * 0.012 };
+  const box = {
+    hw: width / 2 + (plinth?.margin ?? 0),
+    hd: depth / 2 + (plinth?.margin ?? 0),
+    y0: baseY - (plinth?.thickness ?? 0),
+    y1: maxY,
+  };
+
+  // ---- the camera
+  const preset = ORBIT_PRESETS[q.get('orbit') ?? ''];
+  const cam = def.camera ?? {};
+  const cssSize = (): [number, number] => [Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)];
+  let [cssW, cssH] = cssSize();
+  const rig = new CameraRig(
+    {
+      fov: cam.fov ?? 32,
+      azimuth: cam.azimuth ?? 0,
+      elevation: preset?.elevation ?? cam.elevation ?? 30,
+      distance: cam.distance ?? null,
+      minElevation: cam.minElevation ?? 12,
+      maxElevation: cam.maxElevation ?? 75,
+      minDistance: cam.minDistance ?? null,
+      maxDistance: cam.maxDistance ?? null,
+      driftPeriod: preset?.driftPeriod ?? cam.driftPeriod ?? 150,
+      target: cam.target ?? [0, (baseY + maxY) / 2, 0],
+      box,
+    },
+    cssW / cssH,
+  );
+  const camera = rig.camera;
+  const reach = Math.hypot(box.hw, box.hd, box.y1 - box.y0);
+  const near = cam.near ?? Math.max(0.25, width * 2.5e-4);
+  const farFor = (): number => cam.far ?? rig.maxDistance + reach * 1.5;
+  camera.near = near;
+  camera.far = farFor();
+  camera.updateProjectionMatrix();
+
+  // ---- the renderer (the page's one), the heights
+  const [shared, heightfield] = await Promise.all([
+    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near }),
+    def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null),
+  ]);
+  const { renderer, canvas, backend } = shared;
+  const exposure = def.light?.exposure ?? 1;
+  renderer.toneMappingExposure = exposure;
+
+  // ---- the scene
+  const scene = new Scene();
+  scene.name = `island ${def.id}`;
+  const world = new Group();
+  world.name = 'world';
+  scene.add(world);
+  const light = makeLight({ ...box, y1: maxY + (def.slab?.headroom ?? 0) }, {
+    sunColor: def.sun?.color ?? 0xfff3e0,
+    sunIntensity: def.sun?.intensity ?? 3.6,
+    sky: def.light?.fill?.sky ?? 0xbdd3f2,
+    ground: def.light?.fill?.ground ?? 0x6b6258,
+    fill: def.light?.fill?.intensity ?? 1.25,
+  });
+  scene.add(light.sun, light.sun.target, light.fill);
+  if (def.sun) {
+    const place = meta?.centre ?? (def.extent?.lat !== undefined && def.extent.lon !== undefined ? { lat: def.extent.lat, lon: def.extent.lon } : null);
+    if (!place) throw new Error(`island ${def.id}: sun.utc needs the heights' centre (or extent.lat and extent.lon)`);
+    const s = sunPosition(def.sun.utc, place.lat, place.lon);
+    light.direction.fromArray(bearingToWorld(s.azimuth, s.altitude, meta?.up_bearing_deg ?? def.extent?.upBearingDeg ?? 0));
+  } else {
+    light.direction.set(-0.35, 0.8, 0.45).normalize();
+  }
+
+  const frameHooks = new Set<(dt: number, t: number) => void>();
+  const disposeHooks: (() => void)[] = [];
+  const borderHeight = def.borderHeight ?? null;
+  const heightAt = (x: number, z: number): number => (heightfield ? heightfield.heightAt(x, z) : borderHeight ? borderHeight(x, z) : 0);
+  const ctx: IslandContext = {
+    def,
+    renderer,
+    backend,
+    scene,
+    world,
+    camera,
+    rig,
+    sun: light.sun,
+    sunDirection: light.direction,
+    fill: light.fill,
+    heightfield,
+    heightAt,
+    slab: { width, depth, minY, maxY, baseY },
+    governor,
+    onFrame: (fn) => {
+      frameHooks.add(fn);
+      return () => frameHooks.delete(fn);
+    },
+    onDispose: (fn) => {
+      disposeHooks.push(fn);
+    },
+    order: ORDER,
+    shadows: { dynamic: false, invalidate: light.invalidate },
+  };
+
+  // ---- the ground, the cut faces, the plinth
+  let ground: Object3D;
+  if (def.ground) {
+    ground = await def.ground(ctx);
+  } else {
+    if (!heightfield) throw new Error(`island ${def.id}: no heights and no ground()`);
+    const mesh = new Mesh(groundGeometry(heightfield), clayMaterial());
+    mesh.name = 'island ground';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ORDER.ground;
+    ground = mesh;
+  }
+  world.add(ground);
+  const step = Math.max(width, depth) / 1024;
+  const parts = buildSlab(
+    {
+      width,
+      depth,
+      baseY,
+      borderHeight: def.ground && borderHeight ? borderHeight : heightAt,
+      heightAt,
+      nx: heightfield && !(def.ground && borderHeight) ? heightfield.nx : Math.round(width / step) + 1,
+      nz: heightfield && !(def.ground && borderHeight) ? heightfield.nz : Math.round(depth / step) + 1,
+    },
+    plinth,
+  );
+  world.add(parts.skirt, ...parts.body);
+  if (parts.plinth) world.add(parts.plinth);
+
+  if (def.build) await def.build(ctx);
+
+  // ---- the frame
+  const aaAsked = q.get('aa');
+  const antialias: Antialias = aaAsked === 'fxaa' || aaAsked === 'none' ? aaAsked : 'msaa';
+  const frame = makeFrame(renderer, scene, camera, antialias);
+  let shownExposure = NaN;
+  /** The void and the plinth's floor are fixed as shown, so both are drawn anew for an exposure. */
+  const setExposure = (e: number): void => {
+    shownExposure = e;
+    frame.setExposure(e);
+    parts.floor.fromArray(beforeToneMapping(PLINTH_FLOOR_SRGB, e));
+  };
+
+  const pixelRatio = (): number => Math.min(window.devicePixelRatio || 1, 2) * governor.spec.scale;
+  const applySize = (): void => {
+    [cssW, cssH] = cssSize();
+    renderer.setPixelRatio(pixelRatio());
+    renderer.setSize(cssW, cssH, false);
+    rig.setAspect(cssW / cssH);
+    camera.far = farFor();
+    camera.updateProjectionMatrix();
+    frame.setAspect(cssW / cssH);
+  };
+  applySize();
+
+  let disposed = false;
+  let paused = false;
+  let dirty = true; // a frame is owed whatever the tier (first frame, resize, setView, a hand)
+  let resize = false;
+  let last = 0;
+  let lastDrawn = 0;
+  let t = 0;
+  let frames = 0;
+  let drawCalls = 0;
+  let triangles = 0;
+
+  const draw = (dt: number): void => {
+    for (const fn of frameHooks) fn(dt, t);
+    light.update(governor.spec.shadow);
+    if (ctx.shadows.dynamic) light.invalidate();
+    if (renderer.toneMappingExposure !== shownExposure) setExposure(renderer.toneMappingExposure);
+    frame.render();
+    frames++;
+    drawCalls = renderer.info.render.drawCalls;
+    triangles = renderer.info.render.triangles;
+  };
+
+  const tick = (now: number): void => {
+    if (disposed) return;
+    const raw = last ? now - last : 0;
+    last = now;
+    if (resize) {
+      // the new size and its frame in one task, so the canvas is never shown cleared
+      resize = false;
+      applySize();
+      governor.reset();
+      dirty = true;
+    }
+    if (paused && !dirty) return;
+    // The cadence. Stride 1 draws on every animation frame. A longer stride (the 60 lock, tier 3) draws when
+    // that many display periods have passed since the last drawn frame, by the frames' own timestamps: every
+    // second frame on a display that keeps time, and after a missed frame the rhythm carries on from the new
+    // one instead of alternating short and long.
+    const stride = governor.stride;
+    const due = stride === 1 || !lastDrawn || now - lastDrawn >= governor.period * (stride - 0.5);
+    let drew = false;
+    if (due || dirty) {
+      const dt = Math.min(0.1, lastDrawn ? (now - lastDrawn) / 1000 : 0);
+      const moving = paused ? false : rig.update(dt);
+      if (!governor.spec.still || moving || dirty) {
+        if (!paused) t += dt;
+        dirty = false;
+        draw(dt);
+        drew = true;
+      }
+      lastDrawn = now;
+    }
+    if (!paused) governor.tick(raw, now, drew);
+  };
+
+  const stopTierWatch = governor.onChange(() => {
+    rig.drift = !governor.spec.still;
+    resize = true;
+  });
+  rig.drift = !governor.spec.still;
+  rig.onInput = () => {
+    dirty = true;
+  };
+
+  // ---- picks
+  const pickers = new Set<(e: PickEvent) => void>();
+  const origin = new Vector3();
+  const dir = new Vector3();
+  const pointUnder = (cx: number, cy: number): Vector3 | null => {
+    origin.setFromMatrixPosition(camera.matrixWorld);
+    dir.set((cx / cssW) * 2 - 1, 1 - (cy / cssH) * 2, 0.5).unproject(camera).sub(origin).normalize();
+    // the slab's box, then a march down the ray to the ground
+    let t0 = 0;
+    let t1 = Infinity;
+    const slabs: [number, number, number, number][] = [
+      [origin.x, dir.x, -width / 2, width / 2],
+      [origin.y, dir.y, baseY, maxY + 1e-3],
+      [origin.z, dir.z, -depth / 2, depth / 2],
+    ];
+    for (const [o, d, lo, hi] of slabs) {
+      if (Math.abs(d) < 1e-9) {
+        if (o < lo || o > hi) return null;
+        continue;
+      }
+      const a = (lo - o) / d;
+      const b = (hi - o) / d;
+      t0 = Math.max(t0, Math.min(a, b));
+      t1 = Math.min(t1, Math.max(a, b));
+    }
+    if (t0 > t1) return null;
+    const stepLen = Math.min(width / ((heightfield?.nx ?? 1025) - 1), depth / ((heightfield?.nz ?? 1025) - 1)) * 0.5;
+    const above = (s: number): number => origin.y + dir.y * s - heightAt(origin.x + dir.x * s, origin.z + dir.z * s);
+    if (above(t0) <= 0) return new Vector3().copy(origin).addScaledVector(dir, t0); // a cut face
+    for (let s = t0 + stepLen; s <= t1 + stepLen; s += stepLen) {
+      const s1 = Math.min(s, t1);
+      if (above(s1) <= 0) {
+        let lo = s1 - stepLen;
+        let hi = s1;
+        for (let k = 0; k < 16; k++) {
+          const mid = (lo + hi) / 2;
+          if (above(mid) <= 0) hi = mid;
+          else lo = mid;
+        }
+        return new Vector3().copy(origin).addScaledVector(dir, hi);
+      }
+    }
+    return null;
+  };
+  rig.onPointer = (p) => {
+    if (pickers.size === 0) return;
+    const e: PickEvent = { type: p.type, point: pointUnder(p.x, p.y), client: [p.x, p.y] };
+    for (const fn of pickers) fn(e);
+  };
+
+  // ---- the page
+  const onResize = (): void => {
+    resize = true;
+  };
+  const onVisibility = (): void => {
+    // hidden: the loop stops; coming back, time starts again from here (no catch-up, no judged frames)
+    last = 0;
+    lastDrawn = 0;
+    governor.reset();
+    if (document.visibilityState === 'hidden') renderer.setAnimationLoop(null);
+    else {
+      dirty = true;
+      renderer.setAnimationLoop(tick);
+    }
+  };
+  window.addEventListener('resize', onResize);
+  document.addEventListener('visibilitychange', onVisibility);
+  let dprQuery: MediaQueryList | null = null;
+  const watchDpr = (): void => {
+    dprQuery?.removeEventListener('change', onDpr);
+    dprQuery = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    dprQuery.addEventListener('change', onDpr);
+  };
+  const onDpr = (): void => {
+    resize = true;
+    watchDpr();
+  };
+  watchDpr();
+
+  // ---- the first frame, then the canvas, then the loop
+  canvas.style.opacity = '0';
+  canvas.style.transition = 'opacity 0.5s ease-out';
+  host.appendChild(canvas);
+  rig.attach(canvas);
+  await probe.enough();
+  governor.prime(probe.stop());
+  light.update(governor.spec.shadow);
+  setExposure(exposure);
+  rig.update(0);
+  draw(0);
+  dirty = false;
+  void canvas.offsetWidth; // the transparent state must have been styled once for the fade to run
+  canvas.style.opacity = '1';
+  if (document.visibilityState !== 'hidden') renderer.setAnimationLoop(tick);
+
+  // ---- checks
+  const gpuDone = async (): Promise<void> => {
+    const b = renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone: () => Promise<void> } }; gl?: WebGL2RenderingContext };
+    if (backend === 'webgpu' && b.device) await b.device.queue.onSubmittedWorkDone();
+    else if (b.gl) {
+      b.gl.readPixels(0, 0, 1, 1, b.gl.RGBA, b.gl.UNSIGNED_BYTE, new Uint8Array(4));
+      b.gl.finish();
+    }
+  };
+  /** three counts a frame once per animation frame; frames drawn back to back each need their own count. */
+  const newFrame = (): void => {
+    renderer.info.reset();
+    (renderer as unknown as { _nodes?: { nodeFrame?: { update: () => void } } })._nodes?.nodeFrame?.update();
+  };
+
+  const info = (): IslandInfo => ({
+    id: def.id,
+    backend,
+    tier: governor.tier,
+    rateLock: governor.lock,
+    stride: governor.stride,
+    displayHz: governor.displayHz,
+    canvas: [canvas.width, canvas.height],
+    css: [cssW, cssH],
+    pixelRatio: pixelRatio(),
+    drawCalls,
+    triangles,
+    depth: shared.depth,
+    antialias: frame.antialias === 'msaa' ? 'msaa 4x' : frame.antialias,
+    shadowMap: light.sun.shadow.mapSize.x,
+    toneMapping: 'ACES filmic',
+    near: camera.near,
+    far: camera.far,
+    view: rig.view(),
+    memory: {
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      renderTargets: renderer.info.memory.renderTargets,
+      programs: renderer.info.memory.programs,
+    },
+    contexts: contextsMade(),
+    frames,
+  });
+
+  const handle: IslandHandle = {
+    ctx,
+    info,
+    onPick: (fn) => {
+      pickers.add(fn);
+      return () => pickers.delete(fn);
+    },
+    setView: (v) => {
+      rig.setView(v);
+      dirty = true;
+    },
+    setCamera: (c) => {
+      rig.setFree(c.position, c.target, c.fov);
+      dirty = true;
+    },
+    pause: () => {
+      paused = true;
+      governor.reset();
+    },
+    resume: () => {
+      paused = false;
+      last = 0;
+      lastDrawn = 0;
+      governor.reset();
+    },
+    bench: async (n = 120) => {
+      const was = paused;
+      paused = true;
+      const v = rig.view();
+      const times: number[] = [];
+      // a few frames first, so pipelines and the shadow map are in place
+      for (let k = -6; k < n; k++) {
+        if (!v.free) rig.setView({ az: v.az + (k + 6) * 0.05 });
+        newFrame();
+        const t0 = performance.now();
+        draw(1 / 60);
+        await gpuDone();
+        if (k >= 0) times.push(performance.now() - t0);
+      }
+      if (!v.free) rig.setView({ az: v.az });
+      paused = was;
+      dirty = true;
+      times.sort((a, b) => a - b);
+      const at = (f: number): number => times[Math.min(times.length - 1, Math.floor(times.length * f))];
+      const r3 = (x: number): number => Math.round(x * 1000) / 1000;
+      return { frames: n, median: r3(at(0.5)), p95: r3(at(0.95)), min: r3(times[0]), max: r3(times[times.length - 1]) };
+    },
+    dispose: async () => {
+      if (disposed) return;
+      disposed = true;
+      renderer.setAnimationLoop(null);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibility);
+      dprQuery?.removeEventListener('change', onDpr);
+      stopTierWatch();
+      rig.detach();
+      governor.dispose();
+      for (const fn of disposeHooks) {
+        try {
+          fn();
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      frameHooks.clear();
+      pickers.clear();
+      frame.dispose();
+      const seen = new Set<Material>();
+      world.traverse((o) => {
+        const m = o as Mesh;
+        m.geometry?.dispose();
+        const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+        for (const mat of mats) {
+          if (!seen.has(mat)) {
+            seen.add(mat);
+            mat.dispose();
+          }
+        }
+      });
+      light.dispose();
+      scene.clear();
+      canvas.remove();
+      canvas.style.transition = '';
+      if (mounted === handle) mounted = null;
+    },
+  };
+  return handle;
+}

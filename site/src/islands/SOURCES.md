@@ -1,3 +1,34 @@
+# Islands: sources and licences
+
+Every third-party source the island engine and the islands use, with its licence. The page's colophon is written from this file. The core keeps this head (the engine, Australia); each island's thread appends its own section at the end with `cat >>`, and nothing above another thread's section is rewritten.
+
+## Engine (`site/src/islands/*.ts`)
+
+| Source | What is used | Where | Licence |
+| --- | --- | --- | --- |
+| [three.js](https://github.com/mrdoob/three.js) r186 (npm `three@0.186.1`) | The renderer (`WebGPURenderer` on its WebGPU and WebGL2 backends), node materials and TSL, lights and shadow maps, `RenderPipeline` | imported as `three/webgpu` and `three/tsl` throughout | MIT, © 2010 to 2026 three.js authors |
+| three.js r186, `examples/jsm/tsl/display/FXAANode.js` | The FXAA pass, only behind `?aa=fxaa` (kept to measure against MSAA) | `renderer.ts` | MIT, © three.js authors |
+| three.js r186, `src/nodes/display/ToneMappingFunctions.js` (`acesFilmicToneMapping`; its fit comes from Stephen Hill's `ltc_code`) | The curve's matrices and constants, copied into plain arithmetic so the void and the plinth can be drawn to come out at fixed colours after tone mapping | `renderer.ts` (`aces`) | MIT |
+| [@types/three](https://github.com/three-types/three-ts-types) 0.186.0 | Type declarations (development only, not shipped) | `site/package.json` | MIT |
+
+Written here, nothing ported:
+
+- `governor.ts` is a port of this repository's own room governor (`site/src/components/room/governor.ts`), not of third-party code.
+- `sun.ts` implements the low-precision solar position formulae published in the Astronomical Almanac (mean longitude and anomaly, ecliptic longitude, obliquity, sidereal time). Formulae, no code.
+- `light.ts`: the shadow filter (a nine-tap tent of hardware comparisons with receiver-plane depth bias, the method described by Isidoro, "Shadow Mapping: GPU-based Tips and Techniques", GDC 2006). Method, no code.
+- `camera.ts`, `slab.ts`, `heightfield.ts`, `engine.ts`, `renderer.ts` (apart from the row above): written for this site.
+
+## Australia (`site/src/islands/australia/`)
+
+| Source | What is used | Where | Licence |
+| --- | --- | --- | --- |
+| Geoscience Australia, *Digital Elevation Model (DEM) of Australia derived from LiDAR, 5 metre grid* (WCS `DEM_LiDAR_5m_2025`, fetched 2026-10-08) | The ground: a 900 x 600 m cut of the Twelve Apostles coast, resampled to 2 m and turned to the cliff line by `pipeline/island_heights.py` | `heights.bin`, `heights.json` (which carries the URL, the hash and the notice) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). Notice: © Commonwealth of Australia (Geoscience Australia) 2025 |
+
+Not measured, and said so in `heights.json` (`stand_ins`): the seabed is drawn (the source codes the sea as zero), and the ground is lightly smoothed.
+
+## Looked at, nothing taken
+
+- Marco Perego's Three.js island in a void: the look Jack asked to emulate. No code or asset of his is in the engine. He is credited once in the page's colophon, as the plan says (`docs/photography-run/islands/ISLANDS.md`, section 1).
 
 ## Sand to sea (appended by the island's thread, October 7, 2026)
 

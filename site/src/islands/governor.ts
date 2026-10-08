@@ -1,0 +1,244 @@
+// The islands' quality governor: one tier for the whole island, set from measured frame times, never from the
+// user agent. A port of the rooms' governor (components/room/governor.ts): the same half-second windows, the
+// same display period taken from medians, two slow windows to step down, six comfortable ones to step up, and
+// never back to a tier that has failed twice. What is new here is the rate: the island is one moving picture,
+// so before any quality is given up a fast display is locked to a clean half of its rate.
+//
+//   0  full: the backing store at device pixels (capped at 2 per CSS px), 4096 shadows, every animation frame
+//      on a display faster than 60 Hz, when the display's rate cannot be held: still tier 0, but drawn on every
+//      second animation frame (120 Hz -> a clean 60), never alternating. After a long comfortable spell the
+//      full rate is tried once more; if that fails the lock stays for the session.
+//   1  render scale 0.75
+//   2  render scale 0.5
+//   3  render scale 0.5, 1024 shadows, half the rate again (30 on a 60 Hz or a locked 120 Hz display)
+//   4  a still: no drift; drawn only while the pointer moves the camera
+//
+// The loop calls tick() on every animation frame, saying whether it drew. Intervals between animation frames
+// give the display's period (the typical interval of the fastest windows seen, two in a row, taken as a common
+// refresh rate where it is within 6% of one; prime() gives it a head start from frames measured before the
+// first draw). Intervals between drawn frames are judged against that period times the stride in force.
+//
+// Debug: ?tier=2 holds a tier (and the rate as it stands); ?rate=60 forces the lock; ?governor logs each change.
+// prefers-reduced-motion starts, and stays, at tier 4.
+
+export const TIER_MAX = 4;
+const WINDOW_MS = 500;
+const UP_WINDOWS = 6;
+/** Comfortable windows at tier 0 under the lock before the full rate is tried once more (20 s). */
+const RETRY_WINDOWS = 40;
+const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
+
+export interface TierSpec {
+  /** Backing-store scale on top of the device pixel ratio. */
+  scale: number;
+  /** Shadow map side in texels. */
+  shadow: number;
+  /** A still frame: nothing moves by itself. */
+  still: boolean;
+}
+
+const TIERS: TierSpec[] = [
+  { scale: 1, shadow: 4096, still: false },
+  { scale: 0.75, shadow: 4096, still: false },
+  { scale: 0.5, shadow: 4096, still: false },
+  { scale: 0.5, shadow: 1024, still: false },
+  { scale: 0.5, shadow: 1024, still: true },
+];
+
+/** A window's typical frame interval (ms) as a display period: a common refresh rate where it is near one. */
+function displayPeriod(med: number): number {
+  const hz = REFRESH_HZ.reduce((a, b) => (Math.abs(med * b - 1000) < Math.abs(med * a - 1000) ? b : a));
+  return Math.abs(med * hz - 1000) < 60 ? 1000 / hz : Math.min(1000 / 60, Math.max(1000 / 240, med));
+}
+
+const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.floor(a.length * 0.5)];
+
+export type RateLock = 'off' | 'on' | 'session' | 'forced';
+export interface GovernorChange {
+  at: number;
+  tier: number;
+  lock: RateLock;
+  why: string;
+}
+type Listener = (tier: number, g: IslandGovernor) => void;
+
+export class IslandGovernor {
+  tier = 0;
+  /** The tier held by ?tier or by reduced motion, or null when the governor is free. */
+  readonly forced: number | null;
+  /** off: every animation frame; on: every second one; session: locked for good; forced: ?rate=60. */
+  lock: RateLock = 'off';
+  /** The display's frame period, ms. */
+  period = 1000 / 60;
+  changes: GovernorChange[] = [];
+
+  private log: boolean;
+  private raw: number[] = [];
+  private drawn: number[] = [];
+  private sinceDraw = 0;
+  private winStart = 0;
+  private faster = 0;
+  private settle = 0;
+  private good = 0;
+  private slowRun = 0;
+  private retried = false;
+  private fails = new Map<number, number>();
+  private listeners = new Set<Listener>();
+  private onVisibility = (): void => this.reset();
+
+  constructor(search = typeof location !== 'undefined' ? location.search : '') {
+    const q = new URLSearchParams(search);
+    const t = q.get('tier');
+    const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.forced = t !== null && /^[0-4]$/.test(t) ? Number(t) : reduced ? TIER_MAX : null;
+    if (this.forced !== null) this.tier = this.forced;
+    if (q.get('rate') === '60') this.lock = 'forced';
+    this.log = q.has('governor');
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
+  }
+
+  dispose(): void {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
+    this.listeners.clear();
+  }
+
+  /** Called with the new tier whenever the tier or the rate lock changes. Returns the way to stop listening. */
+  onChange(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /** What the present tier asks of the engine. */
+  get spec(): TierSpec {
+    return TIERS[this.tier];
+  }
+
+  /** The display's refresh rate as measured, Hz. */
+  get displayHz(): number {
+    return Math.round(1000 / this.period);
+  }
+
+  /** Whether the display is fast enough for a clean half rate (90 Hz and up). */
+  private get canLock(): boolean {
+    return this.period < (1000 / 90) * 1.06;
+  }
+
+  /** Animation frames per drawn frame: 1, 2 under the lock, doubled again at tier 3. */
+  get stride(): number {
+    const locked = this.lock !== 'off' && this.canLock ? 2 : 1;
+    return this.tier === 3 ? locked * 2 : locked;
+  }
+
+  /** Forget the current window (a hidden page, a pause, a resize). */
+  reset(): void {
+    this.raw.length = 0;
+    this.drawn.length = 0;
+    this.sinceDraw = 0;
+    this.winStart = 0;
+  }
+
+  /** A head start for the display period: intervals between animation frames measured while nothing was drawn. */
+  prime(intervals: number[]): void {
+    const ok = intervals.filter((d) => d > 0 && d < 250);
+    if (ok.length < 6) return;
+    const seen = displayPeriod(median(ok));
+    if (seen < this.period * 0.94) this.setPeriod(seen);
+  }
+
+  private setPeriod(p: number): void {
+    if (p === this.period) return;
+    this.period = p;
+    if (this.log) console.info(`island governor: display ${this.displayHz} Hz`);
+  }
+
+  /** One animation frame: `dt` ms since the last one, at time `now` (ms); `drew` says whether a frame was drawn. */
+  tick(dt: number, now: number, drew: boolean): void {
+    if (dt <= 0 || dt > 250) {
+      this.reset();
+      return;
+    }
+    if (!this.winStart) this.winStart = now;
+    this.raw.push(dt);
+    this.sinceDraw += dt;
+    if (drew) {
+      this.drawn.push(this.sinceDraw);
+      this.sinceDraw = 0;
+    }
+    if (now - this.winStart < WINDOW_MS) return;
+    const raw = this.raw.slice();
+    // the still draws only under the pointer, so there the animation frames themselves are what is judged
+    const still = this.spec.still;
+    const s = (still ? raw : this.drawn).slice().sort((a, b) => a - b);
+    this.raw.length = 0;
+    this.drawn.length = 0;
+    this.winStart = now;
+    // the display's frame period: two windows in a row faster than the period held, the slower of the two
+    if (raw.length >= 6) {
+      const seen = displayPeriod(median(raw));
+      if (seen < this.period * 0.94) {
+        if (this.faster) this.setPeriod(Math.max(seen, this.faster));
+        this.faster = seen;
+      } else this.faster = 0;
+    }
+    if (this.forced !== null) return;
+    if (this.settle > 0) {
+      this.settle--;
+      return;
+    }
+    if (s.length < 6) return;
+    const med = s[Math.floor(s.length * 0.5)];
+    const p75 = s[Math.floor(s.length * 0.75)];
+    const mean = s.reduce((a, b) => a + b, 0) / s.length;
+    const P = still ? this.period : this.period * this.stride;
+    // slow: most frames late, or a quarter of them doubled; it takes two such windows in a row (a second) to
+    // act, so one burst of work does not cost the island its quality; the still only when most frames run at
+    // half rate or worse at tier 3
+    const slow = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25);
+    this.slowRun = slow ? this.slowRun + 1 : 0;
+    const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms against ${P.toFixed(1)} ms`;
+    if (slow && this.slowRun >= 2) {
+      // first the rate: a fast display that cannot be held is locked to a clean half before any tier is lost
+      if (this.lock === 'off' && this.canLock) {
+        this.slowRun = 0;
+        this.good = 0;
+        this.settle = 1;
+        this.set(this.tier, this.retried ? 'session' : 'on', why);
+        return;
+      }
+      const enough = this.tier + 1 >= TIER_MAX ? med > P * 1.35 : true;
+      if (enough && this.tier < TIER_MAX) {
+        this.slowRun = 0;
+        this.good = 0;
+        this.settle = 1;
+        this.fails.set(this.tier, (this.fails.get(this.tier) ?? 0) + 1);
+        this.set(this.tier + 1, this.lock, why);
+        return;
+      }
+    }
+    if (mean < P * 1.08 && p75 < P * 1.15) this.good++;
+    else this.good = 0;
+    if (this.good >= UP_WINDOWS && this.tier > 0 && (this.fails.get(this.tier - 1) ?? 0) < 2) {
+      this.good = 0;
+      this.settle = 1;
+      this.set(this.tier - 1, this.lock, `${UP_WINDOWS} comfortable windows`);
+      return;
+    }
+    // one retry of the full rate, after a long comfortable spell at the full look
+    if (this.good >= RETRY_WINDOWS && this.tier === 0 && this.lock === 'on' && !this.retried) {
+      this.good = 0;
+      this.settle = 1;
+      this.retried = true;
+      this.set(0, 'off', `${RETRY_WINDOWS} comfortable windows under the lock: the full rate once more`);
+    }
+  }
+
+  private set(tier: number, lock: RateLock, why: string): void {
+    if (tier === this.tier && lock === this.lock) return;
+    const from = `tier ${this.tier}${this.lock === 'off' ? '' : ` (${this.lock})`}`;
+    this.tier = tier;
+    this.lock = lock;
+    this.changes.push({ at: Math.round(performance.now()), tier, lock, why });
+    if (this.log) console.info(`island governor: ${from} -> tier ${tier}${lock === 'off' ? '' : ` (${lock})`}: ${why}`);
+    for (const fn of this.listeners) fn(tier, this);
+  }
+}
