@@ -2,7 +2,7 @@
 // lake); the forest is a second surface standing on it, the survey's first return minus its bare earth, so every
 // crown is where a tree is. Colours are his: read from the stack photograph's lit and shaded hillside.
 import * as THREE from 'three/webgpu';
-import { attribute, dot, float, max, mix, normalWorld as meshNormal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, dot, float, max, mix, normalWorld as meshNormal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import type { Cut } from './cut';
 import { HIS, srgb, type Env } from './light';
 
@@ -102,6 +102,9 @@ export async function createGround(cut: Cut, env: Env) {
   const cov = texture(cut.cover, uvS);
   const can = texture(cut.light, uvS).g; // canopy height / 64 m
   const rock = cov.r, paved = cov.b, wet = cov.a;
+  const away = cameraPosition.sub(p).length();
+  const close = float(1).sub(smoothstep(140.0, 520.0, away));
+  const mid = float(1).sub(smoothstep(700.0, 2200.0, away));
   // Dachstein limestone: pale, in thick beds that lie nearly level, cut by joints, streaked dark where water
   // runs down it and stained warm on the faces that weather. Its detail goes down to a hand's width.
   const across = p.x.add(p.z.mul(0.62));
@@ -114,10 +117,10 @@ export async function createGround(cut: Cut, env: Env) {
   const blotch = env.n(p.xz.mul(0.007).add(11.3)).g;
   const run = smoothstep(0.52, 0.8, env.n(vec2(across.mul(0.07), p.y.mul(0.008))).b);
   const stone = mix(srgb(0x858d89), srgb(0xbfb8aa), smoothstep(0.25, 0.8, blotch))
-    .mul(mix(0.66, 1.05, smoothstep(0.3, 0.62, beds)))
-    .mul(mix(0.86, 1.04, thin))
-    .mul(mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)))
-    .mul(mix(0.9, 1.06, fine))
+    .mul(mix(0.8, 1.04, smoothstep(0.25, 0.7, beds)))
+    .mul(mix(float(1), mix(0.86, 1.04, thin), mid))
+    .mul(mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), mid))
+    .mul(mix(float(1), mix(0.9, 1.06, fine), close))
     .mul(mix(float(1), float(0.6), run.mul(0.7)));
   // meadow and verge: April grass in the valley; above the trees dull alpine turf, and old snow lying in the
   // hollows of the high ground at the end of April (drawn: by height and slope, not surveyed)
@@ -146,9 +149,11 @@ export async function createGround(cut: Cut, env: Env) {
   const tri = nW.div(nW.x.add(nW.y).add(nW.z));
   const cliffD = tex.cliff(p.zy).mul(tri.x).add(tex.cliff(p.xz).mul(tri.y)).add(tex.cliff(p.xy).mul(tri.z));
   const faceD = tex.face(p.zy).mul(tri.x).add(tex.face(p.xy).mul(tri.z)).add(tri.y);
-  const rockD = mix(float(1), cliffD, 0.75).mul(mix(float(1), faceD, 0.45));
-  const grassD = mix(float(1), tex.grass(p.xz), 0.7);
-  const yardD = mix(float(1), tex.cobble(p.xz), 0.8);
+  // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
+  // beds, joints and streaks (which are metres across) carry the far rock
+  const rockD = mix(float(1), cliffD, mid.mul(0.75)).mul(mix(float(1), faceD, close.mul(0.45)));
+  const grassD = mix(float(1), tex.grass(p.xz), close.mul(0.7));
+  const yardD = mix(float(1), tex.cobble(p.xz), close.mul(0.8));
   const rockAmt = max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can))));
   const yardAmt = smoothstep(0.2, 0.5, paved);
   const detail = mix(mix(grassD, rockD, rockAmt), yardD, yardAmt);

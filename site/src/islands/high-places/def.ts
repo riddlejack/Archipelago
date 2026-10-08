@@ -112,11 +112,11 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
       const gaze = new THREE.Vector3();
       let low = false;
       const give = () => {
-        // the mirror only when the camera looks along the water (within about 15 degrees of level, and near it)
+        // the mirror only when the camera looks along the water (within about 20 degrees of level)
         ctx.camera.getWorldDirection(gaze);
         const down = Math.asin(Math.min(1, Math.max(-1, -gaze.y))) * (180 / Math.PI);
-        low = low ? down < 18 : down < 15;
-        (lake.userData as { setMirror?: (l: boolean) => void }).setMirror?.(low && ctx.camera.position.y < 260);
+        low = low ? down < 24 : down < 21;
+        (lake.userData as { setMirror?: (l: boolean) => void }).setMirror?.(low);
         // the engine's own light (its skirts take it): the island's sun, kept above the slab; it reaches the lake's
         // level only late in the morning, so until then it lights nothing of the engine's
         ctx.sunDirection.set(env.sunDir.x, Math.max(0.06, env.sunDir.y), env.sunDir.z).normalize();

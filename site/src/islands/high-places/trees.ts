@@ -67,7 +67,7 @@ function beech(lobes = 9, fine = 1, trunk = true) {
     const dir = new THREE.Vector3(Math.sin(ph) * Math.cos(th), Math.cos(ph) * 0.9, Math.sin(ph) * Math.sin(th));
     const c = lobes === 1 ? centre.clone() : centre.clone().add(new THREE.Vector3(dir.x * 0.62 * u, dir.y * 0.3 * u, dir.z * 0.62 * u));
     const r = lobes === 1 ? 1.0 : k === 0 ? 0.62 : 0.3 + 0.16 * hash(k * 3.3 + 1);
-    const g = new THREE.IcosahedronGeometry(r, lobes === 1 ? 0 : fine);
+    const g = new THREE.IcosahedronGeometry(r, fine);
     const p = g.attributes.position as THREE.BufferAttribute;
     const v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
@@ -87,16 +87,17 @@ export async function createTrees(cut: Cut, env: Env): Promise<{ object: THREE.O
   if (!res.ok) return null;
   const t = new Float32Array(await res.arrayBuffer());
   const n = t.length / 7;
-  // Four sets: spruce and beech, each in full round the town (where a visitor comes close) and plain on the
-  // slopes, where a tree is a few pixels (twenty triangles each: a hundred thousand full trees were seventy million).
-  const NEAR_M = 400;
-  const pick: number[][] = [[], [], [], []];
+  // Six sets: spruce and beech, each in full round the town (where a visitor comes close), rounded on the slopes
+  // the tripod looks at, and plain beyond (twenty triangles: a hundred thousand full trees were seventy million).
+  const NEAR_M = 400, MID_M = 1700;
+  const pick: number[][] = [[], [], [], [], [], []];
   for (let i = 0; i < n; i++) {
     const e = t[i * 7], nn = t[i * 7 + 1];
     const [x, z] = cut.fromMap(e, nn);
     if (Math.abs(x) > cut.W / 2 - 1 || Math.abs(z) > cut.D / 2 - 1) continue;
-    const near = Math.hypot(e - 0, nn + 60) < NEAR_M ? 0 : 2;
-    pick[near + (t[i * 7 + 5] > 0.5 ? 1 : 0)].push(i);
+    const d = Math.hypot(e - 0, nn + 60);
+    const ring = d < NEAR_M ? 0 : d < MID_M ? 2 : 4;
+    pick[ring + (t[i * 7 + 5] > 0.5 ? 1 : 0)].push(i);
   }
   if (pick.every((p) => !p.length)) return null;
   const group = new THREE.Group();
@@ -105,7 +106,7 @@ export async function createTrees(cut: Cut, env: Env): Promise<{ object: THREE.O
   const leafA = new THREE.Color(HIS.litLeafDeep), leafB = new THREE.Color(HIS.litLeaf), leafC = new THREE.Color(0x6f9a2c);
   const nA = new THREE.Color(HIS.conifer), nB = new THREE.Color(0x2f6a48);
   const c = new THREE.Color();
-  [spruce(6, 9), beech(7, 1), spruce(2, 5, false), beech(1, 0, false)].forEach((geo, set) => {
+  [spruce(6, 9), beech(7, 1), spruce(4, 7, false), beech(1, 1, false), spruce(2, 5, false), beech(1, 0, false)].forEach((geo, set) => {
     const kind = set % 2;
     const ids = pick[set];
     if (!ids.length) return;
@@ -125,7 +126,7 @@ export async function createTrees(cut: Cut, env: Env): Promise<{ object: THREE.O
     const albedo = attribute('tint', 'vec3').mul(mix(0.74, 1.16, fleck)).mul(mix(0.82, 1.08, mass));
     const whole = positionWorld.sub(attribute('centre', 'vec3')).normalize();
     const turn = leafN.gba.sub(0.5).mul(0.56);
-    const n = mix(normalWorld, whole, 0.5).add(turn).normalize();
+    const n = mix(normalWorld, whole, set < 2 ? 0.5 : 0.8).add(turn.mul(set < 2 ? 1 : 0.5)).normalize();
     const deep = mix(float(0.36), float(1.0), smoothstep(0.35, 0.95, outer));
     mat.colorNode = env.shade(albedo, n, inside.mul(deep)).mul(mix(0.55, 1.0, inside.mul(deep)));
     const mesh = new THREE.InstancedMesh(geo, mat, ids.length);

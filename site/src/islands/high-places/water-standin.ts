@@ -51,11 +51,15 @@ export function createLake(cut: Cut, env: Env, scene: THREE.Object3D, mirrorOn: 
   const view = cameraPosition.sub(p).normalize();
   const fres = float(0.02).add(float(0.98).mul(pow(float(1).sub(view.y.abs()), 5)));
   // still water is dark from the side and clear from above: what shows through it is the bed, dimly
-  const body = mix(srgb(0x2f6f66), srgb(0x041a22), smoothstep(0.0, 0.16, depth)).mul(env.uSky.mul(0.62).add(env.uBounce));
+  // (deep, it is the blue-green of a clear alpine lake, lit by the sky; and no lake is one flat tone: where the
+  // air barely moves the surface is brighter in long soft reaches)
+  const reach = env.n(p.xz.mul(0.012)).r.mul(0.6).add(env.n(p.xz.mul(0.045).add(7.7)).g.mul(0.4));
+  const body = mix(srgb(0x2f6f66), srgb(0x0d3a48), smoothstep(0.0, 0.16, depth))
+    .mul(env.uSky.mul(0.62).add(env.uBounce)).mul(mix(0.82, 1.22, smoothstep(0.3, 0.75, reach)));
   const edge = smoothstep(0.002, 0.012, depth);
   const opacity = edge.mul(mix(mix(float(0.62), float(0.96), smoothstep(0.0, 0.07, depth)), float(1), fres));
   const plain = new THREE.MeshBasicNodeMaterial({ transparent: true });
-  plain.colorNode = mix(body, env.uSky.mul(0.25), fres);
+  plain.colorNode = mix(body, env.uSky.mul(0.9), fres);
   plain.opacityNode = opacity;
   let mirrored: THREE.MeshBasicNodeMaterial | null = null;
   if (mirrorOn) {
