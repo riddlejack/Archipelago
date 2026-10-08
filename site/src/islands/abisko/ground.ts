@@ -250,17 +250,22 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b'): THR
   const HK2 = A ? 0.003 : 0.006;
   const HP = 0.065;
   const HH = 0.012;
+  // the fells cut's true-scale ground reaches this far from the pine (null in the shore cut: all of it is)
+  const nearM = (terrain.doc as { near_m?: number | null }).near_m ?? null;
 
   const surface = (): TopSurface => {
     const xz = positionWorld.xz.toVar();
     const R = rasters(terrain, xz);
-    const near = smoothstep(0.2, 0.8, R.scale).toVar(); // 1 where the ground is at true scale
+    // round the pine's foot the wind scours the pack to a bright crust
+    const toPine = xz.sub(vec2(terrain.doc.vantage.x, terrain.doc.vantage.z));
+    // 1 where the ground is at true scale. In the fells cut the snow field's own look runs on past the true-scale
+    // ground and fades by distance, not by the squeeze (which sets in within a metre and would ring the field)
+    const atScale = smoothstep(0.2, 0.8, R.scale);
+    const near = (nearM === null ? atScale : max(atScale, float(1).sub(smoothstep(nearM, nearM + 6.5, length(toPine))))).toVar();
     const land = smoothstep(-0.3, 0.3, R.shore).toVar();
     const view = normalize(cameraPosition.sub(positionWorld)).toVar();
     const ng = normalWorldGeometry;
     const form = texture(S.form, R.uvM).toVar();
-    // round the pine's foot the wind scours the pack to a bright crust
-    const toPine = xz.sub(vec2(terrain.doc.vantage.x, terrain.doc.vantage.z));
     const scour = exp(dot(toPine, toPine).mul(-1 / 2.0)).mul(near).toVar();
 
     // the wind's frame, and the tile laid in it at two sizes
@@ -480,20 +485,36 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b'): THR
 
     // ---- the far fells (where the cut squeezes the ground): birch low down, scoured rock on the steep faces ----
     const farLand = float(1).sub(smoothstep(0.06, 0.4, R.scale)).mul(land).toVar();
-    // the birch belt: thick by the lake, thinning upward in streaks to nothing by about 300 m; each tree a fleck
-    const belt = float(1).sub(smoothstep(120, 330, R.elev.add(form.w.sub(0.5).mul(240))));
-    const thick = belt.mul(form.w.mul(0.7).add(0.5));
-    const fleck = t2.w.mul(0.55).add(t1.w.mul(0.45));
-    const edgeT = mix(float(0.74), float(0.4), clamp(thick, 0, 1));
-    // (it stands back from the lake's edge: the shore itself is open snow)
-    const forest = smoothstep(edgeT.sub(0.04), edgeT.add(0.04), fleck).mul(smoothstep(0.0, 0.15, belt)).mul(smoothstep(0.4, 2.4, R.shore.add(form.w.sub(0.5).mul(1.6)))).mul(0.9);
-    const steep = smoothstep(0.1, 0.24, float(1).sub(ng.y).add(t1.w.sub(0.5).mul(0.12)));
-    const rock = steep.mul(smoothstep(0.4, 0.55, t2.w.mul(0.4).add(t1.w.mul(0.6)))).mul(float(1).sub(smoothstep(0.1, 0.5, belt)));
-    const dark = max(forest, rock).mul(farLand).toVar();
-    const darkColour = mix(float(0.17), float(0.26), rock.mul(float(1).sub(forest))).toVar();
+    // Everything here is told by the real ground (its height above the lake, how far off it is, where the DEM's
+    // slope is too steep to hold snow: the raster's snow depth is thin there), never by the slab's own slopes,
+    // which the squeeze makes steep along every ray from the pine.
+    // The fall line of a squeezed fell runs along its ray, so gullies and ribs are streaks in (bearing, height).
+    const bearing = atan(toPine.y, toPine.x);
+    const gully = mx_noise_float(vec2(bearing.mul(230), R.elev.mul(0.0055))).toVar();
+    const rib = mx_noise_float(vec2(bearing.mul(560).add(7.3), R.elev.mul(0.014))).toVar();
+    const patch = mx_noise_float(xz.mul(0.42).add(11.0)).toVar();
+    // the birch: open snow with a few stands for the first few hundred metres (no dark line round the snow
+    // field), woods by a kilometre, thick on the fells' lower slopes, running out up the gullies by about 300 m
+    const reach = float(1).sub(smoothstep(0.014, 0.075, R.scale.mul(exp(patch.mul(1.5).add(form.w.sub(0.5).mul(1.2))))));
+    const treeline = float(1).sub(smoothstep(190, 330, R.elev.add(gully.mul(36)).add(patch.mul(75)).add(form.w.sub(0.5).mul(90))));
+    const lower = smoothstep(18, 110, R.elev).mul(0.5).add(0.5);
+    const wood = reach.mul(treeline).mul(lower).mul(smoothstep(0.4, 2.4, R.shore.add(form.w.sub(0.5).mul(1.6))));
+    // a wood is a tone with a grain, breaking into single stands only at its edges
+    const grain = t2.w.mul(0.55).add(t1.w.mul(0.45)).sub(0.5);
+    const forest = smoothstep(0.42, 0.56, wood.add(grain.mul(0.5)).add(rib.mul(0.08))).mul(0.92);
+    // scoured rock where the real slope is steep: bands and ribs down the fall line, snow lying in the gullies
+    const bare = float(1).sub(smoothstep(0.13, 0.36, R.depth));
+    const rock = smoothstep(0.42, 0.62, bare.add(rib.mul(0.3)).add(gully.mul(0.22))).mul(float(1).sub(forest)).mul(0.85);
+    // From down on the snow field (where he stood) the fells are what his photograph has: a low dark line under
+    // the sky, their snow unlit at that distance. From the orbit, above them, their snow is lit like the field's.
+    const fromBelow = float(1).sub(smoothstep(7, 15, cameraPosition.y)).mul(0.88);
+    const dark = max(max(forest, rock), fromBelow).mul(farLand).toVar();
+    const darkColour = mix(float(0.15).add(grain.mul(0.05)), float(0.3).add(rib.mul(0.06)), rock.mul(float(1).sub(forest))).toVar();
+    // the fells' snow: wind-packed and bright above the trees, shaded in the gullies, a little ribbed
+    const fellSnow = farLand.mul(smoothstep(150, 520, R.elev).mul(0.16).add(gully.mul(0.1)).add(rib.mul(0.05)));
 
     return {
-      nSnow, albedo, cover, crust: max(crust, plateN.mul(0.8)), nIce, ice, view,
+      nSnow, albedo: albedo.add(fellSnow), cover, crust: max(crust, plateN.mul(0.8)), nIce, ice, view,
       facetA: fa.n, facetB: fb.n, glintA: fa.k.mul(lf.oneMinus()).mul(gone).toVar(), glintB: fb.k.mul(lf).mul(gone).toVar(),
       dark, darkColour,
     };
@@ -525,8 +546,9 @@ const SEC = {
   tillFoot: shown(58, 53, 49),
   stoneA: shown(132, 124, 113),
   stoneB: shown(168, 157, 140),
-  rock: shown(70, 72, 78),
-  rockLight: shown(104, 106, 112),
+  rock: shown(84, 75, 68),
+  rockLight: shown(138, 125, 108),
+  rockDark: shown(46, 41, 38),
 };
 
 /** The cut faces: a drawn section of what the slab is cut through. Everything from the place and the rasters. */
@@ -643,10 +665,22 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     // joints: steep, straight, unevenly spaced (the zero crossings of a field that only varies across them)
     const across = q.add(y.mul(0.32)).add(w3.mul(0.04));
     const joint = float(1).sub(smoothstep(0.0, 0.016, abs(mx_noise_float(vec2(across.mul(0.55), 3.7))))).mul(smoothstep(-0.2, 0.3, mx_noise_float(vec2(q.mul(0.3), y.mul(0.5).add(9)))));
-    const rock = mix(v3(SEC.rock), v3(SEC.rockLight), smoothstep(0.05, 0.6, strata).mul(0.55)).mul(grit.mul(0.14).add(1)).mul(float(1).sub(joint.mul(0.3)))
-      .mul(mix(float(0.7), float(1), smoothstep(-foot, 0.5, y)));
+    // (schist: brown-grey beds, a few pale bands of quartzite, dark partings along the bedding)
+    const parting = float(1).sub(smoothstep(0.0, 0.05, abs(mx_noise_float(vec2(q.mul(0.09).add(5), dip.mul(5.2))))));
+    const pale = smoothstep(0.34, 0.5, mx_noise_float(vec2(q.mul(0.07).add(21), dip.mul(1.7))));
+    let rock = mix(v3(SEC.rock), v3(SEC.rockLight), clamp(smoothstep(0.05, 0.6, strata).mul(0.4).add(pale.mul(0.6)), 0, 1)).mul(grit.mul(0.14).add(1));
+    rock = mix(rock, v3(SEC.rockDark), max(parting.mul(0.55), joint.mul(0.5))).mul(mix(float(0.7), float(1), smoothstep(-foot, 0.5, y)));
     const inPeat = float(1).sub(smoothstep(peatT.sub(0.03), peatT.add(0.03), under.add(w3.mul(0.05))));
-    const ground = mix(mix(till, rock, farK), peat, inPeat.mul(float(1).sub(farK.mul(0.6))));
+    // The section is the shore's own (snowpack, peat, till with its stones) all the way out. Bedrock comes up
+    // under the fells only: the till over it is deeper than the slab under the flats, and thins to under a metre
+    // on the fells, with a weathered, uneven top.
+    // (told by the ground's own height at the cut, which has no steps: the rock's top dives under the slab's foot
+    // where a fell runs down to the flats or the lake, and no line stands where one material gives way to the other)
+    // (its top is the ground's own relief, deepened: under a valley in the rim the till is thicker, never a pocket with walls)
+    const fellK = smoothstep(2.3, 4.4, top).mul(farK).toVar();
+    const mantle = mix(float(foot + 3), w1.mul(0.3).add(w2.mul(0.12)).add(0.8).add(max(float(4.4).sub(top), 0).mul(1.3)), farK);
+    const inRock = smoothstep(-0.03, 0.03, under.sub(mantle).add(w3.mul(0.05)));
+    const ground = mix(mix(till, rock, inRock), peat, inPeat.mul(float(1).sub(fellK.mul(0.5))));
 
     // put together: ground under its surface; above it, snow over the lake's level and on the land, ice and water under it
     const aboveLake = smoothstep(aa.negate(), aa, y);
