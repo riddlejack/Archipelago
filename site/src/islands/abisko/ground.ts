@@ -39,6 +39,9 @@ const LAKE_GRAIN = 0.9;
 /** the snow's colour over the light's own, fitted so the land's middle distance at the default orbit and minute
  *  (20 March 22:40) shows as the cover's middle distance, sRGB 30, 94, 64 */
 const SNOW_TINT = [1.14, 1.42, 1.02];
+/** his trail: where he stood, from the pine's foot (def.ts views.vantage), and a pace */
+const TRAIL_FROM = [-3.4, 9.2];
+const PACE = 0.72;
 
 /** a relief field as a texture: mipmapped, so its fine relief fades with distance by itself */
 function reliefTexture(r: Relief, repeat: boolean): THREE.DataTexture {
@@ -262,7 +265,39 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const nLand = normalize(vec3(sx.sub(slope.x.mul(LAND_GRAIN).mul(grain)), 1, sz.sub(slope.y.mul(LAND_GRAIN).mul(grain))));
     // a crest stands a little brighter, a hollow holds a little shade (the sky it sees is less): the heights' own forms
     const stand = form.x.sub(0.5).mul(0.14).add(form.y.sub(0.5).mul(0.2)).mul(near);
-    const albedoLand = clamp(float(1).add(stand), 0.7, 1.3);
+
+    // His boot holes (all in the cover): a trail from where he stood to the pine's foot, a pace apart, left and
+    // right of the line, each a hole a hand deep: its walls in shade, its rim broken crust standing bright. Drawn
+    // where it is seen (a pixel under 1.5 cm), by the nearest pace's own numbers, so the cost is one hole a pixel.
+    const tA = vec2(terrain.doc.vantage.x + TRAIL_FROM[0], terrain.doc.vantage.z + TRAIL_FROM[1]);
+    const tB = vec2(terrain.doc.vantage.x, terrain.doc.vantage.z);
+    const tL = Math.hypot(TRAIL_FROM[0], TRAIL_FROM[1]) - 0.55;
+    const tD = tB.sub(tA).normalize();
+    const tP = vec2(tD.y.negate(), tD.x);
+    const rel = xz.sub(tA);
+    const k = clamp(floor(dot(rel, tD).div(PACE).add(0.5)), 0, Math.floor(tL / PACE)).toVar();
+    const hr = cellRand(vec2(k, 7), float(41)).toVar();
+    const side = step(0.5, fract(k.mul(0.5))).mul(2).sub(1);
+    const hc = tA.add(tD.mul(k.mul(PACE).add(hr.x.sub(0.5).mul(0.22)))).add(tP.mul(side.mul(0.15).add(hr.y.sub(0.5).mul(0.12))));
+    const ho = xz.sub(hc);
+    // its frame: turned a little off the line, a boot's length by its width
+    const ha = hr.z.sub(0.5).mul(0.5);
+    const hu = normalize(tD.add(tP.mul(ha))).toVar();
+    const hs = hr.w.mul(0.3).add(0.85);
+    const e = vec2(dot(ho, hu).div(hs.mul(0.17)), dot(ho, vec2(hu.y.negate(), hu.x)).div(hs.mul(0.105))).toVar();
+    const hdist = length(e).toVar();
+    const holeSeen = float(1).sub(smoothstep(0.006, 0.015, pixMin)).mul(land).toVar();
+    const inHole = float(1).sub(smoothstep(0.8, 0.95, hdist)).mul(holeSeen).toVar();
+    // the rim: a broken ring of crust, bright on the side the light comes from, ragged by the hole's own numbers
+    // (broken in two or three places round the ring: crust that fell in)
+    const turn = atan(e.y, e.x).mul(0.477).add(hr.x.mul(3.0));
+    const whole = smoothstep(0.25, 0.4, abs(fract(turn).sub(0.5)).mul(2).add(hr.y.mul(0.3)));
+    const rimK = smoothstep(0.84, 0.96, hdist).mul(float(1).sub(smoothstep(1.02, 1.12, hdist))).mul(whole).mul(holeSeen).toVar();
+    // the bowl's slope (toward the centre) for the light, a little of it
+    const bowl = e.div(max(hdist, 0.05)).mul(inHole).mul(smoothstep(0.15, 0.8, hdist)).mul(2.4);
+    const bw = hu.mul(bowl.x).add(vec2(hu.y.negate(), hu.x).mul(bowl.y)).mul(0.35);
+    const nLandH = normalize(nLand.add(vec3(bw.x.negate(), 0, bw.y.negate())));
+    const albedoLand = clamp(float(1).add(stand), 0.7, 1.3).mul(float(1).sub(inHole.mul(smoothstep(0.85, 0.2, hdist)).mul(0.45))).add(rimK.mul(0.35));
 
     // ---- the snow lying on the lake ----
     const lk = texture(terrain.lakeTex, R.uvM).toVar();
@@ -280,7 +315,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const nLake = normalize(vec3(ng.x.div(ng.y).sub(lakeSlope.x), 1, ng.z.div(ng.y).sub(lakeSlope.y)));
     const albedoLake = mix(float(0.5), float(1.1), thick).mul(t2.w.sub(0.5).mul(0.08).add(1));
 
-    const nSnow = normalize(mix(nLake, nLand, land)).toVar();
+    const nSnow = normalize(mix(nLake, nLandH, land)).toVar();
     const cover = mix(lakeCover, 1, land).toVar();
 
     // glints: facets fixed to the snow, a few pixels each whatever the distance, most cells empty
