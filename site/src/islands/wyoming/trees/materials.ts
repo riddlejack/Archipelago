@@ -8,7 +8,8 @@
 // `crowd`). Nothing here reads, writes or compares depth beyond the ordinary test. TSL only, both backends.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { DEAD, DRY, LEAF, NEEDLE, PALE } from './grow';
+import { ATLAS_COLS, ATLAS_ROWS, CLUMP_TILE0, COTTON_CLUMPS, COTTON_TILES, WILLOW_CLUMP, WILLOW_TILE0, WILLOW_TILES } from './atlas';
+import { BARK_TILE, DEAD, DRY, LEAF, NEEDLE, PALE, ROUGH, SPRAY_W, STEM } from './grow';
 import { ROW_SLOTS, SHADE_COLS, type Library } from './library';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -35,6 +36,12 @@ export const PALETTE = {
   barkDark: lin(58, 50, 46), barkLight: lin(112, 100, 90),
   deadDark: lin(92, 86, 80), deadLight: lin(146, 140, 132),
   paleDark: lin(176, 178, 160), paleLight: lin(226, 226, 208), scar: lin(44, 42, 38),
+  // a narrowleaf cottonwood's trunk in 006 (crops of the three nearest stems): mean (60, 59, 56), its furrows (35, 35, 34), its ridges (110, 108, 98)
+  roughDark: lin(52, 50, 47), roughLight: lin(104, 100, 92),
+  // the willows' stems: red-brown to grey
+  stemDark: lin(84, 60, 46), stemLight: lin(130, 104, 84),
+  // the grove's far forms: a cottonwood crown in 006 seen whole (67, 74, 59), a willow clump's grey-green
+  cottonFar: lin(84, 98, 58), willowFar: lin(104, 116, 84),
 };
 
 export interface TreeUniforms {
@@ -51,6 +58,8 @@ export interface TreeUniforms {
   underCrown: any;
   /** device pixels to a metre of the trees' frame at one unit of depth (index.ts sets it each frame) */
   pxK: any;
+  /** the sun's light through a leaf, linear (the mount sets it from the island's sun; 0: none) */
+  transmit: any;
 }
 
 export function makeUniforms(): TreeUniforms {
@@ -62,8 +71,20 @@ export function makeUniforms(): TreeUniforms {
     sunShare: uniform(new THREE.Vector3(0.75, 0.72, 0.68)),
     underCrown: uniform(0.5),
     pxK: uniform(4000),
+    transmit: uniform(new THREE.Vector3(0, 0, 0)),
   };
 }
+
+/**
+ * An instance's yaw and its crown's stretch share one float (index.ts packs them): yaw (0..2 pi) + 8 * round(stretch * 256).
+ * A plain yaw (under 8) has no stretch. Returns [yaw, the scale on x and z, the scale on y] given the tree's scale.
+ */
+export const yawStretch = (w: any, scale: any): [any, any, any] => {
+  const k = floor(w.div(8));
+  const st = select(k.greaterThan(0.5), k.div(256), float(1));
+  return [w.sub(k.mul(8)), scale.mul(st), scale];
+};
+const scaled = (v: any, sxz: any, sy: any) => vec3(v.x.mul(sxz), v.y.mul(sy), v.z.mul(sxz));
 
 const c3 = (c: readonly [number, number, number]) => vec3(c[0], c[1], c[2]);
 const yawed = (v: any, c: any, s: any) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
@@ -147,9 +168,10 @@ export function foliageMaterial(lib: Library, U: TreeUniforms): THREE.MeshLamber
   const halfW = t1.w.mul(widK).mul(mix(float(SPRAY), float(1), leaf));
   const local = mid.add(half.mul(run).add(side.mul(across).mul(halfW)).mul(shown));
 
-  const cy = cos(iPos.w), sy = sin(iPos.w);
-  const still = yawed(local.mul(iLod.w), cy, sy).add(iPos.xyz);
-  const anchor = yawed(t0.xyz.mul(iLod.w), cy, sy).add(iPos.xyz);
+  const [yaw, sxz, sy0] = yawStretch(iPos.w, iLod.w);
+  const cy = cos(yaw), sy = sin(yaw);
+  const still = yawed(scaled(local, sxz, sy0), cy, sy).add(iPos.xyz);
+  const anchor = yawed(scaled(t0.xyz, sxz, sy0), cy, sy).add(iPos.xyz);
   const bladeN = yawed(normalize(cross(dir, side)), cy, sy);
   // an aspen leaf quakes on its stalk: its wide end swings across its own face; a twig's point barely trembles
   const tremble = sin(U.time.mul(hash1(slot.add(iPos.x)).mul(7).add(9)).add(hash1(slot.mul(1.7).add(iPos.z)).mul(6.2832)));
@@ -244,12 +266,15 @@ export function spireMaterial(U: TreeUniforms): THREE.MeshLambertNodeMaterial {
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
   const card = positionGeometry.x, corner = positionGeometry.y;
   const iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iTint = attribute('iTint', 'vec4');
-  const tall = iShape.x, R = iShape.y, base = iShape.z, aspen = iShape.w;
+  // (iShape.w: 0 a conifer, 1 an aspen, 2 a cottonwood, 3 a willow clump: the last three are broad crowns)
+  const tall = iShape.x, R = iShape.y, base = iShape.z, kindF = iShape.w, aspen = clamp(kindF, 0, 1);
+  const darkStem = step(1.5, kindF), willowF = step(2.5, kindF);
   const level = clamp(card.sub(1), 0, 1), wide = clamp(corner, 0, 1), sgn = corner.sub(1.5).mul(2).mul(wide);
   const xU = sgn.mul(mix(1.3, 1.8, aspen)), yU = mix(float(1.04).mul(float(1).sub(wide)), wide.mul(1.04), aspen);
   const ang = corner.mul(2.0944), xL = cos(ang).mul(2.3), zL = sin(ang).mul(2.3);
   const yL = base.add(float(1).sub(base).mul(mix(0.1, 0.55, aspen)));
-  const turn = iPos.w.add(card.mul(1.5708)), ct = cos(turn), st = sin(turn);
+  const [yaw0] = yawStretch(iPos.w, float(1));
+  const turn = yaw0.add(card.mul(1.5708)), ct = cos(turn), st = sin(turn);
   const p = yawed(vec3(mix(xU, xL, level).mul(R), mix(yU, yL, level).mul(tall), level.mul(zL).mul(R)), ct, st).add(iPos.xyz);
   m.positionNode = p.add(swayOffset(U)(p, iPos.xyz, tall, float(1)));
   const out = yawed(vec3(mix(sgn, xL.mul(0.4), level), 0, level.mul(zL).mul(0.4)), ct, st);
@@ -257,7 +282,7 @@ export function spireMaterial(U: TreeUniforms): THREE.MeshLambertNodeMaterial {
   m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vSpireN'));
 
   const q = vec3(mix(xU, xL, level), mix(yU, zL, level), level).toVarying('vSpireAt');
-  const k = vec4(base, aspen, tall, fract(iPos.x.mul(0.37).add(iPos.z.mul(0.73)))).toVarying('vSpireOf');
+  const k = vec4(base, kindF, tall, fract(iPos.x.mul(0.37).add(iPos.z.mul(0.73)))).toVarying('vSpireOf');
   const rad = R.toVarying('vSpireR');
   const x = q.x, ax = abs(x), kb = k.x, seed = k.w, crown = max(float(1).sub(kb), 0.05);
   // a conifer side on: tiers that droop outward, each bough its own length, its end in two or three teeth
@@ -289,12 +314,14 @@ export function spireMaterial(U: TreeUniforms): THREE.MeshLambertNodeMaterial {
   m.alphaToCoverage = true;
 
   const hue = iTint.x, lean = vec3(hue.mul(0.07).add(1), 1, hue.mul(-0.2).add(1));
-  const albedo = mix(mix(c3(PALETTE.needleIn), c3(PALETTE.needleOut), 0.4), mix(c3(PALETTE.leafFoot), c3(PALETTE.leafTip), 0.5), aspen).mul(iTint.y.mul(0.1).add(1)).mul(lean);
+  const broad = mix(mix(c3(PALETTE.leafFoot), c3(PALETTE.leafTip), 0.5), mix(c3(PALETTE.cottonFar), c3(PALETTE.willowFar), willowF), darkStem);
+  const albedo = mix(mix(c3(PALETTE.needleIn), c3(PALETTE.needleOut), 0.4), broad, aspen).mul(iTint.y.mul(0.1).add(1)).mul(lean);
   const hf = mix(yU, yL, level).clamp(0, 1), crowd = iTint.z;
   const sunReach = max(float(0.5).mul(mix(float(1), smoothstep(0.08, 0.7, hf), crowd.mul(0.8))), 0.17);
   const skyReach = float(0.74).mul(mix(float(1), mix(0.5, 1, hf), crowd));
   const light = mix(mix(lightCon, mix(0.8, 1.1, bunch.z), isAspen), mix(0.75, 1.1, clamp(rl, 0, 1)).mul(mix(0.85, 1.1, star.z)), isLevel);
-  m.colorNode = mix(albedo.mul(sunReach).mul(mix(float(1), float(0.5), iTint.w)).toVarying('vSpireColour').mul(light), c3(PALETTE.paleLight).mul(0.45), stem.mul(isAspen).mul(float(1).sub(isLevel)));
+  const stemColour = mix(c3(PALETTE.paleLight).mul(0.45), c3(PALETTE.roughDark).mul(0.8), step(1.5, k.y));
+  m.colorNode = mix(albedo.mul(sunReach).mul(mix(float(1), float(0.5), iTint.w)).toVarying('vSpireColour').mul(light), stemColour, stem.mul(isAspen).mul(float(1).sub(isLevel)));
   m.aoNode = skyReach.div(sunReach).toVarying('vSpireSky');
   return m;
 }
@@ -305,13 +332,16 @@ export function spireMaterial(U: TreeUniforms): THREE.MeshLambertNodeMaterial {
  */
 export function woodMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNodeMaterial {
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
-  const slot = positionGeometry.x, u = positionGeometry.y, v = positionGeometry.z;
+  // (iLod.z: the first segment this instance draws: the thicker ones before it are tubes, tubeMaterial)
   const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4');
+  const slot = positionGeometry.x.add(iLod.z), u = positionGeometry.y, v = positionGeometry.z;
   const [t0, t1, t2] = record(lib.wood, slot, iLod.x);
-  const cy = cos(iPos.w), sy = sin(iPos.w);
+  const [yaw, sxz, sy0] = yawStretch(iPos.w, iLod.w);
+  const cy = cos(yaw), sy = sin(yaw);
   const sway = swayOffset(U);
-  const flex = mix(float(1), float(1.5), clamp(t2.y.sub(1), 0, 1));
-  const end = (p: any) => { const w = yawed(p.mul(iLod.w), cy, sy).add(iPos.xyz); return w.add(sway(w, iPos.xyz, iTint.w, flex)); };
+  const typeOf = t2.y.sub(floor(t2.y.add(0.5).div(8)).mul(8));
+  const flex = mix(float(1), float(1.5), clamp(typeOf.sub(1), 0, 1));
+  const end = (p: any) => { const w = yawed(scaled(p, sxz, sy0), cy, sy).add(iPos.xyz); return w.add(sway(w, iPos.xyz, iTint.w, flex)); };
   const a = end(t0.xyz), b = end(t1.xyz);
   const p = mix(a, b, v);
   const eye = towardsEye(p);
@@ -319,13 +349,13 @@ export function woodMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNo
   const ac = cross(axis, eye);
   const across = ac.div(max(length(ac), 1e-4));
   const shown = clamp(iLod.y.sub(slot).div(max(iLod.y.mul(0.12), 1)), 0, 1);
-  const rad = mix(t0.w, t1.w, v).mul(iLod.w).mul(iLod.z).mul(shown);
+  const rad = mix(t0.w, t1.w, v).mul(iLod.w).mul(shown);
   m.positionNode = p.add(across.mul(u).mul(rad)).add(axis.mul(v.mul(2).sub(1)).mul(rad).mul(0.6));
   const n = normalize(eye.mul(sqrt(float(1).sub(u.mul(u).mul(0.72)))).add(across.mul(u).mul(0.85)));
   m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vTWoodN'));
   const run = t2.z.add(mix(float(0), length(t1.xyz.sub(t0.xyz)), v));
   const st = vec2(u.mul(1.5).add(t2.w.mul(37)), run.mul(9)).toVarying('vTWoodSt');
-  const type = t2.y.toVarying('vTWoodType');
+  const type = typeOf.toVarying('vTWoodType');
   const grain = smoothstep(0.2, 0.8, mx_noise_float(st.mul(vec2(1, 2.6))).mul(0.5).add(0.5).mul(0.65).add(mx_noise_float(st.mul(vec2(3.1, 9))).mul(0.5).add(0.5).mul(0.35)));
   const bark = mix(c3(PALETTE.barkDark), c3(PALETTE.barkLight), grain);
   const dead = mix(c3(PALETTE.deadDark), c3(PALETTE.deadLight), grain);
@@ -334,8 +364,10 @@ export function woodMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNo
   const butt = float(1).sub(smoothstep(0.2, 1.3, run.toVarying('vTWoodRun')));
   const pale = mix(mix(c3(PALETTE.paleDark), c3(PALETTE.paleLight), grain), c3(PALETTE.scar), max(scars.mul(0.85), butt.mul(grain.mul(0.5).add(0.3))));
   const isDead = float(1).sub(abs(type.sub(DEAD)).clamp(0, 1)), isPale = float(1).sub(abs(type.sub(PALE)).clamp(0, 1));
+  const isRough = float(1).sub(abs(type.sub(ROUGH)).clamp(0, 1)), isStem = float(1).sub(abs(type.sub(STEM)).clamp(0, 1));
+  const rough = mix(c3(PALETTE.roughDark), c3(PALETTE.roughLight), grain), stem = mix(c3(PALETTE.stemDark), c3(PALETTE.stemLight), grain);
   const reach = t2.x.toVarying('vTWoodSky');
-  m.colorNode = mix(mix(bark, dead, isDead), pale, isPale).mul(mix(0.55, 1, reach));
+  m.colorNode = mix(mix(mix(mix(bark, dead, isDead), pale, isPale), rough, isRough), stem, isStem).mul(mix(0.55, 1, reach));
   m.aoNode = mix(0.75, 1.4, reach);
   return m;
 }
@@ -380,5 +412,148 @@ export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number): THRE
   // so that together they come to about one tree's shade, since the light can only be stopped once)
   m.colorNode = pow(U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open)), vec3(iPos.w.toVarying('vTShadeW')));
   m.opacityNode = float(1);
+  return m;
+}
+
+/**
+ * The broadleaf sprays (cottonwood, willow): each blade a card cut from the leaf atlas (atlas.ts), its texture
+ * coordinates (0.5 + across / 2, along) in one of the tiles, picked per blade and mirrored on half of them. The
+ * shade is the crown's own (grow.ts occlude: `deep` is the light at a summer sun's height the foliage stops, `sky`
+ * what it lets through from above); the side of the crown that faces the sun keeps more of it, the far side less.
+ * Leaves let the sun through: looking into the light, a lit spray glows (U.transmit). Geometry and instance
+ * attributes as the foliage's.
+ */
+export function sprayMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNodeMaterial {
+  if (!lib.atlas) throw new Error('trees: sprays without a leaf atlas');
+  const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
+  const slot = positionGeometry.x, corner = positionGeometry.y;
+  const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4');
+  const [t0, t1, t2] = record(lib.blades, slot, iLod.x);
+  const skyI = floor(t0.w.add(0.5).div(32)), sky = skyI.div(31), deep = t0.w.sub(skyI.mul(32)).div(31);
+  const kv = t2.z.add(0.5), valI = floor(kv.div(8)), kind = floor(kv).sub(valI.mul(8)), val = valI.div(127);
+  const wil = float(1).sub(abs(kind.sub(SPRAY_W)).clamp(0, 1));
+
+  const ny = float(1).sub(abs(t2.x)).sub(abs(t2.y)), fold = max(ny.negate(), 0);
+  const crownN = normalize(vec3(t2.x.add(select(t2.x.greaterThanEqual(0), fold.negate(), fold)), ny, t2.y.add(select(t2.y.greaterThanEqual(0), fold.negate(), fold))));
+  const len = max(length(t1.xyz), 1e-5), dir = t1.xyz.div(len);
+  const sg = select(dir.z.greaterThanEqual(0), float(1), float(-1)), a = float(-1).div(sg.add(dir.z)), b = dir.x.mul(dir.y).mul(a);
+  const b1 = vec3(sg.mul(dir.x).mul(dir.x).mul(a).add(1), sg.mul(b), sg.mul(dir.x).negate()), b2 = vec3(b, dir.y.mul(dir.y).mul(a).add(sg), dir.y.negate());
+  const side = b1.mul(cos(t2.w)).add(b2.mul(sin(t2.w)));
+
+  const keep = iLod.y, grow = iLod.z;
+  const shown = clamp(keep.sub(slot).div(max(keep.mul(0.15), 1)), 0, 1);
+  const lenK = pow(grow, 0.95), widK = pow(grow, 1.05);
+  const mid = t0.xyz.add(t1.xyz.mul(0.5)).sub(crownN.mul(len.mul(lenK.sub(1)).mul(0.3)));
+  const half = t1.xyz.mul(lenK.mul(0.5));
+  const wide = clamp(corner, 0, 1), run = wide.mul(2).sub(1), across = corner.sub(1.5).mul(2).mul(wide);
+  const halfW = t1.w.mul(widK);
+  const local = mid.add(half.mul(run).add(side.mul(across).mul(halfW)).mul(shown));
+
+  const [yaw, sxz, sy0] = yawStretch(iPos.w, iLod.w);
+  const cy = cos(yaw), sy = sin(yaw);
+  const still = yawed(scaled(local, sxz, sy0), cy, sy).add(iPos.xyz);
+  const anchor = yawed(scaled(t0.xyz, sxz, sy0), cy, sy).add(iPos.xyz);
+  const bladeN = yawed(normalize(cross(dir, side)), cy, sy);
+  // the spray swings on its twig across its own face; a far card stands for many and barely moves
+  const h1 = hash1(slot.add(iPos.x)), h2 = hash1(slot.mul(1.7).add(iPos.z));
+  const tremble = sin(U.time.mul(h1.mul(5).add(6)).add(h2.mul(6.2832))).add(sin(U.time.mul(h2.mul(9).add(11)).add(h1.mul(6.2832))).mul(0.4));
+  const flutter = bladeN.mul(tremble).mul(wide).mul(len).mul(U.wind.z).mul(mix(0.05, 0.03, wil)).mul(U.sway).div(grow.mul(grow));
+  m.positionNode = still.add(swayOffset(U)(anchor, iPos.xyz, iTint.w, mix(float(1.4), float(1.8), wil))).add(flutter);
+
+  const eye = towardsEye(still);
+  const crownW = yawed(crownN, cy, sy);
+  const facing = smoothstep(-0.55, 0.3, dot(crownW, eye));
+  const outward = bladeN.mul(select(dot(bladeN, crownW).greaterThanEqual(0), float(1), float(-1)));
+  const calm = clamp(grow.sub(1).div(5), 0, 1);
+  const n = normalize(normalize(mix(outward, crownW, mix(0.45, 0.8, calm))).add(U.sun.mul(0.15)));
+  m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vSprayN'));
+
+  // which tile: a cottonwood's of the first eight, a willow's of the last four; half mirrored
+  const pick = hash1(slot.mul(0.613).add(iPos.x.mul(0.37)).add(iPos.z.mul(0.11)));
+  // a card drawn several times its size stands for a clump of sprays: it is cut from a clump tile (more of them the larger)
+  const clumpy = step(hash1(slot.mul(0.271).add(iPos.z.mul(0.53))), smoothstep(1.7, 3.4, grow));
+  const near = mix(floor(pick.mul(COTTON_TILES)), floor(pick.mul(WILLOW_TILES)).add(WILLOW_TILE0), wil);
+  const far = mix(floor(pick.mul(COTTON_CLUMPS)).add(CLUMP_TILE0), float(WILLOW_CLUMP), wil);
+  const tile = mix(near, far, clumpy);
+  const tr = floor(tile.add(0.5).div(ATLAS_COLS)), tc = tile.sub(tr.mul(ATLAS_COLS));
+  const flip = step(0.5, hash1(slot.mul(1.31).add(5.7)));
+  const uLoc = mix(across.mul(0.5).add(0.5), across.mul(-0.5).add(0.5), flip);
+  const uvA = vec2(tc.add(uLoc).div(ATLAS_COLS), tr.add(wide).div(ATLAS_ROWS)).toVarying('vSprayUv');
+  const leaf = texture(lib.atlas, uvA);
+  m.opacityNode = leaf.a;
+  m.alphaTest = 0.04;
+  m.alphaToCoverage = true;
+
+  const value = mix(val, float(0.5), calm.mul(0.7)).sub(0.5).mul(0.5).add(1).add(iTint.y.mul(0.1));
+  const hue = iTint.x.add(hash1(slot.mul(0.37).add(3.1)).sub(0.5).mul(mix(0.6, 0.2, calm)));
+  const leanC = vec3(hue.mul(0.06).add(1), 1, hue.mul(-0.16).add(1));
+  // the sun into the crown: the occlusion's, more of it on the sun's side of the crown and less on the far side
+  const sunSide = smoothstep(-0.7, 0.7, dot(crownW, U.sun));
+  const through = float(1).sub(deep);
+  const hfrac = still.y.sub(iPos.y).div(iTint.w).clamp(0, 1), crowd = iTint.z;
+  const sunReach = max(pow(through, mix(2.2, 0.7, sunSide)).mul(mix(0.7, 1, facing)).mul(mix(float(1), smoothstep(0.08, 0.7, hfrac), crowd.mul(0.8))), 0.05);
+  const skyReach = mix(0.25, 1, sky).mul(mix(0.75, 1, facing)).mul(mix(float(1), mix(0.5, 1, hfrac), crowd));
+  const tint = value.mul(leanC);
+  m.colorNode = leaf.rgb.mul(tint.mul(sunReach).toVarying('vSprayShade'));
+  m.aoNode = skyReach.div(sunReach).toVarying('vSpraySky');
+  // into the light: what comes through a lit leaf
+  const back = smoothstep(0.05, 0.85, dot(eye, U.sun).negate()).mul(sunReach);
+  (m as unknown as { emissiveNode: unknown }).emissiveNode = leaf.rgb.mul(tint).mul(vec3(1.0, 1.08, 0.55)).mul(U.transmit).mul(back.toVarying('vSprayBack'));
+  return m;
+}
+
+/** sides of a tube */
+export const TUBE_SIDES = 10;
+
+/**
+ * The thick wood as tubes: a trunk, a leader, a lateral near the eye, each segment TUBE_SIDES round, its surface
+ * the bark scan (Poly Haven bark_willow_02, CC0) wrapped `rep` times round the limb (grow.ts: the same along a limb,
+ * so its pieces meet) and BARK_TILE metres a repeat along it, its normal map on the tube's own frame, the stem
+ * itself a little lumpy. Geometry `position` = (segment number, side 0..TUBE_SIDES, 0|1 along).
+ * Instance attributes as the ribbons' (woodMaterial), iLod.z unused (the tubes are a tree's first segments).
+ */
+export function tubeMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNodeMaterial {
+  const m = new THREE.MeshLambertNodeMaterial({ shadowSide: THREE.DoubleSide });
+  const slot = positionGeometry.x, kk = positionGeometry.y, v = positionGeometry.z;
+  const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4');
+  const [t0, t1, t2] = record(lib.wood, slot, iLod.x);
+  const [yaw, sxz, sy0] = yawStretch(iPos.w, iLod.w);
+  const cy = cos(yaw), sy = sin(yaw);
+  const sway = swayOffset(U);
+  const repI = floor(t2.y.add(0.5).div(8)), typeOf = t2.y.sub(repI.mul(8)), rep = max(repI, 1);
+  const flex = mix(float(1), float(1.5), clamp(typeOf.sub(1), 0, 1));
+  const end = (p: any) => { const w = yawed(scaled(p, sxz, sy0), cy, sy).add(iPos.xyz); return w.add(sway(w, iPos.xyz, iTint.w, flex)); };
+  const a = end(t0.xyz), b = end(t1.xyz);
+  const axis = normalize(b.sub(a));
+  const refv = select(abs(axis.z).greaterThan(0.9), vec3(1, 0, 0), vec3(0, 0, 1));
+  const e1 = normalize(cross(axis, refv)), e2 = cross(axis, e1);
+  const ang = kk.mul(6.2831853 / TUBE_SIDES);
+  const radial = e1.mul(cos(ang)).add(e2.mul(sin(ang)));
+  const around = e2.mul(cos(ang)).sub(e1.mul(sin(ang)));
+  const shown = clamp(iLod.y.sub(slot).div(max(iLod.y.mul(0.12), 1)), 0, 1);
+  const run = t2.z.add(v.mul(length(t1.xyz.sub(t0.xyz))));
+  const rough = float(1).sub(abs(typeOf.sub(ROUGH)).clamp(0, 1));
+  const r0 = mix(t0.w, t1.w, v);
+  // a stem is not a cylinder: lumps and a lean of the section, more on the old butts
+  const lump = mx_noise_float(vec3(cos(ang).mul(1.3), sin(ang).mul(1.3), run.mul(0.8).add(t2.w.mul(17)))).mul(mix(0.05, 0.14, rough)).mul(smoothstep(0.03, 0.15, r0));
+  const rad = r0.mul(iLod.w).mul(shown).mul(lump.add(1));
+  // (each piece runs a little past its ends, so the joins between pieces turned differently show no gap)
+  m.positionNode = mix(a, b, v).add(radial.mul(rad)).add(axis.mul(v.mul(2).sub(1)).mul(r0.mul(iLod.w).mul(0.45)));
+  const st = vec2(kk.div(TUBE_SIDES).mul(rep), run.div(BARK_TILE)).toVarying('vTubeSt');
+  const N = radial.toVarying('vTubeN'), T = around.toVarying('vTubeT'), B = axis.toVarying('vTubeB');
+  const nt = texture(lib.bark.nor, st).xyz.mul(2).sub(1);
+  const nb = normalize(T.mul(nt.x).add(B.mul(nt.y)).add(N.mul(nt.z.mul(0.55))));
+  m.normalNode = normalize(transformDirection(nb, modelViewMatrix));
+  const type = typeOf.toVarying('vTubeType');
+  const scan = texture(lib.bark.diff, st).rgb;
+  const lum = dot(scan, vec3(0.2126, 0.7152, 0.0722));
+  // the scan is a grey-brown willow; a cottonwood's is darker and greyer, a dead limb weathered pale, a spruce's red-brown, a willow stem's red
+  const greyed = mix(scan, vec3(lum), 0.55);
+  const isDead = float(1).sub(abs(type.sub(DEAD)).clamp(0, 1)), isPale = float(1).sub(abs(type.sub(PALE)).clamp(0, 1));
+  const isRough = float(1).sub(abs(type.sub(ROUGH)).clamp(0, 1)), isStem = float(1).sub(abs(type.sub(STEM)).clamp(0, 1));
+  const col = mix(mix(mix(mix(scan.mul(vec3(0.62, 0.5, 0.44)), greyed.mul(vec3(1.05, 1.03, 1.0)).mul(1.1), isDead), c3(PALETTE.paleLight), isPale), greyed.mul(vec3(0.84, 0.84, 0.82)), isRough), scan.mul(vec3(0.85, 0.62, 0.5)), isStem);
+  const reach = t2.x.toVarying('vTubeSky');
+  m.colorNode = col.mul(mix(0.5, 1, reach));
+  m.aoNode = mix(0.7, 1.3, reach);
   return m;
 }

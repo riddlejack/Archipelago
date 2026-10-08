@@ -77,6 +77,8 @@ import { nearEarth } from './earth';
 import { PALETTE, makeTextures, makeUniforms, surfaceColour, type GroundTextures, type GroundUniforms } from './ground';
 import { DATA, HILL_BACK, RANGE, REFRACTION, trueCut, type Rect } from './remap';
 import { createSage, type Sage, type Trail } from './sage';
+import { mountGrove, type Grove } from './trees/grove';
+import groveTest from './trees/grove-test.json';
 import { BLEND, Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { GATE_FALLBACK, axes, downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
@@ -1273,6 +1275,28 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
           s.dispose();
         });
       }
+      // ---- ?grove=1 (a test mount for the trees, E5): the lidar's crowns of a 200 x 150 m patch of the grove by
+      // Spread Creek (trees/grove-test.json, a stand-in for the creek's trees.bin) moved onto this slab, centre on
+      // centre (on &slab=wide it fills it), each stood on this ground; the trees module's grove (trees/grove.ts)
+      let grove: Grove | null = null;
+      if (q.get('grove') === '1' && !debug) {
+        const G = groveTest as unknown as { centre: [number, number]; trees: number[][] };
+        const ce = (rect.west + rect.east) / 2, cn = (rect.south + rect.north) / 2, kinds = ['conifer', 'deciduous', 'willow'];
+        const list = G.trees
+          .map(([e, n, h, r, c]) => ({ east: e - G.centre[0] + ce, north: n - G.centre[1] + cn, height: h, radius: r, class: kinds[c] }))
+          .filter((t) => t.east > rect.west + 1 && t.east < rect.east - 1 && t.north > rect.south + 1 && t.north < rect.north - 1);
+        const sd = ctx.sunDirection, wind = record.wind.at_1545;
+        const g = (grove = mountGrove({ trees: list, heightAt: groundAt, wind: { speed: wind.speed_ms, fromDeg: wind.from_deg }, sun: [sd.z, sd.x, sd.y], groundShade: q.get('shade') !== '0', triangles: num('treeTris', 1_000_000) }));
+        g.object.rotation.y = -Math.PI / 2;
+        g.object.position.set(-cut.n0, 0, -cut.e0);
+        g.object.updateMatrixWorld(true);
+        g.object.name = 'wyoming grove';
+        ctx.world.add(g.object);
+        ctx.onDispose(() => {
+          ctx.world.remove(g.object);
+          g.dispose();
+        });
+      }
       us.sageOn.value = sage ? 1 : 0;
       us.sageCut.value = sagePx;
       us.stand.value = sageArg === 'a' ? 1 : 0.55;
@@ -1307,6 +1331,11 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         us.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();
         if (wr) wr.update(ctx, camera);
         if (drive) drive.frame(dt, frozen ?? t);
+        if (grove) {
+          grove.setSun(s.z, s.x, s.y);
+          grove.setLight(ctx.sun.color.r * ctx.sun.intensity * 0.2, ctx.sun.color.g * ctx.sun.intensity * 0.2, ctx.sun.color.b * ctx.sun.intensity * 0.2);
+          grove.frame(dt, frozen ?? t, camera);
+        }
         if (bake && (bakedAt === null || (frozen === null && t - bakedAt > 10))) {
           bake.render(ctx.renderer as unknown as WebGPURenderer);
           bakedAt = t;
@@ -1329,6 +1358,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       });
       (window as unknown as { __wyoming?: unknown }).__wyoming = {
         sage,
+        grove,
         camera,
         timings,
         info: () => ({
@@ -1342,6 +1372,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
           gateAxis: a.fwd,
           fov: camera.fov,
           sage: sage ? { ...sage.stats(), library: undefined } : null,
+          grove: grove ? grove.stats() : null,
           selection: drive ? drive.stats() : null,
           timings,
           time: frozen ?? islandTime,

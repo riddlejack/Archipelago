@@ -4,8 +4,14 @@
 //   wood     the same layout for wood segments
 //   shadows  R8-in-RGBA, one SHW x SHL tile per tree: its shadow on level ground (grow.ts)
 // A placed tree is then one small instance record (index.ts) that names its tree's first row.
+// Two sets: 'hill' (the night-one forest: conifers of three habits and aspen) and 'grove' (the sage flat by Spread
+// Creek: narrowleaf cottonwood, spruce, willow; grow.ts groveSpecs). The grove's library also carries the leaf
+// atlas its sprays are cut from (atlas.ts) and the bark scan its trunks wear (bark/, Poly Haven bark_willow_02, CC0).
 import * as THREE from 'three/webgpu';
-import { BLADE_FLOATS, SHL, SHW, WOOD_FLOATS, grow, specs, type TreeParams } from './grow';
+import { drawAtlas } from './atlas';
+import { BLADE_FLOATS, SHL, SHW, WOOD_FLOATS, grow, groveSpecs, specs, type TreeParams } from './grow';
+
+export type TreeSet = 'hill' | 'grove';
 
 export const ROW_SLOTS = 682;
 const TEX_W = ROW_SLOTS * 3;
@@ -31,6 +37,12 @@ export interface Library {
   /** indices into trees by kind, each sorted by height */
   conifers: number[];
   aspens: number[];
+  cottonwoods: number[];
+  willows: number[];
+  /** the leaf sprays (atlas.ts), sRGB with mips; null for the hill's set */
+  atlas: THREE.DataTexture | null;
+  /** the bark scan: colour (sRGB) and normal (OpenGL convention), repeating */
+  bark: { diff: THREE.Texture; nor: THREE.Texture };
   blades: THREE.DataTexture;
   wood: THREE.DataTexture;
   shadows: THREE.DataTexture;
@@ -50,7 +62,7 @@ const pause = (): Promise<void> => new Promise((done) => {
 });
 
 /** Grow and pack the library, in slices of about `slice` ms with the event loop let through (one tree is the unit: 5 to 40 ms). */
-export async function buildLibrary(seed: number, cot: number, slice = 8): Promise<Library> {
+export async function buildLibrary(seed: number, cot: number, slice = 8, set: TreeSet = 'hill'): Promise<Library> {
   const t0 = performance.now();
   let work = 0, mark = performance.now();
   const yieldIfDue = async () => {
@@ -60,7 +72,7 @@ export async function buildLibrary(seed: number, cot: number, slice = 8): Promis
     await pause();
     mark = performance.now();
   };
-  const list = specs(seed);
+  const list = set === 'grove' ? groveSpecs(seed) : specs(seed);
   const toHalf = THREE.DataUtils.toHalfFloat;
   const trees: TreeInfo[] = [];
   const bladeRows: Uint16Array[] = [], woodRows: Uint16Array[] = [];
@@ -102,11 +114,26 @@ export async function buildLibrary(seed: number, cot: number, slice = 8): Promis
   shadows.minFilter = shadows.magFilter = THREE.LinearFilter; shadows.generateMipmaps = false; shadows.colorSpace = THREE.NoColorSpace; shadows.flipY = false;
   shadows.needsUpdate = true;
   const of = (k: string) => trees.map((p, i) => (p.params.kind === k ? i : -1)).filter((i) => i >= 0).sort((a, b) => trees[a].params.height - trees[b].params.height);
+  let atlas: THREE.DataTexture | null = null;
+  if (list.some((p) => p.kind === 'cottonwood' || p.kind === 'willow')) {
+    const a = drawAtlas(seed);
+    atlas = new THREE.DataTexture(a.data, a.width, a.height, THREE.RGBAFormat, THREE.UnsignedByteType);
+    atlas.colorSpace = THREE.SRGBColorSpace; atlas.flipY = false;
+    atlas.generateMipmaps = true; atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.magFilter = THREE.LinearFilter; atlas.anisotropy = 4;
+    atlas.needsUpdate = true;
+  }
+  const loader = new THREE.TextureLoader();
+  const barkTex = (url: string, srgb: boolean) => {
+    const t = loader.load(url);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8;
+    return t;
+  };
+  const bark = { diff: barkTex(new URL('./bark/willow-02-diff.webp', import.meta.url).href, true), nor: barkTex(new URL('./bark/willow-02-nor.webp', import.meta.url).href, false) };
   work += performance.now() - mark;
   return {
-    trees, conifers: of('conifer'), aspens: of('aspen'), blades, wood, shadows, shadeRows, cot,
+    trees, conifers: of('conifer'), aspens: of('aspen'), cottonwoods: of('cottonwood'), willows: of('willow'), blades, wood, shadows, shadeRows, cot, atlas, bark,
     growMs: work, wallMs: performance.now() - t0,
-    bytes: (blades.image.data as Uint16Array).byteLength + (wood.image.data as Uint16Array).byteLength + shade.byteLength,
-    dispose() { blades.dispose(); wood.dispose(); shadows.dispose(); },
+    bytes: (blades.image.data as Uint16Array).byteLength + (wood.image.data as Uint16Array).byteLength + shade.byteLength + (atlas ? (atlas.image.data as Uint8Array).byteLength : 0),
+    dispose() { blades.dispose(); wood.dispose(); shadows.dispose(); atlas?.dispose(); bark.diff.dispose(); bark.nor.dispose(); },
   };
 }

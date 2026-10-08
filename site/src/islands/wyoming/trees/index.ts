@@ -17,22 +17,28 @@
 // if it would still pass the triangle budget. Counts are rounded up to tiers a factor sqrt(2) apart, one draw each.
 // Nothing here knows the islands engine.
 import * as THREE from 'three/webgpu';
-import { CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P_SCALE, P_TALL, P_TREE, P_UP, P_VAL, P_YAW, type Cell, type Placement } from './field';
+import { CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P_SCALE, P_STRETCH, P_TALL, P_TREE, P_UP, P_VAL, P_YAW, type Cell, type Placement } from './field';
 import { MAX_BLADES, MAX_WOOD } from './grow';
-import { buildLibrary, type Library } from './library';
-import { foliageMaterial, makeUniforms, shadeMaterial, spireMaterial, woodMaterial, type TreeUniforms } from './materials';
+import { buildLibrary, type Library, type TreeSet } from './library';
+import { TUBE_SIDES, foliageMaterial, makeUniforms, shadeMaterial, spireMaterial, sprayMaterial, tubeMaterial, woodMaterial, type TreeUniforms } from './materials';
 
 export type { Placement } from './field';
 export type { TreeUniforms } from './materials';
 export { PALETTE } from './materials';
+export type { TreeSet } from './library';
+export type { Kind } from './grow';
 
 /** device pixels per metre at which a tree keeps every blade (a twig is then about 20 px long) */
 export const FULL = 130;
+/** a broadleaf tree's sprays keep every blade from this many device pixels per metre (a spray card is then about 17 px long): its count falls with its size on screen from here */
+export const FULL_BROAD = 56;
 /** below this many device pixels per metre a tree is not drawn (a 15 m tree is then 24 px tall) */
 export const TREE_CUT = 0.6;
 /** below this many device pixels per metre a tree is its far form alone (materials.ts, spireMaterial); under SPIRE_UNDER kept blades it has both */
 export const FAR_LO = 6;
 const FEWEST = 24, SPIRE_UNDER = 400, K_MOST = 1.2;
+/** a segment is a tube (tubeMaterial) while its radius is at least this many device pixels, a ribbon below; at most TUBE_MAX of a tree's */
+const TUBE_PX = 2.5, TUBE_MAX = 768;
 
 export interface TreesOptions {
   /** ground height, metres up, at (east, north) */
@@ -56,19 +62,21 @@ export interface TreesOptions {
   shadowMap?: boolean;
   /** draw each tree's shade on the ground (default true) */
   groundShade?: boolean;
+  /** which library: 'hill' (conifers and aspen, the default) or 'grove' (cottonwood, spruce, willow: library.ts) */
+  set?: TreeSet;
 }
 
 export interface TreesStats {
   ready: boolean;
   trees: number;
-  triangles: { foliage: number; wood: number; shade: number; total: number };
+  triangles: { foliage: number; wood: number; tubes: number; shade: number; total: number };
   draws: number;
   /** the budget's factor on every blade count this frame (1: within budget as it is) */
   g: number;
   cells: number;
   pending: number;
   updateMs: number;
-  library: { trees: number; conifers: number; aspens: number; blades: number; wood: number; growMs: number; wallMs: number; bytes: number } | null;
+  library: { trees: number; conifers: number; aspens: number; cottonwoods: number; willows: number; blades: number; wood: number; growMs: number; wallMs: number; bytes: number } | null;
 }
 
 export interface Trees {
@@ -201,6 +209,19 @@ export function createTrees(o: TreesOptions): Trees {
     shadeBase.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1));
   }
 
+  const tubeBase = new THREE.BufferGeometry();
+  {
+    const ring = TUBE_SIDES + 1, p = new Float32Array(TUBE_MAX * ring * 2 * 3), ix = new Uint32Array(TUBE_MAX * TUBE_SIDES * 6);
+    for (let i = 0; i < TUBE_MAX; i++) {
+      for (let v = 0; v < 2; v++) for (let k = 0; k < ring; k++) { const o = ((i * 2 + v) * ring + k) * 3; p[o] = i; p[o + 1] = k; p[o + 2] = v; }
+      for (let k = 0; k < TUBE_SIDES; k++) {
+        const a0 = i * 2 * ring + k, a1 = a0 + 1, b0 = a0 + ring, b1 = b0 + 1;
+        ix.set([a0, a1, b0, a1, b1, b0], (i * TUBE_SIDES + k) * 6);
+      }
+    }
+    tubeBase.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    tubeBase.setIndex(new THREE.BufferAttribute(ix, 1));
+  }
   const spireBase = new THREE.BufferGeometry();
   {
     const p = new Float32Array(27);
@@ -208,24 +229,30 @@ export function createTrees(o: TreesOptions): Trees {
     spireBase.setAttribute('position', new THREE.BufferAttribute(p, 3));
   }
 
-  const leafSizes = tierSizes(FEWEST, MAX_BLADES, Math.SQRT2), woodSizes = tierSizes(8, MAX_WOOD, 1.6);
-  let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null, spire: Batch | null = null;
+  const leafSizes = tierSizes(FEWEST, MAX_BLADES, Math.SQRT2), woodSizes = tierSizes(8, MAX_WOOD, 1.6), tubeSizes = tierSizes(4, TUBE_MAX, 1.6);
+  let leaves: Batch[] = [], sprays: Batch[] = [], wood: Batch[] = [], tubes: Batch[] = [], shade: Batch | null = null, spire: Batch | null = null;
   const materials: THREE.Material[] = [];
   let viewportPx = 0;
   const size = new THREE.Vector2();
   const probe = (renderer: unknown) => { viewportPx = (renderer as THREE.WebGPURenderer).getDrawingBufferSize(size).y; };
 
   const cot0 = Math.hypot(U.sun.value.x, U.sun.value.z) / Math.max(0.2, U.sun.value.y);
-  const ready = buildLibrary(seed, cot0).then((l) => {
+  const ready = buildLibrary(seed, cot0, 8, o.set ?? 'hill').then((l) => {
     if (disposed) { l.dispose(); return; }
     lib = l;
-    field = new Field(l.trees, l.conifers, l.aspens, { seed, heightAt: o.heightAt, density: o.density, kind: o.kind, bounds: o.bounds });
+    field = new Field(l.trees, { conifer: l.conifers, aspen: l.aspens, cottonwood: l.cottonwoods, willow: l.willows }, { seed, heightAt: o.heightAt, density: o.density, kind: o.kind, bounds: o.bounds });
     if (o.place?.length) extra = field.placed(o.place);
-    const leaf = foliageMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.12);
-    materials.push(leaf, bark, under);
+    const leaf = foliageMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.12), tube = tubeMaterial(l, U);
+    materials.push(leaf, bark, under, tube);
     leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
     wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
-    for (const b of [...leaves, ...wood]) {
+    tubes = tubeSizes.map((n) => new Batch(tubeBase, n * TUBE_SIDES * 6, tube, NAMES));
+    if (l.atlas) {
+      const sp = sprayMaterial(l, U);
+      materials.push(sp);
+      sprays = leafSizes.map((n) => new Batch(leafBase, n * 3, sp, NAMES));
+    }
+    for (const b of [...leaves, ...sprays, ...wood, ...tubes]) {
       b.mesh.castShadow = b.mesh.receiveShadow = o.shadowMap === true;
       b.mesh.onBeforeRender = probe;
       object.add(b.mesh);
@@ -248,7 +275,7 @@ export function createTrees(o: TreesOptions): Trees {
   const corner = new THREE.Vector4();
   let lastKey = '';
   let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024), rel = new Float32Array(1024);
-  const stat: TreesStats = { ready: false, trees: 0, triangles: { foliage: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null };
+  const stat: TreesStats = { ready: false, trees: 0, triangles: { foliage: 0, wood: 0, tubes: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null };
 
   const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
     U.time.value = t;
@@ -314,9 +341,9 @@ export function createTrees(o: TreesOptions): Trees {
           vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all); rel = grown(rel);
         }
         vCell.push(cell); vOff[n] = q; vS[n] = s;
-        const count = L.trees[P[q + P_TREE]].bladeCount;
+        const lt = L.trees[P[q + P_TREE]], count = lt.bladeCount, kd = lt.params.kind;
         // a kept blade keeps its size in pixels: the count falls with the square of the tree's size on screen
-        const se = s * P[q + P_SCALE], f = Math.min(1, se / FULL);
+        const se = s * P[q + P_SCALE], f = Math.min(1, se / (kd === 'cottonwood' || kd === 'willow' ? FULL_BROAD : FULL));
         all[n] = count; want[n] = count * f * f; rel[n] = se;
         if (se > sMost) sMost = se;
         n++;
@@ -342,10 +369,11 @@ export function createTrees(o: TreesOptions): Trees {
     }
 
     // ---- wood first (what is thick enough to see), then the shade, then the foliage within what is left
-    for (const b of leaves) b.count = 0;
-    for (const b of wood) b.count = 0;
+    for (const b of [...leaves, ...sprays, ...wood, ...tubes]) b.count = 0;
     if (shade) shade.count = 0;
-    let woodTris = 0, shadeTris = 0;
+    let woodTris = 0, tubeTris = 0, shadeTris = 0;
+    // (an instance's yaw and its crown's stretch in one float: materials.ts yawStretch)
+    const yawOf = (P: Float32Array, q: number) => ((P[q + P_YAW] % 6.2832) + 6.2832) % 6.2832 + (P[q + P_STRETCH] && Math.abs(P[q + P_STRETCH] - 1) > 0.004 ? 8 * Math.round(P[q + P_STRETCH] * 256) : 0);
     const sv = U.sun.value, level = Math.hypot(sv.x, sv.z) || 1e-4, awayE = -sv.x / level, awayN = sv.z / level;
     const stretch = level / Math.max(0.2, sv.y) / L.cot;
     // A tree draws the segments whose half-width is at least `px` of a pixel: the list is thickest first, so that is a
@@ -357,7 +385,24 @@ export function createTrees(o: TreesOptions): Trees {
       while (lo < hi) { const mid = (lo + hi) >> 1; if (p.woodRadii[mid] >= thin) lo = mid + 1; else hi = mid; }
       return lo >= 4 ? lo : 0;
     };
-    const woodTotal = (px: number): number => { let s = 0; for (let i = 0; i < n; i++) { const k = woodKept(i, px); if (k) s += woodSizes[tierOf(woodSizes, k)] * 2; } return s; };
+    // the tubes: the first segments whose radius is at least TUBE_PX on screen (never past what is kept)
+    const tubeKept = (i: number, lo: number): number => {
+      const P = vCell[i].trees, q = vOff[i], p = L.trees[P[q + P_TREE]], thick = TUBE_PX / (vS[i] * P[q + P_SCALE]);
+      let a = 0, b = Math.min(lo, TUBE_MAX);
+      while (a < b) { const mid = (a + b) >> 1; if (p.woodRadii[mid] >= thick) a = mid + 1; else b = mid; }
+      return a;
+    };
+    const woodTotal = (px: number): number => {
+      let s = 0;
+      for (let i = 0; i < n; i++) {
+        const k = woodKept(i, px);
+        if (!k) continue;
+        const t = tubeKept(i, k);
+        if (t) s += tubeSizes[tierOf(tubeSizes, t)] * TUBE_SIDES * 2;
+        if (k - t > 0) s += woodSizes[tierOf(woodSizes, k - t)] * 2;
+      }
+      return s;
+    };
     let woodPx = 0.45;
     if (woodTotal(woodPx) > budget * 0.125) {
       let lo = woodPx, hi = 8;
@@ -369,14 +414,25 @@ export function createTrees(o: TreesOptions): Trees {
       const p = L.trees[P[q + P_TREE]], scale = P[q + P_SCALE];
       const lo = woodKept(i, woodPx);
       if (lo >= 4) {
-        const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.next(), d = b.data;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
-        d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;
-        d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
-        woodTris += woodSizes[tier] * 2;
+        const t = tubeKept(i, lo), yw = yawOf(P, q);
+        if (t > 0) {
+          const tier = tierOf(tubeSizes, t), b = tubes[tier], w = b.next(), d = b.data;
+          d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yw;
+          d[w + 4] = p.woodRow; d[w + 5] = t; d[w + 6] = 0; d[w + 7] = scale;
+          d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
+          tubeTris += tubeSizes[tier] * TUBE_SIDES * 2;
+        }
+        if (lo - t > 0) {
+          // the ribbons start where the tubes stop (iLod.z), and draw lo - t
+          const tier = tierOf(woodSizes, lo - t), b = wood[tier], w = b.next(), d = b.data;
+          d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yw;
+          d[w + 4] = p.woodRow; d[w + 5] = lo - t; d[w + 6] = t; d[w + 7] = scale;
+          d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
+          woodTris += woodSizes[tier] * 2;
+        }
       }
       if (shade && s * scale * p.shadeHalf > 1.5) {
-        const half = p.shadeHalf * scale, long = p.shadeLong * scale;
+        const st = P[q + P_STRETCH] || 1, half = p.shadeHalf * scale * st, long = p.shadeLong * scale;
         if (!cell.shade || cell.shadeKey !== sunStamp) { cell.shade = new Float32Array(cell.count * 4).fill(NaN); cell.shadeKey = sunStamp; }
         const hq = (q / PLACED) * 4, H = cell.shade;
         if (Number.isNaN(H[hq])) {
@@ -399,7 +455,7 @@ export function createTrees(o: TreesOptions): Trees {
     // SPIRE_UNDER of them its far form stands inside them). Only if k = K_MOST is not enough is there one factor g
     // on every count as well.
     if (spire) spire.count = 0;
-    const left = Math.max(60_000, budget - woodTris - shadeTris - n * 3);
+    const left = Math.max(60_000, budget - woodTris - tubeTris - shadeTris - n * 3);
     const sTop = Math.max(1, Math.min(FULL, sMost));
     const kept = (i: number, k: number, g: number): number => rel[i] < FAR_LO ? 0 : Math.max(FEWEST, Math.min(all[i], want[i] * g * Math.pow(Math.min(1, rel[i] / sTop), k)));
     const total = (k: number, g: number): number => { let s = 0; for (let i = 0; i < n; i++) { const c = kept(i, k, g); if (c) s += leafSizes[tierOf(leafSizes, c)]; } return s; };
@@ -421,9 +477,10 @@ export function createTrees(o: TreesOptions): Trees {
       const P = vCell[i].trees, q = vOff[i], s = vS[i];
       const p = L.trees[P[q + P_TREE]];
       const keep = kept(i, cutK, g);
+      const kindOf = p.params.kind, broad = kindOf !== 'conifer';
       if (keep) {
-        const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.next(), d = b.data;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
+        const tier = tierOf(leafSizes, keep), b = (kindOf === 'cottonwood' || kindOf === 'willow') && sprays.length ? sprays[tier] : leaves[tier], w = b.next(), d = b.data;
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawOf(P, q);
         // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
         d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = Math.sqrt(all[i] / (keep * 0.925)); d[w + 7] = P[q + P_SCALE];
         d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
@@ -432,22 +489,21 @@ export function createTrees(o: TreesOptions): Trees {
       if (spire && keep < SPIRE_UNDER) {
         // the far form: whole where there are no blades or few, drawn in as they come; near the cut it sinks away
         const u = Math.min(1, Math.max(0, (keep - 120) / (SPIRE_UNDER - 120))), fade = Math.min(1, Math.max(0, (s / TREE_CUT - 1) / 0.25));
-        const sink = 0.25 + 0.75 * fade * fade * (3 - 2 * fade), aspen = p.params.kind === 'aspen';
+        const sink = 0.25 + 0.75 * fade * fade * (3 - 2 * fade);
         const w = spire.next(), d = spire.data;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = P[q + P_YAW];
-        d[w + 4] = P[q + P_TALL] * sink; d[w + 5] = (aspen ? p.params.reach : p.radius * 0.9) * P[q + P_SCALE] * sink * (1 - u * u * (3 - 2 * u));
-        d[w + 6] = p.params.base * (aspen ? 1 : 0.85); d[w + 7] = aspen ? 1 : 0;
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = ((P[q + P_YAW] % 6.2832) + 6.2832) % 6.2832;
+        d[w + 4] = P[q + P_TALL] * sink; d[w + 5] = (kindOf === 'aspen' ? p.params.reach : broad ? p.radius * 0.8 : p.radius * 0.9) * P[q + P_SCALE] * (P[q + P_STRETCH] || 1) * sink * (1 - u * u * (3 - 2 * u));
+        d[w + 6] = p.params.base * (broad ? 1 : 0.85); d[w + 7] = kindOf === 'aspen' ? 1 : kindOf === 'cottonwood' ? 2 : kindOf === 'willow' ? 3 : 0;
         d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = u;
         leafTris += 3;
       }
     }
     let draws = 0;
-    for (const b of leaves) { b.done(); if (b.count) draws++; }
-    for (const b of wood) { b.done(); if (b.count) draws++; }
+    for (const b of [...leaves, ...sprays, ...wood, ...tubes]) { b.done(); if (b.count) draws++; }
     if (shade) { shade.done(); if (shade.count) draws++; }
     if (spire) { spire.done(); if (spire.count) draws++; }
     stat.trees = n; stat.g = g; stat.cells = cells; stat.pending = pending; stat.draws = draws;
-    stat.triangles = { foliage: leafTris, wood: woodTris, shade: shadeTris, total: leafTris + woodTris + shadeTris };
+    stat.triangles = { foliage: leafTris, wood: woodTris, tubes: tubeTris, shade: shadeTris, total: leafTris + woodTris + tubeTris + shadeTris };
     stat.updateMs = performance.now() - t0;
   };
 
@@ -469,15 +525,15 @@ export function createTrees(o: TreesOptions): Trees {
       if (lib && !stat.library) {
         let blades = 0, w = 0;
         for (const p of lib.trees) { blades += p.bladeCount; w += p.woodCount; }
-        stat.library = { trees: lib.trees.length, conifers: lib.conifers.length, aspens: lib.aspens.length, blades, wood: w, growMs: Math.round(lib.growMs), wallMs: Math.round(lib.wallMs), bytes: lib.bytes };
+        stat.library = { trees: lib.trees.length, conifers: lib.conifers.length, aspens: lib.aspens.length, cottonwoods: lib.cottonwoods.length, willows: lib.willows.length, blades, wood: w, growMs: Math.round(lib.growMs), wallMs: Math.round(lib.wallMs), bytes: lib.bytes };
       }
       return stat;
     },
     dispose() {
       disposed = true;
-      for (const b of [...leaves, ...wood, ...(shade ? [shade] : []), ...(spire ? [spire] : [])]) { object.remove(b.mesh); b.dispose(); }
+      for (const b of [...leaves, ...sprays, ...wood, ...tubes, ...(shade ? [shade] : []), ...(spire ? [spire] : [])]) { object.remove(b.mesh); b.dispose(); }
       for (const m of materials) m.dispose();
-      leafBase.dispose(); woodBase.dispose(); shadeBase.dispose(); spireBase.dispose();
+      leafBase.dispose(); woodBase.dispose(); tubeBase.dispose(); shadeBase.dispose(); spireBase.dispose();
       lib?.dispose();
     },
   };

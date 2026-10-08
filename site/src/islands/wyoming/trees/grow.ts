@@ -16,11 +16,11 @@
 // leaves in loose bunches on the outer twigs with sky between the bunches.
 import { gauss, mulberry32, range, smooth, valueNoise, type Rng } from './rng';
 
-export type Kind = 'conifer' | 'aspen';
+export type Kind = 'conifer' | 'aspen' | 'cottonwood' | 'willow';
 export interface TreeParams {
   seed: number;
   kind: Kind;
-  /** conifer: 0 fir, 1 spruce, 2 lodgepole. aspen: unused */
+  /** conifer: 0 fir, 1 spruce, 2 lodgepole. cottonwood: 0 one leaning stem, 1 forked low, 2 part dead. aspen, willow: unused */
   habit: number;
   /** metres, foot to top */
   height: number;
@@ -31,11 +31,13 @@ export interface TreeParams {
 }
 
 export const BLADE_FLOATS = 12, WOOD_FLOATS = 12;
-export const MAX_BLADES = 40000, MAX_WOOD = 1536;
-/** what a blade is */
-export const NEEDLE = 0, LEAF = 1, DRY = 2;
-/** what a piece of wood is */
-export const BARK = 0, DEAD = 1, PALE = 2;
+export const MAX_BLADES = 40000, MAX_WOOD = 8192;
+/** what a blade is: a needle-clad twig, an aspen leaf, a dry twig, a cottonwood's leaf spray, a willow's (the sprays are cards cut from the leaf atlas, library.ts) */
+export const NEEDLE = 0, LEAF = 1, DRY = 2, SPRAY = 3, SPRAY_W = 4;
+/** what a piece of wood is (ROUGH: a cottonwood's furrowed bark; STEM: a willow's) */
+export const BARK = 0, DEAD = 1, PALE = 2, ROUGH = 3, STEM = 4;
+/** metres of bark the bark scan covers, each way (Poly Haven bark_willow_02: 2.15 m) */
+export const BARK_TILE = 2.15;
 /** the shadow tile: SHW texels across the sun, SHL along it */
 export const SHW = 48, SHL = 192;
 
@@ -68,7 +70,7 @@ export interface Tree {
   shadeLong: number;
 }
 
-const RAW = 110000;
+const RAW = 120000;
 const B = new Float32Array(RAW * BLADE_FLOATS), W = new Float32Array(MAX_WOOD * WOOD_FLOATS);
 let nb = 0, nw = 0;
 
@@ -86,11 +88,26 @@ function blade(px: number, py: number, pz: number, dx: number, dy: number, dz: n
   B[o + 11] = roll;
 }
 
-function wood(ax: number, ay: number, az: number, ra: number, bx: number, by: number, bz: number, rb: number, sky: number, type: number, along: number, rnd: number) {
+/** rep: how many times the bark scan goes round the limb (the same along a whole limb, so its pieces meet; 0: once) */
+function wood(ax: number, ay: number, az: number, ra: number, bx: number, by: number, bz: number, rb: number, sky: number, type: number, along: number, rnd: number, rep = 0) {
   if (nw >= MAX_WOOD) return;
   const o = nw++ * WOOD_FLOATS;
   W[o] = ax; W[o + 1] = ay; W[o + 2] = az; W[o + 3] = ra; W[o + 4] = bx; W[o + 5] = by; W[o + 6] = bz; W[o + 7] = rb;
-  W[o + 8] = sky; W[o + 9] = type; W[o + 10] = along; W[o + 11] = rnd;
+  W[o + 8] = sky; W[o + 9] = type + 8 * Math.min(63, Math.max(0, Math.round(rep))); W[o + 10] = along; W[o + 11] = rnd;
+}
+/** the bark scan's turns round a limb of radius r (metres) */
+const turns = (r: number) => Math.max(1, Math.round((2 * Math.PI * r) / BARK_TILE));
+
+/**
+ * The roll that turns a blade's card to face `n` (as near as a card along `dir` can), in the plane the foliage
+ * material builds round `dir` (materials.ts: the same basis, so what is reckoned here is what is drawn).
+ */
+function rollFor(dx: number, dy: number, dz: number, nx: number, ny: number, nz: number): number {
+  const l = Math.hypot(dx, dy, dz) || 1, x = dx / l, y = dy / l, z = dz / l;
+  const sg = z >= 0 ? 1 : -1, a = -1 / (sg + z), b = x * y * a;
+  const b1x = sg * x * x * a + 1, b1y = sg * b, b1z = -sg * x, b2x = b, b2y = y * y * a + sg, b2z = -y;
+  const sx = ny * z - nz * y, sy = nz * x - nx * z, sz = nx * y - ny * x;
+  return Math.atan2(sx * b2x + sy * b2y + sz * b2z, sx * b1x + sy * b1y + sz * b1z);
 }
 
 function conifer(P: TreeParams) {
@@ -104,7 +121,7 @@ function conifer(P: TreeParams) {
   const NT = 16;
   for (let i = 0; i < NT; i++) {
     const y0 = (H * i) / NT, y1 = (H * (i + 1)) / NT;
-    wood(ax(y0), y0, az(y0), trunkR(y0), ax(y1), y1, az(y1), trunkR(y1), y1 < hb + 0.5 ? 0.9 : 0.35, y0 > H - spike ? DEAD : BARK, y0, 0.37);
+    wood(ax(y0), y0, az(y0), trunkR(y0), ax(y1), y1, az(y1), trunkR(y1), y1 < hb + 0.5 ? 0.9 : 0.35, y0 > H - spike ? DEAD : BARK, y0, 0.37, turns(trunkR(0)));
   }
   const top = H - spike;
   const env = (y: number, a: number) => {
@@ -282,10 +299,253 @@ function aspen(P: TreeParams) {
   }
 }
 
+
+/**
+ * A narrowleaf cottonwood as the grove on the flat has them (his 006 and 023): a dark furrowed stem, often leaning,
+ * often forked low into two or three; sinuous leaders rising from the fork; laterals off them that curve up at
+ * their ends; the foliage in clumps at the ends of the twigs with sky between the clumps; bare grey dead tips
+ * standing out of the crown, and on some trees a whole dead leader or a dead top. Every spray of leaves is one
+ * blade (a card cut from the leaf atlas). The crown's shade is reckoned afterwards from the foliage itself (occlude).
+ */
+function cottonwood(P: TreeParams) {
+  const r = mulberry32(P.seed), H = P.height, R = P.reach, habit = P.habit;
+  const hf = Math.max(1.2, P.base * H); // the fork
+  const seed = P.seed;
+  // the crown's envelope: its radius at a height (irregular round its axis), the axis itself leaning with the stem
+  const leanA = r() * 6.2832, lean = (r() < 0.4 ? range(r, 0.12, 0.3) : range(r, 0.02, 0.12)) * (habit === 1 ? 0.5 : 1);
+  const lx = Math.cos(leanA) * lean, lz = Math.sin(leanA) * lean;
+  const env = (y: number, ang: number) => {
+    const t = (y - hf * 0.85) / (H - hf * 0.85);
+    if (t <= 0 || t >= 1.02) return 0.3;
+    const sh = Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(Math.max(t, 0), 0.8))), 0.7);
+    return Math.max(0.3, R * sh * (0.62 + 0.76 * valueNoise(ang * 1.1 + 5, y * 0.3, seed)));
+  };
+  const cx = (y: number) => lx * Math.min(y, hf) + lx * 0.4 * Math.max(0, y - hf), cz = (y: number) => lz * Math.min(y, hf) + lz * 0.4 * Math.max(0, y - hf);
+  // where foliage is: clumps of a metre or so with gaps between (two octaves of noise over the crown)
+  const clump = (x: number, y: number, z: number) => 0.6 * valueNoise(x * 0.75 + y * 0.31, z * 0.75 - y * 0.27, seed + 11) + 0.4 * valueNoise(x * 1.6 - z * 0.4 + 9, y * 1.5 + z * 0.3, seed + 12);
+  const r0 = (0.06 + 0.0085 * H) * (habit === 1 ? 0.8 : 1);
+  const fy = hf + (H - hf) * 0.55;
+
+  const spray = (x: number, y: number, z: number, tx: number, ty: number, tz: number, scale: number) => {
+    const ox0 = x - cx(y), oz0 = z - cz(y), oh = Math.hypot(ox0, oz0) || 1e-3, ox = ox0 / oh, oz = oz0 / oh;
+    let dx = tx * 0.55 + ox * 0.4 + gauss(r) * 0.32, dy = ty * 0.45 + 0.05 + gauss(r) * 0.32, dz = tz * 0.55 + oz * 0.4 + gauss(r) * 0.32;
+    const len = range(r, 0.22, 0.32) * scale / (Math.hypot(dx, dy, dz) || 1);
+    dx *= len; dy *= len; dz *= len;
+    // the card faces the light it grew to: up and out, scattered
+    const nx = ox * 0.55 + gauss(r) * 0.45, ny = 0.75 + gauss(r) * 0.35, nz = oz * 0.55 + gauss(r) * 0.45;
+    const up = (y - fy) / Math.max(1, H - fy);
+    blade(x, y, z, dx, dy, dz, len * range(r, 0.36, 0.44) * Math.hypot(dx, dy, dz) / len, ox * 0.8, 0.45 + up * 0.4, oz * 0.8, 0.5, 0.5, SPRAY, 0.5 + gauss(r) * 0.2, rollFor(dx, dy, dz, nx, ny, nz));
+  };
+
+  // a limb: n pieces from (x, y, z) along (dx, dy, dz), its radius falling from ra to rb; level 0 stem, 1 leader, 2 lateral, 3 twig
+  const limb = (x: number, y: number, z: number, dx: number, dy: number, dz: number, L: number, ra: number, rb: number, level: number, dead: boolean, rep: number): void => {
+    const seg = [0.6, 0.55, 0.45, 0.5][level];
+    const n = Math.max(2, Math.ceil(L / seg)), step = L / n;
+    const gnarl = [0.06, 0.13, 0.2, 0.3][level], rise = [0.02, 0.05, 0.07, 0.04][level];
+    const rnd = r();
+    let nextChild = level === 1 ? range(r, 0.03, 0.12) : level === 2 ? range(r, 0.12, 0.25) : 2;
+    // (metres between children, as a share of the limb)
+    const childGap = (level === 1 ? range(r, 0.4, 0.62) : 0.12) / L;
+    let phase = r() * 6.28;
+    for (let i = 0; i < n; i++) {
+      // (no wood left for the limb: nothing more of it, so no spray hangs in the air)
+      if (nw >= MAX_WOOD - 8) return;
+      const s0 = i / n, s1 = (i + 1) / n;
+      // wander, rise, and come back in towards the envelope
+      dx += gauss(r) * gnarl; dz += gauss(r) * gnarl; dy += gauss(r) * gnarl * 0.6 + rise;
+      const out = Math.hypot(x - cx(y), z - cz(y)), lim = env(y, Math.atan2(z - cz(y), x - cx(y)));
+      if (level >= 1 && out > lim) { dx -= (x - cx(y)) / out * 0.25; dz -= (z - cz(y)) / out * 0.25; }
+      if (level >= 1 && y > H * 0.97) dy -= 0.25;
+      const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+      const qx = x + dx * step, qy = y + dy * step, qz = z + dz * step;
+      const ra_ = ra + (rb - ra) * s0, rb_ = ra + (rb - ra) * s1;
+      wood(x, y, z, ra_, qx, qy, qz, rb_, 0.6, dead ? DEAD : ROUGH, (level * 7 + 1) * 3 + i * step, rnd, level <= 2 ? rep : 1);
+      // the children along this piece
+      for (let s = Math.max(s0, nextChild); s < s1 && nextChild < 1.5; s = nextChild) {
+        const f = (s - s0) / (s1 - s0), px = x + (qx - x) * f, py = y + (qy - y) * f, pz = z + (qz - z) * f;
+        nextChild = s + childGap * range(r, 0.6, 1.4) * (level === 2 ? 0.8 : 1);
+        phase += 2.4 + gauss(r) * 0.5;
+        const rr = ra + (rb - ra) * s;
+        if (level === 1) {
+          // a lateral: off the leader at 40 to 70 degrees, its reach the envelope's
+          const tilt = range(r, 0.7, 1.2), ux = -dz, uz = dx, uh = Math.hypot(ux, uz) || 1;
+          let cxd = dx * Math.cos(tilt) + (Math.cos(phase) * ux / uh) * Math.sin(tilt), cyd = dy * Math.cos(tilt) + Math.sin(phase) * 0.35 * Math.sin(tilt), czd = dz * Math.cos(tilt) + (Math.cos(phase) * uz / uh) * Math.sin(tilt);
+          cxd += Math.cos(phase) * 0.5; czd += Math.sin(phase) * 0.5;
+          const reach = env(py, Math.atan2(czd, cxd)) * range(r, 0.55, 1.05) * (1 - 0.5 * Math.max(0, (py - fy) / (H - fy)));
+          const Lc = Math.max(0.5, Math.min(reach + 0.4, R * 1.25));
+          const deadC = dead || r() < 0.1;
+          limb(px, py, pz, cxd, cyd, czd, Lc, Math.min(rr * 0.6, 0.012 + 0.016 * Lc), 0.006, 2, deadC, turns(Math.min(rr * 0.6, 0.012 + 0.016 * Lc)));
+        } else if (level === 2) {
+          // a twig, and its sprays (none on a dead limb)
+          const tw = range(r, 0.5, 1.0), sx = Math.cos(phase), sz = Math.sin(phase);
+          let tx = dx * Math.cos(tw) + sx * Math.sin(tw), ty = dy * Math.cos(tw) + 0.25 + gauss(r) * 0.2, tz = dz * Math.cos(tw) + sz * Math.sin(tw);
+          const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+          const Lt = range(r, 0.3, 0.95) * (0.6 + 0.4 * (1 - s));
+          limb(px, py, pz, tx, ty, tz, Lt, 0.006, 0.003, 3, dead, 1);
+          if (!dead && clump(px, py, pz) > 0.38) for (let k = 0; k < 3; k++) spray(px, py, pz, dx, dy, dz, 1);
+        }
+      }
+      if (level === 3 && !dead) {
+        // sprays along the outer three quarters of a twig and a bunch at its end, where the crown's clumps are
+        for (let d = r() * 0.02; d < step; d += range(r, 0.014, 0.024)) {
+          const s = s0 + d / L;
+          if (s < 0.2) continue;
+          const px = x + dx * d, py = y + dy * d, pz = z + dz * d;
+          if (clump(px, py, pz) < 0.34) continue;
+          spray(px, py, pz, dx, dy, dz, 1);
+        }
+        if (i === n - 1 && clump(qx, qy, qz) > 0.3) for (let k = 0; k < 8; k++) spray(qx, qy, qz, dx, dy, dz, 0.9);
+      }
+      x = qx; y = qy; z = qz;
+    }
+    // a bare dead tip out of the crown (three in ten laterals), with a dead twiglet or two
+    if (level === 2 && (dead || r() < 0.3)) {
+      let tx = dx + gauss(r) * 0.3, ty = dy + 0.4, tz = dz + gauss(r) * 0.3;
+      const tl = Math.hypot(tx, ty, tz); tx /= tl; ty /= tl; tz /= tl;
+      const Ld = range(r, 0.4, 1.4);
+      wood(x, y, z, rb * 1.1, x + tx * Ld * 0.5, y + ty * Ld * 0.5, z + tz * Ld * 0.5, rb * 0.8, 0.9, DEAD, 0, rnd);
+      wood(x + tx * Ld * 0.5, y + ty * Ld * 0.5, z + tz * Ld * 0.5, rb * 0.8, x + (tx + gauss(r) * 0.3) * Ld, y + ty * Ld, z + (tz + gauss(r) * 0.3) * Ld, 0.002, 0.9, DEAD, 0, rnd);
+      if (r() < 0.6) wood(x + tx * Ld * 0.3, y + ty * Ld * 0.3, z + tz * Ld * 0.3, rb * 0.7, x + tx * Ld * 0.3 + gauss(r) * 0.4, y + ty * Ld * 0.3 + range(r, 0.1, 0.5), z + tz * Ld * 0.3 + gauss(r) * 0.4, 0.002, 0.9, DEAD, 0, rnd);
+    }
+  };
+
+  // the stems: one, leaning and swept, or two or three from low down (habit 1)
+  const stems = habit === 1 ? 2 + (r() < 0.35 ? 1 : 0) : 1;
+  for (let k = 0; k < stems; k++) {
+    const a = leanA + (k / stems) * 6.2832 + gauss(r) * 0.4, spread = stems > 1 ? range(r, 0.12, 0.32) : 0;
+    const dx = lx + Math.cos(a) * spread, dz = lz + Math.sin(a) * spread;
+    const rs = r0 / Math.sqrt(stems) * range(r, 0.85, 1.15);
+    const fork = (hf * (stems > 1 ? range(r, 0.75, 1.05) : 1)) / Math.max(0.6, Math.hypot(1, dx, dz) ** -1);
+    // the stem to the fork (a bulging butt at the foot)
+    let x = Math.cos(a) * rs * 0.6 * (stems > 1 ? 1 : 0), y = 0, z = Math.sin(a) * rs * 0.6 * (stems > 1 ? 1 : 0);
+    const n = Math.max(3, Math.ceil(fork / 0.55)), rnd = r();
+    let ddx = dx, ddz = dz, ddy = 1;
+    const rep = turns(rs);
+    for (let i = 0; i < n; i++) {
+      ddx += gauss(r) * 0.035; ddz += gauss(r) * 0.035;
+      const l = Math.hypot(ddx, ddy, ddz), step = fork / n;
+      const qx = x + (ddx / l) * step, qy = y + (ddy / l) * step, qz = z + (ddz / l) * step;
+      const butt = (t: number) => 1 + 0.45 * Math.exp(-t * 4);
+      wood(x, y, z, rs * butt(y) * (1 - 0.18 * (i / n)), qx, qy, qz, rs * butt(qy) * (1 - 0.18 * ((i + 1) / n)), 0.85, habit === 2 && k === 0 && r() < 0.05 ? DEAD : ROUGH, y, rnd, rep);
+      x = qx; y = qy; z = qz;
+    }
+    // the leaders from the fork
+    const leaders = stems > 1 ? 2 : 2 + Math.floor(r() * 2.2);
+    const deadLeader = habit === 2 ? Math.floor(r() * leaders) : -1;
+    for (let j = 0; j < leaders; j++) {
+      const b = a + (j / leaders) * 6.2832 + gauss(r) * 0.5, op = range(r, 0.22, 0.5);
+      const lx2 = ddx / Math.hypot(ddx, ddy, ddz) + Math.cos(b) * op, lz2 = ddz / Math.hypot(ddx, ddy, ddz) + Math.sin(b) * op;
+      const top = H * (j === 0 ? range(r, 0.92, 1) : range(r, 0.72, 0.95)) - y;
+      const rl = rs * 0.82 / Math.sqrt(leaders * 0.8);
+      const dl = j === deadLeader;
+      limb(x, y, z, lx2, 1, lz2, Math.max(1, top * 1.06), rl, 0.012, 1, dl, turns(rl));
+    }
+    // a dead top over the crown on some (a spike with a few limbs)
+    if (k === 0 && (habit === 2 || r() < 0.25)) {
+      let px = cx(H * 0.85), py = H * 0.82, pz = cz(H * 0.85);
+      for (let i = 0; i < 3; i++) {
+        const qx = px + gauss(r) * 0.25, qy = py + H * 0.07, qz = pz + gauss(r) * 0.25;
+        wood(px, py, pz, 0.05 - i * 0.014, qx, qy, qz, 0.036 - i * 0.012, 1, DEAD, i, 0.3);
+        if (r() < 0.7) { const a2 = r() * 6.28, L2 = range(r, 0.6, 1.8); wood(qx, qy, qz, 0.018, qx + Math.cos(a2) * L2, qy + L2 * 0.7, qz + Math.sin(a2) * L2, 0.003, 1, DEAD, 0, 0.3); }
+        px = qx; py = qy; pz = qz;
+      }
+    }
+  }
+}
+
+/** A willow clump on the creek's margin: ten to twenty stems from one root, a vase that arches out, narrow leaves in sprays along the upper stems. */
+function willow(P: TreeParams) {
+  const r = mulberry32(P.seed), H = P.height, R = P.reach;
+  const stems = 10 + Math.floor(r() * 12);
+  for (let k = 0; k < stems; k++) {
+    const a = r() * 6.2832, f = Math.sqrt(r()) * R * 0.22;
+    let x = Math.cos(a) * f, y = 0, z = Math.sin(a) * f;
+    const tilt = range(r, 0.08, 0.5) * (0.5 + f / (R * 0.22 + 1e-3)), az = a + gauss(r) * 0.4;
+    let dx = Math.sin(tilt) * Math.cos(az), dy = Math.cos(tilt), dz = Math.sin(tilt) * Math.sin(az);
+    const L = (H * range(r, 0.55, 1.05)) / Math.max(0.65, dy), n = 7, step = L / n, rs = range(r, 0.008, 0.02), rnd = r();
+    for (let i = 0; i < n; i++) {
+      dx += Math.cos(az) * 0.05 + gauss(r) * 0.05; dz += Math.sin(az) * 0.05 + gauss(r) * 0.05; dy -= 0.025;
+      const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+      const qx = x + dx * step, qy = y + dy * step, qz = z + dz * step;
+      wood(x, y, z, rs * (1 - 0.7 * i / n), qx, qy, qz, rs * (1 - 0.7 * (i + 1) / n), 0.7, STEM, i * step, rnd, 1);
+      for (let d = r() * 0.03, side = 0; d < step; d += range(r, 0.012, 0.024), side++) {
+        const s = (i * step + d) / L;
+        if (s < 0.25) continue;
+        const px = x + dx * d, py = y + dy * d, pz = z + dz * d, oh = Math.hypot(px, pz) || 1e-3, ox = px / oh, oz = pz / oh;
+        let ex = dx * 0.6 + ox * 0.35 + gauss(r) * 0.3, ey = dy * 0.5 + gauss(r) * 0.3, ez = dz * 0.6 + oz * 0.35 + gauss(r) * 0.3;
+        const len = range(r, 0.16, 0.24) / (Math.hypot(ex, ey, ez) || 1); ex *= len; ey *= len; ez *= len;
+        const nx = ox * 0.5 + gauss(r) * 0.5, ny = 0.6 + gauss(r) * 0.4, nz = oz * 0.5 + gauss(r) * 0.5;
+        blade(px, py, pz, ex, ey, ez, Math.hypot(ex, ey, ez) * 0.4, ox * 0.8, 0.5, oz * 0.8, 0.5, 0.5, SPRAY_W, 0.5 + gauss(r) * 0.2, rollFor(ex, ey, ez, nx, ny, nz));
+      }
+      x = qx; y = qy; z = qz;
+    }
+  }
+}
+
+/**
+ * The shade inside a broadleaf crown, from its own foliage: the sprays' leaf area into a grid of 0.4 m cells, then
+ * for every blade the light let through along five rays to the sky (straight up, four at 55 degrees) and six at the
+ * sun's height of a summer afternoon (30 degrees, round the compass, since a placed tree may face any way):
+ * sky = what the first let through, depth = what the second stopped. Wood segments get the sky the same way.
+ */
+function occlude(cover: number) {
+  if (nb === 0) return;
+  const C = 0.4;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < nb; i++) {
+    const o = i * BLADE_FLOATS, x = B[o] + B[o + 4] * 0.5, y = B[o + 1] + B[o + 5] * 0.5, z = B[o + 2] + B[o + 6] * 0.5;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  x0 -= C; y0 -= C; z0 -= C;
+  const nx = Math.ceil((x1 - x0) / C) + 2, ny = Math.ceil((y1 - y0) / C) + 2, nz = Math.ceil((z1 - z0) / C) + 2;
+  const D = new Float32Array(nx * ny * nz);
+  const at = (x: number, y: number, z: number) => {
+    const i = Math.floor((x - x0) / C), j = Math.floor((y - y0) / C), k = Math.floor((z - z0) / C);
+    return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1 : (j * nz + k) * nx + i;
+  };
+  // extinction per metre: half the leaf area per volume (leaves at random angles), the card covered `cover` by leaves
+  const k0 = (0.5 * cover) / (C * C * C);
+  for (let i = 0; i < nb; i++) {
+    const o = i * BLADE_FLOATS, v = at(B[o] + B[o + 4] * 0.5, B[o + 1] + B[o + 5] * 0.5, B[o + 2] + B[o + 6] * 0.5);
+    if (v >= 0) D[v] += Math.hypot(B[o + 4], B[o + 5], B[o + 6]) * B[o + 7] * k0;
+  }
+  const dirs: number[][] = [[0, 1, 0]];
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; dirs.push([Math.cos(a) * 0.574, 0.819, Math.sin(a) * 0.574]); }
+  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; dirs.push([Math.cos(a) * 0.866, 0.5, Math.sin(a) * 0.866]); }
+  const through = (x: number, y: number, z: number, d: number[]) => {
+    let tau = 0;
+    for (let s = C * 0.75; s < 14; s += C) {
+      const v = at(x + d[0] * s, y + d[1] * s, z + d[2] * s);
+      if (v < 0) break;
+      tau += D[v] * C;
+      if (tau > 6) break;
+    }
+    return Math.exp(-tau);
+  };
+  for (let i = 0; i < nb; i++) {
+    const o = i * BLADE_FLOATS, x = B[o] + B[o + 4] * 0.5, y = B[o + 1] + B[o + 5] * 0.5, z = B[o + 2] + B[o + 6] * 0.5;
+    let sky = through(x, y, z, dirs[0]) * 2;
+    for (let k = 1; k < 5; k++) sky += through(x, y, z, dirs[k]);
+    let sun = 0;
+    for (let k = 5; k < 11; k++) sun += through(x, y, z, dirs[k]);
+    sky /= 6; sun /= 6;
+    B[o + 3] = Math.round(Math.min(1, Math.max(0, sky)) * 31) * 32 + Math.round(Math.min(1, Math.max(0, 1 - sun)) * 31);
+  }
+  for (let i = 0; i < nw; i++) {
+    const o = i * WOOD_FLOATS, x = (W[o] + W[o + 4]) * 0.5, y = (W[o + 1] + W[o + 5]) * 0.5, z = (W[o + 2] + W[o + 6]) * 0.5;
+    let sky = 0;
+    for (let k = 0; k < 5; k++) sky += through(x, y, z, dirs[k]);
+    W[o + 8] = Math.min(W[o + 8] + 0.2, sky / 5 * 0.85 + 0.15);
+  }
+}
+
 /** grow one tree. cot: the cotangent of the sun's height, for the shadow it throws on level ground */
 export function grow(P: TreeParams, cot: number): Tree {
   nb = 0; nw = 0;
-  if (P.kind === 'conifer') conifer(P); else aspen(P);
+  if (P.kind === 'conifer') conifer(P);
+  else if (P.kind === 'cottonwood') { cottonwood(P); occlude(0.42); }
+  else if (P.kind === 'willow') { willow(P); occlude(0.45); }
+  else aspen(P);
 
   // ---- extent
   let top = 0, radius = 0;
@@ -368,6 +628,31 @@ export function specs(seed: number): TreeParams[] {
   for (let i = 0; i < 12; i++) {
     const height = 5 + 9 * (((i * 0.618034 + 0.3) % 1));
     out.push({ seed: (seed * 137 + i * 6151 + 99) >>> 0, kind: 'aspen', habit: 0, height, reach: height * range(r, 0.2, 0.26) + 0.4, base: range(r, 0.34, 0.52) });
+  }
+  return out;
+}
+
+/**
+ * The grove's library (the sage flat by Spread Creek): 16 narrowleaf cottonwoods from 6 to 25 m, crowns from narrow
+ * to broad, some forked low and some part dead; 8 spruce (the module's spruce habit, fuller in the skirt); 6 willow
+ * clumps from 1.5 to 4 m. A placed tree takes the one nearest its height and crown (field.ts), scaled to it.
+ */
+export function groveSpecs(seed: number): TreeParams[] {
+  const r: Rng = mulberry32(seed ^ 0x6c0e);
+  const out: TreeParams[] = [];
+  for (let i = 0; i < 16; i++) {
+    const height = 6 + 19 * Math.pow((i * 0.618034 + 0.11) % 1, 0.9);
+    const habit = i % 7 === 3 ? 2 : i % 4 === 1 ? 1 : 0;
+    const ratio = [0.16, 0.24, 0.32][i % 3] * range(r, 0.9, 1.1);
+    out.push({ seed: (seed * 151 + i * 7349 + 5) >>> 0, kind: 'cottonwood', habit, height, reach: height * ratio + 0.6, base: range(r, 0.24, 0.45) });
+  }
+  for (let i = 0; i < 8; i++) {
+    const height = 6 + 18 * ((i * 0.618034 + 0.4) % 1);
+    out.push({ seed: (seed * 131 + i * 7919 + 17) >>> 0, kind: 'conifer', habit: 1, height, reach: height * range(r, 0.2, 0.26) + 0.4, base: range(r, 0.04, 0.14) });
+  }
+  for (let i = 0; i < 6; i++) {
+    const height = 1.5 + 2.5 * ((i * 0.618034 + 0.2) % 1);
+    out.push({ seed: (seed * 113 + i * 4111 + 29) >>> 0, kind: 'willow', habit: 0, height, reach: height * range(r, 0.45, 0.7) + 0.3, base: 0 });
   }
   return out;
 }

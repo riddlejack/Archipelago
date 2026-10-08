@@ -8,13 +8,24 @@
 // Trees in the cores are the tall ones and are marked crowded (their skirts are shaded by their neighbours); the
 // edges and the outliers are younger.
 import { hash2, smooth, valueNoise } from './rng';
+import type { Kind } from './grow';
 import type { TreeInfo } from './library';
 
 export const CELL = 32;
 /** metres between candidates */
 const PITCH = 3.3;
 
-export interface Placement { east: number; north: number; kind: 'conifer' | 'aspen'; /** metres; absent: as the field would have it */ height?: number; /** a library index, to ask for one tree */ tree?: number; yawDeg?: number }
+export interface Placement {
+  east: number; north: number; kind: Kind;
+  /** metres; absent: as the field would have it */ height?: number;
+  /** the crown's radius, metres (the lidar's): the library tree nearest in height and in crown is taken, and its crown stretched to it (0.75 to 1.35) */
+  radius?: number;
+  /** the ground under it, metres up; absent: heightAt there */
+  up?: number;
+  /** 0..1: how closed in by neighbours it stands (its lower crown shaded, its ground shade weakened); absent: 0 */
+  crowd?: number;
+  /** a library index, to ask for one tree */ tree?: number; yawDeg?: number;
+}
 
 export interface FieldOptions {
   seed: number;
@@ -27,7 +38,7 @@ export interface FieldOptions {
 
 /** floats per placed tree, and the offsets into its record */
 export const PLACED = 12;
-export const P_E = 0, P_N = 1, P_UP = 2, P_YAW = 3, P_SCALE = 4, P_TREE = 5, P_HUE = 6, P_VAL = 7, P_CROWD = 8, P_RADIUS = 9, P_TALL = 10;
+export const P_E = 0, P_N = 1, P_UP = 2, P_YAW = 3, P_SCALE = 4, P_TREE = 5, P_HUE = 6, P_VAL = 7, P_CROWD = 8, P_RADIUS = 9, P_TALL = 10, P_STRETCH = 11;
 
 export interface Cell {
   trees: Float32Array;
@@ -39,14 +50,24 @@ export interface Cell {
 
 export class Field {
   private cells = new Map<number, Cell>();
-  constructor(private readonly lib: TreeInfo[], private readonly conifers: number[], private readonly aspens: number[], private readonly o: FieldOptions) {}
+  constructor(private readonly lib: TreeInfo[], private readonly lists: Record<Kind, number[]>, private readonly o: FieldOptions) {}
 
   has(ci: number, cj: number): boolean { return this.cells.has(ci * 73856093 + cj * 19349663); }
   all(): Iterable<Cell> { return this.cells.values(); }
 
   /** the library tree nearest a wanted height (one of the three nearest, by `pickRand`), and the scale that makes it so */
+  /** the library tree nearest a height and a crown's radius (one of the two nearest, by `pickRand`), its scale and its crown's stretch */
+  private chooseFor(kind: Kind, want: number, radius: number, pickRand: number): { tree: number; scale: number; stretch: number } {
+    const list = this.lists[kind].length ? this.lists[kind] : this.lists.conifer;
+    const cost = (i: number) => { const p = this.lib[i]; return Math.abs(Math.log(want / p.params.height)) + 0.7 * Math.abs(Math.log((radius / want) / (0.82 * p.radius / p.top))); };
+    const order = list.slice().sort((a, b) => cost(a) - cost(b));
+    const tree = order[pickRand < 0.6 || order.length < 2 ? 0 : 1];
+    const p = this.lib[tree], scale = Math.min(1.5, Math.max(0.55, want / p.params.height));
+    return { tree, scale, stretch: Math.min(1.35, Math.max(0.75, radius / (0.82 * p.radius * scale))) };
+  }
+
   private choose(aspen: boolean, want: number, pickRand: number): { tree: number; scale: number } {
-    const list = aspen ? this.aspens : this.conifers;
+    const list = aspen ? this.lists.aspen : this.lists.conifer;
     let best = 0;
     for (let i = 1; i < list.length; i++) if (Math.abs(this.lib[list[i]].params.height - want) < Math.abs(this.lib[list[best]].params.height - want)) best = i;
     const k = Math.min(list.length - 1, Math.max(0, best + Math.floor(pickRand * 5) - 2));
@@ -54,15 +75,15 @@ export class Field {
     return { tree, scale: Math.min(1.22, Math.max(0.5, want / this.lib[tree].params.height)) };
   }
 
-  private put(T: Float32Array, n: number, e: number, north: number, aspen: boolean, want: number, crowd: number, h: (k: number) => number, tree?: number, yaw?: number) {
-    const c = tree !== undefined ? { tree, scale: want > 0 ? want / this.lib[tree].params.height : 1 } : this.choose(aspen, want, h(11));
+  private put(T: Float32Array, n: number, e: number, north: number, aspen: boolean, want: number, crowd: number, h: (k: number) => number, tree?: number, yaw?: number, chosen?: { tree: number; scale: number; stretch: number }, up?: number) {
+    const c = chosen ?? (tree !== undefined ? { tree, scale: want > 0 ? want / this.lib[tree].params.height : 1, stretch: 1 } : { ...this.choose(aspen, want, h(11)), stretch: 1 });
     const p = this.lib[c.tree], q = n * PLACED;
-    T[q + P_E] = e; T[q + P_N] = north; T[q + P_UP] = this.o.heightAt(e, north) - 0.04; T[q + P_YAW] = yaw ?? h(12) * 6.2832;
-    T[q + P_SCALE] = c.scale; T[q + P_TREE] = c.tree;
+    T[q + P_E] = e; T[q + P_N] = north; T[q + P_UP] = (up ?? this.o.heightAt(e, north)) - 0.04; T[q + P_YAW] = yaw ?? h(12) * 6.2832;
+    T[q + P_SCALE] = c.scale; T[q + P_TREE] = c.tree; T[q + P_STRETCH] = c.stretch;
     // hue and value drift over tens of metres (a stand is of a kind) with each tree's own on top
     T[q + P_HUE] = (valueNoise(e / 60, north / 60, this.o.seed + 31) - 0.5) * 1.2 + (h(13) - 0.5) * 1.1;
     T[q + P_VAL] = (valueNoise(e / 45, north / 45, this.o.seed + 32) - 0.5) * 0.8 + (h(14) - 0.5) * 1.2;
-    T[q + P_CROWD] = crowd; T[q + P_RADIUS] = p.radius * c.scale; T[q + P_TALL] = p.top * c.scale;
+    T[q + P_CROWD] = crowd; T[q + P_RADIUS] = p.radius * c.scale * c.stretch; T[q + P_TALL] = p.top * c.scale;
   }
 
   /** explicit trees (a study page; the single trees of a photograph) as one cell of their own */
@@ -70,7 +91,9 @@ export class Field {
     const T = new Float32Array(list.length * PLACED);
     list.forEach((t, i) => {
       const h = (k: number) => hash2(i, k, this.o.seed + 77);
-      this.put(T, i, t.east, t.north, t.kind === 'aspen', t.height ?? (t.tree !== undefined ? 0 : t.kind === 'aspen' ? 9 : 14), 0, h, t.tree, t.yawDeg !== undefined ? (t.yawDeg * Math.PI) / 180 : undefined);
+      const want = t.height ?? (t.tree !== undefined ? 0 : t.kind === 'aspen' ? 9 : 14);
+      const chosen = t.tree === undefined && (t.radius !== undefined || t.kind === 'cottonwood' || t.kind === 'willow') ? this.chooseFor(t.kind, want, t.radius ?? want * 0.22, h(11)) : undefined;
+      this.put(T, i, t.east, t.north, t.kind === 'aspen', want, t.crowd ?? 0, h, t.tree, t.yawDeg !== undefined ? (t.yawDeg * Math.PI) / 180 : undefined, chosen, t.up);
     });
     return { trees: T, count: list.length, shade: null, shadeKey: -1 };
   }
