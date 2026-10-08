@@ -14,6 +14,7 @@ import { createCanopy, createGround } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
 import { createLakefront, isModelled } from './lakefront';
+import { createMaria } from './maria';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
 import { createMist, type Mist } from './mist';
 import { createNearField, inNearField, setNearFabric } from './near-field';
@@ -139,7 +140,9 @@ export async function loadHighPlaces(name: CutName = 'bowl', q = new URLSearchPa
         if (built) { const row = await createLakefront(cut, env, q); if (row) ctx.world.add(row.object); }
         if (edge) { const we = await createWatersEdge(cut, env, q); if (we) ctx.world.add(we.object); }
         if (town) ctx.world.add(town.object);
-        const heroes = createHeroes(cut, env);
+        const maria = createMaria(cut, env);
+        if (maria) ctx.world.add(maria.object);
+        const heroes = createHeroes(cut, env, { maria: !maria });
         if (heroes) ctx.world.add(heroes.object);
       }
       if (nearOn) {

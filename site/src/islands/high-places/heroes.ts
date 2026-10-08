@@ -264,12 +264,12 @@ function ferry(s: Site) {
   stripe(3.98, 4.26, red); stripe(3.7, 3.98, white); stripe(3.42, 3.7, red);
 }
 
-export function createHeroes(cut: Cut, env: Env): { object: THREE.Object3D } | null {
+export function createHeroes(cut: Cut, env: Env, o: { maria?: boolean } = {}): { object: THREE.Object3D } | null {
   const [cx, cz] = cut.fromMap(20, 56);
   if (Math.abs(cx) > cut.W / 2 - 40 || Math.abs(cz) > cut.D / 2 - 40) return null;
   const s = new Site(cut, new Build());
   evangelical(s);
-  mariaAmBerg(s);
+  if (o.maria !== false) mariaAmBerg(s); // the plain hall, until maria.ts builds the church
   ferry(s);
   const mesh = new THREE.Mesh(s.b.geometry(), townMaterial(env));
   mesh.name = 'churches';
