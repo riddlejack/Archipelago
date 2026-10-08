@@ -7,9 +7,8 @@
 // photograph's own colours) and written to the frame as the scene-linear light that the curve turns back into
 // them. For the saturated core that light has a negative red, as the 557.7 nm line has in sRGB's primaries;
 // the frame is half-float, and the curve's own input matrix brings it back inside.
-import { Fn, dot, float, floor, int, mix, sqrt, uint, vec3 } from 'three/tsl';
-
-type N = ReturnType<typeof float>;
+import { Fn, dot, floor, int, mix, sqrt, uint, vec3 } from 'three/tsl';
+import type { F as N, V3 } from './tsl-types';
 
 // --- the hash (PCG, as three's own `hash`), on an integer -------------------------------------------------
 
@@ -122,7 +121,7 @@ const rowN = (m: number[][], r: number) => vec3(m[r][0], m[r][1], m[r][2]);
  * lying over one another, whose light the curve adds and bleaches, come out the green that was asked for
  * instead of mint.
  */
-export const beforeAcesN = Fn(([d, deep]: [N, N]) => {
+export const beforeAcesN = Fn(([d, deep]: [V3, N]) => {
   const a = vec3(dot(d, rowN(OUT_INV, 0)), dot(d, rowN(OUT_INV, 1)), dot(d, rowN(OUT_INV, 2))).clamp(A_MIN, A_MAX);
   const A = a.mul(-0.983729).add(1);
   const B = a.mul(-0.432951).add(0.0245786);
@@ -133,7 +132,7 @@ export const beforeAcesN = Fn(([d, deep]: [N, N]) => {
 });
 
 /** sRGB's slope at a display-linear level: how much linear light one code value of the 8-bit frame is. */
-export const codeValueN = Fn(([d]: [N]) => {
+export const codeValueN = Fn(([d]: [V3]) => {
   const x = d.max(0.0031308);
   // d(linear)/d(code) = (1/255) / (1.055/2.4 * x^(1/2.4 - 1)), and 1/(255*12.92) on the linear toe
   return x.pow(0.58333).mul(0.008921).max(0.0003035);

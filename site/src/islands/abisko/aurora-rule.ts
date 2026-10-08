@@ -12,8 +12,7 @@
 // For a camera on or near the slab (the view from the pine) the whole sky stays; the two are blended as the
 // camera's distance from the slab's centre passes INSIDE_M.
 import { cameraPosition, dot, float, length, max, min, mix, smoothstep, step } from 'three/tsl';
-
-type N = ReturnType<typeof float>;
+import type { F as N, V3 } from './tsl-types';
 
 /** metres past the slab's centre, for a slab 60 m wide: where a line of sight may come down to the ice */
 export const BEYOND_M = [55, 85] as const;
@@ -27,9 +26,9 @@ export interface SkyRule {
   /** 1 for a camera on or near the slab, 0 for the orbit's */
   inside: N;
   /** metres past the slab's centre at which the line of sight along the unit vector `dir` comes down to the height y */
-  beyond(dir: N, y?: number): N;
+  beyond(dir: V3, y?: number): N;
   /** 0 to 1: how much of the sky shows along `dir`, for this camera */
-  seen(dir: N): N;
+  seen(dir: V3): N;
 }
 
 /** The rule as nodes for one material (either stage). `scale` is the slab's width over 60 m. */
@@ -37,9 +36,9 @@ export function skyRule(scale: number): SkyRule {
   const flat = length(cameraPosition.xz).max(1e-3);
   const toward = cameraPosition.xz.div(flat).negate();
   const inside = smoothstep(INSIDE_M[0] * scale, INSIDE_M[1] * scale, length(cameraPosition)).oneMinus();
-  const beyond = (dir: N, y = 0): N =>
+  const beyond = (dir: V3, y = 0): N =>
     dot(dir.xz, toward).mul(cameraPosition.y.sub(y).max(0.01)).div(dir.y.negate().max(1e-5)).sub(flat);
-  const seen = (dir: N): N => {
+  const seen = (dir: V3): N => {
     const onIce = smoothstep(BEYOND_M[0] * scale, BEYOND_M[1] * scale, beyond(dir));
     const overRim = smoothstep(OVER_RIM_M[0] * scale, OVER_RIM_M[1] * scale, beyond(dir, RIM_TOP_M * scale));
     return mix(max(min(onIce, overRim), step(0, dir.y)), float(1), inside);

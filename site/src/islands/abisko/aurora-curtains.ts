@@ -26,8 +26,7 @@ import { gnoiseN, pnoise, pnoiseN, vnoiseN } from './aurora-maths';
 import { BEYOND_M, OVER_RIM_M, RIM_TOP_M, skyRule } from './aurora-rule';
 import { PALETTE, type Env } from './env';
 import { SPAN_MIN } from './record';
-
-type N = ReturnType<typeof float>;
+import type { F as N, V3, V4 } from './tsl-types';
 
 export interface CurtainDef {
   /** a point on the unfolded foot line, slab metres */
@@ -214,12 +213,12 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
 
   // --- the vertex stage: where each sample of each sheet stands this minute ---
   const lit: number[] = new Array(MAX_CURTAINS).fill(0);
-  const uLit = uniformArray(lit, 'float');
+  const uLit = uniformArray<'float'>(lit, 'float');
   const uRayT = uniform(0);
-  const g = env.uMinute as N;
-  const act = env.uActivity as N;
-  const restless = env.uRestless as N;
-  const intensity = env.uIntensity as N;
+  const g = env.uMinute as unknown as N;
+  const act = env.uActivity as unknown as N;
+  const restless = env.uRestless as unknown as N;
+  const intensity = env.uIntensity as unknown as N;
   const rich = clamp(act.sub(0.45).div(0.4), 0, 1);
   const RAY = vec3(ray.x, ray.y, ray.z);
 
@@ -343,7 +342,7 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
   // them up and shows the sum a as a / (1 + a)). A sheet whose light alone should show as 1 - exp(-1.3 b)
   // writes the depth exp(1.3 b) - 1
   const depthOf = (b: N) => exp(b.mul(1.3).min(9)).sub(1);
-  const written = (colour: N, depth: N) => vec4(colour.mul(depth), depth);
+  const written = (colour: V3, depth: N) => vec4(colour.mul(depth), depth);
 
   const light = Fn(() => {
     const uu0 = vA.x;
@@ -515,7 +514,7 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
   });
 
   // added up, channel by channel, with nothing in the way: the frame's depth is asked later, of the sum
-  const adding = (position: N, fragment: N) => {
+  const adding = (position: V3, fragment: V4) => {
     const m = new THREE.MeshBasicNodeMaterial();
     m.positionNode = position;
     m.fragmentNode = fragment;

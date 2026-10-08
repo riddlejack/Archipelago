@@ -58,8 +58,8 @@ export function createStars(backDeg: number, epochMs: number, magLimit: number, 
   }
   const count = dir.length / 3;
 
-  const aDir = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(dir), 3), 'vec3');
-  const aCol = instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(col), 4), 'vec4');
+  const aDir = instancedBufferAttribute<'vec3'>(new THREE.InstancedBufferAttribute(new Float32Array(dir), 3), 'vec3');
+  const aCol = instancedBufferAttribute<'vec4'>(new THREE.InstancedBufferAttribute(new Float32Array(col), 4), 'vec4');
   const uSky = uniform(new THREE.Matrix3());
   const uOut = uniform(1);
 

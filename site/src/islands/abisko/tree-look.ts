@@ -9,9 +9,12 @@ import {
   uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Env } from './env';
+import type { F, V3 } from './tsl-types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
+/** three's typings leave `emissiveNode` off the Lambert node material; every lit node material reads it (NodeMaterial.setupLighting) */
+type Lambert = THREE.MeshLambertNodeMaterial & { emissiveNode: THREE.Node | null };
 
 export interface Looks {
   bark: THREE.MeshStandardNodeMaterial;
@@ -129,7 +132,7 @@ function needleAtlas(): THREE.DataTexture {
 }
 
 // ---- shared nodes ----
-const hash33 = Fn(([p]: [N]) => {
+const hash33 = Fn(([p]: [V3]) => {
   const q = fract(p.mul(vec3(0.1031, 0.103, 0.0973))).toVar();
   q.addAssign(dot(q, q.yxz.add(33.33)));
   return fract(q.xxy.add(q.yxx).mul(q.zyx));
@@ -291,7 +294,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
 
   // --- twigs ---
   const twigOf = (a: THREE.Color, b: THREE.Color) => {
-    const m = new THREE.MeshLambertNodeMaterial();
+    const m = new THREE.MeshLambertNodeMaterial() as Lambert;
     const n = mx_noise_float(aBark.mul(vec3(40, 40, 9))).mul(0.5).add(0.5);
     const albedo = mix(vec3(a.r, a.g, a.b), vec3(b.r, b.g, b.b), n);
     m.colorNode = albedo;
@@ -338,7 +341,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const halfPx = max(aRib.y.div(px), 0.5);
     const share = clamp(aRib.y.div(px).mul(2), 0, 1).pow(0.72);
     fine.positionNode = rest.add(across.mul(aRib.x).mul(halfPx.add(0.5)).mul(px));
-    const vAcross = varying(aRib.x.mul(halfPx.add(0.5)));
+    const vAcross = varying<'float'>(aRib.x.mul(halfPx.add(0.5)));
     const vHalf = varying(halfPx);
     const vShare = varying(share);
     fine.opacityNode = clamp(vHalf.add(0.5).sub(abs(vAcross)), 0, 1).mul(vShare);
@@ -352,7 +355,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
   // --- needles: instanced cards cut out of an atlas ---
   const cards = (map: THREE.DataTexture) => {
     // (matt: the cards are most of what the trees cost to draw, and a needle's sheen is not seen at night)
-    const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
+    const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }) as Lambert;
     const aBase = attribute('aBase', 'vec4') as N;
     const aPuff = attribute('aPuff', 'vec4') as N;
     const aSeed = attribute('aSeed', 'vec4') as N;
@@ -366,7 +369,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const endUv = vec2(u.mul(0.5), v.mul(0.5));
     const at = select(end, endUv, sideUv);
     // one mip sharper than the footprint asks: the needles' speckle is what reads as pine
-    const tex = texture(map, at).bias(-1);
+    const tex = texture(map, at).bias(-1 as unknown as F);
     // far away a card is a few pixels: keep its body from thinning to nothing
     const lod = max(log2(length(fwidth(at)).mul(AT)), 0);
     const alpha = clamp(tex.a.mul(lod.mul(0.34).add(1)), 0, 1);
@@ -388,7 +391,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     // snow lying in a shoot that stands up: a ragged white clump on its end card, seen from above only
     const c = uv().sub(0.5).mul(2);
     const ragged = length(c).add(sin(c.x.mul(9).add(aSeed.x.mul(50))).mul(sin(c.y.mul(8).add(aSeed.w.mul(40)))).mul(0.22));
-    const snowy = select(end, smoothstep(0.62, 0.38, ragged).mul(aSeed.z).mul(smoothstep(0.25, 0.6, above)), float(0));
+    const snowy = select(end, smoothstep(0.62, 0.38, ragged).mul(aSeed.z as F).mul(smoothstep(0.25, 0.6, above)), float(0));
     const shown = mix(albedo.mul(above.mul(0.72).add(0.28)).mul(aPuff.w.mul(0.6).add(0.4)), vec3(0.84, 0.88, 0.92), snowy);
     m.colorNode = vec4(shown, max(alpha, snowy));
     m.normalNode = normalize(puffView.add(normalViewGeometry.mul(faceDirection).mul(0.45)));

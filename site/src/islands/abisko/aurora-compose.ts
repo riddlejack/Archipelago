@@ -15,14 +15,12 @@
 // island's own ground, trees and cut faces hide the light behind them, with their own antialiased edges.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, cameraFar, cameraPosition, float, interleavedGradientNoise, max, mix, normalize, positionLocal, positionWorld, screenCoordinate,
+  Fn, cameraFar, cameraPosition, interleavedGradientNoise, max, mix, normalize, positionLocal, positionWorld, screenCoordinate,
   screenUV, smoothstep, step, texture, vec2, vec3, vec4,
 } from 'three/tsl';
 import { beforeAcesN, codeValueN } from './aurora-maths';
 import { skyRule } from './aurora-rule';
 import { PALETTE } from './env';
-
-type N = ReturnType<typeof float>;
 
 export interface Compose {
   /** goes into the island's world */
@@ -67,7 +65,7 @@ export function createCompose(scale: number): Compose {
       interleavedGradientNoise(px.add(vec2(47, 17))),
       interleavedGradientNoise(px.add(vec2(101, 59))),
     ).sub(0.5).mul(codeValueN(d)).mul(smoothstep(0, 0.0006, max(d.x, max(d.y, d.z))));
-    const light = beforeAcesN(d.add(dither), green.mul(smoothstep(0.3, 0.85, lum))) as unknown as N;
+    const light = beforeAcesN(d.add(dither), green.mul(smoothstep(0.3, 0.85, lum)));
     // exactly nothing where the rule says nothing
     return vec4(light.mul(step(1e-6, gate)), 1);
   });
