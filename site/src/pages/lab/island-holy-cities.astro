@@ -41,15 +41,44 @@
       #island:active {
         cursor: grabbing;
       }
+      .glance {
+        position: fixed;
+        left: 40px;
+        bottom: 34px;
+        z-index: 1;
+        margin: 0;
+        color: #d8d2c6;
+        font:
+          15px/1.4 ui-serif,
+          Georgia,
+          serif;
+        letter-spacing: 0.01em;
+        pointer-events: none;
+      }
+      .glance small {
+        display: block;
+        min-height: 1.4em;
+        margin-top: 4px;
+        color: #9a958b;
+        font-size: 13px;
+      }
     </style>
   </head>
   <body>
     <div id="island"></div>
+    <!-- Draft words, for Jack: the first line is the plan's; the second is this thread's. -->
+    <p class="glance">The wind over the square on Palm Sunday, 13 April 2025.<small id="glance-wind"></small></p>
     <script>
       import { mountIsland } from '../../islands/index';
-      import { holyCities } from '../../islands/holy-cities/def';
+      import { HOURS, holyCities, hourOf } from '../../islands/holy-cities/def';
+      import { windWords } from '../photography/holy-cities/_palms-wind';
 
       const host = document.getElementById('island');
+      // the record's wind at the island's hour, in words (modelled: ERA5 through Open-Meteo)
+      const hour = hourOf(location.search);
+      const wind = windWords(HOURS[hour === 'noon' ? 'morning' : hour].utc);
+      const line = document.getElementById('glance-wind');
+      if (line) line.textContent = `${wind.mph} mph from the ${wind.from}, gusts to ${wind.gustMph}, modelled. Click the square for a gust.`;
       if (host)
         mountIsland(host, holyCities(location.search))
           .then((handle) => {

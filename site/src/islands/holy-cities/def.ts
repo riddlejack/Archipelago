@@ -50,7 +50,7 @@ const GROUND = 'square.ground';
 const UP_BEARING = (AXIS_BEARING + 180) % 360;
 
 export type Hour = 'evening' | 'morning' | 'noon';
-const HOURS: Record<Hour, { utc: string }> = {
+export const HOURS: Record<Hour, { utc: string }> = {
   evening: { utc: '2025-04-13T17:44:22Z' },
   morning: { utc: '2025-04-13T07:30:00Z' },
   noon: { utc: '2025-04-14T10:12:08Z' },
@@ -115,10 +115,13 @@ export interface HolyCitiesStats {
   buildMs: number;
 }
 
+/** The hour an address asks for. */
+export const hourOf = (search = ''): Hour => (['evening', 'morning', 'noon'] as const).find((h) => h === new URLSearchParams(search).get('hour')) ?? 'evening';
+
 /** The island's definition for an address's query (see the head of this file). */
 export function holyCities(search = ''): IslandDef {
   const q = new URLSearchParams(search);
-  const hour: Hour = (['evening', 'morning', 'noon'] as const).find((h) => h === q.get('hour')) ?? 'evening';
+  const hour = hourOf(search);
   const only = q.get('only')?.split(',').filter(Boolean);
   const flat = q.get('look') === 'flat';
   const sunAt = sunPosition(HOURS[hour].utc, ORIGIN.lat, ORIGIN.lon);

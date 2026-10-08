@@ -232,7 +232,7 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     lead: lead(),
     tile: tile(),
     paving: paving(gusts),
-    granite: plain(0x9a6f63, 0.55),
+    granite: plain(0x8a6f66, 0.6),
     gilt: plain(0xd2a23c, 0.32, 1),
     bronze: plain(0x3f4a40, 0.5, 0.7),
     plaster: plain(0xd2b283, 0.9),
