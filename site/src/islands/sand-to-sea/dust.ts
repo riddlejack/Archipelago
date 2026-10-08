@@ -82,9 +82,15 @@ export function createCrestPlumes(o: PlumeOptions) {
   const run = speed.mul(tau).mul(float(1).sub(age.mul(0.35)));
   const loft = aSeed.w.mul(1.1).add(0.6).mul(tau).sub(tau.mul(tau).mul(0.24)); // up a metre or three, then down
   const wander = mx_noise_float(vec3(aSeed.x.mul(40), aSeed.y.mul(40), tau.mul(0.6))).mul(tau).mul(0.55);
-  const start = aEmit.xyz.add(side3.mul(aSeed.w.sub(0.5).mul(3.0)));
+  const start = aEmit.xyz.add(side3.mul(aSeed.w.sub(0.5).mul(6.0))).add(wind3.mul(aSeed.z.sub(0.5).mul(3.0)));
   const flight = start.add(wind3.mul(run)).add(side3.mul(wander)).add(vec3(0, 1, 0).mul(loft.add(0.25)));
-  const size = mix(1.4, 6.5, pow(age, 0.7)).mul(aSeed.z.mul(0.6).add(0.7));
+  const sizeNear = mix(1.4, 6.5, pow(age, 0.7)).mul(aSeed.z.mul(0.6).add(0.7));
+  // From across the slab a sprite of a few metres is a few pixels: the veil would be a row of dots along each brink.
+  // So a sprite is never drawn smaller than about a dozen pixels, and is made that much fainter: from far the veil
+  // is one soft band, from near it is what it was.
+  const far = cameraPosition.sub(aEmit.xyz).length().mul(0.0052).mul(age.mul(0.9).add(0.55));
+  const size = max(sizeNear, far);
+  const thin = sizeNear.div(size).pow(1.5);
   let pos: any = flight;
   if (o.ground) {
     const g = texture(o.ground.tex, vec2(flight.x, flight.z).sub(vec2(...o.ground.min)).div(vec2(...o.ground.size))).r;
@@ -100,10 +106,10 @@ export function createCrestPlumes(o: PlumeOptions) {
   m.scaleNode = size;
   const d = uv().sub(0.5).length().mul(2);
   const soft = pow(smoothstep(1.0, 0.0, d), 1.6);
-  const fade = smoothstep(0.0, 0.07, age).mul(pow(float(1).sub(age), 1.4));
+  const fade = smoothstep(0.0, 0.16, age).mul(pow(float(1).sub(age), 1.4));
   // a sprite within a few metres of the lens would show as a soft disc: it thins out before it gets there
   const clear = smoothstep(7, 30, cameraPosition.sub(pos).length());
-  const strength = varying(fade.mul(gust.mul(0.55).add(0.45)).mul(aEmit.w.mul(0.6).add(0.4)).mul(clear)); // one for the sprite
+  const strength = varying(fade.mul(gust.mul(0.55).add(0.45)).mul(aEmit.w.mul(0.6).add(0.4)).mul(clear).mul(thin)); // one for the sprite
   m.opacityNode = soft.mul(strength).mul(u.amount).mul(0.1);
   // forward scattering (Henyey-Greenstein, g about 0.6): brightest when the sun is behind the veil
   const toEye = normalize(cameraPosition.sub(pos));

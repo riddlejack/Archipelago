@@ -2,20 +2,25 @@
 //  - the cape's limestone: pale warm grey, in beds a few metres thick that show as ledges on anything steep, broken
 //    into blocks, streaked down the cliffs; the tops weathered greyer (colours read off Jack's tripod frame and the
 //    long exposure from the hill);
-//  - the foothills' ground across the middle: ochre stone and gravel, the same making in a redder key;
-//  - scrub in mats (the macchia on the cape, the first green in the foothills), which thickens with the mask.
+//  - the foothills' ground across the middle: ochre stone in the ravine walls, and on anything gentler a pale dun
+//    gravel, sand-coloured where the dunes have blown a little over it;
+//  - what grows, which is the room's idea and comes in along the arc: a straw sward in tussocks, scrub that is
+//    single tufts beside the dunes, cushions across the foothills and macchia in mats on the cape, reeds and
+//    oleander by the wadi. The scrub stands up: its normal is turned by its own height, so a mound has a lit side
+//    and a shaded one, and it throws a short shadow down the sun.
 // The stone's fracture and pitting come from one grown tile (rock.png, pipeline/island_sand_to_sea_rock.py; no
 // photograph is read), laid on the ground from three sides (so a cliff is not a smear) and at three sizes that hand
-// over to one another with distance; beds, streaks, tone and scrub are a few noises of the world position, read from
-// the grown noise tile the sand reads (noise.png; sand.ts has the taps). (A first version computed everything per
-// pixel from noise: it took the GPU minutes to compile. A second computed only these few, and they were still a
+// over to one another with distance; beds, streaks, tone and plants are a few noises of the world position, read
+// from the grown noise tile the sand reads (noise.png; sand.ts has the taps). (A first version computed everything
+// per pixel from noise: it took the GPU minutes to compile. A second computed only these few, and they were still a
 // third of the frame.)
 //
 // A tile is read only where it will be seen (sand.ts, tapWhere): not from a side the ground does not face, not at a
 // size too fine for the distance, not under sand. Read everywhere, those taps were most of what the stone cost.
+// The plants are behind one such branch as well: their noises are read only where something can grow.
 import {
-  abs, dFdx, dFdy, float, floor, fract, length, max, mix, normalWorld, normalize, positionWorld, pow, saturate, sin,
-  smoothstep, vec3,
+  Fn, If, abs, cross, dFdx, dFdy, dot, float, floor, fract, length, max, mix, normalWorld, normalize, positionWorld,
+  pow, property, saturate, sign, sin, smoothstep, vec3, vec4,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { noiseTaps, tapWhere } from './sand';
@@ -33,6 +38,17 @@ export interface RockOptions {
   limestone: any;
   /** 0..1 how much scrub this ground carries */
   vegetation: any;
+  /** 0..1 how far along the greening this ground is: 0 the dunes' edge (gravel and the first tufts), 1 the cape's
+   * macchia (left out: the limestone's weight) */
+  green?: any;
+  /** 0..1 water near at hand: the wadi's margin, the head of the cove (left out: none) */
+  damp?: any;
+  /** 0..1 blown sand lying thin between the stones, as it does beside the dunes (left out: none) */
+  dusting?: any;
+  /** a tap of the noise tile at a grain of a metre or two, if the caller has one (left out: one is taken here) */
+  grain?: any;
+  /** unit vector to the sun, world space: the plants throw a short shadow down it (left out: none) */
+  sunDir?: [number, number, number];
   /** 0..1 how much of this ground is stone to the eye (left out: all of it); where it is 0 the tiles are not read */
   shows?: any;
 }
@@ -59,6 +75,7 @@ export function rockSurface(o: RockOptions) {
   const p = positionWorld;
   const N = normalize(o.macroNormal ?? normalWorld);
   const shows = o.shows ?? float(1);
+  const green = o.green ?? o.limestone, damp = o.damp ?? float(0), dusting = o.dusting ?? float(0);
   // the pixel's reach on the ground, across and down (taken once, here: the taps below sit behind branches)
   const reachX = dFdx(p), reachY = dFdy(p);
   const footprint = max(length(reachX), length(reachY)).max(1e-4);
@@ -97,8 +114,13 @@ export function rockSurface(o: RockOptions) {
   // (the finest size is used only through k0 and the middle size's tone only through k1; the middle size's height
   // also shapes the scrub, at any distance)
   const a = layer(s0, 0.0, shows.mul(k0), null), b = layer(s1, 0.37, shows, shows.mul(k1)), c = layer(s2, 0.71, shows, shows);
+  // The foothills' ground is not broken rock but gravel and scree lying on it, on anything that will hold them:
+  // there the tile's blocks are let go (a third of their relief and of their tone), and the ravine walls and the
+  // cape keep them whole.
+  const foothill = float(1).sub(o.limestone);
+  const gravel = smoothstep(0.68, 0.87, N.y).mul(foothill); // gentler than about 40 degrees
   // (the tile's own relief is strong, RMS slope over 1: from a metre away at full strength it is crumpled paper)
-  const slope = a.slope.mul(k0).mul(0.32).add(b.slope.mul(k1).mul(0.6)).add(c.slope.mul(0.75));
+  const slope = a.slope.mul(k0).mul(0.32).add(b.slope.mul(k1).mul(0.6)).add(c.slope.mul(0.75)).mul(mix(float(1), float(0.35), gravel));
 
   // beds: the stone lies in layers that dip a few degrees along the cape; each has its own tone, and on a steep
   // face an open joint is a dark line with a lit lip under it
@@ -117,19 +139,28 @@ export function rockSurface(o: RockOptions) {
 
   // colour
   const slow = noise.solid(p, 38, 38, 0.57, 0.09).mul(0.5).add(0.5);
+  // one fine tap for three small things: the gravel's speckle (x, which also says where a plant has dried to
+  // straw), the grass's tussocks (y) and each plant's own green (z). Its grain is a metre and a half, a few pixels
+  // from the nearest view; from further off it is let go before it can crawl. (The ground has such a tap already,
+  // for the sand's edge, and hands it over.)
+  const fine = (o.grain ?? noise.at(p.x.div(1.6), p.z.div(1.6), 0.21, 0.58)).mul(smoothstep(1.5, 0.6, footprint));
   const lime = mix(vec3(0.44, 0.41, 0.36), vec3(0.58, 0.535, 0.455), slow); // the faces
   const limeTop = vec3(0.40, 0.40, 0.385); // weathered tops and gentle ground: greyer
   const limeCliff = mix(vec3(0.62, 0.54, 0.40), vec3(0.70, 0.66, 0.57), slow); // fresh faces: paler, warmer
-  const ochre = mix(vec3(0.42, 0.27, 0.15), vec3(0.56, 0.40, 0.24), slow);
-  const ochreCliff = mix(vec3(0.46, 0.26, 0.13), vec3(0.60, 0.42, 0.25), slow);
+  // the foothills (the Atlas's southern feet): ochre stone in the ravine walls, and on gentle ground a pale dun
+  // gravel, the colour of the sand where the dunes have blown a little over it
+  const ochre = mix(vec3(0.47, 0.31, 0.18), vec3(0.60, 0.43, 0.26), slow);
+  const ochreCliff = mix(vec3(0.50, 0.30, 0.16), vec3(0.63, 0.45, 0.27), slow);
+  const dun = mix(mix(vec3(0.62, 0.44, 0.25), vec3(0.76, 0.57, 0.35), slow), vec3(0.8, 0.45, 0.16), dusting.mul(0.65))
+    .mul(float(1).add(fine.x.mul(0.25)));
   const flat = smoothstep(0.86, 0.97, N.y);
   const stone = mix(
-    mix(ochre, ochreCliff, cliff),
+    mix(mix(ochre, ochreCliff, cliff), dun, gravel),
     mix(mix(lime, limeTop, flat.mul(0.7)), limeCliff, cliff),
     o.limestone,
   );
   const streak = smoothstep(0.1, 0.7, noise.solid(p, 1 / 0.22, 1 / 0.018, 0.83, 0.37)).mul(cliff);
-  const tone = mix(vec3(1), b.tone, k1.mul(0.85)).mul(mix(vec3(1), c.tone, 0.7));
+  const tone = mix(vec3(1), mix(vec3(1), b.tone, k1.mul(0.85)).mul(mix(vec3(1), c.tone, 0.7)), mix(float(1), float(0.35), gravel));
   // (the tile's height is the stone's true height, blocks and all, so it is not used to darken hollows: the tone
   // sheet already carries the joints and pits)
   const hollow = float(0);
@@ -137,23 +168,114 @@ export function rockSurface(o: RockOptions) {
     .mul(float(1).add(bedTone.mul(0.13)))
     .mul(float(1).sub(saturate(joint.mul(0.5).add(streak.mul(0.2)).add(hollow))));
 
-  // scrub: irregular mats that merge and break (slow noise broken by the tile's own relief), cut at a level the
-  // cover sets; none on a cliff. The slow noise is three sizes summed, each 2.3 times finer and 0.55 as strong as the
-  // last, flattened to 0.35 in height.
-  const mats = (i: number, ou: number, ov: number) => noise.solid(p, 7.5 / 2.3 ** i, 7.5 / 2.3 ** i / 0.35, ou, ov);
-  const fractal = mats(0, 0.07, 0.39).add(mats(1, 0.45, 0.85).mul(0.55)).add(mats(2, 0.91, 0.21).mul(0.55 * 0.55));
-  const field = fractal.mul(0.5).add(0.5).add(b.height.sub(0.5).mul(0.22));
-  const patch = noise.solid(p, 31, 31, 0.35, 0.65).mul(0.5).add(0.5);
-  const cover = saturate(o.vegetation.mul(1.35).mul(patch.mul(0.9).add(0.4)));
-  const level = float(1).sub(cover.mul(0.72));
-  const bush = smoothstep(level, level.add(0.07), field).mul(float(1).sub(cliff)).mul(smoothstep(0.02, 0.1, cover));
-  const green = mix(vec3(0.028, 0.042, 0.02), vec3(0.085, 0.105, 0.045), saturate(a.height.mul(k0).add(b.height.mul(0.6)).add(slow.mul(0.25))));
-  const mound = smoothstep(level, level.add(0.3), field);
-  const bushN = normalize(N.add(a.slope.mul(k0).mul(1.2)).add(vec3(0, mound.mul(0.7), 0)));
-  const foot = float(1).sub(smoothstep(level.sub(0.08), level, field).mul(0.22).mul(smoothstep(0.02, 0.1, cover)));
+  // What grows, in the order it comes along the arc: dry grass, a thin straw sward in tussocks that knits and turns
+  // olive as the ground greens; scrub, which begins as single tufts beside the dunes, is cushions across the
+  // foothills and mats of macchia on the cape; and by water, reeds and oleander, the freshest green. None on a cliff.
+  //
+  // All of it is worked out only where something can grow: on land, where stone shows, off the cliffs, where the
+  // sheets give any cover at all. That is under a third of the ground the eye sees (the rest is sand, sea bed and
+  // cliff), and the plants' four noises are not read anywhere else. The rule for a branch is tapWhere's (sand.ts):
+  // everything it is handed is set down by assignment before it, it measures no pixel's reach inside, and what it
+  // gives back it gives through what was set down. (The fill colour is the stone's, so a pixel beside the branch
+  // is right too.)
+  const grows = float(1).sub(cliff);
+  const arrives = mix(float(0.52), float(1), smoothstep(0.0, 0.5, green)); // (beside the dunes, the first tufts)
+  // the cover: on the cape what the sheet says, as it was; in the foothills the sheet (hollows, ravine floors and
+  // the wadi's banks carry more) coming in along the arc, and more by water
+  const sheetCover = mix(o.vegetation.mul(1.25).add(0.2).add(damp.mul(0.7)).mul(arrives), o.vegetation.mul(1.35), o.limestone);
+  const swardCover = saturate(o.vegetation.mul(1.7).add(0.2).add(damp.mul(0.7)).mul(smoothstep(0.02, 0.5, green)))
+    .mul(mix(float(1), float(0.3), o.limestone)); // (the cape's tops stay weathered stone between the mats)
+  const canGrow = shows.mul(grows).mul(smoothstep(0.2, 0.6, p.y)).mul(sheetCover.max(swardCover).sub(0.03));
+  const rise = property('float'); // the plants' height, metres
+  const grownOver = Fn(() => {
+    const out = property('vec4'); // the ground's colour with what grows on it, and how much of it is scrub
+    const P = property('vec3'), Nn = property('vec3'), stoneC = property('vec3'), toneB = property('vec3'), grain = property('vec3');
+    const g = property('vec4'), h = property('vec4'), q = property('vec4');
+    P.assign(p);
+    Nn.assign(N);
+    stoneC.assign(rockColor);
+    toneB.assign(mix(vec3(1), b.tone, k1.mul(0.6)));
+    grain.assign(fine.xyz);
+    g.assign(vec4(green, damp, o.vegetation, o.limestone));
+    h.assign(vec4(sheetCover, swardCover, grows, slow));
+    q.assign(vec4(a.height.mul(k0), b.height, foothill, smoothstep(1.2, 0.5, footprint)));
+    out.assign(vec4(rockColor, 0));
+    rise.assign(0);
+    If(canGrow.greaterThan(0), () => {
+      const greenH = g.x, dampH = g.y, vegH = g.z, limeH = g.w, growsH = h.z, slowH = h.w, bH = q.y;
+      // The scrub is a slow noise of three sizes (each 2.3 times finer than the last, flattened to 0.35 in height),
+      // cut at a level the cover sets. Which sizes carry it is how the plants grow along the arc: the finer two for
+      // tufts, the largest for mats (on the cape the weights are 1, 0.55, 0.3).
+      const mats2 = (at: any, i: number, ou: number, ov: number) => noise.solid(at, 7.5 / 2.3 ** i, 7.5 / 2.3 ** i / 0.35, ou, ov);
+      const m0 = mats2(P, 0, 0.07, 0.39), m1 = mats2(P, 1, 0.45, 0.85), m2 = mats2(P, 2, 0.91, 0.21);
+      const grown = smoothstep(0.2, 0.9, greenH);
+      const w0 = mix(float(0.15), float(1), grown), w1 = mix(float(0.9), float(0.55), grown);
+      const fray = m2.mul(mix(float(0.42), float(0.15), grown)).add(bH.sub(0.5).mul(0.22));
+      const body = m0.mul(w0).add(m1.mul(w1)).mul(0.5).add(0.5);
+      const field = body.add(fray);
+      const patch = noise.solid(P, 31, 31, 0.35, 0.65).mul(0.5).add(0.5);
+      // (in the foothills the plants stand in companies: the slow patches count for more there)
+      const cover = saturate(h.x.mul(mix(patch.mul(1.5).add(0.1), patch.mul(0.9).add(0.4), limeH)));
+      const level = float(1).sub(cover.mul(0.72));
+      const there = smoothstep(0.02, 0.1, cover).mul(growsH);
+      const bush = smoothstep(level, level.add(0.07), field).mul(there);
+
+      // the grass under and between it: soft patches of a slower noise that close up as the cover grows, in tussocks
+      const swardField = m0.mul(0.45).add(patch.sub(0.5).mul(1.5)).add(grain.y.mul(0.6)).mul(0.5).add(0.5);
+      const swardLevel = float(1.02).sub(h.y.mul(0.95));
+      const sward = smoothstep(swardLevel, swardLevel.add(0.32), swardField).mul(growsH).mul(smoothstep(0.55, 0.85, Nn.y))
+        .mul(mix(float(0.5), float(1), smoothstep(-0.25, 0.2, grain.y))); // (a tussock, then stones, then a tussock)
+      const lush = saturate(greenH.mul(0.75).add(dampH.mul(0.9)).add(vegH.sub(0.3).mul(0.5)));
+      const lushHere = lush.add(grain.z.mul(0.4));
+      const grass = mix(mix(vec3(0.5, 0.41, 0.19), vec3(0.3, 0.31, 0.12), smoothstep(0.2, 0.75, lushHere)), vec3(0.16, 0.21, 0.065), smoothstep(0.75, 1.2, lushHere))
+        .mul(float(1).add(grain.y.mul(0.45)));
+
+      // a plant's own green: olive and the grey-green of sage in the dry foothills (some of it dried to straw),
+      // deepening to the macchia's dark green on the cape, fresher by water; its crown paler than its skirts
+      const crown = saturate(q.x.add(bH.mul(0.6)).add(slowH.mul(0.25)));
+      const kind = saturate(m1.mul(1.6).add(grain.z).add(0.5));
+      const dryLeaf = mix(vec3(0.1, 0.14, 0.045), vec3(0.29, 0.31, 0.19), smoothstep(0.2, 0.8, kind));
+      const wetLeaf = mix(vec3(0.05, 0.11, 0.028), vec3(0.2, 0.24, 0.07), smoothstep(0.35, 0.8, kind)); // oleander, then reeds
+      const macchia = mix(mix(vec3(0.028, 0.042, 0.02), vec3(0.085, 0.105, 0.045), crown), vec3(0.11, 0.115, 0.05), kind.sub(0.5).mul(0.5).max(0));
+      const straw = smoothstep(0.15, 0.5, grain.x.add(m2.mul(0.6))).mul(float(1).sub(lush.mul(0.8))).mul(0.75);
+      const leaf = mix(mix(mix(dryLeaf, macchia, smoothstep(0.35, 1.0, greenH)), wetLeaf, dampH.mul(q.z).mul(0.8)), vec3(0.4, 0.34, 0.16), straw)
+        .mul(toneB)
+        .mul(mix(float(0.66), float(1.16), crown));
+      // A mat stands up: its height is the same field that cuts it (knee-high tufts, head-high macchia), with
+      // each crown a bump on it while a crown is wider than a pixel or two. Its skirts are darker than its top.
+      const tall = mix(float(0.7), float(2.4), grown);
+      const dome = smoothstep(level.sub(0.02), level.add(0.3), body.add(m2.mul(mix(float(0.08), float(0.22), q.w))));
+      // and it throws a shadow as long as it is tall (the afternoon sun stands at 34 degrees): the same field, read
+      // that far towards the sun, says whether a plant stands there
+      let shade: any = float(0);
+      if (o.sunDir) {
+        const [sx, sy, sz] = o.sunDir, flatLen = Math.hypot(sx, sz) || 1;
+        const reach = Math.min(flatLen / Math.max(sy, 0.2), 3) * 0.75;
+        const Ps = P.add(vec3(sx / flatLen, 0, sz / flatLen).mul(tall.mul(reach)));
+        const sunward = mats2(Ps, 0, 0.07, 0.39).mul(w0).add(mats2(Ps, 1, 0.45, 0.85).mul(w1)).mul(0.5).add(0.5).add(fray);
+        shade = smoothstep(level, level.add(0.1), sunward).mul(there).mul(float(1).sub(bush));
+      }
+      const foot = float(1).sub(smoothstep(level.sub(0.08), level, field).mul(0.22).mul(there)).mul(float(1).sub(shade.mul(0.42)));
+
+      out.assign(vec4(mix(mix(stoneC, grass, sward.mul(0.8)).mul(foot), leaf.mul(mix(float(0.7), float(1.2), dome)), bush), bush));
+      rise.assign(dome.mul(there).mul(tall));
+    });
+    return out;
+  })();
+  const bush = grownOver.a;
+  // and the slope of that height, taken across the pixel, turns the normal, so every mound has a side to the sun and
+  // a side in shade. (The slope of a height from its change over one pixel: Mikkelsen's surface gradient. The height
+  // is read after the branch that sets it: `bush` is that branch's, and stands in the sum to say so.)
+  const stands = rise.add(bush.mul(0));
+  const up: any = N; // (the typings take a normalized node for a vec2)
+  const r1 = cross(reachY, up), r2 = cross(up, reachX);
+  const det = dot(reachX, r1);
+  const lean0 = r1.mul(dFdx(stands)).add(r2.mul(dFdy(stands))).mul(sign(det)).div(abs(det).max(1e-6));
+  const lean = lean0.mul(float(1.5).div(length(lean0).max(1.5))); // (no steeper than a bush is)
+  const bushN = normalize(N.sub(lean).add(a.slope.mul(k0).mul(1.2)).add(b.slope.mul(k1).mul(0.9)));
 
   return {
-    color: mix(rockColor.mul(foot), green, bush),
+    color: grownOver.rgb,
     normal: normalize(mix(n, bushN, bush)),
     roughness: mix(float(0.88), float(0.97), bush),
     bush,

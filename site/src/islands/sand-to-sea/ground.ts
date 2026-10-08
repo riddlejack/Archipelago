@@ -1,11 +1,13 @@
 // Sand to sea island: the slab's ground as one material. The composed ground comes with sheets that say what each
 // metre is (pipeline/island_sand_to_sea.py: masks.png = loose sand, vegetation, wetness; aux.png = road, building
 // footprints, the cape's measured rock; normal.png = the ground's own normal at half a metre, so crest lines stay
-// crisp on a 2 m mesh). Here the sand (sand.ts) and the stone with its scrub (rock.ts) are laid by those sheets.
-// The noises that break the sheets' edges are read from the grown noise tile (noise.png; sand.ts has the taps).
+// crisp on a 2 m mesh). Here the sand (sand.ts) and the stone with what grows on it (rock.ts) are laid by those
+// sheets, and the greening between the two ends is told where it stands: how far along the arc, how near water,
+// how near the dunes' sand. The noises that break the sheets' edges are read from the grown noise tile (noise.png;
+// sand.ts has the taps).
 import * as THREE from 'three/webgpu';
 import {
-  float, mix, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
+  Fn, dot, float, mix, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
 } from 'three/tsl';
 import { rockSurface } from './rock';
 import { SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, sandSurface } from './sand';
@@ -28,6 +30,9 @@ export interface GroundOptions {
   noise: THREE.Texture;
   /** the composed slab's x from which the ground is the measured cape */
   capeFromX: number;
+  /** the composed slab's x where the dune field ends (meta.json's composition.duneField.toX); left out, a quarter
+   * of the slab's length before the cape, which is where both layouts have it to within 20 m */
+  duneToX?: number;
   /** unit vectors in the engine's world */
   windTo: [number, number];
   sunDir: [number, number, number];
@@ -71,20 +76,37 @@ export function createGroundMaterial(o: GroundOptions) {
   const macroNormal = normalize(o.layout === 'a' ? vec3(nS.x, nS.y, nS.z.negate()) : vec3(nS.z.negate(), nS.y, nS.x.negate()));
 
   const noise = noiseTaps(o.noise);
-  // where the sand lies: the sheet's edge broken a little, so a sand sheet thins over stone instead of ending on a line
   const p = positionWorld;
-  const ragged = noise.at(p.x.div(6.5), p.z.div(6.5), 0.25, 0.95).z.mul(0.14).add(noise.at(p.x.div(1.4), p.z.div(1.4), 0.69, 0.33).w.mul(0.05));
-  const sandK = smoothstep(0.38, 0.62, M.r.add(ragged));
+  // Across the middle the slab greens, and three slow measures say how far along a metre of it is.
+  //  - The arc: 0 where the dune field's last tongues lie, 1 where the measured cape begins, bent by a slow noise
+  //    so that nothing changes along a line (the same bend turns the foothills' ochre to the cape's limestone).
+  //  - Water near at hand: the wetness sheet read small (its copies 16 m and 64 m a texel), which is a blurred
+  //    distance to the wadi's threads and to the cove; it reaches further downstream, where the bed is wide.
+  //  - Sand near at hand: the sand sheet read small, for the dust that lies between the stones beside the dunes.
+  const bend = noise.solid(p, 17, 11, 0.63, 0.81);
+  const turn = noise.solid(p, 75, 40, 0.13, 0.47).mul(130).add(bend.mul(28));
+  const arcFrom = (o.duneToX ?? o.capeFromX - 0.25 * o.L) - 110;
+  const arc = saturate(xs.add(turn.mul(0.6)).sub(arcFrom).div(o.capeFromX - arcFrom));
+  const near = texture(o.masks, uvS).level(float(4)), broad = texture(o.masks, uvS).level(float(6));
+  const downstream = saturate(float(1).sub(zs.div(o.W)));
+  // where the sand lies: the sheet's edge broken at three sizes and taken over a wide step, so a sand sheet thins
+  // over the gravel instead of ending on a line (inside the dune field the sheet is 1 and none of this is seen)
+  const grain = noise.at(p.x.div(1.4), p.z.div(1.4), 0.69, 0.33);
+  const ragged = noise.at(p.x.div(6.5), p.z.div(6.5), 0.25, 0.95).z.mul(0.14).add(grain.w.mul(0.05));
+  const sandK = smoothstep(0.3, 0.66, M.r.add(ragged).add(bend.mul(0.1)));
+  const damp = smoothstep(0.03, 0.2, near.b.mul(mix(float(0.8), float(1.8), downstream)).add(broad.b.mul(downstream).mul(0.5)).add(ragged.mul(0.12)))
+    .mul(smoothstep(0.8, 3.5, p.y)); // (nothing grows in the wash of the sea)
+  const dusting = saturate(broad.r.mul(1.2).add(smoothstep(0.02, 0.36, M.r.add(ragged)).mul(0.8)));
+  const green = saturate(arc.add(damp.mul(0.25)).sub(broad.r.mul(0.2)));
 
   // (each surface is told how much of it shows, and does not read its tiles where that is nothing)
   const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK });
   // The foothills' ochre gives way to the cape's limestone over a few hundred metres and along no line: the bake's
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
-  const p0 = positionWorld;
-  const turn = noise.solid(p0, 75, 40, 0.13, 0.47).mul(130).add(noise.solid(p0, 17, 11, 0.63, 0.81).mul(28));
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
   const rock = rockSurface({
-    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, shows: float(1).sub(sandK),
+    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir,
+    shows: float(1).sub(sandK),
   });
 
   const wet = M.b.mul(smoothstep(-1.5, 0.3, p.y)); // only the land's wetness; under the sea it is the sea's business
@@ -109,6 +131,14 @@ export function createGroundMaterial(o: GroundOptions) {
   // face among dunes sees little sky and a great deal of lit sand, so the sand takes only a share of the fill and is
   // given its neighbours' warm bounce instead.
   m.aoNode = mix(float(1), float(SAND_SKY_SHARE), sandK);
-  m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK));
+  // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
+  m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
+    .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)));
+  // A soft terminator. The dunes' slip faces stand at 33 degrees and the island's sun at 34, so whole faces lie
+  // within a degree or two of the light, and there a shadow map (half-metre texels across this slab) cannot say
+  // lit from shaded: it breaks into a dotted lattice along every brink. So direct light is faded out over the last
+  // few degrees of incidence on the ground's own (unrippled) normal; it was next to nothing there anyway.
+  const incidence = dot(macroNormal, sand.uniforms.sun);
+  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(smoothstep(0.035, 0.2, incidence)));
   return Object.assign(m, { sandUniforms: sand.uniforms });
 }
