@@ -302,7 +302,10 @@ const variants = local ? (room.variants ?? []) : [];
       el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;pointer-events:none';
       shot.remove();
     };
-    whenReady(() => {
+    // The photograph holds still over the window for HOLD ms from when the island's page showed it (note.t), so it
+    // reads as his photograph popping up before it moves into the room (a taste call: the director's, one number).
+    const HOLD = 700;
+    whenReady(() => setTimeout(() => {
       // the room's own photograph on its first screen, if it is the same one
       const target = [...document.querySelectorAll('[data-photo]')]
         .filter((f) => f.getAttribute('data-photo') === note.photo)
@@ -362,7 +365,7 @@ const variants = local ? (room.variants ?? []) : [];
       };
       // the first step at once, in this task: no frame may show the photograph stretched (fill) to the window
       step(t0);
-    });
+    }, Math.max(0, Math.min(HOLD, note.t + HOLD - Date.now()))));
   })();
 </script>
 
