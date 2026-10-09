@@ -23,8 +23,9 @@ What it does, per figure:
 3. weights it by bone heat on a watertight proxy of the whole figure (a voxel remesh) and carries the weights
    to every part by the nearest point of the proxy (so loose cloth follows the limb it hangs on);
 4. poses it onto the sled by two-bone IK: the musher on the runner tails with his hands on the handlebar, Jack
-   seated knees up in the basket with his camera at his eye (the targets are the drawn figures' joints,
-   dogs-sled.ts), and skins it (linear blend) in numpy;
+   sitting on the reindeer skin with his legs out along the bag and his camera at his eye (the targets are the
+   drawn figures' joints, dogs-sled.ts), and skins it (linear blend) in numpy; Jack's weight then settles onto
+   the skin and his heels onto the bag (seat);
 5. bakes the garments' textures to the vertices of a once-subdivided mesh: the albedo (sRGB to linear, the
    darkest cloth lifted so night never crushes it to black) and the normal map folded into the vertex normals
    (the cloth's folds and seams live in the shading, as the texture had them); the ruff's alpha cards are cut
@@ -79,10 +80,17 @@ FIGURES = {
         # the wrist from the grip: behind the bar, so the mitt closes over it
         wrist=lambda s: (-0.07, 0.0, 0.0),
     ),
+    # Jack in the long sit a passenger takes in a basket sled: on the reindeer skin, his legs out along the bag,
+    # knees a little up and fallen out, heels resting on the bag before its front, toes up and turned out, leaning
+    # a few degrees into the camera. (Round three sat him knees up, the pelvis at 0.66 over the skin's top at
+    # 0.51: the hip bent about 130 degrees, which linear blend skinning cannot hold, so the seat of his trousers
+    # folded up into the thigh and his bottom hung 6 cm over the skin; his review 3 saw it.) The
+    # hips at 0.603 put the trousers' lowest point 1 cm into the skin and the heels 2 cm into the bag's top, which
+    # seat() then settles onto them; the thighs' sections stay within a tenth of the standing leg's.
     "jack": dict(
         stature=1.8,
-        pelvis=(0.07, 0.66, 0.0), chest=(0.04, 1.1, 0.0), head=(0.075, 1.33, 0.0), look=0.03,
-        ankle=lambda s: (0.74, 0.6, s * 0.13), knee_pole=(0.6, 1.0, 0.15), toe=(0.55, 0.8, 0.0),
+        pelvis=(-0.045, 0.603, 0.0), chest=(0.001, 1.043, 0.0), head=(0.055, 1.273, 0.0), look=0.03,
+        ankle=lambda s: (0.755, 0.633, s * 0.15), knee_pole=(0.0, 1.0, 0.3), toe=lambda s: (0.8, 0.6, s * 0.25),
         # the camera's grip in the right mitt, the lens cradled in the left (relative to his right eye: the camera
         # of dogs-sled.ts is built from SLED.eye, 12 mm in front of the eyeball's centre)
         hand=lambda s, eye: (eye[0] + 0.085, eye[1] - 0.0585, eye[2] + 0.088) if s > 0 else (eye[0] + 0.165, eye[1] - 0.0885, eye[2] - 0.022),
@@ -506,7 +514,8 @@ def pose(rig, f, J):
         knee, ankle = two_bone(hip, S(*f["ankle"](s)), seg("thigh." + n), seg("shin." + n), S(kp[0], kp[1], s * kp[2]))
         aim(rig, "thigh." + n, knee)
         aim(rig, "shin." + n, ankle)
-        aim(rig, "foot." + n, world_head(rig, "foot." + n) + S(*f["toe"]))
+        toe = f["toe"](s) if callable(f["toe"]) else f["toe"]
+        aim(rig, "foot." + n, world_head(rig, "foot." + n) + S(*toe))
         sh = world_head(rig, "upper." + n)
         hand = S(*f["hand"](s, eye_s)) + S(*f["wrist"](s))
         elbow, wrist = two_bone(sh, hand, seg("upper." + n), seg("fore." + n), S(*f["elbow_pole"](s)))
@@ -515,6 +524,44 @@ def pose(rig, f, J):
         aim(rig, "hand." + n, wrist + (wrist - elbow).normalized())
     bpy.ops.object.mode_set(mode="OBJECT")
     return eye
+
+
+# Jack's seat: what he sits and rests on, the packed bag and the reindeer skin over it (dogs-sled.ts, the sled's frame)
+SLED_BAG = dict(x0=-0.6, x1=0.8, y=0.355, h=0.29, w=0.47)
+SLED_SKIN = dict(x0=-0.22, x1=0.62, y0=0.497, y1=0.487, h=0.03, w=0.5)
+# how far his weight presses the cloth into the skin's fur (and the boots' heels into the bag), and the contact's
+# soft shoulder (metres)
+SEAT_PRESS, SEAT_SOFT = 0.004, 0.008
+
+
+def sled_top(x, z):
+    """the top of the bag or of the skin at (x, z), -1 off both: the bag's sag, its wobble and its rounded ends as
+    dogs-sled.ts sweeps them"""
+    b = SLED_BAG
+    t = np.clip((x - b["x0"]) / (b["x1"] - b["x0"]), 0, 1)
+    a = np.minimum(t, 1 - t) * (b["x1"] - b["x0"])
+    size = 0.62 + 0.38 * np.sqrt(np.maximum(0, 1 - (1 - np.minimum(1, a / 0.05)) ** 2))
+    sag = 0.025 * np.exp(-(((x - 0.25) / 0.22) ** 2))
+    bag = b["y"] - sag * 0.5 + 0.006 * np.sin(x * 23) + b["h"] / 2 * size
+    bag = np.where((x >= b["x0"]) & (x <= b["x1"]) & (np.abs(z) < b["w"] / 2), bag, -1)
+    k = SLED_SKIN
+    u = (x - k["x0"]) / (k["x1"] - k["x0"])
+    skin = np.where((u >= 0) & (u <= 1) & (np.abs(z) < k["w"] / 2), k["y0"] + (k["y1"] - k["y0"]) * u + k["h"] / 2, -1)
+    return np.maximum(bag, skin)
+
+
+def seat(me):
+    """his weight on the skin: whatever the pose sinks into the skin or the bag comes up onto it, pressed a few
+    millimetres into the fur with a soft shoulder (a softplus, so the cloth keeps its order and never folds), so the
+    seat and the heels flatten where they bear and nothing shows through. Linear blend skinning gives a seated
+    figure a round bottom that touches at a point; a real one spreads."""
+    P = verts(me)
+    x, y, z = P[:, 0], P[:, 2], -P[:, 1]
+    floor = sled_top(x, z) - SEAT_PRESS
+    d = y - floor
+    soft = SEAT_SOFT * np.log1p(np.exp(np.minimum(d / SEAT_SOFT, 30)))
+    P[:, 2] = np.where((floor > 0) & (d < 6 * SEAT_SOFT), floor + soft, y)
+    set_verts(me, P)
 
 
 def skin(me, Wv, rig):
@@ -851,6 +898,8 @@ def build(name, f):
                            [J["headbase"].lerp(J["top"], 0.4), J["wrist.L"], J["wrist.R"]], keep=0.6)
         Wv = carry_weights(me, W, bvh, P, tris, only=rigid.get(key))
         skin(me, Wv, rig)
+        if jack:
+            seat(me)
         tint = None
         if jack and key in ("trousers", "boots", "gloves"):
             dark = {"trousers": (0.034, 0.035, 0.04), "boots": (0.045, 0.042, 0.04), "gloves": (0.036, 0.036, 0.04)}[key]
@@ -886,6 +935,7 @@ def build(name, f):
         me = decimate(puffy, 0.36)
         Wv = carry_weights(me, W, bvh, P, tris)
         skin(me, Wv, rig)
+        seat(me)
         # the jacket's own shading is its modelled baffles; its texture is a flat black, so the colour is set here
         rgba, nv = bake(me, (0.04, 0.04, 0.045), None, CLOTH, blue_suit(Wv))
         me.calc_loop_triangles()
