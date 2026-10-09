@@ -154,6 +154,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   /** the door: the engine's descent to his hill as night falls (arrival.ts) */
   const door = sandToSeaDescent(q);
   let sandUniforms: any = null;
+  /** what the ground's material fills in after it is made (the ripples' directions) */
+  let groundFilled: Promise<unknown> = Promise.resolve();
   let noiseTile: THREE.Texture | null = null;
   /** the measured cape's ground from the orthophoto and the canopy, where the bake has written it */
   let capeSheets: CapeSheets | null = null;
@@ -297,6 +299,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         sandSkyShare: domed ? (SAND_SKY_SHARE * 0.5) / Number(q.get('fill') ?? DAY.fill) : undefined,
       });
       sandUniforms = material.sandUniforms;
+      groundFilled = material.ready;
       // on by default for Jack's review (director, October 8, evening); ?worm=0 turns it off
       if (q.get('worm') !== '0') forWorm = { material, normal, ripples };
       const mesh = new THREE.Mesh(groundGeometry(ctx.heightfield!), material);
@@ -310,6 +313,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const hf = ctx.heightfield!;
       places.ctx = ctx;
       ctx0 = ctx;
+      // The island is shown once, whole (ISLANDS 12): the reveal waits for what the ground fills in after it is made
+      // (his sand's exemplar, the ripples' directions), so their first sight neither pops nor builds anything.
+      ctx.hold(Promise.all([(globalThis as any).__sandExemplarReady, groundFilled]));
 
       // the ground's height as a texture (row 0 the far edge), for the veil and the stand-in sea
       const htex = new THREE.DataTexture(hf.y, hf.nx, hf.nz, THREE.RedFormat, THREE.FloatType);
@@ -356,7 +362,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the cape's pines and the maquis' shrubs near the camera, where the real place has them (cape-trees.ts)
       if (capeSheets && !q.has('notrees')) {
         const sheets = capeSheets;
-        fetch(`${dir}/${sheets.meta.trees.file}`).then((r) => (r.ok ? r.json() : null)).then((doc) => {
+        // (held: the trees are in the scene when the engine compiles it, so their pipelines are made before the reveal,
+        // not the first time the camera comes near the cape: 92 pipelines and a 117 ms frame on the core's zoom)
+        ctx.hold(fetch(`${dir}/${sheets.meta.trees.file}`).then((r) => (r.ok ? r.json() : null)).then((doc) => {
           if (!doc || !places.ctx) return;
           const wf = meta.wind.formentor ?? meta.wind.dunes;
           const w = bearingToWorld(wf.towardDeg, 0, up);
@@ -369,7 +377,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           ctx.shadows.invalidate();
           ctx.onFrame((_dt, t) => trees.update(ctx.camera, t));
           ctx.requestFrame();
-        }).catch((e) => console.warn('sand to sea: the cape\'s trees did not load', e));
+        }).catch((e) => console.warn('sand to sea: the cape\'s trees did not load', e)));
       }
 
       // where he stood (a check, where the lighthouse's own solve is given: below). The long exposure's own geometry (its sea horizon crosses the house 2.9 m above the terrace,

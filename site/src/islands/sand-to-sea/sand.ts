@@ -96,16 +96,18 @@ export function sandExemplar(): THREE.Texture {
 export interface RippleDirections {
   texture: THREE.Texture;
   on: ReturnType<typeof uniform>;
+  /** resolves when the sheet is on its texture (or has failed) */
+  ready?: Promise<void>;
   /** the sheet's uv at a point of the ground given as a world (x, z) node */
   uv: (xz: any) => any;
 }
-const rippleSheets = new Map<string, { texture: THREE.Texture; on: ReturnType<typeof uniform> }>();
+const rippleSheets = new Map<string, { texture: THREE.Texture; on: ReturnType<typeof uniform>; ready: Promise<void> }>();
 /**
  * The sheet of ripple directions at `url`, fetched once for the page and handed out at once (filled when it has come;
  * a missing sheet leaves the record's wind). Data, read without colour conversion or flipping: image row 0 is the
  * first row read.
  */
-export function rippleDirectionSheet(url: string): { texture: THREE.Texture; on: ReturnType<typeof uniform> } {
+export function rippleDirectionSheet(url: string): { texture: THREE.Texture; on: ReturnType<typeof uniform>; ready: Promise<void> } {
   const had = rippleSheets.get(url);
   if (had) return had;
   const t = new THREE.Texture();
@@ -115,7 +117,7 @@ export function rippleDirectionSheet(url: string): { texture: THREE.Texture; on:
   t.generateMipmaps = false;
   t.minFilter = t.magFilter = THREE.LinearFilter;
   const on = uniform(0);
-  fetch(url)
+  const ready = fetch(url)
     .then((r) => {
       if (!r.ok) throw new Error(`${url} answered ${r.status}`);
       return r.blob();
@@ -127,7 +129,7 @@ export function rippleDirectionSheet(url: string): { texture: THREE.Texture; on:
       on.value = 1;
     })
     .catch((e) => console.warn(`sand to sea: the ripples' directions are not baked (${e?.message ?? e}); they follow the record's wind`));
-  const out = { texture: t, on };
+  const out = { texture: t, on, ready };
   rippleSheets.set(url, out);
   return out;
 }

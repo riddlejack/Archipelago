@@ -132,7 +132,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
     pineMat.colorNode = mix(pineMat.colorNode as any, vec3(0.085, 0.07, 0.055), bark);
   }
 
-  // chunks of about 120 m, so the camera's frustum culls them and the reach can drop whole chunks
+  // (chunks of about 120 m: the order the shapes are dealt in)
   const CH = 120;
   const chunks = new Map<string, { shrubs: number[][]; pines: number[][] }>();
   for (const c of o.crowns) {
@@ -182,19 +182,26 @@ export function createCapeTrees(o: CapeTreesOptions) {
     inst.receiveShadow = true;
     inst.name = pine ? 'cape pines' : 'cape shrubs';
     group.add(inst);
-    meshes.push({ mesh: inst, centre, radius: inst.boundingSphere?.radius ?? CH });
+    meshes.push({ mesh: inst, centre: inst.boundingSphere ? inst.boundingSphere.center.clone() : centre, radius: inst.boundingSphere?.radius ?? CH });
   };
+  // One instanced mesh for each shape over the whole cape (four draws). It was one for each shape in each chunk, 93
+  // meshes: each its own pipelines, 197 of them and 0.7 s of shader building at the reveal. Each plant still rises out
+  // of the ground by its own distance (the vertex stage), so nothing beyond the reach is drawn bigger than a point.
+  const byShape: number[][][] = shrubGeos.map(() => []);
+  const pines: number[][] = [];
   let n = 0;
   for (const ch of chunks.values()) {
-    // three dome shapes, dealt round so neighbours differ
-    for (let s = 0; s < shrubGeos.length; s++) build(ch.shrubs.filter((_, i) => i % shrubGeos.length === s), shrubGeos[s], shrubMat, false);
-    build(ch.pines, pineGeo, pineMat, true);
+    // three dome shapes, dealt round each chunk's list so neighbours differ (as when each chunk had its own)
+    ch.shrubs.forEach((c, i) => byShape[i % shrubGeos.length].push(c));
+    pines.push(...ch.pines);
     n += ch.shrubs.length + ch.pines.length;
   }
+  for (let s = 0; s < shrubGeos.length; s++) build(byShape[s], shrubGeos[s], shrubMat, false);
+  build(pines, pineGeo, pineMat, true);
   shrubGeos.forEach((g) => g.dispose());
   pineGeo.dispose();
 
-  /** Show only the chunks the reach takes in (each frame, before the draw). */
+  /** Draw them only while the reach takes in some of them (each frame, before the draw). */
   const update = (camera: THREE.Camera, t: number) => {
     U.time.value = t;
     for (const m of meshes) m.mesh.visible = camera.position.distanceTo(m.centre) < U.reach.value + m.radius;

@@ -174,7 +174,12 @@ export function createSandPatch(o: PatchOptions) {
   // the open maw under the funnel's floor: its sand has gone into it, and its teeth show
   m.maskNode = length(p.xz.sub(P.mouth.xy)).greaterThan(P.mouth.w);
 
+  // (until a run places it: one triangle with no area, far under the slab, laid out as the patch will be, so its
+  // pipelines are made with the island's before the reveal and the first click builds none)
   const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1e4, 0, 0, -1e4, 0, 0, -1e4, 0]), 3));
+  geometry.setAttribute('node', new THREE.BufferAttribute(new Float32Array(6), 2));
+  geometry.setIndex(new THREE.BufferAttribute(new Uint32Array([0, 1, 2]), 1));
   const mesh = new THREE.Mesh(geometry, m);
   mesh.name = 'worm: the sand that moves';
   mesh.castShadow = mesh.receiveShadow = true;

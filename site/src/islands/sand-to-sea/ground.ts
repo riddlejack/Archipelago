@@ -128,6 +128,7 @@ export function createGroundMaterial(o: GroundOptions) {
     const nx = Math.round(o.L / 2) + 1, nz = Math.round(o.W / 2) + 1;
     rippleDir = {
       ...dirSheet,
+      ready: dirSheet.ready,
       uv: (xz: any) => vec2(xz.x.add(o.L / 2).div(2).add(0.5).div(nx), float(o.W / 2).sub(xz.y).div(2).add(0.5).div(nz)),
     };
   }
@@ -203,5 +204,6 @@ export function createGroundMaterial(o: GroundOptions) {
   // (on the cape, what stands toward the sun shades the ground behind it: the canopy marched toward the light)
   const kept = cape ? mix(float(1), cape.sunKept, capeK) : float(1);
   m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept));
-  return Object.assign(m, { sandUniforms: sand.uniforms });
+  // (what the material fills in after it is made: the reveal waits for it, def.ts)
+  return Object.assign(m, { sandUniforms: sand.uniforms, ready: rippleDir ? rippleDir.ready : Promise.resolve() });
 }

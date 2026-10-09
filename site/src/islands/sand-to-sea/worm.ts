@@ -184,9 +184,27 @@ export function createWormToy(o: WormToyOptions) {
   const all = new THREE.Group();
   all.name = 'worm toy';
   all.add(patch.mesh, clip, thumper.group, dust.sprite);
-  all.visible = false;
+  // Everything a run draws is in the scene, shown, while the engine compiles it before the reveal and through the
+  // island's first frame, which is drawn unseen (its pipelines made with the island's, the shadow map's included: B1's
+  // first click was a 133 ms frame of pipelines); with nothing placed it has no area. It is put away on the second
+  // frame, and the shadow map drawn again without it.
+  all.visible = true;
   ctx.world.add(all);
+  {
+    let n = 0;
+    const off = ctx.onFrame(() => {
+      if (++n < 2) return;
+      off();
+      if (start === null) {
+        all.visible = false;
+        ctx.shadows.invalidate();
+      }
+    });
+  }
   ctx.onDispose(() => { sim.dispose(); worm.dispose(); dropTex.dispose(); });
+  // the sand's passes, run once into the spare target with nothing changed, so their pipelines are made now, while the
+  // island loads, and not on the first click
+  sim.idle();
 
   let mask: Awaited<ReturnType<typeof sandMask>> = null;
   /** Is the ground at (x, z) the dunes' loose sand? */
@@ -257,6 +275,8 @@ export function createWormToy(o: WormToyOptions) {
     const idle = (globalThis as any).requestIdleCallback as ((fn: () => void, o: { timeout: number }) => number) | undefined;
     if (idle) idle(() => { fieldNow(); }, { timeout: 3000 }); else setTimeout(() => { fieldNow(); }, 0);
   });
+  // (the reveal waits for the mask, so a click as the island appears is answered as any other)
+  ctx.hold(maskReady);
 
   // ---- the place: the shape the sequence needs (the road, A's funnel and pour, B's crown, the arch's line between),
   // the rectangle round it, the plane of the arch

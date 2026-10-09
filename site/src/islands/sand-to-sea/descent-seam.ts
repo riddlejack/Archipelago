@@ -282,16 +282,17 @@ export function createSeam(o: SeamOptions): Seam {
     ctx.world.add(ground);
     trailMeshes.push(ground);
   }
-  // ---- everything the descent draws is drawn once, with nothing to show, on the island's second frame (under its
-  // fade-in), so no pipeline is first built in the middle of the flight (a 150 ms frame when the trails came on)
+  // ---- everything the descent draws is drawn once, with nothing to show, in the island's first frame (which the
+  // engine draws unseen before the reveal), so no pipeline is first built in the middle of the flight (a 150 ms frame
+  // when the trails came on), nor in a frame on the screen (it was the second, a long frame as the island appeared)
   {
     const warm: THREE.Object3D[] = [dome, seaSheet, veil, beam, ...trailMeshes];
     let n = 0;
     const off = ctx.onFrame(() => {
       n++;
       if (last > 0) { off(); return; }
-      if (n === 2) for (const m of warm) m.visible = true;
-      if (n === 3) { for (const m of warm) m.visible = false; off(); }
+      if (n === 1) for (const m of warm) m.visible = true;
+      if (n === 2) { for (const m of warm) m.visible = false; off(); }
     });
   }
 
