@@ -399,7 +399,8 @@ export class FarChunks {
       return mesh;
     };
     const c: Chunk = { cards: make(this.cardBase, cards, ['iPos', 'iFar', 'iTint'], this.cardMat), shade: this.shadeMat ? make(this.shadeBase, shade, ['iPos', 'iFoot', 'iSlope'], this.shadeMat) : null, count: n };
-    if (c.shade) c.shade.renderOrder = -10;
+    c.cards.name = 'sage far cards';
+    if (c.shade) { c.shade.renderOrder = -10; c.shade.name = 'sage far shade'; }
     this.group.add(c.cards);
     if (c.shade) this.group.add(c.shade);
     return c;

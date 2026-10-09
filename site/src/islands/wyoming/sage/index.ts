@@ -83,8 +83,12 @@ export interface SageStats {
   /** cells looked at this frame, and cells in view not yet worked out */
   cells: number;
   pending: number;
-  /** milliseconds the last update took on the CPU, and the last one that changed anything */
+  /** milliseconds the last update took on the CPU; the most any one took after the first selection (a tool may set it to 0) */
   updateMs: number;
+  worstMs: number;
+  /** milliseconds of script the last selection took in all, and the calls it was made in */
+  selectMs?: number;
+  selectCalls?: number;
   /** the far level: its pictures' bake (ms of script), its cards built, and the triangles of the blocks in the last selection's view */
   far: { ready: boolean; bakeMs: number; cards: number; triangles: number; atlas: [number, number] } | null;
   library: { plants: number; blades: number; wood: number; growMs: number; wallMs: number; bytes: number; where: string } | null;
@@ -132,6 +136,8 @@ export function createSage(o: SageOptions): Sage {
   const cuts = { minPx: o.minPx ?? SHRUB_CUT, grassPx: o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT) };
   const debug: { detail: number; atlas?: FarAtlas } = { detail: 1 };
   let lib: Library | null = null;
+  /** 1 for a library plant that is a grass tuft */
+  let isGrass = new Uint8Array(0);
   let field: Field | null = null;
   let disposed = false;
 
@@ -201,6 +207,7 @@ export function createSage(o: SageOptions): Sage {
   const ready = Promise.all([P && P.seed === (o.seed ?? 811) ? P.library : buildLibrary(o.seed ?? 811), fits ? P!.cells.catch((e) => { console.warn('sage: the prepared cells failed', e); return null; }) : Promise.resolve(null)]).then(([l, pc]) => {
     if (disposed) { l.dispose(); return; }
     lib = l;
+    isGrass = Uint8Array.from(l.plants, (p) => (p.params.species === 'grass' ? 1 : 0));
     field = new Field(l.plants, { sage: l.sage, rabbitbrush: l.rabbitbrush, grass: l.grass }, {
       seed: o.seed ?? 811, look: o.look ?? 'a', heightAt: o.heightAt, density: o.density, trails: o.trail ? (Array.isArray(o.trail) ? o.trail : [o.trail]) : [], bounds: o.bounds, placement: o.placement,
     });
@@ -223,11 +230,12 @@ export function createSage(o: SageOptions): Sage {
     // it, fails the depth test unshaded. So the near level goes down before anything opaque at order 0 (the ground,
     // the trees, the far cards), its tiers with the most blades (the plants largest on screen, the nearest) first,
     // the wood after the leaves that hide most of it; within a batch the plants are written nearest first (update).
-    leaves.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR - i; });
-    wood.forEach((b) => { b.mesh.renderOrder = ORDER_NEAR + 1; });
+    leaves.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR - i; b.mesh.name = 'sage leaves ' + i; });
+    wood.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR + 1; b.mesh.name = 'sage wood ' + i; });
     if (o.groundShade !== false) {
       shade = new Batch(shadeBase, 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -10; // before any other transparent thing: it darkens the ground and nothing else
+      shade.mesh.name = 'sage shade';
       object.add(shade.mesh);
     }
   });
@@ -255,53 +263,45 @@ export function createSage(o: SageOptions): Sage {
   let showing = false;
 
   // ---- per frame
+  // SLICED (builder S, round three). A selection is worked out over as many frames as it takes, SLICE_MS of script a
+  // call, while the last one stays drawn: its instances go into each batch's staging and become the drawn ones at
+  // once when it is whole (Batch.commit), with the split between the levels (selRow, selPxK) the shaders read. So an
+  // orbit or Enter never carries a whole selection (10 to 15 ms at the bend's first view) in one frame. The first
+  // selection is made whole in its own call (a mount that holds its reveal shows it whole). A selection is made for
+  // the view it began with; if the camera has moved on by the time it is whole, another follows once the camera
+  // rests (the same view two calls running) or 400 ms on, as the mount's own schedule would have asked.
+  const SLICE_MS = 2;
   const PV = new THREE.Matrix4(), inv = new THREE.Matrix4(), view = new THREE.Matrix4();
-  const planes = new Float32Array(16);
   const corner = new THREE.Vector4();
   let lastKey = '';
   let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024);
   /** the plants of this selection nearest first: a key (size on screen, then the plant's number) sorted natively */
   let near1st = new Float64Array(1024);
   const centreUp = new Map<number, number>();
-  const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null, far: null, prepared: null };
+  const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, worstMs: 0, library: null, far: null, prepared: null };
+  let job: Generator<void, void, void> | null = null;
+  let jobKey = '', jobAt = 0, prevKey = '', chase = false, committed = 0, cellsPending = 0;
+  let sliceAt = 0, slicing = false, jobCpu = 0, jobCalls = 0;
+  /** past the slice's time: a selection made in slices yields here */
+  const over = (): boolean => slicing && performance.now() - sliceAt > SLICE_MS;
 
-  const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
-    U.time.value = t;
-    if (!lib || !field) return;
-    const t0 = performance.now();
-    const shrubCut = cuts.minPx, grassCut = cuts.grassPx;
-    U.farCut.value = shrubCut;
-    if (farWanted && !atlas && renderer) makeFar(renderer);
-    // with the far level drawn, a shrub is drawn as itself only while it is larger on screen than its own pictures
-    // (materials.ts FAR_K0); the largest ball in the library sets where a cell can hold one at all
+  /** one selection for the view in `e` (PV's elements, copied): plants, wood, shade and leaves staged, then committed */
+  function* select(e: Float64Array, camera: THREE.Camera, hPx: number, budget: number, shrubCut: number, grassCut: number, detail: number): Generator<void, void, void> {
+    const L = lib!, F = field!;
     const nearCut = far ? Math.max(shrubCut, bakedPx(farRho) * FAR_K0) : shrubCut;
-    const hPx = viewportHeightPx ?? (viewportPx || (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200));
-    const budget = allowed.triangles;
-    object.updateWorldMatrix(true, false);
-    camera.updateWorldMatrix(true, false);
-    view.copy(camera.matrixWorld).invert();
-    PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
-    const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + budget + '|' + shrubCut + '|' + grassCut;
-    for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
-    if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
-    lastKey = key;
-    // the split between the levels as this selection sees the view (materials.ts selSize): the w row of PV, and pixels per metre at w = 1
-
     // a metre of the sage's frame at a point, in device pixels: P[1][1] / w of half the viewport's height
     const worldScale = Math.hypot(object.matrixWorld.elements[0], object.matrixWorld.elements[1], object.matrixWorld.elements[2]);
-    const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * debug.detail;
+    const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * detail;
     const ortho = camera.projectionMatrix.elements[15] === 1;
-    U.selRow.value.set(e[3], e[7], e[11], e[15]);
-    U.selPxK.value = pxK;
     // the four side planes of the view in the sage's frame (rows of PV: w +- x, w +- y), normalised
+    const planes = new Float32Array(16);
     for (let k = 0; k < 4; k++) {
       const s = k & 1 ? -1 : 1, r = k >> 1;
       const a = e[3] + s * e[r], b = e[7] + s * e[4 + r], c = e[11] + s * e[8 + r], d = e[15] + s * e[12 + r], l = Math.hypot(a, b, c) || 1;
       planes[k * 4] = a / l; planes[k * 4 + 1] = b / l; planes[k * 4 + 2] = c / l; planes[k * 4 + 3] = d / l;
     }
     // the ground the view can hold: the view volume's corners, and for a perspective camera no farther than where a metre falls under the cut
-    inv.copy(PV).invert();
+    inv.fromArray(e).invert();
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, finite = true;
     for (const z of [-1, 0, 1]) for (const y of [-1, 1]) for (const x of [-1, 1]) {
       corner.set(x, y, z, 1).applyMatrix4(inv);
@@ -313,16 +313,17 @@ export function createSage(o: SageOptions): Sage {
     corner.set(camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14], 1).applyMatrix4(inv);
     const camX = corner.x, camZ = corner.z;
     if (!ortho) {
-      const far = pxK / shrubCut;
-      if (!finite) { x0 = camX - far; x1 = camX + far; z0 = camZ - far; z1 = camZ + far; }
-      x0 = Math.max(x0, camX - far); x1 = Math.min(x1, camX + far); z0 = Math.max(z0, camZ - far); z1 = Math.min(z1, camZ + far);
+      const reachM = pxK / shrubCut;
+      if (!finite) { x0 = camX - reachM; x1 = camX + reachM; z0 = camZ - reachM; z1 = camZ + reachM; }
+      x0 = Math.max(x0, camX - reachM); x1 = Math.min(x1, camX + reachM); z0 = Math.max(z0, camZ - reachM); z1 = Math.min(z1, camZ + reachM);
     }
     if (o.bounds) { x0 = Math.max(x0, o.bounds[0]); x1 = Math.min(x1, o.bounds[2]); z0 = Math.max(z0, -o.bounds[3]); z1 = Math.min(z1, -o.bounds[1]); }
     const visibleAtAll = ortho ? pxK >= shrubCut : true;
 
-    // ---- which plants, and how large each is on screen
-    let n = 0, cells = 0, pending = 0, grassCount = 0;
+    // ---- which plants, and how large each is on screen (the size first: most plants a cell holds are under their cut)
+    let n = 0, cells = 0, pending = 0, grassCount = 0, cellWork = 0;
     vCell = [];
+    const cutK = Math.min(nearCut, grassCut);
     if (visibleAtAll && x1 > x0 && z1 > z0) {
       const ci0 = Math.floor((x0 - 1.3) / CELL), ci1 = Math.floor((x1 + 1.3) / CELL), cj0 = Math.floor((-z1 - 1.3) / CELL), cj1 = Math.floor((-z0 - 1.3) / CELL) + 1;
       const half = CELL / 2 + 1.3, reach = Math.hypot(half, half);
@@ -336,28 +337,38 @@ export function createSage(o: SageOptions): Sage {
         if (out) continue;
         if (!ortho) {
           const w = e[3] * cx + e[7] * cyUp + e[11] * -cn + e[15];
-          if (w < -(reach + 6) || pxK / Math.max(w - reach, 0.01) < Math.min(nearCut, grassCut) * 0.9 && w > reach) continue;
+          if (w < -(reach + 6) || pxK / Math.max(w - reach, 0.01) < cutK * 0.9 && w > reach) continue;
         }
-        if (!field.has(ci, cj) && performance.now() - t0 > 4) { pending++; continue; }
-        const cell = field.cell(ci, cj);
+        // cells not yet worked out (none where they were made ready in workers): within 4 ms of a selection, the rest the next
+        if (!F.has(ci, cj)) {
+          if (cellWork > 4) { pending++; continue; }
+          if (over()) yield;
+          const tc = performance.now();
+          F.cell(ci, cj);
+          cellWork += performance.now() - tc;
+        }
+        const cell = F.cell(ci, cj);
         cells++;
         const P = cell.plants;
         for (let i = 0; i < cell.count; i++) {
-          const q = i * PLACED, x = P[q + P_E], y = P[q + P_UP], z = -P[q + P_N], rad = P[q + P_RADIUS];
-          let gone = false;
-          for (let k = 0; k < 4 && !gone; k++) gone = planes[k * 4] * x + planes[k * 4 + 1] * (y + rad * 0.5) + planes[k * 4 + 2] * z + planes[k * 4 + 3] < -(rad + 0.35);
-          if (gone) continue;
+          const q = i * PLACED, x = P[q + P_E], y = P[q + P_UP], z = -P[q + P_N];
           const w = ortho ? 1 : e[3] * x + e[7] * y + e[11] * z + e[15];
           if (w < 0.05) continue;
           const s = pxK / w;
-          const p = lib.plants[P[q + P_PLANT]];
-          const grass = p.params.species === 'grass';
+          if (s < cutK) continue;
+          const pi = P[q + P_PLANT];
+          const grass = isGrass[pi] === 1;
           if (s < (grass ? grassCut : nearCut)) continue;
-          if (far && !grass && s < bakedPx(Math.round(atlas!.rho[P[q + P_PLANT]] * P[q + P_SCALE] * 512) / 512) * FAR_K0) continue;
+          if (far && !grass && s < bakedPx(Math.round(atlas!.rho[pi] * P[q + P_SCALE] * 512) / 512) * FAR_K0) continue;
+          const rad = P[q + P_RADIUS];
+          let gone = false;
+          for (let k = 0; k < 4 && !gone; k++) gone = planes[k * 4] * x + planes[k * 4 + 1] * (y + rad * 0.5) + planes[k * 4 + 2] * z + planes[k * 4 + 3] < -(rad + 0.35);
+          if (gone) continue;
           if (n === vS.length) {
             const grown = <T extends Float32Array | Int32Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
             vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all);
           }
+          const p = L.plants[pi];
           vCell.push(cell); vOff[n] = q; vS[n] = s;
           const sc = s * P[q + P_SCALE];
           // not capped at the plant's own count here: when the view is over budget the factor g falls on this, so the
@@ -367,6 +378,7 @@ export function createSage(o: SageOptions): Sage {
           if (grass) grassCount++;
           n++;
         }
+        if (over()) yield;
       }
     }
 
@@ -375,10 +387,11 @@ export function createSage(o: SageOptions): Sage {
     for (let i = 0; i < n; i++) near1st[i] = Math.floor(-Math.log2(Math.max(vS[i], 1e-3)) * 4096) * 16777216 + i;
     const order = near1st.subarray(0, n).sort();
     const at = (k: number): number => { const v = order[k]; return v - Math.floor(v / 16777216) * 16777216; };
+    if (over()) yield;
     // ---- wood first (what is thick enough to see, within a seventh of the budget: a closed crown hides its twigs), then the leaves within what is left
-    for (const b of leaves) b.count = 0;
-    for (const b of wood) b.count = 0;
-    if (shade) shade.count = 0;
+    for (const b of leaves) b.stage();
+    for (const b of wood) b.stage();
+    if (shade) shade.stage();
     let woodTris = 0, shadeTris = 0;
     const sunUp = Math.max(0.26, U.sun.value.y), sunReach = Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp;
     // A plant draws the segments whose half-width is at least `px` of a pixel: the list is thickest first, so that is
@@ -386,7 +399,7 @@ export function createSage(o: SageOptions): Sage {
     // wood fits its share, which takes the hair-thin twigs under the leaves of the middle distance and nothing thick.
     const woodKept = (i: number, px: number): number => {
       const P = vCell[i].plants, q = vOff[i];
-      const p = lib!.plants[P[q + P_PLANT]];
+      const p = L.plants[P[q + P_PLANT]];
       if (p.woodCount === 0) return 0;
       const thin = px / (vS[i] * P[q + P_SCALE]);
       let lo = 0, hi = p.woodCount;
@@ -398,42 +411,58 @@ export function createSage(o: SageOptions): Sage {
     const woodMost = budget * 0.15;
     if (woodTotal(woodPx) > woodMost) {
       let lo = woodPx, hi = 6;
-      for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > woodMost) lo = mid; else hi = mid; }
+      for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > woodMost) lo = mid; else hi = mid; if (over()) yield; }
       woodPx = hi;
     }
     for (let k = 0; k < n; k++) {
       const i = at(k);
       const P = vCell[i].plants, q = vOff[i];
-      const p = lib.plants[P[q + P_PLANT]];
+      const p = L.plants[P[q + P_PLANT]];
       if (p.woodCount === 0) continue;
       const scale = P[q + P_SCALE];
       const lo = woodKept(i, woodPx);
       if (lo) {
-        const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.next(), d = b.data;
+        const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.put(), d = b.staged;
         d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
         d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;
         d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = 0; d[w + 11] = p.params.height * scale;
         woodTris += woodSizes[tier] * 2;
       }
       if (shade) {
-        const w = shade.next(), d = shade.data, tall = p.params.height * scale, footHalf = p.footHalf * scale;
+        const w = shade.put(), d = shade.staged, tall = p.params.height * scale, footHalf = p.footHalf * scale;
         d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
         d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf * 1.42 + tall * sunReach + 0.1;
         d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
         shadeTris += 2;
       }
+      if ((k & 511) === 511 && over()) yield;
     }
-    const g = solve(want, all, n, leafSizes, Math.max(50_000, budget - woodTris - shadeTris));
+    // ---- the factor g (lod.ts solve, the same search, a slice at a time)
+    const leafBudget = Math.max(50_000, budget - woodTris - shadeTris);
+    const total = (gg: number): number => {
+      let t = 0;
+      for (let i = 0; i < n; i++) t += leafSizes[tierOf(leafSizes, Math.max(FEWEST, Math.min(all[i], want[i] * gg)))];
+      return t;
+    };
+    let g = 1;
+    if (total(1) > leafBudget) {
+      let lo = 1e-4, hi = 1;
+      for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (total(mid) <= leafBudget) lo = mid; else hi = mid; if (over()) yield; }
+      g = lo;
+    }
     let leafTris = 0;
+    // where the budget goes, by size on screen (device px per metre at the foot): plants, blades wanted at g = 1, kept
+    const edges = [300, 150, 100, 60, 40, 20, 0];
+    const bands = edges.map((lo) => ({ lo, shrubs: 0, grass: 0, want: 0, kept: 0 }));
     for (let k = 0; k < n; k++) {
       const i = at(k);
       const P = vCell[i].plants, q = vOff[i], s = vS[i];
-      const p = lib.plants[P[q + P_PLANT]];
+      const p = L.plants[P[q + P_PLANT]];
       const keep = Math.max(FEWEST, Math.min(all[i], want[i] * g));
-      const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.next(), d = b.data;
+      const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.put(), d = b.staged;
       // near the cut a plant sinks away rather than vanishing
       // (with the far level, a shrub's leaving is the dissolve into its card instead)
-      const grassy = p.params.species === 'grass';
+      const grassy = isGrass[P[q + P_PLANT]] === 1;
       const cut = grassy ? grassCut : shrubCut;
       const fade = far && !grassy ? 1 : Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
       const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
@@ -442,7 +471,19 @@ export function createSage(o: SageOptions): Sage {
       d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = packLod(all[i], keep, s * P[q + P_SCALE]); d[w + 7] = scale;
       d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_STALKS]; d[w + 11] = p.params.height * scale;
       leafTris += leafSizes[tier];
+      const bd = bands[s >= 300 ? 0 : s >= 150 ? 1 : s >= 100 ? 2 : s >= 60 ? 3 : s >= 40 ? 4 : s >= 20 ? 5 : 6];
+      if (grassy) bd.grass++; else bd.shrubs++;
+      bd.want += Math.min(all[i], want[i]); bd.kept += keep;
+      if ((k & 511) === 511 && over()) yield;
     }
+
+    // ---- whole: the drawn selection becomes this one, with the split between the levels the shaders read
+    let draws = 0;
+    for (const b of leaves) { b.commit(); if (b.count) draws++; }
+    for (const b of wood) { b.commit(); if (b.count) draws++; }
+    if (shade) { shade.commit(); if (shade.count) draws++; }
+    U.selRow.value.set(e[3], e[7], e[11], e[15]);
+    U.selPxK.value = pxK;
     // the far level's blocks: with bounds of a slab's size, every block in them, nearest the camera first, a few
     // milliseconds a call from load (so an orbit never waits on one); otherwise the blocks over the ground the view holds
     if (far) {
@@ -454,35 +495,67 @@ export function createSage(o: SageOptions): Sage {
         const tf = performance.now();
         let built = 0;
         for (const [ci, cj] of miss) {
-          if (built > 0 && performance.now() - tf > 3) { pending++; continue; }
+          if (built > 0 && performance.now() - tf > (slicing ? 1.5 : 3)) { pending++; continue; }
           far.build(ci, cj);
           built++;
         }
       }
       stat.far!.cards = far.instances;
     }
-    let draws = 0;
-    for (const b of leaves) { b.done(); if (b.count) draws++; }
-    for (const b of wood) { b.done(); if (b.count) draws++; }
-    if (shade) { shade.done(); if (shade.count) draws++; }
-    {
-      // where the budget goes, by size on screen (device px per metre at the foot): plants, blades wanted at g = 1, kept
-      const edges = [300, 150, 100, 60, 40, 20, 0];
-      const bands = edges.map((lo) => ({ lo, shrubs: 0, grass: 0, want: 0, kept: 0 }));
-      for (let i = 0; i < n; i++) {
-        const P = vCell[i].plants, q = vOff[i];
-        const p = lib.plants[P[q + P_PLANT]];
-        const k = edges.findIndex((lo) => vS[i] >= lo);
-        const b = bands[k];
-        if (p.params.species === 'grass') b.grass++; else b.shrubs++;
-        b.want += Math.min(all[i], want[i]); b.kept += Math.max(FEWEST, Math.min(all[i], want[i] * g));
-      }
-      stat.bands = bands.map((b) => ({ ...b, want: Math.round(b.want), kept: Math.round(b.kept) }));
-    }
-    stat.plants = n; stat.grass = grassCount; stat.g = g; stat.cells = cells; stat.pending = pending + (farWanted && !atlas ? 1 : 0); stat.draws = draws;
+    stat.bands = bands.map((b) => ({ ...b, want: Math.round(b.want), kept: Math.round(b.kept) }));
+    cellsPending = pending;
+    stat.plants = n; stat.grass = grassCount; stat.g = g; stat.cells = cells; stat.draws = draws;
     stat.triangles = { leaves: leafTris, wood: woodTris, shade: shadeTris, total: leafTris + woodTris + shadeTris };
+    committed++;
+  }
+
+  const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
+    U.time.value = t;
+    if (!lib || !field) return;
+    const t0 = performance.now();
+    const shrubCut = cuts.minPx, grassCut = cuts.grassPx;
+    U.farCut.value = shrubCut;
+    if (farWanted && !atlas && renderer) makeFar(renderer);
+    const hPx = viewportHeightPx ?? (viewportPx || (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200));
+    const budget = allowed.triangles;
+    object.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    view.copy(camera.matrixWorld).invert();
+    PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
+    const e = PV.elements;
+    let key = hPx + '|' + debug.detail + '|' + budget + '|' + shrubCut + '|' + grassCut;
+    for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
+    const moving = key !== prevKey;
+    prevKey = key;
+    if (!job) {
+      const due = key !== lastKey || cellsPending > 0;
+      // (a selection this module owes itself, the camera having moved on while the last was made: once it rests, or 400 ms on)
+      const wait = chase && moving && performance.now() - jobAt < 400;
+      if (!due) chase = false;
+      else if (!wait) {
+        chase = false;
+        jobKey = key; jobAt = performance.now();
+        job = select(Float64Array.from(e), camera, hPx, budget, shrubCut, grassCut, debug.detail);
+        lastKey = key;
+      }
+    }
+    if (job) {
+      // the first selection whole in this call; after it, a slice a call
+      slicing = committed > 0;
+      sliceAt = performance.now();
+      const done = job.next().done;
+      jobCpu += performance.now() - sliceAt;
+      if (done) {
+        job = null;
+        stat.selectMs = jobCpu; stat.selectCalls = jobCalls + 1;
+        jobCpu = 0; jobCalls = 0;
+        if (key !== jobKey) chase = true;
+      } else jobCalls++;
+      slicing = false;
+    }
+    stat.pending = cellsPending + (farWanted && !atlas ? 1 : 0) + (job || chase ? 1 : 0);
     stat.updateMs = performance.now() - t0;
-    (stat as SageStats & { changeMs?: number }).changeMs = stat.updateMs;
+    if (committed > 1 && stat.updateMs > stat.worstMs) stat.worstMs = stat.updateMs;
   };
 
   return {

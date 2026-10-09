@@ -40,6 +40,28 @@ export class Batch {
     this.count = count;
     this.done();
   }
+  /**
+   * A selection made over several frames (index.ts SLICED) writes its instances here while the last one is still
+   * drawn: stage() starts, put() gives the offset of a new record in `staged`, commit() makes them the drawn ones.
+   */
+  staged: Float32Array = new Float32Array(32 * STRIDE);
+  stagedCount = 0;
+  stage(): void { this.stagedCount = 0; }
+  put(): number {
+    if ((this.stagedCount + 1) * STRIDE > this.staged.length) {
+      const d = new Float32Array(this.staged.length * 2);
+      d.set(this.staged);
+      this.staged = d;
+    }
+    return this.stagedCount++ * STRIDE;
+  }
+  commit(): void {
+    const n = this.stagedCount;
+    this.reserve(n);
+    this.data.set(this.staged.subarray(0, n * STRIDE));
+    this.count = n;
+    this.done();
+  }
   /** the offset of a new instance's record in `data` */
   next(): number {
     if (this.count === this.cap) {
