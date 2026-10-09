@@ -3,6 +3,7 @@
 // tree-birch.ts). Tubes are polylines with a radius, tufts are needle shoots with a place and a direction.
 // Pure: no three, no DOM, so the trace can be checked against the photograph without a renderer.
 import { CROWN, CROWN_PLAN, LAMP, OPEN, LIMBS, NEAR, RIGHT, SKY, project, unproject, type V3 } from './tree-trace';
+import { bakedOr, fieldKey } from './ground-tex';
 
 export interface Tube {
   /** x, y, z, radius per ring */
@@ -183,6 +184,10 @@ export function deadSpray(tubes: Tube[], from: V3, dir: V3, L: number, sway: num
 
 /** The hero pine, grown from the trace. `thin` 1 is everything; 0.5 about half the tufts (and each a little larger). */
 export function growHero(thin = 1): Grown {
+  // (made in a worker while the cut loads, bake.ts startFields, and handed in by its argument; else made here)
+  return bakedOr(fieldKey('growHero', [thin]), () => growHeroLive(thin));
+}
+function growHeroLive(thin: number): Grown {
   const r = mulberry(20250324);
   const tubes: Tube[] = [];
   const tufts: Tuft[] = [];

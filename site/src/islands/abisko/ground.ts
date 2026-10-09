@@ -11,7 +11,7 @@ import {
   Fn, If, abs, atan, cameraPosition, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, length, log2, luminance, max, min, mix,
   mx_noise_float, mx_noise_vec3, normalWorldGeometry, normalize, positionWorld, select, sin, smoothstep, sqrt, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
-import { loadTexture } from '../textures';
+import { loadTexture, prefetchTextures } from '../textures';
 import type { Env } from './env';
 import { FaceLight, GRAZE_FILTER, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
 import { formFor } from './bake';
@@ -169,11 +169,17 @@ export interface SnowDetail {
   tex: THREE.Texture;
   lut: THREE.Texture;
 }
+const DETAIL_URL = '/_islands/abisko/snow-detail.png';
+const DETAIL_LUT_URL = '/_islands/abisko/snow-detail-lut.png';
+/** Begin decoding the scan now (def.ts, as soon as the island is chosen); loadSnowDetail takes the bitmaps up. */
+export function prefetchSnowDetail(): void {
+  prefetchTextures([DETAIL_URL, DETAIL_LUT_URL]);
+}
 export async function loadSnowDetail(): Promise<SnowDetail> {
   // (decoded off the main thread, textures.ts: an <img> from a TextureLoader is decoded inside the first frame)
   const [tex, lut] = await Promise.all([
-    loadTexture('/_islands/abisko/snow-detail.png', { colorSpace: THREE.NoColorSpace, anisotropy: 8 }),
-    loadTexture('/_islands/abisko/snow-detail-lut.png', { colorSpace: THREE.NoColorSpace, wrap: THREE.ClampToEdgeWrapping, mipmaps: false }),
+    loadTexture(DETAIL_URL, { colorSpace: THREE.NoColorSpace, anisotropy: 8 }),
+    loadTexture(DETAIL_LUT_URL, { colorSpace: THREE.NoColorSpace, wrap: THREE.ClampToEdgeWrapping, mipmaps: false }),
   ]);
   return { tex, lut };
 }

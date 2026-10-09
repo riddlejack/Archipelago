@@ -68,12 +68,33 @@ export function frameOf(doc: CutDoc): CutFrame {
   return { pine: [doc.vantage.x, doc.vantage.z], origin: [doc.origin?.x ?? 0, doc.origin?.z ?? 0] };
 }
 
+/** A cut's loading as begun: the raster, its bake (bake.ts: the shaped heights, the lake's snow and the form, made once
+ *  offline by the same code) and the workers making the ground's drawn fields. */
+interface Begun {
+  buf: Promise<ArrayBuffer>;
+  file: Promise<Uint8Array | null>;
+  fields: Promise<[string, unknown][]>;
+}
+const begun = new Map<string, Begun>();
+const begin = (binUrl: string, doc: CutDoc): Begun => {
+  const b = { buf: fetch(binUrl).then((r) => r.arrayBuffer()), file: fetchBake(binUrl), fields: startFields(doc) };
+  // (a cut begun and never loaded fails quietly; loadTerrain reports its own)
+  b.buf.catch(() => {});
+  return b;
+};
+/** Begin loading a cut now (def.ts, as soon as the island is chosen: its files and workers run while the engine
+ *  starts the renderer); loadTerrain takes it up. */
+export function prefetchCut(binUrl: string, doc: CutDoc): void {
+  if (!begun.has(binUrl)) begun.set(binUrl, begin(binUrl, doc));
+}
+
 export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promise<Terrain> {
-  // the raster and its bake (bake.ts: the shaped heights, the lake's snow and the form, made once offline by the same
-  // code) come together, while workers make the ground's drawn fields; without a bake that is this cut's own, the
-  // same is computed here
-  const fields = startFields(doc);
-  const [buf, file] = await Promise.all([fetch(binUrl).then((r) => r.arrayBuffer()), fetchBake(binUrl)]);
+  // the raster and its bake come together, while workers make the ground's drawn fields; without a bake that is this
+  // cut's own, the same is computed here
+  const started = begun.get(binUrl) ?? begin(binUrl, doc);
+  begun.delete(binUrl);
+  const fields = started.fields;
+  const [buf, file] = await Promise.all([started.buf, started.file]);
   const n = doc.n;
   const size = doc.size_m;
   const baked = openBake(file, buf, doc);

@@ -18,7 +18,7 @@ import fellsDoc from './data/fells.json';
 import shoreDoc from './data/shore.json';
 import shore60Doc from './data/shore60.json';
 import { createEnv, type Env } from './env';
-import { createGround, loadSnowDetail, type Ground, type SnowDetail } from './ground';
+import { createGround, loadSnowDetail, prefetchSnowDetail, type Ground, type SnowDetail } from './ground';
 import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
 import { COVER_HEX, createCover, type Cover } from './descent';
@@ -28,7 +28,7 @@ import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
 import { createFarFell } from './far-fell';
 import { PHOTO } from './tree-trace';
-import { leanFaces, loadTerrain, type CutDoc, type CutName, type Terrain } from './terrain';
+import { leanFaces, loadTerrain, prefetchCut, type CutDoc, type CutName, type Terrain } from './terrain';
 
 export interface AbiskoOptions {
   /** the extent: the true-scale shore (66 m; 'shore60' the 60 m one of rounds one and two), or the shore with the
@@ -148,6 +148,14 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   // 60 m one at 116, within 0.3 per cent)
   const grow = doc.size_m / 60;
   const ends = extremes();
+  // what the mount will wait on begins now, while the engine starts the renderer (ISLANDS 12: the island within 2 s):
+  // the cut's raster and bake and the workers making its fields (terrain.ts), the snow scan's decode, and the team's
+  // 7.7 MB of glTF (build holds the reveal for it)
+  if (typeof window !== 'undefined') {
+    prefetchCut(binOf(doc), doc);
+    prefetchSnowDetail();
+    if (o.dogs !== false) prefetchTeam();
+  }
 
   let g = typeof o.g === 'string' ? ends[o.g] : (o.g ?? gOf(0, '22:40'));
   let hold = !!o.hold;
@@ -298,8 +306,6 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     },
 
     async ground(ctx) {
-      // the team's 7.7 MB of glTF on its way while the ground is laid out (build holds the reveal for it)
-      if (o.dogs !== false) prefetchTeam();
       const detailIn = loadSnowDetail();
       const terrain = await loadTerrain(binOf(doc), doc, BASE_DEPTH);
       const env = createEnv(ctx.governor.tier);

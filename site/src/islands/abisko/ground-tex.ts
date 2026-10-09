@@ -33,7 +33,8 @@ export function useBaked(fields: Iterable<[string, unknown]>): void {
 }
 /** a producer's arguments as the bake's key */
 export const fieldKey = (name: string, args: unknown[]): string => `${name}(${args.map((a) => JSON.stringify(a)).join(',')})`;
-const bakedOr = <T>(key: string, make: () => T): T => (baked.get(key) as T | undefined) ?? make();
+/** the field handed in for these arguments, else made (tree-grow.ts's growHero takes the same way) */
+export const bakedOr = <T>(key: string, make: () => T): T => (baked.get(key) as T | undefined) ?? make();
 
 export function rng(seed: number): () => number {
   let a = seed >>> 0;

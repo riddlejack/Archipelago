@@ -88,6 +88,8 @@ export function fieldCalls(doc: CutDoc): [string, unknown[]][][] {
     [['snowTile', ['a', 768, 7]]],
     [['windField', ['a', size, doc.wind_local_deg, Math.round((768 * size) / 60), 31, frameOf(doc).origin]], ['tillGrain', [512, 97]]],
     [['crackNet', [size, Math.round((1024 * size) / 60), 311]], ['jagTile', [256, 613]]],
+    // (and the pine, pine.ts: grown whole, thin 1, at every tier under 3; a lower tier grows its own)
+    [['growHero', [1]]],
   ];
 }
 
@@ -108,6 +110,7 @@ export function startFields(doc: CutDoc): Promise<[string, unknown][]> {
         return;
       }
       w.onmessage = (e: MessageEvent<[string, unknown[], unknown][]>) => {
+        performance.mark(`abisko:fields:${calls[0][0]}`);
         w.terminate();
         done(e.data.map(([name, args, v]) => [fieldKey(name, args), v]));
       };
