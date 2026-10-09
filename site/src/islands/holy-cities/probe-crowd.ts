@@ -144,6 +144,9 @@ const MID = 50;
 const LOW = 110;
 /** Beyond this the people are the distant level (people.ts distantFigure), a few pixels tall. */
 const DISTANT = 260;
+/** The spread of a cell's hand-over distances: each cell's distances are scaled by its own factor in 1 +- HANDOVER
+ *  (?handover=0: every cell at the distances above, as before). */
+const HANDOVER = 0.25;
 /** The culling sphere of an instance on a dynamic level: its centre CULL_Y metres above the instance's origin, its
  *  radius CULL_R (a frond held up reaches about 3.3 m, a figure's raised arm 2.3 m). */
 const CULL_Y = 1.2, CULL_R = 2.5;
@@ -1076,7 +1079,10 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const HELD = { foot: 4, kin: 4, wave: 4, lift: 4, shiftv: 4, tilt: 4 };
   // far: one shape a pose for everyone in it; low, mid and near: each figure its own (capacity: a share of its people)
   const farKinds = Object.fromEntries(POSES.filter((p) => lib.far[p]).map((p) => [p, kind(`far-${p}`, [{ geometry: lib.far[p], states: [1], capacity: -1, material: figFar }], FIG)])) as Record<Pose, Kind>;
-  const distantKinds = [false, true].map((seated) => kind(`distant-${seated ? 'seated' : 'standing'}`, [{ geometry: distantFigure(seated), states: [0], capacity: 0, material: figDistant }], FIG));
+  // distant: the far level's own shapes (standing at rest, seated), so where the levels hand over at DISTANT a person
+  // keeps their silhouette and colours (the white tops, the hats on the head) and only stops moving (hc-wave, round
+  // four: the 24-triangle distantFigure was a thin grey stick from above, and its edge read as a front on a zoom)
+  const distantKinds = [false, true].map((seated) => kind(`distant-${seated ? 'seated' : 'standing'}`, [{ geometry: (seated ? lib.far.seated : lib.far.rest) ?? distantFigure(seated), states: [0], capacity: 0, material: figDistant }], FIG));
   const figKinds = lib.figures.map((f) => kind(f.name, [
     { geometry: f.low, states: [2], capacity: -1, material: figDynamic },
     { geometry: f.mid, states: [3], capacity: -0.6, material: figDynamic },
@@ -1452,6 +1458,11 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const level = new Int8Array(nCells).fill(-1);
   const gathered = new Int8Array(nCells).fill(-1);
   const levelOf = (d: number): number => (lodOverride === 'far' ? 0 : lodOverride === 'near' ? 4 : d < NEAR ? 4 : d < MID ? 3 : d < LOW ? 2 : d < DISTANT ? 1 : 0);
+  // each cell hands over at its own distances (HANDOVER: every level's distance times 1 +- the spread, the same factor
+  // for all of a cell's levels), so a zoom changes the crowd's cells in a scatter across a band, not along one line
+  // (hc-wave: the levels changed on a cell's edge at one distance for everyone, a front that crossed the square)
+  const spreadRand = rng(4093);
+  const handover = Float32Array.from({ length: nCells }, () => 1 + (q.get('handover') === '0' ? 0 : HANDOVER) * (2 * spreadRand() - 1));
   const assign = () => {
     const cam = ctx.camera;
     cam.updateMatrixWorld();
@@ -1475,7 +1486,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
       const b = cellBox[c];
       const dx = Math.max(b.x0 - p.x, 0, p.x - b.x1), dy = Math.max(b.y0 - p.y, 0, p.y - b.y1), dz = Math.max(b.z0 - p.z, 0, p.z - b.z1);
       dist[c] = Math.hypot(dx, dy, dz);
-      const l = levelOf(dist[c]);
+      const l = levelOf(dist[c] * handover[c]);
       if (l !== level[c]) gather = true;
       level[c] = l;
       v.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2).applyMatrix4(inv);
