@@ -202,12 +202,44 @@ function softFilter(texel: UniformNode<'vec2', Vector2>, steepest: UniformNode<'
       const t = texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(stepUv)));
       return (layered ? t.depth(int(depthLayer)) : t).compare(shadowCoord.z.add(stepZ.x.mul(x)).add(stepZ.y.mul(y))).mul(w);
     };
-    return tap(-1, -1, 1).add(tap(0, -1, 2)).add(tap(1, -1, 1))
+    const tent = () => tap(-1, -1, 1).add(tap(0, -1, 2)).add(tap(1, -1, 1))
       .add(tap(-1, 0, 2)).add(tap(0, 0, 4)).add(tap(1, 0, 2))
       .add(tap(-1, 1, 1)).add(tap(0, 1, 2)).add(tap(1, 1, 1))
       .mul(1 / 16);
+    if (!(texelM && soft?.())) return tent();
+    // Past the tent's reach (an edge over TENT_REACH texels): the sun's disc itself, VOGEL taps of equal weight on a
+    // golden-angle spiral of radius k/2 texels, each a bilinear comparison against the receiver's plane. The pattern
+    // is the same at every pixel (no grain); its taps project onto any line no more than about two texels apart up
+    // to VOGEL_REACH, so the edge has no bands. The edge keeps the fine map's position (its stair is a quarter of
+    // that map's texel, whatever the width), and takes the sun's width from the taps.
+    const lit = float(0).toVar();
+    If(k.greaterThan(TENT_REACH), () => {
+      const r = texel.mul(k.mul(0.5));
+      const rz = perTexel.mul(k.mul(0.5));
+      let sum = float(0) as unknown as ReturnType<typeof float>;
+      for (const [x, y] of VOGEL_TAPS) {
+        const t = texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(r)));
+        sum = sum.add((layered ? t.depth(int(depthLayer)) : t).compare(shadowCoord.z.add(rz.x.mul(x)).add(rz.y.mul(y))));
+      }
+      lit.assign(sum.mul(1 / VOGEL_TAPS.length));
+    }).Else(() => {
+      lit.assign(tent());
+    });
+    return lit;
   });
 }
+
+/** The tent's widest edge, texels (its taps 1.5 texels apart); past it the disc of taps (softFilter). */
+const TENT_REACH = 4.5;
+/** The disc's taps: N points of equal weight on a golden-angle (Vogel) spiral in the unit disc. */
+const VOGEL_N = 24;
+const VOGEL_TAPS: Array<[number, number]> = Array.from({ length: VOGEL_N }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / VOGEL_N);
+  const a = i * 2.399963229728653;
+  return [r * Math.cos(a), r * Math.sin(a)];
+});
+/** The widest edge the disc draws without bands, texels: its taps about two texels apart, 2.26 sqrt(N). */
+const VOGEL_REACH = 2.26 * Math.sqrt(VOGEL_N);
 
 /** A near map's side in texels (at the governor's tiers 0 to 2; none below). */
 const NEAR_SIZE = 2048;
@@ -299,7 +331,7 @@ interface SearchSpec {
   steepest: UniformNode<'float', number>;
 }
 /** Penumbra widths (in a map's texels) over which a near map hands the edge to the next coarser one. */
-const HANDOVER: [number, number] = [3.6, 4.6];
+const HANDOVER: [number, number] = [VOGEL_REACH * 0.8, VOGEL_REACH];
 
 /**
  * The sun's shadow as the receiver takes it: the finest near map whose box holds it, the slab's map outside them
@@ -366,13 +398,11 @@ class NearOrSlabShadow extends ShadowBaseNode {
       // than its taps can spread (HANDOVER, in its texels)
       // ... but only where that coarser map's stair (about a third of its texel, along the edge) stays under a device
       // pixel or so: close to the ground a near map keeps the edge, as wide as its taps can spread it
-      const pixel = dFdx(shadowPositionWorld as never).length().max(dFdy(shadowPositionWorld as never).length());
       const share = this.near.map((n, i) => {
         const uv = lightShadowMatrix(n.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
         const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
         const wide = smoothstep(HANDOVER[0], HANDOVER[1], penumbra.div(n.texelM));
-        const coarseOk = smoothstep(2, 3, n.nextTexelM.div(pixel.max(1e-6))).oneMinus();
-        const fits = wide.mul(coarseOk).oneMinus();
+        const fits = wide.oneMinus();
         return smoothstep(0, NEAR_FADE, edge).mul(n.on).mul(fits).toVar(`nearShare${i}`);
       });
       const lit = float(1).toVar('sunShadow');
