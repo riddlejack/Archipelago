@@ -34,7 +34,9 @@
 //             in the direction of the last throw, slower as the camera comes close
 //   flight    a scripted path from wherever the camera is to a vantage (the descent, engine.ts): beginFlight,
 //             fly(progress), endFlight. While `locked` no pointer, no wheel and no key reaches the camera or the
-//             picks.
+//             picks. A vantage with a `frame` (the arrival's cut) lands off-axis: its last frame is a window of
+//             tangents about the principal ray, a photograph's crop at this window's aspect, eased from the orbit's
+//             own window along the flight and drawn through three's view offset (lens)
 //
 // The hand's pose and the limits. The elevation and the distance the hand set are kept as the hand set them; what
 // the camera heads for is that pose within the limits where the centre is (`limits`, `close`) and clear of the
