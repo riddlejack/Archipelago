@@ -512,18 +512,25 @@ function sheetMilk(g: Gathered, S: N, p: N, v: N, vLen: N, f: N, z: N, D: N, t: 
   const af = aS.div(abs(den));
   const cov = clamp(min(f.add(af), D).sub(max(f.sub(af), 0)).div(af.mul(2)), 0, 1);
   const w = mix(S.wa, S.wb, t);
-  const h = p.add(v.mul(z));
+  const h = p.add(v.mul(z)).toVar();
   const relD = z.div(max(D, 0.02));
   // The sheet's milk, as in his photographs: white-cyan, broad, brightest just under the trace and thinning
   // away down it, in clouds and feathers; fibrous, with hackles running down it (fine along the crack, long
   // down the dip) and arrest lines along it (where the fracture paused); each finer texture goes before it
-  // is finer than the pixel.
+  // is finer than the pixel, and is not worked out where it has gone (h is a variable for that: TSL hazard).
   const fineK = float(1).sub(smoothstep(0.003, 0.015, af)).toVar();
-  const midK = float(1).sub(smoothstep(0.012, 0.05, af));
-  const hackle = mx_noise_float(vec3(h.x.mul(30), z.mul(3.2), h.y.mul(30))).mul(fineK.mul(fineK)).mul(0.8);
-  const arrest = mx_noise_float(vec3(h.x.mul(2.2), z.mul(30), h.y.mul(2.2))).mul(fineK).mul(0.4);
+  const midK = float(1).sub(smoothstep(0.012, 0.05, af)).toVar();
+  const hackle = float(0).toVar();
+  const arrest = float(0).toVar();
+  const puff = float(0).toVar();
+  If(fineK.greaterThan(0), () => {
+    hackle.assign(mx_noise_float(vec3(h.x.mul(30), z.mul(3.2), h.y.mul(30))).mul(fineK.mul(fineK)).mul(0.8));
+    arrest.assign(mx_noise_float(vec3(h.x.mul(2.2), z.mul(30), h.y.mul(2.2))).mul(fineK).mul(0.4));
+  });
+  If(midK.greaterThan(0), () => {
+    puff.assign(mx_noise_float(vec3(h.x.mul(5.5), z.mul(7), h.y.mul(5.5)).add(vec3(3.1, 0.4, 8.2))).mul(midK));
+  });
   const patch = mx_noise_float(vec3(h.x.mul(1.3), z.mul(2.5), h.y.mul(1.3)).add(vec3(0.37, 5.1, 0.73)));
-  const puff = mx_noise_float(vec3(h.x.mul(5.5), z.mul(7), h.y.mul(5.5)).add(vec3(3.1, 0.4, 8.2))).mul(midK);
   // (in clouds, big and small, with clear gaps between them; fibrous through them)
   const cloud = smoothstep(-0.55, 0.45, patch).mul(smoothstep(-0.45, 0.35, puff).mul(0.75).add(0.25));
   const tex = clamp(hackle.add(arrest).add(1), 0.15, 2.2).mul(cloud.mul(0.9).add(0.1));
@@ -722,7 +729,11 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   // (and over a few hands round it, a cloud of fine fractures: milky in patches)
   const broken = smoothstep(0.3, 0.7, texture(F.jag, xz.div(0.7).add(0.41), log2(max(aMax.mul((2 * F.jag.image.width) / 0.7), 1))).w);
   const milk = mix(farLift, g.milk.mul(1.25).add(crushNear.mul(0.35)).add(pow(crushNear, 0.35).mul(broken.mul(0.22).add(0.06))), exact);
-  const bub = bubbles(xz, v, aMax).mul(0.5);
+  // (the bubbles are gone past a pixel of 5 mm: not worked out there)
+  const bub = float(0).toVar();
+  If(aMax.lessThan(0.005), () => {
+    bub.assign(bubbles(xz, v, aMax).mul(0.5));
+  });
   // (the slot's lift beside a click's cracks is drawn flat; its sheets are the planes now, so it is only a tint)
   const lift = max(clamp(max(milk, max(hair.mul(0.55), bub)), 0, 1).mul(near), clickW.y.mul(0.32));
   const clear = ramp(lift, SHEET);
