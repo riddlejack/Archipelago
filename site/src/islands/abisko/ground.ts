@@ -8,7 +8,7 @@
 // its own geometry: neither reads anything but the world position, the normal and the terrain's rasters.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, atan, cameraPosition, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, length, log2, luminance, max, min, mix,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, length, log2, luminance, max, min, mix,
   mx_noise_float, mx_noise_vec3, normalWorldGeometry, normalize, positionWorld, select, sin, smoothstep, sqrt, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
 import { loadTexture, prefetchTextures } from '../textures';
@@ -16,12 +16,14 @@ import type { Env } from './env';
 import { FaceLight, GRAZE_FILTER, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
 import { formFor } from './bake';
 import { snowTile, tillGrain, windField, type Relief } from './ground-tex';
+import { hexPatch, hexTile, neutral, vpMix } from './stochastic';
 import detailDoc from './data/snow-detail.json';
-import { clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3 } from './ice';
+import { clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3, type IceFields } from './ice';
 
 export { iceCracks } from './ice';
-import { farCamera, farGround, frameOf, type Terrain } from './terrain';
+import { farCamera, farGround, frameOf, type Outer, type Terrain } from './terrain';
 import { LAMP, LAMP_AIM } from './tree-trace';
+import { createOuter } from './outer';
 
 export interface Ground {
   object: THREE.Object3D;
@@ -230,6 +232,151 @@ function rasters(terrain: Terrain, xz: N) {
   };
 }
 
+/** A grown cut's rasters round the inset (terrain.ts Outer) at a slab point: the band where a rect has it, else the
+ *  lake's; the fields rasters() gives, and the height of the top and the lake's snow. */
+function outerRasters(o: Outer, xz: N) {
+  const size = o.doc.size_m;
+  const uvI: N = clamp(xz.div(size).add(0.5), 0, 1).toVar();
+  const nL = o.doc.lake.n;
+  const L = texture(o.lake, uvI.mul((nL - 1) / nL).add(0.5 / nL)).toVar();
+  const B = bandAt(o, xz);
+  const Bt = texture(o.band, B.uv).toVar();
+  const inB = B.inside;
+  const shore = mix(L.x, Bt.y, inB).toVar();
+  // (on the lake the band's height is its snow, at the band's quarter metre; the lake raster's snow is apart from
+  // its ground's height)
+  const onLake = step(shore, 0);
+  const snow = mix(L.z, max(Bt.x, 0), inB).mul(onLake).toVar();
+  return {
+    uvI, uvM: uvI,
+    shore,
+    scale: float(1),
+    elev: Bt.w.mul(inB),
+    depth: Bt.z.mul(inB),
+    /** the top: the ground and, on the lake, its snow */
+    top: mix(L.y.add(L.z.mul(step(L.x, 0))), Bt.x, inB),
+    snow,
+  };
+}
+/** The land's form outside the inset (terrain.ts Outer.form, bake.ts computeGrown) at a slab point: the inset's
+ *  form's layout; neutral where no region has it (the open lake). */
+function outerForm(o: Outer, xz: N): N {
+  const W = o.form.image.width as number;
+  const H = o.form.image.height as number;
+  let uv: N = vec2(0.5 / W, 0.5 / H);
+  let inside: N = float(0);
+  for (const g of o.formRegions) {
+    const x1 = g.x0 + (g.nx - 1) * o.formCell;
+    const z1 = g.z0 + (g.nz - 1) * o.formCell;
+    const u = xz.x.sub(g.x0).div(o.formCell).add(0.5).div(W);
+    const v = xz.y.sub(g.z0).div(o.formCell).add(g.row + 0.5).div(H);
+    const k = step(g.x0, xz.x).mul(step(xz.x, x1)).mul(step(g.z0, xz.y)).mul(step(xz.y, z1));
+    uv = mix(uv, vec2(u, v), k);
+    inside = max(inside, k);
+  }
+  return mix(neutral(), texture(o.form, uv), inside);
+}
+/** Where a slab point lies in the band's atlas (terrain.ts Outer), and 1 if a rect has it. */
+function bandAt(o: Outer, xz: N): { uv: N; inside: N } {
+  const W = o.band.image.width as number;
+  const H = o.band.image.height as number;
+  let uv: N = vec2(0.5 / W, 0.5 / H);
+  let inside: N = float(0);
+  for (const r of o.rects) {
+    const u = xz.x.sub(r.x0).div(r.x1 - r.x0).mul((r.nx - 1) / W).add(0.5 / W);
+    const v = xz.y.sub(r.z0).div(r.z1 - r.z0).mul((r.nz - 1) / H).add((r.row + 0.5) / H);
+    const k = step(r.x0, xz.x).mul(step(xz.x, r.x1)).mul(step(r.z0, xz.y)).mul(step(xz.y, r.z1));
+    uv = mix(uv, vec2(u, v), k);
+    inside = max(inside, k);
+  }
+  return { uv, inside };
+}
+/** A grown cut's top height at a slab point (the vertex stage of outer.ts, and the outer ground's slopes): the
+ *  inset's heights inside it (one height function for both meshes at the seam), else the band's or the lake's. */
+export function outerHeight(t: Terrain, xz: N, vertex = false): N {
+  const o = t.outer!;
+  const lvl = (tex: N): N => (vertex ? tex.level(0) : tex);
+  const nL = o.doc.lake.n;
+  const uvI = clamp(xz.div(o.doc.size_m).add(0.5), 0, 1);
+  const L = lvl(texture(o.lake, uvI.mul((nL - 1) / nL).add(0.5 / nL)));
+  const B = bandAt(o, xz);
+  const Bt = lvl(texture(o.band, B.uv));
+  // (the band's heights carry the lake's snow on the ice; the lake raster's do not)
+  const top = mix(L.y.add(L.z.mul(step(L.x, 0))), Bt.x, B.inside);
+  if (!vertex) return top;
+  // (the inset's own heights, the bake's, inside it)
+  const I = o.inset;
+  const hi = I.size / 2;
+  const loc = xz.sub(vec2(o.at[0], o.at[1]));
+  const inI = step(abs(loc.x), hi).mul(step(abs(loc.y), hi));
+  const uvL = clamp(loc.div(I.size).add(0.5), 0, 1).mul((I.n - 1) / I.n).add(0.5 / I.n);
+  return mix(top, texture(I.heightTex, uvL).level(float(0)).x, inI);
+}
+
+/** The ice's network outside the inset: none yet (builder 1b grows it over the whole slab; its fields replace these).
+ *  The same shapes as ice.ts iceFields, every cell empty and the far field far, so iceSurface draws the ice's body,
+ *  bubbles, sheets of milk and snow grains, and no crack. */
+const emptyNets = new WeakMap<Terrain, IceFields>();
+export function outerIceFields(t: Terrain): IceFields {
+  let f = emptyNets.get(t);
+  if (f) return f;
+  const real = iceFields(t.outer!.inset);
+  const tiny = (data: Float32Array | Uint8Array, w: number, h: number): THREE.DataTexture => {
+    const x = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, data instanceof Float32Array ? THREE.FloatType : THREE.UnsignedByteType);
+    x.needsUpdate = true;
+    return x;
+  };
+  const K = real.net.K;
+  const cracks = tiny(new Uint8Array([128, 128, 255, 0, 128, 128, 255, 0, 128, 128, 255, 0, 128, 128, 255, 0]), 2, 2);
+  cracks.magFilter = cracks.minFilter = THREE.LinearFilter;
+  f = {
+    ...real,
+    net: { ...real.net, count: 0, nCentres: 0, G: 1, cell: t.size, overflow: 0, field: { ...real.net.field, n: 2 } },
+    size: t.size,
+    segs: tiny(new Float32Array(16), 4, 1),
+    cells: tiny(new Float32Array(K).fill(-1), K / 4, 1),
+    cracks,
+    clickSegs: tiny(new Float32Array(16), 4, 1),
+    clickCells: tiny(new Float32Array(K).fill(-1), K / 4, 1),
+  };
+  emptyNets.set(t, f);
+  return f;
+}
+
+/** Where a top is laid. A grown cut's inset stands at `at` on the slab (its own frame is the 66 m cut's, so its
+ *  ground is that cut's exactly); `outer` is the ground round it, on the grown cut's rasters. */
+export interface Placing {
+  at?: [number, number];
+  outer?: boolean;
+  /** the grown cut an inset stands in: its slopes by its border read the ground round it, not its own edge held */
+  grown?: Terrain;
+}
+/** How far beyond the inset's border the outer ground hands its fields over (GROW-SPEC.md), metres. */
+const HANDOVER = 8;
+/** The outer ground's wind field: a patch this many metres a side from the inset's generator, read hex-stochastically
+ *  with lattice corners CELL_W metres apart; and the wind's tile's lattice, in tiles. */
+const PATCH_W = 80;
+const CELL_W = 14;
+const TILE_CELL = 0.85;
+interface OuterFields {
+  wind: THREE.DataTexture;
+  windN: number;
+}
+const outerFieldCache = new WeakMap<Terrain, OuterFields>();
+function outerFields(t: Terrain): OuterFields {
+  let f = outerFieldCache.get(t);
+  if (!f) {
+    const n = Math.round((768 * PATCH_W) / 60);
+    // (a place of the generator's well away from the inset's own field)
+    const w = windField('a', PATCH_W, t.doc.wind_local_deg, n, 31, [-1400, 900]);
+    const wind = reliefTexture(w, false);
+    wind.anisotropy = 2;
+    f = { wind, windN: n };
+    outerFieldCache.set(t, f);
+  }
+  return f;
+}
+
 /**
  * The top: snow on the land, the lake's ice with the snow the wind leaves on it, and (the fells cut) the far
  * fells. The land and the lake are two materials split hard at the shoreline (the raster's shore distance), and
@@ -241,10 +388,14 @@ function rasters(terrain: Terrain, xz: N) {
  * The lake's snow is wind-packed: drift tails off the bank, fields far out, scoured black ice between; its edges
  * are cut by the wind's field, it is crusted (the same scan, coarser and stronger) and grey where it is thin.
  */
-export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail): THREE.Material {
-  const S = shared(terrain);
-  const F = fieldsFor(terrain);
+export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail, place: Placing = {}): THREE.Material {
+  const O = place.outer && terrain.outer ? terrain.outer : null;
+  // (the outer ground's tiles and the handover take the inset's fields)
+  const S = shared(O ? O.inset : terrain);
+  const F = fieldsFor(O ? O.inset : terrain);
+  const OF = O ? outerFields(terrain) : null;
   const size = terrain.size;
+  const at = place.at && (place.at[0] !== 0 || place.at[1] !== 0) ? place.at : null;
   // the wind's tile at two sizes (metres a repeat): the ice's mottle and the lake snow's crust
   const T1 = 4.7;
   const T2 = 0.67;
@@ -259,11 +410,26 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
   const lampAxis = aim.map((c) => c / Math.hypot(aim[0], aim[1], aim[2]));
 
   const surface = (): TopSurface => {
-    const xz = positionWorld.xz.toVar();
+    // (an inset on a grown slab works in its own frame: its ground is the 66 m cut's exactly)
+    const pw = at ? positionWorld.sub(vec3(at[0], 0, at[1])) : positionWorld;
+    const xz = pw.xz.toVar();
+    // (the outer ground: how far outside the inset, and the share of the inset's fields there, GROW-SPEC.md)
+    const fromInset: N = O ? length(max(abs(xz.sub(vec2(O.at[0], O.at[1]))).sub(O.inset.size / 2), 0)).toVar() : null;
+    const keep: N = O ? float(1).sub(smoothstep(0, HANDOVER, fromInset)).toVar() : null;
+    if (O) {
+      // (inside the inset its own top is drawn)
+      // (by more than a centimetre: the outer ground's vertices inside it are moved onto its border, outer.ts, and a
+      // pixel on the border is shaded at its centre, which may lie just inside while its samples lie out; dropped,
+      // those samples would show the dark under the two grounds as a hairline)
+      const lo = abs(xz.sub(vec2(O.at[0], O.at[1])));
+      If(max(lo.x, lo.y).lessThan(O.inset.size / 2 - 0.01), () => {
+        Discard();
+      });
+    }
     // (what is laid by place, the wind's tile, the lenses and the scan's grain, is laid in the 60 m cut's frame, so a
     // larger cut has the same snow where the two overlap: terrain.ts CutDoc.origin)
     const xzF = xz.sub(vec2(...frameOf(terrain.doc).origin)).toVar();
-    const R = rasters(terrain, xz);
+    const R: N = O ? outerRasters(O, xz) : rasters(terrain, xz);
     const toPine = xz.sub(vec2(terrain.doc.vantage.x, terrain.doc.vantage.z));
     const atScale = smoothstep(0.2, 0.8, R.scale);
     const near = (nearM === null ? atScale : max(atScale, float(1).sub(smoothstep(nearM, nearM + 6.5, length(toPine))))).toVar();
@@ -279,26 +445,35 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const ng = normalWorldGeometry;
     // the ground's forms and the land's wind-carved snow (snow-sastrugi.ts): the carving's slope high-pass (the
     // heights carry the rest), the sky the snow sees; mipmapped, so far off it averages to the heights' own slope
-    const form = texture(S.form, clamp(xz.div(size).add(0.5), 0, 1)).toVar();
+    // (outside a grown cut's inset the land's own form, carved by the same rules by place: bake.ts computeGrown)
+    const form = (O ? outerForm(O, xz) : texture(S.form, clamp(xz.div(size).add(0.5), 0, 1))).toVar();
     // (told at a little over half: with the snow its own pale colour the carving no longer has to break up a green
     // field, and at full strength its lee faces read as dark dashes all over the land, where the cover's snow is smooth)
     const carvedSlope = form.xy.mul(2).sub(1).mul(S.carvedSpan * CARVE).mul(land).toVar();
     // footprint of a pixel on the ground, metres
     const dX = dFdx(xz);
     const dY = dFdy(xz);
-    const pixMin = min(length(dX), length(dY)).toVar();
+    // (the outer ground's flanges, outer.ts, stand upright under its tiles' edges: there a pixel's footprint is the
+    // one along the edge, or they take a close look's crisp lenses and glints and draw a dotted line)
+    const pixMin = (O ? select(attribute('position', 'vec3').z.greaterThan(0.001), max(length(dX), length(dY)), min(length(dX), length(dY))) : min(length(dX), length(dY))).toVar();
 
     // the wind's frame and its tile (the ice's and the lake snow's, never the land's)
     const w = vec2(env.uWind);
     const along = dot(xzF, w);
     const across = dot(xzF, vec2(w.y.negate(), w.x));
-    const t1 = texture(F.tile, vec2(along, across).div(T1)).toVar();
-    const t2 = texture(F.tile, vec2(along, across).div(T2).add(vec2(0.37, 0.11))).toVar();
+    const uvT1 = vec2(along, across).div(T1);
+    const uvT2 = vec2(along, across).div(T2).add(vec2(0.37, 0.11));
+    // (outside a grown cut's inset hex-stochastic, handed over from the straight tile at the border)
+    const t1 = (O ? vpMix(texture(F.tile, uvT1), hexTile(F.tile, uvT1, TILE_CELL, 3), keep) : texture(F.tile, uvT1)).toVar();
+    const t2 = (O ? vpMix(texture(F.tile, uvT2), hexTile(F.tile, uvT2, TILE_CELL, 5), keep) : texture(F.tile, uvT2)).toVar();
     const toWorld = (g: N) => vec2(g.x.mul(w.x).sub(g.y.mul(w.y)), g.x.mul(w.y).add(g.y.mul(w.x)));
     const g1 = toWorld(t1.yz.sub(0.5).mul((2 * F.tileGrad) / T1)).toVar();
     const g2 = toWorld(t2.yz.sub(0.5).mul((2 * F.tileGrad) / T2)).toVar();
     const nu = F.windN;
-    const fld = texture(F.wind, R.uvI.mul((nu - 1) / nu).add(0.5 / nu)).toVar();
+    const fldIn = (uvI: N) => texture(F.wind, uvI.mul((nu - 1) / nu).add(0.5 / nu));
+    const fld = (O && OF
+      ? vpMix(fldIn(clamp(xz.sub(vec2(O.at[0], O.at[1])).div(O.inset.size).add(0.5), 0, 1)), hexPatch(OF.wind, OF.windN, xzF, PATCH_W, CELL_W, 7), keep)
+      : fldIn(R.uvI)).toVar();
 
     // ---- the snow's grain: the scan (snow_02) at its own 2 m (on the lake's crust coarser), and on the land again,
     // turned, at OCT2_M: snow is much the same at a hand's width and an arm's, and the coarse octave is what the
@@ -313,12 +488,13 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const u2y = dFdy(uv2).toVar();
     // ---- the snow lying on the lake, worked out first: the snow's grain is read only where there is snow, and the
     // ice only where the snow does not wholly cover it ----
-    const lk = texture(terrain.lakeTex, R.uvM).toVar();
+    // (outside a grown cut's inset: the lake raster's depth; its fields are the shader's)
+    const lk = (O ? vec4((R as N).snow, 0, smoothstep(0.012, 0.03, (R as N).snow), 0) : texture(terrain.lakeTex, R.uvM)).toVar();
     // its edges are cut by the wind (the wind's field and tile, long down the wind)
     const fray = fld.x.sub(0.5).mul(0.016).add(t1.x.sub(0.5).mul(0.008)).add(t2.x.sub(0.5).mul(0.003)).mul(near);
     const dl = lk.x.add(fray).toVar();
     // the slot: a click's crack and the black ice it opens (nothing on land)
-    const click = clickAt(R.uvI).mul(land.oneMinus()).toVar();
+    const click = (O ? vec3(0) : clickAt(R.uvI).mul(land.oneMinus())).toVar();
     // (its edges feathered: snow a few millimetres thick lets the black ice show through)
     const lakeCover = smoothstep(0.002, 0.016, dl).mul(click.z.oneMinus()).toVar();
     // (the ice shows where the lake's snow is under 16 mm or a click has opened it; its gate reaches four pixels
@@ -347,7 +523,16 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     // and lit it draws a hairline down every crest)
     const lean = mix(float(1), float(1.15), near);
     const hd = 0.3 / size;
-    const hAt = (du: number, dv: number) => texture(terrain.heightTex, R.uvM.add(vec2(du, dv))).x;
+    const Gr = !O && at && place.grown?.outer ? place.grown : null;
+    const hAt = (du: number, dv: number): N => {
+      if (O) return outerHeight(terrain, xz.add(vec2(du, dv).mul(size)));
+      const own = texture(terrain.heightTex, R.uvM.add(vec2(du, dv))).x;
+      if (!Gr) return own;
+      // (an inset's last 0.3 m: past its edge the ground round it)
+      const q = xz.add(vec2(du, dv).mul(size));
+      const out = step(size / 2, max(abs(q.x), abs(q.y)));
+      return mix(own, outerHeight(Gr, q.add(vec2(at![0], at![1]))), out);
+    };
     const sx = hAt(-hd, 0).sub(hAt(hd, 0)).div(0.6).mul(lean);
     const sz = hAt(0, -hd).sub(hAt(0, hd)).div(0.6).mul(lean);
     const nLand = normalize(vec3(sx.sub(slope.x.mul(LAND_GRAIN)).sub(carvedSlope.x), 1, sz.sub(slope.y.mul(LAND_GRAIN)).sub(carvedSlope.y)));
@@ -359,7 +544,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     // His lamp (the pine's: tree-trace.ts LAMP, where he stood, aimed at the fork). The beam is on the trunk; the
     // snow takes its spill, wide and soft, falling with the square of the distance and gone by twenty metres. It is
     // what makes the cover's foreground the blue-white it is (ground-light.ts LAMP_HUE).
-    const toLamp = v3(lampAt).sub(positionWorld).toVar();
+    const toLamp = v3(lampAt).sub(pw).toVar();
     const dLamp = length(toLamp).toVar();
     const lDir = toLamp.div(dLamp).toVar();
     // His boot holes (all in the cover): a trail from where he stood to the pine's foot and back, a pace apart, left
@@ -560,8 +745,11 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const lf = lod.sub(l0);
     const sA = exp2(l0).mul(cell);
     const gone = float(1).sub(smoothstep(0.004, 0.016, pixMin)).mul(near).mul(cover);
+    // (laid in the inset's frame on a grown cut's outer ground, as the inset's own are: the same facets either side of
+    // its border, and numbers small enough that a pixel's place in its cell is not rounded to a row of them)
+    const xzG = O ? xz.sub(vec2(O.at[0], O.at[1])) : xz;
     const facet = (sz: N, salt: number) => {
-      const cuv = xz.div(sz);
+      const cuv = xzG.div(sz);
       const id = floor(cuv);
       const r = cellRand(id, float(salt)).toVar();
       const tilt = r.xy.sub(0.5).mul(2.2);
@@ -575,7 +763,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const fb = facet(sA.mul(2), 2);
 
     // ---- the ice (ice.ts), on the lake only ----
-    const ice = iceSurface(terrain, iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX, dY, gate: lakeGate.and(iceShows) });
+    const ice = iceSurface(terrain, O ? outerIceFields(terrain) : iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX, dY, gate: lakeGate.and(iceShows) });
 
     let albedo: N = mix(albedoLake, albedoLand, land);
     let dark: N = float(0);
@@ -650,7 +838,8 @@ const SEC = {
 
 /** The cut faces: a drawn section of what the slab is cut through. Everything from the place and the rasters. */
 export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
-  const S = shared(terrain);
+  const O = terrain.outer ?? null;
+  const S = shared(O ? O.inset : terrain);
   const size = terrain.size;
   const half = size / 2;
   const foot = terrain.depth;
@@ -671,8 +860,8 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     const nf = normalWorldGeometry;
     const xz = p.xz.toVar();
     const y = p.y.toVar();
-    const R = rasters(terrain, xz);
-    const top = texture(terrain.heightTex, R.uvM).x.toVar();
+    const R: N = O ? outerRasters(O, xz) : rasters(terrain, xz);
+    const top = (O ? (R as N).top : texture(terrain.heightTex, R.uvM).x).toVar();
     const landK = smoothstep(-0.25, 0.25, R.shore).toVar();
     const farK = float(1).sub(smoothstep(0.1, 0.5, R.scale)).toVar();
     // metres along the faces, continuous round the four corners (back, right, front, left)
@@ -711,7 +900,7 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     snow = snow.mul(float(1).sub(crusts.mul(0.2))).mul(float(1).sub(hoar.mul(w3.mul(0.25).add(0.3))));
     // --- the lake's ice and the water under it (ice.ts) ---
     const secPx = max(max(fwidth(q), fwidth(y)), 1e-5).toVar();
-    const sec = iceSection(iceFields(terrain), { p: vec3(p.x, y, p.z), nf, view: normalize(cameraPosition.sub(p)), q, w3, aa, px: secPx, gate: y.lessThan(aa).and(under.lessThan(aa)) });
+    const sec = iceSection(O ? outerIceFields(terrain) : iceFields(terrain), { p: vec3(p.x, y, p.z), nf, view: normalize(cameraPosition.sub(p)), q, w3, aa, px: secPx, gate: y.lessThan(aa).and(under.lessThan(aa)) });
     // --- the ground: peat and frozen soil over glacial till; bedrock under the far fells ---
     // The till is what the ice left: clay, silt, sand and stones of every size, unsorted. Its matrix and its
     // pockets are fields of the place in three dimensions, so the four corners join; its stones go by the metres
@@ -957,9 +1146,62 @@ function plinthMaterial(env: Env, halfW: number, yTop: number): THREE.Material {
   return mat;
 }
 
+/** A strip hung LIP metres down from a terrain's four edges (its own edge vertices), its normals up, so it shades as
+ *  the ground at the edge does. */
+const LIP = 0.3;
+function insetLip(t: Terrain): THREE.BufferGeometry {
+  const n = t.n;
+  const half = t.size / 2;
+  const cell = t.size / (n - 1);
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const edge = (cellAt: (j: number) => [number, number]) => {
+    const b = pos.length / 3;
+    for (let j = 0; j < n; j++) {
+      const [c, r] = cellAt(j);
+      const x = -half + c * cell;
+      const z = -half + r * cell;
+      const y = t.heights[r * n + c];
+      pos.push(x, y, z, x, y - LIP, z);
+    }
+    // (both faces: the material is the top's, drawn from above)
+    for (let j = 0; j < n - 1; j++) {
+      const a = b + j * 2;
+      idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3, a, a + 2, a + 1, a + 2, a + 3, a + 1);
+    }
+  };
+  edge((j) => [j, 0]);
+  edge((j) => [j, n - 1]);
+  edge((j) => [0, j]);
+  edge((j) => [n - 1, j]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const nor = new Float32Array(pos.length);
+  for (let k = 1; k < nor.length; k += 3) nor[k] = 1;
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+
 export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail): Ground {
   const object = new THREE.Group();
-  const top = new THREE.Mesh(terrain.ground, groundMaterial(terrain, env, look, detail));
+  // a grown cut: the inset's top where it stands on the slab, and the outer ground round it (outer.ts)
+  const O = terrain.outer ?? null;
+  const at: [number, number] = O ? O.at : [0, 0];
+  const base = O ? O.inset : terrain;
+  const top = new THREE.Mesh(terrain.ground, groundMaterial(base, env, look, detail, { at, grown: O ? terrain : undefined }));
+  top.position.set(at[0], 0, at[1]);
+  const outer = O ? createOuter(terrain, groundMaterial(terrain, env, look, detail, { outer: true })) : null;
+  if (outer) object.add(outer.mesh);
+  // (and a lip hung from the inset's edge, its own vertices and material: where the outer ground's coarser tiles pass
+  // a hair under the inset's edge, the lip is seen there and not the dark under the two)
+  const lip = O ? new THREE.Mesh(insetLip(base), top.material) : null;
+  if (lip) {
+    lip.position.copy(top.position);
+    lip.userData.abiskoTop = true;
+    lip.receiveShadow = false;
+    object.add(lip);
+  }
   top.receiveShadow = true;
   top.castShadow = false;
   // The far camera's ground (terrain.ts farGround, farCamera): the same vertices, every second one inside, drawn
@@ -969,7 +1211,7 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
   if (far) {
     far.drawRange = terrain.ground.drawRange;
     top.onBeforeRender = (r, _scene, camera) => {
-      const want = farCamera(terrain, r as unknown as THREE.WebGPURenderer, camera, top.geometry === far) ? far : terrain.ground;
+      const want = farCamera(base, r as unknown as THREE.WebGPURenderer, camera, top.geometry === far, at) ? far : terrain.ground;
       if (top.geometry !== want) top.geometry = want;
     };
   }
@@ -984,7 +1226,20 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
     update() {},
     dispose() {
       // the fields are shared by the two materials: both go, with the plinth; the terrain's own stay
-      release(terrain);
+      release(base);
+      if (outer) {
+        outer.dispose();
+        (outer.mesh.material as THREE.Material).dispose();
+        outerFieldCache.get(terrain)?.wind.dispose();
+        outerFieldCache.delete(terrain);
+        const e = emptyNets.get(terrain);
+        if (e) for (const x of [e.segs, e.cells, e.cracks, e.clickSegs, e.clickCells]) x?.dispose();
+        emptyNets.delete(terrain);
+        O!.band.dispose();
+        O!.lake.dispose();
+        O!.form.dispose();
+      }
+      lip?.geometry.dispose();
       // (the engine frees the geometry the top holds: that is the terrain's own again, and the far grid goes here)
       top.geometry = terrain.ground;
       far?.dispose();

@@ -106,6 +106,8 @@ function bakeOf(lit: THREE.MeshLambertNodeMaterial, pass: 'a' | 'b'): THREE.Mesh
 export function bakeFar(renderer: THREE.WebGPURenderer, lib: Library, U: SageUniforms, bases: { leaf: THREE.BufferGeometry; wood: THREE.BufferGeometry; leafSizes: number[]; woodSizes: number[] }): FarAtlas {
   const t0 = performance.now();
   const shrubs = lib.plants.map((p, i) => (p.params.species.form === 'tuft' ? -1 : i)).filter((i) => i >= 0);
+  // (a tuft whose species asks for a card, TuftSpec.far: its pictures after every shrub's, so a shrub's keeps its place)
+  lib.plants.forEach((p, i) => { if (p.params.species.form === 'tuft' && p.params.species.tuft?.far) shrubs.push(i); });
   const tile = new Int16Array(lib.plants.length).fill(-1);
   const rho = new Float32Array(lib.plants.length), cy = new Float32Array(lib.plants.length);
   shrubs.forEach((pi, k) => {

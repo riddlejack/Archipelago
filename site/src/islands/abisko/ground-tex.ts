@@ -255,7 +255,6 @@ function windFieldLive(look: 'a' | 'b', size: number, windDeg: number, n: number
   return pack(n, h, e, false);
 }
 
-interface Seg { ax: number; az: number; bx: number; bz: number; wa: number; wb: number; c: number }
 
 /**
  * The lake's cracks as planes through the ice, for ice.ts to draw in depth: the segments, an index of them by
@@ -297,82 +296,147 @@ export const FREE = 1.96;
 export const packDepth = (d: number, m: number): number => Math.round(d * 1000) + Math.min(0.99, m * 0.25 + 0.5);
 export const depthOf = (v: number): number => Math.floor(v) / 1000;
 
-/** The lake ice's cracks: long thermal cracks that end on one another, shorter ones between them, a few stars,
- * and fewer hairlines than grew (the main cracks carry the picture, as in his photograph). */
-export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
-  return bakedOr(fieldKey('crackNet', [size, n, seed]), () => crackNetLive(size, n, seed));
+/** A run of the network (one grow() call): its class (0 long, 1 between them, 2 lesser, 3 a star's ray, 4
+ *  hairline), the run it left (-1 none), the family it shares its plane with (a long crack grows both ways from one
+ *  point), which way along the family's line it runs, its segments [first, end), and, if it stopped only because
+ *  it left the slab, how it stood then (net-grow.ts grows it on past the edge). */
+export interface NetRun { cls: number; parent: number; fam: number; dir: number; first: number; end: number; tip?: NetTip }
+export interface NetTip { x: number; z: number; ang: number; bend: number; len: number; maxLen: number; w: number; wander: number }
+export interface NetSeg { ax: number; az: number; bx: number; bz: number; wa: number; wb: number; c: number }
+export interface Grower {
+  segs: NetSeg[];
+  runs: NetRun[];
+  /** [x, z, the run that ended or left, the run it met] */
+  junctions: number[][];
+  /** the draws (net-grow.ts hands a continuation its own) */
+  rand: () => number;
+  /** grow one way from a point, laying segments, until it meets a crack laid before `own`, the slab's edge (or
+   *  `stop`), or its length; from a tip, on from where a run stood (no first free step, its bend kept) */
+  grow(x: number, z: number, ang: number, maxLen: number, w: number, wander: number, own: number, cls: number, parent: number, fam?: number, dir?: number, tip?: NetTip): void;
+  /** lay another grower's segments, runs and junctions as they are, moved by dx, dz (net-grow.ts: the inset's) */
+  adopt(o: Pick<Grower, 'segs' | 'runs' | 'junctions'>, dx: number, dz: number): void;
 }
-function crackNetLive(size: number, n: number, seed: number): CrackNet {
-  const rand = rng(seed);
-  const half = size / 2 + 1.5;
-  /** how many of each kind: the counts below are the 60 m cut's, and a larger slab takes more, as dense */
-  const many = (k: number): number => Math.round((k * size * size) / 3600);
-  const segs: Seg[] = [];
-  /** each grow() is a run of segs: its class (0 long, 1 between them, 2 lesser, 3 a star's ray, 4 hairline), the
-   *  run it left (-1 none), and the family it shares its plane with (a long crack grows both ways from one point) */
-  const runs: { cls: number; parent: number; fam: number; dir: number; first: number; end: number }[] = [];
-  const STEP = 0.4;
-
-  /** the run the last hit() met (-1 none), and the junctions: [x, z, the run that ended or left, the run it met] */
-  let hitRun = -1;
+/**
+ * The network's grower: crackNetLive's growth, with hit() over a grid of 1 m cells (each lists the segments whose
+ * box meets it) instead of every segment laid. The answer is the brute force's to the bit: a crossing lies in a cell
+ * both boxes meet, and among equal fractions the earliest segment wins, as the brute force's ascending scan has it.
+ * half: the slab's half-width the runs stop past; stop: where else they stop (net-grow.ts: the land).
+ */
+export function grower(rand: () => number, half: number, stop?: (x: number, z: number) => boolean): Grower {
+  const segs: NetSeg[] = [];
+  const runs: NetRun[] = [];
   const junctions: number[][] = [];
+  const STEP = 0.4;
+  const C = 1;
+  const lo = -half - 2;
+  const GN = Math.ceil((2 * half + 4) / C) + 1;
+  const cells: (number[] | undefined)[] = new Array(GN * GN);
+  const ci = (v: number): number => Math.min(GN - 1, Math.max(0, Math.floor((v - lo) / C)));
+  const add = (k: number): void => {
+    const s = segs[k];
+    const i0 = ci(Math.min(s.ax, s.bx)), i1 = ci(Math.max(s.ax, s.bx)), j0 = ci(Math.min(s.az, s.bz)), j1 = ci(Math.max(s.az, s.bz));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) (cells[j * GN + i] ??= []).push(k);
+  };
+  let hitRun = -1;
   const hit = (ax: number, az: number, bx: number, bz: number, skipFrom: number): number => {
     // the nearest crossing of a to b with a crack laid before skipFrom, as a fraction of a to b; 2 if none
     let best = 2;
+    let bestK = -1;
     hitRun = -1;
     const rx = bx - ax;
     const rz = bz - az;
-    for (let k = 0; k < skipFrom; k++) {
-      const s = segs[k];
-      const sx = s.bx - s.ax;
-      const sz = s.bz - s.az;
-      const den = rx * sz - rz * sx;
-      if (Math.abs(den) < 1e-9) continue;
-      const qx = s.ax - ax;
-      const qz = s.az - az;
-      const t = (qx * sz - qz * sx) / den;
-      const u = (qx * rz - qz * rx) / den;
-      if (t > 1e-4 && t <= 1 && u >= 0 && u <= 1 && t < best) {
-        best = t;
-        hitRun = s.c;
+    const i0 = ci(Math.min(ax, bx)), i1 = ci(Math.max(ax, bx)), j0 = ci(Math.min(az, bz)), j1 = ci(Math.max(az, bz));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const l = cells[j * GN + i];
+        if (!l) continue;
+        for (let q = 0; q < l.length; q++) {
+          const k = l[q];
+          if (k >= skipFrom) break;
+          const s = segs[k];
+          const sx = s.bx - s.ax;
+          const sz = s.bz - s.az;
+          const den = rx * sz - rz * sx;
+          if (Math.abs(den) < 1e-9) continue;
+          const qx = s.ax - ax;
+          const qz = s.az - az;
+          const t = (qx * sz - qz * sx) / den;
+          const u = (qx * rz - qz * rx) / den;
+          if (t > 1e-4 && t <= 1 && u >= 0 && u <= 1 && (t < best || (t === best && k < bestK))) {
+            best = t;
+            bestK = k;
+            hitRun = s.c;
+          }
+        }
       }
     }
     return best;
   };
-
-  /** grow one way from a point, laying segments, until it meets an older crack, the slab's edge or its length */
-  const grow = (x: number, z: number, ang: number, maxLen: number, w: number, wander: number, own: number, cls: number, parent: number, fam = -1, dir = 1): void => {
-    const c = runs.length;
-    runs.push({ cls, parent, fam: fam < 0 ? c : fam, dir, first: segs.length, end: segs.length });
-    let len = 0;
-    let first = true;
-    // every crack bends one way a little along its whole length, and wavers
-    let bend = (rand() - 0.5) * 0.03;
-    while (len < maxLen) {
-      ang += bend + (rand() - 0.5) * wander;
-      if (rand() < 0.02) bend = (rand() - 0.5) * 0.03;
-      if (rand() < 0.05) ang += (rand() - 0.5) * 0.8; // a kink
-      const nx = x + Math.cos(ang) * STEP;
-      const nz = z + Math.sin(ang) * STEP;
-      const t = first ? 2 : hit(x, z, nx, nz, own);
-      // toward a free end the crack thins to a hair
-      const fa = Math.min(1, (maxLen - len) / 1.6);
-      const fb = Math.min(1, (maxLen - len - STEP) / 1.6);
-      if (t <= 1) {
-        segs.push({ ax: x, az: z, bx: x + (nx - x) * t, bz: z + (nz - z) * t, wa: w * Math.max(0.15, fa), wb: w * Math.max(0.15, fa), c });
-        junctions.push([x + (nx - x) * t, z + (nz - z) * t, c, hitRun]);
-        break;
-      }
-      segs.push({ ax: x, az: z, bx: nx, bz: nz, wa: w * Math.max(0.12, fa), wb: w * Math.max(0.12, fb), c });
-      x = nx;
-      z = nz;
-      len += STEP;
-      first = false;
-      if (Math.abs(x) > half || Math.abs(z) > half) break;
-    }
-    runs[c].end = segs.length;
+  const push = (s: NetSeg): void => {
+    segs.push(s);
+    add(segs.length - 1);
   };
+  const g: Grower = {
+    segs, runs, junctions, rand,
+    grow(x, z, ang, maxLen, w, wander, own, cls, parent, fam = -1, dir = 1, tip?: NetTip): void {
+      const rand = g.rand;
+      const c = runs.length;
+      runs.push({ cls, parent, fam: fam < 0 ? c : fam, dir, first: segs.length, end: segs.length });
+      let len = tip ? tip.len : 0;
+      let first = !tip;
+      // every crack bends one way a little along its whole length, and wavers
+      let bend = tip ? tip.bend : (rand() - 0.5) * 0.03;
+      while (len < maxLen) {
+        ang += bend + (rand() - 0.5) * wander;
+        if (rand() < 0.02) bend = (rand() - 0.5) * 0.03;
+        if (rand() < 0.05) ang += (rand() - 0.5) * 0.8; // a kink
+        const nx = x + Math.cos(ang) * STEP;
+        const nz = z + Math.sin(ang) * STEP;
+        const t = first ? 2 : hit(x, z, nx, nz, own);
+        // toward a free end the crack thins to a hair
+        const fa = Math.min(1, (maxLen - len) / 1.6);
+        const fb = Math.min(1, (maxLen - len - STEP) / 1.6);
+        if (t <= 1) {
+          push({ ax: x, az: z, bx: x + (nx - x) * t, bz: z + (nz - z) * t, wa: w * Math.max(0.15, fa), wb: w * Math.max(0.15, fa), c });
+          junctions.push([x + (nx - x) * t, z + (nz - z) * t, c, hitRun]);
+          break;
+        }
+        push({ ax: x, az: z, bx: nx, bz: nz, wa: w * Math.max(0.12, fa), wb: w * Math.max(0.12, fb), c });
+        x = nx;
+        z = nz;
+        len += STEP;
+        first = false;
+        if (Math.abs(x) > half || Math.abs(z) > half) {
+          if (len < maxLen) runs[c].tip = { x, z, ang, bend, len, maxLen, w, wander };
+          break;
+        }
+        if (stop && stop(x, z)) break;
+      }
+      runs[c].end = segs.length;
+    },
+    adopt(o, dx, dz): void {
+      const s0 = segs.length;
+      const r0 = runs.length;
+      for (const s of o.segs) push({ ...s, ax: s.ax + dx, az: s.az + dz, bx: s.bx + dx, bz: s.bz + dz, c: s.c + r0 });
+      for (const r of o.runs) {
+        runs.push({
+          ...r, parent: r.parent < 0 ? r.parent : r.parent + r0, fam: r.fam + r0, first: r.first + s0, end: r.end + s0,
+          tip: r.tip && { ...r.tip, x: r.tip.x + dx, z: r.tip.z + dz },
+        });
+      }
+      for (const [x, z, c, m] of o.junctions) junctions.push([x + dx, z + dz, c < 0 ? c : c + r0, m < 0 ? m : m + r0]);
+    },
+  };
+  return g;
+}
 
+/** The network's layout over a slab `size` across (crackNetLive's draws, in its order): the long cracks, the cracks
+ *  between them, the lesser ones, the stars, the hairlines. */
+export function layNet(g: Grower, size: number): void {
+  const { segs, junctions, runs } = g;
+  const rand = g.rand;
+  /** how many of each kind: the counts below are the 60 m cut's, and a larger slab takes more, as dense */
+  const many = (k: number): number => Math.round((k * size * size) / 3600);
   // the long cracks, any bearing, laid first so the later ones end on them
   for (let k = 0; k < many(17); k++) {
     const x = (rand() - 0.5) * size;
@@ -381,8 +445,8 @@ function crackNetLive(size: number, n: number, seed: number): CrackNet {
     const w = 0.72 + rand() * 0.28;
     const own = segs.length;
     const fam = runs.length;
-    grow(x, z, ang, 200, w, 0.085, own, 0, -1);
-    grow(x, z, ang + Math.PI, 200, w, 0.085, own, 0, -1, fam, -1);
+    g.grow(x, z, ang, 200, w, 0.085, own, 0, -1);
+    g.grow(x, z, ang + Math.PI, 200, w, 0.085, own, 0, -1, fam, -1);
   }
   // cracks between them: each leaves an older crack at a steep angle and ends on another, or dies out
   const branch = (count: number, w0: number, w1: number, l0: number, l1: number, wander: number, cls: number) => {
@@ -395,7 +459,7 @@ function crackNetLive(size: number, n: number, seed: number): CrackNet {
       const ang = Math.atan2(s.bz - s.az, s.bx - s.ax) + side * (Math.PI / 2 + (rand() - 0.5) * 1.0);
       const own = segs.length;
       // start a hair off the parent so the first step does not cross it
-      grow(x + Math.cos(ang) * 0.02, z + Math.sin(ang) * 0.02, ang, l0 + rand() * (l1 - l0), w0 + rand() * (w1 - w0), wander, own, cls, s.c);
+      g.grow(x + Math.cos(ang) * 0.02, z + Math.sin(ang) * 0.02, ang, l0 + rand() * (l1 - l0), w0 + rand() * (w1 - w0), wander, own, cls, s.c);
       junctions.push([x, z, runs.length - 1, s.c]);
     }
   };
@@ -410,26 +474,29 @@ function crackNetLive(size: number, n: number, seed: number): CrackNet {
     const own = segs.length;
     junctions.push([x, z, -1, -1]);
     for (let r = 0; r < rays; r++) {
-      grow(x, z, a0 + ((r + (rand() - 0.5) * 0.6) / rays) * Math.PI * 2, 0.9 + rand() * 3.2, 0.55 + rand() * 0.4, 0.09, own, 3, -1);
+      g.grow(x, z, a0 + ((r + (rand() - 0.5) * 0.6) / rays) * Math.PI * 2, 0.9 + rand() * 3.2, 0.55 + rand() * 0.4, 0.09, own, 3, -1);
     }
   }
   branch(many(120), 0.06, 0.2, 0.6, 4, 0.14, 4);
+}
 
-  // ---- fewer of the lesser cracks (the layout above is the island's as it was; a crack left out takes with it
-  // every crack that grew from it). Their own numbers, so the layout's draws are untouched. ----
-  const pick = rng(seed + 101);
-  const KEEP_BY = [1, 1, 0.55, 1, 0.3];
-  const kept = runs.map(() => true);
-  for (let c = 0; c < runs.length; c++) {
+/** the lesser cracks' shares kept, by class */
+const KEEP_BY = [1, 1, 0.55, 1, 0.3];
+/** Which runs are kept (a crack left out takes with it every crack that grew from it), one draw a run in order;
+ *  appended to `kept` from its length on (net-grow.ts keeps on past the inset's). */
+export function keepRuns(runs: NetRun[], pick: () => number, kept: boolean[] = []): boolean[] {
+  for (let c = kept.length; c < runs.length; c++) {
     const r = runs[c];
     const own = pick() < KEEP_BY[r.cls];
     kept[c] = own && (r.parent < 0 || kept[r.parent]) && (r.fam === c || kept[r.fam]);
   }
-
-  // ---- each family's plane: its lean and depth ----
-  const pp = rng(seed + 202);
-  const fams = new Map<number, { k: number; d: number; w: number }>();
-  for (let c = 0; c < runs.length; c++) {
+  return kept;
+}
+export interface FamPlane { k: number; d: number; w: number }
+/** each family's plane, its lean k and depth d, and its first weight w: three draws a family, in run order, from
+ *  run `from` on */
+export function famPlanes(runs: NetRun[], segs: NetSeg[], pp: () => number, fams = new Map<number, FamPlane>(), from = 0): Map<number, FamPlane> {
+  for (let c = from; c < runs.length; c++) {
     const r = runs[c];
     if (r.fam !== c) continue;
     // (his sheets are broad from above: the main cracks lean 4 to 34 degrees off the vertical)
@@ -444,135 +511,112 @@ function crackNetLive(size: number, n: number, seed: number): CrackNet {
     const s = segs[r.first];
     fams.set(c, { k: lean, d, w: s ? s.wa : 1 });
   }
-
-  // ---- the polylines, simplified (a crack's wander is kept to 6 mm, its segments up to a metre). A long crack
-  // grew both ways from one point: its two runs are one line, the second's reversed before the first. ----
-  const TOL = 0.006;
-  const MAXL = 1.0;
-  const out: number[] = [];
-  const lines = new Map<number, number[]>();
-  for (let c = 0; c < runs.length; c++) {
+  return fams;
+}
+/** a line's points from its runs in order (a run with dir < 0 reversed; where two runs meet, the shared point once) */
+export function runPoints(runs: NetRun[], segs: NetSeg[], parts: number[]): { xs: number[]; zs: number[]; ws: number[] } {
+  const xs: number[] = [];
+  const zs: number[] = [];
+  const ws: number[] = [];
+  for (const c of parts) {
     const r = runs[c];
-    if (!kept[c] || r.end <= r.first) continue;
-    const l = lines.get(r.fam) ?? [];
-    if (r.dir < 0) l.unshift(c);
-    else l.push(c);
-    lines.set(r.fam, l);
-  }
-  for (const [famId, parts] of lines) {
-    const fam = fams.get(famId)!;
-    const xs: number[] = [];
-    const zs: number[] = [];
-    const ws: number[] = [];
-    for (const c of parts) {
-      const r = runs[c];
-      const px: number[] = [segs[r.first].ax];
-      const pz: number[] = [segs[r.first].az];
-      const pw: number[] = [segs[r.first].wa];
-      for (let k = r.first; k < r.end; k++) {
-        px.push(segs[k].bx);
-        pz.push(segs[k].bz);
-        pw.push(segs[k].wb);
-      }
-      if (r.dir < 0) {
-        px.reverse();
-        pz.reverse();
-        pw.reverse();
-      }
-      // (where the two runs meet, the shared point once)
-      const skip = xs.length > 0 ? 1 : 0;
-      xs.push(...px.slice(skip));
-      zs.push(...pz.slice(skip));
-      ws.push(...pw.slice(skip));
+    const px: number[] = [segs[r.first].ax];
+    const pz: number[] = [segs[r.first].az];
+    const pw: number[] = [segs[r.first].wa];
+    for (let k = r.first; k < r.end; k++) {
+      px.push(segs[k].bx);
+      pz.push(segs[k].bz);
+      pw.push(segs[k].wb);
     }
-    const keep = new Uint8Array(xs.length);
-    keep[0] = keep[xs.length - 1] = 1;
-    const dp = (i0: number, i1: number): void => {
-      if (i1 - i0 < 2) return;
-      const ex = xs[i1] - xs[i0];
-      const ez = zs[i1] - zs[i0];
-      const el = Math.hypot(ex, ez) || 1e-9;
-      let worst = -1;
-      let at = -1;
-      for (let i = i0 + 1; i < i1; i++) {
-        const d = Math.abs((xs[i] - xs[i0]) * ez - (zs[i] - zs[i0]) * ex) / el;
-        if (d > worst) { worst = d; at = i; }
-      }
-      if (worst > TOL || el > MAXL) {
-        keep[at] = 1;
-        dp(i0, at);
-        dp(at, i1);
-      }
-    };
-    dp(0, xs.length - 1);
-    // the depth along it: the family's, shallowing toward a free end as its weight thins, and wandering a little
-    const wob = rng(seed + 303 + famId);
-    const ph = wob() * 10;
-    let s = 0;
-    const depth: number[] = [];
-    for (let i = 0; i < xs.length; i++) {
-      if (i > 0) s += Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
-      const taper = Math.min(1, ws[i] / Math.max(fam.w, 1e-3));
-      const wander = fam.d >= ICE_M ? 1 : 0.85 + 0.15 * Math.sin(s * 1.7 + ph) * Math.sin(s * 0.63 + ph * 2.1);
-      depth.push(Math.min(ICE_M, fam.d * wander * (0.15 + 0.85 * taper)));
+    if (r.dir < 0) {
+      px.reverse();
+      pz.reverse();
+      pw.reverse();
     }
-    laySheets(xs, zs, keep, depth, ws, fam.k, out);
+    const skip = xs.length > 0 ? 1 : 0;
+    for (let i = skip; i < px.length; i++) {
+      xs.push(px[i]);
+      zs.push(pz[i]);
+      ws.push(pw[i]);
+    }
   }
-  const seg = Float32Array.from(out);
-  const count = seg.length / SEG;
+  return { xs, zs, ws };
+}
+/** a crack's wander kept to 6 mm, its segments up to a metre */
+export const NET_TOL = 0.006;
+export const NET_MAXL = 1.0;
+/** The depth along a line: the family's, shallowing toward a free end as its weight thins, and wandering a little
+ *  (wob: the family's own draws, two of them). s0: the arc length at the line's first point (net-grow.ts lays a
+ *  continuation ahead of a line's first point with its arc length running on below zero). */
+export function lineDepth(xs: number[], zs: number[], ws: number[], fam: FamPlane, wob: () => number, s0 = 0): number[] {
+  const ph = wob() * 10;
+  let s = s0;
+  const depth: number[] = [];
+  for (let i = 0; i < xs.length; i++) {
+    if (i > 0) s += Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+    const taper = Math.min(1, ws[i] / Math.max(fam.w, 1e-3));
+    const wander = fam.d >= ICE_M ? 1 : 0.85 + 0.15 * Math.sin(s * 1.7 + ph) * Math.sin(s * 0.63 + ph * 2.1);
+    depth.push(Math.min(ICE_M, fam.d * wander * (0.15 + 0.85 * taper)));
+  }
+  return depth;
+}
 
-  // ---- the index: each cell lists the planes that pass within the margin of it ----
-  const cell = 0.5;
-  const G = Math.ceil(size / cell);
-  const K = 12;
-  const margin = 0.25;
-  const lists: number[][] = Array.from({ length: G * G }, () => []);
-  for (let i = 0; i < count; i++) {
-    const o = i * SEG;
-    const ax = seg[o], az = seg[o + 1], bx = seg[o + 2], bz = seg[o + 3], k = seg[o + 4], da = depthOf(seg[o + 5]), db = depthOf(seg[o + 6]);
-    const ex = bx - ax;
-    const ez = bz - az;
-    const el = Math.hypot(ex, ez);
-    const nx = -ez / el;
-    const nz = ex / el;
-    // the plane's footprint: the trace, and its foot moved sideways by the lean times the depth
-    const px = [ax, bx, bx + nx * k * db, ax + nx * k * da];
-    const pz = [az, bz, bz + nz * k * db, az + nz * k * da];
-    const reach = margin + cell * 0.7072;
-    const i0 = Math.max(0, Math.floor((Math.min(...px) - margin + size / 2) / cell));
-    const i1 = Math.min(G - 1, Math.floor((Math.max(...px) + margin + size / 2) / cell));
-    const j0 = Math.max(0, Math.floor((Math.min(...pz) - margin + size / 2) / cell));
-    const j1 = Math.min(G - 1, Math.floor((Math.max(...pz) + margin + size / 2) / cell));
-    for (let j = j0; j <= j1; j++) {
-      for (let ii = i0; ii <= i1; ii++) {
-        const cx = -size / 2 + (ii + 0.5) * cell;
-        const cz = -size / 2 + (j + 0.5) * cell;
-        // the cell's centre within reach of the footprint (a convex quad: inside it, or near an edge)
-        let pos = 0;
-        let neg = 0;
-        let dmin = 1e9;
-        for (let e = 0; e < 4; e++) {
-          const x0 = px[e], z0 = pz[e], x1 = px[(e + 1) % 4], z1 = pz[(e + 1) % 4];
-          const qx = x1 - x0, qz = z1 - z0;
-          const ql = qx * qx + qz * qz || 1e-12;
-          let t = ((cx - x0) * qx + (cz - z0) * qz) / ql;
-          t = t < 0 ? 0 : t > 1 ? 1 : t;
-          dmin = Math.min(dmin, Math.hypot(x0 + qx * t - cx, z0 + qz * t - cz));
-          const side = qx * (cz - z0) - qz * (cx - x0);
-          if (side > 0) pos++;
-          else if (side < 0) neg++;
-        }
-        if (pos === 0 || neg === 0 || dmin <= reach) lists[j * G + ii].push(i);
+/**
+ * Every cell of the index (G x G cells of `cell` metres from -half, row-major along x) that a segment's plane, from
+ * the surface to its depth, passes within `margin` of: its footprint is the trace and its foot moved sideways by the
+ * lean times the depth, a convex quad; a cell is visited if its centre is inside it or within reach of an edge.
+ */
+export function planeCells(seg: Float32Array, i: number, half: number, cell: number, G: number, margin: number, visit: (c: number) => void): void {
+  const o = i * SEG;
+  const ax = seg[o], az = seg[o + 1], bx = seg[o + 2], bz = seg[o + 3], k = seg[o + 4], da = depthOf(seg[o + 5]), db = depthOf(seg[o + 6]);
+  const ex = bx - ax;
+  const ez = bz - az;
+  const el = Math.hypot(ex, ez);
+  const nx = -ez / el;
+  const nz = ex / el;
+  // the plane's footprint: the trace, and its foot moved sideways by the lean times the depth
+  const px = [ax, bx, bx + nx * k * db, ax + nx * k * da];
+  const pz = [az, bz, bz + nz * k * db, az + nz * k * da];
+  const reach = margin + cell * 0.7072;
+  const i0 = Math.max(0, Math.floor((Math.min(...px) - margin + half) / cell));
+  const i1 = Math.min(G - 1, Math.floor((Math.max(...px) + margin + half) / cell));
+  const j0 = Math.max(0, Math.floor((Math.min(...pz) - margin + half) / cell));
+  const j1 = Math.min(G - 1, Math.floor((Math.max(...pz) + margin + half) / cell));
+  for (let j = j0; j <= j1; j++) {
+    for (let ii = i0; ii <= i1; ii++) {
+      const cx = -half + (ii + 0.5) * cell;
+      const cz = -half + (j + 0.5) * cell;
+      // the cell's centre within reach of the footprint (a convex quad: inside it, or near an edge)
+      let pos = 0;
+      let neg = 0;
+      let dmin = 1e9;
+      for (let e = 0; e < 4; e++) {
+        const x0 = px[e], z0 = pz[e], x1 = px[(e + 1) % 4], z1 = pz[(e + 1) % 4];
+        const qx = x1 - x0, qz = z1 - z0;
+        const ql = qx * qx + qz * qz || 1e-12;
+        let t = ((cx - x0) * qx + (cz - z0) * qz) / ql;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        dmin = Math.min(dmin, Math.hypot(x0 + qx * t - cx, z0 + qz * t - cz));
+        const side = qx * (cz - z0) - qz * (cx - x0);
+        if (side > 0) pos++;
+        else if (side < 0) neg++;
       }
+      if (pos === 0 || neg === 0 || dmin <= reach) visit(j * G + ii);
     }
   }
-  // ---- the crushed centres: every star's point, and some of the places where main cracks meet (where a long
-  // crack ends on another, more often; where a crack between them leaves or ends on one, less). Their own
-  // numbers, so the layout's draws are untouched. ----
-  const cp = rng(seed + 404);
+}
+
+/**
+ * The crushed centres: every star's point, and some of the places where main cracks meet (where a long crack ends
+ * on another, more often; where a crack between them leaves or ends on one, less), 4 floats each (x, z, radius,
+ * size). Two draws a junction, in order (cp: their own numbers, so the layout's draws are untouched); none within
+ * 0.3 m of the slab's edge (|x| or |z| over edge), nor where `skip` says.
+ */
+export function centresOf(junctions: number[][], kept: boolean[], runs: NetRun[], cp: () => number, edge: number, skip?: (x: number, z: number) => boolean): number[] {
   const cen: number[] = [];
   for (const [x, z, c, o] of junctions) {
-    if (Math.abs(x) > size / 2 - 0.3 || Math.abs(z) > size / 2 - 0.3) continue;
+    if (Math.abs(x) > edge || Math.abs(z) > edge) continue;
+    if (skip && skip(x, z)) continue;
     const roll = cp();
     const big = cp();
     if (c < 0) {
@@ -588,6 +632,58 @@ function crackNetLive(size: number, n: number, seed: number): CrackNet {
     if (roll > chance) continue;
     cen.push(x, z, (a === 0 && b === 0 ? 0.045 : 0.03) + 0.04 * big * big, a === 0 && b === 0 ? 0.8 : 0.55);
   }
+  return cen;
+}
+
+/** The lake ice's cracks: long thermal cracks that end on one another, shorter ones between them, a few stars,
+ * and fewer hairlines than grew (the main cracks carry the picture, as in his photograph). */
+export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
+  return bakedOr(fieldKey('crackNet', [size, n, seed]), () => crackNetLive(size, n, seed));
+}
+function crackNetLive(size: number, n: number, seed: number): CrackNet {
+  const g = grower(rng(seed), size / 2 + 1.5);
+  layNet(g, size);
+  const { segs, runs, junctions } = g;
+
+  // ---- fewer of the lesser cracks (the layout above is the island's as it was; a crack left out takes with it
+  // every crack that grew from it). Their own numbers, so the layout's draws are untouched. ----
+  const kept = keepRuns(runs, rng(seed + 101));
+
+  // ---- each family's plane: its lean and depth ----
+  const fams = famPlanes(runs, segs, rng(seed + 202));
+
+  // ---- the polylines, simplified (a crack's wander is kept to 6 mm, its segments up to a metre). A long crack
+  // grew both ways from one point: its two runs are one line, the second's reversed before the first. ----
+  const out: number[] = [];
+  const lines = new Map<number, number[]>();
+  for (let c = 0; c < runs.length; c++) {
+    const r = runs[c];
+    if (!kept[c] || r.end <= r.first) continue;
+    const l = lines.get(r.fam) ?? [];
+    if (r.dir < 0) l.unshift(c);
+    else l.push(c);
+    lines.set(r.fam, l);
+  }
+  for (const [famId, parts] of lines) {
+    const fam = fams.get(famId)!;
+    const { xs, zs, ws } = runPoints(runs, segs, parts);
+    const keep = simplify(xs, zs, NET_TOL, NET_MAXL);
+    laySheets(xs, zs, keep, lineDepth(xs, zs, ws, fam, rng(seed + 303 + famId)), ws, fam.k, out);
+  }
+  const seg = Float32Array.from(out);
+  const count = seg.length / SEG;
+
+  // ---- the index: each cell lists the planes that pass within the margin of it ----
+  const cell = 0.5;
+  const G = Math.ceil(size / cell);
+  const K = 12;
+  const margin = 0.25;
+  const lists: number[][] = Array.from({ length: G * G }, () => []);
+  for (let i = 0; i < count; i++) planeCells(seg, i, size / 2, cell, G, margin, (c) => lists[c].push(i));
+  // ---- the crushed centres: every star's point, and some of the places where main cracks meet (where a long
+  // crack ends on another, more often; where a crack between them leaves or ends on one, less). Their own
+  // numbers, so the layout's draws are untouched. ----
+  const cen = centresOf(junctions, kept, runs, rng(seed + 404), size / 2 - 0.3);
   const centres = Float32Array.from(cen);
   const nCentres = centres.length / 4;
 

@@ -538,6 +538,7 @@ function growShrub(params: PlantParams): Plant {
   const B = new Blades();
   const groupPos: number[] = [], wait: number[] = [], every: number[] = [];
   const foot: { x: number; y: number; z: number; rad: number; a: number }[] = [];
+  const deepG: number[] = [];
   const tone = gauss(r) * 0.1; // the plant's own lightness
   // flowering stalks: on the parts of the crown that flower this year (patches a forearm across), all leaning a
   // little one way with the plant, each its own height and lean besides
@@ -548,6 +549,7 @@ function growShrub(params: PlantParams): Plant {
     const g = wait.length;
     groupPos.push(s.b[0], s.b[1], s.b[2]);
     wait.push(s.depth > 0.6 ? 2 : s.depth > 0.3 ? 1 : 0); every.push(1);
+    if (s.depth > 0.6) deepG.push(g);
     const [u, v] = basis(s.d);
     const bx = gauss(r) * 0.1 * s.len, bz = gauss(r) * 0.1 * s.len;
     const at2 = (t: number): V3 => [s.b[0] + s.d[0] * s.len * t + (u[0] * bx + v[0] * bz) * t * t, s.b[1] + s.d[1] * s.len * t + (u[1] * bx + v[1] * bz) * t * t, s.b[2] + s.d[2] * s.len * t + (u[2] * bx + v[2] * bz) * t * t];
@@ -600,6 +602,7 @@ function growShrub(params: PlantParams): Plant {
   }
   // the body's sprays: open, a few leaves spread wide about an axis that leans out with the crown, the lower leaves
   // lying nearly across it and the upper ones standing, so a layer closes the view along the crown's normal
+  const bodyG0 = wait.length;
   for (const q of body) {
     const Y = BODY[q.layer], g = wait.length;
     groupPos.push(q.p[0], q.p[1], q.p[2]); wait.push(Math.floor(ri() * 3)); every.push(3);
@@ -618,6 +621,15 @@ function growShrub(params: PlantParams): Plant {
       side = [side[0] * Math.cos(roll) + c[0] * Math.sin(roll), side[1] * Math.cos(roll) + c[1] * Math.sin(roll), side[2] * Math.cos(roll) + c[2] * Math.sin(roll)];
       B.add([q.p[0] + a[0] * stem * t, q.p[1] + a[1] * stem * t, q.p[2] + a[2] * stem * t], [ld[0] * L, ld[1] * L, ld[2] * L], L * Y.wide * range(ri, 0.85, 1.15), side, q.n, q.sky * (0.8 + 0.2 * t), q.depth, INNER, 0.55 + 0.25 * t + sprayTone + gauss(ri) * 0.07, g, 1 - t + ri() * 0.7);
     }
+  }
+  // the shell first (ShrubSpec.shell): the body after every outer spray's last leaf, the deepest sprays half way
+  if (S.shell) {
+    const per = new Int32Array(wait.length);
+    for (let i = 0; i < B.n; i++) per[B.group[i]]++;
+    let outer = 0;
+    for (let g = 0; g < bodyG0; g++) outer = Math.max(outer, wait[g] + per[g]);
+    for (const g of deepG) wait[g] += Math.round(outer * 0.5);
+    for (let g = bodyG0; g < wait.length; g++) wait[g] += outer;
   }
   const { blades, count } = ordered(B, groupPos, wait, every);
 
@@ -663,6 +675,9 @@ function growGrass(params: PlantParams): Plant {
   const blades = Math.round(clamp(W * T.blades.perWidth, T.blades.least, T.blades.most));
   // (dead straw blades, TuftSpec.dry: drawn from their own stream, so a tuft without them grows as before)
   const rd = mulberry32((Math.imul(params.seed, 0x85ebca6b) ^ 0x2f1d) >>> 0), dryShare = T.dry ? clamp(params.dead, 0, 1) : 0;
+  // (TuftSpec.far: the shade laid from the blades, each blade's middle and the middle of its outer half a small disc
+  // in the layer of its height, so a fountain's shadow is a fountain's, dense at the foot and thinning out to its tips)
+  const shadeAt: { x: number; y: number; z: number; rad: number; a: number }[] = [{ x: 0, y: 0, z: 0, rad: baseR * 1.6, a: 0.45 }];
   for (let i = 0; i < blades; i++) {
     const rr = Math.sqrt(r()) * baseR, az = r() * TAU;
     const out = rr / baseR;
@@ -681,6 +696,7 @@ function growGrass(params: PlantParams): Plant {
     const dry = rd() < dryShare * (0.55 + 0.9 * out) ? 1 : 0;
     B.add([mid[0] + d[0] * 0.01, mid[1] + d[1] * 0.01, mid[2] + d[2] * 0.01], [foot[0] - mid[0], foot[1] - mid[1], foot[2] - mid[2]], hw, sd, up, 1, 0, BLADE, tone - 0.06, i, r(), dry);
     B.add(tip, [mid[0] - tip[0], mid[1] - tip[1], mid[2] - tip[2]], hw * 0.75, sd, up, 1, 0, BLADE, tone + 0.06, i, r(), dry);
+    if (T.far) shadeAt.push({ x: mid[0], y: mid[1], z: mid[2], rad: 0.025 + L * 0.05, a: 0.22 }, { x: (mid[0] + tip[0]) / 2, y: (mid[1] + tip[1]) / 2, z: (mid[2] + tip[2]) / 2, rad: 0.02 + L * 0.04, a: 0.14 });
   }
   const stalks = Math.round(params.stalks * range(r, T.stalks.count[0], T.stalks.count[1]));
   for (let i = 0; i < stalks; i++) {
@@ -706,7 +722,7 @@ function growGrass(params: PlantParams): Plant {
   }
   const { blades: rec, count } = ordered(B, groupPos, wait);
   const radius = Math.max(B.reach, 0.05), footHalf = radius * 1.1;
-  return { params, radius, top: B.top, blades: rec, bladeCount: count, wood: new Float32Array(0), woodCount: 0, woodRadii: new Float32Array(0), footprint: footprint([{ x: 0, y: 0, z: 0, rad: baseR * 1.6, a: 0.45 }], footHalf, H), footHalf };
+  return { params, radius, top: B.top, blades: rec, bladeCount: count, wood: new Float32Array(0), woodCount: 0, woodRadii: new Float32Array(0), footprint: footprint(shadeAt, footHalf, H), footHalf };
 }
 
 
