@@ -1,6 +1,6 @@
 // mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
-import { CameraRig, ORBIT_PRESETS, resolveCollider, type RigCollider, type Vantage } from './camera';
+import { CameraRig, ORBIT_PRESETS, resolveCollider, type Bounds, type RigCollider, type Vantage } from './camera';
 import { makePatches, type Patches } from './cdlod';
 import { IslandGovernor } from './governor';
 import { groundTextureUrls, makeGround, type Ground } from './ground';
@@ -9,7 +9,7 @@ import { makeLight } from './light';
 import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
-import type { BenchResult, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
+import type { ArrivalPhoto, ArrivalShown, BenchResult, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
 import { float, sin, smoothstep, uniform, vec4 } from 'three/tsl';
 import { mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
@@ -31,8 +31,8 @@ interface IslandWindow {
   /** The lab's door: play the descent, hold two seconds, ascend. Resolves when the window is covered. */
   descend: () => Promise<void>;
   ascend: () => Promise<void>;
-  /** Hold the camera and the cover at progress p of the descent (ascend() lets go). */
-  descentAt: (p: number) => void;
+  /** Hold the camera and the cover at progress p of the descent (ascend() lets go); `photo` as descend's. */
+  descentAt: (p: number, photo?: ArrivalPhoto) => void;
 }
 
 let mounted: IslandHandle | null = null;
@@ -51,7 +51,7 @@ const mark = (name: string): void => {
 /** The mounted island's sea, for window.__island.water. */
 let sea: Water | null = null;
 /** The mounted island's descent held at a progress, for window.__island.descentAt. */
-let holdDescent: ((p: number) => void) | null = null;
+let holdDescent: ((p: number, photo?: ArrivalPhoto) => void) | null = null;
 
 /**
  * Intervals between animation frames while nothing is drawn yet: the display's own period, before the first
@@ -130,9 +130,9 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
       setTimeout(() => void h.ascend?.(), 2000);
     },
     ascend: async () => need().ascend?.(),
-    descentAt: (p) => {
+    descentAt: (p, photo) => {
       need();
-      holdDescent?.(p);
+      holdDescent?.(p, photo);
     },
   };
 
@@ -582,7 +582,10 @@ async function build(
   // the descent's cover is made here, by its first call (the manual, DESCENT)
   const door = def.descent ?? null;
   const literal = q.get('descent') === 'literal';
-  const cover = door?.cover && !literal ? door.cover : null;
+  // how the arrival ends (the manual, DESCENT, THE CUT): ?arrival=cut|cover over the def's own rule; a cut calls no cover
+  const arrivalAsked = q.get('arrival');
+  const cut = door !== null && !literal && (arrivalAsked === 'cut' || (arrivalAsked !== 'cover' && (door.arrival ?? (door.cover && door.colour ? 'cover' : 'cut')) === 'cut'));
+  const cover = door?.cover && !literal && !cut ? door.cover : null;
   cover?.(0, ctx);
 
   // ---- the frame
@@ -745,16 +748,122 @@ async function build(
   // ---- the descent (the manual, DESCENT)
   let flight: { dir: 1 | -1; seconds: number; fly: boolean; done: () => void } | null = null;
   let phase: 'orbit' | 'down' | 'held' | 'up' = 'orbit';
-  /** the layer is on at full: nothing is drawn under it */
+  /** the layer (or the cut's photograph) is on at full: nothing is drawn under it */
   let covered = false;
   /** the camera flew (else the layer only closed: reduced motion, the still tier) */
   let flew = false;
   let passage: Promise<void> = Promise.resolve();
   let layer: HTMLDivElement | null = null;
   const flightSeconds = door?.seconds ?? 3.5;
+  // THE CUT: his photograph over the window at the end, the camera's last frame registered to it
+  /** the photograph the page offered (the room's cover), kept for descentAt */
+  let offered: ArrivalPhoto | null = null;
+  /** the cut's photograph: an <img> in the host, loaded and decoded from the start of the descent */
+  let shot: { id: string; img: HTMLImageElement; position: [number, number]; src: string; decoded: boolean; tone: string | null; ready: Promise<boolean> } | null = null;
+  /** what the window shows at the end (handle.arrival) */
+  let arrived: ArrivalShown | null = null;
+  /** The widths of every photograph's renditions (/photos/<id>/<w>.webp; a photograph may lack the largest). */
+  const WIDTHS = [480, 960, 1440, 2200, 3200];
+  /** How long the last 3D frame may hold at progress 1 for the photograph to decode, ms. */
+  const SHOT_WAIT_MS = 4000;
+  type ShotSpec = { id: string; size: [number, number] | null; k: number | null; centre: [number, number] | null; position: [number, number] };
+  /** The cut's photograph and his camera for it: the def's, else the one the page offered (the room's cover), else ?photo=. */
+  const shotSpec = (): ShotSpec | null => {
+    const p = door?.photo;
+    const id = p?.id ?? offered?.id ?? q.get('photo');
+    if (!id) return null;
+    const size = p?.size ?? (offered?.id === id ? (offered.size ?? null) : null);
+    return { id, size, k: p?.k ?? null, centre: p?.centre ?? null, position: p?.position ?? [0.5, 0.5] };
+  };
+  /** The camera's last frame for a cut: the crop of his photograph that covers a window of this aspect (CSS
+   *  object-fit: cover at its object-position), as tangents about his principal point; from `k` and `centre`, else
+   *  the def's vertical fov over the photograph's height about its middle. null until the photograph's size is known. */
+  const cutFrame = (s: ShotSpec) => (aspect: number): Bounds | null => {
+    const img = shot?.id === s.id ? shot.img : null;
+    const dims = s.size ?? (img && img.naturalWidth > 0 ? ([img.naturalWidth, img.naturalHeight] as [number, number]) : null);
+    if (!dims) return null;
+    const [pw, ph] = dims;
+    const k = s.k ?? ph / 2 / Math.tan(((door?.fov ?? cam.fov ?? 32) * Math.PI) / 360);
+    const [cx, cy] = s.centre ?? [pw / 2, ph / 2];
+    let w = pw;
+    let h = ph;
+    if (pw / ph > aspect) w = ph * aspect;
+    else h = pw / aspect;
+    const x0 = (pw - w) * s.position[0];
+    const y0 = (ph - h) * s.position[1];
+    return [(x0 - cx) / k, (x0 + w - cx) / k, (cy - y0 - h) / k, (cy - y0) / k];
+  };
   const vantage = (): Vantage => {
     const [x, y, z] = door!.position;
-    return { position: [x, door!.eye !== undefined ? heightAt(x, z) + door!.eye : y, z], target: door!.target, fov: door!.fov, roll: door!.roll };
+    const spec = cut ? shotSpec() : null;
+    return {
+      position: [x, door!.eye !== undefined ? heightAt(x, z) + door!.eye : y, z],
+      target: door!.target,
+      fov: door!.fov,
+      roll: door!.roll,
+      ...(spec ? { frame: cutFrame(spec) } : {}),
+    };
+  };
+  /** The photograph's mean colour as '#rrggbb' (the room paints it under the photograph until that is drawn). */
+  const toneOf = (img: HTMLImageElement): string | null => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 8;
+      const g = c.getContext('2d');
+      if (!g) return null;
+      g.drawImage(img, 0, 0, 8, 8);
+      const d = g.getImageData(0, 0, 8, 8).data;
+      const sum = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += d[i + k];
+      return '#' + sum.map((v) => Math.round((v * 4) / d.length).toString(16).padStart(2, '0')).join('');
+    } catch {
+      return null;
+    }
+  };
+  /** Start loading and decoding the cut's photograph, unseen: the least rendition that covers the window's device
+   *  pixels (the crop is a share of the photograph's width), a smaller one if that is missing. */
+  const loadShot = (s: ShotSpec): void => {
+    if (shot?.id === s.id) return;
+    shot?.img.remove();
+    const img = document.createElement('img');
+    img.alt = '';
+    img.setAttribute('aria-hidden', 'true');
+    img.decoding = 'async';
+    img.style.cssText = `position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:${s.position[0] * 100}% ${s.position[1] * 100}%;pointer-events:none;opacity:0`;
+    const aspect = cssW / cssH;
+    const wide = s.size ? s.size[0] / s.size[1] : 1.5;
+    const need = cssW * Math.min(window.devicePixelRatio || 1, 2) * Math.max(1, wide / aspect);
+    let i = WIDTHS.findIndex((w) => w >= need);
+    if (i < 0) i = WIDTHS.length - 1;
+    const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+    const one = { id: s.id, img, position: s.position, src: '', decoded: false, tone: null as string | null, ready: Promise.resolve(false) };
+    one.ready = new Promise<boolean>((done) => {
+      const at = (j: number): void => {
+        one.src = `${base}/photos/${s.id}/${WIDTHS[j]}.webp`;
+        img.src = one.src;
+        img.decode().then(
+          () => {
+            one.decoded = true;
+            one.tone = toneOf(img);
+            done(true);
+          },
+          () => (j > 0 && shot === one ? at(j - 1) : done(false)),
+        );
+      };
+      at(i);
+    });
+    host.appendChild(img);
+    shot = one;
+  };
+  /** The photograph over the window, at once (the caller is in the frame the 3D stops being drawn). */
+  const showShot = (): void => {
+    if (!shot) return;
+    shot.img.style.opacity = '1';
+    covered = true;
+    arrived = { photo: shot.id, src: shot.src, position: shot.position, ...(shot.tone ? { tone: shot.tone } : {}) };
+  };
+  const hideShot = (): void => {
+    if (shot) shot.img.style.opacity = '0';
   };
   const setLayer = (on: boolean, ms: number): void => {
     if (!door?.colour || literal) return;
@@ -778,19 +887,37 @@ async function build(
     new Promise<void>((done) => {
       flight = { dir, seconds, fly: moves, done };
     });
-  const descend = (): Promise<void> => {
+  const descend = (photo?: ArrivalPhoto): Promise<void> => {
     if (!door || disposed || phase === 'held') return Promise.resolve();
-    if (phase !== 'orbit') return phase === 'down' ? passage : passage.then(descend);
+    if (phase !== 'orbit') return phase === 'down' ? passage : passage.then(() => descend(photo));
+    if (photo?.id) offered = photo;
     phase = 'down';
+    arrived = null;
     rig.locked = true;
     flew = !governor.spec.still && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const spec = cut ? shotSpec() : null;
+    if (spec) loadShot(spec);
     if (flew) rig.beginFlight(vantage(), flightSeconds, heightAt);
-    else setLayer(true, 400);
-    passage = fly(1, flew ? flightSeconds : 0.4, flew).then(() => {
+    else if (!spec) setLayer(true, 400);
+    passage = fly(1, flew ? flightSeconds : 0.4, flew).then(async () => {
       if (disposed) return;
       phase = 'held';
+      if (spec && shot) {
+        // in this frame if it is decoded; else the last 3D frame holds until it is, and it comes at a frame's start
+        if (!shot.decoded) {
+          const ok = await Promise.race([shot.ready, new Promise<boolean>((r) => setTimeout(() => r(false), SHOT_WAIT_MS))]);
+          if (disposed || phase !== 'held') return;
+          if (ok) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+          if (disposed || phase !== 'held') return;
+        }
+        if (shot.decoded) {
+          showShot();
+          return;
+        }
+      }
       setLayer(true, 0);
       covered = layer !== null;
+      if (covered) arrived = { colour: door.colour };
     });
     return passage;
   };
@@ -800,6 +927,8 @@ async function build(
     phase = 'up';
     uncover();
     setLayer(false, flew ? 0 : 400);
+    hideShot();
+    arrived = null;
     passage = fly(-1, flew ? flightSeconds * 0.6 : 0.4, flew).then(() => {
       if (disposed) return;
       if (flew) rig.endFlight();
@@ -814,22 +943,30 @@ async function build(
     if (phase !== 'held') return;
     if (covered) uncover();
     setLayer(false, 0);
+    hideShot();
+    arrived = null;
     phase = 'orbit';
     rig.locked = false;
     descentP = 0;
     cover?.(0, ctx);
   };
   if (door) {
-    holdDescent = (p) => {
+    holdDescent = (p, photo) => {
       if (phase === 'down' || phase === 'up') return;
+      if (photo?.id) offered = photo;
       if (phase === 'orbit') {
         rig.locked = true;
+        // the cut's photograph loads (unseen) so its size is known for the last frame
+        const spec = cut ? shotSpec() : null;
+        if (spec) loadShot(spec);
         rig.beginFlight(vantage(), flightSeconds, heightAt);
         flew = true;
         phase = 'held';
       }
       if (covered) uncover();
       setLayer(false, 0);
+      hideShot();
+      arrived = null;
       descentP = Math.min(1, Math.max(0, p));
       if (flew) rig.fly(descentP);
       cover?.(descentP, ctx);
@@ -1142,7 +1279,7 @@ async function build(
       rig.setFree(c.position, c.target, c.fov, c.roll);
       dirty = true;
     },
-    ...(door ? { descend, ascend } : {}),
+    ...(door ? { descend, ascend, arrival: () => arrived } : {}),
     pause: () => {
       paused = true;
       governor.reset();
@@ -1190,6 +1327,7 @@ async function build(
       flight?.done();
       flight = null;
       layer?.remove();
+      shot?.img.remove();
       rig.detach();
       governor.dispose();
       for (const fn of disposeHooks) {

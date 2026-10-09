@@ -13,8 +13,11 @@
 // An island that fails to load or mount leaves the void, one quiet line, and a switch that still works.
 //
 // THE DOOR. The "Enter <room>" control and the Enter key play the island's descent when the engine's handle has
-// one (handle.descend, awaited) and then go to the room; without one they go straight there. A click on the slab
-// is the island's toy. `?door=click` makes a click on the slab the door instead, for comparison.
+// one (handle.descend, awaited, offered the room's cover for a cut: the manual, DESCENT, THE CUT) and then go to
+// the room; without one they go straight there. What the window shows at the end (handle.arrival: his photograph
+// on a cut, else the cover's colour) goes to the room in the arrival note, and the room opens on exactly that
+// (Room.astro's arrival). A click on the slab is the island's toy. `?door=click` makes a click on the slab the door
+// instead, for comparison.
 //
 // THE FRAME. The words stand in the void and the island must never pass under them: frame.ts, after each mount.
 // Then the page tells the engine where its words' band ends (ctx.frame.top) and, on an island with a sky dome,
@@ -26,7 +29,7 @@
 // for the check), and the engine's and the islands' own switches.
 // Checks: window.__islandsPage { state(), idle(), go(name) }; the engine's window.__island is the mounted island's.
 import { mountIsland } from '../index';
-import type { IslandHandle } from '../types';
+import type { ArrivalShown, IslandHandle } from '../types';
 import { clearTheWords, inkTheWords, wordsBand, type TextChoice } from './frame';
 import { LOAD } from './load';
 import { ORDER, type IslandId } from './words';
@@ -246,6 +249,7 @@ export function startPage(): void {
     root.dataset.entering = '';
     const href = hrefOf(wanted);
     let colour: string | undefined;
+    let shown: ArrivalShown | null = null;
     try {
       if (handle?.descend && awake === wanted && up) {
         // the words go down into the void as the island's cover closes (the last third of the descent)
@@ -255,15 +259,21 @@ export function startPage(): void {
           voidWords.style.transition = reduced.matches ? `opacity ${ms}ms ease` : `opacity ${Math.round(ms * 0.3)}ms ease ${Math.round(ms * 0.6)}ms`;
           voidWords.style.opacity = '0';
         }
-        await handle.descend();
+        // the room's cover, for a cut whose descent names no photograph of its own (islands.astro, data-cover)
+        const [id, w, h] = (blocks.find((b) => b.dataset.roomWords === ORDER[wanted])?.dataset.cover ?? '').split(' ');
+        await handle.descend(id ? { id, size: [Number(w), Number(h)] } : undefined);
+        shown = handle.arrival?.() ?? null;
         colour = handle.ctx.def.descent?.colour;
       }
     } catch (e) {
       console.error(e);
     }
-    // The room opens under the island's cover (Room.astro, the arrival): which room, the cover's colour, and when.
+    // The room opens on what the window shows (Room.astro, the arrival): which room, his photograph (its id, the
+    // source drawn, its crop and its mean tone) or the cover's colour, and when.
     try {
-      if (colour) sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ path: new URL(href, location.href).pathname, colour, t: Date.now() }));
+      const path = new URL(href, location.href).pathname;
+      if (shown?.photo) sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ path, photo: shown.photo, src: shown.src, position: shown.position, tone: shown.tone, t: Date.now() }));
+      else if (shown?.colour ?? colour) sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ path, colour: shown?.colour ?? colour, t: Date.now() }));
     } catch {
       /* no storage: the room opens as it always does */
     }

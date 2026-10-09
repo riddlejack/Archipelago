@@ -184,7 +184,13 @@ export interface Vantage {
   target: [number, number, number];
   fov?: number;
   roll?: number;
+  /** The last frame as an off-axis window instead of `fov`: for a window of this aspect, the tangents of its left,
+   *  right, bottom and top edges about the line to `target` (the principal ray), as a photograph's crop makes
+   *  them (the arrival's cut, engine.ts). null while it cannot be known yet: `fov` stands in. */
+  frame?: (aspect: number) => Bounds | null;
 }
+/** A window's edges as tangents about the line of sight: left, right, bottom, top. */
+export type Bounds = [number, number, number, number];
 
 interface Flight {
   seconds: number;
@@ -199,6 +205,8 @@ interface Flight {
   roll0: number;
   roll1: number;
   shift0: number;
+  /** the last frame as an off-axis window (Vantage.frame); the lens then eases between windows */
+  frame: ((aspect: number) => Bounds | null) | null;
   lift: number;
   /** what to go back to: the orbit as shown (its centre included), or the free vantage */
   back: { az: number; el: number; dist: number; centre: Vector3; free: { position: Vector3; target: Vector3; fov: number; roll: number } | null };
@@ -297,7 +305,7 @@ export class CameraRig {
   private free: { position: Vector3; target: Vector3; fov: number; roll: number } | null = null;
   private path: Flight | null = null;
   /** the pose a flight has reached */
-  private flown = { position: new Vector3(), target: new Vector3(), fov: 32, roll: 0, shift: 0, az: 0 };
+  private flown = { position: new Vector3(), target: new Vector3(), fov: 32, roll: 0, shift: 0, az: 0, bounds: null as Bounds | null };
   /** the shown orbit's speed over the last update: radians, radians, log metres per second */
   private shownSpeed: [number, number, number] = [0, 0, 0];
   /** the orbit's centre: shown, its target, and home (where the opening view turns about) */
@@ -471,6 +479,19 @@ export class CameraRig {
     let fov: number;
     let shift: number;
     let near: number;
+    if (this.path && this.flown.bounds) {
+      // an off-axis window: the full frame is the least one centred on the line of sight that holds it, and the
+      // window is its part (three's view offset), so the picture is exactly that crop
+      const [l, r, b, t] = this.flown.bounds;
+      const hx = Math.max(Math.abs(l), Math.abs(r), 1e-6);
+      const hy = Math.max(Math.abs(b), Math.abs(t), 1e-6);
+      cam.fov = (2 * Math.atan(hy)) / RAD;
+      cam.aspect = hx / hy;
+      cam.near = this.nearAt(this.flown.position);
+      cam.setViewOffset(2 * hx, 2 * hy, l + hx, hy - t, r - l, t - b);
+      cam.updateProjectionMatrix();
+      return;
+    }
     if (this.path) {
       fov = this.flown.fov;
       shift = this.flown.shift;
@@ -604,6 +625,7 @@ export class CameraRig {
       roll0: this.free ? this.free.roll : 0,
       roll1: to.roll ?? 0,
       shift0: this.free ? 0 : this.shownShift,
+      frame: to.frame ?? null,
       lift: 0,
       back: { az: this.az, el: this.el, dist: this.dist, centre: this.target.clone(), free: this.free },
     };
@@ -652,6 +674,13 @@ export class CameraRig {
     this.flown.fov = f.fov0 + (f.fov1 - f.fov0) * e;
     this.flown.roll = f.roll0 + (f.roll1 - f.roll0) * e;
     this.flown.shift = f.shift0 * (1 - e);
+    // an off-axis last frame: the window's edges eased from the orbit's own (its lens shift included) to it
+    const b1 = f.frame?.(this.aspect) ?? null;
+    if (b1) {
+      const t = Math.tan((f.fov0 * RAD) / 2);
+      const b0: Bounds = [-t * this.aspect, t * this.aspect, -t - 2 * t * f.shift0, t - 2 * t * f.shift0];
+      this.flown.bounds = [0, 1, 2, 3].map((i) => b0[i] + (b1[i] - b0[i]) * e) as Bounds;
+    } else this.flown.bounds = null;
     this.lens();
     this.place();
   }

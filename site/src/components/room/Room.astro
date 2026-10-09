@@ -225,12 +225,19 @@ const variants = local ? (room.variants ?? []) : [];
 ---
 
 {
-  /* The arrival (docs/photography-run/islands/ISLANDS.md, section 5). A visitor who came down from this room's
-     island finds the window under the island's own cover from the first paint: the islands page leaves a note in
-     sessionStorage as it navigates (the room's path, the cover's colour, the time). The cover clears over a second
-     once the first screen's photographs are decoded, and the room is there exactly as it always opens. Any other
-     way in (a link, a reload, a note for another room or older than eight seconds, reduced motion): this element
-     stays hidden and nothing else here runs. A room may put its own incoming ground in the slot. */
+  /* The arrival (docs/photography-run/islands/ISLANDS.md, sections 5 and 12). A visitor who came down from this
+     room's island finds the window showing exactly what the island's page showed last, from the first paint: the
+     islands page leaves a note in sessionStorage as it navigates (the room's path, the time, and either his
+     photograph as the island cut to it: its id, the source drawn, its crop's object-position and its mean tone; or
+     the cover's colour). His photograph: it covers the window as the island's page had it (object-fit: cover, the
+     same object-position) until the first screen's photographs are decoded; then, if the first screen shows the
+     same photograph (by id, a figure's data-photo), it moves from the window into that photograph's place and crop
+     (about 0.85 s, eased, the room's own photograph hidden under it until the last frame, then shown in the same
+     frame as the overlay goes); if the first screen shows another photograph, it fades away over 0.45 s (an
+     interim until the room's opener is that photograph: the id decides, so nothing changes here when it is). The
+     colour: it clears over a second once the first screen's photographs are decoded. Any other way in (a link, a
+     reload, a note for another room or older than eight seconds, reduced motion): this element stays hidden and
+     nothing else here runs. A room may put its own incoming ground in the slot (under the photograph). */
 }
 <div data-arrival hidden aria-hidden="true" style="position:fixed;inset:0;z-index:2147483000;pointer-events:none"><slot name="arrival" /></div>
 <script is:inline>
@@ -245,29 +252,116 @@ const variants = local ? (room.variants ?? []) : [];
     }
     const slashed = (p) => String(p).replace(/\/?$/, '/');
     if (!note || !el || slashed(note.path) !== slashed(location.pathname)) return;
-    if (!(Date.now() - note.t < 8000) || !/^#[0-9a-f]{6}$/i.test(note.colour)) return;
+    if (!(Date.now() - note.t < 8000)) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    el.style.background = note.colour;
-    el.hidden = false;
-    const clear = () => {
-      el.style.transition = 'opacity 1000ms ease-in-out';
-      el.style.opacity = '0';
-      setTimeout(() => (el.hidden = true), 1100);
+    const hex = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+    const photo = typeof note.photo === 'string' && /^[\w-]+$/.test(note.photo) && typeof note.src === 'string' && /^\/[\w./-]+$/.test(note.src);
+    if (!photo && !hex(note.colour)) return;
+    const visible = (img) => {
+      const r = img.getBoundingClientRect();
+      return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
     };
-    const ready = () => {
-      const first = [...document.querySelectorAll('img')].filter((img) => {
-        const r = img.getBoundingClientRect();
-        return r.width > 0 && r.bottom > 0 && r.top < innerHeight;
+    /** fn once the first screen's photographs are decoded (at most 3 s), two frames later */
+    const whenReady = (fn) => {
+      const go = () => {
+        const first = [...document.querySelectorAll('img')].filter((img) => !el.contains(img) && visible(img));
+        const shown = first.map((img) =>
+          (img.complete ? Promise.resolve() : new Promise((done) => ['load', 'error'].forEach((type) => img.addEventListener(type, done, { once: true })))).then(() =>
+            img.decode ? img.decode().catch(() => undefined) : undefined,
+          ),
+        );
+        Promise.race([Promise.all(shown), new Promise((done) => setTimeout(done, 3000))]).then(() => requestAnimationFrame(() => requestAnimationFrame(fn)));
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true });
+      else go();
+    };
+    if (!photo) {
+      el.style.background = note.colour;
+      el.hidden = false;
+      whenReady(() => {
+        el.style.transition = 'opacity 1000ms ease-in-out';
+        el.style.opacity = '0';
+        setTimeout(() => (el.hidden = true), 1100);
       });
-      const shown = first.map((img) =>
-        (img.complete ? Promise.resolve() : new Promise((done) => ['load', 'error'].forEach((type) => img.addEventListener(type, done, { once: true })))).then(() =>
-          img.decode ? img.decode().catch(() => undefined) : undefined,
-        ),
-      );
-      Promise.race([Promise.all(shown), new Promise((done) => setTimeout(done, 3000))]).then(() => requestAnimationFrame(() => requestAnimationFrame(clear)));
+      return;
+    }
+    // his photograph over the window, as the island's page left it
+    const pos = Array.isArray(note.position) && note.position.length === 2 && note.position.every((v) => Number.isFinite(v)) ? note.position : [0.5, 0.5];
+    el.style.background = hex(note.tone) ? note.tone : '#000';
+    el.style.overflow = 'hidden';
+    const shot = document.createElement('img');
+    shot.alt = '';
+    shot.decoding = 'sync';
+    shot.style.cssText = `position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;object-position:${pos[0] * 100}% ${pos[1] * 100}%`;
+    shot.src = note.src;
+    el.appendChild(shot);
+    el.hidden = false;
+    const done = () => {
+      el.hidden = true;
+      el.removeAttribute('style');
+      el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;pointer-events:none';
+      shot.remove();
     };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready, { once: true });
-    else ready();
+    whenReady(() => {
+      // the room's own photograph on its first screen, if it is the same one
+      const target = [...document.querySelectorAll('[data-photo]')]
+        .filter((f) => f.getAttribute('data-photo') === note.photo)
+        .map((f) => f.querySelector('img'))
+        .find((img) => img && visible(img));
+      if (!target) {
+        el.style.transition = 'opacity 450ms ease-in-out';
+        el.style.opacity = '0';
+        setTimeout(done, 500);
+        return;
+      }
+      const box = el.getBoundingClientRect();
+      const W = box.width;
+      const H = box.height;
+      const iw = shot.naturalWidth || target.naturalWidth || 1;
+      const ih = shot.naturalHeight || target.naturalHeight || 1;
+      const s0 = Math.max(W / iw, H / ih);
+      const from = { x: (W - iw * s0) * pos[0], y: (H - ih * s0) * pos[1], w: iw * s0, h: ih * s0 };
+      /** where the room draws the whole photograph now (its img's box, object-fit and object-position), and the box */
+      const place = () => {
+        const b = target.getBoundingClientRect();
+        const cs = getComputedStyle(target);
+        const op = cs.objectPosition.split(' ').map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : NaN));
+        const ox = Number.isFinite(op[0]) ? op[0] : 0.5;
+        const oy = Number.isFinite(op[1]) ? op[1] : 0.5;
+        let r = { x: b.left, y: b.top, w: b.width, h: b.height };
+        if (cs.objectFit === 'cover' || cs.objectFit === 'contain') {
+          const s = (cs.objectFit === 'cover' ? Math.max : Math.min)(b.width / iw, b.height / ih);
+          r = { x: b.left + (b.width - iw * s) * ox, y: b.top + (b.height - ih * s) * oy, w: iw * s, h: ih * s };
+        }
+        return { r, b };
+      };
+      const hidden = target.closest('.photo__frame') || target;
+      hidden.style.visibility = 'hidden';
+      el.style.background = 'transparent';
+      shot.style.objectFit = 'fill';
+      const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const t0 = performance.now();
+      const MS = 850;
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / MS);
+        const e = ease(k);
+        const { r, b } = place();
+        const at = (a, z) => a + (z - a) * e;
+        shot.style.left = `${at(from.x, r.x)}px`;
+        shot.style.top = `${at(from.y, r.y)}px`;
+        shot.style.width = `${at(from.w, r.w)}px`;
+        shot.style.height = `${at(from.h, r.h)}px`;
+        el.style.clipPath = `inset(${at(0, b.top)}px ${W - at(W, b.right)}px ${H - at(H, b.bottom)}px ${at(0, b.left)}px)`;
+        if (k < 1) {
+          requestAnimationFrame(step);
+          return;
+        }
+        // the room's own photograph and the overlay change places in one frame
+        hidden.style.visibility = '';
+        done();
+      };
+      requestAnimationFrame(step);
+    });
   })();
 </script>
 
