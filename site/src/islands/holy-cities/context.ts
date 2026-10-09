@@ -40,8 +40,8 @@
 //    otherwise.
 //  - The gardens: the map's park, garden, grass and cemetery areas (the Campo Santo Teutonico is a planted
 //    cemetery), 5 cm over the paving, casting no shadow. The slab is level behind the apse; the Vatican hill is not.
-//  - The trees: the map's tree points more than 6 m inside the slab and outside every mapped building, as two
-//    shapes set down by instance (TREES: a holm oak's round crown, an umbrella pine's lobes on a leaning trunk, a plane's broad crown). THE RULE: a tree the map calls needleleaved
+//  - The trees: the map's tree points more than 6 m inside the slab and outside every mapped building, as three
+//    kinds (mapTrees; drawn by trees.ts since round three: a holm oak, an umbrella pine, a plane). THE RULE: a tree the map calls needleleaved
 //    is an umbrella pine 16 m high; one it calls a palm is a round crown 8 m high; the rest carry no species: a
 //    hash of the mapped position makes three in ten of those standing in a mapped park or garden umbrella pines of
 //    14 to 16 m, and all the others (the gardens' rest, the streets', the courtyards') round crowns of 8 to 12 m.
@@ -276,112 +276,6 @@ function roofTri(m: Mesh, A: V3, B: V3, C: V3): void {
   m.tri(i0, i0 + 1, i0 + 2);
 }
 
-/** A shape turned about the y axis from a profile of radius, height pairs (bottom to top), faceted by band. */
-function turned(profile: [number, number][], sides: number): Mesh {
-  const m = new Mesh();
-  for (let k = 0; k + 1 < profile.length; k++) {
-    const [r0, y0] = profile[k], [r1, y1] = profile[k + 1];
-    const l = Math.hypot(r1 - r0, y1 - y0) || 1, nr = (y1 - y0) / l, ny = -(r1 - r0) / l;
-    for (let i = 0; i < sides; i++) {
-      const a0 = (i / sides) * 2 * Math.PI, a1 = ((i + 1) / sides) * 2 * Math.PI, am = (a0 + a1) / 2;
-      const n: V3 = [nr * Math.cos(am), ny, nr * Math.sin(am)];
-      const c = (r: number, a: number, y: number): V3 => [r * Math.cos(a), y, r * Math.sin(a)];
-      const u0 = a0 * Math.max(r0, r1), u1 = a1 * Math.max(r0, r1);
-      if (r0 < 1e-6) {
-        const i0 = m.vert(c(0, am, y0), n, (u0 + u1) / 2, y0);
-        m.vert(c(r1, a0, y1), n, u0, y1);
-        m.vert(c(r1, a1, y1), n, u1, y1);
-        m.tri(i0, i0 + 1, i0 + 2);
-      } else if (r1 < 1e-6) {
-        const i0 = m.vert(c(r0, a0, y0), n, u0, y0);
-        m.vert(c(r0, a1, y0), n, u1, y0);
-        m.vert(c(0, am, y1), n, (u0 + u1) / 2, y1);
-        m.tri(i0, i0 + 1, i0 + 2);
-      } else {
-        const i0 = m.vert(c(r0, a0, y0), n, u0, y0);
-        m.vert(c(r0, a1, y0), n, u1, y0);
-        m.vert(c(r1, a1, y1), n, u1, y1);
-        m.vert(c(r1, a0, y1), n, u0, y1);
-        m.quad(i0, i0 + 1, i0 + 2, i0 + 3);
-      }
-    }
-  }
-  return m;
-}
-
-/** A cluster of lobes (ellipsoids: centre x, y, z and radii x, y, z), each a low sphere, one metre high as a whole. Its
- *  normals are bent half way to the whole crown's (out from the cluster's centre) and a little up, so the crown shades
- *  as one mass of leaves and no lobe's underside faces straight down into the dark. */
-function lobes(list: [number, number, number, number, number, number][]): Mesh {
-  const k = list.length, ox = list.reduce((a, l) => a + l[0], 0) / k, oy = list.reduce((a, l) => a + l[1], 0) / k, oz = list.reduce((a, l) => a + l[2], 0) / k;
-  const m = new Mesh();
-  const SEG = 9, RING = 5;
-  for (const [cx, cy, cz, rx, ry, rz] of list) {
-    const base = m.vertices;
-    for (let j = 0; j <= RING; j++) {
-      const v = (j / RING) * Math.PI, sv = Math.sin(v), cv = Math.cos(v);
-      for (let i = 0; i <= SEG; i++) {
-        const u = (i / SEG) * 2 * Math.PI, su = Math.sin(u), cu = Math.cos(u);
-        const px = cx + rx * sv * cu, py = cy + ry * cv, pz = cz + rz * sv * su;
-        const nx = (sv * cu) / rx, ny = cv / ry, nz = (sv * su) / rz, l = Math.hypot(nx, ny, nz) || 1;
-        const gx = px - ox, gy = (py - oy) * 2, gz = pz - oz, g = Math.hypot(gx, gy, gz) || 1;
-        const bx = nx / l + gx / g, by = ny / l + gy / g + 0.5, bz = nz / l + gz / g, b = Math.hypot(bx, by, bz) || 1;
-        m.vert([px, py, pz], [bx / b, by / b, bz / b], u * rx, v * ry);
-      }
-    }
-    for (let j = 0; j < RING; j++) for (let i = 0; i < SEG; i++) {
-      const a = base + j * (SEG + 1) + i, b = a + SEG + 1;
-      m.quad(a, b, b + 1, a + 1);
-    }
-  }
-  return m;
-}
-/** A turned trunk leaned over by `lean` metres a metre (a shear; its normals left upright). */
-function leaned(profile: [number, number][], lean: number): Mesh {
-  const m = turned(profile, 6);
-  for (let k = 0; k < m.p.length; k += 3) m.p[k] += m.p[k + 1] * lean;
-  return m;
-}
-
-type Lobe = [number, number, number, number, number, number];
-/** The trees, one metre high (set down at each tree's height and turned by its place): [trunk, crown].
- *  - round: a holm oak's round crown (the gardens' broadleaves), 0.72 of its height across.
- *  - pine: Pinus pinea, the umbrella pine of the Vatican gardens: a bare trunk leaning about 7 degrees to four fifths
- *    of its height, a flat-topped crown of clumped lobes about 0.9 of its height across and a fifth as deep.
- *  - plane: Platanus, the street trees round the square (DSC_7159 behind the north arm, DSC_7086 over it): a trunk to a
- *    third of its height and a broad rounded crown of lobes, about 0.8 of its height across.
- *  ESTIMATED: every proportion here, by eye on his frames and the species' habit. */
-const PINE_LEAN = 0.12;
-const TREES: { name: string; trunk: Mesh; crown: Mesh }[] = [
-  {
-    name: 'round',
-    trunk: turned([[0.03, -0.1], [0.022, 0.42]], 6),
-    crown: turned([[0, 0.3], [0.2, 0.33], [0.33, 0.48], [0.36, 0.66], [0.3, 0.86], [0.16, 0.98], [0, 1]], 9),
-  },
-  {
-    name: 'pine',
-    trunk: leaned([[0.026, -0.1], [0.02, 0.45], [0.014, 0.84]], PINE_LEAN),
-    crown: lobes(([
-      [0, 0.9, 0, 0.2, 0.08, 0.2],
-      ...[0, 1, 2, 3, 4, 5, 6].map((k): Lobe => {
-        const a = (k / 7) * 2 * Math.PI + 0.3, r = 0.26 + (k % 3) * 0.03;
-        return [r * Math.cos(a), 0.86 + (k % 2) * 0.04, r * Math.sin(a), 0.15 + (k % 2) * 0.02, 0.07, 0.14];
-      }),
-    ] as Lobe[]).map(([x, y, z, rx, ry, rz]): Lobe => [x + y * PINE_LEAN, y, z, rx, ry, rz])),
-  },
-  {
-    name: 'plane',
-    trunk: turned([[0.034, -0.1], [0.026, 0.3], [0.018, 0.5]], 6),
-    crown: lobes([
-      [0, 0.66, 0, 0.26, 0.22, 0.26],
-      [0.02, 0.86, -0.03, 0.2, 0.14, 0.2],
-      ...[0, 1, 2, 3, 4].map((k): Lobe => {
-        const a = (k / 5) * 2 * Math.PI, r = 0.21 + (k % 2) * 0.03;
-        return [r * Math.cos(a), 0.56 + (k % 3) * 0.06, r * Math.sin(a), 0.18, 0.15, 0.18];
-      }),
-    ]),
-  },
-];
 /** Which shape a mapped tree takes (context-map.ts MAP_TREES: 0 a round crown, 1 an umbrella pine): a round crown
  *  standing east of the façade (the streets round the square, along > -240) is a plane, at least 16 m high and 18 m
  *  in the row behind the north arm (DSC_7159). The gardens' round crowns stay holm oaks. */
@@ -417,20 +311,18 @@ export function buildContext(): Parts {
     toPart('context.front.shutter.brown', 'garden', fronts.brown, { castShadow: false }),
   ];
 
-  // the trees, each shape set down at every mapped point that takes it, turned by its place
-  TREES.forEach((tree, kind) => {
-    const ms: number[] = [];
-    for (let k = 0; k < MAP_TREES.length; k += 4) {
-      const a = MAP_TREES[k], s = MAP_TREES[k + 1], [shape, h] = shapeOf(a, s, MAP_TREES[k + 2], MAP_TREES[k + 3]);
-      if (shape !== kind) continue;
-      const [x, z] = site(a, s);
-      const turn = (a * 0.37 + s * 0.61) % (2 * Math.PI), c = Math.cos(turn) * h, sn = Math.sin(turn) * h;
-      ms.push(c, 0, -sn, 0, 0, h, 0, 0, sn, 0, c, 0, x, groundY(a, s), z, 1);
-    }
-    if (!ms.length) return;
-    const instances = new Float32Array(ms);
-    parts.push(toPart(`context.tree.${tree.name}.crown`, 'garden', tree.crown, { instances }));
-    parts.push(toPart(`context.tree.${tree.name}.trunk`, 'bronze', tree.trunk, { instances }));
-  });
+  // the trees are trees.ts's (round three, b3), set down at mapTrees() by square-dress.ts
   return parts;
+}
+
+/** The mapped trees as trees.ts sets them down (round three, b3): each one's place (along, south), its shape (0 a holm
+ *  oak's round crown, 1 an umbrella pine, 2 a plane: shapeOf), its height and its turn about up (by its place, as
+ *  before). */
+export function mapTrees(): { a: number; s: number; shape: number; h: number; turn: number }[] {
+  const out: { a: number; s: number; shape: number; h: number; turn: number }[] = [];
+  for (let k = 0; k < MAP_TREES.length; k += 4) {
+    const a = MAP_TREES[k], s = MAP_TREES[k + 1], [shape, h] = shapeOf(a, s, MAP_TREES[k + 2], MAP_TREES[k + 3]);
+    out.push({ a, s, shape, h, turn: (a * 0.37 + s * 0.61) % (2 * Math.PI) });
+  }
+  return out;
 }

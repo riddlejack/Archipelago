@@ -8,8 +8,9 @@
 //    at 11:44. Size as night one's probe had it: 21 by 9.8 m, 7.5 m clear (estimated from -001 against the giant
 //    order's 2.77 m shafts).
 //  - The ambo: wood with gilt panels, south of the altar at the top of the steps (-001, left).
-//  - The steps: grass strips with smooth travertine paths running down them and rows of potted shrubs about 1 m tall
-//    (-001's foreground); the procession's path up the middle.
+//  - The steps: narrow grass strips with wider travertine paths running down them and young olives about 1 m tall in
+//    the grass (-001's foreground); the procession's path up the middle; clipped round shrubs in pots by the altar and
+//    the ambo. The trees, the saplings and the shrubs are trees.ts's (round three, b3).
 //  - Olive trees: large ones by Peter and Paul at the foot of the sagrato and round the obelisk (the Governorate's
 //    release for the day, in the references file).
 //  - The red hanging with its white field from the central loggia (-001).
@@ -19,20 +20,27 @@
 //  - Two giant screens before the colonnade, and the grey press grandstand beside the north corridor (DSC_7159).
 //
 // ESTIMATED (not from a source): every placement off the axis (the screens', the scaffold's, the grandstand's, the
-// heaps' and the obelisk's olives), the strips' widths (2.4 m grass, 1.4 m paths, 3 m up the middle), the shrubs'
-// spacing (3 m), the barriers' panel (2.5 by 1.1 m), the screens' size (9 by 5 m on a 3 m stand), the grandstand's
+// heaps' and the obelisk's olives), the strips' widths (1.25 m grass, 2.55 m paths, 3 m up the middle), the saplings'
+// spacing (3 m), the potted shrubs' places, the barriers' panel (2.5 by 1.1 m), the screens' size (9 by 5 m on a 3 m stand), the grandstand's
 // (16 by 8 m in five tiers to 4 m), the hanging's (4.1 by 6.2 m, read from -001 against the shafts).
 import { BufferAttribute, BufferGeometry, Mesh as ThreeMesh, MeshStandardNodeMaterial } from 'three/webgpu';
+import { abs, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { IslandContext } from '../types';
+import { mapTrees } from './context';
 import { FLOOR_Y, SLAB } from './frame';
-import { Mesh, ball, box, matMul, matRotY, matScale, matTranslate, type Mat4 } from './geom';
+import { Mesh, box, matMul, matRotY, matTranslate, type Mat4 } from './geom';
 import { OVAL_HALF, PLATFORM, groundY, standY } from './levels';
+import { addTrees, type Kind, type Stand } from './trees';
 
 /** Site to world: along (east of the obelisk), south of the axis. */
 const Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const X0 = (SLAB.s0 + SLAB.s1) / 2;
 /** The façade's face on the axis. */
 const FACE_A = -187.25;
+/** The steps' strips: one grass strip and one path every STRIP_PERIOD metres out from the middle path (b2's places),
+ *  the grass GRASS wide (round three: his -001 has the paths wider than the grass), its plate GRASS_RIM wider each
+ *  side for the ragged rim. */
+const STRIP_PERIOD = 3.8, GRASS = 1.25, GRASS_RIM = 0.07;
 const RAD = Math.PI / 180;
 /** The canopy (round three, b2: triangulated from his -001 with the fitted camera, good to a metre or two): its east
  *  and west faces, half its width, the fascia's foot and top over the sagrato. */
@@ -75,27 +83,54 @@ function barrier(): Mesh {
   return m;
 }
 
-/** An olive tree, about 5.5 m: a leaning, forked trunk and a broad, low crown in clumps. */
-function olive(seed: number): { wood: Mesh; leaves: Mesh } {
-  let r = seed;
-  const rnd = (): number => ((r = (r * 16807) % 2147483647) - 1) / 2147483646;
-  const wood = new Mesh(), leaves = new Mesh();
-  wood.add(box(-0.3, 0, -0.3, 0.3, 1.6, 0.3));
-  for (let k = 0; k < 3; k++) {
-    const yaw = k * 120 + 40 * rnd(), lean = 0.35 + 0.2 * rnd();
-    const limb = box(-0.16, 0, -0.16, 0.16, 2.2, 0.16);
-    const tilt: Mat4 = [1, 0, 0, 0, 0, Math.cos(lean), Math.sin(lean), 0, 0, -Math.sin(lean), Math.cos(lean), 0, 0, 0, 0, 1];
-    wood.add(new Mesh().add(limb, matMul(matTranslate(0, 1.4, 0), matRotY(yaw * RAD), tilt)));
-  }
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * Math.PI * 2 + rnd(), d = k === 6 ? 0 : 1.3 + 0.6 * rnd();
-    const rr = 1.15 + 0.35 * rnd();
-    leaves.add(new Mesh().add(ball(1, 0, 8, 5), matMul(matTranslate(Math.cos(a) * d, 3.4 + 0.9 * rnd() + (k === 6 ? 0.7 : 0), Math.sin(a) * d), matScale(rr, rr * 0.62, rr))));
-  }
-  // the planter it stands in
-  wood.add(box(-0.85, 0, -0.85, 0.85, 0.75, 0.85));
-  return { wood, leaves };
+/** The steps' grass (round three, b3; his -001 at 1:1: 60,76,42 against the island's old 109,140,76): blades a couple of
+ *  centimetres across in streaks down the fall, fading where they are under a pixel, darker and lighter tufts, and a
+ *  rim that lies a few centimetres over the paths, raggedly, thinner and drier there. Laid in world metres across the
+ *  strips' period, so the rim follows each strip's own edges. */
+function grassMaterial(): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.96, metalness: 0 });
+  const p = positionWorld;
+  const t = mod(abs(float(X0).sub(p.x)).sub(1.5 - 0.5), STRIP_PERIOD).sub(0.5);
+  const inside = min(t, float(GRASS).sub(t));
+  const rag = mx_noise_float(vec3(p.z.mul(9), p.x.mul(9), 0.5)).mul(0.03).add(mx_noise_float(vec3(p.z.mul(43), 1.3, p.x.mul(43))).mul(0.02));
+  m.maskNode = inside.add(0.035).add(rag).greaterThan(0);
+  const q = vec3(p.x.mul(55), p.y.mul(18), p.z.mul(18));
+  const px = max(fwidth(q.x), fwidth(q.z));
+  const blades = mx_noise_float(q).mul(float(1).sub(smoothstep(0.6, 1.6, px)));
+  const tufts = mx_noise_float(p.mul(1.7)).mul(0.5).add(mx_noise_float(p.mul(5.5)).mul(0.25));
+  let c = mix(color(0x1c2a0e), color(0x3e501a), blades.mul(0.6).add(0.5).add(tufts.mul(0.35)).clamp(0, 1));
+  c = mix(c, color(0x4e4f30), smoothstep(0.12, -0.03, inside).mul(0.45));
+  m.colorNode = c;
+  return m;
 }
+
+/** The steps' paths: pale travertine slabs about 0.9 m down the fall by 1.05 across, breaking joint, each its own
+ *  tone, worn, with dark joints (his -001: the paths 199,199,199 at the last frame; the old flat 0xdcd6c8 gave
+ *  242,238,225). A little blue in the albedo against the morning's warm key. */
+function pathMaterial(): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.78, metalness: 0 });
+  const p = positionWorld;
+  const u = p.z.div(0.9), row = floor(u), v = p.x.div(1.05).add(row.mul(0.5));
+  const fine = max(fwidth(u), fwidth(v));
+  const joint = max(smoothstep(0.95, 0.985, abs(fract(u).sub(0.5)).mul(2)), smoothstep(0.965, 0.99, abs(fract(v).sub(0.5)).mul(2))).mul(float(1).sub(smoothstep(0.25, 0.6, fine)));
+  const cell = hash(row.mul(17.1).add(floor(v).mul(3.7))).sub(0.5);
+  const wear = mx_noise_float(p.mul(0.9)).mul(0.5).add(mx_noise_float(p.mul(7)).mul(0.2));
+  m.colorNode = color(0xababab).mul(cell.mul(0.09).add(1).add(wear.mul(0.06))).mul(float(1).sub(joint.mul(0.5)));
+  return m;
+}
+
+/** The canopy's soffit, lit that morning by rows of small lamps (his -001): points 0.75 m apart, never under a pixel
+ *  wide (a far lamp is dimmer, not gone). */
+function soffitMaterial(): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ color: 0xeeece6, roughness: 0.7, metalness: 0 });
+  const g = vec2(positionWorld.x, positionWorld.z).div(0.75);
+  const d = vec2(fract(g.x).sub(0.5), fract(g.y).sub(0.5)).length().mul(0.75);
+  const w = max(fwidth(d), 0.001), r = max(float(0.035), w);
+  const lamp = smoothstep(r.add(w.mul(0.5)), r.sub(w.mul(0.5)), d).mul(float(0.035).div(r).pow(2));
+  m.emissiveNode = color(0x77746c).add(color(0xfff0d0).mul(lamp.mul(4)));
+  return m;
+}
+const CUSTOM: Record<string, () => MeshStandardNodeMaterial> = { grass: grassMaterial, path: pathMaterial, soffit: soffitMaterial };
 
 export interface DressInfo {
   triangles: number;
@@ -123,42 +158,48 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   part('wood').add(sbox(AA, AA - 0.8, AS - 0.65, AS + 0.65, AY - 0.3, AY + 1.28));
   part('wood').add(sbox(AA + 0.1, AA - 0.9, AS - 0.75, AS + 0.75, AY + 1.28, AY + 1.36));
   for (const s of [AS - 0.35, AS + 0.3]) for (const y of [0.22, 0.75]) part('gilt').add(sbox(AA, AA + 0.03, s - 0.21, s + 0.21, AY + y, AY + y + 0.42));
-  // the flights: grass strips and smooth travertine paths down them, the procession's path up the middle
+  // the flights: narrow grass strips and wider travertine paths down them (his -001: the paths about a third wider
+  // than the grass), the procession's path up the middle; the strips' period is the one b2 placed (3.8 m)
   const strips: [number, number, string][] = [[-1.5, 1.5, 'path']];
   for (const sg of [1, -1]) {
     let s = 1.5;
     for (let k = 0; k < 4; k++) {
-      strips.push([sg * s, sg * (s + 2.4), 'grass']);
-      s += 2.4;
-      if (k < 3) strips.push([sg * s, sg * (s + 1.4), 'path']);
-      s += 1.4;
+      // the grass a little wider than its place, its rim cut ragged by its material (grassMaterial)
+      strips.push([sg * (s - GRASS_RIM), sg * (s + GRASS + GRASS_RIM), 'grass']);
+      s += GRASS;
+      if (k < 3) strips.push([sg * s, sg * (s + STRIP_PERIOD - GRASS), 'path']);
+      s += STRIP_PERIOD - GRASS;
     }
   }
   const FOOT_A = PLATFORM.east, TOP_A = FLIGHTS[0].a0;
+  const stands: Stand[] = [];
+  const stand = (kind: Kind, a: number, s: number, y: number, h: number, yaw: number) => stands.push({ kind, x: X0 - s, y, z: a + Z0, h, yaw });
   for (const [s0, s1, kind] of strips) {
-    for (const r of FLIGHTS) part(kind).add(runPlate(r, Math.min(s0, s1), Math.max(s0, s1), kind === 'grass' ? 0.14 : 0.1));
+    for (const r of FLIGHTS) part(kind).add(runPlate(r, Math.min(s0, s1), Math.max(s0, s1), kind === 'grass' ? 0.12 : 0.1));
     if (kind !== 'grass') continue;
-    // potted shrubs down the strip's middle, every 3 m
+    // young olives down the strip's middle, every 3 m, about a metre high (his -001: spiky, in the grass)
     const sm = (s0 + s1) / 2;
     for (let a = FOOT_A - 1.6; a > TOP_A + 0.8; a -= 3) {
-      // a shrub about 1 m tall in a pot sunk in the grass: three or four uneven clumps of small leaves
-      const y = flightTop(a) + 0.14, j = (a * 7.3 + sm * 3.1) % 1;
-      for (let k = 0; k < 4; k++) {
-        const q = k * 1.9 + j * 6, d = k === 3 ? 0 : 0.18;
-        put(part('shrub'), ball(1, 0, 6, 4), matMul(matTranslate(X0 - sm + Math.cos(q) * d, y + 0.35 + 0.17 * k + 0.08 * j, a + Z0 + Math.sin(q) * d), matScale(0.26 - 0.03 * (k === 3 ? 1 : 0), 0.24, 0.26)));
-      }
-      put(part('trunk'), box(-0.03, 0, -0.03, 0.03, 0.4, 0.03), matTranslate(X0 - sm, y, a + Z0));
+      const j = Math.abs(Math.sin(a * 7.3 + sm * 3.1) * 43758.55) % 1;
+      stand('sapling', a + (j - 0.5) * 0.5, sm + (j - 0.5) * 0.3, flightTop(a) + 0.1, 0.85 + 0.3 * j, j * 6.28);
     }
   }
-  // olive trees by Peter and Paul at the foot of the steps, and round the obelisk
+  // clipped round shrubs in pots by the altar's dais and either side of the ambo (his -001)
+  for (const sg of [1, -1]) {
+    stand('shrub', C.east - 1.3, sg * 7.3, st(C.east - 1.3, sg * 7.3), 1.0, sg);
+    stand('shrub', AA - 0.3, AS + sg * 1.55, st(AA - 0.3, AS + sg * 1.55), 0.95, 2 + sg);
+  }
+  // olive trees by Peter and Paul at the foot of the steps, and round the obelisk, each in its stone planter
   const olives: [number, number][] = [[-123.0, 27.5], [-123.0, 38.6], [-123.0, -27.5], [-123.0, -38.6]];
   for (const deg of [45, 135, 225, 315]) olives.push([16 * Math.cos(deg * RAD), 16 * Math.sin(deg * RAD)]);
   olives.forEach(([a, s], k) => {
-    const t = olive(101 + k * 7919);
-    const m = at(a, s, g(a, s), k * 37);
-    put(part('trunk'), t.wood, m);
-    put(part('olive'), t.leaves, m);
+    const y = g(a, s);
+    put(part('planter'), box(-0.85, 0, -0.85, 0.85, 0.75, 0.85), at(a, s, y, k * 37));
+    stand('olive', a, s, y + 0.62, 5.2 + 0.25 * (k % 3), k * 0.65);
   });
+  // the mapped trees round the square and in the gardens (context.ts mapTrees): pines, planes and holm oaks
+  const SHAPES: Kind[] = ['oak', 'pine', 'plane'];
+  for (const t of mapTrees()) stand(SHAPES[t.shape], t.a, t.s, g(t.a, t.s), t.h, t.turn);
   // the red hanging from the central loggia, its white field toward the square
   // over the loggia's balcony rail (facade.ts: 18.45 m), 4.1 by 6.2 m
   const ha = FACE_A + 2.6;
@@ -169,11 +210,10 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   const panel = barrier();
   for (const s of [-3.7, 3.7]) for (let a = -28; a > PLATFORM.east + 2.5 + 2.5; a -= 2.6) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
   for (const sg of [1, -1]) for (let s = 3.7; s < 52; s += 2.6) put(part('barrier'), panel, at(PLATFORM.east + 1.6, sg * (s + 2.5), g(PLATFORM.east + 1.6, sg * s), sg > 0 ? 90 : -90));
-  // olive branches heaped behind the barriers near the obelisk, about 1 m high
-  for (const [a, s] of [[-20, 9], [-20, -9], [-14, 17], [-14, -17], [14, 17], [14, -17], [20, 9], [20, -9]] as [number, number][]) {
-    const y = g(a, s);
-    for (let k = 0; k < 3; k++) put(part('heap'), ball(1, 0, 8, 4), matMul(matTranslate(X0 - s + (k - 1) * 0.9, y, a + Z0 + (k % 2) * 0.5), matScale(1.25, 1.0 - 0.15 * (k % 2), 0.95)));
-  }
+  // olive branches heaped behind the barriers near the obelisk, about 1 m high (trees.ts 'heap')
+  for (const [a, s] of [[-20, 9], [-20, -9], [-14, 17], [-14, -17], [14, 17], [14, -17], [20, 9], [20, -9]] as [number, number][]) stand('heap', a, s, g(a, s), 1, (a * 0.7 + s) % 6.28);
+  // every planted thing at once (one leaf sheet, a draw for each kind's variant)
+  const trees = addTrees(ctx.world, stands);
 
   // the camera scaffold by the Braccio di Costantino: tube, a platform at 2.4 m, a two-rail guard
   {
@@ -211,12 +251,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     wood: { color: 0x5b3b24, roughness: 0.55 },
     gilt: { color: 0xb38b3c, roughness: 0.35, metalness: 0.7 },
     red: { color: 0x8a1a1c, roughness: 0.85 },
-    grass: { color: 0x587236, roughness: 0.95 },
-    path: { color: 0xdcd6c8, roughness: 0.8 },
-    shrub: { color: 0x4b5d37, roughness: 0.95 },
-    trunk: { color: 0x5c5347, roughness: 0.95 },
-    olive: { color: 0x7d8866, roughness: 0.9 },
-    heap: { color: 0x6f7b5a, roughness: 0.95 },
+    planter: { color: 0xc9c5bd, roughness: 0.85 },
     barrier: { color: 0xe9e8e3, roughness: 0.55, metalness: 0.2 },
     steel: { color: 0xa2a6a8, roughness: 0.45, metalness: 0.65 },
     frame: { color: 0x1e2023, roughness: 0.6 },
@@ -233,8 +268,12 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     geo.setIndex(new BufferAttribute(new Uint32Array(m.i), 1));
     geo.computeBoundingSphere();
     const spec = MATS[k];
-    const mat = new MeshStandardNodeMaterial({ color: spec.color, roughness: spec.roughness, metalness: spec.metalness ?? 0 });
-    if (spec.emissive !== undefined) mat.emissive.set(spec.emissive);
+    let mat: MeshStandardNodeMaterial;
+    if (CUSTOM[k]) mat = CUSTOM[k]();
+    else {
+      mat = new MeshStandardNodeMaterial({ color: spec.color, roughness: spec.roughness, metalness: spec.metalness ?? 0 });
+      if (spec.emissive !== undefined) mat.emissive.set(spec.emissive);
+    }
     const mesh = new ThreeMesh(geo, mat);
     mesh.name = `dress.${k}`;
     mesh.castShadow = k !== 'screen' && k !== 'path' && k !== 'grass';
@@ -244,5 +283,5 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     triangles += m.triangles;
   }
   ctx.shadows.invalidate();
-  return { triangles, pieces };
+  return { triangles: triangles + trees.triangles, pieces: { ...pieces, ...Object.fromEntries(Object.entries(trees.stands).map(([k, n]) => [`trees.${k}`, n])) } };
 }
