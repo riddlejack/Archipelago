@@ -199,7 +199,7 @@ export const AIR_FAR: AirParams = { ...AIR_RAYS, rayleigh: [3.0e-6, 13.0e-6, 40.
 /**
  * The air the range is seen through from the bend at 4:08 pm on 8 August 2025 (bend.ts): a clearer afternoon than the
  * 11 August hilltop's, the range slate grey-blue with its rock and snow legible in his cover (wyoming-20250808-001).
- * Fitted on four faces of the range at his pose (&ftint= &fray= &fmie= &fgain= to compare; October 9, 02:40): his
+ * Fitted on four faces of the range at his pose (&ftint= &fray= &fmie= &fgain= to compare; October 9, 02:15): his
  * faces 90-101, 116-124, 156-162 (sRGB medians); with AIR_FAR they were 100-117, 143-160, 206-216 (32 levels off,
  * pale cyan), with these 82-96, 109-124, 152-166 (7.4 off): less blue scattering, a little more haze, half the light.
  */
