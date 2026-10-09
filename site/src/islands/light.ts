@@ -23,7 +23,7 @@
 // texel; never while the camera holds still. Its casters are what its narrow frustum keeps (three culls by it).
 // Fragments read it inside the box, the slab's map outside, and the two mixed across NEAR_FADE of the box at its
 // edge, so the join is a band where the edge sharpens, not a line; only the map in force is read away from the
-// band. It stands aside where it would be no finer than half the slab's texel (a far orbit: it is not drawn at
+// band. It stands aside where it would be no finer than three quarters of the slab's texel (a far orbit: it is not drawn at
 // all there), easing out on the way, at the governor's tiers 3 and 4 (a 1024 slab map), and with ?near=off
 // (the slab's map alone, as before). Same filter and the same receiver-plane bias, at its own texel.
 import {
@@ -251,9 +251,13 @@ const NEAR_SIZE = 2048;
 const NEAR_TEXEL_MIN = 0.01;
 /** How far each near map reaches along the view's rays, as a multiple of the nearest ground they meet: the first
  *  is finest; the others take over where a texel of the one before would cover more than a few pixels. */
-// Three maps ([2.5, 6, 15]) are what the grazing view needs, but with more than one, drawing a later map's layer
-// leaves the first map's layer empty (round four, r4-E3: out-shadow/HANDOFF.md); one map until that is found.
+// Three maps: what the grazing view needs (r4-E3 saw a later map's layer leave the first empty: that was the destroyed
+// depth texture, fixed in NearArray.get by r4-E3c).
 const NEAR_REACH = [2.5, 6, 15];
+/** A near map counts fully while its texel is under the first share of the slab's, and not at all from the second. Up
+ *  to half, it holds a 200 m view straight down over Australia's sand (a 0.11 m texel against the slab's 0.22): the
+ *  slab map's stair there was 1.12 px RMS, 0.88 with it (r4-E3d; 0.3 and 0.5 before, which left 200 m to the slab). */
+const NEAR_ON: [number, number] = [0.5, 0.75];
 /** How much larger than what it must cover a map is drawn (so a moving camera does not draw it on every frame). */
 const NEAR_PAD = 1.25;
 /** The band at a near map's edge over which it gives way to the next, as a share of its side. */
@@ -285,7 +289,7 @@ class NearArray {
     // Made on the GPU now, while the shaders that read it are still being built. Left to its first draw (which can
     // come long after, when the eye first comes down), three makes the depth texture again at that draw and
     // destroys the first, which every lit shader built before then still binds: "Destroyed texture used in a
-    // submit" on every frame after (round four, r4-E3c), and the first draw read back as empty (E3b's `again`).
+    // submit" on every frame after (round four, r4-E3c). (Each layer's first draw is still empty: `fresh` in makeLight.)
     (builder.renderer as unknown as { initRenderTarget: (t: RenderTarget) => void }).initRenderTarget(shadowMap);
     this.made = { shadowMap, depthTexture };
     return this.made;
@@ -507,11 +511,14 @@ export function makeLight(
       steepest: steepU,
       texelM: texelMU,
       nextTexelM: uniform(1),
-      /** How much it counts (0 to 1): it eases out as its texel nears half the slab's. */
+      /** How much it counts (0 to 1): it eases out as its texel nears three quarters of the slab's (NEAR_ON). */
       on: uniform(0),
       dir: new Vector3(),
       turn: 0,
-      /** Drawn last frame for a new box: drawn once more on this one (see placeNear). */
+      /** Its layer has never been drawn: the first draw of each layer comes out empty, so it is drawn on the next
+       *  frame too (r4-E3d: Australia, the first box at 60 m showed no shadow; a box placed later, anywhere on the
+       *  slab, matched ?near=every to the pixel on its first draw). Why the first is empty is not known. */
+      fresh: true,
       again: false,
       state: { valid: false, level: 0, side: 0, l: 0, r: 0, b: 0, t: 0, on: 0, draws: 0 },
     };
@@ -688,8 +695,8 @@ export function makeLight(
       }
     }
     const need = Math.max(nearMin, NEAR_PAD * Math.max(r - l, t - b));
-    // it counts fully while its texel is under 0.3 of the slab's, and not at all from half
-    const on = Math.min(1, Math.max(0, (0.5 - need / size / slabTexel) / 0.2));
+    // it counts fully while its texel is under half the slab's, and not at all from three quarters (NEAR_ON)
+    const on = Math.min(1, Math.max(0, (NEAR_ON[1] - need / size / slabTexel) / (NEAR_ON[1] - NEAR_ON[0])));
     if (on === 0) return stepOut(c);
     st.on = on;
     c.on.value = on;
@@ -741,12 +748,13 @@ export function makeLight(
     // the matrix the receivers read, now: the map is drawn later in this frame, in the scene's pass
     c.shadow.updateMatrices(c.light);
     c.shadow.needsUpdate = true;
-    c.again = true;
+    if (c.fresh) c.again = true;
+    c.fresh = false;
   };
   const placeNear = (camera: Camera, heightAt: (x: number, z: number) => number, size: number): void => {
     if (!nearWanted || !nearUsable || size === 0) return cascades.forEach(stepOut);
     for (const c of cascades) {
-      if (c.again && query?.get('again') !== 'off') c.shadow.needsUpdate = true;
+      if (c.again && c.state.valid) c.shadow.needsUpdate = true;
       c.again = false;
     }
     camera.updateMatrixWorld();
