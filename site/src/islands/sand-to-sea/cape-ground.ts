@@ -107,7 +107,7 @@ const triple = (k: string, d: [number, number, number], old: [number, number, nu
 // the lit faces), a smaller share of the sky's light (CAPE_SKY), and in its place the warm light its own lit stone and
 // leaves throw into its shade (CAPE_BOUNCE, going with the sun: capeDaylight). The island's light is untouched.
 /** The orthophoto's grade taken out on the bare stone (linear multipliers on the albedo sheet and the stone's tone) */
-const STONE_GRADE = triple('capeg', [1.5, 1.25, 1.05]);
+const STONE_GRADE = triple('capeg', [1.575, 1.31, 1.1]);
 /** and on the leaves (the maquis' tone, and the albedo sheet where the cover says maquis) */
 const LEAF_GRADE = triple('capel', [0.95, 1.0, 0.55]);
 /** The cape's share of the sky's light (the fill and the dome's), and the warm light its own lit stone and leaves throw
@@ -220,7 +220,7 @@ export function capeSurface(o: CapeOptions) {
       const around = smoothstep(0.06, 0.4, texture(o.sheets.cover, uv).level(2).r).mul(float(1).sub(veg));
       const tufts = smoothstep(0.05, 0.35, n1.y.mul(0.6).add(n2.x.mul(0.5)).add(around.mul(0.5)).sub(0.25)).mul(around);
       bare = mix(bare, bareTone.mul(vec3(0.62, 0.66, 0.4)), tufts.mul(0.75));
-      bare = bare.mul(float(1).sub(around.mul(0.42)));
+      bare = bare.mul(float(1).sub(around.mul(0.32)));
       // and the small scrub and the grass's tussocks over all of it, half a metre and less, thickest by the maquis: the
       // fine dark speckle of 008's tops (bare, the ground read as snow from 120 m)
       const tussock = smoothstep(0.16, 0.36, n1.w.mul(0.7).add(n0.y.mul(0.45)).add(around.mul(0.25))).mul(float(1).sub(veg));
