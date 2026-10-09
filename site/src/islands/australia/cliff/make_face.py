@@ -113,22 +113,15 @@ class Cut:
         self.lat_c, self.lon_c = m["centre"]["lat"], m["centre"]["lon"]
         self.m_lon = 111320.0 * math.cos(math.radians(self.lat_c))
         self.B = math.radians(m["up_bearing_deg"])
-        # how steep the ground is as the engine lays its layers by it (ground.ts steepTexture: 1 - the normal's y
-        # from central differences, blurred by 1 4 6 4 1 each way); the limestone layer takes ground over 0.36 to 0.46
-        # of it (def.ts, with 0.08 of noise either way)
-        gz, gx = np.gradient(self.H, self.D / (self.NZ - 1), self.W / (self.NX - 1))
-        taps = np.array([1, 4, 6, 4, 1], float) / 16
-        st = 1 - 1 / np.sqrt(1 + gx * gx + gz * gz)
-        self.steep = ndimage.convolve1d(ndimage.convolve1d(st, taps, axis=1, mode="nearest"), taps, axis=0, mode="nearest")
 
-    def sample(self, x, z, A=None):
+    def sample(self, x, z):
         i = (np.asarray(x, float) / self.W + 0.5) * (self.NX - 1)
         j = (np.asarray(z, float) / self.D + 0.5) * (self.NZ - 1)
         i0 = np.clip(np.floor(i).astype(int), 0, self.NX - 2)
         j0 = np.clip(np.floor(j).astype(int), 0, self.NZ - 2)
         fi = np.clip(i - i0, 0, 1)
         fj = np.clip(j - j0, 0, 1)
-        H = self.H if A is None else A
+        H = self.H
         return (H[j0, i0] * (1 - fi) * (1 - fj) + H[j0, i0 + 1] * fi * (1 - fj) + H[j0 + 1, i0] * (1 - fi) * fj
                 + H[j0 + 1, i0 + 1] * fi * fj)
 
@@ -207,17 +200,19 @@ def line_from(cut, P):
 T_GRID = np.arange(SEARCH_LAND, SEARCH_SEA + 1e-9, 0.1)
 
 
-def profiles(cut, w, A=None):
+def profiles(cut, w):
     X = w["x"][:, None] + w["nx"][:, None] * T_GRID[None]
     Z = w["z"][:, None] + w["nz"][:, None] * T_GRID[None]
-    return cut.sample(X, Z, A)
+    return cut.sample(X, Z)
 
 
-def bank_crest(hp, sp, t_from):
+def bank_crest(hp, t_from):
     """The clifftop's crest on one profile: going inland from t_from (the bake's wall at the brink's height), the first
-    t past which the ground's steepness (sp, as the engine has it) stays under BANK_CREST_DEG's for BANK_CREST_RUN
-    metres; None if there is none inside the search."""
-    gentle = sp < 1 - math.cos(math.radians(BANK_CREST_DEG))
+    t past which the ground rises inland at less than BANK_CREST_DEG (or falls) for BANK_CREST_RUN metres, its slope
+    taken over a metre as the engine's steepness is (ground.ts); None if there is none inside the search. Signed: the
+    back of a rim falling into a hollow behind it is the crest's far side, not more wall."""
+    rise = -np.gradient(ndimage.uniform_filter1d(hp, 11, mode="nearest"), 0.1)
+    gentle = rise < math.tan(math.radians(BANK_CREST_DEG))
     run = int(round(BANK_CREST_RUN / 0.1))
     j = int(np.clip(np.searchsorted(T_GRID, t_from), 0, len(T_GRID) - 1))
     # all gentle over [k - run, k]: a running count of steep samples
@@ -305,7 +300,6 @@ def design(cut, w, survey, cam, log):
     s = w["s"]
     rows = np.arange(ROW_Y0, ROW_TOP + 1e-9, ROW_DY)
     Hp = profiles(cut, w)
-    Sp = profiles(cut, w, cut.steep)
     o_hf = wall_offsets(Hp, rows)
     bank_flat, bank_none = [], []
     # the wall's foot and top on the bake: where the steep part ends seaward and landward of the 25 m line
@@ -577,7 +571,7 @@ def design(cut, w, survey, cam, log):
         # Where the bake's crest is no higher than the cap's top (his frame, where the face stands metres in front of
         # the bake's wall), the bank runs on inland, nearly level, to where the ground is 0.75 m over the cap's top.
         o0 = float(np.interp(yc, R, o))
-        crest = bank_crest(Hp[i], Sp[i], float(np.interp(yb, R, o_hf[i])))
+        crest = bank_crest(Hp[i], float(np.interp(yb, R, o_hf[i])))
         o_up = float(np.interp(yc + 0.75, R, o_hf[i]))
         if o_up <= SEARCH_LAND + 0.5:
             o_up = None
