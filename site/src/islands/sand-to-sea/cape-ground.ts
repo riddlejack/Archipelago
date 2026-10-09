@@ -15,6 +15,7 @@ import * as THREE from 'three/webgpu';
 import {
   dFdx, dFdy, float, length, max, mix, normalize, positionWorld, saturate, smoothstep, texture, vec2, vec3,
 } from 'three/tsl';
+import { loadTexture } from '../textures';
 import { noiseTaps } from './sand';
 import type { Layout } from './ground';
 
@@ -50,9 +51,9 @@ export async function loadCapeSheets(dir: string): Promise<CapeSheets | null> {
     const r = await fetch(`${dir}/cape.json`);
     if (!r.ok) return null;
     const meta = (await r.json()) as CapeMeta;
-    const loader = new THREE.TextureLoader();
+    // (decoded off the main thread, flipped as a TextureLoader's image is: textures.ts)
     const [albedo, cover, tones] = await Promise.all([
-      loader.loadAsync(`${dir}/cape-albedo.webp`), loader.loadAsync(`${dir}/cape-cover.png`), loader.loadAsync(`${dir}/cape-tones.png`),
+      loadTexture(`${dir}/cape-albedo.webp`), loadTexture(`${dir}/cape-cover.png`), loadTexture(`${dir}/cape-tones.png`),
     ]);
     prepare(albedo, true);
     prepare(cover, false, 4);
@@ -77,6 +78,9 @@ export interface CapeOptions {
   rockTone: THREE.Texture;
   /** unit vector to the sun, world */
   sunDir: [number, number, number];
+  /** the photographed stone (rock.ts, 'cc0'): its normal tile (stone.webp) beside the tone (`rockTone` is then
+   *  stone-tone.webp). Left out: the grown tile's tone, as before (`?stone=grown`) */
+  stoneTile?: THREE.Texture | null;
 }
 
 /** The albedo of what grows and what stands, near the camera (linear), against his frames: the maquis' darkest
@@ -137,8 +141,14 @@ export function capeSurface(o: CapeOptions) {
 
   // the stone near at hand: its grown tile's tone at two sizes (rock.ts's), lichen in orange patches and grit
   o.rockTone.wrapS = o.rockTone.wrapT = THREE.RepeatWrapping;
-  const toneA = texture(o.rockTone, p.xz.div(4.2).add(0.37)).rgb.mul(2);
-  const toneB = texture(o.rockTone, p.xz.div(1.3).add(0.71)).rgb.mul(2);
+  // (with the photographed stone: the worn rock's tone and occlusion at its own size, and its relief from the normal
+  // tile at the same place, in place of the grown tone's second size and the slope that was read off its colours)
+  const cc0 = !!o.stoneTile;
+  const stoneUv = p.xz.div(2.4).add(0.37);
+  const toneAt = cc0 ? texture(o.rockTone, stoneUv) : null;
+  const toneA = toneAt ? vec3(toneAt.y.mul(mix(float(1), toneAt.w.div(0.9632), 0.5)).mul(2)) : texture(o.rockTone, p.xz.div(4.2).add(0.37)).rgb.mul(2);
+  const toneB = cc0 ? vec3(1) : texture(o.rockTone, p.xz.div(1.3).add(0.71)).rgb.mul(2);
+  const fineSlope = cc0 ? texture(o.stoneTile!, stoneUv).zw.mul(2).sub(1) : null;
   const lichen = smoothstep(0.38, 0.62, n1.z.mul(0.7).add(n2.w.mul(0.5))).mul(smoothstep(0.2, 0.0, veg)).mul(0.55);
   const stoneDetail = mix(vec3(1), toneA, 0.8).mul(mix(vec3(1), toneB, fine.mul(0.6)))
     .mul(float(1).add(n0.y.mul(0.12).mul(fine)));
@@ -161,7 +171,9 @@ export function capeSurface(o: CapeOptions) {
   // stone's tile close by
   const standsUp = smoothstep(0.1, 0.5, relief);
   const lean = gWorld.mul(mix(float(0.55), float(0.9), near)).mul(standsUp);
-  const tileSlope = vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35).mul(near).mul(float(1).sub(veg));
+  // (the grown tone's channels read as a slope wrinkled the cape's ground like paper; the worn rock's own relief does not)
+  const tileSlope = (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
+    : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
   const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.5).mul(veg).mul(near);
   const normal = normalize(o.macroNormal.sub(lean).add(tileSlope).add(crownBump));
 

@@ -18,6 +18,7 @@ import {
   Fn, cameraPosition, color, densityFogFactor, float, fog, mix, output, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { groundGeometry } from '../slab';
+import { loadTexture } from '../textures';
 import { bearingToWorld } from '../sun';
 import type { IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
@@ -84,12 +85,14 @@ const json = async (url: string) => {
   if (!r.ok) throw new Error(`sand to sea: ${url} answered ${r.status}`);
   return r.json();
 };
-const loader = new THREE.TextureLoader();
-const load = (url: string) => loader.loadAsync(url);
-/** A baked tile that may not exist yet: a 1 x 1 stand-in of the given colour takes its place. */
+/** A baked sheet, decoded off the main thread (textures.ts; a TextureLoader <img> is decoded inside the first frame
+ * that draws it). It samples as a TextureLoader texture did: flipped as it is decoded. */
+const load = (url: string) => loadTexture(url, { colorSpace: THREE.NoColorSpace });
+/** A baked tile that may not exist yet, read as stored (no flip: rock.ts reads its tiles unflipped): a 1 x 1 stand-in
+ * of the given colour takes its place. */
 async function loadOr(url: string, rgba: [number, number, number, number]) {
   try {
-    return await load(url);
+    return await loadData(url);
   } catch {
     const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1, THREE.RGBAFormat);
     t.needsUpdate = true;
@@ -123,6 +126,8 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   // a tenth of the flight (p 0.26 to 0.34), where the stand-in has already gone over to what stands behind it. So the
   // flat sheet (and layouts a and b) is the default until the core's sea takes the descent's dusk.
   const engineSea = layout === 't' && q.get('sea') === 'engine';
+  /** the stone's tiles (rock.ts): the photographed sets since round three, the grown tile with ?stone=grown */
+  const stone: 'cc0' | 'grown' = q.get('stone') === 'grown' ? 'grown' : 'cc0';
   // (?env= and ?bounce= scale the two, for looking)
   const ENV = Number(q.get('env') ?? DAY.env);
   const BOUNCE = DAY.bounce.map((v) => v * Number(q.get('bounce') ?? 1)) as [number, number, number];
@@ -275,14 +280,17 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     ground: async (ctx) => {
       const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
         load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`), load(`${ROOT}/ripples.png`),
-        loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255]),
+        // the stone: the photographed sets (rock.ts; pipeline/island_sand_to_sea_stone.py), or the grown tile (?stone=grown)
+        ...(stone === 'grown'
+          ? [loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255])]
+          : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
         loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
       ]);
       capeSheets = cape;
       ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise, cape?.albedo, cape?.cover, cape?.tones].forEach((t) => t?.dispose()));
       noiseTile = noise;
       const material = createGroundMaterial({
-        layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs,
+        layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs, stone,
         capeFromX: meta.composition.capeMeasuredFromX, duneToX: layout === 't' ? meta.composition.duneField.toX : undefined,
         sunDir: ctx.sunDirection.toArray() as [number, number, number], cape,
         // (under the dome the sand keeps the sky light it had under the old fill of 0.5: the lift is for the stone)

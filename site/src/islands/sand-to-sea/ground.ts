@@ -34,6 +34,8 @@ export interface GroundOptions {
   ripples: THREE.Texture;
   rockTile: THREE.Texture;
   rockTone: THREE.Texture;
+  /** which stone the two tiles are (rock.ts): 'cc0' stone.webp and stone-tone.webp, 'grown' rock.png and rock-tone.png */
+  stone?: 'cc0' | 'grown';
   /** noise.png: four independent noises (sand.ts, noiseTaps) */
   noise: THREE.Texture;
   /** the composed slab's x from which the ground is the measured cape */
@@ -135,6 +137,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // top-down sheet cannot streak) the weight falls away and the cliffs take rock.ts's stone from the side.
   const cape = o.cape ? capeSurface({
     sheets: o.cape, xs, zs, layout: o.layout, macroNormal, noise: o.noise, rockTone: o.rockTone, sunDir: o.sunDir,
+    stoneTile: o.stone === 'grown' ? null : o.rockTile,
   }) : null;
   const capeK = cape
     ? cape.inside.mul(A.b).mul(smoothstep(0.55, 0.8, normalWorld.y)).mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
@@ -143,7 +146,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
   const rock = rockSurface({
-    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir,
+    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
     shows: float(1).sub(sandK).mul(float(1).sub(capeK.mul(0.999))), // (under the cape's own ground the stone is not read)
   });
 

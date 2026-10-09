@@ -1,0 +1,21 @@
+{
+ "$comment": "Written by pipeline/island_sand_to_sea_stone.py; do not edit by hand.",
+ "size": 1024,
+ "licence": "CC0 1.0 (Poly Haven; authors in _textures/manifest.json)",
+ "stone.webp": "R,G cliff normal x, y (y down the rows); B,A worn rock normal x, y",
+ "stone-tone.webp": "R cliff tone, G worn rock tone (128 = x1); B cliff AO, A worn rock AO",
+ "sets": {
+  "cliff": {
+   "set": "marble_cliff_03",
+   "rmsSlope": 0.8515,
+   "meanAo": 0.8111,
+   "toneSpread": 0.11
+  },
+  "worn": {
+   "set": "worn_rock_natural_01",
+   "rmsSlope": 0.208,
+   "meanAo": 0.9632,
+   "toneSpread": 0.11
+  }
+ }
+}

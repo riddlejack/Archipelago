@@ -51,7 +51,18 @@ export interface RockOptions {
   sunDir?: [number, number, number];
   /** 0..1 how much of this ground is stone to the eye (left out: all of it); where it is 0 the tiles are not read */
   shows?: any;
+  /** which tiles `tile` and `tone` are: 'cc0' the photographed sets packed by island_sand_to_sea_stone.py (stone.webp,
+   * stone-tone.webp; the default since round three), 'grown' the grown tile (rock.png, rock-tone.png; `?stone=grown`) */
+  stone?: 'cc0' | 'grown';
 }
+
+/** The photographed sets' RMS slope as packed (stone.json), and their mean ambient occlusion. */
+const STONE = { cliffRms: 0.8515, wornRms: 0.208, cliffAo: 0.8111, wornAo: 0.9632 };
+/** Metres one tile covers at each size with the photographed sets (the worn rock is 2 m a tile, the cliff 5.75 m). */
+export const STONE_SCALES: [number, number, number] = [2.4, 19, 88];
+/** The photographed sets' strength at each size (a multiplier of the packed slope): the worn rock whole near its true
+ * size and a few times weaker laid larger (gentle ground is not crumpled at ten metres), the cliff's blocks at half. */
+const CC0_K = [{ fine: 1.6, cliff: 0.5 }, { fine: 0.55, cliff: 0.5 }, { fine: 0.4, cliff: 0.4 }];
 
 /** Metres of ground one tile covers at each of the three sizes. */
 export const ROCK_SCALES: [number, number, number] = [4.2, 19, 88];
@@ -87,7 +98,13 @@ export function rockSurface(o: RockOptions) {
   const cliff = smoothstep(0.80, 0.52, N.y); // from about 37 degrees to about 59
   // a size shows while its blocks (about a tenth of a tile) are wider than a few pixels, and gives way to the next
   const seen = (size: number) => smoothstep(1.0, 3.0, float(size * 0.1).div(footprint));
-  const [s0, s1, s2] = ROCK_SCALES;
+  // The stone (round three, B4). The grown tile is a net of tilted shards with an RMS slope over 1: laid at three sizes
+  // it wrinkled at every scale, crumpled paper at 1:1. The photographed sets (`cc0`) give each kind of ground its own
+  // stone: a weathered surface with pits and grit and no shards on gentle ground (the hamada's pavement, the cape's
+  // tops), at a slope of about a third at its true size and a tenth when laid larger; a jointed face in blocks and
+  // beds on anything steep. Each tap reads both (one RGBA tile), so the taps are the grown tile's.
+  const cc0 = o.stone !== 'grown';
+  const [s0, s1, s2] = cc0 ? STONE_SCALES : ROCK_SCALES;
   const k0 = seen(s0), k1 = seen(s1);
 
   // from three sides: each face of the ground takes the tile from the axis it most faces. A side that would carry
@@ -103,17 +120,28 @@ export function rockSurface(o: RockOptions) {
     const side = (axes: 'zy' | 'xz' | 'xy', k: number, weight: any) => {
       const uv = p[axes].div(size).add(offset * k), dx = reachX[axes].div(size), dy = reachY[axes].div(size);
       return {
-        tile: tapWhere(o.tile, uv, dx, dy, weight.mul(counts), [0.5, 0.5, 1, 0.5]),
-        tone: toneCounts ? tapWhere(o.tone, uv, dx, dy, weight.mul(toneCounts), [0.5, 0.5, 0.5, 1]).rgb : null,
+        tile: tapWhere(o.tile, uv, dx, dy, weight.mul(counts), cc0 ? [0.5, 0.5, 0.5, 0.5] : [0.5, 0.5, 1, 0.5]),
+        tone: toneCounts ? (cc0 ? tapWhere(o.tone, uv, dx, dy, weight.mul(toneCounts), [0.5, 0.5, STONE.cliffAo, STONE.wornAo])
+          : tapWhere(o.tone, uv, dx, dy, weight.mul(toneCounts), [0.5, 0.5, 0.5, 1]).rgb) : null,
       };
     };
     const x = side('zy', 1, w.x), y = side('xz', 1.7, w.y), z = side('xy', 2.3, w.z);
-    const nx = x.tile.xyz.mul(2).sub(1), ny = y.tile.xyz.mul(2).sub(1), nz = z.tile.xyz.mul(2).sub(1);
+    // the slope a tap adds in the tile's own axes (u, v): the grown tile's normal, or the photographed sets', the
+    // cliff's on steep ground and the worn rock's on gentle, each at this size's strength
+    const at = (t: any) => (cc0 ? mix(t.zw.mul(2).sub(1).mul(sizeK.fine), t.xy.mul(2).sub(1).mul(sizeK.cliff), cliff) : t.xy.mul(2).sub(1));
+    const sizeK = cc0 ? CC0_K[size === s0 ? 0 : size === s1 ? 1 : 2] : { fine: 1, cliff: 1 };
+    const nx = at(x.tile), ny = at(y.tile), nz = at(z.tile);
     const slope = vec3(0, nx.y, nx.x).mul(w.x)
       .add(vec3(ny.x, 0, ny.y).mul(w.y))
       .add(vec3(nz.x, nz.y, 0).mul(w.z));
-    const height = x.tile.a.mul(w.x).add(y.tile.a.mul(w.y)).add(z.tile.a.mul(w.z));
-    const tone = toneCounts ? x.tone.mul(w.x).add(y.tone.mul(w.y)).add(z.tone.mul(w.z)).mul(2) : vec3(1);
+    // (with the photographed sets the plants' height cue is the worn rock's own relief across the tile)
+    const hOf = (t: any) => (cc0 ? t.z : t.a);
+    const height = hOf(x.tile).mul(w.x).add(hOf(y.tile).mul(w.y)).add(hOf(z.tile).mul(w.z));
+    // the tone: the grown tile's colour, or the sets' luminance about its mean with their crevices' occlusion
+    const toneOf = (t: any) => (cc0
+      ? vec3(mix(t.y.mul(mix(float(1), t.w.div(STONE.wornAo), 0.5)), t.x.mul(mix(float(1), t.z.div(STONE.cliffAo), 0.5)), cliff))
+      : t);
+    const tone = toneCounts ? toneOf(x.tone).mul(w.x).add(toneOf(y.tone).mul(w.y)).add(toneOf(z.tone).mul(w.z)).mul(2) : vec3(1);
     return { slope, height, tone };
   };
   // (the finest size is used only through k0 and the middle size's tone only through k1; the middle size's height
@@ -125,7 +153,8 @@ export function rockSurface(o: RockOptions) {
   const foothill = float(1).sub(o.limestone);
   const gravel = smoothstep(0.68, 0.87, N.y).mul(foothill); // gentler than about 40 degrees
   // (the tile's own relief is strong, RMS slope over 1: from a metre away at full strength it is crumpled paper)
-  const slope = a.slope.mul(k0).mul(0.32).add(b.slope.mul(k1).mul(0.6)).add(c.slope.mul(0.75)).mul(mix(float(1), float(0.35), gravel));
+  const slope = (cc0 ? a.slope.mul(k0).add(b.slope.mul(k1)).add(c.slope)
+    : a.slope.mul(k0).mul(0.32).add(b.slope.mul(k1).mul(0.6)).add(c.slope.mul(0.75))).mul(mix(float(1), float(0.35), gravel));
 
   // beds: the stone lies in layers that dip a few degrees along the cape; each has its own tone, and on a steep
   // face an open joint is a dark line with a lit lip under it
@@ -180,13 +209,15 @@ export function rockSurface(o: RockOptions) {
   const iron = smoothstep(0.22, 0.62, stainPatch.add(smoothstep(70, 4, p.y).mul(0.25))).mul(onFace);
   const scrubField = noise.solid(p, 2.4, 1.8, 0.71, 0.29).add(ledge.mul(0.5)).add(noise.solid(p, 11, 8, 0.33, 0.61).mul(0.35));
   const scrubSeen = smoothstep(1.4, 0.45, footprint);
-  const scrubDots = smoothstep(0.66, 0.74, scrubField).mul(onFace);
+  const scrubDots = (cc0 ? smoothstep(0.7, 0.78, scrubField) : smoothstep(0.66, 0.74, scrubField)).mul(onFace);
   const rockColor = stone.mul(tone)
     .mul(float(1).add(bedTone.mul(0.13)))
-    .mul(float(1).sub(saturate(joint.mul(0.5).add(streak.mul(0.2)).add(hollow))))
+    .mul(float(1).sub(saturate(joint.mul(cc0 ? 0.26 : 0.5).add(streak.mul(0.2)).add(hollow))))
     .mul(mix(vec3(1), vec3(1.3, 0.93, 0.72), iron.mul(0.75)))
     .mul(float(1).sub(onFace.mul(0.1).mul(float(1).sub(scrubSeen))));
-  const faceColor = mix(rockColor, vec3(0.022, 0.027, 0.017), scrubDots.mul(scrubSeen));
+  // (the scrub on the ledges is the maquis' dark olive, not near black: at 0.022 it read as holes and black marks down
+  // the cliff at 1:1. With the grown tile it stays as it was.)
+  const faceColor = mix(rockColor, cc0 ? vec3(0.052, 0.068, 0.034) : vec3(0.022, 0.027, 0.017), scrubDots.mul(scrubSeen));
 
   // What grows, in the order it comes along the arc: dry grass, a thin straw sward in tussocks that knits and turns
   // olive as the ground greens; scrub, which begins as single tufts beside the dunes, is cushions across the
