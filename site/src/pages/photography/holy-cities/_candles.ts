@@ -706,7 +706,8 @@ export function candleGround(ctx: LightContext): LightHandle {
         // beside its head are not burning when the wall comes into the window; each kindles, in its turn, once its
         // flame has been seen. From the arch's springing down they burn as they always did (the nave's own light is
         // behind them there, and a fling to the Holy Sepulchre's rows lands on a lit wall).
-        kindle: () => (plan ? { top: -1e9, bottom: plan.spring } : null),
+        // (`dark`: Florence's plinth is last seen a little over where this wall is whole; no chain shows above that line)
+        kindle: () => (plan ? { top: -1e9, bottom: plan.spring, dark: headLines().whole + 6 } : null),
         // a click on the wall is the wall's; one inside the opening is the nave's
         clickable: (x, yDoc) => !(plan && inArch(plan, x, yDoc)),
         // (where the photographs rest: their boxes without the room's arrival transform, which holds a photograph

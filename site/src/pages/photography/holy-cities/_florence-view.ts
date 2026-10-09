@@ -116,15 +116,17 @@ export const GALLERY_OVER_FIRST = 1.31;
 export const FOOT_SCREENS = 0.9;
 /**
  * The wall's foot (fourth round, October 7, 2026). Under the last photograph's closing courses a dado of the white,
- * then the plinth: `plinth` screens of it stand whole over the line where Elsewhere's wall is whole under it, and from
- * there it goes into that wall, gone a little over Elsewhere's label. `hand`: from the last photograph's foot to the
+ * then the plinth: `plinth` screens of it stand over the line where the wall that follows (the Holy Sepulchre's,
+ * since October 9, 2026) is whole under it; its light falls to nothing down it, black `gap` screens over that line,
+ * and from the line the black goes, slowly, gone `under` screens under the next section's head (the wall there is
+ * uncovered over two of its courses and more, so no one joint of it is where it begins). `hand`: from the last photograph's foot to the
  * dado's head, m (the shader's FOOT_HAND and its closing courses). `dadoMin`: the least dado there may be, m.
  * `white` and `green`: what the shader paints at the full light of the piazza's shade, as the tone curve takes it
  * in (linear, before the curve): the darkest of the dado's white (a joint on a grey vein) and the lightest of the
  * plinth's green (a pale thread), read off headless frames at 2000 by 1200. The rail's inks are told the white's
  * darkest above the plinth's top and the green's lightest under it.
  */
-export const FOOT = { hand: 0.39, plinth: 0.22, dadoMin: 0.3, clear: 8, white: 0.45, green: 0.3 } as const;
+export const FOOT = { hand: 0.39, plinth: 0.22, dadoMin: 0.3, under: 0.08, white: 0.45, green: 0.3, gap: 0.035 } as const;
 /** The piazza's shade: its edge stands this many screens above the last photograph's foot at the window's left, and rises this many px per px to the right. */
 export const SHADE = { above: 0.34, slant: -0.055, soft: 0.085 } as const;
 /**
@@ -204,16 +206,18 @@ export interface FlorenceLayout {
   /** the head of what follows Florence (Elsewhere's section), document px: the wall's foot is set out up from it */
   next?: number;
 }
-/** The wall's foot, document px: the dado's head, the plinth's top (the line), where the plinth begins to go, where it has gone. */
-export interface FlorenceFoot { dado: number; line: number; solid: number; end: number }
+/** The wall's foot, document px: the dado's head, the plinth's top (the line), where the plinth has gone black, where that black begins to go, where it has gone. */
+export interface FlorenceFoot { dado: number; line: number; dark: number; solid: number; end: number }
 export function footFor(g: FlorenceLayout, vh: number): FlorenceFoot {
   const dado = g.foot + FOOT.hand * PX_PER_M;
   const next = g.next !== undefined && g.next > g.foot ? g.next : g.foot + FOOT_SCREENS * vh;
   // (Elsewhere's wall is whole from ELSE_WHOLE of a screen over its head: the plinth is whole to a little under that)
-  const end = Math.round(next - FOOT.clear);
-  const solid = Math.min(end - 24, Math.round(next - ELSE_WHOLE * vh) + 6);
+  const end = Math.round(next + FOOT.under * vh);
+  const solid = Math.round(next - ELSE_WHOLE * vh) + 6;
   const line = Math.round(Math.min(solid - 60, Math.max(dado + FOOT.dadoMin * PX_PER_M, solid - FOOT.plinth * vh)));
-  return { dado, line, solid, end };
+  // (black a little before the wall under it is uncovered: a gap of plain dark between the two buildings)
+  const dark = Math.max(line + 30, solid - Math.round(FOOT.gap * vh));
+  return { dado, line, dark, solid, end };
 }
 /**
  * How many of the gallery's bays, from its start, are end bays: as many as it takes for the arcade's face right of the
@@ -1091,7 +1095,7 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
       gl.uniform1f(clad.u.uPlain, geo.rail > 0 ? -1e5 : W + 100);
       gl.uniform3f(clad.u.uQuiet, quiet[0], quiet[1], quiet[2]);
       gl.uniform3f(clad.u.uShade, geo.foot - SHADE.above * vh - y, SHADE.slant, SHADE.soft * vh);
-      gl.uniform3f(clad.u.uBase, foot.line - y, foot.solid - y, foot.end - y);
+      gl.uniform4f(clad.u.uBase, foot.line - y, foot.solid - y, foot.end - y, foot.dark - y);
       gl.uniform1f(clad.u.uEnd, galBlind > 0 ? GAL.lead + (galBlind + 0.5) * GAL.pitch : -1e5);
       if (geo.band) gl.uniform4f(clad.u.uBand, geo.band[0] - y, geo.band[1] - y, 0, 1);
       else gl.uniform4f(clad.u.uBand, 0, 0, 0, 0);
@@ -1318,8 +1322,8 @@ export function mountFlorence(o: FlorenceOptions): FlorenceHandle {
         // the most that wall paints, which is more than is left of the plinth by there).
         if (docY >= foot.solid) return null;
         if (docY >= foot.line) {
-          const deep = smooth(foot.line, foot.solid, docY);
-          return toneLum(FOOT.green * FOOT_LIGHT.fall * (1 + (FOOT_LIGHT.deep - 1) * deep * (2 - deep)));
+          const deep = Math.min(1, (docY - foot.line) / Math.max(foot.dark - foot.line, 1));
+          return toneLum(FOOT.green * FOOT_LIGHT.fall * Math.pow(1 - deep, FOOT_LIGHT.deep));
         }
         if (docY > foot.dado) return toneLum(FOOT.white * (1 + (FOOT_LIGHT.fall - 1) * smooth(foot.dado, foot.line, docY)));
         return QUIET.says;

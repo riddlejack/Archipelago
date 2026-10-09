@@ -593,9 +593,26 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     if (!raf) raf = requestAnimationFrame(frame);
   };
   if (o.floats) o.floats.drive(true);
+  /** Jerusalem's head: a light met at more than this many windows a second is lit without ceremony; the longest a light waits its turn (ms). */
+  const FLING = 4;
+  const KINDLE_MAX = 1600;
   /** Jerusalem's head: the lights kindle one after another, about this long apart (ms). */
   const KINDLE_GAP = 420;
   let nextKindle = 0;
+  /** how fast the page is going, px a second (a light passed quickly is not watched kindling: it is simply lit) */
+  let speed = 0;
+  let speedAt = 0;
+  let speedY = window.scrollY;
+  const onSpeed = () => {
+    const now = performance.now();
+    const y = window.scrollY;
+    const dt = now - speedAt;
+    if (dt > 0 && dt < 250) speed = Math.max(Math.abs(y - speedY) / dt * 1000, speed * 0.6);
+    else speed = 0;
+    speedAt = now;
+    speedY = y;
+  };
+  window.addEventListener('scroll', onSpeed, { passive: true });
   let driven2: FloatHandle | null = null; // (the ending's lights are mounted after this ground: driven once they are there)
 
   function frame(now: number) {
@@ -648,11 +665,15 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
         const f = flicker(t, e.seed, e.x);
         // (a light of Jerusalem's head waits dark until its flame is first in the window, then takes its turn: one
         // after another, on the clock, never on the scroll; where nothing moves it is simply lit)
-        if (e.wait && (isStill || (e.yDoc > sy + 0.03 * vh && e.yDoc < sy + 0.95 * vh))) {
+        // A light the page has gone past (it is above the window), or that came into the window in a fling, was not
+        // watched: it is simply lit, so a fling never lands on a wall of dark lamps that all come up in view. No
+        // light waits more than KINDLE_MAX for its turn.
+        if (e.wait && (isStill || e.yDoc < sy + 0.95 * vh)) {
+          const plain = isStill || e.yDoc <= sy + 0.03 * vh || (now - speedAt < 200 && speed > FLING * vh);
           e.wait = false;
-          nextKindle = isStill ? now : Math.max(now + 120, nextKindle + KINDLE_GAP * (0.7 + 0.6 * e.seed));
-          e.born = isStill ? -1 : nextKindle;
-          e.wake?.(isStill ? 0 : nextKindle - now);
+          if (!plain) nextKindle = Math.min(now + KINDLE_MAX, Math.max(now + 120, nextKindle + KINDLE_GAP * (0.7 + 0.6 * e.seed)));
+          e.born = plain ? -1 : nextKindle;
+          e.wake?.(plain ? -1 : nextKindle - now);
         }
         const kindle = e.wait ? 0 : e.born < 0 ? 1 : smooth(0, e.kindleMs ?? 1000, now - e.born);
         if (kindle < 1 && !e.wait) kindling = true;
@@ -903,6 +924,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
       cancelAnimationFrame(raf);
       cancelAnimationFrame(resizeQ);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scroll', onSpeed);
       window.removeEventListener('resize', relayout);
       window.removeEventListener('click', onClick);
       document.removeEventListener('visibilitychange', onVis);

@@ -899,8 +899,9 @@ void main() {
 // the wall (the wall plane is at WALL). The gallery's own frame (_florence-gallery.ts) is that with x from the
 // gallery's start and z from the wall plane.
 
-/** How much of the piazza's light is left on the wall at the dado's foot, and of that at the plinth's foot (the view's lumAt mirrors them). */
-export const FOOT_LIGHT = { fall: 0.84, deep: 0.3 } as const;
+/** How much of the piazza's light is left on the wall at the dado's foot; down the plinth it goes to nothing, as one
+ *  less the way down raised to `deep` (the view's lumAt mirrors them). */
+export const FOOT_LIGHT = { fall: 0.84, deep: 1.5 } as const;
 
 /** The gallery's levels (m under its top), its bay and its corbels' width: _florence-gallery.ts's GAL, for the wall behind it. */
 const GAL_CONST = /* glsl */ `
@@ -934,7 +935,7 @@ const float FOOT_HAND = 0.05;
 const float BASE_H = 0.17;
 const vec3 PLINTH_C = vec3(0.44, 0.47, 0.42);
 const float FALL_K = ${FOOT_LIGHT.fall.toFixed(3)};
-const float DEEP_K = ${FOOT_LIGHT.deep.toFixed(3)};
+const float DEEP_P = ${FOOT_LIGHT.deep.toFixed(3)};
 `;
 
 /**
@@ -1013,7 +1014,7 @@ uniform float uYc;       // the gallery's top on the wall plane, as a row of the
 uniform float uPier;     // where the gallery begins and the panels are set out from, CSS px from the window's left (off the window: under 0)
 uniform float uPlain;    // plain marble as far as this (under 0: none of it; past the window's right where captions lie on the wall)
 uniform vec3 uShade;     // the piazza's shade: the row its edge stands at on the window's left, its slant (rows per px), its softness (px)
-uniform vec3 uBase;      // the wall's foot, rows of the window: the plinth's top; where the plinth begins to go (Elsewhere's wall is whole under it from there); where it has gone
+uniform vec4 uBase;      // the wall's foot, rows of the window: the plinth's top; where what is left of it, black, begins to go (the wall that follows is whole under it from there); where it has gone; w: where the plinth has gone black
 uniform float uEnd;      // the gallery's end bays: the wall behind it is theirs left of this (m from the gallery's start; far under 0: none)
 uniform vec4 uBand;      // a plain course under a label: its rows in the window (top, foot), 0, on
 uniform float uFoot;     // the last photograph's foot, as a row of the window
@@ -1305,18 +1306,21 @@ void main() {
   bool endW = behind && wp.x - uPier / PPM < uEnd;
   if (behind && wp.x > uPier / PPM) c += w0.alb * NEAR_WB * FILL_C * occ * (0.45 + 0.55 * (1.0 - sun) + (endW ? END_FILL * (1.0 - sun) : 0.0));
   // The wall's foot. The light falls down the dado (its rate nothing at the dado's head and at the plinth's top), the
-  // white no darker than the inks' dark side needs; it falls on down the plinth, all of which is under their mark;
-  // and from where Elsewhere's wall is whole under it the plinth goes, dark into dark. The same from one edge of the
-  // window to the other: nothing here is for the rail's column alone.
+  // white no darker than the inks' dark side needs; it falls on down the plinth, all of which is under their mark,
+  // to nothing: the plinth's green and its joints are black (uBase.w) a little over where the wall that follows is
+  // whole under it (uBase.y), and only from there does that black go, so the next wall is found in the dark by its
+  // own light and no stone of one building is ever seen through the other's (October 9, 2026). The same from one
+  // edge of the window to the other: nothing here is for the rail's column alone.
   float dado = uFoot + (FOOT_HAND + 0.34) * PPM;
   float fall = smoothstep(dado, uBase.x, XY.y);
-  float deep = smoothstep(uBase.x, uBase.y, XY.y);
-  c *= mix(1.0, FALL_K, fall) * mix(1.0, DEEP_K, deep * (2.0 - deep));
-  vec3 e = tone(c);
+  float deep = clamp((XY.y - uBase.x) / max(uBase.w - uBase.x, 1.0), 0.0, 1.0);
+  float left = pow(1.0 - deep, DEEP_P);
+  c *= mix(1.0, FALL_K, fall) * left;
+  vec3 e = tone(c) * smoothstep(0.0, 0.02, left);
   if (behind) { if (endW) e = rest(e); }
   else if (XY.y < dado) e = quiet(e, XY.x);
   vec4 col = vec4(e, 1.0);
-  col.rgb += (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+  col.rgb += (hash12(gl_FragCoord.xy) - 0.5) / 255.0 * smoothstep(0.0, 0.02, left);
   o = col * (1.0 - smoothstep(uBase.y, uBase.z, XY.y));
 }`;
 

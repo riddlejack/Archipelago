@@ -90,7 +90,7 @@ export interface FloatOptions {
   ending?: () => { ledge: number; from: number; to: number } | null;
   /** The lights whose flames stand between these (document px) wait dark until they are first in the window, then
    *  kindle one after another (`wait`, `wake` on their entries; the ground's loop gives the turns). null: none. */
-  kindle?: () => { top: number; bottom: number } | null;
+  kindle?: () => { top: number; bottom: number; dark?: number } | null;
 }
 /** One light, for the ground its light falls on. */
 export interface FloatEntry {
@@ -108,7 +108,8 @@ export interface FloatEntry {
   lamp?: number; // 1: a hanging lamp (its bowl shades the wall below it)
   sill?: boolean; // it stands on the arch's sill (its light also falls into the opening: _candles.ts)
   /** it has not been lit yet (Jerusalem's head): no light and no flame until the ground's loop gives it its turn,
-   *  which sets `wait` false, `born` to the moment it kindles, and calls `wake` with the ms until then */
+   *  which sets `wait` false, `born` to the moment it kindles, and calls `wake` with the ms until then (under 0: it
+   *  was passed, not watched, and is simply lit) */
   wait?: boolean;
   wake?: (delayMs: number) => void;
   /** how long it takes to come up once kindled, ms (default 1000) */
@@ -427,9 +428,11 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     a: number;
   }
   let lights: Light[] = [];
+  /** Jerusalem's head: a chain comes out of the dark over this many px under the `dark` line */
+  const CHAIN_DARK = 110;
   /** the lights already kindled (Jerusalem's head), by kind and place: they stay lit when the layer is laid again */
   const woken = new Set<string>();
-  let kindleIn: { top: number; bottom: number } | null = null;
+  let kindleIn: { top: number; bottom: number; dark?: number } | null = null;
   let layerTop = 0;
   let signature = '';
   let LW = 0;
@@ -465,6 +468,14 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     const flame = document.createElement('u');
     flame.style.backgroundImage = `url("${sp.flame}")`;
     flame.style.cssText += `;--fl-t:${(1.3 + 1.6 * R()).toFixed(2)}s;--fl-d:${(-3 * R()).toFixed(2)}s`;
+    // (Jerusalem's head: no chain runs up into the foot of the building above; each is lost in the dark under `dark`)
+    const dark = kindleIn?.dark;
+    if (kind === 'lamp' && dark !== undefined && layerTop + top < dark + CHAIN_DARK) {
+      const a0 = dark - (layerTop + top);
+      const mask = `linear-gradient(to bottom, transparent ${a0.toFixed(0)}px, #000 ${(a0 + CHAIN_DARK).toFixed(0)}px)`;
+      el.style.setProperty('-webkit-mask-image', mask);
+      el.style.setProperty('mask-image', mask);
+    }
     el.append(body, flame);
     layer.appendChild(el);
     if (kindle) {
@@ -483,15 +494,17 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       if (!woken.has(key)) {
         l.wait = true;
         l.kindleMs = 1500;
-        body.style.opacity = '0.2';
+        // (unlit it is not there at all: in this dark a lamp is seen by its own flame, and a faint body read as a grey ghost)
+        body.style.opacity = '0';
         flame.style.opacity = '0';
         l.wake = (delayMs: number) => {
           woken.add(key);
-          body.style.transition = `opacity 1500ms ease-out ${Math.max(0, Math.round(delayMs))}ms`;
+          const how = delayMs < 0 ? 'none' : `opacity 1500ms ease-out ${Math.round(delayMs)}ms`;
+          body.style.transition = how;
           body.style.opacity = '1';
           // (where no ground drives the flame, it comes up with the body)
           if (!layer.classList.contains('hc-float--driven')) {
-            flame.style.transition = `opacity 1500ms ease-out ${Math.max(0, Math.round(delayMs))}ms`;
+            flame.style.transition = how;
             flame.style.opacity = '';
           }
         };
@@ -520,7 +533,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     const way = dayPlan();
     const own = o.ending?.() ?? null;
     kindleIn = o.kindle?.() ?? null;
-    const sig = [W, kindleIn ? `k${Math.round(kindleIn.top)},${Math.round(kindleIn.bottom)}` : '', Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), own ? `e${Math.round(own.ledge)},${Math.round(own.from)},${Math.round(own.to)}` : '', way ? `${Math.round(way.ledge)},${Math.round(way.sepFoot)},${Math.round(way.wallTop)},${way.vh}` : '', sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
+    const sig = [W, kindleIn ? `k${Math.round(kindleIn.top)},${Math.round(kindleIn.bottom)},${Math.round(kindleIn.dark ?? 0)}` : '', Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), own ? `e${Math.round(own.ledge)},${Math.round(own.from)},${Math.round(own.to)}` : '', way ? `${Math.round(way.ledge)},${Math.round(way.sepFoot)},${Math.round(way.wallTop)},${way.vh}` : '', sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
     if (sig === signature) return;
     signature = sig;
     layerTop = reg.top;
