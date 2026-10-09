@@ -29,9 +29,11 @@
 //             eases in and out and stops without coming back. A key held with Cmd, Ctrl or Alt, a key typed
 //             into a text field, and any key while `locked` do nothing; a key the page has taken already
 //             (defaultPrevented) is the page's.
-//   release   the orbit keeps the hand's speed, capped, and loses it in about half a second
+//   release   the orbit keeps the hand's speed, capped, and loses it in about half a second; its turn stops
+//             where going on would make the ground lift the camera (turnBy), as its elevation stops at a limit
 //   idle      after about 0.6 s without a hand the azimuth begins to turn by itself, easing in over 3 s,
-//             in the direction of the last throw, slower as the camera comes close
+//             in the direction of the last throw, slower as the camera comes close, and held where turning on
+//             would make the ground lift the camera
 //   flight    a scripted path from wherever the camera is to a vantage (the descent, engine.ts): beginFlight,
 //             fly(progress), endFlight. While `locked` no pointer, no wheel and no key reaches the camera or the
 //             picks. A vantage with a `frame` (the arrival's cut) lands off-axis: its last frame is a window of
@@ -825,8 +827,9 @@ export class CameraRig {
     if (!pressed) {
       // the throw: it stops at an elevation limit
       if (this.vAz !== 0 || this.vEl !== 0) {
-        this.tAz += this.vAz * dt;
         if (this.vEl !== 0 && this.stepEl(this.vEl * dt)) this.vEl = 0;
+        // and where going on would lift the camera over the ground
+        if (this.vAz !== 0 && this.turnBy(this.vAz * dt, true)) this.vAz = 0;
         const k = Math.exp(-dt / TAU_THROW);
         this.vAz *= k;
         this.vEl *= k;
@@ -841,8 +844,8 @@ export class CameraRig {
         const homeLog = Math.log(this.fitted);
         const near = smooth((Math.log(this.dist) - this.minLog) / Math.max(0.1, homeLog - this.minLog));
         const pace = DRIFT_CLOSE + (1 - DRIFT_CLOSE) * near;
-        this.tAz += this.driftDir * ((2 * Math.PI) / this.o.driftPeriod) * g * pace * dt;
-        active = true;
+        // held where turning on would lift the camera over the ground (it goes on when the hand moves it)
+        if (g === 0 || !this.turnBy(this.driftDir * ((2 * Math.PI) / this.o.driftPeriod) * g * pace * dt, false)) active = true;
       }
     }
     // What the camera heads for: the hand's elevation and distance within the limits where the centre is, then
@@ -906,6 +909,39 @@ export class CameraRig {
     }
     this.tEl = next;
     return next > want + 1e-9;
+  }
+
+  /** Turn the hand's azimuth by a step (radians) that the hand is not making now (a throw's coast, the drift):
+   *  where going on would make the ground or a collider lift the camera (raise its elevation, or hold it farther
+   *  off) above where it is held now, the turn stops there, so nothing climbs that the hand did not ask for. With
+   *  `most`, the most of the step that does not climb is taken. True when it was stopped. */
+  private turnBy(step: number, most: boolean): boolean {
+    if (!this.ground && !this.colliders.length) {
+      this.tAz += step;
+      return false;
+    }
+    const el = Math.min(this.maxEl, Math.max(this.minEl, this.tEl));
+    const lg = Math.min(this.maxLog, Math.max(this.minLog, this.tLog));
+    const [e0, l0] = this.resolve(this.tTarget, this.tAz, el, lg);
+    const climbs = (a: number): boolean => {
+      const [e, l] = this.resolve(this.tTarget, a, el, lg);
+      return e > e0 + 1e-6 || l > l0 + 1e-6;
+    };
+    if (!climbs(this.tAz + step)) {
+      this.tAz += step;
+      return false;
+    }
+    if (most) {
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 8; i++) {
+        const m = (lo + hi) / 2;
+        if (climbs(this.tAz + step * m)) hi = m;
+        else lo = m;
+      }
+      this.tAz += step * lo;
+    }
+    return true;
   }
 
   /** Point the camera from where it stands at a point: as lookAt does, except near straight up or down, where
