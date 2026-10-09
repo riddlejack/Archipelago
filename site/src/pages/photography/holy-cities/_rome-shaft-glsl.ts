@@ -39,6 +39,7 @@
 import { FOCAL_PX, PX_PER_M, WALL_M } from './_elevator';
 import { DEEP, HAZE, SAGE, STRAW, type RGB } from './_palms-fronds';
 import { CORNICE_OUT, DRUM, FAR_ARM, ORDER, RADIUS, RIVER_COURSE, ROWS, TAPER } from './_rome-data';
+import { LIP } from './_join';
 
 export const MAX_PHOTOS = 16;
 export const SAINT_CELLS = 3;
@@ -1006,6 +1007,7 @@ uniform sampler2D uSaints;
 uniform vec2 uRes;      // css px: the window's width, the band's height
 uniform vec4 uView;     // scrollY, the window's height, the band's top (document px), the clock (s)
 uniform vec4 uLay;      // document px: the range's top, the stylobate, the waterline; the scale (1: true size)
+uniform float uLip;     // 1: the wall ends in its base course over the air (_join.ts), not at the river
 uniform vec4 uCol;      // the first near column's place across (m from the camera's axis); device px per css px; the quiet's floor; the right edge of the rail's text (css px; 0: no rail)
 uniform vec4 uQuiet;    // document px: quiet comes in from x to y and goes from z to w
 uniform vec4 uStill;    // document px: nothing moves between y and z (ramps x..y, z..w)
@@ -1690,8 +1692,17 @@ void main() {
     } else if (mat == M_RIVER) {
       // the Tiber's wall: travertine ashlar in level courses, long and short stones
       float cy = (Y_PAVE - 0.38 - y) / COURSE;
+      // The join into Florence (_join.ts): the wall's last stones are its base course, a low course of long stones
+      // standing proud of the wall, its top weathered to a slope that takes the sky, its foot undercut and turned
+      // into its own shade (nothing pale lies under it to light it from below: it stands over the air).
+      float down = y + (uLay.z - uLay.y) / mPx;     // metres above the foot (the water, where there is a river)
+      float cyFoot = cy + down / COURSE;
+      float gapUp = fract(cyFoot - ${f(LIP.height)} / COURSE) * COURSE;   // from the lip's top up to the wall's next bed joint
+      float lipH = ${f(LIP.height)} + (gapUp < ${f(LIP.merge)} ? gapUp : 0.0);
+      bool lip = uLip > 0.5 && down < lipH;
+      if (lip) cy = floor(cyFoot) + 40.5;
       float course = floor(cy);
-      float bl = 1.05 + 0.9 * hash11(course * 4.3 + 0.7);
+      float bl = (lip ? 2.1 : 1.0) * (1.05 + 0.9 * hash11(course * 4.3 + 0.7));
       float bo = hash11(course * 7.7) * 4.0;
       float bj = floor((uv.x + bo) / bl);
       // the upright joints not quite evenly spaced
@@ -1718,16 +1729,43 @@ void main() {
       alb *= 1.0 + 0.1 * kq * (hash11(bid * 5.7) - 0.5);
       // the river's damp: thin runs from the coping and from open joints, a darker foot, a green line where the
       // water stands
-      float down = y + (uLay.z - uLay.y) / mPx;     // metres above the water
       float below = Y_PAVE - 0.38 - y;              // metres under the coping
       float runs = smoothstep(0.62, 0.9, vnoise(vec2(uv.x * 14.0, 3.0))) * exp(-below / (0.5 + 1.6 * hash11(floor(uv.x * 14.0))));
       runs *= 0.5 + 0.5 * vnoise(vec2(uv.x * 60.0, y * 2.0));
-      soot = 0.16 + 0.42 * runs + 0.34 * smoothstep(1.2, 0.0, down) * (0.55 + 0.45 * fbm3(vec2(uv.x * 0.9, y * 2.0)));
+      float river = 1.0 - uLip;
+      soot = 0.16 + 0.42 * runs + river * 0.34 * smoothstep(1.2, 0.0, down) * (0.55 + 0.45 * fbm3(vec2(uv.x * 0.9, y * 2.0)));
       soot += 0.16 * smoothstep(0.45, 0.75, fbm3(vec2(uv.x * 0.45, y * 0.7) + 11.0));
       wash = 0.22 * smoothstep(0.5, 0.8, fbm3(vec2(uv.x * 0.9 + 9.0, y * 1.1)));
-      alb = mix(alb, alb * vec3(0.84, 0.93, 0.76), smoothstep(0.7, 0.0, down) * (0.3 + 0.4 * vnoise(vec2(uv.x * 2.1, y * 5.0))) * kq);
+      alb = mix(alb, alb * vec3(0.84, 0.93, 0.76), river * smoothstep(0.7, 0.0, down) * (0.3 + 0.4 * vnoise(vec2(uv.x * 2.1, y * 5.0))) * kq);
       // under the coping
       skyVis = 1.0 - 0.3 * exp(-max(Y_PAVE - 0.38 - y, 0.0) / 0.25);
+      if (uLip > 0.5) {
+        float BV = ${f(LIP.bevel)}, UN = ${f(LIP.under)};
+        float up = lipH - down;                       // metres under the lip's top (over it: negative)
+        // the wall's last course sits on the lip: a tight joint, and the wall's foot a little in the damp of it
+        occl *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.003 + foot, abs(up))) * mix(0.7, 1.0, quiet);
+        // (and the shade the wall's face keeps where the lip's top meets it)
+        occl *= 1.0 - 0.1 * smoothstep(-0.03, 0.0, up) * step(up, 0.0);
+        soot += 0.14 * smoothstep(-0.16, 0.0, up) * step(up, 0.0) * (0.4 + 0.6 * vnoise(vec2(uv.x * 5.0, 2.0)));
+        if (lip) {
+          // the weathering: the top's slope to the sky, worn (it is not ruled: its arris wanders by a few mm)
+          float wob = 0.004 * (vnoise(vec2(uv.x * 3.1, 7.0)) - 0.5);
+          float slope = 1.0 - smoothstep(BV - 0.002 + wob, BV + 0.002 + wob, up);
+          lift += 1.25 * slope;
+          wash += 0.5 * slope;
+          alb *= 1.0 + 0.09 * slope;
+          // the face, proud of the wall: cleaner than the wall over it, rain-washed
+          soot *= 0.75;
+          // the arris between slope and face, catching the light for a few mm
+          lift += 0.5 * (1.0 - smoothstep(0.0, 0.004, abs(up - BV - wob)));
+          // the undercut: the foot turned in and down, into its own shade
+          float under = 1.0 - smoothstep(0.0, UN, down);
+          lift -= 1.5 * under * under;
+          skyVis *= 1.0 - 0.3 * under;
+          occl *= 1.0 - 0.42 * under * under;
+          soot += 0.25 * under;
+        }
+      }
     }
 
     // weather on the stone: soot greys and browns it, rain's runs bleach it
