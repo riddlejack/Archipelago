@@ -360,7 +360,8 @@ const variants = local ? (room.variants ?? []) : [];
         hidden.style.visibility = '';
         done();
       };
-      requestAnimationFrame(step);
+      // the first step at once, in this task: no frame may show the photograph stretched (fill) to the window
+      step(t0);
     });
   })();
 </script>
