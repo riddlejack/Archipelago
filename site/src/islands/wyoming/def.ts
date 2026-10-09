@@ -135,7 +135,9 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
   const cutArg = q.get('cut');
   // the river bend under the range (bend.ts), round three's island: THE DEFAULT from October 9 (Jack's ruling of October 8); also ?cut=bend
   // the sage flat by Spread Creek (creek.ts), round two's place A, the default until then: ?cut=creek; the gate cut ?cut=flat
-  if (cutArg === null || cutArg === '' || cutArg === 'bend') return makeBendDef(search, { sheetsBase });
+  // the antialias: SMAA in place of the engine's 4x MSAA (core 684a77d; ?aa=msaa compares): the sage's and the trees'
+  // alpha-to-coverage edges hold at 1:1 and the frame is 2 to 5 ms lighter where the plants fill the window
+  if (cutArg === null || cutArg === '' || cutArg === 'bend') return { ...makeBendDef(search, { sheetsBase }), antialias: 'smaa' };
   if (cutArg === 'creek') return makeCreekDef(search, { poses: posesJson, sheetsBase });
   if (cutArg !== 'hill' && cutArg !== 'true') return makeFlatDef(search, { poses: posesJson, sheetsBase });
   const num = (k: string, d: number): number => {
