@@ -35,8 +35,10 @@ export const LOBE = 8;
 /** A tuft record: x, y, z (the foot on the ground), yaw + 8 * (dead share, 0..1, quantised to 0..7), height, spread
  *  (radius of the blades' tips), lean (metres the tips are carried downwind per metre of height), colour (packed). */
 export const TUFT = 8;
-/** A plant record (Plants.shrubs): x, z (the foot), R (crown radius, m), H (height, m), kind, tint (0..1). */
-export const PLANT = 6;
+/** A plant record (Plants.shrubs): x, z (the foot), R (crown radius, m), H (height, m), kind, tint (0..1), d (metres
+ *  to the brink), steep (0..1, the slope's ramp). (Round four, heath-seed: this was 6 while eight were written, so each
+ *  record's d and steep were overwritten by the next record's x and z, and the kit read those as d and steep.) */
+export const PLANT = 8;
 
 /** The albedo of each kind as shown in his frames (sRGB), and how far a plant may wander from it. Read from the
  *  cover (australia-20260317-003: the clifftop's lit tops 196,195,151 over 62,64,52 in its gaps; the slump in the
@@ -89,7 +91,7 @@ export interface Plants {
   slump: Lobes;
   /** tussocks */
   tufts: Lobes;
-  /** the clifftop's shrubs and cushions as plants, one record each (PLANT floats: x, z, R, H, kind, tint 0..1), as
+  /** the clifftop's shrubs and cushions as plants, one record each (PLANT floats: x, z, R, H, kind, tint 0..1, d, steep), as
    *  addShrub and the cushions were asked for them, with the brink's distance: what the plant kit grows from (heath/kit.ts) */
   shrubs: Lobes;
   /** shrubs (plants, not lobes), cushions, mats, tussocks, slump plants: for the report */
@@ -129,15 +131,28 @@ export function ramp(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return smooth(t);
 }
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+/** A stream of draws that starts again at each place (round four, heath-seed). `at(i, j, layer)` seeds it from a
+ *  lattice cell's integer coordinates and the layer's own number, so what grows in one cell never depends on how
+ *  many draws another cell took. Until then the heath drew from one stream run across the whole island, and any
+ *  change to the ground anywhere (a few clifftop cells lowered in a rebake) reshuffled every plant on it: Australia's
+ *  lead measured his vantage moving by 1.28 levels with no cell changed within 200 m of it, against 0.002 with the
+ *  heath off. Now a plant changes only where the ground it reads did. */
+function placeStream(): { at: (i: number, j: number, layer: number) => void; rand: () => number } {
+  let a = 0;
+  return {
+    at: (i, j, layer) => {
+      a = (hash2(i, j, SEED + layer) * 4294967296) >>> 0;
+    },
+    rand: () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    },
   };
 }
+/** The layers' own numbers for `at`, apart from the noise's (SEED + 3 to SEED + 85). */
+const LAYER = { SHRUB: 201, CUSHION: 202, MAT: 203, TUSSOCK: 204, DRAPE: 205, SLUMP: 206 } as const;
 
 /** A growable list of records. */
 export class Records {
@@ -333,8 +348,9 @@ interface Occupancy {
   res: number;
 }
 function occupancy(b: [number, number, number, number], res: number): Occupancy {
-  const x0 = b[0] - 4;
-  const z0 = b[1] - 4;
+  // on a lattice fixed in the world, so a change in the top's extent does not shift every plant's test
+  const x0 = Math.floor((b[0] - 4) / res) * res;
+  const z0 = Math.floor((b[1] - 4) / res) * res;
   const nx = Math.ceil((b[2] + 4 - x0) / res) + 1;
   const nz = Math.ceil((b[3] + 4 - z0) / res) + 1;
   return { grid: new Uint8Array(nx * nz), nx, nz, x0, z0, res };
@@ -428,7 +444,16 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
   const W = hf.width;
   const D = hf.depth;
   const heightAt = hf.heightAt;
-  const rand = rng(SEED);
+  // every draw from the stream of its own place (placeStream): `at` at the top of each cell
+  const { at, rand } = placeStream();
+  /** A layer's candidate lattice over the top: integer cells i, j at (i step, j step), fixed in the world, so a cell
+   *  keeps its numbers (and its draws) whatever the top's extent. */
+  const lattice = (step: number): [number, number, number, number] => [
+    Math.floor(g.bounds[0] / step),
+    Math.floor(g.bounds[1] / step),
+    Math.ceil(g.bounds[2] / step),
+    Math.ceil(g.bounds[3] / step),
+  ];
   const heath = new Records(LOBE, 65536);
   const edge = new Records(LOBE, 4096);
   const slump = new Records(LOBE, 4096);
@@ -489,8 +514,12 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
   // ---- shrubs: jittered grid; within a drift they overlap and close into one lumpy canopy, between drifts a few stand
   // apart on open ground
   const shrubStep = 1.25;
-  for (let z = g.bounds[1]; z <= g.bounds[3]; z += shrubStep) {
-    for (let x = g.bounds[0]; x <= g.bounds[2]; x += shrubStep) {
+  const sL = lattice(shrubStep);
+  for (let j = sL[1]; j <= sL[3]; j++) {
+    for (let i = sL[0]; i <= sL[2]; i++) {
+      at(i, j, LAYER.SHRUB);
+      const x = i * shrubStep;
+      const z = j * shrubStep;
       const px = x + (rand() - 0.5) * shrubStep;
       const pz = z + (rand() - 0.5) * shrubStep;
       const u = rand();
@@ -523,8 +552,12 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
 
   // ---- cushion bush: round, white-grey, more toward the edge
   const cStep = 1.2;
-  for (let z = g.bounds[1]; z <= g.bounds[3]; z += cStep) {
-    for (let x = g.bounds[0]; x <= g.bounds[2]; x += cStep) {
+  const cL = lattice(cStep);
+  for (let j = cL[1]; j <= cL[3]; j++) {
+    for (let i = cL[0]; i <= cL[2]; i++) {
+      at(i, j, LAYER.CUSHION);
+      const x = i * cStep;
+      const z = j * cStep;
       const px = x + (rand() - 0.5) * cStep;
       const pz = z + (rand() - 0.5) * cStep;
       const u = rand();
@@ -545,8 +578,12 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
 
   // ---- mats of pigface and bower spinach on the edge's lip, and trailing over it
   const mStep = 1.0;
-  for (let z = g.bounds[1]; z <= g.bounds[3]; z += mStep) {
-    for (let x = g.bounds[0]; x <= g.bounds[2]; x += mStep) {
+  const mL = lattice(mStep);
+  for (let j = mL[1]; j <= mL[3]; j++) {
+    for (let i = mL[0]; i <= mL[2]; i++) {
+      at(i, j, LAYER.MAT);
+      const x = i * mStep;
+      const z = j * mStep;
       const px = x + (rand() - 0.5) * mStep;
       const pz = z + (rand() - 0.5) * mStep;
       const u = rand();
@@ -575,8 +612,12 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
 
   // ---- tussocks fill what is left
   const tStep = 0.55;
-  for (let z = g.bounds[1]; z <= g.bounds[3]; z += tStep) {
-    for (let x = g.bounds[0]; x <= g.bounds[2]; x += tStep) {
+  const tL = lattice(tStep);
+  for (let j = tL[1]; j <= tL[3]; j++) {
+    for (let i = tL[0]; i <= tL[2]; i++) {
+      at(i, j, LAYER.TUSSOCK);
+      const x = i * tStep;
+      const z = j * tStep;
       const px = x + (rand() - 0.5) * tStep;
       const pz = z + (rand() - 0.5) * tStep;
       const u = rand();
@@ -603,10 +644,10 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
   }
 
   // ---- drapes: where the lip's mats reach the brink and the face below is steep, a chain of flat lobes down it
-  drapes(g, edge, rand, counts, inSlab);
+  drapes(g, edge, at, rand, counts, inSlab);
 
   // ---- the slump at the cliff's foot
-  slumpAt(g, slump, edge, rand, counts, seaLevel, windYaw, inSlab, sites);
+  slumpAt(g, slump, edge, at, rand, counts, seaLevel, windYaw, inSlab, sites);
 
   return { ground: g, heath: heath.done(), edge: edge.done(), slump: slump.done(), tufts: tufts.done(), shrubs: shrubs.done(), counts, ms: performance.now() - t0 };
 }
@@ -636,7 +677,9 @@ export function addShrub(out: Records, px: number, pz: number, R: number, H: num
   }
 }
 
-function drapes(g: Ground, edge: Records, rand: () => number, counts: Record<string, number>, inSlab: (x: number, z: number, m: number) => boolean): void {
+type At = (i: number, j: number, layer: number) => void;
+
+function drapes(g: Ground, edge: Records, at: At, rand: () => number, counts: Record<string, number>, inSlab: (x: number, z: number, m: number) => boolean): void {
   const { hf, cell, top, brink } = g;
   const { nx, nz, y } = hf;
   for (let j = 2; j < nz - 2; j++) {
@@ -645,6 +688,7 @@ function drapes(g: Ground, edge: Records, rand: () => number, counts: Record<str
       const k = j * nx + i;
       if (!top[k] || brink[k] > cell * 0.6) continue;
       if (hash2(i, j, SEED + 71) > 0.3) continue;
+      at(i, j, LAYER.DRAPE);
       const x = i * cell - hf.width / 2;
       const z = j * cell - hf.depth / 2;
       const patch = ramp(0.34, 0.58, fbm(x, z, 9, SEED + 31));
@@ -688,13 +732,14 @@ function drapes(g: Ground, edge: Records, rand: () => number, counts: Record<str
   }
 }
 
-function slumpAt(g: Ground, slump: Records, edge: Records, rand: () => number, counts: Record<string, number>, seaLevel: number, windYaw: number, inSlab: (x: number, z: number, m: number) => boolean, sites: SlumpSite[]): void {
+function slumpAt(g: Ground, slump: Records, edge: Records, at: At, rand: () => number, counts: Record<string, number>, seaLevel: number, windYaw: number, inSlab: (x: number, z: number, m: number) => boolean, sites: SlumpSite[]): void {
   const { hf, cell, top, above, slope } = g;
   const { nx, nz, y } = hf;
   // where the wall above is tall and the ground at its foot is dry and not too steep: the talus and the beach's back
   const step = Math.max(1, Math.round(1.1 / cell));
   for (let j = 0; j < nz; j += step) {
     for (let i = 0; i < nx; i += step) {
+      at(i, j, LAYER.SLUMP);
       const jj = Math.min(nz - 1, j + Math.floor(rand() * step));
       const ii = Math.min(nx - 1, i + Math.floor(rand() * step));
       const k = jj * nx + ii;
