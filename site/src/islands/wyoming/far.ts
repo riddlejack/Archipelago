@@ -28,6 +28,14 @@
 //   valley              the valley floor drawn in full from the slab's edge.
 // The data's own edges fade into the same air over `rim` metres.
 //
+// THE TETONS ALONE (`tetons`, round three, the default from creek.ts; Jack, October 8: remove all but the distant Tetons and the clouds; the slab floats free). Only the range is drawn. Everything east of the range sheet (TETONS.east:
+// Signal Mountain, the hills toward Mount Leidy, the Gros Ventre; the range front itself is at east -16,000 to
+// -18,500, its northern hills at -14,000) sinks TETONS.sink metres in the vertex stage, so nothing of it stands over
+// the horizon; tiles wholly east of it are not drawn. Ground less than TETONS.lo to TETONS.hi metres over the slab's
+// floor (the valley floor, the lake, the moraines, what sank) takes the colour behind it; over the horizon that is the
+// haze band just under the horizon in the same bearing (valley.ts lower), so the range's foot goes into the haze and
+// the range stands on it rather than floating, and under the horizon it is the background itself, so it vanishes.
+//
 // SHAFTS: sky.ts lets them stand only in air above the horizon.
 import { ClampToEdgeWrapping, DoubleSide, DynamicDrawUsage, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import * as TSL from 'three/tsl';
@@ -73,9 +81,14 @@ export interface FarSpec {
   footMax: number;
   footFrom: number;
   footTo: number;
+  /** The Teton range alone (TETONS; the head of this file). */
+  tetons: boolean;
 }
 
-export const FAR: FarSpec = { floor: 'haze', drop: 0, near: 1500, far: 9000, hole: 0, rim: 2500, budget: 2.0e6, horizon: false, material: 'far', foot: 380, footMax: 0.62, footFrom: 2500, footTo: 16000 };
+/** The Teton range alone: the front (east, metres in the gate's frame) and its ease; the foot's band over the slab's floor. */
+export const TETONS = { east: -12500, blend: 500, sink: 900, lo: 110, hi: 420 };
+
+export const FAR: FarSpec = { floor: 'haze', drop: 0, near: 1500, far: 9000, hole: 0, rim: 2500, budget: 2.0e6, horizon: false, material: 'far', foot: 380, footMax: 0.62, footFrom: 2500, footTo: 16000, tetons: false };
 
 export interface FarWorld {
   spec: FarSpec;
@@ -240,6 +253,18 @@ export function makeFar(o: FarOptions): FarWorld {
   else {
     colour = spec.material === 'albedo' ? mix(texture(bakeS.target.texture, uvOf(P, DATA)).rgb, texture(bakeR.target.texture, uvOf(P, RANGE)).rgb, rangeW(P.x)) : mix(farColour(t, U, air, bakeR.target.texture, bakeS.target.texture, P), behind(view), a);
   }
+  // the Tetons alone: all that is not the range goes into the haze band at the horizon in its own bearing
+  if (spec.tetons && spec.material !== 'mask') {
+    const hz = length(D.xy);
+    const over = P.z.sub(floorZ).add(hz.mul(hz).mul(0.87 / 6371000 / 2));
+    const off = float(1).sub(smoothstep(TETONS.lo, TETONS.hi, over));
+    const band = behind(normalize(vec3(view.x, view.y, min(view.z, -0.0008))));
+    colour = mix(colour, band, clamp(off.add(ign.sub(0.5).mul(1 / 255)), 0, 1));
+    // what is east of the range sinks out of sight (the local frame's z is east - origin.x)
+    const base = m.positionNode as N;
+    const sink = smoothstep(TETONS.east - TETONS.blend, TETONS.east, base.z.add(U.origin.x)).mul(TETONS.sink);
+    m.positionNode = vec3(base.x, base.y.sub(sink), base.z);
+  }
   m.colorNode = colour;
   m.opacityNode = null;
   m.transparent = false;
@@ -307,6 +332,8 @@ export function makeFar(o: FarOptions): FarWorld {
         const pad = (size / 32) * 0.6 + 2;
         const [near, far] = reachOf(arr[q] - pad, arr[q + 1] - pad, size + 2 * pad);
         if (spec.floor === 'haze' && far < spec.near) continue;
+        // the Tetons alone: a tile wholly east of the range front is not drawn
+        if (spec.tetons && arr[q] - pad > TETONS.east) continue;
         if (b && near <= (spec.floor === 'haze' ? spec.near : spec.hole + 1) && moved < CUT) {
           b.set(arr.subarray(q, q + 4), moved * 4);
           moved++;

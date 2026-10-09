@@ -27,14 +27,18 @@
 // spruce, cottonwood (a willow clump under 4.5 m), willow clumps for willow and shrub.
 // THE WORLD. mountWorld with the haze floor at the island's hour, 11 August 2025 16:41 MDT (sun azimuth 250.4,
 // altitude 39.9), the rays deck of that afternoon (?deck=rays, the default; plain: a clear sky; 0: no sky drawn).
-// THE CAMERA. The first view low (10 degrees) from the east-south-east, facing the range across the slab as his
-// frames face it (heading 292); camera.horizon holds the peaks 0.15 under the window's top up to 12 degrees, and
-// camera.lens keeps 24 degrees vertical at its narrowest, 36 at its widest, and the slab's nearest corner in the
-// window. ?view=flat stands at 010's eye RE-SEATED on this ground (FLAT_SEAT: the solved eye is inside a stand of
+// THE CAMERA. The first view low (6 degrees) from the east-south-east, facing the range across the slab as his
+// frames face it (heading 292). One lens, 32 degrees vertical, never changed by the island: the camera goes only where
+// the hand takes it (round three: the lens rule that set the field of view and shifted the picture from the
+// elevation every frame is gone; Jack, October 8: the imposed vertical camera swings made him queasy). His fix is the floor: the lowest elevation is today's, 3 degrees, and 1.5 within 90 m
+//, so the
+// camera never goes under the slab's edge and the range never falls below it. ?view=flat stands at 010's eye RE-SEATED on this ground (FLAT_SEAT: the solved eye is inside a stand of
 // 13 m trees on this survey and no seat of its region has his open foreground; the seat is 165 m back along his line
 // of sight and 40 m aside, outside the region, on open sage) with his heading, pitch, roll and lens;
 // &seat=e,n another seat; ?view=down&e=&n=&ppm=.
-// ADDRESS: &az= &el= &dist= the first view; &sagePx= &sageTris= &treeTris= the plants' cut and budgets; &sage=0
+// ADDRESS: &world=all the round-two world (the whole valley, the side ranges, the far floor) in place of the Tetons
+// alone; &below=valley the valley's colours under the horizon in place of open air (valley.ts);
+// &az= &el= &dist= the first view; &sagePx= &sageTris= &treeTris= the plants' cut and budgets; &sage=0
 // &trees=0 &still=0 &near=0 to take a part off; ?t= freezes island time.
 import { BackSide, BufferAttribute, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, PerspectiveCamera, RGBAFormat, RedFormat, SphereGeometry, UnsignedByteType, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
@@ -78,9 +82,7 @@ const RAD = Math.PI / 180;
  * The first view and the orbit's limits. The target is the slab's middle at its ground. Nearer than `minDistance`
  * the orbit is not let come (ISLANDS section 9): what holds there today is the near earth and the sage's near level.
  */
-const VIEW = { azimuth: -22, elevation: 10, distance: 520, minElevation: 3, maxElevation: 90, minDistance: 25, maxDistance: 950, sagePx: 1.5, sageTris: 450_000, treeTris: 600_000 };
-const HORIZON = { below: 12, top: 0.15, angle: 5.4, band: 6 };
-const LENS = { narrow: 24, wide: 36, bottom: 0.06, easeTo: 30, easeFrom: 18, easeBy: 30 };
+const VIEW = { fov: 32, azimuth: -22, elevation: 6, distance: 520, minElevation: 3, maxElevation: 90, minDistance: 25, maxDistance: 950, sagePx: 1.5, sageTris: 450_000, treeTris: 600_000 };
 
 /**
  * Linear albedo. The open flat's colours are his 11 August frames' (NAIP, July and green, says only where things
@@ -696,7 +698,6 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
   const bedMin = creek.sheets.ground.min_m;
   const bedMax = creek.sheets.ground.max_m;
   const baseY = bedMin - 6;
-  const reach = Math.hypot(cut.width / 2, cut.depth / 2) + cut.width * 0.022;
   const size = Math.max(cut.width, cut.depth) / 420;
 
   let place: Place | null = null;
@@ -714,20 +715,6 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
   let islandTime = 0;
   const timings: Record<string, number> = {};
 
-  /** The lens rule (the head of this file): the narrowest of 24 to 36 degrees that keeps the slab's nearest corner in the window. */
-  const lens = (el: number, d: number): number => {
-    const e = el * RAD;
-    const horiz = d * Math.cos(e) - reach;
-    let fov = LENS.wide;
-    if (horiz > 1) {
-      const delta = Math.atan((d * Math.sin(e) + targetY - cornerLow) / horiz);
-      const t = (Math.tan(e + HORIZON.angle * RAD) + Math.tan(delta - e)) / (2 * (1 - HORIZON.top - LENS.bottom));
-      fov = Math.min(LENS.wide, Math.max(LENS.narrow, (2 * Math.atan(t)) / RAD));
-    }
-    const k = smooth01((el - LENS.easeFrom) / (LENS.easeBy - LENS.easeFrom));
-    return fov + (LENS.easeTo - fov) * k;
-  };
-
   const def: IslandDef = {
     id: 'wyoming',
     extent: { size: [cut.width, cut.depth], min: bedMin - 0.5, max: bedMax + 4, lat: record.gate.lat, lon: record.gate.lon, upBearingDeg: 270 },
@@ -738,10 +725,11 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
     // the core's haze held off (a visibility of 10,000 km), since every Wyoming material carries its own air.
     ...(dome ? { sky: { stops: valleyStops() }, light: { fill: { intensity: 1.25 } }, air: { visibility: 1e7 } } : {}),
     camera: {
-      fov: LENS.narrow,
+      fov: VIEW.fov,
       azimuth: num('az', VIEW.azimuth),
       elevation: num('el', VIEW.elevation),
       distance: num('dist', VIEW.distance * size),
+      // THE FLOOR (Jack's, round three): today's lowest elevation, lower only close in; nothing else holds the camera
       minElevation: VIEW.minElevation,
       maxElevation: VIEW.maxElevation,
       minDistance: VIEW.minDistance,
@@ -752,8 +740,6 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       near: 0.3,
       far: 60000,
       target: [0, (bedMin + bedMax) / 2, 0],
-      horizon: { ...HORIZON },
-      lens,
     },
     slab: {
       baseDepth: -baseY,
@@ -818,9 +804,10 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       light = { U: Us, air };
       // ---- what lies behind the world: the core's dome with the deck over it, the valley's air under the horizon
       const core = ctx.sky && ctx.sky.shown ? ctx.sky : null;
-      const valley = (valleyOf = makeValley(core ? (d: N): N => core.at(d) : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d)));
+      const valley = (valleyOf = makeValley(core ? (d: N): N => core.at(d) : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d), undefined, undefined, q.get('below') === 'valley' ? 'valley' : 'air'));
       // ---- the world round the slab: the range at its true place, the haze floor, at the hour, under the deck
-      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: AIR_FAR, clouds, instant: WORLD_UTC, behind: core ? valley.behind : null }));
+      // (round three: the Teton range alone, its foot in the haze; &world=all is round two's whole valley to compare)
+      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: AIR_FAR, clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all' }));
       lap('world ms');
       const tex = (T = placeTextures(pl));
       ctx.onDispose(() => {
@@ -1064,7 +1051,6 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
           pose,
           vantage,
           fov: camera.fov,
-          lensAt: (el: number, d: number) => lens(el, d),
           world: world ? { lod: world.ground.stats } : null,
           sage: sage ? { ...sage.stats(), library: undefined } : null,
           selection: drive ? drive.stats() : null,
