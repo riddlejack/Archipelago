@@ -16,6 +16,7 @@ import {
   Fn, If, cameraPosition, dFdx, dFdy, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { loadTexture } from '../textures';
+import { pixelFoot } from '../footprint';
 import { noiseTaps } from './sand';
 import type { Layout } from './ground';
 
@@ -180,7 +181,7 @@ export function capeSurface(o: CapeOptions) {
       const castShade = smoothstep(0.0, 0.5, over);
 
       // the pixel's reach on the ground, for the hand-over and for detail that must fade before it crawls
-      const footprint = max(length(pxX), length(pxY)).max(1e-4);
+      const footprint = pixelFoot(pxX, pxY).max(1e-4); // (Wyoming's footprint; the long axis under ?fp=old: footprint.ts)
       const near = smoothstep(0.42, 0.18, footprint);          // the picture's 0.5 m texels are two pixels or more
       const fine = smoothstep(0.12, 0.04, footprint);           // detail of a few centimetres can show
 

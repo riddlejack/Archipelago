@@ -24,6 +24,7 @@ import {
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { noiseTaps, tapWhere } from './sand';
+import { pixelFoot } from '../footprint';
 
 export interface RockOptions {
   /** rock.png: RGB tangent normal, A height */
@@ -131,7 +132,7 @@ export function rockSurface(o: RockOptions) {
       const green = inGreen, damp = inDamp, dusting = inDust;
       // the pixel's reach on the ground, across and down (taken once, here: the taps below sit behind branches)
       const reachX = rX, reachY = rY;
-      const footprint = max(length(reachX), length(reachY)).max(1e-4);
+      const footprint = pixelFoot(reachX, reachY).max(1e-4); // (Wyoming's footprint; the long axis under ?fp=old: footprint.ts)
       const cliff = smoothstep(0.80, 0.52, N.y); // from about 37 degrees to about 59
       // a size shows while its blocks (about a tenth of a tile) are wider than a few pixels, and gives way to the next
       const seen = (size: number) => smoothstep(1.0, 3.0, float(size * 0.1).div(footprint));

@@ -10,6 +10,7 @@ import {
   Fn, dot, float, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
 } from 'three/tsl';
 import { type CapeSheets, capeInside, capeSurface } from './cape-ground';
+import { ANISO, FP_OLD } from '../footprint';
 import { rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
@@ -81,7 +82,7 @@ function sheet(t: THREE.Texture, srgb = false) {
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.anisotropy = 4;
+  t.anisotropy = FP_OLD ? 4 : ANISO; // (round four: 16; 4 under ?fp=old, footprint.ts)
   t.needsUpdate = true;
   return t;
 }
