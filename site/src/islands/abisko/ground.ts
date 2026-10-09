@@ -11,10 +11,11 @@ import {
   Fn, If, abs, atan, cameraPosition, clamp, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, length, log2, luminance, max, min, mix,
   mx_noise_float, mx_noise_vec3, normalWorldGeometry, normalize, positionWorld, select, sin, smoothstep, sqrt, step, texture, uint, vec2, vec3, vec4,
 } from 'three/tsl';
+import { loadTexture } from '../textures';
 import type { Env } from './env';
 import { FaceLight, GRAZE_FILTER, LOOKS, TopLight, beforeTone, type TopSurface } from './ground-light';
-import { formField, snowTile, tillGrain, windField, type Relief } from './ground-tex';
-import { carvedFor, packForm } from './snow-sastrugi';
+import { formFor } from './bake';
+import { snowTile, tillGrain, windField, type Relief } from './ground-tex';
 import detailDoc from './data/snow-detail.json';
 import { clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3 } from './ice';
 
@@ -137,11 +138,11 @@ function release(terrain: Terrain): void {
 function shared(terrain: Terrain): Shared {
   let s = cache.get(terrain);
   if (!s) {
-    const raw = formField(terrain.heights, terrain.n, terrain.size, terrain.doc.wind_local_deg);
-    // (the carving is made with the heights, shore.ts shapeLake; a terrain without one carves nothing)
-    const c = carvedFor(terrain.heights) ?? { m: 256, data: new Uint8Array(256 * 256 * 4).fill(128).map((v, i) => (i % 4 === 2 ? 0 : v)), slopeSpan: 0 };
+    // (the cut's bake has it; else made here, bake.ts formFor: the carving is made with the heights, shore.ts
+    // shapeLake, and a terrain without one carves nothing)
+    const c = terrain.form ?? formFor(terrain.heights, terrain.n, terrain.size, terrain.doc.wind_local_deg);
     s = {
-      form: reliefTexture({ n: c.m, data: packForm(raw, terrain.n, c), grad: 1 }, false),
+      form: reliefTexture({ n: c.m, data: c.data, grad: 1 }, false),
       carvedSpan: c.slopeSpan,
       looks: {},
     };
@@ -169,16 +170,11 @@ export interface SnowDetail {
   lut: THREE.Texture;
 }
 export async function loadSnowDetail(): Promise<SnowDetail> {
-  const loader = new THREE.TextureLoader();
-  const [tex, lut] = await Promise.all([loader.loadAsync('/_islands/abisko/snow-detail.png'), loader.loadAsync('/_islands/abisko/snow-detail-lut.png')]);
-  tex.colorSpace = lut.colorSpace = THREE.NoColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.anisotropy = 8;
-  lut.wrapS = lut.wrapT = THREE.ClampToEdgeWrapping;
-  lut.minFilter = lut.magFilter = THREE.LinearFilter;
-  lut.generateMipmaps = false;
-  tex.needsUpdate = lut.needsUpdate = true;
+  // (decoded off the main thread, textures.ts: an <img> from a TextureLoader is decoded inside the first frame)
+  const [tex, lut] = await Promise.all([
+    loadTexture('/_islands/abisko/snow-detail.png', { colorSpace: THREE.NoColorSpace, anisotropy: 8 }),
+    loadTexture('/_islands/abisko/snow-detail-lut.png', { colorSpace: THREE.NoColorSpace, wrap: THREE.ClampToEdgeWrapping, mipmaps: false }),
+  ]);
   return { tex, lut };
 }
 

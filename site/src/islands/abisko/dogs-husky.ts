@@ -30,7 +30,29 @@ import { makeSkel, Poser, type Pose } from './dogs-pose';
 type N = any;
 type RGB = [number, number, number];
 
-const URL_ = '/_islands/abisko/husky.bin';
+export const HUSKY_URL = '/_islands/abisko/husky.bin';
+
+/**
+ * The team's glTF files (the huskies here, the figures in dogs.ts), fetched once as soon as they are asked for: def.ts
+ * asks at the start of ground() (dogs.ts prefetchTeam), so the 7.7 MB arrive while the ground is laid out, and the
+ * loaders parse the bytes they find waiting. A file is handed out once (a later mount fetches it again, from the
+ * cache).
+ */
+const files = new Map<string, Promise<ArrayBuffer>>();
+export function teamFile(url: string, keep = false): Promise<ArrayBuffer> {
+  let p = files.get(url);
+  if (!p) {
+    p = fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`${r.status} ${url}`);
+      return r.arrayBuffer();
+    });
+    // (a prefetch nobody takes up fails quietly; the loader that takes it reports)
+    p.catch(() => {});
+  }
+  if (keep) files.set(url, p);
+  else files.delete(url);
+  return p;
+}
 
 /** A coat, linear albedo: the back (the dark of the agouti), its lighter flanks, the white, the tan points;
  *  how high the white reaches (lower is more white), the face mask's share, the points' share, the eyes. */
@@ -86,6 +108,8 @@ export interface Huskies {
   poser: Poser | null;
   dogs: HuskyDog[];
   ready: boolean;
+  /** resolves when the huskies are in (or could not be loaded): what the island holds its reveal for */
+  loaded: Promise<void>;
   onReady(fn: () => void): void;
   triangles: number;
   /** the tug line's snap on the harness's tug loop; the neck line's on the collar */
@@ -101,7 +125,7 @@ export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: 
   object.name = 'abisko-huskies';
   const harnesses: THREE.Object3D[] = [], fulls: THREE.Object3D[] = [], fars: THREE.Object3D[] = [];
   const self: Huskies = {
-    object, poser: null, dogs: [], ready: false, onReady(fn) { if (self.ready) fn(); else waiting.push(fn); }, triangles: 0, tug: null, neck: null,
+    object, poser: null, dogs: [], ready: false, loaded: Promise.resolve(), onReady(fn) { if (self.ready) fn(); else waiting.push(fn); }, triangles: 0, tug: null, neck: null,
     detail(full, harness) {
       for (const h of harnesses) h.visible = harness;
       if (!fars.length) return;
@@ -111,7 +135,7 @@ export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: 
   };
   const waiting: (() => void)[] = [];
 
-  new GLTFLoader().load(URL_, (gltf) => {
+  self.loaded = teamFile(HUSKY_URL).then((buf) => new GLTFLoader().parseAsync(buf, '/_islands/abisko/')).then((gltf) => {
     const found: Record<string, THREE.SkinnedMesh> = {};
     gltf.scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) found[o.name] = o as THREE.SkinnedMesh; });
     const mesh = found.husky;
@@ -268,7 +292,7 @@ export function createHuskies(env: Env, lamp: Lamp, count: number, figureLight: 
     self.triangles = (geo.index!.count / 3 + (hsrc ? hsrc.geometry.index!.count / 3 : 0)) * count;
     self.ready = true;
     for (const fn of waiting.splice(0)) fn();
-  }, undefined, (e) => { console.warn('abisko: the huskies did not load', e); });
+  }).catch((e) => { console.warn('abisko: the huskies did not load', e); });
   return self;
 }
 

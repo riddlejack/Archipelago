@@ -22,7 +22,7 @@ import { createGround, loadSnowDetail, type Ground, type SnowDetail } from './gr
 import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
 import { COVER_HEX, createCover, type Cover } from './descent';
-import { createDogs, type Dogs } from './dogs';
+import { createDogs, prefetchTeam, type Dogs } from './dogs';
 import { createScrub } from './scrub';
 import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
@@ -298,9 +298,12 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     },
 
     async ground(ctx) {
+      // the team's 7.7 MB of glTF on its way while the ground is laid out (build holds the reveal for it)
+      if (o.dogs !== false) prefetchTeam();
+      const detailIn = loadSnowDetail();
       const terrain = await loadTerrain(binOf(doc), doc, BASE_DEPTH);
       const env = createEnv(ctx.governor.tier);
-      const detail = await loadSnowDetail();
+      const detail = await detailIn;
       const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
 
       // createGround's object holds the ground, its own cut faces and its own plinth. The engine hangs the
@@ -405,6 +408,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       const scrub = createScrub(terrain, env);
       const drift = createSpindrift(terrain, env);
       const team = o.dogs === false ? null : createDogs(terrain, env);
+      // the team appears with the island, never after it (ISLANDS 12: the island arrives whole, at once)
+      if (team) ctx.hold(team.loaded);
       dogs = team;
       const crack = createCrack(terrain, env);
       cracks = crack;

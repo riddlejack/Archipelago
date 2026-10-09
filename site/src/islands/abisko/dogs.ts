@@ -28,7 +28,7 @@ import { createLamp, type Lamp } from './dogs-lamp';
 import { LINES } from './dogs-rig';
 import { KIND, SLED, sledMesh } from './dogs-sled';
 import { createWake, swayAt } from './dogs-wake';
-import { createHuskies, ORDER } from './dogs-husky';
+import { createHuskies, HUSKY_URL, ORDER, teamFile } from './dogs-husky';
 import { blankPose, copyPose, lerpPose, type Pose } from './dogs-pose';
 import { GALLOP, TROT, gaitPose, runFace, standPose } from './dogs-gait';
 import { createActs, type ActKind, type Acts, type Rest } from './dogs-acts';
@@ -45,6 +45,15 @@ export interface Dogs {
   run(): boolean;
   /** true while anything of the team moves (its shadows must be redrawn) */
   readonly running: boolean;
+  /** resolves when the huskies and the figures are in (or could not be): def.ts holds the reveal for it, so the
+   *  team appears with the island, never after it */
+  loaded: Promise<void>;
+}
+
+/** Start fetching the team's glTF files now (def.ts, at the start of ground()), so they arrive with the ground. */
+export function prefetchTeam(): void {
+  teamFile(HUSKY_URL, true);
+  teamFile(FIGURES_URL, true);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -293,7 +302,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   const line = findLine(terrain, snow);
   const COUNT = PAIRS * 2;
   const lamp = createLamp(terrain, env, line ?? { length: 1, at(_s, o) { o.x = 0; o.z = 0; o.hx = 1; o.hz = 0; } }, { lateral: LATERAL });
-  if (!line) return { object, mode: MODE, lamp, update() {}, run: () => false, running: false };
+  if (!line) return { object, mode: MODE, lamp, update() {}, run: () => false, running: false, loaded: Promise.resolve() };
 
   object.add(lamp.object);
 
@@ -389,7 +398,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   // The musher and Jack as proportioned people in winter clothes: MakeHuman bodies posed and dressed in
   // pipeline/abisko_figures.py (a binary glTF, COLOR_0 the albedo and the kind). They ride the sled as a child
   // of it and take its material; until they arrive (or if they cannot), the drawn figures stand in.
-  new GLTFLoader().load(FIGURES_URL, (gltf) => {
+  const figuresIn = teamFile(FIGURES_URL).then((buf) => new GLTFLoader().parseAsync(buf, '/_islands/abisko/')).then((gltf) => {
     const parts: { geo: THREE.BufferGeometry; giving: boolean }[] = [];
     gltf.scene.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -440,7 +449,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     sledGeo.setDrawRange(0, sm.people);
     figureTriangles = ni / 3;
     for (const p of parts) p.geo.dispose();
-  }, undefined, () => { /* the drawn figures stay */ });
+  }).catch(() => { /* the drawn figures stay */ });
 
   // ---- the gangline, and each dog's tug line and neck line: braided rope that sags, slack on the snow at rest ----
   const ROPES = PAIRS + 1 + COUNT * 2;
@@ -863,6 +872,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     object,
     mode: MODE,
     lamp,
+    loaded: Promise.all([huskies.loaded, figuresIn]).then(() => {}),
     get running() {
       return state === 'ready' || state === 'run' || state === 'home' || (state === 'rest' && (act.some((a) => a.kind) || !!played)) || (now() - began < FADE);
     },

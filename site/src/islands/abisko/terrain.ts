@@ -1,7 +1,8 @@
 // The island's ground as data: one of the cuts written by pipeline/island_abisko.py, read into heights (metres above
 // the lake's ice), the meta raster, a ground geometry, and the cut faces' skirts. No materials here.
 import * as THREE from 'three/webgpu';
-import { shapeLake } from './shore';
+import { bakeMode, checkBake, fetchBake, openBake, shapeCut, startFields, type PackedForm } from './bake';
+import { useBaked } from './ground-tex';
 
 /** shore: the 66 m true-scale cut (round three); shore60: the 60 m one it grew from; fells: the skyline squeezed onto the rim */
 export type CutName = 'shore' | 'shore60' | 'fells';
@@ -35,6 +36,8 @@ export interface Terrain {
   metaTex: THREE.DataTexture;
   /** the snow lying on the lake (shore.ts shapeLake), RGBA float per cell: depth m, tail, field, upwind fetch m */
   lakeTex: THREE.DataTexture;
+  /** the ground's form texture from the cut's bake (bake.ts), or null: ground.ts makes it live */
+  form: PackedForm | null;
   ground: THREE.BufferGeometry;
   /** the four cut faces as one geometry; attribute `face`: x = top height (m), y = 1 land / 0 ice, z = distance along the face (m) */
   skirt: THREE.BufferGeometry;
@@ -66,18 +69,19 @@ export function frameOf(doc: CutDoc): CutFrame {
 }
 
 export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promise<Terrain> {
-  const buf = await (await fetch(binUrl)).arrayBuffer();
+  // the raster and its bake (bake.ts: the shaped heights, the lake's snow and the form, made once offline by the same
+  // code) come together, while workers make the ground's drawn fields; without a bake that is this cut's own, the
+  // same is computed here
+  const fields = startFields(doc);
+  const [buf, file] = await Promise.all([fetch(binUrl).then((r) => r.arrayBuffer()), fetchBake(binUrl)]);
   const n = doc.n;
   const size = doc.size_m;
-  const raw = new Uint16Array(buf, 0, n * n);
+  const baked = openBake(file, buf, doc);
+  performance.mark('abisko:cut');
+  if (baked && bakeMode() === 'check') checkBake(baked, buf, doc);
   const meta = new Uint8Array(buf, n * n * 2, n * n * 4);
-  const heights = new Float32Array(n * n);
-  const span = doc.max_m - doc.min_m;
-  for (let i = 0; i < n * n; i++) heights[i] = doc.min_m + (raw[i] / 65535) * span;
-  // the lake's snow as the record's wind leaves it (the raster's own is rewritten here; the land's is the raster's)
-  const lake = shapeLake(heights, meta, n, doc.size_m, windToward(doc), frameOf(doc));
-  const lakeHalf = new Uint16Array(lake.data.length);
-  for (let i = 0; i < lake.data.length; i++) lakeHalf[i] = THREE.DataUtils.toHalfFloat(lake.data[i]);
+  // the heights with the lake's snow (shore.ts shapeLake) and the land's carving (snow-sastrugi.ts) in them
+  const { heights, lake: lakeHalf } = baked ?? shapeCut(buf, doc);
   const lakeTex = new THREE.DataTexture(lakeHalf, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
   lakeTex.magFilter = lakeTex.minFilter = THREE.LinearFilter;
   lakeTex.wrapS = lakeTex.wrapT = THREE.ClampToEdgeWrapping;
@@ -166,8 +170,10 @@ export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promi
     const i = r0 * n + c0;
     return (get(i) * (1 - tc) + get(i + 1) * tc) * (1 - tr) + (get(i + n) * (1 - tc) + get(i + n + 1) * tc) * tr;
   };
+  // (the drawn fields, for ground-tex.ts's producers to hand out when the ground asks for them)
+  useBaked([...(baked?.fields ?? []), ...(await fields)]);
   return {
-    doc, n, size, heights, meta, heightTex, metaTex, lakeTex, ground, skirt, depth,
+    doc, n, size, heights, meta, heightTex, metaTex, lakeTex, form: baked?.form ?? null, ground, skirt, depth,
     heightAt: sampleGrid((i) => heights[i]),
     shoreAt: sampleGrid((i) => ((meta[i * 4] - 128) / 127) * 32),
   };

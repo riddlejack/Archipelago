@@ -21,6 +21,20 @@ export interface Cracks {
   far: number;
 }
 
+/**
+ * The fields below that a mount asks for are baked offline for their exact arguments (bake.ts), and the cut's bake
+ * hands them in here when it is loaded: a producer called with those arguments returns the baked field (the same
+ * bytes) instead of making it. Without a bake (or with ?bake=off) every producer makes its field as before.
+ */
+const baked = new Map<string, unknown>();
+export function useBaked(fields: Iterable<[string, unknown]>): void {
+  baked.clear();
+  for (const [k, v] of fields) baked.set(k, v);
+}
+/** a producer's arguments as the bake's key */
+export const fieldKey = (name: string, args: unknown[]): string => `${name}(${args.map((a) => JSON.stringify(a)).join(',')})`;
+const bakedOr = <T>(key: string, make: () => T): T => (baked.get(key) as T | undefined) ?? make();
+
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -120,6 +134,9 @@ function pack(n: number, h: Float32Array, extra: Float32Array, wrap: boolean): R
  * A: an even speckle with no direction (the thresholds' grain, the ice's bubbles).
  */
 export function snowTile(look: 'a' | 'b', n = 768, seed = 7): Relief {
+  return bakedOr(fieldKey('snowTile', [look, n, seed]), () => snowTileLive(look, n, seed));
+}
+function snowTileLive(look: 'a' | 'b', n: number, seed: number): Relief {
   const h = new Float32Array(n * n);
   const e = new Float32Array(n * n);
   for (let j = 0; j < n; j++) {
@@ -207,6 +224,9 @@ export function crustTile(look: 'a' | 'b', n = 768, seed = 53): Relief {
  * A: a slow field with no direction, for breaking up anything that repeats.
  */
 export function windField(look: 'a' | 'b', size: number, windDeg: number, n = 768, seed = 31, origin: [number, number] = [0, 0]): Relief {
+  return bakedOr(fieldKey('windField', [look, size, windDeg, n, seed, origin]), () => windFieldLive(look, size, windDeg, n, seed, origin));
+}
+function windFieldLive(look: 'a' | 'b', size: number, windDeg: number, n: number, seed: number, origin: [number, number]): Relief {
   const h = new Float32Array(n * n);
   const e = new Float32Array(n * n);
   const cw = Math.cos((windDeg * Math.PI) / 180);
@@ -279,6 +299,9 @@ export const depthOf = (v: number): number => Math.floor(v) / 1000;
 /** The lake ice's cracks: long thermal cracks that end on one another, shorter ones between them, a few stars,
  * and fewer hairlines than grew (the main cracks carry the picture, as in his photograph). */
 export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
+  return bakedOr(fieldKey('crackNet', [size, n, seed]), () => crackNetLive(size, n, seed));
+}
+function crackNetLive(size: number, n: number, seed: number): CrackNet {
   const rand = rng(seed);
   const half = size / 2 + 1.5;
   /** how many of each kind: the counts below are the 60 m cut's, and a larger slab takes more, as dense */
@@ -603,6 +626,9 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
  * lobes. Normalised so the fields' largest excursion is the full byte.
  */
 export function jagTile(n = 256, seed = 613): { n: number; levels: Uint8Array[] } {
+  return bakedOr(fieldKey('jagTile', [n, seed]), () => jagTileLive(n, seed));
+}
+function jagTileLive(n: number, seed: number): { n: number; levels: Uint8Array[] } {
   const f = new Float32Array(n * n * 4);
   for (let ch = 0; ch < 4; ch++) {
     for (let o = 1; o <= 7; o++) {
@@ -842,6 +868,9 @@ export function formField(heights: Float32Array, n: number, size: number, windDe
  * A  mottle: soft patches a twelfth of the tile across and finer
  */
 export function tillGrain(n = 512, seed = 97): Uint8Array {
+  return bakedOr(fieldKey('tillGrain', [n, seed]), () => tillGrainLive(n, seed));
+}
+function tillGrainLive(n: number, seed: number): Uint8Array {
   const data = new Uint8Array(n * n * 4);
   const rand = rng(seed);
   const s = n / 512;
