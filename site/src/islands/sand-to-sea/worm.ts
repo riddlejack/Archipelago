@@ -249,7 +249,14 @@ export function createWormToy(o: WormToyOptions) {
     }
     return { dunes, free, clear: distanceToZero(free, NX, NZ, gx) };
   };
-  const maskReady = sandMask(q).then((m) => { mask = m; field = buildField(); });
+  // (built once, 20 to 50 ms: in an idle moment after the mask is in, or at the first click if that comes first)
+  let maskIn = false;
+  const fieldNow = () => (field ??= maskIn ? buildField() : null);
+  const maskReady = sandMask(q).then((m) => {
+    mask = m; maskIn = true;
+    const idle = (globalThis as any).requestIdleCallback as ((fn: () => void, o: { timeout: number }) => number) | undefined;
+    if (idle) idle(() => { fieldNow(); }, { timeout: 3000 }); else setTimeout(() => { fieldNow(); }, 0);
+  });
 
   // ---- the place: the shape the sequence needs (the road, A's funnel and pour, B's crown, the arch's line between),
   // the rectangle round it, the plane of the arch
@@ -313,6 +320,7 @@ export function createWormToy(o: WormToyOptions) {
     return null;
   };
   const planAt = (wx: number, wz: number): Plan | null => {
+    const field = fieldNow();
     if (!field) return null;
     const kc = vertexAt(wx, wz);
     if (kc < 0 || !field.dunes[kc]) return null; // off the dunes: nothing
