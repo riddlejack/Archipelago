@@ -1,11 +1,13 @@
 // The island's ground as data: one of the cuts written by pipeline/island_abisko.py, read into heights (metres above
 // the lake's ice), the meta raster, a ground geometry, and the cut faces' skirts. No materials here.
 import * as THREE from 'three/webgpu';
-import { bakeMode, checkBake, fetchBake, openBake, shapeCut, startFields, type PackedForm } from './bake';
+import { bakeMode, bakeName, checkBake, computeGrown, cutKey, decodeBake, fetchBake, grownKey, openBake, shapeCut, startFields, tellBake, type GrownBaked, type GrownRegion, type PackedForm } from './bake';
 import { useBaked } from './ground-tex';
 
-/** shore: the 66 m true-scale cut (round three); shore60: the 60 m one it grew from; fells: the skyline squeezed onto the rim */
-export type CutName = 'shore' | 'shore60' | 'fells';
+/** shore: the 66 m true-scale cut (round three); shore60: the 60 m one it grew from; fells: the skyline squeezed onto the
+ *  rim; grow (700 m), grow640, grow800: the 66 m cut as an inset in a slab grown on its lake sides (GROWTH.md, round four) */
+export type CutName = 'shore' | 'shore60' | 'fells' | 'grow' | 'grow640' | 'grow800';
+export const GROWN: readonly CutName[] = ['grow', 'grow640', 'grow800'];
 
 export interface CutDoc {
   cut: CutName;
@@ -43,11 +45,49 @@ export interface Terrain {
   skirt: THREE.BufferGeometry;
   /** depth of the slab below the ice, metres */
   depth: number;
+  /** its bake's key (bake.ts cutKey: its raster, JSON and code), which a grown cut's own bake names */
+  key?: string;
   heightAt(x: number, z: number): number;
   /** signed distance to the shore in metres, land positive */
   shoreAt(x: number, z: number): number;
+  /** a grown cut's: the 66 m cut inside it and the rasters round it (then every field above but doc, size, depth,
+   *  heightAt and shoreAt is the inset's own, in the inset's frame) */
+  outer?: Outer;
 }
 
+/** A grown cut's document (GROW-SPEC.md): the CutDoc's fields, and where the inset lies and what lies round it. */
+export interface GrownDoc extends CutDoc {
+  bin: string;
+  inset: { x: number; z: number; size: number; cut: CutName };
+  band: { cell: number; bin: string; min_m: number; max_m: number; shore_range_m: number; rects: { x0: number; z0: number; x1: number; z1: number; nx: number; nz: number }[] };
+  lake: { cell: number; n: number; bin: string };
+}
+
+/** The ground round the inset, from 1a's rasters (GROW-SPEC.md), in the grown slab's frame. */
+export interface Outer {
+  doc: GrownDoc;
+  /** the 66 m cut, loaded exactly as for ?cut=shore: its own frame, centred on its origin */
+  inset: Terrain;
+  /** the inset's centre on the grown slab: a point of the inset's frame + at = the slab's */
+  at: [number, number];
+  /** the band's rects stacked in one atlas, RGBA32F: height over the ice (m), shore distance (m), the land's snow
+   *  depth (m), real elevation (m); each rect's place and rows in it */
+  band: THREE.DataTexture;
+  rects: { x0: number; z0: number; x1: number; z1: number; nx: number; nz: number; row: number }[];
+  /** the whole slab at the lake's cell, RGBA32F: shore distance (m), height over the ice (m), snow depth (m), flags */
+  lake: THREE.DataTexture;
+  /** the land's form outside the inset (bake.ts computeGrown: the inset's form's layout), RGBA8, mipmapped; its
+   *  regions' places in it, FORM cell metres a texel */
+  form: THREE.DataTexture;
+  formRegions: GrownRegion[];
+  formCell: number;
+  /** the ground's top (with the lake's snow) at a slab point, by the precedence inset, band, lake */
+  heightAt(x: number, z: number): number;
+  shoreAt(x: number, z: number): number;
+  /** the snow lying on the lake (m) outside the inset, and the land's snow depth (m) */
+  snowAt(x: number, z: number): number;
+  insideInset(x: number, z: number): boolean;
+}
 /**
  * The unit vector (slab x, z) the record's wind blows toward: the cut's wind_local_deg (the angle of +x toward
  * +z), as def.ts gives env.uWind. +x faces the bearing back_deg + 90 and +z the bearing back_deg + 180
@@ -97,7 +137,8 @@ export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promi
   const [buf, file] = await Promise.all([started.buf, started.file]);
   const n = doc.n;
   const size = doc.size_m;
-  const baked = openBake(file, buf, doc);
+  const key = cutKey(buf, doc);
+  const baked = openBake(file, buf, doc, key);
   performance.mark('abisko:cut');
   if (baked && bakeMode() === 'check') checkBake(baked, buf, doc);
   const meta = new Uint8Array(buf, n * n * 2, n * n * 4);
@@ -194,10 +235,147 @@ export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promi
   // (the drawn fields, for ground-tex.ts's producers to hand out when the ground asks for them)
   useBaked([...(baked?.fields ?? []), ...(await fields)]);
   return {
-    doc, n, size, heights, meta, heightTex, metaTex, lakeTex, form: baked?.form ?? null, ground, skirt, depth,
+    doc, n, size, heights, meta, heightTex, metaTex, lakeTex, form: baked?.form ?? null, ground, skirt, depth, key,
     heightAt: sampleGrid((i) => heights[i]),
     shoreAt: sampleGrid((i) => ((meta[i * 4] - 128) / 127) * 32),
   };
+}
+
+/**
+ * A grown cut: the inset (the 66 m cut, loaded as loadTerrain loads it, with its bake and workers) and the band
+ * and lake rasters round it. The terrain returned is the grown slab's (doc, size, heightAt, shoreAt over all of it)
+ * with the inset's rasters and geometry in the inset's own frame, and `outer` for the ground round it.
+ */
+export async function loadGrown(doc: GrownDoc, insetDoc: CutDoc, insetBin: string, depth = 7): Promise<Terrain> {
+  const fetchBin = (name: string) => fetch(`/_islands/abisko/${name}`).then((r) => {
+    if (!r.ok) throw new Error(`abisko: ${name} ${r.status}`);
+    return r.arrayBuffer();
+  });
+  // (the ground round the inset has a bake of its own: bake.ts computeGrown)
+  const [inset, bandBuf, lakeBuf, grownFile] = await Promise.all([
+    loadTerrain(insetBin, insetDoc, depth), fetchBin(doc.band.bin), fetchBin(doc.lake.bin), fetchBake(`/_islands/abisko/${doc.band.bin}`),
+  ]);
+  const gKey = grownKey(bandBuf, doc, inset.key ?? '');
+  let grown = grownFile ? decodeBake<GrownBaked>(grownFile, gKey) : null;
+  if (!grown) {
+    tellBake(`the grown cut's bake (${bakeName(doc.band.bin)}) is ${grownFile ? 'stale' : 'missing'}`);
+    grown = computeGrown(bandBuf, doc, { heights: inset.heights, meta: inset.meta, n: inset.n, size: inset.size });
+  }
+  performance.mark('abisko:grown');
+  const at: [number, number] = [doc.inset.x, doc.inset.z];
+  const hi = doc.inset.size / 2;
+  const insideInset = (x: number, z: number): boolean => Math.abs(x - at[0]) <= hi && Math.abs(z - at[1]) <= hi;
+
+  // the lake: shore distance dm (int16), height mm (uint16), snow cm (uint8), flags (uint8)
+  const N = doc.lake.n;
+  const NN = N * N;
+  const sdL = new Int16Array(lakeBuf, 0, NN);
+  const hL = new Uint16Array(lakeBuf, NN * 2, NN);
+  const snL = new Uint8Array(lakeBuf, NN * 4, NN);
+  const flL = new Uint8Array(lakeBuf, NN * 5, NN);
+  const lakeData = new Float32Array(NN * 4);
+  for (let i = 0; i < NN; i++) {
+    lakeData[i * 4] = sdL[i] / 10;
+    lakeData[i * 4 + 1] = hL[i] / 1000;
+    lakeData[i * 4 + 2] = snL[i] / 100;
+    lakeData[i * 4 + 3] = flL[i];
+  }
+  const half = doc.size_m / 2;
+  const lc = doc.lake.cell;
+  const lakeAt = (k: number) => (x: number, z: number): number => {
+    const fc = Math.min(N - 1.001, Math.max(0, (x + half) / lc));
+    const fr = Math.min(N - 1.001, Math.max(0, (z + half) / lc));
+    const c0 = Math.floor(fc);
+    const r0 = Math.floor(fr);
+    const tc = fc - c0;
+    const tr = fr - r0;
+    const i = r0 * N + c0;
+    const g = (j: number) => lakeData[j * 4 + k];
+    return (g(i) * (1 - tc) + g(i + 1) * tc) * (1 - tr) + (g(i + N) * (1 - tc) + g(i + N + 1) * tc) * tr;
+  };
+  const lakeSd = lakeAt(0);
+  const lakeH = lakeAt(1);
+  const lakeSnow = lakeAt(2);
+
+  // the band: for each rect, u16 heights then RGBA8 (R shore distance over shore_range_m), stacked into one atlas
+  const B = doc.band;
+  const W = Math.max(...B.rects.map((r) => r.nx));
+  const rects: Outer['rects'] = [];
+  let rows = 0;
+  for (const r of B.rects) {
+    rects.push({ ...r, row: rows });
+    rows += r.nz + 1;
+  }
+  const bandData = new Float32Array(W * rows * 4);
+  let off = 0;
+  const hs = (B.max_m - B.min_m) / 65535;
+  // (the bake's: the land's carving and the inset's handover added to the heights, the shore distance smoothed)
+  let gs = 0;
+  for (const r of rects) {
+    const n = r.nx * r.nz;
+    const hb = new Uint16Array(bandBuf.slice(off, off + n * 2));
+    const mb = new Uint8Array(bandBuf, off + n * 2, n * 4);
+    off += n * 6;
+    for (let j = 0; j < r.nz; j++) {
+      for (let i = 0; i < r.nx; i++) {
+        const s = j * r.nx + i;
+        const o = ((r.row + j) * W + i) * 4;
+        bandData[o] = B.min_m + hb[s] * hs + grown.dh[gs + s] / 1000;
+        bandData[o + 1] = grown.sd[gs + s] / 100;
+        bandData[o + 2] = mb[s * 4 + 3] / 255;
+        bandData[o + 3] = (mb[s * 4 + 2] / 255) ** 2 * 1400;
+      }
+    }
+    gs += n;
+  }
+  const inRect = (x: number, z: number) => rects.find((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+  const bandAt = (r: Outer['rects'][number], k: number, x: number, z: number): number => {
+    const fc = Math.min(r.nx - 1.001, Math.max(0, ((x - r.x0) / (r.x1 - r.x0)) * (r.nx - 1)));
+    const fr = Math.min(r.nz - 1.001, Math.max(0, ((z - r.z0) / (r.z1 - r.z0)) * (r.nz - 1)));
+    const c0 = Math.floor(fc);
+    const r0 = Math.floor(fr);
+    const tc = fc - c0;
+    const tr = fr - r0;
+    const g = (c: number, rr: number) => bandData[((r.row + rr) * W + c) * 4 + k];
+    return (g(c0, r0) * (1 - tc) + g(c0 + 1, r0) * tc) * (1 - tr) + (g(c0, r0 + 1) * (1 - tc) + g(c0 + 1, r0 + 1) * tc) * tr;
+  };
+  const tex = (data: Float32Array, w: number, h: number): THREE.DataTexture => {
+    const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  };
+  // (the band's heights on the lake are its snow already; the lake raster's are the ground's, its snow apart)
+  const heightAt = (x: number, z: number): number => {
+    if (insideInset(x, z)) return inset.heightAt(x - at[0], z - at[1]);
+    const r = inRect(x, z);
+    if (r) return bandAt(r, 0, x, z);
+    return lakeH(x, z) + (lakeSd(x, z) < 0 ? lakeSnow(x, z) : 0);
+  };
+  const shoreAt = (x: number, z: number): number => {
+    if (insideInset(x, z)) return inset.shoreAt(x - at[0], z - at[1]);
+    const r = inRect(x, z);
+    return r ? bandAt(r, 1, x, z) : lakeSd(x, z);
+  };
+  const G = grown.form;
+  const form = new THREE.DataTexture(G.data, G.w, G.h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  form.wrapS = form.wrapT = THREE.ClampToEdgeWrapping;
+  form.magFilter = THREE.LinearFilter;
+  form.minFilter = THREE.LinearMipmapLinearFilter;
+  form.generateMipmaps = true;
+  form.anisotropy = 8;
+  form.needsUpdate = true;
+  const outer: Outer = {
+    doc, inset, at, rects, band: tex(bandData, W, rows), lake: tex(lakeData, N, N), form, formRegions: G.regions, formCell: G.cell,
+    heightAt, shoreAt, insideInset,
+    snowAt: (x, z) => {
+      if (shoreAt(x, z) >= 0) return 0;
+      const r = inRect(x, z);
+      return r ? Math.max(0, bandAt(r, 0, x, z)) : lakeSnow(x, z);
+    },
+  };
+  return { ...inset, doc, size: doc.size_m, depth, heightAt, shoreAt, outer };
 }
 
 /** The far grids come in under the first depth of a full cell on the window, pixels, and go above the second. */
@@ -211,15 +389,18 @@ const drawn = new THREE.Vector2();
  * camera on the slab, the full grids. `was` is the answer last time (the two depths keep it from flickering).
  * For a mesh's onBeforeRender, which is where the camera and the frame's size are known.
  */
-export function farCamera(t: Terrain, renderer: THREE.WebGPURenderer, camera: THREE.Camera, was: boolean): boolean {
+export function farCamera(t: Terrain, renderer: THREE.WebGPURenderer, camera: THREE.Camera, was: boolean, at: [number, number] = [0, 0]): boolean {
   const cam = camera as THREE.PerspectiveCamera;
   if (!cam.isPerspectiveCamera) return was;
   const half = t.size / 2;
   const e = cam.matrixWorld.elements;
-  const x = Math.min(half, Math.max(-half, e[12]));
-  const z = Math.min(half, Math.max(-half, e[14]));
+  // (the camera in the terrain's own frame: an inset stands at `at` on its grown slab)
+  const ex = e[12] - at[0];
+  const ez = e[14] - at[1];
+  const x = Math.min(half, Math.max(-half, ex));
+  const z = Math.min(half, Math.max(-half, ez));
   const up = Math.max(e[13] - t.heightAt(x, z), 0.01);
-  const d2 = (e[12] - x) ** 2 + up * up + (e[14] - z) ** 2;
+  const d2 = (ex - x) ** 2 + up * up + (ez - z) ** 2;
   const frame = renderer.getRenderTarget();
   const rows = frame ? frame.height : renderer.getDrawingBufferSize(drawn).y;
   const deep = ((t.size / (t.n - 1)) * 0.5 * rows * cam.projectionMatrix.elements[5] * up) / d2;

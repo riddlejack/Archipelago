@@ -28,7 +28,7 @@ import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
 import { createFarFell } from './far-fell';
 import { PHOTO } from './tree-trace';
-import { leanFaces, loadTerrain, prefetchCut, type CutDoc, type CutName, type Terrain } from './terrain';
+import { GROWN, leanFaces, loadGrown, loadTerrain, prefetchCut, type CutDoc, type CutName, type GrownDoc, type Terrain } from './terrain';
 
 export interface AbiskoOptions {
   /** the extent: the true-scale shore (66 m; 'shore60' the 60 m one of rounds one and two), or the shore with the
@@ -57,6 +57,20 @@ export interface AbiskoOptions {
  *  (islands-core-3, 4913c83) registers his photograph on the last frame through `descent.photo` and morphs it into
  *  the room's first screen; ?arrival=cloud keeps round two's cloud bank to compare. */
 const ARRIVAL: 'cut' | 'cloud' = 'cut';
+
+/** A grown cut's camera (GROWTH.md C.6): far enough for the whole slab from its farthest orbit (far / near stays
+ *  under the 2e4 that switches WebGL2 to log depth), and the orbit's farthest at which the 700 m slab fills the window. */
+const GROWN_FAR = 3000;
+const GROWN_MAX_DISTANCE = 1200;
+/** Where a grown cut opens: the orbit's centre out on the lake GROWN_OUT metres before the pine along the cover's
+ *  look reversed, and the camera behind the pine and above it, looking out over the ice. */
+const GROWN_OUT: [number, number] = [-27, 66];
+const grownStart = (d: GrownDoc): { azimuth: number; elevation: number; distance: number; target: [number, number, number] } => {
+  const target: [number, number, number] = [d.vantage.x + GROWN_OUT[0], 3, d.vantage.z + GROWN_OUT[1]];
+  // (azimuth as the engine turns it: the camera at target + distance (sin az, ., cos az))
+  const azimuth = MathUtils.radToDeg(Math.atan2(-GROWN_OUT[0], -GROWN_OUT[1]));
+  return { azimuth, elevation: 13, distance: 95, target };
+};
 
 /** A free camera, in the shape __island.setCamera takes: metres in the slab's frame, degrees. */
 export interface AbiskoView {
@@ -109,7 +123,12 @@ export type AbiskoIslandDef = IslandDef & { abisko: AbiskoChecks };
 type Doc = CutDoc & { site: { lat: number; lon: number }; bin: string };
 // each cut's raster, written by pipeline/island_abisko.py into site/public under the name its JSON gives (too large for
 // git; the script reproduces them)
-const DOCS = { shore: shoreDoc, shore60: shore60Doc, fells: fellsDoc } as unknown as Record<CutName, Doc>;
+const DOCS = { shore: shoreDoc, shore60: shore60Doc, fells: fellsDoc } as unknown as Partial<Record<CutName, Doc>>;
+// the grown cuts (GROW-SPEC.md), whichever of data/grow.json, grow640.json and grow800.json the pipeline has written
+for (const [path, d] of Object.entries(import.meta.glob('./data/grow*.json', { eager: true, import: 'default' }))) {
+  const name = path.replace(/^.*\/(grow\d*)\.json$/, '$1') as CutName;
+  if (GROWN.includes(name)) DOCS[name] = d as Doc;
+}
 const binOf = (d: Doc): string => `/_islands/abisko/${d.bin}`;
 
 /** Replayed minutes per real second: slower where the record is active, as the room plays it. */
@@ -145,18 +164,22 @@ interface Live {
 const materialsOf = (m: Mesh): Material[] => (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []);
 
 export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
-  const cut: CutName = o.cut === 'fells' || o.cut === 'shore60' ? o.cut : 'shore';
-  const doc = DOCS[cut];
+  const cut: CutName = o.cut && o.cut !== 'shore' && DOCS[o.cut] ? o.cut : 'shore';
+  const doc = DOCS[cut]!;
+  // a grown cut: the 66 m cut is its inset, loaded as itself (terrain.ts loadGrown)
+  const grown = GROWN.includes(cut) ? (doc as unknown as GrownDoc) : null;
+  const insetDoc = grown ? DOCS[grown.inset.cut]! : null;
   // the orbit's distances were set on the 60 m slab: a larger one is framed from as much further, so it fills the
   // window as the 60 m one did (the default view measured at 2000 x 1200: the 66 m slab at 127.6 m is as wide as the
   // 60 m one at 116, within 0.3 per cent)
-  const grow = doc.size_m / 60;
+  const grow = (grown ? insetDoc!.size_m : doc.size_m) / 60;
   const ends = extremes();
   // what the mount will wait on begins now, while the engine starts the renderer (ISLANDS 12: the island within 2 s):
   // the cut's raster and bake and the workers making its fields (terrain.ts), the snow scan's decode, and the team's
   // 7.7 MB of glTF (build holds the reveal for it)
   if (typeof window !== 'undefined') {
-    prefetchCut(binOf(doc), doc);
+    if (insetDoc) prefetchCut(binOf(insetDoc), insetDoc);
+    else prefetchCut(binOf(doc), doc);
     prefetchSnowDetail();
     if (o.dogs !== false) prefetchTeam();
   }
@@ -240,8 +263,11 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     click(point) {
       if (!live || !point) return false;
       if (live.terrain.shoreAt(point.x, point.z) >= -0.5 || point.y <= -0.5) return false;
-      // the ice cracks where the click lands, and the team comes across again
-      cracks?.hit(point.x, point.z);
+      // the ice cracks where the click lands (the click's canvas is the inset's: GROWTH.md D 3b), and the team
+      // comes across again
+      const o = live.terrain.outer;
+      if (!o) cracks?.hit(point.x, point.z);
+      else if (o.insideInset(point.x, point.z)) cracks?.hit(point.x - o.at[0], point.z - o.at[1]);
       runDogs();
       askFrame();
       return true;
@@ -267,7 +293,9 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     // the lake's ice is y = 0
     datum: 0,
     // the pine and the scrub pines stand up to 8 m over the ground: the shadow map must take them in
-    slab: { baseDepth: BASE_DEPTH, headroom: 9 },
+    // (a grown cut: the plinth of the 66 m cut, in metres, and its faces drawn 16 columns a metre: the engine's
+    // proportional ones would be 15 m wide and 8 m thick, and 68 cm a column, GROWTH.md A3, A26)
+    slab: { baseDepth: BASE_DEPTH, headroom: 9, ...(grown ? { faceStep: 0.0625, plinth: { margin: 1.5, thickness: 0.8 } } : {}) },
     // night: the fill starts black and takes the aurora's colour in build(), before the first frame
     light: { exposure: 1, fill: { sky: 0x000000, ground: 0x000000, intensity: FILL_INTENSITY } },
     // the island draws its own sky (the aurora and the stars); the engine's dome only carries the cover's night:
@@ -279,9 +307,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     // camera above that point, so above the ground, at every distance.
     camera: {
       fov: 32,
-      azimuth: 28,
-      elevation: 13,
-      distance: 116 * grow,
+      // (a grown cut opens on a visitor near the pine looking out over the lake: GROWN_START)
+      ...(grown ? grownStart(grown) : { azimuth: 28, elevation: 13, distance: 116 * grow }),
       minElevation: 8,
       // straight down (Jack could not tilt further down)
       maxElevation: 90,
@@ -289,7 +316,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       // the near detail (the snow's grain from the scan, the bank, the dogs, the pine's needles, the cracks in
       // depth), so the camera may come to each thing as close as it holds, by where the orbit's centre is
       minDistance: 2,
-      maxDistance: 190 * grow,
+      // (a grown cut: the whole slab fits the window at fov 32 from about 1200 m, GROWTH.md C.6)
+      maxDistance: grown ? GROWN_MAX_DISTANCE * (grown.size_m / 700) : 190 * grow,
       limits: (x, z) => {
         const t = live?.terrain;
         if (!t) return {};
@@ -307,13 +335,13 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       colliders,
       // the orbit turns about a point well above the snow, so the island sits in the lower half of the window
       // and the sky above its far rim has the upper half
-      target: [0, 7.5, 0],
-      far: 900,
+      ...(grown ? {} : { target: [0, 7.5, 0] as [number, number, number] }),
+      far: grown ? GROWN_FAR : 900,
     },
 
     async ground(ctx) {
       const detailIn = loadSnowDetail();
-      const terrain = await loadTerrain(binOf(doc), doc, BASE_DEPTH);
+      const terrain = grown ? await loadGrown(grown, insetDoc!, binOf(insetDoc!), BASE_DEPTH) : await loadTerrain(binOf(doc), doc, BASE_DEPTH);
       const env = createEnv(ctx.governor.tier);
       const detail = await detailIn;
       const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
@@ -327,7 +355,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       ground.object.traverse((c) => {
         const m = c as Mesh;
         if (!m.isMesh) return;
-        if (m.geometry === terrain.ground) tops.push(m);
+        if (m.geometry === terrain.ground || m.userData.abiskoTop) tops.push(m);
         else {
           spare.push(m);
           if (m.geometry === terrain.skirt) sides = materialsOf(m)[0] ?? null;
@@ -411,32 +439,46 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         skirt.geometry = lean;
       }
 
-      const aurora = createAurora(env, terrain.size);
+      // A grown cut: what is laid on the 66 m cut's rasters stands on the inset, in its own frame (`local`, placed at
+      // `at`). The pieces that read those rasters by world position in their shaders (the bank, the spindrift and the
+      // falling snow, the team) are left out there until they are re-anchored (GROWTH.md D: 2a, 3a, 3b). The aurora is
+      // the 66 m cut's, over the inset (GROWTH.md D 1c: a stopgap until 3a sets it about the vantage).
+      const local = terrain.outer?.inset ?? terrain;
+      const at = terrain.outer?.at ?? [0, 0];
+      const frameBound = !!terrain.outer;
+      const onInset = new Group();
+      onInset.name = 'abisko inset';
+      onInset.position.set(at[0], 0, at[1]);
+      const eye = new Vector3();
+      const aurora = createAurora(env, local.size);
       // the shore's snowbank over the seam between the land's snow and the lake's ice
-      const bank = createBank(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
+      const bank = frameBound ? null : createBank(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
       const pine = createPine(env);
       // the snow cone at the pine's foot, its well's rim, and the dry stems through the snow round it and before it
-      const foot = createTreeFoot(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
-      const scrub = createScrub(terrain, env);
-      const drift = createSpindrift(terrain, env);
+      const foot = createTreeFoot(local, env, o.snow === 'b' ? 'b' : 'a', detail);
+      const scrub = createScrub(local, env);
+      const drift = frameBound ? null : createSpindrift(terrain, env);
       const team = o.dogs === false ? null : createDogs(terrain, env, pace);
       // the team appears with the island, never after it (ISLANDS 12: the island arrives whole, at once)
       if (team) ctx.hold(team.loaded);
       dogs = team;
-      const crack = createCrack(terrain, env);
+      const crack = createCrack(local, env);
       cracks = crack;
       const { x: vx, z: vz } = terrain.doc.vantage;
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
       const py = terrain.heightAt(vx, vz);
       colliders.length = 0;
       colliders.push({ box: [vx - 0.45, py - 0.5, vz - 0.45, vx + 0.45, py + 3.2, vz + 0.45] });
-      ctx.world.add(aurora.object, bank.object, foot.object, pine.object, scrub.object, drift.object);
-      const fell = createFarFell(terrain); if (fell) ctx.world.add(fell.object);
+      onInset.add(aurora.object, foot.object, scrub.object);
+      ctx.world.add(onInset, pine.object);
+      if (bank) ctx.world.add(bank.object);
+      if (drift) ctx.world.add(drift.object);
+      const fell = createFarFell(local); if (fell) onInset.add(fell.object);
       if (team) ctx.world.add(team.object);
       // the falling snow warms in the musher's headlamp
-      if (team) drift.snow.lamp(team.lamp.glow);
+      if (team && drift) drift.snow.lamp(team.lamp.glow);
 
-      const pieces: object[] = [ground, aurora, bank, foot, pine, scrub, drift, crack, ...(team ? [team] : [])];
+      const pieces: object[] = [ground, aurora, foot, pine, scrub, crack, ...[bank, drift, team].filter((p) => p !== null)];
       // with ?team=cross the team crosses once on arrival, a few seconds in (never at the still tier, where nothing
       // runs); by default it rests on the ice and a click sends it
       let arrival = team && team.mode === 'cross' && ctx.governor.tier < 4 ? 2.5 : -1;
@@ -510,10 +552,12 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         light();
         ground.update(dt, t);
         pine.update(dt, t);
-        foot.update(dt, t, ctx.camera.position);
+        // (the eye in the inset's frame)
+        eye.set(ctx.camera.position.x - at[0], ctx.camera.position.y, ctx.camera.position.z - at[1]);
+        foot.update(dt, t, eye);
         scrub.update(dt, t);
-        fell?.update(ctx.camera.position);
-        drift.update(dt, t);
+        fell?.update(eye);
+        drift?.update(dt, t);
         crack.update(dt, t);
         if (team) {
           if (arrival >= 0 && t >= arrival) {

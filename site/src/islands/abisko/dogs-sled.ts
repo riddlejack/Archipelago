@@ -6,7 +6,7 @@
 // The people are dressed for a night on the lake: hoods up, the face a shadow inside the hood's opening, big
 // mitts, padded sleeves and trousers, boots. The musher rides as a driver does, knees bent over the runners and
 // bent again at the hip to reach the bar; his headlamp sits at the brow of his hood (SLED.lamp; dogs-lamp.ts
-// lights it). Jack sits knees up, elbows out, the camera at his eye.
+// lights it). Jack sits on the skin with his legs out along the bag, elbows in, the camera at his eye.
 //
 // The sled's frame: x forward, y up from the snow under the runners, z to its right, metres; the origin is under
 // the middle of the basket.
@@ -51,7 +51,7 @@ export const SLED = {
   /** the way his head looks, radians up from level */
   look: LOOK,
   /** Jack's eye at the viewfinder (the posed figure's right eye, 12 mm in front of the eyeball's centre) */
-  eye: [0.1657, 1.3996, 0.0316] as V3,
+  eye: [0.1453, 1.3415, 0.0323] as V3,
 };
 
 /** what a vertex is made of, for the material (dogs.ts): its grain, its sheen, its roughness */
@@ -472,28 +472,30 @@ export function sledMesh(): SledMesh {
   }
   giving = false;
 
-  // Jack: on the skin at the front of the basket, knees up, the camera at his eye
+  // Jack: in a long sit on the skin, as the garmented figure sits (pipeline/abisko_figures.py): his seat on the
+  // skin, his legs out along the bag, knees a little up, heels on the bag before its front, the camera at his eye
+  // (the legs are six-sided, so a thigh's flat underside lies 0.87 of its radius below the hip: 0.597 sets it in the fur)
   person({
-    foot: (s) => [0.87, 0.6, s * 0.11],
-    toe: [0.5, 0.86, 0],
-    knee: (s) => [0.5, 0.83, s * 0.14],
-    hip: (s) => [0.11, 0.63, s * 0.1],
-    pelvis: [0.07, 0.65, 0], chest: [0.03, 1.1, 0], neck: [0.05, 1.2, 0], head: [0.075, 1.33, 0], look: -0.03,
+    foot: (s) => [0.755, 0.64, s * 0.15],
+    toe: [0.8, 0.6, 0],
+    knee: (s) => [0.35, 0.765, s * 0.14],
+    hip: (s) => [-0.045, 0.597, s * 0.1],
+    pelvis: [-0.045, 0.603, 0], chest: [0.0, 1.043, 0], neck: [0.03, 1.142, 0], head: [0.055, 1.272, 0], look: -0.03,
     shoulder: 0.2,
-    elbow: (s) => [s > 0 ? 0.22 : 0.24, 0.93, s * 0.27],
-    hand: (s) => (s > 0 ? [0.215, 1.2, 0.135] : [0.275, 1.185, -0.06]),
+    elbow: (s) => [s > 0 ? 0.2 : 0.22, 0.872, s * 0.27],
+    hand: (s) => (s > 0 ? [0.195, 1.142, 0.135] : [0.255, 1.127, -0.06]),
     coat: JACKET, fold: JACKET_DARK, band: SUIT, legs: SUIT, mitt: GLOVE, cuff: SUIT, hem: 0.14, bulk: 1, gaiter: FACE,
   });
   // the camera: its body against his brow, the prism's hump, the grip, the lens out in front with its hood
-  beam([0.19, 1.335, 0.005], [0.245, 1.335, 0.005], 0.15, 0.1, BLACK);
-  beam([0.195, 1.397, 0], [0.235, 1.397, 0], 0.062, 0.034, BLACK);
-  beam([0.2, 1.33, 0.078], [0.26, 1.33, 0.078], 0.03, 0.105, BLACK);
+  beam([0.17, 1.277, 0.005], [0.225, 1.277, 0.005], 0.15, 0.1, BLACK);
+  beam([0.175, 1.339, 0], [0.215, 1.339, 0], 0.062, 0.034, BLACK);
+  beam([0.18, 1.272, 0.078], [0.24, 1.272, 0.078], 0.03, 0.105, BLACK);
   limb([
-    { p: [0.24, 1.33, 0], r: 0.04, c: BLACK },
-    { p: [0.33, 1.328, 0], r: 0.043, c: SUIT },
-    { p: [0.345, 1.328, 0], r: 0.05, c: BLACK },
-    { p: [0.405, 1.327, 0], r: 0.052, c: BLACK },
-    { p: [0.395, 1.327, 0], r: 0.04, c: LENS, s: 0.6 },
+    { p: [0.22, 1.272, 0], r: 0.04, c: BLACK },
+    { p: [0.31, 1.27, 0], r: 0.043, c: SUIT },
+    { p: [0.325, 1.27, 0], r: 0.05, c: BLACK },
+    { p: [0.385, 1.269, 0], r: 0.052, c: BLACK },
+    { p: [0.375, 1.269, 0], r: 0.04, c: LENS, s: 0.6 },
   ], 8, [0, 1, 0], 0, 0.0, { ax: [1, 0, 0], u: [0, 1, 0], s: [0, 0, 1] });
 
   // normals: flat for the timbers (their vertices are their own), smooth for the limbs

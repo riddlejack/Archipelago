@@ -368,53 +368,45 @@
 //   the shallowest angle and the pixels drawn. Cost (High places' village, 4000 x 2400, WebGPU): +1.4 ms at
 //   its default orbit (fade 0.25), +3.9 ms from the tripod.
 //
-// CAMERA
-//   Perspective; `ctx.rig` is a damped orbit about a centre that starts at `camera.target` (home): a drag orbits
-//   (azimuth free, elevation between hard limits that the drag slides along: it stops at a limit exactly, with no
-//   give and no pull back, while the drag's sideways part still turns the azimuth; up to straight down:
-//   `maxElevation` defaults to 90, where the picture keeps the slab's far edge at the top and turns with the
-//   azimuth), a release keeps a capped part of its speed, and after about three seconds without a hand the azimuth
-//   drifts again by itself, slower as the camera comes close (a third of its pace at the closest distance), about
-//   wherever the centre now is. The elevation and the distance the hand set are kept as it set them: a limit by
-//   place (`limits`, `close`) or the ground and the colliders may hold the camera up or off while they apply, and
-//   when they let go the camera goes back to the hand's pose (no ratchet, no spring).
-//   Wheel and pinch zoom toward the point under the pointer, both ways: a step scales the orbit about that point
-//   by its own factor, so the point stays under the pointer and a step out and back in at the same pointer leaves
-//   the centre where it was. Only the part of a zoom out above the opening distance (the fitted one) carries the
-//   centre home, in proportion to the zoom left to the farthest distance, home exactly there. W A S D (and on a
-//   lab page the arrows; the islands page keeps its arrows for its switch) travel the centre over the ground in
-//   the view's heading, at half the window's width on the ground a second rising to three widths over two seconds
-//   held, two and a half times that with Shift, eased in and out by the same exponential (camera.ts, head).
-//   The point is what is drawn there, whatever made it (a dome, a house, a
-//   stack, a pine, a dog): at a zoom gesture's first step (a run of wheel events under 300 ms apart with the
-//   pointer still within 5 px, or one pinch) the depth of the frame on the screen is read under the pointer on
-//   the GPU (renderer.ts, Frame.readDepth: a 1x1 pass and an asynchronous read, nothing at all while no gesture
-//   begins) and the gesture's zoom waits for it, at most 40 ms. The drawn point wins where it lies over the slab
-//   and nearer along the ray than the sea's still surface and the ground by more than 0.3% of its distance;
-//   the gesture then keeps it. Else, or if the read has not come in time, the sea's still surface, else the
-//   ground, under the pointer at each step; over the void (or scenery beyond the slab), about the centre. So an
-//   island's own meshes need nothing to be zoomed into, but only what writes depth is found: a material with
-//   depthWrite off (glass, a veil, the water's surface) is looked through. Clicks and hovers (PICKS) still go
-//   to the ground and the sea. Only the hand's zoom carries it home, never a timer. The distance limits are soft stops: the zoom
-//   slows into them and never passes them, so nothing pulls back. Right-drag, shift-drag and two fingers pan
-//   (two fingers are read together once a frame: the point between them pans, their spread zooms about it):
-//   the centre travels over the ground with the hand (metres per CSS px at the centre), stays over the slab and
-//   rises and falls with the surface under it; a pan is never a pick. Every shown number follows its target by
-//   one exponential (0.1 s): nothing overshoots, nothing springs. The orbit's lens shift (the fit's) holds up to
-//   ten degrees above the opening elevation and eases to none straight down. The camera keeps
-//   `camera.clearance` above the surface over the slab (the ground, or the sea's still level where the bed lies
-//   under it) and outside `camera.colliders` (it rises, or holds off when it comes in sideways). An island that
-//   places the camera itself in a frame hook (Holy Cities' moving pivot) bypasses the moved centre and these. Azimuth 0 looks from the
-//   near edge (+z) toward the far one; positive azimuth carries the camera toward +x. `camera.far` is used as
-//   given; `camera.near` is the near plane's ceiling: it follows the distance when close (2% of it, never under
-//   1 cm); the defaults come from the slab's size and reach its far corner from the farthest orbit. Depth is reversed-z in a float buffer on both backends (1 m holds at 35 km with a near
-//   plane of a few decimetres); where a WebGL2 context lacks EXT_clip_control the engine falls back to a
-//   logarithmic buffer if far / near asks for it, else to the ordinary one. `def.depth` forces a scheme.
-//   `ctx.rig.setFree(position, target, fov, roll?)` puts the camera anywhere (the orbit and the drift rest until
-//   setView or the pointer). `roll` is degrees about the line of sight, positive turning the camera
-//   anticlockwise as seen from behind it (the horizon in the picture turns clockwise); a solved photograph pose
-//   has one. `ctx.rig.locked = true` keeps every pointer, the wheel and the keys from the camera and the picks.
-//   `ctx.rig.arrows = false` leaves the arrow keys to the page (the islands page's switch).
+// CAMERA (round four: the free eye; camera.ts's head is the manual of the controls)
+//   Perspective; `ctx.rig` is a free eye (a spectator camera as in Minecraft, Jack's review 3): a position, a heading and a
+//   pitch, the lens fixed. A drag turns the view about the eye (the scene follows the hand; `?look=mouse` the other
+//   way; pitch to 89.9 degrees either way, the only clamp). W A S D fly by the view's heading on the horizontal,
+//   Space up, Shift down, at full speed from the first frame and stopped within a tenth of a second of the release;
+//   the speed is set at the key-down from the eye's height over the surface (1.5 + 0.6 m/s a metre: 2.7 m/s at 2 m,
+//   121.5 at 200 m) and kept for the hold. The wheel, a trackpad's two-finger scroll and its pinch move the eye
+//   toward what is under the pointer (the GPU's depth there at a gesture's start, else the sea's still surface or
+//   the ground, over the void a point as far off as the slab's centre), each step closing its share of the distance,
+//   a step out undoing a step in, with no near and no far limit (near the point a least step, so the eye goes
+//   through). Right-drag and two fingers pan in the view's plane. No collision, no clamp, no spring, nothing held
+//   over the slab: `limits`, `close`, `clearance`, `horizon`, `lens` and the elevation and distance limits are
+//   accepted and unused; `colliders` only keep the near plane clear. Islands may go on setting them.
+//   THE START VIEW. `camera.start` (a line as C copies it), or `?eye=<line>`; without one, the old orbit's opening
+//   pose (azimuth, elevation, distance, target) as an eye, so an island's opening frame is as it was. From it the eye
+//   turns about the vertical through the surface at the window's centre once in `driftPeriod` (easing in over three
+//   seconds) until the first input of any kind, and never again on that mount. No idle drift.
+//   THE COPY-VIEW KEY. C copies `<island> x,y,z h<heading> p<pitch> f<fov>` (metres to 2 decimals, degrees to 1) and
+//   says "View copied" (the islands page in its own words, page.ts, on the window's `island:view-copied` event; else
+//   a quiet line in the host). Heading: 0 looks from the near edge (+z) toward the far one, positive turns the view
+//   left (toward -x); pitch up positive.
+//   `ctx.rig.centre` is the point looked at: the opening's target (or setView's centre) until the hand moves the eye,
+//   then the surface at the window's centre, or a point straight ahead as far off as the slab's centre (ctx.view's
+//   centre and distance read it). `ctx.rig.setView({ az, el, dist, centre })` places the eye as the old orbit would
+//   have stood (azimuth = heading, elevation = minus the pitch, distance from the centre; parts left out stay).
+//   `ctx.rig.setFree(position, target, fov, roll?)` poses the camera anywhere (drawn through lookAt with camera.up
+//   as the island set it, and `roll` degrees about the line of sight, positive turning the camera anticlockwise as
+//   seen from behind it); the hand takes it from there, the picture turning upright over a quarter of a second, and
+//   `ctx.rig.isFree` is true only until then. `ctx.rig.pose()`, `setPose(line | { eye, heading, pitch, fov })`,
+//   `line()` and `state()` are the eye as numbers. `ctx.rig.locked = true` keeps every pointer, the wheel and the
+//   keys from the camera and the picks, and leaves the wheel to the page (its scroll goes on). `ctx.rig.arrows =
+//   false` leaves the arrow keys to the page (the islands page's switch); elsewhere they fly as W A S D.
+//   The near plane follows the eye: half the least of its height over the surface, its distance from the colliders,
+//   the depth drawn at the window's centre (read on the GPU at most five times a second while the eye moves) and the
+//   zoom's point, never under 1 cm, never over `camera.near` (the ceiling). The far plane is `camera.far` (or the
+//   default past the old farthest orbit) or, farther out, the eye's distance from the slab plus one and a half
+//   times its reach. Depth is reversed-z in a float buffer on both backends (1 m holds at 35 km with a near plane of
+//   a few decimetres); where a WebGL2 context lacks EXT_clip_control the engine falls back to a logarithmic buffer if
+//   far / near asks for it, else to the ordinary one. `def.depth` forces a scheme.
 //
 // DESCENT (the door: ISLANDS.md, sections 1 and 9)
 //   `def.descent` is where he stood for the room's cover photograph and the cover that closes over the arrival:
@@ -425,8 +417,9 @@
 //   either end (the drift's or a throw's speed is carried in and dies away in the first third of a second, so
 //   nothing stops dead), with the point looked at, the field of view, the roll and the orbit's lens shift eased
 //   alongside; where the path would come within 12 m of the ground it is lifted in an arc (`ctx.heightAt`;
-//   an island's own meshes are not known to it). For its length the idle drift, every pointer, the wheel and
-//   the picks are off; the sea, the frame hooks and the governor run as ever.
+//   an island's own meshes are not known to it), or the island flies its own (THE PATH, below). For its length
+//   the idle drift, every pointer, the wheel and the picks are off; the sea, the frame hooks and the governor run
+//   as ever.
 //   `cover(progress, ctx)` is called before the frame hooks on every frame of it, progress 0 to 1 on the clock
 //   (not eased), and once at mount with 0, after `build`, which is where an island makes what its cover is
 //   drawn with. `ctx.descent` reads the same number anywhere (0 outside a descent, 1 while it is held at the
@@ -457,6 +450,19 @@
 //   Reduced motion, or the still tier: no flight and no `cover` calls; the layer closes over 400 ms (and opens
 //   again the same way), `ctx.descent` going 0 to 1 with it; on a cut the photograph comes in at once when that
 //   clock ends (a plain cut).
+//   THE PATH (round four). `descent.path(p, ctx, from)` flies the island's own path in place of the engine's (a way
+//   in round a model, along a valley): p is the progress, 0 to 1 on the clock (not eased); `from` is the camera
+//   when Enter was pressed, { position, target, fov, roll } (target: straight ahead as far off as the camera's
+//   centre, at least a metre; a posed vantage's own); it returns { position, target, fov?, roll? }, and fov and roll
+//   left out are eased from the camera's to the vantage's. The engine reads p = 0 then p = 1 once, as Enter is
+//   pressed (before the camera moves, so the path may read ctx.camera or ctx.rig.centre on its first call), and then
+//   every frame of the flight. It moves the path's start onto the camera as it is and its end onto the vantage
+//   (`position`, `target`, `fov`, `roll`), each residual eased out along the flight (position in metres, the view as
+//   a heading and a pitch, fov and roll in degrees), so a path that starts at `from` and ends at the vantage is
+//   flown as given and any other still lands registered. The engine keeps the clock, the lens's ease to the cut's
+//   off-axis last frame, the cut, and the flight back (ascend calls the same path from 1 down to 0). No lift over
+//   the ground and no carried speed: the path's own. A path that throws or gives a number that is not finite is
+//   dropped for the engine's own flight.
 //   In the lab: on `/lab/island-<name>/` the Enter key, and `__island.descend()`, play the descent, hold two
 //   seconds and ascend; `__island.descentAt(p, photo?)` holds the camera and the cover at progress p for a frame
 //   to look at (`__island.ascend()` lets go; on a cut the photograph is not laid over it, and `photo`, as
@@ -491,10 +497,15 @@
 //   ready                        a promise: the first frame is drawn
 //   info()                       backend, tier, rate lock, display Hz, canvas and CSS size, draw calls, triangles,
 //                                depth scheme, samples, shadow size, view, renderer memory counts, contexts made
-//   setView({ az, el, dist, centre })   degrees, metres and the orbit's centre (world), at once, no easing; any
-//                                part may be left out (the centre stays where the hand left it)
-//   setCamera({ position, target, fov })   a free vantage
-//   pause() / resume()           stop the loop and the drift (setView and setCamera still draw a frame)
+//   setView({ az, el, dist, centre })   the eye where the old orbit would stand (degrees, metres, the centre in
+//                                world metres), at once, no easing; any part may be left out (the manual, CAMERA)
+//   setCamera({ position, target, fov })   a posed vantage (setFree)
+//   pose()                       the eye's state (camera.ts, state()): eye [x, y, z], heading, pitch, fov, line,
+//                                orbit (the spawn's turn is running), spawnEnded, posed, flying, locked, speed (the
+//                                keys' speed while one is held), velocity, near, far; null before the mount
+//   setPose(line | { eye, heading, pitch, fov })   the eye at once (the spawn's turn ends); false for a bad line
+//   copied                       the last line the C key copied on this page
+//   pause() / resume()           stop the loop and the spawn's turn (setView and setCamera still draw a frame)
 //   bench(n)                     n frames back to back, each awaited to GPU completion; { median, p95, frames }
 //   remount()                    dispose and mount the same island again (the leak check); resolves with info()
 //   water                        null without a sea, else (each reads the solver's textures back):
@@ -576,24 +587,10 @@
 //   The names below are fixed now so the islands can build against them; each is marked by what it does today.
 //   ACCEPTED means the engine takes the field and does nothing with it yet: an island may set it now and it
 //   starts working when its piece lands, with no change on the island's side. Bearings are compass degrees.
-//   camera.limits(x, z)   WORKS. { minDistance?, minElevation? } that hold where the orbit's centre is, called every
-//                         frame with the centre's target; left out, the def's own limits.
-//   camera.close          WORKS. { distance, minElevation }: within `distance` metres, elevation may go down to
-//                         `minElevation`, eased in from 1.6 times the distance.
-//   camera.colliders      WORKS. { box: [x0, y0, z0, x1, y1, z1] } (min and max corners), { sphere: [x, y, z, r] }
-//                         or { object } (its world bounding box, read once after `build`): the camera stays the
-//                         clearance outside each.
-//   camera.clearance      WORKS. Metres kept above the ground under the camera, over the slab. Default four
-//                         times the near plane (which follows the distance when close).
-//   camera.horizon        WORKS. { below, top, angle?, band? }: the line `angle` degrees above the true horizon
-//                         (default 0) is held `top` (a share of the window's height) under the page's words
-//                         (`ctx.frame.top`) up to `below` degrees of elevation, easing back to the orbit's own
-//                         shift across `band` degrees (default 6). Wyoming: { below: 12, top: 0.15, angle: 5.4 }.
-//   camera.lens(el, d)    WORKS. The vertical field of view (degrees) at an elevation (degrees) and distance
-//                         (metres), every frame with the horizon's shift; the island carries its own policy, the
-//                         engine clamps to 10..90. (A lens that changes with distance moves the zoom's point a
-//                         little off the pointer.)
-//   camera.maxElevation   WORKS. Default 90 (straight down).
+//   camera.limits, camera.close, camera.clearance, camera.horizon, camera.lens, camera.maxElevation
+//                         ACCEPTED, UNUSED since round four's free eye (the manual, CAMERA): the eye has no limits.
+//   camera.colliders      WORKS for the near plane only (it keeps clear of them); the eye passes through.
+//   camera.start          WORKS (round four). The start view as a copied line (the manual, CAMERA).
 //   detail                WORKS (on the patches). Finer heights rasters over rectangles (engine format, the slab's
 //                         datum, laid over `rect`), fetched when the orbit's centre is inside one and the camera
 //                         within `near`, freed past 1.25 near or a quarter of near outside it. Read in place of
@@ -619,7 +616,9 @@
 //   water.surface0, water.inflow, water.outflow, water.manning
 //                         WORK (round three). A river (WATER, the river): a sloping still surface, a discharge in, a
 //                         rating out, the bed's friction.
-//   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
+//   descent.path(p, ctx, from)
+//                         WORKS (round four). A flight through a model in place of the engine's path (DESCENT, THE
+//                         PATH).
 //   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre,
 //                         the azimuth and elevation (degrees); onView(fn) is called on a drawn frame when the
 //                         distance or the centre has moved by 2% or more of the distance, or the azimuth or the
@@ -1098,44 +1097,49 @@ export interface IslandDef {
     sky?: { zenith?: ColorRepresentation; horizon?: ColorRepresentation; ground?: ColorRepresentation; intensity?: number; glow?: number };
   };
   camera?: {
-    /** Vertical field of view, degrees. Default 32. */
+    /** ROUND FOUR (works): the start view as one line, as the C key copies it (`abisko 12.30,4.50,-6.70 h123.4 p-12.0
+     *  f32`: the island, the eye in world metres, heading, pitch and the vertical field of view in degrees). Given,
+     *  it is where the eye opens and `azimuth`, `elevation`, `distance`, `zoom` and `target` are not read for it;
+     *  `?eye=<line>` overrides it. */
+    start?: string;
+    /** Vertical field of view, degrees (a line's `f` overrides it). Default 32. */
     fov?: number;
-    /** Where the orbit starts: degrees, and metres from the target. Default distance: the slab fills the window. */
+    /** Without `start`, the opening pose as the old orbit's: degrees, and metres from the target. Default distance:
+     *  the slab fills the window. */
     azimuth?: number;
     elevation?: number;
     distance?: number;
-    /** Where the orbit starts as a share of the fitted distance (0.8 opens nearer; the limits follow). Ignored when `distance` is given. Default 1. */
+    /** The opening distance as a share of the fitted one (0.8 opens nearer). Ignored when `distance` is given. Default 1. */
     zoom?: number;
-    /** Soft limits. Defaults: elevation 12 to 90 degrees (straight down), distance 0.45 to 1.7 of the default. */
+    /** ACCEPTED, UNUSED since the free eye (round four): the old orbit's limits. `maxDistance` (default 1.7 of the
+     *  opening distance) still sets the far plane's floor. */
     minElevation?: number;
     maxElevation?: number;
     minDistance?: number;
     maxDistance?: number;
-    /** Seconds for one turn of the idle drift; 0 for none. Default 150. */
+    /** Seconds for one turn of the spawn's orbit (the eye turning about the point at the window's centre from the
+     *  start view until the first input); 0 for none. Default 150. */
     driftPeriod?: number;
-    /** The point the orbit turns about. Default: the slab's centre, a little under its mean top. */
+    /** The old orbit's centre: with the opening pose, the point the eye looks at (and setView turns about until the
+     *  hand moves the eye). Default: the slab's centre, a little under its mean top. */
     target?: [number, number, number];
-    /** `far` is used as given; `near` is the near plane's ceiling (it follows the distance when close). Defaults
-     *  come from the slab's size. */
+    /** `far` is the far plane's floor (it follows the eye farther out); `near` is the near plane's ceiling (it follows
+     *  the eye's distance from the ground, the colliders and what is drawn ahead). Defaults come from the slab's size. */
     near?: number;
     far?: number;
-    /** ROUND TWO (works): the closest distance and lowest elevation (degrees) that hold where the orbit's centre is
-     *  (world x, z); called every frame with the centre's target. */
+    /** ACCEPTED, UNUSED since the free eye (round four; Jack: no limit to the zoom, nothing forcing the camera up):
+     *  the old orbit's closest distance and lowest elevation by place. Islands may keep setting it. */
     limits?: (x: number, z: number) => { minDistance?: number; minElevation?: number };
-    /** ROUND TWO (works): within `distance` metres of the centre, elevation may go down to `minElevation` degrees
-     *  (eased in from 1.6 times the distance). */
+    /** ACCEPTED, UNUSED since the free eye: the old orbit's close-range elevation. */
     close?: { distance: number; minElevation: number };
-    /** ROUND TWO (works): what the camera never enters (kept the clearance outside). */
+    /** Since the free eye only the near plane reads these (it keeps NEAR_SHARE of the distance to them); the eye
+     *  passes through (Jack accepted that). */
     colliders?: CameraCollider[];
-    /** ROUND TWO (works): metres kept between the camera and the ground under it (over the slab) and the colliders.
-     *  Default four times the near plane. */
+    /** ACCEPTED, UNUSED since the free eye: the old orbit's clearance over the ground. */
     clearance?: number;
-    /** ROUND TWO (works): the line `angle` degrees above the true horizon (default 0) held `top` (a share of the
-     *  window's height) under the page's words, fully up to `below` degrees of elevation, easing back to the orbit's
-     *  own lens shift across `band` degrees (default 6). */
+    /** ACCEPTED, UNUSED since the free eye (its lens is fixed, with no shift): the old orbit's held horizon line. */
     horizon?: { below: number; top: number; angle?: number; band?: number };
-    /** ROUND TWO (works): the vertical field of view, degrees, at an elevation (degrees) and distance (metres),
-     *  evaluated every frame; clamped to 10..90. */
+    /** ACCEPTED, UNUSED since the free eye (its lens is fixed): the old orbit's field of view by elevation and distance. */
     lens?: (elevation: number, distance: number) => number;
   };
   /** Default 'auto': reversed-z where the backend has it. All islands on a page should agree (one renderer). */
@@ -1270,8 +1274,29 @@ export interface IslandDescent {
    *  tangent. `centre`: the principal point [x, y], pixels from the top left. Without `k` and `centre`, `fov`
    *  about the middle. `position`: the crop's object-position as fractions (default [0.5, 0.5]). Left out: the
    *  room's cover, with `fov` about its middle. */
-  photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number]; position?: [number, number] };  /** ROUND TWO (accepted): a flight through a model: the camera at progress p (0 to 1), in place of the engine's path. */
-  path?: (p: number, ctx: IslandContext) => { position: [number, number, number]; target: [number, number, number]; fov?: number; roll?: number };
+  photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number]; position?: [number, number] };
+  /** ROUND FOUR (works): a flight through a model in place of the engine's path (the manual, DESCENT, THE PATH): the
+   *  camera at progress p (0 to 1 on the clock, not eased), given the camera as it was when Enter was pressed. */
+  path?: (p: number, ctx: IslandContext, from: DescentFrom) => DescentPose;
+}
+
+/** A camera on a descent's path: where it stands, the point it looks at, and (when given) its vertical field of view
+ *  and its roll, degrees (the manual, DESCENT, THE PATH). */
+export interface DescentPose {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov?: number;
+  roll?: number;
+}
+
+/** The camera when Enter was pressed, a descent path's start: the eye (or a posed vantage), the point it looks at
+ *  (straight ahead, as far off as the camera's centre, at least a metre; a posed vantage's own target), its vertical
+ *  field of view and roll, degrees. */
+export interface DescentFrom {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov: number;
+  roll: number;
 }
 
 export interface IslandContext {
@@ -1417,6 +1442,10 @@ export interface IslandHandle {
   info: () => IslandInfo;
   setView: (v: { az?: number; el?: number; dist?: number; centre?: [number, number, number] }) => void;
   setCamera: (c: { position: [number, number, number]; target: [number, number, number]; fov?: number; roll?: number }) => void;
+  /** The eye as numbers: world metres, degrees (camera.ts, EyePose). */
+  pose: () => { eye: [number, number, number]; heading: number; pitch: number; fov: number };
+  /** Put the eye at a copied line or at numbers, at once (the spawn's turn ends). False for a line it cannot read. */
+  setPose: (p: string | Partial<{ eye: [number, number, number]; heading: number; pitch: number; fov: number }>) => boolean;
   /** Play the descent (the manual, DESCENT); resolves when the window is covered (by the colour, or by his
    *  photograph on a cut). Only on an island with `def.descent`. `photo`: the room's cover, for a cut whose
    *  descent names no photograph of its own. */

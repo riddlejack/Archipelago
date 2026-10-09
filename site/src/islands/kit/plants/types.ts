@@ -75,6 +75,13 @@ export interface ShrubSpec {
   /** the body under the sprays: layers set into each lobe; blades is the triangles of one body spray, each a fan
    *  (a fascicle) the material cuts into leaves, `wide` half the fan's width over its length. Empty: no body. */
   body: readonly { frac: number; least: number; most: number; spacing: number; blades: number; len: number; wide: number }[];
+  /**
+   * The shell first (heath-look-2): the body's blades and the deepest sprays' come after every outer spray's in the
+   * blade order, so a thinned crown (a prefix) is its lit shell and the dark inside comes in only near. Without it a
+   * thinned crown kept its body as often as its sprays, each drawn as large a card, and read dark at 30 m.
+   * Absent (the sage): the body interleaved from the first rounds.
+   */
+  shell?: boolean;
   /** the wood: stems from the foot, base + floor(r * spread) (+ wideMore over 1.2 m across); a twig's radius; the
    *  thickest stem as a share of the width, within least..most; how much a limb's joints are knocked out of line */
   wood: { stems: ByHabit<Range>; wideMore: number; twig: number; girth: number; girthJitter: Range; girthLeast: number; girthMost: number; kink: number };
@@ -86,6 +93,11 @@ export interface ShrubSpec {
    * a placement turns it there (place.ts leeYaw). 0 (the sage): untouched.
    */
   shear: number;
+  /**
+   * 0..1: how far the wind has planed the crown's top flat: the top `plane` of its height is pressed to a third of its
+   * rise and the crown stretched back to its height (a lumpy table with steeper sides, not a dome). Absent or 0 (the sage): untouched.
+   */
+  plane?: number;
 }
 
 /** A vase's numbers (form 'vase'): the rabbitbrush's. */
@@ -104,6 +116,21 @@ export interface TuftSpec {
   blades: { perWidth: number; least: number; most: number; width: Range };
   /** seed stalks: stalks share * count; length over the tuft's height */
   stalks: { count: Range; length: Range };
+  /**
+   * Dead straw blades (Poa in March: a third to half of its blades). When true, the plant's `dead` (sizes.dead) is the
+   * share of its blades that are dead, the outer ones more often; a dead blade is drawn as a grass blade in the
+   * species' `dry` colours (blade record field 10's dry flag, materials.ts). Absent: none (the bunchgrass).
+   */
+  dry?: boolean;
+  /**
+   * A far card (far.ts) and a shade of its blades (heath-look-2). When true the tuft's pictures are taken with the
+   * shrubs' (appended after them, so a shrub's picture keeps its place), it hands over to its card as a shrub does
+   * instead of sinking away at the tufts' cut, and its ground shade is laid from its blades (each blade's middle and
+   * tip a small disc, in the layer of its height) rather than one disc at its foot. Absent: no card (the bunchgrass).
+   * (prepare.ts and strip.ts, which lay far blocks in workers, take pictures of shrubs only: a raster placement of a
+   * species with `far` needs them to append its tufts the same way.)
+   */
+  far?: boolean;
 }
 
 /**
@@ -174,8 +201,9 @@ export const BLADE_FLOATS = 12, WOOD_FLOATS = 12;
  *   4..6  from the point to the middle of the wide end, metres
  *   7     half the width of the wide end, metres
  *   8..9  the crown's outward normal there, octahedral
- *   10    kind + 8 * value (value 0..127: the blade's own lightness). No room for a species: the instance's plant
- *         names its library entry, whose colours the material reads (materials.ts palette)
+ *   10    kind + 8 * value + 1024 * dry (value 0..127: the blade's own lightness; dry 0|1: a tuft's dead straw blade,
+ *         coloured from its entry's DRY slot; at most 2047, exact in a half float). No room for a species: the
+ *         instance's plant names its library entry, whose colours the material reads (materials.ts palette)
  *   11    roll, radians: the turn of the wide end about the blade's axis
  * Wood record, 12 floats:
  *   0..2  one end, 3 its radius; 4..6 the other end, 7 its radius (metres)

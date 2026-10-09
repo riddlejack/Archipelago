@@ -10,6 +10,8 @@ CUTS names each cut's file) and site/src/islands/abisko/data/<cut>.json for thre
            edges behind it, and most of the 756 m2 gained is lake. The DEM (23 x 31 m cells here) gives its tilt
            and its shoreline; everything finer (drifts, the shore's ridge, hummocks, the snow on the ice) is drawn.
   shore60  the 60 m square it grew from (rounds one and two), kept as ?cut=shore60.
+  grow, grow640, grow800  (round four) the 66 m cut kept as an inset in a slab of lake and shore 700, 640 and 900 m
+           across, with band and lake rasters: island_abisko_grow.py.
   fells  the same ground within NEAR_M of the vantage; beyond it distance is squeezed along each
          bearing from the vantage so the slab's rim stands 14 km out, and ground that rises above the
          near flat is scaled by the same ratio (slab distance / real distance), so every fell keeps
@@ -499,12 +501,24 @@ def preview(top, land, path, size_m):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview")
-    ap.add_argument("--cuts", default=",".join(CUTS), help="which cuts, comma-separated (default all)")
+    from . import island_abisko_grow as grow
+
+    ap.add_argument("--cuts", default=",".join(list(CUTS) + list(grow.GROW)), help="which cuts, comma-separated (default all)")
     ap.add_argument("--bin-dir", default=str(BIN_OUT), help="where the rasters go (default the site's public folder)")
+    ap.add_argument("--debug-dir", help="the grown cuts' working arrays (.npz), for the checks")
     args = ap.parse_args()
     m = mosaic()
-    for name in args.cuts.split(","):
+    names = args.cuts.split(",")
+    for name in names:
+        if name in grow.GROW:
+            continue
         top, land, doc = cut(name, m, Path(args.bin_dir))
         print(name, doc["bin"], doc["size_m"], "m,", doc["n"], "a side; height", doc["min_m"], "to", doc["max_m"], "m; ice share", doc["ice_share"])
         if args.preview:
             preview(top, land, Path(args.preview) / f"cut-{name}.png", doc["size_m"])
+    # the grown cuts (round four): the 66 m cut as an inset, in shore and lake hundreds of metres across
+    grown = [name for name in names if name in grow.GROW]
+    if grown:
+        for doc in grow.run(grown, m, Path(args.bin_dir), Path(args.debug_dir) if args.debug_dir else None):
+            print(doc["cut"], doc["band"]["bin"], doc["lake"]["bin"], doc["size_m"], "m; band rects", len(doc["band"]["rects"]),
+                  "; height", doc["band"]["min_m"], "to", doc["band"]["max_m"], "m; ice share", doc["ice_share"])

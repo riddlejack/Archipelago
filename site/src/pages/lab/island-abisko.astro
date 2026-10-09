@@ -3,7 +3,8 @@
 // site/src/islands/abisko/def.ts). A bare page: the void, the slab under its aurora, and the island's one line
 // of words. The body never scrolls.
 //   ?cut=shore|shore60|fells   the true-scale shore (66 m), the 60 m shore of rounds one and two, or the shore with
-//                      the skyline squeezed onto its rim
+//                      the skyline squeezed onto its rim; grow|grow640|grow800, the 66 m shore as an inset in a slab
+//                      grown on its lake sides to 700, 640 or 800 m (round four; from data/grow*.json when written)
 //   ?snow=a|b          the snow's two looks
 //   ?g=<minutes>|brightest|quietest   where the record starts, replayed minutes along the four nights
 //   ?hold              hold the record there
@@ -107,7 +108,7 @@
       const gq = q.get('g');
       const view = q.get('view');
       const def = abiskoDef({
-        cut: q.get('cut') === 'fells' || q.get('cut') === 'shore60' ? (q.get('cut') as 'fells' | 'shore60') : 'shore',
+        cut: (['fells', 'shore60', 'grow', 'grow640', 'grow800'] as const).find((c) => c === q.get('cut')) ?? 'shore',
         snow: q.get('snow') === 'b' ? 'b' : 'a',
         g: gq === 'brightest' || gq === 'quietest' ? gq : gq && !Number.isNaN(Number(gq)) ? Number(gq) : undefined,
         hold: q.has('hold'),

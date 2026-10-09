@@ -433,7 +433,8 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
       // ---- the orbit's centre: the slab's middle from afar, the hill where he stood once a hand brings the camera
       // in. The engine's rig turns about one fixed point; the camera it has placed is carried across here, by the
       // same amount at every azimuth, so the turn stays a turn.
-      const slide = !diorama && q.get('about') !== 'centre';
+      // (off since round four: the engine's free eye is never carried; it was `!diorama && q.get('about') !== 'centre'`)
+      const slide = false as boolean;
       const rigAt = new Vector3();
       const wrote = new Vector3(NaN, NaN, NaN);
       const carry = new Vector3();
@@ -452,8 +453,7 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
           // a hand took the camera back to the orbit: stand it upright again
           rolled = false;
           camera.up.set(0, 1, 0);
-          camera.lookAt(target);
-          camera.updateMatrixWorld();
+          // (no lookAt here since round four: the engine's free eye has its own heading; a look at the slab's middle fought it)
         }
         if (slide && !ctx.rig.isFree) {
           if (!camera.position.equals(wrote)) rigAt.copy(camera.position);

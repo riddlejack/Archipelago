@@ -163,6 +163,22 @@ ISLANDS = {
     },
 }
 
+# Australia with its land's horizon in haze (Jack, 9 October, of screenshot 07: the far blue line of the horizon showed through the land). The slab's mainland is a strip 30 to 140 m deep behind the brink, so from over the
+# clifftop or along it the land's skyline is the slab's back edge (or its end), and behind it the dome's sea band with its
+# darker line 1.4 to 2.1 degrees down: the horizon seems to run through the hills. Where land truly lies under the
+# horizon (the complement of the sea's arc: from 312, where his 003's own cliff closes the sea in front of the far
+# coast, clockwise to 127, where the coast leaves the horizon in his 005; from 297.5 to 312 his far cliffs stand over
+# the horizon with the sea in front of them, so the sea stays under it there), the band
+# is the sky as still air gives it back (d degrees down the sky d degrees up, as `under_sky: mirror` does) at the horizon,
+# easing into his sea by `depth` degrees down, so no line shows there and the land's skyline stands against haze. Over the
+# sea's arc, and from `depth` down at every bearing (the engine's air reads its colour 6 degrees down, the orbit's
+# surround is the air), the map is the default's. Served beside it as australia-hinterland.png, by address
+# (?hinterland=haze, australia/def.ts).
+ISLANDS["australia-hinterland"] = {
+    **ISLANDS["australia"],
+    "land_band": {"arc": [312.0, 127.0], "ease": 5.0, "depth": 4.5},
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 # colour
 
@@ -393,6 +409,17 @@ CLOUD_LAND = (0.8, 0.6, 1.0)  # degrees: land over the horizon from which a colu
 BAND_DEPTH = 10.0  # degrees under the horizon the photographs' sea or land is written to; the engine eases it into air
 EYE = 300.0  # metres: the eye's height for the haze over far land (the orbit's, over the shore; from his lookout's
 # 50 m the land under the horizon is behind him)
+
+
+def arc_share(bearings, arc, ease):
+    """1 inside the arc (clockwise from arc[0] to arc[1]), 0 outside, eased over `ease` degrees either side of each end."""
+    lo, hi = arc
+    span = (hi - lo) % 360
+    into = (np.asarray(bearings) - lo) % 360
+    t = np.minimum(into, span - into)
+    t = np.where(into > span, -np.minimum(into - span, 360 - into), t)
+    x = np.clip((t + ease) / (2 * ease), 0, 1)
+    return x * x * (3 - 2 * x)
 
 
 def sea_share(bearings, sea):
@@ -780,6 +807,15 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
         # downward as it deepens upward; the engine's air below takes over from about 2 to 11.5 degrees down
         under[:] = sky[::-1][:NB]
         notes_under = "the sky mirrored, d degrees down the sky d degrees up, at every bearing (one sky blue all round)"
+    lb = spec.get("land_band")
+    if lb:
+        # over the land's arc: the mirrored sky at the horizon, his sea again by lb["depth"] degrees down (above)
+        land = arc_share(bearings, lb["arc"], lb["ease"])
+        t = np.clip(-rows_below / lb["depth"], 0, 1)
+        k = (land[None, :] * (1 - t * t * (3 - 2 * t))[:, None])[..., None]
+        under = under * (1 - k) + sky[::-1][:NB] * k
+        notes_under += "; over the land's arc %s (eased %g degrees) the sky mirrored at the horizon, his sea again by %g degrees down" % (
+            lb["arc"], lb["ease"], lb["depth"])
     under[nband:] = under[nband - 1]
     under = blur(np.concatenate([np.repeat(under[:1], NB, axis=0), under], axis=0), 2.0, 0.5)[NB:]
     under[-1] = under[-1].mean(axis=0)

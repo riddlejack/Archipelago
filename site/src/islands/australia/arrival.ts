@@ -5,8 +5,9 @@
 // solve.json): GDA94 -38.664013, 143.104053, about 12 m back from the brink; the eye 49.87 m AHD, 1.45 m above the
 // survey's clifftop; the optical axis on bearing 292.85 at pitch -6.47, but his frame is a crop whose centre looks
 // along 295.71 at -6.71, and the camera looks there so the arrival is framed as his photograph is; the pinhole
-// equivalent of his lens at the frame's centre, 29.3 degrees vertically; roll 0 (the solve's 1.23 is mostly Lightroom's crop rotation and its sign
-// is unconfirmed). In a slab of bearing 40 a bearing B points along (sin(B - 40), -cos(B - 40)).
+// equivalent of his lens at the frame's centre, 29.3 degrees vertically; roll 0 for the spray; on the cut his frame's
+// roll (the solve's 1.23, Lightroom's crop rotation included: it is in the published frame the room shows), which with
+// his lens puts the horizon within about a pixel of his once the dome's horizon dips for the eye's height (asked). In a slab of bearing 40 a bearing B points along (sin(B - 40), -cos(B - 40)).
 //   ?cut=lookout  the vantage itself: x 399.05, z -161.76 (the bake's own lat/lon mapping), y 49.87.
 //   ?cut=near     the slab ends 323 m short of the vantage, so the camera stands on his line of sight where it
 //                 enters that slab, 330 m from his eye: 12.45 m over the beach at x 253.7, z -74.5, looking the same way.
@@ -262,7 +263,9 @@ export function descent(cut: 'lookout' | 'near'): IslandDescent {
       : { position: [399.05, 49.87, -161.76] as [number, number, number], target: CUT_ARRIVAL ? AXIS_TARGET : CENTRE_TARGET, photo: PHOTO }),
     arrival: 'cover',
     fov: 29.3,
-    roll: 0,
+    // his frame's roll (solve.json 1.23, + = the horizon rises to the right in the published frame, Lightroom's crop
+    // rotation included), on the cut only: the engine's roll turns the camera anticlockwise as seen from behind it
+    roll: cut === 'lookout' && CUT_ARRIVAL ? -1.23 : 0,
     seconds: 3.5,
     colour: COVER_HEX,
     cover: (p, ctx) => {

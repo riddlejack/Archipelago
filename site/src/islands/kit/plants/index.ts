@@ -382,8 +382,10 @@ export function createPlants(o: PlantsOptions): Plants {
           if (s < cutK) continue;
           const pi = P[q + P_PLANT];
           const grass = isGrass[pi] === 1;
-          if (s < (grass ? grassCut : nearCut)) continue;
-          if (far && !grass && s < bakedPx(Math.round(atlas!.rho[pi] * P[q + P_SCALE] * 512) / 512) * FAR_K0) continue;
+          // (a tuft with a far card, TuftSpec.far, hands over to it as a shrub does: heath-look-2)
+          const carded = far !== null && atlas!.tile[pi] >= 0;
+          if (s < (grass && !carded ? grassCut : nearCut)) continue;
+          if (carded && s < bakedPx(Math.round(atlas!.rho[pi] * P[q + P_SCALE] * 512) / 512) * FAR_K0) continue;
           const rad = P[q + P_RADIUS];
           let gone = false;
           for (let k = 0; k < 4 && !gone; k++) gone = planes[k * 4] * x + planes[k * 4 + 1] * (y + rad * 0.5) + planes[k * 4 + 2] * z + planes[k * 4 + 3] < -(rad + 0.35);
@@ -442,8 +444,16 @@ export function createPlants(o: PlantsOptions): Plants {
       const i = at(k);
       const P = vCell[i].plants, q = vOff[i];
       const p = L.plants[P[q + P_PLANT]];
-      if (p.woodCount === 0) continue;
       const scale = P[q + P_SCALE];
+      // (every plant lays its shade, a tuft too, before the wood that a tuft has not: heath-look-2)
+      if (shade) {
+        const w = shade.put(), d = shade.staged, tall = p.params.height * scale, footHalf = p.footHalf * scale;
+        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
+        d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf * 1.42 + tall * sunReach + 0.1;
+        d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
+        shadeTris += 2;
+      }
+      if (p.woodCount === 0) continue;
       const lo = woodKept(i, woodPx);
       if (lo) {
         const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.put(), d = b.staged;
@@ -451,13 +461,6 @@ export function createPlants(o: PlantsOptions): Plants {
         d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;
         d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = 0; d[w + 11] = p.params.height * scale;
         woodTris += woodSizes[tier] * 2;
-      }
-      if (shade) {
-        const w = shade.put(), d = shade.staged, tall = p.params.height * scale, footHalf = p.footHalf * scale;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
-        d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf * 1.42 + tall * sunReach + 0.1;
-        d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
-        shadeTris += 2;
       }
       if ((k & 511) === 511 && over()) yield;
     }
@@ -488,7 +491,7 @@ export function createPlants(o: PlantsOptions): Plants {
       // (with the far level, a shrub's leaving is the dissolve into its card instead)
       const grassy = isGrass[P[q + P_PLANT]] === 1;
       const cut = grassy ? grassCut : shrubCut;
-      const fade = far && !grassy ? 1 : Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
+      const fade = far && atlas!.tile[P[q + P_PLANT]] >= 0 ? 1 : Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
       const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
       d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
       // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
