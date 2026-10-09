@@ -308,6 +308,15 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       mesh.name = 'sand to sea ground';
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.renderOrder = ctx.order.ground;
+      // the cape's warm bounce goes with the sun on its neighbours (cape-ground.ts): 1 1 1 at the island's day. Set as
+      // the ground is drawn, so it follows a held descent too (a frame callback does not run while the island rests)
+      {
+        const dayColor = ctx.sun.color.clone(), dayK = ctx.sun.intensity * Math.max(ctx.sunDirection.y, 0.05);
+        mesh.onBeforeRender = () => {
+          const k = (ctx.sun.intensity * Math.max(ctx.sunDirection.y, 0)) / dayK;
+          capeDaylight.value.setRGB(k * ctx.sun.color.r / dayColor.r, k * ctx.sun.color.g / dayColor.g, k * ctx.sun.color.b / dayColor.b);
+        };
+      }
       return mesh;
     },
 
@@ -315,14 +324,6 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const hf = ctx.heightfield!;
       places.ctx = ctx;
       ctx0 = ctx;
-      // the cape's warm bounce goes with the sun on its neighbours (cape-ground.ts): 1 1 1 at the island's day
-      {
-        const dayColor = ctx.sun.color.clone(), dayK = ctx.sun.intensity * Math.max(ctx.sunDirection.y, 0.05);
-        ctx.onFrame(() => {
-          const k = (ctx.sun.intensity * Math.max(ctx.sunDirection.y, 0)) / dayK;
-          capeDaylight.value.setRGB(k * ctx.sun.color.r / dayColor.r, k * ctx.sun.color.g / dayColor.g, k * ctx.sun.color.b / dayColor.b);
-        });
-      }
       // The island is shown once, whole (ISLANDS 12): the reveal waits for what the ground fills in after it is made
       // (his sand's exemplar, the ripples' directions), so their first sight neither pops nor builds anything.
       ctx.hold(Promise.all([(globalThis as any).__sandExemplarReady, groundFilled]));
