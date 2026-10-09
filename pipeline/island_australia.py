@@ -899,6 +899,19 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
         out = np.where(lobe, np.minimum(out, cap), out)
         by_key[lk]["core_top_m"] = round(cap, 2)
         log(f"  B's lobe: {fix['B_lobe']}")
+    # 7c. Single cells left standing in the sea: the cores' trim leaves a few 0.5 m cells 1 to 2 m above every one of
+    # their eight neighbours at B's seaward foot, which the ground drew as pale sand cones (round three, October 8).
+    # Each is set to its highest neighbour. Before the rubble's cores, which are meant to be small.
+    nb = np.full_like(out, -np.inf)
+    for dz in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dz or dx:
+                nb = np.maximum(nb, np.roll(np.roll(out, dz, 0), dx, 1))
+    lone = (out - nb > 0.8) & (out < 4.0)
+    lone[0, :] = lone[-1, :] = lone[:, 0] = lone[:, -1] = False
+    fix["lone_cells"] = {"n": int(lone.sum()), "max_drop_m": round(float((out - nb)[lone].max()), 2) if lone.any() else 0}
+    out = np.where(lone, nb, out)
+    log(f"  lone cells in the sea set to their highest neighbour: {fix['lone_cells']}")
     # F (the flat reef), S2, S3 (by D) and S5 (between A and B) into the heightfield, so the water sees them: under each
     # block that rubble.ts builds (the same cast from his pixel, the same pieces), a core inside it, standing back from
     # where his ray meets the water so the cast is unchanged
