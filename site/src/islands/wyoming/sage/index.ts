@@ -457,16 +457,18 @@ export function createSage(o: SageOptions): Sage {
     const visibleAtAll = ortho ? pxK >= shrubCut : true;
 
     // ---- HELD: the plants about the eye, decided again only when the eye has moved (or what they were decided for changed)
-    // (its reach in the window's own device pixels, not the drawing buffer's: a governor that draws at half scale
-    // shows a plant as large on the screen, so the ball keeps its size; the levels follow the buffer, as the view's do)
+    // (sized in the window's own device pixels, not the drawing buffer's: a governor that draws at half scale shows a
+    // plant as large on the screen, so the ball keeps its size and its plants their levels; the triangles are the
+    // budget's either way, as the view's are)
     const canvasPx = renderer && typeof window !== 'undefined' ? renderer.domElement.clientHeight * (window.devicePixelRatio || 1) : 0;
-    const R = !ortho && debug.reach > 0 ? Math.min((pxK * Math.max(1, canvasPx / hPx)) / debug.reach, REACH_MOST) : 0;
-    const hKey = hPx + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.heldBudget + '|' + (atlas ? 1 : 0);
+    const pxKh = pxK * Math.max(1, canvasPx / hPx);
+    const R = !ortho && debug.reach > 0 ? Math.min(pxKh / debug.reach, REACH_MOST) : 0;
+    const hKey = Math.round(Math.max(hPx, canvasPx)) + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.heldBudget + '|' + (atlas ? 1 : 0);
     /** a new held set, committed with this selection (undefined: the one drawn stays; null: none) */
     let next: HeldSet | null | undefined;
     if (R === 0) next = held ? null : undefined;
-    else if (!held || held.incomplete || held.key !== hKey || Math.abs(held.radius - R) > 1e-3 * R || held.g !== held.target || Math.hypot(camX - held.eye[0], camY - held.eye[1], camZ - held.eye[2]) > debug.heldMove)
-      next = yield* decideHeld([camX, camY, camZ], R, pxK, shrubCut, nearCut, grassCut, budget * debug.heldBudget, hKey, held);
+    else if (!held || held.incomplete || held.key !== hKey || Math.abs(held.radius - R) > 2e-3 * R || held.g !== held.target || Math.hypot(camX - held.eye[0], camY - held.eye[1], camZ - held.eye[2]) > debug.heldMove)
+      next = yield* decideHeld([camX, camY, camZ], R, pxKh, shrubCut, nearCut, grassCut, budget * debug.heldBudget, hKey, held);
     const Hs = next === undefined ? held : next;
     const hx = Hs ? Hs.eye[0] : 0, hy = Hs ? Hs.eye[1] : 0, hz = Hs ? Hs.eye[2] : 0, hr = Hs ? Hs.radius : -1;
 
