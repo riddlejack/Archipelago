@@ -21,8 +21,10 @@
 // the cut through the trees module with the lidar's class, height, radius and ground.
 // THE WORLD. mountWorld with the Tetons alone (round three), the island's instant his minute, 16:08:21 MDT
 // (22:08:21 UTC), for the engine's sun; the wind of that minute (bend.json `wind`: the ECMWF IFS 9 km analysis
-// through Open-Meteo's archive, 3.1 m/s from 291, MODELLED) for the sage, the trees and the deck. The sky is the
-// creek's cloud deck for now (the lead replaces it with his cover's cumulus).
+// through Open-Meteo's archive, 3.1 m/s from 291, MODELLED) for the sage, the trees and the clouds. THE SKY is his
+// cover's: scattered fair-weather cumulus at the bases KJAC reported (cumulus.ts), computed, their shadows on the
+// ground and the range, over a clear sky measured on his frame by elevation and bearing (valley.ts makeBendSky);
+// &sky=deck the creek's 11 August deck instead, &rays=1 the 11 August shafts over the cumulus, &deck=plain no clouds.
 // THE CAMERA. One lens, 32 degrees vertical, never changed by the island; the floor is `minElevation`. The first view
 // (VIEW below): low in the sage on the terrace behind his bluff, facing the range, the bend under the bluff's lip out
 // of sight; zooming out on the core's orbit shows the island whole.
@@ -37,7 +39,8 @@ import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef, IslandDescent } from '../types';
 import bend from './data/bend.json';
 import { AIR, AIR_FAR, AIR_RAYS, makeAir } from './air';
-import { CLOUDS, makeClouds, type Clouds } from './clouds';
+import { CLOUDS, makeClouds, type Clouds, type DeckClouds } from './clouds';
+import { CUMULUS, makeCumulus, type Cumulus } from './cumulus';
 import { blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
 import { groundMap } from './earth';
 import { mountWorld, type FarWorld } from './far';
@@ -46,13 +49,20 @@ import { trueCut, type Rect } from './remap';
 import { createSage, placeFromField, type Placement, type Raster, type Sage } from './sage';
 import { Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
-import { makeValley, valleyStops, type Valley } from './valley';
+import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { createTrees, type Trees } from './trees';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { float, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
+const { float, max, min, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
 type N = any;
+
+/** For looking: &cu_<name>=<number> sets any number of the cumulus' parameters (cumulus.ts CUMULUS). */
+const cuTune = (q: URLSearchParams): Partial<typeof CUMULUS> => {
+  const o: Record<string, number> = {};
+  for (const [k, v] of Object.entries(CUMULUS)) if (typeof v === 'number' && q.has('cu_' + k)) o[k] = Number(q.get('cu_' + k));
+  return o as Partial<typeof CUMULUS>;
+};
 
 /** The island's instant: his minute, 8 August 2025, 16:08:21 MDT. */
 const WORLD_UTC = '2025-08-08T22:08:21Z';
@@ -211,6 +221,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   const frozen = q.has('t') ? num('t', 0) : null;
   const deckArg = q.get('deck') ?? 'rays';
   const rays = deckArg !== 'plain';
+  // the sky: his cover's cumulus (the default), or the creek's deck (&sky=deck); &rays=1 lays the deck's shafts over
+  // the cumulus
+  const useCumulus = q.get('sky') !== 'deck';
+  const shaftsOn = q.get('rays') === '1';
   const dome = q.get('dome') !== '0';
   // &hold=1: build holds the first frame until the plants are filled (one frame, no chunks). Off by default for now:
   // it costs 10.5 s at the first view (1.22 million sage plants placed over the cut; their cells take 8.8 s to fill)
@@ -236,6 +250,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let hour: Hour | null = null;
   let valleyOf: Valley | null = null;
   let clouds: Clouds | null = null;
+  let cumulus: Cumulus | null = null;
   let meshH: ((e: number, n: number) => number) | null = null;
   let placement: Placement | null = null;
   // (the engine reads the target before ground() has the heights: the bed's height there, measured, half a metre up)
@@ -336,7 +351,20 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       descent.position = v.position;
       descent.target = v.target;
       // ---- the slab's own light: the ground's uniforms, the hour's air and deck
-      if (rays) clouds = makeClouds({ ...CLOUDS });
+      if (rays && useCumulus) {
+        const sunReal: [number, number, number] = [sd.z, sd.x, sd.y];
+        const clear = makeBendSky(sunReal);
+        const shaftDeck: DeckClouds | null = shaftsOn ? makeClouds({ ...CLOUDS }) : null;
+        if (shaftDeck) ctx.onDispose(() => shaftDeck.dispose());
+        const tw = bend.wind.at_1608.toward_enu;
+        const t0c = performance.now();
+        cumulus = makeCumulus(
+          { sun: sunReal, e0: cut.e0, n0: cut.n0, clear, rays: shaftDeck },
+          { ...CUMULUS, ...cuTune(q), centre, wind: [WIND.speed * tw[0], WIND.speed * tw[1]], scale: num('cloudScale', CUMULUS.scale), steps: num('cloudSteps', CUMULUS.steps) },
+        );
+        timings['cumulus ms'] = Math.round(performance.now() - t0c);
+        clouds = cumulus;
+      } else if (rays) clouds = makeClouds({ ...CLOUDS });
       if (clouds) {
         const c = clouds;
         ctx.onDispose(() => c.dispose());
@@ -352,7 +380,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       }
       light = { U: Us, air };
       const core = ctx.sky && ctx.sky.shown ? ctx.sky : null;
-      const valley = (valleyOf = makeValley(core ? (d: N): N => core.at(d) : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d), undefined, undefined, q.get('below') === 'valley' ? 'valley' : 'air'));
+      // (with the cumulus, the dome over the horizon is the bend's own clear sky, as the sky mesh draws it)
+      const cum = cumulus;
+      const domeOf = cum ? (d: N): N => cum.clear(vec3(d.z, d.x, d.y)) : core ? (d: N): N => core.at(d) : null;
+      const valley = (valleyOf = makeValley(core ? domeOf : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d), undefined, undefined, q.get('below') === 'valley' ? 'valley' : 'air'));
       const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: AIR_FAR, clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all' }));
       lap('world ms');
       const tex = (T = placeTextures(pl, LAT));
@@ -441,7 +472,27 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const dir = normalize(positionLocal);
       const dReal = vec3(dir.z, dir.x, dir.y);
       const skyMat = sky.material as MeshBasicNodeMaterial;
-      if (core) {
+      if (core && cumulus && hour && hour.screen && deckArg !== '0') {
+        // the bend: over the horizon the clear sky measured on his frame with the cumulus' own pass over it (opaque:
+        // the core's dome is not seen), under it the valley's air
+        const up = smoothstep(-0.00017, 0.00017, dReal.z);
+        const l = hour.screen;
+        let above = cumulus.clear(dReal).mul(float(1).sub(l.a)).add(l.rgb);
+        if (shaftsOn) {
+          const m = float(1).div(max(dReal.z, 0.012));
+          above = above.add(hour.shafts(dReal, min(m.mul(float(CLOUDS.deck).sub(Us.camReal.z)), 60000)));
+        }
+        skyMat.colorNode = mix(valley.lower(dReal), above, up);
+        skyMat.opacityNode = float(1);
+        skyMat.transparent = true;
+        skyMat.blending = CustomBlending;
+        skyMat.blendSrc = OneFactor;
+        skyMat.blendDst = OneMinusSrcAlphaFactor;
+        skyMat.blendSrcAlpha = OneFactor;
+        skyMat.blendDstAlpha = OneMinusSrcAlphaFactor;
+        skyMat.fog = false;
+        skyMat.toneMapped = false;
+      } else if (core) {
         const up = smoothstep(-0.00017, 0.00017, dReal.z);
         const l = hour && deckArg !== '0' ? hour.layer(dReal, true) : vec4(0, 0, 0, 0);
         skyMat.colorNode = mix(valley.lower(dReal), l.rgb, up);
@@ -562,6 +613,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         islandTime = t;
         if (clouds) clouds.update(frozen ?? t);
         syncUniforms();
+        // the cumulus' pass for this frame's camera (the rig has moved it), before the frame is drawn
+        if (cumulus && wantSky) cumulus.render(ctx.renderer, camera as PerspectiveCamera);
         if (drive) drive.frame(dt, frozen ?? t);
         if (trees) trees.update(dt, frozen ?? t, camera, ctx.renderer.domElement.height);
         sky.visible = wantSky;
@@ -610,6 +663,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           sun: { utc: def.sun && 'utc' in def.sun ? def.sun.utc : null, engineTowardSunENU: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y] },
           wind: WIND,
           deck: deckArg,
+          sky: cumulus ? { cumulus: cumulus.stats(), rays: shaftsOn } : useCumulus ? 'none' : 'deck',
           view,
           pose: BEND_POSE,
           vantage,

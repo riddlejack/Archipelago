@@ -9,7 +9,7 @@
 // screen: a column stands in the world where its hole is, drifts with it, ends where the ray meets the ground,
 // and is the same from the hill and from the orbit.
 import * as TSL from 'three/tsl';
-import type { Clouds } from './clouds';
+import type { DeckClouds } from './clouds';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { dot, exp, float, max, min, select, sign, sqrt } = TSL as any;
@@ -25,7 +25,7 @@ const erf = (x: N): N => {
  * The lit air along a view ray, in metres of air at the gate's density: from the camera C (real space) along the
  * unit `view` as far as `reach` metres (the ground, or the deck for a ray into the sky). H: the air's scale height.
  */
-export function makeShafts(clouds: Clouds, C: N, H: N): (view: N, reach: N) => N {
+export function makeShafts(clouds: DeckClouds, C: N, H: N): (view: N, reach: N) => N {
   const deck = clouds.params.deck;
   const u = clouds.beam;
   return (view: N, reach: N): N => {

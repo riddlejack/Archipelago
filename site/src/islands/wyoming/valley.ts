@@ -35,14 +35,14 @@
 //                 the Gros Ventre are unphotographed: between the two, warmer for the sage flats).
 // The foot is the far valley's colour with a little more air; the near colours the bands' darker mean (tree lines
 // and sage together), so the floor round the slab reads as the valley's depth, not its sunlit flat.
-import { Color, SRGBColorSpace, Vector3 } from 'three/webgpu';
+import { Color, DataTexture, HalfFloatType, LinearFilter, ClampToEdgeWrapping, DataUtils, RGBAFormat, RepeatWrapping, SRGBColorSpace, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandSky } from '../types';
 import { beforeToneMapping } from '../renderer';
 import type { Hour } from './sky';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { asin, atan, cos, exp, float, max, mix, smoothstep, uniform, vec3 } = TSL as any;
+const { asin, atan, cos, exp, float, max, mix, smoothstep, texture, uniform, vec2, vec3 } = TSL as any;
 type N = any;
 type RGB = [number, number, number];
 
@@ -148,4 +148,95 @@ export function makeValley(dome: ((dirWorld: N) => N) | null, hour: Hour | null,
   // the horizon a line (the dome's is one): a hundredth of a degree either side
   const behind = (dir: N): N => mix(lower(dir), upper(dir), smoothstep(-0.00017, 0.00017, dir.z));
   return { lower, behind };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// THE RIVER BEND'S CLEAR SKY (?cut=bend), between its cumulus (cumulus.ts): measured on his cover, "The river bend
+// under the range" (the 3200 px rendition through bend.json's pose: each pixel's bearing and elevation; the clear
+// sky is the pixels with blue over red by 45 and saturation over 0.32, the clouds excluded; medians of 2 degree
+// bands, as shown, sRGB). His frame spans bearings 234 to 304 and elevations to 22 degrees: 5 deg 131,165,205;
+// 9 deg 112,145,189; 13 deg 97,127,173; 17 deg 86,115,161; 21 deg 82,109,155. Across his bearings it changes by
+// a few levels (brighter toward the sun's side: at 13 deg, 240 gives 99,127,171 and 290 gives 92,122,170).
+//
+// Why not the core's dome stops: the dome runs horizon to zenith as sqrt(sin elevation), and his sky darkens much
+// faster than that over its first 20 degrees; the best fit with a zenith that is still blue misses his bands by
+// 12 levels (the free fit wants a zenith below black). So the bend draws its own clear sky (bend.ts, the sky mesh,
+// opaque over the horizon) from this profile, and the dome's stops stay the creek's (they give the environment's
+// light, which nothing here changes).
+//
+// Under 4 degrees (the range hides it in his frame) the profile eases to a pale horizon; over 22 (never in his
+// frame, rarely in the orbit's window) it deepens to a zenith extrapolated from his bands. By bearing, the sky away
+// from his frame takes the clear sky's own brightening toward the sun: the Perez circumsolar term for a clear sky
+// (turbidity 2.5: C 5.27, D -2.28, E 0.20, as in the core's glow), relative to the same elevation on his heading
+// (269 degrees), to the power 0.25 (the power that gives his frame's own few levels across its bearings).
+export const BEND_SKY: [number, RGB][] = [
+  [0, [158, 186, 214]],
+  [1, [152, 182, 213]],
+  [3, [140, 174, 210]],
+  [5, [131, 165, 205]],
+  [7, [122, 155, 199]],
+  [9, [112, 145, 189]],
+  [11, [104, 136, 181]],
+  [13, [97, 127, 173]],
+  [15, [91, 121, 166]],
+  [17, [86, 115, 161]],
+  [19, [85, 113, 158]],
+  [21, [82, 109, 155]],
+  [26, [76, 103, 150]],
+  [35, [68, 95, 144]],
+  [50, [61, 88, 139]],
+  [90, [56, 83, 135]],
+];
+const BEND_HEADING = 269.125;
+
+/** The bend's clear sky in a real-space unit direction (east, north, up), scene-linear; `sun` toward the sun (real). */
+export function makeBendSky(sun: [number, number, number], profile: [number, RGB][] = BEND_SKY): (dir: N) => N {
+  const W = 256;
+  const H = 128;
+  const data = new Uint16Array(W * H * 4);
+  const lin = profile.map(([e, c]) => [e, beforeToneMapping(c, 1)] as [number, [number, number, number]]);
+  const at = (e: number): [number, number, number] => {
+    let k = 0;
+    while (k < lin.length - 2 && lin[k + 1][0] < e) k++;
+    const [e0, c0] = lin[k];
+    const [e1, c1] = lin[k + 1];
+    const t = Math.min(1, Math.max(0, (e - e0) / (e1 - e0)));
+    return [c0[0] + (c1[0] - c0[0]) * t, c0[1] + (c1[1] - c0[1]) * t, c0[2] + (c1[2] - c0[2]) * t];
+  };
+  const sl = Math.hypot(sun[0], sun[1], sun[2]) || 1;
+  const S = [sun[0] / sl, sun[1] / sl, sun[2] / sl];
+  const perez = (dx: number, dy: number, dz: number): number => {
+    const g = Math.acos(Math.min(1, Math.max(-1, dx * S[0] + dy * S[1] + dz * S[2])));
+    const c = Math.cos(g);
+    return 1 + 5.27 * Math.exp(-2.28 * g) + 0.2 * c * c;
+  };
+  const RAD = Math.PI / 180;
+  const dirOf = (b: number, e: number): [number, number, number] => [Math.cos(e * RAD) * Math.sin(b * RAD), Math.cos(e * RAD) * Math.cos(b * RAD), Math.sin(e * RAD)];
+  for (let j = 0; j < H; j++) {
+    const e = ((j + 0.5) / H) * 90;
+    const c = at(e);
+    const ref = perez(...dirOf(BEND_HEADING, e));
+    for (let i = 0; i < W; i++) {
+      const b = ((i + 0.5) / W) * 360;
+      const f = Math.pow(perez(...dirOf(b, e)) / ref, 0.25);
+      const q = (j * W + i) * 4;
+      data[q] = DataUtils.toHalfFloat(c[0] * f);
+      data[q + 1] = DataUtils.toHalfFloat(c[1] * f);
+      data[q + 2] = DataUtils.toHalfFloat(c[2] * f);
+      data[q + 3] = DataUtils.toHalfFloat(1);
+    }
+  }
+  const tex = new DataTexture(data, W, H, RGBAFormat, HalfFloatType);
+  tex.name = 'wyoming bend clear sky';
+  tex.wrapS = RepeatWrapping;
+  tex.wrapT = ClampToEdgeWrapping;
+  tex.minFilter = LinearFilter;
+  tex.magFilter = LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return (dir: N): N => {
+    const b = atan(dir.x, dir.y).mul(1 / (2 * Math.PI));
+    const e = asin(max(dir.z, 0).min(1)).mul(2 / Math.PI);
+    return texture(tex, vec2(b, e)).rgb;
+  };
 }

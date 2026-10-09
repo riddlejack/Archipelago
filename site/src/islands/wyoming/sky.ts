@@ -8,13 +8,16 @@
 //               the beam through the deck, and through the veil), and the overcast's own light from above.
 //   shafts      the lit air under the holes (shafts.ts), as radiance.
 //
+// The river bend's sky is not this deck: its cumulus of 8 August (cumulus.ts) makes its own Hour, and makeHour
+// hands it over (far.ts and the cuts call makeHour alike, so the range's light reads the same clouds).
+//
 // The sky's colours are given as they should show (sRGB, read off his rays photograph) and turned into the
 // renderer's scene-linear by the engine's own inverse of its tone curve.
 import { Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { beforeToneMapping } from '../renderer';
 import type { Air, AirUniforms } from './air';
-import type { Clouds } from './clouds';
+import type { Clouds, DeckClouds } from './clouds';
 import { makeShafts } from './shafts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -75,13 +78,19 @@ export interface Hour {
    * into the dome's horizon over the same slant distance the old sky faded it into its haze; none under the horizon.
    */
   layer: (dir: N, lit?: boolean) => N;
+  /** The cumulus only: its own pass at this pixel (premultiplied rgb, cover), for the sky drawn behind the world;
+   *  and the clear sky between the clouds in a real-space unit direction. */
+  screen?: N;
+  clear?: (dir: N) => N;
   fill: N;
   shaft: N;
   veilSun: N;
   overcast: N;
 }
 
-export function makeHour(clouds: Clouds, U: AirUniforms, air: Air, p: HourParams = HOUR): Hour {
+export function makeHour(sky: Clouds, U: AirUniforms, air: Air, p: HourParams = HOUR): Hour {
+  if (sky.kind === 'cumulus') return sky.hour(U, air);
+  const clouds: DeckClouds = sky;
   const lin = (c: [number, number, number]): N => uniform(new Vector3(...beforeToneMapping(c, 1)));
   const veilLo = lin(p.veil[0]);
   const veilHi = lin(p.veil[1]);

@@ -25,6 +25,7 @@
 // light through the gaps on the true sun instead.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import type { Cumulus } from './cumulus';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { texture, uniform, uniformArray, vec2 } = TSL as any;
@@ -77,7 +78,9 @@ export interface Hole {
   w: number;
 }
 
-export interface Clouds {
+/** The 11 August deck (this file). */
+export interface DeckClouds {
+  kind: 'deck';
   params: CloudParams;
   texture: DataTexture;
   holes: Hole[];
@@ -158,7 +161,10 @@ function blur(a: Float32Array, n: number, radius: number): void {
 }
 
 /** Bake the field and place the holes. */
-export function makeClouds(p: CloudParams = CLOUDS): Clouds {
+/** What a cut's sky is made from: the 11 August deck, or the bend's cumulus of 8 August (cumulus.ts). */
+export type Clouds = DeckClouds | Cumulus;
+
+export function makeClouds(p: CloudParams = CLOUDS): DeckClouds {
   const n = p.size;
   const cell = p.tile / n;
   const w0 = p.centre[0] - p.tile / 2;
@@ -282,5 +288,5 @@ export function makeClouds(p: CloudParams = CLOUDS): Clouds {
   };
   update(0);
 
-  return { params: p, texture: tex, holes, drift, beam, shafts, count: holes.length, at, over, share, update, dispose: () => tex.dispose() };
+  return { kind: 'deck', params: p, texture: tex, holes, drift, beam, shafts, count: holes.length, at, over, share, update, dispose: () => tex.dispose() };
 }
