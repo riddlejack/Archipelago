@@ -255,16 +255,16 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       : {
           level: 0,
           grid: [Math.round(cut.W / cell), Math.round(cut.D / cell)],
-          // (bowl-village: the engine finds the water in the window from its rectangle's corners and the window's top
-          // row, and from out on the lake looking at the town both miss it, so the mirror was never drawn at the low
-          // angles that show the houses over their reflections; held on here until the engine looks lower in the
-          // window: CORE-REQUESTS, October 8, night)
+          // The mirror fades out over 24 to 34 degrees of the shallowest angle down to the water: free at the
+          // bowl-village's opening (35.8 degrees; with it held on there the frame differed by 0.04 of 255 on average,
+          // no pixel over 20, for 1.7 M more triangles), whole at the low views over the lake (1 to 14 degrees). The
+          // engine finds the water from low views off it since core3-mirror (9 October), so round three's hold is gone.
           // The mirror at half the window's pixels a side (a quarter of them; 4 samples): his reflection in 0428-001
           // is soft and drawn down by the long exposure, so the softer mirror is nearer his photograph, and the pass
           // was the frame's largest single cost (hp3-A3: the drawn mirror's fragments, the ground, the trees and the
           // mist again). ?mirrorscale=1 draws it at the window's own pixels for comparing.
           // The lake's bed (ground.ts, UNDER_LAYER) is wholly under the water and kept out of it.
-          mirror: name === 'bowl-village' ? { fade: [90, 91] as [number, number], scale: 0.5, leaveOut: [UNDER_LAYER] } : { scale: 0.5, leaveOut: [UNDER_LAYER] },
+          mirror: { fade: [24, 34] as [number, number], scale: 0.5, leaveOut: [UNDER_LAYER] },
           look: {
             wind: { speed: 1, from: 160 },
             absorption: [0.5, 0.11, 0.17],
