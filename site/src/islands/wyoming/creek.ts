@@ -59,7 +59,7 @@ import { createTrees, type Trees } from './trees';
 import { downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
+const { Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
 type N = any;
 
 /** The island's instant: 11 August 2025, 16:41 MDT. */
@@ -345,10 +345,22 @@ export function stones(noise: N, q: N, fw: N, base: N, shares: [N, N, N, N]): N 
   return col;
 }
 
-/** The slab's ground: the masks' cover, the near earth close up, the bed's own shading at 0.5 m. */
+/**
+ * The slab's ground: the masks' cover, the near earth close up, the bed's own shading at 0.5 m.
+ * COST (builder P, round three): the near earth (earth.ts, dozens of lookups and hashes) and the bar's stones are
+ * worked out only where they are seen: the near earth where a pixel is under 4 cm (its weight is 0 from 3.5 cm), the
+ * stones where there is bar and a pixel is under 12.5 cm (their share is 0 from 12 cm). The picture is the same
+ * (the weights are exactly 0 where the work is skipped); at the bend's 600 m view the whole ground was 8.6 ms. Every
+ * value read after a branch is a variable made before it (ISLANDS 9: a node first built inside an If reads 0).
+ */
 export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null; lat?: Lattice }): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming creek ground';
+  m.colorNode = Fn(() => groundColour(noise, T, L, e0, n0, opts))();
+  return m;
+}
+
+function groundColour(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null; lat?: Lattice }): N {
   const { U } = L;
   const P = vec3(positionLocal.z.add(e0), positionLocal.x.add(n0), positionLocal.y).toVarying('wyCreekP');
   const p = P.xy;
@@ -395,11 +407,17 @@ export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number,
   let albedo: N = far;
   let slope: N = vec2(0, 0);
   if (opts.near) {
-    const near = nearEarth(P, noise, U, sage, grass, opts.map ? { map: opts.map } : {});
-    // (earth.ts's band is the hill's dust and gold: here only within a few centimetres a pixel, under the masks' own cover)
-    const w = near.weight.mul(float(1).sub(smoothstep(0.012, 0.035, fw))).mul(0.85);
-    albedo = mix(far, near.albedo.mul(mix(vec3(1), c3(TONE.underGrass).div(c3(EARTH.sward)), under.mul(0.45))), w);
-    slope = near.slope.mul(w);
+    const nearA = vec3(far).toVar('wyNearAlbedo');
+    const nearS = vec2(0, 0).toVar('wyNearSlope');
+    If(fw.lessThan(0.04), () => {
+      const near = nearEarth(P, noise, U, sage, grass, opts.map ? { map: opts.map } : {});
+      // (earth.ts's band is the hill's dust and gold: here only within a few centimetres a pixel, under the masks' own cover)
+      const w = near.weight.mul(float(1).sub(smoothstep(0.012, 0.035, fw))).mul(0.85);
+      nearA.assign(mix(far, near.albedo.mul(mix(vec3(1), c3(TONE.underGrass).div(c3(EARTH.sward)), under.mul(0.45))), w));
+      nearS.assign(near.slope.mul(w));
+    });
+    albedo = nearA;
+    slope = nearS;
   }
   // the stand seen low: a metre of stand hides the ground behind it by its cover times its height over the sight
   // line's run, so of the open ground in a gap only exp(-cover * height / tan(grazing)) is seen and the rest is the
@@ -416,15 +434,17 @@ export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number,
   const dust = c3(EARTH.dust).mul(float(0.92).add(churn.r.sub(0.5).mul(0.3)).add(n0t.g.sub(0.5).mul(0.15)));
   albedo = mix(albedo, dust, track.mul(0.9).mul(float(1).sub(bar)));
   // ---- the bars: cobbles and gravel, pale and dry; the wet channel's bed darker under the water
-  const barBase = c3(TONE.bar).mul(float(0.84).add(n1.r.mul(0.2)).add(n0t.g.sub(0.5).mul(0.16)));
-  const stony = stones(noise, p, fw, mix(c3(TONE.sand), barBase, 0.6), [float(0.8), float(0.75), float(0.6), float(0.25)]);
-  const barCol = mix(barBase, stony, float(1).sub(smoothstep(0.02, 0.12, fw)));
+  const barBase = vec3(c3(TONE.bar).mul(float(0.84).add(n1.r.mul(0.2)).add(n0t.g.sub(0.5).mul(0.16)))).toVar('wyBarBase');
+  const barCol = vec3(barBase).toVar('wyBarCol');
+  If(bar.greaterThan(0.001).and(fw.lessThan(0.125)), () => {
+    const stony = stones(noise, p, fw, mix(c3(TONE.sand), barBase, 0.6), [float(0.8), float(0.75), float(0.6), float(0.25)]);
+    barCol.assign(mix(barBase, stony, float(1).sub(smoothstep(0.02, 0.12, fw))));
+  });
   albedo = mix(albedo, barCol, bar);
   albedo = mix(albedo, c3(TONE.wetBed).mul(tint), wet);
   slope = slope.mul(float(1).sub(bar.mul(0.7)));
   const nReal = normalize(vec3(sx.add(slope.x).negate(), sy.add(slope.y).negate(), 1));
-  m.colorNode = albedo.mul(lightOn(L, P, nReal, float(1)));
-  return m;
+  return albedo.mul(lightOn(L, P, nReal, float(1)));
 }
 
 /** The cut faces: on the flat, topsoil and silt over the creek's cobble outwash; under a bar, cobbles from the top. */
