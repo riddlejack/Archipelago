@@ -84,11 +84,13 @@ function surface(ctx: IslandContext): GroundSpec {
   const lines = makeSwashLines(ctx, water.level);
   // the ripples' statistics on the sun's light (sand.ts); round two's sand has none
   const shade = r2 ? null : makeSandShade(ctx, shore);
-  // The scan's larger scales (round four, the ladder's 8.6 and 37 m): not as the beach's own coarse scale, which the
-  // engine fades out but never in, so it shows from the closest view on, and close up its 4 mm texels are grey grit
-  // and centimetre flecks over his soft grains (measured). They are a second dry-sand layer instead, the same set
-  // at 8.6 m with its coarse scale at 37 m, handed the sand from the beach's own 2 m as that fades (sand.ts,
-  // farSand: over 1.5 to 4 cm a pixel). Both read the one set: no texture slot. ?sand=r3: none.
+  // The scan's larger scale (round four, the ladder's 8.6 m): not as the beach's own coarse scale, which the engine
+  // fades out but never in, so it shows from the closest view on, and close up its 4 mm texels are grey grit and
+  // centimetre flecks over his soft grains (measured). It is a second dry-sand layer instead, the same set at 8.6 m,
+  // handed the sand from the beach's own 2 m as that fades (sand.ts, farSand: over 1.5 to 4 cm a pixel), and fading
+  // itself by 20 cm a pixel (the engine's 48 texels), a quarter of it left at his vantage. Both read the one set: no
+  // texture slot. No 37 m scale: the scan's shell flecks become pebbles there, a grit over his smooth beach from
+  // the lookout (measured: the dry band's spread 0.9 to 2.7 levels). ?sand=r3: none.
   const coarse = 0;
 
   // The sand (round two, item 5; both sets). His beach from the lookout is smooth, peach and soft, with no ripple
@@ -133,7 +135,7 @@ function surface(ctx: IslandContext): GroundSpec {
   };
   // (its light and dark and its bump at about two thirds of the beach's: the scan seen whole at 12 texels a pixel, as
   // here from 150 m on, is grittier than the same sand reads; measured against the near views' spread)
-  const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 4.3, close: undefined, contrast: 0.5, relief: 0.5, mask: farSand };
+  const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 0, close: undefined, contrast: 0.5, relief: 0.5, mask: farSand };
   // Wet sand: the band the swash has wetted in the last minute or two, darker and warmer than the dry (his wet sand
   // is 0.53, 0.41, 0.39 of his dry in linear light), matte once its film has drained, its top edge the memory's.
   const swash: GroundLayer = {

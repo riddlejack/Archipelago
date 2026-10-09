@@ -31,6 +31,8 @@ const RIPPLE = 0.2;
 /** `?sand=r3`: the sand as it was before round four's ladder (the engine's r4-E2 footprint, no metre-scale lumps,
  *  the band's edge crisp, no ripple shade, no coarse scale), for comparing in one build. */
 export const SAND_R3 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sand') === 'r3';
+/** `?sandoff=hummocks,far,shade`: one of round four's rungs left out, for the lab (read once). */
+const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
 
 /** The wind ripples' slope variance (their profile sin - 0.3 sin 2, 5.5 mm, 20 cm: 0.173^2 (1/2 + 0.18)). */
 const RIPPLE_S2 = 0.0203;
@@ -217,7 +219,7 @@ function rippleFieldOf(g: GroundInputs, s: TslNode): TslNode {
 export function makeSandShade(ctx: IslandContext, shore: (g: GroundInputs) => TslNode): (g: GroundInputs) => TslNode {
   const sun = uniform(ctx.sunDirection);
   return (g) => {
-    if (SAND_R3 || g.position !== positionWorld) return float(1);
+    if (SAND_R3 || OFF.has('shade') || g.position !== positionWorld) return float(1);
     const px: TslNode = dFdx(g.position);
     const py: TslNode = dFdy(g.position);
     const dAlong = vec2(px.x.mul(WX).add(px.z.mul(WZ)), py.x.mul(WX).add(py.z.mul(WZ)));
@@ -231,11 +233,15 @@ export function makeSandShade(ctx: IslandContext, shore: (g: GroundInputs) => Ts
 }
 
 /** The far dry sand's share (def.ts, beachFar): 0 while a pixel covers under 1.5 cm, 1 from 4 cm (the beach's 2 m
- *  scale is whole to 1.2 cm and gone by 4.8 cm; the far layer's 8.6 m scale is sharp from 1.5 cm on). On the
- *  ground only; a cut face keeps the beach. */
+ *  scale is whole to 1.2 cm and gone by 4.8 cm; the far layer's 8.6 m scale is sharp from 1.5 cm on), and back to 0
+ *  over 4.5 to 7 cm, where the beach's own scales have gone and the sand is smooth: his cover from the lookout (5 to
+ *  9 cm a pixel on the beach) has a high-passed spread of 0.4 levels on the dry sand at the site's 3200 px, and the
+ *  scan whole there was a grit of 2 (measured at his vantage). Past it the sand is carried by its metre-sized parts.
+ *  On the ground only; a cut face keeps the beach. */
 export function farSand(g: GroundInputs): TslNode {
-  if (g.position !== positionWorld) return float(0);
-  return smoothstep(0.015, 0.04, pixelFoot(dFdx(g.position), dFdy(g.position)));
+  if (OFF.has('far') || g.position !== positionWorld) return float(0);
+  const f = pixelFoot(dFdx(g.position), dFdy(g.position));
+  return smoothstep(0.015, 0.04, f).mul(float(1).sub(smoothstep(0.045, 0.07, f)));
 }
 
 /**
@@ -286,7 +292,7 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
     ? mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.004).mul(lumpKeep(1.1))
       .add(mx_noise_float(p.div(0.38)).mul(0.003).mul(lumpKeep(0.38)))
       .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(lumpKeep(0.13)))
-    : mx_noise_float(p.div(3.3).add(vec2(7.1, 61.7))).mul(0.085).mul(lumpKeep(3.3))
+    : mx_noise_float(p.div(3.3).add(vec2(7.1, 61.7))).mul(OFF.has('hummocks') ? 0 : 0.085).mul(lumpKeep(3.3))
       .add(mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.024).mul(lumpKeep(1.1)))
       .add(mx_noise_float(p.div(0.38)).mul(0.005).mul(lumpKeep(0.38)))
       .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(lumpKeep(0.13)));
