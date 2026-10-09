@@ -1,0 +1,51 @@
+{
+  "$comment": "Written by pipeline/wyoming_bend.py; do not edit by hand.",
+  "name": "wyoming/bend/ground",
+  "says": "the lidar's surface over the cut and a 20 m margin, 0.5 m: bare earth, and over the river the DEM's hydro-flattened water surface (the flight day's, 23 September 2022); the island's heightfield is bed.bin",
+  "width": 1481,
+  "height": 1481,
+  "size_m": [
+    740.0,
+    740.0
+  ],
+  "cell_m": [
+    0.5,
+    0.5
+  ],
+  "encoding": "uint16-le",
+  "min_m": -44.2342,
+  "max_m": -26.0207,
+  "step_m": 0.0002779202288419022,
+  "sea_level_m": 0,
+  "datum": "up in the island's frame (record.json `frame`): the ranch gate's ground is 0; the Earth's curvature is in it",
+  "up_bearing_deg": 270.0,
+  "centre": {
+    "lat": 43.8004363,
+    "lon": -110.5624478
+  },
+  "centre_en_m": [
+    -1780.0,
+    1430.0
+  ],
+  "rect_en_m": {
+    "west": -2150.0,
+    "east": -1410.0,
+    "south": 1060.0,
+    "north": 1800.0
+  },
+  "layout": "row 0 is the far edge (-z, facing up_bearing_deg: west); column 0 is the left edge (-x: south); samples on the border. Row j is east = rect.west + cell * j, column i is north = rect.south + cell * i",
+  "bin": "ground.bin",
+  "bin_url": "/_islands/wyoming/bend/ground.bin",
+  "bin_bytes": 4386722,
+  "bin_sha256": "6ffa0865b481e1d989cc03a87396b4021b363763b69815d2486e2d6fabc5f777",
+  "sources": [
+    {
+      "dataset": "USGS 3D Elevation Program 1 m bare-earth DEM, project WY_GrandTetonNP_D22 (lidar flown 23 September 2022)",
+      "file": "pipeline/terrain_cache/source/wyoming-survey/dem-1m.tif (pipeline/wyoming_survey.py)",
+      "licence": "public domain (U.S. Government work); credit: U.S. Geological Survey",
+      "vertical": "NAVD88 (GEOID18), taken as ellipsoidal; NAD83(2011) taken as WGS84"
+    }
+  ],
+  "stand_ins": [],
+  "sampling": "an interpolating cubic spline (scipy map_coordinates, order 3) through the DEM's 1 m posts"
+}
