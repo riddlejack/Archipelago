@@ -21,11 +21,14 @@
 // Phone width (under 720 px): the row of names goes; the current name stands under the island between the two
 // arrows, and a swipe left or right on those words switches. A drag on the island still orbits.
 import { ROOMS } from '../photography/_home/_home';
+import { content } from '../../lib/content';
 import { CONTROLS, CREDIT, FAULT, GLANCE, LABELS, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING } from '../../islands/page/words';
 
 const rooms = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
-  return { id, name: r.title, dates: r.dates, href: r.href ?? `/photography/${id}/`, glance: GLANCE[id] };
+  // the room's cover, for the arrival's cut when the island's descent names no photograph (page.ts, THE DOOR)
+  const cover = content.photos.find((p) => p.id === r.cover);
+  return { id, name: r.title, dates: r.dates, href: r.href ?? `/photography/${id}/`, glance: GLANCE[id], cover: cover ? { id: cover.id, w: cover.width, h: cover.height } : null };
 });
 const order = [...ORDER];
 /** What only some islands have: a credit of their own, a toy's prompt (words.ts). */
@@ -72,7 +75,7 @@ const prompts = ORDER.filter((id) => PROMPT[id]).map((id) => ({ id, text: PROMPT
         <div class="words" data-words data-clear>
           {
             rooms.map((r, i) => (
-              <section class="room" data-room-words={r.id} hidden={i !== 0}>
+              <section class="room" data-room-words={r.id} hidden={i !== 0} data-cover={r.cover ? `${r.cover.id} ${r.cover.w} ${r.cover.h}` : undefined}>
                 <p class="room__head">
                   <span class="room__name">{r.name}</span>
                   <a class="room__enter" href={r.href} data-enter>

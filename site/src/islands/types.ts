@@ -384,18 +384,36 @@
 //   (not eased), and once at mount with 0, after `build`, which is where an island makes what its cover is
 //   drawn with. `ctx.descent` reads the same number anywhere (0 outside a descent, 1 while it is held at the
 //   end). The cover is the island's: its own material (spray, cloud, dust, dark) thickening as the camera
-//   arrives until, at progress 1, the whole window is `colour`. The arrival is covered or framed, never a held
-//   3D match of the photograph. Light, exposure and the void are the island's to drive from the same number.
-//   At progress 1 the engine lays `colour` over the canvas (a plain layer in the host) and stops drawing, so
-//   the last picture is that colour exactly; the page shell hands it to the room (Room.astro's arrival), which
-//   opens under the same colour and clears it once its first screen is ready.
+//   arrives until, at progress 1, the whole window is `colour`. Light, exposure and the void are the island's
+//   to drive from the same number. At progress 1 the engine lays `colour` over the canvas (a plain layer in the
+//   host) and stops drawing, so the last picture is that colour exactly; the page shell hands it to the room
+//   (Room.astro's arrival), which opens under the same colour and clears it once its first screen is ready.
+//   THE CUT (round three, ISLANDS.md 12, "The arrival": line up, then cut). `descent.arrival: 'cut'`, or a
+//   descent with no `cover` or no `colour`, ends on his photograph instead: the camera lands registered to it and
+//   the window cuts to the photograph, decoded, in the frame the 3D stops being drawn (no colour between). The
+//   photograph is `descent.photo.id`, else the room's cover (the page passes it: `handle.descend({ id, size })`),
+//   else the lab's `?photo=<id>`; it is shown covering the window as CSS `object-fit: cover` crops it at this
+//   window's aspect (`photo.position`, the object-position, default the middle), from /photos/<id>/<w>.webp at the
+//   least width that covers the window's device pixels. The camera's last frame is fitted to that crop: `photo.k`
+//   (pixels per unit tangent: his focal length in pixels) and `photo.centre` (the principal point), both in the
+//   pixels of a `photo.size` rendition, make an off-axis window about the line from `position` to `target` (the
+//   principal ray), so what the camera sees at progress 1 is exactly the crop at any window aspect; without them,
+//   `fov` (vertical, over the whole photograph) about its middle. The lens eases to that window along the flight.
+//   No `cover` is called on a cut. If the photograph is not decoded at progress 1 the last 3D frame holds until it
+//   is (at most 4 s, then `colour` if there is one). `handle.arrival()` then says what the window shows (the
+//   photograph: id, source, crop and its mean tone; or the colour), and the page hands that to the room, which
+//   paints the same photograph from its first paint and morphs it into its own first screen when that shows the
+//   same photograph (by id), or cross-fades when it does not. `?arrival=cut` and `?arrival=cover` override the
+//   def; any other value (Abisko's `?arrival=cloud`) is left to the island's def.
 //   `handle.ascend()` goes back: the layer off, the same path flown backwards in 0.6 of the time with `cover`
 //   called on the way down to 0, then the orbit as it was left, at rest, the hand free again.
 //   Reduced motion, or the still tier: no flight and no `cover` calls; the layer closes over 400 ms (and opens
-//   again the same way), `ctx.descent` going 0 to 1 with it.
+//   again the same way), `ctx.descent` going 0 to 1 with it; on a cut the photograph comes in at once when that
+//   clock ends (a plain cut).
 //   In the lab: on `/lab/island-<name>/` the Enter key, and `__island.descend()`, play the descent, hold two
-//   seconds and ascend; `__island.descentAt(p)` holds the camera and the cover at progress p for a frame to
-//   look at (`__island.ascend()` lets go); `?descent=literal` plays it with the cover and the layer left off.
+//   seconds and ascend; `__island.descentAt(p, photo?)` holds the camera and the cover at progress p for a frame
+//   to look at (`__island.ascend()` lets go; on a cut the photograph is not laid over it, and `photo`, as
+//   descend's, names the one to fit); `?descent=literal` plays it with the cover, the layer and the cut left off.
 //
 // FRAMES
 //   `ctx.onFrame((dt, t) => ...)` runs before every drawn frame: dt seconds since the last drawn frame (capped
@@ -1125,7 +1143,17 @@ export interface IslandDescent {
    *  the room opens under it. Left out: no layer, and the room opens as it always does. */
   colour?: string;
   /** Called on every frame of a descent with progress 0 to 1, and once at mount with 0 (build the cover there). */
-  cover?: (progress: number, ctx: IslandContext) => void;  /** ROUND TWO (accepted): a flight through a model: the camera at progress p (0 to 1), in place of the engine's path. */
+  cover?: (progress: number, ctx: IslandContext) => void;
+  /** ROUND THREE (works): how the arrival ends (the manual, DESCENT, THE CUT). 'cut': registered to his photograph,
+   *  then the photograph; 'cover': the cover closes to `colour`. Default: 'cover' with both `cover` and `colour`,
+   *  else 'cut'. ?arrival=cut|cover overrides it. */
+  arrival?: 'cut' | 'cover';
+  /** ROUND THREE (works): the photograph a cut lands on and his camera for it. `id`: /photos/<id>/. `size`: [w, h] of
+   *  the rendition `k` and `centre` are measured in (default the photograph's own size). `k`: pixels per unit
+   *  tangent. `centre`: the principal point [x, y], pixels from the top left. Without `k` and `centre`, `fov`
+   *  about the middle. `position`: the crop's object-position as fractions (default [0.5, 0.5]). Left out: the
+   *  room's cover, with `fov` about its middle. */
+  photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number]; position?: [number, number] };  /** ROUND TWO (accepted): a flight through a model: the camera at progress p (0 to 1), in place of the engine's path. */
   path?: (p: number, ctx: IslandContext) => { position: [number, number, number]; target: [number, number, number]; fov?: number; roll?: number };
 }
 
@@ -1269,13 +1297,33 @@ export interface IslandHandle {
   info: () => IslandInfo;
   setView: (v: { az?: number; el?: number; dist?: number; centre?: [number, number, number] }) => void;
   setCamera: (c: { position: [number, number, number]; target: [number, number, number]; fov?: number; roll?: number }) => void;
-  /** Play the descent (the manual, DESCENT); resolves when the window is covered. Only on an island with `def.descent`. */
-  descend?: () => Promise<void>;
+  /** Play the descent (the manual, DESCENT); resolves when the window is covered (by the colour, or by his
+   *  photograph on a cut). Only on an island with `def.descent`. `photo`: the room's cover, for a cut whose
+   *  descent names no photograph of its own. */
+  descend?: (photo?: ArrivalPhoto) => Promise<void>;
+  /** What the window shows at the end of the descent (null before it ends, or after ascend). */
+  arrival?: () => ArrivalShown | null;
   /** Back to the orbit as it was left; resolves when the hand is free again. */
   ascend?: () => Promise<void>;
   pause: () => void;
   resume: () => void;
   bench: (n?: number) => Promise<BenchResult>;
+}
+
+/** A photograph the page offers a cut (the room's cover): its id and its size in pixels (its aspect). */
+export interface ArrivalPhoto {
+  id: string;
+  size?: [number, number];
+}
+
+/** What the window shows at the end of a descent: on a cut his photograph (id, the source drawn, the crop's
+ *  object-position as fractions, and its mean colour as '#rrggbb'), else the cover's colour. */
+export interface ArrivalShown {
+  photo?: string;
+  src?: string;
+  position?: [number, number];
+  tone?: string;
+  colour?: string;
 }
 
 export interface MountOptions {
