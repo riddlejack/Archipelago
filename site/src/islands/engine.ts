@@ -616,6 +616,9 @@ async function build(
   const arrivalAsked = q.get('arrival');
   const cut = door !== null && !literal && (arrivalAsked === 'cut' || (arrivalAsked !== 'cover' && (door.arrival ?? (door.cover && door.colour ? 'cover' : 'cut')) === 'cut'));
   const cover = door?.cover && !literal && !cut ? door.cover : null;
+  // his lens on a cut (photo.k1): ?k1=<n> tries one over the def's (the lab), ?lens=off draws the pinhole last frame
+  const k1Asked = q.get('k1') !== null && Number.isFinite(Number(q.get('k1'))) ? Number(q.get('k1')) : null;
+  const lensK1 = (): number => (!cut || q.get('lens') === 'off' ? 0 : (k1Asked ?? door?.photo?.k1 ?? 0));
   cover?.(0, ctx);
 
   // ---- the frame
@@ -813,8 +816,8 @@ async function build(
     const id = p?.id ?? offered?.id ?? q.get('photo');
     if (!id) return null;
     const size = p?.size ?? (offered?.id === id ? (offered.size ?? null) : null);
-    // his lens's radial term belongs to the def's own photograph (its f); ?lens=off draws the pinhole (for comparing)
-    const k1 = p && p.id === id && p.k1 && Number.isFinite(p.k1) && q.get('lens') !== 'off' ? p.k1 : 0;
+    // his lens's radial term belongs to the def's own photograph (its f)
+    const k1 = p && p.id === id && Number.isFinite(lensK1()) ? lensK1() : 0;
     return { id, size, k: p?.k ?? null, centre: p?.centre ?? null, position: p?.position ?? [0.5, 0.5], k1 };
   };
   /** The camera's last frame for a cut: the crop of his photograph that covers a window of this aspect (CSS
@@ -1310,7 +1313,7 @@ async function build(
   const compiled = { scene: 0, held: 0, first: 0 };
   const settled = settleHolds();
   // a cut with his lens: its output pipeline is made here with the rest, unseen (renderer.ts, the lens)
-  if (cut && door?.photo?.k1 && q.get('lens') !== 'off') frame.prepareLens();
+  if (lensK1() && door?.photo) frame.prepareLens();
   compiled.scene = await compileAll();
   if (await settled) compiled.held = await compileAll();
   mark('compile');

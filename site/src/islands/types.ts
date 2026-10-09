@@ -444,7 +444,7 @@
 //   60% of the flight, as a screen-space warp of the drawn frame (renderer.ts, the lens: the camera draws the pinhole
 //   window that holds the crop's rays and the output pass bends it), so the last 3D frame is the photograph's
 //   geometry and the cut does not jump. Off on every other frame (the plain output, nothing added); `?lens=off`
-//   draws the pinhole last frame, for comparing. A roll turns about the principal point and so commutes with it.
+//   draws the pinhole last frame, for comparing, and `?k1=<n>` tries a value over the def's. A roll turns about the principal point and so commutes with it.
 //   No `cover` is called on a cut. If the photograph is not decoded at progress 1 the last 3D frame holds until it
 //   is (at most 4 s, then `colour` if there is one). `handle.arrival()` then says what the window shows (the
 //   photograph: id, source, crop and its mean tone; or the colour), and the page hands that to the room, which
