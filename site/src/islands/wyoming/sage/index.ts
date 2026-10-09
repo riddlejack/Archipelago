@@ -13,7 +13,9 @@
 //   materials.ts leaves, wood and the shade on the ground, in TSL
 //   far.ts       the far level: a shrub smaller on screen than its own pictures (about 20 device px per metre for an
 //                old mound, 50 for a cushion) is one card painted from pictures of its library plant taken at load,
-//                in static blocks the script never touches again; the two levels share a band pixel by pixel
+//                in static blocks the script never touches again; the two levels share a band pixel by pixel.
+//                Where the sight line to a card grazes the ground its cut rises (materials.ts grazeCut) and the
+//                ground's own stand paint is the stand: from eye level a field of few-pixel cards was a cobbled wall
 // Nothing here knows the islands engine. An island mounted with another frame turns `object`; a point's size on
 // screen is taken through the object's own world matrix, so a turned or scaled mount needs nothing else.
 import * as THREE from 'three/webgpu';
@@ -72,6 +74,8 @@ export interface SageStats {
   draws: number;
   /** the budget's factor on every blade count this frame (1: the view is within budget as it is) */
   g: number;
+  /** the selection by size on screen (lo: device px a metre at the foot, the band's lower edge): shrubs, tufts, blades wanted at g = 1 and kept */
+  bands?: { lo: number; shrubs: number; grass: number; want: number; kept: number }[];
   /** cells looked at this frame, and cells in view not yet worked out */
   cells: number;
   pending: number;
@@ -398,6 +402,20 @@ export function createSage(o: SageOptions): Sage {
     for (const b of leaves) { b.done(); if (b.count) draws++; }
     for (const b of wood) { b.done(); if (b.count) draws++; }
     if (shade) { shade.done(); if (shade.count) draws++; }
+    {
+      // where the budget goes, by size on screen (device px per metre at the foot): plants, blades wanted at g = 1, kept
+      const edges = [300, 150, 100, 60, 40, 20, 0];
+      const bands = edges.map((lo) => ({ lo, shrubs: 0, grass: 0, want: 0, kept: 0 }));
+      for (let i = 0; i < n; i++) {
+        const P = vCell[i].plants, q = vOff[i];
+        const p = lib.plants[P[q + P_PLANT]];
+        const k = edges.findIndex((lo) => vS[i] >= lo);
+        const b = bands[k];
+        if (p.params.species === 'grass') b.grass++; else b.shrubs++;
+        b.want += Math.min(all[i], want[i]); b.kept += Math.max(FEWEST, Math.min(all[i], want[i] * g));
+      }
+      stat.bands = bands.map((b) => ({ ...b, want: Math.round(b.want), kept: Math.round(b.kept) }));
+    }
     stat.plants = n; stat.grass = grassCount; stat.g = g; stat.cells = cells; stat.pending = pending + (farWanted && !atlas ? 1 : 0); stat.draws = draws;
     stat.triangles = { leaves: leafTris, wood: woodTris, shade: shadeTris, total: leafTris + woodTris + shadeTris };
     stat.updateMs = performance.now() - t0;

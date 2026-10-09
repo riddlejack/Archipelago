@@ -14,6 +14,11 @@
 //
 // A draw can only issue one blade count for all its instances, so the counts are rounded up to tiers a factor
 // sqrt(2) apart (each tier one draw); the blades between a plant's n and its tier are collapsed in the vertex shader.
+//
+// A view low in the stand asks for far more than any budget (the bend's first view: 7.6 million blades at g = 1, the
+// 68 shrubs within 14 m alone 1.2 million), so g is about 0.02 there and a kept blade is drawn some 20 times larger.
+// Drawn as a leaf that is a shard; from 2.2 times larger it turns into a spray instead, a card facing the eye, rounded
+// and cut into small leaves (materials.ts BLOB0), so thinning reads as coarser foliage, never as blown-up leaves.
 
 /** device pixels per metre at which a plant keeps every blade it has (a sage leaf is then about three pixels wide) */
 export const FULL = 300;

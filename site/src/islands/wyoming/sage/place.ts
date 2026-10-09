@@ -44,6 +44,8 @@ export interface PlaceOptions {
   seed?: number;
   /** a factor on every layer's keep (1: the flat of "Pointing the way through the sage" where density is 1) */
   stand?: number;
+  /** a factor on every shrub's crown radius (1: as the layers have it); the disc between crowns grows with it */
+  crown?: number;
 }
 
 /** kinds of placed plant */
@@ -95,7 +97,7 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math
 
 export function placeFromField(f: FieldRasters, o: PlaceOptions): Placement {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const seed = o.seed ?? 811, stand = o.stand ?? 1;
+  const seed = o.seed ?? 811, stand = o.stand ?? 1, crown = o.crown ?? 1;
   const [E0, N0, E1, N1] = o.bounds;
   const dens = sampler(f.density), trail = sampler(f.trail), grass = sampler(f.grass, 0.5), rabbit = sampler(f.rabbit), wet = sampler(f.wet);
   // patches: old brush and openings, 4 to 25 m across, two scales and turned so no axis shows
@@ -135,7 +137,7 @@ export function placeFromField(f: FieldRasters, o: PlaceOptions): Placement {
         // the big crowns are the old brush of the dense patches; the small fill where the big are thin
         const share = (L.kind === BIG ? 0.2 + 1.2 * c : L.kind === MIDDLE ? 0.45 + 0.8 * c : 0.95 - 0.2 * c) * (0.3 + 0.95 * c2(e, n));
         keep = L.keep * stand * Math.min(1, share) * Math.min(1, d * 1.15) ** 1.3 * (1 - tr) ** 2;
-        r = (L.r0 + (L.r1 - L.r0) * u ** 1.3) * (0.82 + 0.3 * d);
+        r = (L.r0 + (L.r1 - L.r0) * u ** 1.3) * (0.82 + 0.3 * d) * crown;
         if (L.kind !== BIG) {
           const pr = rabbit(e, n) * (0.55 + 0.9 * wet(e, n)) * (0.3 + 1.2 * rabbitPatch(e, n));
           if (hash2(gx, gy, s + 3) < pr) { kind = RABBIT; r = 0.24 + 0.3 * u; keep = Math.max(keep, 0.8 * Math.min(1, pr)); }

@@ -29,12 +29,12 @@ import { Batch, NAMES, STRIDE } from './batch';
 import { CELL, P_E, P_HUE, P_N, P_PLANT, P_SCALE, P_SLOPE_E, P_SLOPE_N, P_UP, P_VAL, P_YAW, PLACED, type Field } from './field';
 import type { Library } from './library';
 import { FEWEST, FULL, packLod, tierOf } from './lod';
-import { FAR_T, farShare, footHash, dissolve, leafMaterial, packYaw, selSize, woodMaterial, yawOf, type SageUniforms } from './materials';
+import { FAR_T, farShare, footHash, dissolve, grazeCut, leafMaterial, packYaw, selSize, woodMaterial, yawOf, type SageUniforms } from './materials';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
   abs, asin, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, dot, float, floor, fract, max, min, mix, modelViewMatrix,
-  modelWorldMatrixInverse, normalize, positionGeometry, select, sin, sqrt, step, texture, transformDirection, vec2, vec3, vec4,
+  modelWorldMatrixInverse, normalize, positionGeometry, select, sin, smoothstep, sqrt, step, texture, transformDirection, vec2, vec3, vec4,
 } = TSL as any;
 
 /** bearings, and heights of eye (degrees), of the pictures */
@@ -46,8 +46,12 @@ const T = FAR_T;
 const VC = 8;
 /** cells to a side of a block of far cards */
 export const CHUNK = 8;
-/** the pictures take the plant at this many times the level of detail the near level gives it at the picture's size */
-const BAKE_DETAIL = 1;
+/** the pictures take the plant at this many times the level of detail the near level gives it at the picture's size at g = 1 */
+// (the near level at the hand-over runs at a budget factor g of about 0.03 to 0.06 on eye-level views, so its plants
+// are thinned to sprays; pictures taken at g = 1 came out far paler than what they replace, a wall of pale cobbles)
+const BAKE_DETAIL = 0.25;
+/** under FLAT1 device px a metre a card's light comes toward the stand's surface's, all of FLAT_N of the way by FLAT0 */
+const FLAT0 = 5, FLAT1 = 22, FLAT_N = 0.75;
 
 export interface FarAtlas {
   colour: THREE.Texture;
@@ -235,8 +239,9 @@ export function farMaterial(atlas: FarAtlas, U: SageUniforms): THREE.MeshLambert
   const sz = selSize(U, foot);
   const share = farShare(U, sz, iPos.w);
   // under the cut it shrinks away over a quarter of the cut, then is gone; where the far level has no share it is not drawn at all
-  const k = clamp(sz.div(U.farCut).sub(1).div(0.25), 0, 1);
-  const shrink = float(0.25).add(k.mul(k).mul(float(3).sub(k.mul(2))).mul(0.75)).mul(step(U.farCut, sz)).mul(step(0.002, share));
+  const cutHere = grazeCut(U, foot);
+  const k = clamp(sz.div(cutHere).sub(1).div(0.25), 0, 1);
+  const shrink = float(0.25).add(k.mul(k).mul(float(3).sub(k.mul(2))).mul(0.75)).mul(step(cutHere, sz)).mul(step(0.002, share));
   const half = iFar.y.mul(shrink);
   const centre = foot.add(vec3(0, iFar.z.mul(shrink), 0));
   // the card faces the eye: the camera's own right and up, in the sage's frame. It is cut to the plant as the eye
@@ -279,7 +284,10 @@ export function farMaterial(atlas: FarAtlas, U: SageUniforms): THREE.MeshLambert
   const uvA = vec4(uvOf(0, 0), uvOf(1, 0)).toVarying('vFarUvA'), uvB = vec4(uvOf(0, 1), uvOf(1, 1)).toVarying('vFarUvB');
   const vA = vec4(iFar.x, share, footHash(foot), i0).toVarying('vFarA');
   const vB = vec4(j0, fa, fe, iTint.x).toVarying('vFarB');
-  const vC = vec4(iTint.y, cyw, syw, 0).toVarying('vFarC');
+  // a card a few pixels across is not lit as a ball: its bright top and dark foot made the far rows a wall of
+  // cobbles; from FLAT1 down to FLAT0 device px a metre its light comes to that of the stand's own surface
+  const flatV = float(1).sub(smoothstep(FLAT0, FLAT1, sz));
+  const vC = vec4(iTint.y, cyw, syw, flatV).toVarying('vFarC');
   const tileV = vA.x, shareV = vA.y, ownV = vA.z, fI = floor(vA.w.add(0.5)), fJ = floor(vB.x.add(0.5)), fA = vB.y, fE = vB.z;
 
   const col = tileV.sub(floor(tileV.add(0.5).div(VC)).mul(VC)), row = floor(tileV.add(0.5).div(VC));
@@ -309,7 +317,9 @@ export function farMaterial(atlas: FarAtlas, U: SageUniforms): THREE.MeshLambert
   m.colorNode = colour;
   const nPlant = normalize(sumN.add(vec3(0, 1e-4, 0)));
   const nSage = yawed(nPlant, yawV.x, yawV.y);
-  m.normalNode = normalize(transformDirection(nSage, modelViewMatrix));
+  const nView = normalize(transformDirection(nSage, modelViewMatrix));
+  const flatN = normalize(transformDirection(vec3(0, 1, 0), modelViewMatrix).add(vec3(0, 0, 0.45)));
+  m.normalNode = normalize(mix(nView, flatN, vC.w.mul(FLAT_N)));
   m.aoNode = sumAo.div(max(cover, 1e-3)).mul(4);
   m.opacityNode = clamp(cover.sub(0.12).div(0.76), 0, 1).mul(dissolve(shareV, ownV, true));
   m.alphaTest = 0.01;

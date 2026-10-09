@@ -97,6 +97,11 @@ export const TONE = {
   strawGreen: [0.19, 0.175, 0.085],
   // a sage crown from afar, sun and its own shade together (007's crowns in sun, 010's field)
   crown: [0.2, 0.19, 0.125],
+  // the stand seen low (groundMaterial): what fills the gaps between the drawn crowns as the sight line grazes (the
+  // far sides of crowns, their stems, the grass in their shade), and the gold-green grass under the brush; set so
+  // the rows past 30 m come out at his 007's (sRGB median 56, 61, 41 from 30 to 300 m, the seat's eye 2.4 m)
+  standBody: [0.1, 0.105, 0.062],
+  underGrass: [0.13, 0.14, 0.06],
   bar: [0.33, 0.315, 0.285],
   wetBed: [0.1, 0.095, 0.08],
   topsoil: [0.085, 0.066, 0.05],
@@ -111,6 +116,14 @@ export const TONE = {
   ],
 } as const;
 export const c3 = (c: readonly number[]): N => vec3(c[0], c[1], c[2]);
+/**
+ * The stand as placed (sage/place.ts stand, crown; &stand= &crown= to compare): his 007 and 008 at eye level are a
+ * closed stand of shrubs as tall as wide, where NAIP's cover from above (the mask, mean 0.51) placed as round two
+ * had it gave separate domes over open ground.
+ */
+export const SAGE_STAND = 1.5, SAGE_CROWN = 1.2;
+/** the stand's height as the ground's paint takes it to hide what is behind (metres of crown per unit of the sage mask) */
+const SAGE_STAND_H = 0.22;
 const smooth01 = (t: number): number => {
   const c = t <= 0 ? 0 : t >= 1 ? 1 : t;
   return c * c * (3 - 2 * c);
@@ -219,12 +232,13 @@ export async function loadPlace(base: string, lat: Lattice = LAT): Promise<Place
   ]);
   const masks = Object.fromEntries(names.map((k, i) => [k, m[i] as Uint8Array])) as Place['masks'];
   // rabbitbrush's propensity (no sheet has it): rubber rabbitbrush takes the disturbed, gravelly margins of the bars
-  // and the trail's verges, and stands scattered through the rest of the open flat (his 011: gold caps among the sage)
+  // and the trail's verges, and stands scattered through the rest of the open flat (his 011: gold caps among the sage;
+  // his 007 and 008 show almost none on the open flat, so the scatter is a third of round two's)
   const g = new Float32Array(n);
   for (let k = 0; k < n; k++) g[k] = masks.gravel[k] / 255;
   const near = blur(g, lat.width, lat.height, 16);
   const rabbit = new Float32Array(n);
-  for (let k = 0; k < n; k++) rabbit[k] = Math.min(1, 0.16 + 1.3 * near[k] + 0.25 * (masks.tracks[k] / 255)) * (1 - g[k]) ** 2 * (1 - masks.wet[k] / 255);
+  for (let k = 0; k < n; k++) rabbit[k] = Math.min(1, 0.05 + 0.8 * near[k] + 0.12 * (masks.tracks[k] / 255)) * (1 - g[k]) ** 2 * (1 - masks.wet[k] / 255);
   return { bed, surface, channel, masks, rabbit, trees: new Float32Array(trees) };
 }
 
@@ -374,14 +388,28 @@ export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number,
   const crown = smoothstep(float(1).sub(paint).sub(aaC), float(1).sub(paint).add(aaC), cn);
   const crownCol = c3(TONE.crown).mul(tint).mul(float(0.82).add(cn.mul(0.36)));
   far = mix(far.mul(float(1).sub(paint.mul(0.35))), crownCol, crown.mul(0.9));
+  // under the brush the sward is greener and in the crowns' shade (his 007: gold-green grass between the crowns, not
+  // open straw), by the stand's cover
+  const under = clamp(sage.mul(1.25), 0, 1);
+  far = mix(far, c3(TONE.underGrass).mul(tint), under.mul(0.6));
   let albedo: N = far;
   let slope: N = vec2(0, 0);
   if (opts.near) {
     const near = nearEarth(P, noise, U, sage, grass, opts.map ? { map: opts.map } : {});
     // (earth.ts's band is the hill's dust and gold: here only within a few centimetres a pixel, under the masks' own cover)
     const w = near.weight.mul(float(1).sub(smoothstep(0.012, 0.035, fw))).mul(0.85);
-    albedo = mix(far, near.albedo, w);
+    albedo = mix(far, near.albedo.mul(mix(vec3(1), c3(TONE.underGrass).div(c3(EARTH.sward)), under.mul(0.45))), w);
     slope = near.slope.mul(w);
+  }
+  // the stand seen low: a metre of stand hides the ground behind it by its cover times its height over the sight
+  // line's run, so of the open ground in a gap only exp(-cover * height / tan(grazing)) is seen and the rest is the
+  // stand's own shaded body (the crowns drawn as themselves or as cards stand in front of both). Not where the near
+  // earth is drawn: there the gaps between the drawn crowns are seen as they are
+  {
+    const toEye = U.camReal.sub(P);
+    const graze = max(toEye.z, 0.02).div(max(length(toEye.xy), 0.1));
+    const hidden = float(1).sub(exp(sage.mul(SAGE_STAND_H).div(graze).negate()));
+    albedo = mix(albedo, c3(TONE.standBody).mul(float(0.85).add(n1.g.mul(0.3))), hidden.mul(0.92).mul(smoothstep(0.015, 0.05, fw)));
   }
   // ---- bare tracks: hoof-churned dust, darker in the trodden middle
   const churn = texture(noise, p.div(0.6).add(vec2(0.11, 0.83)));
@@ -823,7 +851,7 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
       if (q.get('sage') !== '0') {
         const t0p = performance.now();
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        placement = placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds });
+        placement = placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds, stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN) });
         timings['sage placed ms'] = Math.round(performance.now() - t0p);
         timings['sage plants'] = placement.count;
       }

@@ -41,7 +41,7 @@ import bend from './data/bend.json';
 import { AIR, AIR_FAR, AIR_RAYS, makeAir } from './air';
 import { CLOUDS, makeClouds, type Clouds, type DeckClouds } from './clouds';
 import { CUMULUS, makeCumulus, type Cumulus } from './cumulus';
-import { blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
+import { SAGE_CROWN, SAGE_STAND, blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
 import { groundMap } from './earth';
 import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
@@ -107,13 +107,14 @@ async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; 
   // the cut banks are bare (no plant is placed on them, and the ground's own bare earth shows): with the tracks
   for (let k = 0; k < n; k++) if (bank[k] > m.tracks[k]) m.tracks[k] = bank[k];
   // rabbitbrush on the terraces among the sage, more by the tracks, none on the floodplain or the bar (the creek's
-  // rule sends it to the bars' margins, where the Spread Creek fan has it; no bar here carries it in his frame)
+  // rule sends it to the bars' margins, where the Spread Creek fan has it; no bar here carries it in his frame; his
+  // 001 shows no yellow on the bluff, so a scatter only)
   const sageS = new Float32Array(n);
   for (let k = 0; k < n; k++) sageS[k] = m.sage[k] / 255;
   const sm = blur(sageS, LAT.width, LAT.height, 8);
   for (let k = 0; k < n; k++) {
     const t = Math.min(1, Math.max(0, (sm[k] - 0.3) / 0.3));
-    pl.rabbit[k] = (0.16 + 0.25 * (m.tracks[k] / 255)) * t * t * (3 - 2 * t) * (1 - meadow[k] / 255) * (1 - m.gravel[k] / 255);
+    pl.rabbit[k] = (0.05 + 0.12 * (m.tracks[k] / 255)) * t * t * (3 - 2 * t) * (1 - meadow[k] / 255) * (1 - m.gravel[k] / 255);
   }
   return { ...pl, bank, meadow };
 }
@@ -401,7 +402,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       if (q.get('sage') !== '0') {
         const t0p = performance.now();
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        placement = placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds });
+        placement = placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds, stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN) });
         timings['sage placed ms'] = Math.round(performance.now() - t0p);
         timings['sage plants'] = placement.count;
       }
