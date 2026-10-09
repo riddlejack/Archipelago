@@ -18,9 +18,9 @@
 // Light: the engine's sun with its shadow (the face is in its own shade at his minute), the drawn sky through the
 // face's own sky share (face.ts: what the overhangs above leave of it, as the material's ao), and the sunlit beach's
 // light thrown back (bounce.ts), which is what makes the shaded face gold.
-import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType, type Texture } from 'three/webgpu';
+import { Color, DataTexture, Vector3, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType, type Texture } from 'three/webgpu';
 import { loadTexture } from '../../textures';
-import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { filteredPulse, filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 import { stripBounce } from './bounce';
@@ -65,6 +65,16 @@ const STREAK = { run: 2.6, curtain: 2.2, mottle: 2.2 };
 /** (round four, cliffs) The face's occlusion by its own relief (face.ts `occ`, make_face.py's occlusion) as a power on
  *  the sky's light and the beach's: the face is in shade all afternoon, so a recess reads only by what it is denied. */
 const OCC_POW = { sky: 1.6, beach: 1.3 };
+/** (cliffs2) The sky's light by direction. The engine's drawn sky (light.ts skyTexture) is a zenith-to-horizon ramp
+ *  with a narrow glow round the sun and a uniform ground under the horizon, so its light on a vertical face is the same
+ *  for every bearing (0.3% between faces looking 190 and 220 degrees; cliffs2/py/skyirr.py) and greater on an
+ *  underside than on a ledge's top (its ground is brighter than its zenith). The dome the island shows is Preetham's
+ *  sky (T = 2, the sun at 341.6 and 51.3: sky.ts, pipeline/island_sky.py), brighter toward the horizon and the sun's
+ *  side; its share of the face's light (0.43 of the drawn sky's on a vertical face, the rest its ground, kept) taken
+ *  by direction and divided by the drawn sky's, fitted over the face's normals (bearings 130 to 300, tilts -80 to 80;
+ *  rms 0.006) as a polynomial in the normal's height ny and its cosine to the sun ns:
+ *  D = c0 + c1 ny + c2 ny^2 + c3 ns + c4 ns^2. 1 on a vertical face looking 206 degrees (the calibration's). */
+const SKY_DIR = [1.0805, -0.1661, -0.1375, 0.2441, 0.1319];
 /** (round four, cliffs) How much of the fine beds' tones, partings and dark beds is left when a pixel covers
  *  FAR_FP metres or more (about 250 m off at his screen): at 100 to 300 m they read as paint ruled across the shapes. */
 const FAR_KEEP = 0.4;
@@ -448,7 +458,17 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   m.roughnessNode = float(0.95);
   // the sky the face sees past the overhangs above it
   // (round four) and past the relief beside and above it, whichever leaves it less
-  m.aoNode = clamp(occOn ? min(A.z, pow(OC.x, OCC_POW.sky)) : A.z, 0.3, 1).mul(o.sky);
+  // (cliffs2) times the dome's sky by direction over the drawn sky's (SKY_DIR; lab: ?cliffsky=0 leaves it out)
+  const sunDir = uniform(new Vector3(0, 1, 0));
+  const placeSun = (): void => {
+    (sunDir.value as Vector3).copy(ctx.sunDirection as Vector3).normalize();
+  };
+  placeSun();
+  ctx.onFrame(placeSun);
+  const ns: N = dot(nW, sunDir);
+  const skyDir: N = float(SKY_DIR[0]).add(nW.y.mul(float(SKY_DIR[1]).add(nW.y.mul(SKY_DIR[2])))).add(ns.mul(float(SKY_DIR[3]).add(ns.mul(SKY_DIR[4]))));
+  const skyOn = ctx.query.get('cliffsky') !== '0';
+  m.aoNode = clamp(occOn ? min(A.z, pow(OC.x, OCC_POW.sky)) : A.z, 0.3, 1).mul(o.sky).mul(skyOn ? skyDir : float(1));
   // the sunlit beach and sea in front, thrown back
   const back: N = stripBounce(ctx, {
     normal: nW,
@@ -464,6 +484,18 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   if (ctx.query.get('cliffdebug') === 'marks') {
     m.colorNode = vec3(0);
     m.emissiveNode = vec3(MK.x, MK.y, MK.w).add(vec3(0.05));
+  }
+  // lab: ?cliffdebug=normal shows the geometric world normal, unlit, as 0.06 + 0.25 (n / 2 + 1/2) (cliffs2's tone measure)
+  if (ctx.query.get('cliffdebug') === 'normal') {
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    m.emissiveNode = nW.mul(0.5).add(0.5).mul(0.25).add(0.06);
+  }
+  // lab: ?cliffdebug=brink shows the limestone under the brink white and the cap and bank over it black, unlit
+  if (ctx.query.get('cliffdebug') === 'brink') {
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    m.emissiveNode = vec3(step(wp.y, U4.z).mul(0.6));
   }
   if (ctx.query.get('cliffdebug') === 'stain') {
     m.colorNode = vec3(0);

@@ -73,6 +73,11 @@ EYE = np.array([399.05, 49.87, -161.76])   # his eye on the lookout cut (arrival
 ROW_Y0, ROW_DY, ROW_TOP = -3.0, 0.25, 78.0
 STATION = ["x", "z", "nx", "nz", "y_lo", "y_hi", "y_ground", "y_brink", "y_cap", "shade_m", "wet_m", "photo",
            "talus_top", "fade", "y_grey", "y_pale", "bed_a", "bed_b", "bed_c", "o_foot"]
+# (cliffs2) the relief built forward of the survey's line beyond his frame (modelled): buttresses up to FWD_MAX, each
+# facet turned in plan by up to FWD_STRIKE across it, the two hard beds' lips HARD_LIP further, the pale bed PALE_LIP;
+# a buttress's foot leaves FWD_DRY of beach to the wet line (ground 0.6 m) and rises over the notch to its full stand
+FWD_MAX, FWD_STRIKE, FWD_DRY = 3.0, 1.5, 3.0
+HARD_LIP, HARD_TH, PALE_LIP = 1.2, 1.6, 0.6
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
 FADE_M = 12.0
@@ -438,12 +443,23 @@ def design(cut, w, survey, cam, log):
     facet_t = r4.uniform(-0.45, 0.45, nj)
     kj = np.clip(np.searchsorted(J, s, side="right") - 1, 0, nj - 1)
     u_j = (s - J[kj]) / (J[kj + 1] - J[kj])
-    plan = facet_d[kj] + facet_t[kj] * (2 * u_j - 1)
+    # (cliffs2) the facets stand forward of the survey's line instead of back from it: the bake's wall stands
+    # VISIBLE_MARGIN + 0.1 behind the face, so a facet set back had no room and read as paint. A facet's forward
+    # stand is FWD_MAX less its old set-back (the buttresses are the facets least set back, as before; the deepest
+    # embayments stay on the line), each turned in plan by its strike (up to FWD_STRIKE m across it, 6 to 34
+    # degrees) and bulging a little (his upper face: planar but bulging in plan)
+    facet_t = facet_t * (FWD_STRIKE / 0.45)
+    # (a uniform stand is no relief: the facets are buttresses, in groups along tens of metres, or embayments)
+    g_b = vnoise(mid_j, 31, 71) + r4.uniform(-0.6, 0.6, nj) - 0.6 * (facet_d - 0.9) / 0.9
+    facet_f = np.where(g_b > 0.05, r4.uniform(2.0, FWD_MAX, nj), r4.uniform(0.0, 0.5, nj))
+    facet_b = r4.uniform(0.0, 0.6, nj) * (r4.uniform(size=nj) < 0.6)
+    plan = facet_f[kj] + facet_t[kj] * (2 * u_j - 1) + facet_b[kj] * (1 - (2 * u_j - 1) ** 2)
     # the joint between two facets: the columns within 0.6 m of it take the mean of the two (an edge, not a ramp)
     nb = np.where(u_j < 0.5, np.maximum(kj - 1, 0), np.minimum(kj + 1, nj - 1))
     e_j = np.minimum(s - J[kj], J[kj + 1] - s)
-    plan_nb = facet_d[nb] + facet_t[nb] * np.where(u_j < 0.5, 1.0, -1.0)
+    plan_nb = facet_f[nb] + facet_t[nb] * np.where(u_j < 0.5, 1.0, -1.0)
     plan = plan + (plan_nb - plan) * 0.5 * (1 - smoothstep(0.0, 1.2, e_j))
+    plan = np.clip(plan, 0.0, FWD_MAX + 0.3)
     # clefts at about one joint in three: 0.7 to 1.5 m across each side, 1.2 to 2.8 m deep, from the brink down a
     # share of the face, the brink notched where they cut it
     clefts = [(float(J[k]), r4.uniform(0.7, 1.5), r4.uniform(1.2, 2.8), r4.uniform(0.3, 1.0), r4.uniform(0.6, 2.0))
@@ -456,6 +472,9 @@ def design(cut, w, survey, cam, log):
     na = len(A_c) - 1
     alc_d = r4.uniform(0.5, 2.0, na) * (0.6 + 0.4 * (vnoise(0.5 * (A_c[:-1] + A_c[1:]), 33, 66) > -0.3))
     alc_h = r4.uniform(2.0, 5.0, na)
+    # (cliffs2) deeper and taller now the face stands forward over them (his lower third: rounded lobes and alcoves)
+    alc_d = alc_d * 1.4 + 0.3
+    alc_h = alc_h * 1.25
     ka = np.clip(np.searchsorted(A_c, s, side="right") - 1, 0, na - 1)
     u_a = (s - A_c[ka]) / (A_c[ka + 1] - A_c[ka])
     alc_s = np.sqrt(np.clip(1 - (2 * u_a - 1) ** 2, 0, 1)) ** 0.7
@@ -465,7 +484,8 @@ def design(cut, w, survey, cam, log):
         bs = survey["brink_s"]
         k_brink = smoothstep(bs.min() - 15, bs.min(), s) * (1 - smoothstep(bs.max(), bs.max() + 15, s))
     q_b = q * (1 - k_brink)
-    rag = r4.uniform(-0.5, 0.5, nj)[kj] + 0.45 * vnoise(s, 5.5, 65)
+    # (cliffs2) a step of up to 0.9 m at every joint (the buttresses' tops stand a little higher than the embayments')
+    rag = r4.uniform(-0.5, 0.5, nj)[kj] + 0.4 * (facet_f[kj] / FWD_MAX - 0.5) + 0.45 * vnoise(s, 5.5, 65)
     for (cs_, ch, cd, cdown, cdip) in clefts:
         rag -= cdip * (1 - smoothstep(0.3 * ch, 1.6 * ch, np.abs(s - cs_)))
     y_brink = y_brink + q_b * rag
@@ -497,6 +517,20 @@ def design(cut, w, survey, cam, log):
     for gs, half, depth, reach in g_s:
         gullies.append({"s": float(gs), "half": float(half), "depth": float(depth), "down": float(reach)})
 
+    # (cliffs2) the beach in front of the face's foot: how far to the wet line (ground under 0.6 m), and so how far a
+    # buttress's foot may stand forward of the line
+    wet0 = np.full(n, SEARCH_SEA)
+    for i in range(n):
+        ahead = (T_GRID > o_base[i]) & (Hp[i] < 0.6)
+        if ahead.any():
+            wet0[i] = T_GRID[np.argmax(ahead)] - o_base[i]
+        else:
+            wet0[i] = SEARCH_SEA - o_base[i]
+    fwd_foot = np.clip(ndimage.minimum_filter1d(wet0, 9, mode="nearest") - FWD_DRY, 0.0, FWD_MAX)
+    if (q > 0.5).any():
+        log(f"  wall {w['name']}: beach to the wet line beyond his frame p10/p50 {np.percentile(wet0[q > 0.5], 10):.1f}/"
+            f"{np.percentile(wet0[q > 0.5], 50):.1f} m; a buttress's foot held back at {np.mean(fwd_foot[q > 0.5] < FWD_MAX) * 100:.0f}%"
+            f" of stations, to the line at {np.mean(fwd_foot[q > 0.5] < 0.05) * 100:.0f}%")
     O = np.zeros((n, len(rows)))
     kind = np.zeros((n, len(rows)), np.int8)  # 0 face, 1 cap, 2 bank, 3 talus
     y_lo = np.zeros(n)
@@ -585,14 +619,34 @@ def design(cut, w, survey, cam, log):
                 need = np.where(known, np.interp(v0, ev, eu) - u0, 0.0)
                 o = o - 0.85 * np.where(need > 0, need / np.maximum(du, 1e-3), 0.0)
         # ---- (round four, cliffs) the relief at the scale that reads from 50 to 300 m (none in his frame)
+        f_row = np.zeros(len(R))
         if q[i] > 0.005:
             yb_i, yg_i = y_brink[i], U["y_grey"][i]
-            r = -plan[i] * (0.75 + 0.25 * vnoise2(s[i], R, 19, 62))
+            # (cliffs2) built forward: the facet's stand (a little uneven up the face), at the foot no more than the
+            # beach in front allows (FWD_DRY to the wet line), reached over the notch's height
+            f_full = plan[i] * (0.85 + 0.15 * vnoise2(s[i], R, 19, 62))
+            k_foot = np.minimum(1.0, fwd_foot[i] / np.maximum(f_full, 1e-3))
+            f_row = f_full * (k_foot + (1 - k_foot) * smoothstep(0.5, 4.5, rel))
+            # the pale bed over the grey lower third: a lip standing out over it, coming and going (his gold light
+            # under it is the beach's, on its underside)
+            yp_i = U["y_pale"][i]
+            pale_on = smoothstep(yg_i - 0.05, yg_i + 0.2, R) * (1 - smoothstep(yp_i - 0.45, yp_i - 0.1, R))
+            f_row = f_row + PALE_LIP * smoothstep(-0.3, 0.3, vnoise(s[i], 41, 69) + 0.2) * pale_on * (0.7 + 0.3 * vnoise(s[i], 7, 70))
+            # the two hard beds: lips HARD_TH thick standing HARD_LIP out (their tops a ledge, their undersides over
+            # the soft beds cut back below them, as before)
+            for (lb, lh, ld, lseed) in LEDGES:
+                along = smoothstep(-0.15, 0.35, vnoise(s[i], 55, lseed))
+                if along < 0.01:
+                    continue
+                hard = smoothstep(lb - 0.04, lb + 0.12, yb_reg) * (1 - smoothstep(lb + HARD_TH - 0.25, lb + HARD_TH, yb_reg))
+                f_row = f_row + HARD_LIP * (0.7 + 0.3 * vnoise(s[i], 9, lseed + 2)) * along * hard * (R < yb_i - 0.8)
+            o = o + q[i] * f_row
+            r = np.zeros(len(R))
             for (cs_, ch, cd, cdown, cdip) in clefts:
                 d = abs(s[i] - cs_)
                 if d < 1.8 * ch:
                     y_end = yb_i - (yb_i - ground_front) * cdown
-                    r -= cd * (1 - smoothstep(0.35 * ch, 1.5 * ch, d)) * smoothstep(y_end, y_end + 4, R)
+                    r -= (cd + 0.7 * plan[i]) * (1 - smoothstep(0.35 * ch, 1.5 * ch, d)) * smoothstep(y_end, y_end + 4, R)
             # the wave notch: rounded alcoves between pillars (none where the slump's talus stands)
             h_a = alc_h[ka[i]]
             r -= alc_d[ka[i]] * alc_s[i] * np.sqrt(np.clip(1 - (np.maximum(rel, 0) / h_a) ** 2, 0, 1)) * (1 - slump[i])
@@ -612,7 +666,7 @@ def design(cut, w, survey, cam, log):
             o = o - room * (1 - np.exp(np.minimum(r, 0) / room))
         # ---- never more than a few metres in front of the bake's wall (where the bake's ground is a slope, not a
         # wall, the face follows it): GAP_M, more in his frame where the photographed foot stands further out
-        gap = GAP_M + GAP_PHOTO_M * photo[i]
+        gap = GAP_M + GAP_PHOTO_M * photo[i] + q[i] * f_row
         o = np.minimum(o, o_hf[i] + gap)
         # ---- the cap and the bank
         yb, yc = y_brink[i], y_cap[i]
@@ -633,6 +687,8 @@ def design(cut, w, survey, cam, log):
             tal_h = 9.0 * slump[i]
         elif apron_h > 0.3:
             tal_foot = np.interp(ground_front, R, o) + apron_h * 1.6
+            # (cliffs2) never onto the wet band in front of a buttress
+            tal_foot -= q[i] * max(0.0, tal_foot - (o_base[i] + max(wet0[i] - 1.5, 0.5)))
             tal_h = apron_h
         if tal_foot is not None:
             ang = math.radians(32 + 4 * vnoise(s[i], 7, 10))
