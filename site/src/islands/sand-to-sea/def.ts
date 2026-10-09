@@ -118,6 +118,11 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   const dir = `${ROOT}/${layout}`;
   /** the day sky's dome (?sky=void: the slate void as before) */
   const domed = q.get('sky') !== 'void';
+  // the engine's sea on the Tinfou cut (islands-core-3) behind `?sea=engine`, until it goes down into the dusk with the
+  // descent: at the page's Enter it held its day blue and the slab's square edge against the dusk's dark sea for about
+  // a tenth of the flight (p 0.26 to 0.34), where the stand-in has already gone over to what stands behind it. So the
+  // flat sheet (and layouts a and b) is the default until the core's sea takes the descent's dusk.
+  const engineSea = layout === 't' && q.get('sea') === 'engine';
   // (?env= and ?bounce= scale the two, for looking)
   const ENV = Number(q.get('env') ?? DAY.env);
   const BOUNCE = DAY.bounce.map((v) => v * Number(q.get('bounce') ?? 1)) as [number, number, number];
@@ -241,6 +246,30 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     // Under the dome the slab floats in the air with no plinth: the engine's plinth takes the air's colour below
     // (a pale blue rim round the slab, as High places found); ?plinth=1 puts it back.
     slab: { baseDepth: 85, ...(domed && q.get('plinth') !== '1' ? { plinth: false as const } : {}) },
+    // The sea at the cape (the engine's solver; the manual, WATER, the domain and its open edges), layout t only;
+    // `?sea=engine` only for now (see engineSea). Layout t: world x = slab x - 720, z = 360 - slab z.
+    // Slab x 130 to 1440, the whole depth: the cove at the wadi's mouth, the far edge's small cove and the cape end;
+    // the -x side (slab x 130) stands 1.3 m or more over the sea along its length. (islands-core-3's lines.)
+    water: engineSea ? {
+      level: 0,
+      domain: [-590, -360, 720, 360],
+      grid: [786, 432], // 1.67 m cells; [1048, 576] is 1.25 m at about twice the cost
+      // the sea runs on past the cut on three sides: back (-z, upwind), front (+z) and tip (+x)
+      openEdges: ['-z', '+z', '+x'],
+      // the record has wind only (ERA5, 6 April 2025 19:00 GMT: 18.9 mph from 283, gusts 25.7): a sea grown over a
+      // 100 km fetch by JONSWAP's fetch laws (Hs 1.36 m, Tp 5.9 s; fully grown 1.53 m), from the wind's bearing
+      swell: { height: 1.4, period: 6, from: 283 },
+      // the wind sea carries only the young chop over it (13 km of fetch: Hs 0.56 m, peak 13 m), everywhere; the
+      // solver's sea above is the grown part, with the cape's shelter, reflection and run-up
+      wind: { speed: 18.9 * 0.44704, from: 283, fetch: 13000 }, // meta.json wind.formentor
+      look: {
+        // the Balearic sea over limestone: clearer than Australia's (red goes first, then green, blue last)
+        absorption: [0.45, 0.075, 0.04],
+        deep: 0x1d4f7a,
+        milk: 0xa4cbd0,
+        foaming: { life: [8, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 30 },
+      },
+    } : undefined,
     descent: door.spec,
 
     ground: async (ctx) => {
@@ -368,35 +397,39 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         places.vantage.copy(solved);
       }
 
-      // STAND-IN: the sea as a flat sheet, clear over the shallows and blue with depth, until the engine's water
-      // (matt on purpose: a flat sheet with a mirror's gloss throws one blown glare at the low sun)
-      const sea = new THREE.MeshPhysicalNodeMaterial({ transparent: true, roughness: 0.55, metalness: 0 });
-      const bed = texture(htex, vec2(positionWorld.x, positionWorld.z).sub(vec2(...min)).div(vec2(...size))).r;
-      const depth = bed.negate();
-      const murk = float(1).sub(depth.mul(-0.11).exp()); // Beer-Lambert, by eye
-      // Through the descent it goes over to what stands behind it outside the slab (the sky dome along the same ray,
-      // or with none the void), so the slab's square edge never shows when the dusk's sea comes in round it
-      // (descent-seam.ts, `standInSea`).
-      const toBackdrop = uniform(0);
-      sea.colorNode = mix(mix(vec3(0.07, 0.42, 0.44), vec3(0.008, 0.07, 0.19), smoothstep(0.0, 1.0, murk)), vec3(0, 0, 0), toBackdrop);
-      // (behind it: the dome along the same ray; with no dome, the engine's void at the same pixel of the window, which
-      // is made after `build`, so it is taken on the first frame)
-      if (ctx.def.sky) sea.emissiveNode = ctx.sky.at(positionWorld.sub(cameraPosition).normalize()).mul(toBackdrop);
-      else {
-        const off = ctx.onFrame(() => {
-          off();
-          if (!ctx.scene.backgroundNode) return;
-          sea.emissiveNode = (ctx.scene.backgroundNode as any).mul(toBackdrop);
-          sea.needsUpdate = true;
-        });
+      let toBackdrop: { value: number } | null = null;
+      if (!engineSea) {
+        // STAND-IN: the sea as a flat sheet, clear over the shallows and blue with depth, until the engine's water
+        // (matt on purpose: a flat sheet with a mirror's gloss throws one blown glare at the low sun)
+        const sea = new THREE.MeshPhysicalNodeMaterial({ transparent: true, roughness: 0.55, metalness: 0 });
+        const bed = texture(htex, vec2(positionWorld.x, positionWorld.z).sub(vec2(...min)).div(vec2(...size))).r;
+        const depth = bed.negate();
+        const murk = float(1).sub(depth.mul(-0.11).exp()); // Beer-Lambert, by eye
+        // Through the descent it goes over to what stands behind it outside the slab (the sky dome along the same ray,
+        // or with none the void), so the slab's square edge never shows when the dusk's sea comes in round it
+        // (descent-seam.ts, `standInSea`).
+        const toBackdropU = uniform(0);
+        toBackdrop = toBackdropU;
+        sea.colorNode = mix(mix(vec3(0.07, 0.42, 0.44), vec3(0.008, 0.07, 0.19), smoothstep(0.0, 1.0, murk)), vec3(0, 0, 0), toBackdropU);
+        // (behind it: the dome along the same ray; with no dome, the engine's void at the same pixel of the window, which
+        // is made after `build`, so it is taken on the first frame)
+        if (ctx.def.sky) sea.emissiveNode = ctx.sky.at(positionWorld.sub(cameraPosition).normalize()).mul(toBackdropU);
+        else {
+          const off = ctx.onFrame(() => {
+            off();
+            if (!ctx.scene.backgroundNode) return;
+            sea.emissiveNode = (ctx.scene.backgroundNode as any).mul(toBackdropU);
+            sea.needsUpdate = true;
+          });
+        }
+        sea.specularIntensityNode = float(0.25).mul(toBackdropU.oneMinus());
+        sea.opacityNode = mix(smoothstep(0.0, 0.35, depth).mul(mix(float(0.55), float(0.97), murk)), float(1), toBackdropU);
+        const sheet = new THREE.Mesh(new THREE.PlaneGeometry(hf.width, hf.depth).rotateX(-Math.PI / 2), sea);
+        sheet.name = 'sea (stand-in)';
+        sheet.renderOrder = ctx.order.water;
+        sheet.receiveShadow = true;
+        ctx.world.add(sheet);
       }
-      sea.specularIntensityNode = float(0.25).mul(toBackdrop.oneMinus());
-      sea.opacityNode = mix(smoothstep(0.0, 0.35, depth).mul(mix(float(0.55), float(0.97), murk)), float(1), toBackdrop);
-      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(hf.width, hf.depth).rotateX(-Math.PI / 2), sea);
-      sheet.name = 'sea (stand-in)';
-      sheet.renderOrder = ctx.order.water;
-      sheet.receiveShadow = true;
-      ctx.world.add(sheet);
 
       // Under the dome: its light on everything at DAY.env of the dome as shown (the descent takes it down with the sun),
       // and the haze through a share the descent can take away as its dusk comes in, so the far cape does not keep the
@@ -443,7 +476,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the door: the camera down to the hill as night falls, the dark (arrival.ts); the old lab switch plays the same
       const seam = {
         ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
-        sand: sandUniforms, plumes: plumes.plumeUniforms, standInSea: { toBackdrop },
+        sand: sandUniforms, plumes: plumes.plumeUniforms, ...(toBackdrop ? { standInSea: { toBackdrop } } : {}),
         dome: domed ? { env: ENV, haze: hazeDay } : null,
         roads: (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
           const [wx, wz] = toWorld(xs, zs);
