@@ -186,7 +186,7 @@ function surface(ctx: IslandContext): GroundSpec {
     tile: b ? 6 : 1.7,
     coarse: b ? 5 : 4.6,
     close: b ? 2 : 0.7,
-    tint: b ? 0x4f5232 : 0x6c5a4a,
+    tint: b ? 0x4f5232 : 0x5f5848,
     drift: b ? 0x5c5440 : 0x58533e,
     hue: b ? 0.25 : 0.4,
     tone: 0.2,
@@ -197,7 +197,7 @@ function surface(ctx: IslandContext): GroundSpec {
     height: [9, 13],
     edge: { wavelength: 2.5, metres: 1.5, degrees: 6 },
     mask: onMainland,
-    rind: { depth: 0.9, tint: 0x45382e },
+    rind: { depth: 0.9, tint: 0x3f3a30 },
   };
 
   return {
@@ -252,9 +252,9 @@ const ease = (a: number, b: number, v: number): number => {
 /** The nearest the camera comes where the orbit's centre is (x, z). */
 function nearest(x: number, z: number): number {
   const h = shore ? shore.heightAt(x, z) : 0;
-  // the sand: 2 m; the heath: 4 m (its leaves are flat cards at 2 m until its own pass); the sea: 6 m over the
+  // the sand: 2 m; the heath: 3 m (its second pass: sharp leaves at 1:1, still one sprig drawing at 2 m); the sea: 6 m over the
   // shallows, 8 m past 3 m of depth (closer, its surface is a soft blur at 1:1)
-  let d = h < -0.6 ? 6 + 2 * ease(-2.5, -4, h) : 2 + 2 * ease(20, 30, h);
+  let d = h < -0.6 ? 6 + 2 * ease(-2.5, -4, h) : 2 + ease(20, 30, h);
   // the rock: its own limit on it and near it, easing out
   for (const s of stacksHere) d = Math.max(d, STACK_NEAR * (1 - ease(0, EASE, Math.hypot(x - s.x, z - s.z) - s.reach_m)));
   // the cliff's face: from the beach at its foot its limit eases out over EASE metres; on the clifftop's heath over
