@@ -9,9 +9,12 @@
 //
 // Switches: ?ppm=80 ?pitch=60 ?proj=ortho|persp ?D=400 (camera's distance, m) ?dn=0 (line shifted north, m)
 // ?top=-62 (page top: metres east of his pose, at the river's level) ?screens=6 ?route=draw|bitmap ?ahead=2 ?behind=1
+// ?wind=0 (the pieces a still picture, as the first spike) ?gain=2 ?shimmer=0.06 ?hover=0.035 (m of lean at 1 m)
+// ?windT= (the wind held at a time, s) ?windShow=1|2|3 (the height layer, the bare ground, the gust field)
 // ?marks=1 (registration marks stamped into the pieces beside page-laid ones) ?sageTris= ?frames=1 ?show=1 (engine
 // canvas shown, for looking at what it draws)
-import { Matrix4, PerspectiveCamera } from 'three/webgpu';
+import { DepthTexture, FloatType, Matrix4, PerspectiveCamera, RenderTarget } from 'three/webgpu';
+import { createWind, type Wind } from './_wyoming-room-wind';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
 import { BEND_POSE } from '../../islands/wyoming/bend';
@@ -150,6 +153,48 @@ export async function startRide(): Promise<void> {
 
   const device = (ctx.renderer as any).backend?.device as { queue: { onSubmittedWorkDone: () => Promise<void> } } | undefined;
   const gpuDone = (): Promise<void> => (device ? device.queue.onSubmittedWorkDone() : new Promise((r) => requestAnimationFrame(() => r())));
+  // ---- the wind (_wyoming-room-wind.ts): the pieces are WebGPU canvases on the engine's device, repainted from layers
+  const backend = (ctx.renderer as any).backend;
+  const windInfo = wy.info?.().wind ?? { speed: 2.93, fromDeg: 316 };
+  let wind: Wind | null = null;
+  if (q.get('wind') !== '0' && device && ortho && route === 'draw' && (navigator as any).gpu) {
+    wind = createWind({
+      device, width: engineCanvas.width, height: engineCanvas.height, pxm: (ppm * engineCanvas.height) / H, dpr: engineCanvas.height / H,
+      sinP, cosP, v0, wind: windInfo, gain: num('gain', 2), shimmer: num('shimmer', 0.06), marks, margin: num('margin', 400), smooth: num('smooth', 6),
+      hover: { lean: num('hover', 0.035), radius: num('hoverR', 2.2), front: num('hoverV', 7) },
+    });
+    if (q.has('windT')) wind.freeze(num('windT', 0));
+    if (q.has('windShow')) wind.show(num('windShow', 0));
+  }
+  // the plants' leaves and wood (their ground shade stays): hidden for the bare picture and the bare depth
+  const plantMeshes: any[] = [];
+  sage?.object?.traverse?.((m: any) => { if (typeof m.name === 'string' && /^sage (leaves|wood|far cards)/.test(m.name)) plantMeshes.push(m); });
+  const hidePlants = (): (() => void) => {
+    plantMeshes.length = 0;
+    sage?.object?.traverse?.((m: any) => { if (typeof m.name === 'string' && /^sage (leaves|wood|far cards)/.test(m.name)) plantMeshes.push(m); });
+    const was = plantMeshes.map((m) => m.visible);
+    for (const m of plantMeshes) m.visible = false;
+    return () => plantMeshes.forEach((m, i) => { m.visible = was[i]; });
+  };
+  let depthRT: RenderTarget | null = null;
+  const depthMode: 0 | 1 | 2 = (ctx.renderer as any).logarithmicDepthBuffer === true ? 2 : (ctx.renderer as any).reversedDepthBuffer === true ? 1 : 0;
+  /** The scene's depth as the lens sees it now, into a multisampled target of the pieces' size; the GPU's texture. */
+  const drawDepth = (): any => {
+    if (!depthRT) {
+      depthRT = new RenderTarget(engineCanvas.width, engineCanvas.height, { samples: 4, depthBuffer: true });
+      const dt = new DepthTexture(engineCanvas.width, engineCanvas.height);
+      dt.type = FloatType;
+      depthRT.depthTexture = dt;
+    }
+    const r = ctx.renderer as any;
+    const was = r.getRenderTarget();
+    r.setRenderTarget(depthRT);
+    r.render(ctx.scene, cam);
+    r.setRenderTarget(was);
+    const d = backend.get(depthRT.depthTexture);
+    return d.msaaTexture ?? d.texture;
+  };
+
   interface Piece { k: number; el: HTMLCanvasElement; state: 'empty' | 'drawing' | 'done'; log: Record<string, number> }
   const pieces: Piece[] = [];
   for (let k = 0; k < N; k++) {
@@ -193,10 +238,31 @@ export async function startRide(): Promise<void> {
       log.renderMs = renderMs; // script inside the engine's tick from the frame hooks to its end (the draw calls submitted)
       log.frameMs = performance.now() - a; // from the request to the end of the engine's tick (waits for the next animation frame)
     }
-    await copyInto(p.el, log);
-    await gpuDone();
-    log.gpuMs = performance.now() - t0; // the piece whole: from the camera placed to the GPU having finished the frame and the copy
-    if (marks && route !== 'bitmap') {
+    if (wind) {
+      const a = performance.now();
+      wind.setColour(p.k, p.el, engineCanvas); // shown at once, still; the wind eases in when the other layers are made
+      log.copyMs = performance.now() - a;
+      await gpuDone();
+      log.gpuMs = performance.now() - t0;
+      const b = performance.now();
+      const show = hidePlants();
+      await drawOnce();
+      wind.setBare(p.k, engineCanvas);
+      log.bareMs = performance.now() - b;
+      const c = performance.now();
+      wind.setBareDepth(drawDepth(), cam.near, cam.far, depthMode);
+      show();
+      wind.setHeight(p.k, drawDepth(), cam.near, cam.far, depthMode);
+      log.depthScriptMs = performance.now() - c;
+      await gpuDone();
+      log.depthMs = performance.now() - c;
+      log.layersMs = performance.now() - b; // the bare picture, two depth draws and the height pass, to the GPU's end
+    } else {
+      await copyInto(p.el, log);
+      await gpuDone();
+      log.gpuMs = performance.now() - t0; // the piece whole: from the camera placed to the GPU having finished the frame and the copy
+    }
+    if (marks && route !== 'bitmap' && !wind) {
       const c = contexts.get(p.el);
       c.fillStyle = '#ff00ff';
       for (let y = 100; y < total; y += 200) if (y >= p.k * H && y + 8 <= (p.k + 1) * H) c.fillRect(300 * dpr, (y - p.k * H) * dpr, 8 * dpr, 8 * dpr);
@@ -210,7 +276,7 @@ export async function startRide(): Promise<void> {
     if (!firstGround) firstGround = performance.now();
     busy = false;
   };
-  const drop = (p: Piece): void => { p.el.width = 0; p.el.height = 0; contexts.delete(p.el); p.state = 'empty'; };
+  const drop = (p: Piece): void => { wind?.drop(p.k); p.el.width = 0; p.el.height = 0; contexts.delete(p.el); p.state = 'empty'; };
 
   // ---- the scheduler: nearest wanted piece first, one at a time; pieces far behind are dropped
   let stopped = false;
@@ -246,7 +312,7 @@ export async function startRide(): Promise<void> {
     return c.getImageData(0, 0, t.width, h).data;
   };
   (window as any).__ride = {
-    handle, pieces, drawn, profile, cam,
+    handle, pieces, drawn, profile, cam, wind, windInfo, depthMode,
     info: () => ({ W, H, dpr, ppm, pitch: P / RAD, ortho, D, fov, route, xc, x0, z0, yRiver, yBluff, v0, mountMs, firstGroundMs: firstGround, N, canvas: [engineCanvas.width, engineCanvas.height], states: pieces.map((p) => p.state), heldMP: pieces.reduce((s, p) => s + (p.el.width * p.el.height) / 1e6, 0), island: handle.info() }),
     stop: () => { stopped = true; },
     settled: async () => { for (let i = 0; i < 600; i++) { if (!busy && !want()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; },
