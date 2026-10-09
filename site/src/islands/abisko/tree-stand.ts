@@ -2,10 +2,10 @@
 // it, and scrub and dark pines only at its far edge. So nothing taller than a twig stands within sixteen metres
 // of the pine; the birch gathers at the far edge of the field (the slab's back and right edges, or in the fells
 // cut the edge of the true-scale ground) in a few clumps joined by a thin broken line; the pines stand together
-// at the back right, where the photograph has them; a very few saplings stand between. Seeded: the same field
-// every time. Pure: no three, no DOM.
+// at the back right, each traced off the photograph (STAND), from seventeen metres back to the rim; a very few
+// saplings stand between. Seeded: the same field every time. Pure: no three, no DOM.
 import { mulberry } from './tree-grow';
-import { ray } from './tree-trace';
+import { project, ray } from './tree-trace';
 
 /** What the layout reads of the ground (terrain.ts gives all of it). */
 export interface Land {
@@ -27,10 +27,31 @@ export interface Stand {
   fallen: { x: number; z: number } | null;
 }
 
-/** Nothing taller than a twig stands nearer the pine than this, metres. */
+/** Nothing taller than a twig stands nearer the pine than this, metres (but the stand: STAND_NEAR). */
 const CLEAR = 16;
-/** The pines: bearing from the lone pine (degrees; 0 straight back, 90 to the right), metres in from the field's edge, height. */
-const PINES: [number, number, number][] = [[30, 3.4, 5.2], [41, 4.8, 6.9], [50, 2.8, 5.9], [63, 4.4, 6.4], [78, 3.0, 4.8]];
+/**
+ * The stand of Scots pines at the back right, traced off the cover's pixels (3200 px rendition): a trunk's foot
+ * [px, py] where it meets the snow, and the py of its crown's top. His ground runs flat back to the stand; ours
+ * rises to the slab's back rim, so his feet (about y 1600) would meet our snow only 11 m behind the lone pine. Each
+ * tree is held at least STAND_NEAR from the lone pine instead and pushed back by how high his frame has its foot
+ * (STAND_DEPTH metres from his lowest feet to the back rim): the front row's feet show a few pixels high, the
+ * back row's go behind the rise, and every top is where his is. The last seven are not in his frame: three carry
+ * the stand on past its right edge, four fill its back.
+ */
+const STAND: [number, number, number][] = [
+  // the front, right of the lone pine's crown
+  [2530, 1600, 1400], [2570, 1600, 1385], [2594, 1600, 1388], [2610, 1575, 1420], [2662, 1610, 1392], [2691, 1605, 1402],
+  [2733, 1605, 1332], [2750, 1585, 1360], [2827, 1610, 1350], [2836, 1585, 1368], [2870, 1605, 1346], [2930, 1595, 1385],
+  [2955, 1565, 1400], [3053, 1605, 1299], [3100, 1575, 1372], [3146, 1575, 1380], [3197, 1595, 1373],
+  // behind the lone pine (his crown and dead limb cover most of them), smaller toward the left
+  [2164, 1605, 1445], [2225, 1605, 1430], [2262, 1602, 1400], [2320, 1605, 1425], [2370, 1600, 1395], [2410, 1604, 1415],
+  [2459, 1600, 1420], [2509, 1600, 1402], [2005, 1608, 1440], [2060, 1606, 1460], [2113, 1608, 1450],
+  // past his right edge, and the back
+  [3300, 1600, 1360], [3420, 1590, 1380], [3550, 1600, 1350],
+  [2650, 1565, 1405], [2800, 1565, 1385], [2990, 1565, 1335], [3250, 1565, 1390],
+];
+const STAND_NEAR = 17;
+const STAND_DEPTH = 9;
 /** The birch clumps: bearing, half-spread in degrees, how deep in from the edge, how many, the tallest. */
 const CLUMPS: [number, number, number, number, number][] = [
   [-45, 9, 5.5, 9, 3.4],
@@ -101,13 +122,38 @@ export function layOut(land: Land, thin = 1): Stand {
     return [vx + dx * s, vz + dz * s];
   };
 
-  // ---- the pines ----
+  // ---- the pines: where his frame has them (STAND) ----
   const pines: Plant[] = [];
-  PINES.forEach(([bearing, deep, H], i) => {
-    const at = onEdge(bearing, deep);
-    if (!at || !stands(at[0], at[1], 0.6) || fromPine(at[0], at[1]) < CLEAR - 0.1) return;
-    if (pines.some((p) => Math.hypot(p.x - at[0], p.z - at[1]) < 2.8)) return;
-    pines.push({ x: at[0], z: at[1], H, seed: 1101 + i * 37, turn: 0 });
+  STAND.forEach(([fx, fy, ty], i) => {
+    const { from, dir } = ray(fx, fy);
+    const hl = Math.hypot(dir[0], dir[2]);
+    const hx = dir[0] / hl, hz = dir[2] / hl;
+    const want0 = STAND_NEAR + Math.min(1, Math.max(0, (1608 - fy) / 40)) * STAND_DEPTH + (r() - 0.35) * 1.8;
+    // out along his line of sight (level) until it is that far from the lone pine, or the field runs out; a step
+    // further back where another trunk already stands
+    let x = 0, z = 0, ok = false;
+    for (let push = 0; push < 4 && !ok; push++) {
+      const want = want0 + push * 1.4;
+      let t = 4;
+      x = vx + from[0] + hx * t; z = vz + from[2] + hz * t;
+      while (t < 60) {
+        const nx = vx + from[0] + hx * (t + 0.1), nz = vz + from[2] + hz * (t + 0.1);
+        if (!field(nx, nz) || inFrom(nx, nz) < 0.9) break;
+        t += 0.1; x = nx; z = nz;
+        if (fromPine(x, z) >= want) break;
+      }
+      ok = stands(x, z, 0.6) && !pines.some((p) => Math.hypot(p.x - x, p.z - z) < 0.9);
+    }
+    if (!ok) return;
+    // as tall as puts its top where his is (growScots: the leader's shoots stand at about 0.95 H + 0.09)
+    const gy = land.heightAt(x, z) - vy;
+    let lo = 1.2, hi = 12;
+    for (let k = 0; k < 30; k++) {
+      const mid = (lo + hi) / 2;
+      if (project([x - vx, gy + mid, z - vz])[1] > ty) lo = mid; else hi = mid;
+    }
+    const H = Math.max(2, ((lo + hi) / 2 - 0.09) / 0.95);
+    pines.push({ x, z, H, seed: 1101 + i * 37, turn: 0 });
   });
 
   // ---- the birch ----

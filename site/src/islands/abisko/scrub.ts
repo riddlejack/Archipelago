@@ -1,7 +1,7 @@
 // What stands round the lone pine in the cover photograph, at true scale, and where the photograph has it: an
 // open snow field with a few dead twigs in it; bare mountain birch at the field's far edge, in a few clumps and
-// a thin broken line; a handful of dark Scots pines standing together at the back right; and the fallen branch
-// of the photograph's lower right corner. Where each thing stands is tree-stand.ts; every plant is grown by
+// a thin broken line; the stand of small dark Scots pines along the back right, each where the photograph has
+// it; and the fallen branch of the photograph's lower right corner. Where each thing stands is tree-stand.ts; every plant is grown by
 // itself (no two alike) and all of it is baked into a few meshes. Seeded: the same slab every time.
 import * as THREE from 'three/webgpu';
 import type { Env } from './env';
@@ -67,10 +67,12 @@ export function createScrub(terrain: Terrain, env: Env): Scrub {
       const tubes = pineTubes.filter((t) => (kinds as readonly number[]).includes(t.kind));
       if (!tubes.length) continue;
       const mesh = new THREE.Mesh(tubeGeometry(tubes), mat);
+      mesh.name = 'abisko stand wood';
       mesh.castShadow = mesh.receiveShadow = true;
       object.add(mesh);
     }
     const tufts = tuftMesh(shootGeometry(), looks.needle, pineTufts);
+    tufts.name = 'abisko stand needles';
     tufts.castShadow = true;
     object.add(tufts);
   }
