@@ -14,7 +14,7 @@
 // and `groundBounce` below, the sea and surf in front of a face lighting it back.
 import { Color, MeshStandardNodeMaterial, NoColorSpace, SRGBColorSpace, type Texture, type Vector3 } from 'three/webgpu';
 import { loadTexture } from '../../textures';
-import { Fn, attribute, cameraViewMatrix, clamp, dot, float, fwidth, hash, max, min, mix, normalWorldGeometry, normalize, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fwidth, hash, max, min, mix, normalWorldGeometry, normalize, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 
@@ -23,7 +23,7 @@ type N = any;
 
 const BASE = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_textures`;
 
-export interface RockTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture }
+export interface RockTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; relief: Texture }
 
 const loaded = new WeakMap<IslandContext, Promise<RockTextures>>();
 
@@ -45,9 +45,15 @@ async function loadSets(ctx: IslandContext): Promise<RockTextures> {
       colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace,
       anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
     });
-  const [bedDiff, bedNor, pitDiff, pitNor] = await Promise.all([load('cliff_side', 'diff'), load('cliff_side', 'nor'), load('worn_rock_natural_01', 'diff'), load('worn_rock_natural_01', 'nor')]);
-  ctx.onDispose(() => [bedDiff, bedNor, pitDiff, pitNor].forEach((t) => t.dispose()));
-  return { bedDiff, bedNor, pitDiff, pitNor };
+  // the close relief (pipeline/australia_rock/rock_relief.py: a scanned height of pitted, honeycombed limestone)
+  const relief = loadTexture(`${BASE.replace(/_textures$/, 'australia/stacks')}/relief.webp`, {
+    name: 'australia rock relief',
+    colorSpace: NoColorSpace,
+    anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
+  });
+  const [bedDiff, bedNor, pitDiff, pitNor, rel] = await Promise.all([load('cliff_side', 'diff'), load('cliff_side', 'nor'), load('worn_rock_natural_01', 'diff'), load('worn_rock_natural_01', 'nor'), relief]);
+  ctx.onDispose(() => [bedDiff, bedNor, pitDiff, pitNor, rel].forEach((t) => t.dispose()));
+  return { bedDiff, bedNor, pitDiff, pitNor, relief: rel };
 }
 
 export interface BounceOptions {
@@ -138,6 +144,28 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
     return mix(vec3(g), sharp.div(max(blur, vec3(0.012))), 0.25).clamp(0.3, 2.4).pow(contrast);
   };
 
+  // ---- the close relief: the scanned height (relief.webp, 1.36 m of pitted limestone), triplanar on the walls at two
+  // scales that never line up (1.36 m stretched to 3.0 x 2.0 m, pits 4 to 30 cm running out along the beds as his
+  // burrows do, and 7.1 x 5.3 m), and on the tops. The height `rh` and its own mean around it (`rlow`, the same
+  // fetches five mip levels blurrier): their difference is the cavity, the pits dark and the lips a little light, and it goes to 0
+  // as the pixel's footprint grows (both fall to the tile's mean), so far off the rock keeps its mean colour and
+  // nothing crawls. The height also bends the normal (derivatives across the pixel, bump mapping without tangents).
+  const relief = (() => {
+    const { bx, by, bz } = weights();
+    const [mx, mz, my] = planes();
+    const at = (m: N, sx: number, sy: number, off: [number, number], bias: number): N => {
+      const t = texture(tex.relief, vec2(m.x.div(sx), m.y.div(sy)).add(vec2(...off)));
+      return (bias ? t.bias(float(bias)) : t).r;
+    };
+    const wall = (m: N, bias: number): N => at(m, 3.0, 2.0, [0.11, 0.53], bias).mul(0.6).add(at(m, 7.1, 5.3, [0.71, 0.29], bias).mul(0.4));
+    const top = (m: N, bias: number): N => at(m, 2.5, 2.5, [0.37, 0.83], bias);
+    const rh = wall(mx, 0).mul(bx).add(wall(mz, 0).mul(bz)).add(top(my, 0).mul(by));
+    const rlow = wall(mx, 5).mul(bx).add(wall(mz, 5).mul(bz)).add(top(my, 5).mul(by));
+    return { rh, rlow };
+  })();
+  // how deep the relief is: the burrowed band (mark.x) most, the plain beds less, the clay cap least
+  const reliefK = mark.x.mul(0.75).add(0.35).mul(float(1).sub(mark.y.mul(0.45)));
+
   const colour = Fn(() => {
     const { bx, by, bz } = weights();
     const [mx, mz, my] = planes();
@@ -170,7 +198,9 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
       wet = max(wet, live);
     }
     const dark = mix(float(1), float(0.5), clamp(wet, 0, 1));
-    return tint.mul(d).mul(parted).mul(dark);
+    // the cavity: pits dark, the lips between them a little lighter (scale 2.6 at full depth)
+    const cavity = clamp(float(1).add(relief.rh.sub(relief.rlow).mul(reliefK).mul(2.6)), 0.28, 1.25);
+    return tint.mul(d).mul(parted).mul(dark).mul(cavity);
   });
 
   const normal = Fn(() => {
@@ -195,7 +225,19 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
     const fw = fwidth(bc);
     const tilt = f.sign().mul(near).mul(float(1).sub(smoothstep(0.08, 0.25, fw))).mul(-0.6).mul(float(1).sub(by));
     push.addAssign(vec3(0, 1, 0).mul(tilt));
-    return (cameraViewMatrix as N).transformDirection(normalize(n.add(push)));
+    const nb = normalize(n.add(push));
+    // the relief's height in metres (8 cm at full depth) bends the normal: Mikkelsen's surface gradient from the
+    // screen derivatives of the height and of the position
+    const hm = relief.rh.mul(reliefK).mul(0.08);
+    const p = positionWorld;
+    const dpx = dFdx(p);
+    const dpy = dFdy(p);
+    const r1 = cross(dpy, nb);
+    const r2 = cross(nb, dpx);
+    const det = dot(dpx, r1);
+    const grad = r1.mul(dFdx(hm)).add(r2.mul(dFdy(hm))).mul(det.sign());
+    const bent = normalize(nb.mul(det.abs().max(1e-12)).sub(grad));
+    return (cameraViewMatrix as N).transformDirection(bent);
   });
 
   const m = new MeshStandardNodeMaterial({ metalness: 0 });
