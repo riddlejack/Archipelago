@@ -238,7 +238,7 @@ const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distan
 // stacks' and the cliff's faces only as close as their skin holds today (STACK_NEAR, CLIFF_NEAR), easing out to the ground's
 // own limit over EASE metres from the rock (the stacks' and the cliff's next passes widen these). Looking down at the
 // sand EASE metres from a face at 2 m, the face is above the window's top edge until the hand turns toward it.
-const STACK_NEAR = 30;
+const STACK_NEAR = 12;
 const CLIFF_NEAR = 25;
 const EASE = 12;
 /** The ground under the orbit's centre (the context, from build on). */
