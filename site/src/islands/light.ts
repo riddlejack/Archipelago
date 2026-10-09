@@ -251,8 +251,8 @@ const NEAR_SIZE = 2048;
 const NEAR_TEXEL_MIN = 0.01;
 /** How far each near map reaches along the view's rays, as a multiple of the nearest ground they meet: the first
  *  is finest; the others take over where a texel of the one before would cover more than a few pixels. */
-// Three maps ([2.5, 6, 15]) are what the grazing view needs, but with more than one, drawing a later map's layer
-// leaves the first map's layer empty (round four, r4-E3: out-shadow/HANDOFF.md); one map until that is found.
+// Three maps: what the grazing view needs (r4-E3 saw a later map's layer leave the first empty: that was the destroyed
+// depth texture, fixed in NearArray.get by r4-E3c).
 const NEAR_REACH = [2.5, 6, 15];
 /** How much larger than what it must cover a map is drawn (so a moving camera does not draw it on every frame). */
 const NEAR_PAD = 1.25;
@@ -285,7 +285,8 @@ class NearArray {
     // Made on the GPU now, while the shaders that read it are still being built. Left to its first draw (which can
     // come long after, when the eye first comes down), three makes the depth texture again at that draw and
     // destroys the first, which every lit shader built before then still binds: "Destroyed texture used in a
-    // submit" on every frame after (round four, r4-E3c), and the first draw read back as empty (E3b's `again`).
+    // submit" on every frame after (round four, r4-E3c), and the first draw read back as empty (so E3b drew every
+    // new box twice; with the target made here one draw is whole, and Abisko's shadows.dynamic draws each map once).
     (builder.renderer as unknown as { initRenderTarget: (t: RenderTarget) => void }).initRenderTarget(shadowMap);
     this.made = { shadowMap, depthTexture };
     return this.made;
@@ -511,8 +512,6 @@ export function makeLight(
       on: uniform(0),
       dir: new Vector3(),
       turn: 0,
-      /** Drawn last frame for a new box: drawn once more on this one (see placeNear). */
-      again: false,
       state: { valid: false, level: 0, side: 0, l: 0, r: 0, b: 0, t: 0, on: 0, draws: 0 },
     };
   });
@@ -741,14 +740,9 @@ export function makeLight(
     // the matrix the receivers read, now: the map is drawn later in this frame, in the scene's pass
     c.shadow.updateMatrices(c.light);
     c.shadow.needsUpdate = true;
-    c.again = true;
   };
   const placeNear = (camera: Camera, heightAt: (x: number, z: number) => number, size: number): void => {
     if (!nearWanted || !nearUsable || size === 0) return cascades.forEach(stepOut);
-    for (const c of cascades) {
-      if (c.again && query?.get('again') !== 'off') c.shadow.needsUpdate = true;
-      c.again = false;
-    }
     camera.updateMatrixWorld();
     eye.setFromMatrixPosition(camera.matrixWorld);
     // the view's rays to the ground: the nearest hit sets how far each map reaches
