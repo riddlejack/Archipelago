@@ -23,7 +23,7 @@
 // texel; never while the camera holds still. Its casters are what its narrow frustum keeps (three culls by it).
 // Fragments read it inside the box, the slab's map outside, and the two mixed across NEAR_FADE of the box at its
 // edge, so the join is a band where the edge sharpens, not a line; only the map in force is read away from the
-// band. It stands aside where it would be no finer than half the slab's texel (a far orbit: it is not drawn at
+// band. It stands aside where it would be no finer than three quarters of the slab's texel (a far orbit: it is not drawn at
 // all there), easing out on the way, at the governor's tiers 3 and 4 (a 1024 slab map), and with ?near=off
 // (the slab's map alone, as before). Same filter and the same receiver-plane bias, at its own texel.
 import {
@@ -254,6 +254,10 @@ const NEAR_TEXEL_MIN = 0.01;
 // Three maps: what the grazing view needs (r4-E3 saw a later map's layer leave the first empty: that was the destroyed
 // depth texture, fixed in NearArray.get by r4-E3c).
 const NEAR_REACH = [2.5, 6, 15];
+/** A near map counts fully while its texel is under the first share of the slab's, and not at all from the second. Up
+ *  to half, it holds a 200 m view straight down over Australia's sand (a 0.11 m texel against the slab's 0.22): the
+ *  slab map's stair there was 1.12 px RMS, 0.88 with it (r4-E3d; 0.3 and 0.5 before, which left 200 m to the slab). */
+const NEAR_ON: [number, number] = [0.5, 0.75];
 /** How much larger than what it must cover a map is drawn (so a moving camera does not draw it on every frame). */
 const NEAR_PAD = 1.25;
 /** The band at a near map's edge over which it gives way to the next, as a share of its side. */
@@ -507,7 +511,7 @@ export function makeLight(
       steepest: steepU,
       texelM: texelMU,
       nextTexelM: uniform(1),
-      /** How much it counts (0 to 1): it eases out as its texel nears half the slab's. */
+      /** How much it counts (0 to 1): it eases out as its texel nears three quarters of the slab's (NEAR_ON). */
       on: uniform(0),
       dir: new Vector3(),
       turn: 0,
@@ -691,8 +695,8 @@ export function makeLight(
       }
     }
     const need = Math.max(nearMin, NEAR_PAD * Math.max(r - l, t - b));
-    // it counts fully while its texel is under 0.3 of the slab's, and not at all from half
-    const on = Math.min(1, Math.max(0, (0.5 - need / size / slabTexel) / 0.2));
+    // it counts fully while its texel is under half the slab's, and not at all from three quarters (NEAR_ON)
+    const on = Math.min(1, Math.max(0, (NEAR_ON[1] - need / size / slabTexel) / (NEAR_ON[1] - NEAR_ON[0])));
     if (on === 0) return stepOut(c);
     st.on = on;
     c.on.value = on;
