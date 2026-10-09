@@ -14,6 +14,8 @@ export interface ScotsOptions {
   wind: [number, number];
   /** 1 is everything; 0.5 about half the shoots, each a little larger */
   thin?: number;
+  /** wind-shorn scrub (the band at the back left): crowned to the snow, broad, its top flattened */
+  scrub?: boolean;
 }
 
 /** a level unit vector, any way round */
@@ -48,7 +50,8 @@ export function growScots(seed: number, o: ScotsOptions): Grown {
   const sweepAmt = (0.05 + r() * 0.08) * H;
   const sweepK = 0.4 + r() * 0.25;
   const wanderDir = level(r), wander = (0.008 + r() * 0.016) * H, ph = r() * 6.28;
-  const lost = r() < 0.3;
+  const scrubby = !!o.scrub;
+  const lost = r() < (scrubby ? 0.6 : 0.3);
   const kinkDir = norm(add(mul(W, 0.8), level(r)));
   const kink = lost ? (0.04 + r() * 0.05) * H : 0;
   const sk = 0.78 + r() * 0.1;
@@ -70,8 +73,8 @@ export function growScots(seed: number, o: ScotsOptions): Grown {
   }
 
   // ---- the crown: whorls of short limbs up the stem, some whorls lost (the layers), widest low ----
-  const cb = 0.3 + r() * 0.15;
-  const Rmax = H * (0.15 + r() * 0.06);
+  const cb = scrubby ? 0.03 + r() * 0.1 : 0.3 + r() * 0.15;
+  const Rmax = H * (scrubby ? 0.3 + r() * 0.12 : 0.15 + r() * 0.06);
   // the stand's pines are small for their age (the cover's angles put them at 2 to 3.5 m on the slab): their pads
   // and shoots are drawn to their size, so each reads as a grown pine seen further off and not as a bush
   const k = Math.min(1.1, Math.max(0.45, H / 5));

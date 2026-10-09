@@ -25,6 +25,7 @@ import { createDogs, type Dogs } from './dogs';
 import { createScrub } from './scrub';
 import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
+import { createFarFell } from './far-fell';
 import { PHOTO } from './tree-trace';
 import { leanFaces, loadTerrain, type CutDoc, type CutName, type Terrain } from './terrain';
 
@@ -405,6 +406,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       colliders.length = 0;
       colliders.push({ box: [vx - 0.45, py - 0.5, vz - 0.45, vx + 0.45, py + 3.2, vz + 0.45] });
       ctx.world.add(aurora.object, bank.object, foot.object, pine.object, scrub.object, drift.object);
+      const fell = createFarFell(terrain); if (fell) ctx.world.add(fell.object);
       if (team) ctx.world.add(team.object);
       // the falling snow warms in the musher's headlamp
       if (team) drift.snow.lamp(team.lamp.glow);
@@ -485,6 +487,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         pine.update(dt, t);
         foot.update(dt, t, ctx.camera.position);
         scrub.update(dt, t);
+        fell?.update(ctx.camera.position);
         drift.update(dt, t);
         crack.update(dt, t);
         if (team) {

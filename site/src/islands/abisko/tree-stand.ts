@@ -18,7 +18,7 @@ export interface Land {
   shoreAt(x: number, z: number): number;
 }
 
-export interface Plant { x: number; z: number; H: number; seed: number; turn: number }
+export interface Plant { x: number; z: number; H: number; seed: number; turn: number; /** wind-shorn scrub (tree-scots.ts) */ scrub?: boolean }
 export interface Stand {
   pines: Plant[];
   birches: Plant[];
@@ -52,10 +52,23 @@ const STAND: [number, number, number][] = [
 ];
 const STAND_NEAR = 17;
 const STAND_DEPTH = 9;
+/**
+ * The band of low forest along his left horizon: in his frame a black belt from about y 1545 (its ragged top) down
+ * to the snow at about y 1615, from the left edge to behind the lone pine (x 1880), under the fell. On the slab it
+ * is low scrub pine and birch in a belt BAND_DEEP metres deep before the back left rim: a plant every BAND_STEP px or
+ * so of his columns, as tall as puts its top in BAND_TOP. The pines give it its dark (a belt of bare birch is
+ * see-through at 30 m), the birch its broken top.
+ */
+const BAND_X: [number, number] = [-80, 1880];
+const BAND_STEP = 20;
+const BAND_NEAR = 16.5;
+/** how deep the belt is in front of the rim, metres */
+const BAND_DEEP = 6;
+const BAND_TOP: [number, number] = [1522, 1562];
 /** The birch clumps: bearing, half-spread in degrees, how deep in from the edge, how many, the tallest. */
 const CLUMPS: [number, number, number, number, number][] = [
-  [-45, 9, 5.5, 9, 3.4],
-  [-23, 6, 3.5, 6, 2.5],
+  [-45, 6, 5, 8, 2.9],
+  [-23, 6, 3.5, 6, 2.0],
   [8, 7, 4.5, 7, 3.0],
   [45, 14, 7.5, 9, 2.2],
   [88, 8, 4.5, 7, 2.9],
@@ -187,6 +200,47 @@ export function layOut(land: Land, thin = 1): Stand {
     const b = ((bearing + (r() - 0.5) * 6) * Math.PI) / 180;
     const d = dist + (r() - 0.5) * 1.5;
     birch(vx + Math.sin(b) * d, vz - Math.cos(b) * d, 0.55 + r() * 0.45);
+  }
+
+  // ---- the band of low forest at the back left (BAND) ----
+  {
+    /** the field's rim along his level line of sight through column px: the eye, the level direction, how far */
+    const rimAt = (px: number) => {
+      const { from, dir } = ray(px, 1600);
+      const hl = Math.hypot(dir[0], dir[2]);
+      const o: [number, number] = [vx + from[0], vz + from[2]], d: [number, number] = [dir[0] / hl, dir[2] / hl];
+      let t = 6;
+      while (t < 60 && field(o[0] + d[0] * (t + 0.1), o[1] + d[1] * (t + 0.1)) && inFrom(o[0] + d[0] * (t + 0.1), o[1] + d[1] * (t + 0.1)) >= 0.6) t += 0.1;
+      return { o, d, t };
+    };
+    const tall = (x: number, z: number, ty: number, tipAt: (h: number) => number) => {
+      const gy = land.heightAt(x, z) - vy;
+      let lo = 0.3, hi = 6;
+      for (let k = 0; k < 30; k++) {
+        const mid = (lo + hi) / 2;
+        if (project([x - vx, gy + tipAt(mid), z - vz])[1] > ty) lo = mid; else hi = mid;
+      }
+      return (lo + hi) / 2;
+    };
+    let n = 0;
+    for (let px = BAND_X[0]; px < BAND_X[1]; px += BAND_STEP * (0.6 + 0.8 * r())) {
+      const ty = BAND_TOP[0] + r() * (BAND_TOP[1] - BAND_TOP[0]);
+      // in a belt the last few metres before the rim, no nearer the lone pine than BAND_NEAR (our ground rises to the
+      // rim, so his band's foot, about y 1615, would fall on open snow only 10 m behind the pine)
+      const rim = rimAt(px);
+      let t = rim.t - BAND_DEEP * r() * r();
+      let x = rim.o[0] + rim.d[0] * t, z = rim.o[1] + rim.d[1] * t;
+      while (fromPine(x, z) < BAND_NEAR && t < rim.t) { t += 0.1; x = rim.o[0] + rim.d[0] * t; z = rim.o[1] + rim.d[1] * t; }
+      if (r() < 0.62) {
+        if (!stands(x, z, 0.4) || pines.some((p) => Math.hypot(p.x - x, p.z - z) < 0.5)) continue;
+        // (growScots: its top shoots at about 0.95 H + 0.09)
+        const H = Math.min(2.4, Math.max(0.9, tall(x, z, ty, (h) => 0.95 * h + 0.09)));
+        pines.push({ x, z, H, seed: 5101 + n++ * 31, turn: 0, scrub: true });
+      } else {
+        // (a birch's top is a few twigs: its crown's mass stands about a fifth lower)
+        birch(x, z, Math.min(3, Math.max(1, tall(x, z, ty, (h) => h * 0.82))));
+      }
+    }
   }
 
   // ---- what the photograph shows in the foreground: its twigs, its one sapling, its fallen branch ----

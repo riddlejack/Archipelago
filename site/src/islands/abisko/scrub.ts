@@ -57,7 +57,7 @@ export function createScrub(terrain: Terrain, env: Env): Scrub {
   const pineTubes: Tube[] = [];
   const pineTufts: { tufts: Tuft[]; at: THREE.Matrix4 }[] = [];
   for (const p of stand.pines) {
-    const g = growScots(p.seed, { H: p.H, wind, thin });
+    const g = growScots(p.seed, { H: p.H, wind, thin, scrub: p.scrub });
     const m = inside(p.x, p.z, 0, [...g.tubes.map((t) => t.p), g.tufts.flatMap((t) => [t.p[0], t.p[1], t.p[2], 0])], 4, 0.65);
     pineTubes.push(...turned(g.tubes, m));
     pineTufts.push({ tufts: g.tufts, at: m });
