@@ -16,6 +16,7 @@ import {
   DoubleSide,
   HalfFloatType,
   LinearFilter,
+  LinearMipmapLinearFilter,
   Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
@@ -217,9 +218,11 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   const aTex = new DataTexture(albedo, nx, nz, RGBAFormat, UnsignedByteType);
   aTex.name = 'australia heath canopy colour';
   aTex.colorSpace = SRGBColorSpace;
-  aTex.magFilter = aTex.minFilter = LinearFilter;
+  // mipmapped: from the orbit a pixel spans several plants, and the colour sampled at one texel crawled as it turned
+  aTex.magFilter = LinearFilter;
+  aTex.minFilter = LinearMipmapLinearFilter;
   aTex.wrapS = aTex.wrapT = ClampToEdgeWrapping;
-  aTex.generateMipmaps = false;
+  aTex.generateMipmaps = true;
   aTex.needsUpdate = true;
   // (bled one texel like the colour, so a patch's filtered edge keeps its plant)
   for (let j = 1; j < nz - 1; j++) {
@@ -358,7 +361,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   // the tops carry the season's new growth, a little yellower (the cover's lit tops), as the lobes' do
   const tops: N = smoothstep(0.55, 0.95, nW.y).mul(smoothstep(0.12, 0.5, h));
   // (lifted to the lobes' mean, so the hand-over at `far` is no step in brightness)
-  m.colorNode = a.rgb.mul(crevice).mul(mix(1.02, 1.24, lumpR)).mul(mix(vec3(1), vec3(1.16, 1.12, 0.92), tops));
+  m.colorNode = a.rgb.mul(crevice).mul(mix(0.94, 1.14, lumpR)).mul(mix(vec3(1), vec3(1.1, 1.1, 1.04), tops));
   m.aoNode = a.a.mul(mix(0.75, 1, leafy));
   // the sun's shade is the canopy's own, baked above, in place of the shadow map's (see the bake)
   (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => vec3(smoothstep(hk.b.sub(0.22), hk.b.add(0.06), h));

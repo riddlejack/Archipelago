@@ -16,12 +16,12 @@ import {
   InterleavedBufferAttribute,
   Mesh,
   MeshStandardNodeMaterial,
-  type Texture,
 } from 'three/webgpu';
 import {
   abs,
   attribute,
   fract,
+  fwidth,
   cameraPosition,
   cameraViewMatrix,
   clamp,
@@ -45,9 +45,12 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
-import { COLS, tileOf } from './atlas';
+import { CLUSTER_M, COLS, SPRIG_M, TILE, tileOf, type HeathAtlas } from './atlas';
 import { farShare, nearShare, noiseTexture, placeHash, plantHash, unpackColour, windPush, yawKind, yawed, type HeathUniforms, type N } from './common';
-import { KIND, LOBE } from './field';
+import { KIND, LOBE, PALETTE } from './field';
+
+/** The sprig cards' albedo against the clusters' (see cardMaterial). */
+export const SPRIG_GAIN = 1.5;
 
 /** The share of the canopy's distance out to which the cluster cards are drawn. */
 export const CLUSTER_FAR = 0.55;
@@ -163,7 +166,7 @@ function atlasUv(kind: N, cluster: N, corner: N): N {
   const idx: N = pos.mul(2).add(cluster);
   const col: N = mod(idx, COLS);
   const row: N = floor(idx.div(COLS));
-  const inset = 3 / (256 * COLS);
+  const inset = 3 / (TILE * COLS);
   const size = 1 / COLS - inset * 2;
   const u0: N = col.div(COLS).add(inset);
   const v0: N = float(1).sub(row.add(1).div(COLS)).add(inset);
@@ -258,7 +261,10 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   const push: N = windPush(U, iA.x, iA.z, seed).mul(0.015).mul(up).mul(iB.z);
   const p: N = yawed(local, c, s).add(iA.xyz).add(vec3(U.windTo.x, 0, U.windTo.y).mul(push));
   // each lobe hands over to the canopy at its own distance in the band (the canopy's patch of it appears there)
-  m.positionNode = mix(p, iA.xyz, step(plantHash(iB.x), toCanopy));
+  // the camera inside a shrub (the 2 m view stands about a metre over the ground, among the shrubs): the core goes as
+  // the eye comes within its reach, so the view is through the shrub, not into a blur of its body
+  const eyeIn: N = float(1).sub(smoothstep(length(radii).mul(0.75), length(radii).mul(1.05).add(0.2), dCam));
+  m.positionNode = mix(p, iA.xyz, max(step(plantHash(iB.x), toCanopy), step(0.5, eyeIn)));
   const nW: N = yawed(normalize(dir.div(radii)), c, s).toVarying('vHeathCoreN');
   const nearV: N = toSprigs.toVarying('vHeathCoreNear');
   const colour: N = unpackColour(iB.w).toVarying('vHeathCoreColour');
@@ -268,25 +274,30 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   const fine: N = texture(noise, wp.xz.add(wp.y.mul(0.61)).div(0.9)).toVar();
   const fine2: N = texture(noise, wp.zx.sub(wp.y.mul(0.47)).div(0.37)).toVar();
   // leaf-sized speckle (about 3 cm), for the inside seen between the sprigs near the camera
-  const tiny: N = texture(noise, wp.xz.add(wp.y.mul(0.83)).div(0.21)).toVar();
+  const tiny: N = texture(noise, wp.xz.add(wp.y.mul(0.83)).div(0.09)).toVar();
   // clumps of leaves with dark gaps between them (about 10 and 4 cm), so a shrub reads as foliage, not dough
   const leafy: N = smoothstep(0.26, 0.74, fine.r.mul(0.55).add(fine2.g.mul(0.45))).toVar();
   const near: N = float(1).sub(nearV);
   const bump: N = vec3(fine.g.sub(0.5), fine2.r.sub(0.5), fine.b.sub(0.5)).mul(mix(1.1, 1.6, near)).add(vec3(tiny.g.sub(0.5), 0, tiny.b.sub(0.5)).mul(near.mul(2)));
   m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(normalize(nW).add(bump)));
   // near the camera the core is what shows between the sprigs: the shrub's own deep shade, leaves in it
-  const inside: N = mix(0.42, 1, nearV);
-  const speck: N = mix(float(1), smoothstep(0.25, 0.75, tiny.r).mul(0.9).add(0.25), near);
+  // (by the eye's own distance, not the hand-over's: the core darkens only where one can see into a shrub, a few
+  // metres off, so at the hand-over to the clusters it is the same core in the same light)
+  const closeK: N = float(1).sub(smoothstep(2, 9, dCam)).toVarying('vHeathCoreClose');
+  const inside: N = mix(float(1), float(0.55), closeK);
+  const speck: N = mix(float(1), smoothstep(0.25, 0.75, tiny.r).mul(0.9).add(0.25), closeK);
   // the tops catch the light and carry the season's new growth, a little yellower (the cover's lit tops)
   const tops: N = smoothstep(0.55, 0.95, normalize(nW).y).mul(nearV);
-  m.colorNode = colour.mul(mix(0.5, 1.2, leafy)).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.16, 1.12, 0.92), tops));
+  // as the clusters leave (77 to 99 m) the core takes up their share of the light, so the dolly holds its brightness
+  const lift: N = canopy ? mix(float(1), float(1.3), farShare(U, dCam, CLUSTER_FAR)) : float(1);
+  m.colorNode = colour.mul(mix(0.5, 1.2, leafy)).mul(lift).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.1, 1.1, 1.04), tops));
   m.aoNode = mix(0.25, 1, smoothstep(0.1, 0.9, upV)).mul(mix(0.7, 1, leafy)).mul(inside);
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
   return m;
 }
 
 /** Cards cut from the atlas: `cluster` cards face the eye (middle distance), sprig cards stand out of the lobe. */
-function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
+function cardMaterial(U: HeathUniforms, atlas: HeathAtlas, cluster: boolean, canopy: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8, side: DoubleSide });
   m.name = name;
   const { iA, iB, kind, seed, c, s, radii } = lobeFrame();
@@ -321,10 +332,11 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
     const t0: N = normalize(cross(helper, up));
     const b0: N = cross(up, t0);
     right = t0.mul(cos(cr.x)).add(b0.mul(sin(cr.x)));
-    // a kind's twig is about its own length whatever the lobe (the cushion's and the mats' smaller)
-    const twig: N = mix(float(0.17), float(0.12), step(abs(kind.sub(KIND.CUSHION)), float(0.5)));
+    // the card is the tile's own span of world (a sprig 0.2 m, a clump 0.4 m), so a leaf is its real size whatever the
+    // lobe (round two grew the cards with the lobe, to 0.6 m: leaves of 7 cm); a small lobe (a cushion, a mat) takes
+    // smaller cards so they do not stand out past it
     const clumpCard: N = step(cr.w, float(0.68));
-    size = twig.mul(mix(0.8, 1.25, fract(cr.w.mul(7.3)))).mul(clamp(reach.div(0.75), 0.9, 2.3)).mul(mix(1, 1.55, clumpCard));
+    size = mix(float(SPRIG_M), float(CLUSTER_M), clumpCard).mul(mix(0.85, 1.15, fract(cr.w.mul(7.3)))).mul(clamp(reach.div(0.55), 0.5, 1));
   }
   const flutter: N = sin(U.time.mul(mix(5.5, 8.5, cr.w)).add(cr.x.mul(3))).mul(0.005).mul(U.windSpeed.div(3)).mul(U.sway);
   const push: N = windPush(U, iA.x, iA.z, seed).mul(0.018).mul(clamp(dir.y.mul(0.5).add(0.5), 0, 1)).mul(iB.z);
@@ -343,31 +355,55 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
   // each card comes or goes at its own point in a band (a dissolve by card, not a dither by pixel)
   const h1: N = fract(cr.w.mul(13.37).add(cr.x.mul(0.517)));
   const h2: N = fract(cr.w.mul(29.71).add(cr.y.mul(3.3)).add(0.5));
-  const drawn: N = (cluster ? step(h1, toSimple).mul(float(1).sub(step(h2, toCanopy))) : float(1).sub(step(h1, toSimple))).mul(facing);
+  const h3: N = fract(cr.y.mul(17.1).add(cr.z.mul(3.7)).add(seed));
+  const nearEye: N = step(distance(cameraPosition, at), mix(0.3, 0.8, h3));
+  const drawn: N = float(1).sub(nearEye).mul(cluster ? step(h1, toSimple).mul(float(1).sub(step(h2, toCanopy))) : float(1).sub(step(h1, toSimple))).mul(facing);
   m.positionNode = mix(iA.xyz, p, drawn);
-  const uv: N = atlasUv(kind, cluster ? float(1) : step(cr.w, float(0.68)), cn).toVarying(cluster ? 'vHeathClusterUv' : 'vHeathSprigUv');
+  // dead twigs through the live shell (his 010, 015, 018: grey-brown dead wood in most shrubs, more in some): a share
+  // of each lobe's cards, 5 to 25% by lobe, drawn from the dead tile in the dead colour
+  const deadShare: N = float(0.05).add(fract(seed.mul(7.13)).mul(0.2));
+  const deadCard: N = step(fract(cr.w.mul(41.3).add(cr.x.mul(0.31))), deadShare);
+  const kindUsed: N = mix(kind, float(KIND.DEAD), deadCard);
+  const uv: N = atlasUv(kindUsed, cluster ? float(1) : step(cr.w, float(0.68)), vec2(cn.x.mul(mix(float(-1), float(1), step(0.5, fract(cr.x.mul(5.7))))), cn.y)).toVarying(cluster ? 'vHeathClusterUv' : 'vHeathSprigUv');
   const nEV: N = nE.toVarying(cluster ? 'vHeathClusterNE' : 'vHeathSprigNE');
   const faceV: N = cross(right, up).toVarying(cluster ? 'vHeathClusterF' : 'vHeathSprigF');
-  const colour: N = unpackColour(iB.w).toVarying(cluster ? 'vHeathClusterColour' : 'vHeathSprigColour');
+  const deadRgb = PALETTE[KIND.DEAD].base.map((v) => Math.pow(v / 255, 2.2));
+  const colour: N = mix(unpackColour(iB.w), vec3(deadRgb[0], deadRgb[1], deadRgb[2]), deadCard).toVarying(cluster ? 'vHeathClusterColour' : 'vHeathSprigColour');
   // the inside of the shell is darker than its outside, and the underside darker than the top
   const openV: N = clamp(dir.y.mul(0.6).add(0.42), 0, 1).mul(float(1).sub(A.w.mul(1.8))).toVarying(cluster ? 'vHeathClusterOpen' : 'vHeathSprigOpen');
-  const t: N = texture(atlas, uv);
+  const t: N = texture(atlas.leaves, uv);
+  // seen large, a leaf is cut on its outline's distance (sharp at any magnification); seen small, on the mipmapped
+  // coverage (the leaves' share kept at every distance); between, a blend over the texel's footprint
+  const e: N = texture(atlas.edges, uv).r;
+  const ew: N = max(fwidth(e).mul(0.7), float(0.002));
+  const sharp: N = smoothstep(float(0.5).sub(ew), float(0.5).add(ew), e);
+  const footprint: N = max(fwidth(uv.x), fwidth(uv.y)).mul(TILE * COLS);
+  // (the coverage kept as the mipmaps thin it: a twig averaged into its background would fall under the alpha test and
+  // the shell would empty with distance, showing its dark core: the dolly's darkening at the hand-over)
+  const keep: N = clamp(float(1).add(max(footprint, 1).log2().mul(0.5)), 1, 2.5);
+  const cover: N = mix(sharp, t.a.mul(keep), smoothstep(0.9, 1.8, footprint));
   // a card seen edge-on is a smear of its texture: it thins away as it turns from the eye (the shell is full enough
   // without it), and is gone side-on
   const eyeDir: N = normalize(cameraPosition.sub(positionWorld));
   const edgeOn: N = cluster ? float(1) : smoothstep(0.12, 0.38, abs(dot(normalize(faceV), eyeDir)));
-  m.opacityNode = t.a.mul(edgeOn);
+  m.opacityNode = cover.mul(edgeOn);
   m.alphaTest = 0.3;
   m.alphaToCoverage = true;
   const eye: N = normalize(cameraPosition.sub(positionWorld));
   const face: N = normalize(faceV).mul(mix(float(-1), float(1), step(0, dot(faceV, eye))));
   m.normalNode = (cameraViewMatrix as N).transformDirection(normalize(mix(normalize(nEV), face, cluster ? 0.2 : 0.4)));
-  // the atlas holds each leaf's lightness and tint as factors about grey, premultiplied by its outline
-  const factor: N = t.rgb.div(max(t.a, 0.02)).mul(2);
+  // the atlas holds each leaf's lightness and tint as factors about grey (un-premultiplied, bled past its outline)
+  const factor: N = t.rgb.mul(2);
   const tops: N = smoothstep(0.55, 0.95, normalize(nEV).y);
-  m.colorNode = colour.mul(factor).mul(mix(vec3(1), vec3(1.16, 1.12, 0.92), tops));
+  const sprayV: N = vec2(fract(cr.y.mul(23.1).add(cr.x.mul(1.7))), fract(cr.z.mul(31.7).add(cr.w.mul(5.3)))).toVarying(cluster ? 'vHeathClusterSpray' : 'vHeathSprayV');
+  const spray: N = mix(0.72, 1.18, sprayV.x).mul(mix(vec3(0.97, 1, 1.07), vec3(1.04, 1, 0.92), sprayV.y));
+  // the sprig shell, seen from the hand-over's distance, as bright as the core and clusters it hands to (measured:
+  // the dolly's patch with every plant whole against the default, australia-log.md round three, heath2)
+  // (from a few metres the shell is leaves wall to wall, and takes its own colour; the gain comes in as its gaps open)
+  const gain: N = cluster ? float(1) : mix(float(1), float(SPRIG_GAIN), smoothstep(3, 12, distance(cameraPosition, iA.xyz))).toVarying('vHeathSprigGain');
+  m.colorNode = colour.mul(factor).mul(spray).mul(gain).mul(mix(vec3(1), vec3(1.1, 1.1, 1.04), tops));
   // the sky reaches the top of the shell and hardly into it or under it (his 010: dark insides, bright tops)
-  m.aoNode = mix(0.14, 0.85, openV.mul(openV));
+  m.aoNode = mix(0.3, 0.95, openV);
   // the sun's shade from the canopy's own bake (canopy.ts) in place of the shadow map, whose caster lies inside the
   // shrub and whose bias would shade it whole
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
@@ -375,7 +411,7 @@ function cardMaterial(U: HeathUniforms, atlas: Texture, cluster: boolean, canopy
 }
 
 /** Core and clusters: the middle distance (and, near, the core under the sprigs). */
-export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, canopy: boolean, name: string, shadowed = false, lit?: (p: N) => N): LobeLayer {
+export function simpleLobes(U: HeathUniforms, atlas: HeathAtlas, capacity: number, canopy: boolean, name: string, shadowed = false, lit?: (p: N) => N): LobeLayer {
   const ico = icosphere(1);
   const base = new BufferGeometry();
   base.setAttribute('position', new BufferAttribute(ico.pos, 3));
@@ -393,6 +429,6 @@ export function simpleLobes(U: HeathUniforms, atlas: Texture, capacity: number, 
 }
 
 /** The sprig shell, near the camera. */
-export function sprigLobes(U: HeathUniforms, atlas: Texture, capacity: number, name: string, shadowed = false, lit?: (p: N) => N, cards = 220): LobeLayer {
+export function sprigLobes(U: HeathUniforms, atlas: HeathAtlas, capacity: number, name: string, shadowed = false, lit?: (p: N) => N, cards = 220): LobeLayer {
   return layer([[cardGeometry(cards, -0.45, 9091, 0.3), cardMaterial(U, atlas, false, false, name, lit), name]], capacity, shadowed || !!lit);
 }

@@ -20,7 +20,7 @@
 import { ClippingGroup, Vector3 } from 'three/webgpu';
 import type { IslandContext } from '../types';
 import { makeUniforms, releaseNoise } from './heath/common';
-import { drawAtlas } from './heath/atlas';
+import { loadAtlas } from './heath/atlas';
 import { buildCanopy } from './heath/canopy';
 import { KIND, LOBE, Records, SLUMP_SITES, TUFT, addShrub, grow, plantColour, siteToWorld, type Clearing, type Lobes, type SlumpSite } from './heath/field';
 import { simpleLobes, sprigLobes } from './heath/lobes';
@@ -109,6 +109,9 @@ export async function build(ctx: IslandContext): Promise<void> {
   const mode = ctx.query.get('heath');
   if (!ctx.heightfield || mode === '0') return;
   const hf = ctx.heightfield;
+  const t0 = performance.now();
+  // the leaves' maps load (and decode off the main thread) while the field grows
+  const atlasP = loadAtlas();
   const windTo = bearing(ctx, WIND_FROM + 180);
   // where he stood: nothing tall within 2.5 m, and only grass in front of him to the brink (his cover's foreground
   // is a tuft of grass and a green mat)
@@ -130,7 +133,9 @@ export async function build(ctx: IslandContext): Promise<void> {
     : [];
   const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites);
   const U = makeUniforms(windTo, WIND_SPEED);
+  const t1 = performance.now();
   const canopy = buildCanopy(ctx, plants, U, windTo);
+  const t2 = performance.now();
 
   const group = new ClippingGroup();
   group.name = 'australia heath';
@@ -144,7 +149,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   const bounds = plants.ground.bounds;
   const heathCells = new Cells(plants.heath, LOBE, 12, bounds);
   const tuftCells = new Cells(plants.tufts, TUFT, 12, bounds);
-  const atlas = drawAtlas();
+  const atlas = await atlasP;
   ctx.onDispose(() => atlas.dispose());
   // the clifftop's plants take the sun's shade from the canopy's own bake (canopy.ts), not from the shadow map
   const lit = canopy.sunLit;
@@ -243,12 +248,15 @@ export async function build(ctx: IslandContext): Promise<void> {
   tierHook(ctx.governor.tier);
   ctx.onDispose(ctx.governor.onChange((tier) => tierHook(tier)));
   ctx.shadows.invalidate();
+  const tEnd = performance.now();
 
   if (typeof window !== 'undefined') {
     (window as unknown as { __heath: unknown }).__heath = {
       counts: plants.counts,
       records: { heathLobes: plants.heath.count, tussocks: plants.tufts.count, edgeLobes: plants.edge.count, slumpLobes: plants.slump.count, clumps: store.lobes.count + store.tufts.count },
       growMs: Math.round(plants.ms),
+      /** main-thread milliseconds of the heath's mount: the field, the canopy's bake, the rest (cells, materials) */
+      mountMs: { field: Math.round(t1 - t0), canopy: Math.round(t2 - t1), rest: Math.round(tEnd - t2) },
       canopy: { triangles: canopy.triangles, megabytes: canopy.megabytes, raster: [canopy.nx, canopy.nz] },
       drawn: () => ({ ...gathered, cliffSimple: cliffSimple.count }),
       uniforms: { near: () => U.near.value, far: () => U.far.value },

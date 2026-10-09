@@ -42,15 +42,18 @@ export const TUFT = 8;
  *  Rhagodia-Leucopogon greens 116,125,55 and 137,161,92; the cushion bush's silver 164,171,138; dark Alyxia 104,102,83
  *  lit over 37,40,37). These are albedos: what the light of his minute and the neutral curve turn into those. */
 export const PALETTE: Record<number, { base: [number, number, number]; alt: [number, number, number] }> = {
-  [KIND.TUSSOCK]: { base: [100, 120, 104], alt: [138, 132, 96] }, // blue-grey green, straw
-  [KIND.CUSHION]: { base: [126, 132, 118], alt: [116, 124, 108] }, // silver grey
-  [KIND.OLEARIA]: { base: [120, 121, 100], alt: [132, 132, 108] }, // grey-green
-  [KIND.RHAGODIA]: { base: [104, 112, 70], alt: [116, 120, 74] }, // shiny green over grey
-  [KIND.ALYXIA]: { base: [72, 78, 56], alt: [82, 88, 60] }, // dark green
-  [KIND.LEUCOPOGON]: { base: [112, 116, 72], alt: [134, 134, 80] }, // mid green, yellow-green tips
-  [KIND.MAT]: { base: [96, 112, 64], alt: [112, 108, 66] }, // pigface green, a little reddened
-  [KIND.SLUMP]: { base: [50, 72, 42], alt: [60, 82, 46] }, // dark green thicket
-  [KIND.DEAD]: { base: [118, 110, 98], alt: [104, 98, 88] }, // grey dead twigs
+  // (round three, the heath's second pass: the shrubs bluer and greyer, from the foliage of 010, 015 and 018 as a
+  // whole, linear r/g about 0.88 and b/g about 0.62 (the four crops' mean: 010 left and right, 015's right, 018) where round two's read 0.89 and 0.46 with the heath all one olive; the grey kinds carry it,
+  // the bright Leucopogon green stays yellow-green as in 010's foreground)
+  [KIND.TUSSOCK]: { base: [115, 120, 106], alt: [159, 132, 98] }, // blue-grey green, straw
+  [KIND.CUSHION]: { base: [148, 150, 138], alt: [134, 137, 126] }, // silver grey
+  [KIND.OLEARIA]: { base: [121, 124, 106], alt: [140, 138, 126] }, // grey-green, felted
+  [KIND.RHAGODIA]: { base: [113, 113, 92], alt: [129, 122, 98] }, // mealy grey-green
+  [KIND.ALYXIA]: { base: [67, 70, 54], alt: [80, 80, 60] }, // dark green
+  [KIND.LEUCOPOGON]: { base: [109, 116, 74], alt: [125, 128, 80] }, // bright green
+  [KIND.MAT]: { base: [108, 112, 68], alt: [129, 108, 70] }, // pigface green, a little reddened
+  [KIND.SLUMP]: { base: [57, 72, 44], alt: [69, 82, 48] }, // dark green thicket
+  [KIND.DEAD]: { base: [123, 100, 90], alt: [110, 92, 84] }, // grey-brown dead wood
 };
 
 export interface Lobes {
