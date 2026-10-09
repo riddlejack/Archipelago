@@ -11,3 +11,5 @@ tools/triage/cache-build.log
 site/public/_islands/abisko/*.bin
 pipeline/terrain_cache/island-sand-to-sea/*50CM*.tif
 site/public/_islands/holy-cities/*.bin
+# the Australia stacks' baked meshes (reproduced by pipeline/australia_rock/bake_stacks.mjs)
+site/public/_islands/australia/stacks/*.bin

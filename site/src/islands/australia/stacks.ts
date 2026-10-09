@@ -26,33 +26,22 @@
 // ?stacks=0 leaves the bake's cores bare; ?stacks=flat draws the stacks in one flat colour (the silhouette check).
 // `colliders` (filled at build) and `collidersFor(cut)` (from the survey alone, for a def) are boxes round each
 // stack for camera.colliders.
+// The meshes are made by stacks/generate.ts and baked to a file per cut (stacks/bake.ts says how, and how to remake
+// it: node pipeline/australia_rock/bake_stacks.mjs); ?bake=off lofts them live at mount, as before.
 import { ClippingGroup, Mesh, MeshBasicNodeMaterial } from 'three/webgpu';
 import type { CameraCollider, IslandContext } from '../types';
 import * as heath from './heath';
-import surveyLookout from './lookout/stacks.json';
-import surveyNear from './near/stacks.json';
-import { photoCamera } from './stacks/camera';
-import { inOutline, scatterBlocks } from './stacks/blocks';
-import { blobSurvey, loftStack, seedOf, type Arrays, type Band, type LoftResult, type StackInput, type Surveyed } from './stacks/loft';
-import { creaseGeometry } from './stacks/crease';
+import { bakedFor } from './stacks/bake';
+import { geometryOf } from './stacks/crease';
+import { BY_KEY, generateStacks, surveyOf, type Part } from './stacks/generate';
+import type { LoftResult } from './stacks/loft';
 import { groundBounce, loadRockTextures, rockMaterial, surfAlbedo } from './stacks/material';
-import photo from './stacks/photo.json';
 
 export { groundBounce } from './stacks/material';
 
-interface Survey { bearings: number; stacks: Surveyed[] }
-interface PhotoStack { name: string; key: string; top_m: number; v0: number; left: (number | null)[]; right: (number | null)[]; bands: Band[] }
-
-/** The cover's stacks by the survey's key. */
-const BY_KEY = new Map(Object.entries(photo.stacks as Record<string, PhotoStack>).map(([letter, p]) => [p.key, { ...p, letter }]));
-/** The survey's low rocks beside B (a lobe of its seaward foot, his cover's S4 ledge) and behind C (an annex): built
- *  as wet broken rock hugging the bake's own shape, part of those stacks' feet. */
-const ANNEXES = new Set(['-38.66220,143.09735', '-38.66076,143.09590']);
-
 /** Boxes round each stack of a cut for camera.colliders, from the survey and his tops alone (no mount needed). */
 export function collidersFor(cut: 'lookout' | 'near'): CameraCollider[] {
-  const s = (cut === 'near' ? surveyNear : surveyLookout) as unknown as Survey;
-  return s.stacks.map((t) => {
+  return surveyOf(cut).stacks.map((t) => {
     const top = BY_KEY.get(t.key)?.top_m ?? t.top_m;
     const r = t.reach_m + 4;
     return { box: [t.x - r, -3, t.z - r, t.x + r, top + 2, t.z + r] as [number, number, number, number, number, number] };
@@ -61,123 +50,30 @@ export function collidersFor(cut: 'lookout' | 'near'): CameraCollider[] {
 
 /** Boxes round the stacks as built, 1.5 m clear of the rock (filled by build). */
 export const colliders: CameraCollider[] = [];
-/** What the build measured (window.__stacks on lab pages): the fit's misses, sizes, the time it took. */
-export const report: { stacks: Omit<LoftResult, 'green' | 'foot'>[]; ms: number; leftovers: number[][] } = { stacks: [], ms: 0, leftovers: [] };
-
-/**
- * Rock the bake left standing out of the water near a stack that no stack's mesh covers (a sliver beside A, a knob of
- * a skirt): ground over `thr` metres within `r` of (x, z), in pieces that do not reach the window's edge (so not the
- * beach or the mainland). Each piece: its middle, its highest ground, its area.
- */
-function leftovers(ctx: IslandContext, x0: number, z0: number, r: number, feet: number[][], thr = 0.6): { x: number; z: number; top: number; area: number }[] {
-  const c = 0.5;
-  const n = Math.ceil((2 * r) / c);
-  const g = new Float32Array(n * n);
-  const keep = new Uint8Array(n * n);
-  const W = ctx.slab.width / 2;
-  const D = ctx.slab.depth / 2;
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const x = x0 - r + (i + 0.5) * c;
-      const z = z0 - r + (j + 0.5) * c;
-      if (Math.abs(x) > W || Math.abs(z) > D) continue;
-      const h = ctx.heightAt(x, z);
-      g[j * n + i] = h;
-      if (h > thr && !feet.some((f) => inOutline(f, x, z))) keep[j * n + i] = 1;
-    }
-  }
-  const seen = new Uint8Array(n * n);
-  const out: { x: number; z: number; top: number; area: number }[] = [];
-  for (let k = 0; k < n * n; k++) {
-    if (!keep[k] || seen[k]) continue;
-    const stack = [k];
-    seen[k] = 1;
-    let edge = false;
-    let sx = 0;
-    let sz = 0;
-    let cnt = 0;
-    let top = -Infinity;
-    while (stack.length) {
-      const q = stack.pop()!;
-      const i = q % n;
-      const j = (q - i) / n;
-      if (i === 0 || j === 0 || i === n - 1 || j === n - 1) edge = true;
-      sx += i;
-      sz += j;
-      cnt++;
-      top = Math.max(top, g[q]);
-      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const ii = i + di;
-        const jj = j + dj;
-        if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
-        const qq = jj * n + ii;
-        if (keep[qq] && !seen[qq]) { seen[qq] = 1; stack.push(qq); }
-      }
-    }
-    const area = cnt * c * c;
-    // (the beach and the sand bars are big; a sliver or a knob is small)
-    if (edge || area < 4 || area > 250 || top < thr + 0.25) continue;
-    out.push({ x: x0 - r + (sx / cnt + 0.5) * c, z: z0 - r + (sz / cnt + 0.5) * c, top, area });
-  }
-  return out;
-}
+/** What the build measured (window.__stacks on lab pages): the fit's misses, sizes, the time it took, whether the
+ *  meshes came from the bake. */
+export const report: { stacks: Omit<LoftResult, 'green' | 'foot'>[]; ms: number; leftovers: number[][]; baked: boolean; decodeMs: number } = { stacks: [], ms: 0, leftovers: [], baked: false, decodeMs: 0 };
 
 export async function build(ctx: IslandContext): Promise<void> {
   colliders.length = 0;
   report.stacks = [];
   report.leftovers = [];
+  report.baked = false;
   if (!ctx.heightfield || ctx.query.get('stacks') === '0') return;
   const t0 = performance.now();
-  const near = ctx.query.get('cut') === 'near';
-  const survey = (near ? surveyNear : surveyLookout) as unknown as Survey;
-  const meta = ctx.def.heights!.meta;
-  const datum = ctx.def.datum ?? meta.sea_level_m ?? 0;
-  const cam = photoCamera(meta, datum);
-  const sun: [number, number, number] = [ctx.sunDirection.x, ctx.sunDirection.y, ctx.sunDirection.z];
-  const tex = await loadRockTextures(ctx);
-
-  const a: Arrays = { pos: [], nor: [], tint: [], shade: [], mark: [], index: [] };
-  const green: number[] = [];
-  const feet: number[][] = [];
   // ?stacks=flat: his four stacks alone, in one flat colour (the rest is left out so it cannot touch their outlines)
   const flat = ctx.query.get('stacks') === 'flat';
-  const add = (inp: StackInput, fit: boolean): void => {
-    const r = loftStack(ctx, fit ? cam : null, inp, sun, a);
-    const { green: g, foot, ...rest } = r;
-    report.stacks.push(rest);
-    feet.push(foot);
-    for (const v of g) green.push(v);
-    const b = r.box;
-    colliders.push({ box: [b[0] - 1.5, b[1], b[2] - 1.5, b[3] + 1.5, b[4] + 1.5, b[5] + 1.5] });
-    if (flat) return;
-    // no collar of boulders round a foot: his stacks rise straight out of the surf on a narrow dark wet apron, and
-    // fallen blocks lie only where his photograph shows them (a few at B's foot and by D); a low hugged rock is broken
-    // by its own blocky skin (loft.ts), with a few loose pieces on it
-    if (inp.hug) scatterBlocks(ctx, seedOf(inp.name), foot, 4.2, [0.5, 1.1], [0.4, 0.9], 0.4, a);
-    else if (inp.name === 'B' || inp.name === 'D') scatterBlocks(ctx, seedOf(inp.name + ' fallen'), foot, 4.5, [0.4, 1.0], [0.4, 1.0], 0.1, a, (x, z) => ctx.heightAt(x, z) < 0.9);
-  };
-  for (const s of survey.stacks) {
-    const p = BY_KEY.get(s.key);
-    // (the foot's skin covers what the bake has standing out of the still water round each foot)
-    if (flat && !p) continue;
-    // (B's sea cave at its right foot: bands.json, 'cave mouth about 11 m wide, 5-7 m high'; its middle where
-    // colours.json boxes the notch's dark interior, u 1295)
-    if (p) add({ name: p.letter, s, bearings: survey.bearings, top: p.top_m - datum, photo: p, bands: p.bands, fitFrom: 2.0, stopAt: 0.05, cave: p.letter === 'B' ? { u: 1295, halfWidth: 5.5, height: 6.2 } : undefined }, true);
-    else if (ANNEXES.has(s.key)) add({ name: s.key, s, bearings: survey.bearings, top: s.core_top_m + 0.45, bands: [], hug: true, stopAt: 0.05, coarse: 1.4 }, false);
-    else add({ name: s.key, s, bearings: survey.bearings, top: s.top_m, bands: [], stopAt: 0.05, coarse: 1.6 }, false);
-  }
-  // what the bake left standing near the stacks that none of them covers: hugged as low broken rock
-  for (const s of flat ? [] : survey.stacks) {
-    for (const b of leftovers(ctx, s.x, s.z, s.reach_m + 32, feet)) {
-      const blob = blobSurvey(ctx, b.x, b.z, `rock ${b.x.toFixed(1)},${b.z.toFixed(1)}`, b.top, 30, 0.5);
-      if (!blob) continue;
-      report.leftovers.push([+b.x.toFixed(1), +b.z.toFixed(1), +b.top.toFixed(1), +b.area.toFixed(0)]);
-      add({ name: blob.key, s: blob, bearings: 96, top: b.top + 0.35, bands: [], hug: true, stopAt: 0.05, coarse: 1.4 }, false);
-    }
-  }
-
-  // hard edges where the rock breaks (stacks/crease.ts)
-  const geometry = creaseGeometry(a);
+  const texP = loadRockTextures(ctx);
+  const baked = flat ? null : await bakedFor(ctx);
+  const part: Part = baked ? baked.stacks : generateStacks(ctx, flat);
+  report.baked = !!baked;
+  report.decodeMs = (baked as { decodeMs?: number } | null)?.decodeMs ?? 0;
+  report.stacks = part.stacks;
+  report.leftovers = part.leftovers;
+  colliders.push(...part.colliders);
+  const green = part.green;
+  const tex = await texP;
+  const geometry = geometryOf(part.mesh);
 
   // the sea and the surf at each stack's foot light its faces back (the still level; the surf from the foam field)
   const bounce = groundBounce(ctx, { level: ctx.water?.level ?? 0, albedo: surfAlbedo(ctx), reach: 22 });
@@ -188,7 +84,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.renderOrder = ctx.order.ground;
-  mesh.userData.triangles = a.index.length / 3;
+  mesh.userData.triangles = part.mesh.index.length / 3;
   const group = new ClippingGroup();
   group.name = 'australia stacks';
   group.clippingPlanes = ctx.cutPlanes;

@@ -5,7 +5,27 @@
 import { BufferAttribute, BufferGeometry } from 'three/webgpu';
 import type { Arrays } from './loft';
 
+/** The creased buffers: every vertex split where its faces turn, each copy with its side's normal. */
+export interface Creased { pos: Float32Array; nor: Float32Array; tint: Float32Array; shade: Float32Array; mark: Float32Array; index: Uint32Array }
+
 export function creaseGeometry(a: Arrays, deg = 38): BufferGeometry {
+  return geometryOf(creaseArrays(a, deg));
+}
+
+/** A BufferGeometry over creased buffers (live or read from the bake, stacks/bake.ts). */
+export function geometryOf(c: Creased): BufferGeometry {
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(c.pos, 3));
+  geometry.setAttribute('normal', new BufferAttribute(c.nor, 3));
+  geometry.setAttribute('tint', new BufferAttribute(c.tint, 3));
+  geometry.setAttribute('shade', new BufferAttribute(c.shade, 4));
+  geometry.setAttribute('mark', new BufferAttribute(c.mark, 4));
+  geometry.setIndex(new BufferAttribute(c.index, 1));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+export function creaseArrays(a: Arrays, deg = 38): Creased {
   const P = a.pos;
   const I = a.index;
   const nv = P.length / 3;
@@ -76,13 +96,5 @@ export function creaseGeometry(a: Arrays, deg = 38): BufferGeometry {
     for (let i = 0; i < n; i++) for (let c = 0; c < w; c++) o[i * w + c] = from[src[i] * w + c];
     return o;
   };
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(gather(P, 3), 3));
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(nrm), 3));
-  geometry.setAttribute('tint', new BufferAttribute(gather(a.tint, 3), 3));
-  geometry.setAttribute('shade', new BufferAttribute(gather(a.shade, 4), 4));
-  geometry.setAttribute('mark', new BufferAttribute(gather(a.mark, 4), 4));
-  geometry.setIndex(new BufferAttribute(index, 1));
-  geometry.computeBoundingSphere();
-  return geometry;
+  return { pos: gather(P, 3), nor: new Float32Array(nrm), tint: gather(a.tint, 3), shade: gather(a.shade, 4), mark: gather(a.mark, 4), index };
 }
