@@ -12,6 +12,9 @@ const SRGB = (h: number): [number, number, number] => {
 // his rubble (colours.json): E1's lit face grey-cream, E10's top pale yellow, the shaded faces grey, the wet base dark;
 // set absolutely under the sky dome with the stacks' gain (stacks/loft.ts, PAL)
 const PAL = { body: SRGB(0xc4baa1), yellow: SRGB(0xdfca9d), grey: SRGB(0xa9a490), wet: SRGB(0x777362), weed: SRGB(0x46482c), kelp: SRGB(0x5d5329) };
+// E's wet blocks in his cover are a warm brown (E15, the right end: 128,106,98 and 148,124,112 under the sky), not a
+// blue-grey: their swash band takes this brown, its weed a brown kelp, and darkens less (round three, stacks3b)
+const BROWN = { wet: SRGB(0x8a705c), weed: SRGB(0x5e4a33) };
 
 type Out = Arrays;
 
@@ -37,11 +40,19 @@ export interface Piece {
   /** extra plane cuts as (normal in the block's frame, offset as a share of the half-size along it) */
   planes?: [number, number, number, number][];
   yellow?: number;
+  /** Metres between the partings of its beds (default 0.95; E's slabs are thin-bedded, 0.42). */
+  bedM?: number;
+  /** How high the swash wets it (metres over the still level; default 1.4) and how far its weed reaches up. */
+  swash?: number;
+  /** E's blocks: the wet band a warm brown (BROWN), darkened less. */
+  brown?: boolean;
 }
 
 /** One broken block: a rounded box, cut by planes, roughened, turned and set into the ground. */
 export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, number, number, number, number, number] {
-  const n = Math.max(4, Math.min(10, Math.round(Math.max(p.hw, p.hh, p.hd) * 2 / 0.36)));
+  // (a big block of E is cut finer, so its broken faces meet in straight arrises: a cell of about a third of a metre)
+  const big = Math.max(p.hw, p.hh, p.hd);
+  const n = big > 1.8 ? Math.max(10, Math.min(32, Math.round((big * 2) / 0.33))) : Math.max(4, Math.min(10, Math.round((big * 2) / 0.36)));
   const verts = new Map<string, number>();
   const local: number[] = [];
   const faces: number[] = [];
@@ -178,28 +189,33 @@ export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, numbe
     // its beds, tilted as it fell
     const lx = P[v * 3];
     const ly = P[v * 3 + 1];
-    const bed = (lx * sb + ly * tb) / 0.95 + p.seed * 0.13;
+    const bed = (lx * sb + ly * tb) / (p.bedM ?? 0.95) + p.seed * 0.13;
     // paint: pale yellow-grey, a fresher yellow on broken faces, darker and wet low down, weed at the waterline
-    const fresh = (p.yellow ?? 0.3) * smooth(0.4, 0.7, noise3(x / 1.5, y / 1.5, z / 1.5, p.seed + 5));
+    const fresh = Math.min(1, (p.yellow ?? 0.3) * smooth(0.4, 0.7, noise3(x / 1.5, y / 1.5, z / 1.5, p.seed + 5)));
     const c = [0, 1, 2].map((i) => PAL.body[i] + (PAL.yellow[i] - PAL.body[i]) * fresh + (PAL.grey[i] - PAL.body[i]) * 0.4 * (1 - Math.max(0, ny)));
     const blotch = 0.88 + 0.24 * noise3(x / 2.3, y / 2.3, z / 2.3, p.seed + 6);
-    const swash = 1.4 + 0.8 * noise3(x / 3, 0, z / 3, p.seed + 7);
+    const swash = (p.swash ?? 1.4) + 0.8 * noise3(x / 3, 0, z / 3, p.seed + 7);
     const wet = 1 - smooth(swash - 0.5, swash + 0.3, y);
-    const weed = (1 - smooth(0.2, 0.7 + 0.4 * noise3(x / 1.4, 0, z / 1.4, p.seed + 8), y)) * smooth(0.3, 0.55, noise3(x / 0.9, y / 0.6, z / 0.9, p.seed + 9));
+    const weedTop = 0.7 * ((p.swash ?? 1.4) / 1.4);
+    const weed = (1 - smooth(0.2, weedTop + 0.4 * noise3(x / 1.4, 0, z / 1.4, p.seed + 8), y)) * smooth(0.3, 0.55, noise3(x / 0.9, y / 0.6, z / 0.9, p.seed + 9));
     const kelp = (1 - smooth(-0.1, 0.45, y)) * smooth(0.55, 0.7, noise3(x / 0.5, y / 2, z / 0.5, p.seed + 10));
+    const wetC = p.brown ? BROWN.wet : PAL.wet;
+    const weedC = p.brown ? BROWN.weed : PAL.weed;
     for (let i = 0; i < 3; i++) {
       c[i] *= blotch;
-      c[i] += (PAL.wet[i] - c[i]) * wet * 0.5;
-      c[i] += (PAL.weed[i] - c[i]) * weed * 0.85;
+      c[i] += (wetC[i] - c[i]) * wet * (p.brown ? 0.75 : 0.5);
+      c[i] += (weedC[i] - c[i]) * weed * 0.85;
       c[i] += (PAL.kelp[i] - c[i]) * kelp * 0.9;
     }
     // the sky a point sees: less low down between the blocks and on faces turned down
     const ground = ctx.heightAt(x, z);
-    const ao = (0.55 + 0.45 * smooth(-0.2, 1.2, y - ground)) * (0.75 + 0.25 * (0.5 + 0.5 * ny));
+    // (E's slabs lie on the bake's own mound, so the ground under a vertex is nearly always just below it: the sky they
+    // see is judged more kindly there, as his lit brown blocks show)
+    const ao = p.brown ? (0.72 + 0.28 * smooth(-0.2, 0.8, y - ground)) * (0.82 + 0.18 * (0.5 + 0.5 * ny)) : (0.55 + 0.45 * smooth(-0.2, 1.2, y - ground)) * (0.75 + 0.25 * (0.5 + 0.5 * ny));
     out.pos.push(x, y, z);
     out.nor.push(nx, ny, nz);
     out.tint.push(c[0], c[1], c[2]);
-    out.shade.push(ao, 1, wet, bed);
+    out.shade.push(ao, 1, wet * (p.brown ? 0.55 : 1), bed);
     out.mark.push(0.6, 0, Math.max(weed, kelp), 0);
   }
   for (let i = 0; i < faces.length; i += 3) {

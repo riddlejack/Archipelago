@@ -41,7 +41,9 @@ export async function build(ctx: IslandContext): Promise<void> {
   const geometry = geometryOf(part.mesh);
   const tex = await texP;
   const bounce = groundBounce(ctx, { level, albedo: surfAlbedo(ctx), reach: 10 });
-  const mesh = new Mesh(geometry, rockMaterial(ctx, tex, { bounce, liveWet: true }));
+  // (the blocks carry their own swash band; the sea's live wetness memory under them blackened every face of a low
+  // block in calm water, where his are a lit warm brown: round three, stacks3b)
+  const mesh = new Mesh(geometry, rockMaterial(ctx, tex, { bounce, liveWet: false }));
   mesh.name = 'australia rubble';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
