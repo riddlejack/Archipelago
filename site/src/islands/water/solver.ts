@@ -154,7 +154,7 @@ export interface Solver {
   stillAt: (at: TslNode) => TslNode;
   /** A river's data, row-major as the bed: the still surface, the inflow's discharge in (m2/s, on its side's
    *  cells), the outflow's rating (on its side's cells). Then reset() lays the first state on it. */
-  setRiver: (rest: Float32Array, inflow: Float32Array, rating: Float32Array) => void;
+  setRiver: (rest: Float32Array, inflow: Float32Array, rating: Float32Array, flow?: Float32Array) => void;
   /** Simulated seconds and steps since the last reset. */
   readonly time: number;
   readonly steps: number;
@@ -237,6 +237,16 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     riverTex.needsUpdate = true;
   }
   const R: TslNode | null = riverTex ? texture(riverTex) : null;
+  // a river's first flow (u, v, qx, qy a cell, setRiver's `flow`): what reset() lays in T_v in place of rest
+  const flowData = river ? new Float32Array(4 * nx * ny) : null;
+  const flowTex = flowData ? new DataTexture(flowData, nx, ny, RGBAFormat, FloatType) : null;
+  if (flowTex) {
+    flowTex.name = 'water river first flow';
+    flowTex.minFilter = flowTex.magFilter = NearestFilter;
+    flowTex.generateMipmaps = false;
+    flowTex.needsUpdate = true;
+  }
+  const FLOW0: TslNode | null = flowTex ? texture(flowTex) : null;
   let rest: Float32Array | null = null;
 
   // ---- uniforms (createSim's, all float32 once they reach the GPU)
@@ -661,6 +671,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     return vec4(eta, select(set, dev, max(Hc.y, dev)), select(set, F(0), Hc.z), R ? select(set, eta.sub(still), Hc.w.add(eta.sub(Hc.x))) : 0);
   });
   const zero = Fn(() => vec4(0, 0, 0, 0));
+  const firstFlow = FLOW0 ? Fn(() => FLOW0.load(ivec2(screenCoordinate.xy))) : null;
 
   // ---- the stone pass (not a pass of the scheme; the head of this file)
   const stone = Fn(() => {
@@ -781,6 +792,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   const qHgt = quad('water height pass', height());
   const qWrite = quad('water write pass', write());
   const qZero = quad('water zero pass', zero());
+  const qFirst = firstFlow ? quad('water river first flow pass', firstFlow()) : null;
   const qStone = quad('water stone pass', stone());
   const qWake = quad('water wake pass', wake());
 
@@ -903,8 +915,8 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
 
   const reset: Solver['reset'] = (surface = {}) => {
     const was = renderer.getRenderTarget();
-    into(Vt[0], qZero);
-    into(Vt[1], qZero);
+    into(Vt[0], qFirst ?? qZero);
+    into(Vt[1], qFirst ?? qZero);
     renderer.setRenderTarget(was);
     writePass(1, surface.tilt ?? 0, surface.x ?? 0, surface.z ?? 0, surface.sigma ?? 1, surface.amp ?? 0);
     time = 0;
@@ -949,7 +961,11 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       return rest;
     },
     stillAt,
-    setRiver: (still, inflow, out) => {
+    setRiver: (still, inflow, out, flow) => {
+      if (flow && flowData && flowTex) {
+        flowData.set(flow);
+        flowTex.needsUpdate = true;
+      }
       if (!riverData || !riverTex) throw new Error('water: setRiver on a sea that is not a river');
       if (still.length !== nx * ny || inflow.length !== nx * ny || out.length !== nx * ny) throw new Error('water: setRiver wants a value a cell');
       for (let k = 0; k < nx * ny; k++) {
@@ -1000,7 +1016,8 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       for (const t of [...Ht, ...Vt]) t.dispose();
       bedTex.dispose();
       riverTex?.dispose();
-      for (const q of [qVel, qHgt, qWrite, qZero, qStone, qWake]) (q.material as NodeMaterial).dispose();
+      flowTex?.dispose();
+      for (const q of [qVel, qHgt, qWrite, qZero, qStone, qWake, ...(qFirst ? [qFirst] : [])]) (q.material as NodeMaterial).dispose();
     },
   };
 }

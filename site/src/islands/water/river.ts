@@ -156,8 +156,96 @@ export async function loadRiver(spec: WaterSpec, solver: Solver, bed: Float32Arr
       }
     }
   }
-  solver.setRiver(rest, inflow, rating);
+  solver.setRiver(rest, inflow, rating, firstFlow(rest, bed, nx, ny, dx, spec.manning ?? 0.025));
   return { inflowCells: inCells, inflow: Q, outflowCells: outCells, rating: c, wet };
+}
+
+/** Metres: the first flow's surface is smoothed over wet cells this far round each (the survey's surface is
+ *  quantised to a quarter of a millimetre, a sixth of a metre's fall). */
+const FLOW_SMOOTH = 4;
+
+/**
+ * The river's first flow, so that it runs from its first frame rather than starting from rest: at each wet cell
+ * Manning's velocity down the still surface's slope (smoothed), |u| = h^(2/3) |S|^(1/2) / n along -grad eta; each
+ * face takes the mean of its two cells' (both wet) and its discharge over the donor's depth, as the scheme's bore
+ * does. Not the scheme's own steady state (that comes over the first minute: the stage settles by centimetres),
+ * but the current is there at once.
+ */
+function firstFlow(rest: Float32Array, bed: Float32Array, nx: number, ny: number, dx: number, n: number): Float32Array {
+  const N = nx * ny;
+  const wet = new Uint8Array(N);
+  for (let k = 0; k < N; k++) wet[k] = rest[k] - bed[k] >= WET_MIN ? 1 : 0;
+  // a box mean over wet cells (two passes: along x, then z)
+  const r = Math.max(1, Math.round(FLOW_SMOOTH / dx));
+  const tmp = new Float64Array(N);
+  const tw = new Float64Array(N);
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      let s = 0;
+      let w = 0;
+      for (let a = Math.max(0, i - r); a <= Math.min(nx - 1, i + r); a++) {
+        const k = j * nx + a;
+        if (wet[k]) {
+          s += rest[k];
+          w++;
+        }
+      }
+      tmp[j * nx + i] = s;
+      tw[j * nx + i] = w;
+    }
+  }
+  const sm = new Float64Array(N);
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      let s = 0;
+      let w = 0;
+      for (let b = Math.max(0, j - r); b <= Math.min(ny - 1, j + r); b++) {
+        s += tmp[b * nx + i];
+        w += tw[b * nx + i];
+      }
+      sm[j * nx + i] = w > 0 ? s / w : rest[j * nx + i];
+    }
+  }
+  // each wet cell's Manning velocity down the smoothed slope
+  const cu = new Float64Array(N);
+  const cv = new Float64Array(N);
+  const at = (i: number, j: number): number => j * nx + i;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = at(i, j);
+      if (!wet[k]) continue;
+      const iw = i > 0 && wet[at(i - 1, j)] ? i - 1 : i;
+      const ie = i < nx - 1 && wet[at(i + 1, j)] ? i + 1 : i;
+      const jn = j > 0 && wet[at(i, j - 1)] ? j - 1 : j;
+      const js = j < ny - 1 && wet[at(i, j + 1)] ? j + 1 : j;
+      const sx = ie > iw ? (sm[at(ie, j)] - sm[at(iw, j)]) / ((ie - iw) * dx) : 0;
+      const sz = js > jn ? (sm[at(i, js)] - sm[at(i, jn)]) / ((js - jn) * dx) : 0;
+      const g = Math.hypot(sx, sz);
+      if (!(g > 1e-7)) continue;
+      const h = rest[k] - bed[k];
+      const speed = Math.min(3, (h ** (2 / 3) * Math.sqrt(g)) / n);
+      cu[k] = (-sx / g) * speed;
+      cv[k] = (-sz / g) * speed;
+    }
+  }
+  const out = new Float32Array(4 * N);
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const k = at(i, j);
+      if (!wet[k]) continue;
+      if (i < nx - 1 && wet[at(i + 1, j)]) {
+        const u = 0.5 * (cu[k] + cu[at(i + 1, j)]);
+        out[4 * k] = u;
+        out[4 * k + 2] = u * (u > 0 ? rest[k] - bed[k] : rest[at(i + 1, j)] - bed[at(i + 1, j)]);
+      }
+      if (j < ny - 1 && wet[at(i, j + 1)]) {
+        const v = 0.5 * (cv[k] + cv[at(i, j + 1)]);
+        out[4 * k + 1] = v;
+        out[4 * k + 3] = v * (v > 0 ? rest[k] - bed[k] : rest[at(i, j + 1)] - bed[at(i, j + 1)]);
+      }
+    }
+  }
+  return out;
 }
 
 /** The river as it stands (checks.river): its discharges from the faces, its volume, speeds, spill and stage. */
