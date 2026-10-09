@@ -165,8 +165,9 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
    * which the gate has the wave all bore (a bore of height H loses rho g c H^3 / 4h a metre of front, so a
    * passage leaves about (H / H_sat)^3 of the foam a saturated bore leaves).
    */
-  const surfOf = (hC: TslNode, zbC: TslNode, envC: TslNode, brkC: TslNode): { zone: TslNode; loss: TslNode; rise: TslNode } => {
-    const h0: TslNode = F(solver.level).sub(zbC).toVar();
+  const surfOf = (hC: TslNode, zbC: TslNode, envC: TslNode, brkC: TslNode, cell: TslNode): { zone: TslNode; loss: TslNode; rise: TslNode } => {
+    // (a river's still depth is under its still surface, not the level: solver.ts, the river)
+    const h0: TslNode = (solver.R ? solver.stillAt(cell) : F(solver.level)).sub(zbC).toVar();
     const ratio: TslNode = envC.div(max(h0, 0.05)).toVar();
     const shallow = h0.lessThan(0.05);
     const th: TslNode = select(shallow, F(1), smoothstep(e0, e1, ratio));
@@ -210,7 +211,7 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       }
     }
     const hC: TslNode = eta[4].sub(zb[4]).toVar();
-    const surf = surfOf(hC, zb[4], envC, brk[4]);
+    const surf = surfOf(hC, zb[4], envC, brk[4], ij);
     const own: TslNode = P.load(ij).toVar();
     // (a drained cell's pattern belongs to the sand now: it stays where it lies)
     const out: TslNode = vec4(own.x.mul(U.keepStrand), own.y.mul(U.keepWet), own.zw).toVar();
@@ -379,7 +380,7 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
         const n: TslNode = M.load(at(di, dj));
         lap = lap.add(n.x.sub(ownM).mul(n.y));
       }
-      const surf = surfOf(hC, zbC, Hc.y, Hc.z);
+      const surf = surfOf(hC, zbC, Hc.y, Hc.z, ij);
       const foamHere: TslNode = min(P.load(ij).x, 1);
       // (over deep water outside the surf the cloud is a whitecap's bubbles: they rise out in seconds, FILM_OPEN,
       // and nothing stirs them sideways; the surf's sand and mixing are the surf's)
