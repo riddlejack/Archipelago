@@ -45,6 +45,17 @@
 //                    slant the characteristic condition passes only in part, dies there rather than returning.
 //                    Nothing changes in still water (the field is the level exactly), and none of it acts while
 //                    the edges are closed.
+//   the river        (round three; `river`, filled by setRiver) a fourth texture RIVER: (r) the still surface of
+//                    each cell, in place of the one `level` wherever the scheme measures from the still water (the
+//                    gate's still depth over a sill, the envelope |eta - still|, the first state, the stone's and the
+//                    wake's envelope and depth), so that a sloping river is not taken for a sea standing off its
+//                    level; (g) on the inflow side's cells, the discharge in through that side's face, m2/s (a
+//                    fixed flux: what comes in is exactly the sum of g dx a second); (b) on the outflow side's cells,
+//                    a rating c, the face's discharge out q = min(c h^(5/3), h ucap) from the cell's own depth (normal
+//                    depth, q = h^(5/3) sqrt(S) / n, when c = sqrt(S) / n). A stored face (+x, +z) is set in the
+//                    velocity pass, an unstored one (-x, -z) in the height pass, as the open edges are. Elsewhere the
+//                    sides are walls. Compiled only for a river: every other sea's passes are as they were, word for
+//                    word. Friction is the scheme's own (Manning, implicit), so still water stays still (|u| = 0).
 //   guards           max(h, hDry) under three divisions that the reference only reaches behind an `if`, so that
 //                    a flattened branch cannot make an infinity; each is the identity where its branch is taken.
 //                    The convex scale is 1 / max(sum, 1): 1 exactly where the reference does not scale.
@@ -83,6 +94,8 @@ export interface SwellComponent {
   phase: number;
 }
 
+export type RiverSide = '+x' | '-x' | '+z' | '-z';
+
 export interface SolverOptions {
   nx: number;
   ny: number;
@@ -103,6 +116,9 @@ export interface SolverOptions {
   sponge?: { width: number; rate: number };
   swell: SwellComponent[];
   forcing: boolean;
+  /** A river (the head of this file): its still surface per cell and its discharge sides, whose data setRiver gives.
+   *  Until then the still surface is far under every bed (a dry domain). */
+  river?: { inflow: RiverSide | null; outflow: RiverSide | null; bore?: boolean };
   /** The reference's defaults unless given. */
   manning?: number;
   hDry?: number;
@@ -129,6 +145,16 @@ export interface Solver {
   readonly H: TslNode;
   readonly V: TslNode;
   readonly B: TslNode;
+  /** A river's sides (null for a sea), RIVER as a texture node (null for a sea; the head of this file), and its
+   *  still surface per cell as setRiver gave it (null before). */
+  readonly river: { inflow: RiverSide | null; outflow: RiverSide | null } | null;
+  readonly R: TslNode | null;
+  readonly rest: Float32Array | null;
+  /** The still surface at a cell (an ivec2 node): RIVER's r for a river, else the level. */
+  stillAt: (at: TslNode) => TslNode;
+  /** A river's data, row-major as the bed: the still surface, the inflow's discharge in (m2/s, on its side's
+   *  cells), the outflow's rating (on its side's cells). Then reset() lays the first state on it. */
+  setRiver: (rest: Float32Array, inflow: Float32Array, rating: Float32Array) => void;
   /** Simulated seconds and steps since the last reset. */
   readonly time: number;
   readonly steps: number;
@@ -199,6 +225,19 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   const H: TslNode = texture(Ht[0].texture);
   const V: TslNode = texture(Vt[0].texture);
   const B: TslNode = texture(bedTex);
+  // the river (the head of this file): RIVER, compiled in only for a river; dry until setRiver
+  const river = o.river ? { inflow: o.river.inflow, outflow: o.river.outflow } : null;
+  const riverData = river ? new Float32Array(4 * nx * ny).fill(0) : null;
+  if (riverData) for (let k = 0; k < nx * ny; k++) riverData[4 * k] = -1e6;
+  const riverTex = riverData ? new DataTexture(riverData, nx, ny, RGBAFormat, FloatType) : null;
+  if (riverTex) {
+    riverTex.name = 'water river';
+    riverTex.minFilter = riverTex.magFilter = NearestFilter;
+    riverTex.generateMipmaps = false;
+    riverTex.needsUpdate = true;
+  }
+  const R: TslNode | null = riverTex ? texture(riverTex) : null;
+  let rest: Float32Array | null = null;
 
   // ---- uniforms (createSim's, all float32 once they reach the GPU)
   const U = {
@@ -257,6 +296,13 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   } as Record<string, TslNode> & { swell: TslNode[] };
 
   const F = (x: number): TslNode => float(x);
+  /** The still surface at a cell: RIVER's for a river, else the level (the same node as before for a sea). */
+  const stillAt = (at: TslNode): TslNode => (R ? R.load(at).r : U.level);
+  /** A river's outflow face: the discharge out of a cell `hC` deep through its side, by its rating `c`. */
+  const rating = (hC: TslNode, c: TslNode): TslNode => {
+    const hp: TslNode = max(hC, 0).toVar();
+    return select(hC.greaterThan(U.hDry), min(c.mul(pow(hp, F(5 / 3))), hp.mul(U.ucap)), F(0));
+  };
   /** The solver's share of the hand's push where the still water is `still` metres deep (the routing). */
   const share = (still: TslNode): TslNode => {
     const t: TslNode = clamp(still.sub(U.route0).mul(U.routeInv), 0, 1).toVar();
@@ -275,6 +321,9 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
 
   /** reference.ts gate(): 0 where the envelope on both sides is under e0 of the still depth over the sill. */
   const gate = (h0: TslNode, envA: TslNode, envB: TslNode): TslNode => {
+    // (a river is all bore: the scheme's nonlinear, upwind branch everywhere, its momentum carried and its faces'
+    // depth the donor's, as a river wants; the linear branch is for swell on a sea at rest)
+    if (o.river && o.river.bore !== false) return F(1);
     const t: TslNode = max(envA, envB).div(max(h0, U.hDry)).sub(U.gate0).mul(U.gateInv).toVar();
     const s = select(t.lessThanEqual(0), F(0), select(t.greaterThanEqual(1), F(1), t.mul(t).mul(F(3).sub(t.mul(2)))));
     return select(h0.greaterThan(U.hDry), s, F(1));
@@ -369,6 +418,10 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const zC: TslNode = B.load(c.at(0, 0)).r.toVar();
     const zE: TslNode = B.load(c.at(1, 0)).r.toVar();
     const zS: TslNode = B.load(c.at(0, 1)).r.toVar();
+    // a river's still surface here and over the east and south faces, and its sides' data here (RIVER)
+    const Rc: TslNode | null = R ? R.load(c.at(0, 0)).toVar() : null;
+    const rE: TslNode | null = R ? R.load(c.at(1, 0)).r.toVar() : null;
+    const rS: TslNode | null = R ? R.load(c.at(0, 1)).r.toVar() : null;
 
     const eC = Hc.x;
     const hC: TslNode = eC.sub(zC).toVar();
@@ -387,7 +440,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
      *  carry momentum to it (behind, ahead, and from the two sides) with the velocities they carry; the mean
      *  cross velocity for the friction. Writes the new velocity and discharge. */
     const face = (p: {
-      exists: TslNode; zF: TslNode; eF: TslNode; envF: TslNode; own: TslNode;
+      exists: TslNode; zF: TslNode; eF: TslNode; envF: TslNode; own: TslNode; rF: TslNode | null;
       qBehind: TslNode; qAhead: TslNode; qSide1: TslNode; qSide2: TslNode;
       wBehind: TslNode; wAhead: TslNode; wSide1: TslNode; wSide2: TslNode;
       cross: TslNode; vel: TslNode; q: TslNode;
@@ -397,7 +450,8 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
         const hL: TslNode = max(eC.sub(sill), 0).toVar();
         const hR: TslNode = max(p.eF.sub(sill), 0).toVar();
         If(hL.greaterThan(U.hDry).or(hR.greaterThan(U.hDry)), () => {
-          const h0: TslNode = U.level.sub(sill).toVar();
+          // (a river: the still surface over the face, the mean of its two cells')
+          const h0: TslNode = (Rc && p.rF ? Rc.x.add(p.rF).mul(0.5) : U.level).sub(sill).toVar();
           const th: TslNode = gate(h0, Hc.y, p.envF).toVar();
           const us: TslNode = p.own.toVar();
           If(th.greaterThan(0), () => {
@@ -436,7 +490,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
 
     // u, through the east face (between C and E)
     face({
-      exists: hasE, zF: zE, eF: He.x, envF: He.y, own: uC,
+      exists: hasE, zF: zE, eF: He.x, envF: He.y, own: uC, rF: rE,
       qBehind: half(qxW, qxC), qAhead: half(qxC, Ve.z),
       qSide1: half(qyN, select(hasN, Vne.w, F(0))), qSide2: half(qyC, Ve.w),
       wBehind: uW, wAhead: Ve.x,
@@ -446,7 +500,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     });
     // v, through the south face (between C and S)
     face({
-      exists: hasS, zF: zS, eF: Hs.x, envF: Hs.y, own: vC,
+      exists: hasS, zF: zS, eF: Hs.x, envF: Hs.y, own: vC, rF: rS,
       qBehind: half(qyN, qyC), qAhead: half(qyC, Vs.w),
       qSide1: half(qxW, select(hasW, Vsw.z, F(0))), qSide2: half(qxC, Vs.z),
       wBehind: vN, wAhead: Vs.y,
@@ -472,6 +526,27 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
         uNew.assign(f.x);
         qxNew.assign(f.y);
       });
+    }
+    // A river's stored sides (the head of this file): the east face of the last column, the south face of the
+    // last row. The inflow's discharge comes in (toward -x or -z), the outflow's goes out by its rating.
+    if (Rc && river) {
+      const side = (s: '+x' | '+z', has: TslNode, vel: TslNode, q: TslNode): void => {
+        if (river.inflow === s) {
+          If(has.not().and(Rc.y.greaterThan(0)), () => {
+            q.assign(Rc.y.negate());
+            vel.assign(clamp(Rc.y.negate().div(max(hC, 0.1)), U.ucap.negate(), U.ucap));
+          });
+        }
+        if (river.outflow === s) {
+          If(has.not().and(Rc.z.greaterThan(0)), () => {
+            const out: TslNode = rating(hC, Rc.z).toVar();
+            q.assign(out);
+            vel.assign(out.div(max(hC, U.hDry)));
+          });
+        }
+      };
+      side('+x', hasE, uNew, qxNew);
+      side('+z', hasS, vNew, qyNew);
     }
     // The sponge: the faces' velocities drawn toward the incoming field's (linear waves: u = eta sqrt(g / h) along
     // each component's heading), where the still water over the sill is at least 5 cm.
@@ -519,8 +594,34 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
         qyN.assign(openFace(Hc, zb, xC, zCw.sub(U.dx.mul(0.5)), 0, 1).y.negate());
       });
     }
+    // a river's unstored sides (the head of this file): the inflow's discharge in (toward +x or +z), the outflow's
+    // out by its rating from this cell's depth
+    const Rc: TslNode | null = R ? R.load(c.at(0, 0)).toVar() : null;
+    if (Rc && river) {
+      const side = (s: '-x' | '-z', first: TslNode, q: TslNode): void => {
+        if (river.inflow === s) {
+          If(first.and(Rc.y.greaterThan(0)), () => {
+            q.assign(Rc.y);
+          });
+        }
+        if (river.outflow === s) {
+          If(first.and(Rc.z.greaterThan(0)), () => {
+            q.assign(rating(Hc.x.sub(zb), Rc.z).negate());
+          });
+        }
+      };
+      side('-x', c.i.equal(int(0)), qxW);
+      side('-z', c.j.equal(int(0)), qyN);
+    }
     const net: TslNode = Vc.z.sub(qxW).add(Vc.w.sub(qyN)).toVar();
     const etaNew: TslNode = Hc.x.sub(U.dtdx.mul(net)).toVar();
+    // a river's surface is carried as its offset from the still surface (T_h's spare channel), and eta is that
+    // plus the still surface: at 44 m a float32 holds a surface to 4 microns, and a river's slow last drift toward
+    // its steady state (a few per cent of its discharge spread over its cells, under a micron a step) would round
+    // away in eta and leave it standing where in and out still differ; the offset holds it to a hundredth of that.
+    // (A compensated sum in eta itself is folded away by the shader compiler.)
+    const dev: TslNode | null = Rc ? Hc.w.sub(U.dtdx.mul(net)).toVar() : null;
+    if (Rc && dev) etaNew.assign(Rc.x.add(dev));
     // the sponge: the surface drawn toward the incoming field where the cell is wet (never under its bed)
     if (sponge.width > 0) {
       const sp: TslNode = spongeAt(c.i, c.j).toVar();
@@ -531,13 +632,13 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       });
     }
     // the envelope: the size of the last crest or trough here, fading over envSeconds
-    const env = max(abs(etaNew.sub(U.level)), Hc.y.mul(U.envKeep));
+    const env = max(abs(etaNew.sub(Rc ? Rc.x : U.level)), Hc.y.mul(U.envKeep));
     const brk: TslNode = F(0).toVar();
     If(net.lessThan(0), () => {
       const hh: TslNode = max(etaNew.sub(zb), BREAK_FLOOR).toVar();
       brk.assign(net.negate().div(hh.mul(sqrt(U.g.mul(hh)))));
     });
-    return vec4(etaNew, env, brk, 0);
+    return vec4(etaNew, env, brk, dev ?? 0);
   });
 
   // ---- the write pass (not a pass of the scheme: createSim's first state, setSurface, and a disturbance)
@@ -549,12 +650,15 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const z = U.z0.add(float(c.j).mul(U.dx)).sub(U.wZ);
     const set = U.wMode.greaterThan(0.5);
     // (a disturbance is routed; the first state and setSurface are not)
-    const hump: TslNode = U.wAmp.mul(exp(x.mul(x).add(z.mul(z)).mul(U.wInv).negate())).mul(select(set, F(1), share(U.level.sub(zb)))).toVar();
-    const tilted = U.level.add(U.wTilt.mul(U.x0.add(float(c.i).mul(U.dx)))).add(hump);
+    // (a river: its still surface in place of the level, untilted)
+    const still: TslNode = R ? stillAt(c.at(0, 0)).toVar() : U.level;
+    const hump: TslNode = U.wAmp.mul(exp(x.mul(x).add(z.mul(z)).mul(U.wInv).negate())).mul(select(set, F(1), share(still.sub(zb)))).toVar();
+    const tilted = R ? still.add(hump) : U.level.add(U.wTilt.mul(U.x0.add(float(c.i).mul(U.dx)))).add(hump);
     const wet = Hc.x.sub(zb).greaterThan(U.hDry);
     const eta: TslNode = select(set, max(zb, tilted), select(wet, max(zb, Hc.x.add(hump)), Hc.x)).toVar();
-    const dev = abs(eta.sub(U.level));
-    return vec4(eta, select(set, dev, max(Hc.y, dev)), select(set, F(0), Hc.z), 0);
+    const dev = abs(eta.sub(still));
+    // (a river: the offset from the still surface beside it, as the height pass carries it)
+    return vec4(eta, select(set, dev, max(Hc.y, dev)), select(set, F(0), Hc.z), R ? select(set, eta.sub(still), Hc.w.add(eta.sub(Hc.x))) : 0);
   });
   const zero = Fn(() => vec4(0, 0, 0, 0));
 
@@ -613,7 +717,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const fs = (di: number, dj: number): TslNode => qs(di, dj).mul(select(qs(di, dj).greaterThan(0), limit(di, dj), limit(di, dj + 1)));
     const net: TslNode = fe(0, 0).sub(fe(-1, 0)).add(fs(0, 0).sub(fs(0, -1))).toVar();
     const eta: TslNode = Hc.x.sub(net.div(U.dx)).toVar();
-    return vec4(eta, max(Hc.y, abs(eta.sub(U.level))), Hc.z, 0);
+    return vec4(eta, max(Hc.y, abs(eta.sub(stillAt(c.at(0, 0))))), Hc.z, R ? Hc.w.sub(net.div(U.dx)) : 0);
   });
 
   // ---- the wake pass (not a pass of the scheme; the head of this file)
@@ -641,23 +745,25 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       const apart = U.kApart.mul(g).mul(s).mul(Math.exp(0.5));
       return axis === 0 ? along.mul(U.kTx).sub(apart.mul(U.kTz)) : along.mul(U.kTz).add(apart.mul(U.kTx));
     };
-    const face = (exists: TslNode, zF: TslNode, HF: TslNode, own: TslNode, q: TslNode, push: TslNode): [TslNode, TslNode] => {
+    const face = (exists: TslNode, zF: TslNode, HF: TslNode, own: TslNode, q: TslNode, push: TslNode, di: number, dj: number): [TslNode, TslNode] => {
       const sill: TslNode = max(zC, zF).toVar();
+      // (a river: the still surface over the face, as the velocity pass takes it)
+      const still: TslNode = R ? stillAt(c.at(0, 0)).add(stillAt(c.at(di, dj))).mul(0.5).toVar() : U.level;
       const hL: TslNode = max(Hc.x.sub(sill), 0).toVar();
       const hR: TslNode = max(HF.x.sub(sill), 0).toVar();
       // thin water is not pushed: none under 5 cm, all of it from half a metre
-      const d: TslNode = push.mul(smoothstep(F(0.05), F(0.5), min(hL, hR))).mul(share(U.level.sub(sill))).toVar();
+      const d: TslNode = push.mul(smoothstep(F(0.05), F(0.5), min(hL, hR))).mul(share(still.sub(sill))).toVar();
       const most: TslNode = max(abs(own), U.kCap).toVar();
       const us: TslNode = clamp(own.add(d), most.negate(), most).toVar();
-      const h0: TslNode = U.level.sub(sill).toVar();
+      const h0: TslNode = still.sub(sill).toVar();
       const fwd = us.greaterThan(0);
       const depth = fluxDepth(gate(h0, Hc.y, HF.y), select(fwd, hL, hR), select(fwd, hR, hL), h0);
       const moved = exists.and(d.notEqual(0));
       return [select(moved, us, own), select(moved, us.mul(depth), q)];
     };
     const half = U.dx.mul(0.5);
-    const [u, qx] = face(c.i.lessThan(int(nx - 1)), zE, He, Vc.x, Vc.z, pushAt(cx.add(half), cz, 0));
-    const [w, qy] = face(c.j.lessThan(int(ny - 1)), zS, Hs, Vc.y, Vc.w, pushAt(cx, cz.add(half), 1));
+    const [u, qx] = face(c.i.lessThan(int(nx - 1)), zE, He, Vc.x, Vc.z, pushAt(cx.add(half), cz, 0), 1, 0);
+    const [w, qy] = face(c.j.lessThan(int(ny - 1)), zS, Hs, Vc.y, Vc.w, pushAt(cx, cz.add(half), 1), 0, 1);
     return vec4(u, w, qx, qy);
   });
 
@@ -837,6 +943,23 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     H,
     V,
     B,
+    river,
+    R,
+    get rest() {
+      return rest;
+    },
+    stillAt,
+    setRiver: (still, inflow, out) => {
+      if (!riverData || !riverTex) throw new Error('water: setRiver on a sea that is not a river');
+      if (still.length !== nx * ny || inflow.length !== nx * ny || out.length !== nx * ny) throw new Error('water: setRiver wants a value a cell');
+      for (let k = 0; k < nx * ny; k++) {
+        riverData[4 * k] = still[k];
+        riverData[4 * k + 1] = inflow[k];
+        riverData[4 * k + 2] = out[k];
+      }
+      riverTex.needsUpdate = true;
+      rest = Float32Array.from(still);
+    },
     get time() {
       return time;
     },
@@ -876,6 +999,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     dispose: () => {
       for (const t of [...Ht, ...Vt]) t.dispose();
       bedTex.dispose();
+      riverTex?.dispose();
       for (const q of [qVel, qHgt, qWrite, qZero, qStone, qWake]) (q.material as NodeMaterial).dispose();
     },
   };

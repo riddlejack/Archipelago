@@ -809,6 +809,24 @@ export interface WaterSpec {
   /** ROUND THREE (works): the domain's open sides, each forced with the swell and backed by a sponge (default:
    *  `open`). */
   openEdges?: ('+x' | '-x' | '+z' | '-z')[];
+  /** ROUND THREE (works): a river's first state and still surface (the manual, WATER, the river): a heights raster
+   *  (pipeline/island_heights.py's format: `url` its json, the bin named in it beside it) whose samples lie on the
+   *  border of `rect` (world x0, z0, x1, z1; default `domain`), column i along x, row j along z. A cell is wet at it
+   *  where it stands 2 cm or more over the bed, else dry. With it, `level` is only the camera's floor over the water,
+   *  the wind sea's land and the mirror's plane: give the river's highest still water (where it comes in). */
+  surface0?: { url: string; rect?: [number, number, number, number] };
+  /** ROUND THREE (works): a discharge in through one side of the domain, m3/s, over `span` or `threads` (world metres
+   *  along the side: z for '+x' and '-x', x for '+z' and '-z'; default the whole side), shared among the side's wet
+   *  cells by conveyance (still depth^(5/3) under `surface0`). */
+  inflow?: { edge: '+x' | '-x' | '+z' | '-z'; discharge: number; span?: [number, number]; threads?: [number, number][] };
+  /** ROUND THREE (works): the water out through one side, over `span` (as the inflow's; default the whole side): a
+   *  rating q = c h^(5/3) a metre of the side from the edge cell's own depth. c is calibrated so that `surface0`'s
+   *  depths there pass `discharge` (default the inflow's: the stage held at surface0, no drawdown); with neither,
+   *  normal depth, c = sqrt(slope) / manning. */
+  outflow?: { edge: '+x' | '-x' | '+z' | '-z'; span?: [number, number]; discharge?: number; slope?: number };
+  /** ROUND THREE (works): Manning's n of the bed, s m^-1/3 (the scheme's friction, implicit; still water has none).
+   *  Default 0.025 (sand); the lab's ?manning=n overrides it. */
+  manning?: number;
 }
 
 /** `water.mirror` as data (the manual, WATER, the mirror). */

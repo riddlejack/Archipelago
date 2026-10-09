@@ -853,7 +853,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // the foam's sheet on itself, so that what a swash leaves is drawn where it lies (`lace` draws it only
       // where the wetness memory says the water has just been). The height is the solver's own bed under the
       // vertex: on a beach it is the ground to a centimetre or two.
-      const film = zC.lessThan(solver.level + FILM_REACH).and(zC.sub(lowest).lessThan(FILM_WALL));
+      // (a river: over its still surface at the cell, solver.ts the river)
+      const film = zC.lessThan(solver.R ? solver.stillAt(ivec2(i, j)).add(FILM_REACH) : solver.level + FILM_REACH).and(zC.sub(lowest).lessThan(FILM_WALL));
       const at: TslNode = vec3(positionLocal.x, select(film, max(y, zC.add(FILM_LIFT)), y), positionLocal.z).toVar();
       // Most of the sea has no foam, and a triangle of it still cost this draw its pixels (the heights and the
       // field read, the shadow, the blend; under 4x MSAA once for each triangle touching a pixel): 1.7 ms of
@@ -1037,6 +1038,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const afloat: TslNode = FL.sample(lattice).toVar();
       const wetW: TslNode = max(sea.y, 1e-4);
       const level: TslNode = sea.x.div(wetW).add(solver.level).toVar();
+      // the still surface under the pixel: a river's at the cell there (solver.ts, the river), else the level
+      const still0: TslNode | number = solver.R
+        ? solver.stillAt(ivec2(clamp(floor(here.sub(vec2(OX, OZ)).div(dx)), vec2(0, 0), vec2(nx - 1, ny - 1)))).toVar()
+        : solver.level;
       // the pixel's level is the wet vertices' (a dry vertex carries no weight), its depth that level over the ground
       const depth: TslNode = level.sub(groundAt(here)).toVar();
       const cover: TslNode = smoothstep(FADE[0], FADE[1], depth).mul(smoothstep(0, 0.12, sea.y)).toVar();
@@ -1072,7 +1077,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // (over open water outside the surf, as foam.ts reads it, the foam is a whitecap's few metres: read on the
       // lattice, a vertex every second cell, any trace of it would be a round glow twice its size, so there the milk
       // starts where the foam itself is drawn)
-      const stillD: TslNode = max(depth.sub(level.sub(solver.level)), 0.05);
+      const stillD: TslNode = max(depth.sub(level.sub(still0)), 0.05);
       const zoneS: TslNode = smoothstep(solver.gate[0] * 0.5, solver.gate[1], afloat.w.div(wetW).div(stillD));
       const openS: TslNode = smoothstep(1.5, 5, h).mul(F(1).sub(zoneS));
       const fromFoam: TslNode = smoothstep(mix(F(0.02), F(0.45), openS), mix(F(0.6), F(0.95), openS), afloat.z.div(wetW)).mul(MILK).mul(thick).toVar();
@@ -1101,7 +1106,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const gust: TslNode = RIP.sample(here.div(gustTile).sub(uDriftG)).b;
       const gust3: TslNode = RIP.sample(here.div(gustTile / 3).sub(uDriftG.mul(3)).add(0.37)).b;
       const patch: TslNode = smoothstep(0.22, 0.78, gust.mul(0.6).add(gust3.mul(0.4))).mul(1.3).add(0.3);
-      const stood: TslNode = clamp(lifted.sub(solver.level).mul(0.5), -0.4, 0.5).add(1);
+      const stood: TslNode = clamp(lifted.sub(still0).mul(0.5), -0.4, 0.5).add(1);
       // thin water carries none; a breaking front is all foam
       const ruffle: TslNode = F(look.slope).mul(patch).mul(stood).mul(smoothstep(0.02, 0.5, h)).toVar();
       const two = (uv: TslNode, carried: TslNode): TslNode => {
@@ -1132,7 +1137,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         // the wind sea in place of the tiling ripples (windsea.ts; ?windsea=off for the old): its slopes under the
         // same gusts and the same crests' roughening, faded where the swell breaks, over shallows and under foam;
         // what its tiles cannot show at this footprint, and what no tile holds, as roughness
-        const still: TslNode = depth.sub(level.sub(solver.level));
+        const still: TslNode = depth.sub(level.sub(still0));
         const calm: TslNode = windsea
           .fade(still, afloat.w.div(wetW))
           .mul(F(1).sub(smoothstep(0.05, 0.6, afloat.z.div(wetW))))
@@ -1178,7 +1183,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
 
       // ---- the column's own light
       const Ns: TslNode = normalize(vec3(swell.x.negate(), 1, swell.y.negate()));
-      const crest: TslNode = F(1).add(clamp(lifted.sub(ctx.def.water?.level ?? 0), -1, 1.5).mul(look.crest));
+      const crest: TslNode = F(1).add(clamp(lifted.sub(solver.R ? still0 : (ctx.def.water?.level ?? 0)), -1, 1.5).mul(look.crest));
       const arriving: TslNode = uSun.mul(lit).mul(max(dot(Ns, L), 0)).div(Math.PI).add(skyMean).toVar();
       const scatter: TslNode = deep.mul(arriving).mul(F(1).sub(T)).mul(F(1).sub(Fr)).mul(crest);
       const clouded: TslNode = mix(scatter, mix(deep, milkColour, FILM_PALE).mul(arriving).mul(F(1).sub(Fr)).mul(crest), filmed);

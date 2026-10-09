@@ -476,7 +476,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
   };
   const lift = (i: TslNode, j: TslNode, weight: TslNode): TslNode => {
     const { h, xz, at } = crestAt(i, j);
-    const still: TslNode = float(level).sub(solver.B.load(at).r);
+    const still: TslNode = (solver.R ? solver.stillAt(at) : float(level)).sub(solver.B.load(at).r);
     return h.mul(shelterAt(xz).x).mul(fade(still, solver.H.load(at).y)).mul(weight);
   };
 
@@ -561,7 +561,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
       const crest: TslNode = o.crest === false ? float(1) : smoothstep(-0.8 * sigma0, 0.6 * sigma0, vertexTex.sample(hw.div(tiles[0])).level(0).x);
       sum = sum.add(on.mul(sqrt(grow)).mul(along).mul(across).mul(crest));
     }
-    const still: TslNode = float(level).sub(solver.B.load(at).r);
+    const still: TslNode = (solver.R ? solver.stillAt(at) : float(level)).sub(solver.B.load(at).r);
     return sum.mul(shelterAt(xz).w).mul(fade(still, solver.H.load(at).y)).mul(uWhite).mul(deposit);
   };
 

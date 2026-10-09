@@ -1,0 +1,81 @@
+---
+// Lab (core, round three): Wyoming's river bend (?cut=bend, islands/wyoming/bend.ts) with the core's flowing river
+// added to its def (the lines in docs: out-river/wyoming-def-lines.md; the manual, WATER, the river): surface0, the
+// measured discharge in through the north edge's three threads, out through the west edge, Manning's n 0.033.
+// The island's still stand-in is off (&still=0). ?cell=2 (or 1.5) for coarser cells (default 1 m); the bend's own
+// switches pass through.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>River bend (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #0b0d10;
+      }
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #island:active {
+        cursor: grabbing;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <script>
+      import { mountIsland } from '../../islands/index';
+      import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
+
+      // where he stood, when the poses run has written it (the gate has a fallback in views.ts)
+      const poses = Object.values(import.meta.glob('../../islands/wyoming/data/poses.json', { eager: true, import: 'default' }))[0];
+      if (poses) setPoses(poses);
+      // the sheets are served from public/_islands/wyoming/ under the site's base
+      setSheetsBase(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/`);
+      const q = new URLSearchParams(location.search);
+      q.set('cut', 'bend');
+      if (!q.has('still')) q.set('still', '0');
+      const def = makeDef(`?${q}`);
+      // ---- the river (the lines for islands-wyoming-3)
+      const base = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/bend/`;
+      const bend = Object.values(import.meta.glob('../../islands/wyoming/data/bend.json', { eager: true, import: 'default' }))[0] as any;
+      const w = bend.water;
+      const e0 = -1780; // the cut's centre east (bend.json cut.world_from_en: z = east - e0)
+      const rect = w.domain.world as [number, number, number, number];
+      const cell = Number(q.get('cell')) || 1;
+      // the domain on whole cells, inside the raster's rectangle, the inflow (+x) and outflow (-z) sides kept on the
+      // slab's border
+      const nx = Math.floor((rect[2] - rect[0]) / cell);
+      const ny = Math.floor((rect[3] - rect[1]) / cell);
+      def.water = {
+        level: w.inflow.level_up_m,
+        domain: [rect[2] - nx * cell, rect[1], rect[2], rect[1] + ny * cell],
+        grid: [nx, ny],
+        open: null,
+        surface0: { url: `${base}surface0.json`, rect },
+        inflow: { edge: '+x', discharge: w.record.discharge_m3s, threads: w.inflow.threads_en.map(([a, b]: number[]) => [a - e0, b - e0]) },
+        outflow: { edge: '-z', span: w.outflow.span_world },
+        manning: w.manning.n,
+      };
+      (window as any).__riverSpec = def.water;
+      const host = document.getElementById('island');
+      if (host) mountIsland(host, def).catch((e) => console.error(e));
+    </script>
+  </body>
+</html>

@@ -6,6 +6,7 @@ import { createFoam, foamingOf } from './foam';
 import { createMirror, optionsOf, type Mirror, type MirrorStats } from './mirror';
 import { ROUTE, SLEEP, createRipples } from './ripples';
 import { GRAVITY, createSolver, type SwellComponent } from './solver';
+import { loadRiver, riverStats, type RiverInfo, type RiverStats } from './river';
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
 import { makeBackdrop } from './backdrop';
@@ -250,6 +251,9 @@ export interface WaterChecks {
   stats: () => Promise<WaterStats>;
   /** Step the sea this many seconds off the frame loop (faster than real time), then ask for a frame. */
   run: (seconds: number) => Promise<number>;
+  /** A river as it stands (river.ts RiverStats: in and out, volume, speeds, spill over dry ground, stage against
+   *  surface0); null for a sea, or before its surface0 has come. */
+  river: (map?: boolean) => Promise<RiverStats | null>;
   /** The column of cells at world x where it crosses the waterline, from `span` cells seaward of the first dry
    *  cell (going up the slab from the near edge) to `span` landward: z, bed, depth, foam and wetness, for
    *  looking at the swash. */
@@ -346,6 +350,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const edges = edgesOf(spec, ctx.query);
   const edge = edges.px || edges.mx || edges.pz || edges.mz ? 'open' : 'wall';
   const swellComponents = swellOf(spec, upBearing, ctx.query.get('spectrum') === 'off');
+  // a river (the manual, WATER, the river): its still surface from `surface0`, its discharge sides
+  const isRiver = !!spec.surface0;
   const solver = createSolver(ctx.renderer, ctx.backend, {
     nx,
     ny,
@@ -360,11 +366,25 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     swell: swellComponents,
     forcing: spec.forcing ?? true,
     gate: gateOf(spec, ctx.query),
-    // (lab only: ?manning=n, the bed's friction, for weighing what damps the swell over a long shelf)
-    manning: Number(ctx.query.get('manning')) || undefined,
+    // (the def's Manning's n; the lab's ?manning=n over it, for weighing what damps the swell over a long shelf)
+    manning: Number(ctx.query.get('manning')) || spec.manning || undefined,
+    // (lab: ?riverbore=0, the sea's gate on a river, for comparison)
+    river: isRiver ? { inflow: spec.inflow?.edge ?? null, outflow: spec.outflow?.edge ?? null, bore: ctx.query.get('riverbore') !== '0' } : undefined,
   });
+  // the river's data, fetched: until it is laid the domain is dry and nothing steps (riverReady)
+  let riverReady = !isRiver;
+  let riverInfo: RiverInfo | null = null;
+  if (isRiver) {
+    void loadRiver(spec, solver, bed, [ox, oz], dx)
+      .then((info) => {
+        riverInfo = info;
+        solver.reset();
+        riverReady = true;
+      })
+      .catch((e) => console.error(`island ${ctx.def.id}: water.surface0`, e));
+  }
   // the ripple layer (ripples.ts): on unless the def says false or the address ?ripples=off
-  const rippleSpec = spec.ripples === false ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
+  const rippleSpec = spec.ripples === false || isRiver ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
   const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, origin: [ox, oz], level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined, wake: ctx.query.get('wake') === 'line' ? 'line' : undefined }) : null;
   solver.setRoute(ripples ? ROUTE : null);
   // ---- the still regime (the manual, WATER, still water). A sea with no swell coming in (none, or forcing off and
@@ -397,7 +417,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   let nextCheck = 0;
   const clock = (): number => slept + solver.time;
   const timed: typeof solver = Object.create(solver, { time: { get: clock } });
-  const forced = (): boolean => swellComponents.length > 0 && solver.forcing;
+  // (a river runs: it never sleeps)
+  const forced = (): boolean => (swellComponents.length > 0 && solver.forcing) || isRiver;
   const wake = (): void => {
     touches++;
     lastTouch = clock();
@@ -533,7 +554,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       });
   };
   const advance = (seconds: number): void => {
-    if (busy) return;
+    if (busy || !riverReady) return;
     acc += seconds;
     let n = Math.round(acc / WATER_DT);
     if (n > MAX_STEPS) {
@@ -587,7 +608,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const wetAt = (x: number, z: number): boolean => {
     const i = Math.floor(x / dx - ox / dx);
     const j = Math.floor(z / dx - oz / dx);
-    return i >= 0 && i < nx && j >= 0 && j < ny && bed[j * nx + i] < level32p;
+    return i >= 0 && i < nx && j >= 0 && j < ny && bed[j * nx + i] < (solver.rest ? solver.rest[j * nx + i] - 0.02 : level32p);
   };
   /** A stone's splash is three beats, each a stone pass: the dip, the water thrown back up out of it as it
    *  closes, and a second, smaller dip, at the times the hole's own rebound keeps (in units of radius over
@@ -611,7 +632,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     const r = Math.max(radius, 3 * dx);
     const i = Math.floor(x / dx - ox / dx);
     const j = Math.floor(z / dx - oz / dx);
-    const beat = r / Math.sqrt(GRAVITY * Math.max(level32p - bed[j * nx + i], 1));
+    const beat = r / Math.sqrt(GRAVITY * Math.max((solver.rest ? solver.rest[j * nx + i] : level32p) - bed[j * nx + i], 1));
     // (the solver's beats only where its share is not exactly 0: the still regime)
     if (forced() || reachesSolver(x, z, x, z, 3 * r + 2 * dx)) {
       wake();
@@ -1282,6 +1303,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         ctx.requestFrame();
       }
       return solver.time;
+    },
+    river: async (map) => {
+      if (!riverInfo || !solver.rest) return null;
+      return riverStats(solver, riverInfo, await solver.readback(), map);
     },
   };
 
