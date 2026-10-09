@@ -16,8 +16,9 @@
 //                in the scene (RIDE_TITLE: a placeholder, his to approve)
 //   breath-a     in #ride, 0.45 of a screen, before "Pointing the way through the sage" (after the first three rows)
 //   breath-b     in #ride, 0.45 of a screen, after the horse's pair (the cut-out and its frame stay together)
-//   open-fire    the head of #fire: 1.2 screens (the evening and the fire's clearing are to be built there; for now it
-//                is the sage in daylight)
+//   open-fire    the head of #fire: 1.2 screens of night sage with the fire in its clearing (lab/_wyoming-room-night.ts)
+//   foot         the page's last screen: night sage, then the camera tilts back up to the range (lab/_wyoming-room-ending.ts)
+//                with the link to the next room over it
 // The open river after the tilt is the opener's own screen (one window of water before the first water row).
 // Out of the page since October 9: `range` and `open` (the pen Tetons strip and the old world's opening: the real range
 // opens the room; his to rule whether anything of the strip returns) and `sparks` (the pen fire strip: he retired it and made the fire the ground's light).
@@ -117,6 +118,7 @@ export const SLOTS = {
   breathA: 'breath-a',
   breathB: 'breath-b',
   openFire: 'open-fire',
+  foot: 'foot',
 } as const;
 
 /** The open stretches' heights, in window heights. */
@@ -125,9 +127,13 @@ export const OPEN: Readonly<Record<string, number>> = {
   [SLOTS.breathA]: 0.45,
   [SLOTS.breathB]: 0.45,
   [SLOTS.openFire]: 1.2,
+  [SLOTS.foot]: 1,
 };
 /** The ride's title, standing in the scene in its opening. A PLACEHOLDER: the words are Jack's to approve. */
 export const RIDE_TITLE = 'The ride';
+/** The link at the foot, over the range under the moon. A PLACEHOLDER: which room follows Wyoming is Jack's to rule. */
+export const NEXT_ROOM_TITLE = 'Holy Cities';
+export const NEXT_ROOM_HREF = '/photography/holy-cities/';
 
 /**
  * THE ROWS, one line each, top to bottom. To change them:
@@ -182,6 +188,7 @@ const FIRE: RoomItem[] = [
   row('DSC_8487', 'DSC_8490'),
   row('IMG_2384', 'IMG_2405'),
   row('IMG_2385', 'IMG_2386'),
+  slot(SLOTS.foot),
 ];
 
 /**

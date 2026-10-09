@@ -9,14 +9,16 @@
 // Open stretches (_room.ts OPEN): slots of a height with nothing in them, so the ground has the window; the ride's
 // has its title standing in the scene (a placeholder, his to approve), its ink chosen from the ground under it.
 //
-// Not built (and not faked): the evening and the fire (#fire stands on the daylight sage), the fly cast re-seated on
-// the water (the old cast scene is out of its slot unless ?cast=1), the moonlit tilt back up, phones, and reduced
+// The evening, the night and the fire are lab/_wyoming-room-night.ts; the tilt back up at the foot is
+// lab/_wyoming-room-ending.ts (a night GRADE over the island's day scene, not a relighting).
+// Not built (and not faked): the fly cast re-seated on
+// the water (the old cast scene is out of its slot unless ?cast=1), phones, and reduced
 // motion beyond the photograph and then still ground. Without WebGPU the photograph is the first screen of a plain page.
 import Room from '../../../components/room/Room.astro';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import Rail from './_Rail.astro';
-import { DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+import { DAY_GROUND, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
 import { weatherAt } from './_records';
 
 const room = wyomingRoom();
@@ -79,6 +81,9 @@ const hours = Object.fromEntries(
       <div slot={SLOTS.breathA} class="wy-slot wy-open" data-slot={SLOTS.breathA} style={`height:${OPEN[SLOTS.breathA] * 100}vh`}></div>
       <div slot={SLOTS.breathB} class="wy-slot wy-open" data-slot={SLOTS.breathB} style={`height:${OPEN[SLOTS.breathB] * 100}vh`}></div>
       <div slot={SLOTS.openFire} class="wy-slot wy-open" data-slot={SLOTS.openFire} style={`height:${OPEN[SLOTS.openFire] * 100}vh`}></div>
+      <div slot={SLOTS.foot} class="wy-slot wy-open wy-foot" data-slot={SLOTS.foot} style={`height:${OPEN[SLOTS.foot] * 100}vh`}>
+        <a class="wy-next" href={NEXT_ROOM_HREF}><span>Next</span>{NEXT_ROOM_TITLE}</a>
+      </div>
       <Rail slot="instrument" />
     </Room>
     <script type="application/json" is:inline data-wy-times set:html={JSON.stringify(times)} />
@@ -230,6 +235,33 @@ const hours = Object.fromEntries(
     font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     letter-spacing: -0.01em;
     color: #fdfbf3;
+  }
+  /* the foot: the link to the next room, over the night ground and then the range (lab/_wyoming-room-ending.ts) */
+  .room[data-room='wyoming'] .wy-foot {
+    z-index: 6;
+  }
+  .room[data-room='wyoming'] .wy-next {
+    position: absolute;
+    left: 24px;
+    bottom: 12vh;
+    z-index: 6;
+    pointer-events: auto;
+    font: 400 44px/1.05 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+    color: #fdfbf3;
+    text-decoration: none;
+  }
+  .room[data-room='wyoming'] .wy-next span {
+    display: block;
+    margin-bottom: 10px;
+    font: 500 12px/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    opacity: 0.8;
+  }
+  .room[data-room='wyoming'] .wy-next:hover {
+    text-decoration: underline;
+    text-underline-offset: 6px;
   }
   .room[data-room='wyoming'] .wy-open__title[data-wy-ink='dark'] {
     color: #0b0c08;

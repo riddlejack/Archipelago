@@ -31,6 +31,7 @@
 import { DepthTexture, FloatType, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import { createWind, type Wind } from './_wyoming-room-wind';
 import { mountNight } from './_wyoming-room-night';
+import { mountEnding } from './_wyoming-room-ending';
 import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
 import { mountRiverCamera, type RiverCamera } from './_wyoming-room-river-camera';
 import { mountIsland } from '../../islands/index';
@@ -270,7 +271,14 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
       first = false;
     }
   }
-  const vcOf = (k: number): number => v0 + ((k + 0.5) * SH) / ppm;
+  // THE GROUND'S EAST EDGE (the fire builder, October 9): the bend's ground ends about 218 m east of his pose (measured
+  // on the page: flat void past it), and the page runs on past that. Until the island's ground reaches further (an ask
+  // for the islands thread), a strip past the edge is drawn from the last `wrapN` strips of ground before it, again:
+  // the sage jumps at those seams (the track, the wind and the night are laid by the page's place and do not). ?wrap=0
+  const WRAP_N = num('wrapN', 3);
+  const edgeK = num('wrap', 1) !== 0 ? Math.floor((((z0 + num('edgeDz', 218)) * sinP - ctx.heightAt(xc, z0 + 200) * cosP - v0) * ppm) / SH) : 1e9;
+  const srcK = (k: number): number => (k < edgeK || edgeK < WRAP_N ? k : edgeK - WRAP_N + ((k - edgeK) % WRAP_N));
+  const vcOf = (k: number): number => v0 + ((srcK(k) + 0.5) * SH) / ppm;
   const vcWin = v0 + (0.5 * H) / ppm;
   const placeRide = (vc: number, hh = H / ppm / 2): void => {
     const ty = yBluff, tz = (vc + ty * cosP) / sinP;
@@ -283,12 +291,23 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // ---- the move's path
   const eye0: V3 = [x0, dsc.position[1], z0];
   const fwd = (heading: number, pitch: number): V3 => { const f = axes(heading, pitch, 0).fwd; return [f[1], f[2], f[0]]; };
-  const A1: V3 = [xc, yBluff, (vcWin + yBluff * cosP) / sinP];
+  let A1: V3 = [xc, yBluff, (vcWin + yBluff * cosP) / sinP];
   const f0 = fwd(BEND_POSE.heading, BEND_POSE.pitch);
-  const d0 = Math.min(300, Math.max(30, (A1[0] - eye0[0]) * f0[0] + (A1[1] - eye0[1]) * f0[1] + (A1[2] - eye0[2]) * f0[2]));
-  const A0: V3 = [eye0[0] + f0[0] * d0, eye0[1] + f0[1] * d0, eye0[2] + f0[2] * d0];
+  let d0 = Math.min(300, Math.max(30, (A1[0] - eye0[0]) * f0[0] + (A1[1] - eye0[1]) * f0[1] + (A1[2] - eye0[2]) * f0[2]));
+  let A0: V3 = [eye0[0] + f0[0] * d0, eye0[1] + f0[1] * d0, eye0[2] + f0[2] * d0];
   const focal0 = BEND_POSE.focalPx * Math.max(W / BEND_POSE.width, H / BEND_POSE.height);
-  const m0 = focal0 / d0;
+  let m0 = focal0 / d0;
+  // (the ending, _wyoming-room-ending.ts: the same move on a second path, from the ride's lens over the page's last
+  // window to his pose's heading and lens from an eye east of the page's foot)
+  let vcEnd = vcWin, rollK = 1;
+  const pathTop = { A0, A1, d0, m0, vc: vcWin };
+  const setPath = (foot: boolean): void => {
+    if (!foot) { ({ A0, A1, d0, m0 } = pathTop); vcEnd = pathTop.vc; rollK = 1; return; }
+    const vc = v0 + (Math.min(total, edgeK * SH) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
+    const ze = a1[2] + num('endBack', 45), eye: V3 = [xc, ctx.heightAt(xc, ze) + num('endUp', 5), ze];
+    const d = Math.min(300, Math.max(30, (a1[0] - eye[0]) * f0[0] + (a1[1] - eye[1]) * f0[1] + (a1[2] - eye[2]) * f0[2]));
+    A1 = a1; d0 = d; A0 = [eye[0] + f0[0] * d, eye[1] + f0[1] * d, eye[2] + f0[2] * d]; m0 = focal0 / d; vcEnd = vc; rollK = 0;
+  };
   const turn = ((270 - BEND_POSE.heading + 540) % 360) - 180;
   let world: any = null;
   (ctx.world.parent ?? ctx.world).traverse((o: any) => { if (o.name === 'wyoming world') world = o; });
@@ -301,10 +320,10 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     const f = fwd(BEND_POSE.heading + turn * v, pitch);
     const A: V3 = [A0[0] + (A1[0] - A0[0]) * v, A0[1] + (A1[1] - A0[1]) * v, A0[2] + (A1[2] - A0[2]) * v];
     const position: V3 = [A[0] - f[0] * c, A[1] - f[1] * c, A[2] - f[2] * c];
-    return { position, target: [A[0] + f[0] * 600, A[1] + f[1] * 600, A[2] + f[2] * 600], fov: (2 * Math.atan(hh / c)) / RAD, roll: BEND_POSE.roll * (1 - v), hh, k, c, pitch, eyeDist: k > 0 ? 1 / k : Infinity };
+    return { position, target: [A[0] + f[0] * 600, A[1] + f[1] * 600, A[2] + f[2] * 600], fov: (2 * Math.atan(hh / c)) / RAD, roll: BEND_POSE.roll * (1 - v) * rollK, hh, k, c, pitch, eyeDist: k > 0 ? 1 / k : Infinity };
   };
   const place = (v: number): void => {
-    if (v >= 1) placeRide(vcWin);
+    if (v >= 1) placeRide(vcEnd);
     else {
       const p = poseAt(v);
       pj.hh = p.hh; pj.k = p.k; pj.c = p.c;
@@ -876,6 +895,11 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   begin = () => { if (state === 'cover') void play('down'); else if (state === 'loading') pending = true; };
   back = () => { if (state === 'end' && !o.skipMove) { block(true); void play('up'); } };
 
+  const ending = mountEnding({
+    host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping,
+    pause: async () => { stopped = true; await settled(); },
+    resume: async () => { await setMode(false); if (state === 'end') { stopped = false; pump(); } },
+  });
   // ---- under the photograph: the first pieces, then the move's resolution and its path once, unseen
   stopped = false;
   await setMode(false);
@@ -905,7 +929,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, radii, bigStats, night, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, wet, setCovers, trailAt, treesAt, profile, total,
+    log, pieces, drawn, radii, bigStats, night, ending, edgeK, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     eastEdge, rail,
