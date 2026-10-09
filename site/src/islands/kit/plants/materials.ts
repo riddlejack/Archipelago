@@ -338,11 +338,13 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
     return { alpha, own: h.w, keel: off.div(max(halfW, 0.05)) };
   };
   // (a spray's leaves are a pixel or two across: its own cell's leaf alone. The five neighbours cost five times as
-  // much per pixel and are not seen at that size. Everything read after the branch is a variable made before it.)
+  // much per pixel and are not seen at that size. Nor are they asked where the pixel is wholly inside its own cell's
+  // leaf: none can raise an alpha of 1, so the answer is the same (heath-cost: frame pairs at the ladder's six poses
+  // equal to the pixel). Everything read after the branch is a variable made before it.)
   const cutOut = Fn(() => {
     const c0 = leafIn(0, 0);
     const a = c0.alpha.toVar('sageCutA'), o = c0.own.toVar('sageCutOwn'), kk = c0.keel.toVar('sageCutKeel');
-    If(lie.z.lessThan(0.5), () => {
+    If(lie.z.lessThan(0.5).and(a.lessThan(1)), () => {
       for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [-1, -1], [-1, 1]]) {
         const k = leafIn(dr, dc), more = k.alpha.greaterThan(a);
         o.assign(select(more, k.own, o)); kk.assign(select(more, k.keel, kk)); a.assign(max(a, k.alpha));
@@ -472,8 +474,9 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   m.colorNode = mix(mix(live, dead, clamp(deadV, 0, 1)), stemC, step(1.5, deadV)).mul(mix(0.86, 1, reach));
   // shredded: a ribbon's edges are torn in long strips, each side its own, so a stem is not a clean band
   const uu = u.toVarying('vWoodU');
-  const tear = (k: number) => mix(0.55, 1, smoothstep(-0.35, 0.3, mx_noise_float(vec2(t2.w.mul(91).add(k).toVarying('vWoodR' + k), st.y.mul(0.9)))));
-  const edge = select(uu.greaterThan(0), tear(0), tear(7));
+  // (each side its own strip: one noise at that side's offset, 0 or 7. A select between two noises paid for both.)
+  const tearR = t2.w.mul(91).toVarying('vWoodR');
+  const edge = mix(0.55, 1, smoothstep(-0.35, 0.3, mx_noise_float(vec2(tearR.add(select(uu.greaterThan(0), float(0), float(7))), st.y.mul(0.9)))));
   const nearKeep = dissolve(farShare(U, selSize(U, iPos.xyz), iPos.w).toVarying('vWoodFar'), footHash(iPos.xyz).toVarying('vWoodOwn'), false);
   m.opacityNode = clamp(edge.sub(abs(uu)).div(max(fwidth(uu), 1e-4)).add(0.5), 0, 1).mul(nearKeep);
   m.alphaTest = 0.01;

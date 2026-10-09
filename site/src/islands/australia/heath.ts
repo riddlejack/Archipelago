@@ -29,9 +29,17 @@ import { KIND, LOBE, Records, SLUMP_SITES, TUFT, addShrub, grow, plantColour, si
 import { simpleLobes, sprigLobes } from './heath/lobes';
 import { Cells, Watch, gather } from './heath/stream';
 import { tuftLayer } from './heath/tussock';
-import { mountKit, type HeathKit } from './heath/kit';
+import { mountKit, warmKit, type HeathKit } from './heath/kit';
 
 export { KIND } from './heath/field';
+
+// (?heath=kit, round four, heath-cost: the kit's library, about a second of growing in its workers, begins as this
+// module loads, with the page's script, so it is grown by the time the build asks for it; build() warms it again,
+// which does nothing when it is already growing. When the kit is the default this belongs in the island's def.)
+if (typeof location !== 'undefined') {
+  const q = new URLSearchParams(location.search);
+  if (q.get('heath') === 'kit') warmKit(q);
+}
 
 /** The record's wind at his minute: 2.96 m/s from 199 degrees (Open-Meteo, 17 March 2026, 14:00 local). */
 const WIND_FROM = 199;
@@ -112,6 +120,12 @@ export function plantClump(ctx: IslandContext, position: [number, number, number
 export async function build(ctx: IslandContext): Promise<void> {
   const mode = ctx.query.get('heath');
   if (!ctx.heightfield || mode === '0') return;
+  // (kit: its library begins growing in its workers now, beside the field's long task below; the yield lets the
+  // workers start, which they cannot while the main thread is held)
+  if (mode === 'kit') {
+    warmKit(ctx.query);
+    await new Promise((r) => setTimeout(r, 0));
+  }
   const hf = ctx.heightfield;
   const t0 = performance.now();
   // the leaves' maps load (and decode off the main thread) while the field grows
@@ -290,6 +304,8 @@ export async function build(ctx: IslandContext): Promise<void> {
       drawn: () => ({ ...gathered, cliffSimple: cliffSimple.count }),
       /** ?heath=kit: the kit's records, selections and stats */
       kit: kit ? () => ({ ...kit!.stats(), plants: { ...kit!.plants.stats(), bands: undefined } }) : null,
+      /** ?heath=kit, for checks: the kit's Plants (its uniforms, cuts, budget, debug switches) */
+      kitPlants: kit ? () => kit!.plants : null,
       uniforms: { near: () => U.near.value, far: () => U.far.value },
       /** lab: plantClump at a world point, as the cliff's and stacks' builders call it */
       clump: (p: [number, number, number], size: number, kind: ClumpKind) => plantClump(ctx, p, size, kind),

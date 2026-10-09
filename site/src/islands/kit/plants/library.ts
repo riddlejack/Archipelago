@@ -121,8 +121,10 @@ export function warmLibrary(spec: LibrarySpec): void {
   if (!warm.has(k)) warm.set(k, grown(spec));
 }
 
-/** workers the library is grown across (its plants dealt round them) */
-const PARTS = 3;
+/** workers the library is grown across (its plants dealt round them): three, or up to six where the machine has the
+ *  cores to spare beside the page (heath-cost: the heath's 50 plants took about a second a worker in three). Each plant
+ *  is grown from its own params, so the library is the same to the bit whichever worker grows which plant. */
+const PARTS = Math.max(3, Math.min(6, (typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4) - 6));
 
 function grown(spec: LibrarySpec): Promise<Library> {
   const t0 = performance.now();
