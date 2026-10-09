@@ -39,6 +39,8 @@ import {
   FloatType,
   HalfFloatType,
   Matrix4,
+  NoBlending,
+  NormalBlending,
   PerspectiveCamera,
   Plane,
   RenderTarget,
@@ -311,10 +313,13 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
     clip.enabled = true;
     scene.backgroundNode = null;
     renderer.setClearColor(0x000000, 0);
+    const sortWas = (renderer as unknown as { _opaqueSort: unknown })._opaqueSort ?? null;
+    renderer.setOpaqueSort(opaqueFirst as unknown as Parameters<typeof renderer.setOpaqueSort>[0]);
     try {
       renderer.setRenderTarget(target);
       renderer.render(scene, mirrorCam);
     } finally {
+      renderer.setOpaqueSort(sortWas as Parameters<typeof renderer.setOpaqueSort>[0]);
       renderer.setRenderTarget(wasTarget);
       renderer.setClearColor(clearWas, wasClearAlpha);
       scene.backgroundNode = wasBackground;
@@ -352,6 +357,20 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
     },
   };
 }
+
+/**
+ * The mirror's opaque order: three's (group, render order, depth, id), except that within one render order what
+ * blends (a material in the opaque list with blending other than normal, as High places' tree cards: colour
+ * replaced, alpha laid over what is there) draws after what does not. The mirror's target starts see-through and
+ * its alpha is the reflection's coverage, so a card drawn before the ground behind it kept its own alpha and hid the
+ * ground by depth: the sky came through. The window's pass starts from the opaque sky and does not care. (Found
+ * 9 October from High places' ground in tiles: the tripod's reflection lost the wall behind the trees, 6.5% of
+ * the frame over 20 levels; the same with culling off, none with sorting off.)
+ */
+type Item = { groupOrder: number; renderOrder: number; z: number; id: number; material: { blending: number } };
+const blends = (m: { blending: number }): number => (m.blending !== NoBlending && m.blending !== NormalBlending ? 1 : 0);
+const opaqueFirst = (a: Item, b: Item): number =>
+  a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || blends(a.material) - blends(b.material) || a.z - b.z || a.id - b.id;
 
 const smooth = (e0: number, e1: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
