@@ -457,7 +457,10 @@ export function createSage(o: SageOptions): Sage {
     const visibleAtAll = ortho ? pxK >= shrubCut : true;
 
     // ---- HELD: the plants about the eye, decided again only when the eye has moved (or what they were decided for changed)
-    const R = !ortho && debug.reach > 0 ? Math.min(pxK / debug.reach, REACH_MOST) : 0;
+    // (its reach in the window's own device pixels, not the drawing buffer's: a governor that draws at half scale
+    // shows a plant as large on the screen, so the ball keeps its size; the levels follow the buffer, as the view's do)
+    const canvasPx = renderer && typeof window !== 'undefined' ? renderer.domElement.clientHeight * (window.devicePixelRatio || 1) : 0;
+    const R = !ortho && debug.reach > 0 ? Math.min((pxK * Math.max(1, canvasPx / hPx)) / debug.reach, REACH_MOST) : 0;
     const hKey = hPx + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.heldBudget + '|' + (atlas ? 1 : 0);
     /** a new held set, committed with this selection (undefined: the one drawn stays; null: none) */
     let next: HeldSet | null | undefined;
