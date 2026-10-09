@@ -13,7 +13,7 @@
 //    cliffs take rock.ts's stone from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, dFdx, dFdy, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, uniform, vec2, vec3,
+  Fn, If, cameraPosition, dFdx, dFdy, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { noiseTaps } from './sand';
@@ -109,7 +109,7 @@ const triple = (k: string, d: [number, number, number], old: [number, number, nu
 /** The orthophoto's grade taken out on the bare stone (linear multipliers on the albedo sheet and the stone's tone) */
 const STONE_GRADE = triple('capeg', [1.5, 1.25, 1.05]);
 /** and on the leaves (the maquis' tone, and the albedo sheet where the cover says maquis) */
-const LEAF_GRADE = triple('capel', [1, 1, 1]);
+const LEAF_GRADE = triple('capel', [0.95, 1.0, 0.55]);
 /** The cape's share of the sky's light (the fill and the dome's), and the warm light its own lit stone and leaves throw
  *  into its shade in place of the rest (linear, times the ground's own colour; ground.ts adds it as light) */
 const CAPE_SKY = Number(_q.get('capesky') ?? (CAPE_LOOK_B6 ? 1 : 0.7));
@@ -215,6 +215,18 @@ export function capeSurface(o: CapeOptions) {
         .mul(float(1).add(n0.y.mul(0.12).mul(fine)));
       let bare: any = bareTone.mul(stoneDetail);
       bare = mix(bare, bareTone.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.6)); // orange lichen on the grey (009)
+      // Round the maquis' clumps (the cover read over about 4 m): the ground darkens toward them, in their shade and
+      // the litter under them, and the carritx grass and the low scrub between them turn the stone olive in tufts (009)
+      const around = smoothstep(0.06, 0.4, texture(o.sheets.cover, uv).level(2).r).mul(float(1).sub(veg));
+      const tufts = smoothstep(0.05, 0.35, n1.y.mul(0.6).add(n2.x.mul(0.5)).add(around.mul(0.5)).sub(0.25)).mul(around);
+      bare = mix(bare, bareTone.mul(vec3(0.62, 0.66, 0.4)), tufts.mul(0.75));
+      bare = bare.mul(float(1).sub(around.mul(0.42)));
+      // and the small scrub and the grass's tussocks over all of it, half a metre and less, thickest by the maquis: the
+      // fine dark speckle of 008's tops (bare, the ground read as snow from 120 m)
+      const tussock = smoothstep(0.16, 0.36, n1.w.mul(0.7).add(n0.y.mul(0.45)).add(around.mul(0.25))).mul(float(1).sub(veg));
+      // (close by they are let down to a tint: as flat patches under a few metres they read as paint, not plants)
+      const seenFrom = smoothstep(40, 100, length(cameraPosition.sub(p)));
+      bare = mix(bare, bareTone.mul(vec3(0.42, 0.46, 0.28)), tussock.mul(mix(float(0.22), float(0.7), seenFrom)));
       // rubble: stones of a hand to a forearm in a paler mortar, where the survey says stone stands
       const rubble = smoothstep(0.1, -0.1, n1.w.mul(0.8).add(n0.x.mul(0.4)));
       bare = mix(bare, mix(bareTone.mul(0.92), bareTone.mul(1.12), rubble), stone.mul(0.7));

@@ -632,12 +632,15 @@ def classify_cover(G, log=print):
     w = bright.astype(np.float32)
     ref = cv2.GaussianBlur(Y * w, (0, 0), 12 / CELL) / np.maximum(cv2.GaussianBlur(w, (0, 0), 12 / CELL), 1e-4)
     ref = np.where(cv2.GaussianBlur(w, (0, 0), 12 / CELL) > 0.02, ref, float(np.median(Y[bright])))
-    dark = np.clip((0.62 - Y / np.maximum(ref, 1e-3)) / 0.3, 0, 1)               # 0 at 62% of the stone, 1 under 32%
+    # (round three, B7: 0 at 62% of the stone found maquis on 10 to 14% of the knoll round the lighthouse, where 29 to 42%
+    # of the picture there is darker than 70 of 255 and his 013 shows the knoll under dense maquis; at 72% the clumps'
+    # paler, sunlit crowns and the low scrub are taken too)
+    dark = np.clip((0.72 - Y / np.maximum(ref, 1e-3)) / 0.3, 0, 1)               # 0 at 72% of the stone, 1 under 42%
     green = np.clip((gr - 0.335) / 0.03, 0, 1) * np.clip((0.34 - bl) / 0.04, 0, 1)
     stands = np.clip((chm - 0.12) / 0.3, 0, 1)         # (the surface model reads bare rock at 0.1 to 0.3 m in stripes)
     # the surface model's lip on a cliff's edge is not a plant: a steep bare earth, a tall reading, a stone colour
     lip = np.clip((slope - 42) / 12, 0, 1) * (1 - green)
-    veg = np.clip(np.maximum(stands * np.maximum(dark, green * 0.8), dark * 0.85 * (Y < 0.5 * ref)), 0, 1) * (1 - lip) * land
+    veg = np.clip(np.maximum(stands * np.maximum(dark, green * 0.8), dark * 0.85 * (Y < 0.58 * ref)), 0, 1) * (1 - lip) * land
     veg = cv2.GaussianBlur(veg.astype(np.float32), (0, 0), 0.6)
     stone = np.clip((chm - 0.4) / 0.4, 0, 1) * (1 - np.maximum(dark, green)) * (1 - lip) * (chm < 4.5) * land
     stone = cv2.morphologyEx(stone.astype(np.float32), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
@@ -690,6 +693,13 @@ def find_trees(G, veg, log=print):
         seen = float(tall[r, k]) - 0.1
         hgt = seen if seen > 0.5 else 0.45 * 2 * rad
         out.append((tr.c + (k + 0.5) * CELL, tr.f - (r + 0.5) * CELL, float(np.clip(hgt, 0.5, 3.4)), float(np.clip(rad, 0.5, 4.0)), 0))
+    # nothing grows in the lighthouse's house or tower: the survey's tower and the house's dark roof and solar panels
+    # read as crowns (a 13.7 m "pine" stood 3 m from the tower once the maquis' threshold was let out; round three, B7).
+    # The tower's place is lighthouse_facts' (meta.json lighthouse.survey.towerUtm3043); the house is 19.7 m across.
+    tE, tN = 518128.91, 4423494.63
+    keep = [o for o in out if math.hypot(o[0] - tE, o[1] - tN) > 12.0]
+    n_trees -= sum(1 for o in out[:n_trees] if math.hypot(o[0] - tE, o[1] - tN) <= 12.0)
+    out = keep
     hs = np.array([o[2] for o in out[n_trees:]]) if len(out) > n_trees else np.zeros(1)
     log(f"cape ground: {n_trees} trees over 3.5 m and {len(out) - n_trees} shrubs (heights p50 {np.median(hs):.1f} m, p90 "
         f"{np.percentile(hs, 90):.1f} m)")

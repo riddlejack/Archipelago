@@ -13,7 +13,7 @@
   "albedo": {
     "file": "cape-albedo.webp",
     "encoding": "sRGB albedo under the island's light (the flight's shading divided out)",
-    "gain": 0.6541,
+    "gain": 0.6383,
     "stoneAlbedo": 0.22
   },
   "cover": {
@@ -33,7 +33,7 @@
   },
   "trees": {
     "file": "cape-trees.json",
-    "count": 4322
+    "count": 5312
   },
   "flightSun": {
     "azimuth": 117.5,

@@ -10,10 +10,25 @@
 // to four clumps on a leaning trunk.
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, float, hash, max, mix, normalWorld, normalize, positionLocal, positionWorld, sin, smoothstep,
-  transformNormalToView, uniform, vec3,
+  attribute, cameraPosition, dFdx, dFdy, float, hash, length, max, mix, normalWorld, normalize, positionLocal, positionWorld, sin,
+  smoothstep, transformNormalToView, uniform, vec3,
 } from 'three/tsl';
+import { capeDaylight } from './cape-ground';
 import { noiseTaps } from './sand';
+
+const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const OLD = _q.get('capelook') === 'b6';
+const triple = (k: string, d: number[]) => { const v = (_q.get(k) ?? '').split(',').map(Number); return v.length === 3 && v.every(Number.isFinite) ? v : d; };
+/** The crowns' colour from above (the orthophoto's, a blue-grey green through the flight's haze) turned to his maquis'
+ *  olive (009: the lit crowns 99 107 88, the darks 22 34 26), linear */
+const LEAF_GRADE = triple('leafg', OLD ? [1, 1, 1] : [0.9, 0.95, 0.5]);
+/** the leaves' share of the sky's light, and the light given back in their own colour (cape-ground.ts's bounce) */
+const LEAF_SKY = Number(_q.get('leafsky') ?? (OLD ? 1 : 0.75));
+const LEAF_BOUNCE = triple('leafbounce', OLD ? [0, 0, 0] : [0.14, 0.16, 0.06]);
+/** The shrubs are circles packed into the maquis' patches, and circles leave gaps: on layout t they covered 73% of the
+ *  maquis (29,000 m2 of shrubs and 3,400 of pines on 44,300 of cover over half). A clump fills its patch, so each is
+ *  drawn 1.15 times as wide (the area 1.32 times): the maquis whole, as from his hill (round three, B7) */
+const SHRUB_FILL = Number(_q.get('shrubfill') ?? (OLD ? 1 : 1.15));
 
 export interface CapeTreesOptions {
   crowns: number[][];
@@ -27,19 +42,76 @@ export interface CapeTreesOptions {
   reach?: number;
 }
 
-/** A lumpy dome of unit radius and height (base at y = 0): an icosphere's upper part, pushed in and out. */
-function domeGeometry(seed: number) {
-  const g = new THREE.IcosahedronGeometry(1, 1);
+/** An icosphere with its vertices shared (three's is one triangle at a time, so its normals came out per face: the
+ *  facets that showed on every shrub at 120 m). */
+function smoothSphere(detail: number) {
+  const g = new THREE.IcosahedronGeometry(1, detail);
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
-  const v = new THREE.Vector3();
+  const key = new Map<string, number>(), P: number[] = [], index: number[] = [];
   for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    const lump = 1 + 0.16 * Math.sin(v.x * 5.1 + seed) * Math.cos(v.z * 4.3 - seed * 0.7) + 0.1 * Math.sin(v.y * 7.7 + v.x * 3.1 + seed * 2.3);
-    v.multiplyScalar(lump);
-    // the dome: the lower half flattened to the ground, the top a little flat
-    const y = v.y < -0.15 ? -0.15 + (v.y + 0.15) * 0.15 : v.y;
-    pos.setXYZ(i, v.x, (y + 0.17) / 1.17, v.z);
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+    let n = key.get(k);
+    if (n === undefined) { n = P.length / 3; key.set(k, n); P.push(x, y, z); }
+    index.push(n);
   }
+  g.dispose();
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  out.setIndex(index);
+  return out;
+}
+
+/** A maquis clump of unit radius and height (base at y = 0): several rounded lobes grown together, as mastic, wild olive
+ *  and rosemary stand in his 009, with a ragged leafy edge. One surface: each direction from the middle goes out to the
+ *  farthest lobe it meets, so the lobes meet in soft creases, and its normals are shared, so no facet shows. */
+function clumpGeometry(seed: number) {
+  const g = smoothSphere(3);
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  let s = seed * 9301 + 49297;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  // a middle lobe, so every direction meets one, and four to six round it, the higher ones nearer the middle
+  const lobes: [number, number, number, number][] = [[0, 0.38, 0, 0.5]];
+  const n = 5 + Math.floor(rnd() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rnd() * 0.8, d = 0.45 + rnd() * 0.3, r = 0.26 + rnd() * 0.18;
+    lobes.push([Math.cos(a) * d, 0.12 + (0.75 - d) * 0.7 + rnd() * 0.3, Math.sin(a) * d, r]);
+  }
+  // and two or three crowning the middle, so the top is lumpy too
+  for (let i = 0; i < 2 + Math.floor(rnd() * 2); i++) {
+    const a = rnd() * Math.PI * 2, d = 0.15 + rnd() * 0.2;
+    lobes.push([Math.cos(a) * d, 0.62 + rnd() * 0.2, Math.sin(a) * d, 0.24 + rnd() * 0.12]);
+  }
+  const v = new THREE.Vector3();
+  let top = 0, wide = 0;
+  const P = new Float32Array(pos.count * 3), crease = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    let t = 0, t2 = 0;
+    for (const [cx, cy, cz, r] of lobes) {
+      const b = v.x * cx + v.y * cy + v.z * cz, c = cx * cx + cy * cy + cz * cz - r * r, disc = b * b - c;
+      if (disc < 0) continue;
+      const hit = b + Math.sqrt(disc);
+      if (hit > t) { t2 = t; t = hit; } else if (hit > t2) t2 = hit;
+    }
+    // where two lobes meet the leaves are in each other's shade: a crease, dark (the colour reads it)
+    crease[i] = Math.max(0, 1 - (t - t2) / 0.14);
+    // the leaves' clusters break the edge: a few sizes of lumps, a tenth of the radius at most
+    t *= 1 + 0.07 * Math.sin(v.x * 9.1 + seed * 3.1) * Math.sin(v.y * 8.3 - seed) * Math.sin(v.z * 10.7 + seed * 1.7)
+      + 0.05 * Math.sin(v.x * 17.3 + v.z * 13.1 + seed * 5.3) * Math.cos(v.y * 15.7 - v.x * 4.1);
+    let y = v.y * t;
+    // the underside pressed to the ground: it spreads a little at the foot
+    if (y < 0) y *= 0.12;
+    P[i * 3] = v.x * t * (y < 0.05 ? 1.06 : 1); P[i * 3 + 1] = y; P[i * 3 + 2] = v.z * t * (y < 0.05 ? 1.06 : 1);
+    top = Math.max(top, y); wide = Math.max(wide, Math.hypot(v.x * t, v.z * t));
+  }
+  // unit radius and height, the foot a few centimetres under the ground's level
+  const yMin = P.reduce((m, val, i) => (i % 3 === 1 ? Math.min(m, val) : m), 0);
+  for (let i = 0; i < pos.count; i++) {
+    P[i * 3] /= wide; P[i * 3 + 2] /= wide; P[i * 3 + 1] = (P[i * 3 + 1] - yMin) / (top - yMin);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('crease', new THREE.BufferAttribute(crease, 1));
   g.computeVertexNormals();
   return g;
 }
@@ -107,21 +179,33 @@ export function createCapeTrees(o: CapeTreesOptions) {
 
   // the leaves: the crown's own colour from above, in clumps lit on their crowns and dark in their hollows and at
   // their foot; the colour from the orthophoto is the canopy's top as the flight saw it at noon, so the sides and the
-  // foot go darker than it
+  // foot go darker than it. (Round three, B7: the foot was 0.35 of the crown and a hollow 0.55 again, under the dome's
+  // blue sky light: near-black navy domes. Now the foot is half the crown, a hollow two thirds, the leaves take 0.75
+  // of the sky's light, and the light through the leaves and off the stone round them is given back in their own
+  // green, going with the sun as the ground's bounce does: cape-ground.ts, capeDaylight.)
   const leafMaterial = (pine: boolean) => {
     const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
     const tint = attribute('tint', 'vec3');
     const base = attribute('base', 'vec3'), size = attribute('size', 'float');
     const p = positionWorld;
     const c1 = noise.solid(p, 0.45, 0.4, 0.13, 0.57), c2 = noise.solid(p, 1.3, 1.1, 0.71, 0.21);
+    // the leaves' own clusters, a hand across, let go before they are under a few pixels (no crawl)
+    const reach = max(length(dFdx(p)), length(dFdy(p)));
+    const leafy = smoothstep(0.05, 0.015, reach);
+    const c0 = noise.solid(p, 0.13, 0.11, 0.37, 0.83).mul(leafy);
     const up = p.y.sub(base.y).div(max(size, 0.3)).clamp(0, 1);
     const clump = c1.mul(0.6).add(c2.mul(0.4)).mul(0.5).add(0.5);
-    const shade = mix(float(0.35), float(1.08), smoothstep(0.0, 0.8, up)).mul(mix(float(0.55), float(1.15), clump));
+    const crease = pine ? float(0) : attribute('crease', 'float');
+    const shade = mix(float(0.5), float(1.05), smoothstep(0.0, 0.85, up)).mul(mix(float(0.66), float(1.15), clump))
+      .mul(float(1).add(c0.mul(0.35))).mul(float(1).sub(crease.mul(0.5)));
     m.colorNode = tint.mul(shade);
-    // the clumps in the normal, so the light breaks on them
-    const bump = vec3(c1.sub(c2), c2.mul(0.3), c2.sub(c1.mul(0.7))).mul(pine ? 0.55 : 0.45);
+    // the clumps in the normal, so the light breaks on them, and the leaves' clusters close by
+    const bump = vec3(c1.sub(c2), c2.mul(0.3), c2.sub(c1.mul(0.7))).mul(pine ? 0.55 : 0.45)
+      .add(vec3(c0, c0.mul(0.4).negate(), noise.solid(p, 0.13, 0.11, 0.61, 0.29).mul(leafy)).mul(0.5));
     m.normalNode = transformNormalToView(normalize(normalWorld.add(bump)));
     m.positionNode = place(pine ? 1.0 : 1.6);
+    m.aoNode = float(LEAF_SKY);
+    m.emissiveNode = tint.mul(shade).mul(vec3(...LEAF_BOUNCE)).mul(capeDaylight);
     return m;
   };
   const shrubMat = leafMaterial(false);
@@ -142,7 +226,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
     (c[4] === 1 ? ch.pines : ch.shrubs).push([wxp, wzp, ...c.slice(2)]);
     chunks.set(key, ch);
   }
-  const shrubGeos = [0.3, 1.7, 3.1].map((s) => domeGeometry(s));
+  const shrubGeos = [0.3, 1.7, 3.1, 4.6].map((s) => clumpGeometry(s));
   const pineGeo = pineGeometry();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), tp = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
   const meshes: { mesh: THREE.InstancedMesh; centre: THREE.Vector3; radius: number }[] = [];
@@ -159,7 +243,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
       const yaw = (Math.sin(x * 12.9898 + z * 78.233) * 43758.5453 % 1) * Math.PI * 2;
       q.setFromAxisAngle(yAxis, yaw);
       if (pine) sc.set(h, h, h);
-      else sc.set(r, Math.max(0.4, h), r * (0.85 + 0.3 * Math.abs(Math.sin(x * 3.7 + z))));
+      else sc.set(r * SHRUB_FILL, Math.max(0.4, h), r * SHRUB_FILL * (0.85 + 0.3 * Math.abs(Math.sin(x * 3.7 + z))));
       // a pine's crown is about as wide as the survey says; its model is 0.34 of its height in radius
       if (pine) sc.set(Math.max(h * 0.75, r / 0.34 * 0.8), h, Math.max(h * 0.75, r / 0.34 * 0.8));
       m4.compose(tp.set(x, y, z), q, sc);
@@ -168,7 +252,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
       size[i] = h;
       srgb.setRGB((c[5] ?? 40) / 255, (c[6] ?? 48) / 255, (c[7] ?? 34) / 255, THREE.SRGBColorSpace);
       // (the orthophoto's crown is its sunlit top through a midday haze; held within what a leaf can be)
-      tint.set([Math.min(srgb.r, 0.09), Math.min(srgb.g, 0.105), Math.min(srgb.b, 0.07)], i * 3);
+      tint.set([Math.min(srgb.r * LEAF_GRADE[0], 0.09), Math.min(srgb.g * LEAF_GRADE[1], 0.105), Math.min(srgb.b * LEAF_GRADE[2], 0.07)], i * 3);
       centre.x += x; centre.y += y; centre.z += z;
     });
     centre.divideScalar(list.length);
@@ -191,7 +275,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
   const pines: number[][] = [];
   let n = 0;
   for (const ch of chunks.values()) {
-    // three dome shapes, dealt round each chunk's list so neighbours differ (as when each chunk had its own)
+    // four clump shapes, dealt round each chunk's list so neighbours differ (as when each chunk had its own)
     ch.shrubs.forEach((c, i) => byShape[i % shrubGeos.length].push(c));
     pines.push(...ch.pines);
     n += ch.shrubs.length + ch.pines.length;
