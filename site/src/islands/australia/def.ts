@@ -236,12 +236,13 @@ const NEAR = CUT === 'near';
 // whole slab is in the window from every side).
 // The land's horizon, by address (Jack, 9 October: the far blue line of the horizon showed through the land). The mainland is a strip 30 to 140 m deep behind the brink, so from over the clifftop or along it the land's
 // skyline is the slab's back edge or its end, with the dome's sea band and its darker line right behind it.
-//   (default)        the sea under the horizon at every bearing (ISLANDS 12, "blue all round")
-//   ?hinterland=haze over the land's arc (312 to 127 by north, from his frames 003 and 005) the sky mirrored at the
+//   (default)        over the land's arc (312 to 127 by north, from his frames 003 and 005) the sky mirrored at the
 //                    horizon, his sea again 4.5 degrees down (australia-hinterland.png, pipeline/island_sky.py): no
-//                    line behind the land, the orbit's surround (the air under 5 degrees) as before
+//                    line behind the land, the orbit's surround (the air under 5 degrees) as before. The default from
+//                    October 9 (islands-director-4: "the pale band behind the land reads as air over land")
+//   ?hinterland=sea  the sea under the horizon at every bearing (ISLANDS 12, "blue all round"), as before
 const HINTERLAND = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hinterland') : null;
-const SKY_MAP = HINTERLAND === 'haze' ? '/_islands/_sky/australia-hinterland.png' : '/_islands/_sky/australia.png';
+const SKY_MAP = HINTERLAND === 'sea' ? '/_islands/_sky/australia.png' : '/_islands/_sky/australia-hinterland.png';
 const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distance: 837, target: [-170, 17, 10], maxDistance: 2000 };
 
 // The closest view is the closest view that holds (ISLANDS 9), by where the orbit's centre is, each measured at device
