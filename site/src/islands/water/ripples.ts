@@ -154,6 +154,8 @@ export interface RippleOptions {
   level: number;
   /** The base damping a, per second. Default DAMPING. */
   damping?: number;
+  /** The solver's domain's -x, -z corner, world metres (default: the grid centred on the origin). */
+  origin?: [number, number];
   /** Solver cells to a side of the layer's cell. Default: the whole number nearest CELL metres, at least 1. */
   scale?: number;
   /** The wake's source: 'chain' (default), splashes along the path; 'line', round two's first trough along it. */
@@ -196,6 +198,7 @@ export interface Ripples {
 export function createRipples(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', o: RippleOptions): Ripples {
   const W = o.nx * o.dx;
   const D = o.ny * o.dx;
+  const [OX, OZ] = o.origin ?? [-W / 2, -D / 2];
   const scale = Math.max(1, Math.round(o.scale ?? CELL / o.dx));
   const nx = Math.ceil(o.nx / scale);
   const ny = Math.ceil(o.ny / scale);
@@ -252,8 +255,8 @@ export function createRipples(renderer: WebGPURenderer, backend: 'webgpu' | 'web
     gdt2: uniform((GRAVITY * RIPPLE_DT * RIPPLE_DT) / dx),
     f: uniform(0),
     awake: uniform(0),
-    x0: uniform(0.5 * dx - 0.5 * W),
-    z0: uniform(0.5 * dx - 0.5 * D),
+    x0: uniform(OX + 0.5 * dx),
+    z0: uniform(OZ + 0.5 * dx),
     dx: uniform(dx),
     // the source pass: mode 0 stone, 1 wake, 2 hump
     mode: uniform(0),
@@ -465,11 +468,11 @@ export function createRipples(renderer: WebGPURenderer, backend: 'webgpu' | 'web
   const drawnPixel: TslNode = texture(drawTarget.texture);
   // the layer covers nx dx by ny dx from the slab's -x, -z corner (a little past the far edges when the solver's
   // cells do not divide by the scale)
-  const uOf = (x: TslNode): TslNode => x.add(W / 2).div(nx * dx);
-  const vOf = (z: TslNode): TslNode => z.add(D / 2).div(ny * dx);
+  const uOf = (x: TslNode): TslNode => x.sub(OX).div(nx * dx);
+  const vOf = (z: TslNode): TslNode => z.sub(OZ).div(ny * dx);
   const at = (xz: TslNode): TslNode => drawnPixel.sample(vec2(uOf(xz.x), vOf(xz.y))).level(0);
   const atCell = (i: TslNode, j: TslNode): TslNode =>
-    drawnVertex.sample(vec2(uOf(float(i).add(0.5).mul(o.dx).sub(W / 2)), vOf(float(j).add(0.5).mul(o.dx).sub(D / 2)))).level(0);
+    drawnVertex.sample(vec2(uOf(float(i).add(0.5).mul(o.dx).add(OX)), vOf(float(j).add(0.5).mul(o.dx).add(OZ)))).level(0);
 
   const read = async (): Promise<{ h: Float32Array; prev: Float32Array }> => {
     const was = renderer.getRenderTarget();

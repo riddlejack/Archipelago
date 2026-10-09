@@ -395,8 +395,8 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
   };
   const lift = (i: TslNode, j: TslNode, weight: TslNode): TslNode => {
     const at: TslNode = ivec2(i, j);
-    const x: TslNode = float(i).add(0.5).mul(solver.dx).sub(W / 2);
-    const z: TslNode = float(j).add(0.5).mul(solver.dx).sub(D / 2);
+    const x: TslNode = float(i).add(0.5).mul(solver.dx).add(solver.origin[0]);
+    const z: TslNode = float(j).add(0.5).mul(solver.dx).add(solver.origin[1]);
     const xz: TslNode = vec2(x, z).toVar();
     const flow: TslNode = solver.V.load(at).xy.toVar();
     const a = vertexTex.sample(xz.sub(flow.mul(uFlow.x)).div(tiles[0])).level(0).x;
@@ -408,7 +408,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
   const whiteOn = smoothstepNum(WHITE_WIND[0], WHITE_WIND[1], U);
   const whitecap = (i: TslNode, j: TslNode): TslNode => {
     const at: TslNode = ivec2(i, j);
-    const xz: TslNode = vec2(float(i).add(0.5).mul(solver.dx).sub(W / 2), float(j).add(0.5).mul(solver.dx).sub(D / 2)).toVar();
+    const xz: TslNode = vec2(float(i).add(0.5).mul(solver.dx).add(solver.origin[0]), float(j).add(0.5).mul(solver.dx).add(solver.origin[1])).toVar();
     let q: TslNode = float(0);
     foamTex.forEach((T, c) => (q = q.add(T.sample(xz.div(tiles[c])).level(0).w.mul(uOn[c]))));
     const still: TslNode = float(level).sub(solver.B.load(at).r);
