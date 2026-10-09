@@ -28,10 +28,12 @@
 //             under the pointer is read on the GPU (drawnAt, a frame or two) and the gesture's steps wait for it, at
 //             most HOLD_MS; it wins where it stands in front of the ground and the sea, and the gesture keeps it (and
 //             its line, so a gesture that passes through goes on the same way). Else, or if it has not come in time,
-//             the ground or the sea under the pointer at each step; over the void, the point on the pointer's ray as
-//             far off as the slab's centre. A gesture is a run of wheel events less than GESTURE_GAP apart with the
-//             pointer within PICK_SLOP of where it began, or one pinch. The eye follows its goal by one exponential
-//             (TAU_MOVE), so a notch is a glide of about a tenth of a second.
+//             the ground or the sea under the pointer at its first step; over the void, the point on the pointer's ray
+//             as far off as the slab's centre; the gesture keeps that point and line as it keeps a drawn one. A
+//             gesture is a run of wheel events less than GESTURE_GAP apart with the pointer within PICK_SLOP of where
+//             it began, or one pinch; a new one at the same pointer with nothing else moved takes up the last one's
+//             point and line. The eye follows its goal by one exponential (TAU_MOVE), so a notch is a glide of about
+//             a tenth of a second.
 //   pan       right-drag (a mouse or a pen) and two fingers: the eye moves in the view's plane so the point picked
 //             under the pointer at the press moves with the hand. Shift-drag is a drag (Shift is down now).
 //   touch     one finger turns; two fingers pinch toward the point between them and pan with it.
@@ -1438,6 +1440,15 @@ export class CameraRig {
       const r = this.pickFrom(x, y, this.goal);
       point = r.point ?? r.origin.clone().addScaledVector(r.dir, Math.max(1, this.goal.distanceTo(this.slabCentre)));
       if (point.distanceToSquared(this.goal) < 1e-12) line = r.dir;
+      // the gesture keeps this point and its line from here on, as it keeps a drawn one: the void's point (as far
+      // off as the slab's centre) moved with the eye, so six steps out at one pointer came back 11 m off 220 on
+      // Australia, and an eye that has passed through the ground picks nothing there
+      if (g) {
+        point = point.clone();
+        g.anchor = point;
+        g.line = (line ?? _q.subVectors(point, this.goal).normalize()).clone();
+        line = g.line;
+      }
     }
     if (!line) line = _q.subVectors(point, this.goal).normalize().clone();
     const s = _p.subVectors(point, this.goal).dot(line);
