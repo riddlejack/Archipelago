@@ -395,7 +395,7 @@ export async function startRoom(): Promise<void> {
         for (let j = Math.max(0, Math.floor(cj - R * sinP)); j <= Math.min(h - 1, Math.ceil(cj + R * sinP)); j++) for (let i = Math.max(0, Math.floor(ci - R)); i <= Math.min(w - 1, Math.ceil(ci + R)); i++) {
           const d = (Math.hypot(i + 0.5 - ci, (j + 0.5 - cj) / sinP) * cellM), t = (j * w + i) * 4, dn = d / r;
           if (dn < 1.3 && dn < z[j * w + i]) { z[j * w + i] = dn; data[t] = gone ? 255 : 0; }
-          if (!gone) { if (d < reach) data[t + 1] = 255; if (dn < 0.9) data[t + 2] = 255; }
+          if (!gone) { if (dn < 1.15) data[t + 1] = 255; if (dn < 0.9) data[t + 2] = 255; }
         }
       }
     }

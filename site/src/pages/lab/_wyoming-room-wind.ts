@@ -231,23 +231,31 @@ struct B { mapOrg: vec2f, origin: vec2f, cell: f32, lift: f32, trail: f32, pxm: 
 @group(0) @binding(6) var smp: sampler;
 fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 43758.5453); }
 fn mapAt(q: vec2f) -> vec4f { return textureSampleLevel(map, smp, ((q - u.mapOrg) / u.cell) / vec2f(textureDimensions(map)), 0.0); }
-fn worn(base: vec3f, t: f32, q: vec2f) -> vec3f {
+fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.59, 0.11)); }
+// the plantless ground's fine detail (pebbles, straw): the pixel against its surroundings 7 px out. The ground's own
+// paint of the stand (a blotch under every plant) is far larger than that and does not come through.
+fn grain(p: vec2i) -> f32 {
+  let m = vec2i(textureDimensions(naked)) - vec2i(1);
+  let a = lum(textureLoad(naked, clamp(p + vec2i(7, 0), vec2i(0), m), 0).rgb) + lum(textureLoad(naked, clamp(p - vec2i(7, 0), vec2i(0), m), 0).rgb)
+        + lum(textureLoad(naked, clamp(p + vec2i(0, 7), vec2i(0), m), 0).rgb) + lum(textureLoad(naked, clamp(p - vec2i(0, 7), vec2i(0), m), 0).rgb);
+  return lum(textureLoad(naked, clamp(p, vec2i(0), m), 0).rgb) - a * 0.25;
+}
+fn ground(p: vec2i, q: vec2f, crown: bool) -> vec3f {
+  let k = mapAt(q);
+  var base = textureLoad(col, p, 0).rgb;
+  if (crown) { base = textureLoad(bareF, p, 0).rgb; }
+  let t = smoothstep(0.35, 0.65, k.r);
   if (t <= 0.0) { return base; }
+  // where a standing plant's shade may fall the ground keeps it, worn paler
+  if (k.g > 0.5) { return mix(base, mix(base, u.pale.rgb, 0.45), t); }
   let m = (q + u.origin) / u.pxm; // metres on the page
-  var w = mix(base, u.pale.rgb, 0.55) * 1.04;
+  let slow = sin(m.x * 1.3 + sin(m.y * 0.9) * 1.4) * sin(m.y * 1.7 + 1.3);
+  var w = u.pale.rgb * (0.98 + 0.045 * slow) * (1.0 + 0.05 * (hash(floor(m * 55.0)) - 0.5) + 0.04 * (hash(floor(m * 17.0) + 5.0) - 0.5)) + vec3f(grain(p)) * 0.2;
   // hoof scuffs: small darker dents, one in three cells of 16 cm
   let c = floor(m * 6.0); let r = hash(c);
   let d = length((fract(m * 6.0) - vec2f(0.5) - (vec2f(hash(c + 3.1), hash(c + 9.7)) - vec2f(0.5)) * 0.4) * vec2f(1.0, 1.5));
-  w *= 1.0 - 0.09 * step(r, 0.34) * smoothstep(0.3, 0.12, d);
-  w *= 1.0 + 0.05 * (hash(floor(m * 40.0)) - 0.5);
+  w *= 1.0 - 0.07 * step(r, 0.34) * smoothstep(0.3, 0.12, d);
   return mix(base, w, t);
-}
-fn ground(p: vec2i, q: vec2f, crown: bool) -> vec3f {
-  let m = mapAt(q);
-  var base = textureLoad(col, p, 0).rgb;
-  if (crown) { base = textureLoad(bareF, p, 0).rgb; }
-  if (m.r > 0.5 && m.g < 0.5) { base = textureLoad(naked, p, 0).rgb; }
-  return worn(base, smoothstep(0.35, 0.65, m.r), q);
 }
 struct Out { @location(0) c: vec4f, @location(1) h: vec4f };
 @fragment fn f(@builtin(position) pos: vec4f) -> Out {
