@@ -99,10 +99,13 @@ export function createLamp(
     const pt = { x: 0, z: 0, hx: 1, hz: 0 };
     for (let s = -6; s <= line.length + 6; s += 1) { line.at(s, pt); pts.push({ x: pt.x, z: pt.z }); }
   }
+  // (only the cells round the line are asked: a grown slab is 700 m a side)
+  const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const p of pts) { box[0] = Math.min(box[0], p.x - REACH); box[1] = Math.min(box[1], p.z - REACH); box[2] = Math.max(box[2], p.x + REACH); box[3] = Math.max(box[3], p.z + REACH); }
   const sheet = groundSheet(terrain, 1.25, 0.03, (x, z) => {
     for (const p of pts) if ((p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < REACH * REACH) return true;
     return false;
-  });
+  }, box);
 
   // open snow as the ground lights it this frame (ground-light.ts: the photograph's snow under the reference
   // key, a fifth of it by starlight): the pool multiplies the screen, so dividing by this makes the lamp's

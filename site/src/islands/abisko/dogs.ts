@@ -21,8 +21,8 @@
 // kicks up and the marks it leaves (dogs-wake.ts). A held or stepped clock shows the same moment.
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, clamp, dot, float, fwidth, length, max, mix, mx_noise_float, normalize, normalLocal, normalWorld, normalView,
-  positionGeometry, positionLocal, positionViewDirection, positionWorld, pow, sin, smoothstep, vec3, uniform, uv,
+  abs, attribute, cameraPosition, clamp, dot, float, fwidth, interleavedGradientNoise, length, max, mix, mx_noise_float, normalize, normalLocal, normalWorld, normalView,
+  positionGeometry, positionLocal, positionViewDirection, positionWorld, pow, screenCoordinate, sin, smoothstep, vec3, uniform, uv,
 } from 'three/tsl';
 import type { Env } from './env';
 import { snowAt } from './dogs-ground';
@@ -94,6 +94,17 @@ const TIGHTEST = 30;
 const CUT_CLEAR = 8;
 /** A stretch of the line that shows under this share of its length to the default orbit is run at the eye. */
 const KNOT = 0.45;
+/** On a grown cut the line runs on this far beyond each end of its curve, metres (GROWTH.md C.6), not to the slab's
+ *  edges (680 m and more on the 700 m slab, two minutes at the trot) ... */
+const RUN_ON = 120;
+/** ... and the team fades into the dark over this much of each end of it, metres (night: a team 150 m off is a
+ *  few pixels and its lamp) */
+const FADE_M = 24;
+/** ... and there it bends away from a shore it comes near: at this radius (m; a sled at a trot turns this tight
+ *  easily), looking this far ahead (m), and stops this near the shore (m) */
+const RUN_TURN = 10;
+const RUN_LOOK = 12;
+const RUN_CLEAR = 1.2;
 
 /** each dog's place in its stride as the run starts, so the team ripples; its size; whether it leads with the other side */
 const STRIDE0 = [0.0, 0.56, 0.31, 0.83, 0.64, 0.17, 0.92, 0.45];
@@ -114,6 +125,8 @@ interface Line {
   length: number;
   /** where along it the chosen curve lies, when it was run on beyond its ends (runOn): the team rests on that */
   span?: [number, number];
+  /** its ends lie out on the ice, not at the slab's edges (a grown cut): the team fades in and out there */
+  capped?: boolean;
   /** the point s metres along from the entry edge (it runs on straight beyond both edges) and the way it heads */
   at(s: number, out: { x: number; z: number; hx: number; hz: number }): void;
 }
@@ -131,38 +144,117 @@ interface Line {
  * inside this slab runs on straight to its edge, over the ice the slab gained, and where that run comes too near
  * the shore the next best line of that square is taken. (Should none run on clear, the line is chosen on this
  * slab's own square.)
+ *
+ * A grown cut (terrain.ts Outer, round four) has the 66 m cut's line exactly: it is chosen as there, from the
+ * inset's own ground, on the 60 m square and run on to the inset's edges, or (should none run on clear) on the
+ * inset's own square, as the 66 m cut's is on its slab's: the search is never made over the grown slab's own square,
+ * a hundred times the 60 m one. Beyond the inset it runs on over the grown ice, to RUN_ON metres from each end of
+ * its curve or short of the first land, not to the slab's edges 300 m and more away, and the team fades into the
+ * dark at its ends (createDogs, uSeen).
  */
 function findLine(terrain: Terrain, snow: (x: number, z: number) => number): Line | null {
   const [ox, oz] = frameOf(terrain.doc).origin;
+  const O = terrain.outer;
   if (ox || oz) {
-    for (const line of findLineOn(terrain, snow, ox, oz, Math.min(30, terrain.size / 2), 80)) {
-      const reach = runOn(terrain, line);
-      if (reach) return reach;
+    const lines = findLineOn(terrain, snow, ox, oz, Math.min(30, terrain.size / 2), 80);
+    // (the square it first runs on to: the slab, or a grown cut's inset)
+    const [cx, cz, half] = O ? [O.at[0], O.at[1], O.inset.size / 2] : [0, 0, terrain.size / 2];
+    for (const line of lines) {
+      const reach = runOn(terrain, line, cx, cz, half);
+      if (reach) return O ? runOut(terrain, line, RUN_ON, cx, cz, half) : reach;
     }
+  }
+  if (O) {
+    const line = findLineOn(terrain, snow, O.at[0], O.at[1], O.inset.size / 2, 1)[0];
+    return line ? runOut(terrain, line, RUN_ON, O.at[0], O.at[1], O.inset.size / 2) : null;
   }
   return findLineOn(terrain, snow, 0, 0, terrain.size / 2, 1)[0] ?? null;
 }
 
-/** A line that ends inside the slab, run on straight from both ends to the slab's edges; null if that meets land. */
-function runOn(terrain: Terrain, line: Line): Line | null {
-  const half = terrain.size / 2;
+/** how far from (x, z) along (dx, dz) the edge of the square of half side `half` centred on (cx, cz) is */
+function toEdge(x: number, z: number, dx: number, dz: number, cx: number, cz: number, half: number): number {
+  const tx = dx > 1e-9 ? (half - (x - cx)) / dx : dx < -1e-9 ? (-half - (x - cx)) / dx : Infinity;
+  const tz = dz > 1e-9 ? (half - (z - cz)) / dz : dz < -1e-9 ? (-half - (z - cz)) / dz : Infinity;
+  return Math.max(0, Math.min(tx, tz));
+}
+
+/** A line that ends inside the square (cx, cz, half), run on straight from both ends to its edges; null if that
+ *  meets land. */
+function runOn(terrain: Terrain, line: Line, cx: number, cz: number, half: number): Line | null {
   const p = { x: 0, z: 0, hx: 1, hz: 0 };
-  // how far from (x, z) along (dx, dz) the slab's edge is
-  const toEdge = (x: number, z: number, dx: number, dz: number): number => {
-    const tx = dx > 1e-9 ? (half - x) / dx : dx < -1e-9 ? (-half - x) / dx : Infinity;
-    const tz = dz > 1e-9 ? (half - z) / dz : dz < -1e-9 ? (-half - z) / dz : Infinity;
-    return Math.max(0, Math.min(tx, tz));
-  };
   line.at(0, p);
-  const e0 = toEdge(p.x, p.z, -p.hx, -p.hz);
+  const e0 = toEdge(p.x, p.z, -p.hx, -p.hz, cx, cz, half);
   line.at(line.length, p);
-  const e1 = toEdge(p.x, p.z, p.hx, p.hz);
+  const e1 = toEdge(p.x, p.z, p.hx, p.hz, cx, cz, half);
   const length = line.length + e0 + e1;
   for (let s = 0; s <= length; s += 0.25) {
     line.at(s - e0, p);
     if ((s < e0 || s > e0 + line.length) && terrain.shoreAt(p.x, p.z) > -CLEAR) return null;
   }
   return { length, span: [e0, e0 + line.length], at: (s, out) => line.at(s - e0, out) };
+}
+
+/**
+ * A curve run on from both ends over a grown slab's ice, up to `cap` metres a side: straight as far as the 66 m cut
+ * runs it (to the inset's edges, `cx, cz, half`), then on, bending away from the shore where it comes near, at the
+ * trot's own turn (RUN_TURN), and ending short of land and of the slab's edges. (The 66 m cut's line can end a
+ * couple of metres off its shore, headed at it: on that cut it goes off the slab there, here the ice goes on.)
+ */
+function runOut(terrain: Terrain, line: Line, cap: number, cx: number, cz: number, half: number): Line {
+  const slab = terrain.size / 2;
+  const STEP = 0.25;
+  const p = { x: 0, z: 0, hx: 1, hz: 0 };
+  /** the least shore distance (as a positive clearance) along heading (hx, hz) from (x, z), over the next LOOK metres */
+  const ahead = (x: number, z: number, hx: number, hz: number): number => {
+    let c = Infinity;
+    for (let d = 1.5; d <= RUN_LOOK; d += 1.5) c = Math.min(c, -terrain.shoreAt(x + hx * d, z + hz * d));
+    return c;
+  };
+  /** the way on from the curve's end s0 (way -1: back from its start), as points every STEP metres */
+  const path = (s0: number, way: number): Float32Array => {
+    line.at(s0, p);
+    let x = p.x, z = p.z, hx = p.hx * way, hz = p.hz * way;
+    const straight = toEdge(x, z, hx, hz, cx, cz, half);
+    const out: number[] = [];
+    for (let d = STEP; d <= cap; d += STEP) {
+      if (d > straight && ahead(x, z, hx, hz) < CLEAR + 2) {
+        // turn toward the side the ice opens on
+        const a = 0.35, ca = Math.cos(a), sa = Math.sin(a);
+        const left = ahead(x, z, hx * ca - hz * sa, hx * sa + hz * ca), right = ahead(x, z, hx * ca + hz * sa, -hx * sa + hz * ca);
+        const t = (STEP / RUN_TURN) * (left > right ? 1 : -1), ct = Math.cos(t), st = Math.sin(t);
+        [hx, hz] = [hx * ct - hz * st, hx * st + hz * ct];
+      }
+      x += hx * STEP; z += hz * STEP;
+      if (terrain.shoreAt(x, z) > -RUN_CLEAR || Math.abs(x) > slab - 2 || Math.abs(z) > slab - 2) break;
+      out.push(x, z);
+    }
+    return Float32Array.from(out);
+  };
+  const back = path(0, -1), on = path(line.length, 1);
+  const e0 = (back.length / 2) * STEP, e1 = (on.length / 2) * STEP;
+  /** a point d metres along a path (0: the curve's end; past its last point it goes on straight) and the way it
+   *  heads there, in the way of travel `way` */
+  const along = (pts: Float32Array, s0: number, way: number, d: number, out: { x: number; z: number; hx: number; hz: number }) => {
+    line.at(s0, p);
+    const n = pts.length / 2;
+    const f = Math.max(0, d / STEP);
+    const i = Math.max(0, Math.min(n - 1, Math.floor(f)));
+    const ax = i ? pts[i * 2 - 2] : p.x, az = i ? pts[i * 2 - 1] : p.z;
+    const bx = n ? pts[i * 2] : p.x + p.hx * way * STEP, bz = n ? pts[i * 2 + 1] : p.z + p.hz * way * STEP;
+    const k = f - i, hx = (bx - ax) / STEP, hz = (bz - az) / STEP, h = Math.hypot(hx, hz) || 1;
+    out.x = ax + (bx - ax) * k; out.z = az + (bz - az) * k;
+    out.hx = (hx / h) * way; out.hz = (hz / h) * way;
+  };
+  return {
+    length: e0 + line.length + e1,
+    span: [e0, e0 + line.length],
+    capped: true,
+    at(s, out) {
+      if (s < e0) along(back, 0, -1, e0 - s, out);
+      else if (s > e0 + line.length) along(on, line.length, 1, s - e0 - line.length, out);
+      else line.at(s - e0, out);
+    },
+  };
 }
 
 /** findLine on the square of side 2 h centred on (mx, mz), its ends on that square's edges: the best `count`, best first. */
@@ -293,27 +385,6 @@ export function figureLight(env: Env, lamp: Lamp, albedo: N, shade: N = float(1)
   return albedo.mul(around).add(sheen.mul(rim)).add(lit).add(lampRim);
 }
 
-/** How much of the ground at (x, z) is snow as ground.ts draws it: 0 bare ice .. 1 snow; land is all snow. The lake's
- *  snow is the depth in terrain.lakeTex's first channel, seen as snow from 2 mm and wholly from 16 mm (ground.ts
- *  lakeCover, without its fraying). (dogs-ground.ts snowAt reads an older rule, the meta raster's fourth channel,
- *  which on the 66 m cut puts the resting sled on snow; the ground draws it on bare black ice.) */
-function lyingAt(terrain: Terrain): (x: number, z: number) => number {
-  const { n, size, meta } = terrain;
-  const lake = terrain.lakeTex.image.data as unknown as Uint16Array;
-  const half = size / 2, cell = size / (n - 1);
-  const cover = new Float32Array(n * n);
-  for (let i = 0; i < n * n; i++) {
-    if (meta[i * 4] > 128) { cover[i] = 1; continue; }
-    const e = Math.min(1, Math.max(0, (THREE.DataUtils.fromHalfFloat(lake[i * 4]) - 0.002) / 0.014));
-    cover[i] = e * e * (3 - 2 * e);
-  }
-  return (x, z) => {
-    const fc = Math.min(n - 1.001, Math.max(0, (x + half) / cell)), fr = Math.min(n - 1.001, Math.max(0, (z + half) / cell));
-    const c0 = Math.floor(fc), r0 = Math.floor(fr), tc = fc - c0, tr = fr - r0, i = r0 * n + c0;
-    return (cover[i] * (1 - tc) + cover[i + 1] * tc) * (1 - tr) + (cover[i + n] * (1 - tc) + cover[i + n + 1] * tc) * tr;
-  };
-}
-
 /** true inside the slab's square: the void beyond the cut edges is the wings, where nothing is seen */
 export const onStage = (half: number): N => abs(positionWorld.x).lessThanEqual(half).and(abs(positionWorld.z).lessThanEqual(half));
 
@@ -325,12 +396,11 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
   object.name = 'abisko-dogs';
   object.visible = false;
   const half = terrain.size / 2;
+  // the snow as the ground draws it (dogs-ground.ts), for the line, the wake and the sled's light
   const snow = snowAt(terrain);
-  // the snow's share under the sled, over the ground its people see from it (a disc of three metres), as the ground
-  // draws it: the lake's snow is its own raster now (terrain.lakeTex, ground.ts), so it is read from that
-  const lying = lyingAt(terrain);
+  // the snow's share under the sled, over the ground its people see from it (a disc of three metres)
   const DISC = [[0, 0], ...[1, 2, 3].flatMap((r) => Array.from({ length: 8 }, (_, i) => [r * Math.cos(i * Math.PI / 4), r * Math.sin(i * Math.PI / 4)]))];
-  const sledSnow = (x: number, z: number): number => DISC.reduce((a, [dx, dz]) => a + lying(x + dx, z + dz), 0) / DISC.length;
+  const sledSnow = (x: number, z: number): number => DISC.reduce((a, [dx, dz]) => a + snow(x + dx, z + dz), 0) / DISC.length;
   const line = findLine(terrain, snow);
   const COUNT = PAIRS * 2;
   const lamp = createLamp(terrain, env, line ?? { length: 1, at(_s, o) { o.x = 0; o.z = 0; o.hx = 1; o.hz = 0; } }, { lateral: LATERAL });
@@ -338,8 +408,13 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
 
   object.add(lamp.object);
 
+  // what of the team is drawn: what is on the slab and, where the line ends out on the ice (a grown cut), the share
+  // `uSeen` of it as the team fades into the dark at either end (a stipple, the same for every part of it)
+  const uSeen = uniform(1);
+  const stage = (): N => (line.capped ? onStage(half).and(interleavedGradientNoise(screenCoordinate).lessThan(uSeen)) : onStage(half));
+
   // ---- the dogs ----
-  const huskies = createHuskies(env, lamp, COUNT, figureLight, onStage(half));
+  const huskies = createHuskies(env, lamp, COUNT, figureLight, stage());
   object.add(huskies.object);
 
   // ---- the sled, the musher and Jack: one rigid body; only the musher's knees give ----
@@ -402,7 +477,7 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
     sledMat.metalnessNode = is(KIND.metal).mul(0.85);
     // the headlamp's lens, lit
     sledMat.emissiveNode = figureLight(env, lamp, albedo, (attribute('aShade', 'float') as N).toVarying()).add(vec3(5, 3.4, 1.9).mul(is(KIND.lamp)).mul(lamp.on));
-    sledMat.maskNode = onStage(half);
+    sledMat.maskNode = stage();
   }
   const sled = new THREE.Mesh(sledGeo, sledMat);
   sled.frustumCulled = false;
@@ -430,7 +505,7 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
   // The musher and Jack in real garments (figures.ts, from pipeline/abisko_figures.py): they ride the sled as a
   // child of it, in their own material and light; until they arrive (or if they cannot), the drawn figures stand in.
   const figures = createFigures(env, lamp, sled, teamFile(FIGURES_URL), {
-    give: uGive, mask: onStage(half), order: ORDER,
+    give: uGive, mask: stage(), order: ORDER,
     onLoad(t) { sledGeo.setDrawRange(0, sm.people); figureTriangles = t; },
   });
   const figuresIn = figures.loaded;
@@ -451,7 +526,7 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
     const albedo = vec3(ROPE[0], ROPE[1], ROPE[2]).mul(braid.add(1)).toVar();
     ropeMat.colorNode = albedo;
     ropeMat.emissiveNode = figureLight(env, lamp, albedo);
-    ropeMat.maskNode = onStage(half);
+    ropeMat.maskNode = stage();
   }
   const ropeGeo = new THREE.BufferGeometry();
   const rPos = new Float32Array(ROPES * RING * SIDES * 3), rNrm = new Float32Array(ROPES * RING * SIDES * 3), rUv = new Float32Array(ROPES * RING * SIDES * 2);
@@ -518,12 +593,15 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
   if (MODE === 'rest') {
     let best = Infinity;
     const [s0, s1] = line.span ?? [0, line.length];
+    // (on its stage: the slab, or on a grown cut the inset it rests in as on the 66 m cut)
+    const O = terrain.outer;
+    const [cx, cz, ch] = O ? [O.at[0], O.at[1], O.inset.size / 2] : [0, 0, half];
     for (let s = s0 + TAIL_BACK + 7; s <= s1 - 12; s += 0.5) {
       let sum = 0, ok = true;
       for (let k = 0; k <= 8 && ok; k++) {
         line.at(s - (TAIL_BACK + 1) * (k / 8), pt);
         const d = -terrain.shoreAt(pt.x, pt.z);
-        if (Math.abs(pt.x) > half - 3 || Math.abs(pt.z) > half - 3) ok = false;
+        if (Math.abs(pt.x - cx) > ch - 3 || Math.abs(pt.z - cz) > ch - 3) ok = false;
         sum += d;
       }
       if (ok && sum < best) { best = sum; restLead = s; }
@@ -691,8 +769,15 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
   };
   /** Everything where it is: the leaders' station `lead`, the sled rocking by `go` (0 still .. 1 at a run), the
    *  dogs turned from the line by `turn` (0 .. 1 of their resting turns), the lamp's strength. */
-  const placeTeam = (lead: number, go: number, turn: number, lampOn: number, e: number) => {
+  const placeTeam = (lead: number, go: number, turn: number, lampOn0: number, e: number) => {
     const ready = huskies.ready;
+    // (where the line ends out on the ice, the team and its lamp fade by where its middle is)
+    let lampOn = lampOn0;
+    if (line.capped) {
+      const m = lead - TAIL_BACK / 2;
+      uSeen.value = ease(m / FADE_M) * ease((line.length - m) / FADE_M);
+      lampOn *= uSeen.value;
+    }
     lineY = 0.03 + (LINE_Y - 0.03) * Math.min(1, go * 1.6);
     for (let i = 0; i < COUNT && ready; i++) {
       const dog = huskies.dogs[i];
@@ -922,7 +1007,7 @@ export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dog
       parts: { get dogs() { return huskies.triangles; }, sled: sm.triangles, get people() { return figureTriangles; }, wake: wake.triangles, lamp: lamp.triangles },
       /** the snow's share under the sled as its people are lit by it (figures.ts), and at any point within r metres */
       get cover() { return cover; },
-      snowNear: (x: number, z: number, r: number) => { let a = 0, n = 0; for (let dx = -r; dx <= r; dx += 0.5) for (let dz = -r; dz <= r; dz += 0.5) if (dx * dx + dz * dz <= r * r) { a += lying(x + dx, z + dz); n++; } return a / n; },
+      snowNear: (x: number, z: number, r: number) => { let a = 0, n = 0; for (let dx = -r; dx <= r; dx += 0.5) for (let dz = -r; dz <= r; dz += 0.5) if (dx * dx + dz * dz <= r * r) { a += snow(x + dx, z + dz); n++; } return a / n; },
       get ready() { return huskies.ready; },
       at: where,
       state: () => ({ state, since, acts: act.map((a, i) => (a.kind ? `${i}:${a.kind}` : `${i}:${dogRest[i]}`)) }),

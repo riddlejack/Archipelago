@@ -17,12 +17,17 @@
 //   made by         node pipeline/island_abisko_bake.mjs [cut ...]   (all cuts by default; it bundles this file with
 //                   esbuild and runs the very same code under node, then checks the file reads back)
 //   lab             ?bake=off computes everything live; ?bake=check computes it live as well and compares every part
-//                   with the file's, byte for byte (console.info)
+//                   with the file's, byte for byte (console.info); ?bakeset=<tag> reads <stem>.bake-<tag>.bin (a
+//                   builder's bake beside the landed one; the script's --set <tag> writes it)
+//   a grown cut     (GROW-SPEC.md) the inset's bake is the 66 m cut's own; the ground round it has one of its own,
+//                   <band bin stem>.bake.bin (computeGrown): the land's carving outside the inset into the band's
+//                   heights, its form texture, the shore distance smoothed past the band's 8-bit steps, and the
+//                   inset's heights and lake snow handed over across its border
 import { DataUtils, REVISION } from 'three/webgpu';
 import { fieldKey, formField, useBaked } from './ground-tex';
 import { shapeLake } from './shore';
-import { carvedFor, packForm } from './snow-sastrugi';
-import { frameOf, windToward, type CutDoc } from './terrain';
+import { carveLand, carvedFor, packForm } from './snow-sastrugi';
+import { frameOf, windToward, type CutDoc, type GrownDoc } from './terrain';
 import srcBake from './bake.ts?raw';
 import srcGroundTex from './ground-tex.ts?raw';
 import srcShore from './shore.ts?raw';
@@ -173,9 +178,9 @@ export function cutKey(buf: ArrayBuffer, doc: CutDoc): string {
 
 // ---- the file ----
 
-type Typed = Float32Array | Float64Array | Uint8Array | Uint16Array | Uint32Array | Int32Array;
+type Typed = Float32Array | Float64Array | Uint8Array | Uint16Array | Uint32Array | Int32Array | Int16Array;
 const KINDS: Record<string, new (b: ArrayBuffer, o: number, n: number) => Typed> = {
-  f32: Float32Array, f64: Float64Array, u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, i32: Int32Array,
+  f32: Float32Array, f64: Float64Array, u8: Uint8Array, u16: Uint16Array, u32: Uint32Array, i32: Int32Array, i16: Int16Array,
 };
 const kindOf = (v: unknown): string | null => {
   for (const [k, C] of Object.entries(KINDS)) if (v instanceof (C as unknown as typeof Uint8Array)) return k;
@@ -203,7 +208,7 @@ function join(v: unknown, parts: Typed[]): unknown {
 }
 
 /** bytes a plane group: a texel of RGBA bytes, a float's four bytes, a texel of RGBA half floats */
-const STRIDE: Record<string, number> = { f32: 4, f64: 8, u8: 4, u16: 8, u32: 4, i32: 4 };
+const STRIDE: Record<string, number> = { f32: 4, f64: 8, u8: 4, u16: 8, u32: 4, i32: 4, i16: 2 };
 
 /** A part's bytes as planes (every stride-th byte together) each stored as the difference from the byte before it:
  *  what gzip can shorten in a texture or a float raster (the bake's 5 MB form: 2.8 MB gzipped as it lies, about 1.1
@@ -237,7 +242,7 @@ function fromPlanes(src: Uint8Array, stride: number, out: Uint8Array): void {
  * arrays as parts, each part's kind, offset, length and plane stride), padding to 8, the parts at 8-byte offsets,
  * each as planes of differences (toPlanes).
  */
-export function encodeBake(key: string, b: Baked): Uint8Array {
+export function encodeBake(key: string, b: Baked | GrownBaked): Uint8Array {
   const parts: Typed[] = [];
   const value = split(b, parts);
   let off = 0;
@@ -259,7 +264,7 @@ export function encodeBake(key: string, b: Baked): Uint8Array {
 }
 
 /** The file's bytes back into a bake, or null if they are not one or their key is not `key`. */
-export function decodeBake(bytes: Uint8Array, key: string): Baked | null {
+export function decodeBake<T = Baked>(bytes: Uint8Array, key: string): T | null {
   if (bytes.byteLength < 8) return null;
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (dv.getUint32(0, true) !== MAGIC) return null;
@@ -274,11 +279,14 @@ export function decodeBake(bytes: Uint8Array, key: string): Baked | null {
     fromPlanes(bytes.subarray(start + at, start + at + out.byteLength), stride, out);
     return v;
   });
-  return join(head.value, parts) as Baked;
+  return join(head.value, parts) as T;
 }
 
 let told = false;
 /** Once a page: why the bake is not used (the island mounts all the same, computing it live). */
+export function tellBake(why: string): void {
+  tell(why);
+}
 function tell(why: string): void {
   if (told) return;
   told = true;
@@ -290,10 +298,20 @@ export function bakeMode(): string {
   return typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('bake') ?? '');
 }
 
+/** The lab's ?bakeset= (a builder's bake beside the landed one), or '' */
+function bakeSet(): string {
+  const v = typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('bakeset') ?? '');
+  return /^[\w-]+$/.test(v) ? v : '';
+}
+/** The bake's file name for a raster's: <stem>.bake.bin, or with ?bakeset=<tag> <stem>.bake-<tag>.bin */
+export function bakeName(bin: string, set = bakeSet()): string {
+  return bin.replace(/\.bin$/, set ? `.bake-${set}.bin` : '.bake.bin');
+}
+
 /** The bake's file for a cut's raster, fetched and gunzipped (null if there is none or it cannot be read). */
 export async function fetchBake(binUrl: string): Promise<Uint8Array | null> {
   if (bakeMode() === 'off') return null;
-  const url = binUrl.replace(/\.bin$/, '.bake.bin');
+  const url = bakeName(binUrl);
   try {
     if (typeof DecompressionStream === 'undefined') {
       tell('this browser cannot gunzip the bake');
@@ -313,9 +331,9 @@ export async function fetchBake(binUrl: string): Promise<Uint8Array | null> {
 }
 
 /** The bake for this cut if the file is its own (its key is this raster's, JSON's and code's), else null. */
-export function openBake(file: Uint8Array | null, buf: ArrayBuffer, doc: CutDoc): Baked | null {
+export function openBake(file: Uint8Array | null, buf: ArrayBuffer, doc: CutDoc, key = cutKey(buf, doc)): Baked | null {
   if (!file) return null;
-  const b = decodeBake(file, cutKey(buf, doc));
+  const b = decodeBake(file, key);
   if (!b) tell(`the bake of ${(doc as { bin?: string }).bin ?? doc.cut} is stale (its cut or its code changed)`);
   return b;
 }
@@ -332,4 +350,339 @@ export function checkBake(b: Baked, buf: ArrayBuffer, doc: CutDoc): void {
   const jb = JSON.stringify(split(b, pb));
   const diff = pa.map((p, i) => (pb[i] && same(p, pb[i]) ? '' : `part ${i}`)).filter(Boolean);
   console.info(`abisko bake check: ${ja === jb && pa.length === pb.length && diff.length === 0 ? 'identical' : `DIFFERS (${ja === jb ? '' : 'structure or numbers; '}${diff.join(', ')})`} (${pa.length} parts)`);
+}
+
+// ---- a grown cut: the ground round the inset (GROW-SPEC.md) ----
+
+/** what a grown cut's own bake holds (computeGrown) */
+export interface GrownBaked {
+  /** per band sample, rect after rect: millimetres added to the band's heights: the land's carving outside the inset
+   *  (snow-sastrugi.ts carveLand, by place, as the inset's own), and by the inset the handover of its heights */
+  dh: Int16Array;
+  /** per band sample: the shore distance in centimetres, smoothed past the raster's 8-bit steps of half a metre (and
+   *  handed over to the inset's at its border), so the shoreline is a curve at a pixel and not a stair */
+  sd: Int16Array;
+  /** the land's form outside the inset (ground.ts reads it as the inset's own form: packForm's layout), FORM_CELL a
+   *  texel: one region for each band rect with land, the regions stacked in rows of one atlas, w x h RGBA8 */
+  form: { w: number; h: number; cell: number; slopeSpan: number; regions: GrownRegion[]; data: Uint8Array };
+}
+export interface GrownRegion {
+  x0: number;
+  z0: number;
+  nx: number;
+  nz: number;
+  row: number;
+}
+/** the outer form's texel (metres): about the inset's own height cell, twice the band's */
+const FORM_CELL = 0.125;
+/** the shore distance's smoothing (metres): two band cells, past the 8-bit raster's half-metre steps */
+const SD_SIGMA = 0.5;
+/** the lake snow's (metres): the band holds it hard-edged cell by cell, which a bilinear read draws as a stair of
+ *  quarter metres; smoothed over the lake alone, its edges are the curves the inset's have */
+const SNOW_SIGMA = 0.35;
+/** the inset's handover: how far out it reaches on the lake and on the land (metres), and its smoothing along the border */
+const HAND_LAKE = 10;
+const HAND_LAND = 3;
+const HAND_SIGMA = 0.5;
+
+/** The grown bake's key: the band's bytes, the grown cut's JSON, the inset's own bake key and the same code. */
+export function grownKey(bandBuf: ArrayBuffer, doc: GrownDoc, insetKey: string): string {
+  const h = new Uint32Array([0x01000193, 0x811c9dc5]);
+  const text = new TextEncoder();
+  hashInto(h, new Uint8Array(bandBuf));
+  const canon = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v;
+  for (const s of [JSON.stringify(canon(doc)), insetKey, srcBake, srcTerrain, srcShore, srcSastrugi, srcGroundTex, REVISION, String(FORMAT)]) hashInto(h, text.encode(s));
+  return hex(h[0]) + hex(h[1]);
+}
+
+/** A separable Gaussian over a w x h grid (edges clamped), in place. */
+function gauss2(a: Float32Array, w: number, h: number, sigma: number): void {
+  const r = Math.ceil(sigma * 3);
+  const k = new Float32Array(2 * r + 1);
+  let ks = 0;
+  for (let i = -r; i <= r; i++) ks += k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma));
+  for (let i = 0; i < k.length; i++) k[i] /= ks;
+  const line = new Float32Array(Math.max(w, h));
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) line[i] = a[j * w + i];
+    for (let i = 0; i < w; i++) {
+      let s = 0;
+      for (let t = -r; t <= r; t++) s += k[t + r] * line[Math.min(w - 1, Math.max(0, i + t))];
+      a[j * w + i] = s;
+    }
+  }
+  for (let i = 0; i < w; i++) {
+    for (let j = 0; j < h; j++) line[j] = a[j * w + i];
+    for (let j = 0; j < h; j++) {
+      let s = 0;
+      for (let t = -r; t <= r; t++) s += k[t + r] * line[Math.min(h - 1, Math.max(0, j + t))];
+      a[j * w + i] = s;
+    }
+  }
+}
+
+/**
+ * The ground round a grown cut's inset, from the band (grow-band.bin's bytes) and the inset's shaped cut (its
+ * heights with the lake's snow and the land's carving in them, and its raster's meta): what computeGrown's
+ * GrownBaked says. Pure and seeded: the bake script and the live fallback make the same bytes.
+ */
+export function computeGrown(bandBuf: ArrayBuffer, doc: GrownDoc, inset: { heights: Float32Array; meta: Uint8Array; n: number; size: number }): GrownBaked {
+  const B = doc.band;
+  const cell = B.cell;
+  const rects = B.rects;
+  const total = rects.reduce((s, r) => s + r.nx * r.nz, 0);
+  const H = new Float32Array(total);
+  const SD = new Float32Array(total);
+  const MB = new Uint8Array(total * 4);
+  const base: number[] = [];
+  let off = 0;
+  let at = 0;
+  const hs = (B.max_m - B.min_m) / 65535;
+  for (const r of rects) {
+    const n = r.nx * r.nz;
+    base.push(at);
+    const hb = new Uint16Array(bandBuf.slice(off, off + n * 2));
+    const mb = new Uint8Array(bandBuf, off + n * 2, n * 4);
+    off += n * 6;
+    for (let s = 0; s < n; s++) {
+      H[at + s] = B.min_m + hb[s] * hs;
+      SD[at + s] = ((mb[s * 4] - 128) / 127) * B.shore_range_m;
+    }
+    MB.set(mb, at * 4);
+    // the shore distance past its half-metre steps (a distance is near a plane at the shoreline: the smoothing keeps
+    // where it crosses zero)
+    gauss2(SD.subarray(at, at + n), r.nx, r.nz, SD_SIGMA / cell);
+    at += n;
+  }
+  const dh = new Float32Array(total);
+  // the lake's snow smoothed over the lake alone (a normalised Gaussian: the land's heights never reach into it)
+  rects.forEach((r, k) => {
+    const n = r.nx * r.nz;
+    const b0 = base[k];
+    const m = new Float32Array(n);
+    const hm = new Float32Array(n);
+    for (let s = 0; s < n; s++) {
+      m[s] = SD[b0 + s] < 0 ? 1 : 0;
+      hm[s] = m[s] * H[b0 + s];
+    }
+    gauss2(m, r.nx, r.nz, SNOW_SIGMA / cell);
+    gauss2(hm, r.nx, r.nz, SNOW_SIGMA / cell);
+    for (let s = 0; s < n; s++) if (SD[b0 + s] < 0 && m[s] > 1e-3) dh[b0 + s] = hm[s] / m[s] - H[b0 + s];
+  });
+  const [ax, az] = [doc.inset.x, doc.inset.z];
+  const ih = doc.inset.size / 2;
+  const inInset = (x: number, z: number) => Math.abs(x - ax) <= ih && Math.abs(z - az) <= ih;
+  const wind = windToward(doc);
+  const fr = frameOf(doc);
+
+  // ---- the land's carving and form outside the inset: carveLand over a square about each rect's land, by place
+  const regions: GrownRegion[] = [];
+  const regionData: Uint8Array[] = [];
+  let slopeSpan = 0;
+  let rows = 0;
+  let wMax = 0;
+  rects.forEach((r, k) => {
+    const b0 = base[k];
+    let i0 = r.nx;
+    let i1 = -1;
+    let j0 = r.nz;
+    let j1 = -1;
+    for (let j = 0; j < r.nz; j++) {
+      for (let i = 0; i < r.nx; i++) {
+        if (SD[b0 + j * r.nx + i] <= 0.3 || inInset(r.x0 + i * cell, r.z0 + j * cell)) continue;
+        if (i < i0) i0 = i;
+        if (i > i1) i1 = i;
+        if (j < j0) j0 = j;
+        if (j > j1) j1 = j;
+      }
+    }
+    if (i1 < 0) return;
+    const pad = Math.round(2 / cell);
+    i0 = Math.max(0, i0 - pad);
+    j0 = Math.max(0, j0 - pad);
+    i1 = Math.min(r.nx - 1, i1 + pad);
+    j1 = Math.min(r.nz - 1, j1 + pad);
+    // the square (samples on the band's own), its rows and columns past the rect taking the rect's edge
+    const n = Math.max(i1 - i0, j1 - j0) + 1;
+    const size = (n - 1) * cell;
+    const cx = r.x0 + i0 * cell + size / 2;
+    const cz = r.z0 + j0 * cell + size / 2;
+    const heights = new Float32Array(n * n);
+    const meta = new Uint8Array(n * n * 4);
+    for (let j = 0; j < n; j++) {
+      const jj = Math.min(r.nz - 1, j0 + j);
+      for (let i = 0; i < n; i++) {
+        const s = b0 + jj * r.nx + Math.min(r.nx - 1, i0 + i);
+        const o = j * n + i;
+        heights[o] = H[s];
+        meta[o * 4] = Math.round(Math.min(255, Math.max(0, (SD[s] / 32) * 127 + 128)));
+        meta[o * 4 + 1] = MB[s * 4 + 1];
+        meta[o * 4 + 2] = MB[s * 4 + 2];
+        meta[o * 4 + 3] = MB[s * 4 + 3];
+      }
+    }
+    const before = heights.slice();
+    // (its frame: the pine and the 60 m cut's centre where they lie from the square's centre, so every ridge, scoop
+    // and drift crest is the one the inset has at that place)
+    const carved = carveLand(heights, meta, n, size, wind, { pine: [fr.pine[0] - cx, fr.pine[1] - cz], origin: [fr.origin[0] - cx, fr.origin[1] - cz] });
+    slopeSpan = carved.slopeSpan;
+    for (let j = 0; j < n && j0 + j < r.nz; j++) {
+      for (let i = 0; i < n && i0 + i < r.nx; i++) dh[b0 + (j0 + j) * r.nx + i0 + i] += heights[j * n + i] - before[j * n + i];
+    }
+    const packed = packForm(formField(heights, n, size, doc.wind_local_deg), n, carved);
+    // the form at FORM_CELL over the land's box: each texel the mean of four bilinear reads of the carving's texels
+    const M = carved.m;
+    const dm = size / M;
+    const rx0 = r.x0 + i0 * cell;
+    const rz0 = r.z0 + j0 * cell;
+    const nx = Math.round(((i1 - i0) * cell) / FORM_CELL) + 1;
+    const nz = Math.round(((j1 - j0) * cell) / FORM_CELL) + 1;
+    const data = new Uint8Array(nx * nz * 4);
+    const acc = [0, 0, 0, 0];
+    const read = (x: number, z: number) => {
+      const u = Math.min(M - 1.001, Math.max(0, (x - (cx - size / 2)) / dm - 0.5));
+      const v = Math.min(M - 1.001, Math.max(0, (z - (cz - size / 2)) / dm - 0.5));
+      const a = Math.floor(u);
+      const c = Math.floor(v);
+      const tu = u - a;
+      const tv = v - c;
+      const o = (c * M + a) * 4;
+      for (let q = 0; q < 4; q++) {
+        acc[q] += (packed[o + q] * (1 - tu) + packed[o + 4 + q] * tu) * (1 - tv) + (packed[o + M * 4 + q] * (1 - tu) + packed[o + M * 4 + 4 + q] * tu) * tv;
+      }
+    };
+    const e = FORM_CELL / 4;
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const x = rx0 + i * FORM_CELL;
+        const z = rz0 + j * FORM_CELL;
+        acc.fill(0);
+        read(x - e, z - e);
+        read(x + e, z - e);
+        read(x - e, z + e);
+        read(x + e, z + e);
+        for (let q = 0; q < 4; q++) data[(j * nx + i) * 4 + q] = Math.round(acc[q] / 4);
+      }
+    }
+    regions.push({ x0: rx0, z0: rz0, nx, nz, row: rows });
+    regionData.push(data);
+    rows += nz + 2;
+    wMax = Math.max(wMax, nx);
+  });
+  const form = new Uint8Array(Math.max(1, wMax) * Math.max(1, rows) * 4);
+  for (let p = 0; p < form.length; p += 4) form.set([128, 128, 128, 128], p);
+  regions.forEach((g, k) => {
+    for (let j = 0; j < g.nz; j++) form.set(regionData[k].subarray(j * g.nx * 4, (j + 1) * g.nx * 4), ((g.row + j) * wMax + 0) * 4);
+  });
+
+  // ---- the inset's handover: its heights (the lake's snow on its ice, the land's carving) and its shore distance
+  // against the band's along its border, smoothed along it, laid outward and faded over HAND_LAKE (HAND_LAND) metres
+  const ni = inset.n;
+  const ci = inset.size / (ni - 1);
+  const insetAt = (k: 'h' | 'sd', x: number, z: number): number => {
+    const fc = Math.min(ni - 1.001, Math.max(0, (x - ax + inset.size / 2) / ci));
+    const fr2 = Math.min(ni - 1.001, Math.max(0, (z - az + inset.size / 2) / ci));
+    const c0 = Math.floor(fc);
+    const r0 = Math.floor(fr2);
+    const tc = fc - c0;
+    const tr = fr2 - r0;
+    const g = (i: number) => (k === 'h' ? inset.heights[i] : ((inset.meta[i * 4] - 128) / 127) * 32);
+    const i = r0 * ni + c0;
+    return (g(i) * (1 - tc) + g(i + 1) * tc) * (1 - tr) + (g(i + ni) * (1 - tc) + g(i + ni + 1) * tc) * tr;
+  };
+  const bandAt = (k: 'h' | 'sd', x: number, z: number): number | null => {
+    const q = rects.findIndex((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+    if (q < 0) return null;
+    const r = rects[q];
+    const fc = Math.min(r.nx - 1.001, Math.max(0, (x - r.x0) / cell));
+    const fr2 = Math.min(r.nz - 1.001, Math.max(0, (z - r.z0) / cell));
+    const c0 = Math.floor(fc);
+    const r0 = Math.floor(fr2);
+    const tc = fc - c0;
+    const tr = fr2 - r0;
+    const g = (i: number) => (k === 'h' ? H[i] + dh[i] : SD[i]);
+    const i = base[q] + r0 * r.nx + c0;
+    return (g(i) * (1 - tc) + g(i + 1) * tc) * (1 - tr) + (g(i + r.nx) * (1 - tc) + g(i + r.nx + 1) * tc) * tr;
+  };
+  // the border walked round (back, right, front, left), a band cell a step
+  const side = doc.inset.size;
+  const steps = Math.round(side / cell);
+  const per = steps * 4;
+  const along = (t: number): [number, number] => {
+    const e2 = Math.floor(t / steps) % 4;
+    const u = ((t % steps) / steps) * side;
+    return e2 === 0 ? [ax - ih + u, az - ih] : e2 === 1 ? [ax + ih, az - ih + u] : e2 === 2 ? [ax + ih - u, az + ih] : [ax - ih, az + ih - u];
+  };
+  const dH = new Float32Array(per);
+  const dS = new Float32Array(per);
+  for (let t = 0; t < per; t++) {
+    const [x, z] = along(t);
+    const bh = bandAt('h', x, z);
+    const bs = bandAt('sd', x, z);
+    dH[t] = bh === null ? 0 : insetAt('h', x, z) - bh;
+    dS[t] = bs === null ? 0 : insetAt('sd', x, z) - bs;
+  }
+  const smooth1 = (a: Float32Array): Float32Array => {
+    const r = Math.ceil((HAND_SIGMA / cell) * 3);
+    const s2 = 2 * (HAND_SIGMA / cell) ** 2;
+    const out = new Float32Array(a.length);
+    for (let t = 0; t < a.length; t++) {
+      let s = 0;
+      let w = 0;
+      for (let q = -r; q <= r; q++) {
+        const k2 = Math.exp(-(q * q) / s2);
+        s += k2 * a[(t + q + a.length) % a.length];
+        w += k2;
+      }
+      out[t] = s / w;
+    }
+    return out;
+  };
+  const dHs = smooth1(dH);
+  const dSs = smooth1(dS);
+  const tOf = (x: number, z: number): number => {
+    const qx = Math.min(ax + ih, Math.max(ax - ih, x));
+    const qz = Math.min(az + ih, Math.max(az - ih, z));
+    // (the nearest point of the border: on the edge the point lies beyond; at a corner, the corner)
+    let t: number;
+    if (qz === az - ih && qx < ax + ih) t = (qx - (ax - ih)) / cell;
+    else if (qx === ax + ih && qz < az + ih) t = steps + (qz - (az - ih)) / cell;
+    else if (qz === az + ih && qx > ax - ih) t = 2 * steps + (ax + ih - qx) / cell;
+    else t = 3 * steps + (az + ih - qz) / cell;
+    return t;
+  };
+  const lerpLoop = (a: Float32Array, t: number) => {
+    const t0 = Math.floor(t);
+    const f = t - t0;
+    return a[((t0 % per) + per) % per] * (1 - f) + a[(((t0 + 1) % per) + per) % per] * f;
+  };
+  const sdOut = new Int16Array(total);
+  const dhOut = new Int16Array(total);
+  rects.forEach((r, k) => {
+    for (let j = 0; j < r.nz; j++) {
+      const z = r.z0 + j * cell;
+      for (let i = 0; i < r.nx; i++) {
+        const x = r.x0 + i * cell;
+        const s = base[k] + j * r.nx + i;
+        let h = dh[s];
+        let sd = SD[s];
+        const dx = Math.max(ax - ih - x, 0, x - (ax + ih));
+        const dz = Math.max(az - ih - z, 0, z - (az + ih));
+        const d = Math.hypot(dx, dz);
+        if (d > 0 && d < HAND_LAKE) {
+          const t = tOf(x, z);
+          const landK = Math.min(1, Math.max(0, (sd + 1) / 2));
+          const reach = HAND_LAKE + (HAND_LAND - HAND_LAKE) * landK;
+          const u = Math.min(1, d / reach);
+          const w = 1 - u * u * (3 - 2 * u);
+          h += lerpLoop(dHs, t) * w;
+          sd += lerpLoop(dSs, t) * w;
+        }
+        dhOut[s] = Math.round(Math.min(32767, Math.max(-32767, h * 1000)));
+        sdOut[s] = Math.round(Math.min(32767, Math.max(-32767, sd * 100)));
+      }
+    }
+  });
+  return { dh: dhOut, sd: sdOut, form: { w: Math.max(1, wMax), h: Math.max(1, rows), cell: FORM_CELL, slopeSpan, regions, data: form } };
 }
