@@ -211,7 +211,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
             wind: { speed: 1, from: 160 },
             absorption: [0.5, 0.11, 0.17],
             deep: 0x174a4c,
-            ripple: { slope: 0.008 },
+            // (0.008 until round three: from the tripod it broke the mirror into level bands with the sky's blue between
+            // them, so the lit wall came back as blue-grey; at 0.003 the wall's yellow holds in the mirror and is drawn
+            // out downward a little, as his stack's long exposure draws it)
+            ripple: { slope: 0.003 },
             milk: 0x9cc8c0,
           },
           walls: {
