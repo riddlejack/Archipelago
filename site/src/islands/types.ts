@@ -5,6 +5,19 @@
 //   import { mountIsland } from '../islands';
 //   const handle = await mountIsland(host, def, opts?);   // resolves when the first frame is on screen
 //   await handle.dispose();                               // frees everything the island allocated
+// The island is shown once, whole (ISLANDS.md 12: within 2 s, no chunks, no loader): the mount resolves, and the
+// canvas fades in, only when everything for the first frame is in place. Its order: the heights, the renderer,
+// the sky's map, the ground's maps (all asked for at once), the ground, the sea, `build(ctx)`; then what the
+// island holds the reveal for (`ctx.hold(promise)`) while the scene is compiled (three's compileAsync: shaders
+// built with the page yielding, GPU pipelines made asynchronously, objects out of view included); then whatever
+// the held parts added is compiled; then the first frame is drawn unseen (it makes the shadow map's and the
+// passes' pipelines) and the canvas is shown when the GPU has finished it. Anything an island loads or builds
+// after `build` returns must be held (a part that arrives after the reveal pops in on the screen, the "chunks"
+// of October 8): `ctx.hold(fetch(...).then(...))`, or return the promise from `build`. A hold waits at most 8 s
+// (then the island shows without it, with a warning); a hold made after the reveal is ignored. Image maps load
+// with `loadTexture(url)` (textures.ts: decoded off the main thread; a TextureLoader <img> is decoded inside the
+// first frame, 90 to 220 ms for each 2048 px map). The mount's phases are performance marks `island:<phase>`
+// (tools/page-checks/load.mjs prints them); `info().pipelines` counts what was compiled where.
 // One island is alive at a time. The engine keeps ONE renderer and one GPU context for the page's life: dispose
 // takes the island's geometry, materials, shadow map and render targets and removes the canvas from the host;
 // the next mountIsland draws with the same renderer. (A renderer is rebuilt only if the next island asks for a
@@ -1141,6 +1154,9 @@ export interface IslandContext {
   };
   /** Ask for one drawn frame (frame hooks run), whatever the tier and while paused. */
   requestFrame: () => void;
+  /** Hold the reveal until this settles (resolved or failed; at most 8 s): for a part the island loads or builds
+   *  after `build` returns (MOUNTING). Ignored after the reveal. */
+  hold: (p: Promise<unknown>) => void;
   /** The void's two colours as shown. Write to them (`.set`, `.setRGB`, `.lerp`); the engine redraws the void. */
   void: { centre: Color; corner: Color };
   /** The tone-mapping exposure. Writable from a frame hook. */
@@ -1213,6 +1229,9 @@ export interface IslandInfo {
   /** How the ground is drawn: the CDLOD patches (with how many this frame, the levels, the finest quad in metres and
    *  the detail windows loaded), the one mesh (?ground=mesh), or the island's own. */
   ground?: { kind: 'patches' | 'mesh' | 'own'; patches?: number; levels?: number; quad0?: number; windows?: string[] };
+  /** Pipelines made at the mount: compiling the scene, again for what its holds added, in the unseen first frame;
+   *  and how many exist now (more than the three together: made on sight since). */
+  pipelines?: { scene: number; held: number; first: number; now: number; buildMs?: number; waitMs?: number };
 }
 
 export interface BenchResult {
