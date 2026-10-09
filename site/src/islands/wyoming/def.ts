@@ -11,7 +11,8 @@
 // ADDRESS (on top of the engine's own switches, types.ts):
 //   ?view=gate|rays|riders|family|cover   the camera where a photograph was taken (views.ts, data/poses.json)
 //   ?view=down&e=&n=&ppm=             straight down on a real (east, north), ppm CSS px per metre
-//   no ?cut= (or ?cut=flat)           THE DEFAULT, THE MUSEUM DIORAMA (flat.ts): a flat 90 x 120 m slab of the sage flat at the ranch gate at
+//   no ?cut= (or ?cut=bend)           THE DEFAULT, THE RIVER BEND UNDER THE RANGE (bend.ts, its head has its switches)
+//   ?cut=flat                         THE MUSEUM DIORAMA (flat.ts): a flat 90 x 120 m slab of the sage flat at the ranch gate at
 //                                     true scale, the range a relief backdrop on its far edge, true from the gate's eye.
 //                                     &slab=wide: 150 x 200 m (any other by &west= &east= &south= &north=, metres from the gate).
 //                                     Its own switches: &relief= &wall= &curve= (the backdrop's depth and body, metres),
@@ -132,11 +133,10 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
   // is its own small island on the same sheets and the same sage (flat.ts): nothing below is its.
   // ?cut=hill and ?cut=true are the two cuts below.
   const cutArg = q.get('cut');
-  // the sage flat by Spread Creek with the range as the world round it (creek.ts): THE DEFAULT since the director's
-  // ruling of October 8, evening (round two's place A); the gate cut stays as ?cut=flat
-  // the river bend under the range (bend.ts), round three's island: ?cut=bend
-  if (cutArg === 'bend') return makeBendDef(search, { sheetsBase });
-  if (cutArg === null || cutArg === '' || cutArg === 'creek') return makeCreekDef(search, { poses: posesJson, sheetsBase });
+  // the river bend under the range (bend.ts), round three's island: THE DEFAULT from October 9 (Jack's ruling of October 8); also ?cut=bend
+  // the sage flat by Spread Creek (creek.ts), round two's place A, the default until then: ?cut=creek; the gate cut ?cut=flat
+  if (cutArg === null || cutArg === '' || cutArg === 'bend') return makeBendDef(search, { sheetsBase });
+  if (cutArg === 'creek') return makeCreekDef(search, { poses: posesJson, sheetsBase });
   if (cutArg !== 'hill' && cutArg !== 'true') return makeFlatDef(search, { poses: posesJson, sheetsBase });
   const num = (k: string, d: number): number => {
     const v = q.get(k);
