@@ -299,14 +299,17 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
       ? texture(SM.texture, vec2(sAlong.sub(SM.s0 - SM.ds / 2).div(SM.ns * SM.ds), y.sub(SM.y0 - SM.dy / 2).div(SM.ny * SM.dy))).rgb
           .mul(step(float(SM.wall * 10000 - 0.5), A.x).mul(step(A.x, float(SM.wall * 10000 + 9999))))
       : vec3(0);
-    const seep: N = smoothstep(0.1, 0.7, stn.r.add(lines.sub(0.5).mul(0.3)).add(lobes.sub(0.5).mul(0.15)));
+    // the stain's edge broken at a few decimetres and finer (the noise fades to its mean with the footprint, so far
+    // off the edge is the map's own and near to it is ragged, never the map's half-metre steps)
+    const fine: N = nS(0.35, 0.5, sAlong.add(5.1), yb).g.mul(0.6).add(nS(0.12, 0.16, sAlong.add(2.3), yb).b.mul(0.4));
+    const seep: N = smoothstep(0.3, 0.6, stn.r.add(lines.sub(0.5).mul(0.3)).add(lobes.sub(0.5).mul(0.15)).add(fine.sub(0.5).mul(0.5)));
     const seepCol: N = mix(lin(ALBEDO.seep), lin(0x2a3324), smoothstep(0.1, 0.5, stn.g).mul(0.7));
     face.assign(mix(face, seepCol, seep.mul(mix(float(0.75), float(0.92), drip))));
     // the flowstone shawl and the pale scars: a pale grey film, ribbed down the wall
     const ribs: N = smoothstep(0.35, 0.75, n2(0.6, 6, sAlong.add(11), yb).g);
-    face.assign(mix(face, lin(ALBEDO.flow), smoothstep(0.1, 0.6, stn.b).mul(ribs.mul(0.35).add(0.35))));
+    face.assign(mix(face, lin(ALBEDO.flow), smoothstep(0.25, 0.6, stn.b.add(fine.sub(0.5).mul(0.4))).mul(ribs.mul(0.35).add(0.35))));
     // moss on the wet rock
-    face.assign(mix(face, lin(ALBEDO.green), smoothstep(0.15, 0.6, stn.g.add(lobes.sub(0.5).mul(0.3))).mul(0.75)));
+    face.assign(mix(face, lin(ALBEDO.green), smoothstep(0.25, 0.6, stn.g.add(lobes.sub(0.5).mul(0.3)).add(fine.sub(0.5).mul(0.5))).mul(0.75)));
     face.assign(mix(face, lin(ALBEDO.green), smoothstep(0.7, 0.85, MK.z.mul(0.5).add(n2(1.4, 0.8, sAlong, yb).b.mul(0.7))).mul(0.5)));
     // the alcove's back: deep shade the bake's wall leaves too little room to make (his 44,38,35)
     face.mulAssign(mix(float(1), float(0.55), MK.w));
