@@ -88,14 +88,18 @@ export interface RiverLook {
   foam: number; riffle: number;
   /** the depth's colour drawn steeper than the water's clarity: optical depth = d + deepen d^2 (DECLARED: the channel is 1.6 m at most here) */
   deepen: number;
+  /** the pool's boils (1) and the eddy line's roughness and foam (0 to 1) under a steep bank */
+  boil: number; eddy: number;
+  /** calm water (setCalm): the display-linear luminance where its tone starts to be held, and its ceiling (light ink at 4.5:1 needs under 0.157) */
+  calmKnee: number; calmMax: number;
 }
 export const RIVER_LOOK: RiverLook = {
   slope: 0.12, refract: 0.34, caustic: 0.55, glint: 4.5, facet: 0.028, sheen: 0.4, sheenSigma: 0.12, period: 2.4, lap: 0.004,
   wetBand: 0.02, wet: [0.6, 0.58, 0.54],
   body: [0.02, 0.036, 0.052], kappa: [0.42, 0.12, 0.13],
-  skyMod: 2.5, fine: 0.11, fineTile: 1.7, bedDepth: 0.45, bedBand: 0.3, bedGain: 1.2, foam: 0.6, riffle: 1, deepen: 1.4,
+  skyMod: 2.5, fine: 0.11, fineTile: 1.7, bedDepth: 0.52, bedBand: 0.2, bedGain: 1.2, foam: 0.6, riffle: 1, deepen: 1.4,
   // skyGain: the sky's SHARE of the picture on open rippled water (0.3), a DECLARED lift over this lens' real 2.5 %
-  sky: [0.36, 0.5, 0.74], skyGain: 0.3,
+  sky: [0.36, 0.5, 0.74], skyGain: 0.3, boil: 1, eddy: 1, calmKnee: 0.07, calmMax: 0.125,
 };
 
 export interface RiverField {
@@ -235,7 +239,7 @@ struct B { norm: vec4f /* 1 / RMS of slope, curvature, height; the texture's siz
     c -= w.z * k * sn;
     h += w.z / k * sn;
   }
-  return vec4f(s * b.norm.x, c * b.norm.y, h * b.norm.z);
+  return vec4f(s * b.norm.x, c * b.norm.y, h * b.norm.z) * 0.125 + 0.5;
 }`;
 const MIP_FRAG = /* wgsl */ `
 @group(0) @binding(0) var src: texture_2d<f32>;
@@ -329,6 +333,9 @@ struct U {
   surf: vec4f,   // the sky's swing with a face's slope, foam, riffle, the depth's colour drawn steeper
   rings: array<vec4f, ${RINGS}>, // world x, z, start time, strength (0: none); radius in ringR
   ringR: array<vec4f, ${RINGS / 4}>,
+  calm: array<vec4f, 4>, // page rectangles (device px: x0, y0, x1, y1) of calm water
+  calmP: vec4f,          // how many; the feather, device px; boils on; the eddy line's foam and roughness
+  calmP2: vec4f,         // the slick's tone: knee, ceiling (display-linear luminance)
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var bed: texture_2d<f32>;
@@ -342,6 +349,8 @@ struct U {
 @group(0) @binding(9) var rep: sampler;
 @group(0) @binding(10) var cob: texture_2d<f32>;
 @group(0) @binding(11) var rip2: texture_2d<f32>;
+@group(0) @binding(12) var repN: sampler;
+fn rp(t: texture_2d<f32>, uv: vec2f, lod: f32) -> vec4f { return textureSampleLevel(t, repN, uv, lod) * 8.0 - 4.0; }
 
 fn fuv(x: f32, z: f32) -> vec2f { return (vec2f(x - u.lat.x, z - u.lat.y) * u.lat.z + 0.5) * u.latN.xy; }
 fn hash2(n: f32) -> vec2f { return fract(sin(vec2f(n * 12.9898, n * 78.233)) * 43758.5453); }
@@ -375,8 +384,8 @@ fn layer(p: vec2f, vel: vec2f, tile: f32, turn: f32, sf: f32, stag: f32, jit: f3
   let q1 = p - vel * (sf * (ph1 - 0.5) * T);
   let q2 = p - vel * (sf * (ph2 - 0.5) * T);
   let lod = max(log2(${RIP}.0 / (u.pxm * tile)), 0.0);
-  let a = textureSampleLevel(rip, rep, vec2f(q1.x * c - q1.y * s, q1.x * s + q1.y * c) / tile + hash2(floor(tt) + stag * 17.0), lod);
-  let b = textureSampleLevel(rip, rep, vec2f(q2.x * c - q2.y * s, q2.x * s + q2.y * c) / tile + hash2(floor(tt + 0.5) + stag * 17.0 + 31.7), lod);
+  let a = rp(rip, vec2f(q1.x * c - q1.y * s, q1.x * s + q1.y * c) / tile + hash2(floor(tt) + stag * 17.0), lod);
+  let b = rp(rip, vec2f(q2.x * c - q2.y * s, q2.x * s + q2.y * c) / tile + hash2(floor(tt + 0.5) + stag * 17.0 + 31.7), lod);
   let m = mix(a, b, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
   return vec4f(m.x * c + m.y * s, m.y * c - m.x * s, m.z, m.w);
 }
@@ -392,32 +401,43 @@ fn fineLayer(p: vec2f, vel: vec2f, jit: f32) -> vec4f {
   let q1 = p - vel * ((ph1 - 0.5) * T) - own;
   let q2 = p - vel * ((ph2 - 0.5) * T) - own;
   let lod = max(log2(${RIP2}.0 / (u.pxm * tile)), 0.0);
-  let a = textureSampleLevel(rip2, rep, vec2f(dot(q1, ax), dot(q1, pr)) / tile + hash2(floor(tt) + 5.0), lod);
-  let b = textureSampleLevel(rip2, rep, vec2f(dot(q2, ax), dot(q2, pr)) / tile + hash2(floor(tt + 0.5) + 36.7), lod);
+  let a = rp(rip2, vec2f(dot(q1, ax), dot(q1, pr)) / tile + hash2(floor(tt) + 5.0), lod);
+  let b = rp(rip2, vec2f(dot(q2, ax), dot(q2, pr)) / tile + hash2(floor(tt + 0.5) + 36.7), lod);
   let m = mix(a, b, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
   return vec4f(ax * m.x + pr * m.y, m.z, m.w);
 }
 // the cobble tile at a place: display-linear, each stone a tone of its own that differs where the tile comes round again
-fn cobTap(q: vec2f, sc: f32, off: vec2f, k: f32) -> vec3f {
+fn cobTap(q: vec2f, sc: f32, off: vec2f, k: f32, blur: f32) -> vec4f {
   let uv = q * (sc / u.bedT.w) + off;
-  let lod = max(log2(${COB}.0 * sc / (u.pxm * u.bedT.w)), 0.0);
-  let t = textureSampleLevel(cob, rep, uv, lod);
+  let lod = max(log2(${COB}.0 * sc / (u.pxm * u.bedT.w)), 0.0) + blur;
+  let t = textureSampleLevel(cob, repN, uv, lod);
   let tone = 1.0 + 0.2 * cos(6.2832 * (t.a * 2.0 + fract(dot(floor(uv), vec2f(0.371, 0.713)) + k)));
-  return pow(t.rgb, vec3f(2.2)) * tone;
+  return vec4f(pow(t.rgb, vec3f(2.2)) * tone, t.a);
+}
+// the tile at one of two offsets by patch; where patches meet, the stone with the higher number lies on top, so every
+// edge there is a stone's own outline (third round: no stone is cut)
+fn cobPatch(q: vec2f, sc: f32, w: f32, k: f32, blur: f32) -> vec3f {
+  if (w < 0.38) { return cobTap(q, sc, vec2f(0.0), k, blur).rgb; }
+  if (w > 0.62) { return cobTap(q, sc, vec2f(0.37, 0.61), k + 0.31, blur).rgb; }
+  let a = cobTap(q, sc, vec2f(0.0), k, blur); let b = cobTap(q, sc, vec2f(0.37, 0.61), k + 0.31, blur);
+  if (a.a + (0.5 - w) * 4.2 >= b.a + (w - 0.5) * 4.2) { return a.rgb; }
+  return b.rgb;
 }
 // THE BED under the water, from depth and place: cobbles where the water is shallow and quick, gravel and patches of
 // sand where it is deep or slack; the tile laid at one of four offsets by patch so no row of it comes round
 fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
-  let bits = step(vec2f(0.5), nv.rg);
-  let off = bits.x * vec2f(0.37, 0.61) + bits.y * vec2f(0.71, 0.23);
-  let k = bits.x * 0.31 + bits.y * 0.57;
+  // (deep water scatters: the stones blur and go toward one tone, never dots)
+  let hz = 1.0 - exp(-1.5 * max(d - 0.55, 0.0));
+  let blur = 2.2 * hz;
   // the grade: 1 the riffle's cobbles, falling with depth and in slack water, in patches (a stone-sized dither at their edges)
+  if ((u32(u.tune2.w) & 1u) != 0u) { return vec3f(0.12); }
   let g = (1.0 - 0.62 * smoothstep(0.6, 1.5, d)) * mix(0.5, 1.0, slack) + (nv.b - 0.5) * 0.7 + (gr.b - 0.5) * 0.1;
-  if (g > 0.6) { return cobTap(q, 1.0, off, k); }
-  if (g > 0.3) { return cobTap(q, 2.3, off.yx + 0.13, k + 0.4); }
+  let flat = vec3f(0.115, 0.11, 0.1);
+  if (g > 0.6) { return mix(cobPatch(q, 1.0, nv.r, 0.0, blur), flat, 0.8 * hz); }
+  if (g > 0.3) { return mix(cobPatch(q + 1.3, 2.3, nv.g, 0.4, blur), flat, 0.8 * hz); }
   // the pool's floor and the slack: fine gravel going to sand
-  let fine = cobTap(q, 5.3, off + 0.29, k + 0.7);
-  return mix(fine, vec3f(0.19, 0.175, 0.15) * (0.6 + 2.4 * fine.g), 0.45 * smoothstep(0.3, 0.1, g));
+  let fine = cobPatch(q + 2.9, 5.3, nv.r, 0.7, blur);
+  return mix(mix(fine, vec3f(0.19, 0.175, 0.15) * (0.6 + 2.4 * fine.g), 0.45 * smoothstep(0.3, 0.1, g)), flat, 0.8 * hz);
 }
 
 @fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
@@ -427,7 +447,7 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   let x = u.cam.x + (G.x - u.size.x * 0.5) / u.pxm;
   let v = u.cam.y + G.y / u.pxm;
   // the water's plane: its level here (a first look at the mean level's place is within centimetres)
-  let fb = textureSampleLevel(fieldB, lin, fuv(x, (v + u.lat.w * cosP) / sinP), 0.0);
+  let fb = textureSampleLevel(fieldB, lin, fuv(x, (v + u.lat.w * cosP) / sinP), 0.0); // (the level moves the place by centimetres: the flow read here serves)
   let z = (v + (u.lat.w + fb.a) * cosP) / sinP;
   let uvf = fuv(x, z);
   let fa = textureSampleLevel(fieldA, lin, uvf, 0.0);
@@ -440,7 +460,8 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   // slack water and a slow return inside the eddy line under a steep bank
   let nz = textureSampleLevel(noise, rep, p / 37.0, 0.0);
   let nv = textureSampleLevel(noise, rep, p / 11.3 + 0.21, 0.0);
-  let eddyAt = 1.3 + 1.6 * textureSampleLevel(noise, rep, vec2f(dot(p, dir) / 23.0, 0.37), 0.0).b;
+  var eddyAt = 2.1;
+  if (fa.b > 0.01) { eddyAt = 1.3 + 1.6 * textureSampleLevel(noise, rep, vec2f(dot(p, dir) / 23.0, 0.37), 0.0).b; }
   let main = mix(1.0, smoothstep(eddyAt - 0.45, eddyAt + 0.45, fa.g), fa.b);
   let seam = fa.b * exp(-pow((fa.g - eddyAt) / 0.3, 2.0));
   let vel = dir * fb.z * mix(-0.12, 1.0, main);
@@ -451,17 +472,34 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   let film = smoothstep(0.0, 0.06, d);
   // the riffle: quick broken water over the shallows well off the shore, in bands along the flow
   let rif = u.surf.z * smoothstep(0.05, 0.18, d) * (1.0 - smoothstep(0.32, 0.62, d)) * smoothstep(0.7, 2.2, fa.g) * smoothstep(0.3, 0.62, st * 0.5 + nz.g * 0.6);
-  let b1 = textureSampleLevel(noise, rep, p / 6.1 + u.time * vec2f(0.011, 0.004), 0.0).b;
-  let b2 = textureSampleLevel(noise, rep, p / 4.3 - u.time * vec2f(0.006, -0.009) + 0.37, 0.0).a;
-  let boil = smoothstep(0.24, 0.38, b1 * b2) * pool;
+  var boil = 0.0;
+  if (pool > 0.0 && u.calmP.z > 0.5) {
+    let b1 = textureSampleLevel(noise, rep, p / 6.1 + u.time * vec2f(0.011, 0.004), 0.0).b;
+    let b2 = textureSampleLevel(noise, rep, p / 4.3 - u.time * vec2f(0.006, -0.009) + 0.37, 0.0).a;
+    boil = smoothstep(0.24, 0.38, b1 * b2) * pool;
+  }
+  // CALM (third round): the glassy tongue under the rail's words
+  var calm = 0.0;
+  for (var i = 0; i < i32(u.calmP.x); i++) {
+    let r = u.calm[i]; let F = u.calmP.y;
+    let sd = max(max(r.x - G.x, G.x - r.z), max(r.y - G.y, G.y - r.w));
+    if (sd < 1.6 * F) {
+      let en = textureSampleLevel(noise, rep, (p - dir * (0.3 * u.time)) / vec2f(4.7, 4.7), 0.0).r;
+      calm = max(calm, 1.0 - smoothstep(0.0, F, sd - en * 0.6 * F));
+    }
+  }
+  // the shallows' clear water (third round): the first decimetres are glass over the cobbles
+  let clr = 1.0 - smoothstep(0.08, 0.5, d);
   var rough = 0.72 + 0.5 * (st - 0.5) + 0.5 * (nz.r - 0.5);
-  rough = rough * mix(1.0, 0.5, pool) * (1.0 - 0.65 * boil) * mix(0.45, 1.0, main) + shallow * (0.45 + 0.6 * nz.g) + seam * 0.7 + rif * 0.8;
-  rough = max(rough, 0.08) * film;
+  rough = rough * mix(1.0, 0.5, pool) * (1.0 - 0.65 * boil) * mix(0.45, 1.0, main) + shallow * (0.2 + 0.3 * nz.g) + seam * 0.7 * u.calmP.w + rif * 0.8;
+  rough = max(rough, 0.08) * film * (1.0 - 0.85 * calm);
   let jit = nz.a * 0.5;
   let l0 = layer(p, vel, 8.0, 0.0, 1.0, 0.0, jit);
-  let l1 = layer(p, vel, 3.1, 2.1, 1.12, 0.33, jit);
-  let l2 = layer(p, vel, 19.0, 4.0, 0.9, 0.67, jit);
-  let l3 = fineLayer(p, vel, jit);
+  let cut = u32(u.tune2.w);
+  var l1 = vec4f(0.0); var l2 = vec4f(0.0); var l3 = vec4f(0.0);
+  if ((cut & 32u) == 0u) { l1 = layer(p, vel, 3.1, 2.1, 1.12, 0.33, jit); }
+  if ((cut & 8u) == 0u) { let c2 = cos(4.0); let s2 = sin(4.0); let q = p - u.fine.zw * (0.8 * u.time); let m = rp(rip, vec2f(q.x * c2 - q.y * s2, q.x * s2 + q.y * c2) / 19.0, 0.0); l2 = vec4f(m.x * c2 + m.y * s2, m.y * c2 - m.x * s2, m.z, m.w); }
+  if ((cut & 2u) == 0u) { l3 = fineLayer(p, vel, jit); }
   let wF = 0.7 + 0.7 * shallow + 0.5 * seam;
   let wS = 0.5 + 0.6 * pool;
   var slopeB = (l0.xy + l1.xy * wF + l2.xy * wS) * (rough * u.tune.x);
@@ -477,8 +515,21 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
     let e = (dist - front) / 0.16;
     slopeB += rel / max(dist, 0.01) * (sin((dist - front) * 52.0) * exp(-e * e) * exp(-age * 1.1) * 0.35 * r.w);
   }
-  let fineA = u.fine.x * clamp(0.35 + 0.75 * rough, 0.0, 1.5) * film;
-  let slope = slopeB + l3.xy * fineA;
+  let fineA = u.fine.x * clamp(0.35 + 0.75 * rough, 0.0, 1.5) * film * (1.0 - calm);
+  var slope = slopeB + l3.xy * fineA;
+  // the riffle's standing wavelets (they hold their place over the stones) and its foam, streaked downstream, thinning as it deepens
+  var rfoam = 0.0;
+  let rifW = u.surf.z * smoothstep(0.05, 0.18, d) * (1.0 - smoothstep(0.45, 1.0, d)) * smoothstep(0.7, 2.2, fa.g) * smoothstep(0.3, 0.62, st * 0.5 + nz.g * 0.6) * (1.0 - calm);
+  if (rifW > 0.01) {
+    let pe = vec2f(-dir.y, dir.x);
+    let m = rp(rip2, vec2f(dot(p, dir), dot(p, pe)) / 0.8, max(log2(${RIP2}.0 / (u.pxm * 0.8)), 0.0));
+    slope += (dir * m.x + pe * m.y) * (0.2 * rif);
+    // (patches of flecks a hand wide inside soft streaks a few metres long, both riding downstream)
+    let sk = textureSampleLevel(noise, rep, vec2f(dot(p, pe) / 5.0, dot(p, dir) / 31.0 - u.time * 0.02), 0.0);
+    let fk = textureSampleLevel(noise, rep, vec2f(dot(p, pe) / 1.1, dot(p, dir) / 1.5 - u.time * 0.4), 0.0);
+    let thr = mix(0.6, 0.95, smoothstep(0.15, 0.9, d));
+    rfoam = rifW * smoothstep(thr, thr + 0.2, sk.a) * smoothstep(0.6, 0.8, fk.g * 0.6 + fk.b * 0.4) * 0.6;
+  }
   // the waterline breathes with the long ripples; a damp band stands over it
   let dL = d + u.tune2.y * (l2.w + 0.6 * l0.w) * film;
   let gr = textureSampleLevel(noise, rep, p / 0.9, 0.0);
@@ -495,13 +546,14 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   var bl = vec3f(0.0);
   if (ownW < 1.0) { bl = pow(bedAt(pos.xy + refW * u.pxm * vec2f(1.0, sinP)), vec3f(2.2)) * mix(vec3f(1.0), mix(u.wet.rgb, vec3f(u.bedT.z), smoothstep(0.02, 0.25, dW)), damp); }
   if (ownW > 0.0) { bl = mix(bl, bedOwn(p + refW, dW, nv, gr, main) * u.bedT.z, ownW); }
+  bl = mix(bl, vec3f(0.13, 0.13, 0.125), calm / 3.0);
   // foam flecks carried by the flow (two half-period phases, as the ripples)
   let T = u.tune2.x;
   let tt = u.time / T + jit;
   let ph1 = fract(tt); let ph2 = fract(tt + 0.5);
   let wf = abs(ph1 * 2.0 - 1.0);
   var fl = 0.0;
-  if (seam > 0.02) {
+  if (seam > 0.02 && (u32(u.tune2.w) & 4u) == 0u) {
     let fq1 = (p - vel * ((ph1 - 0.5) * T)) + hash2(floor(tt) + 3.0) * 7.0;
     let fq2 = (p - vel * ((ph2 - 0.5) * T)) + hash2(floor(tt + 0.5) + 9.0) * 7.0;
     let f1 = textureSampleLevel(noise, rep, fq1 / 0.31, 0.0).a * textureSampleLevel(noise, rep, fq1 / 2.9, 0.0).r;
@@ -509,7 +561,7 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
     fl = mix(smoothstep(0.42, 0.5, f1), smoothstep(0.42, 0.5, f2), wf);
   }
   let brk = rif * smoothstep(1.3, 2.4, -(l1.z + 0.7 * l3.z));
-  let foam = clamp(u.surf.y * (seam * fl + brk * 0.8), 0.0, 0.8) * film;
+  let foam = clamp(u.surf.y * (seam * fl * u.calmP.w + brk * 0.8 + rfoam * 1.2), 0.0, 0.8) * film * (1.0 - calm);
   if (u.show > 0.5) {
     if (u.show < 1.5) { return vec4f(vec3f(d / 2.0), 1.0); }
     if (u.show < 2.5) { return vec4f(dir * 0.5 + 0.5, fb.z / 2.0, 1.0); }
@@ -529,7 +581,7 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   // the sky on the water: a DECLARED lift over this lens' real 2.5 % (less over the shallows and on the pool's glass,
   // which mirrors the deep sky overhead), swung by each face's lean away from the lens
   // (a face leaning away mirrors the low bright sky, one leaning toward it lets the bed through)
-  let share = u.sky.a * mix(0.5, 1.0, smoothstep(0.1, 0.8, d)) * (1.0 - 0.8 * pool * mix(1.0, 0.6, rough));
+  let share = u.sky.a * mix(0.5, 1.0, smoothstep(0.1, 0.8, d)) * (1.0 - 0.8 * pool * mix(1.0, 0.6, rough)) * (1.0 - 0.8 * clr) * (1.0 - 0.6 * calm);
   let fres = clamp(share * (1.0 + u.surf.x * (slopeB.y + 0.5 * l3.y * fineA)), 0.02, 0.9) * film;
   let R = reflect(-V, n);
   let L = normalize(u.sun.xyz);
@@ -540,11 +592,15 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   let ds = -Hh.xz / max(Hh.y, 0.05) - slope;
   let dd = dot(ds, ds);
   let s1 = u.tune.y * u.tune.y; let s2 = u.tune.w * u.tune.w * rough * rough + 1e-4;
-  let pdf = (1.0 - u.tune.z) * exp(-dd / (2.0 * s1)) / (6.2832 * s1) + u.tune.z * exp(-dd / (2.0 * s2)) / (6.2832 * s2);
+  let shn = u.tune.z * (1.0 - 0.85 * clr);
+  let pdf = (1.0 - shn) * exp(-dd / (2.0 * s1)) / (6.2832 * s1) + shn * exp(-dd / (2.0 * s2)) / (6.2832 * s2);
   let fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, Hh), 0.0), 5.0);
-  let glint = min(u.sun.w * fh * pdf / (4.0 * sinP * pow(max(Hh.y, 0.05), 4.0)), 6.0) * film * step(0.0, L.y);
+  let glint = min(u.sun.w * fh * pdf / (4.0 * sinP * pow(max(Hh.y, 0.05), 4.0)), 6.0) * film * step(0.0, L.y) * (1.0 - calm);
   var col = under * (1.0 - fres) + skyC * fres + vec3f(1.0, 0.97, 0.9) * glint;
   col = mix(col, vec3f(0.8, 0.84, 0.86), foam);
+  // (a slick mirrors less sky and shows the water's depth: its tone held under what light ink needs, a soft knee)
+  let Y = dot(col, vec3f(0.2126, 0.7152, 0.0722));
+  if (calm > 0.0 && Y > u.calmP2.x) { col *= mix(1.0, min(u.calmP2.x + (Y - u.calmP2.x) * 0.3, u.calmP2.y) / Y, calm); }
   return vec4f(pow(mix(bl, col, wa), vec3f(1.0 / 2.2)), 1.0);
 }`;
 
@@ -556,6 +612,8 @@ export interface RiverOptions {
   still?: boolean; margin?: number; look?: Partial<RiverLook>;
   /** hosted: no canvas of its own and no loop (see the head) */
   host?: boolean;
+  /** the calm rectangles' feather, CSS px (80) */
+  calmFeather?: number;
   /** seconds; the default is this module's own clock from its mount */
   clock?: () => number;
 }
@@ -572,6 +630,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
   const pipe = (frag: string, fmt: string): any => dev.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: mod(frag), entryPoint: 'f', targets: [{ format: fmt }] }, primitive: { topology: 'triangle-list' } });
   const lin = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const rep = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
+  const repN = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' });
   const quad = (p: any, bind: any, view: any): void => {
     const enc = dev.createCommandEncoder();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
@@ -594,11 +653,11 @@ export function mountRiver(dev: any, o: RiverOptions) {
       quad(mip, dev.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView({ baseMipLevel: l - 1, mipLevelCount: 1 }) }, { binding: 1, resource: lin }] }), tex.createView({ baseMipLevel: l, mipLevelCount: 1 }));
     }
   };
-  const bake = pipe(BAKE_FRAG, 'rgba16float');
+  const bake = pipe(BAKE_FRAG, 'rgba8unorm');
   /** a ripple field of WAVES waves with whole wave vectors on the tile, `pick` giving each its (mx, my, amplitude) */
   const ripples = (res: number, seed0: number, pick: (rnd: () => number) => [number, number, number] | null): any => {
     const lv = Math.log2(res) + 1;
-    const tex = dev.createTexture({ size: [res, res], format: 'rgba16float', mipLevelCount: lv, usage: TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT });
+    const tex = dev.createTexture({ size: [res, res], format: 'rgba8unorm', mipLevelCount: lv, usage: TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT });
     let seed = seed0;
     const rnd = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const wv = new Float32Array(4 + WAVES * 4), used = new Set<string>();
@@ -617,7 +676,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
     const buf = dev.createBuffer({ size: wv.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
     dev.queue.writeBuffer(buf, 0, wv);
     quad(bake, dev.createBindGroup({ layout: bake.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: buf } }] }), tex.createView({ baseMipLevel: 0, mipLevelCount: 1 }));
-    mips(tex, 'rgba16float', lv);
+    mips(tex, 'rgba8unorm', lv);
     return tex;
   };
   // wavelengths from 4 cm to 2 m on the 8 m tile; the slope's amplitude falling gently with the wave number
@@ -674,14 +733,14 @@ export function mountRiver(dev: any, o: RiverOptions) {
   const water = pipe(WATER_FRAG, format);
   const none = dev.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT });
 
-  const UN = 60 + RINGS * 4 + RINGS;
+  const UN = 60 + RINGS * 4 + RINGS + 24;
   const data = new Float32Array(UN);
   const pieces = new Map<number, Piece>();
   const rings: { x: number; z: number; t: number; s: number; r: number }[] = [];
-  let covers: Rect[] = [];
+  let covers: Rect[] = [], calm: Rect[] = [];
   const t00 = performance.now();
   let frozen: number | null = o.still ? 0 : null;
-  let show = 0;
+  let show = 0, cutMask = 0;
   const now = (): number => frozen ?? (o.clock ? o.clock() : (performance.now() - t00) / 1000);
   const margin = o.margin ?? 600;
 
@@ -716,7 +775,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
         { binding: 0, resource: { buffer: P.ubuf } },
         { binding: 1, resource: P.bed.createView() }, { binding: 2, resource: (up ?? P).bed.createView() }, { binding: 3, resource: (dn ?? P).bed.createView() },
         { binding: 4, resource: fieldA.createView() }, { binding: 5, resource: fieldB.createView() }, { binding: 6, resource: ripT.createView() }, { binding: 7, resource: noiseT.createView() },
-        { binding: 8, resource: lin }, { binding: 9, resource: rep }, { binding: 10, resource: cobT.createView() }, { binding: 11, resource: rip2T.createView() },
+        { binding: 8, resource: lin }, { binding: 9, resource: rep }, { binding: 10, resource: cobT.createView() }, { binding: 11, resource: rip2T.createView() }, { binding: 12, resource: repN },
       ] });
       P.stale = false;
     }
@@ -750,12 +809,16 @@ export function mountRiver(dev: any, o: RiverOptions) {
     d.set(look.body, 28); d[31] = look.refract;
     d.set(look.kappa, 32); d[35] = look.caustic;
     d[36] = look.slope; d[37] = look.facet; d[38] = look.sheen; d[39] = look.sheenSigma;
-    d[40] = look.period; d[41] = look.lap; d[42] = look.wetBand; d[43] = 0;
+    d[40] = look.period; d[41] = look.lap; d[42] = look.wetBand; d[43] = cutMask;
     d.set(look.wet, 44); d[47] = 0;
     d[48] = look.fine; d[49] = look.fineTile; d[50] = wind[0]; d[51] = wind[1];
     d[52] = look.bedDepth; d[53] = look.bedBand; d[54] = look.bedGain; d[55] = COB_M;
     d[56] = look.skyMod; d[57] = look.foam; d[58] = look.riffle; d[59] = look.deepen;
     for (let i = 0; i < RINGS; i++) { const q = rings[i], j = 60 + i * 4; if (q) { d[j] = q.x; d[j + 1] = q.z; d[j + 2] = q.t; d[j + 3] = q.s; d[60 + RINGS * 4 + i] = q.r; } else d[j + 3] = 0; }
+    const c0 = 60 + RINGS * 4 + RINGS, sy = window.scrollY;
+    for (let i = 0; i < 4; i++) { const r = calm[i]; if (r) { d[c0 + i * 4] = r.x * o.dpr; d[c0 + i * 4 + 1] = (r.y + sy) * o.dpr; d[c0 + i * 4 + 2] = (r.x + r.w) * o.dpr; d[c0 + i * 4 + 3] = (r.y + r.h + sy) * o.dpr; } }
+    d[c0 + 16] = Math.min(calm.length, 4); d[c0 + 17] = (o.calmFeather ?? 80) * o.dpr; d[c0 + 18] = look.boil ? 1 : 0; d[c0 + 19] = look.eddy;
+    d[c0 + 20] = look.calmKnee; d[c0 + 21] = look.calmMax;
     dev.queue.writeBuffer(P.ubuf, 0, d);
     const enc = dev.createCommandEncoder();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view: view ?? P.ctx.getCurrentTexture().createView(), loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0.3, 0.33, 0.33, 1] }] });
@@ -810,6 +873,10 @@ export function mountRiver(dev: any, o: RiverOptions) {
     },
     has: (k: number): boolean => pieces.has(k),
     setCovers: (r: Rect[]): void => { covers = r; dirty = true; },
+    /** CALM WATER: up to four WINDOW rectangles (CSS px; the rail's text block) inside which the surface is a glassy
+     *  slick (no glints, low ripple slope, the bed's contrast down a third, its tone held under look.calmMax), feathered
+     *  over calmFeather CSS px with an edge that drifts with the flow. Call on resize; the scroll is read each paint. */
+    setCalm: (r: Rect[]): void => { calm = r.slice(0, 4); dirty = true; },
     /** THE HOOK (see the head): rings from a page point (CSS px), now. */
     ring: (pageX: number, pageY: number, radius = 0.05, strength = 1): void => {
       const x = o.xc + (pageX * o.dpr - W / 2) / o.pxm, v = o.v0 + (pageY * o.dpr) / o.pxm;
@@ -823,6 +890,8 @@ export function mountRiver(dev: any, o: RiverOptions) {
     },
     freeze: (t: number | null): void => { frozen = t; dirty = true; },
     show: (n: number): void => { show = n; dirty = true; },
+    /** a check's switch: terms of the picture off by bits (1 the own bed's tile, 2 the fine ripples, 4 foam, 8 the long ripples, 32 the short) */
+    cut: (n: number): void => { cutMask = n; dirty = true; },
     repaint: (): void => { const t = now(); for (const { P, band } of visible()) paint(P, t, band); },
     /** GPU ms one frame of water costs: the window's pieces painted n times in a frame, timed to the GPU's end, against once. */
     bench: async (n = 8, rounds = 6): Promise<{ one: number; many: number; perFrameMs: number; pieces: number; px: number }> => {
@@ -995,8 +1064,15 @@ export async function startRiverLab(): Promise<void> {
   const live = q.get('water') !== '0';
   const river = mountRiver(device, {
     field, width: engineCanvas.width, height: engineCanvas.height, pxm: ppm * dprDev, dpr: dprDev, xc, v0, sinP, cosP,
-    sun: [sd.x, sd.y, sd.z], still: reduce, look: lookArg,
+    sun: [sd.x, sd.y, sd.z], still: reduce, look: lookArg, margin: num('margin', 200),
   });
+  if (q.get('calm') === '1') river.setCalm([{ x: 22, y: 20, w: 308, h: 580 }]);
+  if (q.get('rail') === '1') {
+    const r = document.createElement('div');
+    r.style.cssText = 'position:fixed;left:22px;top:20px;width:308px;height:580px;color:#f4f1e8;font:13px/1.5 Inter,system-ui,sans-serif;z-index:3;pointer-events:none';
+    r.innerHTML = '<div style="font-size:20px">Wyoming</div><div style="font-size:11px;margin:10px 0 22px">Snake River, 8 August, 2:41 pm</div>' + Array.from({ length: 9 }, (_, i) => `<p style="margin:0 0 14px">A caption in light ink, line ${i + 1}: the bar, the cutbank, the riffle off the point, the pool below it.</p>`).join('');
+    document.body.appendChild(r);
+  }
   if (q.has('t')) river.freeze(num('t', 0));
   if (q.has('show')) river.show(num('show', 0));
   if (q.get('covers') !== '0') river.setCovers(boxes);
