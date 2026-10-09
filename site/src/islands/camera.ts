@@ -422,6 +422,7 @@ export class CameraRig {
   private readonly nearCeil: number;
   private readonly turnRad: number;
   private readonly lookSign: number;
+  private startLine = false;
 
   constructor(o: RigOptions, aspect: number) {
     this.o = o;
@@ -441,6 +442,7 @@ export class CameraRig {
       this.pitch = this.tPitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, line.pitch * RAD));
       if (line.fov !== undefined) this.fov = line.fov;
       this.pivotOk = false;
+      this.startLine = true;
     } else {
       // the old orbit's opening pose, as an eye: where its camera stood, looking at its centre. A fitted lens
       // shift (an island with no `distance`) becomes a tilt that keeps the same point at the window's centre.
@@ -655,6 +657,10 @@ export class CameraRig {
   }
   get flying(): boolean {
     return this.path !== null;
+  }
+  /** Whether the start view came from a line (`camera.start`, `?eye=`): the page leaves it where it is. */
+  get fromLine(): boolean {
+    return this.startLine;
   }
   /** Whether the spawn's turn is running now. */
   get orbiting(): boolean {
@@ -1363,9 +1369,11 @@ export class CameraRig {
     if (e.code === 'KeyC') {
       e.preventDefault();
       if (e.repeat) return;
-      // the view as it stands (a key: the spawn's turn stops there)
+      // the view as it stands, put exactly on its line (under 0.05 degrees and 5 mm away), so what he sees after C is
+      // what the line opens on; a key, so the spawn's turn stops there
       const line = this.line();
       this.touched();
+      this.setPose(line);
       this.onCopy?.(line);
       return;
     }
