@@ -467,12 +467,17 @@ export function holyCities(search = ''): IslandDef {
     // (the fit's own figure; a man on a chair holding the camera up, or a model still wrong by that much: the log
     // says which checks were made). The target is through the photograph's centre, the field of view its vertical
     // one, the roll its own. The hour stays 10:15 (the lead's call): the descent does not change the light.
+    // It ends on the core's cut (the manual, THE CUT) to that photograph, named here because the room still opens
+    // on its old cover (Jack, October 8, 20:50: the rooms stay as they are for now); the target through the
+    // photograph's centre and its vertical field of view are the cut's "fov about the middle".
     descent: {
       position: [-25.217, 5.939, 38.462],
       target: [20.618, 25.358, -48.268],
       fov: 23.311,
       roll: -0.71,
       seconds: 4,
+      arrival: 'cut',
+      photo: { id: 'rome-first-20250413-001' },
     },
     slab: { baseDepth: BASE, headroom: 150 },
     ground: () => {
