@@ -4,8 +4,8 @@
 // cut the edge of the true-scale ground) in a few clumps joined by a thin broken line; the pines stand together
 // at the back right, each traced off the photograph (STAND), from seventeen metres back to the rim; a very few
 // saplings stand between. Seeded: the same field every time. Pure: no three, no DOM.
-import { mulberry } from './tree-grow';
-import { project, ray } from './tree-trace';
+import { mulberry, splay, type Tube } from './tree-grow';
+import { project, ray, unproject, type V3 } from './tree-trace';
 
 /** What the layout reads of the ground (terrain.ts gives all of it). */
 export interface Land {
@@ -24,7 +24,6 @@ export interface Stand {
   birches: Plant[];
   /** dead twigs through the snow; `kind` 0 to 2, tallest first */
   sprigs: { x: number; z: number; kind: number; turn: number; size: number }[];
-  fallen: { x: number; z: number } | null;
 }
 
 /** Nothing taller than a twig stands nearer the pine than this, metres (but the stand: STAND_NEAR). */
@@ -77,10 +76,9 @@ const CLUMPS: [number, number, number, number, number][] = [
 const LINE: [number, number] = [-66, 110];
 /** Saplings out in the field: bearing, metres from the pine. */
 const STRAGGLERS: [number, number][] = [[-76, 19], [-24, 18.5], [22, 17.4], [70, 17], [106, 18.5]];
-/** Twigs the photograph shows standing in the foreground snow, its sapling, and its fallen branch: pixels of the 3200 px rendition. */
+/** Twigs the photograph shows standing in the foreground snow, and its sapling: pixels of the 3200 px rendition. */
 const PHOTO_SPRIGS: [number, number][] = [[430, 1790], [492, 1772], [588, 1748], [58, 1792], [1490, 1742], [1700, 1905], [1808, 1930], [1560, 1962], [2140, 1950], [2420, 1990]];
 const PHOTO_SAPLING: { foot: [number, number]; top: [number, number] } = { foot: [959, 1748], top: [957, 1632] };
-const PHOTO_FALLEN: [number, number] = [2790, 2010];
 
 /** `thin` 1 is everything; 0.5 leaves out half the twigs scattered in the snow (every plant keeps its place). */
 export function layOut(land: Land, thin = 1): Stand {
@@ -243,7 +241,7 @@ export function layOut(land: Land, thin = 1): Stand {
     }
   }
 
-  // ---- what the photograph shows in the foreground: its twigs, its one sapling, its fallen branch ----
+  // ---- what the photograph shows in the foreground: its twigs and its one sapling (its dead shrub: shrubTubes) ----
   /** where a pixel of the photograph meets the ground, in the slab's frame, and how far off that is */
   const groundAt = (px: number, py: number): [number, number, number] | null => {
     const { from, dir } = ray(px, py);
@@ -283,8 +281,78 @@ export function layOut(land: Land, thin = 1): Stand {
     const size = 0.55 + r() * 0.5;
     sprig(near ? vx + Math.cos(a) * d : (r() * 2 - 1) * half, near ? vz + Math.sin(a) * d : (r() * 2 - 1) * half, 2, size);
   }
-  const f = groundAt(PHOTO_FALLEN[0], PHOTO_FALLEN[1]);
-  const fallen = f && stands(f[0], f[1], 1.2) ? { x: f[0], z: f[1] } : null;
 
-  return { pines, birches, sprigs, fallen };
+  return { pines, birches, sprigs };
+}
+
+/**
+ * The dead shrub at the cover's lower right (a wind-bent dwarf birch, long dead, its stems leaning up and left from
+ * one root, two branches lying out to the right with twigs standing up from them), traced as the hero is: each knot a
+ * pixel of the 3200 px rendition [px, py], metres nearer the camera than SHRUB_DEPTH (its root's depth, where his
+ * pixel meets our snow 6.2 m from his eye), and a radius measured across the stem.
+ */
+const SHRUB_DEPTH = 4.43;
+const SHRUB: [number, number, number, number][][] = [
+  // the two stems from the root, up and left to the fan of twigs
+  [[2804, 2072, 0.02, 0.012], [2802, 2050, 0, 0.011], [2780, 2000, -0.03, 0.009], [2745, 1960, -0.06, 0.008], [2715, 1920, -0.09, 0.007], [2695, 1885, -0.12, 0.006], [2680, 1850, -0.15, 0.005], [2668, 1820, -0.17, 0.004], [2652, 1800, -0.19, 0.003], [2632, 1785, -0.21, 0.0018]],
+  [[2794, 2070, 0.05, 0.012], [2792, 2048, 0.04, 0.012], [2760, 1975, 0, 0.009], [2725, 1935, -0.03, 0.007], [2700, 1905, -0.06, 0.006], [2686, 1870, -0.08, 0.004], [2678, 1840, -0.1, 0.0025]],
+  // the twigs off them, to the left
+  [[2730, 1950, -0.04, 0.004], [2690, 1925, -0.06, 0.003], [2660, 1905, -0.08, 0.0025], [2640, 1890, -0.1, 0.0016]],
+  [[2712, 1942, -0.05, 0.004], [2675, 1935, -0.08, 0.003], [2645, 1928, -0.1, 0.0022], [2636, 1912, -0.12, 0.0015]],
+  [[2752, 1972, -0.02, 0.004], [2715, 1965, -0.04, 0.003], [2680, 1960, -0.06, 0.0025], [2660, 1950, -0.08, 0.0016]],
+  [[2768, 1945, -0.04, 0.004], [2774, 1922, -0.06, 0.003], [2772, 1903, -0.08, 0.0018]],
+  // the two branches lying out to the right, and the twigs standing up from them
+  [[2800, 2035, 0.02, 0.008], [2840, 2022, 0, 0.006], [2880, 2013, -0.03, 0.005], [2915, 2008, -0.05, 0.004], [2942, 2005, -0.07, 0.0025]],
+  [[2796, 2012, 0, 0.007], [2830, 1997, -0.02, 0.005], [2862, 2000, -0.04, 0.004], [2905, 1995, -0.06, 0.0025]],
+  [[2837, 1998, -0.02, 0.004], [2838, 1975, -0.03, 0.003], [2836, 1955, -0.04, 0.0018]],
+  [[2880, 2008, -0.04, 0.004], [2881, 1990, -0.05, 0.003], [2879, 1972, -0.06, 0.0018]],
+];
+
+/** The dead shrub's stems and twigs, in the pine's frame (tree-trace.ts: origin at its foot on the snow), as birch-kind
+ *  tubes. `groundY` is the snow's height there in the same frame: the two branches that lie out to the right lie on it. */
+export function shrubTubes(groundY: (x: number, z: number) => number): Tube[] {
+  const r = mulberry(5153);
+  const tubes: Tube[] = [];
+  /** where a pixel's ray meets the snow (a lying knot) */
+  const onSnow = (px: number, py: number, rad: number): number[] => {
+    const { from, dir } = ray(px, py);
+    for (let t = 2; t < 12; t += 0.005) {
+      const q = [from[0] + dir[0] * t, from[1] + dir[1] * t, from[2] + dir[2] * t];
+      if (q[1] < groundY(q[0], q[2]) + rad) return [q[0], q[1], q[2], rad];
+    }
+    return [...unproject(px, py, SHRUB_DEPTH), rad];
+  };
+  const lines = SHRUB.map((k, i) => k.map(([px, py, d, rad]) => (i === 6 || i === 7 ? onSnow(px, py, rad * 1.3) : [...unproject(px, py, SHRUB_DEPTH + d), rad * 1.3])));
+  const jitter = (k: number[][], a: number, seedish: number) => k.map((q, i) => {
+    const f = Math.min(1, i / 2);
+    return [q[0] + a * f * Math.sin(i * 1.7 + seedish), q[1], q[2] + a * f * Math.cos(i * 1.3 + seedish * 2), q[3] * 0.75];
+  });
+  for (const [i, k] of lines.entries()) {
+    tubes.push({ p: k.flat(), kind: 4, sway: [0, i < 2 ? 0.3 : 0.5], radial: i < 2 ? 5 : 3 });
+    // the stems grow in a bundle from the root: two more beside each of the two traced
+    if (i < 2) for (const sd of [1.1, 2.7]) tubes.push({ p: jitter(k, 0.035, sd + i).flat(), kind: 4, sway: [0, 0.35], radial: 4 });
+  }
+  // twigs, many and short, off every standing line's upper part, mostly on up and to the left as his are, a few forking again
+  const stand = lines.filter((_, i) => i !== 6 && i !== 7);
+  const twigOff = (from: V3, along: V3, L: number, rad: number, depth: number) => {
+    const d = splay(along, 0.45 + r() * 0.7, r);
+    const end: V3 = [from[0] + d[0] * L, from[1] + d[1] * L, from[2] + d[2] * L];
+    const m: V3 = [from[0] + d[0] * L * 0.5, from[1] + d[1] * L * 0.5 - 0.006, from[2] + d[2] * L * 0.5];
+    tubes.push({ p: [...from, rad, ...m, rad * 0.7, ...end, rad * 0.4], kind: 4, sway: [0.4, 0.7], radial: 3 });
+    if (depth > 0 && r() < 0.6) twigOff(m, d, L * 0.55, rad * 0.6, depth - 1);
+    if (depth > 0 && r() < 0.5) twigOff(end, d, L * 0.5, rad * 0.5, depth - 1);
+  };
+  for (const k of stand) {
+    for (let i = 1; i < k.length - 1; i++) {
+      const a: V3 = [k[i][0], k[i][1], k[i][2]], b: V3 = [k[i + 1][0], k[i + 1][1], k[i + 1][2]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1;
+      const along: V3 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l + 0.15, (b[2] - a[2]) / l];
+      const n = Math.round(2 + 4 * (i / k.length));
+      for (let j = 0; j < n; j++) {
+        const t = r();
+        twigOff([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], along, 0.04 + r() * 0.14, Math.max(0.0012, k[i][3] * 0.35), 1);
+      }
+    }
+  }
+  return tubes;
 }

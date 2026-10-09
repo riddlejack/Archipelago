@@ -1,17 +1,17 @@
 // What stands round the lone pine in the cover photograph, at true scale, and where the photograph has it: an
 // open snow field with a few dead twigs in it; bare mountain birch at the field's far edge, in a few clumps and
 // a thin broken line; the stand of small dark Scots pines along the back right, each where the photograph has
-// it; and the fallen branch of the photograph's lower right corner. Where each thing stands is tree-stand.ts; every plant is grown by
+// it; and the dead shrub of the photograph's lower right corner. Where each thing stands is tree-stand.ts; every plant is grown by
 // itself (no two alike) and all of it is baked into a few meshes. Seeded: the same slab every time.
 import * as THREE from 'three/webgpu';
 import type { Env } from './env';
 import type { Terrain } from './terrain';
 import { growBirch, type Twig } from './tree-birch';
-import { ribbonGeometry, shootGeometry, snowGeometry, tubeGeometry, tuftMesh } from './tree-geo';
-import { growFallen, growSprig, type Tube, type Tuft } from './tree-grow';
+import { ribbonGeometry, shootGeometry, tubeGeometry, tuftMesh } from './tree-geo';
+import { growSprig, type Tube, type Tuft } from './tree-grow';
 import { createLooks } from './tree-look';
 import { growScots } from './tree-scots';
-import { layOut } from './tree-stand';
+import { layOut, shrubTubes } from './tree-stand';
 
 export interface Scrub {
   object: THREE.Object3D;
@@ -88,6 +88,12 @@ export function createScrub(terrain: Terrain, env: Env): Scrub {
   }
   const sprigs = [0.3, 0.2, 0.13].map((H, i) => growSprig(40 + i * 7, H).tubes);
   for (const s of stand.sprigs) wood.push(...turned(sprigs[s.kind], matrixAt(s.x, s.z, s.turn, s.size)));
+  // the dead shrub at his lower right, traced in the pine's frame (the pine stands at the vantage, unturned)
+  {
+    const { x: vx, z: vz } = terrain.doc.vantage;
+    const vy = terrain.heightAt(vx, vz);
+    wood.push(...turned(shrubTubes((x, z) => terrain.heightAt(vx + x, vz + z) - vy), new THREE.Matrix4().makeTranslation(vx, vy, vz)));
+  }
   if (wood.length) {
     const mesh = new THREE.Mesh(tubeGeometry(wood), looks.birch);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -100,16 +106,6 @@ export function createScrub(terrain: Terrain, env: Env): Scrub {
     mesh.receiveShadow = true;
     mesh.renderOrder = 250;
     object.add(mesh);
-  }
-
-  // ---- the fallen branch ----
-  if (stand.fallen) {
-    const tubes = turned(growFallen(77, 2.3).tubes, matrixAt(stand.fallen.x, stand.fallen.z, 2.5, 1));
-    const dead = new THREE.Mesh(tubeGeometry(tubes), looks.dead);
-    dead.castShadow = dead.receiveShadow = true;
-    const snow = new THREE.Mesh(snowGeometry(tubes), looks.snow);
-    snow.receiveShadow = true;
-    object.add(dead, snow);
   }
 
   return { object, update() {} };

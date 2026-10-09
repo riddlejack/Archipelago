@@ -3,9 +3,11 @@
 //   in his lamp), and the tree well round the foot: the ground's own hollow (pipeline/island_abisko.py) given a rim;
 //   dry grass and heather stems standing through the snow, short, thin and dark, in loose clumps round the tree and
 //   across the foreground between where he stood and the trunk, a few bent or snapped over.
-// The fallen birch branch of his foreground is the scrub's (scrub.ts, tree-stand.ts PHOTO_FALLEN).
+//   the near drift across his foreground, a long low mound between where he stood and the tree, its crest in his lamp
+//   (the photograph's bright bottom edge).
+// The dead shrub of his lower right is the scrub's (scrub.ts, tree-stand.ts SHRUB).
 //
-// The cone and the rim are the ground lifted, as the bank's top is (bank.ts liftedGroundMaterial: the ground's own
+// The cone, the rim and the drift are the ground lifted, as the bank's top is (bank.ts liftedGroundMaterial: the ground's own
 // material where they stand, its normal tilted by their slope), so they meet the snow with no line and take his lamp
 // as it does. The stems are one static mesh of thin three-sided tubes, drawn only within 45 m of the tree.
 import * as THREE from 'three/webgpu';
@@ -15,6 +17,7 @@ import type { Env } from './env';
 import type { SnowDetail } from './ground';
 import { noise, rng } from './ground-tex';
 import { windToward, type Terrain } from './terrain';
+import { NEAR, RIGHT } from './tree-trace';
 
 export interface TreeFoot {
   object: THREE.Object3D;
@@ -115,6 +118,59 @@ interface Stem {
   pts: number[][];
   r0: number;
   r1: number;
+}
+
+/**
+ * The near drift of his foreground, in the pine's frame: its middle along the photograph's right and toward the
+ * camera (tree-trace.ts RIGHT, NEAR), metres; its half-length across his view; its spread toward him and away (a
+ * long gentle face toward him, a short fall behind the crest); its height. Fitted on his frame: the crest stands at
+ * about y 1980 at x 1300 to 1500, falling to about y 2060 at x 1000 and y 2080 at x 2300.
+ */
+const DRIFT = { at: [-1.9, 3.6] as [number, number], half: 1.35, toward: 0.75, away: 0.38, height: 0.2 };
+
+/** the drift's lift at a point of the pine's frame (x, z), metres */
+function driftLift(x: number, z: number): number {
+  const u = x * RIGHT[0] + z * RIGHT[2] - DRIFT.at[0];
+  const v = x * NEAR[0] + z * NEAR[2] - DRIFT.at[1];
+  const w = v > 0 ? DRIFT.toward : DRIFT.away;
+  const lumps = 1 + 0.1 * noise(u * 1.7 + 2.1, v * 2.3, 94) + 0.05 * noise(u * 5.3, v * 6.1 + 1.3, 95);
+  return DRIFT.height * Math.exp(-((u / DRIFT.half) ** 2) * (1 + 0.15 * Math.sin(u * 1.3 + 0.4))) * Math.exp(-((v / w) ** 2)) * lumps;
+}
+
+/** the drift: a patch of the ground over its extent, lifted, in the ground's material (as the cone is) */
+function driftPatch(terrain: Terrain, vx: number, vz: number): THREE.BufferGeometry {
+  const gT = triHeight(terrain);
+  const NU = 72, NV = 30;
+  const U = DRIFT.half * 2.6, V0 = -DRIFT.away * 2.8, V1 = DRIFT.toward * 2.8;
+  const pos: number[] = [];
+  const attr: number[] = [];
+  const e = 0.01;
+  for (let j = 0; j <= NV; j++) {
+    for (let i = 0; i <= NU; i++) {
+      const u = DRIFT.at[0] - U + (2 * U * i) / NU, v = DRIFT.at[1] + V0 + ((V1 - V0) * j) / NV;
+      const px = u * RIGHT[0] + v * NEAR[0], pz = u * RIGHT[2] + v * NEAR[2];
+      // (the lift falls to nothing at the patch's edge, so the edge lies on the ground)
+      const fade = Math.min(1, Math.min(i, NU - i, j, NV - j) / 3);
+      const L = (a: number, b: number) => driftLift(a, b) * fade;
+      pos.push(vx + px, gT(vx + px, vz + pz) + L(px, pz), vz + pz);
+      attr.push((L(px + e, pz) - L(px - e, pz)) / (2 * e), (L(px, pz + e) - L(px, pz - e)) / (2 * e), 0, 0);
+    }
+  }
+  const idx: number[] = [];
+  for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
+    const a = j * (NU + 1) + i, b = a + 1, c = a + NU + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('bankA', new THREE.Float32BufferAttribute(attr, 4));
+  // (wound to face up)
+  const p = (k: number) => new THREE.Vector3(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]);
+  if (p(idx[1]).sub(p(idx[0])).cross(p(idx[2]).sub(p(idx[0]))).y < 0) for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
 }
 
 /** a stem's line: up from its foot, leaning, curving, and (a few) snapped over partway */
@@ -224,7 +280,7 @@ function layStems(terrain: Terrain, foot: [number, number], from: [number, numbe
       const z = cz + Math.sin(a) * d;
       // not inside the trunk, nor in the cone (it would bury them)
       if (Math.hypot(x - foot[0], z - foot[1]) < 0.4) continue;
-      const y = gT(x, z) + lift(x - foot[0], z - foot[1], wind) * (Math.hypot(x - foot[0], z - foot[1]) < PATCH_R - 0.35 ? 1 : 0);
+      const y = gT(x, z) + lift(x - foot[0], z - foot[1], wind) * (Math.hypot(x - foot[0], z - foot[1]) < PATCH_R - 0.35 ? 1 : 0) + driftLift(x - foot[0] + AXIS[0], z - foot[1] + AXIS[1]);
       // most stand, leaning a little down the wind; a few bend far over; a few are snapped
       const downwind = Math.atan2(wind[1], wind[0]);
       const azi = r() < 0.6 ? downwind + (r() - 0.5) * 1.6 : r() * Math.PI * 2;
@@ -281,6 +337,11 @@ export function createTreeFoot(terrain: Terrain, env: Env, look: 'a' | 'b', deta
   patch.name = 'abisko tree foot snow';
   patch.receiveShadow = true;
   object.add(patch);
+  const driftGeo = driftPatch(terrain, vx, vz);
+  const drift = new THREE.Mesh(driftGeo, patchMat);
+  drift.name = 'abisko near drift';
+  drift.receiveShadow = true;
+  object.add(drift);
 
   const stemGeo = stemGeometry(layStems(terrain, foot, from, wind));
   const stemMat = stemMaterial();
@@ -298,6 +359,7 @@ export function createTreeFoot(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     },
     dispose() {
       patchGeo.dispose();
+      driftGeo.dispose();
       patchMat.dispose();
       stemGeo.dispose();
       stemMat.dispose();
