@@ -91,33 +91,15 @@ export interface SageStats {
   selectCalls?: number;
   /** selections committed so far (each one becomes the drawn one whole) */
   commits?: number;
-  /** HELD: the reach about the eye (metres), the plants held there, how many of them the view holds, their triangles (all, and in the view), their factor g */
-  held?: { radius: number; plants: number; inView: number; triangles: number; inViewTriangles: number; g: number };
+  /** HELD: the reach about the eye (metres), the plants held there and how many of them the view holds this frame,
+   *  their triangles (all, and drawn this frame), their factor g and the one their budget asks (g eases towards it),
+   *  the decisions made, and the ms of script the last cut to the view took */
+  held?: { radius: number; plants: number; inView: number; triangles: number; inViewTriangles: number; g: number; target: number; decisions: number; cullMs: number };
   /** the far level: its pictures' bake (ms of script), its cards built, and the triangles of the blocks in the last selection's view */
   far: { ready: boolean; bakeMs: number; cards: number; triangles: number; atlas: [number, number] } | null;
   library: { plants: number; blades: number; wood: number; growMs: number; wallMs: number; bytes: number; where: string } | null;
   /** the work made ready in workers (prepare.ts): the slowest strip's ms placing and working out cells, cells and far blocks laid */
   prepared: { placeMs: number; cellsMs: number; cells: number; blocks: number; at: Record<string, number> } | null;
-}
-
-export interface SageDebug {
-  detail: number;
-  atlas?: FarAtlas;
-  /** HELD: device pixels per metre down to which a plant near the eye stays selected whichever way the eye looks (0: none, the view alone chooses) */
-  reach: number;
-  /** HELD: the held plants' own triangle budget, a share of the sage's */
-  heldShare: number;
-  /** HELD: the most of the sage's budget the held plants in the view take from the view's own plants (a share) */
-  heldInMost: number;
-  /** HELD: the held plants' factor g where their budget allows (0: as much as it allows) */
-  heldG: number;
-  /** HELD: the most triangles the held plants take, a share of the sage's budget */
-  heldCap: number;
-  /** the reload check: keep a record of the drawn near level's plants within TRACE_R of the eye at each commit */
-  trace: boolean;
-  /** the plants within r metres of this camera's eye whose ball is inside its view, by key, with what the drawn near
-   *  level holds for each (-1: not drawn; else blades kept * 4096 + wood segments kept). Needs trace. */
-  audit(camera: THREE.Camera, r: number): { keys: number[]; codes: number[] };
 }
 
 export interface Sage {
@@ -132,8 +114,15 @@ export interface Sage {
   uniforms: SageUniforms;
   stats(): SageStats;
   /** for the study page: a factor on every plant's size on screen as the level of detail sees it (1: as it is); the far level's pictures once taken;
-   *  trace and audit for the reload check (what the drawn near level holds about an eye, plant by plant) */
+   *  the held plants' knobs, and trace and audit for the reload check (what the drawn near level holds about an eye, plant by plant) */
   debug: SageDebug;
+  /**
+   * HELD (w-reload-2). Each frame, after any update: cut the plants held about the eye to this camera's view, so a
+   * plant that comes into the view is drawn in the same frame, at its held level, and none behind the eye costs a
+   * vertex. A mount that calls update only now and then (driveSage) calls this every frame with the camera it draws
+   * with; one that calls update every frame need not (update cuts them to its own camera then).
+   */
+  hold(camera: THREE.Camera): void;
   /** the triangle budget (SageOptions.triangles), which a mount may change between updates: an orbit that comes in close has more plants large on screen than its first view */
   budget: { triangles: number };
   /** the cuts (SageOptions.minPx, grassPx), which a mount may change between updates: with the far level a shrub is a card from its own size down to minPx, so an orbit that goes far can lower it (1.5 holds a bush to 2 px) at the cost of the cards only */
@@ -149,14 +138,69 @@ export interface Sage {
   dispose(): void;
 }
 
-/** HELD (createSage, SLICED): a plant larger on screen than REACH_PX device pixels to the metre at its distance from
- *  the eye (about 30 m in a 2400 px tall window) stays selected whichever way the eye looks; never past REACH_MOST metres */
-const REACH_PX = 140, REACH_MOST = 50;
-/** the held plants' triangle budget, a share of the sage's own */
-const HELD_SHARE = 0, HELD_IN_MOST = 0.6, HELD_G = 0.03, HELD_CAP = 4.4;
+export interface SageDebug {
+  detail: number;
+  atlas?: FarAtlas;
+  /** HELD: device pixels per metre down to which a plant about the eye is held whichever way the eye looks (0: none, the view alone chooses, as before) */
+  reach: number;
+  /** HELD: the held plants' triangle budget for the whole ball about the eye, a multiple of the sage's (only what the view holds is drawn) */
+  heldBudget: number;
+  /** HELD: metres the eye moves before the held plants are decided again */
+  heldMove: number;
+  /** HELD: the most the held plants' factor g changes at one decision, octaves */
+  heldEase: number;
+  /** HELD: metres beyond each held plant's ball (and its shade's) that the cut to the view leaves on */
+  heldMargin: number;
+  /** the reload check: keep a record of the drawn near level's plants within TRACE_R of the eye at each commit */
+  trace: boolean;
+  /** the plants within r metres of this camera's eye whose ball is inside its view, by key, with what the drawn near
+   *  level holds for each now (-1: not drawn; else blades kept * 4096 + wood segments kept). Needs trace. */
+  audit(camera: THREE.Camera, r: number): { keys: number[]; codes: number[] };
+}
 
 /** The near level's draw order: before anything at 0, its fullest tier first (createSage, DRAW ORDER). */
 const ORDER_NEAR = -20;
+
+/**
+ * HELD (w-reload-2, after Jack's review 3: the sage nearest him kept reloading). A plant
+ * larger on screen than REACH_PX device pixels to the metre at its distance from the eye (about 30 m in a 2400 px
+ * tall window, never past REACH_MOST) is HELD: decided with its level of detail for the ball about the eye as a
+ * whole, whichever way the eye looks, and decided again only when the eye has moved HELD_MOVE metres (or the lens,
+ * the window, the budget or the cuts change). Its factor g is solved over the whole ball within HELD_BUDGET times the
+ * sage's budget and eases towards that by at most HELD_EASE octaves a decision. Every frame the held plants whose
+ * ball (or shade) the view can hold are put in their own draws (hold), so none comes in late and none behind the eye
+ * costs a vertex. The view's own plants (outside the ball) are chosen, thinned and drawn exactly as before: the
+ * view's g is still solved over every plant it holds, the held ones counted at the size the view gives them.
+ */
+const REACH_PX = 140, REACH_MOST = 50;
+const HELD_BUDGET = 4.4, HELD_MOVE = 1.5, HELD_EASE = 0.2, HELD_MARGIN = 0.5;
+
+/** a typed array twice as long with the same start */
+const grown = <T extends Float32Array | Float64Array | Int32Array | Uint8Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
+
+/** the plants held about an eye (HELD), nearest first, with their draws' records made once */
+interface HeldSet {
+  eye: [number, number, number];
+  radius: number;
+  /** what else it was decided for (the window, budget, cuts, knobs) */
+  key: string;
+  /** cells about the eye not yet worked out when it was decided: decided again at the next selection */
+  incomplete: boolean;
+  n: number;
+  /** each plant's ball, and the ball its ground shade can reach: x, y, z, r (the sage's frame) */
+  ball: Float32Array;
+  leaf: Float32Array; leafTier: Int16Array;
+  wood: Float32Array; woodTier: Int16Array;
+  shade: Float32Array | null;
+  /** triangles each plant draws (leaves, wood, shade) */
+  tris: Float32Array;
+  /** the factor g and the one the budget asked */
+  g: number; target: number; woodPx: number;
+  /** (trace) each plant's key and code (blades kept * 4096 + wood segments kept) */
+  keys: Float64Array; codes: Float64Array; index: Map<number, number> | null;
+  /** 1 where the last cut to the view put the plant in the draws */
+  on: Uint8Array;
+}
 
 export function createSage(o: SageOptions): Sage {
   const object = new THREE.Group();
@@ -165,7 +209,7 @@ export function createSage(o: SageOptions): Sage {
   const allowed = { triangles: o.triangles ?? 1_150_000 };
   const farWanted = o.far !== false;
   const cuts = { minPx: o.minPx ?? SHRUB_CUT, grassPx: o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT) };
-  const debug: SageDebug = { detail: 1, reach: REACH_PX, heldShare: HELD_SHARE, heldInMost: HELD_IN_MOST, heldG: HELD_G, heldCap: HELD_CAP, trace: false, audit: () => ({ keys: [], codes: [] }) };
+  const debug: SageDebug = { detail: 1, reach: REACH_PX, heldBudget: HELD_BUDGET, heldMove: HELD_MOVE, heldEase: HELD_EASE, heldMargin: HELD_MARGIN, trace: false, audit: () => ({ keys: [], codes: [] }) };
   let lib: Library | null = null;
   /** 1 for a library plant that is a grass tuft */
   let isGrass = new Uint8Array(0);
@@ -207,6 +251,9 @@ export function createSage(o: SageOptions): Sage {
 
   const leafSizes = tierSizes(12, MAX_BLADES), woodSizes = tierSizes(8, MAX_WOOD);
   let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null;
+  /** HELD: the held plants' own draws (the part of them the view holds, cut each frame) */
+  let hLeaves: Batch[] = [], hWood: Batch[] = [], hShade: Batch | null = null;
+  const allBatches = (): Batch[] => [...leaves, ...wood, ...hLeaves, ...hWood];
   const materials: THREE.Material[] = [];
   let viewportPx = 0;
   const size = new THREE.Vector2();
@@ -215,8 +262,9 @@ export function createSage(o: SageOptions): Sage {
     renderer = r as THREE.WebGPURenderer; viewportPx = renderer.getDrawingBufferSize(size).y;
     if (showing) {
       showing = false;
-      for (const b of [...leaves, ...wood]) b.mesh.visible = b.count > 0;
+      for (const b of allBatches()) b.mesh.visible = b.count > 0;
       if (shade) shade.mesh.visible = shade.count > 0;
+      if (hShade) hShade.mesh.visible = hShade.count > 0;
     }
   };
   // a point drawn every frame, for the renderer (the far level's pictures are taken with it) and the buffer's height
@@ -251,7 +299,9 @@ export function createSage(o: SageOptions): Sage {
     materials.push(leaf, bark, under);
     leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
     wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
-    for (const b of [...leaves, ...wood]) {
+    hLeaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
+    hWood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
+    for (const b of allBatches()) {
       b.mesh.castShadow = b.mesh.receiveShadow = o.shadowMap === true;
       b.mesh.onBeforeRender = probe;
       object.add(b.mesh);
@@ -263,11 +313,18 @@ export function createSage(o: SageOptions): Sage {
     // the wood after the leaves that hide most of it; within a batch the plants are written nearest first (update).
     leaves.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR - i; b.mesh.name = 'sage leaves ' + i; });
     wood.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR + 1; b.mesh.name = 'sage wood ' + i; });
+    // (the held plants are the nearest: theirs go down first)
+    hLeaves.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR - leafSizes.length - i; b.mesh.name = 'sage held leaves ' + i; });
+    hWood.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR + 1; b.mesh.name = 'sage held wood ' + i; });
     if (o.groundShade !== false) {
       shade = new Batch(shadeBase, 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -10; // before any other transparent thing: it darkens the ground and nothing else
       shade.mesh.name = 'sage shade';
       object.add(shade.mesh);
+      hShade = new Batch(shadeBase, 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
+      hShade.mesh.renderOrder = -10;
+      hShade.mesh.name = 'sage held shade';
+      object.add(hShade.mesh);
     }
   });
 
@@ -306,15 +363,21 @@ export function createSage(o: SageOptions): Sage {
   const corner = new THREE.Vector4();
   let lastKey = '';
   let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024);
-  /** (the reload check) each listed plant's key (its cell and place in it) and wood segments kept, while tracing */
-  /** each listed plant: 0 chosen by the view, 1 held and in the view, 2 held outside it (HELD) */
+  /** the plants of this selection nearest first: a key (size on screen, then the plant's number) sorted natively */
+  let near1st = new Float64Array(1024);
+  /** each listed plant: 1 where it is held (HELD: counted for the view's g and wood as the view sees it, drawn by the held draws) */
   let vHeld = new Uint8Array(1024);
+  /** (the reload check) each listed plant's key (its cell and place in it), blades and wood segments kept, while tracing */
   let vKey = new Float64Array(1024), vWood = new Float32Array(1024), vKeep = new Float32Array(1024);
   let traced = new Map<number, number>();
   const TRACE_R = 60;
   const keyOf = (ci: number, cj: number, i: number): number => ((ci + 4096) * 8192 + (cj + 4096)) * 65536 + i;
-  /** the plants of this selection nearest first: a key (size on screen, then the plant's number) sorted natively */
-  let near1st = new Float64Array(1024);
+  // ---- HELD: the set drawn now, the scratch its decision is made in, the cut to the view
+  let held: HeldSet | null = null;
+  let heldDecisions = 0, cullDirty = true, ownCull = true, heldIn = 0, heldInTris = 0, cullMs = 0;
+  let viewTris = { leaves: 0, wood: 0, shade: 0 };
+  let hCell: Cell[] = [], hOff = new Int32Array(1024), hS = new Float32Array(1024), hD = new Float32Array(1024), hWant = new Float32Array(1024), hAll = new Float32Array(1024), hKeyS = new Float64Array(1024);
+  const CM = new THREE.Matrix4(), lastCull = new Float64Array(16), cullPl = new Float64Array(16);
   const centreUp = new Map<number, number>();
   const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, worstMs: 0, library: null, far: null, prepared: null };
   let job: Generator<void, void, void> | null = null;
@@ -322,6 +385,35 @@ export function createSage(o: SageOptions): Sage {
   let sliceAt = 0, slicing = false, jobCpu = 0, jobCalls = 0;
   /** past the slice's time: a selection made in slices yields here */
   const over = (): boolean => slicing && performance.now() - sliceAt > SLICE_MS;
+
+  // ---- a plant's records in the draws (12 floats each), for the view's own selection and the held plants alike
+  const woodRec = (d: Float32Array, w: number, P: Float32Array, q: number, lo: number): void => {
+    const p = lib!.plants[P[q + P_PLANT]], scale = P[q + P_SCALE];
+    d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
+    d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;
+    d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = 0; d[w + 11] = p.params.height * scale;
+  };
+  /** (returns the ball the shade can reach about the foot, metres) */
+  const shadeRec = (d: Float32Array, w: number, P: Float32Array, q: number, sunReach: number): number => {
+    const p = lib!.plants[P[q + P_PLANT]], scale = P[q + P_SCALE], tall = p.params.height * scale, footHalf = p.footHalf * scale;
+    d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
+    d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf * 1.42 + tall * sunReach + 0.1;
+    d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
+    return d[w + 7] * Math.SQRT2;
+  };
+  const leafRec = (d: Float32Array, w: number, P: Float32Array, q: number, keep: number, allN: number, s: number, shrubCut: number, grassCut: number): void => {
+    const p = lib!.plants[P[q + P_PLANT]];
+    // near the cut a plant sinks away rather than vanishing
+    // (with the far level, a shrub's leaving is the dissolve into its card instead)
+    const grassy = isGrass[P[q + P_PLANT]] === 1;
+    const cut = grassy ? grassCut : shrubCut;
+    const fade = far && !grassy ? 1 : Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
+    const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
+    d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
+    // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
+    d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = packLod(allN, keep, s * P[q + P_SCALE]); d[w + 7] = scale;
+    d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_STALKS]; d[w + 11] = p.params.height * scale;
+  };
 
   /** one selection for the view in `e` (PV's elements, copied): plants, wood, shade and leaves staged, then committed */
   function* select(e: Float64Array, camera: THREE.Camera, hPx: number, budget: number, shrubCut: number, grassCut: number, detail: number): Generator<void, void, void> {
@@ -355,17 +447,24 @@ export function createSage(o: SageOptions): Sage {
       if (!finite) { x0 = camX - reachM; x1 = camX + reachM; z0 = camZ - reachM; z1 = camZ + reachM; }
       x0 = Math.max(x0, camX - reachM); x1 = Math.min(x1, camX + reachM); z0 = Math.max(z0, camZ - reachM); z1 = Math.min(z1, camZ + reachM);
     }
-    // HELD (w-reload): the plants within `held` metres of the eye, whatever the view's direction (REACH, above)
-    const held = !ortho && debug.reach > 0 ? Math.min(pxK / debug.reach, REACH_MOST) : 0;
-    if (held > 0) { x0 = Math.min(x0, camX - held); x1 = Math.max(x1, camX + held); z0 = Math.min(z0, camZ - held); z1 = Math.max(z1, camZ + held); }
     if (o.bounds) { x0 = Math.max(x0, o.bounds[0]); x1 = Math.min(x1, o.bounds[2]); z0 = Math.max(z0, -o.bounds[3]); z1 = Math.min(z1, -o.bounds[1]); }
     const visibleAtAll = ortho ? pxK >= shrubCut : true;
 
+    // ---- HELD: the plants about the eye, decided again only when the eye has moved (or what they were decided for changed)
+    const R = !ortho && debug.reach > 0 ? Math.min(pxK / debug.reach, REACH_MOST) : 0;
+    const hKey = hPx + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.heldBudget + '|' + (atlas ? 1 : 0);
+    /** a new held set, committed with this selection (undefined: the one drawn stays; null: none) */
+    let next: HeldSet | null | undefined;
+    if (R === 0) next = held ? null : undefined;
+    else if (!held || held.incomplete || held.key !== hKey || Math.abs(held.radius - R) > 1e-3 * R || Math.hypot(camX - held.eye[0], camY - held.eye[1], camZ - held.eye[2]) > debug.heldMove)
+      next = yield* decideHeld([camX, camY, camZ], R, pxK, shrubCut, nearCut, grassCut, budget * debug.heldBudget, hKey, held);
+    const Hs = next === undefined ? held : next;
+    const hx = Hs ? Hs.eye[0] : 0, hy = Hs ? Hs.eye[1] : 0, hz = Hs ? Hs.eye[2] : 0, hr = Hs ? Hs.radius : -1;
+
     // ---- which plants, and how large each is on screen (the size first: most plants a cell holds are under their cut)
-    let n = 0, cells = 0, pending = 0, grassCount = 0, cellWork = 0;
+    let n = 0, cells = 0, pending = next && next.incomplete ? 1 : 0, grassCount = 0, cellWork = 0;
     vCell = [];
     const tracing = debug.trace;
-    if (tracing && vKey.length < vS.length) { vKey = new Float64Array(vS.length); vWood = new Float32Array(vS.length); vKeep = new Float32Array(vS.length); }
     const cutK = Math.min(nearCut, grassCut);
     if (visibleAtAll && x1 > x0 && z1 > z0) {
       const ci0 = Math.floor((x0 - 1.3) / CELL), ci1 = Math.floor((x1 + 1.3) / CELL), cj0 = Math.floor((-z1 - 1.3) / CELL), cj1 = Math.floor((-z0 - 1.3) / CELL) + 1;
@@ -375,11 +474,10 @@ export function createSage(o: SageOptions): Sage {
         let cyUp = centreUp.get(ck);
         if (cyUp === undefined) { cyUp = o.heightAt(cx, cn); centreUp.set(ck, cyUp); }
         // the cell as a ball about its middle (the ground within it taken to lie within 6 m of its middle's height)
-        const near = held > 0 && Math.hypot(cx - camX, cyUp - camY, -cn - camZ) < held + reach + 6;
         let out = false;
         for (let k = 0; k < 4 && !out; k++) out = planes[k * 4] * cx + planes[k * 4 + 1] * (cyUp + 0.6) + planes[k * 4 + 2] * -cn + planes[k * 4 + 3] < -(reach + 6);
-        if (out && !near) continue;
-        if (!ortho && !near) {
+        if (out) continue;
+        if (!ortho) {
           const w = e[3] * cx + e[7] * cyUp + e[11] * -cn + e[15];
           if (w < -(reach + 6) || pxK / Math.max(w - reach, 0.01) < cutK * 0.9 && w > reach) continue;
         }
@@ -395,33 +493,27 @@ export function createSage(o: SageOptions): Sage {
         cells++;
         const P = cell.plants;
         for (let i = 0; i < cell.count; i++) {
-          const q = i * PLACED, x = P[q + P_E], y = P[q + P_UP], z = -P[q + P_N], rad = P[q + P_RADIUS];
-          // a held plant's size is its distance's, the same whichever way the eye looks
-          const d = near ? Math.hypot(x - camX, y + rad * 0.5 - camY, z - camZ) : Infinity;
-          const keepHeld = d < held;
-          let s: number;
-          if (keepHeld) s = pxK / Math.max(d, 0.05);
-          else {
-            const w = ortho ? 1 : e[3] * x + e[7] * y + e[11] * z + e[15];
-            if (w < 0.05) continue;
-            s = pxK / w;
-          }
+          const q = i * PLACED, x = P[q + P_E], y = P[q + P_UP], z = -P[q + P_N];
+          const w = ortho ? 1 : e[3] * x + e[7] * y + e[11] * z + e[15];
+          if (w < 0.05) continue;
+          const s = pxK / w;
           if (s < cutK) continue;
           const pi = P[q + P_PLANT];
           const grass = isGrass[pi] === 1;
           if (s < (grass ? grassCut : nearCut)) continue;
           if (far && !grass && s < bakedPx(Math.round(atlas!.rho[pi] * P[q + P_SCALE] * 512) / 512) * FAR_K0) continue;
+          const rad = P[q + P_RADIUS];
           let gone = false;
           for (let k = 0; k < 4 && !gone; k++) gone = planes[k * 4] * x + planes[k * 4 + 1] * (y + rad * 0.5) + planes[k * 4 + 2] * z + planes[k * 4 + 3] < -(rad + 0.35);
-          if (gone && !keepHeld) continue;
+          if (gone) continue;
           if (n === vS.length) {
-            const grown = <T extends Float32Array | Int32Array | Float64Array | Uint8Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
             vOff = grown(vOff); vS = grown(vS); want = grown(want); all = grown(all); vHeld = grown(vHeld);
-            if (tracing) { vKey = grown(vKey); vWood = grown(vWood); vKeep = grown(vKeep); }
+            vKey = grown(vKey); vWood = grown(vWood); vKeep = grown(vKeep);
           }
           const p = L.plants[pi];
           vCell.push(cell); vOff[n] = q; vS[n] = s;
-          vHeld[n] = keepHeld ? (gone ? 2 : 1) : 0;
+          // (held: counted here as the view sees it, for the view's g and wood to be what they were; drawn by the held draws)
+          vHeld[n] = Math.hypot(x - hx, y + rad * 0.5 - hy, z - hz) < hr ? 1 : 0;
           if (tracing) vKey[n] = keyOf(ci, cj, i);
           const sc = s * P[q + P_SCALE];
           // not capped at the plant's own count here: when the view is over budget the factor g falls on this, so the
@@ -444,9 +536,8 @@ export function createSage(o: SageOptions): Sage {
     // ---- wood first (what is thick enough to see, within a seventh of the budget: a closed crown hides its twigs), then the leaves within what is left
     for (const b of leaves) b.stage();
     for (const b of wood) b.stage();
-    if (tracing) vWood.fill(0, 0, n);
     if (shade) shade.stage();
-    let woodTris = 0, shadeTris = 0, woodHeld = 0, shadeHeld = 0;
+    let woodTris = 0, shadeTris = 0;
     const sunUp = Math.max(0.26, U.sun.value.y), sunReach = Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp;
     // A plant draws the segments whose half-width is at least `px` of a pixel: the list is thickest first, so that is
     // a prefix. px is 0.42 where the view can afford it; a view full of near plants (the saddle) raises it until the
@@ -460,75 +551,49 @@ export function createSage(o: SageOptions): Sage {
       while (lo < hi) { const mid = (lo + hi) >> 1; if (p.woodRadii[mid] >= thin) lo = mid + 1; else hi = mid; }
       return lo >= 4 ? lo : 0;
     };
-    // (each by its group: the held plants' among themselves, so a held plant keeps what it keeps whichever way the eye looks)
-    const woodTotal = (px: number, h: number, inView = false): number => {
-      let t = 0;
-      for (let i = 0; i < n; i++) { if ((vHeld[i] > 0 ? 1 : 0) !== h || (inView && vHeld[i] === 2)) continue; const k = woodKept(i, px); if (k) t += woodSizes[tierOf(woodSizes, k)] * 2; }
-      return t;
-    };
-    function* fitWood(h: number, most: number): Generator<void, number, void> {
-      let px = 0.42;
-      if (woodTotal(px, h) > most) {
-        let lo = px, hi = 6;
-        for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid, h) > most) lo = mid; else hi = mid; if (over()) yield; }
-        px = hi;
-      }
-      return px;
+    const woodTotal = (px: number): number => { let t = 0; for (let i = 0; i < n; i++) { const k = woodKept(i, px); if (k) t += woodSizes[tierOf(woodSizes, k)] * 2; } return t; };
+    let woodPx = 0.42;
+    const woodMost = budget * 0.15;
+    if (woodTotal(woodPx) > woodMost) {
+      let lo = woodPx, hi = 6;
+      for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > woodMost) lo = mid; else hi = mid; if (over()) yield; }
+      woodPx = hi;
     }
-    // the factor g for a group (lod.ts solve, the same search, a slice at a time)
-    const total = (gg: number, h: number, inView = false): number => {
-      let t = 0;
-      for (let i = 0; i < n; i++) if ((vHeld[i] > 0 ? 1 : 0) === h && !(inView && vHeld[i] === 2)) t += leafSizes[tierOf(leafSizes, Math.max(FEWEST, Math.min(all[i], want[i] * gg)))];
-      return t;
-    };
-    function* fitLeaves(h: number, most: number, top = 1): Generator<void, number, void> {
-      if (total(top, h) <= most) return top;
-      let lo = 1e-4, hi = top;
-      for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (total(mid, h) <= most) lo = mid; else hi = mid; if (over()) yield; }
-      return lo;
-    }
-    // HELD first, within their own budget; what of them the view holds is taken from the view's
-    let heldCount = 0, heldIn = 0;
-    for (let i = 0; i < n; i++) if (vHeld[i]) { heldCount++; if (vHeld[i] === 1) heldIn++; }
-    const heldBudget = budget * debug.heldShare;
-    let woodPxH = 0.42, gH = 1, heldTris = 0, heldInTris = 0;
-    if (heldCount) {
-      woodPxH = yield* fitWood(1, heldBudget * 0.15);
-      const fixed = woodTotal(woodPxH, 1) + heldCount * 2 * (shade ? 1 : 0);
-      const gS = debug.heldShare > 0 ? yield* fitLeaves(1, Math.max(25_000, heldBudget - fixed)) : 0;
-      gH = yield* fitLeaves(1, Math.max(25_000, budget * debug.heldCap - fixed), Math.max(debug.heldG, gS) || 1);
-      heldTris = total(gH, 1) + woodTotal(woodPxH, 1) + (shade ? heldCount * 2 : 0);
-      heldInTris = total(gH, 1, true) + woodTotal(woodPxH, 1, true) + (shade ? heldIn * 2 : 0);
-    }
-    const woodPx = yield* fitWood(0, Math.max(budget * 0.03, budget * 0.15 - (heldCount ? woodTotal(woodPxH, 1, true) : 0)));
+    // (the held plants are counted as the view sees them, so the view's own get what they got; only the view's own are written)
+    let woodOwn = 0, shadeOwn = 0;
+    if (tracing) vWood.fill(0, 0, n);
     for (let k = 0; k < n; k++) {
       const i = at(k);
       const P = vCell[i].plants, q = vOff[i];
       const p = L.plants[P[q + P_PLANT]];
       if (p.woodCount === 0) continue;
-      const scale = P[q + P_SCALE];
-      const isHeld = vHeld[i] > 0;
-      const lo = woodKept(i, isHeld ? woodPxH : woodPx);
-      if (tracing) vWood[i] = lo;
+      const mine = vHeld[i] === 0;
+      const lo = woodKept(i, woodPx);
       if (lo) {
-        const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.put(), d = b.staged;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
-        d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;
-        d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = 0; d[w + 11] = p.params.height * scale;
-        if (isHeld) woodHeld += woodSizes[tier] * 2; else woodTris += woodSizes[tier] * 2;
+        const tier = tierOf(woodSizes, lo);
+        if (mine) { const b = wood[tier]; woodRec(b.staged, b.put(), P, q, lo); woodOwn += woodSizes[tier] * 2; }
+        woodTris += woodSizes[tier] * 2;
+        if (tracing) vWood[i] = lo;
       }
       if (shade) {
-        const w = shade.put(), d = shade.staged, tall = p.params.height * scale, footHalf = p.footHalf * scale;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
-        d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf * 1.42 + tall * sunReach + 0.1;
-        d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
-        if (isHeld) shadeHeld += 2; else shadeTris += 2;
+        if (mine) { shadeRec(shade.staged, shade.put(), P, q, sunReach); shadeOwn += 2; }
+        shadeTris += 2;
       }
       if ((k & 511) === 511 && over()) yield;
     }
-    // ---- the view's own plants: the factor g within what is left of the budget
-    const leafBudget = Math.max(50_000, budget - woodTris - shadeTris - Math.min(heldInTris, budget * debug.heldInMost));
-    const g = yield* fitLeaves(0, leafBudget);
+    // ---- the factor g (lod.ts solve, the same search, a slice at a time)
+    const leafBudget = Math.max(50_000, budget - woodTris - shadeTris);
+    const total = (gg: number): number => {
+      let t = 0;
+      for (let i = 0; i < n; i++) t += leafSizes[tierOf(leafSizes, Math.max(FEWEST, Math.min(all[i], want[i] * gg)))];
+      return t;
+    };
+    let g = 1;
+    if (total(1) > leafBudget) {
+      let lo = 1e-4, hi = 1;
+      for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (total(mid) <= leafBudget) lo = mid; else hi = mid; if (over()) yield; }
+      g = lo;
+    }
     let leafTris = 0;
     // where the budget goes, by size on screen (device px per metre at the foot): plants, blades wanted at g = 1, kept
     const edges = [300, 150, 100, 60, 40, 20, 0];
@@ -537,19 +602,12 @@ export function createSage(o: SageOptions): Sage {
       const i = at(k);
       const P = vCell[i].plants, q = vOff[i], s = vS[i];
       const p = L.plants[P[q + P_PLANT]];
-      const keep = Math.max(FEWEST, Math.min(all[i], want[i] * (vHeld[i] ? gH : g)));
-      const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.put(), d = b.staged;
+      if (vHeld[i]) continue;
+      const keep = Math.max(FEWEST, Math.min(all[i], want[i] * g));
+      const tier = tierOf(leafSizes, keep), b = leaves[tier];
+      leafRec(b.staged, b.put(), P, q, keep, all[i], s, shrubCut, grassCut);
       if (tracing) vKeep[i] = Math.round(keep);
-      // near the cut a plant sinks away rather than vanishing
-      // (with the far level, a shrub's leaving is the dissolve into its card instead)
       const grassy = isGrass[P[q + P_PLANT]] === 1;
-      const cut = grassy ? grassCut : shrubCut;
-      const fade = far && !grassy ? 1 : Math.min(1, Math.max(0, (s / cut - 1) / 0.25));
-      const scale = P[q + P_SCALE] * (0.25 + 0.75 * fade * fade * (3 - 2 * fade));
-      d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
-      // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
-      d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = packLod(all[i], keep, s * P[q + P_SCALE]); d[w + 7] = scale;
-      d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_STALKS]; d[w + 11] = p.params.height * scale;
       leafTris += leafSizes[tier];
       const bd = bands[s >= 300 ? 0 : s >= 150 ? 1 : s >= 100 ? 2 : s >= 60 ? 3 : s >= 40 ? 4 : s >= 20 ? 5 : 6];
       if (grassy) bd.grass++; else bd.shrubs++;
@@ -564,9 +622,24 @@ export function createSage(o: SageOptions): Sage {
     if (shade) { shade.commit(); if (shade.count) draws++; }
     U.selRow.value.set(e[3], e[7], e[11], e[15]);
     U.selPxK.value = pxK;
+    // HELD: the new set (if one was decided) becomes the drawn one with this selection, which leaves its plants out;
+    // its draws are cut to the view after this update (hold, or update itself)
+    if (next !== undefined) {
+      held = next;
+      if (next) {
+        heldDecisions++;
+        const per = new Int32Array(leafSizes.length), perW = new Int32Array(woodSizes.length);
+        for (let i = 0; i < next.n; i++) { per[next.leafTier[i]]++; if (next.woodTier[i] >= 0) perW[next.woodTier[i]]++; }
+        hLeaves.forEach((b, t) => b.reserve(per[t]));
+        hWood.forEach((b, t) => b.reserve(perW[t]));
+        hShade?.reserve(next.n);
+      }
+      cullDirty = true;
+    }
     if (tracing) {
       traced = new Map();
       for (let i = 0; i < n; i++) {
+        if (vHeld[i]) continue;
         const P = vCell[i].plants, q = vOff[i];
         if (Math.hypot(P[q + P_E] - camX, P[q + P_UP] - camY, -P[q + P_N] - camZ) < TRACE_R) traced.set(vKey[i], vKeep[i] * 4096 + vWood[i]);
       }
@@ -592,11 +665,184 @@ export function createSage(o: SageOptions): Sage {
     stat.bands = bands.map((b) => ({ ...b, want: Math.round(b.want), kept: Math.round(b.kept) }));
     cellsPending = pending;
     stat.plants = n; stat.grass = grassCount; stat.g = g; stat.cells = cells; stat.draws = draws;
-    stat.triangles = { leaves: leafTris, wood: woodTris + woodHeld, shade: shadeTris + shadeHeld, total: leafTris + woodTris + woodHeld + shadeTris + shadeHeld };
-    stat.held = { radius: held, plants: heldCount, inView: heldIn, triangles: heldTris, inViewTriangles: heldInTris, g: gH };
+    viewTris = { leaves: leafTris, wood: woodOwn, shade: shadeOwn };
+    sumTris();
     committed++;
     stat.commits = committed;
   }
+
+  /** the triangles drawn: the view's own selection and the held plants the view holds this frame */
+  const sumTris = (): void => {
+    const H = held, hl = heldInTris;
+    stat.triangles = { leaves: viewTris.leaves, wood: viewTris.wood, shade: viewTris.shade, total: viewTris.leaves + viewTris.wood + viewTris.shade + hl };
+    stat.held = { radius: H ? H.radius : 0, plants: H ? H.n : 0, inView: heldIn, triangles: H ? H.tris.reduce((a, b) => a + b, 0) : 0, inViewTriangles: hl, g: H ? H.g : 0, target: H ? H.target : 0, decisions: heldDecisions, cullMs };
+  };
+
+  /**
+   * HELD: the plants within `radius` of the eye (the sage's frame), each at the level of detail its distance gives it
+   * (whichever way the eye looks), thinned by one factor g solved over the whole ball within `budget` triangles and
+   * eased from the last set's by at most debug.heldEase octaves; their records made once, nearest first.
+   */
+  function* decideHeld(eye: [number, number, number], radius: number, pxK: number, shrubCut: number, nearCut: number, grassCut: number, budget: number, key: string, prev: HeldSet | null): Generator<void, HeldSet, void> {
+    const L = lib!, F = field!;
+    const [ex, ey, ez] = eye;
+    const half = CELL / 2 + 1.3, reach = Math.hypot(half, half);
+    let x0 = ex - radius, x1 = ex + radius, z0 = ez - radius, z1 = ez + radius;
+    if (o.bounds) { x0 = Math.max(x0, o.bounds[0]); x1 = Math.min(x1, o.bounds[2]); z0 = Math.max(z0, -o.bounds[3]); z1 = Math.min(z1, -o.bounds[1]); }
+    let m = 0, incomplete = false, cellWork = 0;
+    hCell = [];
+    if (x1 > x0 && z1 > z0) {
+      const ci0 = Math.floor((x0 - 1.3) / CELL), ci1 = Math.floor((x1 + 1.3) / CELL), cj0 = Math.floor((-z1 - 1.3) / CELL), cj1 = Math.floor((-z0 - 1.3) / CELL) + 1;
+      for (let cj = cj0; cj <= cj1; cj++) for (let ci = ci0; ci <= ci1; ci++) {
+        const cx = (ci + 0.5) * CELL, cn = (cj + 0.5) * CELL, ck = ci * 73856093 + cj * 19349663;
+        let cyUp = centreUp.get(ck);
+        if (cyUp === undefined) { cyUp = o.heightAt(cx, cn); centreUp.set(ck, cyUp); }
+        if (Math.hypot(cx - ex, cyUp - ey, -cn - ez) > radius + reach + 6) continue;
+        if (!F.has(ci, cj)) {
+          if (cellWork > 4) { incomplete = true; continue; }
+          if (over()) yield;
+          const tc = performance.now();
+          F.cell(ci, cj);
+          cellWork += performance.now() - tc;
+        }
+        const cell = F.cell(ci, cj), P = cell.plants;
+        for (let i = 0; i < cell.count; i++) {
+          const q = i * PLACED, x = P[q + P_E], y = P[q + P_UP], z = -P[q + P_N], rad = P[q + P_RADIUS];
+          const d = Math.hypot(x - ex, y + rad * 0.5 - ey, z - ez);
+          if (d >= radius) continue;
+          const s = pxK / Math.max(d, 0.05);
+          const pi = P[q + P_PLANT];
+          const grass = isGrass[pi] === 1;
+          // (the view's cuts: at the held reach every plant stands far above them)
+          if (s < (grass ? grassCut : nearCut)) continue;
+          if (far && !grass && s < bakedPx(Math.round(atlas!.rho[pi] * P[q + P_SCALE] * 512) / 512) * FAR_K0) continue;
+          if (m === hS.length) { hOff = grown(hOff); hS = grown(hS); hD = grown(hD); hWant = grown(hWant); hAll = grown(hAll); hKeyS = grown(hKeyS); }
+          const p = L.plants[pi];
+          hCell.push(cell); hOff[m] = q; hS[m] = s; hD[m] = d; hKeyS[m] = keyOf(ci, cj, i);
+          hAll[m] = p.bladeCount; hWant[m] = p.bladeCount * ((s * P[q + P_SCALE]) / FULL) ** 2;
+          m++;
+        }
+        if (over()) yield;
+      }
+    }
+    // nearest first (DRAW ORDER)
+    const ord = new Float64Array(m);
+    for (let i = 0; i < m; i++) ord[i] = Math.floor(hD[i] * 1024) * 16777216 + i;
+    ord.sort();
+    if (over()) yield;
+    const woodKept = (i: number, px: number): number => {
+      const P = hCell[i].plants, q = hOff[i];
+      const p = L.plants[P[q + P_PLANT]];
+      if (p.woodCount === 0) return 0;
+      const thin = px / (hS[i] * P[q + P_SCALE]);
+      let lo = 0, hi = p.woodCount;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (p.woodRadii[mid] >= thin) lo = mid + 1; else hi = mid; }
+      return lo >= 4 ? lo : 0;
+    };
+    const woodTotal = (px: number): number => { let t = 0; for (let i = 0; i < m; i++) { const k = woodKept(i, px); if (k) t += woodSizes[tierOf(woodSizes, k)] * 2; } return t; };
+    const near = !!prev && prev.n > 0 && Math.hypot(ex - prev.eye[0], ey - prev.eye[1], ez - prev.eye[2]) < radius;
+    const ease = 2 ** debug.heldEase;
+    // the wood as the view's (0.42 px where it can afford it, within a seventh of the budget), eased
+    let woodPx = 0.42;
+    if (woodTotal(woodPx) > budget * 0.15) {
+      let lo = woodPx, hi = 6;
+      for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > budget * 0.15) lo = mid; else hi = mid; if (over()) yield; }
+      woodPx = hi;
+    }
+    if (near) woodPx = Math.min(prev!.woodPx * ease, Math.max(prev!.woodPx / ease, woodPx));
+    let woodT = 0, plantsWithWood = 0;
+    for (let i = 0; i < m; i++) { const k = woodKept(i, woodPx); if (k) woodT += woodSizes[tierOf(woodSizes, k)] * 2; if (L.plants[hCell[i].plants[hOff[i] + P_PLANT]].woodCount) plantsWithWood++; }
+    // the leaves within what is left
+    const most = Math.max(25_000, budget - woodT - (shade ? plantsWithWood * 2 : 0));
+    const total = (gg: number): number => { let t = 0; for (let i = 0; i < m; i++) t += leafSizes[tierOf(leafSizes, Math.max(FEWEST, Math.min(hAll[i], hWant[i] * gg)))]; return t; };
+    let target = 1;
+    if (total(1) > most) {
+      let lo = 1e-4, hi = 1;
+      for (let k = 0; k < 14; k++) { const mid = Math.sqrt(lo * hi); if (total(mid) <= most) lo = mid; else hi = mid; if (over()) yield; }
+      target = lo;
+    }
+    const g = near ? Math.min(prev!.g * ease, Math.max(prev!.g / ease, target)) : target;
+    // the records
+    const sunUp = Math.max(0.26, U.sun.value.y), sunReach = Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp;
+    const H: HeldSet = {
+      eye, radius, key, incomplete, n: m, ball: new Float32Array(m * 4),
+      leaf: new Float32Array(m * 12), leafTier: new Int16Array(m), wood: new Float32Array(m * 12), woodTier: new Int16Array(m).fill(-1),
+      shade: shade ? new Float32Array(m * 12) : null, tris: new Float32Array(m), g, target, woodPx,
+      keys: new Float64Array(m), codes: new Float64Array(m), index: null, on: new Uint8Array(m),
+    };
+    for (let k = 0; k < m; k++) {
+      const i = ord[k] - Math.floor(ord[k] / 16777216) * 16777216;
+      const P = hCell[i].plants, q = hOff[i];
+      const p = L.plants[P[q + P_PLANT]];
+      const keep = Math.max(FEWEST, Math.min(hAll[i], hWant[i] * g));
+      const tier = tierOf(leafSizes, keep);
+      leafRec(H.leaf, k * 12, P, q, keep, hAll[i], hS[i], shrubCut, grassCut);
+      H.leafTier[k] = tier;
+      let tris = leafSizes[tier], lo = 0, shadeBall = 0;
+      if (p.woodCount) {
+        lo = woodKept(i, woodPx);
+        if (lo) { const t = tierOf(woodSizes, lo); woodRec(H.wood, k * 12, P, q, lo); H.woodTier[k] = t; tris += woodSizes[t] * 2; }
+        if (H.shade) { shadeBall = shadeRec(H.shade, k * 12, P, q, sunReach); tris += 2; }
+      }
+      const rad = P[q + P_RADIUS];
+      H.ball[k * 4] = P[q + P_E]; H.ball[k * 4 + 1] = P[q + P_UP] + rad * 0.5; H.ball[k * 4 + 2] = -P[q + P_N];
+      H.ball[k * 4 + 3] = Math.max(rad + 0.35, shadeBall + rad * 0.5);
+      H.tris[k] = tris;
+      H.keys[k] = hKeyS[i]; H.codes[k] = Math.round(keep) * 4096 + lo;
+      if ((k & 511) === 511 && over()) yield;
+    }
+    return H;
+  }
+
+  /** HELD: the held plants whose ball the camera's view can hold, into their draws (nothing done if neither moved) */
+  const cull = (camera: THREE.Camera): void => {
+    const H = held;
+    if (!H) {
+      if (cullDirty) {
+        for (const b of [...hLeaves, ...hWood, ...(hShade ? [hShade] : [])]) { b.count = 0; b.done(); }
+        heldIn = 0; heldInTris = 0; cullDirty = false; sumTris();
+      }
+      return;
+    }
+    object.updateWorldMatrix(true, false);
+    camera.updateWorldMatrix(true, false);
+    CM.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix).multiply(object.matrixWorld);
+    const e = CM.elements;
+    let same = !cullDirty;
+    for (let i = 0; i < 16 && same; i++) same = e[i] === lastCull[i];
+    if (same) return;
+    const t0 = performance.now();
+    lastCull.set(e);
+    cullDirty = false;
+    for (let k = 0; k < 4; k++) {
+      const sg = k & 1 ? -1 : 1, r = k >> 1;
+      const a = e[3] + sg * e[r], b = e[7] + sg * e[4 + r], c = e[11] + sg * e[8 + r], d = e[15] + sg * e[12 + r], l = Math.hypot(a, b, c) || 1;
+      cullPl[k * 4] = a / l; cullPl[k * 4 + 1] = b / l; cullPl[k * 4 + 2] = c / l; cullPl[k * 4 + 3] = d / l;
+    }
+    for (const b of hLeaves) b.count = 0;
+    for (const b of hWood) b.count = 0;
+    if (hShade) hShade.count = 0;
+    const M = debug.heldMargin, pl = cullPl, ball = H.ball;
+    let inView = 0, tris = 0;
+    for (let i = 0; i < H.n; i++) {
+      const x = ball[i * 4], y = ball[i * 4 + 1], z = ball[i * 4 + 2], r = -(ball[i * 4 + 3] + M);
+      if (pl[0] * x + pl[1] * y + pl[2] * z + pl[3] < r || pl[4] * x + pl[5] * y + pl[6] * z + pl[7] < r ||
+          pl[8] * x + pl[9] * y + pl[10] * z + pl[11] < r || pl[12] * x + pl[13] * y + pl[14] * z + pl[15] < r) { H.on[i] = 0; continue; }
+      H.on[i] = 1;
+      inView++; tris += H.tris[i];
+      const o12 = i * 12;
+      { const b = hLeaves[H.leafTier[i]]; b.data.set(H.leaf.subarray(o12, o12 + 12), b.next()); }
+      if (H.woodTier[i] >= 0) { const b = hWood[H.woodTier[i]]; b.data.set(H.wood.subarray(o12, o12 + 12), b.next()); }
+      // (a plant without wood, a tuft, casts no shade: its record is left empty)
+      if (hShade && H.shade && H.shade[o12 + 7] > 0) hShade.data.set(H.shade.subarray(o12, o12 + 12), hShade.next());
+    }
+    for (const b of hLeaves) b.done();
+    for (const b of hWood) b.done();
+    hShade?.done();
+    heldIn = inView; heldInTris = tris;
+    cullMs = performance.now() - t0;
+    sumTris();
+  };
 
   const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
     U.time.value = t;
@@ -642,23 +888,27 @@ export function createSage(o: SageOptions): Sage {
       } else jobCalls++;
       slicing = false;
     }
+    // (HELD: a mount that calls hold every frame cuts the held plants to the camera it draws with; else, this one)
+    if (ownCull) cull(camera);
     stat.pending = cellsPending + (farWanted && !atlas ? 1 : 0) + (job || chase ? 1 : 0);
     stat.updateMs = performance.now() - t0;
     if (committed > 1 && stat.updateMs > stat.worstMs) stat.worstMs = stat.updateMs;
   };
 
-  // (the reload check: every plant within r of the eye that the camera's view holds, and what the drawn near level holds for it)
+  // (the reload check: every plant within r of the eye that the camera's view holds, and what the drawn near level holds for it now)
   debug.audit = (camera: THREE.Camera, r: number) => {
     const keys: number[] = [], codes: number[] = [];
     if (!field) return { keys, codes };
+    const H = held;
+    if (H && !H.index) { H.index = new Map(); for (let i = 0; i < H.n; i++) H.index.set(H.keys[i], i); }
     object.updateWorldMatrix(true, false);
     camera.updateWorldMatrix(true, false);
     const A = new THREE.Matrix4().copy(camera.matrixWorld).invert();
     A.premultiply(camera.projectionMatrix).multiply(object.matrixWorld);
     const e = A.elements, pl = new Float64Array(16);
     for (let k = 0; k < 4; k++) {
-      const s = k & 1 ? -1 : 1, rr = k >> 1;
-      const a = e[3] + s * e[rr], b = e[7] + s * e[4 + rr], c = e[11] + s * e[8 + rr], d = e[15] + s * e[12 + rr], l = Math.hypot(a, b, c) || 1;
+      const sg = k & 1 ? -1 : 1, rr = k >> 1;
+      const a = e[3] + sg * e[rr], b = e[7] + sg * e[4 + rr], c = e[11] + sg * e[8 + rr], d = e[15] + sg * e[12 + rr], l = Math.hypot(a, b, c) || 1;
       pl[k * 4] = a / l; pl[k * 4 + 1] = b / l; pl[k * 4 + 2] = c / l; pl[k * 4 + 3] = d / l;
     }
     const eye = new THREE.Vector4(camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14], 1).applyMatrix4(new THREE.Matrix4().copy(object.matrixWorld).invert());
@@ -674,7 +924,8 @@ export function createSage(o: SageOptions): Sage {
         if (!inside || e[3] * x + e[7] * y + e[11] * z + e[15] < -rad) continue;
         const key = keyOf(ci, cj, i);
         keys.push(key);
-        codes.push(traced.get(key) ?? -1);
+        const h = H ? H.index!.get(key) : undefined;
+        codes.push(h !== undefined ? (H!.on[h] ? H!.codes[h] : -1) : traced.get(key) ?? -1);
       }
     }
     return { keys, codes };
@@ -682,13 +933,17 @@ export function createSage(o: SageOptions): Sage {
 
   return {
     object, ready, update, setWind, setSun, uniforms: U, debug, budget: allowed, cuts,
+    hold(camera: THREE.Camera) {
+      ownCull = false;
+      if (lib && field) cull(camera);
+    },
     prime(r: THREE.WebGPURenderer) {
       renderer = r;
       makeFar(r);
     },
     forCompile() {
-      for (const b of [...leaves, ...wood]) { b.reserve(Math.max(64, b.count * 2)); b.mesh.visible = true; }
-      if (shade) { shade.reserve(shade.count * 2); shade.mesh.visible = true; }
+      for (const b of allBatches()) { b.reserve(Math.max(64, b.count * 2)); b.mesh.visible = true; }
+      for (const b of [shade, hShade]) if (b) { b.reserve(b.count * 2); b.mesh.visible = true; }
       showing = true;
     },
     stats() {
@@ -702,7 +957,7 @@ export function createSage(o: SageOptions): Sage {
     },
     dispose() {
       disposed = true;
-      for (const b of [...leaves, ...wood, ...(shade ? [shade] : [])]) { object.remove(b.mesh); b.dispose(); }
+      for (const b of [...allBatches(), ...(shade ? [shade] : []), ...(hShade ? [hShade] : [])]) { object.remove(b.mesh); b.dispose(); }
       for (const m of materials) m.dispose();
       if (far) { object.remove(far.group); far.dispose(); }
       atlas?.dispose();
