@@ -22,7 +22,10 @@
 //   the moon rose 9:27 pm at azimuth 100.9; at 11:00 pm azimuth 116.9, 14.9 degrees up, 95.7% lit (the night's shade).
 // The page's right is north and down the page is east (the lens looks due west).
 //
-// Switches: ?night=0 (the pass off) ?nightAt=0..4 (every strip at one stage: 0 day 1 low sun 2 sunset 3 dusk 4 night)
+// (tenth builder, his third scroll) THE PAGE HAS NO NIGHT NOW: the light stops at sunset and holds to the foot, the
+// fire burning in it. The night's stops and its moon are kept behind ?night=full (the page sets Evening.full).
+//
+// Switches: ?night=0 (the pass off) ?night=full (the evening on to the night) ?fireSun=0.5 (the fire's pool in the sunset) ?nightAt=0..4 (every strip at one stage: 0 day 1 low sun 2 sunset 3 dusk 4 night)
 // ?fire=0 ?fireX= ?fireY= (its place, page CSS px) ?fireT= (its clock held) ?stoke=0..1 (held) ?clear=2.4 (the clearing, m)
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -31,6 +34,9 @@ export interface Evening {
   stops: [number, number, number, number, number];
   /** the fire's foot on the page (CSS px), or none */
   fire: { x: number; y: number } | null;
+  /** true: the whole evening to the night under the moon (as first built; the page's ?night=full). Otherwise the
+   *  light stops at sunset (the third stop) and holds: none of his photographs is a night one */
+  full?: boolean;
 }
 let evening: Evening | null = null;
 /** The page says where the evening falls and where the fire stands (before the room starts). */
@@ -105,6 +111,7 @@ fn stage(y: f32) -> f32 {
   if (y <= a.x) { return 0.0; }
   if (y < a.y) { return (y - a.x) / (a.y - a.x); }
   if (y < a.z) { return 1.0 + (y - a.y) / (a.z - a.y); }
+  if (u.p1 > 0.5) { return 2.0; } // no night on the page: the sunset holds to the foot
   if (y < a.w) { return 2.0 + (y - a.z) / (a.w - a.z); }
   if (y < u.stopE) { return 3.0 + (y - a.w) / (u.stopE - a.w); }
   return 4.0;
@@ -120,7 +127,7 @@ fn stage(y: f32) -> f32 {
   let hp = tall(vec2i(p));
   var o = vec4f(0.0, 0.0, 1.0, 0.0);
   if (s > 0.05 && s < 2.05) {
-    let tanE = mix(0.5, u.sun.z, clamp(s, 0.0, 1.0)) * (1.0 - 0.6 * clamp(s - 1.0, 0.0, 1.0));
+    let tanE = mix(0.5, u.sun.z, clamp(s, 0.0, 1.0)) * (1.0 - mix(0.6, 0.1, step(0.5, u.p1)) * clamp(s - 1.0, 0.0, 1.0));
     o.r = shade(p, hp, u.sun.xy, tanE, 7.0, 8);
   } else if (s > 3.05) {
     o.r = shade(p, hp, u.moon.xy, u.moon.z, 5.0, 7);
@@ -172,6 +179,7 @@ fn stage(y: f32) -> f32 {
   if (y <= a.x) { return 0.0; }
   if (y < a.y) { return (y - a.x) / (a.y - a.x); }
   if (y < a.z) { return 1.0 + (y - a.y) / (a.z - a.y); }
+  if (u.p1 > 0.5) { return 2.0; } // no night on the page: the sunset holds to the foot
   if (y < a.w) { return 2.0 + (y - a.z) / (a.w - a.z); }
   if (y < u.stopE) { return 3.0 + (y - a.w) / (u.stopE - a.w); }
   return 4.0;
@@ -185,17 +193,29 @@ fn stage(y: f32) -> f32 {
   M = mix(M, c2, clamp(s - 1.0, 0.0, 1.0));
   M = mix(M, c3, clamp(s - 2.0, 0.0, 1.0));
   M = mix(M, c4, clamp(s - 3.0, 0.0, 1.0));
-  let sunK = smoothstep(0.1, 1.0, s) * (1.0 - smoothstep(1.35, 2.0, s));
+  var sunK = smoothstep(0.1, 1.0, s) * (1.0 - smoothstep(1.35, 2.0, s));
   let moonK = smoothstep(3.1, 4.0, s) * u.moon.w;
+  var shadeC = mix(vec3f(0.56, 0.6, 0.7), vec3f(0.5, 0.56, 0.74), step(moonK, sunK));
+  var fireK = smoothstep(1.6, 3.4, s);
+  if (u.p1 > 0.5) {
+    // THE SUNSET HOLD (he noted all his photographs are daytime ones): the low sun's warm light goes on to a sunset
+    // that keeps its long shade, lighter than the low sun's was (the ground stays legible), and holds; the fire's
+    // pool is a share of the night's, over a ground that is still lit
+    let k2 = clamp(s - 1.0, 0.0, 1.0);
+    M = mix(mix(c0, c1, clamp(s, 0.0, 1.0)), vec3f(1.04, 0.76, 0.5), k2);
+    sunK = smoothstep(0.1, 1.0, s);
+    shadeC = mix(vec3f(0.7, 0.7, 0.8), vec3f(0.72, 0.66, 0.76), k2);
+    fireK = u.p2 * smoothstep(0.5, 1.7, s);
+  }
   let K = max(sunK, moonK);
-  M *= mix(vec3f(1.0), mix(vec3f(0.56, 0.6, 0.7), vec3f(0.5, 0.56, 0.74), step(moonK, sunK)), b.r * K) * (1.0 + 0.08 * (1.0 - b.r) * K);
+  M *= mix(vec3f(1.0), shadeC, b.r * K) * (1.0 + 0.08 * (1.0 - b.r) * K);
   if (u.fireOn > 0.5 && b.g > 0.0) {
     let dn = (G.x - u.fire.x) / u.pxm;
     let de = (G.y - u.fire.y) / u.pxm / u.sinP;
     let dg = sqrt(dn * dn + de * de);
     // near the flame the pool follows it closely; further out it breathes on its own
     let breath = u.flick + u.wob * 0.16 * sin(u.time * 9.0 + dg * 2.3 + atan2(de, dn) * 2.0) * smoothstep(0.5, 3.0, dg);
-    let nightK = smoothstep(1.6, 3.4, s);
+    let nightK = fireK;
     M += vec3f(2.3, 1.02, 0.34) * b.g * b.g * breath * nightK;
     M *= b.b;
     M += (vec3f(1.5, 0.75, 0.3) * u.flick + c4 * 0.5) * b.a * nightK;
@@ -338,6 +358,7 @@ export function mountNight(o: NightOptions) {
   const Wd = Math.round(o.W * o.dpr), Hd = Math.round(o.SH * o.dpr), pxm = o.ppm * o.dpr;
   const stops = ev!.stops.map((y) => y * o.dpr);
   const FORCE = q.has('nightAt') ? num('nightAt', 4) : -1;
+  const FULL = !!ev!.full, FIRE_SUN = num('fireSun', 0.5); // the fire's pool in the sunset, as a share of the night's
   const dirOf = (az: number): [number, number] => [Math.cos(az * RAD), Math.sin(az * RAD)];
   const sunD = dirOf(SUN.az), moonD = dirOf(MOON.az);
   const UN = 36;
@@ -348,8 +369,8 @@ export function mountNight(o: NightOptions) {
     if (FORCE >= 0) return FORCE;
     const s = ev!.stops;
     if (y <= s[0]) return 0;
-    for (let i = 1; i < 5; i++) if (y < s[i]) return i - 1 + (y - s[i - 1]) / (s[i] - s[i - 1]);
-    return 4;
+    for (let i = 1; i < (FULL ? 5 : 3); i++) if (y < s[i]) return i - 1 + (y - s[i - 1]) / (s[i] - s[i - 1]);
+    return FULL ? 4 : 2;
   };
   // the fire's box on the page (CSS px): the bed, the flames over it, the sparks and the smoke above
   const box = fire ? { x0: fire.x - 2.6 * o.ppm, x1: fire.x + 2.2 * o.ppm, y0: fire.y - 5.4 * o.cosP * o.ppm, y1: fire.y + 0.6 * o.ppm } : null;
@@ -395,7 +416,7 @@ export function mountNight(o: NightOptions) {
     d[16] = (fire?.x ?? 0) * o.dpr; d[17] = (fire?.y ?? 0) * o.dpr; d[18] = R0; d[19] = REACH;
     d[20] = sunD[0]; d[21] = sunD[1]; d[22] = Math.tan(SUN.alt * RAD); d[23] = 0;
     d[24] = moonD[0]; d[25] = moonD[1]; d[26] = Math.tan(MOON.alt * RAD); d[27] = 0.9;
-    d[28] = FORCE; d[29] = 1; d[30] = 0; d[31] = 0;
+    d[28] = FORCE; d[29] = 1; d[30] = FULL ? 0 : 1; d[31] = FIRE_SUN;
     dev.queue.writeBuffer(Hh.ubuf, 0, d);
     const enc = dev.createCommandEncoder();
     if (rebake) {
@@ -438,7 +459,7 @@ export function mountNight(o: NightOptions) {
     clear, state, stageAt,
     stoke: (v = 1.35): void => { stokeTo = v; },
     /** how much of the day picture's light (gamma values) is left at page y, away from the fire: for a reckoning of inks */
-    bandAt: (y: number): number => { const s = stageAt(y), c = [1, 0.92, 0.6, 0.43, 0.27]; const i = Math.min(3, Math.floor(s)); return c[i] + (c[i + 1] - c[i]) * (s - i); },
+    bandAt: (y: number): number => { const s = stageAt(y), c = FULL ? [1, 0.92, 0.6, 0.43, 0.27] : [1, 0.92, 0.82, 0.82, 0.82]; const i = Math.min(3, Math.floor(s)); return c[i] + (c[i + 1] - c[i]) * (s - i); },
   };
 }
 export type Night = ReturnType<typeof mountNight>;

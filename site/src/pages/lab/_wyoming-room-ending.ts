@@ -13,6 +13,7 @@
 // the strips are there under it.
 // Switches: ?ending=0 ?endSecs=2 ?endBack=45 (the eye, metres east of the foot's middle) ?endUp=5 (metres over the ground)
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getEvening } from './_wyoming-room-night';
 export interface EndingApi {
   host: HTMLElement;
   /** the strips' making stopped and finished; and started again with the engine back at the strips' size */
@@ -26,7 +27,11 @@ export interface EndingApi {
   q: URLSearchParams;
 }
 const ease = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
-const NIGHT = 'rgb(51, 68, 105)'; // the night stop's multiplier (0.2, 0.265, 0.41)
+const NIGHT = 'rgb(51, 68, 105)'; // the night stop's multiplier (0.2, 0.265, 0.41): ?night=full only
+// (tenth builder: no night on the page) THE SUNSET GRADE: a warm multiply, the strips' sunset colour at the foot of
+// the window (so the hand-over from the sunset strips changes little) and a warm sky above; a second, soft-light
+// layer lowers the land under the horizon so the range and the trees go toward silhouette against the sky.
+const SUNSET = 'linear-gradient(to bottom, rgb(255, 170, 110) 0%, rgb(255, 196, 132) 30%, rgb(214, 150, 104) 46%, rgb(232, 176, 120) 100%)';
 
 export function mountEnding(api: EndingApi) {
   const { q, host } = api;
@@ -35,8 +40,14 @@ export function mountEnding(api: EndingApi) {
   const st = { phase: 'off' as 'off' | 'prep' | 'up' | 'held' | 'leaving', v: 1, plays: 0 };
   if (q.get('ending') === '0') return st;
   const veil = document.createElement('div');
-  veil.style.cssText = `position:absolute;inset:0;background:${NIGHT};mix-blend-mode:multiply;display:none;pointer-events:none;z-index:2`;
+  const full = !!getEvening()?.full;
+  veil.style.cssText = `position:absolute;inset:0;background:${full ? NIGHT : SUNSET};mix-blend-mode:multiply;display:none;pointer-events:none;z-index:2`;
   host.appendChild(veil);
+  // the sunset's sky: a warm glow screened over the sky, strongest above the range and gone at the horizon (the range
+  // and the land keep the multiply alone, so they stand darker against it)
+  const glow = document.createElement('div');
+  glow.style.cssText = `position:absolute;inset:0;background:linear-gradient(to bottom, rgba(255, 150, 92, 0.3) 0%, rgba(255, 158, 96, 0.46) 33%, rgba(255, 150, 90, 0.16) 41%, rgba(255, 150, 90, 0) 48%);mix-blend-mode:screen;display:none;pointer-events:none;z-index:2`;
+  if (!full) host.appendChild(glow);
   // the link to the next room: the page's own (in its foot slot) is under the engine's window, so a copy stands in it
   const link = document.querySelector<HTMLElement>('.wy-next');
   let copy: HTMLElement | null = null;
@@ -51,7 +62,7 @@ export function mountEnding(api: EndingApi) {
     const a = performance.now();
     await new Promise<void>((res) => { const f = (): void => { const u = Math.min(1, (performance.now() - a) / (FADE * 1000)); host.style.opacity = String(1 - u); if (u < 1) requestAnimationFrame(f); else res(); }; f(); });
     host.style.visibility = 'hidden'; host.style.opacity = '0';
-    veil.style.display = 'none';
+    veil.style.display = 'none'; glow.style.display = 'none';
     if (copy) copy.style.display = 'none';
     api.setPath(false);
     await api.resume();
@@ -69,7 +80,7 @@ export function mountEnding(api: EndingApi) {
     api.place(1);
     await api.drawOnce();
     if (!atFoot()) { st.phase = 'held'; host.style.opacity = '0'; return void leave(); }
-    veil.style.display = 'block';
+    veil.style.display = 'block'; glow.style.display = 'block';
     if (copy) copy.style.display = '';
     host.style.visibility = ''; host.style.opacity = '0';
     root.dataset.wyEnding = 'on';

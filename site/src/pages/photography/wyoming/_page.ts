@@ -129,7 +129,16 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     const r = open?.getBoundingClientRect();
     if (r && r.height > 0 && desktop) {
       const top = r.top + scrollY;
-      setEvening({ stops: [top - 3.7 * H, top - 2.7 * H, top - 1.8 * H, top - 0.95 * H, top - 0.2 * H], fire: { x: col.left + col.width * 0.5, y: top + r.height * 0.6 } });
+      const fire = { x: col.left + col.width * 0.5, y: top + r.height * 0.6 };
+      // (tenth builder; at his third scroll he noted that all his photographs were taken by day) No night on the page. The ground
+      // is full day to the foot of the row that holds "Talking with a wrangler" (the last row before the fire's open
+      // stretch); from there the sun gets lower, and it is sunset a little above the fire and stays so to the foot.
+      // ?night=full: the evening as first built (low sun, sunset, dusk, night under the moon).
+      const talk = [...scroll.querySelectorAll<HTMLImageElement>('figure.photo img')].filter((i) => /talking with a wrangler/i.test(i.alt)).pop();
+      const from = talk ? talk.getBoundingClientRect().bottom + scrollY : top;
+      const to = Math.max(from + 0.4 * H, fire.y - 0.12 * H);
+      if (q.get('night') === 'full') setEvening({ stops: [top - 3.7 * H, top - 2.7 * H, top - 1.8 * H, top - 0.95 * H, top - 0.2 * H], fire, full: true });
+      else setEvening({ stops: [from, from + (to - from) * 0.5, to, to + 1e6, to + 2e6], fire });
     } else setEvening(null);
   }
   root.dataset.wy = 'loading';
