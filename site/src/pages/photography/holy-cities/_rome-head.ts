@@ -12,7 +12,7 @@
 //            window under that
 //   c1..tips THE FRAME, as below, with the photograph's foot as its top edge in place of the cover's last blades:
 //            sky, the wings down both sides, and at its foot the far arm standing behind the stand's tips. The arm
-//            RIDES THE PAGE (October 9, 2026, later; _rome-shaft-glsl.ts farArmAt): its stylobate is six tenths of
+//            RIDES THE PAGE (October 9, 2026, later; _rome-shaft-glsl.ts farArmAt): its stylobate is FAR_FOOT of
 //            the way from `tips` to `dense`, so its foot and the square under it are behind fronds from the moment
 //            it comes up into the window, and it goes up the window with the stand as the title stands in the sky
 //            over it. (It stood in the window, at the eye's level, and for about 1,000 px of scroll its foot was
@@ -138,12 +138,11 @@ if (THICK && typeof document !== 'undefined') {
   if (track) track.style.height = trackCss(HEAD_SCREENS - 0.25);
 }
 
-/** The far arm's place across the window, in window widths from the window's middle (its lens is in proportion to the
- *  window's width, so it takes the same share of any window): its left end as painted, and how far right the arm is
- *  kept clear of the right wing. Measured on the painted pixels at 2000 x 1200: the arm stands from 418 to about
- *  1800; its last 160 px on the right are behind the right wing, which may come in to 1638 + 28. The frame's wings
- *  keep outside these. (It was [-252, 638] px whatever the window: the left figure was of an arm two builds gone,
- *  and in a narrower window the right wing stood clear of the arm's end.) */
+/** The opening the frame's wings keep clear, in window widths from the window's middle: nearly the same each way,
+ *  so the far arm's middle (on the window's centre line since October 9, 2026: _rome-shaft-glsl.ts FAR_VIEW_DIST)
+ *  stands in the middle of it. The arm itself runs on behind both wings and out of the window: it has no end in any
+ *  window. (These were the painted ends of the arm when it was seen whole from outside, its left end free at 418 px
+ *  of 2000.) */
 export const ARM_X = [-0.291, 0.319] as const;
 
 export type Cover = 'open' | 'fronds' | 'cloud';
