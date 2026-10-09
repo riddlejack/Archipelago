@@ -20,8 +20,9 @@
 //   into eight chunks of about 5,000 people (CHUNKS), each a mesh of every instance of its cells that drops
 //   (collapses to a point) those of cells at other levels, and left out while none of its cells is in view at its
 //   levels. Every other level is refilled from its cells, nearest first, with only the instances whose sphere
-//   (CULL_Y, CULL_R) is in view, and sent only when that list changes. So the first view is a few dozen draw calls,
-//   and nothing is sent while the camera stands still. The meshes are plain meshes of instanced geometry with the
+//   (CULL_Y, CULL_R) is in view, and sent only when that list changes; the light levels (EXACT_TRIS) are gathered with
+//   a slack round the view (SLACK), so a turning camera gathers them every dozen frames, not every frame. So the first
+//   view is a few dozen draw calls, and nothing is sent while the camera stands still. The meshes are plain meshes of instanced geometry with the
 //   crowd's own instancing (crowdInstance), so they share one build a material; every level is drawn, empty, in the
 //   engine's unseen first frame (the island holds its reveal for the people's file), so nothing is built or compiled
 //   on first sight; a refilled level's buffer starts at FIRST_SLOTS and grows.
@@ -148,6 +149,16 @@ const DISTANT = 260;
 const CULL_Y = 1.2, CULL_R = 2.5;
 /** A cell's state when it is out of view: no level draws it. */
 const UNSEEN = 5;
+/** The slack a gather of the view leaves (b4, round three): cells and instances are kept that would come into view
+ *  if the camera turned up to TURN radians or moved up to MOVE metres from where they were gathered, and nothing is
+ *  gathered again until it has (or a cell's level by distance changes, or the lens). A drifting or slowly turned
+ *  camera then gathers every dozen frames, not every frame (the gather was 1 to 1.5 ms of the CPU a frame at 40 m).
+ *  What is drawn in view is what a gather on every frame would draw: the extra are outside the window. */
+const SLACK = { turn: (0.75 * Math.PI) / 180, move: 0.3 } as const;
+/** A dynamic level whose figure has more triangles than this (the near and mid people, the near palms) is culled
+ *  exactly on every frame the camera moves, as before: its instances are few and near, and the slack's extra would
+ *  cost the GPU more than the gather costs the CPU. */
+const EXACT_TRIS = 200;
 /** The static levels' chunks: the cells halved this many times. */
 const CHUNKS = 3;
 /** The instances a refilled level's buffer holds at first (it grows by powers of two). */
@@ -890,6 +901,8 @@ interface Placed {
   buffers: InstancedInterleavedBuffer[];
   /** a dynamic level: the kind's instances it was last sent (`listN` of them) */
   list?: Int32Array;
+  /** a dynamic level culled exactly on every moved frame (EXACT_TRIS), not with the slack */
+  exact?: boolean;
   listN?: number;
   /** a static chunk: its cells */
   cells?: number[];
@@ -1305,7 +1318,8 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
       // and the people hidden behind the nearer ones before they are shaded (a dense crowd overlaps itself many times)
       mesh.renderOrder = ctx.order.ground - 1 - Math.max(...level.states);
       ctx.world.add(mesh);
-      return { level, mesh, geometry: g, dynamic, buffers, cap, layout: layoutA, list: dynamic ? new Int32Array(Math.max(1, n)) : undefined, listN: -1, cells: cells ?? undefined };
+      const exact = dynamic && (level.geometry.index ? level.geometry.index.count / 3 : 0) > EXACT_TRIS;
+      return { level, mesh, geometry: g, dynamic, exact, buffers, cap, layout: layoutA, list: dynamic ? new Int32Array(Math.max(1, n)) : undefined, listN: -1, cells: cells ?? undefined };
     };
     const placed: Placed[] = k.levels.flatMap((level) => {
       // static (capacity 0): one mesh a chunk of cells (CHUNK), each of every instance of its cells, dropping those
@@ -1378,24 +1392,28 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
    *  about a point CULL_Y above their foot is in the camera's view. A cell is a level's unit, but at 40 m about two
    *  thirds of the near level's people stood below the window's bottom edge in cells that reached into it (a million
    *  triangles a frame). Gathered on every frame the camera moves; sent only when the list is not what was sent. */
-  const refill = (tanV: number, tanH: number, kV: number, kH: number) => {
+  const refill = (tanV: number, tanH: number, kV: number, kH: number, all: boolean) => {
     refills++;
     const e = inv.elements;
-    const rH = CULL_R * kH, rV = CULL_R * kV;
     for (const s of sorted)
       for (const p of s.placed) {
-        if (!p.dynamic) continue;
+        if (!p.dynamic || (!all && !p.exact)) continue;
         const st = p.level.states, M = s.matrices, list = p.list!, prevN = p.listN!;
+        const states = p.exact ? state : gathered, slack = p.exact ? 0 : 1;
         let n = 0, same = true;
         for (const c of byDistance) {
-          if (!st.includes(state[c])) continue;
+          if (!st.includes(states[c])) continue;
           const end = s.start[c] + s.len[c];
           for (let j = s.start[c]; j < end; j++) {
             const o = j * 16, x = M[o + 12], y = M[o + 13] + CULL_Y, z = M[o + 14];
             const d = -(e[2] * x + e[6] * y + e[10] * z + e[14]);
-            if (d < -CULL_R) continue;
-            if (Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) > d * tanH + rH) continue;
-            if (Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) > d * tanV + rV) continue;
+            const vx = e[0] * x + e[4] * y + e[8] * z + e[12], vy = e[1] * x + e[5] * y + e[9] * z + e[13];
+            // the sphere grown by the slack (SLACK): a turn of the camera by up to TURN moves a point at distance l
+            // by l * TURN at most, a move by MOVE
+            const r = CULL_R + slack * ((Math.sqrt(vx * vx + vy * vy + d * d) + SLACK.move) * SLACK.turn * 1.02 + SLACK.move);
+            if (d < -r) continue;
+            if (Math.abs(vx) > d * tanH + r * kH) continue;
+            if (Math.abs(vy) > d * tanV + r * kV) continue;
             if (same && (n >= prevN || list[n] !== j)) same = false;
             list[n++] = j;
           }
@@ -1420,6 +1438,12 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
       }
   };
   const last = new Float32Array(18).fill(NaN);
+  /** the camera's pose at the last gather (its matrix, the lens), each cell's level by distance then, and the states
+   *  the dynamic levels were gathered by (each cell's level if it was in view with the slack, else UNSEEN) */
+  const at = new Float64Array(18).fill(NaN);
+  const level = new Int8Array(nCells).fill(-1);
+  const gathered = new Int8Array(nCells).fill(-1);
+  const levelOf = (d: number): number => (lodOverride === 'far' ? 0 : lodOverride === 'near' ? 4 : d < NEAR ? 4 : d < MID ? 3 : d < LOW ? 2 : d < DISTANT ? 1 : 0);
   const assign = () => {
     const cam = ctx.camera;
     cam.updateMatrixWorld();
@@ -1434,29 +1458,54 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     inv.copy(cam.matrixWorld).invert();
     const tanV = Math.tan((cam.fov * Math.PI) / 360), tanH = tanV * cam.aspect;
     const kV = Math.sqrt(1 + tanV * tanV), kH = Math.sqrt(1 + tanH * tanH);
+    // every frame the camera has moved: each cell's level by its distance and whether it is in view (the static
+    // levels' states); the dynamic levels are gathered again (refill, below) only when a cell's level changes, the
+    // camera has turned or moved past the slack of the last gather (SLACK), or the lens has changed
     const p = cam.position;
+    let gather = cam.fov !== at[16] || cam.aspect !== at[17] || Number.isNaN(at[0]);
     for (let c = 0; c < nCells; c++) {
       const b = cellBox[c];
       const dx = Math.max(b.x0 - p.x, 0, p.x - b.x1), dy = Math.max(b.y0 - p.y, 0, p.y - b.y1), dz = Math.max(b.z0 - p.z, 0, p.z - b.z1);
       dist[c] = Math.hypot(dx, dy, dz);
+      const l = levelOf(dist[c]);
+      if (l !== level[c]) gather = true;
+      level[c] = l;
       v.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2).applyMatrix4(inv);
       const r = Math.hypot(CELL / 2, CELL / 2, (b.y1 - b.y0) / 2);
       const d = -v.z;
       const seen = d > -r && Math.abs(v.x) <= d * tanH + r * kH && Math.abs(v.y) <= d * tanV + r * kV;
-      next[c] = !seen ? UNSEEN : lodOverride === 'far' ? 0 : lodOverride === 'near' ? 4 : dist[c] < NEAR ? 4 : dist[c] < MID ? 3 : dist[c] < LOW ? 2 : dist[c] < DISTANT ? 1 : 0;
+      next[c] = !seen ? UNSEEN : l;
     }
-    byDistance.sort((a, b) => dist[a] - dist[b]);
     let changed = false;
     for (let c = 0; c < nCells; c++) {
       if (next[c] !== state[c]) changed = true;
       state[c] = next[c];
       (cellState.array as number[])[c] = state[c];
     }
-    refill(tanV, tanH, kV, kH);
     if (changed) {
       // a static chunk with no cell in view at its level's states draws nothing: leave it out
       for (const s of sorted) for (const p of s.placed) if (!p.dynamic) p.mesh.visible = p.cells!.some((c) => p.level.states.includes(state[c]));
     }
+    byDistance.sort((a, b) => dist[a] - dist[b]);
+    if (!gather) {
+      // the turn since the gather (the angle of the rotation between the two frames, from its trace) and the move
+      const tr = e[0] * at[0] + e[1] * at[1] + e[2] * at[2] + e[4] * at[4] + e[5] * at[5] + e[6] * at[6] + e[8] * at[8] + e[9] * at[9] + e[10] * at[10];
+      const turn = Math.acos(Math.min(1, Math.max(-1, (tr - 1) / 2)));
+      const move = Math.hypot(e[12] - at[12], e[13] - at[13], e[14] - at[14]);
+      if (turn < SLACK.turn && move < SLACK.move) return void refill(tanV, tanH, kV, kH, false);
+    }
+    at.set(e);
+    at[16] = cam.fov;
+    at[17] = cam.aspect;
+    for (let c = 0; c < nCells; c++) {
+      const b = cellBox[c];
+      v.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2).applyMatrix4(inv);
+      // the cell's sphere grown by the slack, as an instance's is (refill)
+      const r = Math.hypot(CELL / 2, CELL / 2, (b.y1 - b.y0) / 2) + (v.length() + SLACK.move) * SLACK.turn * 1.02 + SLACK.move;
+      const d = -v.z;
+      gathered[c] = d > -r && Math.abs(v.x) <= d * tanH + r * kH && Math.abs(v.y) <= d * tanV + r * kV ? level[c] : UNSEEN;
+    }
+    refill(tanV, tanH, kV, kH, true);
   };
   assign();
   ctx.onFrame(assign);
