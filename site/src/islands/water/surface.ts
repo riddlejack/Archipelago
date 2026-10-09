@@ -114,6 +114,7 @@ import {
   mod,
   modelWorldMatrixInverse,
   normalize,
+  output,
   positionLocal,
   positionWorld,
   pow,
@@ -1170,6 +1171,22 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         return foamColour.mul(arriving).mul(white.x);
       };
       material.setupLightingModel = () => new WaterLight(lit) as unknown as ReturnType<NodeMaterial['setupLightingModel']>;
+      // The air (the scene's fogNode, sky.ts THE AIR) over white water whose colour comes already multiplied by its
+      // coverage. The fog node gives rgb * t + haze, the haze whole whatever the alpha, and this draw lays its
+      // colour over a frame that already holds the water's own haze (rgb + what is there * (1 - alpha)): so on
+      // every triangle the draw kept (all the foam's lattice triangles near any foam at all) it added the
+      // haze a second time, at full strength, where its foam was nothing. From his straight-down view at 420 m
+      // that is about 5% of the dome's colour: pale squares with the lattice's stepped edges round every
+      // pointer's trail and every whitecap (screenshot 01 of his second review; 8 October 2026). The fog is
+      // given the foam's own colour (unmultiplied) and its result multiplied back by the coverage, so the haze
+      // is the foam's share of it and none where there is no foam.
+      material.setupOutput = function (this: NodeMaterial, builder: { fogNode?: TslNode | null }, outputNode: TslNode): TslNode {
+        const fogNode = this.fog === true ? builder.fogNode : null;
+        if (!fogNode) return outputNode;
+        const a: TslNode = outputNode.a;
+        output.assign(vec4(outputNode.rgb.div(max(a, 1e-4)), a));
+        return vec4(vec4(fogNode).rgb.mul(a), a);
+      } as unknown as NodeMaterial['setupOutput'];
       // over what is there: the colour comes already multiplied by the coverage
       material.blending = CustomBlending;
       material.blendEquation = AddEquation;
