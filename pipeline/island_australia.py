@@ -43,13 +43,21 @@ What is done to it, in order:
      ground, so his eye sees over the brink as the photograph does. The rubble of the stack that fell on 3 July 2005
      (rock E) is kept as measured: the sculpt's work is undone
      round it. (It is modelled block by block later; under 6 m it is not a stack to stack_cores.)
+  5b. The beach and the bar of his day (17 March 2026), reconstructed from his cover and Sentinel-2 (SHORE_2026; the
+     note in heights.json says how): below that still line the ground is held under a beach face and a surf zone
+     wherever the 2008-09 survey stands higher (its spit to D and F, its tongues to B's lobe and round E). Nothing is
+     raised; towers, ledges, E and reef are left. `--trace-shore` writes the line again from its two sources.
   6. Below the survey's 2.5 m, small drawn relief on the seabed only (never on the beach, the ledges or the towers):
      wave ripples 2.4 m long and up to 0.12 m high on sand, crests across the swell (from 217 degrees), fading in
      from 0.6 to 2 m of depth; and on rough ground (the reef, and the rock floor round the stacks) gutters up to
      0.25 m deep running with the swell. Named in `stand_ins`.
   7. island_heights.stack_cores (5 m in, 3 m under the top, as today): the stacks surveyed into stacks.json and
      their towers drawn in to cores for stacks.ts's meshes. A stack keeps its key from the GA surveys (the same
-     stack in every cut; stacks.ts's CHARACTER table is keyed by it) when its centre is within 30 m of one.
+     stack in every cut; stacks.ts's CHARACTER table is keyed by it) when its centre is within 30 m of one. Before it
+     (6b) the survey's rock behind C's right foot, where his cover has surf, is taken under the still level.
+  7b. The stacks' builders' fixes, through his solved camera (stacks/photo.json): A to D's cores held inside his traced
+     outline shrunk 0.8 m, A's 3 to 5 m tier taken down, B's core carved under its sea cave, B's lobe and the sliver by
+     A lowered to his heights, and cores under rubble.ts's F, S2, S3 and S5 (its own cast and pieces replayed).
 
 The preview (--preview DIR) is <cut>.png: hillshade over depth bands (0.5, 0, -1, -2, -3, -4, -6, -8 m), the
 skirts in magenta, the towers' feet in red, the survey's gaps hatched.
@@ -92,6 +100,22 @@ KEYS = {
 }
 RUBBLE = (-38.66337, 143.10091)   # E: the stack that fell on 3 July 2005
 VANTAGE = (-38.664013, 143.104053)   # where he stood for the cover (pipeline/australia_vantage/solve.json)
+
+PHOTO_JSON = paths.REPO_ROOT / "site" / "src" / "islands" / "australia" / "stacks" / "photo.json"   # his solved camera, masks, blocks
+COVER = paths.REPO_ROOT / "site" / "public" / "photos" / "australia-20260317-003" / "3200.webp"
+S2_SCENE = paths.PIPELINE_DIR / "terrain_cache" / "source" / "australia" / "s2" / "S2B_54HXC_20260310_0_L2A_visual.tif"
+
+# The still line of his day (17 March 2026, 14:21; the record's tide -0.14 m AHD), GDA94 lat/lon every 5 m of the
+# lookout cut's x from -330 to 270 (step 5b; `--trace-shore` writes it again from the cover and the Sentinel-2 scene).
+LEVEL_2026 = -0.14
+SHORE_2026 = ((-38.660615, 143.096744), (-38.660643, 143.096789), (-38.660667, 143.096838), (-38.660684, 143.096895), (-38.660697, 143.096956), (-38.660707, 143.097020), (-38.660716, 143.097086), (-38.660726, 143.097150), (-38.660741, 143.097209), (-38.660763, 143.097261), (-38.660788, 143.097309), (-38.660811, 143.097359), (-38.660832, 143.097412), (-38.660854, 143.097464), (-38.660878, 143.097513), (-38.660904, 143.097560), (-38.660932, 143.097606), (-38.660956, 143.097655), (-38.660977, 143.097708), (-38.661002, 143.097756), (-38.661046, 143.097784), (-38.661106, 143.097795), (-38.661152, 143.097820), (-38.661182, 143.097863), (-38.661207, 143.097912), (-38.661230, 143.097962), (-38.661254, 143.098012), (-38.661278, 143.098061), (-38.661302, 143.098110), (-38.661328, 143.098158), (-38.661355, 143.098203), (-38.661387, 143.098244), (-38.661425, 143.098279), (-38.661467, 143.098309), (-38.661507, 143.098341), (-38.661541, 143.098380), (-38.661568, 143.098426), (-38.661591, 143.098477), (-38.661611, 143.098530), (-38.661632, 143.098583), (-38.661651, 143.098637), (-38.661669, 143.098693), (-38.661685, 143.098751), (-38.661699, 143.098811), (-38.661713, 143.098872), (-38.661728, 143.098930), (-38.661750, 143.098982), (-38.661775, 143.099030), (-38.661801, 143.099078), (-38.661827, 143.099125), (-38.661854, 143.099171), (-38.661881, 143.099217), (-38.661907, 143.099265), (-38.661930, 143.099315), (-38.661953, 143.099366), (-38.661980, 143.099412), (-38.662011, 143.099454), (-38.662042, 143.099495), (-38.662074, 143.099537), (-38.662105, 143.099578), (-38.662136, 143.099620), (-38.662165, 143.099664), (-38.662192, 143.099711), (-38.662216, 143.099759), (-38.662243, 143.099806), (-38.662271, 143.099850), (-38.662300, 143.099895), (-38.662328, 143.099940), (-38.662356, 143.099985), (-38.662384, 143.100030), (-38.662412, 143.100075), (-38.662442, 143.100118), (-38.662473, 143.100160), (-38.662505, 143.100201), (-38.662536, 143.100243), (-38.662566, 143.100286), (-38.662594, 143.100331), (-38.662618, 143.100380), (-38.662641, 143.100430), (-38.662668, 143.100477), (-38.662698, 143.100519), (-38.662731, 143.100559), (-38.662763, 143.100600), (-38.662795, 143.100641), (-38.662829, 143.100680), (-38.662861, 143.100720), (-38.662893, 143.100762), (-38.662925, 143.100802), (-38.662956, 143.100844), (-38.662986, 143.100888), (-38.663019, 143.100927), (-38.663063, 143.100955), (-38.663120, 143.100968), (-38.663178, 143.100981), (-38.663226, 143.101005), (-38.663260, 143.101044), (-38.663276, 143.101102), (-38.663278, 143.101176), (-38.663279, 143.101249), (-38.663288, 143.101315), (-38.663301, 143.101375), (-38.663317, 143.101434), (-38.663335, 143.101490), (-38.663355, 143.101543), (-38.663377, 143.101595), (-38.663400, 143.101645), (-38.663423, 143.101695), (-38.663448, 143.101743), (-38.663475, 143.101790), (-38.663503, 143.101835), (-38.663532, 143.101879), (-38.663561, 143.101923), (-38.663593, 143.101964), (-38.663626, 143.102004), (-38.663657, 143.102046), (-38.663683, 143.102093), (-38.663708, 143.102142), (-38.663732, 143.102191), (-38.663757, 143.102239), (-38.663783, 143.102286), (-38.663811, 143.102331))
+SHORE_FACE = 0.08             # the beach face above and just below the still line, rising landward (1 in 12.5)
+SHORE_DEAN_A = 0.12           # the surf zone seaward of it: depth A ((s + 1)^(2/3) - 1), s metres from the still line
+SHORE_REACH_M = (170.0, 200.0)  # how far seaward the reshaping reaches (full, then fading out)
+SHORE_KEEP_M = 1.2            # ground deeper than this under the still level is the survey's and stays
+SHORE_UP_M = (20.0, 12.0)     # and how far landward (fading in)
+STACK_FROM_M = 2.0            # stack_cores draws a stack in the sea in from 2 m up
+SIL_SHRINK_M = 0.8            # a core is kept this far inside his outline, through his camera
 
 STACK_TOP_M = 6.0
 STACK_MIN_HEIGHT_M = 8.0
@@ -322,6 +346,278 @@ def drawn_relief(X, Z, h, rough, tower_d, cell):
     return np.clip(rel, -0.3, 0.12), reef
 
 
+def photo_cam(centre, up):
+    """His camera for the cover in a cut's world (stacks/camera.ts, the same numbers through photo.json): project(P)
+    -> u, v (3200 px rendition, his distortion) and depth; ray(u, v) -> unit world rays; eye."""
+    from types import SimpleNamespace
+    c = json.loads(PHOTO_JSON.read_text())["camera"]
+    b = math.radians(up)
+    cb, sb = math.cos(b), math.sin(b)
+    m_lon = 111320.0 * math.cos(math.radians(centre[0]))
+
+    def world(e, n, y=0.0):
+        return np.array([e * cb - n * sb, y, -e * sb - n * cb])
+    eye = world((c["lon94"] - centre[1]) * m_lon, (c["lat94"] - centre[0]) * M_LAT, c["eye_m"])
+    yw, p, r = (math.radians(c[k]) for k in ("yaw", "pitch", "roll"))
+    fwd_e = np.array([math.sin(yw) * math.cos(p), math.cos(yw) * math.cos(p), math.sin(p)])
+    r0 = np.array([math.cos(yw), -math.sin(yw), 0.0])
+    u0 = np.cross(r0, fwd_e)
+    right_e = math.cos(r) * r0 - math.sin(r) * u0
+    up_e = math.sin(r) * r0 + math.cos(r) * u0
+    fwd, right, upv = (world(v[0], v[1], v[2]) for v in (fwd_e, right_e, up_e))
+    f, cx, cy, k1 = c["f"], c["cx"], c["cy"], c["k1"]
+
+    def project(P):
+        d = np.asarray(P, float) - eye
+        X_, Y_, Z_ = d @ right, d @ upv, d @ fwd
+        xn, yn = X_ / Z_, Y_ / Z_
+        k = 1 + k1 * (xn * xn + yn * yn)
+        return cx + f * xn * k, cy - f * yn * k, Z_
+
+    def ray(u, v):
+        xd, yd = (np.asarray(u, float) - cx) / f, -(np.asarray(v, float) - cy) / f
+        xn, yn = xd, yd
+        for _ in range(12):
+            k = 1 + k1 * (xn * xn + yn * yn)
+            xn, yn = xd / k, yd / k
+        d = fwd + xn[..., None] * right + yn[..., None] * upv
+        return d / np.linalg.norm(d, axis=-1, keepdims=True)
+    rh = np.array([right[0], 0.0, right[2]])
+    return SimpleNamespace(eye=eye, fwd=fwd, right=right, right_h=rh / np.linalg.norm(rh), project=project, ray=ray)
+
+
+def _hat(a, x, z, size):
+    """The grid `a` at slab (x, z), bilinear, held at the border (heightfield.ts's heightAt)."""
+    H, W = a.shape
+    return _bilinear(a, (np.asarray(x) / size[0] + 0.5) * (W - 1), (np.asarray(z) / size[1] + 0.5) * (H - 1))
+
+
+def cast_ray(a, size, cam, u, v, level):
+    """rubble.ts's cast: where his ray through photo pixel (u, v) meets the ground or the still level, first, past 60 m."""
+    d = cam.ray(np.array([u]), np.array([v]))[0]
+    t = np.arange(60.0, 1500.0, 0.25)
+    P = cam.eye[None] + d[None] * t[:, None]
+    below = P[:, 1] - np.maximum(_hat(a, P[:, 0], P[:, 2], size), level) <= 0
+    if not below.any():
+        return None
+    k = int(np.argmax(below))
+    lo, hi = t[max(k - 1, 0)], t[k]
+    for _ in range(30):
+        m = (lo + hi) / 2
+        q = cam.eye + d * m
+        if q[1] - max(float(_hat(a, q[0], q[2], size)), level) <= 0:
+            hi = m
+        else:
+            lo = m
+    return cam.eye + d * hi
+
+
+def shore_distance(X, Z, centre, up, cell):
+    """s: metres from the still line of his day (SHORE_2026), positive seaward; and the weight along the shore (the
+    line's own extent, fading out over 25 m past its ends)."""
+    import cv2
+    lat = np.array([p[0] for p in SHORE_2026])
+    lon = np.array([p[1] for p in SHORE_2026])
+    lx, lz = to_slab(lat, lon, centre, up)
+    o = np.argsort(lx)
+    lx, lz = lx[o], lz[o]
+    sea = Z > np.interp(X[0], lx, lz)[None, :]
+    d_sea = cv2.distanceTransform(sea.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * cell
+    d_land = cv2.distanceTransform((~sea).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * cell
+    wx = _smoothstep(lx[0] - 25, lx[0], X) * (1 - _smoothstep(lx[-1], lx[-1] + 25, X))
+    return np.where(sea, d_sea, -d_land), wx
+
+
+def shore_reshape(out, s, wx, protect):
+    """Step 5b: the beach and the bar of his day. Ground over the profile (a beach face rising landward, a surf zone
+    deepening seaward) is brought down to it, but never below SHORE_KEEP_M under the still level: deeper ground is the
+    survey's and stays. Returns (heights, metres taken off)."""
+    prof = np.where(s < 0, LEVEL_2026 - SHORE_FACE * s, LEVEL_2026 - SHORE_DEAN_A * ((np.maximum(s, 0.0) + 1.0) ** (2 / 3) - 1.0))
+    prof = np.maximum(prof, LEVEL_2026 - SHORE_KEEP_M)
+    ws = (1 - _smoothstep(*SHORE_REACH_M, s)) * _smoothstep(-SHORE_UP_M[0], -SHORE_UP_M[1], s)
+    cut = wx * ws * (1 - protect) * np.maximum(0.0, out - prof)
+    return out - cut, cut
+
+
+def trace_shore():
+    """Write SHORE_2026 again (printed): his swash edge traced in the cover and cast through his camera onto the record's
+    level; 10 March 2026's sand edge in Sentinel-2 (the clear scene nearest his day); the still line halfway between
+    them where both are clean, his edge plus the median half-gap where Sentinel-2 is not (x < -100: the drowned bars
+    read as sand from above), Sentinel-2 less the half-gap past his frame's end (x < -229). Lookout frame."""
+    import cv2, rasterio, pyproj
+    from scipy.ndimage import median_filter, gaussian_filter1d
+    cut = CUTS["lookout"]
+    centre, up, size = cut["centre"], cut["up_bearing"], cut["size"]
+    cam = photo_cam(centre, up)
+    im = np.asarray(Image.open(COVER).convert("RGB")).astype(int)
+    warm = ((im[..., 0] - im[..., 2]) > 28) & (im[..., 0] > 140)
+    warm[:880] = False
+    warm[:, 2060:] = False          # the cliff's gold face is warm too
+    warm = cv2.morphologyEx(warm.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    _, lab = cv2.connectedComponents(warm, connectivity=4)
+    beach = cv2.morphologyEx((lab == lab[2100, 900]).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)).astype(bool)
+    px = np.array([(np.nonzero(beach[v])[0][0], v) for v in range(900, im.shape[0]) if beach[v].any()], float)
+    d = cam.ray(px[:, 0], px[:, 1])
+    P = cam.eye[None] + d * ((LEVEL_2026 - cam.eye[1]) / d[:, 1])[:, None]
+    g20 = pyproj.Transformer.from_crs("EPSG:4283", "EPSG:7844", always_xy=True)
+    utm = pyproj.Transformer.from_crs("EPSG:4326", "EPSG:32754", always_xy=True)
+    b = math.radians(up)
+    m_lon = 111320.0 * math.cos(math.radians(centre[0]))
+
+    def ll94(x, z):
+        e, n = x * math.cos(b) - z * math.sin(b), -x * math.sin(b) - z * math.cos(b)
+        return centre[0] + n / M_LAT, centre[1] + e / m_lon
+    with rasterio.open(S2_SCENE) as r:
+        rgb = r.read().astype(float)
+        T = r.transform
+    rb = rgb[0] - rgb[2]
+    xs = np.arange(-330, 273, 5.0)
+    his = np.array([np.median(P[np.abs(P[:, 0] - x) < 3, 2]) if (np.abs(P[:, 0] - x) < 3).any() else np.nan for x in xs])
+    s2 = np.full(xs.size, np.nan)
+    for i, x in enumerate(xs):
+        zs = np.arange(-150, 60, 0.5)
+        la, lo = ll94(np.full_like(zs, x), zs)
+        lo20, la20 = g20.transform(lo, la)
+        ux, uy = utm.transform(lo20, la20)
+        v = _bilinear(rb, (np.array(ux) - T.c) / T.a - 0.5, (np.array(uy) - T.f) / T.e - 0.5)
+        on = np.nonzero(v > 80)[0]
+        if on.size:
+            k = np.nonzero((v < 60) & (np.arange(zs.size) > on[0]))[0]
+            s2[i] = zs[k[0]] if k.size else np.nan
+    ok = np.isfinite(his)
+    inside = ~ok & (xs > -229)
+    his[inside] = np.interp(xs[inside], xs[ok], his[ok])
+    m = np.isfinite(his)
+    his[m] = median_filter(his[m], 5, mode="nearest")
+    gap = s2 - his
+    valid = np.isfinite(gap) & (gap > 0) & (gap < 35)
+    half = float(np.median(gap[valid])) / 2
+    off = np.interp(xs, xs[valid], gap[valid] / 2)
+    off = np.where(xs < -100, half, np.clip(median_filter(off, 9, mode="nearest"), 3, 13))
+    z = np.where(np.isfinite(his), his + off, np.nan)
+    far = (xs < -229) & np.isfinite(s2) & (s2 > -70) & (s2 < -20)
+    z = np.where(xs < -229, np.where(far, s2 - half, np.nan), z)
+    k = np.isfinite(z)
+    z = gaussian_filter1d(median_filter(np.interp(xs, xs[k], z[k]), 3, mode="nearest"), 1.0, mode="nearest")
+    la, lo = ll94(xs, z)
+    print(f"his edge traced on {len(px)} rows; Sentinel-2 clean at {int(valid.sum())} of {int(m.sum())} stations; median half-gap {half:.1f} m")
+    print("SHORE_2026 = (" + ", ".join(f"({a:.6f}, {o:.6f})" for a, o in zip(la, lo)) + ")")
+
+
+def _owner_cells(out, towers, owner, lab, ids, X, Z, sx, sz):
+    """The tower cells (above 0.5 m) of the stack whose 6 m component is nearest slab (sx, sz)."""
+    best, bd = None, 1e9
+    for k in ids:
+        m = lab == k
+        dd = float(np.min(np.hypot(X[m] - sx, Z[m] - sz)))
+        if dd < bd:
+            best, bd = k, dd
+    return towers & (owner == best) & (out > 0.5), best
+
+
+def silhouette_clip(out, cells, X, Z, cam, ph, floor=STACK_FROM_M, step=0.25):
+    """Each column of `cells` lowered to just under the first height (from `floor` up) at which, through his camera,
+    it stands outside his traced outline `ph` shrunk by SIL_SHRINK_M. Rows his outline does not have (under his
+    foot, in the surf) do not constrain. Returns (heights, metres taken off)."""
+    jj, ii = np.nonzero(cells & (out > floor))
+    if jj.size == 0:
+        return out, np.zeros_like(out)
+    x, z, h = X[jj, ii], Z[jj, ii], out[jj, ii]
+    ys = np.arange(floor, float(h.max()) + step, step)
+    P = np.stack(np.broadcast_arrays(x[:, None], ys[None, :], z[:, None]), -1)
+    u, v, _ = cam.project(P)
+    u2, _, _ = cam.project(P + SIL_SHRINK_M * cam.right_h)
+    mpx = np.abs(u2 - u)
+    L = np.array([np.nan if a is None else a for a in ph["left"]])
+    R = np.array([np.nan if a is None else a for a in ph["right"]])
+    row = np.round(v).astype(int) - ph["v0"]
+    rc = np.clip(row, 0, len(L) - 1)
+    known = (row >= 0) & (row < len(L)) & np.isfinite(L[rc]) & np.isfinite(R[rc])
+    above = row < 0
+    outside = (above | (known & ((u < L[rc] + mpx) | (u > R[rc] - mpx)))) & (ys[None, :] <= h[:, None])
+    first = np.where(outside.any(1), np.argmax(outside, 1), -1)
+    newh = np.where(first >= 0, np.maximum(floor, ys[np.maximum(first, 0)] - step), h)
+    res = out.copy()
+    res[jj, ii] = np.minimum(h, newh)
+    return res, out - res
+
+
+def _seed_of(key):
+    s = 101
+    for ch in key:
+        s = (s * 31 + ord(ch)) & 0xFFFF
+    return s
+
+
+def rubble_cores(out, X, Z, size, cam, blocks, level, cell, log=print):
+    """Cores for rubble.ts's F, S2, S3 and S5: its cast and its pieces (centre, half-sizes, turn) replayed, and under each
+    piece a core in the ellipse of 0.6 of its half-sizes (whichever way it is turned; inside every corner cut rubble.ts makes) up to half its height, only where it stands at
+    least 0.6 m behind the point his ray meets (so the cast that places the block does not move)."""
+    res = out.copy()
+    notes = {}
+    for bid in ("F", "S2", "S3", "S5"):
+        b = blocks.get(bid)
+        if b is None:
+            continue
+        u0, v0, u1, v1 = b["box"]
+        hit = cast_ray(out, size, cam, (u0 + u1) / 2, v1, level)
+        if hit is None or abs(hit[0]) > size[0] / 2 - 1 or abs(hit[2]) > size[1] / 2 - 1:
+            continue
+        dx_, dz_ = hit[0] - cam.eye[0], hit[2] - cam.eye[2]
+        ln = math.hypot(dx_, dz_)
+        ax = np.array([-dz_ / ln, dx_ / ln])
+        if ax[0] * cam.right[0] + ax[1] * cam.right[2] < 0:
+            ax = -ax
+        az = np.array([ax[1], -ax[0]])
+        if dx_ * az[0] + dz_ * az[1] < 0:
+            az = -az
+        seed = _seed_of(bid) * 7 + 3
+
+        def r(k):
+            return math.fmod(math.fmod(math.sin(seed * 12.9898 + k * 78.233) * 43758.5453, 1.0) + 1.0, 1.0)
+        ground = min(hit[1], level) - 0.6
+        hw = b["w"] / 2
+
+        def height(t):
+            return max(0.4, (t - ground) / 2)
+        yaw0 = (r(1) - 0.5) * 0.5
+        pieces = []                     # (dx, dz, hw, hh, hd, yaw), as rubble.ts's mk(): centre back by hd + dz
+        if b["shape"] == "long low reef with a knob":
+            for k in range(7):
+                f = (k + 0.5) / 7
+                pieces.append((-hw + 2 * hw * f - 1.2, (r(70 + k) - 0.5) * 2.4, hw / 3.6 + 0.5 * r(50 + k), height(0.7 + 0.8 * r(55 + k)), 1.3 + 1.4 * r(60 + k), (r(75 + k) - 0.5) * 0.9))
+            pieces.append((hw - 2.6, 0.3, 2.1, height(b["h"]), 1.9, yaw0))
+        elif b["shape"] == "low reef":
+            pieces.append((0.0, 0.0, hw, height(b["h"]), 1.5, yaw0))
+        elif b["shape"] == "boulders":
+            pieces.append((-hw * 0.45, 0.0, hw * 0.45, height(b["h"]), hw * 0.45, yaw0))
+            pieces.append((hw * 0.5, 0.4, hw * 0.35, height(b["h"]) * 0.75, hw * 0.4, yaw0))
+        else:
+            pieces.append((0.0, 0.0, hw, height(b["h"]), hw * (0.6 if "slab" in b["shape"] else 0.75), yaw0))
+        win = (np.abs(X - hit[0]) < hw + 8) & (np.abs(Z - hit[2]) < hw + 8)
+        jj, ii = np.nonzero(win)
+        px, pz = X[jj, ii], Z[jj, ii]
+        behind = (px - hit[0]) * az[0] + (pz - hit[2]) * az[1]
+        core_h = np.full(jj.size, -np.inf)
+        for (dx, dz, phw, phh, phd, yaw) in pieces:
+            c = np.array([hit[0], hit[2]]) + ax * dx + az * (phd + dz)
+            inside = np.ones(jj.size, bool)
+            for sgn in (1, -1):
+                ca, sa = math.cos(sgn * yaw), math.sin(sgn * yaw)
+                a1 = ax * ca + az * sa
+                a2 = -ax * sa + az * ca
+                la = (px - c[0]) * a1[0] + (pz - c[1]) * a1[1]
+                lb = (px - c[0]) * a2[0] + (pz - c[1]) * a2[1]
+                inside &= (la / (0.6 * phw)) ** 2 + (lb / (0.6 * phd)) ** 2 <= 1.0
+            core_h = np.where(inside & (behind >= 0.6), np.maximum(core_h, ground + phh), core_h)
+        on = np.isfinite(core_h)
+        res[jj[on], ii[on]] = np.maximum(res[jj[on], ii[on]], core_h[on])
+        notes[bid] = {"hit": [round(float(v), 2) for v in hit], "m2": round(float(on.sum()) * cell * cell),
+                      "top_m": round(float(core_h[on].max()), 2) if on.any() else None, "pieces": len(pieces)}
+        log(f"  {bid} into the heightfield: {notes[bid]}")
+    return res, notes
+
+
 def bake_cut(name, out_dir=None, preview_dir=None, log=print):
     import cv2
     import pyproj
@@ -455,6 +751,30 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
             log(f"  the 2005 rubble at x {ex:.0f}, z {ez:.0f}: top {ms[rubble].max():.1f} m, {rubble.sum() * cell * cell:.0f} m2 "
                 f"above 0.3 m; the sculpt had moved it by up to {moved:.2f} m, put back")
 
+    # 5b. the beach and the bar of his day (17 March 2026), not the 2008-09 survey's: below the still line traced from
+    # his cover and Sentinel-2 the ground is held under a beach face and a surf zone; nothing is raised. The towers,
+    # their ledges, the 2005 rubble and rough ground (reef: the inpainted bed's roughness) are left as they are.
+    protect = cv2.dilate(towers.astype(np.uint8), _disc(1.0 / cell)).astype(np.float64)
+    protect = np.maximum(protect, (near_foot & (d_out <= ledge_w + 0.5)).astype(np.float64))
+    if rubble is not None:
+        protect = np.maximum(protect, keep)
+    # (rough ground the survey had under water is reef and stays; what it had standing above the level out there is the
+    # 2008-09 bars' sand, which his day does not have, and goes; his rocks there come back as cores in 7b)
+    # the survey's bars (dry ground seaward of his still line) and their flanks within 8 m are not reef, whatever their roughness
+    shore_s, shore_wx = shore_distance(X, Z, centre, up, cell)
+    bars = cv2.dilate(((out > LEVEL_2026) & (shore_s > 2)).astype(np.uint8), _disc(8.0 / cell)).astype(bool)
+    rough_bed = _gauss(np.abs(bed - _gauss(bed, 4 / cell)), 4 / cell)
+    protect = np.maximum(protect, _smoothstep(0.06, 0.16, rough_bed) * ~bars)
+    pre_shore = out.copy()
+    out, shore_cut = shore_reshape(out, shore_s, shore_wx, protect)
+    out = np.where(near_foot, np.maximum(out, ledge), out)      # the ledges' outer edges fall to the new bed
+    shore_cut = pre_shore - out
+    moved = shore_cut > 0.05
+    shore_stats = {"lowered_m2": round(float(moved.sum()) * cell * cell), "max_lowered_m": round(float(shore_cut.max()), 2),
+                   "was_dry_now_wet_m2": round(float(((pre_shore > LEVEL_2026) & (out <= LEVEL_2026)).sum()) * cell * cell)}
+    log(f"  the shore of 17 March 2026: {shore_stats['lowered_m2']} m2 lowered (up to {shore_stats['max_lowered_m']} m); "
+        f"{shore_stats['was_dry_now_wet_m2']} m2 of the survey's dry sand now under the still level")
+
     # 6. drawn relief below the survey's grain
     base = out.copy()
     rough = _gauss(np.abs(ms - _gauss(ms, 4 / cell)), 4 / cell)
@@ -466,6 +786,18 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
     out = out + rel
     log(f"  drawn relief: {100 * (np.abs(rel) > 0.01).mean():.1f}% of the slab, {rel.min():.2f} to {rel.max():.2f} m; reef share of the sea "
         f"{100 * reef[base < -0.6].mean():.0f}%")
+
+    # 6b. the rock behind C's right foot (the survey's annex, 15.7 m in 2008-09): his cover has surf there, in front of
+    # C's lower right, so it is taken under the still level (a shoal the surf breaks over) before the stacks are surveyed
+    cam = photo_cam(centre, up)
+    photo = json.loads(PHOTO_JSON.read_text())
+    fix = {}
+    ax_, az_ = to_slab(-38.66076, 143.09590, centre, up)
+    if abs(ax_) < W_m / 2 and abs(az_) < D_m / 2:
+        annex, k_annex = _owner_cells(out, towers, owner, lab, ids, X, Z, ax_, az_)
+        fix["annex_behind_C"] = {"was_top_m": round(float(out[annex].max()), 2), "m2": round(float(annex.sum()) * cell * cell), "now_m": -0.3}
+        out = np.where(annex, np.minimum(out, -0.3), out)
+        log(f"  the annex behind C: {fix['annex_behind_C']['m2']} m2, top {fix['annex_behind_C']['was_top_m']} m, taken under to -0.3 m")
 
     # 7. the stack cores (stacks.ts's meshes stand round them)
     b = math.radians(up)
@@ -498,6 +830,80 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
             taken_s.add(i)
     survey["$comment"] = "Written by pipeline/island_australia.py (island_heights.stack_cores); do not edit by hand."
 
+    # 7b. the stacks' builders' fixes (stacks.ts fits each mesh to his outline and keeps 0.5 m outside the core, so a
+    # core outside his outline pushes the mesh off it)
+    by_key = {st["key"]: st for st in survey["stacks"]}
+    letters = {p["key"]: (letter, p) for letter, p in photo["stacks"].items()}
+    # the sliver by A (8.9 m in the survey, his 1.9 m; stacks.ts hugs it as a loose rock 0.35 m outside): ground over
+    # 3 m within 45 m of A standing apart from A's own body
+    a_key = next((k for k, (l, _) in letters.items() if l == "A"), None)
+    if a_key in by_key:
+        sa = by_key[a_key]
+        n_s, lab_s = cv2.connectedComponents(((out > 3.0) & (np.hypot(X - sa["x"], Z - sa["z"]) < 45)).astype(np.uint8), connectivity=4)
+        ja, ia = int(round((sa["z"] / D_m + 0.5) * (out.shape[0] - 1))), int(round((sa["x"] / W_m + 0.5) * (out.shape[1] - 1)))
+        for k in range(1, n_s):
+            sl = lab_s == k
+            if lab_s[ja, ia] == k or sl.sum() * cell * cell > 250:
+                continue
+            sl = cv2.dilate(sl.astype(np.uint8), _disc(1.5 / cell)).astype(bool) & (out > 1.0) & (np.hypot(X - sa["x"], Z - sa["z"]) > 8)
+            cap = 1.9 + LEVEL_2026 - 0.35
+            fix["sliver_by_A"] = {"x": round(float(X[sl].mean()), 1), "z": round(float(Z[sl].mean()), 1), "was_m": round(float(out[sl].max()), 2),
+                                  "m2": round(float(sl.sum()) * cell * cell), "core_m": round(cap, 2)}
+            out = np.where(sl, np.minimum(out, cap), out)
+            log(f"  the sliver by A: {fix['sliver_by_A']}")
+    for key, (letter, ph) in letters.items():
+        st = by_key.get(key)
+        if st is None:
+            continue
+        cells, k = _owner_cells(out, towers, owner, lab, ids, X, Z, st["x"], st["z"])
+        cells &= out > STACK_FROM_M
+        before = out.copy()
+        if letter == "A":
+            # A's sculpted tier at 3 to 5 m reaching 10 m out (a plinth): nothing over 2 m farther than 3 m from its plan at 8 m
+            plan8 = cells & (out >= 8.0)
+            near8 = cv2.dilate(plan8.astype(np.uint8), _disc(3.0 / cell)).astype(bool)
+            out = np.where(cells & ~near8, np.minimum(out, STACK_FROM_M), out)
+        out, _ = silhouette_clip(out, cells, X, Z, cam, ph)
+        taken = before - out
+        hit = taken > 0.05
+        if letter == "B":
+            # B's sea cave at its right foot (stacks.ts: photo u 1295, 5.5 m either side, 6.2 m high, up to 6 m in): the core
+            # carved out under it, so the mesh's cave can go its full depth and the water runs in
+            jj, ii = np.nonzero(cells & (out > 1.0))
+            P = np.stack([X[jj, ii], np.full(jj.size, 3.0), Z[jj, ii]], -1)
+            u, _, dep = cam.project(P)
+            u2, _, _ = cam.project(P + cam.right_h)
+            lat_m = (u - 1295.0) / np.abs(u2 - u)
+            band = np.abs(lat_m) < 5.5
+            cave = np.zeros(out.shape, bool)
+            if band.any():
+                bins = np.round(lat_m / 0.5).astype(int)
+                face = {bb: dep[band & (bins == bb)].min() for bb in np.unique(bins[band])}
+                into = np.array([dep[q] - face[bins[q]] if band[q] else 1e9 for q in range(jj.size)])
+                allow = 6.0 * np.clip(1 - (lat_m / 5.5) ** 2, 0, 1) ** 0.6 - 0.5
+                sel = band & (into < allow)
+                cave[jj[sel], ii[sel]] = True
+            fix["B_cave"] = {"m2": round(float(cave.sum()) * cell * cell), "core_was_up_to_m": round(float(out[cave].max()), 1) if cave.any() else None}
+            out = np.where(cave, np.minimum(out, -0.3), out)
+            log(f"  B's cave: the core carved under it, {fix['B_cave']['m2']} m2 (the core stood up to {fix['B_cave']['core_was_up_to_m']} m there)")
+        fix[f"{letter}_core"] = {"m2_drawn_in": round(float(hit.sum()) * cell * cell), "max_lowered_m": round(float(taken.max()), 2),
+                                 "heights_m": [round(float(out[hit].min()), 1), round(float(before[hit].max()), 1)] if hit.any() else None}
+        log(f"  {letter}'s core inside his outline (shrunk {SIL_SHRINK_M} m): {fix[f'{letter}_core']}")
+    # three rocks lowered to his heights (stacks.ts hugs a low rock 0.35 to 0.45 m outside the core): the lobe at B's
+    # foot (his S4 ledge, 2.9 m over the water), kept as B's annex; the sliver by A (his 1.9 m)
+    lk = "-38.66220,143.09735"
+    if lk in by_key:
+        lobe, _ = _owner_cells(out, towers, owner, lab, ids, X, Z, by_key[lk]["x"], by_key[lk]["z"])
+        cap = 2.9 + LEVEL_2026 - 0.45
+        fix["B_lobe"] = {"was_m": round(float(out[lobe].max()), 2), "core_m": round(cap, 2), "mesh_top_m": 2.9 + LEVEL_2026}
+        out = np.where(lobe, np.minimum(out, cap), out)
+        by_key[lk]["core_top_m"] = round(cap, 2)
+        log(f"  B's lobe: {fix['B_lobe']}")
+    # F (the flat reef), S2, S3 (by D) and S5 (between A and B) into the heightfield, so the water sees them: under each
+    # block that rubble.ts builds (the same cast from his pixel, the same pieces), a core inside it, standing back from
+    # where his ray meets the water so the cast is unchanged
+    out, fix["rubble_cores"] = rubble_cores(out, X, Z, (W_m, D_m), cam, photo["blocks"], LEVEL_2026, cell, log)
+
     # write the engine's two files and the survey
     lo, hi = float(out.min()), float(out.max())
     q = np.round((out - lo) / (hi - lo) * 65535).astype("<u2")
@@ -514,6 +920,8 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
         "skirts_m2": round(float(zone.sum()) * cell * cell),
         "ledge_m2": round(float(ledge_cells.sum()) * cell * cell),
         "datum_shift_m": {"north": round(shift_n, 2), "east": round(shift_e, 2)},
+        "shore_2026": shore_stats,
+        "stack_fixes": fix,
     }
     cross = ga_cross_check(ms, lat94, lon94, cell)
     if cross:
@@ -549,6 +957,28 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
         f"rough, and the rock floor within about 20 m of a stack) gutters up to {GUTTER_M} m deep running with the swell. "
         "Which ground is sand and which is reef is inferred from the survey's roughness, not mapped.",
         *core_notes,
+        "The beach and the bar are his day's (17 March 2026), not the 2008-09 survey's: sand moves. The still line at the "
+        f"record's tide ({LEVEL_2026} m) is reconstructed from his photograph and Sentinel-2: the edge of his swash (wet sand "
+        "against the white wash) traced in the cover and cast through his solved camera onto the level, and the sand's edge "
+        "in the clear Sentinel-2 L2A scene nearest his day (10 March 2026, 10 m; a lower tide, -0.32 m, and smaller waves); "
+        "the still line lies halfway between the two where both are clean (11 m seaward of his edge, the median), his edge "
+        "plus that where Sentinel-2 is not, Sentinel-2 less it past his frame's end. Seaward of it the ground is held under a "
+        f"beach face of 1 in {1 / SHORE_FACE:.1f} and a surf zone A ((s + 1)^(2/3) - 1) deep (A {SHORE_DEAN_A}, s metres out; "
+        f"0.9 m at 25 m), never deeper than {SHORE_KEEP_M} m (deeper ground is the survey's), out to {SHORE_REACH_M[0]:.0f} m, wherever the survey stands higher: the survey's sand "
+        "spit to the near rock D and on to the flat reef F, its tongues toward B's lobe and round E, and its wider beach go "
+        f"under the surf (D stands in about 1 m of white water). Within {SHORE_UP_M[1]:.0f} to {SHORE_UP_M[0]:.0f} m landward "
+        "the beach face is held under the same slope. Nothing is raised; the towers, their ledges, E and rough ground (reef) "
+        f"(except the bars' own flanks) are left as they were. {shore_stats['lowered_m2']} m2 lowered, up to {shore_stats['max_lowered_m']} m. Reconstructed, "
+        "not measured.",
+        "The bake's cores are held inside his outline (stacks.ts fits each mesh to it and keeps outside the core): every "
+        f"column of A to D above {STACK_FROM_M:.0f} m is lowered to just under the height at which, through his solved camera "
+        f"with his distortion, it would stand outside his traced outline shrunk {SIL_SHRINK_M} m; A's sculpted tier (3 to 5 m, "
+        "10 m out: a plinth) is taken down to 2 m beyond 3 m from A's plan at 8 m; B's core is carved out under its sea "
+        "cave (photo u 1295, 11 m wide, up to 5.5 m in). The survey's rock behind C's right foot (15.7 m in 2008-09) is "
+        "taken under the still level (his cover has surf there); B's seaward lobe is lowered to his ledge (2.9 m over the "
+        "water with the mesh's skin) and the sliver by A to his 1.9 m. The flat reef F and the small rocks S2, S3 (by D) and "
+        "S5 (between A and B), under 1 m in the survey, stand in the heightfield as cores under rubble.ts's blocks (placed "
+        "by its cast from his pixels) so the water breaks on them. Modelled.",
     ]
     at = notes.index(next(n for n in notes if n.startswith("Drawn relief")))
     if abs(vx) < W_m / 2 and abs(vz) < D_m / 2:
@@ -587,6 +1017,7 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
         np.save(Path(preview_dir) / f"{name}-raw.npy", m.astype(np.float32))
         np.save(Path(preview_dir) / f"{name}-bed.npy", bed.astype(np.float32))
         np.save(Path(preview_dir) / f"{name}-towers.npy", towers)
+        np.save(Path(preview_dir) / f"{name}-shore-cut.npy", shore_cut.astype(np.float32))
     return meta
 
 
@@ -633,7 +1064,11 @@ def main(argv=None):
     p.add_argument("--cut", choices=(*CUTS, "all"), default="all")
     p.add_argument("--out", help="write into this folder instead of site/src/islands/australia/<cut>/ (one cut only)")
     p.add_argument("--preview", help="a folder for <cut>.png and the intermediate rasters")
+    p.add_argument("--trace-shore", action="store_true", help="print SHORE_2026 again from the cover and the Sentinel-2 scene")
     args = p.parse_args(argv)
+    if args.trace_shore:
+        trace_shore()
+        return 0
     names = list(CUTS) if args.cut == "all" else [args.cut]
     if args.out and len(names) > 1:
         print("island_australia: --out takes one --cut", file=sys.stderr)

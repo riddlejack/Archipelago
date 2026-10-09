@@ -22,7 +22,7 @@
   },
   "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
   "frame": "GDA94 lat/lon about the centre, metres by m_lat 110950 and m_lon 111320 cos(lat) (island_heights.bake); heights in metres AHD",
-  "bin_sha256": "40c896df339da19f1c1cf5fa5650524564e1daba7421ad9c96a8dc67519ad214",
+  "bin_sha256": "057f235c8edd24a7eb736d629a2cb99c90816f83eeb2bf01d4000bd0eabaf114",
   "sources": [
     {
       "file": "pipeline/terrain_cache/source/australia/vcdem2021/vcdem2021_filled_aoi_gda2020.tif",
@@ -81,7 +81,9 @@
     "Within 35 m of where he stood for the cover (fading out by 60 m) the clifftop is the survey's: the lower of the sculpted and the measured ground, so the ground in front of his eye falls to the brink as measured (the sculpt carried it flat to the edge, up to 3.4 m higher) and the cliff under the lookout is half sculpted wall, half the survey's slumped bank.",
     "The rubble of the stack that fell on 3 July 2005 (rock E) is kept as the survey has it (the sculpt's work undone round it); it is to be modelled block by block.",
     "Drawn relief below the survey's grain, on the seabed only (never the beach, the ledges or the towers), faded in from 0.6 to 2 m of depth: wave ripples 2.4 m long and up to 0.12 m high on sand, crests across the swell from 217 degrees, sinuous and in patches; on rough ground (the reef where the survey is rough, and the rock floor within about 20 m of a stack) gutters up to 0.25 m deep running with the swell. Which ground is sand and which is reef is inferred from the survey's roughness, not mapped.",
-    "Each stack's tower in this file is a core, not the stack: above 2 m (above 6 m where a stack stands on the mainland's ground and not in the sea) it is drawn in from the sculpted stack's outline (5.0 m by 7 m up, half as much again by its top) and stops 3.0 m under the stack's top, so that the island's modelled stacks, which stand round the cores, have room to taper and lean. The stacks as sculpted (centre, top height, outline at a few heights) are in stacks.json beside this file. Below that, and everywhere off the stacks, the ground is the same as without the draw-in."
+    "Each stack's tower in this file is a core, not the stack: above 2 m (above 6 m where a stack stands on the mainland's ground and not in the sea) it is drawn in from the sculpted stack's outline (5.0 m by 7 m up, half as much again by its top) and stops 3.0 m under the stack's top, so that the island's modelled stacks, which stand round the cores, have room to taper and lean. The stacks as sculpted (centre, top height, outline at a few heights) are in stacks.json beside this file. Below that, and everywhere off the stacks, the ground is the same as without the draw-in.",
+    "The beach and the bar are his day's (17 March 2026), not the 2008-09 survey's: sand moves. The still line at the record's tide (-0.14 m) is reconstructed from his photograph and Sentinel-2: the edge of his swash (wet sand against the white wash) traced in the cover and cast through his solved camera onto the level, and the sand's edge in the clear Sentinel-2 L2A scene nearest his day (10 March 2026, 10 m; a lower tide, -0.32 m, and smaller waves); the still line lies halfway between the two where both are clean (11 m seaward of his edge, the median), his edge plus that where Sentinel-2 is not, Sentinel-2 less it past his frame's end. Seaward of it the ground is held under a beach face of 1 in 12.5 and a surf zone A ((s + 1)^(2/3) - 1) deep (A 0.12, s metres out; 0.9 m at 25 m), never deeper than 1.2 m (deeper ground is the survey's), out to 170 m, wherever the survey stands higher: the survey's sand spit to the near rock D and on to the flat reef F, its tongues toward B's lobe and round E, and its wider beach go under the surf (D stands in about 1 m of white water). Within 12 to 20 m landward the beach face is held under the same slope. Nothing is raised; the towers, their ledges, E and rough ground (reef) (except the bars' own flanks) are left as they were. 26010 m2 lowered, up to 4.03 m. Reconstructed, not measured.",
+    "The bake's cores are held inside his outline (stacks.ts fits each mesh to it and keeps outside the core): every column of A to D above 2 m is lowered to just under the height at which, through his solved camera with his distortion, it would stand outside his traced outline shrunk 0.8 m; A's sculpted tier (3 to 5 m, 10 m out: a plinth) is taken down to 2 m beyond 3 m from A's plan at 8 m; B's core is carved out under its sea cave (photo u 1295, 11 m wide, up to 5.5 m in). The survey's rock behind C's right foot (15.7 m in 2008-09) is taken under the still level (his cover has surf there); B's seaward lobe is lowered to his ledge (2.9 m over the water with the mesh's skin) and the sliver by A to his 1.9 m. The flat reef F and the small rocks S2, S3 (by D) and S5 (between A and B), under 1 m in the survey, stand in the heightfield as cores under rubble.ts's blocks (placed by its cast from his pixels) so the water breaks on them. Modelled."
   ],
   "numbers": {
     "sea_edge_m": [
@@ -96,6 +98,105 @@
     "datum_shift_m": {
       "north": 1.47,
       "east": 0.54
+    },
+    "shore_2026": {
+      "lowered_m2": 26010,
+      "max_lowered_m": 4.03,
+      "was_dry_now_wet_m2": 12762
+    },
+    "stack_fixes": {
+      "annex_behind_C": {
+        "was_top_m": 15.74,
+        "m2": 359,
+        "now_m": -0.3
+      },
+      "sliver_by_A": {
+        "x": -353.0,
+        "z": 126.9,
+        "was_m": 8.87,
+        "m2": 91,
+        "core_m": 1.41
+      },
+      "A_core": {
+        "m2_drawn_in": 235,
+        "max_lowered_m": 13.75,
+        "heights_m": [
+          2.0,
+          17.0
+        ]
+      },
+      "B_cave": {
+        "m2": 33,
+        "core_was_up_to_m": 5.0
+      },
+      "B_core": {
+        "m2_drawn_in": 0,
+        "max_lowered_m": 0.0,
+        "heights_m": null
+      },
+      "C_core": {
+        "m2_drawn_in": 48,
+        "max_lowered_m": 3.0,
+        "heights_m": [
+          2.0,
+          51.5
+        ]
+      },
+      "D_core": {
+        "m2_drawn_in": 37,
+        "max_lowered_m": 7.46,
+        "heights_m": [
+          2.0,
+          9.5
+        ]
+      },
+      "B_lobe": {
+        "was_m": 6.5,
+        "core_m": 2.31,
+        "mesh_top_m": 2.76
+      },
+      "rubble_cores": {
+        "F": {
+          "hit": [
+            64.8,
+            -0.14,
+            -7.69
+          ],
+          "m2": 36,
+          "top_m": 1.88,
+          "pieces": 8
+        },
+        "S2": {
+          "hit": [
+            17.08,
+            -0.14,
+            -59.37
+          ],
+          "m2": 4,
+          "top_m": 0.08,
+          "pieces": 1
+        },
+        "S3": {
+          "hit": [
+            8.73,
+            -0.14,
+            -62.66
+          ],
+          "m2": 0,
+          "top_m": 0.33,
+          "pieces": 2
+        },
+        "S5": {
+          "hit": [
+            -336.0,
+            -0.14,
+            124.55
+          ],
+          "m2": 13,
+          "top_m": 0.58,
+          "pieces": 1
+        }
+      }
     },
     "ga_5m_cross_check": {
       "median_m": -0.14,
@@ -117,7 +218,7 @@
   "stack_cores": {
     "draw_in_m": 5.0,
     "drop_m": 3.0,
-    "stacks": 7,
+    "stacks": 6,
     "survey": "stacks.json"
   }
 }
