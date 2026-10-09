@@ -4,7 +4,7 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, type Cut, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
@@ -227,6 +227,9 @@ function fieldTile() {
 
 /** `?probe=meadow`: the ground drawn as a mask for measuring the meadows (R grass, G 0.5 in full sun, B 1). */
 const PROBE = typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('probe') ?? '';
+/** `?gate=0`: the ground's kinds (rock, meadow, yard, snow, the light's two rules, the floor's shade) made everywhere, not
+ *  only where they count (hp4-P), for comparing. */
+const GATE = typeof location === 'undefined' ? true : new URLSearchParams(location.search).get('gate') !== '0';
 
 /** Where a cap planed the ground off: the surface as the survey had it, in metres above the cap (negative below
  *  it), on the height grid; null without a cap. `capped` bakes its cap into its own heights, so its unplaned
@@ -465,78 +468,106 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   }
   const mat = new THREE.MeshBasicNodeMaterial();
   const body = (): any => {
-  const rock = cov.r, paved = cov.b, wet = cov.a;
-  const away = cameraPosition.sub(p).length();
-  const close = float(1).sub(smoothstep(140.0, 520.0, away));
-  const mid = float(1).sub(smoothstep(700.0, 2200.0, away));
-  // Dachstein limestone: pale, in thick beds that lie nearly level, cut by joints, streaked dark where water
-  // runs down it and stained warm on the faces that weather. Its detail goes down to a hand's width.
-  let across: any = p.x.add(p.z.mul(0.62));
-  const wide = env.n(p.xz.mul(0.011));
-  let bedY: any = p.y.add(wide.r.mul(18.0).sub(9.0)).add(p.x.mul(0.06));
-  const beds = env.n(vec2(across.mul(0.006), bedY.mul(0.16))).g;
-  // (the reads that count only at middle distance (`mid`) or near (`close`), and the detail sets that count only on
-  // their own kind of ground, are read only where their weight is not 0; the values are the same: hp3-A3)
-  const gated = (w: any, read: () => any, neutral: number) => {
+  // (lean: a read or a layer is made only where its weight in the colour is not 0: the reads that count only at
+  // middle distance (`mid`) or near (`close`), the detail sets on their own kind of ground (hp3-A3), and the rock's
+  // skin, the meadow, the yard, the old snow, the light's two rules and the floor's shade on theirs (hp4-P). Where a
+  // layer is skipped its weight is exactly 0, and the gate's edge lies where the weight already is, so the values are
+  // the same. Every value a gate shares with the rest is pinned (`pin`) before the first gate reads it, so it is made
+  // outside every branch.)
+  const pin = (n: any) => (lean ? n.toVar() : n);
+  const gated = (w: any, read: () => any, neutral: any) => {
     if (!lean) return read();
-    const v = float(neutral).toVar();
+    const v = (typeof neutral === 'number' ? float(neutral) : neutral).toVar();
     If(w, () => { v.assign(read()); });
     return v;
   };
-  const blotch = env.n(p.xz.mul(0.007).add(11.3)).g;
-  const run = smoothstep(0.52, 0.8, env.n(vec2(across.mul(0.07), p.y.mul(0.008))).b);
-  const pin = (n: any) => (lean ? n.toVar() : n);
-  across = pin(across);
-  bedY = pin(bedY);
-  const closeV = pin(close), midV = pin(mid);
-  const thin = gated(midV.greaterThan(0), () => env.n(vec2(across.mul(0.03), bedY.mul(1.1))).b, 0);
-  const joints = gated(midV.greaterThan(0), () => env.n(vec2(across.mul(0.22), p.y.mul(0.035))).a, 0);
-  const fine = gated(closeV.greaterThan(0), () => env.n(vec2(across.mul(1.6), p.y.mul(1.6).add(p.z))).r, 0);
-  const stone = mix(srgb(0x858d89), srgb(0xbfb8aa), smoothstep(0.25, 0.8, blotch))
-    .mul(mix(0.8, 1.04, smoothstep(0.25, 0.7, beds)))
-    .mul(mix(float(1), mix(0.86, 1.04, thin), mid))
-    .mul(mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), mid))
-    .mul(mix(float(1), mix(0.9, 1.06, fine), close))
-    .mul(mix(float(1), float(0.6), run.mul(0.7)))
-    .mul(vec3(...ROCK.albedo));
+  // (the kinds' gates, hp4-P; ?gate=0 makes them everywhere, for comparing)
+  const layer = (w: any, read: () => any, neutral: any) => (GATE ? gated(w, read, neutral) : read());
+  const none = vec3(0, 0, 0);
+  normalWorld = pin(normalWorld);
+  cov = pin(cov);
+  can = pin(can);
+  const rock = cov.r, paved = cov.b, wet = cov.a;
+  const away = cameraPosition.sub(p).length();
+  const closeV = pin(float(1).sub(smoothstep(140.0, 520.0, away)));
+  const midV = pin(float(1).sub(smoothstep(700.0, 2200.0, away)));
+  const wide = pin(env.n(p.xz.mul(0.011)));
+  // how much of the ground here each kind is (the mixes below)
+  const steep = pin(smoothstep(0.8, 0.62, normalWorld.y));
+  const stoneK = pin(max(smoothstep(0.25, 0.7, rock), steep)); // the rock's skin under the soil
+  const canK = pin(smoothstep(0.02, 0.12, can));
+  const rockAmt = pin(max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can)))));
+  const yardAmt = pin(smoothstep(0.2, 0.5, paved));
+  const roadK = pin(smoothstep(0.72, 0.92, paved));
+  const under = pin(smoothstep(0.0, 0.006, wet));
+  const drift = wide.b;
+  const snow = pin(smoothstep(980.0, 1250.0, p.y.add(drift.mul(260.0))).mul(smoothstep(0.62, 0.86, normalWorld.y)).mul(float(1).sub(rock.mul(0.6))));
+  // how much of the ground here is the meadow's grass (what the ground's mixes below leave of it)
+  const grassShare = pin(float(1).sub(stoneK).mul(float(1).sub(canK))
+    .mul(float(1).sub(rockAmt)).mul(float(1).sub(yardAmt)).mul(float(1).sub(roadK))
+    .mul(float(1).sub(under)).mul(float(1).sub(snow)));
+  let planedK: any = float(0);
+  if (capPre) {
+    const aa = max(fwidth(capPre.above), float(0.02));
+    planedK = pin(smoothstep(aa.negate(), aa, capPre.above));
+  }
+  // under the forest the ground is in the trees' shade: the floor of a closed stand, lit by what sky gets down
+  // between the crowns and by a fleck or two of sun (the same rule as the leaves over it)
+  const shadeUnder = pin(smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5))).mul(float(1).sub(planedK)));
+  // Dachstein limestone: pale, in thick beds that lie nearly level, cut by joints, streaked dark where water
+  // runs down it and stained warm on the faces that weather. Its detail goes down to a hand's width.
+  const across = pin(p.x.add(p.z.mul(0.62)));
+  const bedY = pin(p.y.add(wide.r.mul(18.0).sub(9.0)).add(p.x.mul(0.06)));
+  const stone = layer(stoneK.greaterThan(0), () => {
+    const beds = env.n(vec2(across.mul(0.006), bedY.mul(0.16))).g;
+    const blotch = env.n(p.xz.mul(0.007).add(11.3)).g;
+    const run = smoothstep(0.52, 0.8, env.n(vec2(across.mul(0.07), p.y.mul(0.008))).b);
+    const thin = gated(midV.greaterThan(0), () => env.n(vec2(across.mul(0.03), bedY.mul(1.1))).b, 0);
+    const joints = gated(midV.greaterThan(0), () => env.n(vec2(across.mul(0.22), p.y.mul(0.035))).a, 0);
+    const fine = gated(closeV.greaterThan(0), () => env.n(vec2(across.mul(1.6), p.y.mul(1.6).add(p.z))).r, 0);
+    return mix(srgb(0x858d89), srgb(0xbfb8aa), smoothstep(0.25, 0.8, blotch))
+      .mul(mix(0.8, 1.04, smoothstep(0.25, 0.7, beds)))
+      .mul(mix(float(1), mix(0.86, 1.04, thin), midV))
+      .mul(mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), midV))
+      .mul(mix(float(1), mix(0.9, 1.06, fine), closeV))
+      .mul(mix(float(1), float(0.6), run.mul(0.7)))
+      .mul(vec3(...ROCK.albedo));
+  }, none);
   // Meadow and verge: the grass of the end of April (light.ts, GRASS), parcel by parcel (fieldTile), new green in
   // the valley, greener or yellower field by field and damp or dry patch by patch, and last year's straw higher up
   // where the new growth has not come yet (GREENUP); old snow lying in the hollows of the high ground (drawn: by
   // height and slope, not surveyed). Its sun side and shade are the light's, as the forest's (below).
-  const near = env.n(p.xz.mul(0.9));
-  const tuft = near.a;
-  const patch = wide.g.mul(0.4).add(env.n(p.xz.mul(0.05).add(3.7)).r.mul(0.6));
-  const field = texture(fieldTile(), vec2(p.x.mul(0.9205).sub(p.z.mul(0.3907)), p.x.mul(0.3907).add(p.z.mul(0.9205))).div(FIELD_M));
-  const blot = env.n(p.xz.mul(0.083).add(5.1));
+  const blot = layer(grassShare.greaterThan(0).or(shadeUnder.greaterThan(0)), () => env.n(p.xz.mul(0.083).add(5.1)), vec4(0, 0, 0, 0));
+  const tuft = layer(grassShare.greaterThan(0).or(roadK.greaterThan(0)), () => env.n(p.xz.mul(0.9)).a, 0);
   const v3 = (c: readonly number[]) => vec3(c[0], c[1], c[2]);
-  const kindK = field.g.mul(0.7).add(blot.g.mul(0.3));
-  const blade = mix(mix(v3(GRASS.lush), v3(GRASS.spring), smoothstep(0.12, 0.5, kindK)), v3(GRASS.flush), smoothstep(0.6, 0.95, kindK).mul(0.5));
-  const late = field.b.sub(0.5).mul(GREENUP.jitter).add(wide.r.sub(0.5).mul(90.0));
-  const green = float(1).sub(smoothstep(GREENUP.band[0], GREENUP.band[1], p.y.add(late)));
-  const meadow = mix(v3(GRASS.straw), blade, green)
-    .mul(exp(field.r.sub(0.5).mul(0.32).add(blot.r.sub(0.5).mul(0.18))))
-    .mul(mix(0.88, 1.07, tuft));
-  const drift = wide.b;
-  const snow = smoothstep(980.0, 1250.0, p.y.add(drift.mul(260.0))).mul(smoothstep(0.62, 0.86, normalWorld.y)).mul(float(1).sub(rock.mul(0.6)));
+  const meadow = layer(grassShare.greaterThan(0), () => {
+    const field = texture(fieldTile(), vec2(p.x.mul(0.9205).sub(p.z.mul(0.3907)), p.x.mul(0.3907).add(p.z.mul(0.9205))).div(FIELD_M));
+    const kindK = field.g.mul(0.7).add(blot.g.mul(0.3));
+    const blade = mix(mix(v3(GRASS.lush), v3(GRASS.spring), smoothstep(0.12, 0.5, kindK)), v3(GRASS.flush), smoothstep(0.6, 0.95, kindK).mul(0.5));
+    const late = field.b.sub(0.5).mul(GREENUP.jitter).add(wide.r.sub(0.5).mul(90.0));
+    const green = float(1).sub(smoothstep(GREENUP.band[0], GREENUP.band[1], p.y.add(late)));
+    return mix(v3(GRASS.straw), blade, green)
+      .mul(exp(field.r.sub(0.5).mul(0.32).add(blot.r.sub(0.5).mul(0.18))))
+      .mul(mix(0.88, 1.07, tuft));
+  }, none);
   const grass = mix(meadow, vec3(0.86, 0.9, 0.94), snow);
   const floor = srgb(0x3a4424); // under the trees
   const road = mix(srgb(0x7d7a73), srgb(0x979389), tuft);
-  const grit = env.n(p.xz.mul(3.1)).b;
-  const yard = mix(srgb(0x8f8a7c), srgb(0xb3ac9c), grit).mul(mix(0.85, 1.0, patch));
+  const yard = layer(yardAmt.greaterThan(0), () => {
+    const patch = wide.g.mul(0.4).add(env.n(p.xz.mul(0.05).add(3.7)).r.mul(0.6));
+    const grit = env.n(p.xz.mul(3.1)).b;
+    return mix(srgb(0x8f8a7c), srgb(0xb3ac9c), grit).mul(mix(0.85, 1.0, patch));
+  }, none);
   const bed = mix(srgb(0x9aa58f), srgb(0x55604f), smoothstep(0.0, 0.25, wet)); // pale silt, darker with depth
-  const steep = smoothstep(0.8, 0.62, normalWorld.y);
   // (on steep or rocky ground the trees stand in scree and the rock's own skin, not in a ring of meadow: a lime ring
   // round every tree on the cliffs showed at 1:1 from the tripod)
-  const soil = mix(mix(grass, stone.mul(0.72), max(smoothstep(0.25, 0.7, rock), steep)), floor, smoothstep(0.02, 0.12, can));
-  const lot = mix(mix(soil, stone, max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can))))), yard, smoothstep(0.2, 0.5, paved));
-  const land = mix(lot, road, smoothstep(0.72, 0.92, paved));
-  const under = smoothstep(0.0, 0.006, wet);
+  const soil = mix(mix(grass, stone.mul(0.72), stoneK), floor, canK);
+  const lot = mix(mix(soil, stone, rockAmt), yard, yardAmt);
+  const land = mix(lot, road, roadK);
   // detail to a hand's width, from the shared sets: blades and leaf litter, cobble and gravel, the cliff's own
   // fracture read on whichever of its three faces the ground turns to
   const nW = normalWorld.abs().pow(vec3(4, 4, 4));
   const tri = pin(nW.div(nW.x.add(nW.y).add(nW.z)));
-  const rockAmt = pin(max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can)))));
-  const yardAmt = pin(smoothstep(0.2, 0.5, paved));
   // a 2 m tile seen from two kilometres is a woven hatch, not stone: the fine sets fade out with distance and the
   // beds, joints and streaks (which are metres across) carry the far rock
   const cliffK = gated(midV.greaterThan(0).and(rockAmt.greaterThan(0)), () => mix(float(1), tex.cliff(p.zy).mul(tri.x).add(tex.cliff(p.xz).mul(tri.y)).add(tex.cliff(p.xy).mul(tri.z)), midV.mul(0.75)), 1);
@@ -544,42 +575,37 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const rockD = cliffK.mul(faceK);
   const grassD = gated(closeV.greaterThan(0).and(rockAmt.lessThan(1)).and(yardAmt.lessThan(1)), () => mix(float(1), tex.grass(p.xz), closeV.mul(0.7)), 1);
   const yardD = gated(closeV.greaterThan(0).and(yardAmt.greaterThan(0)), () => mix(float(1), tex.cobble(p.xz), closeV.mul(0.8)), 1);
-  // how much of the ground here is the meadow's grass (what the ground's mixes below leave of it)
-  const grassShare = float(1).sub(max(smoothstep(0.25, 0.7, rock), steep)).mul(float(1).sub(smoothstep(0.02, 0.12, can)))
-    .mul(float(1).sub(rockAmt)).mul(float(1).sub(yardAmt)).mul(float(1).sub(smoothstep(0.72, 0.92, paved)))
-    .mul(float(1).sub(under)).mul(float(1).sub(snow));
   const detail = mix(mix(grassD, rockD, rockAmt), yardD, yardAmt);
-  const surface = mix(land.mul(mix(detail, tex.snow(p.xz), snow.mul(float(1).sub(rockAmt)))), bed, under);
+  const snowK = pin(snow.mul(float(1).sub(rockAmt)));
+  const snowD = layer(snowK.greaterThan(0), () => tex.snow(p.xz), 0);
+  const surface = mix(land.mul(mix(detail, snowD, snowK)), bed, under);
   // Where a cap planed the ground off, the top is a section through the mountain like the slab's sides (cut-faces.ts):
   // no ground cover, snow or forest on it; its edge is where the survey's own surface crossed the cap (a smooth
   // contour, not the height grid's cells); under that edge the rind of what lay on top there and the loose deposits,
   // then the rock, its beds where the structure carries them, so they meet the faces' beds at the slab's edge.
-  let planedK: any = float(0);
-  let albedo: any = surface;
+  let albedo: any = pin(surface);
   if (capPre) {
-    const { above, section } = capPre;
-    const aa = max(fwidth(above), float(0.02));
-    planedK = pin(smoothstep(aa.negate(), aa, above));
+    const { section } = capPre;
     if (lean) {
       const k = planedK;
-      albedo = pin(surface);
       If(k.greaterThan(0), () => { albedo.assign(mix(albedo, section, k)); });
     } else albedo = mix(surface, section, planedK);
   }
   // what light gets down through the water: none of it deep
   const sunk = mix(float(1), float(0.12), smoothstep(0.0, 0.3, wet));
-  // under the forest the ground is in the trees' shade: the floor of a closed stand, lit by what sky gets down
-  // between the crowns and by a fleck or two of sun (the same rule as the leaves over it)
-  const shadeUnder = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5))).mul(float(1).sub(planedK));
   // The meadows are lit by the forest's rule (light.ts, foliage): the sun's colour through the morning's air by the
   // facing, and as their blades stand up the low sun comes a long way round (wrap); the sky's fill in shade, and a
   // little of the sky given back off the blades, most seen along the ground. That is what makes a meadow in shade at
   // dawn a cool, muted green. The rest of the ground by the plain rule.
-  const grassK = grassShare.mul(float(1).sub(planedK));
-  const inSun = mix(env.shade(albedo, normalWorld, float(1), p.xz, mix(vec3(1, 1, 1), vec3(...ROCK.fill), rockAmt)), env.foliage(albedo, normalWorld, { wrap: 0.5, sheen: 0.025 }), grassK);
+  const grassK = pin(grassShare.mul(float(1).sub(planedK)));
+  const plain = layer(grassK.lessThan(1), () => env.shade(albedo, normalWorld, float(1), p.xz, mix(vec3(1, 1, 1), vec3(...ROCK.fill), rockAmt)), none);
+  const leafy = layer(grassK.greaterThan(0), () => env.foliage(albedo, normalWorld, { wrap: 0.5, sheen: 0.025 }), none);
+  const inSun = mix(plain, leafy, grassK);
   // (the stand's own leaves in deep shade, not the litter: FLOOR)
-  const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y);
-  const inShade = env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
+  const inShade = layer(shadeUnder.greaterThan(0), () => {
+    const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y);
+    return env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
+  }, none);
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
   if (PROBE === 'meadow') return vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
