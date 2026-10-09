@@ -47,6 +47,9 @@ export interface GroundOptions {
   windMs: number;
   /** the measured cape's ground from the orthophoto and the canopy (cape-ground.ts); left out, the cape is painted */
   cape?: CapeSheets | null;
+  /** the share of the scene's sky light (the fill and the environment) the sand takes; left out, SAND_SKY_SHARE.
+   *  Under the dome the fill is the stronger lift the stone needs, so the sand takes less of it (def.ts) */
+  sandSkyShare?: number;
 }
 
 /**
@@ -159,7 +162,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // The island's fill is the open sky (def.ts): right for stone, scrub and the lighthouse in shade. A shaded sand
   // face among dunes sees little sky and a great deal of lit sand, so the sand takes only a share of the fill and is
   // given its neighbours' warm bounce instead.
-  m.aoNode = mix(float(1), float(SAND_SKY_SHARE), sandK);
+  m.aoNode = mix(float(1), float(o.sandSkyShare ?? SAND_SKY_SHARE), sandK);
   // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
   m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
     .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)));
