@@ -110,7 +110,9 @@ const LIFT = 0.9;
 /** points across a section: the top (on the ground, lifted), the shoulder (crest to lip), the face (lip to toe), the apron */
 const NA = 30;
 const NS = 8;
-const NF = 24;
+const NF = 28;
+/** of the face's points, those on the wall (the rest are the fillet at its foot) */
+const NW = 14;
 const NT = 9;
 const K = NA + NS + NF + NT;
 /** the first point of the face (the lip itself is the shoulder's last, shared) */
@@ -218,8 +220,8 @@ export function buildBank(terrain: Terrain): Built {
   const lines = shoreline(terrain.meta, terrain.n, terrain.size, DS, 0.6, 4);
 
   const pos: number[] = [];
-  const attrA: number[] = []; // bump slope x, bump slope z, metres along the shore, 0
-  const attrB: number[] = []; // crest y, tangent x, tangent z, 0
+  const attrA: number[] = []; // bump slope x, bump slope z, metres along the shore, the fillet's share or the drift
+  const attrB: number[] = []; // crest y, tangent x, tangent z, metres down the face from the lip
   const idxTop: number[] = [];
   const idxFace: number[] = [];
   const farTop: number[] = [];
@@ -330,14 +332,9 @@ export function buildBank(terrain: Terrain): Built {
       }
       return m;
     };
-    // the toe stands over those steps where it lands (about the foot's limit), the height smoothed along the shore
-    const toeRaw = new Float64Array(M);
-    for (let i = 0; i < M; i++) toeRaw[i] = gHighAt(i, footMax[i]);
-    const toeHigh = smoothSeq(maxSeq(toeRaw, Math.round(0.2 / DS)), 0.15 / DS);
-    // the apron, worked out after all the sections: per section its toe [t, y] and per point the lift it needs
+    // the apron, worked out after all the sections: per section its toe and outer edge [t] and its heights
     const aprT: number[][] = [];
     const aprY: number[][] = [];
-    const aprLift: Float64Array[] = Array.from({ length: NT }, () => new Float64Array(M));
     const land = smoothSeq(landRaw, 1.0 / DS);
 
     // the bites: a piece of the lip broken away every few metres, each its own width and depth
@@ -358,9 +355,86 @@ export function buildBank(terrain: Terrain): Built {
       for (const [c, w, d] of bites) b = Math.max(b, d * (1 - smooth(w * 0.55, w, Math.abs(s - c))));
       return Math.min(1, b);
     };
+    // a number 0..1 for the k-th thing of a list, the same for it for good
+    const pick = (k: number, q: number, salt: number): number =>
+      Math.min(1, Math.max(0, 0.5 + 0.7 * noise(k * 1.91 + q * 0.37 + 0.13, sAll * 0.013 + q * 1.3 + 0.41, salt + q)));
+    // the scallops: bays the wind scooped out of the lip, each an arc a half metre to two and a half across and up to
+    // a hand or two deep, run together so that a horn stands between two (the deepest of any two wins); some
+    // stretches deeply scalloped, some nearly straight
+    const bays: number[][] = [];
+    {
+      let s = -0.4 * pick(0, 0, 120);
+      let k = 0;
+      while (s < Ltot + 1) {
+        const w = 0.28 + 0.95 * pick(k, 1, 120) ** 1.3;
+        const deep = 0.25 + 0.75 * smooth(-0.45, 0.5, along(sAll + s, 6.5, 22));
+        const d = (0.02 + 0.12 * pick(k, 2, 120) ** 1.5) * Math.min(1, w / 0.6) * deep;
+        bays.push([s + w, w, d]);
+        s += 2 * w * (0.72 + 0.22 * pick(k, 3, 120));
+        k++;
+      }
+    }
+    // (per section, its horns rounded over a few centimetres)
+    const bayArr = smoothSeq(Float64Array.from(S, (s) => {
+      let b = 0;
+      for (const [c, w, d] of bays) {
+        const x = (s - c) / w;
+        if (x > -1 && x < 1) b = Math.max(b, d * Math.sqrt(1 - x * x));
+      }
+      return b;
+    }), 0.1 / DS);
+    // the drift tails: tongues of snow blown off the bank and laid down on the ice every few metres, broad and low, a
+    // fifth of a metre to a metre and a half out from the foot (longer where the wind blows off the land). The fillet
+    // swells a little into each; the rest of it is the drift's thin snow over the apron (bankA.w, frayed in the material)
+    const lobes: number[][] = [];
+    {
+      let s = 0.6 * pick(0, 0, 140);
+      let k = 0;
+      while (s < Ltot + 1) {
+        const w = 0.6 + 1.2 * pick(k, 1, 140) ** 1.2;
+        lobes.push([s, w, Math.min(1.1 * w, 0.2 + 1.3 * pick(k, 2, 140) ** 1.5)]);
+        s += 0.8 * w + 0.4 + 2.6 * pick(k, 3, 140);
+        k++;
+      }
+    }
+    const lobeAt = (s: number): number => {
+      let b = 0;
+      for (const [c, w, L] of lobes) {
+        const x = (s - c) / w;
+        if (x > -1 && x < 1) b = Math.max(b, L * (1 - x * x) ** 1.5);
+      }
+      return b;
+    };
 
     const prof: number[][][] = []; // per section, K points [t, y]
     const crests: number[] = [];
+    const wAt = new Float64Array(M * K); // bankA.w: the face's share of its fillet, the apron's drift
+    // the ground's highest along each section over the band the fillet and its tongues lie on (its small steps
+    // included), every 10 cm across and smoothed along the shore: the fillet stands over it, so it swells over a step
+    // and never follows it
+    const TAU0 = 0.4;
+    const DTAU = 0.1;
+    const NTAU = 35;
+    const hiTau = Array.from({ length: NTAU }, (_, q) => {
+      const a = new Float64Array(M);
+      for (let i = 0; i < M; i++) a[i] = gHighAt(i, TAU0 - q * DTAU);
+      return smoothSeq(maxSeq(a, Math.round(0.25 / DS)), 0.15 / DS);
+    });
+    // (never rising lakeward, so a step's riser is filled, and eased across)
+    for (let i = 0; i < M; i++) {
+      const c = new Float64Array(NTAU);
+      for (let q = NTAU - 1; q >= 0; q--) c[q] = q < NTAU - 1 ? Math.max(hiTau[q][i], c[q + 1]) : hiTau[q][i];
+      for (let pass = 0; pass < 2; pass++) {
+        const d = c.slice();
+        for (let q = 0; q < NTAU; q++) c[q] = (d[Math.max(0, q - 1)] + 2 * d[q] + d[Math.min(NTAU - 1, q + 1)]) / 4;
+      }
+      for (let q = 0; q < NTAU; q++) hiTau[q][i] = c[q];
+    }
+    const hiAt = (i: number, t: number): number => {
+      const f = Math.min(NTAU - 1.001, Math.max(0, (TAU0 - t) / DTAU));
+      const q = Math.floor(f);
+      return hiTau[q][i] + (hiTau[q + 1][i] - hiTau[q][i]) * (f - q);
+    };
     for (let i = 0; i < M; i++) {
       const s = S[i];
       const sg = sAll + s;
@@ -369,46 +443,78 @@ export function buildBank(terrain: Terrain): Built {
         const p = at(i, t);
         return gT(p[0], p[1]);
       };
-      // the cornice and the bites stay off the last metre at a cut face, so the section there is simple
+      // the cornice, the bites, the bays and the tails stay off the last metre at a cut face, so the section there is simple
       const endK = (e0 ? smooth(0.4, 1.4, s) : 1) * (e1 ? smooth(0.4, 1.4, Ltot - s) : 1);
       // the wind across this stretch: > 0 blows off the land over the bank onto the lake (the face is the lee)
       const wd = -(wx * nx + wz * nz);
       const lee = smooth(0.1, 0.55, wd) * endK;
       const scour = 1 - smooth(-0.1, 0.6, wd);
       const bite = biteAt(s) * endK;
-      // the face's angle as the wind cuts it: steeper where it runs along the face or into it, and where a piece broke off
-      const want = ((58 + 16 * scour + 8 * bite + 4 * along(sg, 1.3, 2)) * Math.PI) / 180;
-      // the crest stands over the land's snow behind it, never under about 0.55 m over the ice
-      let crestY = softMax(land[i] + 0.07, 0.55, 0.04) + 0.07 * along(sg, 4.1, 3) + 0.03 * along(sg, 1.3, 4) + 0.01 * along(sg, 0.4, 5);
-      let lipY = crestY - 0.025 - 0.08 * bite + 0.018 * along(sg, 0.55, 8) + 0.006 * along(sg, 0.2, 14);
-      // the lip's outer edge (the cornice's tip on the lee): on the land's side of the raster's shoreline, further
-      // in where a piece has broken away
-      const ov = lee * (0.1 + 0.05 * along(sg, 1.9, 10)) * (1 - bite);
-      // (the lip's line wanders: scallops the wind scooped, a hand or two deep, a metre or so apart)
-      const scallop = 0.045 * (0.5 + 0.5 * along(sg, 0.85, 6)) + 0.02 * (0.5 + 0.5 * along(sg, 0.33, 15));
-      const tipT = lipMin[i] + 0.02 + scallop + 0.18 * bite;
+      const bay = bayArr[i] * endK;
+      // a saddle: a stretch where the bank comes down low and runs out onto the ice as a ramp (a third of the shore or so)
+      const sad = smooth(0.15, 0.75, -along(sg, 5.3, 23)) * endK;
+      // how much of a wall the face is: wind-cut where the wind runs along it or comes off the land over it, a ramp in
+      // a saddle, and never the same for long
+      const steep = Math.min(1, Math.max(0, 0.5 + 0.45 * along(sg, 3.1, 24) + 0.3 * scour + 0.2 * lee - 0.85 * sad));
+      const want = ((26 + 52 * steep + 8 * bite + 3 * along(sg, 1.3, 2)) * Math.PI) / 180;
+      // the crest stands over the land's snow behind it; its height wanders, over a metre and over several, and it
+      // comes down in the saddles
+      const hField = 0.6 * along(sg, 7.5, 3) + 0.3 * along(sg, 2.6, 4) + 0.1 * along(sg, 0.9, 5);
+      let crestY = softMax(land[i] + 0.07 - 0.09 * sad, 0.52 + 0.2 * hField * endK - 0.14 * sad, 0.04) + 0.012 * along(sg, 0.35, 13);
+      // the lip: a little under the crest, lower where a piece broke off and down in a bay (the wind scooped it)
+      let lipY = crestY - 0.025 - 0.08 * bite - 0.55 * bay + 0.018 * along(sg, 0.55, 8) + 0.006 * along(sg, 0.2, 14);
+      // the cornice's tip on the lee: in runs, standing out most on the horns between the bays, never in a bay or a bite
+      const ov = lee * (0.03 + 0.1 * smooth(-0.3, 0.6, along(sg, 1.7, 10))) * (1 - bite) * (1 - 0.8 * smooth(0, 0.1, bay));
+      // the lip's line: on the land's side of the raster's shoreline, in where a piece broke away (and by a bay's
+      // depth, which the shoulder and the wall's upper part take: a scoop out of the lip, filled in toward the foot)
+      const tipT = lipMin[i] + 0.02 + 0.18 * bite + 0.012 * (0.5 + 0.5 * along(sg, 0.3, 15));
       const lipT = tipT + ov;
-      // the toe, where the face stands on the ground: lakeward of the raster's shoreline (the face leans back to
-      // reach it where the wind would have it steeper); its height and the face's depend on where it lands
+      // the face: a wall from the lip, and at its foot a fillet of drifted snow flattening out onto the lake's snow (a
+      // fifth to a half of the height, longer on a ramp), here and there a tongue of it out onto the ice, a few
+      // centimetres thick and thinning to nothing. The foot is always lakeward of the raster's shoreline, so the ground's
+      // split lies under the bank.
+      const phi = 0.2 + 0.25 * (1 - steep);
+      const reach = endK * lobeAt(s) * (0.55 + 0.45 * lee + 0.3 * sad);
+      const tail = 0.2 * reach;
       const toeMax = footMax[i];
-      let toeT = Math.min(lipT - 0.3 / Math.tan(want), toeMax);
+      // the snow's floor across this section: over the ground and its steps by a centimetre and a half, never rising
+      // lakeward. The fillet, its tongue and the apron lie on it, so two sections side by side stand at one height.
+      const floor = (t: number): number => hiAt(i, t) + 0.015;
+      let toeT = toeMax;
       let toeY = 0;
-      const gHigh = (t: number): number => gHighAt(i, t);
-      for (let k = 0; k < 5; k++) {
-        toeY = Math.max(g(toeT) + 0.03, toeHigh[i] + 0.015);
-        if (lipY - toeY < 0.22) {
-          crestY += toeY + 0.22 - lipY;
-          lipY = toeY + 0.22;
+      let wallT = lipT;
+      let yB = 0;
+      for (let k = 0; k < 6; k++) {
+        toeY = floor(toeT);
+        const minD = 0.22 - 0.1 * sad;
+        if (lipY - toeY < minD) {
+          crestY += toeY + minD - lipY;
+          lipY = toeY + minD;
         }
-        toeT = Math.min(lipT - (lipY - toeY) / Math.tan(want), toeMax);
+        // (the wall's foot: the fillet's share of the height up from the toe, and a little over the floor)
+        yB = Math.max(toeY + (lipY - toeY) * phi, floor(wallT) + 0.04);
+        // (the wall comes down to about the raster's shoreline at least, so its foot and the fillet lie over the lake's
+        // ground, below the land's: a steep wall there leans back a little to reach it)
+        wallT = Math.min(lipT - (lipY - yB) / Math.tan(want), toeMax + 0.08);
+        const run = Math.max((yB - floor(wallT)) / Math.tan(((15 + 10 * steep) * Math.PI) / 180), 0.1);
+        toeT = Math.min(wallT - run - tail, toeMax);
       }
-      toeY = Math.max(g(toeT) + 0.03, toeHigh[i] + 0.015);
-      const D = lipY - toeY;
-      const run = lipT - toeT;
-      const crestT = Math.min(T_IN - LIFT - 0.05, lipT + 0.3 + 0.1 * along(sg, 2.1, 9));
-      const flute = scour * endK * (0.016 * along(sg, 0.18, 11) + 0.007 * along(sg, 0.08, 12));
-      // the face's own belly: bulging or hollowed a few centimetres between lip and toe
-      const belly = endK * (0.035 * along(sg, 0.7, 16) + 0.015 * along(sg, 0.3, 17));
+      toeY = floor(toeT);
+      yB = Math.max(yB, floor(wallT) + 0.04);
+      const Dw = lipY - yB;
+      const Lf = Math.max(0.05, wallT - toeT);
+      // (the fillet proper over its own run, then the tongue: its thickness, a few centimetres, thinning out; both over
+      // the floor)
+      const hB = yB - floor(wallT);
+      const Lf0 = Math.min(Lf, Math.max(hB / Math.tan(((15 + 10 * steep) * Math.PI) / 180), 0.1));
+      const ht = Math.min(hB * 0.5, 0.012 + 0.025 * smooth(0.1, 0.8, Lf - Lf0));
+      const fillY = (x: number): number => floor(wallT - x) + (hB - ht) * Math.max(0, 1 - x / Lf0) ** 2 + ht * Math.max(0, 1 - x / Lf) ** 1.5;
+      const crestT = Math.min(T_IN - LIFT - 0.05, Math.max(lipT + 0.3 + 0.1 * along(sg, 2.1, 9), tipT + 0.15));
+      // the face's own belly: bulging or hollowed a few centimetres between lip and foot
+      const belly = endK * (0.03 * along(sg, 0.7, 16) + 0.012 * along(sg, 0.3, 17));
+      // the wind's carving of the face: scoops and runnels long along the shore and a hand or two high, never in rows
+      const carve = (y: number): number =>
+        endK * (0.026 * noise(sg / 0.55, y / 0.11, 70) + 0.011 * noise(sg / 0.21, y / 0.045, 71) + 0.004 * noise(sg / 0.09, y / 0.02, 72));
       crests.push(crestY);
 
       const pts: number[][] = [];
@@ -423,36 +529,52 @@ export function buildBank(terrain: Terrain): Built {
       // the shoulder: rounding over from the crest to the lip (out to the cornice's tip on the lee); never under the ground
       for (let j = 1; j <= NS; j++) {
         const u = j / NS;
-        const t = crestT + (tipT - crestT) * u;
+        const t = crestT + (tipT + bay - crestT) * u;
         pts.push([t, Math.max(crestY + (lipY - crestY) * u * u, g(t) + 0.01)]);
       }
-      // the face, by depth under the lip (finer near it): steep under the lip, flaring a little to its toe; the
-      // cornice's underside and its undercut; the flutes the wind cut down it
+      // the wall, by depth under the lip (finer near it), flaring a little to its foot: the cornice's underside and its
+      // undercut, the belly, the carving. Then the fillet, out along the ground (finer near the wall), to the toe.
       for (let j = 1; j <= NF; j++) {
-        const f = (j / NF) ** 1.3;
-        const d = D * f;
-        const corn = Math.exp(-((d / 0.05) ** 2)) - 0.3 * Math.exp(-(((d - 0.13) / 0.06) ** 2));
-        const fl = flute * smooth(0.02, 0.08, d) * smooth(D, D - 0.06, d);
-        let t = lipT - run * f ** 1.35 - ov * corn * (1 - f) + fl + belly * Math.sin(Math.PI * f);
-        // (never into the ground: where it rises under the face, the face stands a little further out)
-        for (let k = 0; k < 30 && lipY - d < g(t) + 0.01; k++) t -= 0.01;
-        pts.push([t, lipY - d]);
+        let t: number;
+        let y: number;
+        let w = 0;
+        if (j <= NW) {
+          const f = (j / NW) ** 1.3;
+          const d = Dw * f;
+          const corn = Math.exp(-((d / 0.05) ** 2)) - 0.3 * Math.exp(-(((d - 0.13) / 0.06) ** 2));
+          y = lipY - d;
+          t = lipT - (lipT - wallT) * f ** 1.15 - ov * corn * (1 - f) + belly * Math.sin(Math.PI * f) + carve(y) * smooth(0.01, 0.06, d) + bay * (1 - f) ** 1.6;
+        } else {
+          const e = (j - NW) / (NF - NW);
+          const x = Lf * e ** 1.7;
+          t = wallT - x;
+          y = j < NF ? fillY(x) : toeY;
+          t += 0.6 * carve(y) * (1 - e) ** 2;
+          w = e;
+        }
+        // (the wall never into the ground: where it rises under the face, the face stands a little further out)
+        for (let k = 0; k < 30 && j <= NW && y < g(t) + 0.01; k++) t -= 0.01;
+        wAt[i * K + J_LIP + j] = w;
+        pts.push([t, y]);
       }
       // the apron: from the toe out over the lake's snow to its own ground (heights below, once every section is laid
-      // out). It wears the ground's material, so it is the lake's snow, smoothed over the blend's steps.
+      // out). It wears the ground's material, so it is the lake's snow, smoothed over the blend's steps; the drift's own
+      // snow lies over it from the toe out a share of the way (bankA.w), its edge frayed in the material.
       const tToe = pts[pts.length - 1][0];
-      const tOut = Math.min(outMin[i], tToe - 0.25);
-      const gOut = g(tOut);
+      // (the drift's snow reaches a fifth of a metre and more past the toe, out over a tongue; the apron is long enough
+      // that it ends over the first 55 per cent of it, before the apron settles onto the ground)
+      const dDrift = 0.12 + 0.2 * Math.min(1, Math.max(0, 0.5 + 0.7 * along(sg, 0.8, 25))) + 0.75 * reach;
+      const tOut = Math.min(outMin[i], tToe - 0.25, tToe - dDrift / 0.55);
       aprT.push([tToe, tOut]);
+      const ext = dDrift / (tToe - tOut);
       const ys: number[] = [];
       for (let j = 0; j < NT; j++) {
         const u = j / (NT - 1);
         const t = tToe + (tOut - tToe) * u;
-        // a ramp from the toe down to the lake's ground, eased at both ends, and how far the steps stand over it
-        const v = u * u * (3 - 2 * u);
-        const ramp = toeY + (gOut - toeY) * v;
+        // (on the floor, from the toe; it settles onto the ground itself over its last stretch, below)
+        const ramp = floor(t);
         ys.push(ramp);
-        aprLift[j][i] = j === 0 || j === NT - 1 ? 0 : Math.max(0, gHigh(t) + 0.008 - ramp);
+        wAt[i * K + J_TOE + 1 + j] = Math.max(0, 1 - u / ext);
         pts.push([t, ramp]);
       }
       aprY.push(ys);
@@ -468,46 +590,30 @@ export function buildBank(terrain: Terrain): Built {
         const f = at(i, toeT);
         marks.push([c[0], crestY, c[1], l[0], lipY, l[1], f[0], toeY, f[1], wd]);
       }
-      // the broken lip's pieces lie on the lake's snow below a bite; a few anywhere along the foot
+      // the broken lip's pieces lie on the fillet at the wall's foot below a bite; a few anywhere along the foot
       const h = 0.5 + 0.5 * noise(sg * 7.3, 2.9, 51) * 1.4;
       const take = bite > 0.3 ? 0.12 * bite : 0.01;
       if (i % 2 === 0 && Math.abs(h - 0.5) < take && slabs.length < 44) {
         const r = (k: number) => Math.min(1, Math.max(0, 0.5 + 0.7 * noise(sg * 5.1 + k * 1.37, k * 2.11 + 0.5, 60 + k)));
         const size = (0.08 + 0.26 * r(2) ** 1.5) * (bite > 0.3 ? 1 : 0.7);
-        // (on the apron: its height is known only at the end, so the slab keeps the section and the share along it)
-        const u = Math.min(0.85, (0.04 + size * 0.3 + 0.35 * r(1) ** 1.5) / Math.max(0.2, toeT - Math.min(outMin[i], toeT - 0.25)));
-        slabs.push([i + base * 0, u, 0, size, r(3) * Math.PI * 2, (r(4) - 0.5) * 0.7, (r(5) - 0.5) * 0.6, r(6), base]);
+        const x = Math.min(Lf * 0.85, 0.04 + size * 0.45 + 0.3 * r(1) ** 1.5);
+        const p = at(i, wallT - x);
+        slabs.push([p[0], fillY(x), p[1], size, r(3) * Math.PI * 2, (r(4) - 0.5) * 0.7, (r(5) - 0.5) * 0.6, r(6)]);
       }
     }
 
-    // the apron's heights: the ramp, lifted over the steps where they stand above it (the lift taken over a window and
-    // smoothed along the shore, so it swells and never steps), coming down onto the lake's ground at its outer edge
+    // the apron's heights: on the floor, coming down onto the lake's ground at its outer edge
     for (let j = 1; j < NT - 1; j++) {
-      const lift = smoothSeq(maxSeq(aprLift[j], Math.round(0.25 / DS)), 0.15 / DS);
       const u = j / (NT - 1);
       for (let i = 0; i < M; i++) {
         const [tToe, tOut] = aprT[i];
         const t = tToe + (tOut - tToe) * u;
         const p = at(i, t);
-        const y = aprY[i][j] + lift[i];
+        const y = aprY[i][j];
         // (over the last stretch it settles onto the ground itself, so it meets it with no line)
         const k = smooth(0.62, 1, u);
         pos[(base + i * K + J_TOE + 1 + j) * 3 + 1] = y * (1 - k) + gT(p[0], p[1]) * k;
       }
-    }
-    for (const sl of slabs) {
-      if (sl.length < 9 || sl[8] !== base) continue;
-      const i = sl[0];
-      const u = sl[1];
-      const [tToe, tOut] = aprT[i];
-      const t = tToe + (tOut - tToe) * u;
-      const p = at(i, t);
-      const jf = u * (NT - 1);
-      const j0 = Math.min(NT - 2, Math.floor(jf));
-      const y0 = pos[(base + i * K + J_TOE + 1 + j0) * 3 + 1];
-      const y1 = pos[(base + i * K + J_TOE + 2 + j0) * 3 + 1];
-      sl.splice(0, 3, p[0], y0 + (y1 - y0) * (jf - j0), p[1]);
-      sl.length = 8;
     }
     for (let i = 0; i < M; i++) prof[i].forEach((q, j) => (q[1] = pos[(base + i * K + j) * 3 + 1]));
 
@@ -517,7 +623,14 @@ export function buildBank(terrain: Terrain): Built {
       return pos[v + 1] - gT(pos[v], pos[v + 2]);
     };
     for (let i = 0; i < M; i++) {
+      // (the face's own coordinate down it: metres along its profile from the lip, so its grain is never drawn out)
+      let arc = 0;
       for (let j = 0; j < K; j++) {
+        if (j > J_LIP && j <= J_TOE) {
+          const a = (base + i * K + j - 1) * 3;
+          const b = (base + i * K + j) * 3;
+          arc += Math.hypot(pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]);
+        }
         let gx = 0;
         let gz = 0;
         if (j <= J_LIP) {
@@ -548,8 +661,8 @@ export function buildBank(terrain: Terrain): Built {
             gz = (sxx * szb - sxz * sxb) / det;
           }
         }
-        attrA.push(gx, gz, sAll + S[i], 0);
-        attrB.push(crests[i], T[i][0], T[i][1], 0);
+        attrA.push(gx, gz, sAll + S[i], wAt[i * K + j]);
+        attrB.push(crests[i], T[i][0], T[i][1], j > J_LIP && j <= J_TOE ? arc : 0);
       }
     }
     // the grid's triangles (two groups: the top to the lip, and the face from it)
@@ -627,6 +740,8 @@ export function liftedGroundMaterial(
   terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowDetail,
   /** more of his lamp here (irradiance, before the turn toward it), where a piece is lit beyond the ground's spill */
   moreLamp?: () => N,
+  /** the bank's apron: bankA.w is the drift's own snow lying over it (1 at the toe), its edge frayed here */
+  drift = false,
 ): THREE.Material {
   const mat = groundMaterial(terrain, env, look, detail) as THREE.MeshBasicNodeMaterial;
   const make = mat.setupLightingModel.bind(mat) as unknown as () => unknown;
@@ -644,7 +759,13 @@ export function liftedGroundMaterial(
       const turn = (n: N) => clamp(n.dot(s.lampDir).mul(1.1).add(0.02), 0, 1);
       let lamp = s.lamp.mul(turn(nSnow)).div(max(turn(n0), 0.05));
       if (moreLamp) lamp = lamp.add(moreLamp().mul(turn(nSnow)));
-      return { ...s, nSnow, lamp };
+      if (!drift) return { ...s, nSnow, lamp };
+      // the drift off the bank's foot: the lake's packed snow over the ice, its edge frayed by the wind in tongues and
+      // flecks (two octaves, long down the shore), so it thins out onto the black ice and never ends in a line
+      const q = positionWorld.xz;
+      const fray = mx_noise_float(vec2(A.z.mul(2.2), q.x.add(q.y).mul(1.3))).mul(0.24).add(mx_noise_float(q.mul(9.0)).mul(0.1));
+      const dk = smoothstep(0.1, 0.42, A.w.add(fray)).mul(step(0.002, A.w)).toVar();
+      return { ...s, nSnow, lamp, cover: max(s.cover, dk), albedo: mix(s.albedo, max(s.albedo, 1.08), dk) };
     };
     return model;
   }) as unknown as typeof mat.setupLightingModel;
@@ -672,9 +793,9 @@ function faceMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowD
     const onFace = float(1);
     const tang = normalize(vec3(B.y, 0, B.z)).toVar();
     const bit = normalize(vec3(0, 1, 0).sub(ng.mul(ng.y))).toVar();
-    // the scan, on the toe by x, z; on the wall by metres along the shore and up, drawn out along the shore (a
-    // wind-cut face is smooth and laminated, its pits long and low, not a surface's)
-    const uv = vec2(A.z, positionWorld.y.mul(2.6)).div(DETAIL.tile_m * 1.6).toVar();
+    // the scan, by metres along the shore and down the face's own profile (bankB.w, so the fillet's long run out onto
+    // the ice is never drawn out), a little drawn out along the shore (a wind-cut face is laminated, its pits long and low)
+    const uv = vec2(A.z, B.w.mul(2.0)).div(DETAIL.tile_m * 1.6).toVar();
     const ux = dFdx(uv).toVar();
     const uy = dFdy(uv).toVar();
     const fine = float(1).sub(smoothstep(0.004, 0.02, pixMin)).toVar();
@@ -692,15 +813,21 @@ function faceMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowD
     const dC = B.x.sub(positionWorld.y).toVar();
     const lay = mx_noise_float(vec2(A.z.mul(0.9), dC.mul(30)));
     const wob = mx_noise_float(vec2(A.z.mul(0.35), 3.7)).mul(0.04);
-    // (thin wind crusts, brighter, each its own strength; each storm's slab a little different in its white)
-    const line = (at: number, w: number, k: number, wb: N) => float(1).sub(smoothstep(w * 0.35, w, abs(dC.sub(at).add(wb)))).mul(k);
+    // (thin wind crusts, brighter, each its own strength, each showing only in runs where the wind has cut into it;
+    // each storm's slab a little different in its white)
+    const runs = smoothstep(-0.15, 0.35, mx_noise_float(vec2(A.z.mul(0.8), dC.mul(3).add(5.1)))).toVar();
+    const line = (at: number, w: number, k: number, wb: N) => float(1).sub(smoothstep(w * 0.35, w, abs(dC.sub(at).add(wb)))).mul(k).mul(runs);
     const crust = line(0.07, 0.01, 0.6, wob.mul(0.5)).add(line(0.15, 0.016, 1, wob)).add(line(0.23, 0.01, 0.5, wob.mul(-0.7)))
       .add(line(0.31, 0.014, 0.8, wob.negate())).add(line(0.39, 0.01, 0.45, wob.mul(1.3)));
     const slabTone = mx_noise_float(vec2(A.z.mul(0.12), dC.mul(9).add(wob.mul(20)))).mul(0.05);
     // (and older, greyer pack deeper down the face)
     const old = smoothstep(0.22, 0.34, dC.add(wob.mul(1.5))).mul(0.07);
     const strata = smoothstep(0.1, 0.4, wall);
-    const albedo = exp(det.z.mul(GRAIN_GAIN * 0.45)).mul(float(1).add(lay.mul(0.05).add(slabTone).add(crust.mul(0.38)).sub(old).mul(strata))).toVar();
+    // the fillet at the wall's foot is the drift lying on the lake: toward its toe, the lake's packed snow (ground.ts:
+    // LAKE_TINT, its albedo 1.1), so the foot meets the apron and the lake's snow with no line
+    const onLake = smoothstep(0.05, 0.8, A.w).toVar();
+    const albedo = exp(det.z.mul(GRAIN_GAIN * 0.45)).mul(float(1).add(lay.mul(0.05).add(slabTone).add(crust.mul(0.25)).sub(old).mul(strata)))
+      .mul(onLake.mul(0.1).add(1)).toVar();
     // a wall sees half the sky but also the lit snow in front of it, which throws light back in; the cornice's
     // underside sees only that
     const vis = clamp(float(0.82).add(ng.y.mul(0.18)), 0.7, 1.0).add(wall.mul(0.35)).add(smoothstep(-0.2, -0.8, ng.y).mul(0.3));
@@ -712,7 +839,7 @@ function faceMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowD
     const lf = lod.sub(l0);
     const sA = exp2(l0).mul(cell);
     const gone = float(1).sub(smoothstep(0.004, 0.016, pixMin)).mul(near).toVar();
-    const gc = mix(xz, vec2(A.z, positionWorld.y), onFace).toVar();
+    const gc = mix(xz, vec2(A.z, B.w), onFace).toVar();
     const facet = (sz: N, salt: number) => {
       const cuv = gc.div(sz);
       const id = floor(cuv);
@@ -727,7 +854,7 @@ function faceMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', detail: SnowD
     const fa = facet(sA, 1);
     const fb = facet(sA.mul(2), 2);
     return {
-      nSnow, albedo, tint: grazeTint(v3(SNOW_TINT), nSnow, view), cover: float(1), crust: wall.mul(0.12), ice: NO_ICE, view,
+      nSnow, albedo, tint: grazeTint(mix(v3(SNOW_TINT), v3(LAKE_TINT), onLake), nSnow, view), cover: float(1), crust: mix(wall.mul(0.12), float(0.3), onLake), ice: NO_ICE, view,
       vis, lamp: float(0), lampDir: vec3(0, 1, 0),
       facetA: fa.n, facetB: fb.n, glintA: fa.k.mul(lf.oneMinus()).mul(gone).toVar(), glintB: fb.k.mul(lf).mul(gone).toVar(),
       dark: float(0), darkColour: float(0.2),
@@ -949,7 +1076,7 @@ export function createBank(terrain: Terrain, env: Env, look: 'a' | 'b', detail: 
     object.add(m);
     return m;
   };
-  lod('abisko bank top', built.top, built.topFar, liftedGroundMaterial(terrain, env, look, detail));
+  lod('abisko bank top', built.top, built.topFar, liftedGroundMaterial(terrain, env, look, detail, undefined, true));
   lod('abisko bank face', built.face, built.faceFar, faceMaterial(terrain, env, look, detail));
 
   // its shadow: the coarse set pushed 4 cm inside, drawn into the shadow map only, front faces (it lies under the
