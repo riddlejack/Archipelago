@@ -15,7 +15,8 @@
 //    keeps its fill and its tone. One level, drawn at every distance: nothing to pop.
 //  - Under the cards each clump has a core (a low ellipsoid in the crown's shade), so looking into a crown one sees
 //    the dark of its inside, not the sky, and the crown never thins out.
-//  - All of it is built at mount (instanced: one tree of each kind and variant, set down by place, turned and scaled).
+//  - All of it is built at mount: each kind grown in a few variants, every stand's copy turned, scaled and baked
+//    into the world, all the wood in one mesh and all the leaves in another (two draws).
 //
 // DRAWN FROM WHAT
 //  - Umbrella pines: Jack's DSC_7159 (14 April 2025, from the dome): bare trunks forking high into a few limbs, a flat
@@ -31,8 +32,6 @@ import {
   BufferGeometry,
   DataTexture,
   DoubleSide,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh as ThreeMesh,
@@ -43,13 +42,14 @@ import {
 } from 'three/webgpu';
 import {
   attribute,
+  cameraPosition,
   cameraViewMatrix,
   clamp,
-  color,
   cos,
   float,
+  fract,
   fwidth,
-  hash,
+  length,
   log2,
   max,
   mix,
@@ -59,6 +59,7 @@ import {
   positionWorld,
   sin,
   smoothstep,
+  sqrt,
   texture,
   varying,
   vec2,
@@ -303,14 +304,14 @@ function growTree(h: Habit, seed: number): Built {
 /** A young olive about a metre high (DSC_6834's steps): a few thin stems from the ground, spiky, leaves along them. */
 function growSapling(seed: number): Built {
   const B = empty(), rnd = rng(seed), tone: V3 = [0.42, 0.38, 0.32];
-  const n = 12 + Math.floor(rnd() * 5), az0 = rnd() * 6.3;
+  const n = 10 + Math.floor(rnd() * 4), az0 = rnd() * 6.3;
   const cc: V3 = [0, 0.65, 0], cr: V3 = [0.3, 0.6, 0.3];
   for (let k = 0; k < n; k++) {
     const az = az0 + (k / n) * Math.PI * 2 + rnd() * 0.5, len = 0.6 + 0.5 * rnd();
     const d = tilted(10 + 30 * rnd(), az);
     const end = limb(B, rnd, [0, 0, 0], d, len, 0.012, 0.005, 0.14, 3, tone, 2);
     // leaves along the upper three quarters, small and many: a spiky, upright young olive
-    const m = 8 + Math.floor(rnd() * 4);
+    const m = 6 + Math.floor(rnd() * 3);
     for (let j = 0; j < m; j++) {
       const t = 0.25 + (0.75 * (j + rnd() * 0.6)) / m;
       const p: V3 = [end[0] * t + (rnd() - 0.5) * 0.05, end[1] * t + (rnd() - 0.5) * 0.05, end[2] * t + (rnd() - 0.5) * 0.05];
@@ -428,18 +429,12 @@ function leafSheet(): DataTexture {
   return tex;
 }
 
-// the instance's place: foot (x, y, z) and scale; its turn (cos, sin)
-const iFoot = attribute('iFoot', 'vec4'), iTurn = attribute('iTurn', 'vec2');
 type N = ReturnType<typeof vec3>;
-const yawed = (v: N): N => vec3(v.x.mul(iTurn.x).sub(v.z.mul(iTurn.y)), v.y, v.x.mul(iTurn.y).add(v.z.mul(iTurn.x)));
 const toView = (n: N): N => normalize(cameraViewMatrix.mul(vec4(n, 0)).xyz);
 
 /** The bark: its tone from the geometry, broken by patches (the plane's flaking shows as pale and dark plates). */
 function woodMaterial(): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
-  m.positionNode = yawed(positionGeometry).mul(iFoot.w).add(iFoot.xyz);
-  const nW = varying(yawed(attribute('normal', 'vec3')), 'vWoodN');
-  m.normalNode = toView(nW);
   const tone = attribute('tone', 'vec3');
   const patch = mx_noise_float(positionWorld.mul(vec3(3.2, 1.1, 3.2))).mul(0.5).add(0.5);
   const fine = mx_noise_float(positionWorld.mul(vec3(14, 5, 14))).mul(0.1);
@@ -447,21 +442,27 @@ function woodMaterial(): MeshStandardNodeMaterial {
   return m;
 }
 
-/** The leaves: cards square to the eye, lit as their crown, cut from the sheet (see the head). `leafHex` per kind. */
-function leafMaterial(sheet: DataTexture, leafHex: number): MeshStandardNodeMaterial {
+/** The leaves: cards square to the eye, lit as their crown, cut from the sheet (see the head). Every kind in one
+ *  draw: each card carries its tree's leaf colour (`tint`, linear). */
+function leafMaterial(sheet: DataTexture): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: DoubleSide });
   const corner = attribute('corner', 'vec2'), card = attribute('card', 'vec4');
-  const centre = yawed(positionGeometry).mul(iFoot.w).add(iFoot.xyz);
   // the eye's right and up in the world (rows of the view matrix: in the shadow's pass, the sun's)
   const right = vec4(1, 0, 0, 0).mul(cameraViewMatrix).xyz, up = vec4(0, 1, 0, 0).mul(cameraViewMatrix).xyz;
   const cs = cos(card.z), sn = sin(card.z);
   const ax = right.mul(cs).add(up.mul(sn)), ay = up.mul(cs).sub(right.mul(sn));
-  const half = card.x.mul(iFoot.w);
-  m.positionNode = centre.add(ax.mul(corner.x).add(ay.mul(corner.y)).mul(half));
+  // Far off, fewer and larger cards: past 150 m a crown keeps a share (150 / d)^2 of its cards (at least 0.12), each
+  // grown by 1 / sqrt(share), so its leaf area and its look hold while the tiny cards' cost goes. Which cards stay is
+  // each card's own (its spin), and a card leaving shrinks away over a band, so nothing pops in a zoom.
+  const share = clamp(float(150).div(length(cameraPosition.sub(positionGeometry))).pow(2), 0.12, 1);
+  const own = fract(card.z.mul(1 / (2 * Math.PI)));
+  const half = card.x.mul(smoothstep(own, own.add(0.08), share.mul(1.08))).div(sqrt(share));
+  m.positionNode = positionGeometry.add(ax.mul(corner.x).add(ay.mul(corner.y)).mul(half));
   const vAx = varying(ax, 'vLeafAx'), vAy = varying(ay, 'vLeafAy');
-  const vN = varying(yawed(attribute('normal', 'vec3')), 'vLeafN');
+  const vN = varying(attribute('normal', 'vec3'), 'vLeafN');
   const vInfo = varying(vec2(card.y, card.w), 'vLeafInfo');
   const vUV = varying(corner.mul(0.5).add(0.5), 'vLeafUV');
+  const vTint = varying(attribute('tint', 'vec3'), 'vLeafTint');
   const core = smoothstep(-0.5, -0.6, vInfo.x);
   const tile = max(vInfo.x, 0);
   const at = vec2(vUV.x.add(tile).div(TILES), vUV.y);
@@ -471,41 +472,19 @@ function leafMaterial(sheet: DataTexture, leafHex: number): MeshStandardNodeMate
   const cut = mix(0.5, 0.14, smoothstep(1.2, 5.0, lod));
   m.maskNode = max(tex.a, core).greaterThan(cut);
   const tilt = vec2(tex.g, tex.b).mul(2).sub(1).mul(float(1).sub(core));
-  const nW = normalize(vN.add(vAx.mul(tilt.x).add(vAy.mul(tilt.y)).mul(0.55)));
-  m.normalNode = toView(nW);
-  // per tree a little of its own (value and a touch of hue), per leaf its tone, the crown's depth in `ao`
-  const own = hash(iFoot.x.mul(0.37).add(iFoot.z.mul(1.91)));
-  const vOwn = varying(own, 'vLeafOwn');
+  m.normalNode = toView(normalize(vN.add(vAx.mul(tilt.x).add(vAy.mul(tilt.y)).mul(0.55))));
   const toneLeaf = mix(tex.r.mul(0.8).add(0.55), float(0.62), core);
-  const base = color(leafHex).mul(vec3(vOwn.mul(0.16).add(0.92), 1, float(1.04).sub(vOwn.mul(0.08))));
-  m.colorNode = base.mul(toneLeaf).mul(vInfo.y);
+  m.colorNode = vTint.mul(toneLeaf).mul(vInfo.y);
   m.aoNode = clamp(vInfo.y.mul(1.15), 0, 1);
   // the shadow's grain: looked up off the card along its crown's normal
   m.receivedShadowPositionNode = positionWorld.add(vN.mul(0.5));
   return m;
 }
 
-/** The geometry of a built tree, instanced at its stands. */
-function instanced(src: { p: number[]; n: number[]; i: number[] }, extra: Record<string, [number[], number]>, stands: Stand[], scaleOf: (s: Stand) => number): InstancedBufferGeometry {
-  const g = new InstancedBufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(src.p), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(src.n), 3));
-  for (const [k, [arr, size]] of Object.entries(extra)) g.setAttribute(k, new BufferAttribute(new Float32Array(arr), size));
-  g.setIndex(new BufferAttribute(new Uint32Array(src.i), 1));
-  const foot = new Float32Array(stands.length * 4), turn = new Float32Array(stands.length * 2);
-  stands.forEach((s, k) => {
-    foot.set([s.x, s.y, s.z, scaleOf(s)], k * 4);
-    turn.set([Math.cos(s.yaw), Math.sin(s.yaw)], k * 2);
-  });
-  g.setAttribute('iFoot', new InstancedBufferAttribute(foot, 4));
-  g.setAttribute('iTurn', new InstancedBufferAttribute(turn, 2));
-  g.instanceCount = stands.length;
-  return g;
-}
-
 const LEAF: Record<Kind, number> = { pine: HABITS.pine.leaf, plane: HABITS.plane.leaf, oak: HABITS.oak.leaf, olive: HABITS.olive.leaf, sapling: 0x3f4b31, shrub: 0x24391b, heap: 0x56624a };
 const NOMINAL: Record<Kind, number> = { pine: HABITS.pine.H, plane: HABITS.plane.H, oak: HABITS.oak.H, olive: HABITS.olive.H, sapling: 1, shrub: 1, heap: 1 };
 const VARIANTS: Record<Kind, number> = { pine: 3, plane: 3, oak: 3, olive: 3, sapling: 4, shrub: 2, heap: 2 };
+const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
 export interface TreesInfo {
   stands: Record<string, number>;
@@ -513,36 +492,71 @@ export interface TreesInfo {
   draws: number;
 }
 
-/** Sets every stand down in the world (each kind in a few variants, a stand's variant by its place). */
+/** Sets every stand down in the world: each kind grown in a few variants (a stand's variant by its place), every
+ *  stand's copy baked into the world in two meshes, the wood and the leaves (two draws for all of them). */
 export function addTrees(world: Object3D, stands: Stand[]): TreesInfo {
-  const sheet = leafSheet();
-  const wood = woodMaterial();
-  const info: TreesInfo = { stands: {}, triangles: 0, draws: 0 };
-  const byKind = new Map<Kind, Stand[]>();
-  for (const s of stands) (byKind.get(s.kind) ?? byKind.set(s.kind, []).get(s.kind)!).push(s);
-  for (const [kind, list] of byKind) {
-    info.stands[kind] = list.length;
-    const leaves = leafMaterial(sheet, LEAF[kind]);
-    const nv = VARIANTS[kind];
-    for (let v = 0; v < nv; v++) {
-      const mine = list.filter((s) => Math.floor(Math.abs(Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % nv) === v);
-      if (!mine.length) continue;
-      const seed = 1009 + v * 7919 + kind.length * 104729;
-      const B = kind === 'sapling' ? growSapling(seed) : kind === 'shrub' ? growShrub(seed) : kind === 'heap' ? growHeap(seed) : growTree(HABITS[kind], seed);
-      const scale = (s: Stand) => s.h / NOMINAL[kind];
-      const woodGeo = instanced(B.wood, { tone: [B.wood.t, 3] }, mine, scale);
-      const leafGeo = instanced(B.leaf, { corner: [B.leaf.corner, 2], card: [B.leaf.card, 4] }, mine, scale);
-      for (const [geo, mat, name] of [[woodGeo, wood, 'wood'], [leafGeo, leaves, 'leaves']] as const) {
-        const mesh = new ThreeMesh(geo, mat);
-        mesh.name = `trees.${kind}.${v}.${name}`;
-        mesh.frustumCulled = false;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        world.add(mesh);
-        info.triangles += (geo.index!.count / 3) * mine.length;
-        info.draws++;
-      }
+  const wood = { p: [] as number[], n: [] as number[], t: [] as number[], i: [] as number[] };
+  const leaf = { p: [] as number[], n: [] as number[], corner: [] as number[], card: [] as number[], tint: [] as number[], i: [] as number[] };
+  const info: TreesInfo = { stands: {}, triangles: 0, draws: 2 };
+  const grown = new Map<string, Built>();
+  for (const st of stands) {
+    info.stands[st.kind] = (info.stands[st.kind] ?? 0) + 1;
+    const nv = VARIANTS[st.kind], v = Math.floor(Math.abs(Math.sin(st.x * 12.9898 + st.z * 78.233) * 43758.5453) % nv);
+    const key = `${st.kind}.${v}`, seed = 1009 + v * 7919 + st.kind.length * 104729;
+    let B = grown.get(key);
+    if (!B) {
+      B = st.kind === 'sapling' ? growSapling(seed) : st.kind === 'shrub' ? growShrub(seed) : st.kind === 'heap' ? growHeap(seed) : growTree(HABITS[st.kind], seed);
+      grown.set(key, B);
     }
+    const k = st.h / NOMINAL[st.kind], c = Math.cos(st.yaw), sn = Math.sin(st.yaw);
+    const put = (src: number[], dst: number[], o: number, scale: number, shift: boolean) => {
+      const x = src[o], y = src[o + 1], z = src[o + 2];
+      dst.push((x * c - z * sn) * scale + (shift ? st.x : 0), y * scale + (shift ? st.y : 0), (x * sn + z * c) * scale + (shift ? st.z : 0));
+    };
+    let base = wood.p.length / 3;
+    for (let o = 0; o < B.wood.p.length; o += 3) {
+      put(B.wood.p, wood.p, o, k, true);
+      put(B.wood.n, wood.n, o, 1, false);
+    }
+    wood.t.push(...B.wood.t);
+    for (const q of B.wood.i) wood.i.push(base + q);
+    // the tree's own leaf colour: a little of its own value and hue (by its place), in linear light
+    const hex = LEAF[st.kind], own = Math.abs(Math.sin(st.x * 0.37 + st.z * 1.91) * 9973.1) % 1;
+    const tint = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255].map(srgbToLinear);
+    tint[0] *= 0.92 + 0.16 * own;
+    tint[2] *= 1.04 - 0.08 * own;
+    base = leaf.p.length / 3;
+    for (let o = 0, q = 0; o < B.leaf.p.length; o += 3, q += 4) {
+      put(B.leaf.p, leaf.p, o, k, true);
+      put(B.leaf.n, leaf.n, o, 1, false);
+      leaf.card.push(B.leaf.card[q] * k, B.leaf.card[q + 1], B.leaf.card[q + 2], B.leaf.card[q + 3]);
+      leaf.tint.push(tint[0], tint[1], tint[2]);
+    }
+    leaf.corner.push(...B.leaf.corner);
+    for (const q of B.leaf.i) leaf.i.push(base + q);
+  }
+  const geo = (p: number[], n: number[], idx: number[], extra: Record<string, [number[], number]>) => {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
+    for (const [name, [arr, size]] of Object.entries(extra)) g.setAttribute(name, new BufferAttribute(new Float32Array(arr), size));
+    g.setIndex(new BufferAttribute(new Uint32Array(idx), 1));
+    g.computeBoundingSphere();
+    return g;
+  };
+  const meshes: [BufferGeometry, MeshStandardNodeMaterial, string][] = [
+    [geo(wood.p, wood.n, wood.i, { tone: [wood.t, 3] }), woodMaterial(), 'wood'],
+    [geo(leaf.p, leaf.n, leaf.i, { corner: [leaf.corner, 2], card: [leaf.card, 4], tint: [leaf.tint, 3] }), leafMaterial(leafSheet()), 'leaves'],
+  ];
+  for (const [g, mat, name] of meshes) {
+    const mesh = new ThreeMesh(g, mat);
+    mesh.name = `trees.${name}`;
+    // (a card's corners are spread in the shader, so the bounds are the cards' middles': never culled)
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    world.add(mesh);
+    info.triangles += g.index!.count / 3;
   }
   return info;
 }

@@ -376,11 +376,13 @@ const step01 = (t: F): F => smoothstep(-0.002, 0.0, t).mul(smoothstep(1.002, 1.0
  *  bell from 24.23 to 26.97 m over its foot) as a tone (deep shade between the leaves, as DSC_6834 has them dark with
  *  soot) and a normal that bends round each leaf's swell, so the leaves take the light from any side. A pilaster
  *  carries the same leaves across its face. Drawn, not surveyed: a Corinthian capital's usual rhythm. */
-function acanthus(kind: 'column' | 'pilaster'): { tone: F; normal: V3 } {
+function acanthus(): { tone: F; normal: V3 } {
   const pg = positionGeometry;
   const h = pg.y.sub(24.23);
-  const a = kind === 'column' ? atan(pg.z, pg.x).mul(1.25) : pg.z.add(pg.x.mul(0.6));
-  const sp = kind === 'column' ? (2 * Math.PI * 1.25) / 8 : 0.92;
+  // round the bell by its angle (a column's geometry stands on its own axis; a pilaster's face, built out from x = 0
+  // along z, takes about three leaves across from the same formula)
+  const a = atan(pg.z, pg.x).mul(1.25);
+  const sp = (2 * Math.PI * 1.25) / 8;
   const zone = smoothstep(-0.03, 0.03, h).mul(smoothstep(2.76, 2.7, h));
   const row = (shift: number, h0: number, L: number) => {
     const uu = fract(a.div(sp).sub(shift).add(0.5)).mul(2).sub(1);
@@ -407,8 +409,7 @@ function acanthus(kind: 'column' | 'pilaster'): { tone: F; normal: V3 } {
   // the swell round each leaf, across the bell (its tangent) and up at the curling tips
   const ng = normalWorldGeometry;
   const tangent = normalize(vec3(ng.z.negate(), 0, ng.x).add(vec3(0.0001, 0, 0)));
-  const across = kind === 'column' ? tangent : vec3(0, 0, 1);
-  const bend = across.mul(A.swell.mul(A.inside).add(B.swell.mul(B.inside.mul(float(1).sub(A.inside)))).mul(0.55)).add(vec3(0, 1, 0).mul(A.curl.add(B.curl).mul(0.5)));
+  const bend = tangent.mul(A.swell.mul(A.inside).add(B.swell.mul(B.inside.mul(float(1).sub(A.inside)))).mul(0.55)).add(vec3(0, 1, 0).mul(A.curl.add(B.curl).mul(0.5)));
   const view = cameraViewMatrix.mul(vec4(bend.mul(zone), 0)).xyz;
   return { tone: mix(float(1), tone, zone), normal: normalize(normalViewGeometry.add(view)) };
 }
@@ -472,9 +473,9 @@ const PATINA = 0x96806c;
  *  DSC_6834 the wall field, the architrave, the frieze and the attic are all a warm grey well under the shafts'
  *  cream, not only where the bake finds them set back. */
 const FACADE_FIELD = { z0: -40, z1: -31.5, half: 61, share: 0.7 } as const;
-function travertine(o: { inscription?: boolean; carve?: 'column' | 'pilaster'; paving?: boolean } = {}): { stone: Stone; shelter: F } {
+function travertine(o: { inscription?: boolean; carve?: boolean; paving?: boolean } = {}): { stone: Stone; shelter: F } {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
-  const carved = o.carve ? acanthus(o.carve) : null;
+  const carved = o.carve ? acanthus() : null;
   if (carved) m.normalNode = carved.normal;
   const n = normalize(normalWorld);
   const upright = float(1).sub(abs(n.y));
@@ -518,8 +519,10 @@ function travertine(o: { inscription?: boolean; carve?: 'column' | 'pilaster'; p
   c = mix(c, color(PATINA), max(smoothstep(0.005, 0.12, shelter).mul(0.85), field).mul(float(1).sub(top)).mul(stepsBelow));
   c = mix(c, color(0x948a80), drip.mul(0.15));
   c = mix(c, color(0x7a6a5d), smoothstep(0.55, 1, crust).mul(0.5));
-  c = c.mul(float(1).sub(joint.mul(o.paving ? 0.1 : 0.28)));
-  if (o.paving) c = paved(c, n);
+  // (the paving below the portico's floor only: the sagrato, the steps, the façade's foot beside them)
+  const paving = o.paving ? float(1).sub(stepsBelow) : null;
+  c = c.mul(float(1).sub(joint.mul(paving ? mix(float(0.28), float(0.1), paving) : 0.28)));
+  if (paving) c = mix(c, paved(c, n), paving);
   if (carved) c = c.mul(carved.tone);
   if (o.inscription) c = c.mul(inscribed(n));
   // the sky's light falls off with the shelter; and the key's shadow is looked up a little off the surface, which
@@ -640,7 +643,7 @@ function shutter(hex: number): Stone {
 }
 
 /** The variants some parts take in place of their material. */
-type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown' | 'facadeStone' | 'capitalColumn' | 'capitalPilaster' | 'facadeGlass' | 'steps';
+type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown' | 'facadeStone' | 'capital' | 'facadeGlass';
 /** Parts that take their own variant of their material (def.ts), by the part's name. */
 export const PART_VARIANTS: Record<string, Variant> = {
   'basilica.facade.terrace': 'cotto',
@@ -649,11 +652,13 @@ export const PART_VARIANTS: Record<string, Variant> = {
   'context.front.shutter.green': 'shutterGreen',
   'context.front.shutter.brown': 'shutterBrown',
   // round three, b3: the façade's near detail at the descent's last frame, and the sagrato's and the steps' paving
+  // (one variant for the façade and the steps, one for the capitals of its columns and pilasters: each variant is a
+  // pipeline compiled at mount, and the island must appear within 2 s)
   'basilica.facade': 'facadeStone',
-  'basilica.facade.column': 'capitalColumn',
-  'basilica.facade.pilaster': 'capitalPilaster',
+  'basilica.steps': 'facadeStone',
+  'basilica.facade.column': 'capital',
+  'basilica.facade.pilaster': 'capital',
   'basilica.facade.opening': 'facadeGlass',
-  'basilica.steps': 'steps',
 };
 
 /** The island's materials for an hour, and the variants some parts take by name (PART_VARIANTS). */
@@ -684,8 +689,7 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
   };
   const extra: Record<Variant, Stone> = {
     cotto: tile('cotto'), coppi: tile('coppi'), glass: glass(), shutterGreen: shutter(0x3f4b3c), shutterBrown: shutter(0x5b4434),
-    facadeStone: travertine({ inscription: true }).stone, capitalColumn: travertine({ carve: 'column' }).stone, capitalPilaster: travertine({ carve: 'pilaster' }).stone,
-    facadeGlass: facadeGlass(), steps: travertine({ paving: true }).stone,
+    facadeStone: travertine({ inscription: true, paving: true }).stone, capital: travertine({ carve: true }).stone, facadeGlass: facadeGlass(),
   };
   if (hour === 'evening') {
     const light = floods();
