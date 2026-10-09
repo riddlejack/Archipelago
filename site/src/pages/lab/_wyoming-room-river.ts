@@ -52,6 +52,10 @@
 // line, which carry the glitter; rougher in standing streaks, over the shallows and on the riffle (shallow water
 // well off the shore, with broken crests), glassy with slow slicks in the pool, slack inside an eddy line under a
 // steep bank with foam flecks drifting on it; the waterline is the bed's own contour, breathing a few millimetres.
+// FOURTH ROUND (October 9): ANY CAMERA, for the room's opening move: river.paintCamera(frame) and, with the engine's
+// frame and depth gathered for it, mountRiverCamera in _wyoming-room-river-camera.ts (THE ROOM'S CALL SEQUENCE is at
+// that file's head). Lab: ?tilt=1 (window.__river.tilt.at(s), ?depth=draw, ?skip=sage|plants). The slick keeps out of
+// water under look.calmFloor; look.riffleFoam (0: the riffle's streaked foam off); the pool's floor one tone.
 // Lab switches for the look: every key of RIVER_LOOK by its name (?skyGain=0.3 ?deepen= ?fine= ?body=r,g,b; the
 // sky's colour is ?skyc=; ?sky= is the engine's own switch and is left alone); ?show=5 the own bed alone, 6 the masks.
 
@@ -95,6 +99,8 @@ export interface RiverLook {
   /** the slick has no business in thin water: none of it under calmFloor m of depth, all of it by calmFloor + calmBand */
   calmFloor: number; calmBand: number;
   /** ANY CAMERA: the low sky a grazing ray mirrors (display-linear), and the metres over which the water goes to the flat sky's mirror at the field's ends */
+  /** the riffle's streaked foam patches (fourth round: OFF by default: in motion they read as pale smears on glass, not foam; the wavelets and their broken crests stay) */
+  riffleFoam: number;
   skyLow: [number, number, number]; endFade: number;
   /** ANY CAMERA: the scene's own picture mirrored by low rays: its gain (a mirror of water loses light), and how much of a ripple's lean bends it */
   mirror: number; mirrorLean: number;
@@ -106,7 +112,7 @@ export const RIVER_LOOK: RiverLook = {
   skyMod: 2.5, fine: 0.11, fineTile: 1.7, bedDepth: 0.52, bedBand: 0.2, bedGain: 1.2, foam: 0.6, riffle: 1, deepen: 1.4,
   // skyGain: the sky's SHARE of the picture on open rippled water (0.3), a DECLARED lift over this lens' real 2.5 %
   sky: [0.36, 0.5, 0.74], skyGain: 0.3, boil: 1, eddy: 1, calmKnee: 0.07, calmMax: 0.125,
-  calmFloor: 0.2, calmBand: 0.25, skyLow: [0.3, 0.38, 0.5], endFade: 14, mirror: 1, mirrorLean: 0.3,
+  calmFloor: 0.2, calmBand: 0.25, riffleFoam: 0, skyLow: [0.3, 0.38, 0.5], endFade: 14, mirror: 1, mirrorLean: 0.3,
 };
 
 export interface RiverField {
@@ -459,7 +465,8 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   if (g > 0.3) { return mix(cobPatch(q + 1.3, 2.3, nv.g, 0.4, blur), flat, 0.8 * hz); }
   // the pool's floor and the slack: fine gravel going to sand
   let fine = cobPatch(q + 2.9, 5.3, nv.r, 0.7, blur);
-  return mix(mix(fine, vec3f(0.19, 0.175, 0.15) * (0.6 + 2.4 * fine.g), 0.45 * smoothstep(0.3, 0.1, g)), flat, 0.8 * hz);
+  // (fourth round: the pool's floor goes nearly to one tone: its blurred stones stood as rows of dots)
+  return mix(mix(fine, vec3f(0.19, 0.175, 0.15) * (0.6 + 2.4 * fine.g), 0.45 * smoothstep(0.3, 0.1, g)), flat, min(1.25 * hz, 0.96));
 }
 
 @fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
@@ -564,7 +571,7 @@ ${P ? `  // ANY CAMERA: the pixel's ray (two points of it from the clip volume) 
     let pe2 = vec2f(-dir.y, dir.x);
     let a1 = nt(vec2f(dot(cq, pe2) / 1.9, dot(cq, dir) / 5.5) + wv * 0.9, 1.9).b;
     let a2 = nt(vec2f(dot(cq, pe2) / 0.7, dot(cq, dir) / 2.6) - wv * 0.6 + u.time * 0.006, 0.7).a;
-    swirl = smoothstep(0.25, 0.8, a1 * 0.65 + a2 * 0.35);
+    swirl = smoothstep(0.1, 0.9, a1 * 0.65 + a2 * 0.35);
   }
   // the shallows' clear water (third round): the first decimetres are glass over the cobbles
   let clr = 1.0 - smoothstep(0.08, 0.5, d);
@@ -641,7 +648,7 @@ ${P ? `  // ANY CAMERA: the pixel's ray (two points of it from the clip volume) 
     fl = mix(smoothstep(0.42, 0.5, f1), smoothstep(0.42, 0.5, f2), wf);
   }
   let brk = rif * smoothstep(1.3, 2.4, -(l1.z + 0.7 * l3.z));
-  let foam = clamp(u.surf.y * (seam * fl * u.calmP.w + brk * 0.8 + rfoam * 1.2), 0.0, 0.8) * film * (1.0 - calm);
+  let foam = clamp(u.surf.y * (seam * fl * u.calmP.w + brk * 0.8 + rfoam * 1.2 * u.wet.a), 0.0, 0.8) * film * (1.0 - calm);
   if (u.show > 0.5) {
     if (u.show < 1.5) { return vec4f(vec3f(d / 2.0), 1.0); }
     if (u.show < 2.5) { return vec4f(dir * 0.5 + 0.5, fb.z / 2.0, 1.0); }
@@ -708,7 +715,7 @@ ${P ? `  // the ripples a far pixel holds whole: what the mips took out of the s
   let Y = dot(col, vec3f(0.2126, 0.7152, 0.0722));
   if (calm > 0.0 && Y > u.calmP2.x) { col *= mix(1.0, min(u.calmP2.x + (Y - u.calmP2.x) * 0.3, u.calmP2.y) / Y, calm); }
   // (the swirls only ever darken: the ceiling stands)
-  col *= 1.0 - 0.34 * calm * swirl;
+  col *= 1.0 - 0.26 * calm * swirl;
 ${P ? `  // the field's ends (the river runs off the cut): the water goes to the flat mirror of the sky there, never a line
   let endM = min(min(uvf.x, 1.0 - uvf.x) * u.latN.z, min(uvf.y, 1.0 - uvf.y) * u.latN.w) / u.lat.z;
   col = mix(skyB * (0.35 + 0.65 * fx), col, smoothstep(0.0, u.pp2.z, endM));
@@ -942,7 +949,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
     d.set(look.kappa, 32); d[35] = look.caustic;
     d[36] = look.slope; d[37] = look.facet; d[38] = look.sheen; d[39] = look.sheenSigma;
     d[40] = look.period; d[41] = look.lap; d[42] = look.wetBand; d[43] = cutMask;
-    d.set(look.wet, 44); d[47] = 0;
+    d.set(look.wet, 44); d[47] = look.riffleFoam;
     d[48] = look.fine; d[49] = look.fineTile; d[50] = wind[0]; d[51] = wind[1];
     d[52] = look.bedDepth; d[53] = look.bedBand; d[54] = look.bedGain; d[55] = COB_M;
     d[56] = look.skyMod; d[57] = look.foam; d[58] = look.riffle; d[59] = look.deepen;

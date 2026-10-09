@@ -45,9 +45,10 @@
 //   the river's time: rc.draw() uses river.now() (the room's clock). Hold it or run it as the strips will show it at
 //     the release; the same number in both is what makes the release seamless.
 //   when the move lands (s = 1): the strips are under the window as now; cross-fade rc.canvas out over them (or cut:
-//     at the ride's camera the two agree, see the status file for the measured difference), then
+//     at the ride's camera and full pixels the two differ by 1.9 levels mean on water, 5 % of it over 8: glint sparks; at the move's half pixels the picture is softer than the strip, as the engine's is), then
 //     rc.canvas.style.visibility = 'hidden'; showWater(); rc.free() once the room is at rest (the textures go).
 //   back up (the move reversed): the same, from s = 1 to 0, before the photograph returns.
+//   The first draw compiles the pass' pipeline (130 to 250 ms seen): call rc.draw() once under the photograph, unseen.
 //   Cost: rc.stat (ms of script) and rc.bench() (GPU ms: the water pass, the depth draw), per frame.
 import { DepthTexture, FloatType, Matrix4, RenderTarget } from 'three/webgpu';
 import type { River } from './_wyoming-room-river';
