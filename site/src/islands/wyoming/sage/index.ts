@@ -111,6 +111,8 @@ export interface SageDebug {
   heldInMost: number;
   /** HELD: the held plants' factor g where their budget allows (0: as much as it allows) */
   heldG: number;
+  /** HELD: the most triangles the held plants take, a share of the sage's budget */
+  heldCap: number;
   /** the reload check: keep a record of the drawn near level's plants within TRACE_R of the eye at each commit */
   trace: boolean;
   /** the plants within r metres of this camera's eye whose ball is inside its view, by key, with what the drawn near
@@ -151,7 +153,7 @@ export interface Sage {
  *  the eye (about 30 m in a 2400 px tall window) stays selected whichever way the eye looks; never past REACH_MOST metres */
 const REACH_PX = 140, REACH_MOST = 50;
 /** the held plants' triangle budget, a share of the sage's own */
-const HELD_SHARE = 3, HELD_IN_MOST = 0.6, HELD_G = 0;
+const HELD_SHARE = 0, HELD_IN_MOST = 0.6, HELD_G = 0.03, HELD_CAP = 4.4;
 
 /** The near level's draw order: before anything at 0, its fullest tier first (createSage, DRAW ORDER). */
 const ORDER_NEAR = -20;
@@ -163,7 +165,7 @@ export function createSage(o: SageOptions): Sage {
   const allowed = { triangles: o.triangles ?? 1_150_000 };
   const farWanted = o.far !== false;
   const cuts = { minPx: o.minPx ?? SHRUB_CUT, grassPx: o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT) };
-  const debug: SageDebug = { detail: 1, reach: REACH_PX, heldShare: HELD_SHARE, heldInMost: HELD_IN_MOST, heldG: HELD_G, trace: false, audit: () => ({ keys: [], codes: [] }) };
+  const debug: SageDebug = { detail: 1, reach: REACH_PX, heldShare: HELD_SHARE, heldInMost: HELD_IN_MOST, heldG: HELD_G, heldCap: HELD_CAP, trace: false, audit: () => ({ keys: [], codes: [] }) };
   let lib: Library | null = null;
   /** 1 for a library plant that is a grass tuft */
   let isGrass = new Uint8Array(0);
@@ -492,7 +494,9 @@ export function createSage(o: SageOptions): Sage {
     let woodPxH = 0.42, gH = 1, heldTris = 0, heldInTris = 0;
     if (heldCount) {
       woodPxH = yield* fitWood(1, heldBudget * 0.15);
-      gH = yield* fitLeaves(1, Math.max(25_000, heldBudget - woodTotal(woodPxH, 1) - heldCount * 2 * (shade ? 1 : 0)), debug.heldG > 0 ? debug.heldG : 1);
+      const fixed = woodTotal(woodPxH, 1) + heldCount * 2 * (shade ? 1 : 0);
+      const gS = debug.heldShare > 0 ? yield* fitLeaves(1, Math.max(25_000, heldBudget - fixed)) : 0;
+      gH = yield* fitLeaves(1, Math.max(25_000, budget * debug.heldCap - fixed), Math.max(debug.heldG, gS) || 1);
       heldTris = total(gH, 1) + woodTotal(woodPxH, 1) + (shade ? heldCount * 2 : 0);
       heldInTris = total(gH, 1, true) + woodTotal(woodPxH, 1, true) + (shade ? heldIn * 2 : 0);
     }
