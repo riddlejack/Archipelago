@@ -546,7 +546,13 @@ export function sandSurface(o: SandOptions) {
       // the face turns from the sun, so the shade is a gradient lifted from the brink down, not a dark stroke.
       const awayFromSun = smoothstep(0.12, -0.25, dot(N0, u.sun));
       const facesLitSand = smoothstep(0.96, 0.82, N0.y);
-      const slipBounce = sandColour.mul(oldShade ? vec3(0.15, 0.068, 0.013) : vec3(0.035, 0.028, 0.01)).mul(awayFromSun.mul(facesLitSand));
+      // (round three, B5: from the air the slip faces under the brinks read as dark Z-shaped strokes, the faces in the
+      // first degrees past the sun, where the terminator has cut the direct light and this bounce had not yet come in.
+      // Now it comes in from the sun's own grazing, 11 degrees to 1 before the face turns away, on faces of 21 to 31
+      // degrees, and in the lit sand's hue, not rust; his lee at 1:1, gentler, keeps its own soft shade)
+      const slipBounce = oldShade
+        ? sandColour.mul(vec3(0.15, 0.068, 0.013)).mul(awayFromSun.mul(facesLitSand))
+        : sandColour.mul(vec3(0.12, 0.1, 0.07)).mul(smoothstep(0.2, 0.02, dot(N0, u.sun))).mul(smoothstep(0.93, 0.86, N0.y));
       // And the shade's light from the sky (round three, B5). His lee in DSC_5106 is the lit sand's hue a step darker,
       // rippled all across, darkest where it turns furthest from the bright, dusty sky over the sun: it is lit by that sky,
       // which comes in from above and toward the sun and so falls on each ripple's faces unevenly. A light of the sand's
