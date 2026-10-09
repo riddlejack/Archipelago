@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3 } from './sand';
 
 /**
  * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -82,6 +82,16 @@ function surface(ctx: IslandContext): GroundSpec {
   const r2 = ctx.query.get('sand') === 'r2';
   const shore = makeShore(ctx, r2);
   const lines = makeSwashLines(ctx, water.level);
+  // the ripples' statistics on the sun's light (sand.ts); round two's sand has none
+  const shade = r2 ? null : makeSandShade(ctx, shore);
+  // The scan's larger scale (round four, the ladder's 8.6 m): not as the beach's own coarse scale, which the engine
+  // fades out but never in, so it shows from the closest view on, and close up its 4 mm texels are grey grit and
+  // centimetre flecks over his soft grains (measured). It is a second dry-sand layer instead, the same set at 8.6 m,
+  // handed the sand from the beach's own 2 m as that fades (sand.ts, farSand: over 1.5 to 4 cm a pixel), and fading
+  // itself by 20 cm a pixel (the engine's 48 texels), a quarter of it left at his vantage. Both read the one set: no
+  // texture slot. No 37 m scale: the scan's shell flecks become pebbles there, a grit over his smooth beach from
+  // the lookout (measured: the dry band's spread 0.9 to 2.7 levels). ?sand=r3: none.
+  const coarse = 0;
 
   // The sand (round two, item 5; both sets). His beach from the lookout is smooth, peach and soft, with no ripple
   // pattern at the distances he sees it from, and a wide band of darker, warmer wet sand behind the swash (the
@@ -110,7 +120,7 @@ function surface(ctx: IslandContext): GroundSpec {
     texture: 'sand_03',
     arm: false,
     tile: 2,
-    coarse: 0,
+    coarse,
     close: 0.6,
     relief: 0.8,
     contrast: 0.8,
@@ -123,6 +133,10 @@ function surface(ctx: IslandContext): GroundSpec {
     wet: { darken: 0.6, roughness: 0.05 },
     rind: { depth: 1.1, tint: 0xdcc3a2 },
   };
+  // (its light and dark at 0.3 and its bump at 0.35, against the beach's 0.8: the scan seen whole at 12 texels a pixel
+  // is a grit, and his vantage's beach below the lookout lies 100 to 150 m off, in this layer's band; at 0.5 its dry
+  // sand's high-passed spread was 2 levels against 0.9 before and his photograph's 0.4)
+  const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 0, close: undefined, contrast: 0.3, relief: 0.35, mask: farSand };
   // Wet sand: the band the swash has wetted in the last minute or two, darker and warmer than the dry (his wet sand
   // is 0.53, 0.41, 0.39 of his dry in linear light), matte once its film has drained, its top edge the memory's.
   const swash: GroundLayer = {
@@ -130,7 +144,7 @@ function surface(ctx: IslandContext): GroundSpec {
     texture: 'sand_03',
     arm: false,
     tile: 2,
-    coarse: 0,
+    coarse,
     close: 0.6,
     relief: 0.6,
     contrast: 0.6,
@@ -201,11 +215,13 @@ function surface(ctx: IslandContext): GroundSpec {
   };
 
   return {
-    layers: [seabed, beach, swash, rock, heath],
+    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, swash, rock, heath],
     // The film: for the first seconds after the swash has drained, the sand under the last of its water is a
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
     wetness: (g) => shore(g).x,
+    // the ripples' share of the sun where they lie, drawn or faded (sand.ts, makeSandShade)
+    ...(shade ? { direct: shade } : {}),
     // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
     // streaks and ripples and the swash marks in the shading only, each while it spans eight device pixels or more.
     // Not in the shadow's caster.
