@@ -48,8 +48,13 @@ const GRAIN_GAIN = 3.2;
 const LAMP_POWER = 450;
 /** the beam (tree-look.ts lampOn's core and soft edge); its flood is fainter than the pine's, so the snow at his feet
  *  is lit a little and the pool from the orbit is the tongue toward the trunk, not a spot where nobody stands */
-const BEAM_CORE = 0.82;
-const BEAM_FLOOD = 0.012;
+const BEAM_CORE = 0.3;
+const BEAM_FLOOD = 0.075;
+/** where the pool on the snow begins and is full (cosine off the beam's axis): from his tripod his cover has the
+ *  lamp's light broad and soft over the snow before him, brightest on the near drift (sRGB 139,180,228) and falling
+ *  off with distance to the trunk's foot (75,113,133), with the open snow either side left to the aurora (30,92,66) */
+const FLOOD_FROM = 0.78;
+const FLOOD_FULL = 0.86;
 /** how much more of the scan's relief the low lamp finds than the high aurora (LAND_GRAIN) */
 const LAMP_RELIEF = 0.7;
 /** the snow's colour over the light's own: near white (snow's albedo is), fitted so the land's open snow at the
@@ -514,7 +519,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     // a long tongue from a few metres before the tree to the foot and past it; at his feet only the flood)
     const onAxis = dot(lDir.negate(), v3(lampAxis)).toVar();
     // (the flood is a headlamp's: forward, to about 50 degrees off the axis, so the snow under his boots is not in it)
-    const beam = smoothstep(0.895, 0.992, onAxis).mul(BEAM_CORE).add(smoothstep(0.62, 0.84, onAxis).mul(BEAM_FLOOD));
+    const beam = smoothstep(0.93, 0.995, onAxis).mul(BEAM_CORE).add(smoothstep(FLOOD_FROM, FLOOD_FULL, onAxis).mul(BEAM_FLOOD));
     // (it comes in low, so it finds the crust's relief the high aurora does not: a face toward it bright, one turned
     // away left to the aurora's green, as at his feet in the cover)
     const nLampN = normalize(nSnow.add(vec3(slope.x.negate(), 0, slope.y.negate()).mul(LAMP_RELIEF).mul(land)));
