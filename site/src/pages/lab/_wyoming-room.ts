@@ -836,7 +836,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     lastY = 0;
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
     if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, reduce.matches ? 0 : 900); if (!reduce.matches) ampTo(1, 1500, 250); }
-    else { place(0); ctx.requestFrame(); void o.grow?.(false); }
+    else { place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; void o.grow?.(false); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
   };
   const loop = (now: number): void => {
     requestAnimationFrame(loop);
