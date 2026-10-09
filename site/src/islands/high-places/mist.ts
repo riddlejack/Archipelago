@@ -13,7 +13,7 @@
 // the air over the band thins as the eye rises. The banks' finer structure, wisps drawn out down the drift, comes
 // from the island's baked noise tile (env.n), two reads a sheet.
 import * as THREE from 'three/webgpu';
-import { abs, cameraPosition, clamp, dot, exp, float, max, mix, positionWorld, screenUV, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, cameraPosition, clamp, Discard, dot, exp, float, Fn, If, max, mix, positionWorld, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Cut } from './cut';
 import type { Env } from './light';
 import type { TslNode } from '../types';
@@ -36,7 +36,7 @@ const MORNING = 0.055, ARRIVAL = 0.38;
 /** extinction per metre that gives those opacities along the held path */
 const K_MORNING = -Math.log(1 - MORNING) * C0 / STEP_M, K_ARRIVAL = -Math.log(1 - ARRIVAL) * C0 / STEP_M;
 
-export function createMist(cut: Cut, env: Env, order: number): Mist {
+export function createMist(cut: Cut, env: Env, order: number, lean = true): Mist {
   const uArrive = uniform(0);
   const group = new THREE.Group();
   group.name = 'mist';
@@ -57,14 +57,10 @@ export function createMist(cut: Cut, env: Env, order: number): Mist {
   // spare channels), so the tile's repeat does not show
   const q = p.xz.add(vec2(n2.r, n3.a).sub(0.5).mul(26));
   const down = vec2(0.932, 0.362), across = vec2(-0.362, 0.932); // the drift's direction, and across it
-  const w1 = env.n(vec2(dot(q, down).mul(0.085), dot(q, across).mul(0.29)).add(drift.mul(0.05)));
-  const w2 = env.n(vec2(dot(q, down).mul(0.21), dot(q, across).mul(0.6)).sub(drift.mul(0.11)).add(13.7));
-  const wisp = smoothstep(0.22, 0.82, w1.a.mul(0.62).add(w2.r.mul(0.38)));
   const depth = texture(cut.cover, env.slabUv(p.xz)).a; // 0 on land, to 1 at 125 m
   // it lies where the cold air comes down off the land: along the shores, thin over the open lake
   const shore = float(1).sub(smoothstep(0.03, 0.4, depth));
   const want = wide.mul(0.8).add(shore.mul(0.3)).add(uArrive.mul(0.6));
-  const bank = smoothstep(0.46, 0.92, want).mul(mix(float(0.55), float(1.3), wisp));
   // only over the water, fading out at the shore, so no sheet is seen cutting the land
   const over = smoothstep(0.004, 0.03, depth);
   const low = p.y.div(-6.5).exp();
@@ -76,10 +72,35 @@ export function createMist(cut: Cut, env: Env, order: number): Mist {
   const cosT = abs(ray.y).div(max(ray.length(), float(1e-3)));
   const path = float(STEP_M).div(max(cosT, float(C0)));
   const k = mix(float(K_MORNING), float(K_ARRIVAL), uArrive);
-  const tau = bank.mul(over).mul(low).mul(k).mul(path);
+  // (the wisps and the tone are read only where a bank stands over the water: where `want` is under the bank's
+  // threshold, or the sheet is over land, too near or at the slab's edge, its opacity is 0 whatever they say, and
+  // the fragment is let go; hp3-A3, the nine sheets were three or four milliseconds a frame with the mirror)
+  const shaded = Fn(() => {
+    const out = vec4(0).toVar();
+    const w = want.toVar(), o = over.mul(near).mul(edge).toVar();
+    If(w.greaterThan(0.46).and(o.greaterThan(0)), () => {
+      const w1 = env.n(vec2(dot(q, down).mul(0.085), dot(q, across).mul(0.29)).add(drift.mul(0.05)));
+      const w2 = env.n(vec2(dot(q, down).mul(0.21), dot(q, across).mul(0.6)).sub(drift.mul(0.11)).add(13.7));
+      const wisp = smoothstep(0.22, 0.82, w1.a.mul(0.62).add(w2.r.mul(0.38)));
+      const bank = smoothstep(0.46, 0.92, w).mul(mix(float(0.55), float(1.3), wisp));
+      const tau = bank.mul(over).mul(low).mul(k).mul(path);
+      out.assign(vec4(tone(p.xz), clamp(float(1).sub(exp(tau.negate())), 0, 0.6).mul(near).mul(edge)));
+    });
+    If(out.a.lessThanEqual(0), () => {
+      Discard();
+    });
+    return out;
+  })();
   const sheet = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  sheet.colorNode = tone(p.xz);
-  sheet.opacityNode = clamp(float(1).sub(exp(tau.negate())), 0, 0.6).mul(near).mul(edge);
+  sheet.colorNode = shaded;
+  if (!lean) {
+    // (?lean=0: every read at every fragment, as before hp3-A3, for comparing)
+    const w1 = env.n(vec2(dot(q, down).mul(0.085), dot(q, across).mul(0.29)).add(drift.mul(0.05)));
+    const w2 = env.n(vec2(dot(q, down).mul(0.21), dot(q, across).mul(0.6)).sub(drift.mul(0.11)).add(13.7));
+    const bank = smoothstep(0.46, 0.92, want).mul(mix(float(0.55), float(1.3), smoothstep(0.22, 0.82, w1.a.mul(0.62).add(w2.r.mul(0.38)))));
+    sheet.colorNode = tone(p.xz);
+    sheet.opacityNode = clamp(float(1).sub(exp(bank.mul(over).mul(low).mul(k).mul(path).negate())), 0, 0.6).mul(near).mul(edge);
+  }
   const geo = new THREE.PlaneGeometry(cut.W, cut.D).rotateX(-Math.PI / 2);
   for (let i = 0; i < SHEETS; i++) {
     const m = new THREE.Mesh(geo, sheet);

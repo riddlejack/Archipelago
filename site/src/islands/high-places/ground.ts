@@ -260,25 +260,84 @@ async function readAboveCap(cut: Cut): Promise<THREE.DataTexture | null> {
   }
 }
 
-export async function createGround(cut: Cut, env: Env) {
+/** Quads (in steps of the drawn mesh) that lie wholly under deep enough water: every cover texel over the quad and one
+ *  round it holds a depth of at least 3/255 (cover.a; groundMaterial's `under` is 1 from 0.006), so bilinear reads
+ *  anywhere in the quad give `under` = 1 and the ground's colour there is the bed's alone. */
+function deepQuads(cut: Cut, step: number) {
+  const cov = cut.cover.image.data as Uint8Array;
+  const { w, h } = cut;
+  const gw = (w - 1) / step, gh = (h - 1) / step;
+  const deep = new Uint8Array(gw * gh);
+  for (let j = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++) {
+      let ok = 1;
+      for (let b = Math.max(0, j * step - 1); ok && b <= Math.min(h - 1, (j + 1) * step + 1); b++) {
+        for (let a = Math.max(0, i * step - 1); a <= Math.min(w - 1, (i + 1) * step + 1); a++) {
+          if (cov[(b * w + a) * 4 + 3] < 3) { ok = 0; break; }
+        }
+      }
+      deep[j * gw + i] = ok;
+    }
+  }
+  return (i: number, j: number) => deep[j * gw + i] === 1;
+}
+
+/** The lake bed's material: groundMaterial where `under` is 1 (deepQuads), the same expressions with the land's
+ *  layers left out (they are mixed in at a weight of 0 there: the bed's colour, no meadow, no cap). */
+function bedMaterial(cut: Cut, env: Env) {
+  const p = positionWorld;
+  const uvS = env.slabUv(p.xz);
+  const normalWorld: any = texture(groundNormal(cut), uvS).xyz.mul(2).sub(1).normalize();
+  const cov: any = texture(cut.cover, uvS);
+  const can: any = texture(cut.light, uvS).g;
+  const rock = cov.r, wet = cov.a;
+  const bed = mix(srgb(0x9aa58f), srgb(0x55604f), smoothstep(0.0, 0.25, wet));
+  const steep = smoothstep(0.8, 0.62, normalWorld.y);
+  const rockAmt = max(smoothstep(0.25, 0.7, rock), steep.mul(float(1).sub(smoothstep(0.02, 0.1, can))));
+  const sunk = mix(float(1), float(0.12), smoothstep(0.0, 0.3, wet));
+  const shadeUnder = smoothstep(0.045, 0.16, can).mul(float(1).sub(rockAmt.mul(0.5)));
+  const inSun = env.shade(bed, normalWorld);
+  const inShade = env.foliage(vec3(LEAF.floor[0], LEAF.floor[1], LEAF.floor[2]), normalWorld, { ao: 0.45, sun: env.sunlit(p.xz).mul(0.12), sheen: 0.012 });
+  const mat = new THREE.MeshBasicNodeMaterial();
+  mat.colorNode = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
+  return mat;
+}
+
+export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new URLSearchParams()) {
   const tex = await shared();
   const step = MESH_STEP[cut.name] ?? 1;
   const { pos, gw, gh } = grid(cut, (o) => cut.ground[o], step);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   // (with the village inlaid, its rectangle is left open here and drawn by the inlay's own mesh)
-  geo.setIndex(new THREE.BufferAttribute(quads(gw, gh, outsideInlay(cut, step)), 1));
+  // The lake's bed is drawn by a material of its own (bedMaterial): where every cover texel round a quad says the
+  // water stands deeper than the bed's blend (`under` is 1 there), the ground's colour is the bed's whatever the land's
+  // layers say, so the land's two dozen reads are not paid under the lake (the water is drawn over it). ?lean=0
+  // draws it with the ground's own material, for comparing.
+  const out = outsideInlay(cut, step);
+  const deep = q.get('lean') === '0' ? null : deepQuads(cut, step);
+  geo.setIndex(new THREE.BufferAttribute(quads(gw, gh, (i, j) => (!out || out(i, j)) && !deep?.(i, j)), 1));
   geo.computeBoundingSphere();
   const mesh = new THREE.Mesh(geo, await groundMaterial(cut, env, tex, null));
   mesh.name = 'ground';
-  if (!cut.inlay) return { object: mesh as THREE.Object3D, positions: pos };
+  const group = new THREE.Group();
+  group.name = 'ground';
+  group.add(mesh);
+  if (deep) {
+    const bedGeo = new THREE.BufferGeometry();
+    bedGeo.setAttribute('position', geo.getAttribute('position'));
+    bedGeo.setIndex(new THREE.BufferAttribute(quads(gw, gh, (i, j) => (!out || out(i, j)) && deep(i, j)), 1));
+    bedGeo.computeBoundingSphere();
+    const bed = new THREE.Mesh(bedGeo, bedMaterial(cut, env));
+    bed.name = 'ground (the lake bed)';
+    group.add(bed);
+  }
+  if (!cut.inlay) return { object: group as THREE.Object3D, positions: pos };
   // The village at its own detail: its 1 m heights drawn every second sample, eased into this mesh's own surface over
   // INLAY_BLEND metres inside its edge (cut.ts), and its rasters eased in over the same band (groundMaterial)
   const fine = new THREE.Mesh(inlayGeometry(cut.inlay, cut.inlay.drawn.y), await groundMaterial(cut, env, tex, cut.inlay));
   fine.name = 'ground (the village inlaid)';
-  const group = new THREE.Group();
-  group.name = 'ground';
-  group.add(mesh, fine);
+  group.add(fine);
   return { object: group as THREE.Object3D, positions: pos };
 }
 

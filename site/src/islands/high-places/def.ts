@@ -259,7 +259,11 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
           // row, and from out on the lake looking at the town both miss it, so the mirror was never drawn at the low
           // angles that show the houses over their reflections; held on here until the engine looks lower in the
           // window: CORE-REQUESTS, October 8, night)
-          mirror: name === 'bowl-village' ? { fade: [90, 91] as [number, number] } : true,
+          // The mirror at half the window's pixels a side (a quarter of them; 4 samples): his reflection in 0428-001
+          // is soft and drawn down by the long exposure, so the softer mirror is nearer his photograph, and the pass
+          // was the frame's largest single cost (hp3-A3: the drawn mirror's fragments, the ground, the trees and the
+          // mist again). ?mirrorscale=1 draws it at the window's own pixels for comparing.
+          mirror: name === 'bowl-village' ? { fade: [90, 91] as [number, number], scale: 0.5 } : { scale: 0.5 },
           look: {
             wind: { speed: 1, from: 160 },
             absorption: [0.5, 0.11, 0.17],
@@ -290,7 +294,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       env.useSky(ctx); // (the dome's light, before any material of the island is made)
       const group = new THREE.Group();
       group.name = 'high places ground';
-      const ground = await createGround(cut, env);
+      const ground = await createGround(cut, env, q);
       ground.object.renderOrder = ctx.order.ground;
       group.add(ground.object);
       if (q.get('forest') !== '0') {
@@ -355,7 +359,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         ctx.world.add(lake, wall);
       }
       if (q.get('mist') !== '0') {
-        mist = createMist(cut, env, ctx.order.afterWater);
+        mist = createMist(cut, env, ctx.order.afterWater, q.get('lean') !== '0');
         ctx.world.add(mist.object);
       }
 
