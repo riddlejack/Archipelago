@@ -125,7 +125,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   // descent: at the page's Enter it held its day blue and the slab's square edge against the dusk's dark sea for about
   // a tenth of the flight (p 0.26 to 0.34), where the stand-in has already gone over to what stands behind it. So the
   // flat sheet (and layouts a and b) is the default until the core's sea takes the descent's dusk.
-  const engineSea = layout === 't' && q.get('sea') === 'engine';
+  const engineSea = layout === 't' && q.get('sea') !== 'stand-in';
   /** the stone's tiles (rock.ts): the photographed sets since round three, the grown tile with ?stone=grown */
   const stone: 'cc0' | 'grown' = q.get('stone') === 'grown' ? 'grown' : 'cc0';
   // (?env= and ?bounce= scale the two, for looking)
@@ -254,7 +254,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     // (a pale blue rim round the slab, as High places found); ?plinth=1 puts it back.
     slab: { baseDepth: 85, ...(domed && q.get('plinth') !== '1' ? { plinth: false as const } : {}) },
     // The sea at the cape (the engine's solver; the manual, WATER, the domain and its open edges), layout t only;
-    // `?sea=engine` only for now (see engineSea). Layout t: world x = slab x - 720, z = 360 - slab z.
+    // on by default (`?sea=stand-in` for the old flat sheet; see engineSea). Layout t: world x = slab x - 720, z = 360 - slab z.
     // Slab x 130 to 1440, the whole depth: the cove at the wadi's mouth, the far edge's small cove and the cape end;
     // the -x side (slab x 130) stands 1.3 m or more over the sea along its length. (islands-core-3's lines.)
     water: engineSea ? {
@@ -413,7 +413,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         places.vantage.copy(solved);
       }
 
-      let toBackdrop: { value: number } | null = null;
+      let toBackdrop: { value: number } | null = ctx.water?.toBackdrop ?? null;
       if (!engineSea) {
         // STAND-IN: the sea as a flat sheet, clear over the shallows and blue with depth, until the engine's water
         // (matt on purpose: a flat sheet with a mirror's gloss throws one blown glare at the low sun)

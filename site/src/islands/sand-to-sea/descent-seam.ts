@@ -54,7 +54,7 @@ export const MARKS = {
   lightEnd: 0.86, // the sun is at the record's dusk (it crosses the horizon near 0.6)
   dome: [0.04, 0.42], // the dusk sky comes in round the island
   sea: [0.12, 0.36], // the dusk sea comes in round the island, over the island's own
-  seaOut: [0.03, 0.2], // the island's own sea goes over to what stands behind it outside the slab
+  seaOut: [0, 0.1], // the island's own sea goes over to what stands behind it outside the slab
   lamp: [0.44, 0.58], // the lamp comes on
   trails: [0.5, 0.86], // the trails' heads run the road
   dark: [0.84, 1.0], // the night's dark closes over everything but the lamp's flare
@@ -145,6 +145,8 @@ export function createSeam(o: SeamOptions): Seam {
   const domeMaterial = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, transparent: true });
   domeMaterial.colorNode = dusk;
   domeMaterial.opacityNode = U.domeIn;
+  // the engine's sea takes the dusk along each ray where the slab's water meets what stands behind it (core d9eac22)
+  if (ctx.water) ctx.water.backdrop = (behind) => mix(behind, dusk, U.domeIn);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(ctx.camera.far * 0.7, 48, 24), domeMaterial);
   dome.name = 'descent dusk';
   dome.renderOrder = -10;
