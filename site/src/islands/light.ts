@@ -218,12 +218,12 @@ function softFilter(texel: UniformNode<'vec2', Vector2>, steepest: UniformNode<'
       const half = k.min(VOGEL_REACH).mul(0.5);
       const r = texel.mul(half);
       const rz = perTexel.mul(half);
-      let sum = float(0) as unknown as ReturnType<typeof float>;
-      for (const [x, y] of VOGEL_TAPS) {
+      type F = ReturnType<typeof float>;
+      const taps = VOGEL_TAPS.map(([x, y]) => {
         const t = texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(r)));
-        sum = sum.add((layered ? t.depth(int(depthLayer)) : t).compare(shadowCoord.z.add(rz.x.mul(x)).add(rz.y.mul(y))));
-      }
-      lit.assign(sum.mul(1 / VOGEL_TAPS.length));
+        return (layered ? t.depth(int(depthLayer)) : t).compare(shadowCoord.z.add(rz.x.mul(x)).add(rz.y.mul(y))) as unknown as F;
+      });
+      lit.assign(taps.reduce((a, b) => a.add(b) as unknown as F).mul(1 / VOGEL_TAPS.length));
     }).Else(() => {
       lit.assign(tent());
     });
