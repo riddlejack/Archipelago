@@ -217,7 +217,13 @@ export const STONE_SHADE = /* glsl */ `
 vec3 stoneShade(vec2 q, vec4 info, vec3 n, vec3 dir, vec3 E) {
   float lam = clamp(dot(n, dir) / max(dir.z, 0.2), 0.0, 2.2);
   // each block its own shade; soot in long streaks and in the stain; dark deep joints; pits
+#if defined(SKIP_SOOT)
+  float soot = 0.0;
+#elif defined(GREAD)
+  float soot = gSoot;
+#else
   float soot = smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0));
+#endif
   vec3 alb = uAlbedo * (0.62 + 0.75 * info.z) * mix(0.42, 1.2, smoothstep(0.3, 0.7, info.y)) * mix(1.0, 0.45, soot);
   alb *= mix(0.32, 1.0, info.x);
   if (info.w > 0.0) alb = uAlbedo * mix(0.85, 1.1, info.y);
@@ -237,7 +243,7 @@ uniform vec4 uL[${MAX_LIGHTS}];   // x (window), y (band px), distance from the 
 uniform vec4 uLc[${MAX_LIGHTS}];  // colour, smoke (0..1)
 uniform vec4 uLs[${MAX_LIGHTS}];  // the flame's sway (px), seed, 1 for a hanging lamp, its power (for the bounce)
 uniform int uN;
-uniform vec4 uLedge[${MAX_LEDGES}]; // a ledge: its middle (band px), how far it stands out, its height, unused
+uniform vec4 uLedge[${MAX_LEDGES}]; // a ledge: its middle (band px), how far it stands out, its height, its middle on the page (document px)
 uniform int uNL;
 `;
 
@@ -343,7 +349,23 @@ void main() {
 export const STONE_FS = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
+// The stone's own surface is the same at a place on the page in every frame: GBAKE writes it (the normal, the block's
+// info, the soot, the open masonry's terms) into three textures for the rows of the page that have come into the
+// band, and GREAD shades from them; with neither, each pixel works it out itself (the fallback, and ?gskip=cache).
+#ifdef GBAKE
+layout(location = 0) out vec4 o;
+layout(location = 1) out vec4 o1;
+layout(location = 2) out vec4 o2;
+#else
 out vec4 o;
+#endif
+uniform vec2 uG;        // the kept surface: the band's top row in it, its rows
+#ifdef GREAD
+uniform sampler2D uG0;
+uniform sampler2D uG1;
+uniform sampler2D uG2;
+#endif
+float gSoot = 0.0;
 ${NOISE}
 uniform sampler2D uDetail;
 uniform sampler2D uLight0;
@@ -602,6 +624,11 @@ float surface(vec2 q, out vec4 info) {
   float above = -1e6;
   float below = 1e6;
   float seedA = 0.0;
+  // (the bay's two lines on the page, from the ledges' own places there (uLedge.w) and not from the band's top: the
+  // courses and their stones are seeded by them, and the band's top is no longer a whole number of px, so a sum with
+  // it would change in its last bit as the band moved and lay the bay again)
+  float aboveD = 0.0;
+  float belowD = 0.0;
   float ledge = 0.0;
   float lh = 0.0;
   for (int i = 0; i < ${MAX_LEDGES}; i++) {
@@ -609,8 +636,8 @@ float surface(vec2 q, out vec4 info) {
     vec4 g = uLedge[i];
     float t = g.x - 0.5 * g.z;
     float f = g.x + 0.5 * g.z;
-    if (f <= y && f > above) { above = f; seedA = g.x + uBand.x; }
-    if (t > y && t < below) below = t;
+    if (f <= y && f > above) { above = f; seedA = g.w; aboveD = g.w + 0.5 * g.z; }
+    if (t > y && t < below) { below = t; belowD = g.w - 0.5 * g.z; }
     if (y >= t && y < f) {
       // the moulding: a rounded top, a flat face, a cavetto under it, the face standing g.y out
       float u = (y - t) / g.z;
@@ -619,8 +646,8 @@ float surface(vec2 q, out vec4 info) {
       lh = g.y * prof;
     }
   }
-  if (above < -1e5) { above = -uBand.x; seedA = 0.0; } // above the first ledge: from the page's top
-  if (below > 1e5) below = above + 1800.0;
+  if (above < -1e5) { above = -uBand.x; seedA = 0.0; aboveD = 0.0; } // above the first ledge: from the page's top
+  if (below > 1e5) { below = above + 1800.0; belowD = aboveD + 1800.0; }
   // joints waver a little: the stones were laid by hand
   vec2 w = q + vec2(vnoise(q * vec2(0.004, 0.02), 0.0) - 0.5, vnoise(q * vec2(0.02, 0.004) + 9.0, 0.0) - 0.5) * 5.0;
   vec4 b;
@@ -629,8 +656,8 @@ float surface(vec2 q, out vec4 info) {
   // (the great ashlars were cut true: their joints waver less)
   if (open) w = mix(w, q, 0.65 * smoothstep(0.0, uOpen.y, q.y - uOpen.x));
   if (open) b = blockOpen(w);
-  else if (uDay.w > 0.5 && uOpen.z > 0.0 && abs(below + uBand.x - uDay.y) < 1.0) b = blockCut(w, above + uBand.x, uOpen.z, seedA, uDay.y);
-  else b = block(w, above + uBand.x, below + uBand.x, seedA);
+  else if (uDay.w > 0.5 && uOpen.z > 0.0 && abs(belowD - uDay.y) < 1.0) b = blockCut(w, aboveD, uOpen.z, seedA, uDay.y);
+  else b = block(w, aboveD, belowD, seedA);
   // the arch: its voussoirs and quoins in place of the courses, and their backs a joint for the courses that meet them
   if (uArch2.z > 0.5) {
     vec2 pa = vec2(w.x - uArch.x, uArch.y - w.y);
@@ -858,9 +885,32 @@ vec3 glassShade(vec2 q, vec2 p, vec4 info, vec3 n, float docY, float occ, float 
   return a + g;
 }
 void main() {
+#ifdef GBAKE
+  // (a row of the kept surface holds the band's row that many rows under the band's top row, round the texture)
+  vec2 p = vec2(vUv.x * uSize.x, (mod(floor(gl_FragCoord.y) - uG.x, uG.y) + 0.5) * uSize.y / uG.y);
+#else
   vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uSize;
+#endif
   float docY = p.y + uBand.x;
   vec2 q = vec2(p.x, docY);
+#ifdef GBAKE
+  {
+    vec4 info;
+    vec4 tmp;
+    float s = 1.0 / max(uPx, 0.5);
+    float h0 = surface(q, info);
+    float grow = gGrow;
+    float boss = gBoss;
+    vec2 course = gCourse;
+    float hx = surface(q + vec2(s, 0.0), tmp);
+    float hy = surface(q + vec2(0.0, s), tmp);
+    vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.1 * info.x * (1.0 - info.w);
+    o = vec4(-(hx - h0) / s + tilt.x, -(hy - h0) / s + tilt.y, smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0)), grow);
+    o1 = info;
+    o2 = vec4(boss, course, 1.0);
+    return;
+  }
+#else
   // the opening: black from a pixel and a half inside its line (the nave's canvas lies over it, and draws that line)
   float hole = uArch2.z > 0.5 ? smoothstep(-2.6, -1.4, sdArch(vec2(q.x - uArch.x, uArch.y - docY), uArch.z, uArch.w, uArch2.x)) : 1.0;
   // (Elsewhere's wall begins at its top and runs to the page's foot; Jerusalem's ends at its foot)
@@ -894,26 +944,51 @@ void main() {
   }
   vec3 dir = l1.rgb * 2.0 - 1.0;
   vec4 info;
+#ifdef GREAD
+  ivec2 gc = ivec2(int(gl_FragCoord.x), int(mod(uG.x + uG.y - 1.0 - floor(gl_FragCoord.y), uG.y)));
+  vec4 g0 = texelFetch(uG0, gc, 0);
+  vec4 g2 = texelFetch(uG2, gc, 0);
+  info = texelFetch(uG1, gc, 0);
+  gSoot = g0.z;
+  float grow = g0.w;
+  float boss = g2.x;
+  vec2 course = g2.yz;
+  vec3 n = normalize(vec3(g0.xy, 1.0));
+#else
   vec4 tmp;
   float s = 1.0 / max(uPx, 0.5);
   float h0 = surface(q, info);
   float grow = gGrow;
   float boss = gBoss;
   vec2 course = gCourse;
+#ifdef SKIP_NORMAL
+  float hx = h0;
+  float hy = h0;
+#else
   float hx = surface(q + vec2(s, 0.0), tmp);
   float hy = surface(q + vec2(0.0, s), tmp);
+#endif
   vec2 tilt = (vec2(fract(info.z * 17.31), fract(info.z * 41.7)) - 0.5) * 0.1 * info.x * (1.0 - info.w);
   vec3 n = normalize(vec3(-(hx - h0) / s + tilt.x, -(hy - h0) / s + tilt.y, 1.0));
+#endif
   vec3 c = stoneShade(q, info, n, dir, E);
 
   // the smoke: a thread from each smoking flame, leaning with the draught, broken into curls as it climbs
   float t = uBand.y;
   vec2 sp = vec2(p.x, docY + t * 30.0);
-  vec2 warp = vec2(fbm4(sp * 0.008 + vec2(0.0, t * 0.04)), fbm4(sp * 0.008 + 5.2));
-  float nn = fbm4(sp * vec2(0.03, 0.012) + 2.5 * warp);
-  float ridge = 1.0 - abs(2.0 * nn - 1.0);
-  float curls = smoothstep(0.6, 0.95, ridge);
+  // (the curls' noise, twelve octaves in all, is made only for a pixel that a broken thread can reach: 80 px and more
+  // over a smoking flame and within 120 px of its line; everywhere else it multiplied nothing (October 9, 2026;
+  // ?gskip=lazy makes it on every pixel again, as it was))
+  float curls = -1.0;
+#ifdef SKIP_LAZY
+  {
+    vec2 warp = vec2(fbm4(sp * 0.008 + vec2(0.0, t * 0.04)), fbm4(sp * 0.008 + 5.2));
+    float nn = fbm4(sp * vec2(0.03, 0.012) + 2.5 * warp);
+    curls = smoothstep(0.6, 0.95, 1.0 - abs(2.0 * nn - 1.0));
+  }
+#endif
   vec3 smoke = vec3(0.0);
+#ifndef SKIP_SMOKE
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= uN) break;
     if (uLc[i].a <= 0.0) continue;
@@ -931,12 +1006,19 @@ void main() {
     float wdt = 0.6 + 0.016 * hgt;
     float x = (dx0 - lean - wander) / wdt;
     float laminar = exp(-x * x) * (1.0 - smoothstep(70.0, 200.0, hgt));
-    float broken = exp(-x * x * 0.08) * smoothstep(80.0, 220.0, hgt) * curls;
+    if (hgt > 80.0 && curls < 0.0) {
+      vec2 warp = vec2(fbm4(sp * 0.008 + vec2(0.0, t * 0.04)), fbm4(sp * 0.008 + 5.2));
+      float nn = fbm4(sp * vec2(0.03, 0.012) + 2.5 * warp);
+      float ridge = 1.0 - abs(2.0 * nn - 1.0);
+      curls = smoothstep(0.6, 0.95, ridge);
+    }
+    float broken = hgt > 80.0 ? exp(-x * x * 0.08) * smoothstep(80.0, 220.0, hgt) * curls : 0.0;
     float lit = L.w / (1.0 + (hgt / 150.0) * (hgt / 150.0));
     smoke += uLc[i].rgb * uLc[i].a * lit * (laminar * 0.6 + broken * 0.3) * smoothstep(0.0, 14.0, hgt);
   }
   // (no thread climbs into the opening over the sill: under it, the smoke thins out before the sill's ledge)
   // (the ending's arch has wall over it with its own trays: there the rule holds from the arch's ring down)
+#endif
   if (uArch2.z > 0.5 && abs(q.x - uArch.x) < uArch.z + 80.0 && docY < uArch.y + 200.0 && (uArch2.w < 0.5 || docY > uArch.y - uArch.w - uArch.z - uArch2.y)) smoke *= smoothstep(uArch.y + 30.0, uArch.y + 200.0, docY);
   c += uSmokeC * smoke * uSmoke;
   // (the candles' light drops while photographs fill the window; the daylight does not: it is the same at a place
@@ -951,4 +1033,5 @@ void main() {
   c = max(c, 0.0) * keep;
   c = mix(field, c, s1);
   o = vec4(c * band, band);
+#endif
 }`;

@@ -75,6 +75,13 @@
 // the canvas's megapixels (the default, 2.45, is 0.91 px to the CSS px at 2000x1200; measured October 7 with
 // ?gputime, headless, two other threads' Chromes on the GPU: about 3 to 4 ms a frame at 2.45, 12 to 16 at 6.7 (1.5 px
 // to the CSS px), 22 to 33 at 11.9 (2 px), so it is not raised: the stone's shader has to get cheaper first);
+// The stone's surface is kept (October 9, 2026): its normal, block and soot are the same at a place on the page in
+// every frame, so they are written once into three float textures the canvas's size, a ring down the page, as rows of
+// the page come into the band (a whole band on a jump or a new plan), and a frame only lights them. For that the
+// band's top sits on the canvas's own rows down the page (at most half a canvas px from where it was). Measured with
+// __hcGround.bench() (a frame drawn and the GPU made to finish it, one at a time; headless, a shared GPU): about 3 to
+// 5 ms a frame before, 1 to 2 after; 59 MB of textures. ?gskip=cache draws every frame whole, as before;
+// ?gskip=lazy,smoke,normal,soot,light,stone leave one part out, to see its cost.
 // ?ledge=crisp tries the ledges' shadows read crisply (half-done, see softLedge below). ?gputime times each frame's
 // two passes on the GPU (a timer query): info().gpu, in ms.
 
@@ -277,6 +284,8 @@ export interface GroundHandle {
   info(): Record<string, unknown>;
   /** ?gputime: forget the frames timed so far */
   gpuReset?(): void;
+  /** n frames drawn now, one at a time, the GPU made to finish each: their costs in ms, sorted */
+  bench?(n?: number): number[];
   destroy(): void;
 }
 
@@ -395,6 +404,10 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   // edges, and ended on a line, are behind ?ledge=crisp. The soft dark band on the sill's face is still there with
   // it, so its cause is not the half-resolution light alone; until it is found the wall is drawn as it was.)
   const softLedge = query.get('ledge') !== 'crisp';
+  // ?gskip=smoke,normal,soot,light,stone: leave one part of a frame out, to see what it costs (bench() below)
+  // (cache: every pixel works the stone's surface out in every frame, as it did until October 9, 2026; lazy: the
+  // smoke's noise on every pixel, likewise)
+  const skips = new Set((query.get('gskip') ?? '').split(',').filter((k) => ['smoke', 'normal', 'soot', 'light', 'stone', 'cache', 'lazy'].includes(k)));
   const rmQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const gov = governor();
 
@@ -408,10 +421,15 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   gl.getExtension('OES_texture_float_linear');
   const timer = gpuTimer(gl);
   let detailP: ReturnType<typeof program>, lightP: ReturnType<typeof program>, stoneP: ReturnType<typeof program>;
+  let bakeP: ReturnType<typeof program> | null = null;
+  // The stone's surface kept from frame to frame (see STONE_FS): only where float textures can be drawn into.
+  const cached = floatOk && !skips.has('cache');
+  const stoneSrc = (...defs: string[]) => STONE_FS.replace('precision highp float;', ['precision highp float;', ...defs.map((d) => `#define ${d}`), ...[...skips].map((k) => `#define SKIP_${k.toUpperCase()}`)].join('\n'));
   try {
     detailP = program(gl, QUAD_VS, DETAIL_FS);
     lightP = program(gl, QUAD_VS, LIGHT_FS);
-    stoneP = program(gl, QUAD_VS, STONE_FS);
+    stoneP = program(gl, QUAD_VS, cached ? stoneSrc('GREAD') : stoneSrc());
+    if (cached) bakeP = program(gl, QUAD_VS, stoneSrc('GBAKE'));
   } catch (err) {
     console.error(err);
     return none;
@@ -482,6 +500,15 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   const lightFb = gl.createFramebuffer()!;
   let lw = 0;
   let lh = 0;
+  // the kept surface: three textures the canvas's size, a ring down the page (a row of the page is at its own row
+  // number, round the texture); which rows of the page it holds, and for which plan of the wall
+  const gFb = gl.createFramebuffer()!;
+  let gTex: WebGLTexture[] = [];
+  let gW = 0;
+  let gH = 0;
+  let haveRow = NaN;
+  let haveKey = '';
+  let bakes = { whole: 0, rows: 0 };
 
   // ---- geometry
   let W = 0; // css px
@@ -508,6 +535,22 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const r = o.scroll.getBoundingClientRect();
     scrollDoc = { left: r.left, top: r.top + window.scrollY };
     canvas.style.left = `${-r.left}px`;
+    if (cached && (gW !== cw || gH !== ch)) {
+      gW = cw;
+      gH = ch;
+      for (const t of gTex) gl!.deleteTexture(t);
+      gTex = [0, 1, 2].map(() => {
+        const t = tex(cw, ch, true, gl!.CLAMP_TO_EDGE);
+        gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.NEAREST);
+        gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, gl!.NEAREST);
+        return t;
+      });
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, gFb);
+      gTex.forEach((t, i) => gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0 + i, gl!.TEXTURE_2D, t, 0));
+      gl!.drawBuffers([gl!.COLOR_ATTACHMENT0, gl!.COLOR_ATTACHMENT1, gl!.COLOR_ATTACHMENT2]);
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+      haveRow = NaN;
+    }
     const w2 = Math.max(2, Math.round(cw / 2));
     const h2 = Math.max(2, Math.round(ch / 2));
     if (w2 !== lw || h2 !== lh) {
@@ -621,7 +664,11 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const sy = window.scrollY;
     const way = dayPlan();
     const fade = way ? { from: way.end - way.endFade, to: way.end } : o.fade();
-    const bandTop = sy - MARGIN * vh;
+    // (the band's top is on a row of the canvas's own grid down the page, so a place on the page is always drawn at
+    // the same point of the stone, and its surface can be kept: at most half a canvas px from where it was)
+    const pitch = BH / canvas.height;
+    const bandRow = Math.round((sy - MARGIN * vh) / pitch);
+    const bandTop = bandRow * pitch;
     // Joined (the Old City's masonry runs into Elsewhere's: leavePlan): the wall is one from Jerusalem's head to the
     // page's foot, and the band may lie across the join; `inElse` then says only whose arch, nave and glass the band
     // is nearer. Not joined: the band is in one stretch of the wall or the other (or in neither: the opener, Rome and
@@ -719,7 +766,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const lg = ledgesWithArch(bandTop - far, bandTop + BH + far, arch).filter((y) => y > passFloor || (arch !== null && Math.abs(y - arch.sill - LEDGE_H / 2) < 1));
     lg.sort((a, b) => Math.abs(a - (bandTop + BH / 2)) - Math.abs(b - (bandTop + BH / 2)));
     const nl = Math.min(MAX_LEDGES, lg.length);
-    for (let i = 0; i < nl; i++) uLedge.set([lg[i] - bandTop, LEDGE_OUT, LEDGE_H, 0], i * 4);
+    for (let i = 0; i < nl; i++) uLedge.set([lg[i] - bandTop, LEDGE_OUT, LEDGE_H, lg[i]], i * 4);
     // the photographs on or near the band, where they are now (with any arrival transform)
     let np = 0;
     let share = 0;
@@ -763,71 +810,123 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     else gl!.uniform2f(lightP.u.uPen, 0.7, 0.7);
     gl!.uniform3f(lightP.u.uGl, GLASS_RAKE[0], GLASS_RAKE[1], inElse || (joined && bandTop + BH > ep!.top) ? 1 : 0);
     gl!.bindVertexArray(vao);
-    gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+    if (!skips.has('light')) gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     // ---- pass 2: the stone
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
     gl!.viewport(0, 0, canvas.width, canvas.height);
-    gl!.useProgram(stoneP.p);
-    gl!.activeTexture(gl!.TEXTURE0);
-    gl!.bindTexture(gl!.TEXTURE_2D, detail);
-    gl!.uniform1i(stoneP.u.uDetail, 0);
-    gl!.activeTexture(gl!.TEXTURE1);
-    gl!.bindTexture(gl!.TEXTURE_2D, light0);
-    gl!.uniform1i(stoneP.u.uLight0, 1);
-    gl!.activeTexture(gl!.TEXTURE2);
-    gl!.bindTexture(gl!.TEXTURE_2D, light1);
-    gl!.uniform1i(stoneP.u.uLight1, 2);
-    gl!.uniform2f(stoneP.u.uSize, W, BH);
-    gl!.uniform2f(stoneP.u.uBand, bandTop, t);
-    gl!.uniform1f(stoneP.u.uPx, px);
-    if (arch) {
-      gl!.uniform4f(stoneP.u.uArch, arch.cx, arch.sill, arch.half, arch.sill - arch.spring);
-      gl!.uniform4f(stoneP.u.uArch2, arch.c, arch.ring, 1, inElse ? 1 : 0);
-    } else gl!.uniform4f(stoneP.u.uArch2, 0, 0, 0, 0);
-    gl!.uniform2f(stoneP.u.uFade, fade.from, fade.to);
-    gl!.uniform4f(stoneP.u.uElse, ep ? ep.top : 0, ep ? ep.whole : 0, joined ? 2 : inElse ? 1 : 0, softLedge ? 0 : lh);
-    gl!.uniform4f(stoneP.u.uElse2, ep ? ep.glassFrom : 0, ep ? ep.glassTo : 0, joined ? lv!.glass0 : 0, joined ? lv!.glass1 : 0);
-    gl!.uniform4fv(stoneP.u.uGlass, glass);
-    gl!.uniform3fv(stoneP.u.uGdir, GLASS_DIR);
-    gl!.uniform1f(stoneP.u.uGain, gain);
-    gl!.uniform3fv(stoneP.u.uDeep, DEEP);
-    gl!.uniform4fv(stoneP.u.uL, uL);
-    gl!.uniform4fv(stoneP.u.uLs, uLs);
-    gl!.uniform4fv(stoneP.u.uLc, uLc);
-    gl!.uniform1i(stoneP.u.uN, n);
-    gl!.uniform4fv(stoneP.u.uLedge, uLedge);
-    gl!.uniform1i(stoneP.u.uNL, nl);
-    gl!.uniform1f(stoneP.u.uSmoke, SMOKE);
-    gl!.uniform3fv(stoneP.u.uAlbedo, ALBEDO);
-    gl!.uniform3fv(stoneP.u.uSmokeC, SMOKE_C);
-    gl!.uniform1f(stoneP.u.uExpo, 1.0);
-    gl!.activeTexture(gl!.TEXTURE3);
-    gl!.bindTexture(gl!.TEXTURE_2D, fieldTex);
-    gl!.uniform1i(stoneP.u.uField, 3);
-    if (jerHead && (joined || !inElse)) gl!.uniform4f(stoneP.u.uPass, jerHead.top, jerHead.whole, 2, 0);
-    else if (o.opener && o.passage) {
-      const pa = o.passage();
-      gl!.uniform4f(stoneP.u.uPhoto, openerBox.left, openerBox.top, openerBox.width, openerBox.height);
-      gl!.uniform4f(stoneP.u.uPass, pa.t0, pa.t1, 1, 0);
-    } else gl!.uniform4f(stoneP.u.uPass, 0, 0, 0, 0);
-    // the way out to the Wall: the daylight, the open masonry under the last ledge, the stone's dressing (none of it
-    // from Elsewhere down: the wall there is the church's own again)
-    // (joined: the daylight and the open masonry are drawn for as long as the band reaches up to where it has gone)
-    const dp = joined ? (bandTop < lv!.to + 60 ? dayPlan() : null) : inElse ? null : dayPlan();
-    if (dp && joined) {
-      gl!.uniform4f(stoneP.u.uLeave, lv!.shrinkTop, ledgeTop(lv!.ledge), lv!.line, 1);
-      gl!.uniform4f(stoneP.u.uLeave2, lv!.from, lv!.to, 0, 0);
-    } else gl!.uniform4f(stoneP.u.uLeave, 0, 0, 0, 0);
-    if (dp) {
-      const top = ledgeTop(dp.ledge);
-      gl!.uniform4f(stoneP.u.uDay, dp.from, top, dp.to, 1);
-      gl!.uniform4f(stoneP.u.uOpen, top + LEDGE_H, GROW_PX, dp.bayFoot, dp.sepFoot);
-      // (under the day the stone's own shades go from the church's to the Wall's as the day comes up to the last ledge)
-      gl!.uniform4f(stoneP.u.uDress, dp.from, top - 20, dp.wallTop, dp.wallTop + 0.4 * dp.vh);
-      gl!.uniform3fv(stoneP.u.uTintUp, TINT_UP);
-      gl!.uniform3fv(stoneP.u.uTintWall, TINT_WALL);
-    } else gl!.uniform4f(stoneP.u.uDay, 0, 0, 0, 0);
-    gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+    // (the stone's uniforms, for the pass that keeps its surface and the pass that shades it)
+    const mod = (a: number, m: number) => ((a % m) + m) % m;
+    const bindStone = (P: ReturnType<typeof program>) => {
+      gl!.useProgram(P.p);
+      gl!.activeTexture(gl!.TEXTURE0);
+      gl!.bindTexture(gl!.TEXTURE_2D, detail);
+      gl!.uniform1i(P.u.uDetail, 0);
+      gl!.activeTexture(gl!.TEXTURE1);
+      gl!.bindTexture(gl!.TEXTURE_2D, light0);
+      gl!.uniform1i(P.u.uLight0, 1);
+      gl!.activeTexture(gl!.TEXTURE2);
+      gl!.bindTexture(gl!.TEXTURE_2D, light1);
+      gl!.uniform1i(P.u.uLight1, 2);
+      gl!.uniform2f(P.u.uSize, W, BH);
+      gl!.uniform2f(P.u.uBand, bandTop, t);
+      gl!.uniform1f(P.u.uPx, px);
+      if (arch) {
+        gl!.uniform4f(P.u.uArch, arch.cx, arch.sill, arch.half, arch.sill - arch.spring);
+        gl!.uniform4f(P.u.uArch2, arch.c, arch.ring, 1, inElse ? 1 : 0);
+      } else gl!.uniform4f(P.u.uArch2, 0, 0, 0, 0);
+      gl!.uniform2f(P.u.uFade, fade.from, fade.to);
+      gl!.uniform4f(P.u.uElse, ep ? ep.top : 0, ep ? ep.whole : 0, joined ? 2 : inElse ? 1 : 0, softLedge ? 0 : lh);
+      gl!.uniform4f(P.u.uElse2, ep ? ep.glassFrom : 0, ep ? ep.glassTo : 0, joined ? lv!.glass0 : 0, joined ? lv!.glass1 : 0);
+      gl!.uniform4fv(P.u.uGlass, glass);
+      gl!.uniform3fv(P.u.uGdir, GLASS_DIR);
+      gl!.uniform1f(P.u.uGain, gain);
+      gl!.uniform3fv(P.u.uDeep, DEEP);
+      gl!.uniform4fv(P.u.uL, uL);
+      gl!.uniform4fv(P.u.uLs, uLs);
+      gl!.uniform4fv(P.u.uLc, uLc);
+      gl!.uniform1i(P.u.uN, n);
+      gl!.uniform4fv(P.u.uLedge, uLedge);
+      gl!.uniform1i(P.u.uNL, nl);
+      gl!.uniform1f(P.u.uSmoke, SMOKE);
+      gl!.uniform3fv(P.u.uAlbedo, ALBEDO);
+      gl!.uniform3fv(P.u.uSmokeC, SMOKE_C);
+      gl!.uniform1f(P.u.uExpo, 1.0);
+      gl!.activeTexture(gl!.TEXTURE3);
+      gl!.bindTexture(gl!.TEXTURE_2D, fieldTex);
+      gl!.uniform1i(P.u.uField, 3);
+      if (jerHead && (joined || !inElse)) gl!.uniform4f(P.u.uPass, jerHead.top, jerHead.whole, 2, 0);
+      else if (o.opener && o.passage) {
+        const pa = o.passage();
+        gl!.uniform4f(P.u.uPhoto, openerBox.left, openerBox.top, openerBox.width, openerBox.height);
+        gl!.uniform4f(P.u.uPass, pa.t0, pa.t1, 1, 0);
+      } else gl!.uniform4f(P.u.uPass, 0, 0, 0, 0);
+      // the way out to the Wall: the daylight, the open masonry under the last ledge, the stone's dressing (none of it
+      // from Elsewhere down: the wall there is the church's own again)
+      // (joined: the daylight and the open masonry are drawn for as long as the band reaches up to where it has gone)
+      const dp = joined ? (bandTop < lv!.to + 60 ? dayPlan() : null) : inElse ? null : dayPlan();
+      if (dp && joined) {
+        gl!.uniform4f(P.u.uLeave, lv!.shrinkTop, ledgeTop(lv!.ledge), lv!.line, 1);
+        gl!.uniform4f(P.u.uLeave2, lv!.from, lv!.to, 0, 0);
+      } else gl!.uniform4f(P.u.uLeave, 0, 0, 0, 0);
+      if (dp) {
+        const top = ledgeTop(dp.ledge);
+        gl!.uniform4f(P.u.uDay, dp.from, top, dp.to, 1);
+        gl!.uniform4f(P.u.uOpen, top + LEDGE_H, GROW_PX, dp.bayFoot, dp.sepFoot);
+        // (under the day the stone's own shades go from the church's to the Wall's as the day comes up to the last ledge)
+        gl!.uniform4f(P.u.uDress, dp.from, top - 20, dp.wallTop, dp.wallTop + 0.4 * dp.vh);
+        gl!.uniform3fv(P.u.uTintUp, TINT_UP);
+        gl!.uniform3fv(P.u.uTintWall, TINT_WALL);
+      } else gl!.uniform4f(P.u.uDay, 0, 0, 0, 0);
+      gl!.uniform2f(P.u.uG, mod(bandRow, canvas.height), canvas.height);
+    };
+    if (cached && bakeP) {
+      const rows = canvas.height;
+      const key = [canvas.width, rows, W, BH, px, arch ? [arch.cx, arch.sill, arch.half, arch.spring, arch.c, arch.ring] : 0, inElse, joined, !!dayPlan() && (joined ? bandTop < lv!.to + 60 : !inElse), JSON.stringify(dayPlan()), JSON.stringify(lv)].join('|');
+      // the rows of the page that have come into the band since the last frame (all of them: a new plan, a jump)
+      let spans: [number, number][] = [];
+      if (key !== haveKey || !(Math.abs(bandRow - haveRow) < rows)) spans = [[0, rows]];
+      else if (bandRow > haveRow) spans = [[mod(haveRow, rows), bandRow - haveRow]];
+      else if (bandRow < haveRow) spans = [[mod(bandRow, rows), haveRow - bandRow]];
+      if (spans.length) {
+        if (spans[0][1] === rows) bakes.whole++;
+        else bakes.rows += spans[0][1];
+        const [g0, n0] = spans[0];
+        if (g0 + n0 > rows) spans = [[g0, rows - g0], [0, g0 + n0 - rows]];
+        gl!.bindFramebuffer(gl!.FRAMEBUFFER, gFb);
+        gl!.viewport(0, 0, canvas.width, rows);
+        bindStone(bakeP);
+        gl!.enable(gl!.SCISSOR_TEST);
+        // (a few hundred rows at a time, each lot with the ledges nearest to itself: the frame's own list is the
+        // nearest to the band's middle, and a row at the band's edge can have its bay's other ledge outside it; a
+        // frame drawn whole mends that when the row comes nearer, a kept row would stay as it was first laid)
+        const all = ledgesWithArch(bandTop - 3900, bandTop + BH + 3900, arch).filter((y) => y > passFloor || (arch !== null && Math.abs(y - arch.sill - LEDGE_H / 2) < 1));
+        const uLb = new Float32Array(MAX_LEDGES * 4);
+        for (const [g0s, ns] of spans)
+          for (let g = g0s; g < g0s + ns; g += 256) {
+            const m = Math.min(256, g0s + ns - g);
+            const mid = (mod(g - bandRow, rows) + m / 2) * pitch + bandTop;
+            const near = all.slice().sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid)).slice(0, MAX_LEDGES);
+            uLb.fill(0);
+            near.forEach((y, i) => uLb.set([y - bandTop, LEDGE_OUT, LEDGE_H, y], i * 4));
+            gl!.uniform4fv(bakeP.u.uLedge, uLb);
+            gl!.uniform1i(bakeP.u.uNL, near.length);
+            gl!.scissor(0, g, canvas.width, m);
+            gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+          }
+        gl!.disable(gl!.SCISSOR_TEST);
+      }
+      haveKey = key;
+      haveRow = bandRow;
+    }
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
+    gl!.viewport(0, 0, canvas.width, canvas.height);
+    bindStone(stoneP);
+    if (cached) gTex.forEach((t, i) => {
+      gl!.activeTexture(gl!.TEXTURE4 + i);
+      gl!.bindTexture(gl!.TEXTURE_2D, t);
+      gl!.uniform1i(stoneP.u[`uG${i}`], 4 + i);
+    });
+    if (!skips.has('stone')) gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     timer.end();
     gl!.bindVertexArray(null);
     drawn = { lights: n, photos: np, ms: performance.now() - started, gain, stretch: inElse ? 'elsewhere' : 'jerusalem', joined, leave: lv, ledges: lg.slice(0, nl).map((y) => Math.round(y)).sort((a, b) => a - b), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null, day: dayPlan(), elsewhere: ep ? { ...ep, arch: ep.arch ? [ep.arch.crown, Math.round(ep.arch.spring), ep.arch.sill] : null } : null } as typeof drawn;
@@ -912,8 +1011,24 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   return {
     relayout,
     onScreen: () => visible && !still(),
-    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (canvas.width * canvas.height) / 1e6, px, light: [lw, lh], float: floatOk, tier: gov.tier, still: still(), visible, gpu: timer.stats(), ...drawn }),
+    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (canvas.width * canvas.height) / 1e6, px, light: [lw, lh], float: floatOk, cached, bakes, tier: gov.tier, still: still(), visible, gpu: timer.stats(), ...drawn }),
     gpuReset: () => timer.reset(),
+    // One frame drawn now and the GPU made to finish it (a pixel read back), n times: the frame's whole cost in ms,
+    // sorted. A frame at a time: several draws to a canvas that is not presented between them are dropped.
+    bench(n = 1) {
+      const px1 = new Uint8Array(4);
+      const out: number[] = [];
+      for (let i = 0; i < n; i++) {
+        gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, px1);
+        const a = performance.now();
+        cancelAnimationFrame(raf);
+        raf = 0;
+        frame(a);
+        gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, px1);
+        out.push(performance.now() - a);
+      }
+      return out.sort((x, y) => x - y);
+    },
     destroy() {
       unregister();
       unregisterElse();
