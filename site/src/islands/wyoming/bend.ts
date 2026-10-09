@@ -347,6 +347,32 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       },
     },
     descent,
+    // THE WATER on the engine (the core's river, d644391; types.ts WATER, the river), behind ?water=engine for now:
+    // the measured discharge (USGS, 16:08 MDT) in through the north edge's three threads, out through the west edge by
+    // a rating that holds the lidar's stage there, over the modelled bed, from the lidar's own water surface, Manning's
+    // n 0.033. Not the default (lead islands-wyoming-4, October 9): it costs 3.6 ms a frame over the bend against an
+    // 8 ms budget the island already exceeds; the stage stands up to 30 cm high below the inflow and 20 to 25 cm low
+    // round the bend until the modelled bed is calibrated on it; its look is the engine's sea (river.ts is ours).
+    // The default is river.ts's surface on the stand-in's still level, its ripples carried by the flow.
+    ...(q.get('water') === 'engine'
+      ? {
+          water: {
+            level: bend.water.inflow.level_up_m,
+            domain: bend.water.domain.world as [number, number, number, number],
+            grid: [541, 529] as [number, number],
+            open: null,
+            surface0: { url: `${base}surface0.json`, rect: bend.water.domain.world as [number, number, number, number] },
+            inflow: {
+              edge: '+x' as const,
+              discharge: bend.water.record.discharge_m3s,
+              threads: bend.water.inflow.threads_en.map(([a, b]: number[]) => [a - cut.e0, b - cut.e0] as [number, number]),
+            },
+            outflow: { edge: '-z' as const, span: bend.water.outflow.span_world as [number, number] },
+            manning: bend.water.manning.n,
+            look: { foaming: { impact: num('impact', 0.3), swash: num('swash', 0.2) } },
+          },
+        }
+      : {}),
 
     ground: async (ctx: IslandContext) => {
       mark('ground start');
@@ -469,7 +495,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const parts: Mesh[] = [slab];
       // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off
       if (q.get('drift') !== '0' && (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift) parts.push(driftWood((bend as unknown as { bar: { drift: DriftPiece[] } }).bar.drift, light, (e, n) => H1(e, n), cut.e0, cut.n0, w.textures.noise));
-      if (q.get('still') !== '0') {
+      if (q.get('still') !== '0' && q.get('water') !== 'engine') {
         const skyFn = core ? valley.behind : hour ? hour.dome : (d: N): N => air.sky(d);
         // the river (river.ts): the stand-in's surface, its ripples carried by the flow, its edge the bed's own
         // contour; &ripples=0 the round-three-first mirror (waterMeshBend, the creek's material) to compare
