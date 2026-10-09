@@ -722,7 +722,7 @@ async function build(
     }
     // the slab's map, and the near map fitted to this frame's view (light.ts)
     light.update(governor.spec.shadow, camera, heightAt);
-    if (ctx.shadows.dynamic) light.invalidate();
+    if (ctx.shadows.dynamic || shadowsOwed()) light.invalidate();
     if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
     // the water's mirror (water/mirror.ts) is drawn from this frame's camera before the scene's pass reads it
     water?.beforeScene();
@@ -1262,6 +1262,15 @@ async function build(
     clearTimeout(timer);
     return holds.length > 0;
   };
+  /** The shadow maps drawn on every frame for a moment after the reveal (?settle=<ms>, default 1500): a near map
+   *  drawn at the reveal could come out without the casters and, under a still camera, stay so until the view moved
+   *  (Australia's cliff shadow off the beach after the warm sea's hold, about half the loads, headless; landing pass). */
+  let shadowsUntil = 0;
+  const shadowsOwed = (): boolean => {
+    if (performance.now() >= shadowsUntil) return false;
+    dirty = true;
+    return true;
+  };
   const pipelineCount = (): number => (renderer as unknown as { _pipelines?: { caches: Map<string, unknown> } })._pipelines?.caches.size ?? 0;
   /** The scene compiled as it stands, out-of-view objects included (frustum culling off while it runs). */
   const compileAll = async (): Promise<number> => {
@@ -1314,6 +1323,7 @@ async function build(
   revealed = true;
   const before = pipelineCount();
   light.invalidate();
+  shadowsUntil = performance.now() + (Number(q.get('settle')) || 1500);
   rig.update(0);
   draw(0);
   dirty = false;

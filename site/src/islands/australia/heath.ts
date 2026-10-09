@@ -38,7 +38,7 @@ export { KIND } from './heath/field';
 // which does nothing when it is already growing. When the kit is the default this belongs in the island's def.)
 if (typeof location !== 'undefined') {
   const q = new URLSearchParams(location.search);
-  if (q.get('heath') === 'kit') warmKit(q);
+  if ((q.get('heath') ?? 'kit') === 'kit') warmKit(q);   // the kit is the default (his review 5); ?heath=old the old heath
 }
 
 /** The record's wind at his minute: 2.96 m/s from 199 degrees (Open-Meteo, 17 March 2026, 14:00 local). */
@@ -118,7 +118,7 @@ export function plantClump(ctx: IslandContext, position: [number, number, number
 }
 
 export async function build(ctx: IslandContext): Promise<void> {
-  const mode = ctx.query.get('heath');
+  const mode = ctx.query.get('heath') ?? 'kit';   // the kit by default (his review 5, October 9); ?heath=old the old heath
   if (!ctx.heightfield || mode === '0') return;
   // (kit: its library begins growing in its workers now, beside the field's long task below; the yield lets the
   // workers start, which they cannot while the main thread is held)
