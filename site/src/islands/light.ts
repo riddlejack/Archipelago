@@ -280,6 +280,11 @@ class NearArray {
     shadowMap.texture.type = UnsignedByteType;
     shadowMap.texture.format = RedFormat;
     shadowMap.depthTexture = depthTexture;
+    // Made on the GPU now, while the shaders that read it are still being built. Left to its first draw (which can
+    // come long after, when the eye first comes down), three makes the depth texture again at that draw and
+    // destroys the first, which every lit shader built before then still binds: "Destroyed texture used in a
+    // submit" on every frame after (round four, r4-E3c), and the first draw read back as empty (E3b's `again`).
+    (builder.renderer as unknown as { initRenderTarget: (t: RenderTarget) => void }).initRenderTarget(shadowMap);
     this.made = { shadowMap, depthTexture };
     return this.made;
   }
