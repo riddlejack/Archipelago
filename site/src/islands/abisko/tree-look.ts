@@ -228,13 +228,15 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
   const aSway = attribute('aSway', 'float') as N;
   const tubeStir = () => positionLocal.add(stir(positionLocal, aSway));
 
-  /** a normal bumped by a height field of the limb's cylinder: differences along the limb and round it */
-  const bumped = (field: (p: N) => N, depth: N, eps: number) => {
+  /** a normal bumped by a height field of the limb's cylinder: differences along the limb and round it. `h0` is the
+   *  field's height at the pixel when the caller has it already (the field is the costly part of the bark: each
+   *  evaluation a 27-cell Worley and three noises, so the pixel's own is not worked out twice) */
+  const bumped = (field: (p: N) => N, depth: N, eps: number, h0In?: N) => {
     const T = normalize(modelViewMatrix.mul(vec4(aAxis, 0)).xyz);
     const Nv = normalViewGeometry;
     const B = cross(T, Nv);
     const round = normalize(vec3(aBark.y.negate(), aBark.x, 0));
-    const h0 = field(aBark).x;
+    const h0 = h0In ?? field(aBark).x;
     const hs = field(aBark.add(vec3(0, 0, eps))).x;
     const hc = field(aBark.add(round.mul(eps))).x;
     return normalize(Nv.sub(T.mul(hs.sub(h0)).add(B.mul(hc.sub(h0))).mul(depth.div(eps))));
@@ -278,7 +280,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
       .add(smoothstep(0.35, 0.05, f.z).mul(0.18).mul(far.oneMinus()));
     const albedo = mix(mix(near, mean, far), vec3(0.66, 0.69, 0.72), clamp(rimed, 0, 0.7));
     bark.colorNode = albedo;
-    bark.normalNode = bumped(field, float(0.016).mul(far.oneMinus()).mul(thin.mul(0.6).oneMinus()), 0.003);
+    bark.normalNode = bumped(field, float(0.016).mul(far.oneMinus()).mul(thin.mul(0.6).oneMinus()), 0.003, f.x);
     bark.roughnessNode = mix(float(0.97), float(0.86), f.z);
     bark.emissiveNode = lit(albedo, 0.1, BARK_LAMP);
     bark.positionNode = tubeStir();
@@ -298,7 +300,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const rimed = smoothstep(0.15, 0.8, normalLocal.y).mul(smoothstep(-0.2, 0.5, mx_noise_float(aBark.mul(vec3(44, 44, 16)).add(9)))).mul(0.55);
     const albedo = mix(mix(near, vec3(0.27, 0.275, 0.275).mul(mix(float(0.55), float(1.1), stain)), far), vec3(0.66, 0.69, 0.72), rimed);
     dead.colorNode = albedo;
-    dead.normalNode = bumped(field, float(0.006).mul(far.oneMinus()), 0.0015);
+    dead.normalNode = bumped(field, float(0.006).mul(far.oneMinus()), 0.0015, f.x);
     dead.emissiveNode = lit(albedo, 0.12, DEAD_LAMP);
     dead.positionNode = tubeStir();
   }

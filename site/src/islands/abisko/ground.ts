@@ -269,8 +269,12 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const near = (nearM === null ? atScale : max(atScale, float(1).sub(smoothstep(nearM, nearM + 6.5, length(toPine))))).toVar();
     // the split: hard at the shoreline, a pixel wide
     const sh = R.shore.toVar();
-    const shE = max(fwidth(sh).mul(0.75), 0.004);
+    const shE = max(fwidth(sh).mul(0.75), 0.004).toVar();
     const land = smoothstep(shE.negate(), shE, sh).toVar();
+    // where each side's own work is done: its side of the split and three pixels over it, so a 2 x 2 block of pixels
+    // at a gate's edge lies wholly where the other side has all of the weight (its derivatives are never shown)
+    const landGate = sh.greaterThan(shE.mul(-4)).toVar();
+    const lakeGate = sh.lessThan(shE.mul(4)).toVar();
     const view = normalize(cameraPosition.sub(positionWorld)).toVar();
     const ng = normalWorldGeometry;
     // the ground's forms and the land's wind-carved snow (snow-sastrugi.ts): the carving's slope high-pass (the
@@ -312,7 +316,14 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const det = vec3(0).toVar();
     If(pixMin.lessThan(0.25), () => {
       // (the coarse octave is relief more than colour: snow a hand across and more varies in its shape, not its white)
-      det.assign(stochasticDetail(detail, uv1, u1x, u1y, 31).mul(fine).add(stochasticDetail(detail, uv2, u2x, u2y, 57).mul(midK).mul(vec3(1.0, 1.0, 0.5))));
+      // (each octave is read only where it is told: the coarse one on the land, the fine one where a pixel is under
+      // 2 cm; the sum is the same)
+      If(midK.greaterThan(0), () => {
+        det.assign(stochasticDetail(detail, uv2, u2x, u2y, 57).mul(midK).mul(vec3(1.0, 1.0, 0.5)));
+      });
+      If(fine.greaterThan(0), () => {
+        det.addAssign(stochasticDetail(detail, uv1, u1x, u1y, 31).mul(fine));
+      });
     });
     const slope = det.xy;
 
@@ -466,7 +477,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
       const seen = float(1).sub(smoothstep(nearPx, farPx, pixMin)).toVar();
       // (about an eighth of a cell's area is lens where one lies; beyond the crisp range that is what a pixel holds)
       lensMean.addAssign(density.mul(0.12).mul(seen.oneMinus()));
-      If(seen.greaterThan(0), () => {
+      If(seen.greaterThan(0).and(landGate), () => {
         const c = vec2(along.div(cellA), across.div(cellC)).toVar();
         const id = floor(c);
         const r = cellRand(id, float(salt)).toVar();
@@ -558,7 +569,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const fb = facet(sA.mul(2), 2);
 
     // ---- the ice (ice.ts), on the lake only ----
-    const ice = iceSurface(terrain, iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX, dY });
+    const ice = iceSurface(terrain, iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX, dY, gate: lakeGate });
 
     let albedo: N = mix(albedoLake, albedoLand, land);
     let dark: N = float(0);

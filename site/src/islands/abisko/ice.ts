@@ -385,6 +385,9 @@ export interface IceInputs {
   /** the pixel's footprint across the screen, world x, z */
   dX: N;
   dY: N;
+  /** where the ice can show (true where it is drawn; the top's land, where it cannot, skips the work): a bool node
+   *  built outside any If(). Left out, the ice is worked out at every pixel. */
+  gate?: N;
 }
 
 /** What the light needs at the pixel from the key (direct) and from the rest (indirect). */
@@ -643,6 +646,23 @@ function bubbles(p: N, v: N, aMax: N): N {
 
 /** The black ice at a pixel of the top. */
 export function iceSurface(terrain: Terrain, F: IceFields, i: IceInputs): IceSurface {
+  const { view } = i;
+  // what the light reads of the ice, declared before the gate so the light (outside it) reads them (TSL: a node
+  // first built inside an If() reads zero after it); on land, where the gate is shut, they are never shown
+  const iceV = vec3(0).toVar();
+  const nIceV = vec3(0, 1, 0).toVar();
+  const work = (): void => {
+    const { ice, nIce } = iceAt(terrain, F, i);
+    iceV.assign(ice);
+    nIceV.assign(nIce);
+  };
+  if (i.gate) If(i.gate, work);
+  else work();
+  return iceLight(iceV, nIceV, view);
+}
+
+/** The ice's colour and its dimpled normal at the pixel (iceSurface's work, inside its gate). */
+function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N } {
   const size = terrain.size;
   const { xz, near, view, fld, t1, t2, g1, g2, click, dX, dY } = i;
   const uvI = i.uvI;
@@ -718,7 +738,11 @@ export function iceSurface(terrain: Terrain, F: IceFields, i: IceInputs): IceSur
   // its surface: all but flat, dimpled
   const dimple = g1.mul(0.001).add(g2.mul(0.00035)).mul(near);
   const nIce = normalize(vec3(dimple.x.negate(), 1, dimple.y.negate())).toVar();
+  return { ice, nIce };
+}
 
+/** The light on the ice, from its colour and normal (outside the gate: cheap, and the top mixes it by its cover). */
+function iceLight(ice: N, nIce: N, view: N): IceSurface {
   return {
     nIce,
     ice,
