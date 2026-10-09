@@ -159,9 +159,15 @@ function swashLinesOf(line: ReturnType<typeof shoreline>): (g: GroundInputs) => 
       const cuspB = sin(p.x.div(3.1).add(n25.a.mul(2.5)).add(1.7)).abs().mul(0.5).add(n11.b.sub(0.5).mul(1.6));
       const a = filteredPulsePeriodic(0, 0.05, d.add(cuspA), 2.3);
       const b = filteredPulsePeriodic(1.1, 1.135, d.add(cuspB), 3.7);
-      const broken = smoothstep(0.42, 0.62, n25.b.mul(0.7).add(n11.a.mul(0.3)));
+      // (round four: broken by the 11 m noise more than the 2.5 m, so a line runs on for metres and does not read as
+      // short hairs from 100 m; and each line has a faint halo some 30 cm wide, the drier sand along its ridge, which
+      // is what is left of it from 300 m)
+      const broken = SAND_R3
+        ? smoothstep(0.42, 0.62, n25.b.mul(0.7).add(n11.a.mul(0.3)))
+        : smoothstep(0.36, 0.56, n11.a.mul(0.65).add(n25.b.mul(0.35)));
+      const halo = SAND_R3 ? float(0) : filteredPulsePeriodic(-0.12, 0.17, d.add(cuspA), 2.3).mul(0.35);
       const face = smoothstep(0.5, 2, d).mul(float(1).sub(smoothstep(24, 32, d))).mul(smoothstep(0.1, 0.25, g.height));
-      v = max(a, b.mul(0.7)).mul(broken).mul(face).mul(along).toVar();
+      v = max(max(a, halo), b.mul(0.7)).mul(broken).mul(face).mul(along).toVar();
     }
     asked.set(g, v);
     return v;
@@ -263,18 +269,19 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
 
   // the lumps: low loose hummocks at 1.1 m, 38 and 13 cm, a few millimetres (his cover's beach is smooth at 2 cm a
   // pixel from the lookout: nothing larger may be strong)
-  // (round four: one rung a band, each its height in proportion to its size, so that each shades the sand by about
-  // as much at the distance where it spans its eight pixels: slopes near 0.03 from 13 cm to 3.3 m, where round
-  // three's were 0.004 to 0.012 and nothing of the dry sand was left once the ripples had gone. The 3.3 m hummocks
-  // are what carries the dry sand from 150 to 400 m. ?sand=r3 for round three's.)
+  // (round four: the two larger rungs raised and one added, each its height near in proportion to its size, so that
+  // each shades the sand by about as much where it spans its eight pixels: slopes near 0.02 to 0.025 at 1.1 and
+  // 3.3 m, where round three's 1.1 m was 0.004 and nothing of the dry sand was left once the ripples had gone. The
+  // 13 and 38 cm rungs stay near round three's: close up the ripples are the sand. The 3.3 m hummocks carry the dry
+  // sand from 150 to 400 m. ?sand=r3 for round three's.)
   const lumps = SAND_R3
     ? mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.004).mul(lumpKeep(1.1))
       .add(mx_noise_float(p.div(0.38)).mul(0.003).mul(lumpKeep(0.38)))
       .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(lumpKeep(0.13)))
-    : mx_noise_float(p.div(3.3).add(vec2(7.1, 61.7))).mul(0.1).mul(lumpKeep(3.3))
-      .add(mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.034).mul(lumpKeep(1.1)))
-      .add(mx_noise_float(p.div(0.38)).mul(0.011).mul(lumpKeep(0.38)))
-      .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0035).mul(lumpKeep(0.13)));
+    : mx_noise_float(p.div(3.3).add(vec2(7.1, 61.7))).mul(0.085).mul(lumpKeep(3.3))
+      .add(mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.024).mul(lumpKeep(1.1)))
+      .add(mx_noise_float(p.div(0.38)).mul(0.005).mul(lumpKeep(0.38)))
+      .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(lumpKeep(0.13)));
   // wind streaks: low ridges about 0.9 m across, 7 m long, along the wind, in some places more than others
   const streakField = smoothstep(0.3, 0.7, n11.r.mul(0.6).add(n25.a.mul(0.4)));
   const streaks = mx_noise_float(vec2(across.div(0.9), along.div(7))).mul(0.011).mul(streakField).mul(streakKeep);

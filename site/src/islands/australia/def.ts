@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, SAND_R3 } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade } from './sand';
 
 /**
  * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -84,9 +84,11 @@ function surface(ctx: IslandContext): GroundSpec {
   const lines = makeSwashLines(ctx, water.level);
   // the ripples' statistics on the sun's light (sand.ts); round two's sand has none
   const shade = r2 ? null : makeSandShade(ctx, shore);
-  // The scan's coarse scale (round four): the set again at 8.6 m, turned, from 30 to about 150 m, where the 2 m
-  // scale has gone (its fade is the engine's, at twelve to forty-eight of its texels a pixel). ?sand=r3: none.
-  const coarse = SAND_R3 || r2 ? 0 : 4.3;
+  // No coarse scale on the sand (round four, measured): the set again at 8.6 m shows from the closest view on (the
+  // engine fades a scale out, never in), and close up its 4 mm texels are grey grit and centimetre flecks over
+  // his soft grains; past 30 m it adds next to nothing, the scan being even at those sizes. What carries the sand
+  // from 30 to 400 m is drawn (sand.ts): the lumps' rungs and the ripples' statistics.
+  const coarse = 0;
 
   // The sand (round two, item 5; both sets). His beach from the lookout is smooth, peach and soft, with no ripple
   // pattern at the distances he sees it from, and a wide band of darker, warmer wet sand behind the swash (the
