@@ -572,14 +572,15 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   };
   perFrame();
   const stopFrame = ctx.onFrame(perFrame);
+  // The two tiling textures' anisotropy is the mount's tier's and stays (as ground.ts's maps): three takes a
+  // sampler's new anisotropy only with the texture's new version, which uploads it again and makes its mips, a
+  // stutter at every step of the governor (core3-load, 8 October 2026). Set before either is first drawn.
+  rippleTex.anisotropy = ctx.governor.tier >= 2 ? 1 : 8;
+  laceTex.anisotropy = ctx.governor.tier >= 2 ? 2 : 8;
   const setTier = (tier: number): void => {
     uBend.value = tier >= 1 ? 0 : 1;
     uFine.value = tier >= 1 ? 0 : 1;
-    rippleTex.anisotropy = tier >= 2 ? 1 : 8;
-    rippleTex.needsUpdate = true;
     uLaceFine.value = tier >= 1 ? 0 : 1;
-    laceTex.anisotropy = tier >= 2 ? 2 : 8;
-    laceTex.needsUpdate = true;
   };
   if (ctx.governor.tier !== 0) setTier(ctx.governor.tier);
   const stopTier = ctx.governor.onChange((tier) => setTier(tier));

@@ -220,7 +220,7 @@
 //   `def.water.look` (a WaterLook) holds an island's numbers: absorption, the deep colour, the wind, the ripples,
 //   the foam's sources and life, the lace's sizes.
 //   Tier 1 and up shed the lace's finest (and the wind sea's finest tile; with ?windsea=off the fine ripple scale);
-//   tier 2 and up the anisotropic filtering.
+//   a mount at tier 2 or up the anisotropic filtering (kept as mounted: a change would upload the textures again).
 //   The foam itself is at every tier.
 //   The cut walls (water/walls.ts). Where the slab's cut passes through the water, the water is cut too: on
 //   every stretch of the border whose bed is under the water, a translucent wall from the bed's profile (the
