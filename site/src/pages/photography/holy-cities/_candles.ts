@@ -180,7 +180,7 @@ import { announce, lite } from './_titles';
 import { lampArt, mountFloatLights, type FloatHandle } from './_candles-lights';
 import { flicker, gpuTimer, mountCandleGround } from './_candles-ground';
 import { eyeAbove } from './_elevator';
-import { ARCH_LEAD, ARCH_TRACK_CSS, ELSE_LEAD, ELSE_WHOLE, ENDING_LEAD, ENDING_LINK_TOP_CSS, ENDING_TRACK_CSS, RING, SILL_M, archPlan, elsePlan, inArch, ledgesWithArch, sillLedge, type ArchPlan } from './_candles-wall';
+import { ARCH_LEAD, ARCH_TRACK_CSS, ELSE_LEAD, archLead, ELSE_WHOLE, ENDING_LEAD, ENDING_LINK_TOP_CSS, ENDING_TRACK_CSS, RING, SILL_M, archPlan, elsePlan, inArch, ledgesWithArch, sillLedge, type ArchPlan } from './_candles-wall';
 
 export const CANDLE_CLICK = true;
 /** The opening's track in the room (CSS, for _HolyCities.astro): wall, the arch's 5.2 m, wall (_candles-wall.ts). */
@@ -624,8 +624,9 @@ export function candleGround(ctx: LightContext): LightHandle {
   // Jerusalem's head (October 9, 2026: Jerusalem stands under Florence, not at the room's top). The wall begins to
   // show a quarter of a window over #jerusalem and is whole an eighth over it, as Elsewhere's does over its own
   // section (ELSE_LEAD, ELSE_WHOLE: Florence's plinth is seated on those lines, _florence-view.ts footFor); nothing
-  // of this ground is painted above that, so none of it is under the opener, Rome or Florence. The join itself
-  // (the plinth into this wall, the lamps kindling out of the dark) is not designed yet.
+  // of this ground is painted above that, so none of it is under the opener, Rome or Florence. The join: the plinth
+  // goes, dark, over this wall already whole and all but unlit under it; its lamps kindle one after another as they
+  // come into the window (_candles-lights.ts `kindle`); the arch's ring begins a third of a window under the plinth.
   // (Until then the room opened here: a landing on the dome photograph's own colours and half a screen of passage
   // into the stone, Jack, October 6, 2026. The ground's `opener` option and the shader's landing are kept, unused.)
   const jerusalem = ctx.section('jerusalem');
@@ -646,7 +647,9 @@ export function candleGround(ctx: LightContext): LightHandle {
     const vw = document.documentElement.clientWidth;
     // (a phone: the title stands on the wall over the arch, at the track's top, so the arch's ring starts under it)
     const title = track.querySelector<HTMLElement>('[data-hc-title]');
-    const lead = !desk.matches && title ? Math.max(ARCH_LEAD, title.offsetHeight + Math.min(RING, 0.25 * 0.86 * vw) + 56) : undefined;
+    // (the wall over the crown: ARCH_LEAD and a quarter of a window more, so the ring stands clear of Florence's plinth)
+    const over = archLead(window.innerHeight);
+    const lead = !desk.matches && title ? Math.max(over, title.offsetHeight + Math.min(RING, 0.25 * 0.86 * vw) + 56) : over;
     return (plan = archPlan(ctx.doc(track).top, vw, !desk.matches, lead));
   };
   readArch();
@@ -699,6 +702,11 @@ export function candleGround(ctx: LightContext): LightHandle {
           return ledgesWithArch(top, bottom, plan).filter((y) => y > pa.t0 + 0.42 * window.innerHeight);
         },
         sill: () => (plan ? { ledge: sillLedge(plan), left: plan.cx - plan.half, right: plan.cx + plan.half } : null),
+        // Florence's foot into this wall, dark to dark (October 9, 2026): the lights of the wall over the arch and
+        // beside its head are not burning when the wall comes into the window; each kindles, in its turn, once its
+        // flame has been seen. From the arch's springing down they burn as they always did (the nave's own light is
+        // behind them there, and a fling to the Holy Sepulchre's rows lands on a lit wall).
+        kindle: () => (plan ? { top: -1e9, bottom: plan.spring } : null),
         // a click on the wall is the wall's; one inside the opening is the nave's
         clickable: (x, yDoc) => !(plan && inArch(plan, x, yDoc)),
         // (where the photographs rest: their boxes without the room's arrival transform, which holds a photograph
@@ -743,7 +751,7 @@ export function candleGround(ctx: LightContext): LightHandle {
       elsewhere: () => {
         const sec = ctx.section('elsewhere');
         const ph = elsePhotos();
-        return sec && ph.length ? { secTop: restingBox(sec).top, rowsFoot: Math.max(...ph.map((p) => p.bottom)), foot: restingBox(scroll).bottom, arch: plan2 } : null;
+        return sec && ph.length ? { secTop: restingBox(sec).top, rowsTop: Math.min(...ph.map((p) => p.top)), rowsFoot: Math.max(...ph.map((p) => p.bottom)), foot: restingBox(scroll).bottom, arch: plan2 } : null;
       },
       floats2: () => floats2,
       nave2: () => nave2,

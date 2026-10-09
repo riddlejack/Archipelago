@@ -44,6 +44,13 @@
 // taper anywhere on that wall as in Jerusalem. Of its own lights it has only the candles' return, where the glass's
 // light goes: a tray or two on the one ledge in the open wall under Elsewhere's last row, two or three lamps hanging
 // in that wall, and two trays on the sill of the ending's arch. None in the rail's column, none under the sill.
+//
+// Jerusalem's head (October 9, 2026: Jerusalem stands under Florence's dark plinth; `kindle`). The lights of the wall
+// over the arch are not burning when the wall first comes into the window: each waits dark (its lamp or tray a faint
+// shape) until its flame is first in the window, then kindles in its turn, one after another on the clock
+// (_candles-ground.ts gives the turns and brings each one's light up on the stone with its flame). Once lit a light
+// stays lit for the visit, whatever is laid out again. Nothing is read or set from the scroll position but that one
+// test of whether a flame has yet been seen.
 
 import { governor } from '../../../components/room/governor';
 import { LEDGE_OUT, dayPlan, ledgeTop } from './_candles-wall';
@@ -81,6 +88,9 @@ export interface FloatOptions {
    *  plant a taper); instead a tray or two on one ledge (its middle, document px; 0: none) and a few lamps hanging
    *  from `from` to `to` (document px), none in the rail's column, and two trays, not three, on the arch's sill. */
   ending?: () => { ledge: number; from: number; to: number } | null;
+  /** The lights whose flames stand between these (document px) wait dark until they are first in the window, then
+   *  kindle one after another (`wait`, `wake` on their entries; the ground's loop gives the turns). null: none. */
+  kindle?: () => { top: number; bottom: number } | null;
 }
 /** One light, for the ground its light falls on. */
 export interface FloatEntry {
@@ -97,6 +107,12 @@ export interface FloatEntry {
   shown: number; // 0..1: always 1 (it was the fade near the rail's lines; the ground and the nave still read it)
   lamp?: number; // 1: a hanging lamp (its bowl shades the wall below it)
   sill?: boolean; // it stands on the arch's sill (its light also falls into the opening: _candles.ts)
+  /** it has not been lit yet (Jerusalem's head): no light and no flame until the ground's loop gives it its turn,
+   *  which sets `wait` false, `born` to the moment it kindles, and calls `wake` with the ms until then */
+  wait?: boolean;
+  wake?: (delayMs: number) => void;
+  /** how long it takes to come up once kindled, ms (default 1000) */
+  kindleMs?: number;
 }
 export interface FloatHandle {
   relayout(): void;
@@ -397,6 +413,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     document.head.appendChild(st);
   }
   const gov = governor();
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const layer = document.createElement('div');
   layer.className = 'hc-float';
   layer.setAttribute('aria-hidden', 'true');
@@ -410,6 +427,9 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     a: number;
   }
   let lights: Light[] = [];
+  /** the lights already kindled (Jerusalem's head), by kind and place: they stay lit when the layer is laid again */
+  const woken = new Set<string>();
+  let kindleIn: { top: number; bottom: number } | null = null;
   let layerTop = 0;
   let signature = '';
   let LW = 0;
@@ -457,6 +477,26 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
       seed: Math.abs(Math.sin(x * 12.9898 + flameYLayer * 78.233) * 43758.5453) % 1, shown: 1,
       el, box: { left, top, right: left + w, bottom: top + h }, inRail: railR > 0 && x < railR, a, ...extra,
     };
+    // Jerusalem's head: not burning until it has been seen (the still tiers are lit: nothing kindles where nothing moves)
+    if (kindleIn && !kindle && kind !== 'taper' && l.yDoc >= kindleIn.top && l.yDoc < kindleIn.bottom && gov.tier < 4 && !reduced.matches) {
+      const key = `${kind}:${Math.round(x)}:${Math.round(l.yDoc)}`;
+      if (!woken.has(key)) {
+        l.wait = true;
+        l.kindleMs = 1500;
+        body.style.opacity = '0.2';
+        flame.style.opacity = '0';
+        l.wake = (delayMs: number) => {
+          woken.add(key);
+          body.style.transition = `opacity 1500ms ease-out ${Math.max(0, Math.round(delayMs))}ms`;
+          body.style.opacity = '1';
+          // (where no ground drives the flame, it comes up with the body)
+          if (!layer.classList.contains('hc-float--driven')) {
+            flame.style.transition = `opacity 1500ms ease-out ${Math.max(0, Math.round(delayMs))}ms`;
+            flame.style.opacity = '';
+          }
+        };
+      }
+    }
     lights.push(l);
     return l;
   }
@@ -479,7 +519,8 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     const sl = o.sill?.() ?? null;
     const way = dayPlan();
     const own = o.ending?.() ?? null;
-    const sig = [W, Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), own ? `e${Math.round(own.ledge)},${Math.round(own.from)},${Math.round(own.to)}` : '', way ? `${Math.round(way.ledge)},${Math.round(way.sepFoot)},${Math.round(way.wallTop)},${way.vh}` : '', sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
+    kindleIn = o.kindle?.() ?? null;
+    const sig = [W, kindleIn ? `k${Math.round(kindleIn.top)},${Math.round(kindleIn.bottom)}` : '', Math.round(reg.top), Math.round(reg.bottom), Math.round(hr.left), own ? `e${Math.round(own.ledge)},${Math.round(own.from)},${Math.round(own.to)}` : '', way ? `${Math.round(way.ledge)},${Math.round(way.sepFoot)},${Math.round(way.wallTop)},${way.vh}` : '', sl ? `${Math.round(sl.ledge)},${Math.round(sl.left)},${Math.round(sl.right)}` : '', ...photos.map((p) => `${Math.round(p.left)},${Math.round(p.top)},${Math.round(p.right)},${Math.round(p.bottom)}`), ...avoid.map((p) => `${Math.round(p.top)},${Math.round(p.bottom)}`)].join('|');
     if (sig === signature) return;
     signature = sig;
     layerTop = reg.top;
@@ -688,7 +729,7 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     relayout: () => layout(),
     entries: () => lights,
     drive: (on: boolean) => layer.classList.toggle('hc-float--driven', on),
-    info: () => ({ lights: lights.length, lamps: lights.filter((l) => l.kind === 'lamp').length, trays: lights.filter((l) => l.kind === 'tray').length, tapers: lit.length, inRail: lights.filter((l) => l.inRail).length, lastClick, visible }),
+    info: () => ({ waiting: lights.filter((l) => l.wait).length, lights: lights.length, lamps: lights.filter((l) => l.kind === 'lamp').length, trays: lights.filter((l) => l.kind === 'tray').length, tapers: lit.length, inRail: lights.filter((l) => l.inRail).length, lastClick, visible }),
     destroy() {
       io?.disconnect();
       ro?.disconnect();
