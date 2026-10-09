@@ -66,7 +66,8 @@ function smoothSphere(detail: number) {
  *  and rosemary stand in his 009, with a ragged leafy edge. One surface: each direction from the middle goes out to the
  *  farthest lobe it meets, so the lobes meet in soft creases, and its normals are shared, so no facet shows. */
 function clumpGeometry(seed: number) {
-  const g = smoothSphere(3);
+  // (162 vertices: at 642 the cape at 120 m cost 23.9 ms against 7.6, its triangles a pixel across under 4x MSAA)
+  const g = smoothSphere(2);
   const pos = g.getAttribute('position') as THREE.BufferAttribute;
   let s = seed * 9301 + 49297;
   const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
@@ -201,7 +202,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
     m.colorNode = tint.mul(shade);
     // the clumps in the normal, so the light breaks on them, and the leaves' clusters close by
     const bump = vec3(c1.sub(c2), c2.mul(0.3), c2.sub(c1.mul(0.7))).mul(pine ? 0.55 : 0.45)
-      .add(vec3(c0, c0.mul(0.4).negate(), noise.solid(p, 0.13, 0.11, 0.61, 0.29).mul(leafy)).mul(0.5));
+      .add(vec3(c0, c0.mul(0.4).negate(), c0.mul(-0.7)).mul(0.5));
     m.normalNode = transformNormalToView(normalize(normalWorld.add(bump)));
     m.positionNode = place(pine ? 1.0 : 1.6);
     m.aoNode = float(LEAF_SKY);
