@@ -106,6 +106,9 @@ export interface Sage {
   dispose(): void;
 }
 
+/** The near level's draw order: before anything at 0, its fullest tier first (createSage, DRAW ORDER). */
+const ORDER_NEAR = -20;
+
 export function createSage(o: SageOptions): Sage {
   const object = new THREE.Group();
   object.name = 'sage';
@@ -182,6 +185,13 @@ export function createSage(o: SageOptions): Sage {
       b.mesh.onBeforeRender = probe;
       object.add(b.mesh);
     }
+    // DRAW ORDER (builder P, round three). Leaves and wood are cut out by alpha to coverage, so a pixel of them is
+    // shaded before its depth is known and nothing drawn earlier can be spared by it: only what is drawn LATER, behind
+    // it, fails the depth test unshaded. So the near level goes down before anything opaque at order 0 (the ground,
+    // the trees, the far cards), its tiers with the most blades (the plants largest on screen, the nearest) first,
+    // the wood after the leaves that hide most of it; within a batch the plants are written nearest first (update).
+    leaves.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR - i; });
+    wood.forEach((b) => { b.mesh.renderOrder = ORDER_NEAR + 1; });
     if (o.groundShade !== false) {
       shade = new Batch(shadeBase, 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -10; // before any other transparent thing: it darkens the ground and nothing else
@@ -195,6 +205,8 @@ export function createSage(o: SageOptions): Sage {
   const corner = new THREE.Vector4();
   let lastKey = '';
   let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024);
+  /** the plants of this selection nearest first: a key (size on screen, then the plant's number) sorted natively */
+  let near1st = new Float64Array(1024);
   const centreUp = new Map<number, number>();
   const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null, far: null };
 
@@ -314,6 +326,11 @@ export function createSage(o: SageOptions): Sage {
       }
     }
 
+    // ---- the order the plants are written in: nearest first (DRAW ORDER), the plant's number under the size's key
+    if (near1st.length < n) near1st = new Float64Array(vS.length);
+    for (let i = 0; i < n; i++) near1st[i] = Math.floor(-Math.log2(Math.max(vS[i], 1e-3)) * 4096) * 16777216 + i;
+    const order = near1st.subarray(0, n).sort();
+    const at = (k: number): number => { const v = order[k]; return v - Math.floor(v / 16777216) * 16777216; };
     // ---- wood first (what is thick enough to see, within a seventh of the budget: a closed crown hides its twigs), then the leaves within what is left
     for (const b of leaves) b.count = 0;
     for (const b of wood) b.count = 0;
@@ -340,7 +357,8 @@ export function createSage(o: SageOptions): Sage {
       for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > woodMost) lo = mid; else hi = mid; }
       woodPx = hi;
     }
-    for (let i = 0; i < n; i++) {
+    for (let k = 0; k < n; k++) {
+      const i = at(k);
       const P = vCell[i].plants, q = vOff[i];
       const p = lib.plants[P[q + P_PLANT]];
       if (p.woodCount === 0) continue;
@@ -363,7 +381,8 @@ export function createSage(o: SageOptions): Sage {
     }
     const g = solve(want, all, n, leafSizes, Math.max(50_000, budget - woodTris - shadeTris));
     let leafTris = 0;
-    for (let i = 0; i < n; i++) {
+    for (let k = 0; k < n; k++) {
+      const i = at(k);
       const P = vCell[i].plants, q = vOff[i], s = vS[i];
       const p = lib.plants[P[q + P_PLANT]];
       const keep = Math.max(FEWEST, Math.min(all[i], want[i] * g));

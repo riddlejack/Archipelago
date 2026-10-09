@@ -37,6 +37,8 @@ export type { Kind } from './grow';
 
 /** device pixels per metre at which a tree keeps every blade (a twig is then about 20 px long) */
 export const FULL = 130;
+/** The trees' draw order: after the sage's near level (order -20 and under), before anything at 0 (DRAW ORDER). */
+const ORDER_TREES = -12;
 /** a broadleaf tree's sprays keep every blade from this many device pixels per metre (a spray card is then about 39 px long; drawn larger it is cut from a clump tile): its count falls with its size on screen from here */
 export const FULL_BROAD = 130;
 /** below this many device pixels per metre a tree is not drawn (a 15 m tree is then 24 px tall) */
@@ -282,6 +284,11 @@ export function createTrees(o: TreesOptions): Trees {
       b.mesh.onBeforeRender = probe;
       object.add(b.mesh);
     }
+    // DRAW ORDER (builder P, round three; the sage's index.ts says why): foliage and wood are cut out by alpha to
+    // coverage, so they go down before anything opaque at order 0 (the ground, the far cards) and after the sage's near
+    // level, the tiers with the most blades first, the wood after the foliage; within a batch, nearest first (update).
+    [leaves, sprays].forEach((set) => set.forEach((b, i) => { b.mesh.renderOrder = ORDER_TREES - i * 0.01; }));
+    for (const b of [...wood, ...tubes]) b.mesh.renderOrder = ORDER_TREES + 0.5;
     // (the grove's trees have their own far level, the clumps: no spire)
     if (!clumps) {
       const far = spireMaterial(U);
@@ -303,6 +310,8 @@ export function createTrees(o: TreesOptions): Trees {
   const corner = new THREE.Vector4();
   let lastKey = '';
   let vCell: Cell[] = [], vOff = new Int32Array(1024), vS = new Float32Array(1024), want = new Float32Array(1024), all = new Float32Array(1024), rel = new Float32Array(1024);
+  /** the trees of this selection nearest first: a key (size on screen, then the tree's number) sorted natively */
+  let near1st = new Float64Array(1024);
   const stat: TreesStats = { ready: false, trees: 0, triangles: { foliage: 0, wood: 0, tubes: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null };
 
   const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
@@ -438,7 +447,13 @@ export function createTrees(o: TreesOptions): Trees {
       for (let k = 0; k < 10; k++) { const mid = Math.sqrt(lo * hi); if (woodTotal(mid) > budget * 0.125) lo = mid; else hi = mid; }
       woodPx = hi;
     }
-    for (let i = 0; i < n; i++) {
+    // (nearest first: DRAW ORDER)
+    if (near1st.length < n) near1st = new Float64Array(vS.length);
+    for (let i = 0; i < n; i++) near1st[i] = Math.floor(-Math.log2(Math.max(vS[i], 1e-3)) * 4096) * 16777216 + i;
+    const order = near1st.subarray(0, n).sort();
+    const at = (k: number): number => { const v = order[k]; return v - Math.floor(v / 16777216) * 16777216; };
+    for (let k = 0; k < n; k++) {
+      const i = at(k);
       const cell = vCell[i], P = cell.trees, q = vOff[i], s = vS[i];
       const p = L.trees[P[q + P_TREE]], scale = P[q + P_SCALE];
       const lo = woodKept(i, woodPx);
@@ -538,7 +553,8 @@ export function createTrees(o: TreesOptions): Trees {
       d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
       d[w + 12] = fade; d[w + 13] = 0; d[w + 14] = 0; d[w + 15] = 0;
     };
-    for (let i = 0; i < n; i++) {
+    for (let k = 0; k < n; k++) {
+      const i = at(k);
       const P = vCell[i].trees, q = vOff[i], s = vS[i];
       const p = L.trees[P[q + P_TREE]];
       const keep = kept(i, cutK, g);
