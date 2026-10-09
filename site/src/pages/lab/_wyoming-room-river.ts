@@ -1,0 +1,857 @@
+// The Wyoming room's river as LIVE water over ground that was drawn once (October 9, 2026). Lab page:
+// wyoming-room-river.astro. The engine draws each river piece ONCE with the island's water surface hidden (the bed's
+// cobbles and sand, the banks); the piece is a page-laid WebGPU canvas on the engine's own device, and every animation
+// frame the pieces in the window are painted again by ONE fragment pass each: the water. The compositor carries the
+// canvases with the page; script only repaints inside them (the wind's pattern, _wyoming-room-wind.ts).
+//
+// THE CONTRACT
+//   const field = await loadRiverField(base, bendJson.water, { e0, n0 })      once: the island's rasters -> two textures' worth
+//   const river = mountRiver(device, {
+//     field,                       depth, level, shore, bank, flow (see RiverField)
+//     width, height,               a piece, device px (every piece the same size)
+//     pxm, dpr,                    device px a metre; device px a CSS px
+//     xc, v0, sinP, cosP,          the room's parallel lens: a page point (X, Y device px) is world x (north) =
+//                                  xc + (X - width / 2) / pxm and v = v0 + Y / pxm, where v = z sinP - y cosP
+//                                  (z east, y up, the lens looking due west pitched P below the horizon)
+//     sun: [x, y, z],              toward the sun, the engine's world (x north, y up, z east)
+//     still?: boolean,             reduced motion: one picture (time held), no frame loop
+//     margin?: number,             CSS px round the window that is kept painted (600)
+//     look?: Partial<RiverLook>,   colours and amounts (RIVER_LOOK)
+//   })
+//   river.setBed(k, canvas, source)   piece k (page top = k * height): `canvas` is the page-laid canvas (the module
+//                                     configures it), `source` the engine's canvas holding the bed just drawn (same task)
+//   river.drop(k)                     the piece's textures freed
+//   river.setCovers(rects)            page rectangles (CSS px) that are opaque over the water (photographs): not painted
+//   river.ring(pageX, pageY, radius?, strength?)   THE HOOK for the cast toy: a fly line's ring or a trout's rise at a
+//                                     page point (CSS px), now: rings open from it at 0.3 m/s and drift with the
+//                                     current for about 3 s (eight at once). A stub of a look, there to be shaped.
+//   river.freeze(t | null), river.now(), river.stat, river.bench(), river.stop()
+// The module's own loop paints only pieces in the window (and the margin), on one clock shared by every piece; the
+// ripples' phase comes from the world position, so nothing changes at a seam. The scroll moves nothing but the page.
+//
+// WHERE THE WATER COMES FROM. Depth at a pixel = the lidar's water surface (surface0.bin, MEASURED, 1 m) less the
+// island's bed (bed.bin, 0.5 m, under the water MODELLED: Manning through the lidar's width at the discharge measured
+// upstream at his minute; nothing sounded it). Direction: flow.png, the main centreline's downstream tangent
+// (MODELLED from the channel's shape). Speed: Manning's depth law on the modelled depth, 1.2 m/s at the 1 m mean
+// (bend.json water.manning: 1.04 to 1.29 m/s through the sections), so MODELLED, tied to the measured discharge.
+//
+// THE PICTURE, per pixel: the bed the engine drew, seen through the water (Beer-Lambert on the depth along the
+// refracted path there and back, red first, toward the river's own green-blue), shifted by the moving surface's slope
+// so the cobbles shimmer, with the sun's caustic net over the shallows; the sky by Fresnel at the lens' real 45
+// degrees (about 2.5 %: this lens sees INTO the river where his low photograph sees the sky ON it); the sun's glints
+// by Cox-Munk on the pixel's slope (the sun stands 15 to 20 degrees off this lens' mirror line at his minute, so the
+// glitter is honest). The surface: one baked ripple field (1024 x 1024 over 8 m, 220 waves) at three scales and
+// turns, each carried downstream by the flow in two cross-faded half-period phases (Vlachos 2010); rougher in
+// standing streaks and over the shallows, glassy with slow slicks (boils) in the pool, slack inside an eddy line under
+// a steep bank; the waterline is the bed's own contour (B-spline of the 0.5 m depth), breathing a few millimetres,
+// with a thin damp band above it.
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export interface RiverLook {
+  /** RMS slope of the ripples at roughness 1 */
+  slope: number;
+  /** bed shift per metre of depth per unit slope (refraction) */
+  refract: number;
+  caustic: number;
+  /** the sun's strength on the glints, and the narrow facet lobe's sigma (slope) */
+  glint: number; facet: number;
+  /** the capillary sheen's share and sigma */
+  sheen: number; sheenSigma: number;
+  /** the cross-fade's period, s */
+  period: number;
+  /** the waterline's breathing, m of level per unit ripple height */
+  lap: number;
+  /** damp band above the waterline, m of height; its darkening (and the drowned bed's) */
+  wetBand: number; wet: [number, number, number];
+  /** what comes back up out of deep water, display-linear */
+  body: [number, number, number];
+  /** attenuation per metre of DEPTH (the path there and back, 2.35 d, is folded in by the shader) */
+  kappa: [number, number, number];
+  /** the sky the surface mirrors (display-linear) and a gain on its Fresnel share (1: the lens' real angle) */
+  sky: [number, number, number]; skyGain: number;
+}
+export const RIVER_LOOK: RiverLook = {
+  slope: 0.12, refract: 0.34, caustic: 0.55, glint: 3.6, facet: 0.022, sheen: 0.4, sheenSigma: 0.12, period: 2.4, lap: 0.004,
+  wetBand: 0.02, wet: [0.6, 0.58, 0.54],
+  body: [0.03, 0.085, 0.125], kappa: [0.42, 0.12, 0.13],
+  // skyGain 3: the sky's share as a lens about 62 degrees off the vertical would have it (7 %), a DECLARED lift over
+  // this lens' real 2.5 %, so the ripples shade the deep water; ?sky=1 is the real angle
+  sky: [0.2, 0.36, 0.66], skyGain: 3,
+};
+
+export interface RiverField {
+  /** lattice (the island's bed sheet): samples W x H at `cell` m; column i is world x = x0 + i cell (north), row j world z = z0 + j cell (east) */
+  W: number; H: number; cell: number; x0: number; z0: number;
+  /** the mean water level, world y */
+  level0: number;
+  /** rgba16float, W x H: depth m (under 0: the ground stands over the water), distance to the shore m, bank (0 a bar, 1 a steep bank within 4 m), 0 */
+  a: Uint16Array;
+  /** rgba16float, W x H: downstream direction (x north, z east), speed m/s, level - level0 m */
+  b: Uint16Array;
+  sample: (x: number, z: number) => { depth: number; level: number; speed: number; dir: [number, number]; shore: number; bank: number };
+  ms: number;
+}
+
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+const half = (v: number): number => {
+  f32[0] = v;
+  const x = u32[0], s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 112, m = x & 0x7fffff;
+  if (e <= 0) return e < -10 ? s : s | (((m | 0x800000) >> (1 - e)) + 0x1000 >> 13);
+  if (e >= 31) return s | 0x7c00;
+  return (s | (e << 10) | (m >> 13)) + ((m >> 12) & 1);
+};
+
+/** The island's rasters into the river's field (see the head: what is measured and what is modelled). */
+export async function loadRiverField(base: string, water: any, cut: { e0: number; n0: number }): Promise<RiverField> {
+  const t0 = performance.now();
+  const sheet = async (name: string): Promise<{ w: number; h: number; west: number; south: number; cell: number; d: Float32Array }> => {
+    const [j, b] = await Promise.all([fetch(`${base}${name}.json`).then((r) => r.json()), fetch(`${base}${name}.bin`).then((r) => r.arrayBuffer())]);
+    const r = j.rect_en_m ?? j.rect_en, q = new Uint16Array(b), d = new Float32Array(q.length);
+    for (let i = 0; i < q.length; i++) d[i] = j.min_m + q[i] * j.step_m;
+    return { w: j.width, h: j.height, west: r.west, south: r.south, cell: Array.isArray(j.cell_m) ? j.cell_m[0] : j.cell_m, d };
+  };
+  const flowPx = async (): Promise<{ w: number; h: number; px: Uint8ClampedArray }> => {
+    const bmp = await createImageBitmap(await (await fetch(`${base}flow.png`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d', { willReadFrequently: true }) as OffscreenCanvasRenderingContext2D;
+    g.drawImage(bmp, 0, 0);
+    return { w: bmp.width, h: bmp.height, px: g.getImageData(0, 0, bmp.width, bmp.height).data };
+  };
+  const [bed, surf, chan, flow] = await Promise.all([sheet('bed'), sheet('surface0'), sheet('channel-bed'), flowPx()]);
+  // ---- on the water's 1 m lattice: the level and the flow carried out from the wet cells over the banks (nearest first)
+  const sw = surf.w, sh = surf.h, sn = sw * sh;
+  const lvl = new Float32Array(sn), fx = new Float32Array(sn), fz = new Float32Array(sn), dep = new Float32Array(sn);
+  const seen = new Uint8Array(sn), queue = new Int32Array(sn);
+  let qh = 0, qt = 0, sum = 0, wet = 0;
+  for (let k = 0; k < sn; k++) {
+    const d = surf.d[k] - chan.d[k];
+    if (d > 0.015) {
+      lvl[k] = surf.d[k]; dep[k] = d; seen[k] = 1; queue[qt++] = k; sum += surf.d[k]; wet++;
+      const e = (flow.px[k * 4] - 128) / 127, n = (flow.px[k * 4 + 1] - 128) / 127, l = Math.hypot(e, n) || 1;
+      fx[k] = n / l; fz[k] = e / l;
+    }
+  }
+  const level0 = sum / Math.max(wet, 1);
+  while (qh < qt) {
+    const k = queue[qh++], i = k % sw, j = (k - i) / sw;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= sw || jj >= sh) continue;
+      const kk = jj * sw + ii;
+      if (seen[kk]) continue;
+      seen[kk] = 1; lvl[kk] = lvl[k]; fx[kk] = fx[k]; fz[kk] = fz[k]; dep[kk] = 0; queue[qt++] = kk;
+    }
+  }
+  const blur = (a: Float32Array, r: number): void => {
+    const t = new Float32Array(sn);
+    for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const ii = i + d; if (ii >= 0 && ii < sw) { s += a[j * sw + ii]; n++; } } t[j * sw + i] = s / n; }
+    for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) { let s = 0, n = 0; for (let d = -r; d <= r; d++) { const jj = j + d; if (jj >= 0 && jj < sh) { s += t[jj * sw + i]; n++; } } a[j * sw + i] = s / n; }
+  };
+  blur(lvl, 2); blur(fx, 2); blur(fz, 2); blur(dep, 2);
+  // ---- on the bed's 0.5 m lattice
+  const W = bed.w, H = bed.h, N = W * H, cell = bed.cell;
+  const at1 = (a: Float32Array, e: number, n: number): number => {
+    const u = Math.min(sw - 1.001, Math.max(0, (n - surf.south) / surf.cell)), v = Math.min(sh - 1.001, Math.max(0, (e - surf.west) / surf.cell));
+    const i = Math.floor(u), j = Math.floor(v), a0 = u - i, b0 = v - j, k = j * sw + i;
+    return (a[k] * (1 - a0) + a[k + 1] * a0) * (1 - b0) + (a[k + sw] * (1 - a0) + a[k + sw + 1] * a0) * b0;
+  };
+  const depth = new Float32Array(N), level = new Float32Array(N), speed = new Float32Array(N), dx = new Float32Array(N), dz = new Float32Array(N);
+  const inside = (e: number, n: number): boolean => e >= surf.west && e <= surf.west + (sh - 1) * surf.cell && n >= surf.south && n <= surf.south + (sw - 1) * surf.cell;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const k = j * W + i, e = bed.west + j * cell, n = bed.south + i * cell;
+    if (!inside(e, n)) { depth[k] = -3; level[k] = level0; dx[k] = 0; dz[k] = -1; continue; }
+    level[k] = at1(lvl, e, n);
+    depth[k] = Math.max(-3, Math.min(4, level[k] - bed.d[k]));
+    const x = at1(fx, e, n), z = at1(fz, e, n), l = Math.hypot(x, z) || 1;
+    dx[k] = x / l; dz[k] = z / l;
+    // Manning: v ~ d^(2/3), 1.2 m/s at the 1 m mean depth (the depth smoothed over 2 m so the speed is a smooth field)
+    speed[k] = 1.2 * Math.pow(Math.min(2.5, Math.max(0.05, at1(dep, e, n))), 2 / 3);
+  }
+  // distance to the shore (chamfer, cells), and the bank: how far the ground stands over the water within 4 m
+  const dist = new Float32Array(N);
+  for (let k = 0; k < N; k++) dist[k] = depth[k] > 0 ? 1e6 : 0;
+  const relax = (k: number, kk: number, w: number): void => { if (dist[kk] + w < dist[k]) dist[k] = dist[kk] + w; };
+  for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const k = j * W + i; if (!dist[k]) continue; relax(k, k - 1, 1); relax(k, k - W, 1); relax(k, k - W - 1, 1.414); relax(k, k - W + 1, 1.414); }
+  for (let j = H - 2; j > 0; j--) for (let i = W - 2; i > 0; i--) { const k = j * W + i; if (!dist[k]) continue; relax(k, k + 1, 1); relax(k, k + W, 1); relax(k, k + W + 1, 1.414); relax(k, k + W - 1, 1.414); }
+  const rise = new Float32Array(N), tmp = new Float32Array(N), R = Math.round(4 / cell);
+  for (let k = 0; k < N; k++) rise[k] = Math.max(0, -depth[k]);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let m = 0; for (let d = -R; d <= R; d += 2) { const ii = i + d; if (ii >= 0 && ii < W) m = Math.max(m, rise[j * W + ii]); } tmp[j * W + i] = m; }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let m = 0; for (let d = -R; d <= R; d += 2) { const jj = j + d; if (jj >= 0 && jj < H) m = Math.max(m, tmp[jj * W + i]); } rise[j * W + i] = m; }
+  const a = new Uint16Array(N * 4), b = new Uint16Array(N * 4);
+  const bankOf = (k: number): number => Math.min(1, Math.max(0, (rise[k] - 0.5) / 1.5));
+  for (let k = 0; k < N; k++) {
+    a[k * 4] = half(depth[k]); a[k * 4 + 1] = half(Math.min(dist[k] * cell, 30)); a[k * 4 + 2] = half(bankOf(k)); a[k * 4 + 3] = 0;
+    b[k * 4] = half(dx[k]); b[k * 4 + 1] = half(dz[k]); b[k * 4 + 2] = half(speed[k]); b[k * 4 + 3] = half(level[k] - level0);
+  }
+  const x0 = bed.south - cut.n0, z0 = bed.west - cut.e0;
+  void water;
+  return {
+    W, H, cell, x0, z0, level0, a, b, ms: performance.now() - t0,
+    sample: (x, z) => {
+      const i = Math.min(W - 1, Math.max(0, Math.round((x - x0) / cell))), j = Math.min(H - 1, Math.max(0, Math.round((z - z0) / cell))), k = j * W + i;
+      return { depth: depth[k], level: level[k], speed: speed[k], dir: [dx[k], dz[k]], shore: dist[k] * cell, bank: bankOf(k) };
+    },
+  };
+}
+
+const VERT = /* wgsl */ `
+@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const WAVES = 220, RIP = 1024;
+// the ripple field: unit-RMS slope (x, y), curvature and height of a sum of waves with whole wave vectors on the tile
+const BAKE_FRAG = /* wgsl */ `
+struct B { norm: vec4f, w: array<vec4f, ${WAVES}> };
+@group(0) @binding(0) var<uniform> b: B;
+@fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let uv = pos.xy / ${RIP}.0;
+  var s = vec2f(0.0); var c = 0.0; var h = 0.0;
+  for (var i = 0; i < ${WAVES}; i++) {
+    let w = b.w[i];
+    let k = length(w.xy);
+    let th = 6.2831853 * (dot(w.xy, uv) + w.w);
+    let cs = cos(th); let sn = sin(th);
+    s += w.z * (w.xy / k) * cs;
+    c -= w.z * k * sn;
+    h += w.z / k * sn;
+  }
+  return vec4f(s * b.norm.x, c * b.norm.y, h * b.norm.z);
+}`;
+const MIP_FRAG = /* wgsl */ `
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var lin: sampler;
+@fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  return textureSampleLevel(src, lin, pos.xy * 2.0 / vec2f(textureDimensions(src)), 0.0);
+}`;
+
+const RINGS = 8;
+const WATER_FRAG = /* wgsl */ `
+struct U {
+  origin: vec2f, size: vec2f,
+  time: f32, pxm: f32, show: f32, pad: f32,
+  cam: vec4f,    // xc, v0, sinP, cosP
+  lat: vec4f,    // field: x of column 0, z of row 0, 1 / cell, level0
+  latN: vec4f,   // 1 / W, 1 / H, W, H
+  sun: vec4f,    // toward the sun (x north, y up, z east); strength
+  sky: vec4f,    // rgb; gain on its Fresnel share
+  body: vec4f,   // rgb; refraction
+  kappa: vec4f,  // rgb per metre of depth; caustic
+  tune: vec4f,   // slope RMS, facet sigma, sheen share, sheen sigma
+  tune2: vec4f,  // period, lap, wet band, -
+  wet: vec4f,
+  rings: array<vec4f, ${RINGS}>, // world x, z, start time, strength (0: none); radius in ringR
+  ringR: array<vec4f, ${RINGS / 4}>,
+};
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var bed: texture_2d<f32>;
+@group(0) @binding(2) var bedUp: texture_2d<f32>;
+@group(0) @binding(3) var bedDn: texture_2d<f32>;
+@group(0) @binding(4) var fieldA: texture_2d<f32>;
+@group(0) @binding(5) var fieldB: texture_2d<f32>;
+@group(0) @binding(6) var rip: texture_2d<f32>;
+@group(0) @binding(7) var noise: texture_2d<f32>;
+@group(0) @binding(8) var lin: sampler;
+@group(0) @binding(9) var rep: sampler;
+
+fn fuv(x: f32, z: f32) -> vec2f { return (vec2f(x - u.lat.x, z - u.lat.y) * u.lat.z + 0.5) * u.latN.xy; }
+fn hash2(n: f32) -> vec2f { return fract(sin(vec2f(n * 12.9898, n * 78.233)) * 43758.5453); }
+// the depth through a cubic B-spline of the 0.5 m sheet (four bilinear taps): the waterline is one smooth contour
+fn depthSmooth(uv: vec2f) -> f32 {
+  let st = uv * u.latN.zw - 0.5;
+  let i = floor(st); let f = st - i;
+  let w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0;
+  let w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+  let w3 = f * f * f / 6.0;
+  let w2 = 1.0 - w0 - w1 - w3;
+  let g0 = w0 + w1; let g1 = w2 + w3;
+  let h0 = (i - 0.5 + w1 / g0) * u.latN.xy;
+  let h1 = (i + 1.5 + w3 / g1) * u.latN.xy;
+  return g0.y * (g0.x * textureSampleLevel(fieldA, lin, vec2f(h0.x, h0.y), 0.0).r + g1.x * textureSampleLevel(fieldA, lin, vec2f(h1.x, h0.y), 0.0).r)
+       + g1.y * (g0.x * textureSampleLevel(fieldA, lin, vec2f(h0.x, h1.y), 0.0).r + g1.x * textureSampleLevel(fieldA, lin, vec2f(h1.x, h1.y), 0.0).r);
+}
+fn bedAt(p: vec2f) -> vec3f {
+  let uv = vec2f(clamp(p.x, 0.5, u.size.x - 0.5), p.y) / u.size;
+  if (p.y < 0.5) { return textureSampleLevel(bedUp, lin, vec2f(uv.x, uv.y + 1.0), 0.0).rgb; }
+  if (p.y > u.size.y - 0.5) { return textureSampleLevel(bedDn, lin, vec2f(uv.x, uv.y - 1.0), 0.0).rgb; }
+  return textureSampleLevel(bed, lin, uv, 0.0).rgb;
+}
+// one scale of the ripple field carried by the flow: two half-period phases cross-faded, each cycle a new place on the tile
+fn layer(p: vec2f, vel: vec2f, tile: f32, turn: f32, sf: f32, stag: f32, jit: f32) -> vec4f {
+  let c = cos(turn); let s = sin(turn);
+  let T = u.tune2.x;
+  let tt = u.time / T + stag + jit;
+  let ph1 = fract(tt); let ph2 = fract(tt + 0.5);
+  let w = abs(ph1 * 2.0 - 1.0);
+  let q1 = p - vel * (sf * (ph1 - 0.5) * T);
+  let q2 = p - vel * (sf * (ph2 - 0.5) * T);
+  let lod = max(log2(${RIP}.0 / (u.pxm * tile)), 0.0);
+  let a = textureSampleLevel(rip, rep, vec2f(q1.x * c - q1.y * s, q1.x * s + q1.y * c) / tile + hash2(floor(tt) + stag * 17.0), lod);
+  let b = textureSampleLevel(rip, rep, vec2f(q2.x * c - q2.y * s, q2.x * s + q2.y * c) / tile + hash2(floor(tt + 0.5) + stag * 17.0 + 31.7), lod);
+  let m = mix(a, b, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
+  return vec4f(m.x * c + m.y * s, m.y * c - m.x * s, m.z, m.w);
+}
+
+@fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let bed0 = textureLoad(bed, vec2i(pos.xy), 0).rgb;
+  let G = pos.xy + u.origin;
+  let sinP = u.cam.z; let cosP = u.cam.w;
+  let x = u.cam.x + (G.x - u.size.x * 0.5) / u.pxm;
+  let v = u.cam.y + G.y / u.pxm;
+  // the water's plane: its level here (a first look at the mean level's place is within centimetres)
+  let fb = textureSampleLevel(fieldB, lin, fuv(x, (v + u.lat.w * cosP) / sinP), 0.0);
+  let z = (v + (u.lat.w + fb.a) * cosP) / sinP;
+  let uvf = fuv(x, z);
+  let fa = textureSampleLevel(fieldA, lin, uvf, 0.0);
+  var d = fa.r;
+  let band = u.tune2.z;
+  if (d < -0.25) { return vec4f(bed0, 1.0); }
+  if (abs(d) < 0.14) { d = mix(depthSmooth(uvf), d, smoothstep(0.07, 0.14, abs(d))); }
+  let p = vec2f(x, z);
+  var dir = fb.xy / max(length(fb.xy), 0.2);
+  // slack water and a slow return inside the eddy line under a steep bank
+  let nz = textureSampleLevel(noise, rep, p / 37.0, 0.0);
+  let eddyAt = 1.3 + 1.6 * textureSampleLevel(noise, rep, vec2f(dot(p, dir) / 23.0, 0.37), 0.0).b;
+  let main = mix(1.0, smoothstep(eddyAt - 0.45, eddyAt + 0.45, fa.g), fa.b);
+  let seam = fa.b * exp(-pow((fa.g - eddyAt) / 0.3, 2.0));
+  let vel = dir * fb.z * mix(-0.12, 1.0, main);
+  // rough and smooth water: standing streaks along the flow, the riffle over the shallows, the pool's glass and its slow slicks
+  let st = textureSampleLevel(noise, rep, vec2f(dot(p, vec2f(-dir.y, dir.x)) / 2.3, dot(p, dir) / 19.0), 0.0).g;
+  let shallow = 1.0 - smoothstep(0.12, 0.6, d);
+  let pool = smoothstep(1.0, 1.45, d);
+  let film = smoothstep(0.0, 0.06, d);
+  let b1 = textureSampleLevel(noise, rep, p / 6.1 + u.time * vec2f(0.011, 0.004), 0.0).b;
+  let b2 = textureSampleLevel(noise, rep, p / 4.3 - u.time * vec2f(0.006, -0.009) + 0.37, 0.0).a;
+  let boil = smoothstep(0.24, 0.38, b1 * b2) * pool;
+  var rough = 0.72 + 0.7 * (st - 0.5) + 0.5 * (nz.r - 0.5);
+  rough = rough * mix(1.0, 0.5, pool) * (1.0 - 0.65 * boil) * mix(0.45, 1.0, main) + shallow * (0.45 + 0.6 * nz.g) + seam * 0.7;
+  rough = max(rough, 0.08) * film;
+  let jit = nz.a * 0.5;
+  let l0 = layer(p, vel, 8.0, 0.0, 1.0, 0.0, jit);
+  let l1 = layer(p, vel, 3.1, 2.1, 1.12, 0.33, jit);
+  let l2 = layer(p, vel, 19.0, 4.0, 0.9, 0.67, jit);
+  let wF = 0.7 + 0.7 * shallow + 0.5 * seam;
+  let wS = 0.5 + 0.6 * pool;
+  var slope = (l0.xy + l1.xy * wF + l2.xy * wS) * (rough * u.tune.x);
+  // THE HOOK: rings from a point (a fly line's touch, a rise), carried by the current
+  for (var i = 0; i < ${RINGS}; i++) {
+    let r = u.rings[i];
+    if (r.w <= 0.0) { continue; }
+    let age = u.time - r.z;
+    if (age <= 0.0 || age > 3.5) { continue; }
+    let rel = p - (r.xy + vel * age);
+    let dist = length(rel);
+    let front = u.ringR[i / 4][i % 4] + 0.3 * age;
+    let e = (dist - front) / 0.16;
+    slope += rel / max(dist, 0.01) * (sin((dist - front) * 52.0) * exp(-e * e) * exp(-age * 1.1) * 0.35 * r.w);
+  }
+  // the waterline breathes with the long ripples; a damp band stands over it
+  let dL = d + u.tune2.y * (l2.w + 0.6 * l0.w) * film;
+  let grain = textureSampleLevel(noise, rep, p / 0.9, 0.0).r - 0.5;
+  let damp = smoothstep(0.0, band * 0.35, d + band * (1.0 + 0.7 * grain));
+  if (damp <= 0.0 && u.show < 0.5) { return vec4f(bed0, 1.0); }
+  let wa = smoothstep(0.0, 0.012, dL);
+  let refr = slope * (u.body.a * min(max(dL, 0.0), 1.2)) * u.pxm * vec2f(1.0, sinP);
+  let bl = pow(bedAt(pos.xy + refr), vec3f(2.2)) * mix(vec3f(1.0), u.wet.rgb, damp);
+  if (u.show > 0.5) {
+    if (u.show < 1.5) { return vec4f(vec3f(d / 2.0), 1.0); }
+    if (u.show < 2.5) { return vec4f(dir * 0.5 + 0.5, fb.z / 2.0, 1.0); }
+    if (u.show < 3.5) { return vec4f(slope * 2.0 + 0.5, rough * 0.5, 1.0); }
+    return vec4f(fa.g / 20.0, fa.b, seam, 1.0);
+  }
+  // the sun's caustic net on the bed (the ripples' curvature focusing through the depth), gone by a metre
+  let curv = (l0.z + 1.3 * l1.z * wF) * rough;
+  let caust = clamp(1.0 + u.kappa.a * curv * smoothstep(0.0, 0.2, dL) * exp(-dL / 0.55), 0.55, 2.4);
+  let tr = exp(-u.kappa.rgb * (max(dL, 0.0) * 2.35));
+  // (the light in the water's body gathers and thins under the ripples too, gently)
+  let under = bl * caust * tr + u.body.rgb * (1.0 - tr) * (1.0 + 0.42 * clamp(curv, -1.8, 1.8));
+  let n = normalize(vec3f(-slope.x, 1.0, -slope.y));
+  let V = vec3f(0.0, sinP, cosP);
+  let fres = (0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.05), 5.0)) * u.sky.a;
+  let R = reflect(-V, n);
+  let L = normalize(u.sun.xyz);
+  // (brighter toward the sun's side of the sky, deeper overhead: a ripple's two faces mirror different sky)
+  let skyC = u.sky.rgb * clamp(1.0 + 3.2 * (dot(R, L) - dot(reflect(-V, vec3f(0.0, 1.0, 0.0)), L)), 0.35, 2.4);
+  // the sun's glints (Cox-Munk): the pixel's facets round its slope that turn the sun into the lens
+  let Hh = normalize(V + L);
+  let ds = -Hh.xz / max(Hh.y, 0.05) - slope;
+  let dd = dot(ds, ds);
+  let s1 = u.tune.y * u.tune.y; let s2 = u.tune.w * u.tune.w * rough * rough + 1e-4;
+  let pdf = (1.0 - u.tune.z) * exp(-dd / (2.0 * s1)) / (6.2832 * s1) + u.tune.z * exp(-dd / (2.0 * s2)) / (6.2832 * s2);
+  let fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, Hh), 0.0), 5.0);
+  let glint = min(u.sun.w * fh * pdf / (4.0 * sinP * pow(max(Hh.y, 0.05), 4.0)), 6.0) * film * step(0.0, L.y);
+  let col = under * (1.0 - fres) + skyC * fres + vec3f(1.0, 0.97, 0.9) * glint;
+  return vec4f(pow(mix(bl, col, wa), vec3f(1.0 / 2.2)), 1.0);
+}`;
+
+export interface RiverOptions {
+  field: RiverField;
+  width: number; height: number; pxm: number; dpr: number;
+  xc: number; v0: number; sinP: number; cosP: number;
+  sun: [number, number, number];
+  still?: boolean; margin?: number; look?: Partial<RiverLook>;
+}
+interface Piece { k: number; canvas: HTMLCanvasElement; ctx: any; bed: any; ubuf: any; bind: any | null; stale: boolean }
+type Rect = { x: number; y: number; w: number; h: number };
+
+export function mountRiver(dev: any, o: RiverOptions) {
+  const g = globalThis as any, TU = g.GPUTextureUsage, BU = g.GPUBufferUsage;
+  const format: string = (navigator as any).gpu.getPreferredCanvasFormat();
+  const W = o.width, H = o.height, F = o.field;
+  const look: RiverLook = { ...RIVER_LOOK, ...(o.look ?? {}) };
+  const mod = (code: string): any => dev.createShaderModule({ code });
+  const vert = mod(VERT);
+  const pipe = (frag: string, fmt: string): any => dev.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: mod(frag), entryPoint: 'f', targets: [{ format: fmt }] }, primitive: { topology: 'triangle-list' } });
+  const lin = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  const rep = dev.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
+  const quad = (p: any, bind: any, view: any): void => {
+    const enc = dev.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    pass.setPipeline(p); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+    dev.queue.submit([enc.finish()]);
+  };
+  // ---- the field's two sheets
+  const sheet = (data: Uint16Array): any => {
+    const t = dev.createTexture({ size: [F.W, F.H], format: 'rgba16float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+    dev.queue.writeTexture({ texture: t }, data, { bytesPerRow: F.W * 8, rowsPerImage: F.H }, [F.W, F.H]);
+    return t;
+  };
+  const fieldA = sheet(F.a), fieldB = sheet(F.b);
+  // ---- the ripple field, baked on the GPU once, with its mips
+  const levels = Math.log2(RIP) + 1;
+  const ripT = dev.createTexture({ size: [RIP, RIP], format: 'rgba16float', mipLevelCount: levels, usage: TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT });
+  {
+    let seed = 977;
+    const rnd = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const wv = new Float32Array(4 + WAVES * 4), used = new Set<string>();
+    let n = 0, s2 = 0, c2 = 0, h2 = 0;
+    while (n < WAVES) {
+      // wavelengths from 4 cm to 2 m on the 8 m tile; the slope's amplitude falling gently with the wave number
+      const m = 4 * Math.pow(50, rnd()), th = rnd() * Math.PI * 2;
+      const mx = Math.round(m * Math.cos(th)), my = Math.round(m * Math.sin(th)), key = `${mx},${my}`, k = Math.hypot(mx, my);
+      if (k < 3 || k > 205 || used.has(key)) continue;
+      used.add(key);
+      const amp = Math.pow(k, -0.35) * (0.5 + rnd());
+      wv.set([mx, my, amp, rnd()], 4 + n * 4);
+      s2 += amp * amp / 2; c2 += amp * amp * k * k / 2; h2 += amp * amp / (k * k) / 2;
+      n++;
+    }
+    wv.set([1 / Math.sqrt(s2), 1 / Math.sqrt(c2), 1 / Math.sqrt(h2), 0], 0);
+    const buf = dev.createBuffer({ size: wv.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
+    dev.queue.writeBuffer(buf, 0, wv);
+    const bake = pipe(BAKE_FRAG, 'rgba16float'), mip = pipe(MIP_FRAG, 'rgba16float');
+    quad(bake, dev.createBindGroup({ layout: bake.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: buf } }] }), ripT.createView({ baseMipLevel: 0, mipLevelCount: 1 }));
+    for (let l = 1; l < levels; l++) {
+      quad(mip, dev.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [{ binding: 0, resource: ripT.createView({ baseMipLevel: l - 1, mipLevelCount: 1 }) }, { binding: 1, resource: lin }] }), ripT.createView({ baseMipLevel: l, mipLevelCount: 1 }));
+    }
+  }
+  // ---- four sheets of smooth tiling noise (256 x 256, three octaves each)
+  const noiseT = dev.createTexture({ size: [256, 256], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+  {
+    let seed = 4411;
+    const rnd = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const px = new Uint8Array(256 * 256 * 4);
+    for (let ch = 0; ch < 4; ch++) {
+      const acc = new Float32Array(256 * 256);
+      for (const [n, amp] of [[8, 0.55], [16, 0.3], [32, 0.15]] as [number, number][]) {
+        const lat = new Float32Array(n * n).map(() => rnd());
+        const sm = (t: number): number => t * t * (3 - 2 * t);
+        for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
+          const u = (i / 256) * n, v = (j / 256) * n, i0 = Math.floor(u), j0 = Math.floor(v), a = sm(u - i0), b = sm(v - j0), i1 = (i0 + 1) % n, j1 = (j0 + 1) % n;
+          acc[j * 256 + i] += amp * ((lat[j0 * n + i0] * (1 - a) + lat[j0 * n + i1] * a) * (1 - b) + (lat[j1 * n + i0] * (1 - a) + lat[j1 * n + i1] * a) * b);
+        }
+      }
+      // stretched to the whole range (the sum of octaves crowds the middle)
+      for (let k = 0; k < 256 * 256; k++) px[k * 4 + ch] = Math.round(255 * Math.min(1, Math.max(0, (acc[k] - 0.5) * 1.9 + 0.5)));
+    }
+    dev.queue.writeTexture({ texture: noiseT }, px, { bytesPerRow: 1024, rowsPerImage: 256 }, [256, 256]);
+  }
+  const water = pipe(WATER_FRAG, format);
+  const none = dev.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT });
+
+  const UN = 48 + RINGS * 4 + RINGS;
+  const data = new Float32Array(UN);
+  const pieces = new Map<number, Piece>();
+  const rings: { x: number; z: number; t: number; s: number; r: number }[] = [];
+  let covers: Rect[] = [];
+  const t00 = performance.now();
+  let frozen: number | null = o.still ? 0 : null;
+  let show = 0;
+  const now = (): number => frozen ?? (performance.now() - t00) / 1000;
+  const margin = o.margin ?? 600;
+
+  const setBed = (k: number, canvas: HTMLCanvasElement, source: HTMLCanvasElement): void => {
+    let P = pieces.get(k);
+    if (!P) {
+      canvas.width = W; canvas.height = H;
+      const ctx = (canvas as any).getContext('webgpu');
+      ctx.configure({ device: dev, format, alphaMode: 'opaque' });
+      P = { k, canvas, ctx, bed: dev.createTexture({ size: [W, H], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT }), ubuf: dev.createBuffer({ size: UN * 4, usage: BU.UNIFORM | BU.COPY_DST }), bind: null, stale: true };
+      pieces.set(k, P);
+    }
+    dev.queue.copyExternalImageToTexture({ source }, { texture: P.bed }, [W, H]);
+    for (const n of [k - 1, k, k + 1]) { const q = pieces.get(n); if (q) { q.stale = true; paint(q, now(), null); } }
+  };
+  const drop = (k: number): void => {
+    const P = pieces.get(k);
+    if (!P) return;
+    pieces.delete(k);
+    try { P.ctx.unconfigure(); } catch { /* gone */ }
+    P.bed.destroy(); P.ubuf.destroy();
+    for (const n of [k - 1, k + 1]) { const q = pieces.get(n); if (q) q.stale = true; }
+  };
+  const bindFor = (P: Piece): any => {
+    if (P.stale || !P.bind) {
+      const up = pieces.get(P.k - 1), dn = pieces.get(P.k + 1);
+      // (a neighbour not yet drawn: this piece's own edge rows stand in, the sampler clamps)
+      P.bind = dev.createBindGroup({ layout: water.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: { buffer: P.ubuf } },
+        { binding: 1, resource: P.bed.createView() }, { binding: 2, resource: (up ?? P).bed.createView() }, { binding: 3, resource: (dn ?? P).bed.createView() },
+        { binding: 4, resource: fieldA.createView() }, { binding: 5, resource: fieldB.createView() }, { binding: 6, resource: ripT.createView() }, { binding: 7, resource: noiseT.createView() },
+        { binding: 8, resource: lin }, { binding: 9, resource: rep },
+      ] });
+      P.stale = false;
+    }
+    return P.bind;
+  };
+  void none;
+  /** The piece's rows [y0, y1) less the covers, as scissor rectangles (device px in the piece). */
+  const open = (P: Piece, y0: number, y1: number): Rect[] => {
+    const top = P.k * H;
+    const holes = covers.map((c) => ({ x0: Math.ceil(c.x * o.dpr), x1: Math.floor((c.x + c.w) * o.dpr), y0: Math.ceil(c.y * o.dpr) - top, y1: Math.floor((c.y + c.h) * o.dpr) - top })).filter((h) => h.y1 > y0 && h.y0 < y1 && h.x1 > h.x0);
+    const ys = [...new Set([y0, y1, ...holes.flatMap((h) => [h.y0, h.y1]).filter((y) => y > y0 && y < y1)])].sort((a, b) => a - b);
+    const out: Rect[] = [];
+    for (let i = 0; i + 1 < ys.length; i++) {
+      const a = ys[i], b = ys[i + 1];
+      const hs = holes.filter((h) => h.y0 <= a && h.y1 >= b).sort((p, q) => p.x0 - q.x0);
+      let x = 0;
+      for (const h of hs) { if (h.x0 > x) out.push({ x, y: a, w: Math.min(h.x0, W) - x, h: b - a }); x = Math.max(x, Math.min(h.x1, W)); }
+      if (x < W) out.push({ x, y: a, w: W - x, h: b - a });
+    }
+    return out;
+  };
+  const paint = (P: Piece, t: number, band: [number, number] | null): number => {
+    const d = data;
+    d[0] = 0; d[1] = P.k * H; d[2] = W; d[3] = H;
+    d[4] = t; d[5] = o.pxm; d[6] = show; d[7] = 0;
+    d[8] = o.xc; d[9] = o.v0; d[10] = o.sinP; d[11] = o.cosP;
+    d[12] = F.x0; d[13] = F.z0; d[14] = 1 / F.cell; d[15] = F.level0;
+    d[16] = 1 / F.W; d[17] = 1 / F.H; d[18] = F.W; d[19] = F.H;
+    d[20] = o.sun[0]; d[21] = o.sun[1]; d[22] = o.sun[2]; d[23] = look.glint;
+    d.set(look.sky, 24); d[27] = look.skyGain;
+    d.set(look.body, 28); d[31] = look.refract;
+    d.set(look.kappa, 32); d[35] = look.caustic;
+    d[36] = look.slope; d[37] = look.facet; d[38] = look.sheen; d[39] = look.sheenSigma;
+    d[40] = look.period; d[41] = look.lap; d[42] = look.wetBand; d[43] = 0;
+    d.set(look.wet, 44); d[47] = 0;
+    for (let i = 0; i < RINGS; i++) { const q = rings[i], j = 48 + i * 4; if (q) { d[j] = q.x; d[j + 1] = q.z; d[j + 2] = q.t; d[j + 3] = q.s; d[48 + RINGS * 4 + i] = q.r; } else d[j + 3] = 0; }
+    dev.queue.writeBuffer(P.ubuf, 0, d);
+    const enc = dev.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: P.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0.3, 0.33, 0.33, 1] }] });
+    pass.setPipeline(water); pass.setBindGroup(0, bindFor(P));
+    let px = 0;
+    const rects = band ? open(P, Math.max(0, Math.floor(band[0])), Math.min(H, Math.ceil(band[1]))) : [{ x: 0, y: 0, w: W, h: H }];
+    for (const r of rects) { if (r.w <= 0 || r.h <= 0) continue; pass.setScissorRect(r.x, r.y, r.w, r.h); pass.draw(3); px += r.w * r.h; }
+    pass.end();
+    dev.queue.submit([enc.finish()]);
+    return px;
+  };
+
+  // ---- the loop: the pieces in the window (and the margin), each its rows there less the covers
+  const stat = { frames: 0, scriptMs: 0, worstMs: 0, painted: 0, px: 0 };
+  let running = true, was = new Set<number>();
+  const visible = (): { P: Piece; band: [number, number] }[] => {
+    const y0 = (window.scrollY - margin) * o.dpr, y1 = (window.scrollY + window.innerHeight + margin) * o.dpr;
+    const out: { P: Piece; band: [number, number] }[] = [];
+    for (const P of pieces.values()) { const top = P.k * H; if (top + H > y0 && top < y1) out.push({ P, band: [y0 - top, y1 - top] }); }
+    return out;
+  };
+  const frame = (): void => {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    if (frozen !== null && !dirty) return;
+    dirty = false;
+    const a0 = performance.now(), t = now(), vis = visible(), seen = new Set<number>();
+    while (rings.length && t - rings[0].t > 4) rings.shift();
+    let px = 0;
+    for (const { P, band } of vis) { px += paint(P, t, band); seen.add(P.k); }
+    // a piece that has left the margin is left whole (nothing cleared behind a cover's old place)
+    for (const k of was) if (!seen.has(k)) { const P = pieces.get(k); if (P) paint(P, t, null); }
+    was = seen;
+    const ms = performance.now() - a0;
+    stat.frames++; stat.scriptMs += ms; stat.painted = vis.length; stat.px = px;
+    if (ms > stat.worstMs) stat.worstMs = ms;
+  };
+  let dirty = true;
+  requestAnimationFrame(frame);
+  // held time (reduced motion, a check): the picture still follows the scroll's margin
+  window.addEventListener('scroll', () => { dirty = true; }, { passive: true });
+
+  return {
+    setBed, drop, pieces, stat, look, now,
+    setCovers: (r: Rect[]): void => { covers = r; dirty = true; },
+    /** THE HOOK (see the head): rings from a page point (CSS px), now. */
+    ring: (pageX: number, pageY: number, radius = 0.05, strength = 1): void => {
+      const x = o.xc + (pageX * o.dpr - W / 2) / o.pxm, v = o.v0 + (pageY * o.dpr) / o.pxm;
+      rings.push({ x, z: (v + F.level0 * o.cosP) / o.sinP, t: now(), s: strength, r: radius });
+      while (rings.length > RINGS) rings.shift();
+    },
+    /** The world point of the water under a page point (CSS px), and the field there. */
+    at: (pageX: number, pageY: number) => {
+      const x = o.xc + (pageX * o.dpr - W / 2) / o.pxm, v = o.v0 + (pageY * o.dpr) / o.pxm, z = (v + F.level0 * o.cosP) / o.sinP;
+      return { x, z, ...F.sample(x, z) };
+    },
+    freeze: (t: number | null): void => { frozen = t; dirty = true; },
+    show: (n: number): void => { show = n; dirty = true; },
+    repaint: (): void => { const t = now(); for (const { P, band } of visible()) paint(P, t, band); },
+    /** GPU ms one frame of water costs: the window's pieces painted n times in a frame, timed to the GPU's end, against once. */
+    bench: async (n = 8, rounds = 6): Promise<{ one: number; many: number; perFrameMs: number; pieces: number; px: number }> => {
+      let px = 0;
+      const run = async (m: number): Promise<number> => {
+        let best = 1e9;
+        for (let r = 0; r < rounds; r++) {
+          await new Promise((res) => requestAnimationFrame(() => res(null)));
+          await dev.queue.onSubmittedWorkDone();
+          const a0 = performance.now(), t = now();
+          for (let i = 0; i < m; i++) { px = 0; for (const { P, band } of visible()) px += paint(P, t + i * 0.01, band); }
+          await dev.queue.onSubmittedWorkDone();
+          best = Math.min(best, performance.now() - a0);
+        }
+        return best;
+      };
+      const one = await run(1), many = await run(n);
+      return { one, many, perFrameMs: (many - one) / (n - 1), pieces: visible().length, px };
+    },
+    stop: (): void => { running = false; },
+  };
+}
+export type River = ReturnType<typeof mountRiver>;
+
+// =====================================================================================================================
+// THE LAB PAGE: the river stretch at the room's lens (copied from _wyoming-room.ts: the parallel lens, the pieces),
+// with no cover and no tilt. Switches: ?pitch=45 ?ppm=100 ?bar=0.3 (the far bar's edge that share down the first
+// screen) ?screens=4 ?boxes=0 (no grey boxes) ?covers=0 (paint under the boxes too) ?t=3.2 (time held) ?show=1..4
+// (depth, flow, slope and roughness, shore and bank) ?water=0 (the bed alone) ?sky=1 ?slope= ?glint= ?sheen= ?hud=1
+import { PerspectiveCamera } from 'three/webgpu';
+import { mountIsland } from '../../islands/index';
+import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
+
+export async function startRiverLab(): Promise<void> {
+  const RAD = Math.PI / 180;
+  const q = new URLSearchParams(location.search);
+  const num = (k: string, d: number): number => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || q.get('still') === '1';
+  const PITCH = num('pitch', 45), ppm = num('ppm', 100), D = num('D', 400);
+  const P = PITCH * RAD, sinP = Math.sin(P), cosP = Math.cos(P);
+  const screens = num('screens', 4.5), ahead = num('ahead', 2), behind = num('behind', 1);
+  const W = window.innerWidth, H = window.innerHeight;
+  const host = document.getElementById('island') as HTMLElement;
+  const rideEl = document.getElementById('ride') as HTMLElement;
+  const page = document.getElementById('page') as HTMLElement;
+  const hud = document.getElementById('hud') as HTMLElement;
+  history.scrollRestoration = 'manual';
+  window.scrollTo(0, 0);
+
+  const poses = Object.values(import.meta.glob('../../islands/wyoming/data/poses.json', { eager: true, import: 'default' }))[0];
+  if (poses) setPoses(poses as any);
+  const bend = Object.values(import.meta.glob('../../islands/wyoming/data/bend.json', { eager: true, import: 'default' }))[0] as any;
+  const base = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/`;
+  setSheetsBase(base);
+  const sp = new URLSearchParams();
+  sp.set('view', 'bend'); sp.set('t', '0'); sp.set('tier', '0'); sp.set('sageTris', String(num('sageTris', 6_000_000)));
+  const search = `?${sp.toString()}`;
+  const handle = await mountIsland(host, makeDef(search), { search });
+  const ctx = handle.ctx;
+  ctx.rig.locked = true;
+  handle.pause();
+  const cam = ctx.camera as PerspectiveCamera;
+  const wy = (window as any).__wyoming;
+  const sage = wy.sage, trees = wy.trees;
+  const engineCanvas = ctx.renderer.domElement as HTMLCanvasElement;
+  const device = (ctx.renderer as any).backend?.device;
+  if (!device) throw new Error('the river needs the engine on WebGPU');
+
+  // the island's water surface (the stand-in and its faces at the cut) off: the pieces hold the bed
+  const hidden: string[] = [];
+  (ctx.scene as any).traverse((m: any) => { if (typeof m.name === 'string' && /^wyoming bend water/.test(m.name)) { m.visible = false; hidden.push(m.name); } });
+
+  const pj = { hh: H / ppm / 2 };
+  cam.updateProjectionMatrix = (): void => {
+    const hw = pj.hh * cam.aspect;
+    cam.projectionMatrix.makeOrthographic(-hw, hw, pj.hh, -pj.hh, cam.near, cam.far, cam.coordinateSystem, (cam as any).reversedDepth);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  };
+  const dsc = ctx.def.descent as { position: [number, number, number] };
+  const x0 = dsc.position[0], z0 = dsc.position[2];
+  const xc = x0 + num('dn', 0);
+  const profile: [number, number][] = [];
+  for (let dz = -140; dz <= 200; dz += 0.5) profile.push([dz, ctx.heightAt(xc, z0 + dz)]);
+  const yBluff = ctx.heightAt(x0, z0);
+  const yWater = dsc.position[1] - 13.68; // bend.json pose.eye_over_water_m
+  let barDz = -62, footDz = -10;
+  {
+    const wet = (y: number): boolean => y <= yWater + 0.15;
+    let i = profile.findIndex((p) => p[0] >= 0);
+    while (i > 0 && !wet(profile[i][1])) i--;
+    footDz = profile[i][0];
+    while (i > 0 && wet(profile[i][1])) i--;
+    barDz = profile[i][0];
+  }
+  const v0 = (z0 + barDz) * sinP - yWater * cosP - (num('bar', 0.3) * H) / ppm;
+  const total = Math.round(screens * H), N = Math.ceil(total / H);
+  rideEl.style.height = page.style.height = `${total}px`;
+  const boxes: Rect[] = [];
+  if (q.get('boxes') !== '0') {
+    const col = Math.min(1320, W * 0.66), gap = 24;
+    let y = H * 0.8, first = true;
+    while (y + col / 1.5 < total - H * 0.2) {
+      const w = first ? col : (col - gap) / 2;
+      for (let i = 0; i < (first ? 1 : 2); i++) {
+        const b = document.createElement('div');
+        const r = { x: Math.round((W - col) / 2 + i * (w + gap)), y: Math.round(y), w: Math.round(w), h: Math.round(w / 1.5) };
+        b.className = 'ph';
+        b.style.cssText = `top:${r.y}px;left:${r.x}px;width:${r.w}px;height:${r.h}px`;
+        page.appendChild(b);
+        boxes.push(r);
+      }
+      y += w / 1.5 + H * (first ? 0.55 : 0.75);
+      first = false;
+    }
+  }
+  const vcOf = (k: number): number => v0 + ((k + 0.5) * H) / ppm;
+  const fovRide = (2 * Math.atan(H / ppm / 2 / D)) / RAD;
+  const placeRide = (vc: number): void => {
+    const ty = yBluff, tz = (vc + ty * cosP) / sinP;
+    handle.setCamera({ position: [xc, ty + D * sinP, tz + D * cosP], target: [xc, ty, tz], fov: fovRide });
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+  };
+
+  let onDrawn: (() => void) | null = null;
+  ctx.onFrame(() => { if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
+  const drawOnce = (): Promise<void> => new Promise((res) => { onDrawn = res; ctx.requestFrame(); });
+  const gpuDone = (): Promise<void> => device.queue.onSubmittedWorkDone();
+  const lens = new PerspectiveCamera();
+  lens.matrixAutoUpdate = false;
+  const WIDE = 1.25;
+  const slot = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+  const choose = async (): Promise<void> => {
+    let t = performance.now();
+    if (sage) {
+      lens.projectionMatrix.copy(cam.projectionMatrix);
+      lens.projectionMatrix.elements[0] /= WIDE;
+      lens.projectionMatrix.elements[5] /= WIDE;
+      lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+      lens.matrix.copy(cam.matrixWorld);
+      lens.matrixWorld.copy(cam.matrixWorld);
+      lens.matrixWorldInverse.copy(cam.matrixWorldInverse);
+      sage.debug.detail = WIDE;
+      for (let i = 0; i < 400; i++) {
+        sage.update(0, 0, lens);
+        if (sage.stats().pending === 0 && i > 0) break;
+        if (performance.now() - t > 4) { await slot(); t = performance.now(); }
+      }
+    }
+    if (trees) for (let i = 0; i < 400; i++) {
+      trees.update(0, 0, cam, engineCanvas.height);
+      if (trees.stats().pending === 0) break;
+      if (performance.now() - t > 4) { await slot(); t = performance.now(); }
+    }
+  };
+
+  // ---- the river
+  const cut = wy.info().cut as { e0: number; n0: number };
+  const field = await loadRiverField(`${base}bend/`, bend.water, cut);
+  const sd = ctx.sunDirection as { x: number; y: number; z: number };
+  const dprDev = engineCanvas.height / H;
+  const lookArg: Partial<RiverLook> = {};
+  for (const k of ['slope', 'refract', 'caustic', 'glint', 'facet', 'sheen', 'sheenSigma', 'period', 'lap', 'wetBand'] as const) if (q.has(k)) lookArg[k] = num(k, 0);
+  if (q.has('sky')) lookArg.skyGain = num('sky', 1);
+  const live = q.get('water') !== '0';
+  const river = mountRiver(device, {
+    field, width: engineCanvas.width, height: engineCanvas.height, pxm: ppm * dprDev, dpr: dprDev, xc, v0, sinP, cosP,
+    sun: [sd.x, sd.y, sd.z], still: reduce, look: lookArg,
+  });
+  if (q.has('t')) river.freeze(num('t', 0));
+  if (q.has('show')) river.show(num('show', 0));
+  if (q.get('covers') !== '0') river.setCovers(boxes);
+  // the engine's ground against the field's (the bed sheet is the island's heightfield: this should be 0)
+  const yCheck = [-50, -40, -30, -20].map((dz) => +(ctx.heightAt(xc, z0 + dz) - (field.sample(xc, z0 + dz).level - field.sample(xc, z0 + dz).depth)).toFixed(3));
+
+  interface Piece { k: number; el: HTMLCanvasElement; state: 'empty' | 'drawing' | 'done'; ms: number }
+  const pieces: Piece[] = [];
+  const mk = (k: number): HTMLCanvasElement => {
+    const el = document.createElement('canvas');
+    el.style.cssText = `top:${k * H}px;width:${W}px;height:${H}px`;
+    el.width = 0; el.height = 0;
+    return el;
+  };
+  for (let k = 0; k < N; k++) { const el = mk(k); rideEl.appendChild(el); pieces.push({ k, el, state: 'empty', ms: 0 }); }
+  let busy = false;
+  const drawn: { k: number; ms: number }[] = [];
+  const drawPiece = async (p: Piece): Promise<void> => {
+    busy = true;
+    p.state = 'drawing';
+    const a = performance.now();
+    placeRide(vcOf(p.k));
+    await choose();
+    await drawOnce();
+    if (live) river.setBed(p.k, p.el, engineCanvas);
+    else { p.el.width = engineCanvas.width; p.el.height = engineCanvas.height; (p.el.getContext('2d') as CanvasRenderingContext2D).drawImage(engineCanvas, 0, 0); }
+    await gpuDone();
+    p.ms = performance.now() - a;
+    p.state = 'done';
+    drawn.push({ k: p.k, ms: Math.round(p.ms) });
+    busy = false;
+  };
+  const want = (): Piece | null => {
+    const y = window.scrollY, c = (y + H / 2) / H - 0.5;
+    const lo = Math.floor(y / H) - behind, hi = Math.floor((y + H - 1) / H) + ahead;
+    let best: Piece | null = null, bd = 1e9;
+    for (const p of pieces) {
+      if (p.k < lo - 1 || p.k > hi + 1) {
+        if (p.state === 'done') {
+          // a canvas keeps its context for life: a dropped piece gets a new element
+          river.drop(p.k);
+          const el = mk(p.k); p.el.replaceWith(el); p.el = el; p.state = 'empty';
+        }
+        continue;
+      }
+      if (p.k < lo || p.k > hi || p.state !== 'empty') continue;
+      const d = Math.abs(p.k - c) - (p.k > c ? 0.25 : 0);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  };
+  const pump = (): void => {
+    if (!busy) { const p = want(); if (p) void drawPiece(p); }
+    requestAnimationFrame(pump);
+  };
+  const settled = async (): Promise<boolean> => { for (let i = 0; i < 900; i++) { if (!busy && !want()) return true; await new Promise((r) => setTimeout(r, 30)); } return false; };
+  pump();
+  // a click on open water: the hook's ring
+  window.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.ph')) river.ring(e.pageX, e.pageY); });
+  if (q.get('hud') === '1') { hud.style.display = 'block'; setInterval(() => { const s = river.stat; hud.textContent = `pieces ${pieces.map((p) => (p.state === 'done' ? '#' : p.state === 'drawing' ? '+' : '.')).join('')} y ${Math.round(scrollY)} painted ${s.painted} (${(s.px / 1e6).toFixed(1)} Mpx) script ${(s.scriptMs / Math.max(s.frames, 1)).toFixed(2)} ms`; }, 250); }
+  (window as any).__river = {
+    river, pieces, drawn, settled, field,
+    /** The window at page y (CSS px) as painted at time t (null: now): a JPEG data URL of the device-px rectangle
+     *  [x, y, w, h] of the window, scaled by `scale`. Read from the pieces' canvases in the task that painted them. */
+    grab: async (pageY: number, t: number | null, rect: [number, number, number, number] | null = null, scale = 1, type = 'image/jpeg'): Promise<string> => {
+      if (Math.abs(window.scrollY - pageY) > 0.5) { window.scrollTo(0, pageY); await settled(); await new Promise((r) => requestAnimationFrame(() => r(null))); }
+      if (t !== null) river.freeze(t);
+      const [rx, ry, rw, rh] = rect ?? [0, 0, engineCanvas.width, engineCanvas.height];
+      const c = document.createElement('canvas');
+      c.width = Math.round(rw * scale); c.height = Math.round(rh * scale);
+      const g = c.getContext('2d') as CanvasRenderingContext2D;
+      g.imageSmoothingQuality = 'high';
+      river.repaint();
+      const top = Math.round(pageY * dprDev);
+      for (const p of pieces) if (p.state === 'done') g.drawImage(p.el, (0 - rx) * scale, (p.k * engineCanvas.height - top - ry) * scale, engineCanvas.width * scale, engineCanvas.height * scale);
+      return c.toDataURL(type, 0.93);
+    },
+    info: () => ({ W, H, ppm, PITCH, v0, barDz, footDz, yWater, level0: field.level0, yCheck, fieldMs: Math.round(field.ms), hidden, sun: [sd.x, sd.y, sd.z], canvas: [engineCanvas.width, engineCanvas.height], states: pieces.map((p) => p.state), boxes, reduce,
+      // the page y (CSS px) of the bar's edge and the cutbank's foot on the centre line
+      barY: ((z0 + barDz) * sinP - yWater * cosP - v0) * ppm, footY: ((z0 + footDz) * sinP - yWater * cosP - v0) * ppm }),
+  };
+  console.log('river ready');
+}
