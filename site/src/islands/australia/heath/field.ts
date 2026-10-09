@@ -35,8 +35,10 @@ export const LOBE = 8;
 /** A tuft record: x, y, z (the foot on the ground), yaw + 8 * (dead share, 0..1, quantised to 0..7), height, spread
  *  (radius of the blades' tips), lean (metres the tips are carried downwind per metre of height), colour (packed). */
 export const TUFT = 8;
-/** A plant record (Plants.shrubs): x, z (the foot), R (crown radius, m), H (height, m), kind, tint (0..1). */
-export const PLANT = 6;
+/** A plant record (Plants.shrubs): x, z (the foot), R (crown radius, m), H (height, m), kind, tint (0..1), d (metres
+ *  to the brink), steep (0..1, the slope's ramp). (Round four, heath-seed: this was 6 while eight were written, so each
+ *  record's d and steep were overwritten by the next record's x and z, and the kit read those as d and steep.) */
+export const PLANT = 8;
 
 /** The albedo of each kind as shown in his frames (sRGB), and how far a plant may wander from it. Read from the
  *  cover (australia-20260317-003: the clifftop's lit tops 196,195,151 over 62,64,52 in its gaps; the slump in the
@@ -89,7 +91,7 @@ export interface Plants {
   slump: Lobes;
   /** tussocks */
   tufts: Lobes;
-  /** the clifftop's shrubs and cushions as plants, one record each (PLANT floats: x, z, R, H, kind, tint 0..1), as
+  /** the clifftop's shrubs and cushions as plants, one record each (PLANT floats: x, z, R, H, kind, tint 0..1, d, steep), as
    *  addShrub and the cushions were asked for them, with the brink's distance: what the plant kit grows from (heath/kit.ts) */
   shrubs: Lobes;
   /** shrubs (plants, not lobes), cushions, mats, tussocks, slump plants: for the report */
