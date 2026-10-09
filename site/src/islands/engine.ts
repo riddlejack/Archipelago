@@ -706,7 +706,7 @@ async function build(
       dirty = true;
     }
     if (covered || (paused && !dirty && !flight)) return;
-    // The cadence. Stride 1 draws on every animation frame. A longer stride (the 60 lock, tier 3) draws when
+    // The cadence. Stride 1 draws on every animation frame. A longer stride (the 60 lock) draws when
     // that many display periods have passed since the last drawn frame, by the frames' own timestamps: every
     // second frame on a display that keeps time, and after a missed frame the rhythm carries on from the new
     // one instead of alternating short and long.
