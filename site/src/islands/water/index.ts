@@ -285,6 +285,9 @@ export interface WaterChecks {
    *  waterline (the first dry cell going up from the sea edge) out to sea in bands of `band` metres, the share of
    *  wet cells whose foam is over 0.3; and the share of columns with any such cell in the first band. */
   surf: (x0: number, x1: number, every?: number, band?: number, bands?: number) => Promise<{ bands: number[]; continuous: number; columns: number }>;
+  /** The fields as they stand, every `stride` cells, rows from -z, as base64 of float32s (for a picture of them):
+   *  the foam, and T_h's .w (the breaking memory on a sea, a river's surface offset on a river). */
+  fields: (stride?: number) => Promise<{ nx: number; ny: number; foam: string; w: string }>;
   /** The surf across the shore, sampled every `every` seconds for `seconds` as the sea runs: from the sea edge in at
    *  the column through world x, every `stride` cells, the still depth, the significant height (4 x the standard
    *  deviation of eta), the mean breaking measure, the share of samples with the measure over the foam's first
@@ -1284,6 +1287,28 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         if (near) any++;
       }
       return { bands: cover.map((c, b) => Math.round((1000 * c) / Math.max(count[b], 1)) / 1000), continuous: Math.round((1000 * any) / Math.max(columns, 1)) / 1000, columns };
+    },
+    fields: async (stride = 2) => {
+      const r = await solver.readback();
+      const fo = await foam.readback();
+      const mx = Math.ceil(nx / stride);
+      const my = Math.ceil(ny / stride);
+      const a = new Float32Array(mx * my);
+      const b = new Float32Array(mx * my);
+      for (let j = 0; j < my; j++) {
+        for (let i = 0; i < mx; i++) {
+          const k = j * stride * nx + i * stride;
+          a[j * mx + i] = fo[4 * k];
+          b[j * mx + i] = r.H[4 * k + 3];
+        }
+      }
+      const b64 = (x: Float32Array): string => {
+        const u = new Uint8Array(x.buffer);
+        let t = '';
+        for (let k = 0; k < u.length; k += 0x8000) t += String.fromCharCode(...u.subarray(k, k + 0x8000));
+        return btoa(t);
+      };
+      return { nx: mx, ny: my, foam: b64(a), w: b64(b) };
     },
     windseaCost: async (n = 600) => {
       if (!windsea) return null;

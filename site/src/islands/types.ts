@@ -908,6 +908,11 @@ export interface WaterLook {
   /** What the water takes from light passing through it, per metre of path, for red, green and blue
    *  (Beer-Lambert: a path of L metres passes exp(-absorption * L)). Default [0.5, 0.16, 0.09]. */
   absorption?: [number, number, number];
+  /** What the water scatters out of the picture of what lies behind it, per metre of path (grey): the bed's picture
+   *  and the cut walls' view fade by exp(-(absorption + scattering) L), and the column's own colour (`deep`) takes
+   *  their place, so a bed that rises a metre or two under deep water does not show as a pale patch. Default 0
+   *  (absorption alone). ?scattering=b in the lab (with ?absorption=r,g,b and ?deep=rrggbb, to fit a photograph). */
+  scattering?: number;
   /** What a column too deep to show its bed sends back, as an albedo under the island's light (sRGB). Default 0x2f5b8a. */
   deep?: ColorRepresentation;
   /** How much brighter the column's own light is a metre above the still level (and darker below it). Default 0.3. */

@@ -12,7 +12,9 @@
 //
 // The picture, per pixel (all in scene-linear light, before the tone curve):
 //   out = (under * mix(1, T (1 - F), cover) + cover * (scatter + F * sky + glint)) * (1 - foam) + foam * white
-//   T        exp(-absorption * L), per channel (Beer-Lambert). L is the light's path in the water: down from
+//   T        exp(-(absorption + scattering) * L), per channel (Beer-Lambert over the beam attenuation: what is
+//            absorbed, and what is scattered out of the bed's picture, which the column's own colour replaces).
+//            L is the light's path in the water: down from
 //            the sun and back up to the eye, depth * (1 / cos(sun, refracted) + 1 / cos(view, refracted)).
 //            The depth is the solver's own, exact over the ground: level less the heights under the pixel.
 //   scatter  deep * E * (1 - T): what the column itself sends back, building toward the deep colour as the bed
@@ -225,10 +227,30 @@ export interface WaterSurface {
   dispose: () => void;
 }
 
+/** The look with the lab's overrides on it, for fitting a look to a photograph without editing the island:
+ *  ?absorption=r,g,b (per metre), ?scattering=b (per metre), ?deep=rrggbb. Used by the surface and the cut walls. */
+export function lookLab(l: WaterLook | undefined, query: URLSearchParams): WaterLook | undefined {
+  const nums = (k: string): number[] | null => {
+    const v = query.get(k)?.split(',').map(Number);
+    return v && v.length > 0 && v.every(Number.isFinite) ? v : null;
+  };
+  const a = nums('absorption');
+  const b = nums('scattering');
+  const d = query.get('deep');
+  if (!(a && a.length === 3) && !b && !(d && /^[0-9a-f]{6}$/i.test(d))) return l;
+  return {
+    ...l,
+    ...(a && a.length === 3 ? { absorption: [a[0], a[1], a[2]] as [number, number, number] } : {}),
+    ...(b ? { scattering: b[0] } : {}),
+    ...(d && /^[0-9a-f]{6}$/i.test(d) ? { deep: parseInt(d, 16) } : {}),
+  };
+}
+
 /** The look's numbers with their defaults (types.ts, WaterLook). */
 function lookOf(l: WaterLook | undefined) {
   return {
     absorption: l?.absorption ?? [0.5, 0.16, 0.09],
+    scattering: l?.scattering ?? 0,
     deep: new Color(l?.deep ?? 0x2f5b8a),
     crest: l?.crest ?? 0.3,
     slope: l?.ripple?.slope ?? 0.13,
@@ -403,7 +425,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const [OX, OZ] = solver.origin;
   const SW = ctx.slab.width;
   const SD = ctx.slab.depth;
-  const look = lookOf(ctx.def.water?.look);
+  const look = lookOf(lookLab(ctx.def.water?.look, ctx.query));
   const route: Route = ctx.query.get('water') === 'copy' ? 'copy' : 'through';
   const F = (x: number): TslNode => float(x);
 
@@ -666,7 +688,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     meanPass = new QuadMesh(m);
   }
   const skyMean: TslNode = (domeSky ? texture(meanTarget.texture).load(ivec2(0, 0)).rgb : drawnMean).mul(uSkyK);
-  const absorb = vec3(look.absorption[0], look.absorption[1], look.absorption[2]);
+  // the beam attenuation: absorption, and the scattering that takes light out of the bed's picture (types.ts WaterLook)
+  const absorb = vec3(look.absorption[0] + look.scattering, look.absorption[1] + look.scattering, look.absorption[2] + look.scattering);
   const deep = vec3(look.deep.r, look.deep.g, look.deep.b);
   const foamColour = vec3(look.foam.r, look.foam.g, look.foam.b);
   const milkColour = vec3(look.milk.r, look.milk.g, look.milk.b);
