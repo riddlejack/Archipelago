@@ -17,7 +17,6 @@
 // Everything is a function of the clock: the team's place, each dog's stride and act, the lamp, the snow it
 // kicks up and the marks it leaves (dogs-wake.ts). A held or stepped clock shows the same moment.
 import * as THREE from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   abs, attribute, cameraPosition, clamp, dot, float, fwidth, length, max, mix, mx_noise_float, normalize, normalLocal, normalWorld, normalView,
   positionGeometry, positionLocal, positionViewDirection, positionWorld, pow, sin, smoothstep, vec3, uniform, uv,
@@ -33,6 +32,7 @@ import { blankPose, copyPose, lerpPose, type Pose } from './dogs-pose';
 import { GALLOP, TROT, gaitPose, runFace, standPose } from './dogs-gait';
 import { createActs, type ActKind, type Acts, type Rest } from './dogs-acts';
 import { frameOf, type Terrain } from './terrain';
+import { createFigures, FIGURES_URL } from './figures';
 
 export interface Dogs {
   object: THREE.Object3D;
@@ -80,8 +80,6 @@ const SCREEN_RIGHT: [number, number] = [0.88, -0.474];
 /** The default orbit's line of sight along the ground, and how far its elevation flattens a length lying along it. */
 const SCREEN_DEEP: [number, number] = [0.474, 0.88];
 const FLATTEN = 0.29;
-/** the MakeHuman musher and Jack (pipeline/abisko_figures.py) */
-const FIGURES_URL = '/_islands/abisko/figures.bin';
 /** what a device pixel covers at the team, metres, beyond which a harness strap (25 mm) is under a pixel and
  *  is not drawn */
 const HARNESS_FAR = 0.02;
@@ -290,6 +288,27 @@ export function figureLight(env: Env, lamp: Lamp, albedo: N, shade: N = float(1)
   return albedo.mul(around).add(sheen.mul(rim)).add(lit).add(lampRim);
 }
 
+/** How much of the ground at (x, z) is snow as ground.ts draws it: 0 bare ice .. 1 snow; land is all snow. The lake's
+ *  snow is the depth in terrain.lakeTex's first channel, seen as snow from 2 mm and wholly from 16 mm (ground.ts
+ *  lakeCover, without its fraying). (dogs-ground.ts snowAt reads an older rule, the meta raster's fourth channel,
+ *  which on the 66 m cut puts the resting sled on snow; the ground draws it on bare black ice.) */
+function lyingAt(terrain: Terrain): (x: number, z: number) => number {
+  const { n, size, meta } = terrain;
+  const lake = terrain.lakeTex.image.data as unknown as Uint16Array;
+  const half = size / 2, cell = size / (n - 1);
+  const cover = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) {
+    if (meta[i * 4] > 128) { cover[i] = 1; continue; }
+    const e = Math.min(1, Math.max(0, (THREE.DataUtils.fromHalfFloat(lake[i * 4]) - 0.002) / 0.014));
+    cover[i] = e * e * (3 - 2 * e);
+  }
+  return (x, z) => {
+    const fc = Math.min(n - 1.001, Math.max(0, (x + half) / cell)), fr = Math.min(n - 1.001, Math.max(0, (z + half) / cell));
+    const c0 = Math.floor(fc), r0 = Math.floor(fr), tc = fc - c0, tr = fr - r0, i = r0 * n + c0;
+    return (cover[i] * (1 - tc) + cover[i + 1] * tc) * (1 - tr) + (cover[i + n] * (1 - tc) + cover[i + n + 1] * tc) * tr;
+  };
+}
+
 /** true inside the slab's square: the void beyond the cut edges is the wings, where nothing is seen */
 export const onStage = (half: number): N => abs(positionWorld.x).lessThanEqual(half).and(abs(positionWorld.z).lessThanEqual(half));
 
@@ -299,6 +318,11 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   object.visible = false;
   const half = terrain.size / 2;
   const snow = snowAt(terrain);
+  // the snow's share under the sled, over the ground its people see from it (a disc of three metres), as the ground
+  // draws it: the lake's snow is its own raster now (terrain.lakeTex, ground.ts), so it is read from that
+  const lying = lyingAt(terrain);
+  const DISC = [[0, 0], ...[1, 2, 3].flatMap((r) => Array.from({ length: 8 }, (_, i) => [r * Math.cos(i * Math.PI / 4), r * Math.sin(i * Math.PI / 4)]))];
+  const sledSnow = (x: number, z: number): number => DISC.reduce((a, [dx, dz]) => a + lying(x + dx, z + dz), 0) / DISC.length;
   const line = findLine(terrain, snow);
   const COUNT = PAIRS * 2;
   const lamp = createLamp(terrain, env, line ?? { length: 1, at(_s, o) { o.x = 0; o.z = 0; o.hx = 1; o.hz = 0; } }, { lateral: LATERAL });
@@ -395,61 +419,14 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     measure();
   };
 
-  // The musher and Jack as proportioned people in winter clothes: MakeHuman bodies posed and dressed in
-  // pipeline/abisko_figures.py (a binary glTF, COLOR_0 the albedo and the kind). They ride the sled as a child
-  // of it and take its material; until they arrive (or if they cannot), the drawn figures stand in.
-  const figuresIn = teamFile(FIGURES_URL).then((buf) => new GLTFLoader().parseAsync(buf, '/_islands/abisko/')).then((gltf) => {
-    const parts: { geo: THREE.BufferGeometry; giving: boolean }[] = [];
-    gltf.scene.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) parts.push({ geo: m.geometry as THREE.BufferGeometry, giving: /musher/.test(m.name) || /musher/.test(m.parent?.name ?? '') });
-    });
-    let n = 0, ni = 0;
-    for (const p of parts) { n += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
-    const v = new Float32Array(n * 16);
-    const index = new Uint32Array(ni);
-    let base = 0, k = 0;
-    for (const p of parts) {
-      const P = p.geo.attributes.position, Nn = p.geo.attributes.normal, C = p.geo.attributes.color;
-      for (let i = 0; i < P.count; i++) {
-        const o = (base + i) * 16, y = P.getY(i);
-        v[o] = P.getX(i); v[o + 1] = y; v[o + 2] = P.getZ(i);
-        v[o + 3] = Nn.getX(i); v[o + 4] = Nn.getY(i); v[o + 5] = Nn.getZ(i);
-        v[o + 6] = C.getX(i); v[o + 7] = C.getY(i); v[o + 8] = C.getZ(i);
-        if (p.giving) {
-          // as dogs-sled.ts gives the drawn musher: hips and above sink as the knees go forward
-          const t = Math.min(1, Math.max(0, (y - 0.06) / 0.84));
-          v[o + 9] = t * t * (3 - 2 * t);
-          v[o + 10] = Math.exp(-(((y - 0.5) / 0.24) ** 2));
-        }
-        v[o + 11] = 1;
-        v[o + 13] = 1;
-        v[o + 15] = Math.round(C.getW(i) * 8);
-      }
-      if (p.geo.index) for (let i = 0; i < p.geo.index.count; i++) index[k++] = base + p.geo.index.getX(i);
-      else for (let i = 0; i < P.count; i++) index[k++] = base + i;
-      base += P.count;
-    }
-    const geo = new THREE.BufferGeometry();
-    const vb = new THREE.InterleavedBuffer(v, 16);
-    geo.setAttribute('position', new THREE.InterleavedBufferAttribute(vb, 3, 0));
-    geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(vb, 3, 3));
-    geo.setAttribute('aTint', new THREE.InterleavedBufferAttribute(vb, 3, 6));
-    geo.setAttribute('aGive', new THREE.InterleavedBufferAttribute(vb, 2, 9));
-    geo.setAttribute('aShade', new THREE.InterleavedBufferAttribute(vb, 1, 11));
-    geo.setAttribute('aAxis', new THREE.InterleavedBufferAttribute(vb, 3, 12));
-    geo.setAttribute('aKind', new THREE.InterleavedBufferAttribute(vb, 1, 15));
-    geo.setIndex(new THREE.BufferAttribute(index, 1));
-    const people = new THREE.Mesh(geo, sledMat);
-    people.name = 'abisko-team-people';
-    people.frustumCulled = false;
-    people.castShadow = true;
-    people.renderOrder = ORDER;
-    sled.add(people);
-    sledGeo.setDrawRange(0, sm.people);
-    figureTriangles = ni / 3;
-    for (const p of parts) p.geo.dispose();
-  }).catch(() => { /* the drawn figures stay */ });
+  // The musher and Jack in real garments (figures.ts, from pipeline/abisko_figures.py): they ride the sled as a
+  // child of it, in their own material and light; until they arrive (or if they cannot), the drawn figures stand in.
+  const figures = createFigures(env, lamp, sled, teamFile(FIGURES_URL), {
+    give: uGive, mask: onStage(half), order: ORDER,
+    onLoad(t) { sledGeo.setDrawRange(0, sm.people); figureTriangles = t; },
+  });
+  const figuresIn = figures.loaded;
+  let cover = 0;
 
   // ---- the gangline, and each dog's tug line and neck line: braided rope that sags, slack on the snow at rest ----
   const ROPES = PAIRS + 1 + COUNT * 2;
@@ -753,6 +730,8 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
     line.at(lead + AIM_AHEAD * go - GAP * 1.2 * (1 - go), pt);
     lampAim.set(pt.x, terrain.heightAt(pt.x, pt.z), pt.z);
     lamp.set(lampAt, lampAim, lampOn);
+    cover = sledSnow(ox, oz);
+    figures.update(cover, lampAt, lampAim, lampOn);
     for (let k = 0; k < PAIRS; k++) {
       line.at(lead - k * GAP, pt);
       lamp.body(k, pt.x, pt.z);
@@ -922,6 +901,9 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       ends: [where(0), where(line.length)],
       get triangles() { return huskies.triangles + sm.triangles + ROPES * SEG * SIDES * 2; },
       parts: { get dogs() { return huskies.triangles; }, sled: sm.triangles, get people() { return figureTriangles; }, wake: wake.triangles, lamp: lamp.triangles },
+      /** the snow's share under the sled as its people are lit by it (figures.ts), and at any point within r metres */
+      get cover() { return cover; },
+      snowNear: (x: number, z: number, r: number) => { let a = 0, n = 0; for (let dx = -r; dx <= r; dx += 0.5) for (let dz = -r; dz <= r; dz += 0.5) if (dx * dx + dz * dz <= r * r) { a += lying(x + dx, z + dz); n++; } return a / n; },
       get ready() { return huskies.ready; },
       at: where,
       state: () => ({ state, since, acts: act.map((a, i) => (a.kind ? `${i}:${a.kind}` : `${i}:${dogRest[i]}`)) }),

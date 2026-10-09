@@ -54,8 +54,8 @@ SRC = os.path.join(HERE, "terrain_cache", "source", "sketchfab")
 EXPLORER = os.path.join(SRC, "arctic-explorer")
 JACKET = os.path.join(SRC, "black-puffy-jacket")
 
-# kinds, as dogs-sled.ts KIND
-CLOTH, RUBBER, FUR = 0, 3, 6
+# kinds, as figures.ts FIG (cloth, skin, the eyes, leather and rubber, fur)
+CLOTH, SKIN, EYE, RUBBER, FUR = 0, 1, 2, 3, 6
 # the darkest albedo anything may have (linear), the whole range lifted to it so the texture's variation stays:
 # under the night sky and the lamp the folds of dark cloth on the side away from both must not crush to black
 FLOOR = 0.05
@@ -534,8 +534,57 @@ def skin(me, Wv, rig):
 
 # ---------------------------------------------------------------- baking to vertices
 
-def bake(me, colour, normal=None, kind=CLOTH, tint=None):
-    """per vertex: linear albedo and kind (rgba), and the normal with the normal map folded in"""
+def grade(col, target, ref, lo=0.85, hi=0.45):
+    """a garment's albedo set to a real value with the texture's variation kept: the luminance's median `ref` goes to
+    `target`, what is darker keeps nearly all its spread (power `lo`), what is lighter (frost, salt, wear) is pressed
+    toward the median (power `hi`); each vertex keeps its own chroma"""
+    lum = col @ LUM
+    r = np.maximum(lum, 1e-5) / ref
+    r2 = np.where(r < 1, r ** lo, r ** hi)
+    out = col * (target * r2 / np.maximum(lum, 1e-5))[:, None]
+    # the texture's near-black texels (its own painted fold shadows and the seams' padding) are lifted toward the
+    # garment's median colour: the folds' shade is the light's and the ao's job now, and a canvas is never black
+    # (left as they were, a fifth of the smock's texels sat under 0.01 and crushed to black at 1.5 m)
+    med = np.median(out, axis=0)
+    med = med * (target / max(float(med @ LUM), 1e-5))
+    w = (np.clip(1 - r2, 0, 1) ** 2 * DARK_LIFT)[:, None]
+    return out * (1 - w) + med * w
+
+
+def one_cloth(col, lo=0.12, hi=0.35):
+    """a garment's colour made one cloth's: a texel whose colour (its rgb over its own luminance) strays from the
+    garment's median colour by more than `lo` is drawn back to it, wholly by `hi`, its luminance kept. The smock's
+    sleeve carries a compass badge and a flag patch and its elbows two green patches, each a few centimetres across:
+    baked to vertices 12 mm apart they came out as a smear of orange and green on the sleeve (Oct 9, b9a)"""
+    lum = np.maximum(col @ LUM, 1e-5)[:, None]
+    c = col / lum
+    m = np.median(c, axis=0)
+    d = np.linalg.norm(c - m, axis=1)
+    w = np.clip((d - lo) / (hi - lo), 0, 1)
+    w = (w * w * (3 - 2 * w))[:, None]
+    return col * (1 - w) + m * lum * w
+
+
+LUM = np.array([0.2126, 0.7152, 0.0722])
+# how far the darkest texels are lifted toward the garment's median colour (a black texel ends at this share of it)
+DARK_LIFT = 0.3
+# what a garment's albedo is set to (linear luminance, the median), and the part whose texture's median it is set
+# from (so a collar and its smock, cut from one canvas, keep one colour); parts not named keep the texture's own
+# values with the floor under them. Measured from figures.bin before (Oct 8): the smock's median was 0.084 after the
+# floor (0.036 in the texture), the trousers' about the same, the face read as cloth. A third number keeps that share
+# of the colour's saturation: the musher's trousers are a strong mustard in the texture, which under the aurora's
+# cyan light fell to an olive black with no form (Oct 9, b9a); at half it is a dark khaki that reads as cloth.
+GRADE = {
+    "musher": {"jacket": (0.2, "jacket"), "neck": (0.2, "jacket"), "trousers": (0.11, "trousers", 0.5),
+               "hat": (0.12, "hat"), "ties": (0.12, "hat"), "head": (0.25, "head")},
+    "jack": {"head": (0.25, "head")},
+}
+REF = {}
+
+
+def bake(me, colour, normal=None, kind=CLOTH, tint=None, graded=None):
+    """per vertex: linear albedo and kind (rgba), and the normal with the normal map folded in; `graded` is
+    (target, the part whose median it is set from, this part's name), see GRADE"""
     if any(len(p.vertices) > 4 for p in me.polygons):
         bm = bmesh.new()
         bm.from_mesh(me)
@@ -560,7 +609,18 @@ def bake(me, colour, normal=None, kind=CLOTH, tint=None):
         col = np.tile(np.array(colour, np.float64), (n, 1))
     if tint is not None:
         col = tint(col, verts(me))
-    col = FLOOR + col * (1 - FLOOR)
+    if graded is not None:
+        target, ref, own, sat = graded
+        if ref == own:
+            REF[own] = float(np.median(col @ LUM))
+        col = grade(col, target, REF[ref])
+        if own != "head":
+            col = one_cloth(col)
+        if sat != 1:
+            lum = (col @ LUM)[:, None]
+            col = np.maximum(lum + (col - lum) * sat, 0)
+    else:
+        col = FLOOR + col * (1 - FLOOR)
     # normals
     sn = np.empty(nl * 3, np.float32)
     me.calc_normals_split() if hasattr(me, "calc_normals_split") else None
@@ -590,6 +650,63 @@ def bake(me, colour, normal=None, kind=CLOTH, tint=None):
     nv /= np.maximum(np.linalg.norm(nv, axis=1, keepdims=True), 1e-9)
     rgba = np.concatenate([col, np.full((n, 1), kind / 8.0)], axis=1)
     return rgba, nv
+
+
+# ---------------------------------------------------------------- ambient occlusion
+
+AO_RAYS, AO_REACH = 16, 0.35
+
+
+def bake_ao(P, N, I, blocks):
+    """per vertex, the share of its sky that its own figure leaves open within AO_REACH: AO_RAYS cosine-weighted rays
+    (four rings of four, turned by a hash of the vertex) cast from just off the surface against the figure's faces
+    (`blocks`, a mask on the triangles: the fur's cards are left out, being thin and half open). Cast about the normal
+    and about its opposite, keeping the more open: a cloth panel's winding may face it inward, and the people are
+    drawn two-sided. Smoothed twice over the mesh's edges (sixteen rays are coarse)."""
+    T = I[blocks]
+    bvh = BVHTree.FromPolygons([Vector(p) for p in P], [tuple(int(x) for x in t) for t in T])
+    k = np.arange(AO_RAYS)
+    u = ((k % 4) + 0.5) / 4
+    v = ((k // 4) + 0.5) / 4
+    # cosine-weighted: radius sqrt(u), angle 2 pi (v + u / 4) (the rings staggered)
+    r = np.sqrt(u)
+    a = 2 * np.pi * (v + u / 4)
+    local = np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(np.maximum(0, 1 - u))], axis=1)
+    out = np.empty(len(P))
+    for i in range(len(P)):
+        n = N[i]
+        if not np.all(np.isfinite(n)) or np.linalg.norm(n) < 1e-6:
+            out[i] = 1.0
+            continue
+        t = np.cross(n, (1.0, 0.0, 0.0) if abs(n[0]) < 0.9 else (0.0, 1.0, 0.0))
+        t /= np.linalg.norm(t)
+        b = np.cross(n, t)
+        turn = (i * 0.6180339887) % 1.0 * 2 * np.pi
+        c, sn = math.cos(turn), math.sin(turn)
+        t, b = t * c + b * sn, b * c - t * sn
+        best = 0
+        for sgn in (1, -1):
+            D = local[:, :1] * t + local[:, 1:2] * b + local[:, 2:3] * (n * sgn)
+            o = P[i] + n * sgn * 0.003
+            free = 0
+            for d in D:
+                dv = Vector(d)
+                if bvh.ray_cast(Vector(o) + dv * 0.004, dv, AO_REACH)[0] is None:
+                    free += 1
+            best = max(best, free)
+            if best == AO_RAYS:
+                break
+        out[i] = best / AO_RAYS
+    e = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]])
+    for _ in range(2):
+        acc = out.copy()
+        cnt = np.ones(len(P))
+        np.add.at(acc, e[:, 0], out[e[:, 1]])
+        np.add.at(cnt, e[:, 0], 1)
+        np.add.at(acc, e[:, 1], out[e[:, 0]])
+        np.add.at(cnt, e[:, 1], 1)
+        out = acc / cnt
+    return out
 
 
 # ---------------------------------------------------------------- the figures
@@ -710,12 +827,13 @@ def build(name, f):
     # what each figure wears, with its texture, subdivision and kind
     # (part, texture, subdivision levels before the bake, the share kept after it, kind)
     plan = [("boots", "TrousersHatBoots", 0, 1, RUBBER), ("trousers", "TrousersHatBoots", 1, 0.32, CLOTH),
-            ("gloves", "JacketGloves", 1, 0.6, RUBBER), ("head", "Face", 0, 0.6, CLOTH), ("eyes", "JacketGloves", 0, 0.5, CLOTH)]
+            ("gloves", "JacketGloves", 1, 0.6, RUBBER), ("head", "Face", 0, 0.6, SKIN), ("eyes", "JacketGloves", 0, 0.5, EYE)]
     if not jack:
         plan += [("jacket", "JacketGloves", 1, 0.5, CLOTH), ("neck", "JacketGloves", 0, 1, CLOTH), ("hat", "TrousersHatBoots", 1, 0.5, CLOTH),
                  ("ruffbase", "Face", 1, 1, FUR), ("ties", "TrousersHatBoots", 0, 0.25, CLOTH), ("fur", None, 0, 1, FUR)]
     eye = pose(rig, f, J)
-    out_P, out_N, out_C, out_I = [], [], [], []
+    out_P, out_N, out_C, out_I, out_F = [], [], [], [], []
+    spans = []
     base = 0
     rigid = {"gloves": None, "eyes": {"head": 1.0}, "hat": {"head": 1.0}}
     posed = {}
@@ -752,14 +870,18 @@ def build(name, f):
             nv = radial * 0.75 + nv * 0.25
             nv /= np.maximum(np.linalg.norm(nv, axis=1, keepdims=True), 1e-9)
         else:
-            rgba, nv = bake(me, tex(mat), tex(mat, "normal"), kind, tint)
+            g = GRADE[name].get(key)
+            rgba, nv = bake(me, tex(mat), tex(mat, "normal"), kind, tint, g and (g[0], g[1], key, g[2] if len(g) > 2 else 1))
         me, rgba, nv = reduce(me, rgba, nv, ratio)
         posed[key] = me
         me.calc_loop_triangles()
         I = np.array([t.vertices[:] for t in me.loop_triangles], np.int64)
-        out_P.append(verts(me)); out_N.append(nv); out_C.append(rgba); out_I.append(I + base)
+        out_P.append(verts(me)); out_N.append(nv); out_C.append(rgba); out_I.append(I + base); out_F.append(np.full(len(I), key == "fur"))
+        spans.append((key, base, base + len(me.vertices)))
         base += len(me.vertices)
-        print(f"  {name} {key}: {len(me.vertices)} verts {len(I)} tris, edge {mean_edge(me) * 1000:.1f} mm")
+        L = rgba[:, :3] @ LUM
+        print(f"  {name} {key}: {len(me.vertices)} verts {len(I)} tris, edge {mean_edge(me) * 1000:.1f} mm, "
+              f"albedo p5 {np.percentile(L, 5):.3f} p50 {np.median(L):.3f} p95 {np.percentile(L, 95):.3f}")
     if jack:
         me = decimate(puffy, 0.36)
         Wv = carry_weights(me, W, bvh, P, tris)
@@ -768,7 +890,8 @@ def build(name, f):
         rgba, nv = bake(me, (0.04, 0.04, 0.045), None, CLOTH, blue_suit(Wv))
         me.calc_loop_triangles()
         I = np.array([t.vertices[:] for t in me.loop_triangles], np.int64)
-        out_P.append(verts(me)); out_N.append(nv); out_C.append(rgba); out_I.append(I + base)
+        out_P.append(verts(me)); out_N.append(nv); out_C.append(rgba); out_I.append(I + base); out_F.append(np.zeros(len(I), bool))
+        spans.append(("jacket", base, base + len(me.vertices)))
         base += len(me.vertices)
         print(f"  {name} jacket: {len(me.vertices)} verts {len(I)} tris")
     # the head's frame, for the lamp and the camera
@@ -803,7 +926,15 @@ def build(name, f):
                     reach.append([(band @ np.array(fwd)).max(), -(band @ np.array(fwd)).min(), np.abs(band @ np.array(side)).max()])
             r = np.max(np.array(reach), axis=0)
             print(f"BAND {name} at {hgt}: front {r[0]:.3f} back {r[1]:.3f} side {r[2]:.3f}")
-    return dict(P=np.concatenate(out_P), N=np.concatenate(out_N), C=np.concatenate(out_C), I=np.concatenate(out_I))
+    m = dict(P=np.concatenate(out_P), N=np.concatenate(out_N), C=np.concatenate(out_C), I=np.concatenate(out_I))
+    import time
+    t0 = time.time()
+    m["A"] = bake_ao(m["P"], m["N"], m["I"], ~np.concatenate(out_F))
+    A = m["A"]
+    print(f"AO {name}: p5 {np.percentile(A, 5):.2f} p50 {np.median(A):.2f} p95 {np.percentile(A, 95):.2f} ({time.time() - t0:.0f} s)")
+    for key, a, b in spans:
+        print(f"  ao {name} {key}: p5 {np.percentile(A[a:b], 5):.2f} p25 {np.percentile(A[a:b], 25):.2f} p50 {np.median(A[a:b]):.2f} p95 {np.percentile(A[a:b], 95):.2f}")
+    return m
 
 
 # ---------------------------------------------------------------- the glTF
@@ -811,13 +942,13 @@ def build(name, f):
 def write_glb(path, meshes):
     bin_ = bytearray()
     views, accessors, gl_meshes, nodes = [], [], [], []
-    def add(arr, target, ctype, typ, normalized=False, minmax=False):
+    def add(arr, target, ctype, typ, normalized=False, minmax=False, stride=None):
         while len(bin_) % 4:
             bin_.append(0)
         off = len(bin_)
         b = arr.tobytes()
         bin_.extend(b)
-        views.append({"buffer": 0, "byteOffset": off, "byteLength": len(b), **({"target": target} if target else {})})
+        views.append({"buffer": 0, "byteOffset": off, "byteLength": len(b), **({"target": target} if target else {}), **({"byteStride": stride} if stride else {})})
         acc = {"bufferView": len(views) - 1, "componentType": ctype, "count": int(arr.shape[0]) if typ != "SCALAR" else int(arr.size), "type": typ}
         if normalized:
             acc["normalized"] = True
@@ -828,20 +959,26 @@ def write_glb(path, meshes):
         return len(accessors) - 1
     for name, m in meshes:
         P = np.array([to_sled(p) for p in m["P"]], np.float32)
-        N = np.array([to_sled(n) for n in m["N"]], np.float32)
+        # the normal as signed shorts (KHR_mesh_quantization; padded to 8 bytes a vertex, as glTF aligns them), which
+        # pays for the ambient occlusion's float: the file stays the size it was
+        N = np.array([to_sled(n) for n in m["N"]], np.float64)
+        N = np.concatenate([np.round(np.clip(N, -1, 1) * 32767), np.zeros((len(N), 1))], axis=1).astype(np.int16)
         C = np.clip(np.round(m["C"] * 65535), 0, 65535).astype(np.uint16)
         big = len(P) > 65535
         I = m["I"].astype(np.uint32 if big else np.uint16).ravel()
         a_p = add(P, 34962, 5126, "VEC3", minmax=True)
-        a_n = add(N, 34962, 5126, "VEC3")
+        a_n = add(N, 34962, 5122, "VEC3", normalized=True, stride=8)
+        accessors[a_n]["count"] = len(N)
         a_c = add(C, 34962, 5123, "VEC4", normalized=True)
+        a_o = add(np.asarray(m["A"], np.float32), 34962, 5126, "SCALAR")
         a_i = add(I, 34963, 5125 if big else 5123, "SCALAR")
-        gl_meshes.append({"name": name, "primitives": [{"attributes": {"POSITION": a_p, "NORMAL": a_n, "COLOR_0": a_c}, "indices": a_i}]})
+        gl_meshes.append({"name": name, "primitives": [{"attributes": {"POSITION": a_p, "NORMAL": a_n, "COLOR_0": a_c, "_AO": a_o}, "indices": a_i}]})
         nodes.append({"name": name, "mesh": len(gl_meshes) - 1})
         print(f"MESH {name}: {len(P)} verts {len(I) // 3} tris")
     while len(bin_) % 4:
         bin_.append(0)
     gltf = {"asset": {"version": "2.0", "generator": "pipeline/abisko_figures.py"}, "scene": 0,
+            "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"],
             "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": gl_meshes,
             "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(bin_)}]}
     js = json.dumps(gltf, separators=(",", ":")).encode()
