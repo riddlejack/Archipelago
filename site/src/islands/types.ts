@@ -353,8 +353,13 @@
 //   place of the sky where the scene stands, along the direction each pixel's own slopes (the swell, the wind
 //   sea or ripples, the ripple layer's rings) mirror, with Fresnel as the sky, and drawn out into a vertical
 //   streak by the slopes inside the pixel. Drawn only while the shallowest angle down to the water in the
-//   window is under `fade[1]` degrees (default 40), all of it under `fade[0]` (28), smoothly between; only the
-//   window's band the water can cover is drawn, at the drawing buffer's pixels times `scale` (default 1).
+//   window is under `fade[1]` degrees (default 40), all of it under `fade[0]` (28), smoothly between (the water
+//   in the window is the still water's rectangle clipped to the camera's frustum, so the angle holds from low
+//   off a lake that spans the slab); only the window's band that rectangle covers is drawn, with a margin past
+//   the window's edges, at the drawing buffer's pixels times `scale` (default 1). In its pass, within one render
+//   order, opaque-list materials that blend (custom blending, as tree cards that lay their alpha over what is
+//   there) draw after those that do not, so the reflection's coverage does not hang on draw order; an island
+//   may tile its ground. Lab: ?mirrorfade=a,b in place of the island's fade.
 //   `leaveOut: [k]` keeps layer k out of it (the engine shows k to the scene's camera). The sky stays the
 //   surface's own; the water's draws are never in it; whatever the island hangs in the world over the water
 //   (mist) is. Islands without `mirror` pay nothing. ?mirror=off compares; checks.mirror() reports the fade,
