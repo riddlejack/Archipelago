@@ -30,6 +30,8 @@ import { Batch, NAMES } from './batch';
 export type { Look, Trail } from './field';
 export { placeFromField, sampler, type FieldRasters, type Placement, type Raster } from './place';
 import type { Placement } from './place';
+import type { PreparedCells, PreparedSage } from './prepare';
+export { prepareSage, warmSage, type PreparedSage, type PrepareOptions } from './prepare';
 export type { SageUniforms } from './materials';
 export { PALETTE, SOURCES } from './palette';
 
@@ -63,6 +65,8 @@ export interface SageOptions {
   placement?: Placement;
   /** draw the shrubs under about 20 device px per metre as the far level's cards (far.ts; default true). minPx is then the cards' own cut. */
   far?: boolean;
+  /** the library, cells and far blocks made ready in workers (prepare.ts prepareSage, with this placement, these bounds and sun) */
+  prepared?: PreparedSage;
 }
 
 export interface SageStats {
@@ -83,7 +87,9 @@ export interface SageStats {
   updateMs: number;
   /** the far level: its pictures' bake (ms of script), its cards built, and the triangles of the blocks in the last selection's view */
   far: { ready: boolean; bakeMs: number; cards: number; triangles: number; atlas: [number, number] } | null;
-  library: { plants: number; blades: number; wood: number; growMs: number; wallMs: number; bytes: number } | null;
+  library: { plants: number; blades: number; wood: number; growMs: number; wallMs: number; bytes: number; where: string } | null;
+  /** the work made ready in workers (prepare.ts): the slowest strip's ms placing and working out cells, cells and far blocks laid */
+  prepared: { placeMs: number; cellsMs: number; cells: number; blocks: number; at: Record<string, number> } | null;
 }
 
 export interface Sage {
@@ -103,6 +109,14 @@ export interface Sage {
   budget: { triangles: number };
   /** the cuts (SageOptions.minPx, grassPx), which a mount may change between updates: with the far level a shrub is a card from its own size down to minPx, so an orbit that goes far can lower it (1.5 holds a bush to 2 px) at the cost of the cards only */
   cuts: { minPx: number; grassPx: number };
+  /**
+   * ONE FRAME (round three, builder L). After `ready`: take the far level's pictures now with this renderer and lay
+   * every far block (not on the first frames drawn), so that a mount that holds its reveal on the sage shows it whole.
+   */
+  prime(renderer: THREE.WebGPURenderer): void;
+  /** Every draw of the near level shown (empty ones draw nothing) until the next frame is drawn, so that a mount's
+   *  compile makes their pipelines now and a zoom never makes one on sight. */
+  forCompile(): void;
   dispose(): void;
 }
 
@@ -160,7 +174,14 @@ export function createSage(o: SageOptions): Sage {
   let viewportPx = 0;
   const size = new THREE.Vector2();
   let renderer: THREE.WebGPURenderer | null = null;
-  const probe = (r: unknown) => { renderer = r as THREE.WebGPURenderer; viewportPx = renderer.getDrawingBufferSize(size).y; };
+  const probe = (r: unknown) => {
+    renderer = r as THREE.WebGPURenderer; viewportPx = renderer.getDrawingBufferSize(size).y;
+    if (showing) {
+      showing = false;
+      for (const b of [...leaves, ...wood]) b.mesh.visible = b.count > 0;
+      if (shade) shade.mesh.visible = shade.count > 0;
+    }
+  };
   // a point drawn every frame, for the renderer (the far level's pictures are taken with it) and the buffer's height
   const tap = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicNodeMaterial({ colorWrite: false, depthWrite: false }));
   tap.frustumCulled = false;
@@ -170,12 +191,24 @@ export function createSage(o: SageOptions): Sage {
   /** a placed plant's yaw packed with its far pictures' ball (materials.ts packYaw) */
   const yawW = (P: Float32Array, q: number): number => packYaw(P[q + P_YAW], atlas ? atlas.rho[P[q + P_PLANT]] * P[q + P_SCALE] : 0);
 
-  const ready = buildLibrary(o.seed ?? 811).then((l) => {
+  // the work made ready in workers, where it was made for this sage (the same seed, bounds, sun and far level)
+  const P = o.prepared;
+  const B0 = o.bounds;
+  const fits = !!P && !!o.placement && P.seed === (o.seed ?? 811) && P.far === farWanted && !!B0 && P.bounds.every((v, i) => v === B0[i]) &&
+    Math.abs(P.sun[0] - U.sun.value.x) < 1e-12 && Math.abs(P.sun[1] - U.sun.value.y) < 1e-12 && Math.abs(P.sun[2] - U.sun.value.z) < 1e-12;
+  if (P && !fits) console.warn('sage: the prepared cells were made for another sage; working them out here instead');
+  let blocks: PreparedCells['blocks'] | null = null;
+  const ready = Promise.all([P && P.seed === (o.seed ?? 811) ? P.library : buildLibrary(o.seed ?? 811), fits ? P!.cells.catch((e) => { console.warn('sage: the prepared cells failed', e); return null; }) : Promise.resolve(null)]).then(([l, pc]) => {
     if (disposed) { l.dispose(); return; }
     lib = l;
     field = new Field(l.plants, { sage: l.sage, rabbitbrush: l.rabbitbrush, grass: l.grass }, {
       seed: o.seed ?? 811, look: o.look ?? 'a', heightAt: o.heightAt, density: o.density, trails: o.trail ? (Array.isArray(o.trail) ? o.trail : [o.trail]) : [], bounds: o.bounds, placement: o.placement,
     });
+    if (pc) {
+      field.adopt(pc.cells);
+      blocks = pc.blocks;
+      stat.prepared = { placeMs: pc.placeMs, cellsMs: pc.cellsMs, cells: pc.cells.size, blocks: pc.blocks.length, at: P!.timings };
+    }
     const leaf = leafMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03);
     materials.push(leaf, bark, under);
     leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
@@ -199,6 +232,28 @@ export function createSage(o: SageOptions): Sage {
     }
   });
 
+  /** the far level: its pictures taken with the renderer, its cards' blocks (those made ready in workers laid at once) */
+  const makeFar = (r: THREE.WebGPURenderer): void => {
+    if (!lib || !field || atlas || !farWanted) return;
+    atlas = bakeFar(r, lib, U, { leaf: leafBase, wood: woodBase, leafSizes, woodSizes });
+    const sunUp0 = Math.max(0.26, U.sun.value.y);
+    far = new FarChunks(field, lib, atlas, farMaterial(atlas, U), o.groundShade !== false ? shadeMaterial(lib, U, 0.03, true) : null, shadeBase, () => Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp0);
+    object.add(far.group);
+    farRho = 0;
+    for (let i = 0; i < atlas.rho.length; i++) if (atlas.tile[i] >= 0) farRho = Math.max(farRho, atlas.rho[i] * 1.18);
+    U.farOn.value = 1;
+    debug.atlas = atlas;
+    lastKey = '';
+    stat.far = { ready: true, bakeMs: Math.round(atlas.ms), cards: 0, triangles: 0, atlas: [atlas.width, atlas.height] };
+    if (blocks) {
+      for (const b of blocks) far.adopt(b.ci, b.cj, b.count, b.box, b.cards, b.shade);
+      blocks = null;
+      stat.far.cards = far.instances;
+    }
+  };
+  /** forCompile: the empty draws shown until the next frame is drawn */
+  let showing = false;
+
   // ---- per frame
   const PV = new THREE.Matrix4(), inv = new THREE.Matrix4(), view = new THREE.Matrix4();
   const planes = new Float32Array(16);
@@ -208,7 +263,7 @@ export function createSage(o: SageOptions): Sage {
   /** the plants of this selection nearest first: a key (size on screen, then the plant's number) sorted natively */
   let near1st = new Float64Array(1024);
   const centreUp = new Map<number, number>();
-  const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null, far: null };
+  const stat: SageStats = { ready: false, plants: 0, grass: 0, triangles: { leaves: 0, wood: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null, far: null, prepared: null };
 
   const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
     U.time.value = t;
@@ -216,18 +271,7 @@ export function createSage(o: SageOptions): Sage {
     const t0 = performance.now();
     const shrubCut = cuts.minPx, grassCut = cuts.grassPx;
     U.farCut.value = shrubCut;
-    if (farWanted && !atlas && renderer) {
-      atlas = bakeFar(renderer, lib, U, { leaf: leafBase, wood: woodBase, leafSizes, woodSizes });
-      const sunUp0 = Math.max(0.26, U.sun.value.y);
-      far = new FarChunks(field, lib, atlas, farMaterial(atlas, U), o.groundShade !== false ? shadeMaterial(lib, U, 0.03, true) : null, shadeBase, () => Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp0);
-      object.add(far.group);
-      farRho = 0;
-      for (let i = 0; i < atlas.rho.length; i++) if (atlas.tile[i] >= 0) farRho = Math.max(farRho, atlas.rho[i] * 1.18);
-      U.farOn.value = 1;
-      debug.atlas = atlas;
-      lastKey = '';
-      stat.far = { ready: true, bakeMs: Math.round(atlas.ms), cards: 0, triangles: 0, atlas: [atlas.width, atlas.height] };
-    }
+    if (farWanted && !atlas && renderer) makeFar(renderer);
     // with the far level drawn, a shrub is drawn as itself only while it is larger on screen than its own pictures
     // (materials.ts FAR_K0); the largest ball in the library sets where a cell can hold one at all
     const nearCut = far ? Math.max(shrubCut, bakedPx(farRho) * FAR_K0) : shrubCut;
@@ -443,12 +487,21 @@ export function createSage(o: SageOptions): Sage {
 
   return {
     object, ready, update, setWind, setSun, uniforms: U, debug, budget: allowed, cuts,
+    prime(r: THREE.WebGPURenderer) {
+      renderer = r;
+      makeFar(r);
+    },
+    forCompile() {
+      for (const b of [...leaves, ...wood]) { b.reserve(Math.max(64, b.count * 2)); b.mesh.visible = true; }
+      if (shade) { shade.reserve(shade.count * 2); shade.mesh.visible = true; }
+      showing = true;
+    },
     stats() {
       stat.ready = lib !== null;
       if (lib && !stat.library) {
         let blades = 0, w = 0;
         for (const p of lib.plants) { blades += p.bladeCount; w += p.woodCount; }
-        stat.library = { plants: lib.plants.length, blades, wood: w, growMs: Math.round(lib.growMs), wallMs: Math.round(lib.wallMs), bytes: lib.bytes };
+        stat.library = { plants: lib.plants.length, blades, wood: w, growMs: Math.round(lib.growMs), wallMs: Math.round(lib.wallMs), bytes: lib.bytes, where: lib.where };
       }
       return stat;
     },

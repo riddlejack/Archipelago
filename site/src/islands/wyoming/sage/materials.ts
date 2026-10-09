@@ -56,11 +56,10 @@ export interface SageUniforms {
  * own pictures (FAR_K0 of their pixels to the metre) and drawn as itself alone from FAR_K1 of them; between, the two
  * share its pixels. Each plant's ball is in its instance, packed with its yaw (packYaw).
  */
-export const FAR_T = 48, FAR_K0 = 1, FAR_K1 = 1.25;
-/** an instance's fourth number: the yaw (radians, 0..2pi) and the bounding ball's radius in the sage's metres, together */
-export const packYaw = (yaw: number, rho: number): number => yaw + 8 * Math.round(rho * 512);
-/** the device pixels to the metre of a plant's pictures, from its ball's radius in the sage's metres */
-export const bakedPx = (rho: number): number => FAR_T / (2 * Math.max(rho, 0.05));
+export const FAR_K0 = 1, FAR_K1 = 1.25;
+// (FAR_T, packYaw and bakedPx live in pack.ts, which the worker reads without three.js)
+import { FAR_T, packYaw, bakedPx } from './pack';
+export { FAR_T, packYaw, bakedPx };
 const yawOf = (w: any) => w.sub(floor(w.div(8)).mul(8));
 const rhoOf = (w: any) => floor(w.div(8)).div(512);
 

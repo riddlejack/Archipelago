@@ -26,7 +26,7 @@
 import * as THREE from 'three/webgpu';
 import { BROAD_CROWN, CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P_SCALE, P_STRETCH, P_TALL, P_TREE, P_UP, P_VAL, P_YAW, type Cell, type Placement } from './field';
 import { MAX_BLADES, MAX_WOOD } from './grow';
-import { HAND_FROM, buildLibrary, type Library, type TreeSet } from './library';
+import { HAND_FROM, buildLibrary, warmLibrary, type Library, type TreeSet } from './library';
 import { TUBE_SIDES, foliageMaterial, makeUniforms, shadeMaterial, spireMaterial, sprayMaterial, tubeMaterial, woodMaterial, type TreeUniforms } from './materials';
 
 export type { Placement } from './field';
@@ -109,7 +109,22 @@ export interface Trees {
   stats(): TreesStats;
   /** detail: a factor on every tree's size on screen as the level of detail sees it. nearest: metres from a point to the nearest tree worked out so far. */
   debug: { detail: number; nearest(east: number, north: number): number };
+  /** Every draw shown (empty ones draw nothing) until the next update, so that a mount's compile makes their pipelines
+   *  now and a zoom never makes one on sight (round three, builder L). */
+  forCompile(): void;
   dispose(): void;
+}
+
+/**
+ * Begin growing the library of a createTrees to come, in a worker, now (round three, builder L: the bend's trees grow
+ * beside its ground instead of after it). The same seed, sun, set and far level as that createTrees will be given.
+ */
+export function warmTrees(o: { seed?: number; sun: [number, number, number]; set: TreeSet; farLevel?: 'clumps' | 'spire' }): void {
+  // (createTrees' setSun and cot0, to the bit)
+  const l = Math.hypot(o.sun[0], o.sun[1], o.sun[2]) || 1;
+  const x = o.sun[0] / l, y = o.sun[2] / l, z = -o.sun[1] / l;
+  const cot0 = Math.hypot(x, z) / Math.max(0.2, y);
+  warmLibrary(o.seed ?? 4127, cot0, o.set, o.set === 'grove' && o.farLevel !== 'spire');
 }
 
 const NAMES = ['iPos', 'iLod', 'iTint'];
@@ -155,6 +170,17 @@ class Batch {
     this.names.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
     g.instanceCount = 0;
     return g;
+  }
+  /** room for n instances without a new geometry (forCompile: the first frames' selection may differ a little from the held one) */
+  reserve(n: number): void {
+    if (n <= this.cap) return;
+    const count = this.count;
+    while (this.cap < n) {
+      this.count = this.cap;
+      this.next();
+    }
+    this.count = count;
+    this.done();
   }
   next(): number {
     if (this.count === this.cap) {
@@ -314,8 +340,15 @@ export function createTrees(o: TreesOptions): Trees {
   let near1st = new Float64Array(1024);
   const stat: TreesStats = { ready: false, trees: 0, triangles: { foliage: 0, wood: 0, tubes: 0, shade: 0, total: 0 }, draws: 0, g: 1, cells: 0, pending: 0, updateMs: 0, library: null };
 
+  /** forCompile: every draw shown until the next update */
+  let showing = false;
+  const batches = (): Batch[] => [...leaves, ...sprays, ...wood, ...tubes, ...(shade ? [shade] : []), ...(spire ? [spire] : [])];
   const update = (_dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number) => {
     U.time.value = t;
+    if (showing) {
+      showing = false;
+      for (const b of batches()) b.mesh.visible = b.count > 0;
+    }
     if (!lib || !field) return;
     const L = lib, F = field;
     const t0 = performance.now();
@@ -606,6 +639,10 @@ export function createTrees(o: TreesOptions): Trees {
 
   return {
     object, ready, update, setWind, setSun, uniforms: U, debug,
+    forCompile() {
+      for (const b of batches()) { b.reserve(Math.max(64, b.count * 4)); b.mesh.visible = true; }
+      showing = true;
+    },
     stats() {
       stat.ready = lib !== null;
       if (lib && !stat.library) {

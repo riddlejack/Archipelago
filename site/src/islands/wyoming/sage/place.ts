@@ -28,6 +28,11 @@ export interface Raster {
   /** what 1 is in `data` (255 for bytes; 1 for floats, the default) */
   scale?: number;
   geo: [number, number, number, number, number, number];
+  /** a crop (prepare.ts, a worker's strip): `data` holds rows row0.. and columns col0.. of the raster, `stride` values
+   *  to a row; width, height and geo stay the whole raster's */
+  row0?: number;
+  col0?: number;
+  stride?: number;
 }
 
 export interface FieldRasters {
@@ -71,7 +76,7 @@ export function sampler(R: Raster | undefined, fallback = 0): (e: number, n: num
   if (!R) return () => fallback;
   const [g0, g1, g2, g3, g4, g5] = R.geo;
   const det = g1 * g5 - g2 * g4;
-  const k = 1 / (R.scale ?? 1), W = R.width, H = R.height, d = R.data;
+  const k = 1 / (R.scale ?? 1), W = R.width, H = R.height, d = R.data, o0 = R.row0 ?? 0, q0 = R.col0 ?? 0, S = R.stride ?? R.width;
   return (e, n) => {
     const x = e - g0, y = n - g3;
     const col = (g5 * x - g2 * y) / det - 0.5, row = (-g4 * x + g1 * y) / det - 0.5;
@@ -79,7 +84,7 @@ export function sampler(R: Raster | undefined, fallback = 0): (e: number, n: num
     const c0 = Math.max(0, Math.min(W - 1, Math.floor(col))), r0 = Math.max(0, Math.min(H - 1, Math.floor(row)));
     const c1 = Math.min(W - 1, c0 + 1), r1 = Math.min(H - 1, r0 + 1);
     const fx = Math.max(0, Math.min(1, col - c0)), fy = Math.max(0, Math.min(1, row - r0));
-    const a = d[r0 * W + c0], b = d[r0 * W + c1], c = d[r1 * W + c0], e2 = d[r1 * W + c1];
+    const a = d[(r0 - o0) * S + c0 - q0], b = d[(r0 - o0) * S + c1 - q0], c = d[(r1 - o0) * S + c0 - q0], e2 = d[(r1 - o0) * S + c1 - q0];
     return (a + (b - a) * fx + (c - a) * fy + (a - b - c + e2) * fx * fy) * k;
   };
 }
@@ -92,10 +97,20 @@ const LAYERS: Layer[] = [
   { pitch: 0.58, keep: 0.85, r0: 0.25, r1: 0.38, kind: SMALL, touch: 0.72 },
   { pitch: 0.4, keep: 1, r0: 0.11, r1: 0.26, kind: GRASS, touch: 0.5 },
 ];
+/** each layer's grid pitch, metres (prepare.ts: which grid rows a strip owns) */
+export const LAYER_PITCH: number[] = LAYERS.map((L) => L.pitch);
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export function placeFromField(f: FieldRasters, o: PlaceOptions): Placement {
+  return placeRows(f, o, null).placement;
+}
+
+/** placeFromField's work over the grid rows that touch [north0, north1] only (the whole cut when null), with each plant's
+ *  layer and grid row: a worker's strip (prepare.ts). A row's candidates and the crowns that stand in it depend only on
+ *  the field within about 25 m of it, so a strip worked out with a margin holds, away from its edges, exactly the
+ *  plants the whole cut's run does, in the same order. */
+export function placeRows(f: FieldRasters, o: PlaceOptions, rows: [number, number] | null): { placement: Placement; layer: Uint8Array; gy: Int32Array } {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const seed = o.seed ?? 811, stand = o.stand ?? 1, crown = o.crown ?? 1;
   const [E0, N0, E1, N1] = o.bounds;
@@ -109,7 +124,7 @@ export function placeFromField(f: FieldRasters, o: PlaceOptions): Placement {
   const c2 = (e: number, n: number) => smooth(0.18, 0.62, valueNoise(e / 14 + 51, n / 14 + 29, seed + 75) * 0.7 + valueNoise(e / 5.5 + 3, n / 5.5 + 8, seed + 76) * 0.3);
   const rabbitPatch = (e: number, n: number) => smooth(0.45, 0.8, valueNoise(e / 6.5 + 9, n / 6.5 + 77, seed + 73) * 0.7 + valueNoise(e / 2.3, n / 2.3, seed + 74) * 0.3);
 
-  const E: number[] = [], Nn: number[] = [], Rr: number[] = [], K: number[] = [], Hh: number[] = [], Rk: number[] = [];
+  const E: number[] = [], Nn: number[] = [], Rr: number[] = [], K: number[] = [], Hh: number[] = [], Rk: number[] = [], Ly: number[] = [], Gy: number[] = [];
   // the crowns that stood, in a hash of 2 m buckets, for the layers below to keep clear of
   const BUCKET = 2, bw = Math.ceil((E1 - E0) / BUCKET) + 1, bh = Math.ceil((N1 - N0) / BUCKET) + 1;
   const stood: number[][] = Array.from({ length: bw * bh }, () => []);
@@ -117,7 +132,11 @@ export function placeFromField(f: FieldRasters, o: PlaceOptions): Placement {
 
   LAYERS.forEach((L, li) => {
     const s = seed * 31 + li * 977;
-    const gx0 = Math.floor(E0 / L.pitch), gx1 = Math.ceil(E1 / L.pitch), gy0 = Math.floor(N0 / L.pitch), gy1 = Math.ceil(N1 / L.pitch);
+    const gx0 = Math.floor(E0 / L.pitch), gx1 = Math.ceil(E1 / L.pitch);
+    // (the rows worked: the cut's, or those of a strip)
+    const gy0 = rows ? Math.max(Math.floor(N0 / L.pitch), Math.floor(rows[0] / L.pitch)) : Math.floor(N0 / L.pitch);
+    const gy1 = rows ? Math.min(Math.ceil(N1 / L.pitch), Math.ceil(rows[1] / L.pitch)) : Math.ceil(N1 / L.pitch);
+    if (gy1 <= gy0) return;
     const gw = gx1 - gx0;
     // candidates: one per grid square, anywhere in it; each with its own tests already passed (NaN: none)
     const ce = new Float32Array((gx1 - gx0) * (gy1 - gy0)).fill(NaN), cn = new Float32Array(ce.length), cr = new Float32Array(ce.length), crank = new Float32Array(ce.length), ck = new Uint8Array(ce.length);
@@ -177,16 +196,20 @@ export function placeFromField(f: FieldRasters, o: PlaceOptions): Placement {
       }
       if (!ok) continue;
       E.push(e); Nn.push(n); Rr.push(r); K.push(ck[q]); Hh.push(hash2(gx, gy, s + 6)); Rk.push(rk);
+      if (rows) { Ly.push(li); Gy.push(gy); }
       if (!grassy) add.push(E.length - 1);
     }
     for (const j of add) stood[bucket(E[j], Nn[j])].push(j);
   });
 
   return {
-    count: E.length,
-    east: Float32Array.from(E), north: Float32Array.from(Nn), radius: Float32Array.from(Rr), kind: Uint8Array.from(K), h: Float32Array.from(Hh), rank: Float32Array.from(Rk),
-    bounds: [E0, N0, E1, N1],
-    ms: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0,
+    placement: {
+      count: E.length,
+      east: Float32Array.from(E), north: Float32Array.from(Nn), radius: Float32Array.from(Rr), kind: Uint8Array.from(K), h: Float32Array.from(Hh), rank: Float32Array.from(Rk),
+      bounds: [E0, N0, E1, N1],
+      ms: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0,
+    },
+    layer: Uint8Array.from(Ly), gy: Int32Array.from(Gy),
   };
 }
 

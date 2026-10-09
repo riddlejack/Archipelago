@@ -33,7 +33,8 @@
 // `descent.photo` for its cut.
 // ADDRESS: &az= &el= &dist= the first view; &sagePx= &grassPx= &sageTris= &treeTris= the plants' cuts and budgets;
 // &sage=0 &trees=0 &still=0 &near=0 to take a part off; &world=all round two's whole valley; &below=valley; ?t= freezes
-// island time; &hold=1 holds the first frame until the plants are filled (one frame; today 10.5 s, see `hold`).
+// island time; &hold=0 lets the plants fill over the first frames (the old way; by default the first frame holds
+// them whole, see ONE FRAME).
 import { BackSide, BufferAttribute, BufferGeometry, CustomBlending, Group, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, SphereGeometry, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef, IslandDescent } from '../types';
@@ -46,11 +47,11 @@ import { groundMap } from './earth';
 import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
-import { createSage, placeFromField, type Placement, type Raster, type Sage } from './sage';
+import { createSage, placeFromField, prepareSage, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
 import { Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
-import { createTrees, type Trees } from './trees';
+import { createTrees, warmTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { barCobbles, driftWood, loadBarSheet, type DriftPiece } from './bar';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
@@ -262,9 +263,9 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   const useCumulus = q.get('sky') !== 'deck';
   const shaftsOn = q.get('rays') === '1';
   const dome = q.get('dome') !== '0';
-  // &hold=1: build holds the first frame until the plants are filled (one frame, no chunks). Off by default for now:
-  // it costs 10.5 s at the first view (1.22 million sage plants placed over the cut; their cells take 8.8 s to fill)
-  const hold = q.get('hold') === '1';
+  // ONE FRAME (the default; builder L, round three): build holds the first frame until the plants are whole for the
+  // opening camera (see the ONE FRAME block). &hold=0 the old progressive fill, to compare
+  const hold = q.get('hold') !== '0';
   const rect: Rect = { ...BEND_RECT };
   const centre: [number, number] = [(rect.west + rect.east) / 2, (rect.south + rect.north) / 2];
   const cut = trueCut(rect, [centre[0], centre[1], 25]);
@@ -289,6 +290,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let cumulus: Cumulus | null = null;
   let meshH: ((e: number, n: number) => number) | null = null;
   let placement: Placement | null = null;
+  // the sage's library, placement, cells and far blocks, made ready in workers beside the ground (sage/prepare.ts)
+  let prep: PreparedSage | null = null;
   // the river's ripples' clock (river.ts), set each frame
   let riverTime: { value: number } | null = null;
   // (the engine reads the target before ground() has the heights: the bed's height there, measured, half a metre up)
@@ -376,6 +379,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
 
     ground: async (ctx: IslandContext) => {
       mark('ground start');
+      // THE PLANTS' LIBRARIES grow in workers from now, beside the ground (builder L; the same plants to the bit)
+      {
+        const sd0 = ctx.sunDirection;
+        if (q.get('sage') !== '0') warmSage(811);
+        if (q.get('trees') !== '0') warmTrees({ sun: [sd0.z, sd0.x, sd0.y], set: 'grove' });
+      }
       let t0 = performance.now();
       const lap = (k: string): void => {
         const t1 = performance.now();
@@ -389,6 +398,19 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       place = pl;
       lap('fetch and decode ms');
       mark('sheets and place loaded');
+      // THE PLANTS' PLACEMENT, CELLS AND FAR BLOCKS in workers from the masks, beside the slopes and the world (builder L)
+      if (q.get('sage') !== '0') {
+        const geo0 = LAT.geo as [number, number, number, number, number, number];
+        const R0 = (data: ArrayLike<number>, scale = 255): Raster => ({ data, width: LAT.width, height: LAT.height, scale, geo: geo0 });
+        const sd0 = ctx.sunDirection;
+        prep = prepareSage({
+          seed: 811,
+          fields: { density: R0(pl.masks.sage), trail: R0(pl.masks.tracks), grass: R0(pl.masks.grass), rabbit: R0(pl.rabbit, 1), wet: R0(pl.masks.wet) },
+          place: { bounds: [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6], stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN) },
+          bed: pl.bed, lattice: rect, fallback: bedMin,
+          sun: [sd0.z, sd0.x, sd0.y],
+        });
+      }
       const terrain = new Terrain(sheets);
       const sd = ctx.sunDirection;
       const derived = terrain.derive([sd.z, sd.x, sd.y]);
@@ -468,7 +490,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       if (q.get('sage') !== '0') {
         const t0p = performance.now();
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        placement = placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds, stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN) });
+        placement = prep ? await prep.placement : placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds, stand: num('stand', SAGE_STAND), crown: num('crown', SAGE_CROWN) });
         timings['sage placed ms'] = Math.round(performance.now() - t0p);
         timings['sage plants'] = placement.count;
       }
@@ -632,7 +654,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
       if (placement) {
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true });
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, prepared: prep ?? undefined });
         ctx.hold(sage.ready);
         sage.object.rotation.y = -Math.PI / 2;
         sage.object.position.set(-cut.n0, 0, -cut.e0);
@@ -717,24 +739,35 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         }
       });
 
-      // ---- ONE FRAME (Jack saw the room arrive piece by piece): the engine shows the island when build resolves, so build
-      // holds until the plants' libraries are grown and their selections for the opening camera are made: the
-      // sage's and the trees' cells are filled here, off the frame loop, in the slices their modules take, with the
-      // camera as it will first be drawn.
+      // ---- ONE FRAME (Jack saw the room arrive piece by piece; ISLANDS 12: shown once, whole, within 2 s). The engine shows the
+      // island after its first frame, drawn unseen once build resolves and what it held has come; so build holds until
+      // the plants can be drawn whole in that frame: the libraries grown and the sage's cells and far blocks laid (in
+      // workers, beside the ground: sage/prepare.ts), the far level's pictures taken now (sage.prime) rather than on the
+      // first frame, the trees' cells worked out for the opening view, and every near draw shown once so the engine's
+      // compile makes its pipeline (a zoom then makes none on sight: the 83 ms frame). The selections themselves are
+      // made by that first frame (the canvas has its tier's size only then). &hold=0 the old fill over frames.
       if (hold && (sage || trees)) {
         const tHold = performance.now();
         if (sage) await sage.ready;
         mark('sage library ready');
         if (trees) await trees.ready;
         mark('trees library ready');
-        camera.updateMatrixWorld();
-        const lens = camera as PerspectiveCamera;
-        for (let i = 0; i < 400; i++) {
-          const sp = sage ? (sage.update(0, frozen ?? 0, lens), sage.stats().pending) : 0;
-          const tp = trees ? (trees.update(0, frozen ?? 0, lens, ctx.renderer.domElement.height), trees.stats().pending) : 0;
-          if (sp === 0 && tp === 0) break;
-          await new Promise((r) => setTimeout(r, 0));
+        if (sage) sage.prime(ctx.renderer as unknown as Parameters<Sage['prime']>[0]);
+        timings['far pictures ms'] = Math.round(performance.now() - tHold);
+        if (trees) {
+          // (the camera as the first frame will have it, the buffer's height at full tier: the cells the view can reach)
+          ctx.rig.frameTop = ctx.frame.top;
+          ctx.rig.update(0);
+          camera.updateMatrixWorld();
+          const px = Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, 2));
+          for (let i = 0; i < 400; i++) {
+            trees.update(0, frozen ?? 0, camera as PerspectiveCamera, px);
+            if (trees.stats().pending === 0) break;
+            await new Promise((r) => setTimeout(r, 0));
+          }
         }
+        if (sage) sage.forCompile();
+        if (trees) trees.forCompile();
         timings['hold ms'] = Math.round(performance.now() - tHold);
         mark('plants filled');
       }

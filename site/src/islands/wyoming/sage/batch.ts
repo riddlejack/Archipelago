@@ -29,6 +29,17 @@ export class Batch {
     g.instanceCount = 0;
     return g;
   }
+  /** room for n instances without a new geometry (index.ts forCompile) */
+  reserve(n: number): void {
+    if (n <= this.cap) return;
+    const count = this.count;
+    while (this.cap < n) {
+      this.count = this.cap;
+      this.next();
+    }
+    this.count = count;
+    this.done();
+  }
   /** the offset of a new instance's record in `data` */
   next(): number {
     if (this.count === this.cap) {

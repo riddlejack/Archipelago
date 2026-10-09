@@ -81,6 +81,7 @@ export class Field {
   private readonly kept = new Map<string, Cand[]>();
   private readonly cands = new Map<string, Cand[]>();
   private readonly cells = new Map<string, Cell>();
+  private readonly fixed = new Map<string, Cell>();
   private readonly segs: { ax: number; ay: number; bx: number; by: number; half: number }[] = [];
   private readonly bins: Map<string, number[]> | null;
 
@@ -178,7 +179,7 @@ export class Field {
   /** The plants of cell (ci, cj): east ci*CELL .. (ci+1)*CELL, north cj*CELL .. (cj+1)*CELL. Worked out once. */
   cell(ci: number, cj: number): Cell {
     const key = ci + ':' + cj;
-    const hit = this.cells.get(key);
+    const hit = this.fixed.get(key) ?? this.cells.get(key);
     if (hit) return hit;
     const all: { c: Cand; kind: number }[] = [];
     const P0 = this.o.placement;
@@ -221,5 +222,8 @@ export class Field {
     return cell;
   }
 
-  has(ci: number, cj: number): boolean { return this.cells.has(ci + ':' + cj); }
+  has(ci: number, cj: number): boolean { const k = ci + ':' + cj; return this.fixed.has(k) || this.cells.has(k); }
+
+  /** cells already worked out elsewhere (prepare.ts: the same numbers, made in a worker), kept for the field's life */
+  adopt(cells: Map<string, Cell>): void { for (const [k, c] of cells) this.fixed.set(k, c); }
 }

@@ -45,7 +45,8 @@ const T = FAR_T;
 /** plants across a view's block of pictures */
 const VC = 8;
 /** cells to a side of a block of far cards */
-export const CHUNK = 8;
+export { CHUNK } from './pack';
+import { CHUNK } from './pack';
 /** the pictures take the plant at this many times the level of detail the near level gives it at the picture's size at g = 1 */
 // (the near level at the hand-over runs at a budget factor g of about 0.03 to 0.06 on eye-level views, so its plants
 // are thinned to sprays; pictures taken at g = 1 came out far paler than what they replace, a wall of pale cobbles)
@@ -371,12 +372,24 @@ export class FarChunks {
     }
     const n = cards.length / STRIDE;
     if (n === 0) { this.chunks.set(key, null); return; }
+    this.chunks.set(key, this.blockOf(n, [x0, x1, y0, y1, z0, z1], Float32Array.from(cards), Float32Array.from(shade)));
+    this.instances += n;
+  }
+  /** a block built elsewhere (prepare.ts: FarChunks.build's numbers, made in a worker); box: x0, x1, y0, y1, z0, z1 */
+  adopt(ci: number, cj: number, count: number, box: [number, number, number, number, number, number], cards: Float32Array, shade: Float32Array): void {
+    const key = ci + ':' + cj;
+    if (this.chunks.has(key)) return;
+    if (count === 0) { this.chunks.set(key, null); return; }
+    this.chunks.set(key, this.blockOf(count, box, cards, shade));
+    this.instances += count;
+  }
+  private blockOf(n: number, [x0, x1, y0, y1, z0, z1]: [number, number, number, number, number, number], cards: Float32Array, shade: Float32Array): Chunk {
     const sphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 4);
-    const make = (base: THREE.BufferGeometry, data: number[], names: string[], mat: THREE.Material): THREE.Mesh => {
+    const make = (base: THREE.BufferGeometry, data: Float32Array, names: string[], mat: THREE.Material): THREE.Mesh => {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', base.getAttribute('position'));
       g.setIndex(base.index);
-      const buf = new THREE.InstancedInterleavedBuffer(Float32Array.from(data), STRIDE, 1);
+      const buf = new THREE.InstancedInterleavedBuffer(data, STRIDE, 1);
       names.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buf, 4, k * 4)));
       g.instanceCount = n;
       g.boundingSphere = sphere.clone();
@@ -389,8 +402,7 @@ export class FarChunks {
     if (c.shade) c.shade.renderOrder = -10;
     this.group.add(c.cards);
     if (c.shade) this.group.add(c.shade);
-    this.chunks.set(key, c);
-    this.instances += n;
+    return c;
   }
   /** blocks touching [x0, x1] east by [n0, n1] north that are not built yet */
   missing(e0: number, e1: number, n0: number, n1: number): [number, number][] {
