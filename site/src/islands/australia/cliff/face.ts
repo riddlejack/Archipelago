@@ -27,7 +27,7 @@ export interface FaceMeta {
   cut: string;
   rows: { y0: number; dy: number; n: number };
   station_fields: string[];
-  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null }[];
+  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number } }[];
   features: { name: string; wall: string; s: number; half: number; y0: number; y1: number }[];
   colliders?: number[][];
 }
@@ -463,6 +463,14 @@ export function chunkGeometry(c: Chunk, level: number, cache: Map<string, Grid>)
         lean = Math.max(lean, (off[q] - off[j]) / (dyq + 0.3));
       }
       const sky = 1 - 0.85 * Math.min(1, Math.max(0, Math.sin(Math.atan(lean))));
+      // (round three) how deep under an overhang: the most the sheet above (within 7 m) stands out in front of this
+      // vertex; the alcove's back is several metres under its lip, in shade the slump's shrubs keep the beach's light out of
+      let under = 0;
+      for (let q = j + 1; q < nr; q++) {
+        const dyq = position[(q * nc + i) * 3 + 1] - y;
+        if (dyq > 7) break;
+        under = Math.max(under, off[q] - off[j]);
+      }
       // the beach: the shallowest line down past anything standing out below (the talus, a ledge)
       let block = 1e9;
       for (let q = j - 1; q >= 0; q--) {
@@ -487,6 +495,8 @@ export function chunkGeometry(c: Chunk, level: number, cache: Map<string, Grid>)
       beds[k * 3 + 1] = field(w, s, F.bed_b);
       beds[k * 3 + 2] = field(w, s, F.bed_c);
       marksAt(w, s, y, marks, k * 4);
+      // the fourth mark is the overhang's shade, from the shape (was the alcove's photographed box)
+      marks[k * 4 + 3] = smooth(0.6, 3.2, under);
       bounce[k * 3] = h;
       bounce[k * 3 + 1] = Math.max(shade - rel, seen, 0);
       bounce[k * 3 + 2] = Math.max(wet - rel, shade - rel + 1, seen + 1);

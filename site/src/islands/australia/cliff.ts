@@ -21,7 +21,7 @@
 // Lab: ?cliff=0 leaves the face out (the bake's walls as they were); ?cliff=flat draws it in one flat colour (for
 // measuring its lines against his); ?cliffbounce=<k> scales the beach's light (the calibration); window.__cliff on
 // lab pages reports the chunks, triangles drawn and the levels.
-import { ClippingGroup, Mesh, MeshBasicNodeMaterial, type Object3D } from 'three/webgpu';
+import { ClippingGroup, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, RGBAFormat, UnsignedByteType, type Object3D } from 'three/webgpu';
 import type { CameraCollider, IslandContext } from './../types';
 import metaLookout from './cliff/face-lookout.json';
 import binLookout from './cliff/face-lookout.bin?url';
@@ -29,7 +29,7 @@ import metaNear from './cliff/face-near.json';
 import binNear from './cliff/face-near.bin?url';
 import { CHUNK_M, FIELD, RANGE, chunkGeometry, chunksOf, field, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
-import { cliffMaterial, loadTextures } from './cliff/material';
+import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
 
 export { stripBounce } from './cliff/bounce';
 
@@ -71,6 +71,8 @@ export async function build(ctx: IslandContext): Promise<void> {
   const meta = metaOf(cut);
   const [buf, tex] = await Promise.all([fetch(cut === 'near' ? binNear : binLookout).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
   const walls = readWalls(meta, buf);
+  tex.stain = stainTexture(meta, buf);
+  ctx.onDispose(() => tex.stain?.texture.dispose());
   const flat = ctx.query.get('cliff') === 'flat';
   const k = Number(ctx.query.get('cliffbounce') ?? BOUNCE);
   const ks = Number(ctx.query.get('cliffsky') ?? SKY);
@@ -179,6 +181,28 @@ export async function build(ctx: IslandContext): Promise<void> {
   void CHUNK_M;
 }
 
+/** His cover's marks on his wall (make_face.py's stain map: dark, green, pale over s and y) as a texture, or null. */
+function stainTexture(meta: FaceMeta, buf: ArrayBuffer): StainMap | null {
+  const k = meta.walls.findIndex((w) => w.stain);
+  if (k < 0) return null;
+  const sm = meta.walls[k].stain!;
+  const src = new Uint8Array(buf, sm.offset, sm.ns * sm.ny * 3);
+  const data = new Uint8Array(sm.ns * sm.ny * 4);
+  for (let i = 0; i < sm.ns * sm.ny; i++) {
+    data[i * 4] = src[i * 3];
+    data[i * 4 + 1] = src[i * 3 + 1];
+    data[i * 4 + 2] = src[i * 3 + 2];
+    data[i * 4 + 3] = 255;
+  }
+  const t = new DataTexture(data, sm.ns, sm.ny, RGBAFormat, UnsignedByteType);
+  t.name = 'australia cliff stains';
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return { texture: t, wall: k, s0: sm.s0, ds: sm.ds, ns: sm.ns, y0: sm.y0, dy: sm.dy, ny: sm.ny };
+}
+
 /**
  * Green on the face, through the heath's own plants (its plantClump, drawn with the cliff's lobes): the slump's dark
  * shrubs over the talus, wind-shorn heath over the bank above the cap, clumps on the ledges where his cover has them.
@@ -216,8 +240,9 @@ function plants(ctx: IslandContext, walls: Wall[]): void {
         plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.45 + 0.7 * rand(), k < 0.55 ? 'shrub' : k < 0.8 ? 'cushion' : 'tussock');
         count++;
       }
-      // the talus: the slump's dark shrubs over it, close together
-      if (talusTop > ground + 0.5) {
+      // the talus: the slump's dark shrubs over it, close together; only the slump's own cone (his cover's aprons
+      // elsewhere along the foot are bare rubble and sand)
+      if (talusTop > ground + 5) {
         for (let y = ground + 0.3 + rand() * 0.6; y < talusTop + 0.6; y += 0.7 + rand() * 0.9) {
           const q = pointAt(w, s, y);
           if (!q.inside || q.kind !== 3 || !inSlab(q.p, 1.5)) continue;

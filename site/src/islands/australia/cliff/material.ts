@@ -20,7 +20,7 @@
 // light thrown back (bounce.ts), which is what makes the shaded face gold.
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType, type Texture } from 'three/webgpu';
 import { loadTexture } from '../../textures';
-import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import { filteredPulse, filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 import { stripBounce } from './bounce';
@@ -36,9 +36,9 @@ const BASE = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_
 export const ALBEDO = {
   gold: 0xdbac7d,
   goldDeep: 0xbf9063,
-  pale: 0xc8b398,
-  burrowed: 0x897c70,
-  grey: 0x8c878a,
+  pale: 0xb89d80,
+  burrowed: 0x8f7d68,
+  grey: 0x968270,
   dark: 0x5e554c,
   cap: 0x6d5244,
   capTop: 0x7c5c48,
@@ -47,7 +47,7 @@ export const ALBEDO = {
   shrub: 0x2c3320,
   talus: 0x7d7262,
   seep: 0x2f2e2d,
-  flow: 0xd6d4d0,
+  flow: 0xb8b2a8,
 };
 /** The beach and the sea in front (linear albedos for the light they throw back): def.ts's beach tint, and beyond
  *  the wet line the surf, which his cover and Sentinel-2 show white for 100 to 200 m out (the foam as he
@@ -55,7 +55,9 @@ export const ALBEDO = {
 export const SAND = new Color(0xd6b294);
 export const SEA = new Color(0xa8b8c0);
 
-export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture }
+/** His cover's marks on his wall (make_face.py's stain map; cliff.ts): dark, green, pale over the wall's s and y. */
+export interface StainMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }
+export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null }
 
 export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
   // decoded off the main thread, one decode per file shared by the cliff and the stacks (textures.ts)
@@ -65,16 +67,24 @@ export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
       colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace,
       anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
     });
-  const [bedDiff, bedNor, pitDiff, pitNor, soil] = await Promise.all([
+  // the close skin (round three): the stacks' scanned height of pitted limestone (stacks/material.ts, one decode
+  // shared), read the same way
+  const relief = loadTexture(`${BASE.replace(/_textures$/, 'australia/stacks')}/relief.webp`, {
+    name: 'australia rock relief',
+    colorSpace: NoColorSpace,
+    anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
+  });
+  const [bedDiff, bedNor, pitDiff, pitNor, soil, rel] = await Promise.all([
     load('cliff_side', 'diff'),
     load('cliff_side', 'nor'),
     load('worn_rock_natural_01', 'diff'),
     load('worn_rock_natural_01', 'nor'),
     load('brown_mud_leaves_01', 'diff'),
+    relief,
   ]);
   const noise = noiseTexture();
-  ctx.onDispose(() => [bedDiff, bedNor, pitDiff, pitNor, soil, noise].forEach((t) => t.dispose()));
-  return { bedDiff, bedNor, pitDiff, pitNor, soil, noise };
+  ctx.onDispose(() => [bedDiff, bedNor, pitDiff, pitNor, soil, noise, rel].forEach((t) => t.dispose()));
+  return { bedDiff, bedNor, pitDiff, pitNor, soil, noise, relief: rel };
 }
 
 /** A tileable noise, 256 x 256, four channels of smoothed lattice noise (periods 8, 16, 32, 64 summed), mipmapped. */
@@ -201,6 +211,22 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const nS = (sizeS: number, sizeY: number, ss: N, yy: N): N => texture(tex.noise, vec2(ss.div(sizeS * 8), yy.div(sizeY * 8)));
   const nX = (size: number, xz: N): N => texture(tex.noise, xz.div(size * 8));
 
+  // ---- the close skin: the scanned height (relief.webp, 1.36 m of pitted limestone) from the side at two scales
+  // that never line up (stretched along the beds as the stacks have it), and its own mean five mips blurrier: their
+  // difference is the cavity (pits dark, lips a little light), which goes to 0 as the pixel's footprint grows, so far
+  // off the face keeps its colour and nothing crawls; the height bends the normal (normal() below)
+  const rAt = (mm: N, sx: number, sy: number, off: [number, number], bias: number): N => {
+    const tt = texture(tex.relief, vec2(mm.x.div(sx), mm.y.div(sy)).add(vec2(...off)));
+    return (bias ? tt.bias(float(bias)) : tt).r;
+  };
+  const rWall = (mm: N, bias: number): N => rAt(mm, 3.0, 2.0, [0.23, 0.61], bias).mul(0.6).add(rAt(mm, 7.1, 5.3, [0.67, 0.13], bias).mul(0.4));
+  const rh: N = side((mm) => rWall(mm, 0));
+  const rlow: N = side((mm) => rWall(mm, 5));
+  // deepest in the burrowed band under the change, least on the cap and the bank, none on the talus
+  const kGrey: N = U4.x;
+  const burrow: N = smoothstep(kGrey.sub(6), kGrey.sub(4.5), wp.y).mul(float(1).sub(smoothstep(kGrey.sub(0.5), kGrey, wp.y)));
+  const reliefK: N = burrow.mul(0.7).add(0.45).mul(float(1).sub(A.y)).mul(float(1).sub(smoothstep(U4.z.sub(0.1), U4.z.add(0.1), wp.y).mul(0.6)));
+
   const colour = Fn(() => {
     // the wall's own coordinate along it, and the regional bed height (the local units mapped onto one table)
     const sAlong: N = A.x.sub(A.x.div(10000).floor().mul(10000)).toVar();
@@ -252,25 +278,41 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const st2: N = n2(9.5, 45, sAlong.add(17), yb).r;
     const streak: N = max(smoothstep(0.6, 0.86, st1), smoothstep(0.6, 0.84, st2).mul(0.85));
     const under: N = float(1).sub(smoothstep(0, 14, brink.sub(y))).mul(0.5).add(float(1).sub(smoothstep(REF.grey - 6, REF.grey + 2, yb)).mul(0.5)).add(0.25);
-    face.mulAssign(float(1).sub(streak.mul(under).mul(smoothstep(0.35, 0.65, big.g).mul(0.18).add(0.1))));
+    face.mulAssign(float(1).sub(streak.mul(under).mul(smoothstep(0.35, 0.65, big.g).mul(0.22).add(0.14))));
     // and pale ones (salt and flowstone) in the lower third
     const pale: N = smoothstep(0.66, 0.86, n2(5.5, 12, sAlong.add(53), yb).g).mul(float(1).sub(smoothstep(REF.grey - 3, REF.grey + 1, yb)));
-    face.assign(mix(face, lin(ALBEDO.flow), pale.mul(0.2)));
+    face.assign(mix(face, lin(ALBEDO.flow), pale.mul(0.1)));
     // ---- the photographed marks: the seep's stain spreading from its recess and running down, the flowstone
     // shawls, green on the ledges
     const lobes: N = n2(3.6, 5, sAlong, yb).r.mul(0.45).add(n2(1.3, 1.7, sAlong.add(9), yb).g.mul(0.35)).add(n2(0.5, 0.6, sAlong.add(3), yb).b.mul(0.2));
     const drip: N = smoothstep(0.4, 0.75, n2(2.4, 14, sAlong, yb).g);
     // the stain: dark where the mark is strong, its edge broken into lobes, runs of it carried down by the drips
-    const seep: N = smoothstep(0.42, 0.6, MK.x.mul(0.85).add(lobes.sub(0.5).mul(1.6)).add(drip.sub(0.5).mul(0.3)));
-    face.assign(mix(face, lin(ALBEDO.seep), seep.mul(mix(float(0.62), float(0.88), drip))));
-    const shawl: N = smoothstep(0.38, 0.56, MK.y.mul(0.9).add(n2(2.4, 9, sAlong, yb).b.sub(0.5).mul(0.9)));
-    face.assign(mix(face, lin(ALBEDO.flow), shawl.mul(drip.mul(0.45).add(0.25))));
+    // (round three) the stain is streaks: dark lines a metre or less across running down from the recess and the
+    // beds over it, many and broken, with a dark head only where the mark is strongest, holed by the lobes
+    const lines1: N = smoothstep(0.5, 0.7, n2(1.1, 16, sAlong, yb).g);
+    const lines2: N = smoothstep(0.55, 0.75, n2(0.45, 7, sAlong.add(31), yb).r);
+    const lines: N = max(lines1, lines2.mul(0.8));
+    // In his frame the marks are his own (make_face.py's stain map from the cover: dark, green, pale), the edges
+    // broken by the lines so that close to they are runs and drips, not a soft blot
+    const SM = tex.stain;
+    const stn: N = SM
+      ? texture(SM.texture, vec2(sAlong.sub(SM.s0 - SM.ds / 2).div(SM.ns * SM.ds), y.sub(SM.y0 - SM.dy / 2).div(SM.ny * SM.dy))).rgb
+          .mul(step(float(SM.wall * 10000 - 0.5), A.x).mul(step(A.x, float(SM.wall * 10000 + 9999))))
+      : vec3(0);
+    const seep: N = smoothstep(0.1, 0.7, stn.r.add(lines.sub(0.5).mul(0.3)).add(lobes.sub(0.5).mul(0.15)));
+    const seepCol: N = mix(lin(ALBEDO.seep), lin(0x2a3324), smoothstep(0.1, 0.5, stn.g).mul(0.7));
+    face.assign(mix(face, seepCol, seep.mul(mix(float(0.75), float(0.92), drip))));
+    // the flowstone shawl and the pale scars: a pale grey film, ribbed down the wall
+    const ribs: N = smoothstep(0.35, 0.75, n2(0.6, 6, sAlong.add(11), yb).g);
+    face.assign(mix(face, lin(ALBEDO.flow), smoothstep(0.1, 0.6, stn.b).mul(ribs.mul(0.35).add(0.35))));
+    // moss on the wet rock
+    face.assign(mix(face, lin(ALBEDO.green), smoothstep(0.15, 0.6, stn.g.add(lobes.sub(0.5).mul(0.3))).mul(0.75)));
     face.assign(mix(face, lin(ALBEDO.green), smoothstep(0.7, 0.85, MK.z.mul(0.5).add(n2(1.4, 0.8, sAlong, yb).b.mul(0.7))).mul(0.5)));
     // the alcove's back: deep shade the bake's wall leaves too little room to make (his 44,38,35)
-    face.mulAssign(mix(float(1), float(0.72), smoothstep(0.2, 0.6, MK.w.add(lobes.sub(0.5).mul(0.4)))));
+    face.mulAssign(mix(float(1), float(0.55), MK.w));
     // seeps of our own beyond his frame, in the lower half (modelled)
     const ownSeep: N = smoothstep(0.64, 0.8, n2(19, 60, sAlong, float(0)).a).mul(float(1).sub(A.w)).mul(float(1).sub(smoothstep(REF.grey - 2, REF.grey + 9, yb)));
-    face.assign(mix(face, lin(ALBEDO.seep), ownSeep.mul(smoothstep(0.4, 0.6, lobes.add(drip.mul(0.3)))).mul(0.7)));
+    face.assign(mix(face, lin(ALBEDO.seep), ownSeep.mul(max(lines, smoothstep(0.55, 0.7, lobes))).mul(0.7)));
 
     // ---- the cap: red-brown clay over the brink; its upper edge ragged (the soil-slip edge)
     const rag: N = big.g.sub(0.5).mul(1.6).add(mid.r.sub(0.5).mul(0.8));
@@ -298,6 +340,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const rockGrain: N = side((mm) => bed(mm).mul(pit(mm)));
     const soilGrain: N = grain(tex.soil, my, 3.1, [0.4, 0.2], 0.8);
     albedo.mulAssign(mix(soilGrain, rockGrain, isRock));
+    albedo.mulAssign(clamp(float(1).add(rh.sub(rlow).mul(reliefK).mul(2.4)), 0.3, 1.25));
     return albedo;
   });
   const albedo: N = colour().toVar();
@@ -317,7 +360,16 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
       push.addAssign(bump(tex.pitNor, mz, 1.6, [0.29, 0.71], vec3(1, 0, 0), vec3(0, 1, 0), 0.9).mul(wz));
     }
     push.addAssign(bump(tex.pitNor, my, 2.3, [0.5, 0.1], vec3(1, 0, 0), vec3(0, 0, -1), 0.6).mul(wy));
-    return (cameraViewMatrix as N).transformDirection(normalize(nW.add(push)));
+    const nb: N = normalize(nW.add(push));
+    // the close skin's height (8 cm at full depth) bends the normal: the surface gradient from screen derivatives
+    const hm: N = rh.mul(reliefK).mul(0.08);
+    const dpx: N = dFdx(wp);
+    const dpy: N = dFdy(wp);
+    const r1: N = cross(dpy, nb);
+    const r2: N = cross(nb, dpx);
+    const det: N = dot(dpx, r1);
+    const grad: N = r1.mul(dFdx(hm)).add(r2.mul(dFdy(hm))).mul(det.sign());
+    return (cameraViewMatrix as N).transformDirection(normalize(nb.mul(det.abs().max(1e-12)).sub(grad)));
   });
   m.normalNode = normal();
   m.roughnessNode = float(0.95);
@@ -333,7 +385,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     ground: SAND,
     sea: SEA,
   });
-  m.emissiveNode = albedo.mul(back).mul(o.bounce);
+  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MK.w.mul(0.8)));
   // lab: ?cliffdebug=marks shows the photographed marks (seep red, flowstone green, alcove blue), unlit
   if (ctx.query.get('cliffdebug') === 'marks') {
     m.colorNode = vec3(0);

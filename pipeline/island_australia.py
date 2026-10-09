@@ -117,6 +117,18 @@ SHORE_UP_M = (20.0, 12.0)     # and how far landward (fading in)
 STACK_FROM_M = 2.0            # stack_cores draws a stack in the sea in from 2 m up
 SIL_SHRINK_M = 0.8            # a core is kept this far inside his outline, through his camera
 
+# The mainland's cliff under the face cliff.ts draws (round three, October 9; cliff/make_face.py reads the edge from
+# heights.json's numbers). The face can overhang and the heightfield cannot, so where the face must go back the bake's
+# wall must go back first: at the promontory every cell of the mainland that stands outside his traced left edge,
+# through his camera, is lowered (as the stacks' cores are), CLIFF_SHRINK_M inside it so the face has room in front.
+# (The alcove over the slump needs no carve: the wall under it stands 0.3 to 1.0 m out at 14 to 19 m, so the face's
+# alcove is already 3.5 to 4 m deep under its lip; a carve there moved only the wall's foot, under the talus.)
+CLIFF_SHRINK_M = 1.0
+# his cover's promontory, the cliff's left edge against the beach and the far cliffs (3200 px; v, u), traced October 9
+# (the strongest light-to-dark step per row, 750 to 1290; over it read from the crop by eye: the cap's corner)
+CLIFF_EDGE_PX = ((620, 2030), (700, 2014), (760, 2010), (800, 2007), (850, 2012), (900, 2013), (950, 2008), (1000, 2004),
+                 (1030, 2004), (1060, 2014), (1090, 2020), (1120, 2024), (1160, 2028), (1200, 2030), (1250, 2030), (1290, 2034))
+
 STACK_TOP_M = 6.0
 STACK_MIN_HEIGHT_M = 8.0
 STACK_MIN_AREA_M2 = 30.0
@@ -542,6 +554,50 @@ def silhouette_clip(out, cells, X, Z, cam, ph, floor=STACK_FROM_M, step=0.25):
     return res, out - res
 
 
+def cliff_carve(out, X, Z, cam, cell, log=print):
+    """The mainland's wall made room for the face at the promontory (CLIFF_* above). Returns (heights, numbers)."""
+    import cv2
+    from scipy.ndimage import label as ndimage_label
+    lab, _ = ndimage_label(out > 6.0)
+    ids = np.unique(lab[0][out[0] > 6.0])
+    main = cv2.dilate(np.isin(lab, ids[ids > 0]).astype(np.uint8), _disc(3.0 / cell)).astype(bool) & (out > 3.0)
+    res = out.copy()
+    nums = {}
+    # the promontory: through his camera, every column of the mainland near it lowered to just under the first height
+    # (from 5.5 m up) at which it stands left of his traced edge, CLIFF_SHRINK_M inside it; rows outside the traced
+    # span (over the cap, under the foot) do not constrain
+    ev = np.array([p[0] for p in CLIFF_EDGE_PX], float)
+    eu = np.array([p[1] for p in CLIFF_EDGE_PX], float)
+    rng = np.hypot(X - cam.eye[0], Z - cam.eye[2])
+    cand = main & (rng > 180) & (rng < 340) & (res > 5.5)
+    jj, ii = np.nonzero(cand)
+    x, z, h = X[jj, ii], Z[jj, ii], res[jj, ii]
+    u_top, _, _ = cam.project(np.stack([x, h, z], 1))
+    u_low, _, _ = cam.project(np.stack([x, np.full_like(h, 5.5), z], 1))
+    pre = np.minimum(u_top, u_low) < eu.max() + 80
+    jj, ii, x, z, h = jj[pre], ii[pre], x[pre], z[pre], h[pre]
+    step = 0.25
+    ys = np.arange(5.5, float(h.max()) + step, step) if h.size else np.zeros(0)
+    taken_p = np.zeros(0)
+    if h.size:
+        Pp = np.stack(np.broadcast_arrays(x[:, None], ys[None, :], z[:, None]), -1)
+        u, v, _ = cam.project(Pp)
+        u2, _, _ = cam.project(Pp + CLIFF_SHRINK_M * cam.right_h)
+        mpx = np.abs(u2 - u)
+        known = (v >= ev[0]) & (v <= ev[-1])
+        edge = np.interp(v, ev, eu)
+        outside = known & (u < edge + mpx) & (ys[None, :] <= h[:, None])
+        first = np.where(outside.any(1), np.argmax(outside, 1), -1)
+        newh = np.where(first >= 0, np.maximum(5.5, ys[np.maximum(first, 0)] - step), h)
+        newh = np.minimum(h, newh)
+        res[jj, ii] = newh
+        taken_p = h - newh
+    nums["promontory"] = {"edge_px": [list(p) for p in CLIFF_EDGE_PX], "shrink_m": CLIFF_SHRINK_M,
+                          "m2": round(float((taken_p > 0.05).sum()) * cell * cell), "max_lowered_m": round(float(taken_p.max()), 2) if taken_p.size else 0}
+    log(f"  the cliff made room for the face at the promontory: {nums['promontory']['m2']} m2 lowered (up to {nums['promontory']['max_lowered_m']} m)")
+    return res, nums
+
+
 def _seed_of(key):
     s = 101
     for ch in key:
@@ -916,6 +972,10 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
     # block that rubble.ts builds (the same cast from his pixel, the same pieces), a core inside it, standing back from
     # where his ray meets the water so the cast is unchanged
     out, fix["rubble_cores"] = rubble_cores(out, X, Z, (W_m, D_m), cam, photo["blocks"], LEVEL_2026, cell, log)
+
+    # 7d. the mainland's wall made room for the cliff's face at the promontory (cliff/make_face.py)
+    if name == "lookout":
+        out, fix["cliff"] = cliff_carve(out, X, Z, cam, cell, log)
 
     # write the engine's two files and the survey
     lo, hi = float(out.min()), float(out.max())

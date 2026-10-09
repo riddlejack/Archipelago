@@ -50,6 +50,8 @@ AU = os.path.dirname(HERE)
 REPO = os.path.abspath(os.path.join(AU, "..", "..", "..", ".."))
 ROCK = os.path.join(REPO, "pipeline", "australia_rock")
 SOLVE = os.path.join(REPO, "pipeline", "australia_vantage", "solve.json")
+COVER = os.path.join(REPO, "site", "public", "photos", "australia-20260317-003", "3200.webp")   # gitignored: his cover
+STAIN_DS, STAIN_DY, STAIN_Y = 0.5, 0.5, (-1.0, 50.0)
 
 SUN_AZ, SUN_ALT = 341.6, 51.3        # 17 March 2026 03:21:33 UTC at the cut's centre (sun.ts)
 M_LAT = 110950.0
@@ -450,12 +452,20 @@ def design(cut, w, survey, cam, log):
         # the bare-earth survey interpolated it between the clifftop and the slump, in front of the alcove's back, so
         # the face over the alcove is brought forward (the overhang his cover shows) to make room for it under the
         # roof; its brink stays on his traced line (cast again onto this face)
+        # (round three) its roof is an arch, not a level ledge: his cover has the crown over the slump's middle about
+        # 6 m under the change (u 2650, v 1330: 15.5 m on this face) and the sides coming down onto the talus (u 2200
+        # and 2900: s 133 and 96), the lip ragged; the face between the change and the arch stands out with it
         if slump[i] > 0.01:
-            o += 3.0 * slump[i] * smoothstep(yg - 3.0, yg + 0.3, R)
-            roof = yg - 0.6
+            a = survey.get("arch") if survey is not None else None
+            roof = 9.0
+            if a is not None:
+                hw = a["half_left"] if s[i] > a["s"] else a["half_right"]
+                roof = a["foot"] + (a["crown"] - a["foot"]) * math.sqrt(max(0.0, 1 - ((s[i] - a["s"]) / hw) ** 2))
+            roof += 0.7 * vnoise(s[i], 3.7, 33) + 0.35 * vnoise(s[i], 1.3, 34)
+            o += 3.0 * slump[i] * smoothstep(roof - 0.8, roof + 0.2, R)
             floor_ = 8.5
             depth = 3.5 * slump[i]
-            shape = smoothstep(floor_, floor_ + 3.5, R) * (1 - smoothstep(roof - 1.2, roof + 0.1, R))
+            shape = smoothstep(floor_, floor_ + 3.5, R) * (1 - smoothstep(roof - 1.0, roof + 0.05, R))
             o -= depth * shape
         # gullies: a V cut back from the brink, fading downward
         for g in gullies:
@@ -470,6 +480,21 @@ def design(cut, w, survey, cam, log):
             d = abs(s[i] - sp["s"])
             if d < sp["half"]:
                 o -= 1.2 * (1 - smoothstep(0, sp["half"], d)) * smoothstep(sp["y0"], sp["y0"] + 2, R) * (1 - smoothstep(sp["y1"] - 3, sp["y1"], R))
+        # ---- (round three) the promontory on his traced left edge: the bake lowered the mainland behind it
+        # (pipeline/island_australia.py, CLIFF_EDGE_PX, in heights.json); every row his camera sees left of the edge
+        # goes back along the normal until it sits on it
+        if survey is not None and survey.get("edge_px") is not None and abs(s[i] - survey["prom_s"]) < 45:
+            ev, eu = survey["edge_px"]
+            nrm = np.array([w["nx"][i], 0.0, w["nz"][i]])
+            for _ in range(3):
+                P0 = np.stack([np.full(len(R), X[i]), R, np.full(len(R), Z[i])], 1) + o[:, None] * nrm
+                u0, v0 = cam_project(cam, P0)
+                u1, _ = cam_project(cam, P0 - 0.25 * nrm)
+                du = (u1 - u0) / 0.25
+                rng = np.hypot(P0[:, 0] - EYE[0], P0[:, 2] - EYE[2])
+                known = (v0 >= ev[0]) & (v0 <= ev[-1]) & (du > 2) & (rng < 340)
+                need = np.where(known, np.interp(v0, ev, eu) - u0, 0.0)
+                o = o - 0.85 * np.where(need > 0, need / np.maximum(du, 1e-3), 0.0)
         # ---- never more than a few metres in front of the bake's wall (where the bake's ground is a slope, not a
         # wall, the face follows it): GAP_M, more in his frame where the photographed foot stands further out
         gap = GAP_M + GAP_PHOTO_M * photo[i]
@@ -679,6 +704,11 @@ def survey_inputs(cut, walls, log):
         s_, o_ = to_line(w, x, z)
         sv["features"].append({"name": f["feature"], "wall": w["name"], "s": round(float(s_[0]), 1), "half": round(f["along_face_extent_m"] / 2, 1),
                                "y0": f["bottom_m_ahd"], "y1": f["top_m_ahd"], "px_box": f["px_box"], "note": f["note"]})
+    # (round three) the alcove's arch, read from his cover (design's alcove) and his promontory's traced left edge,
+    # which the bake carved the mainland behind (heights.json's numbers)
+    sv["arch"] = {"s": 111.0, "crown": 15.5, "foot": 9.0, "half_left": 22.0, "half_right": 15.0}
+    edge = (cut.meta.get("numbers", {}).get("stack_fixes", {}).get("cliff", {}).get("promontory", {}) or {}).get("edge_px")
+    sv["edge_px"] = (np.array([e[0] for e in edge], float), np.array([e[1] for e in edge], float)) if edge else None
     sv["cap_px"] = C["cap"]
     sv["traced"] = C["traced_px"]
     sv["band_px"] = Bd["cliff"]
@@ -763,6 +793,108 @@ def pass_casts(cut, w, sv, cam, log):
     log("  bands cast: " + "; ".join(f"{k} " + ", ".join(f"{a:.0f}:{b:.1f}" for a, b in v) for k, v in cols.items()))
 
 
+def stain_map(cut, w, cam, log):
+    """(round three) His cover's marks on his wall, as he photographed them: where the rock is darker than the face's
+    own light round it (the seeps' streaks and heads, the wet stains over the alcove, the dark mouths), greener (moss,
+    the ledges' plants), paler (the flowstone, the scar under the seep). A grid over (s, y) every 0.5 m in his frame:
+    each point of the sheet (the face only, not the cap, the bank, the talus, nor under an overhang) is projected through
+    the solved camera, kept where it is the first surface along his ray (a depth buffer of the sheet), and read from
+    the cover (linear light) against the face's light round it (the mean of the pixels within about 3 m that are not
+    themselves dark marks). Three bytes a sample. Only marks, never the photograph's colour or light: the material
+    draws them over its own rock (material.ts)."""
+    from PIL import Image
+    if not os.path.exists(COVER):
+        raise SystemExit(f"make_face: the stain map reads his cover, which is not committed: {COVER}")
+    img = np.asarray(Image.open(COVER).convert("RGB")).astype(np.float32) / 255
+    lin = np.where(img <= 0.04045, img / 12.92, ((img + 0.055) / 1.055) ** 2.4)
+    L = lin @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    chroma = lin[..., 1] / np.maximum(lin.sum(-1), 1e-4)
+    sat = (lin.max(-1) - lin.min(-1)) / np.maximum(lin.max(-1), 1e-4)
+    # the face's own light: a masked blur along the beds (80 px across, 4 px up: a dark bed is its own reference, so
+    # only what is darker than the bed it is in counts), dark marks left out (two rounds), not the sunlit sand, the
+    # sea's foam nor the sky
+    sig = (4, 80)
+    rock = (L < 0.36).astype(np.float32)
+    ref = ndimage.gaussian_filter(L * rock, sig) / np.maximum(ndimage.gaussian_filter(rock, sig), 1e-3)
+    for _ in range(2):
+        m = ((L > 0.7 * ref) & (L < 0.36)).astype(np.float32)
+        ref = ndimage.gaussian_filter(L * m, sig) / np.maximum(ndimage.gaussian_filter(m, sig), 1e-3)
+    # thin horizontal dark lines are the beds' partings (the material draws its own): a closing 9 px tall leaves out
+    # what is shorter than half a metre up and keeps the streaks and the stains
+    Ls = ndimage.grey_closing(ndimage.gaussian_filter(L, 1.5), size=(9, 1))
+    cs = ndimage.gaussian_filter(chroma, 2.0)
+    ss_ = ndimage.gaussian_filter(sat, 2.0)
+    lo, hi = w["photo_s"]
+    s0, s1 = max(0.0, lo - 12), min(len(w["x"]) - 1.0, hi + 12)
+    S = np.arange(s0, s1 + 1e-9, STAIN_DS)
+    Y = np.arange(STAIN_Y[0], STAIN_Y[1] + 1e-9, STAIN_DY)
+    R, O, K = w["rows"], w["O"], w["kind"]
+    st = w["station"]
+
+    def at(sv, yv):
+        """The sheet's point (world), kind and the overhang over it, at fractional stations sv and heights yv."""
+        i0 = np.clip(np.floor(sv).astype(int), 0, len(O) - 2)
+        f = sv - i0
+        kr = np.clip((yv - R[0]) / (R[1] - R[0]), 0, len(R) - 1)
+        k0 = np.clip(np.floor(kr).astype(int), 0, len(R) - 2)
+        g = kr - k0
+        o = (O[i0, k0] * (1 - g) + O[i0, k0 + 1] * g) * (1 - f) + (O[i0 + 1, k0] * (1 - g) + O[i0 + 1, k0 + 1] * g) * f
+        x = w["x"][i0] * (1 - f) + w["x"][i0 + 1] * f
+        z = w["z"][i0] * (1 - f) + w["z"][i0 + 1] * f
+        nx = w["nx"][i0] * (1 - f) + w["nx"][i0 + 1] * f
+        nz = w["nz"][i0] * (1 - f) + w["nz"][i0 + 1] * f
+        kind = K[np.round(sv).astype(int).clip(0, len(O) - 1), np.round(kr).astype(int)]
+        return np.stack([x + nx * o, yv, z + nz * o], -1), kind, o
+    # the depth buffer at half the cover's size, from the sheet every 0.25 m
+    Hh, Wh = L.shape[0] // 2, L.shape[1] // 2
+    zb = np.full((Hh, Wh), np.inf, np.float32)
+    sa, ya = np.meshgrid(np.arange(max(0.0, s0 - 30), min(len(O) - 1.0, s1 + 30), 0.25), np.arange(R[0], R[-1], 0.25), indexing="ij")
+    P, kind, _ = at(sa.ravel(), ya.ravel())
+    live = (ya.ravel() >= np.interp(sa.ravel(), np.arange(len(O)), st[:, 4])) & (ya.ravel() <= np.interp(sa.ravel(), np.arange(len(O)), st[:, 5]))
+    P = P[live]
+    u, v = cam_project(cam, P)
+    d = np.linalg.norm(P - EYE, axis=1)
+    iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
+    ok = (iu >= 0) & (iu < Wh) & (iv >= 0) & (iv < Hh)
+    np.minimum.at(zb, (iv[ok], iu[ok]), d[ok].astype(np.float32))
+    zb = ndimage.minimum_filter(zb, 3)
+    # the samples
+    sg, yg = np.meshgrid(S, Y, indexing="ij")
+    P, kind, o = at(sg.ravel(), yg.ravel())
+    lo_y = np.interp(sg.ravel(), np.arange(len(O)), st[:, 4])
+    hi_y = np.interp(sg.ravel(), np.arange(len(O)), st[:, 5])
+    # under an overhang: the most the sheet within 7 m above stands out in front
+    under = np.zeros(len(o))
+    for dy in np.arange(0.5, 7.01, 0.5):
+        _, _, oa = at(sg.ravel(), yg.ravel() + dy)
+        under = np.maximum(under, oa - o)
+    u, v = cam_project(cam, P)
+    d = np.linalg.norm(P - EYE, axis=1)
+    iu, iv = np.round(u / 2).astype(int), np.round(v / 2).astype(int)
+    inside = (u >= 4) & (u < L.shape[1] - 4) & (v >= 4) & (v < L.shape[0] - 4)
+    vis = inside & (kind == 0) & (yg.ravel() >= lo_y) & (yg.ravel() <= hi_y) & (under < 0.6)
+    vis[vis] &= d[vis] <= zb[iv[vis].clip(0, Hh - 1), iu[vis].clip(0, Wh - 1)] + 0.6
+    uu, vv = np.clip(u, 0, L.shape[1] - 2), np.clip(v, 0, L.shape[0] - 2)
+    samp = lambda a: ndimage.map_coordinates(a, [vv, uu], order=1)
+    r = samp(Ls) / np.maximum(samp(ref), 1e-4)
+    dark = np.clip((0.78 - r) / 0.33, 0, 1)
+    green = np.clip((samp(cs) - 0.355) / 0.07, 0, 1) * np.clip((1.25 - r) / 0.4, 0, 1)
+    pale = np.clip((r - 1.12) / 0.45, 0, 1) * np.clip((0.42 - samp(ss_)) / 0.2, 0, 1)
+    # where the face is seen so obliquely that half a metre along it is under 2 px, his pixel would be drawn out
+    # into a bar along the wall: faded out there (the material's own marks take over)
+    u2, v2 = cam_project(cam, at(sg.ravel() + STAIN_DS, yg.ravel())[0])
+    along = smoothstep(1.5, 4.0, np.hypot(u2 - u, v2 - v))
+    grid = np.stack([dark, green, pale], -1) * (vis * along)[:, None]
+    # fade over the frame's edges and the photographed stretch's ends (the material's own marks take over)
+    edge_px = np.minimum.reduce([u - 4, L.shape[1] - 4 - u, v - 4, L.shape[0] - 4 - v])
+    grid *= (smoothstep(0, 60, edge_px) * smoothstep(s0, s0 + 10, sg.ravel()) * (1 - smoothstep(s1 - 10, s1, sg.ravel())))[:, None]
+    q = np.round(grid.reshape(len(S), len(Y), 3) * 255).astype(np.uint8)
+    w["stain"] = {"s0": float(S[0]), "ds": STAIN_DS, "ns": int(len(S)), "y0": float(Y[0]), "dy": STAIN_DY, "ny": int(len(Y)), "data": q}
+    log(f"  wall {w['name']}: stain map {len(S)} x {len(Y)} (s {S[0]:.0f} to {S[-1]:.0f}, y {Y[0]:.0f} to {Y[-1]:.0f}); "
+        f"seen {100 * vis.mean():.0f}%, dark > 0.5 on {100 * (dark * vis > 0.5).sum() / max(vis.sum(), 1):.1f}%, "
+        f"green {100 * (green * vis > 0.5).sum() / max(vis.sum(), 1):.1f}%, pale {100 * (pale * vis > 0.5).sum() / max(vis.sum(), 1):.1f}%")
+
+
 def run(cut_name, preview, log=print):
     cut = Cut(cut_name)
     walls = wall_lines(cut)
@@ -778,6 +910,7 @@ def run(cut_name, preview, log=print):
             for _ in range(2):
                 pass_casts(cut, w, own, cam, log)
                 design(cut, w, own, cam, log)
+            stain_map(cut, w, cam, log)
         out_walls.append(w)
     # fold check: neighbouring columns keep their order at every offset the sheet takes
     for w in out_walls:
@@ -820,6 +953,16 @@ def write(cut, walls, sv, log):
         if pad:
             blobs.append(b"\0" * pad)
             offset += pad
+        if w.get("stain") is not None:
+            sm = w["stain"]
+            raw = sm["data"].transpose(1, 0, 2).copy()          # rows of s, y up: texture rows are heights
+            meta_walls[-1]["stain"] = {k: sm[k] for k in ("s0", "ds", "ns", "y0", "dy", "ny")} | {"offset": offset, "channels": ["dark", "green", "pale"]}
+            blobs.append(raw.tobytes())
+            offset += raw.nbytes
+            pad = (-offset) % 4
+            if pad:
+                blobs.append(b"\0" * pad)
+                offset += pad
     data = b"".join(blobs)
     open(os.path.join(HERE, f"face-{cut.name}.bin"), "wb").write(data)
     meta = {
