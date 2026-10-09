@@ -15,12 +15,18 @@
 // stays dark for most of a minute above the swash (def.ts `wetness` carries it some metres further up as damp).
 import type { WaterSpec } from '../types';
 
+// ?hold=<n>: the core's breaking memory (water.hold), off by default until the core finds why its full-bay swell test
+// fails with it on (islands-core-3, October 9; at 2 Australia's nearshore white from his vantage goes 0.22 to 0.40, his
+// cover 0.57)
+const HOLD = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('hold') ?? 0) : 0;
+
 export const water: WaterSpec = {
   level: -0.14,
   swell: { height: 1.78, period: 8.65, from: 217 },
   // the breaking gate for the measured lookout bed (1.5 to 8.5 m), as the core's wind-sea executor measured it against
   // Sentinel-2 and his cover (foam cover by 50 m band from the waterline 0.66 / 0.29 / 0.25 / 0.25 / 0.09)
   breaking: [0.12, 0.28],
+  ...(HOLD > 0 ? { hold: HOLD } : {}),
   open: '+z',
   look: {
     // Round three (he found the water surprisingly shallow; he ruled the sea stays true):
@@ -30,6 +36,9 @@ export const water: WaterSpec = {
     // as a lagoon you could stand in; `deep` a little greener toward his offshore water (p20 to p50 of his cover's
     // water 65,132,167 to 91,149,182; ours from his vantage 69,130,165 to 93,142,177, was 73,131,163 to 97,143,177).
     absorption: [0.6, 0.3, 0.2],
+    // the core's scattering term (October 9): the mid-bay patches' contrast 44.5 to 25.5 (the swell's own shading is
+    // about 20); open water from his vantage 57,133,174 (his 61,134,174)
+    scattering: 0.3,
     deep: 0x2a6a8a,
     wind: { speed: 2.96, from: 199 },
     ripple: { slope: 0.135, tiles: [23, 5.3] },
