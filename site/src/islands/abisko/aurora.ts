@@ -14,6 +14,7 @@ import * as THREE from 'three/webgpu';
 import { createCompose } from './aurora-compose';
 import { createCurtains, footAt, richOf, weightAt, type CurtainDef } from './aurora-curtains';
 import { beforeAces } from './aurora-maths';
+import { RIM_TOP_M, type SkyFrame } from './aurora-rule';
 import { createStars } from './aurora-stars';
 import shoreDoc from './data/shore.json';
 import { PALETTE, type Env } from './env';
@@ -22,7 +23,8 @@ import { moment, NIGHT_MIN, NIGHTS, SPAN_MIN } from './record';
 export interface Aurora {
   object: THREE.Object3D;
   update(dt: number, t: number): void;
-  /** unit vector from the slab's centre toward the brightest part of the sky */
+  /** unit vector from the slab's centre toward the brightest part of the sky (a grown cut's: the inset's, unchanged
+   *  by the scaling, which keeps every direction) */
   keyDir: THREE.Vector3;
   /** the light the sky throws on the ground this frame: linear colour times strength */
   light: THREE.Color;
@@ -31,6 +33,18 @@ export interface Aurora {
 }
 
 type Hung = CurtainDef & { keep?: boolean };
+
+/**
+ * A grown cut's sky (GROWTH.md C.6): the inset's aurora (`size` is the inset's width) scaled about where he stood
+ * for the cover, by the larger slab's width over the inset's (700/66: with the inset's own 66/60, 700/60 of the
+ * 60 m slab's), so the cover's sky keeps every angle; the rim's height is not scaled. `slab` is the larger slab's
+ * width, `at` where the inset's centre lies on it, and `eye` the cover's eye, world metres.
+ */
+export interface AuroraPlace {
+  slab: number;
+  at: [number, number];
+  eye: [number, number, number];
+}
 
 /**
  * A ring of curtain round the slab, for the orbit's camera: centre and radius in slab metres, and the bearing
@@ -86,8 +100,16 @@ const hue = (c: THREE.Color) => {
   return [c.r / m, c.g / m, c.b / m];
 };
 
-export function createAurora(env: Env, size: number): Aurora {
+export function createAurora(env: Env, size: number, place?: AuroraPlace): Aurora {
   const s = size / 60;
+  // (a grown cut's frame: the inset's point p lies at p k + t in the world, and the cover's eye is where it is)
+  let frame: SkyFrame | undefined;
+  if (place) {
+    const k = place.slab / size;
+    const [ex, ey, ez] = place.eye;
+    const local = [ex - place.at[0], ey, ez - place.at[1]];
+    frame = { slab: place.slab / 60, rimTop: RIM_TOP_M * s, k, t: [ex - k * local[0], ey - k * local[1], ez - k * local[2]] };
+  }
   const thin = env.tier >= 3;
   const defs: CurtainDef[] = CURTAINS.filter((c) => !thin || c.keep).map((c) => ({
     ...c, x: c.x * s, z: c.z * s, len: c.len * s, bend: c.bend * s, fold: c.fold * s, foot: c.foot * s, height: c.height * s,
@@ -100,12 +122,12 @@ export function createAurora(env: Env, size: number): Aurora {
   const ci = Math.cos(INCLINATION_DEG * deg);
   const ray = new THREE.Vector3(Math.cos(south) * ci, Math.sin(INCLINATION_DEG * deg), Math.sin(south) * ci);
 
-  const curtains = createCurtains(defs, env, ray, size);
+  const curtains = createCurtains(defs, env, ray, size, frame);
   // the curtains' light is added up apart and put on the frame as one layer
-  const compose = createCompose(s);
+  const compose = createCompose(s, frame);
   compose.store.add(curtains.object);
   const nightStart = NIGHTS.map((_, k) => moment(k * NIGHT_MIN).ms);
-  const stars = createStars(shoreDoc.back_deg, moment(SPAN_MIN / 2).ms, thin ? 6.2 : 7, s);
+  const stars = createStars(shoreDoc.back_deg, moment(SPAN_MIN / 2).ms, thin ? 6.2 : 7, s, frame);
   const object = new THREE.Group();
   object.name = 'aurora';
   object.add(stars.object, compose.object);

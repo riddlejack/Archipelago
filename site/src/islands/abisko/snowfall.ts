@@ -14,7 +14,12 @@
 //   and the other fades in, so the lattice under a flake never stretches (no swimming as the camera zooms).
 //   The box moves with the camera but the lattice does not: a flake that leaves by one face comes back at the
 //   opposite one, faded at both.
-// - A column over the slab, fixed in the world, seen from the orbit as weather over the island.
+// - A column over the slab, fixed in the world, seen from the orbit as weather over the island. On a grown cut
+//   (GROWTH.md C.6) the column is the inset's, 70 m across, with as many flakes, and it goes with the camera
+//   (round it, a little ahead), so the snow is as thick at the pine and 300 m out on the lake; its lattice stays
+//   in the world as it moves, and its four sides fade as the near box's do, so nothing slides and nothing comes or
+//   goes at once. Its flakes keep their least light only near the camera (from high over it, a column held to a
+//   pixel's light is a square of glitter on the ice).
 //
 // A flake dies where it meets the snow (its height over the terrain's own raster; ctx.sceneDepth is a stub that
 // reads far today, so nothing softer is possible yet); off the slab it fades out below the ice's level, so the
@@ -34,6 +39,7 @@ import {
 } from 'three/tsl';
 import weather from '../../atmosphere/records/generated/abisko/weather.json';
 import type { Env } from './env';
+import { outerHeight } from './ground';
 import { moment } from './record';
 import type { Terrain } from './terrain';
 
@@ -69,6 +75,10 @@ const NEAR_AHEAD = 0.35;
 const COLUMN_H = 32;
 /** the least light a column flake carries, as a share of a pixel's worth (see `cover`) */
 const COLUMN_FLOOR = 0.6;
+/** a grown cut's column: metres from the camera over which that least light goes, and how far ahead of the camera
+ *  the column stands, as a share of its side (times the level part of the line of sight) */
+const COLUMN_FLOOR_FAR = [60, 120];
+const COLUMN_AHEAD = 0.3;
 /** the same for a crystal: each is a point of light, however small */
 const GLITTER_FLOOR = 0.45;
 /**
@@ -131,8 +141,13 @@ function quads(count: number): THREE.InstancedBufferGeometry {
   return g;
 }
 
-export function createSnowfall(terrain: Terrain, env: Env): Snowfall {
+/** `look` is the point the camera looks at (the engine's view centre): on a grown cut the near box is sized by the
+ *  distance to it, as it is to the slab's upright axis on the others. */
+export function createSnowfall(terrain: Terrain, env: Env, look?: () => THREE.Vector3): Snowfall {
   const tier = Math.min(4, Math.max(0, env.tier));
+  // a grown cut: the column follows the camera, at the inset's size
+  const grown = !!terrain.outer;
+  const follow = grown && look ? look : null;
   const nFlakes = FLAKES[tier];
   const nGlitter = glitterOn() ? GLITTER[tier] : 0;
   const object = new THREE.Group();
@@ -141,7 +156,8 @@ export function createSnowfall(terrain: Terrain, env: Env): Snowfall {
   const n = terrain.heightTex.image.width as number;
   // the column's lattice across, m: the slab and 2 m either side (64 m over the 60 m cut; a power of two above 66 m
   // would spread its flakes over 128 m and leave a quarter of them over the slab)
-  const column = Math.ceil((terrain.size + 4) / 2) * 2;
+  const column = Math.ceil(((grown ? terrain.outer!.inset.size : terrain.size) + 4) / 2) * 2;
+  const uColumn = uniform(new THREE.Vector2(0, 0));
 
   // the clocks, wrapped (see FALL_WRAP)
   const uFall = uniform(0);
@@ -161,8 +177,10 @@ export function createSnowfall(terrain: Terrain, env: Env): Snowfall {
   const V = cameraViewMatrix as N;
   const skyLight = env.uSkyLight as N;
 
-  /** the terrain's height at world (x, z): the raster's samples lie on the slab's border */
+  /** the terrain's height at world (x, z): the raster's samples lie on the slab's border (a grown cut's: the inset's,
+   *  the band's or the lake's) */
   const groundAt = (xz: N): N => {
+    if (terrain.outer) return outerHeight(terrain, xz, true);
     const uv = xz.div(terrain.size).add(0.5).mul((n - 1) / n).add(0.5 / n);
     return texture(terrain.heightTex, uv).r;
   };
@@ -204,7 +222,7 @@ export function createSnowfall(terrain: Terrain, env: Env): Snowfall {
     const weight = select(parity.lessThan(0.5), (uWeight as N).x, (uWeight as N).y);
     // the column: fixed over the slab
     const colSide = vec3(column, COLUMN_H, column);
-    const colCentre = vec3(0, COLUMN_H / 2, 0);
+    const colCentre = grown ? vec3((uColumn as N).x, COLUMN_H / 2, (uColumn as N).y) : vec3(0, COLUMN_H / 2, 0);
     const L = mix(colSide, vec3(side, side, side), near);
     const C = mix(colCentre, centre, near);
     const lo = C.sub(L.mul(0.5));
@@ -215,7 +233,8 @@ export function createSnowfall(terrain: Terrain, env: Env): Snowfall {
     const qc = abs(q.sub(0.5));
     const faces = smoothstep(0.5, 0.4, qc.x).mul(smoothstep(0.5, 0.4, qc.y)).mul(smoothstep(0.5, 0.4, qc.z));
     const onSlab = smoothstep(half, half - 1.2, abs(p.x)).mul(smoothstep(half, half - 1.2, abs(p.z)));
-    const colFade = onSlab.mul(smoothstep(COLUMN_H, COLUMN_H - 6, p.y));
+    const colTop = onSlab.mul(smoothstep(COLUMN_H, COLUMN_H - 6, p.y));
+    const colFade = grown ? colTop.mul(smoothstep(0.5, 0.4, qc.x)).mul(smoothstep(0.5, 0.4, qc.z)) : colTop;
     const inside = step01(float(half).sub(max(abs(p.x), abs(p.z))));
     const ground = groundAt(vec2(clamp(p.x, -half, half), clamp(p.z, -half, half)));
     const landed = mix(smoothstep(-1.5, 1.0, p.y), smoothstep(ground, ground.add(0.25), p.y), inside);
@@ -232,7 +251,8 @@ export function createSnowfall(terrain: Terrain, env: Env): Snowfall {
     const r = clamp(rTrue, MIN_PX, MAX_PX);
     // a flake far off covers a sliver of a pixel; the column's are held to a share of one, so that from the orbit
     // the island's weather reads at all (real snow does it by sheer numbers, a haze no count of quads can make)
-    const cover = max(min(rTrue.div(r), 1).pow(2), kind === 'glitter' ? float(GLITTER_FLOOR) : near.oneMinus().mul(COLUMN_FLOOR));
+    const least = grown ? near.oneMinus().mul(COLUMN_FLOOR).mul(smoothstep(COLUMN_FLOOR_FAR[1], COLUMN_FLOOR_FAR[0], dist)) : near.oneMinus().mul(COLUMN_FLOOR);
+    const cover = max(min(rTrue.div(r), 1).pow(2), kind === 'glitter' ? float(GLITTER_FLOOR) : least);
     // the streak: where it was 1/120 s ago, on screen
     // its velocity: the air's, its fall and its sway (so the streaks do not all lie one way)
     const swayV = (vec3 as N)(sin((uSway as N).mul(w).add(ph)).mul(amp.mul(w)).negate(), 0, cos((uSway as N).mul(w).add(ph.mul(2.3))).mul(amp.mul(w)));
@@ -321,12 +341,18 @@ export function createSnowfall(terrain: Terrain, env: Env): Snowfall {
     camera.updateMatrixWorld();
     camPos.setFromMatrixPosition(camera.matrixWorld);
     fwd.set(0, 0, -1).transformDirection(camera.matrixWorld);
+    // a grown cut's column: round the camera, a little ahead of it
+    if (grown) (uColumn.value as THREE.Vector2).set(camPos.x + fwd.x * COLUMN_AHEAD * column, camPos.z + fwd.z * COLUMN_AHEAD * column);
     // the distance to what is looked at: where the line of sight passes the slab's upright axis (the orbit turns
-    // about a point on it), or meets the ice, whichever is nearer
-    let dist = camPos.length();
+    // about a point on it), or meets the ice, whichever is nearer (a grown cut's: the upright through the view's
+    // centre)
+    const c = follow ? follow() : null;
+    const cx = c ? camPos.x - c.x : camPos.x;
+    const cz = c ? camPos.z - c.z : camPos.z;
+    let dist = c ? camPos.distanceTo(c) : camPos.length();
     const flat = fwd.x * fwd.x + fwd.z * fwd.z;
     if (flat > 1e-6) {
-      const t = -(camPos.x * fwd.x + camPos.z * fwd.z) / flat;
+      const t = -(cx * fwd.x + cz * fwd.z) / flat;
       if (t > 0.5) dist = t;
     }
     if (fwd.y < -1e-3) {

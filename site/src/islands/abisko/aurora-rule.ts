@@ -21,27 +21,59 @@ export const RIM_TOP_M = 4.5;
 export const OVER_RIM_M = [44, 74] as const;
 /** the camera is on or near the slab inside the first distance from its centre, outside by the second */
 export const INSIDE_M = [45, 75] as const;
+/**
+ * A grown cut (SkyFrame): a camera can stand over the slab far higher than the curtains' feet, and the whole sky
+ * would then hang curtains below the horizon, in the void beside the island. Between these heights over the ice
+ * the whole sky gives way to the sky over the horizon (the orbit's rule, which it is the rest of the way down),
+ * and the horizon is soft over these sines of elevation (about -1 to 3 degrees), as the stars' is.
+ */
+export const HIGH_M = [40, 150] as const;
+const HORIZON = [-0.02, 0.05] as const;
+
+/**
+ * A grown cut's sky (GROWTH.md C.6): the curtains, the stars and the key light are the inset's (the cut they were
+ * set for), scaled by `k` about where he stood for the cover and set down on the larger slab there, so the cover's
+ * sky keeps its angles; the rule is the larger slab's, about its own centre. A point of the inset's frame `p` lies at
+ * `p * k + t` in the world.
+ */
+export interface SkyFrame {
+  /** the larger slab's width over 60 m: the rule's scale */
+  slab: number;
+  /** the highest ground over the ice, metres: the inset's, not scaled with the slab */
+  rimTop: number;
+  k: number;
+  t: [number, number, number];
+}
 
 export interface SkyRule {
   /** 1 for a camera on or near the slab, 0 for the orbit's */
   inside: N;
+  /** 1 where the whole sky shows, however a line of sight falls: `inside`, and on a grown cut only near the ice */
+  open: N;
+  /** 0 to 1: how far the unit vector `dir` rises (a step at the horizon; a grown cut's is soft) */
+  rising(dir: V3): N;
   /** metres past the slab's centre at which the line of sight along the unit vector `dir` comes down to the height y */
   beyond(dir: V3, y?: number): N;
   /** 0 to 1: how much of the sky shows along `dir`, for this camera */
   seen(dir: V3): N;
+  /** the height of the rim the rule asks a line of sight to clear, metres */
+  rimTop: number;
 }
 
-/** The rule as nodes for one material (either stage). `scale` is the slab's width over 60 m. */
-export function skyRule(scale: number): SkyRule {
+/** The rule as nodes for one material (either stage). `scale` is the slab's width over 60 m; `rimTop` the highest
+ *  ground (a grown cut's is the inset's, not scaled with the slab); `grown`, a grown cut's (HIGH_M). */
+export function skyRule(scale: number, rimTop = RIM_TOP_M * scale, grown = false): SkyRule {
   const flat = length(cameraPosition.xz).max(1e-3);
   const toward = cameraPosition.xz.div(flat).negate();
   const inside = smoothstep(INSIDE_M[0] * scale, INSIDE_M[1] * scale, length(cameraPosition)).oneMinus();
+  const open = grown ? inside.mul(smoothstep(HIGH_M[0], HIGH_M[1], cameraPosition.y).oneMinus()) : inside;
+  const rising = (dir: V3): N => (grown ? smoothstep(HORIZON[0], HORIZON[1], dir.y) : step(0, dir.y));
   const beyond = (dir: V3, y = 0): N =>
     dot(dir.xz, toward).mul(cameraPosition.y.sub(y).max(0.01)).div(dir.y.negate().max(1e-5)).sub(flat);
   const seen = (dir: V3): N => {
     const onIce = smoothstep(BEYOND_M[0] * scale, BEYOND_M[1] * scale, beyond(dir));
-    const overRim = smoothstep(OVER_RIM_M[0] * scale, OVER_RIM_M[1] * scale, beyond(dir, RIM_TOP_M * scale));
-    return mix(max(min(onIce, overRim), step(0, dir.y)), float(1), inside);
+    const overRim = smoothstep(OVER_RIM_M[0] * scale, OVER_RIM_M[1] * scale, beyond(dir, rimTop));
+    return mix(max(min(onIce, overRim), rising(dir)), float(1), open);
   };
-  return { inside, beyond, seen };
+  return { inside, open, rising, beyond, seen, rimTop };
 }

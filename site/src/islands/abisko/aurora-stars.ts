@@ -7,11 +7,11 @@
 // shell goes on down (the stars that were under the horizon at that minute), and the island's rule for its sky
 // (aurora-rule.ts) ends it above the line of the far rim, so the void beside and under the island stays a void.
 import * as THREE from 'three/webgpu';
-import { cameraPosition, exp, float, instancedBufferAttribute, length, max, mix, normalize, screenDPR, smoothstep, step, uniform, uv, varying, vec4 } from 'three/tsl';
+import { cameraFar, cameraPosition, exp, float, instancedBufferAttribute, length, max, mix, normalize, screenDPR, smoothstep, step, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
 import starsDoc from '../../atmosphere/sky/generated/stars.json';
 import { apply, gmstDeg, julianDate, precessionMatrix, radecToVec, starColour } from '../../atmosphere/sky/sky';
 import { beforeAces } from './aurora-maths';
-import { skyRule } from './aurora-rule';
+import { skyRule, type SkyFrame } from './aurora-rule';
 
 export const STAR_RADIUS_M = 420;
 const LAT = 68.35;
@@ -34,8 +34,11 @@ const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.
 /**
  * `backDeg` is the compass bearing the slab's -z faces; `epochMs` an instant inside the record (the catalogue
  * is precessed to it once); stars fainter than `magLimit` are left out; `scale` is the slab's width over 60 m.
+ * On a grown cut (`sky`, aurora-rule.ts SkyFrame) the shell is the inset's, scaled with its curtains about where he
+ * stood, so from there every star stands where it stands on the inset's own cut; it lies kilometres off, so each
+ * star is drawn on its line of sight from the camera, inside the frame's far plane.
  */
-export function createStars(backDeg: number, epochMs: number, magLimit: number, scale = 1): Stars {
+export function createStars(backDeg: number, epochMs: number, magLimit: number, scale = 1, sky?: SkyFrame): Stars {
   const doc = starsDoc as unknown as { data: number[] };
   const P = precessionMatrix(julianDate(epochMs));
   const dir: number[] = [];
@@ -68,13 +71,15 @@ export function createStars(backDeg: number, epochMs: number, magLimit: number, 
   const sinAlt = d.y.max(0.02);
   const fromSlab = smoothstep(Math.sin(MIN_ALT * DEG), Math.sin(19 * DEG), d.y).mul(exp(float(1).div(sinAlt).sub(1).mul(-0.25)));
   // from the orbit: the sky behind the island, as far down as the rule lets it be seen, thinning to the shell's edge
-  const rule = skyRule(scale);
+  const rule = sky ? skyRule(sky.slab, sky.rimTop, true) : skyRule(scale);
+  // (a grown cut's: the star's line of sight from the camera, to the scaled shell)
+  const toStar = sky ? normalize(d.mul(STAR_RADIUS_M * scale * sky.k).add(vec3(...sky.t)).sub(cameraPosition)) : null;
   // and from over the island (the orbit's camera above about 45 degrees, where the rule's sky has left the top
   // of the frame and the whole of it looks down): the stars under Abisko at that minute, all the way down, so
   // the island lies over a sky and not over nothing. The island hides those behind it, as it does every star
   const high = smoothstep(HIGH_CAMERA[0], HIGH_CAMERA[1], cameraPosition.y.div(length(cameraPosition).max(1e-3)));
   const fromOrbit = max(
-    rule.seen(normalize(d.mul(STAR_RADIUS_M * scale).sub(cameraPosition))).mul(smoothstep(Math.sin(LOWEST_ALT * DEG), Math.sin((LOWEST_ALT + 12) * DEG), d.y)),
+    rule.seen(toStar ?? normalize(d.mul(STAR_RADIUS_M * scale).sub(cameraPosition))).mul(smoothstep(Math.sin(LOWEST_ALT * DEG), Math.sin((LOWEST_ALT + 12) * DEG), d.y)),
     high,
   );
   const fade = mix(fromOrbit, fromSlab, rule.inside).mul(uOut);
@@ -83,7 +88,7 @@ export function createStars(backDeg: number, epochMs: number, magLimit: number, 
   const vSize = varying(sizePx);
 
   const material = new THREE.PointsNodeMaterial();
-  material.positionNode = d.mul(STAR_RADIUS_M * scale);
+  material.positionNode = toStar ? cameraPosition.add(toStar.mul(cameraFar.mul(0.75))) : d.mul(STAR_RADIUS_M * scale);
   // three multiplies a point's size by the pixel ratio; these are sized in the frame's own pixels
   material.sizeNode = sizePx.div(screenDPR).mul(step(0.004, fade));
   material.sizeAttenuation = false;
