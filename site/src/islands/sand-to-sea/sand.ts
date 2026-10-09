@@ -335,6 +335,8 @@ function byExample(tex: THREE.Texture, p: any, reachX: any, reachY: any, windTo:
   return { slope: out.xy, height: out.z, albedo: out.w };
 }
 
+let lastRippleDir: RippleDirections | undefined;
+
 /** The sand as nodes (colour, world normal, flash), for a ground that is sand in one place and rock in another. */
 export function sandSurface(o: SandOptions) {
   const tex = sandExemplar();
@@ -346,7 +348,7 @@ export function sandSurface(o: SandOptions) {
     albedo: uniform(new THREE.Color().setRGB(...SAND.albedo, THREE.LinearSRGBColorSpace)),
     ripple: uniform(1.0), // strength of his ripples' relief (1: as recovered, a ripple index of 15)
     forms: uniform(Number(q.get('forms') ?? 1)), // the larger stand-in from further off
-    swell: uniform(1.0), // the low swells on a dune's back, to the light
+    swell: uniform(Number(q.get('swell') ?? 1)), // the low swells on a dune's back, to the light (`?swell=0` for looking)
     sparkle: uniform(1.0),
     time: uniform(0), // seconds; the stage sets it each frame (and can hold it)
     blow: uniform(1.0), // how much sand is in the air along the ground: 0 a still day, 1 the modelled afternoon
@@ -376,7 +378,10 @@ export function sandSurface(o: SandOptions) {
   // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the two
   const reachX = dFdx(p), reachY = dFdy(p);
   const footprint = max(length(reachX), length(reachY)).max(1e-4);
-  const among = float(1).sub(smoothstep(0.1, 0.55, footprint));
+  // (a lens among the dunes: near ground within a few tens of metres. It was read from the pixel's footprint, which at
+  // device pixels is under 10 cm a pixel from 230 m straight down as well, so from above the swells were drawn at 2.4
+  // times and lay as dark blotches over the beach, 06's "tiger stripe"; now from the distance to the lens)
+  const among = float(1).sub(smoothstep(25, 90, length(cameraPosition.sub(p)))).mul(float(1).sub(smoothstep(0.1, 0.55, footprint)));
   const N = normalize(N0.add(wind3.mul(swellA).add(side3.mul(swellB)).mul(gentle).mul(u.swell).mul(mix(float(1), float(2.4), among))));
 
   // where there are ripples: not on a slip face (steep and facing downwind), thinner on anything steep
@@ -403,7 +408,10 @@ export function sandSurface(o: SandOptions) {
   const none = { slope: vec2(0, 0), height: float(0), albedo: float(0) };
   const useExemplar = q.get('exemplar') !== '0';
   // (`?ripdir=0` lays them all along the record's wind, as before the dunes steered them)
-  const dirs = q.get('ripdir') === '0' ? undefined : o.rippleDir;
+  // (a sand laid without a sheet of its own, the worm's patch over the same ground, takes the last one the ground was
+  // given, so its ripples run on across the patch's edge)
+  if (o.rippleDir) lastRippleDir = o.rippleDir;
+  const dirs = q.get('ripdir') === '0' ? undefined : (o.rippleDir ?? lastRippleDir);
   const near0 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37, dirs, bend) : none;
   const far1 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21, dirs, bend) : none;
   const slopeW = near0.slope.mul(w0).add(far1.slope.mul(w1)).mul(u.ripple).mul(rippled);
@@ -416,12 +424,12 @@ export function sandSurface(o: SandOptions) {
   const Tz = normalize(vec3(0, 0, 1).sub(N.mul(N.z)));
   const n = normalize(N.sub(Tx.mul(slopeW.x)).sub(Tz.mul(slopeW.y)));
 
-  // tone: pale streaks combed down the wind, slow patches, troughs a touch darker than crests, slid sand a touch paler
-  const streak = noise.at(along.div(120), across.div(9), 0.5645, 0.6348).z;
+  // tone: slow patches, troughs a touch darker than crests, slid sand a touch paler (the pale streaks combed down the
+  // wind are gone: from above they were fixed stripes, 06's "tiger stripe")
   const patch = noise.at(p.x.div(70), p.z.div(70), 0.4922, 0.7285).w;
   // (a lens low over the sand looks into each ripple's lee, which a flat sheet with a normal map cannot show it; so
   // near the lens a trough is a little darker than its crests, by its height)
-  const tone = float(1).add(streak.mul(0.045)).add(patch.mul(0.05)).add(rippleHeight.mul(mix(float(0.05), float(0.16), among))).add(slip.mul(0.05));
+  const tone = float(1).add(patch.mul(0.05)).add(rippleHeight.mul(mix(float(0.05), float(0.16), among))).add(slip.mul(0.05));
   // Paler on the windward backs and the crests (the wind's fine sand, scoured), redder in the lees and the hollows
   // under them, where the coarser, iron-stained grains lie; the slow patches lean the same way.
   const facing = dot(N0, wind3);
@@ -488,7 +496,9 @@ export function sandSurface(o: SandOptions) {
   const snakeB = float(1).sub(turning(noise.at(run.div(19), across.add(meander).div(1.7), 0.61, 0.13), u.time.mul(0.17).add(4)).abs());
   const gust = smoothstep(-0.25, 0.55, gustN);
   const fromAir = float(1).sub(smoothstep(6, 26, footprint)).mul(smoothstep(0.07, 0.3, footprint));
-  const streamers = pow(snakeA, 7).mul(0.75).add(pow(snakeB, 9).mul(0.45)).mul(gust).mul(exposed).mul(u.blow).mul(fromAir);
+  // (off by default since round three: from above they read as wood grain, not sand on the move; `?snakes=1`)
+  const snakesOn = q.get('snakes') === '1' ? 1 : 0;
+  const streamers = pow(snakeA, 7).mul(0.75).add(pow(snakeB, 9).mul(0.45)).mul(gust).mul(exposed).mul(u.blow).mul(fromAir).mul(snakesOn);
 
   // grains that flash: sparse cells whose own facet happens to mirror the sun; cell size follows the pixel so they
   // neither crawl nor vanish with distance
