@@ -24,6 +24,7 @@
 // (pieces) ?mtris=1150000 ?mtier=2 ?shed=1 (range and cumulus pass off once the horizon has left) ?rate=120 (the move on every frame of a fast display; default every second one) ?secs=2
 // ?dissolve=400 ?lead=200 ?xf=160 ?kpow=1 ?D=400 ?ahead=2 ?behind=2 ?hud=1 ?s=0.5 (stand at s, photograph off)
 // ?river=0 (the island's own still water in the strips) ?riverT=3 (the water's time held) ?riverShow=1..6 and every key of the river's look (_wyoming-room-river.ts)
+// ?tilt=fine (the move's trees at four times the detail the island picks for half pixels: ?tdetail=4; default: as the island picks) ?sage=island (the island's sage down to the water as it is; default: the bank cleared ?bankClear=17 ?bankEdge=3 m east of the water's edge (the bar's stones are the first 5 or so), and riverbank shrubs ?bankY=600 (and the page's first px past the edge) ?bankShrubs=x,y;... ?bankHalf=2.9 ?bankVal=-1.2)
 // ?trail=0 (no track) ?trail0=0.6 (its start, metres east of the water's edge on the rail's line) ?trailY=0.42 (the dust's relative luminance) ?prints=0
 // ?riverMove=0 (the move shows the island's own water, as before the fifth builder; default: the room's river under the move's camera, _wyoming-room-river-camera.ts)
 // ?end=1 (the water's east edge NOT pinned to the page's ask: the far bar's edge a tenth down the first screen, as before)
@@ -87,6 +88,12 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   const FIRST = num('first', 15), FAR = Math.max(ahead, num('far', 8)), KEEP = num('keep', 0) !== 0;
   const RIDE_TRIS = num('sageTris', 6_000_000), MOVE_TRIS = num('mtris', 1_150_000), MOVE_TIER = num('mtier', 2);
   const shed = num('shed', 1) !== 0;
+  // the far bank's trees in the move (October 9, the trees builder). The island's trees choose their blades by their
+  // size on screen in device px; drawn at half the pixels a tree keeps a quarter of them, each twice the size (the
+  // spruce as a few dark shards, too cartoon-like for him). ?tilt=fine: through the move the trees' own detail
+  // factor (trees.debug.detail) is `tdetail`, and the island is given a budget for it (treeTris). Without it: as it was.
+  const TILT_FINE = q.get('tilt') !== 'coarse';
+  const TREE_DETAIL = TILT_FINE ? num('tdetail', 4) : 1;
   const W = window.innerWidth, H = window.innerHeight;
 
   const host = document.getElementById('island') as HTMLElement;
@@ -159,6 +166,8 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   setSheetsBase(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/`);
   const sp = new URLSearchParams(location.search);
   for (const k of ['pitch', 'ppm', 'top', 'te', 'tn', 'tilt', 's']) sp.delete(k);
+  if (sp.get('sage') === 'big' || sp.get('sage') === 'island') sp.delete('sage'); // the room's own switch (the island's is sage=0)
+  if (TILT_FINE && !sp.has('treeTris')) sp.set('treeTris', '2000000');
   if (!sp.has('lip')) sp.set('lip', '0'); // the modelled lip is for his pose: from above its cutbank is a flat slab
   sp.set('view', 'bend'); sp.set('t', '0'); sp.set('tier', '0'); sp.set('sageTris', String(RIDE_TRIS));
   const search = `?${sp.toString()}`;
@@ -336,6 +345,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     if (sage) sage.budget.triangles = move ? MOVE_TRIS : RIDE_TRIS;
     // the move: the island's own water out of the engine's picture, the room's river over it (the strips' river, so the landing changes no water)
     if (rc) { for (const m of waterMeshes) m.visible = !move; if (rc.canvas) rc.canvas.style.visibility = move ? 'visible' : 'hidden'; }
+    if (trees) trees.debug.detail = move ? TREE_DETAIL : 1;
     const tier = move ? MOVE_TIER : 0;
     let changed = false;
     if (gov.tier !== tier) { gov.set(tier, gov.lock, 'the room'); changed = true; }
@@ -354,6 +364,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // camera in the middle of a strip and put back the plants taken off the trail).
   let ownSage = false;
   if (sage) { const up = sage.update; sage.update = (...a: unknown[]): void => { if (inMove) up(...a); else if (ownSage) asStrip(() => up(...a)); }; }
+  const LENS_M = q.get('sage') !== 'island' && q.get('sage') !== '0' ? 16 : 6; // metres of ground past the strip, both ways together, the selection takes in
   const choose = async (): Promise<void> => {
     let t = performance.now();
     if (sage) {
@@ -362,12 +373,12 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
       // outside is drawn; its plant is read for the trail)
       lens.projectionMatrix.copy(cam.projectionMatrix);
       lens.projectionMatrix.elements[0] /= WIDE;
-      lens.projectionMatrix.elements[5] /= 1 + (6 * ppm) / SH;
+      lens.projectionMatrix.elements[5] /= 1 + (LENS_M * ppm) / SH;
       lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
       lens.matrix.copy(cam.matrixWorld);
       lens.matrixWorld.copy(cam.matrixWorld);
       lens.matrixWorldInverse.copy(cam.matrixWorldInverse);
-      sage.debug.detail = 1 + (6 * ppm) / SH;
+      sage.debug.detail = 1 + (LENS_M * ppm) / SH;
       for (let i = 0; i < 400; i++) {
         sage.update(0, 0, lens);
         if (sage.stats().pending === 0 && i > 0) break;
@@ -604,6 +615,76 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     });
     return removed;
   };
+  // ---- the riverbank (October 9, the trees builder; his ask: shrubs reaching the river's edge, then: two or
+  // three large shrubs by the river, the sage beyond them as it is). The island's files untouched: after the sage is
+  // chosen for a strip, its instance records are rewritten here. Every plant within `bankClear` metres east of the
+  // water's edge (on its own line across the page) goes: leaves, wood and shade; over the next `bankEdge` metres the
+  // stand comes in by a hash of each plant's place (the same plant has the same fate in every strip that sees it).
+  // At each of `bankShrubs` (the page's x, and y from the water's edge on the middle line, CSS px; ; between) the widest
+  // plant within 2.2 m stays as a riverbank shrub: drawn so its shade is `bankHalf` metres a side (about three times
+  // the sage's size; iLod.w, iTint.w, iFoot.yzw), its tint the greenest and darkest the sage's material has, no
+  // flowering stalks. A STAND-IN for willow, from the sage's own model. ?sage=island: the island's stand as it is.
+  const SAGE_BIG = q.get('sage') !== 'island' && q.get('sage') !== '0' && !!sage;
+  const BANK_CLEAR = num('bankClear', 17), BANK_Y = num('bankY', 600), BANK_EDGE = num('bankEdge', 3), BANK_HALF = num('bankHalf', 2.9);
+  const BANK_SHRUBS: [number, number][] = (q.get('bankShrubs') ?? '1520,525;600,500;1000,150').split(';').map((t) => t.split(',').map(Number) as [number, number]).filter((t) => Number.isFinite(t[0]) && Number.isFinite(t[1]));
+  const sageFrom = ((z0 + eastEdge(0)) * sinP - yWater * cosP - v0) * ppm;
+  const edgeAt = new Map<number, number>();
+  /** metres east of the water's edge, for a point `north` metres north of the page's middle at dz east of his pose */
+  const pastEdge = (north: number, dz: number): number => { const i = Math.round(north); let v = edgeAt.get(i); if (v === undefined) { v = eastEdge(i); edgeAt.set(i, v); } return dz - v; };
+  const bigStats = { kept: 0, gone: 0, half: [] as number[], shrubs: [] as number[][] };
+  const hash01 = (a: number, b: number): number => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };
+  const bigSage = (k: number): number => {
+    // (the bank's last metre is some 2,000 px below the water's edge on the page at most: the edge runs obliquely)
+    if (!SAGE_BIG || k * SH > sageFrom + Math.max(BANK_Y + 600, (BANK_CLEAR + BANK_EDGE + 30) * sinP * ppm)) return 0;
+    sage.object.updateWorldMatrix(true, false);
+    const e = sage.object.matrixWorld.elements;
+    const key = (lx: number, lz: number): string => `${Math.round(lx * 40)},${Math.round(lz * 40)}`;
+    const each = (re: RegExp, f: (m: any, a: Float32Array, o: number) => boolean): void => {
+      sage.object.traverse((m: any) => {
+        if (typeof m.name !== 'string' || !re.test(m.name)) return;
+        const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
+        if (!at || !n) return;
+        const a = at.data.array as Float32Array, st = at.data.stride as number;
+        let hit = false;
+        for (let p = 0; p < n; p++) { const o = p * st; if (a[o + 1] < -1e4) continue; if (f(m, a, o)) hit = true; }
+        if (hit) at.data.needsUpdate = true;
+      });
+    };
+    /** a plant's place: metres north of the page's middle, metres east of his pose, and its foot on the page (CSS px; y from the water's edge on the middle line) */
+    const where = (a: Float32Array, o: number): [number, number, number, number] => {
+      const lx = a[o], ly = a[o + 1], lz = a[o + 2];
+      const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      return [xw - xc, zw - z0, W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm - sageFrom];
+    };
+    // the shrubs: for each spot the nearest plant that throws a shade (a shrub, not a tuft of grass)
+    const pickAt = BANK_SHRUBS.map(() => ({ key: '', half: 0 }));
+    each(/^sage shade$/, (_m, a, o) => {
+      const [, , fx, fy] = where(a, o);
+      BANK_SHRUBS.forEach((t, i) => { if (Math.hypot(fx - t[0], fy - t[1]) < 2.2 * ppm && a[o + 5] + hash01(a[o], a[o + 2]) * 1e-3 > pickAt[i].half) pickAt[i] = { key: key(a[o], a[o + 2]), half: a[o + 5] + hash01(a[o], a[o + 2]) * 1e-3 }; });
+      return false;
+    });
+    const shrub = new Map<string, number>();
+    for (const t of pickAt) if (t.key) shrub.set(t.key, BANK_HALF / Math.max(0.3, t.half));
+    let gone = 0;
+    each(/^sage (leaves \d+|wood \d+|shade)$/, (m, a, o) => {
+      const [n, dz, , fy] = where(a, o);
+      // (the bank: `bankClear` metres from the water, and the page's first `bankY` px past the water's edge whatever the edge's slant)
+      const past = Math.min(pastEdge(n, dz), BANK_CLEAR + ((fy - BANK_Y) / (sinP * ppm)));
+      if (past > BANK_CLEAR + BANK_EDGE) return false;
+      const isShade = m.name === 'sage shade', f = shrub.get(key(a[o], a[o + 2]));
+      if (f === undefined) {
+        if (past > BANK_CLEAR && hash01(a[o] * 1.37, a[o + 2] * 0.71) < smooth((past - BANK_CLEAR) / BANK_EDGE)) return false;
+        a[o + 1] -= 1e5;
+        if (isShade) gone++;
+        return true;
+      }
+      if (isShade) { bigStats.half.push(a[o + 5]); bigStats.shrubs.push([+n.toFixed(1), +past.toFixed(1), +f.toFixed(2)]); a[o + 5] *= f; a[o + 6] *= f; a[o + 7] *= f; bigStats.kept++; }
+      else { a[o + 7] *= f; a[o + 11] *= f; if (/^sage leaves/.test(m.name)) { a[o + 8] = 1.6; a[o + 9] = num('bankVal', -1.2); a[o + 10] = 0; } }
+      return true;
+    });
+    bigStats.gone += gone;
+    return gone;
+  };
   const trailRows = (k: number): Float32Array | null => {
     if (!trailOn || (k + 1) * SH < yTrail) return null;
     const rows = new Float32Array(SHd * 4);
@@ -665,6 +746,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     placeRide(vcOf(p.k), SH / ppm / 2);
     await choose();
     const a0 = performance.now();
+    log.big = bigSage(p.k);
     log.removed = offTrail(p.k);
     const rows = trailRows(p.k);
     log.mapMs = performance.now() - a0;
@@ -819,7 +901,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, radii, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, wet, setCovers, trailAt, treesAt, profile, total,
+    log, pieces, drawn, radii, bigStats, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     eastEdge, rail,
