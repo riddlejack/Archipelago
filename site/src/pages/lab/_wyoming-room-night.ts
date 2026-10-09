@@ -66,7 +66,7 @@ fn vn(p: vec2f) -> f32 {
 fn fbm(p: vec2f) -> f32 { return vn(p) * 0.5 + vn(p * 2.03 + vec2f(17.0, 5.0)) * 0.3 + vn(p * 4.1 + vec2f(3.0, 41.0)) * 0.2; }
 `;
 
-const MUL_FRAG = COMMON + /* wgsl */ `
+const BAKE_FRAG = COMMON + /* wgsl */ `
 @group(0) @binding(1) var hgt: texture_2d<f32>;
 @group(0) @binding(2) var hgtUp: texture_2d<f32>;
 @group(0) @binding(3) var hgtDn: texture_2d<f32>;
@@ -109,32 +109,22 @@ fn stage(y: f32) -> f32 {
   if (y < u.stopE) { return 3.0 + (y - a.w) / (u.stopE - a.w); }
   return 4.0;
 }
+// THE BAKE (once a strip, and again when a neighbour arrives; half the pixels each way): what does not change with
+// the clock. r: how much of the low sun's or the moon's light is blocked; g: the fire's light with no flicker (its
+// fall with distance, what blocks it, how the surface faces it), square-root coded; b: the charred bed and the
+// stones' dark sides (a multiplier); a: the stones' lit faces.
 @fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let p = pos.xy;
+  let p = pos.xy * 2.0;
   let G = p + u.origin;
   let s = stage(G.y);
   let hp = tall(vec2i(p));
-  // the day's light
-  let c0 = vec3f(1.0); let c1 = vec3f(1.05, 0.9, 0.7); let c2 = vec3f(0.74, 0.57, 0.52); let c3 = vec3f(0.36, 0.42, 0.57); let c4 = vec3f(0.2, 0.265, 0.41);
-  var M = mix(c0, c1, clamp(s, 0.0, 1.0));
-  M = mix(M, c2, clamp(s - 1.0, 0.0, 1.0));
-  M = mix(M, c3, clamp(s - 2.0, 0.0, 1.0));
-  M = mix(M, c4, clamp(s - 3.0, 0.0, 1.0));
-  // the low sun's shade, then the moon's
-  let sunK = smoothstep(0.1, 1.0, s) * (1.0 - smoothstep(1.35, 2.0, s));
-  let moonK = smoothstep(3.1, 4.0, s) * u.moon.w;
-  if (sunK > 0.01) {
+  var o = vec4f(0.0, 0.0, 1.0, 0.0);
+  if (s > 0.05 && s < 2.05) {
     let tanE = mix(0.5, u.sun.z, clamp(s, 0.0, 1.0)) * (1.0 - 0.6 * clamp(s - 1.0, 0.0, 1.0));
-    let occ = shade(p, hp, u.sun.xy, tanE, 7.0, 8);
-    M *= mix(vec3f(1.0), vec3f(0.5, 0.56, 0.74), occ * sunK);
-    // what the low sun still reaches is a little warmer and brighter than the stop's mean
-    M *= 1.0 + 0.1 * (1.0 - occ) * sunK * smoothstep(0.03, 0.3, hp);
-  } else if (moonK > 0.01) {
-    let occ = shade(p, hp, u.moon.xy, u.moon.z, 5.0, 7);
-    M *= mix(vec3f(1.0), vec3f(0.56, 0.6, 0.7), occ * moonK);
-    M *= 1.0 + 0.12 * (1.0 - occ) * moonK * smoothstep(0.03, 0.3, hp);
+    o.r = shade(p, hp, u.sun.xy, tanE, 7.0, 8);
+  } else if (s > 3.05) {
+    o.r = shade(p, hp, u.moon.xy, u.moon.z, 5.0, 7);
   }
-  // the fire
   if (u.fireOn > 0.5) {
     let dn = (G.x - u.fire.x) / u.pxm;
     let de = ((G.y - u.fire.y) / u.pxm + hp * u.cosP) / u.sinP;
@@ -142,24 +132,15 @@ fn stage(y: f32) -> f32 {
     if (dg < u.fire.w) {
       let FH = 0.45;
       let dist = sqrt(dg * dg + (hp - FH) * (hp - FH));
-      // the pool: near the flame it follows it closely, further out it breathes more slowly
-      let breath = u.flick + u.wob * 0.18 * sin(u.time * 9.0 + dg * 2.3 + atan2(de, dn) * 2.0);
-      var I = breath / (1.0 + dist * dist / (u.fire.z * u.fire.z)) * (1.0 - smoothstep(0.55 * u.fire.w, u.fire.w, dg));
+      var I = 1.0 / (1.0 + dist * dist / (u.fire.z * u.fire.z)) * (1.0 - smoothstep(0.55 * u.fire.w, u.fire.w, dg));
       var occ = 0.0;
-      if (dg > 0.9 && I > 0.004) {
-        let L = -vec2f(dn, de) / dg;
-        // toward the flame the ray falls or rises to its height
-        let tanE = (FH - hp) / dg;
-        occ = shade(p, hp, L, tanE, dg - 0.7, 7);
-      }
+      if (dg > 0.9 && I > 0.004) { occ = shade(p, hp, -vec2f(dn, de) / dg, (FH - hp) / dg, dg - 0.7, 7); }
       // ground lit at a low angle takes less than a crown that faces the flame
       let face = mix(clamp(0.35 + FH / max(dist, 0.3), 0.0, 1.0), 1.0, smoothstep(0.05, 0.4, hp));
-      I *= (1.0 - 0.93 * occ) * face * smoothstep(1.6, 3.4, s);
-      M += vec3f(2.3, 1.02, 0.34) * I;
-      // the bed: charred earth inside the ring; the ring's stones as lit and unlit sides
+      o.g = sqrt(clamp(I * (1.0 - 0.93 * occ) * face, 0.0, 1.0));
       let ring = 0.66;
       if (dg < 1.3 && hp < 0.05) {
-        M *= mix(1.0, 0.35, (1.0 - smoothstep(0.35, ring, dg)) * 0.8);
+        o.b = mix(1.0, 0.35, (1.0 - smoothstep(0.35, ring, dg)) * 0.8);
         for (var i = 0; i < 11; i++) {
           let a = f32(i) * 0.5712 + 0.3 * h1(vec2f(f32(i), 3.0));
           let rr = ring * (0.94 + 0.14 * h1(vec2f(f32(i), 9.0)));
@@ -170,13 +151,54 @@ fn stage(y: f32) -> f32 {
           if (l < 1.6) {
             let inward = dot(normalize(q + vec2f(1e-4)), -normalize(c));
             let body = 1.0 - smoothstep(0.75, 1.0, l);
-            // a stone: its inner face lit, its outer face and the ground just outside it dark
-            M = mix(M, M * (0.3 + 0.2 * h1(vec2f(f32(i), 1.0))) + vec3f(1.5, 0.75, 0.3) * u.flick * max(inward, 0.0) * 0.55 + c4 * 0.5, body);
-            M *= 1.0 - 0.55 * (1.0 - body) * (1.0 - smoothstep(1.0, 1.6, l)) * max(-inward, 0.0);
+            o.b = mix(o.b, 0.62 + 0.2 * h1(vec2f(f32(i), 1.0)), body);
+            o.a = max(o.a, body * (0.12 + 0.88 * max(inward, 0.0)) * 0.6);
+            o.b *= 1.0 - 0.55 * (1.0 - body) * (1.0 - smoothstep(1.0, 1.6, l)) * max(-inward, 0.0);
           }
         }
       }
     }
+  }
+  return o;
+}`;
+
+// THE LIGHT (every frame, full size): the day's light by the page's place, the baked shade and fire under the clock.
+const LIGHT_FRAG = COMMON + /* wgsl */ `
+@group(0) @binding(1) var baked: texture_2d<f32>;
+@group(0) @binding(2) var samp: sampler;
+fn stage(y: f32) -> f32 {
+  if (u.force >= 0.0) { return u.force; }
+  let a = u.stopsA;
+  if (y <= a.x) { return 0.0; }
+  if (y < a.y) { return (y - a.x) / (a.y - a.x); }
+  if (y < a.z) { return 1.0 + (y - a.y) / (a.z - a.y); }
+  if (y < a.w) { return 2.0 + (y - a.z) / (a.w - a.z); }
+  if (y < u.stopE) { return 3.0 + (y - a.w) / (u.stopE - a.w); }
+  return 4.0;
+}
+@fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let G = pos.xy + u.origin;
+  let s = stage(G.y);
+  let b = textureSampleLevel(baked, samp, pos.xy / u.size, 0.0);
+  let c0 = vec3f(1.0); let c1 = vec3f(1.05, 0.9, 0.7); let c2 = vec3f(0.74, 0.57, 0.52); let c3 = vec3f(0.36, 0.42, 0.57); let c4 = vec3f(0.2, 0.265, 0.41);
+  var M = mix(c0, c1, clamp(s, 0.0, 1.0));
+  M = mix(M, c2, clamp(s - 1.0, 0.0, 1.0));
+  M = mix(M, c3, clamp(s - 2.0, 0.0, 1.0));
+  M = mix(M, c4, clamp(s - 3.0, 0.0, 1.0));
+  let sunK = smoothstep(0.1, 1.0, s) * (1.0 - smoothstep(1.35, 2.0, s));
+  let moonK = smoothstep(3.1, 4.0, s) * u.moon.w;
+  let K = max(sunK, moonK);
+  M *= mix(vec3f(1.0), mix(vec3f(0.56, 0.6, 0.7), vec3f(0.5, 0.56, 0.74), step(moonK, sunK)), b.r * K) * (1.0 + 0.08 * (1.0 - b.r) * K);
+  if (u.fireOn > 0.5 && b.g > 0.0) {
+    let dn = (G.x - u.fire.x) / u.pxm;
+    let de = (G.y - u.fire.y) / u.pxm / u.sinP;
+    let dg = sqrt(dn * dn + de * de);
+    // near the flame the pool follows it closely; further out it breathes on its own
+    let breath = u.flick + u.wob * 0.16 * sin(u.time * 9.0 + dg * 2.3 + atan2(de, dn) * 2.0) * smoothstep(0.5, 3.0, dg);
+    let nightK = smoothstep(1.6, 3.4, s);
+    M += vec3f(2.3, 1.02, 0.34) * b.g * b.g * breath * nightK;
+    M *= b.b;
+    M += (vec3f(1.5, 0.75, 0.3) * u.flick + c4 * 0.5) * b.a * nightK;
   }
   return vec4f(clamp(M * 0.5, vec3f(0.0), vec3f(1.0)), 1.0);
 }`;
@@ -202,9 +224,8 @@ fn tongue(X: f32, Y: f32, t: f32, seed: f32, hF: f32, wF: f32) -> f32 {
   let e = vec2f(X, dy / u.sinP);
   let er = length(e) / 0.4;
   if (er < 1.3) {
-    let cell = floor(e * 26.0);
-    let r = h1(cell); let ph = h1(cell + vec2f(7.0, 3.0)) * 6.2832;
-    let glow = (0.35 + 0.65 * (0.5 + 0.5 * sin(t * (0.7 + 2.3 * r) + ph))) * step(0.3, r) * (0.6 + 0.4 * u.flick);
+    let r = vn(e * 31.0 + vec2f(3.0, 8.0)); let ph = vn(e * 23.0) * 12.0;
+    let glow = (0.3 + 0.7 * (0.5 + 0.5 * sin(t * (0.7 + 2.3 * r) + ph))) * smoothstep(0.25, 0.6, r) * (0.6 + 0.4 * u.flick) * 1.5;
     let edge = 1.0 - smoothstep(0.75, 1.15 + 0.2 * vn(e * 9.0), er);
     c += vec3f(1.0, 0.33, 0.06) * glow * edge * (0.55 + 0.6 * fbm(e * 14.0)) * (1.0 + 0.5 * u.stoke);
     // two logs across the bed, dark, their undersides lit
@@ -261,8 +282,8 @@ export function mountNight(o: NightOptions) {
   const ev = evening;
   const off = !dev || !ev || q.get('night') === '0';
   const fire = ev && q.get('fire') !== '0' && (ev.fire || q.has('fireX')) ? { x: num('fireX', ev.fire?.x ?? 0), y: num('fireY', ev.fire?.y ?? 0) } : null;
-  const CLEAR = num('clear', 2.4), REACH = num('fireReach', 13), R0 = num('fireR0', 1.9);
-  const state = { stoke: 0, hover: false, flick: 1, passes: 0, on: !off, fire, stops: ev?.stops ?? null };
+  const CLEAR = num('clear', 2.4), REACH = num('fireReach', 13), R0 = num('fireR0', 2.2);
+  const state = { stoke: 0, hover: false, flick: 1, passes: 0, bakes: 0, on: !off, fire, stops: ev?.stops ?? null };
   /** Put the sage out of a clearing round the fire: the plants' records in the sage's instance buffers sunk under the
    *  ground (as the room's trail does), for the strip about to be drawn. The edge is ragged by each plant's own draw. */
   const clear = (k: number, sage: any, toPage: (xw: number, yw: number, zw: number) => [number, number]): number => {
@@ -300,10 +321,15 @@ export function mountNight(o: NightOptions) {
   const BU = g.GPUBufferUsage, TU = g.GPUTextureUsage;
   const format: string = (navigator as any).gpu.getPreferredCanvasFormat();
   const vert = dev.createShaderModule({ code: VERT });
+  const bakePipe = dev.createRenderPipeline({
+    layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, primitive: { topology: 'triangle-list' },
+    fragment: { module: dev.createShaderModule({ code: BAKE_FRAG }), entryPoint: 'f', targets: [{ format: 'rgba8unorm' }] },
+  });
   const mulPipe = dev.createRenderPipeline({
     layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, primitive: { topology: 'triangle-list' },
-    fragment: { module: dev.createShaderModule({ code: MUL_FRAG }), entryPoint: 'f', targets: [{ format, blend: { color: { srcFactor: 'dst', dstFactor: 'src', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },
+    fragment: { module: dev.createShaderModule({ code: LIGHT_FRAG }), entryPoint: 'f', targets: [{ format, blend: { color: { srcFactor: 'dst', dstFactor: 'src', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },
   });
+  const linear = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const addPipe = dev.createRenderPipeline({
     layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, primitive: { topology: 'triangle-list' },
     fragment: { module: dev.createShaderModule({ code: ADD_FRAG }), entryPoint: 'f', targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },
@@ -316,7 +342,7 @@ export function mountNight(o: NightOptions) {
   const sunD = dirOf(SUN.az), moonD = dirOf(MOON.az);
   const UN = 36;
   const data = new Float32Array(UN);
-  interface Held { ubuf: any; bind: any; addBind: any; h: any; up: any; dn: any }
+  interface Held { ubuf: any; bind: any; addBind: any; h: any; up: any; dn: any; baked: any }
   const held = new Map<number, Held>();
   const stageAt = (y: number): number => {
     if (FORCE >= 0) return FORCE;
@@ -345,6 +371,7 @@ export function mountNight(o: NightOptions) {
     return t;
   };
   const after = (k: number, tex: any): void => {
+    if (!state.on) return;
     const top = k * o.SH, bot = top + o.SH;
     const dark = FORCE > 0 || (FORCE < 0 && bot > ev!.stops[0]);
     const nearFire = !!fire && Math.abs((top + bot) / 2 - fire.y) < REACH * o.ppm + o.SH;
@@ -353,10 +380,11 @@ export function mountNight(o: NightOptions) {
     if (!L || !L.hgt) return;
     const up = o.wind.pieces.get(k - 1)?.hgt ?? noneH, dn = o.wind.pieces.get(k + 1)?.hgt ?? noneH;
     let Hh = held.get(k);
-    if (!Hh) { Hh = { ubuf: dev.createBuffer({ size: UN * 4, usage: BU.UNIFORM | BU.COPY_DST }), bind: null, addBind: null, h: null, up: null, dn: null }; held.set(k, Hh); }
-    if (Hh.h !== L.hgt || Hh.up !== up || Hh.dn !== dn || !Hh.bind) {
+    if (!Hh) { Hh = { ubuf: dev.createBuffer({ size: UN * 4, usage: BU.UNIFORM | BU.COPY_DST }), bind: null, addBind: null, h: null, up: null, dn: null, baked: dev.createTexture({ size: [Math.ceil(Wd / 2), Math.ceil(Hd / 2)], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT }) }; held.set(k, Hh); }
+    const rebake = Hh.h !== L.hgt || Hh.up !== up || Hh.dn !== dn || !Hh.bind;
+    if (rebake) {
       Hh.h = L.hgt; Hh.up = up; Hh.dn = dn;
-      Hh.bind = dev.createBindGroup({ layout: mulPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: Hh.ubuf } }, { binding: 1, resource: L.hgt.createView() }, { binding: 2, resource: up.createView() }, { binding: 3, resource: dn.createView() }] });
+      Hh.bind = dev.createBindGroup({ layout: mulPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: Hh.ubuf } }, { binding: 1, resource: Hh.baked.createView() }, { binding: 2, resource: linear }] });
       Hh.addBind = dev.createBindGroup({ layout: addPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: Hh.ubuf } }] });
     }
     const t = tick(), d = data;
@@ -364,12 +392,19 @@ export function mountNight(o: NightOptions) {
     d[4] = stops[0]; d[5] = stops[1]; d[6] = stops[2]; d[7] = stops[3];
     d[8] = stops[4]; d[9] = t; d[10] = pxm; d[11] = o.sinP;
     d[12] = o.cosP; d[13] = state.flick; d[14] = state.stoke; d[15] = fire ? 1 : 0;
-    d[16] = (fire?.x ?? 0) * o.dpr; d[17] = (fire?.y ?? 0) * o.dpr; d[18] = R0 * (1 + 0.25 * state.stoke); d[19] = REACH;
+    d[16] = (fire?.x ?? 0) * o.dpr; d[17] = (fire?.y ?? 0) * o.dpr; d[18] = R0; d[19] = REACH;
     d[20] = sunD[0]; d[21] = sunD[1]; d[22] = Math.tan(SUN.alt * RAD); d[23] = 0;
     d[24] = moonD[0]; d[25] = moonD[1]; d[26] = Math.tan(MOON.alt * RAD); d[27] = 0.9;
     d[28] = FORCE; d[29] = 1; d[30] = 0; d[31] = 0;
     dev.queue.writeBuffer(Hh.ubuf, 0, d);
     const enc = dev.createCommandEncoder();
+    if (rebake) {
+      const bp = enc.beginRenderPass({ colorAttachments: [{ view: Hh.baked.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 1, 0] }] });
+      bp.setPipeline(bakePipe);
+      bp.setBindGroup(0, dev.createBindGroup({ layout: bakePipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: Hh.ubuf } }, { binding: 1, resource: L.hgt.createView() }, { binding: 2, resource: up.createView() }, { binding: 3, resource: dn.createView() }] }));
+      bp.draw(3); bp.end();
+      state.bakes++;
+    }
     const pass = enc.beginRenderPass({ colorAttachments: [{ view: tex.createView(), loadOp: 'load', storeOp: 'store' }] });
     pass.setPipeline(mulPipe); pass.setBindGroup(0, Hh.bind); pass.draw(3);
     if (box && bot > box.y0 && top < box.y1) {
@@ -381,7 +416,7 @@ export function mountNight(o: NightOptions) {
     dev.queue.submit([enc.finish()]);
     state.passes++;
     // strips the wind has let go
-    if (held.size > 40) for (const [kk, v] of held) if (!o.wind.pieces.has(kk)) { v.ubuf.destroy(); held.delete(kk); }
+    if (held.size > 40) for (const [kk, v] of held) if (!o.wind.pieces.has(kk)) { v.ubuf.destroy(); v.baked.destroy(); held.delete(kk); }
   };
   o.wind.setAfter(after);
 
