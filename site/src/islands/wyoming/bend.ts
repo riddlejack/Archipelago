@@ -51,7 +51,7 @@ import { Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { createTrees, type Trees } from './trees';
-import { loadFlow, riverMaterial, riverMesh } from './river';
+import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -100,11 +100,43 @@ export const BEND_POSE: Pose = {
  */
 const MEADOW = [0.38, 0.48, 0.23] as const;
 
+/** A grey mask's closing (dilation then erosion, square, radius r cells): gaps narrower than 2r filled. */
+function closeMask(src: Uint8Array, w: number, h: number, r: number): Uint8Array {
+  const pass = (a: Uint8Array, take: (x: number, y: number) => number, init: number): Uint8Array => {
+    const t = new Uint8Array(a.length);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        let v = init;
+        for (let d = -r; d <= r; d++) {
+          const ii = Math.min(w - 1, Math.max(0, i + d));
+          v = take(v, a[j * w + ii]);
+        }
+        t[j * w + i] = v;
+      }
+    const o = new Uint8Array(a.length);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        let v = init;
+        for (let d = -r; d <= r; d++) {
+          const jj = Math.min(h - 1, Math.max(0, j + d));
+          v = take(v, t[jj * w + i]);
+        }
+        o[j * w + i] = v;
+      }
+    return o;
+  };
+  return pass(pass(src, Math.max, 0), Math.min, 255);
+}
+
 /** The bend's own sheets beside the creek's six (pipeline/wyoming_bend.py masks): cut banks and the floodplain's meadow. */
 async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; meadow: Uint8Array }> {
   const n = LAT.width * LAT.height;
   const [pl, bank, meadow] = await Promise.all([loadPlace(base, LAT), loadMask(`${base}bank.png`, n), loadMask(`${base}meadow.png`, n)]);
   const m = pl.masks;
+  // the bar's paint closed over its thin lines (round three, builder W): NAIP's 1 to 1.5 m lines of grass and wrack
+  // along the bar (his frame's drift logs and tufts) painted as hard olive stripes; the paint is closed over 1.5 m (a
+  // dilation then an erosion of the gravel mask), the grass layer that places the tufts keeps them
+  m.gravel = closeMask(m.gravel, LAT.width, LAT.height, 3);
   // the cut banks are bare (no plant is placed on them, and the ground's own bare earth shows): with the tracks
   for (let k = 0; k < n; k++) if (bank[k] > m.tracks[k]) m.tracks[k] = bank[k];
   // rabbitbrush on the terraces among the sage, more by the tracks, none on the floodplain or the bar (the creek's
@@ -424,6 +456,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         const share = texture(tex.b, latUv(pEN, LAT)).b;
         gm.colorNode = (gm.colorNode as N).mul(mix(vec3(1, 1, 1), vec3(MEADOW[0], MEADOW[1], MEADOW[2]), share));
       }
+      // the bar: cobble and gravel lit by its own lie, not the survey's risers (river.ts barOver); &bar=paint the ground's own
+      if (q.get('bar') !== 'paint') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
       const slab = new Mesh(latticeMesh(rect, cut.e0, cut.n0, 1, (e, n) => H1(e, n)), gm);
       slab.name = 'wyoming bend ground';
       const parts: Mesh[] = [slab];

@@ -27,11 +27,11 @@
 import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshBasicNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, type Texture } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Light, Place, PlaceTextures, Lattice } from './creek';
-import { latUv } from './creek';
+import { TONE, c3, latUv, lightOn, stones } from './creek';
 import type { Rect } from './remap';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { abs, attribute, cameraPosition, clamp, dot, exp, float, fract, length, max, min, mix, normalize, positionWorld, pow, reflect, smoothstep, texture, uniform, vec2, vec3 } = TSL as any;
+const { abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, smoothstep, texture, uniform, vec2, vec3 } = TSL as any;
 type N = any;
 
 /** The river's numbers (bend.json water.manning; his frame). */
@@ -387,3 +387,38 @@ export function riverMaterial(o: RiverOpts): { material: MeshBasicNodeMaterial; 
 
 /** 1 where the sun is up, fading over its first degree. */
 const step01 = (z: N): N => smoothstep(0, 0.017, z);
+
+/**
+ * THE BAR (round three, builder W): river cobble and gravel over the bake's gravel mask, laid over the ground's colour
+ * (`base`, already lit). The ground material's bar was flat pale paint whose shading took the 0.5 m bed's slope: the
+ * survey's small risers along the bar (the hydro-flattened water's old edges) lit as two hard brown stripes at his
+ * pose. Here the bar is lit by the bed's slope over 3 m (the bar's own lie, no riser), its colour his bar's mixed greys
+ * and tans mottled at 0.35, 0.9, 2.7 and 7 m (each scale fading as its texels pass under a pixel, from the noise's mips) with
+ * the cobbles themselves (creek.ts stones: four sizes, lumpy, sheared lattices) wherever a pixel is under 12 cm.
+ */
+export function barOver(base: N, o: { L: Light; T: PlaceTextures; lat: Lattice; noise: Texture; e0: number; n0: number }): N {
+  const { L, T, lat } = o;
+  const P = vec3(positionLocal.z.add(o.e0), positionLocal.x.add(o.n0), positionLocal.y);
+  const p = P.xy;
+  const uv = latUv(p, lat);
+  const gravel = texture(T.a, uv).b;
+  const n0t = texture(o.noise, p.div(3.1).add(vec2(0.53, 0.29)));
+  const bar = smoothstep(0.25, 0.75, gravel.add(n0t.r.sub(0.5).mul(0.25)));
+  const du = 6 / lat.width;
+  const dv = 6 / lat.height;
+  const sx = texture(T.bed, uv.add(vec2(0, dv))).r.sub(texture(T.bed, uv.sub(vec2(0, dv))).r).div(6);
+  const sy = texture(T.bed, uv.add(vec2(du, 0))).r.sub(texture(T.bed, uv.sub(vec2(du, 0))).r).div(6);
+  const fw = max(length(dFdx(p)), length(dFdy(p)));
+  const m1 = texture(o.noise, p.div(0.9).add(vec2(0.17, 0.41)));
+  const m2 = texture(o.noise, p.div(2.7).add(vec2(0.71, 0.05)));
+  const m3 = texture(o.noise, p.div(7.3).add(vec2(0.29, 0.83)));
+  const grey = c3(TONE.cobble[0]);
+  const tan = c3(TONE.cobble[1]).mul(1.08);
+  const m0 = texture(o.noise, p.div(0.35).add(vec2(0.47, 0.23)));
+  const mott = float(0.5).add(m0.r.mul(0.36)).add(m1.r.mul(0.4)).add(m2.g.mul(0.2)).add(m3.r.mul(0.1));
+  const barBase = mix(grey, tan, smoothstep(0.3, 0.75, m2.r.mul(0.6).add(m3.g.mul(0.4)))).mul(mott);
+  const stony = stones(o.noise, p, fw, mix(c3(TONE.sand), barBase, 0.6), [float(0.85), float(0.8), float(0.6), float(0.22)]);
+  const col = mix(barBase, stony, float(1).sub(smoothstep(0.02, 0.12, fw)));
+  const nReal = normalize(vec3(sx.negate(), sy.negate(), 1));
+  return mix(base, col.mul(lightOn(L, P, nReal, float(1))), bar);
+}
