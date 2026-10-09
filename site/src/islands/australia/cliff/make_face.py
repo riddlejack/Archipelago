@@ -414,7 +414,13 @@ def design(cut, w, survey, cam, log):
     # wave notch at the foot in rounded alcoves between pillars, the soft beds under two hard ones cut back so the
     # hard ones stand as overhangs, the brink ragged and the cap a lip over the face. Cut back from the face as the
     # survey places it, never past VISIBLE_MARGIN in front of the bake's wall (compressed softly as it nears it).
-    q = 1 - photo
+    # (his silhouettes: none of it over his traced stretch and 30 m either side of the frame's own ramp, coming in
+    # over the next 20 m; his camera sees the wall on down the coast, smaller there)
+    seen = np.zeros(n)
+    if w.get("photo_s"):
+        lo_p, hi_p = w["photo_s"]
+        seen = smoothstep(lo_p - 70, lo_p - 50, s) * (1 - smoothstep(hi_p + 50, hi_p + 70, s))
+    q = (1 - photo) * (1 - seen)
     r4 = np.random.default_rng(4040 + len(w["name"]) * 13 + ord(w["name"][0]))
     J = [-r4.uniform(0, 10)]
     while J[-1] < s[-1] + 16:
