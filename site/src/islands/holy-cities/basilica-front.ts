@@ -3,22 +3,23 @@
 // over as. The figures are figures.ts's; the giant order is basilica-kit.ts's.
 //
 // DRAWN FROM WHAT
-//  - The steps: from the floor down to levels.ts STEPS_FOOT_Y at 150 m west of the obelisk.
+//  - The platform and the steps: levels.ts PLATFORM (the PST LiDAR: the landing, its flight, the sagrato and the three
+//    flights to the square at 126 m west of the obelisk, 37 m either side of the axis).
 //  - The corridors: the map's outlines (ways 255907697, the Braccio di Costantino, north; 246418139, the Braccio
-//    di Carlo Magno, south) and its height for them, 17 m, standing on the square's rise (levels.ts) and rising
-//    with it at the same 3 percent all the way to the façade, so their cornices rake as the real ones do. They
+//    di Carlo Magno, south) and its height for them, 17 m, standing on the side ramps (levels.ts RAMP) and rising
+//    with them at 4.64 percent all the way to the façade, so their cornices rake as the real ones do. They
 //    stop square at the map's eastern corners, where the hemicycles begin.
 //
 // ESTIMATED (not from a source)
-//  - the sagrato 14 m deep and the flight below it in 25 steps, 106 m wide; Peter and Paul 5.55 m (Wikipedia,
+//  - Peter and Paul 5.55 m (Wikipedia,
 //    "St. Peter's Basilica") on pedestals 4.6 m high, 33 m either side of the axis: their place is a guess;
 //  - the corridors' bays (about 9.6 m, coupled pilasters, one window each), their entablature and balustrade
 //    within the 17 m, and that figures stand in pairs over the pilasters on the square's side (the map has them
 //    in pairs there, 3.1 m being the colonnade's figure).
 
 import { AXIS_BEARING } from './frame';
-import { RETTA } from './levels';
-import { COLONNADE, FACADE, RISE } from './published';
+import { PLATFORM, RAMP, STEPS_FOOT_Y, groundY } from './levels';
+import { COLONNADE, FACADE } from './published';
 import type { Parts } from './types';
 import { Mesh, awayFrom, box, matMul, matRotY, matScale, matTranslate, prism, sweepPlan, toPart, type Mat4, type P2 } from './geom';
 import { Run, SETB, baluster, column, instances, joined, pilaster, ribbon, sheet, type Hole } from './basilica-kit';
@@ -28,24 +29,31 @@ import { dealt, figure } from './figures';
 
 const RAD = Math.PI / 180;
 
-/** The sagrato and the flight down to the square, and Peter and Paul's pedestals. */
+/** The site's own frame (frame.ts site(): x metres along the axis, y up, z metres south) as a matrix. */
+const SITE: Mat4 = matRotY((90 - AXIS_BEARING) * RAD);
+
+/** The platform before the façade and the three flights down to the square (levels.ts PLATFORM, from the survey) as
+ *  one solid in the site's frame, standing on the ramps' paving, and Peter and Paul's pedestals at its foot. */
 function steps(stone: Mesh, fig: Mat4[]): void {
-  const top = -0.02, G = L.ground, u0 = F + 14, n = 25, uFoot = 172.8;
-  stone.add(box(F - 0.5, G - 0.6, -HALF, u0, top, HALF, ['y-']));
-  const rise = (top - G) / n, going = (uFoot - u0) / n;
-  const poly: P2[] = [[u0, G - 0.6], [u0, top]];
-  for (let k = 0; k < n; k++) poly.push([u0 + (k + 1) * going, top - k * rise], [u0 + (k + 1) * going, top - (k + 1) * rise]);
-  poly.push([uFoot, G - 0.6]);
-  stone.add(prism(poly, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], -53, 53, { back: true }));
+  const base = STEPS_FOOT_Y - 1.2, W = PLATFORM.half;
+  const poly: P2[] = [[PLATFORM.west, base], [PLATFORM.west, PLATFORM.runs[0].y0]];
+  for (const r of PLATFORM.runs) {
+    if (!r.n) { poly.push([r.a1, r.y1]); continue; }
+    const g = (r.a1 - r.a0) / r.n, h = (r.y0 - r.y1) / r.n;
+    for (let k = 1; k <= r.n; k++) poly.push([r.a0 + (k - 1) * g, r.y0 - k * h], [r.a0 + k * g, r.y0 - k * h]);
+  }
+  poly.push([PLATFORM.east, base]);
+  stone.add(prism(poly, [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], -W, W, { back: true }));
+  const a = PLATFORM.east + 1.8, y = groundY(a, 0);
   for (const s of [-1, 1]) {
-    stone.add(box(uFoot + 0.4, G - 0.3, s * 33 - 1.4, uFoot + 3.2, G + 4.6, s * 33 + 1.4, ['y-']));
-    fig.push(matMul(SETB, matTranslate(uFoot + 1.8, G + 4.6, s * 33), matScale(5.55)));
+    stone.add(box(a - 1.4, y - 0.3, s * 33 - 1.4, a + 1.4, y + 4.6, s * 33 + 1.4, ['y-']));
+    fig.push(matMul(SITE, matTranslate(a, y + 4.6, s * 33), matScale(5.55)));
   }
 }
 
 /** Site coordinates (frame.ts: metres along the axis from the obelisk, metres south of it) standing on the
- *  square's rise carried on to the west: y = 0 is the paving at that point of the axis. */
-const SETS: Mat4 = matMul(matRotY((90 - AXIS_BEARING) * RAD), [1, -RISE, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, RETTA.from * RISE, 0, 1]);
+ *  side ramps' rake (levels.ts RAMP, surveyed): y = 0 is the ramps' paving at that point of the axis. */
+const SETS: Mat4 = matMul(SITE, [1, -RAMP.slope, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, RAMP.y + RAMP.slope * RAMP.at, 0, 1]);
 const CORRIDOR = { height: 17, wall: 12.4, roof: 15.3 };
 const CORR_ENT: P2[] = [[0, CORRIDOR.wall], [0.3, CORRIDOR.wall], [0.3, 14], [0.45, 14], [0.95, 14.8], [0.95, CORRIDOR.roof], [0.25, CORRIDOR.roof], [0.25, CORRIDOR.height], [-0.3, CORRIDOR.height], [-0.3, CORRIDOR.roof]];
 
@@ -85,7 +93,7 @@ export function buildFront(): Parts {
   const figs = dealt(fig, { 0: 0 });
   return [
     toPart('basilica.facade', 'travertine', stone, { matrix: SETB }),
-    toPart('basilica.steps', 'travertine', flight, { matrix: SETB }),
+    toPart('basilica.steps', 'travertine', flight, { matrix: SITE }),
     toPart('basilica.facade.opening', 'opening', dark, { matrix: SETB, glow: 1 }),
     toPart('basilica.facade.pilaster', 'travertine', pilaster(FACADE.column.diameter, L.order, 0.45), { instances: instances(SETB, f.pil) }),
     toPart('basilica.facade.column', 'travertine', column(FACADE.column.diameter, FACADE.column.height), { instances: instances(SETB, f.col) }),

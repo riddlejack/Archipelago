@@ -65,9 +65,9 @@ import {
 import { BAY, C as ARM_C, LEVELS, R as ROW, U_E4 } from './colonnade-plan';
 import { DRUM } from './dome-plates';
 import { DOME_ALONG, FLOOR_Y, SLAB } from './frame';
-import { DISH, OVAL_HALF, OVAL_RIM_Y, RETTA, STEPS_FOOT_Y } from './levels';
+import { DISH, OVAL_HALF, OVAL_RIM_Y, RAMP, RETTA_BLEND, RETTA_KNOTS, STEPS_FOOT_Y } from './levels';
 import { COARSE, FINE, GROUND, PLASTER_CELLS } from './occlusion';
-import { OVAL, RISE } from './published';
+import { OVAL } from './published';
 import type { MaterialId } from './types';
 import { FRONT, gustsHere, windClicks, windTime } from './wind';
 
@@ -173,7 +173,13 @@ function groundAt(p: V3): F {
   const x = d.mul(float(1).add(float(OVAL_HALF.across).div(e).sub(1).mul(q.mul(q))));
   const t = max(x.sub(D1), 0), l = OVAL_HALF.across - D1;
   const dish = select(x.lessThanEqual(D1), x.mul(x).mul(DISH.k), t.sub(t.mul(t).div(2 * l)).mul(2 * DISH.k * D1).add(DISH.k * D1 * D1));
-  const out = select(along.greaterThanEqual(-OVAL_HALF.along), float(DISH.rim), float(RETTA.from).sub(max(along, RETTA.to)).mul(RISE));
+  // west of the oval: the surveyed straight square and its easing into the rim, and the ramps (levels.ts)
+  const w = clamp(along, RAMP.west, -OVAL_HALF.along), K = RETTA_KNOTS;
+  const seg = (i: number): F => float(K[i][1]).add(w.sub(K[i][0]).mul((K[i + 1][1] - K[i][1]) / (K[i + 1][0] - K[i][0])));
+  const tb = clamp(w.sub(RETTA_BLEND.from).div(-OVAL_HALF.along - RETTA_BLEND.from), 0, 1);
+  const retta = select(w.lessThan(K[1][0]), seg(0), select(w.lessThan(K[2][0]), seg(1), seg(2))).sub(tb.mul(tb).mul(float(3).sub(tb.mul(2))).mul(RETTA_BLEND.drop));
+  const ramp = float(RAMP.y).add(float(RAMP.at).sub(w).mul(RAMP.slope));
+  const out = select(along.greaterThanEqual(-OVAL_HALF.along), float(DISH.rim), select(w.lessThan(RAMP.at), ramp, retta));
   return select(d.lessThan(e), dish, out);
 }
 

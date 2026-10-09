@@ -3,7 +3,7 @@
 // said in basilica.ts's header.
 
 import { FLOOR_Y } from './frame';
-import { STEPS_FOOT_Y } from './levels';
+import { BODY_GROUND_Y } from './levels';
 import { FACADE } from './published';
 import type { P2 } from './geom';
 import type { Hole, Run } from './basilica-kit';
@@ -11,7 +11,7 @@ import type { Hole, Run } from './basilica-kit';
 /** Metres above the basilica's floor. */
 export const LEVELS = {
   /** the paving round the body */
-  ground: STEPS_FOOT_Y - FLOOR_Y,
+  ground: BODY_GROUND_Y - FLOOR_Y,
   order: FACADE.column.height,
   entablature: 33.6,
   atticFoot: 33.75,

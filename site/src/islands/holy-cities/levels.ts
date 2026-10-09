@@ -2,7 +2,7 @@
 // obelisk's foot, in frame.ts's site coordinates (metres along the axis from the obelisk, east positive; metres
 // south of it). One function, so the square, the colonnade, the corridors and the basilica's steps agree.
 //
-// PROVISIONAL (October 8, 2026). Nothing here is surveyed. What it rests on:
+// THE OVAL: PROVISIONAL (October 8, 2026): not surveyed. What it rests on:
 //  - THE DISH. The oval is a shallow dish with the obelisk at its lowest point. Inferred from one photograph, Jack's
 //    frame DSC_7159 from the top of the dome, by two fits made apart (the square's and the colonnade's first
 //    executors): drawn out as a level plan, the straight bands of the two lanes to the fountains veer away from the
@@ -16,17 +16,26 @@
 //    form is a choice (round near the obelisk, the oval's own shape at its edge); only the cross axis to 50 m and
 //    the mouth are read. The western half of the oval was under the Palm Sunday seating and is the eastern mirrored.
 //  - Outside the oval the ground is level at the rim's height, except the straight square.
-//  - THE STRAIGHT SQUARE (the piazza retta) rises 3 percent from the oval's western edge to the foot of the
-//    basilica's steps, 150 m west of the obelisk: the Italian Wikipedia's "pendenza del 3%" between the obelisk and
-//    the façade ("Piazza San Pietro"), laid over the straight square only. It now starts from the rim's 1.1 m, so
-//    the foot of the steps stands at 3.35 m (it was 2.25 m over a level oval).
-//  - WHAT THIS LEAVES WRONG TONIGHT. The basilica's floor should be 3.75 m above the foot of its steps (the height
-//    long printed for the cross's top above the ground, 136.57 m, less Letarouilly's plates 22 and 24 above the
-//    floor, 132.75 m). frame.ts FLOOR_Y stays 6 tonight, so the steps climb 2.65 m, 1.1 m short; FLOOR_Y wants
-//    STEPS_FOOT_Y + 3.75 = 7.1 when the basilica can move.
-//  - The open surface models (EU-DEM, SRTM, ASTER, read October 7) smear the basilica across the square and settle
-//    nothing.
-import { site } from './frame';
+//  - WEST OF THE OVAL: SURVEYED (round three, October 8, 2026). The PST LiDAR of 2 May 2008 (1 m DTM and first-return
+//    DSM, pipeline/holy_cities_lidar.py; terrain_cache/source/holy-cities/lidar-site.npz, heights above the obelisk's
+//    paving), read on the axis and at 10 to 45 m either side:
+//     . THE STRAIGHT SQUARE falls from 4.02 m at the foot of the steps (along -126) through 3.47 (-115), 2.42 (-90)
+//       to 2.10 at the oval's western edge (RETTA_KNOTS: four knots hold every 5 m reading to 0.05 m). The oval's rim
+//       stays at 1.1 (above), so the last 40 m ease down by the 1.0 m difference (RETTA_BLEND): the oval's own dish
+//       is still the estimate and wants the survey too (at along -60 it reads 1.5 to 1.9, the dish has about 0.8).
+//     . THE SIDE RAMPS beside the platform (more than 37 m from the axis) rise west at 4.64 percent from the foot of
+//       the steps, 6.5 m at along -180 (north and south agree within 0.25 m): RAMP. West of along -200, under and
+//       round the basilica's body, the ramp's level there is held (7.43 m): not read.
+//     . THE PLATFORM (PLATFORM, platformY: 37 m either side of the axis, the LiDAR's edges at along -160 and in the
+//       steps' drop) stands on that ground as a solid (basilica-front.ts): the landing before the portico at the
+//       floor (frame.ts FLOOR_Y, 10.2) easing to 9.88 at along -174.8; a flight of 8 risers down to 8.62 at -170.6;
+//       the sagrato falling 4.5 percent to 7.17 at -138.6; then the three flights Bernini's steps are, 8 risers to
+//       5.87 at -135.0, a 2 m landing, 8 risers to 4.43 at -128.6, a 2 m landing, 2 risers to the square at -126.
+//       Every edge from the DTM's profiles, good to about half a metre along (its cells are 0.83 by 1.11 m);
+//       the risers' count is the rise over a step's usual 0.155 to 0.165 m.
+//    So `groundY` is the paving's heightfield (the square, the ramps, and the ramp's level under the platform, which
+//    the solid covers) and `standY` is where a foot is set down (the platform's tread where it stands, else groundY).
+import { FLOOR_Y, site } from './frame';
 import { OVAL, RISE } from './published';
 
 /** The dish: metres of height for each square metre of distance round the obelisk, and the level of the oval's rim.
@@ -44,13 +53,65 @@ export const OVAL_HALF = { across: R + C, along: 2 * R - CLOSE } as const;
 /** Where, on the cross axis, the dish stops being 0.0002 x distance squared and eases to the rim. */
 const D1 = DISH.rim / (DISH.k * OVAL_HALF.across);
 
-/** The straight square's slope as a line: `from` is where that line, carried east, would meet the level of the
- *  obelisk's foot (it is not the oval's edge: the slope starts there, OVAL_HALF.along west of the obelisk, at the
- *  rim's height), `to` is the foot of the basilica's steps. A height on the slope is (from - along) x RISE, which is
- *  how the basilica's corridors set themselves on it. */
-export const RETTA = { from: -OVAL_HALF.along + DISH.rim / RISE, to: -150 } as const;
+/** The straight square from the survey (the header): [along, metres] knots, straight between. */
+export const RETTA_KNOTS: readonly (readonly [number, number])[] = [[-126, 4.02], [-115, 3.47], [-90, 2.42], [-OVAL_HALF.along, 2.1]];
+/** The survey stands this much over the oval's rim at its western edge; eased out over the straight square's last
+ *  stretch, from `from` to the oval. */
+export const RETTA_BLEND = { drop: 2.1 - DISH.rim, from: -115 } as const;
+/** The side ramps (and the paving under the platform and round the body): `y` at `at`, rising `slope` westward, held
+ *  west of `west`. */
+export const RAMP = { at: -126, y: 4.02, slope: 0.0464, west: -200 } as const;
+/** The ramp's level at a point along the axis. */
+export const rampY = (along: number): number => RAMP.y + RAMP.slope * (RAMP.at - Math.max(along, RAMP.west));
+/** The straight square's ends: `to` is the foot of the basilica's steps (`from` is kept for the corridors' old
+ *  reckoning and is not used for heights). */
+export const RETTA = { from: -OVAL_HALF.along + DISH.rim / RISE, to: RAMP.at } as const;
 /** The paving at the foot of the basilica's steps. */
-export const STEPS_FOOT_Y = (RETTA.from - RETTA.to) * RISE;
+export const STEPS_FOOT_Y = RAMP.y;
+/** The paving at the façade's two ends (the ramps at along -186): where the basilica's body and the façade's outer
+ *  bays come down to. */
+export const BODY_GROUND_Y = rampY(-186);
+
+/** The platform before the façade (the header): 37 m either side of the axis, from inside the façade to the foot of
+ *  the steps. `runs` are its pieces from the west: a slope from (a0, y0) to (a1, y1), or a flight of `n` risers. */
+export const PLATFORM = {
+  half: 37,
+  west: -192,
+  east: -126,
+  runs: [
+    { a0: -192, a1: -182, y0: FLOOR_Y - 0.02, y1: FLOOR_Y - 0.02, n: 0 },
+    { a0: -182, a1: -174.8, y0: FLOOR_Y - 0.02, y1: 9.88, n: 0 },
+    { a0: -174.8, a1: -170.6, y0: 9.88, y1: 8.62, n: 8 },
+    { a0: -170.6, a1: -138.6, y0: 8.62, y1: 7.17, n: 0 },
+    { a0: -138.6, a1: -135.0, y0: 7.17, y1: 5.87, n: 8 },
+    { a0: -135.0, a1: -133.0, y0: 5.87, y1: 5.75, n: 0 },
+    { a0: -133.0, a1: -128.6, y0: 5.75, y1: 4.43, n: 8 },
+    { a0: -128.6, a1: -126.6, y0: 4.43, y1: 4.33, n: 0 },
+    { a0: -126.6, a1: -126.0, y0: 4.33, y1: 4.02, n: 2 },
+  ],
+} as const;
+
+/** The platform's tread at a point along the axis (whatever the distance across). */
+export function platformProfile(along: number): number {
+  const a = Math.min(PLATFORM.east, Math.max(PLATFORM.west, along));
+  for (const r of PLATFORM.runs) {
+    if (a > r.a1) continue;
+    if (!r.n) return r.y0 + ((a - r.a0) / (r.a1 - r.a0)) * (r.y1 - r.y0);
+    // a flight down eastward: its top edge at a0, its last tread the level below
+    const k = a <= r.a0 ? 0 : Math.min(r.n, Math.floor(((a - r.a0) / (r.a1 - r.a0)) * r.n) + 1);
+    return r.y0 - (k * (r.y0 - r.y1)) / r.n;
+  }
+  return PLATFORM.runs[PLATFORM.runs.length - 1].y1;
+}
+/** The platform's tread where it stands, else null. */
+export function platformY(along: number, south = 0): number | null {
+  if (Math.abs(south) > PLATFORM.half || along < PLATFORM.west || along >= PLATFORM.east) return null;
+  return platformProfile(along);
+}
+/** Where a foot is set down: the platform's tread where it stands, else the paving. */
+export function standY(along: number, south = 0): number {
+  return platformY(along, south) ?? groundY(along, south);
+}
 
 /** How far the oval's edge is from the obelisk along the unit direction (ua, us). */
 function ovalEdge(ua: number, us: number): number {
@@ -74,7 +135,14 @@ export function groundY(along: number, south = 0): number {
     return DISH.k * D1 * D1 + 2 * DISH.k * D1 * (t - (t * t) / (2 * l));
   }
   if (along >= -OVAL_HALF.along) return DISH.rim;
-  return (RETTA.from - Math.max(along, RETTA.to)) * RISE;
+  if (along < RAMP.at) return rampY(along);
+  let y = RETTA_KNOTS[RETTA_KNOTS.length - 1][1];
+  for (let k = 1; k < RETTA_KNOTS.length; k++) {
+    const [a0, y0] = RETTA_KNOTS[k - 1], [a1, y1] = RETTA_KNOTS[k];
+    if (along <= a1) { y = y0 + ((along - a0) / (a1 - a0)) * (y1 - y0); break; }
+  }
+  const t = Math.min(1, Math.max(0, (along - RETTA_BLEND.from) / (-OVAL_HALF.along - RETTA_BLEND.from)));
+  return y - RETTA_BLEND.drop * t * t * (3 - 2 * t);
 }
 
 /** The paving's unit normal at a point of the site, in the island's frame (x east, y up, z south). */

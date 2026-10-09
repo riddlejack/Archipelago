@@ -60,7 +60,7 @@
 //    No water. The lamp standard is one shape, and the block under it is checked only for the four round the obelisk.
 import type { Parts } from './types';
 import { AXIS_TURN, site, SLAB } from './frame';
-import { groundNormal, groundY, OVAL_HALF, RETTA } from './levels';
+import { groundNormal, groundY, OVAL_HALF, RAMP, RETTA_BLEND, RETTA_KNOTS } from './levels';
 import { Mesh, matMul, matRotY, matScale, matTranslate, toPart, type Mat4 } from './geom';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
 import { bollard, fountain, lamp, obelisk } from './square-objects';
@@ -77,7 +77,9 @@ const NET = 2;
 function ground(): Mesh {
   const m = new Mesh();
   const run = (half: number): number[] => { const n = Math.ceil((2 * half) / NET); return Array.from({ length: n + 1 }, (_, k) => -half + (2 * half * k) / n); };
-  const A = [SLAB.a0, RETTA.to, ...run(OVAL_HALF.along), SLAB.a1];
+  // the straight square's knots and its easing into the oval, and where the ramps stop rising (levels.ts)
+  const west = [RAMP.west, ...RETTA_KNOTS.slice(0, -1).map(([a]) => a), ...Array.from({ length: 16 }, (_, k) => RETTA_BLEND.from + (k * (RETTA_BLEND.from + OVAL_HALF.along)) / -16)];
+  const A = [SLAB.a0, ...[...new Set(west)].sort((p, q) => p - q), ...run(OVAL_HALF.along), SLAB.a1];
   const S = [SLAB.s0, ...run(OVAL_HALF.across), SLAB.s1];
   const id: number[][] = A.map((a) => S.map((s) => {
     const [x, z] = site(a, s);
