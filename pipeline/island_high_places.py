@@ -226,6 +226,15 @@ def fetch(refresh=False, only=None, log=print):
 # -300 at 1,579 m (27.4), -360 at 1,680 m (25.5, houses 752 px at azimuth 0, water 0.25), -420 at 1,868 m (22.4:
 # fails). So -360 and +200: the wall cut in section 370 m above the lake, as high as the slab carries
 VILLAGE_EXTENT = (-250.0, 330.0, -360.0, 200.0)
+# The bowl-village cut's map extent (north from, to; east from, to) and its inlay's. The frame trace from the tripod
+# (5,300 rays over the 1 m surface model, from VANTAGE_VIEW) hits the ground at east -1480 to +551 and north -3299
+# to +245, so the morning's bowl (north -3100..700, east -1400..1300) can lose nothing to the south or west (100 m
+# off either loses another 0.3 to 0.8% of the frame). The north stays: from the lake's north-east the slab's north
+# face stood right beside the town at north +500. So it is trimmed on the lake side only, 300 m (11%): the far shore
+# goes, the lake in front of the town stays 900 m wide; 3,800 x 2,400 m. The inlay is VILLAGE_EXTENT moved out to
+# the 4 m lattice of the cut's drawn mesh (every second 2 m sample from the cut's south and west edges).
+BOWL_VILLAGE = (-3100.0, 700.0, -1400.0, 1000.0)
+VILLAGE_INLAY = (-252.0, 332.0, -360.0, 200.0)
 
 
 def _facing_west(n0, n1, e0, e1):
@@ -260,6 +269,13 @@ CUTS = {
     # 1.6% of the frame's rays (its top corners stand 758 to 937 m). Baked into heights.bin; canopy 0 where planed.
     "capped": {"centre": (-50.0, -1200.0), "size": (3800.0, 2700.0), "up": 270.0, "cell": 2.0, "master": "near", "cap_m": 760.0,
                "says": "his cap: the town in its bowl, planed off at 760 m above the lake where the forest meets the rock; the wall the stack photograph looks at kept to the top of its frame"},
+    # the bowl with the village inlaid (round three's default, October 8, night: a slightly smaller bowl than that morning's, its village fully detailed). BOWL_VILLAGE above: the
+    # morning's bowl less 300 m of the lake's far side, never trimmed where the stack photograph's frame needs it (the
+    # wall it looks at down the shore, the Hirlatz flank to the west), with the village's extent (VILLAGE_INLAY)
+    # baked again at 1 m (crowns 0.5 m) into inlay/
+    "bowl-village": {**_facing_west(*BOWL_VILLAGE), "cell": 2.0, "master": "near",
+                     "inlay": {"extent": VILLAGE_INLAY, "cell": 1.0, "crown": 0.5},
+                     "says": "the town in its bowl at the village's detail: the lake's south basin and the road down it, the town on its delta, the wall the stack photograph looks at; the village inside at 1 m"},
     "lake": {"centre": (600.0, 1800.0), "size": (9600.0, 7200.0), "up": 270.0, "cell": 5.0, "master": "bowl",
              "says": "the whole lake from Obertraun to Steeg between the Plassen and the Sarstein"},
 }
@@ -478,10 +494,10 @@ def _trees(M, log):
     return out
 
 
-CROWN_CELL = {"village": 0.5, "village-wide": 0.5, "town": 0.5, "bowl": 1.5, "capped": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
+CROWN_CELL = {"village": 0.5, "village-wide": 0.5, "town": 0.5, "bowl": 1.5, "capped": 1.5, "bowl-village": 1.5}  # metres per texel of the crown sheets; the whole-lake cut has none
 
 
-def _crown_sheet(name, M, trees, log):
+def _crown_sheet(name, M, trees, log, c=None, cell=None, out=None):
     """The forest of a cut as two pictures the canopy is shaded from, finer than its height grid. Every surveyed
     tree is stamped as its crown (a dome for a beech, a cone for a spruce) at its surveyed place and height; where
     crowns overlap the taller wins the ground. crown-normal: the crowns' own facing (xyz * 0.5 + 0.5, y up, row 0 the
@@ -489,8 +505,8 @@ def _crown_sheet(name, M, trees, log):
     surveyed crown covers (scrub, hedges) keeps the survey's height at about half and the stand's kind."""
     np, cv2 = _np()
     from PIL import Image
-    c = CUTS[name]
-    cell = CROWN_CELL[name]
+    c = c or CUTS[name]
+    cell = cell or CROWN_CELL[name]
     W, D = c["size"]
     nx, nz = int(round(W / cell)), int(round(D / cell))
     b = math.radians(c["up"])
@@ -552,7 +568,7 @@ def _crown_sheet(name, M, trees, log):
     kd = np.where(free, (stand > 0.5).astype(np.float32), kind[np.maximum(own, 0)])
     sd = np.where(free, 0.5, seed[np.maximum(own, 0)])
     kk = np.stack([kd, sd, np.clip(Hs / 64.0, 0, 1)], -1)
-    out = PUBLIC / name
+    out = out or PUBLIC / name
     Image.fromarray(np.clip(np.round(nrm * 255), 0, 255).astype(np.uint8), "RGB").save(out / "crown-normal.webp", quality=92, method=4)
     Image.fromarray(np.clip(np.round(kk * 255), 0, 255).astype(np.uint8), "RGB").save(out / "crown-kind.webp", quality=90, method=4)
     log(f"{name}: crown sheets {nx} x {nz} at {cell} m, {len(keep)} crowns, "
@@ -689,6 +705,58 @@ def world_of(cut, x, y):
     return dx * rx + dy * ry, -(dx * fx + dy * fy)
 
 
+def _corner(c, sx, sz):
+    """A corner of a cut in map metres: sx -1 left / +1 right, sz -1 far / +1 near (seen from the near edge)."""
+    W, D = c["size"]
+    b = math.radians(c["up"])
+    fx, fy, rx, ry = math.sin(b), math.cos(b), math.cos(b), -math.sin(b)
+    x, z = sx * W / 2, sz * D / 2
+    return c["centre"][0] + x * rx - z * fx, c["centre"][1] + x * ry - z * fy
+
+
+def _grid(name, c, M, light, out, log):
+    """A cut's grid of samples from a master: heights.bin and the rasters on it, written into `out`."""
+    np, cv2 = _np()
+    from PIL import Image
+    W, D = c["size"]
+    w, hgt = int(round(W / c["cell"])) + 1, int(round(D / c["cell"])) + 1
+    xw = (np.arange(w, dtype=np.float64) / (w - 1) - 0.5) * W
+    zw = (np.arange(hgt, dtype=np.float64) / (hgt - 1) - 0.5) * D
+    b = math.radians(c["up"])
+    fx, fy, rx, ry = math.sin(b), math.cos(b), math.cos(b), -math.sin(b)
+    X = c["centre"][0] + xw[None, :] * rx - zw[:, None] * fx
+    Y = c["centre"][1] + xw[None, :] * ry - zw[:, None] * fy
+    args = (M["cell"], M["x0"], M["y1"], X, Y, c["cell"])
+    ground = _sample(M["ground"], *args)
+    canopy = _sample(M["canopy"], *args)
+    cover = np.stack([_sample(np.ascontiguousarray(M["cover"][..., k]), *args) for k in range(4)], -1)
+    water = _sample(M["water"].astype(np.float32), *args) > 0.5
+    cover[..., 3] = np.where(water, np.maximum(cover[..., 3], 1), 0)
+    cap = c.get("cap_m")
+    if cap is not None:  # the cap: ground above it planed off, and no canopy stands there
+        planed = ground > cap
+        ground = np.minimum(ground, cap).astype(np.float32)
+        canopy = np.where(planed, 0, canopy).astype(np.float32)
+        log(f"{name}: capped at {cap:.0f} m, {planed.mean() * 100:.1f}% of the slab planed")
+
+    def arrival(a):
+        f = _sample(a.astype(np.float32), light["cell"], light["x0"], light["y1"], X, Y, c["cell"])
+        return cv2.GaussianBlur(f, (0, 0), max(0.8, 6.0 / c["cell"]))
+    first = arrival(light["first"])
+    first_s = arrival(light["first_surface"])
+    out.mkdir(parents=True, exist_ok=True)
+    lo, hi = float(ground.min()), float(ground.max())
+    q = np.round((ground - lo) / (hi - lo) * 65535).astype("<u2")
+    (out / "heights.bin").write_bytes(q.tobytes())
+    Image.fromarray(np.clip(np.round(canopy / CANOPY_STEP_M), 0, 255).astype(np.uint8)).save(out / "canopy.png", optimize=True)
+    c8 = np.clip(np.round(cover), 0, 255).astype(np.uint8)
+    Image.fromarray(np.ascontiguousarray(c8[..., :3]), "RGB").save(out / "cover.png", optimize=True)
+    Image.fromarray(np.ascontiguousarray(c8[..., 3])).save(out / "depth.png", optimize=True)
+    Image.fromarray(np.clip(np.round(first), 0, 255).astype(np.uint8)).save(out / "light.png", optimize=True)
+    Image.fromarray(np.clip(np.round(first_s), 0, 255).astype(np.uint8)).save(out / "light-surface.png", optimize=True)
+    return w, hgt, lo, hi, q
+
+
 def bake(only=None, log=print):
     np, cv2 = _np()
     from PIL import Image
@@ -716,42 +784,35 @@ def bake(only=None, log=print):
             light = _arrival(osm, log)
         M = masters[c["master"]]
         W, D = c["size"]
-        w, hgt = int(round(W / c["cell"])) + 1, int(round(D / c["cell"])) + 1
-        xw = (np.arange(w, dtype=np.float64) / (w - 1) - 0.5) * W
-        zw = (np.arange(hgt, dtype=np.float64) / (hgt - 1) - 0.5) * D
-        b = math.radians(c["up"])
-        fx, fy, rx, ry = math.sin(b), math.cos(b), math.cos(b), -math.sin(b)
-        X = c["centre"][0] + xw[None, :] * rx - zw[:, None] * fx
-        Y = c["centre"][1] + xw[None, :] * ry - zw[:, None] * fy
-        args = (M["cell"], M["x0"], M["y1"], X, Y, c["cell"])
-        ground = _sample(M["ground"], *args)
-        canopy = _sample(M["canopy"], *args)
-        cover = np.stack([_sample(np.ascontiguousarray(M["cover"][..., k]), *args) for k in range(4)], -1)
-        water = _sample(M["water"].astype(np.float32), *args) > 0.5
-        cover[..., 3] = np.where(water, np.maximum(cover[..., 3], 1), 0)
-        cap = c.get("cap_m")
-        if cap is not None:  # the cap: ground above it planed off, and no canopy stands there
-            planed = ground > cap
-            ground = np.minimum(ground, cap).astype(np.float32)
-            canopy = np.where(planed, 0, canopy).astype(np.float32)
-            log(f"{name}: capped at {cap:.0f} m, {planed.mean() * 100:.1f}% of the slab planed")
-        def arrival(a):
-            f = _sample(a.astype(np.float32), light["cell"], light["x0"], light["y1"], X, Y, c["cell"])
-            return cv2.GaussianBlur(f, (0, 0), max(0.8, 6.0 / c["cell"]))
-        first = arrival(light["first"])
-        first_s = arrival(light["first_surface"])
         out = PUBLIC / name
-        out.mkdir(parents=True, exist_ok=True)
+        w, hgt, lo, hi, q = _grid(name, c, M, light, out, log)
         crown = _crown_sheet(name, M, trees, log) if name in CROWN_CELL and trees is not None else None
-        lo, hi = float(ground.min()), float(ground.max())
-        q = np.round((ground - lo) / (hi - lo) * 65535).astype("<u2")
-        (out / "heights.bin").write_bytes(q.tobytes())
-        Image.fromarray(np.clip(np.round(canopy / CANOPY_STEP_M), 0, 255).astype(np.uint8)).save(out / "canopy.png", optimize=True)
-        c8 = np.clip(np.round(cover), 0, 255).astype(np.uint8)
-        Image.fromarray(np.ascontiguousarray(c8[..., :3]), "RGB").save(out / "cover.png", optimize=True)
-        Image.fromarray(np.ascontiguousarray(c8[..., 3])).save(out / "depth.png", optimize=True)
-        Image.fromarray(np.clip(np.round(first), 0, 255).astype(np.uint8)).save(out / "light.png", optimize=True)
-        Image.fromarray(np.clip(np.round(first_s), 0, 255).astype(np.uint8)).save(out / "light-surface.png", optimize=True)
+        inlay = None
+        if c.get("inlay") and trees is not None:
+            # the village at its own detail inside the cut (cut.ts, Inlay): its own grid in the cut's frame, in the
+            # folder inlay/; its rectangle on the cut's frame lies on the drawn mesh's lattice (every second sample)
+            n0, n1, e0, e1 = c["inlay"]["extent"]
+            ci = {**_facing_west(n0, n1, e0, e1), "cell": c["inlay"]["cell"]}
+            iw, ih, ilo, ihi, iq = _grid(f"{name}/inlay", ci, M, light, out / "inlay", log)
+            icrown = _crown_sheet(name, M, trees, log, c=ci, cell=c["inlay"]["crown"], out=out / "inlay")
+            xa, za = world_of(name, *_corner(ci, -1, -1))
+            xb, zb = world_of(name, *_corner(ci, 1, 1))
+            rect = [round(min(xa, xb), 3), round(min(za, zb), 3), round(max(xa, xb), 3), round(max(za, zb), 3)]
+            clat = ORIGIN[0] + ci["centre"][1] / 111194.9
+            clon = ORIGIN[1] + ci["centre"][0] / (111319.5 * math.cos(math.radians(clat)))
+            inlay = {"dir": "inlay", "rect": rect, "extent_map_m": {"north": [n0, n1], "east": [e0, e1]},
+                     "width": iw, "height": ih, "size_m": list(ci["size"]), "cell_m": [ci["cell"], ci["cell"]],
+                     "min_m": round(ilo, 3), "max_m": round(ihi, 3), "crown_sheets": icrown}
+            (out / "inlay" / "heights.json").write_text(json.dumps({
+                "$comment": "Written by pipeline/island_high_places.py; do not edit by hand.",
+                "name": f"high-places/{name}/inlay", "says": "the village at 1 m inside " + name,
+                "width": iw, "height": ih, "size_m": list(ci["size"]), "cell_m": [ci["cell"], ci["cell"]], "encoding": "uint16-le",
+                "min_m": round(ilo, 3), "max_m": round(ihi, 3), "sea_level_m": 0, "lake_level_m_above_adria": LAKE_LEVEL_M,
+                "up_bearing_deg": ci["up"], "centre": {"lat": round(clat, 6), "lon": round(clon, 6)},
+                "centre_map_m": list(ci["centre"]), "rect_in_cut": rect, "crown_sheets": icrown,
+                "bin_sha256": hashlib.sha256(iq.tobytes()).hexdigest(),
+                "layout": "as the cut's own files: row 0 the far edge, column 0 the left edge, samples on the border",
+            }, indent=2, ensure_ascii=False) + "\n")
         vx, vz = world_of(name, *VANTAGE_XY)
         gx, gz = world_of(name, *ll_to_xy(*VANTAGE_LL))
         cx, cz = world_of(name, *CHURCH_XY)
@@ -777,6 +838,7 @@ def bake(only=None, log=print):
                 "light-surface.png": "the same, over the surface model's own horizon (trees and roofs shading one another): the earlier raster, ?light=surface",
             },
             "crown_sheets": crown,
+            **({"inlay": inlay} if inlay else {}),
             "sun": {"from": DAWN["from"], "zone": "CEST", "date": "2025-04-28", "step_min": DAWN["step"],
                     "alt_deg": [round(a, 3) for _, a, _ in light["table"]],
                     "az_deg": [round(z, 3) for _, _, z in light["table"]],

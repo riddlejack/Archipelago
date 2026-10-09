@@ -13,6 +13,9 @@ async function start() {
   // (the village; def.ts)
   const { def, places } = await loadHighPlaces(undefined, q);
   const handle = await mountIsland(host, def);
+  // the opening as the islands page shows it (a slab that cannot clear the page's words is pulled back by its most)
+  const openDist = (def.camera?.distance ?? 0) * places.pagePull;
+  if (places.pagePull !== 1 && !q.has('dist')) handle.setView({ dist: openDist });
   const stand = (e?: number, n?: number) => handle.setCamera(places.tripod(e, n));
   const c = places.cut.doc.places.church;
   const VIEWS: Record<string, () => void> = {
@@ -87,7 +90,7 @@ async function start() {
     if (cover) cover.style.opacity = '0';
     const enter = document.getElementById('enter');
     if (enter) enter.style.opacity = '1';
-    handle.setView({ az: def.camera?.azimuth, el: def.camera?.elevation, dist: def.camera?.distance });
+    handle.setView({ az: def.camera?.azimuth, el: def.camera?.elevation, dist: openDist || def.camera?.distance });
   };
   // The door is a control in the void, the page shell's (ISLANDS.md, section 9): a click on the slab is the island's
   // toy (a stone in the lake, when the engine's water lands) and a drag orbits. Here a stand-in control calls descend.
