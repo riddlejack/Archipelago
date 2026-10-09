@@ -43,6 +43,26 @@ export const STANDING = 'Photographs by Jack Riddle. Everything else is drawn li
  *  "a three.js island with water" is the builder's description of it. */
 export const CREDIT = 'Inspired by a three.js island with water (Marco Ludovico Perego, 2026).';
 
+/** An island's own credit, beside the page's (under it), where its room has one: the room's own words, quoted exactly.
+ *  Sand to sea's is the worm's (site/src/pages/photography/sand-to-sea/_Colophon.astro, "The worm"). */
+export const ROOM_CREDIT: Partial<Record<IslandId, string>> = {
+  'sand-to-sea': 'Inspired by Dune: Part Two (Denis Villeneuve, 2024).',
+};
+
+/** The controls, approved by Jack word for word (October 8, 20:50; core.kickoff-3.md): not a stand-in. One quiet
+ *  line in the void, shown where a mouse or a trackpad is the pointer (islands.astro hides it on a touch screen). */
+export const CONTROLS = 'Drag to turn · Shift-drag or W A S D to move · Scroll to zoom';
+// DRAFT, not shown: a touch screen's line, to be worded for him later (one finger turns, two pan and pinch):
+// export const CONTROLS_TOUCH = 'Drag to turn · Two fingers to move and zoom';
+
+/** STAND-IN (the words are Jack's; the director's call 51, director-log.md). An island's toy, named in the void while
+ *  it is awake, until the first click on the slab in this visit to the page (page.ts). Only Sand to sea's is filled.
+ *  Shown where a mouse or a trackpad is the pointer; a touch wording is his to write ("Tap the dunes" is the rooms'
+ *  form, e.g. Abisko's "Tap the ice"). */
+export const PROMPT: Partial<Record<IslandId, string>> = {
+  'sand-to-sea': 'Click the dunes',
+};
+
 /** STAND-IN. The one quiet line when an island does not come up. */
 export const FAULT = 'This island did not load.';
 

@@ -1,24 +1,46 @@
 // The island's camera: a damped orbit about a centre that the hand can move, with an idle drift. No walking.
 //
-//   drag      orbits: azimuth free, elevation between soft limits (a little give past them, then back), up to
-//             straight down. A press that has not yet travelled PICK_SLOP is still a click and turns nothing.
-//   wheel     zooms toward the point under the pointer (a pinch on a trackpad arrives as a wheel with ctrl held):
-//             zooming in scales the orbit about that point, so it stays under the pointer; zooming out carries
-//             the centre home in proportion, reaching it exactly at the opening distance. The point is what is
-//             drawn there (a dome, a house, a dog): at a gesture's first step in, the frame's depth under the
-//             pointer is read on the GPU (drawnAt, a frame or two) and the gesture's zoom is held until it comes,
-//             at most HOLD_MS; it wins where it stands in front of the ground and the sea, and the gesture keeps
-//             it. Else, or if it has not come in time, the ground or the sea under the pointer at each step, as
-//             ever; over the void, the centre. A gesture is a run of wheel events less than GESTURE_GAP apart
-//             with the pointer within PICK_SLOP of where it began, or one pinch.
+//   drag      orbits: azimuth free, elevation between hard limits that the drag slides along (it stops at a
+//             limit exactly while its sideways part still turns the azimuth; no give past it, nothing pulls
+//             back), up to straight down. A press that has not yet travelled PICK_SLOP is still a click and
+//             turns nothing.
+//   wheel     zooms toward the point under the pointer (a pinch on a trackpad arrives as a wheel with ctrl held),
+//             both ways: a step in scales the orbit about that point by the step, a step out by the same factor
+//             the other way, so the point stays under the pointer and a step out and back in at the same pointer
+//             leaves the centre where it was. Only above the opening distance (the fitted one, where the page
+//             opens) does a step out carry the centre home, in proportion to the zoom left to the farthest
+//             distance, reaching home exactly there: below the opening distance nothing pulls the centre home,
+//             and from the farthest distance the opening view is always one zoom away. The point is what is
+//             drawn there (a dome, a house, a dog): at a gesture's first step, in or out, the frame's depth
+//             under the pointer is read on the GPU (drawnAt, a frame or two) and the gesture's zoom is held until
+//             it comes, at most HOLD_MS; it wins where it stands in front of the ground and the sea, and the
+//             gesture keeps it. Else, or if it has not come in time, the ground or the sea under the pointer at
+//             each step, as ever; over the void, the centre. A gesture is a run of wheel events less than
+//             GESTURE_GAP apart with the pointer within PICK_SLOP of where it began, or one pinch.
 //   pinch     two fingers, read together once a frame: the point between them pans with the hand and their
-//             spread zooms about it (about the drawn point as the wheel does, asked at its first step in)
+//             spread zooms about it (about the drawn point as the wheel does, asked at its first step)
 //   pan       right-drag, shift-drag, two fingers: the centre travels over the ground with the hand (never a pick)
+//   keys      W A S D, and the arrows where `arrows` is on (a lab page; the islands page keeps its arrows for its
+//             switch): the centre travels over the ground in the view's heading (W forward along the azimuth's
+//             ground direction, S back, A and D sideways; two at once go diagonally at the same speed), at
+//             KEY_SPEED of the window's width on the ground a second, rising over KEY_RAMP_S held to KEY_RAMP
+//             times that, and KEY_FAST times faster with Shift. Like the pan it rises and falls with the
+//             ground and stays over the slab; the shown centre follows by the camera's one exponential, so it
+//             eases in and out and stops without coming back. A key held with Cmd, Ctrl or Alt, a key typed
+//             into a text field, and any key while `locked` do nothing; a key the page has taken already
+//             (defaultPrevented) is the page's.
 //   release   the orbit keeps the hand's speed, capped, and loses it in about half a second
 //   idle      after about 0.6 s without a hand the azimuth begins to turn by itself, easing in over 3 s,
 //             in the direction of the last throw, slower as the camera comes close
 //   flight    a scripted path from wherever the camera is to a vantage (the descent, engine.ts): beginFlight,
-//             fly(progress), endFlight. While `locked` no pointer and no wheel reaches the camera or the picks.
+//             fly(progress), endFlight. While `locked` no pointer, no wheel and no key reaches the camera or the
+//             picks.
+//
+// The hand's pose and the limits. The elevation and the distance the hand set are kept as the hand set them; what
+// the camera heads for is that pose within the limits where the centre is (`limits`, `close`) and clear of the
+// ground and the colliders (resolve). A limit or the ground may hold the camera up or off while it applies; once it
+// lets go the camera goes back to the hand's pose, by the same exponential, with no spring. A hand's step away from
+// a hold starts from where the camera is held (a drag up, a zoom out), so nothing has a dead zone.
 //
 // Everything is integrated on the time between drawn frames (requestAnimationFrame timestamps) with
 // exponential smoothing, so 60 Hz, 120 Hz and a locked 60 feel the same, and nothing overshoots: every shown
@@ -39,11 +61,7 @@ const HALF_PI = Math.PI / 2;
 const TAU_FOLLOW = 0.1;
 /** Time constant of a throw dying away, s. */
 const TAU_THROW = 0.45;
-/** Time constant of a soft limit pulling back, s. */
-const TAU_LIMIT = 0.2;
-/** Give past an elevation limit, radians (a drag's), and the margin past the farthest distance the far plane
- *  allows for, in log distance. */
-const GIVE_EL = 5 * RAD;
+/** The margin past the farthest distance the far plane allows for, in log distance. */
 const GIVE_DIST = 0.09;
 /** The zoom's soft stop: within this much log distance of a distance limit, each step closes an exponentially
  *  smaller share of what is left, so the zoom slows into the limit and never passes it (no give, no pull-back). */
@@ -63,9 +81,15 @@ const DRIFT_CLOSE = 1 / 3;
 const PICK_SLOP = 5;
 /** `camera.close` takes full effect at its distance and none at this many times it (eased in log distance). */
 const CLOSE_BAND = Math.log(1.6);
-/** Zooming out from nearer than this (log distance) under the opening distance carries the centre home over
- *  this much of zoom, so a centre panned away at the opening distance glides home instead of jumping. */
-const HOME_MIN_SPAN = 0.2;
+/** The keys: the start's speed, in widths of the window on the ground (at the centre) a second; what it rises to
+ *  over KEY_RAMP_S held, as a multiple; Shift's multiple. A tap moves a little; a held key crosses ground fast. */
+const KEY_SPEED = 0.5;
+const KEY_RAMP = 6;
+const KEY_RAMP_S = 2;
+const KEY_FAST = 2.5;
+/** Which way each key travels: [forward, right]. The arrows only where `arrows` is on. */
+const TRAVEL_KEYS: Record<string, [number, number]> = { KeyW: [1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
+const ARROW_KEYS: Record<string, [number, number]> = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 /** The near plane: this share of the distance, between NEAR_MIN and the island's own near (the ceiling). */
 const NEAR_SHARE = 0.02;
 const NEAR_MIN = 0.01;
@@ -134,6 +158,13 @@ export interface RigPointer {
 const smooth = (t: number): number => {
   const c = Math.min(1, Math.max(0, t));
   return c * c * (3 - 2 * c);
+};
+/** Whether a key went to something that takes typing (a text field, a select, an editable element). */
+const typing = (t: EventTarget | null): boolean => {
+  const el = t as (HTMLElement & { type?: string }) | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  if (el.isContentEditable || el.closest('textarea, select, [contenteditable]:not([contenteditable="false"])')) return true;
+  return el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|reset|submit|image|color|file)$/i.test(el.type ?? '');
 };
 /** A flight's ease: no speed and no acceleration at either end. */
 const glide = (t: number): number => {
@@ -205,16 +236,27 @@ export class CameraRig {
   colliders: RigCollider[] = [];
   /** The page's words band along the top, CSS px (ctx.frame.top), for `horizon`. */
   frameTop = 0;
+  /** Whether the arrow keys travel (a lab page) or are left to the page (the islands page's switch turns it off). */
+  arrows = true;
   /** Where a mouse or a pen last passed over the host with no button down, until takeHover() reads it. */
   private hover: { x: number; y: number } | null = null;
-  /** No pointer and no wheel moves the camera, and no press, click or hover is reported (a descent sets it). */
+  /** No pointer, no wheel and no key moves the camera, and no press, click or hover is reported (a descent sets it). */
   private isLocked = false;
 
   private o: RigOptions;
   private host: HTMLElement | null = null;
+  /** the hand's pose: azimuth, elevation, log distance (what the hand set; the limits do not write into it) */
   private tAz: number;
   private tEl: number;
   private tLog: number;
+  /** what the camera heads for: the hand's elevation and distance within the limits where the centre is, then
+   *  clear of the ground and the colliders (update) */
+  private eEl: number;
+  private eLog = 0;
+  /** the travel keys held (their code and [forward, right]), how long any has been held (s), Shift */
+  private held = new Map<string, [number, number]>();
+  private heldFor = 0;
+  private fast = false;
   private vAz = 0;
   private vEl = 0;
   private driftDir = 1;
@@ -229,10 +271,9 @@ export class CameraRig {
   private baseMinLog = 0;
   private minLog = 0;
   private maxLog = 0;
-  /** the elevation limits where the centre is, radians, and the give past the upper one */
+  /** the elevation limits where the centre is, radians */
   private minEl: number;
   private maxEl: number;
-  private giveHi: number;
   private pointers = new Map<number, { x: number; y: number }>();
   private pick: { id: number; x: number; y: number; live: boolean } | null = null;
   /** the pointer that pans (right button, or shift held at the press) */
@@ -240,7 +281,7 @@ export class CameraRig {
   /** two fingers as last read: the point between them and their spread, CSS px */
   private pinchFrom: { x: number; y: number; s: number } | null = null;
   /** The zoom gesture under way: its kind, where it began (CSS px), its last step (ms), and the point it zooms
-   *  about: undefined until its first step in, then pending while the drawn point is read (its steps held),
+   *  about: undefined until its first step, then pending while the drawn point is read (its steps held),
    *  then the drawn point, or null for the ground and the sea under the pointer at each step. */
   private gesture: {
     kind: 'wheel' | 'pinch';
@@ -275,11 +316,10 @@ export class CameraRig {
     this.target.copy(this.home);
     this.tTarget.copy(this.home);
     this.az = this.tAz = o.azimuth * RAD;
-    this.el = this.tEl = o.elevation * RAD;
+    this.el = this.tEl = this.eEl = o.elevation * RAD;
     this.shownFov = o.fov;
     this.minEl = o.minElevation * RAD;
     this.maxEl = Math.min(90, o.maxElevation) * RAD;
-    this.giveHi = Math.max(0, Math.min(GIVE_EL, HALF_PI - this.maxEl));
     this.dist = 1;
     this.tLog = 0;
     this.setAspect(aspect, true);
@@ -361,11 +401,12 @@ export class CameraRig {
     this.maxLog = Math.log(this.o.maxDistance ?? this.fitted * 1.7);
     this.minLog = Math.min(this.baseMinLog, this.maxLog - 0.01);
     if (first) {
-      this.tLog = Math.log(this.fitted);
+      this.tLog = this.eLog = Math.log(this.fitted);
       this.dist = this.fitted;
     } else if (this.o.distance === null) {
       const k = Math.log(this.fitted / before);
       this.tLog += k;
+      this.eLog += k;
       this.dist *= Math.exp(k);
     }
     this.lens();
@@ -492,6 +533,7 @@ export class CameraRig {
     this.endGesture();
     this.hover = null;
     this.vAz = this.vEl = 0;
+    this.letGoKeys();
   }
 
   /** Set the orbit at once (degrees, metres, a world point for the centre): no easing, no throw; the drift
@@ -501,10 +543,10 @@ export class CameraRig {
     this.endGesture();
     if (this.free) this.leaveFree();
     if (v.az !== undefined) this.az = this.tAz = v.az * RAD;
-    if (v.el !== undefined) this.el = this.tEl = Math.min(HALF_PI, v.el * RAD);
+    if (v.el !== undefined) this.el = this.tEl = this.eEl = Math.min(HALF_PI, v.el * RAD);
     if (v.dist !== undefined) {
       this.dist = v.dist;
-      this.tLog = Math.log(v.dist);
+      this.tLog = this.eLog = Math.log(v.dist);
     }
     if (v.centre) {
       this.target.fromArray(v.centre);
@@ -622,9 +664,9 @@ export class CameraRig {
     this.path = null;
     this.free = f.back.free;
     this.az = this.tAz = f.back.az;
-    this.el = this.tEl = f.back.el;
+    this.el = this.tEl = this.eEl = f.back.el;
     this.dist = f.back.dist;
-    this.tLog = Math.log(f.back.dist);
+    this.tLog = this.eLog = Math.log(f.back.dist);
     this.target.copy(f.back.centre);
     this.tTarget.copy(f.back.centre);
     this.vAz = this.vEl = 0;
@@ -647,12 +689,13 @@ export class CameraRig {
     let minEl = (lim?.minElevation ?? this.o.minElevation) * RAD;
     const close = this.o.close;
     if (close && close.minElevation * RAD < minEl) {
-      const w = 1 - smooth((this.tLog - Math.log(close.distance)) / CLOSE_BAND);
+      // the hand's distance as the limits hold it
+      const lg = Math.min(this.maxLog, Math.max(this.minLog, this.tLog));
+      const w = 1 - smooth((lg - Math.log(close.distance)) / CLOSE_BAND);
       minEl -= w * (minEl - close.minElevation * RAD);
     }
     this.maxEl = Math.min(90, this.o.maxElevation) * RAD;
     this.minEl = Math.min(minEl, this.maxEl);
-    this.giveHi = Math.max(0, Math.min(GIVE_EL, HALF_PI - this.maxEl));
   }
 
   /** The orbit's camera position for a centre, azimuth, elevation and distance. */
@@ -742,12 +785,17 @@ export class CameraRig {
     const maxEl = this.maxEl;
     this.idle += dt;
     let active = false;
+    // the keys: the centre travels while one is held
+    if (this.held.size > 0) {
+      this.keyStep(dt);
+      this.idle = 0;
+      active = true;
+    } else this.heldFor = 0;
     if (!pressed) {
-      // the throw
+      // the throw: it stops at an elevation limit
       if (this.vAz !== 0 || this.vEl !== 0) {
         this.tAz += this.vAz * dt;
-        this.tEl += this.vEl * dt * this.slope(this.tEl, this.vEl, minEl, maxEl, GIVE_EL, this.giveHi);
-        this.tEl = Math.min(maxEl + this.giveHi, this.tEl);
+        if (this.vEl !== 0 && this.stepEl(this.vEl * dt)) this.vEl = 0;
         const k = Math.exp(-dt / TAU_THROW);
         this.vAz *= k;
         this.vEl *= k;
@@ -755,22 +803,6 @@ export class CameraRig {
         if (Math.abs(this.vAz) < 4e-3) this.vAz = 0;
         if (Math.abs(this.vEl) < 4e-3) this.vEl = 0;
         active = true;
-      }
-      // the soft limits pull back
-      const pull = 1 - Math.exp(-dt / TAU_LIMIT);
-      const cEl = Math.min(maxEl, Math.max(minEl, this.tEl));
-      if (cEl !== this.tEl) {
-        this.tEl += (cEl - this.tEl) * pull;
-        if (Math.abs(cEl - this.tEl) < 1e-5) this.tEl = cEl;
-        active = true;
-      }
-      if (this.idle > 0.12) {
-        const cLog = Math.min(this.maxLog, Math.max(this.minLog, this.tLog));
-        if (cLog !== this.tLog) {
-          this.tLog += (cLog - this.tLog) * pull;
-          if (Math.abs(cLog - this.tLog) < 1e-5) this.tLog = cLog;
-          active = true;
-        }
       }
       // the idle drift, slower as the camera comes close
       if (this.drift && this.o.driftPeriod > 0) {
@@ -782,19 +814,18 @@ export class CameraRig {
         active = true;
       }
     }
-    // the target pose keeps clear of the ground and the colliders
-    if (this.ground || this.colliders.length) {
-      const [e, l] = this.resolve(this.tTarget, this.tAz, this.tEl, this.tLog);
-      if (e !== this.tEl || l !== this.tLog) {
-        this.tEl = e;
-        this.tLog = l;
-        active = true;
-      }
-    }
+    // What the camera heads for: the hand's elevation and distance within the limits where the centre is, then
+    // clear of the ground and the colliders. Nothing here writes back into the hand's pose, so when a limit or
+    // the ground lets go the camera goes back to where the hand left it.
+    let eEl = Math.min(maxEl, Math.max(minEl, this.tEl));
+    let eLog = Math.min(this.maxLog, Math.max(this.minLog, this.tLog));
+    if (this.ground || this.colliders.length) [eEl, eLog] = this.resolve(this.tTarget, this.tAz, eEl, eLog);
+    this.eEl = eEl;
+    this.eLog = eLog;
     const k = 1 - Math.exp(-dt / TAU_FOLLOW);
     const dAz = this.tAz - this.az;
-    const dEl = this.tEl - this.el;
-    const dLog = this.tLog - Math.log(this.dist);
+    const dEl = eEl - this.el;
+    const dLog = eLog - Math.log(this.dist);
     const dC = this.tTarget.distanceTo(this.target);
     if (Math.abs(dAz) > 2e-5 || Math.abs(dEl) > 2e-5 || Math.abs(dLog) > 2e-5 || dC > 2e-5 * this.dist) {
       // the centre moves on the straight line to its target at the rate that, with the distance's own, scales
@@ -807,8 +838,8 @@ export class CameraRig {
       active = true;
     } else {
       this.az = this.tAz;
-      this.el = this.tEl;
-      this.dist = Math.exp(this.tLog);
+      this.el = eEl;
+      this.dist = Math.exp(eLog);
       this.target.copy(this.tTarget);
     }
     // the shown pose too: never under the ground or in a collider on the way to a clear target
@@ -823,14 +854,27 @@ export class CameraRig {
     return active || pressed;
   }
 
-  /** How much of a step past a soft limit is let through: all of it inside, less and less outside, all of it
-   *  coming back. `giveHi` is the give above `hi` when it differs (none at straight down). */
-  private slope(value: number, step: number, lo: number, hi: number, give: number, giveHi = give): number {
-    const over = value > hi ? value - hi : value < lo ? lo - value : 0;
-    if (over <= 0) return 1;
-    const outward = value > hi ? step > 0 : step < 0;
-    const g = value > hi ? giveHi : give;
-    return outward ? (g > 0 ? Math.max(0, 1 - over / g) : 0) : 1;
+  /** Move the hand's elevation by a step (radians): up from where the camera is held (by a limit or the ground),
+   *  down from the hand's own; it stops exactly at the lower limit, or at the ground where the ground holds the
+   *  camera up now, and at the upper limit, and nothing pulls it back. True when it was stopped. */
+  private stepEl(step: number): boolean {
+    if (step > 0) {
+      const next = Math.max(this.tEl, this.eEl) + step;
+      this.tEl = Math.min(this.maxEl, next);
+      return next >= this.maxEl;
+    }
+    // the lower limit, never raising the hand's own value
+    const want = this.tEl + step;
+    let next = Math.max(Math.min(this.minEl, this.tEl), want);
+    if (this.ground || this.colliders.length) {
+      // where the ground (or a collider) would hold the camera up at the new elevation, the hand stops there
+      const at = Math.max(next, this.minEl);
+      const lg = Math.min(this.maxLog, Math.max(this.minLog, this.tLog));
+      const lift = this.resolve(this.tTarget, this.tAz, at, lg)[0];
+      if (lift > at + 1e-6) next = Math.min(this.tEl, Math.max(next, lift));
+    }
+    this.tEl = next;
+    return next > want + 1e-9;
   }
 
   /** Point the camera from where it stands at a point: as lookAt does, except near straight up or down, where
@@ -895,8 +939,8 @@ export class CameraRig {
     const cam = this.camera;
     _keep.copy(cam.position);
     _keepQ.copy(cam.quaternion);
-    CameraRig.at(this.tTarget, this.tAz, this.tEl, Math.exp(this.tLog), cam.position);
-    this.orient(this.tAz, this.tEl);
+    CameraRig.at(this.tTarget, this.tAz, this.eEl, Math.exp(this.eLog), cam.position);
+    this.orient(this.tAz, this.eEl);
     cam.updateMatrixWorld();
     const p = this.pickAt(x, y);
     cam.position.copy(_keep);
@@ -926,6 +970,23 @@ export class CameraRig {
     // Safari's own pinch would zoom the page
     on('gesturestart' as keyof HTMLElementEventMap, (e) => e.preventDefault(), { passive: false });
     on('gesturechange' as keyof HTMLElementEventMap, (e) => e.preventDefault(), { passive: false });
+    // the keys are the page's: on the window (a key the page has already taken is left to it)
+    const win = host.ownerDocument.defaultView;
+    if (win) {
+      const onWin = <K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[K]) => void): void => {
+        win.addEventListener(type, fn as EventListener);
+        this.off.push(() => win.removeEventListener(type, fn as EventListener));
+      };
+      onWin('keydown', (e) => this.keyDown(e));
+      onWin('keyup', (e) => this.keyUp(e));
+      onWin('blur', () => this.letGoKeys());
+      const doc = host.ownerDocument;
+      const hidden = (): void => {
+        if (doc.visibilityState === 'hidden') this.letGoKeys();
+      };
+      doc.addEventListener('visibilitychange', hidden);
+      this.off.push(() => doc.removeEventListener('visibilitychange', hidden));
+    }
   }
 
   detach(): void {
@@ -937,6 +998,7 @@ export class CameraRig {
     this.pinchFrom = null;
     this.endGesture();
     this.hover = null;
+    this.letGoKeys();
     this.host = null;
   }
 
@@ -1038,18 +1100,17 @@ export class CameraRig {
       this.lastMove = e.timeStamp;
       return;
     }
-    const minEl = this.minEl;
-    const maxEl = this.maxEl;
     const stepAz = -dx * DRAG_AZ;
-    const stepEl = dy * DRAG_EL * this.slope(this.tEl, dy, minEl, maxEl, GIVE_EL, this.giveHi);
+    const stepEl = dy * DRAG_EL;
     this.tAz += stepAz;
-    this.tEl = Math.min(maxEl + this.giveHi, Math.max(minEl - GIVE_EL, this.tEl + stepEl));
-    // the hand's speed, smoothed over about 60 ms, for the throw
+    // the elevation stops at its limits and the drag slides along them, still turning the azimuth
+    const stopped = this.stepEl(stepEl);
+    // the hand's speed, smoothed over about 60 ms, for the throw (none up or down against a limit)
     const dt = Math.max(1, e.timeStamp - this.lastMove) / 1000;
     this.lastMove = e.timeStamp;
     const k = 1 - Math.exp(-dt / 0.06);
     this.vAz += (stepAz / dt - this.vAz) * k;
-    this.vEl += (stepEl / dt - this.vEl) * k;
+    this.vEl = stopped ? 0 : this.vEl + (stepEl / dt - this.vEl) * k;
   }
 
   private up(e: PointerEvent): void {
@@ -1093,21 +1154,28 @@ export class CameraRig {
   /**
    * Pan by a hand's move of (dx, dy) CSS px: the centre's target travels over the ground so the ground under
    * the pointer moves with the hand (metres per CSS px at the centre; the forward step over the foreshortening),
-   * stays over the slab, and rises and falls with the ground under it (smoothed over a disc that grows with the
-   * distance, so a pan across a cliff is a slope, not a step).
+   * stays over the slab, and rises and falls with the ground under it (travel).
    */
   private panBy(dx: number, dy: number): void {
     // in the view the camera is heading for, like the zoom
-    const d = Math.exp(this.tLog);
+    const d = Math.exp(this.eLog);
     const mpp = (2 * d * Math.tan((this.shownFov * RAD) / 2)) / this.cssHeight();
-    const fwd = mpp / Math.max(Math.sin(this.tEl), PAN_MIN_SIN);
+    const fwd = mpp / Math.max(Math.sin(this.eEl), PAN_MIN_SIN);
     const ca = Math.cos(this.tAz);
     const sa = Math.sin(this.tAz);
-    const r = d * 0.15;
+    this.travel(-dx * mpp * ca - dy * fwd * sa, dx * mpp * sa - dy * fwd * ca);
+    this.vAz = this.vEl = 0;
+  }
+
+  /** Move the centre's target over the ground by (dx, dz) world metres: it stays over the slab and rises and falls
+   *  with the ground under it (smoothed over a disc that grows with the distance, so a pass across a cliff is a
+   *  slope, not a step). */
+  private travel(dx: number, dz: number): void {
+    const r = Math.exp(this.eLog) * 0.15;
     const t = this.tTarget;
     const before = this.groundNear(t.x, t.z, r);
-    t.x += -dx * mpp * ca - dy * fwd * sa;
-    t.z += dx * mpp * sa - dy * fwd * ca;
+    t.x += dx;
+    t.z += dz;
     const a = this.o.area;
     if (a) {
       t.x = Math.min(a.hw, Math.max(-a.hw, t.x));
@@ -1115,19 +1183,77 @@ export class CameraRig {
     }
     const after = this.groundNear(t.x, t.z, r);
     if (before !== null && after !== null) t.y += after - before;
-    this.vAz = this.vEl = 0;
+  }
+
+  /** The keys held, for dt seconds: the centre travels in the view's heading (the azimuth as shown) at a speed
+   *  scaled to the window's width on the ground at the centre, rising the longer a key is held (KEYS). */
+  private keyStep(dt: number): void {
+    let f = 0;
+    let r = 0;
+    for (const [df, dr] of this.held.values()) {
+      f += df;
+      r += dr;
+    }
+    const len = Math.hypot(f, r);
+    this.heldFor += dt;
+    if (len < 1e-6) return;
+    const width = 2 * this.dist * Math.tan((this.shownFov * RAD) / 2) * this.aspect;
+    const ramp = 1 + (KEY_RAMP - 1) * smooth(this.heldFor / KEY_RAMP_S);
+    const step = (KEY_SPEED * width * ramp * (this.fast ? KEY_FAST : 1) * dt) / len;
+    const ca = Math.cos(this.az);
+    const sa = Math.sin(this.az);
+    // forward is (-sin az, -cos az) over the ground, right is (cos az, -sin az)
+    this.travel(step * (-f * sa + r * ca), step * (-f * ca - r * sa));
+  }
+
+  /** Let go of every key (a lock, the page losing focus, a modifier pressed). */
+  private letGoKeys(): void {
+    this.held.clear();
+    this.heldFor = 0;
+    this.fast = false;
+  }
+
+  private keyDown(e: KeyboardEvent): void {
+    if (e.key === 'Shift') this.fast = true;
+    // a modifier held (a shortcut) lets go of the travel: its key-ups may never come
+    if (e.metaKey || e.ctrlKey || e.altKey) {
+      this.letGoKeys();
+      return;
+    }
+    const dir = TRAVEL_KEYS[e.code] ?? (this.arrows ? ARROW_KEYS[e.code] : undefined);
+    if (!dir || this.isLocked || e.defaultPrevented || typing(e.target)) return;
+    e.preventDefault();
+    this.fast = e.shiftKey;
+    if (!this.held.has(e.code)) {
+      this.held.set(e.code, dir);
+      this.touched();
+    }
+  }
+
+  private keyUp(e: KeyboardEvent): void {
+    if (e.key === 'Shift') this.fast = false;
+    // macOS sends no key-up for a key let go while Cmd is down
+    if (e.key === 'Meta') this.letGoKeys();
+    if (this.held.delete(e.code) && this.held.size === 0) this.heldFor = 0;
+  }
+
+  /** Where a zoom step of sign dLog starts, log distance: from where the camera is held when that is farther the
+   *  step's way (a limit or the ground holding it off, the farthest holding it in), else the hand's own. */
+  private zoomFrom(dLog: number): number {
+    return dLog < 0 ? Math.min(this.tLog, this.eLog) : Math.max(this.tLog, this.eLog);
   }
 
   /**
-   * Zoom by dLog (log distance; negative is in) toward the client point (x, y). In: the orbit's target scales
-   * about the world point under the pointer, so that point stays under it. Out: never about the pointer; the
-   * centre's target moves home in proportion to the zoom, reaching home exactly at the opening distance. Over the
-   * void, or without a point, the zoom is about the centre. The distance limits are soft stops (SOFT_DIST).
-   * `anchor`, the gesture's drawn point, is the point when given; else the ground or the sea under the pointer
-   * in the view the camera is heading for.
+   * Zoom by dLog (log distance; negative is in) toward the client point (x, y), both ways: the orbit's target
+   * scales about the world point under the pointer by the step's own factor, so that point stays under it and a
+   * step out undoes a step in. Only the part of a step out above the opening distance (the fitted one) does
+   * otherwise: it carries the centre home in proportion to the zoom left to the farthest distance, home exactly
+   * there. Over the void, or without a point, the zoom is about the centre. The distance limits are soft stops
+   * (SOFT_DIST). `anchor`, the gesture's drawn point, is the point when given; else the ground or the sea under
+   * the pointer in the view the camera is heading for.
    */
   private zoomAt(dLog: number, x?: number, y?: number, anchor: Vector3 | null = null): void {
-    const l1 = this.tLog;
+    const l1 = this.zoomFrom(dLog);
     /** how far a step of `want` (> 0) goes toward a limit `room` away */
     const toward = (room: number, want: number): number => {
       if (room <= 0) return 0;
@@ -1137,11 +1263,25 @@ export class CameraRig {
     };
     const step = dLog < 0 ? -toward(l1 - this.minLog, -dLog) : dLog > 0 ? toward(this.maxLog - l1, dLog) : 0;
     const l2 = l1 + step;
-    if (step < 0 && x !== undefined && y !== undefined) {
+    const opening = Math.log(this.fitted);
+    // about the point: all of a step in, and the part of a step out below the opening distance
+    const about = step < 0 ? step : Math.max(0, Math.min(l2, opening) - l1);
+    if (about !== 0 && x !== undefined && y !== undefined) {
       const p = anchor ?? this.pickTarget(x, y);
-      if (p) this.tTarget.sub(p).multiplyScalar(Math.exp(step)).add(p);
-    } else if (step > 0 && !this.tTarget.equals(this.home)) {
-      const f = Math.min(1, step / Math.max(HOME_MIN_SPAN, Math.log(this.fitted) - l1));
+      if (p) {
+        this.tTarget.sub(p).multiplyScalar(Math.exp(about)).add(p);
+        const a = this.o.area;
+        if (a) {
+          this.tTarget.x = Math.min(a.hw, Math.max(-a.hw, this.tTarget.x));
+          this.tTarget.z = Math.min(a.hd, Math.max(-a.hd, this.tTarget.z));
+        }
+      }
+    }
+    // home: the part of a step out above the opening distance, in proportion to what is left to the farthest
+    const homeward = step > 0 ? step - about : 0;
+    if (homeward > 0 && !this.tTarget.equals(this.home)) {
+      const from = Math.max(l1, opening);
+      const f = Math.min(1, homeward / Math.max(1e-6, this.maxLog - from));
       if (f >= 1) this.tTarget.copy(this.home);
       else this.tTarget.lerp(this.home, f);
     }
@@ -1161,8 +1301,9 @@ export class CameraRig {
   /**
    * One step of a zoom gesture (dLog as zoomAt's) at the client point (x, y), at `now` ms. A wheel event further
    * than GESTURE_GAP from the last, or with the pointer moved past PICK_SLOP from where the gesture began, begins
-   * a new one. The first step in asks for the drawn point under the pointer and holds the gesture's steps until
-   * it comes (or HOLD_MS passes); steps out before it go at once (they never use the pointer).
+   * a new one. Its first step about the pointer (any step in, a step out below the opening distance) asks for the
+   * drawn point under the pointer and holds the gesture's steps until it comes (or HOLD_MS passes); a step out
+   * from the opening distance or farther goes at once (it carries the centre home, it does not use the pointer).
    */
   private zoomStep(dLog: number, x: number, y: number, kind: 'wheel' | 'pinch', now: number): void {
     let g = this.gesture;
@@ -1175,7 +1316,7 @@ export class CameraRig {
       g.held.push({ d: dLog, x, y });
       return;
     }
-    if (dLog < 0 && g.anchor === undefined) {
+    if (g.anchor === undefined && (dLog < 0 || this.zoomFrom(dLog) < Math.log(this.fitted))) {
       if (!this.drawnAt) {
         g.anchor = null;
       } else {

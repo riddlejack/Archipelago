@@ -218,7 +218,10 @@ const WORDS: [string, 'ink' | 'muted'][] = [
   ['.rooms a[aria-current]', 'ink'],
   ['.rooms a:not([aria-current])', 'muted'],
   ['.foot__standing', 'ink'],
-  ['.foot__credit', 'muted'],
+  ['.foot__credit:not([hidden])', 'muted'],
+  ['.foot__controls', 'muted'],
+  // the prompt keeps its place while it is off (visibility hidden): it is measured there all the same
+  ['.foot__prompt:not([hidden])', 'ink'],
 ];
 
 export interface TextChoice {
