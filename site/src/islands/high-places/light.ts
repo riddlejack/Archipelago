@@ -83,8 +83,8 @@ export interface Env {
   domed(): boolean;
   /** the scale the dome's light was given to keep the island's level */
   skyInfo(): { domeScale: number };
-  /** albedo, a unit normal, an occlusion 0..1: the lit colour */
-  shade: (albedo: any, normal: any, ao?: any, xz?: any) => any;
+  /** albedo, a unit normal, an occlusion 0..1: the lit colour; `fillMul` scales (and may tint) the sky's light on it */
+  shade: (albedo: any, normal: any, ao?: any, xz?: any, fillMul?: any) => any;
   /** The forest's rule: one leaf colour (`albedo`, linear), and the light does the rest. The sun's colour by the
    *  leaf's facing (light comes a little way round a leaf: `wrap`) times `sun`, how much of the direct light gets
    *  there (the sun's arrival, the crown's own shade and its neighbours'); the sky's light by how open the leaf is
@@ -128,10 +128,11 @@ export function createEnv(cut: Cut): Env {
     const sky = (uC0 as any).add((uCx as any).mul(normal.x)).add((uCy as any).mul(normal.y)).add((uCz as any).mul(normal.z)).max(0);
     return sky.add((uBounce as any).mul(float(1).sub(up)));
   };
-  const shade = (albedo: any, normal: any, ao: any = float(1), xz: any = positionWorld.xz) => {
+  const shade = (albedo: any, normal: any, ao: any = float(1), xz: any = positionWorld.xz, fillMul: any = null) => {
     const nl = max(dot(normal, uSun), 0);
     const direct = uSunColor.mul(nl).mul(sunlit(xz));
-    return albedo.mul(direct.add(ambient(normal).mul(ao)));
+    const fill = fillMul ? ambient(normal).mul(ao).mul(fillMul) : ambient(normal).mul(ao);
+    return albedo.mul(direct.add(fill));
   };
   const foliage = (albedo: any, normal: any, o: { ao?: any; sun?: any; wrap?: number; sheen?: number } = {}) => {
     const wrap = o.wrap ?? 0.25, ao = o.ao ?? float(1), sun = o.sun ?? sunlit(positionWorld.xz);

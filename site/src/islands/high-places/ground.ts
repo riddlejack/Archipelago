@@ -420,6 +420,24 @@ export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new 
   return { object: group as THREE.Object3D, positions: pos };
 }
 
+/**
+ * The wall's rock and the forest's floor as his stack photograph has them from the tripod (round four, hp4-W,
+ * 9 October; 0428-001 beside the descent's last frame at 1:1). The wall's grey streaks were this ground showing
+ * between the trees: on steep ground with no surveyed canopy the cover is the rock (the pipeline's slope rule), and
+ * under the canopy the floor of a closed stand. Where our rock lay, his frame has a luminous blue-green grey in the
+ * shade (131,173,184 on the wall left of the church, 92,159,168 on the upper wall; ours 109,136,147 and 111,138,145)
+ * and a pale green-grey in the sun (169,187,170; ours a cream 189,182,164); where our floor lay (near black,
+ * 39,54,59) his is the forest's own colour. So:
+ * - `rock`: the limestone a little greener and paler (`albedo`, on the stone's own mix of beds, joints and water
+ *   streaks), and the sky's light on it in shade turned to his blue-green (`fill`, times the sky's own; the stack's
+ *   shade is lifted and teal throughout, as the forest's is, light.ts FOLIAGE);
+ * - `floor`: what shows between the trees of a stand is its own lower foliage and the young growth under it, the
+ *   stand's leaf colour (leafNode, by the cover's broadleaf share) in deep shade: little of the sky (`ao`), a fleck
+ *   of the sun (`sun`) and the sky off the leaves (`sheen`), not the bare litter it was.
+ */
+const ROCK = { albedo: [1.05, 1.2, 1.2], fill: [1.1, 1.5, 1.5] } as const;
+const FLOOR = { ao: 0.5, sun: 0.25, sheen: 0.03 } as const;
+
 /** The ground's material: the cut's rasters, and inside the inlay (`inl`) its own, eased in from its edge. */
 async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof loadShared>>, inl: Inlay | null, lean = true) {
   const p = positionWorld;
@@ -479,7 +497,8 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
     .mul(mix(float(1), mix(0.86, 1.04, thin), mid))
     .mul(mix(float(1), mix(0.74, 1.0, smoothstep(0.22, 0.4, joints)), mid))
     .mul(mix(float(1), mix(0.9, 1.06, fine), close))
-    .mul(mix(float(1), float(0.6), run.mul(0.7)));
+    .mul(mix(float(1), float(0.6), run.mul(0.7)))
+    .mul(vec3(...ROCK.albedo));
   // Meadow and verge: the grass of the end of April (light.ts, GRASS), parcel by parcel (fieldTile), new green in
   // the valley, greener or yellower field by field and damp or dry patch by patch, and last year's straw higher up
   // where the new growth has not come yet (GREENUP); old snow lying in the hollows of the high ground (drawn: by
@@ -557,8 +576,12 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   // little of the sky given back off the blades, most seen along the ground. That is what makes a meadow in shade at
   // dawn a cool, muted green. The rest of the ground by the plain rule.
   const grassK = grassShare.mul(float(1).sub(planedK));
-  const inSun = mix(env.shade(albedo, normalWorld), env.foliage(albedo, normalWorld, { wrap: 0.5, sheen: 0.025 }), grassK);
-  const inShade = env.foliage(vec3(LEAF.floor[0], LEAF.floor[1], LEAF.floor[2]), normalWorld, { ao: 0.45, sun: env.sunlit(p.xz).mul(0.12), sheen: 0.012 });
+  const inSun = mix(env.shade(albedo, normalWorld, float(1), p.xz, mix(vec3(1, 1, 1), vec3(...ROCK.fill), rockAmt)), env.foliage(albedo, normalWorld, { wrap: 0.5, sheen: 0.025 }), grassK);
+  // (the stand's own leaves in deep shade, not the litter: FLOOR)
+  const understory = leafNode(cov.g, env.n(p.xz.mul(0.25)).a, p.y, normalWorld.y);
+  const inShade = env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
+  // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
+  if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);
   if (PROBE === 'meadow') return vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
   return mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
   };
