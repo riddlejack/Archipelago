@@ -219,6 +219,15 @@
 //   GroundSpec's `wetness` is sand that stays dark after the swash has gone.
 //   `def.water.look` (a WaterLook) holds an island's numbers: absorption, the deep colour, the wind, the ripples,
 //   the foam's sources and life, the lace's sizes.
+//   The wind sea in a lee (round three; water/shelter.ts): each of its tiles is scaled at every place by the share of
+//   the open sea's chop that grows there over the fetches upwind (directional, JONSWAP's fetch laws; land within the
+//   domain cuts a fetch, the domain's border passes the open fetch in over water), so a cove or a cape's lee is calm
+//   and keeps its ripples. Whitecaps (water/windsea.ts WHITECAPS) are events: a crest breaks and runs downwind for
+//   about 0.7 of the wind sea's peak period, laying a lane of foam a fifth of its wavelength wide that the lace draws
+//   and the wind's drift (3%) carries on as it fades; as many as Monahan's law gives for the wind (0.56% of the sea
+//   at 8.45 m/s, none under 3 m/s), none in a lee. Over open water outside the surf the milk under foam is a
+//   whitecap's: it starts where the foam is drawn and its cloud lasts 4 s. Lab: ?shelter=off, ?whiteseen=s (the
+//   whitecaps' calibration, windsea.ts WHITE_SEEN), ?whitecrest=off; checks.windsea().whitecaps, checks.shelter(pts).
 //   Tier 1 and up shed the lace's finest (and the wind sea's finest tile; with ?windsea=off the fine ripple scale);
 //   a mount at tier 2 or up the anisotropic filtering (kept as mounted: a change would upload the textures again).
 //   The foam itself is at every tier.

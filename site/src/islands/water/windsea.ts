@@ -22,8 +22,9 @@
 // one output of its stage (16 loads, 15 rotations). Two real fields ride one complex transform:
 //   Z1 = h~ + i (i kx h~)        ->  h + i dh/dx
 //   Z2 = i kz h~ + i (|k| h~)    ->  dh/dz + i q
-// q is the divergence a choppy wave's horizontal displacement would have (the Jacobian's 1 - q, Tessendorf):
-// whitecaps' measure. The last column stage writes a half-float RGBA target (h, dh/dx, dh/dz, q) that repeats and
+// q is the divergence a choppy wave's horizontal displacement would have (the Jacobian's 1 - q, Tessendorf; round
+// two's whitecaps' measure, unread since round three's events: WHITECAPS below). The shelter (shelter.ts) scales each
+// tile by the share of the open sea's chop a place holds where land lies upwind within the fetch. The last column stage writes a half-float RGBA target (h, dh/dx, dh/dz, q) that repeats and
 // is filtered by the sampler. The frequencies are rounded to multiples of 2 pi / 300 s, so the sea repeats every
 // five minutes exactly and the time the GPU sees stays small (every visit the same sea: the phases are seeded).
 // Measured cost: the head of index.ts (the manual) and the core log.
@@ -42,8 +43,9 @@
 // others, "High Performance Discrete Fourier Transforms on Graphics Processors" (SC 2008). Written from those;
 // no code taken.
 import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat, RenderTarget, RepeatWrapping, Vector3, type WebGPURenderer } from 'three/webgpu';
-import { Fn, cos, float, floor, int, ivec2, max, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { Fn, abs, clamp, cos, dot, exp, float, floor, fract, int, ivec2, max, mix, screenCoordinate, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
+import { createShelter } from './shelter';
 import { GRAVITY, type Solver } from './solver';
 
 /** Seconds one phase of the flow carries the wind sea before it hands over to the other (surface.ts's ripples'). */
@@ -60,12 +62,26 @@ const SPREAD = 6;
 const KM = 370;
 /** The wind sea fades in over still water between these depths, metres. */
 const SHALLOW: [number, number] = [0.3, 2];
-/** Whitecaps: the measure q between which a cell foams, and the foam a second it then makes. */
-const WHITECAP: [number, number] = [0.3, 0.75];
-const WHITECAP_RATE = 2.5;
-/** The wind speeds between which whitecaps come in (m/s): none in a light breeze (Monahan: about 3 m/s and up
- *  makes a few; under 5 there are next to none). */
-const WHITE_WIND: [number, number] = [4.5, 7];
+/** WHITECAPS (the head of this file): the wind speeds between which whitecaps come in, m/s (Beaufort 3, "scattered
+ *  white horses", is 3.4 to 5.4 m/s; Monahan's law gives 0.016% at 3 m/s, which is none on any island). */
+const WHITE_WIND: [number, number] = [3, 4];
+/** A breaking crest runs on at this share of the peak's phase speed (whitecaps break on waves near the peak, whose
+ *  crests at breaking run at about 0.8 of the linear speed: Phillips' c, Melville and Matusov 2002), for this share of
+ *  the peak's period (the active phase, stage A: about half a period to a period), over this share of the peak's
+ *  wavelength across (the breaking crest's length). */
+const WHITE_RUN = 0.9;
+const WHITE_DURATION = 0.7;
+const WHITE_WIDTH = 0.2;
+/** The foam the crest leaves on a cell as it passes (a sheet with lace: foam.ts, surface.ts FOAM). */
+const WHITE_DEPOSIT = 2;
+/** Calibration: the share of a lane's nominal area-time (its run by its width, for the time its foam stays over 0.3)
+ *  that shows from above as white foam (near-neutral, 45 levels over the water's median): the crest the head must
+ *  be on, the lace's holes, thin foam's grey. Fitted so that exposed water at Formentor's 8.45 m/s, straight down
+ *  from 150 m (twelve frames, four places, 4 s apart), shows Monahan's 0.56%: 0.595% at 0.02 (8 October 2026,
+ *  core3-water2). */
+const WHITE_SEEN = 0.021;
+/** The surface's drift with the wind, as a share of its speed (Wu 1983: about 3%). */
+const DRIFT = 0.03;
 
 /** JONSWAP's shape at omega (rad/s) for a peak at wp, alpha g^2 omega^-5 times the peak enhancement. */
 export function jonswap(w: number, wp: number, alpha: number, gamma: number): number {
@@ -110,6 +126,14 @@ export interface WindSeaOptions {
   seed?: number;
   /** the solver's gate (e0, e1), for the fade */
   gate: [number, number];
+  /** seconds foam lasts over deep water (the look's foaming.life[1]), for the whitecaps' rate */
+  life?: number;
+  /** ?shelter=off: the open sea's chop everywhere, as before round three */
+  shelter?: boolean;
+  /** lab: ?whiteseen=s in place of WHITE_SEEN (the whitecaps' calibration) */
+  seen?: number;
+  /** lab: ?whitecrest=off lays the whitecaps' foam whatever the crest under it */
+  crest?: boolean;
 }
 
 export interface WindSea {
@@ -135,6 +159,11 @@ export interface WindSea {
   lift: (i: TslNode, j: TslNode, weight: TslNode) => TslNode;
   /** For the foam's pass: whitecaps a second at cell (i, j) (none in a light wind, none while `white` is 0). */
   whitecap: (i: TslNode, j: TslNode) => TslNode;
+  /** The shelter (shelter.ts) at a world (x, z), and its share of sheltered water; the whitecaps' numbers. */
+  shelterAt: ((x: number, z: number) => [number, number, number, number]) | null;
+  /** The wind's drift of what floats on open water, m/s in (x, z): 3% of the wind (Wu 1983), for the foam. */
+  readonly drift: [number, number];
+  readonly whitecaps: { monahan: number; rate: number; run: number; width: number; duration: number; slot: [number, number]; chance: number; sheltered: number };
   /** 1 while whitecaps may form (index.ts sets 0 while the forcing is off and through the checks). */
   readonly white: { value: number };
   /** Render the tiles for island time t (seconds). */
@@ -166,6 +195,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
 
   // ---- the spectra: (h0.re, h0.im, conj(h0(-k)).re, conj(h0(-k)).im) a texel, wave vector (n', m') 2 pi / L
   const mss: number[] = [];
+  const m0s: number[] = [];
   let m0 = 0;
   const inits: DataTexture[] = tiles.map((L, c) => {
     const kHi = (2 * Math.PI) / shortest[c];
@@ -173,6 +203,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     const dk = (2 * Math.PI) / L;
     const h0 = new Float32Array(N * N * 2);
     let s2 = 0;
+    let v2 = 0;
     for (let m = 0; m < N; m++) {
       const mm = m < N / 2 ? m : m - N;
       for (let n = 0; n < N; n++) {
@@ -196,10 +227,12 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
         h0[q] = gauss() * a;
         h0[q + 1] = gauss() * a;
         m0 += v;
+        v2 += v;
         s2 += v * k * k;
       }
     }
     mss.push(s2);
+    m0s.push(v2);
     const data = new Float32Array(N * N * 4);
     for (let m = 0; m < N; m++) {
       for (let n = 0; n < N; n++) {
@@ -220,6 +253,31 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
   });
   const resolved = mss.reduce((a, b) => a + b, 0);
   const residual = Math.max(0, o.mss - resolved);
+
+  // ---- the shelter (shelter.ts): each tile's share of the open sea's chop at a place, from the land upwind
+  const shelter =
+    o.shelter === false
+      ? null
+      : createShelter({
+          bed: solver.bed,
+          nx: solver.nx,
+          ny: solver.ny,
+          dx: solver.dx,
+          origin: solver.origin,
+          level: solver.level,
+          heading: o.heading,
+          speed: U,
+          fetch: F,
+          bands: tiles.map((_, c) => [c === 0 ? Infinity : shortest[c - 1], shortest[c]] as [number, number]),
+          spread: SPREAD,
+          km: KM,
+        });
+  const SH: TslNode | null = shelter ? texture(shelter.texture) : null;
+  /** (tile 0, 1, 2 height factors, whitecaps' factor) at a world (x, z) node; 1 everywhere without a shelter. */
+  const shelterAt = (xz: TslNode): TslNode =>
+    SH && shelter
+      ? SH.sample(xz.sub(vec2(solver.origin[0], solver.origin[1])).div(vec2(shelter.sx * shelter.cell, shelter.sy * shelter.cell))).level(0)
+      : vec4(1, 1, 1, 1);
 
   // ---- targets: a float32 pair the transforms ping-pong through, and a half-float tile each, repeating and filtered
   const work = (name: string): RenderTarget => {
@@ -382,18 +440,22 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     return shallow.mul(float(1).sub(breaking));
   };
   const pixel = (xz: TslNode, flow: TslNode, foot: TslNode): { slope: TslNode; lost: TslNode } => {
+    const sh: TslNode = shelterAt(xz).toVar();
+    const f = [sh.x, sh.y, sh.z];
     let slope: TslNode = vec2(0, 0);
-    let lost: TslNode = float(residual);
+    // (what no tile holds is the finest waves': as sheltered as the finest tile)
+    let lost: TslNode = sh.z.mul(sh.z).mul(residual);
     tiles.forEach((L, c) => {
       const a = pixelTex[c].sample(xz.sub(flow.mul(uFlow.x)).div(L)).level(0).yz;
       const b = pixelTex[c].sample(xz.sub(flow.mul(uFlow.y)).div(L)).level(0).yz;
       const kept: TslNode = float(1).sub(smoothstep(shortest[c] * 0.25, shortest[c] * 0.5, foot)).mul(uOn[c]).toVar();
-      slope = slope.add(blend(a, b).mul(kept));
-      lost = lost.add(float(1).sub(kept).mul(mss[c]));
+      slope = slope.add(blend(a, b).mul(kept).mul(f[c]));
+      lost = lost.add(float(1).sub(kept).mul(mss[c]).mul(f[c].mul(f[c])));
     });
     return { slope, lost };
   };
-  const lift = (i: TslNode, j: TslNode, weight: TslNode): TslNode => {
+  /** The first tile's height at cell (i, j), carried by its flow, as the open sea has it (no fade, no shelter). */
+  const crestAt = (i: TslNode, j: TslNode): { h: TslNode; xz: TslNode; at: TslNode } => {
     const at: TslNode = ivec2(i, j);
     const x: TslNode = float(i).add(0.5).mul(solver.dx).add(solver.origin[0]);
     const z: TslNode = float(j).add(0.5).mul(solver.dx).add(solver.origin[1]);
@@ -401,18 +463,93 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     const flow: TslNode = solver.V.load(at).xy.toVar();
     const a = vertexTex.sample(xz.sub(flow.mul(uFlow.x)).div(tiles[0])).level(0).x;
     const b = vertexTex.sample(xz.sub(flow.mul(uFlow.y)).div(tiles[0])).level(0).x;
-    const still: TslNode = float(level).sub(solver.B.load(at).r);
-    return blend(a, b).mul(fade(still, solver.H.load(at).y)).mul(weight);
+    return { h: blend(a, b), xz, at };
   };
-  const uWhite = uniform(0);
-  const whiteOn = smoothstepNum(WHITE_WIND[0], WHITE_WIND[1], U);
-  const whitecap = (i: TslNode, j: TslNode): TslNode => {
-    const at: TslNode = ivec2(i, j);
-    const xz: TslNode = vec2(float(i).add(0.5).mul(solver.dx).add(solver.origin[0]), float(j).add(0.5).mul(solver.dx).add(solver.origin[1])).toVar();
-    let q: TslNode = float(0);
-    foamTex.forEach((T, c) => (q = q.add(T.sample(xz.div(tiles[c])).level(0).w.mul(uOn[c]))));
+  const lift = (i: TslNode, j: TslNode, weight: TslNode): TslNode => {
+    const { h, xz, at } = crestAt(i, j);
     const still: TslNode = float(level).sub(solver.B.load(at).r);
-    return smoothstep(WHITECAP[0], WHITECAP[1], q).mul(fade(still, solver.H.load(at).y)).mul(uWhite).mul(WHITECAP_RATE * whiteOn);
+    return h.mul(shelterAt(xz).x).mul(fade(still, solver.H.load(at).y)).mul(weight);
+  };
+
+  // ---- WHITECAPS. Each whitecap is an event: a crest that breaks, runs downwind at WHITE_RUN of the peak's phase
+  // speed for WHITE_DURATION of its period, its white WHITE_WIDTH of the peak's wavelength across (growing, then
+  // closing), and leaves a lane of foam behind it on the foam field (foam.ts), which the lace draws (surface.ts) and
+  // which fades over the deep water's foam life as the wind's drift carries it on (DRIFT, foam.ts): a streak along
+  // the wind, fresh at its downwind end. The sea is cut into slots along and across the wind (1.6 runs by two
+  // widths); a slot keeps its own clock (a random phase), and in each turn of it (1.5 runs' time) one event happens
+  // with `chance`, at a random time and place inside the slot (so no lattice shows and no event leaves its slot).
+  // The crest it rides is the wind sea's own: the lane is laid while the first tile's surface at the head stands
+  // near or over its mean (-0.8 to 0.6 sigma), so a run in a trough lays little and one on a crest rides it.
+  // How many: Monahan and O'Muircheartaigh (1980), the share of the sea under whitecaps W = 3.84e-6 U^3.41 (U at
+  // 10 m, m/s): 0.56% at Formentor's 8.45 m/s, 0.016% at Australia's 2.96 (none: WHITE_WIND). The events' rate is
+  // W over the area-time one leaves white (its run by its width, for the active phase and the time its foam stays
+  // over a third), over WHITE_SEEN, the share of that the lace draws white (fitted by measurement).
+  // Where: times the shelter's whitecap factor (the first tile's energy share: the lee of land within the fetch has
+  // none), and the fade (none in the surf, whose own foam is the solver's, or over shallows).
+  const cp = Math.sqrt((g * peak) / (2 * Math.PI));
+  const Tp = peak / cp;
+  const head = WHITE_RUN * cp;
+  const duration = WHITE_DURATION * Tp;
+  const run = head * duration;
+  const width = Math.max(WHITE_WIDTH * peak, solver.dx);
+  const sigA = Math.max(0.5 * solver.dx, 0.3);
+  const margin = 2 * sigA;
+  // (room along the slot for the start to fall anywhere in 0.6 of a run, and across for three lanes)
+  const slotA = 1.6 * run + 2 * margin;
+  const slotB = 2 * width;
+  const period = 1.5 * duration;
+  const life = o.life ?? 3;
+  const monahan = 3.84e-6 * U ** 3.41;
+  const seen = life * Math.log(WHITE_DEPOSIT / 0.3) + duration / 2;
+  const rate = (monahan / (run * width * seen * (o.seen ?? WHITE_SEEN))) * smoothstepNum(WHITE_WIND[0], WHITE_WIND[1], U);
+  const chance = Math.min(1, rate * slotA * slotB * period);
+  const deposit = (WHITE_DEPOSIT * head) / (sigA * Math.sqrt(2 * Math.PI));
+  const sigma0 = Math.sqrt(m0s[0] ?? 0) || 0.1;
+  const hx = Math.cos(o.heading);
+  const hz = Math.sin(o.heading);
+  const uClock = uniform(0);
+  const uWhite = uniform(0);
+  /** Dave Hoskins' hash without sine (hash43, MIT): four in [0, 1) from three floats of moderate size. */
+  const hash43 = (p: TslNode): TslNode => {
+    const p4: TslNode = fract(vec4(p.x, p.y, p.z, p.x).mul(vec4(0.1031, 0.103, 0.0973, 0.1099))).toVar();
+    p4.addAssign(dot(p4, p4.wzxy.add(33.33)));
+    return fract(p4.xxyz.add(p4.yzzw).mul(p4.zywx));
+  };
+  const whitecap = (i: TslNode, j: TslNode): TslNode => {
+    if (chance <= 0) return float(0);
+    const { xz, at } = crestAt(i, j);
+    // the cell in the wind's frame: along it (a) and across it (b), and its slot
+    const a: TslNode = xz.x.mul(hx).add(xz.y.mul(hz)).toVar();
+    const b: TslNode = xz.y.mul(hx).sub(xz.x.mul(hz)).toVar();
+    const ia: TslNode = floor(a.div(slotA)).toVar();
+    const ib: TslNode = floor(b.div(slotB)).toVar();
+    const turns: TslNode = uClock.div(period).add(hash43(vec3(ia, ib, 17.31)).x).toVar();
+    const n: TslNode = floor(turns);
+    const r: TslNode = hash43(vec3(ia.add(0.37), ib.sub(0.61), n)).toVar();
+    const age: TslNode = turns.sub(n).mul(period).sub(r.y.mul(period - duration)).toVar();
+    const t01: TslNode = age.div(duration);
+    const on: TslNode = select(r.x.lessThan(chance).and(t01.greaterThanEqual(0)).and(t01.lessThanEqual(1)), float(1), float(0));
+    const grow: TslNode = sin(clamp(t01, 0, 1).mul(Math.PI)).toVar();
+    const front: TslNode = ia.mul(slotA).add(margin).add(r.z.mul(slotA - 2 * margin - run)).add(age.mul(head));
+    const lane: TslNode = ib.mul(slotB).add(width / 2).add(r.w.mul(slotB - width));
+    const da: TslNode = a.sub(front).div(sigA);
+    const half: TslNode = grow.mul(0.65).add(0.35).mul(width / 2);
+    const across: TslNode = float(1).sub(smoothstep(half.mul(0.5), half.add(solver.dx * 0.25), abs(b.sub(lane))));
+    const along: TslNode = exp(da.mul(da).mul(-0.5));
+    // the crest it rides: the first tile's surface at the head now (one read, so the lane is laid whole while the
+    // head is on a crest, and not where it has run off one into a trough)
+    const hw: TslNode = vec2(front.mul(hx).sub(lane.mul(hz)), front.mul(hz).add(lane.mul(hx)));
+    const crest: TslNode = o.crest === false ? float(1) : smoothstep(-0.8 * sigma0, 0.6 * sigma0, vertexTex.sample(hw.div(tiles[0])).level(0).x);
+    const still: TslNode = float(level).sub(solver.B.load(at).r);
+    return on
+      .mul(sqrt(grow))
+      .mul(along)
+      .mul(across)
+      .mul(crest)
+      .mul(shelterAt(xz).w)
+      .mul(fade(still, solver.H.load(at).y))
+      .mul(uWhite)
+      .mul(deposit);
   };
 
   const hs = 4 * Math.sqrt(m0);
@@ -431,21 +568,27 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     pixel,
     lift,
     whitecap,
+    shelterAt: shelter ? shelter.at : null,
+    drift: [DRIFT * U * hx, DRIFT * U * hz],
+    whitecaps: { monahan, rate, run, width, duration, slot: [slotA, slotB], chance, sheltered: shelter?.sheltered ?? 0 },
     white: {
       get value() {
         return uWhite.value as number;
       },
       set value(v: number) {
-        uWhite.value = whiteOn > 0 ? v : 0;
+        uWhite.value = chance > 0 ? v : 0;
       },
     },
     update: (t) => {
       setFlow(t);
+      // the whitecaps' clock: the sea's own time, unwrapped for two hours (their slots' turns never repeat sooner)
+      uClock.value = ((t % 7200) + 7200) % 7200;
       update(t);
     },
     setTier,
     dispose: () => {
       inits.forEach((t) => t.dispose());
+      shelter?.texture.dispose();
       A.dispose();
       B.dispose();
       outs.forEach((t) => t.dispose());

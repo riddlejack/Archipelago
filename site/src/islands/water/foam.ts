@@ -80,6 +80,9 @@ const BREAK: [number, number] = [0.12, 0.4];
 /** Seconds foam lasts on that film while it runs (the backwash), and the speeds between which a film counts
  *  as stopped (foam lies on it as on the sand) and as running, m/s. */
 const FILM_LIFE = 1.5;
+/** Seconds the milky cloud under foam lasts over deep water outside the surf: a whitecap's bubble plume, whose
+ *  larger bubbles rise out in a few seconds (stage B of Monahan's whitecaps decays over about that). */
+const FILM_OPEN = 4;
 const FILM_RUN: [number, number] = [0.12, 0.55];
 /** Ground that stands less than this over the water beside it is a beach the water can run up; more than the
  *  pair below is a wall. Metres. */
@@ -183,6 +186,7 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     keepWet: uniform(1),
     keepRest: uniform(1),
     keepMilk: uniform(1),
+    keepMilkOpen: uniform(1),
     spread: uniform(0),
   };
 
@@ -229,7 +233,11 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       const steep: TslNode = length(grad).toVar();
       const roll: TslNode = smoothstep(ROLL[0], ROLL[1], surf.rise).mul(surf.zone).mul(smoothstep(1e-3, 1e-2, steep)).mul(p.roller);
       const faceVel: TslNode = grad.negate().div(max(steep, 1e-6)).mul(max(hC, BREAK_FLOOR).mul(GRAVITY).sqrt());
-      const carry: TslNode = mix(vel, faceVel, roll).toVar();
+      // and over deep water outside the surf, the wind's drift (windsea.ts DRIFT): a whitecap's lane is carried on
+      // downwind as it fades, and its lace drawn out along the wind
+      const open: TslNode = smoothstep(1.5, 5, hC).mul(F(1).sub(surf.zone)).toVar();
+      const drift: TslNode = windsea ? vec2(windsea.drift[0], windsea.drift[1]).mul(open) : vec2(0, 0);
+      const carry: TslNode = mix(vel, faceVel, roll).add(drift).toVar();
 
       // ---- carried: where this water was a step ago (never more than two cells off)
       const px: TslNode = clamp(float(i).sub(clamp(carry.x.mul(U.dtdx), -2, 2)), 0, nx - 1).toVar();
@@ -373,11 +381,14 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       }
       const surf = surfOf(hC, zbC, Hc.y, Hc.z);
       const foamHere: TslNode = min(P.load(ij).x, 1);
-      const film: TslNode = carried.add(lap.mul(U.spread)).toVar();
+      // (over deep water outside the surf the cloud is a whitecap's bubbles: they rise out in seconds, FILM_OPEN,
+      // and nothing stirs them sideways; the surf's sand and mixing are the surf's)
+      const open: TslNode = smoothstep(1.5, 5, hC).mul(F(1).sub(surf.zone)).toVar();
+      const film: TslNode = carried.add(lap.mul(U.spread).mul(F(1).sub(open))).toVar();
       // (and the sand the waves stir off the bed wherever they are large against the depth: the surf zone's own
       // turbidity, `film.sand` a second times how far the cell is inside the zone)
-      const source: TslNode = foamHere.mul(p.film.fill).add(surf.zone.mul(p.film.sand)).mul(F(1).sub(film)).add(surf.loss.mul(p.film.stir).mul(smoothstep(FILM[0], FILM[1], hC)));
-      out.assign(vec4(clamp(film.mul(U.keepMilk).add(source.mul(U.dt)), 0, 1), 1, surf.loss, 0));
+      const source: TslNode = foamHere.mul(p.film.fill).mul(F(1).sub(open.mul(0.95))).add(surf.zone.mul(p.film.sand)).mul(F(1).sub(film)).add(surf.loss.mul(p.film.stir).mul(smoothstep(FILM[0], FILM[1], hC)));
+      out.assign(vec4(clamp(film.mul(mix(U.keepMilk, U.keepMilkOpen, open)).add(source.mul(U.dt)), 0, 1), 1, surf.loss, 0));
     });
     return out;
   });
@@ -427,6 +438,7 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     U.keepWet.value = Math.exp(-dt / p.drying);
     U.keepRest.value = Math.exp(-dt / REST);
     U.keepMilk.value = Math.exp(-dt / p.film.life);
+    U.keepMilkOpen.value = Math.exp(-dt / FILM_OPEN);
     U.spread.value = Math.min(0.2, (p.film.spread * dt) / (dx * dx));
     into(Pt[1 - cur], qStep);
     flip();

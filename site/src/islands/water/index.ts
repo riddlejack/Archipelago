@@ -2,7 +2,7 @@
 // (foam.ts), the ripple layer beside it (ripples.ts), its surface (surface.ts), the stepping, and the checks that
 // read the textures back. Mounted by the engine when the island's def has `water`; the manual is in types.ts (WATER).
 import type { IslandContext, IslandWater, PickEvent, WaterSpec } from '../types';
-import { createFoam } from './foam';
+import { createFoam, foamingOf } from './foam';
 import { createMirror, optionsOf, type Mirror, type MirrorStats } from './mirror';
 import { ROUTE, SLEEP, createRipples } from './ripples';
 import { GRAVITY, createSolver, type SwellComponent } from './solver';
@@ -293,7 +293,10 @@ export interface WaterChecks {
   /** Milliseconds a full update of the wind sea's tiles takes on the GPU: `n` updates at distinct times, one wait for
    *  the GPU at the end, minus the same wait after `n` solver steps' worth of nothing (null without a wind sea). */
   windseaCost: (n?: number) => Promise<{ ms: number; passes: number; live: number } | null>;
-  windsea: () => { tiles: number[]; shortest: number[]; mss: number[]; residual: number; hs: number; peak: number; passes: number; live: number } | null;
+  windsea: () => { tiles: number[]; shortest: number[]; mss: number[]; residual: number; hs: number; peak: number; passes: number; live: number; whitecaps: WindSea['whitecaps'] } | null;
+  /** The wind sea's shelter (shelter.ts) at world points: each tile's height factor and the whitecaps' factor (null
+   *  without a wind sea or with ?shelter=off). */
+  shelter: (points: [number, number][]) => ([number, number, number, number] | null)[] | null;
   /** The mirror as it stands (null without `water.mirror`). */
   mirror: () => MirrorStats | null;
   mirrorProbe: () => Promise<unknown>;
@@ -421,7 +424,19 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     const heading = Math.atan2(-Math.cos(toward), Math.sin(toward));
     const rms = spec.look?.ripple?.slope;
     const size = Number(ctx.query.get('wsn')) || 256;
-    windsea = createWindSea(ctx.renderer, solver, width, depth, { speed: wind.speed, heading, fetch: wind.fetch, mss: rms !== undefined ? rms * rms : 0.003 + 0.00512 * wind.speed, gate: solver.gate, size });
+    windsea = createWindSea(ctx.renderer, solver, width, depth, {
+      speed: wind.speed,
+      heading,
+      fetch: wind.fetch,
+      mss: rms !== undefined ? rms * rms : 0.003 + 0.00512 * wind.speed,
+      gate: solver.gate,
+      size,
+      life: foamingOf(spec.look).life[1],
+      // (lab: ?shelter=off, the open sea's chop everywhere, as before round three)
+      shelter: ctx.query.get('shelter') !== 'off',
+      seen: Number(ctx.query.get('whiteseen')) || undefined,
+      crest: ctx.query.get('whitecrest') !== 'off',
+    });
     windsea.white.value = solver.forcing ? 1 : 0;
     if (ctx.governor.tier !== 0) windsea.setTier(ctx.governor.tier);
   }
@@ -716,6 +731,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         solver.step(m);
         if (foaming) foam.step(m * WATER_DT);
         ripples?.advance(m * WATER_DT);
+        // (the wind sea at the sea's clock, so its crests and whitecaps move as they would on screen)
+        windsea?.update(clock());
       }
       done += n;
       await solver.flush();
@@ -1245,7 +1262,11 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       windsea.update(clock());
       return { ms: Math.round(ms * 1000) / 1000, passes: windsea.passes, live: windsea.live };
     },
-    windsea: () => (windsea ? { tiles: windsea.tiles, shortest: windsea.shortest, mss: windsea.mss, residual: windsea.residual, hs: windsea.hs, peak: windsea.peak, passes: windsea.passes, live: windsea.live } : null),
+    windsea: () => (windsea ? { tiles: windsea.tiles, shortest: windsea.shortest, mss: windsea.mss, residual: windsea.residual, hs: windsea.hs, peak: windsea.peak, passes: windsea.passes, live: windsea.live, whitecaps: windsea.whitecaps } : null),
+    shelter: (points) => {
+      const at = windsea?.shelterAt;
+      return at ? points.map(([x, z]) => at(x, z).map((v) => Math.round(v * 1000) / 1000) as [number, number, number, number]) : null;
+    },
     mirror: () => mirror?.stats() ?? null,
     mirrorProbe: () => mirror?.probe() ?? Promise.resolve(null),
     run: async (seconds) => {
