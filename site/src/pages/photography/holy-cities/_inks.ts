@@ -97,6 +97,8 @@ interface Block {
   top: number;
   bottom: number;
   pinned: boolean;
+  /** the height of one of its lines of text, px (0: not known) */
+  lineH: number;
   /** it draws with the room's ink variables (a drawing), not with its own colour (text) */
   vars: boolean;
   /** a drawing's two copies of itself, where it has them: it can then take both inks */
@@ -124,7 +126,7 @@ interface Bands {
 }
 
 /** What a block takes over the stretch of the page from y0 to y1 (document px), or null where no ground answers. */
-function planFor(role: Role, y0: number, y1: number): Plan | null {
+function planFor(role: Role, y0: number, y1: number, lineH = 0): Plan | null {
   const n = Math.max(2, Math.ceil((y1 - y0) / 4));
   const ys: number[] = [];
   const ls: number[] = [];
@@ -164,11 +166,21 @@ function planFor(role: Role, y0: number, y1: number): Plan | null {
       if (l < MARK === upperLight) a = m;
       else b = m;
     }
-    const line = Math.round(((a + b) / 2 - y0) * 4) / 4;
+    let line = Math.round(((a + b) / 2 - y0) * 4) / 4;
     const [lo0, hi0] = range(0, at);
     const [lo1, hi1] = range(at, ls.length);
     const up = inkOn(role, upperLight, lo0, hi0);
     const down = inkOn(role, !upperLight, lo1, hi1);
+    // Where the ground has no line there (it passes the mark on a slope: a haze thinning, not a ledge), two inks in
+    // one line of text would draw a line the ground does not have. The change is then made between lines of text:
+    // at the nearest line's edge, so a line is all one ink and changes whole as the mark passes its middle. (Within
+    // half a line of the mark the ground is within a few hundredths of it, where both inks read alike.)
+    const la = shaftLumAt(y0 + line - 8), lb = shaftLumAt(y0 + line + 8);
+    if (lineH > 0 && la !== null && lb !== null && Math.abs(la - lb) < 0.06) {
+      line = Math.round(line / lineH) * lineH;
+      if (line <= 0.5) return { key: `o|${down}`, a: down, side: upperLight ? 'dark' : 'light' };
+      if (line >= y1 - y0 - 0.5) return { key: `o|${up}`, a: up, side: upperLight ? 'light' : 'dark' };
+    }
     return { key: `s|${up}|${down}|${line}`, a: up, b: down, y: line, side: 'split' };
   }
   // one side (or, where a ground wavers about the mark, the side most of the block is on)
@@ -304,7 +316,8 @@ function mount(room: HTMLElement): void {
       if (r.width <= 0 || r.height <= 0) return;
       const copies = vars ? el.querySelectorAll<HTMLElement>(':scope > [data-hc-ink-layer]') : null;
       const layers: Block['layers'] = copies && copies.length === 2 ? [copies[0], copies[1]] : null;
-      next.push({ el, role, vars, layers, pinned: pin, top: pin ? r.top : r.top + y, bottom: pin ? r.bottom : r.bottom + y, key: old.get(el) ?? '' });
+      const lineH = vars ? 0 : parseFloat(getComputedStyle(el).lineHeight) || r.height;
+      next.push({ el, role, vars, layers, lineH, pinned: pin, top: pin ? r.top : r.top + y, bottom: pin ? r.bottom : r.bottom + y, key: old.get(el) ?? '' });
     };
     if (railInner) for (const [sel, role, vars] of RAIL) for (const el of railInner.querySelectorAll<HTMLElement>(sel)) take(el, role, vars, pinned);
     if (column) for (const el of column.querySelectorAll<HTMLElement>('.visit__label')) take(el, 'muted', false, false);
@@ -390,7 +403,7 @@ function mount(room: HTMLElement): void {
         out.push({ el: b.el.className.split(' ')[0], y0: Math.round(y0), y1: Math.round(y1), side: q?.side ?? null, a: up ?? undefined, b: down ?? undefined, line: q?.cuts[0], cuts: q?.cuts });
         continue;
       }
-      const p = planFor(b.role, y0, y1);
+      const p = planFor(b.role, y0, y1, b.lineH);
       if (!p) clear(b);
       else paint(b, p, y0, y1);
       out.push({ el: b.el.className.split(' ')[0], y0: Math.round(y0), y1: Math.round(y1), side: p?.side ?? null, a: p?.a, b: p?.b, line: p?.y });

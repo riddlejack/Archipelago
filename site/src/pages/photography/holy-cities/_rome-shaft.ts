@@ -592,7 +592,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const romeFoot = photoSpan('rome-street')[1] || docBottom(ctx.section('rome-street'));
     // (the join into Florence, _join.ts: Rome ends on the head of Florence's track, on a device pixel, in a built lip)
     const flo = LINES.florenceTop();
-    const lipped = joinMode() === 'haze' && flo > romeFoot;
+    const lipped = joinMode() !== 'off' && flo > romeFoot;
     const water = lipped ? Math.floor(flo * (window.devicePixelRatio || 1)) / (window.devicePixelRatio || 1) : romeFoot + 0.3 * vh;
     const [firstTop] = photoSpan('palm-sunday');
     const dome = ctx.section('st-peters-dome');
@@ -999,7 +999,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     gl!.uniform4f(worldP.u.uLay, lay.top, lay.styl, lay.water, lay.scale);
     gl!.uniform4f(worldP.u.uCol, colX, px, QUIET, railRight);
     gl!.uniform4f(worldP.u.uQuiet, ...lay.quiet);
-    gl!.uniform1f(worldP.u.uLip, joinMode() === 'haze' ? 1 : 0);
+    gl!.uniform1f(worldP.u.uLip, joinMode() === 'haze' ? 1 : joinMode() === 'mist' ? 2 : 0);
     gl!.uniform4f(worldP.u.uStill, ...lay.still);
     gl!.uniform4f(worldP.u.uLightY, ...lay.light);
     gl!.uniform3fv(worldP.u.uSun, suns);

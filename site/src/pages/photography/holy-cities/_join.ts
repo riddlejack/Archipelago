@@ -12,6 +12,14 @@
 //   no texture, nothing drawn by script after mount, nothing on a clock.
 //   The title of Florence waits until the haze has thinned off its lines (_duomo.ts asks titleFloor()); the rail's
 //   inks are told the haze's luminance (registerShaftGround).
+// ?join=mist (option B, beside the lip, to compare). No lip and no edge: the wall's foot is lost in the evening's
+//   mist off the river. Rome's own shader takes its last hundred px of travertine into the haze's top tone by aerial
+//   perspective (the joints and pits first, then the colour) through slow banks (MIST; _rome-shaft-glsl.ts), and ends
+//   on that tone exactly. Under it the haze is the same haze, but its thinning is no longer ruled level: the same
+//   tones and the same cover, read through a slow field of banks (a few hundred px long, tens of px of relief), so
+//   the pale band has the structure of mist and the sky comes through it in tongues. It is one small canvas laid in
+//   the page where the div was, drawn ONCE at mount (and at a resize) on the CPU at half the css size; the
+//   compositor carries it; nothing on a clock, nothing placed from scroll. The page is not a pixel longer.
 // ?join=off: the room as it was (Rome's wall cut by a line, Florence's sky under it).
 // ?join=tiber: NOT BUILT in this round (see the status file): it shows the haze.
 //
@@ -19,11 +27,11 @@
 
 import { LINES, registerShaftGround, shaftLumAt } from './_elevator';
 
-export type JoinMode = 'haze' | 'off';
+export type JoinMode = 'haze' | 'mist' | 'off';
 export function joinMode(): JoinMode {
   if (typeof location === 'undefined') return 'haze';
   const q = new URLSearchParams(location.search).get('join');
-  return q === 'off' ? 'off' : 'haze';
+  return q === 'off' ? 'off' : q === 'mist' ? 'mist' : 'haze';
 }
 
 /** The haze, in screens of the window: whole for `whole` under the stone, gone by `reach`. */
@@ -36,6 +44,16 @@ export const LIP = { height: 0.17, merge: 0.09, bevel: 0.03, under: 0.032 } as c
  *  lit by what it lies against); then the sky of the bridge frame; then, thinning, the cooler grey-blue that frame's
  *  sky has toward its top, so what is left of it over Florence's blue is not milk. */
 const TONES: [number, [number, number, number]][] = [[0, [206, 211, 214]], [0.16, [190, 205, 218]], [0.45, [164, 190, 213]], [1, [120, 158, 196]]];
+
+/** The mist over the wall's foot (?join=mist), css px on the page; _rome-shaft-glsl.ts reads these. `reach`: the
+ *  stone is plain above this many px over the wall's end (the wall has 120 under the last photograph: 20 of plain
+ *  stone are kept). The bank's middle line stands `low` to `low + relief` px over the end, `soft` px of thinning on
+ *  each side of it; `bank` is the banks' length; `veil` the most a thin veil of it higher on the stone hides. `stone`: the wall's mean tone there in the evening's light (sRGB,
+ *  measured on the painted pixels); `haze`: the haze's top tone, which is TONES[0]. */
+export const MIST = { reach: 100, low: 28, relief: 50, soft: 22, bank: 380, veil: 0.4, stone: [173, 165, 152], haze: [206, 211, 214] } as const;
+/** The haze's banks (?join=mist): how far the haze's own gradient is read up or down the page, as a share of its
+ *  reach, at most. */
+const WARP = 0.075;
 
 const lin8 = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const lum8 = (c: readonly number[]) => 0.2126 * lin8(c[0]) + 0.7152 * lin8(c[1]) + 0.0722 * lin8(c[2]);
@@ -61,15 +79,43 @@ function cover(k: number): number {
   return s * s * s * (s * (s * 6 - 15) + 10) * (0.35 + 0.65 * s);
 }
 
+// ---- the banks: a still field of value noise over the page (css px), 0 to 1
+function hash2(i: number, j: number): number {
+  let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x: number, y: number): number {
+  const i = Math.floor(x), j = Math.floor(y);
+  let u = x - i, v = y - j;
+  u = u * u * u * (u * (u * 6 - 15) + 10);
+  v = v * v * v * (v * (v * 6 - 15) + 10);
+  const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+/** Where on the haze's own gradient (k) the place x, y (css px from the haze's top left) is read, in the mist: long
+ *  level banks, nothing at the top row (the stone's last tone, flat) and nothing at the foot (no edge there). */
+function mistK(x: number, y: number, reach: number): number {
+  const k = y / reach;
+  const n = 0.6 * vnoise(x / 560, y / 150) + 0.28 * vnoise(x / 210 + 7.3, y / 64 + 3.1) + 0.12 * vnoise(x / 90 + 1.7, y / 30 + 9.4);
+  const s0 = clamp01(k / 0.1), s1 = clamp01((1 - k) / 0.25);
+  const amp = WARP * s0 * s0 * (3 - 2 * s0) * s1 * s1 * (3 - 2 * s1);
+  return clamp01(k + amp * (n - 0.5) * 2.6);
+}
+/** The rail's lines stand about here across the page (css px). */
+const RAIL_X = 90;
+
 /** The reach of the haze in px for this window. */
 const reachPx = () => Math.round(HAZE.reach * window.innerHeight);
 
 /** The lowest scroll offset at which a title pinned with its foot `titleBottom` px down the window stands on a sky the
  *  haze has all but left (a twentieth of it). 0 when there is no haze. */
 export function titleFloor(titleBottom: number): number {
-  if (joinMode() !== 'haze') return 0;
+  if (joinMode() === 'off') return 0;
   let k = 1;
   while (k > 0 && cover(k - 0.01) < 0.05) k -= 0.01;
+  // (the mist's banks: the haze can stand this much lower)
+  if (joinMode() === 'mist') k = Math.min(1, k + WARP);
   return LINES.florenceTop() + k * reachPx() - titleBottom;
 }
 
@@ -77,10 +123,12 @@ let mounted = false;
 /** Lay the haze in the head of Florence's track. Call once, when the room's light mounts. */
 export function mountJoin(room: HTMLElement): () => void {
   const track = room.querySelector<HTMLElement>('[data-hc-passage="duomo"]');
-  if (mounted || !track || joinMode() !== 'haze') return () => {};
+  const mode = joinMode();
+  if (mounted || !track || mode === 'off') return () => {};
   mounted = true;
-  const haze = document.createElement('div');
-  haze.dataset.hcJoin = 'haze';
+  const mist = mode === 'mist';
+  const haze: HTMLElement = document.createElement(mist ? 'canvas' : 'div');
+  haze.dataset.hcJoin = mode;
   const N = 48;
   const stops: string[] = [];
   for (let i = 0; i <= N; i++) {
@@ -89,7 +137,37 @@ export function mountJoin(room: HTMLElement): () => void {
   }
   // (from the window's left edge to its right, whatever the track's own box: the same field under the rail as under
   // the photographs' column)
-  haze.style.cssText = `position:absolute;z-index:-1;top:0;height:0;pointer-events:none;background:linear-gradient(to bottom,${stops.join(',')});`;
+  haze.style.cssText = `position:absolute;z-index:-1;top:0;height:0;pointer-events:none;${mist ? '' : `background:linear-gradient(to bottom,${stops.join(',')});`}`;
+  // The mist: the same tones and the same cover, each read where the banks put it. Drawn once, at half the css size
+  // (its finest feature is some thirty px), with a still dither of half a level so its long slopes do not band; the
+  // first rows are the stone's last tone, flat and whole, to the level.
+  let baked = '';
+  const bake = (w: number, h: number) => {
+    const key = `${w}x${h}`;
+    if (!mist || key === baked || w <= 0 || h <= 0) return;
+    baked = key;
+    const cv = haze as HTMLCanvasElement;
+    const cw = Math.max(2, Math.round(w / 2)), ch = Math.max(2, Math.round(h / 2));
+    cv.width = cw;
+    cv.height = ch;
+    const c2 = cv.getContext('2d');
+    if (!c2) return;
+    const img = c2.createImageData(cw, ch);
+    const d = img.data;
+    for (let j = 0, o = 0; j < ch; j++) {
+      const y = ((j + 0.5) / ch) * h;
+      for (let i = 0; i < cw; i++, o += 4) {
+        const k = j < 2 ? 0 : mistK(((i + 0.5) / cw) * w, y, h);
+        const c = toneAt(k), a = cover(k);
+        const n = j < 2 ? 0 : hash2(i * 3 + 1, j * 5 + 2) - 0.5;
+        d[o] = Math.round(c[0] + n);
+        d[o + 1] = Math.round(c[1] + n);
+        d[o + 2] = Math.round(c[2] + n);
+        d[o + 3] = Math.round(a * 255 + (a > 0.004 && a < 0.996 ? n : 0));
+      }
+    }
+    c2.putImageData(img, 0, 0);
+  };
   const place = () => {
     const r = track.getBoundingClientRect();
     // (from the device pixel's row the track's top is in: Rome's stone ends on that row and Florence's sky begins on it)
@@ -98,6 +176,7 @@ export function mountJoin(room: HTMLElement): () => void {
     haze.style.left = `${-r.left}px`;
     haze.style.width = `${document.documentElement.clientWidth}px`;
     haze.style.height = `${reachPx()}px`;
+    bake(document.documentElement.clientWidth, reachPx());
   };
   place();
   // over the track's canvases (their holder is z-index -1 in the track's own stack, hung when the scene mounts), under
@@ -114,8 +193,9 @@ export function mountJoin(room: HTMLElement): () => void {
     id: 'join-haze',
     lumAt(docY: number): number | null {
       if (asking) return null;
-      const top = LINES.florenceTop(), k = (docY - top) / reachPx();
-      if (k < 0 || k >= 1) return null;
+      const top = LINES.florenceTop(), k0 = (docY - top) / reachPx();
+      if (k0 < 0 || k0 >= 1) return null;
+      const k = mist ? mistK(RAIL_X, docY - top, reachPx()) : k0;
       const a = cover(k);
       if (a < 0.02) return null;
       asking = true;
