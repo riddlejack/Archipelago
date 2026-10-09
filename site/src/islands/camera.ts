@@ -24,7 +24,7 @@
 //             switch): the centre travels over the ground in the view's heading (W forward along the azimuth's
 //             ground direction, S back, A and D sideways; two at once go diagonally at the same speed), at
 //             KEY_SPEED of the window's width on the ground a second, rising over KEY_RAMP_S held to KEY_RAMP
-//             times that, and KEY_FAST times faster with Shift. Like the pan it rises and falls with the
+//             times that (a gentle start, then gathering speed), and KEY_FAST times faster with Shift. Like the pan it rises and falls with the
 //             ground and stays over the slab; the shown centre follows by the camera's one exponential, so it
 //             eases in and out and stops without coming back. A key held with Cmd, Ctrl or Alt, a key typed
 //             into a text field, and any key while `locked` do nothing; a key the page has taken already
@@ -86,10 +86,12 @@ const PICK_SLOP = 5;
 /** `camera.close` takes full effect at its distance and none at this many times it (eased in log distance). */
 const CLOSE_BAND = Math.log(1.6);
 /** The keys: the start's speed, in widths of the window on the ground (at the centre) a second; what it rises to
- *  over KEY_RAMP_S held, as a multiple; Shift's multiple. A tap moves a little; a held key crosses ground fast. */
+ *  over KEY_RAMP_S held, as a multiple (by smootherstep, so the first half second is no faster than the old rise
+ *  to 3 widths a second over 2 s, and a held key keeps gathering speed to 12 widths a second at 3 s: 200 m from
+ *  Australia's 6 m view in about 4 s); Shift's multiple. A tap moves a little; a held key crosses ground fast. */
 const KEY_SPEED = 0.5;
-const KEY_RAMP = 6;
-const KEY_RAMP_S = 2;
+const KEY_RAMP = 24;
+const KEY_RAMP_S = 3;
 const KEY_FAST = 2.5;
 /** Which way each key travels: [forward, right]. The arrows only where `arrows` is on. */
 const TRAVEL_KEYS: Record<string, [number, number]> = { KeyW: [1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
@@ -1265,7 +1267,8 @@ export class CameraRig {
     this.heldFor += dt;
     if (len < 1e-6) return;
     const width = 2 * this.dist * Math.tan((this.shownFov * RAD) / 2) * this.aspect;
-    const ramp = 1 + (KEY_RAMP - 1) * smooth(this.heldFor / KEY_RAMP_S);
+    const u = Math.min(1, this.heldFor / KEY_RAMP_S);
+    const ramp = 1 + (KEY_RAMP - 1) * u * u * u * (10 + u * (6 * u - 15));
     const step = (KEY_SPEED * width * ramp * (this.fast ? KEY_FAST : 1) * dt) / len;
     const ca = Math.cos(this.az);
     const sa = Math.sin(this.az);
