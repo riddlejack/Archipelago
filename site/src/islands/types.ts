@@ -372,9 +372,11 @@
 //   Perspective; `ctx.rig` is a free eye (a spectator camera as in Minecraft, Jack's review 3): a position, a heading and a
 //   pitch, the lens fixed. A drag turns the view about the eye (the scene follows the hand; `?look=mouse` the other
 //   way; pitch to 89.9 degrees either way, the only clamp). W A S D fly by the view's heading on the horizontal,
-//   Space up, Shift down, at full speed from the first frame and stopped within a tenth of a second of the release;
-//   the speed is set at the key-down from the eye's height over the surface (1.5 + 0.6 m/s a metre: 2.7 m/s at 2 m,
-//   121.5 at 200 m) and kept for the hold. The wheel, a trackpad's two-finger scroll and its pinch move the eye
+//   Space up, Shift down, at the hold's starting speed from the first frame and stopped within a tenth of a second
+//   of the release; the starting speed is set at the key-down from the eye's height over the surface (4 + 1 m/s a
+//   metre: 6 m/s at 2 m, 204 at 200 m) or carried from a greater height flown at in the last second or two, and
+//   doubles every 0.7 s of the hold up to the greater of 3 times the start and the slab's longer side in 5 s
+//   (`?speed=old`: 1.5 + 0.6 m/s a metre, kept for the hold; camera.ts's head has the numbers). The wheel, a trackpad's two-finger scroll and its pinch move the eye
 //   toward what is under the pointer (the GPU's depth there at a gesture's start, else the sea's still surface or
 //   the ground, over the void a point as far off as the slab's centre), each step closing its share of the distance,
 //   a step out undoing a step in, with no near and no far limit (near the point a least step, so the eye goes
