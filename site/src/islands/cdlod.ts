@@ -86,8 +86,12 @@ type N = any;
 
 /** Quads along a patch's side (even: the morph pairs vertices), device pixels a quad may span at the node's
  *  nearest point before the node is split (about half to whole of that settled), and device pixels the file's
- *  samples may lie off a node's grid before it is split. The lab's ?lod=<edge>,<error>,<patch> overrides them. */
-const TUNE = { patch: 16, edge: 12, error: 1 };
+ *  samples may lie off a node's grid before it is split. The lab's ?lod=<edge>,<error>,<patch> overrides them.
+ *  (The edge was 12 until October 9: at Australia's closest view 24 draws 0.44 M fewer triangles and the frame
+ *  about 2 ms faster, the ground's costly fragment stage run over fewer, larger triangles; the frames at the
+ *  default and closest views differ by a mean of 0.001 and 0.010 of 255, 0.001% of pixels over 8 levels. 32
+ *  gains nothing more.) */
+const TUNE = { patch: 16, edge: 24, error: 1 };
 /** A split node's children unfold from its grid while its need (quad or error over its limit) goes from 1 to this. */
 const MORPH_BAND = 1.6;
 /** Device pixels a skirt hangs below its patch's edge, beyond the patch's own error. */
@@ -237,7 +241,8 @@ export function makePatches(o: {
   casterGeometry: BufferGeometry;
 }): Patches {
   const { hf } = o;
-  const EDGE_PX = o.tune?.[0] || TUNE.edge;
+  let EDGE_PX = o.tune?.[0] || TUNE.edge;
+  const uEdge = uniform(EDGE_PX); // LAB (temporary): runtime tune
   const ERROR_PX = o.tune?.[1] || TUNE.error;
   const PATCH = Math.max(2, Math.round((o.tune?.[2] || TUNE.patch) / 2) * 2);
   const W = hf.width;
@@ -476,7 +481,7 @@ export function makePatches(o: {
           // the geometry takes the relief only where a quad is a small share of its shortest wavelength (a
           // pixel at most a sixth of a quad's share of it; none from a third), and none at the border
           const s = v.relief.scale;
-          const near = float(1).sub(smoothstep(s / (EDGE_PX * 6), s / (EDGE_PX * 3), foot));
+          const near = float(1).sub(smoothstep(float(s / 6).div(uEdge), float(s / 3).div(uEdge), foot));
           out.addAssign(r.normal.mul(r.h.mul(near).mul(smoothstep(float(0), float(0.5), inside))));
         }
         const E = attribute('cdlodNode', 'vec4');
@@ -488,6 +493,7 @@ export function makePatches(o: {
 
   const mesh: Mesh<InstancedBufferGeometry, Material> = new Mesh(geometry, new MeshBasicNodeMaterial() as Material);
   mesh.name = 'island ground';
+  mesh.userData.labTune = (e: number): void => { EDGE_PX = e; uEdge.value = e; lastKey = ''; }; // LAB (temporary)
   mesh.frustumCulled = false;
   mesh.castShadow = false;
   mesh.receiveShadow = true;
