@@ -15,9 +15,9 @@ function lump(kind: number, th: number, s: number, f: number[]): number {
   return 1;
 }
 /** a tube's end is closed with a fan unless it is too thin for the hole to be seen */
-const capped = (t: Tube) => t.p[t.p.length - 1] > 0.006;
+export const capped = (t: Tube) => t.p[t.p.length - 1] > 0.006;
 /** radians of spiral grain per metre */
-const TWIST = [0.55, 0.8, 1.5, 0, 0];
+export const TWIST = [0.55, 0.8, 1.5, 0, 0];
 
 /**
  * Tubes as one indexed geometry. Attributes: position, normal; `aBark` the point in the limb's own cylinder

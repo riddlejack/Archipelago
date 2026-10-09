@@ -3,11 +3,12 @@
 // TSL node materials only (WebGPU and the WebGL2 backend).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dot, faceDirection, float, floor, fract, fwidth, int,
-  length, log2, max, mix, mod, modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, mx_noise_vec3, normalLocal, normalize, normalView,
+  Fn, If, abs, attribute, dFdx, dFdy, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dot, faceDirection, float, floor, fract, fwidth, int,
+  length, log2, max, min, mix, mod, modelViewMatrix, modelWorldMatrixInverse, mx_noise_float, mx_noise_vec3, normalLocal, normalize, normalView,
   normalViewGeometry, normalWorld, positionLocal, positionView, screenSize, select, sin, smoothstep, sqrt, step, texture, transformNormalToView, uniform,
   uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import type { BakeLayer, BarkAtlas } from './bark-bake';
 import type { Env } from './env';
 import type { F, V3 } from './tsl-types';
 
@@ -145,17 +146,23 @@ const hash33 = Fn(([p]: [V3]) => {
   return fract(q.xxy.add(q.yxx).mul(q.zyx));
 });
 
-/**
- * Scots-pine bark at a point of the limb's own cylinder (metres): plates long with the grain with ragged
- * edges, deep fissures between them, each plate flaking in two or three steps and its face broken into scales.
- * Returns height 0..1, how far from a scale's edge (0 on it), how far out of the fissure (0 in it, 1 on the
- * plate), the flake step. `soft` widens the fissure to the pixel's footprint, so that from a distance it is a
- * soft line and not a row of dots.
- */
-const barkField = Fn(([pm, soft]: [N, N]) => {
+// ---- Scots-pine bark, a field of the limb's own cylinder (metres) ----
+// Plates long with the grain with ragged edges, deep fissures between them, each plate flaking in two or three
+// steps and its face broken into scales. barkRaw gives the field before its edges are drawn (how far from a
+// plate's edge, in the field's cells; the plate's flake noise 0..1; the scales' noise -1..1; the grit -1..1) and
+// barkShade draws them. The bake (bark-bake.ts) holds the parts that are smooth across a cell's edge, the noise
+// warp and the grit; the cells, and what jumps at their edges, are always worked out at the pixel.
+/** where the field's cells are read: the limb's point in cells (plates long with the grain), warped by sines */
+const barkSinWarp = Fn(([pm]: [N]) => {
   const p = vec3(pm.x, pm.y, pm.z.mul(0.24)).div(0.03).toVar();
   p.addAssign(vec3(sin(p.z.mul(1.7).add(p.y.mul(1.3))), sin(p.z.mul(2.3).add(p.x.mul(1.4))), sin(p.x.mul(1.1).add(p.y.mul(1.6)))).mul(0.34));
-  p.addAssign(mx_noise_vec3(p.mul(2.6)).mul(0.22));
+  return p;
+});
+/** and by a noise (the ragged edges): the costly part of the field, the part the bake holds */
+const barkNoiseWarp = (ps: N) => mx_noise_vec3(ps.mul(2.6)).mul(0.22);
+/** the plates from the warped point: the edge distance (cells), the flake noise (0..1), the scales' noise (-1..1) */
+const barkPlatesAt = Fn(([pw]: [N]) => {
+  const p = vec3(pw).toVar();
   const ip = floor(p);
   const fp = fract(p);
   const f1 = float(9).toVar();
@@ -169,14 +176,65 @@ const barkField = Fn(([pm, soft]: [N, N]) => {
     If(dd.lessThan(f1), () => { f2.assign(f1); f1.assign(dd); id.assign(o.z); }).ElseIf(dd.lessThan(f2), () => { f2.assign(dd); });
   }
   const edge = sqrt(f2).sub(sqrt(f1));
-  const plate = smoothstep(0.0, soft, edge);
-  const n = mx_noise_float(p.mul(1.9).add(id.mul(31))).mul(0.5).add(0.5).mul(3);
-  const flake = floor(n).add(smoothstep(0.7, 1, fract(n))).div(3);
-  const scale = smoothstep(0.0, 0.22, abs(mx_noise_float(p.mul(vec3(3.1, 3.1, 2.3)).add(id.mul(7)))));
-  const grit = mx_noise_float(pm.mul(vec3(190, 190, 70)));
-  const h = plate.mul(flake.mul(0.34).add(0.46).add(scale.mul(0.2))).add(grit.mul(0.06));
-  return vec4(h, scale, plate, flake);
+  const n = mx_noise_float(p.mul(1.9).add(id.mul(31))).mul(0.5).add(0.5);
+  const scale = mx_noise_float(p.mul(vec3(3.1, 3.1, 2.3)).add(id.mul(7)));
+  return vec3(edge, n, scale);
 });
+const barkPlates = Fn(([pm]: [N]) => {
+  const ps = barkSinWarp(pm);
+  return barkPlatesAt(ps.add(barkNoiseWarp(ps)));
+});
+const barkGrit = (pm: N) => mx_noise_float(pm.mul(vec3(190, 190, 70)));
+const barkRaw = (pm: N) => vec4(barkPlates(pm), barkGrit(pm));
+
+/**
+ * The bark drawn from its raw field: height 0..1, how far from a scale's edge (0 on it), how far out of the
+ * fissure (0 in it, 1 on the plate), the flake step. `soft` widens the fissure to the pixel's footprint, so that
+ * from a distance it is a soft line and not a row of dots.
+ */
+const barkShade = (raw: N, soft: N) => {
+  const plate = smoothstep(0.0, soft, raw.x);
+  const n = raw.y.mul(3);
+  const flake = floor(n).add(smoothstep(0.7, 1, fract(n))).div(3);
+  const scale = smoothstep(0.0, 0.22, abs(raw.z));
+  const h = plate.mul(flake.mul(0.34).add(0.46).add(scale.mul(0.2))).add(raw.w.mul(0.06));
+  return vec4(h, scale, plate, flake);
+};
+const barkField = Fn(([pm, soft]: [N, N]) => barkShade(barkRaw(pm), soft));
+
+/** The bake keeps the noise warp in 0..1 over this many cells either way (it is 0.22 of a noise that stays within 1) */
+const WARP_MAX = 0.25;
+/** and its rate of change outward from the limb's axis over this many cells a metre either way */
+const WARP_DR_MAX = 100;
+/** the noise warp at a point of the limb */
+const barkWarpAt = (pm: N) => barkNoiseWarp(barkSinWarp(pm));
+/** the noises the bark's colour is broken by, each -1..1: broad zones, streaks with the grain, specks, lichen, frost */
+const barkZone = (pm: N) => mx_noise_float(pm.mul(vec3(3.4, 3.4, 1.3)));
+const barkStreak = (pm: N) => mx_noise_float(pm.mul(vec3(46, 46, 5)));
+const barkSpeck = (pm: N) => mx_noise_float(pm.mul(vec3(95, 95, 44)));
+const barkLichen = (pm: N) => mx_noise_float(pm.mul(vec3(21, 21, 8)).add(7));
+const barkRime = (pm: N) => mx_noise_float(pm.mul(vec3(38, 38, 14)).add(3));
+const unit = (v: N) => v.mul(0.5).add(0.5);
+/**
+ * What the bake holds of the bark (bark-bake.ts), each in 0..1. Fine (a texel 1 by 3 mm): the grit. Coarse (2 by
+ * 6 mm): the noise warp, and the specks. Coarser (4 by 12 mm): how the warp changes outward from the axis (for the
+ * bump's neighbours, which are read 3 mm from the pixel along a straight line, and so up to a millimetre off the
+ * faceted tube, where the warp is not what the surface holds); and the zones, the streaks, the frost, the lichen.
+ */
+export const barkBakeLayers: BakeLayer[] = [
+  { out: (pm: N) => unit(barkGrit(pm)), channels: 1, ratio: [1, 1] },
+  { out: (pm: N) => vec4(barkWarpAt(pm).div(WARP_MAX * 2).add(0.5), unit(barkSpeck(pm))), channels: 4, ratio: [2, 2] },
+  {
+    out: (pm: N) => {
+      const h = 0.0005;
+      const out = vec3(normalize(vec2(pm.x, pm.y)), 0).mul(h);
+      return vec4(barkWarpAt(pm.add(out)).sub(barkWarpAt(pm.sub(out))).div(2 * h).div(WARP_DR_MAX * 2).add(0.5), 1);
+    },
+    channels: 4,
+    ratio: [4, 4],
+  },
+  { out: (pm: N) => vec4(unit(barkZone(pm)), unit(barkStreak(pm)), unit(barkRime(pm)), unit(barkLichen(pm))), channels: 4, ratio: [4, 4] },
+];
 
 /** Weathered barkless wood: grain running with the limb in a slow spiral, a few checks opened along it. */
 const deadField = Fn(([pm, soft]: [N, N]) => {
@@ -187,7 +245,7 @@ const deadField = Fn(([pm, soft]: [N, N]) => {
   return vec4(h, grain, check, broad);
 });
 
-export function createLooks(env: Env, o: { lamp: boolean }): Looks {
+export function createLooks(env: Env, o: { lamp: boolean; bake?: BarkAtlas }): Looks {
   const uLamp = uniform(new THREE.Vector3(0, 1e4, 0));
   const uLampAxis = uniform(new THREE.Vector3(0, 0, -1));
   const uLampPower = uniform(o.lamp ? 1 : 0);
@@ -241,6 +299,13 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const hc = field(aBark.add(round.mul(eps))).x;
     return normalize(Nv.sub(T.mul(hs.sub(h0)).add(B.mul(hc.sub(h0))).mul(depth.div(eps))));
   };
+  /** the same, from the field's height at the pixel and at its two neighbours (along the limb, round it) */
+  const bumpedFrom = (h0: N, hs: N, hc: N, depth: N, eps: number) => {
+    const T = normalize(modelViewMatrix.mul(vec4(aAxis, 0)).xyz);
+    const Nv = normalViewGeometry;
+    const B = cross(T, Nv);
+    return normalize(Nv.sub(T.mul(hs.sub(h0)).add(B.mul(hc.sub(h0))).mul(depth.div(eps))));
+  };
   /** how many of the field's cells one pixel covers: detail is let go where it would only alias */
   const blur = (cell: number) => smoothstep(0.35, 1.3, length(fwidth(aBark)).div(cell));
 
@@ -253,12 +318,61 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const foot = length(fwidth(aBark));
     const soft = foot.div(0.03).mul(0.8).add(0.3);
     const field = (p: N) => barkField(p, soft);
-    const f = field(aBark);
+    const A = o.bake;
+    // the field, its neighbours for the bump, and the colour's noises: worked out here, or read from the bake
+    let f: N;
+    let neighbours: ((eps: number) => [N, N]) | null = null;
+    let zone: N, streak: N, speck: N, lichen: N, rime: N;
+    if (A) {
+      const aTex = attribute('aTex', 'vec4') as N;
+      const at0 = aTex.xy;
+      // the level by the footprint's narrower side (the live field was not filtered at all: this keeps as near it as the texels allow)
+      const read = (k: number, at: N) => {
+        const L = A.layers[k];
+        const dx = dFdx(at0).mul(vec2(L.size[0], L.size[1]));
+        const dy = dFdy(at0).mul(vec2(L.size[0], L.size[1]));
+        return texture(L.texture, at).level(clamp(log2(max(min(length(dx), length(dy)), 1e-6)), 0, L.lodMax));
+      };
+      const warpOf = (c: N) => c.xyz.sub(0.5).mul(WARP_MAX * 2);
+      /** the raw field at the point pm of the limb, with its noise warp and its grit as read: the sine warp, the
+       *  cells, the flake and the scales are worked out here, so the cells' edges stay sharp and exact */
+      const raw = (pm: N, warp: N, grit: N) => vec4(barkPlatesAt(barkSinWarp(pm).add(warp)), grit.mul(2).sub(1));
+      const c1 = read(1, at0).toVar();
+      const c3 = read(3, at0).toVar();
+      f = barkShade(raw(aBark, warpOf(c1), read(0, at0).x), soft).toVar();
+      // the tube's own facet, in the limb's cylinder
+      const facet = normalize(cross(dFdx(aBark) as N, dFdy(aBark) as N)).toVar();
+      /** the bump's neighbour at the point pm of the limb, whose place in the atlas is the pixel's moved by `off`: pm
+       *  stands off the facet (along the way out from the axis through it), and the warp is carried out to it */
+      const nb = (off: N, pm: N) => {
+        const at = at0.add(off);
+        const out = length(pm.xy).sub(dot(facet, aBark).sub(facet.z.mul(pm.z)).div(dot(facet.xy, normalize(pm.xy))));
+        const warp = warpOf(read(1, at)).add(read(2, at).xyz.sub(0.5).mul(WARP_DR_MAX * 2).mul(out));
+        return barkShade(raw(pm, warp, read(0, at).x), soft).x;
+      };
+      neighbours = (eps: number) => {
+        const round = normalize(vec3(aBark.y.negate(), aBark.x, 0));
+        // 3 mm along the limb (at the same twist of the grain), and 3 mm round it
+        return [
+          nb(vec2(aTex.w.mul(-eps), A.vPerMetre * eps), aBark.add(vec3(0, 0, eps))),
+          nb(vec2(aTex.z.mul(eps).div(max(rad, 0.002)), 0), aBark.add(round.mul(eps))),
+        ];
+      };
+      zone = c3.x;
+      streak = c3.y;
+      speck = c1.w.mul(2).sub(1);
+      rime = c3.z.mul(2).sub(1);
+      lichen = c3.w.mul(2).sub(1);
+    } else {
+      f = field(aBark);
+      zone = unit(barkZone(aBark));
+      streak = unit(barkStreak(aBark));
+      speck = barkSpeck(aBark);
+      lichen = barkLichen(aBark);
+      rime = barkRime(aBark);
+    }
     const far = blur(0.03);
     const thin = smoothstep(0.1, 0.035, rad);
-    const zone = mx_noise_float(aBark.mul(vec3(3.4, 3.4, 1.3))).mul(0.5).add(0.5);
-    const streak = mx_noise_float(aBark.mul(vec3(46, 46, 5))).mul(0.5).add(0.5);
-    const speck = mx_noise_float(aBark.mul(vec3(95, 95, 44)));
     const pepper = mx_noise_float(aBark.mul(vec3(330, 330, 150))).mul(smoothstep(0.004, 0.0012, foot));
     const tone = streak.mul(0.6).add(f.w.mul(0.4));
     const grey = mix(vec3(0.24, 0.24, 0.234), vec3(0.56, 0.555, 0.535), tone);
@@ -266,7 +380,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     // ochre where the outer bark has flaked: in the lower steps of a plate, more in some broad zones; never much
     const warm = clamp(f.w.oneMinus().mul(smoothstep(0.35, 0.75, zone).mul(0.7).add(0.25)), 0, 0.75);
     // yellow-green lichen in patches
-    const lich = smoothstep(0.18, 0.5, mx_noise_float(aBark.mul(vec3(21, 21, 8)).add(7))).mul(smoothstep(-0.2, 0.5, speck)).mul(0.5);
+    const lich = smoothstep(0.18, 0.5, lichen).mul(smoothstep(-0.2, 0.5, speck)).mul(0.5);
     const top = mix(mix(grey, ochre, warm), vec3(0.36, 0.42, 0.2), lich)
       .mul(f.y.mul(0.34).add(0.66))
       .mul(smoothstep(-0.7, -0.3, speck).mul(0.3).add(0.7))
@@ -276,11 +390,15 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const near = top.mul(mix(floor, float(1), f.z.pow(0.7)));
     const mean = mix(vec3(0.3, 0.298, 0.288), vec3(0.33, 0.28, 0.19), smoothstep(0.35, 0.75, zone).mul(0.4)).mul(streak.mul(0.5).add(0.72));
     // hoar frost on the bark: on what faces up and in the fissures' lips, in patches, grey-white
-    const rimed = smoothstep(0.1, 0.75, normalLocal.y).mul(smoothstep(-0.25, 0.45, mx_noise_float(aBark.mul(vec3(38, 38, 14)).add(3)))).mul(0.6)
+    const rimed = smoothstep(0.1, 0.75, normalLocal.y).mul(smoothstep(-0.25, 0.45, rime)).mul(0.6)
       .add(smoothstep(0.35, 0.05, f.z).mul(0.18).mul(far.oneMinus()));
     const albedo = mix(mix(near, mean, far), vec3(0.66, 0.69, 0.72), clamp(rimed, 0, 0.7));
     bark.colorNode = albedo;
-    bark.normalNode = bumped(field, float(0.016).mul(far.oneMinus()).mul(thin.mul(0.6).oneMinus()), 0.003, f.x);
+    const depth = float(0.016).mul(far.oneMinus()).mul(thin.mul(0.6).oneMinus());
+    if (neighbours) {
+      const [hs, hc] = neighbours(0.003);
+      bark.normalNode = bumpedFrom(f.x, hs, hc, depth, 0.003);
+    } else bark.normalNode = bumped(field, depth, 0.003, f.x);
     bark.roughnessNode = mix(float(0.97), float(0.86), f.z);
     bark.emissiveNode = lit(albedo, 0.1, BARK_LAMP);
     bark.positionNode = tubeStir();
