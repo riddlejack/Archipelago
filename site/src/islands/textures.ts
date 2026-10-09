@@ -101,9 +101,9 @@ export function loadBitmap(url: string): Promise<ImageBitmap> {
 }
 
 /** A preview decoded and repeated back to its map's size (each texel a 2**PREVIEW_LEVEL square). */
+const previewKey = (url: string): string => `${abs(url)}#x${1 << PREVIEW_LEVEL}`;
 function loadPreview(url: string): Promise<ImageBitmap> {
-  const key = abs(url);
-  return decode(`${key}#x${1 << PREVIEW_LEVEL}`, url, async (b) => {
+  return decode(previewKey(url), url, async (b) => {
     const small = await createImageBitmap(b, DECODE);
     const s = 1 << PREVIEW_LEVEL;
     const big = await createImageBitmap(small, { resizeWidth: small.width * s, resizeHeight: small.height * s, resizeQuality: 'pixelated', premultiplyAlpha: 'none' });
@@ -113,7 +113,7 @@ function loadPreview(url: string): Promise<ImageBitmap> {
 }
 
 // ---- the swap: textures drawn from previews, by the full map's address, put right after the first frame
-const waiting = new Map<string, Set<Texture>>();
+const waiting = new Map<string, { textures: Set<Texture>; preview: string }>();
 let revealed = false;
 let swapping = false;
 
@@ -133,10 +133,12 @@ function swapAll(): void {
     const r = ready.shift();
     if (r) {
       left--;
-      const set = waiting.get(r.url);
+      const w = waiting.get(r.url);
       waiting.delete(r.url);
-      if (set && r.bmp) {
-        for (const t of set) {
+      if (w && r.bmp) {
+        // the preview's 2048 px bitmap is let go (16 MB each): a load of this address from now on takes the map
+        bitmaps.delete(previewKey(w.preview));
+        for (const t of w.textures) {
           t.image = r.bmp as unknown as HTMLImageElement;
           t.needsUpdate = true;
         }
@@ -193,9 +195,9 @@ export async function loadTexture(url: string, o: TextureOptions = {}): Promise<
   t.needsUpdate = true;
   if (pre) {
     const key = abs(url);
-    let set = waiting.get(key);
-    if (!set) waiting.set(key, (set = new Set()));
-    set.add(t);
+    let w = waiting.get(key);
+    if (!w) waiting.set(key, (w = { textures: new Set(), preview: pre }));
+    w.textures.add(t);
     if (revealed && mode !== 'preview') swapAll();
   }
   return t;
