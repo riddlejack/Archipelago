@@ -1856,27 +1856,38 @@ void main() {
   col = finish(col, stone ? mix(0.12, 0.25, inRail) : backFloor) + dither;
   // ?join=mist (_join.ts): the wall's foot is lost in the evening's mist off the river. Aerial perspective on the
   // stone as painted: over its last hundred px the joints and pits go first (the stone toward its own mean tone),
-  // then its colour, into the haze's top tone, through banks a few hundred px wide (two octaves of value noise, asked
+  // then its colour, into the haze's top tone, through a bank whose top rises and falls across the window (asked
   // only on these rows). The last rows are that tone exactly, with no dither: the haze under them is one flat colour.
   // Still with the page: a function of the place on the page alone.
   float mistD = uLay.z - docY;                   // css px above the wall's end
-  if (uLip > 1.5 && mistD < ${f(MIST.reach)}) {
+  // (left of the rail's text's right edge there is no photograph: there the bank may stand higher up the bare stone)
+  float mistUp = uCol.w > 0.0 ? 1.0 - smoothstep(uCol.w - ${f(MIST.railIn + MIST.railEase)}, uCol.w - ${f(MIST.railIn)}, p.x) : 0.0;
+  float mistReach = ${f(MIST.reach)} + ${f(MIST.rail)} * mistUp;
+  if (uLip > 1.5 && mistD < mistReach) {
+    // The bank's top is not a level: one slow swell across the window (two sines, some 1,060 and 610 px long: the
+    // same swell _join.ts gives the haze under the wall, so where the mist stands high on the stone it is deep under
+    // it), with the smaller banks on it; and its edge is soft by a width that changes along it.
+    float swell = pow(0.5 + 0.5 * (0.85 * sin(p.x / ${f(MIST.swell[0])} + ${f(MIST.swell[1])}) + 0.15 * sin(p.x / ${f(MIST.swell[2])} + ${f(MIST.swell[3])})), 1.4);
     float bank = smoothstep(0.2, 0.8, 0.6 * vnoise(vec2(p.x / ${f(MIST.bank)}, 3.7)) + 0.4 * vnoise(vec2(p.x / ${f(MIST.bank * 0.34)} + 5.0, mistD / 70.0)));
-    float c = ${f(MIST.low)} + ${f(MIST.relief)} * bank;
-    float lo = c - ${f(MIST.soft)}, hi = min(c + ${f(MIST.soft)}, ${f(MIST.reach - 2)});
+    float c = (${f(MIST.low)} + ${f(MIST.relief)} * (0.84 * swell + 0.16 * bank)) * (1.0 - mistUp) + ${f(MIST.rail + 40)} * mistUp;
+    float soft = mix(${f(MIST.soft)}, ${f(MIST.soft * 2.3)}, vnoise(vec2(p.x / 300.0 + 4.0, 1.3))) + 22.0 * mistUp;
+    float lo = max(c - soft, 2.0), hi = min(c + soft, mistReach - 1.0);
     float wisp = vnoise(vec2(p.x / 140.0 + 9.0, mistD / 26.0));
     float m = 1.0 - smoothstep(lo, hi, mistD);
-    m = pow(m, mix(0.75, 1.35, wisp));
-    float m1 = 1.0 - smoothstep(lo + 8.0, min(hi + 26.0, ${f(MIST.reach)}), mistD);
-    m1 = pow(m1, mix(0.7, 1.2, wisp));
+    m = pow(m, mix(0.75, 1.35, mix(wisp, 0.4, mistUp)));
     // thin veils of it higher on the stone: long, level, a few of them, gone by the plain margin under the photographs
-    float veil = smoothstep(0.5, 0.85, vnoise(vec2(p.x / 260.0 + 2.0, mistD / 16.0))) * (1.0 - smoothstep(${f(MIST.reach - 32)}, ${f(MIST.reach)}, mistD));
+    // (none in the rail's column: its lines are read there)
+    float veil = smoothstep(0.5, 0.85, vnoise(vec2(p.x / 260.0 + 2.0, mistD / 48.0))) * (1.0 - smoothstep(${f(MIST.reach - 32)}, ${f(MIST.reach)}, mistD)) * (1.0 - mistUp);
     m = 1.0 - (1.0 - m) * (1.0 - ${f(MIST.veil)} * veil);
-    m1 = 1.0 - (1.0 - m1) * (1.0 - min(1.0, ${f(MIST.veil * 1.6)}) * veil);
+    // (the bank is lit by what it lies against: a little of the stone's tone is left in it, less and less down to the
+    // wall's end, where it is the haze's top tone exactly; so a deep bank is a slope too, not a flat)
+    float body = 1.0 - ${f(MIST.warm)} * smoothstep(0.0, 120.0, mistD);
+    // (the detail goes first: the joints and the pits, which are the stone's darks, are lifted to its mean tone
+    // before a third of the colour has gone, and begin to go a little above the bank; its lights are left as they are)
+    float m1 = max(smoothstep(0.0, 0.3, m), 0.6 * (1.0 - smoothstep(hi - 4.0, min(hi + 30.0, mistReach), mistD)));
     vec3 mean = vec3(${MIST.stone.map((v) => f(v / 255)).join(', ')});
-    // (the detail goes: the stone's lights and darks drawn in to its mean tone)
-    col = mix(col, mix(mean, col, 0.3), m1);
-    col = mix(col, vec3(${MIST.haze.map((v) => f(v / 255)).join(', ')}), m);
+    col = mix(col, max(col, mean), m1);
+    col = mix(col, vec3(${MIST.haze.map((v) => f(v / 255)).join(', ')}), m * body);
   }
   if (front && h.mat > 0.0) outA = 1.0;
   else if (farT > 0.0) {
