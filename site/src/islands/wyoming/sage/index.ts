@@ -123,6 +123,9 @@ export interface Sage {
    * with; one that calls update every frame need not (update cuts them to its own camera then).
    */
   hold(camera: THREE.Camera): void;
+  /** HELD: true when this camera's eye has come debug.heldMove metres from where the held plants were decided, so a
+   *  mount that selects only now and then (driveSage) asks for a selection soon, while the eye still moves */
+  heldDue(camera: THREE.Camera): boolean;
   /** the triangle budget (SageOptions.triangles), which a mount may change between updates: an orbit that comes in close has more plants large on screen than its first view */
   budget: { triangles: number };
   /** the cuts (SageOptions.minPx, grassPx), which a mount may change between updates: with the far level a shrub is a card from its own size down to minPx, so an orbit that goes far can lower it (1.5 holds a bush to 2 px) at the cost of the cards only */
@@ -147,7 +150,7 @@ export interface SageDebug {
   heldBudget: number;
   /** HELD: metres the eye moves before the held plants are decided again */
   heldMove: number;
-  /** HELD: the most the held plants' factor g changes at one decision, octaves */
+  /** HELD: the most the held plants' factor g changes at one decision, octaves (for each heldMove metres the eye has come) */
   heldEase: number;
   /** HELD: metres beyond each held plant's ball (and its shade's) that the cut to the view leaves on */
   heldMargin: number;
@@ -173,7 +176,7 @@ const ORDER_NEAR = -20;
  * view's g is still solved over every plant it holds, the held ones counted at the size the view gives them.
  */
 const REACH_PX = 140, REACH_MOST = 50;
-const HELD_BUDGET = 4.4, HELD_MOVE = 1.5, HELD_EASE = 0.2, HELD_MARGIN = 0.5;
+const HELD_BUDGET = 4.0, HELD_MOVE = 1.5, HELD_EASE = 0.2, HELD_MARGIN = 0.5;
 
 /** a typed array twice as long with the same start */
 const grown = <T extends Float32Array | Float64Array | Int32Array | Uint8Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
@@ -187,8 +190,8 @@ interface HeldSet {
   /** cells about the eye not yet worked out when it was decided: decided again at the next selection */
   incomplete: boolean;
   n: number;
-  /** each plant's ball, and the ball its ground shade can reach: x, y, z, r (the sage's frame) */
-  ball: Float32Array;
+  /** each plant's ball (x, y, z, r: the sage's frame), and the reach of its ground shade about its foot (0: none) */
+  ball: Float32Array; shadeR: Float32Array;
   leaf: Float32Array; leafTier: Int16Array;
   wood: Float32Array; woodTier: Int16Array;
   shade: Float32Array | null;
@@ -740,8 +743,11 @@ export function createSage(o: SageOptions): Sage {
       return lo >= 4 ? lo : 0;
     };
     const woodTotal = (px: number): number => { let t = 0; for (let i = 0; i < m; i++) { const k = woodKept(i, px); if (k) t += woodSizes[tierOf(woodSizes, k)] * 2; } return t; };
-    const near = !!prev && prev.n > 0 && Math.hypot(ex - prev.eye[0], ey - prev.eye[1], ez - prev.eye[2]) < radius;
-    const ease = 2 ** debug.heldEase;
+    // (eased by the way the eye has come: at most heldEase octaves for each heldMove metres, so a walk changes the
+    // level a little at each decision and a jump to another place takes its own at once)
+    const moved = prev ? Math.hypot(ex - prev.eye[0], ey - prev.eye[1], ez - prev.eye[2]) : Infinity;
+    const near = !!prev && prev.n > 0 && moved < radius;
+    const ease = 2 ** (debug.heldEase * Math.max(1, moved / Math.max(debug.heldMove, 1e-3)));
     // the wood as the view's (0.42 px where it can afford it, within a seventh of the budget), eased
     let woodPx = 0.42;
     if (woodTotal(woodPx) > budget * 0.15) {
@@ -765,7 +771,7 @@ export function createSage(o: SageOptions): Sage {
     // the records
     const sunUp = Math.max(0.26, U.sun.value.y), sunReach = Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp;
     const H: HeldSet = {
-      eye, radius, key, incomplete, n: m, ball: new Float32Array(m * 4),
+      eye, radius, key, incomplete, n: m, ball: new Float32Array(m * 4), shadeR: new Float32Array(m),
       leaf: new Float32Array(m * 12), leafTier: new Int16Array(m), wood: new Float32Array(m * 12), woodTier: new Int16Array(m).fill(-1),
       shade: shade ? new Float32Array(m * 12) : null, tris: new Float32Array(m), g, target, woodPx,
       keys: new Float64Array(m), codes: new Float64Array(m), index: null, on: new Uint8Array(m),
@@ -786,7 +792,8 @@ export function createSage(o: SageOptions): Sage {
       }
       const rad = P[q + P_RADIUS];
       H.ball[k * 4] = P[q + P_E]; H.ball[k * 4 + 1] = P[q + P_UP] + rad * 0.5; H.ball[k * 4 + 2] = -P[q + P_N];
-      H.ball[k * 4 + 3] = Math.max(rad + 0.35, shadeBall + rad * 0.5);
+      H.ball[k * 4 + 3] = rad + 0.35;
+      H.shadeR[k] = shadeBall;
       H.tris[k] = tris;
       H.keys[k] = hKeyS[i]; H.codes[k] = Math.round(keep) * 4096 + lo;
       if ((k & 511) === 511 && over()) yield;
@@ -794,7 +801,8 @@ export function createSage(o: SageOptions): Sage {
     return H;
   }
 
-  /** HELD: the held plants whose ball the camera's view can hold, into their draws (nothing done if neither moved) */
+  /** HELD: the held plants whose ball the camera's view can hold, into their draws (nothing done if neither moved).
+   *  (With shadowMap a held plant outside the view would cast no shadow into it: no mount asks for that.) */
   const cull = (camera: THREE.Camera): void => {
     const H = held;
     if (!H) {
@@ -824,17 +832,28 @@ export function createSage(o: SageOptions): Sage {
     if (hShade) hShade.count = 0;
     const M = debug.heldMargin, pl = cullPl, ball = H.ball;
     let inView = 0, tris = 0;
+    /** (a ball at x, y, z of radius r outside one of the view's sides) */
+    const outside = (x: number, y: number, z: number, r: number): boolean =>
+      pl[0] * x + pl[1] * y + pl[2] * z + pl[3] < r || pl[4] * x + pl[5] * y + pl[6] * z + pl[7] < r ||
+      pl[8] * x + pl[9] * y + pl[10] * z + pl[11] < r || pl[12] * x + pl[13] * y + pl[14] * z + pl[15] < r;
+    /** (a record of 12 floats from src at o into the batch) */
+    const put = (b: Batch, src: Float32Array, o: number): void => { const w = b.next(), d = b.data; for (let j = 0; j < 12; j++) d[w + j] = src[o + j]; };
     for (let i = 0; i < H.n; i++) {
-      const x = ball[i * 4], y = ball[i * 4 + 1], z = ball[i * 4 + 2], r = -(ball[i * 4 + 3] + M);
-      if (pl[0] * x + pl[1] * y + pl[2] * z + pl[3] < r || pl[4] * x + pl[5] * y + pl[6] * z + pl[7] < r ||
-          pl[8] * x + pl[9] * y + pl[10] * z + pl[11] < r || pl[12] * x + pl[13] * y + pl[14] * z + pl[15] < r) { H.on[i] = 0; continue; }
-      H.on[i] = 1;
-      inView++; tris += H.tris[i];
       const o12 = i * 12;
-      { const b = hLeaves[H.leafTier[i]]; b.data.set(H.leaf.subarray(o12, o12 + 12), b.next()); }
-      if (H.woodTier[i] >= 0) { const b = hWood[H.woodTier[i]]; b.data.set(H.wood.subarray(o12, o12 + 12), b.next()); }
-      // (a plant without wood, a tuft, casts no shade: its record is left empty)
-      if (hShade && H.shade && H.shade[o12 + 7] > 0) hShade.data.set(H.shade.subarray(o12, o12 + 12), hShade.next());
+      const x = ball[i * 4], y = ball[i * 4 + 1], z = ball[i * 4 + 2];
+      const crown = !outside(x, y, z, -(ball[i * 4 + 3] + M));
+      H.on[i] = crown ? 1 : 0;
+      if (crown) {
+        inView++; tris += H.tris[i];
+        put(hLeaves[H.leafTier[i]], H.leaf, o12);
+        if (H.woodTier[i] >= 0) put(hWood[H.woodTier[i]], H.wood, o12);
+      }
+      // its shade on the ground, where that can be in the view (a tuft casts none: its reach is 0)
+      const sr = H.shadeR[i];
+      if (hShade && H.shade && sr > 0 && (crown || !outside(H.shade[o12], H.shade[o12 + 1], H.shade[o12 + 2], -(sr + M)))) {
+        put(hShade, H.shade, o12);
+        if (!crown) tris += 2;
+      }
     }
     for (const b of hLeaves) b.done();
     for (const b of hWood) b.done();
@@ -858,7 +877,7 @@ export function createSage(o: SageOptions): Sage {
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + budget + '|' + shrubCut + '|' + grassCut;
+    let key = hPx + '|' + debug.detail + '|' + budget + '|' + shrubCut + '|' + grassCut + '|' + debug.reach + '|' + debug.heldBudget;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     const moving = key !== prevKey;
     prevKey = key;
@@ -936,6 +955,15 @@ export function createSage(o: SageOptions): Sage {
     hold(camera: THREE.Camera) {
       ownCull = false;
       if (lib && field) cull(camera);
+    },
+    heldDue(camera: THREE.Camera) {
+      const H = held;
+      if (!H || job) return false;
+      object.updateWorldMatrix(true, false);
+      camera.updateWorldMatrix(true, false);
+      inv.copy(object.matrixWorld).invert();
+      corner.set(camera.matrixWorld.elements[12], camera.matrixWorld.elements[13], camera.matrixWorld.elements[14], 1).applyMatrix4(inv);
+      return Math.hypot(corner.x - H.eye[0], corner.y - H.eye[1], corner.z - H.eye[2]) > debug.heldMove;
     },
     prime(r: THREE.WebGPURenderer) {
       renderer = r;

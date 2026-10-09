@@ -690,7 +690,8 @@ export function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((c:
       const e = camera.matrixWorld.elements;
       fwd.set(-e[8], -e[9], -e[10]);
       const far = at.distanceTo(atC) > 0.05 * Math.max(20, at.length()) || fwd.dot(fwdC) < Math.cos(4 * RAD) || camera.fov !== fovC || camera.aspect !== aspC;
-      due = now - moved > 160 || (far && now - chosen > 400);
+      // (or the eye has come far enough from the plants held about it to want them decided again: sage/index.ts HELD)
+      due = now - moved > 160 || (far && now - chosen > 400) || (now - chosen > 100 && sage.heldDue(camera));
     }
     if (!due) return;
     lens.projectionMatrix.copy(camera.projectionMatrix);

@@ -869,7 +869,8 @@ function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((camera: P
       const e = camera.matrixWorld.elements;
       fwd.set(-e[8], -e[9], -e[10]);
       const far = at.distanceTo(chosenAt) > 0.05 * Math.max(20, at.length()) || fwd.dot(chosenFwd) < Math.cos((4 * Math.PI) / 180) || camera.fov !== chosenFov || camera.aspect !== chosenAspect;
-      due = now - movedAt > 160 || (far && now - chosen > 400);
+      // (or the eye has come far enough from the plants held about it to want them decided again: sage/index.ts HELD)
+      due = now - movedAt > 160 || (far && now - chosen > 400) || (now - chosen > 100 && sage.heldDue(camera));
     }
     if (!due) return;
     // the camera's own projection (the engine's depth scheme and all), its x and y scales divided by WIDE; its place in the world as it stands
