@@ -12,6 +12,7 @@ import { candleGround } from './_candles';
 import { palmsGround } from './_palms';
 import { romeShaft } from './_rome-shaft';
 import { duomoGround } from './_duomo';
+import { mountJoin } from './_join';
 
 export { PASSAGE_SCREENS as LIGHTS_SCREENS } from './_candles';
 
@@ -60,6 +61,7 @@ const GROUNDS: Record<string, LightGround> = {
 };
 
 const mounted: LightHandle[] = [];
+let unjoin: (() => void) | null = null;
 let boxes = '';
 registerRoomLayer('holy-cities', {
   animate: true,
@@ -103,6 +105,8 @@ registerRoomLayer('holy-cities', {
       })();
       if (handle) mounted.push(handle);
     }
+    // Rome to Florence: the haze under Rome's foot, over the head of Florence's track (after Florence's ground)
+    unjoin = mountJoin(room);
   },
   frame(state: LayerState) {
     // a photograph arriving moves the sections: tell the grounds
@@ -113,5 +117,7 @@ registerRoomLayer('holy-cities', {
   },
   unmount() {
     for (const h of mounted.splice(0)) h.destroy();
+    unjoin?.();
+    unjoin = null;
   },
 });

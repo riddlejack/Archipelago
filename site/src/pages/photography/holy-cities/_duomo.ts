@@ -142,6 +142,7 @@ import { mountFlorence, FOOT_SCREENS, GALLERY_OVER_FIRST, type FlorenceHandle, t
 import { PX_PER_M } from './_elevator';
 import type { LightContext, LightHandle } from './_light';
 import { announce } from './_titles';
+import { titleFloor } from './_join';
 
 /** The track's length in screens (the title is pinned in it; the first row follows it). */
 export const DUOMO_SCREENS = 2.3;
@@ -348,7 +349,9 @@ export function duomoGround(ctx: LightContext): LightHandle {
   // the picture of the dome is whole in the window); its lines kept left of the dome.
   const range = (): [number, number] => {
     const p = h.plan();
-    return h.still() ? [p.stillTop - 0.12 * g.vh, p.stillTop + 0.2 * g.vh] : [p.titleFrom, p.titleUntil];
+    if (h.still()) return [p.stillTop - 0.12 * g.vh, p.stillTop + 0.2 * g.vh];
+    // (the haze under Rome's foot lies over the head of this track: the title waits until it has left its lines)
+    return [Math.max(p.titleFrom, Math.min(titleFloor(g.titleBottom ?? 0.26 * g.vh), p.titleUntil - 1)), p.titleUntil];
   };
   const said = announce(title, { ramp: 380, until: () => range()[1] });
   const fit = () => {

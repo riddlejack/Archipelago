@@ -85,7 +85,8 @@
 //   ?romesky=<windows>; ?romesaints=on stands the saints on their pedestals; ?tier=0..4. window.__rome.info().
 
 import { governor } from '../../../components/room/governor';
-import { PX_PER_M, WALL_M, registerShaftGround } from './_elevator';
+import { LINES, PX_PER_M, WALL_M, registerShaftGround } from './_elevator';
+import { joinMode } from './_join';
 import type { LightContext, LightHandle } from './_light';
 import { LIGHTS, SAINTS } from './_rome-data';
 import { CLOUD_LUM, mountRomeCloud, type RomeCloud } from './_rome-cloud';
@@ -589,7 +590,10 @@ export function romeShaft(ctx: LightContext): LightHandle {
     // the head's lines, the elevation's scale and the stylobate: _rome-head.ts (the fronds and the cloud stand on the same)
     const head = headLayout(ctx.room, skyQ, lite());
     const romeFoot = photoSpan('rome-street')[1] || docBottom(ctx.section('rome-street'));
-    const water = romeFoot + 0.3 * vh;
+    // (the join into Florence, _join.ts: Rome ends on the head of Florence's track, on a device pixel, in a built lip)
+    const flo = LINES.florenceTop();
+    const lipped = joinMode() !== 'off' && flo > romeFoot;
+    const water = lipped ? Math.floor(flo * (window.devicePixelRatio || 1)) / (window.devicePixelRatio || 1) : romeFoot + 0.3 * vh;
     const [firstTop] = photoSpan('palm-sunday');
     const dome = ctx.section('st-peters-dome');
     const april = ctx.section('april-21');
@@ -995,6 +999,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     gl!.uniform4f(worldP.u.uLay, lay.top, lay.styl, lay.water, lay.scale);
     gl!.uniform4f(worldP.u.uCol, colX, px, QUIET, railRight);
     gl!.uniform4f(worldP.u.uQuiet, ...lay.quiet);
+    gl!.uniform1f(worldP.u.uLip, joinMode() === 'haze' ? 1 : joinMode() === 'mist' ? 2 : 0);
     gl!.uniform4f(worldP.u.uStill, ...lay.still);
     gl!.uniform4f(worldP.u.uLightY, ...lay.light);
     gl!.uniform3fv(worldP.u.uSun, suns);
