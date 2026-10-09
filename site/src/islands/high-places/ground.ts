@@ -5,6 +5,7 @@
 // from the light.
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, dot, exp, float, fwidth, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, type Cut, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
 import { GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
@@ -168,14 +169,11 @@ function shared() {
   return (SHARED_SETS ??= loadShared());
 }
 async function loadShared() {
-  const loader = new THREE.TextureLoader();
   const out = {} as Record<SetName, (uvNode: any) => any>;
   await Promise.all((Object.keys(SETS) as SetName[]).map(async (k) => {
     const [name, mean, tile] = SETS[k];
-    const t = await loader.loadAsync(`${SHARED}/${name}/diff.webp`);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    // (decoded off the main thread: an <img> is decoded inside the first frame that draws it; the core, October 8)
+    const t = await loadTexture(`${SHARED}/${name}/diff.webp`, { anisotropy: 8 });
     out[k] = (uvNode: any) => dot(texture(t, uvNode.div(tile)).rgb, vec3(0.2126, 0.7152, 0.0722)).div(mean);
   }));
   return out;

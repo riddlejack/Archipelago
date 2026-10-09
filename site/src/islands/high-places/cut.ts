@@ -160,8 +160,12 @@ async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null
   ]);
   const sheet = async (file: string) => {
     try {
-      const t = await new THREE.TextureLoader().loadAsync(`${dir}/${file}`);
-      t.flipY = false; // row 0 is the far edge, as in the height grid
+      // decoded off the main thread (an <img> is decoded inside the first frame that draws it), not flipped: row 0
+      // is the far edge, as in the height grid
+      const blob = await (await fetch(`${dir}/${file}`)).blob();
+      const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const t = new THREE.Texture(bmp as unknown as HTMLImageElement);
+      t.flipY = false;
       t.colorSpace = THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       t.minFilter = THREE.LinearMipmapLinearFilter;

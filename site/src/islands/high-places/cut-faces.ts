@@ -27,6 +27,7 @@
 // against each other. No If() blocks: every derivative is taken on a continuous value in straight-line code.
 import * as THREE from 'three/webgpu';
 import { abs, clamp, dot, float, floor, fract, fwidth, hash, int, ivec2, max, min, mix, normalWorld, positionWorld, round, select, smoothstep, step, texture, textureLoad, uniformArray, uv, vec2, vec3 } from 'three/tsl';
+import { loadTexture } from '../textures';
 import { filteredPulsePeriodic, filteredStep } from '../tsl-helpers';
 import { BASE, type Cut } from './cut';
 import type { Env } from './light';
@@ -327,12 +328,8 @@ function clastTile() {
  *  mean: the colour stays the rock's. Loaded once for the page. */
 let RELIEF: Promise<THREE.Texture> | null = null;
 export function reliefTexture() {
-  return (RELIEF ??= new THREE.TextureLoader().loadAsync('/_islands/_textures/cliff_side/diff.webp').then((t) => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-  }));
+  // (decoded off the main thread, as the core's textures.ts does it)
+  return (RELIEF ??= loadTexture('/_islands/_textures/cliff_side/diff.webp', { anisotropy: 8 }));
 }
 const RELIEF_MEAN = 0.114;
 
