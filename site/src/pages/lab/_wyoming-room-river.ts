@@ -496,11 +496,14 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   let tt = u.time / T + jit;
   let ph1 = fract(tt); let ph2 = fract(tt + 0.5);
   let wf = abs(ph1 * 2.0 - 1.0);
-  let fq1 = (p - vel * ((ph1 - 0.5) * T)) + hash2(floor(tt) + 3.0) * 7.0;
-  let fq2 = (p - vel * ((ph2 - 0.5) * T)) + hash2(floor(tt + 0.5) + 9.0) * 7.0;
-  let f1 = textureSampleLevel(noise, rep, fq1 / 0.31, 0.0).a * textureSampleLevel(noise, rep, fq1 / 2.9, 0.0).r;
-  let f2 = textureSampleLevel(noise, rep, fq2 / 0.31, 0.0).a * textureSampleLevel(noise, rep, fq2 / 2.9, 0.0).r;
-  let fl = mix(smoothstep(0.42, 0.5, f1), smoothstep(0.42, 0.5, f2), wf);
+  var fl = 0.0;
+  if (seam > 0.02) {
+    let fq1 = (p - vel * ((ph1 - 0.5) * T)) + hash2(floor(tt) + 3.0) * 7.0;
+    let fq2 = (p - vel * ((ph2 - 0.5) * T)) + hash2(floor(tt + 0.5) + 9.0) * 7.0;
+    let f1 = textureSampleLevel(noise, rep, fq1 / 0.31, 0.0).a * textureSampleLevel(noise, rep, fq1 / 2.9, 0.0).r;
+    let f2 = textureSampleLevel(noise, rep, fq2 / 0.31, 0.0).a * textureSampleLevel(noise, rep, fq2 / 2.9, 0.0).r;
+    fl = mix(smoothstep(0.42, 0.5, f1), smoothstep(0.42, 0.5, f2), wf);
+  }
   let brk = rif * smoothstep(1.3, 2.4, -(l1.z + 0.7 * l3.z));
   let foam = clamp(u.surf.y * (seam * fl + brk * 0.8), 0.0, 0.8) * film;
   if (u.show > 0.5) {
