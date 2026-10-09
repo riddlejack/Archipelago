@@ -9,10 +9,9 @@
 // <page url> is the islands page (http://127.0.0.1:4388/lab/islands/); each island opens there with ?island=<name>
 // (plus QUERY from the environment, e.g. QUERY='tier=2'). Islands default to all six. TESTS='keys,wheel' runs only
 // those (default: all but enter). ENTER=1 adds `enter` (needs a static build: the page's Enter key plays the descent).
-//   flight  (the gate's always-run test: TESTS=flight) W held for 8 s each at 2 m and 20 m over the ground across the slab
-//           from its west edge facing east (heading -90) to 60 m past the far edge, and once over water at 2 m over the sea
-//           where the island has any; the eye is also walked along the line by setPose every 100 ms so the kilometres are
-//           crossed in the 8 s. FAIL on any console error, warning or page exception in the test (the first three distinct
+//   flight  (the gate's always-run test: TESTS=flight) a real flight: placed once by setPose at the west edge (2 m over the ground, heading -90),
+//           3 s wait, then W held by key events alone (no setPose while flying) until the eye passes the far edge or 20 s;
+//           the same at 20 m, and once 2 m over the sea where the island has any (failing at 20 s). FAIL on any console error, warning or page exception in the test (the first three distinct
 //           are printed) and on any rAF gap over 2.5x the median frame time (count, and the worst in ms).
 // WIDTH, HEIGHT, DPR as island.mjs (2000, 1200, 2). Per island, each test on a fresh load of the page:
 //   keys    W, A, S, D, Space, Shift each held 1.5 s (after a first click, which ends the spawn's turn). Bars: the speed
@@ -310,6 +309,8 @@ async function tOrbit() {
   return { checks, data: R };
 }
 
+const chromeCount = () => { try { return execFileSync('pgrep', ['-f', 'Chrome.*--headless']).toString().trim().split('\n').filter(Boolean).length; } catch { return 0; } };
+
 // ---- flight: low and mid flights across the slab under W, for what a default-view gate misses
 async function tFlight() {
   await open(arguments[0]);
@@ -325,21 +326,23 @@ async function tFlight() {
   const R = { info, legs: {} }, checks = [];
   const p0 = problems.length;
   for (const [name, h, z, sea] of legs) {
-    // W is held for real; the eye is also walked along the line (setPose each 100 ms) so a slab of kilometres is crossed in 8 s
-    const x0 = -info.hw, x1 = info.hw + 60, secs = 8;
-    const place = (f) => { const x = x0 + (x1 - x0) * f; return `(() => { const ctx = __island.handle.ctx, rig = ctx.rig; const g = rig.ground ? rig.ground(${x}, ${z}) : ctx.heightAt(${x}, ${z}); const y = (${sea ? 'true' : 'false'} && ctx.def.water ? ctx.def.water.level : g) + ${h}; return __island.setPose({ eye: [${x}, y, ${z}], heading: -90, pitch: 0 }); })()`; };
-    await page.ev(place(0));
-    await sleep(400);
+    // placed once; then W is held for real (key events only, no setPose) until the eye passes the far edge or 20 s
+    await page.ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig; const x = ${-info.hw}, z = ${z}; const g = rig.ground ? rig.ground(x, z) : ctx.heightAt(x, z); const y = (${sea ? 'true' : 'false'} && ctx.def.water ? ctx.def.water.level : g) + ${h}; return __island.setPose({ eye: [x, y, z], heading: -90, pitch: 0 }); })()`);
+    await sleep(3000);
     await rec();
     await key('keyDown', 'KeyW', 'w');
     const t0 = Date.now();
-    for (let f = 0; Date.now() - t0 < secs * 1000; ) { f = (Date.now() - t0) / (secs * 1000); await page.ev(place(Math.min(1, f))); await sleep(100); }
+    let ex = -info.hw;
+    while (Date.now() - t0 < 20000 && ex <= info.hw) { await sleep(100); ex = (await pose()).eye[0]; }
     await key('keyUp', 'KeyW', 'w');
+    const secs = (Date.now() - t0) / 1000;
     const { rec: r } = await stop();
     const dts = []; for (let i = 1; i < r.length; i++) dts.push(r[i].t - r[i - 1].t);
-    const m = med(dts), gaps = dts.filter((d) => d > 2.5 * m);
-    R.legs[name] = { frames: r.length, medianFrame_ms: m, gaps: gaps.length, worstGap_ms: Math.max(...dts) };
-    checks.push(chk(`flight ${name}: rAF gaps over 2.5x median (${n(m, 1)} ms); worst ms ${n(R.legs[name].worstGap_ms, 1)}`, gaps.length, '0', gaps.length === 0));
+    const m = med(dts), gaps = [];
+    dts.forEach((d, i) => { if (d > 2.5 * m) gaps.push({ x_m: n(r[i + 1].e[0], 1), y_m: n(r[i + 1].e[1], 1), ms: n(d, 1), at_s: n((r[i + 1].t - r[0].t) / 1000, 2) }); });
+    const chromes = chromeCount();
+    R.legs[name] = { seconds: secs, frames: r.length, medianFrame_ms: m, gapCount: gaps.length, worstGap_ms: Math.max(...dts), headlessChromes: chromes, gaps: gaps.slice(0, 40) };
+    checks.push(chk(`flight ${name}: ${n(secs, 1)} s, ${r.length} frames, rAF gaps over 2.5x median (${n(m, 1)} ms); worst ms ${n(R.legs[name].worstGap_ms, 1)}; headless Chromes ${chromes}`, gaps.length, '0', gaps.length === 0 && secs < 20));
   }
   const fresh = [...new Set(problems.slice(p0).map((x) => x.slice(0, 200)))];
   R.problems = fresh;
