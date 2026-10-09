@@ -34,12 +34,16 @@ export const SLAB = { a0: -425, a1: 125, s0: -128, s1: 128 } as const;
 /** The dome's axis in x, z: the centroid of OpenStreetMap way 117968816 (Cupola di San Pietro; its lantern, way
  *  117968821, centres within 1.4 m of it). */
 export const DOME_AXIS: [number, number] = [-322.72, 9.34];
-/** The floor of the basilica above the paving at the obelisk's foot, metres. Not from a survey: the foot of the
- *  basilica's steps as levels.ts has it (3.35 m: the oval's dish and the straight square's 3% rise) and 3.75 m of
- *  steps, which is the difference between the height long printed for the cross's top above the ground (136.57 m)
- *  and Letarouilly's plates 22 and 24 above the floor (132.75 m). Every height taken from the plates is above this
- *  floor, so the whole church moves with this one number. */
-export const FLOOR_Y = 7.1;
+/** The floor of the basilica above the paving at the obelisk's foot, metres: the portico's threshold, SURVEYED (round
+ *  three, October 8, 2026; levels.ts's header has the survey). The PST LiDAR of 2008 has the landing before the
+ *  portico at 10.06 to 10.11 m in the open (first returns at along -180) and 10.18 to 10.32 m at the columns' line
+ *  (the DTM at along -183 to -185); the first-return DSM's highest return at the lantern is 141.99 m, and Letarouilly's
+ *  plates 22 and 24 put the cross's top 132.75 m above the floor, so the floor is at least 9.24 m (the cross is thin:
+ *  a 1 m survey need not catch its top). The figure long printed for the cross above the ground (136.57 m) would make
+ *  the floor 3.8 m above whatever ground it meant; with the 7.1 that stood here (the sagrato's foot) the cross would
+ *  stop 2.1 m under the survey's own return. Every height taken from the plates is above this floor, so the whole
+ *  church moves with this one number. */
+export const FLOOR_Y = 10.2;
 
 /** The axis the basilica, the obelisk and the square share: the bearing from the dome's axis to the obelisk, degrees
  *  clockwise from north (OpenStreetMap, the two centroids above; the line through the two fountains is square to it

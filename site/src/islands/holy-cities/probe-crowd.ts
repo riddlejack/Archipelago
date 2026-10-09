@@ -124,7 +124,8 @@ import type { IslandContext, TslNode } from '../types';
 import { AXIS_BEARING, SLAB, site } from './frame';
 import { buildFronds } from './fronds';
 import { Mesh, box, lathe, type V3 } from './geom';
-import { groundY } from './levels';
+import { PLATFORM, groundY, standY } from './levels';
+import { ALTAR_A } from './square-dress';
 import { OVAL } from './published';
 import { FOUNTAINS } from './square';
 import { MAP_BOLLARDS, MAP_LAMPS } from './square-map';
@@ -243,8 +244,9 @@ const SEAT = { pitch: 0.56, row: 0.95, across: 16, rows: 12, aisle: 2.4, cross: 
 function seatOk(a: number, s: number): boolean {
   if (a > -2.5 || Math.abs(s) < AISLE) return false;
   const oval = inOval(a, s, MARGIN) && Math.hypot(a, s) > RING && awayFromFountains(a, s);
-  const retta = a <= -79 && a >= -147.8 && s > northFace(a) + 3 && s < southFace(a) - 3;
-  return (oval || retta) && clear(a, s, 0.4);
+  // the straight square from the foot of the steps (levels.ts PLATFORM.east, surveyed) to the oval
+  const retta = a <= -79 && a >= PLATFORM.east + 1 && s > northFace(a) + 3 && s < southFace(a) - 3;
+  return (oval || retta) && clear(a, s, 0.4) && awayFromJack(a, s);
 }
 /** The standing crowd: a jittered hexagonal lattice HEX metres apart (about three people a square metre where every
  *  place is kept: shoulder to shoulder, as his -009 has them by the seats and the fountains), each place kept by the
@@ -288,10 +290,14 @@ function vnoise(x: number, y: number): number {
   return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
 }
 
-/** The sagrato (basilica-front.ts: the top step 173.3 m west of the obelisk, the façade 187.3; frame.ts FLOOR_Y). */
-export const SAGRATO = { a0: -173.3, a1: -187.3, y: 7.08 } as const;
-/** Where everyone faces: the altar, at the top of the steps on the axis. */
-export const ALTAR: [number, number] = [-178.5, 0];
+/** The landing before the portico (levels.ts PLATFORM, surveyed in round three): from the top of its flight to the
+ *  façade. Heights there are levels.ts standY's. */
+export const SAGRATO = { a0: -174.8, a1: -187.3 } as const;
+/** Where everyone faces: the altar under its canopy on the sagrato, on the axis (square-dress.ts ALTAR_A). */
+export const ALTAR: [number, number] = [ALTAR_A, 0];
+/** Where Jack stood for -001 (round three, b2's fit: pipeline/holy_cities_vantage/fit.py): his place is kept empty. */
+export const JACK: [number, number] = [-111.54, 25.22];
+const awayFromJack = (a: number, s: number): boolean => Math.hypot(a - JACK[0], s - JACK[1]) > 1.2;
 
 export interface Who {
   a: number;
@@ -423,7 +429,8 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
     for (const sg of [-1, 1])
       for (let i = 0; i < 41; i++) {
         const a = -176 - r * SEAT.row, s = sg * (17 + i * SEAT.pitch);
-        who.push(dress({ a, s, y: SAGRATO.y, yaw: 0, pose: 1 }, true));
+        if (Math.abs(s) > PLATFORM.half - 1) continue;
+        who.push(dress({ a, s, y: standY(a, s), yaw: 0, pose: 1 }, true));
         clergy++;
       }
   let seated = 0;
@@ -452,8 +459,9 @@ export function layout(people = 0, seed = 413): { who: Who[]; seats: number; sea
       const ja = a + (rand() - 0.5) * 0.22, js = s + (rand() - 0.5) * 0.22;
       const d = Math.hypot(ja, js);
       const inO = inOval(ja, js, STAND_EDGE);
-      const retta = ja <= -79 && ja >= -147.8 && js > northFace(ja) + 1.5 && js < southFace(ja) - 1.5;
-      if ((!inO && !retta) || d < RING + 0.3) continue;
+      // the straight square from the foot of the steps, and the ramps beside the platform (levels.ts)
+      const retta = ja <= -79 && ja >= -147.8 && (ja >= PLATFORM.east + 0.8 || Math.abs(js) > PLATFORM.half + 1.5) && js > northFace(ja) + 1.5 && js < southFace(ja) - 1.5;
+      if ((!inO && !retta) || d < RING + 0.3 || !awayFromJack(ja, js)) continue;
       if (Math.hypot(ja - FOUNTAINS.maderno[0], js - FOUNTAINS.maderno[1]) < 8.5 || Math.hypot(ja - FOUNTAINS.bernini[0], js - FOUNTAINS.bernini[1]) < 8.5) continue;
       // the procession's aisle: up the axis to the steps, and east of the ring where the column waits
       if (Math.abs(js) < (ja < -2.5 ? AISLE : 2.4) && ja < 64) continue;

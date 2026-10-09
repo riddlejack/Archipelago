@@ -461,6 +461,19 @@ export function holyCities(search = ''): IslandDef {
       driftPeriod: 170,
       far: 30000,
     },
+    // the door (the manual, DESCENT): where Jack stood for "The façade before Mass" (rome-first-20250413-001,
+    // DSC_6834, 09:12, 32 mm on the D7500), fitted to the model's features by pipeline/holy_cities_vantage/fit.py
+    // (round three, b2): along -111.5 from the obelisk, 25.2 m south of the axis, the lens 2.6 m over the paving
+    // (the fit's own figure; a man on a chair holding the camera up, or a model still wrong by that much: the log
+    // says which checks were made). The target is through the photograph's centre, the field of view its vertical
+    // one, the roll its own. The hour stays 10:15 (the lead's call): the descent does not change the light.
+    descent: {
+      position: [-25.217, 5.939, 38.462],
+      target: [20.618, 25.358, -48.268],
+      fov: 23.311,
+      roll: -0.71,
+      seconds: 4,
+    },
     slab: { baseDepth: BASE, headroom: 150 },
     ground: () => {
       // the square's own ground (square.ts: the whole slab, at levels.ts's heights); a level plane stands in when

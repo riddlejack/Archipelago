@@ -29,3 +29,12 @@ What the first solve found (by eye on `grid.py`'s ticks; not a fit):
 - The eye height is not settled: the horizon puts the sagrato's front edge about 0.039 D above the eye, which with the
   LiDAR's top step (7.06 m at along -138) makes the eye 5.8 to 6.2 m, against 5.0 for a standing man on the paving
   (3.0 to 3.3 m there). A pitch error of 1° moves it by over a metre; a fit to model points settles it.
+
+Round three, b2 (October 8, 2026, night): the camera fitted to the model.
+6. `cam_model.py`: the model's frames (the basilica's, the site's, the world's) and a pinhole camera; `fit.py`: the
+   reprojection fit of the columns' silhouette midpoints at rows 1100 and 1600 (±5.41 m held from the model, the next
+   two columns free), three capitals' astragals (24.23 m over the floor) and the sagrato's front edge (7.17 m at
+   along -138.6), f 7582. With cy free it trades cy against the pitch (1965 and 8.2°); with cy held at 1331 (the
+   vanishing points) the residual is 3.3 px rms and the camera stands at along -111.5, 25.2 m south, y 5.94 m, which
+   is 2.6 m over the surveyed paving: `def.ts` `descent` carries it. Every variant put the lens 2.6 to 2.9 m over the
+   paving (the vanishing points' own rotation: 6.18 m); the horizon and the people standing on the sagrato agree.

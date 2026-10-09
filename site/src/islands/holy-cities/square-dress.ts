@@ -26,20 +26,19 @@ import { BufferAttribute, BufferGeometry, Mesh as ThreeMesh, MeshStandardNodeMat
 import type { IslandContext } from '../types';
 import { FLOOR_Y, SLAB } from './frame';
 import { Mesh, ball, box, matMul, matRotY, matScale, matTranslate, type Mat4 } from './geom';
-import { OVAL_HALF, STEPS_FOOT_Y, groundY } from './levels';
+import { OVAL_HALF, PLATFORM, groundY, standY } from './levels';
 
 /** Site to world: along (east of the obelisk), south of the axis. */
 const Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const X0 = (SLAB.s0 + SLAB.s1) / 2;
-const SAGRATO_Y = FLOOR_Y - 0.02;
-/** The flight (basilica-front.ts): its top step and its foot, 25 steps. */
-const TOP_A = -173.25, FOOT_A = -150.05, N_STEPS = 25;
 /** The façade's face on the axis. */
 const FACE_A = -187.25;
-
 const RAD = Math.PI / 180;
-/** One riser of the flight: the plates lie this far over the nosings' plane, so no tread shows through. */
-const RISER = (SAGRATO_Y - STEPS_FOOT_Y) / N_STEPS;
+/** The canopy (round three, b2: triangulated from his -001 with the fitted camera, good to a metre or two): its east
+ *  and west faces, half its width, the fascia's foot and top over the sagrato. */
+export const CANOPY = { east: -159.4, west: -167.4, half: 8.0, clear: 5.9, top: 6.9 } as const;
+/** The altar under the canopy's middle, on the axis. */
+export const ALTAR_A = (CANOPY.east + CANOPY.west) / 2;
 /** A box by site extents. */
 const sbox = (a0: number, a1: number, s0: number, s1: number, y0: number, y1: number): Mesh =>
   box(X0 - Math.max(s0, s1), y0, Math.min(a0, a1) + Z0, X0 - Math.min(s0, s1), y1, Math.max(a0, a1) + Z0);
@@ -47,16 +46,20 @@ const sbox = (a0: number, a1: number, s0: number, s1: number, y0: number, y1: nu
 const at = (a: number, s: number, y: number, yaw = 0): Mat4 => matMul(matTranslate(X0 - s, y, a + Z0), matRotY(yaw * RAD));
 /** A piece placed (adds through a small mesh, so the winding pass runs over the piece only). */
 const put = (into: Mesh, o: Mesh, m: Mat4): void => void into.add(new Mesh().add(o, m));
-/** The plane over the steps' nosings, at an along. */
-const flightY = (a: number): number => SAGRATO_Y - ((a - TOP_A) / (FOOT_A - TOP_A)) * (SAGRATO_Y - STEPS_FOOT_Y);
-/** A plate lying on the flight from its top to its foot, between two souths, `t` thick. */
-function flightPlate(s0: number, s1: number, t: number): Mesh {
-  // a level box along the flight, then sheared down it: y += k z (column-major, the z column carries k)
-  const k = (STEPS_FOOT_Y - SAGRATO_Y) / (FOOT_A - TOP_A);
-  const b = box(X0 - s1, 0, 0, X0 - s0, t, FOOT_A - TOP_A);
-  return new Mesh().add(b, matMul(matTranslate(0, SAGRATO_Y + RISER + 0.02, TOP_A + Z0), [1, 0, 0, 0, 0, 1, 0, 0, 0, k, 1, 0, 0, 0, 0, 1]));
+/** A plate lying on one run of the platform (levels.ts PLATFORM) between two souths, `t` thick: over a flight it lies
+ *  on the nosings' plane, so no tread shows through. */
+function runPlate(r: (typeof PLATFORM.runs)[number], s0: number, s1: number, t: number): Mesh {
+  const y0 = r.y0 + (r.n ? 0.02 : 0.01), k = (r.y1 - r.y0) / (r.a1 - r.a0);
+  const b = box(X0 - s1, 0, 0, X0 - s0, t, r.a1 - r.a0);
+  return new Mesh().add(b, matMul(matTranslate(0, y0, r.a0 + Z0), [1, 0, 0, 0, 0, 1, 0, 0, 0, k, 1, 0, 0, 0, 0, 1]));
 }
-
+/** The three flights and their landings down to the square (the runs east of the sagrato). */
+const FLIGHTS = PLATFORM.runs.filter((r) => r.a0 >= -138.7);
+/** The plates' top over a point of the flights. */
+const flightTop = (a: number): number => {
+  const r = FLIGHTS.find((q) => a >= q.a0 && a <= q.a1) ?? FLIGHTS[FLIGHTS.length - 1];
+  return r.y0 + (r.n ? 0.02 : 0.01) + ((a - r.a0) / (r.a1 - r.a0)) * (r.y1 - r.y0);
+};
 /** A crowd barrier, 2.5 m along local z, 1.1 m high: posts, rails, the X lattice and two feet. */
 function barrier(): Mesh {
   const m = new Mesh(), L = 2.5, H = 1.1, w = 0.045;
@@ -104,25 +107,23 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   const parts: Record<string, Mesh> = {};
   const part = (k: string): Mesh => (parts[k] ??= new Mesh());
   const g = (a: number, s: number): number => groundY(a, s);
-  const Y = SAGRATO_Y;
-
+  const st = (a: number, s: number): number => standY(a, s);
+  const C = CANOPY, Y = st((C.east + C.west) / 2, 0);
   // the canopy: roof and its deep fascia as one white slab, slender posts, the dais in three steps, the altar
-  part('white').add(sbox(-173.6, -183.4, -10.6, 10.6, Y + 7.5, Y + 8.6));
+  part('white').add(sbox(C.east, C.west, -C.half, C.half, Y + C.clear, Y + C.top));
   // its soffit with the rows of small lamps that were lit that morning (-001): a faint glow, so it reads white from below
-  part('soffit').add(sbox(-173.75, -183.25, -10.45, 10.45, Y + 7.47, Y + 7.5));
-  for (const a of [-173.95, -183.05]) for (const s of [-10.25, -3.4, 3.4, 10.25]) part('white').add(sbox(a - 0.11, a + 0.11, s - 0.11, s + 0.11, Y, Y + 7.5));
-  for (let k = 0; k < 3; k++) part('dais').add(sbox(-175.2 - 0.35 * k, -182.9, -8.6 + 0.35 * k, 8.6 - 0.35 * k, Y, Y + 0.17 * (k + 1)));
+  part('soffit').add(sbox(C.east - 0.15, C.west + 0.15, -C.half + 0.15, C.half - 0.15, Y + C.clear - 0.03, Y + C.clear));
+  for (const a of [C.east - 0.2, C.west + 0.2]) for (const s of [-C.half + 0.2, -C.half / 3, C.half / 3, C.half - 0.2]) part('white').add(sbox(a - 0.11, a + 0.11, s - 0.11, s + 0.11, st(a, s) - 0.1, Y + C.clear));
+  for (let k = 0; k < 3; k++) part('dais').add(sbox(C.east - 0.8 - 0.35 * k, C.west + 0.4, -6.4 + 0.35 * k, 6.4 - 0.35 * k, Y - 0.6, Y + 0.17 * (k + 1)));
   const D = Y + 0.51;
-  part('wood').add(sbox(-178.35, -179.65, -1.85, 1.85, D, D + 0.98));
-  part('white').add(sbox(-178.3, -179.7, -1.95, 1.95, D + 0.98, D + 1.02));
-  // the walk from the central door down to the dais (its fall toward the altar is small: the portico's floor)
-  part('dais').add(sbox(-182.9, FACE_A + 0.2, -1.25, 1.25, Y, D));
-  // the ambo, south of the altar at the top of the steps, its gilt panels toward the square
-  part('wood').add(sbox(-174.2, -175.0, 11.0, 12.3, Y, Y + 1.28));
-  part('wood').add(sbox(-174.1, -175.1, 10.9, 12.4, Y + 1.28, Y + 1.36));
-  for (const s of [11.3, 11.95]) for (const y of [0.22, 0.75]) part('gilt').add(sbox(-174.2, -174.17, s, s + 0.42, Y + y, Y + y + 0.42));
-
-  // the steps: grass strips and smooth travertine paths down the flight, the procession's path up the middle
+  part('wood').add(sbox(ALTAR_A + 0.65, ALTAR_A - 0.65, -1.85, 1.85, D, D + 0.98));
+  part('white').add(sbox(ALTAR_A + 0.7, ALTAR_A - 0.7, -1.95, 1.95, D + 0.98, D + 1.02));
+  // the ambo, south of the altar at the sagrato's front edge (his -001, far left), its gilt panels toward the square
+  const AA = -139.2, AS = 20.5, AY = st(AA - 0.4, AS);
+  part('wood').add(sbox(AA, AA - 0.8, AS - 0.65, AS + 0.65, AY - 0.3, AY + 1.28));
+  part('wood').add(sbox(AA + 0.1, AA - 0.9, AS - 0.75, AS + 0.75, AY + 1.28, AY + 1.36));
+  for (const s of [AS - 0.35, AS + 0.3]) for (const y of [0.22, 0.75]) part('gilt').add(sbox(AA, AA + 0.03, s - 0.21, s + 0.21, AY + y, AY + y + 0.42));
+  // the flights: grass strips and smooth travertine paths down them, the procession's path up the middle
   const strips: [number, number, string][] = [[-1.5, 1.5, 'path']];
   for (const sg of [1, -1]) {
     let s = 1.5;
@@ -133,14 +134,15 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
       s += 1.4;
     }
   }
+  const FOOT_A = PLATFORM.east, TOP_A = FLIGHTS[0].a0;
   for (const [s0, s1, kind] of strips) {
-    part(kind).add(flightPlate(Math.min(s0, s1), Math.max(s0, s1), kind === 'grass' ? 0.14 : 0.1));
+    for (const r of FLIGHTS) part(kind).add(runPlate(r, Math.min(s0, s1), Math.max(s0, s1), kind === 'grass' ? 0.14 : 0.1));
     if (kind !== 'grass') continue;
     // potted shrubs down the strip's middle, every 3 m
     const sm = (s0 + s1) / 2;
     for (let a = FOOT_A - 1.6; a > TOP_A + 0.8; a -= 3) {
       // a shrub about 1 m tall in a pot sunk in the grass: three or four uneven clumps of small leaves
-      const y = flightY(a) + RISER + 0.16, j = (a * 7.3 + sm * 3.1) % 1;
+      const y = flightTop(a) + 0.14, j = (a * 7.3 + sm * 3.1) % 1;
       for (let k = 0; k < 4; k++) {
         const q = k * 1.9 + j * 6, d = k === 3 ? 0 : 0.18;
         put(part('shrub'), ball(1, 0, 6, 4), matMul(matTranslate(X0 - sm + Math.cos(q) * d, y + 0.35 + 0.17 * k + 0.08 * j, a + Z0 + Math.sin(q) * d), matScale(0.26 - 0.03 * (k === 3 ? 1 : 0), 0.24, 0.26)));
@@ -148,9 +150,8 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
       put(part('trunk'), box(-0.03, 0, -0.03, 0.03, 0.4, 0.03), matTranslate(X0 - sm, y, a + Z0));
     }
   }
-
-  // olive trees by Peter and Paul at the foot of the sagrato, and round the obelisk
-  const olives: [number, number][] = [[-146.2, 27.5], [-146.2, 38.6], [-146.2, -27.5], [-146.2, -38.6]];
+  // olive trees by Peter and Paul at the foot of the steps, and round the obelisk
+  const olives: [number, number][] = [[-123.0, 27.5], [-123.0, 38.6], [-123.0, -27.5], [-123.0, -38.6]];
   for (const deg of [45, 135, 225, 315]) olives.push([16 * Math.cos(deg * RAD), 16 * Math.sin(deg * RAD)]);
   olives.forEach(([a, s], k) => {
     const t = olive(101 + k * 7919);
@@ -158,7 +159,6 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     put(part('trunk'), t.wood, m);
     put(part('olive'), t.leaves, m);
   });
-
   // the red hanging from the central loggia, its white field toward the square
   // over the loggia's balcony rail (facade.ts: 18.45 m), 4.1 by 6.2 m
   const ha = FACE_A + 2.6;
@@ -167,8 +167,8 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
 
   // the barriers: both sides of the central aisle from the obelisk's ring to the steps, and across the foot of the steps
   const panel = barrier();
-  for (const s of [-3.7, 3.7]) for (let a = -28; a > FOOT_A + 2.5; a -= 2.6) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
-  for (const sg of [1, -1]) for (let s = 3.7; s < 52; s += 2.6) put(part('barrier'), panel, at(FOOT_A + 1.6, sg * (s + 2.5), g(FOOT_A + 1.6, sg * s), sg > 0 ? 90 : -90));
+  for (const s of [-3.7, 3.7]) for (let a = -28; a > PLATFORM.east + 2.5 + 2.5; a -= 2.6) put(part('barrier'), panel, at(a - 2.5, s, g(a, s)));
+  for (const sg of [1, -1]) for (let s = 3.7; s < 52; s += 2.6) put(part('barrier'), panel, at(PLATFORM.east + 1.6, sg * (s + 2.5), g(PLATFORM.east + 1.6, sg * s), sg > 0 ? 90 : -90));
   // olive branches heaped behind the barriers near the obelisk, about 1 m high
   for (const [a, s] of [[-20, 9], [-20, -9], [-14, 17], [-14, -17], [14, 17], [14, -17], [20, 9], [20, -9]] as [number, number][]) {
     const y = g(a, s);

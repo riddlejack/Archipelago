@@ -21,15 +21,17 @@
 // (the sand is the same in both since round two: see the sand, below)
 import { DataTexture, LinearFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
 import { Fn, If, clamp, float, floor, int, ivec2, length, max, mix, smoothstep, texture, vec2 } from 'three/tsl';
-import type { GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
+import type { CameraCollider, GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
 import metaLookout from './lookout/heights.json';
 import binLookout from './lookout/heights.bin?url';
 import metaNear from './near/heights.json';
 import binNear from './near/heights.bin?url';
 import { descent } from './arrival';
-import { build as buildStacks } from './stacks';
-import { build as buildRubble } from './rubble';
-import { build as buildCliff } from './cliff';
+import surveyLookout from './lookout/stacks.json';
+import surveyNear from './near/stacks.json';
+import { build as buildStacks, colliders as stackColliders } from './stacks';
+import { build as buildRubble, colliders as rubbleColliders } from './rubble';
+import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders } from './cliff';
 import { build as buildHeath } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
@@ -274,6 +276,50 @@ const NEAR = CUT === 'near';
 // whole slab is in the window from every side).
 const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distance: 837, target: [-170, 17, 10], maxDistance: 2000 };
 
+// The closest view is the closest view that holds (ISLANDS 9), by where the orbit's centre is, each measured at device
+// pixels beside his frames (australia-log.md, round three, builder 1): the sand (dry, wet, the swash) down to 2 m,
+// the heath to 4 m; the sea's surface 6 m over the beach's shallows, 8 m over the open sea past 3 m of depth; the
+// stacks' and the cliff's faces only as close as their skin holds today (STACK_NEAR, CLIFF_NEAR), easing out to the ground's
+// own limit over EASE metres from the rock (the stacks' and the cliff's next passes widen these). Looking down at the
+// sand EASE metres from a face at 2 m, the face is above the window's top edge until the hand turns toward it.
+const STACK_NEAR = 30;
+const CLIFF_NEAR = 25;
+const EASE = 12;
+/** The ground under the orbit's centre (the context, from build on). */
+let shore: IslandContext | null = null;
+const stacksHere = ((NEAR ? surveyNear : surveyLookout) as unknown as { stacks: { x: number; z: number; reach_m: number }[] }).stacks;
+const cliffHere = cliffCollidersFor(CUT).map((c) => ('sphere' in c ? c.sphere : [0, 0, 0, 0]));
+const ease = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+/** The nearest the camera comes where the orbit's centre is (x, z). */
+function nearest(x: number, z: number): number {
+  const h = shore ? shore.heightAt(x, z) : 0;
+  // the sand: 2 m; the heath: 4 m (its leaves are flat cards at 2 m until its own pass); the sea: 6 m over the
+  // shallows, 8 m past 3 m of depth (closer, its surface is a soft blur at 1:1)
+  let d = h < -0.6 ? 6 + 2 * ease(-2.5, -4, h) : 2 + 2 * ease(20, 30, h);
+  // the rock: its own limit on it and near it, easing out
+  for (const s of stacksHere) d = Math.max(d, STACK_NEAR * (1 - ease(0, EASE, Math.hypot(x - s.x, z - s.z) - s.reach_m)));
+  // the cliff's face: from the beach at its foot its limit eases out over EASE metres; on the clifftop's heath over
+  // a few (the face is out of sight there)
+  let c = Infinity;
+  for (const k of cliffHere) c = Math.min(c, Math.hypot(x - k[0], z - k[2]) - k[3]);
+  return Math.max(d, CLIFF_NEAR * (1 - ease(0, h > 30 ? 6 : EASE, c)));
+}
+/** What the camera never enters, filled by build: the stacks' and the rubble's boxes, the cliff's spheres. */
+const colliders: CameraCollider[] = [];
+const CAMERA: IslandDef['camera'] = {
+  ...(NEAR ? { azimuth: 24, elevation: 25, zoom: 0.88 } : LOOKOUT_CAMERA),
+  // the orbit's own lowest angle; close to the ground it may come down to 2 degrees, eased in from 64 m (section 12:
+  // "lower angles, down to where the subject's faces and reflections read")
+  minElevation: 6,
+  close: { distance: 40, minElevation: 2 },
+  limits: (x, z) => ({ minDistance: nearest(x, z) }),
+  colliders,
+  clearance: 1,
+};
+
 const def: IslandDef = {
   id: 'australia',
   heights: NEAR ? { bin: binNear, meta: metaNear } : { bin: binLookout, meta: metaLookout },
@@ -293,7 +339,7 @@ const def: IslandDef = {
   // survey's), but a face cut 9 m deep was a hairline at 850 m (director, 16:20): the base lies 30 m down, so the
   // sea-side faces read as a band of sea over the seabed's sand and the limestone beneath it, as a cross-section.
   slab: { baseDepth: 30 },
-  camera: NEAR ? { azimuth: 24, elevation: 25, zoom: 0.88 } : LOOKOUT_CAMERA,
+  camera: CAMERA,
   surface,
   // square cells and a width that is a multiple of 16 (the checks' readback on WebGPU mishandles row padding at
   // other widths; to fix in water/solver.ts): the near cut 832 x 608 cells of 0.625 m, the lookout cut 1088 x 512 of
@@ -301,11 +347,17 @@ const def: IslandDef = {
   water: { ...water, grid: NEAR ? [832, 608] : [1088, 512] },
   // the stacks, then the round-two builders (stubs until each lands), in this order
   build: async (ctx) => {
+    shore = ctx;
+    ctx.onDispose(() => {
+      if (shore === ctx) shore = null;
+    });
     await buildStacks(ctx);
     await buildRubble(ctx);
     await buildCliff(ctx);
     await buildHeath(ctx);
     await buildGull(ctx);
+    colliders.length = 0;
+    colliders.push(...stackColliders, ...rubbleColliders, ...cliffColliders);
   },
   // the door: his vantage for the cover photograph and the spray that closes over it (arrival.ts)
   descent: descent(CUT),

@@ -234,6 +234,10 @@ export function createCrestPlumes(o: PlumeOptions) {
   // (lab switches, for measuring: `?air=0` leaves the air over the erg out, `?wisps=0` the wisps)
   const q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
   const withAir = q.get('air') !== '0', withWisps = q.get('wisps') !== '0';
+  // The lee sheet is off (round three, B3): over the erg's broad aprons it lay as a brown smear across his 1:1 middle
+  // and read as fixed streaks from above (he likened them to wood grain). The blown sand is the wisps off the
+  // crests, carried down the wind. `?leesheet=1` puts the sheet back.
+  const withSheet = q.get('leesheet') === '1';
   const u = {
     time: uniform(0),
     amount: uniform(1.0), // 0 a still day, 1 the modelled afternoon
@@ -516,7 +520,7 @@ export function createCrestPlumes(o: PlumeOptions) {
     mesh.frustumCulled = false;
     veil.add(mesh);
     };
-    veilMesh(sheetR, false);
+    if (withSheet) veilMesh(sheetR, false);
     if (wispR.centre.length) veilMesh(wispR, true);
   }
 

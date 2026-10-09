@@ -22,9 +22,10 @@
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import { attribute, color, mix, select } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
-import { DOME_ALONG, FLOOR_Y, SLAB } from './frame';
+import { SLAB } from './frame';
 import { Mesh, ball, box, lathe, matMul, matRotX, matScale, matTranslate, tube, type P2, type V3 } from './geom';
-import { STEPS_FOOT_Y, groundY } from './levels';
+import { standY } from './levels';
+import { CANOPY } from './square-dress';
 
 /** Metres a second, ranks, metres between ranks and between the files. */
 const WALK = 1.0;
@@ -37,24 +38,14 @@ const START = 30;
 const PERIOD = 200;
 /** The obelisk's ring the column walks round, metres. */
 const ROUND = 13.5;
-/** The steps (basilica-front.ts): the top step and the foot, metres along the axis; 25 steps; the sagrato's level. */
-const TOP_A = 149.6 + DOME_ALONG;
-const FOOT_A = 172.8 + DOME_ALONG;
-const N_STEPS = 25;
-const SAGRATO_Y = FLOOR_Y - 0.02;
-/** Where the head stops: the foot of the altar. */
-const END_A = -176.2;
+/** Where the head stops: the foot of the altar's dais (square-dress.ts CANOPY, round three). */
+const END_A = CANOPY.east - 1.2;
 
 const WORLD_Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const WORLD_X0 = (SLAB.s0 + SLAB.s1) / 2;
 
-/** The paving or the step under a point of the axis region (site coordinates). */
-function floorAt(a: number, s: number): number {
-  if (a >= FOOT_A) return groundY(a, s);
-  if (a <= TOP_A) return SAGRATO_Y;
-  const going = (FOOT_A - TOP_A) / N_STEPS, rise = (SAGRATO_Y - STEPS_FOOT_Y) / N_STEPS;
-  return SAGRATO_Y - Math.floor((a - TOP_A) / going) * rise;
-}
+/** The paving, the step or the sagrato under a point (levels.ts standY: the surveyed platform). */
+const floorAt = (a: number, s: number): number => standY(a, s);
 
 /** One file's path in site coordinates, sampled about every half metre, with the arc length at each point. */
 function path(side: number): { a: number[]; s: number[]; L: number[]; head: number } {

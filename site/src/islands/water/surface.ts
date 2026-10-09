@@ -572,14 +572,15 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   };
   perFrame();
   const stopFrame = ctx.onFrame(perFrame);
+  // The two tiling textures' anisotropy is the mount's tier's and stays (as ground.ts's maps): three takes a
+  // sampler's new anisotropy only with the texture's new version, which uploads it again and makes its mips, a
+  // stutter at every step of the governor (core3-load, 8 October 2026). Set before either is first drawn.
+  rippleTex.anisotropy = ctx.governor.tier >= 2 ? 1 : 8;
+  laceTex.anisotropy = ctx.governor.tier >= 2 ? 2 : 8;
   const setTier = (tier: number): void => {
     uBend.value = tier >= 1 ? 0 : 1;
     uFine.value = tier >= 1 ? 0 : 1;
-    rippleTex.anisotropy = tier >= 2 ? 1 : 8;
-    rippleTex.needsUpdate = true;
     uLaceFine.value = tier >= 1 ? 0 : 1;
-    laceTex.anisotropy = tier >= 2 ? 2 : 8;
-    laceTex.needsUpdate = true;
   };
   if (ctx.governor.tier !== 0) setTier(ctx.governor.tier);
   const stopTier = ctx.governor.onChange((tier) => setTier(tier));
@@ -1037,7 +1038,13 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // the bed (up to CLOUD of it), and what the column sends back there is the water's own deep colour paled
       // FILM_PALE of the way to the milk: stirred water reads as deep water, a little milky, not as the bed.
       const thick: TslNode = F(1).sub(exp(h.mul(-3))).toVar();
-      const fromFoam: TslNode = smoothstep(0.02, 0.6, afloat.z.div(wetW)).mul(MILK).mul(thick).toVar();
+      // (over open water outside the surf, as foam.ts reads it, the foam is a whitecap's few metres: read on the
+      // lattice, a vertex every second cell, any trace of it would be a round glow twice its size, so there the milk
+      // starts where the foam itself is drawn)
+      const stillD: TslNode = max(depth.sub(level.sub(solver.level)), 0.05);
+      const zoneS: TslNode = smoothstep(solver.gate[0] * 0.5, solver.gate[1], afloat.w.div(wetW).div(stillD));
+      const openS: TslNode = smoothstep(1.5, 5, h).mul(F(1).sub(zoneS));
+      const fromFoam: TslNode = smoothstep(mix(F(0.02), F(0.45), openS), mix(F(0.6), F(0.95), openS), afloat.z.div(wetW)).mul(MILK).mul(thick).toVar();
       const filmed: TslNode = FM.sample(lattice).x.div(wetW).mul(CLOUD).mul(thick).toVar();
       const milk: TslNode = F(1).sub(F(1).sub(fromFoam).mul(F(1).sub(filmed))).toVar();
 

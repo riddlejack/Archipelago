@@ -10,7 +10,7 @@
 //    6 m); five entrances; the loggia's balconies.
 //  - Where the columns and the figures stand along it: OpenStreetMap's eight column dots and thirteen statue points
 //    (data/plan.json), made symmetrical about the basilica's axis: columns 5.41, 12.39, 16.86 and 27.08 m either
-//    side; figures over them and at 38.7 and 55.4 m.
+//    side (the second corrected to 12.95 in round three); figures over them and at 38.7 and 55.4 m, over the pilasters.
 //  - What each bay holds, read off Jack's frame DSC_6834 (the lower order from the square on Palm Sunday, the
 //    middle door to the south gate): the middle door square-headed between its own small columns, about 4.9 m
 //    wide and 10.7 m to its head; the doors beside it round-headed and lower, a relief panel over each; a band at
@@ -26,7 +26,7 @@
 //
 // ESTIMATED (not from a source)
 //  - every opening's exact size and level beyond the reading above; the pilasters' places beyond the columns
-//    (35.5, 50.3 and 56.3 m); how far the middle four columns and their wall stand forward (0.9 m);
+//    (38.7 and 55.4 m since round three, under the figures); how far the middle four columns and their wall stand forward (0.9 m);
 //  - the entablature's and the attic's mouldings within their heights (basilica-order.ts LEVELS); the attic's
 //    windows and the strips over each support; the pediment's cornice (1.15 m) and that its field lies in the
 //    frieze's plane; Paul V's arms as a blocked shield under a tiara;
@@ -43,10 +43,18 @@ import { ENTABLATURE, LEVELS as L, PLINTH, atticCornice, bays } from './basilica
 
 const RAD = Math.PI / 180;
 /** The façade's wall, metres east of the dome's axis; the middle part stands `FWD` further forward. */
-export const F = 135.6, FWD = 0.9, MID = 14.6, HALF = FACADE.width / 2, BACK = 118.5;
-const COLUMNS = [5.41, 12.39, 16.86, 27.08];
-const FIGURES = [0, 5.41, 12.39, 16.86, 27.08, 38.7, 55.4];
-const PILASTERS = [35.5, 50.3, 56.3];
+/** HALF: the published width, 114.69 m (round three; FACADE.width's 116 is the rounded figure). */
+export const F = 135.6, FWD = 0.9, MID = 14.6, HALF = 114.69 / 2, BACK = 118.5;
+/** The second column 12.95 m out (round three: the fitted camera reads 12.94 to 13.04, the rectified elevation 12.9;
+ *  OpenStreetMap's dot made 12.39). */
+const COLUMNS = [5.41, 12.95, 16.86, 27.08];
+const FIGURES = [0, 5.41, 12.95, 16.86, 27.08, 38.7, 55.4];
+/** The pilasters (round three): under the two outer figures, where OpenStreetMap's statue points put them (38.7 and
+ *  55.4 m), with the gate's bay between them centred at 47.05 m (the rectified elevation read 47; the fitted camera
+ *  48.5 and 40.4 for the pilaster, a metre or two either way so far out). Was 35.5, 50.3 and 56.3 with the gate at
+ *  42.9: the outer bays 3 to 5 m too narrow. */
+const PILASTERS = [38.7, 55.4];
+const GATE = (PILASTERS[0] + PILASTERS[1]) / 2;
 const CLOCK = 47.9;
 /** The entablature where it rides over the columns. */
 const FRONT_ENT: P2[] = [[0, L.order], [1.95, L.order], [1.95, 28.3], [2.0, 28.3], [2.0, 29.3], [2.05, 29.3], [2.05, 31.2], [2.2, 31.2], [2.4, 31.5], [2.4, 31.75], [3.3, 32.3], [3.5, 32.9], [3.5, L.entablature], [0, L.atticFoot]];
@@ -71,8 +79,8 @@ const BAYS: Bay[] = [
   { v: 0, low: { kind: 'door', half: 2.45, top: 10.7 }, mezz: 0, win: { half: 1.65, crown: 24.2, curved: true }, attic: 0 },
   { v: 8.9, low: { kind: 'arch', half: 1.7, top: 7.9 }, mezz: 1.4, win: { half: 1.3, crown: 24.0, curved: false }, attic: 0 },
   { v: 21.97, low: { kind: 'door', half: 2.25, top: 10.2 }, mezz: 1.4, win: { half: 1.5, crown: 24.1, curved: true }, attic: 1.35 },
-  { v: 31.3, low: { kind: 'niche', half: 1.0, top: 7.8 }, mezz: 0, win: { half: 1.1, crown: 22.4, blind: true, curved: false }, attic: 1.1 },
-  { v: 42.9, low: { kind: 'gate', half: 3.1, top: 12.5 }, mezz: 0, win: { half: 1.45, crown: 24.0, curved: true }, attic: 1.35 },
+  { v: (27.08 + 38.7) / 2, low: { kind: 'niche', half: 1.0, top: 7.8 }, mezz: 0, win: { half: 1.1, crown: 22.4, blind: true, curved: false }, attic: 1.1 },
+  { v: GATE, low: { kind: 'gate', half: 3.1, top: 12.5 }, mezz: 0, win: { half: 1.45, crown: 24.0, curved: true }, attic: 1.35 },
 ];
 
 /** The wall's face at v. */
@@ -122,7 +130,8 @@ function holesOf(b: Bay, c: number): { order: Hole[]; attic: Hole[] } {
   const order: Hole[] = [], attic: Hole[] = [];
   const lo = b.low;
   if (lo.kind === 'niche') order.push({ s0: c - lo.half, s1: c + lo.half, y0: 3, y1: lo.top, depth: 0.9, niche: true });
-  else order.push({ s0: c - lo.half, s1: c + lo.half, y0: 0, y1: lo.top, depth: 3.5 });
+  // the gates at the ends open from the ramps' paving beside the platform (levels.ts), the doors from the floor
+  else order.push({ s0: c - lo.half, s1: c + lo.half, y0: lo.kind === 'gate' ? L.ground : 0, y1: lo.top, depth: 3.5 });
   if (b.mezz) order.push({ s0: c - b.mezz, s1: c + b.mezz, y0: Y.mezz[0], y1: Y.mezz[1], depth: 0.6 });
   if (b.win.blind) order.push({ s0: c - b.win.half, s1: c + b.win.half, y0: 16.6, y1: b.win.crown, depth: 0.8, niche: true });
   else order.push({ s0: c - b.win.half, s1: c + b.win.half, y0: Y.balcony + 0.15, y1: b.win.crown, depth: 0.7 });
@@ -143,7 +152,7 @@ function dress(b: Bay, c: number, stone: Mesh, bal: Mat4[]): void {
   } else if (lo.kind === 'arch' || lo.kind === 'gate') {
     const r = lo.half, spring = lo.top - r, band = lo.kind === 'gate' ? 0.55 : 0.4;
     roundHead(stone, c, spring, r, 3.5);
-    archivolt(stone, c, 0, spring, r, band, 0.22);
+    archivolt(stone, c, lo.kind === 'gate' ? L.ground : 0, spring, r, band, 0.22);
     for (const s of [-1, 1]) stone.add(block(c + s * (r - 0.05), c + s * (r + band + 0.15), spring - 0.35, spring, 0.34));
     // the relief panel over a door
     if (lo.kind === 'arch') frame(stone, c, 1.75, 9.1, 10.9, 0.22, 0.16);
@@ -268,7 +277,8 @@ export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeS
       order = b.order; attic = b.attic;
       for (const s of b.pil) pil.push(run.stand(s));
     }
-    ribbon(run, 0, L.order, order, stone, dark);
+    // the front comes down to the ramps' paving where it stands beside the platform (levels.ts)
+    ribbon(run, k === 2 || k === 4 || k === 6 ? L.ground - 0.6 : 0, L.order, order, stone, dark);
     ribbon(run, L.atticFoot, L.atticCornice, attic, stone, dark);
   });
   const inside: [number, number, number] = [127, 30, 0];
@@ -276,7 +286,7 @@ export function facade(stone: Mesh, dark: Mesh, tile: Mesh, lead: Mesh): FacadeS
   const supports = [...COLUMNS, ...PILASTERS].flatMap((v) => [-v, v]).sort((p, q) => p - q);
   for (let q = 0; q + 1 < supports.length; q++) {
     const v0 = supports[q] + 1.5, v1 = supports[q + 1] - 1.5, c = (v0 + v1) / 2;
-    if (v1 - v0 < 1 || (v0 < -MID && v1 > -MID) || (v0 < MID && v1 > MID) || Math.abs(Math.abs(c) - 42.9) < 2 || BAYS.some((b) => b.low.kind === 'door' && Math.abs(Math.abs(c) - b.v) < 1)) continue;
+    if (v1 - v0 < 1 || (v0 < -MID && v1 > -MID) || (v0 < MID && v1 > MID) || Math.abs(Math.abs(c) - GATE) < 2 || BAYS.some((b) => b.low.kind === 'door' && Math.abs(Math.abs(c) - b.v) < 1)) continue;
     stone.add(block(v0, v1, Y.band - 0.2, Y.band + 0.2, 0.3));
   }
   // the mouldings: the deep entablature across the front and a little way round each corner, the body's elsewhere
