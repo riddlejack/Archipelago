@@ -96,6 +96,8 @@ export interface RiverLook {
   calmFloor: number; calmBand: number;
   /** ANY CAMERA: the low sky a grazing ray mirrors (display-linear), and the metres over which the water goes to the flat sky's mirror at the field's ends */
   skyLow: [number, number, number]; endFade: number;
+  /** ANY CAMERA: the scene's own picture mirrored by low rays: its gain (a mirror of water loses light), and how much of a ripple's lean bends it */
+  mirror: number; mirrorLean: number;
 }
 export const RIVER_LOOK: RiverLook = {
   slope: 0.12, refract: 0.34, caustic: 0.55, glint: 4.5, facet: 0.028, sheen: 0.4, sheenSigma: 0.12, period: 2.4, lap: 0.004,
@@ -104,7 +106,7 @@ export const RIVER_LOOK: RiverLook = {
   skyMod: 2.5, fine: 0.11, fineTile: 1.7, bedDepth: 0.52, bedBand: 0.2, bedGain: 1.2, foam: 0.6, riffle: 1, deepen: 1.4,
   // skyGain: the sky's SHARE of the picture on open rippled water (0.3), a DECLARED lift over this lens' real 2.5 %
   sky: [0.36, 0.5, 0.74], skyGain: 0.3, boil: 1, eddy: 1, calmKnee: 0.07, calmMax: 0.125,
-  calmFloor: 0.2, calmBand: 0.25, skyLow: [0.5, 0.62, 0.8], endFade: 14,
+  calmFloor: 0.2, calmBand: 0.25, skyLow: [0.3, 0.38, 0.5], endFade: 14, mirror: 1, mirrorLean: 0.3,
 };
 
 export interface RiverField {
@@ -319,7 +321,7 @@ fn stones(pm: vec2f, cell: f32, n: f32, seed: f32, rlo: f32, rhi: f32, prob: f32
 }`;
 
 const RINGS = 8;
-const waterFrag = (P: boolean): string => /* wgsl */ `
+const waterFrag = (P: boolean, M = false): string => /* wgsl */ `
 struct U {
   origin: vec2f, size: vec2f,
   time: f32, pxm: f32, show: f32, over: f32,
@@ -343,9 +345,9 @@ struct U {
   calmP2: vec4f,         // the slick's tone: knee, ceiling (display-linear luminance); the slick's floor and band of depth, m
   vp: mat4x4f,           // ANY CAMERA (waterFrag(true)): world to clip, and back
   ivp: mat4x4f,
-  pp: vec4f,             // -, the target's width and height (px), 1 where the stored depth is reversed
+  pp: vec4f,             // the mirrored picture's gain, the target's width and height (px), 1 where the stored depth is reversed
   pp2: vec4f,            // two clip depths on a pixel's ray, the nearer first; the field's fade at its ends, m; -
-  skyH: vec4f,           // the low sky a grazing ray mirrors (display-linear)
+  skyH: vec4f,           // the low sky a grazing ray mirrors (display-linear); the mirror's share of a ripple's lean
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var bed: texture_2d<f32>;
@@ -360,7 +362,7 @@ struct U {
 @group(0) @binding(10) var cob: texture_2d<f32>;
 @group(0) @binding(11) var rip2: texture_2d<f32>;
 @group(0) @binding(12) var repN: sampler;
-${P ? '@group(0) @binding(13) var sdepth: texture_depth_2d;' : ''}
+${P ? `@group(0) @binding(13) var sdepth: ${M ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'};` : ''}
 // device px a metre of water at this pixel (the strips: the lens' own; any camera: from the pixel's footprint), and
 // how far the mips are chosen as the strips choose them (the nearest level): 1 at the ride's lens
 var<private> ppm: f32;
@@ -546,15 +548,29 @@ ${P ? `  // ANY CAMERA: the pixel's ray (two points of it from the clip volume) 
     let r = u.calm[i]; let F = u.calmP.y;
     let sd = max(max(r.x - G.x, G.x - r.z), max(r.y - G.y, G.y - r.w));
     if (sd < 1.6 * F) {
-      let en = nt((p - dir * (0.3 * u.time)) / vec2f(4.7, 4.7), 4.7).r;
-      calm = max(calm, 1.0 - smoothstep(0.0, F, sd - en * 0.6 * F));
+      // (its edge: two sizes of noise riding the current, so it is never the rectangle's)
+      let cq = p - dir * (0.3 * u.time);
+      let en = 0.62 * nt(cq / 4.7, 4.7).r + 0.38 * nt(cq / 1.3 + 0.4, 1.3).g;
+      calm = max(calm, 1.0 - smoothstep(0.0, F, sd - en * 0.75 * F));
     }
+  }
+  // (fourth round) the slick is water behaving: none of it over the bar or in the thin shallows
+  calm *= smoothstep(u.calmP2.z, u.calmP2.z + u.calmP2.w, d);
+  // its slow swirls: streaks along the current, bent by a larger slow field, turning over in half a minute
+  var swirl = 0.0;
+  if (calm > 0.0) {
+    let cq = p - dir * (0.22 * u.time);
+    let wv = nt(cq / 6.3 + u.time * vec2f(0.004, -0.003), 6.3).rg - 0.5;
+    let pe2 = vec2f(-dir.y, dir.x);
+    let a1 = nt(vec2f(dot(cq, pe2) / 1.9, dot(cq, dir) / 5.5) + wv * 0.9, 1.9).b;
+    let a2 = nt(vec2f(dot(cq, pe2) / 0.7, dot(cq, dir) / 2.6) - wv * 0.6 + u.time * 0.006, 0.7).a;
+    swirl = smoothstep(0.25, 0.8, a1 * 0.65 + a2 * 0.35);
   }
   // the shallows' clear water (third round): the first decimetres are glass over the cobbles
   let clr = 1.0 - smoothstep(0.08, 0.5, d);
   var rough = 0.72 + 0.5 * (st - 0.5) + 0.5 * (nz.r - 0.5);
   rough = rough * mix(1.0, 0.5, pool) * (1.0 - 0.65 * boil) * mix(0.45, 1.0, main) + shallow * (0.2 + 0.3 * nz.g) + seam * 0.7 * u.calmP.w + rif * 0.8;
-  rough = max(rough, 0.08) * film * (1.0 - 0.85 * calm);
+  rough = max(rough, 0.08) * film * (1.0 - (0.8 - 0.25 * swirl) * calm);
   let jit = nz.a * 0.5;
   let l0 = layer(p, vel, 8.0, 0.0, 1.0, 0.0, jit);
   let cut = u32(u.tune2.w);
@@ -610,7 +626,7 @@ ${P ? `  // ANY CAMERA: the pixel's ray (two points of it from the clip volume) 
   if (ownW < 1.0) { let c0 = u.vp * vec4f(x, lvl, z, 1.0); let c1 = u.vp * vec4f(x + refW.x, lvl, z + refW.y, 1.0); shiftPx = (c1.xy / c1.w - c0.xy / c0.w) * vec2f(0.5, -0.5) * u.pp.yz; }` : 'let shiftPx = refW * u.pxm * vec2f(1.0, sinP);'}
   if (ownW < 1.0) { bl = pow(bedAt(pos.xy + shiftPx), vec3f(2.2)) * mix(vec3f(1.0), mix(u.wet.rgb, vec3f(u.bedT.z), smoothstep(0.02, 0.25, dW)), damp); }
   if (ownW > 0.0) { bl = mix(bl, bedOwn(p + refW, dW, nv, gr, main) * u.bedT.z, ownW); }
-  bl = mix(bl, vec3f(0.13, 0.13, 0.125), calm / 3.0);
+  bl = mix(bl, vec3f(0.13, 0.13, 0.125), calm / 6.0);
   // foam flecks carried by the flow (two half-period phases, as the ripples)
   let T = u.tune2.x;
   let tt = u.time / T + jit;
@@ -654,7 +670,16 @@ ${P ? `  // ANY CAMERA: the true Fresnel share of the flat surface at this pixel
   let hv = V.xz / max(length(V.xz), 1e-3);
   let fres = clamp((fx + share * (1.0 - fx)) * (1.0 + u.surf.x * (1.0 - fx) * (dot(slopeB, hv) + 0.5 * dot(l3.xy, hv) * fineA)), 0.02, mix(0.9, 0.985, fx)) * film;
   let low = clamp((sinP - V.y) / sinP, 0.0, 1.0);
-  let skyB = mix(u.sky.rgb, u.skyH.rgb, low * low);
+  var skyB = mix(u.sky.rgb, u.skyH.rgb, low * low);
+  // what a low ray really mirrors: the scene's own picture where the mirrored direction (taken as far away) is in
+  // the frame (his sky and its clouds, the range, the tree line over the bar), its lean with the ripples kept small
+  let mr = reflect(rd, normalize(vec3f(-slopeB.x * u.skyH.a, 1.0, -slopeB.y * u.skyH.a)));
+  let cm = u.vp * vec4f(mr, 0.0);
+  if (cm.w > 1e-6 && low > 0.1) {
+    let sm = cm.xy / cm.w * vec2f(0.5, -0.5) + 0.5;
+    let on = smoothstep(-0.02, 0.1, min(sm.x, 1.0 - sm.x)) * smoothstep(-0.05, 0.3, sm.y) * step(sm.y, 1.0) * smoothstep(0.1, 0.7, low);
+    if (on > 0.0) { skyB = mix(skyB, pow(textureSampleLevel(bed, lin, clamp(sm, vec2f(0.004), vec2f(0.996)), 0.0).rgb, vec3f(2.2)) * u.pp.x, on); }
+  }
   let vy = max(V.y, 0.06);` : `  let fres = clamp(share * (1.0 + u.surf.x * (slopeB.y + 0.5 * l3.y * fineA)), 0.02, 0.9) * film;
   let skyB = u.sky.rgb; let vy = sinP;`}
   let R = reflect(-V, n);
@@ -665,16 +690,25 @@ ${P ? `  // ANY CAMERA: the true Fresnel share of the flat surface at this pixel
   let Hh = normalize(V + L);
   let ds = -Hh.xz / max(Hh.y, 0.05) - slope;
   let dd = dot(ds, ds);
-  let s1 = u.tune.y * u.tune.y; let s2 = u.tune.w * u.tune.w * rough * rough + 1e-4;
+${P ? `  // the ripples a far pixel holds whole: what the mips took out of the slope comes back as the facets' spread, so the
+  // sun's glitter goes from sparks to a sheen with distance instead of going out
+  let w2 = 2.0 / ppm;
+  let lost = vec4f(log(w2 / 0.04) / log(50.0), log(w2 / 0.015) / log(52.0), log(w2 / 0.095) / log(50.0), log(w2 / 0.06) / log(2.33));
+  let lc = clamp(lost, vec4f(0.0), vec4f(1.0));
+  let ra = rough * u.tune.x;
+  let ev = (1.0 - snap) * 0.5 * (ra * ra * (lc.x + wF * wF * lc.y + wS * wS * lc.z) + fineA * fineA * lc.w);` : '  let ev = 0.0;'}
+  let s1 = u.tune.y * u.tune.y + ev; let s2 = u.tune.w * u.tune.w * rough * rough + 1e-4 + ev;
   let shn = u.tune.z * (1.0 - 0.85 * clr);
   let pdf = (1.0 - shn) * exp(-dd / (2.0 * s1)) / (6.2832 * s1) + shn * exp(-dd / (2.0 * s2)) / (6.2832 * s2);
   let fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, Hh), 0.0), 5.0);
-  let glint = min(u.sun.w * fh * pdf / (4.0 * vy * pow(max(Hh.y, 0.05), 4.0)), 6.0) * film * step(0.0, L.y) * (1.0 - calm);
+  let glint = min(u.sun.w * fh * pdf / (4.0 * vy * pow(max(Hh.y, 0.05), 4.0)), ${P ? 'mix(6.0, 0.28, (1.0 - snap) * smoothstep(0.0, 0.45, lc.x))' : '6.0'}) * film * step(0.0, L.y) * (1.0 - calm);
   var col = under * (1.0 - fres) + skyC * fres + vec3f(1.0, 0.97, 0.9) * glint;
   col = mix(col, vec3f(0.8, 0.84, 0.86), foam);
   // (a slick mirrors less sky and shows the water's depth: its tone held under what light ink needs, a soft knee)
   let Y = dot(col, vec3f(0.2126, 0.7152, 0.0722));
   if (calm > 0.0 && Y > u.calmP2.x) { col *= mix(1.0, min(u.calmP2.x + (Y - u.calmP2.x) * 0.3, u.calmP2.y) / Y, calm); }
+  // (the swirls only ever darken: the ceiling stands)
+  col *= 1.0 - 0.34 * calm * swirl;
 ${P ? `  // the field's ends (the river runs off the cut): the water goes to the flat mirror of the sky there, never a line
   let endM = min(min(uvf.x, 1.0 - uvf.x) * u.latN.z, min(uvf.y, 1.0 - uvf.y) * u.latN.w) / u.lat.z;
   col = mix(skyB * (0.35 + 0.65 * fx), col, smoothstep(0.0, u.pp2.z, endM));
@@ -689,7 +723,7 @@ export interface RiverCameraFrame {
   /** the scene's picture for this camera WITHOUT the island's water, as shown (a GPUTexture, display-encoded): the
    *  bed seen through the shallows, and what is written where there is no water (load false) */
   colour: any;
-  /** the scene's depth for this camera, one sample (a GPUTexture with a depth aspect): what stands in front of the water */
+  /** the scene's depth for this camera (a GPUTexture with a depth aspect; one sample, or several: the first is read): what stands in front of the water */
   depth: any;
   /** projection x view, and its inverse (three's column-major elements; world: x north, y up, z east) */
   viewProj: ArrayLike<number>; invViewProj: ArrayLike<number>;
@@ -933,13 +967,16 @@ export function mountRiver(dev: any, o: RiverOptions) {
   };
 
   // ---- ANY CAMERA (the room's opening move): the same water for a camera given by its matrices, the whole target
-  let camPipe: any = null, camBuf: any = null, camBind: any = null, camKey: unknown[] = [];
+  const camPipes: any[] = [null, null];
+  let camBuf: any = null, camBind: any = null, camKey: unknown[] = [];
   const paintCamera = (f: RiverCameraFrame): void => {
-    camPipe ??= pipe(waterFrag(true), format);
+    // (a depth with several samples a pixel, the engine's own frame under MSAA: its first sample is read)
+    const ms = (f.depth.sampleCount ?? 1) > 1 ? 1 : 0;
+    const camPipe = (camPipes[ms] ??= pipe(waterFrag(true, ms === 1), format));
     camBuf ??= dev.createBuffer({ size: UN * 4, usage: BU.UNIFORM | BU.COPY_DST });
     const d = fill(0, f.time ?? now(), !!f.load), c1 = 60 + RINGS * 4 + RINGS + 24;
     d.set(f.viewProj, c1); d.set(f.invViewProj, c1 + 16);
-    d[c1 + 32] = 0; d[c1 + 33] = f.width; d[c1 + 34] = f.height; d[c1 + 35] = f.reversed ? 1 : 0;
+    d[c1 + 32] = look.mirror; d[c1 + 33] = f.width; d[c1 + 34] = f.height; d[c1 + 35] = f.reversed ? 1 : 0;
     // two clip depths on every pixel's ray: the near plane, and the depth of a point some 150 m down the middle ray
     // (an orthographic lens stores depth evenly to a far plane that may lie under the ground; a perspective one crowds it at the near)
     const iv = f.invViewProj, m = f.viewProj, zn = f.reversed ? 1 : 0, zf = 1 - zn;
@@ -948,7 +985,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
     const qx = a[0] + (b[0] - a[0]) * g, qy = a[1] + (b[1] - a[1]) * g, qz = a[2] + (b[2] - a[2]) * g;
     d[c1 + 36] = zn; d[c1 + 37] = (m[2] * qx + m[6] * qy + m[10] * qz + m[14]) / (m[3] * qx + m[7] * qy + m[11] * qz + m[15]);
     d[c1 + 38] = look.endFade; d[c1 + 39] = 0;
-    d.set(look.skyLow, c1 + 40); d[c1 + 43] = 0;
+    d.set(look.skyLow, c1 + 40); d[c1 + 43] = look.mirrorLean;
     dev.queue.writeBuffer(camBuf, 0, d);
     if (camKey[0] !== f.colour || camKey[1] !== f.depth) {
       camKey = [f.colour, f.depth];
@@ -1011,8 +1048,11 @@ export function mountRiver(dev: any, o: RiverOptions) {
     has: (k: number): boolean => pieces.has(k),
     setCovers: (r: Rect[]): void => { covers = r; dirty = true; },
     /** CALM WATER: up to four WINDOW rectangles (CSS px; the rail's text block) inside which the surface is a glassy
-     *  slick (no glints, low ripple slope, the bed's contrast down a third, its tone held under look.calmMax), feathered
-     *  over calmFeather CSS px with an edge that drifts with the flow. Call on resize; the scroll is read each paint. */
+     *  slick (no glints, low ripple slope, the bed's contrast down a sixth, its tone held under look.calmMax, slow
+     *  swirls that only darken it), feathered over calmFeather CSS px with an edge that drifts with the flow. Fourth
+     *  round: NONE of it in water under look.calmFloor (0.2 m), all of it by calmFloor + calmBand (0.45 m): over the
+     *  bar and the thin shallows the rectangle shows the river as it is, and the room's ink must be dark there.
+     *  Call on resize; the scroll is read each paint. */
     setCalm: (r: Rect[]): void => { calm = r.slice(0, 4); dirty = true; },
     /** THE HOOK (see the head): rings from a page point (CSS px), now. */
     ring: (pageX: number, pageY: number, radius = 0.05, strength = 1): void => {
@@ -1320,7 +1360,12 @@ export async function startRiverLab(): Promise<void> {
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld(true);
     };
-    const rc = mountRiverCamera(river, ctx as any);
+    // ?skip=sage|plants: those meshes left out of the depth draw (its cost against what then fails to cover the water)
+    const skipRe = q.get('skip') === 'sage' ? /^sage / : q.get('skip') === 'plants' ? /^(sage .*)?$/ : null; // (the trees' meshes carry no name)
+    const names = new Map<string, number>();
+    (ctx.scene as any).traverse((m: any) => { if (m.isMesh || m.isInstancedMesh) names.set(m.name, (names.get(m.name) ?? 0) + 1); });
+    const skipList = (): any[] => { const out: any[] = []; if (skipRe) (ctx.scene as any).traverse((m: any) => { if ((m.isMesh || m.isInstancedMesh) && skipRe.test(m.name) && m.visible) out.push(m); }); return out; };
+    const rc = mountRiverCamera(river, ctx as any, { skip: skipRe ? skipList : undefined, depth: q.get('depth') === 'draw' ? 'draw' : 'frame' });
     const tc = rc.canvas as HTMLCanvasElement;
     tc.style.zIndex = '4'; tc.style.visibility = 'hidden';
     document.body.appendChild(tc);
@@ -1335,7 +1380,7 @@ export async function startRiverLab(): Promise<void> {
     };
     let island = '';
     tilt = {
-      rc, poseAt, place, canvas: tc, info: () => ({ d0, m0, turn, A0, A1, tier: gov.tier, size: [engineCanvas.width, engineCanvas.height], pose: BEND_POSE }),
+      rc, poseAt, place, canvas: tc, names: () => [...names.entries()], info: () => ({ d0, m0, turn, A0, A1, tier: gov.tier, size: [engineCanvas.width, engineCanvas.height], pose: BEND_POSE }),
       /** Stand at s (0 his pose, 1 the ride) at the governor's `tier` (2: the move's half pixels), the sage at
        *  `tris`, and paint the river for that camera. `keep`: also keep the island's own frame (islandShot). */
       at: async (s: number, tier = 2, tris = 1_150_000, keep = false, water = false): Promise<void> => {
