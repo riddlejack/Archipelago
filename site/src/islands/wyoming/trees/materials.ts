@@ -9,7 +9,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { ATLAS_COLS, ATLAS_ROWS, CLUMP_TILE0, COTTON_CLUMPS, COTTON_TILES, WILLOW_CLUMP, WILLOW_TILE0, WILLOW_TILES } from './atlas';
-import { BARK_TILE, DEAD, DRY, LEAF, NEEDLE, PALE, ROUGH, SPRAY_W, STEM } from './grow';
+import { BARK_TILE, CLUMP_W, DEAD, DRY, LEAF, NEEDLE, PALE, ROUGH, SPRAY_W, STEM } from './grow';
 import { ROW_SLOTS, SHADE_COLS, type Library } from './library';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -102,6 +102,29 @@ const record = (tex: THREE.Texture, slot: any, row0: any) => {
 };
 const hash1 = (x: any) => fract(sin(x.mul(12.9898)).mul(43758.5453));
 const hash4 = (x: any) => fract(sin(vec4(x, x.add(17.13), x.add(31.71), x.add(59.3)).mul(12.9898)).mul(43758.5453));
+/**
+ * A blade's card in the trees' frame, turned towards the eye as it grows (the grove's far level): at grow up to
+ * BB_LO a card lies as its twig holds it; by BB_HI (and always for a far clump) it faces the eye, keeping its own run
+ * as the eye sees it, so it never shows an edge or a flat plate and holds its outline from any side and from above;
+ * a turned card covers more of the eye than one at a slant, so it is drawn BB_SIDE as long and as wide.
+ * Returns the corner's place and the card's normal (towards the eye's side where it faces it).
+ */
+const BB_LO = 1.4, BB_HI = 3, BB_SIDE = 0.9;
+const turnedCard = (mid: any, halfRun: any, halfSide: any, run: any, across: any, size: any, bb: any) => {
+  const eye = towardsEye(mid);
+  const hl = max(length(halfRun), 1e-6), hw = max(length(halfSide), 1e-6);
+  const dirW = halfRun.div(hl), sideW = halfSide.div(hw);
+  const proj = dirW.sub(eye.mul(dot(dirW, eye)));
+  const upP = vec3(0, 1, 0).sub(eye.mul(eye.y));
+  const flat = vec3(1, 0, 0).sub(eye.mul(eye.x));
+  const dP = normalize(select(length(proj).greaterThan(0.08), proj, select(length(upP).greaterThan(0.08), upP, flat)));
+  const sP0 = cross(eye, dP), sP = sP0.mul(select(dot(sP0, sideW).greaterThanEqual(0), float(1), float(-1)));
+  const dB = normalize(mix(dirW, dP, bb)), sB = normalize(mix(sideW, sP, bb));
+  const k = size.mul(mix(float(1), float(BB_SIDE), bb));
+  const at = mid.add(dB.mul(hl.mul(run)).add(sB.mul(hw.mul(across))).mul(k));
+  return { at, n: normalize(cross(dB, sB)) };
+};
+
 /** the narrowest a needle or a leaf is drawn, device pixels; a needle tuft's and an aspen leaf's own width, metres; a tuft's length over its width; how much wider than its twig a spray is */
 const FINE_PX = 1.6, NEEDLE_W = 0.005, LEAF_W = 0.08, NEEDLE_ASPECT = 3.5, SPRAY = 2;
 
@@ -137,10 +160,10 @@ export function swayOffset(U: TreeUniforms) {
  * yaw), iLod (first row, blades kept, how much larger each kept blade is drawn, the tree's scale), iTint (hue -1..1,
  * value -1..1, crowd 0..1, the tree's height in metres).
  */
-export function foliageMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNodeMaterial {
+export function foliageMaterial(lib: Library, U: TreeUniforms, turn = false): THREE.MeshLambertNodeMaterial {
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   const slot = positionGeometry.x, corner = positionGeometry.y;
-  const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4');
+  const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4'), iFade = attribute('iFade', 'vec4');
   const [t0, t1, t2] = record(lib.blades, slot, iLod.x);
   const skyI = floor(t0.w.add(0.5).div(32)), sky = skyI.div(31), deep = t0.w.sub(skyI.mul(32)).div(31);
   const kv = t2.z.add(0.5), valI = floor(kv.div(8)), kind = floor(kv).sub(valI.mul(8)), val = valI.div(127);
@@ -166,13 +189,21 @@ export function foliageMaterial(lib: Library, U: TreeUniforms): THREE.MeshLamber
   // the twig: the cutting leaves a kite of raked needles inside it and none of the triangle's own outline.
   const wide = clamp(corner, 0, 1), run = wide.mul(2).sub(1), across = corner.sub(1.5).mul(2).mul(wide), tipward = wide;
   const halfW = t1.w.mul(widK).mul(mix(float(SPRAY), float(1), leaf));
-  const local = mid.add(half.mul(run).add(side.mul(across).mul(halfW)).mul(shown));
-
   const [yaw, sxz, sy0] = yawStretch(iPos.w, iLod.w);
   const cy = cos(yaw), sy = sin(yaw);
-  const still = yawed(scaled(local, sxz, sy0), cy, sy).add(iPos.xyz);
-  const anchor = yawed(scaled(t0.xyz, sxz, sy0), cy, sy).add(iPos.xyz);
-  const bladeN = yawed(normalize(cross(dir, side)), cy, sy);
+  const toW = (v: any) => yawed(scaled(v, sxz, sy0), cy, sy);
+  let still: any, bladeN: any;
+  if (turn) {
+    // the grove's conifers: the card turns to the eye as it grows (turnedCard); a far clump (its kind NEEDLE, from
+    // the far rows) is grown past BB_HI by construction of its size
+    const card = turnedCard(toW(mid).add(iPos.xyz), toW(half), toW(side.mul(halfW)), run, across, shown.mul(iFade.x), smoothstep(BB_LO, BB_HI, grow));
+    still = card.at; bladeN = card.n;
+  } else {
+    const local = mid.add(half.mul(run).add(side.mul(across).mul(halfW)).mul(shown).mul(iFade.x));
+    still = toW(local).add(iPos.xyz);
+    bladeN = yawed(normalize(cross(dir, side)), cy, sy);
+  }
+  const anchor = toW(t0.xyz).add(iPos.xyz);
   // an aspen leaf quakes on its stalk: its wide end swings across its own face; a twig's point barely trembles
   const tremble = sin(U.time.mul(hash1(slot.add(iPos.x)).mul(7).add(9)).add(hash1(slot.mul(1.7).add(iPos.z)).mul(6.2832)));
   const free = wide;
@@ -423,15 +454,17 @@ export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number): THRE
  * Leaves let the sun through: looking into the light, a lit spray glows (U.transmit). Geometry and instance
  * attributes as the foliage's.
  */
-export function sprayMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNodeMaterial {
+export function sprayMaterial(lib: Library, U: TreeUniforms, turn = false): THREE.MeshLambertNodeMaterial {
   if (!lib.atlas) throw new Error('trees: sprays without a leaf atlas');
   const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   const slot = positionGeometry.x, corner = positionGeometry.y;
-  const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4');
+  const iPos = attribute('iPos', 'vec4'), iLod = attribute('iLod', 'vec4'), iTint = attribute('iTint', 'vec4'), iFade = attribute('iFade', 'vec4');
   const [t0, t1, t2] = record(lib.blades, slot, iLod.x);
   const skyI = floor(t0.w.add(0.5).div(32)), sky = skyI.div(31), deep = t0.w.sub(skyI.mul(32)).div(31);
   const kv = t2.z.add(0.5), valI = floor(kv.div(8)), kind = floor(kv).sub(valI.mul(8)), val = valI.div(127);
-  const wil = float(1).sub(abs(kind.sub(SPRAY_W)).clamp(0, 1));
+  // a willow's spray or clump; a far clump (library.ts farClumps) of either
+  const wil = max(float(1).sub(abs(kind.sub(SPRAY_W)).clamp(0, 1)), float(1).sub(abs(kind.sub(CLUMP_W)).clamp(0, 1)));
+  const isClump = step(4.5, kind);
 
   const ny = float(1).sub(abs(t2.x)).sub(abs(t2.y)), fold = max(ny.negate(), 0);
   const crownN = normalize(vec3(t2.x.add(select(t2.x.greaterThanEqual(0), fold.negate(), fold)), ny, t2.y.add(select(t2.y.greaterThanEqual(0), fold.negate(), fold))));
@@ -447,13 +480,14 @@ export function sprayMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertN
   const half = t1.xyz.mul(lenK.mul(0.5));
   const wide = clamp(corner, 0, 1), run = wide.mul(2).sub(1), across = corner.sub(1.5).mul(2).mul(wide);
   const halfW = t1.w.mul(widK);
-  const local = mid.add(half.mul(run).add(side.mul(across).mul(halfW)).mul(shown));
-
   const [yaw, sxz, sy0] = yawStretch(iPos.w, iLod.w);
   const cy = cos(yaw), sy = sin(yaw);
-  const still = yawed(scaled(local, sxz, sy0), cy, sy).add(iPos.xyz);
-  const anchor = yawed(scaled(t0.xyz, sxz, sy0), cy, sy).add(iPos.xyz);
-  const bladeN = yawed(normalize(cross(dir, side)), cy, sy);
+  const toW = (v: any) => yawed(scaled(v, sxz, sy0), cy, sy);
+  // the card turns to the eye as it grows, and a far clump always faces it (turnedCard)
+  const card = turnedCard(toW(mid).add(iPos.xyz), toW(half), toW(side.mul(halfW)), run, across, shown.mul(iFade.x), turn ? max(smoothstep(BB_LO, BB_HI, grow), isClump) : float(0));
+  const still = card.at;
+  const anchor = toW(t0.xyz).add(iPos.xyz);
+  const bladeN = card.n;
   // the spray swings on its twig across its own face; a far card stands for many and barely moves
   const h1 = hash1(slot.add(iPos.x)), h2 = hash1(slot.mul(1.7).add(iPos.z));
   const tremble = sin(U.time.mul(h1.mul(5).add(6)).add(h2.mul(6.2832))).add(sin(U.time.mul(h2.mul(9).add(11)).add(h1.mul(6.2832))).mul(0.4));
@@ -464,14 +498,14 @@ export function sprayMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertN
   const crownW = yawed(crownN, cy, sy);
   const facing = smoothstep(-0.55, 0.3, dot(crownW, eye));
   const outward = bladeN.mul(select(dot(bladeN, crownW).greaterThanEqual(0), float(1), float(-1)));
-  const calm = clamp(grow.sub(1).div(5), 0, 1);
+  const calm = max(clamp(grow.sub(1).div(5), 0, 1), isClump);
   const n = normalize(normalize(mix(outward, crownW, mix(0.45, 0.8, calm))).add(U.sun.mul(0.15)));
   m.normalNode = normalize(transformDirection(n, modelViewMatrix).toVarying('vSprayN'));
 
   // which tile: a cottonwood's of the first eight, a willow's of the last four; half mirrored
   const pick = hash1(slot.mul(0.613).add(iPos.x.mul(0.37)).add(iPos.z.mul(0.11)));
   // a card drawn several times its size stands for a clump of sprays: it is cut from a clump tile (more of them the larger)
-  const clumpy = step(hash1(slot.mul(0.271).add(iPos.z.mul(0.53))), smoothstep(1.7, 3.4, grow));
+  const clumpy = max(step(hash1(slot.mul(0.271).add(iPos.z.mul(0.53))), smoothstep(1.7, 3.4, grow)), isClump);
   const near = mix(floor(pick.mul(COTTON_TILES)), floor(pick.mul(WILLOW_TILES)).add(WILLOW_TILE0), wil);
   const far = mix(floor(pick.mul(COTTON_CLUMPS)).add(CLUMP_TILE0), float(WILLOW_CLUMP), wil);
   const tile = mix(near, far, clumpy);
@@ -497,8 +531,9 @@ export function sprayMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertN
   const sunSide = smoothstep(-0.7, 0.7, dot(crownW, U.sun));
   const through = float(1).sub(deep);
   const hfrac = still.y.sub(iPos.y).div(iTint.w).clamp(0, 1), crowd = iTint.z;
-  const sunReach = max(pow(through, mix(1.6, 0.55, sunSide)).mul(mix(0.75, 1, facing)).mul(mix(float(1), smoothstep(0.08, 0.7, hfrac), crowd.mul(0.8))), 0.08);
-  const skyReach = mix(0.38, 1, sky).mul(mix(0.8, 1, facing)).mul(mix(float(1), mix(0.5, 1, hfrac), crowd));
+  // (round three: the inside of a crown no darker than his 007's shaded crowns, about half the lit side)
+  const sunReach = max(pow(through, mix(1.6, 0.55, sunSide)).mul(mix(0.75, 1, facing)).mul(mix(float(1), smoothstep(0.08, 0.7, hfrac), crowd.mul(0.8))), 0.2);
+  const skyReach = mix(0.6, 1, sky).mul(mix(0.85, 1, facing)).mul(mix(float(1), mix(0.6, 1, hfrac), crowd));
   const tint = value.mul(leanC);
   m.colorNode = leaf.rgb.mul(tint.mul(sunReach).toVarying('vSprayShade'));
   m.aoNode = skyReach.div(sunReach).toVarying('vSpraySky');

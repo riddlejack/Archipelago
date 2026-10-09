@@ -15,11 +15,18 @@
 // and a straight-down orthographic camera): everything at FULL px/m, falling with the 1.6th power of the scale (a
 // far tree's blades are smaller on screen than a near one's, not the same size), and one factor on the whole view
 // if it would still pass the triangle budget. Counts are rounded up to tiers a factor sqrt(2) apart, one draw each.
+// The grove's far level (round three; farLevel 'clumps', the default for a placed grove): as a tree's blades grow they
+// turn to face the eye (materials.ts turnedCard: no card is ever seen edge-on or flat), and once a kept blade would be
+// drawn as large as a clump of its crown the tree hands over to its clumps (clumps.ts: the crown binned into about
+// a hundred cubes, each a card the size of what its twigs cover, turned to the eye), the two areas summing to the
+// crown's through the handover, the clumps thinned the same way past it. No spire, no crossed cards: the same tree
+// from 25 m to the farthest view and from 3 degrees to straight down (frames/wyoming-trees-2026-10-08-r3-*.jpg).
+// The room's grove keeps round two's spire (grove.ts farLevel 'spire').
 // Nothing here knows the islands engine.
 import * as THREE from 'three/webgpu';
-import { CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P_SCALE, P_STRETCH, P_TALL, P_TREE, P_UP, P_VAL, P_YAW, type Cell, type Placement } from './field';
+import { BROAD_CROWN, CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P_SCALE, P_STRETCH, P_TALL, P_TREE, P_UP, P_VAL, P_YAW, type Cell, type Placement } from './field';
 import { MAX_BLADES, MAX_WOOD } from './grow';
-import { buildLibrary, type Library, type TreeSet } from './library';
+import { HAND_FROM, buildLibrary, type Library, type TreeSet } from './library';
 import { TUBE_SIDES, foliageMaterial, makeUniforms, shadeMaterial, spireMaterial, sprayMaterial, tubeMaterial, woodMaterial, type TreeUniforms } from './materials';
 
 export type { Placement } from './field';
@@ -67,6 +74,13 @@ export interface TreesOptions {
    * for a placed list with no field of kinds (the lidar's trees: creek.ts, grove.ts), 'hill' for a field.
    */
   set?: TreeSet;
+  /**
+   * The grove's far level: 'clumps' (default; library.ts farClumps: the crown gathered into clumps that face the eye,
+   * handed over to from the blades as they grow, and every card turned to the eye as it grows) or 'spire' (the
+   * crossed far cards of round two, kept for the Wyoming room's grove until it is looked at again). The hill's set
+   * always has the spire.
+   */
+  farLevel?: 'clumps' | 'spire';
 }
 
 export interface TreesStats {
@@ -84,6 +98,7 @@ export interface TreesStats {
 
 export interface Trees {
   object: THREE.Group;
+  /** resolves once the trees are fully dressed: the library grown, its bark maps decoded, the draws made (a cut may hold its first frame on it) */
   ready: Promise<void>;
   update(dt: number, t: number, camera: THREE.Camera, viewportHeightPx?: number): void;
   setWind(speed: number, fromDeg: number): void;
@@ -95,8 +110,11 @@ export interface Trees {
   dispose(): void;
 }
 
-const STRIDE = 12;
 const NAMES = ['iPos', 'iLod', 'iTint'];
+/** the foliage's instances carry a fourth: iFade (x: the share of its size a blade or clump is drawn at, as the far level hands over) */
+const LEAF_NAMES = ['iPos', 'iLod', 'iTint', 'iFade'];
+/** the fewest clumps a far tree keeps (each then drawn larger, so its crown's area holds) */
+const FEW_CLUMPS = 40;
 
 function tierSizes(least: number, most: number, factor: number): number[] {
   const out: number[] = [];
@@ -115,10 +133,12 @@ class Batch {
   mesh: THREE.Mesh;
   data: Float32Array;
   count = 0;
+  readonly stride: number;
   private cap: number;
   constructor(private readonly base: THREE.BufferGeometry, private readonly range: number, material: THREE.Material, private readonly names: string[], cap = 32) {
     this.cap = cap;
-    this.data = new Float32Array(cap * STRIDE);
+    this.stride = names.length * 4;
+    this.data = new Float32Array(cap * this.stride);
     this.mesh = new THREE.Mesh(this.geometry(), material);
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
@@ -128,7 +148,7 @@ class Batch {
     g.setAttribute('position', this.base.getAttribute('position'));
     if (this.base.index) g.setIndex(this.base.index);
     g.setDrawRange(0, this.range);
-    const buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
+    const buffer = new THREE.InstancedInterleavedBuffer(this.data, this.stride, 1);
     buffer.setUsage(THREE.DynamicDrawUsage);
     this.names.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
     g.instanceCount = 0;
@@ -137,7 +157,7 @@ class Batch {
   next(): number {
     if (this.count === this.cap) {
       this.cap *= 2;
-      const d = new Float32Array(this.cap * STRIDE);
+      const d = new Float32Array(this.cap * this.stride);
       d.set(this.data);
       this.data = d;
       const old = this.mesh.geometry;
@@ -146,7 +166,7 @@ class Batch {
       old.deleteAttribute('position'); old.setIndex(null);
       old.dispose();
     }
-    return this.count++ * STRIDE;
+    return this.count++ * this.stride;
   }
   done() {
     const g = this.mesh.geometry as THREE.InstancedBufferGeometry;
@@ -155,7 +175,7 @@ class Batch {
     if (this.count > 0) {
       const buffer = (g.getAttribute(this.names[0]) as THREE.InterleavedBufferAttribute).data;
       buffer.clearUpdateRanges();
-      buffer.addUpdateRange(0, this.count * STRIDE);
+      buffer.addUpdateRange(0, this.count * this.stride);
       buffer.needsUpdate = true;
     }
   }
@@ -241,31 +261,35 @@ export function createTrees(o: TreesOptions): Trees {
 
   const cot0 = Math.hypot(U.sun.value.x, U.sun.value.z) / Math.max(0.2, U.sun.value.y);
   const set: TreeSet = o.set ?? (o.place?.length && !o.kind ? 'grove' : 'hill');
-  const ready = buildLibrary(seed, cot0, 8, set).then((l) => {
+  const clumps = set === 'grove' && o.farLevel !== 'spire';
+  const ready = buildLibrary(seed, cot0, 8, set, clumps).then((l) => {
     if (disposed) { l.dispose(); return; }
     lib = l;
-    field = new Field(l.trees, { conifer: l.conifers, aspen: l.aspens, cottonwood: l.cottonwoods, willow: l.willows }, { seed, heightAt: o.heightAt, density: o.density, kind: o.kind, bounds: o.bounds });
+    field = new Field(l.trees, { conifer: l.conifers, aspen: l.aspens, cottonwood: l.cottonwoods, willow: l.willows }, { seed, heightAt: o.heightAt, density: o.density, kind: o.kind, bounds: o.bounds, broadCrown: clumps ? BROAD_CROWN : 1 });
     if (o.place?.length) extra = field.placed(o.place);
-    const leaf = foliageMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.12), tube = tubeMaterial(l, U);
+    const leaf = foliageMaterial(l, U, clumps), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.12), tube = tubeMaterial(l, U);
     materials.push(leaf, bark, under, tube);
-    leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
+    leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, LEAF_NAMES));
     wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
     tubes = tubeSizes.map((n) => new Batch(tubeBase, n * TUBE_SIDES * 6, tube, NAMES));
     if (l.atlas) {
-      const sp = sprayMaterial(l, U);
+      const sp = sprayMaterial(l, U, clumps);
       materials.push(sp);
-      sprays = leafSizes.map((n) => new Batch(leafBase, n * 3, sp, NAMES));
+      sprays = leafSizes.map((n) => new Batch(leafBase, n * 3, sp, LEAF_NAMES));
     }
     for (const b of [...leaves, ...sprays, ...wood, ...tubes]) {
       b.mesh.castShadow = b.mesh.receiveShadow = o.shadowMap === true;
       b.mesh.onBeforeRender = probe;
       object.add(b.mesh);
     }
-    const far = spireMaterial(U);
-    materials.push(far);
-    spire = new Batch(spireBase, 9, far, ['iPos', 'iShape', 'iTint'], 256);
-    spire.mesh.onBeforeRender = probe;
-    object.add(spire.mesh);
+    // (the grove's trees have their own far level, the clumps: no spire)
+    if (!clumps) {
+      const far = spireMaterial(U);
+      materials.push(far);
+      spire = new Batch(spireBase, 9, far, ['iPos', 'iShape', 'iTint'], 256);
+      spire.mesh.onBeforeRender = probe;
+      object.add(spire.mesh);
+    }
     if (o.groundShade !== false) {
       shade = new Batch(shadeBase, 18, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -9; // before any other transparent thing but the sage's shade: it darkens the ground and nothing else
@@ -462,8 +486,37 @@ export function createTrees(o: TreesOptions): Trees {
     if (spire) spire.count = 0;
     const left = Math.max(60_000, budget - woodTris - tubeTris - shadeTris - n * 3);
     const sTop = Math.max(1, Math.min(FULL, sMost));
-    const kept = (i: number, k: number, g: number): number => rel[i] < FAR_LO ? 0 : Math.max(FEWEST, Math.min(all[i], want[i] * g * Math.pow(Math.min(1, rel[i] / sTop), k)));
-    const total = (k: number, g: number): number => { let s = 0; for (let i = 0; i < n; i++) { const c = kept(i, k, g); if (c) s += leafSizes[tierOf(leafSizes, c)]; } return s; };
+    // A grove tree's far level: as its kept blades grow towards a clump's size (grow from HAND_FROM * farAt to farAt)
+    // they shrink away while its clumps come in at their own size, the two areas summing to the crown's; past farAt
+    // the clumps alone, thinned the same way the blades are (every prefix the whole crown) down to FEW_CLUMPS.
+    const farOf = (i: number) => L.trees[vCell[i].trees[vOff[i] + P_TREE]];
+    const kept = (i: number, k: number, g: number): number => {
+      const ft = farOf(i);
+      if (rel[i] < FAR_LO && !ft.farCount) return 0;
+      return Math.max(FEWEST, Math.min(all[i], want[i] * g * Math.pow(Math.min(1, rel[i] / sTop), k)));
+    };
+    const growOf = (i: number, keep: number) => Math.sqrt(all[i] / (keep * 0.925));
+    const handOf = (i: number, keep: number): number => {
+      const ft = farOf(i);
+      if (!ft.farCount || !keep) return 0;
+      const t = (growOf(i, keep) / ft.farAt - HAND_FROM) / (1 - HAND_FROM);
+      return Math.min(1, Math.max(0, t));
+    };
+    const clumpsOf = (i: number, keep: number): number => {
+      const ft = farOf(i), gr = growOf(i, keep);
+      return Math.max(Math.min(FEW_CLUMPS, ft.farCount), Math.min(ft.farCount, Math.round(ft.farCount * Math.pow(Math.min(1, (2 * ft.farAt) / gr), 2))));
+    };
+    const total = (k: number, g: number): number => {
+      let s = 0;
+      for (let i = 0; i < n; i++) {
+        const c = kept(i, k, g);
+        if (!c) continue;
+        const x = handOf(i, c);
+        if (x < 1) s += leafSizes[tierOf(leafSizes, c)];
+        if (x > 0) s += leafSizes[tierOf(leafSizes, clumpsOf(i, c))];
+      }
+      return s;
+    };
     let g = 1, cutK = 0;
     if (total(0, 1) > left) {
       if (total(K_MOST, 1) > left) {
@@ -478,17 +531,29 @@ export function createTrees(o: TreesOptions): Trees {
       }
     }
     let leafTris = 0;
+    const put = (b: Batch, P: Float32Array, q: number, row: number, count: number, grow: number, fade: number) => {
+      const w = b.next(), d = b.data;
+      d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawOf(P, q);
+      d[w + 4] = row; d[w + 5] = count; d[w + 6] = grow; d[w + 7] = P[q + P_SCALE];
+      d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
+      d[w + 12] = fade; d[w + 13] = 0; d[w + 14] = 0; d[w + 15] = 0;
+    };
     for (let i = 0; i < n; i++) {
       const P = vCell[i].trees, q = vOff[i], s = vS[i];
       const p = L.trees[P[q + P_TREE]];
       const keep = kept(i, cutK, g);
       const kindOf = p.params.kind, broad = kindOf !== 'conifer';
-      if (keep) {
-        const tier = tierOf(leafSizes, keep), b = (kindOf === 'cottonwood' || kindOf === 'willow') && sprays.length ? sprays[tier] : leaves[tier], w = b.next(), d = b.data;
-        d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawOf(P, q);
+      const bs = (kindOf === 'cottonwood' || kindOf === 'willow') && sprays.length ? sprays : leaves;
+      const x = handOf(i, keep);
+      if (keep && x < 1) {
         // the last 15% of the kept blades are shrinking away, so the kept area is that of about 0.925 of them
-        d[w + 4] = p.row; d[w + 5] = keep; d[w + 6] = Math.sqrt(all[i] / (keep * 0.925)); d[w + 7] = P[q + P_SCALE];
-        d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = P[q + P_CROWD]; d[w + 11] = P[q + P_TALL];
+        const tier = tierOf(leafSizes, keep);
+        put(bs[tier], P, q, p.row, keep, growOf(i, keep), Math.sqrt(1 - x));
+        leafTris += leafSizes[tier];
+      }
+      if (keep && x > 0) {
+        const kc = clumpsOf(i, keep), tier = tierOf(leafSizes, kc);
+        put(bs[tier], P, q, p.farRow, kc, Math.sqrt(p.farCount / (kc * 0.925)), Math.sqrt(x));
         leafTris += leafSizes[tier];
       }
       if (spire && keep < SPIRE_UNDER) {

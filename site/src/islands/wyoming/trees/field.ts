@@ -12,6 +12,16 @@ import type { Kind } from './grow';
 import type { TreeInfo } from './library';
 
 export const CELL = 32;
+/**
+ * A placed broadleaf tree's crown is drawn this much wider than the lidar's radius (round three). The radius is
+ * sqrt(area / pi) of the crown's watershed basin trimmed to cells over a quarter of its top, and a cottonwood's
+ * crown fills its reach thinly: seen straight down over the creek cut, the crowns drawn at the lidar's radius
+ * covered 0.41 of what the height model covers at 2 m (2.8% of the slab against 6.8%), and from the ground they
+ * read as narrow lollipops where his (007) are full. At 1.55 (the stretch now allowed to 1.5) they cover 0.53 to
+ * 0.62 of it in every 20 m cell from 5% to 60% cover (cells' correlation 0.76), so the dense ground stays the
+ * denser. (Conifers keep the lidar's radius: a spruce fills its cone.)
+ */
+export const BROAD_CROWN = 1.55;
 /** metres between candidates */
 const PITCH = 3.3;
 
@@ -76,6 +86,8 @@ export interface FieldOptions {
   /** 0 conifers .. 1 aspen: the chance a tree here is an aspen */
   kind?: (east: number, north: number) => number;
   bounds?: [number, number, number, number];
+  /** a placed broadleaf crown is drawn this much wider than its given radius (BROAD_CROWN for the creek; 1 keeps round two's) */
+  broadCrown?: number;
 }
 
 /** floats per placed tree, and the offsets into its record */
@@ -105,7 +117,7 @@ export class Field {
     const order = list.slice().sort((a, b) => cost(a) - cost(b));
     const tree = order[pickRand < 0.6 || order.length < 2 ? 0 : 1];
     const p = this.lib[tree], scale = Math.min(1.5, Math.max(0.55, want / p.params.height));
-    return { tree, scale, stretch: Math.min(1.35, Math.max(0.75, radius / (0.82 * p.radius * scale))) };
+    return { tree, scale, stretch: Math.min(1.5, Math.max(0.75, radius / (0.82 * p.radius * scale))) };
   }
 
   private choose(aspen: boolean, want: number, pickRand: number): { tree: number; scale: number } {
@@ -134,13 +146,15 @@ export class Field {
     // cottonwood, or a willow clump under 4.5 m; and a stand's trees are crowded by the list itself where not told.
     const grove = this.lists.aspen.length === 0 && this.lists.cottonwood.length > 0;
     const kinds = list.map((t) => kindFor(t, grove));
+    const reachOf = (t: Placement, k: Kind) => (t.radius !== undefined && grove && (k === 'cottonwood' || k === 'willow') ? t.radius * (this.o.broadCrown ?? 1) : t.radius);
     const crowd = crowding(list.map((t) => ({ east: t.east, north: t.north, height: t.height ?? 12, radius: t.radius ?? (t.height ?? 12) * 0.22 })));
     const T = new Float32Array(list.length * PLACED);
     list.forEach((t, i) => {
       const h = (k: number) => hash2(i, k, this.o.seed + 77);
       const kind = kinds[i];
       const want = t.height ?? (t.tree !== undefined ? 0 : kind === 'aspen' ? 9 : 14);
-      const chosen = t.tree === undefined && (t.radius !== undefined || grove || kind === 'cottonwood' || kind === 'willow') ? this.chooseFor(kind, want, t.radius ?? want * (kind === 'conifer' ? 0.16 : 0.24), h(11)) : undefined;
+      const rad = reachOf(t, kind);
+      const chosen = t.tree === undefined && (rad !== undefined || grove || kind === 'cottonwood' || kind === 'willow') ? this.chooseFor(kind, want, rad ?? want * (kind === 'conifer' ? 0.16 : 0.24), h(11)) : undefined;
       this.put(T, i, t.east, t.north, kind === 'aspen', want, t.crowd ?? crowd[i], h, t.tree, t.yawDeg !== undefined ? (t.yawDeg * Math.PI) / 180 : undefined, chosen, t.up);
     });
     return { trees: T, count: list.length, shade: null, shadeKey: -1 };

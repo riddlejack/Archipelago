@@ -87,6 +87,8 @@ export function mountGrove(o: GroveOptions): Grove {
     bounds: [0, 0, 0, 0],
     place,
     set: 'grove',
+    // the room's grove keeps round two's far form until the room is looked at again (index.ts farLevel)
+    farLevel: 'spire',
     wind: o.wind ?? { speed: 3.0, fromDeg: 315 },
     sun: o.sun,
     seed: o.seed,
