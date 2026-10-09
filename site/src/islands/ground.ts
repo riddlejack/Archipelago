@@ -982,8 +982,10 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
   const applyAniso = (tier: number): void => setAnisotropy(tier === 0 ? Math.min(8, maxAniso) : tier === 1 ? Math.min(4, maxAniso) : 1);
   applyAniso(ctx.governor.tier);
 
+  // The anisotropy is the mount's tier's and stays: three takes a sampler's new anisotropy only with the texture's
+  // new version, which uploads every map again and makes its mips (on October 8 with <img> maps that was 470 to
+  // 580 ms of Australia's frame at each step of the governor, the freeze on a fast zoom; 20 to 70 ms decoded).
   const setTier = (tier: number): boolean => {
-    applyAniso(tier);
     if (leanAt(tier) === lean) return false;
     lean = leanAt(tier);
     const next = build(lean);
