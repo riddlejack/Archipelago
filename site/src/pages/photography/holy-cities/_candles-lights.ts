@@ -471,8 +471,10 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
     // (Jerusalem's head: no chain runs up into the foot of the building above; each is lost in the dark under `dark`)
     const dark = kindleIn?.dark;
     if (kind === 'lamp' && dark !== undefined && layerTop + top < dark + CHAIN_DARK) {
-      const a0 = dark - (layerTop + top);
-      const mask = `linear-gradient(to bottom, transparent ${a0.toFixed(0)}px, #000 ${(a0 + CHAIN_DARK).toFixed(0)}px)`;
+      // (the chain alone: the lamp and its glow are whole wherever it hangs, so none is a dim shape with half a flame)
+      const a1 = Math.min(dark - (layerTop + top) + CHAIN_DARK, (sp.fy - 70) * s);
+      const a0 = Math.min(dark - (layerTop + top), a1 - 40);
+      const mask = `linear-gradient(to bottom, transparent ${a0.toFixed(0)}px, #000 ${a1.toFixed(0)}px)`;
       el.style.setProperty('-webkit-mask-image', mask);
       el.style.setProperty('mask-image', mask);
     }
