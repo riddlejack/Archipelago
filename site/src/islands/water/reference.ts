@@ -90,13 +90,15 @@
 //   and the gate at a face is at least the memory on either side. A front that arrives from breaking water and still
 //   lifts the water as a bore does (brk over holdBreak: a captured bore of height H in depth h has brk about H / 3h)
 //   is breaking, and the face ahead of it opens; one that weakens under holdBreak lets go, and the surf ends where the
-//   bores end. The memory fades over `hold` seconds (2: gone before the next wave, 8.65 s later, so each wave must
-//   break on the bar for itself and a patch of water never stays breaking because the last wave did). One more texel
-//   read (the inflow neighbour's T_h). Nothing at rest (brk = 0, mem stays 0); volume untouched (mem is not water).
-//   hold = 0 (the default) is the gate alone. With hold = 2 on the full bay of the swell tests below, the deep-water
-//   rows differ by 26% (the limit is 15%), 39 cells stay parked on a slope at 768 x 512, and the 384 x 256 ledger is
-//   off by 3e-6 (limit 1e-6): the memory holds under 1.2% of the time beyond 5 m of water, so the cause is elsewhere
-//   and not yet found; until it is, an island turns the memory on (`water.hold`). On the section above with the record's swell and [0.25, 0.45] (reference.test.ts):
+//   bores end. The memory fades as exp(-t / hold) (2: a hundredth of it left when the next wave comes 8.65 s later, and
+//   it cannot renew itself once under 0.25, so each wave must break on the bar for itself and a patch of water never
+//   stays breaking because the last wave did). One more texel read (the inflow neighbour's T_h). Nothing at rest
+//   (brk = 0, mem stays 0); volume untouched (mem is not water). hold = 0 (the default) is the gate alone; an island
+//   turns it on (`water.hold`). The full-bay swell tests pass with hold = 2 as with 0 (WATER_HOLD=2 runs them): beyond
+//   5 m of water the memory averages 0.003 and the rows' wave heights move under 1% (2.249 against 2.243 m at 5 m,
+//   1.794 against 1.798 at 16 m); it doubles the set-up near the shore (29 cm against 15), and with it the films
+//   on the beach whose float32 rounding is the volume ledger (3.0e-6 against 1.5e-6 over 20 minutes).
+//   On the section above with the record's swell and [0.25, 0.45] (reference.test.ts):
 //   held fronts reach the terrace's inner end (17% of the time there, none without), brk at the fronts (p98) 0.100
 //   against 0.075, Hs 30 m out 1.12 m against 1.28. The foam (foam.ts) takes a held front as a broken bore.
 //
