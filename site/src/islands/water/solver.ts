@@ -458,18 +458,24 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     // (+x) take the characteristic boundary condition (openFace).
     const xC: TslNode = U.x0.add(float(c.i).mul(U.dx)).toVar();
     const zCw: TslNode = U.z0.add(float(c.j).mul(U.dx)).toVar();
-    If(hasS.not().and(U.open.mul(U.oPZ).greaterThan(0.5)), () => {
-      const f: TslNode = openFace(Hc, zC, xC, U.zRef, 0, -1);
-      vNew.assign(f.x);
-      qyNew.assign(f.y);
-    });
-    If(hasE.not().and(U.open.mul(U.oPX).greaterThan(0.5)), () => {
-      const f: TslNode = openFace(Hc, zC, xC.add(U.dx.mul(0.5)), zCw, -1, 0);
-      uNew.assign(f.x);
-      qxNew.assign(f.y);
-    });
+    // (only the sides the island opens are compiled: each is 32 cosines unrolled)
+    if (edges.pz) {
+      If(hasS.not().and(U.open.mul(U.oPZ).greaterThan(0.5)), () => {
+        const f: TslNode = openFace(Hc, zC, xC, U.zRef, 0, -1);
+        vNew.assign(f.x);
+        qyNew.assign(f.y);
+      });
+    }
+    if (edges.px) {
+      If(hasE.not().and(U.open.mul(U.oPX).greaterThan(0.5)), () => {
+        const f: TslNode = openFace(Hc, zC, xC.add(U.dx.mul(0.5)), zCw, -1, 0);
+        uNew.assign(f.x);
+        qxNew.assign(f.y);
+      });
+    }
     // The sponge: the faces' velocities drawn toward the incoming field's (linear waves: u = eta sqrt(g / h) along
     // each component's heading), where the still water over the sill is at least 5 cm.
+    if (sponge.width > 0) {
     const sp: TslNode = spongeAt(c.i, c.j).toVar();
     If(sp.x.greaterThan(0), () => {
       const keep: TslNode = exp(sp.x.mul(U.dt4).mul(-0.25)).toVar();
@@ -487,6 +493,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       If(hasE, () => fieldAt(xC.add(U.dx.mul(0.5)), zCw, zE, 0, uNew, qxNew));
       If(hasS, () => fieldAt(xC, zCw.add(U.dx.mul(0.5)), zS, 1, vNew, qyNew));
     });
+    }
     return vec4(uNew, vNew, qxNew, qyNew);
   });
 
@@ -502,21 +509,27 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     // row 0, from T_h(n) here, as the velocity pass works out the stored ones (their discharge is out of the domain)
     const xC: TslNode = U.x0.add(float(c.i).mul(U.dx)).toVar();
     const zCw: TslNode = U.z0.add(float(c.j).mul(U.dx)).toVar();
-    If(c.i.equal(int(0)).and(U.open.mul(U.oMX).greaterThan(0.5)), () => {
-      qxW.assign(openFace(Hc, zb, xC.sub(U.dx.mul(0.5)), zCw, 1, 0).y.negate());
-    });
-    If(c.j.equal(int(0)).and(U.open.mul(U.oMZ).greaterThan(0.5)), () => {
-      qyN.assign(openFace(Hc, zb, xC, zCw.sub(U.dx.mul(0.5)), 0, 1).y.negate());
-    });
+    if (edges.mx) {
+      If(c.i.equal(int(0)).and(U.open.mul(U.oMX).greaterThan(0.5)), () => {
+        qxW.assign(openFace(Hc, zb, xC.sub(U.dx.mul(0.5)), zCw, 1, 0).y.negate());
+      });
+    }
+    if (edges.mz) {
+      If(c.j.equal(int(0)).and(U.open.mul(U.oMZ).greaterThan(0.5)), () => {
+        qyN.assign(openFace(Hc, zb, xC, zCw.sub(U.dx.mul(0.5)), 0, 1).y.negate());
+      });
+    }
     const net: TslNode = Vc.z.sub(qxW).add(Vc.w.sub(qyN)).toVar();
     const etaNew: TslNode = Hc.x.sub(U.dtdx.mul(net)).toVar();
     // the sponge: the surface drawn toward the incoming field where the cell is wet (never under its bed)
-    const sp: TslNode = spongeAt(c.i, c.j).toVar();
-    If(sp.x.greaterThan(0).and(etaNew.sub(zb).greaterThan(U.hDry)).and(U.level.sub(zb).greaterThan(0.05)), () => {
-      const keep: TslNode = exp(sp.x.mul(U.dt4).mul(-0.25));
-      const target: TslNode = U.level.add(incoming(xC, zCw, sp.y, sp.z).y).toVar();
-      etaNew.assign(max(target.add(etaNew.sub(target).mul(keep)), zb));
-    });
+    if (sponge.width > 0) {
+      const sp: TslNode = spongeAt(c.i, c.j).toVar();
+      If(sp.x.greaterThan(0).and(etaNew.sub(zb).greaterThan(U.hDry)).and(U.level.sub(zb).greaterThan(0.05)), () => {
+        const keep: TslNode = exp(sp.x.mul(U.dt4).mul(-0.25));
+        const target: TslNode = U.level.add(incoming(xC, zCw, sp.y, sp.z).y).toVar();
+        etaNew.assign(max(target.add(etaNew.sub(target).mul(keep)), zb));
+      });
+    }
     // the envelope: the size of the last crest or trough here, fading over envSeconds
     const env = max(abs(etaNew.sub(U.level)), Hc.y.mul(U.envKeep));
     const brk: TslNode = F(0).toVar();
