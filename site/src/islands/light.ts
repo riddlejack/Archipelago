@@ -177,10 +177,14 @@ export function makeLight(
   const up = new Vector3(0, 1, 0);
   const c = new Vector3();
 
+  /** Radians the light may turn before the map is drawn again: half a texel of shift (an eighth of the penumbra) for a caster as tall
+   *  as the whole box (set at each fit). An island whose clock moves its sun a little every frame (High places)
+   *  had the 4096 map drawn on every frame; now it is drawn when the shadows have moved by half a texel. */
+  let turnLimit = 0;
   const update = (mapSize: number): boolean => {
     if (direction.lengthSq() < 1e-12) direction.set(0, 1, 0);
     direction.normalize();
-    if (placed.distanceToSquared(direction) < 1e-12 && placedSize === mapSize) return false;
+    if (placedSize === mapSize && placed.distanceTo(direction) <= turnLimit) return false;
     placed.copy(direction);
     placedSize = mapSize;
     const cy = (box.y0 + box.y1) / 2;
@@ -226,6 +230,7 @@ export function makeLight(
     // that touches the back face shadowing it (the foot of a cliff) is pushed a texel deeper so the join is
     // shadow, not a row of lit texels. (Tried from 0.3 to 3 texels: a few dozen pixels change in a frame.)
     const metresPerTexel = Math.max(r - l, t - b) / mapSize;
+    turnLimit = Math.max(1e-6, (0.5 * metresPerTexel) / Math.max(1, box.y1 - box.y0));
     const range = cam.far - cam.near;
     sun.shadow.normalBias = 0;
     sun.shadow.bias = metresPerTexel / range;

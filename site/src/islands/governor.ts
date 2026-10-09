@@ -10,8 +10,10 @@
 //      full rate is tried once more; if that fails the lock stays for the session.
 //   1  render scale 0.75
 //   2  render scale 0.5
-//   3  render scale 0.5, 1024 shadows, half the rate again (30 on a 60 Hz or a locked 120 Hz display)
-//   4  a still: no drift; drawn only while the pointer moves the camera
+//   3  render scale 0.375, 1024 shadows, at the rate in force: the lowest tier holds 60, so its savings are pixels,
+//      never frames (it halved the rate until October 9; measured then at the closest views, ms a frame at device
+//      pixel ratio 2, 1, 0.75: Wyoming 27.1, 10.0, 8.2; Abisko 15.7, 8.1, 6.6; Australia 16.3, 7.3, 5.7)
+//   4  a still: no drift; drawn only while the pointer moves the camera (render scale 0.5)
 //
 // The loop calls tick() on every animation frame, saying whether it drew. Intervals between animation frames
 // give the display's period (the typical interval of the fastest windows seen, two in a row, taken as a common
@@ -46,7 +48,7 @@ const TIERS: TierSpec[] = [
   { scale: 1, shadow: 4096, still: false },
   { scale: 0.75, shadow: 4096, still: false },
   { scale: 0.5, shadow: 4096, still: false },
-  { scale: 0.5, shadow: 1024, still: false },
+  { scale: 0.375, shadow: 1024, still: false },
   { scale: 0.5, shadow: 1024, still: true },
 ];
 
@@ -128,10 +130,9 @@ export class IslandGovernor {
     return this.period < (1000 / 90) * 1.06;
   }
 
-  /** Animation frames per drawn frame: 1, 2 under the lock, doubled again at tier 3. */
+  /** Animation frames per drawn frame: 1, or 2 under the lock (a fast display held to a clean half). */
   get stride(): number {
-    const locked = this.lock !== 'off' && this.canLock ? 2 : 1;
-    return this.tier === 3 ? locked * 2 : locked;
+    return this.lock !== 'off' && this.canLock ? 2 : 1;
   }
 
   /** Forget the current window (a hidden page, a pause, a resize). */
@@ -198,8 +199,8 @@ export class IslandGovernor {
     const mean = s.reduce((a, b) => a + b, 0) / s.length;
     const P = still ? this.period : this.period * this.stride;
     // slow: most frames late, or a quarter of them doubled; it takes two such windows in a row (a second) to
-    // act, so one burst of work does not cost the island its quality; the still only when most frames run at
-    // half rate or worse at tier 3
+    // act, so one burst of work does not cost the island its quality; the still only when the median frame at
+    // tier 3 is a third late or more
     // or uneven: one frame in twelve or more takes a period too long. Seen on his 120 Hz screen (October 8): a
     // fifth of the frames doubled, the median still on time, and the picture switching between 8.3 and 16.7 ms
     // four hundred times in twelve seconds, which judders worse than a steady 60 and which the two tests above

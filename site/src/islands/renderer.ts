@@ -386,6 +386,13 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   scene.backgroundNode = background ?? voidNode;
 
   const scenePass = pass(scene, camera, { samples: antialias === 'msaa' ? 4 : 0 });
+  // The multisampled colour is not written back to memory after the pass: what is read later is its resolve (the
+  // output). three then makes it a transient attachment (on a tiled GPU it never leaves the tile; at 4000 x 2400
+  // the 4x half-float colour is 307 MB a frame). The depth stays stored: on WebGPU it cannot be resolved, and the
+  // pick reads sample 0 of it (a depth made transient may never be stored, so it cannot be kept for a pick's frame
+  // alone: tried, a validation error on that frame). ?msaastore=all (lab) stores the colour too, as before.
+  const sceneTarget = scenePass.renderTarget;
+  sceneTarget.storeMultisampledColorBuffer = typeof location !== 'undefined' && new URLSearchParams(location.search).get('msaastore') === 'all';
   let shown = renderOutput(scenePass);
   if (antialias === 'fxaa') shown = fxaa(shown) as unknown as typeof shown;
   // half a code value either way, a different pattern in each channel
