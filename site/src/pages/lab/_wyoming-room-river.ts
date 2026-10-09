@@ -35,16 +35,21 @@
 // (MODELLED from the channel's shape). Speed: Manning's depth law on the modelled depth, 1.2 m/s at the 1 m mean
 // (bend.json water.manning: 1.04 to 1.29 m/s through the sections), so MODELLED, tied to the measured discharge.
 //
-// THE PICTURE, per pixel: the bed the engine drew, seen through the water (Beer-Lambert on the depth along the
-// refracted path there and back, red first, toward the river's own green-blue), shifted by the moving surface's slope
-// so the cobbles shimmer, with the sun's caustic net over the shallows; the sky by Fresnel at the lens' real 45
-// degrees (about 2.5 %: this lens sees INTO the river where his low photograph sees the sky ON it); the sun's glints
-// by Cox-Munk on the pixel's slope (the sun stands 15 to 20 degrees off this lens' mirror line at his minute, so the
-// glitter is honest). The surface: one baked ripple field (1024 x 1024 over 8 m, 220 waves) at three scales and
-// turns, each carried downstream by the flow in two cross-faded half-period phases (Vlachos 2010); rougher in
-// standing streaks and over the shallows, glassy with slow slicks (boils) in the pool, slack inside an eddy line under
-// a steep bank; the waterline is the bed's own contour (B-spline of the 0.5 m depth), breathing a few millimetres,
-// with a thin damp band above it.
+// THE PICTURE, per pixel (second round, October 9): the bed seen through the water. In the first decimetres it is
+// the engine's drawn cobbles; by 0.45 m the module's OWN bed has taken over stone by stone (the engine paints the
+// channel flat below a 1 m gravel mask: that edge is never shown): one baked tile of cobbles (COB_FRAG) laid by world
+// position at one of four offsets by patch, each stone a tone that differs where the tile comes round, graded by
+// depth and slack water from cobbles through gravel to fine gravel and sand. Beer-Lambert on the depth, red first,
+// with the depth's colour DECLARED steeper than the water's clarity (look.deepen: the modelled section is a smooth
+// shelf to 1.6 m, and the eye should read it). The sky: a DECLARED share (look.skyGain 0.3 against this lens' real
+// 2.5 %; less over the shallows, least on the pool's glass), swung by each face's lean. The sun's glints by Cox-Munk
+// on the pixel's slope. The surface: the baked ripple field at three scales carried by the flow in two cross-faded
+// half-period phases (Vlachos 2010), and over it fine long-crested wind ripples (6 to 14 cm) across the valley's
+// line, which carry the glitter; rougher in standing streaks, over the shallows and on the riffle (shallow water
+// well off the shore, with broken crests), glassy with slow slicks in the pool, slack inside an eddy line under a
+// steep bank with foam flecks drifting on it; the waterline is the bed's own contour, breathing a few millimetres.
+// Lab switches for the look: every key of RIVER_LOOK by its name (?skyGain=0.3 ?deepen= ?fine= ?body=r,g,b; the
+// sky's colour is ?skyc=; ?sky= is the engine's own switch and is left alone); ?show=5 the own bed alone, 6 the masks.
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export interface RiverLook {
@@ -67,16 +72,26 @@ export interface RiverLook {
   body: [number, number, number];
   /** attenuation per metre of DEPTH (the path there and back, 2.35 d, is folded in by the shader) */
   kappa: [number, number, number];
-  /** the sky the surface mirrors (display-linear) and a gain on its Fresnel share (1: the lens' real angle) */
+  /** the sky the surface mirrors (display-linear) and its share of the picture on open rippled water (the lens' real Fresnel: 0.025) */
   sky: [number, number, number]; skyGain: number;
+  /** how far a ripple's face swings the sky's share (per unit slope away from the lens) */
+  skyMod: number;
+  /** the fine wind ripples: RMS slope, and the tile's size m */
+  fine: number; fineTile: number;
+  /** the module's own bed: the depth (m) by which it has taken over from the engine's picture and the band it does so across; its gain under water */
+  bedDepth: number; bedBand: number; bedGain: number;
+  /** foam flecks (the eddy line, the streaks) and the riffle's broken water */
+  foam: number; riffle: number;
+  /** the depth's colour drawn steeper than the water's clarity: optical depth = d + deepen d^2 (DECLARED: the channel is 1.6 m at most here) */
+  deepen: number;
 }
 export const RIVER_LOOK: RiverLook = {
-  slope: 0.12, refract: 0.34, caustic: 0.55, glint: 3.6, facet: 0.022, sheen: 0.4, sheenSigma: 0.12, period: 2.4, lap: 0.004,
+  slope: 0.12, refract: 0.34, caustic: 0.55, glint: 4.5, facet: 0.028, sheen: 0.4, sheenSigma: 0.12, period: 2.4, lap: 0.004,
   wetBand: 0.02, wet: [0.6, 0.58, 0.54],
-  body: [0.03, 0.085, 0.125], kappa: [0.42, 0.12, 0.13],
-  // skyGain 3: the sky's share as a lens about 62 degrees off the vertical would have it (7 %), a DECLARED lift over
-  // this lens' real 2.5 %, so the ripples shade the deep water; ?sky=1 is the real angle
-  sky: [0.2, 0.36, 0.66], skyGain: 3,
+  body: [0.02, 0.036, 0.052], kappa: [0.42, 0.12, 0.13],
+  skyMod: 2.5, fine: 0.11, fineTile: 1.7, bedDepth: 0.45, bedBand: 0.3, bedGain: 1.2, foam: 0.6, riffle: 1, deepen: 1.4,
+  // skyGain: the sky's SHARE of the picture on open rippled water (0.3), a DECLARED lift over this lens' real 2.5 %
+  sky: [0.36, 0.5, 0.74], skyGain: 0.3,
 };
 
 export interface RiverField {
@@ -199,13 +214,13 @@ const VERT = /* wgsl */ `
   return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const WAVES = 220, RIP = 1024;
+const WAVES = 220, RIP = 1024, RIP2 = 512;
 // the ripple field: unit-RMS slope (x, y), curvature and height of a sum of waves with whole wave vectors on the tile
 const BAKE_FRAG = /* wgsl */ `
-struct B { norm: vec4f, w: array<vec4f, ${WAVES}> };
+struct B { norm: vec4f /* 1 / RMS of slope, curvature, height; the texture's size */, w: array<vec4f, ${WAVES}> };
 @group(0) @binding(0) var<uniform> b: B;
 @fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-  let uv = pos.xy / ${RIP}.0;
+  let uv = pos.xy / b.norm.w;
   var s = vec2f(0.0); var c = 0.0; var h = 0.0;
   for (var i = 0; i < ${WAVES}; i++) {
     let w = b.w[i];
@@ -225,6 +240,71 @@ const MIP_FRAG = /* wgsl */ `
   return textureSampleLevel(src, lin, pos.xy * 2.0 / vec2f(textureDimensions(src)), 0.0);
 }`;
 
+// THE BED, the module's own (the engine paints the channel flat below a gravel mask): one tile of river cobbles,
+// COB px over COB_M m, baked once: four sizes of rounded stones laid over one another (painter's order, the large on
+// top), each its own grey from the range of the bar's drawn cobbles (a few tan), a soft dome, a shadow to the
+// lee of the sun. rgb: display colour; a: the stone's own number (the water pass turns it into a different tone at
+// each place the tile comes round).
+const COB = 2048, COB_M = 8.4;
+const COB_FRAG = /* wgsl */ `
+fn hh(c: vec2f, s: f32) -> vec4f {
+  var p4 = fract(vec4f(c.x, c.y, s, c.x * 0.37 + c.y * 0.71 + s * 1.3) * vec4f(0.1031, 0.1030, 0.0973, 0.1099));
+  p4 += dot(p4, p4.wzxy + 33.33);
+  return fract((p4.xxyz + p4.yzzw) * p4.zywx);
+}
+struct Hit { col: vec3f, id: f32, hit: f32, shade: f32 };
+fn stones(pm: vec2f, cell: f32, n: f32, seed: f32, rlo: f32, rhi: f32, prob: f32) -> Hit {
+  var out: Hit; out.hit = 0.0; out.shade = 1.0; out.id = 0.0; out.col = vec3f(0.0);
+  var best = -1.0;
+  let c0 = floor(pm / cell);
+  let toSun = normalize(vec2f(-0.45, -0.89));
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) { for (var k = 0; k < 2; k++) {
+    let c = c0 + vec2f(f32(i), f32(j));
+    let cw = c - n * floor(c / n);
+    let sd = seed + f32(k) * 7.0;
+    let h = hh(cw, sd); let h2 = hh(cw, sd + 3.1);
+    if (h2.x > prob) { continue; }
+    let ctr = (c + 0.5 + (h.xy - 0.5) * 0.9) * cell;
+    let r = cell * mix(rlo, rhi, h.z * h.z);
+    let asp = mix(0.62, 1.0, h.w);
+    let an = h2.y * 3.14159;
+    let ca = cos(an); let sa = sin(an);
+    let e = pm - ctr;
+    let q = vec2f(e.x * ca + e.y * sa, e.y * ca - e.x * sa) / vec2f(r, r * asp);
+    let dn = length(q);
+    // the shadow it throws to the lee of the sun (on whatever lies under it)
+    let es = e + toSun * (r * 0.42);
+    let qs = vec2f(es.x * ca + es.y * sa, es.y * ca - es.x * sa) / vec2f(r, r * asp);
+    out.shade = min(out.shade, mix(0.58, 1.0, smoothstep(0.75, 1.12, length(qs))));
+    if (dn < 1.0 && h2.z > best) {
+      best = h2.z;
+      let h3 = hh(cw, sd + 5.7);
+      var tint = vec3f(0.97, 0.99, 1.04);
+      if (h3.y < 0.045) { tint = vec3f(1.1, 0.93, 0.78); } else if (h3.y < 0.3) { tint = vec3f(1.03, 1.0, 0.95); }
+      let lum = mix(0.27, 0.86, pow(h3.x, 0.85));
+      let dome = 0.84 + 0.3 * dot(e / r, toSun) * (0.4 + 0.6 * dn) - 0.3 * pow(dn, 5.0);
+      out.col = lum * tint * dome * (0.95 + 0.1 * h3.z);
+      out.id = h3.w; out.hit = smoothstep(1.0, 0.93, dn);
+    }
+  } } }
+  return out;
+}
+@fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let pm = pos.xy / ${COB}.0 * ${COB_M};
+  let sp = hh(floor(pos.xy), 3.0);
+  var col = vec3f(0.36, 0.355, 0.34) * (0.85 + 0.3 * sp.x);
+  var id = 0.5;
+  let L = array<vec4f, 4>(vec4f(0.03, 280.0, 0.15, 0.45), vec4f(0.07, 120.0, 0.2, 0.5), vec4f(0.14, 60.0, 0.22, 0.5), vec4f(0.3, 28.0, 0.2, 0.52));
+  let P = array<f32, 4>(0.7, 0.85, 0.8, 0.42);
+  for (var l = 0; l < 4; l++) {
+    let s = stones(pm, L[l].x, L[l].y, 11.0 + f32(l) * 19.0, L[l].z, L[l].w, P[l]);
+    col *= s.shade;
+    col = mix(col, s.col * (0.96 + 0.08 * sp.y), s.hit);
+    id = mix(id, s.id, step(0.5, s.hit));
+  }
+  return vec4f(col, id);
+}`;
+
 const RINGS = 8;
 const WATER_FRAG = /* wgsl */ `
 struct U {
@@ -240,6 +320,9 @@ struct U {
   tune: vec4f,   // slope RMS, facet sigma, sheen share, sheen sigma
   tune2: vec4f,  // period, lap, wet band, -
   wet: vec4f,
+  fine: vec4f,   // fine ripples: RMS slope, tile m, the wind's axis (x, z)
+  bedT: vec4f,   // own bed: takes over by this depth, across this band; its gain; the tile's m
+  surf: vec4f,   // the sky's swing with a face's slope, foam, riffle, the depth's colour drawn steeper
   rings: array<vec4f, ${RINGS}>, // world x, z, start time, strength (0: none); radius in ringR
   ringR: array<vec4f, ${RINGS / 4}>,
 };
@@ -253,6 +336,8 @@ struct U {
 @group(0) @binding(7) var noise: texture_2d<f32>;
 @group(0) @binding(8) var lin: sampler;
 @group(0) @binding(9) var rep: sampler;
+@group(0) @binding(10) var cob: texture_2d<f32>;
+@group(0) @binding(11) var rip2: texture_2d<f32>;
 
 fn fuv(x: f32, z: f32) -> vec2f { return (vec2f(x - u.lat.x, z - u.lat.y) * u.lat.z + 0.5) * u.latN.xy; }
 fn hash2(n: f32) -> vec2f { return fract(sin(vec2f(n * 12.9898, n * 78.233)) * 43758.5453); }
@@ -292,6 +377,45 @@ fn layer(p: vec2f, vel: vec2f, tile: f32, turn: f32, sf: f32, stag: f32, jit: f3
   return vec4f(m.x * c + m.y * s, m.y * c - m.x * s, m.z, m.w);
 }
 
+// the fine wind ripples: their own narrow-band field, crests across the wind's axis, carried by the flow and running before the wind
+fn fineLayer(p: vec2f, vel: vec2f, jit: f32) -> vec4f {
+  let ax = u.fine.zw; let pr = vec2f(-ax.y, ax.x); let tile = u.fine.y;
+  let T = u.tune2.x;
+  let tt = u.time / T + 0.21 + jit;
+  let ph1 = fract(tt); let ph2 = fract(tt + 0.5);
+  let w = abs(ph1 * 2.0 - 1.0);
+  let own = ax * (0.23 * u.time);
+  let q1 = p - vel * ((ph1 - 0.5) * T) - own;
+  let q2 = p - vel * ((ph2 - 0.5) * T) - own;
+  let lod = max(log2(${RIP2}.0 / (u.pxm * tile)), 0.0);
+  let a = textureSampleLevel(rip2, rep, vec2f(dot(q1, ax), dot(q1, pr)) / tile + hash2(floor(tt) + 5.0), lod);
+  let b = textureSampleLevel(rip2, rep, vec2f(dot(q2, ax), dot(q2, pr)) / tile + hash2(floor(tt + 0.5) + 36.7), lod);
+  let m = mix(a, b, w) / sqrt(w * w + (1.0 - w) * (1.0 - w));
+  return vec4f(ax * m.x + pr * m.y, m.z, m.w);
+}
+// the cobble tile at a place: display-linear, each stone a tone of its own that differs where the tile comes round again
+fn cobTap(q: vec2f, sc: f32, off: vec2f, k: f32) -> vec3f {
+  let uv = q * (sc / u.bedT.w) + off;
+  let lod = max(log2(${COB}.0 * sc / (u.pxm * u.bedT.w)), 0.0);
+  let t = textureSampleLevel(cob, rep, uv, lod);
+  let tone = 1.0 + 0.2 * cos(6.2832 * (t.a * 2.0 + fract(dot(floor(uv), vec2f(0.371, 0.713)) + k)));
+  return pow(t.rgb, vec3f(2.2)) * tone;
+}
+// THE BED under the water, from depth and place: cobbles where the water is shallow and quick, gravel and patches of
+// sand where it is deep or slack; the tile laid at one of four offsets by patch so no row of it comes round
+fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
+  let bits = step(vec2f(0.5), nv.rg);
+  let off = bits.x * vec2f(0.37, 0.61) + bits.y * vec2f(0.71, 0.23);
+  let k = bits.x * 0.31 + bits.y * 0.57;
+  // the grade: 1 the riffle's cobbles, falling with depth and in slack water, in patches (a stone-sized dither at their edges)
+  let g = (1.0 - 0.62 * smoothstep(0.6, 1.5, d)) * mix(0.5, 1.0, slack) + (nv.b - 0.5) * 0.7 + (gr.b - 0.5) * 0.1;
+  if (g > 0.6) { return cobTap(q, 1.0, off, k); }
+  if (g > 0.3) { return cobTap(q, 2.3, off.yx + 0.13, k + 0.4); }
+  // the pool's floor and the slack: fine gravel going to sand
+  let fine = cobTap(q, 5.3, off + 0.29, k + 0.7);
+  return mix(fine, vec3f(0.19, 0.175, 0.15) * (0.6 + 2.4 * fine.g), 0.45 * smoothstep(0.3, 0.1, g));
+}
+
 @fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let bed0 = textureLoad(bed, vec2i(pos.xy), 0).rgb;
   let G = pos.xy + u.origin;
@@ -311,6 +435,7 @@ fn layer(p: vec2f, vel: vec2f, tile: f32, turn: f32, sf: f32, stag: f32, jit: f3
   var dir = fb.xy / max(length(fb.xy), 0.2);
   // slack water and a slow return inside the eddy line under a steep bank
   let nz = textureSampleLevel(noise, rep, p / 37.0, 0.0);
+  let nv = textureSampleLevel(noise, rep, p / 11.3 + 0.21, 0.0);
   let eddyAt = 1.3 + 1.6 * textureSampleLevel(noise, rep, vec2f(dot(p, dir) / 23.0, 0.37), 0.0).b;
   let main = mix(1.0, smoothstep(eddyAt - 0.45, eddyAt + 0.45, fa.g), fa.b);
   let seam = fa.b * exp(-pow((fa.g - eddyAt) / 0.3, 2.0));
@@ -318,21 +443,24 @@ fn layer(p: vec2f, vel: vec2f, tile: f32, turn: f32, sf: f32, stag: f32, jit: f3
   // rough and smooth water: standing streaks along the flow, the riffle over the shallows, the pool's glass and its slow slicks
   let st = textureSampleLevel(noise, rep, vec2f(dot(p, vec2f(-dir.y, dir.x)) / 2.3, dot(p, dir) / 19.0), 0.0).g;
   let shallow = 1.0 - smoothstep(0.12, 0.6, d);
-  let pool = smoothstep(1.0, 1.45, d);
+  let pool = smoothstep(1.25, 1.5, d);
   let film = smoothstep(0.0, 0.06, d);
+  // the riffle: quick broken water over the shallows well off the shore, in bands along the flow
+  let rif = u.surf.z * smoothstep(0.05, 0.18, d) * (1.0 - smoothstep(0.32, 0.62, d)) * smoothstep(0.7, 2.2, fa.g) * smoothstep(0.3, 0.62, st * 0.5 + nz.g * 0.6);
   let b1 = textureSampleLevel(noise, rep, p / 6.1 + u.time * vec2f(0.011, 0.004), 0.0).b;
   let b2 = textureSampleLevel(noise, rep, p / 4.3 - u.time * vec2f(0.006, -0.009) + 0.37, 0.0).a;
   let boil = smoothstep(0.24, 0.38, b1 * b2) * pool;
-  var rough = 0.72 + 0.7 * (st - 0.5) + 0.5 * (nz.r - 0.5);
-  rough = rough * mix(1.0, 0.5, pool) * (1.0 - 0.65 * boil) * mix(0.45, 1.0, main) + shallow * (0.45 + 0.6 * nz.g) + seam * 0.7;
+  var rough = 0.72 + 0.5 * (st - 0.5) + 0.5 * (nz.r - 0.5);
+  rough = rough * mix(1.0, 0.5, pool) * (1.0 - 0.65 * boil) * mix(0.45, 1.0, main) + shallow * (0.45 + 0.6 * nz.g) + seam * 0.7 + rif * 0.8;
   rough = max(rough, 0.08) * film;
   let jit = nz.a * 0.5;
   let l0 = layer(p, vel, 8.0, 0.0, 1.0, 0.0, jit);
   let l1 = layer(p, vel, 3.1, 2.1, 1.12, 0.33, jit);
   let l2 = layer(p, vel, 19.0, 4.0, 0.9, 0.67, jit);
+  let l3 = fineLayer(p, vel, jit);
   let wF = 0.7 + 0.7 * shallow + 0.5 * seam;
   let wS = 0.5 + 0.6 * pool;
-  var slope = (l0.xy + l1.xy * wF + l2.xy * wS) * (rough * u.tune.x);
+  var slopeB = (l0.xy + l1.xy * wF + l2.xy * wS) * (rough * u.tune.x);
   // THE HOOK: rings from a point (a fly line's touch, a rise), carried by the current
   for (var i = 0; i < ${RINGS}; i++) {
     let r = u.rings[i];
@@ -343,31 +471,59 @@ fn layer(p: vec2f, vel: vec2f, tile: f32, turn: f32, sf: f32, stag: f32, jit: f3
     let dist = length(rel);
     let front = u.ringR[i / 4][i % 4] + 0.3 * age;
     let e = (dist - front) / 0.16;
-    slope += rel / max(dist, 0.01) * (sin((dist - front) * 52.0) * exp(-e * e) * exp(-age * 1.1) * 0.35 * r.w);
+    slopeB += rel / max(dist, 0.01) * (sin((dist - front) * 52.0) * exp(-e * e) * exp(-age * 1.1) * 0.35 * r.w);
   }
+  let fineA = u.fine.x * clamp(0.35 + 0.75 * rough, 0.0, 1.5) * film;
+  let slope = slopeB + l3.xy * fineA;
   // the waterline breathes with the long ripples; a damp band stands over it
   let dL = d + u.tune2.y * (l2.w + 0.6 * l0.w) * film;
-  let grain = textureSampleLevel(noise, rep, p / 0.9, 0.0).r - 0.5;
+  let gr = textureSampleLevel(noise, rep, p / 0.9, 0.0);
+  let grain = gr.r - 0.5;
   let damp = smoothstep(0.0, band * 0.35, d + band * (1.0 + 0.7 * grain));
   if (damp <= 0.0 && u.show < 0.5) { return vec4f(bed0, 1.0); }
   let wa = smoothstep(0.0, 0.012, dL);
-  let refr = slope * (u.body.a * min(max(dL, 0.0), 1.2)) * u.pxm * vec2f(1.0, sinP);
-  let bl = pow(bedAt(pos.xy + refr), vec3f(2.2)) * mix(vec3f(1.0), u.wet.rgb, damp);
+  let dW = max(dL, 0.0);
+  // the bed seen through the moving surface: the engine's picture in the first decimetres, then the module's own,
+  // taking over stone by stone (a fine dither, never a line)
+  // (the shift held to a calm surface's where the water is rough: broken water would smear the stones to dough)
+  let refW = (slopeB * min(1.0, 0.8 / max(rough, 0.01)) + l3.xy * (fineA * 0.15)) * (u.body.a * min(dW, 0.8));
+  let ownW = smoothstep(0.0, 1.0, ((dW - u.bedT.x) / u.bedT.y + 1.0 - gr.g * 0.75) / 0.25);
+  var bl = vec3f(0.0);
+  if (ownW < 1.0) { bl = pow(bedAt(pos.xy + refW * u.pxm * vec2f(1.0, sinP)), vec3f(2.2)) * mix(vec3f(1.0), mix(u.wet.rgb, vec3f(u.bedT.z), smoothstep(0.02, 0.25, dW)), damp); }
+  if (ownW > 0.0) { bl = mix(bl, bedOwn(p + refW, dW, nv, gr, main) * u.bedT.z, ownW); }
+  // foam flecks carried by the flow (two half-period phases, as the ripples)
+  let T = u.tune2.x;
+  let tt = u.time / T + jit;
+  let ph1 = fract(tt); let ph2 = fract(tt + 0.5);
+  let wf = abs(ph1 * 2.0 - 1.0);
+  let fq1 = (p - vel * ((ph1 - 0.5) * T)) + hash2(floor(tt) + 3.0) * 7.0;
+  let fq2 = (p - vel * ((ph2 - 0.5) * T)) + hash2(floor(tt + 0.5) + 9.0) * 7.0;
+  let f1 = textureSampleLevel(noise, rep, fq1 / 0.31, 0.0).a * textureSampleLevel(noise, rep, fq1 / 2.9, 0.0).r;
+  let f2 = textureSampleLevel(noise, rep, fq2 / 0.31, 0.0).a * textureSampleLevel(noise, rep, fq2 / 2.9, 0.0).r;
+  let fl = mix(smoothstep(0.42, 0.5, f1), smoothstep(0.42, 0.5, f2), wf);
+  let brk = rif * smoothstep(1.3, 2.4, -(l1.z + 0.7 * l3.z));
+  let foam = clamp(u.surf.y * (seam * fl + brk * 0.8), 0.0, 0.8) * film;
   if (u.show > 0.5) {
     if (u.show < 1.5) { return vec4f(vec3f(d / 2.0), 1.0); }
     if (u.show < 2.5) { return vec4f(dir * 0.5 + 0.5, fb.z / 2.0, 1.0); }
     if (u.show < 3.5) { return vec4f(slope * 2.0 + 0.5, rough * 0.5, 1.0); }
-    return vec4f(fa.g / 20.0, fa.b, seam, 1.0);
+    if (u.show < 4.5) { return vec4f(fa.g / 20.0, fa.b, seam, 1.0); }
+    if (u.show < 5.5) { return vec4f(pow(bedOwn(p, dW, nv, gr, main), vec3f(1.0 / 2.2)), 1.0); }
+    return vec4f(rif, foam, ownW, 1.0);
   }
-  // the sun's caustic net on the bed (the ripples' curvature focusing through the depth), gone by a metre
+  // the sun's caustic net on the bed (the ripples' curvature focusing through the depth), fading with depth
   let curv = (l0.z + 1.3 * l1.z * wF) * rough;
-  let caust = clamp(1.0 + u.kappa.a * curv * smoothstep(0.0, 0.2, dL) * exp(-dL / 0.55), 0.55, 2.4);
-  let tr = exp(-u.kappa.rgb * (max(dL, 0.0) * 2.35));
+  let caust = clamp(1.0 + u.kappa.a * curv * smoothstep(0.0, 0.2, dL) * (0.2 + 0.8 * exp(-dL / 0.55)), 0.55, 2.4);
+  let tr = exp(-u.kappa.rgb * ((dW + u.surf.w * dW * dW) * 2.35));
   // (the light in the water's body gathers and thins under the ripples too, gently)
   let under = bl * caust * tr + u.body.rgb * (1.0 - tr) * (1.0 + 0.42 * clamp(curv, -1.8, 1.8));
   let n = normalize(vec3f(-slope.x, 1.0, -slope.y));
   let V = vec3f(0.0, sinP, cosP);
-  let fres = (0.02 + 0.98 * pow(1.0 - max(dot(n, V), 0.05), 5.0)) * u.sky.a;
+  // the sky on the water: a DECLARED lift over this lens' real 2.5 % (less over the shallows and on the pool's glass,
+  // which mirrors the deep sky overhead), swung by each face's lean away from the lens
+  // (a face leaning away mirrors the low bright sky, one leaning toward it lets the bed through)
+  let share = u.sky.a * mix(0.5, 1.0, smoothstep(0.1, 0.8, d)) * (1.0 - 0.8 * pool * mix(1.0, 0.6, rough));
+  let fres = clamp(share * (1.0 + u.surf.x * (slopeB.y + 0.5 * l3.y * fineA)), 0.02, 0.9) * film;
   let R = reflect(-V, n);
   let L = normalize(u.sun.xyz);
   // (brighter toward the sun's side of the sky, deeper overhead: a ripple's two faces mirror different sky)
@@ -380,7 +536,8 @@ fn layer(p: vec2f, vel: vec2f, tile: f32, turn: f32, sf: f32, stag: f32, jit: f3
   let pdf = (1.0 - u.tune.z) * exp(-dd / (2.0 * s1)) / (6.2832 * s1) + u.tune.z * exp(-dd / (2.0 * s2)) / (6.2832 * s2);
   let fh = 0.02 + 0.98 * pow(1.0 - max(dot(V, Hh), 0.0), 5.0);
   let glint = min(u.sun.w * fh * pdf / (4.0 * sinP * pow(max(Hh.y, 0.05), 4.0)), 6.0) * film * step(0.0, L.y);
-  let col = under * (1.0 - fres) + skyC * fres + vec3f(1.0, 0.97, 0.9) * glint;
+  var col = under * (1.0 - fres) + skyC * fres + vec3f(1.0, 0.97, 0.9) * glint;
+  col = mix(col, vec3f(0.8, 0.84, 0.86), foam);
   return vec4f(pow(mix(bl, col, wa), vec3f(1.0 / 2.2)), 1.0);
 }`;
 
@@ -419,32 +576,69 @@ export function mountRiver(dev: any, o: RiverOptions) {
   const fieldA = sheet(F.a), fieldB = sheet(F.b);
   // ---- the ripple field, baked on the GPU once, with its mips
   const levels = Math.log2(RIP) + 1;
-  const ripT = dev.createTexture({ size: [RIP, RIP], format: 'rgba16float', mipLevelCount: levels, usage: TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT });
-  {
-    let seed = 977;
+  const mipOf: Record<string, any> = {};
+  const mips = (tex: any, fmt: string, levels: number): void => {
+    const mip = (mipOf[fmt] ??= pipe(MIP_FRAG, fmt));
+    for (let l = 1; l < levels; l++) {
+      quad(mip, dev.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView({ baseMipLevel: l - 1, mipLevelCount: 1 }) }, { binding: 1, resource: lin }] }), tex.createView({ baseMipLevel: l, mipLevelCount: 1 }));
+    }
+  };
+  const bake = pipe(BAKE_FRAG, 'rgba16float');
+  /** a ripple field of WAVES waves with whole wave vectors on the tile, `pick` giving each its (mx, my, amplitude) */
+  const ripples = (res: number, seed0: number, pick: (rnd: () => number) => [number, number, number] | null): any => {
+    const lv = Math.log2(res) + 1;
+    const tex = dev.createTexture({ size: [res, res], format: 'rgba16float', mipLevelCount: lv, usage: TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT });
+    let seed = seed0;
     const rnd = (): number => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const wv = new Float32Array(4 + WAVES * 4), used = new Set<string>();
     let n = 0, s2 = 0, c2 = 0, h2 = 0;
     while (n < WAVES) {
-      // wavelengths from 4 cm to 2 m on the 8 m tile; the slope's amplitude falling gently with the wave number
-      const m = 4 * Math.pow(50, rnd()), th = rnd() * Math.PI * 2;
-      const mx = Math.round(m * Math.cos(th)), my = Math.round(m * Math.sin(th)), key = `${mx},${my}`, k = Math.hypot(mx, my);
-      if (k < 3 || k > 205 || used.has(key)) continue;
+      const w = pick(rnd);
+      if (!w) continue;
+      const [mx, my, amp] = w, key = `${mx},${my}`, k = Math.hypot(mx, my);
+      if (used.has(key)) continue;
       used.add(key);
-      const amp = Math.pow(k, -0.35) * (0.5 + rnd());
       wv.set([mx, my, amp, rnd()], 4 + n * 4);
       s2 += amp * amp / 2; c2 += amp * amp * k * k / 2; h2 += amp * amp / (k * k) / 2;
       n++;
     }
-    wv.set([1 / Math.sqrt(s2), 1 / Math.sqrt(c2), 1 / Math.sqrt(h2), 0], 0);
+    wv.set([1 / Math.sqrt(s2), 1 / Math.sqrt(c2), 1 / Math.sqrt(h2), res], 0);
     const buf = dev.createBuffer({ size: wv.byteLength, usage: BU.UNIFORM | BU.COPY_DST });
     dev.queue.writeBuffer(buf, 0, wv);
-    const bake = pipe(BAKE_FRAG, 'rgba16float'), mip = pipe(MIP_FRAG, 'rgba16float');
-    quad(bake, dev.createBindGroup({ layout: bake.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: buf } }] }), ripT.createView({ baseMipLevel: 0, mipLevelCount: 1 }));
-    for (let l = 1; l < levels; l++) {
-      quad(mip, dev.createBindGroup({ layout: mip.getBindGroupLayout(0), entries: [{ binding: 0, resource: ripT.createView({ baseMipLevel: l - 1, mipLevelCount: 1 }) }, { binding: 1, resource: lin }] }), ripT.createView({ baseMipLevel: l, mipLevelCount: 1 }));
-    }
+    quad(bake, dev.createBindGroup({ layout: bake.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: buf } }] }), tex.createView({ baseMipLevel: 0, mipLevelCount: 1 }));
+    mips(tex, 'rgba16float', lv);
+    return tex;
+  };
+  // wavelengths from 4 cm to 2 m on the 8 m tile; the slope's amplitude falling gently with the wave number
+  const ripT = ripples(RIP, 977, (rnd) => {
+    const m = 4 * Math.pow(50, rnd()), th = rnd() * Math.PI * 2;
+    const mx = Math.round(m * Math.cos(th)), my = Math.round(m * Math.sin(th)), k = Math.hypot(mx, my);
+    return k < 3 || k > 205 ? null : [mx, my, Math.pow(k, -0.35) * (0.5 + rnd())];
+  });
+  // the fine wind ripples: 6 to 14 cm on their tile (look.fineTile, 1.7 m), long-crested (within some 12 degrees of the wind's axis)
+  const rip2T = ripples(RIP2, 5519, (rnd) => {
+    const m = 12 * Math.pow(2.3, rnd()), th = (rnd() + rnd() + rnd() - 1.5) * 0.3 + (rnd() < 0.5 ? Math.PI : 0);
+    const mx = Math.round(m * Math.cos(th)), my = Math.round(m * Math.sin(th));
+    return mx === 0 && my === 0 ? null : [mx, my, 0.6 + 0.8 * rnd()];
+  });
+  // the bed's cobbles
+  const cobLv = Math.log2(COB) + 1;
+  const cobT = dev.createTexture({ size: [COB, COB], format: 'rgba8unorm', mipLevelCount: cobLv, usage: TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT });
+  {
+    const cp = pipe(COB_FRAG, 'rgba8unorm');
+    const enc = dev.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: cobT.createView({ baseMipLevel: 0, mipLevelCount: 1 }), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    pass.setPipeline(cp); pass.draw(3); pass.end();
+    dev.queue.submit([enc.finish()]);
+    mips(cobT, 'rgba8unorm', cobLv);
   }
+  // the wind's axis: the mean downstream direction of the wet field (the valley's line)
+  const wind: [number, number] = [0, 0];
+  for (let j = 0; j < F.H; j += 6) for (let i = 0; i < F.W; i += 6) {
+    const q = F.sample(F.x0 + i * F.cell, F.z0 + j * F.cell);
+    if (q.depth > 0.3) { wind[0] += q.dir[0]; wind[1] += q.dir[1]; }
+  }
+  { const l = Math.hypot(wind[0], wind[1]) || 1; wind[0] /= l; wind[1] /= l; if (l === 1) wind[0] = 1; }
   // ---- four sheets of smooth tiling noise (256 x 256, three octaves each)
   const noiseT = dev.createTexture({ size: [256, 256], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
   {
@@ -469,7 +663,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
   const water = pipe(WATER_FRAG, format);
   const none = dev.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT });
 
-  const UN = 48 + RINGS * 4 + RINGS;
+  const UN = 60 + RINGS * 4 + RINGS;
   const data = new Float32Array(UN);
   const pieces = new Map<number, Piece>();
   const rings: { x: number; z: number; t: number; s: number; r: number }[] = [];
@@ -508,7 +702,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
         { binding: 0, resource: { buffer: P.ubuf } },
         { binding: 1, resource: P.bed.createView() }, { binding: 2, resource: (up ?? P).bed.createView() }, { binding: 3, resource: (dn ?? P).bed.createView() },
         { binding: 4, resource: fieldA.createView() }, { binding: 5, resource: fieldB.createView() }, { binding: 6, resource: ripT.createView() }, { binding: 7, resource: noiseT.createView() },
-        { binding: 8, resource: lin }, { binding: 9, resource: rep },
+        { binding: 8, resource: lin }, { binding: 9, resource: rep }, { binding: 10, resource: cobT.createView() }, { binding: 11, resource: rip2T.createView() },
       ] });
       P.stale = false;
     }
@@ -544,7 +738,10 @@ export function mountRiver(dev: any, o: RiverOptions) {
     d[36] = look.slope; d[37] = look.facet; d[38] = look.sheen; d[39] = look.sheenSigma;
     d[40] = look.period; d[41] = look.lap; d[42] = look.wetBand; d[43] = 0;
     d.set(look.wet, 44); d[47] = 0;
-    for (let i = 0; i < RINGS; i++) { const q = rings[i], j = 48 + i * 4; if (q) { d[j] = q.x; d[j + 1] = q.z; d[j + 2] = q.t; d[j + 3] = q.s; d[48 + RINGS * 4 + i] = q.r; } else d[j + 3] = 0; }
+    d[48] = look.fine; d[49] = look.fineTile; d[50] = wind[0]; d[51] = wind[1];
+    d[52] = look.bedDepth; d[53] = look.bedBand; d[54] = look.bedGain; d[55] = COB_M;
+    d[56] = look.skyMod; d[57] = look.foam; d[58] = look.riffle; d[59] = look.deepen;
+    for (let i = 0; i < RINGS; i++) { const q = rings[i], j = 60 + i * 4; if (q) { d[j] = q.x; d[j + 1] = q.z; d[j + 2] = q.t; d[j + 3] = q.s; d[60 + RINGS * 4 + i] = q.r; } else d[j + 3] = 0; }
     dev.queue.writeBuffer(P.ubuf, 0, d);
     const enc = dev.createCommandEncoder();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view: P.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0.3, 0.33, 0.33, 1] }] });
@@ -765,8 +962,13 @@ export async function startRiverLab(): Promise<void> {
   const sd = ctx.sunDirection as { x: number; y: number; z: number };
   const dprDev = engineCanvas.height / H;
   const lookArg: Partial<RiverLook> = {};
-  for (const k of ['slope', 'refract', 'caustic', 'glint', 'facet', 'sheen', 'sheenSigma', 'period', 'lap', 'wetBand'] as const) if (q.has(k)) lookArg[k] = num(k, 0);
-  if (q.has('sky')) lookArg.skyGain = num('sky', 1);
+  // every key of the look from the query: a number, or three with commas (?body=0.03,0.1,0.12); ?skyc= is the sky's colour (the engine reads ?sky= itself)
+  for (const k of Object.keys(RIVER_LOOK) as (keyof RiverLook)[]) {
+    const name = k === 'sky' ? 'skyc' : k;
+    if (!q.has(name)) continue;
+    const v = (q.get(name) as string).split(',').map(Number);
+    if (v.every(Number.isFinite)) (lookArg as any)[k] = v.length === 1 ? v[0] : v;
+  }
   const live = q.get('water') !== '0';
   const river = mountRiver(device, {
     field, width: engineCanvas.width, height: engineCanvas.height, pxm: ppm * dprDev, dpr: dprDev, xc, v0, sinP, cosP,
