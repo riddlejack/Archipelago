@@ -43,6 +43,10 @@
 // (_candles-ground.ts), because the soft dark band on the sill's face is still there with it.
 
 import { COURSE_CHURCH, COURSE_WALL, DAY_CAP, DAY_L, DAY_RISE, LEDGE_LINE } from './_candles-wall';
+// (the join from the Old City into Elsewhere, October 9, 2026: _candles-wall.ts leavePlan. The open masonry gives its
+// courses back and ends on a ledge (openU, blockOpen), the daylight leaves it from above downward (dayX, dayShade),
+// and from that ledge down a pixel is Elsewhere's: main() decides the stretch by the pixel's document y, so one
+// frame draws both and neither is ever taken away.)
 
 export const MAX_LIGHTS = 48;
 export const MAX_PHOTOS = 8;
@@ -59,6 +63,9 @@ export const GLASS_WARM = 0.45;
 export const GLASS_COOL = 0.2;
 export const GLASS_SHADE = 0.6;
 export const AMB_CAP = 0.036;
+/** The join from the Old City into Elsewhere: how far the daylight's colour goes back, as it leaves, from the Wall's
+ *  open shade to the warm light that came up off the paving (0: not at all; 1: all the way by where it has gone). */
+export const LEAVE_WARM = 0.8;
 export const GLASS_CAP = 0.15;
 
 export const QUAD_VS = /* glsl */ `#version 300 es
@@ -345,7 +352,7 @@ uniform vec2 uSize;
 uniform vec2 uBand;     // its top (document px), the time
 uniform float uPx;
 uniform vec4 uArch;     // the arch onto the nave: its axis (window x), its sill (document y), half its width, the springing's height over the sill (px)
-uniform vec4 uArch2;    // its arcs' centres beyond the axis (px), its voussoirs' length (px), on (1/0)
+uniform vec4 uArch2;    // its arcs' centres beyond the axis (px), its voussoirs' length (px), on (1/0), 1 where it is the ending's arch
 uniform vec2 uFade;
 uniform float uGain;
 uniform vec3 uDeep;     // the tint of a dim light
@@ -361,8 +368,10 @@ uniform vec4 uOpen;       // the open masonry: its top (the last ledge's foot, d
 uniform vec4 uDress;      // document px: the day sees the church's own shades above x, the Wall's quiet stone from y; the cloud's breathing comes in from z to w
 uniform vec3 uTintUp;     // the daylight's colour on the stone (luminance 1): up off the paving
 uniform vec3 uTintWall;   //   and the Wall's own dressed stone in open shade (the median of Jack's frames)
-uniform vec4 uElse;       // Elsewhere's wall, document px: where it begins to show, where it is whole; on (1/0); the light's rows down the band (0: the light is read plainly)
-uniform vec4 uElse2;      // its light, document px: the glass whole above x, gone below y; -, -
+uniform vec4 uElse;       // Elsewhere's wall, document px: where it begins to show, where it is whole; z 1: the band is Elsewhere's, 2: joined to the Old City's masonry (a pixel is Elsewhere's from x down, and the wall is whole across the join), 0: Jerusalem's; the light's rows down the band (0: the light is read plainly)
+uniform vec4 uElse2;      // its light, document px: the glass whole above x, gone below y; the glass comes in from z to w (w <= z: it is there from the top)
+uniform vec4 uLeave;      // the join from the Old City, document px: the courses shrink from x to the join's ledge's top at y; the inks' line in that ledge z; on (1/0)
+uniform vec4 uLeave2;     // its daylight, document px: whole above x, gone below y; -, -
 uniform vec4 uGlass;      // the glass: the sun's drift (px across, px along), the direct light's strength, the sky's
 uniform vec3 uGdir;       // toward the glass's light, in the wall's frame (z out of it)
 ${LIGHTS_DECL}
@@ -472,7 +481,16 @@ float openU(float yy, out float rate) {
   float r1 = 1.0 / H_WALL;
   float t = clamp(yy / G, 0.0, 1.0);
   rate = r0 + (r1 - r0) * t * t * (3.0 - 2.0 * t);
-  return r0 * min(yy, G) + (r1 - r0) * G * (t * t * t - 0.5 * t * t * t * t) + r1 * max(yy - G, 0.0);
+  float u = r0 * min(yy, G) + (r1 - r0) * G * (t * t * t - 0.5 * t * t * t * t) + r1 * max(yy - G, 0.0);
+  if (uLeave.w > 0.5) {
+    // the join into Elsewhere: the courses give back what they grew, by the same curve, and are the church's at its ledge
+    float a = uLeave.x - uOpen.x;
+    float G2 = max(uLeave.y - uLeave.x, 1.0);
+    float t2 = clamp((yy - a) / G2, 0.0, 1.0);
+    rate -= (r1 - r0) * t2 * t2 * (3.0 - 2.0 * t2);
+    u -= (r1 - r0) * (G2 * (t2 * t2 * t2 - 0.5 * t2 * t2 * t2 * t2) + max(yy - a - G2, 0.0));
+  }
+  return u;
 }
 // (a course's upper joint in u: a tenth of a course either way, so no two courses are one height)
 float openB(float k) { return k <= 0.0 ? 0.0 : k + 0.2 * (hash11(k * 1.31 + 7.7) - 0.5); }
@@ -490,11 +508,27 @@ vec4 blockOpen(vec2 q) {
   // (px to the joints: the course's height changes slowly, so this is exact at a joint and near it)
   float over = (u - openB(k)) / rate;
   float under = (openB(k + 1.0) - u) / rate;
+  float back = 0.0;
+  if (uLeave.w > 0.5) {
+    // the last course lies on the join's ledge (a course the ledge would leave under half its height goes into the
+    // one over it); and how far a course has shrunk again, by its number
+    float rE;
+    float uE = openU(uLeave.y - uOpen.x, rE);
+    float kE = max(floor(uE), 0.0);
+    if (uE < openB(kE) && kE > 0.0) kE -= 1.0;
+    else if (uE >= openB(kE + 1.0)) kE += 1.0;
+    if (uE - openB(kE) < 0.5 && kE > 0.0) kE -= 1.0;
+    if (k >= kE) { k = kE; over = (u - openB(k)) / rate; under = uLeave.y - q.y; }
+    float rS;
+    float uS = openU(uLeave.x - uOpen.x, rS);
+    float ts = clamp((k + 0.5 - uS) / max(kE + 1.0 - uS, 1.0), 0.0, 1.0);
+    back = ts * ts * (3.0 - 2.0 * ts);
+  }
   gCourse = vec2(over, over + under);
   // how far this course has grown: by its number, so a course is one thing along its whole length
   float uG = 0.5 * (1.0 / H_CHURCH + 1.0 / H_WALL) * uOpen.y;
   float g = clamp((k + 0.5) / uG, 0.0, 1.0);
-  gGrow = g * g * (3.0 - 2.0 * g);
+  gGrow = g * g * (3.0 - 2.0 * g) * (1.0 - back);
   float cid = 431.0 + k;
   // stones 0.55 to 1.2 m long in the church's courses, 1.3 to 3.1 m in the Wall's (the survey: 0.8 m and more, no two alike)
   float L = mix(230.0 + 260.0 * hash11(cid * 2.71 + 0.9), 560.0 + 740.0 * hash11(cid * 4.3 + 1.7), gGrow);
@@ -591,7 +625,7 @@ float surface(vec2 q, out vec4 info) {
   vec2 w = q + vec2(vnoise(q * vec2(0.004, 0.02), 0.0) - 0.5, vnoise(q * vec2(0.02, 0.004) + 9.0, 0.0) - 0.5) * 5.0;
   vec4 b;
   // under the last ledge: the open masonry. Over a last ledge that was placed: the plan's own bay, cut by it.
-  bool open = uDay.w > 0.5 && q.y >= uOpen.x;
+  bool open = uDay.w > 0.5 && q.y >= uOpen.x && (uLeave.w < 0.5 || q.y < uLeave.y);
   // (the great ashlars were cut true: their joints waver less)
   if (open) w = mix(w, q, 0.65 * smoothstep(0.0, uOpen.y, q.y - uOpen.x));
   if (open) b = blockOpen(w);
@@ -622,7 +656,12 @@ float easeIn(float t) { return t * t * (3.0 - t) * 0.5; }
 float dayX(float y) {
   if (y <= uDay.x) return 0.0;
   float L;
-  if (y < uDay.y) L = ${DAY_L.over.toFixed(4)} * pow((y - uDay.x) / (uDay.y - uDay.x), ${DAY_RISE.toFixed(2)});
+  if (uLeave.w > 0.5 && y >= uLeave2.x) {
+    // the join into Elsewhere: the same path run the other way (_candles-wall.ts leaveExposure)
+    if (y >= uLeave2.y) return 0.0;
+    if (y < uLeave.z) L = ${DAY_L.under.toFixed(4)} + ${(DAY_L.full - DAY_L.under).toFixed(4)} * (1.0 - easeIn(1.0 - clamp((uLeave.z - y) / (uLeave.z - uLeave2.x), 0.0, 1.0)));
+    else L = ${DAY_L.over.toFixed(4)} * pow((uLeave2.y - y) / (uLeave2.y - uLeave.z), ${DAY_RISE.toFixed(2)});
+  } else if (y < uDay.y) L = ${DAY_L.over.toFixed(4)} * pow((y - uDay.x) / (uDay.y - uDay.x), ${DAY_RISE.toFixed(2)});
   else L = ${DAY_L.under.toFixed(4)} + ${(DAY_L.full - DAY_L.under).toFixed(4)} * (1.0 - easeIn(1.0 - min(1.0, (y - uDay.y) / (uDay.z - uDay.y))));
   return -log(1.0 - L * L * L);
 }
@@ -647,6 +686,9 @@ float slits(vec2 q, float seed) {
 vec3 dayShade(vec2 q, vec4 info, vec3 n, float docY, float occ, float grow, float boss, vec2 course, float t) {
   float x = dayX(docY);
   float w = smoothstep(uDress.x, uDress.y, docY);
+  // (the join into Elsewhere: under its ledge the day sees the church's own shades again by where it has gone)
+  bool lv = uLeave.w > 0.5;
+  if (lv && docY > uLeave.z) w *= 1.0 - smoothstep(uLeave.z + 20.0, uLeave2.y, docY);
   float sky = smoothstep(uDay.y, uDay.z, docY);
   float stain = smoothstep(0.3, 0.7, info.y);
   // the church's stone, as the candles see it
@@ -682,14 +724,23 @@ vec3 dayShade(vec2 q, vec4 info, vec3 n, float docY, float occ, float grow, floa
   alb *= mix(occ, pow(occ, 0.45), smoothstep(uOpen.w, uDay.y, docY));
   // every stone on its light's side of the mark at which white and black inks read alike: over the ledge none is
   // lit past it by the day, under the ledge's line none is left short of it (_candles-wall.ts DAY_CAP)
+  // (the join's ledge keeps the light from above off the wall just under it: its own soft shadow, 26 px being the ledge's height)
+  if (lv && docY >= uLeave.y + 26.0) alb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 70.0, docY - uLeave.y - 26.0));
+  // (at the join's ledge the sides are exchanged: over its line none is left short of the mark, under it none is lit
+  // past it, less what the interior's own dim light adds as it comes up there: glassShade)
   if (docY < uDay.y) alb = min(alb, ${DAY_CAP.over.toFixed(4)} / max(x, 1e-4));
-  else if (docY >= uDay.y + ${LEDGE_LINE.toFixed(1)}) alb = max(alb, min(1.0, ${DAY_CAP.under.toFixed(4)} / max(x, 1e-4)));
+  else if (lv && docY >= uLeave.z + 2.0) alb = min(alb, (${DAY_CAP.over.toFixed(4)} - ${AMB_CAP.toFixed(4)} * smoothstep(uLeave.z, uLeave2.y, docY)) / max(x, 1e-4));
+  else if (docY >= uDay.y + ${LEDGE_LINE.toFixed(1)} && !(lv && docY > uLeave.z - 3.0)) alb = max(alb, min(1.0, ${DAY_CAP.under.toFixed(4)} / max(x, 1e-4)));
   // thin cloud passing the sun: over the Wall's rows the light on the stone breathes in slow patches drifting east
   // (it was the Wall's air, AIR_FS mode 1; none of it near the last ledge, where the rail's lines change ink)
   float calm = smoothstep(uDress.z, uDress.w, docY);
+  if (lv) calm *= 1.0 - smoothstep(uLeave.x, uLeave2.x, docY);
   if (calm > 0.0) x *= 1.0 - 0.06 * calm * smoothstep(0.4, 0.68, fbm4(q * 0.0012 + vec2(-t * 0.03, t * 0.006)));
   // (a patina is a colour too: warmer and cooler in the same broad patches)
-  vec3 tint = mix(uTintUp, uTintWall, smoothstep(uDay.x, uDay.z, docY)) * mix(vec3(1.025, 1.0, 0.95), vec3(0.985, 1.0, 1.035), patina);
+  // (leaving, it warms again: the low last light is the colour that came up off the paving)
+  float cool = smoothstep(uDay.x, uDay.z, docY);
+  if (lv) cool *= 1.0 - ${LEAVE_WARM.toFixed(2)} * smoothstep(uLeave2.x, uLeave2.y, docY);
+  vec3 tint = mix(uTintUp, uTintWall, cool) * mix(vec3(1.025, 1.0, 0.95), vec3(0.985, 1.0, 1.035), patina);
   return tint * (x * alb);
 }
 // The light is drawn at half this canvas's resolution. A ledge's top and its foot are lines the light changes at (a
@@ -776,6 +827,10 @@ void glassAt(vec2 q, float xw, out vec3 warm, out vec3 cool, out float env) {
 const vec3 LUMW = vec3(0.2126, 0.7152, 0.0722);
 vec3 glassShade(vec2 q, vec2 p, vec4 info, vec3 n, float docY, float occ, float vis) {
   float k = 1.0 - smoothstep(uElse2.x, uElse2.y, docY);
+  // (joined to the Old City's masonry: the glass comes in only where the daylight has gone, and the interior's own
+  // dim light comes up under the join's ledge as the daylight goes)
+  float kg = k * (uElse2.w > uElse2.z ? smoothstep(uElse2.z, uElse2.w, docY) : 1.0);
+  float ain = uLeave.w > 0.5 ? smoothstep(uLeave.z, uLeave2.y, docY) : 1.0;
   float soot = smoothstep(0.25, 0.85, fbm4(q * vec2(0.0035, 0.0009) + 4.0));
   float shade = (0.62 + 0.75 * info.z) * mix(0.42, 1.2, smoothstep(0.3, 0.7, info.y)) * mix(1.0, 0.45, soot);
   if (info.w > 0.0) shade = mix(0.85, 1.1, info.y);
@@ -783,15 +838,15 @@ vec3 glassShade(vec2 q, vec2 p, vec4 info, vec3 n, float docY, float occ, float 
   // the interior's own light: the sky's through the glass over the rows, the far candles' by the ending
   float lamA = clamp(dot(n, vec3(0.0, -0.45, 0.893)) / 0.893, 0.0, 2.0);
   vec3 amb = mix(vec3(${AMB_CANDLE.map((v) => v.toFixed(4)).join(', ')}), vec3(${AMB_GLASS.map((v) => v.toFixed(4)).join(', ')}), k);
-  vec3 a = uAlbedo * (shade * joint) * amb * (0.6 + 0.4 * lamA) * occ;
+  vec3 a = uAlbedo * (shade * joint) * amb * (0.6 + 0.4 * lamA) * occ * ain;
   vec3 g = vec3(0.0);
   float env = 0.0;
-  if (k > 0.0) {
+  if (kg > 0.0) {
     vec3 warm, cool;
     glassAt(q, p.x / uSize.x, warm, cool, env);
     float lamG = clamp(dot(n, uGdir) / max(uGdir.z, 0.2), 0.0, 2.2);
     // (the light takes most of the stone's shade: a lozenge is one light across the blocks it falls on)
-    float sG = mix(1.0, shade / 0.65, ${GLASS_SHADE.toFixed(2)}) * joint * occ * mix(0.7, 1.0, uGain) * k;
+    float sG = mix(1.0, shade / 0.65, ${GLASS_SHADE.toFixed(2)}) * joint * occ * mix(0.7, 1.0, uGain) * kg;
     g = warm * (${GLASS_WARM.toFixed(3)} * uGlass.z * lamG * vis * sG);
     a += cool * (${GLASS_COOL.toFixed(3)} * uGlass.w * (0.6 + 0.4 * lamA) * sG);
   }
@@ -809,9 +864,12 @@ void main() {
   // the opening: black from a pixel and a half inside its line (the nave's canvas lies over it, and draws that line)
   float hole = uArch2.z > 0.5 ? smoothstep(-2.6, -1.4, sdArch(vec2(q.x - uArch.x, uArch.y - docY), uArch.z, uArch.w, uArch2.x)) : 1.0;
   // (Elsewhere's wall begins at its top and runs to the page's foot; Jerusalem's ends at its foot)
-  float band = uElse.z > 0.5 ? smoothstep(uElse.x, uElse.y, docY) : 1.0 - smoothstep(uFade.x, uFade.y, docY);
+  // (joined, the wall is whole from Jerusalem's head to the page's foot, and a pixel is Elsewhere's from the join's ledge down)
+  bool joined = uElse.z > 1.5;
+  bool els = joined ? docY >= uElse.x : uElse.z > 0.5;
+  float band = joined ? 1.0 : uElse.z > 0.5 ? smoothstep(uElse.x, uElse.y, docY) : 1.0 - smoothstep(uFade.x, uFade.y, docY);
   // (Jerusalem's head, where it is not the page's top: the wall begins there as Elsewhere's does)
-  if (uElse.z < 0.5 && uPass.z > 1.5) band *= smoothstep(uPass.x, uPass.y, docY);
+  if ((joined || uElse.z < 0.5) && uPass.z > 1.5) band *= smoothstep(uPass.x, uPass.y, docY);
   float keep = hole * band;
   if (keep <= 0.0) { o = vec4(0.0, 0.0, 0.0, band); return; }
   vec2 luv = uElse.w > 0.0 ? vec2(vUv.x, 1.0 - lightRow(p.y, uElse.w) / uSize.y) : vUv;
@@ -879,13 +937,13 @@ void main() {
   }
   // (no thread climbs into the opening over the sill: under it, the smoke thins out before the sill's ledge)
   // (the ending's arch has wall over it with its own trays: there the rule holds from the arch's ring down)
-  if (uArch2.z > 0.5 && abs(q.x - uArch.x) < uArch.z + 80.0 && docY < uArch.y + 200.0 && (uElse.z < 0.5 || docY > uArch.y - uArch.w - uArch.z - uArch2.y)) smoke *= smoothstep(uArch.y + 30.0, uArch.y + 200.0, docY);
+  if (uArch2.z > 0.5 && abs(q.x - uArch.x) < uArch.z + 80.0 && docY < uArch.y + 200.0 && (uArch2.w < 0.5 || docY > uArch.y - uArch.w - uArch.z - uArch2.y)) smoke *= smoothstep(uArch.y + 30.0, uArch.y + 200.0, docY);
   c += uSmokeC * smoke * uSmoke;
   // (the candles' light drops while photographs fill the window; the daylight does not: it is the same at a place
   // on the page wherever the window is)
   c *= uGain;
-  if (uDay.w > 0.5 && docY > uDay.x) c += dayShade(q, info, n, docY, l0.a, grow, boss, course, uBand.y);
-  if (uElse.z > 0.5) c += glassShade(q, p, info, n, docY, l0.a, l1.a);
+  if (uDay.w > 0.5 && docY > uDay.x && (uLeave.w < 0.5 || docY < uLeave2.y)) c += dayShade(q, info, n, docY, l0.a, grow, boss, course, uBand.y);
+  if (els) c += glassShade(q, p, info, n, docY, l0.a, l1.a);
   c = 1.0 - exp(-c * uExpo);
   c = c * c / (c + 0.005);
   c = toSrgb(c);
