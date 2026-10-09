@@ -23,10 +23,12 @@
 // heaps' and the obelisk's olives), the strips' widths (1.25 m grass, 2.55 m paths, 3 m up the middle), the saplings'
 // spacing (3 m), the potted shrubs' places, the barriers' panel (2.5 by 1.1 m), the screens' size (9 by 5 m on a 3 m stand), the grandstand's
 // (16 by 8 m in five tiers to 4 m), the hanging's (4.1 by 6.2 m, read from -001 against the shafts).
-import { BufferAttribute, BufferGeometry, Mesh as ThreeMesh, MeshStandardNodeMaterial } from 'three/webgpu';
+import { BoxGeometry, BufferAttribute, BufferGeometry, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh as ThreeMesh, MeshStandardNodeMaterial, PlaneGeometry, RGBAFormat, SRGBColorSpace, UnsignedByteType } from 'three/webgpu';
 import { abs, color, float, floor, fract, fwidth, hash, max, min, mix, mod, mx_noise_float, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { mapTrees } from './context';
+import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
+import { FACADE_TO_WORLD } from './materials';
 import { FLOOR_Y, SLAB } from './frame';
 import { Mesh, box, matMul, matRotY, matTranslate, type Mat4 } from './geom';
 import { OVAL_HALF, PLATFORM, groundY, standY } from './levels';
@@ -35,8 +37,6 @@ import { addTrees, type Kind, type Stand } from './trees';
 /** Site to world: along (east of the obelisk), south of the axis. */
 const Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const X0 = (SLAB.s0 + SLAB.s1) / 2;
-/** The façade's face on the axis. */
-const FACE_A = -187.25;
 /** The steps' strips: one grass strip and one path every STRIP_PERIOD metres out from the middle path (b2's places),
  *  the grass GRASS wide (round three: his -001 has the paths wider than the grass), its plate GRASS_RIM wider each
  *  side for the ragged rim. */
@@ -80,6 +80,115 @@ function barrier(): Mesh {
     m.add(new Mesh().add(piece, matMul(matTranslate(0, 0.15 + (H - 0.2) / 2, L / 2), [1, 0, 0, 0, 0, Math.cos(ang), sg * Math.sin(ang), 0, 0, -sg * Math.sin(ang), Math.cos(ang), 0, 0, 0, 0, 1])));
   }
   for (const z of [0.05, L - 0.05]) m.add(box(-0.32, 0, z - 0.05, 0.32, 0.08, z + 0.05));
+  return m;
+}
+
+/** A picture drawn on a canvas, as an sRGB texture with mips. */
+function drawn(w: number, h: number, draw: (g: OffscreenCanvasRenderingContext2D) => void): DataTexture {
+  const cv = new OffscreenCanvas(w, h), g = cv.getContext('2d')!;
+  draw(g);
+  const t = new DataTexture(new Uint8Array(g.getImageData(0, 0, w, h).data.buffer), w, h, RGBAFormat, UnsignedByteType);
+  t.colorSpace = SRGBColorSpace;
+  t.flipY = false;
+  t.generateMipmaps = true;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** The hanging's face (his -001): papal red with a thin gold border, a gold cross in each corner of the red round the
+ *  white field, and on the field Pope Francis's arms as they hung that morning: the blue shield with the gold sun of
+ *  the Society, the mitre over it and the crossed keys, gold and silver, behind; a red cord below. Drawn small and
+ *  plain: at the last frame the whole hanging is about 100 by 150 pixels. */
+function hangingFace(): ThreeMesh {
+  const W = 256, H = 388;
+  const tex = drawn(W, H, (g) => {
+    g.fillStyle = '#86161b';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#c9a54a';
+    g.lineWidth = 4;
+    g.strokeRect(9, 9, W - 18, H - 18);
+    const fx = 70, fy = 66, fw = W - 140, fh = H - 132;
+    g.fillStyle = '#f1eee6';
+    g.fillRect(fx, fy, fw, fh);
+    g.strokeRect(fx - 3, fy - 3, fw + 6, fh + 6);
+    const cross = (cx: number, cy: number) => {
+      g.fillStyle = '#d4af52';
+      g.fillRect(cx - 4, cy - 15, 8, 30);
+      g.fillRect(cx - 15, cy - 4, 30, 8);
+      for (const [dx, dy] of [[0, -15], [0, 15], [-15, 0], [15, 0]]) g.fillRect(cx + dx - 6, cy + dy - 3, 12, 6);
+    };
+    for (const cx of [38, W - 38]) for (const cy of [38, H - 38]) cross(cx, cy);
+    // the arms, about a third of the field across
+    const ax = W / 2, ay = fy + fh * 0.5;
+    g.lineWidth = 6;
+    g.strokeStyle = '#c9a54a';
+    g.beginPath(); g.moveTo(ax - 34, ay - 30); g.lineTo(ax + 34, ay + 40); g.stroke();
+    g.strokeStyle = '#b9bcc0';
+    g.beginPath(); g.moveTo(ax + 34, ay - 30); g.lineTo(ax - 34, ay + 40); g.stroke();
+    g.fillStyle = '#e6e2d8';
+    g.beginPath(); g.moveTo(ax - 18, ay - 22); g.lineTo(ax, ay - 52); g.lineTo(ax + 18, ay - 22); g.closePath(); g.fill();
+    g.strokeStyle = '#c9a54a'; g.lineWidth = 3; g.stroke();
+    g.fillStyle = '#2b3f7a';
+    g.beginPath(); g.moveTo(ax - 20, ay - 20); g.lineTo(ax + 20, ay - 20); g.lineTo(ax + 20, ay + 6); g.quadraticCurveTo(ax + 18, ay + 26, ax, ay + 32); g.quadraticCurveTo(ax - 18, ay + 26, ax - 20, ay + 6); g.closePath(); g.fill();
+    g.fillStyle = '#d9b04c';
+    g.beginPath(); g.arc(ax, ay - 8, 8, 0, Math.PI * 2); g.fill();
+    g.fillRect(ax - 11, ay + 8, 7, 7); g.fillRect(ax + 4, ay + 8, 7, 7);
+    g.strokeStyle = '#a0141c'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(ax - 24, ay + 46); g.quadraticCurveTo(ax, ay + 58, ax + 24, ay + 46); g.stroke();
+  });
+  // in the façade's frame: x out toward the square, z south; the cloth just clear of the balcony's front
+  const out = FACADE_F + FACADE_FWD + 1.32, mid = (12.25 + 18.45) / 2, M = new Matrix4().fromArray(FACADE_TO_WORLD);
+  const face = new PlaneGeometry(4.1, 6.2).rotateY(Math.PI / 2).translate(out + 0.05, mid, 0).applyMatrix4(M);
+  const back = new BoxGeometry(0.05, 6.2, 4.1).translate(out + 0.02, mid, 0).applyMatrix4(M);
+  const m = new ThreeMesh(face, new MeshStandardNodeMaterial({ map: tex, roughness: 0.85, metalness: 0 }));
+  m.add(new ThreeMesh(back, new MeshStandardNodeMaterial({ color: 0x86161b, roughness: 0.85, metalness: 0 })));
+  m.name = 'dress.hanging';
+  m.castShadow = m.children[0].castShadow = true;
+  m.receiveShadow = m.children[0].receiveShadow = true;
+  return m;
+}
+
+/** The red curtain across the central door (his -001: crimson velvet hanging full in deep vertical folds, a valance with
+ *  a gold fringe at the head), 4.9 m wide and 10.6 m high, its foot on the portico's floor. */
+function curtain(): ThreeMesh {
+  const x = FACADE_F + FACADE_FWD - 0.2, y0 = 0;
+  const half = 2.45, H = 10.6, P = 0.34, AMP = 0.08, NX = 72, NY = 8;
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [];
+  const sheet = (top: number, bottom: number, dz: number, period: number, amp: number, rgb: [number, number, number], fringe: number) => {
+    const base = pos.length / 3;
+    for (let j = 0; j <= NY; j++) {
+      const yy = bottom + ((top - bottom) * j) / NY;
+      for (let i = 0; i <= NX; i++) {
+        const xx = -half + (2 * half * i) / NX, ph = (xx / period) * Math.PI * 2;
+        // (the frame's x is out of the façade, its z south: the cloth runs along z)
+        pos.push(x + dz + amp * Math.sin(ph), y0 + yy, xx);
+        const d = amp * Math.cos(ph) * ((Math.PI * 2) / period), l = Math.hypot(d, 1);
+        nor.push(1 / l, 0, -d / l);
+        const shade = 0.7 + 0.3 * Math.sin(ph);
+        const gold = j === 0 && fringe > 0 ? 1 : 0;
+        col.push(gold ? 0.62 : rgb[0] * shade, gold ? 0.45 : rgb[1] * shade, gold ? 0.16 : rgb[2] * shade);
+      }
+    }
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const a = base + j * (NX + 1) + i, b = a + NX + 1;
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  };
+  sheet(H - 1.05, 0, 0, P, AMP, [0.36, 0.022, 0.03], 0);
+  sheet(H, H - 1.2, 0.14, 0.5, 0.05, [0.3, 0.018, 0.025], 1);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.setIndex(idx);
+  g.applyMatrix4(new Matrix4().fromArray(FACADE_TO_WORLD));
+  g.computeBoundingSphere();
+  const m = new ThreeMesh(g, new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: DoubleSide }));
+  m.name = 'dress.curtain';
+  m.castShadow = true;
+  m.receiveShadow = true;
   return m;
 }
 
@@ -200,11 +309,10 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   // the mapped trees round the square and in the gardens (context.ts mapTrees): pines, planes and holm oaks
   const SHAPES: Kind[] = ['oak', 'pine', 'plane'];
   for (const t of mapTrees()) stand(SHAPES[t.shape], t.a, t.s, g(t.a, t.s), t.h, t.turn);
-  // the red hanging from the central loggia, its white field toward the square
-  // over the loggia's balcony rail (facade.ts: 18.45 m), 4.1 by 6.2 m
-  const ha = FACE_A + 2.6;
-  part('red').add(sbox(ha, ha + 0.08, -2.05, 2.05, FLOOR_Y + 12.25, FLOOR_Y + 18.45));
-  part('white').add(sbox(ha + 0.08, ha + 0.1, -1.15, 1.15, FLOOR_Y + 13.2, FLOOR_Y + 17.5));
+  // the red hanging from the central loggia's balcony rail (facade.ts: 18.45 m, its balcony 1.2 m out), 4.1 by 6.2 m,
+  // its face drawn (hangingFace); and the red curtain across the central door (his -001). Both in the basilica's own
+  // frame (materials.ts FACADE_TO_WORLD: the façade's middle is about 2 m south of the obelisk's axis)
+  for (const m of [hangingFace(), curtain()]) ctx.world.add(m);
 
   // the barriers: both sides of the central aisle from the obelisk's ring to the steps, and across the foot of the steps
   const panel = barrier();
@@ -250,7 +358,6 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     soffit: { color: 0xeeece6, roughness: 0.7, emissive: 0x4a4843 },
     wood: { color: 0x5b3b24, roughness: 0.55 },
     gilt: { color: 0xb38b3c, roughness: 0.35, metalness: 0.7 },
-    red: { color: 0x8a1a1c, roughness: 0.85 },
     planter: { color: 0xc9c5bd, roughness: 0.85 },
     barrier: { color: 0xe9e8e3, roughness: 0.55, metalness: 0.2 },
     steel: { color: 0xa2a6a8, roughness: 0.45, metalness: 0.65 },

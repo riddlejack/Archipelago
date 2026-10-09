@@ -30,7 +30,7 @@
 // turns to it, a soft falloff), added as light the stone gives back. They throw no shadows: a cornice lit from
 // below shades nothing above it. Where they stand and how bright they are is drawn from how the place looks at
 // night, not from a lighting plan.
-import { ClampToEdgeWrapping, DataTexture, LinearFilter, MeshStandardNodeMaterial, NearestFilter, RGBAFormat, UnsignedByteType, type Material, type Node } from 'three/webgpu';
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NearestFilter, RGBAFormat, UnsignedByteType, type Material, type Node } from 'three/webgpu';
 import {
   abs,
   atan,
@@ -51,6 +51,9 @@ import {
   mx_noise_float,
   normalWorld,
   normalize,
+  normalViewGeometry,
+  normalWorldGeometry,
+  positionGeometry,
   positionWorld,
   pow,
   select,
@@ -61,10 +64,15 @@ import {
   uv,
   vec2,
   vec3,
+  vec4,
+  cameraViewMatrix,
 } from 'three/tsl';
+import { SETB } from './basilica-kit';
 import { BAY, C as ARM_C, LEVELS, R as ROW, U_E4 } from './colonnade-plan';
 import { DRUM } from './dome-plates';
-import { DOME_ALONG, FLOOR_Y, SLAB } from './frame';
+import { AXIS_BEARING, DOME_ALONG, FLOOR_Y, SLAB, bearing } from './frame';
+import { F as FACADE_F, FWD as FACADE_FWD } from './facade';
+import { matMul, matRotY, matTranslate, type Mat4 } from './geom';
 import { DISH, OVAL_HALF, OVAL_RIM_Y, RAMP, RETTA_BLEND, RETTA_KNOTS, STEPS_FOOT_Y } from './levels';
 import { COARSE, FINE, GROUND, PLASTER_CELLS } from './occlusion';
 import { OVAL } from './published';
@@ -76,6 +84,17 @@ export type Hour = 'palm' | 'evening' | 'morning' | 'noon';
 /** Site coordinates in the engine's world for this island's slab (def.ts siteToWorld): x = -south, z = along less the slab's middle. */
 const WORLD_Z0 = -(SLAB.a0 + SLAB.a1) / 2;
 const w = (along: number, south: number, y: number) => vec3(-south, y, along + WORLD_Z0);
+/** The basilica's own frame (basilica-kit.ts SETB: x out of the façade toward the square, y over the floor, z south) in
+ *  the world, as def.ts sets the model into it: the basilica is turned a little off the square's axis (its façade's
+ *  middle stands about 2 m south of the obelisk's axis), so anything laid on the façade is placed in this frame. */
+export const FACADE_TO_WORLD: Mat4 = (() => {
+  const [ax, az] = bearing(AXIS_BEARING);
+  return matMul(matTranslate((SLAB.s0 + SLAB.s1) / 2, 0, WORLD_Z0), matRotY(Math.atan2(-ax, az)), SETB);
+})();
+const onFacade = (x: number, y: number, z: number, dir = false): [number, number, number] => {
+  const m = FACADE_TO_WORLD, t = dir ? 0 : 1;
+  return [m[0] * x + m[4] * y + m[8] * z + m[12] * t, m[1] * x + m[5] * y + m[9] * z + m[13] * t, m[2] * x + m[6] * y + m[10] * z + m[14] * t];
+};
 
 type V3 = Node<'vec3'>;
 type F = Node<'float'>;
@@ -298,6 +317,142 @@ function gustDust(): F {
   return dust;
 }
 
+/** The frieze's inscription (round three, b3; DSC_6834 shows "PONT·MAX·AN·MD" and "CXII·PONT·VII" over the north bays):
+ *  "IN HONOREM PRINCIPIS APOST PAVLVS V BVRGHESIVS ROMANVS PONT MAX AN MDCXII PONT VII", Roman capitals 1.3 m high
+ *  centred on the façade between 41 m either side (where his frame's camera puts the first "PONT" at 12 m north and
+ *  the last "VII" at 41 m, a third of the text, as a centred line would), laid in the façade's own frame. Cut letters read dark: a multiplier on the stone. */
+const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII', half: 41, y0: FLOOR_Y + 29.6, y1: FLOOR_Y + 30.9 } as const;
+let inscriptionTex: DataTexture | null = null;
+function inscriptionSheet(): DataTexture {
+  if (inscriptionTex) return inscriptionTex;
+  const W = 8192, H = 160, cv = new OffscreenCanvas(W, H), g = cv.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff';
+  g.font = '600 150px "Times New Roman", Times, serif';
+  g.textBaseline = 'alphabetic';
+  const words = INSCRIPTION.text.split('·');
+  const gap = 34, widths = words.map((w) => g.measureText(w).width), total = widths.reduce((a, b) => a + b, 0) + gap * 2 * (words.length - 1);
+  g.save();
+  g.scale(W / total, 1);
+  let x = 0;
+  words.forEach((w, k) => {
+    g.fillText(w, x, 140);
+    x += widths[k];
+    if (k < words.length - 1) {
+      g.beginPath();
+      g.arc(x + gap, 92, 9, 0, Math.PI * 2);
+      g.fill();
+      x += gap * 2;
+    }
+  });
+  g.restore();
+  const px = g.getImageData(0, 0, W, H).data, data = new Uint8Array(W * H * 4);
+  for (let k = 0; k < W * H; k++) data[k * 4] = data[k * 4 + 1] = data[k * 4 + 2] = data[k * 4 + 3] = px[k * 4];
+  const t = new DataTexture(data, W, H, RGBAFormat, UnsignedByteType);
+  t.wrapS = t.wrapT = ClampToEdgeWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = LinearMipmapLinearFilter;
+  t.magFilter = LinearFilter;
+  t.needsUpdate = true;
+  return (inscriptionTex = t);
+}
+function inscribed(n: V3): F {
+  const p = positionWorld;
+  // in the façade's frame: out of its face (dx), along it to the north (the reader's right: -z of the frame), up
+  const c = onFacade(FACADE_F + FACADE_FWD, 0, 0), ox = onFacade(1, 0, 0, true), oz = onFacade(0, 0, 1, true);
+  const rel = vec2(p.x.sub(c[0]), p.z.sub(c[2]));
+  const out = rel.x.mul(ox[0]).add(rel.y.mul(ox[2])), south = rel.x.mul(oz[0]).add(rel.y.mul(oz[2]));
+  const u = south.negate().add(INSCRIPTION.half).div(INSCRIPTION.half * 2), v = float(INSCRIPTION.y1).sub(p.y).div(INSCRIPTION.y1 - INSCRIPTION.y0);
+  const facing = n.x.mul(ox[0]).add(n.z.mul(ox[2]));
+  const inside = smoothstep(0.85, 0.95, facing).mul(step01(u)).mul(step01(v)).mul(smoothstep(-2.5, -2, out)).mul(smoothstep(4, 3.5, out));
+  const letter = texture(inscriptionSheet(), vec2(clamp(u, 0, 1), clamp(v, 0, 1))).r;
+  return float(1).sub(letter.mul(inside).mul(0.62));
+}
+const step01 = (t: F): F => smoothstep(-0.002, 0.0, t).mul(smoothstep(1.002, 1.0, t));
+
+/** The capitals' acanthus (round three, b3): two rows of eight leaves round the bell, lobed and ribbed, their tips
+ *  curling out, and the volutes' spirals over them; drawn in the column's own frame (its geometry: the giant order's
+ *  bell from 24.23 to 26.97 m over its foot) as a tone (deep shade between the leaves, as DSC_6834 has them dark with
+ *  soot) and a normal that bends round each leaf's swell, so the leaves take the light from any side. A pilaster
+ *  carries the same leaves across its face. Drawn, not surveyed: a Corinthian capital's usual rhythm. */
+function acanthus(kind: 'column' | 'pilaster'): { tone: F; normal: V3 } {
+  const pg = positionGeometry;
+  const h = pg.y.sub(24.23);
+  const a = kind === 'column' ? atan(pg.z, pg.x).mul(1.25) : pg.z.add(pg.x.mul(0.6));
+  const sp = kind === 'column' ? (2 * Math.PI * 1.25) / 8 : 0.92;
+  const zone = smoothstep(-0.03, 0.03, h).mul(smoothstep(2.76, 2.7, h));
+  const row = (shift: number, h0: number, L: number) => {
+    const uu = fract(a.div(sp).sub(shift).add(0.5)).mul(2).sub(1);
+    const v = h.sub(h0).div(L);
+    const vc = clamp(v, 0, 1);
+    const w = pow(max(sin(vc.mul(Math.PI * 0.85).add(0.2)), 0.001), 0.6).mul(0.9);
+    const lobed = w.mul(abs(sin(vc.mul(Math.PI * 3.5))).mul(0.22).add(0.78));
+    const e = fwidth(uu).mul(1.2).add(0.04);
+    const inside = smoothstep(lobed.add(e), lobed.sub(e), abs(uu)).mul(smoothstep(-0.02, 0.02, v)).mul(smoothstep(1.06, 1.0, v));
+    const groove = smoothstep(0.55, 0.95, sin(abs(uu).mul(2.2).sub(vc.mul(4)).mul(Math.PI * 2))).mul(inside).mul(smoothstep(0.15, 0.3, abs(uu)));
+    const rib = smoothstep(0.09, 0.0, abs(uu)).mul(inside);
+    const swell = uu.div(max(lobed, 0.2)).mul(inside);
+    const curl = smoothstep(0.72, 0.98, v).mul(inside);
+    return { inside, groove, rib, swell, curl };
+  };
+  const A = row(0, 0.04, 1.05), B = row(0.5, 0.42, 1.3);
+  const leaf = max(A.inside, B.inside);
+  // the volutes: a spiral under each horn of the abacus and a smaller one over each face, between the upper leaves
+  const vu = fract(a.div(sp).add(0.5)).sub(0.5).mul(sp), vv = h.sub(2.28);
+  const r = sqrt(vu.mul(vu).add(vv.mul(vv)));
+  const spiral = smoothstep(0.32, 0.27, r).mul(smoothstep(0.55, 0.9, sin(atan(vv, vu).add(r.mul(Math.PI * 2 / 0.09)))));
+  const scroll = smoothstep(0.32, 0.27, r).mul(float(1).sub(B.inside));
+  const tone = float(0.58).add(leaf.mul(0.47)).add(scroll.mul(0.3)).sub(A.groove.add(B.groove).mul(0.22)).add(A.rib.add(B.rib).mul(0.06)).sub(spiral.mul(0.3)).sub(A.curl.add(B.curl).mul(0.08));
+  // the swell round each leaf, across the bell (its tangent) and up at the curling tips
+  const ng = normalWorldGeometry;
+  const tangent = normalize(vec3(ng.z.negate(), 0, ng.x).add(vec3(0.0001, 0, 0)));
+  const across = kind === 'column' ? tangent : vec3(0, 0, 1);
+  const bend = across.mul(A.swell.mul(A.inside).add(B.swell.mul(B.inside.mul(float(1).sub(A.inside)))).mul(0.55)).add(vec3(0, 1, 0).mul(A.curl.add(B.curl).mul(0.5)));
+  const view = cameraViewMatrix.mul(vec4(bend.mul(zone), 0)).xyz;
+  return { tone: mix(float(1), tone, zone), normal: normalize(normalViewGeometry.add(view)) };
+}
+
+/** The sagrato's and the steps' paving (round three, b3: DSC_6834's steps pale and worn with dark joints, 166,164,162
+ *  beside the ambo; at the descent's middle the sagrato read as a blank white plate): level faces in travertine slabs
+ *  1.0 m along the axis by 1.6 m across breaking joint, each its own tone, worn paler where feet go; the risers in
+ *  blocks about 2 m long, their joints faint, a little greyer than the treads. The joints fade where they are under a pixel or so. */
+function paved(c: V3, n: V3): V3 {
+  const p = positionWorld;
+  const level = smoothstep(0.6, 0.85, n.y);
+  const pz = p.z.div(1.0), prow = floor(pz), px = p.x.div(1.6).add(prow.mul(0.5));
+  const pf = max(fwidth(pz), fwidth(px));
+  const pj = max(smoothstep(0.95, 0.985, abs(fract(pz).sub(0.5)).mul(2)), smoothstep(0.972, 0.99, abs(fract(px).sub(0.5)).mul(2))).mul(float(1).sub(smoothstep(0.25, 0.6, pf)));
+  const rq = p.x.div(2.0).add(hash(floor(p.y.div(0.17)).mul(3.1)));
+  const rj = smoothstep(0.965, 0.99, abs(fract(rq).sub(0.5)).mul(2)).mul(float(1).sub(smoothstep(0.25, 0.6, fwidth(rq)))).mul(0.45);
+  const slab = mix(hash(floor(rq).mul(7.3).add(floor(p.y.div(0.17)).mul(1.7))), hash(prow.mul(13.7).add(floor(px).mul(5.1))), level).sub(0.5);
+  const wear = mx_noise_float(p.mul(vec3(0.35, 1, 0.35))).mul(0.5).add(mx_noise_float(p.mul(3.1)).mul(0.25));
+  const joint = mix(rj, pj, level);
+  // treads washed paler than the risers (his: the treads near white, the risers a step greyer)
+  const face = mix(float(0.92), float(0.97), level);
+  const broad = mx_noise_float(p.mul(0.08)).mul(0.06);
+  return c.mul(face.add(slab.mul(0.16)).add(wear.mul(0.06).mul(level)).add(broad)).mul(float(1).sub(joint.mul(0.55)));
+}
+
+/** The façade's windows (round three, b3: in DSC_6834 the loggia's windows are glazed, white glazing bars in panes
+ *  about 0.55 by 0.62 m, the glass grey with the overcast; the doors and the mezzanine's openings are dark inside).
+ *  The opening's back faces turned to the square, from the loggia up, are glass and bars; the rest is a dark interior,
+ *  never black. */
+function facadeGlass(): Stone {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.5, metalness: 0 });
+  const p = positionWorld, n = normalize(normalWorld);
+  const glazed = smoothstep(0.6, 0.9, n.z).mul(smoothstep(FLOOR_Y + 16.6, FLOOR_Y + 17.0, p.y));
+  const gx = p.x.div(0.55), gy = p.y.div(0.62);
+  const fw = max(fwidth(gx), fwidth(gy));
+  const bw = float(0.11);
+  const bars = max(smoothstep(float(1).sub(bw).sub(fw), float(1).sub(bw), abs(fract(gx).sub(0.5)).mul(2)), smoothstep(float(1).sub(bw.mul(0.9)).sub(fw), float(1).sub(bw.mul(0.9)), abs(fract(gy).sub(0.5)).mul(2)));
+  const barShare = mix(bars, float(0.2), smoothstep(0.3, 0.8, fw));
+  const pane = color(0x50565e).mul(mx_noise_float(p.mul(vec3(0.7, 0.4, 0.7))).mul(0.12).add(1));
+  const colour = mix(color(0x2c2b2a), mix(pane, color(0xd2d0ca), barShare), glazed);
+  m.roughnessNode = mix(float(0.7), mix(float(0.12), float(0.6), barShare), glazed);
+  return stone(m, colour);
+}
+
 /** Tivoli travertine as it stands in Rome: ashlar in courses about a metre high, each block its own tone; pale
  *  where the rain washes it, grey in the runs below every ledge, and black where the rain never comes (under the
  *  cornices, in the capitals' leaves, in the niches), which is where the stone keeps its soot. Coloured from Jack's
@@ -308,14 +463,19 @@ function gustDust(): F {
  *  less red and less saturated, its wall field 145,131,119 at 2043,597,30,60 and 141,126,113 at 762,314,16,300; the
  *  frieze 141,130,117 at 1200,30,300,30 and the architrave 145,133,123 at 1300,120,200,40, against its shafts'
  *  194,192,189). */
-const PATINA = 0x9c8a7c;
+const PATINA = 0x96806c;
+// (round three, b3: at the last frame, his frame's camera, DSC_6834's wall field reads 136,116,99 and 121,105,92 where the
+// island's read 144,132,121 and 152,143,133: the old patina 0x9c8a7c was too blue for his warm tan, the "mauve" the
+// director saw. The patina is now less blue and a little darker; the shafts, which matched, are not touched.)
 /** The façade (FACADE: 116 m across, its front 32.4 m west of the slab's middle (world z), its wall plane a few metres behind, from the portico's floor up):
  *  every flat face of it turned to the square carries the patina in part, the shafts (round) and the steps not. In
  *  DSC_6834 the wall field, the architrave, the frieze and the attic are all a warm grey well under the shafts'
  *  cream, not only where the bake finds them set back. */
 const FACADE_FIELD = { z0: -40, z1: -31.5, half: 61, share: 0.7 } as const;
-function travertine(): { stone: Stone; shelter: F } {
+function travertine(o: { inscription?: boolean; carve?: 'column' | 'pilaster'; paving?: boolean } = {}): { stone: Stone; shelter: F } {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
+  const carved = o.carve ? acanthus(o.carve) : null;
+  if (carved) m.normalNode = carved.normal;
   const n = normalize(normalWorld);
   const upright = float(1).sub(abs(n.y));
   const under = smoothstep(-0.2, -0.7, n.y);
@@ -358,7 +518,10 @@ function travertine(): { stone: Stone; shelter: F } {
   c = mix(c, color(PATINA), max(smoothstep(0.005, 0.12, shelter).mul(0.85), field).mul(float(1).sub(top)).mul(stepsBelow));
   c = mix(c, color(0x948a80), drip.mul(0.15));
   c = mix(c, color(0x7a6a5d), smoothstep(0.55, 1, crust).mul(0.5));
-  c = c.mul(float(1).sub(joint.mul(0.28)));
+  c = c.mul(float(1).sub(joint.mul(o.paving ? 0.1 : 0.28)));
+  if (o.paving) c = paved(c, n);
+  if (carved) c = c.mul(carved.tone);
+  if (o.inscription) c = c.mul(inscribed(n));
   // the sky's light falls off with the shelter; and the key's shadow is looked up a little off the surface, which
   // keeps the shadow map's own grain off the upright faces
   // (round two) and the colonnade's aisles, the drum's recesses, the streets and the feet (the value range, above)
@@ -477,7 +640,7 @@ function shutter(hex: number): Stone {
 }
 
 /** The variants some parts take in place of their material. */
-type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown';
+type Variant = 'cotto' | 'coppi' | 'glass' | 'shutterGreen' | 'shutterBrown' | 'facadeStone' | 'capitalColumn' | 'capitalPilaster' | 'facadeGlass' | 'steps';
 /** Parts that take their own variant of their material (def.ts), by the part's name. */
 export const PART_VARIANTS: Record<string, Variant> = {
   'basilica.facade.terrace': 'cotto',
@@ -485,6 +648,12 @@ export const PART_VARIANTS: Record<string, Variant> = {
   'context.front.glass': 'glass',
   'context.front.shutter.green': 'shutterGreen',
   'context.front.shutter.brown': 'shutterBrown',
+  // round three, b3: the façade's near detail at the descent's last frame, and the sagrato's and the steps' paving
+  'basilica.facade': 'facadeStone',
+  'basilica.facade.column': 'capitalColumn',
+  'basilica.facade.pilaster': 'capitalPilaster',
+  'basilica.facade.opening': 'facadeGlass',
+  'basilica.steps': 'steps',
 };
 
 /** The island's materials for an hour, and the variants some parts take by name (PART_VARIANTS). */
@@ -513,7 +682,11 @@ export function makeMaterials(hour: Hour, wind?: { down: [number, number]; gust:
     strata: plain(0x5a4c40, 0.95),
     garden: plain(0x3d4a34, 0.95),
   };
-  const extra: Record<Variant, Stone> = { cotto: tile('cotto'), coppi: tile('coppi'), glass: glass(), shutterGreen: shutter(0x3f4b3c), shutterBrown: shutter(0x5b4434) };
+  const extra: Record<Variant, Stone> = {
+    cotto: tile('cotto'), coppi: tile('coppi'), glass: glass(), shutterGreen: shutter(0x3f4b3c), shutterBrown: shutter(0x5b4434),
+    facadeStone: travertine({ inscription: true }).stone, capitalColumn: travertine({ carve: 'column' }).stone, capitalPilaster: travertine({ carve: 'pilaster' }).stone,
+    facadeGlass: facadeGlass(), steps: travertine({ paving: true }).stone,
+  };
   if (hour === 'evening') {
     const light = floods();
     for (const [k, v] of Object.entries(extra)) v.material.emissiveNode = k === 'glass' ? vec3(1.0, 0.72, 0.4).mul(0.06) : v.colour.mul(light);
