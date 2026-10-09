@@ -19,6 +19,16 @@
           ],
           "sha256": "7140e1c225c7d315d5bdb41f60b8c8ffb1bd749630fa76674288095c23bc05fe"
         },
+        "arm.mip3": {
+          "bytes": 98622,
+          "file": "aerial_beach_01/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "a3ced2fe2e94983dc4afbfbe3d87e5afe38cf0356c45367afb70241d12fb38b8"
+        },
         "diff": {
           "bytes": 322516,
           "file": "aerial_beach_01/diff.webp",
@@ -29,6 +39,16 @@
           ],
           "sha256": "0251a9ff67e26abd2197b85f419cb8959ee0273c4b6f6d22d3e9f50cd0ac93b6"
         },
+        "diff.mip3": {
+          "bytes": 68092,
+          "file": "aerial_beach_01/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "b4b8db1511a3e09ea02f91ae23166dd8799b98066d35c77603427075d9ee9753"
+        },
         "nor": {
           "bytes": 1206412,
           "file": "aerial_beach_01/nor.webp",
@@ -38,6 +58,16 @@
             2048
           ],
           "sha256": "d0642ec423f35149bc32615b410c9f13ab2d3c2cc2f541c7d030ef615d80e93f"
+        },
+        "nor.mip3": {
+          "bytes": 121368,
+          "file": "aerial_beach_01/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "32225a3adf701111324fa52a2b010af7acbac046d0a195274b92c9092a6d78a5"
         }
       },
       "name": "Aerial Beach 01",
@@ -63,6 +93,16 @@
           ],
           "sha256": "b992bbcc83d5795e110069bef52705e697f8e85d9aee300170255f3ea9abafdc"
         },
+        "arm.mip3": {
+          "bytes": 61696,
+          "file": "aerial_beach_02/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "68cb50e5b88f4b9791b0923c967715f5bbedfa967b8b1bdc1f241873de5dac64"
+        },
         "diff": {
           "bytes": 621846,
           "file": "aerial_beach_02/diff.webp",
@@ -73,6 +113,16 @@
           ],
           "sha256": "bf1e089281d8e42e18b2646ca0f81b51ac74b6904145ad8b08bd3c218408d3d2"
         },
+        "diff.mip3": {
+          "bytes": 62894,
+          "file": "aerial_beach_02/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "a73cb0010bf06a80669c94ec693decd5c3bffe51b139a0e12dc9a5e26891bc81"
+        },
         "nor": {
           "bytes": 1899538,
           "file": "aerial_beach_02/nor.webp",
@@ -82,6 +132,16 @@
             2048
           ],
           "sha256": "6c46d3e3567284f4213849d04b50bff2ecce072531e53cd18557d54652fd2503"
+        },
+        "nor.mip3": {
+          "bytes": 77888,
+          "file": "aerial_beach_02/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "fec4ce604882138992d63e559495f0cc3ee402c73f3ac71849fda9e8440dec24"
         }
       },
       "name": "Aerial Beach 02",
@@ -107,6 +167,16 @@
           ],
           "sha256": "82739f7638e1d1c16ec2a10c5b932847490f7a2067f7dfbf6fcf958efc527c62"
         },
+        "arm.mip3": {
+          "bytes": 99682,
+          "file": "aerial_grass_rock/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "b40659da4b97483b87cb8f59e2aba728a2896d55c284cc922c8dd87144a42459"
+        },
         "diff": {
           "bytes": 1430252,
           "file": "aerial_grass_rock/diff.webp",
@@ -117,6 +187,16 @@
           ],
           "sha256": "9700d1a0b0264c3c66c692e205f0833bcc2aded4ea8f677f2404d2322d3fc9c2"
         },
+        "diff.mip3": {
+          "bytes": 107552,
+          "file": "aerial_grass_rock/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "8ddbd087a09a0c8ca39c1d5fdc52b11f22d8e310d66c8a9b787fea177f3f7bbb"
+        },
         "nor": {
           "bytes": 1983212,
           "file": "aerial_grass_rock/nor.webp",
@@ -126,6 +206,16 @@
             2048
           ],
           "sha256": "a97b2e0ee5f6cb4f1fa02589797cb6d374390218ec350e990f5315e5c5c08bb2"
+        },
+        "nor.mip3": {
+          "bytes": 116280,
+          "file": "aerial_grass_rock/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "1f42f1134beeb3e948264be81fa435dc3bdaf0c8f5932a27a10fb7b3d418b735"
         }
       },
       "name": "Aerial Grass Rock",
@@ -151,6 +241,16 @@
           ],
           "sha256": "10791b5e44f86b1df5d218cbcfdb05d1bbc1906a0b49664e2c6da0a7581197de"
         },
+        "arm.mip3": {
+          "bytes": 103836,
+          "file": "brown_mud_leaves_01/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "1bc7076c7f337e55828d113d97a009f95d0d66b00f3990daa0b68c92b11e11d4"
+        },
         "diff": {
           "bytes": 1785018,
           "file": "brown_mud_leaves_01/diff.webp",
@@ -161,6 +261,16 @@
           ],
           "sha256": "1edb0994c405e6698ca446b95545087fbd4cea333e754a0f3e321dd3583fad1a"
         },
+        "diff.mip3": {
+          "bytes": 126078,
+          "file": "brown_mud_leaves_01/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "e49363185eba9d4d177b4a55790ed6c70e363b67fa1ffce87ba869dd955fc56d"
+        },
         "nor": {
           "bytes": 3021922,
           "file": "brown_mud_leaves_01/nor.webp",
@@ -170,6 +280,16 @@
             2048
           ],
           "sha256": "e68e8dd456536f2815311048034dd231178e25997297db0f86de5cf16f8a0416"
+        },
+        "nor.mip3": {
+          "bytes": 149480,
+          "file": "brown_mud_leaves_01/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "f2bedf962c2930670864e6fed9cb5bd0d319e3f62cdcc78404de1e040998cda1"
         }
       },
       "name": "Brown Mud Leaves 01",
@@ -197,6 +317,16 @@
           ],
           "sha256": "f344c2fc2c76df8284c39917ae3a5bec365da0fa7305e9a07b0485c78189c5ec"
         },
+        "arm.mip3": {
+          "bytes": 70034,
+          "file": "cliff_side/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "627d85684d8d7a8ad47b66c2b638f4224c8e9878f5e0e46bddc12f21b3e724d5"
+        },
         "diff": {
           "bytes": 1164006,
           "file": "cliff_side/diff.webp",
@@ -207,6 +337,16 @@
           ],
           "sha256": "2bea376dd677bb60c8b57fc57da464159cbabc6ebd88f8d4e3dc8d13cb9944e9"
         },
+        "diff.mip3": {
+          "bytes": 95998,
+          "file": "cliff_side/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "332b8440a4e48e3633e832dab4f35631cb42eb43c2055906f062036448967ad7"
+        },
         "nor": {
           "bytes": 1505462,
           "file": "cliff_side/nor.webp",
@@ -216,6 +356,16 @@
             2048
           ],
           "sha256": "5a9ccd4a3a7ee0287f98016bcdf62aaccb29e28df18d37e57970b5d9daf29515"
+        },
+        "nor.mip3": {
+          "bytes": 129468,
+          "file": "cliff_side/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "044165e10e6f5e891e3f93bd023baafc3290f06005690543fb03ad15d65b0d6b"
         }
       },
       "name": "Cliff Side",
@@ -241,6 +391,16 @@
           ],
           "sha256": "0f0ae69144ccb526d096c5721946394b1ee4560bac424b875b5b2aff91c15900"
         },
+        "arm.mip3": {
+          "bytes": 75150,
+          "file": "damp_beach_sand/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "45012ffb8e14f6d051464c8d28be008b33d59d039209c7e7e08409ae63c915a5"
+        },
         "diff": {
           "bytes": 1185116,
           "file": "damp_beach_sand/diff.webp",
@@ -251,6 +411,16 @@
           ],
           "sha256": "ddb711a613e7f52882d1429fe591a2bfdb80e60f94ac6a82a1fbea40b669ba8e"
         },
+        "diff.mip3": {
+          "bytes": 62124,
+          "file": "damp_beach_sand/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "1da0144a12880280d0c0770ce1f71eba2817bde90f8135f1a96259cc31e65867"
+        },
         "nor": {
           "bytes": 1692968,
           "file": "damp_beach_sand/nor.webp",
@@ -260,6 +430,16 @@
             2048
           ],
           "sha256": "b31029117cd14e85fc4cb41b68501405ce858cc9bef16940752f025ae375ea3d"
+        },
+        "nor.mip3": {
+          "bytes": 65264,
+          "file": "damp_beach_sand/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "19995758b9398969197d505843819898172f285429b74d477c857a07ab417eff"
         }
       },
       "name": "Damp Beach Sand",
@@ -285,6 +465,16 @@
           ],
           "sha256": "46f330d62572c09a5316d12d130dd7bda4c8f06810d6382044ee3474b9453130"
         },
+        "arm.mip3": {
+          "bytes": 81042,
+          "file": "damp_beach_sand_02/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "fd2d83c470c00442c53e010318224b9bd8f4c0563ebb1d49099ae807f67dbc7c"
+        },
         "diff": {
           "bytes": 1260012,
           "file": "damp_beach_sand_02/diff.webp",
@@ -295,6 +485,16 @@
           ],
           "sha256": "cbb2d8d9f098fa97250a8e8cc3f60e2cf4907e9de6475ff192e3cd10baec739f"
         },
+        "diff.mip3": {
+          "bytes": 71558,
+          "file": "damp_beach_sand_02/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "55b7f11f88993ae67b65b0447716bcc3aecbaacfa63a3e9200cfbcf7fc7a0e6b"
+        },
         "nor": {
           "bytes": 1588026,
           "file": "damp_beach_sand_02/nor.webp",
@@ -304,6 +504,16 @@
             2048
           ],
           "sha256": "f376a20f8a91657eeca6c99d929714466c170d662c993d37f88626ca491e4d39"
+        },
+        "nor.mip3": {
+          "bytes": 64450,
+          "file": "damp_beach_sand_02/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "8bc4026ca827d318f0697f53350016e03874a41044ffe8c47bbb794fbcfaab89"
         }
       },
       "name": "Damp Beach Sand 02",
@@ -329,6 +539,16 @@
           ],
           "sha256": "31306f7c09f0782afc6154fa5c22e23352d1045f8281f44f1261d4bb0640d6f2"
         },
+        "arm.mip3": {
+          "bytes": 96228,
+          "file": "leafy_grass/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "3c04f911fd53b054f3dda238541401653868b1cf75412e096492d0c1e0705fe7"
+        },
         "diff": {
           "bytes": 1925664,
           "file": "leafy_grass/diff.webp",
@@ -339,6 +559,16 @@
           ],
           "sha256": "c47ca08a4f7d6486f8f79edbb320f94d9e65ac6912ae054b98256cbfb27d184a"
         },
+        "diff.mip3": {
+          "bytes": 131754,
+          "file": "leafy_grass/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "7ba0fe7a65ed0710bdcfb73a412018335aab910b34dd4b5494a30efafbc6024b"
+        },
         "nor": {
           "bytes": 3190594,
           "file": "leafy_grass/nor.webp",
@@ -348,6 +578,16 @@
             2048
           ],
           "sha256": "f16c4b96399a56a1508a5e40a4be45795298b9c1a0d226723670704899ee8026"
+        },
+        "nor.mip3": {
+          "bytes": 143910,
+          "file": "leafy_grass/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "f3b84c50af816b61c85cf47ae0af897fefd15925ce78e18059f3ac71a19dfb88"
         }
       },
       "name": "Leafy Grass",
@@ -373,6 +613,16 @@
           ],
           "sha256": "ecab18ed8c0e6994ab4238297f6f73e8d29c35cd2776d3e9f29a6d975e61dbba"
         },
+        "arm.mip3": {
+          "bytes": 88002,
+          "file": "marble_cliff_03/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "f3709c68e11fd1c597bc9b60811c3e460c3a7edc9299e3d3e610d14add374ebc"
+        },
         "diff": {
           "bytes": 981392,
           "file": "marble_cliff_03/diff.webp",
@@ -383,6 +633,16 @@
           ],
           "sha256": "ac76851ab14abd9b31535ba7f49470a2f2eac4a1e08413c5c8579a7836be742d"
         },
+        "diff.mip3": {
+          "bytes": 97612,
+          "file": "marble_cliff_03/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "ce5dcded329650445abf7869db9419bbe094187ee3cbd7b9bce876496c59bcd4"
+        },
         "nor": {
           "bytes": 1065808,
           "file": "marble_cliff_03/nor.webp",
@@ -392,6 +652,16 @@
             2048
           ],
           "sha256": "9a80a2c7b604d96d5666a2ae9bf55038f2af92d4fb248a4e9ae8a8cccdbb8ad2"
+        },
+        "nor.mip3": {
+          "bytes": 136138,
+          "file": "marble_cliff_03/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "c5721dc95d1bf077291c40e100829ca47bc87209fbca1031e8c32cc8540c7b64"
         }
       },
       "name": "Marble Cliff 03",
@@ -417,6 +687,16 @@
           ],
           "sha256": "718e03899a3fd8abc48f33ac171896ab5ddc199666d76aba0aa2411b10172c3d"
         },
+        "arm.mip3": {
+          "bytes": 65866,
+          "file": "sand_03/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "552c9ccf0477abd9f82e123dc390c08ff4c7791f902a4ffc8be18294e2c08974"
+        },
         "diff": {
           "bytes": 1284616,
           "file": "sand_03/diff.webp",
@@ -427,6 +707,16 @@
           ],
           "sha256": "af4803379150ff0cd29c3d9b8442d08f2c56470292d4bd5c878e065ea279901a"
         },
+        "diff.mip3": {
+          "bytes": 54460,
+          "file": "sand_03/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "1c170c2f674abf17e0b5f2b77f6be86f09df629fee4e19def44fb48b4556e494"
+        },
         "nor": {
           "bytes": 1830188,
           "file": "sand_03/nor.webp",
@@ -436,6 +726,16 @@
             2048
           ],
           "sha256": "f404086927d4b1e227556d3690c1a6c40c5145c51810f009a424862e560f90ef"
+        },
+        "nor.mip3": {
+          "bytes": 103596,
+          "file": "sand_03/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "3da7fca8951a5ba67b43a8e81cb361e1cc409b1f5bdfcb451bcc1868a6cb598f"
         }
       },
       "name": "Sand 03",
@@ -461,6 +761,16 @@
           ],
           "sha256": "cbe539765caf5784c13f4af272c7228aec6f0a20cc96eddc237888c14fa33f54"
         },
+        "arm.mip3": {
+          "bytes": 63086,
+          "file": "snow_02/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "b11b490dcb21ec1a5546efdb9a7c76307c0eaa202a243a9f967ae7352882c2f5"
+        },
         "diff": {
           "bytes": 629366,
           "file": "snow_02/diff.webp",
@@ -471,6 +781,16 @@
           ],
           "sha256": "9331db50f4f9c0f26698e269b9347a3a0e58d611c281c15a2e1fa317fbdd00f7"
         },
+        "diff.mip3": {
+          "bytes": 48968,
+          "file": "snow_02/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "a0b036379dcdde83db4f3e4255b7c9480c57043a1916de9067b0475e95f6d367"
+        },
         "nor": {
           "bytes": 2323170,
           "file": "snow_02/nor.webp",
@@ -480,6 +800,16 @@
             2048
           ],
           "sha256": "bff2a028a2565e76489bb8792a85e3e62dffaa23eac287ecb681327589e4e35e"
+        },
+        "nor.mip3": {
+          "bytes": 110932,
+          "file": "snow_02/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "722280a23549242d13d8b767dad043bf5e990de4967db9c966fbc69c83f01c3c"
         }
       },
       "name": "Snow 02",
@@ -505,6 +835,16 @@
           ],
           "sha256": "3d0b1880b6daaebb4fa6a75bf3feffdfd111176c76f6ec0243b007b84d9d6696"
         },
+        "arm.mip3": {
+          "bytes": 93732,
+          "file": "snow_field_aerial/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "2b18af81cdfc6d79ac5196d66e792621fdd89c286b5c647e6e9162cda9b3eb86"
+        },
         "diff": {
           "bytes": 1664522,
           "file": "snow_field_aerial/diff.webp",
@@ -515,6 +855,16 @@
           ],
           "sha256": "ce9ca20e20b37b92892fc5b13ad4999ce562c59ee471224aa5c263fb03787366"
         },
+        "diff.mip3": {
+          "bytes": 101568,
+          "file": "snow_field_aerial/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "c67f6ef422dea3f0cdb6662a862623279398d97d2b0b1fe434391f3aaf2756e0"
+        },
         "nor": {
           "bytes": 1265492,
           "file": "snow_field_aerial/nor.webp",
@@ -524,6 +874,16 @@
             2048
           ],
           "sha256": "1e2d3ed3e84dff1084b8becdcde4b40bcb5ee63847db19ce3dbf8dc45ebee168"
+        },
+        "nor.mip3": {
+          "bytes": 95792,
+          "file": "snow_field_aerial/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "6db2b0676617bb14b552d9de4aa37ecc2ea3a6ab0bb43135abaf0a231ba00378"
         }
       },
       "name": "Snow Field Aerial",
@@ -550,6 +910,16 @@
           ],
           "sha256": "b400213519633910a171c500c17ec54efccee6afdd8dff837a6538daffe8d750"
         },
+        "arm.mip3": {
+          "bytes": 77586,
+          "file": "worn_rock_natural_01/arm.mip3.webp",
+          "from": "arm.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "612063a8a5729eac98dd484b784b944761698cbd31db4d178b850427a0c84901"
+        },
         "diff": {
           "bytes": 1167000,
           "file": "worn_rock_natural_01/diff.webp",
@@ -560,6 +930,16 @@
           ],
           "sha256": "2c04fe68676c89820406fd95368c6c4a255b1967c348b5118cf8b33d1459fb8f"
         },
+        "diff.mip3": {
+          "bytes": 94262,
+          "file": "worn_rock_natural_01/diff.mip3.webp",
+          "from": "diff.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "a48aa9af8c45ab6096b128b64527702fca1da9c687a3c3a28029e9486b9644e0"
+        },
         "nor": {
           "bytes": 1589876,
           "file": "worn_rock_natural_01/nor.webp",
@@ -569,6 +949,16 @@
             2048
           ],
           "sha256": "836253690b79db3babb64cd3a15188ff5c91d34eca36ce23f62e7aa9e544e44d"
+        },
+        "nor.mip3": {
+          "bytes": 111662,
+          "file": "worn_rock_natural_01/nor.mip3.webp",
+          "from": "nor.webp, mip level 3 (2x2 boxes, 8 bits a level), lossless",
+          "px": [
+            256,
+            256
+          ],
+          "sha256": "71014f6b4a606f1727815224d0a22232999e6d56ff9675613d11d648c045f367"
         }
       },
       "name": "Worn Rock Natural 01",

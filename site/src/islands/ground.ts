@@ -79,14 +79,15 @@ import {
 import type { Patches, ReliefHook } from './cdlod';
 import type { Heightfield } from './heightfield';
 import type { GroundBedding, GroundInputs, GroundLayer, GroundSpec, GroundSurface, IslandContext, Ramp } from './types';
-import { loadTexture } from './textures';
+import { loadTexture, previewOf } from './textures';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 const TEXTURES = `${(import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_textures`;
 
-/** The address of a shared ground map (`_islands/_textures/<id>/<map>.webp`). */
+/** The address of a shared ground map (`_islands/_textures/<id>/<map>.webp`; drawn first from its level-3 preview,
+ *  textures.ts). */
 export const groundTextureUrl = (id: string, map: 'diff' | 'nor' | 'arm'): string => `${TEXTURES}/${id}/${map}.webp`;
 
 /** Every map a ground spec will load, for fetching and decoding them before makeGround asks (engine.ts). */
@@ -606,8 +607,11 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
   const steepness = steepTexture(hf);
   const noiseTex = noiseTexture();
   const loaded = await loading;
+  // what came over the wire for the first frame: the previews where the maps were drawn from them (textures.ts)
   for (const url of sets.keys()) {
-    const e = performance.getEntriesByName(new URL(url, location.href).href).pop() as PerformanceResourceTiming | undefined;
+    const pre = previewOf(url);
+    const name = (u: string) => performance.getEntriesByName(new URL(u, location.href).href).pop() as PerformanceResourceTiming | undefined;
+    const e = (pre && name(pre)) || name(url);
     bytes += e?.encodedBodySize || e?.transferSize || 0;
   }
   const textures = [...new Set(loaded.flatMap((l) => [l.diff, l.nor, l.arm]).filter((t): t is Texture => t !== null))];
