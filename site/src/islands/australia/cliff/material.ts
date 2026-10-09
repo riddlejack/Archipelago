@@ -458,7 +458,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   m.roughnessNode = float(0.95);
   // the sky the face sees past the overhangs above it
   // (round four) and past the relief beside and above it, whichever leaves it less
-  // (cliffs2) times the dome's sky by direction over the drawn sky's (SKY_DIR; lab: ?cliffsky=0 leaves it out)
+  // (cliffs2) times the dome's sky by direction over the drawn sky's (SKY_DIR; lab: ?cliffskydir=0 leaves it out)
   const sunDir = uniform(new Vector3(0, 1, 0));
   const placeSun = (): void => {
     (sunDir.value as Vector3).copy(ctx.sunDirection as Vector3).normalize();
@@ -467,7 +467,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   ctx.onFrame(placeSun);
   const ns: N = dot(nW, sunDir);
   const skyDir: N = float(SKY_DIR[0]).add(nW.y.mul(float(SKY_DIR[1]).add(nW.y.mul(SKY_DIR[2])))).add(ns.mul(float(SKY_DIR[3]).add(ns.mul(SKY_DIR[4]))));
-  const skyOn = ctx.query.get('cliffsky') !== '0';
+  const skyOn = ctx.query.get('cliffskydir') !== '0';
   m.aoNode = clamp(occOn ? min(A.z, pow(OC.x, OCC_POW.sky)) : A.z, 0.3, 1).mul(o.sky).mul(skyOn ? skyDir : float(1));
   // the sunlit beach and sea in front, thrown back
   const back: N = stripBounce(ctx, {
