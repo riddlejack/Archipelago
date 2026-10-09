@@ -154,7 +154,7 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
         const along: TslNode = min(sqrt(max(a2.sub(POLISH), 0)).mul(2), 0.3).mul(uFocal).mul(uBand.y);
         const at = (k: number): TslNode => {
           const uv: TslNode = vec2(band.x.mul(uBand.x), band.y.mul(uBand.y).add(along.mul(k)));
-          return tex.sample(clamp(uv, vec2(0, 0), vec2(uBand.x, uBand.y))).level(0);
+          return tex.sample(clamp(uv, vec2(0, 0), vec2(uBand.x, uBand.y))).level(float(0));
         };
         const s: TslNode = at(0).mul(0.36).add(at(-0.5).add(at(0.5)).mul(0.22)).add(at(-1).add(at(1)).mul(0.1)).toVar();
         // what the mirror holds over the sky behind it (its colours are premultiplied by its coverage)

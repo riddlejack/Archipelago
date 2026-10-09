@@ -241,8 +241,7 @@ export function makePatches(o: {
   casterGeometry: BufferGeometry;
 }): Patches {
   const { hf } = o;
-  let EDGE_PX = o.tune?.[0] || TUNE.edge;
-  const uEdge = uniform(EDGE_PX); // LAB (temporary): runtime tune
+  const EDGE_PX = o.tune?.[0] || TUNE.edge;
   const ERROR_PX = o.tune?.[1] || TUNE.error;
   const PATCH = Math.max(2, Math.round((o.tune?.[2] || TUNE.patch) / 2) * 2);
   const W = hf.width;
@@ -481,7 +480,7 @@ export function makePatches(o: {
           // the geometry takes the relief only where a quad is a small share of its shortest wavelength (a
           // pixel at most a sixth of a quad's share of it; none from a third), and none at the border
           const s = v.relief.scale;
-          const near = float(1).sub(smoothstep(float(s / 6).div(uEdge), float(s / 3).div(uEdge), foot));
+          const near = float(1).sub(smoothstep(s / (EDGE_PX * 6), s / (EDGE_PX * 3), foot));
           out.addAssign(r.normal.mul(r.h.mul(near).mul(smoothstep(float(0), float(0.5), inside))));
         }
         const E = attribute('cdlodNode', 'vec4');
@@ -493,7 +492,6 @@ export function makePatches(o: {
 
   const mesh: Mesh<InstancedBufferGeometry, Material> = new Mesh(geometry, new MeshBasicNodeMaterial() as Material);
   mesh.name = 'island ground';
-  mesh.userData.labTune = (e: number): void => { EDGE_PX = e; uEdge.value = e; lastKey = ''; }; // LAB (temporary)
   mesh.frustumCulled = false;
   mesh.castShadow = false;
   mesh.receiveShadow = true;
