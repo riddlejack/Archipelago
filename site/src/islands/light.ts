@@ -285,8 +285,7 @@ class NearArray {
     // Made on the GPU now, while the shaders that read it are still being built. Left to its first draw (which can
     // come long after, when the eye first comes down), three makes the depth texture again at that draw and
     // destroys the first, which every lit shader built before then still binds: "Destroyed texture used in a
-    // submit" on every frame after (round four, r4-E3c), and the first draw read back as empty (so E3b drew every
-    // new box twice; with the target made here one draw is whole, and Abisko's shadows.dynamic draws each map once).
+    // submit" on every frame after (round four, r4-E3c). (Each layer's first draw is still empty: `fresh` in makeLight.)
     (builder.renderer as unknown as { initRenderTarget: (t: RenderTarget) => void }).initRenderTarget(shadowMap);
     this.made = { shadowMap, depthTexture };
     return this.made;
@@ -512,6 +511,11 @@ export function makeLight(
       on: uniform(0),
       dir: new Vector3(),
       turn: 0,
+      /** Its layer has never been drawn: the first draw of each layer comes out empty, so it is drawn on the next
+       *  frame too (r4-E3d: Australia, the first box at 60 m showed no shadow; a box placed later, anywhere on the
+       *  slab, matched ?near=every to the pixel on its first draw). Why the first is empty is not known. */
+      fresh: true,
+      again: false,
       state: { valid: false, level: 0, side: 0, l: 0, r: 0, b: 0, t: 0, on: 0, draws: 0 },
     };
   });
@@ -740,9 +744,15 @@ export function makeLight(
     // the matrix the receivers read, now: the map is drawn later in this frame, in the scene's pass
     c.shadow.updateMatrices(c.light);
     c.shadow.needsUpdate = true;
+    if (c.fresh) c.again = true;
+    c.fresh = false;
   };
   const placeNear = (camera: Camera, heightAt: (x: number, z: number) => number, size: number): void => {
     if (!nearWanted || !nearUsable || size === 0) return cascades.forEach(stepOut);
+    for (const c of cascades) {
+      if (c.again && c.state.valid) c.shadow.needsUpdate = true;
+      c.again = false;
+    }
     camera.updateMatrixWorld();
     eye.setFromMatrixPosition(camera.matrixWorld);
     // the view's rays to the ground: the nearest hit sets how far each map reaches
