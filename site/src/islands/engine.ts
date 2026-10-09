@@ -1,6 +1,6 @@
 // mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
-import { CameraRig, ORBIT_PRESETS, resolveCollider, type Bounds, type RigCollider, type Vantage } from './camera';
+import { CameraRig, ORBIT_PRESETS, parseEye, resolveCollider, type Bounds, type EyePose, type RigCollider, type Vantage } from './camera';
 import { makePatches, type Patches } from './cdlod';
 import { IslandGovernor } from './governor';
 import { groundTextureUrls, makeGround, type Ground } from './ground';
@@ -33,9 +33,20 @@ interface IslandWindow {
   ascend: () => Promise<void>;
   /** Hold the camera and the cover at progress p of the descent (ascend() lets go); `photo` as descend's. */
   descentAt: (p: number, photo?: ArrivalPhoto) => void;
+  /** The eye (camera.ts, the free eye): world metres and degrees, its line, whether the spawn's turn runs (`orbit`)
+   *  and has ended for good, a posed vantage, a flight, the lock, the keys' speed and velocity, the near and far. */
+  pose: () => ReturnType<CameraRig['state']> | null;
+  /** Put the eye at a line (as C copies it) or at numbers, at once; the spawn's turn ends. False for a bad line. */
+  setPose: (p: string | Partial<EyePose>) => boolean;
+  /** The last line C copied on this page, or null. */
+  readonly copied: string | null;
 }
 
 let mounted: IslandHandle | null = null;
+/** The last view line C copied on this page (window.__island.copied). */
+let lastCopied: string | null = null;
+/** How long "View copied" stays, ms. */
+const COPIED_MS = 1500;
 /** Pipelines the last mount made: compiling the scene, again for what its holds added, and in its first frame. */
 let lastCompile = { scene: 0, held: 0, first: 0 };
 /** A phase of the mount on the performance timeline (island:<name>), for the load check (tools/page-checks/load.mjs). */
@@ -138,6 +149,11 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
       need();
       holdDescent?.(p, photo);
     },
+    pose: () => handle?.ctx.rig.state() ?? null,
+    setPose: (p) => need().setPose(p),
+    get copied() {
+      return lastCopied;
+    },
   };
 
   try {
@@ -203,8 +219,17 @@ async function build(
   // lab: ?closest=<metres> lets the camera come that close anywhere (for checking the ground at close range)
   const closest = Number(q.get('closest'));
   const labClosest = Number.isFinite(closest) && closest > 0 ? closest : null;
+  // the start view: ?eye=<a copied line> (spaces as _ or URL-encoded) when it names this island or none, else the
+  // def's camera.start line, else the old orbit's opening pose (camera.ts)
+  const eyeAsked = parseEye(q.get('eye'));
+  const start = eyeAsked && (eyeAsked.island === null || eyeAsked.island === def.id) ? q.get('eye') : (cam.start ?? null);
+  const turnAsked = Number(q.get('turn'));
   const rig = new CameraRig(
     {
+      id: def.id,
+      start,
+      turn: Number.isFinite(turnAsked) && turnAsked > 0 ? turnAsked : undefined,
+      look: q.get('look') === 'mouse' ? 'mouse' : 'scene',
       fov: cam.fov ?? 32,
       azimuth: cam.azimuth ?? 0,
       elevation: preset?.elevation ?? cam.elevation ?? 30,
@@ -230,9 +255,8 @@ async function build(
   const camera = rig.camera;
   const reach = Math.hypot(box.hw, box.hd, box.y1 - box.y0);
   const farFor = (): number => cam.far ?? rig.maxDistance + reach * 1.5;
-  camera.near = near;
-  camera.far = farFor();
-  camera.updateProjectionMatrix();
+  // the far plane follows the eye past this floor (camera.ts)
+  rig.farFloor = farFor();
 
   // ---- the sky dome and the air (sky.ts): the island's `sky`, or the lab's ?sky=<name> on an island without one
   // (its map from /_islands/_sky/<name>.png, the air its JSON suggests); ?horizon=true|lowered either way
@@ -644,9 +668,8 @@ async function build(
     [cssW, cssH] = cssSize();
     renderer.setPixelRatio(pixelRatio());
     renderer.setSize(cssW, cssH, false);
+    rig.farFloor = farFor();
     rig.setAspect(cssW / cssH);
-    camera.far = farFor();
-    camera.updateProjectionMatrix();
     frame.setAspect(cssW / cssH);
   };
   applySize();
@@ -1110,6 +1133,54 @@ async function build(
     if (under && at >= under.distanceTo(hit.origin) - Math.max(0.05, DRAWN_AHEAD * at)) return null;
     return p;
   };
+  // the eye's surface straight ahead (its centre, the spawn's pivot) and the depth drawn ahead (its near plane)
+  rig.surfaceAlong = (o, d) => {
+    const point = pointUnder(0, 0, { origin: o, dir: d });
+    return waterUnder(point) ?? point;
+  };
+  rig.depthAhead = async () => {
+    const hit = await frame.readDepth(0.5, 0.5);
+    if (disposed || !hit?.point) return null;
+    return hit.point.distanceTo(hit.origin);
+  };
+  // C: the view's line to the clipboard, and "View copied" for COPIED_MS: the page says it in its own words when it
+  // takes the event (page.ts), else a quiet line here in the host
+  let note: HTMLDivElement | null = null;
+  let noteTimer: ReturnType<typeof setTimeout> | null = null;
+  rig.onCopy = (line) => {
+    lastCopied = line;
+    const fallback = (): void => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = line;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      } catch {
+        /* nothing to copy with: the line is still on window.__island.copied */
+      }
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(line).catch(fallback);
+    else fallback();
+    const told = window.dispatchEvent(new CustomEvent('island:view-copied', { detail: { line, island: def.id }, cancelable: true }));
+    if (!told) return;
+    if (!note) {
+      note = document.createElement('div');
+      note.setAttribute('role', 'status');
+      note.style.cssText =
+        'position:absolute;right:20px;bottom:16px;font:inherit;font-size:13px;letter-spacing:0.01em;color:rgba(235,231,224,0.88);text-shadow:0 1px 2px rgba(0,0,0,0.45);pointer-events:none;opacity:0;transition:opacity 0.2s ease;z-index:3';
+      note.textContent = 'View copied';
+      host.appendChild(note);
+    }
+    note.style.opacity = '1';
+    if (noteTimer !== null) clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => {
+      if (note) note.style.opacity = '0';
+    }, COPIED_MS);
+  };
   rig.onPointer = (p) => {
     if (pickers.size === 0 && !water) return;
     const point = pointUnder(p.x, p.y);
@@ -1306,6 +1377,13 @@ async function build(
       rig.setFree(c.position, c.target, c.fov, c.roll);
       dirty = true;
     },
+    pose: () => rig.pose(),
+    setPose: (p) => {
+      letGo();
+      const ok = rig.setPose(p);
+      dirty = true;
+      return ok;
+    },
     ...(door ? { descend, ascend, arrival: () => arrived } : {}),
     setAntialias: (aa, coverage) => frame.setAntialias(aa, compileAll, coverage).then(() => {
       dirty = true;
@@ -1360,6 +1438,8 @@ async function build(
       layer?.remove();
       shot?.img.remove();
       rig.detach();
+      if (noteTimer !== null) clearTimeout(noteTimer);
+      note?.remove();
       governor.dispose();
       for (const fn of disposeHooks) {
         try {

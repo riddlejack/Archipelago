@@ -1066,8 +1066,7 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
         if (rolled && !ctx.rig.isFree) {
           rolled = false;
           camera.up.set(0, 1, 0);
-          camera.lookAt(target);
-          camera.updateMatrixWorld();
+          // (no lookAt here since round four: the engine's free eye has its own heading; a look at the slab's middle fought it)
         }
         const s = ctx.sunDirection;
         Us.sun.value.set(s.z, s.x, s.y);
