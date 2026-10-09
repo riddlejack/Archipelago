@@ -1,6 +1,6 @@
 // Wind on ground that was drawn once (the room, October 9: pieces are STRIPS a third of the window tall; the kept
 // layers are the picture, the height, and the bare ground at half size; a strip has a canvas only near the window;
-// the trail is baked into the layers, see BAKE_FRAG). Each piece of the ride (_wyoming-room-ride.ts) keeps three layers as GPU
+// the trail's earth is worn into the layers, see BAKE_FRAG). Each piece of the ride (_wyoming-room-ride.ts) keeps three layers as GPU
 // textures on the engine's own WebGPU device: the picture, the same picture with the sage's leaves and wood hidden
 // (what shows where a crown leans away), and how tall each pixel stands over the ground (metres, from two depth
 // draws under the parallel lens: with the plants and without). A page-laid canvas per piece is a WebGPU canvas on
@@ -216,46 +216,105 @@ fn field(G: vec2f) -> f32 {
   }
   return vec4f(rgb, 1.0);
 }`;
-// ---- the bake (the room, October 9): a strip's kept layers from the scratch ones. Off the trail it is a copy. On the
-// trail a plant whose foot is inside (the room decides per plant and hands a MAP: R the nearest plant is removed,
-// G a kept plant's shade may fall here, B a kept plant's foot is here) is replaced whole by the ground drawn with no
-// plants and no shade, its height zeroed, and the trail's earth is worn paler.
+// ---- the bake (the room, October 9): a strip's kept layers from the scratch ones. Off the trail it is a copy.
+// THE TRAIL (redone October 9, second builder): one horse track about a metre wide. The plants whose foot stands on
+// it are not in the pictures at all (the room takes them out of the sage's own instances before the strip is drawn,
+// so their shade goes with them and every neighbour is whole); here only the EARTH is worn, on ground pixels (height
+// 0: a neighbour's crown overhangs the track untouched), from the page's place in world metres so strips meet without
+// a seam and nothing repeats: pale dust that keeps the ground's own light and shade (a neighbour's shadow still
+// falls on it), a shoulder that crumbles into the bench in patches, hoof prints at 1:1 (crescents a hand wide, two
+// overlapping sets, denser down the middle, turned along the track), drag scuffs and small stones.
+// TRACK: one texel a row of the strip: r the track's centre (device px across the page), g its half width (device px).
 const BAKE_FRAG = /* wgsl */ `
-struct B { mapOrg: vec2f, origin: vec2f, cell: f32, lift: f32, trail: f32, pxm: f32, pale: vec4f };
+struct B { origin: vec2f, pxm: f32, sinP: f32, v0: f32, trail: f32, lumRef: f32, prints: f32, pale: vec4f, sun: vec4f };
 @group(0) @binding(0) var<uniform> u: B;
 @group(0) @binding(1) var col: texture_2d<f32>;
 @group(0) @binding(2) var bareF: texture_2d<f32>;
-@group(0) @binding(3) var naked: texture_2d<f32>;
-@group(0) @binding(4) var hgt: texture_2d<f32>;
-@group(0) @binding(5) var map: texture_2d<f32>;
-@group(0) @binding(6) var smp: sampler;
-fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 43758.5453); }
-fn mapAt(q: vec2f) -> vec4f { return textureSampleLevel(map, smp, ((q - u.mapOrg) / u.cell) / vec2f(textureDimensions(map)), 0.0); }
-fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.59, 0.11)); }
-// the plantless ground's fine detail (pebbles, straw): the pixel against its surroundings 7 px out. The ground's own
-// paint of the stand (a blotch under every plant) is far larger than that and does not come through.
-fn grain(p: vec2i) -> f32 {
-  let m = vec2i(textureDimensions(naked)) - vec2i(1);
-  let a = lum(textureLoad(naked, clamp(p + vec2i(7, 0), vec2i(0), m), 0).rgb) + lum(textureLoad(naked, clamp(p - vec2i(7, 0), vec2i(0), m), 0).rgb)
-        + lum(textureLoad(naked, clamp(p + vec2i(0, 7), vec2i(0), m), 0).rgb) + lum(textureLoad(naked, clamp(p - vec2i(0, 7), vec2i(0), m), 0).rgb);
-  return lum(textureLoad(naked, clamp(p, vec2i(0), m), 0).rgb) - a * 0.25;
+@group(0) @binding(3) var hgt: texture_2d<f32>;
+@group(0) @binding(4) var track: texture_2d<f32>;
+fn h1(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn h2(p: vec2f) -> vec2f { return fract(sin(vec2f(dot(p, vec2f(127.1, 311.7)), dot(p, vec2f(269.5, 183.3)))) * 43758.5453); }
+fn vn(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h1(i), h1(i + vec2f(1.0, 0.0)), w.x), mix(h1(i + vec2f(0.0, 1.0)), h1(i + vec2f(1.0, 1.0)), w.x), w.y);
 }
-fn ground(p: vec2i, q: vec2f, crown: bool) -> vec3f {
-  let k = mapAt(q);
-  var base = textureLoad(col, p, 0).rgb;
-  if (crown) { base = textureLoad(bareF, p, 0).rgb; }
-  let t = smoothstep(0.35, 0.65, k.r);
-  if (t <= 0.0) { return base; }
-  // where a standing plant's shade may fall the ground keeps it, worn paler
-  if (k.g > 0.5) { return mix(base, mix(base, u.pale.rgb, 0.45), t); }
-  let m = (q + u.origin) / u.pxm; // metres on the page
-  let slow = sin(m.x * 1.3 + sin(m.y * 0.9) * 1.4) * sin(m.y * 1.7 + 1.3);
-  var w = u.pale.rgb * (0.98 + 0.045 * slow) * (1.0 + 0.05 * (hash(floor(m * 55.0)) - 0.5) + 0.04 * (hash(floor(m * 17.0) + 5.0) - 0.5)) + vec3f(grain(p)) * 0.2;
-  // hoof scuffs: small darker dents, one in three cells of 16 cm
-  let c = floor(m * 6.0); let r = hash(c);
-  let d = length((fract(m * 6.0) - vec2f(0.5) - (vec2f(hash(c + 3.1), hash(c + 9.7)) - vec2f(0.5)) * 0.4) * vec2f(1.0, 1.5));
-  w *= 1.0 - 0.07 * step(r, 0.34) * smoothstep(0.3, 0.12, d);
-  return mix(base, w, t);
+fn fbm(p: vec2f) -> f32 { return vn(p) * 0.5 + vn(p * 2.03 + vec2f(17.0, 5.0)) * 0.3 + vn(p * 4.1 + vec2f(3.0, 41.0)) * 0.2; }
+fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.59, 0.11)); }
+fn trackAt(row: i32) -> vec2f { return textureLoad(track, vec2i(0, clamp(row, 0, i32(textureDimensions(track).y) - 1)), 0).rg; }
+// one set of hoof prints: a grid of cell metres, a print in a share dens of its squares, each a crescent of
+// radius 5 to 6.5 cm open at the heel, turned along the track (either way: horses go out and come home).
+// x: how dark (the pressed rim, the wall away from the sun darker), y: how light (the lip the sun catches).
+fn prints(m: vec2f, cell: f32, dens: f32, ang: f32, seed: f32) -> vec2f {
+  let g = m / cell; let c0 = floor(g);
+  var o = vec2f(0.0);
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let c = c0 + vec2f(f32(i), f32(j));
+    let r = h2(c + vec2f(seed, seed * 1.7));
+    if (r.x > dens) { continue; }
+    let r2 = h2(c + vec2f(seed + 31.0, 7.0));
+    let ctr = (c + vec2f(0.5) + (r2 - vec2f(0.5)) * 0.9) * cell;
+    let R = 0.044 + 0.026 * r.y;
+    var a = ang + (h1(c + vec2f(5.0, seed)) - 0.5) * 0.9;
+    if (r2.x > 0.5) { a += 3.14159; }
+    let d = (m - ctr) / R;
+    let q = vec2f(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)); // q.y along the horse's way
+    if (dot(q, q) > 2.6) { continue; }
+    let l = length(q) + (vn(m * 83.0 + c) - 0.5) * 0.22; // a print in dust is never a clean ring
+    let ring = smoothstep(0.42, 0.1, abs(l - 0.78)) * smoothstep(-0.35, 0.45, q.y);
+    let side = dot(d / max(l, 1e-3), u.sun.xy); // +1: the wall the sun does not reach
+    let fresh = 0.3 + 0.7 * r2.y * sqrt(r2.y); // most are old and nearly gone
+    o.x = max(o.x, fresh * (ring * (0.6 + 0.4 * side) + 0.22 * smoothstep(0.8, 0.3, l) * smoothstep(-0.8, 0.0, q.y)));
+    o.y = max(o.y, fresh * smoothstep(0.3, 0.05, abs(l - 1.12)) * smoothstep(-0.2, 0.6, -side) * smoothstep(-0.35, 0.45, q.y));
+  } }
+  return o;
+}
+// the ground at G (device px on the page), base: what was drawn there with no trail
+fn ground(base: vec3f, G: vec2f, row: i32) -> vec3f {
+  let tr = trackAt(row);
+  let hw = tr.g / u.pxm;
+  if (hw <= 0.01) { return base; }
+  let dx = (G.x - tr.r) / u.pxm;
+  let d = abs(dx);
+  if (d > hw * 1.9 + 0.4) { return base; }
+  let m = vec2f(G.x / u.pxm, (G.y / u.pxm + u.v0) / u.sinP); // metres: north, east
+  // the shoulder: the edge wanders (half-metre and hand-sized), and breaks into patches of worn and unworn ground
+  let e = d - hw * (0.86 + 0.5 * (fbm(m * 1.7) - 0.5)) + (fbm(m * 6.3 + vec2f(9.0, 2.0)) - 0.5) * 0.3;
+  var t = 1.0 - smoothstep(-0.2, 0.2, e);
+  t = mix(t, smoothstep(0.3, 0.7, t + (vn(m * 23.0) - 0.5) * 0.7 + (vn(m * 61.0) - 0.5) * 0.25), 0.7);
+  t *= smoothstep(0.0, 0.18, hw);
+  if (t <= 0.002) { return base; }
+  // the ground's own light: its shade (a neighbour's shadow stays whole), and half of its grain and litter
+  let r = clamp(lum(base) / u.lumRef, 0.3, 1.25);
+  let shade = smoothstep(0.82, 0.5, r);
+  let light = mix(1.0, r, 0.45 + 0.55 * shade);
+  let mid = 1.0 - clamp(d / hw, 0.0, 1.0);
+  var dust = u.pale.rgb * (1.0 + 0.05 * mid);
+  dust *= 1.0 + 0.11 * (fbm(m * 0.83 + vec2f(40.0, 13.0)) - 0.5) + 0.09 * (fbm(m * 5.1) - 0.5) + 0.07 * (h1(floor(m * 97.0)) - 0.5) + 0.05 * (h1(floor(m * 211.0) + vec2f(3.0, 9.0)) - 0.5);
+  // a little warmer and darker where the dust is thin (damp earth under the powder), in long patches
+  let thin = smoothstep(0.55, 0.8, fbm(vec2f(m.x * 2.3, m.y * 0.9) + vec2f(71.0, 5.0)));
+  dust = mix(dust, dust * vec3f(0.93, 0.9, 0.86), thin * 0.6);
+  if (u.prints > 0.5) {
+    // the track's bearing on the ground from its centre a few rows either side
+    let sl = (trackAt(row + 12).r - trackAt(row - 12).r) / 24.0;
+    let ang = atan(sl * u.sinP);
+    let dens = 0.2 + 0.62 * smoothstep(0.0, 0.75, mid);
+    let p1 = prints(m, 0.17, dens, ang, 1.0);
+    let p2 = prints(m + vec2f(0.37, 0.11), 0.23, dens * 0.8, ang, 47.0);
+    let pd = max(p1.x, p2.x * 0.8); let pl = max(p1.y, p2.y * 0.8);
+    dust *= (1.0 - 0.6 * pd + 0.22 * pl) * (1.0 + 0.1 * (fbm(m * 13.0 + vec2f(5.0, 88.0)) - 0.5) * (0.4 + mid));
+    // drag scuffs: short dashes along the track; small stones with their own shade
+    let sc = floor(m / vec2f(0.21, 0.5)); let sr = h2(sc + vec2f(13.0, 77.0));
+    let sq = (fract(m / vec2f(0.21, 0.5)) - vec2f(0.5) - (sr - vec2f(0.5)) * 0.5) * vec2f(0.21, 0.5);
+    dust *= 1.0 - 0.1 * step(h1(sc + vec2f(2.0, 31.0)), 0.3 + 0.3 * mid) * smoothstep(0.02, 0.005, abs(sq.x + sq.y * sl)) * smoothstep(0.16, 0.06, abs(sq.y));
+    let st = floor(m / 0.085); let str = h2(st + vec2f(19.0, 3.0));
+    if (str.x < 0.16) {
+      let sd = (fract(m / 0.085) - vec2f(0.5) - (h2(st + vec2f(8.0, 55.0)) - vec2f(0.5)) * 0.6) * 0.085;
+      let rad = 0.006 + 0.014 * str.y * str.y;
+      dust *= 1.0 - 0.3 * smoothstep(rad * 1.2, rad * 0.3, length(sd + u.sun.xy * rad * 0.9));
+      dust = mix(dust, u.pale.rgb * (0.86 + 0.36 * h1(st)), smoothstep(rad, rad * 0.6, length(sd)));
+    }
+  }
+  return mix(base, dust * light, t);
 }
 struct Out { @location(0) c: vec4f, @location(1) h: vec4f };
 @fragment fn f(@builtin(position) pos: vec4f) -> Out {
@@ -263,22 +322,16 @@ struct Out { @location(0) c: vec4f, @location(1) h: vec4f };
   let hr = textureLoad(hgt, p, 0).r;
   var o: Out;
   o.c = vec4f(textureLoad(col, p, 0).rgb, 1.0); o.h = vec4f(hr, 0.0, 0.0, 1.0);
-  if (u.trail < 0.5) { return o; }
-  if (hr > 0.0) {
-    let h = hr * hr * ${HMAX}.0;
-    let own = mapAt(pos.xy + vec2f(0.0, h * u.lift));
-    // a removed plant's pixel goes, unless a kept plant's foot is under it (then it stays as that plant's body)
-    if (own.r > 0.5 && mapAt(pos.xy).b < 0.5) { o.c = vec4f(ground(p, pos.xy, true), 1.0); o.h = vec4f(0.0, 0.0, 0.0, 1.0); }
-    return o;
-  }
-  o.c = vec4f(ground(p, pos.xy, false), 1.0);
+  if (u.trail < 0.5 || hr > 0.0) { return o; }
+  o.c = vec4f(ground(o.c.rgb, pos.xy + u.origin, p.y), 1.0);
   return o;
 }
 // the bare ground kept for the wind (what shows where a crown leans away), half the pixels each way
 @fragment fn fh(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let p = vec2i(pos.xy) * 2;
-  if (u.trail < 0.5) { return vec4f(textureLoad(bareF, p, 0).rgb, 1.0); }
-  return vec4f(ground(p, vec2f(p) + vec2f(0.5), true), 1.0);
+  let b = textureLoad(bareF, p, 0).rgb;
+  if (u.trail < 0.5) { return vec4f(b, 1.0); }
+  return vec4f(ground(b, vec2f(p) + vec2f(0.5) + u.origin, p.y), 1.0);
 }`;
 
 export interface WindOptions {
@@ -295,7 +348,9 @@ export interface WindOptions {
   smooth: number;
   hover: { lean: number; radius: number; front: number };
 }
-export interface TrailMap { data: Uint8Array; w: number; h: number; x0: number; y0: number; cell: number; pale: [number, number, number] }
+/** the track for one strip: `rows` holds 4 floats a device row (centre x and half width in device px, two spare); the dust's colour; the
+ *  bench's bare ground's luminance in the sun (the dust keeps the ground's light against it); the sun's way on the ground (north, east) */
+export interface TrailMap { rows: Float32Array; pale: [number, number, number]; lumRef: number; sun: [number, number]; prints: boolean }
 interface Layers { k: number; canvas: HTMLCanvasElement; ctx: any | null; col: any | null; bare: any | null; hgt: any | null; ubuf: any; bind: any | null; readyAt: number; stale: boolean }
 
 export function createWind(o: WindOptions) {
@@ -316,14 +371,16 @@ export function createWind(o: WindOptions) {
   const linear = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const bbufA = dev.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST }), bbufB = dev.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
   // every texture made here is counted (bytes), so the room can say what it holds
-  const BPP: Record<string, number> = { rgba8unorm: 4, r8unorm: 1, r32float: 4, rg16float: 4 };
+  const BPP: Record<string, number> = { rgba8unorm: 4, r8unorm: 1, r32float: 4, rg16float: 4, rgba32float: 16 };
   let bytes = 0;
   const sizes = new WeakMap<object, number>();
   const tex = (fmt: string, w = W, h = H): any => { const t = dev.createTexture({ size: [w, h], format: fmt, usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT }); sizes.set(t, w * h * BPP[fmt]); bytes += w * h * BPP[fmt]; return t; };
   const kill = (t: any): null => { if (t) { bytes -= sizes.get(t) ?? 0; t.destroy(); } return null; };
   const none = tex('rgba8unorm', 1, 1), noneH = tex('r8unorm', 1, 1); // stand-ins: a strip with no neighbour
   const hbuf = dev.createBuffer({ size: 32, usage: BU.UNIFORM | BU.COPY_DST });
-  const kbuf = dev.createBuffer({ size: 48, usage: BU.UNIFORM | BU.COPY_DST });
+  const kbuf = dev.createBuffer({ size: 64, usage: BU.UNIFORM | BU.COPY_DST });
+  const noTrack = dev.createTexture({ size: [1, 1], format: 'rgba32float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+  let trackTex: any = null;
   const from = (o.wind.fromDeg * Math.PI) / 180;
   const dirE = -Math.sin(from), dirN = -Math.cos(from);
   const UN = 20 + 4 + GUSTS * 4;
@@ -345,7 +402,6 @@ export function createWind(o: WindOptions) {
   /** The engine's canvas, just drawn (same task): the picture, the picture without plants, and without their shade too. */
   const setColour = (source: HTMLCanvasElement): void => copyFrom(source, scratch('col', 'rgba8unorm'));
   const setBare = (source: HTMLCanvasElement): void => copyFrom(source, scratch('bare', 'rgba8unorm'));
-  const setNaked = (source: HTMLCanvasElement): void => copyFrom(source, scratch('naked', 'rgba8unorm'));
   const quad = (p: any, bind: any, targets: any[]): void => {
     const enc = dev.createCommandEncoder();
     const pass = enc.beginRenderPass({ colorAttachments: targets.map((t) => ({ view: t.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] })) });
@@ -382,17 +438,16 @@ export function createWind(o: WindOptions) {
   const bake = (k: number, canvas: HTMLCanvasElement, trail: TrailMap | null): void => {
     const L = attach(k, canvas);
     L.col ??= tex('rgba8unorm'); L.hgt ??= tex('r8unorm'); L.bare ??= tex('rgba8unorm', W2, H2);
-    let map = none;
+    let map = noTrack;
     if (trail) {
-      map = dev.createTexture({ size: [trail.w, trail.h], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
-      dev.queue.writeTexture({ texture: map }, trail.data, { bytesPerRow: trail.w * 4 }, [trail.w, trail.h]);
+      trackTex ??= dev.createTexture({ size: [1, H], format: 'rgba32float', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+      dev.queue.writeTexture({ texture: trackTex }, trail.rows, { bytesPerRow: 16 }, [1, H]);
+      map = trackTex;
     }
-    dev.queue.writeBuffer(kbuf, 0, new Float32Array([trail?.x0 ?? 0, trail?.y0 ?? 0, 0, k * H, trail?.cell ?? 1, o.cosP * o.pxm, trail ? 1 : 0, o.pxm, ...(trail?.pale ?? [0, 0, 0]), 1]));
-    const ent = (p: any): any => bg(p, [{ buffer: kbuf }, S.col.createView(), S.bare.createView(), (S.naked ?? S.bare).createView(), S.hgt.createView(), map.createView(), linear]);
-    quad(bakePipe, ent(bakePipe), [L.col, L.hgt]);
-    const nk = (S.naked ?? S.bare).createView();
-    quad(bakeHalf, dev.createBindGroup({ layout: bakeHalf.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: kbuf } }, { binding: 1, resource: S.col.createView() }, { binding: 2, resource: S.bare.createView() }, { binding: 3, resource: nk }, { binding: 5, resource: map.createView() }, { binding: 6, resource: linear }] }), [L.bare]);
-    if (trail) map.destroy();
+    dev.queue.writeBuffer(kbuf, 0, new Float32Array([0, k * H, o.pxm, o.sinP, o.v0, trail ? 1 : 0, trail?.lumRef ?? 1, trail?.prints ? 1 : 0, ...(trail?.pale ?? [0, 0, 0]), 1, ...(trail?.sun ?? [0, 0]), 0, 0]));
+    const ent = (p: any, bindings: number[]): any => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: bindings.map((binding) => ({ binding, resource: [{ buffer: kbuf }, S.col.createView(), S.bare.createView(), S.hgt.createView(), map.createView()][binding] })) });
+    quad(bakePipe, ent(bakePipe, [0, 1, 3, 4]), [L.col, L.hgt]);
+    quad(bakeHalf, ent(bakeHalf, [0, 2, 4]), [L.bare]);
     L.readyAt = now();
     L.stale = true;
     for (const n of [k - 1, k + 1]) { const q = pieces.get(n); if (q) q.stale = true; }
@@ -493,7 +548,7 @@ export function createWind(o: WindOptions) {
   window.addEventListener('pointermove', onMove, { passive: true });
 
   return {
-    attach, setColour, setBare, setNaked, setBareDepth, setHeight, bake, drop, freeScratch, gustAt, live, stat, pieces,
+    attach, setColour, setBare, setBareDepth, setHeight, bake, drop, freeScratch, gustAt, live, stat, pieces,
     /** bytes of GPU texture this module holds: the strips' kept layers, the scratch, and the strips' canvases (reckoned at two buffers each) */
     mem: (): { layers: number; scratch: number; canvases: number; configured: number } => {
       let sc = 0; for (const k of Object.keys(S)) sc += sizes.get(S[k]) ?? 0;

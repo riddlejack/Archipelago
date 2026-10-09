@@ -22,6 +22,7 @@
 // inner edge a quarter of the way down the first screen) ?bar=0.1 (that share, on the centre line; the edge runs obliquely) ?dn=0 ?screens=6 ?sageTris=6000000
 // (pieces) ?mtris=1150000 ?mtier=2 ?shed=1 (range and cumulus pass off once the horizon has left) ?rate=120 (the move on every frame of a fast display; default every second one) ?secs=2
 // ?dissolve=400 ?lead=200 ?xf=160 ?kpow=1 ?D=400 ?ahead=2 ?behind=1 ?hud=1 ?s=0.5 (stand at s, photograph off)
+// ?trail=0 (no track) ?trail0=5 (its start, metres east of his pose) ?trailPh=0.14 (where it leaves the column) ?trailPale=1.28 ?prints=0
 import { DepthTexture, FloatType, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import { createWind, type Wind } from './_wyoming-room-wind';
 import { mountIsland } from '../../islands/index';
@@ -277,9 +278,14 @@ export async function startRoom(): Promise<void> {
   const WIDE = 1.25;
   const slot = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
   const raf = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+  // While strips are made the sage is chosen HERE only (the island's own driver would choose again for the engine's
+  // camera in the middle of a strip and put back the plants taken off the trail).
+  let ownSage = false;
+  if (sage) { const up = sage.update; sage.update = (...a: unknown[]): void => { if (inMove || ownSage) up(...a); }; }
   const choose = async (): Promise<void> => {
     let t = performance.now();
     if (sage) {
+      ownSage = true;
       // the selection's lens: a quarter wider, and 3 m taller each way than the strip (a crown that reaches in from
       // outside is drawn; its plant is read for the trail)
       lens.projectionMatrix.copy(cam.projectionMatrix);
@@ -296,6 +302,7 @@ export async function startRoom(): Promise<void> {
         if (performance.now() - t > 4) { await slot(); t = performance.now(); }
       }
       sage.debug.detail = WIDE;
+      ownSage = false;
     }
     if (trees) for (let i = 0; i < 400; i++) {
       trees.update(0, 0, cam, engineCanvas.height);
@@ -346,63 +353,124 @@ export async function startRoom(): Promise<void> {
     return d.texture ?? d.msaaTexture;
   };
 
-  // ---- the trail: bare worn earth under the photographs' column, from the bluff's top on. Whole plants go: each
-  // plant the sage chose for the strip is read from its shade's instances (foot, crown, height), and one whose foot
-  // is inside the trail is taken out of the picture in the bake (wind module, BAKE_FRAG).
+  // ---- the trail (redone: _wyoming-room-wind.ts BAKE_FRAG's head). ONE horse track 0.8 to 1.3 m wide from the
+  // bluff's top down the sage: it wanders (sines of unlike lengths, so no stretch repeats), mostly inside the
+  // photographs' column where it shows in the gaps between rows, out to one side of the column now and then, and
+  // round every tree. Only a plant whose FOOT stands on it goes, and it goes from the sage's own instances before the
+  // strip is drawn: its leaves, wood and shade are simply not in the picture, the height or the bare ground, and every
+  // other plant is whole (a neighbour's crown overhangs the track's edge).
   const trailOn = num('trail', 1) !== 0;
   const yTrail = ((z0 + num('trail0', 5)) * sinP - yBluff * cosP - v0) * ppm;
-  const trailAt = (y: number): { xc: number; hw: number } => {
-    const xm = W / 2 + 34 * Math.sin(y / 410 + 0.7) + 16 * Math.sin(y / 173 + 2.1);
-    let wide = 0;
-    for (const b of fulls) wide = Math.max(wide, smooth(clamp01(1 - Math.max(b[0] - y, y - b[1], 0) / 260)));
-    return { xc: xm, hw: (column / 2 + 78 + 34 * wide + 14 * Math.sin(y / 97 + 1.3)) * smooth(clamp01((y - yTrail) / 320)) };
+  const cs = column / 1320;
+  /** push: the signed clear width the track keeps from the tree's foot line (0: the track does not come near) */
+  const treesAt: { x: number; y0: number; y1: number; r: number; push: number }[] = [];
+  const trailLine = (y: number): number => {
+    const t = y - yTrail;
+    // inside the column: up to 0.42 of its width from the middle; the slow last term carries it out past the column's
+    // edge for a stretch about once in two screens, to one side and then the other
+    const inn = 0.25 * Math.sin(t / 905 + 2.2) + 0.11 * Math.sin(t / 377 + 0.6);
+    const so = Math.sin(t / 700 + num('trailPh', 0.14));
+    const out = smooth(clamp01((Math.abs(so) - 0.75) / 0.22));
+    return W / 2 + column * inn * (1 - out) + Math.sign(so) * out * Math.min(W / 2 - 100, column / 2 + 150 * cs);
   };
-  const CELLPX = 8, MARGIN = 256;
-  let pale: [number, number, number] | null = null;
-  const h2 = (a: number, b: number): number => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
-  const trailMap = (k: number): { data: Uint8Array; w: number; h: number; x0: number; y0: number; cell: number; removed: number } | null => {
-    const top = k * SH;
-    if (!trailOn || !sage || trailAt(top + SH + MARGIN / dprE).hw < 2) return null;
-    const w = Math.ceil((W * dprE) / CELLPX), h = Math.ceil((SHd + 2 * MARGIN) / CELLPX);
-    const data = new Uint8Array(w * h * 4), z = new Float32Array(w * h).fill(9);
-    const cellCss = CELLPX / dprE;
-    for (let j = 0; j < h; j++) {
-      const y = top + ((j + 0.5) * CELLPX - MARGIN) / dprE, T = trailAt(y);
-      for (let i = 0; i < w; i++) {
-        const x = (i + 0.5) * cellCss;
-        if (T.hw > 2 && Math.abs(x - T.xc) < T.hw + 26 * Math.sin(x / 31 + y / 47) * Math.sin(y / 23 - x / 59)) data[(j * w + i) * 4] = 255;
-      }
+  const trailAt = (y: number): { xc: number; hw: number } => {
+    let x = trailLine(y);
+    // round a tree: kept its clear width to one side of it (a soft limit, so the line bends rather than kinks),
+    // eased in over seven metres of page before the tree's top and out over five after its foot
+    for (const T of treesAt) {
+      if (!T.push) continue;
+      const w = smooth(clamp01((y - (T.y0 - 700)) / 700)) * smooth(clamp01((T.y1 + 500 - y) / 500));
+      if (w <= 0) continue;
+      const d = Math.sign(T.push) * (x - (T.x + T.push)), soft = d > 300 ? d : 50 * Math.log(1 + Math.exp(d / 50));
+      x += w * (T.x + T.push + Math.sign(T.push) * soft - x);
     }
-    let mesh: any = null;
-    sage.object.traverse((m: any) => { if (m.name === 'sage shade') mesh = m; });
-    const at = mesh?.geometry?.getAttribute?.('iPos');
-    const n = mesh?.geometry?.instanceCount ?? 0;
-    let removed = 0;
-    if (at && n > 0) {
-      const a = at.data.array as Float32Array, st = at.data.stride as number, e = sage.object.matrixWorld.elements;
-      const cellM = cellCss / ppm;
+    // the small wander last, so no stretch is a ruler line (not beside a tree, not at the window's edge)
+    const t = y - yTrail;
+    x = Math.max(110, Math.min(W - 110, x)) + cs * (50 * Math.sin(t / 149 + 4.1) + 24 * Math.sin(t / 263 + 1.0) + 15 * Math.sin(t / 61 + 0.4));
+    return { xc: x, hw: trailOn ? (58 + 9 * Math.sin(t / 233 + 1.3) + 4.5 * Math.sin(t / 89 + 2.9)) * smooth(clamp01(t / 260)) : 0 };
+  };
+  /** the trees along the sage (one look with a lens over the whole stretch), and the track pushed clear of each */
+  const findTrees = async (): Promise<void> => {
+    if (!trailOn || !trees || total < yTrail) return;
+    const mid = (yTrail + total) / 2, span = total - yTrail + 1600;
+    placeRide(v0 + mid / ppm, span / ppm / 2);
+    for (let i = 0; i < 400; i++) { trees.update(0, 0, cam, engineCanvas.height); if (trees.stats().pending === 0 && i > 0) break; if (i % 8 === 7) await slot(); }
+    const seen = new Map<string, { x: number; y: number; tall: number }>();
+    trees.object.traverse((m: any) => {
+      const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
+      if (!at || !n) return;
+      const a = at.data.array as Float32Array, st = at.data.stride as number, e = m.matrixWorld.elements;
       for (let p = 0; p < n; p++) {
         const o = p * st, lx = a[o], ly = a[o + 1], lz = a[o + 2];
         const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
-        const fx = W / 2 + (xw - xc) * ppm, fy = (zw * sinP - yw * cosP - v0) * ppm;
-        const T = trailAt(fy);
-        if (Math.abs(fx - T.xc) > T.hw + 4 * ppm) continue;
-        const r = Math.max(0.06, a[o + 5] * 0.8), reach = a[o + 7];
-        const gone = T.hw > 2 && Math.abs(fx - T.xc) < T.hw + (h2(lx, lz) - 0.5) * 44;
-        if (gone) removed++;
-        const ci = fx / cellCss, cj = ((fy - top) * dprE + MARGIN) / CELLPX;
-        const R = Math.max(gone ? 1.3 * r : reach, 1.3 * r) / cellM;
-        for (let j = Math.max(0, Math.floor(cj - R * sinP)); j <= Math.min(h - 1, Math.ceil(cj + R * sinP)); j++) for (let i = Math.max(0, Math.floor(ci - R)); i <= Math.min(w - 1, Math.ceil(ci + R)); i++) {
-          const d = (Math.hypot(i + 0.5 - ci, (j + 0.5 - cj) / sinP) * cellM), t = (j * w + i) * 4, dn = d / r;
-          if (dn < 1.3 && dn < z[j * w + i]) { z[j * w + i] = dn; data[t] = gone ? 255 : 0; }
-          if (!gone) { if (dn < 1.15) data[t + 1] = 255; if (dn < 0.9) data[t + 2] = 255; }
-        }
+        const x = W / 2 + (xw - xc) * ppm, y = (zw * sinP - yw * cosP - v0) * ppm;
+        if (x < -400 || x > W + 400 || y < yTrail - 300 || y > total + 1500) continue;
+        const key = `${Math.round(x / 20)},${Math.round(y / 20)}`, tall = a[o + 11] > 2 && a[o + 11] < 45 ? a[o + 11] : 0;
+        const was = seen.get(key);
+        if (!was) seen.set(key, { x, y, tall }); else if (tall > was.tall) was.tall = tall;
       }
+    });
+    // (a tree is in several of its meshes, a few px apart: one entry each, the tallest reading)
+    const list: { x: number; y: number; tall: number }[] = [];
+    for (const T of seen.values()) { const o = list.find((q) => Math.hypot(q.x - T.x, q.y - T.y) < 80); if (!o) list.push(T); else o.tall = Math.max(o.tall, T.tall); }
+    list.sort((a, b) => a.y - b.y);
+    for (const T of list) {
+      const tall = T.tall || 9, r = Math.min(3.2, Math.max(1.3, tall * 0.2)) * ppm, y0 = T.y - tall * cosP * ppm - r, y1 = T.y + r * 0.6;
+      // how far the line (with the trees before this one stepped round) comes inside the tree's clear width anywhere
+      // along its height on the page; it steps to the side it comes in on, or the other if that would leave the window
+      const clear = r + 90;
+      let sign = trailAt(y0).xc >= T.x ? 1 : -1;
+      const hits = (): boolean => { for (let y = y0; y <= y1; y += 20) if (Math.abs(trailAt(y).xc - T.x) < clear) return true; return false; };
+      let push = 0;
+      if (hits()) {
+        if (T.x + sign * clear < 100 || T.x + sign * clear > W - 100) sign = -sign;
+        push = sign * clear;
+      }
+      treesAt.push({ x: T.x, y0, y1, r, push });
     }
-    return { data, w, h, x0: 0, y0: -MARGIN, cell: CELLPX, removed };
+    note(`trail: ${treesAt.length} trees along it, ${treesAt.filter((t) => t.push !== 0).length} stepped round`);
   };
-  /** the bench's own bare ground in the sun: the brighter half of the plantless picture, a little paler */
-  const measurePale = (): [number, number, number] => {
+  const h2 = (a: number, b: number): number => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
+  /** After the sage is chosen for a strip: every plant whose foot stands on the track is put out of the picture (its
+   *  records in the sage's instance buffers sunk far under the ground; the next choosing writes them afresh). */
+  const offTrail = (k: number): number => {
+    if (!trailOn || !sage || (k + 1) * SH + 600 < yTrail) return 0;
+    let removed = 0;
+    sage.object.updateWorldMatrix(true, false);
+    const e = sage.object.matrixWorld.elements;
+    sage.object.traverse((m: any) => {
+      if (typeof m.name !== 'string' || !/^sage (leaves \d+|wood \d+|shade)$/.test(m.name)) return;
+      const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
+      if (!at || !n) return;
+      const a = at.data.array as Float32Array, st = at.data.stride as number;
+      let hit = false;
+      for (let p = 0; p < n; p++) {
+        const o = p * st, lx = a[o], ly = a[o + 1], lz = a[o + 2];
+        if (ly < -1e4) continue;
+        const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+        const fy = (zw * sinP - yw * cosP - v0) * ppm, T = trailAt(fy);
+        if (T.hw < 2) continue;
+        // the tread's middle three quarters always; out to its edge by the plant's own draw (a ragged verge)
+        if (Math.abs(W / 2 + (xw - xc) * ppm - T.xc) > T.hw * (0.7 + 0.32 * h2(lx, lz))) continue;
+        a[o + 1] = ly - 1e5;
+        hit = true;
+        if (m.name === 'sage shade') removed++;
+      }
+      if (hit) at.data.needsUpdate = true;
+    });
+    return removed;
+  };
+  const trailRows = (k: number): Float32Array | null => {
+    if (!trailOn || (k + 1) * SH < yTrail) return null;
+    const rows = new Float32Array(SHd * 4);
+    for (let j = 0; j < SHd; j++) { const T = trailAt(k * SH + (j + 0.5) / dprE); rows[j * 4] = T.xc * dprE; rows[j * 4 + 1] = T.hw * dprE; }
+    return rows;
+  };
+  /** From the plantless picture: the bench's own bare ground in the sun (the brighter half), and the trail's dust
+   *  from it: paler, and turned a third of the way to the grey of his photographs' trail (sage/palette.ts earth:
+   *  wyoming-20250811-023's trail dust, mean (147, 136, 129)) at the same lightness. */
+  let pale: [number, number, number] | null = null, lumRef = 1;
+  const measurePale = (): void => {
     const c = document.createElement('canvas'); c.width = 64; c.height = 16;
     const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
     x.drawImage(engineCanvas, 0, 0, 64, 16);
@@ -410,9 +478,15 @@ export async function startRoom(): Promise<void> {
     for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2]]);
     px.sort((a, b) => b[0] + b[1] + b[2] - (a[0] + a[1] + a[2]));
     const top = px.slice(0, px.length / 2), m = [0, 1, 2].map((i) => top.reduce((s, p) => s + p[i], 0) / top.length / 255);
-    const g = (m[0] + m[1] + m[2]) / 3;
-    return [0, 1, 2].map((i) => Math.min(1, (m[i] * 0.8 + g * 0.2) * 1.1)) as [number, number, number];
+    const L = (c3: number[]): number => 0.3 * c3[0] + 0.59 * c3[1] + 0.11 * c3[2];
+    const his = [147 / 255, 136 / 255, 129 / 255], f = L(m) / L(his), lift = num('trailPale', 1.28);
+    lumRef = L(m);
+    pale = [0, 1, 2].map((i) => Math.min(1, (m[i] * 0.62 + his[i] * f * 0.38) * lift)) as [number, number, number];
   };
+  const sd = ctx.sunDirection as { x: number; z: number } | undefined;
+  const sunL = Math.hypot(sd?.x ?? 0, sd?.z ?? 1) || 1;
+  const sunNE: [number, number] = [(sd?.x ?? 0) / sunL, (sd?.z ?? 1) / sunL];
+  const printsOn = num('prints', 1) !== 0;
 
   interface Piece { k: number; el: HTMLCanvasElement; state: 'empty' | 'drawing' | 'done'; ms: number }
   const pieces: Piece[] = [];
@@ -435,19 +509,15 @@ export async function startRoom(): Promise<void> {
     placeRide(vcOf(p.k), SH / ppm / 2);
     await choose();
     const a0 = performance.now();
-    const map = trailMap(p.k);
-    log.mapMs = performance.now() - a0; log.removed = map?.removed ?? 0;
+    log.removed = offTrail(p.k);
+    const rows = trailRows(p.k);
+    log.mapMs = performance.now() - a0;
     await step('picture', async () => { await drawOnce(); wind.setColour(engineCanvas); });
-    let back = hide(false);
-    await step('bare', async () => { await drawOnce(); wind.setBare(engineCanvas); });
+    const back = hide(false);
+    await step('bare', async () => { await drawOnce(); wind.setBare(engineCanvas); if (rows && !pale) measurePale(); });
     await step('bareDepth', () => wind.setBareDepth(drawDepth(), cam.near, cam.far, depthMode));
     back();
-    if (map) {
-      back = hide(true);
-      await step('naked', async () => { await drawOnce(); wind.setNaked(engineCanvas); pale ??= measurePale(); });
-      back();
-    }
-    await step('height', () => { wind.setHeight(drawDepth(), cam.near, cam.far, depthMode); wind.bake(p.k, p.el, map && pale ? { ...map, pale } : null); });
+    await step('height', () => { wind.setHeight(drawDepth(), cam.near, cam.far, depthMode); wind.bake(p.k, p.el, rows && pale ? { rows, pale, lumRef, sun: sunNE, prints: printsOn } : null); });
     p.ms = log.ms = performance.now() - log.at;
     p.state = 'done';
     drawn.push(log);
@@ -557,6 +627,7 @@ export async function startRoom(): Promise<void> {
   // ---- under the photograph: the first pieces, then the move's resolution and its path once, unseen
   stopped = false;
   await setMode(false);
+  await findTrees();
   for (let k = 0; k <= Math.min(N - 1, Math.ceil(H / SH) - 1 + ahead); k++) await drawPiece(pieces[k]);
   stopped = true;
   note('first pieces drawn');
@@ -577,7 +648,7 @@ export async function startRoom(): Promise<void> {
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, moveDt, poseAt, handle, settled, wind, trailAt,
+    log, pieces, drawn, moveDt, poseAt, handle, settled, wind, trailAt, treesAt,
     info: () => ({ W, H, SH, N, ppm, PITCH, v0, barDz, yWater, z0, yRiver, yBluff, yTrail, pale, d0, m0, turn, A0, A1, tier: gov.tier, canvas: [engineCanvas.width, engineCanvas.height], states: pieces.map((p) => p.state[0] === 'd' ? (p.state === 'done' ? '#' : '+') : '.').join(''), world: !!world, skyOut, mem: wind.mem(), island: handle.info().memory, depthTarget: depthRT ? engineCanvas.width * engineCanvas.height * 8 : 0 }),
     at: async (v: number | null) => { manual = v === null ? null : clamp01(v); if (manual !== null) { place(manual); show(0, 1); } else show(state === 'end' ? 0 : 1, state === 'end' ? 0 : 1); await drawOnce(); await gpuDone(); },
     /** for the hand-over's check: the photograph off, and the live canvas (at the move's end) or the first strips under it */
