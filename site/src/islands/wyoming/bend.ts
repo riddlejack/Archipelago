@@ -52,6 +52,7 @@ import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { createTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
+import { barCobbles, driftWood, loadBarSheet, type DriftPiece } from './bar';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -354,8 +355,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         timings[k] = Math.round(t1 - t0);
         t0 = t1;
       };
-      const [sheets, pl, flow] = await Promise.all([loadSheets(deps.sheetsBase), loadBendPlace(base), loadFlow(`${base}flow.png`)]);
+      const barArg = q.get('bar') ?? 'cobble';
+      const [sheets, pl, flow, barHand] = await Promise.all([loadSheets(deps.sheetsBase), loadBendPlace(base), loadFlow(`${base}flow.png`), barArg === 'cobble' ? loadBarSheet(`${base}bar.png`, LAT) : Promise.resolve(null)]);
       ctx.onDispose(() => flow.tex.dispose());
+      if (barHand) ctx.onDispose(() => barHand.dispose());
       place = pl;
       lap('fetch and decode ms');
       mark('sheets and place loaded');
@@ -456,11 +459,15 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         const share = texture(tex.b, latUv(pEN, LAT)).b;
         gm.colorNode = (gm.colorNode as N).mul(mix(vec3(1, 1, 1), vec3(MEADOW[0], MEADOW[1], MEADOW[2]), share));
       }
-      // the bar: cobble and gravel lit by its own lie, not the survey's risers (river.ts barOver); &bar=paint the ground's own
-      if (q.get('bar') !== 'paint') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
+      // the bar: river cobble grown stone by stone from its lie and its height over the water (bar.ts, round three,
+      // builder W2); &bar=mottle builder W's mottled paint (river.ts barOver), &bar=paint the ground's own
+      if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1' });
+      else if (barArg === 'mottle') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
       const slab = new Mesh(latticeMesh(rect, cut.e0, cut.n0, 1, (e, n) => H1(e, n)), gm);
       slab.name = 'wyoming bend ground';
       const parts: Mesh[] = [slab];
+      // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off
+      if (q.get('drift') !== '0' && (bend as { bar?: { drift?: DriftPiece[] } }).bar?.drift) parts.push(driftWood((bend as unknown as { bar: { drift: DriftPiece[] } }).bar.drift, light, (e, n) => H1(e, n), cut.e0, cut.n0, w.textures.noise));
       if (q.get('still') !== '0') {
         const skyFn = core ? valley.behind : hour ? hour.dome : (d: N): N => air.sky(d);
         // the river (river.ts): the stand-in's surface, its ripples carried by the flow, its edge the bed's own

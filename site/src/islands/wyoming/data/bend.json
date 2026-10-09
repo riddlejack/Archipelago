@@ -304,6 +304,26 @@
     0.5,
     0.0
    ]
+  },
+  "bar": {
+   "file": "bar.png",
+   "url": "/_islands/wyoming/bend/bar.png",
+   "bytes": 80404,
+   "sha256": "02d395647a03db8f24af0d47be9fe9b3214bfa0aef1d40e3aee2e8772848c498",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "the height over the river's water on and round the bar (the gravel mask grown by 6 m), 0..2.54 m in 1 cm; 255 off the bar. The level: the rendered river's own (surface0 where its depth over channel-bed passes 1.5 cm), carried out from the nearest wet node",
+   "values": "0..254 cm over the water; 255 off the bar",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
   }
  },
  "checks": {
@@ -1314,5 +1334,121 @@
   },
   "why_ifs": "the finer model: its 9 km cell lies over the valley floor 3.5 km north of the fix; ERA5's 0.25 degree cell (centre 43.75, -110.5) spans the valley and the hills east of it",
   "licence": "Open-Meteo (CC BY 4.0) over ECMWF IFS and Copernicus ERA5 (Copernicus licence; contains modified Copernicus Climate Change Service information)"
+ },
+ "bar": {
+  "what": "the gravel bar's own sheet and its drift wood (round three, builder W2): bar.png (above); the drift wood's pieces picked by eye on his frame and back-projected through his pose onto the bar (bar cells within 3 m over the water), MODELLED as bleached logs of the diameters his frame shows",
+  "hand_on_bar_p5_25_50_75_95_m": [
+   -0.0,
+   0.33,
+   0.66,
+   1.01,
+   1.57
+  ],
+  "drift": [
+   {
+    "what": "a long bleached log on the upper bar, downstream half",
+    "ends_px": [
+     [
+      2500,
+      1309
+     ],
+     [
+      2840,
+      1320
+     ]
+    ],
+    "d_m": 0.14,
+    "centre_en_up": [
+     -1697.5,
+     1408.5,
+     -42.068
+    ],
+    "axis_en": [
+     0.4118,
+     0.9113
+    ],
+    "length_m": 11.15,
+    "dist_m": 74.1,
+    "miss_px": 3.2
+   },
+   {
+    "what": "a long bleached log on the upper bar, at the frame's right edge",
+    "ends_px": [
+     [
+      2945,
+      1330
+     ],
+     [
+      3199,
+      1342
+     ]
+    ],
+    "d_m": 0.16,
+    "centre_en_up": [
+     -1694.5,
+     1418.5,
+     -42.098
+    ],
+    "axis_en": [
+     0.5318,
+     0.8469
+    ],
+    "length_m": 8.57,
+    "dist_m": 76.2,
+    "miss_px": 3.2
+   },
+   {
+    "what": "a log on the bar's upstream head",
+    "ends_px": [
+     [
+      865,
+      1095
+     ],
+     [
+      985,
+      1110
+     ]
+    ],
+    "d_m": 0.3,
+    "centre_en_up": [
+     -1781.5,
+     1330.0,
+     -42.261
+    ],
+    "axis_en": [
+     -0.302,
+     0.9533
+    ],
+    "length_m": 8.45,
+    "dist_m": 158.9,
+    "miss_px": 0.8
+   },
+   {
+    "what": "the drift pile at the bar's upstream tip (its long axis)",
+    "ends_px": [
+     [
+      715,
+      1060
+     ],
+     [
+      830,
+      1068
+     ]
+    ],
+    "d_m": 0.45,
+    "centre_en_up": [
+     -1827.5,
+     1302.0,
+     -42.798
+    ],
+    "axis_en": [
+     -0.3591,
+     0.9333
+    ],
+    "length_m": 10.78,
+    "dist_m": 211.6,
+    "miss_px": 1.2
+   }
+  ]
  }
 }

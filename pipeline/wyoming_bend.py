@@ -10,6 +10,8 @@ CLI (offline except `water`, which fetches the USGS gauges' records once and cac
     pipeline/.venv/bin/python -m pipeline.wyoming_bend trees     trees.bin: every crown over 1.5 m, classed by structure
     pipeline/.venv/bin/python -m pipeline.wyoming_bend pose      his pose: the fix refined on the Tetons and the tree row
     pipeline/.venv/bin/python -m pipeline.wyoming_bend outline   the bar's 2022 outline through his pose (the sheet)
+    pipeline/.venv/bin/python -m pipeline.wyoming_bend bar       bar.png (the height over the water on the bar) and the
+                                                                 drift wood's pieces from his frame (after water, pose)
     pipeline/.venv/bin/python -m pipeline.wyoming_bend all       the six in order
 
 Needs what pipeline/wyoming_creek.py needs (numpy, scipy, Pillow, pyproj, rasterio, laspy with lazrs, scikit-image,
@@ -1549,7 +1551,90 @@ def wind(args=None):
 
 # ---------------------------------------------------------------- main
 
-STEPS = {"heights": "heights", "masks": "masks", "water": "water", "trees": "trees", "pose": "pose", "outline": "outline", "wind": "wind"}
+# ---------------------------------------------------------------- the bar (round three, builder W2)
+
+# The drift wood on the bar as his frame shows it (wyoming-20250808-001 at 3200 x 1800): each piece's two ends picked
+# by eye on the rendition (pixels), back-projected through his pose onto the bar (the bar cell whose projection lies
+# nearest each end). Diameters from the pieces' thickness in his frame (2 to 3 px; a pixel is 3.3 cm at 75 m, 7 at 160).
+DRIFT = [
+    {"what": "a long bleached log on the upper bar, downstream half", "ends_px": [[2500, 1309], [2840, 1320]], "d_m": 0.14},
+    {"what": "a long bleached log on the upper bar, at the frame's right edge", "ends_px": [[2945, 1330], [3199, 1342]], "d_m": 0.16},
+    {"what": "a log on the bar's upstream head", "ends_px": [[865, 1095], [985, 1110]], "d_m": 0.3},
+    {"what": "the drift pile at the bar's upstream tip (its long axis)", "ends_px": [[715, 1060], [830, 1068]], "d_m": 0.45},
+]
+
+
+def bar(args=None):
+    """bar.png: the height over the river's water on and round the bar, 0..2.55 m in 1 cm (255 off the bar), and the
+    drift wood's ends on the bar (bend.json `bar`). The level is the rendered river's own (surface0.bin where its depth
+    over channel-bed.bin passes 1.5 cm, as river.ts's riverMesh), carried outward from the nearest wet node, so the
+    material's damp band hugs the waterline the river draws."""
+    from scipy import ndimage as ndi
+    from scipy.ndimage import map_coordinates
+    _, bed = read_heights("bed")
+    ms, s0 = read_heights("surface0")
+    _, chb = read_heights("channel-bed")
+    wet = (s0 - chb) > 0.015
+    _, (ir, ic) = ndi.distance_transform_edt(~wet, return_indices=True)
+    r = ms["rect_en_m"]
+    cell = (r["north"] - r["south"]) / (ms["width"] - 1)
+    E, N = LAT.en()
+    fj = np.clip((E - r["west"]) / cell, 0, ms["height"] - 1)
+    fi = np.clip((N - r["south"]) / cell, 0, ms["width"] - 1)
+    level = map_coordinates(s0[ir, ic], [fj.ravel(), fi.ravel()], order=1).reshape(E.shape)
+    hand = bed - level
+    gravel = read_png("gravel.png") / 255.0
+    zone = ndi.binary_dilation(gravel > 0.05, iterations=12)
+    a = np.where(zone, np.round(np.clip(hand, 0, 2.54) * 100), 255).astype(np.uint8)
+    doc = load_doc()
+    doc.setdefault("sheets", {})["bar"] = {
+        **write_png("bar.png", a, "the height over the river's water on and round the bar (the gravel mask grown by 6 m), "
+                    "0..2.54 m in 1 cm; 255 off the bar. The level: the rendered river's own (surface0 where its depth over "
+                    "channel-bed passes 1.5 cm), carried out from the nearest wet node"),
+        "values": "0..254 cm over the water; 255 off the bar", "lattice": "the bend lattice (row 0 west, column 0 south)",
+        "geo": LAT.geo()}
+    on = gravel > 0.5
+    pct = np.percentile(hand[on], [5, 25, 50, 75, 95])
+    log("bar: height over the water on the bar, p5 25 50 75 95 = " + " ".join(f"{v:.2f}" for v in pct))
+    # the drift wood: each end back-projected through his pose onto the bar
+    P_ = np.load(CACHE / "pose.npz")
+    x, eye_e, eye_n, eye_z, gam = P_["x"], float(P_["e"]), float(P_["n"]), float(P_["eye"]), float(P_["gam"])
+    d_navd = wc.survey_doc("dem-1m.tif")
+    sel = zone & (hand < 3.0)
+    e, n, up = E[sel], N[sel], bed[sel]
+    # (bed and ground agree on the dry bar; NAVD88 = up + the survey's origin and the curvature, as outline())
+    z = up + d_navd["origin_h_m"] + n ** 2 / (2 * d_navd["r_north_m"]) + e ** 2 / (2 * d_navd["r_east_m"])
+    u, v, front, dist = project(x, e, n, z, eye_e, eye_n, eye_z, gam)
+    ok = front & (dist > 20)
+    # (each piece by its middle: the middle's pixel back-projected, the piece lying across the sight line there, its
+    # length the pixels it spans across over the focal length times the distance. Its two ends' own back-projections
+    # put the far pieces 20 to 30 m deep: a few pixels of the eye's pick, at 8 to 4 degrees under the horizon, are
+    # tens of metres along the ground, so the depth is not read from them)
+    fpx = float(x[3])
+    pieces = []
+    for d in DRIFT:
+        (u0, v0), (u1, v1) = d["ends_px"]
+        k = int(np.argmin(np.where(ok, (u - (u0 + u1) / 2) ** 2 + (v - (v0 + v1) / 2) ** 2, np.inf)))
+        de, dn = e[k] - eye_e, n[k] - eye_n
+        rng = float(np.hypot(de, dn))
+        length = abs(u1 - u0) / fpx * float(dist[k])
+        ax = (dn / rng, -de / rng)  # across the sight line (east, north)
+        pieces.append({"what": d["what"], "ends_px": d["ends_px"], "d_m": d["d_m"],
+                       "centre_en_up": [round(float(e[k]), 2), round(float(n[k]), 2), round(float(up[k]), 3)],
+                       "axis_en": [round(ax[0], 4), round(ax[1], 4)], "length_m": round(length, 2),
+                       "dist_m": round(float(dist[k]), 1), "miss_px": round(float(np.hypot(u[k] - (u0 + u1) / 2, v[k] - (v0 + v1) / 2)), 1)})
+        log(f"bar: {d['what']}: {pieces[-1]['length_m']} m, {pieces[-1]['dist_m']} m away, missed by {pieces[-1]['miss_px']} px")
+    doc["bar"] = {
+        "what": "the gravel bar's own sheet and its drift wood (round three, builder W2): bar.png (above); the drift "
+                "wood's pieces picked by eye on his frame and back-projected through his pose onto the bar (bar cells "
+                "within 3 m over the water), MODELLED as bleached logs of the diameters his frame shows",
+        "hand_on_bar_p5_25_50_75_95_m": [round(float(v), 2) for v in pct],
+        "drift": pieces,
+    }
+    save_doc(doc)
+
+
+STEPS = {"heights": "heights", "masks": "masks", "water": "water", "trees": "trees", "pose": "pose", "outline": "outline", "wind": "wind", "bar": "bar"}
 
 
 def main(argv=None):
