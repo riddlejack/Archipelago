@@ -301,9 +301,10 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   for (const [s0, s1, kind] of strips) {
     for (const r of FLIGHTS) part(kind).add(runPlate(r, Math.min(s0, s1), Math.max(s0, s1), kind === 'grass' ? 0.12 : 0.1));
     if (kind !== 'grass') continue;
-    // young olives down the strip's middle, every 3 m, about a metre high (his -001: spiky, in the grass)
+    // young olives down the strip's middle, every 2 m, about a metre high (his -001: spiky, in the grass; b5: they
+    // stand close in his, a dark run of bushes down each strip, where every 3 m left the strips half bare)
     const sm = (s0 + s1) / 2;
-    for (let a = FOOT_A - 1.6; a > TOP_A + 0.8; a -= 3) {
+    for (let a = FOOT_A - 1.2; a > TOP_A + 0.6; a -= 2) {
       const j = Math.abs(Math.sin(a * 7.3 + sm * 3.1) * 43758.55) % 1;
       stand('sapling', a + (j - 0.5) * 0.5, sm + (j - 0.5) * 0.3, flightTop(a) + 0.1, 0.85 + 0.3 * j, j * 6.28);
     }

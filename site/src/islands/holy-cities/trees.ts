@@ -304,14 +304,14 @@ function growTree(h: Habit, seed: number): Built {
 /** A young olive about a metre high (DSC_6834's steps): a few thin stems from the ground, spiky, leaves along them. */
 function growSapling(seed: number): Built {
   const B = empty(), rnd = rng(seed), tone: V3 = [0.42, 0.38, 0.32];
-  const n = 10 + Math.floor(rnd() * 4), az0 = rnd() * 6.3;
+  const n = 13 + Math.floor(rnd() * 4), az0 = rnd() * 6.3;
   const cc: V3 = [0, 0.65, 0], cr: V3 = [0.3, 0.6, 0.3];
   for (let k = 0; k < n; k++) {
     const az = az0 + (k / n) * Math.PI * 2 + rnd() * 0.5, len = 0.6 + 0.5 * rnd();
     const d = tilted(10 + 30 * rnd(), az);
     const end = limb(B, rnd, [0, 0, 0], d, len, 0.012, 0.005, 0.14, 3, tone, 2);
     // leaves along the upper three quarters, small and many: a spiky, upright young olive
-    const m = 6 + Math.floor(rnd() * 3);
+    const m = 8 + Math.floor(rnd() * 3);
     for (let j = 0; j < m; j++) {
       const t = 0.25 + (0.75 * (j + rnd() * 0.6)) / m;
       const p: V3 = [end[0] * t + (rnd() - 0.5) * 0.05, end[1] * t + (rnd() - 0.5) * 0.05, end[2] * t + (rnd() - 0.5) * 0.05];
@@ -481,7 +481,7 @@ function leafMaterial(sheet: DataTexture): MeshStandardNodeMaterial {
   return m;
 }
 
-const LEAF: Record<Kind, number> = { pine: HABITS.pine.leaf, plane: HABITS.plane.leaf, oak: HABITS.oak.leaf, olive: HABITS.olive.leaf, sapling: 0x3f4b31, shrub: 0x24391b, heap: 0x56624a };
+const LEAF: Record<Kind, number> = { pine: HABITS.pine.leaf, plane: HABITS.plane.leaf, oak: HABITS.oak.leaf, olive: HABITS.olive.leaf, sapling: 0x2f3b25, shrub: 0x24391b, heap: 0x56624a };
 const NOMINAL: Record<Kind, number> = { pine: HABITS.pine.H, plane: HABITS.plane.H, oak: HABITS.oak.H, olive: HABITS.olive.H, sapling: 1, shrub: 1, heap: 1 };
 const VARIANTS: Record<Kind, number> = { pine: 3, plane: 3, oak: 3, olive: 3, sapling: 4, shrub: 2, heap: 2 };
 const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
