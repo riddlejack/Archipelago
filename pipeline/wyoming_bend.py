@@ -289,14 +289,18 @@ def river(ground, rgbn, chm):
     lid_w = wc._keep_components(ndi.binary_opening(lid_w, iterations=2), 4000)
     # height above the nearest water (the lidar's level there)
     # (the water's level smoothed over 60 m of it, so a cell between the north and the west reach takes a blend of
-    # the two, not the nearer one's: a nearest-cell level left a straight seam across the loop)
+    # the two, not the nearer one's: a nearest-cell level left a straight seam across the loop. Round three: the
+    # cells more than about 260 m from the water took the nearest cell's level, and that fallback's Voronoi edge
+    # between the north reach (upstream, 1.6 m higher) and the west reach was a long straight diagonal in the sage
+    # and grass masks inside the loop's north-west quarter, seen from the orbit. Now one normalized convolution with
+    # two kernels, 60 m and 300 m (the wide one a hundredth as strong): near the water the 60 m level as before, far
+    # from it the 300 m one, and between them a smooth blend; no fallback, no edge)
     wf = lid_w.astype(np.float64)
-    sig = 60.0 / CELL
-    level = ndi.gaussian_filter(np.where(lid_w, ground, 0.0), sig) / np.maximum(ndi.gaussian_filter(wf, sig), 1e-9)
-    far_ = ndi.gaussian_filter(wf, sig) < 1e-4
-    if far_.any():
-        _, (ir, ic) = ndi.distance_transform_edt(~lid_w, return_indices=True)
-        level = np.where(far_, ground[ir, ic], level)
+    wg = np.where(lid_w, ground, 0.0)
+    s1, s2, eps = 60.0 / CELL, 300.0 / CELL, 0.01
+    num = ndi.gaussian_filter(wg, s1) + eps * ndi.gaussian_filter(wg, s2, mode="nearest")
+    den = ndi.gaussian_filter(wf, s1) + eps * ndi.gaussian_filter(wf, s2, mode="nearest")
+    level = num / np.maximum(den, 1e-12)
     hand = ground - level
     dist = ndi.distance_transform_edt(~lid_w) * CELL
     return {"lidar": lid_w, "naip": naip_w, "hand": hand, "level": level, "dist": dist}
@@ -366,7 +370,12 @@ def compute_masks(rgbn, chm, ground, rv, lean=wc.NAIP_LEAN_DEFAULT):
     # far bank are silver brush to the water's edge)
     # (the floodplain inside the loop stands 1 to 3.5 m over the water: its older, higher ground takes part of the stand,
     # the meadow by the water none)
-    terrace = 0.55 * _ss(1.6, 2.8, hand) + 0.45 * _ss(3.0, 4.5, hand)
+    # (round three: by the height over the water smoothed over about 6 m. Inside the loop's north-west quarter an old
+    # terrace riser, a metre high and 300 m nearly straight (in the DEM and in NAIP both), stepped the raw height
+    # across the 1.6 to 2.8 m ramp in two or three metres, and the sage and the grass met along it as a ruled line
+    # seen from the orbit; smoothed, the stand thins across 10 to 20 m and the edge takes the brush's own mottle)
+    hand_s = ndi.gaussian_filter(hand, 6.0 / CELL)
+    terrace = 0.55 * _ss(1.6, 2.8, hand_s) + 0.45 * _ss(3.0, 4.5, hand_s)
     hp = np.abs(vis - ndi.gaussian_filter(vis, 3.0))
     mottle = ndi.gaussian_filter(hp, 2.0) / np.maximum(ndi.gaussian_filter(vis, 6.0), 1)
     grey = 1 - _ss(1.12, 1.35, NIR / np.maximum(vis, 1))
@@ -381,17 +390,30 @@ def compute_masks(rgbn, chm, ground, rv, lean=wc.NAIP_LEAN_DEFAULT):
     clear = (1 - gravel) * (1 - wet) * (1 - tracks) * (1 - _ss(0.25, 0.6, canopy))
     sage = (wc.SAGE_FLOOR + (1 - wc.SAGE_FLOOR) * np.clip(sage_raw / max(np.percentile(sage_raw[valid > 0], 90), 1e-6), 0, 1))
     sage = sage * clear * terrace
-    grass = np.clip(1 - sage - gravel - wet - tracks - bare * 0.5, 0, 1)
+    # cut banks (round three): ground steeper than about 33 degrees and clear of the water's edge is bare (his frame's
+    # far bank on the left is a grey face of silt and outwash with no brush on it); no sage or grass there
+    gzz, gxx = np.gradient(ndi.gaussian_filter(ground, 1.0), CELL)
+    bank = _ss(0.65, 1.1, np.hypot(gzz, gxx)) * _ss(0.8, 1.6, hand) * (1 - wet)
+    bank = np.clip(ndi.gaussian_filter(bank, 1.0), 0, 1)
+    sage = sage * (1 - bank)
+    grass = np.clip(1 - sage - gravel - wet - tracks - bare * 0.5 - bank, 0, 1)
+    # the floodplain's meadow (round three): his frame of 8 August has the low ground behind the bar green, not straw;
+    # the share of the grass that is green, by height over the water (whole under 2 m, none over 3.2 m) and NAIP's
+    # greenness there (NAIP's NDVI is weak in this flight: the floodplain's 1 to 1.6 m band has the highest, 0.10)
+    meadow = (1 - _ss(2.0, 3.2, hand_s)) * (0.45 + 0.55 * _ss(-0.12, 0.2, ndvi)) * (1 - gravel) * (1 - wet)
+    meadow = np.clip(ndi.gaussian_filter(meadow, 1.5), 0, 1)
     stats = {"wet_lidar_m2": float(wet_l.sum() * CELL ** 2), "wet_naip_m2": float(rv["naip"].sum() * CELL ** 2),
              "gravel_m2": float((gravel > 0.5).sum() * CELL ** 2), "bar_margin_m2": float((margin > 0.5).sum() * CELL ** 2),
              "willow_m2": float((willow > 0.5).sum() * CELL ** 2), "tracks_m2": float((tracks > 0.5).sum() * CELL ** 2),
              "sage_mean_on_terrace": round(float(sage[terrace > 0.5].mean()), 3),
              "gravel_over_hand_2m_m2": float(((gravel > 0.5) & (hand > 2.0)).sum() * CELL ** 2)}
     log("masks: " + ", ".join(f"{k} {v:.0f}" if isinstance(v, float) and v > 2 else f"{k} {v}" for k, v in stats.items()))
-    return {"sage": sage, "grass": grass, "gravel": gravel, "wet": wet, "willow": willow, "tracks": tracks}, stats
+    stats["bank_m2"] = float((bank > 0.5).sum() * CELL ** 2)
+    stats["meadow_m2"] = float((meadow > 0.5).sum() * CELL ** 2)
+    return {"sage": sage, "grass": grass, "gravel": gravel, "wet": wet, "willow": willow, "tracks": tracks, "bank": bank, "meadow": meadow}, stats
 
 
-MASK_FILES = ("sage", "grass", "gravel", "wet", "willow", "tracks")
+MASK_FILES = ("sage", "grass", "gravel", "wet", "willow", "tracks", "bank", "meadow")
 MASK_WHAT = {
     "sage": "sage cover 0..1 by height over the water: none on the meadow by the water (under 1.6 m), up to 0.55 of the stand on the floodplain's older ground (1.6 to 2.8 m), the whole stand on the terraces (over 4.5 m): the shrub-scale mottle of open "
             "ground in NAIP, at least half the full stand wherever the ground is open (the creek's SAGE_FLOOR: his frames "
@@ -405,6 +427,11 @@ MASK_WHAT = {
            "the water's edge on the lidar's day, at the flow of his minute (see water.record), softened over a metre",
     "willow": "willow and tall shrub 0..1: the lidar height model 0.8 to 4 m, in leaf, not the skirt of a tree over 5 m",
     "tracks": "tracks on the terraces 0..1: the creek's line score (narrow bright lines, at least 10 m long), one path wide",
+    "bank": "cut banks 0..1 (round three): ground steeper than about 33 degrees (slope 0.65 to 1.1 over 1 m) and more than "
+            "a metre over the water: bare silt and outwash, no sage or grass (his frame's far bank on the left)",
+    "meadow": "the floodplain's green meadow 0..1 (round three): the share of the ground's grass that is green, by height over "
+              "the water (whole under 2 m, none over 3.2 m) and NAIP's greenness; his 8 August frame has the ground behind "
+              "the bar green",
 }
 
 
@@ -443,7 +470,7 @@ def draw_masks(rgbn, mk):
         over = over * (1 - a) + np.array(col, np.float32) * a
     panels = [("NAIP, 19 July 2022", wc.north_up(rgb)), ("all six over NAIP", wc.north_up(over.astype(np.uint8)))]
     cmap = {"sage": (90, 200, 110), "tracks": (255, 90, 60), "grass": (230, 200, 90), "gravel": (240, 240, 230),
-            "wet": (40, 140, 255), "willow": (255, 60, 255)}
+            "wet": (40, 140, 255), "willow": (255, 60, 255), "bank": (200, 170, 140), "meadow": (120, 220, 60)}
     for k in MASK_FILES:
         a = np.clip(mk[k], 0, 1)[..., None]
         img = (np.array([18, 18, 18], np.float32) * (1 - a) + np.array(cmap[k], np.float32) * a).astype(np.uint8)
@@ -1468,9 +1495,67 @@ def outline(args=None):
     return doc["outline"]
 
 
+# ---------------------------------------------------------------- wind
+
+def _wind_model(model):
+    """One Open-Meteo archive model's 10 m wind at his fix on 8 August 2025 (hourly, local time), cached in
+    pipeline/conditions_cache/ (conditions.fetch_cached: its URL, fetch time and sha256 kept)."""
+    import urllib.parse
+    from . import conditions
+    q = {"latitude": "43.79999", "longitude": "-110.56055", "start_date": "2025-08-08", "end_date": "2025-08-08",
+         "hourly": "wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,cloud_cover", "wind_speed_unit": "ms",
+         "timezone": "America/Denver", "models": model}
+    rec = conditions.fetch_cached("https://archive-api.open-meteo.com/v1/archive?" + urllib.parse.urlencode(q), "open-meteo", log=log)
+    return rec
+
+
+def wind(args=None):
+    """The wind at his minute (16:08:21 MDT): Open-Meteo's archive at his fix, MODELLED (no anemometer at the bend).
+    The ECMWF IFS analysis at 9 km (its cell's centre 3.5 km north of the fix) is the record; ERA5 at 0.25 degree is
+    kept beside it. Linear in the wind's east and north components between 16:00 and 17:00."""
+    doc = load_doc()
+    out = {"what": ("the 10 m wind at his minute, 16:08:21 MDT on 8 August 2025, MODELLED: Open-Meteo's historical "
+                    "archive at his fix, the ECMWF IFS 9 km analysis (the record) and ERA5 (beside it), linear in the "
+                    "wind's east and north components between the 16:00 and 17:00 values; from_deg is where it comes from"),
+           "models": {}}
+    f = 8 / 60 + 21 / 3600
+    for model in ("ecmwf_ifs", "era5"):
+        rec = _wind_model(model)
+        R = rec["response"]
+        h = R["hourly"]
+        i = h["time"].index("2025-08-08T16:00")
+
+        def comp(k):
+            s, d = h["wind_speed_10m"][k], h["wind_direction_10m"][k]
+            return -s * math.sin(math.radians(d)), -s * math.cos(math.radians(d))  # toward east, north
+        a, b = comp(i), comp(i + 1)
+        te, tn = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+        sp = math.hypot(te, tn)
+        frm = (math.degrees(math.atan2(-te, -tn)) + 360) % 360
+        out["models"][model] = {
+            "grid_cell": [R["latitude"], R["longitude"]], "cell_elevation_m": R.get("elevation"),
+            "hours": {h["time"][k][-5:]: {"speed_ms": h["wind_speed_10m"][k], "from_deg": h["wind_direction_10m"][k],
+                                          "gusts_ms": h["wind_gusts_10m"][k], "cloud_cover_pct": h["cloud_cover"][k],
+                                          "temp_c": h["temperature_2m"][k]} for k in range(i - 1, i + 2)},
+            "at_1608": {"speed_ms": round(sp, 3), "from_deg": round(frm, 1),
+                        "toward_enu": [round(te / sp, 6), round(tn / sp, 6), 0.0]},
+            "url": rec["url"], "fetched_at": rec["fetched_at"], "sha256": rec["sha256"],
+        }
+    rec = out["models"]["ecmwf_ifs"]
+    out["at_1608"] = {**rec["at_1608"], "model": "ecmwf_ifs",
+                      "gusts_ms": round(rec["hours"]["16:00"]["gusts_ms"] * (1 - f) + rec["hours"]["17:00"]["gusts_ms"] * f, 2)}
+    out["why_ifs"] = ("the finer model: its 9 km cell lies over the valley floor 3.5 km north of the fix; ERA5's 0.25 degree "
+                      "cell (centre 43.75, -110.5) spans the valley and the hills east of it")
+    out["licence"] = ("Open-Meteo (CC BY 4.0) over ECMWF IFS and Copernicus ERA5 (Copernicus licence; contains modified "
+                      "Copernicus Climate Change Service information)")
+    doc["wind"] = out
+    save_doc(doc)
+    log(f"wind: {out['at_1608']}")
+
+
 # ---------------------------------------------------------------- main
 
-STEPS = {"heights": "heights", "masks": "masks", "water": "water", "trees": "trees", "pose": "pose", "outline": "outline"}
+STEPS = {"heights": "heights", "masks": "masks", "water": "water", "trees": "trees", "pose": "pose", "outline": "outline", "wind": "wind"}
 
 
 def main(argv=None):

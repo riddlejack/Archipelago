@@ -72,8 +72,8 @@
   "sage": {
    "file": "sage.png",
    "url": "/_islands/wyoming/bend/sage.png",
-   "bytes": 748372,
-   "sha256": "eab11dec601d7778a041cc7be7b5e93a9fe84673165bf8126d3369a2c97284bb",
+   "bytes": 703454,
+   "sha256": "eb7172b46d31b2f2c8a6286e853209a96c9ba88067a035014180970c547c48d5",
    "width": 1481,
    "height": 1481,
    "channels": 1,
@@ -92,8 +92,8 @@
   "grass": {
    "file": "grass.png",
    "url": "/_islands/wyoming/bend/grass.png",
-   "bytes": 870100,
-   "sha256": "f65fafa8e1c9670f0903b5c9841c4503261bac991fcd60a963da862738c25d68",
+   "bytes": 823779,
+   "sha256": "d754947e385987ec42a0b295563679e08c9d4ce3ec1b97c4b2307108095ac8c7",
    "width": 1481,
    "height": 1481,
    "channels": 1,
@@ -112,8 +112,8 @@
   "gravel": {
    "file": "gravel.png",
    "url": "/_islands/wyoming/bend/gravel.png",
-   "bytes": 74007,
-   "sha256": "fa53e19d9d5acdcc1ddfda362e3368100f0b25c98bae919c532afe2e385a7544",
+   "bytes": 74002,
+   "sha256": "f09460acbbfba780fdd56869d913cb1c41dec59f1f961e79a9089b039c79cdd2",
    "width": 1481,
    "height": 1481,
    "channels": 1,
@@ -172,8 +172,8 @@
   "tracks": {
    "file": "tracks.png",
    "url": "/_islands/wyoming/bend/tracks.png",
-   "bytes": 27153,
-   "sha256": "907e44c825eac4fd2da97b093a6437146ec72e731952f8f7571be03e4521f8f4",
+   "bytes": 27125,
+   "sha256": "00156bb55baafdec62ab33fea5c043475afeaca131e19e2c1b04c99c9f9826bb",
    "width": 1481,
    "height": 1481,
    "channels": 1,
@@ -264,6 +264,46 @@
     1.0,
     0.0
    ]
+  },
+  "bank": {
+   "file": "bank.png",
+   "url": "/_islands/wyoming/bend/bank.png",
+   "bytes": 37878,
+   "sha256": "35bacef71edb76da5264836cd2d53c1afee12a7173537a26f7f825aee4be1a2e",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "cut banks 0..1 (round three): ground steeper than about 33 degrees (slope 0.65 to 1.1 over 1 m) and more than a metre over the water: bare silt and outwash, no sage or grass (his frame's far bank on the left)",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
+  },
+  "meadow": {
+   "file": "meadow.png",
+   "url": "/_islands/wyoming/bend/meadow.png",
+   "bytes": 360110,
+   "sha256": "3c0a018a26d54aebe4bf248a7dc87afbd30368718314526bf32ff5b17fa9780c",
+   "width": 1481,
+   "height": 1481,
+   "channels": 1,
+   "what": "the floodplain's green meadow 0..1 (round three): the share of the ground's grass that is green, by height over the water (whole under 2 m, none over 3.2 m) and NAIP's greenness; his 8 August frame has the ground behind the bar green",
+   "values": "0..255 for 0..1",
+   "lattice": "the bend lattice (row 0 west, column 0 south)",
+   "geo": [
+    -2150.25,
+    0.0,
+    0.5,
+    1059.75,
+    0.5,
+    0.0
+   ]
   }
  },
  "checks": {
@@ -306,12 +346,14 @@
   "stats": {
    "wet_lidar_m2": 65113.25,
    "wet_naip_m2": 71064.75,
-   "gravel_m2": 18675.5,
-   "bar_margin_m2": 5395.5,
+   "gravel_m2": 18677.5,
+   "bar_margin_m2": 5395.25,
    "willow_m2": 5956.75,
-   "tracks_m2": 3679.5,
-   "sage_mean_on_terrace": 0.576,
-   "gravel_over_hand_2m_m2": 235.75,
+   "tracks_m2": 3679.25,
+   "sage_mean_on_terrace": 0.567,
+   "gravel_over_hand_2m_m2": 236.5,
+   "bank_m2": 1824.5,
+   "meadow_m2": 108738.75,
    "naip_lean": {
     "east_per_m": -0.0227,
     "north_per_m": 0.0738,
@@ -1170,5 +1212,107 @@
    "shrub": 0
   },
   "frame": "docs/photography-run/islands/frames/wyoming-bend-2026-10-08-outline.jpg"
+ },
+ "wind": {
+  "what": "the 10 m wind at his minute, 16:08:21 MDT on 8 August 2025, MODELLED: Open-Meteo's historical archive at his fix, the ECMWF IFS 9 km analysis (the record) and ERA5 (beside it), linear in the wind's east and north components between the 16:00 and 17:00 values; from_deg is where it comes from",
+  "models": {
+   "ecmwf_ifs": {
+    "grid_cell": [
+     43.83128,
+     -110.55977
+    ],
+    "cell_elevation_m": 2036.0,
+    "hours": {
+     "15:00": {
+      "speed_ms": 3.23,
+      "from_deg": 278,
+      "gusts_ms": 8.4,
+      "cloud_cover_pct": 0,
+      "temp_c": 18.1
+     },
+     "16:00": {
+      "speed_ms": 3.08,
+      "from_deg": 290,
+      "gusts_ms": 8.3,
+      "cloud_cover_pct": 0,
+      "temp_c": 18.2
+     },
+     "17:00": {
+      "speed_ms": 2.93,
+      "from_deg": 297,
+      "gusts_ms": 7.8,
+      "cloud_cover_pct": 1,
+      "temp_c": 18.1
+     }
+    },
+    "at_1608": {
+     "speed_ms": 3.056,
+     "from_deg": 290.9,
+     "toward_enu": [
+      0.934008,
+      -0.357253,
+      0.0
+     ]
+    },
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=43.79999&longitude=-110.56055&start_date=2025-08-08&end_date=2025-08-08&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover&wind_speed_unit=ms&timezone=America%2FDenver&models=ecmwf_ifs",
+    "fetched_at": "2026-10-09T03:01:06+00:00",
+    "sha256": "046f63f30adea425b74ee5c6a45f856c7b9718ee109531500df653c4da2b3433"
+   },
+   "era5": {
+    "grid_cell": [
+     43.75,
+     -110.5
+    ],
+    "cell_elevation_m": 2036.0,
+    "hours": {
+     "15:00": {
+      "speed_ms": 4.69,
+      "from_deg": 277,
+      "gusts_ms": 14.8,
+      "cloud_cover_pct": 2,
+      "temp_c": 18.6
+     },
+     "16:00": {
+      "speed_ms": 4.58,
+      "from_deg": 281,
+      "gusts_ms": 14.5,
+      "cloud_cover_pct": 24,
+      "temp_c": 18.5
+     },
+     "17:00": {
+      "speed_ms": 4.36,
+      "from_deg": 280,
+      "gusts_ms": 13.9,
+      "cloud_cover_pct": 3,
+      "temp_c": 18.3
+     }
+    },
+    "at_1608": {
+     "speed_ms": 4.549,
+     "from_deg": 280.9,
+     "toward_enu": [
+      0.982069,
+      -0.188524,
+      0.0
+     ]
+    },
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=43.79999&longitude=-110.56055&start_date=2025-08-08&end_date=2025-08-08&hourly=wind_speed_10m%2Cwind_direction_10m%2Cwind_gusts_10m%2Ctemperature_2m%2Ccloud_cover&wind_speed_unit=ms&timezone=America%2FDenver&models=era5",
+    "fetched_at": "2026-10-09T03:01:03+00:00",
+    "sha256": "65a8fe3d10d92fe22a97a0d8bb3023e92a0b799778d8ec34b71b1145884a006d"
+   }
+  },
+  "at_1608": {
+   "speed_ms": 3.056,
+   "from_deg": 290.9,
+   "toward_enu": [
+    0.934008,
+    -0.357253,
+    0.0
+   ],
+   "model": "ecmwf_ifs",
+   "gusts_ms": 8.23
+  },
+  "why_ifs": "the finer model: its 9 km cell lies over the valley floor 3.5 km north of the fix; ERA5's 0.25 degree cell (centre 43.75, -110.5) spans the valley and the hills east of it",
+  "licence": "Open-Meteo (CC BY 4.0) over ECMWF IFS and Copernicus ERA5 (Copernicus licence; contains modified Copernicus Climate Change Service information)"
  }
 }

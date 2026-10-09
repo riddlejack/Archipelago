@@ -1,0 +1,621 @@
+// Wyoming island, the river bend (?cut=bend): the Snake's bend under the range where he stood on its east bluff on
+// 8 August 2025 at 16:08 MDT ("The river bend under the range", wyoming-20250808-001, his phone's own fix), as a
+// 700 x 700 m slab from the 2022 survey on the engine's plinth, the Teton range at its true place and size as the
+// world round it (far.ts mountWorld), under the hour's sky and its deck. The creek cut's code (creek.ts) by import.
+//
+// THE PLACE (pipeline/wyoming_bend.py, data/bend.json; the gate's frame: east, north, up metres from the ranch gate;
+// world x = north - n0, y = up, z = east - e0 of the cut's centre, the far edge west, facing the range):
+//   the cut   east -2130 to -1430, north 1080 to 1780: his bluff 197 m inside the east edge, the sage terrace behind
+//             it, the river coming down from the north under the bluff and turning under him to run off west-north-
+//             west, the gravel bar on the inside of the bend, cottonwood, spruce and willow on the floodplain inside
+//             the loop; the river in through the north edge and out through the west edge.
+// THE GROUND. bed.bin (the 1 m lidar DEM at 0.5 m with the river's MODELLED bed under its surface) as a 1 m mesh, its
+// shading per pixel from the 0.5 m sheet; the creek's ground material over the bend's six masks (NAIP 0.6 m, 19 July
+// 2022; the bar the only gravel). The cut faces (the creek's): soil and silt over the Snake's cobble outwash, and
+// where the border crosses the river (the north and west edges) a wall of water over its bed.
+// THE WATER is a STILL-WATER STAND-IN (named so in the scene: 'wyoming bend water (still stand-in)'): surface0.bin
+// over channel-bed.bin, the bed seen through it by depth and the sky by Fresnel. The core's flowing river replaces
+// it (CORE-REQUESTS, d752083: inflow, outflow and the measured discharge). &still=0 takes it off.
+// THE PLANTS. The sage from the masks (sage/place.ts placeFromField: density sage, trail tracks, grass, wet,
+// rabbitbrush toward the bar's margins), the grass tufts from 60 device px a metre; every crown of trees.bin inside
+// the cut through the trees module with the lidar's class, height, radius and ground.
+// THE WORLD. mountWorld with the Tetons alone (round three), the island's instant his minute, 16:08:21 MDT
+// (22:08:21 UTC), for the engine's sun; the wind of that minute (bend.json `wind`: the ECMWF IFS 9 km analysis
+// through Open-Meteo's archive, 3.1 m/s from 291, MODELLED) for the sage, the trees and the deck. The sky is the
+// creek's cloud deck for now (the lead replaces it with his cover's cumulus).
+// THE CAMERA. One lens, 32 degrees vertical, never changed by the island; the floor is `minElevation`. The first view
+// (VIEW below): low in the sage on the terrace behind his bluff, facing the range, the bend under the bluff's lip out
+// of sight; zooming out on the core's orbit shows the island whole.
+// ?view=bend (or cover) stands where he stood with his lens (bend.json `pose`: the fix refined on the Tetons'
+// skyline and the tree row); ?view=down&e=&n=&ppm=. Enter (the descent) ends on the same camera and hands the engine
+// `descent.photo` for its cut.
+// ADDRESS: &az= &el= &dist= the first view; &sagePx= &grassPx= &sageTris= &treeTris= the plants' cuts and budgets;
+// &sage=0 &trees=0 &still=0 &near=0 to take a part off; &world=all round two's whole valley; &below=valley; ?t= freezes
+// island time; &hold=1 holds the first frame until the plants are filled (one frame; today 10.5 s, see `hold`).
+import { BackSide, BufferAttribute, BufferGeometry, CustomBlending, Group, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, SphereGeometry, Vector3 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { IslandContext, IslandDef, IslandDescent } from '../types';
+import bend from './data/bend.json';
+import { AIR, AIR_FAR, AIR_RAYS, makeAir } from './air';
+import { CLOUDS, makeClouds, type Clouds } from './clouds';
+import { blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
+import { groundMap } from './earth';
+import { mountWorld, type FarWorld } from './far';
+import { makeUniforms, type GroundUniforms } from './ground';
+import { trueCut, type Rect } from './remap';
+import { createSage, placeFromField, type Placement, type Raster, type Sage } from './sage';
+import { Terrain, loadSheets } from './sheets';
+import { makeHour, type Hour } from './sky';
+import { makeValley, valleyStops, type Valley } from './valley';
+import { createTrees, type Trees } from './trees';
+import { downVantage, poseVantage, type Pose, type Vantage } from './views';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const { float, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
+type N = any;
+
+/** The island's instant: his minute, 8 August 2025, 16:08:21 MDT. */
+const WORLD_UTC = '2025-08-08T22:08:21Z';
+const LAT: Lattice = bend.lattice as Lattice;
+export const BEND_RECT: Rect = { ...bend.cut.rect_en };
+const RAD = Math.PI / 180;
+/** The wind at his minute (bend.json `wind.at_1608`, MODELLED). */
+const WIND = { speed: bend.wind.at_1608.speed_ms, fromDeg: bend.wind.at_1608.from_deg };
+
+/** His pose for the cover (bend.json `pose`: camera_x is heading, pitch, roll, focal and principal point in px of the 3200 rendition). */
+const CX = bend.pose.camera_x;
+export const BEND_POSE: Pose = {
+  name: 'bend',
+  photo: 'wyoming-20250808-001',
+  east: bend.pose.east,
+  north: bend.pose.north,
+  eye: bend.pose.eye_over_ground_m,
+  up: bend.pose.eye_up_m,
+  heading: CX[0],
+  pitch: CX[1],
+  roll: CX[2],
+  focalPx: CX[3],
+  width: bend.pose.image.width,
+  height: bend.pose.image.height,
+  principal: [CX[4], CX[5]],
+  utc: WORLD_UTC,
+  source: 'data/bend.json pose (pipeline/wyoming_bend.py pose: the fix refined on the Tetons and the tree row)',
+};
+
+/**
+ * His meadow behind the bar against the creek's straw sward, as lit (linear, per channel): the 75th percentile of his
+ * frame's sunlit green floodplain (sRGB 106, 109, 52) over the render's straw there at his pose (166, 153, 108), the
+ * bar matching between the two. Laid on the ground's colour by the bake's `meadow` mask.
+ */
+const MEADOW = [0.38, 0.48, 0.23] as const;
+
+/** The bend's own sheets beside the creek's six (pipeline/wyoming_bend.py masks): cut banks and the floodplain's meadow. */
+async function loadBendPlace(base: string): Promise<Place & { bank: Uint8Array; meadow: Uint8Array }> {
+  const n = LAT.width * LAT.height;
+  const [pl, bank, meadow] = await Promise.all([loadPlace(base, LAT), loadMask(`${base}bank.png`, n), loadMask(`${base}meadow.png`, n)]);
+  const m = pl.masks;
+  // the cut banks are bare (no plant is placed on them, and the ground's own bare earth shows): with the tracks
+  for (let k = 0; k < n; k++) if (bank[k] > m.tracks[k]) m.tracks[k] = bank[k];
+  // rabbitbrush on the terraces among the sage, more by the tracks, none on the floodplain or the bar (the creek's
+  // rule sends it to the bars' margins, where the Spread Creek fan has it; no bar here carries it in his frame)
+  const sageS = new Float32Array(n);
+  for (let k = 0; k < n; k++) sageS[k] = m.sage[k] / 255;
+  const sm = blur(sageS, LAT.width, LAT.height, 8);
+  for (let k = 0; k < n; k++) {
+    const t = Math.min(1, Math.max(0, (sm[k] - 0.3) / 0.3));
+    pl.rabbit[k] = (0.16 + 0.25 * (m.tracks[k] / 255)) * t * t * (3 - 2 * t) * (1 - meadow[k] / 255) * (1 - m.gravel[k] / 255);
+  }
+  return { ...pl, bank, meadow };
+}
+
+/**
+ * The still water over the river's domain inside the cut. As the creek's (creek.ts waterMesh), except that the
+ * surface runs on past the wet cells, carrying the water's level, until the ground stands over it (up to 12 cells),
+ * so its edge always lies under the bank and the bank cuts it: on the bar's gentle shelf the creek's one-cell ring
+ * left the surface's 1 m cells standing in the air as stairs at his pose.
+ */
+function waterMeshBend(p: Place, rect: Rect, e0: number, n0: number): BufferGeometry | null {
+  const s = p.surface;
+  const W = s.width;
+  const H = s.height;
+  const lvl = new Float32Array(W * H).fill(NaN);
+  const dep = new Float32Array(W * H);
+  for (let k = 0; k < W * H; k++) {
+    const d = s.data[k] - p.channel.data[k];
+    dep[k] = d;
+    if (d > 0.015) lvl[k] = s.data[k];
+  }
+  for (let pass = 0; pass < 12; pass++) {
+    const next = lvl.slice();
+    let grew = 0;
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++) {
+        const k = j * W + i;
+        if (!Number.isNaN(lvl[k])) continue;
+        let best = NaN;
+        for (let dj = -1; dj <= 1; dj++)
+          for (let di = -1; di <= 1; di++) {
+            const jj = j + dj;
+            const ii = i + di;
+            if (jj < 0 || jj >= H || ii < 0 || ii >= W) continue;
+            const kk = jj * W + ii;
+            const v = lvl[kk];
+            // grow only from a cell whose water stands over its ground (its edge would show)
+            if (!Number.isNaN(v) && v > p.channel.data[kk] + 0.002 && !(v <= best)) best = v;
+          }
+        if (!Number.isNaN(best)) {
+          next[k] = best;
+          grew++;
+        }
+      }
+    lvl.set(next);
+    if (!grew) break;
+  }
+  const pos: number[] = [];
+  const depth: number[] = [];
+  const map = new Int32Array(W * H).fill(-1);
+  const inside = (e: number, n: number): boolean => e >= rect.west && e <= rect.east && n >= rect.south && n <= rect.north;
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const k = j * W + i;
+      const e = s.rect.west + j * s.cell;
+      const n = s.rect.south + i * s.cell;
+      if (Number.isNaN(lvl[k]) || !inside(e, n)) continue;
+      map[k] = pos.length / 3;
+      // (a hair under the level where the cell is dry, so the ground wins the depth test at the very edge)
+      pos.push(n - n0, lvl[k] + (dep[k] > 0.015 ? 0.01 : 0.0), e - e0);
+      depth.push(Math.max(0, lvl[k] - p.channel.data[k]));
+    }
+  const ix: number[] = [];
+  for (let j = 0; j < H - 1; j++)
+    for (let i = 0; i < W - 1; i++) {
+      const a = map[j * W + i];
+      const b = map[j * W + i + 1];
+      const c = map[(j + 1) * W + i];
+      const d = map[(j + 1) * W + i + 1];
+      if (a >= 0 && c >= 0 && b >= 0) ix.push(a, c, b);
+      if (b >= 0 && c >= 0 && d >= 0) ix.push(b, c, d);
+    }
+  if (!ix.length) return null;
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('wdepth', new BufferAttribute(new Float32Array(depth), 1));
+  g.setIndex(new BufferAttribute(new Uint32Array(ix), 1));
+  return g;
+}
+
+/**
+ * The first view and the orbit's limits. The target (east, north in the gate's frame; on the ground there) is on the
+ * terrace behind his bluff; azimuth 0 looks west from the east edge toward the range.
+ */
+const VIEW = { fov: 32, target: [-1590, 1380] as [number, number], targetUp: -30.32 + 0.5, azimuth: 0, elevation: 3.5, distance: 40, minElevation: 3, maxElevation: 90, minDistance: 20, maxDistance: 1100, sagePx: 1.5, grassPx: 60, sageTris: 450_000, treeTris: 600_000 };
+
+export interface BendDeps {
+  sheetsBase: string;
+}
+
+export function makeBendDef(search: string, deps: BendDeps): IslandDef {
+  const q = new URLSearchParams(search);
+  const num = (k: string, d: number): number => {
+    const v = q.get(k);
+    return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : d;
+  };
+  const view = q.get('view') ?? 'orbit';
+  const posed = view !== 'orbit' && view !== 'down';
+  const frozen = q.has('t') ? num('t', 0) : null;
+  const deckArg = q.get('deck') ?? 'rays';
+  const rays = deckArg !== 'plain';
+  const dome = q.get('dome') !== '0';
+  // &hold=1: build holds the first frame until the plants are filled (one frame, no chunks). Off by default for now:
+  // it costs 10.5 s at the first view (1.22 million sage plants placed over the cut; their cells take 8.8 s to fill)
+  const hold = q.get('hold') === '1';
+  const rect: Rect = { ...BEND_RECT };
+  const centre: [number, number] = [(rect.west + rect.east) / 2, (rect.south + rect.north) / 2];
+  const cut = trueCut(rect, [centre[0], centre[1], 25]);
+  const base = `${deps.sheetsBase}bend/`;
+  const bedMin = bend.sheets.bed.min_m;
+  const bedMax = bend.sheets.bed.max_m;
+  // the slab's base 2.5 m under the deepest modelled bed: on the river's edges a wall of water over a thin band of
+  // bed, on the terrace a face of soil over the outwash as tall as the bluff
+  const baseY = bedMin - 2.5;
+  const at = (e: number, n: number): [number, number] => [n - cut.n0, e - cut.e0];
+  const t0w = at(num('te', VIEW.target[0]), num('tn', VIEW.target[1]));
+
+  let place: Place | null = null;
+  let T: PlaceTextures | null = null;
+  let world: FarWorld | null = null;
+  let U: GroundUniforms | null = null;
+  let light: Light | null = null;
+  let hour: Hour | null = null;
+  let valleyOf: Valley | null = null;
+  let clouds: Clouds | null = null;
+  let meshH: ((e: number, n: number) => number) | null = null;
+  let placement: Placement | null = null;
+  // (the engine reads the target before ground() has the heights: the bed's height there, measured, half a metre up)
+  let targetY = q.has('te') || q.has('tn') ? (bedMin + bedMax) / 2 : VIEW.targetUp;
+  let islandTime = 0;
+  const timings: Record<string, number> = {};
+  const loadLog: [string, number][] = [];
+  const mark = (what: string): void => {
+    loadLog.push([what, Math.round(performance.now())]);
+  };
+
+  // The door (the manual, DESCENT): where he stood, facing the way his photograph faces, with its lens, in its light
+  // (the island's instant is his minute). Laid in ground(), where the ground's height is known; the engine reads it
+  // after build. `photo` is for the core's cut (the photograph registered to the last frame), as Abisko gives it;
+  // with no `colour` there is no cover: the descent ends on the pose until the core's cut is merged.
+  const PHOTO_FOV = (2 * Math.atan(BEND_POSE.width / (2000 / 1200) / 2 / BEND_POSE.focalPx)) / RAD;
+  const descent: IslandDescent & { photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number] } } = {
+    position: [t0w[0], -28, t0w[1]],
+    target: [t0w[0], -28, t0w[1] - 10],
+    fov: PHOTO_FOV,
+    roll: BEND_POSE.roll,
+    seconds: 3.5,
+    photo: { id: BEND_POSE.photo as string, size: [BEND_POSE.width, BEND_POSE.height], k: BEND_POSE.focalPx, centre: BEND_POSE.principal },
+  };
+
+  const def: IslandDef = {
+    id: 'wyoming',
+    extent: { size: [cut.width, cut.depth], min: bedMin - 0.5, max: bedMax + 4, lat: bend.pose.lat, lon: bend.pose.lon, upBearingDeg: 270 },
+    datum: 0,
+    sun: { utc: q.get('sun') ?? WORLD_UTC, color: 0xfffaf0 },
+    ...(dome ? { sky: { stops: valleyStops() }, light: { fill: { intensity: 1.25 } }, air: { visibility: 1e7 } } : {}),
+    camera: {
+      fov: VIEW.fov,
+      azimuth: num('az', VIEW.azimuth),
+      elevation: num('el', VIEW.elevation),
+      distance: num('dist', VIEW.distance),
+      // THE FLOOR (Jack's, round three): nothing else holds the camera
+      minElevation: VIEW.minElevation,
+      maxElevation: VIEW.maxElevation,
+      minDistance: VIEW.minDistance,
+      maxDistance: VIEW.maxDistance,
+      close: { distance: 90, minElevation: 1.5 },
+      clearance: 1.6,
+      driftPeriod: frozen === null ? 300 : 0,
+      near: 0.3,
+      far: 60000,
+      target: [t0w[0], targetY, t0w[1]],
+    },
+    slab: {
+      baseDepth: -baseY,
+      headroom: 34,
+      cutMaterial: () => {
+        if (!world || !T || !light) throw new Error('wyoming bend: cut faces before ground');
+        return cutMaterial(world.textures.noise, T, light, cut.e0, cut.n0, LAT);
+      },
+    },
+    descent,
+
+    ground: async (ctx: IslandContext) => {
+      mark('ground start');
+      let t0 = performance.now();
+      const lap = (k: string): void => {
+        const t1 = performance.now();
+        timings[k] = Math.round(t1 - t0);
+        t0 = t1;
+      };
+      const [sheets, pl] = await Promise.all([loadSheets(deps.sheetsBase), loadBendPlace(base)]);
+      place = pl;
+      lap('fetch and decode ms');
+      mark('sheets and place loaded');
+      const terrain = new Terrain(sheets);
+      const sd = ctx.sunDirection;
+      const derived = terrain.derive([sd.z, sd.x, sd.y]);
+      lap('slopes, shadow, openness ms');
+      const bed = pl.bed;
+      const H1 = (e: number, n: number): number => {
+        const v = sampleSheet(bed, e, n);
+        return Number.isFinite(v) ? v : bedMin;
+      };
+      meshH = (e: number, n: number): number => {
+        const fe = e - rect.west;
+        const fn = n - rect.south;
+        const j = Math.max(0, Math.min(Math.floor(fe), rect.east - rect.west - 1));
+        const i = Math.max(0, Math.min(Math.floor(fn), rect.north - rect.south - 1));
+        const a = Math.min(1, Math.max(0, fn - i));
+        const b = Math.min(1, Math.max(0, fe - j));
+        const h00 = H1(rect.west + j, rect.south + i);
+        const h01 = H1(rect.west + j, rect.south + i + 1);
+        const h10 = H1(rect.west + j + 1, rect.south + i);
+        const h11 = H1(rect.west + j + 1, rect.south + i + 1);
+        return (h00 + (h01 - h00) * a) * (1 - b) + (h10 + (h11 - h10) * a) * b;
+      };
+      targetY = meshH(num('te', VIEW.target[0]), num('tn', VIEW.target[1])) + 0.5;
+      if (def.camera) def.camera.target = [t0w[0], targetY, t0w[1]];
+      // the descent's end: his pose (the eye at its solved height, his heading, pitch, roll and lens)
+      const v = poseVantage(BEND_POSE, cut, meshH, 2000, 1200);
+      descent.position = v.position;
+      descent.target = v.target;
+      // ---- the slab's own light: the ground's uniforms, the hour's air and deck
+      if (rays) clouds = makeClouds({ ...CLOUDS });
+      if (clouds) {
+        const c = clouds;
+        ctx.onDispose(() => c.dispose());
+      }
+      const Us = (U = makeUniforms(cut));
+      const air = makeAir(Us, rays ? AIR_RAYS : AIR);
+      if (clouds) {
+        hour = makeHour(clouds, Us, air);
+        air.deck = hour.deck;
+        air.fill = hour.fill;
+        air.shafts = hour.shafts;
+        air.sky = hour.soft;
+      }
+      light = { U: Us, air };
+      const core = ctx.sky && ctx.sky.shown ? ctx.sky : null;
+      const valley = (valleyOf = makeValley(core ? (d: N): N => core.at(d) : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d), undefined, undefined, q.get('below') === 'valley' ? 'valley' : 'air'));
+      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: AIR_FAR, clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all' }));
+      lap('world ms');
+      const tex = (T = placeTextures(pl, LAT));
+      // the meadow in the second sheet's free channel (b), for the ground's colour below
+      {
+        const d = tex.b.image.data as Uint8Array;
+        for (let k = 0; k < pl.meadow.length; k++) d[k * 4 + 2] = pl.meadow[k];
+        tex.b.needsUpdate = true;
+      }
+      ctx.onDispose(() => {
+        for (const t of tex.all) t.dispose();
+      });
+      const geo = LAT.geo as [number, number, number, number, number, number];
+      const R = (data: ArrayLike<number>, scale = 255): Raster => ({ data, width: LAT.width, height: LAT.height, scale, geo });
+      if (q.get('sage') !== '0') {
+        const t0p = performance.now();
+        const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
+        placement = placeFromField({ density: R(pl.masks.sage), trail: R(pl.masks.tracks), grass: R(pl.masks.grass), rabbit: R(pl.rabbit, 1), wet: R(pl.masks.wet) }, { bounds });
+        timings['sage placed ms'] = Math.round(performance.now() - t0p);
+        timings['sage plants'] = placement.count;
+      }
+      const nearOn = q.get('near') !== '0';
+      const gmap = nearOn ? groundMap({ trail: R(pl.masks.tracks), grass: R(pl.masks.grass) }, placement, [rect.west, rect.south, rect.east, rect.north]) : null;
+      if (gmap) ctx.onDispose(() => gmap.tex.dispose());
+      lap('placement and map ms');
+      const group = new Group();
+      group.name = 'wyoming bend';
+      const gm = groundMaterial(w.textures.noise, tex, light, cut.e0, cut.n0, { near: nearOn, map: gmap, lat: LAT });
+      gm.name = 'wyoming bend ground';
+      // the floodplain's meadow green, as his frame has it behind the bar (MEADOW; the bake's meadow mask)
+      if (q.get('meadow') !== '0') {
+        const pEN = vec3(positionLocal.z.add(cut.e0), positionLocal.x.add(cut.n0), positionLocal.y).toVarying('wyBendP').xy;
+        const share = texture(tex.b, latUv(pEN, LAT)).b;
+        gm.colorNode = (gm.colorNode as N).mul(mix(vec3(1, 1, 1), vec3(MEADOW[0], MEADOW[1], MEADOW[2]), share));
+      }
+      const slab = new Mesh(latticeMesh(rect, cut.e0, cut.n0, 1, (e, n) => H1(e, n)), gm);
+      slab.name = 'wyoming bend ground';
+      const parts: Mesh[] = [slab];
+      if (q.get('still') !== '0') {
+        const skyFn = core ? valley.behind : hour ? hour.dome : (d: N): N => air.sky(d);
+        const wg = waterMeshBend(pl, rect, cut.e0, cut.n0);
+        if (wg) {
+          const water = new Mesh(wg, waterMaterial(light, skyFn, cut.e0, cut.n0, false));
+          water.name = 'wyoming bend water (still stand-in)';
+          (water.material as MeshBasicNodeMaterial).name = 'wyoming bend water (still stand-in)';
+          parts.push(water);
+        }
+        const fg = waterFaces(pl, rect, cut.e0, cut.n0, meshH);
+        if (fg) {
+          const faces = new Mesh(fg, waterMaterial(light, skyFn, cut.e0, cut.n0, true));
+          faces.name = 'wyoming bend water face (still stand-in)';
+          (faces.material as MeshBasicNodeMaterial).name = 'wyoming bend water face (still stand-in)';
+          parts.push(faces);
+        }
+      }
+      for (const mesh of parts) {
+        mesh.frustumCulled = false;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.matrixAutoUpdate = false;
+        mesh.renderOrder = ctx.order.ground;
+        group.add(mesh);
+      }
+      lap('meshes ms');
+      mark('ground ready');
+      return group;
+    },
+
+    borderHeight: (x: number, z: number) => (meshH ? meshH(z + cut.e0, x + cut.n0) : bedMin),
+
+    build: async (ctx: IslandContext) => {
+      mark('build start');
+      const pl = place;
+      const Us = U;
+      const H = meshH;
+      if (!pl || !Us || !H || !light) throw new Error('wyoming bend: build before ground');
+      const camera = ctx.camera;
+      const sd = ctx.sunDirection;
+      const toSun: [number, number, number] = [sd.z, sd.x, sd.y];
+
+      const core = ctx.sky && ctx.sky.shown ? ctx.sky : null;
+      const valley = valleyOf as Valley;
+      // ---- the hour's sky behind the world (the creek's: the deck and its shafts over the core's dome, the valley's
+      // air under the horizon)
+      const sky = new Mesh(new SphereGeometry(1, 64, 48), new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false }));
+      const dir = normalize(positionLocal);
+      const dReal = vec3(dir.z, dir.x, dir.y);
+      const skyMat = sky.material as MeshBasicNodeMaterial;
+      if (core) {
+        const up = smoothstep(-0.00017, 0.00017, dReal.z);
+        const l = hour && deckArg !== '0' ? hour.layer(dReal, true) : vec4(0, 0, 0, 0);
+        skyMat.colorNode = mix(valley.lower(dReal), l.rgb, up);
+        skyMat.opacityNode = mix(float(1), l.a, up);
+        skyMat.transparent = true;
+        skyMat.blending = CustomBlending;
+        skyMat.blendSrc = OneFactor;
+        skyMat.blendDst = OneMinusSrcAlphaFactor;
+        skyMat.blendSrcAlpha = OneFactor;
+        skyMat.blendDstAlpha = OneMinusSrcAlphaFactor;
+        skyMat.fog = false;
+        skyMat.toneMapped = false;
+      } else {
+        skyMat.colorNode = hour ? hour.dome(dReal) : light.air.sky(dReal);
+      }
+      sky.name = core ? 'wyoming bend sky layer (deck and valley over the dome)' : 'wyoming bend sky';
+      sky.frustumCulled = false;
+      sky.renderOrder = -1;
+      ctx.world.add(sky);
+      const wantSky = core ? true : deckArg !== '0';
+      const skyR = core ? 0.97 : 0.5;
+      sky.visible = wantSky;
+
+      // ---- posed cameras: his (?view=bend or cover), or straight down
+      let vantage: Vantage | null = null;
+      const css = (): [number, number] => [Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)];
+      const stand = (): void => {
+        const [cw, ch] = css();
+        if (view === 'down') vantage = downVantage(num('e', centre[0]), num('n', centre[1]), num('ppm', 8), cut, H, ch, Math.max(300, (ch / num('ppm', 8) / 2) * 12));
+        else if (view === 'bend' || view === 'cover') vantage = poseVantage(BEND_POSE, cut, H, cw, ch);
+        if (!vantage) return;
+        ctx.rig.setFree(vantage.position, vantage.target, vantage.fov, view === 'down' ? 0 : BEND_POSE.roll);
+      };
+      if (view !== 'orbit') stand();
+      const onResize = (): void => {
+        if (vantage && ctx.rig.isFree) stand();
+      };
+      window.addEventListener('resize', onResize);
+      ctx.onDispose(() => window.removeEventListener('resize', onResize));
+
+      // ---- the sage, placed from the masks (the creek's cuts: its far level as cards down to 1.5 device px a metre,
+      // the grass tufts from 60)
+      const sagePx = num('sagePx', VIEW.sagePx);
+      let sage: Sage | null = null;
+      let drive: ReturnType<typeof driveSage> | null = null;
+      const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
+      if (placement) {
+        const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true });
+        sage.object.rotation.y = -Math.PI / 2;
+        sage.object.position.set(-cut.n0, 0, -cut.e0);
+        sage.object.updateMatrixWorld(true);
+        sage.object.name = 'wyoming bend sage';
+        ctx.world.add(sage.object);
+        drive = driveSage(sage, camera, null);
+        const s = sage;
+        ctx.onDispose(() => {
+          ctx.world.remove(s.object);
+          s.dispose();
+        });
+      }
+      Us.sageOn.value = sage ? 1 : 0;
+      Us.sageCut.value = sagePx;
+      Us.stand.value = 1;
+      Us.nearOn.value = q.get('near') === '0' ? 0 : 1;
+
+      // ---- the trees: every crown of trees.bin inside the cut (bend.json trees.fields; class 0 spruce, 1 cottonwood,
+      // 2 and 3 willow clumps)
+      let trees: Trees | null = null;
+      if (q.get('trees') !== '0') {
+        const F = bend.trees.fields.length;
+        const list: { east: number; north: number; class: number; height: number; radius: number; up: number; yawDeg: number }[] = [];
+        const tb = pl.trees;
+        for (let k = 0; k + F <= tb.length; k += F) {
+          const e = tb[k];
+          const n = tb[k + 1];
+          if (e < rect.west || e > rect.east || n < rect.south || n > rect.north) continue;
+          list.push({ east: e, north: n, class: tb[k + 6], height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
+        }
+        timings['trees placed'] = list.length;
+        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris) });
+        const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, toSun[2]));
+        const fill = ctx.fill.color.clone().multiplyScalar(ctx.fill.intensity);
+        const share = (k: 'r' | 'g' | 'b'): number => Math.min(0.5, key[k] / Math.max(1e-6, key[k] + fill[k]));
+        trees.uniforms.sunShare.value.set(share('r'), share('g'), share('b'));
+        trees.uniforms.underCrown.value = 0.78;
+        trees.object.rotation.y = -Math.PI / 2;
+        trees.object.position.set(-cut.n0, 0, -cut.e0);
+        trees.object.updateMatrixWorld(true);
+        trees.object.name = 'wyoming bend trees';
+        ctx.world.add(trees.object);
+        const tr = trees;
+        ctx.onDispose(() => {
+          ctx.world.remove(tr.object);
+          tr.dispose();
+        });
+      }
+
+      // ---- every frame
+      const camWorld = new Vector3();
+      const syncUniforms = (): void => {
+        const s = ctx.sunDirection;
+        Us.sun.value.set(s.z, s.x, s.y);
+        Us.sunE.value.set(ctx.sun.color.r, ctx.sun.color.g, ctx.sun.color.b).multiplyScalar(ctx.sun.intensity);
+        Us.skyE.value.set(ctx.fill.color.r, ctx.fill.color.g, ctx.fill.color.b).multiplyScalar(ctx.fill.intensity);
+        Us.groundE.value.set(ctx.fill.groundColor.r, ctx.fill.groundColor.g, ctx.fill.groundColor.b).multiplyScalar(ctx.fill.intensity);
+        camWorld.setFromMatrixPosition(camera.matrixWorld);
+        Us.camReal.value.set(camWorld.z + cut.e0, camWorld.x + cut.n0, camWorld.y);
+        const heightPx = ctx.renderer.domElement.height;
+        Us.pxPerRad.value = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
+        const cm = camera.matrixWorld.elements;
+        Us.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();
+      };
+      ctx.onFrame((dt, t) => {
+        islandTime = t;
+        if (clouds) clouds.update(frozen ?? t);
+        syncUniforms();
+        if (drive) drive.frame(dt, frozen ?? t);
+        if (trees) trees.update(dt, frozen ?? t, camera, ctx.renderer.domElement.height);
+        sky.visible = wantSky;
+        if (wantSky) {
+          sky.position.copy(camWorld);
+          sky.scale.setScalar(camera.far * skyR);
+          sky.updateMatrixWorld();
+        }
+      });
+
+      // ---- ONE FRAME (Jack saw the room arrive piece by piece): the engine shows the island when build resolves, so build
+      // holds until the plants' libraries are grown and their selections for the opening camera are made: the
+      // sage's and the trees' cells are filled here, off the frame loop, in the slices their modules take, with the
+      // camera as it will first be drawn.
+      if (hold && (sage || trees)) {
+        const tHold = performance.now();
+        if (sage) await sage.ready;
+        mark('sage library ready');
+        if (trees) await trees.ready;
+        mark('trees library ready');
+        camera.updateMatrixWorld();
+        const lens = camera as PerspectiveCamera;
+        for (let i = 0; i < 400; i++) {
+          const sp = sage ? (sage.update(0, frozen ?? 0, lens), sage.stats().pending) : 0;
+          const tp = trees ? (trees.update(0, frozen ?? 0, lens, ctx.renderer.domElement.height), trees.stats().pending) : 0;
+          if (sp === 0 && tp === 0) break;
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        timings['hold ms'] = Math.round(performance.now() - tHold);
+        mark('plants filled');
+      }
+      mark('build end');
+
+      // ---- checks
+      ctx.onDispose(() => {
+        delete (window as unknown as { __wyoming?: unknown }).__wyoming;
+      });
+      (window as unknown as { __wyoming?: unknown }).__wyoming = {
+        sage,
+        trees,
+        camera,
+        timings,
+        load: loadLog,
+        info: () => ({
+          cut: { bend: true, rect, e0: cut.e0, n0: cut.n0, width: cut.width, depth: cut.depth, baseY, targetY },
+          sun: { utc: def.sun && 'utc' in def.sun ? def.sun.utc : null, engineTowardSunENU: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y] },
+          wind: WIND,
+          deck: deckArg,
+          view,
+          pose: BEND_POSE,
+          vantage,
+          descent: { position: descent.position, target: descent.target, fov: descent.fov, roll: descent.roll },
+          fov: camera.fov,
+          world: world ? { lod: world.ground.stats } : null,
+          sage: sage ? { ...sage.stats(), library: undefined } : null,
+          selection: drive ? drive.stats() : null,
+          trees: trees ? { ...trees.stats(), library: undefined } : null,
+          timings,
+          load: loadLog,
+          time: frozen ?? islandTime,
+        }),
+        heightAt: H,
+        clouds: () => clouds,
+      };
+    },
+  };
+  return def;
+}

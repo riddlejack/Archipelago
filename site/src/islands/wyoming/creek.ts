@@ -76,6 +76,8 @@ export const CREEK_TIGHT: Rect = { ...creek.cuts.tight.rect_en };
  */
 export const FLAT_SEAT: [number, number] = [1510, -585];
 const LAT = creek.lattice;
+/** A 0.5 m lattice of masks and heights (creek.json or bend.json `lattice`): rect_en, width, height, geo. */
+export type Lattice = { rect_en: Rect; width: number; height: number; geo: number[] };
 const RAD = Math.PI / 180;
 
 /**
@@ -89,7 +91,7 @@ const VIEW = { fov: 32, azimuth: -22, elevation: 6, distance: 520, minElevation:
  * are): the ground between the crowns from afar is the sward of earth.ts (023's sun, 011's straw) over dust; the
  * crowns where the module draws no plant are 007's and 010's silver-olive (CALIBRATION below for the numbers).
  */
-const TONE = {
+export const TONE = {
   // the straw and gold-green bunchgrass between the brush, seen from afar (the near earth's sward as a whole)
   straw: [0.31, 0.245, 0.105],
   strawGreen: [0.19, 0.175, 0.085],
@@ -108,13 +110,13 @@ const TONE = {
     [0.29, 0.24, 0.215],
   ],
 } as const;
-const c3 = (c: readonly number[]): N => vec3(c[0], c[1], c[2]);
+export const c3 = (c: readonly number[]): N => vec3(c[0], c[1], c[2]);
 const smooth01 = (t: number): number => {
   const c = t <= 0 ? 0 : t >= 1 ? 1 : t;
   return c * c * (3 - 2 * c);
 };
 /** Two numbers 0..1 for a lattice cell (earth.ts's hash). */
-const hash = (cell: N, ox: number, oy: number): N => {
+export const hash = (cell: N, ox: number, oy: number): N => {
   const p = cell.sub(floor(cell.div(1024)).mul(1024)).add(vec2(ox, oy));
   const p3 = fract(vec3(p.x, p.y, p.x).mul(vec3(0.1031, 0.103, 0.0973)));
   const q = p3.add(dot(p3, vec3(p3.y, p3.z, p3.x).add(33.33)));
@@ -124,7 +126,7 @@ const hash = (cell: N, ox: number, oy: number): N => {
 // ---------------------------------------------------------------------------------------------------------
 // the place's sheets
 
-interface Sheet {
+export interface Sheet {
   data: Float32Array;
   width: number;
   height: number;
@@ -132,7 +134,7 @@ interface Sheet {
   cell: number;
 }
 /** A heights sheet in the engine's format: column i north from the rect's south, row j east from its west. */
-async function loadHeights(base: string, name: string): Promise<Sheet> {
+export async function loadHeights(base: string, name: string): Promise<Sheet> {
   const meta = await (await fetch(`${base}${name}.json`)).json();
   const raw = new Uint16Array(await (await fetch(`${base}${name}.bin`)).arrayBuffer());
   const data = new Float32Array(raw.length);
@@ -144,7 +146,7 @@ async function loadHeights(base: string, name: string): Promise<Sheet> {
   return { data, width: meta.width, height: meta.height, rect, cell: (rect.north - rect.south) / (meta.width - 1) };
 }
 /** Bilinear on a sheet at (east, north); NaN outside it. */
-function sampleSheet(s: Sheet, e: number, n: number): number {
+export function sampleSheet(s: Sheet, e: number, n: number): number {
   const fi = (n - s.rect.south) / s.cell;
   const fj = (e - s.rect.west) / s.cell;
   if (fi < 0 || fj < 0 || fi > s.width - 1 || fj > s.height - 1) return NaN;
@@ -159,7 +161,7 @@ function sampleSheet(s: Sheet, e: number, n: number): number {
   return top + (bot - top) * b;
 }
 /** One of the 8-bit mask sheets: its first channel. */
-async function loadMask(url: string, count: number): Promise<Uint8Array> {
+export async function loadMask(url: string, count: number): Promise<Uint8Array> {
   const blob = await (await fetch(url)).blob();
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const c = new OffscreenCanvas(bmp.width, bmp.height);
@@ -172,7 +174,7 @@ async function loadMask(url: string, count: number): Promise<Uint8Array> {
   return out;
 }
 /** A box blur of a lattice field, radius r cells (two passes of prefix sums). */
-function blur(src: Float32Array, w: number, h: number, r: number): Float32Array {
+export function blur(src: Float32Array, w: number, h: number, r: number): Float32Array {
   const tmp = new Float32Array(src.length);
   const out = new Float32Array(src.length);
   const line = new Float64Array(Math.max(w, h) + 1);
@@ -197,7 +199,7 @@ function blur(src: Float32Array, w: number, h: number, r: number): Float32Array 
   return out;
 }
 
-interface Place {
+export interface Place {
   bed: Sheet;
   surface: Sheet;
   channel: Sheet;
@@ -205,8 +207,8 @@ interface Place {
   rabbit: Float32Array;
   trees: Float32Array;
 }
-async function loadPlace(base: string): Promise<Place> {
-  const n = LAT.width * LAT.height;
+export async function loadPlace(base: string, lat: Lattice = LAT): Promise<Place> {
+  const n = lat.width * lat.height;
   const names = ['sage', 'tracks', 'grass', 'gravel', 'wet', 'willow'] as const;
   const [bed, surface, channel, trees, ...m] = await Promise.all([
     loadHeights(base, 'bed'),
@@ -220,7 +222,7 @@ async function loadPlace(base: string): Promise<Place> {
   // and the trail's verges, and stands scattered through the rest of the open flat (his 011: gold caps among the sage)
   const g = new Float32Array(n);
   for (let k = 0; k < n; k++) g[k] = masks.gravel[k] / 255;
-  const near = blur(g, LAT.width, LAT.height, 16);
+  const near = blur(g, lat.width, lat.height, 16);
   const rabbit = new Float32Array(n);
   for (let k = 0; k < n; k++) rabbit[k] = Math.min(1, 0.16 + 1.3 * near[k] + 0.25 * (masks.tracks[k] / 255)) * (1 - g[k]) ** 2 * (1 - masks.wet[k] / 255);
   return { bed, surface, channel, masks, rabbit, trees: new Float32Array(trees) };
@@ -230,12 +232,12 @@ async function loadPlace(base: string): Promise<Place> {
 // materials
 
 /** What every plain thing on the slab is lit by: the engine's sun and fill (the ground's uniforms) and the hour's deck. */
-interface Light {
+export interface Light {
   U: GroundUniforms;
   air: Air;
 }
 /** Lambert on a real-space normal at real point P, `lit` the share of the sun that reaches it. */
-const lightOn = (L: Light, P: N, nReal: N, lit: N): N => {
+export const lightOn = (L: Light, P: N, nReal: N, lit: N): N => {
   const { U, air } = L;
   const nl = max(dot(nReal, U.sun), 0);
   const lean = normalize(vec3(U.sun.xy.mul(-0.45), 1));
@@ -249,16 +251,16 @@ const lightOn = (L: Light, P: N, nReal: N, lit: N): N => {
 };
 
 /** The place's sheets as textures: masks A (sage, grass, gravel, tracks), B (wet, willow), the bed (half float, over its minimum). */
-interface PlaceTextures {
+export interface PlaceTextures {
   a: DataTexture;
   b: DataTexture;
   bed: DataTexture;
   bedMin: number;
   all: DataTexture[];
 }
-function placeTextures(p: Place): PlaceTextures {
-  const W = LAT.width;
-  const H = LAT.height;
+export function placeTextures(p: Place, lat: Lattice = LAT): PlaceTextures {
+  const W = lat.width;
+  const H = lat.height;
   const A = new Uint8Array(W * H * 4);
   const B = new Uint8Array(W * H * 4);
   const m = p.masks;
@@ -291,13 +293,13 @@ function placeTextures(p: Place): PlaceTextures {
   return { a, b, bed, bedMin: lo, all: [a, b, bed] };
 }
 /** The lattice's texture coordinate for a real (east, north) node. */
-const latUv = (en: N): N => vec2(en.y.sub(LAT.rect_en.south).mul(2).add(0.5).div(LAT.width), en.x.sub(LAT.rect_en.west).mul(2).add(0.5).div(LAT.height));
+export const latUv = (en: N, lat: Lattice = LAT): N => vec2(en.y.sub(lat.rect_en.south).mul(2).add(0.5).div(lat.width), en.x.sub(lat.rect_en.west).mul(2).add(0.5).div(lat.height));
 
 /**
  * Stones lying in a plane `q` (metres), as flat.ts's cut face has them: four sizes, each in a sheared lattice so no
  * row lines up, each stone lumpy, lit from above and shading the matrix under it; `fw` metres to a device pixel.
  */
-function stones(noise: N, q: N, fw: N, base: N, shares: [N, N, N, N]): N {
+export function stones(noise: N, q: N, fw: N, base: N, shares: [N, N, N, N]): N {
   const b = texture(noise, q.div(1.7).add(vec2(0.37, 0.61)));
   const c = texture(noise, q.div(0.33).add(vec2(0.71, 0.13)));
   let col: N = base;
@@ -330,18 +332,19 @@ function stones(noise: N, q: N, fw: N, base: N, shares: [N, N, N, N]): N {
 }
 
 /** The slab's ground: the masks' cover, the near earth close up, the bed's own shading at 0.5 m. */
-function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null }): MeshBasicNodeMaterial {
+export function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, opts: { near: boolean; map: GroundMap | null; lat?: Lattice }): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming creek ground';
   const { U } = L;
   const P = vec3(positionLocal.z.add(e0), positionLocal.x.add(n0), positionLocal.y).toVarying('wyCreekP');
   const p = P.xy;
-  const uvL = latUv(p);
+  const lat = opts.lat ?? LAT;
+  const uvL = latUv(p, lat);
   const A = texture(T.a, uvL);
   const B = texture(T.b, uvL);
   // the bed's slope at its own 0.5 m (d up / d east, d up / d north)
-  const du = 1 / LAT.width;
-  const dv = 1 / LAT.height;
+  const du = 1 / lat.width;
+  const dv = 1 / lat.height;
   const sx = texture(T.bed, uvL.add(vec2(0, dv))).r.sub(texture(T.bed, uvL.sub(vec2(0, dv))).r);
   const sy = texture(T.bed, uvL.add(vec2(du, 0))).r.sub(texture(T.bed, uvL.sub(vec2(du, 0))).r);
   const n0t = texture(noise, p.div(3.1).add(vec2(0.53, 0.29)));
@@ -397,14 +400,14 @@ function groundMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: nu
 }
 
 /** The cut faces: on the flat, topsoil and silt over the creek's cobble outwash; under a bar, cobbles from the top. */
-function cutMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number): MeshBasicNodeMaterial {
+export function cutMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: number, lat: Lattice = LAT): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = 'wyoming creek cut';
   const depth = attribute('depth', 'float');
   const q = vec2(attribute('uv', 'vec2').x, depth);
   const en = vec2(positionWorld.z.add(e0), positionWorld.x.add(n0));
-  const A = texture(T.a, latUv(en));
-  const W = texture(T.b, latUv(en)).r;
+  const A = texture(T.a, latUv(en, lat));
+  const W = texture(T.b, latUv(en, lat)).r;
   const bar = clamp(smoothstep(0.25, 0.75, A.b).add(smoothstep(0.3, 0.7, W)), 0, 1);
   const a = texture(noise, q.div(vec2(11.3, 2.9)));
   const b = texture(noise, q.div(1.7).add(vec2(0.37, 0.61)));
@@ -433,7 +436,7 @@ function cutMaterial(noise: N, T: PlaceTextures, L: Light, e0: number, n0: numbe
 }
 
 /** The still-water stand-in: the bed through the water by depth, the sky by Fresnel. */
-function waterMaterial(L: Light, sky: (dir: N) => N, e0: number, n0: number, face: boolean): MeshBasicNodeMaterial {
+export function waterMaterial(L: Light, sky: (dir: N) => N, e0: number, n0: number, face: boolean): MeshBasicNodeMaterial {
   const m = new MeshBasicNodeMaterial();
   m.name = face ? 'wyoming creek water face (still stand-in)' : 'wyoming creek water (still stand-in)';
   const depth = attribute('wdepth', 'float');
@@ -459,7 +462,7 @@ function waterMaterial(L: Light, sky: (dir: N) => N, e0: number, n0: number, fac
 // meshes
 
 /** A lattice mesh at `step` metres over the cut, heights from `h`. World: x north - n0, z east - e0. */
-function latticeMesh(rect: Rect, e0: number, n0: number, step: number, h: (e: number, n: number) => number): BufferGeometry {
+export function latticeMesh(rect: Rect, e0: number, n0: number, step: number, h: (e: number, n: number) => number): BufferGeometry {
   const nx = Math.round((rect.north - rect.south) / step) + 1;
   const nz = Math.round((rect.east - rect.west) / step) + 1;
   const pos = new Float32Array(nx * nz * 3);
@@ -491,7 +494,7 @@ function latticeMesh(rect: Rect, e0: number, n0: number, step: number, h: (e: nu
 }
 
 /** The water over the channel's domain inside the cut (each dry cell next to wet ones carries the water's level, so the bank cuts the surface). */
-function waterMesh(p: Place, rect: Rect, e0: number, n0: number): BufferGeometry | null {
+export function waterMesh(p: Place, rect: Rect, e0: number, n0: number): BufferGeometry | null {
   const s = p.surface;
   const W = s.width;
   const H = s.height;
@@ -551,7 +554,7 @@ function waterMesh(p: Place, rect: Rect, e0: number, n0: number): BufferGeometry
 }
 
 /** Where an edge of the cut crosses water: a band from the ground's edge up to the water's level, facing out. */
-function waterFaces(p: Place, rect: Rect, e0: number, n0: number, ground: (e: number, n: number) => number): BufferGeometry | null {
+export function waterFaces(p: Place, rect: Rect, e0: number, n0: number, ground: (e: number, n: number) => number): BufferGeometry | null {
   const pos: number[] = [];
   const depth: number[] = [];
   const edges: [number, number, number, number][] = [
@@ -605,7 +608,7 @@ function waterFaces(p: Place, rect: Rect, e0: number, n0: number, ground: (e: nu
 // the sage's selection, off the frame (flat.ts driveSage: asked when the camera rests, or has moved 4 degrees or 5%
 // of its distance, at most every 400 ms; chosen through a lens a quarter wider so nothing is missing at the edge)
 
-function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((c: PerspectiveCamera) => number) | null): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
+export function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((c: PerspectiveCamera) => number) | null): { frame: (dt: number, t: number) => void; stats: () => { selections: number; lastMs: number; worstMs: number } } {
   const WIDE = 1.25;
   const lens = new PerspectiveCamera();
   const seen = new Matrix4().set(NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
