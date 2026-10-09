@@ -366,6 +366,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     swell: swellComponents,
     forcing: spec.forcing ?? true,
     gate: gateOf(spec, ctx.query),
+    // the breaking memory (reference.ts): the def's `hold` (seconds it fades over), or the lab's ?hold=s (0 off)
+    hold: ctx.query.get('hold') !== null && Number.isFinite(Number(ctx.query.get('hold'))) ? Number(ctx.query.get('hold')) : spec.hold,
     // (the def's Manning's n; the lab's ?manning=n over it, for weighing what damps the swell over a long shelf)
     manning: Number(ctx.query.get('manning')) || spec.manning || undefined,
     // (lab: ?riverbore=0, the sea's gate on a river, for comparison)
@@ -465,7 +467,14 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const ws = windsea;
   const stopWind = ws ? ctx.onFrame(() => ws.update(clock())) : () => {};
   const stopWindTier = ws ? ctx.governor.onChange((tier) => ws.setTier(tier)) : () => {};
-  const foam = createFoam(ctx.renderer, ctx.backend, solver, spec.look, ripples, windsea);
+  // (lab: ?foaming=surf,deep[,dissipation], the foam's lives in seconds and its dissipation source over the look's,
+  // for weighing the surf's white against a photograph)
+  const foamLab = ctx.query.get('foaming')?.split(',').map(Number);
+  const foamLook =
+    foamLab && foamLab.length >= 2 && foamLab.every(Number.isFinite)
+      ? { ...spec.look, foaming: { ...spec.look?.foaming, life: [foamLab[0], foamLab[1]] as [number, number], ...(foamLab.length > 2 ? { dissipation: foamLab[2] } : {}) } }
+      : spec.look;
+  const foam = createFoam(ctx.renderer, ctx.backend, solver, foamLook, ripples, windsea);
   // ?foam=off: the field is never stepped and its sheet is not drawn (for measuring what the foam costs)
   const foaming = ctx.query.get('foam') !== 'off';
   // ---- the mirror (mirror.ts): over the rectangle the still water covers; ?mirror=off leaves the sky alone

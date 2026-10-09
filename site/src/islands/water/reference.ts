@@ -34,7 +34,9 @@
 //                 (it fades over `envSeconds`). Read by the gate below.
 //        B  brk   the breaking measure at the cell CENTRE, dimensionless. Written, never read by the solver:
 //                 this is where the foam field goes; the foam step computes brk in passing and keeps foam here.
-//        A  -     spare (wetness memory)
+//        A  mem   the breaking memory at the cell CENTRE, 0 to 1: a broken front has just passed (below). Read by
+//                 the gate. (On the GPU a river carries its surface offset here instead, and has no memory: its
+//                 gate is always open.)
 //   T_v  R  u     velocity through the EAST face, m/s, + toward +x
 //        G  v     velocity through the SOUTH face, m/s, + toward +z (seaward)
 //        B  qx    discharge through the EAST face per metre of face, m2/s
@@ -73,6 +75,27 @@
 //   `upwind` = 1): without it nothing damps the grid-scale ripples that rocks send out.
 //   The lake at rest is untouched (u = 0 either way), and volume is conserved either way (a discharge is a
 //   discharge). Params.gate = null gives the plain equations everywhere.
+//
+// THE BREAKING MEMORY (`hold`, `holdBreak`; T_h's A)
+//   The gate asks only how high the crests stand over the depth, so it cannot tell a broken wave from a swell. Behind
+//   a bar (the lookout's at x = 300: 2.1 m on the bar, a 3.4 m trough, a 2.5 m terrace) the waves break on the bar,
+//   and on the terrace their crests stand 0.14 to 0.16 of the depth: the gate shuts, the bores turn back into a smooth
+//   swell, and nothing breaks between the bar and the beach. Real broken waves keep their rollers there (Kennedy et
+//   al., J. Waterway Port Coastal Ocean Eng. 126 (2000): once begun, a breaking event continues until the surface
+//   rises at a fraction of the rate that began it; Tissier et al., Coastal Engineering 67 (2012): a front switched to
+//   these equations stays breaking until it weakens). So a broken front carries its breaking with it, in the height
+//   pass, where the cell rises (brk > 0):
+//     was = max(gate(env / h0), mem) here or at the cell whose face brings the most water in (the front's back)
+//     mem = max(mem (1 - dt / hold), smoothstep(0.25, 0.75, was) x smoothstep(holdBreak, brk)),   h0 = level - zb
+//   and the gate at a face is at least the memory on either side. A front that arrives from breaking water and still
+//   lifts the water as a bore does (brk over holdBreak: a captured bore of height H in depth h has brk about H / 3h)
+//   is breaking, and the face ahead of it opens; one that weakens under holdBreak lets go, and the surf ends where the
+//   bores end. The memory fades over `hold` seconds (2: gone before the next wave, 8.65 s later, so each wave must
+//   break on the bar for itself and a patch of water never stays breaking because the last wave did). One more texel
+//   read (the inflow neighbour's T_h). Nothing at rest (brk = 0, mem stays 0); volume untouched (mem is not water).
+//   hold = 0 is the gate alone. On the section above with the record's swell and [0.25, 0.45] (reference.test.ts):
+//   held fronts reach the terrace's inner end (17% of the time there, none without), brk at the fronts (p98) 0.100
+//   against 0.075, Hs 30 m out 1.12 m against 1.28. The foam (foam.ts) takes a held front as a broken bore.
 //
 // SEA EDGE (the south face of the last row)
 //   'wall'  closed, like the other three edges (free-slip glass).
@@ -157,6 +180,10 @@ export interface Params {
   envSeconds: number;
   /** The share of the upwind rule's damping kept where the gate is shut, 0 to 1. */
   upwind: number;
+  /** THE BREAKING MEMORY (see the header): seconds over which it fades. 0 switches it off. */
+  hold: number;
+  /** The breaking measure between which a front that comes from breaking water keeps breaking. */
+  holdBreak: [number, number];
 }
 
 export const DEFAULTS: Params = {
@@ -172,6 +199,8 @@ export const DEFAULTS: Params = {
   gate: [0.25, 0.45],
   envSeconds: 20,
   upwind: 1,
+  hold: 2,
+  holdBreak: [0.03, 0.06],
 };
 
 /** What the two passes read: the previous state and the bed. Nothing in a pass writes to these. */
@@ -212,6 +241,11 @@ export interface Uniforms {
   envKeep: number;
   /** The share of the upwind rule's damping kept where the gate is shut. */
   upwind: number;
+  /** The breaking memory: on, 1 - dt / hold, and holdBreak as b0 and 1 / (b1 - b0). */
+  holdOn: boolean;
+  memKeep: number;
+  hold0: number;
+  holdInv: number;
   /** Swell at the sea edge: per component (1 + cos dir) / 2 x amplitude x ramp, the wavenumber along x, the phase now. */
   swellAmp: Float32Array;
   swellKx: Float32Array;
@@ -239,10 +273,13 @@ function smooth01(t: number): number {
 }
 
 /** The steepening gate at a face: 0 where the wave envelope on both sides is under e0 of the still depth over
- * the sill, 1 beyond e1, and 1 wherever there is no still water (the beach). */
-function gate(U: Uniforms, h0: number, envA: number, envB: number): number {
+ * the sill, 1 beyond e1, and 1 wherever there is no still water (the beach); held open as far as the breaking memory
+ * on either side. */
+function gate(U: Uniforms, h0: number, envA: number, envB: number, memA: number, memB: number): number {
   if (!U.gateOn || !(h0 > U.hDry)) return 1;
-  return smooth01(f(f(f((envA > envB ? envA : envB) / h0) - U.gate0) * U.gateInv));
+  const th = smooth01(f(f(f((envA > envB ? envA : envB) / h0) - U.gate0) * U.gateInv));
+  const mem = memA > memB ? memA : memB;
+  return mem > th ? mem : th;
 }
 
 /** The depth a face's discharge is taken over. Gate open (th = 1): the donor's depth above the sill, the
@@ -304,7 +341,7 @@ export function velocityPass(i: number, j: number, R: Read, U: Uniforms, out: Fl
     const hL = dL > 0 ? dL : 0;
     const hR = dR > 0 ? dR : 0;
     if (hL > hDry || hR > hDry) {
-      const th = gate(U, f(U.level - sill), H[c4 + 1], H[e4 + 1]);
+      const th = gate(U, f(U.level - sill), H[c4 + 1], H[e4 + 1], H[c4 + 3], H[e4 + 3]);
       let us = uC;
       if (U.advect && th > 0) {
         const uE = V[e4];
@@ -375,7 +412,7 @@ export function velocityPass(i: number, j: number, R: Read, U: Uniforms, out: Fl
     const hL = dL > 0 ? dL : 0;
     const hR = dR > 0 ? dR : 0;
     if (hL > hDry || hR > hDry) {
-      const th = gate(U, f(U.level - sill), H[c4 + 1], H[s4 + 1]);
+      const th = gate(U, f(U.level - sill), H[c4 + 1], H[s4 + 1], H[c4 + 3], H[s4 + 3]);
       let vs = vC;
       const uS = V[s4];
       if (U.advect && th > 0) {
@@ -443,7 +480,7 @@ export function velocityPass(i: number, j: number, R: Read, U: Uniforms, out: Fl
       }
       // Linear where the gate is shut (the Flather condition), the Riemann invariants where it is open.
       const dev = f(eC - U.level);
-      const th = gate(U, h0, H[c4 + 1], Math.abs(zin));
+      const th = gate(U, h0, H[c4 + 1], Math.abs(zin), H[c4 + 3], 0);
       const c0 = f(Math.sqrt(f(U.g * h0)));
       let vs = 0;
       if (th < 1) vs = f(f(c0 / h0) * f(dev - f(2 * zin)));
@@ -503,15 +540,42 @@ export function heightPass(i: number, j: number, R: Read, U: Uniforms, out: Floa
   const held = f(R.H[c4 + 1] * U.envKeep);
   const env = dev > held ? dev : held;
   let brk = 0;
+  // the breaking memory fades over `hold` seconds
+  let mem = f(R.H[c4 + 3] * U.memKeep);
   if (net < 0) {
     const d = f(etaNew - R.bed[k]);
     const h = d > BREAK_FLOOR ? d : BREAK_FLOOR;
     brk = f(-net / f(h * f(Math.sqrt(f(U.g * h)))));
+    // THE BREAKING MEMORY: a front that comes from breaking water (here, or the cell whose face brings the most water
+    // in, is breaking: its gate open or its memory set) and still lifts the water as a bore does is breaking
+    if (U.holdOn && brk > U.hold0) {
+      const h0 = f(U.level - R.bed[k]);
+      if (h0 > U.hDry) {
+        const H = R.H;
+        const inW = qxW;
+        const inE = f(-qxE);
+        const inN = qyN;
+        const inS = f(-qyS);
+        let up = c4;
+        let most = 0;
+        if (inW > most && i > 0) { most = inW; up = c4 - 4; }
+        if (inE > most && i < nx - 1) { most = inE; up = c4 + 4; }
+        if (inN > most && j > 0) { most = inN; up = c4 - 4 * nx; }
+        if (inS > most && j < R.ny - 1) { most = inS; up = c4 + 4 * nx; }
+        const envUp = H[up + 1] > H[c4 + 1] ? H[up + 1] : H[c4 + 1];
+        const memUp = H[up + 3] > H[c4 + 3] ? H[up + 3] : H[c4 + 3];
+        const byCrest = smooth01(f(f(f(envUp / h0) - U.gate0) * U.gateInv));
+        const was = byCrest > memUp ? byCrest : memUp;
+        const lift = smooth01(f(f(brk - U.hold0) * U.holdInv));
+        const now = f(smooth01(f(f(was - 0.25) * 2)) * lift);
+        if (now > mem) mem = now;
+      }
+    }
   }
   out[o] = etaNew;
   out[o + 1] = env;
   out[o + 2] = brk;
-  out[o + 3] = 0;
+  out[o + 3] = mem;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -593,6 +657,10 @@ export function createSim(bed: Float32Array, nx: number, ny: number, dx: number,
       gateInv: f(p.gate ? 1 / (p.gate[1] - p.gate[0]) : 0),
       envKeep: f(1 - p.dt / p.envSeconds),
       upwind: f(p.upwind),
+      holdOn: p.gate !== null && p.hold > 0,
+      memKeep: f(p.hold > 0 ? 1 - p.dt / p.hold : 0),
+      hold0: f(p.holdBreak[0]),
+      holdInv: f(1 / (p.holdBreak[1] - p.holdBreak[0])),
       swellAmp: new Float32Array(comps),
       swellKx: new Float32Array(comps),
       swellPhase: new Float32Array(comps),

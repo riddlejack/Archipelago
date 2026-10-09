@@ -540,7 +540,11 @@
 //   `spectrum: false` (or ?spectrum=off) gives round one's five fixed components.
 //   The breaking gate. `water.breaking: [e0, e1]` (default [0.25, 0.45]; ?breaking=e0,e1 in the lab): a face's wave
 //   steepens and breaks where its envelope passes e0 of the still depth and is all bore by e1 (water/reference.ts).
-//   Lower numbers start the surf farther out over a shelving bed.
+//   Lower numbers start the surf farther out over a shelving bed. The breaking memory (`water.hold`, default 2 s;
+//   ?hold=0 off): a bore that comes from breaking water and still lifts the water as a bore does stays breaking (the
+//   gate open at its front, the foam born along it), so broken waves keep their rollers across a terrace behind a
+//   bar (Kennedy et al. 2000; Tissier et al. 2012); it lives in T_h's spare channel (a river has none). On Australia
+//   from his vantage at 60 s, the white share of the nearshore water 0.40 against 0.22 without (his cover 0.57).
 //   The wind sea (water/windsea.ts). From `water.wind` (or `look.wind`): a JONSWAP sea for the wind's speed and
 //   fetch, spread round its heading, in three repeating tiles (the largest about 3.5 peak wavelengths, at least 40 m;
 //   each next a fifth of it; at Australia's 2.96 m/s 40, 8 and 1.6 m, a sea of Hs 0.24 m peaking at 7.7 m) by an
@@ -804,6 +808,11 @@ export interface WaterSpec {
    *  of the still depth over the tide level and is all bore by e1. Default [0.25, 0.45]. The lab's
    *  ?breaking=e0,e1 overrides it. */
   breaking?: [number, number];
+  /** The breaking memory (water/reference.ts THE BREAKING MEMORY), the seconds over which it fades: a bore that
+   *  arrives from breaking water and still lifts the water as a bore does keeps breaking (the gate open at its front,
+   *  the foam born along it), so broken waves keep their rollers across a terrace behind a bar, where their crests
+   *  stand only 0.15 of the depth. Default 2 (gone before the next wave); 0 switches it off. ?hold=s in the lab. */
+  hold?: number;
   /** The edge that is open sea, or null for a closed tank (round one's; `openEdges` takes any side). Default '+z'. */
   open?: '+z' | null;
   /** Whether the swell is on from the first frame. Default true. */

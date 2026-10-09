@@ -56,6 +56,9 @@
 //                    velocity pass, an unstored one (-x, -z) in the height pass, as the open edges are. Elsewhere the
 //                    sides are walls. Compiled only for a river: every other sea's passes are as they were, word for
 //                    word. Friction is the scheme's own (Manning, implicit), so still water stays still (|u| = 0).
+//   the memory       (round three) reference.ts THE BREAKING MEMORY, as written there, in T_h's .w on a sea (a river
+//                    keeps its surface offset there and has no memory: its gate is open anyway). The write and stone
+//                    passes carry it through; the first state is 0.
 //   guards           max(h, hDry) under three divisions that the reference only reaches behind an `if`, so that
 //                    a flattened branch cannot make an infinity; each is the identity where its branch is taken.
 //                    The convex scale is 1 / max(sum, 1): 1 exactly where the reference does not scale.
@@ -127,6 +130,11 @@ export interface SolverOptions {
   gate?: [number, number];
   envSeconds?: number;
   upwind?: number;
+  /** The breaking memory (reference.ts THE BREAKING MEMORY): `hold`, the seconds it fades over (0 off), and
+   *  `holdBreak`. Default 2 and [0.03, 0.06]. In T_h's spare channel, so not compiled for a river (which carries its
+   *  surface offset there, and whose gate is open anyway). */
+  hold?: number;
+  holdBreak?: [number, number];
 }
 
 export interface Solver {
@@ -179,6 +187,8 @@ export interface Solver {
   readonly seaEdge: 'wall' | 'open';
   /** The breaking gate (e0, e1): reference.ts THE GATE (options.gate, default [0.25, 0.45]). */
   readonly gate: [number, number];
+  /** The breaking memory's fade in seconds (0 off): reference.ts THE BREAKING MEMORY. Its value is T_h's .w on a sea. */
+  readonly hold: number;
   /** Both state textures as they stand, rows in cell order. */
   readback: () => Promise<{ H: Float32Array; V: Float32Array }>;
   /** Resolves when the GPU has done every step asked of it so far (one texel read back). */
@@ -202,6 +212,8 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   const rampSeconds = o.rampSeconds ?? 20;
   const gateE = o.gate ?? [0.25, 0.45];
   const envSeconds = o.envSeconds ?? 20;
+  const holdK = o.river ? 0 : Math.max(0, o.hold ?? 2);
+  const holdB = o.holdBreak ?? [0.03, 0.06];
   const origin: [number, number] = o.origin ?? [-0.5 * nx * dx, -0.5 * ny * dx];
   const edges = { px: !!o.edges?.px, mx: !!o.edges?.mx, pz: o.edges ? !!o.edges.pz : true, mz: !!o.edges?.mz };
   const onlyNear = edges.pz && !edges.px && !edges.mx && !edges.mz;
@@ -271,6 +283,9 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     gate0: uniform(gateE[0]),
     gateInv: uniform(1 / (gateE[1] - gateE[0])),
     envKeep: uniform(1 - dt / envSeconds),
+    memKeep: uniform(holdK > 0 ? 1 - dt / holdK : 0),
+    hold0: uniform(holdB[0]),
+    holdInv: uniform(1 / (holdB[1] - holdB[0])),
     upwind: uniform(o.upwind ?? 1),
     x0: uniform(origin[0] + 0.5 * dx),
     z0: uniform(origin[1] + 0.5 * dx),
@@ -330,12 +345,14 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   };
 
   /** reference.ts gate(): 0 where the envelope on both sides is under e0 of the still depth over the sill. */
-  const gate = (h0: TslNode, envA: TslNode, envB: TslNode): TslNode => {
+  const gate = (h0: TslNode, envA: TslNode, envB: TslNode, memA?: TslNode, memB?: TslNode): TslNode => {
     // (a river is all bore: the scheme's nonlinear, upwind branch everywhere, its momentum carried and its faces'
     // depth the donor's, as a river wants; the linear branch is for swell on a sea at rest)
     if (o.river && o.river.bore !== false) return F(1);
     const t: TslNode = max(envA, envB).div(max(h0, U.hDry)).sub(U.gate0).mul(U.gateInv).toVar();
-    const s = select(t.lessThanEqual(0), F(0), select(t.greaterThanEqual(1), F(1), t.mul(t).mul(F(3).sub(t.mul(2)))));
+    let s: TslNode = select(t.lessThanEqual(0), F(0), select(t.greaterThanEqual(1), F(1), t.mul(t).mul(F(3).sub(t.mul(2)))));
+    // held open as far as the breaking memory on either side (T_h's .w on a sea)
+    if (holdK > 0 && memA) s = max(s, memB ? max(memA, memB) : memA);
     return select(h0.greaterThan(U.hDry), s, F(1));
   };
   /** reference.ts fluxDepth(): the depth a face's discharge is taken over. */
@@ -450,7 +467,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
      *  carry momentum to it (behind, ahead, and from the two sides) with the velocities they carry; the mean
      *  cross velocity for the friction. Writes the new velocity and discharge. */
     const face = (p: {
-      exists: TslNode; zF: TslNode; eF: TslNode; envF: TslNode; own: TslNode; rF: TslNode | null;
+      exists: TslNode; zF: TslNode; eF: TslNode; envF: TslNode; memF: TslNode; own: TslNode; rF: TslNode | null;
       qBehind: TslNode; qAhead: TslNode; qSide1: TslNode; qSide2: TslNode;
       wBehind: TslNode; wAhead: TslNode; wSide1: TslNode; wSide2: TslNode;
       cross: TslNode; vel: TslNode; q: TslNode;
@@ -462,7 +479,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
         If(hL.greaterThan(U.hDry).or(hR.greaterThan(U.hDry)), () => {
           // (a river: the still surface over the face, the mean of its two cells')
           const h0: TslNode = (Rc && p.rF ? Rc.x.add(p.rF).mul(0.5) : U.level).sub(sill).toVar();
-          const th: TslNode = gate(h0, Hc.y, p.envF).toVar();
+          const th: TslNode = gate(h0, Hc.y, p.envF, Hc.w, p.memF).toVar();
           const us: TslNode = p.own.toVar();
           If(th.greaterThan(0), () => {
             const hbar = max(hC.add(p.eF.sub(p.zF)).mul(0.5), U.hDry);
@@ -500,7 +517,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
 
     // u, through the east face (between C and E)
     face({
-      exists: hasE, zF: zE, eF: He.x, envF: He.y, own: uC, rF: rE,
+      exists: hasE, zF: zE, eF: He.x, envF: He.y, memF: He.w, own: uC, rF: rE,
       qBehind: half(qxW, qxC), qAhead: half(qxC, Ve.z),
       qSide1: half(qyN, select(hasN, Vne.w, F(0))), qSide2: half(qyC, Ve.w),
       wBehind: uW, wAhead: Ve.x,
@@ -510,7 +527,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     });
     // v, through the south face (between C and S)
     face({
-      exists: hasS, zF: zS, eF: Hs.x, envF: Hs.y, own: vC, rF: rS,
+      exists: hasS, zF: zS, eF: Hs.x, envF: Hs.y, memF: Hs.w, own: vC, rF: rS,
       qBehind: half(qyN, qyC), qAhead: half(qyC, Vs.w),
       qSide1: half(qxW, select(hasW, Vsw.z, F(0))), qSide2: half(qxC, Vs.z),
       wBehind: vN, wAhead: Vs.y,
@@ -644,11 +661,34 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     // the envelope: the size of the last crest or trough here, fading over envSeconds
     const env = max(abs(etaNew.sub(Rc ? Rc.x : U.level)), Hc.y.mul(U.envKeep));
     const brk: TslNode = F(0).toVar();
+    // the breaking memory (reference.ts), fading over `hold` seconds
+    const mem: TslNode | null = holdK > 0 ? Hc.w.mul(U.memKeep).toVar() : null;
     If(net.lessThan(0), () => {
       const hh: TslNode = max(etaNew.sub(zb), BREAK_FLOOR).toVar();
       brk.assign(net.negate().div(hh.mul(sqrt(U.g.mul(hh)))));
+      // a front that comes from breaking water (here, or the cell whose face brings the most water in, is breaking:
+      // its gate open by its crests or its memory set) and still lifts the water as a bore does is breaking
+      if (mem) {
+        const h0: TslNode = U.level.sub(zb).toVar();
+        If(brk.greaterThan(U.hold0).and(h0.greaterThan(U.hDry)), () => {
+          const inW: TslNode = qxW;
+          const inE: TslNode = Vc.z.negate();
+          const inN: TslNode = qyN;
+          const inS: TslNode = Vc.w.negate();
+          const most: TslNode = max(max(inW, inE), max(inN, inS)).toVar();
+          const none = most.lessThanEqual(0);
+          const xSide = inW.equal(most).or(inE.equal(most));
+          const di: TslNode = select(none, int(0), select(inW.equal(most), int(-1), select(inE.equal(most), int(1), int(0))));
+          const dj: TslNode = select(none.or(xSide), int(0), select(inN.equal(most), int(-1), int(1)));
+          const Hu: TslNode = H.load(ivec2(c.i.add(di).clamp(int(0), int(nx - 1)), c.j.add(dj).clamp(int(0), int(ny - 1)))).toVar();
+          const t: TslNode = clamp(max(Hu.y, Hc.y).div(h0).sub(U.gate0).mul(U.gateInv), 0, 1).toVar();
+          const was: TslNode = clamp(max(t.mul(t).mul(F(3).sub(t.mul(2))), max(Hu.w, Hc.w)).sub(0.25).mul(2), 0, 1).toVar();
+          const l: TslNode = clamp(brk.sub(U.hold0).mul(U.holdInv), 0, 1).toVar();
+          mem.assign(max(mem, was.mul(was).mul(F(3).sub(was.mul(2))).mul(l.mul(l).mul(F(3).sub(l.mul(2))))));
+        });
+      }
     });
-    return vec4(etaNew, env, brk, dev ?? 0);
+    return vec4(etaNew, env, brk, dev ?? mem ?? 0);
   });
 
   // ---- the write pass (not a pass of the scheme: createSim's first state, setSurface, and a disturbance)
@@ -668,7 +708,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const eta: TslNode = select(set, max(zb, tilted), select(wet, max(zb, Hc.x.add(hump)), Hc.x)).toVar();
     const dev = abs(eta.sub(still));
     // (a river: the offset from the still surface beside it, as the height pass carries it)
-    return vec4(eta, select(set, dev, max(Hc.y, dev)), select(set, F(0), Hc.z), R ? select(set, eta.sub(still), Hc.w.add(eta.sub(Hc.x))) : 0);
+    return vec4(eta, select(set, dev, max(Hc.y, dev)), select(set, F(0), Hc.z), R ? select(set, eta.sub(still), Hc.w.add(eta.sub(Hc.x))) : select(set, F(0), Hc.w));
   });
   const zero = Fn(() => vec4(0, 0, 0, 0));
   const firstFlow = FLOW0 ? Fn(() => FLOW0.load(ivec2(screenCoordinate.xy))) : null;
@@ -728,7 +768,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const fs = (di: number, dj: number): TslNode => qs(di, dj).mul(select(qs(di, dj).greaterThan(0), limit(di, dj), limit(di, dj + 1)));
     const net: TslNode = fe(0, 0).sub(fe(-1, 0)).add(fs(0, 0).sub(fs(0, -1))).toVar();
     const eta: TslNode = Hc.x.sub(net.div(U.dx)).toVar();
-    return vec4(eta, max(Hc.y, abs(eta.sub(stillAt(c.at(0, 0))))), Hc.z, R ? Hc.w.sub(net.div(U.dx)) : 0);
+    return vec4(eta, max(Hc.y, abs(eta.sub(stillAt(c.at(0, 0))))), Hc.z, R ? Hc.w.sub(net.div(U.dx)) : Hc.w);
   });
 
   // ---- the wake pass (not a pass of the scheme; the head of this file)
@@ -768,7 +808,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       const us: TslNode = clamp(own.add(d), most.negate(), most).toVar();
       const h0: TslNode = still.sub(sill).toVar();
       const fwd = us.greaterThan(0);
-      const depth = fluxDepth(gate(h0, Hc.y, HF.y), select(fwd, hL, hR), select(fwd, hR, hL), h0);
+      const depth = fluxDepth(gate(h0, Hc.y, HF.y, Hc.w, HF.w), select(fwd, hL, hR), select(fwd, hR, hL), h0);
       const moved = exists.and(d.notEqual(0));
       return [select(moved, us, own), select(moved, us.mul(depth), q)];
     };
@@ -1005,6 +1045,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       U.open.value = edge === 'open' ? 1 : 0;
     },
     gate: [gateE[0], gateE[1]],
+    hold: holdK,
     get seaEdge() {
       return seaEdge;
     },

@@ -51,12 +51,35 @@ export function runStrip(opt = {}) {
   const c = Math.floor(cols / 2);
   const s1 = new Float64Array(ny), s2 = new Float64Array(ny), cnt = new Float64Array(ny), b1 = new Float64Array(ny), bOn = new Float64Array(ny), r1 = new Float64Array(ny), crestMax = new Float64Array(ny), u2 = new Float64Array(ny);
   const per = Math.round(every / params.dt);
+  // the foam's surf sources at the centre column, every step, as foam.ts takes them (no transport: a cell's own
+  // foam), and the gate's state (open: smoothstep(e0, e1, env / h0), the memory's mark)
+  const gate = params.gate ?? [0.25, 0.45];
+  const ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const life = opt.life ?? 9, foamK = Math.exp(-params.dt / life), BREAKING = opt.breaking ?? 3, DISSIPATION = opt.dissipation ?? 3;
+  const foam = new Float64Array(ny), f1 = new Float64Array(ny), fOn = new Float64Array(ny), open1 = new Float64Array(ny);
+  const foamStep = () => {
+    for (let j = 0; j < ny; j++) {
+      const k = j * cols + c;
+      const hC = sim.H[4 * k] - sim.bed[k];
+      if (hC <= 2e-3) { foam[j] *= foamK; continue; }
+      const h0 = LEVEL - sim.bed[k];
+      const ratio = sim.H[4 * k + 1] / Math.max(h0, 0.05);
+      const mem = sim.H[4 * k + 3];
+      const th = h0 < 0.05 ? 1 : Math.max(ss(gate[0], gate[1], ratio), mem);
+      const q = Math.max(Math.min(ratio / gate[1], 1), mem);
+      let bore = 0;
+      for (let d = -1; d <= 1; d++) { const jj = j + d; if (jj < 0 || jj >= ny) continue; bore = Math.max(bore, ss(0.12, 0.4, sim.H[4 * (jj * cols + c) + 2]) * (d ? 0.75 : 1)); }
+      const rise = sim.H[4 * k + 2] * Math.sqrt(9.81 * Math.max(hC, 0.05)) / DX;
+      const born = (bore * BREAKING + th * q * q * rise * DISSIPATION) * ss(0.03, 0.1, hC);
+      foam[j] = Math.min(1.3, foam[j] * foamK + born * params.dt);
+    }
+  };
   const stepsTo = (t) => Math.round(t / params.dt);
-  while (sim.steps < stepsTo(T0)) W.step(sim);
+  while (sim.steps < stepsTo(T0)) { W.step(sim); if (opt.foam && sim.steps > stepsTo(T0) - stepsTo(30)) foamStep(); }
   let samples = 0;
   const series = opt.series ? [] : null;
   while (sim.steps < stepsTo(T1)) {
-    for (let k = 0; k < per; k++) W.step(sim);
+    for (let k = 0; k < per; k++) { W.step(sim); if (opt.foam) foamStep(); }
     samples++;
     const row = series ? new Float32Array(ny) : null;
     for (let j = 0; j < ny; j++) {
@@ -69,6 +92,8 @@ export function runStrip(opt = {}) {
       r1[j] += sim.H[4 * k + 1] / h0;
       crestMax[j] = Math.max(crestMax[j], e - LEVEL);
       u2[j] += sim.V[4 * k + 1] ** 2;
+      f1[j] += foam[j]; if (foam[j] > 0.3) fOn[j]++;
+      { const h0 = LEVEL - sim.bed[k]; open1[j] += h0 < 0.05 ? 1 : Math.max(ss(gate[0], gate[1], sim.H[4 * k + 1] / h0), sim.H[4 * k + 3]); }
     }
     if (series) series.push(row);
   }
@@ -80,7 +105,7 @@ export function runStrip(opt = {}) {
     const h0 = LEVEL - sim.bed[k];
     if (h0 < -1.5) break;
     const m = cnt[j] ? s1[j] / cnt[j] : 0;
-    rows.push({ j, z: (j + 0.5) * DX - DEPTH / 2, fromWater: (j - jw) * DX, h0, hs: cnt[j] ? 4 * Math.sqrt(Math.max(0, s2[j] / cnt[j] - m * m)) : 0, setup: m - LEVEL, ratio: cnt[j] ? r1[j] / cnt[j] : 0, brk: cnt[j] ? b1[j] / cnt[j] : 0, brkOn: cnt[j] ? bOn[j] / cnt[j] : 0, wetShare: cnt[j] / samples, crestMax: crestMax[j] });
+    rows.push({ j, z: (j + 0.5) * DX - DEPTH / 2, fromWater: (j - jw) * DX, h0, hs: cnt[j] ? 4 * Math.sqrt(Math.max(0, s2[j] / cnt[j] - m * m)) : 0, setup: m - LEVEL, ratio: cnt[j] ? r1[j] / cnt[j] : 0, brk: cnt[j] ? b1[j] / cnt[j] : 0, brkOn: cnt[j] ? bOn[j] / cnt[j] : 0, wetShare: cnt[j] / samples, crestMax: crestMax[j], open: cnt[j] ? open1[j] / cnt[j] : 0, foam: cnt[j] ? f1[j] / cnt[j] : 0, white: cnt[j] ? fOn[j] / cnt[j] : 0 });
   }
   return { rows, jw, zWater: (jw + 0.5) * DX - DEPTH / 2, counters: { ...W.counters }, series, cols, bed: sim.bed };
 }

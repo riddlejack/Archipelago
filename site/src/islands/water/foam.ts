@@ -164,15 +164,24 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
    * the breaking measure: brk c / dx), and q = min(env / (e1 h0), 1) the bore's height against the height at
    * which the gate has the wave all bore (a bore of height H loses rho g c H^3 / 4h a metre of front, so a
    * passage leaves about (H / H_sat)^3 of the foam a saturated bore leaves).
+   * Where the solver's breaking memory holds a front (solver.ts, reference.ts THE BREAKING MEMORY: T_h's .w on a sea),
+   * the front is a broken bore whatever its crests: th, q and the zone are at least the memory, so a bore that broke
+   * on a bar foams along its front all the way in, and its roller carries the foam with the front.
    */
-  const surfOf = (hC: TslNode, zbC: TslNode, envC: TslNode, brkC: TslNode, cell: TslNode): { zone: TslNode; loss: TslNode; rise: TslNode } => {
+  const surfOf = (hC: TslNode, zbC: TslNode, envC: TslNode, brkC: TslNode, cell: TslNode, memC: TslNode | null): { zone: TslNode; loss: TslNode; rise: TslNode } => {
     // (a river's still depth is under its still surface, not the level: solver.ts, the river)
     const h0: TslNode = (solver.R ? solver.stillAt(cell) : F(solver.level)).sub(zbC).toVar();
     const ratio: TslNode = envC.div(max(h0, 0.05)).toVar();
     const shallow = h0.lessThan(0.05);
-    const th: TslNode = select(shallow, F(1), smoothstep(e0, e1, ratio));
-    const zone: TslNode = select(shallow, F(1), smoothstep(e0 * 0.5, e1, ratio)).toVar();
-    const q: TslNode = min(ratio.div(e1), 1);
+    let th: TslNode = select(shallow, F(1), smoothstep(e0, e1, ratio));
+    let zoneOf: TslNode = select(shallow, F(1), smoothstep(e0 * 0.5, e1, ratio));
+    let q: TslNode = min(ratio.div(e1), 1);
+    if (memC) {
+      th = max(th, memC);
+      zoneOf = max(zoneOf, memC);
+      q = max(q, memC);
+    }
+    const zone: TslNode = zoneOf.toVar();
     const rise: TslNode = brkC.mul(max(hC, BREAK_FLOOR).mul(GRAVITY).sqrt()).div(dx).toVar();
     return { zone, loss: th.mul(q).mul(q).mul(rise).toVar(), rise };
   };
@@ -201,17 +210,21 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     const zb: TslNode[] = [];
     const brk: TslNode[] = [];
     let envC: TslNode = F(0);
+    let memC: TslNode | null = null;
     for (let dj = -1; dj <= 1; dj++) {
       for (let di = -1; di <= 1; di++) {
         const Hk: TslNode = H.load(at(di, dj)).toVar();
         eta.push(Hk.x);
         brk.push(Hk.z);
-        if (di === 0 && dj === 0) envC = Hk.y;
+        if (di === 0 && dj === 0) {
+          envC = Hk.y;
+          if (solver.hold > 0) memC = Hk.w;
+        }
         zb.push(B.load(at(di, dj)).r.toVar());
       }
     }
     const hC: TslNode = eta[4].sub(zb[4]).toVar();
-    const surf = surfOf(hC, zb[4], envC, brk[4], ij);
+    const surf = surfOf(hC, zb[4], envC, brk[4], ij, memC);
     const own: TslNode = P.load(ij).toVar();
     // (a drained cell's pattern belongs to the sand now: it stays where it lies)
     const out: TslNode = vec4(own.x.mul(U.keepStrand), own.y.mul(U.keepWet), own.zw).toVar();
@@ -380,7 +393,7 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
         const n: TslNode = M.load(at(di, dj));
         lap = lap.add(n.x.sub(ownM).mul(n.y));
       }
-      const surf = surfOf(hC, zbC, Hc.y, Hc.z, ij);
+      const surf = surfOf(hC, zbC, Hc.y, Hc.z, ij, solver.hold > 0 ? Hc.w : null);
       const foamHere: TslNode = min(P.load(ij).x, 1);
       // (over deep water outside the surf the cloud is a whitecap's bubbles: they rise out in seconds, FILM_OPEN,
       // and nothing stirs them sideways; the surf's sand and mixing are the surf's)
