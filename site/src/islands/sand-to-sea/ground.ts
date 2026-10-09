@@ -86,6 +86,9 @@ function sheet(t: THREE.Texture, srgb = false) {
   return t;
 }
 
+/** `?ribs=1`: the cliffs' terminator on the sheet's normal, as before round three's B7 (the streaks) */
+const RIB_SWITCH = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ribs') === '1' ? 0 : 1;
+
 export function createGroundMaterial(o: GroundOptions) {
   const { xs, zs } = slabCoords(o.layout, o.L, o.W);
   // the sheets' row 0 is the front edge (zs = 0) and three flips images, so v runs the other way
@@ -193,7 +196,14 @@ export function createGroundMaterial(o: GroundOptions) {
   const incidence = dot(macroNormal, sand.uniforms.sun);
   // (off the sand, the stone and the cape keep the old switch on the sheet's normal: its 50 cm survey stood on a 2 m
   // mesh has faces the mesh cannot see)
-  const terminator = mix(smoothstep(0.02, 0.11, incidence), smoothstep(0.0, 0.14, meshIncidence), sandK);
+  // (round three, B7: on the cliffs that switch drew the long blue-grey streaks down every face at a grazing sun. The
+  // sheet's half-metre normal turns its ribs from the sun in thin lines while the stone is shaded on its own normal
+  // (rock.ts: the mesh's on steep ground), which calls them lit, so the switch cut lines of shade down lit faces.
+  // B4 read them as the mesh's cast shadows because receiveShadow off took them: it took this switch with it. On
+  // steep ground the switch now reads the normal the stone is shaded with; cast shadows come from the map as before.)
+  const steep = smoothstep(0.8, 0.52, macroNormal.y).mul(float(1).sub(sandK)).mul(RIB_SWITCH);
+  const terminator = mix(mix(smoothstep(0.02, 0.11, incidence), smoothstep(0.0, 0.1, dot(normal, sand.uniforms.sun)), steep),
+    smoothstep(0.0, 0.14, meshIncidence), sandK);
   // And sand is rough: a face turned a little from a low sun does not go dark as fast as a smooth sheet would (grains
   // facing the light still catch it), so its direct light is lifted, by a sixth across the lit backs. This is what
   // holds the lit backs at his frame's tones at 16:43, when the sun stands 25 degrees up. The lift is the same over
