@@ -224,7 +224,8 @@
 //   the open sea's chop that grows there over the fetches upwind (directional, JONSWAP's fetch laws; land within the
 //   domain cuts a fetch, the domain's border passes the open fetch in over water), so a cove or a cape's lee is calm
 //   and keeps its ripples. Whitecaps (water/windsea.ts WHITECAPS) are events: a crest breaks and runs downwind for
-//   about 0.7 of the wind sea's peak period, laying a lane of foam a fifth of its wavelength wide that the lace draws
+//   about 0.7 of the wind sea's peak period, laying a lane of foam a fifth of its wavelength wide (soft-sided, and laid in
+//   lengths as the break waxes and wanes, so only its fresh middle is a sheet) that the lace draws
 //   and the wind's drift (3%) carries on as it fades; as many as Monahan's law gives for the wind (0.56% of the sea
 //   at 8.45 m/s, none under 3 m/s), none in a lee. Over open water outside the surf the milk under foam is a
 //   whitecap's: it starts where the foam is drawn and its cloud lasts 4 s. Lab: ?shelter=off, ?whiteseen=s (the
