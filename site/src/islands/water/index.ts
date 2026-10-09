@@ -8,6 +8,7 @@ import { ROUTE, SLEEP, createRipples } from './ripples';
 import { GRAVITY, createSolver, type SwellComponent } from './solver';
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
+import { makeBackdrop } from './backdrop';
 import { createWindSea, jonswap, seeded, spreadOf, type WindSea } from './windsea';
 
 /** The solver's fixed step: seconds of island time. One step a frame at 120 Hz, two at 60 Hz. */
@@ -469,10 +470,12 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     }
     if (ix1 >= 0) mirror = createMirror(ctx, spec.level, [ix0 * dx + ox, jz0 * dx + oz, (ix1 + 1) * dx + ox, (jz1 + 1) * dx + oz], mirrorOpts);
   }
-  const surface = makeSurface(ctx, timed, foam, foaming, ripples, windsea, mirror ? mirror.colour : null);
+  // the hand-over to what stands behind the slab (backdrop.ts): `ctx.water.toBackdrop` and `ctx.water.backdrop`
+  const backdrop = makeBackdrop();
+  const surface = makeSurface(ctx, timed, foam, foaming, ripples, windsea, mirror ? mirror.colour : null, backdrop);
   ctx.world.add(surface.mesh);
   const walled = ctx.world.children.length;
-  mountWalls(ctx, solver, spec, ripples, windsea);
+  mountWalls(ctx, solver, spec, ripples, windsea, backdrop);
   // the water's own draws are never in its reflection
   mirror?.hide(surface.mesh, ...ctx.world.children.slice(walled));
 
@@ -1309,6 +1312,13 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     },
     stone: dropStone,
     push: pushWater,
+    toBackdrop: backdrop.amount,
+    get backdrop() {
+      return backdrop.node;
+    },
+    set backdrop(node) {
+      backdrop.node = node;
+    },
     readback: async () => {
       const r = await solver.readback();
       return { nx, ny, cell: dx, time: solver.time, bed, surface: r.H, velocity: r.V };

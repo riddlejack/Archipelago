@@ -202,6 +202,7 @@
 //     stone(x, z, radius?, depth?)   a stone dropped there (below); false if none was
 //     push(x0, z0, x1, z1, speed)    one piece of a wake's path (below)
 //     readback()            both textures and the bed as Float32Arrays, rows in cell order
+//     toBackdrop, backdrop  the sea's hand-over to what stands behind the slab (below, the hand-over)
 //   The engine draws the surface (water/surface.ts) at `ctx.order.water`: what lies under it seen through a
 //   column that takes red first (Beer-Lambert over the solver's own depth), the drawn sky mirrored by Fresnel's
 //   rule, the sun's glint, the engine's shadow, and the wind sea carried by the flow (below). Two draws
@@ -248,6 +249,20 @@
 //     walls: { rim: false }             no bright line along the top
 //   Abisko's ice: `walls: { flat: true, bands: [{ thickness: 0.8, color: ice }, { thickness: 0, color: dark }] }`.
 //   The walls draw at `ctx.order.water`, write no depth and cast no shadow; they are the same at every tier.
+//   The island's light (round three, the dusk). The surface takes the sun from ctx.sun and ctx.sunDirection every
+//   frame, and the sky's strength from what the island does to its sky light after the first frame: with a dome,
+//   `scene.environmentIntensity` against its value then (the dome is a day sky and does not darken by itself, so
+//   an island that takes its light down at dusk takes the environment down, and the water's mirrored sky and
+//   the sky's light in its column go with it); without, the fill's colour times its intensity. Lab:
+//   ?skyfollow=off holds it as mounted.
+//   The hand-over (round three; water/backdrop.ts): `ctx.water.toBackdrop.value`, 0 to 1, takes the surface, its
+//   foam and the cut walls over to what stands behind the slab along each pixel's ray, so the slab's sea and its
+//   square edge go into what surrounds them (an island that draws its own dusk sea round the slab hands its sea
+//   over first, as Sand to sea's descent does). The backdrop is the engine's (the dome along the ray, or the void
+//   at that pixel) unless the island draws its own sky over that: then `ctx.water.backdrop = (behind) =>
+//   mix(behind, dusk, domeIn)` in `build`. Water lying on ground over the still level (swash, run-up) goes to
+//   nothing instead, so the land stays as it stands. Exact (mix(sea, backdrop, t) per pixel) for the surface and
+//   the walls; free at 0.
 //   The domain and its open edges (round three; water/solver.ts, the head). `water.domain: [x0, z0, x1, z1]` (world
 //   metres) puts the solver, the foam, the ripple layer, the wind sea's lift and the sheet over that rectangle of
 //   the slab alone, `grid` cells over it (square; 768 across by default); `ctx.water.origin` is its -x, -z corner.
@@ -933,6 +948,15 @@ export interface IslandWater {
    *  m/s would (one frame's piece of a wake; pieces laid end to end make one smooth path). */
   push: (x0: number, z0: number, x1: number, z1: number, speed: number) => void;
   readback: () => Promise<WaterReadback>;
+  /** The sea's hand-over to what stands behind the slab, 0 to 1 (the manual, WATER, the hand-over; set `.value`
+   *  every frame it changes): 0 the sea as it is; 1 the surface, its foam and the cut walls drawn as `backdrop`
+   *  along each pixel's ray, so the slab's sea and its square edge go into what surrounds them. */
+  readonly toBackdrop: { value: number };
+  /** What the sea goes over to: null (the default) for what the engine draws behind the slab (the dome along
+   *  the ray, ctx.sky.at, or with none the void at that pixel); or, for an island that draws its own sky over
+   *  that, a function from the engine's node to what its window shows there (scene-linear rgb, read in the
+   *  water's fragment stage), e.g. `(behind) => mix(behind, dusk, domeIn)`. Set in `build`, before the first frame. */
+  backdrop: ((behind: TslNode) => TslNode) | null;
 }
 
 export interface IslandDef {

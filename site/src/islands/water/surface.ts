@@ -21,6 +21,9 @@
 //   F        Fresnel for water (0.02 head on), averaged over the slopes a pixel cannot resolve
 //            (Bruneton, Neyret and Holzschuch 2010, "Real-time realistic ocean lighting": their fit).
 //   sky      the island's drawn sky in the mirror direction: light.ts skyTexture's upper half, in closed form.
+//            Its strength follows the island's sky light as the island changes it after the first frame (a dusk
+//            over a day dome): with a dome, scene.environmentIntensity against its value then; without, the
+//            fill's colour times its intensity against theirs then (SKY_K below). The sun follows ctx.sun.
 //   glint    the sun in a GGX lobe as wide as the slopes inside the pixel, so it never aliases.
 //   foam     the foam field's white water (foam.ts), cut into sheets, lace and threads (FOAM, below): a third
 //            draw over the other two, so the lace is worked out once a pixel and only where there is foam.
@@ -138,6 +141,7 @@ import type { IslandContext, TslNode, WaterLook } from '../types';
 import { FOAM_MAX, LACE, foamingOf, laceTexture, type Foam } from './foam';
 import type { Ripples } from './ripples';
 import type { Mirror } from './mirror';
+import { fadeToBackdrop, type Backdrop, type Draw } from './backdrop';
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
 
@@ -213,6 +217,8 @@ const POLISH = 0.0009;
  */
 type Route = 'through' | 'copy';
 type Part = 'veil' | 'light' | 'whole' | 'foam';
+/** How each draw composes with the frame (backdrop.ts). */
+const BLEND_OF: Record<Part, Draw> = { veil: 'multiply', light: 'add', whole: 'whole', foam: 'over' };
 
 export interface WaterSurface {
   mesh: Mesh;
@@ -389,7 +395,7 @@ function sheetIndex(mx: number, my: number, step: Uint8Array): Uint32Array {
   return idx.slice(0, o);
 }
 
-export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null, windsea: WindSea | null = null, reflection: Mirror['colour'] | null = null): WaterSurface {
+export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null, windsea: WindSea | null = null, reflection: Mirror['colour'] | null = null, backdrop: Backdrop | null = null): WaterSurface {
   const { nx, ny, dx } = solver;
   // the solver's domain (the whole slab unless `water.domain`): its size and its -x, -z corner
   const W = nx * dx;
@@ -551,6 +557,20 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   /** 1 while the lace's finest scale is cut (tiers shed it; the foam itself stays). */
   const uLaceFine = uniform(1);
   const sunColour = new Color();
+  /** SKY_K: the sky's strength against the island's own at its first frame, per channel (1 until then). */
+  const uSkyK = uniform(new Vector3(1, 1, 1));
+  const domed = ctx.sky.shown !== null;
+  /** (lab: ?skyfollow=off holds the sky at its strength as mounted, as before round three's dusk) */
+  const skyHeld = ctx.query.get('skyfollow') === 'off';
+  let skyRef: [number, number, number] | null = null;
+  const skyNow = (): [number, number, number] => {
+    if (domed) {
+      const e = ctx.scene.environmentIntensity;
+      return [e, e, e];
+    }
+    const f = ctx.fill;
+    return [f.color.r * f.intensity, f.color.g * f.intensity, f.color.b * f.intensity];
+  };
   const wrap = (v: number): number => v - Math.floor(v);
   const perFrame = (): void => {
     const t = solver.time;
@@ -571,7 +591,15 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     uFlow.value.set((p0 - 0.5) * FLOW_PERIOD, (p1 - 0.5) * FLOW_PERIOD, 1 - Math.abs(2 * p0 - 1), 0);
   };
   perFrame();
-  const stopFrame = ctx.onFrame(perFrame);
+  const stopFrame = ctx.onFrame(() => {
+    // the reference is taken on the first drawn frame, after the island's build has set its light
+    const now = skyNow();
+    if (!skyRef) skyRef = now;
+    if (skyHeld) return void perFrame();
+    const k = (i: number): number => (skyRef![i] > 1e-6 ? now[i] / skyRef![i] : 1);
+    uSkyK.value.set(k(0), k(1), k(2));
+    perFrame();
+  });
   // The two tiling textures' anisotropy is the mount's tier's and stays (as ground.ts's maps): three takes a
   // sampler's new anisotropy only with the texture's new version, which uploads it again and makes its mips, a
   // stutter at every step of the governor (core3-load, 8 October 2026). Set before either is first drawn.
@@ -605,7 +633,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     const t6 = t2.mul(t2).mul(t2);
     return base.mul(F(1).add(F(glow).mul(t6.add(pow(toSun, 40).mul(0.6)))));
   };
-  const skyIn = (dir: TslNode): TslNode => (domeSky ? ctx.sky.at(dir) : drawnSky(dir));
+  const skyIn = (dir: TslNode): TslNode => (domeSky ? ctx.sky.at(dir) : drawnSky(dir)).mul(uSkyK);
   /** What the whole sky lays on a level surface, as a radiance (the cosine-weighted mean of the above, near enough). */
   const drawnMean = vec3(
     (zenith.r * 0.62 + horizon.r * 0.38) * skyK,
@@ -637,7 +665,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     m.toneMapped = false;
     meanPass = new QuadMesh(m);
   }
-  const skyMean: TslNode = domeSky ? texture(meanTarget.texture).load(ivec2(0, 0)).rgb : drawnMean;
+  const skyMean: TslNode = (domeSky ? texture(meanTarget.texture).load(ivec2(0, 0)).rgb : drawnMean).mul(uSkyK);
   const absorb = vec3(look.absorption[0], look.absorption[1], look.absorption[2]);
   const deep = vec3(look.deep.r, look.deep.g, look.deep.b);
   const foamColour = vec3(look.foam.r, look.foam.g, look.foam.b);
@@ -1224,6 +1252,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         material.blendDstAlpha = OneFactor;
       }
     }
+    // the hand-over to what stands behind the slab (backdrop.ts; `ctx.water.toBackdrop`)
+    if (backdrop) fadeToBackdrop(ctx, material, BLEND_OF[part], backdrop, () => smoothstep(solver.level, solver.level + 0.05, groundAt(positionWorld.xz)));
     return material;
   };
 

@@ -1,0 +1,77 @@
+---
+// Lab (the engine's water, round three, the dusk): Sand to sea with the engine's sea (`?sea=engine`, its def's own
+// lines) and the sea's hand-over to what stands behind the slab driven as the island's descent would drive it
+// (ctx.water.toBackdrop over the stand-in's own marks, descent-seam.ts MARKS.seaOut 0.03 to 0.2), without
+// touching the island's folder. Hold a progress with `__island.descentAt(p)`.
+//
+// Address switches: ?sea=stand-in (the island as it is, its flat sheet), ?hook=off (the engine's sea as the island has it today, no hand-over), ?backdrop=dusk (the
+// backdrop is what the island draws round the slab: the day dome under its own dusk dome, as far as the dusk dome
+// has come in; the lines its thread would add to descent-seam.ts), ?seaout=a,b (the hand-over's marks), ?dusk=off (the island's dusk dome and dusk sea
+// hidden; ?dusk=dome the dome alone: the engine's sea under the island's light alone), and the island's and the engine's own.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>Sea at dusk (lab)</title>
+    <style is:global>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; }
+      #island { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <script>
+      import * as THREE from 'three/webgpu';
+      import { mix } from 'three/tsl';
+      import { mountIsland } from '../../islands/index';
+      import { loadSandToSea } from '../../islands/sand-to-sea/def';
+      import { MARKS } from '../../islands/sand-to-sea/descent-seam';
+      import type { IslandContext } from '../../islands/types';
+
+      const q = new URLSearchParams(location.search);
+      const forDef = new URLSearchParams(q);
+      if (q.get('sea') !== 'stand-in') forDef.set('sea', 'engine');
+      const { def } = await loadSandToSea('t', forDef);
+      const ss = (a: number, b: number, x: number): number => {
+        const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+      };
+      const build = def.build;
+      def.build = (ctx: IslandContext) => {
+        const after = (): void => {
+          const water = ctx.water;
+          const dome = ctx.world.getObjectByName('descent dusk') as THREE.Mesh | undefined;
+          const sea = ctx.world.getObjectByName('descent sea') as THREE.Mesh | undefined;
+          if (q.get('dusk') === 'off' || q.get('dusk') === 'dome') {
+            ctx.onFrame(() => {
+              if (dome) dome.visible = false;
+              if (sea && q.get('dusk') === 'off') sea.visible = false;
+            });
+          }
+          if (!water || q.get('hook') === 'off') return;
+          if (q.get('backdrop') === 'dusk' && dome) {
+            // what stands behind the slab as the island draws it: the engine's (the day dome, or the void), its dusk
+            // dome over that by domeIn (descent-seam.ts would write `(behind) => mix(behind, dusk, U.domeIn)`)
+            const m = dome.material as THREE.MeshBasicNodeMaterial;
+            water.backdrop = (behind) => mix(behind, m.colorNode, m.opacityNode);
+          }
+          // as descent-seam.ts drives the stand-in's `toBackdrop` today (?seaout=a,b for other marks)
+          const [a, b] = (q.get('seaout') ?? '').split(',').map(Number);
+          const marks = Number.isFinite(b) && b > a ? [a, b] : MARKS.seaOut;
+          ctx.onFrame(() => {
+            water.toBackdrop.value = ss(marks[0], marks[1], ctx.descent);
+          });
+        };
+        const r = build?.(ctx);
+        if (r instanceof Promise) return r.then(after);
+        after();
+      };
+      await mountIsland(document.getElementById('island')!, def);
+    </script>
+  </body>
+</html>

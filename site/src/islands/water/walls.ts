@@ -74,6 +74,7 @@ import {
 import type { IslandContext, TslNode, WaterSpec, WaterWalls } from '../types';
 import type { Ripples } from './ripples';
 import type { WindSea } from './windsea';
+import { fadeToBackdrop, type Backdrop } from './backdrop';
 import type { Solver } from './solver';
 
 /** As surface.ts: a cell is water when it holds more than this, and coverage fades in between these depths. */
@@ -95,7 +96,7 @@ const BANDS_CHECK: WaterWalls = {
 };
 
 /** The walls, added to `ctx.world` (which frees their geometry and materials with the island). */
-export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, ripples: Ripples | null = null, windsea: WindSea | null = null): void {
+export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, ripples: Ripples | null = null, windsea: WindSea | null = null, backdrop: Backdrop | null = null): void {
   const lab = ctx.query.get('walls');
   if (lab === 'off' || (spec.walls === false && lab !== 'bands')) return;
   const opts: WaterWalls = lab === 'bands' ? BANDS_CHECK : spec.walls || {};
@@ -385,6 +386,8 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
       material.blendSrc = OneFactor;
       material.blendDst = OneFactor;
     }
+    // with the surface, over to what stands behind the slab (backdrop.ts; `ctx.water.toBackdrop`)
+    if (backdrop) fadeToBackdrop(ctx, material, part === 'veil' ? 'multiply' : 'add', backdrop);
     return material;
   };
 
