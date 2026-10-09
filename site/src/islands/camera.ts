@@ -409,6 +409,12 @@ export class CameraRig {
     held: { d: number; x: number; y: number }[];
     timer: ReturnType<typeof setTimeout> | null;
   } | null = null;
+  /** The last zoom gesture's point and line, where it began (CSS px), and the count of other moves when it was
+   *  last stepped: a new gesture at the same pointer with nothing else moved since takes them up again, so a step
+   *  out undoes a step in exactly even where what is drawn there moves (a swaying plant, the swell). */
+  private lastZoom: { kind: 'wheel' | 'pinch'; x: number; y: number; anchor: Vector3 | null; line?: Vector3; moves: number } | null = null;
+  /** counts every move of the eye or the view that is not the zoom's (the keys, a drag, a pan, a set pose, the spawn) */
+  private moves = 0;
   /** the depth read at the window's centre: the distance, where the eye was, when it was asked (ms) and the pose
    *  it was asked for */
   private probe = { d: Infinity, at: new Vector3(), ms: -1e9, key: '', busy: false };
@@ -717,6 +723,7 @@ export class CameraRig {
    *  eye's heading and minus its pitch, the centre the pivot (or the surface at the window's centre), the distance
    *  the eye's from it. Leaves a posed vantage; the spawn's turn, if it has not ended, starts again from here. */
   setView(v: { az?: number; el?: number; dist?: number; centre?: [number, number, number] }): void {
+    this.moves++;
     const c = _p.copy(this.centre);
     const pos = this.posed ? this.posed.position : this.eye;
     const d0 = pos.distanceTo(c);
@@ -744,6 +751,7 @@ export class CameraRig {
    *  (Vantage), drawn as given (camera.up as the island set it) until the hand, setView or setPose; the spawn's
    *  turn ends. */
   setFree(position: [number, number, number], target: [number, number, number], fov?: number, roll = 0): void {
+    this.moves++;
     this.path = null;
     this.endGesture();
     this.posed = { position: new Vector3().fromArray(position), target: new Vector3().fromArray(target), fov: fov ?? this.o.fov, roll };
@@ -780,6 +788,7 @@ export class CameraRig {
   /** Put the eye at a pose at once: a line (parseEye; its island's name is not checked here) or numbers. Leaves a
    *  posed vantage; the spawn's turn ends. False when a line cannot be read. */
   setPose(p: string | Partial<EyePose>): boolean {
+    this.moves++;
     let at: Partial<EyePose>;
     if (typeof p === 'string') {
       const line = parseEye(p);
@@ -917,6 +926,7 @@ export class CameraRig {
   /** The flight is over: the camera is back where it left from (the eye as it was, or the posed vantage), at
    *  rest; the spawn's turn does not come back. */
   endFlight(): void {
+    this.moves++;
     const f = this.path;
     if (!f) return;
     this.path = null;
@@ -982,6 +992,7 @@ export class CameraRig {
       }
       this.yaw += th;
       this.tYaw += th;
+      this.moves++;
       active = true;
     } else if (this.orbiting) active = true;
     // the keys: full speed while one is held, gone within KEY_STOP_S of the last let go
@@ -996,6 +1007,7 @@ export class CameraRig {
     if (this.keyVel.lengthSq() > 0 && dt > 0) {
       this.eye.addScaledVector(this.keyVel, dt);
       this.goal.addScaledVector(this.keyVel, dt);
+      this.moves++;
       active = true;
     }
     // the view follows the hand's heading and pitch, the eye its goal
@@ -1315,6 +1327,7 @@ export class CameraRig {
       return;
     }
     // the scene follows the hand (drag right, the view turns left; drag down, it looks up), or the other way
+    this.moves++;
     this.tYaw += this.lookSign * dx * this.turnRad;
     this.tPitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, this.tPitch + this.lookSign * dy * this.turnRad));
   }
@@ -1352,6 +1365,7 @@ export class CameraRig {
     _p.set(-dx * mpp * ca + dy * mpp * -se * sa, dy * mpp * ce, dx * mpp * sa + dy * mpp * -se * ca);
     this.eye.add(_p);
     this.goal.add(_p);
+    this.moves++;
   }
 
   /** Let go of every key (a lock, the page losing focus, a modifier pressed): the eye stops as at a key-up. */
@@ -1429,6 +1443,7 @@ export class CameraRig {
     const s = _p.subVectors(point, this.goal).dot(line);
     const s2 = ZOOM_FLOOR * Math.sinh(Math.asinh(s / ZOOM_FLOOR) + dLog);
     this.goal.addScaledVector(line, s - s2);
+    if (g) this.lastZoom = { kind: g.kind, x: g.x, y: g.y, anchor: g.anchor ?? null, line: g.line, moves: this.moves };
   }
 
   private wheel(e: WheelEvent): void {
@@ -1453,6 +1468,14 @@ export class CameraRig {
     if (!g || g.kind !== kind || (kind === 'wheel' && (!(now - g.last <= GESTURE_GAP) || Math.hypot(x - g.x, y - g.y) > PICK_SLOP))) {
       this.endGesture(true);
       g = this.gesture = { kind, x, y, last: now, pending: false, held: [], timer: null };
+      // the same pointer as the last gesture, nothing else moved since: its point and line again (no new read)
+      const z = this.lastZoom;
+      if (z && z.kind === kind && z.moves === this.moves && Math.hypot(x - z.x, y - z.y) <= PICK_SLOP) {
+        g.anchor = z.anchor;
+        if (z.line) g.line = z.line;
+        g.x = z.x;
+        g.y = z.y;
+      }
     }
     g.last = now;
     if (g.pending) {
