@@ -285,6 +285,8 @@ interface NearPart {
   on: UniformNode<'float', number>;
   /** its texel, metres */
   texelM: UniformNode<'float', number>;
+  /** the texel of the next coarser map in force (the next near map, else the slab's), metres */
+  nextTexelM: UniformNode<'float', number>;
 }
 
 /** What the blocker search reads: the slab map's texel (uv), its texel in metres, its depth range in metres, and the
@@ -347,7 +349,11 @@ class NearOrSlabShadow extends ShadowBaseNode {
       for (const y of [-1, 0, 1, 2]) {
         for (const x of [-1, 0, 1, 2]) {
           const p = base.add(vec2(x, y)).clamp(vec2(0, 0), size.sub(1));
-          const d = (textureLoad(slabDepth as never, ivec2(p) as never) as unknown as ReturnType<typeof float>);
+          const read = textureLoad(slabDepth as never, ivec2(p) as never);
+          // this read and the filter's comparisons share one binding, and three takes the sampler's kind from
+          // whichever node it met first: say this one compares too, or the sampler comes out plain
+          (read as unknown as { _samplerComparison: boolean })._samplerComparison = true;
+          const d = read as unknown as ReturnType<typeof float>;
           const ahead = d.sub(sc.z).mul(sign);
           const hit = ahead.greaterThan(slack);
           sum.addAssign(hit.select(ahead, float(0)));
@@ -358,10 +364,15 @@ class NearOrSlabShadow extends ShadowBaseNode {
       penumbra.assign(between.mul(SUN_WIDTH).min(2));
       // each near map counts inside its box, and hands the edge to the next coarser map where the penumbra is wider
       // than its taps can spread (HANDOVER, in its texels)
+      // ... but only where that coarser map's stair (about a third of its texel, along the edge) stays under a device
+      // pixel or so: close to the ground a near map keeps the edge, as wide as its taps can spread it
+      const pixel = dFdx(shadowPositionWorld as never).length().max(dFdy(shadowPositionWorld as never).length());
       const share = this.near.map((n, i) => {
         const uv = lightShadowMatrix(n.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
         const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
-        const fits = smoothstep(HANDOVER[0], HANDOVER[1], penumbra.div(n.texelM)).oneMinus();
+        const wide = smoothstep(HANDOVER[0], HANDOVER[1], penumbra.div(n.texelM));
+        const coarseOk = smoothstep(2, 3, n.nextTexelM.div(pixel.max(1e-6))).oneMinus();
+        const fits = wide.mul(coarseOk).oneMinus();
         return smoothstep(0, NEAR_FADE, edge).mul(n.on).mul(fits).toVar(`nearShare${i}`);
       });
       const lit = float(1).toVar('sunShadow');
@@ -454,6 +465,7 @@ export function makeLight(
       texel: texelU,
       steepest: steepU,
       texelM: texelMU,
+      nextTexelM: uniform(1),
       /** How much it counts (0 to 1): it eases out as its texel nears half the slab's. */
       on: uniform(0),
       dir: new Vector3(),
@@ -468,7 +480,7 @@ export function makeLight(
     (sun.shadow as unknown as { shadowNode: unknown }).shadowNode = new NearOrSlabShadow(
       sun,
       new SlabShadowNode(sun, sun.shadow),
-      cascades.map((c, i) => ({ light: c.light, node: new LayerShadowNode(c.light, c.shadow, array, i), on: c.on, texelM: c.texelM })),
+      cascades.map((c, i) => ({ light: c.light, node: new LayerShadowNode(c.light, c.shadow, array, i), on: c.on, texelM: c.texelM, nextTexelM: c.nextTexelM })),
       { shadow: sun.shadow, texel, texelM: slabTexelM, range: slabRange, steepest },
       (yes) => {
         nearUsable = yes;
@@ -714,6 +726,11 @@ export function makeLight(
       // a map is wanted only where the one before it stops short of the ground the view reaches
       if ((i > 0 && farthest <= NEAR_REACH[i - 1] * Math.max(1, nearest)) || query?.get('nearoff') === String(i)) stepOut(cascades[i]);
       else placeOne(cascades[i], heightAt, NEAR_REACH[i] * Math.max(1, nearest), lift, size);
+    }
+    // each map's next coarser one in force, for the handover of wide edges
+    for (let i = 0; i < cascades.length; i++) {
+      const next = cascades.slice(i + 1).find((c) => c.state.valid && c.on.value > 0);
+      cascades[i].nextTexelM.value = next ? next.texelM.value : slabTexel;
     }
     const dbg = query?.get('nearonly');
     if (dbg !== null && dbg !== undefined) cascades.forEach((c, i) => { if (String(i) !== dbg) { c.on.value = 0; } });
