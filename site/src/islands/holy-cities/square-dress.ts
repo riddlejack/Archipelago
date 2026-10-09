@@ -32,7 +32,7 @@ import { FACADE_TO_WORLD } from './materials';
 import { FLOOR_Y, SLAB } from './frame';
 import { Mesh, box, matMul, matRotY, matTranslate, type Mat4 } from './geom';
 import { OVAL_HALF, PLATFORM, groundY, standY } from './levels';
-import { addTrees, type Kind, type Stand } from './trees';
+import { addTrees, type Kind, type Stand, type TreesInfo } from './trees';
 
 /** Site to world: along (east of the obelisk), south of the axis. */
 const Z0 = -(SLAB.a0 + SLAB.a1) / 2;
@@ -244,9 +244,24 @@ const CUSTOM: Record<string, () => MeshStandardNodeMaterial> = { grass: grassMat
 export interface DressInfo {
   triangles: number;
   pieces: Record<string, number>;
+  /** The dressing's planted things (the olives in planters, the saplings, the shrubs, the heaps), for addSquareTrees. */
+  stands: Stand[];
 }
 
-/** Adds the square's dressing for the Mass to the island's world (only with ?probe=crowd). */
+/** Every planted thing at once (trees.ts: one leaf sheet, two draws): the mapped trees round the square and in the
+ *  gardens (context.ts mapTrees: pines, planes and holm oaks), which stand with or without the Mass, and the
+ *  dressing's (`dress`, DressInfo.stands). Mounted on its own (def.ts), so ?probe=none keeps the trees. */
+export function addSquareTrees(ctx: IslandContext, dress: Stand[] = []): TreesInfo {
+  const SHAPES: Kind[] = ['oak', 'pine', 'plane'];
+  const stands = [...dress];
+  for (const t of mapTrees()) stands.push({ kind: SHAPES[t.shape], x: X0 - t.s, y: groundY(t.a, t.s), z: t.a + Z0, h: t.h, yaw: t.turn });
+  const trees = addTrees(ctx.world, stands);
+  ctx.shadows.invalidate();
+  return trees;
+}
+
+/** Adds the square's dressing for the Mass to the island's world (only with ?probe=crowd); its planted things are
+ *  returned (`stands`) for addSquareTrees. */
 export function addSquareDress(ctx: IslandContext): DressInfo {
   const parts: Record<string, Mesh> = {};
   const part = (k: string): Mesh => (parts[k] ??= new Mesh());
@@ -306,9 +321,6 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     put(part('planter'), box(-0.85, 0, -0.85, 0.85, 0.75, 0.85), at(a, s, y, k * 37));
     stand('olive', a, s, y + 0.62, 5.2 + 0.25 * (k % 3), k * 0.65);
   });
-  // the mapped trees round the square and in the gardens (context.ts mapTrees): pines, planes and holm oaks
-  const SHAPES: Kind[] = ['oak', 'pine', 'plane'];
-  for (const t of mapTrees()) stand(SHAPES[t.shape], t.a, t.s, g(t.a, t.s), t.h, t.turn);
   // the red hanging from the central loggia's balcony rail (facade.ts: 18.45 m, its balcony 1.2 m out), 4.1 by 6.2 m,
   // its face drawn (hangingFace); and the red curtain across the central door (his -001). Both in the basilica's own
   // frame (materials.ts FACADE_TO_WORLD: the façade's middle is about 2 m south of the obelisk's axis)
@@ -320,8 +332,7 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
   for (const sg of [1, -1]) for (let s = 3.7; s < 52; s += 2.6) put(part('barrier'), panel, at(PLATFORM.east + 1.6, sg * (s + 2.5), g(PLATFORM.east + 1.6, sg * s), sg > 0 ? 90 : -90));
   // olive branches heaped behind the barriers near the obelisk, about 1 m high (trees.ts 'heap')
   for (const [a, s] of [[-20, 9], [-20, -9], [-14, 17], [-14, -17], [14, 17], [14, -17], [20, 9], [20, -9]] as [number, number][]) stand('heap', a, s, g(a, s), 1, (a * 0.7 + s) % 6.28);
-  // every planted thing at once (one leaf sheet, a draw for each kind's variant)
-  const trees = addTrees(ctx.world, stands);
+  // (the planted things are set down with the mapped trees, addSquareTrees)
 
   // the camera scaffold by the Braccio di Costantino: tube, a platform at 2.4 m, a two-rail guard
   {
@@ -390,5 +401,5 @@ export function addSquareDress(ctx: IslandContext): DressInfo {
     triangles += m.triangles;
   }
   ctx.shadows.invalidate();
-  return { triangles: triangles + trees.triangles, pieces: { ...pieces, ...Object.fromEntries(Object.entries(trees.stands).map(([k, n]) => [`trees.${k}`, n])) } };
+  return { triangles, pieces, stands };
 }
