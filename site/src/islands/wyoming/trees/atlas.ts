@@ -24,7 +24,8 @@ const PLAN = 512;
 
 type RGB = [number, number, number];
 const COTTON: { lit: RGB; mid: RGB; dark: RGB; under: RGB; twig: RGB } = {
-  lit: [128, 144, 80], mid: [100, 118, 62], dark: [72, 88, 46], under: [140, 152, 112], twig: [92, 82, 66],
+  // (round three: more olive, as his 007's crowns at 100 to 300 m read: lit 85,92,61, shaded 43,48,31; R near G)
+  lit: [140, 146, 80], mid: [112, 120, 64], dark: [82, 90, 50], under: [146, 152, 116], twig: [92, 82, 66],
 };
 const WILLOW: { lit: RGB; mid: RGB; dark: RGB; under: RGB; twig: RGB } = {
   lit: [112, 130, 80], mid: [86, 106, 62], dark: [62, 78, 46], under: [150, 158, 136], twig: [108, 78, 58],

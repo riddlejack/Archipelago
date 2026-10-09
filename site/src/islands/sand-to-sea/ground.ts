@@ -11,7 +11,7 @@ import {
 } from 'three/tsl';
 import { type CapeSheets, capeSurface } from './cape-ground';
 import { rockSurface } from './rock';
-import { SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, sandSurface } from './sand';
+import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
 /** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
 export type Layout = 'a' | 'b' | 't';
@@ -47,6 +47,9 @@ export interface GroundOptions {
   windMs: number;
   /** the measured cape's ground from the orthophoto and the canopy (cape-ground.ts); left out, the cape is painted */
   cape?: CapeSheets | null;
+  /** the share of the scene's sky light (the fill and the environment) the sand takes; left out, SAND_SKY_SHARE.
+   *  Under the dome the fill is the stronger lift the stone needs, so the sand takes less of it (def.ts) */
+  sandSkyShare?: number;
 }
 
 /**
@@ -115,7 +118,18 @@ export function createGroundMaterial(o: GroundOptions) {
   const green = saturate(arc.add(damp.mul(0.25)).sub(broad.r.mul(0.2)));
 
   // (each surface is told how much of it shows, and does not read its tiles where that is nothing)
-  const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK });
+  // which way the ripples lie (the Tinfou cut's sheet, ripple-dir.png: the record's wind steered by the dunes; on the
+  // other cuts the record's wind). Its row 0 is the front edge (zs = 0) on the 2 m grid, read unflipped.
+  let rippleDir: RippleDirections | undefined;
+  if (o.layout === 't') {
+    const dirSheet = rippleDirectionSheet(`${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea/t/ripple-dir.png`);
+    const nx = Math.round(o.L / 2) + 1, nz = Math.round(o.W / 2) + 1;
+    rippleDir = {
+      ...dirSheet,
+      uv: (xz: any) => vec2(xz.x.add(o.L / 2).div(2).add(0.5).div(nx), float(o.W / 2).sub(xz.y).div(2).add(0.5).div(nz)),
+    };
+  }
+  const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK, rippleDir });
   // The measured cape from the real place (cape-ground.ts): its own colour and plants wherever its sheets lie, on land,
   // off the sand, and never on a cliff: every sheet is top-down, so on steep ground (the mesh's own normal, which a
   // top-down sheet cannot streak) the weight falls away and the cliffs take rock.ts's stone from the side.
@@ -159,7 +173,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // The island's fill is the open sky (def.ts): right for stone, scrub and the lighthouse in shade. A shaded sand
   // face among dunes sees little sky and a great deal of lit sand, so the sand takes only a share of the fill and is
   // given its neighbours' warm bounce instead.
-  m.aoNode = mix(float(1), float(SAND_SKY_SHARE), sandK);
+  m.aoNode = mix(float(1), float(o.sandSkyShare ?? SAND_SKY_SHARE), sandK);
   // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
   m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
     .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)));

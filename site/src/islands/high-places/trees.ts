@@ -225,7 +225,13 @@ function treeAtlas() {
  *  the trees that stand out of it under a lower camera are then the same trees. Must run before the canopy's
  *  material is made (def.ts makes the trees first). */
 function restampKinds(cut: Cut, tops: { x: number; z: number; hgt: number; conifer: boolean; id: number }[], bin: Float32Array) {
-  const sheet = cut.crown?.kind;
+  stampKinds(cut, -cut.W / 2, -cut.D / 2, cut.W, tops, bin);
+  // and the village's own sheet where it is inlaid (cut.ts, Inlay), so its crowns agree with the same trees
+  if (cut.inlay) stampKinds(cut.inlay, cut.inlay.rect[0], cut.inlay.rect[1], cut.inlay.W, tops, bin);
+}
+/** restampKinds on one sheet of crowns laid from (x0, z0) on the slab, W metres across. */
+function stampKinds(holder: { crown?: { kind: THREE.Texture } }, x0: number, z0: number, W: number, tops: { x: number; z: number; hgt: number; conifer: boolean; id: number }[], bin: Float32Array) {
+  const sheet = holder.crown?.kind;
   const img = sheet?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
   // (a remount reuses the cut: its kinds sheet is then the DataTexture stamped below, already right, and not
   // something a canvas can draw: without this the second mount threw; core thread, October 8)
@@ -236,11 +242,12 @@ function restampKinds(cut: Cut, tops: { x: number; z: number; hgt: number; conif
   if (!g) return;
   g.drawImage(img, 0, 0);
   const px = g.getImageData(0, 0, nx, nz).data;
-  const cell = cut.W / nx;
+  const cell = W / nx;
   const best = new Float32Array(nx * nz);
   for (const q of tops) {
     const rad = bin[q.id * 7 + 4] / cell;
-    const cx = (q.x + cut.W / 2) / cell - 0.5, cz = (q.z + cut.D / 2) / cell - 0.5;
+    const cx = (q.x - x0) / cell - 0.5, cz = (q.z - z0) / cell - 0.5;
+    if (cx < -rad || cz < -rad || cx > nx + rad || cz > nz + rad) continue;
     const R = Math.ceil(rad);
     for (let dz = -R; dz <= R; dz++) {
       for (let dx = -R; dx <= R; dx++) {
@@ -264,7 +271,7 @@ function restampKinds(cut: Cut, tops: { x: number; z: number; hgt: number; conif
   out.anisotropy = 8;
   out.needsUpdate = true;
   sheet.dispose();
-  cut.crown!.kind = out;
+  holder.crown!.kind = out;
 }
 
 /** How far a point of the slab is planed off by the cut's cap, 0..1 (cut.planed read bilinearly; 0 without a cap). */
@@ -496,7 +503,11 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   if (beeches.length) group.add(stand(beeches, whole));
 
   const gaze = new THREE.Vector3();
-  const reach = Math.max(cut.W, cut.D);
+  // (measured from the village: the slab's centre on the village's own cuts, the inlay's middle where the village is
+  // inlaid in the bowl, so that over the village the trees stand and fold as they did on its own cut)
+  const inl = cut.inlay;
+  const reach = inl ? Math.max(inl.W, inl.D) : Math.max(cut.W, cut.D);
+  const mid = new THREE.Vector3(inl ? (inl.rect[0] + inl.rect[2]) / 2 : 0, 0, inl ? (inl.rect[1] + inl.rect[3]) / 2 : 0);
   let floor = 0;
   group.visible = false;
   return {
@@ -510,7 +521,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
       const byTilt = 1 - THREE.MathUtils.smoothstep(down, 40, 65);
       // That holds from the orbit's distance only. Nearer than the orbit lets a hand come (the arrival, a named
       // view over the roofs) the canopy is a blurred sheet whatever the angle, and the trees stand.
-      const near = 1 - THREE.MathUtils.smoothstep(camera.position.length(), reach * 0.55, reach * 0.85);
+      const near = 1 - THREE.MathUtils.smoothstep(camera.position.distanceTo(mid), reach * 0.55, reach * 0.85);
       const rise = Math.max(byTilt, near, floor);
       forestRise.value = rise;
       group.visible = rise > 0.01;

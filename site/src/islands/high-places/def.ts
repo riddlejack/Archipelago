@@ -3,7 +3,8 @@
 // the engine hangs the skirts and the plinth from the same heights file and carries the camera, the void and the
 // governor. The sun is driven here from the morning's record, 06:00 to 08:30 CEST, out and back.
 //
-// Cuts for Jack to choose between (pipeline/island_high_places.py, cut.ts): `village` (the default: the old town),
+// Cuts for Jack to choose between (pipeline/island_high_places.py, cut.ts): `bowl-village` (the default from round
+// three: the morning's bowl, trimmed on the lake side, with the village inlaid at its own 1 m), `village` (the old town),
 // `village-wide` (the village with the wall 650 m back), `capped` (the bowl planed off at 760 m), and the earlier
 // `bowl`, `town`, `lake`. `?cut=` picks one; `?cap=<m>` caps any cut.
 // The lake is the engine's still water with its mirror (water/, the manual's WATER; `?lake=standin` puts round
@@ -37,6 +38,8 @@ export interface HighPlacesPlaces {
   setArrive(p: number): void;
   /** the arrival's forest: 0 as the camera's tilt has it, 1 its trees standing whatever the tilt */
   setStand(k: number): void;
+  /** how far the islands page will pull the opening back (frame.ts): the lab page opens there too; 1 for a cut it fits */
+  pagePull: number;
   /** the tripod's view from a map point (metres east and north of the origin): position, target, the lens's height in degrees */
   tripod(e?: number, n?: number): { position: [number, number, number]; target: [number, number, number]; fov: number };
 }
@@ -49,6 +52,8 @@ interface CutCamera {
   azimuth: number; elevation: number; distance: number; target: [number, number, number]; minDistance: number; minElevation: number;
   limits?: (x: number, z: number) => { minDistance?: number; minElevation?: number };
   close?: { distance: number; minElevation: number };
+  /** the farthest the zoom goes (the engine's default: 1.7 of the opening distance) */
+  maxDistance?: number;
 }
 
 /**
@@ -72,7 +77,28 @@ function villageNearest(cut: Cut, x: number, z: number): number {
   return NEAREST.row + (NEAREST.elsewhere - NEAREST.row) * smooth01(out / NEAREST.band);
 }
 
-function cutCamera(cut: Cut): CutCamera {
+/** The bowl-village's opening as the islands page shows it: azimuth, elevation, metres from the orbit's centre (world). */
+const OPEN = { azimuth: -5, elevation: 34, distance: 2300, east: -250, north: -30, up: 170 };
+/** How far the islands page pulls back an island whose slab cannot clear its words (page/frame.ts, MOST). */
+export const PAGE_PULL = 1.6;
+/** The village's extent in the island's map (pipeline VILLAGE_EXTENT: north from, to; east from, to). */
+const VILLAGE_MAP = { n0: -250, n1: 330, e0: -360, e1: 200 };
+/** The bowl's closest view outside the village, eased in from the village's own across `band` metres outside the
+ *  village's extent. Judged at 1:1 (8 October, night): Lahn's houses on the 2 m ground hold at 500 m (at 350 the
+ *  ground under them is soft beside the village's 1 m), the forest's cards and the rock on the wall at 500 too. */
+const BOWL_NEAREST = { elsewhere: 500, band: 200 };
+/** Lower angles on the bowl: within 800 m of the orbit's centre the elevation may go down to 2 degrees (eased in
+ *  from 1,280 m), so that from the lake the houses stand over their reflections (Jack's screenshot 11 was at the
+ *  old floor of 12); the camera keeps its 12 m over the water. */
+const BOWL_CLOSE = { distance: 800, minElevation: 2 };
+function bowlNearest(cut: Cut, x: number, z: number): number {
+  const [e, n] = cut.toMap(x, z);
+  const out = Math.hypot(Math.max(VILLAGE_MAP.e0 - e, 0, e - VILLAGE_MAP.e1), Math.max(VILLAGE_MAP.n0 - n, 0, n - VILLAGE_MAP.n1));
+  const v = villageNearest(cut, x, z);
+  return v + (BOWL_NEAREST.elsewhere - v) * smooth01(out / BOWL_NEAREST.band);
+}
+
+function cutCamera(cut: Cut, q: URLSearchParams = new URLSearchParams()): CutCamera {
   const size = Math.max(cut.W, cut.D);
   // night one's orbit: from the lake's north-east, the slab's whole box in the window
   const wide: CutCamera = {
@@ -99,6 +125,24 @@ function cutCamera(cut: Cut): CutCamera {
   // capped: night one's orbit a little farther out, so the base's near corner stays in the window through a whole turn
   // on the islands page (at 1.85 it ran off the bottom at azimuths 114 and 294; the page clears only its words)
   if (cut.name === 'capped') return { ...wide, distance: size * 2.05 };
+  if (cut.name === 'bowl-village') {
+    // The bowl with the village inlaid (round three's default). It opens on the town and its church as the village did
+    // (Jack liked opening on the church): from the lake east by south, the town across the
+    // window's lower third, the bowl's walls rising behind it to the top edge, the road down the lake leaving to the
+    // left and the lake a band along the bottom. The orbit turns about a point on the slope 250 m behind the church.
+    // The islands page cannot fit a slab this large under its words at any distance, so it pulls every opening back
+    // by its most, 1.6 (page/frame.ts); OPEN.distance is chosen for what the page shows (2,300 m), and the lab page
+    // opens there too (lab-page.ts). `?open=whole` opens on the whole slab instead (night one's orbit).
+    const near = {
+      ...wide, azimuth: OPEN.azimuth, elevation: OPEN.elevation, distance: Number(q.get('opendist') ?? OPEN.distance / PAGE_PULL),
+      target: [...(([x, z]) => [x, OPEN.up, z])(cut.fromMap(OPEN.east, OPEN.north))] as [number, number, number],
+      minDistance: NEAREST.row, minElevation: 12,
+      limits: (x: number, z: number) => ({ minDistance: bowlNearest(cut, x, z) }), close: BOWL_CLOSE,
+      // out to the whole bowl in the window and a little more
+      maxDistance: wide.distance * 1.15,
+    };
+    return q.get('open') === 'whole' ? { ...near, azimuth: wide.azimuth, elevation: wide.elevation, distance: wide.distance, target: wide.target } : near;
+  }
   if (cut.name !== 'village') return wide;
   // The village: the old town from the lake side (the camera east by south, square to the lakefront's run), the
   // wall rising behind it to the slab's cut edge. The orbit turns about the slab's centre 93 m up, the height that
@@ -125,6 +169,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   const v = cut.doc.places.vantage;
   const places: HighPlacesPlaces = {
     cut, env, ctx: null,
+    pagePull: name === 'bowl-village' && q.get('open') !== 'whole' && !q.has('opendist') ? PAGE_PULL : 1,
     minute: () => minute,
     setMinute(m, h = true) { minute = m; hold = h; env.setMinute(m); },
     label: () => env.label(),
@@ -140,12 +185,19 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     },
   };
   const size = Math.max(cut.W, cut.D);
-  const view = cutCamera(cut);
+  const view = cutCamera(cut, q);
   const nearOn = name !== 'lake' && q.get('near') !== '0';
   // round one's lake (three's planar reflector over a flat colour), kept behind a switch for comparing
   const standin = q.get('lake') === 'standin';
-  // the still water's cells: 1 m on the village (the core's tested grid, 580 x 560), coarser on the wider cuts
-  const cell = Math.max(1, size / 600);
+  // the still water's cells: 1 m on the village (the core's tested grid, 580 x 560), coarser on the wider cuts, about
+  // 600 a side. The engine wants them square, so the cell divides both sides: the sides' common divisor (whole
+  // metres) split into the fewest parts that bring a cell to size / 600 or under (the bowl and bowl-village: 6.25 m,
+  // 608 x 432 and 608 x 384). At 6.25 m the water's lit draw shows blue patches over dry hollows of the slope above
+  // the town (the engine's: CORE-REQUESTS, October 8, night); 3.125 m (`?wcell=3.125`) leaves a few small ones but
+  // cost about 20 ms a frame more at 4000 x 2400 with the mirror on (8 October, a shared GPU).
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const common = gcd(Math.round(cut.W), Math.round(cut.D));
+  const cell = q.has('wcell') ? Number(q.get('wcell')) : Math.max(1, common / Math.ceil(common / Math.max(1, size / 600)));
   let trees: Trees | null = null;
   let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
@@ -159,12 +211,18 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     // oblique near plane). `?depth=` overrides.
     depth: (q.get('depth') as IslandDef['depth']) ?? (standin ? 'standard' : undefined),
     light: { exposure: Number(q.get('exp') ?? 0.92) },
-    // The sky (ISLANDS 11, call 33): the dome of his frames' colours at 07:03 (pipeline/island_sky.py, from the stack,
-    // the tripod's earlier frames and the phone's dawn sky), turning with the orbit; the island's light takes its
-    // sky light from it (light.ts useSky). ?sky=void keeps the slate void to compare.
-    sky: q.get('sky') === 'void' ? undefined : { map: `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_sky/high-places.png` },
-    // the morning's air: the visibility the dome's JSON gives (20 km, turbidity 3.3: a hazy spring dawn over the lake)
-    air: q.get('sky') === 'void' ? undefined : { visibility: 20000 },
+    // The sky (ISLANDS 11, call 33; round three, Jack asked for the same blue sky here): one sky blue all round, his phone's clear dawn sky over the Dachstein (0428-002) by elevation at every
+    // bearing, under the horizon too (pipeline/island_sky.py, `all_round`). The island's light takes its sky light
+    // from the band of it he photographed (light.ts useSky). ?sky=void keeps the slate void; ?skymap=<name> another
+    // map in _islands/_sky (lab).
+    sky: q.get('sky') === 'void' ? undefined : { map: `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_sky/${q.get('skymap') ?? 'high-places'}.png` },
+    // The air: as good as none (1,000 km; ?vis= to compare). The engine hazes with the dome's colour undone through
+    // ACES, and his pale horizon (194,226,247) undoes to a blue of 0.23 : 1.05 : 3.19, so even a few per cent of it
+    // turns a forest blue: at the dome's 20 km the wall behind the town, 1 to 1.5 km from the tripod, went pale blue
+    // and white where his is lit yellow-green, and from the orbit the bowl (4.7 km of path across it) went milky.
+    // At 1,000 km the tripod's shade gains about 13 of blue on 80 and the orbit reads crisp; the far wall's dawn air
+    // waits on the core (CORE-REQUESTS, round three, High places: the haze's colour as shown, and its share off the orbit).
+    air: q.get('sky') === 'void' ? undefined : { visibility: Number(q.get('vis') ?? 1e6) },
     camera: {
       fov: 30,
       azimuth: Number(q.get('az') ?? view.azimuth),
@@ -180,6 +238,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       // metres the camera keeps above the ground (the engine's default would be four near planes, 80 m)
       clearance: 12,
       minDistance: view.minDistance,
+      maxDistance: view.maxDistance,
       minElevation: view.minElevation,
       limits: view.limits,
       close: view.close,
@@ -196,12 +255,19 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       : {
           level: 0,
           grid: [Math.round(cut.W / cell), Math.round(cut.D / cell)],
-          mirror: true,
+          // (bowl-village: the engine finds the water in the window from its rectangle's corners and the window's top
+          // row, and from out on the lake looking at the town both miss it, so the mirror was never drawn at the low
+          // angles that show the houses over their reflections; held on here until the engine looks lower in the
+          // window: CORE-REQUESTS, October 8, night)
+          mirror: name === 'bowl-village' ? { fade: [90, 91] as [number, number] } : true,
           look: {
             wind: { speed: 1, from: 160 },
             absorption: [0.5, 0.11, 0.17],
             deep: 0x174a4c,
-            ripple: { slope: 0.008 },
+            // (0.008 until round three: from the tripod it broke the mirror into level bands with the sky's blue between
+            // them, so the lit wall came back as blue-grey; at 0.003 the wall's yellow holds in the mirror and is drawn
+            // out downward a little, as his stack's long exposure draws it)
+            ripple: { slope: 0.003 },
             milk: 0x9cc8c0,
           },
           walls: {
@@ -254,7 +320,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         // the canopy is only the dark between them, and the mirror must give the same hillside back)
         if (trees) group.add(trees.object);
       }
-      ctx.onDispose(() => { cut.cover.dispose(); cut.light.dispose(); cut.planed?.dispose(); cut.crown?.normal.dispose(); cut.crown?.kind.dispose(); });
+      ctx.onDispose(() => {
+        for (const g of [cut, cut.inlay]) { g?.cover.dispose(); g?.light.dispose(); g?.crown?.normal.dispose(); g?.crown?.kind.dispose(); }
+        cut.planed?.dispose();
+      });
       return group;
     },
     // (the cut's own heights, planed by the cap: the skirts follow the planed ground, not the engine's file)

@@ -90,6 +90,7 @@ from PIL import Image, ImageDraw
 
 from . import paths
 from . import wyoming_survey as ws
+from . import wyoming_treeclass as tc
 
 REPO = paths.REPO_ROOT
 SURVEY = ws.OUT
@@ -953,7 +954,7 @@ TREE_AREA = {"west": GRID["west"] - TREES_WEST, "east": GRID["east"], "south": G
 TREE_MIN_M = 1.5          # a crown's top at least this far above the bare earth
 TREE_FIELDS = ("east", "north", "up", "height", "radius", "base", "class", "conf",
                "crown_east", "crown_north", "ndvi", "nir_vis", "returns")
-TREE_CLASSES = ("conifer", "deciduous", "willow", "shrub")
+TREE_CLASSES = ("conifer", "deciduous", "willow", "shrub")  # "deciduous" is wyoming_treeclass's cottonwood (the same code, 1)
 WIN_RADII_M = (0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 3.5)
 
 
@@ -1043,24 +1044,24 @@ def _laz_points(xmin, ymin, xmax, ymax, log=print):
 
 
 def crown_table(log=print):
+    """Every crown in TREE_AREA: the lidar's measures (pipeline/wyoming_treeclass.py: structure, point_features) and
+    NAIP's colour over the upper crown (the output's ndvi and nir_vis, and the willow test under 4 m)."""
     import rasterio
-    from scipy import ndimage as ndi
-    from scipy.ndimage import map_coordinates
+    from rasterio.windows import Window
     ch, (c0, r0), tf, d = _chm_window(TREE_AREA)
+    with rasterio.open(SURVEY / "density-0.5m.tif") as ds:
+        dens = ds.read(window=Window(c0, r0, ch.shape[1], ch.shape[0])).astype(np.float32)
     tops, seg, hs = segment_crowns(ch)
     n = len(tops)
     log(f"trees: {n} tops of {TREE_MIN_M} m or more in the window")
-    idx = np.arange(1, n + 1)
+    F = tc.structure(ch, seg, tops, dens)
+    F.update(tc.point_features(seg, c0, r0, F["height"], log=lambda *_: None))
     h0 = np.nan_to_num(ch, nan=0.0)
-    area = ndi.sum(np.ones_like(h0), seg, idx) * CELL ** 2
-    # the raw height at the top: the highest return cell within 1 m
-    hmax = ndi.maximum(h0, seg, idx)
-    com = np.array(ndi.center_of_mass(np.ones_like(h0), seg, idx))
-    tc, tr_ = tops[:, 1] + c0 + 0.5, tops[:, 0] + r0 + 0.5
-    e, nn = _native_to_en(d, tc, tr_)
-    ce, cn = _native_to_en(d, com[:, 1] + c0 + 0.5, com[:, 0] + r0 + 0.5)
+    tc_, tr_ = tops[:, 1] + c0 + 0.5, tops[:, 0] + r0 + 0.5
+    e, nn = _native_to_en(d, tc_, tr_)
+    ce, cn = _native_to_en(d, F["col"] + c0 + 0.5, F["row"] + r0 + 0.5)
     # the upper crown's colour (cells over 60 % of the top: sunlit, not the skirt or its shadow)
-    upper = (seg > 0) & (h0 >= 0.6 * np.r_[0, hmax][seg])
+    upper = (seg > 0) & (h0 >= 0.6 * np.r_[0, F["height"]][seg])
     rr, cc = np.nonzero(upper)
     ue, un = _native_to_en(d, cc + c0 + 0.5, rr + r0 + 0.5)
     sv = Survey()
@@ -1075,78 +1076,24 @@ def crown_table(log=print):
     f_ndvi = mean((NIR - R) / (NIR + R + 1e-6))
     f_nirvis = mean(NIR / np.maximum(vis, 1))
     f_vis = mean(vis)
-    # the ground under each top, and the lidar's returns in each crown (for its base)
     gh = sv.ground_h(e, nn, order=3)
     up = up_of(gh, e, nn, survey_doc("dem-1m.tif"))
-    x0, y1 = tf * (c0, r0)
-    x1, y0 = tf * (c0 + ch.shape[1], r0 + ch.shape[0])
-    P = _laz_points(x0, y0, x1, y1, log)
-    with rasterio.open(SURVEY / "dem-1m.tif") as ds:
-        dt = ds.transform
-        inv = ~dt
-        pc, pr = inv * (P[:, 0], P[:, 1])
-        dc0, dr0 = int(pc.min()) - 2, int(pr.min()) - 2
-        dw, dh = int(pc.max()) - dc0 + 3, int(pr.max()) - dr0 + 3
-        dem = ds.read(1, window=rasterio.windows.Window(dc0, dr0, dw, dh)).astype(np.float64)
-    dem[dem <= ws.NODATA + 1] = np.nan
-    hag = P[:, 2] - map_coordinates(dem, [pr - dr0 - 0.5, pc - dc0 - 0.5], order=1, cval=np.nan)
-    inv2 = ~tf
-    qc, qr = inv2 * (P[:, 0], P[:, 1])
-    qc, qr = np.floor(qc).astype(int) - c0, np.floor(qr).astype(int) - r0
-    okp = (qc >= 0) & (qc < seg.shape[1]) & (qr >= 0) & (qr < seg.shape[0]) & np.isfinite(hag)
-    plbl = np.zeros(len(P), np.int64)
-    plbl[okp] = seg[qr[okp], qc[okp]]
-    veg = (plbl > 0) & (P[:, 3] != 2) & (hag > 0.3)
-    base = np.full(n, np.nan)
-    rets = np.bincount(plbl[plbl > 0], minlength=n + 1)[1:]
-    order = np.argsort(plbl[veg], kind="stable")
-    lv, hv = plbl[veg][order], hag[veg][order]
-    starts = np.searchsorted(lv, idx)
-    ends = np.searchsorted(lv, idx, side="right")
-    for k in range(n):
-        if ends[k] - starts[k] >= 8:
-            base[k] = np.percentile(hv[starts[k]:ends[k]], 5)
-    radius = np.sqrt(area / math.pi)
-    # how pointed the top is: the fall of the crown 1.0 to 1.5 m out from the top, over its height
-    rr, cc = np.nonzero(seg)
-    lbl = seg[rr, cc]
-    dist = np.hypot(rr - tops[lbl - 1, 0], cc - tops[lbl - 1, 1]) * CELL
-    ring = (dist >= 1.0) & (dist <= 1.5)
-    rs = np.bincount(lbl[ring], weights=h0[rr[ring], cc[ring]], minlength=n + 1)[1:]
-    rk = np.bincount(lbl[ring], minlength=n + 1)[1:]
-    drop = np.where(rk > 0, (hmax - rs / np.maximum(rk, 1)) / hmax, 0.0)
-    log(f"trees: {len(P):,} returns read; {int(np.isfinite(base).sum())} crowns with eight or more vegetation returns")
-    return {"east": e, "north": nn, "up": up, "height": hmax, "radius": radius, "base": base,
+    log(f"trees: {int(F['returns'].sum()):,} returns read; {int(np.isfinite(F['base']).sum())} crowns with eight or more "
+        f"vegetation returns")
+    return {"east": e, "north": nn, "up": up, "height": F["height"], "radius": F["radius"], "base": F["base"],
             "crown_east": ce, "crown_north": cn, "ndvi": f_ndvi, "nir_vis": f_nirvis, "vis": f_vis,
-            "nir": f_nirvis * f_vis, "drop": drop, "returns": rets.astype(np.float64), "area": area}, (seg, tops, c0, r0, d)
+            "nir": f_nirvis * f_vis, "drop": F["drop"], "returns": F["returns"], "area": F["area"],
+            "gfrac": F["gfrac"], "first": F["first"], "fill": F["fill"]}, (seg, tops, c0, r0, d)
 
 
 def classify(T):
-    """conifer 0, deciduous 1, willow 2, shrub 3, and a confidence 0..1 from the margin of the rule.
-
-    Over 4 m: the deciduous score s = (NIR - 160) / 20 + (NIR / visible - 1.5) / 0.15 - (fall - 0.12) / 0.08
-    - (height / radius - 5.5) / 2 (NAIP over the upper crown where NAIP shows it, leaning with height; `fall` how
-    pointed the top is): s > 0 deciduous (bright in near infrared, a soft top, a broad crown), else conifer (dark,
-    pointed, narrow). Under 4 m: leafy and bright (NIR at least 160,
-    NIR / visible at least 1.4) willow; dark and pointed (NIR under 150, fall at least 0.15) a young conifer; else
-    shrub. The confidence is |s| / 2 (over 4 m) or the distance from the leafy thresholds (under), clipped to 1."""
-    h, nir, nv, drop = T["height"], T["nir"], T["nir_vis"], T["drop"]
-    cls = np.zeros(len(h), np.int32)
-    conf = np.zeros(len(h))
-    tall = h >= 4.0
-    hr = h / np.maximum(T["radius"], 0.25)
-    s = (nir - 160) / 20 + (nv - 1.5) / 0.15 - (drop - 0.12) / 0.08 - (hr - 5.5) / 2
-    cls[tall] = np.where(s[tall] > 0, 1, 0)
-    conf[tall] = np.clip(np.abs(s[tall]) / 2, 0, 1)
-    low = ~tall
-    leafy = (nir >= 160) & (nv >= 1.4)
-    young = (nir < 150) & (drop >= 0.15)
-    cls[low & leafy] = 2
-    cls[low & ~leafy & young] = 0
-    cls[low & ~leafy & ~young] = 3
-    m = np.minimum(np.abs(nir - 160) / 20, np.abs(nv - 1.4) / 0.15)
-    conf[low] = np.clip(m[low], 0, 1)
-    return cls, conf
+    """pipeline/wyoming_treeclass.py's rule (its docstring): 0 conifer, 1 cottonwood (trees.bin's "deciduous"), 2 willow,
+    3 shrub, and a confidence 0..1. Over 4 m it is the lidar's structure alone, fitted on the crowns his 007 and 008
+    show and checked on 010: s = 1.924 z(gfrac) + 1.107 z(first) + 1.463 z(fill) + 0.753 > 0 is a cottonwood (the
+    ground's share of the crown's returns, the first returns' share of its vegetation returns, its mean height over its
+    top). Under 4 m: NAIP-leafy (NIR at least 160, NIR / visible at least 1.4) willow; conifer-like and pointed (fall
+    at least 0.15) a young conifer; else shrub."""
+    return tc.classify(T)
 
 
 def trees(args=None, log=print):
@@ -1186,9 +1133,10 @@ def trees(args=None, log=print):
             "up": "the bare earth at the top's place, `up` in the gate's frame (the same datum as ground.bin; read from the DEM so it holds off the lattice too)",
             "height": "the top above the bare earth (m): the highest 0.5 m height-model cell in the crown",
             "radius": "the crown's radius (m) from its area: sqrt(area / pi), the watershed basin trimmed to cells over a quarter of the top",
-            "base": "the crown's base above the bare earth (m): the 5th percentile of the lidar's non-ground returns over 0.3 m in the crown "
-                    "(where fewer than eight, a fraction of the height by class: conifer 0.1, deciduous 0.3, willow and shrub 0)",
-            "class": "0 conifer, 1 deciduous, 2 willow, 3 shrub (see rule)",
+            "base": "the crown's base above the bare earth (m): the 5th percentile of the lidar's non-ground returns over 0.5 m in the crown, "
+                    "in 0.25 m steps (wyoming_treeclass.point_features; where fewer than eight, a fraction of the height by class: conifer 0.1, "
+                    "deciduous 0.3, willow and shrub 0)",
+            "class": "0 conifer, 1 deciduous (a cottonwood: wyoming_treeclass), 2 willow, 3 shrub (see rule)",
             "conf": "0..1, the class rule's margin",
             "crown_east, crown_north": "the crown's centroid (a leaning or one-sided crown stands off its top)",
             "ndvi, nir_vis": "NAIP over the upper crown: (NIR - red) / (NIR + red), NIR over the mean of red, green and blue",
@@ -1199,7 +1147,7 @@ def trees(args=None, log=print):
                    f"within a radius by its height ({win_radius.__doc__.split(':', 1)[1].strip()}), at least {TREE_MIN_M} m; crowns: "
                    "watershed of the smoothed model from the tops over cells of 0.8 m or more, each trimmed to a quarter of its top and to "
                    "2.2 times its window"),
-        "rule": classify.__doc__.split("\n\n", 1)[1].replace("\n    ", " ").strip(),
+        "rule": classify.__doc__.replace("\n    ", " ").strip(),
         "counts": {"all": counts(np.ones(len(cls), bool)), "in_wide": counts(inside), "in_tight": counts(inside_t)},
         "heights_m_percentiles_10_50_90": {c: [round(float(x), 1) for x in np.percentile(T["height"][cls == k], [10, 50, 90])]
                                             for k, c in enumerate(TREE_CLASSES) if (cls == k).any()},
@@ -1212,10 +1160,10 @@ def trees(args=None, log=print):
             "low_confidence_under_0.25": int((conf < 0.25).sum()),
             "how_sure": ("positions and heights are measured (the lidar's 15 returns a square metre); crowns in the open are one to "
                          "one with the height model's blobs (above); in the closed grove the watershed splits and joins crowns "
-                         "it cannot tell apart. The class has no reference: by eye on NAIP and colour infrared the grove band in "
-                         "the west is a bright, soft-topped deciduous stand and the scattered dark, long-shadowed trees on the "
-                         "flat and the bars are conifers, and the rule follows that; species (aspen or cottonwood; spruce, fir or "
-                         "lodgepole) are not told apart"),
+                         "it cannot tell apart. The class over 4 m is the lidar's structure (pipeline/wyoming_treeclass.py), "
+                         "fitted on 119 crowns his 007 and 008 show and checked on 106 that 010 shows: 0.849 agree, 0.889 "
+                         "within 500 m (NAIP's colour could not tell the grove from the forest: round two, 17:10). Under 4 m "
+                         "the class has no reference. Species (spruce, fir or lodgepole) are not told apart"),
         },
         "sources": [CHM_SOURCE, NAIP_SOURCE],
     }

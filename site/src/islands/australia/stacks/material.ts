@@ -12,7 +12,8 @@
 // and glossier. Light: the engine's sun, sky and shadow map; the vertex's own sun visibility (loft.ts: the stack's
 // rings marched toward the sun at every vertex) takes over where a notch or ledge is finer than a shadow texel;
 // and `groundBounce` below, the sea and surf in front of a face lighting it back.
-import { Color, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture, type Vector3 } from 'three/webgpu';
+import { Color, MeshStandardNodeMaterial, NoColorSpace, SRGBColorSpace, type Texture, type Vector3 } from 'three/webgpu';
+import { loadTexture } from '../../textures';
 import { Fn, attribute, cameraViewMatrix, clamp, dot, float, fwidth, hash, max, min, mix, normalWorldGeometry, normalize, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
@@ -37,18 +38,13 @@ export function loadRockTextures(ctx: IslandContext): Promise<RockTextures> {
 }
 
 async function loadSets(ctx: IslandContext): Promise<RockTextures> {
-  const loader = new TextureLoader();
-  const load = async (set: string, map: 'diff' | 'nor'): Promise<Texture> => {
-    const t = await loader.loadAsync(`${BASE}/${set}/${map}.webp`);
-    t.name = `australia rock ${set}/${map}`;
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.colorSpace = map === 'diff' ? SRGBColorSpace : NoColorSpace;
-    t.minFilter = LinearMipmapLinearFilter;
-    t.magFilter = LinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy());
-    return t;
-  };
+  // decoded off the main thread, one decode per file shared by the cliff and the stacks (textures.ts)
+  const load = (set: string, map: 'diff' | 'nor'): Promise<Texture> =>
+    loadTexture(`${BASE}/${set}/${map}.webp`, {
+      name: `australia rock ${set}/${map}`,
+      colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace,
+      anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
+    });
   const [bedDiff, bedNor, pitDiff, pitNor] = await Promise.all([load('cliff_side', 'diff'), load('cliff_side', 'nor'), load('worn_rock_natural_01', 'diff'), load('worn_rock_natural_01', 'nor')]);
   ctx.onDispose(() => [bedDiff, bedNor, pitDiff, pitNor].forEach((t) => t.dispose()));
   return { bedDiff, bedNor, pitDiff, pitNor };

@@ -5,6 +5,12 @@
   "layout": "equirectangular 512 x 256, sRGB; row 0 the zenith, the last row the nadir; north at the centre column, east to its right",
   "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), softened above the horizon only; under the horizon to 10 degrees: over the sea his water per row (the darker 40 per cent of the frames' water: the sea between whitecaps); over land his heath's median through the air from 300 m up; the sea's arc [127.0, 312.0]; below that its last row",
   "glow_removed": 0.6,
+  "air_under": {
+    "from_band": 0.5,
+    "sat": 0.9,
+    "haze_at": 12.0,
+    "band_at": 6.0
+  },
   "turbidity": 2.0,
   "visibility_m": 60000,
   "sun": {

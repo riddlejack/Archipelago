@@ -442,8 +442,8 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
   reset();
 
   const at = (xz: TslNode): TslNode => {
-    const u: TslNode = clamp(xz.x.div(dx).add(nx / 2 - 0.5), 0, nx - 1).toVar();
-    const v: TslNode = clamp(xz.y.div(dx).add(ny / 2 - 0.5), 0, ny - 1).toVar();
+    const u: TslNode = clamp(xz.x.sub(solver.origin[0]).div(dx).sub(0.5), 0, nx - 1).toVar();
+    const v: TslNode = clamp(xz.y.sub(solver.origin[1]).div(dx).sub(0.5), 0, ny - 1).toVar();
     const i0: TslNode = clamp(floor(u), 0, nx - 2).toVar();
     const j0: TslNode = clamp(floor(v), 0, ny - 2).toVar();
     const fx = u.sub(i0);

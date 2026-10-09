@@ -199,8 +199,28 @@ export function sunThroughAir(altitude: number, visibility: number, zenithScene:
 // ---------------------------------------------------------------------------------------------------------------
 // the map
 
+type SkyMap = { data: Uint8ClampedArray; w: number; h: number };
+/** Maps asked for before makeSky needs them (prefetchSkyMap), each taken once. */
+const early = new Map<string, Promise<SkyMap>>();
+/** Begin fetching and decoding a sky map (and its cloud patch's, given) now: the engine, at the mount's start. */
+export function prefetchSkyMap(url: string): void {
+  if (!early.has(url)) {
+    const p = readMap(url);
+    p.catch(() => undefined);
+    early.set(url, p);
+  }
+}
+function loadMap(url: string): Promise<SkyMap> {
+  const p = early.get(url);
+  if (p) {
+    early.delete(url);
+    return p;
+  }
+  return readMap(url);
+}
+
 /** sRGB bytes (rows from the zenith down, north at the centre column) from a PNG. */
-async function loadMap(url: string): Promise<{ data: Uint8ClampedArray; w: number; h: number }> {
+async function readMap(url: string): Promise<SkyMap> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`island sky: ${url}: ${res.status}`);
   const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });

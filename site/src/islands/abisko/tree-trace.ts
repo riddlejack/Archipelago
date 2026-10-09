@@ -32,6 +32,19 @@ const FOOT_TAN: [number, number] = [dot(toFoot, RIGHT) / dot(toFoot, F), dot(toF
 export const LAMP: V3 = [-3.6, 1.5, 9.2];
 export const LAMP_AIM: V3 = [0.5, 3.4, 0.2];
 
+/** The photograph's camera as the descent ends on it (def.ts): the eye and the unit axis (the principal ray) in the
+ *  pine's frame, K, and the pixel the axis passes through, on the 3200 x 2129 rendition. That pixel is not the
+ *  picture's centre (it lies 136 px right of it and 49 px above), so the engine fits the photograph to the window with
+ *  a lens shift, not by turning the camera. */
+export const PHOTO = {
+  id: 'abisko-20250324-012',
+  size: [3200, 2129] as [number, number],
+  k: K,
+  centre: [FOOT[0] - FOOT_TAN[0] * K, FOOT[1] + FOOT_TAN[1] * K] as [number, number],
+  eye: EYE,
+  axis: F,
+};
+
 /** A pixel of the photograph, `d` metres nearer the camera than the trunk's foot, as a point in the pine's frame. */
 export function unproject(px: number, py: number, d = 0): V3 {
   const tx = FOOT_TAN[0] + (px - FOOT[0]) / K;

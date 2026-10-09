@@ -67,6 +67,7 @@ import record from './data/record.json';
 import { AIR, AIR_RAYS, makeAir, type Air, type AirParams } from './air';
 import { CLOUDS, beamOfSun, makeClouds, type Clouds } from './clouds';
 import { makeHour, type Hour, type HourParams } from './sky';
+import { makeBendDef } from './bend';
 import { makeCreekDef } from './creek';
 import { makeFlatDef } from './flat';
 import { Ground, makeUniforms, type GroundNodes, type GroundUniforms, type LodOptions } from './ground';
@@ -133,6 +134,8 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
   const cutArg = q.get('cut');
   // the sage flat by Spread Creek with the range as the world round it (creek.ts): THE DEFAULT since the director's
   // ruling of October 8, evening (round two's place A); the gate cut stays as ?cut=flat
+  // the river bend under the range (bend.ts), round three's island: ?cut=bend
+  if (cutArg === 'bend') return makeBendDef(search, { sheetsBase });
   if (cutArg === null || cutArg === '' || cutArg === 'creek') return makeCreekDef(search, { poses: posesJson, sheetsBase });
   if (cutArg !== 'hill' && cutArg !== 'true') return makeFlatDef(search, { poses: posesJson, sheetsBase });
   const num = (k: string, d: number): number => {

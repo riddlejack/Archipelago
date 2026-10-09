@@ -3,7 +3,7 @@ import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Materia
 import { CameraRig, ORBIT_PRESETS, resolveCollider, type RigCollider, type Vantage } from './camera';
 import { makePatches, type Patches } from './cdlod';
 import { IslandGovernor } from './governor';
-import { makeGround, type Ground } from './ground';
+import { groundTextureUrls, makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
 import { makeLight } from './light';
 import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
@@ -12,7 +12,8 @@ import { bearingToWorld, sunPosition } from './sun';
 import type { BenchResult, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
 import { float, sin, smoothstep, uniform, vec4 } from 'three/tsl';
 import { mountWater, type Water, type WaterChecks } from './water';
-import { makeSky, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
+import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
+import { forgetTextures, prefetchTextures } from './textures';
 
 interface IslandWindow {
   ready: Promise<void>;
@@ -35,6 +36,18 @@ interface IslandWindow {
 }
 
 let mounted: IslandHandle | null = null;
+/** Pipelines the last mount made: compiling the scene, again for what its holds added, and in its first frame. */
+let lastCompile = { scene: 0, held: 0, first: 0 };
+/** A phase of the mount on the performance timeline (island:<name>), for the load check (tools/page-checks/load.mjs). */
+/** How long the reveal waits for what an island holds it for (ctx.hold), from the end of its build. */
+const HOLD_LIMIT_MS = 8000;
+const mark = (name: string): void => {
+  try {
+    performance.mark(`island:${name}`);
+  } catch {
+    /* no timeline */
+  }
+};
 /** The mounted island's sea, for window.__island.water. */
 let sea: Water | null = null;
 /** The mounted island's descent held at a progress, for window.__island.descentAt. */
@@ -135,6 +148,7 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
 }
 
 async function mount(host: HTMLElement, def: IslandDef, q: URLSearchParams, search: string): Promise<IslandHandle> {
+  mark('mount');
   const probe = probeDisplay();
   const governor = new IslandGovernor(search);
   try {
@@ -216,10 +230,39 @@ async function build(
   camera.far = farFor();
   camera.updateProjectionMatrix();
 
+  // ---- the sky dome and the air (sky.ts): the island's `sky`, or the lab's ?sky=<name> on an island without one
+  // (its map from /_islands/_sky/<name>.png, the air its JSON suggests); ?horizon=true|lowered either way
+  const labSky = !def.sky && /^[a-z-]+$/.test(q.get('sky') ?? '') ? (q.get('sky') as string) : null;
+  const night = def.sky === 'night';
+  let skySpec: IslandSky | null = null;
+  let mapUrl: string | null = null;
+  if (def.sky === 'night') {
+    const z = new Color(def.night?.zenith ?? 0x05070a);
+    const h = new Color(def.night?.horizon ?? 0x0c1016);
+    skySpec = { stops: [{ bearing: 0, zenith: z, horizon: h, below: h, nadir: h.clone().multiplyScalar(0.6) }], sunGlow: 0 };
+  } else if (def.sky) {
+    skySpec = def.sky;
+    mapUrl = def.sky.map ?? null;
+  } else if (labSky) {
+    skySpec = {};
+    mapUrl = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_sky/${labSky}.png`;
+  }
+  // Everything the engine fetches is asked for now, together (the load's critical path, core-log round three):
+  // the sky map's numbers, and the ground's maps (decoded off the main thread, textures.ts) when the island's
+  // surface is a plain spec.
+  const skyMeta: Promise<SkyMapMeta> =
+    skySpec && mapUrl
+      ? fetch(mapUrl.replace(/\.png$/, '.json'))
+          .then((r) => (r.ok ? r.json() : {}))
+          .catch(() => ({}))
+      : Promise.resolve({});
+  if (skySpec && mapUrl) prefetchSkyMap(mapUrl);
+  if (def.surface && typeof def.surface !== 'function' && q.get('ground') !== 'clay') prefetchTextures(groundTextureUrls(def.surface));
+
   // ---- the renderer (the page's one), the heights
   const [shared, heightfield] = await Promise.all([
-    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near }),
-    def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null),
+    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near }).then((r) => (mark('renderer'), r)),
+    (def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null)).then((h) => (mark('heights'), h)),
   ]);
   const { renderer, canvas, backend } = shared;
   // ?exposure=<e>: the lab's override (the exposure check prints the one that matches his photograph)
@@ -251,30 +294,10 @@ async function build(
     light.direction.set(-0.35, 0.8, 0.45).normalize();
   }
 
-  // ---- the sky dome and the air (sky.ts): the island's `sky`, or the lab's ?sky=<name> on an island without one
-  // (its map from /_islands/_sky/<name>.png, the air its JSON suggests); ?horizon=true|lowered either way
-  const labSky = !def.sky && /^[a-z-]+$/.test(q.get('sky') ?? '') ? (q.get('sky') as string) : null;
-  const night = def.sky === 'night';
-  let skySpec: IslandSky | null = null;
-  let mapUrl: string | null = null;
-  if (def.sky === 'night') {
-    const z = new Color(def.night?.zenith ?? 0x05070a);
-    const h = new Color(def.night?.horizon ?? 0x0c1016);
-    skySpec = { stops: [{ bearing: 0, zenith: z, horizon: h, below: h, nadir: h.clone().multiplyScalar(0.6) }], sunGlow: 0 };
-  } else if (def.sky) {
-    skySpec = def.sky;
-    mapUrl = def.sky.map ?? null;
-  } else if (labSky) {
-    skySpec = {};
-    mapUrl = `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_sky/${labSky}.png`;
-  }
+  // ---- the sky dome and the air (sky.ts), continued: its map's numbers were asked for with the renderer
   let sky: WorldSky | null = null;
   if (skySpec) {
-    const meta: SkyMapMeta = mapUrl
-      ? await fetch(mapUrl.replace(/\.png$/, '.json'))
-          .then((r) => (r.ok ? r.json() : {}))
-          .catch(() => ({}))
-      : {};
+    const meta: SkyMapMeta = await skyMeta;
     const asked = q.get('horizon');
     const horizon: Horizon = asked === 'true' || asked === 'lowered' ? asked : (skySpec.horizon ?? 'true');
     try {
@@ -305,6 +328,7 @@ async function build(
       console.warn(`island ${def.id}: ?sky=${labSky}: ${(e as Error).message}; the void stays`);
     }
   }
+  mark('sky');
   /** The sun's colour and strength from the air, when the island gives neither and its sun is the record's. */
   const physicalSun = !!sky && !night && def.sun?.color === undefined && def.sun?.intensity === undefined;
   if (sky && !night) {
@@ -318,6 +342,9 @@ async function build(
 
   const frameHooks = new Set<(dt: number, t: number) => void>();
   const disposeHooks: (() => void)[] = [];
+  /** What the island holds the reveal for (ctx.hold): parts it loads after its build returns. */
+  const holds: Promise<unknown>[] = [];
+  let revealed = false;
   /** how far the descent has come (ctx.descent) */
   let descentP = 0;
   let dirty = true; // a frame is owed whatever the tier (first frame, resize, setView, a hand, an island's request)
@@ -393,6 +420,10 @@ async function build(
     shadows: { dynamic: false, invalidate: light.invalidate },
     requestFrame: () => {
       dirty = true;
+    },
+    hold: (p) => {
+      if (revealed) return;
+      holds.push(Promise.resolve(p).catch((e) => console.warn(`island ${def.id}: a part the reveal waited for failed`, e)));
     },
     void: voidColours,
     get exposure() {
@@ -474,6 +505,7 @@ async function build(
     ctx.surface = surface;
     disposeHooks.push(() => surface?.dispose());
   }
+  mark('surface');
   let ground: Object3D;
   if (def.ground) {
     ground = await def.ground(ctx);
@@ -503,6 +535,7 @@ async function build(
     }
   }
   world.add(ground);
+  mark('ground');
   const step = Math.max(width, depth) / 1024;
   const parts = buildSlab(
     {
@@ -527,6 +560,7 @@ async function build(
     console.warn(`island ${def.id}: the cut faces' material has its own positionNode; their top edge follows the file's heights`);
   }
 
+  mark('slab');
   // ---- the sea (water/): the solver's textures and its plain surface
   let water: Water | null = null;
   if (def.water && q.get('water') !== 'off') {
@@ -540,7 +574,9 @@ async function build(
     });
   }
 
+  mark('water');
   if (def.build) await def.build(ctx);
+  mark('build');
   // what the camera never enters, read once now that the island's meshes stand
   rig.colliders = (cam.colliders ?? []).map(resolveCollider).filter((c): c is RigCollider => c !== null);
   // the descent's cover is made here, by its first call (the manual, DESCENT)
@@ -808,10 +844,16 @@ async function build(
   const labDoor = door !== null && /^\/lab\/island-/.test(location.pathname);
   if (labDoor) window.addEventListener('keydown', onLabKey);
 
+  // A change of rate lock alone changes nothing drawn; only a change of render scale needs the canvas and the
+  // frame's targets made again (the shadow map's size is light.update's, frame by frame).
+  let drawnScale = governor.spec.scale;
   const stopTierWatch = governor.onChange(() => {
     rig.drift = !governor.spec.still;
     surface?.setTier(governor.tier);
-    resize = true;
+    if (governor.spec.scale !== drawnScale) {
+      drawnScale = governor.spec.scale;
+      resize = true;
+    }
   });
   rig.drift = !governor.spec.still;
   rig.onInput = () => {
@@ -957,24 +999,6 @@ async function build(
   };
   watchDpr();
 
-  // ---- the first frame, then the canvas, then the loop
-  canvas.style.opacity = '0';
-  canvas.style.transition = 'opacity 0.5s ease-out';
-  host.appendChild(canvas);
-  rig.attach(canvas);
-  await probe.enough();
-  governor.prime(probe.stop());
-  light.update(governor.spec.shadow);
-  setExposure(exposure);
-  rig.frameTop = ctx.frame.top;
-  rig.update(0);
-  draw(0);
-  dirty = false;
-  void canvas.offsetWidth; // the transparent state must have been styled once for the fade to run
-  canvas.style.opacity = '1';
-  if (document.visibilityState !== 'hidden') renderer.setAnimationLoop(tick);
-
-  // ---- checks
   const gpuDone = async (): Promise<void> => {
     const b = renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone: () => Promise<void> } }; gl?: WebGL2RenderingContext };
     if (backend === 'webgpu' && b.device) await b.device.queue.onSubmittedWorkDone();
@@ -983,6 +1007,85 @@ async function build(
       b.gl.finish();
     }
   };
+  /** Every hold settled (holds made while waiting count too), or HOLD_LIMIT_MS gone. Says whether any was made. */
+  const settleHolds = async (): Promise<boolean> => {
+    let seen = 0;
+    let timer = 0;
+    const limit = new Promise<'late'>((res) => {
+      timer = window.setTimeout(() => res('late'), HOLD_LIMIT_MS);
+    });
+    while (seen < holds.length) {
+      const n = holds.length;
+      if ((await Promise.race([Promise.all(holds.slice(seen, n)), limit])) === 'late') {
+        console.warn(`island ${def.id}: shown before what it held for (${holds.length - seen} parts) after ${HOLD_LIMIT_MS} ms`);
+        break;
+      }
+      seen = n;
+    }
+    clearTimeout(timer);
+    return holds.length > 0;
+  };
+  const pipelineCount = (): number => (renderer as unknown as { _pipelines?: { caches: Map<string, unknown> } })._pipelines?.caches.size ?? 0;
+  /** The scene compiled as it stands, out-of-view objects included (frustum culling off while it runs). */
+  const compileAll = async (): Promise<number> => {
+    const culled: Object3D[] = [];
+    scene.traverse((o) => {
+      if (o.frustumCulled) {
+        culled.push(o);
+        o.frustumCulled = false;
+      }
+    });
+    try {
+      return await frame.compile(() => {
+        updateView();
+        if (patches) {
+          patches.tick(view);
+          patches.update(camera, canvas.height);
+        }
+        water?.beforeScene();
+      });
+    } finally {
+      for (const o of culled) o.frustumCulled = true;
+    }
+  };
+
+  // ---- the first frame, then the canvas, then the loop
+  canvas.style.opacity = '0';
+  canvas.style.transition = 'opacity 0.5s ease-out';
+  host.appendChild(canvas);
+  rig.attach(canvas);
+  await probe.enough();
+  mark('probe');
+  governor.prime(probe.stop());
+  light.update(governor.spec.shadow);
+  setExposure(exposure);
+  rig.frameTop = ctx.frame.top;
+  rig.update(0);
+  // ---- one reveal (core-log, round three): the island is shown once, whole. The scene as it stands is compiled
+  // while what its build held back (ctx.hold) arrives (Frame.compile: one frame drawn unseen with every pipeline
+  // made asynchronously and side by side, objects out of view included, so turning to them later compiles
+  // nothing); then what the held parts added; then the first frame is drawn unseen, as every frame is (frame
+  // hooks and all), and the canvas is shown once the GPU has finished it.
+  const compiled = { scene: 0, held: 0, first: 0 };
+  const settled = settleHolds();
+  compiled.scene = await compileAll();
+  if (await settled) compiled.held = await compileAll();
+  mark('compile');
+  revealed = true;
+  const before = pipelineCount();
+  light.invalidate();
+  rig.update(0);
+  draw(0);
+  dirty = false;
+  await gpuDone();
+  compiled.first = pipelineCount() - before;
+  mark('first-frame');
+  lastCompile = compiled;
+  void canvas.offsetWidth; // the transparent state must have been styled once for the fade to run
+  canvas.style.opacity = '1';
+  if (document.visibilityState !== 'hidden') renderer.setAnimationLoop(tick);
+
+  // ---- checks
   /** three counts a frame once per animation frame; frames drawn back to back each need their own count. */
   const newFrame = (): void => {
     renderer.info.reset();
@@ -1019,6 +1122,7 @@ async function build(
     contexts: contextsMade(),
     frames,
     ground: patches ? { kind: 'patches', ...patches.info() } : { kind: def.ground ? 'own' : 'mesh' },
+    pipelines: { ...lastCompile, now: pipelineCount(), buildMs: Math.round(frame.compileMs.build), waitMs: Math.round(frame.compileMs.wait) },
   });
 
   const handle: IslandHandle = {
@@ -1119,6 +1223,7 @@ async function build(
       scene.clear();
       canvas.remove();
       canvas.style.transition = '';
+      forgetTextures();
       if (mounted === handle) mounted = null;
     },
   };

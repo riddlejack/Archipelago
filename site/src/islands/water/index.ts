@@ -114,6 +114,34 @@ function windOf(spec: WaterSpec, query: URLSearchParams, slab: { width: number; 
   return { speed: w.speed, from: w.from, fetch };
 }
 
+/** The solver's rectangle, world metres (x0, z0, x1, z1): `water.domain`, kept inside the slab, or the whole slab. */
+function domainOf(spec: WaterSpec, slab: { width: number; depth: number }): [number, number, number, number] {
+  const W = slab.width / 2;
+  const D = slab.depth / 2;
+  const d = spec.domain;
+  if (!d) return [-W, -D, W, D];
+  const x0 = Math.max(-W, Math.min(d[0], d[2]));
+  const x1 = Math.min(W, Math.max(d[0], d[2]));
+  const z0 = Math.max(-D, Math.min(d[1], d[3]));
+  const z1 = Math.min(D, Math.max(d[1], d[3]));
+  if (!(x1 - x0 > 1 && z1 - z0 > 1)) throw new Error(`water.domain [${d.join(', ')}] has no area inside the slab`);
+  return [x0, z0, x1, z1];
+}
+
+/** The open sides: `water.openEdges`, else `water.open` ('+z', or none for null); the lab's ?edges=+x,-z (or none). */
+function edgesOf(spec: WaterSpec, query: URLSearchParams): { px: boolean; mx: boolean; pz: boolean; mz: boolean } {
+  const lab = query.get('edges');
+  const list: string[] = lab !== null ? (lab === 'none' ? [] : lab.split(',')) : (spec.openEdges ?? (spec.open === null ? [] : ['+z']));
+  return { px: list.includes('+x'), mx: list.includes('-x'), pz: list.includes('+z'), mz: list.includes('-z') };
+}
+
+/** The lab's ?sponge=width,rate (metres, per second; 0 for none); else the solver's default. */
+function spongeOf(query: URLSearchParams): { width: number; rate: number } | undefined {
+  const v = query.get('sponge')?.split(',').map(Number);
+  if (!v || !v.every(Number.isFinite)) return undefined;
+  return { width: v[0] ?? 0, rate: v[1] ?? 1.5 };
+}
+
 export interface StillResult {
   backend: string;
   steps: number;
@@ -258,6 +286,10 @@ export interface WaterChecks {
    *  threshold, the mean foam and the share over 0.3, the mean milky film and the mean dissipation (foam.ts FILM,
    *  DISSIPATION: th (r / h) q^2, a second). */
   transect: (x: number, seconds?: number, every?: number, stride?: number) => Promise<{ z: number[]; depth: number[]; hs: number[]; brk: number[]; breaking: number[]; foam: number[]; white: number[]; film: number[]; loss: number[]; ratio: number[]; rise: number[] }>;
+  /** The sea at world points (x, z) as it runs, read every `every` seconds for `seconds`: the still depth there, the
+   *  significant height (4 x the standard deviation of eta) and the highest crest over the level (null outside the
+   *  domain). For the swell's height through a domain's open edges and in a cape's lee. */
+  probe: (points: [number, number][], seconds?: number, every?: number) => Promise<{ x: number; z: number; still: number | null; hs: number | null; crest: number | null }[]>;
   /** Milliseconds a full update of the wind sea's tiles takes on the GPU: `n` updates at distinct times, one wait for
    *  the GPU at the end, minus the same wait after `n` solver steps' worth of nothing (null without a wind sea). */
   windseaCost: (n?: number) => Promise<{ ms: number; passes: number; live: number } | null>;
@@ -291,7 +323,11 @@ export interface Water {
 }
 
 export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
-  const { width, depth } = ctx.slab;
+  // The solver's domain (round three): `water.domain`, a rectangle of the slab in world metres, or the whole slab.
+  const dom = domainOf(spec, ctx.slab);
+  const [ox, oz] = [dom[0], dom[1]];
+  const width = dom[2] - dom[0];
+  const depth = dom[3] - dom[1];
   const nx = spec.grid?.[0] ?? 768;
   const ny = spec.grid?.[1] ?? Math.round((nx * depth) / width);
   const dx = width / nx;
@@ -299,11 +335,12 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   // The bed at cell centres, as reference.ts resampleBed takes it: bilinear between the heights' samples.
   const bed = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) {
-    const z = (j + 0.5) * dx - depth / 2;
-    for (let i = 0; i < nx; i++) bed[j * nx + i] = ctx.heightAt((i + 0.5) * dx - width / 2, z);
+    const z = (j + 0.5) * dx + oz;
+    for (let i = 0; i < nx; i++) bed[j * nx + i] = ctx.heightAt((i + 0.5) * dx + ox, z);
   }
   const upBearing = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
-  const edge = spec.open === null ? 'wall' : 'open';
+  const edges = edgesOf(spec, ctx.query);
+  const edge = edges.px || edges.mx || edges.pz || edges.mz ? 'open' : 'wall';
   const swellComponents = swellOf(spec, upBearing, ctx.query.get('spectrum') === 'off');
   const solver = createSolver(ctx.renderer, ctx.backend, {
     nx,
@@ -313,6 +350,9 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     level: spec.level,
     dt: WATER_DT,
     seaEdge: edge,
+    origin: [ox, oz],
+    edges,
+    sponge: spongeOf(ctx.query),
     swell: swellComponents,
     forcing: spec.forcing ?? true,
     gate: gateOf(spec, ctx.query),
@@ -321,7 +361,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   });
   // the ripple layer (ripples.ts): on unless the def says false or the address ?ripples=off
   const rippleSpec = spec.ripples === false ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
-  const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined, wake: ctx.query.get('wake') === 'line' ? 'line' : undefined }) : null;
+  const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, origin: [ox, oz], level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined, wake: ctx.query.get('wake') === 'line' ? 'line' : undefined }) : null;
   solver.setRoute(ripples ? ROUTE : null);
   // ---- the still regime (the manual, WATER, still water). A sea with no swell coming in (none, or forcing off and
   // faded) and nothing done to it since the last reset is asleep: no solver or foam passes, its textures as they
@@ -365,10 +405,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const reachesSolver = (x0: number, z0: number, x1: number, z1: number, reach: number): boolean => {
     if (!ripples) return true;
     const lv = Math.fround(spec.level);
-    const i0 = Math.max(0, Math.floor((Math.min(x0, x1) - reach) / dx + nx / 2));
-    const i1 = Math.min(nx - 1, Math.floor((Math.max(x0, x1) + reach) / dx + nx / 2));
-    const j0 = Math.max(0, Math.floor((Math.min(z0, z1) - reach) / dx + ny / 2));
-    const j1 = Math.min(ny - 1, Math.floor((Math.max(z0, z1) + reach) / dx + ny / 2));
+    const i0 = Math.max(0, Math.floor((Math.min(x0, x1) - reach) / dx - ox / dx));
+    const i1 = Math.min(nx - 1, Math.floor((Math.max(x0, x1) + reach) / dx - ox / dx));
+    const j0 = Math.max(0, Math.floor((Math.min(z0, z1) - reach) / dx - oz / dx));
+    const j1 = Math.min(ny - 1, Math.floor((Math.max(z0, z1) + reach) / dx - oz / dx));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (lv - bed[j * nx + i] < ROUTE[1] + 0.01) return true;
     return false;
   };
@@ -412,7 +452,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         if (j > jz1) jz1 = j;
       }
     }
-    if (ix1 >= 0) mirror = createMirror(ctx, spec.level, [ix0 * dx - width / 2, jz0 * dx - depth / 2, (ix1 + 1) * dx - width / 2, (jz1 + 1) * dx - depth / 2], mirrorOpts);
+    if (ix1 >= 0) mirror = createMirror(ctx, spec.level, [ix0 * dx + ox, jz0 * dx + oz, (ix1 + 1) * dx + ox, (jz1 + 1) * dx + oz], mirrorOpts);
   }
   const surface = makeSurface(ctx, timed, foam, foaming, ripples, windsea, mirror ? mirror.colour : null);
   ctx.world.add(surface.mesh);
@@ -455,7 +495,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
           }
         }
         const i = at % nx;
-        lastQuiet = { off, speed, foam: most, at: [(i + 0.5) * dx - width / 2, ((at - i) / nx + 0.5) * dx - depth / 2, r.H[4 * at] - bed[at], bed[at]] };
+        lastQuiet = { off, speed, foam: most, at: [(i + 0.5) * dx + ox, ((at - i) / nx + 0.5) * dx + oz, r.H[4 * at] - bed[at], bed[at]] };
         if (off < QUIET_OFF && speed < QUIET_SPEED && most < 0.01 && Number.isFinite(off + speed)) {
           // all of it within a millimetre: back to the still state bit for bit; else (films left on a bank by a
           // swash, which the scheme holds where they lie) asleep as it stands
@@ -503,12 +543,12 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const part = <T extends object>(v: boolean | T | undefined): T | null => (v === false ? null : v === true || v === undefined ? ({} as T) : v);
   const stoneSpec = spec.pointer === false ? null : part(spec.pointer?.stone);
   const wakeSpec = spec.pointer === false ? null : part(spec.pointer?.wake);
-  const stoneRadius = Math.max(stoneSpec?.radius ?? width / 110, 3 * dx);
+  const stoneRadius = Math.max(stoneSpec?.radius ?? ctx.slab.width / 110, 3 * dx);
   const stoneDepth = stoneSpec?.depth ?? 0.36 * stoneRadius;
   const stoneEvery = stoneSpec?.every ?? 0.12;
-  const wakeSigma = Math.max(wakeSpec?.radius ?? width / 225, 2 * dx);
+  const wakeSigma = Math.max(wakeSpec?.radius ?? ctx.slab.width / 225, 2 * dx);
   const wakeSpeed = wakeSpec?.speed ?? 1.5;
-  const wakeFull = wakeSpec?.full ?? width / 12;
+  const wakeFull = wakeSpec?.full ?? ctx.slab.width / 12;
   /** Of a wake's push, the part along the path (the rest of this file's numbers part the water from it). */
   const WAKE_ALONG = 0.5;
   /** What the ripple layer is given of the hand (ripples.ts; this file routes it by still depth). A stone: a dip
@@ -527,8 +567,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const isStill = (): boolean => ctx.governor.spec.still;
   /** Whether the still sea covers (x, z). The passes themselves go by the depth there is. */
   const wetAt = (x: number, z: number): boolean => {
-    const i = Math.floor(x / dx + nx / 2);
-    const j = Math.floor(z / dx + ny / 2);
+    const i = Math.floor(x / dx - ox / dx);
+    const j = Math.floor(z / dx - oz / dx);
     return i >= 0 && i < nx && j >= 0 && j < ny && bed[j * nx + i] < level32p;
   };
   /** A stone's splash is three beats, each a stone pass: the dip, the water thrown back up out of it as it
@@ -551,8 +591,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     if (clock() - lastStone < stoneEvery - 1e-9) return false;
     lastStone = clock();
     const r = Math.max(radius, 3 * dx);
-    const i = Math.floor(x / dx + nx / 2);
-    const j = Math.floor(z / dx + ny / 2);
+    const i = Math.floor(x / dx - ox / dx);
+    const j = Math.floor(z / dx - oz / dx);
     const beat = r / Math.sqrt(GRAVITY * Math.max(level32p - bed[j * nx + i], 1));
     // (the solver's beats only where its share is not exactly 0: the still regime)
     if (forced() || reachesSolver(x, z, x, z, 3 * r + 2 * dx)) {
@@ -723,7 +763,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       if (Math.abs(v) > maxH) {
         maxH = Math.abs(v);
         const i = k % nx;
-        at = [(i + 0.5) * dx - width / 2, ((k - i) / nx + 0.5) * dx - depth / 2];
+        at = [(i + 0.5) * dx + ox, ((k - i) / nx + 0.5) * dx + oz];
       }
     }
     let maxSlope = 0;
@@ -770,7 +810,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         // edge, a 3 m hump 6 m wide dropped in the bay
         solver.setForcing(false);
         solver.setSeaEdge('wall');
-        solver.reset({ tilt: 0.4 / (width / 2), x: 0, z: depth / 4, sigma: 6, amp: 3 });
+        solver.reset({ tilt: 0.4 / (width / 2), x: ox + width / 2, z: oz + 0.75 * depth, sigma: 6, amp: 3 });
         foam.reset();
         const first = await read();
         const v0 = first.volume;
@@ -829,14 +869,14 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     column: async (x, span = 12) => {
       const r = await solver.readback();
       const f = await foam.readback();
-      const i = Math.max(0, Math.min(nx - 1, Math.floor(x / dx + nx / 2)));
+      const i = Math.max(0, Math.min(nx - 1, Math.floor(x / dx - ox / dx)));
       let j0 = ny - 1;
       while (j0 > 0 && r.H[4 * (j0 * nx + i)] - bed[j0 * nx + i] > hDry) j0--;
       const out = { z: [] as number[], bed: [] as number[], depth: [] as number[], foam: [] as number[], wet: [] as number[] };
       const r3 = (v: number): number => Math.round(v * 1000) / 1000;
       for (let j = Math.min(ny - 1, j0 + span); j >= Math.max(0, j0 - span); j--) {
         const k = j * nx + i;
-        out.z.push(r3((j + 0.5) * dx - depth / 2));
+        out.z.push(r3((j + 0.5) * dx + oz));
         out.bed.push(r3(bed[k]));
         out.depth.push(r3(r.H[4 * k] - bed[k]));
         out.foam.push(r3(f[4 * k]));
@@ -844,11 +884,44 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       }
       return out;
     },
+    probe: async (points, seconds = 30, every = 0.25) => {
+      if (busy) throw new Error('water: a check is running');
+      busy = true;
+      try {
+        const cells = points.map(([x, z]) => {
+          const i = Math.floor((x - ox) / dx);
+          const j = Math.floor((z - oz) / dx);
+          return i >= 0 && i < nx && j >= 0 && j < ny ? j * nx + i : -1;
+        });
+        const s1 = new Float64Array(points.length), s2 = new Float64Array(points.length), top = new Float64Array(points.length).fill(-Infinity);
+        const samples = Math.max(1, Math.round(seconds / every));
+        for (let q = 0; q < samples; q++) {
+          await run(Math.max(1, Math.round(every / WATER_DT)));
+          const r = await solver.readback();
+          cells.forEach((k, n) => {
+            if (k < 0) return;
+            const e = r.H[4 * k] - spec.level;
+            s1[n] += e;
+            s2[n] += e * e;
+            top[n] = Math.max(top[n], e);
+          });
+        }
+        return points.map(([x, z], n) => {
+          const k = cells[n];
+          if (k < 0) return { x, z, still: null, hs: null, crest: null };
+          const m = s1[n] / samples;
+          const r3 = (v: number): number => Math.round(v * 1000) / 1000;
+          return { x, z, still: r3(spec.level - bed[k]), hs: r3(4 * Math.sqrt(Math.max(s2[n] / samples - m * m, 0))), crest: r3(top[n]) };
+        });
+      } finally {
+        busy = false;
+      }
+    },
     transect: async (x, seconds = 20, every = 0.25, stride = 4) => {
       if (busy) throw new Error('water: a check is running');
       busy = true;
       try {
-        const i = Math.max(0, Math.min(nx - 1, Math.floor(x / dx + nx / 2)));
+        const i = Math.max(0, Math.min(nx - 1, Math.floor(x / dx - ox / dx)));
         const js: number[] = [];
         for (let j = ny - 1; j >= 0 && level32p - bed[j * nx + i] > -0.5; j -= stride) js.push(j);
         const n = js.length;
@@ -880,7 +953,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         const r3 = (v: number): number => Math.round(v * 1000) / 1000;
         const per = (a: Float64Array, m: number): number => (cnt[m] > 0 ? a[m] / cnt[m] : 0);
         return {
-          z: js.map((j) => r3((j + 0.5) * dx - depth / 2)),
+          z: js.map((j) => r3((j + 0.5) * dx + oz)),
           depth: js.map((j) => r3(level32p - bed[j * nx + i])),
           hs: js.map((_, m) => r3(4 * Math.sqrt(Math.max(0, per(s2, m) - per(s1, m) ** 2)))),
           brk: js.map((_, m) => r3(per(b1, m))),
@@ -946,7 +1019,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
           for (let tries = 0; tries < 10000; tries++) {
             const i = Math.floor(rnd() * nx);
             const j = Math.floor(rnd() * ny);
-            if (bed[j * nx + i] < level32p - 0.05) return [(i + 0.5) * dx - width / 2, (j + 0.5) * dx - depth / 2];
+            if (bed[j * nx + i] < level32p - 0.05) return [(i + 0.5) * dx + ox, (j + 0.5) * dx + oz];
           }
           throw new Error('water: no wet place found');
         };
@@ -1021,9 +1094,9 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       if (!ripples) return null;
       const r = await ripples.readback();
       const { nx, dx } = ripples;
-      const j = Math.floor((z + depth / 2) / dx);
+      const j = Math.floor((z - oz) / dx);
       const out: number[] = [];
-      for (let i = Math.floor((x0 + width / 2) / dx); i <= Math.floor((x1 + width / 2) / dx); i++) out.push(Math.round(r.h[j * nx + i] * 1000));
+      for (let i = Math.floor((x0 - ox) / dx); i <= Math.floor((x1 - ox) / dx); i++) out.push(Math.round(r.h[j * nx + i] * 1000));
       return out;
     },
     rippleDecay: async (x, z, at = [0.5, 2, 5, 10, SLEEP - 0.1]) => {
@@ -1047,8 +1120,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
             if (i < 40 || j < 40 || i >= nx - 40 || j >= ny - 40) continue;
             if (bed[k] < low) {
               low = bed[k];
-              px = (i + 0.5) * dx - width / 2;
-              pz = (j + 0.5) * dx - depth / 2;
+              px = (i + 0.5) * dx + ox;
+              pz = (j + 0.5) * dx + oz;
             }
           }
         }
@@ -1093,7 +1166,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       }
       const c = Math.sqrt(GRAVITY * (wet ? sum / wet : 1));
       const cols: number[] = [];
-      for (let i = 0; i < nx; i += 4) if (lvl - bed[(ny - 1) * nx + i] > 0) cols.push((i + 0.5) * dx - width / 2);
+      for (let i = 0; i < nx; i += 4) if (lvl - bed[(ny - 1) * nx + i] > 0) cols.push((i + 0.5) * dx + ox);
       const parts = comps.map((w) => {
         const omega = (2 * Math.PI) / w.period;
         const d = (w.dirDeg * Math.PI) / 180;
@@ -1139,8 +1212,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       const count = new Array(bands).fill(0);
       let any = 0;
       let columns = 0;
-      const i0 = Math.max(0, Math.floor(x0 / dx + nx / 2));
-      const i1 = Math.min(nx - 1, Math.floor(x1 / dx + nx / 2));
+      const i0 = Math.max(0, Math.floor(x0 / dx - ox / dx));
+      const i1 = Math.min(nx - 1, Math.floor(x1 / dx - ox / dx));
       for (let i = i0; i <= i1; i += every) {
         let j0 = 0;
         while (j0 < ny && r.H[4 * (j0 * nx + i)] - bed[j0 * nx + i] <= 1e-3) j0++;
@@ -1196,6 +1269,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     foamAt: foam.at,
     grid: [nx, ny],
     cell: dx,
+    origin: [ox, oz],
     level: spec.level,
     get time() {
       return clock();

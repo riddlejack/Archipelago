@@ -23,8 +23,14 @@ export const water: WaterSpec = {
   breaking: [0.12, 0.28],
   open: '+z',
   look: {
-    absorption: [0.5, 0.16, 0.09],
-    deep: 0x2f5b8a,
+    // Round three (he found the water surprisingly shallow; he ruled the sea stays true):
+    // the depth is the survey's, and the colour follows it. The surf zone's water carries sand and bubbles, so the
+    // bed is gone by about 4 m (blue keeps 0.34 of the bed through a 2 m column seen from his lookout, 0.08 through
+    // 5 m), where the clear-water default showed it through 5 m and the drawn ripples and the shallow tongues read
+    // as a lagoon you could stand in; `deep` a little greener toward his offshore water (p20 to p50 of his cover's
+    // water 65,132,167 to 91,149,182; ours from his vantage 69,130,165 to 93,142,177, was 73,131,163 to 97,143,177).
+    absorption: [0.6, 0.3, 0.2],
+    deep: 0x2a6a8a,
     wind: { speed: 2.96, from: 199 },
     ripple: { slope: 0.135, tiles: [23, 5.3] },
     foaming: { life: [9, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },

@@ -20,7 +20,30 @@ async function start() {
   if (!host) return;
   const { def, places } = await loadSandToSea(layout, q);
   const handle = await mountIsland(host, def);
-  if (places.worm) handle.onPick(places.worm.pick); // `?worm=1`: a click on the dunes plants a thumper
+  if (places.worm) handle.onPick(places.worm.pick); // a click on the dunes plants a thumper (`?worm=0` turns it off)
+  // The prompt, a draft: the words are Jack's to choose, and on the islands page the shell shows them (page/words.ts).
+  // In the rooms' manner ("Click the ice", "Click the sand to feed the gull"): one plain line in the serif, "Tap" under
+  // a finger; it goes once the worm has come (worm.onRun). `?prompt=0` leaves it off.
+  const worm = places.worm;
+  if (worm && q.get('prompt') !== '0' && !q.has('wormAt') && !q.has('wormAuto')) {
+    const say = document.createElement('div');
+    say.style.cssText = 'position:fixed;left:28px;bottom:26px;z-index:4;pointer-events:none;color:#ece6da;transition:opacity 700ms ease;'
+      + "font:400 22px/1.2 ui-serif,'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;letter-spacing:-0.005em;";
+    const line = document.createElement('p');
+    line.style.margin = '0';
+    line.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap the dunes' : 'Click the dunes';
+    const draft = document.createElement('p');
+    draft.style.cssText = 'margin:6px 0 0;font:400 11px/1.3 ui-sans-serif,system-ui,sans-serif;letter-spacing:0.04em;opacity:0.55;';
+    draft.textContent = 'DRAFT WORDS (JACK’S TO CHOOSE)';
+    say.append(line, draft);
+    document.body.append(say);
+    const off = worm.onRun((phase) => {
+      if (phase !== 'start') return;
+      say.style.opacity = '0';
+      setTimeout(() => say.remove(), 800);
+      off();
+    });
+  }
   const beside = BESIDE[q.get('beside') ?? ''];
   if (beside) {
     const box = document.getElementById('beside')!;

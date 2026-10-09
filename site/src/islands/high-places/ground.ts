@@ -4,15 +4,15 @@
 // grass and leaf colours measured on his photographs (light.ts, GRASS and LEAF), and their sun side and shade come
 // from the light.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, exp, float, fwidth, max, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
-import { BASE, type Cut } from './cut';
+import { attribute, cameraPosition, dot, exp, float, fwidth, max, min, mix, positionLocal, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import { loadTexture } from '../textures';
+import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, type Cut, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
 import { GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
 import { forestRise } from './trees';
 
-/** How many height samples to a mesh vertex: the ground's shape needs far fewer triangles than its shading, which
- *  is carried at the file's full resolution by a normal texture. */
-export const MESH_STEP: Record<string, number> = { village: 2, 'village-wide': 2, town: 2, bowl: 2, capped: 2, lake: 2 };
+// (MESH_STEP: how many height samples to a vertex of the drawn ground, now in cut.ts beside the inlay's)
+export { MESH_STEP };
 
 function grid(cut: Cut, y: (i: number) => number, step = 1) {
   const { w, h, W, D } = cut;
@@ -44,8 +44,8 @@ function quads(gw: number, gh: number, keep?: (i: number, j: number) => boolean)
 }
 
 /** A height field's normals at the file's resolution as a texture (xyz * 0.5 + 0.5), row 0 the far edge. */
-function normalTexture(cut: Cut, y: (i: number) => number) {
-  const { w, h, W, D } = cut;
+function normalTexture(g: { w: number; h: number; W: number; D: number }, y: (i: number) => number) {
+  const { w, h, W, D } = g;
   const dx = W / (w - 1), dz = D / (h - 1);
   const px = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) {
@@ -68,12 +68,91 @@ function normalTexture(cut: Cut, y: (i: number) => number) {
   return t;
 }
 
-const GROUND_N = new WeakMap<Cut, THREE.DataTexture>();
-/** The bare ground's facing at the file's resolution: made once for a cut, used by the ground and by the forest on it. */
-function groundNormal(cut: Cut) {
-  let t = GROUND_N.get(cut);
-  if (!t) GROUND_N.set(cut, (t = normalTexture(cut, (o) => cut.ground[o])));
+const GROUND_N = new WeakMap<Cut | Inlay, THREE.DataTexture>();
+/** The bare ground's facing at the file's resolution: made once for a cut (or its inlay), used by the ground and by
+ *  the forest on it. */
+function groundNormal(g: Cut | Inlay) {
+  let t = GROUND_N.get(g);
+  if (!t) GROUND_N.set(g, (t = normalTexture(g, (o) => g.ground[o])));
   return t;
+}
+
+/** The inlay's share at a world position (TSL): 0 on its edge and outside, 1 from INLAY_BLEND metres in (as
+ *  Inlay.weight on the CPU). */
+export function inlayWeight(inl: Inlay, p: any) {
+  const [x0, z0, x1, z1] = inl.rect;
+  const d = min(min(p.x.sub(x0), float(x1).sub(p.x)), min(p.z.sub(z0), float(z1).sub(p.z)));
+  return smoothstep(0.0, INLAY_BLEND, d);
+}
+/** A world (x, z) node to the inlay's own 0..1 (as env.slabUv is to the cut's). */
+export function inlayUv(inl: Inlay, xz: any) {
+  const [x0, z0] = inl.rect;
+  return xz.sub(vec2(x0, z0)).div(vec2(inl.W, inl.D));
+}
+
+/** The cut's drawn mesh with the inlay's rectangle left out (its edges lie on the mesh's lattice): which quads of a
+ *  grid of gw x gh vertices, every `step`-th sample, are kept. */
+function outsideInlay(cut: Cut, step: number) {
+  const inl = cut.inlay;
+  if (!inl) return undefined;
+  const q = (cut.W / (cut.w - 1)) * step;
+  const [x0, z0, x1, z1] = inl.rect;
+  const i0 = Math.round((x0 + cut.W / 2) / q), i1 = Math.round((x1 + cut.W / 2) / q);
+  const j0 = Math.round((z0 + cut.D / 2) / q), j1 = Math.round((z1 + cut.D / 2) / q);
+  return (i: number, j: number) => i < i0 || i >= i1 || j < j0 || j >= j1;
+}
+
+/** The inlay's drawn grid with a skirt: `y` its vertex heights (gw x gh, every INLAY_STEP-th sample), `extra` a second
+ *  per-vertex value carried down the skirt (the canopy's lift), `keep` which quads. The skirt hangs `drop` metres
+ *  under the edge, both ways round, so that no sub-pixel crack between it and the cut's mesh lets the void through. */
+function inlayGeometry(inl: Inlay, y: Float32Array, o: { keep?: (i: number, j: number) => boolean; extra?: Float32Array; drop?: number } = {}) {
+  const { gw, gh } = inl.drawn;
+  const [x0, z0] = inl.rect;
+  const dx = (INLAY_STEP * inl.W) / (inl.w - 1), dz = (INLAY_STEP * inl.D) / (inl.h - 1);
+  const edge: number[] = [];
+  for (let i = 0; i < gw - 1; i++) edge.push(i); // far, left to right
+  for (let j = 0; j < gh - 1; j++) edge.push(j * gw + gw - 1); // right, far to near
+  for (let i = gw - 1; i > 0; i--) edge.push((gh - 1) * gw + i); // near, right to left
+  for (let j = gh - 1; j > 0; j--) edge.push(j * gw); // left, near to far
+  const n = gw * gh, m = edge.length;
+  const pos = new Float32Array((n + m) * 3);
+  const ex = o.extra ? new Float32Array(n + m) : null;
+  for (let j = 0, k = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++, k++) {
+      pos[k * 3] = x0 + i * dx;
+      pos[k * 3 + 1] = y[k];
+      pos[k * 3 + 2] = z0 + j * dz;
+      if (ex) ex[k] = o.extra![k];
+    }
+  }
+  const drop = o.drop ?? 4;
+  edge.forEach((v, e) => {
+    pos[(n + e) * 3] = pos[v * 3];
+    pos[(n + e) * 3 + 1] = pos[v * 3 + 1] - drop;
+    pos[(n + e) * 3 + 2] = pos[v * 3 + 2];
+    if (ex) ex[n + e] = ex[v];
+  });
+  const top = quads(gw, gh, o.keep);
+  const idx = new Uint32Array(top.length + m * 12);
+  idx.set(top);
+  let t = top.length;
+  for (let e = 0; e < m; e++) {
+    const a = edge[e], b = edge[(e + 1) % m], c = n + e, d = n + ((e + 1) % m);
+    if (o.keep) {
+      // only under kept ground (the canopy): where a quad next to this stretch of edge is drawn
+      const ia = a % gw, ja = Math.floor(a / gw), ib = b % gw, jb = Math.floor(b / gw);
+      const qi = Math.min(Math.min(ia, ib), gw - 2), qj = Math.min(Math.min(ja, jb), gh - 2);
+      if (!o.keep(qi, qj)) continue;
+    }
+    idx[t++] = a; idx[t++] = c; idx[t++] = b; idx[t++] = b; idx[t++] = c; idx[t++] = d;
+    idx[t++] = a; idx[t++] = b; idx[t++] = c; idx[t++] = b; idx[t++] = d; idx[t++] = c;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  if (ex) geo.setAttribute('lift', new THREE.BufferAttribute(ex, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx.subarray(0, t), 1));
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 // The shared CC0 ground sets (site/public/_islands/_textures, Poly Haven, credited in its manifest). Only their
@@ -90,14 +169,11 @@ function shared() {
   return (SHARED_SETS ??= loadShared());
 }
 async function loadShared() {
-  const loader = new THREE.TextureLoader();
   const out = {} as Record<SetName, (uvNode: any) => any>;
   await Promise.all((Object.keys(SETS) as SetName[]).map(async (k) => {
     const [name, mean, tile] = SETS[k];
-    const t = await loader.loadAsync(`${SHARED}/${name}/diff.webp`);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    // (decoded off the main thread: an <img> is decoded inside the first frame that draws it; the core, October 8)
+    const t = await loadTexture(`${SHARED}/${name}/diff.webp`, { anisotropy: 8 });
     out[k] = (uvNode: any) => dot(texture(t, uvNode.div(tile)).rgb, vec3(0.2126, 0.7152, 0.0722)).div(mean);
   }));
   return out;
@@ -190,16 +266,36 @@ export async function createGround(cut: Cut, env: Env) {
   const { pos, gw, gh } = grid(cut, (o) => cut.ground[o], step);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(new THREE.BufferAttribute(quads(gw, gh), 1));
+  // (with the village inlaid, its rectangle is left open here and drawn by the inlay's own mesh)
+  geo.setIndex(new THREE.BufferAttribute(quads(gw, gh, outsideInlay(cut, step)), 1));
   geo.computeBoundingSphere();
-  const nTex = groundNormal(cut);
+  const mesh = new THREE.Mesh(geo, await groundMaterial(cut, env, tex, null));
+  mesh.name = 'ground';
+  if (!cut.inlay) return { object: mesh as THREE.Object3D, positions: pos };
+  // The village at its own detail: its 1 m heights drawn every second sample, eased into this mesh's own surface over
+  // INLAY_BLEND metres inside its edge (cut.ts), and its rasters eased in over the same band (groundMaterial)
+  const fine = new THREE.Mesh(inlayGeometry(cut.inlay, cut.inlay.drawn.y), await groundMaterial(cut, env, tex, cut.inlay));
+  fine.name = 'ground (the village inlaid)';
+  const group = new THREE.Group();
+  group.name = 'ground';
+  group.add(mesh, fine);
+  return { object: group as THREE.Object3D, positions: pos };
+}
 
+/** The ground's material: the cut's rasters, and inside the inlay (`inl`) its own, eased in from its edge. */
+async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof loadShared>>, inl: Inlay | null) {
   const p = positionWorld;
   const uvS = env.slabUv(p.xz);
   // the ground's facing, from the survey at its own resolution (the mesh under it is coarser)
-  const normalWorld = texture(nTex, uvS).xyz.mul(2).sub(1).normalize();
-  const cov = texture(cut.cover, uvS);
-  const can = texture(cut.light, uvS).g; // canopy height / 64 m
+  let normalWorld: any = texture(groundNormal(cut), uvS).xyz.mul(2).sub(1).normalize();
+  let cov: any = texture(cut.cover, uvS);
+  let can: any = texture(cut.light, uvS).g; // canopy height / 64 m
+  if (inl) {
+    const k = inlayWeight(inl, p), uvI = inlayUv(inl, p.xz);
+    normalWorld = mix(normalWorld, texture(groundNormal(inl), uvI).xyz.mul(2).sub(1).normalize(), k).normalize();
+    cov = mix(cov, texture(inl.cover, uvI), k);
+    can = mix(can, texture(inl.light, uvI).g, k);
+  }
   const rock = cov.r, paved = cov.b, wet = cov.a;
   const away = cameraPosition.sub(p).length();
   const close = float(1).sub(smoothstep(140.0, 520.0, away));
@@ -278,7 +374,7 @@ export async function createGround(cut: Cut, env: Env) {
   // then the rock, its beds where the structure carries them, so they meet the faces' beds at the slab's edge.
   let planedK: any = float(0);
   let albedo: any = surface;
-  if (cut.cap !== null) {
+  if (cut.cap !== null && !inl) {
     const capT = await aboveCap(cut);
     const above = capT ? texture(capT, uvS).r : texture(cut.planed!, uvS).r.mul(8).sub(4);
     const aa = max(fwidth(above), float(0.02));
@@ -304,9 +400,7 @@ export async function createGround(cut: Cut, env: Env) {
   const inShade = env.foliage(vec3(LEAF.floor[0], LEAF.floor[1], LEAF.floor[2]), normalWorld, { ao: 0.45, sun: env.sunlit(p.xz).mul(0.12), sheen: 0.012 });
   mat.colorNode = mix(inSun, inShade, shadeUnder.mul(0.85)).mul(sunk);
   if (PROBE === 'meadow') mat.colorNode = vec3(grassK.mul(float(1).sub(shadeUnder)), env.sunlit(p.xz).mul(smoothstep(0.04, 0.06, dot(normalWorld, env.uSun as any))).mul(0.5), 1);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'ground';
-  return { object: mesh, positions: pos };
+  return mat;
 }
 
 /** A box mean of radius r cells, twice (near enough a Gaussian), by running sums. */
@@ -357,17 +451,56 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   const planedPx = cut.planed ? (cut.planed.image.data as Uint8Array) : null;
   const planed = (i: number, j: number) => !!planedPx && planedPx[(j * step * w + i * step) * 4] > 127;
   const bare = (i: number, j: number) => planed(i, j) || planed(i + 1, j) || planed(i, j + 1) || planed(i + 1, j + 1);
-  const idx = quads(gw, gh, (i, j) => (has(i, j) || has(i + 1, j) || has(i, j + 1) || has(i + 1, j + 1)) && !open(i, j) && !bare(i, j));
+  const out = outsideInlay(cut, step);
+  const idx = quads(gw, gh, (i, j) => (has(i, j) || has(i + 1, j) || has(i, j + 1) || has(i + 1, j + 1)) && !open(i, j) && !bare(i, j) && (!out || out(i, j)));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('lift', new THREE.BufferAttribute(lift, 1));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, canopyMaterial(cut, env, null));
+  mesh.name = 'canopy';
+  const inl = cut.inlay;
+  if (!inl) return { object: mesh as THREE.Object3D };
+  // The village's forest at its own detail: its hull from its 1 m canopy, eased into the cut's hull (and the drawn
+  // ground under it into the cut's) over INLAY_BLEND metres inside the edge, so the two sheets meet edge to edge
+  const fh = blurred(inl.canopy, inl.w, inl.h, Math.max(1, Math.round(4.5 / inl.cell)));
+  const cw = (w - 1) / step + 1, ch = (h - 1) / step + 1;
+  const coarseLift = drawnSurface(cw, ch, -cut.W / 2, -cut.D / 2, cut.W, cut.D, (i, j) => lift[j * gw + i]);
+  const { gw: fw, gh: fhh, y: ground } = inl.drawn;
+  const [x0, z0] = inl.rect;
+  const dx = (INLAY_STEP * inl.W) / (inl.w - 1), dz = (INLAY_STEP * inl.D) / (inl.h - 1);
+  const fy = new Float32Array(fw * fhh), fl = new Float32Array(fw * fhh);
+  for (let j = 0, k = 0; j < fhh; j++) {
+    for (let i = 0; i < fw; i++, k++) {
+      const x = x0 + i * dx, z = z0 + j * dz, wk = inl.weight(x, z);
+      const own = fh[j * INLAY_STEP * inl.w + i * INLAY_STEP];
+      fl[k] = wk >= 1 ? own : coarseLift(x, z) * (1 - wk) + own * wk;
+      fy[k] = ground[k] + fl[k] * 0.86;
+    }
+  }
+  const fhas = (i: number, j: number) => fl[j * fw + i] > 0.6;
+  const fopen = (i: number, j: number) => !!o.skip && o.skip(...cut.toMap(x0 + i * dx, z0 + j * dz));
+  const fine = new THREE.Mesh(
+    inlayGeometry(inl, fy, { extra: fl, drop: 3, keep: (i, j) => (fhas(i, j) || fhas(i + 1, j) || fhas(i, j + 1) || fhas(i + 1, j + 1)) && !fopen(i, j) }),
+    canopyMaterial(cut, env, inl),
+  );
+  fine.name = 'canopy (the village inlaid)';
+  const group = new THREE.Group();
+  group.name = 'canopy';
+  group.add(mesh, fine);
+  return { object: group as THREE.Object3D };
+}
 
+/** The canopy's material: the cut's crowns and rasters, and inside the inlay (`inl`) its own, eased in from its edge. */
+function canopyMaterial(cut: Cut, env: Env, inl: Inlay | null) {
   const p = positionWorld;
   const uvS = env.slabUv(p.xz);
-  const cov = texture(cut.cover, uvS);
-  const gn = texture(groundNormal(cut), uvS).xyz.mul(2).sub(1);
+  const kI = inl ? inlayWeight(inl, p) : null, uvI = inl ? inlayUv(inl, p.xz) : null;
+  /** a raster read from the cut's sheet, and inside the inlay from its own, eased in from its edge */
+  const both = (a: THREE.Texture, b: THREE.Texture | undefined | null) => (inl && b ? mix(texture(a, uvS), texture(b, uvI!), kI!) : texture(a, uvS));
+  const cov = both(cut.cover, inl?.cover);
+  const gn = both(groundNormal(cut), inl ? groundNormal(inl) : null).xyz.mul(2).sub(1);
   const groundSlope = gn.xz.div(max(gn.y, 0.2));
   const leafN = env.n(p.xz.mul(1.7));
   // the ground's rise per metre, for the stand's own shade (env.sunDepth, as the standing trees have it)
@@ -375,8 +508,8 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   const hullM = attribute('lift', 'float');
   let albedo: any, n: any, depthIn: any, below: any;
   if (cut.crown) {
-    const cn = texture(cut.crown.normal, uvS).xyz.mul(2).sub(1);
-    const ck = texture(cut.crown.kind, uvS);
+    const cn = both(cut.crown.normal, inl?.crown?.normal).xyz.mul(2).sub(1);
+    const ck = both(cut.crown.kind, inl?.crown?.kind);
     const crownSlope = cn.xz.div(max(cn.y, 0.3)).mul(0.8);
     // the slope carries the crowns: each takes the low sun on one side. A leaf's own facing breaks it a little.
     const slope = groundSlope.add(crownSlope).add(vec2(leafN.r.sub(0.5), leafN.g.sub(0.5)).mul(0.35));
@@ -417,12 +550,10 @@ export function createCanopy(cut: Cut, env: Env, o: { skip?: (e: number, n: numb
   // above nobody can tell; from the side that sheet is a skin on the cliff. As the trees rise it is let go, first
   // where the survey's own canopy (2 m cells) is thin and at the last everywhere: under standing trees what
   // shows between them is the ground in their shade (createGround), and the rock where they stand on rock.
-  const canopyM = texture(cut.light, uvS).g.mul(64.0);
+  const canopyM = both(cut.light, inl?.light).g.mul(64.0);
   const need = mix(float(-2.0), float(70.0), forestRise.mul(forestRise)); // (the sheet holds heights to 64 m)
   mat.opacityNode = smoothstep(need.sub(1.5), need.add(1.5), canopyM).mul(cut.planed ? smoothstep(0.6, 0.2, texture(cut.planed, uvS).r) : float(1));
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'canopy';
-  return { object: mesh };
+  return mat;
 }

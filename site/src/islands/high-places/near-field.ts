@@ -10,7 +10,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, float, fwidth, length, log2, max, mix, normalWorld, positionWorld, screenSize, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
-import { MESH_STEP } from './ground';
 import { leafCoverage, leafOf, type Env } from './light';
 import { planedReader } from './trees';
 import { ATLAS_PX, leafAtlas } from './near-atlas';
@@ -76,19 +75,10 @@ function kindOf(id: number, ground: number, h: number, flag: number): Kind {
   return u < 0.3 ? 'blossom' : u < 0.45 ? 'lilac' : 'shrub';
 }
 
-/** The drawn ground's own height: the same triangles ground.ts lays (every MESH_STEP-th sample, split b to c). */
+/** The drawn ground's own height: the same triangles ground.ts lays (every MESH_STEP-th sample, split b to c), and
+ *  inside the village inlaid in a wider cut, the inlay's own (cut.ts, drawnAt). */
 export function drawnGround(cut: Cut) {
-  const step = MESH_STEP[cut.name] ?? 1;
-  const { w, h, W, D } = cut;
-  const gw = (w - 1) / step + 1, gh = (h - 1) / step + 1;
-  const at = (i: number, j: number) => cut.ground[j * step * w + i * step];
-  return (x: number, z: number) => {
-    const fi = Math.min(gw - 1.0001, Math.max(0, (x / W + 0.5) * (gw - 1)));
-    const fj = Math.min(gh - 1.0001, Math.max(0, (z / D + 0.5) * (gh - 1)));
-    const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
-    const A = at(i, j), B = at(i + 1, j), C = at(i, j + 1), E = at(i + 1, j + 1);
-    return a + b <= 1 ? A + (B - A) * a + (C - A) * b : E + (C - E) * (1 - a) + (B - E) * (1 - b);
-  };
+  return cut.drawnAt;
 }
 
 function leafGeometry(l: Leaves) {

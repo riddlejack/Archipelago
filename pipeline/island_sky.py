@@ -73,6 +73,16 @@ ISLANDS = {
         # its axis (128); past 297.5 the far coast's cliffs stand over the horizon with the sea in front of them
         # to about 312, where the frame's own cliff closes it. Within about 5 degrees at 312, about 15 at 128.
         "sea": [127.0, 312.0],
+        # Round three (Jack, 8 October, of screenshots 02 and 03, wanted blue the whole way round): his water under the horizon at every bearing, not his heath through the air over the land's arc
+        # (which the engine's air muted to grey from the opening view), so the surround is the blue he liked from the
+        # land side at every azimuth. The arc above stays the record of where the sea is; `sea_all_round` sets it aside here.
+        "band": "sea",
+        "sea_all_round": True,
+        # and the engine's air under the band (sky.ts AIR) a clear sky blue at every bearing: the sky 12 degrees up
+        # (his cover's blue between the clouds, carried round) half way to his sea 6 degrees down, at 0.9 of its
+        # saturation; the default (the haze just over the horizon, a third toward the band, at 0.6) was the grey of
+        # screenshot 03 toward the sun's side
+        "air_under": {"from_band": 0.5, "sat": 0.9, "haze_at": 12.0, "band_at": 6.0},
         "clouds": "australia-20260317-003",
         "photos": [
             {
@@ -103,13 +113,20 @@ ISLANDS = {
         # deepening to the zenith. The dawn's warmth only as a band low toward the sun's bearing: the clear sky's
         # colour toward the sun over its colour away from it, kept to the lowest degrees (e^(-elevation / band)),
         # its brightening held to `warm` times, and the engine puts back `sun_glow` of the circumsolar factor (not 0.6: a broad cream aureole)
-        "sky_profile": {"from": "hallstatt-apr-20250428-002", "lift": 1.12, "haze": 0.18, "haze_to": 8.0, "band": 3.0, "warm": 1.25},
-        "sun_glow": 0.25,
-        # under the horizon: his lake's blue water, with a breath of all of it (the lit slope's light greens)
+        # Round three (Jack, 8 October, asked for the same blue sky on High Places; of Australia, for blue the whole way round): `all_round`, one sky at every
+        # bearing, his phone frame's clear dawn blue by elevation and the clear sky's own deepening above it, with no
+        # warm band toward the sun's bearing; under the horizon the same sky (`under_sky`: mirrored, as the still lake
+        # gives it back), so from the orbit the surround is one sky blue all round and the horizon is no line.
+        "sky_profile": {"from": "hallstatt-apr-20250428-002", "lift": 1.12, "haze": 0.18, "haze_to": 8.0, "band": 3.0, "warm": 1.25, "all_round": True},
+        "sun_glow": 0.1,
+        "under_sky": "mirror",
+        # (before round three, under the horizon: his lake's blue water, with a breath of all of it, the lit slope's
+        # light greens; still computed, and replaced by `under_sky`)
         "lake_blue": 0.85,
         "lake_haze": True,
-        # and the engine's air under the horizon nearer that band's colour and less muted than its default (sky.ts AIR)
-        "air_under": {"from_band": 0.6, "sat": 0.85, "haze_at": 8.0, "band_at": 6.0},
+        # the engine's air under the horizon (sky.ts AIR): the sky blue read 20 degrees up (the deepest his frame saw),
+        # none of the band's paler blue, at full saturation
+        "air_under": {"from_band": 0.0, "sat": 1.0, "haze_at": 20.0, "band_at": 6.0},
         # the sky's hue from his phone's frame at 04:41 (the clear sky the D7500's frames burn to white or grey), by
         # elevation as it saw it; the physical sky for the sun at 07:03 gives the shape and the warmth toward the
         # sun's bearing, where no frame of his tints it
@@ -579,10 +596,24 @@ def sky_from_profile(sky, prof_sky, sp, D, sun, T, bearings, sun_az):
         hz = sp["haze"] * float(np.clip(1 - rows[r] / sp["haze_to"], 0, 1))
         prof[r] = c * (1 - hz) + luminance(c) * hz
     out = np.empty_like(sky)
+    if sp.get("all_round"):
+        # one sky at every bearing: over what it saw, the clear sky's own deepening away from the sun (the median of
+        # the model over the bearings more than 90 degrees from it, glow out) brought to the profile's colour at its
+        # top, the same in every column; no warmth toward the sun's bearing (the engine's glow is the sun's only cue)
+        Pd = Pa / (glow_factor(D, sun, T)[:NB, away].mean(axis=1) ** GLOW)[:, None]
+        prof[:r_hi] = Pd[:r_hi] * (prof[r_hi] / Pd[r_hi])
+        out[:] = prof[:, None, :]
+        print(f"  sky all round from {sp['from']}: seen {rows[r_lo]:.1f} to {rows[r_hi]:.1f} degrees; zenith "
+              f"{np.round(linear_to_srgb(np.clip(prof[0], 0, 1)) * 255)}, at 20 {np.round(linear_to_srgb(np.clip(prof[int((90 - 20) / 180 * H)], 0, 1)) * 255)}, "
+              f"horizon {np.round(linear_to_srgb(np.clip(prof[-1], 0, 1)) * 255)}")
+        return out
     # over what it saw: the map's own sky (the model's deepening) brought to the profile's colour at its top
     k = prof[r_hi] / np.mean(sky[r_hi], axis=0)
     out[:r_hi] = sky[:r_hi] * k
     out[r_hi:] = prof[r_hi:, None, :]
+    # (the profile over what it saw, for the warm band's brightness below: left NaN there, the band's weight of
+    # nought times NaN was NaN, and every row above the frame's top came out black, 8 October)
+    prof[:r_hi] = np.mean(out[:r_hi], axis=1)
     # the dawn's warmth low toward the sun only: there the sky eases to the clear sky's own colour (brought to the
     # profile's brightness away from the sun, its brightening held to `warm` times), by how much brighter the clear
     # sky is there than away from the sun and by e^(-elevation / band)
@@ -732,10 +763,16 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
         dist = EYE / np.tan(depress * RAD)
         tr = np.exp(-3.912 * dist / spec["visibility_m"])[:, None, None]
         landp = land[None, None, :] * tr + haze[None, :, :] * (1 - tr)
-        s = sea_share(bearings, spec.get("sea"))[None, :, None]
+        s = sea_share(bearings, None if spec.get("sea_all_round") else spec.get("sea"))[None, :, None]
         under = seap[:, None, :] * s + landp * (1 - s)
         notes_under = ("over the sea his water per row (the darker 40 per cent of the frames' water: the sea between "
                        "whitecaps); over land his heath's median through the air from %d m up; the sea's arc %s" % (EYE, spec.get("sea")))
+    if spec.get("under_sky") == "mirror":
+        # under the horizon the sky itself, as still water gives it back: at d degrees down the sky d degrees up, at
+        # every bearing (no lake band, no land), so the horizon is the same pale blue both sides and the blue deepens
+        # downward as it deepens upward; the engine's air below takes over from about 2 to 11.5 degrees down
+        under[:] = sky[::-1][:NB]
+        notes_under = "the sky mirrored, d degrees down the sky d degrees up, at every bearing (one sky blue all round)"
     under[nband:] = under[nband - 1]
     under = blur(np.concatenate([np.repeat(under[:1], NB, axis=0), under], axis=0), 2.0, 0.5)[NB:]
     under[-1] = under[-1].mean(axis=0)

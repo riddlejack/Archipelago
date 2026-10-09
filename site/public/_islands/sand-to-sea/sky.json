@@ -1,0 +1,43 @@
+{
+ "$comment": "Written by pipeline/island_sand_to_sea_sky.py; do not edit by hand.",
+ "says": "one clear day sky at every bearing: deeper at the zenith, paling into the dusty haze at the horizon",
+ "sources": {
+  "zenith": {
+   "photo": "mallorca-20250406-008",
+   "srgb": [
+    86,
+    143,
+    210
+   ],
+   "box": "rows 0-110, columns 0-990 of 2200x1467"
+  },
+  "high": {
+   "photos": [
+    "morocco-20250403-018",
+    "morocco-20250403-014"
+   ],
+   "srgb": [
+    186,
+    209,
+    241
+   ],
+   "elevation_deg": 17.0
+  },
+  "horizon": {
+   "photo": "morocco-20250403-018",
+   "srgb": [
+    226,
+    227,
+    231
+   ],
+   "box": "rows 440-510, columns 440-1760 of 2200x1467"
+  }
+ },
+ "air_under": {
+  "from_band": 1.0,
+  "sat": 1.0,
+  "band_at": 20.0,
+  "haze_at": 2
+ },
+ "visibility_m": 25000
+}

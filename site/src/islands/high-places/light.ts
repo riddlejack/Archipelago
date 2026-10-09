@@ -8,6 +8,14 @@ import type { IslandContext } from '../types';
 import type { Cut } from './cut';
 
 export const SPAN_MIN = 150;
+/**
+ * The forest's light beside his cover (round three, 8 October; the tripod at 07:03 beside 0428-001 at 1:1, the wall
+ * left of the church, the brightest and darkest thirds of each region, sRGB): his lit crowns 251,231,89 and his
+ * shade there 135,171,165 (teal, and bright); ours were 198,191,121 and 62,82,73 (khaki, and dark). `fill`: the sky's
+ * light on a leaf, raised for the shade's detail (Jack, October 8, would trade realism for seeing the detail); `shadeSheen`: the sky off the leaves in shade, the teal of his shaded crowns.
+ * With LEAF's beech and larch (below) the lit crowns came to 216,207,102 and the shade to 91,114,97.
+ */
+const FOLIAGE = { fill: 1.6, shadeSheen: 3.5 } as const;
 /** 07:03, the stack's last frame */
 export const COVER_MIN = 63;
 
@@ -133,8 +141,12 @@ export function createEnv(cut: Cut): Env {
     // a leaf's waxy surface gives back a few per cent of the sky, most of it edge-on (Fresnel): in the shade that is
     // a fair part of what a leaf sends back, and it cools and greys a shaded hillside
     const edge = float(1).sub(abs(dot(normal, cameraPosition.sub(positionWorld).normalize())));
-    const sheen = uSky.mul(float(o.sheen ?? 0.05).mul(float(1).add(pow(edge, 3).mul(1.5)))).mul(ao);
-    return albedo.mul(direct.add(fill)).add(sheen);
+    // (only where the sun does not reach the leaf: on a lit crown it greyed the yellow, a blue of 0.05 to 0.1 in a
+    // lit beech's 0.16, where his lit wall in 0428-001 has none; his shaded crowns are teal, so in the shade it is
+    // FOLIAGE.shadeSheen times what it was)
+    const litShare = clamp(nl.mul(sun), 0, 1);
+    const sheen = uSky.mul(float((o.sheen ?? 0.05) * FOLIAGE.shadeSheen).mul(float(1).add(pow(edge, 3).mul(1.5)))).mul(ao).mul(float(1).sub(smoothstep(0.0, 0.5, litShare)));
+    return albedo.mul(direct.add(fill.mul(FOLIAGE.fill))).add(sheen);
   };
   const sunDepth = (grad: any, spacing: any) => {
     const flat = max(length(vec2(uSun.x, uSun.z)), 1e-3);
@@ -188,9 +200,16 @@ export function createEnv(cut: Cut): Env {
   const domeLight = (alt: number) => {
     if (!dome) return;
     domeAlt = alt;
-    const NA = 24, NE = 8;
+    // The sky the light is summed over is the sky his frames saw: the lowest 22.5 degrees (his phone's clear dawn
+    // blue, 11 to 22 degrees up, which the map holds at every bearing). Above it the map is the clear sky's model
+    // deepening to the zenith, which is the background's and was never measured; summed with the rest (8 October,
+    // round three, once the map's zenith came back from black) it lit the shade a deeper blue and, the level being
+    // held on a face turned up, every steep face darker (the shaded forest from the orbit 73,99,65 to 61,87,60, a cut
+    // face 87,113,120 to 72,93,96; his shaded conifers in 0428-001 are 48,147,143, brighter and greener). Over that
+    // band the island's light is what it was when its leaves, meadows and stone were matched.
+    const NA = 24, NE = 8, SEEN = 2;
     const c0 = [0, 0, 0], cx = [0, 0, 0], cy = [0, 0, 0], cz = [0, 0, 0];
-    for (let j = 0; j < NE; j++) {
+    for (let j = 0; j < SEEN; j++) {
       const e0 = (j / NE) * Math.PI / 2, e1 = ((j + 1) / NE) * Math.PI / 2, el = (e0 + e1) / 2;
       const dOmega = ((Math.sin(e1) - Math.sin(e0)) * 2 * Math.PI) / NA;
       for (let i = 0; i < NA; i++) {
@@ -300,12 +319,18 @@ export function sunColour(altDeg: number): [number, number, number] {
  *  Beech in bud (`bare`): high up the leaves are not out yet at the end of April. Beech unfolds its leaves at about
  *  500 m in the middle of April in a warm spring (April 2025 was one) and about three days later for every 100 m, so
  *  on the 28th it is in full leaf to about 900 m, unfolding to about 1,100 m, and above that still grey twigs and
- *  brown buds (FLUSH, in metres above the lake at 508 m). */
+ *  brown buds (FLUSH, in metres above the lake at 508 m).
+ *  Round three (8 October): beech and larch in leaf now take the cover's hue, not -006's. The cover is the bar
+ *  (JACKS-BAR, rule 7), and through the island's ACES curve any blue in a lit leaf shows: his lit wall, 251,231,89,
+ *  is red to green 1.6 to 2 and next to no blue in the island's light, which -006's leaf (0.86 and 0.24) cannot
+ *  reach under any sun. They were 0.1879, 0.2185, 0.0524 and 0.1614, 0.1834, 0.0624; now red to green 0.96 and
+ *  1.10, blue to green 0.04 and 0.03, the level about a quarter up (0.30, 0.27, 0.006 was lemon from the orbit).
+ *  Spruce and the buds keep -006's. */
 export const LEAF = {
-  beech: [0.1879, 0.2185, 0.0524],
+  beech: [0.26, 0.27, 0.01],
   bare: [0.0893, 0.085, 0.0723],
   spruce: [0.067, 0.0882, 0.037],
-  larch: [0.1614, 0.1834, 0.0624],
+  larch: [0.27, 0.245, 0.008],
   /** the forest floor under a closed stand: litter, moss and the stems */
   floor: [0.05, 0.056, 0.038],
 } as const;

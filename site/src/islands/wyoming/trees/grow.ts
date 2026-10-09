@@ -34,6 +34,8 @@ export const BLADE_FLOATS = 12, WOOD_FLOATS = 12;
 export const MAX_BLADES = 40000, MAX_WOOD = 8192;
 /** what a blade is: a needle-clad twig, an aspen leaf, a dry twig, a cottonwood's leaf spray, a willow's (the sprays are cards cut from the leaf atlas, library.ts) */
 export const NEEDLE = 0, LEAF = 1, DRY = 2, SPRAY = 3, SPRAY_W = 4;
+/** a far clump of a cottonwood's sprays, of a willow's (library.ts farClumps: a card cut from a clump tile, always turned to the eye) */
+export const CLUMP = 5, CLUMP_W = 6;
 /** what a piece of wood is (ROUGH: a cottonwood's furrowed bark; STEM: a willow's) */
 export const BARK = 0, DEAD = 1, PALE = 2, ROUGH = 3, STEM = 4;
 /** metres of bark the bark scan covers, each way (Poly Haven bark_willow_02: 2.15 m) */

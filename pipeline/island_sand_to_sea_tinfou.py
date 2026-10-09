@@ -676,6 +676,10 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     rockw = np.where(true_cols[None, :], 1.0, np.maximum(smooth(REAL_IN, 1.0, t_f), 0.55 * smooth(0.05, 0.35, t_f)))
     log(f"{lid}: masks {time.time() - t0:.1f} s; height {float(h.min()):.1f} to {float(h.max()):.1f} m")
 
+    # which way the ripples lie: the record's wind steered by the finished forms (pipeline/island_sand_to_sea_ripple_dir.py)
+    from pipeline.island_sand_to_sea_ripple_dir import ripple_directions
+    ripple_dir = ripple_directions(h, sand_f, FINE, wind, np.random.default_rng(S.SEED + 777), log=log)
+
     wd = {"x": xv, "d1": d1, "half": half, "zmouth": zmouth, "braid_z": float("nan"), "streamX": (xv + sx).astype(np.float32)}
     thrown = [{"x": big["x"], "z": big["z"], "w": big["across"], "H": big["height"], "stands": big["height"], "cls": 0}]
     return {
@@ -691,7 +695,7 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
                 "bigDune": {k: (round(v, 1) if isinstance(v, float) else v) for k, v in big.items()}, "judging": [round(jx, 1), round(jz, 1)], "judgingView": {"bearing": round(sun_az - 46.0, 1), **judged},
                 "thickestSand": round(float(sand.max()), 1), "terraces": len(zr) - 1, "valleyFloorY": list(VALLEY_Y),
                 "hamadaY": [HAMADA[0], HAMADA[0] + HAMADA[1]]},
-        "bedInfo": bed_info,
+        "bedInfo": bed_info, "rippleDir": ripple_dir,
     }
 
 

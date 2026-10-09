@@ -101,8 +101,13 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
   const opts: WaterWalls = lab === 'bands' ? BANDS_CHECK : spec.walls || {};
   const flat = opts.flat === true;
   const { nx, ny, dx } = solver;
+  // the slab (the skirt's border) and the solver's domain (round three, `water.domain`): a face of the domain gets
+  // a wall only where it lies on the slab's border, and only along the domain's stretch of it
   const W = ctx.slab.width;
   const D = ctx.slab.depth;
+  const [OX, OZ] = solver.origin;
+  const DW = nx * dx;
+  const DD = ny * dx;
   const level = spec.level;
 
   // ---- the two lines of each face, walked as the skirt walks them (left to right seen from outside)
@@ -113,14 +118,15 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
   const sx = hf && !own ? hf.nx : Math.round(W / coarse) + 1;
   const sz = hf && !own ? hf.nz : Math.round(D / coarse) + 1;
   const borderHeight = own && ctx.def.borderHeight ? ctx.def.borderHeight : ctx.heightAt;
-  // the surface mesh's vertex of cell (i, j): surface.ts, the outermost ring moved out to the slab's edge
-  const vx = (i: number): number => (i === 0 ? -W / 2 : i === nx - 1 ? W / 2 : (i + 0.5) * dx - W / 2);
-  const vz = (j: number): number => (j === 0 ? -D / 2 : j === ny - 1 ? D / 2 : (j + 0.5) * dx - D / 2);
-  const faces: { n: [number, number, number]; length: number; samples: number; at: (t: number) => [number, number]; cells: number; cell: (m: number) => [number, number]; along: (x: number, z: number) => number }[] = [
-    { n: [0, 0, 1], length: W, samples: sx, at: (t) => [(t - 0.5) * W, D / 2], cells: nx, cell: (m) => [m, ny - 1], along: (x) => x + W / 2 },
-    { n: [1, 0, 0], length: D, samples: sz, at: (t) => [W / 2, (0.5 - t) * D], cells: ny, cell: (m) => [nx - 1, ny - 1 - m], along: (_x, z) => D / 2 - z },
-    { n: [0, 0, -1], length: W, samples: sx, at: (t) => [(0.5 - t) * W, -D / 2], cells: nx, cell: (m) => [nx - 1 - m, 0], along: (x) => W / 2 - x },
-    { n: [-1, 0, 0], length: D, samples: sz, at: (t) => [-W / 2, (t - 0.5) * D], cells: ny, cell: (m) => [0, m], along: (_x, z) => z + D / 2 },
+  // the surface mesh's vertex of cell (i, j): surface.ts, the outermost ring moved out to the domain's edge
+  const vx = (i: number): number => (i === 0 ? OX : i === nx - 1 ? OX + DW : (i + 0.5) * dx + OX);
+  const vz = (j: number): number => (j === 0 ? OZ : j === ny - 1 ? OZ + DD : (j + 0.5) * dx + OZ);
+  const on = (a: number, b: number): boolean => Math.abs(a - b) < 0.5 * dx;
+  const faces: { n: [number, number, number]; length: number; samples: number; at: (t: number) => [number, number]; cells: number; cell: (m: number) => [number, number]; along: (x: number, z: number) => number; border: boolean; range: [number, number] }[] = [
+    { n: [0, 0, 1], length: W, samples: sx, at: (t) => [(t - 0.5) * W, D / 2], cells: nx, cell: (m) => [m, ny - 1], along: (x) => x + W / 2, border: on(OZ + DD, D / 2), range: [OX + W / 2, OX + DW + W / 2] },
+    { n: [1, 0, 0], length: D, samples: sz, at: (t) => [W / 2, (0.5 - t) * D], cells: ny, cell: (m) => [nx - 1, ny - 1 - m], along: (_x, z) => D / 2 - z, border: on(OX + DW, W / 2), range: [D / 2 - OZ - DD, D / 2 - OZ] },
+    { n: [0, 0, -1], length: W, samples: sx, at: (t) => [(0.5 - t) * W, -D / 2], cells: nx, cell: (m) => [nx - 1 - m, 0], along: (x) => W / 2 - x, border: on(OZ, -D / 2), range: [W / 2 - OX - DW, W / 2 - OX] },
+    { n: [-1, 0, 0], length: D, samples: sz, at: (t) => [-W / 2, (t - 0.5) * D], cells: ny, cell: (m) => [0, m], along: (_x, z) => z + D / 2, border: on(OX, -W / 2), range: [OZ + D / 2, OZ + DD + D / 2] },
   ];
   // how far above the still level the water may come on a face (run-up, a toy's hump): ground higher than this
   // gets no wall
@@ -132,15 +138,21 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
   const wall: number[] = [];
   const idx: number[] = [];
   for (const f of faces) {
-    const K = f.samples;
+    if (!f.border) continue;
+    // the skirt's samples along the domain's stretch of this side (one more at each end)
+    const N = f.samples;
+    const k0 = Math.max(0, Math.floor((f.range[0] / f.length) * (N - 1)));
+    const k1 = Math.min(N - 1, Math.ceil((f.range[1] / f.length) * (N - 1)));
+    const K = k1 - k0 + 1;
     const M = f.cells;
+    if (K < 2) continue;
     // the bottom line
     const bx = new Float64Array(K);
     const by = new Float64Array(K);
     const bz = new Float64Array(K);
     const bs = new Float64Array(K);
     for (let k = 0; k < K; k++) {
-      const t = k / (K - 1);
+      const t = (k0 + k) / (N - 1);
       const [x, z] = f.at(t);
       bx[k] = x;
       bz[k] = z;
@@ -148,7 +160,7 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
       bs[k] = t * f.length;
     }
     const groundAt = (s: number): number => {
-      const u = Math.min(Math.max((s / f.length) * (K - 1), 0), K - 1);
+      const u = Math.min(Math.max((s / f.length) * (N - 1) - k0, 0), K - 1);
       const k = Math.min(Math.floor(u), K - 2);
       return by[k] + (by[k + 1] - by[k]) * (u - k);
     };

@@ -91,6 +91,46 @@ export function sandExemplar(): THREE.Texture {
   return t;
 }
 
+/** Which way the ripples lie at each point (ripple-dir.png, pipeline/island_sand_to_sea_ripple_dir.py): the record's wind
+ * steered by the dunes. `on` is 1 once the sheet is on the GPU (until then the record's wind is used). */
+export interface RippleDirections {
+  texture: THREE.Texture;
+  on: ReturnType<typeof uniform>;
+  /** the sheet's uv at a point of the ground given as a world (x, z) node */
+  uv: (xz: any) => any;
+}
+const rippleSheets = new Map<string, { texture: THREE.Texture; on: ReturnType<typeof uniform> }>();
+/**
+ * The sheet of ripple directions at `url`, fetched once for the page and handed out at once (filled when it has come;
+ * a missing sheet leaves the record's wind). Data, read without colour conversion or flipping: image row 0 is the
+ * first row read.
+ */
+export function rippleDirectionSheet(url: string): { texture: THREE.Texture; on: ReturnType<typeof uniform> } {
+  const had = rippleSheets.get(url);
+  if (had) return had;
+  const t = new THREE.Texture();
+  t.colorSpace = THREE.NoColorSpace;
+  t.flipY = false;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  const on = uniform(0);
+  fetch(url)
+    .then((r) => {
+      if (!r.ok) throw new Error(`${url} answered ${r.status}`);
+      return r.blob();
+    })
+    .then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+    .then((bitmap) => {
+      t.image = bitmap;
+      t.needsUpdate = true;
+      on.value = 1;
+    })
+    .catch((e) => console.warn(`sand to sea: the ripples' directions are not baked (${e?.message ?? e}); they follow the record's wind`));
+  const out = { texture: t, on };
+  rippleSheets.set(url, out);
+  return out;
+}
 
 /** Lattice cells across noise.png (the script's default; eight texels a cell). */
 export const NOISE_CELLS = 64;
@@ -188,6 +228,8 @@ export interface SandOptions {
   macroNormal?: any;
   /** 0..1 how much of this ground is sand to the eye (left out: all of it); where it is 0 the ripples are not read */
   shows?: any;
+  /** which way the ripples lie at each point (left out: the record's wind everywhere) */
+  rippleDir?: RippleDirections;
 }
 
 /** A small hash of a lattice point (Dave Hoskins' hash44 without sine): four numbers in 0..1. */
@@ -204,13 +246,15 @@ function hash4(v: any) {
  * (metres) and the albedo's log, each blended over the triangle's three vertices so their spread holds.
  */
 function byExample(tex: THREE.Texture, p: any, reachX: any, reachY: any, windTo: [number, number], scale: number, edge: number,
-  counts: any, seed: number) {
+  counts: any, seed: number, dirs?: RippleDirections, bend?: any) {
   const E = EXEMPLAR;
   const texel = E.metresPerTexel * scale;
   const L = edge * scale;
   const windAngle = Math.atan2(windTo[1], windTo[0]);
-  const turn0 = Math.atan2(E.downwind[0][1], E.downwind[0][0]) - windAngle;
-  const turn1 = Math.atan2(E.downwind[1][1], E.downwind[1][0]) - windAngle;
+  const along0 = Math.atan2(E.downwind[0][1], E.downwind[0][0]);
+  const along1 = Math.atan2(E.downwind[1][1], E.downwind[1][0]);
+  const turn0 = along0 - windAngle;
+  const turn1 = along1 - windAngle;
   const reach = edge / E.metresPerTexel; // a vertex's reach, texels
   const margin = reach * 1.08 + 12;
   const atlas = vec2(E.cols, E.rows * E.patches);
@@ -218,12 +262,13 @@ function byExample(tex: THREE.Texture, p: any, reachX: any, reachY: any, windTo:
   // the turns or the taps is worked out. What it reads is set down before the branch, and it measures nothing in it
   // (the pixel's reach is handed in), so it is the same on either side of the branch's edge.
   const out = Fn(() => {
-    const pxz = property('vec2'), rx = property('vec2'), ry = property('vec2'), k = property('float');
+    const pxz = property('vec2'), rx = property('vec2'), ry = property('vec2'), k = property('float'), bd = property('float');
     const slope = property('vec2'), height = property('float'), albedo = property('float');
     pxz.assign(vec2(p.x, p.z));
     rx.assign(vec2(reachX.x, reachX.z));
     ry.assign(vec2(reachY.x, reachY.z));
     k.assign(counts);
+    bd.assign(bend ?? float(0));
     slope.assign(vec2(0, 0));
     height.assign(0);
     albedo.assign(0);
@@ -251,11 +296,26 @@ function byExample(tex: THREE.Texture, p: any, reachX: any, reachY: any, windTo:
       for (let i = 0; i < 3; i++) {
         const h = hash4(ids[i].add(seed));
         const second = step(E.firstShare, h.x); // 0: DSC_5107's patch, 1: DSC_5106's
-        const theta = mix(float(turn0), float(turn1), second).add(h.y.sub(0.5).mul(2 * 0.12)); // and up to 7 degrees either way
-        const c = cos(theta), s = sin(theta);
-        const rot = (v: any) => vec2(c.mul(v.x).sub(s.mul(v.y)), s.mul(v.x).add(c.mul(v.y)));
         // the vertex in the world, and where its sand comes from in the patch (texels)
         const vg = vec2(ids[i].x.add(ids[i].y.mul(0.5)), ids[i].y.mul(0.8660254)).mul(L);
+        let c: any, s: any;
+        if (dirs) {
+          // the patch turned so its lee faces the wind at this vertex, as the dunes steer it (the sheet's direction,
+          // read at the vertex, so each vertex's sand is one straight stretch of his and the turn bends across the
+          // grid), and up to 7 degrees either way: the turn from the world to the patch is its own downwind angle
+          // (with the jitter) less the wind's, as a cosine and a sine
+          const dv = texture(dirs.texture, dirs.uv(vg)).level(0).xy.mul(2).sub(1);
+          const d = normalize(mix(vec2(windTo[0], windTo[1]), dv, dirs.on));
+          const pa = mix(float(along0), float(along1), second).add(h.y.sub(0.5).mul(2 * 0.12)).add(bd);
+          const cp = cos(pa), sp = sin(pa);
+          c = cp.mul(d.x).add(sp.mul(d.y));
+          s = sp.mul(d.x).sub(cp.mul(d.y));
+        } else {
+          const theta = mix(float(turn0), float(turn1), second).add(h.y.sub(0.5).mul(2 * 0.12)).add(bd); // and up to 7 degrees either way
+          c = cos(theta);
+          s = sin(theta);
+        }
+        const rot = (v: any) => vec2(c.mul(v.x).sub(s.mul(v.y)), s.mul(v.x).add(c.mul(v.y)));
         const centre = vec2(mix(float(margin), float(E.cols - margin), h.z), mix(float(margin), float(E.rows - margin), h.w));
         const local = rot(pxz.sub(vg)).div(texel).add(centre);
         const uv = vec2(local.x, local.y.add(second.mul(E.rows))).div(atlas);
@@ -307,6 +367,12 @@ export function sandSurface(o: SandOptions) {
     .add(noise.at(along.div(9.5), across.div(27), 0.3457, 0.3672).x.mul(0.085));
   const swellB = noise.at(along.div(70), across.div(46), 0.0566, 0.4844).w.mul(0.1);
   const gentle = smoothstep(0.82, 0.93, N0.y); // none on a slip face
+  // The ripples bend over the rolls the light shows (the swells above, given to the light only, so the ripples cannot
+  // drape over them): a roll's cross-wind tilt turns them, about 20 degrees either way at a typical flank (swellB's
+  // spread is 0.027) and 35 at the most, the same for a pixel's three vertices, so each patch turns about its own
+  // vertex and the turn sweeps smoothly across the grid. `?bend=0` leaves it out; the dunes' own rolls are in the
+  // baked sheet (ripple-dir.png).
+  const bend = q.get('bend') === '0' ? float(0) : swellB.div(0.027).mul(0.35).add(swellA.mul(2.0)).clamp(-0.6, 0.6);
   // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the two
   const reachX = dFdx(p), reachY = dFdy(p);
   const footprint = max(length(reachX), length(reachY)).max(1e-4);
@@ -336,8 +402,10 @@ export function sandSurface(o: SandOptions) {
   // (`?exemplar=0` leaves his sand out, for measuring what it costs)
   const none = { slope: vec2(0, 0), height: float(0), albedo: float(0) };
   const useExemplar = q.get('exemplar') !== '0';
-  const near0 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37) : none;
-  const far1 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21) : none;
+  // (`?ripdir=0` lays them all along the record's wind, as before the dunes steered them)
+  const dirs = q.get('ripdir') === '0' ? undefined : o.rippleDir;
+  const near0 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37, dirs, bend) : none;
+  const far1 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21, dirs, bend) : none;
   const slopeW = near0.slope.mul(w0).add(far1.slope.mul(w1)).mul(u.ripple).mul(rippled);
   // height as a share of a ripple's (for the tone near the lens), and the albedo's log
   const rippleHeight = near0.height.mul(w0).add(far1.height.mul(w1).div(5)).div(SAND.wavelengths[0] / 15).mul(rippled);
@@ -362,6 +430,17 @@ export function sandSurface(o: SandOptions) {
   const hue = mix(vec3(1), vec3(1.07, 1.055, 1.03), pale).mul(mix(vec3(1), vec3(0.99, 0.91, 0.8), red));
   // his sand's own speckle (darker grains are redder: the blue goes first)
   const grain = exp(vec3(0.9, 1.05, 1.35).mul(albedoLog));
+  // And the grains themselves, close and low (his 05: not convincing as sand): sand a few metres off is a
+  // speckle of single grains, pale quartz and darker iron-stained ones, finer than his exemplar's 5 mm texels. A
+  // hash on a grid fixed in the world, a cell one and a half pixels across, the two sizes either side of the pixel's
+  // own blended by how far between them it is, so it neither crawls nor pops as the lens moves; gone by 5 cm a pixel
+  // (`?grains=0` leaves it out).
+  const cellHash = (c: any) => fract(sin(dot(floor(p.div(c)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+  const lodG = footprint.mul(1.5).max(0.0005).log2();
+  const cG = pow(float(2), floor(lodG));
+  const speck = mix(cellHash(cG), cellHash(cG.mul(2)), fract(lodG)).sub(0.5);
+  const grainsK = q.get('grains') === '0' ? float(0) : float(1).sub(smoothstep(0.012, 0.05, footprint)).mul(0.3);
+  const grains = vec3(1).add(vec3(0.85, 1.0, 1.25).mul(speck).mul(grainsK));
 
   // Sand on the move, two ways, both down the wind in gusts that travel with it.
   // Near the lens: the room's streamers, threads of saltating sand racing over the ripples (_sand-to-sea-glsl.ts,
@@ -422,10 +501,12 @@ export function sandSurface(o: SandOptions) {
   const V = normalize(cameraPosition.sub(p));
   const H = normalize(V.add(u.sun));
   const facet = normalize(n.add(vec3(rnd.sub(0.5), 0, rnd2.sub(0.5)).mul(0.9)));
-  const flash = pow(saturate(dot(facet, H)), 220).mul(smoothstep(0.93, 1.0, rnd)).mul(saturate(dot(N, u.sun).mul(4)))
+  // (a sunlit dune glitters: about a quarter of the cells are grains whose facet can mirror the sun, and a facet does
+  // so only within a few degrees, so a fraction of a degree of the lens does not flip them)
+  const flash = pow(saturate(dot(facet, H)), 150).mul(smoothstep(0.72, 1.0, rnd)).mul(saturate(dot(N, u.sun).mul(4)))
     .mul(float(1).sub(smoothstep(0.08, 0.4, footprint))); // only near: from across the slab they would be specks
 
-  const sandColour = u.albedo.mul(tone).mul(hue).mul(grain);
+  const sandColour = u.albedo.mul(tone).mul(hue).mul(grain).mul(grains);
   // A steep face turned from the sun (a slip face, a lee under a brink) looks out at the lit interdune and the next
   // dune's lit back, and takes far more of their light than a hollow's floor does: its own warm bounce, coming in as
   // the face turns from the sun, so the shade is a gradient lifted from the brink down, not a dark stroke.
@@ -439,7 +520,7 @@ export function sandSurface(o: SandOptions) {
     color: mix(mix(sandColour, vec3(0.93, 0.74, 0.47), saturate(streamers.mul(0.55))), u.albedo.mul(1.22), saturate(threads)),
     /** world space, unit */
     normal: n,
-    emissive: vec3(1.0, 0.93, 0.8).mul(flash).mul(u.sparkle).mul(2.2).add(slipBounce),
+    emissive: vec3(1.0, 0.93, 0.8).mul(flash).mul(u.sparkle).mul(3.0).add(slipBounce),
     roughness: 0.94,
     sheen: 0.3,
     /** metres of his ripples' relief, for the engine's `surface.relief` when it takes one from an island's own ground */

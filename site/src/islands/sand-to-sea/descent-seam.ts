@@ -103,6 +103,10 @@ export interface SeamOptions {
   roads?: [number, number, number][][];
   /** the island's own sea (def.ts): its hand-over to what stands behind it outside the slab, 0 to 1 */
   standInSea?: { toBackdrop: { value: number } };
+  /** under the day's dome (def.ts): the environment's day strength, and the haze's share (1 by day). The seam takes
+   *  the environment down with the sun (the dome is a day sky and does not darken by itself) and the haze out as its
+   *  own dusk comes in, so neither holds the day into the night; the hemisphere fill is the blue hour's light. */
+  dome?: { env: number; haze: { value: number } } | null;
 }
 
 export interface Seam {
@@ -336,6 +340,10 @@ export function createSeam(o: SeamOptions): Seam {
     for (const t of trailMeshes) t.visible = false;
     if (o.standInSea) o.standInSea.toBackdrop.value = 0;
     ctx.fill.position.copy(day.fillPos);
+    if (o.dome) {
+      ctx.scene.environmentIntensity = o.dome.env;
+      o.dome.haze.value = 1;
+    }
   };
 
   const apply = (p: number, literal = false) => {
@@ -384,6 +392,12 @@ export function createSeam(o: SeamOptions): Seam {
     U.domeIn.value = ss(M.dome[0], M.dome[1], p);
     U.seaIn.value = ss(M.sea[0], M.sea[1], p);
     if (o.standInSea) o.standInSea.toBackdrop.value = ss(M.seaOut[0], M.seaOut[1], p);
+    if (o.dome) {
+      // the day sky's light goes as the sun goes down through the air (none once it is under: the fill above is
+      // the twilight's), and its haze goes as the dusk's own sky comes in behind the island
+      ctx.scene.environmentIntensity = o.dome.env * Math.pow(ss(-1, 25, elDeg), 1.5);
+      o.dome.haze.value = 1 - U.domeIn.value;
+    }
     U.dark.value = dark;
     U.dip.value = Math.sqrt((2 * Math.max(0, ctx.camera.position.y)) / 6371000);
     const round = ss(0, 0.5, p);

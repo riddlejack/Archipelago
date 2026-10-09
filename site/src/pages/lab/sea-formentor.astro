@@ -1,0 +1,77 @@
+---
+// Lab (the engine's water, round three): Sand to sea with the engine's sea in place of its stand-in sheet, as the
+// island's thread will write it in its def (out-water/sand-to-sea-def-lines.md, the core-3 water builder's report).
+// Nothing here is read by the island or the page; the island folder is not touched.
+//
+// Address switches: ?wgrid=nx (cells across the domain; rows follow; default 786, 1.67 m cells; 655, 917, 1048 for 2, 1.43, 1.25 m), ?sea=stand-in (the
+// island as it is), ?edges=... ?sponge=w,rate ?windsea=off (the engine's), and the island's own (?layout is held
+// at t, the cut the domain is drawn for).
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="data:," />
+    <title>Sea at Formentor (lab)</title>
+    <style is:global>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; }
+      #island { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <script>
+      import * as THREE from 'three/webgpu';
+      import { mountIsland } from '../../islands/index';
+      import { loadSandToSea } from '../../islands/sand-to-sea/def';
+      import type { IslandContext, WaterSpec } from '../../islands/types';
+
+      const q = new URLSearchParams(location.search);
+      const { def } = await loadSandToSea('t', q);
+      if (q.get('sea') !== 'stand-in') {
+        // ---- the def lines for islands-sand-to-sea-3 (layout t: world x = slab x - 720, z = 360 - slab z)
+        const nx = Number(q.get('wgrid')) || 786;
+        const water: WaterSpec = {
+          level: 0,
+          // slab x 130 to 1440, the whole depth: the cove at the wadi's mouth (slab x 150 to 550 on the near edge),
+          // the far edge's small cove (445 to 540) and the cape end; the -x side (slab x 130) stands 1.3 m or more over the sea from edge to edge
+          domain: [-590, -360, 720, 360],
+          grid: [nx, Math.round((nx * 720) / 1310)],
+          // the cape's sea runs on past the cut on three sides: back (-z, upwind), front (+z) and tip (+x)
+          openEdges: ['-z', '+z', '+x'],
+          // the record has wind only (ERA5, 6 April 2025 19:00 GMT: 18.9 mph from 283, gusts 25.7): a wind sea grown
+          // over a 100 km fetch (JONSWAP's fetch laws: Hs 1.36 m, Tp 5.9 s; fully grown 1.53 m), from the wind's bearing
+          swell: { height: 1.4, period: 6, from: 283 },
+          // the wind sea (water/windsea.ts) carries only the young chop over it: a fetch of 13 km gives Hs 0.5 m at a
+          // 3 s peak (JONSWAP), everywhere, the lee and the cove included; the solver's swell above is the grown sea
+          // with the cape's shelter, reflection and run-up (1.4 and 0.5 m together: 1.49 m on the open side)
+          wind: { speed: 18.9 * 0.44704, from: 283, fetch: Number(q.get('fetch')) || 13000 },
+          look: {
+            // the Balearic sea over limestone: clearer than Australia's (red goes first, then green, blue last)
+            absorption: [0.45, 0.075, 0.04],
+            deep: 0x1d4f7a,
+            milk: 0xa4cbd0,
+            foaming: { life: [8, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 30 },
+          },
+        };
+        def.water = water;
+        const build = def.build;
+        def.build = (ctx: IslandContext) => {
+          // the island's stand-in sheet, hidden (its thread removes it with these lines)
+          const hide = (): void => {
+            const sheet = ctx.world.getObjectByName('sea (stand-in)');
+            if (sheet) sheet.visible = false;
+          };
+          const r = build?.(ctx);
+          if (r instanceof Promise) return r.then(hide);
+          hide();
+        };
+      }
+      void THREE;
+      await mountIsland(document.getElementById('island')!, def);
+    </script>
+  </body>
+</html>

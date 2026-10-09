@@ -393,6 +393,10 @@ export interface FrondsHandle {
 
 /** Adds the fronds to the island's world and sets them moving. `utc` is the island's hour (def.ts HOURS). */
 export function addFronds(ctx: IslandContext, hour: 'evening' | 'morning' | 'noon', utc: string): Partial<FrondsHandle> {
+  // for measuring (the crowd's, b1): ?crowddebug lays the renderer and the world on globalThis.__islandDebug, and
+  // ?crowdtime=<s> holds the wind's clock there, so frames from two builds can be compared pixel for pixel
+  if (ctx.query.has('crowddebug')) (globalThis as unknown as { __islandDebug?: unknown }).__islandDebug = { renderer: ctx.renderer, world: ctx.world, scene: ctx.scene };
+  if (ctx.query.has('crowdtime')) ctx.onFrame(() => void (windTime.value = Number(ctx.query.get('crowdtime'))));
   const only = ctx.query.get('only')?.split(',').filter(Boolean);
   if (only && !only.includes('colonnade') && !only.includes('fronds')) return {};
   const flat = ctx.query.get('look') === 'flat';

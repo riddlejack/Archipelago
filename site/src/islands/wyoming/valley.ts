@@ -10,7 +10,13 @@
 // no pinch). A function of the view direction only: no floor is modelled, nothing is textured, so it reads as air
 // over a valley, not as fog and not as a map.
 //
-//   lower(dir)   under the horizon: the valley's air (scene-linear), real-space unit direction (east, north, up)
+// ROUND THREE (Jack, October 8: remove all but the distant Tetons and let the slab float free; to him the olive under the horizon was wasted space). By default (`below: 'air'`) nothing under
+// the horizon is valley: the far valley's blue-grey haze at the horizon by bearing (the band the range's foot
+// dissolves into, far.ts `tetons`, so the range stands on it and does not float), giving way within a few degrees
+// to open air in the sky's own colours (its horizon colour, deepening toward its zenith colour at the nadir), so the
+// slab floats in the sky. `below: 'valley'` (&below=valley) is the round-two valley, to compare.
+//
+//   lower(dir)   under the horizon (scene-linear), real-space unit direction (east, north, up)
 //   behind(dir)  what is drawn behind the world in that direction: over the horizon the core's dome with the hour's
 //                deck over it (sky.ts layer, without its shafts), under it lower(dir). The far world's floor and its
 //                edges dissolve into exactly this, and the sky layer (creek.ts) draws exactly this where nothing
@@ -67,6 +73,13 @@ export const VALLEY = {
   nadirFrom: 35,
   nadirAt: 85,
   nadirDark: 0.85,
+  /** The air under the horizon (below: 'air'): the haze band holds to `hold`, gives way to the sky's horizon colour
+   *  by `airAt` degrees down, and deepens toward the sky's zenith colour (times `airDeep`) from `airFrom` to `nadirAt`. */
+  airAt: 2.5,
+  /** How far the haze band at the horizon is lifted from the far valley's colour toward the sky's horizon colour. */
+  airHaze: 0.55,
+  airFrom: 12,
+  airDeep: 0.92,
   /** How sharply the bearings blend (a von Mises weight, exp(kappa cos(bearing - stop))): about 35 degrees across. */
   kappa: 3.0,
 };
@@ -87,9 +100,9 @@ export interface Valley {
  * `dome(dirWorld)`: the core's ctx.sky.at (a world direction: x north, y up, z east), or null for the island's own
  * sky (hour.behind, or `fallback`); `hour`: the deck laid over the dome.
  */
-export function makeValley(dome: ((dirWorld: N) => N) | null, hour: Hour | null, fallback: ((dir: N) => N) | null, stops: ValleyStop[] = VALLEY_STOPS, p = VALLEY): Valley {
+export function makeValley(dome: ((dirWorld: N) => N) | null, hour: Hour | null, fallback: ((dir: N) => N) | null, stops: ValleyStop[] = VALLEY_STOPS, p = VALLEY, below: 'air' | 'valley' = 'air'): Valley {
   const lin = (c: RGB): N => uniform(new Vector3(...beforeToneMapping(c, 1)));
-  const S = stops.map((s) => ({ b: (s.bearing * Math.PI) / 180, foot: lin(s.foot), near: lin(s.near) }));
+  const S = stops.map((s) => ({ b: (s.bearing * Math.PI) / 180, foot: lin(s.foot), near: lin(s.near), sky: lin(s.horizon), deep: lin(s.zenith.map((v) => v * p.airDeep) as RGB) }));
   const mean = (k: 'near'): N => {
     const acc = [0, 0, 0];
     for (const s of stops) {
@@ -104,13 +117,21 @@ export function makeValley(dome: ((dirWorld: N) => N) | null, hour: Hour | null,
     let wSum: N = float(0);
     let foot: N = vec3(0, 0, 0);
     let near: N = vec3(0, 0, 0);
+    let sky: N = vec3(0, 0, 0);
+    let deep: N = vec3(0, 0, 0);
     for (const s of S) {
       const w = exp(cos(b.sub(s.b)).sub(1).mul(p.kappa));
       wSum = wSum.add(w);
       foot = foot.add(s.foot.mul(w));
       near = near.add(s.near.mul(w));
+      sky = sky.add(s.sky.mul(w));
+      deep = deep.add(s.deep.mul(w));
     }
     const down = asin(max(dir.z.negate(), 0).min(1)).mul(180 / Math.PI);
+    if (below === 'air') {
+      const air = mix(mix(foot, sky, p.airHaze), sky, smoothstep(p.hold, p.airAt, down));
+      return mix(air, deep, smoothstep(p.airFrom, p.nadirAt, down)).div(wSum);
+    }
     const t = smoothstep(p.hold, p.nearAt, down);
     const c = mix(foot, near, t).div(wSum);
     return mix(c, nadir, smoothstep(p.nadirFrom, p.nadirAt, down));

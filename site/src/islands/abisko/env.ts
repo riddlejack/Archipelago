@@ -24,6 +24,24 @@ export const PALETTE = {
   pink: new THREE.Color(0.9, 0.28, 0.58),
   red: new THREE.Color(0.62, 0.1, 0.17),
   violet: new THREE.Color(0.42, 0.3, 0.8),
+  // not in the photograph either: the room's own curtain green and its teal (/photography/abisko/, the room's sky at
+  // 20 March 22:40, its brightest curtains, sRGB 20,131,67, and its veils on the storm night, 34,106,68). Jack, October 8, asked for a greener aurora, thinking the photography site's looked better; beauty over accuracy (October 1).
+  roomGreen: new THREE.Color().setRGB(20 / 255, 131 / 255, 67 / 255, THREE.SRGBColorSpace),
+  roomTeal: new THREE.Color().setRGB(34 / 255, 106 / 255, 68 / 255, THREE.SRGBColorSpace),
+};
+
+/** How far the curtains' hues go from the photograph's toward the room's (0 the photograph's, 1 the room's). */
+export const TOWARD_ROOM = 0.9;
+
+const hueOf = (c: THREE.Color): THREE.Color => {
+  const m = Math.max(c.r, c.g, c.b, 1e-6);
+  return new THREE.Color(c.r / m, c.g / m, c.b / m);
+};
+/** The curtains' two hues at full strength (max channel 1): the body green and the veils' teal, each the
+ *  photograph's taken TOWARD_ROOM of the way to the room's. The snow's light keeps the photograph's body. */
+export const AURORA_HUES = {
+  body: hueOf(PALETTE.auroraBody).lerp(hueOf(PALETTE.roomGreen), TOWARD_ROOM),
+  teal: hueOf(PALETTE.auroraFar.clone().lerp(PALETTE.snow, 0.55)).lerp(hueOf(PALETTE.roomTeal), TOWARD_ROOM),
 };
 
 /** a float uniform, as `uniform(0)` makes it: a `Node<'float'>` whose `.value` is a number */

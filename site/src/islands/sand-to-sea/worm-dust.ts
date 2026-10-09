@@ -56,8 +56,8 @@ export interface DustPlan {
   place: WormPlace;
   /** the untouched ground at (x, z), world y */
   ground: (x: number, z: number) => number;
-  /** the wormsign's road: from where it sets out to A */
-  road: { from: [number, number]; length: number; height: number };
+  /** the wormsign's road: from where it sets out to A, and the way it travels */
+  road: { from: [number, number]; length: number; height: number; dir: [number, number] };
   /** the simulation's rectangle */
   x0: number; z0: number; cell: number; nx: number; nz: number;
 }
@@ -263,13 +263,13 @@ export function createWormDust(o: DustOptions) {
       put(p, tl, v, 0.4, tl + R(2.2, 3.6), R(6, 10), R(20, 34), DUST, R(0.08, 0.15), R(0.4, 1.2), 1);
     }
     // ---- the wormsign's crest: thrown up as the mound passes under, hanging behind it as its wake
-    const rd = pl.road;
+    const rd = pl.road, [rx, rz] = rd.dir;
     for (let k = 0; k < COUNTS.sign; k++) {
       const f = rnd(); // the share of the road from A
       const tl = SIGN_RUN.to - f * (SIGN_RUN.to - SIGN_RUN.from) + R(-0.05, 0.05);
       const across = (rnd() + rnd() + rnd() - 1.5) * 9;
       const along = rd.length * (1 - f);
-      const p = [rd.from[0] + wx * along - wz * across, 0, rd.from[1] + wz * along + wx * across];
+      const p = [rd.from[0] + rx * along - rz * across, 0, rd.from[1] + rz * along + rx * across];
       p[1] = pl.ground(p[0], p[2]) + rd.height * Math.exp(-((across / 8) ** 4)) * R(0.6, 1);
       const v = [wx * R(4, 10) + R(-1.5, 1.5), R(1.5, 5), wz * R(4, 10) + R(-1.5, 1.5)];
       const grow = Math.min(1, (tl - SIGN_RUN.from) / 0.7);
@@ -281,7 +281,7 @@ export function createWormDust(o: DustOptions) {
       const w = rnd();
       if (w < 0.55) { const a = R(0, Math.PI * 2), r = Math.sqrt(rnd()) * 44; x = ax + Math.cos(a) * r; z = az + Math.sin(a) * r; }
       else if (w < 0.8) { const a = R(0, Math.PI * 2), r = Math.sqrt(rnd()) * 36; x = bx + Math.cos(a) * r; z = bz + Math.sin(a) * r; }
-      else { const along = R(0, rd.length), across = R(-16, 16); x = rd.from[0] + wx * along - wz * across; z = rd.from[1] + wz * along + wx * across; }
+      else { const along = R(0, rd.length), across = R(-16, 16); x = rd.from[0] + rx * along - rz * across; z = rd.from[1] + rz * along + rx * across; }
       put([x, pl.ground(x, z) - funnel(x, z) * 0.5, z], 0, [0, 0, 0], 1, LAST, R(2.5, 4), R(7, 12), RIM, R(0.12, 0.2), R(2, 5), 1);
     }
     for (const a of at) a.needsUpdate = true;

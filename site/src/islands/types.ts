@@ -5,6 +5,19 @@
 //   import { mountIsland } from '../islands';
 //   const handle = await mountIsland(host, def, opts?);   // resolves when the first frame is on screen
 //   await handle.dispose();                               // frees everything the island allocated
+// The island is shown once, whole (ISLANDS.md 12: within 2 s, no chunks, no loader): the mount resolves, and the
+// canvas fades in, only when everything for the first frame is in place. Its order: the heights, the renderer,
+// the sky's map, the ground's maps (all asked for at once), the ground, the sea, `build(ctx)`; then what the
+// island holds the reveal for (`ctx.hold(promise)`) while the scene is compiled (three's compileAsync: shaders
+// built with the page yielding, GPU pipelines made asynchronously, objects out of view included); then whatever
+// the held parts added is compiled; then the first frame is drawn unseen (it makes the shadow map's and the
+// passes' pipelines) and the canvas is shown when the GPU has finished it. Anything an island loads or builds
+// after `build` returns must be held (a part that arrives after the reveal pops in on the screen, the "chunks"
+// of October 8): `ctx.hold(fetch(...).then(...))`, or return the promise from `build`. A hold waits at most 8 s
+// (then the island shows without it, with a warning); a hold made after the reveal is ignored. Image maps load
+// with `loadTexture(url)` (textures.ts: decoded off the main thread; a TextureLoader <img> is decoded inside the
+// first frame, 90 to 220 ms for each 2048 px map). The mount's phases are performance marks `island:<phase>`
+// (tools/page-checks/load.mjs prints them); `info().pipelines` counts what was compiled where.
 // One island is alive at a time. The engine keeps ONE renderer and one GPU context for the page's life: dispose
 // takes the island's geometry, materials, shadow map and render targets and removes the canvas from the host;
 // the next mountIsland draws with the same renderer. (A renderer is rebuilt only if the next island asks for a
@@ -226,6 +239,20 @@
 //     walls: { rim: false }             no bright line along the top
 //   Abisko's ice: `walls: { flat: true, bands: [{ thickness: 0.8, color: ice }, { thickness: 0, color: dark }] }`.
 //   The walls draw at `ctx.order.water`, write no depth and cast no shadow; they are the same at every tier.
+//   The domain and its open edges (round three; water/solver.ts, the head). `water.domain: [x0, z0, x1, z1]` (world
+//   metres) puts the solver, the foam, the ripple layer, the wind sea's lift and the sheet over that rectangle of
+//   the slab alone, `grid` cells over it (square; 768 across by default); `ctx.water.origin` is its -x, -z corner.
+//   Outside it there is no water at all, so a side of the domain inside the slab must lie on dry ground; a side on
+//   the slab's border gets the cut wall along its own stretch only. `water.openEdges` (any of '+x', '-x', '+z',
+//   '-z') are open sea: the swell is one field of plane waves over the domain (the record's height, period and
+//   bearing as a spectrum, its wavelengths the shallow water's own in the open edges' mean still depth), and
+//   every open face takes it by the characteristic condition with each component's share as it comes in by that
+//   side (none from a component that leaves by it, so a lee side only radiates). Inside 30 m of an open side the
+//   sea is drawn toward that field (a sponge, at up to 1.5 a second: what the coast sends back, and what leaves
+//   at a slant, dies there instead of returning). Still water stays bit-flat with the sides open; with them closed
+//   the volume holds (the two invariants). Lab: ?edges=+x,-z (or none), ?sponge=width,rate.
+//   `checks.probe([[x, z], ...], seconds, every)` reads the significant height and the highest crest at points as
+//   the sea runs (Sand to sea's cape: 1.2 to 1.5 m on the open side, 0.3 at the tip, under 0.05 in the lee).
 //   The pointer on the water (water/index.ts, and two write passes in water/solver.ts, whose head has the
 //   arithmetic). The sea takes the engine's picks itself, on every island with a sea, unless `water.pointer`
 //   says otherwise (false, or `stone: false`, `wake: false`, or their sizes):
@@ -509,7 +536,8 @@
 //   water.mirror          WORKS. The still water's mirror (WATER, the mirror), and the still regime (WATER, still
 //                         water): a lake's solver sleeps at rest.
 //   water.domain, water.openEdges
-//                         ACCEPTED. The solver's rectangle and its open edges. (`water.open` stays as it is.)
+//                         WORK (round three). The solver's rectangle of the slab and its open sides (WATER, the
+//                         domain and its open edges). `water.open` stays as it is when `openEdges` is left out.
 //   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
 //   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre,
 //                         the azimuth and elevation (degrees); onView(fn) is called on a drawn frame when the
@@ -706,7 +734,7 @@ export interface WaterSpec {
    *  of the still depth over the tide level and is all bore by e1. Default [0.25, 0.45]. The lab's
    *  ?breaking=e0,e1 overrides it. */
   breaking?: [number, number];
-  /** The edge that is open sea, or null for a closed tank. Only the near edge is built. Default '+z'. */
+  /** The edge that is open sea, or null for a closed tank (round one's; `openEdges` takes any side). Default '+z'. */
   open?: '+z' | null;
   /** Whether the swell is on from the first frame. Default true. */
   forcing?: boolean;
@@ -728,9 +756,11 @@ export interface WaterSpec {
   /** ROUND TWO (works): a true reflection on still water: the scene drawn again as the water gives it back, read
    *  through the surface's own slopes (the manual, WATER, the mirror). true for the defaults. Left out: the sky alone. */
   mirror?: boolean | WaterMirror;
-  /** ROUND TWO (accepted): the solver's rectangle of the slab, world metres x0, z0, x1, z1 (default the whole slab). */
+  /** ROUND THREE (works): the solver's rectangle of the slab, world metres x0, z0, x1, z1 (default the whole slab);
+   *  `grid` is then over it. A side inside the slab must lie on dry ground (the manual, WATER, the domain). */
   domain?: [number, number, number, number];
-  /** ROUND TWO (accepted): the domain's open edges (default: `open`). */
+  /** ROUND THREE (works): the domain's open sides, each forced with the swell and backed by a sponge (default:
+   *  `open`). */
   openEdges?: ('+x' | '-x' | '+z' | '-z')[];
 }
 
@@ -884,6 +914,9 @@ export interface IslandWater {
   grid: [number, number];
   /** The cell's side, metres. */
   cell: number;
+  /** The domain's -x, -z corner, world metres (round three, `water.domain`): cell (i, j) has its centre at
+   *  x = origin[0] + (i + 0.5) cell, z = origin[1] + (j + 0.5) cell. Without a domain, -W / 2 and -D / 2. */
+  origin: [number, number];
   /** The still level, world metres. */
   level: number;
   /** Solver seconds (island time, in steps of 1/120 s). */
@@ -1131,6 +1164,9 @@ export interface IslandContext {
   };
   /** Ask for one drawn frame (frame hooks run), whatever the tier and while paused. */
   requestFrame: () => void;
+  /** Hold the reveal until this settles (resolved or failed; at most 8 s): for a part the island loads or builds
+   *  after `build` returns (MOUNTING). Ignored after the reveal. */
+  hold: (p: Promise<unknown>) => void;
   /** The void's two colours as shown. Write to them (`.set`, `.setRGB`, `.lerp`); the engine redraws the void. */
   void: { centre: Color; corner: Color };
   /** The tone-mapping exposure. Writable from a frame hook. */
@@ -1203,6 +1239,9 @@ export interface IslandInfo {
   /** How the ground is drawn: the CDLOD patches (with how many this frame, the levels, the finest quad in metres and
    *  the detail windows loaded), the one mesh (?ground=mesh), or the island's own. */
   ground?: { kind: 'patches' | 'mesh' | 'own'; patches?: number; levels?: number; quad0?: number; windows?: string[] };
+  /** Pipelines made at the mount: compiling the scene, again for what its holds added, in the unseen first frame;
+   *  and how many exist now (more than the three together: made on sight since). */
+  pipelines?: { scene: number; held: number; first: number; now: number; buildMs?: number; waitMs?: number };
 }
 
 export interface BenchResult {

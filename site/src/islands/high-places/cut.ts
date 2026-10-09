@@ -2,8 +2,9 @@
 // (the bed under the lake included) and four rasters on the same grid. Everything here is in the slab's frame:
 // metres, y up from the lake's level, x to the right and +z toward the near edge, the origin at the slab's centre.
 //
-// The cuts: `village` (the default: the old town alone from the lake side, 580 x 550 m at 1 m, so that the islands
-// page shows it whole under its words), `village-wide` (the village from its south end to beyond the tripod with the
+// The cuts: `bowl-village` (the default from round three: the morning's bowl less 300 m of the lake's far side,
+// 3,800 x 2,400 m at 2 m, with the village inlaid at 1 m: the Inlay below; `?inlay=0` leaves it out), `village` (round two's default: the old town alone
+// from the lake side, 584 x 560 m at 1 m), `village-wide` (the village from its south end to beyond the tripod with the
 // wall 650 m back, 1,080 m at 1 m: whole on the lab page, cropped on the islands page), `capped` (the bowl planed
 // off at 760 m above the lake, where his photograph's frame ends and the forest meets the rock), `bowl`, `town`,
 // `lake`. A cap planes the ground off at a height: `capped` bakes its own (heights.json `cap_m`, also
@@ -14,10 +15,60 @@
 // `?light=surface` loads the earlier raster, swept over the surface model (trees and roofs shading one another).
 import * as THREE from 'three/webgpu';
 
-export type CutName = 'village' | 'village-wide' | 'capped' | 'town' | 'bowl' | 'lake';
-export const CUTS: CutName[] = ['village', 'village-wide', 'capped', 'bowl', 'town', 'lake'];
-export const DEFAULT_CUT: CutName = 'village';
+export type CutName = 'bowl-village' | 'village' | 'village-wide' | 'capped' | 'town' | 'bowl' | 'lake';
+export const CUTS: CutName[] = ['bowl-village', 'village', 'village-wide', 'capped', 'bowl', 'town', 'lake'];
+export const DEFAULT_CUT: CutName = 'bowl-village';
 export const BASE = '/_islands/high-places';
+
+/** How many height samples to a vertex of the drawn ground (ground.ts): its shape needs far fewer triangles than its
+ *  shading, which a normal texture carries at the file's resolution. The inlay's own grid is drawn at INLAY_STEP. */
+export const MESH_STEP: Record<string, number> = { 'bowl-village': 2, village: 2, 'village-wide': 2, town: 2, bowl: 2, capped: 2, lake: 2 };
+export const INLAY_STEP = 2;
+/** Metres inside the inlay's edge over which its own heights and rasters take over from the cut's (0 at the edge,
+ *  where the inlay's ground is exactly the cut's drawn ground, so no seam can show). */
+export const INLAY_BLEND = 16;
+
+/**
+ * The drawn surface of a grid of samples laid every `step`-th sample as two triangles a quad, split from the quad's
+ * second corner to its third (ground.ts's quads), over a rectangle of the slab from (x0, z0), W x D metres.
+ * `at(i, j)` is the height at the drawn vertex (i, j). Returns world y at a world (x, z) (clamped to the rectangle).
+ */
+export function drawnSurface(gw: number, gh: number, x0: number, z0: number, W: number, D: number, at: (i: number, j: number) => number) {
+  return (x: number, z: number) => {
+    const fi = Math.min(gw - 1.0001, Math.max(0, ((x - x0) / W) * (gw - 1)));
+    const fj = Math.min(gh - 1.0001, Math.max(0, ((z - z0) / D) * (gh - 1)));
+    const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
+    const A = at(i, j), B = at(i + 1, j), C = at(i, j + 1), E = at(i + 1, j + 1);
+    return a + b <= 1 ? A + (B - A) * a + (C - A) * b : E + (C - E) * (1 - a) + (B - E) * (1 - b);
+  };
+}
+
+/** The village at its own detail inside a wider cut (pipeline: the cut's `inlay`, baked at 1 m into <cut>/inlay/):
+ *  its own heights and rasters on its own grid over `rect`, in the cut's frame. Its edges lie on the cut's drawn
+ *  mesh's lattice; within INLAY_BLEND of them its heights and rasters ease from the cut's to its own. */
+export interface Inlay {
+  /** world x0, z0, x1, z1 on the slab */
+  rect: [number, number, number, number];
+  w: number;
+  h: number;
+  W: number;
+  D: number;
+  cell: number;
+  /** metres above the lake on the inlay's grid, row 0 its far edge (its own file, before any blending) */
+  ground: Float32Array;
+  canopy: Float32Array;
+  depth: Uint8Array;
+  cover: THREE.DataTexture;
+  light: THREE.DataTexture;
+  crown?: { normal: THREE.Texture; kind: THREE.Texture };
+  /** 0 outside and on the edge, rising to 1 at INLAY_BLEND metres in */
+  weight(x: number, z: number): number;
+  /** the inlay's own file at a world point, bilinear */
+  fineAt(x: number, z: number): number;
+  /** the drawn inlay's vertex heights (INLAY_STEP), already eased into the cut's drawn ground at the edge, and
+   *  the surface they draw */
+  drawn: { gw: number; gh: number; y: Float32Array; at(x: number, z: number): number };
+}
 
 /** The cut an address asks for (`?cut=`) when it names one, else `fallback`, else the default (`village`). */
 export function cutFrom(q: URLSearchParams, fallback?: CutName): CutName {
@@ -80,6 +131,12 @@ export interface Cut {
   toMap(x: number, z: number): [number, number];
   /** a compass bearing as a unit vector on the slab (x, z) */
   bearing(deg: number): [number, number];
+  /** the village at its own detail (bowl-village only) */
+  inlay?: Inlay;
+  /** the cut's own heights alone, bilinear (heightAt with no inlay) */
+  coarseAt(x: number, z: number): number;
+  /** the ground as drawn (ground.ts: the cut's mesh, and the inlay's inside it) */
+  drawnAt(x: number, z: number): number;
 }
 
 async function pixels(url: string): Promise<{ data: Uint8ClampedArray; w: number; h: number }> {
@@ -91,8 +148,8 @@ async function pixels(url: string): Promise<{ data: Uint8ClampedArray; w: number
   return { data: g.getImageData(0, 0, bmp.width, bmp.height).data, w: bmp.width, h: bmp.height };
 }
 
-export async function loadCut(name: CutName, q = new URLSearchParams(location.search)): Promise<Cut> {
-  const dir = `${BASE}/${name}`;
+/** One grid's files (a cut's, or its inlay's) as the island reads them. */
+async function loadGrid(dir: string, q: URLSearchParams, capAsked: number | null) {
   const [doc, bin, can, cov, dep, lit] = await Promise.all([
     fetch(`${dir}/heights.json`).then((r) => r.json() as Promise<CutDoc>),
     fetch(`${dir}/heights.bin`).then((r) => r.arrayBuffer()),
@@ -103,8 +160,12 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
   ]);
   const sheet = async (file: string) => {
     try {
-      const t = await new THREE.TextureLoader().loadAsync(`${dir}/${file}`);
-      t.flipY = false; // row 0 is the far edge, as in the height grid
+      // decoded off the main thread (an <img> is decoded inside the first frame that draws it), not flipped: row 0
+      // is the far edge, as in the height grid
+      const blob = await (await fetch(`${dir}/${file}`)).blob();
+      const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const t = new THREE.Texture(bmp as unknown as HTMLImageElement);
+      t.flipY = false;
       t.colorSpace = THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -131,8 +192,7 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
   const lightPx = new Uint8Array(n * 4);
   const k = (doc.max_m - doc.min_m) / 65535;
   // the cap: the cut's own (baked), else the address's; a cap at or above the highest ground planes nothing
-  const asked = Number(q.get('cap') ?? 0);
-  const capAt = doc.cap_m ?? (Number.isFinite(asked) && asked > 0 ? asked : null);
+  const capAt = doc.cap_m ?? capAsked;
   const cap = capAt !== null && capAt < doc.max_m + k ? capAt : null;
   // planed: the ground stood above the cap (on a baked cap it is at the cap to within the file's step)
   const planedAbove = cap === null ? Infinity : cap - 1.5 * k - 1e-4;
@@ -166,12 +226,73 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
     t.needsUpdate = true;
     return t;
   };
-  const heightAt = (x: number, z: number) => {
-    const fi = Math.min(w - 1.001, Math.max(0, (x / W + 0.5) * (w - 1)));
-    const fj = Math.min(h - 1.001, Math.max(0, (z / D + 0.5) * (h - 1)));
+  /** bilinear over the grid, at metres from its far left corner */
+  const bilinear = (u: number, v: number) => {
+    const fi = Math.min(w - 1.001, Math.max(0, (u / W) * (w - 1)));
+    const fj = Math.min(h - 1.001, Math.max(0, (v / D) * (h - 1)));
     const i = Math.floor(fi), j = Math.floor(fj), a = fi - i, b = fj - j;
     const o = j * w + i;
     return (ground[o] * (1 - a) + ground[o + 1] * a) * (1 - b) + (ground[o + w] * (1 - a) + ground[o + w + 1] * a) * b;
+  };
+  return {
+    doc, w, h, W, D, ground, canopy, depth, cover: tex(coverPx), light: tex(lightPx), bilinear, cap,
+    planed: planedPx ? tex(planedPx) : null,
+    crown: crownN && crownK ? { normal: crownN, kind: crownK } : undefined,
+  };
+}
+
+export async function loadCut(name: CutName, q = new URLSearchParams(location.search)): Promise<Cut> {
+  const dir = `${BASE}/${name}`;
+  const asked = Number(q.get('cap') ?? 0);
+  const g = await loadGrid(dir, q, Number.isFinite(asked) && asked > 0 ? asked : null);
+  const { doc, w, h, W, D, ground, cap } = g;
+  const coarseAt = (x: number, z: number) => g.bilinear(x + W / 2, z + D / 2);
+  const step = MESH_STEP[name] ?? 1;
+  const cw = (w - 1) / step + 1, ch = (h - 1) / step + 1;
+  const coarseDrawn = drawnSurface(cw, ch, -W / 2, -D / 2, W, D, (i, j) => ground[j * step * w + i * step]);
+  // the village inlaid (`?inlay=0` leaves it out: the cut's own 2 m everywhere)
+  const ind = (doc as { inlay?: { dir: string; rect: [number, number, number, number] } }).inlay;
+  let inlay: Inlay | undefined;
+  if (ind && q.get('inlay') !== '0') {
+    const f = await loadGrid(`${dir}/${ind.dir}`, q, null);
+    const [x0, z0, x1, z1] = ind.rect;
+    const weight = (x: number, z: number) => {
+      const d = Math.min(x - x0, x1 - x, z - z0, z1 - z);
+      if (d <= 0) return 0;
+      const t = Math.min(1, d / INLAY_BLEND);
+      return t * t * (3 - 2 * t);
+    };
+    // the drawn inlay: every INLAY_STEP-th sample, eased into the cut's drawn surface at its edge
+    const gw = (f.w - 1) / INLAY_STEP + 1, gh = (f.h - 1) / INLAY_STEP + 1;
+    const y = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        const x = x0 + ((i * INLAY_STEP) / (f.w - 1)) * f.W, z = z0 + ((j * INLAY_STEP) / (f.h - 1)) * f.D;
+        const k = weight(x, z);
+        const own = f.ground[j * INLAY_STEP * f.w + i * INLAY_STEP];
+        y[j * gw + i] = k >= 1 ? own : coarseDrawn(x, z) * (1 - k) + own * k;
+      }
+    }
+    inlay = {
+      rect: ind.rect, w: f.w, h: f.h, W: f.W, D: f.D, cell: f.doc.cell_m[0],
+      ground: f.ground, canopy: f.canopy, depth: f.depth, cover: f.cover, light: f.light, crown: f.crown,
+      weight,
+      fineAt: (x, z) => f.bilinear(x - x0, z - z0),
+      drawn: { gw, gh, y, at: drawnSurface(gw, gh, x0, z0, f.W, f.D, (i, j) => y[j * gw + i]) },
+    };
+  }
+  const heightAt = (x: number, z: number) => {
+    const c = coarseAt(x, z);
+    if (!inlay) return c;
+    const k = inlay.weight(x, z);
+    return k <= 0 ? c : c * (1 - k) + inlay.fineAt(x, z) * k;
+  };
+  const drawnAt = (x: number, z: number) => {
+    if (inlay) {
+      const [x0, z0, x1, z1] = inlay.rect;
+      if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return inlay.drawn.at(x, z);
+    }
+    return coarseDrawn(x, z);
   };
   const up = THREE.MathUtils.degToRad(doc.up_bearing_deg);
   const fx = Math.sin(up), fy = Math.cos(up), rx = Math.cos(up), ry = -Math.sin(up);
@@ -189,8 +310,8 @@ export async function loadCut(name: CutName, q = new URLSearchParams(location.se
     return [doc.centre_map_m[0] + x * rx + along * fx, doc.centre_map_m[1] + x * ry + along * fy];
   };
   return {
-    name, doc, w, h, W, D, ground, canopy, depth, cover: tex(coverPx), light: tex(lightPx), heightAt, fromMap, toMap, bearing,
-    cap, planed: planedPx ? tex(planedPx) : null, top: cap === null ? doc.max_m : Math.min(doc.max_m, cap),
-    crown: crownN && crownK ? { normal: crownN, kind: crownK } : undefined,
+    name, doc, w, h, W, D, ground, canopy: g.canopy, depth: g.depth, cover: g.cover, light: g.light, heightAt, fromMap, toMap, bearing,
+    cap, planed: g.planed, top: cap === null ? doc.max_m : Math.min(doc.max_m, cap),
+    crown: g.crown, inlay, coarseAt, drawnAt,
   };
 }

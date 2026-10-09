@@ -87,6 +87,20 @@
         "B": "the stream's channel"
       },
       "readBy": "nothing yet (the materials task)"
+    },
+    "rippleDir": {
+      "file": "ripple-dir.png",
+      "nx": 721,
+      "nz": 361,
+      "cell": 2.0,
+      "order": "row j is z = j * cell from the front edge (image row 0 is z = 0); column i is x = i * cell; the first and last samples sit on the slab's edges",
+      "channels": {
+        "R": "the ripples' downwind direction, the engine's world x, as v * 0.5 + 0.5",
+        "G": "the same, the engine's world z",
+        "B": "how far it is turned from the record (255: 90 degrees or more)"
+      },
+      "says": "the record's wind steered by the dunes: toward the fall line up a windward back, along a lee (pipeline/island_sand_to_sea_ripple_dir.py)",
+      "readBy": "sand.ts (the ripples' turn at each vertex)"
     }
   },
   "engine": {

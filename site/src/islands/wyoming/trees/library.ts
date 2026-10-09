@@ -8,8 +8,12 @@
 // Creek: narrowleaf cottonwood, spruce, willow; grow.ts groveSpecs). The grove's library also carries the leaf
 // atlas its sprays are cut from (atlas.ts) and the bark scan its trunks wear (bark/, Poly Haven bark_willow_02, CC0).
 import * as THREE from 'three/webgpu';
+import { loadTexture } from '../../textures';
 import { drawAtlas } from './atlas';
+import { farClumps } from './clumps';
 import { BLADE_FLOATS, SHL, SHW, WOOD_FLOATS, grow, groveSpecs, specs, type TreeParams } from './grow';
+
+export { HAND_FROM } from './clumps';
 
 export type TreeSet = 'hill' | 'grove';
 
@@ -30,6 +34,16 @@ export interface TreeInfo {
   tile: number;
   shadeHalf: number;
   shadeLong: number;
+  /**
+   * The far level (the grove's set; farClumps): the tree's foliage gathered into farCount clumps, each one blade
+   * record the size of the twigs it gathers (a camera-facing card cut from a clump tile, or a needle spray), in the
+   * same order rule as the blades (every prefix is the crown thinned evenly), from row farRow of the blade texture.
+   * farAt: the factor (index.ts's grow) at which a kept blade is drawn as large as a clump; the blades hand over to
+   * the clumps as grow runs from HAND_FROM * farAt to farAt. 0 rows and 0 count where there is no far level.
+   */
+  farRow: number;
+  farCount: number;
+  farAt: number;
 }
 
 export interface Library {
@@ -62,7 +76,7 @@ const pause = (): Promise<void> => new Promise((done) => {
 });
 
 /** Grow and pack the library, in slices of about `slice` ms with the event loop let through (one tree is the unit: 5 to 40 ms). */
-export async function buildLibrary(seed: number, cot: number, slice = 8, set: TreeSet = 'hill'): Promise<Library> {
+export async function buildLibrary(seed: number, cot: number, slice = 8, set: TreeSet = 'hill', far = false): Promise<Library> {
   const t0 = performance.now();
   let work = 0, mark = performance.now();
   const yieldIfDue = async () => {
@@ -72,6 +86,12 @@ export async function buildLibrary(seed: number, cot: number, slice = 8, set: Tr
     await pause();
     mark = performance.now();
   };
+  // the bark's maps decode off the main thread (the core's loadTexture) while the trees grow; the library resolves
+  // only once they are in, so createTrees' `ready` is the trees fully dressed (the cuts hold the first frame on it)
+  const barkMaps = Promise.all([
+    loadTexture(new URL('./bark/willow-02-diff.webp', import.meta.url).href, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }),
+    loadTexture(new URL('./bark/willow-02-nor.webp', import.meta.url).href, { colorSpace: THREE.NoColorSpace, anisotropy: 8 }),
+  ]);
   const list = set === 'grove' ? groveSpecs(seed) : specs(seed);
   const toHalf = THREE.DataUtils.toHalfFloat;
   const trees: TreeInfo[] = [];
@@ -91,13 +111,17 @@ export async function buildLibrary(seed: number, cot: number, slice = 8, set: Tr
     const b = pack(p.blades, p.bladeCount, BLADE_FLOATS);
     const w = pack(p.wood, p.woodCount, WOOD_FLOATS);
     bladeRows.push(b.data); woodRows.push(w.data);
+    const clumped = far ? farClumps(p) : { blades: new Float32Array(0), count: 0, at: 0 };
+    const fb = clumped.count ? pack(clumped.blades, clumped.count, BLADE_FLOATS) : null;
+    if (fb) bladeRows.push(fb.data);
     const tx = (i % SHADE_COLS) * SHW, ty = Math.floor(i / SHADE_COLS) * SHL;
     for (let y = 0; y < SHL; y++) for (let x = 0; x < SHW; x++) {
       const o = ((ty + y) * SHADE_COLS * SHW + tx + x) * 4, v = p.shadow[y * SHW + x];
       shade[o] = shade[o + 1] = shade[o + 2] = v; shade[o + 3] = 255;
     }
-    trees.push({ params: p.params, radius: p.radius, top: p.top, bladeCount: p.bladeCount, row, woodCount: p.woodCount, woodRow, woodRadii: p.woodRadii, tile: i, shadeHalf: p.shadeHalf, shadeLong: p.shadeLong });
-    row += b.rows; woodRow += w.rows;
+    trees.push({ params: p.params, radius: p.radius, top: p.top, bladeCount: p.bladeCount, row, woodCount: p.woodCount, woodRow, woodRadii: p.woodRadii, tile: i, shadeHalf: p.shadeHalf, shadeLong: p.shadeLong,
+      farRow: row + b.rows, farCount: clumped.count, farAt: clumped.at });
+    row += b.rows + (fb ? fb.rows : 0); woodRow += w.rows;
     await yieldIfDue();
   }
   const join = (parts: Uint16Array[], rows: number): THREE.DataTexture => {
@@ -122,13 +146,10 @@ export async function buildLibrary(seed: number, cot: number, slice = 8, set: Tr
     atlas.generateMipmaps = true; atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.magFilter = THREE.LinearFilter; atlas.anisotropy = 4;
     atlas.needsUpdate = true;
   }
-  const loader = new THREE.TextureLoader();
-  const barkTex = (url: string, srgb: boolean) => {
-    const t = loader.load(url);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8;
-    return t;
-  };
-  const bark = { diff: barkTex(new URL('./bark/willow-02-diff.webp', import.meta.url).href, true), nor: barkTex(new URL('./bark/willow-02-nor.webp', import.meta.url).href, false) };
+  work += performance.now() - mark;
+  const [diff, nor] = await barkMaps;
+  mark = performance.now();
+  const bark = { diff, nor };
   work += performance.now() - mark;
   return {
     trees, conifers: of('conifer'), aspens: of('aspen'), cottonwoods: of('cottonwood'), willows: of('willow'), blades, wood, shadows, shadeRows, cot, atlas, bark,

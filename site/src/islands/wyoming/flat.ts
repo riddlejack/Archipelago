@@ -41,8 +41,7 @@
 // blades each) is NOT run every frame: see `driveSage`.
 //
 // ?world=ring (a PROBE, world.ts): the backdrop off, and the real ground round the slab at true scale and true
-// place in its frame, the range 18 to 22 km off; &floor=haze|valley|sunk; a lens rule that holds the range in the
-// window from the orbit. The head of world.ts has its switches.
+// place in its frame, the range 18 to 22 km off; &floor=haze|valley|sunk. The head of world.ts has its switches.
 import {
   BackSide,
   BufferAttribute,
@@ -82,7 +81,7 @@ import groveTest from './trees/grove-test.json';
 import { BLEND, Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { GATE_FALLBACK, axes, downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
-import { makeLens, makeRing, readWorld, type WorldRing } from './world';
+import { makeRing, readWorld, type WorldRing } from './world';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -1159,22 +1158,11 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
       const camera = ctx.camera;
       const groundAt = (e: number, n: number): number => T.heightAt(e, n);
 
-      // ---- ?world= (world.ts): the world's ground round the slab, and the lens rule as the first frame hook (it
-      // runs after the rig has placed the camera and before anything below reads its projection)
+      // ---- ?world= (world.ts): the world's ground round the slab (the lens rule that was hooked here is gone: it made Jack queasy, October 8; the orbit keeps its own lens)
       const wr = ring;
-      let lens: ReturnType<typeof makeLens> | null = null;
       if (wr) {
         ctx.world.add(wr.object);
         for (const m of wr.ground.object.children) m.renderOrder = ctx.order.ground;
-        if (worldSpec?.lens) {
-          const t0 = new Vector3(...(def.camera?.target ?? [0, 0, 0]));
-          // the slab's farthest corner from the orbit's centre (the plinth's margin with it), and the plinth's foot under it
-          const margin = cut.width * 0.022;
-          let reach = 0;
-          for (const sx of [-1, 1]) for (const sz of [-1, 1]) reach = Math.max(reach, Math.hypot(sx * (cut.width / 2 + margin) - t0.x, sz * (cut.depth / 2 + margin) - t0.z));
-          const made = (lens = makeLens(ctx, { spec: worldSpec.lens, fov0: def.camera?.fov ?? VIEW.fov, target: t0, reach, under: t0.y + baseDepth + cut.width * 0.012, drop: worldSpec.drop, e0: cut.e0, n0: cut.n0 }));
-          ctx.onFrame(() => made.frame());
-        }
       }
 
       // ---- the hour's sky behind a posed camera (it stands in the island's air); the orbit keeps the void
@@ -1365,7 +1353,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         info: () => ({
           cut: { flat: true, rect, eye, width: cut.width, depth: cut.depth },
           backdrop: worldSpec ? null : { ...spec, top: B.top, skylineDeg: B.skylineDeg, triangles: B.triangles, ms: Math.round(B.ms), baked: bake ? [bake.target.width, bake.target.height, bakes] : null },
-          world: wr ? { floor: wr.spec.floor, drop: wr.spec.drop, near: wr.spec.near, far: wr.spec.far, lod: wr.ground.stats, lens: lens ? { ...lens.state } : null, cameraFov: camera.fov, cameraFar: camera.far } : null,
+          world: wr ? { floor: wr.spec.floor, drop: wr.spec.drop, near: wr.spec.near, far: wr.spec.far, lod: wr.ground.stats, cameraFov: camera.fov, cameraFar: camera.far } : null,
           sun: { utc, engineTowardSunENU: [ctx.sunDirection.z, ctx.sunDirection.x, ctx.sunDirection.y] },
           view,
           pose,

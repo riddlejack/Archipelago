@@ -18,7 +18,8 @@
 // Light: the engine's sun with its shadow (the face is in its own shade at his minute), the drawn sky through the
 // face's own sky share (face.ts: what the overhangs above leave of it, as the material's ao), and the sunlit beach's
 // light thrown back (bounce.ts), which is what makes the shaded face gold.
-import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, TextureLoader, UnsignedByteType, type Texture } from 'three/webgpu';
+import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType, type Texture } from 'three/webgpu';
+import { loadTexture } from '../../textures';
 import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import { filteredPulse, filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
@@ -57,18 +58,13 @@ export const SEA = new Color(0xa8b8c0);
 export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture }
 
 export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
-  const loader = new TextureLoader();
-  const load = async (set: string, map: 'diff' | 'nor'): Promise<Texture> => {
-    const t = await loader.loadAsync(`${BASE}/${set}/${map}.webp`);
-    t.name = `australia cliff ${set}/${map}`;
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.colorSpace = map === 'diff' ? SRGBColorSpace : NoColorSpace;
-    t.minFilter = LinearMipmapLinearFilter;
-    t.magFilter = LinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy());
-    return t;
-  };
+  // decoded off the main thread, one decode per file shared by the cliff and the stacks (textures.ts)
+  const load = (set: string, map: 'diff' | 'nor'): Promise<Texture> =>
+    loadTexture(`${BASE}/${set}/${map}.webp`, {
+      name: `australia cliff ${set}/${map}`,
+      colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace,
+      anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
+    });
   const [bedDiff, bedNor, pitDiff, pitNor, soil] = await Promise.all([
     load('cliff_side', 'diff'),
     load('cliff_side', 'nor'),

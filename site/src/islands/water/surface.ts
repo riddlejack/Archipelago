@@ -114,6 +114,7 @@ import {
   mod,
   modelWorldMatrixInverse,
   normalize,
+  output,
   positionLocal,
   positionWorld,
   pow,
@@ -390,8 +391,12 @@ function sheetIndex(mx: number, my: number, step: Uint8Array): Uint32Array {
 
 export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foaming = true, ripples: Ripples | null = null, windsea: WindSea | null = null, reflection: Mirror['colour'] | null = null): WaterSurface {
   const { nx, ny, dx } = solver;
-  const W = ctx.slab.width;
-  const D = ctx.slab.depth;
+  // the solver's domain (the whole slab unless `water.domain`): its size and its -x, -z corner
+  const W = nx * dx;
+  const D = ny * dx;
+  const [OX, OZ] = solver.origin;
+  const SW = ctx.slab.width;
+  const SD = ctx.slab.depth;
   const look = lookOf(ctx.def.water?.look);
   const route: Route = ctx.query.get('water') === 'copy' ? 'copy' : 'through';
   const F = (x: number): TslNode => float(x);
@@ -404,11 +409,11 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const pos = new Float32Array(mx * my * 3);
   for (let jm = 0; jm < my; jm++) {
     const j = Math.min(jm * stride, ny - 1);
-    const z = j === 0 ? -D / 2 : j === ny - 1 ? D / 2 : (j + 0.5) * dx - D / 2;
+    const z = j === 0 ? OZ : j === ny - 1 ? OZ + D : (j + 0.5) * dx + OZ;
     for (let im = 0; im < mx; im++) {
       const i = Math.min(im * stride, nx - 1);
       const k = 3 * (jm * mx + im);
-      pos[k] = i === 0 ? -W / 2 : i === nx - 1 ? W / 2 : (i + 0.5) * dx - W / 2;
+      pos[k] = i === 0 ? OX : i === nx - 1 ? OX + W : (i + 0.5) * dx + OX;
       pos[k + 2] = z;
     }
   }
@@ -483,7 +488,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   if (hf) fine = hf.y;
   else {
     fine = new Float32Array(fw * fh);
-    for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) fine[j * fw + i] = ctx.heightAt((i / (fw - 1) - 0.5) * W, (j / (fh - 1) - 0.5) * D);
+    for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) fine[j * fw + i] = ctx.heightAt((i / (fw - 1) - 0.5) * SW, (j / (fh - 1) - 0.5) * SD);
   }
   const fineTex = new DataTexture(fine, fw, fh, RedFormat, FloatType);
   fineTex.name = 'water ground';
@@ -493,8 +498,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const G: TslNode = texture(fineTex);
   /** The ground at a world (x, z): the heights between their four samples. */
   const groundAt = (xz: TslNode): TslNode => {
-    const u: TslNode = clamp(xz.x.div(W).add(0.5).mul(fw - 1), 0, fw - 1).toVar();
-    const v: TslNode = clamp(xz.y.div(D).add(0.5).mul(fh - 1), 0, fh - 1).toVar();
+    const u: TslNode = clamp(xz.x.div(SW).add(0.5).mul(fw - 1), 0, fw - 1).toVar();
+    const v: TslNode = clamp(xz.y.div(SD).add(0.5).mul(fh - 1), 0, fh - 1).toVar();
     const i0: TslNode = clamp(floor(u), 0, fw - 2).toVar();
     const j0: TslNode = clamp(floor(v), 0, fh - 2).toVar();
     const fx = u.sub(i0);
@@ -759,14 +764,14 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   /** Where a world (x, z) lies on the lattice, as the place in those textures: a vertex is its texel's middle.
    *  The outermost vertices stand on the slab's edge, so the first and the last steps have their own lengths. */
   const latticeAt = (xz: TslNode): TslNode => {
-    const along = (x: TslNode, n: number, m: number, size: number): TslNode => {
+    const along = (x: TslNode, n: number, m: number, size: number, o: number): TslNode => {
       const first = (stride + 0.5) * dx;
       const last = (Math.min((m - 2) * stride, n - 1) + 0.5) * dx;
-      const s: TslNode = x.add(size / 2).toVar();
+      const s: TslNode = x.sub(o).toVar();
       const inner = s.div(dx).sub(0.5).div(stride);
       return clamp(select(s.lessThan(first), s.div(first), select(s.greaterThan(last), s.sub(last).div(size - last).add(m - 2), inner)), 0, m - 1);
     };
-    return vec2(along(xz.x, nx, mx, W).add(0.5).div(mx), along(xz.y, ny, my, D).add(0.5).div(my));
+    return vec2(along(xz.x, nx, mx, W, OX).add(0.5).div(mx), along(xz.y, ny, my, D, OZ).add(0.5).div(my));
   };
 
   /**
@@ -1170,6 +1175,22 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         return foamColour.mul(arriving).mul(white.x);
       };
       material.setupLightingModel = () => new WaterLight(lit) as unknown as ReturnType<NodeMaterial['setupLightingModel']>;
+      // The air (the scene's fogNode, sky.ts THE AIR) over white water whose colour comes already multiplied by its
+      // coverage. The fog node gives rgb * t + haze, the haze whole whatever the alpha, and this draw lays its
+      // colour over a frame that already holds the water's own haze (rgb + what is there * (1 - alpha)): so on
+      // every triangle the draw kept (all the foam's lattice triangles near any foam at all) it added the
+      // haze a second time, at full strength, where its foam was nothing. From his straight-down view at 420 m
+      // that is about 5% of the dome's colour: pale squares with the lattice's stepped edges round every
+      // pointer's trail and every whitecap (screenshot 01 of his second review; 8 October 2026). The fog is
+      // given the foam's own colour (unmultiplied) and its result multiplied back by the coverage, so the haze
+      // is the foam's share of it and none where there is no foam.
+      material.setupOutput = function (this: NodeMaterial, builder: { fogNode?: TslNode | null }, outputNode: TslNode): TslNode {
+        const fogNode = this.fog === true ? builder.fogNode : null;
+        if (!fogNode) return outputNode;
+        const a: TslNode = outputNode.a;
+        output.assign(vec4(outputNode.rgb.div(max(a, 1e-4)), a));
+        return vec4(vec4(fogNode).rgb.mul(a), a);
+      } as unknown as NodeMaterial['setupOutput'];
       // over what is there: the colour comes already multiplied by the coverage
       material.blending = CustomBlending;
       material.blendEquation = AddEquation;
