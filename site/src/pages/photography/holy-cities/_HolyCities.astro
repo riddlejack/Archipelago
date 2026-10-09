@@ -232,6 +232,12 @@ const dev = import.meta.env.DEV;
   html {
     -webkit-text-size-adjust: 100%;
   }
+  /* The page ends at the colophon's foot. The grounds' canvases are laid in the page a margin taller than the window
+     and ride it, so at the foot they hung below the last section: the document grew by that margin, the scroll went
+     on, the canvas followed, without end. Nothing the room draws may lengthen the page. */
+  .room[data-room='holy-cities'] {
+    overflow-y: clip;
+  }
   /* The rail: the title, then the dates of the part in view in place of the visits' list (the room's photographs come
      from nine trips; the list would name them all), then the sundial, then the caption. */
   .room[data-room='holy-cities'] .rail__visits {
