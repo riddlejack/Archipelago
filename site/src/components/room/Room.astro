@@ -233,7 +233,7 @@ const variants = local ? (room.variants ?? []) : [];
      same object-position) until the first screen's photographs are decoded; then, if the first screen shows the
      same photograph (by id, a figure's data-photo), it moves from the window into that photograph's place and crop
      (about 0.85 s, eased, the room's own photograph hidden under it until the last frame, then shown in the same
-     frame as the overlay goes); if the first screen shows another photograph, it fades away over 0.45 s (an
+     frame as the overlay goes); if the first screen shows another photograph, it fades away over 0.3 s (an
      interim until the room's opener is that photograph: the id decides, so nothing changes here when it is). The
      colour: it clears over a second once the first screen's photographs are decoded. Any other way in (a link, a
      reload, a note for another room or older than eight seconds, reduced motion): this element stays hidden and
@@ -309,9 +309,9 @@ const variants = local ? (room.variants ?? []) : [];
         .map((f) => f.querySelector('img'))
         .find((img) => img && visible(img));
       if (!target) {
-        el.style.transition = 'opacity 450ms ease-in-out';
+        el.style.transition = 'opacity 300ms ease-in-out';
         el.style.opacity = '0';
-        setTimeout(done, 500);
+        setTimeout(done, 350);
         return;
       }
       const box = el.getBoundingClientRect();
