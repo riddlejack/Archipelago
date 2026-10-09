@@ -8,6 +8,10 @@
 //      on a display faster than 60 Hz, when the display's rate cannot be held: still tier 0, but drawn on every
 //      second animation frame (120 Hz -> a clean 60), never alternating. After a long comfortable spell the
 //      full rate is tried once more; if that fails the lock stays for the session.
+//      Then, still at tier 0 and full pixels, on an island whose antialias is MSAA and that asks for it
+//      (`def.antialiasStep`), the antialias step (`postAA`): the four samples a pixel given up for one and a post
+//      pass (renderer.ts, the antialias), before any pixel is. The tiers below keep it once it is taken; it is
+//      given back last on the way up, after six comfortable windows at tier 0, like any other step.
 //   1  render scale 0.75
 //   2  render scale 0.5
 //   3  render scale 0.375, 1024 shadows, at the rate in force: the lowest tier holds 60, so its savings are pixels,
@@ -20,7 +24,8 @@
 // refresh rate where it is within 6% of one; prime() gives it a head start from frames measured before the
 // first draw). Intervals between drawn frames are judged against that period times the stride in force.
 //
-// Debug: ?tier=2 holds a tier (and the rate as it stands); ?rate=60 forces the lock; ?governor logs each change.
+// Debug: ?tier=2 holds a tier (and the rate as it stands, and the island's antialias); ?rate=60 forces the lock;
+// ?governor logs each change.
 // prefers-reduced-motion starts, and stays, at tier 4.
 
 export const TIER_MAX = 4;
@@ -65,8 +70,12 @@ export interface GovernorChange {
   at: number;
   tier: number;
   lock: RateLock;
+  /** the antialias step taken (MSAA given up for a post pass) */
+  postAA: boolean;
   why: string;
 }
+/** The fails map's key for the antialias step: a failure there sends the island to tier 1. */
+const AA_RUNG = 0.5;
 type Listener = (tier: number, g: IslandGovernor) => void;
 
 export class IslandGovernor {
@@ -78,6 +87,10 @@ export class IslandGovernor {
   /** The display's frame period, ms. */
   period = 1000 / 60;
   changes: GovernorChange[] = [];
+  /** The antialias step is taken: MSAA given up for a post pass (only where `aaStep` allows it). */
+  postAA = false;
+  /** Whether the island has the antialias step (its antialias is MSAA and no ?aa= holds it); the engine says. */
+  aaStep = false;
 
   private log: boolean;
   private raw: number[] = [];
@@ -218,22 +231,40 @@ export class IslandGovernor {
         this.set(this.tier, this.retried ? 'session' : 'on', why);
         return;
       }
+      // then the antialias, at full pixels, before any pixel is given up
+      if (this.tier === 0 && this.aaStep && !this.postAA && this.forced === null) {
+        this.slowRun = 0;
+        this.good = 0;
+        this.settle = 1;
+        this.fails.set(0, (this.fails.get(0) ?? 0) + 1);
+        this.set(0, this.lock, why, true);
+        return;
+      }
       const enough = this.tier + 1 >= TIER_MAX ? med > P * 1.35 : true;
       if (enough && this.tier < TIER_MAX) {
         this.slowRun = 0;
         this.good = 0;
         this.settle = 1;
-        this.fails.set(this.tier, (this.fails.get(this.tier) ?? 0) + 1);
+        const rung = this.tier === 0 && this.postAA ? AA_RUNG : this.tier;
+        this.fails.set(rung, (this.fails.get(rung) ?? 0) + 1);
         this.set(this.tier + 1, this.lock, why);
         return;
       }
     }
     if (mean < P * 1.08 && p75 < P * 1.15) this.good++;
     else this.good = 0;
-    if (this.good >= UP_WINDOWS && this.tier > 0 && (this.fails.get(this.tier - 1) ?? 0) < 2) {
+    // (up from tier 1 lands on the antialias step when it is taken; MSAA comes back last)
+    const upRung = this.tier === 1 && this.postAA ? AA_RUNG : this.tier - 1;
+    if (this.good >= UP_WINDOWS && this.tier > 0 && (this.fails.get(upRung) ?? 0) < 2) {
       this.good = 0;
       this.settle = 1;
       this.set(this.tier - 1, this.lock, `${UP_WINDOWS} comfortable windows`);
+      return;
+    }
+    if (this.good >= UP_WINDOWS && this.tier === 0 && this.postAA && (this.fails.get(0) ?? 0) < 2) {
+      this.good = 0;
+      this.settle = 1;
+      this.set(0, this.lock, `${UP_WINDOWS} comfortable windows: MSAA back`, false);
       return;
     }
     // one retry of the full rate, after a long comfortable spell at the full look
@@ -245,13 +276,15 @@ export class IslandGovernor {
     }
   }
 
-  private set(tier: number, lock: RateLock, why: string): void {
-    if (tier === this.tier && lock === this.lock) return;
-    const from = `tier ${this.tier}${this.lock === 'off' ? '' : ` (${this.lock})`}`;
+  private set(tier: number, lock: RateLock, why: string, postAA = this.postAA): void {
+    if (tier === this.tier && lock === this.lock && postAA === this.postAA) return;
+    const name = (t: number, l: RateLock, p: boolean): string => `tier ${t}${p ? ' post-aa' : ''}${l === 'off' ? '' : ` (${l})`}`;
+    const from = name(this.tier, this.lock, this.postAA);
     this.tier = tier;
     this.lock = lock;
-    this.changes.push({ at: Math.round(performance.now()), tier, lock, why });
-    if (this.log) console.info(`island governor: ${from} -> tier ${tier}${lock === 'off' ? '' : ` (${lock})`}: ${why}`);
+    this.postAA = postAA;
+    this.changes.push({ at: Math.round(performance.now()), tier, lock, postAA, why });
+    if (this.log) console.info(`island governor: ${from} -> ${name(tier, lock, postAA)}: ${why}`);
     for (const fn of this.listeners) fn(tier, this);
   }
 }

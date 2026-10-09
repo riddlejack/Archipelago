@@ -11,7 +11,15 @@
 // Frame: the scene is drawn into a half-float target with 4x MSAA (pass()), resolved, tone mapped (ACES
 // filmic, or for an island that asks the Khronos neutral curve) and converted to sRGB in one output pass, and
 // dithered there by half a code value either way so the void's slow gradient does not band in 8 bits.
-// ?aa=fxaa and ?aa=none are kept for measuring against MSAA.
+//
+// The antialias (Frame.antialias; an island's `def.antialias`, the governor's antialias step where it asks for one,
+// ?aa= over both): 'msaa', four samples a pixel (WebGPU has no two); 'smaa' or 'fxaa', one sample a pixel and
+// the edges smoothed on the output after the tone curve (three's SMAANode: three passes, edges found on luma,
+// blended along them; FXAANode: one); 'none'. Without MSAA there is no alpha to coverage, so the frame takes
+// over every material that asks for it (`alphaToCoverage`) while it has one sample: the material's alpha is cut
+// against a threshold that stands for its coverage (COVERAGE below), and given back unchanged when MSAA returns.
+// The frame can change its antialias while it runs (Frame.setAntialias): a new scene pass, and so every pipeline
+// made again for one sample (made unseen first, Frame.compile, so the switch shows no frame without them).
 //
 // The depth read (Frame.readDepth): what is drawn under one pixel, as a world point. It is taken from the frame
 // on the screen, whose depth stays in the scene pass's depth texture until the next frame: at once, a 1x1 float
@@ -58,13 +66,17 @@ import {
   type Camera,
   type Scene,
 } from 'three/webgpu';
-import { float, interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { asin, diffuseColor, float, fwidth, interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, sin, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import type { DepthScheme, TslNode } from './types';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Depth = Exclude<DepthScheme, 'auto'>;
-export type Antialias = 'msaa' | 'fxaa' | 'none';
+export type Antialias = 'msaa' | 'smaa' | 'fxaa' | 'none';
+export const ANTIALIASES: readonly Antialias[] = ['msaa', 'smaa', 'fxaa', 'none'];
+/** How a material's alpha stands for coverage with one sample a pixel (COVERAGE, below). */
+export type Coverage = 'half' | 'dither' | 'hash';
 
 export interface SharedRenderer {
   renderer: WebGPURenderer;
@@ -364,15 +376,60 @@ export interface Frame {
    * centre and `corner` in its corners (sRGB 0..255 as shown; the default slate when left out).
    */
   setVoid: (exposure: number, centre?: readonly number[], corner?: readonly number[]) => void;
-  antialias: Antialias;
+  /** The antialias in force. */
+  readonly antialias: Antialias;
+  /**
+   * Change the antialias: a new scene pass and output, whose pipelines `compileAll` makes unseen (the engine's
+   * own wrapper of compile: while a change is under way compile draws the frame being changed to, then the one in
+   * force over it), then put in force with the materials' coverage taken over or given back. Resolves when the
+   * last antialias asked is in force; a later call wins.
+   */
+  setAntialias: (aa: Antialias, compileAll: () => Promise<unknown>, coverage?: Coverage) => Promise<void>;
+  /** Take over the coverage of materials added since the antialias was set (an island that builds in parts);
+   *  nothing under MSAA. Frame.compile does it too. */
+  adopt: () => void;
   dispose: () => void;
+}
+
+// COVERAGE. Alpha to coverage turns a material's alpha into the share of a pixel's four samples it covers, so
+// an edge drawn as an alpha ramp a pixel wide (Wyoming's sage and trees, High places' and Abisko's trees,
+// Australia's heath) comes out as a smooth edge. With one sample a pixel the hardware does nothing with it, and
+// three keeps only its discard of alpha 0 (NodeMaterial, the alpha test): every ramp's whole width is drawn
+// solid (edges half a pixel fat) and a material with no alpha test draws its whole card. So while the frame has
+// one sample, each such material's alpha is cut against a threshold instead (`alphaTestNode`, the material's
+// alpha to coverage off): where three would have covered the share s = smoothstep(t, t + fwidth(a), a) of the
+// pixel (t its alpha test; s = a where it has none), the pixel is drawn where s passes the threshold d:
+//   'half'     d = 0.5: the edge at the middle of its ramp, crisp, stair-stepped, then smoothed by the post pass
+//              like any other edge;
+//   'dither'   d from interleaved gradient noise on the pixel, fixed on the screen: the covered share is kept on
+//              average (a sub-pixel twig is drawn in some pixels rather than none), at the price of a grain the
+//              post pass does not remove.
+// (the inverse of the smoothstep is taken exactly, so s > d is a > t + fwidth(a) * x(d), x = 0.5 - sin(asin(1 -
+// 2d) / 3).) The shadow pass is untouched: three copies a material's alpha test number to the shadow's, not
+// its node.
+//   'hash'     three's hashed alpha test (Wyman and McGuire 2017: the threshold a hash of the object-space point at
+//              the pixel's scale, so it stays on the surface as the camera moves rather than on the screen)
+//              against the material's alpha as it is, after its own alpha test.
+// ?coverage=half|dither|hash (default half).
+type CoverageMaterial = {
+  alphaToCoverage: boolean;
+  alphaHash: boolean;
+  alphaTest: number;
+  alphaTestNode: unknown;
+  needsUpdate: boolean;
+};
+function coverageThreshold(t: number | TslNode, mode: Coverage): TslNode {
+  const d = mode === 'half' ? float(0.5) : interleavedGradientNoise(screenCoordinate.xy).clamp(0.02, 0.98);
+  if (typeof t === 'number' && t <= 0) return d as unknown as TslNode;
+  const x = float(0.5).sub(sin(asin(float(1).sub(d.mul(2))).div(3)));
+  return float(t as number).add(fwidth(diffuseColor.a).mul(x)) as unknown as TslNode;
 }
 
 /**
  * The frame's pipeline for a scene and a camera, with the void as the scene's background, or `background` (the
  * sky dome, sky.ts) in its place: then setVoid draws nothing.
  */
-export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera, antialias: Antialias, background: TslNode | null = null): Frame {
+export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera, antialias: Antialias, background: TslNode | null = null, coverage: Coverage = 'half'): Frame {
   const stops = [uniform(new Vector3()), uniform(new Vector3()), uniform(new Vector3())];
   const aspect = uniform(1);
   // 0 at the window's centre, 1 in its corners
@@ -385,25 +442,76 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   const voidNode = stops[0].mul(w0).add(stops[1].mul(w1)).add(stops[2].mul(w2)).max(0);
   scene.backgroundNode = background ?? voidNode;
 
-  const scenePass = pass(scene, camera, { samples: antialias === 'msaa' ? 4 : 0 });
-  // The multisampled colour is not written back to memory after the pass: what is read later is its resolve (the
-  // output). three then makes it a transient attachment (on a tiled GPU it never leaves the tile; at 4000 x 2400
-  // the 4x half-float colour is 307 MB a frame). The depth stays stored: on WebGPU it cannot be resolved, and the
-  // pick reads sample 0 of it (a depth made transient may never be stored, so it cannot be kept for a pick's frame
-  // alone: tried, a validation error on that frame). ?msaastore=all (lab) stores the colour too, as before.
-  const sceneTarget = scenePass.renderTarget;
-  sceneTarget.storeMultisampledColorBuffer = typeof location !== 'undefined' && new URLSearchParams(location.search).get('msaastore') === 'all';
-  let shown = renderOutput(scenePass);
-  if (antialias === 'fxaa') shown = fxaa(shown) as unknown as typeof shown;
   // half a code value either way, a different pattern in each channel
   const n = vec3(
     interleavedGradientNoise(screenCoordinate.xy),
     interleavedGradientNoise(screenCoordinate.xy.add(vec2(47, 17))),
     interleavedGradientNoise(screenCoordinate.xy.add(vec2(101, 59))),
   );
-  const dithered = vec4(shown.rgb.add(n.sub(0.5).mul(float(1 / 255))), 1);
-  const pipeline = new RenderPipeline(renderer, dithered);
-  pipeline.outputColorTransform = false;
+  const storeAll = typeof location !== 'undefined' && new URLSearchParams(location.search).get('msaastore') === 'all';
+  /** The scene pass and the output for one antialias. */
+  type Built = { scenePass: ReturnType<typeof pass>; pipeline: RenderPipeline; post: { dispose?: () => void } | null };
+  const build = (aa: Antialias): Built => {
+    const sp = pass(scene, camera, { samples: aa === 'msaa' ? 4 : 0 });
+    // The multisampled colour is not written back to memory after the pass: what is read later is its resolve
+    // (the output). three then makes it a transient attachment (on a tiled GPU it never leaves the tile; at 4000
+    // x 2400 the 4x half-float colour is 307 MB a frame). The depth stays stored: on WebGPU it cannot be
+    // resolved, and the pick reads sample 0 of it (a depth made transient may never be stored, so it cannot be
+    // kept for a pick's frame alone: tried, a validation error on that frame). ?msaastore=all (lab) stores the
+    // colour too, as before.
+    sp.renderTarget.storeMultisampledColorBuffer = storeAll;
+    let shown = renderOutput(sp);
+    const post = aa === 'fxaa' ? fxaa(shown) : aa === 'smaa' ? smaa(shown) : null;
+    if (post) shown = post as unknown as typeof shown;
+    const dithered = vec4(shown.rgb.add(n.sub(0.5).mul(float(1 / 255))), 1);
+    const pl = new RenderPipeline(renderer, dithered);
+    pl.outputColorTransform = false;
+    return { scenePass: sp, pipeline: pl, post: post as unknown as Built['post'] };
+  };
+  const drop = (b: Built): void => {
+    b.pipeline.dispose();
+    b.scenePass.dispose();
+    b.post?.dispose?.();
+  };
+  let current = antialias;
+  let { scenePass, pipeline, post } = build(current);
+
+  // ---- the coverage (COVERAGE above): materials taken over while the frame has one sample a pixel
+  const taken = new Map<CoverageMaterial, { node: unknown; hash: boolean }>();
+  let coverageMode = coverage;
+  const adoptFor = (aa: Antialias): void => {
+    if (aa === 'msaa') return;
+    scene.traverse((o) => {
+      const mat = (o as { material?: CoverageMaterial | CoverageMaterial[] }).material;
+      if (!mat) return;
+      for (const m of Array.isArray(mat) ? mat : [mat]) {
+        if (!m || m.alphaToCoverage !== true || taken.has(m)) continue;
+        taken.set(m, { node: m.alphaTestNode, hash: m.alphaHash });
+        if (coverageMode === 'hash') m.alphaHash = true;
+        else m.alphaTestNode = coverageThreshold((m.alphaTestNode as TslNode | null) ?? m.alphaTest, coverageMode);
+        m.alphaToCoverage = false;
+        m.needsUpdate = true;
+      }
+    });
+  };
+  const giveBack = (): void => {
+    for (const [m, was] of taken) {
+      m.alphaTestNode = was.node;
+      m.alphaHash = was.hash;
+      m.alphaToCoverage = true;
+      m.needsUpdate = true;
+    }
+    taken.clear();
+  };
+  /** the materials as an antialias needs them */
+  const coverFor = (aa: Antialias): void => {
+    if (aa === 'msaa') giveBack();
+    else adoptFor(aa);
+  };
+  const adopt = (): void => adoptFor(current);
+  adopt();
+  /** a change of antialias under way: its pass and output, made unseen by the next compile, then put in force */
+  let changing: (Built & { aa: Antialias }) | null = null;
 
   // ---- the depth read
   const pickUv = uniform(new Vector2(0.5, 0.5));
@@ -512,12 +620,24 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       pipes.getForRender(ro, pending);
     };
     const t0 = performance.now();
+    const next = changing;
     try {
       before();
-      pipeline.render();
+      if (next) {
+        // the antialias being changed to: its frame drawn with the materials as it needs them, then put back as
+        // the frame in force needs them (their cache keys go back to what its pipelines were made with)
+        coverFor(next.aa);
+        next.pipeline.render();
+        coverFor(current);
+      } else {
+        adopt();
+        pipeline.render();
+      }
     } finally {
       delete (pipes as Partial<PipeCache>).updateForRender;
     }
+    // that frame was drawn to the canvas: draw the one in force over it, so it is never shown
+    if (next) pipeline.render();
     const t1 = performance.now();
     await Promise.allSettled(pending);
     compileMs.build += t1 - t0;
@@ -525,8 +645,54 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     return pipes.caches.size - n0;
   };
 
+  /** Put a prepared antialias in force (Frame.setAntialias). */
+  const commit = (next: NonNullable<typeof changing>): void => {
+    const was = { scenePass, pipeline, post };
+    current = next.aa;
+    ({ scenePass, pipeline, post } = next);
+    coverFor(current);
+    // the pick's quad reads the old pass's depth: made again at the next read
+    pickMaterial?.dispose();
+    pickMaterial = null;
+    pickQuad = null;
+    shot.w = 0;
+    warmed = false;
+    drop(was);
+  };
+  let switching: Promise<void> | null = null;
+  const setAntialias = (aa: Antialias, compileAll: () => Promise<unknown>, cov: Coverage = coverageMode): Promise<void> => {
+    if (cov !== coverageMode) {
+      // (for measuring: the materials made again at the next frame, on this thread)
+      giveBack();
+      coverageMode = cov;
+      adopt();
+    }
+    const run = async (): Promise<void> => {
+      // a later call wins: what is asked last when a compile ends is put in force, or prepared next
+      while (!gone && wantedAA !== current) {
+        const mine = { aa: wantedAA, ...build(wantedAA) };
+        changing = mine;
+        try {
+          await compileAll();
+        } finally {
+          changing = null;
+        }
+        if (!gone && mine.aa === wantedAA) commit(mine);
+        else drop(mine);
+      }
+    };
+    wantedAA = aa;
+    if (!switching) switching = run().finally(() => (switching = null));
+    return switching;
+  };
+  let wantedAA = current;
+
   return {
-    antialias,
+    get antialias() {
+      return current;
+    },
+    setAntialias,
+    adopt,
     compile,
     compileMs,
     render: () => {
@@ -563,8 +729,10 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       wanted = null;
       pickMaterial?.dispose();
       pickTarget?.dispose();
-      pipeline.dispose();
-      scenePass.dispose();
+      drop({ scenePass, pipeline, post });
+      if (changing) drop(changing);
+      changing = null;
+      giveBack();
       voidNode.dispose();
       scene.backgroundNode = null;
     },
