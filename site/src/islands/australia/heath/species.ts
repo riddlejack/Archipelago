@@ -32,7 +32,7 @@ export const BEARD_HEATH: Species = {
     leaf: { length: 0.026, lengthTip: 0.008, lengthJitter: [0.7, 1.25], width: [0.17, 0.25], step: 0.0045, count: [8, 20], dryShare: 0.08 },
     body: [{ frac: 0.15, least: 0.03, most: 0.06, spacing: 0.06, blades: 5, len: 0.024, wide: 0.32 }],
     wood: { ...SAGE.wood, stems: { cushion: [5, 4], round: [5, 5], leggy: [5, 5] }, girth: 0.011, kink: 1.1 },
-    shear: 0.7, plane: 0.45,
+    shear: 0.7, plane: 0.45, shell: true,
   }),
   sizes: {
     width: { law: 'geometric', from: 0.8, ratio: 3.6, jitter: [0.96, 1.04] }, habit: { tilt: 0.5, cushion: 0.18, round: 0.82 },
@@ -59,7 +59,7 @@ export const DAISY_BUSH: Species = {
     bare: [0.12, 0.3], deadBare: 0.1,
     leaf: { length: 0.017, lengthTip: 0.005, lengthJitter: [0.6, 1.3], width: [0.1, 0.16], step: 0.003, count: [10, 26], dryShare: 0.1 },
     body: [{ frac: 0.18, least: 0.03, most: 0.07, spacing: 0.055, blades: 5, len: 0.02, wide: 0.3 }],
-    shear: 0.5, plane: 0.25,
+    shear: 0.5, plane: 0.25, shell: true,
   }),
   sizes: {
     width: { law: 'geometric', from: 0.8, ratio: 3, jitter: [0.96, 1.04] }, habit: { tilt: 0.4, cushion: 0.2, round: 0.9 },
@@ -81,7 +81,7 @@ export const MANUKA: Species = {
     parts: [0.7, 1], spacing: 0.04, spray: 0.08, sprayRange: [0.5, 1.5], lean: 0.4, underShare: 0.3, shellMost: 3500,
     leaf: { length: 0.012, lengthTip: 0.003, lengthJitter: [0.7, 1.3], width: [0.22, 0.32], step: 0.0028, count: [8, 20], dryShare: 0.12 },
     wood: { ...SAGE.wood, kink: 1.3 },
-    shear: 0.6, plane: 0.3,
+    shear: 0.6, plane: 0.3, shell: true,
   }),
   sizes: {
     width: { law: 'geometric', from: 0.8, ratio: 3, jitter: [0.96, 1.04] }, habit: { tilt: 0.4, cushion: 0.15, round: 0.85 },
@@ -131,7 +131,7 @@ export const EVERLASTING: Species = {
     spacing: 0.05, spray: 0.1, sprayRange: [0.6, 1.4], lean: 0.35, underShare: 0.2, shellMost: 3500,
     leaf: { length: 0.018, lengthTip: 0.005, lengthJitter: [0.7, 1.2], width: [0.08, 0.12], step: 0.003, count: [10, 24], dryShare: 0.1 },
     stalk: { length: [0.02, 0.03], heads: [500, 800] },
-    shear: 0.45, plane: 0.3,
+    shear: 0.45, plane: 0.3, shell: true,
   }),
   sizes: {
     width: { law: 'geometric', from: 0.8, ratio: 2.8, jitter: [0.96, 1.04] }, habit: { tilt: 0.3, cushion: 0.2, round: 0.92 },
@@ -160,7 +160,7 @@ export const CUSHION_BUSH: Species = {
     // outer ones, turned it a dark speckled stone at 30 m)
     body: [],
     wood: { ...SAGE.wood, stems: { cushion: [6, 4], round: [6, 4], leggy: [6, 4] }, girth: 0.008, kink: 1.4 },
-    shear: 0.2, plane: 0.3,
+    shear: 0.2, plane: 0.3, shell: true,
   }),
   sizes: { width: { law: 'geometric', from: 0.45, ratio: 2.4, jitter: [0.96, 1.04] }, habit: 'cushion', aspect: [0.36, 0.46], least: 0.18, most: 0.45, dead: 0.03, stalks: 0 },
   colours: { leaf: [[200, 226, 222], [212, 231, 231]], inner: [[190, 218, 210], [210, 231, 228]], dry: [[120, 112, 96], [150, 142, 124]] },
@@ -176,7 +176,7 @@ export const CUSHION_BUSH: Species = {
 export const POA: Species = {
   ...BUNCHGRASS,
   name: 'poa',
-  tuft: { blades: { perWidth: 900, least: 260, most: 720, width: [0.0005, 0.0009] }, stalks: { count: [1, 4], length: [1.05, 1.3] }, dry: true },
+  tuft: { blades: { perWidth: 900, least: 260, most: 720, width: [0.0005, 0.0009] }, stalks: { count: [1, 4], length: [1.05, 1.3] }, dry: true, far: true },
   sizes: { width: { law: 'linear', from: 0.5, span: 0.65, jitter: [-0.02, 0.02] }, habit: 'round', aspect: 0.6, base: [0.14, 0.3], dead: [[0.35, 0.25, 0.4], [0.8, 0.4, 0.6], [1, 0.6, 0.85]], stalks: { range: [0.3, 1] } },
   colours: { blade: [[50, 56, 38], [132, 134, 98]], dry: [[120, 114, 94], [200, 192, 168]], stalk: [[140, 126, 96], [190, 174, 136]], seed: [[136, 122, 100], [176, 160, 132]] },
   sources: { blade: '005 [600,780,500,140] (98,96,67) / (67,68,41) / (35,37,16); 010 [0,445,85,50] straw (114,111,87) / (86,82,62) / (54,52,35)', dry: '020 [1560,420,100,100] dry, lit (183,169,156) / (136,126,114) / (79,72,64)' },
