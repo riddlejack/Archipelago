@@ -25,6 +25,7 @@ import { createDogs, type Dogs } from './dogs';
 import { createScrub } from './scrub';
 import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
+import { PHOTO } from './tree-trace';
 import { leanFaces, loadTerrain, type CutDoc, type CutName, type Terrain } from './terrain';
 
 export interface AbiskoOptions {
@@ -40,7 +41,15 @@ export interface AbiskoOptions {
   view?: AbiskoViewName;
   /** the sled team: crosses the ice once on arrival and again on a click on the ice; false leaves it out */
   dogs?: boolean;
+  /** how Enter arrives: 'cut', lined up on his cover photograph and cut to it (the engine's `descent.photo`), or
+   *  'cloud', the bank of cloud closing over the window (round two). Left out: `?arrival=` in the address, else
+   *  ARRIVAL. */
+  arrival?: 'cut' | 'cloud';
 }
+
+/** The arrival by default. Jack, October 8, suggested aligning the camera as closely as possible to where the trees stand, then letting the photograph appear. 'cloud' until the
+ *  engine's cut is merged (islands-core-3), so Enter never ends on a bare colour. */
+const ARRIVAL: 'cut' | 'cloud' = 'cloud';
 
 /** A free camera, in the shape __island.setCamera takes: metres in the slab's frame, degrees. */
 export interface AbiskoView {
@@ -73,20 +82,19 @@ export interface AbiskoChecks {
   /** a click on the island at a world point (the engine's pick): on the ice it sends the team. True if it
    *  landed on the ice; a click on land or in the void does nothing. */
   click(point: { x: number; y: number; z: number } | null): boolean;
-  /** the door, the engine's (handle.descend, as the page's Enter): the camera flies to the vantage and the cloud
-   *  bank (descent.ts) covers the window; resolves when it is covered, and holds there until ascend(). `cover`
-   *  is no longer taken: the uncovered arrival is the engine's ?descent=literal */
-  descend(o?: { cover?: boolean }): Promise<void>;
-  /** the way back, the engine's (handle.ascend): the cloud sinks and the camera rises to the orbit it left */
+  /** the door, the engine's (handle.descend, as the page's Enter): the camera flies to where he stood, with his
+   *  photograph's lens, and the engine cuts to the photograph (or, with arrival 'cloud', the cloud bank of
+   *  descent.ts covers the window); resolves at the end and holds there until ascend() */
+  descend(): Promise<void>;
+  /** the way back, the engine's (handle.ascend): the camera rises to the orbit it left */
   ascend(): Promise<void>;
-  /** 0 no cloud ... 1 the window is the even cloud */
+  /** 0 no cloud ... 1 the window is the even cloud (always 0 with arrival 'cut') */
   covered(): number;
   /** for the checks: the descent's progress as the cloud last had it (ctx.descent) and the cloud's rise, or null
-   *  while not mounted */
+   *  while not mounted or with arrival 'cut' (the path is the engine's: hold it with __island.descentAt(p)) */
   descentState(): { progress: number; cover: number } | null;
-  /** kept for the lab page's checks; empty, since the path is the engine's now (hold it with __island.descentAt(p)
-   *  and read the camera) */
-  descentPath(n?: number, from?: { az: number; el: number; dist: number }): number[][];
+  /** how Enter arrives on this mount */
+  arrival: 'cut' | 'cloud';
 }
 
 export type AbiskoIslandDef = IslandDef & { abisko: AbiskoChecks };
@@ -110,6 +118,8 @@ const FILL_INTENSITY = 0.2;
  *  near sRGB 95,160,140 at the record's brightest minute, brighter than the photograph's so it reads small). */
 const KEY_GAIN = 3.2;
 const LIGHT_STEP_DEG = 0.6;
+/** The cover photograph's whole width over a 2000 x 1200 window, as the vertical field of view, degrees. */
+const PHOTO_FOV = MathUtils.radToDeg(2 * Math.atan(PHOTO.size[0] / (2000 / 1200) / 2 / PHOTO.k));
 const COS_LIGHT_STEP = Math.cos(MathUtils.degToRad(LIGHT_STEP_DEG));
 
 interface Live {
@@ -167,16 +177,21 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     askFrame();
   };
 
-  // The door (the manual in types.ts, DESCENT): where he stood, the views' `vantage` (laid in ground(), where
-  // the ground's height is known; the engine reads it after build), and the cloud bank that closes over the
-  // arrival, driven by the engine's progress. At 1 the window is COVER_HEX, which the room opens under.
-  const descent: IslandDescent = {
+  // The door (the manual in types.ts, DESCENT): where he stood for the cover, with its lens (`PHOTO`, the camera
+  // the pine was traced through, so the model lies under his photograph there), laid in ground() where the
+  // ground's height is known; the engine reads it after build and fits the photograph to the window by `photo`.
+  // With arrival 'cloud' the cloud bank closes over the arrival instead, driven by the engine's progress, and at 1
+  // the window is COVER_HEX, which the room opens under.
+  const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('arrival');
+  const arriveBy: 'cut' | 'cloud' = o.arrival ?? (asked === 'cut' || asked === 'cloud' ? asked : ARRIVAL);
+  const descent: IslandDescent & { photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number] } } = {
     position: [0, 2, 10],
     target: [0, 2, 0],
-    fov: 62,
+    // the photograph's height fitted to a 2000 x 1200 window, for an engine that does not read `photo`
+    fov: PHOTO_FOV,
     seconds: 3.5,
-    colour: COVER_HEX,
-    cover: (p) => door?.cover(p),
+    photo: { id: PHOTO.id, size: PHOTO.size, k: PHOTO.k, centre: PHOTO.centre },
+    ...(arriveBy === 'cloud' ? { colour: COVER_HEX, cover: (p: number) => door?.cover(p) } : {}),
   };
   /** The engine's handle for this island while it is mounted (the lab's window.__island, which every mount sets). */
   const engine = (): IslandHandle | null => {
@@ -217,7 +232,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     ascend: () => engine()?.ascend?.() ?? Promise.resolve(),
     covered: () => door?.covered() ?? 0,
     descentState: () => door?.state() ?? null,
-    descentPath: () => [],
+    arrival: arriveBy,
   };
 
   const colliders: CameraCollider[] = [];
@@ -317,9 +332,14 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
         sides,
         detail,
         views: {
-          // the seam's view: standing height, the pine a little right of centre as in the photograph (a
-          // stand-in until Jack says where he stood)
-          vantage: { position: [vx - 3.4, h(vx - 3.4, vz + 9.2) + 1.5, vz + 9.2], target: [vx - 1.2, foot + 4.6, vz], fov: 62 },
+          // the seam's view: where he stood, along his photograph's axis (PHOTO, in the pine's frame), at the
+          // photograph's height fitted to a 2000 x 1200 window (a free view has no lens shift, so the pine sits a
+          // little left of where the photograph has it; the descent's end is exact)
+          vantage: {
+            position: [vx + PHOTO.eye[0], foot + PHOTO.eye[1], vz + PHOTO.eye[2]],
+            target: [vx + PHOTO.eye[0] + PHOTO.axis[0] * 10, foot + PHOTO.eye[1] + PHOTO.axis[1] * 10, vz + PHOTO.eye[2] + PHOTO.axis[2] * 10],
+            fov: PHOTO_FOV,
+          },
           tree: { position: [vx + 9, foot + 5, vz + 13], target: [vx, foot + 3, vz] },
           ice: { position: [-terrain.size * 0.2, 1.3, terrain.size * 0.46], target: [-terrain.size * 0.3, 0, terrain.size * 0.2], fov: 50 },
           snow: { position: [vx + 6, h(vx + 6, vz - 6) + 1.3, vz - 6], target: [vx + 14, h(vx + 14, vz - 14), vz - 14], fov: 50 },
@@ -434,9 +454,9 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       ctx.fill.intensity = FILL_INTENSITY;
       light();
 
-      // the door's cover: the bank of cloud the engine's descent drives (the engine makes its first call, with 0,
-      // after build)
-      door = createCover(ctx, env);
+      // the door's cover, with arrival 'cloud': the bank of cloud the engine's descent drives (the engine makes its
+      // first call, with 0, after build)
+      if (arriveBy === 'cloud') door = createCover(ctx, env);
       ctx.onDispose(() => {
         door = null;
       });
