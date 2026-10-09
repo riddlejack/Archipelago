@@ -107,6 +107,10 @@ export const HEAD = {
 export const OPEN = {
   /** the opening's top under the opener photograph's foot, windows */
   top: 0.01,
+  /** the wings' line under the opening's top, windows: their highest tips stand 0.13 of a window under it
+   *  (_rome-fronds.ts wing()). 0.1 until the head was the room's first screen: the sky under the opener's foot was
+   *  empty for a quarter of a window. */
+  wings: 0.03,
   /** the stand's highest tips and its dense top, metres above the rail (5.0 and 3.7 with a cover: HEAD) */
   tipsM: 1.55,
   denseM: 0.95,
@@ -232,7 +236,7 @@ export function headLayout(room: HTMLElement, skyQ: number | null = null, small 
       // (no cover: its lines stand at the opening's top. `cd` is only what the wings read, _rome-fronds.ts wing():
       // their highest tips a quarter of a window under the opening's top, so that no blade of them, fanned or swung
       // upright, reaches the line the fronds' canvas is cut at under the opener, oc + 10)
-      fringe: oc, c0: c1 + 0.1 * vh, cd: c1 + 0.1 * vh, c1, tips,
+      fringe: oc, c0: c1 + OPEN.wings * vh, cd: c1 + OPEN.wings * vh, c1, tips,
       dense: rail - up * (OPEN.denseM / OPEN.tipsM),
       rail, first, styl,
       trackTop: tr.top, trackBottom: tr.bottom,
