@@ -102,14 +102,14 @@ const FAR_HALF = FAR_ARM.inner / 2 / RADIUS;
  *  since the lens is in proportion to the window's width.
  *  (It was seen whole from outside the near arm, 34 m aside of the axis, through a long lens: its two ends stood free
  *  in the window, the left one cut blunt, and its middle right of the window's.) */
-const FAR_VIEW_LENS = 0.83;
+const FAR_VIEW_LENS = 0.81;
 const FAR_VIEW_DIST = 100;
 /** The sky's horizon under the window's middle (farView). */
 const FAR_VIEW_DROP = 0.14;
 /** The arm's left limit, radians from its middle: its right's. */
 const FAR_LEFT = FAR_HALF;
 /** The arm's stylobate on the page: this far from the stand's highest tips toward its dense top (_rome-head.ts). */
-export const FAR_FOOT = 0.8;
+export const FAR_FOOT = 0.88;
 /** How far over and under its horizon the arm's picture is painted, as a ray's slope (the saints of the arm where it
  *  leaves the window, and the hill; the crowd's last thinning under the steps). */
 const FAR_UP = 0.36;

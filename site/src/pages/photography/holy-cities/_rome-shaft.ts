@@ -4,6 +4,11 @@
 //
 //   import { romeShaft } from './_rome-shaft';      // a LightGround
 //
+// (OCTOBER 9, 2026, LATER STILL: the far arm is painted once, into a texture at this canvas's pixels, when the head
+// first comes near the band and again only when the window, the tier or the layout changes (arm() below, ARM_FS);
+// a scroll frame fetches it. It is seen from inside its own circle, on its axis, so its middle is on the window's
+// centre line and it leaves by both edges of the window: _rome-shaft-glsl.ts FAR_VIEW_DIST. ?romearm=off: without
+// it. __rome.bench(1) then __rome.benchMs(): what this canvas's pass costs the graphics card at this scroll.)
 // (OCTOBER 9, 2026: the far arm has left the far view. It rides the page, in this module's page-laid canvas, at a
 // place on the page that no scroll changes: _rome-shaft-glsl.ts farArmAt. The fixed canvas below is the sky alone.)
 // SINCE OCTOBER 8, 2026 THE FAR VIEW IS A SECOND CANVAS, FIXED TO THE WINDOW. The sky and the far arm of the colonnade
