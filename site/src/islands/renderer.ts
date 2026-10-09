@@ -339,6 +339,20 @@ export interface DepthHit {
 export interface Frame {
   render: () => void;
   /**
+   * Make every pipeline the frame draws with before it is shown (engine.ts, the reveal): one frame drawn unseen
+   * (`before` first: the patches' choice, the mirror) in which three asks for each pipeline asynchronously
+   * (createRenderPipelineAsync, or WebGL2's parallel compile) and all at once, so they are made side by side off
+   * the GPU's queue; whatever is not ready is left out of that frame, which nobody sees (the caller redraws the
+   * shadow map after). It covers what three's compileAsync does not: the shadow map's pipelines, the passes, the
+   * pick, the output. Resolves with the number of pipelines made, when all are.
+   * (compileAsync itself was tried, October 8: before the pass's first frame its target still had a 24-bit depth,
+   * so none of its pipelines were the frame's; it awaits each pipeline in turn; and it misses the shadow map's.
+   * Holy Cities: 95 made by it, 150 more by the first frame, the reveal 0.8 s later.)
+   */
+  compile: (before: () => void) => Promise<number>;
+  /** ms spent in compile so far: the unseen frames' own time (mostly three building shaders) and the wait after. */
+  compileMs: { build: number; wait: number };
+  /**
    * What is drawn under the window's point (u, v), each 0..1 from the top left, in the frame on the screen: null
    * if a newer request replaced this one while it waited, or the read failed.
    */
@@ -477,8 +491,37 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     });
   let warmed = false;
 
+  /** three's pipeline cache (Renderer._pipelines): its render path asks for a pipeline with no promise list (made
+   *  at once, a stall at first sight); given a list it makes the pipeline asynchronously and pushes its promise. */
+  type PipeCache = { getForRender: (ro: unknown, promises?: Promise<unknown>[] | null) => unknown; updateForRender: (ro: unknown) => void; caches: Map<string, unknown> };
+  const pipes = (renderer as unknown as { _pipelines?: PipeCache })._pipelines;
+  /** ms spent in compile: drawing the unseen frame (the shaders built on this thread), and waiting for the GPU's pipelines */
+  const compileMs = { build: 0, wait: 0 };
+  const compile = async (before: () => void): Promise<number> => {
+    const n0 = pipes?.caches.size ?? 0;
+    if (!pipes || typeof pipes.getForRender !== 'function' || typeof pipes.updateForRender !== 'function') return 0;
+    const pending: Promise<unknown>[] = [];
+    pipes.updateForRender = (ro: unknown): void => {
+      pipes.getForRender(ro, pending);
+    };
+    const t0 = performance.now();
+    try {
+      before();
+      pipeline.render();
+    } finally {
+      delete (pipes as Partial<PipeCache>).updateForRender;
+    }
+    const t1 = performance.now();
+    await Promise.allSettled(pending);
+    compileMs.build += t1 - t0;
+    compileMs.wait += performance.now() - t1;
+    return pipes.caches.size - n0;
+  };
+
   return {
     antialias,
+    compile,
+    compileMs,
     render: () => {
       pipeline.render();
       // the camera this frame was drawn with, for a depth read before the next one (two matrix copies)

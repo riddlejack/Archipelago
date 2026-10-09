@@ -41,7 +41,6 @@ import {
   RedFormat,
   RepeatWrapping,
   SRGBColorSpace,
-  TextureLoader,
   UnsignedByteType,
   type ColorRepresentation,
   type Texture,
@@ -80,11 +79,26 @@ import {
 import type { Patches, ReliefHook } from './cdlod';
 import type { Heightfield } from './heightfield';
 import type { GroundBedding, GroundInputs, GroundLayer, GroundSpec, GroundSurface, IslandContext, Ramp } from './types';
+import { loadTexture } from './textures';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 const TEXTURES = `${(import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_textures`;
+
+/** The address of a shared ground map (`_islands/_textures/<id>/<map>.webp`). */
+export const groundTextureUrl = (id: string, map: 'diff' | 'nor' | 'arm'): string => `${TEXTURES}/${id}/${map}.webp`;
+
+/** Every map a ground spec will load, for fetching and decoding them before makeGround asks (engine.ts). */
+export function groundTextureUrls(spec: GroundSpec): string[] {
+  const out = new Set<string>();
+  for (const l of spec.layers) {
+    out.add(groundTextureUrl(l.texture, 'diff'));
+    if (l.normal !== false) out.add(groundTextureUrl(l.texture, 'nor'));
+    if (l.arm !== false) out.add(groundTextureUrl(l.texture, 'arm'));
+  }
+  return [...out];
+}
 const RAD = Math.PI / 180;
 /** The mip at which a 2K map is 8 texels across: the "own blur" every sample is divided by. */
 const LOW_TEXELS = 8;
@@ -563,27 +577,20 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
   const { width: W, depth: D } = ctx.slab;
 
   // ---- textures
-  const loader = new TextureLoader();
+  // decoded off the main thread (textures.ts): an <img> would be decoded inside the first frame
   const sets = new Map<string, Promise<Texture>>();
   let bytes = 0;
   const load = (id: string, map: 'diff' | 'nor' | 'arm'): Promise<Texture> => {
-    const url = `${TEXTURES}/${id}/${map}.webp`;
+    const url = groundTextureUrl(id, map);
     let p = sets.get(url);
     if (!p) {
-      p = loader.loadAsync(url).then((t) => {
-        t.name = `${id}/${map}`;
-        t.wrapS = t.wrapT = RepeatWrapping;
-        t.colorSpace = map === 'diff' ? SRGBColorSpace : NoColorSpace;
-        t.minFilter = LinearMipmapLinearFilter;
-        t.magFilter = LinearFilter;
-        t.generateMipmaps = true;
-        return t;
-      });
+      p = loadTexture(url, { name: `${id}/${map}`, colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace });
       sets.set(url, p);
     }
     return p;
   };
-  const loaded: Loaded[] = await Promise.all(
+  // the maps are fetched and decoded on other threads while this one bakes the heights' textures
+  const loading: Promise<Loaded[]> = Promise.all(
     spec.layers.map(async (def) => {
       const [diff, nor, arm] = await Promise.all([
         load(def.texture, 'diff'),
@@ -594,14 +601,16 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       return { def, diff, nor, arm, low: Math.max(0, Math.log2(side / LOW_TEXELS)) };
     }),
   );
+  loading.catch(() => undefined);
+  const terrain = terrainTexture(hf);
+  const steepness = steepTexture(hf);
+  const noiseTex = noiseTexture();
+  const loaded = await loading;
   for (const url of sets.keys()) {
     const e = performance.getEntriesByName(new URL(url, location.href).href).pop() as PerformanceResourceTiming | undefined;
     bytes += e?.encodedBodySize || e?.transferSize || 0;
   }
   const textures = [...new Set(loaded.flatMap((l) => [l.diff, l.nor, l.arm]).filter((t): t is Texture => t !== null))];
-  const terrain = terrainTexture(hf);
-  const steepness = steepTexture(hf);
-  const noiseTex = noiseTexture();
   const maxAniso = ctx.renderer.getMaxAnisotropy();
   const setAnisotropy = (a: number): void => {
     for (const t of textures) {
