@@ -79,6 +79,8 @@ const TAU = Math.PI * 2;
 const DY = 0.28;
 const COL = 0.42;
 const MARGIN = 0.5;
+/** The steps a ledge takes between joints (m): his lips step up or down a few tenths where a joint crosses them. */
+const LIFTS = [-0.56, -0.28, 0, 0, 0.28];
 
 // ---------------------------------------------------------------- noise
 const h3 = (a: number, b: number, c: number): number => {
@@ -118,6 +120,28 @@ export const smooth = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+/** Boulders a `cell` across: 1 at a boulder's middle, falling to 0 at its rim (one minus the nearest jittered point's
+ *  distance over the cell, a Worley F1), so a surface pushed out by it is a heap of rounded stones. */
+const boulders = (x: number, y: number, z: number, cell: number, s: number): number => {
+  const fx = x / cell;
+  const fy = y / cell;
+  const fz = z / cell;
+  const ix = Math.floor(fx);
+  const iy = Math.floor(fy);
+  const iz = Math.floor(fz);
+  let best = 9;
+  for (let a = -1; a <= 1; a++) {
+    for (let b = -1; b <= 1; b++) {
+      for (let c = -1; c <= 1; c++) {
+        const px = ix + a + h3(ix + a, iy + b, (iz + c) * 7 + s);
+        const py = iy + b + h3(iy + b, iz + c, (ix + a) * 7 + s + 1);
+        const pz = iz + c + h3(iz + c, ix + a, (iy + b) * 7 + s + 2);
+        best = Math.min(best, Math.hypot(fx - px, fy - py, fz - pz));
+      }
+    }
+  }
+  return Math.max(0, 1 - best / 0.85);
+};
 
 /** A seeded hash for a stack. */
 export function seedOf(key: string): number {
@@ -149,6 +173,8 @@ const PAL = {
   plates: SRGB(0xaf986a),
   cap: SRGB(0x7d7466),
   capDark: SRGB(0x544e45),
+  // (D's boulder heap: his 85,79,76 to 105,95,83 on the crown facing him, in the shade of the afternoon sun)
+  capD: SRGB(0xab9682),
   wet: SRGB(0x373b40),
   weed: SRGB(0x46482c),
   lichen: SRGB(0x746a53),
@@ -157,7 +183,7 @@ const PAL = {
 };
 
 type Kind = 'ledge' | 'wider' | 'notch' | 'plates' | 'overhang' | 'flare' | 'recess' | 'cap' | 'foot';
-interface Feature { kind: Kind; y0: number; y1: number; amp: number; come: Float32Array; n?: number }
+interface Feature { kind: Kind; y0: number; y1: number; amp: number; come: Float32Array; n?: number; lift?: Float32Array }
 interface Cut { s0: number; hw: number; y0: number; y1: number; depth: number; v: boolean }
 
 /** The colour band at a height: which named bed of the stack's table, and the default sequence for a stack without one. */
@@ -179,7 +205,7 @@ function bandColour(bands: Band[], y: number, top: number): { c: [number, number
     }
   }
   // D (his near rock, 14 m): pale above a dark wet foot, a dark crust on its rounded crown
-  if (top < 16) return y > top - 1.6 ? { c: PAL.cap, pitted: 0, cap: 1 } : y < 2.4 ? { c: PAL.foot, pitted: 0.35, cap: 0 } : { c: PAL.greyCream, pitted: 0.3, cap: 0 };
+  if (top < 16) return y > top - 4.5 ? { c: PAL.cap, pitted: 0, cap: 1 } : y < 2.4 ? { c: PAL.foot, pitted: 0.35, cap: 0 } : { c: PAL.greyCream, pitted: 0.3, cap: 0 };
   // the coast's sequence, for a stack whose beds were not read (the modelled ones)
   if (y > top - 3.2) return { c: PAL.cap, pitted: 0, cap: 1 };
   if (y > 20.5) return { c: PAL.yellow, pitted: 0.05, cap: 0 };
@@ -360,15 +386,41 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
 
   // ---------------------------------------------------------------- what the rock does, from the band table
   const feats: Feature[] = [];
+  // (round three, stacks3b: a ledge is not a tread round the whole girth. His beds come and go: a lip runs part way
+  // round and dies into the face, steps up or down a few tenths at a joint, and is broken where blocks fell. So each
+  // ledge is cut along the girth into stretches of 3 to 9 m, each at its own step of LIFTS, the lip's reach varies
+  // at a metre or two and drops out in gaps, and it is present on about half the girth)
+  const segAt = (salt: number): Float32Array => {
+    const lift = new Float32Array(NA);
+    const marks: number[] = [];
+    for (let s0 = rnd(700, salt) * 4; s0 < P; s0 += 3 + 6 * rnd(701, salt + marks.length)) marks.push(s0);
+    for (let j = 0; j < NA; j++) {
+      let k = 0;
+      while (k < marks.length && marks[k] <= girth[j]) k++;
+      const q = Math.floor(rnd(702 + k, salt) * LIFTS.length);
+      lift[j] = k === 0 || k === marks.length ? LIFTS[Math.floor(rnd(702, salt) * LIFTS.length)] : LIFTS[q];
+    }
+    return lift;
+  };
   const add = (kind: Kind, y0: number, y1: number, amp: number, presence: number, lambda: number, salt: number, n?: number): void => {
     const a = aroundArr(lambda, salt);
     const come = new Float32Array(NA);
-    // present on about `presence` of the girth, fading in and out
-    for (let j = 0; j < NA; j++) come[j] = smooth(1 - presence - 0.12, 1 - presence + 0.12, a[j]) * (0.65 + 0.35 * a[j]);
-    feats.push({ kind, y0, y1, amp, come, n });
+    const ledge = kind === 'ledge';
+    // present on about `presence` of the girth, fading in and out (a ledge over a metre or so, its reach broken)
+    const p = ledge ? Math.min(presence, 0.55) : presence;
+    const w = ledge ? 0.06 : 0.12;
+    const fine = ledge ? aroundArr(1.6, salt + 50) : null;
+    for (let j = 0; j < NA; j++) {
+      come[j] = smooth(1 - p - w, 1 - p + w, a[j]) * (0.65 + 0.35 * a[j]);
+      if (fine) come[j] *= smooth(0.18, 0.3, fine[j]) * (0.55 + 0.45 * fine[j]);
+    }
+    // (the step under the marker, where the lower body stands wider than the tower, steps with its ledge: the same
+    // stretches, the ledge being added just before it with the salt one less)
+    feats.push({ kind, y0, y1, amp, come, n, lift: small ? undefined : ledge ? segAt(salt) : kind === 'wider' ? segAt(salt - 1) : undefined });
   };
   let marker = -1;
-  let capFrom = top - (small ? 1.6 : 3.2);
+  // (D's crown in his cover: a dark brown heap of boulders over its top third, 4.5 m; the tall stacks' caps 3.2 m)
+  let capFrom = top - (small ? 4.5 : 3.2);
   let footTop = 3.2;
   for (const b of inp.bands) {
     const n = b.band;
@@ -459,7 +511,8 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
     // most beds sit flush; a few stand a little proud or a little back, and only along part of the girth
     const a = aroundArr(4 + 3 * rnd(510, i), 520 + i);
     // (seen from his 600 m a step of a tenth of a metre at every bed reads as stripes: most beds are flush)
-    const marked = rnd(512, i) < 0.3 ? 1 : 0.15;
+    // (D, one lumpy rock: its beds barely step at all; its form is its blocks')
+    const marked = (rnd(512, i) < 0.3 ? 1 : 0.15) * (small ? 0.3 : 1);
     const base = (rnd(511, i) - 0.5) * 0.12 * marked;
     const o = new Float32Array(NA);
     for (let j = 0; j < NA; j++) o[j] = (base + (a[j] - 0.5) * 0.06 * marked) * (0.3 + 0.7 * smooth(0.35, 0.65, a[j]));
@@ -481,14 +534,17 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
     d += lo + (hiO - lo) * smooth(y1 - 0.2, y1 + 0.2, y);
     void y0;
     for (const f of feats) {
-      if (y < f.y0 - 0.2 || y > f.y1 + 0.2) continue;
+      const L = f.lift ? f.lift[j] : 0;
+      const fy0 = f.y0 + L;
+      const fy1 = f.y1 + L;
+      if (y < fy0 - 0.2 || y > fy1 + 0.2) continue;
       const c = f.come[j];
-      const t = (y - f.y0) / Math.max(0.01, f.y1 - f.y0);
-      const edge = smooth(f.y0 - 0.03, f.y0 + 0.03, y) * (1 - smooth(f.y1 - 0.03, f.y1 + 0.03, y));
+      const t = (y - fy0) / Math.max(0.01, fy1 - fy0);
+      const edge = smooth(fy0 - 0.03, fy0 + 0.03, y) * (1 - smooth(fy1 - 0.03, fy1 + 0.03, y));
       switch (f.kind) {
         case 'ledge': {
           // a lip about 0.3 m thick at the bed's top, the softer bed under it cut back (a dark line under the lip)
-          const lip = smooth(f.y1 - 0.36, f.y1 - 0.3, y);
+          const lip = smooth(fy1 - 0.36, fy1 - 0.3, y);
           d += f.amp * c * edge * (lip - 0.55 * (1 - lip));
           break;
         }
@@ -551,7 +607,28 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
     d += 0.18 * (noise3(x / 6, y / 5, z / 6, seed + 90) - 0.5) + 0.16 * (noise3(x / 1.4, y / 2.6, z / 1.4, seed + 91) - 0.5) + 0.06 * (noise3(x / 0.6, y / 0.9, z / 0.6, seed + 92) - 0.5);
     // the cap's crumbled rubble
     // (D's top is a heap of boulders a metre across in his photograph; the tall stacks' caps crumble finer)
-    if (y > capFrom - 0.5) d += (small ? 0.45 : 0.35) * smooth(capFrom - 0.5, capFrom + 0.5, y) * (noise3(x / (small ? 1.3 : 0.9), y / (small ? 1.0 : 0.8), z / (small ? 1.3 : 0.9), seed + 93) - 0.5);
+    if (y > capFrom - 0.5) {
+      const w = smooth(capFrom - 0.5, capFrom + 0.5, y);
+      // (round three: D's crown a heap of boulders a metre across, rounded, not a smooth swell)
+      if (small) d += w * (0.75 * boulders(x, y, z, 1.15, seed + 94) - 0.3 + 0.2 * (noise3(x / 2.5, y / 2, z / 2.5, seed + 93) - 0.5));
+      else d += 0.35 * w * (noise3(x / 0.9, y / 0.8, z / 0.9, seed + 93) - 0.5);
+    }
+    // (round three: D is one lumpy, craggy rock: blocks of its face a couple of metres across stand out or are cut back
+    // by their own amount, each face of them tilted a little, their edges sharp; under the crown, over the foot)
+    if (small && !inp.hug && y > 0.6 && y < capFrom + 0.5) {
+      // (rows 2.2 m tall whose joints dip along the girth and wander, so they do not read as level terraces)
+      const yv = y / 2.2 + 0.6 * noise2(girth[j] / 3, 0.5, seed + 95) + 0.12 * Math.sin((girth[j] / P) * TAU * 2 + seed);
+      const row = Math.floor(yv);
+      // (the joints between its blocks meander: no straight-sided boxes close up)
+      const u = girth[j] / 2.4 + 0.41 * row + 0.75 * (noise2(girth[j] / 1.3, y / 1.1, seed + 96) - 0.5) + 0.35 * (noise2(girth[j] / 0.5, y / 0.45, seed + 100) - 0.5);
+      const cell = Math.floor(u);
+      const fu = u - cell;
+      const fv = yv - row;
+      const e = Math.min(smooth(0, 0.07, fu), smooth(1, 0.93, fu), smooth(0, 0.1, fv), smooth(1, 0.9, fv));
+      const out = h3(cell, row, seed + 97) - 0.45;
+      const tilt = (h3(cell, row, seed + 98) - 0.5) * (fu - 0.5) + (h3(cell, row, seed + 99) - 0.5) * (fv - 0.5);
+      d += (0.75 * out + 0.45 * tilt) * e * (1 - smooth(capFrom - 0.5, capFrom + 0.5, y));
+    }
     return d;
   };
 
@@ -568,8 +645,10 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
     const sharp: number[] = [...breaks];
     for (const f of feats) {
       if (f.kind === 'cap' || f.kind === 'foot' || f.kind === 'flare') continue;
-      sharp.push(f.y0, f.y1);
-      if (f.kind === 'ledge') sharp.push(f.y1 - 0.33);
+      for (const L of f.lift ? LIFTS : [0]) {
+        sharp.push(f.y0 + L, f.y1 + L);
+        if (f.kind === 'ledge') sharp.push(f.y1 + L - 0.33);
+      }
     }
     for (const y of sharp) if (y > yLo + 0.1 && y < yTopSide - 0.1) ringList.push(y - 0.03, y + 0.03);
     ringList.sort((a, b) => a - b);
@@ -641,7 +720,8 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
     const need = Math.max(coreR(q - 2, y), coreR(q, y), coreR(q + 2, y), coreR(q, y + 0.4)) + margin;
     return { q, need };
   };
-  const pushOut = (x: Float64Array, z: Float64Array, y: number): number => {
+  const pushed: Uint8Array[] = [];
+  const pushOut = (x: Float64Array, z: Float64Array, y: number, mark?: Uint8Array): number => {
     let moved = 0;
     for (let j = 0; j < NA; j++) {
       const dx = x[j] - cx0;
@@ -653,6 +733,56 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
         x[j] = cx0 + dx * k;
         z[j] = cz0 + dz * k;
         moved = Math.max(moved, need - rho);
+        if (mark && need - rho > 0.05) mark[j] = 1;
+      }
+    }
+    return moved;
+  };
+  /** Every ring out of the core, then (round three, stacks3b) no shelf where the core's skirt stops: where the core
+   *  pushed a low ring of D out (the bake's skirt round its foot, wider than the rock above it in his photograph), the
+   *  rings over it lean back from it at most 1.6 m of run to a metre of rise, so the foot flares out down to the water
+   *  instead of standing as a drum with a flat top (D's 'black disc'). Returns how far each ring moved. */
+  const coreAndApron = (): number[] => {
+    const moved: number[] = [];
+    for (let k = 0; k < NS; k++) {
+      pushed[k] = new Uint8Array(NA);
+      moved.push(pushOut(RX[k], RZ[k], ringY[k], pushed[k]));
+    }
+    // (D only: on A and C the skirt stands out under his foot's silhouette, and an apron there would widen it)
+    if (inp.hug || !small) return moved;
+    const RUN = 1.6;
+    for (let j = 0; j < NA; j++) {
+      let on = false;
+      for (let k = 0; k < NS - 1; k++) {
+        if (ringY[k] > 6.5) break;
+        if (pushed[k][j]) on = true;
+        if (!on) continue;
+        const r0 = Math.hypot(RX[k][j] - cx0, RZ[k][j] - cz0);
+        const dx = RX[k + 1][j] - cx0;
+        const dz = RZ[k + 1][j] - cz0;
+        const r1 = Math.hypot(dx, dz);
+        const want = r0 - (ringY[k + 1] - ringY[k]) * RUN;
+        if (r1 < want) {
+          const f = want / Math.max(1e-6, r1);
+          RX[k + 1][j] = cx0 + dx * f;
+          RZ[k + 1][j] = cz0 + dz * f;
+          moved[k + 1] = Math.max(moved[k + 1], want - r1);
+        } else on = false;
+      }
+      // and under the skirt's top the foot slopes out to the water (0.9 m out to a metre down), not a drum's wall
+      for (let k = NS - 2; k >= 0; k--) {
+        if (ringY[k] > 3 || !pushed[k][j]) continue;
+        const r1 = Math.hypot(RX[k + 1][j] - cx0, RZ[k + 1][j] - cz0);
+        const dx = RX[k][j] - cx0;
+        const dz = RZ[k][j] - cz0;
+        const r0 = Math.hypot(dx, dz);
+        const want = r1 + (ringY[k + 1] - ringY[k]) * 0.9;
+        if (r0 < want) {
+          const f = want / Math.max(1e-6, r0);
+          RX[k][j] = cx0 + dx * f;
+          RZ[k][j] = cz0 + dz * f;
+          moved[k] = Math.max(moved[k], want - r0);
+        }
       }
     }
     return moved;
@@ -785,8 +915,9 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
       }
     }
     // the core wins; then measure what is left
+    const movedAll = coreAndApron();
     for (let k = 0; k < NS; k++) {
-      const moved = pushOut(RX[k], RZ[k], ringY[k]);
+      const moved = movedAll[k];
       const y = ringY[k];
       if (!fitted[k]) continue;
       const e = extremes(RX[k], RZ[k], y);
@@ -796,8 +927,32 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
       residual.push([y, e.uL - tL, e.uR - tR, moved > 0.02 ? 1 : 0]);
       if (moved > 0.02) coreMiss = Math.max(coreMiss, Math.max(tL - e.uL, e.uR - tR));
     }
-  } else {
-    for (let k = 0; k < NS; k++) pushOut(RX[k], RZ[k], ringY[k]);
+  } else coreAndApron();
+  if (small && !inp.hug) {
+    // (round three: D's foot, where the bake's skirt holds it out, broken into blocks that stand out by their own
+    // amounts with sharp risers, so it is not a smooth dark drum)
+    for (let k = 0; k < NS; k++) {
+      const y = ringY[k];
+      if (y > 2.8) break;
+      const fade = 1 - smooth(1.8, 2.8, y);
+      for (let j = 0; j < NA; j++) {
+        if (!pushed[k]?.[j] && y > 1.2) continue;
+        const dx = RX[k][j] - cx0;
+        const dz = RZ[k][j] - cz0;
+        const rho = Math.hypot(dx, dz) || 1;
+        const x = RX[k][j];
+        const z = RZ[k][j];
+        const fx = x / 1.5 + 0.37 * Math.floor(y / 0.8);
+        const fz = z / 1.5;
+        const ix = Math.floor(fx);
+        const iz = Math.floor(fz);
+        const iy = Math.floor(y / 0.8);
+        const e = Math.min(smooth(0, 0.1, fx - ix), smooth(1, 0.9, fx - ix), smooth(0, 0.1, fz - iz), smooth(1, 0.9, fz - iz));
+        const out = (0.1 + 0.55 * h3(ix * 7 + iy, iz, seed + 162) * e + 0.1 * noise3(x / 0.6, y / 0.5, z / 0.6, seed + 163)) * fade;
+        RX[k][j] = cx0 + (dx / rho) * (rho + out);
+        RZ[k][j] = cz0 + (dz / rho) * (rho + out);
+      }
+    }
   }
   if (inp.hug) {
     // broken into blocks: each cell of about 1.4 x 0.9 x 1.4 m stands out by its own amount, with sharp risers
@@ -859,7 +1014,8 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
         if (t > 1 && g > gmin + 0.35) break;
         gmin = Math.min(gmin, g);
       }
-      send[j] = Math.max(0.35, S);
+      // (D: its foot a narrow dark band at the waterline as in his cover, not a plate two metres round it)
+      send[j] = Math.max(0.35, small ? Math.min(S, 1.4) : S);
     }
     // no spike between neighbours: each column reaches at least most of its neighbours' mean
     for (let pass = 0; pass < 3; pass++) {
@@ -895,6 +1051,13 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
         x[j] = px + ux[j] * 0.15 * (noise2(px / 1.1, pz / 1.1, seed + 172) - 0.5);
         z[j] = pz + uz[j] * 0.15 * (noise2(px / 1.1, pz / 1.1, seed + 172) - 0.5);
         y[j] = g + 0.07 + rough * (k === NK ? 0.4 : 1);
+        // (round three: D's foot runs down into the water as broken rock, its blocks standing out by their own
+        // amounts; the flat wet plate round it read as a black disc in calm water)
+        if (small) {
+          const f = 1 - k / NK;
+          const blk = h3(Math.floor(px / 1.2), Math.floor(pz / 1.2), seed + 173);
+          y[j] += 1.1 * Math.pow(f, 1.3) + 0.35 * blk * (0.3 + 0.7 * f);
+        }
       }
       rings.push({ x, y, z, bed: zero, join: true, kind: 'bench', ky: -1 });
     }
@@ -919,7 +1082,9 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
       for (let j = 0; j < NA; j++) {
         x[j] = mx + (xs[j] - mx) * f;
         z[j] = mz + (zs[j] - mz) * f;
-        const rub = (small ? 0.5 : 0.28) * (noise2(x[j] / 0.8, z[j] / 0.8, seed + 131) - 0.5) + 0.15 * (noise2(x[j] / 2.5, z[j] / 2.5, seed + 132) - 0.5);
+        const rub = small
+          ? 0.7 * boulders(x[j], yTopSide, z[j], 1.15, seed + 133) - 0.25 + 0.15 * (noise2(x[j] / 2.5, z[j] / 2.5, seed + 132) - 0.5)
+          : 0.28 * (noise2(x[j] / 0.8, z[j] / 0.8, seed + 131) - 0.5) + 0.15 * (noise2(x[j] / 2.5, z[j] / 2.5, seed + 132) - 0.5);
         const dome = 0.3 * (1 - f * f);
         const fall = 0.25 * Math.cos(Math.atan2(z[j] - mz, x[j] - mx) - tilt) * (1 - f);
         y[j] = Math.min(top + 0.15, yTopSide + dome + fall + rub * (1 - Math.pow(f, 4)));
@@ -1163,18 +1328,26 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
         const run = smooth(0.62, 0.8, noise3(x / 1.1, y / 16, z / 1.1, seed + 151)) * (0.5 + 0.5 * smooth(0.3, 0.7, noise3(x / 9, y / 9, z / 9, seed + 152)));
         stain = Math.min(1, over * (0.4 + 0.6 * streak) + 0.35 * smooth(0.6, 0.8, noise3(x / 4, y / 2.2, z / 4, seed + 143)) + 0.6 * patch + 0.75 * run);
       }
-      const capEdge = capFrom + 1.6 * (noise3(x / 3, 0, z / 3, seed + 148) - 0.5) - 2.2 * smooth(0.6, 0.85, noise3(x / 0.9, y / 7, z / 0.9, seed + 149));
+      // (D's crown edge wanders a metre and a half and runs down only a little: not a thatch of streaks)
+      const capEdge = capFrom + (small ? 2.6 : 1.6) * (noise3(x / 3, 0, z / 3, seed + 148) - 0.5) - (small ? 0.8 : 2.2) * smooth(0.6, 0.85, noise3(x / 0.9, y / 7, z / 0.9, seed + 149));
       const capW = inp.hug ? 0 : Math.min(1, smooth(capEdge - 0.5, capEdge + 0.9, y) * (0.75 + 0.25 * band.cap) + (g.kind === 'crown' ? 1 : 0));
       // (the caps a dark brown-grey crust: two parts in three the dark crust, in patches)
-      const capCol = noise3(x / 1.5, y / 1.5, z / 1.5, seed + 144) > 0.38 ? PAL.capDark : PAL.cap;
+      // (D's boulder heap a lit grey-brown, his 85,79,76: one part in three the dark crust)
+      const capCol = small ? (noise3(x / 1.5, y / 1.5, z / 1.5, seed + 144) > 0.7 ? PAL.cap : PAL.capD) : noise3(x / 1.5, y / 1.5, z / 1.5, seed + 144) > 0.38 ? PAL.capDark : PAL.cap;
       for (let q = 0; q < 3; q++) c[q] += (capCol[q] - c[q]) * Math.min(1, capW);
       for (let q = 0; q < 3; q++) c[q] += (PAL.lichen[q] - c[q]) * stain * 0.55;
       // the foot: weed and the wet dark rock where the swash reaches
       const swash = 1.6 + 1.4 * noise2(x / 4, z / 4, seed + 145) + (g.kind === 'bench' || g.kind === 'skirt' ? 3 : 0);
       const wet = 1 - smooth(swash - 0.6, swash + 0.4, y);
       const weed = (1 - smooth(0.25, 0.75 + 0.5 * noise2(x / 2, z / 2, seed + 146), y)) * smooth(0.35, 0.6, noise3(x / 1.2, y, z / 1.2, seed + 147));
-      for (let q = 0; q < 3; q++) c[q] += (PAL.wet[q] - c[q]) * wet * 0.55;
+      for (let q = 0; q < 3; q++) c[q] += (PAL.wet[q] - c[q]) * wet * (small && g.kind === 'bench' ? 0.4 : 0.55);
       for (let q = 0; q < 3; q++) c[q] += (PAL.weed[q] - c[q]) * weed * 0.8;
+      // (round three: a ledge's tread is a grey-brown crust with lichen, not its bed's brown: the marker's lip read
+      // as a flat brown plank at 12 m)
+      if (g.kind === 'side' && !inp.hug && ny > 0.45 && capW < 0.5) {
+        const tread = smooth(0.45, 0.8, ny) * (0.55 + 0.45 * noise3(x / 0.7, y, z / 0.7, seed + 154));
+        for (let q = 0; q < 3; q++) c[q] += (PAL.lichen[q] - c[q]) * tread * 0.6;
+      }
       out.pos.push(x, y, z);
       out.nor.push(nx, ny, nz);
       out.tint.push(c[0], c[1], c[2]);

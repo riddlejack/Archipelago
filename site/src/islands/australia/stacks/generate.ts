@@ -215,6 +215,7 @@ export function generateRubble(ctx: IslandContext): Part | null {
         round: 0.18,
         seed: seed + pieces.length * 13,
         // (E's blocks: thin-bedded, the beds lines across each block; wet and weedy to the swash's reach)
+        fine: true,
         ...(b.group === 'E' ? { bedM: 0.42, swash: 1.7, round: 0.08, brown: true } : {}),
         ...o,
       };

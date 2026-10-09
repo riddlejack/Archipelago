@@ -14,7 +14,7 @@
 // and `groundBounce` below, the sea and surf in front of a face lighting it back.
 import { Color, MeshStandardNodeMaterial, NoColorSpace, SRGBColorSpace, type Texture, type Vector3 } from 'three/webgpu';
 import { loadTexture } from '../../textures';
-import { Fn, attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fwidth, hash, max, min, mix, normalWorldGeometry, normalize, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, fwidth, hash, length, max, min, mix, normalWorldGeometry, normalize, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 
@@ -177,7 +177,10 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
     const pit = (m: N, c: N): N => grain(tex.pitDiff, m, 1.6, [0.29, 0.71], c);
     const pc = pitted.mul(1.1).add(0.38);
     const LUMA_MEAN = 0.293; // the set's mean linear luminance
-    const streak = (m: N): N => vec3(dot(texture(tex.pitDiff, vec2(m.x.div(3.1), m.y.div(14)).add(vec2(0.47, 0.11))).rgb, LUMA).div(LUMA_MEAN).clamp(0.5, 1.6).pow(0.3));
+    // (round three, stacks3b: the streaks are the far view's; close up, the stretched set read as brush strokes on D at
+    // 10 m, so they fade out as the pixel's footprint falls under 3 cm, the cavity and the relief taking over)
+    const far = smoothstep(0.006, 0.03, length(fwidth(positionWorld)));
+    const streak = (m: N): N => vec3(dot(texture(tex.pitDiff, vec2(m.x.div(3.1), m.y.div(14)).add(vec2(0.47, 0.11))).rgb, LUMA).div(LUMA_MEAN).clamp(0.5, 1.6).pow(far.mul(0.3)));
     const d = vec3(0).toVar();
     d.addAssign(bed(mx).mul(pit(mx, pc)).mul(streak(mx)).mul(bx));
     d.addAssign(bed(mz).mul(pit(mz, pc)).mul(streak(mz)).mul(bz));

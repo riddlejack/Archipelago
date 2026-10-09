@@ -46,13 +46,15 @@ export interface Piece {
   swash?: number;
   /** E's blocks: the wet band a warm brown (BROWN), darkened less. */
   brown?: boolean;
+  /** Cut at a third of a metre however big (his photographed blocks); otherwise at most ten cells a side. */
+  fine?: boolean;
 }
 
 /** One broken block: a rounded box, cut by planes, roughened, turned and set into the ground. */
 export function addPiece(ctx: IslandContext, p: Piece, out: Out): [number, number, number, number, number, number] {
   // (a big block of E is cut finer, so its broken faces meet in straight arrises: a cell of about a third of a metre)
   const big = Math.max(p.hw, p.hh, p.hd);
-  const n = big > 1.8 ? Math.max(10, Math.min(32, Math.round((big * 2) / 0.33))) : Math.max(4, Math.min(10, Math.round((big * 2) / 0.36)));
+  const n = p.fine && big > 1.8 ? Math.max(10, Math.min(32, Math.round((big * 2) / 0.33))) : Math.max(4, Math.min(10, Math.round((big * 2) / 0.36)));
   const verts = new Map<string, number>();
   const local: number[] = [];
   const faces: number[] = [];
