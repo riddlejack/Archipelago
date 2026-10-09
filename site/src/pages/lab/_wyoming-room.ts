@@ -37,7 +37,26 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const ease = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
-export async function startRoom(): Promise<void> {
+/** What a page that is not the lab page may ask of the room (added October 9 for photography/wyoming/_page.ts; every
+ *  default is the lab page's). */
+export interface RoomOptions {
+  /** the strips' element (default #ride; a page with a part of that name gives its own) */
+  rideEl?: HTMLElement;
+  /** the page's height, CSS px, the strips run under (default: ?screens= windows; #page is then left alone) */
+  height?: number;
+  /** false: no grey boxes */
+  boxes?: boolean;
+  /** the trail's line: the photographs' column, its centre and width in CSS px (default: the window's middle, 1320 or 66%) */
+  column?: { centre: number; width: number };
+  /** start past the move: the photograph off, the page free on the ground, no way back up to the photograph */
+  skipMove?: boolean;
+  /** told at each change of state */
+  onState?: (state: 'loading' | 'cover' | 'down' | 'end' | 'up') => void;
+  /** a strip's picture, just drawn, still on the engine's canvas (strip k, its top and height on the page in CSS px) */
+  onPicture?: (k: number, top: number, height: number, canvas: HTMLCanvasElement) => void;
+}
+
+export async function startRoom(o: RoomOptions = {}): Promise<void> {
   const q = new URLSearchParams(location.search);
   const num = (k: string, d: number): number => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -52,9 +71,9 @@ export async function startRoom(): Promise<void> {
 
   const host = document.getElementById('island') as HTMLElement;
   const cover = document.getElementById('cover') as HTMLImageElement;
-  const rideEl = document.getElementById('ride') as HTMLElement;
-  const page = document.getElementById('page') as HTMLElement;
-  const hud = document.getElementById('hud') as HTMLElement;
+  const rideEl = o.rideEl ?? (document.getElementById('ride') as HTMLElement);
+  const page = document.getElementById('page') as HTMLElement | null;
+  const hud = document.getElementById('hud') as HTMLElement | null;
   history.scrollRestoration = 'manual';
   window.scrollTo(0, 0);
 
@@ -171,10 +190,11 @@ export async function startRoom(): Promise<void> {
     barDz = profile[i][0];
   }
   const v0 = q.has('top') ? (z0 + num('top', -62)) * sinP - yRiver * cosP : (z0 + barDz) * sinP - yWater * cosP - (num('bar', 0.1) * H) / ppm;
-  const total = Math.round(screens * H), N = Math.ceil(total / SH);
-  const column = Math.min(1320, W * 0.66), fulls: [number, number][] = [];
-  rideEl.style.height = page.style.height = `${total}px`;
-  {
+  const total = Math.round(o.height ?? screens * H), N = Math.ceil(total / SH);
+  const column = o.column?.width ?? Math.min(1320, W * 0.66), trailMid = o.column?.centre ?? W / 2, fulls: [number, number][] = [];
+  rideEl.style.height = `${total}px`;
+  if (page && o.height === undefined) page.style.height = `${total}px`;
+  if (page && o.boxes !== false) {
     // grey 3:2 boxes in a centre column standing in for photographs: one the column's width, then pairs
     const col = column, gap = 12;
     let y = H * 1.3, first = true;
@@ -352,7 +372,7 @@ export async function startRoom(): Promise<void> {
   const trailOn = num('trail', 1) !== 0;
   const yTrail = ((z0 + num('trail0', 5)) * sinP - yBluff * cosP - v0) * ppm;
   const trailAt = (y: number): { xc: number; hw: number } => {
-    const xm = W / 2 + 34 * Math.sin(y / 410 + 0.7) + 16 * Math.sin(y / 173 + 2.1);
+    const xm = trailMid + 34 * Math.sin(y / 410 + 0.7) + 16 * Math.sin(y / 173 + 2.1);
     let wide = 0;
     for (const b of fulls) wide = Math.max(wide, smooth(clamp01(1 - Math.max(b[0] - y, y - b[1], 0) / 260)));
     return { xc: xm, hw: (column / 2 + 78 + 34 * wide + 14 * Math.sin(y / 97 + 1.3)) * smooth(clamp01((y - yTrail) / 320)) };
@@ -437,7 +457,7 @@ export async function startRoom(): Promise<void> {
     const a0 = performance.now();
     const map = trailMap(p.k);
     log.mapMs = performance.now() - a0; log.removed = map?.removed ?? 0;
-    await step('picture', async () => { await drawOnce(); wind.setColour(engineCanvas); });
+    await step('picture', async () => { await drawOnce(); wind.setColour(engineCanvas); o.onPicture?.(p.k, p.k * SH, SH, engineCanvas); });
     let back = hide(false);
     await step('bare', async () => { await drawOnce(); wind.setBare(engineCanvas); });
     await step('bareDepth', () => wind.setBareDepth(drawDepth(), cam.near, cam.far, depthMode));
@@ -498,6 +518,7 @@ export async function startRoom(): Promise<void> {
   const finish = (to: 'end' | 'cover'): void => {
     window.clearTimeout(watchdog);
     state = to;
+    o.onState?.(state);
     s = to === 'end' ? 1 : 0;
     show(to === 'end' ? 0 : 1, to === 'end' ? 0 : 1);
     lastY = 0;
@@ -531,6 +552,7 @@ export async function startRoom(): Promise<void> {
       return finish(dir === 'down' ? 'end' : 'cover');
     }
     state = dir;
+    o.onState?.(state);
     plays += 1;
     if (dir === 'up') {
       // the engine back from the pieces to the move, unseen under the first piece; then the clock
@@ -552,7 +574,7 @@ export async function startRoom(): Promise<void> {
     watchdog = window.setTimeout(() => { if (state === dir) finish(dir === 'down' ? 'end' : 'cover'); }, TOTAL * 1000 + 600);
   };
   begin = () => { if (state === 'cover') void play('down'); else if (state === 'loading') pending = true; };
-  back = () => { if (state === 'end') void play('up'); };
+  back = () => { if (state === 'end' && !o.skipMove) void play('up'); };
 
   // ---- under the photograph: the first pieces, then the move's resolution and its path once, unseen
   stopped = false;
@@ -560,24 +582,30 @@ export async function startRoom(): Promise<void> {
   for (let k = 0; k <= Math.min(N - 1, Math.ceil(H / SH) - 1 + ahead); k++) await drawPiece(pieces[k]);
   stopped = true;
   note('first pieces drawn');
-  await setMode(true);
-  if (manual === null && !reduce.matches) {
+  if (!o.skipMove) await setMode(true);
+  if (manual === null && !reduce.matches && !o.skipMove) {
     for (const v of [1, 0.75, 0.5, 0.25, 0]) for (let i = 0; i < (v === 0 ? 8 : 5); i++) { place(v); await drawOnce(); if (i === 0) await new Promise((r) => setTimeout(r, 200)); }
     await gpuDone();
     note('warmed');
   }
-  place(manual ?? 0);
-  await drawOnce();
-  if (manual !== null) show(0, 1);
-  requestAnimationFrame(loop);
-  state = 'cover';
-  if (pending) void play('down');
-  if (q.get('hud') === '1') { hud.style.display = 'block'; setInterval(() => { hud.textContent = `${state} s ${s.toFixed(3)} pieces ${pieces.map((p) => (p.state === 'done' ? '#' : p.state === 'drawing' ? '+' : '.')).join('')} y ${Math.round(scrollY)} ${ppm} px/m pitch ${PITCH} tier ${gov.tier}`; }, 250); }
+  if (o.skipMove) { state = 'cover'; finish('end'); }
+  else {
+    place(manual ?? 0);
+    await drawOnce();
+    if (manual !== null) show(0, 1);
+    requestAnimationFrame(loop);
+    state = 'cover';
+    o.onState?.(state);
+    if (pending) void play('down');
+  }
+  if (q.get('hud') === '1' && hud) { hud.style.display = 'block'; setInterval(() => { hud.textContent = `${state} s ${s.toFixed(3)} pieces ${pieces.map((p) => (p.state === 'done' ? '#' : p.state === 'drawing' ? '+' : '.')).join('')} y ${Math.round(scrollY)} ${ppm} px/m pitch ${PITCH} tier ${gov.tier}`; }, 250); }
 
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, moveDt, poseAt, handle, settled, wind, trailAt,
+    log, pieces, drawn, moveDt, poseAt, handle, settled, wind, trailAt, profile, total,
+    /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
+    pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     info: () => ({ W, H, SH, N, ppm, PITCH, v0, barDz, yWater, z0, yRiver, yBluff, yTrail, pale, d0, m0, turn, A0, A1, tier: gov.tier, canvas: [engineCanvas.width, engineCanvas.height], states: pieces.map((p) => p.state[0] === 'd' ? (p.state === 'done' ? '#' : '+') : '.').join(''), world: !!world, skyOut, mem: wind.mem(), island: handle.info().memory, depthTarget: depthRT ? engineCanvas.width * engineCanvas.height * 8 : 0 }),
     at: async (v: number | null) => { manual = v === null ? null : clamp01(v); if (manual !== null) { place(manual); show(0, 1); } else show(state === 'end' ? 0 : 1, state === 'end' ? 0 : 1); await drawOnce(); await gpuDone(); },
     /** for the hand-over's check: the photograph off, and the live canvas (at the move's end) or the first strips under it */
