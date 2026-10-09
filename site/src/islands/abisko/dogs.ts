@@ -32,7 +32,7 @@ import { createHuskies, ORDER } from './dogs-husky';
 import { blankPose, copyPose, lerpPose, type Pose } from './dogs-pose';
 import { GALLOP, TROT, gaitPose, runFace, standPose } from './dogs-gait';
 import { createActs, type ActKind, type Acts, type Rest } from './dogs-acts';
-import type { Terrain } from './terrain';
+import { frameOf, type Terrain } from './terrain';
 
 export interface Dogs {
   object: THREE.Object3D;
@@ -100,6 +100,8 @@ const TURN = [0.12, -0.3, 0.2, 0.35, -0.25, -0.15, 0.4, 0.1];
 
 interface Line {
   length: number;
+  /** where along it the chosen curve lies, when it was run on beyond its ends (runOn): the team rests on that */
+  span?: [number, number];
   /** the point s metres along from the entry edge (it runs on straight beyond both edges) and the way it heads */
   at(s: number, out: { x: number; z: number; hx: number; hz: number }): void;
 }
@@ -111,16 +113,57 @@ interface Line {
  * orbit's view and is nowhere run straight at the eye (where the team is foreshortened to a knot), crosses
  * snow and bare ice both, more than once, with snow under it as it arrives, and keeps off the cut edges
  * between its ends.
+ *
+ * It is chosen on the 60 m cut's square (terrain.ts CutDoc.origin: where that square's centre lies on this slab),
+ * so on a larger cut the team keeps the route and the rest it had there as nearly as it can: an end that falls
+ * inside this slab runs on straight to its edge, over the ice the slab gained, and where that run comes too near
+ * the shore the next best line of that square is taken. (Should none run on clear, the line is chosen on this
+ * slab's own square.)
  */
 function findLine(terrain: Terrain, snow: (x: number, z: number) => number): Line | null {
+  const [ox, oz] = frameOf(terrain.doc).origin;
+  if (ox || oz) {
+    for (const line of findLineOn(terrain, snow, ox, oz, Math.min(30, terrain.size / 2), 80)) {
+      const reach = runOn(terrain, line);
+      if (reach) return reach;
+    }
+  }
+  return findLineOn(terrain, snow, 0, 0, terrain.size / 2, 1)[0] ?? null;
+}
+
+/** A line that ends inside the slab, run on straight from both ends to the slab's edges; null if that meets land. */
+function runOn(terrain: Terrain, line: Line): Line | null {
   const half = terrain.size / 2;
+  const p = { x: 0, z: 0, hx: 1, hz: 0 };
+  // how far from (x, z) along (dx, dz) the slab's edge is
+  const toEdge = (x: number, z: number, dx: number, dz: number): number => {
+    const tx = dx > 1e-9 ? (half - x) / dx : dx < -1e-9 ? (-half - x) / dx : Infinity;
+    const tz = dz > 1e-9 ? (half - z) / dz : dz < -1e-9 ? (-half - z) / dz : Infinity;
+    return Math.max(0, Math.min(tx, tz));
+  };
+  line.at(0, p);
+  const e0 = toEdge(p.x, p.z, -p.hx, -p.hz);
+  line.at(line.length, p);
+  const e1 = toEdge(p.x, p.z, p.hx, p.hz);
+  const length = line.length + e0 + e1;
+  for (let s = 0; s <= length; s += 0.25) {
+    line.at(s - e0, p);
+    if ((s < e0 || s > e0 + line.length) && terrain.shoreAt(p.x, p.z) > -CLEAR) return null;
+  }
+  return { length, span: [e0, e0 + line.length], at: (s, out) => line.at(s - e0, out) };
+}
+
+/** findLine on the square of side 2 h centred on (mx, mz), its ends on that square's edges: the best `count`, best first. */
+function findLineOn(terrain: Terrain, snow: (x: number, z: number) => number, mx: number, mz: number, h: number, count: number): Line[] {
+  const half = h;
   const ends: { x: number; z: number; nx: number; nz: number }[] = [];
   for (let u = -half + 2.5; u <= half - 2.5; u += 1.25) {
-    for (const [x, z, nx, nz] of [[u, -half, 0, -1], [u, half, 0, 1], [-half, u, -1, 0], [half, u, 1, 0]]) {
+    for (const [x0, z0, nx, nz] of [[u, -half, 0, -1], [u, half, 0, 1], [-half, u, -1, 0], [half, u, 1, 0]]) {
+      const x = x0 + mx, z = z0 + mz;
       if (terrain.shoreAt(x, z) < -CLEAR - 0.4 && terrain.shoreAt(x - nx * 2, z - nz * 2) < -CLEAR - 0.4) ends.push({ x, z, nx, nz });
     }
   }
-  let best: { a: typeof ends[0]; b: typeof ends[0]; cx: number; cz: number; score: number } | null = null;
+  const found: { a: typeof ends[0]; b: typeof ends[0]; cx: number; cz: number; score: number }[] = [];
   const STEPS = 56;
   const xs = new Float32Array(STEPS + 1), zs = new Float32Array(STEPS + 1), on = new Uint8Array(STEPS + 1);
   for (const a of ends) for (const b of ends) {
@@ -140,7 +183,7 @@ function findLine(terrain: Terrain, snow: (x: number, z: number) => number): Lin
       for (let k = 1; k <= STEPS && ok; k++) {
         const t = k / STEPS;
         const x = (1 - t) * (1 - t) * a.x + 2 * t * (1 - t) * cx + t * t * b.x, z = (1 - t) * (1 - t) * a.z + 2 * t * (1 - t) * cz + t * t * b.z;
-        if (k < STEPS && (Math.abs(x) > half - 0.02 || Math.abs(z) > half - 0.02)) ok = false;
+        if (k < STEPS && (Math.abs(x - mx) > half - 0.02 || Math.abs(z - mz) > half - 0.02)) ok = false;
         else if (terrain.shoreAt(x, z) > -CLEAR) ok = false;
         const vx = 2 * ((1 - t) * (cx - a.x) + t * (b.x - cx)), vz = 2 * ((1 - t) * (cz - a.z) + t * (b.z - cz));
         const sp = Math.hypot(vx, vz);
@@ -165,7 +208,7 @@ function findLine(terrain: Terrain, snow: (x: number, z: number) => number): Lin
         if (gone < 9) { early += on[k]; earlyN++; }
         // near a cut edge (but for the edge it is crossing, close to that crossing)
         let off = 1e9;
-        for (const [d, nx, nz] of [[half - xs[k], 1, 0], [half + xs[k], -1, 0], [half - zs[k], 0, 1], [half + zs[k], 0, -1]]) {
+        for (const [d, nx, nz] of [[half - (xs[k] - mx), 1, 0], [half + (xs[k] - mx), -1, 0], [half - (zs[k] - mz), 0, 1], [half + (zs[k] - mz), 0, -1]]) {
           if ((gone < 7 && nx === a.nx && nz === a.nz) || (gone > len - 7 && nx === b.nx && nz === b.nz)) continue;
           off = Math.min(off, d);
         }
@@ -173,11 +216,16 @@ function findLine(terrain: Terrain, snow: (x: number, z: number) => number): Lin
       }
       const share = white / STEPS;
       const score = shown + 18 * Math.max(0, 1 - Math.abs(share - 0.58) / 0.58) + 1.6 * Math.min(changes, 5) + 4 * (early / Math.max(1, earlyN)) - 1.5 * edge - 0.5 * knot - (bend ? 0 : 2);
-      if (!best || score > best.score) best = { a, b, cx, cz, score };
+      found.push({ a, b, cx, cz, score });
     }
   }
-  if (!best) return null;
-  const { a, b, cx, cz } = best;
+  // (best first; of equal scores the first found, as a running maximum would keep it)
+  found.sort((p, q) => q.score - p.score);
+  return found.slice(0, count).map(({ a, b, cx, cz }) => curveLine(a, b, cx, cz));
+}
+
+/** The quadratic curve from a to b with control point (cx, cz), by arc length. */
+function curveLine(a: { x: number; z: number }, b: { x: number; z: number }, cx: number, cz: number): Line {
   // by arc length
   const M = 256;
   const px = new Float32Array(M + 1), pz = new Float32Array(M + 1), ss = new Float32Array(M + 1);
@@ -475,7 +523,8 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   let restLead = line.length * 0.45;
   if (MODE === 'rest') {
     let best = Infinity;
-    for (let s = TAIL_BACK + 7; s <= line.length - 12; s += 0.5) {
+    const [s0, s1] = line.span ?? [0, line.length];
+    for (let s = s0 + TAIL_BACK + 7; s <= s1 - 12; s += 0.5) {
       let sum = 0, ok = true;
       for (let k = 0; k <= 8 && ok; k++) {
         line.at(s - (TAIL_BACK + 1) * (k / 8), pt);

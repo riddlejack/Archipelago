@@ -37,8 +37,8 @@ export interface Crack {
   readonly active: boolean;
 }
 
-/** the canvas over the slab, px a side */
-const N = 2048;
+/** the canvas over 60 m of slab, px a side (about 3 cm a texel); a larger cut takes more, at the same texel */
+const N_60 = 2048;
 const LINGER_S = 25;
 const HEAL_S = 8;
 /** the oldest fracture's heal when a fifth arrives */
@@ -233,6 +233,8 @@ const SINK_S = 0.9;
 export function createCrack(terrain: Terrain, env: Env): Crack {
   const size = terrain.size;
   const half = size / 2;
+  /** the canvas, px a side */
+  const N = Math.round((N_60 * size) / 60 / 4) * 4;
   /** px a metre */
   const P = N / size;
   const toPx = (m: number): number => (m / size + 0.5) * N;

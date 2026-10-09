@@ -18,8 +18,8 @@
 //         heights' own 0.6 m slope far: nothing crawls.
 //   B     how hard the wind has worked the snow here, 0..1 (crust, sheen, a little more white)
 //   A     the carved relief, 0.5 level (over 0.5 a ridge, under a scoop), for the sky a crest sees
-import shoreDoc from './data/shore.json';
 import { noise } from './ground-tex';
+import type { CutFrame } from './terrain';
 
 export interface Carved {
   /** the texture's side */
@@ -29,13 +29,11 @@ export interface Carved {
   slopeSpan: number;
 }
 
-/** texels a side over the slab (5.9 cm on the 60 m cut) */
-const M = 1024;
+/** texels a side over 60 m of slab (5.9 cm); a larger cut takes more, at the same size */
+const M_60 = 1024;
 const SLOPE_SPAN = 1.6;
-/** the pine's foot (both cuts stand it at the same slab point: pipeline/island_abisko.py, data/*.json vantage) */
-const PINE = [shoreDoc.vantage.x, shoreDoc.vantage.z];
-/** his trail, as ground.ts draws it: from where he stood to the pine's foot */
-const TRAIL_FROM = [PINE[0] - 3.4, PINE[1] + 9.2];
+/** his trail, as ground.ts draws it: from where he stood (this far from the pine's foot) to the pine's foot */
+const TRAIL_FROM = [-3.4, 9.2];
 /** the ridges' cells: along the wind, across it (metres) */
 const SA = 3.0;
 const SC = 1.3;
@@ -71,10 +69,16 @@ function hash4(i: number, j: number, salt: number, out: number[]): void {
  * them (carvedFor). `wind` is the unit vector (slab x, z) the record's wind blows toward. Land only (the raster's
  * shore distance over 0), and only at true scale.
  */
-export function carveLand(heights: Float32Array, meta: Uint8Array, n: number, size: number, wind: [number, number]): Carved {
+export function carveLand(heights: Float32Array, meta: Uint8Array, n: number, size: number, wind: [number, number], frame: CutFrame): Carved {
   const half = size / 2;
   const cell = size / (n - 1);
   const [wx, wz] = wind;
+  const M = Math.round((M_60 * size) / 60);
+  // the pine's foot on this cut (data/*.json vantage), and its frame: the ridges, scoops and drift crests are laid in
+  // the 60 m cut's frame (a place here less frame.origin), so they keep their ground in a larger cut
+  const PINE = frame.pine;
+  const [ox, oz] = frame.origin;
+  const trailFrom = [PINE[0] + TRAIL_FROM[0], PINE[1] + TRAIL_FROM[1]];
   const sdAt = (x: number, z: number): number => {
     const fc = Math.min(n - 1.001, Math.max(0, (x + half) / cell));
     const fr = Math.min(n - 1.001, Math.max(0, (z + half) / cell));
@@ -100,12 +104,12 @@ export function carveLand(heights: Float32Array, meta: Uint8Array, n: number, si
     // rising down the wind is a face toward it
     return (h(x + wx * 1.5, z + wz * 1.5) - h(x - wx * 1.5, z - wz * 1.5)) / 3;
   };
-  const tdx = PINE[0] - TRAIL_FROM[0];
-  const tdz = PINE[1] - TRAIL_FROM[1];
+  const tdx = PINE[0] - trailFrom[0];
+  const tdz = PINE[1] - trailFrom[1];
   const tl2 = tdx * tdx + tdz * tdz;
   const trailDist = (x: number, z: number): number => {
-    const t = Math.min(1, Math.max(0, ((x - TRAIL_FROM[0]) * tdx + (z - TRAIL_FROM[1]) * tdz) / tl2));
-    return Math.hypot(x - TRAIL_FROM[0] - tdx * t, z - TRAIL_FROM[1] - tdz * t);
+    const t = Math.min(1, Math.max(0, ((x - trailFrom[0]) * tdx + (z - trailFrom[1]) * tdz) / tl2));
+    return Math.hypot(x - trailFrom[0] - tdx * t, z - trailFrom[1] - tdz * t);
   };
 
   /**
@@ -113,10 +117,10 @@ export function carveLand(heights: Float32Array, meta: Uint8Array, n: number, si
    * shore's bank, the pine's well, where he walked and stood, the squeezed ground of the fells cut are left).
    */
   const workAt = (x: number, z: number): [number, number] => {
-    const a = x * wx + z * wz;
-    const c = -x * wz + z * wx;
+    const a = (x - ox) * wx + (z - oz) * wz;
+    const c = -(x - ox) * wz + (z - oz) * wx;
     // fields of it, long down the wind, and gaps of laid-down snow between
-    const f = 0.5 + 0.62 * noise(a / 15, c / 7.5, 701) + 0.34 * noise(a / 6, c / 3.2, 702) + 0.15 * noise(x / 2.5, z / 2.5, 703);
+    const f = 0.5 + 0.62 * noise(a / 15, c / 7.5, 701) + 0.34 * noise(a / 6, c / 3.2, 702) + 0.15 * noise((x - ox) / 2.5, (z - oz) / 2.5, 703);
     const face = broadAt(x, z) * 9;
     const work = Math.min(1, Math.max(0, f + face));
     const sd = sdAt(x, z);
@@ -142,8 +146,8 @@ export function carveLand(heights: Float32Array, meta: Uint8Array, n: number, si
     const key = ia * 100003 + ic;
     let v = cellWork.get(key);
     if (v === undefined) {
-      const x = a0 * wx - c0 * wz;
-      const z = a0 * wz + c0 * wx;
+      const x = a0 * wx - c0 * wz + ox;
+      const z = a0 * wz + c0 * wx + oz;
       const [w, al] = workAt(x, z);
       v = w * al;
       cellWork.set(key, v);
@@ -157,8 +161,8 @@ export function carveLand(heights: Float32Array, meta: Uint8Array, n: number, si
       const o = j * M + i;
       // land only (a little past the bank's inner edge is enough: the fade is in `allow`)
       if (sdAt(x, z) < 0.6) continue;
-      const a = x * wx + z * wz;
-      const c = -x * wz + z * wx;
+      const a = (x - ox) * wx + (z - oz) * wz;
+      const c = -(x - ox) * wz + (z - oz) * wx;
       const [work, allow] = workAt(x, z);
       W[o] = work * allow;
       if (allow <= 0) continue;
@@ -238,7 +242,7 @@ export function carveLand(heights: Float32Array, meta: Uint8Array, n: number, si
             const key = -(ja * 100003 + jc) - 7;
             let lw = cellWork.get(key);
             if (lw === undefined) {
-              const [w, al] = workAt(a0 * wx - c0 * wz, a0 * wz + c0 * wx);
+              const [w, al] = workAt(a0 * wx - c0 * wz + ox, a0 * wz + c0 * wx + oz);
               lw = al * (1 - 0.7 * w);
               cellWork.set(key, lw);
             }

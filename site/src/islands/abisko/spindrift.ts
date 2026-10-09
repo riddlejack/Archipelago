@@ -90,7 +90,8 @@ function bakeNoise(): THREE.DataTexture {
 export function createSpindrift(terrain: Terrain, env: Env): Spindrift {
   const object = new THREE.Group();
   object.name = 'spindrift';
-  const seg = env.tier >= 3 ? 96 : 192;
+  // (192 cells a side over 60 m, 31 cm each; a larger cut takes more, as fine, and an even count for farGround)
+  const seg = Math.round(((env.tier >= 3 ? 96 : 192) * terrain.size) / 60 / 2) * 2;
   const geo = new THREE.PlaneGeometry(terrain.size, terrain.size, seg, seg);
   geo.rotateX(-Math.PI / 2); // uv (0, 1) is now z = -half: flip v to the rasters' row 0
   const half = terrain.size / 2;

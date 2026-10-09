@@ -139,7 +139,9 @@ export function createSnowfall(terrain: Terrain, env: Env): Snowfall {
   object.name = 'snowfall';
   const half = terrain.size / 2;
   const n = terrain.heightTex.image.width as number;
-  const column = 2 ** Math.ceil(Math.log2(terrain.size)); // the column's lattice across, m
+  // the column's lattice across, m: the slab and 2 m either side (64 m over the 60 m cut; a power of two above 66 m
+  // would spread its flakes over 128 m and leave a quarter of them over the slab)
+  const column = Math.ceil((terrain.size + 4) / 2) * 2;
 
   // the clocks, wrapped (see FALL_WRAP)
   const uFall = uniform(0);

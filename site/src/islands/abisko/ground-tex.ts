@@ -200,20 +200,21 @@ export function crustTile(look: 'a' | 'b', n = 768, seed = 53): Relief {
 }
 
 /**
- * The island-wide wind forms, one field over the whole slab (it does not repeat). Axes are the slab's x and z.
+ * The island-wide wind forms, one field over the whole slab (it does not repeat). Axes are the slab's x and z, less
+ * `origin` (laid in the 60 m cut's frame: terrain.ts CutDoc.origin).
  * 'a': the field the sastrugi's scarps are cut from, long down the wind (windDeg, the angle of +x toward +z).
  * 'b': pillows.
  * A: a slow field with no direction, for breaking up anything that repeats.
  */
-export function windField(look: 'a' | 'b', size: number, windDeg: number, n = 768, seed = 31): Relief {
+export function windField(look: 'a' | 'b', size: number, windDeg: number, n = 768, seed = 31, origin: [number, number] = [0, 0]): Relief {
   const h = new Float32Array(n * n);
   const e = new Float32Array(n * n);
   const cw = Math.cos((windDeg * Math.PI) / 180);
   const sw = Math.sin((windDeg * Math.PI) / 180);
   for (let j = 0; j < n; j++) {
-    const z = (j / (n - 1) - 0.5) * size;
+    const z = (j / (n - 1) - 0.5) * size - origin[1];
     for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1) - 0.5) * size;
+      const x = (i / (n - 1) - 0.5) * size - origin[0];
       const o = j * n + i;
       const wx = noise(x / 11 + 40, z / 11 + 7, seed + 1);
       const wz = noise(x / 11 - 9, z / 11 + 60, seed + 2);
@@ -280,6 +281,8 @@ export const depthOf = (v: number): number => Math.floor(v) / 1000;
 export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
   const rand = rng(seed);
   const half = size / 2 + 1.5;
+  /** how many of each kind: the counts below are the 60 m cut's, and a larger slab takes more, as dense */
+  const many = (k: number): number => Math.round((k * size * size) / 3600);
   const segs: Seg[] = [];
   /** each grow() is a run of segs: its class (0 long, 1 between them, 2 lesser, 3 a star's ray, 4 hairline), the
    *  run it left (-1 none), and the family it shares its plane with (a long crack grows both ways from one point) */
@@ -347,7 +350,7 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
   };
 
   // the long cracks, any bearing, laid first so the later ones end on them
-  for (let k = 0; k < 17; k++) {
+  for (let k = 0; k < many(17); k++) {
     const x = (rand() - 0.5) * size;
     const z = (rand() - 0.5) * size;
     const ang = rand() * Math.PI;
@@ -372,10 +375,10 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
       junctions.push([x, z, runs.length - 1, s.c]);
     }
   };
-  branch(60, 0.42, 0.7, 4, 22, 0.11, 1);
-  branch(110, 0.16, 0.4, 1.2, 9, 0.15, 2);
+  branch(many(60), 0.42, 0.7, 4, 22, 0.11, 1);
+  branch(many(110), 0.16, 0.4, 1.2, 9, 0.15, 2);
   // stars: where the ice was struck or sprung, cracks running out from one point
-  for (let k = 0; k < 7; k++) {
+  for (let k = 0; k < many(7); k++) {
     const x = (rand() - 0.5) * size * 0.9;
     const z = (rand() - 0.5) * size * 0.9;
     const rays = 5 + Math.floor(rand() * 4);
@@ -386,7 +389,7 @@ export function crackNet(size: number, n = 1024, seed = 311): CrackNet {
       grow(x, z, a0 + ((r + (rand() - 0.5) * 0.6) / rays) * Math.PI * 2, 0.9 + rand() * 3.2, 0.55 + rand() * 0.4, 0.09, own, 3, -1);
     }
   }
-  branch(120, 0.06, 0.2, 0.6, 4, 0.14, 4);
+  branch(many(120), 0.06, 0.2, 0.6, 4, 0.14, 4);
 
   // ---- fewer of the lesser cracks (the layout above is the island's as it was; a crack left out takes with it
   // every crack that grew from it). Their own numbers, so the layout's draws are untouched. ----

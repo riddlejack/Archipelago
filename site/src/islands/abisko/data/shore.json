@@ -1,27 +1,33 @@
 {
  "$comment": "Written by pipeline/island_abisko.py; do not edit by hand.",
  "cut": "shore",
- "n": 513,
- "size_m": 60.0,
- "min_m": -0.0272,
- "max_m": 2.749,
+ "bin": "shore66.bin",
+ "n": 565,
+ "size_m": 66.0,
+ "min_m": -0.0282,
+ "max_m": 2.7489,
  "lake_m": 340.5,
  "site": {
-  "lat": 68.3544,
-  "lon": 18.84007,
-  "basis": "stand-in: the lake's shore nearest the phone-aurora spot (IMG_1315)"
+  "lat": 68.3544331,
+  "lon": 18.8401217,
+  "basis": "the 60 m cut's centre (68.3544 N 18.84007 E; stand-in: the lake's shore nearest the phone-aurora spot (IMG_1315)) moved 3 m to the slab's left and 3 m to its front, with the slab"
  },
  "back_deg": 165.0,
  "vantage": {
-  "x": 7.0,
-  "z": -6.0
+  "x": 10.0,
+  "z": -9.0
+ },
+ "origin": {
+  "x": 3.0,
+  "z": -3.0,
+  "about": "where the 60 m cut's centre lies on this slab (x here = x there + origin x): what is drawn by place (drifts, the lake's snow) is laid in that frame, so it keeps its ground in every cut"
  },
  "near_m": null,
  "rim_km": null,
  "real_max_m": 1400.0,
  "wind_from_deg": 278.0,
  "wind_local_deg": -157.0,
- "ice_share": 0.301,
+ "ice_share": 0.367,
  "layout": "u16le height n*n, then rgba8 n*n: shore distance (x/32 m*127+128), sqrt scale, sqrt real elevation/real_max_m, snow depth m",
  "drawn": "drifts, hummocks, the shore's ridge, the hollow at the tree, the snow on the ice, the shoreline's meander; the true-scale ground's rise is laid back to 0.45 of the DEM's",
  "dataset": {

@@ -225,7 +225,8 @@ const cache = new WeakMap<Terrain, IceFields>();
 export function iceFields(terrain: Terrain): IceFields {
   let f = cache.get(terrain);
   if (!f) {
-    const net = crackNet(terrain.size);
+    // (the far view's distance field at the 60 m cut's 5.9 cm a cell, whatever the slab's size)
+    const net = crackNet(terrain.size, Math.round((1024 * terrain.size) / 60));
     const rows = Math.max(1, Math.ceil((net.count + net.nCentres) / SEG_ROW));
     const sd = new Float32Array(SEG_ROW * 2 * rows * 4);
     sd.set(net.seg);

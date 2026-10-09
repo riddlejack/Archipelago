@@ -16,6 +16,7 @@ import { createBank } from './bank';
 import { createCrack, type Crack } from './crack';
 import fellsDoc from './data/fells.json';
 import shoreDoc from './data/shore.json';
+import shore60Doc from './data/shore60.json';
 import { createEnv, type Env } from './env';
 import { createGround, loadSnowDetail, type Ground, type SnowDetail } from './ground';
 import { createPine } from './pine';
@@ -30,7 +31,8 @@ import { PHOTO } from './tree-trace';
 import { leanFaces, loadTerrain, type CutDoc, type CutName, type Terrain } from './terrain';
 
 export interface AbiskoOptions {
-  /** the extent: the true-scale shore, or the shore with the skyline squeezed onto its rim */
+  /** the extent: the true-scale shore (66 m; 'shore60' the 60 m one of rounds one and two), or the shore with the
+   *  skyline squeezed onto its rim */
   cut?: CutName;
   /** the snow's look, one of two material sets */
   snow?: 'a' | 'b';
@@ -100,10 +102,11 @@ export interface AbiskoChecks {
 
 export type AbiskoIslandDef = IslandDef & { abisko: AbiskoChecks };
 
-type Doc = CutDoc & { site: { lat: number; lon: number } };
-// written by pipeline/island_abisko.py into site/public (too large for git; the script reproduces them)
-const BINS: Record<CutName, string> = { shore: '/_islands/abisko/shore.bin', fells: '/_islands/abisko/fells.bin' };
-const DOCS = { shore: shoreDoc, fells: fellsDoc } as unknown as Record<CutName, Doc>;
+type Doc = CutDoc & { site: { lat: number; lon: number }; bin: string };
+// each cut's raster, written by pipeline/island_abisko.py into site/public under the name its JSON gives (too large for
+// git; the script reproduces them)
+const DOCS = { shore: shoreDoc, shore60: shore60Doc, fells: fellsDoc } as unknown as Record<CutName, Doc>;
+const binOf = (d: Doc): string => `/_islands/abisko/${d.bin}`;
 
 /** Replayed minutes per real second: slower where the record is active, as the room plays it. */
 const RATE_QUIET = 1.8;
@@ -138,8 +141,12 @@ interface Live {
 const materialsOf = (m: Mesh): Material[] => (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []);
 
 export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
-  const cut: CutName = o.cut === 'fells' ? 'fells' : 'shore';
+  const cut: CutName = o.cut === 'fells' || o.cut === 'shore60' ? o.cut : 'shore';
   const doc = DOCS[cut];
+  // the orbit's distances were set on the 60 m slab: a larger one is framed from as much further, so it fills the
+  // window as the 60 m one did (the default view measured at 2000 x 1200: the 66 m slab at 127.6 m is as wide as the
+  // 60 m one at 116, within 0.3 per cent)
+  const grow = doc.size_m / 60;
   const ends = extremes();
 
   let g = typeof o.g === 'string' ? ends[o.g] : (o.g ?? gOf(0, '22:40'));
@@ -260,7 +267,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       fov: 32,
       azimuth: 28,
       elevation: 13,
-      distance: 116,
+      distance: 116 * grow,
       minElevation: 8,
       // straight down (Jack could not tilt further down)
       maxElevation: 90,
@@ -268,7 +275,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       // the near detail (the snow's grain from the scan, the bank, the dogs, the pine's needles, the cracks in
       // depth), so the camera may come to each thing as close as it holds, by where the orbit's centre is
       minDistance: 2,
-      maxDistance: 190,
+      maxDistance: 190 * grow,
       limits: (x, z) => {
         const t = live?.terrain;
         if (!t) return {};
@@ -291,7 +298,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     },
 
     async ground(ctx) {
-      const terrain = await loadTerrain(BINS[cut], doc, BASE_DEPTH);
+      const terrain = await loadTerrain(binOf(doc), doc, BASE_DEPTH);
       const env = createEnv(ctx.governor.tier);
       const detail = await loadSnowDetail();
       const ground = createGround(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
@@ -342,7 +349,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
             fov: PHOTO_FOV,
           },
           tree: { position: [vx + 9, foot + 5, vz + 13], target: [vx, foot + 3, vz] },
-          ice: { position: [-terrain.size * 0.2, 1.3, terrain.size * 0.46], target: [-terrain.size * 0.3, 0, terrain.size * 0.2], fov: 50 },
+          // (on the lake by the bank, as on the 60 m cut: placed from the pine, which keeps its ground in every cut)
+          ice: { position: [vx - 19, 1.3, vz + 33.6], target: [vx - 25, 0, vz + 18], fov: 50 },
           snow: { position: [vx + 6, h(vx + 6, vz - 6) + 1.3, vz - 6], target: [vx + 14, h(vx + 14, vz - 14), vz - 14], fov: 50 },
         },
       };

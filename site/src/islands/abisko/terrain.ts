@@ -1,9 +1,10 @@
-// The island's ground as data: one of the two cuts written by pipeline/island_abisko.py, read into heights (metres above
+// The island's ground as data: one of the cuts written by pipeline/island_abisko.py, read into heights (metres above
 // the lake's ice), the meta raster, a ground geometry, and the cut faces' skirts. No materials here.
 import * as THREE from 'three/webgpu';
 import { shapeLake } from './shore';
 
-export type CutName = 'shore' | 'fells';
+/** shore: the 66 m true-scale cut (round three); shore60: the 60 m one it grew from; fells: the skyline squeezed onto the rim */
+export type CutName = 'shore' | 'shore60' | 'fells';
 
 export interface CutDoc {
   cut: CutName;
@@ -12,6 +13,9 @@ export interface CutDoc {
   min_m: number;
   max_m: number;
   vantage: { x: number; z: number };
+  /** where the 60 m cut's centre lies on this slab (a slab point = that cut's point + origin): what is drawn by place
+   *  (the drifts in the heights, the lake's snow, the carving) is laid in that cut's frame, so it keeps its ground */
+  origin?: { x: number; z: number };
   wind_local_deg: number;
   /** the record's wind, the compass bearing it blows from */
   wind_from_deg: number;
@@ -52,6 +56,15 @@ export function windToward(doc: CutDoc): [number, number] {
   return [Math.cos(a), Math.sin(a)];
 }
 
+/** The pine's place on the slab and the cut's origin (CutDoc.origin; none: 0, 0), for what is drawn by place. */
+export interface CutFrame {
+  pine: [number, number];
+  origin: [number, number];
+}
+export function frameOf(doc: CutDoc): CutFrame {
+  return { pine: [doc.vantage.x, doc.vantage.z], origin: [doc.origin?.x ?? 0, doc.origin?.z ?? 0] };
+}
+
 export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promise<Terrain> {
   const buf = await (await fetch(binUrl)).arrayBuffer();
   const n = doc.n;
@@ -62,7 +75,7 @@ export async function loadTerrain(binUrl: string, doc: CutDoc, depth = 7): Promi
   const span = doc.max_m - doc.min_m;
   for (let i = 0; i < n * n; i++) heights[i] = doc.min_m + (raw[i] / 65535) * span;
   // the lake's snow as the record's wind leaves it (the raster's own is rewritten here; the land's is the raster's)
-  const lake = shapeLake(heights, meta, n, doc.size_m, windToward(doc));
+  const lake = shapeLake(heights, meta, n, doc.size_m, windToward(doc), frameOf(doc));
   const lakeHalf = new Uint16Array(lake.data.length);
   for (let i = 0; i < lake.data.length; i++) lakeHalf[i] = THREE.DataUtils.toHalfFloat(lake.data[i]);
   const lakeTex = new THREE.DataTexture(lakeHalf, n, n, THREE.RGBAFormat, THREE.HalfFloatType);

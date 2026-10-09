@@ -19,7 +19,7 @@ import detailDoc from './data/snow-detail.json';
 import { clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3 } from './ice';
 
 export { iceCracks } from './ice';
-import { farCamera, farGround, type Terrain } from './terrain';
+import { farCamera, farGround, frameOf, type Terrain } from './terrain';
 import { LAMP, LAMP_AIM } from './tree-trace';
 
 export interface Ground {
@@ -154,7 +154,8 @@ function fieldsFor(terrain: Terrain): Fields {
   const s = shared(terrain);
   if (!s.looks.a) {
     const tile = snowTile('a');
-    const wind = windField('a', terrain.size, terrain.doc.wind_local_deg);
+    // (at the 60 m cut's 7.8 cm a texel, laid in its frame: terrain.ts CutDoc.origin)
+    const wind = windField('a', terrain.size, terrain.doc.wind_local_deg, Math.round((768 * terrain.size) / 60), 31, frameOf(terrain.doc).origin);
     const windTex = reliefTexture(wind, false);
     windTex.anisotropy = 2;
     s.looks.a = { tile: reliefTexture(tile, true), tileGrad: tile.grad, wind: windTex, windGrad: wind.grad, windN: wind.n };
@@ -257,6 +258,9 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
 
   const surface = (): TopSurface => {
     const xz = positionWorld.xz.toVar();
+    // (what is laid by place, the wind's tile, the lenses and the scan's grain, is laid in the 60 m cut's frame, so a
+    // larger cut has the same snow where the two overlap: terrain.ts CutDoc.origin)
+    const xzF = xz.sub(vec2(...frameOf(terrain.doc).origin)).toVar();
     const R = rasters(terrain, xz);
     const toPine = xz.sub(vec2(terrain.doc.vantage.x, terrain.doc.vantage.z));
     const atScale = smoothstep(0.2, 0.8, R.scale);
@@ -280,8 +284,8 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
 
     // the wind's frame and its tile (the ice's and the lake snow's, never the land's)
     const w = vec2(env.uWind);
-    const along = dot(xz, w);
-    const across = dot(xz, vec2(w.y.negate(), w.x));
+    const along = dot(xzF, w);
+    const across = dot(xzF, vec2(w.y.negate(), w.x));
     const t1 = texture(F.tile, vec2(along, across).div(T1)).toVar();
     const t2 = texture(F.tile, vec2(along, across).div(T2).add(vec2(0.37, 0.11))).toVar();
     const toWorld = (g: N) => vec2(g.x.mul(w.x).sub(g.y.mul(w.y)), g.x.mul(w.y).add(g.y.mul(w.x)));
@@ -295,8 +299,8 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     // orbit sees of its pits and lumps. Its slopes go to the light, its albedo's grain to the eye. Worked out where a
     // pixel is under 25 cm; beyond, the mipmaps have it flat. (The uv gradients are taken out here.)
     const tileM = mix(float(LAKE_TILE), float(DETAIL.tile_m), land);
-    const uv1 = xz.div(tileM).toVar();
-    const uv2 = vec2(xz.x.mul(0.8).sub(xz.y.mul(0.6)), xz.x.mul(0.6).add(xz.y.mul(0.8))).div(OCT2_M).toVar();
+    const uv1 = xzF.div(tileM).toVar();
+    const uv2 = vec2(xzF.x.mul(0.8).sub(xzF.y.mul(0.6)), xzF.x.mul(0.6).add(xzF.y.mul(0.8))).div(OCT2_M).toVar();
     const u1x = dFdx(uv1).toVar();
     const u1y = dFdy(uv1).toVar();
     const u2x = dFdx(uv2).toVar();

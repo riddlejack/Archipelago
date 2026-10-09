@@ -1,12 +1,15 @@
 """Cut the Abisko island's ground from the Copernicus DEM. Run from the repo root:
 
-    PIPELINE_MODULE=pipeline.island_abisko pipeline/run.sh [--preview DIR]
+    PIPELINE_MODULE=pipeline.island_abisko pipeline/run.sh [--preview DIR] [--cuts shore,shore60,fells] [--bin-dir DIR]
 
-Writes site/public/_islands/abisko/<cut>.bin (gitignored: this script reproduces them from the cached tiles)
-and site/src/islands/abisko/data/<cut>.json for two cuts of one site:
+Writes site/public/_islands/abisko/<bin>.bin (gitignored: this script reproduces them from the cached tiles;
+CUTS names each cut's file) and site/src/islands/abisko/data/<cut>.json for three cuts of one site:
 
-  shore  60 m square at true scale. The DEM (23 x 31 m cells here) gives its tilt and its shoreline;
-         everything finer (drifts, the shore's ridge, hummocks, the snow on the ice) is drawn.
+  shore    66 m square at true scale (round three: Jack wanted it slightly larger, the director's call 50). The
+           60 m cut grown by 6 m on its two lake sides (-x and +z): the pine keeps its distance to the two land
+           edges behind it, and most of the 756 m2 gained is lake. The DEM (23 x 31 m cells here) gives its tilt
+           and its shoreline; everything finer (drifts, the shore's ridge, hummocks, the snow on the ice) is drawn.
+  shore60  the 60 m square it grew from (rounds one and two), kept as ?cut=shore60.
   fells  the same ground within NEAR_M of the vantage; beyond it distance is squeezed along each
          bearing from the vantage so the slab's rim stands 14 km out, and ground that rises above the
          near flat is scaled by the same ratio (slab distance / real distance), so every fell keeps
@@ -18,7 +21,13 @@ and site/src/islands/abisko/data/<cut>.json for two cuts of one site:
          the scrub and the vantage camera are on it. far_ground() builds everything beyond it.
 
 Local frame (three.js): x right, y up, z toward the default camera; -z is bearing BACK_DEG.
-The .bin is N*N uint16 little-endian heights (row 0 at z = -half, column 0 at x = -half), then N*N
+Every cut is worked out in the 60 m frame (SITE its centre, VANTAGE the pine's place in it, the drawn fields on its
+N x N grid). A cut's slab is centred on its own middle; `origin` is where the 60 m frame's centre lies on it
+(cut x = frame x + origin x), written to the JSON so the island can lay what it draws by place in the same frame.
+The drawn fields are periodic over the 60 m frame's grid and are read with wrap-around beyond it, so the 66 m cut
+has, on the 60 m square, the 60 m cut's own drifts, hummocks and lake snow to the cell, and the strips it gains
+continue them without a seam (they repeat ground 60 m off that lies under land in one and ice in the other).
+The .bin is n*n uint16 little-endian heights (row 0 at z = -half, column 0 at x = -half), then n*n
 RGBA8: R signed distance to the shore (land positive), G scale (slab distance / real distance, sqrt),
 B real elevation above the lake (sqrt, to REAL_MAX_M), A snow depth over ice or ground.
 """
@@ -45,9 +54,18 @@ SOURCE = REPO / "pipeline" / "terrain_cache" / "source"
 SITE = {"lat": 68.35440, "lon": 18.84007, "basis": "stand-in: the lake's shore nearest the phone-aurora spot (IMG_1315)"}
 BACK_DEG = 165.0  # -z looks this way; Lapporten (149 from the phone-aurora spot) is 16 degrees left of it
 LAKE_M = 340.5
+# the 60 m frame (see the head): its side, its samples a side, and the tree's place in it (x, z), metres
 SIZE_M = 60.0
 N = 513
-VANTAGE = (7.0, -6.0)  # the tree's place on the slab (x, z), metres
+VANTAGE = (7.0, -6.0)
+# Each cut: (its ground, the file its raster goes to, its side in metres, its samples a side (the 60 m frame's
+# 11.7 cm cell), and its origin: where the 60 m frame's centre lies on its slab, (x, z) metres added to a frame position).
+# In the 66 m cut the pine is at VANTAGE + (3, -3) = (10, -9): 23 m to the right edge and 24 m to the back, as before.
+CUTS = {
+    "shore": ("shore", "shore66", 66.0, 565, (3.0, -3.0)),
+    "shore60": ("shore", "shore60", 60.0, 513, (0.0, 0.0)),
+    "fells": ("fells", "fells", SIZE_M, N, (0.0, 0.0)),
+}
 NEAR_M = 17.0
 GROUND_SCALE = 0.45
 RIM_KM = 14.0
@@ -251,14 +269,27 @@ def far_ground(m, near_base):
     }
 
 
-def surface(name, m, beyond=None):
+def surface(name, m, beyond=None, grid=(SIZE_M, N, (0.0, 0.0))):
     """One cut's ground on the grid. beyond: far_ground()'s fields, which stand in for the first squeeze's
-    beyond the true-scale ground (the fells cut's second pass)."""
-    half = SIZE_M / 2
-    cell = SIZE_M / (N - 1)
-    xs = np.linspace(-half, half, N, dtype=np.float32)
+    beyond the true-scale ground (the fells cut's second pass). grid: the cut's side, samples a side and origin
+    (CUTS); X and Z below are the 60 m frame's metres at each of the cut's samples."""
+    size, n, (ox, oz) = grid
+    if name == "fells" and (size != SIZE_M or n != N or ox or oz):
+        raise ValueError("the fells cut is the 60 m frame's own grid (far_ground() reads SIZE_M, N and VANTAGE)")
+    half = size / 2
+    cell = size / (n - 1)
+    xs = np.linspace(-half, half, n, dtype=np.float32)
     X, Z = np.meshgrid(xs, xs)
+    X, Z = X - np.float32(ox), Z - np.float32(oz)
     rng = np.random.default_rng(SEED)
+    # the drawn fields: made on the 60 m frame's grid (so every cut draws the same ones from the same seed), read at
+    # the cut's samples with wrap-around (they are periodic over that grid); the frame's own grid takes them as made
+    same = size == SIZE_M and n == N and not ox and not oz
+    cell0 = SIZE_M / (N - 1)
+    fmx = ((X + SIZE_M / 2) / cell0).astype(np.float32)
+    fmy = ((Z + SIZE_M / 2) / cell0).astype(np.float32)
+    drawn = lambda a: a if same else cv2.remap(a, fmx, fmy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_WRAP)
+    drawn_field = lambda *k: drawn(field(rng, N, cell0, *k))
     # the wind's direction of travel in the slab's frame (angle of +x toward +z). +x faces the bearing BACK_DEG + 90
     # and +z the bearing BACK_DEG + 180 (to_geo), so a wind toward bearing b travels along (sin d, -cos d), d = b - BACK_DEG
     to_deg = WIND_FROM_DEG + 180.0
@@ -286,8 +317,8 @@ def surface(name, m, beyond=None):
     # largest scaled height is kept, so a ridge keeps its skyline), one where it is not
     ux = np.where(r > 1e-6, dx / np.maximum(r, 1e-6), 0)
     uz = np.where(r > 1e-6, dz / np.maximum(r, 1e-6), 0)
-    best = np.full((N, N), -1e9, dtype=np.float32)
-    real = np.zeros((N, N), dtype=np.float32)
+    best = np.full((n, n), -1e9, dtype=np.float32)
+    real = np.zeros((n, n), dtype=np.float32)
     span = np.gradient(D, cell, axis=1) * ux + np.gradient(D, cell, axis=0) * uz  # real metres per slab metre
     taps = 1 if name == "shore" else 9
     # the real ground where each ray leaves the true-scale ground: the level the squeezed fells rise from
@@ -327,16 +358,16 @@ def surface(name, m, beyond=None):
         # the lake side stays open: land that lies beyond open ice, seen from the vantage, is left out,
         # so the fells stand only where the ground runs unbroken from the tree, and the ice reaches the cut
         c = ((vx + half) / cell, (vz + half) / cell)
-        rad = int(N * 1.5)
+        rad = int(n * 1.5)
         pol = cv2.warpPolar(land.astype(np.float32), (rad, 1440), c, rad, cv2.WARP_POLAR_LINEAR | cv2.INTER_LINEAR)
         pol = cv2.erode((pol > 0.5).astype(np.uint8), np.ones((1, 1), np.uint8))
         gap = cv2.blur((pol == 0).astype(np.float32), (9, 1)) > 0.99  # nine cells of ice in a row
         seen = (np.cumsum(gap, axis=1) == 0).astype(np.float32)
         seen = cv2.blur(seen, (1, 9)) > 0.4
-        back = cv2.warpPolar(seen.astype(np.float32), (N, N), c, rad, cv2.WARP_POLAR_LINEAR | cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        back = cv2.warpPolar(seen.astype(np.float32), (n, n), c, rad, cv2.WARP_POLAR_LINEAR | cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
         land &= back > 0.5
     smooth_base = base
-    join = np.zeros((N, N), dtype=np.float32)
+    join = np.zeros((n, n), dtype=np.float32)
     if beyond is not None:
         # the near ground's own smooth rise runs into the squeezed ground: no step, no change of slope at the joint
         join = smoothstep(NEAR_M, NEAR_M + JOIN_M, r).astype(np.float32)
@@ -355,7 +386,7 @@ def surface(name, m, beyond=None):
     base = np.where(land, base, 0.0)
     sd = signed_distance(land, cell)
     # a drawn meander on the shoreline, true-scale ground only
-    wob = field(rng, N, cell, 14, 14, 0) * 2.2 * near
+    wob = drawn_field(14, 14, 0) * 2.2 * near
     sd = smooth(sd + wob, 2)
     land = sd > 0
 
@@ -369,12 +400,12 @@ def surface(name, m, beyond=None):
     width = 3.0 + (FAR_SHORE_M - 3.0) * smoothstep(NEAR_M, NEAR_M + 5.0, r)
     rise = ramp * (1 - join) + smoothstep(0.0, width, sd) * join
     ground = np.where(land, base * rise + 0.18 * ramp, 0.0)
-    drifts = field(rng, N, cell, 22, 7, wind_local) * 0.20 + field(rng, N, cell, 9, 3.2, wind_local) * 0.09
+    drifts = drawn_field(22, 7, wind_local) * 0.20 + drawn_field(9, 3.2, wind_local) * 0.09
     # (low: under the aurora a field of round bumps a few metres across reads as cloth from above; the wind's long drifts carry the forms)
-    hummock = np.maximum(field(rng, N, cell, 2.6, 2.6, 0), -0.3) * 0.028
+    hummock = np.maximum(drawn_field(2.6, 2.6, 0), -0.3) * 0.028
     # the shore's pushed ice: low, and it comes and goes along the shore (a level even ridge reads as a kerb)
-    along = np.clip(field(rng, N, cell, 11, 11, 0) * 0.9 + 0.35, 0, 1)
-    ridge = np.exp(-((sd - 1.4) / 1.1) ** 2) * (0.07 + 0.2 * along) * (1 + 0.5 * field(rng, N, cell, 2.5, 2.5, 0))
+    along = np.clip(drawn_field(11, 11, 0) * 0.9 + 0.35, 0, 1)
+    ridge = np.exp(-((sd - 1.4) / 1.1) ** 2) * (0.07 + 0.2 * along) * (1 + 0.5 * drawn_field(2.5, 2.5, 0))
     # the shore's ridge belongs to the true-scale shore only: squeezed, it ringed the far lake's edge
     snow_land = (drifts + hummock) * detail + ridge * np.clip((ratio - 0.85) / 0.1, 0, 1)
     # the wind's hollow round the pine's foot, and the low drift in its lee
@@ -386,7 +417,7 @@ def surface(name, m, beyond=None):
     top_land = ground + snow_land + well
 
     # ice: level, with wind-packed snow in long low dunes and bare ice between them
-    dune = field(rng, N, cell, 26, 6, wind_local) * 0.7 + field(rng, N, cell, 8, 2.4, wind_local) * 0.45
+    dune = drawn_field(26, 6, wind_local) * 0.7 + drawn_field(8, 2.4, wind_local) * 0.45
     shore_snow = np.exp(-np.clip(-sd, 0, None) / 5.0)  # snow gathers against the shore
     depth = np.clip(dune * 0.045 + 0.012 + shore_snow * 0.10, 0, None) * np.clip(detail + 0.35, 0, 1)
     depth = np.where(depth < 0.012, 0.0, depth - 0.012)
@@ -403,39 +434,47 @@ def surface(name, m, beyond=None):
             "wind_local": wind_local, "r": r, "base": smooth_base}
 
 
-def cut(name, m):
-    g = surface(name, m)
-    if name == "fells":
+def cut(name, m, bin_dir=BIN_OUT):
+    kind, bin_name, size, n, (ox, oz) = CUTS[name]
+    g = surface(kind, m, grid=(size, n, (ox, oz)))
+    if kind == "fells":
         # the true-scale ground stays the first squeeze's, to the last cell; the second pass takes over within a metre
-        b = surface(name, m, far_ground(m, g["base"]))
+        b = surface(kind, m, far_ground(m, g["base"]))
         w = smoothstep(NEAR_M, NEAR_M + 1.0, g["r"])
         for key in ("top", "sd", "ratio", "real", "snow"):
             g[key] = g[key] * (1 - w) + b[key] * w
         g["land"] = np.where(w < 0.5, g["land"], b["land"])
     top, land, sd, ratio, real, snow, wind_local = (g[key] for key in ("top", "land", "sd", "ratio", "real", "snow", "wind_local"))
-    vx, vz = VANTAGE
+    # the pine on this cut's slab, and the slab's centre on the ground (the 60 m frame's SITE, moved with it)
+    vx, vz = VANTAGE[0] + ox, VANTAGE[1] + oz
+    lat, lon = to_geo(-ox, -oz)
+    site = SITE if not ox and not oz else {
+        "lat": round(lat, 7), "lon": round(lon, 7),
+        "basis": f"the 60 m cut's centre ({SITE['lat']} N {SITE['lon']} E; {SITE['basis']}) moved {abs(ox):g} m to the slab's left and {abs(oz):g} m to its front, with the slab",
+    }
     top = top.astype(np.float32)
 
     lo, hi = float(top.min()) - 0.01, float(top.max()) + 0.01
     h16 = np.round((top - lo) / (hi - lo) * 65535).astype("<u2")
-    meta = np.zeros((N, N, 4), dtype=np.uint8)
+    meta = np.zeros((n, n, 4), dtype=np.uint8)
     meta[..., 0] = np.clip(sd / 32.0 * 127 + 128, 0, 255)
     meta[..., 1] = np.clip(np.sqrt(ratio) * 255, 0, 255)
     meta[..., 2] = np.clip(np.sqrt(np.clip(real, 0, REAL_MAX_M) / REAL_MAX_M) * 255, 0, 255)
     meta[..., 3] = np.clip(snow / 1.0 * 255, 0, 255)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    BIN_OUT.mkdir(parents=True, exist_ok=True)
-    (BIN_OUT / f"{name}.bin").write_bytes(h16.tobytes() + meta.tobytes())
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    (bin_dir / f"{bin_name}.bin").write_bytes(h16.tobytes() + meta.tobytes())
     doc = {
         "$comment": "Written by pipeline/island_abisko.py; do not edit by hand.",
-        "cut": name, "n": N, "size_m": SIZE_M, "min_m": round(lo, 4), "max_m": round(hi, 4),
-        "lake_m": LAKE_M, "site": SITE, "back_deg": BACK_DEG, "vantage": {"x": vx, "z": vz},
-        "near_m": NEAR_M if name == "fells" else None, "rim_km": RIM_KM if name == "fells" else None,
+        "cut": name, "bin": f"{bin_name}.bin", "n": n, "size_m": size, "min_m": round(lo, 4), "max_m": round(hi, 4),
+        "lake_m": LAKE_M, "site": site, "back_deg": BACK_DEG, "vantage": {"x": vx, "z": vz},
+        "origin": {"x": ox, "z": oz, "about": "where the 60 m cut's centre lies on this slab (x here = x there + origin x): what is drawn by place (drifts, the lake's snow) is laid in that frame, so it keeps its ground in every cut"},
+        "near_m": NEAR_M if kind == "fells" else None, "rim_km": RIM_KM if kind == "fells" else None,
         "real_max_m": REAL_MAX_M, "wind_from_deg": WIND_FROM_DEG, "wind_local_deg": round(wind_local, 2),
         "ice_share": round(float((~land).mean()), 3),
         "layout": "u16le height n*n, then rgba8 n*n: shore distance (x/32 m*127+128), sqrt scale, sqrt real elevation/real_max_m, snow depth m",
-        "drawn": DRAWN if name == "shore" else DRAWN + FELLS_DRAWN,
+        "drawn": DRAWN if kind == "shore" else DRAWN + FELLS_DRAWN,
         "dataset": {
             "name": "Copernicus DEM GLO-30 Public (COP-DEM_GLO-30-DGED)",
             "tiles": ["Copernicus_DSM_COG_10_N68_00_E018_00_DEM", "Copernicus_DSM_COG_10_N68_00_E019_00_DEM"],
@@ -447,8 +486,8 @@ def cut(name, m):
     return top, land, doc
 
 
-def preview(top, land, path):
-    gy, gx = np.gradient(top, SIZE_M / (N - 1))
+def preview(top, land, path, size_m):
+    gy, gx = np.gradient(top, size_m / (top.shape[0] - 1))
     lx, ly, lz = -0.5, 0.45, -0.74
     nrm = np.sqrt(gx * gx + gy * gy + 1)
     shade = np.clip((-gx * lx + ly - gy * lz) / nrm, 0, 1)
@@ -460,10 +499,12 @@ def preview(top, land, path):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview")
+    ap.add_argument("--cuts", default=",".join(CUTS), help="which cuts, comma-separated (default all)")
+    ap.add_argument("--bin-dir", default=str(BIN_OUT), help="where the rasters go (default the site's public folder)")
     args = ap.parse_args()
     m = mosaic()
-    for name in ("shore", "fells"):
-        top, land, doc = cut(name, m)
-        print(name, "height", doc["min_m"], "to", doc["max_m"], "m; ice share", doc["ice_share"])
+    for name in args.cuts.split(","):
+        top, land, doc = cut(name, m, Path(args.bin_dir))
+        print(name, doc["bin"], doc["size_m"], "m,", doc["n"], "a side; height", doc["min_m"], "to", doc["max_m"], "m; ice share", doc["ice_share"])
         if args.preview:
-            preview(top, land, Path(args.preview) / f"cut-{name}.png")
+            preview(top, land, Path(args.preview) / f"cut-{name}.png", doc["size_m"])

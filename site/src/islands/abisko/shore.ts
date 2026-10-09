@@ -7,6 +7,7 @@
 //   shoreline   the zero contour of the shore distance, as smoothed polylines (for the bank).
 import { noise } from './ground-tex';
 import { carveLand } from './snow-sastrugi';
+import type { CutFrame } from './terrain';
 
 /** what shapeLake hands the material, per cell (RGBA float): depth (m), tail (0..1), field (0..1), upwind fetch to land (m, capped) */
 export interface LakeSnow {
@@ -23,11 +24,13 @@ const smooth = (a: number, b: number, x: number): number => {
  * The lake's snow on the record's wind. `wind` is the unit vector (slab x, z) the wind blows toward (terrain.ts
  * windToward). Heights of lake cells (shore distance under 0) are replaced by the snow's depth, blended
  * into what was there over the last 0.6 m before the shore, where the bank stands. Where the cut is squeezed
- * (meta G under about 0.5) the old snow stays.
+ * (meta G under about 0.5) the old snow stays. `frame` (terrain.ts frameOf): the snow's fields are laid in the 60 m
+ * cut's frame (a place here less frame.origin), so a larger cut has the same drifts where the two overlap.
  */
-export function shapeLake(heights: Float32Array, meta: Uint8Array, n: number, size: number, wind: [number, number]): LakeSnow {
+export function shapeLake(heights: Float32Array, meta: Uint8Array, n: number, size: number, wind: [number, number], frame: CutFrame): LakeSnow {
   const cell = size / (n - 1);
   const half = size / 2;
+  const [ox, oz] = frame.origin;
   const sdAt = (i: number): number => ((meta[i * 4] - 128) / 127) * 32;
   const sdXZ = (x: number, z: number): number => {
     const fc = (x + half) / cell;
@@ -69,9 +72,9 @@ export function shapeLake(heights: Float32Array, meta: Uint8Array, n: number, si
         }
       }
       // the tail's streak: what the bank let go at this place across the wind; tails run straight down it,
-      // wandering a little, the strongest furthest
-      const across = -x * wz + z * wx;
-      const along = x * wx + z * wz;
+      // wandering a little, the strongest furthest (in the 60 m cut's frame)
+      const across = -(x - ox) * wz + (z - oz) * wx;
+      const along = (x - ox) * wx + (z - oz) * wz;
       // (a tail wanders as it runs, more the further it has run; it thins as it goes, and its edges are feathered
       // by the gusts: fine fingers of snow long down the wind, more of them toward its end)
       const wander = (1.3 * noise(along / 9, 5.5, 31) + 0.45 * noise(along / 3.1, 8.1, 32)) * Math.min(1, F / 5);
@@ -85,7 +88,7 @@ export function shapeLake(heights: Float32Array, meta: Uint8Array, n: number, si
       // against the bank where the wind blows onto it
       const drift = G < 9 ? Math.pow(Math.max(0, 1 - G / 2.4), 1.6) * (0.1 + 0.05 * noise(across / 2, 0.5, 15)) : 0;
       // the wind-packed fields far out: long down the wind, a few to a side
-      const fn = noise(along / 11, across / 2.6, 21) * 0.6 + noise(along / 4, across / 1.1, 22) * 0.3 + noise(x / 7, z / 7, 23) * 0.25
+      const fn = noise(along / 11, across / 2.6, 21) * 0.6 + noise(along / 4, across / 1.1, 22) * 0.3 + noise((x - ox) / 7, (z - oz) / 7, 23) * 0.25
         + noise(along / 1.2, across / 0.3, 24) * 0.11 + noise(along / 0.4, across / 0.1, 25) * 0.05;
       const field = smooth(0.43, 0.5, fn) * smooth(-0.3, 0.0, noise(along / 2.2, across / 1.1, 26) + 0.5 * noise(along / 0.9, across / 0.4, 27));
       const fieldD = field * (0.02 + 0.03 * smooth(0.5, 0.9, fn));
@@ -153,7 +156,7 @@ export function shapeLake(heights: Float32Array, meta: Uint8Array, n: number, si
     heights[i] = heights[i] * (1 - k) + Math.max(blurred[i], 0) * k;
   }
   // and the land's snow, carved by the same wind (snow-sastrugi.ts)
-  carveLand(heights, meta, n, size, wind);
+  carveLand(heights, meta, n, size, wind, frame);
   return { n, data };
 }
 
