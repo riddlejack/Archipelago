@@ -13,7 +13,7 @@
 // sun path out; ?cat=0 the caterpillar; and the ground's own (lab/_wyoming-room.ts, head): ?top= ?trail=0 ?ppm= ...
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { startRoom } from '../../lab/_wyoming-room';
-import { createInks, lum, measure } from './_ink';
+import { createInks, DARK, LIGHT, lum, measure } from './_ink';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
@@ -68,6 +68,14 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     titleEl.dataset.wyInk = Y / n > 0.287 ? 'dark' : 'light';
     Object.assign(window as unknown as Record<string, unknown>, { __wyTitle: { mean: Y / n, hi, ink: titleEl.dataset.wyInk } });
   };
+  // the rail's block in the window (it is fixed): its words' x-range, from its first line's top to its last line's foot
+  const block = (): { x: number; y: number; w: number; h: number } | null => {
+    if (!inner || railW <= 0) return null;
+    let y0 = 1e9, y1 = -1e9;
+    for (const e of inner.querySelectorAll<HTMLElement>('h1, p, li, summary, svg, text')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) { y0 = Math.min(y0, r.top); y1 = Math.max(y1, r.bottom); } }
+    if (y1 <= y0) return null;
+    return { x: words.left, y: y0, w: words.right - words.left, h: y1 - y0 };
+  };
   root.dataset.wy = 'loading';
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
   startRoom({
@@ -79,6 +87,50 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     skipMove: skip,
     // the photographs (opaque over the ground): the river's water is not painted under them
     covers: () => [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0),
+    // over the river: a slick under the rail's words (none of it in thin water), and the ink by the water under them
+    onRiver: (river) => {
+      if (!inks) return;
+      let riverEnd = Infinity;
+      const lay = (): void => {
+        if (window.scrollY > riverEnd) return;
+        const b = block();
+        river.setCalm(b ? [{ x: b.x - 14, y: b.y - 12, w: b.w + 28, h: b.h + 24 }] : []);
+      };
+      lay();
+      window.addEventListener('scroll', lay, { passive: true });
+      window.addEventListener('resize', lay);
+      new MutationObserver(lay).observe(rail as HTMLElement, { subtree: true, childList: true, characterData: true });
+      // the share of a window rectangle that stands over water
+      const wetShare = (x: number, y: number, w: number, h: number): number => {
+        let wet = 0, n = 0;
+        for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { n++; if (river.at(x + (w * i) / 4, window.scrollY + y + (h * j) / 4).depth > 0.1) wet++; }
+        return wet / n;
+      };
+      // where the waterline crosses the block, each line takes the ink of what is under it (light on the slicked
+      // water, dark on the bar and the bank); with the block all on water or all off it, the rail's one ink stands
+      const lines = (): HTMLElement[] => [...(inner as HTMLElement).querySelectorAll<HTMLElement>('h1, p, li, summary, .wy-rail__day')];
+      let own: HTMLElement[] = [];
+      const perLine = (mixed: boolean): void => {
+        for (const e of own) { e.style.removeProperty('--ink'); e.style.removeProperty('--ink-muted'); e.style.removeProperty('--accent'); }
+        own = [];
+        if (!mixed) return;
+        for (const e of lines()) {
+          const r = e.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          const k = wetShare(r.left, r.top, r.width, r.height) >= 0.5 ? LIGHT : DARK;
+          e.style.setProperty('--ink', k.ink); e.style.setProperty('--ink-muted', k.muted); e.style.setProperty('--accent', k.accent);
+          own.push(e);
+        }
+      };
+      inks.setWater(() => {
+        const b = block();
+        if (!b) return null;
+        const wet = wetShare(b.x, b.y, b.w, b.h);
+        perLine(wet > 0 && wet < 1);
+        if (wet === 0) { if (riverEnd === Infinity && window.scrollY > 400) riverEnd = window.scrollY + 200; return null; }
+        return wet;
+      });
+    },
     onState: (state) => {
       root.dataset.wy = state;
       // the photograph out of the layout once the page is on the ground, so the caption does not go on naming it

@@ -8,14 +8,17 @@
 // gives one band for the first screen. Each band also holds the share of its pixels on which the light ink keeps
 // 4.5:1 and the share on which the dark ink does. At a scroll position the bands under the window decide: the ink that
 // holds on the larger share of the pixels; the choice is kept until the other holds on a tenth more (no flicker at a
-// boundary). window.__wyInk reports the choice, the shares, and the contrast it keeps at the 3rd/97th percentile.
+// boundary). OVER THE RIVER (fifth builder) the water decides instead: the page gives `water()`, the share of the rail's
+// block that stands over water deep enough for the slick (river.setCalm holds its tone under what light ink needs):
+// light ink over the water, dark over the bar and the bank (and, where the waterline crosses the rail's block, each
+// line takes the ink of what is under it: _page.ts sets the three properties on the line itself). window.__wyInk reports the choice, the shares, and the contrast it keeps at the 3rd/97th percentile.
 const lin = (c: number): number => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
 export const lum = (r: number, g: number, b: number): number => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 
 export interface Band { top: number; h: number; lo: number; hi: number; sl: number; sd: number; mean: [number, number, number] }
 
-const LIGHT = { ink: '#fdfbf3', muted: '#f1ede0', accent: '#fbf3d6', y: 0.96, ym: 0.84 };
-const DARK = { ink: '#0b0c08', muted: '#17180f', accent: '#11150a', y: 0.004, ym: 0.009 };
+export const LIGHT = { ink: '#fdfbf3', muted: '#f1ede0', accent: '#fbf3d6', y: 0.96, ym: 0.84 };
+export const DARK = { ink: '#0b0c08', muted: '#17180f', accent: '#11150a', y: 0.004, ym: 0.009 };
 
 let scratch: CanvasRenderingContext2D | null = null;
 /** The band of a source's region (source px), read at about a quarter size. */
@@ -43,10 +46,11 @@ export function measure(src: CanvasImageSource, sx: number, sy: number, sw: numb
   }
 }
 
-export function createInks(rail: HTMLElement): { add: (k: number, b: Band | null) => void; setCover: (b: Band | null) => void; onCover: (on: boolean) => void; update: () => void } {
+export function createInks(rail: HTMLElement): { add: (k: number, b: Band | null) => void; setCover: (b: Band | null) => void; onCover: (on: boolean) => void; update: () => void; setWater: (f: () => number | null) => void } {
   const bands = new Map<number, Band>();
   let cover: Band | null = null, covering = true, polarity: 'light' | 'dark' | '' = '';
-  const state = { polarity: '' as string, lo: 0, hi: 0, light: 0, dark: 0, keeps: 0, keepsMuted: 0, shareLight: 0, shareDark: 0, bands };
+  let water: (() => number | null) | null = null;
+  const state = { polarity: '' as string, lo: 0, hi: 0, light: 0, dark: 0, keeps: 0, keepsMuted: 0, shareLight: 0, shareDark: 0, deep: null as number | null, bands };
   const update = (): void => {
     // (not window.innerHeight: while the ground's strips are drawn lab/_wyoming-room.ts tells the engine the window is a
     // strip tall by answering for that property)
@@ -61,6 +65,10 @@ export function createInks(rail: HTMLElement): { add: (k: number, b: Band | null
     if (!polarity) want = sl >= sd ? 'light' : 'dark';
     else if (polarity === 'light' && sd > sl + 0.1) want = 'dark';
     else if (polarity === 'dark' && sl > sd + 0.1) want = 'light';
+    // over the river: the deep water's share of the rail's block (null: no water under it)
+    const deep = covering || !water ? null : water();
+    if (deep !== null) want = deep > 0.55 ? 'light' : deep < 0.45 ? 'dark' : polarity || 'dark';
+    state.deep = deep;
     Object.assign(state, { lo, hi, light, dark, shareLight: sl, shareDark: sd, keeps: want === 'light' ? (LIGHT.y + 0.05) / (hi + 0.05) : (lo + 0.05) / (DARK.y + 0.05), keepsMuted: want === 'light' ? light : dark });
     if (want === polarity) return;
     polarity = want;
@@ -77,5 +85,6 @@ export function createInks(rail: HTMLElement): { add: (k: number, b: Band | null
     setCover: (b) => { cover = b; update(); },
     onCover: (on) => { covering = on; update(); },
     update,
+    setWater: (f) => { water = f; update(); },
   };
 }
