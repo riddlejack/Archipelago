@@ -264,6 +264,10 @@
 //   mix(behind, dusk, domeIn)` in `build`. Water lying on ground over the still level (swash, run-up) goes to
 //   nothing instead, so the land stays as it stands. Exact (mix(sea, backdrop, t) per pixel) for the surface and
 //   the walls; free at 0.
+//   The open sides under a dome (round three, Australia): over the last 60 m before an open side (`openEdges`), the
+//   surface and the walls go over to the dome along the ray the lower the eye looks at the water there (all of it
+//   under 8 degrees down, none over 16), so from a low eye the slab's sea runs into the dome's with no straight
+//   seam, and the orbit keeps its cut edge (backdrop.ts OPEN_FADE, OPEN_GRAZE; lab: ?openfade=off).
 //   The domain and its open edges (round three; water/solver.ts, the head). `water.domain: [x0, z0, x1, z1]` (world
 //   metres) puts the solver, the foam, the ripple layer, the wind sea's lift and the sheet over that rectangle of
 //   the slab alone, `grid` cells over it (square; 768 across by default); `ctx.water.origin` is its -x, -z corner.

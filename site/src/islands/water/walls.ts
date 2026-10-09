@@ -74,7 +74,7 @@ import {
 import type { IslandContext, TslNode, WaterSpec, WaterWalls } from '../types';
 import type { Ripples } from './ripples';
 import type { WindSea } from './windsea';
-import { fadeToBackdrop, type Backdrop } from './backdrop';
+import { fadeToBackdrop, openFadeOf, type Backdrop } from './backdrop';
 import type { Solver } from './solver';
 
 /** As surface.ts: a cell is water when it holds more than this, and coverage fades in between these depths. */
@@ -280,6 +280,8 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
     return { y, wet: wet[4] };
   };
 
+  /** The open sides' fade (backdrop.ts): a wall along an open side goes with the surface there. */
+  const openFade = openFadeOf(ctx, solver);
   /** One of the two draws: 'veil' multiplies the frame by what the water lets through, 'light' adds its own. */
   const make = (part: 'veil' | 'light'): NodeMaterial => {
     const vTop: TslNode = varyingProperty('float', 'wallTop');
@@ -387,7 +389,7 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
       material.blendDst = OneFactor;
     }
     // with the surface, over to what stands behind the slab (backdrop.ts; `ctx.water.toBackdrop`)
-    if (backdrop) fadeToBackdrop(ctx, material, part === 'veil' ? 'multiply' : 'add', backdrop);
+    if (backdrop) fadeToBackdrop(ctx, material, part === 'veil' ? 'multiply' : 'add', backdrop, undefined, openFade);
     return material;
   };
 

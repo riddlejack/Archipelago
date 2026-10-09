@@ -141,7 +141,7 @@ import type { IslandContext, TslNode, WaterLook } from '../types';
 import { FOAM_MAX, LACE, foamingOf, laceTexture, type Foam } from './foam';
 import type { Ripples } from './ripples';
 import type { Mirror } from './mirror';
-import { fadeToBackdrop, type Backdrop, type Draw } from './backdrop';
+import { fadeToBackdrop, openFadeOf, type Backdrop, type Draw } from './backdrop';
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
 
@@ -803,6 +803,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     return vec2(along(xz.x, nx, mx, W, OX).add(0.5).div(mx), along(xz.y, ny, my, D, OZ).add(0.5).div(my));
   };
 
+  /** The open sides' fade (backdrop.ts, the open sides; lab: ?openfade=off). */
+  const openFade = openFadeOf(ctx, solver);
+
   /**
    * One material of the surface. `part`: 'veil' multiplies the frame by the water's transmittance, 'light'
    * adds what the water sends back (the two draws of the `through` route); 'whole' is the copy route's one draw;
@@ -1253,7 +1256,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       }
     }
     // the hand-over to what stands behind the slab (backdrop.ts; `ctx.water.toBackdrop`)
-    if (backdrop) fadeToBackdrop(ctx, material, BLEND_OF[part], backdrop, () => smoothstep(solver.level, solver.level + 0.05, groundAt(positionWorld.xz)));
+    if (backdrop) fadeToBackdrop(ctx, material, BLEND_OF[part], backdrop, () => smoothstep(solver.level, solver.level + 0.05, groundAt(positionWorld.xz)), openFade);
     return material;
   };
 
