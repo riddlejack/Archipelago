@@ -27,7 +27,7 @@ export interface FaceMeta {
   cut: string;
   rows: { y0: number; dy: number; n: number };
   station_fields: string[];
-  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] } }[];
+  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; occ?: { offset: number; y0: number; dy: number; n: number }; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] } }[];
   features: { name: string; wall: string; s: number; half: number; y0: number; y1: number }[];
   colliders?: number[][];
 }
@@ -40,6 +40,10 @@ export interface Wall {
   off: Int16Array;
   kind: Uint8Array;
   rows: { y0: number; dy: number; n: number };
+  /** (round four, cliffs) What the face's relief leaves it of the sky and of the beach, per station and every occRows.dy
+   *  up (make_face.py's occlusion), 0..255 in pairs; null in older data. */
+  occ: Uint8Array | null;
+  occRows: { y0: number; dy: number; n: number } | null;
   /** The photographed marks on this wall: seep stains, flowstone, green ledges (s, half, y0, y1). */
   marks: { kind: 'seep' | 'flow' | 'green' | 'alcove'; s: number; half: number; y0: number; y1: number }[];
 }
@@ -60,6 +64,8 @@ export function readWalls(meta: FaceMeta, buf: ArrayBuffer): Wall[] {
       off: new Int16Array(buf, w.offsets_offset, w.stations * meta.rows.n),
       kind: new Uint8Array(buf, w.kind_offset, w.stations * meta.rows.n),
       rows: meta.rows,
+      occ: w.occ ? new Uint8Array(buf, w.occ.offset, w.stations * w.occ.n * 2) : null,
+      occRows: w.occ ? { y0: w.occ.y0, dy: w.occ.dy, n: w.occ.n } : null,
       marks,
     };
   });
@@ -86,6 +92,22 @@ function offsetAt(w: Wall, s: number, y: number): number {
   const a = w.off[i0 * n + r0] * (1 - fr) + w.off[i0 * n + r0 + 1] * fr;
   const b = w.off[(i0 + 1) * n + r0] * (1 - fr) + w.off[(i0 + 1) * n + r0 + 1] * fr;
   return (a * (1 - fi) + b * fi) * 0.01;
+}
+
+/** (round four, cliffs) The occlusion at (s, y), channel 0 the sky, 1 the beach (bilinear; 1 where there is none). */
+function occAt(w: Wall, s: number, y: number, ch: number): number {
+  if (!w.occ || !w.occRows) return 1;
+  const { y0, dy, n } = w.occRows;
+  const i = Math.max(0, Math.min(w.n - 1, s));
+  const i0 = Math.min(w.n - 2, Math.floor(i));
+  const fi = i - i0;
+  const r = Math.max(0, Math.min(n - 1, (y - y0) / dy));
+  const r0 = Math.min(n - 2, Math.floor(r));
+  const fr = r - r0;
+  const o = w.occ;
+  const a = o[(i0 * n + r0) * 2 + ch] * (1 - fr) + o[(i0 * n + r0 + 1) * 2 + ch] * fr;
+  const b = o[((i0 + 1) * n + r0) * 2 + ch] * (1 - fr) + o[((i0 + 1) * n + r0 + 1) * 2 + ch] * fr;
+  return (a * (1 - fi) + b * fi) / 255;
 }
 
 /** The talus' share at (s, y): 1 on the cone, 0 on the face (from the field's kinds). */
@@ -201,7 +223,7 @@ function relief(R: ReliefCtx, s: number, y: number, dy: number, talus: number): 
   if (y < brink) {
     // the beds: coming and going along the wall
     const along = 0.55 + 0.45 * vnoise1(s / 9 + yb * 0.07, R.seed + 3);
-    r += bedRelief(R.beds, yb, dy * 0.9) * along * (dy <= 0.5 ? 1 : 0.6);
+    r += bedRelief(R.beds, yb, dy * 0.9) * along * (dy <= 0.25 ? 1 : dy <= 0.5 ? 0.6 : 0.35);
     // vertical joints: grooves every 5 to 12 m, through some beds
     if (dy <= 0.5) {
       const js = s / 8.3 + 0.37 * vnoise1(yb / 5, R.seed + 4);
@@ -428,6 +450,7 @@ export function chunkGeometry(c: Chunk, level: number, cache: Map<string, Grid>)
   const marks = new Float32Array(nv * 4);
   const bounce = new Float32Array(nv * 3);
   const sea = new Float32Array(nv * 2);
+  const occ = new Float32Array(nv * 2);
   const r1 = level < RANGE.length ? RANGE[level] : 1e7;
   const r0 = r1 * MORPH;
   const ratioS = g.ds / coarse.ds;
@@ -502,6 +525,8 @@ export function chunkGeometry(c: Chunk, level: number, cache: Map<string, Grid>)
       bounce[k * 3 + 2] = Math.max(wet - rel, shade - rel + 1, seen + 1);
       sea[k * 2] = sx;
       sea[k * 2 + 1] = sz;
+      occ[k * 2] = occAt(w, s, y, 0);
+      occ[k * 2 + 1] = occAt(w, s, y, 1);
       // the morph: where the next level puts this vertex (the coarse grid at the same row and column)
       sampleCoarse(coarse, i * ratioS, j * ratioY, coarse.pos, tmp);
       coarsePos[k * 3] = tmp[0];
@@ -557,7 +582,7 @@ export function chunkGeometry(c: Chunk, level: number, cache: Map<string, Grid>)
       at += size;
     }
   };
-  interleave([['coarse', coarsePos, 3], ['coarseNormal', coarseNor, 3], ['morph', morph, 2], ['sea', sea, 2], ['bounce', bounce, 3]]);
+  interleave([['coarse', coarsePos, 3], ['coarseNormal', coarseNor, 3], ['morph', morph, 2], ['sea', sea, 2], ['bounce', bounce, 3], ['occ', occ, 2]]);
   interleave([['cliff', cliffA, 4], ['units', units, 4], ['beds', beds, 3], ['marks', marks, 4]]);
   geo.setIndex(nv > 65535 ? new BufferAttribute(Uint32Array.from(index), 1) : new BufferAttribute(Uint16Array.from(index), 1));
   geo.computeBoundingSphere();

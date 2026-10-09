@@ -62,6 +62,13 @@ const DARK_SPAN = 0.8;
 const DARK_MAX = 0.68;
 /** How strongly the streaks carry a mark's density (each noise's spread about its mean times this). */
 const STREAK = { run: 2.6, curtain: 2.2, mottle: 2.2 };
+/** (round four, cliffs) The face's occlusion by its own relief (face.ts `occ`, make_face.py's occlusion) as a power on
+ *  the sky's light and the beach's: the face is in shade all afternoon, so a recess reads only by what it is denied. */
+const OCC_POW = { sky: 1.6, beach: 1.3 };
+/** (round four, cliffs) How much of the fine beds' tones, partings and dark beds is left when a pixel covers
+ *  FAR_FP metres or more (about 250 m off at his screen): at 100 to 300 m they read as paint ruled across the shapes. */
+const FAR_KEEP = 0.4;
+const FAR_FP: [number, number] = [0.012, 0.06];
 /** The noise texture's channel means (its spread is about 0.15 a channel, 0.11 for two scales mixed). */
 const NMEAN = { r: 0.495, g: 0.551, b: 0.512, a: 0.522 };
 /** His stains' colour as a chroma (linear colour over its luminance) in the albedo, so that under the island's warm
@@ -202,6 +209,9 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const MK: N = attribute('marks', 'vec4');
   const BO: N = attribute('bounce', 'vec3');
   const SEAW: N = attribute('sea', 'vec2');
+  const OC: N = attribute('occ', 'vec2');
+  // lab: ?cliffocc=0 leaves the relief's occlusion out
+  const occOn = ctx.query.get('cliffocc') !== '0';
   const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
   const wp: N = positionWorld;
@@ -264,6 +274,8 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
       .add(seg(kC, kB, REF.c, REF.b)).add(seg(kB, kA, REF.b, REF.a)).add(max(y.sub(kA), 0));
     const brink: N = U4.z;
     const capTop: N = U4.w;
+    // (round four) the fine stripes' share at this pixel's footprint: all of it near, FAR_KEEP of it far off
+    const stripe: N = float(1).sub(smoothstep(FAR_FP[0], FAR_FP[1], fwidth(y)).mul(1 - FAR_KEEP)).toVar();
     // weathering along the wall: patches tens of metres long, smaller ones, and the beds' own wander. Each field is
     // the noise read at two scales whose ratio is not a fraction, so its repeat is never seen
     const n2 = (sizeS: number, sizeY: number, ss: N, yy: N): N => nS(sizeS, sizeY, ss, yy).mul(0.6).add(nS(sizeS * 0.382, sizeY * 0.447, ss.add(71.3), yy.add(13.1)).mul(0.4));
@@ -285,17 +297,17 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // the three dark beds he photographed (the upper pair close together), coming and going along the wall
     const darkBed = (at: number, thick: number): N => filteredPulse(at - thick / 2, at + thick / 2, yb);
     const darks: N = darkBed(REF.a, 0.5).add(darkBed(REF.b, 0.3)).add(darkBed(REF.b + 0.75, 0.25)).add(darkBed(REF.c, 0.45)).clamp(0, 1);
-    face.assign(mix(face, lin(ALBEDO.dark), darks.mul(smoothstep(0.25, 0.7, mid.b).mul(0.3).add(0.2))));
+    face.assign(mix(face, lin(ALBEDO.dark), darks.mul(smoothstep(0.25, 0.7, mid.b).mul(0.3).add(0.2)).mul(stripe)));
     // the fine beds: each its own tone (beds of 0.6 to 2 m: two sets of different thickness laid over each other);
     // a few partings, soft
     const v: N = yb.div(1.07).add(4096);
     const v2: N = yb.div(0.61).add(4096.3);
     const tone: N = texture(tex.noise, vec2(v.floor().mul(0.137), sAlong.div(310))).b.mul(0.2).add(0.9);
     const tone2: N = texture(tex.noise, vec2(v2.floor().mul(0.211), sAlong.div(190))).g.mul(0.1).add(0.95);
-    face.mulAssign(mix(float(1), tone, float(1).sub(smoothstep(0.25, 0.5, fwidth(v)))));
-    face.mulAssign(mix(float(1), tone2, float(1).sub(smoothstep(0.25, 0.5, fwidth(v2)))));
+    face.mulAssign(mix(float(1), tone, float(1).sub(smoothstep(0.25, 0.5, fwidth(v))).mul(stripe)));
+    face.mulAssign(mix(float(1), tone2, float(1).sub(smoothstep(0.25, 0.5, fwidth(v2))).mul(stripe)));
     const p1: N = filteredPulsePeriodic(0.0, 0.05, v.add(0.025), 1).mul(smoothstep(0.5, 0.7, n2(11, 1.1, sAlong, yb).g));
-    face.mulAssign(float(1).sub(p1.mul(0.18)));
+    face.mulAssign(float(1).sub(p1.mul(0.18).mul(stripe)));
     // streaks down the wall: dark stains of every width, long under the brink and in the lower third
     const st1: N = n2(4.2, 30, sAlong, yb).a;
     const st2: N = n2(9.5, 45, sAlong.add(17), yb).r;
@@ -435,7 +447,8 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   m.normalNode = normal();
   m.roughnessNode = float(0.95);
   // the sky the face sees past the overhangs above it
-  m.aoNode = clamp(A.z, 0.3, 1).mul(o.sky);
+  // (round four) and past the relief beside and above it, whichever leaves it less
+  m.aoNode = clamp(occOn ? min(A.z, pow(OC.x, OCC_POW.sky)) : A.z, 0.3, 1).mul(o.sky);
   // the sunlit beach and sea in front, thrown back
   const back: N = stripBounce(ctx, {
     normal: nW,
@@ -446,7 +459,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     ground: SAND,
     sea: SEA,
   });
-  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MK.w.mul(0.8)));
+  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MK.w.mul(0.8))).mul(occOn ? pow(OC.y, OCC_POW.beach) : float(1));
   // lab: ?cliffdebug=marks shows the photographed marks (seep red, flowstone green, alcove blue), unlit
   if (ctx.query.get('cliffdebug') === 'marks') {
     m.colorNode = vec3(0);
