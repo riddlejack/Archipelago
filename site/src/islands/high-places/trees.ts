@@ -24,6 +24,14 @@ import { CELL_H, CELL_W, ROWS, VARIANTS, paintRow, sheetLayout, type Box } from 
 export const forestRise = uniform(1);
 /** the least light a crown's lower part keeps in its stand's shade */
 const STAND_FLOOR = 0.12;
+/** The wall's crowns as his stack photograph has them from the tripod (round four, hp4-W, 9 October): the
+ *  director's "one even lemon yellow" against his sunlit yellow-green. Through the island's ACES curve a lit beech of
+ *  LEAF's hue came out a pale lemon (the wall's lit third 219,210,106; his 241,221,74, which is red to green 1.7 in
+ *  the scene's light, and past what the curve can give in blue): the broadleaves are taken warmer and a little
+ *  brighter, toward his gold. And his conifers are green among them, where ours were olive bronze in the sun:
+ *  the spruce and larch greener. Factors on the crown's leaf colour (light.ts leafOf), the forest's cards only (the
+ *  near field's trees by the town keep theirs; his are green there). */
+const CROWN_TINT = { broadleaf: [1.4, 1.08, 1], conifer: [1, 1.35, 1.15] } as const;
 
 const hash = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -313,7 +321,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
   const aFoot4 = attribute('foot', 'vec4'), aFoot = aFoot4.xyz, aDims = attribute('dims', 'vec4');
   const aLeaf = attribute('leaf', 'vec4'), aGnd = attribute('gnd', 'vec4');
   /** One kind's card material. `boxes`: where its drawn trees lie on the card, row by row (tree-sheets.ts, rowBox). */
-  const cardMaterial = (boxes: Box[]) => {
+  const cardMaterial = (boxes: Box[], conifer = false) => {
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     // Every tree is one card square to the camera: it turns about its own stem to face it, and leans back as the
     // camera rises, from upright (the camera level with the tree, or below it) to lying flat through the crown
@@ -416,13 +424,13 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
     // the minute the sun reaches this tree's top (dims.w), and the whole of it (foot.w)
     const has = (at: any) => smoothstep(at.sub(1.5), at.add(3.0), env.uMinute as any);
     const reached = mix(has(aFoot4.w), has(aDims.w), smoothstep(0.3, 0.8, high));
-    mat.colorNode = env.foliage(aLeaf.xyz, facing, { ao: mix(0.55, 1.0, open).mul(mix(0.3, 1.0, leafy)), sun: reached.mul(sun), wrap: 0.6 });
+    mat.colorNode = env.foliage(aLeaf.xyz.mul(vec3(...(conifer ? CROWN_TINT.conifer : CROWN_TINT.broadleaf))), facing, { ao: mix(0.55, 1.0, open).mul(mix(0.3, 1.0, leafy)), sun: reached.mul(sun), wrap: 0.6 });
     return mat;
   };
   const group = new THREE.Group();
   group.name = 'trees';
   const spruces = all.filter((q) => q.conifer), beeches = all.filter((q) => !q.conifer);
-  if (spruces.length) group.add(stand(spruces, quad.clone(), cardMaterial(sheets.boxes.map((b) => b[0]))));
+  if (spruces.length) group.add(stand(spruces, quad.clone(), cardMaterial(sheets.boxes.map((b) => b[0]), true)));
   if (beeches.length) group.add(stand(beeches, quad, cardMaterial(sheets.boxes.map((b) => b[1]))));
 
   // The trees stand at every angle and distance now; the canopy surface (ground.ts) is not drawn under them.

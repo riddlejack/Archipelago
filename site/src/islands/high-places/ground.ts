@@ -578,7 +578,7 @@ async function groundMaterial(cut: Cut, env: Env, tex: Awaited<ReturnType<typeof
   const grassK = grassShare.mul(float(1).sub(planedK));
   const inSun = mix(env.shade(albedo, normalWorld, float(1), p.xz, mix(vec3(1, 1, 1), vec3(...ROCK.fill), rockAmt)), env.foliage(albedo, normalWorld, { wrap: 0.5, sheen: 0.025 }), grassK);
   // (the stand's own leaves in deep shade, not the litter: FLOOR)
-  const understory = leafNode(cov.g, env.n(p.xz.mul(0.25)).a, p.y, normalWorld.y);
+  const understory = leafNode(cov.g, blot.a, p.y, normalWorld.y);
   const inShade = env.foliage(understory, normalWorld, { ao: FLOOR.ao, sun: env.sunlit(p.xz).mul(FLOOR.sun), sheen: FLOOR.sheen });
   // (?probe=sun: R the sun's arrival here, G its facing, B the rock's share)
   if (PROBE === 'sun') return vec3(env.sunlit(p.xz), max(dot(normalWorld, env.uSun as any), 0.0), rockAmt);

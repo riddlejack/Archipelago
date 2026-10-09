@@ -14,8 +14,14 @@ export const SPAN_MIN = 150;
  * shade there 135,171,165 (teal, and bright); ours were 198,191,121 and 62,82,73 (khaki, and dark). `fill`: the sky's
  * light on a leaf, raised for the shade's detail (Jack, October 8, would trade realism for seeing the detail); `shadeSheen`: the sky off the leaves in shade, the teal of his shaded crowns.
  * With LEAF's beech and larch (below) the lit crowns came to 216,207,102 and the shade to 91,114,97.
+ * Round four (hp4-W, 9 October; the descent's last frame beside 0428-001 at 1:1): the director's note, "one even
+ * lemon yellow where his has sunlit yellow-green and deep blue-green shade". His shade is not the sky's blue nor
+ * our olive: red falls away in it (the shade of the upper wall 85,159,174, the darkest tenth of the wall 33,133,154;
+ * his shaded crowns, HIS.shadeLeaf and shadeConifer, are teal). That is the stack's grade, and the cover is the bar.
+ * So out of the sun (as the sheen already was) the sky's fill on a leaf takes `shadeHue` and the sky off its surface
+ * `sheenHue`, a little stronger (`shadeSheen` 3.5 to 4); where the sun reaches a leaf nothing changes.
  */
-const FOLIAGE = { fill: 1.6, shadeSheen: 3.5 } as const;
+const FOLIAGE = { fill: 1.6, shadeSheen: 4, shadeHue: [0.5, 1, 0.95], sheenHue: [0.1, 0.8, 1] } as const;
 /** 07:03, the stack's last frame */
 export const COVER_MIN = 63;
 
@@ -146,8 +152,11 @@ export function createEnv(cut: Cut): Env {
     // lit beech's 0.16, where his lit wall in 0428-001 has none; his shaded crowns are teal, so in the shade it is
     // FOLIAGE.shadeSheen times what it was)
     const litShare = clamp(nl.mul(sun), 0, 1);
-    const sheen = uSky.mul(float((o.sheen ?? 0.05) * FOLIAGE.shadeSheen).mul(float(1).add(pow(edge, 3).mul(1.5)))).mul(ao).mul(float(1).sub(smoothstep(0.0, 0.5, litShare)));
-    return albedo.mul(direct.add(fill.mul(FOLIAGE.fill))).add(sheen);
+    const offSun = float(1).sub(smoothstep(0.0, 0.5, litShare));
+    const sheen = (uSky as any).mul(vec3(...FOLIAGE.sheenHue)).mul(float((o.sheen ?? 0.05) * FOLIAGE.shadeSheen).mul(float(1).add(pow(edge, 3).mul(1.5)))).mul(ao).mul(offSun);
+    // (and the sky's fill on it out of the sun in his shade's hue: FOLIAGE)
+    const hue = mix(vec3(1, 1, 1), vec3(...FOLIAGE.shadeHue), offSun);
+    return albedo.mul(direct.add(fill.mul(FOLIAGE.fill).mul(hue))).add(sheen);
   };
   const sunDepth = (grad: any, spacing: any) => {
     const flat = max(length(vec2(uSun.x, uSun.z)), 1e-3);
