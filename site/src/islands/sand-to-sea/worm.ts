@@ -528,10 +528,10 @@ export function createWormToy(o: WormToyOptions) {
     cadence = every;
   };
 
-  /** Plant the thumper at a world point. False when nothing happens: a sequence is running, the island is a still
-   *  (tier 4, reduced motion), or the place cannot hold the sequence. */
+  /** Plant the thumper at a world point. False when nothing happens: a sequence is running, or the place cannot hold
+   *  the sequence. (At every tier: on the still tier, 4, the run asks for its own frames; round three, B4.) */
   const plant = (wx: number, wz: number): boolean => {
-    if (start !== null || ctx.governor.tier >= 4) return false;
+    if (start !== null) return false;
     const pl = planAt(wx, wz);
     if (!pl) return false;
     plan = pl;
@@ -621,13 +621,14 @@ export function createWormToy(o: WormToyOptions) {
     while (sim.steps < want && (held !== null || n < 8)) { simStep((sim.steps + 1) * SIM_DT); n++; }
     if (bench && held !== null) { sim.idle(); sim.idle(); }
     pose(tau);
+    // the still tier draws only when asked: a run asks for each of its frames, so a click still raises the worm there
+    if (held === null && ctx.governor.tier >= 4) ctx.requestFrame();
     if (held !== null) {
       ctx.requestFrame();
       if (sim.steps >= want) readyResolve();
     }
   });
-  // an island that becomes a still mid-sequence puts the sand back
-  ctx.governor.onChange((tier) => { if (tier >= 4 && start !== null) rest(); });
+  // (an island that becomes a still mid-sequence lets the run finish: it asks for its own frames, above)
 
   if (q.has('wormX') && (held !== null || q.has('wormAuto'))) {
     maskReady.then(() => {
