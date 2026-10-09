@@ -900,7 +900,7 @@
   "file": "trees.bin",
   "url": "/_islands/wyoming/creek/trees.bin",
   "bytes": 110500,
-  "sha256": "f9875e9aa488d3dcb3204f89e968150a58ff798ea80f6f15f052a2f4a33d295a",
+  "sha256": "c58ccf282eeb14e6272bfb3c98e93c9bd04a3e4b07826cd247b8e5867dd81226",
   "count": 2125,
   "fields": [
    "east",
@@ -923,8 +923,8 @@
    "up": "the bare earth at the top's place, `up` in the gate's frame (the same datum as ground.bin; read from the DEM so it holds off the lattice too)",
    "height": "the top above the bare earth (m): the highest 0.5 m height-model cell in the crown",
    "radius": "the crown's radius (m) from its area: sqrt(area / pi), the watershed basin trimmed to cells over a quarter of the top",
-   "base": "the crown's base above the bare earth (m): the 5th percentile of the lidar's non-ground returns over 0.3 m in the crown (where fewer than eight, a fraction of the height by class: conifer 0.1, deciduous 0.3, willow and shrub 0)",
-   "class": "0 conifer, 1 deciduous, 2 willow, 3 shrub (see rule)",
+   "base": "the crown's base above the bare earth (m): the 5th percentile of the lidar's non-ground returns over 0.5 m in the crown, in 0.25 m steps (wyoming_treeclass.point_features; where fewer than eight, a fraction of the height by class: conifer 0.1, deciduous 0.3, willow and shrub 0)",
+   "class": "0 conifer, 1 deciduous (a cottonwood: wyoming_treeclass), 2 willow, 3 shrub (see rule)",
    "conf": "0..1, the class rule's margin",
    "crown_east, crown_north": "the crown's centroid (a leaning or one-sided crown stands off its top)",
    "ndvi, nir_vis": "NAIP over the upper crown: (NIR - red) / (NIR + red), NIR over the mean of red, green and blue",
@@ -938,37 +938,37 @@
   },
   "area_what": "the creek lattice (the wide cut plus 20 m) and 150 m more to the west, where the far edge looks into the grove",
   "method": "tops: the 0.5 m height model (lidar flown 23 September 2022) smoothed by a 0.5 m Gaussian; a top is the highest point within a radius by its height (0.75 m for a shrub, 0.6 + 0.09 h for a tree\n(1.5 m at 10 m, 2.4 m at 20), at most 3.5 m.), at least 1.5 m; crowns: watershed of the smoothed model from the tops over cells of 0.8 m or more, each trimmed to a quarter of its top and to 2.2 times its window",
-  "rule": "Over 4 m: the deciduous score s = (NIR - 160) / 20 + (NIR / visible - 1.5) / 0.15 - (fall - 0.12) / 0.08\n- (height / radius - 5.5) / 2 (NAIP over the upper crown where NAIP shows it, leaning with height; `fall` how\npointed the top is): s > 0 deciduous (bright in near infrared, a soft top, a broad crown), else conifer (dark,\npointed, narrow). Under 4 m: leafy and bright (NIR at least 160,\nNIR / visible at least 1.4) willow; dark and pointed (NIR under 150, fall at least 0.15) a young conifer; else\nshrub. The confidence is |s| / 2 (over 4 m) or the distance from the leafy thresholds (under), clipped to 1.",
+  "rule": "pipeline/wyoming_treeclass.py's rule (its docstring): 0 conifer, 1 cottonwood (trees.bin's \"deciduous\"), 2 willow,\n3 shrub, and a confidence 0..1. Over 4 m it is the lidar's structure alone, fitted on the crowns his 007 and 008\nshow and checked on 010: s = 1.924 z(gfrac) + 1.107 z(first) + 1.463 z(fill) + 0.753 > 0 is a cottonwood (the\nground's share of the crown's returns, the first returns' share of its vegetation returns, its mean height over its\ntop). Under 4 m: NAIP-leafy (NIR at least 160, NIR / visible at least 1.4) willow; conifer-like and pointed (fall\nat least 0.15) a young conifer; else shrub.",
   "counts": {
    "all": {
-    "conifer": 1557,
-    "deciduous": 386,
+    "conifer": 139,
+    "deciduous": 1797,
     "willow": 21,
-    "shrub": 161
+    "shrub": 168
    },
    "in_wide": {
-    "conifer": 646,
-    "deciduous": 196,
+    "conifer": 43,
+    "deciduous": 802,
     "willow": 9,
-    "shrub": 97
+    "shrub": 94
    },
    "in_tight": {
-    "conifer": 248,
-    "deciduous": 90,
+    "conifer": 11,
+    "deciduous": 328,
     "willow": 2,
-    "shrub": 24
+    "shrub": 23
    }
   },
   "heights_m_percentiles_10_50_90": {
    "conifer": [
-    5.8,
-    10.4,
-    15.6
+    4.5,
+    10.7,
+    16.4
    ],
    "deciduous": [
-    8.0,
-    12.7,
-    16.8
+    6.1,
+    10.9,
+    15.9
    ],
    "willow": [
     2.5,
@@ -977,7 +977,7 @@
    ],
    "shrub": [
     2.3,
-    2.9,
+    3.0,
     3.7
    ]
   },
@@ -990,13 +990,13 @@
    },
    "height_model_over_3_m_inside_a_crown": 0.971,
    "mean_confidence_by_class": {
-    "conifer": 0.85,
-    "deciduous": 0.56,
-    "willow": 0.45,
-    "shrub": 0.59
+    "conifer": 0.43,
+    "deciduous": 0.81,
+    "willow": 0.14,
+    "shrub": 0.18
    },
-   "low_confidence_under_0.25": 270,
-   "how_sure": "positions and heights are measured (the lidar's 15 returns a square metre); crowns in the open are one to one with the height model's blobs (above); in the closed grove the watershed splits and joins crowns it cannot tell apart. The class has no reference: by eye on NAIP and colour infrared the grove band in the west is a bright, soft-topped deciduous stand and the scattered dark, long-shadowed trees on the flat and the bars are conifers, and the rule follows that; species (aspen or cottonwood; spruce, fir or lodgepole) are not told apart"
+   "low_confidence_under_0.25": 246,
+   "how_sure": "positions and heights are measured (the lidar's 15 returns a square metre); crowns in the open are one to one with the height model's blobs (above); in the closed grove the watershed splits and joins crowns it cannot tell apart. The class over 4 m is the lidar's structure (pipeline/wyoming_treeclass.py), fitted on 119 crowns his 007 and 008 show and checked on 106 that 010 shows: 0.849 agree, 0.889 within 500 m (NAIP's colour could not tell the grove from the forest: round two, 17:10). Under 4 m the class has no reference. Species (spruce, fir or lodgepole) are not told apart"
   },
   "sources": [
    {
