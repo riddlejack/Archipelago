@@ -88,7 +88,7 @@ import type { LightContext, LightHandle } from './_light';
 import { LIGHTS, SAINTS } from './_rome-data';
 import { CLOUD_LUM, mountRomeCloud, type RomeCloud } from './_rome-cloud';
 import { coverKind, headLayout, restBox, type Head } from './_rome-head';
-import { DETAIL_FS, FAR_FS, FAR_NEAREST, LEVELS, MASS_FS, MAX_PHOTOS, QUAD_VS, SAINT_CELLS, STAND_WHOLE, WORLD_FS } from './_rome-shaft-glsl';
+import { DETAIL_FS, FAR_FS, LEVELS, MASS_FS, MAX_PHOTOS, QUAD_VS, SAINT_CELLS, STAND_WHOLE, WORLD_FS } from './_rome-shaft-glsl';
 import { sunPosition } from './_sun';
 import { OBELISK } from './_sun-table';
 import { lite } from './_titles';
@@ -114,11 +114,11 @@ const SECTIONS = ['palm-sunday', 'st-peters-dome', 'april-21', 'rome-street'];
 /** What the rail's inks are told of the head's grounds: the least luminance painted behind the rail's lines where
  *  the fronds stand (theirs here and the drawn ones over them, both held pale there), and under the cloud. */
 const FROND_LUM = 0.26;
-/** The far view's canvas (the sky, the far arm), fixed to the window. Kept (its store taken, its box shown) while its
+/** The far view's canvas (the sky; the far arm was in it until October 9, 2026, and now rides the page in the world's
+ *  canvas, _rome-shaft-glsl.ts farArmAt, so nothing in this one changes with the eye), fixed to the window. Kept (its store taken, its box shown) while its
  *  stretch of the page is within FAR_KEEP of a window of the window. Painted for the rows of the window the stretch
  *  has and FAR_REACH of a window more each way (the compositor moves the page before script runs again), and again
- *  when the eye's travel has moved the nearest thing in it a quarter of a device pixel, when its sky's clock is due
- *  and when the page has come to rest: FAR_EVERY ms apart at the least. */
+ *  when its sky's clock is due and when the page has come to rest: FAR_EVERY ms apart at the least. */
 const FAR_KEEP = 0.5;
 const FAR_REACH = 0.25;
 const FAR_EVERY = 33;
@@ -848,11 +848,8 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const need1 = Math.min(vh, b - sy + reach);
     if (need1 <= need0) return true; // (kept, and none of its stretch near the window yet)
     const key = `${fw}|${fh}|${W}|${vh}|${px}|${a}|${b}|${lay.styl}|${lay.scale}|${railRight}|${lay.light}|${lay.still}`;
-    // the nearest thing in it moves this many device pixels in the window for a pixel of the page
-    const wall = WALL_M / lay.scale;
-    const rate = (wall / (wall + FAR_NEAREST)) * px;
     let due = key !== farKey || farRows[0] > need0 || farRows[1] < need1;
-    if (!due && now - farAt >= FAR_EVERY) due = Math.abs(sy - farSy) * rate >= 0.25 || (runs && t !== farClock) || (rested && sy !== farSy);
+    if (!due && now - farAt >= FAR_EVERY) due = (runs && t !== farClock) || (rested && sy !== farSy);
     if (due) {
       const started = performance.now();
       const row0 = Math.floor(Math.max(0, a - sy - 2 * reach) * px);

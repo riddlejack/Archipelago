@@ -28,7 +28,7 @@
 //           Lit by an overcast sky from above (no sun's shadow: the record has the morning at 99 to 100 percent
 //           cloud), with the shade a deep colonnade has; three lights down the page (that morning, flat noon, the
 //           evening of the bridge frame), each with the sun where _sun.ts puts it behind the cloud.
-//   FAR     the far view on its own (the sky and the far arm: farView), for a canvas fixed to the window under
+//   FAR     the far view on its own (the sky: farView; the far arm rides the page in WORLD, farArmAt), for a canvas fixed to the window under
 //           WORLD's (since October 8, 2026; _rome-shaft.ts has why). Between the lines the page gives (uFarY) WORLD
 //           leaves its canvas clear of the far view and FAR paints it: the same functions, light, finish and dither,
 //           so the two canvases together are the picture WORLD alone gives with uFarY empty (?far=script).
@@ -94,8 +94,7 @@ export const STAND_WHOLE = 204;
  *  square); the centre of its circle; half its angle */
 const FAR_APEX = zRow[3] + rRow[3] + FAR_ARM.across + R1;
 const FAR_HALF = FAR_ARM.inner / 2 / RADIUS;
-/** The nearest thing of the far view (the arm's two ends, and the crowd 13 m in front of them), metres behind the
- *  wall plane: what moves most in the window for a metre of the eye's height. */
+/** The far arm's lens and its middle across the window (farArmAt); the sky's horizon under the window's middle. */
 const FAR_VIEW_LENS = 1.75;
 const FAR_VIEW_MID = 0.07;
 const FAR_VIEW_DROP = 0.14;
@@ -105,7 +104,6 @@ const FAR_VIEW_DROP = 0.14;
 const FAR_LEFT = FAR_HALF;
 /** The arm's stylobate on the page: this far from the stand's highest tips toward its dense top (_rome-head.ts). */
 const FAR_FOOT = 0.6;
-export const FAR_NEAREST =FAR_APEX - RADIUS * (1 - Math.cos(FAR_HALF)) - 13;
 const ramp = (r: RGB[]) => r.map((c) => `vec3(${f(c[0] / 255)}, ${f(c[1] / 255)}, ${f(c[2] / 255)})`).join(', ');
 
 // ---- the profile: the colonnade cut across and swept along. Segments z0, y0, z1, y1 (z behind the wall plane),
