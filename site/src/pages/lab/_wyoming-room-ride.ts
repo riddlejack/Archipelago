@@ -42,7 +42,7 @@ export async function startRide(): Promise<void> {
   setSheetsBase(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/`);
   const host = document.getElementById('island') as HTMLElement;
   if (q.get('show') === '1') { host.style.visibility = 'visible'; host.style.zIndex = '4'; }
-  const search = `?view=down&e=${BEND_POSE.east}&n=${BEND_POSE.north}&ppm=${ppm}&t=0&tier=0&sageTris=${num('sageTris', 1_150_000)}${q.has('treeTris') ? `&treeTris=${num('treeTris', 600000)}` : ''}`;
+  const search = `?view=down&e=${BEND_POSE.east}&n=${BEND_POSE.north}&ppm=${ppm}&t=0&tier=0&sageTris=${num('sageTris', 6_000_000)}${q.has('treeTris') ? `&treeTris=${num('treeTris', 600000)}` : ''}`;
   const tMount = performance.now();
   const handle = await mountIsland(host, makeDef(search), { search });
   const mountMs = performance.now() - tMount;
@@ -144,9 +144,12 @@ export async function startRide(): Promise<void> {
   // ---- one frame drawn, and copied in the same task (a microtask queued from a frame hook runs when the engine's
   // tick returns, while the canvas still holds the frame)
   let onDrawn: (() => void) | null = null;
-  ctx.onFrame(() => { if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
+  let hookAt = 0, renderMs = 0;
+  ctx.onFrame(() => { if (onDrawn) { const f = onDrawn; onDrawn = null; hookAt = performance.now(); queueMicrotask(() => { renderMs = performance.now() - hookAt; f(); }); } });
   const drawOnce = (): Promise<void> => new Promise((res) => { onDrawn = res; ctx.requestFrame(); });
 
+  const device = (ctx.renderer as any).backend?.device as { queue: { onSubmittedWorkDone: () => Promise<void> } } | undefined;
+  const gpuDone = (): Promise<void> => (device ? device.queue.onSubmittedWorkDone() : new Promise((r) => requestAnimationFrame(() => r())));
   interface Piece { k: number; el: HTMLCanvasElement; state: 'empty' | 'drawing' | 'done'; log: Record<string, number> }
   const pieces: Piece[] = [];
   for (let k = 0; k < N; k++) {
@@ -187,9 +190,12 @@ export async function startRide(): Promise<void> {
     for (let i = 0; i < framesPer; i++) {
       const a = performance.now();
       await drawOnce();
+      log.renderMs = renderMs; // script inside the engine's tick from the frame hooks to its end (the draw calls submitted)
       log.frameMs = performance.now() - a; // from the request to the end of the engine's tick (waits for the next animation frame)
     }
     await copyInto(p.el, log);
+    await gpuDone();
+    log.gpuMs = performance.now() - t0; // the piece whole: from the camera placed to the GPU having finished the frame and the copy
     if (marks && route !== 'bitmap') {
       const c = contexts.get(p.el);
       c.fillStyle = '#ff00ff';
@@ -257,6 +263,7 @@ export async function startRide(): Promise<void> {
       await choose({});
       await drawOnce();
       await copyInto(S, {});
+      await gpuDone();
       const h = S.height, w = S.width;
       const sA = grab(S, h / 2 - band, band), a = grab(A.el, h - band, band);
       const sB = grab(S, h / 2, band), b = grab(B.el, 0, band);
