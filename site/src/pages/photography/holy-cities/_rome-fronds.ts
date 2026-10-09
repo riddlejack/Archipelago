@@ -641,7 +641,9 @@ export function romeFronds(ctx: LightContext): LightHandle {
   function titleStretch(): void {
     if (!title) return;
     const top = parseFloat(getComputedStyle(title).top) || 0;
-    stretch = [head.c1 - titleLift - top + 24, head.rail - titleFoot - top - title.offsetHeight - 10];
+    stretch = [head.c1 - titleLift - top + 24, head.rail - titleFoot - top - title.offsetHeight - 10 - Math.round(0.027 * W)];
+    // (the far arm's saints now stand over the stand's blades on the title's side: it goes that much sooner, before
+    // its last line meets their heads; the arm's size goes with the window's width)
   }
   function resize(): void {
     W = Math.max(1, document.documentElement.clientWidth);
