@@ -324,8 +324,8 @@ export interface Water {
   api: IslandWater;
   /** Called by the engine before a frame's hooks with the island time that has passed. */
   advance: (seconds: number) => void;
-  /** Called by the engine with every pick (the manual, PICKS): a click on the water is a stone, a pointer
-   *  passing over it a wake. */
+  /** Called by the engine with every pick (the manual, PICKS): a pointer passing over the water is a wake where the
+   *  def names one; a click does nothing here. */
   pointer: (e: PickEvent) => void;
   /** Called by the engine after the frame's hooks, just before the scene's pass: the mirror's own pass. */
   beforeScene: () => void;
@@ -593,7 +593,8 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const level32p = Math.fround(spec.level);
   const part = <T extends object>(v: boolean | T | undefined): T | null => (v === false ? null : v === true || v === undefined ? ({} as T) : v);
   const stoneSpec = spec.pointer === false ? null : part(spec.pointer?.stone);
-  const wakeSpec = spec.pointer === false ? null : part(spec.pointer?.wake);
+  // The wake is an island's choice (Jack, 9 October 2026: no hover wake outside Australia): on only where the def names `pointer.wake`. A click no longer drops a stone on any island (Jack, the same day); the stone stays for `checks.poke` and the tests.
+  const wakeSpec = spec.pointer === false || !spec.pointer?.wake ? null : part(spec.pointer.wake);
   const stoneRadius = Math.max(stoneSpec?.radius ?? ctx.slab.width / 110, 3 * dx);
   const stoneDepth = stoneSpec?.depth ?? 0.36 * stoneRadius;
   const stoneEvery = stoneSpec?.every ?? 0.12;
@@ -695,11 +696,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     if (e.type !== 'move') {
       trail = null;
       cursor(false);
-      if (e.type === 'up' && stoneSpec && e.water) dropStone(e.water.x, e.water.z);
       return;
     }
     const w = e.water;
-    cursor(w !== null && (stoneSpec !== null || wakeSpec !== null));
+    cursor(w !== null && wakeSpec !== null);
     if (!wakeSpec || !w || !e.velocity) {
       trail = null;
       return;
