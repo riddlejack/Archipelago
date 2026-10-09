@@ -50,9 +50,10 @@ export interface AbiskoOptions {
   arrival?: 'cut' | 'cloud';
 }
 
-/** The arrival by default. Jack, October 8, suggested aligning the camera as closely as possible to where the trees stand, then letting the photograph appear. 'cloud' until the
- *  engine's cut is merged (islands-core-3), so Enter never ends on a bare colour. */
-const ARRIVAL: 'cut' | 'cloud' = 'cloud';
+/** The arrival by default. Jack, October 8, suggested aligning the camera as closely as possible to where the trees stand, then letting the photograph appear. The engine's cut
+ *  (islands-core-3, 4913c83) registers his photograph on the last frame through `descent.photo` and morphs it into
+ *  the room's first screen; ?arrival=cloud keeps round two's cloud bank to compare. */
+const ARRIVAL: 'cut' | 'cloud' = 'cut';
 
 /** A free camera, in the shape __island.setCamera takes: metres in the slab's frame, degrees. */
 export interface AbiskoView {
