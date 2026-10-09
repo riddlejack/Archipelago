@@ -28,6 +28,12 @@ From the bottom up:
   - the Hesse Clay cap, 0.6 to 2.9 m as measured (1 to 3 m beyond), a little set back and ragged;
   - the bank over it, the steep soil and heath slope up to the clifftop (50 to 62 degrees), ending a little inside the
     bake's ground where it meets it.
+(Round four, cliffs: modelled, all of it.) Beyond his traced stretch and 50 m either side of it, the relief that
+reads from 50 to 300 m: the wall's plan in joint-bounded facets set back 0 to 2.4 m, clefts at about one joint in
+three (the brink notched over them), the wave notch in rounded alcoves between pillars, the grey lower third cut back
+further under the pale bed, two soft beds cut back under hard ones (overhangs that come and go), the brink ragged, the
+cap a lip over the face; every cut compressed softly as it nears the bake's wall. Then the face's occlusion by its
+own relief (occlusion(): sky and beach, every station and half metre up), which the material's light takes.
 Near the slab's four cut planes (within FADE_M) everything relaxes onto the bake's own wall, 6 cm in front of it, so
 the sheet's section at the cut is the cut face's own profile: no gap, no seam.
 
