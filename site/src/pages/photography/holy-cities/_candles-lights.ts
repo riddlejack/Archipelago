@@ -500,7 +500,8 @@ export function mountFloatLights(o: FloatOptions): FloatHandle {
         l.wake = (delayMs: number) => {
           woken.add(key);
           const how = delayMs < 0 ? 'none' : `opacity 1500ms ease-out ${Math.round(delayMs)}ms`;
-          body.style.transition = how;
+          // (the metal is seen by the flame: it comes up behind it, never a dim body with no light in it)
+          body.style.transition = delayMs < 0 ? 'none' : `opacity 1500ms ease-in ${Math.round(delayMs)}ms`;
           body.style.opacity = '1';
           // (where no ground drives the flame, it comes up with the body)
           if (!layer.classList.contains('hc-float--driven')) {

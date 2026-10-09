@@ -595,9 +595,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
   if (o.floats) o.floats.drive(true);
   /** Jerusalem's head: a light met at more than this many windows a second is lit without ceremony; the longest a light waits its turn (ms). */
   const FLING = 4;
-  const KINDLE_MAX = 1600;
+  const KINDLE_MAX = 2400;
   /** Jerusalem's head: the lights kindle one after another, about this long apart (ms). */
-  const KINDLE_GAP = 420;
+  const KINDLE_GAP = 300;
   let nextKindle = 0;
   /** how fast the page is going, px a second (a light passed quickly is not watched kindling: it is simply lit) */
   let speed = 0;
