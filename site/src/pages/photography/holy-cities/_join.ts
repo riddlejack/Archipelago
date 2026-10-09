@@ -29,9 +29,10 @@ import { LINES, registerShaftGround, shaftLumAt } from './_elevator';
 
 export type JoinMode = 'haze' | 'mist' | 'off';
 export function joinMode(): JoinMode {
-  if (typeof location === 'undefined') return 'haze';
+  if (typeof location === 'undefined') return 'mist';
   const q = new URLSearchParams(location.search).get('join');
-  return q === 'off' ? 'off' : q === 'mist' ? 'mist' : 'haze';
+  // The default is the mist (the wall's foot lost in it, no edge); ?join=haze is the built lip, kept for comparison.
+  return q === 'off' ? 'off' : q === 'haze' ? 'haze' : 'mist';
 }
 
 /** The haze, in screens of the window: whole for `whole` under the stone, gone by `reach`. */
