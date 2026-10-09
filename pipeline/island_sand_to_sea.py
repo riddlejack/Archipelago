@@ -1700,6 +1700,12 @@ def write_layout(c, rec, manifest, out, log=print):
     if c.get("fields") is not None:
         Image.fromarray(np.round(np.clip(np.stack([halve(c["fields"][..., k]) for k in range(3)], -1), 0, 1) * 255).astype(np.uint8),
                         "RGB").save(out / "fields.png", optimize=True)
+    # which way the ripples lie (layout t: island_sand_to_sea_ripple_dir.py; sand.ts lays his ripples along it)
+    ripple = None
+    if c.get("rippleDir") is not None:
+        from .island_sand_to_sea_ripple_dir import CELL as RIPPLE_CELL, sheet as ripple_sheet
+        ripple = ripple_sheet(*c["rippleDir"], FINE, lay["engine"]["far"])
+        Image.fromarray(ripple, "RGB").save(out / "ripple-dir.png", optimize=True)
     nz1, nx1 = masks.shape[:2]
     order = "row j is z = j * cell from the front edge (image row 0 is z = 0); column i is x = i * cell; the first and last samples sit on the slab's edges"
     files = {
@@ -1724,10 +1730,16 @@ def write_layout(c, rec, manifest, out, log=print):
                        "channels": {"R": "the valley's irrigated terrace fields", "G": "the terrace risers' line (stone walls)",
                                     "B": "the stream's channel"}, "readBy": "nothing yet (the materials task)"}}
            if c.get("fields") is not None else {}),
+        **({"rippleDir": {"file": "ripple-dir.png", "nx": int(ripple.shape[1]), "nz": int(ripple.shape[0]), "cell": RIPPLE_CELL, "order": order,
+                          "channels": {"R": "the ripples' downwind direction, the engine's world x, as v * 0.5 + 0.5",
+                                       "G": "the same, the engine's world z", "B": "how far it is turned from the record (255: 90 degrees or more)"},
+                          "says": "the record's wind steered by the dunes: toward the fall line up a windward back, along a lee "
+                                  "(pipeline/island_sand_to_sea_ripple_dir.py)", "readBy": "sand.ts (the ripples' turn at each vertex)"}}
+           if ripple is not None else {}),
     }
     doc = describe(c, rec, manifest, files, eng)
     _atomic_write_bytes(out / "meta.json", _json_bytes(doc))
-    for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "aux.png", "normal.png", "canopy.png", "fields.png"):
+    for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "aux.png", "normal.png", "canopy.png", "fields.png", "ripple-dir.png"):
         f = out / name
         if not f.is_file():
             continue

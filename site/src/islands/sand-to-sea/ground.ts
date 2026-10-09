@@ -11,7 +11,7 @@ import {
 } from 'three/tsl';
 import { type CapeSheets, capeSurface } from './cape-ground';
 import { rockSurface } from './rock';
-import { SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, sandSurface } from './sand';
+import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
 /** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
 export type Layout = 'a' | 'b' | 't';
@@ -118,7 +118,18 @@ export function createGroundMaterial(o: GroundOptions) {
   const green = saturate(arc.add(damp.mul(0.25)).sub(broad.r.mul(0.2)));
 
   // (each surface is told how much of it shows, and does not read its tiles where that is nothing)
-  const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK });
+  // which way the ripples lie (the Tinfou cut's sheet, ripple-dir.png: the record's wind steered by the dunes; on the
+  // other cuts the record's wind). Its row 0 is the front edge (zs = 0) on the 2 m grid, read unflipped.
+  let rippleDir: RippleDirections | undefined;
+  if (o.layout === 't') {
+    const dirSheet = rippleDirectionSheet(`${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea/t/ripple-dir.png`);
+    const nx = Math.round(o.L / 2) + 1, nz = Math.round(o.W / 2) + 1;
+    rippleDir = {
+      ...dirSheet,
+      uv: (xz: any) => vec2(xz.x.add(o.L / 2).div(2).add(0.5).div(nx), float(o.W / 2).sub(xz.y).div(2).add(0.5).div(nz)),
+    };
+  }
+  const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK, rippleDir });
   // The measured cape from the real place (cape-ground.ts): its own colour and plants wherever its sheets lie, on land,
   // off the sand, and never on a cliff: every sheet is top-down, so on steep ground (the mesh's own normal, which a
   // top-down sheet cannot streak) the weight falls away and the cliffs take rock.ts's stone from the side.
