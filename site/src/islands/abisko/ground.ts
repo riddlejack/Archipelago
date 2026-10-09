@@ -311,6 +311,20 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const u1y = dFdy(uv1).toVar();
     const u2x = dFdx(uv2).toVar();
     const u2y = dFdy(uv2).toVar();
+    // ---- the snow lying on the lake, worked out first: the snow's grain is read only where there is snow, and the
+    // ice only where the snow does not wholly cover it ----
+    const lk = texture(terrain.lakeTex, R.uvM).toVar();
+    // its edges are cut by the wind (the wind's field and tile, long down the wind)
+    const fray = fld.x.sub(0.5).mul(0.016).add(t1.x.sub(0.5).mul(0.008)).add(t2.x.sub(0.5).mul(0.003)).mul(near);
+    const dl = lk.x.add(fray).toVar();
+    // the slot: a click's crack and the black ice it opens (nothing on land)
+    const click = clickAt(R.uvI).mul(land.oneMinus()).toVar();
+    // (its edges feathered: snow a few millimetres thick lets the black ice show through)
+    const lakeCover = smoothstep(0.002, 0.016, dl).mul(click.z.oneMinus()).toVar();
+    // (the ice shows where the lake's snow is under 16 mm or a click has opened it; its gate reaches four pixels
+    // over that edge, so a 2 x 2 block of pixels the ice shows in is wholly worked out and its derivatives are its own)
+    const iceShows = dl.lessThan(fwidth(dl).mul(4).add(0.016)).or(click.z.add(fwidth(click.z).mul(4)).greaterThan(0)).toVar();
+    const snowShows: N = land.greaterThan(0).or((lakeCover as N).greaterThan(0)).toVar();
     const fine = float(1).sub(smoothstep(0.004, 0.02, pixMin)).toVar();
     const midK = float(1).sub(smoothstep(0.12, 0.25, pixMin)).mul(land).toVar();
     const det = vec3(0).toVar();
@@ -321,7 +335,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
       If(midK.greaterThan(0), () => {
         det.assign(stochasticDetail(detail, uv2, u2x, u2y, 57).mul(midK).mul(vec3(1.0, 1.0, 0.5)));
       });
-      If(fine.greaterThan(0), () => {
+      If(fine.greaterThan(0).and(snowShows), () => {
         det.addAssign(stochasticDetail(detail, uv1, u1x, u1y, 31).mul(fine));
       });
     });
@@ -511,15 +525,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const nLandH = normalize(nLand.add(vec3(mSlope.x.add(lensSlope.x).negate(), 0, mSlope.y.add(lensSlope.y).negate())));
     const albedoLand = exp(det.z.mul(GRAIN_GAIN)).mul(mAlb).mul(lensK.mul(1.0).add(lensMean.mul(1.0)).add(1));
 
-    // ---- the snow lying on the lake ----
-    const lk = texture(terrain.lakeTex, R.uvM).toVar();
-    // its edges are cut by the wind (the wind's field and tile, long down the wind)
-    const fray = fld.x.sub(0.5).mul(0.016).add(t1.x.sub(0.5).mul(0.008)).add(t2.x.sub(0.5).mul(0.003)).mul(near);
-    const dl = lk.x.add(fray).toVar();
-    // the slot: a click's crack and the black ice it opens (nothing on land)
-    const click = clickAt(R.uvI).mul(land.oneMinus()).toVar();
-    // (its edges feathered: snow a few millimetres thick lets the black ice show through)
-    const lakeCover = smoothstep(0.002, 0.016, dl).mul(click.z.oneMinus());
+    // ---- the snow lying on the lake (its depth, the slot and its cover are worked out above) ----
     // thin snow is grey with the ice under it; packed, it is the land's white
     const thick = smoothstep(0.004, 0.04, dl);
     // sastrugi in the packed fields: the wind's tile as relief, ridged down the wind
@@ -569,7 +575,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const fb = facet(sA.mul(2), 2);
 
     // ---- the ice (ice.ts), on the lake only ----
-    const ice = iceSurface(terrain, iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX, dY, gate: lakeGate });
+    const ice = iceSurface(terrain, iceFields(terrain), { xz, uvI: R.uvI, near, view, fld, t1, t2, g1, g2, click, dX, dY, gate: lakeGate.and(iceShows) });
 
     let albedo: N = mix(albedoLake, albedoLand, land);
     let dark: N = float(0);
@@ -688,7 +694,14 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     const down = top.sub(y).toVar(); // metres below the top
 
     // --- snow: the pack in layers (wind slabs, a crust or two, coarse grey hoar at its base) ---
-    const lay = mx_noise_float(vec2(q.mul(0.9), down.mul(34).add(w2.mul(1.5))));
+    // (each part of the section is worked out only where it has weight: the snow above the ground and the lake's
+    // level, the lake's ice and water under that level, the bedrock where it comes up, the till's matrix and stones
+    // where the till or the bed's cobbles show, the peat's frost in the peat; none of them takes a derivative)
+    const snowShows = under.lessThan(aa).and(y.greaterThan(aa.negate())).toVar();
+    const lay = float(0).toVar();
+    If(snowShows, () => {
+      lay.assign(mx_noise_float(vec2(q.mul(0.9), down.mul(34).add(w2.mul(1.5)))));
+    });
     const thick = max(top.sub(yG), 0.02);
     const rel = down.div(thick);
     const crusts = float(1).sub(smoothstep(0.006, 0.014, abs(rel.sub(0.36).add(w2.mul(0.06))).mul(thick)))
@@ -697,7 +710,8 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     let snow = mix(v3(SEC.snow), v3(SEC.snowDeep), clamp(rel.mul(0.8).add(lay.mul(0.22)), 0, 1));
     snow = snow.mul(float(1).sub(crusts.mul(0.2))).mul(float(1).sub(hoar.mul(w3.mul(0.25).add(0.3))));
     // --- the lake's ice and the water under it (ice.ts) ---
-    const sec = iceSection(iceFields(terrain), { p: vec3(p.x, y, p.z), nf, view: normalize(cameraPosition.sub(p)), q, w3, aa });
+    const secPx = max(max(fwidth(q), fwidth(y)), 1e-5).toVar();
+    const sec = iceSection(iceFields(terrain), { p: vec3(p.x, y, p.z), nf, view: normalize(cameraPosition.sub(p)), q, w3, aa, px: secPx, gate: y.lessThan(aa).and(under.lessThan(aa)) });
     // --- the ground: peat and frozen soil over glacial till; bedrock under the far fells ---
     // The till is what the ice left: clay, silt, sand and stones of every size, unsorted. Its matrix and its
     // pockets are fields of the place in three dimensions, so the four corners join; its stones go by the metres
@@ -708,18 +722,43 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     const g1 = texture(tillTex, guv).toVar();
     const g2 = texture(tillTex, guv.mul(k2).add(vec2(0.37, 0.61))).toVar();
     const g3 = texture(tillTex, vec2(guv.y, guv.x).mul(k3).add(vec2(0.23, 0))).toVar();
+    // The section is the shore's own (snowpack, peat, till with its stones) all the way out. Bedrock comes up
+    // under the fells only: the till over it is deeper than the slab under the flats, and thins to under a metre
+    // on the fells, with a weathered, uneven top.
+    // (told by the ground's own height at the cut, which has no steps: the rock's top dives under the slab's foot
+    // where a fell runs down to the flats or the lake, and no line stands where one material gives way to the other)
+    // (its top is the ground's own relief, deepened: under a valley in the rim the till is thicker, never a pocket with walls)
+    // (which of the ground's parts show here: the bedrock where it comes up; the till where neither the rock nor the
+    // peat covers it; the bed's cobbles along the lake's bed, which stand into the water)
+    const fellK = smoothstep(2.3, 4.4, top).mul(farK).toVar();
+    const mantle = mix(float(foot + 3), w1.mul(0.3).add(w2.mul(0.12)).add(0.8).add(max(float(4.4).sub(top), 0).mul(1.3)), farK);
+    const inRock = smoothstep(-0.03, 0.03, under.sub(mantle).add(w3.mul(0.05))).toVar();
+    const peatT = mix(float(0.16), w1.mul(0.24).add(w2.mul(0.16)).add(0.66), landK);
+    const rag = g1.a.sub(0.5).mul(0.3).add(g3.a.sub(0.5).mul(0.34)).add(w3.mul(0.05)).mul(mix(float(0.3), float(1), landK));
+    const inPeat = float(1).sub(smoothstep(peatT.sub(0.015), peatT.add(0.015), under.add(rag))).toVar();
+    const peatW = inPeat.mul(float(1).sub(fellK.mul(0.5))).toVar();
+    const wet = float(1).sub(landK).mul(float(1).sub(farK)).toVar();
+    const inGround = isGround.greaterThan(0).toVar();
+    const tillShows = inGround.and(inRock.lessThan(1)).and(peatW.lessThan(1)).toVar();
+    const cobWhere = wet.greaterThan(0.004).and(abs(under.sub(0.2)).lessThan(0.6)).toVar();
     // the beds' own height: tilted and wandering, never level
-    const dipY = y.add(mx_noise_float(xz.mul(0.085).add(vec2(3.3, 9.1))).mul(1.3)).add(w1.mul(0.35)).toVar();
+    const dipY = float(0).toVar();
     // stony pockets and clean patches
-    const pocket = mx_noise_float(vec3(p.x.mul(0.17), dipY.mul(0.42), p.z.mul(0.17)).add(vec3(31, 7, 13))).toVar();
+    const pocket = float(0).toVar();
     // (two fields from one lattice: the clay's patches, and a second say in where the stones lie)
-    const patch = mx_noise_vec3(P3.mul(0.55).add(vec3(5, 19, 44))).toVar();
+    const patch = vec3(0).toVar();
+    // sand in lenses along the beds; damp bands, darker, broken, with iron at their edges
+    // (one field lying along the beds: sand where it runs high, damp where it runs low, so the two never cross)
+    const bedF = float(0).toVar();
+    If(tillShows.or(cobWhere), () => {
+      dipY.assign(y.add(mx_noise_float(xz.mul(0.085).add(vec2(3.3, 9.1))).mul(1.3)).add(w1.mul(0.35)));
+      pocket.assign(mx_noise_float(vec3(p.x.mul(0.17), dipY.mul(0.42), p.z.mul(0.17)).add(vec3(31, 7, 13))));
+      patch.assign(mx_noise_vec3(P3.mul(0.55).add(vec3(5, 19, 44))));
+      bedF.assign(mx_noise_float(vec3(p.x.mul(0.36), dipY.mul(1.7), p.z.mul(0.36)).add(vec3(21, 0, 5))));
+    });
     const pocket2 = patch.y;
     const m1 = patch.x;
     const mottle = m1.mul(0.5).add(g3.a.sub(0.5).mul(1.3)).add(g1.a.sub(0.5).mul(0.7)).toVar();
-    // sand in lenses along the beds; damp bands, darker, broken, with iron at their edges
-    // (one field lying along the beds: sand where it runs high, damp where it runs low, so the two never cross)
-    const bedF = mx_noise_float(vec3(p.x.mul(0.36), dipY.mul(1.7), p.z.mul(0.36)).add(vec3(21, 0, 5))).toVar();
     const lensK = smoothstep(0.38, 0.54, bedF.add(g1.a.sub(0.5).mul(0.45)).add(g3.a.sub(0.5).mul(0.3)).add(min(pocket2.mul(0.5).sub(m1.mul(0.35)), 0.06))).toVar();
     const dampF = bedF.negate().add(g3.a.sub(0.5).mul(0.7)).add(g1.a.sub(0.5).mul(0.35)).add(m1.mul(0.15)).toVar();
     const dampK = smoothstep(0.3, 0.62, dampF).mul(float(1).sub(lensK)).toVar();
@@ -835,9 +874,10 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     const suv = vec2(q, y.add(40)).add(wq).toVar();
     const rich = pocket.add(pocket2.mul(0.4)).toVar();
     // boulders 0.3 to 0.6 m across, few and in the pockets; cobbles 0.09 to 0.3 m; small cobbles 0.04 to 0.13 m
-    const big = stoneLayer(suv, 1.25, 3, smoothstep(-0.08, 0.22, rich).mul(0.62).add(0.1), 5, 0.12, 0.12, true);
-    const mid = stoneLayer(suv.add(vec2(0, 7.3)), 0.55, 5, smoothstep(-0.2, 0.2, rich).mul(0.85).add(0.09).mul(float(1).sub(lensK.mul(0.6))), 5);
-    const small = stoneLayer(suv.add(vec2(0, 3.1)), 0.24, 7, smoothstep(-0.22, 0.18, rich).mul(0.8).add(0.14).mul(float(1).sub(lensK.mul(0.5))), 4);
+    // (looked for only where the till shows)
+    const big = stoneLayer(suv, 1.25, 3, smoothstep(-0.08, 0.22, rich).mul(0.62).add(0.1), 5, 0.12, 0.12, true, 0.25, 0.75, null, tillShows);
+    const mid = stoneLayer(suv.add(vec2(0, 7.3)), 0.55, 5, smoothstep(-0.2, 0.2, rich).mul(0.85).add(0.09).mul(float(1).sub(lensK.mul(0.6))), 5, 0.08, 0.2, false, 0.25, 0.75, null, tillShows);
+    const small = stoneLayer(suv.add(vec2(0, 3.1)), 0.24, 7, smoothstep(-0.22, 0.18, rich).mul(0.8).add(0.14).mul(float(1).sub(lensK.mul(0.5))), 4, 0.08, 0.2, false, 0.25, 0.75, null, tillShows);
     // (a stone in a bank carries a film of the matrix)
     const film = (c: N) => mix(c, matrix, 0.14);
     let till: N = mix(matrix.mul(small.seat), film(small.colour), small.inside);
@@ -846,44 +886,39 @@ export function cutFaceMaterial(terrain: Terrain, _env: Env): THREE.Material {
     till = till.mul(mix(float(0.72), float(1), smoothstep(-foot, -1.2, y.add(w1.mul(0.6)))));
     till = mix(till, v3(SEC.tillFoot), smoothstep(-foot + 2.2, -foot, y).mul(0.4));
     // the lake's bed is the same till, wet: darker and a little colder, with cobbles lying along its top
-    const wet = float(1).sub(landK).mul(float(1).sub(farK)).toVar();
-    const cob = stoneLayer(vec2(q, under.negate()), 0.45, 9, pocket2.mul(0.7).add(0.78), 5, 0.15, 0.17, false, 0.5, 0.8, -1,
-      wet.greaterThan(0.004).and(abs(under.sub(0.2)).lessThan(0.6)));
+    const cob = stoneLayer(vec2(q, under.negate()), 0.45, 9, pocket2.mul(0.7).add(0.78), 5, 0.15, 0.17, false, 0.5, 0.8, -1, cobWhere);
     till = till.mul(mix(float(1), cob.seat, wet)).mul(mix(vec3(1), vec3(0.9, 0.93, 0.97), wet));
 
     // peat: dark, fibrous along its lie, humified in patches, with thin lenses of ice; its base ragged
-    const peatT = mix(float(0.16), w1.mul(0.24).add(w2.mul(0.16)).add(0.66), landK);
     const fibre = g1.b.mul(0.55).add(g2.b.mul(0.45)).toVar();
     const fibreK = smoothstep(0.4, 0.66, fibre.add(g2.r.sub(0.5).mul(0.2)));
     let peat: N = mix(mix(v3(SEC.silt), v3(SEC.peat), landK), v3(SEC.peatLight), fibreK.mul(0.8));
     peat = mix(peat, v3(SEC.peatFibre), smoothstep(0.62, 0.76, fibre).mul(landK).mul(0.4));
     peat = peat.mul(g3.a.mul(0.5).add(0.7)).mul(g2.r.mul(0.2).add(0.9));
-    const frost = smoothstep(0.5, 0.62, mx_noise_float(vec2(q.mul(2.6).add(40), y.mul(27).add(w2.mul(3)).add(w3.mul(1.6)))).add(g1.a.sub(0.5).mul(0.5)));
+    const frostN = float(0).toVar();
+    If(inGround.and(peatW.greaterThan(0)).and(landK.greaterThan(0)), () => {
+      frostN.assign(mx_noise_float(vec2(q.mul(2.6).add(40), y.mul(27).add(w2.mul(3)).add(w3.mul(1.6)))));
+    });
+    const frost = smoothstep(0.5, 0.62, frostN.add(g1.a.sub(0.5).mul(0.5)));
     peat = mix(peat, v3(SEC.snowDeep), frost.mul(landK).mul(0.28));
-    const rag = g1.a.sub(0.5).mul(0.3).add(g3.a.sub(0.5).mul(0.34)).add(w3.mul(0.05)).mul(mix(float(0.3), float(1), landK));
-    const grit = mx_noise_float(vec2(q.mul(37), y.mul(37)));
-    // bedrock: beds dipping gently, a few paler, jointed across
-    const dip = y.add(q.mul(0.16)).add(w1.mul(0.25));
-    const strata = mx_noise_float(vec2(q.mul(0.12), dip.mul(3.1))).mul(0.6).add(mx_noise_float(vec2(q.mul(0.4), dip.mul(11))).mul(0.4));
-    // joints: steep, straight, unevenly spaced (the zero crossings of a field that only varies across them)
-    const across = q.add(y.mul(0.32)).add(w3.mul(0.04));
-    const joint = float(1).sub(smoothstep(0.0, 0.016, abs(mx_noise_float(vec2(across.mul(0.55), 3.7))))).mul(smoothstep(-0.2, 0.3, mx_noise_float(vec2(q.mul(0.3), y.mul(0.5).add(9)))));
-    // (schist: brown-grey beds, a few pale bands of quartzite, dark partings along the bedding)
-    const parting = float(1).sub(smoothstep(0.0, 0.05, abs(mx_noise_float(vec2(q.mul(0.09).add(5), dip.mul(5.2))))));
-    const pale = smoothstep(0.34, 0.5, mx_noise_float(vec2(q.mul(0.07).add(21), dip.mul(1.7))));
-    let rock = mix(v3(SEC.rock), v3(SEC.rockLight), clamp(smoothstep(0.05, 0.6, strata).mul(0.4).add(pale.mul(0.6)), 0, 1)).mul(grit.mul(0.14).add(1));
-    rock = mix(rock, v3(SEC.rockDark), max(parting.mul(0.55), joint.mul(0.5))).mul(mix(float(0.7), float(1), smoothstep(-foot, 0.5, y)));
-    const inPeat = float(1).sub(smoothstep(peatT.sub(0.015), peatT.add(0.015), under.add(rag)));
-    // The section is the shore's own (snowpack, peat, till with its stones) all the way out. Bedrock comes up
-    // under the fells only: the till over it is deeper than the slab under the flats, and thins to under a metre
-    // on the fells, with a weathered, uneven top.
-    // (told by the ground's own height at the cut, which has no steps: the rock's top dives under the slab's foot
-    // where a fell runs down to the flats or the lake, and no line stands where one material gives way to the other)
-    // (its top is the ground's own relief, deepened: under a valley in the rim the till is thicker, never a pocket with walls)
-    const fellK = smoothstep(2.3, 4.4, top).mul(farK).toVar();
-    const mantle = mix(float(foot + 3), w1.mul(0.3).add(w2.mul(0.12)).add(0.8).add(max(float(4.4).sub(top), 0).mul(1.3)), farK);
-    const inRock = smoothstep(-0.03, 0.03, under.sub(mantle).add(w3.mul(0.05)));
-    const ground = mix(mix(till, rock, inRock), peat, inPeat.mul(float(1).sub(fellK.mul(0.5))));
+    // bedrock, where it comes up under the fells
+    const rock = vec3(0).toVar();
+    If(inGround.and(inRock.greaterThan(0)).and(peatW.lessThan(1)), () => {
+      const grit = mx_noise_float(vec2(q.mul(37), y.mul(37)));
+      // bedrock: beds dipping gently, a few paler, jointed across
+      const dip = y.add(q.mul(0.16)).add(w1.mul(0.25));
+      const strata = mx_noise_float(vec2(q.mul(0.12), dip.mul(3.1))).mul(0.6).add(mx_noise_float(vec2(q.mul(0.4), dip.mul(11))).mul(0.4));
+      // joints: steep, straight, unevenly spaced (the zero crossings of a field that only varies across them)
+      const across = q.add(y.mul(0.32)).add(w3.mul(0.04));
+      const joint = float(1).sub(smoothstep(0.0, 0.016, abs(mx_noise_float(vec2(across.mul(0.55), 3.7))))).mul(smoothstep(-0.2, 0.3, mx_noise_float(vec2(q.mul(0.3), y.mul(0.5).add(9)))));
+      // (schist: brown-grey beds, a few pale bands of quartzite, dark partings along the bedding)
+      const parting = float(1).sub(smoothstep(0.0, 0.05, abs(mx_noise_float(vec2(q.mul(0.09).add(5), dip.mul(5.2))))));
+      const pale = smoothstep(0.34, 0.5, mx_noise_float(vec2(q.mul(0.07).add(21), dip.mul(1.7))));
+      let rk: N = mix(v3(SEC.rock), v3(SEC.rockLight), clamp(smoothstep(0.05, 0.6, strata).mul(0.4).add(pale.mul(0.6)), 0, 1)).mul(grit.mul(0.14).add(1));
+      rk = mix(rk, v3(SEC.rockDark), max(parting.mul(0.55), joint.mul(0.5))).mul(mix(float(0.7), float(1), smoothstep(-foot, 0.5, y)));
+      rock.assign(rk);
+    });
+    const ground = mix(mix(till, rock, inRock), peat, peatW);
 
     // put together: ground under its surface; above it, snow over the lake's level and on the land, ice and water under it
     const aboveLake = smoothstep(aa.negate(), aa, y);

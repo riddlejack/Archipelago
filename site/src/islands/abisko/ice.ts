@@ -813,6 +813,11 @@ export interface SectionInputs {
   q: N;
   w3: N;
   aa: N;
+  /** where the section can show (a bool node built outside any If()), and the metres of the face to a pixel, taken
+   *  outside it (the section takes no other derivative, so its gate needs no margin). Left out, it is worked out at
+   *  every pixel. */
+  gate?: N;
+  px?: N;
 }
 
 /**
@@ -825,11 +830,25 @@ export interface SectionInputs {
  * fading with the distance in.
  */
 export function iceSection(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: N } {
+  if (!s.gate) return sectionAt(F, s);
+  const px = s.px ?? max(max(fwidth(s.q), fwidth(s.p.y)), 1e-5).toVar();
+  const lake = vec3(0).toVar();
+  const isWater = float(0).toVar();
+  If(s.gate, () => {
+    const r = sectionAt(F, { ...s, px });
+    lake.assign(r.lake);
+    isWater.assign(r.isWater);
+  });
+  return { lake, isWater, rim: v3(SEC.rim) };
+}
+
+/** The section at a pixel (iceSection's work, inside its gate when it has one). */
+function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: N } {
   const { p, nf, view, q, w3, aa } = s;
   const y = p.y;
   const z = y.negate().toVar();
-  // metres of the face to a pixel (fwidth before any branch)
-  const px = max(max(fwidth(q), fwidth(y)), 1e-5).toVar();
+  // metres of the face to a pixel (fwidth before any branch: taken by iceSection when it gates the section)
+  const px = (s.px ?? max(max(fwidth(q), fwidth(y)), 1e-5)).toVar();
   const fine = float(1).sub(smoothstep(0.002, 0.012, px)).toVar();
   // --- the snow-ice: snow that flooded and froze, 10 to 17 cm: white, granular, full of small bubbles; its foot
   // uneven, in lobes and fingers into the clear ice under it ---
