@@ -11,21 +11,6 @@
 // reads as grain at device pixels): nine hardware-filtered comparisons under a tent, each against the depth
 // the receiver's own plane has at that tap; a penumbra about four texels wide (about a metre on the Australia
 // slab at 4096), the same on both backends.
-//
-// The near map (round four; his review 3, Australia: jagged shadow edges). The slab's map is about
-// 0.25 m a texel on Australia and 0.35 m or more on Sand to sea, while the camera now flies to a few metres off
-// any surface. A second map, NEAR_SIZE square, is fitted round the ground the camera sees close by: the view's
-// edge and centre rays are marched to the ground (heightAt), out to NEAR_REACH times the nearest hit, the hits
-// and the same points raised a little are boxed in the light's own axes, the box padded by half again and
-// rounded up a step of a square root of two from NEAR_TEXEL_MIN a texel, its corner snapped to whole texels (so
-// a box that moves draws every edge it keeps exactly as before). It is drawn again only when what the camera
-// sees leaves the box's inner part, the box would be half the size, or the light has turned by half a near
-// texel; never while the camera holds still. Its casters are what its narrow frustum keeps (three culls by it).
-// Fragments read it inside the box, the slab's map outside, and the two mixed across NEAR_FADE of the box at its
-// edge, so the join is a band where the edge sharpens, not a line; only the map in force is read away from the
-// band. It stands aside where it would be no finer than half the slab's texel (a far orbit: it is not drawn at
-// all there), easing out on the way, at the governor's tiers 3 and 4 (a 1024 slab map), and with ?near=off
-// (the slab's map alone, as before). Same filter and the same receiver-plane bias, at its own texel.
 import {
   Color,
   DataTexture,
@@ -36,52 +21,17 @@ import {
   HemisphereLight,
   LinearFilter,
   LinearSRGBColorSpace,
-  NodeUpdateType,
   PMREMGenerator,
   RGBAFormat,
-  RedFormat,
-  ShadowBaseNode,
-  ShadowNode,
-  UnsignedByteType,
   Vector2,
   Vector3,
-  DepthTexture,
-  GreaterEqualCompare,
-  LessEqualCompare,
-  type Camera,
   type ColorRepresentation,
-  type LightShadow,
-  type Light,
-  type NodeBuilder,
-  type NodeFrame,
   type RenderTarget,
   type Scene,
-  type UniformNode,
   type WebGPURenderer,
 } from 'three/webgpu';
 import { SHADOW_LAYER } from './slab';
-import {
-  Fn,
-  If,
-  dFdx,
-  dFdy,
-  float,
-  int,
-  lightShadowMatrix,
-  min,
-  mix,
-  property,
-  sqrt,
-  textureLoad,
-  ivec2,
-  shadowPositionWorld,
-  smoothstep,
-  texture,
-  uniform,
-  vec2,
-  vec4,
-  type vec3,
-} from 'three/tsl';
+import { Fn, dFdx, dFdy, float, texture, uniform, vec2, type vec3 } from 'three/tsl';
 
 export interface LightBox {
   hw: number;
@@ -154,248 +104,11 @@ export interface IslandLight {
   environment: (scene: Scene, renderer: WebGPURenderer) => void;
   /** Unit vector from the ground toward the light; the island may write it. */
   direction: Vector3;
-  /** Place the light and refit the slab's map if the direction or the map's size changed (true when it did); given
-   *  the camera and the ground's height, place the near map for this view too (see the head of this file). */
-  update: (mapSize: number, camera?: Camera, heightAt?: (x: number, z: number) => number) => boolean;
-  /** Draw the shadow maps again on the next frame. */
+  /** Place the light and refit the shadow if the direction or the map's size changed. True when it did. */
+  update: (mapSize: number) => boolean;
+  /** Draw the shadow map again on the next frame. */
   invalidate: () => void;
   dispose: () => void;
-}
-
-/** The sun's width as the ground sees it: tan(0.53 degrees). A shadow's edge is this times the distance from the
- *  receiver to the caster's edge soft (half a metre under a 50 m cliff, a few millimetres at a boot's sole). */
-const SUN_WIDTH = Math.tan((0.53 * Math.PI) / 180);
-/** The penumbra this fragment takes, metres across: found once per fragment (the blocker search in
- *  NearOrSlabShadow) and read by every map's filter. Unset (0) where there is no search: the old fixed edge. */
-const penumbra = property('float', 'sunPenumbra');
-
-/**
- * The engine's filter for one map: nine hardware-filtered comparisons under a tent, each against the receiver's own
- * plane. Given the map's texel in metres (`texelM`) and `soft` (the blocker search runs), the taps spread so the
- * edge is as wide as the sun makes it at this fragment (`penumbra`): spacing s texels with s*s/2 + 1/6 (the tent's and
- * the bilinear tap's variance) equal to the sun disc's, (w/2)^2/4; never under one texel (the old filter: an edge
- * about 3.3 texels wide), never over 1.5 (past that the nine taps part and the edge bands; the next coarser map takes
- * over first, NearOrSlabShadow).
- */
-function softFilter(texel: UniformNode<'vec2', Vector2>, steepest: UniformNode<'float', number>, texelM?: UniformNode<'float', number>, soft?: () => boolean) {
-  return Fn(({ depthTexture, shadowCoord, depthLayer }: { depthTexture: never; shadowCoord: ReturnType<typeof vec3>; depthLayer: number }) => {
-    const layered = (depthTexture as unknown as { isArrayTexture?: boolean }).isArrayTexture === true;
-    // The receiver's own plane in the map (receiver-plane depth bias): each tap is compared with the depth the
-    // receiver's surface would have there, not with the centre's. Without it the taps that fall beyond a
-    // caster's foot read as lit, and a faint light line follows the foot of every stack inside its shadow.
-    const uvx = dFdx(shadowCoord.xy);
-    const uvy = dFdy(shadowCoord.xy);
-    const zx = dFdx(shadowCoord.z);
-    const zy = dFdy(shadowCoord.z);
-    const det = uvx.x.mul(uvy.y).sub(uvx.y.mul(uvy.x));
-    const safe = det.abs().greaterThan(1e-12);
-    const slope = vec2(uvy.y.mul(zx).sub(uvx.y.mul(zy)), uvx.x.mul(zy).sub(uvy.x.mul(zx))).div(safe.select(det, float(1)));
-    // per texel, and never more than the steepest receiver that still takes light
-    const most = vec2(steepest, steepest);
-    const perTexel = safe.select(slope.mul(texel), vec2(0)).clamp(most.negate(), most);
-    // the taps' spacing in texels (1: the fixed edge)
-    const k = texelM ? penumbra.div(texelM) : float(0);
-    const step = texelM && soft?.() ? (sqrt(k.mul(k).mul(1 / 8).sub(1 / 3).max(1)).min(1.5) as unknown as ReturnType<typeof float>) : float(1);
-    const stepUv = texel.mul(step);
-    const stepZ = perTexel.mul(step);
-    const tap = (x: number, y: number, w: number) => {
-      const t = texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(stepUv)));
-      return (layered ? t.depth(int(depthLayer)) : t).compare(shadowCoord.z.add(stepZ.x.mul(x)).add(stepZ.y.mul(y))).mul(w);
-    };
-    return tap(-1, -1, 1).add(tap(0, -1, 2)).add(tap(1, -1, 1))
-      .add(tap(-1, 0, 2)).add(tap(0, 0, 4)).add(tap(1, 0, 2))
-      .add(tap(-1, 1, 1)).add(tap(0, 1, 2)).add(tap(1, 1, 1))
-      .mul(1 / 16);
-  });
-}
-
-/** A near map's side in texels (at the governor's tiers 0 to 2; none below). */
-const NEAR_SIZE = 2048;
-/** Their finest texel, metres: a penumbra of about 4 cm at the closest views. Not coarser: the edge's stair (about
- *  a third of a texel, along the edge) stays under two device pixels to 5 m from the sand, as the 0.25 m slab
- *  texel did not at 60 m. */
-const NEAR_TEXEL_MIN = 0.01;
-/** How far each near map reaches along the view's rays, as a multiple of the nearest ground they meet: the first
- *  is finest; the others take over where a texel of the one before would cover more than a few pixels. */
-// Three maps ([2.5, 6, 15]) are what the grazing view needs, but with more than one, drawing a later map's layer
-// leaves the first map's layer empty (round four, r4-E3: out-shadow/HANDOFF.md); one map until that is found.
-const NEAR_REACH = [2.5, 6, 15];
-/** How much larger than what it must cover a map is drawn (so a moving camera does not draw it on every frame). */
-const NEAR_PAD = 1.25;
-/** The band at a near map's edge over which it gives way to the next, as a share of its side. */
-const NEAR_FADE = 0.05;
-/** The view's rays marched to the ground: the corners, the edges' middles, the centre (NDC). */
-const NEAR_RAYS: Array<[number, number]> = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0], [0, 0]];
-
-/**
- * The near maps share one render target, an array of NEAR_REACH.length layers, so that every lit shader reads
- * them through one texture and one sampler (WebGPU allows a shader stage 16 samplers; the Australia cliff's
- * shader used 15). The colour attachment three gives a shadow target is one byte a texel here.
- */
-class NearArray {
-  private made: { shadowMap: RenderTarget; depthTexture: DepthTexture } | null = null;
-  constructor(private readonly size: number, private readonly layers: number) {}
-  get(builder: NodeBuilder): { shadowMap: RenderTarget; depthTexture: DepthTexture } {
-    if (this.made) return this.made;
-    const depthTexture = new DepthTexture(this.size, this.size, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, this.layers);
-    depthTexture.name = 'NearShadowDepthTexture';
-    depthTexture.compareFunction = builder.renderer.reversedDepthBuffer ? GreaterEqualCompare : LessEqualCompare;
-    const shadowMap = (builder as unknown as { createRenderTarget: (w: number, h: number, o: object) => RenderTarget }).createRenderTarget(this.size, this.size, {
-      depth: this.layers,
-      useArrayDepthTexture: true,
-    });
-    shadowMap.texture.name = 'NearShadowMap';
-    shadowMap.texture.type = UnsignedByteType;
-    shadowMap.texture.format = RedFormat;
-    shadowMap.depthTexture = depthTexture;
-    this.made = { shadowMap, depthTexture };
-    return this.made;
-  }
-}
-
-/** One near map: three's shadow node drawing into, and reading from, its layer of the shared array. */
-class LayerShadowNode extends ShadowNode {
-  constructor(light: Light, shadow: LightShadow, private readonly array: NearArray, layer: number) {
-    super(light, shadow);
-    (this as unknown as { depthLayer: number }).depthLayer = layer;
-  }
-  setupRenderTarget(_shadow: LightShadow, builder: NodeBuilder) {
-    return this.array.get(builder);
-  }
-  renderShadow(frame: NodeFrame): void {
-    // only this layer is cleared and drawn (three's pass takes the layer as the face of the target)
-    const self = this as unknown as { shadowMap: RenderTarget; depthLayer: number };
-    (frame as unknown as { renderer: WebGPURenderer }).renderer.setRenderTarget(self.shadowMap, self.depthLayer);
-    (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame);
-  }
-}
-
-/** The slab's map as three draws it, its target made once and handed out early: the blocker search reads its depths. */
-class SlabShadowNode extends ShadowNode {
-  private target: { shadowMap: RenderTarget; depthTexture: DepthTexture } | null = null;
-  setupRenderTarget(shadow: LightShadow, builder: NodeBuilder) {
-    this.target ??= (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder);
-    return this.target;
-  }
-}
-
-interface NearPart {
-  light: DirectionalLight;
-  node: ShadowNode;
-  on: UniformNode<'float', number>;
-  /** its texel, metres */
-  texelM: UniformNode<'float', number>;
-  /** the texel of the next coarser map in force (the next near map, else the slab's), metres */
-  nextTexelM: UniformNode<'float', number>;
-}
-
-/** What the blocker search reads: the slab map's texel (uv), its texel in metres, its depth range in metres, and the
- *  steepest receiver's depth step per texel (so a tilted receiver does not block itself). */
-interface SearchSpec {
-  shadow: LightShadow;
-  texel: UniformNode<'vec2', Vector2>;
-  texelM: UniformNode<'float', number>;
-  range: UniformNode<'float', number>;
-  steepest: UniformNode<'float', number>;
-}
-/** Penumbra widths (in a map's texels) over which a near map hands the edge to the next coarser one. */
-const HANDOVER: [number, number] = [3.6, 4.6];
-
-/**
- * The sun's shadow as the receiver takes it: the finest near map whose box holds it, the slab's map outside them
- * all, each mixed into the next across its box's edge band. Only the maps in force are read (the reads sit under
- * branches; the filter's derivatives are only off at a quad that straddles a band's edge, where the weight is 0
- * or 1).
- */
-class NearOrSlabShadow extends ShadowBaseNode {
-  constructor(
-    light: Light,
-    private readonly slab: SlabShadowNode,
-    private readonly near: NearPart[],
-    private readonly search: SearchSpec,
-    /** Told once whether the near maps can be had: more sampled textures in every lit shader (renderer.ts). */
-    private readonly usable: (yes: boolean) => void,
-  ) {
-    super(light);
-    // the maps draw themselves (their own nodes); nothing to do before a render here
-    this.updateBeforeType = NodeUpdateType.NONE;
-  }
-
-  setup(builder: NodeBuilder) {
-    // WebGL2 (16 texture units on many machines) and an adapter that gave no more than WebGPU's default 16: the
-    // slab's map alone, as before (the Australia cliff's and the ground's shaders already sample 16). The near maps
-    // and the search's read of the slab map are two more textures; the near maps' one sampler is the only new one.
-    const device = (builder.renderer.backend as unknown as { device?: { limits: { maxSampledTexturesPerShaderStage: number } } }).device;
-    const yes = !!device && device.limits.maxSampledTexturesPerShaderStage >= 16 + 2;
-    this.usable(yes);
-    if (!yes) return this.slab;
-    const reversed = builder.renderer.reversedDepthBuffer === true;
-    const { depthTexture: slabDepth } = this.slab.setupRenderTarget(this.search.shadow, builder);
-    return Fn(() => {
-      this.setupShadowPosition(builder);
-      // The blocker search, in the slab's map (it holds every caster big enough to cast a soft edge; what it is too
-      // coarse to hold casts a sharp one, which is right): a 4 x 4 block of its depths round the receiver, a texel
-      // apart, read without filtering. What lies nearer the light than the receiver's own plane allows is a blocker;
-      // the penumbra is the sun's width times the mean distance from the receiver to them, along the light.
-      const sc = lightShadowMatrix(this.light as never).mul(vec4(shadowPositionWorld as never, 1)).xyz;
-      const size = vec2(1, 1).div(this.search.texel);
-      const at = vec2(sc.x, sc.y.oneMinus()).mul(size).sub(0.5);
-      const base = at.floor();
-      const sum = float(0).toVar('blockerSum');
-      const count = float(0).toVar('blockerCount');
-      // depth units: reversed depth stores the nearer surface as the larger value
-      const sign = reversed ? 1 : -1;
-      const slack = this.search.steepest.mul(2.5);
-      for (const y of [-1, 0, 1, 2]) {
-        for (const x of [-1, 0, 1, 2]) {
-          const p = base.add(vec2(x, y)).clamp(vec2(0, 0), size.sub(1));
-          const read = textureLoad(slabDepth as never, ivec2(p) as never);
-          // this read and the filter's comparisons share one binding, and three takes the sampler's kind from
-          // whichever node it met first: say this one compares too, or the sampler comes out plain
-          (read as unknown as { _samplerComparison: boolean })._samplerComparison = true;
-          const d = read as unknown as ReturnType<typeof float>;
-          const ahead = d.sub(sc.z).mul(sign);
-          const hit = ahead.greaterThan(slack);
-          sum.addAssign(hit.select(ahead, float(0)));
-          count.addAssign(hit.select(float(1), float(0)));
-        }
-      }
-      const between = sum.div(count.max(1)).mul(this.search.range);
-      penumbra.assign(between.mul(SUN_WIDTH).min(2));
-      // each near map counts inside its box, and hands the edge to the next coarser map where the penumbra is wider
-      // than its taps can spread (HANDOVER, in its texels)
-      // ... but only where that coarser map's stair (about a third of its texel, along the edge) stays under a device
-      // pixel or so: close to the ground a near map keeps the edge, as wide as its taps can spread it
-      const pixel = dFdx(shadowPositionWorld as never).length().max(dFdy(shadowPositionWorld as never).length());
-      const share = this.near.map((n, i) => {
-        const uv = lightShadowMatrix(n.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
-        const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
-        const wide = smoothstep(HANDOVER[0], HANDOVER[1], penumbra.div(n.texelM));
-        const coarseOk = smoothstep(2, 3, n.nextTexelM.div(pixel.max(1e-6))).oneMinus();
-        const fits = wide.mul(coarseOk).oneMinus();
-        return smoothstep(0, NEAR_FADE, edge).mul(n.on).mul(fits).toVar(`nearShare${i}`);
-      });
-      const lit = float(1).toVar('sunShadow');
-      const from = (i: number): void => {
-        if (i === this.near.length) {
-          lit.assign(this.slab as never);
-          return;
-        }
-        If(share[i].lessThan(1), () => from(i + 1));
-        If(share[i].greaterThan(0), () => {
-          lit.assign(mix(lit, this.near[i].node as never, share[i]));
-        });
-      };
-      from(0);
-      return lit;
-    })();
-  }
-
-  dispose(): void {
-    this.slab.dispose();
-    for (const n of this.near) n.node.dispose();
-    super.dispose();
-  }
 }
 
 export function makeLight(
@@ -428,69 +141,30 @@ export function makeLight(
   const texel = uniform(new Vector2(1 / 4096, 1 / 4096));
   /** The most a tap's depth may be moved per texel of offset (depth units): a receiver tilted 76 degrees from the light. */
   const steepest = uniform(0);
-  /** The slab map's texel and depth range, metres (the blocker search and the sun-sized edge). */
-  const slabTexelM = uniform(1);
-  const slabRange = uniform(1);
-
-  // ---- the near maps (the head of this file): lights that are never in the scene hold their cameras and matrices
-  const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  const nearWanted = query?.get('near') !== 'off';
-  /** Whether the filters spread by the sun's size: the blocker search runs only with the near maps (set as the shaders are built). */
-  let soft = false;
-  const softLive = (): boolean => soft && query?.get('pcss') !== 'off';
-  (sun.shadow as unknown as { filterNode: unknown }).filterNode = nearWanted ? softFilter(texel, steepest, slabTexelM, softLive) : softFilter(texel, steepest);
-  /** Whether the shaders read them (set when the first lit material is built; WebGL2 and a 16-texture adapter do not). */
-  let nearUsable = true;
-  /** Lab: ?near=every draws them on every frame (the cost of a camera that never stops). */
-  const nearEvery = query?.get('near') === 'every';
-  /** One near map: its light, its uniforms, and the box it was last drawn for (its own light axes about the slab's centre, metres). */
-  const cascades = NEAR_REACH.map((_, i) => {
-    const holder = new DirectionalLight();
-    holder.name = `island sun (near map ${i})`;
-    holder.castShadow = true;
-    const sh = holder.shadow;
-    sh.autoUpdate = false;
-    sh.needsUpdate = false;
-    sh.bias = 0;
-    sh.normalBias = 0;
-    sh.camera.layers.enable(SHADOW_LAYER);
-    sh.mapSize.set(NEAR_SIZE, NEAR_SIZE);
-    const texelU = uniform(new Vector2(1 / NEAR_SIZE, 1 / NEAR_SIZE));
-    const steepU = uniform(0);
-    const texelMU = uniform(1);
-    (sh as unknown as { filterNode: unknown }).filterNode = softFilter(texelU, steepU, texelMU, softLive);
-    return {
-      light: holder,
-      shadow: sh,
-      texel: texelU,
-      steepest: steepU,
-      texelM: texelMU,
-      nextTexelM: uniform(1),
-      /** How much it counts (0 to 1): it eases out as its texel nears half the slab's. */
-      on: uniform(0),
-      dir: new Vector3(),
-      turn: 0,
-      /** Drawn last frame for a new box: drawn once more on this one (see placeNear). */
-      again: false,
-      state: { valid: false, level: 0, side: 0, l: 0, r: 0, b: 0, t: 0, on: 0, draws: 0 },
-    };
+  const soft = Fn(({ depthTexture, shadowCoord }: { depthTexture: never; shadowCoord: ReturnType<typeof vec3> }) => {
+    // The receiver's own plane in the map (receiver-plane depth bias): each tap is compared with the depth the
+    // receiver's surface would have there, not with the centre's. Without it the taps that fall beyond a
+    // caster's foot read as lit, and a faint light line follows the foot of every stack inside its shadow.
+    const uvx = dFdx(shadowCoord.xy);
+    const uvy = dFdy(shadowCoord.xy);
+    const zx = dFdx(shadowCoord.z);
+    const zy = dFdy(shadowCoord.z);
+    const det = uvx.x.mul(uvy.y).sub(uvx.y.mul(uvy.x));
+    const safe = det.abs().greaterThan(1e-12);
+    const slope = vec2(uvy.y.mul(zx).sub(uvx.y.mul(zy)), uvx.x.mul(zy).sub(uvy.x.mul(zx))).div(safe.select(det, float(1)));
+    // per texel, and never more than the steepest receiver that still takes light
+    const most = vec2(steepest, steepest);
+    const perTexel = safe.select(slope.mul(texel), vec2(0)).clamp(most.negate(), most);
+    const tap = (x: number, y: number, w: number) =>
+      texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(texel)))
+        .compare(shadowCoord.z.add(perTexel.x.mul(x)).add(perTexel.y.mul(y)))
+        .mul(w);
+    return tap(-1, -1, 1).add(tap(0, -1, 2)).add(tap(1, -1, 1))
+      .add(tap(-1, 0, 2)).add(tap(0, 0, 4)).add(tap(1, 0, 2))
+      .add(tap(-1, 1, 1)).add(tap(0, 1, 2)).add(tap(1, 1, 1))
+      .mul(1 / 16);
   });
-  if (nearWanted) {
-    const array = new NearArray(NEAR_SIZE, cascades.length);
-    (sun.shadow as unknown as { shadowNode: unknown }).shadowNode = new NearOrSlabShadow(
-      sun,
-      new SlabShadowNode(sun, sun.shadow),
-      cascades.map((c, i) => ({ light: c.light, node: new LayerShadowNode(c.light, c.shadow, array, i), on: c.on, texelM: c.texelM, nextTexelM: c.nextTexelM })),
-      { shadow: sun.shadow, texel, texelM: slabTexelM, range: slabRange, steepest },
-      (yes) => {
-        nearUsable = yes;
-        soft = yes;
-      },
-    );
-  }
-  if (nearWanted && query?.get('near') === 'log') {
-    (window as unknown as { __nearShadow?: unknown }).__nearShadow = cascades.map((c) => c.state);
-  }
+  (sun.shadow as unknown as { filterNode: unknown }).filterNode = soft;
 
   const fill = new HemisphereLight(new Color(o.sky), new Color(o.ground), o.fill);
   fill.name = 'island fill';
@@ -507,13 +181,9 @@ export function makeLight(
    *  as the whole box (set at each fit). An island whose clock moves its sun a little every frame (High places)
    *  had the 4096 map drawn on every frame; now it is drawn when the shadows have moved by half a texel. */
   let turnLimit = 0;
-  // the slab map's frame, which the near map shares: the box's centre, the light's distance, the depth range
-  let centreY = 0;
-  let lightReach = 0;
-  let camNear = 0;
-  let camFar = 1;
-  let slabTexel = 1;
-  const fitSlab = (mapSize: number): boolean => {
+  const update = (mapSize: number): boolean => {
+    if (direction.lengthSq() < 1e-12) direction.set(0, 1, 0);
+    direction.normalize();
     if (placedSize === mapSize && placed.distanceTo(direction) <= turnLimit) return false;
     placed.copy(direction);
     placedSize = mapSize;
@@ -554,195 +224,19 @@ export function makeLight(
     cam.near = reach - radius * 2;
     cam.far = reach + radius * 1.05;
     cam.updateProjectionMatrix();
-    centreY = cy;
-    lightReach = reach;
-    camNear = cam.near;
-    camFar = cam.far;
     sun.shadow.mapSize.set(mapSize, mapSize);
     texel.value.set(1 / mapSize, 1 / mapSize);
     // Back faces are what the map holds, so lit faces have no caster near them and need no lift. A receiver
     // that touches the back face shadowing it (the foot of a cliff) is pushed a texel deeper so the join is
     // shadow, not a row of lit texels. (Tried from 0.3 to 3 texels: a few dozen pixels change in a frame.)
     const metresPerTexel = Math.max(r - l, t - b) / mapSize;
-    slabTexel = metresPerTexel;
     turnLimit = Math.max(1e-6, (0.5 * metresPerTexel) / Math.max(1, box.y1 - box.y0));
     const range = cam.far - cam.near;
     sun.shadow.normalBias = 0;
     sun.shadow.bias = metresPerTexel / range;
     steepest.value = (metresPerTexel * 4) / range;
-    slabTexelM.value = metresPerTexel;
-    slabRange.value = range;
-    // the matrix the receivers read, now (three also sets it when it draws the map; whichever comes first in a frame)
-    sun.shadow.updateMatrices(sun);
     sun.shadow.needsUpdate = true;
     return true;
-  };
-
-  // ---- placing the near maps
-  const ax = new Vector3();
-  const ay = new Vector3();
-  const eye = new Vector3();
-  const pt = new Vector3();
-  const hits = new Float64Array(NEAR_RAYS.length);
-  const rays = NEAR_RAYS.map(() => new Vector3());
-  const nearMin = NEAR_SIZE * NEAR_TEXEL_MIN;
-  type Cascade = (typeof cascades)[number];
-  const stepOut = (c: Cascade): void => {
-    c.state.valid = false;
-    c.state.on = 0;
-    c.on.value = 0;
-  };
-  /** The distance along the ray from o to the first ground under it, or Infinity if none within tMax. */
-  const groundHit = (heightAt: (x: number, z: number) => number, o: Vector3, d: Vector3, tMax: number): number => {
-    const above = (t: number): number => {
-      const x = Math.min(box.hw, Math.max(-box.hw, o.x + d.x * t));
-      const z = Math.min(box.hd, Math.max(-box.hd, o.z + d.z * t));
-      return o.y + d.y * t - heightAt(x, z);
-    };
-    if (above(0) <= 0) return 0;
-    let t0 = 0;
-    for (let i = 1; i <= 40; i++) {
-      const t1 = tMax * (i / 40) ** 2;
-      if (above(t1) <= 0) {
-        let a = t0;
-        let b = t1;
-        for (let k = 0; k < 10; k++) {
-          const m = (a + b) / 2;
-          if (above(m) > 0) a = m;
-          else b = m;
-        }
-        return b;
-      }
-      t0 = t1;
-    }
-    return Infinity;
-  };
-  /** Fit one near map to the rays cut at `reach` (metres along each), and draw it again if what it must hold has left it. */
-  const placeOne = (c: Cascade, heightAt: (x: number, z: number) => number, reach: number, lift: number, size: number): void => {
-    const st = c.state;
-    // the light's axes: the map's own while the light has not turned by half its texel, else the light's now
-    const turned = !st.valid || c.dir.distanceTo(direction) > c.turn;
-    const d = turned ? direction : c.dir;
-    ax.crossVectors(up, d);
-    if (ax.lengthSq() < 1e-8) ax.set(1, 0, 0);
-    ax.normalize();
-    ay.crossVectors(d, ax);
-    let l = Infinity;
-    let r = -Infinity;
-    let b = Infinity;
-    let t = -Infinity;
-    for (let i = 0; i < NEAR_RAYS.length; i++) {
-      pt.copy(eye).addScaledVector(rays[i], Math.min(hits[i], reach));
-      pt.x = Math.min(box.hw, Math.max(-box.hw, pt.x));
-      pt.z = Math.min(box.hd, Math.max(-box.hd, pt.z));
-      pt.y = heightAt(pt.x, pt.z) - centreY;
-      for (let k = 0; k < 2; k++) {
-        const px = pt.dot(ax);
-        const py = pt.dot(ay);
-        l = Math.min(l, px);
-        r = Math.max(r, px);
-        b = Math.min(b, py);
-        t = Math.max(t, py);
-        pt.y += lift;
-      }
-    }
-    const need = Math.max(nearMin, NEAR_PAD * Math.max(r - l, t - b));
-    // it counts fully while its texel is under 0.3 of the slab's, and not at all from half
-    const on = Math.min(1, Math.max(0, (0.5 - need / size / slabTexel) / 0.2));
-    if (on === 0) return stepOut(c);
-    st.on = on;
-    c.on.value = on;
-    const level = Math.max(0, Math.ceil(2 * Math.log2(need / nearMin) - 1e-9));
-    const band = NEAR_FADE * st.side;
-    const keep =
-      !turned &&
-      level <= st.level &&
-      level > st.level - 2 &&
-      l >= st.l + band &&
-      r <= st.r - band &&
-      b >= st.b + band &&
-      t <= st.t - band;
-    if (keep) {
-      if (nearEvery) c.shadow.needsUpdate = true;
-      return;
-    }
-    // a new box: its side a step of the ladder, its corner on the texel grid of that step
-    const side = nearMin * Math.pow(2, level / 2);
-    const tx = side / size;
-    st.level = level;
-    st.side = side;
-    st.l = Math.floor(((l + r) / 2 - side / 2) / tx) * tx;
-    st.b = Math.floor(((b + t) / 2 - side / 2) / tx) * tx;
-    st.r = st.l + side;
-    st.t = st.b + side;
-    st.valid = true;
-    st.draws++;
-    c.dir.copy(d);
-    c.turn = Math.max(1e-6, (0.5 * tx) / Math.max(1, box.y1 - box.y0));
-    c.light.target.position.set(0, centreY, 0);
-    c.light.position.set(0, centreY, 0).addScaledVector(c.dir, lightReach);
-    c.light.target.updateMatrixWorld();
-    c.light.updateMatrixWorld();
-    const cam = c.shadow.camera;
-    cam.left = st.l;
-    cam.right = st.r;
-    cam.bottom = st.b;
-    cam.top = st.t;
-    cam.near = camNear;
-    cam.far = camFar;
-    cam.updateProjectionMatrix();
-    c.shadow.mapSize.set(size, size);
-    c.texel.value.set(1 / size, 1 / size);
-    c.texelM.value = tx;
-    const range = camFar - camNear;
-    c.shadow.bias = tx / range;
-    c.steepest.value = (tx * 4) / range;
-    // the matrix the receivers read, now: the map is drawn later in this frame, in the scene's pass
-    c.shadow.updateMatrices(c.light);
-    c.shadow.needsUpdate = true;
-    c.again = true;
-  };
-  const placeNear = (camera: Camera, heightAt: (x: number, z: number) => number, size: number): void => {
-    if (!nearWanted || !nearUsable || size === 0) return cascades.forEach(stepOut);
-    for (const c of cascades) {
-      if (c.again && query?.get('again') !== 'off') c.shadow.needsUpdate = true;
-      c.again = false;
-    }
-    camera.updateMatrixWorld();
-    eye.setFromMatrixPosition(camera.matrixWorld);
-    // the view's rays to the ground: the nearest hit sets how far each map reaches
-    const far = eye.distanceTo(pt.set(0, centreY, 0)) + Math.hypot(box.hw, box.hd, box.y1 - box.y0);
-    let nearest = Infinity;
-    let farthest = 0;
-    for (let i = 0; i < NEAR_RAYS.length; i++) {
-      const d = rays[i].set(NEAR_RAYS[i][0], NEAR_RAYS[i][1], 0.5).unproject(camera).sub(eye).normalize();
-      hits[i] = groundHit(heightAt, eye, d, far);
-      nearest = Math.min(nearest, hits[i]);
-      farthest = Math.max(farthest, hits[i]);
-    }
-    if (!Number.isFinite(nearest)) return cascades.forEach(stepOut);
-    const lift = Math.min(10, Math.max(0.5, 0.5 * nearest));
-    for (let i = 0; i < cascades.length; i++) {
-      // a map is wanted only where the one before it stops short of the ground the view reaches
-      if ((i > 0 && farthest <= NEAR_REACH[i - 1] * Math.max(1, nearest)) || query?.get('nearoff') === String(i)) stepOut(cascades[i]);
-      else placeOne(cascades[i], heightAt, NEAR_REACH[i] * Math.max(1, nearest), lift, size);
-    }
-    // each map's next coarser one in force, for the handover of wide edges
-    for (let i = 0; i < cascades.length; i++) {
-      const next = cascades.slice(i + 1).find((c) => c.state.valid && c.on.value > 0);
-      cascades[i].nextTexelM.value = next ? next.texelM.value : slabTexel;
-    }
-    const dbg = query?.get('nearonly');
-    if (dbg !== null && dbg !== undefined) cascades.forEach((c, i) => { if (String(i) !== dbg) { c.on.value = 0; } });
-  };
-
-  const update = (mapSize: number, camera?: Camera, heightAt?: (x: number, z: number) => number): boolean => {
-    if (direction.lengthSq() < 1e-12) direction.set(0, 1, 0);
-    direction.normalize();
-    const refit = fitSlab(mapSize);
-    // the near map at the full tiers only (a 4096 slab map); the slab's map alone at 1024
-    if (camera && heightAt) placeNear(camera, heightAt, mapSize >= 4096 ? NEAR_SIZE : 0);
-    return refit;
   };
 
   return {
@@ -760,11 +254,9 @@ export function makeLight(
     update,
     invalidate: () => {
       sun.shadow.needsUpdate = true;
-      for (const c of cascades) if (c.state.valid) c.shadow.needsUpdate = true;
     },
     dispose: () => {
       sun.dispose();
-      for (const c of cascades) c.light.dispose();
       fill.dispose();
       freeSky();
     },
