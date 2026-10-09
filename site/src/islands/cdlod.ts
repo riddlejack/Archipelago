@@ -86,8 +86,12 @@ type N = any;
 
 /** Quads along a patch's side (even: the morph pairs vertices), device pixels a quad may span at the node's
  *  nearest point before the node is split (about half to whole of that settled), and device pixels the file's
- *  samples may lie off a node's grid before it is split. The lab's ?lod=<edge>,<error>,<patch> overrides them. */
-const TUNE = { patch: 16, edge: 12, error: 1 };
+ *  samples may lie off a node's grid before it is split. The lab's ?lod=<edge>,<error>,<patch> overrides them.
+ *  (The edge was 12 until October 9: at Australia's closest view 24 draws 0.44 M fewer triangles and the frame
+ *  about 2 ms faster, the ground's costly fragment stage run over fewer, larger triangles; the frames at the
+ *  default and closest views differ by a mean of 0.001 and 0.010 of 255, 0.001% of pixels over 8 levels. 32
+ *  gains nothing more.) */
+const TUNE = { patch: 16, edge: 24, error: 1 };
 /** A split node's children unfold from its grid while its need (quad or error over its limit) goes from 1 to this. */
 const MORPH_BAND = 1.6;
 /** Device pixels a skirt hangs below its patch's edge, beyond the patch's own error. */

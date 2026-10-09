@@ -43,7 +43,7 @@
 // THE SLAB
 //   The engine's ground is drawn as level-of-detail patches (cdlod.ts; round two): one instanced grid of 16 x 16
 //   quads over a quadtree of the slab, re-chosen on each drawn frame the camera has moved. A patch is split while
-//   its quads are more than 12 device pixels across (above the file's spacing, or wherever relief or a loaded
+//   its quads are more than 24 device pixels across (above the file's spacing, or wherever relief or a loaded
 //   detail window has more to draw) or the file's samples lie more than a pixel off its grid, so a cliff keeps
 //   the file's spacing at the orbit, flat ground takes large quads, and a close view gets fine ones near the
 //   camera only. Heights are read in the vertex stage from a float texture; at the file's spacing and finer the
@@ -778,6 +778,13 @@ export interface GroundSpec {
   /** The shortest wavelength in `relief`, metres. Default 0.1. The geometry takes the relief where a quad is a
    *  small share of it; the normal while it spans eight pixels or more (gone by four). */
   reliefScale?: number;
+  /** Where `relief` can be other than zero: a boolean node from what the ground has already read (its height, a
+   *  layer's mask), and cheap. The pixel's relief is worked out only there (and only while the pixel is finer than a
+   *  quarter of `reliefScale`) and is zero elsewhere; its slope comes from screen derivatives taken outside that
+   *  branch, so the relief must reach zero smoothly at the region's edge. Unset: everywhere. (October 9: Australia's
+   *  sand relief, five gradient noises a pixel, was 2.4 ms of its closest view's 14.5, nearly all of it on the seabed
+   *  and the stacks, where it is zero.) */
+  reliefWhere?: (g: GroundInputs) => TslNode;
 }
 
 /** The engine's ground material, built from a GroundSpec (ground.ts). */

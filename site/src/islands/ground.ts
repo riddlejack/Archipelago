@@ -700,11 +700,9 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       const px = dFdx(wp).toVar();
       const py = dFdy(wp).toVar();
       const g = inputs(wp, null);
-      // (the noise the bedding reads inside its layer's block is read here first, where every later reader finds it)
-      if (loaded.some((l) => l.def.projection === 'sides' && l.def.bedding)) {
-        g.noise(11);
-        g.noise(2.5);
-      }
+      // (every rung of the noise is read here first, where every later reader finds it: the tints, the bedding and
+      // the island's own hooks read it inside blocks; see the head note on blocks)
+      for (const rung of NOISE_LADDER) g.noise(rung);
       // metres a pixel covers here (the larger way), for the close scale and the sparkle
       const foot = max(px.length(), py.length()).toVar();
       // On a wall the texture's normal is not enough: a wall a few samples wide is, in that texture, a blend of
@@ -741,9 +739,9 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       loaded.forEach((L, index) => {
         const d = L.def;
         const w = shows[index];
-        const tint = tintOf(d, g).toVar();
-        const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0)).toVar();
         If(w.greaterThan(0.004), () => {
+          const tint = tintOf(d, g).toVar();
+          const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0)).toVar();
           const colour = vec3(0).toVar();
           const bumped = vec3(0).toVar();
           const r = float(0).toVar();
@@ -825,9 +823,18 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       // Mapping Unparametrized Surfaces on the GPU": the surface gradient from the screen derivatives of the
       // height), whole while its shortest wavelength spans eight pixels or more and gone by four, so it never
       // crawls. (The patches' vertex stage lays the same metres into the geometry near the camera: cdlod.ts.)
+      // (the island's other hook read before the relief's block: whatever it shares with the relief is made out here)
+      const direct = (spec.direct ? vec3(spec.direct(g)) : vec3(1)).toVar();
       if (spec.relief) {
         const scale = spec.reliefScale ?? 0.1;
-        const hb = spec.relief(g).mul(float(1).sub(smoothstep(scale / 8, scale / 4, foot)));
+        // Worked out only where it can show: finer than a quarter of its scale (beyond, its fade is 0) and where the
+        // spec says it can be other than zero. Its derivatives are taken out here, after the block.
+        const hb = float(0).toVar();
+        let where: N = foot.lessThan(scale / 4);
+        if (spec.reliefWhere) where = where.and(spec.reliefWhere(g));
+        If(where, () => {
+          hb.assign(spec.relief!(g).mul(float(1).sub(smoothstep(scale / 8, scale / 4, foot))));
+        });
         const r1 = cross(py, normal);
         const r2 = cross(normal, px);
         const det = dot(px, r1);
@@ -871,7 +878,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       gNormal.assign(toView(normal));
       gRough.assign(rough.clamp(0.04, 1));
       gOcc.assign(occ.mul(g.sky));
-      gDirect.assign(spec.direct ? vec3(spec.direct(g)) : vec3(1));
+      gDirect.assign(direct);
       return albedo;
     });
 
