@@ -27,11 +27,13 @@
 // ?tilt=fine (the move's trees at four times the detail the island picks for half pixels: ?tdetail=4; default: as the island picks) ?sage=island (the island's sage down to the water as it is; default: the bank cleared ?bankClear=17 ?bankEdge=3 m east of the water's edge (the bar's stones are the first 5 or so), and riverbank shrubs ?bankY=600 (and the page's first px past the edge) ?bankShrubs=x,y;... ?bankHalf=2.9 ?bankVal=-1.2)
 // ?trail=0 (no track) ?trail0=0.6 (its start, metres east of the water's edge on the rail's line) ?trailY=0.42 (the dust's relative luminance) ?prints=0
 // ?riverMove=0 (the move shows the island's own water, as before the fifth builder; default: the room's river under the move's camera, _wyoming-room-river-camera.ts)
+// ?tilt=fine (the move live, as it was: no recording of the far bank; the default records it at full pixels under the photograph, _wyoming-room-move.ts)
 // ?end=1 (the water's east edge NOT pinned to the page's ask: the far bar's edge a tenth down the first screen, as before)
 import { DepthTexture, FloatType, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import { createWind, type Wind } from './_wyoming-room-wind';
 import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
 import { mountRiverCamera, type RiverCamera } from './_wyoming-room-river-camera';
+import { mountMove, type Move } from './_wyoming-room-move';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
 import { BEND_POSE } from '../../islands/wyoming/bend';
@@ -348,7 +350,8 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   let onDrawn: (() => void) | null = null;
   // the room's river for the move's camera: painted over the engine's frame, in the frame's own task (rc.draw first, then whoever waits on the frame)
   let rc: RiverCamera | null = null;
-  ctx.onFrame(() => { if (rc && inMove) { const c = rc; queueMicrotask(() => c.draw()); } if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
+  let mv: Move | null = null; // the far bank recorded at full pixels (_wyoming-room-move.ts)
+  ctx.onFrame(() => { if (rc && inMove) { const c = rc; queueMicrotask(() => (mv ? mv.frame(c) : c.draw())); } if (onDrawn) { const f = onDrawn; onDrawn = null; queueMicrotask(f); } });
   const drawOnce = (): Promise<void> => new Promise((res) => { onDrawn = res; ctx.requestFrame(); window.setTimeout(res, 500); });
   const device = (ctx.renderer as any).backend?.device as { queue: { onSubmittedWorkDone: () => Promise<void> } } | undefined;
   const gpuDone = (): Promise<void> => (device ? device.queue.onSubmittedWorkDone() : new Promise((r) => requestAnimationFrame(() => r())));
@@ -360,6 +363,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     // the move: the island's own water out of the engine's picture, the room's river over it (the strips' river, so the landing changes no water)
     if (rc) { for (const m of waterMeshes) m.visible = !move; if (rc.canvas) rc.canvas.style.visibility = move ? 'visible' : 'hidden'; }
     if (trees) trees.debug.detail = move ? TREE_DETAIL : 1;
+    mv?.mode(move);
     const tier = move ? MOVE_TIER : 0;
     let changed = false;
     if (gov.tier !== tier) { gov.set(tier, gov.lock, 'the room'); changed = true; }
@@ -810,6 +814,11 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   };
   const settled = async (): Promise<boolean> => { for (let i = 0; i < 900; i++) { if (!busy && (stopped || !want())) return true; await new Promise((r) => setTimeout(r, 30)); } return false; };
 
+  if (rc && river && device && TILT_FINE && q.get('tilt') !== 'fine' && !reduce.matches && !o.skipMove && manual === null) {
+    try { mv = mountMove({ device, river, rc, host, engineCanvas, camera: cam, trees, sage, gov, tier: MOVE_TIER, place: (v) => place(v), drawOnce, gpuDone, ease, secs: SECS, width: Math.round(W * dprE), height: Math.round(H * dprE), note }); }
+    catch (e) { mv = null; console.error('the move is not recorded', e); }
+  }
+
   // ---- the clock
   const show = (photo: number, live: number): void => {
     cover.style.opacity = photo >= 1 ? '' : String(photo);
@@ -836,7 +845,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     lastY = 0;
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
     if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, reduce.matches ? 0 : 900); if (!reduce.matches) ampTo(1, 1500, 250); }
-    else { place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; void o.grow?.(false); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
+    else { place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; void o.grow?.(false); void mv?.record(); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
   };
   const loop = (now: number): void => {
     requestAnimationFrame(loop);
@@ -851,7 +860,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     const u = (performance.now() - t0) / 1000;
     if (u >= TOTAL) return finish(state === 'down' ? 'end' : 'cover');
     const v = state === 'down' ? u : TOTAL - u; // the way up is the way down run backwards on the same clock
-    s = ease(clamp01((v - LEAD) / SECS));
+    s = mv?.snap(v - LEAD) ?? ease(clamp01((v - LEAD) / SECS));
     place(s);
     show(1 - clamp01(v / DISSOLVE), 1 - smooth(clamp01((v - (TOTAL - XF)) / XF)));
     ctx.requestFrame();
@@ -888,6 +897,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
       await drawOnce();
       prepping = false;
     }
+    if (mv?.busy) { prepping = true; await mv.stop(); prepping = false; }
     moveDt.push(-1);
     lastMoveDraw = 0;
     t0 = performance.now();
@@ -944,7 +954,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
       block(true);
       note('ready');
       o.onState?.(state);
-      if (manual === null && !reduce.matches) extra = more();
+      if (manual === null && !reduce.matches) { extra = more(); void Promise.resolve(extra).then(() => mv?.record()); } else void mv?.record();
     }
   }
   if (q.get('hud') === '1' && hud) { hud.style.display = 'block'; setInterval(() => { hud.textContent = `${state} s ${s.toFixed(3)} pieces ${pieces.map((p) => (p.state === 'done' ? '#' : p.state === 'drawing' ? '+' : '.')).join('')} y ${Math.round(scrollY)} ${ppm} px/m pitch ${PITCH} tier ${gov.tier}`; }, 250); }
@@ -952,7 +962,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, radii, bigStats, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, wet, setCovers, trailAt, treesAt, profile, total,
+    log, pieces, drawn, radii, bigStats, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, get mv() { return mv; }, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     eastEdge, rail,
