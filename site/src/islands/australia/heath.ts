@@ -13,7 +13,10 @@
 // and the shrubs are built leaning away from it.
 //
 // Lab switches: ?heath=0 leaves it all out (the ground's own heath layer only), ?heath=canopy draws only the sheet,
-// ?heath=near draws the plants whole at every distance in reach (for looking, not for timing).
+// ?heath=near draws the plants whole at every distance in reach (for looking, not for timing). ?heath=old is today's.
+//
+// ?heath=kit (round four, heath-kit): the shrubs, cushions and tussocks grown by the plant kit (heath/kit.ts, the
+// species in heath/species.ts) from the same field; the mats, the drapes and the slump stay as above.
 //
 // For the cliff's and the stacks' builders: `plantClump(ctx, position, size, kind)` puts a clump on their own
 // meshes (a ledge, a stack's top), drawn with the cliff's lobes (never canopy).
@@ -26,6 +29,7 @@ import { KIND, LOBE, Records, SLUMP_SITES, TUFT, addShrub, grow, plantColour, si
 import { simpleLobes, sprigLobes } from './heath/lobes';
 import { Cells, Watch, gather } from './heath/stream';
 import { tuftLayer } from './heath/tussock';
+import { mountKit, type HeathKit } from './heath/kit';
 
 export { KIND } from './heath/field';
 
@@ -132,6 +136,7 @@ export async function build(ctx: IslandContext): Promise<void> {
       })
     : [];
   const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites);
+  const kitMode = mode === 'kit';
   const U = makeUniforms(windTo, WIND_SPEED);
   const sunNow = () => {
     U.sunDir.value.copy(ctx.sunDirection).normalize();
@@ -149,13 +154,28 @@ export async function build(ctx: IslandContext): Promise<void> {
   group.clippingPlanes = ctx.cutPlanes;
   ctx.world.add(group);
   ctx.onDispose(() => releaseNoise());
-  group.add(canopy.shadow);
-  if (mode !== 'near') group.add(canopy.mesh);
+  if (!kitMode) group.add(canopy.shadow);
+  if (mode !== 'near' && !kitMode) group.add(canopy.mesh);
+
+  // (kit: the kit grows the shrubs, cushions and tussocks; today's lobes keep only the mats)
+  let kit: HeathKit | null = null;
+  let heathLobes: Lobes = plants.heath;
+  let tuftRecords: Lobes = plants.tufts;
+  if (kitMode) {
+    const up = ctx.def.heights?.meta.up_bearing_deg ?? ctx.def.extent?.upBearingDeg ?? 0;
+    kit = mountKit(ctx, plants, group, { windFrom: WIND_FROM, windSpeed: WIND_SPEED, upDeg: up });
+    const H = plants.heath, keep: number[] = [];
+    for (let i = 0; i < H.count; i++) if (Math.floor(H.data[i * LOBE + 3] / 8) === KIND.MAT) keep.push(i);
+    const data = new Float32Array(keep.length * LOBE);
+    keep.forEach((i, k) => data.set(H.data.subarray(i * LOBE, i * LOBE + LOBE), k * LOBE));
+    heathLobes = { data, count: keep.length };
+    tuftRecords = { data: new Float32Array(0), count: 0 };
+  }
 
   // the clifftop's plants, streamed by cell
   const bounds = plants.ground.bounds;
-  const heathCells = new Cells(plants.heath, LOBE, 12, bounds);
-  const tuftCells = new Cells(plants.tufts, TUFT, 12, bounds);
+  const heathCells = new Cells(heathLobes, LOBE, 12, bounds);
+  const tuftCells = new Cells(tuftRecords, TUFT, 12, bounds);
   const atlas = await atlasP;
   ctx.onDispose(() => atlas.dispose());
   // the clifftop's plants take the sun's shade from the canopy's own bake (canopy.ts), not from the shadow map
@@ -225,6 +245,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   ctx.onFrame((_dt, t) => {
     U.time.value = t;
     sunNow();
+    kit?.frame(_dt, t);
     if (!watch.check(ctx.camera)) return;
     eye.copy(ctx.camera.position);
     const near = U.near.value + 1;
@@ -267,6 +288,8 @@ export async function build(ctx: IslandContext): Promise<void> {
       mountMs: { field: Math.round(t1 - t0), canopy: Math.round(t2 - t1), rest: Math.round(tEnd - t2) },
       canopy: { triangles: canopy.triangles, megabytes: canopy.megabytes, raster: [canopy.nx, canopy.nz] },
       drawn: () => ({ ...gathered, cliffSimple: cliffSimple.count }),
+      /** ?heath=kit: the kit's records, selections and stats */
+      kit: kit ? () => ({ ...kit!.stats(), plants: { ...kit!.plants.stats(), bands: undefined } }) : null,
       uniforms: { near: () => U.near.value, far: () => U.far.value },
       /** lab: plantClump at a world point, as the cliff's and stacks' builders call it */
       clump: (p: [number, number, number], size: number, kind: ClumpKind) => plantClump(ctx, p, size, kind),

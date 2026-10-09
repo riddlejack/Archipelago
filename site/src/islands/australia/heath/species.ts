@@ -1,0 +1,217 @@
+// The clifftop heath's species as the plant kit grows them (kit/plants types.ts Species), the library they make,
+// and which species a plant of field.ts is. No three.js here.
+//
+// The spec is docs/photography-run/islands/plants/australia-heath-species.md (builder heath-species, 9 October 2026:
+// his frames and Ashton, Williams & McDonald 2002 for this clifftop). Shares of the clifftop's ground: Poa 25%,
+// coast beard-heath 22%, coast daisy-bush 10%, manuka 8% (inland of about 30 m), dead standing shrubs 8% (a fifth to
+// a quarter of the crowns in his close frames), sedges 6%, coast everlasting 5% (in cream flower in March), cushion
+// bush 4%. No Rhagodia or Alyxia (on neither the bioregion's lists nor his frames): field.ts's shrub kinds are
+// re-dealt here among the file's shrubs (speciesAt), its cushions stay cushion bush, its tussocks Poa.
+//
+// The colours are albedos: the frames' crops (sources) are what the island's light (Khronos neutral, exposure 1.5)
+// is to make of them; they are set by rendering and measuring (the heath-kit handoff says which are measured).
+import { SAGEBRUSH, BUNCHGRASS, type LibrarySpec, type ShrubSpec, type Species } from '../../kit/plants';
+import { KIND, fbm, hash2, ramp } from './field';
+
+const SAGE = SAGEBRUSH.shrub!;
+const shrub = (o: Partial<ShrubSpec>): ShrubSpec => ({ ...SAGE, stalk: { length: [0, 0], heads: [0, 0] }, ...o });
+
+/** Leucopogon parviflorus, coast beard-heath: the commonest shrub and the yellow-green of every heath frame. Dense,
+ *  flat-topped by the wind, tufts of erect leafy shoots (5-15 cm) on bare dark stems, hollow inside; leaves narrowly
+ *  elliptic 15-35 x 3-7 mm, crowded, erect, rigid. 0.4-0.5 m in the open, 1-1.5 m in the drifts, 2-3 m in a lee. */
+export const BEARD_HEATH: Species = {
+  ...SAGEBRUSH,
+  name: 'beard-heath',
+  shrub: shrub({
+    lobes: { base: [3, 4], perWidth: 2.2, jitter: 0.9, least: 3, most: 9 },
+    parts: [0.75, 1], lobeTop: [0.7, 0.98],
+    lift: { cushion: [0.05, 0.12], round: [0.18, 0.32], leggy: [0.35, 0.5] },
+    underCut: { cushion: -0.2, round: -0.25, leggy: -0.15 },
+    spacing: 0.05, spray: 0.1, sprayRange: [0.5, 1.5], lean: 0.22, underShare: 0.1, shellMost: 3500,
+    bare: [0.1, 0.25], deadBare: 0.12,
+    leaf: { length: 0.026, lengthTip: 0.008, lengthJitter: [0.7, 1.25], width: [0.17, 0.25], step: 0.0045, count: [8, 20], dryShare: 0.08 },
+    body: [{ frac: 0.15, least: 0.03, most: 0.06, spacing: 0.06, blades: 5, len: 0.024, wide: 0.32 }],
+    wood: { ...SAGE.wood, stems: { cushion: [5, 4], round: [5, 5], leggy: [5, 5] }, girth: 0.011, kink: 1.1 },
+    shear: 0.6,
+  }),
+  sizes: {
+    width: { law: 'geometric', from: 0.8, ratio: 3.6, jitter: [0.96, 1.04] }, habit: { tilt: 0.5, cushion: 0.18, round: 0.82 },
+    aspect: { cushion: [0.32, 0.42], round: [0.4, 0.62], leggy: [0.62, 0.9] }, least: 0.3, most: 2.4,
+    dead: [[0.6, 0, 0.06], [0.9, 0.1, 0.25], [2, 0.25, 0.45]], stalks: 0,
+  },
+  colours: { leaf: [[72, 78, 30], [134, 142, 62]], inner: [[58, 62, 26], [88, 94, 40]], dry: [[110, 100, 80], [140, 128, 104]] },
+  wood: { bark: [[40, 34, 30], [96, 86, 76]], dead: [[104, 98, 95], [153, 145, 139]] },
+  cut: { width: 0.005, aspect: 5, tipLobes: 0 },
+  sources: {
+    leaf: '010 [1700,820,220,100] (119,128,51) / (61,65,25) / (18,18,7); 003 lit tops [1990,232,100,40] (188,188,120) / (141,143,91)',
+    form: 'species file 2; 010 at 3x (candles on dark stems), 015 (gnarled, sheared flat)',
+  },
+};
+
+/** Olearia axillaris, coast daisy-bush: the blue-grey feathery shrub, the heath's second tone. A rounded soft-edged
+ *  mound of upright plumes; leaves linear 6-25 x 1-3 mm, white-cottony below, steep up the shoot. 0.5-1.5 m. */
+export const DAISY_BUSH: Species = {
+  ...SAGEBRUSH,
+  name: 'daisy-bush',
+  shrub: shrub({
+    parts: [0.7, 1], lift: { cushion: [0.02, 0.08], round: [0.05, 0.15], leggy: [0.2, 0.32] },
+    spacing: 0.045, spray: 0.12, sprayRange: [0.6, 1.6], lean: 0.2, underShare: 0.25, shellMost: 3500,
+    bare: [0.12, 0.3], deadBare: 0.1,
+    leaf: { length: 0.017, lengthTip: 0.005, lengthJitter: [0.6, 1.3], width: [0.1, 0.16], step: 0.003, count: [10, 26], dryShare: 0.1 },
+    shear: 0.45,
+  }),
+  sizes: {
+    width: { law: 'geometric', from: 0.8, ratio: 3, jitter: [0.96, 1.04] }, habit: { tilt: 0.4, cushion: 0.2, round: 0.9 },
+    aspect: { cushion: [0.38, 0.48], round: [0.45, 0.7], leggy: [0.6, 0.8] }, least: 0.3, most: 1.6,
+    dead: [[0.6, 0, 0.08], [2, 0.15, 0.35]], stalks: 0,
+  },
+  colours: { leaf: [[80, 94, 74], [130, 144, 120]], inner: [[66, 76, 58], [94, 106, 84]], dry: [[120, 112, 98], [150, 140, 124]] },
+  wood: { bark: [[84, 78, 70], [150, 144, 136]], dead: [[104, 98, 95], [153, 145, 139]] },
+  cut: { width: 0.0022, aspect: 7, tipLobes: 0 },
+  sources: { leaf: '010 [2000,765,150,80] (124,138,115) / (86,99,78) / (39,50,33); 010 [2020,770,120,50] lit plume (127,141,118); 015 [1850,760,300,150] (175,179,147) / (124,131,103)' },
+};
+
+/** Leptospermum scoparium, manuka: inland of about 30 m, dense and twiggy, dark fine texture; leaves narrowly
+ *  elliptic 7-22 x 2-7 mm, sharp-tipped. 0.5-2 m. (Not separable in his frames: 010's dark slope patches.) */
+export const MANUKA: Species = {
+  ...SAGEBRUSH,
+  name: 'manuka',
+  shrub: shrub({
+    parts: [0.7, 1], spacing: 0.04, spray: 0.08, sprayRange: [0.5, 1.5], lean: 0.4, underShare: 0.3, shellMost: 3500,
+    leaf: { length: 0.012, lengthTip: 0.003, lengthJitter: [0.7, 1.3], width: [0.22, 0.32], step: 0.0028, count: [8, 20], dryShare: 0.12 },
+    wood: { ...SAGE.wood, kink: 1.3 },
+    shear: 0.5,
+  }),
+  sizes: {
+    width: { law: 'geometric', from: 0.8, ratio: 3, jitter: [0.96, 1.04] }, habit: { tilt: 0.4, cushion: 0.15, round: 0.85 },
+    aspect: { cushion: [0.38, 0.5], round: [0.5, 0.8], leggy: [0.7, 0.95] }, least: 0.3, most: 2,
+    dead: [[0.5, 0, 0.05], [2, 0.1, 0.3]], stalks: 0,
+  },
+  colours: { leaf: [[50, 60, 34], [86, 94, 58]], inner: [[40, 48, 28], [62, 70, 42]], dry: [[110, 100, 84], [136, 124, 104]] },
+  wood: { bark: [[70, 58, 50], [120, 104, 92]], dead: [[104, 98, 95], [153, 145, 139]] },
+  cut: { width: 0.003, aspect: 4, tipLobes: 0 },
+  sources: { leaf: '010 slope dark patch [170,400,100,40] (80,87,57) / (49,58,35) / (20,29,14), a candidate only' },
+};
+
+/** Dead standing shrubs: the living shrub's size and outline, no leaves; stems 5-15 mm forking every 10-20 cm,
+ *  bark part purple-brown, part silver. The kit grows a crown's wood from its sprays, so the sprays stay and carry a
+ *  few twig ends in the dead wood's colours rather than leaves. */
+export const DEAD_SHRUB: Species = {
+  ...SAGEBRUSH,
+  name: 'dead',
+  shrub: shrub({
+    parts: [0.7, 1], lift: { cushion: [0.05, 0.12], round: [0.12, 0.25], leggy: [0.3, 0.45] },
+    spacing: 0.07, spray: 0.08, sprayRange: [0.5, 1.4], lean: 0.3, underShare: 0, shellMost: 1500,
+    bare: [0.2, 0.4], deadBare: 0,
+    leaf: { length: 0.012, lengthTip: 0.004, lengthJitter: [0.6, 1.2], width: [0.12, 0.18], step: 0.012, count: [1, 3], dryShare: 1 },
+    body: [],
+    wood: { ...SAGE.wood, stems: { cushion: [5, 3], round: [4, 4], leggy: [4, 4] }, girth: 0.012, girthMost: 0.02, kink: 1.4 },
+    shear: 0.5,
+  }),
+  sizes: {
+    width: { law: 'geometric', from: 0.8, ratio: 3.2, jitter: [0.96, 1.04] }, habit: { tilt: 0.3, cushion: 0.15, round: 0.8 },
+    aspect: { cushion: [0.38, 0.5], round: [0.45, 0.7], leggy: [0.6, 0.85] }, least: 0.3, most: 2,
+    dead: [[2, 0.9, 1]], stalks: 0,
+  },
+  colours: { leaf: [[64, 57, 47], [109, 102, 89]], dry: [[104, 98, 95], [153, 145, 139]] },
+  wood: { bark: [[64, 57, 47], [109, 102, 89]], dead: [[96, 90, 86], [153, 145, 139]] },
+  cut: { width: 0.002, aspect: 6, tipLobes: 0 },
+  sources: { wood: '010 [1000,750,300,150] purple-brown (109,102,89) / (64,57,47) / (33,26,17); 020 [1700,270,180,140] silver-grey (153,145,139) / (104,98,95) / (60,57,54)' },
+};
+
+/** Ozothamnus turbinatus, coast everlasting: a dense dome, in cream flower in March, a cluster on almost every shoot
+ *  tip 5-10 cm apart; leaves linear 12-25 x 1-2 mm, cottony below. 0.6-1.5 m. The clusters are the kit's flowering
+ *  stalks made short (their heads are the cream). */
+export const EVERLASTING: Species = {
+  ...SAGEBRUSH,
+  name: 'everlasting',
+  shrub: shrub({
+    parts: [0.8, 1], lift: { cushion: [0.02, 0.08], round: [0.05, 0.15], leggy: [0.2, 0.3] },
+    spacing: 0.05, spray: 0.1, sprayRange: [0.6, 1.4], lean: 0.35, underShare: 0.2, shellMost: 3500,
+    leaf: { length: 0.018, lengthTip: 0.005, lengthJitter: [0.7, 1.2], width: [0.08, 0.12], step: 0.003, count: [10, 24], dryShare: 0.1 },
+    stalk: { length: [0.02, 0.03], heads: [500, 800] },
+    shear: 0.4,
+  }),
+  sizes: {
+    width: { law: 'geometric', from: 0.8, ratio: 2.8, jitter: [0.96, 1.04] }, habit: { tilt: 0.3, cushion: 0.2, round: 0.92 },
+    aspect: { cushion: [0.4, 0.5], round: [0.5, 0.75], leggy: [0.6, 0.8] }, least: 0.3, most: 1.5,
+    dead: [[0.7, 0, 0.06], [2, 0.1, 0.25]], stalks: { range: [0.75, 1] },
+  },
+  colours: { leaf: [[70, 74, 50], [118, 122, 90]], inner: [[58, 60, 40], [84, 86, 62]], stalk: [[150, 136, 86], [221, 201, 148]], dry: [[120, 110, 90], [150, 138, 112]] },
+  wood: { bark: [[80, 74, 66], [140, 132, 120]], dead: [[104, 98, 95], [153, 145, 139]] },
+  cut: { width: 0.0018, aspect: 9, tipLobes: 0 },
+  sources: { flowers: '019 [1900,1300,200,120] heads (221,201,148) / (135,124,74) / (58,57,20)', crown: '019 [1700,1250,450,200] (205,203,172) / (130,128,86) / (58,57,22)' },
+};
+
+/** Leucophyta brownii, cushion bush: a tight cushion 0.3-0.4 m tall and 0.8-1 m across of wiry, intricately branched
+ *  white-felted stems, the leaves scales pressed to them. Grey-green, not silver, in 024 and 025. */
+export const CUSHION_BUSH: Species = {
+  ...SAGEBRUSH,
+  name: 'cushion',
+  shrub: shrub({
+    lobes: { base: [3, 3.5], perWidth: 2, jitter: 0.6, least: 3, most: 6 },
+    parts: [0.9, 1], lobeTop: [0.8, 1], lift: { cushion: [0.01, 0.04], round: [0.02, 0.06], leggy: [0.05, 0.1] },
+    underCut: { cushion: -0.3, round: -0.3, leggy: -0.3 },
+    spacing: 0.03, spray: 0.06, sprayRange: [0.6, 1.4], lean: 0.5, underShare: 0.3, shellMost: 3000,
+    bare: [0.02, 0.08], deadBare: 0,
+    leaf: { length: 0.006, lengthTip: 0.002, lengthJitter: [0.7, 1.3], width: [0.15, 0.22], step: 0.0025, count: [6, 16], dryShare: 0.05 },
+    wood: { ...SAGE.wood, stems: { cushion: [6, 4], round: [6, 4], leggy: [6, 4] }, girth: 0.008, kink: 1.4 },
+    shear: 0.15,
+  }),
+  sizes: { width: { law: 'geometric', from: 0.45, ratio: 2.4, jitter: [0.96, 1.04] }, habit: 'cushion', aspect: [0.36, 0.46], least: 0.18, most: 0.45, dead: 0.03, stalks: 0 },
+  colours: { leaf: [[104, 102, 86], [160, 156, 132]], inner: [[84, 82, 68], [116, 112, 94]], dry: [[120, 112, 96], [150, 142, 124]] },
+  wood: { bark: [[120, 118, 108], [180, 178, 166]], dead: [[110, 106, 100], [160, 156, 150]] },
+  cut: { width: 0.0012, aspect: 5, tipLobes: 0 },
+  sources: { leaf: 'phone frames only: 025 [105,1245,45,90] at 1440 (182,169,130) / (107,97,71); 024 [965,1050,120,70] (153,148,126) / (82,79,65)' },
+};
+
+/** Poa poiformis, coast tussock-grass: a stiff fountain, the blades erect then arching out; olive-straw in March,
+ *  a third to half of the blades dead straw (the kit's tuft colours each blade foot to tip: olive to straw). */
+export const POA: Species = {
+  ...BUNCHGRASS,
+  name: 'poa',
+  tuft: { blades: { perWidth: 800, least: 220, most: 640, width: [0.0005, 0.0009] }, stalks: { count: [1, 5], length: [1.05, 1.35] } },
+  sizes: { width: { law: 'linear', from: 0.45, span: 0.75, jitter: [-0.02, 0.02] }, habit: 'round', aspect: 0.55, base: [0.12, 0.3], dead: 0, stalks: { range: [0.3, 1] } },
+  colours: { blade: [[67, 68, 41], [150, 140, 112]], seed: [[136, 126, 114], [183, 169, 156]] },
+  sources: { blade: '005 [600,780,500,140] (98,96,67) / (67,68,41) / (35,37,16); 020 [1560,420,100,100] dry, lit (183,169,156) / (136,126,114); 010 [0,445,85,50] straw (114,111,87)' },
+};
+
+export const HEATH_LIBRARY: LibrarySpec = {
+  seed: 1703,
+  entries: [
+    { species: BEARD_HEATH, count: 10 },
+    { species: DAISY_BUSH, count: 7 },
+    { species: MANUKA, count: 7 },
+    { species: DEAD_SHRUB, count: 7 },
+    { species: EVERLASTING, count: 6 },
+    { species: CUSHION_BUSH, count: 5 },
+    { species: POA, count: 8, role: 'tuft' },
+  ],
+};
+
+/** How tall a species stands against the others where they grow together (the file: beard-heath the tallest). */
+export const TALL: Record<string, number> = { 'beard-heath': 1.1, 'daisy-bush': 0.9, manuka: 1, dead: 1, everlasting: 0.85, cushion: 1 };
+
+/**
+ * The species of a shrub of field.ts at (x, z), d metres from the brink: field.ts's kinds re-dealt among the file's
+ * shrubs. Shares of the shrubs inland: beard-heath 40%, daisy-bush 19%, dead 19%, manuka 14% (none within 25 m of
+ * the brink), everlasting 9%; on the lip daisy-bush and beard-heath share it and the dead are fewer. Each species
+ * comes in patches one to three plants wide (the file's mosaic of two greens): a noise of about 3 m shifts the draw.
+ */
+export function speciesAt(x: number, z: number, d: number, kind: number): string {
+  if (kind === KIND.CUSHION) return 'cushion';
+  const inland = ramp(10, 40, d);
+  const w: [string, number][] = [
+    ['beard-heath', 0.42],
+    ['daisy-bush', 0.2 + 0.15 * (1 - inland)],
+    ['manuka', 0.15 * ramp(25, 45, d)],
+    ['dead', 0.06 + 0.14 * inland],
+    ['everlasting', 0.1],
+  ];
+  let sum = 0;
+  for (const [, v] of w) sum += v;
+  const u = (hash2(Math.round(x * 8), Math.round(z * 8), 1703) * 0.55 + fbm(x, z, 3.2, 1709) * 0.45 + 0.775) % 1;
+  let t = u * sum;
+  for (const [s, v] of w) { t -= v; if (t <= 0) return s; }
+  return 'beard-heath';
+}

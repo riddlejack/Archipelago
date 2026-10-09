@@ -35,6 +35,8 @@ export const LOBE = 8;
 /** A tuft record: x, y, z (the foot on the ground), yaw + 8 * (dead share, 0..1, quantised to 0..7), height, spread
  *  (radius of the blades' tips), lean (metres the tips are carried downwind per metre of height), colour (packed). */
 export const TUFT = 8;
+/** A plant record (Plants.shrubs): x, z (the foot), R (crown radius, m), H (height, m), kind, tint (0..1). */
+export const PLANT = 6;
 
 /** The albedo of each kind as shown in his frames (sRGB), and how far a plant may wander from it. Read from the
  *  cover (australia-20260317-003: the clifftop's lit tops 196,195,151 over 62,64,52 in its gaps; the slump in the
@@ -87,6 +89,9 @@ export interface Plants {
   slump: Lobes;
   /** tussocks */
   tufts: Lobes;
+  /** the clifftop's shrubs and cushions as plants, one record each (PLANT floats: x, z, R, H, kind, tint 0..1), as
+   *  addShrub and the cushions were asked for them, with the brink's distance: what the plant kit grows from (heath/kit.ts) */
+  shrubs: Lobes;
   /** shrubs (plants, not lobes), cushions, mats, tussocks, slump plants: for the report */
   counts: Record<string, number>;
   ms: number;
@@ -428,6 +433,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
   const edge = new Records(LOBE, 4096);
   const slump = new Records(LOBE, 4096);
   const tufts = new Records(TUFT, 65536);
+  const shrubs = new Records(PLANT, 16384);
   const counts: Record<string, number> = { shrubs: 0, cushions: 0, mats: 0, tussocks: 0, drapes: 0, slump: 0, curtain: 0 };
   const [wx, wz] = wind.to;
   const windYaw = Math.atan2(wz, wx);
@@ -508,6 +514,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const kind = shrubKind(px, pz, st.e, rand());
       const tall = kind === KIND.OLEARIA ? 1.25 : kind === KIND.ALYXIA ? 0.8 : kind === KIND.RHAGODIA ? 0.85 : 1;
       const H = Math.max(0.3, R * (0.8 + 0.5 * rand()) * tall * (1 - 0.42 * st.e) * (1 - 0.25 * st.steep));
+      shrubs.push(px, pz, R, H, kind, hash2(Math.round(px * 16), Math.round(pz * 16), SEED + 61), st.d, st.steep);
       addShrub(heath, px, pz, R, H, kind, windYaw, heightAt, rand);
       mark(occ, px, pz, R * 0.9);
       counts.shrubs++;
@@ -530,6 +537,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const rv = R * (0.72 + 0.2 * rand());
       const y0 = heightAt(px, pz);
       heath.push(px, y0 + rv * 0.12, pz, rand() * 6.283 + 8 * KIND.CUSHION, R * (1.05 + 0.1 * rand()), R * (0.95 + 0.1 * rand()), rv, plantColour(KIND.CUSHION, rand(), rand() * 2 - 1));
+      shrubs.push(px, pz, R * 1.05, rv * 1.12, KIND.CUSHION, hash2(Math.round(px * 16), Math.round(pz * 16), SEED + 61), st.d, st.steep);
       mark(occ, px, pz, R);
       counts.cushions++;
     }
@@ -600,7 +608,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
   // ---- the slump at the cliff's foot
   slumpAt(g, slump, edge, rand, counts, seaLevel, windYaw, inSlab, sites);
 
-  return { ground: g, heath: heath.done(), edge: edge.done(), slump: slump.done(), tufts: tufts.done(), counts, ms: performance.now() - t0 };
+  return { ground: g, heath: heath.done(), edge: edge.done(), slump: slump.done(), tufts: tufts.done(), shrubs: shrubs.done(), counts, ms: performance.now() - t0 };
 }
 
 /** One shrub as a few half-buried lobes: low on the windward side, high on the leeward, the whole elongated
