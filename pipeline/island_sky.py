@@ -78,6 +78,11 @@ ISLANDS = {
         # land side at every azimuth. The arc above stays the record of where the sea is; `sea_all_round` sets it aside here.
         "band": "sea",
         "sea_all_round": True,
+        # his sea in the first two map rows (0.70 degrees each) under the horizon, as his cover shows it over the open
+        # sea (the frame's left 18 per cent, foam left out, the mean in linear light): palest at the horizon, the salt
+        # haze, then the deep blue a degree down; the rows below stay the pooled darker 40 per cent. The pool had put
+        # its darkest blue on the horizon itself, which from low over the slab read as a dark stripe under the sky.
+        "sea_top_srgb": [[107, 156, 196], [47, 124, 173]],
         # and the engine's air under the band (sky.ts AIR) a clear sky blue at every bearing: the sky 12 degrees up
         # (his cover's blue between the clouds, carried round) half way to his sea 6 degrees down, at 0.9 of its
         # saturation; the default (the haze just over the horizon, a third toward the band, at 0.6) was the grey of
@@ -758,6 +763,8 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
         seap = pooled(water_px, 40)
         far = int(round(3.5 / 180 * H))
         seap[far:] = seap[far - 1]
+        for k, c in enumerate(spec.get("sea_top_srgb", [])):
+            seap[k] = srgb_to_linear(np.array(c, dtype=np.float64) / 255)
         land = np.median(np.concatenate([p[1] for p in land_px]), axis=0)
         depress = np.maximum(-rows_below, 0.2)
         dist = EYE / np.tan(depress * RAD)
