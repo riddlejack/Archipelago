@@ -49,9 +49,13 @@ export const ROOM_CREDIT: Partial<Record<IslandId, string>> = {
   'sand-to-sea': 'Inspired by Dune: Part Two (Denis Villeneuve, 2024).',
 };
 
-/** The controls, approved by Jack word for word (October 8, 20:50; core.kickoff-3.md): not a stand-in. One quiet
- *  line in the void, shown where a mouse or a trackpad is the pointer (islands.astro hides it on a touch screen). */
-export const CONTROLS = 'Drag to turn · Shift-drag or W A S D to move · Scroll to zoom';
+/** DRAFT FOR JACK (round four, the free eye: camera.ts): worded by the engine's builder for the new controls, to be
+ *  approved or rewritten by him before it stands. One quiet line in the void, shown where a mouse or a trackpad is the
+ *  pointer (islands.astro hides it on a touch screen). His approved line for the old orbit (October 8, 20:50;
+ *  core.kickoff-3.md) was 'Drag to turn · Shift-drag or W A S D to move · Scroll to zoom'; Shift is "down" now and
+ *  the wheel moves the eye, so it no longer described the controls. Not said: C copies the view (for him, not the
+ *  visitor), right-drag pans. */
+export const CONTROLS = 'Drag to look · W A S D to fly · Space up, Shift down · Scroll or pinch to fly in';
 // DRAFT, not shown: a touch screen's line, to be worded for him later (one finger turns, two pan and pinch):
 // export const CONTROLS_TOUCH = 'Drag to turn · Two fingers to move and zoom';
 
@@ -62,6 +66,9 @@ export const CONTROLS = 'Drag to turn · Shift-drag or W A S D to move · Scroll
 export const PROMPT: Partial<Record<IslandId, string>> = {
   'sand-to-sea': 'Click the dunes',
 };
+
+/** STAND-IN (round four). What the page says for about a second and a half after C copies the view. */
+export const COPIED = 'View copied';
 
 /** STAND-IN. The one quiet line when an island does not come up. */
 export const FAULT = 'This island did not load.';

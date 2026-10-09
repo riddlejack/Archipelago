@@ -163,7 +163,8 @@ export function textBoxes(): Box[] {
  */
 export function clearTheWords(handle: IslandHandle, boxes: Box[] = textBoxes()): number {
   const view = handle.info().view;
-  if (view.free || !boxes.length) return 1;
+  // a start view he chose (a copied line: camera.start, ?eye=) stays where he put it
+  if (view.free || !boxes.length || handle.ctx.rig.fromLine) return 1;
   const pts = outline(handle);
   const cam = handle.ctx.camera;
   const w = window.innerWidth;
