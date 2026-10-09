@@ -221,7 +221,9 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       distance: Number(q.get('dist') ?? Math.max(L, W) * (layout === 'b' ? 1.75 : 1.42)),
       // (the opening's nearest view; `limits` below sets it by place)
       minDistance: Math.max(L, W) * (layout === 'b' ? 1.0 : 0.8),
-      minElevation: 14,
+      // section 12's lower angles: at 10 degrees the cape's faces and the sea read from every side (at 6 the sea
+      // mirrors the pale horizon and reads as ice)
+      minElevation: 10,
       target: [0, 35, 0],
       // The closest view that holds, by place (ISLANDS section 9; the core's round-two camera): on the erg down to a
       // dune's crest at a few metres; over the valley and the drawn hills (their relief is the survey's, transplanted)
