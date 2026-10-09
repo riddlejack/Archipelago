@@ -106,16 +106,18 @@ const REACH = 2.2;
  * the crest rises a little as it is carried (the room: about ten degrees) while the lee falls away under it.
  */
 const WISPS: [number, number, number, number][] = [
-  [0.5, 0.7, 0.7, 0.45],
-  [3, 1.2, 1.2, 0.8],
-  [7, 1.9, 1.8, 0.9],
-  [13, 2.7, 2.5, 0.8],
-  [21, 3.6, 3.3, 0.62],
-  [31, 4.6, 4.2, 0.42],
-  [44, 5.7, 5.2, 0.24],
+  [0.5, 0.35, 0.55, 0.45],
+  [3, 0.6, 0.9, 0.85],
+  [7, 1.0, 1.3, 0.9],
+  [13, 1.5, 1.8, 0.8],
+  [21, 2.1, 2.4, 0.6],
+  [31, 2.8, 3.0, 0.4],
+  [44, 3.5, 3.6, 0.22],
 ];
-/** The wisps' tone (fine dust, scene-linear): the room's veil over the lit sand, 226 184 126 against 209 155 82,
- * on the sheet's lit tone. */
+// (B6: half as high and two thirds as thick as they were. In DSC_5106 the sand off the far crest hugs it, a metre or
+// two deep down the lee; standing six metres over the crest they were a smoke in the sky over every crest.)
+/** The wisps' fine dust (scene-linear): the room's veil over the lit sand, 226 184 126 against 209 155 82, on the
+ * sheet's lit tone. A third of the wisps' colour; the rest is the grains' (B6). */
 const WISP: [number, number, number] = [0.48, 0.28, 0.15];
 /** Forward scattering of fine dust (Henyey-Greenstein). */
 const HG_G = 0.5;
@@ -124,6 +126,8 @@ const HG_G = 0.5;
 const AIR_SHEETS = [2, 8];
 const AIR_SCALE = 7;
 const AIR_DEPTH = 0.32;
+const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const PLUME_K = Number(_q.get('plumek') ?? 2.6), STREAM_K = Number(_q.get('streamk') ?? 0.4);
 /** The air's tone (fine dust, scene-linear): paler and less red than the wisps, toward the photographs' low white. */
 const AIR: [number, number, number] = [0.62, 0.43, 0.26];
 /** Gust pulses run along the crests at this speed (metres a second), as well as down the wind with it. */
@@ -369,10 +373,13 @@ export function createCrestPlumes(o: PlumeOptions) {
           section.map(([s, , r, w]) => ks[i] * w * onLee(line, i, s) * Math.min(1, 4 / (1.77 * r)) * 0.6), section.map(([, , r]) => r), 1,
           section.map(() => crestPts[i]),
         );
-        const wsec: [number, number, number, number][] = [[-0.6, 0.5, 0.5, 0], ...WISPS, [58, 6.8, 6.2, 0]];
+        const wsec: [number, number, number, number][] = [[-0.6, 0.25, 0.4, 0], ...WISPS, [58, 4.2, 4.2, 0]];
+        // (each at least 2.5 m in radius, wider than the 4 m between them, so side by side they are one sheet: at
+        // under a metre near the crest, a lens low on the erg saw them one by one as straight pale strokes crossing
+        // the lees, B5's "straight diagonal lines")
         if (withWisps) ribbon(
           wispR, wsec.map(([s, lift, r]) => wispAt(line, i, s, lift, r)), wsec.map(() => along[i]),
-          wsec.map(([, , r, w]) => ks[i] * w * Math.min(1, 4 / (1.77 * r)) * 0.6), wsec.map(([, , r]) => r), 3,
+          wsec.map(([, , r, w]) => ks[i] * w * Math.min(1, 4 / (1.77 * Math.max(r, 2.5))) * 0.6), wsec.map(([, , r]) => Math.max(r, 2.5)), 3,
           wsec.map(() => crestPts[i]),
         );
       }
@@ -465,7 +472,9 @@ export function createCrestPlumes(o: PlumeOptions) {
       // every crest. The layer is what lies next to the ground: half a metre deep at the crest, where the sand has
       // only just left, two metres down the lee (a tube's own radius says which), deeper where a billow is.
       const over = p.y.sub(groundAtNode(p.x, p.z));
-      liftedWisp = smoothstep(0.05, 0.9, over);
+      // (the sand is thickest at the ground: let go over a third of a metre, not nearly one, which left a line of sky
+      // between each crest and its dust, B6)
+      liftedWisp = smoothstep(0.0, 0.35, over);
       const deepHere = tubeR.mul(0.7).add(0.25).mul(billow.mul(0.9).add(1).max(0.55));
       lifted = smoothstep(0.02, 0.5, over).mul(float(1).sub(smoothstep(0.45, 1.0, over.div(deepHere))));
       // (and the body of the sheet, the tubes past the first few metres, is under the crest's own height: from low
@@ -485,10 +494,15 @@ export function createCrestPlumes(o: PlumeOptions) {
     const runW = al.sub(u.time.mul(u.windMs).mul(0.85));
     const overCrest = p.y.sub(crestY).max(0);
     const billowW = turning(noise.at(ac.div(14), runW.div(24).add(overCrest.div(5.5)), 0.11, 0.53), u.time.mul(0.07));
-    const streakW = turning(noise.at(ac.div(1.3), overCrest.sub(runW.mul(0.08)).div(0.38), 0.66, 0.79), u.time.mul(0.15));
+    // (the streaks are long down the wind and thin across it, and carried with it; they once ran in layers a third of
+    // a metre deep, which every ribbon printed alike: from the side those were straight diagonal lines, and from
+    // above, with the ribbons side by side, bands like brickwork)
+    const streakW = turning(noise.at(ac.div(1.3), runW.div(9), 0.66, 0.79), u.time.mul(0.15));
     const wispFine = float(1).sub(smoothstep(140, 560, reach));
     const puffW = smoothstep(-0.55, 0.45, billowW).mul(mix(float(1), smoothstep(-0.5, 0.5, streakW).mul(0.35).add(0.65), wispFine))
-      .mul(overCrest.div(gustAlong(p.x, p.z).mul(3).add(3)).negate().exp());
+      // (thinning upward over a metre and a half, three in a gust: his sheet hugs the far crest, and with the old
+      // three to six metres it stood in the sky over every crest as a tall smoke, B6)
+      .mul(overCrest.div(gustAlong(p.x, p.z).mul(1.5).add(1.4)).negate().exp());
     // (one ribbon's share: a lens looking along a lee looks through half a dozen of them, one looking down on it
     // through one or two)
     // (the fine dust at the crest is a plain soft glow: wisps drawn in it stand against the sky as bristles)
@@ -501,8 +515,15 @@ export function createCrestPlumes(o: PlumeOptions) {
     const wispNear = float(1).sub(smoothstep(350, 750, reach));
     // (and from above, where the wisps' ribbons lie side by side and print as stripes, they are mostly let go: the
     // air's plumes are the dust seen from overhead)
-    const wispAlpha = bell.mul(strength).mul(puffW).mul(liftedWisp).mul(wispNear).mul(mix(float(1), float(0.2), fromAbove)).mul(1.5).min(0.6);
-    const alpha = (wisp ? wispAlpha : sheetAlpha).mul(clear).mul(u.amount).mul(1.15).min(0.9);
+    // (and near the lens they thin out, from 70 m in to nothing at 15: up close a wisp's billow, a dozen metres
+    // across, filled the lower frame as a brown cloud; and a wisp is a light veil at its thickest, never a body)
+    const wispClear = smoothstep(15, 70, cameraPosition.sub(p).length());
+    // (looked down on at more than about 20 degrees the ribbons, side by side and each a soft band, printed as a
+    // comb of pale lines along every brink, "wood pattern" from above even at a fifth (B6): they are let go wholly
+    // by 37 degrees down, and the air's plumes carry the dust seen from above)
+    const wispAbove = smoothstep(0.34, 0.6, abs(normalize(cameraPosition.sub(p)).y));
+    const wispAlpha = bell.mul(strength).mul(puffW).mul(liftedWisp).mul(wispNear).mul(wispClear).mul(float(1).sub(wispAbove)).mul(1.5).min(0.42);
+    const alpha = (wisp ? wispAlpha : sheetAlpha.mul(clear)).mul(u.amount).mul(1.15).min(0.9);
     m.opacityNode = alpha;
     // (thin dust is a little paler than thick, and where a billow is thick its grains shade one another. No paler
     // than this: a pale veil lies over the whole dune field as a wash, which is the sand gone pale.)
@@ -513,7 +534,15 @@ export function createCrestPlumes(o: PlumeOptions) {
       body,
     );
     // the wisps: fine dust lit forward, paler where thin, a little warmer where a billow is thick
-    const wispColour = vec3(...WISP).mul(varying(forward(c))).mul(mix(vec3(1.25, 1.3, 1.45), vec3(1), puffW));
+    // (B6: the blown sand is grains first, lit as the sheet's are: with the sun behind the lens the lit sand's own
+    // tone, so over lit sand it is barely there and over a lee a light veil; looking toward the sun their shaded
+    // sides, the darker, redder tan of his sheet off the far crest (163 108 52). A third is the fine dust's forward
+    // glow, paler where thin. As the fine dust alone it read as a grey-brown smoke, paler than nothing it lay on.)
+    const wispColour = mix(
+      varying(lit(c)).mul(mix(vec3(...THIN), vec3(1), smoothstep(0.0, 0.25, alpha))),
+      vec3(...WISP).mul(varying(forward(c))).mul(mix(vec3(1.15, 1.2, 1.3), vec3(1), puffW)),
+      0.35,
+    );
     m.colorNode = wisp ? wispColour : sheetColour;
     const mesh = new THREE.Mesh(geo, m);
     mesh.name = wisp ? 'veil wisps' : 'veil sheet';
@@ -664,10 +693,17 @@ export function createCrestPlumes(o: PlumeOptions) {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false });
     // draped over the ground at the sheet's height (the ground read smooth in the vertex stage)
     const g0 = positionGeometry;
-    // (a lens within 30 m of the ground sees the sheets edge on, where they are let go: then they are folded to
-    // nothing in the vertex stage and cost no pixels)
-    const lensUp = step(30, cameraPosition.y.sub(texture(smooth, groundUv!(cameraPosition.x, cameraPosition.z)).level(0).r));
-    m.positionNode = mix(vec3(x0, -1e4, z0), vec3(g0.x, texture(smooth, groundUv!(g0.x, g0.z)).level(0).r.add(aL.x), g0.z), lensUp);
+    // (a lens within 25 m of the ground is folded out in the vertex stage and costs no pixels; from 25 to 50 m the
+    // air comes in by degrees, so a lens rising or sinking through that height sees no haze pop in or out)
+    const lensH = cameraPosition.y.sub(texture(smooth, groundUv!(cameraPosition.x, cameraPosition.z)).level(0).r);
+    const lensUp = step(25, lensH);
+    const lensK = varying(smoothstep(25, 50, lensH));
+    // Never under the sea: over the cove and the open water a sheet draped on the bed fell down the shore as a wall
+    // and stood as a pale panel at the coast, seen from low over the dunes (B6). The floor is the sea's surface
+    // there, and over water the air is let go (the dust is the erg's; the sea's haze is the scene's).
+    const g0y = texture(smooth, groundUv!(g0.x, g0.z)).level(0).r;
+    m.positionNode = mix(vec3(x0, -1e4, z0), vec3(g0.x, g0y.max(0).add(aL.x), g0.z), lensUp);
+    const overLand = varying(smoothstep(-1.5, 1.0, g0y));
     const p = positionWorld;
     const al = p.x.mul(u.wind.x).add(p.z.mul(u.wind.y)), ac = p.z.mul(u.wind.x).sub(p.x.mul(u.wind.y));
     // carried at the wind of its height (a log profile over sand, roughness 1 mm: two thirds of the 10 m wind at a
@@ -678,30 +714,38 @@ export function createCrestPlumes(o: PlumeOptions) {
     // slice of the same air (so the layers do not print one pattern twice), all of it thicker in a gust
     const layerK = varying(aL.z);
     const big = turning(noise.at(run.div(110), ac.div(55), 0.29, 0.61), u.time.mul(0.012).add(layerK.mul(0.37)));
-    const streak = turning(noise.at(run.div(90), ac.div(6), 0.41, 0.93), u.time.mul(0.05).add(layerK.mul(0.5)));
+    // (streams about 16 m across: at 6 m, from the orbit two kilometres off, they were finer than three pixels and
+    // printed as a comb of parallel lines down the wind)
+    const streak = turning(noise.at(run.div(120), ac.div(16), 0.41, 0.93), u.time.mul(0.05).add(layerK.mul(0.5)));
     const gust = gustAt(p.x, p.z);
     const plumeTap = texture(plumeTex, vec2(p.x.sub(x0).div(x1 - x0), p.z.sub(z0).div(z1 - z0)));
     const plume = plumeTap.r, dunesHere = smoothstep(0.15, 0.8, plumeTap.g);
     // the plumes are the low air's (the top sheets carry a thinner, wider haze)
     const plumeShare = varying(float(1).sub(smoothstep(4, 16, aL.x)).mul(0.75).add(0.25));
-    const billows = smoothstep(-0.45, 0.5, big.mul(1.15).add(streak.mul(0.4)).add(gust.sub(0.5).mul(0.5)));
-    const dens = billows.mul(gust.mul(0.5).add(0.5)).mul(mix(dunesHere.mul(0.35), plume.mul(1.6), plumeShare));
+    const billows = smoothstep(-0.45, 0.5, big.mul(1.15).add(streak.mul(STREAM_K)).add(gust.sub(0.5).mul(0.5)));
+    const dens = billows.mul(gust.mul(0.5).add(0.5)).mul(mix(dunesHere.mul(0.35), plume.mul(PLUME_K), plumeShare));
     // faded where the ground comes up to the sheet, near the lens, and over the rectangle's last 90 m
     const over = p.y.sub(groundAtNode(p.x, p.z));
-    const raggedEdge = big.mul(90);
-    const inside = smoothstep(0, 90, min(min(p.x.sub(x0), float(x1).sub(p.x)), min(p.z.sub(z0), float(z1).sub(p.z))).add(raggedEdge).sub(10));
+    // (the ragged edge never reaches the rectangle's own edge: with the noise at its top a sheet once ran nearly whole
+    // to that edge and stopped on a straight line there)
+    const edgeIn = min(min(p.x.sub(x0), float(x1).sub(p.x)), min(p.z.sub(z0), float(z1).sub(p.z)));
+    const inside = smoothstep(0, 45, edgeIn.add(big.mul(20)).sub(20)).mul(smoothstep(0, 15, edgeIn));
     const nearGround = smoothstep(0.0, aL.x.mul(0.7).add(0.3), over);
     const toEye = cameraPosition.sub(p);
-    const clearAir = smoothstep(6, 40, toEye.length());
-    // A sheet stands for a slab of air: the way through it is longer the lower the lens looks, capped, and a sheet
-    // seen nearly edge on is let go, or a lens standing among the dunes sees the sheets as bands laid over the sky.
-    // (So the air is for the island seen from above and from a hill; a lens on the sand gets its haze from the
-    // scene's own air.)
+    // Distance haze, not a veil at the lens: the air between the lens and what it looks at builds with the way
+    // through it (half by 150 m, nearly whole by 600), so the near sand is clear and the far erg goes to warm haze,
+    // as his frame's far dune does. From the orbit everything is far and this is 1.
+    const haze = float(1).sub(toEye.length().div(-220).exp());
+    // A sheet stands for a slab of air: the way through it is longer the lower the lens looks, capped. Seen nearly
+    // edge on it is let go (from the low lens of 25 to 50 m, only past a kilometre), and a sheet standing over the
+    // lens' own height is never drawn: there it would be dust laid over the sky, as a band or a panel.
     const slant = abs(normalize(toEye).y);
     const path = float(1).div(max(slant, 0.3));
-    const edgeOn = smoothstep(0.05, 0.16, slant);
+    const edgeOn = smoothstep(0.012, 0.045, slant);
+    const below = smoothstep(0.0, 0.012, toEye.y.div(toEye.length()));
     const tau = dens.mul(varying(aL.y)).mul(AIR_DEPTH).mul(path);
-    m.opacityNode = float(1).sub(tau.negate().exp()).mul(inside).mul(nearGround).mul(clearAir).mul(edgeOn).mul(u.amount).min(0.6);
+    m.opacityNode = float(1).sub(tau.negate().exp()).mul(inside).mul(nearGround).mul(haze).mul(edgeOn).mul(below)
+      .mul(overLand).mul(lensK).mul(u.amount).min(0.6);
     // warm dust lit forward, like the wisps but paler: the sky's own white low down is in it
     m.colorNode = vec3(...AIR).mul(forward(p));
     const air = new THREE.Mesh(geo, m);
