@@ -15,6 +15,7 @@ import Place from './_Place.astro';
 import { HOLD, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { HEAD_TRACK_CSS } from './_rome-head';
+import { SKY_FIRST, SKY_FIRST_URI } from './_rome-sky-first';
 import { DUOMO_SCREENS } from './_duomo';
 import { windWords } from './_palms-wind';
 import { sunOf } from './_sun-table';
@@ -70,7 +71,16 @@ for (const part of ROWS.filter((g) => g.anchor === 'florence'))
   }
 // A part with no rows of its own is its divider alone: it closes up onto its first section's sub-label.
 const heads = ROWS.filter((p) => p.rows.length === 0 && p.sections.length > 0).map((p) => `#${p.anchor}`);
-const headCss = heads.length ? `.room[data-room='holy-cities'] :is(${heads.join(', ')}){padding-bottom:0}` : '';
+const headCss0 = heads.length ? `.room[data-room='holy-cities'] :is(${heads.join(', ')}){padding-bottom:0}` : '';
+// The first paint (October 9, 2026). The room's ground is the light sections' pale stone until Rome's canvases have
+// painted (about half a second at Jack's window), and the opener stood on that and then on the sky. So the sky as
+// Rome's shader paints it at its clock's zero is laid under those canvases as a picture (_rome-sky-first.ts), where
+// the shader puts it: in px about the window's middle, its horizon 0.64 of a window down. Once the canvases have
+// painted it is behind them and is never seen again.
+const skyCss = startHex === SKY_HEX
+  ? `.room[data-room='holy-cities']{background-image:url(${SKY_FIRST_URI}) !important;background-repeat:no-repeat !important;background-size:${SKY_FIRST.w}px ${SKY_FIRST.h}px !important;background-position:calc(50vw - ${SKY_FIRST.w / 2}px) calc(64vh - ${SKY_FIRST.horizon}px) !important}`
+  : '';
+const headCss = headCss0 + skyCss;
 // My wording on the page is marked as a draft until Jack approves it (as the sundial's is).
 const local = (process.env.PUBLISH ?? '') !== '1';
 // Development only: the rail's caption marks the frames still shown through the camera's own JPEG (Jack's to edit).

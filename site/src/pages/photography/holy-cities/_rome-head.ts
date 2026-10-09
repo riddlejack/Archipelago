@@ -11,7 +11,13 @@
 //   c1       the opening's top, a hundredth of a window under the photograph; the wings' first tips a quarter of a
 //            window under that
 //   c1..tips THE FRAME, as below, with the photograph's foot as its top edge in place of the cover's last blades:
-//            sky with the far arm at the eye's level, the wings down both sides, the stand's tips under it. The
+//            sky, the wings down both sides, and at its foot the far arm standing behind the stand's tips. The arm
+//            RIDES THE PAGE (October 9, 2026, later; _rome-shaft-glsl.ts farArmAt): its stylobate is six tenths of
+//            the way from `tips` to `dense`, so its foot and the square under it are behind fronds from the moment
+//            it comes up into the window, and it goes up the window with the stand as the title stands in the sky
+//            over it. (It stood in the window, at the eye's level, and for about 1,000 px of scroll its foot was
+//            over a third of a window of bare air.) At Jack's window it comes into the window's foot about 850 px
+//            down the page and is whole in it from about 1,100, as the title arrives, to the title's end. The
 //            opening is what the track leaves over the stand, and never less than the title needs (titleUp): where
 //            the page is short of that the stand is stood lower, not the title cut short.
 //   tips, dense, rail, first: as below, the stand OPEN.tipsM and OPEN.denseM over the rail (it was 5.0 and 3.7:
@@ -132,10 +138,13 @@ if (THICK && typeof document !== 'undefined') {
   if (track) track.style.height = trackCss(HEAD_SCREENS - 0.25);
 }
 
-/** The far arm's place across the window, px from the window's middle: its left end and its right, as painted (it is
- *  240 m off: neither the window's size nor the elevation's scale moves it by a pixel that matters). Measured on
- *  the painted pixels at 2000 x 1200: 748 to 1638. The frame's wings keep outside it. */
-export const ARM_X = [-252, 638] as const;
+/** The far arm's place across the window, in window widths from the window's middle (its lens is in proportion to the
+ *  window's width, so it takes the same share of any window): its left end as painted, and how far right the arm is
+ *  kept clear of the right wing. Measured on the painted pixels at 2000 x 1200: the arm stands from 418 to about
+ *  1800; its last 160 px on the right are behind the right wing, which may come in to 1638 + 28. The frame's wings
+ *  keep outside these. (It was [-252, 638] px whatever the window: the left figure was of an arm two builds gone,
+ *  and in a narrower window the right wing stood clear of the arm's end.) */
+export const ARM_X = [-0.291, 0.319] as const;
 
 export type Cover = 'open' | 'fronds' | 'cloud';
 /** What stands over the frame: nothing (`open`, the default since Rome became the room's first city: the opener
