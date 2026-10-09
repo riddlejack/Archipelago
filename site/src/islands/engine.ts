@@ -35,6 +35,14 @@ interface IslandWindow {
 }
 
 let mounted: IslandHandle | null = null;
+/** A phase of the mount on the performance timeline (island:<name>), for the load check (tools/page-checks/load.mjs). */
+const mark = (name: string): void => {
+  try {
+    performance.mark(`island:${name}`);
+  } catch {
+    /* no timeline */
+  }
+};
 /** The mounted island's sea, for window.__island.water. */
 let sea: Water | null = null;
 /** The mounted island's descent held at a progress, for window.__island.descentAt. */
@@ -135,6 +143,7 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
 }
 
 async function mount(host: HTMLElement, def: IslandDef, q: URLSearchParams, search: string): Promise<IslandHandle> {
+  mark('mount');
   const probe = probeDisplay();
   const governor = new IslandGovernor(search);
   try {
@@ -218,8 +227,8 @@ async function build(
 
   // ---- the renderer (the page's one), the heights
   const [shared, heightfield] = await Promise.all([
-    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near }),
-    def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null),
+    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near }).then((r) => (mark('renderer'), r)),
+    (def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null)).then((h) => (mark('heights'), h)),
   ]);
   const { renderer, canvas, backend } = shared;
   // ?exposure=<e>: the lab's override (the exposure check prints the one that matches his photograph)
@@ -305,6 +314,7 @@ async function build(
       console.warn(`island ${def.id}: ?sky=${labSky}: ${(e as Error).message}; the void stays`);
     }
   }
+  mark('sky');
   /** The sun's colour and strength from the air, when the island gives neither and its sun is the record's. */
   const physicalSun = !!sky && !night && def.sun?.color === undefined && def.sun?.intensity === undefined;
   if (sky && !night) {
@@ -474,6 +484,7 @@ async function build(
     ctx.surface = surface;
     disposeHooks.push(() => surface?.dispose());
   }
+  mark('surface');
   let ground: Object3D;
   if (def.ground) {
     ground = await def.ground(ctx);
@@ -503,6 +514,7 @@ async function build(
     }
   }
   world.add(ground);
+  mark('ground');
   const step = Math.max(width, depth) / 1024;
   const parts = buildSlab(
     {
@@ -527,6 +539,7 @@ async function build(
     console.warn(`island ${def.id}: the cut faces' material has its own positionNode; their top edge follows the file's heights`);
   }
 
+  mark('slab');
   // ---- the sea (water/): the solver's textures and its plain surface
   let water: Water | null = null;
   if (def.water && q.get('water') !== 'off') {
@@ -540,7 +553,9 @@ async function build(
     });
   }
 
+  mark('water');
   if (def.build) await def.build(ctx);
+  mark('build');
   // what the camera never enters, read once now that the island's meshes stand
   rig.colliders = (cam.colliders ?? []).map(resolveCollider).filter((c): c is RigCollider => c !== null);
   // the descent's cover is made here, by its first call (the manual, DESCENT)
@@ -963,12 +978,14 @@ async function build(
   host.appendChild(canvas);
   rig.attach(canvas);
   await probe.enough();
+  mark('probe');
   governor.prime(probe.stop());
   light.update(governor.spec.shadow);
   setExposure(exposure);
   rig.frameTop = ctx.frame.top;
   rig.update(0);
   draw(0);
+  mark('first-frame');
   dirty = false;
   void canvas.offsetWidth; // the transparent state must have been styled once for the fade to run
   canvas.style.opacity = '1';
