@@ -62,6 +62,14 @@ const STONE = { cliffRms: 0.8515, wornRms: 0.208, cliffAo: 0.8111, wornAo: 0.963
 export const STONE_SCALES: [number, number, number] = [2.4, 19, 88];
 /** The photographed sets' strength at each size (a multiplier of the packed slope): the worn rock whole near its true
  * size and a few times weaker laid larger (gentle ground is not crumpled at ten metres), the cliff's blocks at half. */
+const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+const _lg = (_q.get('limeg') ?? '').split(',').map(Number);
+/** The limestone under the day's dome (round three, B7): B2's sky light is blue (the dome's environment), and the
+ *  limestone set at 008's value under the old light read blue-grey under it; this warms it back (linear) */
+// (measured on the cliffs from 250 m at 10 degrees: 130 129 128 before against 008's cliffs at 143 136 125; 147 136 124
+// after. `?capelook=b6` takes it back, with the cape's ground: cape-ground.ts)
+const LIME_GRADE: [number, number, number] = _lg.length === 3 && _lg.every(Number.isFinite) ? (_lg as [number, number, number])
+  : _q.get('capelook') === 'b6' ? [1, 1, 1] : [1.23, 1.12, 0.95];
 const CC0_K = [{ fine: 1.6, cliff: 0.5 }, { fine: 0.55, cliff: 0.5 }, { fine: 0.4, cliff: 0.4 }];
 
 /** Metres of ground one tile covers at each of the three sizes. */
@@ -221,7 +229,7 @@ export function rockSurface(o: RockOptions) {
       const flat = smoothstep(0.86, 0.97, N.y);
       const stone = mix(
         mix(mix(ochre, ochreCliff, cliff), dun, gravel),
-        mix(mix(lime, limeTop, flat.mul(0.7)), limeCliff, cliff),
+        mix(mix(lime, limeTop, flat.mul(0.7)), limeCliff, cliff).mul(vec3(...LIME_GRADE)),
         inLime,
       );
       const streak = smoothstep(0.1, 0.7, noise.solid(p, 1 / 0.22, 1 / 0.018, 0.83, 0.37)).mul(cliff);

@@ -13,7 +13,7 @@
 //    cliffs take rock.ts's stone from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, dFdx, dFdy, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, vec2, vec3,
+  Fn, If, dFdx, dFdy, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { noiseTaps } from './sand';
@@ -89,6 +89,35 @@ export interface CapeOptions {
  * clumps in 008 are 39 38 33 and its lit crowns in 009 a dark olive. */
 const LEAF_LIT = [0.06, 0.075, 0.035] as const;
 
+const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+/** `?capelook=b6`: the cape's ground as it was before round three's B7 (the orthophoto's own grade, the whole sky light,
+ *  no bounce; rock.ts reads the same switch for the limestone) */
+export const CAPE_LOOK_B6 = _q.get('capelook') === 'b6';
+const triple = (k: string, d: [number, number, number], old: [number, number, number] = [1, 1, 1]) => {
+  const v = (_q.get(k) ?? '').split(',').map(Number);
+  return (v.length === 3 && v.every(Number.isFinite) ? v : CAPE_LOOK_B6 ? old : d) as [number, number, number];
+};
+// The blue cast (round three, B7). Lit by the island's day (B2's dome) the cape's bare stone came out at 130 136 140
+// close and 129 134 139 from 120 m, against 008's lit rock at 153 145 135. Two causes, measured at 120 m:
+//  - the orthophoto's own grade: its bare stone is 127 133 129 (green over red, blue level with red), where his
+//    limestone runs red over green over blue by 7 to 10 levels a step;
+//  - the dome's light: with ?env=0 the lit stone went to 125 127 124 (the environment adds 15 levels of blue and 4 of
+//    red), and in shade the sky's light alone is 71 79 96. The haze adds 3 of blue from there.
+// So on the cape's own material: the stone's grade turned to his (STONE_GRADE, which also carries the dome's blue for
+// the lit faces), a smaller share of the sky's light (CAPE_SKY), and in its place the warm light its own lit stone and
+// leaves throw into its shade (CAPE_BOUNCE, going with the sun: capeDaylight). The island's light is untouched.
+/** The orthophoto's grade taken out on the bare stone (linear multipliers on the albedo sheet and the stone's tone) */
+const STONE_GRADE = triple('capeg', [1.5, 1.25, 1.05]);
+/** and on the leaves (the maquis' tone, and the albedo sheet where the cover says maquis) */
+const LEAF_GRADE = triple('capel', [1, 1, 1]);
+/** The cape's share of the sky's light (the fill and the dome's), and the warm light its own lit stone and leaves throw
+ *  into its shade in place of the rest (linear, times the ground's own colour; ground.ts adds it as light) */
+const CAPE_SKY = Number(_q.get('capesky') ?? (CAPE_LOOK_B6 ? 1 : 0.7));
+const CAPE_BOUNCE = triple('capebounce', [0.1, 0.075, 0.04], [0, 0, 0]);
+/** The sun on the cape's neighbours against the island's day (1 1 1 by day): def.ts sets it each frame from the sun's
+ *  colour, strength and height, so the bounce goes down with the descent's dusk and is nothing at night. */
+export const capeDaylight = uniform(new THREE.Color(1, 1, 1));
+
 export function capeSurface(o: CapeOptions) {
   const { rect, tones } = o.sheets.meta;
   const p = positionWorld;
@@ -128,8 +157,8 @@ export function capeSurface(o: CapeOptions) {
       const u = inXs.sub(rect.x0).div(rect.cell).add(0.5).div(rect.nx);
       const v = float(1).sub(inZs.sub(rect.z0).div(rect.cell).add(0.5).div(rect.nz));
       const uv = vec2(u, v);
-      const albedo = sheetTap(o.sheets.albedo, uv).rgb;
       const C = sheetTap(o.sheets.cover, uv);
+      const albedo = sheetTap(o.sheets.albedo, uv).rgb.mul(mix(vec3(...STONE_GRADE), vec3(...LEAF_GRADE), C.r));
       // a texel of the cover sheet, in uv
       const du = 1 / rect.nx, dv = 1 / rect.nz;
       // the slab's x and z in uv: world to slab is (x, -z) for t and a, (-z, -x) for b; v runs against zs
@@ -168,8 +197,8 @@ export function capeSurface(o: CapeOptions) {
       // the two tones under the detail, side by side in one sheet (the bare stone left, the maquis right)
       const tU = u.clamp(0.5 / tones.nx, 1 - 0.5 / tones.nx).mul(0.5);
       const tv = v;
-      const bareTone = toneTap(vec2(tU, tv)).rgb;
-      const vegTone = toneTap(vec2(tU.add(0.5), tv)).rgb;
+      const bareTone = toneTap(vec2(tU, tv)).rgb.mul(vec3(...STONE_GRADE));
+      const vegTone = toneTap(vec2(tU.add(0.5), tv)).rgb.mul(vec3(...LEAF_GRADE));
 
       // the stone near at hand: its grown tile's tone at two sizes (rock.ts's), lichen in orange patches and grit
       o.rockTone.wrapS = o.rockTone.wrapT = THREE.RepeatWrapping;
@@ -229,6 +258,10 @@ export function capeSurface(o: CapeOptions) {
     veg: outVeg.add(gate),
     relief: outRelief.add(gate),
     leafLit: vec3(...LEAF_LIT),
+    /** the share of the sky's light this ground takes (ground.ts: aoNode) */
+    skyShare: CAPE_SKY,
+    /** the warm light thrown into it by its neighbours, as light leaving it (ground.ts: emissive) */
+    bounce: outColor.add(gate).mul(vec3(...CAPE_BOUNCE)).mul(capeDaylight),
   };
 }
 

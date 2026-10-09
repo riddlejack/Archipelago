@@ -177,10 +177,11 @@ export function createGroundMaterial(o: GroundOptions) {
   // The island's fill is the open sky (def.ts): right for stone, scrub and the lighthouse in shade. A shaded sand
   // face among dunes sees little sky and a great deal of lit sand, so the sand takes only a share of the fill and is
   // given its neighbours' warm bounce instead.
-  m.aoNode = mix(float(1), float(o.sandSkyShare ?? SAND_SKY_SHARE), sandK);
+  m.aoNode = mix(float(1), float(o.sandSkyShare ?? SAND_SKY_SHARE), sandK).mul(cape ? mix(float(1), float(cape.skyShare), capeK) : float(1));
   // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
   m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
-    .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)));
+    .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)))
+    .add(cape ? cape.bounce.mul(capeK) : vec3(0)); // (the cape's: its share of the sky's light given back warm, cape-ground.ts)
   // A soft terminator. The shadow map is drawn from the 2 m mesh's faces turned from the sun (lit faces are culled
   // from it), so a face turned from the sun reads its own depth back and breaks into a dotted lattice; the half-metre
   // sheet's normal can call such a face lit (at a crisp brink it did, all along every slip face). So direct light
