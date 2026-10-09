@@ -13,12 +13,19 @@
 //
 // HOW IT IS DRAWN
 //   Each kind of thing (a standing figure, a seated figure in its chair, an empty chair, a hat, a palm, an olive) is
-//   one instanced mesh per level of detail. The square is cut into CELL-metre cells; every frame each cell is given a
-//   level by its distance from the camera (and whether it is in view): near inside NEAR, mid inside MID, low inside
-//   LOW, far inside DISTANT, distant beyond (and out of view). The far level of a kind is one static mesh holding every instance, which drops (collapses to a
-//   point) the instances of cells drawn nearer; the nearer levels are meshes whose instance buffers are refilled from
-//   the cells at that level when the levels change. So the first view is a few draw calls, and nothing is uploaded
-//   while the levels stand still.
+//   one instanced mesh per level of detail. The square is cut into CELL-metre cells; on every frame the camera has
+//   moved each cell is given a level by its distance from the camera: near inside NEAR, mid inside MID, low inside
+//   LOW, far inside DISTANT, distant beyond, or none out of view (UNSEEN). The distant level of the people, and the
+//   farthest of the chairs, the palms and the olives (which reach over several levels), are static: the cells split
+//   into eight chunks of about 5,000 people (CHUNKS), each a mesh of every instance of its cells that drops
+//   (collapses to a point) those of cells at other levels, and left out while none of its cells is in view at its
+//   levels. Every other level is refilled from its cells, nearest first, with only the instances whose sphere
+//   (CULL_Y, CULL_R) is in view, and sent only when that list changes. So the first view is a few dozen draw calls,
+//   and nothing is sent while the camera stands still.
+//   THE COST (b1, October 8, round three): three r186 sends a buffer of DynamicDrawUsage whole on every frame, and an
+//   instanced mesh of 1,024 instances or fewer as a uniform buffer on every frame; neither is used here. At 40 m over
+//   the seats this took the crowd from 6.0 M triangles and 28 MB sent a frame to 1.8 M and about 0.1 MB, with no
+//   pixel changed (holy-cities-log.md).
 //   THE PEOPLE are MakeHuman figures from people.bin (people.ts; pipeline/holy_cities_people.py): eight bodies, men and
 //   women of about 22 to 72, in six poses (at rest with a sprig low, a sprig at the chest, a palm held up, a phone held
 //   up to film, seated, seated folding a palm), dressed by garment shells and coloured per person here from his frames
@@ -61,7 +68,6 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
-  DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedInterleavedBuffer,
   InterleavedBufferAttribute,
@@ -126,6 +132,15 @@ const MID = 50;
 const LOW = 110;
 /** Beyond this the people are the distant level (people.ts distantFigure), a few pixels tall. */
 const DISTANT = 260;
+/** The culling sphere of an instance on a dynamic level: its centre CULL_Y metres above the instance's origin, its
+ *  radius CULL_R (a frond held up reaches about 3.3 m, a figure's raised arm 2.3 m). */
+const CULL_Y = 1.2, CULL_R = 2.5;
+/** A cell's state when it is out of view: no level draws it. */
+const UNSEEN = 5;
+/** The static levels' chunks: the cells halved this many times. */
+const CHUNKS = 3;
+/** The fewest instance slots a crowd mesh is given (65536 / 64 + 1; see where it is used). */
+const INSTANCED_ATTRIBUTE = 1025;
 /** The cells' side, metres (small enough that a cell's nearest point says how near its people are). */
 const CELL = 12;
 /** fronds.ts LEAN (not exported there): the turn at a frond's tip for a wind speed, and its own swing. */
@@ -831,6 +846,11 @@ interface Placed {
   mesh: InstancedMesh;
   dynamic: boolean;
   buffers: InstancedInterleavedBuffer[];
+  /** a dynamic level: the kind's instances it was last sent (`listN` of them) */
+  list?: Int32Array;
+  listN?: number;
+  /** a static chunk: its cells */
+  cells?: number[];
 }
 interface Sorted {
   kind: Kind;
@@ -871,7 +891,7 @@ export interface CrowdInfo {
   /** bytes of people.bin */
   peopleBytes: number;
   /** the cells at each level now, and instances drawn at each */
-  census: () => { distant: number; far: number; low: number; mid: number; near: number; drawn: Record<string, number[]> };
+  census: () => { distant: number; far: number; low: number; mid: number; near: number; unseen: number; drawn: Record<string, number[]> };
   procession: ProcessionInfo;
   /** the camera as it stands (for holding a view still as a free vantage: the orbit's drift stops) */
   pose: () => { position: number[]; target: number[]; fov: number };
@@ -890,7 +910,7 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
   const plan = layout(people);
   const layoutMs = Math.round(performance.now() - t0);
   const procession = addProcession(ctx, hour);
-  const census = { distant: 0, far: 0, low: 0, mid: 0, near: 0, drawn: {} as Record<string, number[]> };
+  const census = { distant: 0, far: 0, low: 0, mid: 0, near: 0, unseen: 0, drawn: {} as Record<string, number[]> };
   const info: CrowdInfo = {
     people: plan.seated + plan.standing + plan.clergy,
     seats: plan.seats,
@@ -964,10 +984,14 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const frond = heldFrond();
   const olive = oliveLevels();
 
-  // one value a cell (the slab holds at most 22 by 46 of them)
-  const cellState = uniformArray(new Array(Math.ceil((SLAB.s1 - SLAB.s0) / CELL) * Math.ceil((SLAB.a1 - SLAB.a0) / CELL)).fill(0), 'float');
+  // one value a cell that holds anyone (the cells are made here, before the materials, so the array is no longer than
+  // that: three sends it to every static level's draw on every frame)
+  for (const w of plan.who) cellOf(wx(w.s), w.y, wz(w.a));
+  const cellState = uniformArray(new Array(Math.max(1, cellBox.length)).fill(0), 'float');
   const figDistant = figureMaterial(cellState, 0, true, 0, true);
-  const figFar = figureMaterial(cellState, 1, true, 1);
+  // the far level is refilled like the nearer ones (it was one static mesh of everyone, whose 2.3 M triangles of
+  // dropped instances the vertex stage still turned and moved at every view without a far cell)
+  const figFar = figureMaterial(null, 0, true);
   const figDynamic = figureMaterial(null);
   const worn = attachedMaterial();
   const chairStatic = chairMaterial(cellState, 3);
@@ -985,13 +1009,13 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     attrs: Object.fromEntries(Object.entries(attrs).map(([k, size]) => [k, { size, data: [] as number[] }])),
     grow,
   });
-  // cell states: 0 distant (beyond DISTANT, or out of view), 1 far (beyond LOW), 2 low, 3 mid (inside MID), 4 near
-  // (inside NEAR)
+  // cell states: 0 distant (beyond DISTANT), 1 far (beyond LOW), 2 low, 3 mid (inside MID), 4 near (inside NEAR), 5
+  // out of view (UNSEEN)
   const FIG = { look0: 4, look1: 4, wave: 4, spin: 2 };
   const WORN = { col: 4, wave: 4, mr: 4, mt: 4, ms: 4 };
   const HELD = { foot: 4, kin: 4, wave: 4, lift: 4, shiftv: 4, tilt: 4 };
   // far: one shape a pose for everyone in it; low, mid and near: each figure its own (capacity: a share of its people)
-  const farKinds = Object.fromEntries(POSES.filter((p) => lib.far[p]).map((p) => [p, kind(`far-${p}`, [{ geometry: lib.far[p], states: [1], capacity: 0, material: figFar }], FIG)])) as Record<Pose, Kind>;
+  const farKinds = Object.fromEntries(POSES.filter((p) => lib.far[p]).map((p) => [p, kind(`far-${p}`, [{ geometry: lib.far[p], states: [1], capacity: -1, material: figFar }], FIG)])) as Record<Pose, Kind>;
   const distantKinds = [false, true].map((seated) => kind(`distant-${seated ? 'seated' : 'standing'}`, [{ geometry: distantFigure(seated), states: [0], capacity: 0, material: figDistant }], FIG));
   const figKinds = lib.figures.map((f) => kind(f.name, [
     { geometry: f.low, states: [2], capacity: -1, material: figDynamic },
@@ -1129,6 +1153,24 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   }
   const nCells = cellBox.length;
 
+  // the static levels' chunks: the cells split in two along the longer side at the middle of the people they hold, and
+  // again, CHUNKS deep (eight chunks of about 5,000 people), so a chunk with no cell in view at its level's states is
+  // left out (one mesh of everyone drew, and the vertex stage turned, every instance at every view)
+  const weight = new Float64Array(nCells);
+  for (const w of plan.who) weight[cellOf(wx(w.s), w.y, wz(w.a))]++;
+  const split = (cells: number[], depth: number): number[][] => {
+    if (depth === 0 || cells.length < 2) return [cells];
+    const cx = (c: number) => cellBox[c].x0, cz = (c: number) => cellBox[c].z0;
+    const span = (f: (c: number) => number) => Math.max(...cells.map(f)) - Math.min(...cells.map(f));
+    const f = span(cx) > span(cz) ? cx : cz;
+    const by = cells.slice().sort((p, q) => f(p) - f(q));
+    const half = by.reduce((t, c) => t + weight[c], 0) / 2;
+    let acc = 0, cut = 1;
+    for (let i = 0; i < by.length - 1; i++) if ((acc += weight[by[i]]) >= half) { cut = i + 1; break; }
+    return [...split(by.slice(0, cut), depth - 1), ...split(by.slice(cut), depth - 1)];
+  };
+  const chunks = split(Array.from({ length: nCells }, (_, c) => c), CHUNKS);
+  const chairCaster = chairG.far;
   // sort each kind's instances by cell and make its meshes
   const sorted: Sorted[] = Object.values(kinds).map((k) => {
     const n = k.cells.length;
@@ -1152,19 +1194,39 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     const attrs = stride ? [{ name: 'look', size: stride, data: packed }] : [];
     const cellAttr = new Float32Array(n);
     for (let j = 0; j < n; j++) cellAttr[j] = k.cells[order[j]];
-    const placed: Placed[] = k.levels.map((level) => {
-      // static (capacity 0): one mesh of every instance that drops those of cells at other levels; dynamic: refilled
-      const dynamic = level.capacity !== 0;
-      // a negative capacity is a share of the kind's instances
+    /** One mesh of a level: dynamic (`cells` null), or static over the instances of `cells` (null if it has none). */
+    const put = (k: Kind, level: Level, cells: number[] | null): Placed | null => {
+      const dynamic = cells === null;
+      // which of the kind's (sorted) instances a static chunk holds: its cells' runs
+      let idx: Int32Array | null = null;
+      if (!dynamic) {
+        const runs = cells.filter((c) => len[c] > 0);
+        const m = runs.reduce((t, c) => t + len[c], 0);
+        if (!m) return null;
+        idx = new Int32Array(m);
+        let i = 0;
+        for (const c of runs) for (let j = start[c]; j < start[c] + len[c]; j++) idx[i++] = j;
+      }
+      const cap = dynamic ? n : idx!.length;
       // every dynamic level can hold all of its kind (the levels' distances, not a cap, bound what it draws)
       if (dynamic) level.capacity = n;
-      const cap = dynamic ? level.capacity : n;
       const g = level.geometry.clone();
-      const mesh = new InstancedMesh(g, level.material, Math.max(1, cap));
+      // at least INSTANCED_ATTRIBUTE slots: three r186 passes a smaller mesh's matrices as a uniform buffer of mat4
+      // (64 KB at most) and sends that whole buffer on every drawn frame; a larger one reads them as instanced
+      // attributes, sent only when they change (Instance.js)
+      const mesh = new InstancedMesh(g, level.material, Math.max(INSTANCED_ATTRIBUTE, cap));
       const buffers: InstancedInterleavedBuffer[] = [];
       for (const a of attrs) {
-        const b = new InstancedInterleavedBuffer(dynamic ? new Float32Array(Math.max(1, cap) * a.size) : a.data, a.size, 1);
-        if (dynamic) b.setUsage(DynamicDrawUsage);
+        // dynamic levels keep three's default (static) usage: three r186 writes a buffer of DynamicDrawUsage whole on
+        // every drawn frame whatever its version (common/Attributes.js), which at 40 m was 28 MB a frame of these
+        // buffers sized for every instance of a kind; at the default usage a refill sends only its range, once
+        let data: Float32Array;
+        if (dynamic) data = new Float32Array(Math.max(1, cap) * a.size);
+        else {
+          data = new Float32Array(cap * a.size);
+          for (let i = 0; i < cap; i++) data.set(a.data.subarray(idx![i] * a.size, (idx![i] + 1) * a.size), i * a.size);
+        }
+        const b = new InstancedInterleavedBuffer(data, a.size, 1);
         let o = 0;
         for (const l of layoutA) {
           g.setAttribute(l.name, new InterleavedBufferAttribute(b, l.size, o));
@@ -1173,28 +1235,54 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
         buffers.push(b);
       }
       if (dynamic) {
-        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
         mesh.count = 0;
         mesh.visible = false;
         mesh.frustumCulled = false;
       } else {
-        g.setAttribute('cell', new InstancedBufferAttribute(cellAttr, 1));
-        mesh.instanceMatrix.array.set(matrices);
+        const ca = new Float32Array(cap);
+        const arr = mesh.instanceMatrix.array as Float32Array;
+        for (let i = 0; i < cap; i++) {
+          ca[i] = cellAttr[idx![i]];
+          arr.set(matrices.subarray(idx![i] * 16, idx![i] * 16 + 16), i * 16);
+        }
+        g.setAttribute('cell', new InstancedBufferAttribute(ca, 1));
         mesh.instanceMatrix.needsUpdate = true;
-        mesh.count = n;
+        mesh.count = cap;
         mesh.computeBoundingSphere();
         if (mesh.boundingSphere) mesh.boundingSphere.radius += k.grow ?? 0;
-        mesh.visible = n > 0;
+        mesh.visible = true;
       }
       mesh.name = `crowd.${k.name}.${level.states.join('')}`;
-      mesh.castShadow = !!level.shadow;
+      // the chairs' shadow is their caster's (below)
+      mesh.castShadow = false;
       mesh.receiveShadow = shadowed;
       // nearest levels first, and all before the slab and the buildings: the depth test then turns away the paving
       // and the people hidden behind the nearer ones before they are shaded (a dense crowd overlaps itself many times)
       mesh.renderOrder = ctx.order.ground - 1 - Math.max(...level.states);
       ctx.world.add(mesh);
-      return { level, mesh, dynamic, buffers };
+      return { level, mesh, dynamic, buffers, list: dynamic ? new Int32Array(Math.max(1, n)) : undefined, listN: -1, cells: cells ?? undefined };
+    };
+    const placed: Placed[] = k.levels.flatMap((level) => {
+      // static (capacity 0): one mesh a chunk of cells (CHUNK), each of every instance of its cells, dropping those
+      // of cells at other levels; dynamic: refilled
+      const dynamic = level.capacity !== 0;
+      if (dynamic) return [put(k, level, null)!];
+      // a kind of few instances (the palms) is one mesh
+      if (n < 4000) return [put(k, level, Array.from({ length: nCells }, (_, c) => c))!];
+      return chunks.map((cells) => put(k, level, cells)).filter((p): p is Placed => p !== null);
     });
+    // the chairs' shadow: one caster of every chair on the shadow's layer, whatever the levels or the view when the
+    // map is drawn (the drawn chunks of chairs come and go with the view)
+    if (k.name === 'chairs' && n) {
+      const caster = new InstancedMesh(chairCaster, chairDynamic, Math.max(INSTANCED_ATTRIBUTE, n));
+      caster.instanceMatrix.array.set(matrices);
+      caster.count = n;
+      caster.computeBoundingSphere();
+      caster.castShadow = true;
+      caster.layers.set(1);
+      caster.name = 'crowd.chairs.shadow';
+      ctx.world.add(caster);
+    }
     return { kind: k, n, start, len, matrices, attrs, placed };
   });
 
@@ -1207,21 +1295,47 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const v = new Vector3();
   const byDistance = Array.from({ length: nCells }, (_, i) => i);
   const lodOverride = q.get('lod');
-  const refill = (touched: boolean[]) => {
+  let refills = 0;
+  /** What a dynamic level draws: the instances of its cells (nearest cells first) whose sphere of CULL_R metres
+   *  about a point CULL_Y above their foot is in the camera's view. A cell is a level's unit, but at 40 m about two
+   *  thirds of the near level's people stood below the window's bottom edge in cells that reached into it (a million
+   *  triangles a frame). Gathered on every frame the camera moves; sent only when the list is not what was sent. */
+  const refill = (tanV: number, tanH: number, kV: number, kH: number) => {
+    refills++;
+    const e = inv.elements;
+    const rH = CULL_R * kH, rV = CULL_R * kV;
     for (const s of sorted)
       for (const p of s.placed) {
-        if (!p.dynamic || !p.level.states.some((st) => touched[st])) continue;
-        let n = 0;
-        const arr = p.mesh.instanceMatrix.array as Float32Array;
+        if (!p.dynamic) continue;
+        const st = p.level.states, M = s.matrices, list = p.list!, prevN = p.listN!;
+        let n = 0, same = true;
         for (const c of byDistance) {
-          if (!p.level.states.includes(state[c])) continue;
-          const len = s.len[c];
-          if (!len) continue;
-          const from = s.start[c];
-          arr.set(s.matrices.subarray(from * 16, (from + len) * 16), n * 16);
-          s.attrs.forEach((a, k) => (p.buffers[k].array as Float32Array).set(a.data.subarray(from * a.size, (from + len) * a.size), n * a.size));
-          n += len;
+          if (!st.includes(state[c])) continue;
+          const end = s.start[c] + s.len[c];
+          for (let j = s.start[c]; j < end; j++) {
+            const o = j * 16, x = M[o + 12], y = M[o + 13] + CULL_Y, z = M[o + 14];
+            const d = -(e[2] * x + e[6] * y + e[10] * z + e[14]);
+            if (d < -CULL_R) continue;
+            if (Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) > d * tanH + rH) continue;
+            if (Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) > d * tanV + rV) continue;
+            if (same && (n >= prevN || list[n] !== j)) same = false;
+            list[n++] = j;
+          }
         }
+        if (same && n === prevN) continue;
+        p.listN = n;
+        const arr = p.mesh.instanceMatrix.array as Float32Array;
+        for (let i = 0; i < n; i++) {
+          const a = list[i] * 16, b = i * 16;
+          for (let k = 0; k < 16; k++) arr[b + k] = M[a + k];
+        }
+        s.attrs.forEach((at, k) => {
+          const out = p.buffers[k].array as Float32Array, z = at.size, data = at.data;
+          for (let i = 0; i < n; i++) {
+            const a = list[i] * z, b = i * z;
+            for (let q = 0; q < z; q++) out[b + q] = data[a + q];
+          }
+        });
         p.mesh.count = n;
         p.mesh.visible = n > 0;
         p.mesh.instanceMatrix.clearUpdateRanges();
@@ -1258,20 +1372,20 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
       const r = Math.hypot(CELL / 2, CELL / 2, (b.y1 - b.y0) / 2);
       const d = -v.z;
       const seen = d > -r && Math.abs(v.x) <= d * tanH + r * kH && Math.abs(v.y) <= d * tanV + r * kV;
-      next[c] = lodOverride === 'far' || !seen ? 0 : lodOverride === 'near' ? 4 : dist[c] < NEAR ? 4 : dist[c] < MID ? 3 : dist[c] < LOW ? 2 : dist[c] < DISTANT ? 1 : 0;
+      next[c] = !seen ? UNSEEN : lodOverride === 'far' ? 0 : lodOverride === 'near' ? 4 : dist[c] < NEAR ? 4 : dist[c] < MID ? 3 : dist[c] < LOW ? 2 : dist[c] < DISTANT ? 1 : 0;
     }
     byDistance.sort((a, b) => dist[a] - dist[b]);
     let changed = false;
-    const touched = [false, false, false, false, false];
     for (let c = 0; c < nCells; c++) {
-      if (next[c] !== state[c]) {
-        changed = true;
-        touched[next[c]] = touched[state[c]] = true;
-      }
+      if (next[c] !== state[c]) changed = true;
       state[c] = next[c];
       (cellState.array as number[])[c] = state[c];
     }
-    if (changed) refill(touched);
+    refill(tanV, tanH, kV, kH);
+    if (changed) {
+      // a static chunk with no cell in view at its level's states draws nothing: leave it out
+      for (const s of sorted) for (const p of s.placed) if (!p.dynamic) p.mesh.visible = p.cells!.some((c) => p.level.states.includes(state[c]));
+    }
   };
   assign();
   ctx.onFrame(assign);
@@ -1289,6 +1403,8 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   ctx.onFrame(follow);
 
 
+  // for measuring: ?crowddebug lays the levels and their state on globalThis.__crowdDebug (fronds.ts lays the renderer)
+  if (q.has('crowddebug')) (globalThis as unknown as { __crowdDebug?: unknown }).__crowdDebug = { renderer: ctx.renderer, world: ctx.world, scene: ctx.scene, shadows: ctx.shadows, sorted, state, refills: () => refills };
   const tris = (g: BufferGeometry) => (g.index ? g.index.count / 3 : 0);
   return {
     palms,
@@ -1300,7 +1416,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     cells: nCells,
     triangles: Object.fromEntries(Object.values(kinds).map((k) => [k.name, k.levels.map((l) => tris(l.geometry))])),
     census: () => {
-      const n = [0, 0, 0, 0, 0];
+      const n = [0, 0, 0, 0, 0, 0];
       for (let c = 0; c < nCells; c++) n[state[c]]++;
       return {
         distant: n[0],
@@ -1308,7 +1424,9 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
         low: n[2],
         mid: n[3],
         near: n[4],
-        drawn: Object.fromEntries(sorted.map((s) => [s.kind.name, s.placed.map((p) => (p.dynamic ? p.mesh.count : s.n))])),
+        unseen: n[UNSEEN],
+        // the instances each level's draws hold (a static chunk's, whole, while it is drawn)
+        drawn: Object.fromEntries(sorted.map((s) => [s.kind.name, s.kind.levels.map((l) => s.placed.reduce((t, p) => t + (p.level === l && p.mesh.visible ? p.mesh.count : 0), 0))])),
       };
     },
   };
