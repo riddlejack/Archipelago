@@ -268,20 +268,32 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
           // bowl-village's opening (35.8 degrees; with it held on there the frame differed by 0.04 of 255 on average,
           // no pixel over 20, for 1.7 M more triangles), whole at the low views over the lake (1 to 14 degrees). The
           // engine finds the water from low views off it since core3-mirror (9 October), so round three's hold is gone.
-          // The mirror at half the window's pixels a side (a quarter of them; 4 samples): his reflection in 0428-001
-          // is soft and drawn down by the long exposure, so the softer mirror is nearer his photograph, and the pass
-          // was the frame's largest single cost (hp3-A3: the drawn mirror's fragments, the ground, the trees and the
-          // mist again). ?mirrorscale=1 draws it at the window's own pixels for comparing.
+          // The mirror at 0.35 of the window's pixels a side (an eighth of them; 4 samples; 0.5 until hp4-R): his
+          // reflection in 0428-001 is soft and drawn down by the long exposure, so the softer mirror is nearer his
+          // photograph, and the pass was the frame's largest single cost (hp3-A3: the drawn mirror's fragments, the
+          // ground, the trees and the mist again). From the tripod his reflection keeps 0.15 to 0.25 of its source's
+          // detail along a row (the mean step from pixel to pixel, against the wall, church and row it mirrors); ours
+          // kept 0.50 to 0.63 at 0.5, 0.45 to 0.55 at 0.35, 0.40 to 0.46 at 0.25. At 2 degrees 450 m out the houses
+          // still stand over their reflections, windows and all. ?mirrorscale=1 draws it at the window's own pixels.
           // The lake's bed (ground.ts, UNDER_LAYER) is wholly under the water and kept out of it.
-          mirror: { fade: [24, 34] as [number, number], scale: 0.5, leaveOut: [UNDER_LAYER] },
+          mirror: { fade: [24, 34] as [number, number], scale: 0.35, leaveOut: [UNDER_LAYER] },
           look: {
             wind: { speed: 1, from: 160 },
             absorption: [0.5, 0.11, 0.17],
             deep: 0x174a4c,
             // (0.008 until round three: from the tripod it broke the mirror into level bands with the sky's blue between
-            // them, so the lit wall came back as blue-grey; at 0.003 the wall's yellow holds in the mirror and is drawn
-            // out downward a little, as his stack's long exposure draws it)
-            ripple: { slope: 0.003 },
+            // them, so the lit wall came back as blue-grey; at 0.003 the wall's yellow holds in the mirror.)
+            // The ripples' tiles 2 cm and 6 mm (the engine's 23 and 5.3 m until hp4-R): his photograph is 68 frames
+            // averaged, so its ripples are not seen, only their spread, drawn down into a soft vertical smear (his one
+            // frame shows them: level bands, as ours did). The surface keeps a tile's slopes while a pixel spans under
+            // 3 of its texels and none past 32 (surface.ts); from the tripod a pixel spans 26 of the 2 cm tile's at the
+            // window's foot (2 mm of water) and more everywhere else, so nearly all their variance goes to the mirror
+            // as the streak (mirror.ts): the same 0.003 of rms slope, the long exposure's average, not one instant.
+            // From the tripod the reflection's step from row to row fell from 1.8 to 1.9 times its source's to 0.34
+            // to 0.44 (his 0.08 to 0.14): the level bands are gone and so is the sky between them. A larger slope
+            // draws no softer: past 0.004 the streak's five taps stack copies of the church's roof (CORE-REQUESTS,
+            // hp4-R). A stone's and a wake's rings are the ripple layer's, not these tiles.
+            ripple: { slope: 0.003, tiles: [0.02, 0.006] },
             milk: 0x9cc8c0,
           },
           walls: {
