@@ -41,7 +41,11 @@
 // chords through every sphere over it), moved by the same wind. So a shadow drifts over the sage, the river and the
 // range with its cloud.
 //
-// COST. Only the pixels the boxes cover are traced, at most 40 steps each, early out once opaque.
+// COST. Only the pixels the boxes cover are traced, at most 40 steps each, early out once opaque. Round three, builder C
+// (the bend's first view, 4000 x 2400, GPU timestamps of this pass: 5.5 ms before): the trace starts where the ray
+// meets the spheres grown by the billows' reach (empty air in the box was 39% of the steps), the fine octave is looked
+// up only near the surface, and the light is worked out once a pixel, at the mean of the points its light comes from
+// (it was 42% of the pass at every step inside) - together 2.9 ms, the colours at his pose within 2 levels.
 // Switches (bend.ts): &sky=deck the 11 August deck instead; &cloudScale= the pass's scale; &cloudSteps=; &cu_<name>=
 // any number of CUMULUS;
 // &rays=1 the 11 August shafts over this sky (his cover has none).
@@ -52,6 +56,7 @@ import {
   CustomBlending,
   Data3DTexture,
   DataTexture,
+  DataUtils,
   DynamicDrawUsage,
   FloatType,
   FrontSide,
@@ -140,6 +145,12 @@ export interface CumulusParams {
   ambBase: number;
   ambTop: number;
   cavity: number;
+  /** The base's lumps (a share of the billows' depth) and its ragged metres (0 and 0: flat, and about 8% fewer steps). */
+  baseLump: number;
+  baseRag: number;
+  /** For finding the cost: 1 the pass shows its steps (red: over 24, green: outside the surface, blue: inside), 2 the
+   *  light not worked out, 3 the step counts for probe(). */
+  debug: number;
 }
 
 export const CUMULUS: CumulusParams = {
@@ -180,6 +191,9 @@ export const CUMULUS: CumulusParams = {
   ambBase: 0.7,
   ambTop: 0.88,
   cavity: 0.35,
+  baseLump: 0.25,
+  baseRag: 16,
+  debug: 0,
 };
 
 /** One cloud of the layout (tile metres, east and north from the tile's west and south edges). */
@@ -220,6 +234,8 @@ export interface Cumulus {
   /** Draw the pass for this frame's camera (call after the camera has moved, before the frame is drawn). */
   render: (renderer: WebGPURenderer, camera: PerspectiveCamera) => void;
   stats: () => Record<string, number>;
+  /** (&cu_debug=3) the pass's step counts summed over the window: all, inside, outside, pixels over 24 and 32. */
+  probe: (renderer: WebGPURenderer) => Promise<Record<string, number>>;
   dispose: () => void;
 }
 
@@ -609,6 +625,24 @@ export function makeCumulus(o: CumulusOptions, p: CumulusParams = CUMULUS): Cumu
     for (let k = 0; k < PUFFS; k++) S.push(textureLoad(puffTex, ivec2(int(k), id)).toVar());
     const amp = textureLoad(puffTex, ivec2(int(PUFFS), id)).x.toVar();
     const Dmax = amp.mul(0.1).add(10).toVar();
+    // the trace's span: where the ray is inside the spheres grown by the billows' reach (each sphere's chord, the
+    // union's first entry and last exit), within the box; a ray that meets none is done at once (round three,
+    // builder C: the empty air the box holds was 39% of the steps)
+    const sIn = float(1e9).toVar();
+    const sOut = float(-1e9).toVar();
+    for (let k = 0; k < PUFFS; k++) {
+      const w = oL.sub(S[k].xyz);
+      const b = dot(w, VL);
+      const rr = S[k].w.add(Dmax);
+      const h2 = b.mul(b).sub(dot(w, w).sub(rr.mul(rr)));
+      If(h2.greaterThan(0), () => {
+        const h = sqrt(h2);
+        sIn.assign(min(sIn, b.negate().sub(h)));
+        sOut.assign(max(sOut, b.negate().add(h)));
+      });
+    }
+    tIn.assign(max(tIn, sIn));
+    tOut.assign(min(tOut, sOut));
     // the noise's own offset for this cloud
     const off = fract(vec3(float(vId).mul(0.6180339), float(vId).mul(0.7548777), float(vId).mul(0.5698403))).mul(7.0).toVar();
     // THE PHASE. A cumulus this size is opaque: what the eye gets from a sunlit face is light scattered many times,
@@ -621,6 +655,11 @@ export function makeCumulus(o: CumulusOptions, p: CumulusParams = CUMULUS): Cumu
     const T = float(1).toVar();
     const acc = vec3(0).toVar();
     const t = tIn.toVar();
+    const nAll = float(0).toVar();
+    const nIn = float(0).toVar();
+    const nSh = float(0).toVar();
+    const qL = vec3(0).toVar();
+    const DL = float(0).toVar();
     // the edge: as soft as a few metres, or a pixel and a half where the cloud is far; the fine billows fade before
     // they are under two pixels (no crawl in orbit)
     const foot = uPix.mul(tIn).toVar();
@@ -644,6 +683,7 @@ export function makeCumulus(o: CumulusOptions, p: CumulusParams = CUMULUS): Cumu
       If(t.greaterThan(tOut).or(T.lessThan(0.012)), () => {
         Break();
       });
+      nAll.addAssign(1);
       const q = oL.add(VL.mul(t)).toVar();
       const s = spheres(q).toVar();
       const sd = max(s, q.z.negate()).toVar();
@@ -653,52 +693,39 @@ export function makeCumulus(o: CumulusOptions, p: CumulusParams = CUMULUS): Cumu
         step.assign(max(sd.sub(Dmax).mul(0.95), dIn));
       }).Else(() => {
         const nz = texture3D(noise, q.div(NOISE_M).add(off)).toVar();
-        const nf = texture3D(noise, q.div(NOISE_M / 4).add(off.yzx)).g;
-        // how deep the billows carve here: the creases between lobes deep, the lobes' crowns shallow
-        const D = float(0.9).sub(nz.r).mul(amp).add(float(1).sub(nf).mul(p.fine).mul(fineK)).toVar();
-        // the surface: the spheres carved in by the billows (rounded Worley lobes, creases between); the base flat,
-        // a little ragged
-        // (a smooth maximum: the base's lip rounded over about 40 m, not a shelf)
-        const sa = s.add(D);
+        // how deep the billows carve here: the creases between lobes deep, the lobes' crowns shallow (the fine
+        // octave only carves more, so the lobes alone bound the surface from outside: the fine look is taken only
+        // where the lobes' surface is within its reach)
+        const Dlo = float(0.9).sub(nz.r).mul(amp).toVar();
         // (the base flat over the cloud, but lumpy at the lobes' scale: the lobes hang to the base's height, the
         // creases between stand up to a quarter of the billows' depth)
-        const sb = q.z.negate().add(float(1).sub(nz.r).mul(amp).mul(0.25)).sub(nz.g.sub(0.5).mul(16));
+        const sb = q.z.negate().add(float(1).sub(nz.r).mul(amp).mul(p.baseLump)).sub(nz.g.sub(0.5).mul(p.baseRag)).toVar();
+        const D = Dlo.toVar();
+        If(max(s.add(Dlo), sb).lessThan(fineK.mul(p.fine).add(dIn)), () => {
+          const nf = texture3D(noise, q.div(NOISE_M / 4).add(off.yzx)).g;
+          D.addAssign(float(1).sub(nf).mul(p.fine).mul(fineK));
+        });
+        // the surface: the spheres carved in by the billows (rounded Worley lobes, creases between); the base flat,
+        // a little ragged (a smooth maximum: the base's lip rounded over about 40 m, not a shelf)
+        const sa = s.add(D);
         const hk = max(float(40).sub(abs(sa.sub(sb))), 0).div(40);
         const surf = max(sa, sb).add(hk.mul(hk).mul(10)).toVar();
         If(surf.greaterThan(0), () => {
+          nSh.addAssign(1);
           // outside the billows: on toward the surface (the carved surface is no true distance: the billows' slope
           // reaches about three, so a step of a third of it never jumps a lobe; a longer one left cracks and holes)
           step.assign(max(surf.mul(p.lip), dIn));
         }).Else(() => {
+          nIn.addAssign(1);
           const dens = TSL.clamp(surf.negate().div(edge), 0, 1).toVar();
-          // THE SUN'S PATH. The cloud's own bulk: chords toward the sun through its spheres shrunk by the billows'
-          // mean carve (so a lobe that stands out of them is in the sun, a crease inside them is not); then two looks
-          // toward the sun through the lobed surface, a lobe's size and a cloud's, so each lobe is lit on its sun side
-          // and shaded on the side away
-          let od: N = float(0);
-          for (let k = 0; k < PUFFS; k++) {
-            const w = S[k].xyz.sub(q);
-            const b = dot(w, LL);
-            const r = max(S[k].w.sub(shrink), 1);
-            const h2 = r.mul(r).sub(dot(w, w).sub(b.mul(b)));
-            const h = sqrt(max(h2, 0));
-            od = od.add(max(b.add(h).sub(max(b.sub(h), 0)), 0));
-          }
-          const l1 = TSL.clamp(lobes(q.add(LL.mul(d1))).negate().div(d1.mul(0.6)), 0, 1);
-          const l2 = TSL.clamp(lobes(q.add(LL.mul(d2))).negate().div(d2.mul(0.4)), 0, 1);
-          const odS = od.mul(p.macroK).add(l1.mul(d1)).add(l2.mul(d2.sub(d1))).mul(sigmaSun).toVar();
-          const sunT = exp(odS.negate())
-            .mul(ph0)
-            .add(exp(odS.mul(-p.ms2b)).mul(ph1).mul(p.ms2a))
-            .add(exp(odS.mul(-p.ms3b)).mul(p.ms3a))
-            .div(1 + p.ms2a + p.ms3a);
-          // THE SKY'S LIGHT: less toward the base, less in the creases
-          const hgt = TSL.clamp(q.z.div(vB.z), 0, 1);
-          const cav = smoothstep(0.2, 0.8, D.div(amp)).mul(smoothstep(5, 40, q.z));
-          const sky = mix(float(p.ambBase), float(p.ambTop), smoothstep(0, 0.6, hgt)).mul(float(1).sub(cav.mul(p.cavity)));
-          const L = uLit.mul(sunT).add(uShade.mul(sky));
+          // the light is worked out once, after the trace, at the mean of the points the pixel's light comes from
+          // (builder C: the light at every step was 42% of the pass; the colour at his pose moved by 1 to 2 levels)
           const Ts = exp(dens.mul(-sigma).mul(step)).toVar();
-          acc.addAssign(L.mul(T.mul(float(1).sub(Ts))));
+          // (the point is the mean of the steps' points weighted by what each adds to the pixel, so it moves smoothly
+          // with the ray: kept at one step's sample, it jumped by whole steps and crawled in orbit)
+          const wgt = T.mul(float(1).sub(Ts));
+          qL.addAssign(q.add(VL.mul(step.mul(0.5))).mul(wgt));
+          DL.addAssign(D.mul(wgt));
           T.mulAssign(Ts);
           // deep inside, longer steps (what is behind the first few metres hardly shows)
           step.assign(dIn.add(max(surf.negate().sub(edge), 0).mul(0.5)));
@@ -706,7 +733,39 @@ export function makeCumulus(o: CumulusOptions, p: CumulusParams = CUMULUS): Cumu
       });
       t.addAssign(step);
     });
+    // THE LIGHT, once, at the mean point (the sum of T (1 - Ts) q over (1 - T): about where the veil passes a half).
+    // The sun's path: the cloud's own bulk (chords toward the sun through its spheres shrunk by the billows' mean
+    // carve, so a lobe that stands out of them is in the sun, a crease inside them is not), then two looks toward the sun through the lobed surface, a lobe's size and a cloud's, so each
+    // lobe is lit on its sun side and shaded on the side away
+    const wSum = max(float(1).sub(T), 1e-6);
+    qL.divAssign(wSum);
+    DL.divAssign(wSum);
+    let od: N = float(0);
+    for (let k = 0; k < PUFFS; k++) {
+      const w = S[k].xyz.sub(qL);
+      const b = dot(w, LL);
+      const r = max(S[k].w.sub(shrink), 1);
+      const h2 = r.mul(r).sub(dot(w, w).sub(b.mul(b)));
+      const h = sqrt(max(h2, 0));
+      od = od.add(max(b.add(h).sub(max(b.sub(h), 0)), 0));
+    }
+    const l1 = TSL.clamp(lobes(qL.add(LL.mul(d1))).negate().div(d1.mul(0.6)), 0, 1);
+    const l2 = TSL.clamp(lobes(qL.add(LL.mul(d2))).negate().div(d2.mul(0.4)), 0, 1);
+    const odS = od.mul(p.macroK).add(l1.mul(d1)).add(l2.mul(d2.sub(d1))).mul(sigmaSun).toVar();
+    const sunT = exp(odS.negate())
+      .mul(ph0)
+      .add(exp(odS.mul(-p.ms2b)).mul(ph1).mul(p.ms2a))
+      .add(exp(odS.mul(-p.ms3b)).mul(p.ms3a))
+      .div(1 + p.ms2a + p.ms3a);
+    // THE SKY'S LIGHT: less toward the base, less in the creases
+    const hgt = TSL.clamp(qL.z.div(vB.z), 0, 1);
+    const cav = smoothstep(0.2, 0.8, DL.div(amp)).mul(smoothstep(5, 40, qL.z));
+    const sky = mix(float(p.ambBase), float(p.ambTop), smoothstep(0, 0.6, hgt)).mul(float(1).sub(cav.mul(p.cavity)));
+    const L = p.debug === 2 ? uLit.mul(0.5).add(uShade) : uLit.mul(sunT).add(uShade.mul(sky));
+    acc.assign(L.mul(float(1).sub(T)));
     const a = float(1).sub(T).mul(haze);
+    if (p.debug === 1) return vec4(smoothstep(23.5, 24.5, nAll).mul(0.5), nSh.div(steps * 2), nIn.div(steps * 2), 0);
+    if (p.debug === 3) return vec4(nAll, nIn, nSh, 0);
     return vec4(acc.mul(haze), a);
   })();
   mat.fragmentNode = shade;
@@ -875,12 +934,28 @@ export function makeCumulus(o: CumulusOptions, p: CumulusParams = CUMULUS): Cumu
     kind: 'cumulus',
     params: p,
     clouds,
-    clear: o.clear,
+    clear: p.debug === 1 ? (): N => vec3(0, 0, 0) : o.clear,
     screen,
     share,
     hour,
     update,
     render,
+    probe: async (renderer: WebGPURenderer) => {
+      const w = target.width;
+      const h = target.height;
+      const px = (await (renderer as any).readRenderTargetPixelsAsync(target, 0, 0, w, h)) as Uint16Array;
+      const out = { all: 0, inside: 0, shell: 0, px: 0, over24: 0, over32: 0, w, h };
+      for (let i = 0; i < w * h; i++) {
+        const a = DataUtils.fromHalfFloat(px[i * 4]);
+        if (a > 0) out.px++;
+        if (a > 24) out.over24++;
+        if (a > 32) out.over32++;
+        out.all += a;
+        out.inside += DataUtils.fromHalfFloat(px[i * 4 + 1]);
+        out.shell += DataUtils.fromHalfFloat(px[i * 4 + 2]);
+      }
+      return out;
+    },
     stats: () => ({ clouds: clouds.length, drawn: count, rendered, passW: target.width, passH: target.height, ...timings }),
     dispose: () => {
       noise.dispose();
