@@ -99,6 +99,12 @@ const FAR_HALF = FAR_ARM.inner / 2 / RADIUS;
 const FAR_VIEW_LENS = 1.75;
 const FAR_VIEW_MID = 0.07;
 const FAR_VIEW_DROP = 0.14;
+/** The arm's left limit, radians from its middle: its right's. (It is 76 degrees of its circle each way: tried
+ *  longer on the left, to take its end behind the frame's left wing, and it only comes round toward the eye. So
+ *  its left end's front is drawn as the rest is: farArm0.) */
+const FAR_LEFT = FAR_HALF;
+/** The arm's stylobate on the page: this far from the stand's highest tips toward its dense top (_rome-head.ts). */
+const FAR_FOOT = 0.6;
 export const FAR_NEAREST =FAR_APEX - RADIUS * (1 - Math.cos(FAR_HALF)) - 13;
 const ramp = (r: RGB[]) => r.map((c) => `vec3(${f(c[0] / 255)}, ${f(c[1] / 255)}, ${f(c[2] / 255)})`).join(', ');
 
@@ -580,6 +586,8 @@ const float Z_OUT = ${f(Z_OUT)};
 const float Z_FAR = ${f(Z_FAR)};
 const float FAR_APEX = ${f(FAR_APEX)};
 const float FAR_HALF = ${f(FAR_HALF)};
+const float FAR_L = ${f(FAR_LEFT)};
+const float FAR_FOOT = ${f(FAR_FOOT)};
 const float FAR_X = ${f(FAR_ARM.aside)};
 // the far arm's own lens (times the wall's, at a window 2000 px wide), its middle right of the window's (window
 // widths), and its eye over the stylobate where the page's is at it (m): farView
@@ -697,19 +705,20 @@ float farShield(vec2 q) {
   float ti = max(ax - 0.75 + 0.42 * max(0.0, q.y - 3.5), abs(q.y - 4.1) - 0.75);
   return min(min(sh, keys), ti);
 }
-vec3 farArm0(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light L, float mpx, float t) {
+// Out: the arm's light premultiplied, and in a what is left of whatever is behind it (1: none of the arm here).
+vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float mpx, float t) {
   vec2 C = vec2(FAR_X, wall + FAR_APEX - RAD);
   float A = dx * dx + 1.0, rA = sqrt(A);
   float Bq = dx * C.x + C.y, CC = dot(C, C);
   float disc0 = Bq * Bq - A * (CC - RAD * RAD);
   float z0 = disc0 > 0.0 ? (Bq + sqrt(disc0)) / A : -1.0;
   float th0 = z0 > 0.0 ? atan(dx * z0 - C.x, z0 - C.y) : 9.0;
-  bool inArc = abs(th0) <= FAR_HALF;
+  bool inArc = th0 >= -FAR_L && th0 <= FAR_HALF;
   // travertine under the whole sky, cleaner than the near face (his frame: 223,218,211 lit, 167,160,153 in shade)
   vec3 stone = vec3(0.7, 0.625, 0.53);
   vec3 lit = stone * (L.sky * 0.95 + L.ground * 0.3);
   vec3 shd = stone * (L.sky * 0.3 + L.ground * 0.2);
-  vec3 c = col;
+  vec4 c = vec4(0.0, 0.0, 0.0, 1.0);
   float zSeen = 300.0;
 
   // ---- the trees behind the arm's middle: a canopy against the sky
@@ -726,13 +735,13 @@ vec3 farArm0(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light
       float lobe = fbm3(vec2(at * 3.1, yt * 0.55));
       float deepn = clamp((topy - yt) / 5.0, 0.0, 1.0);
       vec3 leaf = mix(vec3(0.2, 0.27, 0.13), vec3(0.055, 0.085, 0.045), clamp(0.25 + 0.75 * deepn - 0.5 * (lobe - 0.5), 0.0, 1.0)) * L.sky;
-      c = mix(c, mix(leaf, air, 0.5), cv);
+      c = mix(c, vec4(mix(leaf, air, 0.5), 0.0), cv);
     }
   }
 
   // ---- the arm's two ends: fronts across its depth, their pilasters, the arms over them
   for (int e = 0; e < 2; e++) {
-    float the = e == 0 ? -FAR_HALF : FAR_HALF;
+    float the = e == 0 ? -FAR_L : FAR_HALF;
     vec2 ev = vec2(sin(the), cos(the));
     float den = dx * ev.y - ev.x;
     if (abs(den) < 1e-5) continue;
@@ -744,24 +753,47 @@ vec3 farArm0(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light
     float fw = z * mpx * rA;
     float along = rho - RAD;                        // metres through the arm, from its first row
     float mid = along - 0.5 * ROWDZ.w;
-    vec3 f = c; float cv = 0.0;
+    vec3 f = vec3(0.0); float cv = 0.0;
     if (y > -0.5 && y < Y_CORNICE) {
       cv = 1.0;
-      // four columns across the arm's depth, the three aisles open between them in the colonnade's own shade
+      // four columns across the arm's depth, shaped and lit as the first row's; the three aisles open between
+      // them as the bays are (the far side's daylight low, the ceiling's shade high); the square's low air
       float pil = 0.0, nx = 0.0;
       for (int k = 0; k < 4; k++) {
-        float pk = 1.0 - smoothstep(ROWR[k] * 1.05 - fw, ROWR[k] * 1.05 + fw, abs(along - ROWDZ[k]));
-        if (pk > pil) { pil = pk; nx = clamp((along - ROWDZ[k]) / ROWR[k], -1.0, 1.0); }
+        float rk = ROWR[k] * (y < Y_SHAFT0 ? 1.22 : y > Y_ECHINUS ? 1.14 : 1.0 - (1.0 - TAPER) * max(0.0, ((y - Y_SHAFT0) / (Y_SHAFT1 - Y_SHAFT0) - 0.33) / 0.67));
+        float pk = clamp((rk - abs(along - ROWDZ[k])) / fw + 0.5, 0.0, 1.0);
+        if (pk > pil) { pil = pk; nx = clamp((along - ROWDZ[k]) / rk, -1.0, 1.0); }
       }
-      vec3 open = mix(shd * 0.5, shd * 0.95, smoothstep(Y_COL - 7.0, 1.0, y));
-      f = mix(open, mix(shd, lit, 0.3 + 0.7 * sqrt(max(0.0, 1.0 - nx * nx))), pil);
-      if (y > Y_COL) f = lit * (y > Y_FRIEZE + 0.44 ? 1.04 : y > Y_FRIEZE ? 0.66 : 0.95);
-      if (y < 0.0) f = lit * 0.9;
-    } else if (y >= Y_CORNICE && y < Y_RAIL1) {
-      cv = 1.0; f = lit * (y > Y_RAIL0 ? 1.02 : 0.93);
+      vec3 open = mix(L.far * vec3(0.5, 0.49, 0.47), shd * 0.42, smoothstep(Y_COL - 8.5, Y_COL - 2.0, y));
+      f = mix(open, mix(shd, lit, 0.3 + 0.7 * sqrt(max(0.0, 1.0 - nx * nx))) * (1.0 - 0.2 * smoothstep(Y_COL - 2.2, Y_COL, y) - 0.1 * step(y, Y_PLINTH)), pil);
+      if (y > Y_COL) f = y < Y_ARCH ? lit * 0.95 : y < Y_FRIEZE ? lit * (1.0 - 0.16 * smoothstep(Y_FRIEZE - 0.7, Y_FRIEZE, y)) : y < Y_FRIEZE + 0.46 ? mix(shd, lit, 0.3) : lit * 1.05;
+      if (y < 0.0) f = lit * (0.86 - 0.12 * step(0.5, fract(-y / 0.16)));
+      f = mix(f, air, 0.16 * (1.0 - smoothstep(0.0, 7.0, y)));
+    } else if (y >= Y_CORNICE && y < Y_HEAD) {
+      // over it, as over the first row: the balustrade (a pedestal over each column, balusters and the sky between),
+      // and a saint on each pedestal
+      float dl = 99.0, kn = 0.0;
+      for (int k = 0; k < 4; k++) if (abs(along - ROWDZ[k]) < abs(dl)) { dl = along - ROWDZ[k]; kn = float(k); }
+      if (y < Y_BPLINTH) { cv = 1.0; f = lit * 0.95; }
+      else if (y < Y_RAIL0) {
+        float ped = 1.0 - smoothstep(0.6 - fw, 0.6 + fw, abs(dl));
+        float xl = (fract(along / 0.42) - 0.5) * 0.42;
+        float bal = clamp((balR((y - Y_BPLINTH) / (Y_RAIL0 - Y_BPLINTH)) * 1.25 - abs(xl)) / fw + 0.5, 0.0, 1.0);
+        cv = max(ped, bal); f = lit * mix(0.86, 0.98, ped);
+      } else if (y < Y_RAIL1) { cv = 1.0; f = lit * (1.03 - 0.2 * (1.0 - smoothstep(0.0, 0.1 + fw, y - Y_RAIL0))); }
+      else if (y < Y_FEET) { cv = 1.0 - smoothstep(0.46 - fw, 0.46 + fw, abs(dl)); f = lit * 0.92; }
+      else {
+        float H = Y_HEAD - Y_FEET;
+        vec2 q = vec2(dl / H, (y - Y_FEET) / H);
+        if (abs(q.x) < 0.37) {
+          vec4 sv = textureLod(uFar, vec2((mod(kn + float(e), 3.0) + clamp(q.x / 0.75 + 0.5, 0.01, 0.99)) / 3.0, 1.0 - (q.y * 0.94 + 0.03)), log2(max(192.0 * fw / H, 1.0)));
+          cv = smoothstep(0.35, 0.65, sv.r);
+          f = lit * 0.8 * (1.0 - 0.5 * sv.g);
+        }
+      }
     }
     float edge = clamp((ROWDZ.w + 1.3 - along) / fw, 0.0, 1.0);
-    if (cv * edge > 0.0 && z < zSeen) { c = mix(c, mix(f, air, 1.0 - exp(-z / 1150.0)), cv * edge); if (cv * edge > 0.5) zSeen = z; }
+    if (cv * edge > 0.0 && z < zSeen) { c = mix(c, vec4(mix(f, air, 1.0 - exp(-z / 1150.0)), 0.0), cv * edge); if (cv * edge > 0.5) zSeen = z; }
   }
   if (!inArc || zSeen < z0) return c;
 
@@ -777,7 +809,7 @@ vec3 farArm0(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light
     float y3 = ye + dy * z3;
     vec3 inside = y3 > 0.0 ? mix(L.far * vec3(0.5, 0.49, 0.47), shd * 0.42, smoothstep(Y_COL - 8.5, Y_COL - 2.0, y3)) : shd * 1.0;
     if (y0 < 0.0) inside = lit * (0.86 - 0.12 * step(0.5, fract(-y0 / 0.16)));    // the steps
-    c = mix(inside, air, haze);
+    c = vec4(mix(inside, air, haze), 0.0);
     float low = 0.16 * (1.0 - smoothstep(0.0, 7.0, y0));   // the square's low air: the foot is paler than the head
     if (y0 >= 0.0) {
       for (int k = 3; k >= 0; k--) {
@@ -794,7 +826,7 @@ vec3 farArm0(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light
         float fk = zk * mpx * rA;
         for (int j = -1; j <= 1; j++) {
           float ai = floor(ak + 0.5) + float(j);
-          if (abs(ai) * BAY_A > FAR_HALF + 0.01) continue;
+          if (ai * BAY_A > FAR_HALF + 0.01 || ai * BAY_A < -FAR_L - 0.01) continue;
           vec2 Ck = C + Rk * vec2(sin(ai * BAY_A), cos(ai * BAY_A));
           float perp = (Ck.x - dx * Ck.y) / rA;
           float cv = clamp((r - abs(perp)) / fk + 0.5, 0.0, 1.0);
@@ -804,11 +836,11 @@ vec3 farArm0(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light
           float round = sqrt(max(0.0, 1.0 - nx * nx));
           vec3 sh = k == 0 ? mix(shd, lit, 0.3 + 0.7 * round) * (1.0 + 0.05 * nx * L.sunDir.x) : mix(shd * 0.62, shd * 1.2, round) * (1.0 - 0.07 * float(k));
           sh *= 1.0 - 0.2 * smoothstep(Y_COL - 2.2, Y_COL, yk) - 0.1 * step(yk, Y_PLINTH);
-          c = mix(c, mix(sh, air, 1.0 - exp(-zk / 1150.0)), cv);
+          c = mix(c, vec4(mix(sh, air, 1.0 - exp(-zk / 1150.0)), 0.0), cv);
         }
       }
     }
-    c = mix(c, air, low);
+    c = mix(c, vec4(air, 0.0), low);
     // the nearest of the crowd stand against the steps and the columns' feet: their heads a ragged line
     {
       float px0 = th0 * RAD / 0.62;
@@ -816,11 +848,12 @@ vec3 farArm0(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light
       // (a palm held up here and there, as in his frame: a blade over the heads)
       float pc = floor(px0 * 0.8), pr = hash11(pc * 1.9 + 4.0);
       float palm = step(0.8, pr) * (1.0 - smoothstep(0.1, 0.3 + fw0 * 2.0, abs(fract(px0 * 0.8) - 0.5 - 0.6 * (hash11(pc + 2.0) - 0.5) * (y0 + 0.5 - hd)))) * (1.0 - smoothstep(hd + 0.5 + 2.2 * hash11(pc * 3.1), hd + 0.9 + 2.2 * hash11(pc * 3.1), y0 + 0.5));
-      float kc = (1.0 - smoothstep(hd - fw0, hd + fw0, y0 + 0.5)) * (1.0 - smoothstep(FAR_HALF - 0.05, FAR_HALF, abs(th0)));
+      float endk = (1.0 - smoothstep(FAR_HALF - 0.05, FAR_HALF, th0)) * smoothstep(-FAR_L, -FAR_L + 0.05, th0);
+      float kc = (1.0 - smoothstep(hd - fw0, hd + fw0, y0 + 0.5)) * endk;
       float hs = hash11(floor(px0) * 1.7 + 3.0);
       vec3 person = mix(vec3(0.04, 0.043, 0.052), vec3(0.36, 0.34, 0.32), smoothstep(0.6, 0.97, hs)) * (L.sky * 0.9);
-      c = mix(c, mix(vec3(0.2, 0.24, 0.13) * L.sky, air, 0.3), palm * 0.7 * (1.0 - smoothstep(FAR_HALF - 0.05, FAR_HALF, abs(th0))));
-      c = mix(c, mix(person, air, 0.28), kc * 0.9);
+      c = mix(c, vec4(mix(vec3(0.2, 0.24, 0.13) * L.sky, air, 0.3), 0.0), palm * 0.7 * endk);
+      c = mix(c, vec4(mix(person, air, 0.28), 0.0), kc * 0.9);
     }
     return c;
   }
@@ -877,7 +910,7 @@ vec3 farArm0(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light
   }
   // each block of the long courses its own tone, faintly
   f *= 0.97 + 0.06 * hash11(floor(sarc / 2.1) + floor(y0 * 1.3) * 13.0);
-  return mix(c, mix(f, air, haze), cv);
+  return mix(c, vec4(mix(f, air, haze), 0.0), cv);
 }
 // One row of the far crowd: u, people across it; r, which row.
 vec3 farPeople(float u, float r) {
@@ -894,25 +927,25 @@ vec3 farPeople(float u, float r) {
 // a head is more than a few pixels: by how far under the eye's level the ray looks, so the band has no lower edge.
 // Beside the arm's ends they go into the air toward the horizon. Until then they were a ring 13 m deep seen from the
 // cornice's height, and the arm stood on a cut-out edge over empty air.)
-vec3 farArm(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light L, float mpx, float t) {
-  vec3 c = farArm0(dx, dy, ye, wall, col, air, L, mpx, t);
+vec4 farArm(float dx, float dy, float ye, float wall, vec3 air, Light L, float mpx, float t) {
+  vec4 c = farArm0(dx, dy, ye, wall, air, L, mpx, t);
   float hh = ye - 1.15;                              // the eye over their heads
   if (dy > -0.0005 || hh < 0.5) return c;
   vec2 C = vec2(FAR_X, wall + FAR_APEX - RAD);
   float zg = hh / -dy;
   vec2 P = vec2(dx * zg, zg);
   float fromArm = RAD - 0.6 - length(P - C);
-  float ang = abs(atan(P.x - C.x, P.y - C.y));
+  float ang = atan(P.x - C.x, P.y - C.y);
   // before the arm's first row; before its ends' fronts; beside it, going into the air toward the horizon
   // (sideways of its ends they thin into the air within some 50 m, and toward the horizon there: no horizon is drawn)
-  float lat = max(abs(P.x - C.x) - RAD * sin(FAR_HALF), 0.0);
-  float k = (ang < FAR_HALF ? smoothstep(-0.6, 0.3, fromArm) : 1.0) * exp(-lat / 12.0) * mix(1.0, smoothstep(0.003, 0.026, -dy), smoothstep(0.0, 3.0, lat));
+  float lat = max(max(P.x - C.x - RAD * sin(FAR_HALF), C.x - RAD * sin(FAR_L) - P.x), 0.0);
+  float k = (ang < FAR_HALF && ang > -FAR_L ? smoothstep(-0.6, 0.3, fromArm) : 1.0) * exp(-lat / 12.0) * mix(1.0, smoothstep(0.003, 0.026, -dy), smoothstep(0.0, 3.0, lat));
   // (and across the window: nearer the eye the square is narrower than the arm's ends stand apart in the picture,
   // and the band would run on to the window's edges, across the rail)
-  float endZ = C.y + RAD * cos(FAR_HALF);
-  k *= exp(-max(abs(dx - C.x / endZ) - RAD * sin(FAR_HALF) / endZ, 0.0) / 0.035);
+  float dxR = (C.x + RAD * sin(FAR_HALF)) / (C.y + RAD * cos(FAR_HALF)), dxL = (C.x - RAD * sin(FAR_L)) / (C.y + RAD * cos(FAR_L));
+  k *= exp(-max(max(dx - dxR, dxL - dx), 0.0) / 0.035);
   for (int e = 0; e < 2; e++) {
-    float the = e == 0 ? -FAR_HALF : FAR_HALF;
+    float the = e == 0 ? -FAR_L : FAR_HALF;
     vec2 ev = vec2(sin(the), cos(the));
     float den = dx * ev.y - ev.x;
     if (abs(den) < 1e-5) continue;
@@ -936,28 +969,32 @@ vec3 farArm(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light 
   person = mix(person, vec3(0.14, 0.132, 0.128), clamp(fpx / 0.25 - 0.2, 0.0, 0.75));
   vec3 crowd = person * (L.sky * 0.9);
   float hz = clamp(0.26 + 0.5 * (1.0 - fade) + 0.6 * (1.0 - exp(-max(zg - 280.0, 0.0) / 300.0)), 0.0, 1.0);
-  return mix(c, mix(crowd, air, hz), k * 0.92);
+  return mix(c, vec4(mix(crowd, air, hz), 0.0), k * 0.92);
 }
-// The far view whole: the sky, and at the eye's level the far arm standing in the square's air. rd: the ray, (dx, dy,
-// 1); the rest as farArm's.
-vec3 farView(vec3 rd0, float ye, float wall, vec3 lw, Light L, float mpx, float tt) {
-  // (the far view's horizon stands FAR_DROP of a window's height under the window's middle, the sky's with it: the
-  // arm comes out from under the opener photograph's foot within a quarter of a window of scroll, and the stand's
-  // tips come up to its foot as the title arrives)
+// The far view: the sky of that morning, fixed in the window (its horizon FAR_DROP of a window's height under the
+// window's middle). rd0: the ray, (dx, dy, 1). The far arm is no longer part of it (farArmAt).
+vec3 farView(vec3 rd0, vec3 lw, float tt) {
   vec3 rd = vec3(rd0.x, rd0.y + FAR_DROP * uView.y / FOCAL, 1.0);
   vec3 sk = skyAt(rd, tt, lw);
   // under the horizon the square's own pale light, a little warm
-  sk = mix(sk, sk * vec3(0.99, 0.975, 0.95), smoothstep(-0.02, -0.34, rd.y));
-  vec3 air = lw.x * vec3(0.905, 0.93, 0.955) + lw.y * vec3(0.93, 0.95, 0.965) + lw.z * vec3(0.62, 0.74, 0.84);
-  // The arm is seen as his frame -009 has it (October 9, 2026): from a little over the crowd's heads, through a
-  // longer lens (FAR_LENS at Jack's window, and in proportion to a window's width, so it takes the same share of
-  // any window), its middle FAR_MID of a window's width right of the window's. Its eye follows the page's by a
-  // tenth, so it still rides the right way and hardly at all. From the page's own eye, 22 to 27 m up at the wall's
-  // focal length, it was 190 px tall, its foot curved like a model's seen from above, on empty air.
+  return mix(sk, sk * vec3(0.99, 0.975, 0.95), smoothstep(-0.02, -0.34, rd.y));
+}
+// The far arm, on the page (October 9, 2026, later). It stood in the window, at the eye's level, and the stand of
+// fronds rode up past it with the page: so for most of its passage its foot and the square under it were over bare
+// air (a model in fog), and the one moment that read was when the stand's tips stood before its foot. Now it rides
+// the page with the stand, as a camera tilting down from the sky finds it: its stylobate FAR_FOOT of the way from the
+// stand's highest tips to its dense top (foot: that line, document px), so its foot is behind the tips from the
+// moment it comes into the window, and it is exactly where it is on the page whatever the scroll: nothing of it is
+// placed by script. Seen as his frame -009 has it: from a little over the crowd's heads (FAR_EYE), through a longer
+// lens (FAR_LENS at Jack's window, and in proportion to a window's width, so it takes the same share of any window),
+// its middle FAR_MID of a window's width right of the window's. x: css px across the window; out as farArm0's.
+vec4 farArmAt(float x, float docY, float foot, float wall, vec3 lw, Light L, float mpx, float tt) {
   float lens = FAR_LENS * uRes.x / 2000.0;
-  vec2 fr = vec2((rd.x - FAR_MID * uRes.x / FOCAL) / lens + FAR_X / (wall + FAR_APEX), rd.y / lens);
-  if (fr.y > -0.22 && fr.y < 0.1) sk = farArm(fr.x, fr.y, FAR_EYE + 0.1 * ye, wall, sk, air, L, mpx / lens, tt);
-  return sk;
+  float hor = foot - FAR_EYE * FOCAL * lens / (wall + FAR_APEX);
+  vec2 fr = vec2(((x - 0.5 * uRes.x) / FOCAL - FAR_MID * uRes.x / FOCAL) / lens + FAR_X / (wall + FAR_APEX), (hor - docY) / (FOCAL * lens));
+  if (fr.y <= -0.22 || fr.y >= 0.1) return vec4(0.0, 0.0, 0.0, 1.0);
+  vec3 air = lw.x * vec3(0.905, 0.93, 0.955) + lw.y * vec3(0.93, 0.95, 0.965) + lw.z * vec3(0.62, 0.74, 0.84);
+  return farArm(fr.x, fr.y, FAR_EYE, wall, air, L, mpx / lens, tt);
 }
 `;
 
@@ -1418,6 +1455,11 @@ void main() {
       float skyA = uHead.x > 0.5 ? step(uCov.y, docY) : 1.0;
       if (uRing.z > 0 && (docY > uHead.w - 8.0 || (uHead.x > 0.5 && docY < uCov.w + 6.0)))
         fd = texelFetch(uMass, ivec2(int(gl_FragCoord.x), (uRing.x + uRing.y - 1 - int(gl_FragCoord.y)) % uRing.z), 0);
+      // the far arm, on the page behind that depth (farArmAt): one more layer of what rides the page here
+      {
+        vec4 arm = farArmAt(p.x, docY, mix(uHead.w, uHead.z, FAR_FOOT), wall, lw, L, 1.0 / (FOCAL * uCol.y), t * move);
+        fd = vec4(fd.rgb + (1.0 - fd.a) * arm.rgb, fd.a + (1.0 - fd.a) * (1.0 - arm.a));
+      }
       // The sky and the far arm (farView). Between uFarY's lines they are the fixed canvas's (FAR, under this one):
       // this canvas is clear there wherever none of the fronds' depth is, and shades the far view only where a
       // blade's edge shares a pixel with it (taken out again at the end). And on a page with that canvas nothing is
@@ -1425,7 +1467,7 @@ void main() {
       bool farHere = docY >= uFarY.x && docY < uFarY.y;
       if (farHere && !front && fd.a <= 0.0 && alphaSaint <= 0.0) { o = vec4(0.0); return; }
       vec3 sk = vec3(0.0);
-      if (!(uFarY.z > 0.5 && fd.a >= 1.0)) sk = farView(rd, ye, wall, lw, L, 1.0 / (FOCAL * uCol.y), t * move);
+      if (!(uFarY.z > 0.5 && fd.a >= 1.0)) sk = farView(rd, lw, t * move);
       outA = fd.a + (1.0 - fd.a) * skyA;
       back = (fd.rgb + sk * (1.0 - fd.a) * skyA) / max(outA, 1e-4);
       backFloor = 0.25 * inR;
@@ -1818,7 +1860,7 @@ void main() {
   vec3 rd = vec3((p.x - 0.5 * uRes.x) / FOCAL, -(p.y - 0.5 * uView.y) / FOCAL, 1.0);
   vec3 lw = lightWeights(docY);
   float move = 1.0 - smoothstep(uStill.x, uStill.y, docY) * (1.0 - smoothstep(uStill.z, uStill.w, docY));
-  vec3 sk = farView(rd, ye, WALL / s, lw, lightAt(lw), 1.0 / (FOCAL * uCol.y), uView.w * move);
+  vec3 sk = farView(rd, lw, uView.w * move);
   float inR = uCol.w > 0.0 ? 1.0 - smoothstep(uCol.w + 30.0, uCol.w + 250.0, p.x) : 0.0;
   o = vec4(finish(sk, 0.25 * inR) + (hash12(gl_FragCoord.xy + vec2(0.0, uView.z)) - 0.5) / 255.0, 1.0);
 }`;
