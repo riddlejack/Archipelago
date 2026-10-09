@@ -6,7 +6,7 @@ import { IslandGovernor } from './governor';
 import { groundTextureUrls, makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
 import { makeLight } from './light';
-import { VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
+import { ANTIALIASES, VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
 import type { ArrivalPhoto, ArrivalShown, BenchResult, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
@@ -41,6 +41,8 @@ let lastCompile = { scene: 0, held: 0, first: 0 };
 /** A phase of the mount on the performance timeline (island:<name>), for the load check (tools/page-checks/load.mjs). */
 /** How long the reveal waits for what an island holds it for (ctx.hold), from the end of its build. */
 const HOLD_LIMIT_MS = 8000;
+/** The longest the reveal's shader building may have taken (ms, this thread) for the antialias step to be offered. */
+const AA_STEP_BUILD_MS = 400;
 const mark = (name: string): void => {
   try {
     performance.mark(`island:${name}`);
@@ -589,9 +591,17 @@ async function build(
   cover?.(0, ctx);
 
   // ---- the frame
-  const aaAsked = q.get('aa');
-  const antialias: Antialias = aaAsked === 'fxaa' || aaAsked === 'none' ? aaAsked : 'msaa';
-  const frame = makeFrame(renderer, scene, camera, antialias, sky?.background ?? null);
+  // the island's antialias (`def.antialias`, default MSAA), ?aa= over it; the governor's antialias step gives MSAA
+  // up for `def.antialiasStep` at full pixels before any pixel is given up (governor.ts), where the island asks for
+  // it and nothing holds the antialias
+  const aaAsked = q.get('aa') as Antialias | null;
+  const aaHeld = aaAsked !== null && ANTIALIASES.includes(aaAsked);
+  const islandAA: Antialias = aaHeld ? (aaAsked as Antialias) : (def.antialias ?? 'msaa');
+  const aaStep: Antialias | null = def.antialiasStep ?? null;
+  governor.aaStep = islandAA === 'msaa' && !aaHeld && aaStep !== null;
+  const aaWanted = (): Antialias => (governor.aaStep && governor.postAA && aaStep ? aaStep : islandAA);
+  const covAsked = q.get('coverage');
+  const frame = makeFrame(renderer, scene, camera, aaWanted(), sky?.background ?? null, covAsked === 'dither' || covAsked === 'hash' ? covAsked : 'half');
   // the plinth under a sky: the air's colour below the slab, darkened (its albedo, and its floor as shown)
   const plinthFloor = (e: number): number[] => {
     if (!sky) return PLINTH_FLOOR_SRGB;
@@ -995,6 +1005,7 @@ async function build(
   const stopTierWatch = governor.onChange(() => {
     rig.drift = !governor.spec.still;
     surface?.setTier(governor.tier);
+    if (frame.antialias !== aaWanted()) void frame.setAntialias(aaWanted(), compileAll).then(() => (dirty = true));
     if (governor.spec.scale !== drawnScale) {
       drawnScale = governor.spec.scale;
       resize = true;
@@ -1216,6 +1227,9 @@ async function build(
   compiled.scene = await compileAll();
   if (await settled) compiled.held = await compileAll();
   mark('compile');
+  // the antialias step makes the scene pass's shaders again on this thread (renderer.ts, the antialias), about as
+  // long as the reveal's took: it is offered only where that was short, so a slow frame is never traded for a freeze
+  if (frame.compileMs.build > AA_STEP_BUILD_MS) governor.aaStep = false;
   revealed = true;
   const before = pipelineCount();
   light.invalidate();
@@ -1251,6 +1265,7 @@ async function build(
     triangles,
     depth: shared.depth,
     antialias: frame.antialias === 'msaa' ? 'msaa 4x' : frame.antialias,
+    postAA: governor.postAA,
     shadowMap: light.sun.shadow.mapSize.x,
     toneMapping: def.light?.tone === 'neutral' ? 'Khronos neutral' : 'ACES filmic',
     exposure: renderer.toneMappingExposure,
@@ -1288,6 +1303,10 @@ async function build(
       dirty = true;
     },
     ...(door ? { descend, ascend, arrival: () => arrived } : {}),
+    setAntialias: (aa, coverage) => frame.setAntialias(aa, compileAll, coverage).then(() => {
+      dirty = true;
+      return frame.antialias;
+    }),
     pause: () => {
       paused = true;
       governor.reset();

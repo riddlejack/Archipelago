@@ -1137,6 +1137,19 @@ export interface IslandDef {
   };
   /** Default 'auto': reversed-z where the backend has it. All islands on a page should agree (one renderer). */
   depth?: DepthScheme;
+  /** The antialias at the full look (renderer.ts, the antialias and COVERAGE). Default 'msaa': four samples a
+   *  pixel, alpha to coverage live. 'smaa' or 'fxaa': one sample a pixel and the edges smoothed after the tone
+   *  curve, the coverage of alpha-to-coverage materials cut at the middle of their ramps. 'none' is for measuring.
+   *  Measured October 9 at 4000 x 2400 (tier 0; ms of GPU against none, provisional, other Chromes on the GPU):
+   *  MSAA 0.1 to 2.6 (most where alpha-to-coverage foliage fills the window: Wyoming's sage at 30 m 2.6, Abisko's
+   *  trees 1.7; least on Holy Cities' square and High places' closest, 0.1 to 0.2), SMAA 0.6 to 1.2 whatever the
+   *  view, FXAA 0 to 0.5 but softer texture (it blurs the sage's leaves). So SMAA pays only where MSAA is dear. */
+  antialias?: 'msaa' | 'smaa' | 'fxaa' | 'none';
+  /** The governor's antialias step (governor.ts): under MSAA, when frames are slow at full pixels, MSAA is given
+   *  up for this before any pixel is. Default none (no step): it pays only on views where MSAA is dear, and
+   *  changing it makes the scene pass's shaders again on the main thread (0.1 s on Wyoming, 1.3 s on Abisko), so
+   *  it is offered only where the reveal built its shaders in under 0.4 s. */
+  antialiasStep?: 'smaa' | 'fxaa';
   /** The void behind the island as shown: the window's centre and its corners. Default: slate, 30,34,40 to 9,11,14. */
   void?: { centre?: ColorRepresentation; corner?: ColorRepresentation };
   slab?: {
@@ -1355,7 +1368,10 @@ export interface IslandInfo {
   drawCalls: number;
   triangles: number;
   depth: Exclude<DepthScheme, 'auto'>;
+  /** The antialias in force: 'msaa 4x', 'smaa', 'fxaa' or 'none'. */
   antialias: string;
+  /** The governor's antialias step is taken (MSAA given up for `def.antialiasStep` at full pixels). */
+  postAA: boolean;
   shadowMap: number;
   toneMapping: string;
   /** The tone-mapping exposure in force. */
@@ -1405,6 +1421,9 @@ export interface IslandHandle {
   pause: () => void;
   resume: () => void;
   bench: (n?: number) => Promise<BenchResult>;
+  /** Change the antialias while running (for measuring; the governor's own step does it too): its pipelines are
+   *  made unseen first; resolves with the antialias in force. */
+  setAntialias: (aa: 'msaa' | 'smaa' | 'fxaa' | 'none', coverage?: 'half' | 'dither' | 'hash') => Promise<string>;
 }
 
 /** A photograph the page offers a cut (the room's cover): its id and its size in pixels (its aspect). */
