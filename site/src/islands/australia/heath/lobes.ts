@@ -46,7 +46,7 @@ import {
   vec3,
 } from 'three/tsl';
 import { CLUSTER_M, COLS, SPRIG_M, TILE, tileOf, type HeathAtlas } from './atlas';
-import { farShare, nearShare, noiseTexture, placeHash, plantHash, unpackColour, windPush, yawKind, yawed, type HeathUniforms, type N } from './common';
+import { farShare, heathMaterial, nearShare, throughLeaves, noiseTexture, placeHash, plantHash, unpackColour, windPush, yawKind, yawed, type HeathUniforms, type N } from './common';
 import { KIND, LOBE, PALETTE } from './field';
 
 /** The sprig cards' albedo against the clusters' (see cardMaterial). */
@@ -245,7 +245,7 @@ function layer(parts: [BufferGeometry, MeshStandardNodeMaterial, string, boolean
 
 /** The core: a lumpy ellipsoid shaded as one mass. */
 function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.9 });
+  const m = heathMaterial({ roughness: 0.9 });
   m.name = name;
   const { iA, iB, seed, c, s, radii } = lobeFrame();
   const dir: N = positionGeometry;
@@ -293,12 +293,13 @@ function coreMaterial(U: HeathUniforms, canopy: boolean, name: string, lit?: (p:
   m.colorNode = colour.mul(mix(0.5, 1.2, leafy)).mul(lift).mul(inside).mul(speck).mul(mix(vec3(1), vec3(1.1, 1.1, 1.04), tops));
   m.aoNode = mix(0.25, 1, smoothstep(0.1, 0.9, upV)).mul(mix(0.7, 1, leafy)).mul(inside);
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
+  if (lit) (m as unknown as { emissiveNode: unknown }).emissiveNode = throughLeaves(U, m.colorNode, nW, lit(positionWorld));
   return m;
 }
 
 /** Cards cut from the atlas: `cluster` cards face the eye (middle distance), sprig cards stand out of the lobe. */
 function cardMaterial(U: HeathUniforms, atlas: HeathAtlas, cluster: boolean, canopy: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8, side: DoubleSide });
+  const m = heathMaterial({ roughness: 0.8, side: DoubleSide });
   m.name = name;
   const { iA, iB, kind, seed, c, s, radii } = lobeFrame();
   const A: N = attribute('anchor', 'vec4');
@@ -407,6 +408,7 @@ function cardMaterial(U: HeathUniforms, atlas: HeathAtlas, cluster: boolean, can
   // the sun's shade from the canopy's own bake (canopy.ts) in place of the shadow map, whose caster lies inside the
   // shrub and whose bias would shade it whole
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
+  if (lit) (m as unknown as { emissiveNode: unknown }).emissiveNode = throughLeaves(U, m.colorNode, nEV, lit(positionWorld));
   return m;
 }
 

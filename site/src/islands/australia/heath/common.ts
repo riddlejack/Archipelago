@@ -1,12 +1,32 @@
 // What the heath's materials share: the wind and the clock, the distances at which one level of detail hands over
 // to the next, the per-plant threshold that makes each hand-over a band rather than a pop, colour unpacking and a small tiling
 // noise. TSL only, no If() blocks (the black-pixel hazard, ISLANDS.md section 9), both backends.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType, Vector2 } from 'three/webgpu';
-import { cos, dot, float, floor, fract, mod, pow, screenCoordinate, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, RGBAFormat, UnsignedByteType, Vector2, Vector3, type Side } from 'three/webgpu';
+import { cameraPosition, cos, dot, float, floor, fract, mod, normalize, positionWorld, pow, screenCoordinate, sin, smoothstep, specularColor, specularColorBlended, specularF90, uniform, vec2, vec3 } from 'three/tsl';
 import type { TslNode } from '../../types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type N = any;
+
+/**
+ * The heath's lit material, the standard one. (Heath3 measured the blue-grey of round three's domes from his vantage:
+ * it was the sky's light on their shaded sides, every dome turned from the sun toward his lens, far more than the
+ * dome's specular; the share of blue-grey pixels on the top 0.29 at HEAD, 0.19 with the drifts and the sun through
+ * the leaves, 0.18 with the specular zeroed as well. So the specular stays, and with it heath2's leaves at 3 m.)
+ * Lab: ?heathSpec=0 zeroes the specular (F0 and F90) for comparison.
+ */
+const NOSPEC = typeof location !== 'undefined' && new URLSearchParams(location.search).get('heathSpec') === '0';
+export function heathMaterial(o: { side?: Side; roughness?: number } = {}): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: o.roughness ?? 0.9, ...(o.side !== undefined ? { side: o.side } : {}) });
+  if (NOSPEC) {
+    (m as unknown as { setupSpecular: () => void }).setupSpecular = () => {
+      specularColor.assign(vec3(0));
+      specularColorBlended.assign(vec3(0));
+      specularF90.assign(float(0));
+    };
+  }
+  return m;
+}
 
 export interface HeathUniforms {
   /** island seconds */
@@ -22,6 +42,11 @@ export interface HeathUniforms {
   nearBand: N;
   far: N;
   farBand: N;
+  /** the sun: a unit vector toward it, and its colour times intensity (heath.ts keeps both current) */
+  sunDir: N;
+  sunLight: N;
+  /** how much of the sun comes through the leaves toward an eye looking into it (lab: ?heathGlow=) */
+  glow: N;
 }
 
 export function makeUniforms(windTo: [number, number], speed: number): HeathUniforms {
@@ -34,7 +59,27 @@ export function makeUniforms(windTo: [number, number], speed: number): HeathUnif
     nearBand: uniform(6),
     far: uniform(180),
     farBand: uniform(40),
+    sunDir: uniform(new Vector3(0, 1, 0)),
+    sunLight: uniform(new Vector3(1, 1, 1)),
+    glow: uniform(GLOW),
   };
+}
+
+/** The sun through the leaves (see throughLeaves). */
+export const GLOW = 1.8;
+
+/**
+ * The sun that comes through a mass of leaves toward an eye that looks into the light: his cover looks 46 degrees
+ * left of the sun, and his scrub's lit tops read yellow-green (greenish pixels' median 97,98,66 at 1:1) where a diffuse
+ * mass shows its shaded side. A lit leaf passes green and yellow and stops blue (the tint), on the sun's side of
+ * the mass, its rim and a little past it (a mass of leaves is porous; `n` its outward normal), where the canopy's bake says the sun reaches (`shade`, 1 lit).
+ * An emissive term: zero looking down-sun, so front-lit views keep the diffuse look heath2 measured.
+ */
+export function throughLeaves(U: HeathUniforms, albedo: N, n: N, shade: N): N {
+  const eye = normalize(cameraPosition.sub(positionWorld));
+  const into = smoothstep(0, 0.8, dot(eye, U.sunDir).negate());
+  const side = smoothstep(-0.6, 0.5, dot(normalize(n), U.sunDir));
+  return albedo.mul(vec3(1, 1.08, 0.6)).mul(U.sunLight).mul(U.glow.mul(1 / Math.PI)).mul(into.mul(side).mul(shade));
 }
 
 /** 0 inside the near hand-over band's start, 1 past `near`: how far a thing at distance d has gone to the next level. */

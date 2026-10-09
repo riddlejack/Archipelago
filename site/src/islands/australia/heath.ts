@@ -133,6 +133,13 @@ export async function build(ctx: IslandContext): Promise<void> {
     : [];
   const plants = grow(hf, { to: windTo, speed: WIND_SPEED }, ctx.water?.level ?? 0, clearings, sites);
   const U = makeUniforms(windTo, WIND_SPEED);
+  const sunNow = () => {
+    U.sunDir.value.copy(ctx.sunDirection).normalize();
+    U.sunLight.value.set(ctx.sun.color.r, ctx.sun.color.g, ctx.sun.color.b).multiplyScalar(ctx.sun.intensity);
+  };
+  sunNow();
+  const glowQ = Number(ctx.query.get('heathGlow'));
+  if (ctx.query.has('heathGlow') && Number.isFinite(glowQ)) U.glow.value = glowQ;
   const t1 = performance.now();
   const canopy = buildCanopy(ctx, plants, U, windTo);
   const t2 = performance.now();
@@ -217,6 +224,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   const big = 1e6;
   ctx.onFrame((_dt, t) => {
     U.time.value = t;
+    sunNow();
     if (!watch.check(ctx.camera)) return;
     eye.copy(ctx.camera.position);
     const near = U.near.value + 1;

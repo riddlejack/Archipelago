@@ -30,7 +30,7 @@ import {
 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, distance, float, fwidth, length, max, mix, normalize, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import type { IslandContext } from '../../types';
-import { TUFT_FAR, farShare, noiseTexture, plantHashByte, type HeathUniforms, type N } from './common';
+import { TUFT_FAR, farShare, heathMaterial, noiseTexture, throughLeaves, plantHashByte, type HeathUniforms, type N } from './common';
 import { LOBE, TUFT, type Plants } from './field';
 
 export const RES = 0.25;
@@ -314,7 +314,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
 
   // ---- the visible sheet's material
   const noise = noiseTexture();
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.88 });
+  const m = heathMaterial({ roughness: 0.88 });
   m.name = 'australia heath canopy';
   const span = vec2(nx * RES, nz * RES);
   const uvAt = (xz: N): N => xz.sub(vec2(x0 - RES / 2, z0 - RES / 2)).div(span);
@@ -365,6 +365,7 @@ export function buildCanopy(ctx: IslandContext, plants: Plants, U: HeathUniforms
   m.aoNode = a.a.mul(mix(0.75, 1, leafy));
   // the sun's shade is the canopy's own, baked above, in place of the shadow map's (see the bake)
   (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => vec3(smoothstep(hk.b.sub(0.22), hk.b.add(0.06), h));
+  (m as unknown as { emissiveNode: unknown }).emissiveNode = throughLeaves(U, m.colorNode, nW, smoothstep(hk.b.sub(0.22), hk.b.add(0.06), h));
   const mesh = new Mesh(geo, m);
   mesh.name = 'australia heath canopy';
   mesh.receiveShadow = true;

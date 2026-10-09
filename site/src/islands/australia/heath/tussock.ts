@@ -14,7 +14,7 @@ import {
   MeshStandardNodeMaterial,
 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, distance, dot, float, fract, max, mix, normalize, positionWorld, pow, sin, smoothstep, step, vec3 } from 'three/tsl';
-import { TUFT_FAR, farShare, nearShare, placeHash, plantHash, unpackColour, windPush, yawKind, type HeathUniforms, type N } from './common';
+import { TUFT_FAR, farShare, heathMaterial, nearShare, throughLeaves, placeHash, plantHash, unpackColour, windPush, yawKind, type HeathUniforms, type N } from './common';
 import { TUFT } from './field';
 
 export const BLADES = 120;
@@ -75,7 +75,7 @@ export interface TuftLayer {
 }
 
 function material(U: HeathUniforms, lite: boolean, name: string, lit?: (p: N) => N): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.8, side: DoubleSide });
+  const m = heathMaterial({ roughness: 0.8, side: DoubleSide });
   m.name = name;
   const iA: N = attribute('iA', 'vec4');
   const iB: N = attribute('iB', 'vec4');
@@ -135,6 +135,7 @@ function material(U: HeathUniforms, lite: boolean, name: string, lit?: (p: N) =>
   m.colorNode = colour;
   m.aoNode = aoV;
   if (lit) (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = () => lit(positionWorld);
+  if (lit) (m as unknown as { emissiveNode: unknown }).emissiveNode = throughLeaves(U, colour, nV, lit(positionWorld));
   void clamp;
   return m;
 }

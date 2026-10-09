@@ -467,7 +467,21 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
     return { d, s, v, e, steep, margin };
   };
 
-  // ---- shrubs: jittered grid; they may overlap a third, so they close into thickets with gaps between
+  /** Drifts (round three, heath3): his scrub from the lookout is continuous low canopy in irregular clumps and drifts,
+   *  with red-brown soil and bare patches between and on the seaward shoulder, never a field of evenly spaced domes.
+   *  1 inside a drift, 0 in the open between; the outline a warped noise at about 14 and 5 m, so drifts merge and
+   *  break irregularly; the open widens toward the brink. Shrubs grow only in drifts (a lone shrub on open ground was
+   *  the pebble); the open is soil, grass in patches and the cushion bush. */
+  const drift = (x: number, z: number, e: number): number => {
+    const wx = (fbm(x, z, 9, SEED + 81) - 0.5) * 7;
+    const wz = (fbm(x + 41, z - 23, 9, SEED + 82) - 0.5) * 7;
+    const n = fbm(x + wx, z + wz, 14, SEED + 83) * 0.7 + fbm(x - wz, z + wx, 4.8, SEED + 84) * 0.3;
+    const t = 0.5 + 0.07 * e;
+    return ramp(t - 0.035, t + 0.035, n);
+  };
+
+  // ---- shrubs: jittered grid; within a drift they overlap and close into one lumpy canopy, between drifts a few stand
+  // apart on open ground
   const shrubStep = 1.25;
   for (let z = g.bounds[1]; z <= g.bounds[3]; z += shrubStep) {
     for (let x = g.bounds[0]; x <= g.bounds[2]; x += shrubStep) {
@@ -478,16 +492,18 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
       const comm = fbm(px, pz, 42, SEED + 11) * 0.7 + fbm(px, pz, 13, SEED + 12) * 0.3;
       const clump = fbm(px, pz, 6.5, SEED + 13);
-      // his heath (010, 018, the cover's clifftops) is closed: shrubs touching, soil only on tracks and slips
-      const cover = 1.7 * st.v * (0.62 + 0.5 * ramp(0.2, 0.6, comm)) * (1 - 0.45 * st.steep) * (0.7 + 0.6 * clump);
+      const dr = drift(px, pz, st.e);
+      // his heath (010, 018, the cover's clifftops) is closed within its drifts: shrubs touching and overlapping
+      const cover = st.v * (0.62 + 0.5 * ramp(0.2, 0.6, comm)) * (1 - 0.45 * st.steep) * (0.7 + 0.6 * clump) * 2.4 * dr;
       const inland = 1 - st.e;
-      let R = (0.75 + 1.1 * rand() * rand() + 0.55 * inland * rand()) * (1 - 0.12 * st.e);
+      let R = (0.75 + 1.1 * rand() * rand() + 0.55 * inland * rand()) * (1 - 0.12 * st.e) * (0.85 + 0.2 * dr);
       const p = Math.min(0.97, (cover * shrubStep * shrubStep) / (Math.PI * R * R * 0.8));
       if (u > p) continue;
       if (!inSlab(px, pz, 0.2)) continue;
-      if (taken(occ, px, pz, R) > 0.5) {
+      const room = 0.5 + 0.12 * dr;
+      if (taken(occ, px, pz, R) > room) {
         R *= 0.72;
-        if (taken(occ, px, pz, R) > 0.5) continue;
+        if (taken(occ, px, pz, R) > room) continue;
       }
       const kind = shrubKind(px, pz, st.e, rand());
       const tall = kind === KIND.OLEARIA ? 1.25 : kind === KIND.ALYXIA ? 0.8 : kind === KIND.RHAGODIA ? 0.85 : 1;
@@ -508,7 +524,7 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const st = site(px, pz);
       if (!st || st.v <= 0.01 || clear(px, pz) < 1) continue;
       const R = 0.16 + 0.32 * rand() * (0.6 + 0.4 * st.e);
-      const cover = 0.075 * st.v * (0.35 + 1.1 * st.e) * (0.4 + 1.2 * fbm(px, pz, 11, SEED + 21));
+      const cover = 0.075 * st.v * (0.35 + 1.1 * st.e) * (0.4 + 1.2 * fbm(px, pz, 11, SEED + 21)) * (0.3 + 0.7 * drift(px, pz, st.e));
       if (u > (cover * cStep * cStep) / (Math.PI * R * R)) continue;
       if (!inSlab(px, pz, 0.2) || taken(occ, px, pz, R) > 0.12) continue;
       const rv = R * (0.72 + 0.2 * rand());
@@ -563,7 +579,10 @@ export function grow(hf: Heightfield, wind: Wind, seaLevel: number, clearings: C
       const comm = fbm(px, pz, 42, SEED + 11) * 0.7 + fbm(px, pz, 13, SEED + 12) * 0.3;
       // grass to the brink where the slip has not taken the edge, and in the shrubs' gaps
       const v = Math.max(st.v, 0.55 * ramp(st.margin * 0.6, st.margin * 0.6 + 0.8, st.d) * ramp(0.006, 0.017, Math.abs(fbm(px, pz, 31, SEED + 5) - 0.5)));
-      const cover = v * (0.6 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.3 * st.steep + 0.2 * st.e) * (0.7 + fbm(px, pz, 5, SEED + 23));
+      // (between the drifts the ground is mostly bare soil with grass in patches, barer toward the brink)
+      const open = 1 - drift(px, pz, st.e);
+      const bareSoil = open * ramp(0.4, 0.62, fbm(px, pz, 7, SEED + 85)) * (0.55 + 0.45 * st.e);
+      const cover = v * (0.6 + 0.45 * (1 - ramp(0.3, 0.7, comm)) + 0.3 * st.steep + 0.2 * st.e) * (0.7 + fbm(px, pz, 5, SEED + 23)) * (1 - 0.9 * bareSoil) * (0.35 + 0.65 * (1 - open));
       const h = (0.4 + 0.4 * rand() * (1 - 0.35 * st.e)) * (cl < 1 ? 0.75 : 1);
       const R = 0.2 + 0.12 * rand();
       if (u > (cover * tStep * tStep) / (Math.PI * R * R)) continue;
