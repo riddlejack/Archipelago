@@ -106,6 +106,8 @@ const LOW_TEXELS = 8;
 const NOISE_LADDER = [2.5, 11, 45, 170];
 /** Metres the "below the local top" raster looks round each sample. */
 const TOP_REACH = 12;
+/** LAB (temporary): terms switched off for measuring. */
+const LAB: Record<string, unknown> = {};
 
 // ---------------------------------------------------------------------------------------------------------
 // data made on the CPU
@@ -391,7 +393,7 @@ function sampleSet(L: Loaded, mIn: N, mxIn: N, myIn: N, U: N, V: N, near: N, foo
   };
   const read = (map: Texture, p: Place): N => {
     const v = texture(map, p.at).grad(p.gx, p.gy).toVar();
-    if (p.next && p.t) {
+    if (p.next && p.t && LAB.breakup !== false) {
       const { next, t } = p;
       If(t.greaterThan(0.004), () => {
         v.assign(mix(v, texture(map, next).grad(p.gx, p.gy), t));
@@ -416,7 +418,7 @@ function sampleSet(L: Loaded, mIn: N, mxIn: N, myIn: N, U: N, V: N, near: N, foo
     return mix(shaped, vec3(1), gone(scale));
   };
   const bump = (scale: number, c = 1, s = 0, ox = 0, oy = 0): N => {
-    if (!L.nor) return vec3(0);
+    if (!L.nor || LAB.nor === false) return vec3(0);
     const t = read(L.nor, place(scale, c, s, ox, oy)).rg.mul(2).sub(1);
     // the map's own axes on this plane: turned by the same angle as the lookup
     const u2 = s === 0 ? U : U.mul(c).sub(V.mul(s));
@@ -430,17 +432,17 @@ function sampleSet(L: Loaded, mIn: N, mxIn: N, myIn: N, U: N, V: N, near: N, foo
   const rough = float(L.arm ? (d.roughness ?? 1) * 0.85 : (d.roughness ?? 0.92)).toVar();
   const occ = float(1).toVar();
   const fineGone = gone(d.tile).toVar();
-  If(fineGone.lessThan(0.995), () => {
+  if (LAB.fine !== false) If(fineGone.lessThan(0.995), () => {
     detail.assign(colour(d.tile));
     push.assign(bump(d.tile).mul(relief));
-    if (L.arm) {
+    if (L.arm && LAB.arm !== false) {
       const arm = read(L.arm, place(d.tile));
       rough.assign(mix(arm.g.mul(d.roughness ?? 1).clamp(0.05, 1), rough, fineGone));
       occ.assign(mix(arm.r, float(1), fineGone));
     }
   });
   const coarse = d.coarse ?? 4.3;
-  if (coarse > 0 && !lean) {
+  if (coarse > 0 && !lean && LAB.coarse !== false) {
     // the coarse scale: the same set several times larger, turned (from above) or slid (from the side)
     const c = side ? 1 : Math.cos(turn);
     const s = side ? 0 : Math.sin(turn);
@@ -450,7 +452,7 @@ function sampleSet(L: Loaded, mIn: N, mxIn: N, myIn: N, U: N, V: N, near: N, foo
       push.addAssign(bump(d.tile * coarse, c, s, 0.37, 0.61).mul(relief * 0.55));
     });
   }
-  if (d.close) {
+  if (d.close && LAB.close !== false) {
     const close = d.close;
     If(near.greaterThan(0.01), () => {
       const c = side ? 1 : Math.cos(1.1);
@@ -633,7 +635,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
     const normal = normalize(vec3(raw.r, max(float(1).sub(dot(raw.rg, raw.rg)), 0.0009).sqrt(), raw.g)).toVar();
     // inside a loaded detail window (the ground itself, not a cut face), the window's own normal
     const detail = drawn?.detail;
-    if (detail && height === null) {
+    if (detail && height === null && LAB.detail !== false) {
       const w = detail.weight(at.xz).toVar();
       If(w.greaterThan(0), () => {
         normal.assign(normalize(mix(normal, detail.normal(at.xz), w)));
@@ -675,7 +677,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
         const push = e && d.edge?.degrees ? e.mul(d.edge.degrees * RAD * 0.6) : float(0);
         w = w.mul(ramp(g.steep.add(push), [1 - Math.cos(d.slope[0] * RAD), 1 - Math.cos(d.slope[1] * RAD)]));
       }
-      if (d.mask) w = w.mul(d.mask(g));
+      if (d.mask && LAB.masks !== false && !((LAB.maskOff as string[] | undefined) ?? []).includes(d.name ?? '')) w = w.mul(d.mask(g));
       return w;
     };
 
@@ -683,6 +685,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       const amount = d.tone ?? 0.12;
       const slow = g.noise(45).g.add(g.noise(170).b).sub(1); // -1..1, mostly near 0
       let tint: N = lin(d.tint);
+      if (LAB.tint === false) return tint;
       // patches of the second colour: tens of metres across, their edges broken at a few metres and at one
       if (d.drift) tint = mix(tint, lin(d.drift), smoothstep(0.46, 0.6, g.noise(45).a.mul(0.5).add(g.noise(11).a.mul(0.32)).add(g.noise(2.5).a.mul(0.18))));
       return tint.mul(float(1).add(slow.mul(amount)));
@@ -700,11 +703,17 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       const px = dFdx(wp).toVar();
       const py = dFdy(wp).toVar();
       const g = inputs(wp, null);
-      // (the noise the bedding reads inside its layer's block is read here first, where every later reader finds it)
-      if (loaded.some((l) => l.def.projection === 'sides' && l.def.bedding)) {
-        g.noise(11);
-        g.noise(2.5);
+      if (LAB.clay) {
+        gNormal.assign(toView(g.normal));
+        gRough.assign(0.9);
+        gOcc.assign(1);
+        gDirect.assign(vec3(1));
+        gGlint.assign(0);
+        return vec3(0.5);
       }
+      // (every rung of the noise is read here first, where every later reader finds it: the tints, the bedding and
+      // the island's own hooks read it inside blocks; see the head note on blocks)
+      for (const rung of NOISE_LADDER) g.noise(rung);
       // metres a pixel covers here (the larger way), for the close scale and the sparkle
       const foot = max(px.length(), py.length()).toVar();
       // On a wall the texture's normal is not enough: a wall a few samples wide is, in that texture, a blend of
@@ -717,7 +726,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       const horizontal = g.normal.xz.add(flat.xz.mul(0.02));
       const facing = horizontal.div(max(horizontal.length(), 1e-5));
       const tilt = max(float(1).sub(flat.y.mul(flat.y)), 0).sqrt();
-      g.normal.assign(normalize(mix(g.normal, vec3(facing.x.mul(tilt), flat.y, facing.y.mul(tilt)), wall)));
+      if (LAB.wall !== false) g.normal.assign(normalize(mix(g.normal, vec3(facing.x.mul(tilt), flat.y, facing.y.mul(tilt)), wall)));
 
       const albedo = vec3(0).toVar();
       const push = vec3(0).toVar();
@@ -741,14 +750,15 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       loaded.forEach((L, index) => {
         const d = L.def;
         const w = shows[index];
-        const tint = tintOf(d, g).toVar();
-        const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0)).toVar();
-        If(w.greaterThan(0.004), () => {
+        const tintOld = LAB.old ? tintOf(d, g).toVar() : null;
+        If(w.greaterThan(LAB.layers === false ? 2 : 0.004), () => {
+          const tint = tintOld ?? tintOf(d, g).toVar();
+          const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0)).toVar();
           const colour = vec3(0).toVar();
           const bumped = vec3(0).toVar();
           const r = float(0).toVar();
           const o = float(0).toVar();
-          if (d.projection === 'sides') {
+          if (d.projection === 'sides' && LAB.sides !== false) {
             const warp = d.bedding ? g.noise(170).r.sub(0.5).mul(2 * (d.bedding.warp ?? 2)).add(g.noise(45).r.sub(0.5).mul(0.5 * (d.bedding.warp ?? 2))) : float(0);
             const yb = wp.y.add(warp).add(wp.x.mul(0.011)).add(wp.z.mul(0.006)).toVar();
             const ybx = px.y.add(px.x.mul(0.011)).toVar();
@@ -777,7 +787,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
             If(by.greaterThan(0.004), () => {
               add(by, sampleSet(L, vec2(wp.x, wp.z.negate()), vec2(px.x, px.z.negate()), vec2(py.x, py.z.negate()), vec3(1, 0, 0), vec3(0, 0, -1), near, foot, lean, 0.6));
             });
-            if (d.bedding) {
+            if (d.bedding && LAB.bed !== false) {
               const side = float(1).sub(by);
               const tangent = normalize(cross(vec3(0, 1, 0), n).add(vec3(1e-4, 0, 0))).toVar();
               const beds = bedding(d.bedding, { yb, at: wp, tangent, below: g.below, height: wp.y, n: g.noise, tint: lin(d.tint) });
@@ -814,7 +824,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       wetRough.mulAssign(whole);
 
       // wet ground: darker, a little richer, smoother (its fine relief stays)
-      if (spec.wetness) {
+      if (spec.wetness && LAB.wet !== false) {
         const wet = spec.wetness(g).clamp(0, 1).toVar();
         albedo.mulAssign(mix(float(1), wetDark, wet));
         rough.assign(mix(rough, wetRough, wet));
@@ -825,9 +835,19 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       // Mapping Unparametrized Surfaces on the GPU": the surface gradient from the screen derivatives of the
       // height), whole while its shortest wavelength spans eight pixels or more and gone by four, so it never
       // crawls. (The patches' vertex stage lays the same metres into the geometry near the camera: cdlod.ts.)
-      if (spec.relief) {
+      // (the island's other hook read before the relief's block: whatever it shares with the relief is made out here)
+      const direct = (spec.direct ? vec3(spec.direct(g)) : vec3(1)).toVar();
+      if (spec.relief && LAB.relief !== false) {
         const scale = spec.reliefScale ?? 0.1;
-        const hb = spec.relief(g).mul(float(1).sub(smoothstep(scale / 8, scale / 4, foot)));
+        // Worked out only where it can show: finer than a quarter of its scale (beyond, its fade is 0) and where the
+        // spec says it can be other than zero. Its derivatives are taken out here, after the block.
+        const hb = float(0).toVar();
+        let where: N = LAB.old ? float(1).greaterThan(0) : foot.lessThan(scale / 4);
+        if (Array.isArray(LAB.reliefWhere)) where = where.and(g.height.greaterThan((LAB.reliefWhere as number[])[0]).and(g.height.lessThan((LAB.reliefWhere as number[])[1])));
+        else if (spec.reliefWhere) where = where.and(spec.reliefWhere(g));
+        If(where, () => {
+          hb.assign(spec.relief!(g).mul(float(1).sub(smoothstep(scale / 8, scale / 4, foot))));
+        });
         const r1 = cross(py, normal);
         const r2 = cross(normal, px);
         const det = dot(px, r1);
@@ -842,7 +862,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       // multiplier on the sun's light where the material receives its shadow (below): none in shade, and none
       // of the dots a leaning facet would otherwise pick out of the sky's light.
       gGlint.assign(0);
-      if (!lean && loaded.some((l) => (l.def.sparkle ?? 0) > 0)) {
+      if (!lean && LAB.sparkle !== false && loaded.some((l) => (l.def.sparkle ?? 0) > 0)) {
         If(spark.greaterThan(0.002), () => {
           const level = log2(foot.mul(3.2).max(1e-4)).toVar();
           const l0 = floor(level);
@@ -871,7 +891,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       gNormal.assign(toView(normal));
       gRough.assign(rough.clamp(0.04, 1));
       gOcc.assign(occ.mul(g.sky));
-      gDirect.assign(spec.direct ? vec3(spec.direct(g)) : vec3(1));
+      gDirect.assign(direct);
       return albedo;
     });
 
@@ -985,10 +1005,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
   // The anisotropy is the mount's tier's and stays: three takes a sampler's new anisotropy only with the texture's
   // new version, which uploads every map again and makes its mips (on October 8 with <img> maps that was 470 to
   // 580 ms of Australia's frame at each step of the governor, the freeze on a fast zoom; 20 to 70 ms decoded).
-  const setTier = (tier: number): boolean => {
-    if (leanAt(tier) === lean) return false;
-    lean = leanAt(tier);
-    const next = build(lean);
+  const swap = (next: { ground: MeshStandardNodeMaterial; faces: MeshStandardNodeMaterial }): void => {
     for (const [to, from] of [[material, next.ground], [faces, next.faces]] as const) {
       to.colorNode = from.colorNode;
       to.normalNode = from.normalNode;
@@ -999,6 +1016,11 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       to.needsUpdate = true;
       from.dispose();
     }
+  };
+  const setTier = (tier: number): boolean => {
+    if (leanAt(tier) === lean) return false;
+    lean = leanAt(tier);
+    swap(build(lean));
     return true;
   };
 
@@ -1012,6 +1034,11 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       }
     : null;
 
+  (material as unknown as { __lab: unknown }).__lab = (flags: Record<string, unknown>): void => {
+    for (const k of Object.keys(LAB)) delete LAB[k];
+    Object.assign(LAB, flags);
+    swap(build(lean));
+  };
   return {
     material,
     faces,

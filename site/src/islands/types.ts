@@ -755,6 +755,13 @@ export interface GroundSpec {
   /** The shortest wavelength in `relief`, metres. Default 0.1. The geometry takes the relief where a quad is a
    *  small share of it; the normal while it spans eight pixels or more (gone by four). */
   reliefScale?: number;
+  /** Where `relief` can be other than zero: a boolean node from what the ground has already read (its height, a
+   *  layer's mask), and cheap. The pixel's relief is worked out only there (and only while the pixel is finer than a
+   *  quarter of `reliefScale`) and is zero elsewhere; its slope comes from screen derivatives taken outside that
+   *  branch, so the relief must reach zero smoothly at the region's edge. Unset: everywhere. (October 9: Australia's
+   *  sand relief, five gradient noises a pixel, was 2.4 ms of its closest view's 14.5, nearly all of it on the seabed
+   *  and the stacks, where it is zero.) */
+  reliefWhere?: (g: GroundInputs) => TslNode;
 }
 
 /** The engine's ground material, built from a GroundSpec (ground.ts). */
