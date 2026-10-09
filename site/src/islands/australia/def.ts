@@ -20,7 +20,7 @@
 //   ?set=b            smoother: pale worn rock with drawn beds only, a close leafy ground
 // (the sand is the same in both since round two: see the sand, below)
 import { DataTexture, LinearFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
-import { Fn, If, clamp, float, floor, int, ivec2, length, max, mix, smoothstep, texture, vec2 } from 'three/tsl';
+import { float, max, smoothstep, texture } from 'three/tsl';
 import type { CameraCollider, GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
 import metaLookout from './lookout/heights.json';
 import binLookout from './lookout/heights.bin?url';
@@ -35,6 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask } from './sand';
 
 /**
  * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -71,59 +72,16 @@ function surface(ctx: IslandContext): GroundSpec {
   // The sea's memory on the beach (the manual, WATER: foamAt(xz).y is 1 while water covers a cell and exp(-t / 45)
   // t seconds after it has gone). x: the film, the first few seconds after the water has left (the memory over
   // 0.86 to 0.975: about 1 to 6 s), under no more than a few centimetres of water. y: the wet band, wetted in the
-  // last minute or so (fully under 0.42, about 40 s; gone by 0.16, about 80 s). The band is the memory dilated a
-  // little: read up the slope by 1.2 to 3.8 m (noise of 11 m makes its top scalloped), across it by 2.2 m and down
-  // it by 1.6 m, so small dry islands inside the band close and nothing far above the swash's reach darkens. Read
-  // once for each ground the material asks about (the wet layer's mask and the wetness share it), and only near
-  // the sea's level: the loads are in a branch, the result a variable made before it.
-  const sea = ctx.water;
-  const asked = new WeakMap<GroundInputs, TslNode>();
-  const waterOver = (xz: TslNode): TslNode => {
-    const s = sea!;
-    const [nx, ny] = s.grid;
-    const u: TslNode = clamp(xz.x.div(s.cell).add(nx / 2 - 0.5), 0, nx - 1).toVar();
-    const v: TslNode = clamp(xz.y.div(s.cell).add(ny / 2 - 0.5), 0, ny - 1).toVar();
-    const i0: TslNode = clamp(floor(u), 0, nx - 2).toVar();
-    const j0: TslNode = clamp(floor(v), 0, ny - 2).toVar();
-    const a: TslNode = ivec2(int(i0), int(j0)).toVar();
-    const eta = (o: TslNode): TslNode => s.surface.load(o).x;
-    const fx = u.sub(i0);
-    return mix(mix(eta(a), eta(a.add(ivec2(1, 0))), fx), mix(eta(a.add(ivec2(0, 1))), eta(a.add(ivec2(1, 1))), fx), v.sub(j0));
-  };
-  const shore = (g: GroundInputs): TslNode => {
-    const known = asked.get(g);
-    if (known) return known;
-    let v: TslNode;
-    if (!sea) {
-      // ?water=off: a still band at the tide line
-      v = vec2(0, float(1).sub(smoothstep(0.3, 1.2, g.height.add(g.noise(11).r.sub(0.5).mul(0.6)))).mul(smoothstep(-0.6, -0.3, g.height))).toVar();
-    } else {
-      const xz: TslNode = g.position.xz;
-      const n11: TslNode = g.noise(11).toVar();
-      const ragged: TslNode = g.noise(2.5).r.sub(0.5).mul(0.35).add(n11.g.sub(0.5).mul(0.5)).toVar();
-      const down: TslNode = g.normal.xz.div(max(length(g.normal.xz), 1e-3)).toVar();
-      const across: TslNode = vec2(down.y.negate(), down.x).toVar();
-      const reach: TslNode = n11.r.mul(2.6).add(1.2).toVar();
-      v = Fn(() => {
-        const out: TslNode = vec2(0, 0).toVar();
-        If(g.height.lessThan(4).and(g.height.greaterThan(-0.9)), () => {
-          const here: TslNode = sea.foamAt(xz).y.toVar();
-          const up: TslNode = sea.foamAt(xz.add(down.mul(reach))).y;
-          const left: TslNode = sea.foamAt(xz.add(across.mul(2.2))).y;
-          const right: TslNode = sea.foamAt(xz.sub(across.mul(2.2))).y;
-          const above: TslNode = sea.foamAt(xz.sub(down.mul(1.6))).y;
-          const kept: TslNode = max(here, max(max(up, above), max(left, right)).mul(0.96)).toVar();
-          const depth: TslNode = waterOver(xz).sub(g.height);
-          const film = smoothstep(0.86, 0.975, here.add(ragged.mul(0.04))).mul(float(1).sub(smoothstep(0.03, 0.12, depth)));
-          const damp = smoothstep(0.16, 0.42, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.2))));
-          out.assign(vec2(film, damp));
-        });
-        return out;
-      })().toVar();
-    }
-    asked.set(g, v);
-    return v;
-  };
+  // last minute or so (round three: its top edge crisp, the memory over 0.25 to 0.33, about 50 to 60 s). The band is
+  // the memory dilated a little: read up the slope by 1.2 to 3.8 m (noise of 11 m makes its top scalloped), across it
+  // by 2.2 m and down it by 1.6 m, so small dry islands inside the band close and nothing far above the swash's reach
+  // darkens. Read once for each ground the material asks about (the wet layer's mask, the wetness and the relief
+  // share it), and only near the sea's level: the loads are in a branch, the result a variable made before it.
+  // (sand.ts, makeShore)
+  // ?sand=r2: round two's sand (the drifts only, the band's soft edge), for comparing
+  const r2 = ctx.query.get('sand') === 'r2';
+  const shore = makeShore(ctx, r2);
+  const lines = makeSwashLines(ctx, water.level);
 
   // The sand (round two, item 5; both sets). His beach from the lookout is smooth, peach and soft, with no ripple
   // pattern at the distances he sees it from, and a wide band of darker, warmer wet sand behind the swash (the
@@ -177,11 +135,13 @@ function surface(ctx: IslandContext): GroundSpec {
     relief: 0.6,
     contrast: 0.6,
     roughness: 0.6,
-    tint: 0xcc9577,
-    drift: 0xc28a6d,
+    // (round three: cooler, toward his cover's band, 197 166 157 against his dry 246 212 185)
+    tint: 0xcea483,
+    drift: 0xc49a7a,
     tone: 0.06,
     height: [-0.5, 0.15],
-    mask: (g) => shore(g).y,
+    // (with the swash marks: lighter lines inside the band, faint darker ones above it; sand.ts)
+    mask: (g) => wetSandMask(g, shore, lines, r2),
     wet: { darken: 0.88, roughness: 0.05 },
     rind: { depth: 1.1, tint: 0xb59a80 },
   };
@@ -246,14 +206,10 @@ function surface(ctx: IslandContext): GroundSpec {
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
     wetness: (g) => shore(g).x,
-    // Soft drifts on the dry upper beach: swells about 11 m across, 12 cm high, and lumps of 2.5 m, none where the
-    // swash smooths the sand, on the rock or on the clifftop. They bend the shading at every distance the beach is
-    // seen from and lift the ground near the camera (the manual, THE GROUND'S MATERIAL: relief); not in the
-    // shadow's caster.
-    relief: (g) => {
-      const on = smoothstep(0.7, 1.9, g.height).mul(float(1).sub(smoothstep(5, 7, g.height))).mul(float(1).sub(smoothstep(0.08, 0.2, g.steep)));
-      return g.noise(11).b.sub(0.5).mul(0.24).add(g.noise(2.5).g.sub(0.5).mul(0.06)).mul(on);
-    },
+    // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
+    // streaks and ripples and the swash marks in the shading only, each while it spans eight device pixels or more.
+    // Not in the shadow's caster.
+    relief: (g) => sandRelief(g, shore, lines, r2),
     reliefScale: 2.5,
     depthShade: 0.5,
   };

@@ -1,0 +1,216 @@
+// The beach's sand at every distance the camera reaches (round three, builder 1; australia-log.md). His beach: from
+// the lookout (his cover, australia-20260317-003) smooth, peach and soft, with a wide wet band behind the swash; close
+// (his gull frame -001, and -002, -017) soft loose grains in low lumps, swash lines on the wet sand. The grains are the
+// layers' CC0 set (def.ts), which fades into its mean by a few centimetres a pixel; what carries the sand beyond that
+// is drawn here, each part by its own size so that it shows only while it spans eight device pixels or more and is
+// gone by four (the manual's rule for relief; nothing crawls), and none of it repeats:
+//   - the drifts: soft swells about 11 m across and lumps of 2.5 m (round two's), laid into the ground near the camera;
+//   - the lumps: the dry sand's loose hummocks, a few millimetres high at 13 cm, 38 cm and 1.1 m (his gull frame);
+//   - wind streaks: low ridges about a metre across drawn out along the record's wind (2.96 m/s from 199 degrees);
+//   - wind ripples: crests 20 cm apart across that wind, sinuous, asymmetric, over most of the dry upper beach: what
+//     carries the sand straight down from 100 m (8 device pixels a crest), gone from the lookout (his cover is smooth);
+//   - swash marks: thin lobate lines along the beach face where earlier swashes stopped, lighter ridges inside the wet
+//     band (they drain first);
+//   - the wet band's edge, made crisp and scalloped from the sea's memory (the manual, WATER: foamAt(xz).y).
+// Only the drifts go into the geometry (the patches' vertex stage); the finer parts bend the shading normal only. In
+// TSL, Perlin noise (three's MaterialX mx_noise_float) and sines: no texture, since the ground's fragment stage is at
+// WebGPU's sixteen sampled textures.
+import { Fn, If, clamp, dFdx, dFdy, float, floor, int, length, max, mix, mx_noise_float, positionWorld, sin, smoothstep, uniformArray, vec2, vec4 } from 'three/tsl';
+import { filteredPulsePeriodic } from '../tsl-helpers';
+import type { GroundInputs, IslandContext, TslNode } from '../types';
+
+/** The record's wind (2.96 m/s from 199, so toward bearing 19), in the slab's frame: -z faces bearing 40, +x 130. */
+const TOWARD = ((19 - 40) * Math.PI) / 180;
+const WX = Math.sin(TOWARD);
+const WZ = -Math.cos(TOWARD);
+/** Wind ripples' crest spacing, metres (coarse quartz and shell sand: 10 to 25 cm). At 20 cm a crest spans eight
+ *  device pixels straight down from 100 m and under four from the lookout, where his cover's beach is smooth. */
+const RIPPLE = 0.2;
+
+/** 1 while a pattern `wavelength` metres long spans eight pixels or more, 0 by four. */
+const keep = (foot: TslNode, wavelength: number): TslNode => float(1).sub(smoothstep(wavelength / 8, wavelength / 4, foot));
+
+/**
+ * The sea's memory on the beach, read once for each ground the material asks about: x the film (the first seconds after
+ * the swash has drained, under no more than a few centimetres of water), y the wet band, z the memory here, w the
+ * swash marks' place (the beach face from the band's foot up past its top). See def.ts for what each number means.
+ */
+export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => TslNode {
+  const asked = new WeakMap<GroundInputs, TslNode>();
+  return (g) => {
+    const known = asked.get(g);
+    if (known) return known;
+    // The sea is read when the material's graph is built (its first compile), not when the surface is made: the engine
+    // mounts the sea after the ground (engine.ts), so ctx.water is still null in def.surface. (Read there, as round
+    // two's code did, every ground had the still band of ?water=off: no film, no band from the swash.)
+    const sea = ctx.water;
+    // The band that stays damp between tides, under the beach's own water table: up to about 0.9 m over the datum (15 to
+    // 20 m of the beach face), its top crisp and gently waved (noise of 11 m), as in his cover: no dry islands in it. Round two's (the still band, which is all
+    // anyone saw: see above) ran out over 0.3 to 1.2 m; this one is crisper.
+    const n11s: TslNode = g.noise(11);
+    const tide = float(1).sub(smoothstep(0.84, 0.92, g.height.add(n11s.r.sub(0.5).mul(0.16)).add(g.noise(2.5).g.sub(0.5).mul(0.03))))
+      .mul(smoothstep(-0.6, -0.3, g.height)).toVar();
+    const still = r2 ? float(1).sub(smoothstep(0.3, 1.2, g.height.add(n11s.r.sub(0.5).mul(0.6)))).mul(smoothstep(-0.6, -0.3, g.height)) : tide;
+    let v: TslNode;
+    if (!sea) {
+      // ?water=off: the still band alone
+      v = vec4(0, still, 0, 0).toVar();
+    } else {
+      const xz: TslNode = g.position.xz;
+      const n11: TslNode = g.noise(11).toVar();
+      const ragged: TslNode = g.noise(2.5).r.sub(0.5).mul(0.35).add(n11.g.sub(0.5).mul(0.5)).toVar();
+      const down: TslNode = g.normal.xz.div(max(length(g.normal.xz), 1e-3)).toVar();
+      const across: TslNode = vec2(down.y.negate(), down.x).toVar();
+      const reach: TslNode = n11.r.mul(2.6).add(1.2).toVar();
+      v = Fn(() => {
+        const out: TslNode = vec4(0, 0, 0, 0).toVar();
+        If(g.height.lessThan(4).and(g.height.greaterThan(-0.9)), () => {
+          const here: TslNode = sea.foamAt(xz).y.toVar();
+          const up: TslNode = sea.foamAt(xz.add(down.mul(reach))).y;
+          const left: TslNode = sea.foamAt(xz.add(across.mul(2.2))).y;
+          const right: TslNode = sea.foamAt(xz.sub(across.mul(2.2))).y;
+          const above: TslNode = sea.foamAt(xz.sub(down.mul(1.6))).y;
+          const kept: TslNode = max(here, max(max(up, above), max(left, right)).mul(0.96)).toVar();
+          // (not where the water still covers the cell: the memory is 1 there. The water's own height is not read, so the
+          // ground's fragment stage keeps to WebGPU's sixteen sampled textures with the sea's foam field in it.)
+          const film = smoothstep(0.86, 0.975, here.add(ragged.mul(0.04))).mul(float(1).sub(smoothstep(0.985, 0.998, here)));
+          // the band's top edge crisp (a few decimetres) and scalloped by the memory's own lobes and the ragged noise
+          const damp = r2
+            ? smoothstep(0.16, 0.42, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.2))))
+            : smoothstep(0.25, 0.33, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.2))));
+          out.assign(vec4(film, max(damp, still), here, kept));
+        });
+        return out;
+      })().toVar();
+    }
+    asked.set(g, v);
+    return v;
+  };
+}
+
+/** The shoreline's z by x (metres), from the file's heights: the first ground under the sea's still level going seaward
+ *  from the far edge, every SHORE_STEP m of x, averaged over 24 m. For the swash marks' lines, which run along it. */
+const SHORE_STEP = 4;
+function shoreline(ctx: IslandContext, level: number): { z: TslNode; step: number; x0: number; n: number } | null {
+  const hf = ctx.heightfield;
+  if (!hf || !ctx.water) return null;
+  const W = hf.width;
+  const D = hf.depth;
+  const n = Math.floor(W / SHORE_STEP) + 1;
+  const raw: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = -W / 2 + i * SHORE_STEP;
+    let z = -D / 2;
+    while (z < D / 2 && hf.baseHeightAt(x, z) >= level) z += 0.5;
+    raw.push(z);
+  }
+  const k = Math.round(12 / SHORE_STEP);
+  const smooth = raw.map((_, i) => {
+    let sum = 0;
+    let c = 0;
+    for (let j = Math.max(0, i - k); j <= Math.min(n - 1, i + k); j++) { sum += raw[j]; c++; }
+    return sum / c;
+  });
+  return { z: uniformArray(smooth, 'float'), step: SHORE_STEP, x0: -W / 2, n };
+}
+
+/**
+ * Swash marks: thin lines along the shoreline where earlier swashes stopped, each family a run of cusps (lobes a few
+ * metres across, concave to the sea), two families at different spacings, broken along their length. 0..1,
+ * box-filtered over the pixel (filteredPulsePeriodic), so a line under a pixel wide fades to its share. Only on the
+ * beach face along the main beach (where the shoreline runs within about 30 degrees of the slab's x).
+ */
+function swashLinesOf(line: ReturnType<typeof shoreline>): (g: GroundInputs) => TslNode {
+  const asked = new WeakMap<GroundInputs, TslNode>();
+  return (g) => {
+    const known = asked.get(g);
+    if (known) return known;
+    let v: TslNode = float(0);
+    if (line) {
+      const n25 = g.noise(2.5);
+      const n11 = g.noise(11);
+      const p: TslNode = g.position.xz;
+      const u: TslNode = clamp(p.x.sub(line.x0).div(line.step), 0, line.n - 1.001).toVar();
+      const i0: TslNode = floor(u).toVar();
+      const z0: TslNode = line.z.element(int(i0));
+      const z1: TslNode = line.z.element(int(i0).add(1));
+      const shoreZ = mix(z0, z1, u.sub(i0));
+      const along = float(1).sub(smoothstep(0.45, 0.65, z1.sub(z0).abs().div(line.step)));
+      // metres landward of the shoreline, pushed into cusps
+      const d: TslNode = shoreZ.sub(p.y).toVar();
+      const cuspA = sin(p.x.div(5.3).add(n25.r.mul(2.5))).abs().mul(0.7).add(n11.g.sub(0.5).mul(1.2));
+      const cuspB = sin(p.x.div(3.1).add(n25.a.mul(2.5)).add(1.7)).abs().mul(0.5).add(n11.b.sub(0.5).mul(1.6));
+      const a = filteredPulsePeriodic(0, 0.05, d.add(cuspA), 2.3);
+      const b = filteredPulsePeriodic(1.1, 1.135, d.add(cuspB), 3.7);
+      const broken = smoothstep(0.42, 0.62, n25.b.mul(0.7).add(n11.a.mul(0.3)));
+      const face = smoothstep(0.5, 2, d).mul(float(1).sub(smoothstep(24, 32, d))).mul(smoothstep(0.1, 0.25, g.height));
+      v = max(a, b.mul(0.7)).mul(broken).mul(face).mul(along).toVar();
+    }
+    asked.set(g, v);
+    return v;
+  };
+}
+
+/** The swash marks for an island: a function of the ground, cached per ground (sand.ts's lines). */
+export function makeSwashLines(ctx: IslandContext, level: number): (g: GroundInputs) => TslNode {
+  // (made at the graph's first build, once the sea is mounted)
+  let line: ReturnType<typeof shoreline> | undefined;
+  let lines: ((g: GroundInputs) => TslNode) | null = null;
+  return (g) => {
+    if (line === undefined) line = shoreline(ctx, level);
+    lines ??= swashLinesOf(line);
+    return lines(g);
+  };
+}
+
+/** The wet sand layer's weight: the band, lighter along the swash marks inside it (their ridges drain first). */
+export function wetSandMask(g: GroundInputs, shore: (g: GroundInputs) => TslNode, lines: (g: GroundInputs) => TslNode, r2 = false): TslNode {
+  const s = shore(g);
+  if (r2) return s.y;
+  return s.y.mul(float(1).sub(lines(g).mul(0.28)));
+}
+
+/**
+ * Metres of relief on the beach. On the patches' vertex stage only the drifts; on the ground's fragment stage (where
+ * the ground's position is three's positionWorld itself) the finer parts too, each by its own size against the pixel.
+ */
+export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode, lines: (g: GroundInputs) => TslNode, r2 = false): TslNode {
+  const h = g.height;
+  const level = float(1).sub(smoothstep(0.08, 0.2, g.steep));
+  // the dry upper beach: above the swash's reach, under the rock
+  const upper = smoothstep(0.7, 1.9, h).mul(float(1).sub(smoothstep(5, 7, h))).mul(level).toVar();
+  const n11 = g.noise(11);
+  const n25 = g.noise(2.5);
+  // the drifts (round two's): swells about 11 m across, 12 cm high, and lumps of 2.5 m
+  const drifts = n11.b.sub(0.5).mul(0.24).add(n25.g.sub(0.5).mul(0.06)).mul(upper);
+  if (r2 || g.position !== positionWorld) return drifts;
+
+  const p: TslNode = g.position.xz;
+  const foot = max(length(dFdx(g.position)), length(dFdy(g.position))).toVar();
+  const along = p.x.mul(WX).add(p.y.mul(WZ)).toVar();
+  const across = p.x.mul(-WZ).add(p.y.mul(WX)).toVar();
+  // where the sea has not smoothed it: the dry sand, and less of it on the band's damp sand
+  const s = shore(g);
+  const dry = smoothstep(0.3, 0.8, h).mul(float(1).sub(smoothstep(5, 7, h))).mul(level).mul(float(1).sub(s.y.mul(0.85))).toVar();
+
+  // the lumps: low loose hummocks at 1.1 m, 38 and 13 cm, a few millimetres (his cover's beach is smooth at 2 cm a
+  // pixel from the lookout: nothing larger may be strong)
+  const lumps = mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.004).mul(keep(foot, 1.1))
+    .add(mx_noise_float(p.div(0.38)).mul(0.003).mul(keep(foot, 0.38)))
+    .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(keep(foot, 0.13)));
+  // wind streaks: low ridges about 0.9 m across, 7 m long, along the wind, in some places more than others
+  const streakField = smoothstep(0.3, 0.7, n11.r.mul(0.6).add(n25.a.mul(0.4)));
+  const streaks = mx_noise_float(vec2(across.div(0.9), along.div(7))).mul(0.011).mul(streakField).mul(keep(foot, 0.9));
+  // wind ripples: crests across the wind, sinuous (their phase pushed by noise at 2.5 m and at a metre), the lee
+  // steeper than the stoss, in patches of the dry upper beach
+  const warp = n25.r.sub(0.5).mul(2.4).add(mx_noise_float(vec2(across.div(1.1), along.div(0.6)).add(vec2(3.7, 9.2))).mul(0.6));
+  const theta = along.div(RIPPLE).add(warp).mul(2 * Math.PI).toVar();
+  // (above the swash's reach, which smooths them: not inside the wet band, and from 0.8 m over the datum)
+  const rippleField = smoothstep(0.25, 0.6, n25.b.mul(0.6).add(n11.r.mul(0.4)))
+    .mul(smoothstep(0.6, 1.0, h)).mul(float(1).sub(smoothstep(5, 7, h))).mul(level).mul(float(1).sub(s.y));
+  const ripples = sin(theta).sub(sin(theta.mul(2)).mul(0.3)).mul(0.0055).mul(rippleField).mul(keep(foot, RIPPLE * 0.8));
+  // swash marks: ridges of a few millimetres along the lines
+  const marks = lines(g).mul(0.0025).mul(keep(foot, 0.05)).mul(level);
+
+  return drifts.add(lumps.add(streaks).mul(dry)).add(ripples).add(marks);
+}
