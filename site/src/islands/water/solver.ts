@@ -26,6 +26,25 @@
 //                    the shallow water's share of what the hand does: each face (or cell) is weighted by
 //                    1 - smoothstep(route[0], route[1], still depth), the still depth over its sill (or its bed),
 //                    and the ripple layer takes the rest. Without one the weight is exactly 1.
+//   open edges       (round three) any of the four sides may be open sea (`edges`; reference.ts builds only the
+//                    +z one, the south face of the last row). The swell is one field of plane waves over the
+//                    whole domain, eta_in(x, z, t) = sum a cos(kx x + kz (z - zRef) - omega t + phase), with k
+//                    from omega and the shallow water's own speed sqrt(g h) in the open edges' mean still depth;
+//                    each open face takes the characteristic condition below with that field at its own place
+//                    and, per component, the obliquity share (1 + cos alpha) / 2 of an incoming wave (alpha the
+//                    angle between the component's travel and the edge's inward normal; a component that leaves
+//                    by that edge gives it nothing, so a lee edge is a plain radiating one). The +x and +z faces
+//                    are stored (the east face of the last column, the south face of the last row); the -x and -z
+//                    faces (the west face of column 0, the north face of row 0) are not in the textures, so both
+//                    passes work them out from T_h(n) where they need them: the height pass for the discharge
+//                    through them, the velocity pass leaves them out of its momentum terms as a wall's.
+//   the sponge       (round three) inside `sponge.width` metres of an open edge, eta and the faces' velocities
+//                    are drawn toward the incoming field (the components that come in by that edge, at their
+//                    whole height; still water for the rest) at up to `sponge.rate` a second, falling with the
+//                    square of the distance in: what the islands and the cliffs send back, and what leaves at a
+//                    slant the characteristic condition passes only in part, dies there rather than returning.
+//                    Nothing changes in still water (the field is the level exactly), and none of it acts while
+//                    the edges are closed.
 //   guards           max(h, hDry) under three divisions that the reference only reaches behind an `if`, so that
 //                    a flattened branch cannot make an infinity; each is the identity where its branch is taken.
 //                    The convex scale is 1 / max(sum, 1): 1 exactly where the reference does not scale.
@@ -43,10 +62,10 @@ import {
   RGBAFormat,
   RedFormat,
   RenderTarget,
-  Vector3,
+  Vector4,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, If, abs, clamp, cos, exp, float, int, ivec2, max, min, pow, screenCoordinate, select, smoothstep, sqrt, tanh, texture, uniform, vec4 } from 'three/tsl';
+import { Fn, If, abs, clamp, cos, exp, float, int, ivec2, max, min, pow, screenCoordinate, select, smoothstep, sqrt, tanh, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { TslNode } from '../types';
 
 export const GRAVITY = 9.81;
@@ -75,6 +94,13 @@ export interface SolverOptions {
   /** Fixed step, seconds. */
   dt: number;
   seaEdge: 'wall' | 'open';
+  /** The domain's -x, -z corner in world metres (default: the grid centred on the origin). */
+  origin?: [number, number];
+  /** Which sides are open sea while `seaEdge` is 'open' (default: +z alone). */
+  edges?: { px?: boolean; mx?: boolean; pz?: boolean; mz?: boolean };
+  /** The band along the open edges where the sea is drawn toward the incoming field (metres, and the rate at the
+   *  edge, per second). Default: none along +z alone (round two's edge, unchanged), else 30 m at 1.5 a second. */
+  sponge?: { width: number; rate: number };
   swell: SwellComponent[];
   forcing: boolean;
   /** The reference's defaults unless given. */
@@ -94,6 +120,10 @@ export interface Solver {
   readonly dt: number;
   readonly level: number;
   readonly bed: Float32Array;
+  /** The domain's -x, -z corner, world metres: cell (i, j) has its centre at origin + ((i + 0.5) dx, (j + 0.5) dx). */
+  readonly origin: [number, number];
+  /** The open sides (while seaEdge is 'open'). */
+  readonly edges: { px: boolean; mx: boolean; pz: boolean; mz: boolean };
   /** T_h now (eta, env, brk, spare), T_v now (u, v, qx, qy) and BED (r): texture nodes that follow the
    *  ping-pong. Read a cell with `.load(ivec2(i, j))`. */
   readonly H: TslNode;
@@ -146,6 +176,10 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   const rampSeconds = o.rampSeconds ?? 20;
   const gateE = o.gate ?? [0.25, 0.45];
   const envSeconds = o.envSeconds ?? 20;
+  const origin: [number, number] = o.origin ?? [-0.5 * nx * dx, -0.5 * ny * dx];
+  const edges = { px: !!o.edges?.px, mx: !!o.edges?.mx, pz: o.edges ? !!o.edges.pz : true, mz: !!o.edges?.mz };
+  const onlyNear = edges.pz && !edges.px && !edges.mx && !edges.mz;
+  const sponge = o.sponge ?? (onlyNear ? { width: 0, rate: 0 } : { width: 30, rate: 1.5 });
 
   // ---- textures
   const bedTex = new DataTexture(bed, nx, ny, RedFormat, FloatType);
@@ -178,14 +212,21 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     ucap: uniform((cflCap * dx) / dt),
     level: uniform(o.level),
     open: uniform(o.seaEdge === 'open' ? 1 : 0),
+    oPX: uniform(edges.px ? 1 : 0),
+    oMX: uniform(edges.mx ? 1 : 0),
+    oPZ: uniform(edges.pz ? 1 : 0),
+    oMZ: uniform(edges.mz ? 1 : 0),
+    spongeW: uniform(Math.max(sponge.width, 1e-3)),
+    spongeR: uniform(sponge.width > 0 ? sponge.rate : 0),
+    zRef: uniform(origin[1] + ny * dx),
     gate0: uniform(gateE[0]),
     gateInv: uniform(1 / (gateE[1] - gateE[0])),
     envKeep: uniform(1 - dt / envSeconds),
     upwind: uniform(o.upwind ?? 1),
-    x0: uniform(0.5 * dx - 0.5 * nx * dx),
-    z0: uniform(0.5 * dx - 0.5 * ny * dx),
-    /** Per component: (1 + cos dir) / 2 x amplitude x ramp, the wavenumber along x, the phase now. */
-    swell: Array.from({ length: SWELL_MAX }, () => uniform(new Vector3())),
+    x0: uniform(origin[0] + 0.5 * dx),
+    z0: uniform(origin[1] + 0.5 * dx),
+    /** Per component: amplitude x ramp, the wavenumber along x and along z, the phase now (at x = 0, z = zRef). */
+    swell: Array.from({ length: SWELL_MAX }, () => uniform(new Vector4())),
     // the write pass
     wMode: uniform(1),
     wTilt: uniform(0),
@@ -243,6 +284,69 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const lin: TslNode = h0.add(U.upwind.mul(donor.sub(other).mul(0.5))).toVar();
     const hf = lin.add(th.mul(donor.sub(lin)));
     return select(th.greaterThanEqual(1), donor, min(hf, donor.mul(1.2)));
+  };
+
+  /** The incoming field at world (x, z) for an edge whose inward normal is (nx_, nz_): (x) the characteristic
+   *  condition's share, sum (1 + cos alpha) / 2 a cos(...), over the components that come in by it; (y) the field
+   *  itself, those components at their whole height; (zw) the same field times each component's heading, for the
+   *  sponge's velocities. A component that leaves by the edge fades out of both over cos alpha from 0 to -0.35. */
+  const incoming = (x: TslNode, z: TslNode, nxE: TslNode, nzE: TslNode): TslNode => {
+    const acc: TslNode = vec4(0, 0, 0, 0).toVar();
+    const dz: TslNode = z.sub(U.zRef).toVar();
+    for (const s of U.swell) {
+      const kk: TslNode = max(sqrt(s.y.mul(s.y).add(s.z.mul(s.z))), 1e-9);
+      const cosA: TslNode = s.y.mul(nxE).add(s.z.mul(nzE)).div(kk).toVar();
+      const w: TslNode = smoothstep(-0.35, 0, cosA);
+      const e: TslNode = s.x.mul(cos(s.y.mul(x).add(s.z.mul(dz)).add(s.w))).mul(w).toVar();
+      acc.assign(acc.add(vec4(e.mul(cosA.add(1).mul(0.5)), e, e.mul(s.y).div(kk), e.mul(s.z).div(kk))));
+    }
+    return acc;
+  };
+  /** One open face (the head of this file, and reference.ts THE SEA EDGE): the velocity out of the domain through
+   *  it and its discharge, from the cell inside (surface, envelope, bed) and the incoming field at the face. */
+  const openFace = (Hc: TslNode, zC: TslNode, x: TslNode, z: TslNode, nxE: number, nzE: number): TslNode => {
+    const out: TslNode = vec2(0, 0).toVar();
+    const hC: TslNode = Hc.x.sub(zC).toVar();
+    const h0: TslNode = U.level.sub(zC).toVar();
+    If(hC.greaterThan(U.hDry).and(h0.greaterThan(U.hDry)), () => {
+      const zin: TslNode = incoming(x, z, F(nxE), F(nzE)).x.toVar();
+      const dev = Hc.x.sub(U.level);
+      const th: TslNode = gate(h0, Hc.y, abs(zin)).toVar();
+      const c0: TslNode = sqrt(U.g.mul(h0)).toVar();
+      const vs: TslNode = F(0).toVar();
+      If(th.lessThan(1), () => {
+        vs.assign(c0.div(h0).mul(dev.sub(zin.mul(2)))); // Flather
+      });
+      If(th.greaterThan(0), () => {
+        const hin = max(h0.add(zin), U.hDry);
+        const cb = sqrt(U.g.mul(hC));
+        const cin = sqrt(U.g.mul(hin));
+        const vn: TslNode = cb.sub(c0).mul(2).sub(cin.sub(c0).mul(4)).toVar(); // Riemann invariants
+        vs.assign(vs.add(th.mul(vn.sub(vs))));
+      });
+      vs.assign(clamp(vs, U.ucap.negate(), U.ucap));
+      out.assign(vec2(vs, vs.mul(fluxDepth(th, hC, hC, h0))));
+    });
+    return out;
+  };
+  /** The sponge at cell (i, j): (rate a second, and the inward normal of the open edge it answers to). Zero
+   *  outside every open edge's band, and everywhere while the edges are closed. */
+  const spongeAt = (i: TslNode, j: TslNode): TslNode => {
+    const fi: TslNode = float(i).add(0.5).mul(U.dx);
+    const fj: TslNode = float(j).add(0.5).mul(U.dx);
+    const best: TslNode = vec4(0, 0, 0, 0).toVar();
+    const one = (d: TslNode, on: TslNode, nxE: number, nzE: number): void => {
+      const t: TslNode = max(F(1).sub(d.div(U.spongeW)), 0);
+      const r: TslNode = t.mul(t).mul(U.spongeR).mul(on).mul(U.open).toVar();
+      If(r.greaterThan(best.x), () => {
+        best.assign(vec4(r, nxE, nzE, 0));
+      });
+    };
+    one(fi, U.oMX, 1, 0);
+    one(F(nx * dx).sub(fi), U.oPX, -1, 0);
+    one(fj, U.oMZ, 0, 1);
+    one(F(ny * dx).sub(fj), U.oPZ, 0, -1);
+    return best;
   };
 
   // ---- pass 1: T_v(n+1) from T_h(n), T_v(n), BED (reference.ts velocityPass)
@@ -350,31 +454,38 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       cross: uC.add(Vs.x).add(uW.add(select(hasW, Vsw.x, F(0)))).mul(0.25).toVar(),
       vel: vNew, q: qyNew,
     });
-    // The sea edge: the south face of the last row takes the characteristic boundary condition.
-    If(hasS.not().and(U.open.greaterThan(0.5)).and(hC.greaterThan(U.hDry)), () => {
-      const h0: TslNode = U.level.sub(zC).toVar();
-      If(h0.greaterThan(U.hDry), () => {
-        const x: TslNode = U.x0.add(float(c.i).mul(U.dx)).toVar();
-        const zin: TslNode = F(0).toVar();
-        for (const s of U.swell) zin.assign(zin.add(s.x.mul(cos(s.y.mul(x).add(s.z)))));
-        const dev = eC.sub(U.level);
-        const th: TslNode = gate(h0, Hc.y, abs(zin)).toVar();
-        const c0: TslNode = sqrt(U.g.mul(h0)).toVar();
-        const vs: TslNode = F(0).toVar();
-        If(th.lessThan(1), () => {
-          vs.assign(c0.div(h0).mul(dev.sub(zin.mul(2)))); // Flather
+    // The open edges that are stored: the south face of the last row (+z) and the east face of the last column
+    // (+x) take the characteristic boundary condition (openFace).
+    const xC: TslNode = U.x0.add(float(c.i).mul(U.dx)).toVar();
+    const zCw: TslNode = U.z0.add(float(c.j).mul(U.dx)).toVar();
+    If(hasS.not().and(U.open.mul(U.oPZ).greaterThan(0.5)), () => {
+      const f: TslNode = openFace(Hc, zC, xC, U.zRef, 0, -1);
+      vNew.assign(f.x);
+      qyNew.assign(f.y);
+    });
+    If(hasE.not().and(U.open.mul(U.oPX).greaterThan(0.5)), () => {
+      const f: TslNode = openFace(Hc, zC, xC.add(U.dx.mul(0.5)), zCw, -1, 0);
+      uNew.assign(f.x);
+      qxNew.assign(f.y);
+    });
+    // The sponge: the faces' velocities drawn toward the incoming field's (linear waves: u = eta sqrt(g / h) along
+    // each component's heading), where the still water over the sill is at least 5 cm.
+    const sp: TslNode = spongeAt(c.i, c.j).toVar();
+    If(sp.x.greaterThan(0), () => {
+      const keep: TslNode = exp(sp.x.mul(U.dt4).mul(-0.25)).toVar();
+      const fieldAt = (fx: TslNode, fz: TslNode, zF: TslNode, axis: 0 | 1, vel: TslNode, q: TslNode): void => {
+        const h0: TslNode = U.level.sub(max(zC, zF)).toVar();
+        If(h0.greaterThan(0.05), () => {
+          const fl: TslNode = incoming(fx, fz, sp.y, sp.z).toVar();
+          const target: TslNode = (axis === 0 ? fl.z : fl.w).mul(sqrt(U.g.div(h0)));
+          const nv: TslNode = target.add(vel.sub(target).mul(keep)).toVar();
+          const was: TslNode = vel.toVar();
+          vel.assign(nv);
+          q.assign(select(abs(was).greaterThan(1e-9), q.mul(nv.div(was)), nv.mul(h0)));
         });
-        If(th.greaterThan(0), () => {
-          const hin = max(h0.add(zin), U.hDry);
-          const cb = sqrt(U.g.mul(hC));
-          const cin = sqrt(U.g.mul(hin));
-          const vn: TslNode = cb.sub(c0).mul(2).sub(cin.sub(c0).mul(4)).toVar(); // Riemann invariants
-          vs.assign(vs.add(th.mul(vn.sub(vs))));
-        });
-        vs.assign(clamp(vs, U.ucap.negate(), U.ucap));
-        vNew.assign(vs);
-        qyNew.assign(vs.mul(fluxDepth(th, hC, hC, h0)));
-      });
+      };
+      If(hasE, () => fieldAt(xC.add(U.dx.mul(0.5)), zCw, zE, 0, uNew, qxNew));
+      If(hasS, () => fieldAt(xC, zCw.add(U.dx.mul(0.5)), zS, 1, vNew, qyNew));
     });
     return vec4(uNew, vNew, qxNew, qyNew);
   });
@@ -387,8 +498,25 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const qxW: TslNode = select(c.i.greaterThan(int(0)), V.load(c.at(-1, 0)).z, F(0)).toVar();
     const qyN: TslNode = select(c.j.greaterThan(int(0)), V.load(c.at(0, -1)).w, F(0)).toVar();
     const zb: TslNode = B.load(c.at(0, 0)).r.toVar();
+    // the open edges that are not stored (the head of this file): the west face of column 0 and the north face of
+    // row 0, from T_h(n) here, as the velocity pass works out the stored ones (their discharge is out of the domain)
+    const xC: TslNode = U.x0.add(float(c.i).mul(U.dx)).toVar();
+    const zCw: TslNode = U.z0.add(float(c.j).mul(U.dx)).toVar();
+    If(c.i.equal(int(0)).and(U.open.mul(U.oMX).greaterThan(0.5)), () => {
+      qxW.assign(openFace(Hc, zb, xC.sub(U.dx.mul(0.5)), zCw, 1, 0).y.negate());
+    });
+    If(c.j.equal(int(0)).and(U.open.mul(U.oMZ).greaterThan(0.5)), () => {
+      qyN.assign(openFace(Hc, zb, xC, zCw.sub(U.dx.mul(0.5)), 0, 1).y.negate());
+    });
     const net: TslNode = Vc.z.sub(qxW).add(Vc.w.sub(qyN)).toVar();
     const etaNew: TslNode = Hc.x.sub(U.dtdx.mul(net)).toVar();
+    // the sponge: the surface drawn toward the incoming field where the cell is wet (never under its bed)
+    const sp: TslNode = spongeAt(c.i, c.j).toVar();
+    If(sp.x.greaterThan(0).and(etaNew.sub(zb).greaterThan(U.hDry)).and(U.level.sub(zb).greaterThan(0.05)), () => {
+      const keep: TslNode = exp(sp.x.mul(U.dt4).mul(-0.25));
+      const target: TslNode = U.level.add(incoming(xC, zCw, sp.y, sp.z).y).toVar();
+      etaNew.assign(max(target.add(etaNew.sub(target).mul(keep)), zb));
+    });
     // the envelope: the size of the last crest or trough here, fading over envSeconds
     const env = max(abs(etaNew.sub(U.level)), Hc.y.mul(U.envKeep));
     const brk: TslNode = F(0).toVar();
@@ -547,12 +675,20 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   let edgeSum = 0;
   let edgeWet = 0;
   const lvl = Math.fround(o.level);
-  for (let i = 0; i < nx; i++) {
-    const d = lvl - bed[(ny - 1) * nx + i];
+  const edgeCell = (k: number): void => {
+    const d = lvl - bed[k];
     if (d > 0) {
       edgeSum += d;
       edgeWet++;
     }
+  };
+  for (let i = 0; i < nx; i++) {
+    if (edges.pz) edgeCell((ny - 1) * nx + i);
+    if (edges.mz) edgeCell(i);
+  }
+  for (let j = 0; j < ny; j++) {
+    if (edges.px) edgeCell(j * nx + nx - 1);
+    if (edges.mx) edgeCell(j * nx);
   }
   const edgeDepth = edgeWet ? edgeSum / edgeWet : 1;
   const setSwell = (): void => {
@@ -562,15 +698,15 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     const c = Math.sqrt(GRAVITY * edgeDepth);
     for (let m = 0; m < SWELL_MAX; m++) {
       const w = o.swell[m];
-      const u = U.swell[m].value as Vector3;
+      const u = U.swell[m].value as Vector4;
       if (!w || ramp === 0) {
-        u.set(0, 0, 0);
+        u.set(0, 0, 0, 0);
         continue;
       }
       const omega = (2 * Math.PI) / w.period;
       const dir = (w.dirDeg * Math.PI) / 180;
       const ph = w.phase - omega * t;
-      u.set(0.5 * (1 + Math.cos(dir)) * w.amp * ramp, (-omega / c) * Math.sin(dir), ph - 2 * Math.PI * Math.round(ph / (2 * Math.PI)));
+      u.set(w.amp * ramp, (-omega / c) * Math.sin(dir), (-omega / c) * Math.cos(dir), ph - 2 * Math.PI * Math.round(ph / (2 * Math.PI)));
     }
   };
 
@@ -683,6 +819,8 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     dt,
     level: o.level,
     bed,
+    origin,
+    edges,
     H,
     V,
     B,
