@@ -21,7 +21,10 @@
 //   (collapses to a point) those of cells at other levels, and left out while none of its cells is in view at its
 //   levels. Every other level is refilled from its cells, nearest first, with only the instances whose sphere
 //   (CULL_Y, CULL_R) is in view, and sent only when that list changes. So the first view is a few dozen draw calls,
-//   and nothing is sent while the camera stands still.
+//   and nothing is sent while the camera stands still. The meshes are plain meshes of instanced geometry with the
+//   crowd's own instancing (crowdInstance), so they share one build a material; every level is drawn, empty, in the
+//   engine's unseen first frame (the island holds its reveal for the people's file), so nothing is built or compiled
+//   on first sight; a refilled level's buffer starts at FIRST_SLOTS and grows.
 //   THE COST (b1, October 8, round three): three r186 sends a buffer of DynamicDrawUsage whole on every frame, and an
 //   instanced mesh of 1,024 instances or fewer as a uniform buffer on every frame; neither is used here. At 40 m over
 //   the seats this took the crowd from 6.0 M triangles and 28 MB sent a frame to 1.8 M and about 0.1 MB, with no
@@ -69,16 +72,19 @@ import {
   Color,
   DoubleSide,
   InstancedBufferAttribute,
+  InstancedBufferGeometry,
   InstancedInterleavedBuffer,
   InterleavedBufferAttribute,
   InstancedMesh,
   Matrix4,
+  Mesh as ThreeMesh,
   MeshStandardNodeMaterial,
   Quaternion,
   Vector3,
   type Material,
 } from 'three/webgpu';
 import {
+  Fn,
   fract,
   attribute,
   clamp,
@@ -92,21 +98,25 @@ import {
   frontFacing,
   int,
   length,
+  mat4,
   max,
   min,
   mix,
   mx_noise_float,
+  normalLocal,
   positionLocal,
   pow,
   select,
   sin,
   smoothstep,
   step,
+  transformNormal,
   uniform,
   uniformArray,
   varying,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl';
 import { windAt, type WindNow } from '../../pages/photography/holy-cities/_palms-wind';
 import { bearingToWorld } from '../sun';
@@ -139,6 +149,8 @@ const CULL_Y = 1.2, CULL_R = 2.5;
 const UNSEEN = 5;
 /** The static levels' chunks: the cells halved this many times. */
 const CHUNKS = 3;
+/** The instances a refilled level's buffer holds at first (it grows by powers of two). */
+const FIRST_SLOTS = 256;
 /** The fewest instance slots a crowd mesh is given (65536 / 64 + 1; see where it is used). */
 const INSTANCED_ATTRIBUTE = 1025;
 /** The cells' side, metres (small enough that a cell's nearest point says how near its people are). */
@@ -821,6 +833,27 @@ function frondMaterial(kind: 'palm' | 'olive', wind: WindNow, down: [number, num
   return m;
 }
 
+/** The crowd's own instancing: each instance's matrix as four columns of its per-instance buffer (`im0` to `im3`),
+ *  applied as three applies an InstancedMesh's (Instance.js: the position, then the normal), before the material's
+ *  positionNode. Why not InstancedMesh: three keys the program of an instanced mesh by the mesh itself, so each of
+ *  the crowd's two hundred meshes built its own (85 builds, 0.8 to 1.4 s, on the first frame at 40 m: his freeze on
+ *  zooming in). A plain mesh of an InstancedBufferGeometry shares one build a material. */
+const crowdInstance = Fn(() => {
+  const m = mat4(attribute('im0', 'vec4'), attribute('im1', 'vec4'), attribute('im2', 'vec4'), attribute('im3', 'vec4'));
+  positionLocal.assign(m.mul(vec4(positionLocal, 1)).xyz);
+  // (every geometry of the crowd has normals)
+  normalLocal.assign(transformNormal(normalLocal, m));
+}, 'void');
+function ownInstances<T extends Material>(material: T): T {
+  const m = material as unknown as { setupPosition: (builder: unknown) => unknown };
+  const setup = m.setupPosition.bind(material);
+  m.setupPosition = (builder: unknown) => {
+    crowdInstance();
+    return setup(builder);
+  };
+  return material;
+}
+
 // --- the levels of detail ----------------------------------------------------------------------------------------------
 interface Level {
   geometry: BufferGeometry;
@@ -843,7 +876,8 @@ interface Kind {
 }
 interface Placed {
   level: Level;
-  mesh: InstancedMesh;
+  mesh: ThreeMesh;
+  geometry: InstancedBufferGeometry;
   dynamic: boolean;
   buffers: InstancedInterleavedBuffer[];
   /** a dynamic level: the kind's instances it was last sent (`listN` of them) */
@@ -851,6 +885,9 @@ interface Placed {
   listN?: number;
   /** a static chunk: its cells */
   cells?: number[];
+  /** instances its buffer holds, and the buffer's layout */
+  cap: number;
+  layout: { name: string; size: number }[];
 }
 interface Sorted {
   kind: Kind;
@@ -948,6 +985,8 @@ export function addCrowd(ctx: IslandContext, hour: string, utc: string): CrowdIn
     info.buildMs = Math.round(performance.now() - t0);
   });
   info.ready.catch((e) => console.warn('holy-cities crowd: people.bin did not load', e));
+  // the island is revealed with its crowd (the core's mount, ISLANDS 12: no part pops in after the slab)
+  ctx.hold(info.ready);
   return info;
 }
 
@@ -988,18 +1027,18 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   // that: three sends it to every static level's draw on every frame)
   for (const w of plan.who) cellOf(wx(w.s), w.y, wz(w.a));
   const cellState = uniformArray(new Array(Math.max(1, cellBox.length)).fill(0), 'float');
-  const figDistant = figureMaterial(cellState, 0, true, 0, true);
+  const figDistant = ownInstances(figureMaterial(cellState, 0, true, 0, true));
   // the far level is refilled like the nearer ones (it was one static mesh of everyone, whose 2.3 M triangles of
   // dropped instances the vertex stage still turned and moved at every view without a far cell)
-  const figFar = figureMaterial(null, 0, true);
-  const figDynamic = figureMaterial(null);
-  const worn = attachedMaterial();
-  const chairStatic = chairMaterial(cellState, 3);
-  const chairDynamic = chairMaterial(null);
-  const palmStatic = frondMaterial('palm', wind, down, sheen, cellState, 1, true);
-  const palmDynamic = frondMaterial('palm', wind, down, sheen, null);
-  const oliveStatic = frondMaterial('olive', wind, down, sheen, cellState, 2, true);
-  const oliveDynamic = frondMaterial('olive', wind, down, sheen, null);
+  const figFar = ownInstances(figureMaterial(null, 0, true));
+  const figDynamic = ownInstances(figureMaterial(null));
+  const worn = ownInstances(attachedMaterial());
+  const chairStatic = ownInstances(chairMaterial(cellState, 3));
+  const chairDynamic = ownInstances(chairMaterial(null));
+  const palmStatic = ownInstances(frondMaterial('palm', wind, down, sheen, cellState, 1, true));
+  const palmDynamic = ownInstances(frondMaterial('palm', wind, down, sheen, null));
+  const oliveStatic = ownInstances(frondMaterial('olive', wind, down, sheen, cellState, 2, true));
+  const oliveDynamic = ownInstances(frondMaterial('olive', wind, down, sheen, null));
 
   const kind = (name: string, levels: Level[], attrs: Record<string, number>, grow = 0): Kind => ({
     name,
@@ -1182,16 +1221,18 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     k.cells.forEach((c, i) => (order[fill[c]++] = i));
     const matrices = new Float32Array(n * 16);
     for (let j = 0; j < n; j++) matrices.set(k.matrices.slice(order[j] * 16, order[j] * 16 + 16), j * 16);
-    // the per-instance attributes interleaved in one buffer (WebGPU allows eight vertex buffers a draw)
-    const layoutA = Object.entries(k.attrs).map(([name, { size }]) => ({ name, size }));
+    // the per-instance attributes interleaved in one buffer (WebGPU allows eight vertex buffers a draw), the matrix's
+    // four columns first (crowdInstance)
+    const layoutA = [...[0, 1, 2, 3].map((i) => ({ name: `im${i}`, size: 4 })), ...Object.entries(k.attrs).map(([name, { size }]) => ({ name, size }))];
     const stride = layoutA.reduce((t, a) => t + a.size, 0);
     const packed = new Float32Array(n * stride);
-    let off = 0;
+    for (let j = 0; j < n; j++) packed.set(matrices.subarray(j * 16, j * 16 + 16), j * stride);
+    let off = 16;
     for (const { size, data } of Object.values(k.attrs)) {
       for (let j = 0; j < n; j++) for (let e = 0; e < size; e++) packed[j * stride + off + e] = data[order[j] * size + e];
       off += size;
     }
-    const attrs = stride ? [{ name: 'look', size: stride, data: packed }] : [];
+    const attrs = [{ name: 'look', size: stride, data: packed }];
     const cellAttr = new Float32Array(n);
     for (let j = 0; j < n; j++) cellAttr[j] = k.cells[order[j]];
     /** One mesh of a level: dynamic (`cells` null), or static over the instances of `cells` (null if it has none). */
@@ -1207,14 +1248,17 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
         let i = 0;
         for (const c of runs) for (let j = start[c]; j < start[c] + len[c]; j++) idx[i++] = j;
       }
-      const cap = dynamic ? n : idx!.length;
+      // a refilled level starts small and grows (refill) as a view needs: buffers for every instance of a kind were
+      // made, and sent whole, on each level's first sight (about 25 MB on the first frame at 40 m)
+      const cap = dynamic ? Math.min(n, FIRST_SLOTS) : idx!.length;
       // every dynamic level can hold all of its kind (the levels' distances, not a cap, bound what it draws)
       if (dynamic) level.capacity = n;
-      const g = level.geometry.clone();
-      // at least INSTANCED_ATTRIBUTE slots: three r186 passes a smaller mesh's matrices as a uniform buffer of mat4
-      // (64 KB at most) and sends that whole buffer on every drawn frame; a larger one reads them as instanced
-      // attributes, sent only when they change (Instance.js)
-      const mesh = new InstancedMesh(g, level.material, Math.max(INSTANCED_ATTRIBUTE, cap));
+      // a plain mesh of an instanced geometry (crowdInstance says why), sharing the level's vertex buffers
+      const g = new InstancedBufferGeometry();
+      for (const [name, at] of Object.entries(level.geometry.attributes)) g.setAttribute(name, at);
+      g.setIndex(level.geometry.index);
+      const mesh = new ThreeMesh(g, level.material);
+      mesh.frustumCulled = false;
       const buffers: InstancedInterleavedBuffer[] = [];
       for (const a of attrs) {
         // dynamic levels keep three's default (static) usage: three r186 writes a buffer of DynamicDrawUsage whole on
@@ -1235,21 +1279,14 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
         buffers.push(b);
       }
       if (dynamic) {
-        mesh.count = 0;
-        mesh.visible = false;
-        mesh.frustumCulled = false;
+        // drawn with no instance until the first frames have built it (below)
+        g.instanceCount = 0;
+        mesh.visible = true;
       } else {
         const ca = new Float32Array(cap);
-        const arr = mesh.instanceMatrix.array as Float32Array;
-        for (let i = 0; i < cap; i++) {
-          ca[i] = cellAttr[idx![i]];
-          arr.set(matrices.subarray(idx![i] * 16, idx![i] * 16 + 16), i * 16);
-        }
+        for (let i = 0; i < cap; i++) ca[i] = cellAttr[idx![i]];
         g.setAttribute('cell', new InstancedBufferAttribute(ca, 1));
-        mesh.instanceMatrix.needsUpdate = true;
-        mesh.count = cap;
-        mesh.computeBoundingSphere();
-        if (mesh.boundingSphere) mesh.boundingSphere.radius += k.grow ?? 0;
+        g.instanceCount = cap;
         mesh.visible = true;
       }
       mesh.name = `crowd.${k.name}.${level.states.join('')}`;
@@ -1260,7 +1297,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
       // and the people hidden behind the nearer ones before they are shaded (a dense crowd overlaps itself many times)
       mesh.renderOrder = ctx.order.ground - 1 - Math.max(...level.states);
       ctx.world.add(mesh);
-      return { level, mesh, dynamic, buffers, list: dynamic ? new Int32Array(Math.max(1, n)) : undefined, listN: -1, cells: cells ?? undefined };
+      return { level, mesh, geometry: g, dynamic, buffers, cap, layout: layoutA, list: dynamic ? new Int32Array(Math.max(1, n)) : undefined, listN: -1, cells: cells ?? undefined };
     };
     const placed: Placed[] = k.levels.flatMap((level) => {
       // static (capacity 0): one mesh a chunk of cells (CHUNK), each of every instance of its cells, dropping those
@@ -1274,7 +1311,9 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
     // the chairs' shadow: one caster of every chair on the shadow's layer, whatever the levels or the view when the
     // map is drawn (the drawn chunks of chairs come and go with the view)
     if (k.name === 'chairs' && n) {
-      const caster = new InstancedMesh(chairCaster, chairDynamic, Math.max(INSTANCED_ATTRIBUTE, n));
+      // (three's own instancing: at least INSTANCED_ATTRIBUTE slots, or three sends the matrices as a uniform buffer
+      // on every frame; Instance.js)
+      const caster = new InstancedMesh(chairCaster, new MeshStandardNodeMaterial(), Math.max(INSTANCED_ATTRIBUTE, n));
       caster.instanceMatrix.array.set(matrices);
       caster.count = n;
       caster.computeBoundingSphere();
@@ -1296,6 +1335,37 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const byDistance = Array.from({ length: nCells }, (_, i) => i);
   const lodOverride = q.get('lod');
   let refills = 0;
+  /** drawn frames since the crowd was placed (the refilled levels are built in the first ones, below) */
+  let shownFrames = 0;
+  /** A refilled level's buffer made larger: a new mesh of a new geometry, the level's vertex buffers shared, the rows
+   *  written by the refill that asked. (A new geometry on the old mesh is not enough: three r186's render object keeps
+   *  the old vertex buffers, RenderObject.setGeometry.) The new mesh shares the old one's build (crowdInstance). */
+  const grow = (p: Placed, cap: number) => {
+    const g = new InstancedBufferGeometry();
+    const vertex = p.level.geometry.attributes;
+    for (const [name, at] of Object.entries(vertex)) g.setAttribute(name, at);
+    g.setIndex(p.level.geometry.index);
+    const stride = p.buffers[0].stride;
+    const b = new InstancedInterleavedBuffer(new Float32Array(cap * stride), stride, 1);
+    let o = 0;
+    for (const l of p.layout) {
+      g.setAttribute(l.name, new InterleavedBufferAttribute(b, l.size, o));
+      o += l.size;
+    }
+    const old = p.mesh, mesh = new ThreeMesh(g, old.material);
+    mesh.name = old.name;
+    mesh.renderOrder = old.renderOrder;
+    mesh.receiveShadow = old.receiveShadow;
+    mesh.castShadow = false;
+    mesh.frustumCulled = false;
+    mesh.visible = old.visible;
+    ctx.world.remove(old);
+    ctx.world.add(mesh);
+    p.mesh = mesh;
+    p.geometry = g;
+    p.buffers = [b];
+    p.cap = cap;
+  };
   /** What a dynamic level draws: the instances of its cells (nearest cells first) whose sphere of CULL_R metres
    *  about a point CULL_Y above their foot is in the camera's view. A cell is a level's unit, but at 40 m about two
    *  thirds of the near level's people stood below the window's bottom edge in cells that reached into it (a million
@@ -1324,11 +1394,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
         }
         if (same && n === prevN) continue;
         p.listN = n;
-        const arr = p.mesh.instanceMatrix.array as Float32Array;
-        for (let i = 0; i < n; i++) {
-          const a = list[i] * 16, b = i * 16;
-          for (let k = 0; k < 16; k++) arr[b + k] = M[a + k];
-        }
+        if (n > p.cap) grow(p, Math.min(s.n, 2 ** Math.ceil(Math.log2(n))));
         s.attrs.forEach((at, k) => {
           const out = p.buffers[k].array as Float32Array, z = at.size, data = at.data;
           for (let i = 0; i < n; i++) {
@@ -1336,11 +1402,8 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
             for (let q = 0; q < z; q++) out[b + q] = data[a + q];
           }
         });
-        p.mesh.count = n;
-        p.mesh.visible = n > 0;
-        p.mesh.instanceMatrix.clearUpdateRanges();
-        p.mesh.instanceMatrix.addUpdateRange(0, Math.max(16, n * 16));
-        p.mesh.instanceMatrix.needsUpdate = true;
+        p.geometry.instanceCount = n;
+        p.mesh.visible = n > 0 || shownFrames < 3;
         p.buffers.forEach((b) => {
           b.clearUpdateRanges();
           b.addUpdateRange(0, Math.max(b.stride, n * b.stride));
@@ -1403,6 +1466,15 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   ctx.onFrame(follow);
 
 
+  // every refilled level is drawn (with no instance) in the engine's first, unseen frame, so its build and pipeline
+  // are made before the reveal (the core's mount: ctx.hold, then compileAsync, then that frame): three makes them on a
+  // mesh's first draw, and on the first frame at 40 m that was 0.8 to 1.4 s (his freeze on zooming in). The meshes
+  // share their builds (crowdInstance), so this is about ten. After two drawn frames the empty ones are left out.
+  const offWarm = ctx.onFrame(() => {
+    if (++shownFrames < 3) return;
+    offWarm();
+    for (const s of sorted) for (const p of s.placed) if (p.dynamic) p.mesh.visible = p.geometry.instanceCount > 0;
+  });
   // for measuring: ?crowddebug lays the levels and their state on globalThis.__crowdDebug (fronds.ts lays the renderer)
   if (q.has('crowddebug')) (globalThis as unknown as { __crowdDebug?: unknown }).__crowdDebug = { renderer: ctx.renderer, world: ctx.world, scene: ctx.scene, shadows: ctx.shadows, sorted, state, refills: () => refills };
   const tris = (g: BufferGeometry) => (g.index ? g.index.count / 3 : 0);
@@ -1426,7 +1498,7 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
         near: n[4],
         unseen: n[UNSEEN],
         // the instances each level's draws hold (a static chunk's, whole, while it is drawn)
-        drawn: Object.fromEntries(sorted.map((s) => [s.kind.name, s.kind.levels.map((l) => s.placed.reduce((t, p) => t + (p.level === l && p.mesh.visible ? p.mesh.count : 0), 0))])),
+        drawn: Object.fromEntries(sorted.map((s) => [s.kind.name, s.kind.levels.map((l) => s.placed.reduce((t, p) => t + (p.level === l && p.mesh.visible ? p.geometry.instanceCount : 0), 0))])),
       };
     },
   };
