@@ -186,9 +186,15 @@ function waterMeshBend(p: Place, rect: Rect, e0: number, n0: number): BufferGeom
 
 /**
  * The first view and the orbit's limits. The target (east, north in the gate's frame; on the ground there) is on the
- * terrace behind his bluff; azimuth 0 looks west from the east edge toward the range.
+ * terrace behind his bluff; azimuth 0 looks west from the east edge toward the range. The seat (round three, the lead):
+ * chosen from trees.bin so that no crown within 600 m whose top stands over 2 degrees falls between bearings 255 and
+ * 285 (the range from the Grand to Moran, nothing tall across it; the first seat had a bare snag at its centre) and
+ * six over 6 degrees stand at the sides (trees framing the view, as in his screenshot 13); its target 0.5 m over the
+ * ground there. &tilt=zoom (for Jack to feel, NOT the default): the floor rises with distance, 3 degrees within 70 m to
+ * 12 beyond about 110 m, so a wheel-out from the low first view also tilts the camera up and shows the island whole.
+ * That is camera motion tied to his zoom; the default moves only where his own drag takes it.
  */
-const VIEW = { fov: 32, target: [-1590, 1380] as [number, number], targetUp: -30.32 + 0.5, azimuth: 0, elevation: 3.5, distance: 40, minElevation: 3, maxElevation: 90, minDistance: 20, maxDistance: 1100, sagePx: 1.5, grassPx: 60, sageTris: 450_000, treeTris: 600_000 };
+const VIEW = { fov: 32, target: [-1560, 1410] as [number, number], targetUp: -29.96, azimuth: 6, elevation: 3.5, distance: 40, minElevation: 3, maxElevation: 90, minDistance: 20, maxDistance: 1100, sagePx: 1.5, grassPx: 60, sageTris: 450_000, treeTris: 600_000 };
 
 export interface BendDeps {
   sheetsBase: string;
@@ -219,6 +225,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   // bed, on the terrace a face of soil over the outwash as tall as the bluff
   const baseY = bedMin - 2.5;
   const at = (e: number, n: number): [number, number] => [n - cut.n0, e - cut.e0];
+  const tiltZoom = q.get('tilt') === 'zoom';
   const t0w = at(num('te', VIEW.target[0]), num('tn', VIEW.target[1]));
 
   let place: Place | null = null;
@@ -232,7 +239,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let meshH: ((e: number, n: number) => number) | null = null;
   let placement: Placement | null = null;
   // (the engine reads the target before ground() has the heights: the bed's height there, measured, half a metre up)
-  let targetY = q.has('te') || q.has('tn') ? (bedMin + bedMax) / 2 : VIEW.targetUp;
+  // (&tu= gives it with &te= &tn=, the ground there plus half a metre: the rig reads the target before ground())
+  let targetY = q.has('tu') ? num('tu', VIEW.targetUp) : q.has('te') || q.has('tn') ? (bedMin + bedMax) / 2 : VIEW.targetUp;
   let islandTime = 0;
   const timings: Record<string, number> = {};
   const loadLog: [string, number][] = [];
@@ -265,12 +273,12 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       azimuth: num('az', VIEW.azimuth),
       elevation: num('el', VIEW.elevation),
       distance: num('dist', VIEW.distance),
-      // THE FLOOR (Jack's, round three): nothing else holds the camera
-      minElevation: VIEW.minElevation,
+      // THE FLOOR (Jack's, round three): nothing else holds the camera (&tilt=zoom: see VIEW)
+      minElevation: tiltZoom ? 12 : VIEW.minElevation,
       maxElevation: VIEW.maxElevation,
       minDistance: VIEW.minDistance,
       maxDistance: VIEW.maxDistance,
-      close: { distance: 90, minElevation: 1.5 },
+      close: tiltZoom ? { distance: 70, minElevation: 3 } : { distance: 90, minElevation: 1.5 },
       clearance: 1.6,
       driftPeriod: frozen === null ? 300 : 0,
       near: 0.3,
