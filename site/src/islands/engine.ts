@@ -726,6 +726,8 @@ async function build(
     if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
     // the water's mirror (water/mirror.ts) is drawn from this frame's camera before the scene's pass reads it
     water?.beforeScene();
+    // a cut's lens on the flight's last part (renderer.ts, the lens); null, the plain output, on every other frame
+    frame.setLens(rig.warp());
     frame.render();
     frames++;
     drawCalls = renderer.info.render.drawCalls;
@@ -804,14 +806,16 @@ async function build(
   const WIDTHS = [480, 960, 1440, 2200, 3200];
   /** How long the last 3D frame may hold at progress 1 for the photograph to decode, ms. */
   const SHOT_WAIT_MS = 4000;
-  type ShotSpec = { id: string; size: [number, number] | null; k: number | null; centre: [number, number] | null; position: [number, number] };
+  type ShotSpec = { id: string; size: [number, number] | null; k: number | null; centre: [number, number] | null; position: [number, number]; k1: number };
   /** The cut's photograph and his camera for it: the def's, else the one the page offered (the room's cover), else ?photo=. */
   const shotSpec = (): ShotSpec | null => {
     const p = door?.photo;
     const id = p?.id ?? offered?.id ?? q.get('photo');
     if (!id) return null;
     const size = p?.size ?? (offered?.id === id ? (offered.size ?? null) : null);
-    return { id, size, k: p?.k ?? null, centre: p?.centre ?? null, position: p?.position ?? [0.5, 0.5] };
+    // his lens's radial term belongs to the def's own photograph (its f); ?lens=off draws the pinhole (for comparing)
+    const k1 = p && p.id === id && p.k1 && Number.isFinite(p.k1) && q.get('lens') !== 'off' ? p.k1 : 0;
+    return { id, size, k: p?.k ?? null, centre: p?.centre ?? null, position: p?.position ?? [0.5, 0.5], k1 };
   };
   /** The camera's last frame for a cut: the crop of his photograph that covers a window of this aspect (CSS
    *  object-fit: cover at its object-position), as tangents about his principal point; from `k` and `centre`, else
@@ -843,7 +847,7 @@ async function build(
       target: door!.target,
       fov: door!.fov,
       roll: door!.roll,
-      ...(spec ? { frame: cutFrame(spec) } : {}),
+      ...(spec ? { frame: cutFrame(spec), k1: spec.k1 } : {}),
       ...(path && from ? { path: (p: number) => path(p, ctx, from) } : {}),
     };
   };
@@ -1305,6 +1309,8 @@ async function build(
   // hooks and all), and the canvas is shown once the GPU has finished it.
   const compiled = { scene: 0, held: 0, first: 0 };
   const settled = settleHolds();
+  // a cut with his lens: its output pipeline is made here with the rest, unseen (renderer.ts, the lens)
+  if (cut && door?.photo?.k1 && q.get('lens') !== 'off') frame.prepareLens();
   compiled.scene = await compileAll();
   if (await settled) compiled.held = await compileAll();
   mark('compile');
