@@ -150,7 +150,9 @@ export function poseVantage(pose: Pose, cut: Cut, groundAt: (e: number, n: numbe
   const target = at(a.fwd, 1000);
   // up as a direction in world space: north is x, up is y, east is z
   const up: [number, number, number] = [a.up[1], a.up[2], a.up[0]];
-  const focalCss = pose.focalPx * (w / pose.width);
+  // the photograph as the page's `object-fit: cover` shows it in a w x h window: scaled to fill, so by the larger ratio
+  // (a 16:9 frame in a 5:3 window fits its height; fitting the width left the view 6.7% small: the Wyoming room's ask 7)
+  const focalCss = pose.focalPx * Math.max(w / pose.width, h / pose.height);
   return { position, target, up, fov: (2 * Math.atan(h / 2 / focalCss)) / RAD, eye };
 }
 
