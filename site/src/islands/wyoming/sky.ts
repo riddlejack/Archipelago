@@ -111,14 +111,17 @@ export function makeHour(clouds: Clouds, U: AirUniforms, air: Air, p: HourParams
     const v = clouds.at(C.xy.add(dir.xy.mul(m.mul(float(clouds.params.veil).sub(C.z)))).mul(0.37)).b;
     const seen = mix(mix(veilLo, veilHi, smoothstep(0.3, 0.7, v)), cloud, cover);
     // (under the horizon a ray meets no deck: there the dome is the horizon's haze, evenly)
-    return mix(horizon, mix(horizon, seen, exp(far.div(-p.vis))), smoothstep(-0.004, 0.006, dir.z));
+    return mix(horizon, mix(horizon, seen, exp(far.div(-p.vis))), smoothstep(0.004, 0.024, dir.z));
   };
   const dome = (dir: N): N => behind(dir).add(shafts(dir, min(float(1).div(max(dir.z, 0.012)).mul(float(clouds.params.deck).sub(C.z)), 60000)));
   const layer = (dir: N, lit = true): N => {
     const m = float(1).div(max(dir.z, 0.012));
     const far = m.mul(float(clouds.params.deck).sub(C.z));
     const f = clouds.at(C.xy.add(dir.xy.mul(far)));
-    const cover = float(1).sub(exp(f.g.mul(min(m, 7)).mul(-p.opacity))).mul(exp(far.div(-p.vis))).mul(smoothstep(-0.004, 0.006, dir.z));
+    // (the deck goes into the horizon's haze over its lowest degree: under 0.012 the ray's reach is held, so every
+    // elevation there reads the same cloud and a far cloud stood as a vertical tick along the horizon; round two's
+    // far land hid them, round three has none)
+    const cover = float(1).sub(exp(f.g.mul(min(m, 7)).mul(-p.opacity))).mul(exp(far.div(-p.vis))).mul(smoothstep(0.004, 0.024, dir.z));
     const cloud = mix(bright, belly, smoothstep(0.12, 0.6, f.a).mul(smoothstep(0.3, 0.9, f.g).mul(0.5).add(0.5)));
     const rgb = cloud.mul(cover);
     return vec4(lit ? rgb.add(shafts(dir, min(m.mul(float(clouds.params.deck).sub(C.z)), 60000))) : rgb, cover);
