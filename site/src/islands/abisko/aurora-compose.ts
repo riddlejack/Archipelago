@@ -19,7 +19,7 @@ import {
   screenUV, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { beforeAcesN, codeValueN } from './aurora-maths';
-import { skyRule } from './aurora-rule';
+import { skyRule, type SkyFrame } from './aurora-rule';
 import { AURORA_HUES, PALETTE } from './env';
 import type { F } from './tsl-types';
 
@@ -50,8 +50,16 @@ export const uSumResY = uniform(SUM_RES[1]);
  */
 export const frameWidth = (v: F): F => abs(dFdx(v)).add(abs(dFdy(v)).mul(uSumResY)) as unknown as F;
 
-/** `scale` is the slab's width over 60 m. */
-export function createCompose(scale: number): Compose {
+/**
+ * A grown cut's curtains stand kilometres off (aurora-rule.ts SkyFrame: the inset's, scaled by 700/66 about where he
+ * stood), further than the frame's far plane from the orbit's farthest: their sum is drawn with a far of its own.
+ * Nothing is depth-tested in it, so only the clipping changes; the shell that puts it on the frame stays inside the
+ * frame's far.
+ */
+export const SUM_FAR_M = 6000;
+
+/** `scale` is the slab's width over 60 m; `sky` a grown cut's frame (the rule is then the larger slab's). */
+export function createCompose(scale: number, sky?: SkyFrame): Compose {
   const res: [number, number] = [...SUM_RES];
   try {
     if (new URLSearchParams(globalThis.location?.search ?? '').get('aurora') === 'full') res[1] = 1;
@@ -72,7 +80,7 @@ export function createCompose(scale: number): Compose {
     const core = hue(PALETTE.auroraCore);
     return vec3(core[0] / body[0], core[1] / body[1], core[2] / body[2]);
   })();
-  const rule = skyRule(scale);
+  const rule = sky ? skyRule(sky.slab, sky.rimTop, true) : skyRule(scale);
 
   const shown = Fn(() => {
     const sum = texture(target.texture, screenUV);
@@ -117,6 +125,8 @@ export function createCompose(scale: number): Compose {
   // the sum is drawn just before the shell is, with the frame's own camera, at the frame's width and a share of its height
   const size = new THREE.Vector2();
   const clear = new THREE.Color();
+  // (a grown cut's: the frame's camera, its lens shift and all, with the sum's own far)
+  const far = sky ? new THREE.PerspectiveCamera() : null;
   let busy = false;
   shell.onBeforeRender = (r, _scene, camera) => {
     if (busy) return;
@@ -137,7 +147,12 @@ export function createCompose(scale: number): Compose {
     renderer.setRenderTarget(target);
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = true;
-    renderer.render(store, camera);
+    if (far && (camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+      far.copy(camera as THREE.PerspectiveCamera, false);
+      far.far = Math.max(far.far, SUM_FAR_M);
+      far.updateProjectionMatrix();
+      renderer.render(store, far);
+    } else renderer.render(store, camera);
     renderer.setRenderTarget(frame);
     renderer.setMRT(mrt);
     renderer.setClearColor(clear, clearAlpha);

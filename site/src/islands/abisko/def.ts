@@ -24,6 +24,7 @@ import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
 import { COVER_HEX, createCover, type Cover } from './descent';
 import { createDogs, prefetchTeam, type Dogs, type Pace } from './dogs';
 import { createScrub } from './scrub';
+import { mountShoreWood } from './shore-wood';
 import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
 import { createFarFell } from './far-fell';
@@ -164,7 +165,9 @@ interface Live {
 const materialsOf = (m: Mesh): Material[] => (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []);
 
 export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
-  const cut: CutName = o.cut && o.cut !== 'shore' && DOCS[o.cut] ? o.cut : 'shore';
+  // the visitor's page passes no options: there a grown cut is reached by ?cut=grow (grow640, grow800) in the address
+  const cutAsked = o.cut ?? (typeof location === 'undefined' ? undefined : (new URLSearchParams(location.search).get('cut') as CutName | null) ?? undefined);
+  const cut: CutName = cutAsked && cutAsked !== 'shore' && DOCS[cutAsked] ? cutAsked : 'shore';
   const doc = DOCS[cut]!;
   // a grown cut: the 66 m cut is its inset, loaded as itself (terrain.ts loadGrown)
   const grown = GROWN.includes(cut) ? (doc as unknown as GrownDoc) : null;
@@ -440,9 +443,9 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       }
 
       // A grown cut: what is laid on the 66 m cut's rasters stands on the inset, in its own frame (`local`, placed at
-      // `at`). The pieces that read those rasters by world position in their shaders (the bank, the spindrift and the
-      // falling snow, the team) are left out there until they are re-anchored (GROWTH.md D: 2a, 3a, 3b). The aurora is
-      // the 66 m cut's, over the inset (GROWTH.md D 1c: a stopgap until 3a sets it about the vantage).
+      // `at`). The pieces that read those rasters by world position in their shaders (the bank, the team) are left
+      // out there until they are re-anchored (GROWTH.md D: 2a, 3b). The aurora is the 66 m cut's, scaled about where
+      // he stood for the cover (aurora.ts AuroraPlace); the spindrift and the falling snow follow the camera there.
       const local = terrain.outer?.inset ?? terrain;
       const at = terrain.outer?.at ?? [0, 0];
       const frameBound = !!terrain.outer;
@@ -450,14 +453,17 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       onInset.name = 'abisko inset';
       onInset.position.set(at[0], 0, at[1]);
       const eye = new Vector3();
-      const aurora = createAurora(env, local.size);
+      const v0 = terrain.doc.vantage;
+      const aurora = createAurora(env, local.size, frameBound
+        ? { slab: terrain.size, at, eye: [v0.x + PHOTO.eye[0], terrain.heightAt(v0.x, v0.z) + PHOTO.eye[1], v0.z + PHOTO.eye[2]] }
+        : undefined);
       // the shore's snowbank over the seam between the land's snow and the lake's ice
       const bank = frameBound ? null : createBank(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
       const pine = createPine(env);
       // the snow cone at the pine's foot, its well's rim, and the dry stems through the snow round it and before it
       const foot = createTreeFoot(local, env, o.snow === 'b' ? 'b' : 'a', detail);
       const scrub = createScrub(local, env);
-      const drift = frameBound ? null : createSpindrift(terrain, env);
+      const drift = createSpindrift(terrain, env, () => ctx.view.centre);
       const team = o.dogs === false ? null : createDogs(terrain, env, pace);
       // the team appears with the island, never after it (ISLANDS 12: the island arrives whole, at once)
       if (team) ctx.hold(team.loaded);
@@ -469,11 +475,14 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       const py = terrain.heightAt(vx, vz);
       colliders.length = 0;
       colliders.push({ box: [vx - 0.45, py - 0.5, vz - 0.45, vx + 0.45, py + 3.2, vz + 0.45] });
-      onInset.add(aurora.object, foot.object, scrub.object);
+      onInset.add(...(frameBound ? [] : [aurora.object]), foot.object, scrub.object);
+      if (frameBound) ctx.world.add(aurora.object);
       ctx.world.add(onInset, pine.object);
       if (bank) ctx.world.add(bank.object);
       if (drift) ctx.world.add(drift.object);
       const fell = createFarFell(local); if (fell) onInset.add(fell.object);
+      // a grown cut's birch wood along the shore and on the islet, outside the inset (shore-wood.ts)
+      if (frameBound) mountShoreWood(ctx, terrain, env);
       if (team) ctx.world.add(team.object);
       // the falling snow warms in the musher's headlamp
       if (team && drift) drift.snow.lamp(team.lamp.glow);

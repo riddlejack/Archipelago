@@ -8,15 +8,26 @@
 // They lean in the record's wind at Formentor (6 April, 19:00: from 283 degrees, 18.9 mph, gusting 25.7).
 // Geometry is drawn here (no third-party model): a shrub is a lumpy dome, a pine an irregular, open umbrella of three
 // to four clumps on a leaning trunk.
+// ?trees=kit (round four, builder kit-trees-C): the pines are the plant kit's Aleppo pine instead (kit/plants/trees,
+// the species in cape-trees/species.ts), grown at load in a worker as twigs, needle brushes and wood, and placed from
+// the same crowns: where the survey has them, as tall and as wide, tinted by the crown's colour from above, leaning
+// as the record says (fields 9 and 10, once the cut's bake writes them; else the species' own lean, any bearing).
+// The four or five survey "trees" over 10 m with crowns of 2.25 m or less are left out (cliff edges or masts: the
+// species spec). The shrubs stay as they are. ?trees=old, the default: today's pines.
 import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, dFdx, dFdy, float, hash, length, max, mix, normalWorld, normalize, positionLocal, positionWorld, sin,
   smoothstep, transformNormalToView, uniform, vec3,
 } from 'three/tsl';
+import { createTrees, type Placement, type Trees } from '../kit/plants/trees';
+import type { IslandContext } from '../types';
 import { capeDaylight } from './cape-ground';
+import { ALEPPO_PINE, ALEPPO_SCRUB, capeLean } from './cape-trees/species';
 import { noiseTaps } from './sand';
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+/** whose pines: the plant kit's ('kit') or today's ('old', the default) */
+const TREES: 'kit' | 'old' = _q.get('trees') === 'kit' ? 'kit' : 'old';
 const OLD = _q.get('capelook') === 'b6';
 const triple = (k: string, d: number[]) => { const v = (_q.get(k) ?? '').split(',').map(Number); return v.length === 3 && v.every(Number.isFinite) ? v : d; };
 /** The crowns' colour from above (the orthophoto's, a blue-grey green through the flight's haze) turned to his maquis'
@@ -40,6 +51,85 @@ export interface CapeTreesOptions {
   windMs: number;
   /** how far from the camera they stand (metres); beyond it the ground's surface carries them */
   reach?: number;
+  /** the island's context: the kit's pines (?trees=kit) take its sun, hold the reveal and are compiled with it */
+  ctx?: IslandContext;
+}
+
+/** A survey "tree" that is not one: over 10 m with a crown of 2.25 m or less (cliff edges or masts, the spec) */
+const FALSE_TREE = (h: number, r: number) => h > 10 && r <= 2.25;
+/** under this height a kind-1 crown is the stunted scrub, not the tree (cape-trees/species.ts) */
+const SCRUB_UNDER = 3.5;
+
+/**
+ * The cape's pines as the plant kit's Aleppo pine (?trees=kit), placed from the crowns. The kit's frame is the
+ * island's world as it stands (its "east" is world x, its "north" world -z: on layout t that is bearing 45 and 315,
+ * not the compass), so the sun and the wind are handed over in that frame too, and a slab lean turns as toWorld
+ * turns the slab (capeLean). Held for the reveal: dressed, the opening view's trees chosen, every draw shown for the
+ * compile (as the bend holds its trees).
+ */
+function mountKitPines(o: CapeTreesOptions, ctx: IslandContext, parent: THREE.Group) {
+  const pines = o.crowns.filter((c) => c[4] === 1);
+  const kept = pines.filter((c) => !FALSE_TREE(c[2], c[3]));
+  const scrub = kept.some((c) => c[2] < SCRUB_UNDER);
+  // the slab's axes in the world: layout 'a' turns slab x to world x, 'b' to world -z (ground.ts slabToWorld)
+  const [ox] = o.toWorld(0, 0), [ax] = o.toWorld(1, 0);
+  const orient: 'a' | 'b' = Math.abs(ax - ox) > 0.5 ? 'a' : 'b';
+  const place: Placement[] = kept.map((c) => {
+    const [x, z] = o.toWorld(c[0], c[1]);
+    const lean = c.length > 9 && Number.isFinite(c[8]) && Number.isFinite(c[9]) ? capeLean(orient, c[8], c[9]) : undefined;
+    return {
+      east: x, north: -z, species: c[2] < SCRUB_UNDER ? ALEPPO_SCRUB.name : ALEPPO_PINE.name, height: c[2], radius: c[3],
+      // (the foot a little into the ground, as today's: a slope's downhill side would show it standing on air)
+      up: o.heightAt(x, z) - 0.15,
+      colour: [c[5], c[6], c[7]], ...(lean ? { lean } : {}),
+    };
+  });
+  const sd = ctx.sunDirection;
+  const [wx, wz] = o.windTo;
+  const trees: Trees = createTrees({
+    library: { seed: 9, entries: [{ species: ALEPPO_PINE, count: 8 }, ...(scrub ? [{ species: ALEPPO_SCRUB, count: 6 }] : [])] },
+    heightAt: (east, north) => o.heightAt(east, -north),
+    density: () => 0,
+    // blowing toward world (wx, wz), that is (wx, -wz) in the kit's (east, north): from the bearing atan2(-wx, wz) there
+    wind: { speed: o.windMs, fromDeg: (((Math.atan2(-wx, wz) * 180) / Math.PI) + 360) % 360 },
+    sun: [sd.x, -sd.z, sd.y],
+    place,
+    // (the records only: the field's own cells are empty here, and scanning the view's 4,800 of them cost 5 ms a move)
+    bounds: place.length ? [Math.min(...place.map((p) => p.east)), Math.min(...place.map((p) => p.north)), Math.max(...place.map((p) => p.east)), Math.max(...place.map((p) => p.north))] : [0, 0, 0, 0],
+    triangles: Number(_q.get('treeTris') ?? 600_000),
+  });
+  // the light on the trees' ground shade: the key's share of key and fill, at most a half (as the bend)
+  const sun = new THREE.Vector3().copy(sd);
+  const share = () => {
+    const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, sun.y));
+    const fill = ctx.fill.color.clone().multiplyScalar(ctx.fill.intensity);
+    const s = (k: 'r' | 'g' | 'b'): number => Math.min(0.5, key[k] / Math.max(1e-6, key[k] + fill[k]));
+    trees.uniforms.sunShare.value.set(s('r'), s('g'), s('b'));
+  };
+  share();
+  trees.uniforms.underCrown.value = 0.78;
+  trees.object.name = 'cape pines (kit)';
+  parent.add(trees.object);
+  ctx.onDispose(() => trees.dispose());
+  ctx.hold(trees.ready.then(async () => {
+    ctx.rig.frameTop = ctx.frame.top;
+    ctx.rig.update(0);
+    ctx.camera.updateMatrixWorld();
+    const px = Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, 2));
+    for (let i = 0; i < 400; i++) {
+      trees.update(0, 0, ctx.camera, px);
+      if (trees.stats().pending === 0) break;
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    trees.forCompile();
+  }));
+  const update = (camera: THREE.Camera, t: number) => {
+    if (!sun.equals(sd)) { sun.copy(sd); trees.setSun(sd.x, -sd.z, sd.y); share(); }
+    trees.update(0, t, camera, ctx.renderer.domElement.height);
+  };
+  const info = { records: pines.length, placed: kept.length, dropped: pines.length - kept.length, scrub: kept.filter((c) => c[2] < SCRUB_UNDER).length, orient, lean: place.filter((p) => p.lean).length };
+  if (typeof window !== 'undefined') (window as unknown as { __capeKitTrees?: unknown }).__capeKitTrees = { trees, info, stats: () => trees.stats(), heightAt: o.heightAt };
+  return { trees, update, info };
 }
 
 /** An icosphere with its vertices shared (three's is one triangle at a time, so its normals came out per face: the
@@ -282,7 +372,9 @@ export function createCapeTrees(o: CapeTreesOptions) {
     n += ch.shrubs.length + ch.pines.length;
   }
   for (let s = 0; s < shrubGeos.length; s++) build(byShape[s], shrubGeos[s], shrubMat, false);
-  build(pines, pineGeo, pineMat, true);
+  // (?trees=kit: the kit's pines in place of today's, placed from the same crowns)
+  const kit = TREES === 'kit' && o.ctx ? mountKitPines(o, o.ctx, group) : null;
+  if (!kit) build(pines, pineGeo, pineMat, true);
   shrubGeos.forEach((g) => g.dispose());
   pineGeo.dispose();
 
@@ -290,6 +382,7 @@ export function createCapeTrees(o: CapeTreesOptions) {
   const update = (camera: THREE.Camera, t: number) => {
     U.time.value = t;
     for (const m of meshes) m.mesh.visible = camera.position.distanceTo(m.centre) < U.reach.value + m.radius;
+    kit?.update(camera, t);
   };
-  return Object.assign(group, { update, uniforms: U, count: n });
+  return Object.assign(group, { update, uniforms: U, count: n, kit: kit?.info ?? null });
 }

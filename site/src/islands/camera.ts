@@ -9,12 +9,16 @@
 //             exponential (TAU_TURN) and stops with it: no throw.
 //   keys      W A S D fly by the view's heading on the horizontal (W forward along it, S back, A and D sideways; two
 //             at once diagonally at the same speed), never changing the height, the pitch or the heading. Space up,
-//             Shift down. Full speed from the first frame (no ramp); let go and the eye stops within KEY_STOP_S, no
-//             glide and no step back. The speed is set when the first of these keys goes down, from the eye's height
-//             over the surface under it (the ground, or the sea's still level; off the slab, its distance from the
-//             slab): SPEED_BASE + SPEED_PER_M times that height, m/s (2.7 at 2 m, 13.5 at 20 m, 121.5 at 200 m,
-//             1,201.5 at 2,000 m: a held key crosses a window's worth of ground in about three seconds at any
-//             height), and kept until every one of them is up. The arrows fly as W A S D where `arrows` is on (a lab
+//             Shift down. The first frame moves at the hold's starting speed (no ramp in); let go and the eye stops
+//             within KEY_STOP_S, no glide and no step back. The starting speed is set when the first of these keys
+//             goes down, from the eye's height over the surface under it (the ground, or the sea's still level; off
+//             the slab, its distance from the slab): SPEED_BASE + SPEED_PER_M times that height, m/s (6 at 2 m, 24 at
+//             20 m, 204 at 200 m), or the speed carried from a greater height flown at in the last second or two
+//             (CARRY_TAU: fly in by the wheel from high and the keys keep some of the high speed, easing down). While
+//             a key is held the speed doubles every SPEED_DOUBLE_S (2.7 times after a second) up to the greater of
+//             SPEED_TOP times the start and the slab's longer side over SPEED_CROSS_S, so a hold crosses any island
+//             in seconds and a tap (a tenth of a second) moves under a metre near the ground. Jack, October 9, found flight too slow close in. `?speed=old` is the round-four first cut:
+//             1.5 + 0.6 m/s a metre, set at the key-down and kept, no build, no carry. The arrows fly as W A S D where `arrows` is on (a lab
 //             page; the islands page keeps them for its switch). A key held with Cmd, Ctrl or Alt, a key typed into
 //             a text field, Space on a focused button, a key the page has taken already (defaultPrevented), and any
 //             key while `locked` do nothing. A press on the island takes the focus off a button, so Space flies.
@@ -93,9 +97,18 @@ const TAU_MOVE = 0.1;
 /** The keys' stop: after the last is let go the speed dies by this time constant, and is gone after KEY_STOP_S. */
 const KEY_STOP_TAU = 0.02;
 const KEY_STOP_S = 0.1;
-/** The keys' speed, m/s: SPEED_BASE + SPEED_PER_M times the eye's height over the surface, set at the key-down. */
-const SPEED_BASE = 1.5;
-const SPEED_PER_M = 0.6;
+/** The keys' starting speed, m/s: SPEED_BASE + SPEED_PER_M times the eye's height over the surface (`?speed=old`:
+ *  1.5 and 0.6, and no build or carry). */
+const SPEED_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('speed') === 'old';
+const SPEED_BASE = SPEED_OLD ? 1.5 : 4;
+const SPEED_PER_M = SPEED_OLD ? 0.6 : 1;
+/** While a key is held the speed doubles every this many seconds... */
+const SPEED_DOUBLE_S = 0.7;
+/** ...up to the greater of this times the starting speed and the slab's longer side over SPEED_CROSS_S. */
+const SPEED_TOP = 3;
+const SPEED_CROSS_S = 5;
+/** The starting speed carried from a greater height eases down by this time constant, s. */
+const CARRY_TAU = 0.5;
 /** The zoom's least step scale, metres: within about this of the zoom's point each step keeps a least length. */
 const ZOOM_FLOOR = 0.25;
 /** The spawn's turn eases in over this long, s. */
@@ -278,6 +291,19 @@ export interface Vantage {
    *  right, bottom and top edges about the line to `target` (the principal ray), as a photograph's crop makes
    *  them (the arrival's cut, engine.ts). null while it cannot be known yet: `fov` stands in. */
   frame?: (aspect: number) => Bounds | null;
+  /** A flight through a model in place of the rig's own path (the island's `descent.path`): the camera at progress
+   *  p, 0 to 1 on the clock (not eased). Its start is moved onto the camera as it is and its end onto this vantage,
+   *  each residual eased out (glide) along the flight, so a path that starts at the camera and ends at the vantage is
+   *  flown as given; the lens still eases to `frame`. No lift and no carried speed: the path's own. */
+  path?: (p: number) => FlightPose;
+}
+/** A camera on a flight: where it stands, the point it looks at, and (when given) its vertical field of view and
+ *  roll, degrees. */
+export interface FlightPose {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov?: number;
+  roll?: number;
 }
 /** A window's edges as tangents about the line of sight: left, right, bottom, top. */
 export type Bounds = [number, number, number, number];
@@ -313,6 +339,19 @@ interface Flight {
   /** the last frame as an off-axis window (Vantage.frame); the lens then eases between windows */
   frame: ((aspect: number) => Bounds | null) | null;
   lift: number;
+  /** a flight through a model (Vantage.path), with the residuals that move its start onto the camera and its end
+   *  onto the vantage: position (m), heading and pitch (radians), fov and roll (degrees), at each end */
+  custom: {
+    path: (p: number) => FlightPose;
+    pos0: Vector3;
+    pos1: Vector3;
+    view0: [number, number];
+    view1: [number, number];
+    fov0: number;
+    fov1: number;
+    roll0: number;
+    roll1: number;
+  } | null;
   /** what to go back to: the eye as it was, or the posed vantage */
   back: { eye: Vector3; yaw: number; pitch: number; fov: number; posed: Posed | null; pivot: Vector3; pivotOk: boolean };
 }
@@ -393,6 +432,11 @@ export class CameraRig {
    *  and how long since the last was let go (s) */
   private held = new Map<string, [number, number, number]>();
   private speed = 0;
+  /** the hold's starting speed and its cap, how long it has been held (s), the starting speed carried from height */
+  private speed0 = 0;
+  private speedTop = 0;
+  private heldFor = 0;
+  private carry = 0;
   private keyVel = new Vector3();
   private sinceKeys = 1e3;
   private fitted = 1;
@@ -841,6 +885,9 @@ export class CameraRig {
    * within FLIGHT_CLEAR of it the whole path is lifted in an arc. The spawn's turn ends.
    */
   beginFlight(to: Vantage, seconds: number, ground?: (x: number, z: number) => number): void {
+    // a flight through a model: its two ends read first, while the rig still reports the camera as it is (a path
+    // may read `centre` or the camera on its first call)
+    const ends = to.path ? CameraRig.pathEnds(to.path) : null;
     const turning = this.orbitingThroughLock();
     const pivot = (turning && this.spawnPivot ? this.spawnPivot : this.centre).clone();
     const pos = (this.posed ? this.posed.position : this.eye).clone();
@@ -879,6 +926,7 @@ export class CameraRig {
       roll1: to.roll ?? 0,
       frame: to.frame ?? null,
       lift: 0,
+      custom: null,
       back: { eye: this.eye.clone(), yaw: this.yaw, pitch: this.pitch, fov: this.fov, posed: this.posed, pivot: this.pivot.clone(), pivotOk: this.pivotOk },
     };
     this.posed = null;
@@ -886,7 +934,25 @@ export class CameraRig {
     this.spawnOn = false;
     this.keyVel.set(0, 0, 0);
     this.goal.copy(this.eye);
-    if (ground) {
+    if (ends && to.path) {
+      // the residuals that put the path's start on the camera as it is and its end on the vantage
+      const f = this.path;
+      const [q0, q1] = ends;
+      const v0 = CameraRig.facing(_p.fromArray(q0.position), _keep.fromArray(q0.target));
+      const v1 = CameraRig.facing(_p.fromArray(q1.position), _keep.fromArray(q1.target));
+      const w1 = CameraRig.facing(end1, look1);
+      f.custom = {
+        path: to.path,
+        pos0: pos.clone().sub(_p.fromArray(q0.position)),
+        pos1: end1.clone().sub(_p.fromArray(q1.position)),
+        view0: [wrapPi(f.view0[0] - v0[0]), f.view0[1] - v0[1]],
+        view1: [wrapPi(w1[0] - v1[0]), w1[1] - v1[1]],
+        fov0: q0.fov !== undefined ? f.fov0 - q0.fov : 0,
+        fov1: q1.fov !== undefined ? f.fov1 - q1.fov : 0,
+        roll0: q0.roll !== undefined ? f.roll0 - q0.roll : 0,
+        roll1: q1.roll !== undefined ? f.roll1 - q1.roll : 0,
+      };
+    } else if (ground) {
       // the least arc (a half sine over the path) that clears the ground by the margin, which is itself an arc
       const at = new Vector3();
       let lift = 0;
@@ -924,12 +990,48 @@ export class CameraRig {
     );
   }
 
+  /** A flight path's pose at p, or null when it throws or gives a number that is not finite. */
+  private static pathAt(path: (p: number) => FlightPose, p: number): FlightPose | null {
+    let q: FlightPose;
+    try {
+      q = path(p);
+    } catch {
+      return null;
+    }
+    const ok = (a: unknown, n: number): boolean => Array.isArray(a) && a.length >= n && a.slice(0, n).every((v) => Number.isFinite(v));
+    if (!q || !ok(q.position, 3) || !ok(q.target, 3)) return null;
+    if (q.fov !== undefined && !(q.fov > 0 && q.fov < 180)) return null;
+    if (q.roll !== undefined && !Number.isFinite(q.roll)) return null;
+    return q;
+  }
+
+  /** A flight path's start and end (start first), or null if either cannot be read: the rig's own path then. */
+  private static pathEnds(path: (p: number) => FlightPose): [FlightPose, FlightPose] | null {
+    const q0 = CameraRig.pathAt(path, 0);
+    const q1 = q0 ? CameraRig.pathAt(path, 1) : null;
+    return q0 && q1 ? [q0, q1] : null;
+  }
+
+  /** The camera as it is, as a flight's start (descent.path's `from`): the eye (or the posed vantage), the point
+   *  looked at (the posed target, else straight ahead as far off as `centre`, at least a metre), the lens, the roll. */
+  flightFrom(): { position: [number, number, number]; target: [number, number, number]; fov: number; roll: number } {
+    if (this.posed) {
+      const v = this.posed;
+      return { position: v.position.toArray() as [number, number, number], target: v.target.toArray() as [number, number, number], fov: v.fov, roll: v.roll };
+    }
+    const c = Math.cos(this.pitch);
+    const d = Math.max(1, this.eye.distanceTo(this.centre));
+    const t = _p.set(-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c).multiplyScalar(d).add(this.eye);
+    return { position: this.eye.toArray() as [number, number, number], target: t.toArray() as [number, number, number], fov: this.fov, roll: 0 };
+  }
+
   /** Place the camera at `progress` (0 to 1) of the flight. */
   fly(progress: number): void {
     const f = this.path;
     if (!f) return;
     const p = Math.min(1, Math.max(0, progress));
     const e = glide(p);
+    if (f.custom && this.flyCustom(f, p, e)) return;
     this.flightPosition(p, this.flown.position);
     // the view: the eye's heading and pitch eased to the vantage's, the spawn's turn carried in as the path carries it
     const carry = TAU_CARRY * (1 - Math.exp((-p * f.seconds) / TAU_CARRY));
@@ -952,6 +1054,39 @@ export class CameraRig {
     } else this.flown.bounds = null;
     this.lens();
     this.place();
+  }
+
+  /** A flight through a model (Vantage.path) at p: the path's pose with its residuals eased out, the lens to the
+   *  last frame as the rig's own flight eases it. False (and the rig's own path from then on) if the path fails. */
+  private flyCustom(f: Flight, p: number, e: number): boolean {
+    const c = f.custom!;
+    const q = CameraRig.pathAt(c.path, p);
+    if (!q) {
+      f.custom = null;
+      return false;
+    }
+    const at = _keep.fromArray(q.position);
+    const look = _p.fromArray(q.target);
+    const [h, pt] = CameraRig.facing(at, look);
+    const dist = Math.max(1e-3, at.distanceTo(look));
+    const heading = h + c.view0[0] * (1 - e) + c.view1[0] * e;
+    const pitch = Math.max(-HALF_PI + 1e-4, Math.min(HALF_PI - 1e-4, pt + c.view0[1] * (1 - e) + c.view1[1] * e));
+    this.flown.position.copy(at).addScaledVector(c.pos0, 1 - e).addScaledVector(c.pos1, e);
+    const ce = Math.cos(pitch);
+    this.flown.target.set(-Math.sin(heading) * ce, Math.sin(pitch), -Math.cos(heading) * ce).multiplyScalar(dist).add(this.flown.position);
+    this.flown.az = heading;
+    this.flown.fov = (q.fov ?? f.fov0 + (f.fov1 - f.fov0) * e) + c.fov0 * (1 - e) + c.fov1 * e;
+    this.flown.roll = (q.roll ?? f.roll0 + (f.roll1 - f.roll0) * e) + c.roll0 * (1 - e) + c.roll1 * e;
+    this.flown.shift = 0;
+    const b1 = f.frame?.(this.aspect) ?? null;
+    if (b1) {
+      const t = Math.tan((this.flown.fov * RAD) / 2);
+      const b0: Bounds = [-t * this.aspect, t * this.aspect, -t, t];
+      this.flown.bounds = [0, 1, 2, 3].map((i) => b0[i] + (b1[i] - b0[i]) * e) as Bounds;
+    } else this.flown.bounds = null;
+    this.lens();
+    this.place();
+    return true;
   }
 
   /** The flight is over: the camera is back where it left from (the eye as it was, or the posed vantage), at
@@ -1027,7 +1162,18 @@ export class CameraRig {
       active = true;
     } else if (this.orbiting) active = true;
     // the keys: full speed while one is held, gone within KEY_STOP_S of the last let go
+    if (!SPEED_OLD) {
+      // the starting speed the height gives, held a little while after the eye comes down
+      const h = this.heightOver(this.eye);
+      const base = SPEED_BASE + SPEED_PER_M * (Number.isFinite(h) ? h : this.eye.distanceTo(this.slabCentre));
+      this.carry = Math.max(base, this.carry * Math.exp(-dt / CARRY_TAU));
+    }
     if (this.held.size > 0) {
+      if (!SPEED_OLD) {
+        // the build: the first frame at the start, then doubling every SPEED_DOUBLE_S up to the top
+        this.speed = Math.min(this.speedTop, this.speed0 * Math.pow(2, this.heldFor / SPEED_DOUBLE_S));
+        this.heldFor += dt;
+      }
       this.keyVelocity();
       this.sinceKeys = 0;
     } else if (this.keyVel.lengthSq() > 0) {
@@ -1430,9 +1576,15 @@ export class CameraRig {
     if (this.held.has(e.code)) return;
     if (this.held.size === 0) {
       this.touched();
-      // the speed for this hold, from the height the eye flies at now
+      // the speed for this hold, from the height the eye flies at now (or the height it came down from)
       const h = this.heightOver(this.eye);
       this.speed = SPEED_BASE + SPEED_PER_M * (Number.isFinite(h) ? h : this.eye.distanceTo(this.slabCentre));
+      if (!SPEED_OLD) {
+        this.speed0 = this.speed = Math.max(this.speed, this.carry);
+        const a = this.o.area;
+        this.speedTop = Math.max(SPEED_TOP * this.speed0, a ? (2 * Math.max(a.hw, a.hd)) / SPEED_CROSS_S : 0);
+        this.heldFor = 0;
+      }
     }
     this.held.set(e.code, dir);
   }

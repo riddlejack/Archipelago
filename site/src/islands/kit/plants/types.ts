@@ -79,9 +79,11 @@ export interface ShrubSpec {
    * The shell first (heath-look-2): the body's blades and the deepest sprays' come after every outer spray's in the
    * blade order, so a thinned crown (a prefix) is its lit shell and the dark inside comes in only near. Without it a
    * thinned crown kept its body as often as its sprays, each drawn as large a card, and read dark at 30 m.
-   * Absent (the sage): the body interleaved from the first rounds.
+   * Absent (the sage): the body interleaved from the first rounds. A number 0..1 (heath-look-3): the share of the
+   * body's groups held back, the rest interleaved as the sage's, so a thinned crown keeps some of its dark between
+   * the sprays (all held back, a thinned crown came out lighter and greyer at 30 m than whole: manuka 3 times, linear).
    */
-  shell?: boolean;
+  shell?: boolean | number;
   /** the wood: stems from the foot, base + floor(r * spread) (+ wideMore over 1.2 m across); a twig's radius; the
    *  thickest stem as a share of the width, within least..most; how much a limb's joints are knocked out of line */
   wood: { stems: ByHabit<Range>; wideMore: number; twig: number; girth: number; girthJitter: Range; girthLeast: number; girthMost: number; kink: number };
@@ -172,6 +174,8 @@ export interface Species {
   cut: { width: number; aspect: number; tipLobes: number };
   /** where the colours came from: frame, crop, the measured patch */
   sources?: Record<string, string>;
+  /** a factor on this species' far cards' colour, linear (far.ts): the library's farTone where absent */
+  farTone?: number;
 }
 
 export interface PlantParams {

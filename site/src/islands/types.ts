@@ -372,9 +372,11 @@
 //   Perspective; `ctx.rig` is a free eye (a spectator camera as in Minecraft, Jack's review 3): a position, a heading and a
 //   pitch, the lens fixed. A drag turns the view about the eye (the scene follows the hand; `?look=mouse` the other
 //   way; pitch to 89.9 degrees either way, the only clamp). W A S D fly by the view's heading on the horizontal,
-//   Space up, Shift down, at full speed from the first frame and stopped within a tenth of a second of the release;
-//   the speed is set at the key-down from the eye's height over the surface (1.5 + 0.6 m/s a metre: 2.7 m/s at 2 m,
-//   121.5 at 200 m) and kept for the hold. The wheel, a trackpad's two-finger scroll and its pinch move the eye
+//   Space up, Shift down, at the hold's starting speed from the first frame and stopped within a tenth of a second
+//   of the release; the starting speed is set at the key-down from the eye's height over the surface (4 + 1 m/s a
+//   metre: 6 m/s at 2 m, 204 at 200 m) or carried from a greater height flown at in the last second or two, and
+//   doubles every 0.7 s of the hold up to the greater of 3 times the start and the slab's longer side in 5 s
+//   (`?speed=old`: 1.5 + 0.6 m/s a metre, kept for the hold; camera.ts's head has the numbers). The wheel, a trackpad's two-finger scroll and its pinch move the eye
 //   toward what is under the pointer (the GPU's depth there at a gesture's start, else the sea's still surface or
 //   the ground, over the void a point as far off as the slab's centre), each step closing its share of the distance,
 //   a step out undoing a step in, with no near and no far limit (near the point a least step, so the eye goes
@@ -417,8 +419,9 @@
 //   either end (the drift's or a throw's speed is carried in and dies away in the first third of a second, so
 //   nothing stops dead), with the point looked at, the field of view, the roll and the orbit's lens shift eased
 //   alongside; where the path would come within 12 m of the ground it is lifted in an arc (`ctx.heightAt`;
-//   an island's own meshes are not known to it). For its length the idle drift, every pointer, the wheel and
-//   the picks are off; the sea, the frame hooks and the governor run as ever.
+//   an island's own meshes are not known to it), or the island flies its own (THE PATH, below). For its length
+//   the idle drift, every pointer, the wheel and the picks are off; the sea, the frame hooks and the governor run
+//   as ever.
 //   `cover(progress, ctx)` is called before the frame hooks on every frame of it, progress 0 to 1 on the clock
 //   (not eased), and once at mount with 0, after `build`, which is where an island makes what its cover is
 //   drawn with. `ctx.descent` reads the same number anywhere (0 outside a descent, 1 while it is held at the
@@ -449,6 +452,19 @@
 //   Reduced motion, or the still tier: no flight and no `cover` calls; the layer closes over 400 ms (and opens
 //   again the same way), `ctx.descent` going 0 to 1 with it; on a cut the photograph comes in at once when that
 //   clock ends (a plain cut).
+//   THE PATH (round four). `descent.path(p, ctx, from)` flies the island's own path in place of the engine's (a way
+//   in round a model, along a valley): p is the progress, 0 to 1 on the clock (not eased); `from` is the camera
+//   when Enter was pressed, { position, target, fov, roll } (target: straight ahead as far off as the camera's
+//   centre, at least a metre; a posed vantage's own); it returns { position, target, fov?, roll? }, and fov and roll
+//   left out are eased from the camera's to the vantage's. The engine reads p = 0 then p = 1 once, as Enter is
+//   pressed (before the camera moves, so the path may read ctx.camera or ctx.rig.centre on its first call), and then
+//   every frame of the flight. It moves the path's start onto the camera as it is and its end onto the vantage
+//   (`position`, `target`, `fov`, `roll`), each residual eased out along the flight (position in metres, the view as
+//   a heading and a pitch, fov and roll in degrees), so a path that starts at `from` and ends at the vantage is
+//   flown as given and any other still lands registered. The engine keeps the clock, the lens's ease to the cut's
+//   off-axis last frame, the cut, and the flight back (ascend calls the same path from 1 down to 0). No lift over
+//   the ground and no carried speed: the path's own. A path that throws or gives a number that is not finite is
+//   dropped for the engine's own flight.
 //   In the lab: on `/lab/island-<name>/` the Enter key, and `__island.descend()`, play the descent, hold two
 //   seconds and ascend; `__island.descentAt(p, photo?)` holds the camera and the cover at progress p for a frame
 //   to look at (`__island.ascend()` lets go; on a cut the photograph is not laid over it, and `photo`, as
@@ -602,7 +618,9 @@
 //   water.surface0, water.inflow, water.outflow, water.manning
 //                         WORK (round three). A river (WATER, the river): a sloping still surface, a discharge in, a
 //                         rating out, the bed's friction.
-//   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
+//   descent.path(p, ctx, from)
+//                         WORKS (round four). A flight through a model in place of the engine's path (DESCENT, THE
+//                         PATH).
 //   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre,
 //                         the azimuth and elevation (degrees); onView(fn) is called on a drawn frame when the
 //                         distance or the centre has moved by 2% or more of the distance, or the azimuth or the
@@ -1258,8 +1276,29 @@ export interface IslandDescent {
    *  tangent. `centre`: the principal point [x, y], pixels from the top left. Without `k` and `centre`, `fov`
    *  about the middle. `position`: the crop's object-position as fractions (default [0.5, 0.5]). Left out: the
    *  room's cover, with `fov` about its middle. */
-  photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number]; position?: [number, number] };  /** ROUND TWO (accepted): a flight through a model: the camera at progress p (0 to 1), in place of the engine's path. */
-  path?: (p: number, ctx: IslandContext) => { position: [number, number, number]; target: [number, number, number]; fov?: number; roll?: number };
+  photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number]; position?: [number, number] };
+  /** ROUND FOUR (works): a flight through a model in place of the engine's path (the manual, DESCENT, THE PATH): the
+   *  camera at progress p (0 to 1 on the clock, not eased), given the camera as it was when Enter was pressed. */
+  path?: (p: number, ctx: IslandContext, from: DescentFrom) => DescentPose;
+}
+
+/** A camera on a descent's path: where it stands, the point it looks at, and (when given) its vertical field of view
+ *  and its roll, degrees (the manual, DESCENT, THE PATH). */
+export interface DescentPose {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov?: number;
+  roll?: number;
+}
+
+/** The camera when Enter was pressed, a descent path's start: the eye (or a posed vantage), the point it looks at
+ *  (straight ahead, as far off as the camera's centre, at least a metre; a posed vantage's own target), its vertical
+ *  field of view and roll, degrees. */
+export interface DescentFrom {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov: number;
+  roll: number;
 }
 
 export interface IslandContext {

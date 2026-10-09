@@ -1,50 +1,53 @@
-// Moving about, checked (ISLANDS.md section 12, "Moving about"): from each island's closest view, travel by the keys
-// and by shift-drag without zooming out, zoom out a little and back in at the same pointer, drag hard past the
-// elevation limits, and read the camera's own numbers frame by frame for a spring. Headless only, at device pixels;
-// built on cdp.mjs. The camera is site/src/islands/camera.ts (its head says what each control does).
+// Moving about, checked: the island's free eye (site/src/islands/camera.ts; its head says what each control does)
+// under real input, on any island, as numbers against bars. Headless only, at device pixels, built on cdp.mjs. Input
+// goes in only through Input.dispatchKeyEvent and Input.dispatchMouseEvent; every frame is recorded with the
+// requestAnimationFrame callback's own timestamp and the eye's numbers from __island.pose(); free poses are placed by
+// __island.setPose(). Not a look: no pictures are made.
 //
-//   node tools/page-checks/move.mjs <page url> <outDir> [island ...]
+//   node tools/page-checks/move.mjs <islands page url> <outDir> [island ...]
 //
-// <page url> is the islands page (http://127.0.0.1:4386/lab/islands/); each island is opened there with ?island=<name>
-// (plus QUERY from the environment, e.g. QUERY='tier=2'). Islands default to all six. Per island, in order, each from
-// the opening view unless said:
-//   floor      a hard drag up the window (840 px: 168 degrees of elevation asked) with a sideways part: the lowest
-//              elevation shown against the limit where the centre is, how far the azimuth still turned, and any
-//              rise after the release (a pull back)
-//   ceiling    the same drag down: the highest elevation shown against the upper limit
-//   ratchet    at the floor, zoom in by the wheel at the centre to the closest view, then back out by the wheel at the
-//              same pointer to the opening distance: the elevation at the end against where it began (the close
-//              band and the ground may hold the camera up while they apply, never after); then the other way: at
-//              the closest view down to the floor there (the close band's), out to the opening distance (held up by
-//              the floor there), and back in: the elevation back at the floor it was set to
-//   closest    zoom in by the wheel at the screen point of the orbit's centre until the distance stops falling (the
-//              closest view where the centre is); its distance, centre, and a frame (<name>-closest.jpg)
-//   zoom       from the closest view, twice, with the pointer on the centre and off it (30% across, 62% down): six
-//              wheel steps out (x2 in all), a pause longer than a gesture's gap, six steps back in at the same
-//              pointer; how far the centre ended from where it began (metres over the ground, and in 3D), the
-//              distance's ratio, and any turn in the distance's direction within either half
-//   keys       from the closest view, the key with the most slab ahead of it held (W, A, S or D) until the centre has
-//              travelled TRAVEL metres (default 200) or stopped at the slab's edge, then let go; then again with Shift
-//              held. Seconds to the distance, the top speed (m/s and window widths a second), and the frames after
-//              the key's release: any step back along the travel (a reversal) or past where it came to rest
-//              (an overshoot), in metres, and how far it coasted
-//   drag       from the closest view, shift-drags across 80% of the window in the same direction (each 20 moves over
-//              about a third of a second, a short gap between) until TRAVEL metres or the edge: drag count, seconds,
-//              and the same reversal and overshoot after the last one
-// Every frame's camera numbers (ms, azimuth, elevation, distance, centre x y z, the elevation's lower limit) are
-// saved per island and test to <outDir>/<name>-<test>.json, frames as <name>-closest.jpg, <name>-keys.jpg,
-// <name>-drag.jpg (1000 px wide), and the summary to summary.json. The idle drift is held off for the check (it turns
-// the view about the centre, which is not the hand's).
-//
-// Exit 0 when every island passes: the centre back within min(RETURN, 10% of the closest distance) metres after the
-// zoom out and in (RETURN default 3), the travel reached by keys and by drag (or 90% of the slab ahead, reported), no
-// reversal or overshoot over 1 cm after a release, the elevation never past a limit by more than 0.01 degree and
-// never rising after a release, the ratchet back within 0.1 degree. 1 when an island did not come up, 4 on a failed
-// check. (Key events carry no nativeVirtualKeyCode: on this Mac a Shift-held letter sent with one hangs headless
-// Chrome's page.)
+// <page url> is the islands page (http://127.0.0.1:4388/lab/islands/); each island opens there with ?island=<name>
+// (plus QUERY from the environment, e.g. QUERY='tier=2'). Islands default to all six. TESTS='keys,wheel' runs only
+// those (default: all but enter). ENTER=1 adds `enter` (needs a static build: the page's Enter key plays the descent).
+//   flight  (the gate's always-run test: TESTS=flight) a real flight: placed once by setPose at the west edge (2 m over the ground, heading -90),
+//           3 s wait, then W held by key events alone (no setPose while flying) until the eye passes the far edge or 20 s;
+//           the same at 20 m, and once 2 m over the sea where the island has any (failing at 20 s). FAIL on any console error, warning or page exception in the test (the first three distinct
+//           are printed) and on any rAF gap over 2.5x the median frame time (count, and the worst in ms).
+// WIDTH, HEIGHT, DPR as island.mjs (2000, 1200, 2). Per island, each test on a fresh load of the page:
+//   keys    W, A, S, D, Space, Shift each held 1.5 s (after a first click, which ends the spawn's turn). Bars: the speed
+//           in the first moving frame within 2% of the speed the camera reports (pose().speed) in that frame (no ramp from
+//           zero), speed never falling by over 2% frame to frame while held (frames within 2% of the median only with
+//           SPEED=old or QUERY 'speed=old'); W A S D
+//           change no height (1 mm), heading or pitch (1e-4 deg); Space and Shift change no x, z (1 mm), heading or
+//           pitch; after the release the last movement is no later than 0.15 s and no step goes back against the travel.
+//           Reported, no bar: the distance a 100 ms tap of W moves, and the seconds to fly the slab's depth by W at 2 m
+//           and 20 m over the surface (extrapolated from 10 s of flight: depth over the mean speed).
+//   wheel   six wheel steps in, then six out, at one pointer (60 ms apart), twice: at the window's centre and at 30%
+//           across, 62% down (the pose put back between). Bar: the eye back within 1% of its distance to the point
+//           under the pointer (the drawn point, else the ground or sea there, else the slab's centre distance; named).
+//   drag    400 px sideways and 200 down by the left button (after a first click; 20 moves, a pause at the half). Bar: heading and pitch turn
+//           0.12 deg/px over the second half (free of the click slop) within 2%, in the sense that the scene follows
+//           the hand (heading rises for a drag right, pitch rises for a drag down); the eye has not moved (1 mm).
+//   orbit   the spawn's turn: running before the first input, stopped by it (no turn 0.3 s after a click) and not
+//           resumed 30 s later (a 1 s sample at 30 s: no turn over 0.001 deg, no move over 1 mm, orbit flag off). An
+//           island whose spawn does not turn passes with that said.
+//   cliff   the eye 2 m over the surface, W held into the nearest surface ahead found by rig.surfaceAlong (8 headings
+//           tried), started 30 m short of it: it goes in (passes it, no push) and its height holds (1 cm). Reported:
+//           the eye's height under the ground at the end.
+//   copy    C at an unrounded pose (the eye snaps onto its line), then the page reloaded with ?eye=<the line>, both
+//           paused at ready: pose within 1 mm and 0.01 deg.
+//   enter   (ENTER=1) the page's Enter from three free poses (low, facing away from the vantage; high and far; inside
+//           a model), each on a fresh load. Bars: after the first flight frame the view turns under 120 deg/s every
+//           frame; progress never falls and no frame's step is over 3x the median; the pop measure of enter.mjs
+//           (run from ?eye=<the pose's line>) does not fail. Reported: the largest turn rate, step ratio, pop.
+// Files: <outDir>/<island>-<test>.json (the checks and the data), summary.json. Stdout: one line per island and test,
+// PASS or FAIL, then each check's number against its bar. Also per island a `mount` line: no console error, warning or
+// page exception during the run. Exit 0 only if every line passes; 1 when an island did not come up; 4 on a failure.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { launch, setViewport, sleep, capture } from './cdp.mjs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launch, setViewport, sleep } from './cdp.mjs';
 
 const [url, outDir, ...names] = process.argv.slice(2);
 if (!url || !outDir) {
@@ -56,409 +59,498 @@ const ISLANDS = names.length ? names : ['abisko', 'australia', 'sand-to-sea', 'h
 const W = Number(process.env.WIDTH ?? 2000);
 const H = Number(process.env.HEIGHT ?? 1200);
 const DPR = Number(process.env.DPR ?? 2);
-const TRAVEL = Number(process.env.TRAVEL ?? 200);
-const RETURN = Number(process.env.RETURN ?? 3);
 const QUERY = process.env.QUERY ?? '';
+const ALL = ['flight', 'keys', 'wheel', 'drag', 'orbit', 'cliff', 'copy'];
+const TESTS = process.env.TESTS ? process.env.TESTS.split(',') : process.env.ENTER === '1' ? [...ALL, 'enter'] : ALL;
+const OLD = process.env.SPEED === 'old' || /speed=old/.test(QUERY);
+const HERE = dirname(fileURLToPath(import.meta.url));
 
-const chrome = await launch({ width: W, height: H, dpr: DPR, prefix: 'move-' });
-const { page } = chrome;
-const problems = [];
-page.on((d) => {
-  if (d.method === 'Runtime.exceptionThrown') problems.push('exception: ' + (d.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? 'page error'));
-  else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) {
-    problems.push(`console.${d.params.type}: ` + (d.params.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300));
-  }
-});
-await page.send('Page.enable');
-await page.send('Runtime.enable');
-await setViewport(page, W, H, DPR);
-await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+const med = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1];
+const n = (x, k = 4) => (typeof x === 'number' && Number.isFinite(x) ? +x.toFixed(k) : x);
+/** One check: a name, the number, its bar as text, and whether it passed. */
+const chk = (name, value, bar, ok) => ({ name, value: n(value, 5), bar, ok: !!ok });
 
-const KEYS = {
-  w: { key: 'w', code: 'KeyW', keyCode: 87 },
-  a: { key: 'a', code: 'KeyA', keyCode: 65 },
-  s: { key: 's', code: 'KeyS', keyCode: 83 },
-  d: { key: 'd', code: 'KeyD', keyCode: 68 },
-  shift: { key: 'Shift', code: 'ShiftLeft', keyCode: 16 },
-};
-const key = (type, k, modifiers = 0) =>
-  page.send('Input.dispatchKeyEvent', { type, key: modifiers & 8 && k.key.length === 1 ? k.key.toUpperCase() : k.key, code: k.code, windowsVirtualKeyCode: k.keyCode, modifiers });
-const mouse = (type, x, y, extra = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, ...extra });
-const wheel = (x, y, dy) => mouse('mouseWheel', x, y, { deltaX: 0, deltaY: dy });
-const jpeg = async (file) => (process.env.NOJPEG ? null : writeFileSync(join(outDir, file), Buffer.from(await capture(page, { width: W, height: H, dpr: DPR, scale: 1000 / W, quality: 70 }), 'base64')));
-/** A drag from (x0, y0) to (x1, y1) in 20 moves over about a third of a second; modifiers 8 is Shift. */
-const drag = async (x0, y0, x1, y1, modifiers = 0) => {
-  await mouse('mouseMoved', x0, y0, { modifiers });
-  await mouse('mousePressed', x0, y0, { button: 'left', buttons: 1, clickCount: 1, modifiers });
-  for (let i = 1; i <= 20; i++) {
-    await mouse('mouseMoved', x0 + ((x1 - x0) * i) / 20, y0 + ((y1 - y0) * i) / 20, { button: 'left', buttons: 1, modifiers });
-    await sleep(16);
-  }
-  await mouse('mouseReleased', x1, y1, { button: 'left', buttons: 0, clickCount: 1, modifiers });
-};
-
-// in the page: the rig, a recorder of every animation frame's camera numbers, and the drift held off
-const SETUP = `(() => {
-  const rig = __island.handle.ctx.rig;
-  const rec = { on: false, rows: [] };
-  window.__move = { rig, rec };
-  const f = (now) => {
-    if (!window.__move || window.__move.rig !== rig) return;
-    rig.drift = false;
-    if (rec.on) { const v = rig.view(); rec.rows.push([Math.round(now * 10) / 10, v.az, v.el, v.dist, v.centre[0], v.centre[1], v.centre[2], rig.minEl * 180 / Math.PI, rig.maxEl * 180 / Math.PI]); }
-    requestAnimationFrame(f);
-  };
-  requestAnimationFrame(f);
-  return true;
-})()`;
-const view = () =>
-  page.ev(`(() => {
-    const r = __move.rig, v = r.view(), D = 180 / Math.PI;
-    // the pose the camera heads for, worked out afresh from the hand's pose, the limits and the ground (the camera's own rule)
-    const el = Math.min(r.maxEl, Math.max(r.minEl, r.tEl)), lg = Math.min(r.maxLog, Math.max(r.minLog, r.tLog));
-    const fresh = r.ground || r.colliders.length ? r.resolve(r.tTarget, r.tAz, el, lg) : [el, lg];
-    return { ...v, hand: r.tEl * D, handDist: Math.exp(r.tLog), heading: Math.exp(r.eLog ?? r.tLog), fresh: fresh[0] * D, minDistance: Math.exp(r.minLog), minEl: r.minEl * D, maxEl: r.maxEl * D, fitted: r.fittedDistance, area: r.o.area };
-  })()`);
-/** The orbit's centre on the screen, CSS px. */
-const centreOnScreen = () =>
-  page.ev(`(() => { const c = __move.rig.centre.clone().project(__island.handle.ctx.camera); return [(c.x + 1) / 2 * innerWidth, (1 - c.y) / 2 * innerHeight]; })()`);
-const settled = async (ms = 1500) => {
-  // wait until the shown pose stops moving (or ms passes)
-  const t0 = Date.now();
-  let last = null;
-  while (Date.now() - t0 < ms) {
-    await sleep(120);
-    const v = await view();
-    const k = [v.dist, v.el, v.az, ...v.centre].map((x) => x.toFixed(4)).join();
-    if (k === last) return v;
-    last = k;
-  }
-  return view();
-};
-const setView = async (v) => {
-  await page.ev(`__island.setView(${JSON.stringify({ az: v.az, el: v.el, dist: v.dist, centre: v.centre })})`);
-  await sleep(300);
-};
-const hdist = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
-const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-const recStart = () => page.ev('(__move.rec.rows = [], __move.rec.on = true)');
-const recStop = () => page.ev('(__move.rec.on = false, __move.rec.rows)');
-const now = () => page.ev('performance.now()');
-const r2 = (x, n = 2) => (x === null || x === undefined ? x : +x.toFixed(n));
-
-/** The rows after time t0 (ms): the centre's progress along a unit ground direction u from the first of them; any
- *  step back (reversal) and how far past the final value it went (overshoot), metres. */
-function spring(rows, t0, u) {
-  const after = rows.filter((r) => r[0] >= t0);
-  if (after.length < 3) return { frames: after.length, reversal: 0, overshoot: 0, coast: 0 };
-  const s = after.map((r) => r[4] * u[0] + r[6] * u[1]);
-  let reversal = 0;
-  for (let i = 1; i < s.length; i++) reversal = Math.max(reversal, s[i - 1] - s[i]);
-  const end = s[s.length - 1];
-  const overshoot = Math.max(0, Math.max(...s) - end);
-  return { frames: after.length, reversal: r2(reversal, 4), overshoot: r2(overshoot, 4), coast: r2(end - s[0], 3) };
+// ---- the browser
+let chrome, page, problems;
+async function start() {
+  chrome = await launch({ width: W, height: H, dpr: DPR, prefix: 'move-' });
+  page = chrome.page;
+  problems = [];
+  page.on((d) => {
+    if (d.method === 'Runtime.exceptionThrown') problems.push('exception: ' + (d.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? 'page error'));
+    else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) {
+      const t = (d.params.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300);
+      if (!/favicon/.test(t)) problems.push(`console.${d.params.type}: ` + t);
+    }
+  });
+  await page.send('Page.enable');
+  await page.send('Runtime.enable');
+  await setViewport(page, W, H, DPR);
+  await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
 }
-/** Path length over the ground of the shown centre, the time the travel mark was first passed, the top speed (m/s,
- *  and in widths of the window on the ground at that frame's distance a second; fov is the island's). */
-function travelled(rows, t0, fov = 32) {
-  let len = 0;
-  let at = null;
-  let top = 0;
-  let topWidths = 0;
-  const cum = [0];
-  for (let i = 1; i < rows.length; i++) {
-    len += Math.hypot(rows[i][4] - rows[i - 1][4], rows[i][6] - rows[i - 1][6]);
-    cum.push(len);
-    if (at === null && len >= TRAVEL) at = (rows[i][0] - t0) / 1000;
-  }
-  // speeds over a tenth of a second (single headless frames come unevenly)
-  for (let i = 1, j = 0; i < rows.length; i++) {
-    while (j < i - 1 && rows[i][0] - rows[j + 1][0] >= 100) j++;
-    const dt = (rows[i][0] - rows[j][0]) / 1000;
-    if (dt < 0.08) continue;
-    const v = (cum[i] - cum[j]) / dt;
-    top = Math.max(top, v);
-    topWidths = Math.max(topWidths, v / (2 * rows[i][3] * Math.tan((fov * Math.PI) / 360) * (W / H)));
-  }
-  return { len, at, top, topWidths };
-}
-
-const summary = {};
-let failed = false;
-const fail = (res, why) => {
-  failed = true;
-  res.failed.push(why);
-};
-for (const name of ISLANDS) {
-  const res = (summary[name] = { failed: [], problems: [] });
-  const before = problems.length;
-  const sep = url.includes('?') ? '&' : '?';
-  await page.send('Page.navigate', { url: `${url}${sep}island=${name}${QUERY ? '&' + QUERY : ''}` });
+const q = (extra = '') => [QUERY, extra].filter(Boolean).join('&');
+/** Load an address and wait for the island (and, on the islands page, its shell and fade). */
+async function load(href, { pauseAtReady = false } = {}) {
+  await page.send('Page.navigate', { url: href });
   let up = false;
-  for (let i = 0; i < 300 && !up; i++) {
-    await sleep(100);
-    up = (await page.ev(`!!(window.__islandsPage ? (__islandsPage.state().awake === '${name}' && __islandsPage.state().up && window.__island && __island.handle) : (window.__island && __island.handle))`)) === true;
+  for (let i = 0; i < 400 && !up; i++) {
+    up = (await page.ev('typeof window.__island === "object" && window.__island !== null')) === true;
+    if (!up) await sleep(50);
   }
-  if (!up) {
-    console.log(`${name}: did not come up`);
-    res.error = 'did not come up';
-    failed = true;
-    continue;
+  if (!up) throw new Error('no __island');
+  const r = await page.ev(`Promise.race([__island.ready.then(() => { ${pauseAtReady ? '__island.pause();' : ''} return "ready"; }, (e) => "failed " + e), new Promise((r) => setTimeout(() => r("timeout"), 60000))])`);
+  if (r !== 'ready') throw new Error('island ' + r);
+  if (await page.ev('!!window.__islandsPage')) {
+    for (let i = 0; i < 300; i++) {
+      const st = await page.ev('__islandsPage.state()');
+      if (st && st.up && !st.running) break;
+      await sleep(50);
+    }
+    await sleep(600);
   }
-  await page.ev(SETUP);
-  await sleep(600);
-  const v0 = await view();
-  const fov = await page.ev('__island.handle.ctx.camera.fov');
-  res.opening = { dist: r2(v0.dist), el: r2(v0.el), centre: v0.centre.map((x) => r2(x)), fitted: r2(v0.fitted), slab: [v0.area.hw * 2, v0.area.hd * 2], minEl: r2(v0.minEl), maxEl: r2(v0.maxEl) };
-  const save = (test, rows) => writeFileSync(join(outDir, `${name}-${test}.json`), JSON.stringify(rows));
+  await frames(4);
+}
+const open = (island) => load(`${url}?island=${island}${q() ? '&' + q() : ''}`);
+const frames = (k = 4) => page.ev(`new Promise((res) => { let n = ${k}; const f = () => (--n <= 0 ? res(true) : requestAnimationFrame(f)); requestAnimationFrame(f); })`);
+const pose = () => page.ev('__island.pose()');
 
-  // ---- the elevation's limits: a hard drag past each, with a sideways part
-  for (const [test, dir] of [['floor', -1], ['ceiling', 1]]) {
-    await setView(v0);
-    await recStart();
-    await drag(W * 0.4, H * (dir < 0 ? 0.88 : 0.16), W * 0.55, H * (dir < 0 ? 0.18 : 0.86));
-    const tRel = await now();
-    await sleep(1200);
-    const rows = await recStop();
-    save(test, rows);
-    const past = Math.max(...rows.map((r) => (dir < 0 ? r[7] - r[2] : r[2] - r[8])));
-    const after = rows.filter((r) => r[0] >= tRel);
-    let back = 0;
-    for (let i = 1; i < after.length; i++) back = Math.max(back, dir < 0 ? after[i][2] - after[i - 1][2] : after[i - 1][2] - after[i][2]);
-    const turned = Math.abs(rows[rows.length - 1][1] - rows[0][1]);
-    res[test] = { reached: r2(dir < 0 ? Math.min(...rows.map((r) => r[2])) : Math.max(...rows.map((r) => r[2])), 3), limit: r2(dir < 0 ? Math.min(...rows.map((r) => r[7])) : rows[0][8], 3), past: r2(past, 4), pullBack: r2(back, 4), azimuthTurned: r2(turned, 1) };
-    if (past > 0.01) fail(res, `${test}: ${r2(past, 3)} degrees past the limit`);
-    if (back > 0.01) fail(res, `${test}: pulled back ${r2(back, 3)} degrees after the release`);
+// ---- input (Input.dispatch* only)
+const VK = { KeyW: 87, KeyA: 65, KeyS: 83, KeyD: 68, KeyC: 67, Space: 32, ShiftLeft: 16, Enter: 13 };
+const key = (type, code, k) => page.send('Input.dispatchKeyEvent', { type, code, key: k, windowsVirtualKeyCode: VK[code] ?? 0, nativeVirtualKeyCode: VK[code] ?? 0, ...(type === 'keyDown' && k.length === 1 ? { text: k } : {}) });
+const mouse = (type, x, y, extra = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'none', ...extra });
+const wheel = (x, y, deltaY) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY });
+const click = async (x = W / 2, y = H / 2) => {
+  await mouse('mouseMoved', x, y);
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseReleased', x, y, { button: 'left', buttons: 0, clickCount: 1 });
+};
+
+// ---- the recorder: every frame's rAF timestamp and the eye's numbers; key events with performance.now()
+const rec = () => page.ev(`(() => {
+  window.__rec = []; window.__keys = [];
+  const f = (ts) => { const p = __island.pose(); if (p) window.__rec.push({ t: ts, e: p.eye, h: p.heading, p: p.pitch, o: p.orbit, s: p.speed }); window.__recId = requestAnimationFrame(f); };
+  if (!window.__keyHook) { window.__keyHook = 1; addEventListener('keydown', (e) => window.__keys.push(['d', e.code, performance.now()]), true); addEventListener('keyup', (e) => window.__keys.push(['u', e.code, performance.now()]), true); }
+  window.__recId = requestAnimationFrame(f); return 1; })()`);
+const stop = () => page.ev('(() => { cancelAnimationFrame(window.__recId); return { rec: window.__rec, keys: window.__keys }; })()');
+
+// ---- keys
+async function hold(code, k, ms, kind) {
+  await rec();
+  await sleep(250);
+  await key('keyDown', code, k);
+  await sleep(ms);
+  await key('keyUp', code, k);
+  await sleep(500);
+  const { rec: r, keys } = await stop();
+  const down = keys.find((x) => x[0] === 'd' && x[1] === code)?.[2];
+  const up = keys.find((x) => x[0] === 'u' && x[1] === code)?.[2];
+  const steps = [];
+  for (let i = 1; i < r.length; i++) {
+    const dt = (r[i].t - r[i - 1].t) / 1000;
+    const d = dist(r[i].e, r[i - 1].e);
+    steps.push({ t: r[i].t, dt, d, s: r[i].s, v: dt > 0 ? d / dt : 0, vec: r[i].e.map((x, j) => x - r[i - 1].e[j]) });
   }
-
-  // ---- the ratchet: at the floor, in to the closest view by the wheel and back out to the opening distance
-  {
-    await setView(v0);
-    await drag(W * 0.5, H * 0.88, W * 0.5, H * 0.18);
-    const a = await settled(1500);
-    await recStart();
-    const p = await centreOnScreen();
-    let lastD = Infinity;
-    for (let i = 0; i < 120; i++) {
-      await wheel(p[0], p[1], -120);
-      await sleep(18);
-      if (i % 10 === 9) {
-        const d = (await view()).dist;
-        if (d > lastD * 0.999) break;
-        lastD = d;
-      }
-    }
-    const c = await settled(2500);
-    await sleep(400);
-    for (let i = 0; i < 160; i++) {
-      await wheel(p[0], p[1], 120);
-      await sleep(18);
-      if ((await view()).heading >= a.dist * 0.995) break;
-    }
-    const b = await settled(2500);
-    const rows = await recStop();
-    save('ratchet', rows);
-    res.ratchet = { start: r2(a.el, 3), hand: r2(a.hand, 3), closest: r2(c.el, 3), closestDist: r2(c.dist), highest: r2(Math.max(...rows.map((r) => r[2])), 3), end: r2(b.el, 3), endDist: r2(b.dist), handAtEnd: r2(b.hand, 3), off: r2(b.el - b.fresh, 3) };
-    if (Math.abs(b.hand - a.hand) > 0.01) fail(res, `ratchet: the hand's elevation moved from ${r2(a.hand, 2)} to ${r2(b.hand, 2)} with no hand on it`);
-    if (Math.abs(b.el - a.el) > 0.1 && Math.abs(b.el - b.fresh) > 0.1) fail(res, `ratchet: the elevation ended ${r2(b.el - a.el, 2)} degrees from where it began`);
-  }
-
-  // ---- the ratchet the other way: at the closest view, down to the floor there (the close band's, where an island
-  // has one), out by the wheel to the opening distance (the floor there holds the camera up), and back in: the
-  // elevation back at the floor it was set to
-  {
-    await setView(v0);
-    const p = await centreOnScreen();
-    for (let i = 0; i < 120; i++) {
-      await wheel(p[0], p[1], -120);
-      await sleep(18);
-    }
-    await settled(2500);
-    await drag(W * 0.5, H * 0.88, W * 0.5, H * 0.18);
-    const a = await settled(2000);
-    await recStart();
-    let n = 0;
-    for (; n < 160; n++) {
-      await wheel(p[0], p[1], 120);
-      await sleep(18);
-      if ((await view()).heading >= v0.dist * 0.98) break;
-    }
-    const out = await settled(2500);
-    await sleep(400);
-    for (let i = 0; i < 160; i++) {
-      await wheel(p[0], p[1], -120);
-      await sleep(18);
-    }
-    const b = await settled(2500);
-    const rows = await recStop();
-    save('ratchet-close', rows);
-    res.ratchetClose = { start: r2(a.el, 3), hand: r2(a.hand, 3), startDist: r2(a.dist, 2), out: r2(out.el, 3), outDist: r2(out.dist), end: r2(b.el, 3), endDist: r2(b.dist, 2), handAtEnd: r2(b.hand, 3), limitAtEnd: r2(b.minEl, 3), off: r2(b.el - b.fresh, 3) };
-    if (Math.abs(b.hand - a.hand) > 0.01) fail(res, `ratchet (close): the hand's elevation moved from ${r2(a.hand, 2)} to ${r2(b.hand, 2)} with no hand on it`);
-    // at rest the camera is where the hand's pose, the limits and the ground put it now (not where a hold left it)
-    if (Math.abs(b.el - b.fresh) > 0.1) fail(res, `ratchet (close): the elevation ended ${r2(b.el - b.fresh, 2)} degrees from the hand's pose as the limits hold it`);
-  }
-
-  // ---- the closest view, zoomed in at the centre
-  await setView(v0);
-  const [cx, cy] = await centreOnScreen();
-  let lastD = Infinity;
-  for (let i = 0; i < 120; i++) {
-    await wheel(cx, cy, -120);
-    await sleep(18);
-    if (i % 10 === 9) {
-      const d = (await view()).dist;
-      if (d > lastD * 0.999) break;
-      lastD = d;
-    }
-  }
-  const closest = await settled(2500);
-  res.closest = { dist: r2(closest.dist, 3), minDistance: r2(closest.minDistance, 3), el: r2(closest.el), centre: closest.centre.map((x) => r2(x)) };
-  await jpeg(`${name}-closest.jpg`);
-  const returnTol = Math.min(RETURN, 0.1 * closest.dist);
-
-  // ---- zoom out x2 and back in at the same pointer
-  res.zoom = [];
-  for (const [label, at] of [['centre', null], ['off-centre', [0.3 * W, 0.62 * H]]]) {
-    await setView(closest);
-    const p = at ?? (await centreOnScreen());
-    const a = await view();
-    await recStart();
-    for (let i = 0; i < 6; i++) {
-      await wheel(p[0], p[1], 96.25);
-      await sleep(20);
-    }
-    const mid = await settled(1200);
-    await sleep(400); // past the gesture's gap: the way back in is a new gesture
-    for (let i = 0; i < 6; i++) {
-      await wheel(p[0], p[1], -96.25);
-      await sleep(20);
-    }
-    const b = await settled(2000);
-    const rows = await recStop();
-    save(`zoom-${label}`, rows);
-    // the distance must not turn back within either half (a spring on the zoom)
-    let turns = 0;
-    for (let i = 2; i < rows.length; i++) {
-      const s1 = rows[i - 1][3] - rows[i - 2][3];
-      const s2 = rows[i][3] - rows[i - 1][3];
-      if (s1 * s2 < 0 && Math.abs(s2) > 1e-6 * rows[i][3] && Math.abs(s1) > 1e-6 * rows[i][3]) turns++;
-    }
-    const q = {
-      pointer: label,
-      outRatio: r2(mid.dist / a.dist, 3),
-      backRatio: r2(b.dist / a.dist, 4),
-      centreMovedOut: r2(hdist(mid.centre, a.centre)),
-      centreError: r2(hdist(b.centre, a.centre), 3),
-      centreError3d: r2(d3(b.centre, a.centre), 3),
-      distTurns: turns,
-    };
-    res.zoom.push(q);
-    if (q.centreError > returnTol) fail(res, `zoom (${label}): the centre came back ${q.centreError} m off (allowed ${r2(returnTol)})`);
-    if (turns > 1) fail(res, `zoom (${label}): the distance turned back ${turns} times`);
-  }
-
-  // ---- travel by keys, then by shift-drag, each from the closest view, in the direction with the most slab ahead
-  const room = await page.ev(`(() => {
-    const r = __move.rig, a = r.o.area, c = r.centre, az = r.view().az * Math.PI / 180;
-    const dirs = { w: [-Math.sin(az), -Math.cos(az)], s: [Math.sin(az), Math.cos(az)], d: [Math.cos(az), -Math.sin(az)], a: [-Math.cos(az), Math.sin(az)] };
-    const out = {};
-    for (const [k, u] of Object.entries(dirs)) {
-      let t = Infinity;
-      if (u[0] > 1e-9) t = Math.min(t, (a.hw - c.x) / u[0]); else if (u[0] < -1e-9) t = Math.min(t, (-a.hw - c.x) / u[0]);
-      if (u[1] > 1e-9) t = Math.min(t, (a.hd - c.z) / u[1]); else if (u[1] < -1e-9) t = Math.min(t, (-a.hd - c.z) / u[1]);
-      out[k] = { room: t, u };
-    }
-    return out;
-  })()`);
-  const [k, { room: ahead, u }] = Object.entries(room).sort((x, y) => y[1].room - x[1].room)[0];
-  res.direction = { key: k.toUpperCase(), slabAhead: r2(ahead, 1) };
-
-  const travelBy = async (how) => {
-    await setView(closest);
-    await sleep(100);
-    const t0 = await now();
-    await recStart();
-    let tRelease = 0;
-    let drags = 0;
-    const startWall = Date.now();
-    if (how === 'keys' || how === 'keys+shift') {
-      const mods = how === 'keys+shift' ? 8 : 0;
-      if (mods) await key('keyDown', KEYS.shift, 8);
-      await key('keyDown', KEYS[k], mods);
-      let stall = 0;
-      let lastLen = 0;
-      while (Date.now() - startWall < 90000) {
-        await sleep(100);
-        const t = travelled(await page.ev('__move.rec.rows'), t0);
-        if (t.len >= TRAVEL) break;
-        if (t.len - lastLen < 0.002 * Math.max(1, closest.dist)) stall++;
-        else stall = 0;
-        lastLen = t.len;
-        if (stall >= 8 && t.len > 0.5) break; // the slab's edge
-        if (stall >= 30) break; // nothing moves at all
-      }
-      tRelease = await now();
-      await key('keyUp', KEYS[k], mods);
-      if (mods) await key('keyUp', KEYS.shift, 0);
-    } else {
-      // a drag moves the ground with the hand: forward travel is a drag down the window, left travel a drag right
-      const along = { w: [0, 1], s: [0, -1], a: [1, 0], d: [-1, 0] }[k];
-      const [x0, y0, x1, y1] = along[0] !== 0 ? [W * (0.5 - 0.4 * along[0]), H * 0.62, W * (0.5 + 0.4 * along[0]), H * 0.62] : [W * 0.5, H * (0.61 - 0.31 * along[1]), W * 0.5, H * (0.61 + 0.31 * along[1])];
-      let lastLen = 0;
-      while (drags < 80 && Date.now() - startWall < 120000) {
-        await drag(x0, y0, x1, y1, 8);
-        drags++;
-        tRelease = await now();
-        await sleep(120);
-        const t = travelled(await page.ev('__move.rec.rows'), t0);
-        if (t.len >= TRAVEL) break;
-        if (t.len - lastLen < 0.05) break; // the slab's edge
-        lastLen = t.len;
-      }
-    }
-    await sleep(1500);
-    const rows = await recStop();
-    const t = travelled(rows, t0, fov);
-    const end = await view();
-    return {
-      metres: r2(t.len, 1),
-      seconds: r2(t.at),
-      totalSeconds: r2((tRelease - t0) / 1000),
-      drags: how === 'drag' ? drags : undefined,
-      topSpeed: r2(t.top, 1),
-      widthsPerSecond: r2(t.topWidths),
-      distRange: [r2(Math.min(...rows.map((r) => r[3])), 1), r2(Math.max(...rows.map((r) => r[3])), 1)],
-      edge: t.len < TRAVEL,
-      distAfter: r2(end.dist, 3),
-      afterRelease: spring(rows, tRelease, u),
-      rows,
-    };
+  // a frame's timestamp is its start, which can fall before the key event the frame handled: look from two frames early
+  const moving = steps.filter((s) => s.t > down - 34 && s.t <= up + 34 && s.d > 0);
+  const first = moving[0];
+  const mid = moving.slice(1).filter((s) => s.t < up - 1).slice(0, -1);
+  const m = mid.length ? med(mid.map((s) => s.v)) : null;
+  const held = r.filter((x) => x.t >= (first?.t ?? down) && x.t <= up);
+  const base = held[0] ?? r[0];
+  const dev = (f) => Math.max(0, ...held.map((x) => Math.abs(f(x) - f(base))));
+  const dy = dev((x) => x.e[1]), dxz = Math.max(dev((x) => x.e[0]), dev((x) => x.e[2]));
+  const dh = Math.max(0, ...held.map((x) => Math.abs(wrap(x.h - base.h)))), dp = dev((x) => x.p);
+  const travel = base && held.length ? held.at(-1).e.map((x, j) => x - base.e[j]) : [0, 0, 0];
+  const tl = Math.hypot(...travel) || 1;
+  const back = steps.filter((s) => s.t > up - 34 && (s.vec[0] * travel[0] + s.vec[1] * travel[1] + s.vec[2] * travel[2]) / tl < -1e-5).length;
+  const lastMove = steps.filter((s) => s.d > 1e-9).at(-1);
+  // the speed the camera reports at the first moving frame (pose().speed): the first frame must run at it, no ramp from zero
+  const reported = first?.s ?? null;
+  const midv = mid.map((s) => s.v);
+  let drops = 0;
+  for (let i = 1; i < midv.length; i++) if (midv[i] < midv[i - 1] * 0.98) drops++;
+  const out = {
+    reportedSpeed: reported, firstVsReported: first && reported ? first.v / reported : null, speedDropsOver2pc: drops, speedFirstLast: midv.length ? [midv[0], midv.at(-1)] : null,
+    key: code, heldFrames: held.length, speedSet: r.find((x) => x.s > 0)?.s ?? null, firstSpeed: first?.v ?? null, medianSpeed: m,
+    firstVsMedian: first && m ? first.v / m : null, worstVsMedian: m ? Math.max(...mid.map((s) => Math.abs(s.v / m - 1))) : null,
+    dHeight_m: dy, dXZ_m: dxz, dHeading_deg: dh, dPitch_deg: dp, lastMoveAfterUp_ms: lastMove ? lastMove.t - up : null, stepsBack: back, travel_m: tl,
   };
-  for (const how of ['keys', 'keys+shift', 'drag']) {
-    const r = await travelBy(how);
-    if (how !== 'keys+shift') await jpeg(`${name}-${how}.jpg`);
-    const { rows, ...rest } = r;
-    res[how] = rest;
-    save(how, rows);
-    if (r.metres < Math.min(TRAVEL, 0.9 * ahead)) fail(res, `${how}: travelled ${r.metres} m of ${r2(Math.min(TRAVEL, ahead), 0)}`);
-    if (r.afterRelease.reversal > 0.01 || r.afterRelease.overshoot > 0.01) fail(res, `${how}: after the release, reversal ${r.afterRelease.reversal} m, overshoot ${r.afterRelease.overshoot} m`);
+  const c = [
+    chk(`${code} first frame speed / reported speed`, out.firstVsReported, '1 +- 0.02', out.firstVsReported !== null && Math.abs(out.firstVsReported - 1) <= 0.02),
+    chk(`${code} frames where speed fell over 2%`, drops, '0 (non-decreasing)', drops === 0),
+    ...(OLD ? [chk(`${code} steady (worst frame off median; ?speed=old)`, out.worstVsMedian, '<= 0.02', out.worstVsMedian !== null && out.worstVsMedian <= 0.02)] : []),
+    chk(`${code} heading change deg`, dh, '<= 1e-4', dh <= 1e-4),
+    chk(`${code} pitch change deg`, dp, '<= 1e-4', dp <= 1e-4),
+    kind === 'v' ? chk(`${code} x,z change m`, dxz, '<= 0.001', dxz <= 0.001) : chk(`${code} height change m`, dy, '<= 0.001', dy <= 0.001),
+    chk(`${code} last move after up ms`, out.lastMoveAfterUp_ms, '<= 150', out.lastMoveAfterUp_ms !== null && out.lastMoveAfterUp_ms <= 150),
+    chk(`${code} steps back`, back, '0', back === 0),
+  ];
+  return { out, c };
+}
+async function tKeys() {
+  await open(arguments[0]);
+  await click();
+  await sleep(300);
+  const R = {}, checks = [];
+  for (const [code, k, kind] of [['KeyW', 'w', 'h'], ['KeyA', 'a', 'h'], ['KeyS', 's', 'h'], ['KeyD', 'd', 'h'], ['Space', ' ', 'v'], ['ShiftLeft', 'Shift', 'v']]) {
+    const r = await hold(code, k, 1500, kind);
+    R[code] = r.out;
+    checks.push(...r.c);
   }
-  res.problems = problems.slice(before);
+  // reported, no bar: a 100 ms tap of W, and seconds to cross the slab by W at 2 m and 20 m over the surface
+  const tap = async () => {
+    const a = await pose();
+    await key('keyDown', 'KeyW', 'w'); await sleep(100); await key('keyUp', 'KeyW', 'w'); await sleep(600);
+    return dist((await pose()).eye, a.eye);
+  };
+  R.tap100ms_m = await tap();
+  checks.push(chk('tap: distance moved by a 100 ms W tap m', R.tap100ms_m, 'reported', true));
+  R.cross = {};
+  for (const h of [2, 20]) {
+    const set = await page.ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig, D = ctx.slab.depth; const z = D / 2 - 1;
+      const g = rig.ground ? rig.ground(0, z) : ctx.heightAt(0, z); __island.setPose({ eye: [0, g + ${h}, z], heading: 0, pitch: 0 }); return { depth: D, z }; })()`);
+    await sleep(500);
+    const e0 = await pose();
+    await key('keyDown', 'KeyW', 'w');
+    await sleep(10000);
+    const e1 = await pose();
+    await key('keyUp', 'KeyW', 'w');
+    await sleep(400);
+    const covered = dist(e1.eye, e0.eye);
+    R.cross[h + 'm'] = { slabDepth_m: set.depth, covered_in_10s_m: covered, speedNow: e1.speed, secondsToCross_extrapolated_at_mean: set.depth / (covered / 10) };
+    checks.push(chk(`cross: seconds to fly the slab's depth by W at ${h} m (extrapolated from 10 s: ${n(covered, 1)} m of ${n(set.depth, 0)})`, R.cross[h + 'm'].secondsToCross_extrapolated_at_mean, 'reported', true));
+  }
+  return { checks, data: R };
+}
 
-  const tr = (q) => `${q.metres} m${q.seconds !== null ? ` in ${q.seconds} s` : ` (edge) in ${q.totalSeconds} s`}${q.drags !== undefined ? `, ${q.drags} drags` : ''}, top ${q.topSpeed} m/s (${q.widthsPerSecond} widths/s; distance ${q.distRange.join(' to ')} m); after the release: back ${q.afterRelease.reversal} m, past ${q.afterRelease.overshoot} m, coast ${q.afterRelease.coast} m`;
-  console.log(`${name}: opening ${res.opening.dist} m at ${res.opening.el} deg; closest ${res.closest.dist} m (limit ${res.closest.minDistance}) at ${res.closest.el} deg; slab ${res.opening.slab.map((x) => Math.round(x)).join('x')} m; ${res.direction.key} has ${res.direction.slabAhead} m ahead`);
-  for (const t of ['floor', 'ceiling']) console.log(`  ${t}: reached ${res[t].reached} deg against ${res[t].limit}, past ${res[t].past}, pulled back ${res[t].pullBack}, azimuth turned ${res[t].azimuthTurned} deg`);
-  const rt = res.ratchet;
-  console.log(`  ratchet: ${rt.start} deg (the hand's ${rt.hand}) -> ${rt.closest} at ${rt.closestDist} m (highest ${rt.highest}) -> ${rt.end} at ${rt.endDist} m (the hand's ${rt.handAtEnd}); off the fresh pose by ${rt.off}`);
-  const rc = res.ratchetClose;
-  console.log(`  ratchet (close): ${rc.start} deg (the hand's ${rc.hand}) at ${rc.startDist} m -> ${rc.out} at ${rc.outDist} m -> ${rc.end} at ${rc.endDist} m (the hand's ${rc.handAtEnd}, limit ${rc.limitAtEnd}); off the fresh pose by ${rc.off}`);
-  console.log(`  zoom x2 out and in: ${res.zoom.map((q) => `${q.pointer} ${q.centreError} m (on the way out ${q.centreMovedOut} m, distance back x${q.backRatio}, turns ${q.distTurns})`).join('; ')}`);
-  console.log(`  keys: ${tr(res.keys)}`);
-  console.log(`  keys+shift: ${tr(res['keys+shift'])}`);
-  console.log(`  drag: ${tr(res.drag)}`);
-  console.log(`  ${res.failed.length ? 'FAILED: ' + res.failed.join('; ') : 'passed'}`);
-  if (res.problems.length) console.log('  problems: ' + [...new Set(res.problems)].slice(0, 6).join(' | '));
+// ---- wheel
+async function tWheel() {
+  await open(arguments[0]);
+  await click();
+  await sleep(300);
+  const start = await pose();
+  const R = {}, checks = [];
+  for (const [name, px, py] of [['centre', W / 2, H / 2], ['off-centre', W * 0.3, H * 0.62]]) {
+    await page.ev(`__island.setPose(${JSON.stringify({ eye: start.eye, heading: start.heading, pitch: start.pitch })})`);
+    await sleep(500);
+    const e0 = await pose();
+    // the point under the pointer: the drawn point, else the ground or sea there, else the slab centre's distance
+    const pt = await page.ev(`(async () => { const rig = __island.handle.ctx.rig; const d = rig.drawnAt ? await rig.drawnAt(${px}, ${py}) : null; if (d) return { p: [d.x, d.y, d.z], how: 'drawn' };
+      const g = rig.pickAt ? rig.pickAt(${px}, ${py}) : null; if (g) return { p: [g.x, g.y, g.z], how: 'surface' }; const c = rig.centre; return { p: [c.x, c.y, c.z], how: 'centre (void)' }; })()`);
+    const d0 = dist(e0.eye, pt.p);
+    for (let i = 0; i < 6; i++) { await wheel(px, py, -100); await sleep(60); }
+    await sleep(1000);
+    const e1 = await pose();
+    for (let i = 0; i < 6; i++) { await wheel(px, py, 100); await sleep(60); }
+    await sleep(1000);
+    const e2 = await pose();
+    const err = dist(e2.eye, e0.eye);
+    R[name] = { point: pt.how, distToPoint_m: d0, movedIn_m: dist(e1.eye, e0.eye), backError_m: err, share: err / Math.max(1e-9, d0), dHeading: wrap(e2.heading - e0.heading), dPitch: e2.pitch - e0.pitch };
+    checks.push(chk(`wheel ${name} back error / distance to ${pt.how} point`, R[name].share, '<= 0.01', R[name].share <= 0.01));
+  }
+  return { checks, data: R };
+}
+
+// ---- drag
+async function tDrag() {
+  await open(arguments[0]);
+  await click(); // the first input ends the spawn's turn, which would move the eye under the drag's baseline
+  await sleep(300);
+  const d0 = await pose();
+  const x0 = 700, y0 = 400;
+  await mouse('mouseMoved', x0, y0);
+  await mouse('mousePressed', x0, y0, { button: 'left', buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 10; i++) { await mouse('mouseMoved', x0 + i * 20, y0 + i * 10, { buttons: 1 }); await sleep(16); }
+  await sleep(400);
+  const dm = await pose();
+  for (let i = 11; i <= 20; i++) { await mouse('mouseMoved', x0 + i * 20, y0 + i * 10, { buttons: 1 }); await sleep(16); }
+  await sleep(100);
+  await mouse('mouseReleased', x0 + 400, y0 + 200, { button: 'left', buttons: 0, clickCount: 1 });
+  await sleep(500);
+  const d1 = await pose();
+  const rateH = wrap(d1.heading - dm.heading) / 200, rateP = (d1.pitch - dm.pitch) / 100;
+  const R = { totalHeading: wrap(d1.heading - d0.heading), totalPitch: d1.pitch - d0.pitch, rateHeading_degPerPx: rateH, ratePitch_degPerPx: rateP, eyeMoved_m: dist(d1.eye, d0.eye) };
+  const checks = [
+    chk('drag heading deg/px (2nd half)', rateH, '0.12 +2%, rising', Math.abs(rateH - 0.12) <= 0.0024),
+    chk('drag pitch deg/px (2nd half)', rateP, '0.12 +2%, rising', Math.abs(rateP - 0.12) <= 0.0024),
+    chk('drag eye moved m', R.eyeMoved_m, '<= 0.001', R.eyeMoved_m <= 0.001),
+  ];
+  return { checks, data: R };
+}
+
+// ---- orbit
+async function tOrbit() {
+  await open(arguments[0]);
+  const p0 = await pose();
+  await sleep(1000);
+  const p1 = await pose();
+  const turn = Math.abs(wrap(p1.heading - p0.heading));
+  await click();
+  await frames(3);
+  const q0 = await pose();
+  await sleep(300);
+  const q1 = await pose();
+  const after = Math.abs(wrap(q1.heading - q0.heading));
+  await sleep(29000);
+  const r0 = await pose();
+  await sleep(1000);
+  const r1 = await pose();
+  const later = Math.abs(wrap(r1.heading - r0.heading)), moved = dist(r1.eye, r0.eye);
+  const R = { orbitBefore: p0.orbit, turnedIn1s_deg: turn, orbitAfterClick: q0.orbit, turnIn0p3sAfterClick_deg: after, orbitAt30s: r1.orbit, turnAt30s_deg: later, moveAt30s_m: moved };
+  const checks = [
+    chk('spawn turn before input (deg in 1 s; 0 = island does not turn)', turn, 'reported', true),
+    chk('turn 0.3 s after the click deg', after, '<= 0.001', after <= 0.001),
+    chk('turn in a 1 s sample at 30 s deg', later, '<= 0.001', later <= 0.001),
+    chk('move in that sample m', moved, '<= 0.001', moved <= 0.001),
+    chk('orbit flag at 30 s', r1.orbit ? 1 : 0, '0', !r1.orbit),
+  ];
+  return { checks, data: R };
+}
+
+const chromeCount = () => { try { return execFileSync('pgrep', ['-f', 'Chrome.*--headless']).toString().trim().split('\n').filter(Boolean).length; } catch { return 0; } };
+
+// ---- flight: low and mid flights across the slab under W, for what a default-view gate misses
+async function tFlight() {
+  await open(arguments[0]);
+  await click();
+  await sleep(300);
+  const info = await page.ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig, hw = ctx.slab.width / 2, hd = ctx.slab.depth / 2;
+    const gh = (x, z) => (rig.ground ? rig.ground(x, z) : ctx.heightAt(x, z));
+    const lvl = ctx.def.water ? ctx.def.water.level : null; let wz = null;
+    if (lvl !== null) { let best = 0; for (let k = -9; k <= 9; k++) { const z = hd * k / 10; let c = 0; for (let i = 0; i <= 40; i++) if (ctx.heightAt(-hw + 2 * hw * i / 40, z) < lvl - 0.5) c++; if (c > best) { best = c; wz = z; } } }
+    return { hw, hd, level: lvl, waterZ: wz }; })()`);
+  const legs = [['2 m', 2, 0], ['20 m', 20, 0]];
+  if (info.waterZ !== null) legs.push(['water', 2, info.waterZ, true]);
+  const R = { info, legs: {} }, checks = [];
+  const p0 = problems.length;
+  for (const [name, h, z, sea] of legs) {
+    // placed once; then W is held for real (key events only, no setPose) until the eye passes the far edge or 20 s
+    await page.ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig; const x = ${-info.hw}, z = ${z}; const g = rig.ground ? rig.ground(x, z) : ctx.heightAt(x, z); const y = (${sea ? 'true' : 'false'} && ctx.def.water ? ctx.def.water.level : g) + ${h}; return __island.setPose({ eye: [x, y, z], heading: -90, pitch: 0 }); })()`);
+    await sleep(3000);
+    await rec();
+    await key('keyDown', 'KeyW', 'w');
+    const t0 = Date.now();
+    let ex = -info.hw;
+    while (Date.now() - t0 < 20000 && ex <= info.hw) { await sleep(100); ex = (await pose()).eye[0]; }
+    await key('keyUp', 'KeyW', 'w');
+    const secs = (Date.now() - t0) / 1000;
+    const { rec: r } = await stop();
+    const dts = []; for (let i = 1; i < r.length; i++) dts.push(r[i].t - r[i - 1].t);
+    const m = med(dts), gaps = [];
+    dts.forEach((d, i) => { if (d > 2.5 * m) gaps.push({ x_m: n(r[i + 1].e[0], 1), y_m: n(r[i + 1].e[1], 1), ms: n(d, 1), at_s: n((r[i + 1].t - r[0].t) / 1000, 2) }); });
+    const chromes = chromeCount();
+    R.legs[name] = { seconds: secs, frames: r.length, medianFrame_ms: m, gapCount: gaps.length, worstGap_ms: Math.max(...dts), headlessChromes: chromes, gaps: gaps.slice(0, 40) };
+    checks.push(chk(`flight ${name}: ${n(secs, 1)} s, ${r.length} frames, rAF gaps over 2.5x median (${n(m, 1)} ms); worst ms ${n(R.legs[name].worstGap_ms, 1)}; headless Chromes ${chromes}`, gaps.length, '0', gaps.length === 0 && secs < 20));
+  }
+  const fresh = [...new Set(problems.slice(p0).map((x) => x.slice(0, 200)))];
+  R.problems = fresh;
+  checks.push(chk('flight: console errors, warnings, exceptions' + (fresh.length ? ': ' + fresh.slice(0, 3).join(' || ') : ''), problems.length - p0, '0', problems.length === p0));
+  return { checks, data: R };
+}
+
+// ---- cliff
+async function tCliff() {
+  await open(arguments[0]);
+  await click();
+  await sleep(300);
+  const set = await page.ev(`(() => {
+    const ctx = __island.handle.ctx, rig = ctx.rig, V = rig.centre.constructor;
+    const surf = (x, z) => (rig.ground ? rig.ground(x, z) : ctx.heightAt(x, z));
+    const door = ctx.def.descent, p = __island.pose();
+    const sx = door ? door.position[0] * 0.6 : p.eye[0], sz = door ? door.position[2] * 0.6 : p.eye[2];
+    let best = null;
+    for (let k = 0; k < 8; k++) {
+      const h = k * 45, dx = -Math.sin(h * Math.PI / 180), dz = -Math.cos(h * Math.PI / 180);
+      const o = new V(sx, surf(sx, sz) + 2, sz);
+      const hit = rig.surfaceAlong ? rig.surfaceAlong(o, new V(dx, 0, dz)) : null;
+      if (!hit) continue;
+      const d = Math.hypot(hit.x - o.x, hit.z - o.z);
+      if (d >= 5 && d <= 2000 && (!best || d < best.d)) best = { d, h, dx, dz, hit: [hit.x, hit.y, hit.z] };
+    }
+    if (!best) return { none: true };
+    // start 30 m short of the surface, 2 m over the ground there (but never beyond the first hit's own distance)
+    const back = Math.min(30, best.d), ex = best.hit[0] - best.dx * back, ez = best.hit[2] - best.dz * back;
+    const eye = [ex, surf(ex, ez) + 2, ez];
+    __island.setPose({ eye, heading: best.h, pitch: 0 });
+    return { ...best, back, eye };
+  })()`);
+  if (set.none) return { checks: [chk('cliff: a surface ahead of the low pose', 0, 'none found: nothing to fly into (not a failure)', true)], data: set };
+  await sleep(500);
+  await rec();
+  await sleep(200);
+  await key('keyDown', 'KeyW', 'w');
+  const t0 = Date.now();
+  let prog = 0;
+  while (Date.now() - t0 < 25000 && prog < set.back + 5) {
+    await sleep(100);
+    const e = await page.ev('__island.pose().eye');
+    prog = (e[0] - set.eye[0]) * set.dx + (e[2] - set.eye[2]) * set.dz;
+  }
+  await key('keyUp', 'KeyW', 'w');
+  await sleep(500);
+  const { rec: r } = await stop();
+  const end = r.at(-1).e;
+  const under = await page.ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig; const g = rig.ground ? rig.ground(${end[0]}, ${end[2]}) : ctx.heightAt(${end[0]}, ${end[2]}); return g; })()`);
+  const ys = r.map((x) => x.e[1]);
+  const R = { surfaceAhead_m: set.back, travelled_m: prog, heightRange_m: Math.max(...ys) - Math.min(...ys), endHeightOverGround_m: end[1] - under, seconds: (Date.now() - t0) / 1000, pose: set };
+  const checks = [
+    chk('cliff: travelled past the surface (m beyond it)', prog - set.back, '>= 1', prog - set.back >= 1),
+    chk('cliff: height range while flying m', R.heightRange_m, '<= 0.01', R.heightRange_m <= 0.01),
+    chk('cliff: eye height over the ground at the end m (negative: under it)', R.endHeightOverGround_m, 'reported', true),
+  ];
+  return { checks, data: R };
+}
+
+// ---- copy
+async function tCopy() {
+  const island = arguments[0];
+  await load(`${url}?island=${island}${q() ? '&' + q() : ''}`, { pauseAtReady: true });
+  await page.ev(`(() => { const p = __island.pose(), c = __island.handle.ctx.rig.centre;
+    const eye = [c.x + (p.eye[0] - c.x) * 0.6 + 1.2345, c.y + (p.eye[1] - c.y) * 0.6 + 0.6789, c.z + (p.eye[2] - c.z) * 0.6 - 2.3456];
+    return __island.setPose({ eye, heading: p.heading + 13.3737, pitch: p.pitch - 2.0404 }); })()`);
+  await frames(3);
+  await key('keyDown', 'KeyC', 'c');
+  await key('keyUp', 'KeyC', 'c');
+  await sleep(300);
+  await frames(3);
+  const line = await page.ev('__island.copied');
+  const a = await pose();
+  if (!line) return { checks: [chk('copy: C produced a line', 0, 'a line', false)], data: {} };
+  await load(`${url}?eye=${encodeURIComponent(line).replace(/%20/g, '_')}${q() ? '&' + q() : ''}`, { pauseAtReady: true });
+  await frames(3);
+  const b = await pose();
+  const dm = dist(a.eye, b.eye), dh = Math.abs(wrap(a.heading - b.heading)), dp = Math.abs(a.pitch - b.pitch);
+  const R = { line, copied: a, loaded: b, opened: await page.ev('__islandsPage.state().awake') };
+  return { checks: [
+    chk('copy: eye differs m', dm, '<= 0.001', dm <= 0.001),
+    chk('copy: heading differs deg', dh, '<= 0.01', dh <= 0.01),
+    chk('copy: pitch differs deg', dp, '<= 0.01', dp <= 0.01),
+    chk('copy: opened on ' + island, R.opened === island ? 1 : 0, '1', R.opened === island),
+  ], data: R };
+}
+
+// ---- enter
+const POSES = `(() => {
+  const ctx = __island.handle.ctx, rig = ctx.rig, p = __island.pose(), c = rig.centre;
+  const surf = (x, z) => (rig.ground ? rig.ground(x, z) : ctx.heightAt(x, z));
+  const door = ctx.def.descent;
+  if (!door) return [];
+  const lx = door.position[0] * 0.6, lz = door.position[2] * 0.6;
+  let ax = -(door.target[0] - door.position[0]), az = -(door.target[2] - door.position[2]);
+  if (Math.hypot(ax, az) < 1e-6) { ax = lx - door.position[0]; az = lz - door.position[2]; }
+  const low = { name: 'low', eye: [lx, surf(lx, lz) + 2, lz], heading: Math.atan2(-ax, -az) * 180 / Math.PI, pitch: -5 };
+  const e = p.eye;
+  const high = { name: 'high', eye: [c.x + (e[0] - c.x) * 3, c.y + (e[1] - c.y) * 3, c.z + (e[2] - c.z) * 3], heading: p.heading, pitch: p.pitch };
+  const hw = ctx.slab.width / 2, hd = ctx.slab.depth / 2;
+  const cs = (rig.colliders || []).map((k) => 'sphere' in k ? { c: k.sphere.slice(0, 3), r: k.sphere[3] } : { c: [(k.box[0] + k.box[3]) / 2, (k.box[1] + k.box[4]) / 2, (k.box[2] + k.box[5]) / 2], r: Math.min(k.box[3] - k.box[0], k.box[4] - k.box[1], k.box[5] - k.box[2]) / 2 })
+    .filter((k) => Math.abs(k.c[0]) < hw && Math.abs(k.c[2]) < hd && k.c[1] > ctx.heightAt(k.c[0], k.c[2]) - 0.5).sort((a, b) => b.r - a.r);
+  const inside = cs.length ? { name: 'inside', eye: cs[0].c, heading: p.heading + 60, pitch: 0 } : { name: 'inside', eye: [0, ctx.heightAt(0, 0) - 4, 0], heading: p.heading + 60, pitch: -10 };
+  return [low, high, inside];
+})()`;
+const CAMREC = `(() => { window.__cam = []; const ctx = __island.handle.ctx, cam = ctx.camera;
+  const f = (ts) => { const m = cam.matrixWorld.elements; window.__cam.push({ t: ts, f: [-m[8], -m[9], -m[10]], d: ctx.descent }); requestAnimationFrame(f); };
+  requestAnimationFrame(f); return 1; })()`;
+async function tEnter(island, out) {
+  const checks = [], data = [];
+  await open(island);
+  const nPoses = (await page.ev(POSES)).length;
+  if (!nPoses) return { checks: [chk('enter: the island has a descent', 0, 'a descent', false)], data };
+  for (let k = 0; k < nPoses; k++) {
+    await open(island);
+    const ps = (await page.ev(POSES))[k];
+    await page.ev(`__island.setPose(${JSON.stringify({ eye: ps.eye, heading: ps.heading, pitch: ps.pitch })})`);
+    await sleep(500);
+    ps.line = await page.ev('__island.pose().line');
+    await page.ev(CAMREC);
+    await sleep(300);
+    await key('keyDown', 'Enter', 'Enter');
+    await key('keyUp', 'Enter', 'Enter');
+    let cam = [];
+    for (let i = 0; i < 80; i++) {
+      await sleep(150);
+      let got = null;
+      try { got = await page.ev(`window.__cam ? window.__cam.slice(${cam.length}) : null`); } catch { got = null; }
+      if (!got) break; // the room took the page
+      cam = cam.concat(got);
+      if (cam.length && cam.at(-1).d >= 1) break;
+    }
+    const i0 = cam.findIndex((c) => c.d > 0);
+    const fl = i0 < 1 ? [] : cam.slice(i0 - 1).filter((c) => c.d < 1);
+    let maxTurn = null, ratio = null, falls = null;
+    if (fl.length > 4) {
+      const turn = [], dd = [];
+      for (let i = 1; i < fl.length; i++) {
+        const a = fl[i - 1].f, b = fl[i].f, dt = (fl[i].t - fl[i - 1].t) / 1000;
+        const ang = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
+        turn.push(ang / dt);
+        dd.push(fl[i].d - fl[i - 1].d);
+      }
+      maxTurn = Math.max(...turn.slice(1)); // after the first flight frame
+      falls = dd.filter((x) => x < -1e-9).length;
+      const pos = dd.filter((x) => x > 0);
+      ratio = Math.max(...dd) / med(pos);
+    }
+    // the pop: enter.mjs on the islands page opened on this pose's line
+    let pop = null, popFail = null;
+    try {
+      const href = `${url}?eye=${encodeURIComponent(ps.line).replace(/%20/g, '_')}${q() ? '&' + q() : ''}`;
+      const o = execFileSync('node', [join(HERE, 'enter.mjs'), href, join(out, `enter-${island}-${ps.name}`), '--base', new URL(url).origin], { encoding: 'utf8', timeout: 240000, env: { ...process.env, CAST: '1' } });
+      pop = (o.match(/^pop: (.*)$/m) ?? [])[1] ?? 'no pop line';
+      popFail = /pop: FAIL/.test(o);
+    } catch (e) {
+      const o = String(e.stdout ?? '');
+      pop = (o.match(/^pop: (.*)$/m) ?? [])[1] ?? 'enter.mjs failed: ' + String(e.message).split('\n')[0];
+      popFail = /pop: FAIL/.test(o) || e.status === 4;
+    }
+    data.push({ pose: ps, flightFrames: fl.length, maxTurn_degPerS: maxTurn, stepRatio: ratio, falls, pop, popFail });
+    checks.push(
+      chk(`enter ${ps.name}: largest turn deg/s after frame 1`, maxTurn, '< 120', maxTurn !== null && maxTurn < 120),
+      chk(`enter ${ps.name}: progress falls`, falls, '0', falls === 0),
+      chk(`enter ${ps.name}: largest step / median step`, ratio, '<= 3', ratio !== null && ratio <= 3),
+      chk(`enter ${ps.name}: pop (enter.mjs: ${String(pop).slice(0, 90)})`, popFail === null ? null : popFail ? 1 : 0, '0 = no pop fail', popFail === false),
+    );
+  }
+  return { checks, data };
+}
+
+// ---- run
+const RUN = { flight: tFlight, keys: tKeys, wheel: tWheel, drag: tDrag, orbit: tOrbit, cliff: tCliff, copy: tCopy, enter: tEnter };
+const summary = {};
+let failed = false, dead = false;
+for (const island of ISLANDS) {
+  summary[island] = {};
+  try {
+    await start();
+    for (const t of TESTS) {
+      let res;
+      try {
+        res = await RUN[t](island, outDir);
+      } catch (e) {
+        res = { checks: [chk(`${t} ran`, 0, 'no exception', false)], data: { error: String(e.message ?? e) } };
+        if (/no __island|island (timeout|failed)/.test(String(e.message))) dead = true;
+      }
+      const ok = res.checks.every((c) => c.ok);
+      if (!ok) failed = true;
+      summary[island][t] = { pass: ok, checks: res.checks };
+      writeFileSync(join(outDir, `${island}-${t}.json`), JSON.stringify(res, null, 1));
+      console.log(`${island} ${t} ${ok ? 'PASS' : 'FAIL'}`);
+      for (const c of res.checks) if (!c.ok || process.env.VERBOSE) console.log(`    ${c.ok ? 'ok  ' : 'FAIL'} ${c.name}: ${c.value} (bar ${c.bar})`);
+      if (dead) break;
+    }
+    const mok = problems.length === 0;
+    if (!mok) failed = true;
+    summary[island].mount = { pass: mok, problems };
+    console.log(`${island} mount ${mok ? 'PASS' : 'FAIL'}${mok ? '' : ' ' + problems.slice(0, 3).join(' | ')}`);
+  } catch (e) {
+    console.log(`${island} FAILED to run: ${e.message}`);
+    summary[island].error = String(e.message);
+    failed = true;
+    dead = true;
+  } finally {
+    if (chrome) await chrome.close();
+  }
 }
 writeFileSync(join(outDir, 'summary.json'), JSON.stringify(summary, null, 1));
-await chrome.close();
-process.exit(failed ? 4 : 0);
+process.exit(dead ? 1 : failed ? 4 : 0);

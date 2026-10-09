@@ -24,7 +24,7 @@ import {
 } from 'three/tsl';
 import { frameWidth } from './aurora-compose';
 import { gnoiseN, pnoise, pnoiseN, vnoiseN } from './aurora-maths';
-import { BEYOND_M, OVER_RIM_M, RIM_TOP_M, skyRule } from './aurora-rule';
+import { BEYOND_M, OVER_RIM_M, skyRule, type SkyFrame } from './aurora-rule';
 import { AURORA_HUES, PALETTE, type Env } from './env';
 import { SPAN_MIN } from './record';
 import type { F as N, V3, V4 } from './tsl-types';
@@ -174,11 +174,19 @@ export interface Curtains {
 
 /**
  * `ray` is the unit vector up the field line in the slab's frame (the rays stand along it, not along the
- * vertical, so from below they converge on the magnetic zenith); `size` the slab's width, metres.
+ * vertical, so from below they converge on the magnetic zenith); `size` the slab's width, metres. On a grown cut
+ * (`frame`, aurora-rule.ts SkyFrame) the curtains are the inset's, drawn in its frame and set down scaled about
+ * where he stood: everything here is worked out in that frame (the camera brought into it), and only the rule,
+ * which is the larger slab's, is asked in the world's.
  */
-export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3, size: number): Curtains {
+export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3, size: number, frame?: SkyFrame): Curtains {
   if (defs.length > MAX_CURTAINS) throw new Error('aurora: too many curtains');
   const scale = size / 60;
+  /** the rule's scale: the slab's whose rim the sky stands over */
+  const rs = frame ? frame.slab : scale;
+  /** the camera in the curtains' own frame, and a world length in it */
+  const eye: V3 = frame ? (cameraPosition.sub(vec3(...frame.t)).div(frame.k) as unknown as V3) : (cameraPosition as unknown as V3);
+  const insetM = (n: N): N => (frame ? n.div(frame.k) : n);
 
   // --- the strips: per vertex only where it is along its curtain (u), which row, and which curtain ---
   const strips = (coarser: number) => {
@@ -252,7 +260,10 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
   const taper = s4.z;
   const curled = step(1e-7, abs(curl));
   const curlSafe = curl.add(curled.oneMinus());
-  const rule = skyRule(scale);
+  const rule = frame ? skyRule(frame.slab, frame.rimTop, true) : skyRule(scale);
+  // (a grown cut's: the whole sky only near the ice, and a soft horizon; aurora-rule.ts HIGH_M)
+  const open = frame ? rule.open : rule.inside;
+  const rises = (v: V3): N => (frame ? rule.rising(normalize(v)) : step(0, v.y));
 
   const sway = sin(g.mul(SWAY).add(seed.mul(2.1))).mul(0.8);
   const amp = fold.mul(act.mul(0.6).add(0.55));
@@ -310,9 +321,9 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
   const reach = smoothstep(mix(float(REACH[0] * scale), float(REACH_INSIDE[0] * scale), inside), mix(float(REACH[1] * scale), float(REACH_INSIDE[1] * scale), inside), length(p)).oneMinus();
   const who = mix(mix(reach, inside, forIn), inside.oneMinus(), forOut);
   // from outside, this stretch is lit only where its own lower border shows above the line of the far rim
-  const toFoot = vec3(p.x, footH, p.y).sub(cameraPosition);
-  const footBeyond = rule.beyond(normalize(toFoot)).add(patchN.sub(0.5).mul(FOOT_WOBBLE_M * scale));
-  const footSeen = mix(max(smoothstep(FOOT_SEEN_M[0] * scale, FOOT_SEEN_M[1] * scale, footBeyond), step(0, toFoot.y)), float(1), inside);
+  const toFoot = vec3(p.x, footH, p.y).sub(eye);
+  const footBeyond = rule.beyond(normalize(toFoot)).add(patchN.sub(0.5).mul(FOOT_WOBBLE_M * rs));
+  const footSeen = mix(max(smoothstep(FOOT_SEEN_M[0] * rs, FOOT_SEEN_M[1] * rs, footBeyond), rises(toFoot)), float(1), open);
   // how far down toward the rule's line this stretch of the curtain reaches, 0 (further) to 1 (less far):
   // slow along the run on two scales, on the replayed minute like the folds
   const reachN = pnoiseN(u.div(23).add(seed.mul(8.7)), g.div(CLOCK.along), PERIOD.along).mul(0.58)
@@ -469,7 +480,7 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     // and an eye over the curtains, looking down the rays, sees the ribbon instead of most of the sheet
     const body = edge.mul(core.mul(0.5).mul(min(path, 1.15).div(path.max(1e-3))).add(tails.mul(0.55)))
       .mul(upper).add(glow).mul(fromOver.mul(0.7).oneMinus());
-    const near = smoothstep(6, 22, length(toFrag));
+    const near = smoothstep(6, 22, insetM(length(toFrag)));
     // the ripple that runs along a curtain, faster and deeper when the field is restless
     const running = gnoiseN(uu0.div(9.5).sub(t.mul(0.21))).mul(restless.mul(0.22).add(0.1)).add(1);
     // from outside, toward the line where the island's rule ends the sky (aurora-rule.ts; the frame's layer has
@@ -480,8 +491,8 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     // camera, whose foot sinks to that line (footSeen, from the vertex stage), goes out the same way, ray by
     // ray, and is out where footSeen is nothing (there the strip is folded away)
     const down = min(
-      smoothstep(BEYOND_M[0] * scale, (BEYOND_M[1] + THIN_OVER_M) * scale, rule.beyond(view)),
-      smoothstep(OVER_RIM_M[0] * scale, (OVER_RIM_M[1] + THIN_OVER_M) * scale, rule.beyond(view, RIM_TOP_M * scale)),
+      smoothstep(BEYOND_M[0] * rs, (BEYOND_M[1] + THIN_OVER_M) * rs, rule.beyond(view)),
+      smoothstep(OVER_RIM_M[0] * rs, (OVER_RIM_M[1] + THIN_OVER_M) * rs, rule.beyond(view, rule.rimTop)),
     );
     const endAt = holds.mul(-0.38).add(vSeed.w.mul(0.24)).add(0.23);
     // A curtain's own ends, for every eye: where it runs out along its length, where it passes out of the reach
@@ -493,7 +504,7 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     // follows them, and never as a few bright rays left standing with black between them
     const going = vSeed.z.mul(vSeed.z.oneMinus().add(1));
     const faster = holds.oneMinus().mul(1.1).add(own.oneMinus().mul(0.7)).add(up.mul(1.4)).add(wander.mul(0.3)).add(1).max(0.8);
-    const reach = min(mix(smoothstep(endAt, endAt.add(0.6), max(down, step(0, view.y))), float(1), rule.inside), going.pow(faster));
+    const reach = min(mix(smoothstep(endAt, endAt.add(0.6), max(down, rises(view))), float(1), open), going.pow(faster));
     const gain = intensity.pow(0.75).mul(0.75).add(0.34).mul(wV).mul(path).mul(near).mul(running).mul(reach);
 
     // colour, in display-linear light: the photograph's green, saturating toward its core as it brightens;
@@ -531,7 +542,7 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
   const HALF = RIBBON_M * 3;
   const side = row.mul(2).sub(1);
   const base = vec3(p.x, footH.add(1.5), p.y);
-  const overAt = dot(normalize(base.sub(cameraPosition)), RAY).negate();
+  const overAt = dot(normalize(base.sub(eye)), RAY).negate();
   const ribbonLocal = base.add(normalize(vec3(tangent.y.negate(), 0, tangent.x)).mul(side).mul(HALF).mul(alive).mul(step(0.74, overAt)));
   const vR = varying(vec4(u.mul(s4.w).add(seed.mul(173.3)), side, kind, w.mul(footSeen)));
   const vRSeed = varying(seed);
@@ -553,7 +564,7 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
     const toFrag = positionWorld.sub(cameraPosition);
     const view = normalize(toFrag);
     const alongRays = smoothstep(0.76, 0.97, dot(view, RAY).negate());
-    const gain = intensity.pow(0.75).mul(0.75).add(0.34).mul(vR.w).mul(smoothstep(6, 22, length(toFrag))).mul(alongRays);
+    const gain = intensity.pow(0.75).mul(0.75).add(0.34).mul(vR.w).mul(smoothstep(6, 22, insetM(length(toFrag)))).mul(alongRays);
     const b = bell.mul(f4.mul(0.7).add(f3.mul(0.35)).add(f2.mul(0.15)).add(0.12)).mul(mix(float(0.75), float(0.4), k)).mul(gain);
     return written(mix(HUE_BODY, HUE_TEAL, k.mul(0.55)), depthOf(b));
   });
@@ -585,5 +596,9 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
   };
   const object = new THREE.Group();
   object.add(drawn(strips(1), adding(local, light()), 'aurora-sheets'), drawn(strips(2), adding(ribbonLocal, ribbon()), 'aurora-ribbons'));
+  if (frame) {
+    object.scale.setScalar(frame.k);
+    object.position.set(...frame.t);
+  }
   return { object, lit, uRayT };
 }

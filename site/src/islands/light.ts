@@ -202,12 +202,46 @@ function softFilter(texel: UniformNode<'vec2', Vector2>, steepest: UniformNode<'
       const t = texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(stepUv)));
       return (layered ? t.depth(int(depthLayer)) : t).compare(shadowCoord.z.add(stepZ.x.mul(x)).add(stepZ.y.mul(y))).mul(w);
     };
-    return tap(-1, -1, 1).add(tap(0, -1, 2)).add(tap(1, -1, 1))
+    const tent = () => tap(-1, -1, 1).add(tap(0, -1, 2)).add(tap(1, -1, 1))
       .add(tap(-1, 0, 2)).add(tap(0, 0, 4)).add(tap(1, 0, 2))
       .add(tap(-1, 1, 1)).add(tap(0, 1, 2)).add(tap(1, 1, 1))
       .mul(1 / 16);
+    if (!(texelM && soft?.())) return tent();
+    // Past the tent's reach (an edge over TENT_REACH texels): the sun's disc itself, VOGEL taps of equal weight on a
+    // golden-angle spiral of radius k/2 texels, each a bilinear comparison against the receiver's plane. The pattern
+    // is the same at every pixel (no grain); its taps project onto any line no more than about two texels apart up
+    // to VOGEL_REACH, so the edge has no bands. The edge keeps the fine map's position (its stair is a quarter of
+    // that map's texel, whatever the width), and takes the sun's width from the taps.
+    const lit = float(0).toVar();
+    If(k.greaterThan(TENT_REACH), () => {
+      // never wider than the disc draws without bands: past that the next coarser map takes the edge (NearOrSlabShadow)
+      const half = k.min(VOGEL_REACH).mul(0.5);
+      const r = texel.mul(half);
+      const rz = perTexel.mul(half);
+      type F = ReturnType<typeof float>;
+      const taps = VOGEL_TAPS.map(([x, y]) => {
+        const t = texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(r)));
+        return (layered ? t.depth(int(depthLayer)) : t).compare(shadowCoord.z.add(rz.x.mul(x)).add(rz.y.mul(y))) as unknown as F;
+      });
+      lit.assign(taps.reduce((a, b) => a.add(b) as unknown as F).mul(1 / VOGEL_TAPS.length));
+    }).Else(() => {
+      lit.assign(tent());
+    });
+    return lit;
   });
 }
+
+/** The tent's widest edge, texels (its taps 1.5 texels apart); past it the disc of taps (softFilter). */
+const TENT_REACH = 4.5;
+/** The disc's taps: N points of equal weight on a golden-angle (Vogel) spiral in the unit disc. */
+const VOGEL_N = 24;
+const VOGEL_TAPS: Array<[number, number]> = Array.from({ length: VOGEL_N }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / VOGEL_N);
+  const a = i * 2.399963229728653;
+  return [r * Math.cos(a), r * Math.sin(a)];
+});
+/** The widest edge the disc draws without bands, texels: its taps about two texels apart, 2.26 sqrt(N). */
+const VOGEL_REACH = 2.26 * Math.sqrt(VOGEL_N);
 
 /** A near map's side in texels (at the governor's tiers 0 to 2; none below). */
 const NEAR_SIZE = 2048;
@@ -248,6 +282,11 @@ class NearArray {
     shadowMap.texture.type = UnsignedByteType;
     shadowMap.texture.format = RedFormat;
     shadowMap.depthTexture = depthTexture;
+    // Made on the GPU now, while the shaders that read it are still being built. Left to its first draw (which can
+    // come long after, when the eye first comes down), three makes the depth texture again at that draw and
+    // destroys the first, which every lit shader built before then still binds: "Destroyed texture used in a
+    // submit" on every frame after (round four, r4-E3c), and the first draw read back as empty (E3b's `again`).
+    (builder.renderer as unknown as { initRenderTarget: (t: RenderTarget) => void }).initRenderTarget(shadowMap);
     this.made = { shadowMap, depthTexture };
     return this.made;
   }
@@ -299,7 +338,7 @@ interface SearchSpec {
   steepest: UniformNode<'float', number>;
 }
 /** Penumbra widths (in a map's texels) over which a near map hands the edge to the next coarser one. */
-const HANDOVER: [number, number] = [3.6, 4.6];
+const HANDOVER: [number, number] = [VOGEL_REACH * 0.8, VOGEL_REACH];
 
 /**
  * The sun's shadow as the receiver takes it: the finest near map whose box holds it, the slab's map outside them
@@ -371,6 +410,8 @@ class NearOrSlabShadow extends ShadowBaseNode {
         const uv = lightShadowMatrix(n.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
         const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
         const wide = smoothstep(HANDOVER[0], HANDOVER[1], penumbra.div(n.texelM));
+        // ... but only where that coarser map's stair (about a quarter of its texel, along the edge, whatever the
+        // edge's width: r4-E3c measured 2.2 px RMS on the slab map's 0.6 m edge at 60 m) stays under a pixel or so
         const coarseOk = smoothstep(2, 3, n.nextTexelM.div(pixel.max(1e-6))).oneMinus();
         const fits = wide.mul(coarseOk).oneMinus();
         return smoothstep(0, NEAR_FADE, edge).mul(n.on).mul(fits).toVar(`nearShare${i}`);

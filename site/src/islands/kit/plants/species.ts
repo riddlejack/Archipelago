@@ -123,6 +123,13 @@ export interface LibraryEntry {
 export interface LibrarySpec {
   seed: number;
   entries: readonly LibraryEntry[];
+  /** how far a far card's light comes toward the stand's flat surface as it shrinks (far.ts; default 0.75): lone
+   *  bushes on open ground want it (lit as balls they were a wall of cobbles), a closed canopy of crowns keeps its
+   *  relief, as the near crowns it takes over from have it */
+  farFlat?: number;
+  /** a factor on a far card's colour, linear (far.ts; default 1): set by measuring the cards against the near level
+   *  drawn alone at the same view. A species' own farTone stands before it. */
+  farTone?: number;
 }
 
 /** Wyoming's flat as the sage has it: 44 sagebrush, 6 rabbitbrush, 8 tufts of bunchgrass. */

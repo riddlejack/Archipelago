@@ -381,7 +381,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           const w = bearingToWorld(wf.towardDeg, 0, up);
           const trees = createCapeTrees({
             crowns: doc.crowns, toWorld, heightAt: ctx.heightAt, noise: noiseTile!, windTo: [w[0], w[2]], windMs: wf.mph * 0.44704,
-            reach: q.has('reach') ? Number(q.get('reach')) : undefined,
+            reach: q.has('reach') ? Number(q.get('reach')) : undefined, ctx,
           });
           trees.renderOrder = ctx.order.ground;
           ctx.world.add(trees);
