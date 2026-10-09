@@ -1004,31 +1004,25 @@ def classify_structure(T):
 
 def trees(args=None):
     """Every crown of 1.5 m or more over the lattice, by the creek's segmentation (wyoming_creek.crown_table, pointed
-    at this lattice), classed by classify_structure; trees.bin in the creek's layout."""
+    at this lattice), classed by builder T's fitted rule (pipeline/wyoming_treeclass.py classify: over 4 m the lidar's
+    structure, s = 1.924 z(gfrac) + 1.107 z(first) + 1.463 z(fill) + 0.753 > 0 a cottonwood; under 4 m NAIP's leafiness
+    and the top's fall), as the creek's cut is (round three, builder W; classify_structure above is round three's
+    first, midpoint rule, kept for the record); trees.bin in the creek's layout."""
+    from . import wyoming_treeclass as tc
+    lean = (load_doc().get("masks", {}).get("stats", {}).get("naip_lean") or {})
+    saved = (wc.TREE_AREA, wc.load_doc)
+    wc.TREE_AREA = TREE_AREA
+    wc.load_doc = lambda: {"masks": {"stats": {"naip_lean": lean}}}
     try:
-        from . import wyoming_treeclass as tc  # builder T's shared rule, if it has landed
-    except ImportError:
-        tc = None
-    T = None
-    if tc is not None and hasattr(tc, "crowns"):
-        Tt = tc.crowns(TREE_AREA, log=log)
-        if all(f in Tt for f in wc.TREE_FIELDS) and "drop" in Tt:
-            T = {k_: v for k_, v in Tt.items() if k_ != "seg"}
-            cls, conf = np.asarray(T["class"]).astype(np.int32), np.asarray(T["conf"])
-            rule_doc = "pipeline/wyoming_treeclass.py (builder T's shared rule, fitted on his frames): its docstring"
-        else:
-            log("trees: wyoming_treeclass.crowns lacks trees.bin's fields; the bend's own rule is used")
-    if T is None:
-        lean = (load_doc().get("masks", {}).get("stats", {}).get("naip_lean") or {})
-        saved = (wc.TREE_AREA, wc.load_doc)
-        wc.TREE_AREA = TREE_AREA
-        wc.load_doc = lambda: {"masks": {"stats": {"naip_lean": lean}}}
-        try:
-            T, _ = wc.crown_table(log)
-        finally:
-            wc.TREE_AREA, wc.load_doc = saved
-        cls, conf, extra = classify_structure(T)
-        rule_doc = classify_structure.__doc__.split("\n\n", 1)[1].replace("\n    ", " ").strip()
+        T, _ = wc.crown_table(log)
+    finally:
+        wc.TREE_AREA, wc.load_doc = saved
+    cls, conf = tc.classify(T)
+    old_cls, _old_conf, _ = classify_structure(T)
+    log(f"trees: the fitted rule against the midpoint rule over 4 m: {float((cls == old_cls)[T['height'] >= 4.0].mean()):.3f} agree")
+    rule_doc = ("pipeline/wyoming_treeclass.py classify (builder T's rule, fitted on his 007 and 008 tree rows, checked on 010: "
+                "0.849 agree): " + tc.classify.__doc__.split("\n\n", 1)[0].replace("\n    ", " ").strip()
+                + " Over 4 m: s = 1.924 z(gfrac) + 1.107 z(first) + 1.463 z(fill) + 0.753 > 0 is a cottonwood.")
     T["class"], T["conf"] = cls.astype(np.float64), conf
     base = T["base"].copy()
     nob = ~np.isfinite(base)

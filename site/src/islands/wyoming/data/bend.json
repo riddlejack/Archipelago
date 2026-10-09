@@ -805,7 +805,7 @@
   "file": "trees.bin",
   "url": "/_islands/wyoming/bend/trees.bin",
   "bytes": 191204,
-  "sha256": "ce98f74a5c0948f31588c94cea0cb0ef764d0eb91a9a52b03ae0f9566b326de7",
+  "sha256": "b592137fd00944c234d52832f357851d1a392c95588a0008637e13302bfa4613",
   "count": 3677,
   "fields": [
    "east",
@@ -831,35 +831,35 @@
    "north": 1800.0
   },
   "method": "wyoming_creek.crown_table over this lattice (its docstring and creek.json trees.method)",
-  "rule": "Over 4 m, from the lidar's STRUCTURE only (NAIP's colour cannot tell this valley's cottonwoods from its spruce):\nfor each of four measures the crown's place between the cottonwoods' mean and the conifers' (STRUCTURE, from his\n007 and 008: radius 2.4 against 1.5 m, height over radius 5.4 against 7.0, top fall 0.12 against 0.16, lidar returns\na square metre 31 against 17), as z = (x - midpoint) / half the gap, signed toward the cottonwoods; their mean s > 0\nis deciduous. Confidence |s| / 1.5. Under 4 m (NAIP over the crown, as the creek's rule): leafy and bright willow,\ndark and pointed a young conifer, else shrub.",
+  "rule": "pipeline/wyoming_treeclass.py classify (builder T's rule, fitted on his 007 and 008 tree rows, checked on 010: 0.849 agree): (class, confidence) per crown: 0 conifer, 1 cottonwood, 2 willow, 3 shrub (CLASSES), confidence 0..1. Over 4 m: s = 1.924 z(gfrac) + 1.107 z(first) + 1.463 z(fill) + 0.753 > 0 is a cottonwood.",
   "counts": {
    "all": {
-    "conifer": 1986,
-    "deciduous": 1090,
+    "conifer": 1758,
+    "deciduous": 1251,
     "willow": 470,
-    "shrub": 131
+    "shrub": 198
    },
    "in_cut": {
-    "conifer": 1779,
-    "deciduous": 931,
+    "conifer": 1518,
+    "deciduous": 1130,
     "willow": 427,
-    "shrub": 121
+    "shrub": 183
    }
   },
   "structure_medians_by_class_over_4m": {
    "conifer": {
-    "radius_m": 1.74,
-    "height_over_radius": 7.06,
-    "top_fall": 0.241,
-    "returns_per_m2": 16.7,
-    "n": 1873
+    "radius_m": 2.49,
+    "height_over_radius": 5.72,
+    "top_fall": 0.23,
+    "returns_per_m2": 25.0,
+    "n": 1712
    },
    "deciduous": {
-    "radius_m": 2.95,
-    "height_over_radius": 5.19,
-    "top_fall": 0.143,
-    "returns_per_m2": 28.0,
-    "n": 1090
+    "radius_m": 1.64,
+    "height_over_radius": 6.89,
+    "top_fall": 0.156,
+    "returns_per_m2": 16.0,
+    "n": 1251
    },
    "rule_means_from_his_007_008": {
     "radius_m": [
@@ -882,14 +882,14 @@
   },
   "heights_m_percentiles_10_50_90": {
    "conifer": [
-    4.6,
-    12.2,
-    18.8
+    5.7,
+    15.0,
+    22.8
    ],
    "deciduous": [
-    7.9,
-    15.2,
-    22.2
+    5.5,
+    12.1,
+    16.5
    ],
    "willow": [
     2.0,
@@ -904,12 +904,12 @@
   },
   "checks": {
    "mean_confidence_by_class": {
-    "conifer": 0.58,
-    "deciduous": 0.5,
-    "willow": 0.72,
-    "shrub": 0.32
+    "conifer": 0.82,
+    "deciduous": 0.83,
+    "willow": 0.22,
+    "shrub": 0.16
    },
-   "low_confidence_under_0.25_over_4m": 736,
+   "low_confidence_under_0.25_over_4m": 157,
    "against_his_photograph": "see pose.tree_classes (the crowns on his frame's tree row, by class)"
   },
   "sources": [

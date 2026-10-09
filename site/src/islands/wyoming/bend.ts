@@ -51,6 +51,7 @@ import { Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
 import { createTrees, type Trees } from './trees';
+import { loadFlow, riverMaterial, riverMesh } from './river';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -254,6 +255,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let cumulus: Cumulus | null = null;
   let meshH: ((e: number, n: number) => number) | null = null;
   let placement: Placement | null = null;
+  // the river's ripples' clock (river.ts), set each frame
+  let riverTime: { value: number } | null = null;
   // (the engine reads the target before ground() has the heights: the bed's height there, measured, half a metre up)
   // (&tu= gives it with &te= &tn=, the ground there plus half a metre: the rig reads the target before ground())
   let targetY = q.has('tu') ? num('tu', VIEW.targetUp) : q.has('te') || q.has('tn') ? (bedMin + bedMax) / 2 : VIEW.targetUp;
@@ -319,7 +322,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         timings[k] = Math.round(t1 - t0);
         t0 = t1;
       };
-      const [sheets, pl] = await Promise.all([loadSheets(deps.sheetsBase), loadBendPlace(base)]);
+      const [sheets, pl, flow] = await Promise.all([loadSheets(deps.sheetsBase), loadBendPlace(base), loadFlow(`${base}flow.png`)]);
+      ctx.onDispose(() => flow.tex.dispose());
       place = pl;
       lap('fetch and decode ms');
       mark('sheets and place loaded');
@@ -425,12 +429,30 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const parts: Mesh[] = [slab];
       if (q.get('still') !== '0') {
         const skyFn = core ? valley.behind : hour ? hour.dome : (d: N): N => air.sky(d);
-        const wg = waterMeshBend(pl, rect, cut.e0, cut.n0);
-        if (wg) {
-          const water = new Mesh(wg, waterMaterial(light, skyFn, cut.e0, cut.n0, false));
-          water.name = 'wyoming bend water (still stand-in)';
-          (water.material as MeshBasicNodeMaterial).name = 'wyoming bend water (still stand-in)';
-          parts.push(water);
+        // the river (river.ts): the stand-in's surface, its ripples carried by the flow, its edge the bed's own
+        // contour; &ripples=0 the round-three-first mirror (waterMeshBend, the creek's material) to compare
+        if (q.get('ripples') === '0') {
+          const wg = waterMeshBend(pl, rect, cut.e0, cut.n0);
+          if (wg) {
+            const water = new Mesh(wg, waterMaterial(light, skyFn, cut.e0, cut.n0, false));
+            water.name = 'wyoming bend water (still stand-in)';
+            (water.material as MeshBasicNodeMaterial).name = 'wyoming bend water (still stand-in)';
+            parts.push(water);
+          }
+        } else {
+          const wg = riverMesh(pl, rect, cut.e0, cut.n0, meshH);
+          if (wg) {
+            const cum = cumulus;
+            const clear = cum ? (d: N): N => cum.clear(d) : skyFn;
+            const layer = cum && hour ? hour.layer : null;
+            const fr = bend.sheets.flow;
+            const surf = bend.water.domain.en;
+            const rm = riverMaterial({ L: light, clear, layer, noise: w.textures.noise, T: tex, lat: LAT, flow: { tex: flow.tex, width: fr.width, height: fr.height, west: surf.west, south: surf.south, cell: bend.water.grid.cell_m }, e0: cut.e0, n0: cut.n0 });
+            riverTime = rm.time;
+            const water = new Mesh(wg, rm.material);
+            water.name = 'wyoming bend water (still stand-in, moving ripples)';
+            parts.push(water);
+          }
         }
         const fg = waterFaces(pl, rect, cut.e0, cut.n0, meshH);
         if (fg) {
@@ -613,6 +635,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       ctx.onFrame((dt, t) => {
         islandTime = t;
         if (clouds) clouds.update(frozen ?? t);
+        if (riverTime) riverTime.value = frozen ?? t;
         syncUniforms();
         // the cumulus' pass for this frame's camera (the rig has moved it), before the frame is drawn
         if (cumulus && wantSky) cumulus.render(ctx.renderer, camera as PerspectiveCamera);
