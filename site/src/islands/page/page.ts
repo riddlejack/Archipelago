@@ -32,7 +32,7 @@ import { mountIsland } from '../index';
 import type { ArrivalShown, IslandHandle } from '../types';
 import { clearTheWords, inkTheWords, wordsBand, type TextChoice } from './frame';
 import { LOAD } from './load';
-import { ORDER, type IslandId } from './words';
+import { COPIED, ORDER, type IslandId } from './words';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -65,7 +65,9 @@ export function startPage(): void {
 
   const n = ORDER.length;
   const at = (i: number): number => ((i % n) + n) % n;
-  const first = ORDER.indexOf((q.get('island') ?? '') as IslandId);
+  // ?eye=<a copied view> (camera.ts) opens its island when the address names none
+  const eyeIsland = /^\s*([a-z][a-z-]*)[\s_]/i.exec(q.get('eye') ?? '')?.[1]?.toLowerCase() ?? '';
+  const first = ORDER.indexOf((q.get('island') ?? eyeIsland) as IslandId);
 
   /** the last room chosen */
   let wanted = first < 0 ? 0 : first;
@@ -355,6 +357,29 @@ export function startPage(): void {
       true,
     );
   }
+
+  // ---- the copy-view key (C, camera.ts): "View copied" for about a second and a half, under the foot's last line,
+  // in its own type (the engine's own line is not shown when the page takes the event)
+  const foot = document.querySelector<HTMLElement>('.foot');
+  let copiedNote: HTMLParagraphElement | null = null;
+  let copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  window.addEventListener('island:view-copied', (e) => {
+    if (!foot) return;
+    e.preventDefault();
+    if (!copiedNote) {
+      copiedNote = document.createElement('p');
+      copiedNote.setAttribute('role', 'status');
+      copiedNote.textContent = COPIED;
+      // under the foot, out of its flow: the words above it never move
+      copiedNote.style.cssText = 'position:absolute;right:0;top:100%;margin-top:6px;white-space:nowrap;color:var(--ink);opacity:0;transition:opacity 0.2s ease';
+      foot.appendChild(copiedNote);
+    }
+    copiedNote.style.opacity = '1';
+    if (copiedTimer !== null) clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => {
+      if (copiedNote) copiedNote.style.opacity = '0';
+    }, 1500);
+  });
 
   // ---- checks
   (window as unknown as { __islandsPage?: unknown }).__islandsPage = {

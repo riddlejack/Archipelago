@@ -70,6 +70,9 @@ STATION = ["x", "z", "nx", "nz", "y_lo", "y_hi", "y_ground", "y_brink", "y_cap",
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
 FADE_M = 12.0
+BANK_CREST_DEG, BANK_CREST_RUN = 40.0, 2.0   # the clifftop's crest: gentler than this for this far inland
+BANK_MARGIN = 0.3        # the bank in front of the bake's wall under the crest (face.ts moves it up to 0.11 m)
+BANK_INSET, BANK_SINK = 0.5, 0.15   # its top row this far inland of the crest and at least this far under the ground
 EXTEND_M = 6.0
 SEARCH_SEA, SEARCH_LAND = 22.0, -48.0
 
@@ -203,6 +206,23 @@ def profiles(cut, w):
     return cut.sample(X, Z)
 
 
+def bank_crest(hp, t_from):
+    """The clifftop's crest on one profile: going inland from t_from (the bake's wall at the brink's height), the first
+    t past which the ground rises inland at less than BANK_CREST_DEG (or falls) for BANK_CREST_RUN metres, its slope
+    taken over a metre as the engine's steepness is (ground.ts); None if there is none inside the search. Signed: the
+    back of a rim falling into a hollow behind it is the crest's far side, not more wall."""
+    rise = -np.gradient(ndimage.uniform_filter1d(hp, 11, mode="nearest"), 0.1)
+    gentle = rise < math.tan(math.radians(BANK_CREST_DEG))
+    run = int(round(BANK_CREST_RUN / 0.1))
+    j = int(np.clip(np.searchsorted(T_GRID, t_from), 0, len(T_GRID) - 1))
+    # all gentle over [k - run, k]: a running count of steep samples
+    steep_n = np.concatenate([[0], np.cumsum(~gentle)])
+    for k in range(j, run, -1):
+        if steep_n[k + 1] - steep_n[k - run] == 0:
+            return float(T_GRID[k])
+    return None
+
+
 def seaward_crossing(Hp, y):
     """For each station, the seaward-most t (index into T_GRID) where the ground is at or above y (−1 if none)."""
     above = Hp >= y
@@ -281,6 +301,7 @@ def design(cut, w, survey, cam, log):
     rows = np.arange(ROW_Y0, ROW_TOP + 1e-9, ROW_DY)
     Hp = profiles(cut, w)
     o_hf = wall_offsets(Hp, rows)
+    bank_flat, bank_none = [], []
     # the wall's foot and top on the bake: where the steep part ends seaward and landward of the 25 m line
     slope = np.abs(np.gradient(Hp, 0.1, axis=1))
     t0 = np.argmin(np.abs(T_GRID))
@@ -510,13 +531,8 @@ def design(cut, w, survey, cam, log):
         o_brink = np.interp(yb, R, o)
         cap = (R > yb)
         o_capface = o_brink - 0.2 - 0.25 * smoothstep(yb, yc, R)
-        # the bank rises from the cap's top to the bake's own top edge, so none of the bake's wall shows over it
-        run = (o_brink - 0.45) - t_top[i]
-        rise = y_top[i] - yc
-        bank_angle = math.atan2(max(rise, 0.5), max(run, 0.3)) if run > 0 else math.radians(70)
-        bank_angle = min(max(bank_angle, math.radians(28)), math.radians(72)) + math.radians(3) * vnoise(s[i], 19, 8)
-        o_bank = o_brink - 0.45 - (R - yc) / math.tan(bank_angle)
-        o = np.where(cap, np.where(R <= yc, o_capface, o_bank), o)
+        # (the bank itself is laid after the clamps below, from the cap's top as it ends up)
+        o = np.where(cap & (R <= yc), o_capface, o)
         kind[i] = np.where(R > yc, 2, np.where(R > yb, 1, 0))
         # ---- the talus: the slump's cone from its photographed foot, short aprons elsewhere
         apron_h = max(0.0, 2.2 * vnoise(s[i], 31, 9) + 0.6) * (1 - slump[i])
@@ -539,31 +555,71 @@ def design(cut, w, survey, cam, log):
                 talus_top[i] = R[on].max()
             kind[i] = np.where(on, 3, kind[i])
             o = np.where(on, o_tal, o)
-        # ---- never behind the bake's wall where it shows (the face, the cap, the talus; the bank stands on the
-        # ground's surface until it meets it, so it is in front of the wall by itself); relax onto the wall at the
+        # ---- never behind the bake's wall where it shows (the face, the cap, the talus); relax onto the wall at the
         # cut planes
-        t_of = lambda oo: np.interp(oo, T_GRID, Hp[i])
         bank_rows = kind[i] == 2
         o = np.where(bank_rows, o, np.maximum(o, o_hf[i] + VISIBLE_MARGIN))
         top_hf = np.nonzero(o_hf[i] <= SEARCH_LAND + 0.5)[0]
         k_top_hf = top_hf[0] if len(top_hf) else len(R)
+        # ---- the bank (round four: the hollow hill). It rises from the cap's top to the clifftop's crest and goes
+        # into the ground there: the crest is where the bake's ground, going inland from the brink, turns gentler
+        # than BANK_CREST_DEG for BANK_CREST_RUN metres (the ground's own limestone is drawn on ground steeper than
+        # about 44 degrees: def.ts). Under the crest it keeps BANK_MARGIN in front of the bake's wall wherever the
+        # straight slope would cut into it (so none of the bake's wall shows through or over it); its top row is
+        # BANK_INSET inland of the crest and at least BANK_SINK under the ground there (so it never stands proud of
+        # the clifftop: a hollow shell from behind, with the plants on it in the air).
+        # Where the bake's crest is no higher than the cap's top (his frame, where the face stands metres in front of
+        # the bake's wall), the bank runs on inland, nearly level, to where the ground is 0.75 m over the cap's top.
+        o0 = float(np.interp(yc, R, o))
+        crest = bank_crest(Hp[i], float(np.interp(yb, R, o_hf[i])))
+        o_up = float(np.interp(yc + 0.75, R, o_hf[i]))
+        if o_up <= SEARCH_LAND + 0.5:
+            o_up = None
+        ends = [v for v in (crest, o_up) if v is not None]
+        y_hi_k = None
+        if ends:
+            t_c = min(ends)
+            # (the highest ground between the crest and BANK_INSET inland of it: the ground may dip behind a crest)
+            cand = t_c - np.linspace(0.1, BANK_INSET, 5)
+            hc = np.interp(cand, T_GRID, Hp[i])
+            o_top = float(cand[np.argmax(hc)])
+            y_want = float(hc.max()) - BANK_SINK
+            k_top = int(np.searchsorted(R, y_want, side="right")) - 1
+            if R[k_top] > yc + 0.2 and o_top < o0 - 0.3:
+                y_e = R[k_top]
+                o_line = o0 + (o_top - o0) * (R - yc) / (y_e - yc)
+                margin = BANK_MARGIN * (1 - smoothstep(y_e - 1.5, y_e - 0.1, R))
+                o_b = np.maximum(o_line, o_hf[i] + margin)
+                o = np.where(bank_rows & (R < y_e), o_b, o)
+                o[k_top:] = o_top
+                y_hi_k = k_top
+            else:
+                bank_flat.append(int(i))
+        if y_hi_k is None:
+            # no crest found, or the crest no higher than the cap's top: a short bank at 35 degrees from the cap's top
+            # until it is in the ground
+            bank_none.append(int(i))
+            o = np.where(bank_rows, o0 - (R - yc) / math.tan(math.radians(35)), o)
         o = np.where(np.arange(len(R)) < k_top_hf, o * (1 - fade[i]) + (o_hf[i] + 0.06) * fade[i], o)
+        if y_hi_k is not None:
+            o[y_hi_k:] = o_top
         # ---- where the sheet meets the ground: the bottom (a little under the beach) and the top (a little inside)
         ground_at = np.interp(o, T_GRID, Hp[i])
         under = ground_at > R + 0.02
         above_rows = np.nonzero(~under & (R > ground_front - 3))[0]
         k_lo = above_rows[0] if len(above_rows) else 0
         y_lo[i] = max(R[k_lo] - 0.8, ROW_Y0)
-        # top: the first row over the cap's top whose point is in the ground (the bank met the clifftop), and never
-        # past the bake's own top
-        k_hi = min(len(R) - 1, max(k_lo + 1, k_top_hf - 1))
-        for k in range(k_lo + 1, k_hi + 1):
-            if R[k] > yc and under[k]:
-                k_hi = k
-                break
+        if y_hi_k is not None:
+            k_hi = max(k_lo + 1, y_hi_k)
+        else:
+            # the first row over the cap's top whose point is in the ground, and never past the bake's own top
+            k_hi = min(len(R) - 1, max(k_lo + 1, k_top_hf - 1))
+            for k in range(k_lo + 1, k_hi + 1):
+                if R[k] > yc and under[k]:
+                    k_hi = k
+                    break
+            o[k_hi] = min(o[k_hi], o[k_hi - 1] - 0.3)
         y_hi[i] = R[k_hi]
-        # the last row a little inside the ground
-        o[k_hi] = min(o[k_hi], o[k_hi - 1] - 0.3)
         o[k_hi:] = o[k_hi]
         o[:k_lo] = o[k_lo]
         O[i] = o
@@ -595,6 +651,11 @@ def design(cut, w, survey, cam, log):
         wet_m[i] = wet
     shade_m = ndimage.median_filter(shade_m, 5, mode="nearest")
 
+    live = fade < 0.5
+    log(f"  wall {w['name']}: the bank goes into the ground at the crest at {int(np.sum(live)) - len([i for i in bank_none if live[i]])} of "
+        f"{int(np.sum(live))} stations off the cut planes; no crest at {len([i for i in bank_none if live[i] and i not in bank_flat])}, "
+        f"the crest not over the cap's top at {len([i for i in bank_flat if live[i]])}"
+        + (f" (s {', '.join(str(i) for i in bank_none if live[i])})" if any(live[i] for i in bank_none) else ""))
     st = np.stack([X, Z, w["nx"], w["nz"], y_lo, y_hi, y_foot, y_brink, y_cap, shade_m, wet_m, photo, talus_top, fade,
                    U["y_grey"], U["y_pale"], U["bed_a"], U["bed_b"], U["bed_c"], o_foot], 1).astype(np.float32)
     w.update({"rows": rows, "O": O, "kind": kind, "o_hf": o_hf, "station": st, "gullies": gullies, "y_top": y_top,

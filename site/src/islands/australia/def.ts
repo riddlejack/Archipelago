@@ -234,6 +234,15 @@ const NEAR = CUT === 'near';
 // angles (837 m, azimuth 24, elevation 25): the stacks and their surf exactly as large as on the near cut, the
 // lookout's end of the slab running out of the window on the right until the hand zooms out (to 2,000 m, where the
 // whole slab is in the window from every side).
+// The land's horizon, by address (Jack, 9 October: the far blue line of the horizon showed through the land). The mainland is a strip 30 to 140 m deep behind the brink, so from over the clifftop or along it the land's
+// skyline is the slab's back edge or its end, with the dome's sea band and its darker line right behind it.
+//   (default)        over the land's arc (312 to 127 by north, from his frames 003 and 005) the sky mirrored at the
+//                    horizon, his sea again 4.5 degrees down (australia-hinterland.png, pipeline/island_sky.py): no
+//                    line behind the land, the orbit's surround (the air under 5 degrees) as before. The default from
+//                    October 9 (islands-director-4: "the pale band behind the land reads as air over land")
+//   ?hinterland=sea  the sea under the horizon at every bearing (ISLANDS 12, "blue all round"), as before
+const HINTERLAND = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hinterland') : null;
+const SKY_MAP = HINTERLAND === 'sea' ? '/_islands/_sky/australia.png' : '/_islands/_sky/australia-hinterland.png';
 const LOOKOUT_CAMERA: IslandDef['camera'] = { azimuth: 24, elevation: 25, distance: 837, target: [-170, 17, 10], maxDistance: 2000 };
 
 // The closest view is the closest view that holds (ISLANDS 9), by where the orbit's centre is, each measured at device
@@ -289,7 +298,7 @@ const def: IslandDef = {
   // afternoon's coast: 25 km to the meteorological range (aerosol optical depth 0.03 at 14:00, very clean, but his
   // frames 002 and 004 carry a salt haze off the surf that pales the far headlands); the exposure matched on sunlit
   // sand in the cover (2200-wide rendition, 243,205,174 as shown).
-  sky: { map: '/_islands/_sky/australia.png' },
+  sky: { map: SKY_MAP },
   air: { visibility: 25000 },
   exposureCheck: { photo: 'australia-20260317-003', patch: [900, 1100, 400, 200] },
   // The neutral curve: his sand is bright and still peach, which ACES bleaches to beige (renderer.ts). Under the sky

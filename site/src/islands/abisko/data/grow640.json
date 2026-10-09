@@ -1,0 +1,172 @@
+{
+ "$comment": "Written by pipeline/island_abisko.py (island_abisko_grow.py); do not edit by hand.",
+ "cut": "grow640",
+ "bin": "grow640-lake.bin",
+ "n": 641,
+ "size_m": 640.0,
+ "min_m": -0.11,
+ "max_m": 3.9171,
+ "lake_m": 340.5,
+ "site": {
+  "lat": 68.357368,
+  "lon": 18.8427116,
+  "basis": "the 60 m cut's centre (68.3544 N 18.84007 E; stand-in: the lake's shore nearest the phone-aurora spot (IMG_1315)) moved 190 m to the slab's left and 290 m to its front, with the slab"
+ },
+ "back_deg": 165.0,
+ "vantage": {
+  "x": 197.0,
+  "z": -296.0
+ },
+ "origin": {
+  "x": 190.0,
+  "z": -290.0,
+  "about": "where the 60 m cut's centre lies on this slab (x here = x there + origin x): what is drawn by place (drifts, the lake's snow) is laid in that frame, so it keeps its ground in every cut"
+ },
+ "frame66": {
+  "x0": -507.0,
+  "z0": -33.0,
+  "x1": 133.0,
+  "z1": 607.0,
+  "about": "the slab in the 66 m cut's frame; a point p66 of it lies at p66 + inset (x, z) here"
+ },
+ "near_m": null,
+ "rim_km": null,
+ "real_max_m": 1400.0,
+ "wind_from_deg": 278.0,
+ "wind_local_deg": -157.0,
+ "ice_share": 0.948,
+ "inset": {
+  "x": 187.0,
+  "z": -287.0,
+  "size": 66.0,
+  "cut": "shore"
+ },
+ "band": {
+  "cell": 0.25,
+  "bin": "grow640-band.bin",
+  "min_m": -0.11,
+  "max_m": 3.9171,
+  "shore_range_m": 64.0,
+  "rects": [
+   {
+    "x0": -7.0,
+    "z0": -320.0,
+    "x1": 320.0,
+    "z1": -82.0,
+    "nx": 1309,
+    "nz": 953
+   },
+   {
+    "x0": 274.0,
+    "z0": -2.0,
+    "x1": 320.0,
+    "z1": 100.0,
+    "nx": 185,
+    "nz": 409
+   }
+  ],
+  "layout": "for each rect: u16le heights nx*nz over min_m..max_m (row 0 at z0, column 0 at x0), then rgba8 nx*nz: shore distance (x/64 m*127+128, land positive), sqrt scale (255: true scale), sqrt real elevation/real_max_m, snow depth m*255; on the lake the height is the lake's snow (as in shore66.bin)"
+ },
+ "lake": {
+  "cell": 1.0,
+  "n": 641,
+  "bin": "grow640-lake.bin",
+  "layout": "N*N int16le shore distance dm (land positive), N*N uint16le ground height mm above the ice (0 on the lake), N*N uint8 snow depth cm (on the lake: the snow on the ice, its whole depth; on land the pack, shore66.bin's A in cm), N*N uint8 flags (1 land, 2 inside the inset, 4 inside a band rect); row 0 at z = -size/2, column 0 at x = -size/2, samples on the borders"
+ },
+ "lake_snow": {
+  "rules": "island/shore.ts shapeLake, ported to the letter (its gradient noise by place in the 60 m frame, its fetch and drift); beyond the inset (fading in from 55 to 130 m round the pine) snow dunes long down the wind, as many to a place as the lake's real cover, and drift lines down the wind over the bare ice",
+  "cover": "Copernicus Sentinel-2 L2A S2C_34WDA_20250312_0_L2A (12 March 2025, 10:42 UTC, sun 18.8 deg), band 4 (red, 10 m), unmixed between bare ice (0.12) and wind-packed snow (0.8); the 25 m by every shore and the bright straight lines (tracks) filled from the ice round them",
+  "notice": "contains modified Copernicus Sentinel data 2025",
+  "tracks": [
+   [
+    94.0,
+    188.0,
+    228.0,
+    -52.0
+   ],
+   [
+    90.0,
+    188.0,
+    206.0,
+    -20.0
+   ],
+   [
+    90.0,
+    186.0,
+    202.0,
+    -16.0
+   ],
+   [
+    -272.0,
+    20.0,
+    18.0,
+    -292.0
+   ],
+   [
+    98.0,
+    186.0,
+    284.0,
+    -138.0
+   ],
+   [
+    -272.0,
+    22.0,
+    20.0,
+    -292.0
+   ],
+   [
+    -368.0,
+    -258.0,
+    14.0,
+    -312.0
+   ],
+   [
+    104.0,
+    172.0,
+    284.0,
+    -142.0
+   ],
+   [
+    218.0,
+    70.0,
+    328.0,
+    332.0
+   ],
+   [
+    220.0,
+    70.0,
+    316.0,
+    298.0
+   ],
+   [
+    -270.0,
+    -274.0,
+    8.0,
+    -312.0
+   ],
+   [
+    92.0,
+    188.0,
+    210.0,
+    -24.0
+   ],
+   [
+    222.0,
+    70.0,
+    306.0,
+    270.0
+   ]
+  ]
+ },
+ "layout": "see band.layout and lake.layout",
+ "drawn": "drifts, hummocks, the shore's ridge, the hollow at the tree, the snow on the ice, the shoreline's meander; the true-scale ground's rise is laid back to 0.45 of the DEM's; beyond the inset the drawn fields are made over one open grid for every grown cut (no wrap), handed over within 8 m of the inset by the variance-preserving blend; the lake's snow as lake_snow",
+ "dataset": {
+  "name": "Copernicus DEM GLO-30 Public (COP-DEM_GLO-30-DGED)",
+  "tiles": [
+   "Copernicus_DSM_COG_10_N68_00_E018_00_DEM",
+   "Copernicus_DSM_COG_10_N68_00_E019_00_DEM"
+  ],
+  "licence": "Copernicus DEM licence: GLO-30 is available worldwide free of charge to the general public",
+  "notice": "produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"
+ }
+}

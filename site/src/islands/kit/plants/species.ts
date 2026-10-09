@@ -155,8 +155,10 @@ export function paletteData(entries: readonly { species: Species }[]): Float32Ar
     const put = (col: number, c: [number, number, number], w: number) => { const o = (row * PAL_W + col) * 4; out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = w; };
     for (let k = 0; k < KINDS; k++) {
       const ft = S.colours[KIND_NAMES[k]] ?? first ?? [[128, 128, 128], [128, 128, 128]];
-      put(2 * k, lin(ft[0]), FLEX[k]);
-      put(2 * k + 1, lin(ft[1]), PLAIN[k]);
+      // (a tuft's DRY slot is its dead straw blades' (TuftSpec.dry): they bend and keep their colour as grass does)
+      const kk = S.form === 'tuft' && KIND_NAMES[k] === 'dry' ? KIND_NAMES.indexOf('blade') : k;
+      put(2 * k, lin(ft[0]), FLEX[kk]);
+      put(2 * k + 1, lin(ft[1]), PLAIN[kk]);
     }
     const W = S.wood;
     put(PAL_WOOD + 0, lin(W.bark[0]), BARK); put(PAL_WOOD + 1, lin(W.bark[1]), BARK);
