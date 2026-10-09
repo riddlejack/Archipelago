@@ -36,6 +36,11 @@ export interface Looks {
 
 /** The lamp's colour, linear: a pale warm white. The warmth of the lit trunk is the bark's own. */
 const LAMP_COLOUR = new THREE.Color(1.0, 0.95, 0.86);
+/** How much of the lamp the trunk and the dead limb give back, fitted at 1:1 to his cover from his tripod (the
+ *  lower stems sRGB 57-64,60-66,57-74 and the dead limb 57,80,100 in his frame; they came out 127-134,124-130,
+ *  114-118 and 134,134,129, a pale cream his lamp never made). The lamp's place, aim and beam are unchanged. */
+const BARK_LAMP = 0.4;
+const DEAD_LAMP = 0.4;
 
 // ---- the needle atlas, drawn once ----
 let atlas: THREE.DataTexture | null = null;
@@ -275,7 +280,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     bark.colorNode = albedo;
     bark.normalNode = bumped(field, float(0.016).mul(far.oneMinus()).mul(thin.mul(0.6).oneMinus()), 0.003);
     bark.roughnessNode = mix(float(0.97), float(0.86), f.z);
-    bark.emissiveNode = lit(albedo, 0.1);
+    bark.emissiveNode = lit(albedo, 0.1, BARK_LAMP);
     bark.positionNode = tubeStir();
   }
 
@@ -294,7 +299,7 @@ export function createLooks(env: Env, o: { lamp: boolean }): Looks {
     const albedo = mix(mix(near, vec3(0.27, 0.275, 0.275).mul(mix(float(0.55), float(1.1), stain)), far), vec3(0.66, 0.69, 0.72), rimed);
     dead.colorNode = albedo;
     dead.normalNode = bumped(field, float(0.006).mul(far.oneMinus()), 0.0015);
-    dead.emissiveNode = lit(albedo, 0.12);
+    dead.emissiveNode = lit(albedo, 0.12, DEAD_LAMP);
     dead.positionNode = tubeStir();
   }
 
