@@ -237,6 +237,14 @@ function makeCover(ctx: IslandContext, spec: IslandDescent): (progress: number) 
   };
 }
 
+/** His cover and his camera for it, for the cut (the manual, DESCENT, THE CUT): the solve's focal length and principal
+ *  point on the 3200 px rendition (pipeline/australia_vantage/solve.json). Its lens is a strong pincushion (k1 0.99,
+ *  Lightroom's manual distortion +60) that a pinhole frame cannot hold: registered with k and centre alone, the stacks and
+ *  the horizon land within about 10 CSS px at 2000 x 1200 but the clifftop at the right about 75 px low (with his lens
+ *  applied to the frame, about 15). So the spray stays the default and `?arrival=cut` shows the cut until the engine draws
+ *  his lens on the last frame (CORE-REQUESTS, October 9); then `arrival` becomes 'cut'. */
+const PHOTO = { id: 'australia-20260317-003', size: [3200, 2133] as [number, number], k: 4085.5, centre: [1396.4, 1053.4] as [number, number] };
+
 /** Australia's descent for a cut (def.ts): the vantage, and the cover. */
 export function descent(cut: 'lookout' | 'near'): IslandDescent {
   // one cover per mount: the def outlives an island that is put to sleep and woken again
@@ -244,7 +252,8 @@ export function descent(cut: 'lookout' | 'near'): IslandDescent {
   const spec: IslandDescent = {
     ...(cut === 'near'
       ? { position: [253.65, 12.45, -74.52] as [number, number, number], target: [-35.08, -22.6, -0.98] as [number, number, number] }
-      : { position: [399.05, 49.87, -161.76] as [number, number, number], target: [110.32, 14.82, -88.22] as [number, number, number] }),
+      : { position: [399.05, 49.87, -161.76] as [number, number, number], target: [110.32, 14.82, -88.22] as [number, number, number], photo: PHOTO }),
+    arrival: 'cover',
     fov: 29.3,
     roll: 0,
     seconds: 3.5,
