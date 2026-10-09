@@ -246,7 +246,7 @@ export function mountDuomo(_host: HTMLElement, opts: DuomoOptions): DuomoHandle 
 /**
  * In the room (_light.ts): the track is `[data-hc-passage="duomo"]`, the first thing in #florence, and holds the
  * title; the rows of #florence follow it and those of #florence-street follow them. The picture runs from the track's
- * top, down the wall's foot under #florence-street's last photograph (a dado, the plinth), to the head of Elsewhere,
+ * top, down the wall's foot under #florence-street's last photograph (a dado, the plinth), to the head of Jerusalem,
  * over the room's gap (_florence-view.ts footFor).
  */
 export function duomoGround(ctx: LightContext): LightHandle {
@@ -255,8 +255,10 @@ export function duomoGround(ctx: LightContext): LightHandle {
   const none: LightHandle = { relayout() {}, destroy() {} };
   if (!sec || !track) return none;
   const street = ctx.section('florence-street');
-  // (what follows Florence: the wall's foot, its plinth, stands over Elsewhere's head)
-  const after = ctx.section('elsewhere');
+  // (what follows Florence: the wall's foot, its plinth, stands over Jerusalem's head, where the Sepulchre's wall
+  // begins a quarter of a window over the section as Elsewhere's does over its own: _candles.ts `head`. It stood
+  // over Elsewhere's until October 9, 2026.)
+  const after = ctx.section('jerusalem');
   const title = track.querySelector<HTMLElement>('[data-hc-title]');
   let suns: Record<string, DuomoSun> = {};
   try {

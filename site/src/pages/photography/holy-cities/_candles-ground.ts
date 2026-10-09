@@ -1,4 +1,5 @@
-// Jerusalem's ground: the church's stone behind the photographs, from the top of the room to the Wall, lit by the
+// Jerusalem's ground: the church's stone behind the photographs, from Jerusalem's head (under Florence's foot since
+// October 9, 2026: GroundOptions.head; the room's top until then) to the Wall, lit by the
 // candles and by nothing else (Jack, October 6, 2026, option A, "light on stone"; docs/photography-run/IMMERSION-2026-10-06.md).
 //
 //   import { mountCandleGround } from './_candles-ground';
@@ -35,8 +36,9 @@
 //
 // The way out to the Western Wall (October 7, 2026; the plan is _candles-wall.ts dayPlan, the shader's side
 // _candles-ground-glsl.ts). The masonry does not stop at the Holy Sepulchre's last photograph: it runs on, the same
-// stone, to the foot of the Old City and six tenths of a screen past it (where it ends for now: the cover into Rome
-// is Rome's). Under the church's last ledge its courses grow into the Western Wall's great drafted ashlars, and
+// stone, to the foot of the Old City and six tenths of a screen past it (where it ends for now: the join into
+// Elsewhere is not designed yet; the band is in this stretch or in Elsewhere's, so this one goes at once, whole,
+// when Elsewhere's top comes within the band). Under the church's last ledge its courses grow into the Western Wall's great drafted ashlars, and
 // daylight comes up from below as a second light on the same stone, in the colours of Jack's Wall frames (the
 // dressed face's median, 152,134,118: _wall.ts), in the open shade _wall.ts computed for 9 February 2025, 10:54 (the
 // sun behind the face). The lamps and trays thin out and the last are still burning in it (_candles-lights.ts). The
@@ -224,7 +226,12 @@ export interface GroundOptions {
   way?: () => { sepFoot: number; wallTop: number } | null;
   /** the arch onto the nave, as the page is laid out now (null: no arch, the wall whole) */
   arch?: () => ArchPlan | null;
-  /** the landing: the opener photograph's frame and id; its colours are the ground of the first screen */
+  /** Jerusalem's head (document px): the wall begins to show at `top` and is whole at `whole`; above `top` nothing
+   *  of this ground is painted (the canvas is clear, and hidden once the band is wholly above it). Without it the
+   *  wall runs from the page's top, as it did while Jerusalem was the room's first city. */
+  head?: () => { top: number; whole: number };
+  /** the landing (unused since October 9, 2026: the room no longer opens on this ground): the opener photograph's
+   *  frame and id; its colours are the ground of the first screen. Not with `head`. */
   opener?: { frame: HTMLElement; id: string } | null;
   /** the passage from those colours into the stone (document px): it begins to show at t0, the candles have it at t1 */
   passage?: () => { t0: number; t1: number };
@@ -567,10 +574,12 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const way = dayPlan();
     const fade = way ? { from: way.end - way.endFade, to: way.end } : o.fade();
     const bandTop = sy - MARGIN * vh;
-    // the band is in one stretch of the wall or the other (or in neither: Rome and Florence), never in both
+    // the band is in one stretch of the wall or the other (or in neither: the opener, Rome and Florence, above
+    // Jerusalem's head), never in both
     const ep = elsePlan();
+    const jerHead = o.head?.() ?? null;
     const inElse = !!ep && bandTop + BH > ep.top;
-    const inJer = !inElse && bandTop < fade.to;
+    const inJer = !inElse && bandTop < fade.to && (!jerHead || bandTop + BH > jerHead.top);
     visible = !document.hidden && bandTop + BH > 0 && (inJer || inElse);
     if (!visible) {
       canvas.style.visibility = 'hidden';
@@ -727,7 +736,8 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.activeTexture(gl!.TEXTURE3);
     gl!.bindTexture(gl!.TEXTURE_2D, fieldTex);
     gl!.uniform1i(stoneP.u.uField, 3);
-    if (o.opener && o.passage) {
+    if (jerHead && !inElse) gl!.uniform4f(stoneP.u.uPass, jerHead.top, jerHead.whole, 2, 0);
+    else if (o.opener && o.passage) {
       const pa = o.passage();
       gl!.uniform4f(stoneP.u.uPhoto, openerBox.left, openerBox.top, openerBox.width, openerBox.height);
       gl!.uniform4f(stoneP.u.uPass, pa.t0, pa.t1, 1, 0);

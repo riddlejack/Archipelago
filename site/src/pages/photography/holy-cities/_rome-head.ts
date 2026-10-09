@@ -1,10 +1,27 @@
-// Rome's head, as lines on the page: from the foot of the Old City's last photograph to the top of Palm Sunday's
-// first (join-table row 5 and the top of row 6; October 7, 2026). Numbers and layout reads only (and one write, as
-// this module loads: the thick frame's track, at HEAD_SCREENS). Three modules stand on these lines and must agree
-// to the pixel: the world (_rome-shaft.ts: the sky, the far arm, the near balustrade, the fronds' depth), the drawn
-// fronds (_rome-fronds.ts) and the cloud (_rome-cloud.ts).
+// Rome's head, as lines on the page: from the foot of the room's opener (the façade photograph) to the top of Palm
+// Sunday's first. Numbers and layout reads only (and one write, as this module loads: the thick frame's track).
+// Three modules stand on these lines and must agree to the pixel: the world (_rome-shaft.ts: the sky, the far arm,
+// the near balustrade, the fronds' depth), the drawn fronds (_rome-fronds.ts) and the cloud (_rome-cloud.ts).
 //
-// Down the page:
+// THE OPEN HEAD (October 9, 2026: Rome is the room's first city and the opener stands on Rome's own sky; the head
+// hung from the foot of the Old City's last photograph until then, and covered a join that no longer exists).
+// Down the page, as it is now (`open`, the default):
+//   oc       the opener photograph ends (its caption's line with it). The sky is painted from the page's top, so the
+//            photograph stands on it. No cover: nothing is hidden here any more.
+//   c1       the opening's top, a hundredth of a window under the photograph; the wings' first tips a quarter of a
+//            window under that
+//   c1..tips THE FRAME, as below, with the photograph's foot as its top edge in place of the cover's last blades:
+//            sky with the far arm at the eye's level, the wings down both sides, the stand's tips under it. The
+//            opening is what the track leaves over the stand, and never less than the title needs (titleUp): where
+//            the page is short of that the stand is stood lower, not the title cut short.
+//   tips, dense, rail, first: as below, the stand OPEN.tipsM and OPEN.denseM over the rail (it was 5.0 and 3.7:
+//            two windows of fronds between the title and the first photograph).
+// At Jack's window the track is 1.6 windows: 0.25 the rail over the first photograph, 0.54 the stand, 0.8 the
+// opening.
+// ?cover=fronds and ?cover=cloud still build the two covers Jack was to rule between, on the lines below, hung from
+// the opener's foot: neither has room in the short track and neither has been looked at since the reorder.
+//
+// Down the page, with a cover (as it was from the Old City; `oc` is now the opener's foot):
 //   oc       the Old City's last photograph ends. Jerusalem's stone runs on under it for about 0.6 of a window and
 //            simply ends (its own module's); nothing here depends on more of it than that.
 //   fringe   the cover's first tips (or the cloud's first heads) stand in front of that stone
@@ -86,15 +103,29 @@ export const HEAD = {
   fringeTop: 0.07,
 } as const;
 
-/** The palms track's length, windows: what the lines above come to at Jack's window (2000 x 1200) with the cover
- *  whole for a window of scroll and forty pixels over. _HolyCities.astro sets the track to this. (5.8 before the
- *  frame; less now by the stand's tips, 0.6 m lower, and the opening, 0.04 of a window shorter.) */
-export const HEAD_SCREENS = 5.55;
-// (The thick frame's track is shorter by what its opening is, 0.25 of a window, so its cover is whole for the same
-// window of scroll: set once, here, before any scene has read the page.)
+/** The open head's own numbers (the default since October 9, 2026). */
+export const OPEN = {
+  /** the opening's top under the opener photograph's foot, windows */
+  top: 0.01,
+  /** the stand's highest tips and its dense top, metres above the rail (5.0 and 3.7 with a cover: HEAD) */
+  tipsM: 1.55,
+  denseM: 0.95,
+} as const;
+
+/** The palms track's length at Jack's window (2000 x 1200), windows: from the opener's foot to Palm Sunday's first
+ *  photograph (the track is all there is between them). 5.55 until October 9, 2026, when the head hung from the Old
+ *  City and its cover was whole for a window of scroll. */
+export const HEAD_SCREENS = 1.6;
+/** The track's height for the page (_HolyCities.astro sets it): HEAD_SCREENS at Jack's window. Part of it is in px
+ *  because the title is (234 px tall, and a hand over and under it): a smaller window needs more of itself for the
+ *  title to stand on clear sky for half a window of scroll (1.69 windows at 1440 x 900, 1.78 at 1280 x 720). */
+const trackCss = (screens: number): string => `calc(${((screens - 0.27) * 100).toFixed(1)}vh + 324px)`;
+export const HEAD_TRACK_CSS = trackCss(HEAD_SCREENS);
+// (The thick frame's track is shorter by what its opening is, 0.25 of a window: set once, here, before any scene has
+// read the page.)
 if (THICK && typeof document !== 'undefined') {
   const track = document.querySelector<HTMLElement>('[data-hc-passage="palms"]');
-  if (track) track.style.height = `${(HEAD_SCREENS - 0.25) * 100}vh`;
+  if (track) track.style.height = trackCss(HEAD_SCREENS - 0.25);
 }
 
 /** The far arm's place across the window, px from the window's middle: its left end and its right, as painted (it is
@@ -102,17 +133,21 @@ if (THICK && typeof document !== 'undefined') {
  *  the painted pixels at 2000 x 1200: 748 to 1638. The frame's wings keep outside it. */
 export const ARM_X = [-252, 638] as const;
 
-export type Cover = 'fronds' | 'cloud';
-/** Which cover out of Jerusalem: the fronds (the default), or the cloud with ?cover=cloud. Jack rules between them. */
-export const coverKind = (): Cover =>
-  typeof location !== 'undefined' && new URLSearchParams(location.search).get('cover') === 'cloud' ? 'cloud' : 'fronds';
+export type Cover = 'open' | 'fronds' | 'cloud';
+/** What stands over the frame: nothing (`open`, the default since Rome became the room's first city: the opener
+ *  photograph's foot is the frame's top), or one of the two covers that came down out of Jerusalem, with
+ *  ?cover=fronds or ?cover=cloud. */
+export const coverKind = (): Cover => {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cover') : null;
+  return q === 'cloud' || q === 'fronds' ? q : 'open';
+};
 
 export interface Head {
   vh: number;
   /** the elevation's scale (1: true size) and css px to a metre on the wall plane */
   scale: number;
   m: number;
-  /** document px */
+  /** document px: the opener photograph's foot (the Old City's last photograph's until October 9, 2026) */
   oc: number;
   fringe: number;
   c0: number;
@@ -145,7 +180,7 @@ export function restBox(el: Element | null | undefined): { left: number; top: nu
 
 /**
  * The head's lines for the page as laid out now. `skyQ` (?romesky, windows) moves the whole elevation: the sky from
- * the Old City's foot to a saint's height over the rail, as that switch always meant. `small`: a phone's page.
+ * the opener's foot to a saint's height over the rail, as that switch always meant. `small`: a phone's page.
  */
 export function headLayout(room: HTMLElement, skyQ: number | null = null, small = false): Head {
   const vh = window.innerHeight;
@@ -162,7 +197,8 @@ export function headLayout(room: HTMLElement, skyQ: number | null = null, small 
   };
   const track = room.querySelector<HTMLElement>('[data-hc-passage="palms"]');
   const tr = restBox(track);
-  const oc = span('old-city')[1] || restBox(sec('old-city')).bottom;
+  // (what the head hangs from: the foot of the opener, its caption's line with it)
+  const oc = span('opener')[1] || restBox(sec('opener')).bottom;
   const [firstTop] = span('palm-sunday');
   const first = Number.isFinite(firstTop) ? firstTop : tr.bottom || oc + HEAD_SCREENS * vh;
   let rail = first - HEAD.railAbove * vh;
@@ -182,8 +218,27 @@ export function headLayout(room: HTMLElement, skyQ: number | null = null, small 
     styl = oc + skyQ * vh + ORDER_HEIGHT * m;
     rail = styl - RAIL_M * m;
   }
-  const tips = rail - HEAD.tipsM * m;
   const titleH = track?.querySelector<HTMLElement>('[data-hc-title]')?.offsetHeight ?? 0;
+  if (coverKind() === 'open') {
+    // The open head: the opening runs from just under the opener to the stand's tips, and is never less than the
+    // title needs (it is pinned `top` px down the window: it stands clear from when the photograph's foot has gone
+    // up past it to when the highest tip is a hand under it). Where the page is short, the stand is stood lower.
+    const c1 = oc + OPEN.top * vh;
+    const need = Math.max((THICK ? 0.3 : 0) * vh, HEAD.titleUp * vh + titleH + 70);
+    const up = Math.max(0.2 * (rail - c1), Math.min(OPEN.tipsM * m, rail - c1 - need));
+    const tips = rail - up;
+    return {
+      vh, scale, m, oc,
+      // (no cover: its lines stand at the opening's top. `cd` is only what the wings read, _rome-fronds.ts wing():
+      // their highest tips a quarter of a window under the opening's top, so that no blade of them, fanned or swung
+      // upright, reaches the line the fronds' canvas is cut at under the opener, oc + 10)
+      fringe: oc, c0: c1 + 0.1 * vh, cd: c1 + 0.1 * vh, c1, tips,
+      dense: rail - up * (OPEN.denseM / OPEN.tipsM),
+      rail, first, styl,
+      trackTop: tr.top, trackBottom: tr.bottom,
+    };
+  }
+  const tips = rail - HEAD.tipsM * m;
   const c1 = tips - Math.max(HEAD.skyGap * vh, HEAD.titleUp * vh + titleH + 70);
   const c0 = oc + HEAD.coverTop * vh;
   // (a page too short for all of it keeps the cover's foot under its head: the sky between gives way first)

@@ -41,9 +41,10 @@
 //   entablature 3.15 m, column 12.85 m): at Jack's window the three steps then fall behind 21 April's last row and
 //   the "Rome" label stands on the river wall's first courses, a metre lower than they were first laid (the
 //   elevation was hung from its steps then). Upward from the rail: the fronds that rise from behind it, the open
-//   sky with the far arm at the eye's level, and the cover out of Jerusalem (the fronds, or the cloud with
-//   ?cover=cloud), on the lines _rome-head.ts gives. ?romesky=<windows> moves the whole elevation as before: the
-//   sky from the Old City's foot to a saint's height over the rail.
+//   sky with the far arm at the eye's level, and that sky on up to the page's top, behind the room's opener (Rome
+//   is the room's first city since October 9, 2026; with ?cover=fronds or ?cover=cloud, one of the covers that came
+//   down out of Jerusalem until then), on the lines _rome-head.ts gives. ?romesky=<windows> moves the whole
+//   elevation as before: the sky from the opener's foot to a saint's height over the rail.
 //   The page is shorter in a smaller window and longer in a larger one (the photographs scale with it): there the
 //   elevation is scaled so that its steps meet the "Rome" label (info().scale; within a twelfth of true size it is
 //   held at exactly 1).
@@ -594,9 +595,10 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const palm = ctx.section('palm-sunday');
     const palmTop = docTop(palm);
     const first = Number.isFinite(firstTop) ? firstTop : palmTop;
-    // the first row this canvas paints: the cover's first tips where the cover is the fronds (their depth is drawn
-    // here); under the cloud, a line well inside it, where the sky begins
-    const top = cover === 'fronds' ? head.fringe : head.c0 + SKY_UNDER_CLOUD * vh;
+    // the first row this canvas paints: the page's top (the open head, the default: the opener photograph stands on
+    // this sky); with a cover, its first tips where it is the fronds (their depth is drawn here) and, under the
+    // cloud, a line well inside it, where the sky begins
+    const top = cover === 'open' ? 0 : cover === 'fronds' ? head.fringe : head.c0 + SKY_UNDER_CLOUD * vh;
     const dpr = window.devicePixelRatio || 1;
     const onPixel = (y: number) => Math.round(y * dpr) / dpr;
     return {
@@ -1025,6 +1027,8 @@ export function romeShaft(ctx: LightContext): LightHandle {
       if (docY < lay.head.rail && !saintsOn) {
         // (from a little inside the cover's foot down, the frame's left wing stands behind the rail's lines, pale as
         // every frond there is: _rome-fronds.ts. Before the frame the sky was said from c1 to the tips: 0.72.)
+        // (the open head: the sky from the page's top to the opening's, behind the rail's lines beside the opener)
+        if (cover === 'open') return docY < lay.head.c1 ? 0.72 : FROND_LUM;
         if (docY < lay.head.c1 - 0.45 * lay.head.vh) return cover === 'fronds' ? FROND_LUM : CLOUD_LUM;
         return FROND_LUM;
       }

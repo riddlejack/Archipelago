@@ -47,7 +47,8 @@ function lastPhotoFoot(sectionId: string): number {
  * line is the upper module's to paint, below it the lower module's; a cover or an opening is owned as its line says.
  */
 export const LINES = {
-  /** Jerusalem's last photograph ends here; below it, to romeTop, is the cover into Rome (the Rome cover's). */
+  /** Jerusalem's last photograph ends here; its masonry runs on a little under it, and below that is the join into
+   *  Elsewhere (not designed yet; until October 9, 2026, the cover into Rome). */
   oldCityFoot: (): number => lastPhotoFoot('old-city'),
   /** The head of the palms track: by here the window is Rome's sky. */
   romeTop: (): number => docTop(document.querySelector('[data-hc-passage="palms"]')),
@@ -57,7 +58,7 @@ export const LINES = {
   waterline: (): number => lastPhotoFoot('rome-street') + 0.3 * window.innerHeight,
   /** The head of the Duomo track: by here the window is Florence's sky. */
   florenceTop: (): number => docTop(document.querySelector('[data-hc-passage="duomo"]')),
-  /** Florence's last photograph ends here; the door into Elsewhere is cut in the marble below it. */
+  /** Florence's last photograph ends here; below it the wall's foot, its plinth, goes into Jerusalem's wall. */
   florenceFoot: (): number => lastPhotoFoot('florence-street'),
 } as const;
 

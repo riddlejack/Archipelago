@@ -1,10 +1,10 @@
 ---
 // The Holy Cities room page (index.astro renders it). The opener, then the room by city (_room.ts holds the order and
-// the rows): Jerusalem, Rome and the Vatican, Florence, Elsewhere, the ending and the colophon. Each city opens with one
-// drawn scene and its title (the scenes are _light.ts's; this page holds each one's track and words): the candles of
-// the Holy Sepulchre, the palms of Palm Sunday, the Duomo from the bell tower. Behind the photographs the ground is
-// quiet: black in the Holy Sepulchre, each city's own pale stone in daylight, dark again for Elsewhere. The candles
-// come back once, in the ending, with the link to the next room.
+// the rows): Rome and the Vatican, Florence, Jerusalem, Elsewhere, the ending and the colophon. Each city opens with
+// one drawn scene and its title (the scenes are _light.ts's; this page holds each one's track and words): the palms
+// of Palm Sunday, the Duomo from the bell tower, the candles of the Holy Sepulchre. Behind the photographs the ground
+// is quiet: Rome's sky and stone, Florence's marble, the Sepulchre's candlelit wall and the Wall's stone in daylight,
+// dark again for Elsewhere. The candles come back once, in the ending, with the link to the next room.
 import Room from '../../../components/room/Room.astro';
 import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
@@ -12,9 +12,9 @@ import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
-import { COVER, HOLD, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { HOLD, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
 import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
-import { PALMS_TRACK_SCREENS as PALMS_SCREENS } from './_palms';
+import { HEAD_TRACK_CSS } from './_rome-head';
 import { DUOMO_SCREENS } from './_duomo';
 import { windWords } from './_palms-wind';
 import { sunOf } from './_sun-table';
@@ -22,10 +22,13 @@ import { sunOf } from './_sun-table';
 const room = holyCitiesRoom();
 // Only the room's own photographs reach the room (its trips hold many more; the held one stays out of the payload too).
 const photos = content.photos.filter((p) => SHOWN.includes(p.id));
-const amb = initialAmbient(room, photos.filter((p) => p.id === COVER));
-// The page is served on the opener's ground (black), so nothing else shows before the room's script runs.
+const amb = initialAmbient(room, photos.filter((p) => p.id === OPENER));
+// The page is served on the opener's ground, so nothing else shows before the room's script runs: Rome's overcast
+// sky of that morning (SKY_HEX: the tone _rome-shaft.ts paints behind the opener, read off its pixels at the page's
+// top), or a fixed colour if the first section is ever given one again.
+const SKY_HEX = '#dfe5ec';
 const opener = room.layout?.[0]?.groundColor;
-const startHex = opener ? oklchToHex(opener) : amb.hex;
+const startHex = opener ? oklchToHex(opener) : room.layout?.[0]?.ground === 'light' ? SKY_HEX : amb.hex;
 const title = 'Holy Cities · Photography · Jack Riddle';
 
 // The rail's dates: for each section, the first and last local date of its photographs (a part: of all its
@@ -89,9 +92,10 @@ const dev = import.meta.env.DEV;
       <p slot="instrument" class="hc-when" data-hc-when>{dates.opener}</p>
       {/* For Florence's sections, a drawing of the place (_Place.astro, a pilot); the other places follow if Jack likes it. */}
       <Place slot="instrument" />
-      {/* Jerusalem opens on the candles of the Holy Sepulchre (the scene: _candles.ts through _light.ts): a picture a
-          window high at the head of the #jerusalem section, moving with the page, then black to the candles
-          photograph; its title stands in the picture's dark and says that section's label and the Holy Sepulchre's. */}
+      {/* (The slots stand here in the order they were written; the room's order is _room.ts's: palms, duomo-pass, lights.)
+          Jerusalem opens on the candles of the Holy Sepulchre (the scene: _candles.ts through _light.ts): the nave
+          through an arch in the wall at the head of the #jerusalem section, moving with the page, then the wall to the
+          candles photograph; its title stands in the picture's dark and says that section's label and the Holy Sepulchre's. */}
       <div slot="lights" class="hc-passage hc-passage--lights" data-hc-passage="lights" style={`height:${LIGHTS_HEIGHT}`}>
         <div class="hc-title hc-title--candles" data-announce data-hc-title style="--pt-k:0; visibility:hidden">
           <h2 class="hc-title__heading">Church of the Holy Sepulchre</h2>
@@ -99,10 +103,11 @@ const dev = import.meta.env.DEV;
           <p class="hc-title__line"><span class="hc-ptr">Click the dark to light a candle.</span><span class="hc-touch">Tap the dark to light a candle.</span></p>
         </div>
       </div>
-      {/* Rome opens on the palms of Palm Sunday (the scene: _palms.ts through _light.ts): the whole of the #vatican
-          section is its track; its title says that section's label and Palm Sunday's, and carries the room's one
-          sentence about a scene: the record that moves it. */}
-      <div slot="palms" class="hc-passage" data-hc-passage="palms" style={`height:${PALMS_SCREENS * 100}vh`}>
+      {/* Rome opens the room, on the palms of Palm Sunday (the scene: _rome-shaft.ts and _rome-fronds.ts through
+          _light.ts): the whole of the #vatican section is its track, from the opener's foot to Palm Sunday's first
+          photograph (its height: _rome-head.ts); its title says that section's label and Palm Sunday's, and carries
+          the room's one sentence about a scene: the record that moves it. */}
+      <div slot="palms" class="hc-passage" data-hc-passage="palms" style={`height:${HEAD_TRACK_CSS}`}>
         <div class="hc-title hc-title--day hc-title--palms" data-announce data-hc-title data-suns={JSON.stringify(palmSuns)} style="--pt-k:0; visibility:hidden">
           <p class="hc-title__kicker">Rome and the Vatican · 13 April 2025 · St Peter’s Square{local && <span class="hc-title__draft">Draft</span>}</p>
           <h2 class="hc-title__heading">Palm Sunday</h2>
@@ -291,8 +296,8 @@ const dev = import.meta.env.DEV;
   /* The candles' title (Jack, October 5, 2026: level with the rail's Holy Cities title, and not covering the room): the
      heading at the rail title's size and height (Room.astro: 44px/1, 36px down), pinned there while the scene is behind
      it, the date and the click line small under it; straight on the scene, nothing behind it. It comes in with the
-     picture's top (65vh into the track, LEAD_SCREENS: the first screen is the opener on its own colours, then the
-     passage into the stone, _candles-ground.ts); _candles.ts shows
+     picture's top (until October 9, 2026 it stood 65vh lower, and its track with it: a margin that kept the room's
+     first screen, the opener's, clear of the scene; the track is under Florence's foot now); _candles.ts shows
      it while the vault's dark is under it and puts it away on a click in the scene. */
   .room[data-room='holy-cities'] .hc-passage--lights {
     position: relative;
@@ -303,7 +308,7 @@ const dev = import.meta.env.DEV;
     z-index: 3;
     width: max-content;
     max-width: calc(100% - 48px);
-    margin: calc(65vh + 36px) 24px 0;
+    margin: 36px 24px 0;
   }
   .room[data-room='holy-cities'] .hc-title--candles .hc-title__heading {
     margin: 0 0 10px;
@@ -320,7 +325,7 @@ const dev = import.meta.env.DEV;
   @media (max-width: 959px) {
     .room[data-room='holy-cities'] .hc-passage--lights > .hc-title--candles {
       top: 6vh;
-      margin: 71vh 16px 0;
+      margin: 0 16px;
     }
     .room[data-room='holy-cities'] .hc-title--candles .hc-title__heading {
       font-size: 32px;

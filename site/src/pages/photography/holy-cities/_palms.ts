@@ -104,8 +104,9 @@ const BEND_AT_10_MPH = 0.2;
 /** The title scene's track, in screens: the first photograph's top meets the window's foot just after this. (The
  *  fixed scene's, which the lab page still mounts; the room's track is PALMS_TRACK_SCREENS.) */
 export const PALMS_SCREENS = 2;
-/** The room's track since October 7, 2026: the head of Rome's shaft, from the Old City's last photograph to Palm
- *  Sunday's first (the cover out of Jerusalem, the sky, the fronds over the rail: _rome-head.ts). */
+/** The room's track at Jack's window, windows: the head of Rome's shaft, from the opener's foot to Palm Sunday's
+ *  first photograph (the sky, the frame of fronds, the stand over the rail: _rome-head.ts, whose HEAD_TRACK_CSS is
+ *  the height the page gives it). */
 export const PALMS_TRACK_SCREENS = HEAD_SCREENS;
 /** The title's stretch, in screens of the track come up from the window's foot (pinned from 0.93 at 2000×1200): it is
  *  readable for half a screen, and gone (TITLE_RAMP) more than half a screen before the first photograph's top. */

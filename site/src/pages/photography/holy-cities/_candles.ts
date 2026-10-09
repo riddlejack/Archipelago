@@ -180,7 +180,7 @@ import { announce, lite } from './_titles';
 import { lampArt, mountFloatLights, type FloatHandle } from './_candles-lights';
 import { flicker, gpuTimer, mountCandleGround } from './_candles-ground';
 import { eyeAbove } from './_elevator';
-import { ARCH_LEAD, ARCH_TRACK_CSS, ENDING_LEAD, ENDING_LINK_TOP_CSS, ENDING_TRACK_CSS, RING, SILL_M, archPlan, elsePlan, inArch, ledgesWithArch, sillLedge, type ArchPlan } from './_candles-wall';
+import { ARCH_LEAD, ARCH_TRACK_CSS, ELSE_LEAD, ELSE_WHOLE, ENDING_LEAD, ENDING_LINK_TOP_CSS, ENDING_TRACK_CSS, RING, SILL_M, archPlan, elsePlan, inArch, ledgesWithArch, sillLedge, type ArchPlan } from './_candles-wall';
 
 export const CANDLE_CLICK = true;
 /** The opening's track in the room (CSS, for _HolyCities.astro): wall, the arch's 5.2 m, wall (_candles-wall.ts). */
@@ -602,8 +602,8 @@ class Instances {
 /**
  * The scene in the room (_light.ts mounts it): the nave through the arch in the `lights` slot at the head of
  * #jerusalem, under its title, and once more through the same arch in the `ending` slot, the room's last track,
- * with the link to the next room on the wall under its sill; the wall they are cut in, Jerusalem's ground, from the
- * top of the room to the foot of the Old City and again from Elsewhere to the page's foot; and the lamps and trays
+ * with the link to the next room on the wall under its sill; the wall they are cut in, Jerusalem's ground, from
+ * Jerusalem's head to the foot of the Old City and again from Elsewhere to the page's foot; and the lamps and trays
  * that stand in front of that wall.
  */
 /** An element's box in document px from its offsets: where it rests, whatever transform it is under. */
@@ -621,14 +621,21 @@ export function candleGround(ctx: LightContext): LightHandle {
   const track = ctx.room.querySelector<HTMLElement>('[data-hc-passage="lights"]');
   const ending = ctx.room.querySelector<HTMLElement>('[data-hc-ending]');
   const handles: CandlesHandle[] = [];
-  // The landing (Jack, October 6, 2026: the first screen on the dome photograph's own colours, then a passage to the wall on the scroll): the colours hold to the foot of the first screen or just
-  // past the photograph, whichever is lower, then half a screen of passage into the stone and the candles.
-  const openerFrame = ctx.room.querySelector<HTMLElement>('section.visit#opener figure[data-photo] .photo__frame');
+  // Jerusalem's head (October 9, 2026: Jerusalem stands under Florence, not at the room's top). The wall begins to
+  // show a quarter of a window over #jerusalem and is whole an eighth over it, as Elsewhere's does over its own
+  // section (ELSE_LEAD, ELSE_WHOLE: Florence's plinth is seated on those lines, _florence-view.ts footFor); nothing
+  // of this ground is painted above that, so none of it is under the opener, Rome or Florence. The join itself
+  // (the plinth into this wall, the lamps kindling out of the dark) is not designed yet.
+  // (Until then the room opened here: a landing on the dome photograph's own colours and half a screen of passage
+  // into the stone, Jack, October 6, 2026. The ground's `opener` option and the shader's landing are kept, unused.)
+  const jerusalem = ctx.section('jerusalem');
+  const jerTop = () => (jerusalem ? restingBox(jerusalem).top : 0);
+  const headLines = () => ({ top: jerTop() - ELSE_LEAD * window.innerHeight, whole: jerTop() - ELSE_WHOLE * window.innerHeight });
+  // (the lamps begin where the wall is whole and the ledges at the track's top, as they stood against the arch
+  // under the landing: the lines they were set by, t0 + 0.3 and t0 + 0.42 of a window)
   const passage = () => {
-    const vh = window.innerHeight;
-    const foot = openerFrame ? ctx.doc(openerFrame).bottom : 0;
-    const t0 = Math.max(foot + 0.05 * vh, vh);
-    return { t0, t1: t0 + 0.5 * vh };
+    const t0 = jerTop() - 0.42 * window.innerHeight;
+    return { t0, t1: t0 + 0.5 * window.innerHeight };
   };
   // The arch onto the nave, in the wall at the head of Jerusalem: one plan for the wall's face (the ground), the
   // trays on its sill (the lights) and everything seen through it (the nave). Read when the page's boxes move.
@@ -696,7 +703,7 @@ export function candleGround(ctx: LightContext): LightHandle {
         clickable: (x, yDoc) => !(plan && inArch(plan, x, yDoc)),
         // (where the photographs rest: their boxes without the room's arrival transform, which holds a photograph
         // 28 px low until it is in view)
-        photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre) figure[data-photo] .photo__frame')].map(restingBox),
+        photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit#holy-sepulchre figure[data-photo] .photo__frame')].map(restingBox),
         railText: ctx.railText,
         railRight: () => (desk.matches ? track.getBoundingClientRect().left : 0),
       });
@@ -705,7 +712,7 @@ export function candleGround(ctx: LightContext): LightHandle {
       (window as unknown as { __floatLights: typeof f }).__floatLights = f;
     }
   }
-  // Jerusalem's ground: the stone behind the photographs, from the top of the room to the foot of the Old City, lit
+  // Jerusalem's ground: the stone behind the photographs, from Jerusalem's head to the foot of the Old City, lit
   // by these candles and, from the Holy Sepulchre's last row down, by the day (October 7, 2026: one masonry, no gap
   // of plain ground and no second stone for the Wall; _candles-ground.ts "The way out to the Western Wall")
   const scroll = ctx.room.querySelector<HTMLElement>('.scroll');
@@ -724,12 +731,12 @@ export function candleGround(ctx: LightContext): LightHandle {
     const g = mountCandleGround({
       room: ctx.room,
       scroll,
-      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#opener, #holy-sepulchre, #western-wall, #old-city, #elsewhere) figure[data-photo] .photo__frame')],
+      photos: () => [...ctx.room.querySelectorAll<HTMLElement>('section.visit:is(#holy-sepulchre, #western-wall, #old-city, #elsewhere) figure[data-photo] .photo__frame')],
       floats,
       nave,
       arch: () => plan,
       fade: () => fadeAt,
-      opener: openerFrame ? { frame: openerFrame, id: openerFrame.closest<HTMLElement>('figure[data-photo]')?.dataset.photo ?? '' } : null,
+      head: headLines,
       passage,
       // Elsewhere and the ending: the wall again from just over Elsewhere's top to the page's foot (the boxes where
       // they rest: a row waiting to arrive is drawn 28 px low), with the ending's arch in it

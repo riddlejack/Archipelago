@@ -355,7 +355,7 @@ uniform float uSmoke;
 uniform float uExpo;
 uniform sampler2D uField; // the opener photograph, blurred (sRGB)
 uniform vec4 uPhoto;      // its box, document px: left, top, width, height
-uniform vec4 uPass;       // the passage, document px: where the stone begins to show, where the candles have it, on (1/0)
+uniform vec4 uPass;       // z 1: the landing's passage, document px: where the stone begins to show, where the candles have it. z 2: Jerusalem's head, document px: where the wall begins to show, where it is whole (clear above). z 0: neither
 uniform vec4 uDay;        // the daylight, document px: where it begins, the last ledge's top, where it is whole; on (1/0)
 uniform vec4 uOpen;       // the open masonry: its top (the last ledge's foot, document px), the px its courses grow over, the foot of the bay a placed ledge cuts (document px; 0: none), the foot of the Holy Sepulchre's last photograph (document px)
 uniform vec4 uDress;      // document px: the day sees the church's own shades above x, the Wall's quiet stone from y; the cloud's breathing comes in from z to w
@@ -810,6 +810,8 @@ void main() {
   float hole = uArch2.z > 0.5 ? smoothstep(-2.6, -1.4, sdArch(vec2(q.x - uArch.x, uArch.y - docY), uArch.z, uArch.w, uArch2.x)) : 1.0;
   // (Elsewhere's wall begins at its top and runs to the page's foot; Jerusalem's ends at its foot)
   float band = uElse.z > 0.5 ? smoothstep(uElse.x, uElse.y, docY) : 1.0 - smoothstep(uFade.x, uFade.y, docY);
+  // (Jerusalem's head, where it is not the page's top: the wall begins there as Elsewhere's does)
+  if (uElse.z < 0.5 && uPass.z > 1.5) band *= smoothstep(uPass.x, uPass.y, docY);
   float keep = hole * band;
   if (keep <= 0.0) { o = vec4(0.0, 0.0, 0.0, band); return; }
   vec2 luv = uElse.w > 0.0 ? vec2(vUv.x, 1.0 - lightRow(p.y, uElse.w) / uSize.y) : vUv;
@@ -820,7 +822,7 @@ void main() {
   // light raking the stone), then the colour's light gives way to the candles'
   float s1 = 1.0;
   vec3 field = vec3(0.0);
-  if (uPass.z > 0.0 && docY < uPass.y) {
+  if (uPass.z > 0.5 && uPass.z < 1.5 && docY < uPass.y) {
     float D = uPass.y - uPass.x;
     s1 = smoothstep(uPass.x, uPass.x + 0.85 * D, docY);
     float s2 = smoothstep(uPass.x + 0.3 * D, uPass.y + 0.15 * D, docY);
