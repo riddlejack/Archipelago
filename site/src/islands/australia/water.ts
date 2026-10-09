@@ -15,10 +15,12 @@
 // stays dark for most of a minute above the swash (def.ts `wetness` carries it some metres further up as damp).
 import type { WaterSpec } from '../types';
 
-// ?hold=<n>: the core's breaking memory (water.hold), off by default until the core finds why its full-bay swell test
-// fails with it on (islands-core-3, October 9; at 2 Australia's nearshore white from his vantage goes 0.22 to 0.40, his
-// cover 0.57)
-const HOLD = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('hold') ?? 0) : 0;
+// The core's breaking memory (water.hold, seconds): on at its measure of 2 (islands-australia-4, October 9), since his
+// cover is white across the nearshore and without it the broken waves go back to smooth swell over the terrace. The
+// engine leaves it off by default because its reference full-bay swell test fails with it on (cause open, islands-core-3);
+// on this bed from his vantage at 60 s the white share of the nearshore water goes 0.23 to 0.43 (his cover 0.48, the
+// same measure), and no parked white shows from the opening orbit. ?hold=0 compares.
+const HOLD = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('hold') ?? 2) : 2;
 
 export const water: WaterSpec = {
   level: -0.14,
@@ -45,5 +47,9 @@ export const water: WaterSpec = {
     foaming: { life: [9, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },
     lace: { tiles: [32, 11, 3.6], warp: 0.7 },
     milk: 0x96b9ae,
+    // the foam's own colour against his cover's surf from his vantage (bright water pixels of the nearshore, sRGB):
+    // ours at the default 0xeef1ee read p50 195,213,233 and p90 203,218,236, bluer and duller than his 204,215,223 and
+    // 228,235,240 (the sky's light on white); a warm white takes the blue cast off
+    foam: 0xfff6ea,
   },
 };
