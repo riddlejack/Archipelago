@@ -166,17 +166,20 @@ const ORDER_NEAR = -20;
 
 /**
  * HELD (w-reload-2, after Jack's review 3: the sage nearest him kept reloading). A plant
- * larger on screen than REACH_PX device pixels to the metre at its distance from the eye (about 30 m in a 2400 px
+ * larger on screen than REACH_PX device pixels to the metre at its distance from the eye (about 33 m in a 2400 px
  * tall window, never past REACH_MOST) is HELD: decided with its level of detail for the ball about the eye as a
  * whole, whichever way the eye looks, and decided again only when the eye has moved HELD_MOVE metres (or the lens,
  * the window, the budget or the cuts change). Its factor g is solved over the whole ball within HELD_BUDGET times the
- * sage's budget and eases towards that by at most HELD_EASE octaves a decision. Every frame the held plants whose
+ * sage's budget and eases towards that by at most HELD_EASE octaves for each HELD_MOVE metres the eye has come (and,
+ * once it stops, by HELD_EASE a selection until it is there: nothing at rest depends on the way the eye came).
+ * (Measured October 9, w-reload-2: at 4.4 times, looking level and looking down from 18 m, at the first view and the
+ * bend's closest, no held plant in the view keeps fewer blades than the view alone gave it.) Every frame the held plants whose
  * ball (or shade) the view can hold are put in their own draws (hold), so none comes in late and none behind the eye
  * costs a vertex. The view's own plants (outside the ball) are chosen, thinned and drawn exactly as before: the
  * view's g is still solved over every plant it holds, the held ones counted at the size the view gives them.
  */
-const REACH_PX = 140, REACH_MOST = 50;
-const HELD_BUDGET = 4.0, HELD_MOVE = 1.5, HELD_EASE = 0.2, HELD_MARGIN = 0.5;
+const REACH_PX = 125, REACH_MOST = 50;
+const HELD_BUDGET = 4.4, HELD_MOVE = 1.5, HELD_EASE = 0.2, HELD_MARGIN = 0.5;
 
 /** a typed array twice as long with the same start */
 const grown = <T extends Float32Array | Float64Array | Int32Array | Uint8Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; };
@@ -459,7 +462,7 @@ export function createSage(o: SageOptions): Sage {
     /** a new held set, committed with this selection (undefined: the one drawn stays; null: none) */
     let next: HeldSet | null | undefined;
     if (R === 0) next = held ? null : undefined;
-    else if (!held || held.incomplete || held.key !== hKey || Math.abs(held.radius - R) > 1e-3 * R || Math.hypot(camX - held.eye[0], camY - held.eye[1], camZ - held.eye[2]) > debug.heldMove)
+    else if (!held || held.incomplete || held.key !== hKey || Math.abs(held.radius - R) > 1e-3 * R || held.g !== held.target || Math.hypot(camX - held.eye[0], camY - held.eye[1], camZ - held.eye[2]) > debug.heldMove)
       next = yield* decideHeld([camX, camY, camZ], R, pxK, shrubCut, nearCut, grassCut, budget * debug.heldBudget, hKey, held);
     const Hs = next === undefined ? held : next;
     const hx = Hs ? Hs.eye[0] : 0, hy = Hs ? Hs.eye[1] : 0, hz = Hs ? Hs.eye[2] : 0, hr = Hs ? Hs.radius : -1;
@@ -882,7 +885,8 @@ export function createSage(o: SageOptions): Sage {
     const moving = key !== prevKey;
     prevKey = key;
     if (!job) {
-      const due = key !== lastKey || cellsPending > 0;
+      // (or the held plants' level still easing to what their budget asks: a step a selection, a fifth of an octave at most)
+      const due = key !== lastKey || cellsPending > 0 || (held !== null && held.g !== held.target);
       // (a selection this module owes itself, the camera having moved on while the last was made: once it rests, or 400 ms on)
       const wait = chase && moving && performance.now() - jobAt < 400;
       if (!due) chase = false;
@@ -909,7 +913,7 @@ export function createSage(o: SageOptions): Sage {
     }
     // (HELD: a mount that calls hold every frame cuts the held plants to the camera it draws with; else, this one)
     if (ownCull) cull(camera);
-    stat.pending = cellsPending + (farWanted && !atlas ? 1 : 0) + (job || chase ? 1 : 0);
+    stat.pending = cellsPending + (farWanted && !atlas ? 1 : 0) + (job || chase ? 1 : 0) + (held && held.g !== held.target ? 1 : 0);
     stat.updateMs = performance.now() - t0;
     if (committed > 1 && stat.updateMs > stat.worstMs) stat.worstMs = stat.updateMs;
   };
