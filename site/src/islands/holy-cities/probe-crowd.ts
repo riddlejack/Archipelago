@@ -155,10 +155,10 @@ const UNSEEN = 5;
  *  camera then gathers every dozen frames, not every frame (the gather was 1 to 1.5 ms of the CPU a frame at 40 m).
  *  What is drawn in view is what a gather on every frame would draw: the extra are outside the window. */
 const SLACK = { turn: (0.75 * Math.PI) / 180, move: 0.3 } as const;
-/** A dynamic level whose figure has more triangles than this (the near and mid people, the near palms) is culled
- *  exactly on every frame the camera moves, as before: its instances are few and near, and the slack's extra would
- *  cost the GPU more than the gather costs the CPU. */
-const EXACT_TRIS = 200;
+/** A dynamic level whose figure has more triangles than this (the near people) is culled exactly on every frame the
+ *  camera moves, as before: its instances are few and near the window's bottom edge, where the slack's extra would cost
+ *  the GPU more than the gather costs the CPU. */
+const EXACT_TRIS = 1000;
 /** The static levels' chunks: the cells halved this many times. */
 const CHUNKS = 3;
 /** The instances a refilled level's buffer holds at first (it grows by powers of two). */
@@ -1395,14 +1395,22 @@ function place(ctx: IslandContext, lib: People, plan: ReturnType<typeof layout>,
   const refill = (tanV: number, tanH: number, kV: number, kH: number, all: boolean) => {
     refills++;
     const e = inv.elements;
+    // the states any cell has (bits), so a level with none of its states in view is passed over
+    let has = 0, hasGathered = 0;
+    for (let c = 0; c < nCells; c++) {
+      has |= 1 << state[c];
+      hasGathered |= 1 << gathered[c];
+    }
     for (const s of sorted)
       for (const p of s.placed) {
         if (!p.dynamic || (!all && !p.exact)) continue;
-        const st = p.level.states, M = s.matrices, list = p.list!, prevN = p.listN!;
+        const M = s.matrices, list = p.list!, prevN = p.listN!;
         const states = p.exact ? state : gathered, slack = p.exact ? 0 : 1;
+        const bits = p.level.states.reduce((t, k) => t | (1 << k), 0);
+        if (!(bits & (p.exact ? has : hasGathered)) && prevN === 0) continue;
         let n = 0, same = true;
         for (const c of byDistance) {
-          if (!st.includes(states[c])) continue;
+          if (!((bits >> states[c]) & 1)) continue;
           const end = s.start[c] + s.len[c];
           for (let j = s.start[c]; j < end; j++) {
             const o = j * 16, x = M[o + 12], y = M[o + 13] + CULL_Y, z = M[o + 14];
