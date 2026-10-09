@@ -51,6 +51,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     boxes: false,
     column: { centre: col.left + col.width / 2, width: col.width - 48 },
     skipMove: skip,
+    // the photographs (opaque over the ground): the river's water is not painted under them
+    covers: () => [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0),
     onState: (state) => {
       root.dataset.wy = state;
       // the photograph out of the layout once the page is on the ground, so the caption does not go on naming it
