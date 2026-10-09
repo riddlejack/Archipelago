@@ -24,7 +24,8 @@
 // (pieces) ?mtris=1150000 ?mtier=2 ?shed=1 (range and cumulus pass off once the horizon has left) ?rate=120 (the move on every frame of a fast display; default every second one) ?secs=2
 // ?dissolve=400 ?lead=200 ?xf=160 ?kpow=1 ?D=400 ?ahead=2 ?behind=2 ?hud=1 ?s=0.5 (stand at s, photograph off)
 // ?river=0 (the island's own still water in the strips) ?riverT=3 (the water's time held) ?riverShow=1..6 and every key of the river's look (_wyoming-room-river.ts)
-// ?trail=0 (no track) ?trail0=5 (its start, metres east of his pose) ?trailPh=0.14 (where it leaves the column) ?trailPale=1.28 ?prints=0
+// ?trail=0 (no track) ?trail0=0.6 (its start, metres east of the water's edge on the rail's line) ?trailY=0.42 (the dust's relative luminance) ?prints=0
+// ?end=1 (the water's east edge NOT pinned to the page's ask: the far bar's edge a tenth down the first screen, as before)
 import { DepthTexture, FloatType, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import { createWind, type Wind } from './_wyoming-room-wind';
 import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
@@ -50,9 +51,13 @@ export interface RoomOptions {
   height?: number;
   /** false: no grey boxes */
   boxes?: boolean;
-  /** the photographs' column, its centre and width in CSS px. NOT READ FOR NOW (October 9 merge): the track keeps the
-   *  module's own line about the window's middle until the trail is moved */
-  column?: { centre: number; width: number };
+  /** the x-range the rail's words can stand in (the fixed rail's content box, CSS px): the track runs under it
+   *  (default 28 to 312, the shell's rail at 1,440 and wider) */
+  rail?: { left: number; right: number };
+  /** where the river ends on the page: the water's east edge, at page x (CSS px), arrives at page y. The page's top
+   *  is then put where that makes it (out on the water if the channel is longer than the rows over it); without it,
+   *  the far bar's inner edge stands a tenth of the way down the first screen */
+  waterEnd?: { x: number; y: number };
   /** start past the move: the photograph off, the page free on the ground, no way back up to the photograph */
   skipMove?: boolean;
   /** page rectangles (CSS px) that are opaque over the ground (photographs): the water is not painted under them.
@@ -221,9 +226,16 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     while (i > 0 && wet(profile[i][1])) i--;
     barDz = profile[i][0];
   }
-  const v0 = q.has('top') ? (z0 + num('top', -62)) * sinP - yRiver * cosP : (z0 + barDz) * sinP - yWater * cosP - (num('bar', 0.1) * H) / ppm;
+  /** the water's east edge on the line north metres from the ride's (dz, metres east of his pose): from the pose west, the first water */
+  const eastEdge = (north: number): number => {
+    for (let dz = 30; dz >= -140; dz -= 0.1) if (ctx.heightAt(xc + north, z0 + dz) <= yWater + 0.15) return dz;
+    return -18;
+  };
+  const pinned = !!o.waterEnd && !q.has('top') && num('end', 0) === 0;
+  const v0 = q.has('top') ? (z0 + num('top', -62)) * sinP - yRiver * cosP
+    : pinned && o.waterEnd ? (z0 + eastEdge((o.waterEnd.x - W / 2) / ppm)) * sinP - yWater * cosP - o.waterEnd.y / ppm
+    : (z0 + barDz) * sinP - yWater * cosP - (num('bar', 0.1) * H) / ppm;
   const total = Math.round(o.height ?? screens * H), N = Math.ceil(total / SH);
-  // (o.column is not read for now: the track's line is the module's own, about the window's middle; October 9 merge)
   const column = Math.min(1320, W * 0.66), fulls: [number, number][] = [];
   rideEl.style.height = `${total}px`;
   if (page && o.height === undefined) page.style.height = `${total}px`;
@@ -461,46 +473,35 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     return d.texture ?? d.msaaTexture;
   };
 
-  // ---- the trail (redone: _wyoming-room-wind.ts BAKE_FRAG's head). ONE horse track 0.8 to 1.3 m wide from the
-  // bluff's top down the sage: it wanders (sines of unlike lengths, so no stretch repeats), mostly inside the
-  // photographs' column where it shows in the gaps between rows, out to one side of the column now and then, and
-  // round every tree. Only a plant whose FOOT stands on it goes, and it goes from the sage's own instances before the
-  // strip is drawn: its leaves, wood and shade are simply not in the picture, the height or the bare ground, and every
-  // other plant is whole (a neighbour's crown overhangs the track's edge).
-  const trailOn = num('trail', 1) !== 0;
-  const yTrail = ((z0 + num('trail0', 5)) * sinP - yBluff * cosP - v0) * ppm;
-  const cs = column / 1320;
-  /** push: the signed clear width the track keeps from the tree's foot line (0: the track does not come near) */
-  const treesAt: { x: number; y0: number; y1: number; r: number; push: number }[] = [];
-  const trailLine = (y: number): number => {
+  // ---- the trail (October 9, fourth builder: under the rail). ONE worn band about 3 m wide whose line runs down
+  // the page under the rail's words, from the foot of the cutbank on the rail's line to the page's foot: the rail is
+  // fixed at the window's left, so the band's middle is a straight line on the page and only its two shoulders wander
+  // (sines of unlike lengths: no stretch repeats). The photographs lie beside it. Dark ink must hold on it under every
+  // line of the rail, so a plant goes (from the sage's own instances, before the strip is drawn: leaves, wood and
+  // shade together) when its crown, or the shade it throws, would reach the words' range; every other plant is whole
+  // and its crown overhangs the shoulder. The earth itself is worn in the bake (_wyoming-room-wind.ts BAKE_FRAG).
+  const trailOn = num('trail', 1) !== 0 && W >= 960;
+  const rail = o.rail ?? { left: 28, right: 312 };
+  const railNorth = ((rail.left + rail.right) / 2 - W / 2) / ppm;
+  // its start: the first dry ground east of the water on the rail's own line, and `trail0` metres on
+  const yShore = ((z0 + eastEdge(railNorth)) * sinP - yWater * cosP - v0) * ppm;
+  const yTrail = ((z0 + eastEdge(railNorth) + num('trail0', 0.6)) * sinP - yWater * cosP - v0) * ppm;
+  /** trees: every one along the page (x, the page's y of its top and foot, its crown's half width, all CSS px), and
+   *  whether it stands on the track's line */
+  const treesAt: { x: number; y0: number; y1: number; r: number; tall: number; on: boolean }[] = [];
+  /** the track at page y: its two edges (CSS px) and how much of it is there (0 above its start, 1 from 2 m on) */
+  const trailAt = (y: number): { xl: number; xr: number; on: number } => {
     const t = y - yTrail;
-    // inside the column: up to 0.42 of its width from the middle; the slow last term carries it out past the column's
-    // edge for a stretch about once in two screens, to one side and then the other
-    const inn = 0.25 * Math.sin(t / 905 + 2.2) + 0.11 * Math.sin(t / 377 + 0.6);
-    const so = Math.sin(t / 700 + num('trailPh', 0.14));
-    const out = smooth(clamp01((Math.abs(so) - 0.75) / 0.22));
-    return W / 2 + column * inn * (1 - out) + Math.sign(so) * out * Math.min(W / 2 - 100, column / 2 + 150 * cs);
+    const on = trailOn ? smooth(clamp01(t / 200)) : 0;
+    const wl = 5 * Math.sin(t / 173 + 4.1) + 3 * Math.sin(t / 61 + 0.4) + 2 * Math.sin(t / 397 + 1.9);
+    const wr = 5 * Math.sin(t / 211 + 1.0) + 3 * Math.sin(t / 79 + 2.9) + 2 * Math.sin(t / 467 + 0.3);
+    return { xl: rail.left - 22 + wl, xr: rail.right + 22 + wr, on };
   };
-  const trailAt = (y: number): { xc: number; hw: number } => {
-    let x = trailLine(y);
-    // round a tree: kept its clear width to one side of it (a soft limit, so the line bends rather than kinks),
-    // eased in over seven metres of page before the tree's top and out over five after its foot
-    for (const T of treesAt) {
-      if (!T.push) continue;
-      const w = smooth(clamp01((y - (T.y0 - 700)) / 700)) * smooth(clamp01((T.y1 + 500 - y) / 500));
-      if (w <= 0) continue;
-      const d = Math.sign(T.push) * (x - (T.x + T.push)), soft = d > 300 ? d : 50 * Math.log(1 + Math.exp(d / 50));
-      x += w * (T.x + T.push + Math.sign(T.push) * soft - x);
-    }
-    // the small wander last, so no stretch is a ruler line (not beside a tree, not at the window's edge)
-    const t = y - yTrail;
-    x = Math.max(110, Math.min(W - 110, x)) + cs * (50 * Math.sin(t / 149 + 4.1) + 24 * Math.sin(t / 263 + 1.0) + 15 * Math.sin(t / 61 + 0.4));
-    return { xc: x, hw: trailOn ? (58 + 9 * Math.sin(t / 233 + 1.3) + 4.5 * Math.sin(t / 89 + 2.9)) * smooth(clamp01(t / 260)) : 0 };
-  };
-  /** the trees along the sage (one look with a lens over the whole stretch), and the track pushed clear of each */
+  /** the trees along the page (one look with a lens over the whole stretch): none is moved or cut; one that stands
+   *  on the track's line is reported (__room.treesAt, `on`) */
   const findTrees = async (): Promise<void> => {
-    if (!trailOn || !trees || total < yTrail) return;
-    const mid = (yTrail + total) / 2, span = total - yTrail + 1600;
+    if (!trees) return;
+    const mid = total / 2, span = total + 3000;
     placeRide(v0 + mid / ppm, span / ppm / 2);
     for (let i = 0; i < 400; i++) { trees.update(0, 0, cam, engineCanvas.height); if (trees.stats().pending === 0 && i > 0) break; if (i % 8 === 7) await slot(); }
     const seen = new Map<string, { x: number; y: number; tall: number }>();
@@ -512,7 +513,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
         const o = p * st, lx = a[o], ly = a[o + 1], lz = a[o + 2];
         const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
         const x = W / 2 + (xw - xc) * ppm, y = (zw * sinP - yw * cosP - v0) * ppm;
-        if (x < -400 || x > W + 400 || y < yTrail - 300 || y > total + 1500) continue;
+        if (x < -600 || x > W + 600 || y < -300 || y > total + 3000) continue;
         const key = `${Math.round(x / 20)},${Math.round(y / 20)}`, tall = a[o + 11] > 2 && a[o + 11] < 45 ? a[o + 11] : 0;
         const was = seen.get(key);
         if (!was) seen.set(key, { x, y, tall }); else if (tall > was.tall) was.tall = tall;
@@ -524,72 +525,75 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     list.sort((a, b) => a.y - b.y);
     for (const T of list) {
       const tall = T.tall || 9, r = Math.min(3.2, Math.max(1.3, tall * 0.2)) * ppm, y0 = T.y - tall * cosP * ppm - r, y1 = T.y + r * 0.6;
-      // how far the line (with the trees before this one stepped round) comes inside the tree's clear width anywhere
-      // along its height on the page; it steps to the side it comes in on, or the other if that would leave the window
-      const clear = r + 90;
-      let sign = trailAt(y0).xc >= T.x ? 1 : -1;
-      const hits = (): boolean => { for (let y = y0; y <= y1; y += 20) if (Math.abs(trailAt(y).xc - T.x) < clear) return true; return false; };
-      let push = 0;
-      if (hits()) {
-        if (T.x + sign * clear < 100 || T.x + sign * clear > W - 100) sign = -sign;
-        push = sign * clear;
-      }
-      treesAt.push({ x: T.x, y0, y1, r, push });
+      let on = false;
+      if (trailOn && y1 > yTrail) for (let y = Math.max(y0, yTrail); y <= y1; y += 20) { const E = trailAt(y); if (T.x + r > E.xl && T.x - r < E.xr) { on = true; break; } }
+      treesAt.push({ x: T.x, y0, y1, r, tall, on });
     }
-    note(`trail: ${treesAt.length} trees along it, ${treesAt.filter((t) => t.push !== 0).length} stepped round`);
+    note(`trees: ${treesAt.length} along the page, ${treesAt.filter((t) => t.on).length} on the track's line`);
   };
-  const h2 = (a: number, b: number): number => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
-  /** After the sage is chosen for a strip: every plant whose foot stands on the track is put out of the picture (its
-   *  records in the sage's instance buffers sunk far under the ground; the next choosing writes them afresh). */
+  // how far (m) to the page's right a plant's shade is taken to fall past its crown
+  const SHADE = num('shadeReach', 0.45), CROWN = num('crownK', 0.45), radii: number[] = [];
+  /** After the sage is chosen for a strip: every plant whose crown, or whose shade (the sun is in the south-west: it
+   *  falls to the page's right), would reach the words' range is put out of the picture (its records in the sage's
+   *  instance buffers sunk far under the ground; the next choosing writes them afresh). A plant's half width is its
+   *  shade's (the sage's own record); with none, 0.6 m. */
   const offTrail = (k: number): number => {
     if (!trailOn || !sage || (k + 1) * SH + 600 < yTrail) return 0;
     let removed = 0;
     sage.object.updateWorldMatrix(true, false);
     const e = sage.object.matrixWorld.elements;
-    sage.object.traverse((m: any) => {
-      if (typeof m.name !== 'string' || !/^sage (leaves \d+|wood \d+|shade)$/.test(m.name)) return;
-      const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
-      if (!at || !n) return;
-      const a = at.data.array as Float32Array, st = at.data.stride as number;
-      let hit = false;
-      for (let p = 0; p < n; p++) {
-        const o = p * st, lx = a[o], ly = a[o + 1], lz = a[o + 2];
-        if (ly < -1e4) continue;
-        const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
-        const fy = (zw * sinP - yw * cosP - v0) * ppm, T = trailAt(fy);
-        if (T.hw < 2) continue;
-        // the tread's middle three quarters always; out to its edge by the plant's own draw (a ragged verge)
-        if (Math.abs(W / 2 + (xw - xc) * ppm - T.xc) > T.hw * (0.7 + 0.32 * h2(lx, lz))) continue;
-        a[o + 1] = ly - 1e5;
-        hit = true;
-        if (m.name === 'sage shade') removed++;
-      }
-      if (hit) at.data.needsUpdate = true;
+    const key = (lx: number, lz: number): string => `${Math.round(lx * 40)},${Math.round(lz * 40)}`;
+    const radius = new Map<string, number>();
+    const each = (re: RegExp, f: (m: any, a: Float32Array, o: number) => boolean): void => {
+      sage.object.traverse((m: any) => {
+        if (typeof m.name !== 'string' || !re.test(m.name)) return;
+        const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
+        if (!at || !n) return;
+        const a = at.data.array as Float32Array, st = at.data.stride as number;
+        let hit = false;
+        for (let p = 0; p < n; p++) { const o = p * st; if (a[o + 1] < -1e4) continue; if (f(m, a, o)) hit = true; }
+        if (hit) at.data.needsUpdate = true;
+      });
+    };
+    each(/^sage shade$/, (_m, a, o) => { radius.set(key(a[o], a[o + 2]), a[o + 7]); return false; });
+    each(/^sage (leaves \d+|wood \d+|shade)$/, (m, a, o) => {
+      const lx = a[o], ly = a[o + 1], lz = a[o + 2];
+      const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      const fy = (zw * sinP - yw * cosP - v0) * ppm, T = trailAt(fy);
+      if (T.on < 0.02) return false;
+      const rr = radius.get(key(lx, lz)); if (rr !== undefined) radii.push(rr);
+      const fx = W / 2 + (xw - xc) * ppm, r = Math.min(1.2, Math.max(0.25, (rr ?? 0.6) * CROWN)) * ppm;
+      // the words' range and a hand's width; up the track's first two metres the range opens from nothing
+      const half = ((rail.right - rail.left) / 2 + 8) * T.on, mid = (rail.left + rail.right) / 2;
+      if (fx - r > mid + half || fx + r + SHADE * ppm < mid - half) return false;
+      a[o + 1] = ly - 1e5;
+      if (m.name === 'sage shade') removed++;
+      return true;
     });
     return removed;
   };
   const trailRows = (k: number): Float32Array | null => {
     if (!trailOn || (k + 1) * SH < yTrail) return null;
     const rows = new Float32Array(SHd * 4);
-    for (let j = 0; j < SHd; j++) { const T = trailAt(k * SH + (j + 0.5) / dprE); rows[j * 4] = T.xc * dprE; rows[j * 4 + 1] = T.hw * dprE; }
+    for (let j = 0; j < SHd; j++) { const T = trailAt(k * SH + (j + 0.5) / dprE); rows[j * 4] = T.xl * dprE; rows[j * 4 + 1] = T.xr * dprE; rows[j * 4 + 2] = T.on; }
     return rows;
   };
-  /** From the plantless picture: the bench's own bare ground in the sun (the brighter half), and the trail's dust
-   *  from it: paler, and turned a third of the way to the grey of his photographs' trail (sage/palette.ts earth:
-   *  wyoming-20250811-023's trail dust, mean (147, 136, 129)) at the same lightness. */
+  /** The trail's dust: the bench's own bare earth (the island's sage ground in the sun, about (124, 118, 95)) turned
+   *  a fifth of the way to the grey of his photographs' trail (wyoming-20250811-023's dust, mean (147, 136, 129)), then
+   *  set to ONE lightness: sunlit dust pale enough that the rail's dark ink keeps 4.5:1 on it (relative luminance
+   *  `trailY`; the ink needs 0.216). Fixed numbers, so the first strip drawn (cobbles, by the water) does not colour it. */
   let pale: [number, number, number] | null = null, lumRef = 1;
   const measurePale = (): void => {
-    const c = document.createElement('canvas'); c.width = 64; c.height = 16;
-    const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
-    x.drawImage(engineCanvas, 0, 0, 64, 16);
-    const d = x.getImageData(0, 0, 64, 16).data, px: number[][] = [];
-    for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2]]);
-    px.sort((a, b) => b[0] + b[1] + b[2] - (a[0] + a[1] + a[2]));
-    const top = px.slice(0, px.length / 2), m = [0, 1, 2].map((i) => top.reduce((s, p) => s + p[i], 0) / top.length / 255);
+    const m = [124 / 255, 118 / 255, 95 / 255], his = [147 / 255, 136 / 255, 129 / 255];
     const L = (c3: number[]): number => 0.3 * c3[0] + 0.59 * c3[1] + 0.11 * c3[2];
-    const his = [147 / 255, 136 / 255, 129 / 255], f = L(m) / L(his), lift = num('trailPale', 1.28);
     lumRef = L(m);
-    pale = [0, 1, 2].map((i) => Math.min(1, (m[i] * 0.62 + his[i] * f * 0.38) * lift)) as [number, number, number];
+    const f = L(m) / L(his), mix = [0, 1, 2].map((i) => m[i] * 0.8 + his[i] * f * 0.2);
+    const lin = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    const Y = (c3: number[]): number => 0.2126 * lin(c3[0]) + 0.7152 * lin(c3[1]) + 0.0722 * lin(c3[2]);
+    const want = num('trailY', 0.42);
+    let g = 1;
+    for (let i = 0; i < 24; i++) g *= Math.pow(want / Math.max(1e-4, Y(mix.map((c) => Math.min(1, c * g)))), 0.4);
+    pale = mix.map((c) => Math.min(1, c * g)) as [number, number, number];
   };
   const sd = ctx.sunDirection as { x: number; z: number } | undefined;
   const sunL = Math.hypot(sd?.x ?? 0, sd?.z ?? 1) || 1;
@@ -633,15 +637,18 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     const rows = trailRows(p.k);
     log.mapMs = performance.now() - a0;
     const wk = river ? wet(p.k) : 0, waterBack = wk ? hideWater() : null;
-    await step('picture', async () => { await drawOnce(); wind.setColour(engineCanvas); if (wk) river?.setBed(p.k, null, engineCanvas); else o.onPicture?.(p.k, p.k * SH, SH, engineCanvas); });
+    await step('picture', async () => { await drawOnce(); wind.setColour(engineCanvas); if (wk && !rows) river?.setBed(p.k, null, engineCanvas); else if (!wk && !rows) o.onPicture?.(p.k, p.k * SH, SH, engineCanvas); });
     const back = hide(false);
     await step('bare', async () => { await drawOnce(); wind.setBare(engineCanvas); if (rows && !pale) measurePale(); });
     await step('bareDepth', () => wind.setBareDepth(drawDepth(), cam.near, cam.far, depthMode));
     back();
     await step('height', () => { wind.setHeight(drawDepth(), cam.near, cam.far, depthMode); wind.bake(p.k, p.el, rows && pale ? { rows, pale, lumRef, sun: sunNE, prints: printsOn } : null); });
     waterBack?.();
-    // a strip with water: the painted strip itself is what a page reads (the water over the bed), in the task it is painted in
-    if (wk && o.onPicture) { const c = wind.paintNow(p.k); if (c) o.onPicture(p.k, p.k * SH, SH, c); }
+    // a strip with water AND the track: the river's bed is the baked picture (the worn earth in it), from the strip's own canvas
+    if (wk && rows) { const c = wind.stillNow(p.k); if (c) river?.setBed(p.k, null, c); }
+    // a strip with water, or with the track: the painted strip itself is what a page reads (the water over the bed;
+    // the worn earth), in the task it is painted in
+    if ((wk || rows) && o.onPicture) { const c = wind.paintNow(p.k); if (c) o.onPicture(p.k, p.k * SH, SH, c); }
     p.ms = log.ms = performance.now() - log.at;
     p.state = 'done';
     drawn.push(log);
@@ -779,10 +786,11 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, moveDt, poseAt, handle, settled, wind, river, wet, setCovers, trailAt, treesAt, profile, total,
+    log, pieces, drawn, radii, moveDt, poseAt, handle, settled, wind, river, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
-    info: () => ({ W, H, SH, N, ppm, PITCH, v0, barDz, yWater, z0, yRiver, yBluff, yTrail, pale, d0, m0, turn, A0, A1, tier: gov.tier, canvas: [engineCanvas.width, engineCanvas.height], states: pieces.map((p) => p.state[0] === 'd' ? (p.state === 'done' ? '#' : '+') : '.').join(''), world: !!world, skyOut, mem: wind.mem(), island: handle.info().memory, depthTarget: depthRT ? engineCanvas.width * engineCanvas.height * 8 : 0 }),
+    eastEdge, rail,
+    info: () => ({ W, H, SH, N, ppm, PITCH, v0, barDz, yWater, z0, yRiver, yBluff, yTrail, yShore, pinned, pale, d0, m0, turn, A0, A1, tier: gov.tier, canvas: [engineCanvas.width, engineCanvas.height], states: pieces.map((p) => p.state[0] === 'd' ? (p.state === 'done' ? '#' : '+') : '.').join(''), world: !!world, skyOut, mem: wind.mem(), island: handle.info().memory, depthTarget: depthRT ? engineCanvas.width * engineCanvas.height * 8 : 0 }),
     at: async (v: number | null) => { manual = v === null ? null : clamp01(v); if (manual !== null) { place(manual); show(0, 1); } else show(state === 'end' ? 0 : 1, state === 'end' ? 0 : 1); await drawOnce(); await gpuDone(); },
     /** for the hand-over's check: the photograph off, and the live canvas (at the move's end) or the first strips under it */
     peek: async (live: boolean | null) => { if (live === null) return show(state === 'end' ? 0 : 1, state === 'end' ? 0 : 1); if (live) { place(1); await drawOnce(); await gpuDone(); } show(0, live ? 1 : 0); },

@@ -217,14 +217,17 @@ fn field(G: vec2f) -> f32 {
   return vec4f(rgb, 1.0);
 }`;
 // ---- the bake (the room, October 9): a strip's kept layers from the scratch ones. Off the trail it is a copy.
-// THE TRAIL (redone October 9, second builder): one horse track about a metre wide. The plants whose foot stands on
-// it are not in the pictures at all (the room takes them out of the sage's own instances before the strip is drawn,
-// so their shade goes with them and every neighbour is whole); here only the EARTH is worn, on ground pixels (height
-// 0: a neighbour's crown overhangs the track untouched), from the page's place in world metres so strips meet without
-// a seam and nothing repeats: pale dust that keeps the ground's own light and shade (a neighbour's shadow still
-// falls on it), a shoulder that crumbles into the bench in patches, hoof prints at 1:1 (crescents a hand wide, two
-// overlapping sets, denser down the middle, turned along the track), drag scuffs and small stones.
-// TRACK: one texel a row of the strip: r the track's centre (device px across the page), g its half width (device px).
+// THE TRAIL (fourth builder, October 9): one worn band about 3 m wide under the rail's words. The plants that would
+// reach the words are not in the pictures at all (the room takes them out of the sage's own instances before the
+// strip is drawn, so their shade goes with them and every neighbour is whole); here only the EARTH is worn, on ground
+// pixels (height 0: a neighbour's crown overhangs the shoulder untouched), from the page's place in world metres so
+// strips meet without a seam and nothing repeats. It must carry the rail's dark ink at 4.5:1, so its tone is held
+// even: pale sunlit dust (u.pale, one lightness) that keeps a share of the ground's own light, never a deep shade;
+// two lanes a little more worn where horses go in file; hoof prints at 1:1 of four kinds (the whole shoe, the toe
+// alone, a pressed oval, a slid double), old and new, either way along the track; small stones; dry
+// straw tufts, most by the shoulders; a shoulder that crumbles into the bench in patches.
+// TRACK: one texel a row of the strip: r its left edge, g its right edge (device px across the page), b how much of
+// the track is there (0 to 1: its start).
 const BAKE_FRAG = /* wgsl */ `
 struct B { origin: vec2f, pxm: f32, sinP: f32, v0: f32, trail: f32, lumRef: f32, prints: f32, pale: vec4f, sun: vec4f };
 @group(0) @binding(0) var<uniform> u: B;
@@ -240,9 +243,9 @@ fn vn(p: vec2f) -> f32 {
 }
 fn fbm(p: vec2f) -> f32 { return vn(p) * 0.5 + vn(p * 2.03 + vec2f(17.0, 5.0)) * 0.3 + vn(p * 4.1 + vec2f(3.0, 41.0)) * 0.2; }
 fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.3, 0.59, 0.11)); }
-fn trackAt(row: i32) -> vec2f { return textureLoad(track, vec2i(0, clamp(row, 0, i32(textureDimensions(track).y) - 1)), 0).rg; }
-// one set of hoof prints: a grid of cell metres, a print in a share dens of its squares, each a crescent of
-// radius 5 to 6.5 cm open at the heel, turned along the track (either way: horses go out and come home).
+fn trackAt(row: i32) -> vec3f { return textureLoad(track, vec2i(0, clamp(row, 0, i32(textureDimensions(track).y) - 1)), 0).rgb; }
+// one set of hoof prints: a grid of cell metres, a print in a share dens of its squares, turned along the track
+// (either way: horses go out and come home), each of one of four kinds by its own draw.
 // x: how dark (the pressed rim, the wall away from the sun darker), y: how light (the lip the sun catches).
 fn prints(m: vec2f, cell: f32, dens: f32, ang: f32, seed: f32) -> vec2f {
   let g = m / cell; let c0 = floor(g);
@@ -252,67 +255,119 @@ fn prints(m: vec2f, cell: f32, dens: f32, ang: f32, seed: f32) -> vec2f {
     let r = h2(c + vec2f(seed, seed * 1.7));
     if (r.x > dens) { continue; }
     let r2 = h2(c + vec2f(seed + 31.0, 7.0));
+    let r3 = h2(c + vec2f(seed * 0.3 + 3.0, 91.0));
     let ctr = (c + vec2f(0.5) + (r2 - vec2f(0.5)) * 0.9) * cell;
-    let R = 0.044 + 0.026 * r.y;
-    var a = ang + (h1(c + vec2f(5.0, seed)) - 0.5) * 0.9;
+    let R = 0.04 + 0.034 * r.y;
+    var a = ang + (h1(c + vec2f(5.0, seed)) - 0.5) * 1.1;
     if (r2.x > 0.5) { a += 3.14159; }
     let d = (m - ctr) / R;
-    let q = vec2f(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)); // q.y along the horse's way
-    if (dot(q, q) > 2.6) { continue; }
-    let l = length(q) + (vn(m * 83.0 + c) - 0.5) * 0.22; // a print in dust is never a clean ring
-    let ring = smoothstep(0.42, 0.1, abs(l - 0.78)) * smoothstep(-0.35, 0.45, q.y);
-    let side = dot(d / max(l, 1e-3), u.sun.xy); // +1: the wall the sun does not reach
-    let fresh = 0.3 + 0.7 * r2.y * sqrt(r2.y); // most are old and nearly gone
-    o.x = max(o.x, fresh * (ring * (0.6 + 0.4 * side) + 0.22 * smoothstep(0.8, 0.3, l) * smoothstep(-0.8, 0.0, q.y)));
-    o.y = max(o.y, fresh * smoothstep(0.3, 0.05, abs(l - 1.12)) * smoothstep(-0.2, 0.6, -side) * smoothstep(-0.35, 0.45, q.y));
+    var q = vec2f(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)); // q.y along the horse's way
+    q.x *= 0.85 + 0.4 * r3.x; // narrow and round hooves
+    if (dot(q, q) > 4.0) { continue; }
+    let wob = (vn(m * 83.0 + c) - 0.5) * 0.26; // a print in dust is never a clean ring
+    let l = length(q) + wob;
+    let side = dot(d / max(length(d), 1e-3), u.sun.xy); // +1: the wall the sun does not reach
+    let fresh = 0.25 + 0.75 * r2.y * sqrt(r2.y); // most are old and nearly gone
+    let kind = r3.y;
+    var dark = 0.0; var lite = 0.0;
+    if (kind < 0.42) {
+      // the whole shoe: a ring open at the heel, the sole faintly pressed
+      let ring = smoothstep(0.42, 0.1, abs(l - 0.78)) * smoothstep(-0.35, 0.45, q.y);
+      dark = ring * (0.6 + 0.4 * side) + 0.22 * smoothstep(0.8, 0.3, l) * smoothstep(-0.8, 0.0, q.y);
+      lite = smoothstep(0.3, 0.05, abs(l - 1.12)) * smoothstep(-0.2, 0.6, -side) * smoothstep(-0.35, 0.45, q.y);
+    } else if (kind < 0.66) {
+      // the toe alone: a short arc where the hoof dug in and rolled off
+      let arc = smoothstep(0.34, 0.08, abs(l - 0.8)) * smoothstep(0.25, 0.75, q.y / max(l, 0.2));
+      dark = arc * (0.7 + 0.3 * side);
+      lite = 0.6 * smoothstep(0.26, 0.05, abs(l - 1.1)) * smoothstep(0.4, 0.8, q.y / max(l, 0.2)) * smoothstep(-0.2, 0.6, -side);
+    } else if (kind < 0.86) {
+      // an old print: a soft pressed oval with no rim left
+      dark = 0.55 * smoothstep(1.05, 0.35, length(q * vec2f(1.0, 0.82)) + wob);
+    } else {
+      // a slid step: the shoe twice, a third of its length apart
+      let q2 = q - vec2f(0.12, 0.62);
+      let l2 = length(q2) + wob;
+      dark = max(smoothstep(0.4, 0.1, abs(l - 0.78)) * smoothstep(-0.35, 0.45, q.y), 0.7 * smoothstep(0.4, 0.1, abs(l2 - 0.78)) * smoothstep(-0.35, 0.45, q2.y)) * (0.6 + 0.4 * side);
+      dark = max(dark, 0.3 * smoothstep(0.5, 0.1, abs(q.x)) * smoothstep(0.0, 0.3, q.y) * smoothstep(1.5, 0.9, q.y));
+    }
+    o.x = max(o.x, fresh * dark);
+    o.y = max(o.y, fresh * lite);
+  } }
+  return o;
+}
+// dry straw tufts: x how much straw at m, y the small dark at a tuft's foot. near: 0 in the track's middle, 1 at a shoulder
+fn tufts(m: vec2f, near: f32) -> vec2f {
+  let cell = 0.31; let c0 = floor(m / cell);
+  var o = vec2f(0.0);
+  for (var j = -1; j <= 1; j++) { for (var i = -1; i <= 1; i++) {
+    let c = c0 + vec2f(f32(i), f32(j));
+    let r = h2(c + vec2f(61.0, 17.0));
+    if (r.x > 0.012 + 0.5 * near * near * near) { continue; }
+    let ctr = (c + vec2f(0.5) + (h2(c + vec2f(4.0, 29.0)) - vec2f(0.5)) * 0.9) * cell;
+    let d = m - ctr; let rad = length(d);
+    let R = 0.05 + 0.1 * r.y;
+    if (rad > R) { continue; }
+    let ang = atan2(d.y, d.x);
+    let K = 5.0 + floor(r.y * 7.0);
+    let sp = ang * K / 6.2832 + r.x * 40.0;
+    let id = floor(sp);
+    let len = R * (0.45 + 0.55 * h1(vec2f(id, c.x + c.y * 7.0)));
+    let across = abs(fract(sp) - 0.5) * rad * 6.2832 / K; // metres off the blade's line
+    let fan = smoothstep(-0.2, 0.7, cos(ang - r.x * 80.0)); // blades lean one way from the foot
+    let blade = smoothstep(0.006, 0.002, across) * smoothstep(len, len * 0.6, rad) * smoothstep(0.004, 0.012, rad) * fan;
+    o.x = max(o.x, blade * (0.5 + 0.5 * h1(vec2f(id + 3.0, c.y))));
+    o.y = max(o.y, smoothstep(0.02, 0.006, rad));
   } }
   return o;
 }
 // the ground at G (device px on the page), base: what was drawn there with no trail
 fn ground(base: vec3f, G: vec2f, row: i32) -> vec3f {
   let tr = trackAt(row);
-  let hw = tr.g / u.pxm;
-  if (hw <= 0.01) { return base; }
-  let dx = (G.x - tr.r) / u.pxm;
-  let d = abs(dx);
-  if (d > hw * 1.9 + 0.4) { return base; }
+  if (tr.b <= 0.004) { return base; }
+  let wide = (tr.g - tr.r) / u.pxm;
+  let dOut = max(tr.r - G.x, G.x - tr.g) / u.pxm; // metres outside the band (inside: negative)
+  if (dOut > 0.6) { return base; }
   let m = vec2f(G.x / u.pxm, (G.y / u.pxm + u.v0) / u.sinP); // metres: north, east
-  // the shoulder: the edge wanders (half-metre and hand-sized), and breaks into patches of worn and unworn ground
-  let e = d - hw * (0.86 + 0.5 * (fbm(m * 1.7) - 0.5)) + (fbm(m * 6.3 + vec2f(9.0, 2.0)) - 0.5) * 0.3;
-  var t = 1.0 - smoothstep(-0.2, 0.2, e);
-  t = mix(t, smoothstep(0.3, 0.7, t + (vn(m * 23.0) - 0.5) * 0.7 + (vn(m * 61.0) - 0.5) * 0.25), 0.7);
-  t *= smoothstep(0.0, 0.18, hw);
+  // the shoulder: the edge wanders (half-metre and hand-sized), and breaks into patches of worn and unworn ground.
+  // 0.19 m inside the edge the earth is all dust whatever the noise draws (the words stand further in than that)
+  // (outside it the dust thins over a third of a metre: scuffed earth among the first plants, not a painted edge)
+  let e = dOut + 0.16 * (fbm(m * 1.7) - 0.5) + 0.1 * (fbm(m * 6.3 + vec2f(9.0, 2.0)) - 0.5);
+  var t = 1.0 - smoothstep(-0.06, 0.34, e);
+  t = mix(t, smoothstep(0.25, 0.75, t + ((vn(m * 23.0) - 0.5) * 0.9 + (vn(m * 61.0) - 0.5) * 0.4 + (fbm(m * 3.1 + vec2f(2.0, 50.0)) - 0.5) * 0.8) * (1.0 - t) * 2.2), 0.8);
+  t *= tr.b;
   if (t <= 0.002) { return base; }
-  // the ground's own light: its shade (a neighbour's shadow stays whole), and half of its grain and litter
+  // the ground's own light: a share of its grain and of any shade on it, never deep (a tree's shadow thins on dust)
   let r = clamp(lum(base) / u.lumRef, 0.3, 1.25);
-  let shade = smoothstep(0.82, 0.5, r);
-  let light = mix(1.0, r, 0.45 + 0.55 * shade);
-  let mid = 1.0 - clamp(d / hw, 0.0, 1.0);
-  var dust = u.pale.rgb * (1.0 + 0.05 * mid);
-  dust *= 1.0 + 0.11 * (fbm(m * 0.83 + vec2f(40.0, 13.0)) - 0.5) + 0.09 * (fbm(m * 5.1) - 0.5) + 0.07 * (h1(floor(m * 97.0)) - 0.5) + 0.05 * (h1(floor(m * 211.0) + vec2f(3.0, 9.0)) - 0.5);
+  let light = clamp(mix(1.0, r / 0.72, 0.3), 0.88, 1.07);
+  let near = smoothstep(-0.9, -0.1, dOut); // 0 in the middle, 1 at a shoulder
+  var dust = u.pale.rgb;
+  // two lanes a little more worn (paler), each wandering on its own
+  let ax = (G.x - tr.r) / u.pxm;
+  let la = ax - wide * (0.34 + 0.05 * sin(m.y / 7.3 + 1.0) + 0.03 * sin(m.y / 2.9));
+  let lb = ax - wide * (0.68 + 0.05 * sin(m.y / 5.1 + 2.6) + 0.025 * sin(m.y / 3.7 + 0.8));
+  let lane = max(exp(-la * la / 0.07), exp(-lb * lb / 0.07));
+  dust *= 1.0 + 0.045 * lane - 0.03 * near;
+  dust *= 1.0 + 0.09 * (fbm(m * 0.83 + vec2f(40.0, 13.0)) - 0.5) + 0.08 * (fbm(m * 5.1) - 0.5) + 0.06 * (h1(floor(m * 97.0)) - 0.5) + 0.04 * (h1(floor(m * 211.0) + vec2f(3.0, 9.0)) - 0.5);
   // a little warmer and darker where the dust is thin (damp earth under the powder), in long patches
   let thin = smoothstep(0.55, 0.8, fbm(vec2f(m.x * 2.3, m.y * 0.9) + vec2f(71.0, 5.0)));
-  dust = mix(dust, dust * vec3f(0.93, 0.9, 0.86), thin * 0.6);
+  dust = mix(dust, dust * vec3f(0.96, 0.93, 0.89), thin * 0.6);
   if (u.prints > 0.5) {
-    // the track's bearing on the ground from its centre a few rows either side
-    let sl = (trackAt(row + 12).r - trackAt(row - 12).r) / 24.0;
-    let ang = atan(sl * u.sinP);
-    let dens = 0.2 + 0.62 * smoothstep(0.0, 0.75, mid);
-    let p1 = prints(m, 0.17, dens, ang, 1.0);
-    let p2 = prints(m + vec2f(0.37, 0.11), 0.23, dens * 0.8, ang, 47.0);
+    let ang = 0.0; // the track runs straight down the page
+    let dens = (0.14 + 0.5 * lane) * (1.0 - 0.6 * near);
+    let p1 = prints(m, 0.19, dens, ang, 1.0);
+    let p2 = prints(m + vec2f(0.37, 0.11), 0.27, dens * 0.8, ang, 47.0);
     let pd = max(p1.x, p2.x * 0.8); let pl = max(p1.y, p2.y * 0.8);
-    dust *= (1.0 - 0.6 * pd + 0.22 * pl) * (1.0 + 0.1 * (fbm(m * 13.0 + vec2f(5.0, 88.0)) - 0.5) * (0.4 + mid));
-    // drag scuffs: short dashes along the track; small stones with their own shade
-    let sc = floor(m / vec2f(0.21, 0.5)); let sr = h2(sc + vec2f(13.0, 77.0));
-    let sq = (fract(m / vec2f(0.21, 0.5)) - vec2f(0.5) - (sr - vec2f(0.5)) * 0.5) * vec2f(0.21, 0.5);
-    dust *= 1.0 - 0.1 * step(h1(sc + vec2f(2.0, 31.0)), 0.3 + 0.3 * mid) * smoothstep(0.02, 0.005, abs(sq.x + sq.y * sl)) * smoothstep(0.16, 0.06, abs(sq.y));
+    dust *= (1.0 - 0.2 * pd + 0.08 * pl) * (1.0 + 0.07 * (fbm(m * 13.0 + vec2f(5.0, 88.0)) - 0.5));
+    // small stones with their own shade (the drag scuffs are out: a dash ending at a print read as a written note)
     let st = floor(m / 0.085); let str = h2(st + vec2f(19.0, 3.0));
-    if (str.x < 0.16) {
+    if (str.x < 0.1 + 0.14 * near) {
       let sd = (fract(m / 0.085) - vec2f(0.5) - (h2(st + vec2f(8.0, 55.0)) - vec2f(0.5)) * 0.6) * 0.085;
-      let rad = 0.006 + 0.014 * str.y * str.y;
-      dust *= 1.0 - 0.3 * smoothstep(rad * 1.2, rad * 0.3, length(sd + u.sun.xy * rad * 0.9));
-      dust = mix(dust, u.pale.rgb * (0.86 + 0.36 * h1(st)), smoothstep(rad, rad * 0.6, length(sd)));
+      let rad = 0.006 + 0.016 * str.y * str.y;
+      dust *= 1.0 - 0.14 * smoothstep(rad * 1.2, rad * 0.3, length(sd + u.sun.xy * rad * 0.9));
+      dust = mix(dust, u.pale.rgb * (0.9 + 0.22 * h1(st)), smoothstep(rad, rad * 0.6, length(sd)));
     }
+    let tf = tufts(m, near);
+    dust = mix(dust * (1.0 - 0.1 * tf.y * near), u.pale.rgb * vec3f(1.08, 1.06, 0.94), tf.x * 0.6);
   }
   return mix(base, dust * light, t);
 }
@@ -348,7 +403,7 @@ export interface WindOptions {
   smooth: number;
   hover: { lean: number; radius: number; front: number };
 }
-/** the track for one strip: `rows` holds 4 floats a device row (centre x and half width in device px, two spare); the dust's colour; the
+/** the track for one strip: `rows` holds 4 floats a device row (its left and right edges in device px, how much of it is there 0..1, one spare); the dust's colour; the
  *  bench's bare ground's luminance in the sun (the dust keeps the ground's light against it); the sun's way on the ground (north, east) */
 export interface TrailMap { rows: Float32Array; pale: [number, number, number]; lumRef: number; sun: [number, number]; prints: boolean }
 interface Layers { k: number; canvas: HTMLCanvasElement; ctx: any | null; col: any | null; bare: any | null; hgt: any | null; ubuf: any; bind: any | null; readyAt: number; stale: boolean }
@@ -568,6 +623,8 @@ export function createWind(o: WindOptions) {
     setOver: (v: typeof over): void => { over = v; },
     /** strip k painted now (its canvas made if it has none): for a reading of the painted pixels in the same task */
     paintNow: (k: number): HTMLCanvasElement | null => { const L = pieces.get(k); if (!L || !L.col) return null; paint(L, now()); return L.canvas; },
+    /** strip k's kept picture, still (no wind, nothing over it), on its own canvas now: a source for another module in the same task */
+    stillNow: (k: number): HTMLCanvasElement | null => { const L = pieces.get(k); if (!L || !L.col) return null; paintWind(L, now(), [0, 0]); return L.canvas; },
     gustCount: (): number => gusts.length,
     freeze: (t: number | null): void => { frozen = t; },
     show: (n: number): void => { show = n; },

@@ -26,6 +26,10 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
   if (!cover || !scroll) return;
   const desktop = matchMedia('(min-width: 960px)').matches;
   const railW = desktop && rail ? rail.getBoundingClientRect().width : 0;
+  // the x-range the rail's words can stand in: its inner block's content box (the fixed rail, so window px)
+  const inner = rail?.querySelector<HTMLElement>('.rail__inner') ?? rail;
+  let words = { left: 28, right: Math.max(60, railW - 28) };
+  if (inner && railW > 0) { const r = inner.getBoundingClientRect(), cs = getComputedStyle(inner); words = { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) }; }
   const inks = rail && railW > 0 ? createInks(rail) : null;
   const col = scroll.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -41,15 +45,36 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
   const height = document.documentElement.scrollHeight;
   const sections = (): Record<string, [number, number]> =>
     Object.fromEntries([...root.querySelectorAll<HTMLElement>('section[data-visit]')].map((s) => { const r = s.getBoundingClientRect(); return [s.id, [Math.round(r.top + scrollY), Math.round(r.bottom + scrollY)]]; }));
-  Object.assign(window as unknown as Record<string, unknown>, { __wyRoom: { height, railW, column: [col.left, col.width], sections, heightNow: () => document.documentElement.scrollHeight } });
+  Object.assign(window as unknown as Record<string, unknown>, { __wyRoom: { height, railW, words, column: [col.left, col.width], sections, heightNow: () => document.documentElement.scrollHeight } });
   const skip = q.get('tilt') === '0';
+  // the river ends where the bank's rows begin: the water's east edge, at the photographs' right edge (it runs
+  // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
+  const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
+  const waterEnd = cat && desktop ? { x: col.right - 24, y: cat.getBoundingClientRect().top + scrollY - 24 } : undefined;
+  // the ride's title, in the scene: its ink from the painted ground under its words (light unless dark holds on more)
+  const titleEl = scroll.querySelector<HTMLElement>('[data-wy-title]');
+  const titleBox = (): { x: number; y: number; w: number; h: number } | null => { if (!titleEl) return null; const r = titleEl.getBoundingClientRect(); return r.width > 0 ? { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height } : null; };
+  const titleShare = new Map<number, [number, number, number]>();
+  const titleInk = (k: number, top: number, h: number, canvas: HTMLCanvasElement): void => {
+    const b = titleBox();
+    if (!titleEl || !b || top + h <= b.y || top >= b.y + b.h) return;
+    const y0 = Math.max(b.y, top), y1 = Math.min(b.y + b.h, top + h);
+    const m = measure(canvas, b.x * dpr, (y0 - top) * dpr, b.w * dpr, (y1 - y0) * dpr, y0, y1 - y0);
+    if (!m) return;
+    titleShare.set(k, [m.sl, m.sd, y1 - y0]);
+    let sl = 0, sd = 0, n = 0;
+    for (const [l, d, w] of titleShare.values()) { sl += l * w; sd += d * w; n += w; }
+    titleEl.dataset.wyInk = sd / n > sl / n ? 'dark' : 'light';
+    Object.assign(window as unknown as Record<string, unknown>, { __wyTitle: { light: sl / n, dark: sd / n, ink: titleEl.dataset.wyInk } });
+  };
   root.dataset.wy = 'loading';
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
   startRoom({
     rideEl: document.getElementById('wy-ground') as HTMLElement,
     height,
     boxes: false,
-    column: { centre: col.left + col.width / 2, width: col.width - 48 },
+    rail: railW > 0 ? words : undefined,
+    waterEnd,
     skipMove: skip,
     // the photographs (opaque over the ground): the river's water is not painted under them
     covers: () => [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0),
@@ -59,7 +84,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
       if (figure) figure.style.display = state === 'end' ? 'none' : '';
       inks?.onCover(state === 'cover' || state === 'loading');
     },
-    onPicture: (k, top, h, canvas) => inks?.add(k, measure(canvas, 0, 0, railW * dpr, canvas.height, top, h)),
+    // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)
+    onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); },
   }).catch((e) => {
     root.dataset.wy = 'none';
     console.error(e);

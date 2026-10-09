@@ -10,6 +10,15 @@
 //   opener       the first screen: his river bend photograph over the window and the engine's window (_Wyoming.astro)
 //   cast         in #water, directly above the fishing row
 //   caterpillar  directly above the caterpillar photograph (holds the first version's caterpillar strip, the toy)
+// OPEN STRETCHES (October 9, fourth builder; _Wyoming.astro gives each its height in window heights, OPEN below):
+// nothing over the ground, so the ground has the window.
+//   open-ride    the head of #ride, at the bluff's top: 1.1 screens of sage with only the track, and the ride's title
+//                in the scene (RIDE_TITLE: a placeholder, his to approve)
+//   breath-a     in #ride, 0.45 of a screen, before "Pointing the way through the sage" (after the first three rows)
+//   breath-b     in #ride, 0.45 of a screen, after the horse's pair (the cut-out and its frame stay together)
+//   open-fire    the head of #fire: 1.2 screens (the evening and the fire's clearing are to be built there; for now it
+//                is the sage in daylight)
+// The open river after the tilt is the opener's own screen (one window of water before the first water row).
 // Out of the page since October 9: `range` and `open` (the pen Tetons strip and the old world's opening: the real range
 // opens the room; his to rule whether anything of the strip returns) and `sparks` (the pen fire strip: he retired it and made the fire the ground's light).
 // (The horse's cell, _Horse.astro, the cut-out on black with its frame behind a toggle, is out of the page since
@@ -104,7 +113,21 @@ export const SLOTS = {
   opener: 'opener',
   cast: 'cast',
   caterpillar: 'caterpillar',
+  openRide: 'open-ride',
+  breathA: 'breath-a',
+  breathB: 'breath-b',
+  openFire: 'open-fire',
 } as const;
+
+/** The open stretches' heights, in window heights. */
+export const OPEN: Readonly<Record<string, number>> = {
+  [SLOTS.openRide]: 1.1,
+  [SLOTS.breathA]: 0.45,
+  [SLOTS.breathB]: 0.45,
+  [SLOTS.openFire]: 1.2,
+};
+/** The ride's title, standing in the scene in its opening. A PLACEHOLDER: the words are Jack's to approve. */
+export const RIDE_TITLE = 'The ride';
 
 /**
  * THE ROWS, one line each, top to bottom. To change them:
@@ -125,13 +148,16 @@ const OPENING: RoomItem[] = [slot(SLOTS.opener)];
 // (two to its row), the caterpillar toy above its photograph, the cast's slot above the fishing row.
 // October 9: the wrangler leads the ride at full width (Jack's pick as the strongest photograph of the set), then its rows as they were.
 const RIDE: RoomItem[] = [
+  slot(SLOTS.openRide),
   full('DSC_8633'),
   full('IMG_3241'),
   row('DSC_8408', 'newflowersfield2'),
+  slot(SLOTS.breathA),
   full('JacksonPixelStretch'),
   row('DSC_8470', 'DSC_8680'),
   full('IMG_3236'),
   row('IMG_3278', 'DSC_8574'), // the horse: the cut-out, and the frame it was cut from, as two photographs
+  slot(SLOTS.breathB),
   row('DSC_8551', 'DSC_8630'),
   row('DSC_8454', 'DSC_8462'),
   row('DSC_8317', 'IMG_3309'),
@@ -151,6 +177,7 @@ const WATER: RoomItem[] = [
 ];
 
 const FIRE: RoomItem[] = [
+  slot(SLOTS.openFire),
   row('DSC_8480', 'DSC_8483'),
   row('DSC_8487', 'DSC_8490'),
   row('IMG_2384', 'IMG_2405'),

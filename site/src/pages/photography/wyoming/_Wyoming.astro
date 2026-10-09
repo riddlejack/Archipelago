@@ -6,6 +6,9 @@
 // drawn once into strips the page carries (#wy-ground). Rows, parts and slots are declared in _room.ts; the rail's lines are _Rail.astro; the page's script
 // is _page.ts. Nothing generated covers a photograph.
 //
+// Open stretches (_room.ts OPEN): slots of a height with nothing in them, so the ground has the window; the ride's
+// has its title standing in the scene (a placeholder, his to approve), its ink chosen from the ground under it.
+//
 // Not built (and not faked): the evening and the fire (#fire stands on the daylight sage), the fly cast re-seated on
 // the water (the old cast scene is out of its slot unless ?cast=1), the moonlit tilt back up, phones, and reduced
 // motion beyond the photograph and then still ground. Without WebGPU the photograph is the first screen of a plain page.
@@ -13,7 +16,7 @@ import Room from '../../../components/room/Room.astro';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import Rail from './_Rail.astro';
-import { DAY_GROUND, OPENER, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+import { DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
 import { weatherAt } from './_records';
 
 const room = wyomingRoom();
@@ -70,6 +73,12 @@ const hours = Object.fromEntries(
         <WyomingCast id="cast-scene" />
       </div>
       <div slot={SLOTS.caterpillar} class="wy-slot wy-catstrip" data-slot={SLOTS.caterpillar}></div>
+      <div slot={SLOTS.openRide} class="wy-slot wy-open" data-slot={SLOTS.openRide} style={`height:${OPEN[SLOTS.openRide] * 100}vh`}>
+        <h2 class="wy-open__title" data-announce data-wy-title>{RIDE_TITLE}</h2>
+      </div>
+      <div slot={SLOTS.breathA} class="wy-slot wy-open" data-slot={SLOTS.breathA} style={`height:${OPEN[SLOTS.breathA] * 100}vh`}></div>
+      <div slot={SLOTS.breathB} class="wy-slot wy-open" data-slot={SLOTS.breathB} style={`height:${OPEN[SLOTS.breathB] * 100}vh`}></div>
+      <div slot={SLOTS.openFire} class="wy-slot wy-open" data-slot={SLOTS.openFire} style={`height:${OPEN[SLOTS.openFire] * 100}vh`}></div>
       <Rail slot="instrument" />
     </Room>
     <script type="application/json" is:inline data-wy-times set:html={JSON.stringify(times)} />
@@ -203,8 +212,33 @@ const hours = Object.fromEntries(
   .room[data-room='wyoming'] .wy-slot[hidden] {
     display: none;
   }
-  .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):not(.wy-opener):empty {
+  .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):not(.wy-opener):not(.wy-open):empty {
     display: none;
+  }
+  /* An open stretch: a block of a height with nothing over the ground. The ride's title stands in it on the column's
+     own left edge, a third of a window down; no backing of any kind, only an ink chosen from the ground (_page.ts). */
+  .room[data-room='wyoming'] .wy-open {
+    display: block;
+    position: relative;
+    pointer-events: none;
+  }
+  .room[data-room='wyoming'] .wy-open__title {
+    position: absolute;
+    left: 24px;
+    top: 34vh;
+    margin: 0;
+    font: 400 44px/1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    letter-spacing: -0.01em;
+    color: #fdfbf3;
+  }
+  .room[data-room='wyoming'] .wy-open__title[data-wy-ink='dark'] {
+    color: #0b0c08;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .wy-open__title {
+      left: 16px;
+      font-size: 34px;
+    }
   }
   /* The rail's inks are chosen from the painted ground under it (_ink.ts) and switch at once: no easing on them,
      which would put a half-way grey on the ground. */
