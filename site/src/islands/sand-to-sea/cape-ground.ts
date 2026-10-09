@@ -13,7 +13,7 @@
 //    cliffs take rock.ts's stone from the side.
 import * as THREE from 'three/webgpu';
 import {
-  dFdx, dFdy, float, length, max, mix, normalize, positionWorld, saturate, smoothstep, texture, vec2, vec3,
+  Fn, If, dFdx, dFdy, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, vec2, vec3,
 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { noiseTaps } from './sand';
@@ -73,6 +73,8 @@ export interface CapeOptions {
   layout: Layout;
   /** world-space unit normal of the bare earth (normal.png) */
   macroNormal: any;
+  /** 0..1 how much of this ground is the cape's own to the eye (left out: all of it); where it is 0 nothing is read */
+  shows?: any;
   noise: THREE.Texture;
   /** rock-tone.png: a multiplier round mid grey (rock.ts) */
   rockTone: THREE.Texture;
@@ -90,103 +92,148 @@ const LEAF_LIT = [0.06, 0.075, 0.035] as const;
 export function capeSurface(o: CapeOptions) {
   const { rect, tones } = o.sheets.meta;
   const p = positionWorld;
-  // the sheets' u runs along x from the rectangle's first sample; v down the image (row 0 is the front edge, z = 0, and
-  // three flips images on the way in)
-  const u = o.xs.sub(rect.x0).div(rect.cell).add(0.5).div(rect.nx);
-  const v = float(1).sub(o.zs.sub(rect.z0).div(rect.cell).add(0.5).div(rect.nz));
-  const uv = vec2(u, v);
-  const inside = smoothstep(rect.x0, rect.x0 + 8, o.xs).mul(smoothstep(rect.x1, rect.x1 - 2, o.xs));
-  const albedo = texture(o.sheets.albedo, uv).rgb;
-  const C = texture(o.sheets.cover, uv);
-  // a texel of the cover sheet, in uv
-  const du = 1 / rect.nx, dv = 1 / rect.nz;
-  // the slab's x and z in uv: world to slab is (x, -z) for t and a, (-z, -x) for b; v runs against zs
+  const inside = capeInside(o.sheets, o.xs);
+  // The cape's ground is worked out only where it shows (`o.shows`; round three, B4: from the orbit it was read over
+  // the whole slab). Everything it reads from outside is set down before the branch, the pixel's reach included, and
+  // its maps are read with that reach (a map read inside a branch must be told it: sand.ts, tapWhere); what it gives
+  // back is read with `gate` in the sum, so it is read after the branch.
+  const inXs = property('float'), inZs = property('float'), inMacro = property('vec3'), inShows = property('float');
+  const pxX = property('vec3'), pxY = property('vec3'); // the pixel's reach on the ground, across and down
+  const outColor = property('vec3'), outN = property('vec3'), outRough = property('float'), outKept = property('float');
+  const outVeg = property('float'), outRelief = property('float');
   const ab = o.layout !== 'b';
-  const [sx, sy, sz] = o.sunDir;
-  const flat = Math.hypot(sx, sz) || 1;
-  const sunXs = ab ? sx / flat : -sz / flat, sunZs = ab ? -sz / flat : -sx / flat;
-  const sunTan = Math.max(sy, 0.05) / flat;
+  /** the slab's (xs, zs) change over a world step (dx, dz): t and a, (dx, -dz); b, (-dz, -dx) */
+  const slabStep = (r: any) => (ab ? vec2(r.x, r.z.negate()) : vec2(r.z.negate(), r.x.negate()));
+  /** the sheets' uv change over a pixel across and down (u along xs, v against zs) */
+  const sheetGrad = (r: any) => { const d = slabStep(r); return vec2(d.x.div(rect.cell * rect.nx), d.y.negate().div(rect.cell * rect.nz)); };
+  const sheetTap = (t: THREE.Texture, at: any) => texture(t, at).grad(sheetGrad(pxX), sheetGrad(pxY));
+  const toneTap = (at: any) => texture(o.sheets.tones, at).grad(sheetGrad(pxX).mul(vec2(0.5, 1)), sheetGrad(pxY).mul(vec2(0.5, 1)));
+  const worldTap = (t: THREE.Texture, at: any, size: number) => texture(t, at).grad(pxX.xz.div(size), pxY.xz.div(size));
+  const gate = Fn(() => {
+    pxX.assign(dFdx(p));
+    pxY.assign(dFdy(p));
+    inXs.assign(o.xs);
+    inZs.assign(o.zs);
+    inMacro.assign(o.macroNormal);
+    inShows.assign(o.shows ?? float(1));
+    outColor.assign(vec3(0));
+    outN.assign(inMacro);
+    outRough.assign(0.9);
+    outKept.assign(1);
+    outVeg.assign(0);
+    outRelief.assign(0);
+    If(inShows.greaterThan(0), () => {
+      // the sheets' u runs along x from the rectangle's first sample; v down the image (row 0 is the front edge, z = 0, and
+      // three flips images on the way in)
+      const u = inXs.sub(rect.x0).div(rect.cell).add(0.5).div(rect.nx);
+      const v = float(1).sub(inZs.sub(rect.z0).div(rect.cell).add(0.5).div(rect.nz));
+      const uv = vec2(u, v);
+      const albedo = sheetTap(o.sheets.albedo, uv).rgb;
+      const C = sheetTap(o.sheets.cover, uv);
+      // a texel of the cover sheet, in uv
+      const du = 1 / rect.nx, dv = 1 / rect.nz;
+      // the slab's x and z in uv: world to slab is (x, -z) for t and a, (-z, -x) for b; v runs against zs
+      const ab = o.layout !== 'b';
+      const [sx, sy, sz] = o.sunDir;
+      const flat = Math.hypot(sx, sz) || 1;
+      const sunXs = ab ? sx / flat : -sz / flat, sunZs = ab ? -sz / flat : -sx / flat;
+      const sunTan = Math.max(sy, 0.05) / flat;
 
-  // the canopy's (and the walls') height over the bare earth, metres, and its slope across the sheet
-  const relief = C.g.mul(6);
-  const rX = texture(o.sheets.cover, uv.add(vec2(du, 0))).g.mul(6), rZ = texture(o.sheets.cover, uv.sub(vec2(0, dv))).g.mul(6);
-  const gXs = rX.sub(relief).div(rect.cell), gZs = rZ.sub(relief).div(rect.cell);
-  // slab gradient to world: t and a, x = xs and z = -zs; b, x = -zs and z = -xs
-  const gWorld = ab ? vec3(gXs, 0, gZs.negate()) : vec3(gZs.negate(), 0, gXs.negate());
-  // its shadow down the sun: the canopy a metre, two and three and a half toward the sun, against the sun's height
-  const towards = (m: number) => texture(o.sheets.cover, uv.add(vec2(sunXs * m * du / rect.cell, -sunZs * m * dv / rect.cell))).g.mul(6);
-  const over = max(max(towards(1.0).sub(relief).sub(1.0 * sunTan), towards(2.0).sub(relief).sub(2.0 * sunTan)), towards(3.5).sub(relief).sub(3.5 * sunTan));
-  const castShade = smoothstep(0.0, 0.5, over);
+      // the canopy's (and the walls') height over the bare earth, metres, and its slope across the sheet
+      const relief = C.g.mul(6);
+      const rX = sheetTap(o.sheets.cover, uv.add(vec2(du, 0))).g.mul(6), rZ = sheetTap(o.sheets.cover, uv.sub(vec2(0, dv))).g.mul(6);
+      const gXs = rX.sub(relief).div(rect.cell), gZs = rZ.sub(relief).div(rect.cell);
+      // slab gradient to world: t and a, x = xs and z = -zs; b, x = -zs and z = -xs
+      const gWorld = ab ? vec3(gXs, 0, gZs.negate()) : vec3(gZs.negate(), 0, gXs.negate());
+      // its shadow down the sun: the canopy a metre, two and three and a half toward the sun, against the sun's height
+      const towards = (m: number) => sheetTap(o.sheets.cover, uv.add(vec2(sunXs * m * du / rect.cell, -sunZs * m * dv / rect.cell))).g.mul(6);
+      const over = max(max(towards(1.0).sub(relief).sub(1.0 * sunTan), towards(2.0).sub(relief).sub(2.0 * sunTan)), towards(3.5).sub(relief).sub(3.5 * sunTan));
+      const castShade = smoothstep(0.0, 0.5, over);
 
-  // the pixel's reach on the ground, for the hand-over and for detail that must fade before it crawls
-  const footprint = max(length(dFdx(p)), length(dFdy(p))).max(1e-4);
-  const near = smoothstep(0.42, 0.18, footprint);          // the picture's 0.5 m texels are two pixels or more
-  const fine = smoothstep(0.12, 0.04, footprint);           // detail of a few centimetres can show
+      // the pixel's reach on the ground, for the hand-over and for detail that must fade before it crawls
+      const footprint = max(length(pxX), length(pxY)).max(1e-4);
+      const near = smoothstep(0.42, 0.18, footprint);          // the picture's 0.5 m texels are two pixels or more
+      const fine = smoothstep(0.12, 0.04, footprint);           // detail of a few centimetres can show
 
-  const noise = noiseTaps(o.noise);
-  const n1 = noise.at(p.x.div(0.55), p.z.div(0.55), 0.31, 0.77);   // clumps and stones, about half a metre
-  const n2 = noise.at(p.x.div(1.7), p.z.div(1.7), 0.61, 0.13);     // a metre or two
-  const n0 = noise.at(p.x.div(0.17), p.z.div(0.17), 0.83, 0.47);   // leaves and grit
-  // the maquis' edge, sharpened under the sheet's texel by noise so a bush is not a blurred square
-  const vegSoft = C.r;
-  const vegSharp = smoothstep(0.42, 0.58, vegSoft.add(n1.x.mul(0.22)).add(n2.y.mul(0.12)));
-  const veg = mix(vegSoft, vegSharp, near);
-  const stone = C.b.mul(float(1).sub(veg));
+      const noise = noiseTaps(o.noise);
+      const n1 = noise.at(p.x.div(0.55), p.z.div(0.55), 0.31, 0.77);   // clumps and stones, about half a metre
+      const n2 = noise.at(p.x.div(1.7), p.z.div(1.7), 0.61, 0.13);     // a metre or two
+      const n0 = noise.at(p.x.div(0.17), p.z.div(0.17), 0.83, 0.47);   // leaves and grit
+      // the maquis' edge, sharpened under the sheet's texel by noise so a bush is not a blurred square
+      const vegSoft = C.r;
+      const vegSharp = smoothstep(0.42, 0.58, vegSoft.add(n1.x.mul(0.22)).add(n2.y.mul(0.12)));
+      const veg = mix(vegSoft, vegSharp, near);
+      const stone = C.b.mul(float(1).sub(veg));
 
-  // the two tones under the detail, side by side in one sheet (the bare stone left, the maquis right)
-  const tU = u.clamp(0.5 / tones.nx, 1 - 0.5 / tones.nx).mul(0.5);
-  const tv = v;
-  const bareTone = texture(o.sheets.tones, vec2(tU, tv)).rgb;
-  const vegTone = texture(o.sheets.tones, vec2(tU.add(0.5), tv)).rgb;
+      // the two tones under the detail, side by side in one sheet (the bare stone left, the maquis right)
+      const tU = u.clamp(0.5 / tones.nx, 1 - 0.5 / tones.nx).mul(0.5);
+      const tv = v;
+      const bareTone = toneTap(vec2(tU, tv)).rgb;
+      const vegTone = toneTap(vec2(tU.add(0.5), tv)).rgb;
 
-  // the stone near at hand: its grown tile's tone at two sizes (rock.ts's), lichen in orange patches and grit
-  o.rockTone.wrapS = o.rockTone.wrapT = THREE.RepeatWrapping;
-  // (with the photographed stone: the worn rock's tone and occlusion at its own size, and its relief from the normal
-  // tile at the same place, in place of the grown tone's second size and the slope that was read off its colours)
-  const cc0 = !!o.stoneTile;
-  const stoneUv = p.xz.div(2.4).add(0.37);
-  const toneAt = cc0 ? texture(o.rockTone, stoneUv) : null;
-  const toneA = toneAt ? vec3(toneAt.y.mul(mix(float(1), toneAt.w.div(0.9632), 0.5)).mul(2)) : texture(o.rockTone, p.xz.div(4.2).add(0.37)).rgb.mul(2);
-  const toneB = cc0 ? vec3(1) : texture(o.rockTone, p.xz.div(1.3).add(0.71)).rgb.mul(2);
-  const fineSlope = cc0 ? texture(o.stoneTile!, stoneUv).zw.mul(2).sub(1) : null;
-  const lichen = smoothstep(0.38, 0.62, n1.z.mul(0.7).add(n2.w.mul(0.5))).mul(smoothstep(0.2, 0.0, veg)).mul(0.55);
-  const stoneDetail = mix(vec3(1), toneA, 0.8).mul(mix(vec3(1), toneB, fine.mul(0.6)))
-    .mul(float(1).add(n0.y.mul(0.12).mul(fine)));
-  let bare: any = bareTone.mul(stoneDetail);
-  bare = mix(bare, bareTone.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.6)); // orange lichen on the grey (009)
-  // rubble: stones of a hand to a forearm in a paler mortar, where the survey says stone stands
-  const rubble = smoothstep(0.1, -0.1, n1.w.mul(0.8).add(n0.x.mul(0.4)));
-  bare = mix(bare, mix(bareTone.mul(0.92), bareTone.mul(1.12), rubble), stone.mul(0.7));
-  // the maquis near at hand: clumps lit on their crowns and dark in their gaps, dark olive to green-grey
-  const clump = saturate(n1.x.mul(0.5).add(n0.z.mul(0.35)).add(0.5));
-  const leaf = vegTone.mul(mix(float(0.55), float(1.3), clump)).mul(float(1).add(n0.w.mul(0.15).mul(fine)));
-  const nearColor = mix(bare, leaf, veg);
-  let color: any = mix(albedo, nearColor, near);
-  // the cast shadow of what stands is light, not colour; but its skirts are darker (the leaves' own shade, and the
-  // ground under them sees little sky)
-  const skirt = smoothstep(1.4, 0.25, relief).mul(veg).mul(0.28);
-  color = color.mul(float(1).sub(skirt));
+      // the stone near at hand: its grown tile's tone at two sizes (rock.ts's), lichen in orange patches and grit
+      o.rockTone.wrapS = o.rockTone.wrapT = THREE.RepeatWrapping;
+      // (with the photographed stone: the worn rock's tone and occlusion at its own size, and its relief from the normal
+      // tile at the same place, in place of the grown tone's second size and the slope that was read off its colours)
+      const cc0 = !!o.stoneTile;
+      const stoneUv = p.xz.div(2.4).add(0.37);
+      const toneAt = cc0 ? worldTap(o.rockTone, stoneUv, 2.4) : null;
+      const toneA = toneAt ? vec3(toneAt.y.mul(mix(float(1), toneAt.w.div(0.9632), 0.5)).mul(2)) : worldTap(o.rockTone, p.xz.div(4.2).add(0.37), 4.2).rgb.mul(2);
+      const toneB = cc0 ? vec3(1) : worldTap(o.rockTone, p.xz.div(1.3).add(0.71), 1.3).rgb.mul(2);
+      const fineSlope = cc0 ? worldTap(o.stoneTile!, stoneUv, 2.4).zw.mul(2).sub(1) : null;
+      const lichen = smoothstep(0.38, 0.62, n1.z.mul(0.7).add(n2.w.mul(0.5))).mul(smoothstep(0.2, 0.0, veg)).mul(0.55);
+      const stoneDetail = mix(vec3(1), toneA, 0.8).mul(mix(vec3(1), toneB, fine.mul(0.6)))
+        .mul(float(1).add(n0.y.mul(0.12).mul(fine)));
+      let bare: any = bareTone.mul(stoneDetail);
+      bare = mix(bare, bareTone.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.6)); // orange lichen on the grey (009)
+      // rubble: stones of a hand to a forearm in a paler mortar, where the survey says stone stands
+      const rubble = smoothstep(0.1, -0.1, n1.w.mul(0.8).add(n0.x.mul(0.4)));
+      bare = mix(bare, mix(bareTone.mul(0.92), bareTone.mul(1.12), rubble), stone.mul(0.7));
+      // the maquis near at hand: clumps lit on their crowns and dark in their gaps, dark olive to green-grey
+      const clump = saturate(n1.x.mul(0.5).add(n0.z.mul(0.35)).add(0.5));
+      const leaf = vegTone.mul(mix(float(0.55), float(1.3), clump)).mul(float(1).add(n0.w.mul(0.15).mul(fine)));
+      const nearColor = mix(bare, leaf, veg);
+      let color: any = mix(albedo, nearColor, near);
+      // the cast shadow of what stands is light, not colour; but its skirts are darker (the leaves' own shade, and the
+      // ground under them sees little sky)
+      const skirt = smoothstep(1.4, 0.25, relief).mul(veg).mul(0.28);
+      color = color.mul(float(1).sub(skirt));
 
-  // the normal: the bare earth's, turned by what stands on it (the maquis' crowns to the light, its sides away), and the
-  // stone's tile close by
-  const standsUp = smoothstep(0.1, 0.5, relief);
-  const lean = gWorld.mul(mix(float(0.55), float(0.9), near)).mul(standsUp);
-  // (the grown tone's channels read as a slope wrinkled the cape's ground like paper; the worn rock's own relief does not)
-  const tileSlope = (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
-    : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
-  const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.5).mul(veg).mul(near);
-  const normal = normalize(o.macroNormal.sub(lean).add(tileSlope).add(crownBump));
+      // the normal: the bare earth's, turned by what stands on it (the maquis' crowns to the light, its sides away), and the
+      // stone's tile close by
+      const standsUp = smoothstep(0.1, 0.5, relief);
+      const lean = gWorld.mul(mix(float(0.55), float(0.9), near)).mul(standsUp);
+      // (the grown tone's channels read as a slope wrinkled the cape's ground like paper; the worn rock's own relief does not)
+      const tileSlope = (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
+        : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
+      const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.5).mul(veg).mul(near);
+      const normal = normalize(inMacro.sub(lean).add(tileSlope).add(crownBump));
 
+      outColor.assign(color);
+      outN.assign(normal);
+      outRough.assign(mix(float(0.86), float(0.93), veg));
+      outKept.assign(float(1).sub(castShade.mul(0.85)));
+      outVeg.assign(veg);
+      outRelief.assign(relief);
+    });
+    return float(0);
+  })();
   return {
-    color,
-    normal,
-    roughness: mix(float(0.86), float(0.93), veg),
+    color: outColor.add(gate),
+    normal: outN.add(gate),
+    roughness: outRough.add(gate),
     /** where the cape's sheets apply (1 inside their rectangle) */
     inside,
     /** 0..1, the sun's light kept on this ground (what stands toward the sun shades it) */
-    sunKept: float(1).sub(castShade.mul(0.85)),
-    veg,
-    relief,
+    sunKept: outKept.add(gate),
+    veg: outVeg.add(gate),
+    relief: outRelief.add(gate),
     leafLit: vec3(...LEAF_LIT),
   };
+}
+
+/** Where the cape's sheets apply (1 inside their rectangle), from the slab's own x. */
+export function capeInside(sheets: CapeSheets, xs: any) {
+  const { rect } = sheets.meta;
+  return smoothstep(rect.x0, rect.x0 + 8, xs).mul(smoothstep(rect.x1, rect.x1 - 2, xs));
 }

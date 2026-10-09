@@ -357,186 +357,208 @@ export function sandSurface(o: SandOptions) {
     windMs: uniform(o.windMs ?? 8), // metres a second at 10 m (the record's)
   };
 
-  const noise = noiseTaps(o.noise);
-  const p = positionWorld;
-  const N0 = normalize(o.macroNormal ?? normalWorld);
-  const along = p.x.mul(u.wind.x).add(p.z.mul(u.wind.y)); // metres downwind
-  const across = p.z.mul(u.wind.x).sub(p.x.mul(u.wind.y)); // metres across it
-  // A dune's back is never one clean curve: low swells a few metres to a few tens of metres long ride on it, lying
-  // across the wind, and they are what the light pools in. They are given to the light only, not to the mesh.
-  // (noise.json's `anchors` say where each still noise starts on the tile; bake the tile again and copy them again.)
-  const wind3 = vec3(u.wind.x, 0, u.wind.y);
-  const side3 = vec3(u.wind.y.negate(), 0, u.wind.x);
-  const swellA = noise.at(along.div(34), across.div(85), 0.9062, 0.625).y.mul(0.2)
-    .add(noise.at(along.div(9.5), across.div(27), 0.3457, 0.3672).x.mul(0.085));
-  const swellB = noise.at(along.div(70), across.div(46), 0.0566, 0.4844).w.mul(0.1);
-  const gentle = smoothstep(0.82, 0.93, N0.y); // none on a slip face
-  // The ripples bend over the rolls the light shows (the swells above, given to the light only, so the ripples cannot
-  // drape over them): a roll's cross-wind tilt turns them, about 20 degrees either way at a typical flank (swellB's
-  // spread is 0.027) and 35 at the most, the same for a pixel's three vertices, so each patch turns about its own
-  // vertex and the turn sweeps smoothly across the grid. `?bend=0` leaves it out; the dunes' own rolls are in the
-  // baked sheet (ripple-dir.png).
-  const bend = q.get('bend') === '0' ? float(0) : swellB.div(0.027).mul(0.35).add(swellA.mul(2.0)).clamp(-0.6, 0.6);
-  // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the two
-  const reachX = dFdx(p), reachY = dFdy(p);
-  const footprint = max(length(reachX), length(reachY)).max(1e-4);
-  // (a lens among the dunes: near ground within a few tens of metres. It was read from the pixel's footprint, which at
-  // device pixels is under 10 cm a pixel from 230 m straight down as well, so from above the swells were drawn at 2.4
-  // times and lay as dark blotches over the beach, 06's "tiger stripe"; now from the distance to the lens)
-  const among = float(1).sub(smoothstep(25, 90, length(cameraPosition.sub(p)))).mul(float(1).sub(smoothstep(0.1, 0.55, footprint)));
-  const N = normalize(N0.add(wind3.mul(swellA).add(side3.mul(swellB)).mul(gentle).mul(u.swell).mul(mix(float(1), float(2.4), among))));
-
-  // where there are ripples: not on a slip face (steep and facing downwind), thinner on anything steep
-  const lee = saturate(dot(N, wind3).mul(3.0));
-  const steep = smoothstep(0.90, 0.845, N.y); // 26 to 32 degrees
-  const slip = steep.mul(lee);
-  // (his low dunes' lees, the faces turned to his lens, carry ripples right up under the brink: only a face at
-  // repose, or one turned well down the wind, is smooth)
-  // and not everywhere alike: in his frames the ripples stand up in some stretches and lie low in others
-  const stand = smoothstep(-0.55, 0.35, noise.at(p.x.div(46), p.z.div(46), 0.7656, 0.5312).w);
-  const standNear = noise.at(along.div(7), across.div(13), 0.1133, 0.3027).y.mul(0.5).add(0.5);
-  // (nor in the wind's shadow just over a sharp brink: a face turned downwind by 17 degrees or more is smooth; the
-  // first version smoothed anything turned downwind by four, which took the ripples off every lee he photographed)
-  const sheltered = smoothstep(0.24, 0.4, dot(N0, wind3));
-  const rippled = float(1).sub(slip).mul(float(1).sub(sheltered)).mul(mix(0.35, 1.0, stand)).mul(mix(0.6, 1.0, standNear));
-
-  // his ripples show once they are a few pixels apart, and give way to the larger stand-in as they fall under that
-  const [l0, l1] = SAND.wavelengths;
-  const seen = (lambda: number) => smoothstep(1.3, 3.2, float(lambda).div(footprint));
-  const w0 = seen(l0);
-  const w1 = smoothstep(2.6, 4.6, float(l1).div(footprint)).mul(float(1).sub(smoothstep(2.0, 5.0, float(l0).div(footprint)))).mul(0.45).mul(u.forms);
-  const shows = o.shows ?? float(1);
   // (`?exemplar=0` leaves his sand out, for measuring what it costs)
-  const none = { slope: vec2(0, 0), height: float(0), albedo: float(0) };
   const useExemplar = q.get('exemplar') !== '0';
   // (`?ripdir=0` lays them all along the record's wind, as before the dunes steered them)
   // (a sand laid without a sheet of its own, the worm's patch over the same ground, takes the last one the ground was
   // given, so its ripples run on across the patch's edge)
   if (o.rippleDir) lastRippleDir = o.rippleDir;
   const dirs = q.get('ripdir') === '0' ? undefined : (o.rippleDir ?? lastRippleDir);
-  const near0 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37, dirs, bend) : none;
-  const far1 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21, dirs, bend) : none;
-  const slopeW = near0.slope.mul(w0).add(far1.slope.mul(w1)).mul(u.ripple).mul(rippled);
-  // height as a share of a ripple's (for the tone near the lens), and the albedo's log
-  const rippleHeight = near0.height.mul(w0).add(far1.height.mul(w1).div(5)).div(SAND.wavelengths[0] / 15).mul(rippled);
-  const albedoLog = near0.albedo.mul(w0).add(far1.albedo.mul(w1).mul(0.6));
+  // The sand is worked out only where it shows (round three, B4: from the orbit it was read over the whole slab).
+  // Everything it reads from outside is set down before the branch, the pixel's reach included (tapWhere's rule), and
+  // what it gives back is read with `gate` in the sum, so it is read after the branch.
+  const inMacro = property('vec3'), inShows = property('float'), rX = property('vec3'), rY = property('vec3');
+  const outColor = property('vec3'), outN = property('vec3'), outE = property('vec3'), outRelief = property('float');
+  const gate = Fn(() => {
+    rX.assign(dFdx(positionWorld));
+    rY.assign(dFdy(positionWorld));
+    inMacro.assign(o.macroNormal ?? normalWorld);
+    inShows.assign(o.shows ?? float(1));
+    outColor.assign(vec3(0));
+    outN.assign(normalize(inMacro));
+    outE.assign(vec3(0));
+    outRelief.assign(0);
+    If(inShows.greaterThan(0), () => {
+      const noise = noiseTaps(o.noise);
+      const p = positionWorld;
+      const N0 = normalize(inMacro);
+      const along = p.x.mul(u.wind.x).add(p.z.mul(u.wind.y)); // metres downwind
+      const across = p.z.mul(u.wind.x).sub(p.x.mul(u.wind.y)); // metres across it
+      // A dune's back is never one clean curve: low swells a few metres to a few tens of metres long ride on it, lying
+      // across the wind, and they are what the light pools in. They are given to the light only, not to the mesh.
+      // (noise.json's `anchors` say where each still noise starts on the tile; bake the tile again and copy them again.)
+      const wind3 = vec3(u.wind.x, 0, u.wind.y);
+      const side3 = vec3(u.wind.y.negate(), 0, u.wind.x);
+      const swellA = noise.at(along.div(34), across.div(85), 0.9062, 0.625).y.mul(0.2)
+        .add(noise.at(along.div(9.5), across.div(27), 0.3457, 0.3672).x.mul(0.085));
+      const swellB = noise.at(along.div(70), across.div(46), 0.0566, 0.4844).w.mul(0.1);
+      const gentle = smoothstep(0.82, 0.93, N0.y); // none on a slip face
+      // The ripples bend over the rolls the light shows (the swells above, given to the light only, so the ripples cannot
+      // drape over them): a roll's cross-wind tilt turns them, about 20 degrees either way at a typical flank (swellB's
+      // spread is 0.027) and 35 at the most, the same for a pixel's three vertices, so each patch turns about its own
+      // vertex and the turn sweeps smoothly across the grid. `?bend=0` leaves it out; the dunes' own rolls are in the
+      // baked sheet (ripple-dir.png).
+      const bend = q.get('bend') === '0' ? float(0) : swellB.div(0.027).mul(0.35).add(swellA.mul(2.0)).clamp(-0.6, 0.6);
+      // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the two
+      const reachX = rX, reachY = rY;
+      const footprint = max(length(reachX), length(reachY)).max(1e-4);
+      // (a lens among the dunes: near ground within a few tens of metres. It was read from the pixel's footprint, which at
+      // device pixels is under 10 cm a pixel from 230 m straight down as well, so from above the swells were drawn at 2.4
+      // times and lay as dark blotches over the beach, 06's "tiger stripe"; now from the distance to the lens)
+      const among = float(1).sub(smoothstep(25, 90, length(cameraPosition.sub(p)))).mul(float(1).sub(smoothstep(0.1, 0.55, footprint)));
+      const N = normalize(N0.add(wind3.mul(swellA).add(side3.mul(swellB)).mul(gentle).mul(u.swell).mul(mix(float(1), float(2.4), among))));
 
-  // the ripples' slopes on the dune's own surface: the world's x and z laid along it
-  const Tx = normalize(vec3(1, 0, 0).sub(N.mul(N.x)));
-  const Tz = normalize(vec3(0, 0, 1).sub(N.mul(N.z)));
-  const n = normalize(N.sub(Tx.mul(slopeW.x)).sub(Tz.mul(slopeW.y)));
+      // where there are ripples: not on a slip face (steep and facing downwind), thinner on anything steep
+      const lee = saturate(dot(N, wind3).mul(3.0));
+      const steep = smoothstep(0.90, 0.845, N.y); // 26 to 32 degrees
+      const slip = steep.mul(lee);
+      // (his low dunes' lees, the faces turned to his lens, carry ripples right up under the brink: only a face at
+      // repose, or one turned well down the wind, is smooth)
+      // and not everywhere alike: in his frames the ripples stand up in some stretches and lie low in others
+      const stand = smoothstep(-0.55, 0.35, noise.at(p.x.div(46), p.z.div(46), 0.7656, 0.5312).w);
+      const standNear = noise.at(along.div(7), across.div(13), 0.1133, 0.3027).y.mul(0.5).add(0.5);
+      // (nor in the wind's shadow just over a sharp brink: a face turned downwind by 17 degrees or more is smooth; the
+      // first version smoothed anything turned downwind by four, which took the ripples off every lee he photographed)
+      const sheltered = smoothstep(0.24, 0.4, dot(N0, wind3));
+      const rippled = float(1).sub(slip).mul(float(1).sub(sheltered)).mul(mix(0.35, 1.0, stand)).mul(mix(0.6, 1.0, standNear));
 
-  // tone: slow patches, troughs a touch darker than crests, slid sand a touch paler (the pale streaks combed down the
-  // wind are gone: from above they were fixed stripes, 06's "tiger stripe")
-  const patch = noise.at(p.x.div(70), p.z.div(70), 0.4922, 0.7285).w;
-  // (a lens low over the sand looks into each ripple's lee, which a flat sheet with a normal map cannot show it; so
-  // near the lens a trough is a little darker than its crests, by its height)
-  const tone = float(1).add(patch.mul(0.05)).add(rippleHeight.mul(mix(float(0.05), float(0.16), among))).add(slip.mul(0.05));
-  // Paler on the windward backs and the crests (the wind's fine sand, scoured), redder in the lees and the hollows
-  // under them, where the coarser, iron-stained grains lie; the slow patches lean the same way.
-  const facing = dot(N0, wind3);
-  const pale = saturate(facing.negate().mul(5)).mul(gentle).mul(0.7).add(saturate(patch.mul(1.8)).mul(0.3));
-  const red = saturate(facing.mul(4)).mul(0.75).add(saturate(patch.negate().mul(1.8)).mul(0.25));
-  const hue = mix(vec3(1), vec3(1.07, 1.055, 1.03), pale).mul(mix(vec3(1), vec3(0.99, 0.91, 0.8), red));
-  // his sand's own speckle (darker grains are redder: the blue goes first)
-  const grain = exp(vec3(0.9, 1.05, 1.35).mul(albedoLog));
-  // And the grains themselves, close and low (his 05: not convincing as sand): sand a few metres off is a
-  // speckle of single grains, pale quartz and darker iron-stained ones, finer than his exemplar's 5 mm texels. A
-  // hash on a grid fixed in the world, a cell one and a half pixels across, the two sizes either side of the pixel's
-  // own blended by how far between them it is, so it neither crawls nor pops as the lens moves; gone by 5 cm a pixel
-  // (`?grains=0` leaves it out).
-  const cellHash = (c: any) => fract(sin(dot(floor(p.div(c)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
-  const lodG = footprint.mul(1.5).max(0.0005).log2();
-  const cG = pow(float(2), floor(lodG));
-  const speck = mix(cellHash(cG), cellHash(cG.mul(2)), fract(lodG)).sub(0.5);
-  const grainsK = q.get('grains') === '0' ? float(0) : float(1).sub(smoothstep(0.012, 0.05, footprint)).mul(0.3);
-  const grains = vec3(1).add(vec3(0.85, 1.0, 1.25).mul(speck).mul(grainsK));
+      // his ripples show once they are a few pixels apart, and give way to the larger stand-in as they fall under that
+      const [l0, l1] = SAND.wavelengths;
+      const seen = (lambda: number) => smoothstep(1.3, 3.2, float(lambda).div(footprint));
+      const w0 = seen(l0);
+      const w1 = smoothstep(2.6, 4.6, float(l1).div(footprint)).mul(float(1).sub(smoothstep(2.0, 5.0, float(l0).div(footprint)))).mul(0.45).mul(u.forms);
+      const shows = inShows;
+      const none = { slope: vec2(0, 0), height: float(0), albedo: float(0) };
+      const near0 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37, dirs, bend) : none;
+      const far1 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21, dirs, bend) : none;
+      const slopeW = near0.slope.mul(w0).add(far1.slope.mul(w1)).mul(u.ripple).mul(rippled);
+      // height as a share of a ripple's (for the tone near the lens), and the albedo's log
+      const rippleHeight = near0.height.mul(w0).add(far1.height.mul(w1).div(5)).div(SAND.wavelengths[0] / 15).mul(rippled);
+      const albedoLog = near0.albedo.mul(w0).add(far1.albedo.mul(w1).mul(0.6));
 
-  // Sand on the move, two ways, both down the wind in gusts that travel with it.
-  // Near the lens: the room's streamers, threads of saltating sand racing over the ripples (_sand-to-sea-glsl.ts,
-  // streamers), here in metres on the ground. They are threads where a noise crosses nothing, never thinner than a
-  // pixel and a bit (their width follows the noise's own footprint, so they grey out instead of flickering), in
-  // patches that come and go with the gusts, grainy along their length.
-  const gustN = gustNoise(noise, along, across, u.time, u.windMs);
-  const exposed = saturate(float(1).sub(lee.mul(steep).mul(1.4))).mul(smoothstep(-0.25, 0.1, dot(N, wind3).negate().add(0.12)));
-  const nearLens = float(1).sub(smoothstep(0.03, 0.09, footprint));
-  // (the threads' four taps are read only near the lens and where a patch of them is: two branches, with everything
-  // they read set down before them and the width worked out from the pixel's footprint, not fwidth, which may not be
-  // taken inside a branch)
-  const threads = Fn(() => {
-    const fp = property('float'), ex = property('float'), al = property('float'), acr = property('float'), g = property('float');
-    const out = property('float');
-    fp.assign(footprint); ex.assign(exposed.mul(nearLens).mul(u.blow)); al.assign(along); acr.assign(across); g.assign(gustN);
-    out.assign(0);
-    If(ex.greaterThan(0.002), () => {
-      const gw = smoothstep(-0.3, 0.6, g).mul(0.7).add(0.65); // 0.65 at a lull, 1.35 in a 31 mph gust
-      const aa = al.sub(u.time.mul(u.windMs).mul(0.33).mul(gw)); // the grain cloud: a third of the 10 m wind
-      // the patches the threads run in, first: where there are none, nothing more is read
-      const patchy = smoothstep(-0.2, 0.45, noise.at(aa.mul(0.045), acr.mul(0.09), 0.61, 0.43).z.mul(2.6).add(gw.sub(1).mul(0.9)));
-      If(patchy.greaterThan(0.002), () => {
-        const bb = acr.add(sin(aa.mul(0.5).add(sin(acr.mul(1.7)).mul(2.1))).mul(0.45))
-          .add(turning(noise.at(aa.mul(0.1), acr.mul(0.3), 0.73, 0.29), u.time.mul(0.12)).mul(2.2));
-        // (a noise of these frequencies changes by about 1.3 a metre across the threads and 0.15 along them)
-        const n1 = turning(noise.at(aa.mul(0.03), bb.mul(0.32), 0.21, 0.83), u.time.mul(0.08)).mul(2.6);
-        const k1 = max(fp.mul(1.7), 0.11);
-        const line1 = exp(n1.div(k1).pow(2).negate()).mul(min(float(1), float(0.16).div(k1)));
-        // (the finer threads and the grains are the same tap's other channels, read at the finer scale's place)
-        const n2 = turning(noise.at(aa.mul(0.045), bb.mul(0.7), 0.47, 0.09), u.time.mul(0.1).add(3));
-        const k2 = max(fp.mul(3.6), 0.08);
-        const line2 = exp(n2.mul(2.6).div(k2).pow(2).negate()).mul(min(float(1), float(0.12).div(k2))).mul(0.6);
-        const grain = fract(sin(dot(vec2(floor(aa.div(fp.mul(1.6).max(0.004))), floor(bb.mul(2))), vec2(12.9898, 78.233))).mul(43758.5453));
-        out.assign(max(line1, line2).mul(patchy).mul(mix(0.6, 1.0, smoothstep(0.25, 0.75, grain))).mul(0.5).mul(ex));
-      });
+      // the ripples' slopes on the dune's own surface: the world's x and z laid along it
+      const Tx = normalize(vec3(1, 0, 0).sub(N.mul(N.x)));
+      const Tz = normalize(vec3(0, 0, 1).sub(N.mul(N.z)));
+      const n = normalize(N.sub(Tx.mul(slopeW.x)).sub(Tz.mul(slopeW.y)));
+
+      // tone: slow patches, troughs a touch darker than crests, slid sand a touch paler (the pale streaks combed down the
+      // wind are gone: from above they were fixed stripes, 06's "tiger stripe")
+      const patch = noise.at(p.x.div(70), p.z.div(70), 0.4922, 0.7285).w;
+      // (a lens low over the sand looks into each ripple's lee, which a flat sheet with a normal map cannot show it; so
+      // near the lens a trough is a little darker than its crests, by its height)
+      const tone = float(1).add(patch.mul(0.05)).add(rippleHeight.mul(mix(float(0.05), float(0.16), among))).add(slip.mul(0.05));
+      // Paler on the windward backs and the crests (the wind's fine sand, scoured), redder in the lees and the hollows
+      // under them, where the coarser, iron-stained grains lie; the slow patches lean the same way.
+      const facing = dot(N0, wind3);
+      const pale = saturate(facing.negate().mul(5)).mul(gentle).mul(0.7).add(saturate(patch.mul(1.8)).mul(0.3));
+      const red = saturate(facing.mul(4)).mul(0.75).add(saturate(patch.negate().mul(1.8)).mul(0.25));
+      const hue = mix(vec3(1), vec3(1.07, 1.055, 1.03), pale).mul(mix(vec3(1), vec3(0.99, 0.91, 0.8), red));
+      // his sand's own speckle (darker grains are redder: the blue goes first)
+      const grain = exp(vec3(0.9, 1.05, 1.35).mul(albedoLog));
+      // And the grains themselves, close and low (his 05: not convincing as sand): sand a few metres off is a
+      // speckle of single grains, pale quartz and darker iron-stained ones, finer than his exemplar's 5 mm texels. A
+      // hash on a grid fixed in the world, a cell one and a half pixels across, the two sizes either side of the pixel's
+      // own blended by how far between them it is, so it neither crawls nor pops as the lens moves; gone by 5 cm a pixel
+      // (`?grains=0` leaves it out).
+      const cellHash = (c: any) => fract(sin(dot(floor(p.div(c)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
+      const lodG = footprint.mul(1.5).max(0.0005).log2();
+      const cG = pow(float(2), floor(lodG));
+      const speck = mix(cellHash(cG), cellHash(cG.mul(2)), fract(lodG)).sub(0.5);
+      const grainsK = q.get('grains') === '0' ? float(0) : float(1).sub(smoothstep(0.012, 0.05, footprint)).mul(0.3);
+      const grains = vec3(1).add(vec3(0.85, 1.0, 1.25).mul(speck).mul(grainsK));
+
+      // Sand on the move, two ways, both down the wind in gusts that travel with it.
+      // Near the lens: the room's streamers, threads of saltating sand racing over the ripples (_sand-to-sea-glsl.ts,
+      // streamers), here in metres on the ground. They are threads where a noise crosses nothing, never thinner than a
+      // pixel and a bit (their width follows the noise's own footprint, so they grey out instead of flickering), in
+      // patches that come and go with the gusts, grainy along their length.
+      const gustN = gustNoise(noise, along, across, u.time, u.windMs);
+      const exposed = saturate(float(1).sub(lee.mul(steep).mul(1.4))).mul(smoothstep(-0.25, 0.1, dot(N, wind3).negate().add(0.12)));
+      const nearLens = float(1).sub(smoothstep(0.03, 0.09, footprint));
+      // (the threads' four taps are read only near the lens and where a patch of them is: two branches, with everything
+      // they read set down before them and the width worked out from the pixel's footprint, not fwidth, which may not be
+      // taken inside a branch)
+      const threads = Fn(() => {
+        const fp = property('float'), ex = property('float'), al = property('float'), acr = property('float'), g = property('float');
+        const out = property('float');
+        fp.assign(footprint); ex.assign(exposed.mul(nearLens).mul(u.blow)); al.assign(along); acr.assign(across); g.assign(gustN);
+        out.assign(0);
+        If(ex.greaterThan(0.002), () => {
+          const gw = smoothstep(-0.3, 0.6, g).mul(0.7).add(0.65); // 0.65 at a lull, 1.35 in a 31 mph gust
+          const aa = al.sub(u.time.mul(u.windMs).mul(0.33).mul(gw)); // the grain cloud: a third of the 10 m wind
+          // the patches the threads run in, first: where there are none, nothing more is read
+          const patchy = smoothstep(-0.2, 0.45, noise.at(aa.mul(0.045), acr.mul(0.09), 0.61, 0.43).z.mul(2.6).add(gw.sub(1).mul(0.9)));
+          If(patchy.greaterThan(0.002), () => {
+            const bb = acr.add(sin(aa.mul(0.5).add(sin(acr.mul(1.7)).mul(2.1))).mul(0.45))
+              .add(turning(noise.at(aa.mul(0.1), acr.mul(0.3), 0.73, 0.29), u.time.mul(0.12)).mul(2.2));
+            // (a noise of these frequencies changes by about 1.3 a metre across the threads and 0.15 along them)
+            const n1 = turning(noise.at(aa.mul(0.03), bb.mul(0.32), 0.21, 0.83), u.time.mul(0.08)).mul(2.6);
+            const k1 = max(fp.mul(1.7), 0.11);
+            const line1 = exp(n1.div(k1).pow(2).negate()).mul(min(float(1), float(0.16).div(k1)));
+            // (the finer threads and the grains are the same tap's other channels, read at the finer scale's place)
+            const n2 = turning(noise.at(aa.mul(0.045), bb.mul(0.7), 0.47, 0.09), u.time.mul(0.1).add(3));
+            const k2 = max(fp.mul(3.6), 0.08);
+            const line2 = exp(n2.mul(2.6).div(k2).pow(2).negate()).mul(min(float(1), float(0.12).div(k2))).mul(0.6);
+            const grain = fract(sin(dot(vec2(floor(aa.div(fp.mul(1.6).max(0.004))), floor(bb.mul(2))), vec2(12.9898, 78.233))).mul(43758.5453));
+            out.assign(max(line1, line2).mul(patchy).mul(mix(0.6, 1.0, smoothstep(0.25, 0.75, grain))).mul(0.5).mul(ex));
+          });
+        });
+        return out;
+      })();
+      // From the air: long pale snakes a few metres wide (what the threads are from a hundred metres up), which melt
+      // into the tone from very far.
+      const run = along.sub(u.time.mul(u.windMs).mul(0.5));
+      const meander = turning(noise.at(along.div(55), across.div(40), 0.31, 0.77), u.time.mul(0.05)).mul(9);
+      const snakeA = float(1).sub(turning(noise.at(run.div(42), across.add(meander).div(3.6), 0.05, 0.37), u.time.mul(0.11)).abs());
+      const snakeB = float(1).sub(turning(noise.at(run.div(19), across.add(meander).div(1.7), 0.61, 0.13), u.time.mul(0.17).add(4)).abs());
+      const gust = smoothstep(-0.25, 0.55, gustN);
+      const fromAir = float(1).sub(smoothstep(6, 26, footprint)).mul(smoothstep(0.07, 0.3, footprint));
+      // (off by default since round three: from above they read as wood grain, not sand on the move; `?snakes=1`)
+      const snakesOn = q.get('snakes') === '1' ? 1 : 0;
+      const streamers: any = !snakesOn ? float(0) : pow(snakeA, 7).mul(0.75).add(pow(snakeB, 9).mul(0.45)).mul(gust).mul(exposed).mul(u.blow).mul(fromAir).mul(snakesOn);
+
+      // grains that flash: sparse cells whose own facet happens to mirror the sun; cell size follows the pixel so they
+      // neither crawl nor vanish with distance
+      const lod = floor(footprint.log2());
+      const cell = pow(float(2), lod).mul(1.6);
+      const gp = vec3(p.x, p.y, p.z).div(cell);
+      const gi = floor(gp);
+      const rnd = fract(sin(dot(gi, vec3(127.1, 311.7, 74.7))).mul(43758.5453));
+      const rnd2 = fract(sin(dot(gi, vec3(269.5, 183.3, 246.1))).mul(43758.5453));
+      const V = normalize(cameraPosition.sub(p));
+      const H = normalize(V.add(u.sun));
+      const facet = normalize(n.add(vec3(rnd.sub(0.5), 0, rnd2.sub(0.5)).mul(0.9)));
+      // (a sunlit dune glitters: about a quarter of the cells are grains whose facet can mirror the sun, and a facet does
+      // so only within a few degrees, so a fraction of a degree of the lens does not flip them)
+      const flash = pow(saturate(dot(facet, H)), 150).mul(smoothstep(0.72, 1.0, rnd)).mul(saturate(dot(N, u.sun).mul(4)))
+        .mul(float(1).sub(smoothstep(0.08, 0.4, footprint))); // only near: from across the slab they would be specks
+
+      const sandColour = u.albedo.mul(tone).mul(hue).mul(grain).mul(grains);
+      // A steep face turned from the sun (a slip face, a lee under a brink) looks out at the lit interdune and the next
+      // dune's lit back, and takes far more of their light than a hollow's floor does: its own warm bounce, coming in as
+      // the face turns from the sun, so the shade is a gradient lifted from the brink down, not a dark stroke.
+      const awayFromSun = smoothstep(0.12, -0.25, dot(N0, u.sun));
+      const facesLitSand = smoothstep(0.96, 0.82, N0.y);
+      const slipBounce = sandColour.mul(vec3(0.15, 0.068, 0.013)).mul(awayFromSun.mul(facesLitSand));
+      outColor.assign(mix(mix(sandColour, vec3(0.93, 0.74, 0.47), saturate(streamers.mul(0.55))), u.albedo.mul(1.22), saturate(threads)));
+      outN.assign(n);
+      outE.assign(vec3(1.0, 0.93, 0.8).mul(flash).mul(u.sparkle).mul(3.0).add(slipBounce));
+      outRelief.assign(near0.height.mul(w0).mul(rippled));
     });
-    return out;
+    return float(0);
   })();
-  // From the air: long pale snakes a few metres wide (what the threads are from a hundred metres up), which melt
-  // into the tone from very far.
-  const run = along.sub(u.time.mul(u.windMs).mul(0.5));
-  const meander = turning(noise.at(along.div(55), across.div(40), 0.31, 0.77), u.time.mul(0.05)).mul(9);
-  const snakeA = float(1).sub(turning(noise.at(run.div(42), across.add(meander).div(3.6), 0.05, 0.37), u.time.mul(0.11)).abs());
-  const snakeB = float(1).sub(turning(noise.at(run.div(19), across.add(meander).div(1.7), 0.61, 0.13), u.time.mul(0.17).add(4)).abs());
-  const gust = smoothstep(-0.25, 0.55, gustN);
-  const fromAir = float(1).sub(smoothstep(6, 26, footprint)).mul(smoothstep(0.07, 0.3, footprint));
-  // (off by default since round three: from above they read as wood grain, not sand on the move; `?snakes=1`)
-  const snakesOn = q.get('snakes') === '1' ? 1 : 0;
-  const streamers = pow(snakeA, 7).mul(0.75).add(pow(snakeB, 9).mul(0.45)).mul(gust).mul(exposed).mul(u.blow).mul(fromAir).mul(snakesOn);
-
-  // grains that flash: sparse cells whose own facet happens to mirror the sun; cell size follows the pixel so they
-  // neither crawl nor vanish with distance
-  const lod = floor(footprint.log2());
-  const cell = pow(float(2), lod).mul(1.6);
-  const gp = vec3(p.x, p.y, p.z).div(cell);
-  const gi = floor(gp);
-  const rnd = fract(sin(dot(gi, vec3(127.1, 311.7, 74.7))).mul(43758.5453));
-  const rnd2 = fract(sin(dot(gi, vec3(269.5, 183.3, 246.1))).mul(43758.5453));
-  const V = normalize(cameraPosition.sub(p));
-  const H = normalize(V.add(u.sun));
-  const facet = normalize(n.add(vec3(rnd.sub(0.5), 0, rnd2.sub(0.5)).mul(0.9)));
-  // (a sunlit dune glitters: about a quarter of the cells are grains whose facet can mirror the sun, and a facet does
-  // so only within a few degrees, so a fraction of a degree of the lens does not flip them)
-  const flash = pow(saturate(dot(facet, H)), 150).mul(smoothstep(0.72, 1.0, rnd)).mul(saturate(dot(N, u.sun).mul(4)))
-    .mul(float(1).sub(smoothstep(0.08, 0.4, footprint))); // only near: from across the slab they would be specks
-
-  const sandColour = u.albedo.mul(tone).mul(hue).mul(grain).mul(grains);
-  // A steep face turned from the sun (a slip face, a lee under a brink) looks out at the lit interdune and the next
-  // dune's lit back, and takes far more of their light than a hollow's floor does: its own warm bounce, coming in as
-  // the face turns from the sun, so the shade is a gradient lifted from the brink down, not a dark stroke.
-  const awayFromSun = smoothstep(0.12, -0.25, dot(N0, u.sun));
-  const facesLitSand = smoothstep(0.96, 0.82, N0.y);
-  const slipBounce = sandColour.mul(vec3(0.15, 0.068, 0.013)).mul(awayFromSun.mul(facesLitSand));
   return {
     uniforms: u,
     // a streamer is sand in the air, lit: paler and a little cooler than the packed surface under it (the room's
     // threads are its lit sand, 209 155 82, a fifth brighter)
-    color: mix(mix(sandColour, vec3(0.93, 0.74, 0.47), saturate(streamers.mul(0.55))), u.albedo.mul(1.22), saturate(threads)),
+    color: outColor.add(gate),
     /** world space, unit */
-    normal: n,
-    emissive: vec3(1.0, 0.93, 0.8).mul(flash).mul(u.sparkle).mul(3.0).add(slipBounce),
+    normal: outN.add(gate),
+    emissive: outE.add(gate),
     roughness: 0.94,
     sheen: 0.3,
     /** metres of his ripples' relief, for the engine's `surface.relief` when it takes one from an island's own ground */
-    relief: near0.height.mul(w0).mul(rippled),
+    relief: outRelief.add(gate),
   };
 }
 

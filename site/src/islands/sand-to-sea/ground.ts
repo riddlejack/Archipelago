@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, dot, float, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
 } from 'three/tsl';
-import { type CapeSheets, capeSurface } from './cape-ground';
+import { type CapeSheets, capeInside, capeSurface } from './cape-ground';
 import { rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
@@ -136,19 +136,19 @@ export function createGroundMaterial(o: GroundOptions) {
   // The measured cape from the real place (cape-ground.ts): its own colour and plants wherever its sheets lie, on land,
   // off the sand, and never on a cliff: every sheet is top-down, so on steep ground (the mesh's own normal, which a
   // top-down sheet cannot streak) the weight falls away and the cliffs take rock.ts's stone from the side.
+  const capeK = o.cape
+    ? capeInside(o.cape, xs).mul(A.b).mul(smoothstep(0.55, 0.8, normalWorld.y)).mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
+    : float(0);
   const cape = o.cape ? capeSurface({
     sheets: o.cape, xs, zs, layout: o.layout, macroNormal, noise: o.noise, rockTone: o.rockTone, sunDir: o.sunDir,
-    stoneTile: o.stone === 'grown' ? null : o.rockTile,
+    stoneTile: o.stone === 'grown' ? null : o.rockTile, shows: capeK,
   }) : null;
-  const capeK = cape
-    ? cape.inside.mul(A.b).mul(smoothstep(0.55, 0.8, normalWorld.y)).mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
-    : float(0);
   // The foothills' ochre gives way to the cape's limestone over a few hundred metres and along no line: the bake's
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
   const rock = rockSurface({
     tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
-    shows: float(1).sub(sandK).mul(float(1).sub(capeK.mul(0.999))), // (under the cape's own ground the stone is not read)
+    shows: float(1).sub(sandK).mul(float(1).sub(capeK)), // (under the cape's own ground the stone is not worked out at all)
   });
 
   const rockColor: any = cape ? mix(rock.color, cape.color, capeK) : rock.color;
