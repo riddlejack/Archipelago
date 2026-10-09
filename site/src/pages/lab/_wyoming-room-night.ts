@@ -1,0 +1,444 @@
+// The Wyoming room's evening, night and fire (October 9, 2026; a first rough version for his scroll).
+//
+// The ground is drawn once in daylight (_wyoming-room.ts) and repainted inside its page-laid strips every frame by the
+// wind (_wyoming-room-wind.ts). This is a second pass over the same canvas texture, straight after the wind's (the
+// wind's `setAfter`), on the strips the evening or the fire reaches; a strip that is all day is not touched. Nothing
+// here moves a picture: script only repaints inside canvases the page carries.
+//
+// ONE MULTIPLY (blend 2 x src x dst, so a pixel can be darkened to nothing or lit to twice the day picture) from the
+// strip's HEIGHT layer (the wind's, metres over the ground per pixel):
+//   the day's light by the page's place: day, the low sun, sunset, blue dusk, night under the moon (five stops, page
+//     px, given by the page: setEvening);
+//   the low sun's long shade and then the moon's: a march over the height layer toward the light, in the oblique
+//     picture (a point h up stands h cosP up the page), so a crown shades the ground behind it and its own far side;
+//   the fire: a warm pool by distance from the flame (in metres, in three dimensions), the same march toward the
+//     flame (a crown's near side catches it, its far side and the ground behind it stay dark), on a flicker that is a
+//     sum of unlike sines and a noise (no period a viewer could find); a ring of stones and the charred bed.
+// ONE ADD, in a box round the fire only: the ember bed, the flames, sparks rising (up the page is up, at 45 degrees),
+// a little smoke leaning down the wind. A pointer over the fire stokes it a little, a click more, for a moment.
+//
+// THE RECORD (computed, pipeline/.venv astronomy-engine, 43.80 N 110.56 W, 2,070 m, 10 August 2025, MDT):
+//   the sun at 7:30 pm: azimuth 281.5, 10.1 degrees up (the low sun's shade here); sunset 8:32 pm at azimuth 292.1;
+//   the moon rose 9:27 pm at azimuth 100.9; at 11:00 pm azimuth 116.9, 14.9 degrees up, 95.7% lit (the night's shade).
+// The page's right is north and down the page is east (the lens looks due west).
+//
+// Switches: ?night=0 (the pass off) ?nightAt=0..4 (every strip at one stage: 0 day 1 low sun 2 sunset 3 dusk 4 night)
+// ?fire=0 ?fireX= ?fireY= (its place, page CSS px) ?fireT= (its clock held) ?stoke=0..1 (held) ?clear=2.4 (the clearing, m)
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export interface Evening {
+  /** page y (CSS px) of the five stops: still day; the low sun; sunset; blue dusk; night */
+  stops: [number, number, number, number, number];
+  /** the fire's foot on the page (CSS px), or none */
+  fire: { x: number; y: number } | null;
+}
+let evening: Evening | null = null;
+/** The page says where the evening falls and where the fire stands (before the room starts). */
+export const setEvening = (e: Evening | null): void => { evening = e; };
+export const getEvening = (): Evening | null => evening;
+
+const RAD = Math.PI / 180;
+const SUN = { az: 281.5, alt: 10.1 }, MOON = { az: 116.9, alt: 14.9 };
+
+const VERT = /* wgsl */ `
+@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const COMMON = /* wgsl */ `
+struct U {
+  origin: vec2f, size: vec2f,
+  stopsA: vec4f,            // day, low sun, sunset, dusk (device px down the page)
+  stopE: f32, time: f32, pxm: f32, sinP: f32,
+  cosP: f32, flick: f32, stoke: f32, fireOn: f32,
+  fire: vec4f,              // x, y (device px on the page), r0 m, reach m
+  sun: vec4f,               // toward the sun on the ground: north, east; tan of its height; -
+  moon: vec4f,              // the same for the moon; w: its shade's strength
+  force: f32, wob: f32, p1: f32, p2: f32,
+};
+@group(0) @binding(0) var<uniform> u: U;
+fn h1(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn vn(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let w = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h1(i), h1(i + vec2f(1.0, 0.0)), w.x), mix(h1(i + vec2f(0.0, 1.0)), h1(i + vec2f(1.0, 1.0)), w.x), w.y);
+}
+fn fbm(p: vec2f) -> f32 { return vn(p) * 0.5 + vn(p * 2.03 + vec2f(17.0, 5.0)) * 0.3 + vn(p * 4.1 + vec2f(3.0, 41.0)) * 0.2; }
+`;
+
+const BAKE_FRAG = COMMON + /* wgsl */ `
+@group(0) @binding(1) var hgt: texture_2d<f32>;
+@group(0) @binding(2) var hgtUp: texture_2d<f32>;
+@group(0) @binding(3) var hgtDn: texture_2d<f32>;
+const HMAX: f32 = 3.0;
+fn rd(t: texture_2d<f32>, x: i32, y: i32) -> f32 {
+  let d = vec2i(textureDimensions(t));
+  if (d.y < 2) { return 0.0; }
+  return textureLoad(t, vec2i(clamp(x, 0, d.x - 1), clamp(y, 0, d.y - 1)), 0).r;
+}
+fn tall(s: vec2i) -> f32 {
+  let H = i32(u.size.y);
+  var v: f32;
+  if (s.y < 0) { v = rd(hgtUp, s.x, s.y + H); }
+  else if (s.y >= H) { v = rd(hgtDn, s.x, s.y - H); }
+  else { v = rd(hgt, s.x, s.y); }
+  return v * v * HMAX;
+}
+// how much of the way from p (standing hp up) toward a light is blocked: L the way on the ground (north, east), the
+// ray rising tanE a metre (reach: metres marched at most)
+fn shade(p: vec2f, hp: f32, L: vec2f, tanE: f32, reach: f32, n: i32) -> f32 {
+  var occ = 0.0;
+  var d = 0.11;
+  for (var i = 0; i < n; i++) {
+    if (d > reach) { break; }
+    let z = hp + d * tanE;
+    let q = p + vec2f(L.x * d, L.y * d * u.sinP - d * tanE * u.cosP) * u.pxm;
+    let hs = tall(vec2i(q));
+    occ = max(occ, smoothstep(z + 0.02, z + 0.14, hs) * (1.0 - smoothstep(z + 0.8, z + 1.3, hs)));
+    d *= 1.85;
+  }
+  return occ;
+}
+fn stage(y: f32) -> f32 {
+  if (u.force >= 0.0) { return u.force; }
+  let a = u.stopsA;
+  if (y <= a.x) { return 0.0; }
+  if (y < a.y) { return (y - a.x) / (a.y - a.x); }
+  if (y < a.z) { return 1.0 + (y - a.y) / (a.z - a.y); }
+  if (y < a.w) { return 2.0 + (y - a.z) / (a.w - a.z); }
+  if (y < u.stopE) { return 3.0 + (y - a.w) / (u.stopE - a.w); }
+  return 4.0;
+}
+// THE BAKE (once a strip, and again when a neighbour arrives; half the pixels each way): what does not change with
+// the clock. r: how much of the low sun's or the moon's light is blocked; g: the fire's light with no flicker (its
+// fall with distance, what blocks it, how the surface faces it), square-root coded; b: the charred bed and the
+// stones' dark sides (a multiplier); a: the stones' lit faces.
+@fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let p = pos.xy * 2.0;
+  let G = p + u.origin;
+  let s = stage(G.y);
+  let hp = tall(vec2i(p));
+  var o = vec4f(0.0, 0.0, 1.0, 0.0);
+  if (s > 0.05 && s < 2.05) {
+    let tanE = mix(0.5, u.sun.z, clamp(s, 0.0, 1.0)) * (1.0 - 0.6 * clamp(s - 1.0, 0.0, 1.0));
+    o.r = shade(p, hp, u.sun.xy, tanE, 7.0, 8);
+  } else if (s > 3.05) {
+    o.r = shade(p, hp, u.moon.xy, u.moon.z, 5.0, 7);
+  }
+  if (u.fireOn > 0.5) {
+    let dn = (G.x - u.fire.x) / u.pxm;
+    let de = ((G.y - u.fire.y) / u.pxm + hp * u.cosP) / u.sinP;
+    let dg = sqrt(dn * dn + de * de);
+    if (dg < u.fire.w) {
+      let FH = 0.45;
+      let dist = sqrt(dg * dg + (hp - FH) * (hp - FH));
+      var I = 1.0 / (1.0 + dist * dist / (u.fire.z * u.fire.z)) * (1.0 - smoothstep(0.55 * u.fire.w, u.fire.w, dg));
+      var occ = 0.0;
+      if (dg > 0.9 && I > 0.004) { occ = shade(p, hp, -vec2f(dn, de) / dg, (FH - hp) / dg, dg - 0.7, 7); }
+      // ground lit at a low angle takes less than a crown that faces the flame
+      let face = mix(clamp(0.35 + FH / max(dist, 0.3), 0.0, 1.0), 1.0, smoothstep(0.05, 0.4, hp));
+      o.g = sqrt(clamp(I * (1.0 - 0.93 * occ) * face, 0.0, 1.0));
+      let ring = 0.66;
+      if (dg < 1.3 && hp < 0.05) {
+        o.b = mix(1.0, 0.35, (1.0 - smoothstep(0.35, ring, dg)) * 0.8);
+        for (var i = 0; i < 11; i++) {
+          let a = f32(i) * 0.5712 + 0.3 * h1(vec2f(f32(i), 3.0));
+          let rr = ring * (0.94 + 0.14 * h1(vec2f(f32(i), 9.0)));
+          let c = vec2f(cos(a), sin(a)) * rr;
+          let sz = 0.1 + 0.06 * h1(vec2f(f32(i), 5.0));
+          let q = (vec2f(dn, de) - c) / sz;
+          let l = length(q * vec2f(1.0, 1.25));
+          if (l < 1.6) {
+            let inward = dot(normalize(q + vec2f(1e-4)), -normalize(c));
+            let body = 1.0 - smoothstep(0.75, 1.0, l);
+            o.b = mix(o.b, 0.62 + 0.2 * h1(vec2f(f32(i), 1.0)), body);
+            o.a = max(o.a, body * (0.12 + 0.88 * max(inward, 0.0)) * 0.6);
+            o.b *= 1.0 - 0.55 * (1.0 - body) * (1.0 - smoothstep(1.0, 1.6, l)) * max(-inward, 0.0);
+          }
+        }
+      }
+    }
+  }
+  return o;
+}`;
+
+// THE LIGHT (every frame, full size): the day's light by the page's place, the baked shade and fire under the clock.
+const LIGHT_FRAG = COMMON + /* wgsl */ `
+@group(0) @binding(1) var baked: texture_2d<f32>;
+@group(0) @binding(2) var samp: sampler;
+fn stage(y: f32) -> f32 {
+  if (u.force >= 0.0) { return u.force; }
+  let a = u.stopsA;
+  if (y <= a.x) { return 0.0; }
+  if (y < a.y) { return (y - a.x) / (a.y - a.x); }
+  if (y < a.z) { return 1.0 + (y - a.y) / (a.z - a.y); }
+  if (y < a.w) { return 2.0 + (y - a.z) / (a.w - a.z); }
+  if (y < u.stopE) { return 3.0 + (y - a.w) / (u.stopE - a.w); }
+  return 4.0;
+}
+@fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let G = pos.xy + u.origin;
+  let s = stage(G.y);
+  let b = textureSampleLevel(baked, samp, pos.xy / u.size, 0.0);
+  let c0 = vec3f(1.0); let c1 = vec3f(1.05, 0.9, 0.7); let c2 = vec3f(0.74, 0.57, 0.52); let c3 = vec3f(0.36, 0.42, 0.57); let c4 = vec3f(0.2, 0.265, 0.41);
+  var M = mix(c0, c1, clamp(s, 0.0, 1.0));
+  M = mix(M, c2, clamp(s - 1.0, 0.0, 1.0));
+  M = mix(M, c3, clamp(s - 2.0, 0.0, 1.0));
+  M = mix(M, c4, clamp(s - 3.0, 0.0, 1.0));
+  let sunK = smoothstep(0.1, 1.0, s) * (1.0 - smoothstep(1.35, 2.0, s));
+  let moonK = smoothstep(3.1, 4.0, s) * u.moon.w;
+  let K = max(sunK, moonK);
+  M *= mix(vec3f(1.0), mix(vec3f(0.56, 0.6, 0.7), vec3f(0.5, 0.56, 0.74), step(moonK, sunK)), b.r * K) * (1.0 + 0.08 * (1.0 - b.r) * K);
+  if (u.fireOn > 0.5 && b.g > 0.0) {
+    let dn = (G.x - u.fire.x) / u.pxm;
+    let de = (G.y - u.fire.y) / u.pxm / u.sinP;
+    let dg = sqrt(dn * dn + de * de);
+    // near the flame the pool follows it closely; further out it breathes on its own
+    let breath = u.flick + u.wob * 0.16 * sin(u.time * 9.0 + dg * 2.3 + atan2(de, dn) * 2.0) * smoothstep(0.5, 3.0, dg);
+    let nightK = smoothstep(1.6, 3.4, s);
+    M += vec3f(2.3, 1.02, 0.34) * b.g * b.g * breath * nightK;
+    M *= b.b;
+    M += (vec3f(1.5, 0.75, 0.3) * u.flick + c4 * 0.5) * b.a * nightK;
+  }
+  return vec4f(clamp(M * 0.5, vec3f(0.0), vec3f(1.0)), 1.0);
+}`;
+
+const ADD_FRAG = COMMON + /* wgsl */ `
+fn tongue(X: f32, Y: f32, t: f32, seed: f32, hF: f32, wF: f32) -> f32 {
+  if (Y < -0.05 || Y > hF * 1.25) { return 0.0; }
+  let yy = clamp(Y / hF, 0.0, 1.3);
+  let sway = (vn(vec2f(Y * 2.6 - t * 2.9, seed)) - 0.5) * 0.42 * yy + (vn(vec2f(Y * 6.1 - t * 5.3, seed + 4.0)) - 0.5) * 0.16 * yy;
+  let w = wF * pow(max(1.0 - yy, 0.0), 0.75) * (0.75 + 0.5 * vn(vec2f(Y * 4.3 - t * 4.1, seed + 9.0)));
+  let body = 1.0 - smoothstep(w * 0.25, w, abs(X - sway));
+  let lick = fbm(vec2f(X * 7.0 + seed, Y * 4.6 - t * 4.4));
+  return clamp(body * (0.55 + 0.9 * lick) - yy * 0.5, 0.0, 1.0) * smoothstep(-0.04, 0.06, Y);
+}
+@fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let G = pos.xy + u.origin;
+  let X = (G.x - u.fire.x) / u.pxm;              // metres to the page's right of the fire
+  let dy = (G.y - u.fire.y) / u.pxm;             // metres down the page
+  let Y = -dy / u.cosP;                          // metres up, for a thing standing over the fire's middle
+  let t = u.time;
+  var c = vec3f(0.0);
+  // the ember bed: on the ground, an ellipse; cells that glow and dim each on its own time
+  let e = vec2f(X, dy / u.sinP);
+  let er = length(e) / 0.4;
+  if (er < 1.3) {
+    let r = vn(e * 31.0 + vec2f(3.0, 8.0)); let ph = vn(e * 23.0) * 12.0;
+    let glow = (0.3 + 0.7 * (0.5 + 0.5 * sin(t * (0.7 + 2.3 * r) + ph))) * smoothstep(0.25, 0.6, r) * (0.6 + 0.4 * u.flick) * 1.5;
+    let edge = 1.0 - smoothstep(0.75, 1.15 + 0.2 * vn(e * 9.0), er);
+    c += vec3f(1.0, 0.33, 0.06) * glow * edge * (0.55 + 0.6 * fbm(e * 14.0)) * (1.0 + 0.5 * u.stoke);
+    // two logs across the bed, dark, their undersides lit
+    let l1 = abs(e.y * 0.9 + e.x * 0.42 - 0.02); let l2 = abs(e.y * 0.9 - e.x * 0.5 + 0.03);
+    let logs = max((1.0 - smoothstep(0.05, 0.075, l1)) * step(abs(e.x), 0.46), (1.0 - smoothstep(0.045, 0.07, l2)) * step(abs(e.x - 0.03), 0.42));
+    c *= 1.0 - 0.85 * logs;
+    c += vec3f(0.5, 0.14, 0.02) * logs * (0.3 + 0.7 * vn(e * 40.0)) * u.flick * 0.35;
+  }
+  // the flames: three tongues, the middle one the tallest
+  let hF = (0.95 + 0.25 * u.flick + 0.7 * u.stoke);
+  var fl = tongue(X, Y, t, 1.0, hF, 0.3);
+  fl = max(fl, tongue(X + 0.17, Y, t * 1.13 + 3.0, 14.0, hF * 0.7, 0.22));
+  fl = max(fl, tongue(X - 0.19, Y, t * 0.91 + 7.0, 27.0, hF * 0.62, 0.2));
+  let heat = fl * fl;
+  c += mix(vec3f(0.95, 0.24, 0.03), vec3f(1.0, 0.86, 0.45), heat) * fl * 1.15;
+  // sparks: each on its own cycle; in a cycle it rises from the bed, wanders, and dies
+  let n = 22;
+  for (var i = 0; i < n; i++) {
+    let fi = f32(i);
+    let T = 1.5 + 2.2 * h1(vec2f(fi, 1.0));
+    let ph = (t + 9.0 * h1(vec2f(fi, 2.0))) / T;
+    let cyc = floor(ph); let a = ph - cyc;
+    let r = h1(vec2f(fi, cyc)); let r2 = h1(vec2f(cyc, fi + 31.0));
+    if (r > 0.3 + 0.7 * u.stoke) { continue; }
+    let rise = 0.3 + a * (1.6 + 2.8 * r2) * (1.0 + 0.5 * u.stoke);
+    let sx = (r2 - 0.5) * 0.36 + (h1(vec2f(fi, cyc + 5.0)) - 0.5) * 0.9 * a - 0.22 * a * a + 0.07 * sin(a * (9.0 + 8.0 * r) + fi);
+    let d = vec2f(X - sx, (Y - rise) * u.cosP) * u.pxm;
+    let life = pow(1.0 - a, 1.6) * smoothstep(0.0, 0.06, a);
+    c += vec3f(1.0, 0.55, 0.16) * life * exp(-dot(d, d) / 3.2) * 1.6;
+  }
+  // smoke: thin, leaning down the wind (toward the page's left), lit warm low and by the moon higher
+  if (Y > 0.5 && Y < 5.2) {
+    let lean = -0.16 * Y - 0.05 * Y * Y;
+    let wS = 0.2 + 0.2 * Y;
+    let col = 1.0 - smoothstep(wS * 0.2, wS, abs(X - lean + (vn(vec2f(Y * 1.3 - t * 0.9, 2.0)) - 0.5) * 0.5));
+    let puff = fbm(vec2f((X - lean) * 2.6, Y * 1.9 - t * 1.1));
+    let k = col * smoothstep(0.38, 0.8, puff) * smoothstep(0.5, 1.2, Y) * (1.0 - smoothstep(3.2, 5.2, Y));
+    c += mix(vec3f(0.16, 0.08, 0.035), vec3f(0.035, 0.042, 0.06), smoothstep(0.8, 2.6, Y)) * k * (0.8 + 0.5 * u.stoke);
+  }
+  return vec4f(c, 0.0);
+}`;
+
+export interface NightOptions {
+  device: any;
+  wind: { setAfter: (f: ((k: number, tex: any) => void) | null) => void; pieces: Map<number, any>; now: () => number };
+  /** the window's width and a strip's height, CSS px; device px a CSS px; CSS px a metre */
+  W: number; SH: number; dpr: number; ppm: number; sinP: number; cosP: number;
+  q: URLSearchParams;
+}
+
+export function mountNight(o: NightOptions) {
+  const { device: dev, q } = o;
+  const num = (k: string, d: number): number => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
+  const ev = evening;
+  const off = !dev || !ev || q.get('night') === '0';
+  const fire = ev && q.get('fire') !== '0' && (ev.fire || q.has('fireX')) ? { x: num('fireX', ev.fire?.x ?? 0), y: num('fireY', ev.fire?.y ?? 0) } : null;
+  const CLEAR = num('clear', 2.4), REACH = num('fireReach', 13), R0 = num('fireR0', 2.2);
+  const state = { stoke: 0, hover: false, flick: 1, passes: 0, bakes: 0, on: !off, fire, stops: ev?.stops ?? null };
+  /** Put the sage out of a clearing round the fire: the plants' records in the sage's instance buffers sunk under the
+   *  ground (as the room's trail does), for the strip about to be drawn. The edge is ragged by each plant's own draw. */
+  const clear = (k: number, sage: any, toPage: (xw: number, yw: number, zw: number) => [number, number]): number => {
+    if (off || !fire || !sage) return 0;
+    const reachPx = (CLEAR + 4) * o.ppm;
+    if ((k + 1) * o.SH < fire.y - reachPx || k * o.SH > fire.y + reachPx) return 0;
+    let gone = 0;
+    sage.object.updateWorldMatrix(true, false);
+    const e = sage.object.matrixWorld.elements;
+    sage.object.traverse((m: any) => {
+      if (typeof m.name !== 'string' || !/^sage (leaves \d+|wood \d+|shade)$/.test(m.name)) return;
+      const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
+      if (!at || !n) return;
+      const a = at.data.array as Float32Array, st = at.data.stride as number;
+      let hit = false;
+      for (let p = 0; p < n; p++) {
+        const i = p * st;
+        if (a[i + 1] < -1e4) continue;
+        const lx = a[i], ly = a[i + 1], lz = a[i + 2];
+        const [fx, fy] = toPage(e[0] * lx + e[4] * ly + e[8] * lz + e[12], e[1] * lx + e[5] * ly + e[9] * lz + e[13], e[2] * lx + e[6] * ly + e[10] * lz + e[14]);
+        const dn = (fx - fire.x) / o.ppm, de = (fy - fire.y) / o.ppm / o.sinP;
+        const h = Math.sin(lx * 127.1 + lz * 311.7) * 43758.5453, r = h - Math.floor(h);
+        if (Math.hypot(dn, de) > CLEAR * (0.82 + 0.4 * r)) continue;
+        a[i + 1] = ly - 1e5;
+        hit = true;
+        if (m.name === 'sage shade') gone++;
+      }
+      if (hit) at.data.needsUpdate = true;
+    });
+    return gone;
+  };
+  if (off) return { clear, state, bandAt: (_y: number): number => 1, stageAt: (_y: number): number => 0 };
+
+  const g = globalThis as any;
+  const BU = g.GPUBufferUsage, TU = g.GPUTextureUsage;
+  const format: string = (navigator as any).gpu.getPreferredCanvasFormat();
+  const vert = dev.createShaderModule({ code: VERT });
+  const bakePipe = dev.createRenderPipeline({
+    layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, primitive: { topology: 'triangle-list' },
+    fragment: { module: dev.createShaderModule({ code: BAKE_FRAG }), entryPoint: 'f', targets: [{ format: 'rgba8unorm' }] },
+  });
+  const mulPipe = dev.createRenderPipeline({
+    layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, primitive: { topology: 'triangle-list' },
+    fragment: { module: dev.createShaderModule({ code: LIGHT_FRAG }), entryPoint: 'f', targets: [{ format, blend: { color: { srcFactor: 'dst', dstFactor: 'src', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },
+  });
+  const linear = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  const addPipe = dev.createRenderPipeline({
+    layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, primitive: { topology: 'triangle-list' },
+    fragment: { module: dev.createShaderModule({ code: ADD_FRAG }), entryPoint: 'f', targets: [{ format, blend: { color: { srcFactor: 'one', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } } }] },
+  });
+  const noneH = dev.createTexture({ size: [1, 1], format: 'r8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+  const Wd = Math.round(o.W * o.dpr), Hd = Math.round(o.SH * o.dpr), pxm = o.ppm * o.dpr;
+  const stops = ev!.stops.map((y) => y * o.dpr);
+  const FORCE = q.has('nightAt') ? num('nightAt', 4) : -1;
+  const dirOf = (az: number): [number, number] => [Math.cos(az * RAD), Math.sin(az * RAD)];
+  const sunD = dirOf(SUN.az), moonD = dirOf(MOON.az);
+  const UN = 36;
+  const data = new Float32Array(UN);
+  interface Held { ubuf: any; bind: any; addBind: any; h: any; up: any; dn: any; baked: any }
+  const held = new Map<number, Held>();
+  const stageAt = (y: number): number => {
+    if (FORCE >= 0) return FORCE;
+    const s = ev!.stops;
+    if (y <= s[0]) return 0;
+    for (let i = 1; i < 5; i++) if (y < s[i]) return i - 1 + (y - s[i - 1]) / (s[i] - s[i - 1]);
+    return 4;
+  };
+  // the fire's box on the page (CSS px): the bed, the flames over it, the sparks and the smoke above
+  const box = fire ? { x0: fire.x - 2.6 * o.ppm, x1: fire.x + 2.2 * o.ppm, y0: fire.y - 5.4 * o.cosP * o.ppm, y1: fire.y + 0.6 * o.ppm } : null;
+  const t00 = performance.now();
+  const FIRE_T = q.has('fireT') ? num('fireT', 0) : null, STOKE = q.has('stoke') ? num('stoke', 0) : null;
+  let lastT = 0;
+  const vnoise = (x: number): number => { const i = Math.floor(x), f = x - i, h = (n: number): number => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); }; return h(i) + (h(i + 1) - h(i)) * f * f * (3 - 2 * f); };
+  let stokeTo = 0;
+  const tick = (): number => {
+    const t = FIRE_T ?? (performance.now() - t00) / 1000;
+    if (t !== lastT) {
+      const dt = Math.min(0.1, Math.max(0, t - lastT));
+      lastT = t;
+      // a stoke: up fast, down over a couple of seconds; a pointer resting on the fire holds a little
+      stokeTo = Math.max(state.hover ? 0.3 : 0, stokeTo * Math.exp(-dt / 1.1));
+      state.stoke = STOKE ?? state.stoke + (stokeTo - state.stoke) * Math.min(1, dt * (stokeTo > state.stoke ? 9 : 2.2));
+      state.flick = (0.86 + 0.07 * Math.sin(t * 11.3) + 0.05 * Math.sin(t * 17.9 + 1.3) + 0.05 * Math.sin(t * 5.07 + 0.4) + 0.16 * (vnoise(t * 6.3) - 0.5) + 0.1 * (vnoise(t * 2.1 + 40) - 0.5)) * (1 + 0.75 * state.stoke);
+    }
+    return t;
+  };
+  const after = (k: number, tex: any): void => {
+    if (!state.on) return;
+    const top = k * o.SH, bot = top + o.SH;
+    const dark = FORCE > 0 || (FORCE < 0 && bot > ev!.stops[0]);
+    const nearFire = !!fire && Math.abs((top + bot) / 2 - fire.y) < REACH * o.ppm + o.SH;
+    if (!dark && !nearFire) return;
+    const L = o.wind.pieces.get(k);
+    if (!L || !L.hgt) return;
+    const up = o.wind.pieces.get(k - 1)?.hgt ?? noneH, dn = o.wind.pieces.get(k + 1)?.hgt ?? noneH;
+    let Hh = held.get(k);
+    if (!Hh) { Hh = { ubuf: dev.createBuffer({ size: UN * 4, usage: BU.UNIFORM | BU.COPY_DST }), bind: null, addBind: null, h: null, up: null, dn: null, baked: dev.createTexture({ size: [Math.ceil(Wd / 2), Math.ceil(Hd / 2)], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.RENDER_ATTACHMENT }) }; held.set(k, Hh); }
+    const rebake = Hh.h !== L.hgt || Hh.up !== up || Hh.dn !== dn || !Hh.bind;
+    if (rebake) {
+      Hh.h = L.hgt; Hh.up = up; Hh.dn = dn;
+      Hh.bind = dev.createBindGroup({ layout: mulPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: Hh.ubuf } }, { binding: 1, resource: Hh.baked.createView() }, { binding: 2, resource: linear }] });
+      Hh.addBind = dev.createBindGroup({ layout: addPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: Hh.ubuf } }] });
+    }
+    const t = tick(), d = data;
+    d[0] = 0; d[1] = k * Hd; d[2] = Wd; d[3] = Hd;
+    d[4] = stops[0]; d[5] = stops[1]; d[6] = stops[2]; d[7] = stops[3];
+    d[8] = stops[4]; d[9] = t; d[10] = pxm; d[11] = o.sinP;
+    d[12] = o.cosP; d[13] = state.flick; d[14] = state.stoke; d[15] = fire ? 1 : 0;
+    d[16] = (fire?.x ?? 0) * o.dpr; d[17] = (fire?.y ?? 0) * o.dpr; d[18] = R0; d[19] = REACH;
+    d[20] = sunD[0]; d[21] = sunD[1]; d[22] = Math.tan(SUN.alt * RAD); d[23] = 0;
+    d[24] = moonD[0]; d[25] = moonD[1]; d[26] = Math.tan(MOON.alt * RAD); d[27] = 0.9;
+    d[28] = FORCE; d[29] = 1; d[30] = 0; d[31] = 0;
+    dev.queue.writeBuffer(Hh.ubuf, 0, d);
+    const enc = dev.createCommandEncoder();
+    if (rebake) {
+      const bp = enc.beginRenderPass({ colorAttachments: [{ view: Hh.baked.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 1, 0] }] });
+      bp.setPipeline(bakePipe);
+      bp.setBindGroup(0, dev.createBindGroup({ layout: bakePipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: Hh.ubuf } }, { binding: 1, resource: L.hgt.createView() }, { binding: 2, resource: up.createView() }, { binding: 3, resource: dn.createView() }] }));
+      bp.draw(3); bp.end();
+      state.bakes++;
+    }
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: tex.createView(), loadOp: 'load', storeOp: 'store' }] });
+    pass.setPipeline(mulPipe); pass.setBindGroup(0, Hh.bind); pass.draw(3);
+    if (box && bot > box.y0 && top < box.y1) {
+      const x0 = Math.max(0, Math.round(box.x0 * o.dpr)), x1 = Math.min(Wd, Math.round(box.x1 * o.dpr));
+      const y0 = Math.max(0, Math.round((box.y0 - top) * o.dpr)), y1 = Math.min(Hd, Math.round((box.y1 - top) * o.dpr));
+      if (x1 > x0 && y1 > y0) { pass.setScissorRect(x0, y0, x1 - x0, y1 - y0); pass.setPipeline(addPipe); pass.setBindGroup(0, Hh.addBind); pass.draw(3); }
+    }
+    pass.end();
+    dev.queue.submit([enc.finish()]);
+    state.passes++;
+    // strips the wind has let go
+    if (held.size > 40) for (const [kk, v] of held) if (!o.wind.pieces.has(kk)) { v.ubuf.destroy(); v.baked.destroy(); held.delete(kk); }
+  };
+  o.wind.setAfter(after);
+
+  // ---- the pointer on the fire: resting on it holds it a little higher, a click throws a log on
+  if (fire) {
+    const onFire = (e: MouseEvent): boolean => {
+      const el = e.target as Element | null;
+      if (el && el.closest && el.closest('figure.photo, a, button, .rail')) return false;
+      const dx = (e.pageX - fire.x) / o.ppm, dy = (e.pageY - fire.y) / o.ppm;
+      return Math.abs(dx) < 0.9 && dy < 0.7 && dy > -1.4;
+    };
+    window.addEventListener('pointermove', (e) => {
+      const on = e.pointerType !== 'touch' && onFire(e);
+      if (on !== state.hover) { state.hover = on; document.documentElement.style.cursor = on ? 'pointer' : ''; if (on) stokeTo = Math.max(stokeTo, 0.45); }
+    }, { passive: true });
+    window.addEventListener('click', (e) => { if (onFire(e)) stokeTo = 1.35; });
+  }
+  return {
+    clear, state, stageAt,
+    stoke: (v = 1.35): void => { stokeTo = v; },
+    /** how much of the day picture's light (gamma values) is left at page y, away from the fire: for a reckoning of inks */
+    bandAt: (y: number): number => { const s = stageAt(y), c = [1, 0.92, 0.6, 0.43, 0.27]; const i = Math.min(3, Math.floor(s)); return c[i] + (c[i + 1] - c[i]) * (s - i); },
+  };
+}
+export type Night = ReturnType<typeof mountNight>;

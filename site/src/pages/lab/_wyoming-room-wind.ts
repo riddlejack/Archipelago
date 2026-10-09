@@ -558,12 +558,15 @@ export function createWind(o: WindOptions) {
   /** A strip with another module's picture over the wind's on the same canvas texture, in the same frame (the river:
    *  _wyoming-room-river.ts, hosted). `whole(k)`: that picture is the whole strip, so the wind's pass is left out. */
   let over: { has: (k: number) => boolean; whole: (k: number) => boolean; paint: (k: number, view: any, load: boolean) => void } | null = null;
+  let after: ((k: number, tex: any) => void) | null = null;
   const paint = (L: Layers, t: number, band: [number, number] = [0, H]): void => {
     if (!L.col) return;
     const ov = over && over.has(L.k) ? over : null, whole = !!ov && ov.whole(L.k);
     if (!whole) paintWind(L, t, band);
     else if (!L.ctx) { L.canvas.width = W; L.canvas.height = H; L.ctx = (L.canvas as any).getContext('webgpu'); L.ctx.configure({ device: dev, format, alphaMode: 'opaque' }); }
     if (ov) ov.paint(L.k, L.ctx.getCurrentTexture().createView(), !whole);
+    // (the evening and the fire, _wyoming-room-night.ts: one more pass over the same canvas texture)
+    if (after) after(L.k, L.ctx.getCurrentTexture());
   };
 
   // ---- the frame loop: only strips in the window (and a margin) have a canvas of their own and are painted
@@ -621,6 +624,7 @@ export function createWind(o: WindOptions) {
       return { layers: bytes - sc, scratch: sc, canvases: n * W * H * 4 * 2, configured: n };
     },
     setOver: (v: typeof over): void => { over = v; },
+    setAfter: (f: typeof after): void => { after = f; },
     /** strip k painted now (its canvas made if it has none): for a reading of the painted pixels in the same task */
     paintNow: (k: number): HTMLCanvasElement | null => { const L = pieces.get(k); if (!L || !L.col) return null; paint(L, now()); return L.canvas; },
     /** strip k's kept picture, still (no wind, nothing over it), on its own canvas now: a source for another module in the same task */
