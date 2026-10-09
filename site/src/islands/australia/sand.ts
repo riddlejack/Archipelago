@@ -230,6 +230,14 @@ export function makeSandShade(ctx: IslandContext, shore: (g: GroundInputs) => Ts
   };
 }
 
+/** The far dry sand's share (def.ts, beachFar): 0 while a pixel covers under 1.5 cm, 1 from 4 cm (the beach's 2 m
+ *  scale is whole to 1.2 cm and gone by 4.8 cm; the far layer's 8.6 m scale is sharp from 1.5 cm on). On the
+ *  ground only; a cut face keeps the beach. */
+export function farSand(g: GroundInputs): TslNode {
+  if (g.position !== positionWorld) return float(0);
+  return smoothstep(0.015, 0.04, pixelFoot(dFdx(g.position), dFdy(g.position)));
+}
+
 /**
  * Metres of relief on the beach. On the patches' vertex stage only the drifts; on the ground's fragment stage (where
  * the ground's position is three's positionWorld itself) the finer parts too, each by its own size against the pixel.

@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3 } from './sand';
 
 /**
  * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -84,10 +84,11 @@ function surface(ctx: IslandContext): GroundSpec {
   const lines = makeSwashLines(ctx, water.level);
   // the ripples' statistics on the sun's light (sand.ts); round two's sand has none
   const shade = r2 ? null : makeSandShade(ctx, shore);
-  // No coarse scale on the sand (round four, measured): the set again at 8.6 m shows from the closest view on (the
-  // engine fades a scale out, never in), and close up its 4 mm texels are grey grit and centimetre flecks over
-  // his soft grains; past 30 m it adds next to nothing, the scan being even at those sizes. What carries the sand
-  // from 30 to 400 m is drawn (sand.ts): the lumps' rungs and the ripples' statistics.
+  // The scan's larger scales (round four, the ladder's 8.6 and 37 m): not as the beach's own coarse scale, which the
+  // engine fades out but never in, so it shows from the closest view on, and close up its 4 mm texels are grey grit
+  // and centimetre flecks over his soft grains (measured). They are a second dry-sand layer instead, the same set
+  // at 8.6 m with its coarse scale at 37 m, handed the sand from the beach's own 2 m as that fades (sand.ts,
+  // farSand: over 1.5 to 4 cm a pixel). Both read the one set: no texture slot. ?sand=r3: none.
   const coarse = 0;
 
   // The sand (round two, item 5; both sets). His beach from the lookout is smooth, peach and soft, with no ripple
@@ -130,6 +131,9 @@ function surface(ctx: IslandContext): GroundSpec {
     wet: { darken: 0.6, roughness: 0.05 },
     rind: { depth: 1.1, tint: 0xdcc3a2 },
   };
+  // (its light and dark and its bump at about two thirds of the beach's: the scan seen whole at 12 texels a pixel, as
+  // here from 150 m on, is grittier than the same sand reads; measured against the near views' spread)
+  const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 4.3, close: undefined, contrast: 0.5, relief: 0.5, mask: farSand };
   // Wet sand: the band the swash has wetted in the last minute or two, darker and warmer than the dry (his wet sand
   // is 0.53, 0.41, 0.39 of his dry in linear light), matte once its film has drained, its top edge the memory's.
   const swash: GroundLayer = {
@@ -208,7 +212,7 @@ function surface(ctx: IslandContext): GroundSpec {
   };
 
   return {
-    layers: [seabed, beach, swash, rock, heath],
+    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, swash, rock, heath],
     // The film: for the first seconds after the swash has drained, the sand under the last of its water is a
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
