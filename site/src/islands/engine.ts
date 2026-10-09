@@ -833,13 +833,21 @@ async function build(
     const aspect = cssW / cssH;
     const wide = s.size ? s.size[0] / s.size[1] : 1.5;
     const need = cssW * Math.min(window.devicePixelRatio || 1, 2) * Math.max(1, wide / aspect);
-    let i = WIDTHS.findIndex((w) => w >= need);
-    if (i < 0) i = WIDTHS.length - 1;
+    // the widths this photograph has, when the page lists them (islands.astro, [data-photo-widths]); else the usual set
+    let listed: number[] | undefined;
+    try {
+      listed = (JSON.parse(document.querySelector('[data-photo-widths]')?.textContent || '{}') as Record<string, number[]>)[s.id];
+    } catch {
+      listed = undefined;
+    }
+    const widths = listed?.length ? [...listed].sort((a, b) => a - b) : WIDTHS;
+    let i = widths.findIndex((w) => w >= need);
+    if (i < 0) i = widths.length - 1;
     const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
     const one = { id: s.id, img, position: s.position, src: '', decoded: false, tone: null as string | null, ready: Promise.resolve(false) };
     one.ready = new Promise<boolean>((done) => {
       const at = (j: number): void => {
-        one.src = `${base}/photos/${s.id}/${WIDTHS[j]}.webp`;
+        one.src = `${base}/photos/${s.id}/${widths[j]}.webp`;
         img.src = one.src;
         img.decode().then(
           () => {
