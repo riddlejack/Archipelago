@@ -30,6 +30,7 @@
 // ?end=1 (the water's east edge NOT pinned to the page's ask: the far bar's edge a tenth down the first screen, as before)
 import { DepthTexture, FloatType, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import { createWind, type Wind } from './_wyoming-room-wind';
+import { mountNight } from './_wyoming-room-night';
 import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
 import { mountRiverCamera, type RiverCamera } from './_wyoming-room-river-camera';
 import { mountIsland } from '../../islands/index';
@@ -401,6 +402,8 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     hover: { lean: num('hover', 0.035), radius: num('hoverR', 2.2), front: num('hoverV', 7) },
   });
   wind.live.amp = 0;
+  // the evening, the night and the fire: a pass after the wind's on the strips they reach (_wyoming-room-night.ts)
+  const night = mountNight({ device, wind, W, SH, dpr: dprE, ppm, sinP, cosP, q });
   if (q.has('windT')) wind.freeze(num('windT', 0));
   if (q.has('windShow')) wind.show(num('windShow', 0));
   // ---- the river (_wyoming-room-river.ts, hosted on the wind's canvases): a strip whose ground holds water is drawn
@@ -748,6 +751,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     const a0 = performance.now();
     log.big = bigSage(p.k);
     log.removed = offTrail(p.k);
+    log.cleared = night.clear(p.k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm]);
     const rows = trailRows(p.k);
     log.mapMs = performance.now() - a0;
     const wk = river ? wet(p.k) : 0, waterBack = wk ? hideWater() : null;
@@ -901,7 +905,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, radii, bigStats, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, wet, setCovers, trailAt, treesAt, profile, total,
+    log, pieces, drawn, radii, bigStats, night, sageFrom, moveDt, poseAt, handle, settled, wind, river, get rc() { return rc; }, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     eastEdge, rail,

@@ -13,6 +13,7 @@
 // sun path out; ?cat=0 the caterpillar; and the ground's own (lab/_wyoming-room.ts, head): ?top= ?trail=0 ?ppm= ...
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { startRoom } from '../../lab/_wyoming-room';
+import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, LIGHT, lum, measure } from './_ink';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
@@ -76,6 +77,17 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     if (y1 <= y0) return null;
     return { x: words.left, y: y0, w: words.right - words.left, h: y1 - y0 };
   };
+  // the evening (lab/_wyoming-room-night.ts): through the ride's last rows the day goes to the low sun, sunset, blue
+  // dusk, and it is night as #fire's open stretch arrives; the fire stands in that stretch, in the column's middle
+  {
+    const H = document.documentElement.clientHeight;
+    const open = scroll.querySelector<HTMLElement>('[data-slot="open-fire"]');
+    const r = open?.getBoundingClientRect();
+    if (r && r.height > 0 && desktop) {
+      const top = r.top + scrollY;
+      setEvening({ stops: [top - 3.7 * H, top - 2.7 * H, top - 1.8 * H, top - 0.95 * H, top - 0.2 * H], fire: { x: col.left + col.width * 0.5, y: top + r.height * 0.6 } });
+    } else setEvening(null);
+  }
   root.dataset.wy = 'loading';
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
   startRoom({
