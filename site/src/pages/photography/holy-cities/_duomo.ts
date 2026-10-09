@@ -351,7 +351,7 @@ export function duomoGround(ctx: LightContext): LightHandle {
     const p = h.plan();
     if (h.still()) return [p.stillTop - 0.12 * g.vh, p.stillTop + 0.2 * g.vh];
     // (the haze under Rome's foot lies over the head of this track: the title waits until it has left its lines)
-    return [Math.max(p.titleFrom, Math.min(titleFloor(g.titleBottom ?? 0.26 * g.vh), p.titleUntil - 1)), p.titleUntil];
+    return [Math.max(p.titleFrom, Math.min(titleFloor(0.035 * g.vh), p.titleUntil - 1)), p.titleUntil];
   };
   const said = announce(title, { ramp: 380, until: () => range()[1] });
   const fit = () => {

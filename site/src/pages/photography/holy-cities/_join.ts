@@ -118,9 +118,20 @@ function swellAt(x: number): number {
  *  tone, and nothing at the foot: no edge there). */
 function mistK(x: number, y: number, reach: number): number {
   const sw = swellAt(x);
-  const hold = FOOT.hold * (1 - sw) ** 1.2 * (0.6 + 0.4 * vnoise(x / 260 + 2.2, 0.5));
+  let hold = FOOT.hold * (1 - sw) ** 1.2 * (0.6 + 0.4 * vnoise(x / 260 + 2.2, 0.5));
   const g = 0.25 * sw + 0.33 * (0.5 + 0.5 * Math.sin(x / 131 + 0.4)) + 0.42 * vnoise(x / 420 + 11, y / 360);
-  const deep = FOOT.thin[0] + (FOOT.thin[1] - FOOT.thin[0]) * g;
+  // (an opening in the bank over the title's own lines, which stand left of the dome: the mist is shallower there, so
+  // the title is not kept waiting long; kept gentle, a deeper opening drew a hard arch in the bank)
+  const w = document.documentElement.clientWidth;
+  const o0 = clamp01((x / w + 0.1) / 0.25), o1 = clamp01((0.8 - x / w) / 0.3);
+  const open = o0 * o0 * (3 - 2 * o0) * o1 * o1 * (3 - 2 * o1);
+  // (in a short window Florence's title has little room before the dome reaches its lines: there the opening is
+  // deeper and the bank's body is not held over it, at the price of a harder lower edge to the bank)
+  const short = clamp01((1150 - window.innerHeight) / 200) * open;
+  reach *= 1 - (0.58 + 0.17 * short / Math.max(open, 1e-6)) * open;
+  hold *= 1 - 0.8 * short;
+  let deep = FOOT.thin[0] + (FOOT.thin[1] - FOOT.thin[0]) * g;
+  deep += (Math.min(deep, 0.5) - deep) * short;
   let k = Math.max(0, y - hold) / (reach * deep);
   // (whatever its depth, gone by the reach: the last two fifths draw every column's k up to 1)
   const e = clamp01((y / reach - 0.6) / 0.4);
@@ -138,7 +149,8 @@ const RAIL_X = 90;
 const reachPx = () => Math.round(HAZE.reach * window.innerHeight);
 
 let floorKey = '', floorK = 1;
-/** The lowest scroll offset at which a title pinned with its foot `titleBottom` px down the window stands on a sky the
+/** The lowest scroll offset at which a title pinned with its head `titleBottom` px down the window (the mist leaves a
+ *  title's head last: it goes up the window as the page goes down) stands on a sky the
  *  haze has all but left (a twentieth of it). 0 when there is no haze. */
 export function titleFloor(titleBottom: number): number {
   if (joinMode() === 'off') return 0;
@@ -151,7 +163,9 @@ export function titleFloor(titleBottom: number): number {
       floorKey = key;
       floorK = 1;
       scan: for (let y = h - 8; y > 0; y -= 8) {
-        for (let x = 8; x < w; x += 16) if (coverMist(mistK(x, y, h)) >= 0.05) break scan;
+        // (only under the title's own lines, which stand left of the dome: the mist elsewhere in the window does not
+        // touch them; a tenth of it, since the title must also stand its 0.45 of a screen at every size)
+        for (let x = Math.round(0.18 * w); x < 0.48 * w; x += 16) if (coverMist(mistK(x, y, h)) >= 0.1) break scan;
         floorK = y / h;
       }
     }
