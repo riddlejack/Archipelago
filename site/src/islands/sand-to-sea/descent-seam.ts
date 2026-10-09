@@ -17,9 +17,12 @@
 //               As in his frame, each lane is several cars' streaks side by side (a white core in an amber
 //               glow), and the headlights wash the road and the rock beside it amber (a pool of light draped on
 //               the ground along the road), so the trails sit on the hairpins and do not float.
-//   the sea     the island's own sea (the stand-in sheet, def.ts) goes over to what stands behind it outside the
-//               slab (0.03 to 0.2), so the slab's square edge never shows against the dusk's sea, which then
-//               comes in over both (0.12 to 0.36).
+//   the sea     the dusk's sea comes in over the island's own and round it out to the horizon (0.12 to 0.36);
+//               under it the island's sea (the engine's, def.ts) stays water and goes over to what stands behind
+//               it only late (0.18 to 0.34), so its crests and swash never stand above the dusk's sea and the slab's
+//               square edge goes with it, and the sea never vanishes into the day's sky before the dusk's has come.
+//               (Until October 9 it went over first, 0 to 0.1: then the day's sky stood behind it and the cove
+//               emptied to a bowl with the plinth bare beside it.)
 //   the shade   after the sun the sky's own light is brightest over where it went: the fill is a hemisphere
 //               tipped toward the afterglow, so faces turned west take its light and faces turned away the
 //               darker east, and the ground's relief reads in the blue hour (his frame's land is grey rock with
@@ -54,7 +57,7 @@ export const MARKS = {
   lightEnd: 0.86, // the sun is at the record's dusk (it crosses the horizon near 0.6)
   dome: [0.04, 0.42], // the dusk sky comes in round the island
   sea: [0.12, 0.36], // the dusk sea comes in round the island, over the island's own
-  seaOut: [0, 0.1], // the island's own sea goes over to what stands behind it outside the slab
+  seaOut: [0.18, 0.34], // the island's own sea goes over to what stands behind it, under the dusk's sea
   lamp: [0.44, 0.58], // the lamp comes on
   trails: [0.5, 0.86], // the trails' heads run the road
   dark: [0.84, 1.0], // the night's dark closes over everything but the lamp's flare
