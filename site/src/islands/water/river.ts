@@ -49,6 +49,10 @@ export interface RiverStats {
    *  cells gone dry (m2). */
   stage: { mean: number; p90: number; dried: number };
   nonFinite: number;
+  /** With the foam field (foam.ts: foam, wet, ox, oz): where the water moves 0.3 m/s or more, the share of cells whose
+   *  offset (where the water came from) points upstream, against the flow (cos under -0.5), the median offset (m),
+   *  and the share of wet cells under foam of 0.3 or more. */
+  carried?: { upstream: number; offset: number; foamed: number };
   /** With `map`: a value a cell, row-major, in cm: eta less the still surface where surface0 is wet (2000 where it
    *  has gone dry), 1000 + the depth where water lies on ground surface0 has dry, -9999 dry and dry. */
   map?: number[];
@@ -249,7 +253,7 @@ function firstFlow(rest: Float32Array, bed: Float32Array, nx: number, ny: number
 }
 
 /** The river as it stands (checks.river): its discharges from the faces, its volume, speeds, spill and stage. */
-export function riverStats(solver: Solver, info: RiverInfo, r: { H: Float32Array; V: Float32Array }, withMap = false): RiverStats {
+export function riverStats(solver: Solver, info: RiverInfo, r: { H: Float32Array; V: Float32Array }, withMap = false, foam: Float32Array | null = null): RiverStats {
   const { nx, ny, dx, dt, bed } = solver;
   const rest = solver.rest!;
   const ucap = (0.2 * dx) / dt;
@@ -279,6 +283,11 @@ export function riverStats(solver: Solver, info: RiverInfo, r: { H: Float32Array
   let offN = 0;
   let dried = 0;
   const offs: number[] = [];
+  let moving = 0;
+  let upstream = 0;
+  let foamed = 0;
+  let wetCells = 0;
+  const lengths: number[] = [];
   const map = withMap ? new Array<number>(nx * ny).fill(-9999) : null;
   for (let j = 0; j < ny; j++) {
     for (let i = 0; i < nx; i++) {
@@ -297,6 +306,20 @@ export function riverStats(solver: Solver, info: RiverInfo, r: { H: Float32Array
         const s = Math.hypot(0.5 * (uw + r.V[4 * n]), 0.5 * (vn + r.V[4 * n + 1]));
         speeds.push(s);
         if (still >= 1) thread.push(s);
+        if (foam) {
+          wetCells++;
+          if (foam[4 * n] >= 0.3) foamed++;
+          if (s >= 0.3) {
+            const cu = 0.5 * (uw + r.V[4 * n]);
+            const cv = 0.5 * (vn + r.V[4 * n + 1]);
+            const ox = foam[4 * n + 2];
+            const oz = foam[4 * n + 3];
+            const len = Math.hypot(ox, oz);
+            moving++;
+            lengths.push(len);
+            if (len > 1e-6 && (ox * cu + oz * cv) / (len * s) < -0.5) upstream++;
+          }
+        }
       }
       if (still < 0.02) {
         if (h >= 0.02) {
@@ -329,6 +352,7 @@ export function riverStats(solver: Solver, info: RiverInfo, r: { H: Float32Array
     spill: { area: Math.round(spillA), deepest: r3(deepest) },
     stage: { mean: r3(offN ? offSum / offN : NaN), p90: r3(pct(offs, 0.9)), dried: Math.round(dried) },
     nonFinite,
+    ...(foam ? { carried: { upstream: r3(moving ? upstream / moving : NaN), offset: r3(pct(lengths, 0.5)), foamed: r3(wetCells ? foamed / wetCells : NaN) } } : {}),
     ...(map ? { map } : {}),
   };
 }

@@ -280,6 +280,26 @@
 //   sea is drawn toward that field (a sponge, at up to 1.5 a second: what the coast sends back, and what leaves
 //   at a slant, dies there instead of returning). Still water stays bit-flat with the sides open; with them closed
 //   the volume holds (the two invariants). Lab: ?edges=+x,-z (or none), ?sponge=width,rate.
+//   The river (round three; water/river.ts, and solver.ts's head). A sea stands at one `level`; a river falls, so
+//   `water.surface0` gives it a still surface per cell (a heights raster on the domain's border, or over its own
+//   `rect`: the survey's water surface), its first state and what the scheme measures from in place of the level
+//   (the gate's still depth, the envelope, the foam's surf, the picture's depth, brightness and wind sea). A river is
+//   all bore (the scheme's nonlinear, upwind branch everywhere), never sleeps, has no ripple layer (the solver takes
+//   the hand) and starts flowing: its first flow is Manning's velocity down surface0's smoothed slope. Its sides:
+//     inflow: { edge, discharge, span? | threads? }   m3/s in through that side, shared among its wet cells inside the
+//                       spans (world metres along the side) by conveyance, still depth^(5/3): a fixed flux, exactly
+//     outflow: { edge, span?, discharge?, slope? }    out through that side by a rating q = c h^(5/3) from the edge
+//                       cell's own depth; c calibrated so that surface0's depths there pass `discharge` (default the
+//                       inflow's: the stage held at the survey's), or normal depth sqrt(slope) / manning
+//     manning           the bed's n (default 0.025; implicit, so still water has none)
+//   Every other side is a wall (`open: null`). `level` is then only the camera's floor over the water, the wind sea's
+//   land and the mirror's plane: give the highest still water. The surface is carried as its offset from surface0
+//   (float32 at 44 m holds 4 microns, and the last few per cent of a spin-up drift under that). Wyoming's bend at 2 m
+//   (63.29 m3/s): out within 2% of in by 4 min and 0.1% by 30, the thread's speed 1.26 m/s median, 1.58 p90; the
+//   stage sits within 22 cm of the survey's (p90), higher by the inflow and lower round the bend, which is the
+//   modelled bed's (the same at 1 m). `checks.river(map?)`: in, out, volume, speeds, the water over ground surface0
+//   has dry (spill), the stage against surface0, the foam's offsets against the flow (carried); `map` a value a
+//   cell (cm off surface0; 1000 + depth for spill). Lab: /lab/river-bend/ (?cell=2), ?riverbore=0 the sea's gate.
 //   `checks.probe([[x, z], ...], seconds, every)` reads the significant height and the highest crest at points as
 //   the sea runs (Sand to sea's cape: 1.2 to 1.5 m on the open side, 0.3 at the tip, under 0.05 in the lee).
 //   The pointer on the water (water/index.ts, and two write passes in water/solver.ts, whose head has the
@@ -585,6 +605,9 @@
 //   water.domain, water.openEdges
 //                         WORK (round three). The solver's rectangle of the slab and its open sides (WATER, the
 //                         domain and its open edges). `water.open` stays as it is when `openEdges` is left out.
+//   water.surface0, water.inflow, water.outflow, water.manning
+//                         WORK (round three). A river (WATER, the river): a sloping still surface, a discharge in, a
+//                         rating out, the bed's friction.
 //   descent.path(p, ctx)  ACCEPTED. A flight through a model in place of the engine's path.
 //   ctx.view, ctx.onView  WORK. Metres per device pixel at the orbit's centre, the camera's distance, the centre,
 //                         the azimuth and elevation (degrees); onView(fn) is called on a drawn frame when the

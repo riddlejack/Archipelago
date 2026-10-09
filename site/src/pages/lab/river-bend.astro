@@ -2,8 +2,8 @@
 // Lab (core, round three): Wyoming's river bend (?cut=bend, islands/wyoming/bend.ts) with the core's flowing river
 // added to its def (the lines in docs: out-river/wyoming-def-lines.md; the manual, WATER, the river): surface0, the
 // measured discharge in through the north edge's three threads, out through the west edge, Manning's n 0.033.
-// The island's still stand-in is off (&still=0). ?cell=2 (or 1.5) for coarser cells (default 1 m); the bend's own
-// switches pass through.
+// The island's still stand-in is off (&still=0). ?cell=2 (or 1.5) for coarser cells (default 1 m); &impact= &swash=
+// the foam's bank and edge sources; the bend's own switches pass through.
 ---
 
 <!doctype html>
@@ -72,6 +72,8 @@
         inflow: { edge: '+x', discharge: w.record.discharge_m3s, threads: w.inflow.threads_en.map(([a, b]: number[]) => [a - e0, b - e0]) },
         outflow: { edge: '-z', span: w.outflow.span_world },
         manning: w.manning.n,
+        // (lab: &impact= &swash= the foam's bank and edge sources, look.foaming; left out, the engine's defaults)
+        ...(q.has('impact') || q.has('swash') ? { look: { foaming: { impact: Number(q.get('impact') ?? 2.5), swash: Number(q.get('swash') ?? 0.9) } } } : {}),
       };
       (window as any).__riverSpec = def.water;
       const host = document.getElementById('island');

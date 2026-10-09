@@ -1306,7 +1306,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     },
     river: async (map) => {
       if (!riverInfo || !solver.rest) return null;
-      return riverStats(solver, riverInfo, await solver.readback(), map);
+      return riverStats(solver, riverInfo, await solver.readback(), map, await foam.readback());
     },
   };
 
