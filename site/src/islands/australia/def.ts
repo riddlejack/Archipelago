@@ -211,6 +211,10 @@ function surface(ctx: IslandContext): GroundSpec {
     // Not in the shadow's caster.
     relief: (g) => sandRelief(g, shore, lines, r2),
     reliefScale: 2.5,
+    // where the relief can be other than nothing (the core's measure, October 9: the sand's relief ran on every pixel,
+    // 2.4 ms at the closest view, zero on the seabed and the stacks that fill most of it): the beach above the water
+    // and below the clifftop, and the swash marks
+    reliefWhere: (g) => g.height.greaterThan(0.1).and(g.height.lessThan(7).or(lines(g).greaterThan(0))),
     depthShade: 0.5,
   };
 }
