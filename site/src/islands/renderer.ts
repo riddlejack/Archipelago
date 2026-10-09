@@ -110,8 +110,11 @@ async function hasWebGPU(): Promise<boolean> {
 
 /** Sampled textures and samplers a shader stage may use: WebGPU's default is 16 of each, which the islands' ground
  *  stages reach (Australia's at 15 with one sand set, Abisko's grown cut at 16: CORE-REQUESTS, October 8 and 9), so
- *  the device asks for what the adapter offers, up to TEXTURES_WANTED. WebGL2 stays at the context's own units
- *  (16 on this Mac): an island past 16 runs on WebGPU only. */
+ *  the device asks for what the adapter offers, up to TEXTURES_WANTED. Measured on this Mac (Metal): 32 textures, but
+ *  samplers stay at 16, the adapter's most, and three r186 binds one sampler to every filterable texture
+ *  (WGSLNodeBuilder: `<name>_sampler`). So a stage still holds at most 16 filtered textures; past that a texture must
+ *  be read without a sampler (`textureLoad`: an unfilterable or `.sampler = false` texture node) or several packed
+ *  into one array texture. WebGL2 stays at the context's own units (16 on this Mac). */
 const TEXTURES_WANTED = 32;
 
 /**
