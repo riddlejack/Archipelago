@@ -34,6 +34,8 @@ const order = [...ORDER];
 /** What only some islands have: a credit of their own, a toy's prompt (words.ts). */
 const roomCredits = ORDER.filter((id) => ROOM_CREDIT[id]).map((id) => ({ id, text: ROOM_CREDIT[id]! }));
 const prompts = ORDER.filter((id) => PROMPT[id]).map((id) => ({ id, text: PROMPT[id]! }));
+/** Every photograph's rendition widths, so the arrival's cut asks only for one that exists (engine.ts, loadShot). */
+const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => [p.id, p.renditions.sizes.map((s) => s.w)]))).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>
@@ -116,6 +118,7 @@ const prompts = ORDER.filter((id) => PROMPT[id]).map((id) => ({ id, text: PROMPT
     </div>
 
     {/* Before the first paint: the address's room, so its words never follow another's. */}
+    <script type="application/json" data-photo-widths set:html={photoWidths} />
     <script is:inline define:vars={{ order }}>
       (function () {
         var id = new URLSearchParams(location.search).get('island');
