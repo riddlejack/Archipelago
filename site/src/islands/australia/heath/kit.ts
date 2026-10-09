@@ -59,14 +59,21 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     if (n > 1) split++;
     const w = n > 1 ? Math.min(2.8, Math.max(0.8, (W / Math.sqrt(n)) * 1.25)) : W;
     for (let k = 0; k < n; k++) {
-      const a = own(x, z, 7 + k) * Math.PI * 2, r = n === 1 ? 0 : R * 0.6 * Math.sqrt((k + own(x, z, 13 + k)) / n);
+      // (a drift's rim is ragged, not cut (heath-look-3): its outer plants stand a little out from the footprint,
+      // each its own size, smaller and lower towards the rim as the wind shears a drift's edge down; inside, crowns
+      // of 0.7 to 1.25 of the share, so the canopy is lumps of several sizes rather than one even pile)
+      const edge = n === 1 ? 0 : Math.sqrt((k + own(x, z, 13 + k)) / n);
+      const out = edge > 0.72 ? 1 + 0.32 * own(x, z, 17 + k) : 1;
+      const a = own(x, z, 7 + k) * Math.PI * 2, r = R * 0.6 * edge * out;
       const along = Math.cos(a) * r * 1.25, across = Math.sin(a) * r * 0.85;
       // (yaw a turns +x to east cos a + north sin a: along the wind is (ca, sa) in (east, north))
       const e = x + along * ca - across * sa, nn = -z + along * sa + across * ca;
       const sp = speciesAt(e, -nn, d, kind);
+      const rim = n === 1 ? 0 : Math.max(0, (edge * out - 0.6) / 0.6);
+      const wk = n === 1 ? w : Math.max(0.6, w * (0.7 + 0.55 * own(e, nn, 9)) * (1 - 0.3 * rim));
       const lee = sp === 'beard-heath' && d > 50 && own(e, nn, 3) < 0.08 ? 1.7 : 1;
-      const h = (0.42 + 0.9 * ramp(12, 70, d)) * (0.78 + 0.44 * own(e, nn, 5)) * TALL[sp] * (1 - 0.25 * steep) * lee;
-      records.push({ east: e, north: nn, species: sp, width: w, height: Math.min(2.4, Math.max(0.3, Math.min(h, w * 0.95))), yaw: leeYaw(from, (own(e, nn, 1) - 0.5) * 0.9), hue: tint * 2 - 1 });
+      const h = (0.42 + 0.9 * ramp(12, 70, d)) * (0.78 + 0.44 * own(e, nn, 5)) * TALL[sp] * (1 - 0.25 * steep) * lee * (1 - 0.35 * rim);
+      records.push({ east: e, north: nn, species: sp, width: wk, height: Math.min(2.4, Math.max(0.3, Math.min(h, wk * 0.95))), yaw: leeYaw(from, (own(e, nn, 1) - 0.5) * 0.9), hue: tint * 2 - 1 });
     }
   }
   const T = field.tufts;

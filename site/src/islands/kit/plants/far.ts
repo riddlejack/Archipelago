@@ -33,7 +33,7 @@ import { FAR_T, farShare, footHash, dissolve, grazeCut, leafMaterial, packYaw, s
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
-  abs, asin, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, dot, float, floor, fract, max, min, mix, modelViewMatrix,
+  abs, asin, atan, attribute, int, uniformArray, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, clamp, cos, dot, float, floor, fract, max, min, mix, modelViewMatrix,
   modelWorldMatrixInverse, normalize, positionGeometry, select, sin, smoothstep, sqrt, step, texture, transformDirection, vec2, vec3, vec4,
 } = TSL as any;
 
@@ -66,6 +66,9 @@ export interface FarAtlas {
   width: number;
   height: number;
   ms: number;
+  /** FLAT_N for this library (LibrarySpec.farFlat), and the factor on each picture's colour (Species.farTone, else LibrarySpec.farTone) */
+  flat: number;
+  tone: number[];
   dispose(): void;
 }
 
@@ -211,7 +214,7 @@ export function bakeFar(renderer: THREE.WebGPURenderer, lib: Library, U: SageUni
   quad.geometry.dispose();
   small.dispose();
   return {
-    colour: atlas[0].texture, normal: atlas[1].texture, tile, rho, cy, rows: VR, width, height, ms: performance.now() - t0,
+    colour: atlas[0].texture, normal: atlas[1].texture, tile, rho, cy, rows: VR, width, height, ms: performance.now() - t0, flat: lib.spec.farFlat ?? FLAT_N, tone: shrubs.map((pi) => lib.plants[pi].params.species.farTone ?? lib.spec.farTone ?? 1),
     dispose() { for (const a of atlas) a.dispose(); },
   };
 }
@@ -316,13 +319,13 @@ export function farMaterial(atlas: FarAtlas, U: SageUniforms): THREE.MeshLambert
   let colour: any = root.mul(root);
   // the plant's own tone, as the leaf material gives it (materials.ts): greyer or greener, lighter or darker
   const hue = tint.x, grey = clamp(hue.negate(), 0, 1), green = clamp(hue, 0, 1);
-  colour = mix(colour, vec3(dot(colour, vec3(0.3, 0.6, 0.1))), grey.mul(0.45)).mul(vec3(1, green.mul(0.02).add(1), float(1).sub(green.mul(0.19)).add(grey.mul(0.07)))).mul(tint.y.mul(0.16).add(1));
+  colour = mix(colour, vec3(dot(colour, vec3(0.3, 0.6, 0.1))), grey.mul(0.45)).mul(vec3(1, green.mul(0.02).add(1), float(1).sub(green.mul(0.19)).add(grey.mul(0.07)))).mul(tint.y.mul(0.16).add(1)).mul(uniformArray(atlas.tone, 'float').element(int(floor(tileV.add(0.5)))));
   m.colorNode = colour;
   const nPlant = normalize(sumN.add(vec3(0, 1e-4, 0)));
   const nSage = yawed(nPlant, yawV.x, yawV.y);
   const nView = normalize(transformDirection(nSage, modelViewMatrix));
   const flatN = normalize(transformDirection(vec3(0, 1, 0), modelViewMatrix).add(vec3(0, 0, 0.45)));
-  m.normalNode = normalize(mix(nView, flatN, vC.w.mul(FLAT_N)));
+  m.normalNode = normalize(mix(nView, flatN, vC.w.mul(atlas.flat)));
   m.aoNode = sumAo.div(max(cover, 1e-3)).mul(4);
   m.opacityNode = clamp(cover.sub(0.12).div(0.76), 0, 1).mul(dissolve(shareV, ownV, true));
   m.alphaTest = 0.01;

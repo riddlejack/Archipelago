@@ -629,7 +629,9 @@ function growShrub(params: PlantParams): Plant {
     let outer = 0;
     for (let g = 0; g < bodyG0; g++) outer = Math.max(outer, wait[g] + per[g]);
     for (const g of deepG) wait[g] += Math.round(outer * 0.5);
-    for (let g = bodyG0; g < wait.length; g++) wait[g] += outer;
+    // (which groups are held back: a hash of the group, not the plant's random stream, so the growth is unchanged)
+    const held = S.shell === true ? 1 : S.shell;
+    for (let g = bodyG0; g < wait.length; g++) if (held >= 1 || ((Math.imul(g + 1, 2654435761) >>> 0) / 4294967296) < held) wait[g] += outer;
   }
   const { blades, count } = ordered(B, groupPos, wait, every);
 
@@ -696,7 +698,8 @@ function growGrass(params: PlantParams): Plant {
     const dry = rd() < dryShare * (0.55 + 0.9 * out) ? 1 : 0;
     B.add([mid[0] + d[0] * 0.01, mid[1] + d[1] * 0.01, mid[2] + d[2] * 0.01], [foot[0] - mid[0], foot[1] - mid[1], foot[2] - mid[2]], hw, sd, up, 1, 0, BLADE, tone - 0.06, i, r(), dry);
     B.add(tip, [mid[0] - tip[0], mid[1] - tip[1], mid[2] - tip[2]], hw * 0.75, sd, up, 1, 0, BLADE, tone + 0.06, i, r(), dry);
-    if (T.far) shadeAt.push({ x: mid[0], y: mid[1], z: mid[2], rad: 0.025 + L * 0.05, a: 0.22 }, { x: (mid[0] + tip[0]) / 2, y: (mid[1] + tip[1]) / 2, z: (mid[2] + tip[2]) / 2, rad: 0.02 + L * 0.04, a: 0.14 });
+    // (heath-look-3: the discs half as wide again, so a fountain's shadow reads about a metre across from 30 m, as old's tussocks' do)
+    if (T.far) shadeAt.push({ x: mid[0], y: mid[1], z: mid[2], rad: 0.04 + L * 0.075, a: 0.22 }, { x: (mid[0] + tip[0]) / 2, y: (mid[1] + tip[1]) / 2, z: (mid[2] + tip[2]) / 2, rad: 0.03 + L * 0.06, a: 0.14 });
   }
   const stalks = Math.round(params.stalks * range(r, T.stalks.count[0], T.stalks.count[1]));
   for (let i = 0; i < stalks; i++) {
