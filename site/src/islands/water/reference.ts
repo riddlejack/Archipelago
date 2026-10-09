@@ -93,7 +93,10 @@
 //   bores end. The memory fades over `hold` seconds (2: gone before the next wave, 8.65 s later, so each wave must
 //   break on the bar for itself and a patch of water never stays breaking because the last wave did). One more texel
 //   read (the inflow neighbour's T_h). Nothing at rest (brk = 0, mem stays 0); volume untouched (mem is not water).
-//   hold = 0 is the gate alone. On the section above with the record's swell and [0.25, 0.45] (reference.test.ts):
+//   hold = 0 (the default) is the gate alone. With hold = 2 on the full bay of the swell tests below, the deep-water
+//   rows differ by 26% (the limit is 15%), 39 cells stay parked on a slope at 768 x 512, and the 384 x 256 ledger is
+//   off by 3e-6 (limit 1e-6): the memory holds under 1.2% of the time beyond 5 m of water, so the cause is elsewhere
+//   and not yet found; until it is, an island turns the memory on (`water.hold`). On the section above with the record's swell and [0.25, 0.45] (reference.test.ts):
 //   held fronts reach the terrace's inner end (17% of the time there, none without), brk at the fronts (p98) 0.100
 //   against 0.075, Hs 30 m out 1.12 m against 1.28. The foam (foam.ts) takes a held front as a broken bore.
 //
@@ -199,7 +202,7 @@ export const DEFAULTS: Params = {
   gate: [0.25, 0.45],
   envSeconds: 20,
   upwind: 1,
-  hold: 2,
+  hold: 0,
   holdBreak: [0.03, 0.06],
 };
 

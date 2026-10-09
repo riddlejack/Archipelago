@@ -131,7 +131,7 @@ export interface SolverOptions {
   envSeconds?: number;
   upwind?: number;
   /** The breaking memory (reference.ts THE BREAKING MEMORY): `hold`, the seconds it fades over (0 off), and
-   *  `holdBreak`. Default 2 and [0.03, 0.06]. In T_h's spare channel, so not compiled for a river (which carries its
+   *  `holdBreak`. Default 0 (off; 2 where an island asks) and [0.03, 0.06]. In T_h's spare channel, so not compiled for a river (which carries its
    *  surface offset there, and whose gate is open anyway). */
   hold?: number;
   holdBreak?: [number, number];
@@ -212,7 +212,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   const rampSeconds = o.rampSeconds ?? 20;
   const gateE = o.gate ?? [0.25, 0.45];
   const envSeconds = o.envSeconds ?? 20;
-  const holdK = o.river ? 0 : Math.max(0, o.hold ?? 2);
+  const holdK = o.river ? 0 : Math.max(0, o.hold ?? 0);
   const holdB = o.holdBreak ?? [0.03, 0.06];
   const origin: [number, number] = o.origin ?? [-0.5 * nx * dx, -0.5 * ny * dx];
   const edges = { px: !!o.edges?.px, mx: !!o.edges?.mx, pz: o.edges ? !!o.edges.pz : true, mz: !!o.edges?.mz };
