@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, SAND_R3 } from './sand';
 
 /**
  * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -82,6 +82,11 @@ function surface(ctx: IslandContext): GroundSpec {
   const r2 = ctx.query.get('sand') === 'r2';
   const shore = makeShore(ctx, r2);
   const lines = makeSwashLines(ctx, water.level);
+  // the ripples' statistics on the sun's light (sand.ts); round two's sand has none
+  const shade = r2 ? null : makeSandShade(ctx, shore);
+  // The scan's coarse scale (round four): the set again at 8.6 m, turned, from 30 to about 150 m, where the 2 m
+  // scale has gone (its fade is the engine's, at twelve to forty-eight of its texels a pixel). ?sand=r3: none.
+  const coarse = SAND_R3 || r2 ? 0 : 4.3;
 
   // The sand (round two, item 5; both sets). His beach from the lookout is smooth, peach and soft, with no ripple
   // pattern at the distances he sees it from, and a wide band of darker, warmer wet sand behind the swash (the
@@ -110,7 +115,7 @@ function surface(ctx: IslandContext): GroundSpec {
     texture: 'sand_03',
     arm: false,
     tile: 2,
-    coarse: 0,
+    coarse,
     close: 0.6,
     relief: 0.8,
     contrast: 0.8,
@@ -130,7 +135,7 @@ function surface(ctx: IslandContext): GroundSpec {
     texture: 'sand_03',
     arm: false,
     tile: 2,
-    coarse: 0,
+    coarse,
     close: 0.6,
     relief: 0.6,
     contrast: 0.6,
@@ -206,6 +211,8 @@ function surface(ctx: IslandContext): GroundSpec {
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
     wetness: (g) => shore(g).x,
+    // the ripples' share of the sun where they lie, drawn or faded (sand.ts, makeSandShade)
+    ...(shade ? { direct: shade } : {}),
     // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
     // streaks and ripples and the swash marks in the shading only, each while it spans eight device pixels or more.
     // Not in the shadow's caster.

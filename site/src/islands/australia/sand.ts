@@ -15,7 +15,7 @@
 // Only the drifts go into the geometry (the patches' vertex stage); the finer parts bend the shading normal only. In
 // TSL, Perlin noise (three's MaterialX mx_noise_float) and sines: no texture, since the ground's fragment stage is at
 // WebGPU's sixteen sampled textures.
-import { Fn, If, clamp, dFdx, dFdy, float, floor, int, length, max, mix, mx_noise_float, positionWorld, sin, smoothstep, uniformArray, vec2, vec4 } from 'three/tsl';
+import { Fn, If, cameraPosition, clamp, dFdx, dFdy, float, floor, int, length, max, mix, mx_noise_float, normalize, positionWorld, sin, smoothstep, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../tsl-helpers';
 import { FP_OLD, keepCycles, pixelFoot } from '../footprint';
 import type { GroundInputs, IslandContext, TslNode } from '../types';
@@ -27,6 +27,13 @@ const WZ = -Math.cos(TOWARD);
 /** Wind ripples' crest spacing, metres (coarse quartz and shell sand: 10 to 25 cm). At 20 cm a crest spans eight
  *  device pixels straight down from 100 m and under four from the lookout, where his cover's beach is smooth. */
 const RIPPLE = 0.2;
+
+/** `?sand=r3`: the sand as it was before round four's ladder (the engine's r4-E2 footprint, no metre-scale lumps,
+ *  the band's edge crisp, no ripple shade, no coarse scale), for comparing in one build. */
+export const SAND_R3 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sand') === 'r3';
+
+/** The wind ripples' slope variance (their profile sin - 0.3 sin 2, 5.5 mm, 20 cm: 0.173^2 (1/2 + 0.18)). */
+const RIPPLE_S2 = 0.0203;
 
 /** 1 while a pattern `wavelength` metres long spans eight pixels or more, 0 by four. */
 const keep = (foot: TslNode, wavelength: number): TslNode => float(1).sub(smoothstep(wavelength / 8, wavelength / 4, foot));
@@ -49,7 +56,11 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
     // 20 m of the beach face), its top crisp and gently waved (noise of 11 m), as in his cover: no dry islands in it. Round two's (the still band, which is all
     // anyone saw: see above) ran out over 0.3 to 1.2 m; this one is crisper.
     const n11s: TslNode = g.noise(11);
-    const tide = float(1).sub(smoothstep(0.84, 0.92, g.height.add(n11s.r.sub(0.5).mul(0.16)).add(g.noise(2.5).g.sub(0.5).mul(0.03))))
+    // (round four: its top a soft gradient over about two metres of the beach face, scalloped by the noise of 11 and
+    // 2.5 m, where round three's edge was a few decimetres and stepped by the sea's grid at 300 m; ?sand=r3 for that)
+    const tide = (SAND_R3
+      ? float(1).sub(smoothstep(0.84, 0.92, g.height.add(n11s.r.sub(0.5).mul(0.16)).add(g.noise(2.5).g.sub(0.5).mul(0.03))))
+      : float(1).sub(smoothstep(0.74, 0.95, g.height.add(n11s.r.sub(0.5).mul(0.22)).add(g.noise(2.5).g.sub(0.5).mul(0.08)))))
       .mul(smoothstep(-0.6, -0.3, g.height)).toVar();
     const still = r2 ? float(1).sub(smoothstep(0.3, 1.2, g.height.add(n11s.r.sub(0.5).mul(0.6)))).mul(smoothstep(-0.6, -0.3, g.height)) : tide;
     let v: TslNode;
@@ -76,9 +87,14 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
           // ground's fragment stage keeps to WebGPU's sixteen sampled textures with the sea's foam field in it.)
           const film = smoothstep(0.86, 0.975, here.add(ragged.mul(0.04))).mul(float(1).sub(smoothstep(0.985, 0.998, here)));
           // the band's top edge crisp (a few decimetres) and scalloped by the memory's own lobes and the ragged noise
+          // (round four: graded, the sand damper the more recently the swash left it, over a wider span of the memory
+          // and pushed further by the ragged noise, so the edge is soft and scalloped at 300 m and not stepped by the
+          // memory's 0.78 m cells; the band's body, where the memory is over 0.42, is as before)
           const damp = r2
             ? smoothstep(0.16, 0.42, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.2))))
-            : smoothstep(0.25, 0.33, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.2))));
+            : SAND_R3
+              ? smoothstep(0.25, 0.33, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.2))))
+              : smoothstep(0.1, 0.42, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.8))));
           out.assign(vec4(film, max(damp, still), here, kept));
         });
         return out;
@@ -171,6 +187,43 @@ export function wetSandMask(g: GroundInputs, shore: (g: GroundInputs) => TslNode
   return s.y.mul(float(1).sub(lines(g).mul(0.28)));
 }
 
+/** Where the wind ripples lie: patches of the dry upper beach above the swash's reach (0..1). `s` is makeShore's. */
+function rippleFieldOf(g: GroundInputs, s: TslNode): TslNode {
+  const h = g.height;
+  const level = float(1).sub(smoothstep(0.08, 0.2, g.steep));
+  return smoothstep(0.25, 0.6, g.noise(2.5).b.mul(0.6).add(g.noise(11).r.mul(0.4)))
+    .mul(smoothstep(0.6, 1.0, h)).mul(float(1).sub(smoothstep(5, 7, h))).mul(level).mul(float(1).sub(s.y));
+}
+
+/**
+ * The ripples' statistics, as a multiplier on the sun's light (the ground's `direct`): what a pixel holding many
+ * ripples shows that a flat sand does not (sand-at-distance, section 3 C). Two terms, over the ripples' slope
+ * variance s2 along the wind:
+ *   - the facets seen: from a low eye the faces toward the camera fill more of the pixel than the faces away, so the
+ *     pixel takes their light: + s2 (Lw Vw) / (Ly Vy) (L the sun, V the eye, w along the wind, y up). A normal map
+ *     never draws this (every facet fills the same pixels), so it is added wherever ripples lie, drawn or not: rippled
+ *     sand is a touch brighter looking down-sun along the wind, a touch darker looking up it, smooth sand neither.
+ *   - the slope lost: a pixel of tilted facets takes less sun than a level one by s2 / 2; while the ripples are drawn
+ *     the normal does that, so only as they fade (the relief's own rippleKeep).
+ * The dry sand's roughness is 0.95 already: the ripples' variance moves its lobe by under one part in a hundred
+ * (Toksvig: alpha^2 + s2), so it is not carried there. Lumps and streaks: their variance is a tenth of the ripples'.
+ */
+export function makeSandShade(ctx: IslandContext, shore: (g: GroundInputs) => TslNode): (g: GroundInputs) => TslNode {
+  const sun = uniform(ctx.sunDirection);
+  return (g) => {
+    if (SAND_R3 || g.position !== positionWorld) return float(1);
+    const px: TslNode = dFdx(g.position);
+    const py: TslNode = dFdy(g.position);
+    const dAlong = vec2(px.x.mul(WX).add(px.z.mul(WZ)), py.x.mul(WX).add(py.z.mul(WZ)));
+    const lost = float(1).sub(keepCycles(length(dAlong).div(RIPPLE * 0.75)));
+    const field = rippleFieldOf(g, shore(g));
+    const V = normalize(cameraPosition.sub(positionWorld));
+    const facing = sun.x.mul(WX).add(sun.z.mul(WZ)).mul(V.x.mul(WX).add(V.z.mul(WZ)))
+      .div(max(sun.y, 0.15).mul(max(V.y, 0.08))).clamp(-3, 3);
+    return float(1).add(field.mul(facing.sub(lost.mul(0.5))).mul(RIPPLE_S2));
+  };
+}
+
 /**
  * Metres of relief on the beach. On the patches' vertex stage only the drifts; on the ground's fragment stage (where
  * the ground's position is three's positionWorld itself) the finer parts too, each by its own size against the pixel.
@@ -210,9 +263,18 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
 
   // the lumps: low loose hummocks at 1.1 m, 38 and 13 cm, a few millimetres (his cover's beach is smooth at 2 cm a
   // pixel from the lookout: nothing larger may be strong)
-  const lumps = mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.004).mul(lumpKeep(1.1))
-    .add(mx_noise_float(p.div(0.38)).mul(0.003).mul(lumpKeep(0.38)))
-    .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(lumpKeep(0.13)));
+  // (round four: one rung a band, each its height in proportion to its size, so that each shades the sand by about
+  // as much at the distance where it spans its eight pixels: slopes near 0.03 from 13 cm to 3.3 m, where round
+  // three's were 0.004 to 0.012 and nothing of the dry sand was left once the ripples had gone. The 3.3 m hummocks
+  // are what carries the dry sand from 150 to 400 m. ?sand=r3 for round three's.)
+  const lumps = SAND_R3
+    ? mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.004).mul(lumpKeep(1.1))
+      .add(mx_noise_float(p.div(0.38)).mul(0.003).mul(lumpKeep(0.38)))
+      .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(lumpKeep(0.13)))
+    : mx_noise_float(p.div(3.3).add(vec2(7.1, 61.7))).mul(0.1).mul(lumpKeep(3.3))
+      .add(mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.034).mul(lumpKeep(1.1)))
+      .add(mx_noise_float(p.div(0.38)).mul(0.011).mul(lumpKeep(0.38)))
+      .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0035).mul(lumpKeep(0.13)));
   // wind streaks: low ridges about 0.9 m across, 7 m long, along the wind, in some places more than others
   const streakField = smoothstep(0.3, 0.7, n11.r.mul(0.6).add(n25.a.mul(0.4)));
   const streaks = mx_noise_float(vec2(across.div(0.9), along.div(7))).mul(0.011).mul(streakField).mul(streakKeep);
@@ -221,8 +283,7 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
   const warp = n25.r.sub(0.5).mul(2.4).add(mx_noise_float(vec2(across.div(1.1), along.div(0.6)).add(vec2(3.7, 9.2))).mul(0.6));
   const theta = along.div(RIPPLE).add(warp).mul(2 * Math.PI).toVar();
   // (above the swash's reach, which smooths them: not inside the wet band, and from 0.8 m over the datum)
-  const rippleField = smoothstep(0.25, 0.6, n25.b.mul(0.6).add(n11.r.mul(0.4)))
-    .mul(smoothstep(0.6, 1.0, h)).mul(float(1).sub(smoothstep(5, 7, h))).mul(level).mul(float(1).sub(s.y));
+  const rippleField = rippleFieldOf(g, s);
   const ripples = sin(theta).sub(sin(theta.mul(2)).mul(0.3).mul(harmonicKeep)).mul(0.0055).mul(rippleField).mul(rippleKeep);
   // swash marks: ridges of a few millimetres along the lines
   const marks = lines(g).mul(0.0025).mul(keep(foot, 0.05)).mul(level);
