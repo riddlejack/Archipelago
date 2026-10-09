@@ -20,6 +20,11 @@
 //                            at exposure 1.5, the sun's colour and strength from the air, the sky map of his frames
 //                            and its ground bounce (australia/def.ts). Values copied here, not imported, so the page
 //                            loads no island's modules.
+//   ?look=sand-to-sea        the cape's day (sand-to-sea/def.ts, under its dome): ACES at exposure 0.85, the sun
+//                            (1, 0.94, 0.84) at 2.85, the fill at 1.2 (sky 0.8,0.82,0.86, ground 0.62,0.5,0.36), the
+//                            dome its sky.png (sun glow 0.5) as the environment at 0.12 with the sand's bounce
+//                            (0.2,0.13,0.07) below, air 60 km; ?sun=island: the dunes' minute, 3 April 2025 16:43 GMT
+//                            at 30.24 N 5.6 W, 24.9 degrees up from 261.6
 //   ?single=<m>              the lone plant's width (default the middle of its species' sizes); ?plant=<i> names a
 //                            library plant outright (its index in the library, entries in order)
 //   ?roll=<m>                how far the ground rolls up and down (default 0.5; 0 is flat)
@@ -27,6 +32,11 @@
 //                            near 140,120,95 under Wyoming's light)
 //   ?seed=<n>                the stand's placement (default 811); the library's seed stays the sage's
 //   ?minPx= &grassPx= &tris= the kit's cuts and triangle budget (default 1.5, 60, 1,150,000: Wyoming's bend posed)
+//   ?tree=<species>          one of the kit's trees alone at the centre, in the lone plant's place (the stand stays
+//                            round it for the ground's scale): aleppo, aleppo-scrub (the cape's library, seed 9), fir,
+//                            spruce, lodgepole, aspen (a library of four of that species, Wyoming's seed 4127)
+//   ?treeH=<m>               its height (default the middle of its species' heights: aleppo 6.25, scrub 2, Wyoming's
+//                            conifers 14, aspen 9.5); ?lean=<east>,<north> the crown top's offset from the foot, metres
 // The engine's own switches work too (?aa=msaa, ?tier=, ?webgl, ...). window.__plantsStudy.info() says what stands.
 //
 // THE REGISTRY. A species joins the page with one line in STUDY below (and its import): the species, how many
@@ -39,8 +49,10 @@ import type { HeightsMeta, IslandContext, IslandDef, IslandSky } from '../../typ
 import { BUNCHGRASS, RABBITBRUSH, SAGEBRUSH, createPlants, leeYaw, placeFromRecords, type LibraryEntry, type LibrarySpec, type PlantRecord, type Plants, type Species } from './index';
 import { mulberry32, valueNoise } from './rng';
 import { BEARD_HEATH, CUSHION_BUSH, DAISY_BUSH, DEAD_SHRUB, EVERLASTING, MANUKA, POA } from '../../australia/heath/species';
+import { ASPEN, FIR, LODGEPOLE, SPRUCE, createTrees, type Placement, type TreeLibrarySpec, type TreeSpecies } from './trees';
+import { ALEPPO_PINE, ALEPPO_SCRUB, capeTreeLibrary } from '../../sand-to-sea/cape-trees/species';
 
-export type StudyLook = 'wyoming' | 'australia';
+export type StudyLook = 'wyoming' | 'australia' | 'sand-to-sea';
 
 export interface StudyEntry {
   species: Species;
@@ -87,7 +99,7 @@ const VALLEY: { bearing: number; foot: number[]; near: number[]; zenith: number[
 const shown = (c: number[]): Color => new Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, 'srgb');
 
 /** Each look's part of the def, and its island's own sun (?sun=island). */
-const LOOKS: Record<StudyLook, { def: () => Partial<IslandDef>; sun: { color?: number; intensity?: number }; island: { utc: string; lat: number; lon: number } }> = {
+const LOOKS: Record<StudyLook, { def: () => Partial<IslandDef>; sun: { color?: number | Color; intensity?: number }; env?: number; island: { utc: string; lat: number; lon: number } }> = {
   // wyoming/bend.ts: the dome of the valley's stops, the fill at 1.25, the air clear (1e7 m), ACES at exposure 1;
   // the key 0xfffaf0 at the engine's 3.6 (wyoming/sage/palette.ts: the albedos were measured under these)
   wyoming: {
@@ -110,6 +122,25 @@ const LOOKS: Record<StudyLook, { def: () => Partial<IslandDef>; sun: { color?: n
     }),
     sun: {},
     island: { utc: '2026-03-17T03:21:33Z', lat: -38.66267, lon: 143.09965 },
+  },
+  // sand-to-sea/def.ts under its dome (its default): the engine's ACES at exposure 0.85; the sun (1, 0.94, 0.84) linear
+  // at DAY.sun 2.85; the fill at DAY.fill 1.2, near neutral from above and the sand's warm bounce from below; the dome
+  // its sky.png, glow 0.5, as the environment at DAY.env 0.12 (env, set in build), whose lower half is the sand's
+  // bounce DAY.bounce given at the dome's own level (so over 0.12); air 60 km. Its island sun is the dunes' minute
+  // (DUNES_UTC at the bake's centre, meta.json sun.dunes: 24.93 degrees up from 261.59).
+  'sand-to-sea': {
+    def: () => ({
+      sky: { map: '/_islands/sand-to-sea/sky.png', sunGlow: 0.5 },
+      air: { visibility: 60000 },
+      light: {
+        exposure: 0.85,
+        fill: { sky: new Color().setRGB(0.8, 0.82, 0.86), ground: new Color().setRGB(0.62, 0.5, 0.36), intensity: 1.2 },
+        sky: { ground: new Color().setRGB(0.2 / 0.12, 0.13 / 0.12, 0.07 / 0.12) },
+      },
+    }),
+    sun: { color: new Color().setRGB(1.0, 0.94, 0.84), intensity: 2.85 },
+    env: 0.12,
+    island: { utc: '2025-04-03T16:43:00Z', lat: 30.24, lon: -5.6 },
   },
 };
 
@@ -297,6 +328,20 @@ function drivePlants(plants: Plants, camera: PerspectiveCamera): { frame: (dt: n
   return { frame, stats: () => ({ selections, lastMs, worstMs }) };
 }
 
+// ---- the tree stand (?tree=)
+
+/** The trees the page can stand alone at the centre (?tree=), each with the library it is grown in: the cape's own
+ *  (both sizes of the pine, one stream: the trees the island will have), or four of one of Wyoming's species. */
+const wyomingFour = (S: TreeSpecies) => (): TreeLibrarySpec => ({ seed: 4127, entries: [{ species: S, count: 4 }] });
+const TREES: Record<string, { species: TreeSpecies; library: () => TreeLibrarySpec }> = {
+  aleppo: { species: ALEPPO_PINE, library: () => capeTreeLibrary(9) },
+  'aleppo-scrub': { species: ALEPPO_SCRUB, library: () => capeTreeLibrary(9) },
+  fir: { species: FIR, library: wyomingFour(FIR) },
+  spruce: { species: SPRUCE, library: wyomingFour(SPRUCE) },
+  lodgepole: { species: LODGEPOLE, library: wyomingFour(LODGEPOLE) },
+  aspen: { species: ASPEN, library: wyomingFour(ASPEN) },
+};
+
 // ---- the island
 
 export default function makeStudyDef(search: string = typeof location !== 'undefined' ? location.search : ''): IslandDef {
@@ -325,7 +370,7 @@ export default function makeStudyDef(search: string = typeof location !== 'undef
     : [{ entry: entryOf(q.get('species') ?? STUDY[0].species.name), share: 1 }];
   const lone = mixed[0].entry;
   const lookArg = q.get('look');
-  const look: StudyLook = lookArg === 'wyoming' || lookArg === 'australia' ? lookArg : lone.look;
+  const look: StudyLook = lookArg !== null && lookArg in LOOKS ? (lookArg as StudyLook) : lone.look;
   const L = LOOKS[look];
   const kitWind = nums('wind');
   const wind = { speed: kitWind?.[0] ?? 2.93, fromDeg: kitWind?.[1] ?? 316 };
@@ -345,6 +390,18 @@ export default function makeStudyDef(search: string = typeof location !== 'undef
   if (q.has('plant')) single.plant = Math.round(num('plant', 0));
   if ((lone.species.shrub?.shear ?? 0) > 0) single.yaw = leeYaw(wind.fromDeg);
   records.push(single);
+  // the tree stand (?tree=): one of the kit's trees at the centre, in the lone plant's place
+  const treeArg = q.get('tree');
+  const stand = treeArg === null ? null : TREES[treeArg];
+  if (treeArg !== null && !stand) throw new Error(`plant study: no tree '${treeArg}' (the page has ${Object.keys(TREES).join(', ')})`);
+  let treeRecord: Placement | null = null;
+  if (stand) {
+    records.splice(records.indexOf(single), 1);
+    const h = stand.species.sizes.height;
+    treeRecord = { east: 0, north: 0, species: stand.species.name, height: num('treeH', h.from + h.span / 2) };
+    const lean = nums('lean');
+    if (lean && lean.length >= 2) treeRecord.lean = [lean[0], lean[1]];
+  }
   const bounds: [number, number, number, number] = [-STAND - 1, -STAND - 1, STAND + 1, STAND + 1];
   const placement = placeFromRecords(records, library, bounds, seed);
 
@@ -409,12 +466,50 @@ export default function makeStudyDef(search: string = typeof location !== 'undef
       });
       const dr = drivePlants(p, ctx.camera);
       ctx.onFrame((dt, t) => dr.frame(dt, t));
+      // the tree stand: its library grown beside the plants', driven each frame as the bend drives its trees, its
+      // ground shade's sun share the bend's (the key against key and fill, at most a half)
+      let trees: ReturnType<typeof createTrees> | null = null;
+      if (stand && treeRecord) {
+        const T = createTrees({ library: stand.library(), heightAt: (east, north) => ctx.heightAt(east, -north), density: () => 0, wind, sun: [d.x, -d.z, d.y], bounds, place: [treeRecord], groundShade: true });
+        const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, d.y));
+        const fill = ctx.fill.color.clone().multiplyScalar(ctx.fill.intensity);
+        const share = (k: 'r' | 'g' | 'b'): number => Math.min(0.5, key[k] / Math.max(1e-6, key[k] + fill[k]));
+        T.uniforms.sunShare.value.set(share('r'), share('g'), share('b'));
+        T.uniforms.underCrown.value = 0.78;
+        T.object.name = 'plant study tree';
+        ctx.world.add(T.object);
+        ctx.onDispose(() => {
+          ctx.world.remove(T.object);
+          T.dispose();
+        });
+        ctx.onFrame((dt, t) => T.update(dt, t, ctx.camera, ctx.renderer.domElement.height));
+        trees = T;
+      }
       // shown once, whole (types.ts MOUNTING): the library grown, the far level's pictures taken, every near draw
       // shown once so the engine's compile makes its pipelines
       await p.ready;
       timings['library ms'] = Math.round(performance.now() - t0);
       p.prime(ctx.renderer as unknown as Parameters<Plants['prime']>[0]);
       p.forCompile();
+      if (trees) {
+        // (as the bend holds its trees: dressed, the opening view's cells worked out, every draw shown for the compile)
+        await trees.ready;
+        ctx.rig.update(0);
+        ctx.camera.updateMatrixWorld();
+        const px = Math.round(window.innerHeight * Math.min(window.devicePixelRatio || 1, 2));
+        for (let i = 0; i < 400; i++) {
+          trees.update(0, 0, ctx.camera, px);
+          if (trees.stats().pending === 0) break;
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        trees.forCompile();
+        timings['tree ms'] = Math.round(performance.now() - t0);
+      }
+      if (L.env !== undefined) {
+        // (the look's environment strength: sand to sea scales its dome's light on everything so, in build)
+        ctx.scene.environmentIntensity = L.env;
+        ctx.onDispose(() => { ctx.scene.environmentIntensity = 1; });
+      }
       timings['build ms'] = Math.round(performance.now() - t0);
 
       (window as unknown as { __plantsStudy?: unknown }).__plantsStudy = {
@@ -432,6 +527,7 @@ export default function makeStudyDef(search: string = typeof location !== 'undef
             cover,
             wind,
             single,
+            tree: treeRecord ? { record: treeRecord, stats: trees?.stats() } : null,
             sun: { asked: sunArg === 'island' ? 'island' : want, at: sunAt, utc: place.utc, lat: place.lat, lon: place.lon, solveErrorDeg: place.error, colour: ctx.sun.color.toArray(), intensity: ctx.sun.intensity, fill: ctx.fill.intensity },
             exposure: ctx.exposure,
             ground: { roll: num('roll', 0.5), soil, at0: ctx.heightAt(0, 0) },
