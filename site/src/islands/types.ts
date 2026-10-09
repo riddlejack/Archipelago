@@ -1158,8 +1158,12 @@ export interface IslandDef {
   slab?: {
     /** How far below the datum the flat base lies, metres. Default: 8% of the slab's width. */
     baseDepth?: number;
-    /** The plinth: how far it stands out beyond the slab and how thick it is, metres; false for none. */
+    /** The plinth: how far it stands out beyond the slab and how thick it is, metres; false for none. Default 2.2%
+     *  and 1.2% of the slab's width, so a large slab sets its own in metres (Abisko's 700 m cut). */
     plinth?: { margin?: number; thickness?: number } | false;
+    /** Where the island draws its own ground (`ground` with a border height), metres between the cut faces' columns.
+     *  Default: the longer side over 1024 (68 cm at 700 m); never finer than the longer side over 16384. */
+    faceStep?: number;
     /** How far above the highest ground the island's own meshes reach, metres (a dome, trees), so the shadow map takes them in. Default 0. */
     headroom?: number;
     /** The island's own material for the cut faces (the skirt's attributes are in the manual, THE GROUND'S MATERIAL). */

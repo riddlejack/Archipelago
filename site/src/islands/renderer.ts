@@ -91,15 +91,31 @@ let made = 0;
 /** How many renderers this page has made. */
 export const contextsMade = (): number => made;
 
+/** The adapter's texture and sampler limits per shader stage, when WebGPU gives one (null: no adapter). */
+let adapterLimits: { textures: number; samplers: number } | null = null;
+
 async function hasWebGPU(): Promise<boolean> {
-  const gpu = (navigator as Navigator & { gpu?: { requestAdapter: () => Promise<unknown> } }).gpu;
+  type Adapter = { limits?: { maxSampledTexturesPerShaderStage?: number; maxSamplersPerShaderStage?: number } };
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter: (o?: object) => Promise<Adapter | null> } }).gpu;
   if (!gpu) return false;
   try {
-    return (await gpu.requestAdapter()) !== null;
+    const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) return false;
+    adapterLimits = { textures: adapter.limits?.maxSampledTexturesPerShaderStage ?? 16, samplers: adapter.limits?.maxSamplersPerShaderStage ?? 16 };
+    return true;
   } catch {
     return false;
   }
 }
+
+/** Sampled textures and samplers a shader stage may use: WebGPU's default is 16 of each, which the islands' ground
+ *  stages reach (Australia's at 15 with one sand set, Abisko's grown cut at 16: CORE-REQUESTS, October 8 and 9), so
+ *  the device asks for what the adapter offers, up to TEXTURES_WANTED. Measured on this Mac (Metal): 32 textures, but
+ *  samplers stay at 16, the adapter's most, and three r186 binds one sampler to every filterable texture
+ *  (WGSLNodeBuilder: `<name>_sampler`). So a stage still holds at most 16 filtered textures; past that a texture must
+ *  be read without a sampler (`textureLoad`: an unfilterable or `.sampler = false` texture node) or several packed
+ *  into one array texture. WebGL2 stays at the context's own units (16 on this Mac). */
+const TEXTURES_WANTED = 32;
 
 /**
  * A repair for three r186's WebGL2 backend under reversed depth. A pass's depth texture is then a 32-bit float
@@ -151,6 +167,13 @@ export async function acquireRenderer(want: { webgl: boolean; depth: DepthScheme
     powerPreference: 'high-performance',
     reversedDepthBuffer: depth === 'reversed',
     logarithmicDepthBuffer: depth === 'logarithmic',
+    requiredLimits:
+      backend === 'webgpu' && adapterLimits
+        ? {
+            maxSampledTexturesPerShaderStage: Math.min(TEXTURES_WANTED, Math.max(16, adapterLimits.textures)),
+            maxSamplersPerShaderStage: Math.min(TEXTURES_WANTED, Math.max(16, adapterLimits.samplers)),
+          }
+        : undefined,
   } as ConstructorParameters<typeof WebGPURenderer>[0]);
   await renderer.init();
   renderer.toneMapping = ACESFilmicToneMapping;
