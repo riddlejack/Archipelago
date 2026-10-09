@@ -67,13 +67,13 @@ export interface WorldSpec {
   air: AirParams;
 }
 
-function farAir(q: URLSearchParams): AirParams {
+export function farAir(q: URLSearchParams, base: AirParams = AIR_FAR): AirParams {
   const v3 = (k: string, d: [number, number, number], scale = 1): [number, number, number] => {
     const a = (q.get(k) ?? '').split(',').map(Number);
     return a.length === 3 && a.every(Number.isFinite) ? [a[0] * scale, a[1] * scale, a[2] * scale] : d;
   };
   const n = (k: string, d: number, scale = 1): number => (q.get(k) !== null && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) * scale : d);
-  const A = AIR_FAR;
+  const A = base;
   return { ...A, tint: v3('ftint', A.tint), rayleigh: v3('fray', A.rayleigh, 1e-6), mie: n('fmie', A.mie, 1e-6), gain: n('fgain', A.gain), anisotropy: n('fanis', A.anisotropy), H: n('fH', A.H), clear: n('fclear', A.clear) };
 }
 

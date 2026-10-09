@@ -38,7 +38,7 @@ import { BackSide, BufferAttribute, BufferGeometry, CustomBlending, Group, Mesh,
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef, IslandDescent } from '../types';
 import bend from './data/bend.json';
-import { AIR, AIR_FAR, AIR_RAYS, makeAir } from './air';
+import { AIR, AIR_BEND, AIR_RAYS, makeAir } from './air';
 import { CLOUDS, makeClouds, type Clouds, type DeckClouds } from './clouds';
 import { CUMULUS, makeCumulus, type Cumulus } from './cumulus';
 import { SAGE_CROWN, SAGE_STAND, blur, cutMaterial, driveSage, groundMaterial, latUv, latticeMesh, loadMask, loadPlace, placeTextures, sampleSheet, waterFaces, waterMaterial, type Lattice, type Light, type Place, type PlaceTextures } from './creek';
@@ -54,6 +54,7 @@ import { createTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { barCobbles, driftWood, loadBarSheet, type DriftPiece } from './bar';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
+import { farAir } from './world';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { float, max, min, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
@@ -424,7 +425,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       const cum = cumulus;
       const domeOf = cum ? (d: N): N => cum.clear(vec3(d.z, d.x, d.y)) : core ? (d: N): N => core.at(d) : null;
       const valley = (valleyOf = makeValley(core ? domeOf : null, deckArg === '0' ? null : hour, (d: N): N => air.sky(d), undefined, undefined, q.get('below') === 'valley' ? 'valley' : 'air'));
-      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: AIR_FAR, clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all' }));
+      const w = (world = mountWorld(ctx, { terrain, derived, rect, e0: cut.e0, n0: cut.n0, air: farAir(q, AIR_BEND), clouds, instant: WORLD_UTC, behind: core ? valley.behind : null, tetons: q.get('world') !== 'all' }));
       lap('world ms');
       const tex = (T = placeTextures(pl, LAT));
       // the meadow in the second sheet's free channel (b), for the ground's colour below

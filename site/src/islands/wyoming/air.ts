@@ -195,3 +195,12 @@ export function makeAir(U: AirUniforms, p: AirParams = AIR): Air {
 // 010 mean CIE76 11.7 as shot, 5.8 with the photograph at one exposure (x0.69: 010 is 0.65 EV brighter than 011 on
 // the same faces); 011 5.7 as shot, 5.6 at one exposure. The probe's air (AIR_RAYS): 12.0 and 7.8, cyan.
 export const AIR_FAR: AirParams = { ...AIR_RAYS, rayleigh: [3.0e-6, 13.0e-6, 40.0e-6], mie: 8.0e-6, gain: 0.25, tint: [0.65, 0.95, 1.5] };
+
+/**
+ * The air the range is seen through from the bend at 4:08 pm on 8 August 2025 (bend.ts): a clearer afternoon than the
+ * 11 August hilltop's, the range slate grey-blue with its rock and snow legible in his cover (wyoming-20250808-001).
+ * Fitted on four faces of the range at his pose (&ftint= &fray= &fmie= &fgain= to compare; October 9, 02:40): his
+ * faces 90-101, 116-124, 156-162 (sRGB medians); with AIR_FAR they were 100-117, 143-160, 206-216 (32 levels off,
+ * pale cyan), with these 82-96, 109-124, 152-166 (7.4 off): less blue scattering, a little more haze, half the light.
+ */
+export const AIR_BEND: AirParams = { ...AIR_FAR, rayleigh: [3.0e-6, 10.0e-6, 28.0e-6], mie: 10.0e-6, gain: 0.15, tint: [0.8, 0.95, 1.15] };
