@@ -13,7 +13,7 @@
 // sun path out; ?cat=0 the caterpillar; and the ground's own (lab/_wyoming-room.ts, head): ?top= ?trail=0 ?ppm= ...
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
 import { startRoom } from '../../lab/_wyoming-room';
-import { createInks, measure } from './_ink';
+import { createInks, lum, measure } from './_ink';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
@@ -51,7 +51,8 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
   // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
   const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
   const waterEnd = cat && desktop ? { x: col.right - 24, y: cat.getBoundingClientRect().top + scrollY - 24 } : undefined;
-  // the ride's title, in the scene: its ink from the painted ground under its words (light unless dark holds on more)
+  // the ride's title, in the scene: its ink from the painted ground under its words. At its size 3:1 is the measure:
+  // the light ink keeps that on ground whose luminance is under 0.287, so light unless the ground's mean is over it
   const titleEl = scroll.querySelector<HTMLElement>('[data-wy-title]');
   const titleBox = (): { x: number; y: number; w: number; h: number } | null => { if (!titleEl) return null; const r = titleEl.getBoundingClientRect(); return r.width > 0 ? { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height } : null; };
   const titleShare = new Map<number, [number, number, number]>();
@@ -61,11 +62,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     const y0 = Math.max(b.y, top), y1 = Math.min(b.y + b.h, top + h);
     const m = measure(canvas, b.x * dpr, (y0 - top) * dpr, b.w * dpr, (y1 - y0) * dpr, y0, y1 - y0);
     if (!m) return;
-    titleShare.set(k, [m.sl, m.sd, y1 - y0]);
-    let sl = 0, sd = 0, n = 0;
-    for (const [l, d, w] of titleShare.values()) { sl += l * w; sd += d * w; n += w; }
-    titleEl.dataset.wyInk = sd / n > sl / n ? 'dark' : 'light';
-    Object.assign(window as unknown as Record<string, unknown>, { __wyTitle: { light: sl / n, dark: sd / n, ink: titleEl.dataset.wyInk } });
+    titleShare.set(k, [lum(m.mean[0], m.mean[1], m.mean[2]), m.hi, y1 - y0]);
+    let Y = 0, hi = 0, n = 0;
+    for (const [l, h97, w] of titleShare.values()) { Y += l * w; hi = Math.max(hi, h97); n += w; }
+    titleEl.dataset.wyInk = Y / n > 0.287 ? 'dark' : 'light';
+    Object.assign(window as unknown as Record<string, unknown>, { __wyTitle: { mean: Y / n, hi, ink: titleEl.dataset.wyInk } });
   };
   root.dataset.wy = 'loading';
   if (inks) window.addEventListener('scroll', inks.update, { passive: true });
