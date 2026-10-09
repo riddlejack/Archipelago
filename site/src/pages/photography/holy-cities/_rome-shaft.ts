@@ -4,6 +4,8 @@
 //
 //   import { romeShaft } from './_rome-shaft';      // a LightGround
 //
+// (OCTOBER 9, 2026: the far arm has left the far view. It rides the page, in this module's page-laid canvas, at a
+// place on the page that no scroll changes: _rome-shaft-glsl.ts farArmAt. The fixed canvas below is the sky alone.)
 // SINCE OCTOBER 8, 2026 THE FAR VIEW IS A SECOND CANVAS, FIXED TO THE WINDOW. The sky and the far arm of the colonnade
 // (what moves at about a hundredth of the page's pace) are drawn in a canvas fixed to the window, inside a box laid
 // in the page directly under this module's page-laid canvas and clipped to itself (a clip-path clips a fixed child on

@@ -632,8 +632,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
         if (q.width > 0) words = [Math.min(words[0], q.left), Math.max(words[1], q.right)];
       }
     }
-    sideL = Math.max(0, Math.min(words[0] - 22, W / 2 + ARM_X[0] - 22));
-    sideR = Math.min(W, W / 2 + ARM_X[1] + 28);
+    sideL = Math.max(0, Math.min(words[0] - 22, W / 2 + ARM_X[0] * W - 22));
+    sideR = Math.min(W, W / 2 + ARM_X[1] * W + 28);
   }
   /** The title stands on open sky (its box where it is pinned): from where the cover's last blade over its columns
    *  has gone up past it to where the stand's highest blade under them comes up to it, a hand between each time,
