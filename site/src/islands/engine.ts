@@ -9,7 +9,7 @@ import { makeLight } from './light';
 import { ANTIALIASES, VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
-import type { ArrivalPhoto, ArrivalShown, BenchResult, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
+import type { ArrivalPhoto, ArrivalShown, BenchResult, DescentFrom, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
 import { float, sin, smoothstep, uniform, vec4 } from 'three/tsl';
 import { mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
@@ -830,15 +830,20 @@ async function build(
     const y0 = (ph - h) * s.position[1];
     return [(x0 - cx) / k, (x0 + w - cx) / k, (cy - y0 - h) / k, (cy - y0) / k];
   };
+  /** Where the flight goes, read when Enter is pressed: the vantage, the cut's last frame, and the island's own
+   *  path (descent.path) given the camera as it is now (`from`). */
   const vantage = (): Vantage => {
     const [x, y, z] = door!.position;
     const spec = cut ? shotSpec() : null;
+    const path = door!.path;
+    const from: DescentFrom | null = path ? rig.flightFrom() : null;
     return {
       position: [x, door!.eye !== undefined ? heightAt(x, z) + door!.eye : y, z],
       target: door!.target,
       fov: door!.fov,
       roll: door!.roll,
       ...(spec ? { frame: cutFrame(spec) } : {}),
+      ...(path && from ? { path: (p: number) => path(p, ctx, from) } : {}),
     };
   };
   /** The photograph's mean colour as '#rrggbb' (the room paints it under the photograph until that is drawn). */
