@@ -56,6 +56,7 @@ import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { barCobbles, driftWood, loadBarSheet, type DriftPiece } from './bar';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 import { farAir } from './world';
+import { makeLip } from './lip';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { float, max, min, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
@@ -704,6 +705,29 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         ctx.onDispose(() => {
           ctx.world.remove(tr.object);
           tr.dispose();
+        });
+      }
+
+      // ---- HIS LIP (round three, builder B): the big sagebrush on the bluff's lip at his lower left, the cutbank under
+      // it and the bull thistles in his frame's bottom middle, laid through his pose so Enter's last frame is his
+      // photograph's twin (lip/: MODELLED from his frame; the 2022 lidar rounds the lip off 1 to 1.8 m under his
+      // cutbank). Grown in a worker and held for the reveal; &lip=0 takes them off
+      if (q.get('lip') !== '0') {
+        const size = 121, cell = 0.25, west = BEND_POSE.east - 15, south = BEND_POSE.north - 15;
+        const heights = new Float32Array(size * size);
+        for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) heights[j * size + i] = H(west + j * cell, south + i * cell);
+        const g0 = H(BEND_POSE.east, BEND_POSE.north);
+        const tw = bend.wind.at_1608.toward_enu;
+        const lip = makeLip({ eye: [BEND_POSE.east, BEND_POSE.north, Math.max(g0 + 0.8, BEND_POSE.up ?? g0 + BEND_POSE.eye)], camera: CX, e0: cut.e0, n0: cut.n0, ground: { west, south, cell, size, heights }, wind: [tw[0], tw[1], WIND.speed], sun: toSun, seed: 808 });
+        ctx.hold(lip.ready);
+        ctx.world.add(lip.object);
+        const offLip = ctx.onFrame((_dt, t) => lip.update(frozen ?? t, ctx.renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360)));
+        (window as unknown as { __wyomingLip?: unknown }).__wyomingLip = lip;
+        ctx.onDispose(() => {
+          offLip();
+          ctx.world.remove(lip.object);
+          lip.dispose();
+          delete (window as unknown as { __wyomingLip?: unknown }).__wyomingLip;
         });
       }
 

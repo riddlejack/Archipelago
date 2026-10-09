@@ -1,0 +1,527 @@
+// His lip, grown: the big sagebrush on the bluff's lip at the lower left of "The river bend under the range"
+// (wyoming-20250808-001), the cutbank under it, and the bull thistles in the bottom middle of his frame. No three.js
+// here: this runs in a worker (worker.ts) and hands back plain arrays in the island's world frame (x north - n0,
+// y up, z east - e0). Everything placed here is MODELLED from his photograph through his solved pose (bend.json
+// `pose`): the 2022 lidar's 1 m model rounds the lip off and stands 1 to 1.8 m lower than the cutbank his frame shows
+// at bearings 236 to 245 (no eye within the tree row's fit brings it up), so the lip is laid where his frame has it.
+//
+// THE BUSH is the sage module's own plant (sage/grow.ts `grow`, read only), one old bush grown at 2.5 m across, its
+// height warped per bearing from his eye so its top lies on his outline (HIS_TOP), turned about his eye so its right
+// edge stands where his does against the water (HIS_RIGHT), its foot on the lip.
+// THE BANK is the bluff's own ground raised to his lip's height behind a vertical face along the lip (a cutbank
+// facing his eye, in shade at his minute), sinking back into the lidar's ground within a few metres.
+// THE THISTLES are bull thistle (Cirsium vulgare) as his frame shows them: two plants, five stems, fifteen heads in
+// bud, open purple and gone to seed, each head where his is (HIS_HEADS, back-projected through his pose).
+import { grow } from '../sage/grow';
+import { BLADE_FLOATS, WOOD_FLOATS, SAGE_STALK, INNER_LEAF, DRY_LEAF } from '../sage/types';
+import { PALETTE } from '../sage/palette';
+
+type V3 = [number, number, number];
+export interface LipInput {
+  /** his solved pose: the eye (east, north, up) and camera_x [heading, pitch, roll, focal px, cx, cy] of the 3200 px rendition */
+  eye: V3;
+  camera: number[];
+  e0: number;
+  n0: number;
+  /** the island's mesh ground on a patch round the eye: heights[j * size + i] at east = west + j * cell, north = south + i * cell */
+  ground: { west: number; south: number; cell: number; size: number; heights: Float32Array };
+  /** toward the wind, east and north, and its speed (bend.json wind.at_1608) */
+  wind: [number, number, number];
+  /** toward the sun, east, north, up (the engine's, at his minute) */
+  sun: V3;
+  seed: number;
+}
+export interface Part {
+  position: Float32Array;
+  normal: Float32Array;
+  color: Float32Array;
+  /** per vertex: a sideways vector (half the blade's width) and the vertex's place across it (-1, 0, 1): the material
+   *  widens what would draw under a pixel and a half; zero for solid parts */
+  side: Float32Array;
+  /** per vertex: how much it sways (0 at the foot), its phase */
+  sway: Float32Array;
+  count: number;
+}
+export interface LipOutput {
+  bush: Part;
+  wood: Part;
+  bank: Part;
+  thistle: Part;
+  stats: { bushBlades: number; bushWood: number; thistleTris: number; bankTris: number; ms: number; foot: V3; lip: { distance: number; up: number }; heads: number };
+}
+
+/**
+ * His frame, read on the 3200 px rendition (MODELLED inputs, read by builder B, October 9; scripts in the round's
+ * scratch: hisoutline.py): the top of the solid bush per column (x every 20 px from 20 to 640: the water's blue and its
+ * glints against everything else), and its right edge against the water, rows 1400 to 1520.
+ */
+const HIS_TOP: [number, number][] = [[20, 1298], [40, 1293], [60, 1306], [80, 1309], [100, 1315], [120, 1324], [140, 1338], [160, 1339], [180, 1346], [200, 1350], [220, 1339], [240, 1349], [260, 1332], [280, 1338], [300, 1362], [320, 1358], [340, 1351], [360, 1351], [380, 1362], [400, 1355], [420, 1341], [440, 1336], [460, 1368], [480, 1375], [500, 1368], [520, 1395], [540, 1398], [560, 1388], [580, 1410], [600, 1390], [620, 1395], [640, 1445]];
+const HIS_RIGHT = { x: 634, rows: [1400, 1520] };
+/** the cutbank under the bush: its face's corner against the water (x 575 to 600 for rows 1600 to 1740); its top at about row 1600 at x 500 and 1660 at x 100 */
+const HIS_CORNER_X = 592;
+/** the lip's height under his feet (metres; his frame: the face's top at rows 1600 to 1670 across x 100 to 560 at 7.2 m) */
+const LIP_DROP = 0.5;
+const LIP_DISTANCE = 7.2;
+/**
+ * The thistle heads, his frame (3200 px): x, y of the head's middle, its width in px, and what it is (0 bud, 1 open,
+ * 2 gone to seed); and which stem carries it. Read by eye on the 1:1 crop of his bottom middle.
+ */
+const HIS_HEADS: [number, number, number, number, number][] = [
+  [1638, 1420, 44, 2, 0], [1632, 1528, 30, 0, 1], [1698, 1520, 38, 1, 1], [1675, 1547, 50, 2, 0],
+  [1818, 1523, 50, 2, 3], [1908, 1555, 35, 1, 4], [1890, 1580, 34, 0, 4], [1588, 1645, 44, 2, 2],
+  [1648, 1665, 28, 0, 1], [1583, 1680, 34, 0, 2], [1855, 1657, 38, 1, 3], [1840, 1682, 25, 0, 3],
+  [1655, 1702, 38, 1, 0], [1835, 1765, 30, 1, 4], [1662, 1790, 38, 1, 1],
+];
+/** the five stems: the image column they rise through at the frame's bottom, their distance from the eye (m) */
+const STEMS: [number, number][] = [[1650, 2.05], [1668, 2.15], [1592, 2.0], [1830, 2.1], [1872, 2.25]];
+
+const RAD = Math.PI / 180;
+const norm = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const mixv = (a: readonly number[], b: readonly number[], t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function rng(seed: number) {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const lin = (r: number, g: number, b: number): V3 => { const f = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return [f(r), f(g), f(b)]; };
+
+/** The camera as views.ts axes() builds it: forward, right, up in real space (east, north, up). */
+function axes(h: number, p: number, r: number) {
+  h *= RAD; p *= RAD; r *= RAD;
+  const fwd: V3 = [Math.cos(p) * Math.sin(h), Math.cos(p) * Math.cos(h), Math.sin(p)];
+  const r0: V3 = [Math.cos(h), -Math.sin(h), 0], u0: V3 = [-Math.sin(p) * Math.sin(h), -Math.sin(p) * Math.cos(h), Math.cos(p)];
+  return { fwd, right: [0, 1, 2].map((i) => Math.cos(r) * r0[i] + Math.sin(r) * u0[i]) as V3, up: [0, 1, 2].map((i) => -Math.sin(r) * r0[i] + Math.cos(r) * u0[i]) as V3 };
+}
+
+class Out {
+  p: number[] = []; n: number[] = []; c: number[] = []; s: number[] = []; w: number[] = [];
+  v(p: V3, n: V3, c: V3, side: V3 = [0, 0, 0], across = 0, sway = 0, phase = 0) {
+    this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.c.push(c[0], c[1], c[2]);
+    this.s.push(side[0], side[1], side[2], across); this.w.push(sway, phase);
+  }
+  part(toWorld: (p: V3) => V3): Part {
+    const count = this.p.length / 3;
+    // every triangle wound to face where its normal points (a front face from that side)
+    const P = this.p, Nn = this.n;
+    for (let t = 0; t + 2 < count; t += 3) {
+      const o = t * 3;
+      const ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2];
+      const cxp = uy * vz - uz * vy, cyp = uz * vx - ux * vz, czp = ux * vy - uy * vx;
+      if (cxp * Nn[o] + cyp * Nn[o + 1] + czp * Nn[o + 2] >= 0) continue;
+      const sw = (arr: number[], k: number, a: number, b: number) => { for (let i = 0; i < k; i++) { const x = arr[a * k + i]; arr[a * k + i] = arr[b * k + i]; arr[b * k + i] = x; } };
+      for (const [arr, k] of [[this.p, 3], [this.n, 3], [this.c, 3], [this.s, 4], [this.w, 2]] as [number[], number][]) sw(arr, k, t + 1, t + 2);
+    }
+    const position = new Float32Array(this.p.length), normal = new Float32Array(this.n.length), side = new Float32Array(this.s.length);
+    for (let i = 0; i < count; i++) {
+      const q = toWorld([this.p[i * 3], this.p[i * 3 + 1], this.p[i * 3 + 2]]);
+      position.set(q, i * 3);
+      // real (east, north, up) directions to world (north, up, east)
+      normal.set([this.n[i * 3 + 1], this.n[i * 3 + 2], this.n[i * 3]], i * 3);
+      side.set([this.s[i * 4 + 1], this.s[i * 4 + 2], this.s[i * 4], this.s[i * 4 + 3]], i * 4);
+    }
+    return { position, normal, color: new Float32Array(this.c), side, sway: new Float32Array(this.w), count };
+  }
+}
+
+export function growLip(I: LipInput): LipOutput {
+  const t0 = performance.now();
+  const [E, N, U] = I.eye;
+  const cam = I.camera, f = cam[3], cx = cam[4], cy = cam[5];
+  const A = axes(cam[0], cam[1], cam[2]);
+  const G = I.ground;
+  const groundAt = (e: number, n: number): number => {
+    const fj = Math.max(0, Math.min(G.size - 1.001, (e - G.west) / G.cell)), fi = Math.max(0, Math.min(G.size - 1.001, (n - G.south) / G.cell));
+    const j = Math.floor(fj), i = Math.floor(fi), b = fj - j, a = fi - i, H = G.heights, S = G.size;
+    const h00 = H[j * S + i], h01 = H[j * S + i + 1], h10 = H[(j + 1) * S + i], h11 = H[(j + 1) * S + i + 1];
+    return (h00 + (h01 - h00) * a) * (1 - b) + (h10 + (h11 - h10) * a) * b;
+  };
+  const feet = groundAt(E, N);
+  /** a pixel of his frame to a ray (real) */
+  const ray = (x: number, y: number): V3 => norm(add(add(A.fwd, A.right, (x - cx) / f), A.up, -(y - cy) / f));
+  const bearingOf = (d: V3) => (Math.atan2(d[0], d[1]) / RAD + 360) % 360;
+  const elevOf = (d: V3) => Math.atan2(d[2], Math.hypot(d[0], d[1])) / RAD;
+  const at = (b: number, d: number): [number, number] => [E + Math.sin(b * RAD) * d, N + Math.cos(b * RAD) * d];
+  const toWorld = (p: V3): V3 => [p[1] - I.n0, p[2], p[0] - I.e0];
+  const wind = norm([I.wind[0], I.wind[1], 0]);
+
+  // ---------------------------------------------------------------- the lip: where his cutbank's face stands
+  const lipUp = feet - LIP_DROP;
+  const cornerB = bearingOf(ray(HIS_CORNER_X, 1700));
+  const B0 = 222, B1 = cornerB;
+  /** how far the bank lifts the ground at bearing b, distance r from the eye (0 off the bank) */
+  const lift = (b: number, r: number): number => {
+    if (r < LIP_DISTANCE - 1e-6) return 0;
+    const u = r - LIP_DISTANCE;
+    const along = smooth(B0, B0 + 4, b) * (1 - smooth(B1 - 0.2, B1 + 0.6, b));
+    // behind the face the top runs level for 0.7 m under the bush, then falls steeply (70 degrees, a cutbank's back
+    // toward the river) until it meets the lidar's ground within about two metres: the knob's corner made sharp, not
+    // a block standing out on the slope
+    const topAt = lipUp - Math.max(0, u - 0.7) * 2.8;
+    return Math.max(0, topAt - groundAt(...at(b, r))) * along;
+  };
+  const bank = new Out();
+  const soil = lin(104, 86, 80), soilDark = lin(74, 60, 58), topC = lin(86, 82, 56);
+  const R = rng(I.seed ^ 0xb4a7);
+  {
+    const db = 0.25, dr = 0.2;
+    const nb = Math.ceil((B1 + 0.8 - B0) / db), nr = Math.ceil(4.4 / dr);
+    const top = (b: number, r: number): V3 => { const [e, n] = at(b, r); const l = lift(b, r); return [e, n, groundAt(e, n) + l - 0.08 + (l > 0 ? (R() - 0.5) * 0.03 : -0.1)]; };
+    const grid: V3[][] = [];
+    for (let i = 0; i <= nb; i++) { const row: V3[] = []; for (let k = 0; k <= nr; k++) row.push(top(B0 + i * db, LIP_DISTANCE + k * dr)); grid.push(row); }
+    const tri = (a: V3, b: V3, c: V3, col: (p: V3) => V3) => {
+      let n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+      if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+      // (steep ground behind the lip is bare soil, not the terrace's cover)
+      const cc = n[2] < 0.6 ? (p: V3): V3 => mixv(soil, soilDark, 0.3).map((v) => v * (0.85 + 0.3 * R())) as V3 : col;
+      bank.v(a, n, cc(a)); bank.v(b, n, cc(b)); bank.v(c, n, cc(c));
+    };
+    const liftAt = (p: V3) => { const e = p[0] - E, n = p[1] - N; return lift(bearingOf([e, n, 0]), Math.hypot(e, n)); };
+    // (the litter and root mat under the crown, darker within a metre and a half of the lip)
+    const topCol = (p: V3): V3 => { const r = Math.hypot(p[0] - E, p[1] - N) - LIP_DISTANCE; const k = (0.8 + 0.3 * R()) * (r < 1.2 ? 0.7 : 1.25); return [topC[0] * k, topC[1] * k, topC[2] * k]; };
+    for (let i = 0; i < nb; i++) for (let k = 0; k < nr; k++) {
+      const a = grid[i][k], b = grid[i + 1][k], c = grid[i + 1][k + 1], d = grid[i][k + 1];
+      if (Math.max(liftAt(a), liftAt(b), liftAt(c), liftAt(d)) <= 0.02) continue;
+      tri(a, b, c, topCol); tri(a, c, d, topCol);
+    }
+    // the face along the lip, from the raised top down under the lidar's ground, facing the eye; soil, a dark mat of
+    // roots under its lip, darker toward its foot
+    const face = (p: V3, q: V3, pTop: number, qTop: number) => {
+      const pb = groundAt(p[0], p[1]) - 0.4, qb = groundAt(q[0], q[1]) - 0.4;
+      if (pTop - pb < 0.45 && qTop - qb < 0.45) return;
+      const n = norm(cross([q[0] - p[0], q[1] - p[1], 0], [0, 0, 1]));
+      const toEye = norm([E - p[0], N - p[1], 0]);
+      const nn: V3 = dot(n, toEye) < 0 ? [-n[0], -n[1], -n[2]] : n;
+      const steps = 6;
+      for (let s = 0; s < steps; s++) {
+        const t0s = s / steps, t1s = (s + 1) / steps;
+        const P0: V3 = [p[0], p[1], pTop + (pb - pTop) * t0s], P1: V3 = [p[0], p[1], pTop + (pb - pTop) * t1s];
+        const Q0: V3 = [q[0], q[1], qTop + (qb - qTop) * t0s], Q1: V3 = [q[0], q[1], qTop + (qb - qTop) * t1s];
+        const col = (t: number): V3 => { const k = (0.8 + 0.35 * R()) * (t < 0.12 ? 0.55 : 1); return mixv(soil, soilDark, Math.min(1, t * 0.9)).map((v) => v * k) as V3; };
+        const c0 = col(t0s), c1 = col(t1s);
+        bank.v(P0, nn, c0); bank.v(Q0, nn, c0); bank.v(Q1, nn, c1);
+        bank.v(P0, nn, c0); bank.v(Q1, nn, c1); bank.v(P1, nn, c1);
+      }
+    };
+    for (let i = 0; i < nb; i++) {
+      const a = grid[i][0], b = grid[i + 1][0];
+      face(a, b, a[2], b[2]);
+    }
+    // the corner's side toward the river: from the face's end straight away from the eye
+    const ib = Math.min(nb, Math.round((B1 - B0) / db));
+    for (let k = 0; k < nr; k++) {
+      const a = grid[ib][k], b = grid[ib][k + 1];
+      face(a, b, a[2], b[2]);
+    }
+  }
+
+  // ---------------------------------------------------------------- the bush
+  const bushOut = new Out(), woodOut = new Out();
+  const plant = grow({ seed: I.seed, species: 'sage', habit: 'round', height: 1.1, width: 2.5, dead: 0.45, stalks: 0.4 });
+  const yaw = 2.2;
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  let footB = 236.5;
+  const footD = LIP_DISTANCE + 0.3;
+  // per bearing bin (0.25 degrees from 220 to 250): the crown's vertical scale
+  const BIN0 = 220, BINS = 120, BW = 0.25;
+  const scale = new Float32Array(BINS).fill(1);
+  const scaleAt = (b: number) => { const x = (b - BIN0) / BW; const i = Math.max(0, Math.min(BINS - 2, Math.floor(x))); const t = Math.max(0, Math.min(1, x - i)); return scale[i] * (1 - t) + scale[i + 1] * t; };
+  let foot: V3 = [0, 0, 0];
+  const place = (q: readonly number[] | Float32Array, o: number, warp: boolean): V3 => {
+    const x = q[o], y = q[o + 1], z = q[o + 2];
+    const e = foot[0] + x * cyw - z * syw, n = foot[1] + x * syw + z * cyw;
+    const s = warp ? scaleAt(bearingOf([e - E, n - N, 0])) : 1;
+    return [e, n, foot[2] + y * s];
+  };
+  const setFoot = () => { const [e, n] = at(footB, footD); foot = [e, n, lipUp - 0.05]; };
+  const BL = plant.blades, nbl = plant.bladeCount;
+  /** the blade's three corners in the plant's own frame (as sage/materials.ts builds them: point, then the wide end) */
+  const corners = (k: number): [V3, V3, V3, V3] => {
+    const o = k * BLADE_FLOATS;
+    const p: V3 = [BL[o], BL[o + 1], BL[o + 2]], ax: V3 = [BL[o + 4], BL[o + 5], BL[o + 6]], hw = BL[o + 7], roll = BL[o + 11];
+    const dir = norm(ax);
+    const sg = dir[2] >= 0 ? 1 : -1, a = -1 / (sg + dir[2]), b = dir[0] * dir[1] * a;
+    const b1: V3 = [sg * dir[0] * dir[0] * a + 1, sg * b, -sg * dir[0]], b2: V3 = [b, dir[1] * dir[1] * a + sg, -dir[1]];
+    const side: V3 = [b1[0] * Math.cos(roll) + b2[0] * Math.sin(roll), b1[1] * Math.cos(roll) + b2[1] * Math.sin(roll), b1[2] * Math.cos(roll) + b2[2] * Math.sin(roll)];
+    const w = add(p, ax);
+    return [p, add(w, side, hw), add(w, side, -hw), [side[0] * hw, side[1] * hw, side[2] * hw]];
+  };
+  const flat = new Float32Array(nbl * 9);
+  const isStalk = new Uint8Array(nbl);
+  for (let k = 0; k < nbl; k++) { const kv = BL[k * BLADE_FLOATS + 10] + 0.5; isStalk[k] = Math.floor(kv) - Math.floor(kv / 8) * 8 === SAGE_STALK ? 1 : 0; }
+  const sun = norm(I.sun);
+  for (let k = 0; k < nbl; k++) { const c = corners(k); flat.set(c[0], k * 9); flat.set(c[1], k * 9 + 3); flat.set(c[2], k * 9 + 6); }
+  const topRow = (x: number) => { let i = 0; while (i < HIS_TOP.length - 1 && HIS_TOP[i + 1][0] < x) i++; const [x0, y0] = HIS_TOP[i], [x1, y1] = HIS_TOP[Math.min(i + 1, HIS_TOP.length - 1)]; return x1 === x0 ? y0 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0); };
+  // his top per bin, as an elevation from his eye
+  const target = new Float32Array(BINS).fill(NaN);
+  for (let x = 0; x <= 660; x += 2) {
+    const d = ray(x, topRow(Math.max(20, Math.min(640, x))));
+    const i = Math.round((bearingOf(d) - BIN0) / BW);
+    if (i >= 0 && i < BINS) target[i] = elevOf(d);
+  }
+  const rightB = bearingOf(ray(HIS_RIGHT.x, (HIS_RIGHT.rows[0] + HIS_RIGHT.rows[1]) / 2));
+  const elA = elevOf(ray(HIS_RIGHT.x, HIS_RIGHT.rows[0])), elB = elevOf(ray(HIS_RIGHT.x, HIS_RIGHT.rows[1]));
+  for (let pass = 0; pass < 4; pass++) {
+    setFoot();
+    // the crown's right edge (its outermost bearing in his rows 1400 to 1520) to his
+    // the crown's bulk, not its finest tips: the leaves' 97th percentile of elevation per bin (his outline is read
+    // on the solid crown), the 99.5th of bearing in his rows for the right edge
+    const band: number[] = [];
+    const per: { el: number; d: number; up: number }[][] = Array.from({ length: BINS }, () => []);
+    for (let k = 0; k < nbl * 3; k++) {
+      if (isStalk[Math.floor(k / 3)]) continue;
+      const p = place(flat, k * 3, pass > 0);
+      const d: V3 = [p[0] - E, p[1] - N, p[2] - U];
+      const b = bearingOf(d), el = elevOf(d);
+      if (el <= elA && el >= elB) band.push(b);
+      const i = Math.round((b - BIN0) / BW);
+      if (i >= 0 && i < BINS) per[i].push({ el, d: Math.hypot(d[0], d[1]), up: p[2] });
+    }
+    band.sort((a, b) => a - b);
+    const maxB = band.length ? band[Math.floor(band.length * 0.995)] : -1;
+    const topEl = new Float32Array(BINS).fill(-90), topD = new Float32Array(BINS), topUp = new Float32Array(BINS);
+    for (let i = 0; i < BINS; i++) {
+      const L = per[i];
+      if (L.length < 20) continue;
+      L.sort((a, b) => a.el - b.el);
+      const q = L[Math.floor(L.length * 0.97)];
+      topEl[i] = q.el; topD[i] = q.d; topUp[i] = q.up;
+    }
+    if (pass < 3 && maxB > 0) footB += rightB - maxB;
+    // the vertical scale per bin that puts the crown's top on his
+    const want = new Float32Array(BINS);
+    for (let i = 0; i < BINS; i++) {
+      if (!(topEl[i] > -89) || !Number.isFinite(target[i])) { want[i] = NaN; continue; }
+      const upT = U + Math.tan(target[i] * RAD) * topD[i];
+      const s0 = scaleAt(BIN0 + i * BW);
+      want[i] = Math.max(0.55, Math.min(1.8, (s0 * (upT - foot[2])) / Math.max(0.05, topUp[i] - foot[2])));
+    }
+    // smoothed (a 1 degree window) and carried flat past his frame's edge
+    for (let i = 0; i < BINS; i++) {
+      let s = 0, w = 0;
+      for (let j = -4; j <= 4; j++) { const v = want[i + j]; if (i + j >= 0 && i + j < BINS && Number.isFinite(v)) { const k = Math.exp(-(j * j) / 8); s += v * k; w += k; } }
+      if (w > 0) scale[i] = s / w;
+    }
+    let first = -1;
+    for (let i = 0; i < BINS; i++) if (Number.isFinite(want[i])) { first = i; break; }
+    if (first > 0) for (let i = 0; i < first; i++) scale[i] = scale[first];
+  }
+  setFoot();
+  // the blades as triangles: colour by kind and the blade's own light and sky, the normal the crown's leaning on the leaf's
+  const P = PALETTE;
+  const sunAo = (sky: number) => 0.5 + 0.5 * sky;
+  /** his crown is warmer than the flat's sage (his frame's crown median 99, 91, 71) */
+  const warm: V3 = [1.3, 1.18, 1.05];
+  for (let k = 0; k < nbl; k++) {
+    const o = k * BLADE_FLOATS;
+    const skyI = Math.floor((BL[o + 3] + 0.5) / 32), sky = skyI / 31, deep = (BL[o + 3] - skyI * 32) / 31;
+    const kv = BL[o + 10] + 0.5, valI = Math.floor(kv / 8), kind = Math.floor(kv) - valI * 8, val = valI / 127;
+    const [footC, tipC] = kind === SAGE_STALK ? [P.stalkFoot, P.stalkTip] : kind === INNER_LEAF ? [P.innerFoot, P.innerTip] : kind === DRY_LEAF ? [P.dryFoot, P.dryTip] : [P.sageFoot, P.sageTip];
+    const lightK = (0.78 + 0.44 * val) * sunAo(sky) * (1 - 0.3 * (kind === SAGE_STALK ? 0 : deep));
+    const a = place(flat, k * 9, true), b = place(flat, k * 9 + 3, true), c = place(flat, k * 9 + 6, true);
+    // the crown's outward normal (octahedral, as materials.ts unfolds it), turned by the bush's yaw
+    const ox = BL[o + 8], oz = BL[o + 9];
+    const ny = 1 - Math.abs(ox) - Math.abs(oz), fold = Math.max(-ny, 0);
+    const cn0 = norm([ox + (ox >= 0 ? -fold : fold), ny, oz + (oz >= 0 ? -fold : fold)]);
+    const crownN: V3 = norm([cn0[0] * cyw - cn0[2] * syw, cn0[0] * syw + cn0[2] * cyw, cn0[1]]);
+    let bn = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+    if (dot(bn, crownN) < 0) bn = [-bn[0], -bn[1], -bn[2]];
+    const nrm = norm(add(add(bn, crownN, 1.4), sun, 0.9));
+    const side0 = corners(k)[3];
+    const sideR: V3 = [side0[0] * cyw - side0[2] * syw, side0[0] * syw + side0[2] * cyw, side0[1]];
+    const hA = Math.max(0, a[2] - foot[2]), hB = Math.max(0, b[2] - foot[2]);
+    const ph = ((k * 0.618034) % 1) * 6.283;
+    const cA = footC.map((v, i) => v * lightK * warm[i]) as V3, cB = tipC.map((v, i) => v * lightK * warm[i]) as V3;
+    if (kind === INNER_LEAF) {
+      // the body's fascicle is a fan of three leaves from one foot (as sage/materials.ts cuts it), not one flake
+      const sub: V3 = [sideR[0] / 6, sideR[1] / 6, sideR[2] / 6];
+      for (const u of [0.17, 0.5, 0.83]) {
+        const m: V3 = [b[0] + (c[0] - b[0]) * u, b[1] + (c[1] - b[1]) * u, b[2] + (c[2] - b[2]) * u];
+        const hw: V3 = [(c[0] - b[0]) * 0.06, (c[1] - b[1]) * 0.06, (c[2] - b[2]) * 0.06];
+        bushOut.v(a, nrm, cA, sub, 0, hA, ph);
+        bushOut.v(add(m, hw, -1), nrm, cB, sub, 1, hB, ph);
+        bushOut.v(add(m, hw), nrm, cB, sub, -1, hB, ph);
+      }
+      continue;
+    }
+    bushOut.v(a, nrm, cA, sideR, 0, hA, ph);
+    bushOut.v(b, nrm, cB, sideR, 1, hB, ph);
+    bushOut.v(c, nrm, cB, sideR, -1, hB, ph);
+  }
+  // the wood: each segment a five-sided tapering stem, bark or dead grey wood, darker where the crown hides it
+  const W = plant.wood;
+  for (let k = 0; k < plant.woodCount; k++) {
+    const o = k * WOOD_FLOATS;
+    const a = place(W, o, true), b = place(W, o + 4, true);
+    const ra = W[o + 3], rb = W[o + 7], sky = W[o + 8], dead = W[o + 9] > 0.5, rnd = W[o + 11];
+    const ax = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    const ref: V3 = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const u = norm(cross(ax, ref)), v = cross(ax, u);
+    const col = (dead ? mixv(P.deadDark, P.deadLight, rnd) : mixv(P.barkDark, P.barkLight, rnd * 0.45)).map((x) => x * (0.3 + 0.7 * sky)) as V3;
+    const hA = Math.max(0, a[2] - foot[2]), hB = Math.max(0, b[2] - foot[2]);
+    const ph = ((k * 0.618034) % 1) * 6.283;
+    const S = 5;
+    for (let s = 0; s < S; s++) {
+      const t0w = (s / S) * 6.283, t1w = ((s + 1) / S) * 6.283;
+      const d0: V3 = add([0, 0, 0], add(u.map((x) => x * Math.cos(t0w)) as V3, v, Math.sin(t0w)));
+      const d1: V3 = add([0, 0, 0], add(u.map((x) => x * Math.cos(t1w)) as V3, v, Math.sin(t1w)));
+      const A0 = add(a, d0, ra), A1 = add(a, d1, ra), B0w = add(b, d0, rb), B1w = add(b, d1, rb);
+      woodOut.v(A0, d0, col, [0, 0, 0], 0, hA, ph); woodOut.v(B0w, d0, col, [0, 0, 0], 0, hB, ph); woodOut.v(B1w, d1, col, [0, 0, 0], 0, hB, ph);
+      woodOut.v(A0, d0, col, [0, 0, 0], 0, hA, ph); woodOut.v(B1w, d1, col, [0, 0, 0], 0, hB, ph); woodOut.v(A1, d1, col, [0, 0, 0], 0, hA, ph);
+    }
+  }
+
+  // ---------------------------------------------------------------- the thistles
+  const th = new Out();
+  const T = rng(I.seed ^ 0x7157);
+  const stemGreen = lin(150, 158, 120), stemPale = lin(186, 188, 158), leafGreen = lin(112, 124, 84), spineC = lin(222, 210, 168);
+  const bractC = lin(112, 120, 80), bractTip = lin(162, 152, 112), purple = lin(178, 44, 146), purpleDark = lin(122, 26, 96);
+  const pappus = lin(206, 188, 150), pappusDark = lin(146, 122, 92), budC = lin(126, 136, 90), seedBract = lin(150, 128, 92);
+  // a thin segment drawn as a ribbon pair (two crossed blades), widened by the material under a pixel and a half
+  const ribbon = (a: V3, b: V3, wa: number, wb: number, ca: V3, cb: V3, sa: number, sb: number, ph: number) => {
+    const ax = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    for (const ref of [[0, 0, 1], [1, 0, 0]] as V3[]) {
+      const s = norm(cross(ax, Math.abs(dot(ax, ref)) > 0.95 ? [0, 1, 0] : ref));
+      const n = norm(cross(ax, s));
+      const SA: V3 = [s[0] * wa, s[1] * wa, s[2] * wa], SB: V3 = [s[0] * wb, s[1] * wb, s[2] * wb];
+      th.v(add(a, SA), n, ca, SA, 1, sa, ph); th.v(add(b, SB), n, cb, SB, 1, sb, ph); th.v(add(b, SB, -1), n, cb, SB, -1, sb, ph);
+      th.v(add(a, SA), n, ca, SA, 1, sa, ph); th.v(add(b, SB, -1), n, cb, SB, -1, sb, ph); th.v(add(a, SA, -1), n, ca, SA, -1, sa, ph);
+    }
+  };
+  /** a flat triangle (a leaf lobe, a spine, a bract, a floret), widened like a blade */
+  const blade = (p: V3, tip: V3, half: V3, c0: V3, c1: V3, s0: number, s1: number, ph: number) => {
+    let n = norm(cross([tip[0] - p[0], tip[1] - p[1], tip[2] - p[2]], half));
+    if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+    n = norm(add(n, sun, 0.5));
+    th.v(add(p, half), n, c0, half, 1, s0, ph); th.v(add(p, half, -1), n, c0, half, -1, s0, ph); th.v(tip, n, c1, [0, 0, 0], 0, s1, ph);
+  };
+  // the stems' feet and their heads
+  const stemFoot: V3[] = STEMS.map(([x, d]) => {
+    const r0 = ray(x, 1800);
+    const fw = Math.hypot(r0[0], r0[1]);
+    const [e, n] = [E + (r0[0] / fw) * d, N + (r0[1] / fw) * d];
+    return [e, n, groundAt(e, n)];
+  });
+  const heads = HIS_HEADS.map(([x, y, px, kind, stem]) => {
+    const d = STEMS[stem][1] + (T() - 0.5) * 0.25;
+    const r0 = ray(x, y);
+    const fw = Math.hypot(r0[0], r0[1]);
+    const p: V3 = [E + r0[0] * (d / fw), N + r0[1] * (d / fw), U + r0[2] * (d / fw)];
+    const dist = Math.hypot(p[0] - E, p[1] - N, p[2] - U);
+    return { p, size: (px / f) * dist, kind, stem };
+  });
+  let maxH = 0;
+  for (const s of stemFoot) for (const h of heads) maxH = Math.max(maxH, h.p[2] - s[2]);
+  const swayOf = (p: V3, s: V3) => Math.max(0, p[2] - s[2]) / Math.max(1, maxH);
+  for (let si = 0; si < STEMS.length; si++) {
+    const F = stemFoot[si];
+    const mine = heads.filter((h) => h.stem === si).sort((a, b) => b.p[2] - a.p[2]);
+    if (!mine.length) continue;
+    const ph = T() * 6.283;
+    // the main stem: from the foot to the highest head, gently bowed; each other head on a branch from the stem below it
+    const top = mine[0].p;
+    const pts: V3[] = [];
+    const bow: V3 = [(T() - 0.5) * 0.08, (T() - 0.5) * 0.08, 0];
+    for (let i = 0; i <= 12; i++) { const t = i / 12; const k = Math.sin(t * Math.PI); pts.push([F[0] + (top[0] - F[0]) * t + bow[0] * k, F[1] + (top[1] - F[1]) * t + bow[1] * k, F[2] + (top[2] - F[2]) * t]); }
+    for (let i = 0; i < 12; i++) {
+      const t = i / 12;
+      ribbon(pts[i], pts[i + 1], 0.0022 * (1 - t * 0.4), 0.0022 * (1 - (t + 1 / 12) * 0.4), mixv(stemGreen, stemPale, t), mixv(stemGreen, stemPale, t + 0.08), swayOf(pts[i], F), swayOf(pts[i + 1], F), ph);
+      // the stem's spiny wings: a few spines a segment
+      for (let s = 0; s < 3; s++) {
+        const q = mixv(pts[i], pts[i + 1], T());
+        const a2 = T() * 6.283;
+        const out: V3 = [Math.cos(a2), Math.sin(a2), 0.25];
+        blade(q, add(q, out, 0.012 + 0.01 * T()), [0, 0, 0.0012], spineC, spineC, swayOf(q, F), swayOf(q, F), ph);
+      }
+    }
+    // the leaves on the stem: lance-shaped, deeply lobed, every lobe ending in a spine; small and few high up
+    for (let L = 0; L < 7; L++) {
+      const t = 0.08 + L * 0.13 + T() * 0.05;
+      if (t > 0.92) break;
+      const i = Math.min(11, Math.floor(t * 12));
+      const q = pts[i];
+      const az = T() * 6.283;
+      const len = (0.16 - 0.12 * t) * (0.8 + 0.4 * T());
+      const dirL = norm([Math.cos(az), Math.sin(az), 0.35 + 0.5 * t]);
+      const sideL = norm(cross(dirL, [0, 0, 1]));
+      const lobes = 5;
+      for (let k = 0; k < lobes; k++) {
+        const u0 = k / lobes, u1 = (k + 1) / lobes;
+        const m0 = add(q, dirL, len * u0), m1 = add(q, dirL, len * u1);
+        const w = len * 0.22 * Math.sin((u0 + 0.1) * Math.PI) ;
+        for (const sg of [1, -1]) {
+          const lobeTip = add(add(m1, sideL, sg * w * 1.6), [0, 0, 1], w * 0.3);
+          blade(mixv(m0, m1, 0.3), lobeTip, sideL.map((x) => x * w * 0.5 * sg) as V3, leafGreen, mixv(leafGreen, stemPale, 0.3), swayOf(q, F), swayOf(m1, F), ph);
+          blade(lobeTip, add(lobeTip, norm(add(sideL.map((x) => x * sg) as V3, dirL)), 0.012), [0, 0, 0.0008], spineC, spineC, swayOf(m1, F), swayOf(m1, F), ph);
+        }
+        ribbon(m0, m1, w * 0.35, w * 0.3, leafGreen, leafGreen, swayOf(m0, F), swayOf(m1, F), ph);
+      }
+    }
+    for (let hi = 0; hi < mine.length; hi++) {
+      const h = mine[hi];
+      let from = top;
+      if (hi > 0) {
+        // the branch leaves the stem at a node somewhat below the head
+        let best = 0, bd = Infinity;
+        for (let i = 0; i <= 12; i++) { const dz = pts[i][2] - (h.p[2] - 0.12 - 0.1 * T()); const dd = Math.abs(dz); if (dd < bd) { bd = dd; best = i; } }
+        from = pts[best];
+        const mid: V3 = [(from[0] + h.p[0]) / 2, (from[1] + h.p[1]) / 2, (from[2] + h.p[2]) / 2 + 0.03];
+        ribbon(from, mid, 0.0016, 0.0014, stemGreen, stemPale, swayOf(from, F), swayOf(mid, F), ph);
+        ribbon(mid, h.p, 0.0014, 0.0013, stemPale, stemPale, swayOf(mid, F), swayOf(h.p, F), ph);
+      }
+      // the head: a globe of spine-tipped bracts; open: a purple brush of florets on top; gone to seed: a pale puff of
+      // pappus; a bud: the globe alone, tight and green
+      const r = h.size * (h.kind === 0 ? 0.5 : h.kind === 1 ? 0.5 : 0.46);
+      const sw = swayOf(h.p, F);
+      const C: V3 = [h.p[0], h.p[1], h.p[2] - r * 0.2];
+      const nb = h.kind === 0 ? 40 : 56;
+      for (let k = 0; k < nb; k++) {
+        const zz = 1 - 2 * ((k + 0.5) / nb) * 0.85, rr = Math.sqrt(1 - zz * zz), ang = k * 2.39996;
+        const nrm: V3 = [rr * Math.cos(ang), rr * Math.sin(ang), zz];
+        const base = add(C, nrm, r * 0.7);
+        const tip = add(add(C, nrm, r * 1.02), [0, 0, 1], r * 0.12);
+        const half = norm(cross(nrm, [0, 0, 1])).map((x) => x * r * 0.42) as V3;
+        blade(base, tip, half, h.kind === 0 ? budC : h.kind === 2 ? seedBract : bractC, h.kind === 2 ? pappusDark : bractTip, sw, sw, ph);
+        blade(tip, add(tip, nrm, r * 0.2), [0, 0, r * 0.02], spineC, spineC, sw, sw, ph);
+      }
+      // the globe's own body under the bracts
+      for (let k = 0; k < 24; k++) {
+        const a0 = (k / 24) * 6.283, a1 = ((k + 1) / 24) * 6.283;
+        for (const zz of [-0.5, 0.2]) {
+          const p0: V3 = add(C, [Math.cos(a0) * Math.sqrt(1 - zz * zz), Math.sin(a0) * Math.sqrt(1 - zz * zz), zz], r * 0.78);
+          const p1: V3 = add(C, [Math.cos(a1) * Math.sqrt(1 - zz * zz), Math.sin(a1) * Math.sqrt(1 - zz * zz), zz], r * 0.78);
+          const p2: V3 = add(C, [0, 0, zz < 0 ? -1 : 1], r * 0.78);
+          const n0 = norm([p0[0] - C[0], p0[1] - C[1], p0[2] - C[2]]);
+          th.v(p0, n0, h.kind === 0 ? budC : bractC, [0, 0, 0], 0, sw, ph); th.v(p1, n0, h.kind === 0 ? budC : bractC, [0, 0, 0], 0, sw, ph); th.v(p2, n0, h.kind === 0 ? budC : bractC, [0, 0, 0], 0, sw, ph);
+        }
+      }
+      if (h.kind === 1 || h.kind === 0) {
+        // florets: a brush of thin purple tubes from the globe's top, spreading (a bud shows only a purple tip)
+        const nf = h.kind === 1 ? 120 : 10;
+        const reach = h.kind === 1 ? r * 1.0 : r * 0.35;
+        for (let k = 0; k < nf; k++) {
+          const ang = k * 2.39996, rr = Math.sqrt((k + 0.5) / nf) * 0.72;
+          const base: V3 = add(C, [Math.cos(ang) * rr, Math.sin(ang) * rr, 0.8], r);
+          const out: V3 = norm([Math.cos(ang) * rr * 1.2, Math.sin(ang) * rr * 1.2, 1]);
+          blade(base, add(base, out, reach * (0.75 + 0.5 * T())), [Math.cos(ang + 1.57) * r * 0.09, Math.sin(ang + 1.57) * r * 0.09, 0], purpleDark, purple, sw, sw, ph);
+        }
+      } else {
+        // gone to seed: the pappus, a pale silky puff spilling out of the open globe
+        for (let k = 0; k < 160; k++) {
+          const zz = 1 - ((k + 0.5) / 160) * 0.85, rr = Math.sqrt(Math.max(0, 1 - zz * zz)), ang = k * 2.39996;
+          const out: V3 = [rr * Math.cos(ang), rr * Math.sin(ang), Math.max(zz, -0.3)];
+          const base = add(C, [out[0] * 0.3, out[1] * 0.3, 0.6], r);
+          blade(base, add(base, out, r * (0.45 + 0.3 * T())), norm(cross(out, Math.abs(out[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1])).map((x) => x * r * 0.2) as V3, pappusDark, pappus, sw, sw, ph);
+        }
+      }
+    }
+  }
+
+  const bush = bushOut.part(toWorld), woodP = woodOut.part(toWorld), bankP = bank.part(toWorld), thP = th.part(toWorld);
+  return {
+    bush, wood: woodP, bank: bankP, thistle: thP,
+    stats: { bushBlades: nbl, bushWood: plant.woodCount, thistleTris: thP.count / 3, bankTris: bankP.count / 3, ms: Math.round(performance.now() - t0), foot, lip: { distance: LIP_DISTANCE, up: lipUp }, heads: heads.length },
+  };
+}
