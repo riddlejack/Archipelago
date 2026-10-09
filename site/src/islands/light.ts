@@ -214,8 +214,10 @@ function softFilter(texel: UniformNode<'vec2', Vector2>, steepest: UniformNode<'
     // that map's texel, whatever the width), and takes the sun's width from the taps.
     const lit = float(0).toVar();
     If(k.greaterThan(TENT_REACH), () => {
-      const r = texel.mul(k.mul(0.5));
-      const rz = perTexel.mul(k.mul(0.5));
+      // never wider than the disc draws without bands: past that the next coarser map takes the edge (NearOrSlabShadow)
+      const half = k.min(VOGEL_REACH).mul(0.5);
+      const r = texel.mul(half);
+      const rz = perTexel.mul(half);
       let sum = float(0) as unknown as ReturnType<typeof float>;
       for (const [x, y] of VOGEL_TAPS) {
         const t = texture(depthTexture, shadowCoord.xy.add(vec2(x, y).mul(r)));
@@ -403,11 +405,15 @@ class NearOrSlabShadow extends ShadowBaseNode {
       // than its taps can spread (HANDOVER, in its texels)
       // ... but only where that coarser map's stair (about a third of its texel, along the edge) stays under a device
       // pixel or so: close to the ground a near map keeps the edge, as wide as its taps can spread it
+      const pixel = dFdx(shadowPositionWorld as never).length().max(dFdy(shadowPositionWorld as never).length());
       const share = this.near.map((n, i) => {
         const uv = lightShadowMatrix(n.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
         const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
         const wide = smoothstep(HANDOVER[0], HANDOVER[1], penumbra.div(n.texelM));
-        const fits = wide.oneMinus();
+        // ... but only where that coarser map's stair (about a quarter of its texel, along the edge, whatever the
+        // edge's width: r4-E3c measured 2.2 px RMS on the slab map's 0.6 m edge at 60 m) stays under a pixel or so
+        const coarseOk = smoothstep(2, 3, n.nextTexelM.div(pixel.max(1e-6))).oneMinus();
+        const fits = wide.mul(coarseOk).oneMinus();
         return smoothstep(0, NEAR_FADE, edge).mul(n.on).mul(fits).toVar(`nearShare${i}`);
       });
       const lit = float(1).toVar('sunShadow');
