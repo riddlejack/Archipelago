@@ -1,33 +1,27 @@
 ---
-// The Wyoming room page (index.astro renders it), second start, October 5, 2026: the opener, then the forty
-// photographs in rows on a quiet ground, in three parts (#ride, #water, #fire), the day ending slowly into the evening's
-// dusk between #water and #fire. Rows, parts, grounds and slots are declared in _room.ts; the rail's lines are
-// _Rail.astro; the page's script is _page.ts (the world under the ride, the water's tint, the caterpillar, the rail's
-// sun path). Nothing generated covers a photograph. The first version is in _first/ (/lab/wyoming-first/).
+// The Wyoming room page (index.astro renders it). Since October 9, 2026 (rooms/wyoming.kickoff-4.md): the first screen
+// is his river bend photograph over the window (a figure carrying its id, so the arrival from the island finds the
+// same photograph in the same crop: Room.astro's arrival), the title and rail over it; the first scroll plays the
+// clocked tilt with the page held; then the forty photographs in rows (#water, #ride, #fire) on the island's ground,
+// drawn once into strips the page carries (#wy-ground). Rows, parts and slots are declared in _room.ts; the rail's lines are _Rail.astro; the page's script
+// is _page.ts. Nothing generated covers a photograph.
 //
-// The opener stands alone on the first screen, as Abisko's does (Jack, October 5: the mountain is drawn only after the scroll leaves the first screen): its photograph's block is a full screen tall, so the
-// range drawn in pen (the range slot) comes only as the visitor scrolls, and starts drawing as it comes on screen.
-// Empty named slots, zero height, for drawn pieces mounted later: cast (in #water, above the fishing row), sparks
-// (in #fire, under its first row). The caterpillar slot, above the caterpillar photograph, holds the first
-// version's caterpillar strip (lab/_wyoming-caterpillar.ts), without its title.
+// Not built (and not faked): the evening and the fire (#fire stands on the daylight sage), the fly cast re-seated on
+// the water (the old cast scene is out of its slot unless ?cast=1), the moonlit tilt back up, phones, and reduced
+// motion beyond the photograph and then still ground. Without WebGPU the photograph is the first screen of a plain page.
 import Room from '../../../components/room/Room.astro';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
-import WyomingFire from '../../lab/_WyomingFire.astro';
-import WyomingRangePen from '../../lab/_WyomingRangePen.astro';
 import Rail from './_Rail.astro';
-import { DAY_GROUND, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+import { DAY_GROUND, OPENER, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
 import { weatherAt } from './_records';
 
 const room = wyomingRoom();
 const photos = roomPhotos();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
 const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), DAY_GROUND);
-// the study's one line (a draft): what record the drawing is, and whose sun shades it
-// the fire's line, in Jack's words (October 5, his third look): approved, so no draft banner
-const FIRE_LINE = 'The fire ring at the ranch. Its sparks drift on the wind modelled for that evening, 3 mph from the north-west.';
-const RANGE_LINE =
-  'The Tetons as they stand through the gate of Moosehead Ranch, drawn in code from the U.S. Geological Survey’s elevation model; the gate and the sage flat in front are drawn from my photographs. The shading is the sun at 2 p.m. on August 10, 2025, as modelled. Move the pointer along the skyline.';
+const coverPhoto = photos.find((p) => p.id === OPENER)!;
+const coverSizes = [...coverPhoto.renditions.sizes].sort((x, y) => x.w - y.w).filter((r) => r.w >= 1440);
 const title = `${TITLE} · Photography · Jack Riddle`;
 // each photograph's corrected instant (ms, UTC), for the rail's sun path
 const times = Object.fromEntries(
@@ -55,36 +49,44 @@ const hours = Object.fromEntries(
     <meta name="theme-color" content={ground.dayHex} />
     <title>{title}</title>
   </head>
-  <body style={`background:${ground.dayHex}`}>
+  <body>
+    <div id="wy-ground" aria-hidden="true"></div>
     <Room room={room} photos={photos} trips={roomTrips()}>
-      <div slot={SLOTS.range} class="wy-slot wy-range" data-slot={SLOTS.range}>
-        <WyomingRangePen id="range-pen" caption={RANGE_LINE} />
+      <div slot={SLOTS.opener} class="wy-slot wy-opener" data-slot={SLOTS.opener}>
+        <div id="island" aria-hidden="true"></div>
+        <figure class="wy-cover" data-photo={OPENER}>
+          <img
+            id="cover"
+            alt="The river bend under the range"
+            decoding="sync"
+            fetchpriority="high"
+            src={coverSizes[coverSizes.length - 1].webp}
+            srcset={coverSizes.map((r) => `${r.webp} ${r.w}w`).join(', ')}
+            sizes="max(100vw, 177.78vh)"
+          />
+        </figure>
       </div>
-      <div slot={SLOTS.open} class="wy-slot wy-open-slot" data-slot={SLOTS.open} aria-hidden="true"></div>
-      <div slot={SLOTS.cast} class="wy-slot wy-cast" data-slot={SLOTS.cast}>
+      <div slot={SLOTS.cast} class="wy-slot wy-cast" data-slot={SLOTS.cast} hidden>
         <WyomingCast id="cast-scene" />
       </div>
       <div slot={SLOTS.caterpillar} class="wy-slot wy-catstrip" data-slot={SLOTS.caterpillar}></div>
-      <div slot={SLOTS.sparks} class="wy-slot wy-fire" data-slot={SLOTS.sparks}>
-        <WyomingFire id="fire-scene" caption={FIRE_LINE} draft={false} />
-      </div>
       <Rail slot="instrument" />
     </Room>
     <script type="application/json" is:inline data-wy-times set:html={JSON.stringify(times)} />
     <script type="application/json" is:inline data-wy-hours set:html={JSON.stringify(hours)} />
+    <div id="hud"></div>
     <script>
       import { mountWyoming } from './_page';
-      import { mount as mountRangePen } from '../../lab/_wyoming-range-pen';
       import { mount as mountCast } from '../../lab/_wyoming-cast';
-      import { mount as mountFire } from '../../lab/_wyoming-fire';
       const start = () => {
         mountWyoming();
-        const pen = document.querySelector<HTMLElement>('#range-pen');
-        if (pen) mountRangePen(pen);
+        // the old cast scene, drawn for the pale ground: out of the page until it is re-seated on the water
+        const slot = document.querySelector<HTMLElement>('[data-slot="cast"]');
         const cast = document.querySelector<HTMLElement>('#cast-scene');
-        if (cast) mountCast(cast);
-        const fire = document.querySelector<HTMLElement>('#fire-scene');
-        if (fire) mountFire(fire);
+        if (slot && cast && new URLSearchParams(location.search).get('cast') === '1') {
+          slot.hidden = false;
+          mountCast(cast);
+        }
       };
       if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true });
       else start();
@@ -97,8 +99,81 @@ const hours = Object.fromEntries(
   body {
     margin: 0;
   }
+  /* The ground is a picture the page carries: nothing flat behind the room but this, seen only where a strip is not
+     yet drawn. The hold needs scrolls by script to land at once (the shell's smooth scrolling is for anchors). */
   html {
     -webkit-text-size-adjust: 100%;
+    background-color: #6f6a55 !important;
+    scroll-behavior: auto !important;
+    overscroll-behavior: none;
+  }
+  body {
+    position: relative;
+    background: #6f6a55;
+  }
+  /* (!important: in a built page the shell's own rule for .room comes later at the same weight) */
+  .room[data-room='wyoming'] {
+    background: transparent !important;
+  }
+  /* the page-laid strips of ground (lab/_wyoming-room.ts): the whole window wide, the page's height, under everything */
+  #wy-ground {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    overflow: hidden;
+    contain: strict;
+    z-index: 0;
+  }
+  #wy-ground canvas {
+    position: absolute;
+    left: 0;
+    display: block;
+  }
+  /* The first screen: a block one window tall. Over it, fixed to the window and under the rail: the engine's window
+     (shown for the move only) and his photograph. */
+  .room[data-room='wyoming'] #opener > .wy-opener {
+    display: block;
+    height: 100vh;
+    z-index: 3;
+  }
+  .room[data-room='wyoming'] #opener {
+    padding-bottom: 0;
+  }
+  #island {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 1;
+    will-change: opacity;
+  }
+  .wy-cover {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+  #cover {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 50%;
+    will-change: opacity;
+  }
+  #hud {
+    display: none;
+    position: fixed;
+    left: 8px;
+    bottom: 8px;
+    font: 12px/1.3 ui-monospace, monospace;
+    color: #fff;
+    background: #0008;
+    padding: 4px 6px;
+    white-space: pre;
+    z-index: 5;
   }
   /* The rail: the title, then this room's lines (the visits list is replaced by them), then the caption. */
   .room[data-room='wyoming'] .rail__visits {
@@ -125,23 +200,18 @@ const hours = Object.fromEntries(
     margin-top: 12px;
   }
   /* an empty slot takes no room, and no gutter after it */
-  /* the opening: an empty block of the page where the world (_world.ts) stands with nothing in front of it */
-  .room[data-room='wyoming'] .wy-open-slot {
-    display: block;
-    height: 95vh;
-  }
-  @media (max-width: 959px) {
-    .room[data-room='wyoming'] .wy-open-slot {
-      height: 55vh;
-    }
-  }
-  .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):not(.wy-open-slot):empty {
+  .room[data-room='wyoming'] .wy-slot[hidden] {
     display: none;
   }
-  /* The rail's inks are computed from the ground every frame through the dusk (ground.ts inksOn) and switch once:
-     no easing on them, which would put a half-way grey on a half-way ground. */
+  .room[data-room='wyoming'] .wy-slot:not(.wy-catstrip):not(.wy-opener):empty {
+    display: none;
+  }
+  /* The rail's inks are chosen from the painted ground under it (_ink.ts) and switch at once: no easing on them,
+     which would put a half-way grey on the ground. */
   .room[data-room='wyoming'] .rail {
     transition: none !important;
+    /* (the shell's words inherit the room's colour, not its --ink: the rail's own ink is made the rail's colour) */
+    color: var(--ink);
   }
   @media (min-width: 960px) {
     .room[data-room='wyoming'] .visit:not(#opener) > .photo {
@@ -162,40 +232,9 @@ const hours = Object.fromEntries(
       white-space: nowrap;
     }
   }
-  /* The opener stands alone: its block fills the first screen, the photograph at its top (as Abisko's), so nothing
-     below it shows until the visitor scrolls. */
-  @media (min-width: 960px) {
-    .room[data-room='wyoming'] #opener > .photo:first-of-type {
-      min-height: 100vh;
-    }
-  }
-  /* The range, drawn (a study): on the column's edges, a little air above and below it. */
-  /* The fire, drawn: on the column's edges, under the first row of #fire. */
   .room[data-room='wyoming'] .wy-cast {
     margin: 12px 24px 0;
     color: var(--ink);
-  }
-  .room[data-room='wyoming'] .wy-fire {
-    margin: 0 24px;
-  }
-  .room[data-room='wyoming'] .wy-range {
-    /* drawn up into the bare ground under the opener, so the summits stand about 80 px below the photograph */
-    margin: -55px 24px 20px;
-    color: var(--ink);
-  }
-  /* the strip's sentence runs the strip's width */
-  .room[data-room='wyoming'] .wy-range .pen__caption {
-    max-width: none;
-  }
-  /* Over the world (_world.ts sets data-world while it, and not the mist, is under the rail) the rail's secondary words
-     and the caption's title take deeper inks, so they keep 4.5:1 on the sky and the ground under them. */
-  .room[data-room='wyoming'][data-world='on'] .rail {
-    --ink-muted: oklch(0.33 0.026 100);
-    --accent: oklch(0.36 0.07 104);
-  }
-  /* (and the sun path's small words, drawn a little under the ink elsewhere, at the full ink) */
-  .room[data-room='wyoming'][data-world='on'] .wy-rail__day {
-    --wy-up: 1;
   }
   /* The caterpillar's strip, on the column's edges under the caterpillar photograph (the module gives it its height). */
   .room[data-room='wyoming'] .wy-catstrip {

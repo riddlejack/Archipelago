@@ -1,17 +1,17 @@
-// The Wyoming room, second start (October 5, 2026): one gallery of the forty photographs Jack marked on the sort page
-// (docs/photography-run/sheets/picks-wyoming.md: 8 prominent, 2 use, 30 use after an edit) on a quiet ground. Data
+// The Wyoming room: the forty photographs Jack marked on the sort page (docs/photography-run/sheets/picks-wyoming.md:
+// 8 prominent, 2 use, 30 use after an edit). Since October 9, 2026 (rooms/wyoming.kickoff-4.md, his rulings) the room
+// opens on the river bend photograph, and its parts run the river, the ride, the fire, on the island's ground. Data
 // only: the photographs by frame, the cover and opener, the parts and their rows, the named slots. The page is
 // _Wyoming.astro. The first version (rejected by Jack on October 5) is in _first/ and viewable at /lab/wyoming-first/.
 //
 // The homepage reads COVER, TITLE and HREF from here (photography/_home/_home.ts); keep those three names.
 //
 // Slots ([data-slot="<name>"]; empty and zero height unless noted, for drawn pieces mounted later):
-//   range        directly under the opener
+//   opener       the first screen: his river bend photograph over the window and the engine's window (_Wyoming.astro)
 //   cast         in #water, directly above the fishing row
 //   caterpillar  directly above the caterpillar photograph (holds the first version's caterpillar strip, the toy)
-//   sparks       in #fire under its first row, on the dusk ground: the fire ring, drawn (lab/_wyoming-fire.ts)
-//   open         under the range: an empty opening of the page, 95vh, where the world (_world.ts) stands with nothing
-//                in front of it before the ride's first row
+// Out of the page since October 9: `range` and `open` (the pen Tetons strip and the old world's opening: the real range
+// opens the room; his to rule whether anything of the strip returns) and `sparks` (the pen fire strip: he retired it and made the fire the ground's light).
 // (The horse's cell, _Horse.astro, the cut-out on black with its frame behind a toggle, is out of the page since
 // October 5, evening: the two photographs are a row in #ride. The component and its modules stay in the tree.)
 import { visitDates, type RoomConfig, type RoomDusk, type RoomItem, type RoomSection } from '../../../components/room/room';
@@ -94,17 +94,16 @@ export const STAND_INS: Readonly<Partial<Record<Frame, 'lr-preview' | 'camera' |
   busybee: 'from-tif',
 };
 
-/** The room's cover (the homepage reads it) and its opener, Jack's pick as the strongest photograph of the set (October 5). */
-export const COVER = PHOTO.DSC_8633;
-export const OPENER = PHOTO.DSC_8633;
+/** The room's cover (the homepage reads it) and its opener: the river bend, the photograph the island's Enter cuts to
+ *  (Jack, October 9). */
+export const COVER = PHOTO.IMG_2375;
+export const OPENER = PHOTO.IMG_2375;
 
 /** The named slots (see the head of this file). */
 export const SLOTS = {
-  range: 'range',
+  opener: 'opener',
   cast: 'cast',
   caterpillar: 'caterpillar',
-  sparks: 'sparks',
-  open: 'open',
 } as const;
 
 /**
@@ -118,15 +117,15 @@ const full = (f: Frame): RoomItem => ({ kind: 'photo', id: PHOTO[f] });
 const row = (...fs: Frame[]): RoomItem => ({ kind: 'row', cells: fs.map((f) => ({ id: PHOTO[f] })) });
 const slot = (name: string): RoomItem => ({ kind: 'slot', name });
 
-const OPENING: RoomItem[] = [
-  full('DSC_8633'),
-  slot(SLOTS.range),
-  slot(SLOTS.open), // the opening: the world (_world.ts) with nothing in front of it, before the ride's first row
-];
+// The opener is not a row: his photograph stands over the window (a figure carrying its id, in the slot), and the
+// slot's block is the first screen of the page, bare ground once the camera has come down.
+const OPENING: RoomItem[] = [slot(SLOTS.opener)];
 
 // The order Jack asked for on his first look (October 5, evening): "Pointing the way" full width, the grove larger
 // (two to its row), the caterpillar toy above its photograph, the cast's slot above the fishing row.
+// October 9: the wrangler leads the ride at full width (Jack's pick as the strongest photograph of the set), then its rows as they were.
 const RIDE: RoomItem[] = [
+  full('DSC_8633'),
   full('IMG_3241'),
   row('DSC_8408', 'newflowersfield2'),
   full('JacksonPixelStretch'),
@@ -140,8 +139,8 @@ const RIDE: RoomItem[] = [
   row('DSC_8047', 'DSC_8028', 'DSC_8050', 'DSC_8056'),
 ];
 
+// (the bend photograph, IMG_2375, is the opener)
 const WATER: RoomItem[] = [
-  full('IMG_2375'),
   row('IMG_2382', 'IMG_2383'),
   row('DSC_8305', 'DSC_8188'),
   slot(SLOTS.cast),
@@ -153,14 +152,19 @@ const WATER: RoomItem[] = [
 
 const FIRE: RoomItem[] = [
   row('DSC_8480', 'DSC_8483'),
-  slot(SLOTS.sparks), // the fire ring, drawn: under the first two branding photographs
   row('DSC_8487', 'DSC_8490'),
   row('IMG_2384', 'IMG_2405'),
   row('IMG_2385', 'IMG_2386'),
 ];
 
 /**
- * The grounds. The opener, #ride and #water are pale (the room's day ground, _day-ground.ts), and beside and between
+ * THE GROUND, October 9: one ground under the whole page, the island's, drawn by lab/_wyoming-room.ts (_page.ts mounts
+ * it). Every part is declared 'light' only so the shell gives the rail its instrument slot and the viewer its day
+ * ground; the shell's flat colour is not seen (_Wyoming.astro makes the room transparent) and there is no dusk: the
+ * evening and the fire are not built, and #fire stands on the daylight sage for now. DUSK and DUSK_GROUND below are
+ * the old page's, unreferenced.
+ *
+ * (The old page's note:) The grounds. The opener, #ride and #water are pale (the room's day ground, _day-ground.ts), and beside and between
  * the photographs that ground takes, softly, the colours of the photographs in view (_ground-field.ts); #fire is the
  * evening, on one dark warm ground. The room ends at #fire's last row.
  *
@@ -177,7 +181,7 @@ const FIRE: RoomItem[] = [
  */
 export { DAY_GROUND };
 /** The bare gap between the bee's row and #fire, vh. */
-const FIRE_GAP_VH = 24;
+export const FIRE_GAP_VH = 24;
 /** The evening's dark ground: the fire frames' darks, warm. */
 export const DUSK_GROUND: Oklch = { l: 0.2, c: 0.016, h: 72 };
 export const DUSK: RoomDusk = {
@@ -199,9 +203,9 @@ export const DUSK: RoomDusk = {
 export function wyomingLayout(): RoomSection[] {
   return [
     { id: 'opener', ground: 'light', items: OPENING },
-    { id: 'ride', ground: 'light', items: RIDE },
     { id: 'water', ground: 'light', items: WATER },
-    { id: 'fire', ground: 'dark', gap: { vh: FIRE_GAP_VH, dusk: DUSK }, items: FIRE },
+    { id: 'ride', ground: 'light', items: RIDE },
+    { id: 'fire', ground: 'light', items: FIRE },
   ];
 }
 
