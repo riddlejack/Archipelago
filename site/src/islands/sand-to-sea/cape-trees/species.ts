@@ -23,8 +23,10 @@ export const ALEPPO_PINE: TreeSpecies = {
   grower: 'open',
   open: {
     sinuous: [0.04, 0.08], waves: [0.8, 1.8], forkLow: 0.08, splay: 0.5, dome: 0.25,
-    // tufts 0.75-1.25 m across, half as tall as wide, with a quarter of their radii clear between any two
-    tuft: { radius: [0.38, 0.62], flat: 0.55, cover: 1.4, gap: 0.25, twigs: 60 },
+    // tufts 0.75-1.25 m across, half as tall as wide, with a seventh of their radii clear between any two (kit-trees-C,
+    // on the cape: at cover 1.4 and gap 0.25 the crown read as wisps from 100 m, a few tufts on bare limbs; 007's
+    // crown is a mass of tufts with sky between, not a skeleton)
+    tuft: { radius: [0.38, 0.62], flat: 0.55, cover: 2.0, gap: 0.15, twigs: 60 },
     // three to five limbs from the fork, forking to their tufts; a tuft's limb 4.4 cm across; out level first
     limbs: { first: [3, 5], forks: 6, tip: 0.016, sweep: 0.6 },
     twig: { length: [0.3, 0.7], radius: 0.006 },
@@ -49,7 +51,8 @@ export const ALEPPO_PINE: TreeSpecies = {
     scar: [44, 42, 38],
     rough: [[55, 60, 62], [130, 136, 135]],
     stem: [[84, 60, 46], [130, 104, 84]],
-    foot: { colour: [128, 84, 62], metres: 1.8 },
+    // (kit-trees-C: 128,84,62 over 1.8 m read as a red sock under a white trunk from 100 m on the cape)
+    foot: { colour: [112, 88, 72], metres: 1.4 },
     tint: [2.05, 2.3, 2.35],
   },
   // a needle cell 3 mm across (a needle drawn 1.6 px at 3 m, under the cell: needles with sky between at the fan's

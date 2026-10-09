@@ -271,9 +271,15 @@ export function foliageMaterial(lib: Library, U: TreeUniforms, turn = false): TH
   const lie = vec2(across, wide).toVarying('vTreeLie');
   const fine = float(FINE_PX).mul(mix(max(modelViewMatrix.mul(vec4(anchor, 1)).z.negate(), 0.1), float(1), cameraProjectionMatrix.element(3).element(3))).div(U.pxK).div(iLod.w);
   const unitW = select(solid.greaterThan(0.5), max(halfW.mul(2), fine), max(mix(pCut.x, pCut.w, leaf), fine));
+  // (kit-trees-C, the cape: a card over 15-30 cm is a far clump, not a needle brush (clumps.ts: 2.2 x its radius,
+  // 26 cm at least). The open pine's needle cut is one row of needles the card's whole length (aspect 40), which on a
+  // clump a metre or two long is a starburst of long slivers with sky between: the crown went to wisps by 100 m and
+  // was gone by 300. Its clumps take Wyoming's aspect (3.5): a ragged kite of short slivers. Wyoming's own are 3.5
+  // already, so they are unchanged.)
+  const aspect = mix(pCut.y, min(pCut.y, 3.5), smoothstep(0.15, 0.3, len));
   const cutV = vec4(
     max(floor(halfW.mul(2).div(unitW).add(0.5)), 1),
-    max(floor(len.mul(lenK).div(unitW.mul(mix(pCut.y, float(1.15), round))).add(0.5)), 1),
+    max(floor(len.mul(lenK).div(unitW.mul(mix(aspect, float(1.15), round))).add(0.5)), 1),
     hash1(slot.mul(0.731).add(iPos.x.mul(3.1)).add(iPos.z)), round).toVarying('vTreeCut');
   const fan = floor(cutV.x.add(0.5)), rows = floor(cutV.y.add(0.5)), card = cutV.z, lf = cutV.w;
   const cut = clamp(fan.add(rows).sub(2), 0, 1), cutL = clamp(rows.sub(1), 0, 1);
