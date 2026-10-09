@@ -386,6 +386,16 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   scene.backgroundNode = background ?? voidNode;
 
   const scenePass = pass(scene, camera, { samples: antialias === 'msaa' ? 4 : 0 });
+  // The multisampled buffers are not written back to memory after the pass: what is read later is the resolved
+  // colour (the output) and, only when the pick asks, the depth. At 4000 x 2400 the 4x half-float colour is 307 MB
+  // and the 4x float depth 154 MB a frame, which a tiled GPU otherwise stores from its tiles every frame. On WebGPU
+  // the depth stays multisampled (it cannot be resolved), so it is kept for a frame the pick waits for (render);
+  // on WebGL2 it is resolved into the depth texture before being let go. ?msaastore=all (lab) keeps both, as before.
+  const sceneTarget = scenePass.renderTarget;
+  const storeAll = typeof location !== 'undefined' && new URLSearchParams(location.search).get('msaastore') === 'all';
+  const depthOnlyWhenAsked = !storeAll && (renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+  sceneTarget.storeMultisampledColorBuffer = storeAll;
+  sceneTarget.storeMultisampledDepthBuffer = storeAll;
   let shown = renderOutput(scenePass);
   if (antialias === 'fxaa') shown = fxaa(shown) as unknown as typeof shown;
   // half a code value either way, a different pattern in each channel
@@ -407,7 +417,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   let reading = false;
   let gone = false;
   /** the last drawn frame: its camera, its drawing buffer's size (0 before the first) and three's frame id */
-  const shot = { world: new Matrix4(), projInv: new Matrix4(), near: 0.1, far: 1000, gl: false, w: 0, h: 0, frame: -1 };
+  const shot = { world: new Matrix4(), projInv: new Matrix4(), near: 0.1, far: 1000, gl: false, w: 0, h: 0, frame: -1, depthKept: false };
   /** three's frame id: it moves on at every animation frame, drawn or not, and a pass whose texture is sampled
    *  in a frame it has not been drawn in is drawn again first (the whole scene) */
   const nodes = (renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number } } })._nodes;
@@ -435,7 +445,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
    *  the next): otherwise the request waits for the next drawn frame, so the scene is never drawn twice for it,
    *  and a request made inside a frame before its picture (a pinch, read in the rig's update) gets that picture. */
   const readPick = (): void => {
-    if (!wanted || reading || gone || shot.w === 0 || frameId() !== shot.frame) return;
+    if (!wanted || reading || gone || shot.w === 0 || frameId() !== shot.frame || !shot.depthKept) return;
     renderer.getDrawingBufferSize(drawingBuffer);
     if (drawingBuffer.x !== shot.w || drawingBuffer.y !== shot.h) return;
     const w = wanted;
@@ -523,7 +533,11 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     compile,
     compileMs,
     render: () => {
+      // the depth is kept for a frame a pick waits for, and the first (whose read makes the read's pipeline)
+      const keepDepth = !depthOnlyWhenAsked || wanted !== null || !warmed;
+      if (depthOnlyWhenAsked) sceneTarget.storeMultisampledDepthBuffer = keepDepth;
       pipeline.render();
+      shot.depthKept = keepDepth;
       // the camera this frame was drawn with, for a depth read before the next one (two matrix copies)
       shot.world.copy(camera.matrixWorld);
       shot.projInv.copy(camera.projectionMatrixInverse);
