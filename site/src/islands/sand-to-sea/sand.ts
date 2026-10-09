@@ -23,6 +23,7 @@ import {
   normalWorld, normalize, positionWorld, pow, property, saturate, sin, smoothstep, sqrt, step, texture,
   transformNormalToView, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
+import { ANISO, pixelFoot } from '../footprint';
 
 export const SAND = {
   /** linear albedo of the lit sand; with the lab's sun and tone curve it lands on the photographs' lit face */
@@ -73,7 +74,7 @@ export function sandExemplar(): THREE.Texture {
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 8;
+  t.anisotropy = ANISO; // (8 under ?fp=old: footprint.ts)
   exemplarTexture = t;
   exemplarReady = fetch(EXEMPLAR.url)
     .then((r) => {
@@ -401,7 +402,7 @@ export function sandSurface(o: SandOptions) {
       const bend = q.get('bend') === '0' ? float(0) : swellB.div(0.027).mul(0.35).add(swellA.mul(2.0)).clamp(-0.6, 0.6);
       // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the two
       const reachX = rX, reachY = rY;
-      const footprint = max(length(reachX), length(reachY)).max(1e-4);
+      const footprint = pixelFoot(reachX, reachY).max(1e-4); // (Wyoming's footprint; the long axis under ?fp=old: footprint.ts)
       // (a lens among the dunes: near ground within a few tens of metres. It was read from the pixel's footprint, which at
       // device pixels is under 10 cm a pixel from 230 m straight down as well, so from above the swells were drawn at 2.4
       // times and lay as dark blotches over the beach, 06's "tiger stripe"; now from the distance to the lens)

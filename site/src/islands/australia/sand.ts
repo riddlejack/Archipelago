@@ -17,6 +17,7 @@
 // WebGPU's sixteen sampled textures.
 import { Fn, If, clamp, dFdx, dFdy, float, floor, int, length, max, mix, mx_noise_float, positionWorld, sin, smoothstep, uniformArray, vec2, vec4 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../tsl-helpers';
+import { FP_OLD, keepCycles, pixelFoot } from '../footprint';
 import type { GroundInputs, IslandContext, TslNode } from '../types';
 
 /** The record's wind (2.96 m/s from 199, so toward bearing 19), in the slab's frame: -z faces bearing 40, +x 130. */
@@ -186,7 +187,21 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
   if (r2 || g.position !== positionWorld) return drifts;
 
   const p: TslNode = g.position.xz;
-  const foot = max(length(dFdx(g.position)), length(dFdy(g.position))).toVar();
+  const px: TslNode = dFdx(g.position).toVar();
+  const py: TslNode = dFdy(g.position).toVar();
+  const foot = pixelFoot(px, py).toVar();
+  // (round four, the engine's r4-E2: each drawn band fades by its own frequency on the screen, which is how a pattern
+  // no hardware filters is band-limited (footprint.ts, keepCycles): a ripple whose crests run along the view keeps
+  // its detail far out, one across it fades by the long axis; the isotropic lumps by the long axis. ?fp=old: every
+  // band by the long axis at 8 to 4 px.)
+  const long = max(length(px), length(py)).toVar();
+  const dAlong = vec2(px.x.mul(WX).add(px.z.mul(WZ)), py.x.mul(WX).add(py.z.mul(WZ))).toVar();
+  const dAcross = vec2(px.x.mul(-WZ).add(px.z.mul(WX)), py.x.mul(-WZ).add(py.z.mul(WX))).toVar();
+  const lumpKeep = (wavelength: number): TslNode => (FP_OLD ? keep(foot, wavelength) : keepCycles(long.div(wavelength)));
+  const streakKeep = FP_OLD ? keep(foot, 0.9) : keepCycles(max(length(vec2(dAcross.x.div(0.9), dAlong.x.div(7))), length(vec2(dAcross.y.div(0.9), dAlong.y.div(7)))));
+  // (the warp bends the crests by up to a third of their spacing again: 0.75 of a spacing is the shortest a crest gets)
+  const rippleKeep = FP_OLD ? keep(foot, RIPPLE * 0.8) : keepCycles(length(dAlong).div(RIPPLE * 0.75));
+  const harmonicKeep = FP_OLD ? float(1) : keepCycles(length(dAlong).div(RIPPLE * 0.375));
   const along = p.x.mul(WX).add(p.y.mul(WZ)).toVar();
   const across = p.x.mul(-WZ).add(p.y.mul(WX)).toVar();
   // where the sea has not smoothed it: the dry sand, and less of it on the band's damp sand
@@ -195,12 +210,12 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
 
   // the lumps: low loose hummocks at 1.1 m, 38 and 13 cm, a few millimetres (his cover's beach is smooth at 2 cm a
   // pixel from the lookout: nothing larger may be strong)
-  const lumps = mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.004).mul(keep(foot, 1.1))
-    .add(mx_noise_float(p.div(0.38)).mul(0.003).mul(keep(foot, 0.38)))
-    .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(keep(foot, 0.13)));
+  const lumps = mx_noise_float(p.div(1.1).add(vec2(41.9, 23.3))).mul(0.004).mul(lumpKeep(1.1))
+    .add(mx_noise_float(p.div(0.38)).mul(0.003).mul(lumpKeep(0.38)))
+    .add(mx_noise_float(p.div(0.13).add(vec2(17.3, 5.1))).mul(0.0015).mul(lumpKeep(0.13)));
   // wind streaks: low ridges about 0.9 m across, 7 m long, along the wind, in some places more than others
   const streakField = smoothstep(0.3, 0.7, n11.r.mul(0.6).add(n25.a.mul(0.4)));
-  const streaks = mx_noise_float(vec2(across.div(0.9), along.div(7))).mul(0.011).mul(streakField).mul(keep(foot, 0.9));
+  const streaks = mx_noise_float(vec2(across.div(0.9), along.div(7))).mul(0.011).mul(streakField).mul(streakKeep);
   // wind ripples: crests across the wind, sinuous (their phase pushed by noise at 2.5 m and at a metre), the lee
   // steeper than the stoss, in patches of the dry upper beach
   const warp = n25.r.sub(0.5).mul(2.4).add(mx_noise_float(vec2(across.div(1.1), along.div(0.6)).add(vec2(3.7, 9.2))).mul(0.6));
@@ -208,7 +223,7 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
   // (above the swash's reach, which smooths them: not inside the wet band, and from 0.8 m over the datum)
   const rippleField = smoothstep(0.25, 0.6, n25.b.mul(0.6).add(n11.r.mul(0.4)))
     .mul(smoothstep(0.6, 1.0, h)).mul(float(1).sub(smoothstep(5, 7, h))).mul(level).mul(float(1).sub(s.y));
-  const ripples = sin(theta).sub(sin(theta.mul(2)).mul(0.3)).mul(0.0055).mul(rippleField).mul(keep(foot, RIPPLE * 0.8));
+  const ripples = sin(theta).sub(sin(theta.mul(2)).mul(0.3).mul(harmonicKeep)).mul(0.0055).mul(rippleField).mul(rippleKeep);
   // swash marks: ridges of a few millimetres along the lines
   const marks = lines(g).mul(0.0025).mul(keep(foot, 0.05)).mul(level);
 

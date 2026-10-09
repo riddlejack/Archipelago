@@ -77,6 +77,7 @@ import {
   vec3,
 } from 'three/tsl';
 import type { Patches, ReliefHook } from './cdlod';
+import { ANISO, CLOSE_TEXELS, GONE_TEXELS, KEEP_CYCLES, pixelFoot } from './footprint';
 import type { Heightfield } from './heightfield';
 import type { GroundBedding, GroundInputs, GroundLayer, GroundSpec, GroundSurface, IslandContext, Ramp } from './types';
 import { loadTexture, previewOf } from './textures';
@@ -400,8 +401,9 @@ function sampleSet(L: Loaded, mIn: N, mxIn: N, myIn: N, U: N, V: N, near: N, foo
     }
     return v;
   };
-  /** 0 while a scale's texels are near the pixel's size, 1 once twenty-four of them share a pixel. */
-  const gone = (scale: number): N => smoothstep(6, 24, foot.div(scale / side0));
+  /** 0 while a scale's texels are near the pixel's size, 1 once GONE_TEXELS[1] of them share a pixel (footprint.ts:
+   *  twelve and forty-eight from round four, on Wyoming's footprint; six and twenty-four under ?fp=old). */
+  const gone = (scale: number): N => smoothstep(GONE_TEXELS[0], GONE_TEXELS[1], foot.div(scale / side0));
   const colour = (scale: number, c = 1, s = 0, ox = 0, oy = 0, strength = 1): N => {
     const p = place(scale, c, s, ox, oy);
     const sharp = read(L.diff, p).rgb;
@@ -410,10 +412,10 @@ function sampleSet(L: Loaded, mIn: N, mxIn: N, myIn: N, U: N, V: N, near: N, foo
     const grey = dot(sharp, LUMA).div(max(dot(blur, LUMA), float(0.012)));
     const ratio = mix(vec3(grey), sharp.div(max(blur, vec3(0.012))), d.hue ?? 0.25).clamp(0.3, 2.6);
     const shaped = (d.contrast ?? 1) * strength === 1 ? ratio : ratio.pow((d.contrast ?? 1) * strength);
-    // A scale shows only while its texels are near the pixel's size. Once six of them share a pixel what is
-    // left of the map is its blotches, tens of texels wide, and those are what the eye finds repeating; by
-    // twenty-four the scale is gone, and the next coarser one (or the drawn noise) carries the ground. The
-    // same for its relief.
+    // A scale shows only while its texels are near the pixel's size. Once many of them share a pixel what is
+    // left of the map is its blotches, tens of texels wide, and those are what the eye finds repeating; past
+    // GONE_TEXELS the scale is gone, and the next coarser one (or the drawn noise) carries the ground. The
+    // same for its relief. (The map is mipmapped and read with its gradients, so it does not alias before then.)
     return mix(shaped, vec3(1), gone(scale));
   };
   const bump = (scale: number, c = 1, s = 0, ox = 0, oy = 0): N => {
@@ -707,8 +709,10 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       // (every rung of the noise is read here first, where every later reader finds it: the tints, the bedding and
       // the island's own hooks read it inside blocks; see the head note on blocks)
       for (const rung of NOISE_LADDER) g.noise(rung);
-      // metres a pixel covers here (the larger way), for the close scale and the sparkle
-      const foot = max(px.length(), py.length()).toVar();
+      // metres a pixel covers here (Wyoming's footprint, footprint.ts: the long axis under ?fp=old), for the scales' fades
+      // and the close scale; the sparkle keeps the long axis (a facet narrower than the pixel along the view would twinkle)
+      const foot = pixelFoot(px, py).toVar();
+      const long = max(px.length(), py.length()).toVar();
       // On a wall the texture's normal is not enough: a wall a few samples wide is, in that texture, a blend of
       // itself with the level ground above and below, and shades as a barrel. So how far the normal leans is taken
       // from the triangle itself (crisp at the wall's top and foot), and which way it faces from the texture
@@ -745,7 +749,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
         const w = shows[index];
         If(w.greaterThan(0.004), () => {
           const tint = tintOf(d, g).toVar();
-          const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0)).toVar();
+          const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * CLOSE_TEXELS[0], (d.close / 2048) * CLOSE_TEXELS[1], foot)) : float(0)).toVar();
           const colour = vec3(0).toVar();
           const bumped = vec3(0).toVar();
           const r = float(0).toVar();
@@ -825,19 +829,19 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       const normal = bend(g.normal, push).toVar();
       // ROUND TWO, relief finer than any raster (the manual): its slope bends the normal (Mikkelsen 2010, "Bump
       // Mapping Unparametrized Surfaces on the GPU": the surface gradient from the screen derivatives of the
-      // height), whole while its shortest wavelength spans eight pixels or more and gone by four, so it never
-      // crawls. (The patches' vertex stage lays the same metres into the geometry near the camera: cdlod.ts.)
+      // height), whole while its shortest wavelength spans KEEP_CYCLES' pixels or more (six, gone by three, on
+      // Wyoming's footprint; eight and four under ?fp=old: footprint.ts), so it never crawls. (The patches' vertex stage lays the same metres into the geometry near the camera: cdlod.ts.)
       // (the island's other hook read before the relief's block: whatever it shares with the relief is made out here)
       const direct = (spec.direct ? vec3(spec.direct(g)) : vec3(1)).toVar();
       if (spec.relief) {
         const scale = spec.reliefScale ?? 0.1;
-        // Worked out only where it can show: finer than a quarter of its scale (beyond, its fade is 0) and where the
+        // Worked out only where it can show: a footprint under its fade's end (beyond, its fade is 0) and where the
         // spec says it can be other than zero. Its derivatives are taken out here, after the block.
         const hb = float(0).toVar();
-        let where: N = foot.lessThan(scale / 4);
+        let where: N = foot.lessThan(scale * KEEP_CYCLES[1]);
         if (spec.reliefWhere) where = where.and(spec.reliefWhere(g));
         If(where, () => {
-          hb.assign(spec.relief!(g).mul(float(1).sub(smoothstep(scale / 8, scale / 4, foot))));
+          hb.assign(spec.relief!(g).mul(float(1).sub(smoothstep(scale * KEEP_CYCLES[0], scale * KEEP_CYCLES[1], foot))));
         });
         const r1 = cross(py, normal);
         const r2 = cross(normal, px);
@@ -855,7 +859,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       gGlint.assign(0);
       if (!lean && loaded.some((l) => (l.def.sparkle ?? 0) > 0)) {
         If(spark.greaterThan(0.002), () => {
-          const level = log2(foot.mul(3.2).max(1e-4)).toVar();
+          const level = log2(long.mul(3.2).max(1e-4)).toVar();
           const l0 = floor(level);
           const fade = level.sub(l0);
           const half = normalize(sunToward.add(normalize(cameraPosition.sub(wp))));
@@ -913,7 +917,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       // (variables, made here: both are read inside the scales' blocks and after them; see the head note on blocks)
       const nFace = unit(normalWorldGeometry).toVar();
       const tangent = normalize(cross(vec3(0, 1, 0), nFace).add(vec3(1e-4, 0, 0))).toVar();
-      const foot = max(dFdx(wp).length(), dFdy(wp).length()).toVar();
+      const foot = pixelFoot(dFdx(wp), dFdy(wp)).toVar();
 
       const albedo = vec3(0.2, 0.16, 0.12).toVar();
       const push = vec3(0).toVar();
@@ -926,7 +930,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
         // the set on the face: a whole number of repeats round the border, so no corner shows a join
         const fit = perimeter / Math.max(1, Math.round(perimeter / d.tile)) / d.tile;
         const m = vec2(run.div(fit), yb);
-        const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * 1.5, (d.close / 2048) * 5, foot)) : float(0)).toVar();
+        const near = (d.close ? float(1).sub(smoothstep((d.close / 2048) * CLOSE_TEXELS[0], (d.close / 2048) * CLOSE_TEXELS[1], foot)) : float(0)).toVar();
         const s = sampleSet(bedrock, m, dFdx(m), dFdy(m), tangent, vec3(0, 1, 0), near, foot, lean, 0);
         const colour = s.detail.toVar();
         push.assign(s.push);
@@ -990,7 +994,7 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
   const first = build(lean);
   const material = first.ground;
   const faces = first.faces;
-  const applyAniso = (tier: number): void => setAnisotropy(tier === 0 ? Math.min(8, maxAniso) : tier === 1 ? Math.min(4, maxAniso) : 1);
+  const applyAniso = (tier: number): void => setAnisotropy(tier === 0 ? Math.min(ANISO, maxAniso) : tier === 1 ? Math.min(4, maxAniso) : 1);
   applyAniso(ctx.governor.tier);
 
   // The anisotropy is the mount's tier's and stays: three takes a sampler's new anisotropy only with the texture's
