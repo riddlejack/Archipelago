@@ -106,11 +106,13 @@ export async function build(ctx: IslandContext): Promise<void> {
       const z = green[i + 2];
       const room = green[i + 3];
       let ok = true;
-      for (let q = 0; q < placed.length && ok; q += 3) if (Math.abs(placed[q + 1] - y) < 2 && Math.hypot(placed[q] - x, placed[q + 2] - z) < 2.4) ok = false;
+      // (clumps of different sizes that touch into mats where the green is thick, not beads at one spacing)
+      for (let q = 0; q < placed.length && ok; q += 4) if (Math.abs(placed[q + 1] - y) < 2 && Math.hypot(placed[q] - x, placed[q + 2] - z) < 0.75 * (room + placed[q + 3])) ok = false;
       if (!ok) continue;
-      placed.push(x, y, z);
+      placed.push(x, y, z, room);
       const k = rand();
-      plant(ctx, [x, y - 0.05, z], room * (0.5 + 0.6 * rand()), k < 0.45 ? 'cushion' : k < 0.75 ? 'mat' : 'dark');
+      // his tufts are green and grey-green over the dark crust: few silver cushions
+      plant(ctx, [x, y - 0.05, z], room * (0.6 + 0.8 * rand()), k < 0.15 ? 'cushion' : k < 0.6 ? 'mat' : 'dark');
     }
   }
   report.ms = performance.now() - t0;

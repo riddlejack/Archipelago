@@ -170,8 +170,9 @@ function bandColour(bands: Band[], y: number, top: number): { c: [number, number
       if (/pitted|burrowed/.test(n)) return { c: PAL.pitted, pitted: 1, cap: 0 };
       if (/plates/.test(n)) return { c: PAL.plates, pitted: 0.1, cap: 0 };
       if (/cream/.test(n)) return { c: PAL.greyCream, pitted: 0.15, cap: 0 };
-      // (B's and A's foot bands are the spray's dark wet grey in his cover, up to 7.5 m on B)
-      if (/^wet foot/.test(n)) return { c: PAL.foot, pitted: 0.35, cap: 0 };
+      // (B's and A's lowest band: lit grey rock in his cover (colours.json: B's grey lower 94,92,87 down to the
+      // swash), dark only where the swash wets it (the wet term below) and in B's cave; round three, stacks3)
+      if (/^wet foot/.test(n)) return { c: PAL.grey, pitted: 0.45, cap: 0 };
       if (/grey|foot/.test(n)) return { c: PAL.grey, pitted: 0.25, cap: 0 };
       if (/upper/.test(n)) return { c: PAL.yellowPale, pitted: 0, cap: 0 };
       return { c: PAL.yellow, pitted: 0.05, cap: 0 };
@@ -1164,7 +1165,8 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
       }
       const capEdge = capFrom + 1.6 * (noise3(x / 3, 0, z / 3, seed + 148) - 0.5) - 2.2 * smooth(0.6, 0.85, noise3(x / 0.9, y / 7, z / 0.9, seed + 149));
       const capW = inp.hug ? 0 : Math.min(1, smooth(capEdge - 0.5, capEdge + 0.9, y) * (0.75 + 0.25 * band.cap) + (g.kind === 'crown' ? 1 : 0));
-      const capCol = noise3(x / 1.5, y / 1.5, z / 1.5, seed + 144) > 0.55 ? PAL.capDark : PAL.cap;
+      // (the caps a dark brown-grey crust: two parts in three the dark crust, in patches)
+      const capCol = noise3(x / 1.5, y / 1.5, z / 1.5, seed + 144) > 0.38 ? PAL.capDark : PAL.cap;
       for (let q = 0; q < 3; q++) c[q] += (capCol[q] - c[q]) * Math.min(1, capW);
       for (let q = 0; q < 3; q++) c[q] += (PAL.lichen[q] - c[q]) * stain * 0.55;
       // the foot: weed and the wet dark rock where the swash reaches
@@ -1180,8 +1182,12 @@ export function loftStack(ctx: IslandContext, cam: PhotoCamera | null, inp: Stac
       out.mark.push(band.pitted * (1 - capW), Math.min(1, capW), weed, stain);
       // green: on the crown, and on treads (a ring set back over this one) near the marker and the ledges
       // (his caps carry green and grey-green tufts over a dark crust: B, C and A in the cover and in 05, 06)
-      if (!inp.hug && g.kind === 'crown' && h3(v, 7, seed) < 0.07) green.push(x, y, z, 0.7);
-      if (!inp.hug && g.kind === 'side' && marker > 0 && Math.abs(y - marker) < 1.2 && ny > 0.5 && h3(v, 8, seed) < 0.05) green.push(x, y, z, 0.45);
+      // (round three: in patches, not a row of beads: a slow noise sets where the green is thick, the seaward (+z)
+      // half of a crown and a ledge's corners (where the ring above steps back most) take more; the room varies)
+      const patchy = smooth(0.42, 0.7, noise3(x / 3.5, y / 2, z / 3.5, seed + 153));
+      const seaward = 0.5 + 0.5 * smooth(-0.3, 0.6, (z - inp.s.z) / Math.max(1, inp.s.reach_m));
+      if (!inp.hug && g.kind === 'crown' && h3(v, 7, seed) < 0.16 * patchy * seaward) green.push(x, y, z, 0.35 + 1.1 * h3(v, 9, seed));
+      if (!inp.hug && g.kind === 'side' && marker > 0 && Math.abs(y - marker) < 1.2 && ny > 0.5 && h3(v, 8, seed) < 0.12 * patchy * (0.4 + Math.min(1.2, ny))) green.push(x, y, z, 0.25 + 0.6 * h3(v, 10, seed));
     }
   }
   for (const i of idx) out.index.push(base + i);
