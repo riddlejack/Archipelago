@@ -829,8 +829,8 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
       const normal = bend(g.normal, push).toVar();
       // ROUND TWO, relief finer than any raster (the manual): its slope bends the normal (Mikkelsen 2010, "Bump
       // Mapping Unparametrized Surfaces on the GPU": the surface gradient from the screen derivatives of the
-      // height), whole while its shortest wavelength spans KEEP_CYCLES' pixels or more (six, gone by three, on
-      // Wyoming's footprint; eight and four under ?fp=old: footprint.ts), so it never crawls. (The patches' vertex stage lays the same metres into the geometry near the camera: cdlod.ts.)
+      // height), whole while its shortest wavelength spans eight pixels or more and gone by four (KEEP_CYCLES; from
+      // round four on Wyoming's footprint, the long axis under ?fp=old: footprint.ts), so it never crawls. (The patches' vertex stage lays the same metres into the geometry near the camera: cdlod.ts.)
       // (the island's other hook read before the relief's block: whatever it shares with the relief is made out here)
       const direct = (spec.direct ? vec3(spec.direct(g)) : vec3(1)).toVar();
       if (spec.relief) {

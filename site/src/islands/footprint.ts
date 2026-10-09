@@ -7,7 +7,8 @@
 //                     several times the short one (5.8x at 10 degrees down), and every fade taken from it came that
 //                     many times too near (quality-gap-diagnosis-2026-10-09.md, cause 3).
 // keepCycles(c)       1 while a drawn pattern (sines, noise: nothing the hardware filters) has c cycles a pixel or
-//                     fewer along its finest screen direction (c under KEEP_CYCLES[0]), 0 by KEEP_CYCLES[1]. Give it
+//                     fewer along its finest screen direction (c under KEEP_CYCLES[0]: 8 px a cycle), 0 by
+//                     KEEP_CYCLES[1] (4 px). Give it
 //                     the pattern's own frequency on the screen (the screen derivative of its phase, from the
 //                     position's derivatives), which is how a drawn pattern is band-limited: a ripple whose crests
 //                     run along the view keeps its detail far out, one across the view fades by the long axis.
@@ -39,8 +40,12 @@ export function pixelFoot(dx: TslNode, dy: TslNode): TslNode {
   return FP_OLD ? max(a, b) : max(max(a, b).mul(0.25), min(a, b));
 }
 
-/** Cycles a pixel at which a drawn pattern is whole, and at which it is gone (6 and 3 pixels a cycle; 8 and 4 under ?fp=old). */
-const keepPx = FP_OLD ? [8, 4] : pair('fpkeep', [6, 3]);
+/** Cycles a pixel at which a drawn pattern is whole, and at which it is gone: 8 and 4 pixels a cycle, as before, but
+ *  measured along the pattern's own finest direction. Its slope comes from screen derivatives, which the GPU takes over
+ *  a 2x2 quad, so the slope is sampled every two pixels: at 6 and 3 (measured October 9 on Australia's beach at 30
+ *  degrees down, 60 and 100 m, under a half-pixel turn) the lit ripple faces crawled, a pixel in 50 to 100 changing by
+ *  over 4 levels against one in 200 to 700 at 8 and 4. */
+const keepPx = FP_OLD ? [8, 4] : pair('fpkeep', [8, 4]);
 export const KEEP_CYCLES: [number, number] = [1 / keepPx[0], 1 / keepPx[1]];
 
 /** 1 while a drawn pattern has `cycles` a pixel or fewer under KEEP_CYCLES[0], 0 by KEEP_CYCLES[1]. */
