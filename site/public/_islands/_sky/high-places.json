@@ -3,13 +3,13 @@
   "island": "high-places",
   "map": "high-places.png",
   "layout": "equirectangular 512 x 256, sRGB; row 0 the zenith, the last row the nadir; north at the centre column, east to its right",
-  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), softened above the horizon only; under the horizon to 10 degrees: his lake per row: 0.85 of the median of its blue water, 0.15 of the median of every pixel under the horizon (the lit slope's light greens in it), through the air from 300 m up; below that its last row",
+  "what": "the sky's colours above the horizon with the sun's glow taken out (circumsolar factor to the power glow_removed), softened above the horizon only; under the horizon to 10 degrees: the sky mirrored, d degrees down the sky d degrees up, at every bearing (one sky blue all round); below that its last row",
   "glow_removed": 0.6,
-  "sun_glow": 0.25,
+  "sun_glow": 0.1,
   "air_under": {
-    "from_band": 0.6,
-    "sat": 0.85,
-    "haze_at": 8.0,
+    "from_band": 0.0,
+    "sat": 1.0,
+    "haze_at": 20.0,
     "band_at": 6.0
   },
   "turbidity": 3.269,
@@ -198,5 +198,5 @@
       "anchors": []
     }
   ],
-  "cells_over_one": 234
+  "cells_over_one": 0
 }

@@ -163,12 +163,18 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     // oblique near plane). `?depth=` overrides.
     depth: (q.get('depth') as IslandDef['depth']) ?? (standin ? 'standard' : undefined),
     light: { exposure: Number(q.get('exp') ?? 0.92) },
-    // The sky (ISLANDS 11, call 33): the dome of his frames' colours at 07:03 (pipeline/island_sky.py, from the stack,
-    // the tripod's earlier frames and the phone's dawn sky), turning with the orbit; the island's light takes its
-    // sky light from it (light.ts useSky). ?sky=void keeps the slate void to compare.
-    sky: q.get('sky') === 'void' ? undefined : { map: `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_sky/high-places.png` },
-    // the morning's air: the visibility the dome's JSON gives (20 km, turbidity 3.3: a hazy spring dawn over the lake)
-    air: q.get('sky') === 'void' ? undefined : { visibility: 20000 },
+    // The sky (ISLANDS 11, call 33; round three, Jack asked for the same blue sky here): one sky blue all round, his phone's clear dawn sky over the Dachstein (0428-002) by elevation at every
+    // bearing, under the horizon too (pipeline/island_sky.py, `all_round`). The island's light takes its sky light
+    // from the band of it he photographed (light.ts useSky). ?sky=void keeps the slate void; ?skymap=<name> another
+    // map in _islands/_sky (lab).
+    sky: q.get('sky') === 'void' ? undefined : { map: `${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/_sky/${q.get('skymap') ?? 'high-places'}.png` },
+    // The air: as good as none (1,000 km; ?vis= to compare). The engine hazes with the dome's colour undone through
+    // ACES, and his pale horizon (194,226,247) undoes to a blue of 0.23 : 1.05 : 3.19, so even a few per cent of it
+    // turns a forest blue: at the dome's 20 km the wall behind the town, 1 to 1.5 km from the tripod, went pale blue
+    // and white where his is lit yellow-green, and from the orbit the bowl (4.7 km of path across it) went milky.
+    // At 1,000 km the tripod's shade gains about 13 of blue on 80 and the orbit reads crisp; the far wall's dawn air
+    // waits on the core (CORE-REQUESTS, round three, High places: the haze's colour as shown, and its share off the orbit).
+    air: q.get('sky') === 'void' ? undefined : { visibility: Number(q.get('vis') ?? 1e6) },
     camera: {
       fov: 30,
       azimuth: Number(q.get('az') ?? view.azimuth),

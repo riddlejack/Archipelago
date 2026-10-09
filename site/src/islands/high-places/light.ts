@@ -188,9 +188,16 @@ export function createEnv(cut: Cut): Env {
   const domeLight = (alt: number) => {
     if (!dome) return;
     domeAlt = alt;
-    const NA = 24, NE = 8;
+    // The sky the light is summed over is the sky his frames saw: the lowest 22.5 degrees (his phone's clear dawn
+    // blue, 11 to 22 degrees up, which the map holds at every bearing). Above it the map is the clear sky's model
+    // deepening to the zenith, which is the background's and was never measured; summed with the rest (8 October,
+    // round three, once the map's zenith came back from black) it lit the shade a deeper blue and, the level being
+    // held on a face turned up, every steep face darker (the shaded forest from the orbit 73,99,65 to 61,87,60, a cut
+    // face 87,113,120 to 72,93,96; his shaded conifers in 0428-001 are 48,147,143, brighter and greener). Over that
+    // band the island's light is what it was when its leaves, meadows and stone were matched.
+    const NA = 24, NE = 8, SEEN = 2;
     const c0 = [0, 0, 0], cx = [0, 0, 0], cy = [0, 0, 0], cz = [0, 0, 0];
-    for (let j = 0; j < NE; j++) {
+    for (let j = 0; j < SEEN; j++) {
       const e0 = (j / NE) * Math.PI / 2, e1 = ((j + 1) / NE) * Math.PI / 2, el = (e0 + e1) / 2;
       const dOmega = ((Math.sin(e1) - Math.sin(e0)) * 2 * Math.PI) / NA;
       for (let i = 0; i < NA; i++) {
