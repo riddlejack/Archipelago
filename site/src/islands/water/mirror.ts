@@ -17,11 +17,12 @@
 // reversed-z). Shadows are not clipped. The scene's own pass sees a plain group.
 //
 // What it costs, and when it is drawn. A second drawing of the island. It is drawn only while the camera looks
-// along the water enough for Fresnel to show it: by the steepest-looking ray that still reaches the water at its
-// far side (the shallowest angle down to the water in the window), all of it under `fade[0]` degrees and none
-// over `fade[1]`, smoothly between (a function of the view, so it never pops). Only the rows and columns of the
-// window the water's rectangle can cover are drawn (a viewport in a target the size of the drawing buffer times
-// `scale`): from the tripod about half the window, from a low orbit a third. Layers in `leaveOut` are kept out
+// along the water enough for Fresnel to show it: by the shallowest angle down to the water the window shows (the
+// wet rectangle clipped to the camera's frustum, its farthest vertex from the eye's foot), all of it under
+// `fade[0]` degrees and none over `fade[1]`, smoothly between (a function of the view, so it never pops). Only the
+// rows and columns of the window that clipped rectangle covers are drawn, with a margin that runs past the
+// window's edges (a viewport in a target the size of the drawing buffer times `scale`, and the margin): from the
+// tripod about half the window, from a low orbit a third. Layers in `leaveOut` are kept out
 // of the reflection (the island puts a heavy object on such a layer; the engine shows that layer to the scene's
 // camera and hides it from the reflected one). The water itself and its walls are never in it.
 //
@@ -38,6 +39,8 @@ import {
   FloatType,
   HalfFloatType,
   Matrix4,
+  NoBlending,
+  NormalBlending,
   PerspectiveCamera,
   Plane,
   RenderTarget,
@@ -97,6 +100,9 @@ export function optionsOf(spec: boolean | WaterMirror | undefined): Required<Wat
 export function createMirror(ctx: IslandContext, level: number, wet: [number, number, number, number], opts: Required<WaterMirror>): Mirror {
   const { renderer, scene, world } = ctx;
   const camera = ctx.camera as PerspectiveCamera;
+  // (lab: ?mirrorfade=a,b in place of the island's fade, for weighing a hold against the view's own)
+  const fadeLab = (ctx.query.get('mirrorfade') ?? '').split(',').map(Number);
+  const fadeAt: [number, number] = fadeLab.length === 2 && fadeLab.every(Number.isFinite) ? [fadeLab[0], fadeLab[1]] : opts.fade;
 
   // ---- the clip: the world under a group that clips at the plane while the mirror is drawn
   const clip = new ClippingGroup();
@@ -166,69 +172,88 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
       return out;
     })();
 
-  // ---- the band of the window the water can cover, and the shallowest angle down to it
-  const corner = new Vector4();
+  // ---- the band of the window the water can cover, and the shallowest angle down to it. The wet rectangle on the
+  // plane, clipped to the camera's frustum in clip space (in front of the camera, then the window's four sides;
+  // Sutherland-Hodgman, carrying each vertex's world x, z): what is left is exactly the water the window shows. Its
+  // vertices' window places give the band; the farthest of them from the eye's foot the shallowest angle (a convex
+  // polygon's farthest point is a vertex). (Until 9 October the rectangle's corners and edge middles and rays
+  // along the band's top row: from low off a lake that spans the slab every corner is out of the window or behind
+  // and the top row's rays land past the rectangle, so the water at the window's foot was never found.)
   const vp = new Matrix4();
-  const ray = new Vector3();
   const eye = new Vector3();
+  /** a vertex: clip x, y, w, then world x, z */
+  type V = [number, number, number, number, number];
+  // the planes kept: w >= near/2, then w + x, w - x, w + y, w - y >= 0
+  const sides: ((v: V) => number)[] = [
+    (v) => v[2] - camera.near * 0.5,
+    (v) => v[2] + v[0],
+    (v) => v[2] - v[0],
+    (v) => v[2] + v[1],
+    (v) => v[2] - v[1],
+  ];
+  const clipTo = (poly: V[], d: (v: V) => number): V[] => {
+    const out: V[] = [];
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k];
+      const b = poly[(k + 1) % poly.length];
+      const da = d(a);
+      const db = d(b);
+      if (da >= 0) out.push(a);
+      if ((da >= 0) !== (db >= 0)) {
+        const t = da / (da - db);
+        out.push([0, 1, 2, 3, 4].map((i) => a[i] + (b[i] - a[i]) * t) as V);
+      }
+    }
+    return out;
+  };
+  const e = vp.elements;
   const band = (): { x0: number; x1: number; y0: number; y1: number; shallowest: number } | null => {
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    const h = eye.y - level;
+    if (h <= 0) return null;
+    // (column-major: clip = e[0..3] x + e[4..7] y + e[8..11] z + e[12..15])
+    const at = (x: number, z: number): V => [
+      e[0] * x + e[4] * level + e[8] * z + e[12],
+      e[1] * x + e[5] * level + e[9] * z + e[13],
+      e[3] * x + e[7] * level + e[11] * z + e[15],
+      x,
+      z,
+    ];
+    let poly: V[] = [at(wet[0], wet[1]), at(wet[2], wet[1]), at(wet[2], wet[3]), at(wet[0], wet[3])];
+    for (const d of sides) {
+      poly = clipTo(poly, d);
+      if (poly.length === 0) return null;
+    }
     let x0 = Infinity;
     let x1 = -Infinity;
     let y0 = Infinity;
     let y1 = -Infinity;
-    let behind = false;
-    eye.setFromMatrixPosition(camera.matrixWorld);
-    let shallowest = 90;
-    // the rectangle's corners and its edges' middles (a long edge passing in front of the camera)
-    const xs = [wet[0], (wet[0] + wet[2]) / 2, wet[2]];
-    const zs = [wet[1], (wet[1] + wet[3]) / 2, wet[3]];
-    for (const x of xs) {
-      for (const z of zs) {
-        corner.set(x, level, z, 1).applyMatrix4(vp);
-        if (corner.w <= camera.near * 0.5) {
-          behind = true;
-          continue;
-        }
-        const nx = corner.x / corner.w;
-        const ny = corner.y / corner.w;
-        x0 = Math.min(x0, nx);
-        x1 = Math.max(x1, nx);
-        y0 = Math.min(y0, ny);
-        y1 = Math.max(y1, ny);
-        const down = (Math.atan2(eye.y - level, Math.hypot(x - eye.x, z - eye.z)) * 180) / Math.PI;
-        if (Math.abs(nx) <= 1 && Math.abs(ny) <= 1) shallowest = Math.min(shallowest, down);
-      }
+    let far = 0;
+    for (const v of poly) {
+      const nx = v[0] / v[2];
+      const ny = v[1] / v[2];
+      x0 = Math.min(x0, nx);
+      x1 = Math.max(x1, nx);
+      y0 = Math.min(y0, ny);
+      y1 = Math.max(y1, ny);
+      far = Math.max(far, Math.hypot(v[3] - eye.x, v[4] - eye.z));
     }
-    if (behind) {
-      // part of the water lies behind the camera: it reaches the bottom of the window and its sides
-      y0 = -1;
-      x0 = -1;
-      x1 = 1;
-    }
-    if (!(y1 > -1 - MARGIN) || !(y0 < 1 + MARGIN) || !(x1 > -1 - MARGIN) || !(x0 < 1 + MARGIN)) return null;
-    x0 = Math.max(-1, x0 - MARGIN);
-    x1 = Math.min(1, x1 + MARGIN);
-    y0 = Math.max(-1, y0 - MARGIN);
-    y1 = Math.min(1, y1 + MARGIN);
-    // the farthest water the window shows: the top of the band's ray, where the water reaches it, else its corners
-    const top = Math.min(1, y1);
-    for (const nx of [x0, 0, x1]) {
-      corner.set(Math.max(-1, Math.min(1, nx)), top, 0.5, 1).applyMatrix4(camera.projectionMatrixInverse);
-      ray.set(corner.x / corner.w, corner.y / corner.w, corner.z / corner.w).transformDirection(camera.matrixWorld);
-      if (ray.y < -1e-4) {
-        const t = (level - eye.y) / ray.y;
-        const hx = eye.x + ray.x * t;
-        const hz = eye.z + ray.z * t;
-        if (hx >= wet[0] && hx <= wet[2] && hz >= wet[1] && hz <= wet[3]) shallowest = Math.min(shallowest, (Math.asin(Math.min(1, -ray.y)) * 180) / Math.PI);
-      }
-    }
+    // (the margin runs past the window's own edges too: a water pixel at the edge mirrors to the edge, and a ripple
+    // can bend its ray a little outside; with the band stopped at the edge those pixels faded to the sky, a strip of
+    // it down the window's side and along its foot)
+    const out = 1 + MARGIN;
+    x0 = Math.max(-out, x0 - MARGIN);
+    x1 = Math.min(out, x1 + MARGIN);
+    y0 = Math.max(-out, y0 - MARGIN);
+    y1 = Math.min(out, y1 + MARGIN);
+    const shallowest = (Math.atan2(h, far) * 180) / Math.PI;
     return { x0, x1, y0, y1, shallowest };
   };
 
   const render = (): void => {
     const b = band();
-    const fade = b ? 1 - smooth(opts.fade[0], opts.fade[1], b.shallowest) : 0;
+    const fade = b ? 1 - smooth(fadeAt[0], fadeAt[1], b.shallowest) : 0;
     stats.shallowest = b ? b.shallowest : 90;
     uFade.value = fade;
     stats.fade = fade;
@@ -236,8 +261,11 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
     if (!b || (fade <= 0.001 && warm)) return;
 
     renderer.getDrawingBufferSize(size);
-    const W = Math.max(1, Math.round(size.x * opts.scale));
-    const H = Math.max(1, Math.round(size.y * opts.scale));
+    // (the target's pixels are the window's times `scale`; it is larger by the margin, for a band past the edges)
+    const Wn = size.x * opts.scale;
+    const Hn = size.y * opts.scale;
+    const W = Math.max(1, Math.ceil(Wn * (1 + MARGIN)));
+    const H = Math.max(1, Math.ceil(Hn * (1 + MARGIN)));
     if (W !== tw || H !== th) {
       target.setSize(W, H);
       tw = W;
@@ -267,8 +295,8 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
     crop.set(sx, 0, 0, -cx * sx, 0, sy, 0, -cy * sy, 0, 0, 1, 0, 0, 0, 0, 1);
     mirrorCam.projectionMatrix.premultiply(crop);
     mirrorCam.projectionMatrixInverse.copy(mirrorCam.projectionMatrix).invert();
-    const vw = Math.max(1, Math.min(W, Math.ceil((W * (mx1 - mx0)) / 2)));
-    const vh = Math.max(1, Math.min(H, Math.ceil((H * (b.y1 - b.y0)) / 2)));
+    const vw = Math.max(1, Math.min(W, Math.ceil((Wn * (mx1 - mx0)) / 2)));
+    const vh = Math.max(1, Math.min(H, Math.ceil((Hn * (b.y1 - b.y0)) / 2)));
     target.viewport.set(0, 0, vw, vh);
     target.scissor.set(0, 0, vw, vh);
     uBand.value.set(vw / W, vh / H, 0, 0);
@@ -285,10 +313,13 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
     clip.enabled = true;
     scene.backgroundNode = null;
     renderer.setClearColor(0x000000, 0);
+    const sortWas = (renderer as unknown as { _opaqueSort: unknown })._opaqueSort ?? null;
+    renderer.setOpaqueSort(opaqueFirst as unknown as Parameters<typeof renderer.setOpaqueSort>[0]);
     try {
       renderer.setRenderTarget(target);
       renderer.render(scene, mirrorCam);
     } finally {
+      renderer.setOpaqueSort(sortWas as Parameters<typeof renderer.setOpaqueSort>[0]);
       renderer.setRenderTarget(wasTarget);
       renderer.setClearColor(clearWas, wasClearAlpha);
       scene.backgroundNode = wasBackground;
@@ -326,6 +357,20 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
     },
   };
 }
+
+/**
+ * The mirror's opaque order: three's (group, render order, depth, id), except that within one render order what
+ * blends (a material in the opaque list with blending other than normal, as High places' tree cards: colour
+ * replaced, alpha laid over what is there) draws after what does not. The mirror's target starts see-through and
+ * its alpha is the reflection's coverage, so a card drawn before the ground behind it kept its own alpha and hid the
+ * ground by depth: the sky came through. The window's pass starts from the opaque sky and does not care. (Found
+ * 9 October from High places' ground in tiles: the tripod's reflection lost the wall behind the trees, 6.5% of
+ * the frame over 20 levels; the same with culling off, none with sorting off.)
+ */
+type Item = { groupOrder: number; renderOrder: number; z: number; id: number; material: { blending: number } };
+const blends = (m: { blending: number }): number => (m.blending !== NoBlending && m.blending !== NormalBlending ? 1 : 0);
+const opaqueFirst = (a: Item, b: Item): number =>
+  a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || blends(a.material) - blends(b.material) || a.z - b.z || a.id - b.id;
 
 const smooth = (e0: number, e1: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
