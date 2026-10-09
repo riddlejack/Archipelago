@@ -478,7 +478,7 @@ export function createWind(o: WindOptions) {
     }
     return L.bind;
   };
-  const paint = (L: Layers, t: number, band: [number, number] = [0, H]): void => {
+  const paintWind = (L: Layers, t: number, band: [number, number] = [0, H]): void => {
     if (!L.col) return;
     if (!L.ctx) {
       L.canvas.width = W; L.canvas.height = H;
@@ -499,6 +499,16 @@ export function createWind(o: WindOptions) {
     const pass = enc.beginRenderPass({ colorAttachments: [{ view: L.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
     pass.setPipeline(windPipe); pass.setBindGroup(0, bindFor(L)); pass.draw(3); pass.end();
     dev.queue.submit([enc.finish()]);
+  };
+  /** A strip with another module's picture over the wind's on the same canvas texture, in the same frame (the river:
+   *  _wyoming-room-river.ts, hosted). `whole(k)`: that picture is the whole strip, so the wind's pass is left out. */
+  let over: { has: (k: number) => boolean; whole: (k: number) => boolean; paint: (k: number, view: any, load: boolean) => void } | null = null;
+  const paint = (L: Layers, t: number, band: [number, number] = [0, H]): void => {
+    if (!L.col) return;
+    const ov = over && over.has(L.k) ? over : null, whole = !!ov && ov.whole(L.k);
+    if (!whole) paintWind(L, t, band);
+    else if (!L.ctx) { L.canvas.width = W; L.canvas.height = H; L.ctx = (L.canvas as any).getContext('webgpu'); L.ctx.configure({ device: dev, format, alphaMode: 'opaque' }); }
+    if (ov) ov.paint(L.k, L.ctx.getCurrentTexture().createView(), !whole);
   };
 
   // ---- the frame loop: only strips in the window (and a margin) have a canvas of their own and are painted
@@ -555,6 +565,9 @@ export function createWind(o: WindOptions) {
       let n = 0; for (const L of pieces.values()) if (L.ctx) n++;
       return { layers: bytes - sc, scratch: sc, canvases: n * W * H * 4 * 2, configured: n };
     },
+    setOver: (v: typeof over): void => { over = v; },
+    /** strip k painted now (its canvas made if it has none): for a reading of the painted pixels in the same task */
+    paintNow: (k: number): HTMLCanvasElement | null => { const L = pieces.get(k); if (!L || !L.col) return null; paint(L, now()); return L.canvas; },
     gustCount: (): number => gusts.length,
     freeze: (t: number | null): void => { frozen = t; },
     show: (n: number): void => { show = n; },

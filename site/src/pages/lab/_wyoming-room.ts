@@ -23,9 +23,11 @@
 // ?first=15 ?far=8 ?idle=160 ?keep=1 (strips made under the photograph; made ahead while the page is still; never let go: for the checks)
 // (pieces) ?mtris=1150000 ?mtier=2 ?shed=1 (range and cumulus pass off once the horizon has left) ?rate=120 (the move on every frame of a fast display; default every second one) ?secs=2
 // ?dissolve=400 ?lead=200 ?xf=160 ?kpow=1 ?D=400 ?ahead=2 ?behind=2 ?hud=1 ?s=0.5 (stand at s, photograph off)
+// ?river=0 (the island's own still water in the strips) ?riverT=3 (the water's time held) ?riverShow=1..6 and every key of the river's look (_wyoming-room-river.ts)
 // ?trail=0 (no track) ?trail0=5 (its start, metres east of his pose) ?trailPh=0.14 (where it leaves the column) ?trailPale=1.28 ?prints=0
 import { DepthTexture, FloatType, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import { createWind, type Wind } from './_wyoming-room-wind';
+import { loadRiverField, mountRiver, RIVER_LOOK, type River, type RiverLook } from './_wyoming-room-river';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
 import { BEND_POSE } from '../../islands/wyoming/bend';
@@ -53,6 +55,9 @@ export interface RoomOptions {
   column?: { centre: number; width: number };
   /** start past the move: the photograph off, the page free on the ground, no way back up to the photograph */
   skipMove?: boolean;
+  /** page rectangles (CSS px) that are opaque over the ground (photographs): the water is not painted under them.
+   *  Asked when the first strips are made and again when the page is let go (default: the grey boxes) */
+  covers?: () => { x: number; y: number; w: number; h: number }[];
   /** told at each change of state */
   onState?: (state: 'loading' | 'cover' | 'down' | 'end' | 'up') => void;
   /** a strip's picture, just drawn, still on the engine's canvas (strip k, its top and height on the page in CSS px) */
@@ -169,9 +174,20 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // the strips it is told the window is a strip tall (and the truth again for the move).
   const dprE = Math.min(window.devicePixelRatio || 1, 2);
   const SHd = Math.round((H * dprE) / num('strips', 3)), SH = SHd / dprE;
+  // window.innerHeight answers a strip's height ONLY inside asStrip (the engine's own frame, its resize listeners, the
+  // sage's choosing: each one synchronous call); to the page, the shell and every check it is the window's.
   const innerH = Object.getOwnPropertyDescriptor(window, 'innerHeight') ?? Object.getOwnPropertyDescriptor(Window.prototype, 'innerHeight');
-  let fakeH: number | null = null, stripSize = false;
-  Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => fakeH ?? (innerH?.get ? innerH.get.call(window) : H) });
+  let stripSize = false, faking = false;
+  Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => (faking ? SH : innerH?.get ? innerH.get.call(window) : H) });
+  const asStrip = <T>(f: () => T): T => { const was = faking; faking = stripSize; try { return f(); } finally { faking = was; } };
+  {
+    // the engine's frame (it sizes its canvas from the window's inner size there) runs inside asStrip
+    const r = ctx.renderer as any, set = r.setAnimationLoop.bind(r);
+    const wrap = (f: any): any => (typeof f === 'function' ? (...a: unknown[]) => asStrip(() => f(...a)) : f);
+    r.setAnimationLoop = (f: any) => set(wrap(f));
+    const cur = r.getAnimationLoop?.();
+    if (cur) void set(wrap(cur));
+  }
 
   // ---- the lens: an orthographic matrix whose last row carries the perspectivity k (0: the ride's parallel lens)
   const pj = { hh: H / ppm / 2, k: 0, c: D };
@@ -303,7 +319,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     const tier = move ? MOVE_TIER : 0;
     let changed = false;
     if (gov.tier !== tier) { gov.set(tier, gov.lock, 'the room'); changed = true; }
-    if (stripSize === move) { stripSize = !move; fakeH = move ? null : SH; window.dispatchEvent(new Event('resize')); changed = true; }
+    if (stripSize === move) { stripSize = !move; asStrip(() => window.dispatchEvent(new Event('resize'))); changed = true; }
     if (changed) { await drawOnce(); await gpuDone(); }
     if (!move) { skyOut = false; if (world) world.visible = true; }
   };
@@ -317,7 +333,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // While strips are made the sage is chosen HERE only (the island's own driver would choose again for the engine's
   // camera in the middle of a strip and put back the plants taken off the trail).
   let ownSage = false;
-  if (sage) { const up = sage.update; sage.update = (...a: unknown[]): void => { if (inMove || ownSage) up(...a); }; }
+  if (sage) { const up = sage.update; sage.update = (...a: unknown[]): void => { if (inMove) up(...a); else if (ownSage) asStrip(() => up(...a)); }; }
   const choose = async (): Promise<void> => {
     let t = performance.now();
     if (sage) {
@@ -356,6 +372,62 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   wind.live.amp = 0;
   if (q.has('windT')) wind.freeze(num('windT', 0));
   if (q.has('windShow')) wind.show(num('windShow', 0));
+  // ---- the river (_wyoming-room-river.ts, hosted on the wind's canvases): a strip whose ground holds water is drawn
+  // with the island's water surface hidden (one picture is the wind's and the river's bed), and each frame the water
+  // is painted over the wind's pass on the same canvas texture; a strip that is all water has the water's pass alone.
+  // Its time stands at 0 under the photograph and through the move (the island's water there is a still), and runs
+  // from the release, eased in over a second.
+  let river: River | null = null;
+  let flowAt: number | null = null;
+  const FLOW_IN = 1;
+  const riverClock = (): number => { if (flowAt === null) return 0; const u = (performance.now() - flowAt) / 1000; return u < FLOW_IN ? (u * u) / (2 * FLOW_IN) : u - FLOW_IN / 2; };
+  const wetOf = new Map<number, 0 | 1 | 2>();
+  /** 0: no water in strip k; 1: water and ground; 2: all water */
+  let wet = (_k: number): 0 | 1 | 2 => 0;
+  const waterMeshes: any[] = [];
+  if (num('river', 1) !== 0 && device) {
+    try {
+      const bend = Object.values(import.meta.glob('../../islands/wyoming/data/bend.json', { eager: true, import: 'default' }))[0] as any;
+      const field = await loadRiverField(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/bend/`, bend.water, wy.info().cut);
+      const sdir = ctx.sunDirection as { x: number; y: number; z: number };
+      const lookArg: Partial<RiverLook> = {};
+      for (const k of Object.keys(RIVER_LOOK) as (keyof RiverLook)[]) {
+        const name = k === 'sky' ? 'skyc' : k;
+        if (!q.has(name)) continue;
+        const v = (q.get(name) as string).split(',').map(Number);
+        if (v.every(Number.isFinite)) (lookArg as any)[k] = v.length === 1 ? v[0] : v;
+      }
+      river = mountRiver(device, {
+        field, width: Math.round(W * dprE), height: SHd, pxm: ppm * dprE, dpr: dprE, xc, v0, sinP, cosP,
+        sun: [sdir.x, sdir.y, sdir.z], still: reduce.matches, look: lookArg, host: true, clock: riverClock,
+      });
+      if (q.has('riverT')) river.freeze(num('riverT', 0));
+      if (q.has('riverShow')) river.show(num('riverShow', 0));
+      (ctx.scene as any).traverse((m: any) => { if (typeof m.name === 'string' && /^wyoming bend water/.test(m.name)) waterMeshes.push(m); });
+      wet = (k: number): 0 | 1 | 2 => {
+        let w = wetOf.get(k);
+        if (w !== undefined) return w;
+        // the strip's ground on the field's lattice (and a quarter metre round it)
+        let any = false, all = true;
+        for (let Y = k * SH - 25; Y <= (k + 1) * SH + 25; Y += 25) {
+          const z = (v0 + Y / ppm + field.level0 * cosP) / sinP;
+          for (let X = -25; X <= W + 25; X += 25) { const d = field.sample(xc + (X - W / 2) / ppm, z).depth; if (d > -0.12) any = true; if (d < 0.12) all = false; }
+        }
+        w = !any ? 0 : all ? 2 : 1;
+        wetOf.set(k, w);
+        return w;
+      };
+      const rv = river;
+      wind.setOver({ has: (k) => rv.has(k), whole: (k) => wet(k) === 2, paint: (k, view, load) => void rv.over(k, view, load) });
+      note(`river: field ${Math.round(field.ms)} ms, ${waterMeshes.length} water meshes`);
+    } catch (e) { river = null; console.error('the river is left out', e); }
+  }
+  /** the island's own water surface out of the engine's picture (a strip that holds water); the call that puts it back */
+  const hideWater = (): (() => void) => { const was = waterMeshes.map((m) => m.visible); for (const m of waterMeshes) m.visible = false; return () => waterMeshes.forEach((m, i) => { m.visible = was[i]; }); };
+  const setCovers = (): void => {
+    if (!river) return;
+    river.setCovers(o.covers ? o.covers() : [...document.querySelectorAll<HTMLElement>('#page .ph')].map((b) => ({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight })));
+  };
   let ampRun = 0;
   const ampTo = (to: number, ms: number, wait = 0): void => {
     const id = ++ampRun, from = wind.live.amp, a = performance.now() + wait;
@@ -560,18 +632,22 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     log.removed = offTrail(p.k);
     const rows = trailRows(p.k);
     log.mapMs = performance.now() - a0;
-    await step('picture', async () => { await drawOnce(); wind.setColour(engineCanvas); o.onPicture?.(p.k, p.k * SH, SH, engineCanvas); });
+    const wk = river ? wet(p.k) : 0, waterBack = wk ? hideWater() : null;
+    await step('picture', async () => { await drawOnce(); wind.setColour(engineCanvas); if (wk) river?.setBed(p.k, null, engineCanvas); else o.onPicture?.(p.k, p.k * SH, SH, engineCanvas); });
     const back = hide(false);
     await step('bare', async () => { await drawOnce(); wind.setBare(engineCanvas); if (rows && !pale) measurePale(); });
     await step('bareDepth', () => wind.setBareDepth(drawDepth(), cam.near, cam.far, depthMode));
     back();
     await step('height', () => { wind.setHeight(drawDepth(), cam.near, cam.far, depthMode); wind.bake(p.k, p.el, rows && pale ? { rows, pale, lumRef, sun: sunNE, prints: printsOn } : null); });
+    waterBack?.();
+    // a strip with water: the painted strip itself is what a page reads (the water over the bed), in the task it is painted in
+    if (wk && o.onPicture) { const c = wind.paintNow(p.k); if (c) o.onPicture(p.k, p.k * SH, SH, c); }
     p.ms = log.ms = performance.now() - log.at;
     p.state = 'done';
     drawn.push(log);
     busy = false;
   };
-  const dropPiece = (p: Piece): void => { wind.drop(p.k); p.state = 'empty'; };
+  const dropPiece = (p: Piece): void => { wind.drop(p.k); river?.drop(p.k); p.state = 'empty'; };
   const want = (still = true): Piece | null => {
     const y = window.scrollY, c = (y + H / 2) / SH - 0.5;
     const foot = Math.floor((y + H - 1) / SH), lo = Math.floor(y / SH) - behind, hi = foot + (still ? FAR : ahead);
@@ -621,7 +697,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     show(to === 'end' ? 0 : 1, to === 'end' ? 0 : 1);
     lastY = 0;
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
-    if (to === 'end') { block(false); void toRide(); if (!reduce.matches) ampTo(1, 1500, 250); }
+    if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); if (!reduce.matches) ampTo(1, 1500, 250); }
     else { place(0); ctx.requestFrame(); }
   };
   const loop = (now: number): void => {
@@ -678,6 +754,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   stopped = false;
   await setMode(false);
   await findTrees();
+  setCovers();
   for (let k = 0; k < Math.min(N, Math.max(Math.ceil(H / SH), FIRST)); k++) await drawPiece(pieces[k]);
   stopped = true;
   note('first pieces drawn');
@@ -702,7 +779,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // ---- checks
   (window as any).__room = {
     get state() { return state; }, get s() { return s; }, get plays() { return plays; },
-    log, pieces, drawn, moveDt, poseAt, handle, settled, wind, trailAt, treesAt, profile, total,
+    log, pieces, drawn, moveDt, poseAt, handle, settled, wind, river, wet, setCovers, trailAt, treesAt, profile, total,
     /** the page's y (CSS px) of a point dz metres east of his pose at height y (m) */
     pageY: (dz: number, y: number) => ((z0 + dz) * sinP - y * cosP - v0) * ppm,
     info: () => ({ W, H, SH, N, ppm, PITCH, v0, barDz, yWater, z0, yRiver, yBluff, yTrail, pale, d0, m0, turn, A0, A1, tier: gov.tier, canvas: [engineCanvas.width, engineCanvas.height], states: pieces.map((p) => p.state[0] === 'd' ? (p.state === 'done' ? '#' : '+') : '.').join(''), world: !!world, skyOut, mem: wind.mem(), island: handle.info().memory, depthTarget: depthRT ? engineCanvas.width * engineCanvas.height * 8 : 0 }),

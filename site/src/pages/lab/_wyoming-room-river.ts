@@ -26,6 +26,10 @@
 //                                     page point (CSS px), now: rings open from it at 0.3 m/s and drift with the
 //                                     current for about 3 s (eight at once). A stub of a look, there to be shaped.
 //   river.freeze(t | null), river.now(), river.stat, river.bench(), river.stop()
+//   HOSTED (the room, _wyoming-room.ts: `host: true`): the page's canvas and the frame belong to another module (the
+//   wind). setBed(k, null, source) keeps only the bed; river.over(k, view, load) paints piece k's water into that
+//   module's canvas texture in the same frame: load true, over what is already there (dry pixels are left alone:
+//   the wind's sage shows); load false, the whole piece (a strip that is all water). `clock` is the room's time.
 // The module's own loop paints only pieces in the window (and the margin), on one clock shared by every piece; the
 // ripples' phase comes from the world position, so nothing changes at a seam. The scroll moves nothing but the page.
 //
@@ -309,7 +313,7 @@ const RINGS = 8;
 const WATER_FRAG = /* wgsl */ `
 struct U {
   origin: vec2f, size: vec2f,
-  time: f32, pxm: f32, show: f32, pad: f32,
+  time: f32, pxm: f32, show: f32, over: f32,
   cam: vec4f,    // xc, v0, sinP, cosP
   lat: vec4f,    // field: x of column 0, z of row 0, 1 / cell, level0
   latN: vec4f,   // 1 / W, 1 / H, W, H
@@ -480,7 +484,7 @@ fn bedOwn(q: vec2f, d: f32, nv: vec4f, gr: vec4f, slack: f32) -> vec3f {
   let gr = textureSampleLevel(noise, rep, p / 0.9, 0.0);
   let grain = gr.r - 0.5;
   let damp = smoothstep(0.0, band * 0.35, d + band * (1.0 + 0.7 * grain));
-  if (damp <= 0.0 && u.show < 0.5) { return vec4f(bed0, 1.0); }
+  if (damp <= 0.0 && u.show < 0.5) { if (u.over > 0.5) { discard; } return vec4f(bed0, 1.0); }
   let wa = smoothstep(0.0, 0.012, dL);
   let dW = max(dL, 0.0);
   // the bed seen through the moving surface: the engine's picture in the first decimetres, then the module's own,
@@ -550,8 +554,12 @@ export interface RiverOptions {
   xc: number; v0: number; sinP: number; cosP: number;
   sun: [number, number, number];
   still?: boolean; margin?: number; look?: Partial<RiverLook>;
+  /** hosted: no canvas of its own and no loop (see the head) */
+  host?: boolean;
+  /** seconds; the default is this module's own clock from its mount */
+  clock?: () => number;
 }
-interface Piece { k: number; canvas: HTMLCanvasElement; ctx: any; bed: any; ubuf: any; bind: any | null; stale: boolean }
+interface Piece { k: number; canvas: HTMLCanvasElement | null; ctx: any | null; bed: any; ubuf: any; bind: any | null; stale: boolean }
 type Rect = { x: number; y: number; w: number; h: number };
 
 export function mountRiver(dev: any, o: RiverOptions) {
@@ -674,26 +682,29 @@ export function mountRiver(dev: any, o: RiverOptions) {
   const t00 = performance.now();
   let frozen: number | null = o.still ? 0 : null;
   let show = 0;
-  const now = (): number => frozen ?? (performance.now() - t00) / 1000;
+  const now = (): number => frozen ?? (o.clock ? o.clock() : (performance.now() - t00) / 1000);
   const margin = o.margin ?? 600;
 
-  const setBed = (k: number, canvas: HTMLCanvasElement, source: HTMLCanvasElement): void => {
+  const setBed = (k: number, canvas: HTMLCanvasElement | null, source: HTMLCanvasElement): void => {
     let P = pieces.get(k);
     if (!P) {
-      canvas.width = W; canvas.height = H;
-      const ctx = (canvas as any).getContext('webgpu');
-      ctx.configure({ device: dev, format, alphaMode: 'opaque' });
+      let ctx: any = null;
+      if (canvas && !o.host) {
+        canvas.width = W; canvas.height = H;
+        ctx = (canvas as any).getContext('webgpu');
+        ctx.configure({ device: dev, format, alphaMode: 'opaque' });
+      }
       P = { k, canvas, ctx, bed: dev.createTexture({ size: [W, H], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT }), ubuf: dev.createBuffer({ size: UN * 4, usage: BU.UNIFORM | BU.COPY_DST }), bind: null, stale: true };
       pieces.set(k, P);
     }
     dev.queue.copyExternalImageToTexture({ source }, { texture: P.bed }, [W, H]);
-    for (const n of [k - 1, k, k + 1]) { const q = pieces.get(n); if (q) { q.stale = true; paint(q, now(), null); } }
+    for (const n of [k - 1, k, k + 1]) { const q = pieces.get(n); if (q) { q.stale = true; if (q.ctx) paint(q, now(), null); } }
   };
   const drop = (k: number): void => {
     const P = pieces.get(k);
     if (!P) return;
     pieces.delete(k);
-    try { P.ctx.unconfigure(); } catch { /* gone */ }
+    try { P.ctx?.unconfigure(); } catch { /* gone */ }
     P.bed.destroy(); P.ubuf.destroy();
     for (const n of [k - 1, k + 1]) { const q = pieces.get(n); if (q) q.stale = true; }
   };
@@ -727,10 +738,10 @@ export function mountRiver(dev: any, o: RiverOptions) {
     }
     return out;
   };
-  const paint = (P: Piece, t: number, band: [number, number] | null): number => {
+  const paint = (P: Piece, t: number, band: [number, number] | null, view: any = null, load = false): number => {
     const d = data;
     d[0] = 0; d[1] = P.k * H; d[2] = W; d[3] = H;
-    d[4] = t; d[5] = o.pxm; d[6] = show; d[7] = 0;
+    d[4] = t; d[5] = o.pxm; d[6] = show; d[7] = load ? 1 : 0;
     d[8] = o.xc; d[9] = o.v0; d[10] = o.sinP; d[11] = o.cosP;
     d[12] = F.x0; d[13] = F.z0; d[14] = 1 / F.cell; d[15] = F.level0;
     d[16] = 1 / F.W; d[17] = 1 / F.H; d[18] = F.W; d[19] = F.H;
@@ -747,7 +758,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
     for (let i = 0; i < RINGS; i++) { const q = rings[i], j = 60 + i * 4; if (q) { d[j] = q.x; d[j + 1] = q.z; d[j + 2] = q.t; d[j + 3] = q.s; d[60 + RINGS * 4 + i] = q.r; } else d[j + 3] = 0; }
     dev.queue.writeBuffer(P.ubuf, 0, d);
     const enc = dev.createCommandEncoder();
-    const pass = enc.beginRenderPass({ colorAttachments: [{ view: P.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0.3, 0.33, 0.33, 1] }] });
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view: view ?? P.ctx.getCurrentTexture().createView(), loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0.3, 0.33, 0.33, 1] }] });
     pass.setPipeline(water); pass.setBindGroup(0, bindFor(P));
     let px = 0;
     const rects = band ? open(P, Math.max(0, Math.floor(band[0])), Math.min(H, Math.ceil(band[1]))) : [{ x: 0, y: 0, w: W, h: H }];
@@ -758,7 +769,7 @@ export function mountRiver(dev: any, o: RiverOptions) {
   };
 
   // ---- the loop: the pieces in the window (and the margin), each its rows there less the covers
-  const stat = { frames: 0, scriptMs: 0, worstMs: 0, painted: 0, px: 0 };
+  const stat = { frames: 0, scriptMs: 0, worstMs: 0, painted: 0, px: 0, passes: 0 };
   let running = true, was = new Set<number>();
   const visible = (): { P: Piece; band: [number, number] }[] => {
     const y0 = (window.scrollY - margin) * o.dpr, y1 = (window.scrollY + window.innerHeight + margin) * o.dpr;
@@ -783,12 +794,21 @@ export function mountRiver(dev: any, o: RiverOptions) {
     if (ms > stat.worstMs) stat.worstMs = ms;
   };
   let dirty = true;
-  requestAnimationFrame(frame);
+  if (!o.host) requestAnimationFrame(frame);
   // held time (reduced motion, a check): the picture still follows the scroll's margin
   window.addEventListener('scroll', () => { dirty = true; }, { passive: true });
 
   return {
     setBed, drop, pieces, stat, look, now,
+    /** HOSTED: piece k's water into the host's canvas texture (its whole height less the covers), this frame. */
+    over: (k: number, view: any, load: boolean): number => {
+      const P = pieces.get(k);
+      if (!P) return 0;
+      const a0 = performance.now(), px = paint(P, now(), [0, H], view, load), ms = performance.now() - a0;
+      stat.scriptMs += ms; stat.px += px; stat.passes++;
+      return px;
+    },
+    has: (k: number): boolean => pieces.has(k),
     setCovers: (r: Rect[]): void => { covers = r; dirty = true; },
     /** THE HOOK (see the head): rings from a page point (CSS px), now. */
     ring: (pageX: number, pageY: number, radius = 0.05, strength = 1): void => {
