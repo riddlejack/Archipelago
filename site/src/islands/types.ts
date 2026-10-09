@@ -16,7 +16,9 @@
 // of October 8): `ctx.hold(fetch(...).then(...))`, or return the promise from `build`. A hold waits at most 8 s
 // (then the island shows without it, with a warning); a hold made after the reveal is ignored. Image maps load
 // with `loadTexture(url)` (textures.ts: decoded off the main thread; a TextureLoader <img> is decoded inside the
-// first frame, 90 to 220 ms for each 2048 px map). The mount's phases are performance marks `island:<phase>`
+// first frame, 90 to 220 ms for each 2048 px map). A shared map (`/_islands/_textures/<set>/<map>.webp`) is drawn
+// first from its level-3 preview and swapped for the full map after the first frame, the same texel for texel
+// from level 3 down, so the island changes no line (textures.ts, PREVIEWS; `?maps=full` loads them whole). The mount's phases are performance marks `island:<phase>`
 // (tools/page-checks/load.mjs prints them); `info().pipelines` counts what was compiled where.
 // One island is alive at a time. The engine keeps ONE renderer and one GPU context for the page's life: dispose
 // takes the island's geometry, materials, shadow map and render targets and removes the canvas from the host;
