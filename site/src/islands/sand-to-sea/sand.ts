@@ -419,7 +419,9 @@ export function sandSurface(o: SandOptions) {
       const standNear = noise.at(along.div(7), across.div(13), 0.1133, 0.3027).y.mul(0.5).add(0.5);
       // (nor in the wind's shadow just over a sharp brink: a face turned downwind by 17 degrees or more is smooth; the
       // first version smoothed anything turned downwind by four, which took the ripples off every lee he photographed)
-      const sheltered = smoothstep(0.24, 0.4, dot(N0, wind3));
+      // (round three, B5: his lee in DSC_5106, turned some 20 degrees down the wind and in shade, is rippled all across;
+      // smooth only from about 25 degrees on, which is where the wind leaves the brink; `?shade=b3` the old 14 to 24)
+      const sheltered = oldShade ? smoothstep(0.24, 0.4, dot(N0, wind3)) : smoothstep(0.42, 0.56, dot(N0, wind3));
       const rippled = float(1).sub(slip).mul(float(1).sub(sheltered)).mul(mix(0.35, 1.0, stand)).mul(mix(0.6, 1.0, standNear));
 
       // his ripples show once they are a few pixels apart, and give way to the larger stand-in as they fall under that
@@ -431,7 +433,10 @@ export function sandSurface(o: SandOptions) {
       const none = { slope: vec2(0, 0), height: float(0), albedo: float(0) };
       const near0 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37, dirs, bend) : none;
       const far1 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21, dirs, bend) : none;
-      const slopeW = near0.slope.mul(w0).add(far1.slope.mul(w1)).mul(u.ripple).mul(rippled);
+      // (his ripples beside his frame stand out more than the relief recovered from it: the recovery from the photograph's
+      // own shading flattens them, and so does the blend across the grid; the near ones are drawn 1.6 times as deep, the
+      // 85 cm stand-in as before)
+      const slopeW = near0.slope.mul(w0).mul(oldShade ? 1 : NEAR_RELIEF).add(far1.slope.mul(w1)).mul(u.ripple).mul(rippled);
       // height as a share of a ripple's (for the tone near the lens), and the albedo's log
       const rippleHeight = near0.height.mul(w0).add(far1.height.mul(w1).div(5)).div(SAND.wavelengths[0] / 15).mul(rippled);
       const albedoLog = near0.albedo.mul(w0).add(far1.albedo.mul(w1).mul(0.6));
@@ -451,7 +456,9 @@ export function sandSurface(o: SandOptions) {
       // under them, where the coarser, iron-stained grains lie; the slow patches lean the same way.
       const facing = dot(N0, wind3);
       const pale = saturate(facing.negate().mul(5)).mul(gentle).mul(0.7).add(saturate(patch.mul(1.8)).mul(0.3));
-      const red = saturate(facing.mul(4)).mul(0.75).add(saturate(patch.negate().mul(1.8)).mul(0.25));
+      // (round three, B5: a lee only a little redder than the lit back, as his is; the shade's own light, below, does the
+      // rest. It was three times as red, which with the warm bounce made his soft brown lee a rust blob)
+      const red = saturate(facing.mul(4)).mul(oldShade ? 0.75 : 0.3).add(saturate(patch.negate().mul(1.8)).mul(oldShade ? 0.25 : 0.1));
       const hue = mix(vec3(1), vec3(1.07, 1.055, 1.03), pale).mul(mix(vec3(1), vec3(0.99, 0.91, 0.8), red));
       // his sand's own speckle (darker grains are redder: the blue goes first)
       const grain = exp(vec3(0.9, 1.05, 1.35).mul(albedoLog));
@@ -539,10 +546,19 @@ export function sandSurface(o: SandOptions) {
       // the face turns from the sun, so the shade is a gradient lifted from the brink down, not a dark stroke.
       const awayFromSun = smoothstep(0.12, -0.25, dot(N0, u.sun));
       const facesLitSand = smoothstep(0.96, 0.82, N0.y);
-      const slipBounce = sandColour.mul(vec3(0.15, 0.068, 0.013)).mul(awayFromSun.mul(facesLitSand));
+      const slipBounce = sandColour.mul(oldShade ? vec3(0.15, 0.068, 0.013) : vec3(0.035, 0.028, 0.01)).mul(awayFromSun.mul(facesLitSand));
+      // And the shade's light from the sky (round three, B5). His lee in DSC_5106 is the lit sand's hue a step darker,
+      // rippled all across, darkest where it turns furthest from the bright, dusty sky over the sun: it is lit by that sky,
+      // which comes in from above and toward the sun and so falls on each ripple's faces unevenly. A light of the sand's
+      // own colour from 50 degrees down toward the sun's bearing, on the rippled normal (sharpened a little, as the sky
+      // is brightest near the sun), in place of most of the old flat bounce, which lit a lee evenly in rust and showed
+      // none of its ripples. On the lit sand it adds a little to the faces turned to the sun.
+      const sunFlat = normalize(vec3(u.sun.x, 0, u.sun.z).add(vec3(1e-4, 0, 0)));
+      const skyDir = normalize(vec3(0, Math.cos((50 * Math.PI) / 180), 0).add(sunFlat.mul(Math.sin((50 * Math.PI) / 180))));
+      const skyShade = oldShade ? vec3(0) : sandColour.mul(vec3(0.26, 0.225, 0.17)).mul(pow(saturate(dot(n, skyDir)), 1.4));
       outColor.assign(mix(mix(sandColour, vec3(0.93, 0.74, 0.47), saturate(streamers.mul(0.55))), u.albedo.mul(1.22), saturate(threads)));
       outN.assign(n);
-      outE.assign(vec3(1.0, 0.93, 0.8).mul(flash).mul(u.sparkle).mul(3.0).add(slipBounce));
+      outE.assign(vec3(1.0, 0.93, 0.8).mul(flash).mul(u.sparkle).mul(3.0).add(slipBounce).add(skyShade));
       outRelief.assign(near0.height.mul(w0).mul(rippled));
     });
     return float(0);
@@ -579,15 +595,23 @@ export function createSandMaterial(o: SandOptions) {
   return Object.assign(m, { sandUniforms: sfc.uniforms });
 }
 
+/** `?shade=b3`: the shade as round three's B3 left it (the rust bounce, the redder lees, the smooth lees, the flatter
+ * near ripples), for looking. */
+const oldShade = typeof location !== 'undefined' && new URLSearchParams(location.search).get('shade') === 'b3';
+/** how much deeper his near ripples are drawn than the relief recovered from his photograph (round three, B5) */
+const NEAR_RELIEF = 1.6;
+
 /** The sand's glancing sheen, linear. */
 export const SHEEN: [number, number, number] = [1.0, 0.72, 0.38];
 
 /** How much of the scene's sky fill the sand takes (the rest of its shade is its own bounce, below). It was 0.14, and
  * with the bounce at a twentieth of today's a face turned from the sun went to 25 12 9 from the orbit: black strokes
- * along every slip face (the director, October 8, on the Tinfou cut). */
-export const SAND_SKY_SHARE = 0.3;
+ * along every slip face (the director, October 8, on the Tinfou cut). Since round three's B5 the shade's light is mostly
+ * the sky's on the rippled normal (sandSurface's `skyShade`), and the open fill's near-white share is less (0.18). */
+export const SAND_SKY_SHARE = oldShade ? 0.3 : 0.18;
 /** The light a shaded sand face gets from the lit sand round it (lit sand throws a great deal of light into its own
  * shadows), as a multiplier of its own colour, linear: the lit sand's colour at about a sixth of its strength, so
  * the light is warm and the shade goes the deep saturated brown of the photographs (84 49 18 is the darkest tenth of
- * DSC_5106's sand, 186 131 67 its middle), never grey or black. */
-export const SAND_BOUNCE: [number, number, number] = [0.135, 0.062, 0.012];
+ * DSC_5106's sand, 186 131 67 its middle), never grey or black. Round three's B5 halved it and took the red out of
+ * it: at 0.135 0.062 0.012 the lee beside his frame was a rust blob (darkest tenth 117 58 22 against his 92 53 17). */
+export const SAND_BOUNCE: [number, number, number] = oldShade ? [0.135, 0.062, 0.012] : [0.07, 0.04, 0.013];
