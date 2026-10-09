@@ -20,9 +20,9 @@
 import { AXIS_BEARING } from './frame';
 import { PLATFORM, RAMP, STEPS_FOOT_Y, groundY } from './levels';
 import { COLONNADE, FACADE } from './published';
-import type { Parts } from './types';
+import type { Part, Parts } from './types';
 import { Mesh, awayFrom, box, matMul, matRotY, matScale, matTranslate, prism, sweepPlan, toPart, type Mat4, type P2 } from './geom';
-import { Run, SETB, baluster, column, instances, joined, pilaster, ribbon, sheet, type Hole } from './basilica-kit';
+import { Run, SETB, baluster, capitalDepth, capitalSoot, column, instances, joined, pilaster, ribbon, sheet, type Hole } from './basilica-kit';
 import { LEVELS as L } from './basilica-order';
 import { F, HALF, facade } from './facade';
 import { dealt, figure } from './figures';
@@ -79,6 +79,12 @@ function corridor(corners: P2[], inner: number, stone: Mesh, dark: Mesh, tile: M
   tile.add(sheet(corners.map(([a, s]) => [a, CORRIDOR.roof, s] as [number, number, number]), [0, 1, 0]));
 }
 
+/** A part whose capitals are carved (basilica-kit.ts): its shelter per vertex, the hollows of the leaves dark. */
+function carved(p: Part, depth: (x: number, y: number, z: number) => number): Part {
+  p.soot = capitalSoot(p.positions, depth);
+  return p;
+}
+
 export function buildFront(): Parts {
   const stone = new Mesh(), dark = new Mesh(), tile = new Mesh(), lead = new Mesh();
   const f = facade(stone, dark, tile, lead);
@@ -95,8 +101,8 @@ export function buildFront(): Parts {
     toPart('basilica.facade', 'travertine', stone, { matrix: SETB }),
     toPart('basilica.steps', 'travertine', flight, { matrix: SITE }),
     toPart('basilica.facade.opening', 'opening', dark, { matrix: SETB, glow: 1 }),
-    toPart('basilica.facade.pilaster', 'travertine', pilaster(FACADE.column.diameter, L.order, 0.45), { instances: instances(SETB, f.pil) }),
-    toPart('basilica.facade.column', 'travertine', column(FACADE.column.diameter, FACADE.column.height), { instances: instances(SETB, f.col) }),
+    carved(toPart('basilica.facade.pilaster', 'travertine', pilaster(FACADE.column.diameter, L.order, 0.45, true), { instances: instances(SETB, f.pil) }), capitalDepth('pilaster', FACADE.column.diameter, L.order, 0.45)),
+    carved(toPart('basilica.facade.column', 'travertine', column(FACADE.column.diameter, FACADE.column.height, 20, true), { instances: instances(SETB, f.col) }), capitalDepth('column', FACADE.column.diameter, FACADE.column.height)),
     toPart('basilica.facade.baluster', 'travertine', baluster(), { instances: instances(SETB, f.bal), castShadow: false }),
     toPart('basilica.facade.terrace', 'tile', tile, { matrix: SETB }),
     toPart('basilica.facade.roof', 'lead', lead, { matrix: SETB }),
