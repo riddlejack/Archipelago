@@ -49,6 +49,10 @@ export function startPage(): void {
   const root = document.documentElement;
   const fault = document.querySelector<HTMLElement>('[data-fault]');
   const blocks = [...document.querySelectorAll<HTMLElement>('[data-room-words]')];
+  /** what only some rooms have, in the void's foot: an island's own credit and its toy's prompt (words.ts) */
+  const bits = [...document.querySelectorAll<HTMLElement>('[data-for-room]')];
+  /** the islands whose prompt has been answered by a click on the slab in this visit to the page */
+  const answered = new Set<string>();
   const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-room-link]')];
   const q = new URLSearchParams(location.search);
   const doorClick = q.get('door') === 'click';
@@ -91,16 +95,34 @@ export function startPage(): void {
       history.replaceState(history.state, '', u);
     }
   };
-  /** The room's words, coming up out of the void. */
+  /** The room's own bits in the foot, for room i: its credit; its prompt's place always (so the island is cleared
+   *  of it, frame.ts), the prompt itself only while its island is up and the slab has not been clicked. */
+  const showBits = (i: number | null): void => {
+    for (const b of bits) {
+      b.hidden = i === null || b.dataset.forRoom !== ORDER[i];
+      if (b.dataset.prompt === undefined) continue;
+      const on = !b.hidden && up && awake === i && !answered.has(ORDER[i!]);
+      b.toggleAttribute('data-off', !on);
+    }
+  };
+  /** The room's words (and its bits), coming up out of the void, or going down into it. */
+  const fade = (on: boolean): void => {
+    for (const el of [words, ...bits]) {
+      if (on) {
+        el.style.transition = 'none';
+        el.style.opacity = '0';
+        void el.offsetWidth;
+        el.style.transition = '';
+      }
+      el.style.opacity = on ? '1' : '0';
+    }
+  };
   const say = (i: number): void => {
     if (said === i) return;
     said = i;
     for (const b of blocks) b.hidden = b.dataset.roomWords !== ORDER[i];
-    words.style.transition = 'none';
-    words.style.opacity = '0';
-    void words.offsetWidth;
-    words.style.transition = '';
-    words.style.opacity = '1';
+    showBits(i);
+    fade(true);
   };
   const setFault = (on: boolean): void => {
     failed = on;
@@ -134,7 +156,7 @@ export function startPage(): void {
       while (awake !== wanted) {
         if (up) {
           host!.style.opacity = '0';
-          words!.style.opacity = '0';
+          fade(false);
           said = null;
           up = false;
           await sleep(fadeMs());
@@ -150,6 +172,8 @@ export function startPage(): void {
           const h: Handle = await mountIsland(host!, woken.def);
           handle = h;
           awake = target;
+          // the arrows are this page's switch (left and right; up and down do nothing here): W A S D travel
+          h.ctx.rig.arrows = false;
           // the engine fades its canvas in by itself; here the host carries the fade, so the canvas is simply there
           const canvas = host!.querySelector('canvas');
           if (canvas) {
@@ -167,6 +191,13 @@ export function startPage(): void {
               if (e.type === 'up' && e.point) void enter();
             });
           } else woken.wire?.(h);
+          // the toy's prompt goes at the first click on the slab, for the rest of this visit to the page
+          const id = ORDER[target];
+          h.onPick((e) => {
+            if (e.type !== 'up' || !(e.point || e.water) || answered.has(id)) return;
+            answered.add(id);
+            if (awake !== null && ORDER[awake] === id) showBits(awake);
+          });
         } catch (e) {
           console.error(e);
           await sleepIsland();
@@ -181,6 +212,7 @@ export function startPage(): void {
         await frame();
         host!.style.opacity = '1';
         up = true;
+        showBits(target);
         await sleep(fadeMs());
       }
     } finally {
@@ -324,5 +356,6 @@ export function startPage(): void {
   // ---- the first island wakes by itself
   mark(wanted);
   for (const b of blocks) b.hidden = b.dataset.roomWords !== ORDER[wanted];
+  showBits(wanted);
   void run();
 }

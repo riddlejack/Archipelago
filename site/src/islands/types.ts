@@ -287,14 +287,23 @@
 //
 // CAMERA
 //   Perspective; `ctx.rig` is a damped orbit about a centre that starts at `camera.target` (home): a drag orbits
-//   (azimuth free, elevation between soft limits, up to straight down: `maxElevation` defaults to 90, where the
-//   picture keeps the slab's far edge at the top and turns with the azimuth), a release keeps a capped part of
-//   its speed, and after about three seconds without a hand the azimuth drifts again by itself, slower as the
-//   camera comes close (a third of its pace at the closest distance), about wherever the centre now is.
-//   Wheel and pinch zoom toward the point under the pointer: zooming in scales the orbit about that point, so
-//   it stays under the pointer; zooming out never moves the centre away, it carries it home in proportion, home
-//   exactly at the opening distance. The point is what is drawn there, whatever made it (a dome, a house, a
-//   stack, a pine, a dog): at a zoom gesture's first step in (a run of wheel events under 300 ms apart with the
+//   (azimuth free, elevation between hard limits that the drag slides along: it stops at a limit exactly, with no
+//   give and no pull back, while the drag's sideways part still turns the azimuth; up to straight down:
+//   `maxElevation` defaults to 90, where the picture keeps the slab's far edge at the top and turns with the
+//   azimuth), a release keeps a capped part of its speed, and after about three seconds without a hand the azimuth
+//   drifts again by itself, slower as the camera comes close (a third of its pace at the closest distance), about
+//   wherever the centre now is. The elevation and the distance the hand set are kept as it set them: a limit by
+//   place (`limits`, `close`) or the ground and the colliders may hold the camera up or off while they apply, and
+//   when they let go the camera goes back to the hand's pose (no ratchet, no spring).
+//   Wheel and pinch zoom toward the point under the pointer, both ways: a step scales the orbit about that point
+//   by its own factor, so the point stays under the pointer and a step out and back in at the same pointer leaves
+//   the centre where it was. Only the part of a zoom out above the opening distance (the fitted one) carries the
+//   centre home, in proportion to the zoom left to the farthest distance, home exactly there. W A S D (and on a
+//   lab page the arrows; the islands page keeps its arrows for its switch) travel the centre over the ground in
+//   the view's heading, at half the window's width on the ground a second rising to three widths over two seconds
+//   held, two and a half times that with Shift, eased in and out by the same exponential (camera.ts, head).
+//   The point is what is drawn there, whatever made it (a dome, a house, a
+//   stack, a pine, a dog): at a zoom gesture's first step (a run of wheel events under 300 ms apart with the
 //   pointer still within 5 px, or one pinch) the depth of the frame on the screen is read under the pointer on
 //   the GPU (renderer.ts, Frame.readDepth: a 1x1 pass and an asynchronous read, nothing at all while no gesture
 //   begins) and the gesture's zoom waits for it, at most 40 ms. The drawn point wins where it lies over the slab
@@ -321,7 +330,8 @@
 //   `ctx.rig.setFree(position, target, fov, roll?)` puts the camera anywhere (the orbit and the drift rest until
 //   setView or the pointer). `roll` is degrees about the line of sight, positive turning the camera
 //   anticlockwise as seen from behind it (the horizon in the picture turns clockwise); a solved photograph pose
-//   has one. `ctx.rig.locked = true` keeps every pointer and the wheel from the camera and the picks.
+//   has one. `ctx.rig.locked = true` keeps every pointer, the wheel and the keys from the camera and the picks.
+//   `ctx.rig.arrows = false` leaves the arrow keys to the page (the islands page's switch).
 //
 // DESCENT (the door: ISLANDS.md, sections 1 and 9)
 //   `def.descent` is where he stood for the room's cover photograph and the cover that closes over the arrival:

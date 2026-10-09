@@ -1,7 +1,8 @@
 ---
 // Lab: the photography landing page as six islands (docs/photography-run/islands/ISLANDS.md, sections 1 and 9).
 // One screen that never scrolls: the void, one island alive in it, and round it in the void his name, the room's
-// name and dates, the island's glance line, the six names with the current one marked, arrows, and "Enter <room>".
+// name and dates, the island's glance line, the six names with the current one marked, arrows, "Enter <room>", the
+// controls in one line (Jack's words), and where an island has them its own credit and its toy's prompt.
 // The page's script is site/src/islands/page/page.ts (the switch and the door are described at its head); the words
 // and where each comes from are in site/src/islands/page/words.ts. Strings marked STAND-IN there are not Jack's.
 //
@@ -10,7 +11,9 @@
 //
 // Where the words sit (a wide window): all of it along the top, where a turning slab reaches least. Top left: his
 // name, then the room's name with Enter beside it, its dates and its glance line. Top right: the six names, and
-// under them the standing line and the credit. The arrows are at the window's left and right edges, halfway down.
+// under them the standing line and the credit (and the island's own credit where it has one), then the controls,
+// then the island's toy's prompt where it has one (gone at the first click on the slab). With a touch screen the
+// controls and the prompt are not shown (their wording is drafted later). The arrows are at the window's left and right edges, halfway down.
 // The lower corners are left to the island: every slab's near corner passes through them as it turns. What the
 // island still reaches is cleared by moving its orbit back a little after it mounts (islands/page/frame.ts).
 // Nothing has a panel, a box or a shadow behind it, and none of it takes the pointer but the controls themselves:
@@ -18,13 +21,16 @@
 // Phone width (under 720 px): the row of names goes; the current name stands under the island between the two
 // arrows, and a swipe left or right on those words switches. A drag on the island still orbits.
 import { ROOMS } from '../photography/_home/_home';
-import { CREDIT, FAULT, GLANCE, LABELS, ORDER, OWNER, ROOM_OF, STANDING } from '../../islands/page/words';
+import { CONTROLS, CREDIT, FAULT, GLANCE, LABELS, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING } from '../../islands/page/words';
 
 const rooms = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
   return { id, name: r.title, dates: r.dates, href: r.href ?? `/photography/${id}/`, glance: GLANCE[id] };
 });
 const order = [...ORDER];
+/** What only some islands have: a credit of their own, a toy's prompt (words.ts). */
+const roomCredits = ORDER.filter((id) => ROOM_CREDIT[id]).map((id) => ({ id, text: ROOM_CREDIT[id]! }));
+const prompts = ORDER.filter((id) => PROMPT[id]).map((id) => ({ id, text: PROMPT[id]! }));
 ---
 
 <!doctype html>
@@ -88,6 +94,21 @@ const order = [...ORDER];
       <div class="foot" data-clear>
         <p class="foot__standing">{STANDING}</p>
         <p class="foot__credit">{CREDIT}</p>
+        {
+          roomCredits.map((c) => (
+            <p class="foot__credit foot__credit--room" data-for-room={c.id} hidden={c.id !== order[0]}>
+              {c.text}
+            </p>
+          ))
+        }
+        <p class="foot__controls">{CONTROLS}</p>
+        {
+          prompts.map((c) => (
+            <p class="foot__prompt" data-for-room={c.id} data-prompt data-off hidden={c.id !== order[0]}>
+              {c.text}
+            </p>
+          ))
+        }
       </div>
     </div>
 
@@ -98,6 +119,9 @@ const order = [...ORDER];
         if (order.indexOf(id) < 1) return;
         document.querySelectorAll('[data-room-words]').forEach(function (el) {
           el.hidden = el.getAttribute('data-room-words') !== id;
+        });
+        document.querySelectorAll('[data-for-room]').forEach(function (el) {
+          el.hidden = el.getAttribute('data-for-room') !== id;
         });
         document.querySelectorAll('[data-room-link]').forEach(function (a) {
           if (a.getAttribute('data-room-link') === id) a.setAttribute('aria-current', 'true');
@@ -346,6 +370,41 @@ const order = [...ORDER];
   }
   .foot__credit {
     margin-top: 4px;
+  }
+  .foot__credit--room {
+    margin-top: 0;
+  }
+  /* the controls (Jack's words) a little apart from the credits, and the island's toy under them; both fade with
+     the room's words (page.ts) */
+  .foot__controls {
+    margin-top: 10px;
+  }
+  .foot__prompt {
+    margin-top: 6px;
+    color: var(--ink);
+    font: 400 clamp(15px, 0.9vw, 18px) / 1.4 var(--serif);
+    letter-spacing: 0.005em;
+  }
+  .foot [data-for-room] {
+    transition: opacity var(--fade) ease-in-out;
+  }
+  /* the prompt keeps its place while it is off (the island is cleared of it), and fades */
+  .foot__prompt[data-off] {
+    opacity: 0 !important;
+    visibility: hidden;
+    transition:
+      opacity var(--fade) ease-in-out,
+      visibility 0s linear var(--fade);
+  }
+  .foot [hidden] {
+    display: none;
+  }
+  /* a touch screen: no line about a mouse and keys, no "click" (their touch wording is his to write, words.ts) */
+  @media (hover: none) and (pointer: coarse) {
+    .foot__controls,
+    .foot__prompt {
+      display: none;
+    }
   }
 
   /* the door is open: nothing else answers while the descent plays */
