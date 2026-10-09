@@ -261,6 +261,21 @@ async function readAboveCap(cut: Cut): Promise<THREE.DataTexture | null> {
   }
 }
 
+/** The drawn ground's tiles, across and down the slab. */
+const TILES: [number, number] = [8, 5];
+/** The layer of what lies wholly under the lake (the mirror leaves it out: def.ts, water.mirror.leaveOut). */
+export const UNDER_LAYER = 5;
+
+/** The bounding sphere of the vertices an index uses. */
+function sphereOf(pos: Float32Array, idx: Uint32Array) {
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (let k = 0; k < idx.length; k++) box.expandByPoint(v.fromArray(pos, idx[k] * 3));
+  const sphere = new THREE.Sphere();
+  box.getBoundingSphere(sphere);
+  return sphere;
+}
+
 /** Quads (in steps of the drawn mesh) that lie wholly under deep enough water: every cover texel over the quad and one
  *  round it holds a depth of at least 3/255 (cover.a; groundMaterial's `under` is 1 from 0.006), so bilinear reads
  *  anywhere in the quad give `under` = 1 and the ground's colour there is the bed's alone. */
@@ -352,14 +367,30 @@ export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new 
   // draws it with the ground's own material, for comparing.
   const out = outsideInlay(cut, step);
   const deep = q.get('lean') === '0' ? null : deepQuads(cut, step);
-  geo.setIndex(new THREE.BufferAttribute(quads(gw, gh, (i, j) => (!out || out(i, j)) && !deep?.(i, j)), 1));
-  geo.computeBoundingSphere();
   const lean = q.get('lean') !== '0';
-  const mesh = new THREE.Mesh(geo, await groundMaterial(cut, env, tex, null, lean));
-  mesh.name = 'ground';
+  const mat = await groundMaterial(cut, env, tex, null, lean);
   const group = new THREE.Group();
   group.name = 'ground';
-  group.add(mesh);
+  // ?tiles=on: in tiles (TILES), each with its own bounds, so the window's frustum and the mirror's leave out the
+  // tiles they cannot see. Not the default: from the tripod the mirror's pass lost far tiles that its window shows
+  // (the wall behind the reflected trees went to sky: 5% of the frame over 20 levels), so the mirror camera's
+  // culling is not to be trusted with tight bounds (CORE-REQUESTS, hp3-A3). One mesh until the core has looked.
+  const [tx, tz] = lean && q.get('tiles') === 'on' ? TILES : [1, 1];
+  for (let b = 0; b < tz; b++) {
+    for (let a = 0; a < tx; a++) {
+      const i0 = Math.floor(((gw - 1) * a) / tx), i1 = Math.floor(((gw - 1) * (a + 1)) / tx);
+      const j0 = Math.floor(((gh - 1) * b) / tz), j1 = Math.floor(((gh - 1) * (b + 1)) / tz);
+      const idx = quads(gw, gh, (i, j) => i >= i0 && i < i1 && j >= j0 && j < j1 && (!out || out(i, j)) && !deep?.(i, j));
+      if (!idx.length) continue;
+      const tile = new THREE.BufferGeometry();
+      tile.setAttribute('position', geo.getAttribute('position'));
+      tile.setIndex(new THREE.BufferAttribute(idx, 1));
+      tile.boundingSphere = sphereOf(pos, idx);
+      const mesh = new THREE.Mesh(tile, mat);
+      mesh.name = 'ground';
+      group.add(mesh);
+    }
+  }
   if (deep) {
     const bedGeo = new THREE.BufferGeometry();
     bedGeo.setAttribute('position', geo.getAttribute('position'));
@@ -367,6 +398,9 @@ export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new 
     bedGeo.computeBoundingSphere();
     const bed = new THREE.Mesh(bedGeo, bedMaterial(cut, env));
     bed.name = 'ground (the lake bed)';
+    // (all of it under the water: the mirror, clipped at the water's level, draws none of it, so it is kept out of
+    // the mirror's pass; the tripod's frame is the same to the pixel; ?bedmirror=1 puts it back)
+    if (q.get('bedmirror') !== '1') bed.layers.set(UNDER_LAYER);
     group.add(bed);
   }
   if (!cut.inlay) return { object: group as THREE.Object3D, positions: pos };
@@ -380,6 +414,7 @@ export async function createGround(cut: Cut, env: Env, q: URLSearchParams = new 
   if (deepI) {
     const bedI = new THREE.Mesh(inlayGeometry(inl, inl.drawn.y, { keep: deepI, skirt: false }), bedMaterial(cut, env, inl));
     bedI.name = 'ground (the lake bed, inlaid)';
+    if (q.get('bedmirror') !== '1') bedI.layers.set(UNDER_LAYER);
     group.add(bedI);
   }
   return { object: group as THREE.Object3D, positions: pos };

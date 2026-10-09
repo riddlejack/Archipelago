@@ -14,7 +14,7 @@ import * as THREE from 'three/webgpu';
 import type { IslandContext, IslandDef } from '../types';
 import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
 import { createCutFaces } from './cut-faces';
-import { createCanopy, createGround } from './ground';
+import { createCanopy, createGround, UNDER_LAYER } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
 import { createLakefront, isModelled } from './lakefront';
@@ -263,7 +263,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
           // is soft and drawn down by the long exposure, so the softer mirror is nearer his photograph, and the pass
           // was the frame's largest single cost (hp3-A3: the drawn mirror's fragments, the ground, the trees and the
           // mist again). ?mirrorscale=1 draws it at the window's own pixels for comparing.
-          mirror: name === 'bowl-village' ? { fade: [90, 91] as [number, number], scale: 0.5 } : { scale: 0.5 },
+          // The lake's bed (ground.ts, UNDER_LAYER) is wholly under the water and kept out of it.
+          mirror: name === 'bowl-village' ? { fade: [90, 91] as [number, number], scale: 0.5, leaveOut: [UNDER_LAYER] } : { scale: 0.5, leaveOut: [UNDER_LAYER] },
           look: {
             wind: { speed: 1, from: 160 },
             absorption: [0.5, 0.11, 0.17],
