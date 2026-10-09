@@ -38,7 +38,7 @@
 // &seat=e,n another seat; ?view=down&e=&n=&ppm=.
 // ADDRESS: &world=all the round-two world (the whole valley, the side ranges, the far floor) in place of the Tetons
 // alone; &below=valley the valley's colours under the horizon in place of open air (valley.ts);
-// &az= &el= &dist= the first view; &sagePx= &sageTris= &treeTris= the plants' cut and budgets; &sage=0
+// &az= &el= &dist= the first view; &sagePx= &grassPx= &sageTris= &treeTris= the plants' cuts and budgets; &sage=0
 // &trees=0 &still=0 &near=0 to take a part off; ?t= freezes island time.
 import { BackSide, BufferAttribute, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, PerspectiveCamera, RGBAFormat, RedFormat, SphereGeometry, UnsignedByteType, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
@@ -82,7 +82,7 @@ const RAD = Math.PI / 180;
  * The first view and the orbit's limits. The target is the slab's middle at its ground. Nearer than `minDistance`
  * the orbit is not let come (ISLANDS section 9): what holds there today is the near earth and the sage's near level.
  */
-const VIEW = { fov: 32, azimuth: -22, elevation: 6, distance: 520, minElevation: 3, maxElevation: 90, minDistance: 25, maxDistance: 950, sagePx: 1.5, sageTris: 450_000, treeTris: 600_000 };
+const VIEW = { fov: 32, azimuth: -22, elevation: 6, distance: 520, minElevation: 3, maxElevation: 90, minDistance: 25, maxDistance: 950, sagePx: 1.5, grassPx: 60, sageTris: 450_000, treeTris: 600_000 };
 
 /**
  * Linear albedo. The open flat's colours are his 11 August frames' (NAIP, July and green, says only where things
@@ -938,14 +938,16 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
 
       // ---- the sage, placed from the masks
       // (the far level draws a shrub as its card down to 1.5 device px a metre: every plant of the cut stands in the
-      // orbit and in a posed view; the grass tufts from 16)
+      // orbit and in a posed view. The grass tufts from 60 device px a metre, about 70 m from an eye in the sage: at
+      // 16 they reached 300 m, 28,000 tufts took the budget and every shrub past a few metres was thinned to a few
+      // enlarged blades, the shards; at his 007 eye the budget's factor goes from 0.015 to 0.041. &grassPx= to compare)
       const sagePx = num('sagePx', VIEW.sagePx);
       let sage: Sage | null = null;
       let drive: ReturnType<typeof driveSage> | null = null;
       if (placement) {
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
         const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: { speed: wind.speed_ms, fromDeg: wind.from_deg }, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('sagePx') ? undefined : 16, triangles: tris, groundShade: true });
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: { speed: wind.speed_ms, fromDeg: wind.from_deg }, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true });
         sage.object.rotation.y = -Math.PI / 2;
         sage.object.position.set(-cut.n0, 0, -cut.e0);
         sage.object.updateMatrixWorld(true);
