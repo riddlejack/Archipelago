@@ -13,7 +13,7 @@
 // plant (place.ts placeFromRecords: nearest in reach, then nearest in height); the yaw is downwind (leeYaw) with a
 // little of its own.
 import { Vector3, type PerspectiveCamera, type Camera } from 'three/webgpu';
-import { createPlants, leeYaw, placeFromRecords, type PlantRecord, type Plants as KitPlants } from '../../kit/plants';
+import { createPlants, leeYaw, placeFromRecords, warmLibrary, type LibrarySpec, type PlantRecord, type Plants as KitPlants } from '../../kit/plants';
 import type { IslandContext } from '../../types';
 import { KIND, PLANT, TUFT, ramp, type Plants } from './field';
 import { HEATH_LIBRARY, TALL, speciesAt } from './species';
@@ -28,6 +28,20 @@ export interface HeathKit {
 
 /** The kit's cuts and budget for the heath (device px per metre; triangles a frame). */
 export const KIT = { shrubPx: 1.5, grassPx: 40, triangles: 900_000 };
+
+/** The heath's library as this page asks for it (lab: ?kitFarTufts=0 grows the tufts without their far cards and shade). */
+export function kitLibrary(q: URLSearchParams): LibrarySpec {
+  if (q.get('kitFarTufts') !== '0') return HEATH_LIBRARY;
+  return { ...HEATH_LIBRARY, entries: HEATH_LIBRARY.entries.map((e) => (e.species.tuft?.far ? { ...e, species: { ...e.species, tuft: { ...e.species.tuft, far: false } } } : e)) };
+}
+
+/**
+ * Begin growing the heath's library now, in its workers (heath.ts calls it first thing in build, before the field's
+ * long task, and yields once so the workers can start): mountKit's createPlants then takes it already growing.
+ */
+export function warmKit(q: URLSearchParams): void {
+  warmLibrary(kitLibrary(q));
+}
 
 export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number }): HeathKit {
   const hf = ctx.heightfield!;
@@ -77,10 +91,11 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   }
   const [bx0, bz0, bx1, bz1] = field.ground.bounds;
   const bounds: [number, number, number, number] = [bx0 - 1, -bz1 - 1, bx1 + 1, -bz0 + 1];
-  const placement = placeFromRecords(records, HEATH_LIBRARY, bounds);
+  const library = kitLibrary(q);
+  const placement = placeFromRecords(records, library, bounds);
   const sd = ctx.sunDirection;
   const plants = createPlants({
-    library: HEATH_LIBRARY,
+    library,
     placement,
     heightAt: (e, n) => hf.heightAt(e, -n),
     bounds,

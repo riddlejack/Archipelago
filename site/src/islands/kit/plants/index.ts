@@ -52,6 +52,8 @@ export { leeYaw, placeFromField, placeFromRecords, sampler, type FieldRasters, t
 import type { Placement } from './place';
 import type { PreparedCells, PreparedPlants } from './prepare';
 export { preparePlants, warmPlants, type PreparedPlants, type PrepareOptions } from './prepare';
+/** the library alone begun ahead (warmPlants also starts the strips' workers, which a records placement never uses) */
+export { warmLibrary } from './library';
 export type { SageUniforms as PlantUniforms } from './materials';
 export { BUNCHGRASS, RABBITBRUSH, SAGEBRUSH, lin, paletteData, wyomingLibrary, type LibraryEntry, type LibrarySpec } from './species';
 export type { Form, Habit, ShrubSpec, Sizes, Species, TuftSpec, VaseSpec } from './types';
