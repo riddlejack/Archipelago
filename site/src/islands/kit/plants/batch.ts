@@ -46,20 +46,61 @@ export class Batch {
    */
   staged: Float32Array = new Float32Array(32 * STRIDE);
   stagedCount = 0;
+  /** each staged instance's ball for the view's own cut (cull): its middle's height over the foot, its radius (metres) */
+  stagedBall: Float32Array = new Float32Array(32 * 2);
   stage(): void { this.stagedCount = 0; }
   put(): number {
     if ((this.stagedCount + 1) * STRIDE > this.staged.length) {
       const d = new Float32Array(this.staged.length * 2);
       d.set(this.staged);
       this.staged = d;
+      const b = new Float32Array(this.stagedBall.length * 2);
+      b.set(this.stagedBall);
+      this.stagedBall = b;
     }
     return this.stagedCount++ * STRIDE;
   }
+  /** the selection as committed, whole (what is drawn is the part of it in the camera's own view: cull) */
+  private all: Float32Array = new Float32Array(0);
+  private allBall: Float32Array = new Float32Array(0);
+  private allCount = 0;
+  private inView: Uint8Array = new Uint8Array(0);
   commit(): void {
     const n = this.stagedCount;
     this.reserve(n);
     this.data.set(this.staged.subarray(0, n * STRIDE));
     this.count = n;
+    if (this.all.length < n * STRIDE) {
+      this.all = new Float32Array(this.staged.length);
+      this.allBall = new Float32Array(this.stagedBall.length);
+      this.inView = new Uint8Array(this.staged.length / STRIDE);
+    }
+    this.all.set(this.staged.subarray(0, n * STRIDE));
+    this.allBall.set(this.stagedBall.subarray(0, n * 2));
+    this.allCount = n;
+    this.inView.fill(1, 0, n);
+    this.done();
+  }
+  /**
+   * Draw only the committed instances whose ball is within the four side planes (normalised rows of the view's
+   * projection in the batch's frame; null: all of them), in their committed order. The instance buffer is written
+   * only when that set has changed, so a still view costs a pass over the balls and nothing else.
+   */
+  cull(planes: Float32Array | null): void {
+    const n = this.allCount, A = this.all, Bl = this.allBall, iv = this.inView;
+    let changed = false;
+    for (let i = 0; i < n; i++) {
+      let inside = 1;
+      if (planes) {
+        const q = i * STRIDE, x = A[q], y = A[q + 1] + Bl[i * 2], z = A[q + 2], r = -Bl[i * 2 + 1];
+        for (let p = 0; p < 16 && inside; p += 4) if (planes[p] * x + planes[p + 1] * y + planes[p + 2] * z + planes[p + 3] < r) inside = 0;
+      }
+      if (iv[i] !== inside) { iv[i] = inside; changed = true; }
+    }
+    if (!changed) return;
+    let k = 0;
+    for (let i = 0; i < n; i++) if (iv[i]) { this.data.set(A.subarray(i * STRIDE, (i + 1) * STRIDE), k * STRIDE); k++; }
+    this.count = k;
     this.done();
   }
   /** the offset of a new instance's record in `data` */

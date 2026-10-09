@@ -45,7 +45,7 @@ import { wyomingLibrary, type LibrarySpec } from './species';
 import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes } from './lod';
 import { FAR_K0, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 import { CHUNK, FarChunks, bakeFar, farMaterial, type FarAtlas } from './far';
-import { Batch, NAMES } from './batch';
+import { Batch, NAMES, STRIDE } from './batch';
 
 export type { Look, Trail } from './field';
 export { leeYaw, placeFromField, placeFromRecords, sampler, type FieldRasters, type Placement, type PlantRecord, type Raster } from './place';
@@ -130,8 +130,8 @@ export interface Plants {
   setSun(east: number, north: number, up: number): void;
   uniforms: SageUniforms;
   stats(): PlantsStats;
-  /** for the study page: a factor on every plant's size on screen as the level of detail sees it (1: as it is); the far level's pictures once taken */
-  debug: { detail: number; atlas?: FarAtlas };
+  /** for the study page: a factor on every plant's size on screen as the level of detail sees it (1: as it is); the far level's pictures once taken; cull false draws the whole selection (lab) */
+  debug: { detail: number; atlas?: FarAtlas; cull?: boolean };
   /** the triangle budget (PlantsOptions.triangles), which a mount may change between updates: an orbit that comes in close has more plants large on screen than its first view */
   budget: { triangles: number };
   /** the cuts (PlantsOptions.minPx, grassPx), which a mount may change between updates: with the far level a shrub is a card from its own size down to minPx, so an orbit that goes far can lower it (1.5 holds a bush to 2 px) at the cost of the cards only */
@@ -144,6 +144,9 @@ export interface Plants {
   /** Every draw of the near level shown (empty ones draw nothing) until the next frame is drawn, so that a mount's
    *  compile makes their pipelines now and a zoom never makes one on sight. */
   forCompile(): void;
+  /** Each frame, with the camera the frame is drawn with: the draws keep only the plants in its own view (a
+   *  selection made for a wider lens draws the rest for nothing). A mount that never calls it draws the whole selection. */
+  cull(camera: THREE.Camera): void;
   dispose(): void;
 }
 
@@ -158,7 +161,7 @@ export function createPlants(o: PlantsOptions): Plants {
   const allowed = { triangles: o.triangles ?? 1_150_000 };
   const farWanted = o.far !== false;
   const cuts = { minPx: o.minPx ?? SHRUB_CUT, grassPx: o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT) };
-  const debug: { detail: number; atlas?: FarAtlas } = { detail: 1 };
+  const debug: { detail: number; atlas?: FarAtlas; cull?: boolean } = { detail: 1 };
   let lib: Library | null = null;
   /** 1 for a library plant that is a grass tuft */
   let isGrass: Uint8Array = new Uint8Array(0);
@@ -309,6 +312,43 @@ export function createPlants(o: PlantsOptions): Plants {
   /** past the slice's time: a selection made in slices yields here */
   const over = (): boolean => slicing && performance.now() - sliceAt > SLICE_MS;
 
+  /**
+   * THE VIEW'S OWN CUT (round four, heath-cost). A selection is made for a lens wider than the camera's (a mount's
+   * driver: a turn shows plants already chosen), so a quarter to a third of what it draws stands outside the window,
+   * every blade of it shaded by the vertex stage and then clipped. Each frame (cull) the draws keep only the plants
+   * whose ball is within the camera's own four sides, in their committed order; nothing about the selection or its
+   * thinning changes. The ball: the plant's reach and top at its scale, its middle half way up, 0.3 m over for the
+   * wind, and for a thinned plant the most its enlarged blades (sprays) can stand out of the crown.
+   */
+  const ball = (b: Batch, w: number, p: { radius: number; top: number }, scale: number, grow: number): void => {
+    const k = (w / STRIDE) * 2, half = p.top * scale * 0.5;
+    b.stagedBall[k] = half;
+    b.stagedBall[k + 1] = Math.hypot(p.radius * scale, half) + 0.3 + 0.04 * grow * scale;
+  };
+  const cullPlanes = new Float32Array(16), cullM = new THREE.Matrix4();
+  let culling = true;
+  const cull = (camera: THREE.Camera | null): void => {
+    if (showing || !lib) return;
+    let planes: Float32Array | null = null;
+    if (camera && debug.cull !== false) {
+      object.updateWorldMatrix(true, false);
+      camera.updateWorldMatrix(true, false);
+      cullM.copy(camera.matrixWorld).invert();
+      cullM.premultiply(camera.projectionMatrix).multiply(object.matrixWorld);
+      const e = cullM.elements;
+      for (let k = 0; k < 4; k++) {
+        const s = k & 1 ? -1 : 1, r = k >> 1;
+        const a = e[3] + s * e[r], b = e[7] + s * e[4 + r], c = e[11] + s * e[8 + r], d = e[15] + s * e[12 + r], l = Math.hypot(a, b, c) || 1;
+        cullPlanes[k * 4] = a / l; cullPlanes[k * 4 + 1] = b / l; cullPlanes[k * 4 + 2] = c / l; cullPlanes[k * 4 + 3] = d / l;
+      }
+      planes = cullPlanes;
+    }
+    if (!planes && !culling) return;
+    culling = !!planes;
+    for (const b of leaves) b.cull(planes);
+    for (const b of wood) b.cull(planes);
+  };
+
   /** one selection for the view in `e` (PV's elements, copied): plants, wood, shade and leaves staged, then committed */
   function* select(e: Float64Array, camera: THREE.Camera, hPx: number, budget: number, shrubCut: number, grassCut: number, detail: number): Generator<void, void, void> {
     const L = lib!, F = field!;
@@ -448,6 +488,7 @@ export function createPlants(o: PlantsOptions): Plants {
       if (lo) {
         const tier = tierOf(woodSizes, lo), b = wood[tier], w = b.put(), d = b.staged;
         d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
+        ball(b, w, p, scale, 1);
         d[w + 4] = p.woodRow; d[w + 5] = lo; d[w + 6] = 1; d[w + 7] = scale;
         d[w + 8] = P[q + P_HUE]; d[w + 9] = P[q + P_VAL]; d[w + 10] = 0; d[w + 11] = p.params.height * scale;
         woodTris += woodSizes[tier] * 2;
@@ -484,6 +525,7 @@ export function createPlants(o: PlantsOptions): Plants {
       const p = L.plants[P[q + P_PLANT]];
       const keep = Math.max(FEWEST, Math.min(all[i], want[i] * g));
       const tier = tierOf(leafSizes, keep), b = leaves[tier], w = b.put(), d = b.staged;
+      ball(b, w, p, P[q + P_SCALE], Math.min(126, Math.sqrt(all[i] / (keep * 0.925))));
       // near the cut a plant sinks away rather than vanishing
       // (with the far level, a shrub's leaving is the dissolve into its card instead)
       const grassy = isGrass[P[q + P_PLANT]] === 1;
@@ -588,6 +630,7 @@ export function createPlants(o: PlantsOptions): Plants {
       renderer = r;
       makeFar(r);
     },
+    cull,
     forCompile() {
       for (const b of [...leaves, ...wood]) { b.reserve(Math.max(64, b.count * 2)); b.mesh.visible = true; }
       if (shade) { shade.reserve(shade.count * 2); shade.mesh.visible = true; }

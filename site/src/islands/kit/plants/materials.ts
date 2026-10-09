@@ -55,6 +55,9 @@ export interface SageUniforms {
   selPxK: any;
   farOn: any;
   farCut: any;
+  /** LAB (heath-cost, temporary): 1 puts back the leaves' neighbour cut on full pixels, the wood's two tears */
+  labLeaf: any;
+  labWood: any;
 }
 
 /**
@@ -82,6 +85,8 @@ export function makeUniforms(): SageUniforms {
     selPxK: uniform(1),
     farOn: uniform(0),
     farCut: uniform(1.5),
+    labLeaf: uniform(0),
+    labWood: uniform(0),
   };
 }
 
@@ -323,7 +328,7 @@ export function leafMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   const cutOut = Fn(() => {
     const c0 = leafIn(0, 0);
     const a = c0.alpha.toVar('sageCutA'), o = c0.own.toVar('sageCutOwn'), kk = c0.keel.toVar('sageCutKeel');
-    If(lie.z.lessThan(0.5), () => {
+    If(lie.z.lessThan(0.5).and(a.lessThan(1).or(U.labLeaf.greaterThan(0.5))), () => {
       for (const [dr, dc] of [[0, -1], [0, 1], [-1, 0], [-1, -1], [-1, 1]]) {
         const k = leafIn(dr, dc), more = k.alpha.greaterThan(a);
         o.assign(select(more, k.own, o)); kk.assign(select(more, k.keel, kk)); a.assign(max(a, k.alpha));
@@ -443,7 +448,13 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
   // shredded: a ribbon's edges are torn in long strips, each side its own, so a stem is not a clean band
   const uu = u.toVarying('vWoodU');
   const tear = (k: number) => mix(0.55, 1, smoothstep(-0.35, 0.3, mx_noise_float(vec2(t2.w.mul(91).add(k).toVarying('vWoodR' + k), st.y.mul(0.9)))));
-  const edge = select(uu.greaterThan(0), tear(0), tear(7));
+  const tearR = t2.w.mul(91).toVarying('vWoodR');
+  const tearOne = mix(0.55, 1, smoothstep(-0.35, 0.3, mx_noise_float(vec2(tearR.add(select(uu.greaterThan(0), float(0), float(7))), st.y.mul(0.9)))));
+  const edge = Fn(() => {
+    const e = float(0).toVar('woodEdge');
+    If(U.labWood.greaterThan(0.5), () => { e.assign(select(uu.greaterThan(0), tear(0), tear(7))); }).Else(() => { e.assign(tearOne); });
+    return e;
+  })();
   const nearKeep = dissolve(farShare(U, selSize(U, iPos.xyz), iPos.w).toVarying('vWoodFar'), footHash(iPos.xyz).toVarying('vWoodOwn'), false);
   m.opacityNode = clamp(edge.sub(abs(uu)).div(max(fwidth(uu), 1e-4)).add(0.5), 0, 1).mul(nearKeep);
   m.alphaTest = 0.01;

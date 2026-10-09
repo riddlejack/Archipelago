@@ -125,6 +125,8 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     frame(dt, t) {
       if (!sun.equals(ctx.sunDirection)) { sun.copy(ctx.sunDirection); plants.setSun(sun.x, -sun.z, sun.y); }
       drive.frame(dt, t);
+      // (the selection is made for a lens 1.25 wider: the draws keep the plants in the camera's own view)
+      plants.cull(camera);
     },
     stats: () => ({ records: records.length, shrubs: S.count, split, tufts: T.count, holdMs, ...drive.stats() }),
   };

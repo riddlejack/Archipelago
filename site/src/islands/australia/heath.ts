@@ -290,6 +290,8 @@ export async function build(ctx: IslandContext): Promise<void> {
       drawn: () => ({ ...gathered, cliffSimple: cliffSimple.count }),
       /** ?heath=kit: the kit's records, selections and stats */
       kit: kit ? () => ({ ...kit!.stats(), plants: { ...kit!.plants.stats(), bands: undefined } }) : null,
+      /** ?heath=kit, for checks: the kit's Plants (its uniforms, cuts, budget, debug switches) */
+      kitPlants: kit ? () => kit!.plants : null,
       uniforms: { near: () => U.near.value, far: () => U.far.value },
       /** lab: plantClump at a world point, as the cliff's and stacks' builders call it */
       clump: (p: [number, number, number], size: number, kind: ClumpKind) => plantClump(ctx, p, size, kind),
