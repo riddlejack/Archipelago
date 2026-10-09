@@ -8,7 +8,7 @@ import { attribute, cameraPosition, dot, exp, float, Fn, fwidth, If, max, min, m
 import { loadTexture } from '../textures';
 import { BASE, drawnSurface, INLAY_BLEND, INLAY_STEP, MESH_STEP, type Cut, type Inlay } from './cut';
 import { planedSection } from './cut-faces';
-import { GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
+import { coverOver, GRASS, GREENUP, LEAF, leafNode, srgb, type Env } from './light';
 import { forestRise } from './trees';
 
 // (MESH_STEP: how many height samples to a vertex of the drawn ground, now in cut.ts beside the inlay's)
@@ -742,5 +742,6 @@ function canopyMaterial(cut: Cut, env: Env, inl: Inlay | null) {
   mat.opacityNode = smoothstep(need.sub(1.5), need.add(1.5), canopyM).mul(cut.planed ? smoothstep(0.6, 0.2, texture(cut.planed, uvS).r) : float(1));
   mat.alphaTest = 0.5;
   mat.alphaToCoverage = true;
+  coverOver(mat);
   return mat;
 }

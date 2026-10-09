@@ -14,7 +14,7 @@
 import * as THREE from 'three/webgpu';
 import { atan, attribute, cameraNear, cameraPosition, clamp, float, floor as nodeFloor, fwidth, hash as nodeHash, length, log2, max, min, mix, positionGeometry, sign, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
-import { leafCoverage, leafOf, type Env } from './light';
+import { coverOver, leafCoverage, leafOf, type Env } from './light';
 import { inNearField } from './near-field';
 import { CELL_H, CELL_W, ROWS, VARIANTS, paintRow, sheetLayout, type Box } from './tree-sheets';
 
@@ -395,12 +395,7 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
     // renderer): every crown's rim let the page's dark through, and every tree wore a dark outline. So the colour
     // replaces what is under it, and the alpha is laid over what is there (opaque over anything already drawn; and
     // never past 1 in a float target, where 1 + a turned the mirror's trees red)
-    mat.blending = THREE.CustomBlending;
-    mat.blendEquation = mat.blendEquationAlpha = THREE.AddEquation;
-    mat.blendSrc = THREE.OneFactor;
-    mat.blendDst = THREE.ZeroFactor;
-    mat.blendSrcAlpha = THREE.OneFactor;
-    mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+    coverOver(mat);
     const nx = tex.r.mul(2).sub(1).mul(side), ny = tex.g.mul(2).sub(1);
     const nz = max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0.0).sqrt();
     const fs = vSC.x, fc = vSC.y;

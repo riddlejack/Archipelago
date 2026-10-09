@@ -10,7 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, float, fwidth, length, log2, max, mix, normalWorld, positionWorld, screenSize, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { BASE, type Cut } from './cut';
-import { leafCoverage, leafOf, type Env } from './light';
+import { coverOver, leafCoverage, leafOf, type Env } from './light';
 import { planedReader } from './trees';
 import { ATLAS_PX, leafAtlas } from './near-atlas';
 import { grow, lin, makeSink, type Kind, type Leaves, type Plant, type Sink, type Wood } from './near-plants';
@@ -129,6 +129,7 @@ function leafMaterial(env: Env, atlas: THREE.Texture, petals?: [number, number])
   const tex = texture(atlas, at).bias(smoothstep(5.0, 6.5, size));
   m.opacityNode = leafCoverage(tex.r, lod, { gain: 0.3, lo: 4.0, hi: 5.5, size });
   m.alphaToCoverage = true;
+  coverOver(m);
   // Once a card is a few pixels across, what reads is the crown, not the card: overlapping cards of one crown lie
   // closer together than the depth can tell apart from the orbit, and each with its own colour, facing and shade
   // they speckled from frame to frame. So, as they shrink, each card takes the crown's mean colour, its outward

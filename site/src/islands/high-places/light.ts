@@ -414,6 +414,22 @@ export function leafNode(beech: any, seed: any, y: any, up: any = float(1)) {
   return base.mul(exp(dv)).mul(vec3(exp(dr), 1, exp(db)));
 }
 
+/**
+ * A leaf material drawn with alpha to coverage on the engine's see-through canvas: the colour replaces what is under
+ * it and the alpha is laid over what is there, never past 1. With ordinary blending the partial alpha is written
+ * into the canvas (every rim showed the page's dark) and into the mirror's target, where the water then laid the sky
+ * under the leaves (hp4-R: the town's trees came back sky-blue in the lake, 4.59% of its pixels; 0.37% with this).
+ * The forest's cards (trees.ts) found it first (hp3-A2).
+ */
+export function coverOver(mat: THREE.Material): void {
+  mat.blending = THREE.CustomBlending;
+  mat.blendEquation = mat.blendEquationAlpha = THREE.AddEquation;
+  mat.blendSrc = THREE.OneFactor;
+  mat.blendDst = THREE.ZeroFactor;
+  mat.blendSrcAlpha = THREE.OneFactor;
+  mat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+}
+
 /** How much of a pixel a cut-out leaf covers (or a tree cut out of its sheet), for alpha to coverage under MSAA.
  *  `a`: the texture's coverage as its mips have it (the share of the texel the leaves cover, averaged as the mips
  *  shrink); `lod`: log2 of the texels across a pixel. The leaf's edge is cut at `cut` over `w` of the coverage: while
