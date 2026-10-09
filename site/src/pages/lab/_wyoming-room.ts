@@ -20,8 +20,9 @@
 //
 // Switches: ?pitch=45 ?ppm=100 ?top= (page top, metres east of his pose at the river's level; default: the far bar's
 // inner edge a quarter of the way down the first screen) ?bar=0.1 (that share, on the centre line; the edge runs obliquely) ?dn=0 ?screens=6 ?sageTris=6000000
+// ?first=15 ?far=8 ?idle=160 ?keep=1 (strips made under the photograph; made ahead while the page is still; never let go: for the checks)
 // (pieces) ?mtris=1150000 ?mtier=2 ?shed=1 (range and cumulus pass off once the horizon has left) ?rate=120 (the move on every frame of a fast display; default every second one) ?secs=2
-// ?dissolve=400 ?lead=200 ?xf=160 ?kpow=1 ?D=400 ?ahead=2 ?behind=1 ?hud=1 ?s=0.5 (stand at s, photograph off)
+// ?dissolve=400 ?lead=200 ?xf=160 ?kpow=1 ?D=400 ?ahead=2 ?behind=2 ?hud=1 ?s=0.5 (stand at s, photograph off)
 // ?trail=0 (no track) ?trail0=5 (its start, metres east of his pose) ?trailPh=0.14 (where it leaves the column) ?trailPale=1.28 ?prints=0
 import { DepthTexture, FloatType, PerspectiveCamera, RenderTarget } from 'three/webgpu';
 import { createWind, type Wind } from './_wyoming-room-wind';
@@ -46,7 +47,10 @@ export async function startRoom(): Promise<void> {
   const TOTAL = LEAD + SECS;
   const PITCH = num('pitch', 45), ppm = num('ppm', 100), D = num('D', 400), KPOW = num('kpow', 1);
   const P = PITCH * RAD, sinP = Math.sin(P), cosP = Math.cos(P);
-  const screens = num('screens', 6), ahead = num('ahead', 5), behind = num('behind', 1);
+  const screens = num('screens', 6), ahead = num('ahead', 2), behind = num('behind', 2);
+  // strips held: `first` drawn under the photograph (five screens: a scroll begun at the release has that much made);
+  // `ahead` past the window's foot are made whatever the page is doing; out to `far` only while the page is still
+  const FIRST = num('first', 15), FAR = Math.max(ahead, num('far', 8)), KEEP = num('keep', 0) !== 0;
   const RIDE_TRIS = num('sageTris', 6_000_000), MOVE_TRIS = num('mtris', 1_150_000), MOVE_TIER = num('mtier', 2);
   const shed = num('shed', 1) !== 0;
   const W = window.innerWidth, H = window.innerHeight;
@@ -70,17 +74,33 @@ export async function startRoom(): Promise<void> {
   const held = (): boolean => state !== 'end';
   let begin: () => void = () => void (pending = true);
   let back: () => void = () => {};
-  window.addEventListener('wheel', (e) => {
-    if (e.ctrlKey) return;
-    if (state === 'end') {
-      if (e.deltaY < 0 && window.scrollY <= 0) { if (e.cancelable) e.preventDefault(); back(); }
-      return;
-    }
+  // The wheel and the touch are BLOCKING listeners only while the page is held (they must cancel the scroll). Once
+  // the page is free they are taken off and passive ones watch for the way back, so no scroll waits on this thread
+  // (a strip being made must never delay the page's own move).
+  const wheelHeld = (e: WheelEvent): void => {
+    if (e.ctrlKey || state === 'end') return;
     if (e.cancelable) e.preventDefault();
     if ((state === 'cover' || state === 'loading') && e.deltaY > 0) begin();
-  }, { passive: false });
+  };
+  let touchY = 0;
+  const touchHeld = (e: TouchEvent): void => {
+    if (state === 'end') return;
+    if (e.cancelable) e.preventDefault();
+    if ((e.touches[0]?.clientY ?? touchY) - touchY < -8 && (state === 'cover' || state === 'loading')) begin();
+  };
+  let blocking = false;
+  const block = (on: boolean): void => {
+    if (on === blocking) return;
+    blocking = on;
+    if (on) { window.addEventListener('wheel', wheelHeld, { passive: false }); window.addEventListener('touchmove', touchHeld, { passive: false }); }
+    else { window.removeEventListener('wheel', wheelHeld); window.removeEventListener('touchmove', touchHeld); }
+  };
+  block(true);
+  window.addEventListener('wheel', (e) => { if (!e.ctrlKey && state === 'end' && e.deltaY < 0 && window.scrollY <= 0) back(); }, { passive: true });
+  let scrollAt = -1e9;
   window.addEventListener('scroll', () => {
     const y = window.scrollY;
+    if (!held() && y !== lastY) scrollAt = performance.now();
     if (held()) {
       if (y !== 0) { window.scrollTo(0, 0); if (state === 'cover' || state === 'loading') begin(); }
     } else if (y <= 0 && lastY > 0) back();
@@ -96,14 +116,8 @@ export async function startRoom(): Promise<void> {
     e.preventDefault();
     if (down && (state === 'cover' || state === 'loading')) begin();
   });
-  let touchY = 0;
   window.addEventListener('touchstart', (e) => void (touchY = e.touches[0]?.clientY ?? 0), { passive: true });
-  window.addEventListener('touchmove', (e) => {
-    const dy = (e.touches[0]?.clientY ?? touchY) - touchY;
-    if (state === 'end') { if (dy > 8 && window.scrollY <= 0) { if (e.cancelable) e.preventDefault(); back(); } return; }
-    if (e.cancelable) e.preventDefault();
-    if (dy < -8 && (state === 'cover' || state === 'loading')) begin();
-  }, { passive: false });
+  window.addEventListener('touchmove', (e) => { if (state === 'end' && (e.touches[0]?.clientY ?? touchY) - touchY > 8 && window.scrollY <= 0) back(); }, { passive: true });
 
   // ---- the island, once ---------------------------------------------------------------------------------------------
   const poses = Object.values(import.meta.glob('../../islands/wyoming/data/poses.json', { eager: true, import: 'default' }))[0];
@@ -498,6 +512,7 @@ export async function startRoom(): Promise<void> {
     pieces.push({ k, el, state: 'empty', ms: 0 });
   }
   let busy = false, stopped = true, idle = 0;
+  const IDLE = num('idle', 160); // ms since the page last moved
   const drawn: Record<string, number>[] = [];
   /** One strip, a step a frame, each timed to the GPU's end: the picture; the plantless picture; its depth; on the
    *  trail the picture with no shade either; the planted depth, the height and the bake. */
@@ -505,7 +520,18 @@ export async function startRoom(): Promise<void> {
     busy = true;
     p.state = 'drawing';
     const log: Record<string, number> = { k: p.k, at: performance.now() };
-    const step = async (name: string, f: () => void | Promise<void>): Promise<void> => { await raf(); const a = performance.now(); await f(); log[name + 'Script'] = performance.now() - a; await gpuDone(); log[name] = performance.now() - a; };
+    const step = async (name: string, f: () => void | Promise<void>): Promise<void> => {
+      // one step a frame; not on a frame that is already late; and not while the page is moving unless the strip is near the window
+      let last = performance.now();
+      for (let i = 0; i < 90; i++) {
+        await raf();
+        const now = performance.now(), late = now - last > gov.period * 1.6 + 2; last = now;
+        const near = p.k <= Math.floor((window.scrollY + H - 1) / SH) + ahead && p.k >= Math.floor(window.scrollY / SH) - 1;
+        if (state === 'end' && i < 3 && late) { log.late = (log.late ?? 0) + 1; continue; }
+        if (state === 'end' && !near && now - scrollAt < IDLE) { log.waited = (log.waited ?? 0) + 1; continue; }
+        break;
+      }
+      const a = performance.now(); performance.mark(`strip ${p.k} ${name}`); await f(); log[name + 'Script'] = performance.now() - a; await gpuDone(); log[name] = performance.now() - a; log[name + 'At'] = a; };
     placeRide(vcOf(p.k), SH / ppm / 2);
     await choose();
     const a0 = performance.now();
@@ -524,12 +550,12 @@ export async function startRoom(): Promise<void> {
     busy = false;
   };
   const dropPiece = (p: Piece): void => { wind.drop(p.k); p.state = 'empty'; };
-  const want = (): Piece | null => {
+  const want = (still = true): Piece | null => {
     const y = window.scrollY, c = (y + H / 2) / SH - 0.5;
-    const lo = Math.floor(y / SH) - behind, hi = Math.floor((y + H - 1) / SH) + ahead;
+    const foot = Math.floor((y + H - 1) / SH), lo = Math.floor(y / SH) - behind, hi = foot + (still ? FAR : ahead);
     let best: Piece | null = null, bd = 1e9;
     for (const p of pieces) {
-      if (p.k < lo - 1 || p.k > hi + 1) { if (p.state === 'done') dropPiece(p); continue; }
+      if (p.k < lo - 1 || p.k > foot + FAR + 1) { if (p.state === 'done' && !KEEP) dropPiece(p); continue; }
       if (p.k < lo || p.k > hi || p.state !== 'empty') continue;
       const d = Math.abs(p.k - c) - (p.k > c ? 0.75 : 0);
       if (d < bd) { bd = d; best = p; }
@@ -539,7 +565,7 @@ export async function startRoom(): Promise<void> {
   const pump = (): void => {
     if (stopped) return;
     if (!busy && !inMove) {
-      const p = want();
+      const p = want(performance.now() - scrollAt >= IDLE);
       if (p) { idle = 0; void drawPiece(p); }
       // at rest the scratch layers and the depth target are let go
       else if (++idle === 90) { wind.freeScratch(); depthRT?.dispose(); depthRT = null; }
@@ -572,7 +598,7 @@ export async function startRoom(): Promise<void> {
     show(to === 'end' ? 0 : 1, to === 'end' ? 0 : 1);
     lastY = 0;
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
-    if (to === 'end') { void toRide(); if (!reduce.matches) ampTo(1, 1500, 250); }
+    if (to === 'end') { block(false); void toRide(); if (!reduce.matches) ampTo(1, 1500, 250); }
     else { place(0); ctx.requestFrame(); }
   };
   const loop = (now: number): void => {
@@ -622,13 +648,13 @@ export async function startRoom(): Promise<void> {
     watchdog = window.setTimeout(() => { if (state === dir) finish(dir === 'down' ? 'end' : 'cover'); }, TOTAL * 1000 + 600);
   };
   begin = () => { if (state === 'cover') void play('down'); else if (state === 'loading') pending = true; };
-  back = () => { if (state === 'end') void play('up'); };
+  back = () => { if (state === 'end') { block(true); void play('up'); } };
 
   // ---- under the photograph: the first pieces, then the move's resolution and its path once, unseen
   stopped = false;
   await setMode(false);
   await findTrees();
-  for (let k = 0; k <= Math.min(N - 1, Math.ceil(H / SH) - 1 + ahead); k++) await drawPiece(pieces[k]);
+  for (let k = 0; k < Math.min(N, Math.max(Math.ceil(H / SH), FIRST)); k++) await drawPiece(pieces[k]);
   stopped = true;
   note('first pieces drawn');
   await setMode(true);
