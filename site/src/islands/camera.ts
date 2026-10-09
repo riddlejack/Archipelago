@@ -24,14 +24,16 @@
 //             switch): the centre travels over the ground in the view's heading (W forward along the azimuth's
 //             ground direction, S back, A and D sideways; two at once go diagonally at the same speed), at
 //             KEY_SPEED of the window's width on the ground a second, rising over KEY_RAMP_S held to KEY_RAMP
-//             times that, and KEY_FAST times faster with Shift. Like the pan it rises and falls with the
+//             times that (a gentle start, then gathering speed), and KEY_FAST times faster with Shift. Like the pan it rises and falls with the
 //             ground and stays over the slab; the shown centre follows by the camera's one exponential, so it
 //             eases in and out and stops without coming back. A key held with Cmd, Ctrl or Alt, a key typed
 //             into a text field, and any key while `locked` do nothing; a key the page has taken already
 //             (defaultPrevented) is the page's.
-//   release   the orbit keeps the hand's speed, capped, and loses it in about half a second
+//   release   the orbit keeps the hand's speed, capped, and loses it in about half a second; its turn stops
+//             where going on would make the ground lift the camera (turnBy), as its elevation stops at a limit
 //   idle      after about 0.6 s without a hand the azimuth begins to turn by itself, easing in over 3 s,
-//             in the direction of the last throw, slower as the camera comes close
+//             in the direction of the last throw, slower as the camera comes close, and held where turning on
+//             would make the ground lift the camera
 //   flight    a scripted path from wherever the camera is to a vantage (the descent, engine.ts): beginFlight,
 //             fly(progress), endFlight. While `locked` no pointer, no wheel and no key reaches the camera or the
 //             picks. A vantage with a `frame` (the arrival's cut) lands off-axis: its last frame is a window of
@@ -84,10 +86,12 @@ const PICK_SLOP = 5;
 /** `camera.close` takes full effect at its distance and none at this many times it (eased in log distance). */
 const CLOSE_BAND = Math.log(1.6);
 /** The keys: the start's speed, in widths of the window on the ground (at the centre) a second; what it rises to
- *  over KEY_RAMP_S held, as a multiple; Shift's multiple. A tap moves a little; a held key crosses ground fast. */
+ *  over KEY_RAMP_S held, as a multiple (by smootherstep, so the first half second is no faster than the old rise
+ *  to 3 widths a second over 2 s, and a held key keeps gathering speed to 12 widths a second at 3 s: 200 m from
+ *  Australia's 6 m view in about 4 s); Shift's multiple. A tap moves a little; a held key crosses ground fast. */
 const KEY_SPEED = 0.5;
-const KEY_RAMP = 6;
-const KEY_RAMP_S = 2;
+const KEY_RAMP = 24;
+const KEY_RAMP_S = 3;
 const KEY_FAST = 2.5;
 /** Which way each key travels: [forward, right]. The arrows only where `arrows` is on. */
 const TRAVEL_KEYS: Record<string, [number, number]> = { KeyW: [1, 0], KeyS: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
@@ -825,8 +829,9 @@ export class CameraRig {
     if (!pressed) {
       // the throw: it stops at an elevation limit
       if (this.vAz !== 0 || this.vEl !== 0) {
-        this.tAz += this.vAz * dt;
         if (this.vEl !== 0 && this.stepEl(this.vEl * dt)) this.vEl = 0;
+        // and where going on would lift the camera over the ground
+        if (this.vAz !== 0 && this.turnBy(this.vAz * dt, true)) this.vAz = 0;
         const k = Math.exp(-dt / TAU_THROW);
         this.vAz *= k;
         this.vEl *= k;
@@ -841,8 +846,8 @@ export class CameraRig {
         const homeLog = Math.log(this.fitted);
         const near = smooth((Math.log(this.dist) - this.minLog) / Math.max(0.1, homeLog - this.minLog));
         const pace = DRIFT_CLOSE + (1 - DRIFT_CLOSE) * near;
-        this.tAz += this.driftDir * ((2 * Math.PI) / this.o.driftPeriod) * g * pace * dt;
-        active = true;
+        // held where turning on would lift the camera over the ground (it goes on when the hand moves it)
+        if (g === 0 || !this.turnBy(this.driftDir * ((2 * Math.PI) / this.o.driftPeriod) * g * pace * dt, false)) active = true;
       }
     }
     // What the camera heads for: the hand's elevation and distance within the limits where the centre is, then
@@ -906,6 +911,39 @@ export class CameraRig {
     }
     this.tEl = next;
     return next > want + 1e-9;
+  }
+
+  /** Turn the hand's azimuth by a step (radians) that the hand is not making now (a throw's coast, the drift):
+   *  where going on would make the ground or a collider lift the camera (raise its elevation, or hold it farther
+   *  off) above where it is held now, the turn stops there, so nothing climbs that the hand did not ask for. With
+   *  `most`, the most of the step that does not climb is taken. True when it was stopped. */
+  private turnBy(step: number, most: boolean): boolean {
+    if (!this.ground && !this.colliders.length) {
+      this.tAz += step;
+      return false;
+    }
+    const el = Math.min(this.maxEl, Math.max(this.minEl, this.tEl));
+    const lg = Math.min(this.maxLog, Math.max(this.minLog, this.tLog));
+    const [e0, l0] = this.resolve(this.tTarget, this.tAz, el, lg);
+    const climbs = (a: number): boolean => {
+      const [e, l] = this.resolve(this.tTarget, a, el, lg);
+      return e > e0 + 1e-6 || l > l0 + 1e-6;
+    };
+    if (!climbs(this.tAz + step)) {
+      this.tAz += step;
+      return false;
+    }
+    if (most) {
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 8; i++) {
+        const m = (lo + hi) / 2;
+        if (climbs(this.tAz + step * m)) hi = m;
+        else lo = m;
+      }
+      this.tAz += step * lo;
+    }
+    return true;
   }
 
   /** Point the camera from where it stands at a point: as lookAt does, except near straight up or down, where
@@ -1229,7 +1267,8 @@ export class CameraRig {
     this.heldFor += dt;
     if (len < 1e-6) return;
     const width = 2 * this.dist * Math.tan((this.shownFov * RAD) / 2) * this.aspect;
-    const ramp = 1 + (KEY_RAMP - 1) * smooth(this.heldFor / KEY_RAMP_S);
+    const u = Math.min(1, this.heldFor / KEY_RAMP_S);
+    const ramp = 1 + (KEY_RAMP - 1) * u * u * u * (10 + u * (6 * u - 15));
     const step = (KEY_SPEED * width * ramp * (this.fast ? KEY_FAST : 1) * dt) / len;
     const ca = Math.cos(this.az);
     const sa = Math.sin(this.az);
