@@ -20,7 +20,7 @@
 //
 // Switches: ?pitch=45 ?ppm=100 ?top= (page top, metres east of his pose at the river's level; default: the far bar's
 // inner edge a quarter of the way down the first screen) ?bar=0.1 (that share, on the centre line; the edge runs obliquely) ?dn=0 ?screens=6 ?sageTris=6000000
-// (pieces) ?mtris=1150000 ?mtier=2 ?shed=1 (range and cumulus pass off once the horizon has left) ?rate=60 ?secs=2
+// (pieces) ?mtris=1150000 ?mtier=2 ?shed=1 (range and cumulus pass off once the horizon has left) ?rate=120 (the move on every frame of a fast display; default every second one) ?secs=2
 // ?dissolve=400 ?lead=200 ?xf=160 ?kpow=1 ?D=400 ?ahead=2 ?behind=1 ?hud=1 ?s=0.5 (stand at s, photograph off)
 import { PerspectiveCamera } from 'three/webgpu';
 import { mountIsland } from '../../islands/index';
@@ -128,7 +128,6 @@ export async function startRoom(): Promise<void> {
   const sage = wy.sage, trees = wy.trees;
   const engineCanvas = ctx.renderer.domElement as HTMLCanvasElement;
   const gov = ctx.governor as any;
-  if (q.get('rate') === '60') gov.lock = 'forced';
 
   // ---- the lens: an orthographic matrix whose last row carries the perspectivity k (0: the ride's parallel lens)
   const pj = { hh: H / ppm / 2, k: 0, c: D };
@@ -347,6 +346,8 @@ export async function startRoom(): Promise<void> {
   };
   const moveDt: number[] = [];
   let lastRaf = 0;
+  let lastMoveDraw = 0;
+  const HALF_RATE = q.get('rate') !== '120';
   const toRide = async (): Promise<void> => {
     await setMode(false);
     if (state !== 'end') return;
@@ -369,7 +370,10 @@ export async function startRoom(): Promise<void> {
     lastRaf = now;
     if (manual !== null) return;
     if ((state !== 'down' && state !== 'up') || prepping) return;
-    moveDt.push(dt);
+    // a display faster than 90 Hz: the move is drawn on every second frame (a clean 60; it costs 7 to 12 ms a frame)
+    if (HALF_RATE && gov.period < 11.8 && now - lastMoveDraw < gov.period * 1.5) return;
+    moveDt.push(lastMoveDraw ? now - lastMoveDraw : dt);
+    lastMoveDraw = now;
     const u = (performance.now() - t0) / 1000;
     if (u >= TOTAL) return finish(state === 'down' ? 'end' : 'cover');
     const v = state === 'down' ? u : TOTAL - u; // the way up is the way down run backwards on the same clock
@@ -398,6 +402,7 @@ export async function startRoom(): Promise<void> {
       prepping = false;
     }
     moveDt.push(-1);
+    lastMoveDraw = 0;
     t0 = performance.now();
     note(`${dir}: begins`);
     window.clearTimeout(watchdog);
