@@ -25,7 +25,7 @@ import {
 import { frameWidth } from './aurora-compose';
 import { gnoiseN, pnoise, pnoiseN, vnoiseN } from './aurora-maths';
 import { BEYOND_M, OVER_RIM_M, RIM_TOP_M, skyRule } from './aurora-rule';
-import { PALETTE, type Env } from './env';
+import { AURORA_HUES, PALETTE, type Env } from './env';
 import { SPAN_MIN } from './record';
 import type { F as N, V3, V4 } from './tsl-types';
 
@@ -339,9 +339,10 @@ export function createCurtains(defs: CurtainDef[], env: Env, ray: THREE.Vector3,
 
   // --- the fragment stage: the light of one sheet at one point ---
   const hueOf = (c: THREE.Color) => { const m = Math.max(c.r, c.g, c.b); return vec3(c.r / m, c.g / m, c.b / m); };
-  const HUE_BODY = hueOf(PALETTE.auroraBody);
-  // the dim veils' teal: the photograph's far aurora leaning to its snow's blue-green
-  const HUE_TEAL = hueOf(PALETTE.auroraFar.clone().lerp(PALETTE.snow, 0.55));
+  // the body green and the dim veils' teal (the photograph's far aurora leaning to its snow's blue-green), each
+  // taken most of the way to the room's (env.ts AURORA_HUES)
+  const HUE_BODY = hueOf(AURORA_HUES.body);
+  const HUE_TEAL = hueOf(AURORA_HUES.teal);
   const PINK = vec3(PALETTE.pink.r, PALETTE.pink.g, PALETTE.pink.b);
   const RED = vec3(PALETTE.red.r, PALETTE.red.g, PALETTE.red.b);
   const VIOLET = hueOf(PALETTE.violet);

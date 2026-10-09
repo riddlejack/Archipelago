@@ -251,7 +251,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     // the island draws its own sky (the aurora and the stars); the engine's dome only carries the cover's night:
     // the zenith above his tree (sRGB 46,51,54) and the green the aurora throws on the sky near the horizon
     sky: 'night',
-    night: { zenith: 0x07090b, horizon: 0x0f2219 },
+    night: { zenith: 0x05080a, horizon: 0x0b1c14 },
     // the stand-in's default look: the slab low in the window, its upper half left to the sky. The orbit turns
     // about a point above the snow, and its lowest elevation (less the rig's 5 degrees of give) still holds the
     // camera above that point, so above the ground, at every distance.

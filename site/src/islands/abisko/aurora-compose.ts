@@ -20,7 +20,7 @@ import {
 } from 'three/tsl';
 import { beforeAcesN, codeValueN } from './aurora-maths';
 import { skyRule } from './aurora-rule';
-import { PALETTE } from './env';
+import { AURORA_HUES, PALETTE } from './env';
 import type { F } from './tsl-types';
 
 export interface Compose {
@@ -68,7 +68,7 @@ export function createCompose(scale: number): Compose {
   // what takes the photograph's body green to its core green, channel by channel: less red, less blue
   const deepen = (() => {
     const hue = (c: THREE.Color) => { const m = Math.max(c.r, c.g, c.b); return [c.r / m, c.g / m, c.b / m]; };
-    const body = hue(PALETTE.auroraBody);
+    const body = hue(AURORA_HUES.body);
     const core = hue(PALETTE.auroraCore);
     return vec3(core[0] / body[0], core[1] / body[1], core[2] / body[2]);
   })();
