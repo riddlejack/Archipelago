@@ -73,6 +73,16 @@ ISLANDS = {
         # its axis (128); past 297.5 the far coast's cliffs stand over the horizon with the sea in front of them
         # to about 312, where the frame's own cliff closes it. Within about 5 degrees at 312, about 15 at 128.
         "sea": [127.0, 312.0],
+        # Round three (Jack, 8 October, of screenshots 02 and 03, wanted blue the whole way round): his water under the horizon at every bearing, not his heath through the air over the land's arc
+        # (which the engine's air muted to grey from the opening view), so the surround is the blue he liked from the
+        # land side at every azimuth. The arc above stays the record of where the sea is; `sea_all_round` sets it aside here.
+        "band": "sea",
+        "sea_all_round": True,
+        # and the engine's air under the band (sky.ts AIR) a clear sky blue at every bearing: the sky 12 degrees up
+        # (his cover's blue between the clouds, carried round) half way to his sea 6 degrees down, at 0.9 of its
+        # saturation; the default (the haze just over the horizon, a third toward the band, at 0.6) was the grey of
+        # screenshot 03 toward the sun's side
+        "air_under": {"from_band": 0.5, "sat": 0.9, "haze_at": 12.0, "band_at": 6.0},
         "clouds": "australia-20260317-003",
         "photos": [
             {
@@ -753,7 +763,7 @@ def build(name: str, check_dir: str | None, out_dir: Path = OUT, out_name: str |
         dist = EYE / np.tan(depress * RAD)
         tr = np.exp(-3.912 * dist / spec["visibility_m"])[:, None, None]
         landp = land[None, None, :] * tr + haze[None, :, :] * (1 - tr)
-        s = sea_share(bearings, spec.get("sea"))[None, :, None]
+        s = sea_share(bearings, None if spec.get("sea_all_round") else spec.get("sea"))[None, :, None]
         under = seap[:, None, :] * s + landp * (1 - s)
         notes_under = ("over the sea his water per row (the darker 40 per cent of the frames' water: the sea between "
                        "whitecaps); over land his heath's median through the air from %d m up; the sea's arc %s" % (EYE, spec.get("sea")))
