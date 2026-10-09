@@ -9,12 +9,16 @@
 //             exponential (TAU_TURN) and stops with it: no throw.
 //   keys      W A S D fly by the view's heading on the horizontal (W forward along it, S back, A and D sideways; two
 //             at once diagonally at the same speed), never changing the height, the pitch or the heading. Space up,
-//             Shift down. Full speed from the first frame (no ramp); let go and the eye stops within KEY_STOP_S, no
-//             glide and no step back. The speed is set when the first of these keys goes down, from the eye's height
-//             over the surface under it (the ground, or the sea's still level; off the slab, its distance from the
-//             slab): SPEED_BASE + SPEED_PER_M times that height, m/s (2.7 at 2 m, 13.5 at 20 m, 121.5 at 200 m,
-//             1,201.5 at 2,000 m: a held key crosses a window's worth of ground in about three seconds at any
-//             height), and kept until every one of them is up. The arrows fly as W A S D where `arrows` is on (a lab
+//             Shift down. The first frame moves at the hold's starting speed (no ramp in); let go and the eye stops
+//             within KEY_STOP_S, no glide and no step back. The starting speed is set when the first of these keys
+//             goes down, from the eye's height over the surface under it (the ground, or the sea's still level; off
+//             the slab, its distance from the slab): SPEED_BASE + SPEED_PER_M times that height, m/s (6 at 2 m, 24 at
+//             20 m, 204 at 200 m), or the speed carried from a greater height flown at in the last second or two
+//             (CARRY_TAU: fly in by the wheel from high and the keys keep some of the high speed, easing down). While
+//             a key is held the speed doubles every SPEED_DOUBLE_S (2.7 times after a second) up to the greater of
+//             SPEED_TOP times the start and the slab's longer side over SPEED_CROSS_S, so a hold crosses any island
+//             in seconds and a tap (a tenth of a second) moves under a metre near the ground. Jack, October 9, found flight too slow close in. `?speed=old` is the round-four first cut:
+//             1.5 + 0.6 m/s a metre, set at the key-down and kept, no build, no carry. The arrows fly as W A S D where `arrows` is on (a lab
 //             page; the islands page keeps them for its switch). A key held with Cmd, Ctrl or Alt, a key typed into
 //             a text field, Space on a focused button, a key the page has taken already (defaultPrevented), and any
 //             key while `locked` do nothing. A press on the island takes the focus off a button, so Space flies.
@@ -93,9 +97,18 @@ const TAU_MOVE = 0.1;
 /** The keys' stop: after the last is let go the speed dies by this time constant, and is gone after KEY_STOP_S. */
 const KEY_STOP_TAU = 0.02;
 const KEY_STOP_S = 0.1;
-/** The keys' speed, m/s: SPEED_BASE + SPEED_PER_M times the eye's height over the surface, set at the key-down. */
-const SPEED_BASE = 1.5;
-const SPEED_PER_M = 0.6;
+/** The keys' starting speed, m/s: SPEED_BASE + SPEED_PER_M times the eye's height over the surface (`?speed=old`:
+ *  1.5 and 0.6, and no build or carry). */
+const SPEED_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('speed') === 'old';
+const SPEED_BASE = SPEED_OLD ? 1.5 : 4;
+const SPEED_PER_M = SPEED_OLD ? 0.6 : 1;
+/** While a key is held the speed doubles every this many seconds... */
+const SPEED_DOUBLE_S = 0.7;
+/** ...up to the greater of this times the starting speed and the slab's longer side over SPEED_CROSS_S. */
+const SPEED_TOP = 3;
+const SPEED_CROSS_S = 5;
+/** The starting speed carried from a greater height eases down by this time constant, s. */
+const CARRY_TAU = 0.5;
 /** The zoom's least step scale, metres: within about this of the zoom's point each step keeps a least length. */
 const ZOOM_FLOOR = 0.25;
 /** The spawn's turn eases in over this long, s. */
@@ -419,6 +432,11 @@ export class CameraRig {
    *  and how long since the last was let go (s) */
   private held = new Map<string, [number, number, number]>();
   private speed = 0;
+  /** the hold's starting speed and its cap, how long it has been held (s), the starting speed carried from height */
+  private speed0 = 0;
+  private speedTop = 0;
+  private heldFor = 0;
+  private carry = 0;
   private keyVel = new Vector3();
   private sinceKeys = 1e3;
   private fitted = 1;
@@ -1144,7 +1162,18 @@ export class CameraRig {
       active = true;
     } else if (this.orbiting) active = true;
     // the keys: full speed while one is held, gone within KEY_STOP_S of the last let go
+    if (!SPEED_OLD) {
+      // the starting speed the height gives, held a little while after the eye comes down
+      const h = this.heightOver(this.eye);
+      const base = SPEED_BASE + SPEED_PER_M * (Number.isFinite(h) ? h : this.eye.distanceTo(this.slabCentre));
+      this.carry = Math.max(base, this.carry * Math.exp(-dt / CARRY_TAU));
+    }
     if (this.held.size > 0) {
+      if (!SPEED_OLD) {
+        // the build: the first frame at the start, then doubling every SPEED_DOUBLE_S up to the top
+        this.speed = Math.min(this.speedTop, this.speed0 * Math.pow(2, this.heldFor / SPEED_DOUBLE_S));
+        this.heldFor += dt;
+      }
       this.keyVelocity();
       this.sinceKeys = 0;
     } else if (this.keyVel.lengthSq() > 0) {
@@ -1547,9 +1576,15 @@ export class CameraRig {
     if (this.held.has(e.code)) return;
     if (this.held.size === 0) {
       this.touched();
-      // the speed for this hold, from the height the eye flies at now
+      // the speed for this hold, from the height the eye flies at now (or the height it came down from)
       const h = this.heightOver(this.eye);
       this.speed = SPEED_BASE + SPEED_PER_M * (Number.isFinite(h) ? h : this.eye.distanceTo(this.slabCentre));
+      if (!SPEED_OLD) {
+        this.speed0 = this.speed = Math.max(this.speed, this.carry);
+        const a = this.o.area;
+        this.speedTop = Math.max(SPEED_TOP * this.speed0, a ? (2 * Math.max(a.hw, a.hd)) / SPEED_CROSS_S : 0);
+        this.heldFor = 0;
+      }
     }
     this.held.set(e.code, dir);
   }
