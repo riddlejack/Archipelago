@@ -48,6 +48,12 @@ export const THICK_M = 1;
 const POINT = 0.2;
 /** Wall from the track's top to the crown, px (room for the ring of voussoirs under the landing's passage). */
 export const ARCH_LEAD = 300;
+/** More wall over the opening arch's crown, in window heights (October 9, 2026: Jerusalem stands under Florence, and
+ *  the ring of voussoirs came up 108 px under the foot of Florence's plinth; with this the plinth has gone into a
+ *  third of a window of plain wall, its lamps kindling, before the ring's head). The ending's arch has none. */
+export const ARCH_OVER = 0.25;
+/** The opening arch's lead, px, in a window `vh` high. */
+export const archLead = (vh: number): number => Math.round(ARCH_LEAD + ARCH_OVER * vh);
 /** Wall from the sill to the track's foot, in window heights. */
 export const ARCH_FOOT = 0.6;
 /** The voussoirs' length on the wall's face, px. */
@@ -61,7 +67,7 @@ const LITE = { width: 0.86, tall: 1.9, wall: 1.2, thick: 0.36 };
 /** The track's height (CSS), for _HolyCities.astro: the lead, the arch (5.2 m; a phone's is 1.9 window widths at
  *  most), the foot. The arithmetic of archPlan() below, in CSS (the term times 100000 is a switch at 960 px). */
 const ARCH_TALL_CSS = `min(${ARCH_M * PX_PER_M}px, max(${LITE.width * LITE.tall * 100}vw, (100vw - 959.5px) * 100000))`;
-export const ARCH_TRACK_CSS = `calc(${ARCH_LEAD}px + ${ARCH_FOOT * 100}vh + ${ARCH_TALL_CSS})`;
+export const ARCH_TRACK_CSS = `calc(${ARCH_LEAD}px + ${(ARCH_OVER + ARCH_FOOT) * 100}vh + ${ARCH_TALL_CSS})`;
 
 /** The ending's arch (the same arch, the room's last track): wall from the track's top to the crown, px (its ring of
  *  voussoirs rises into the gap above the track); the wall under the sill to the track's foot, where the link to the
@@ -148,12 +154,17 @@ export function ledgesWithArch(top: number, bottom: number, p: ArchPlan | null):
     out = out.filter((y) => y < d.ledge - 1);
     if (d.ledge >= top && d.ledge < bottom) out.push(d.ledge);
   }
+  // the ledge the open masonry ends on, where the daylight leaves it into Elsewhere (leavePlan below)
+  const lv = leave;
+  if (lv && lv.ledge >= top && lv.ledge < bottom) out.push(lv.ledge);
   const e = elsewhere;
   if (e) {
-    // Elsewhere's wall: the plan's own ledges again, from where the wall is whole; in the open wall between its last
-    // row and the ending's arch the one ledge of the plan (e.ledge); none from there to the page's foot but the sill's
-    out = out.filter((y) => y < e.top);
-    for (const y of ledgesBetween(Math.max(top, e.whole), bottom)) if (y < e.ownTo) out.push(y);
+    // Elsewhere's wall: the plan's own ledges again, from where the wall is whole (with the join planned: from a bay
+    // under the join's ledge); in the open wall between its last row and the ending's arch the one ledge of the plan
+    // (e.ledge); none from there to the page's foot but the sill's
+    out = out.filter((y) => y < e.top || (lv !== null && y === lv.ledge));
+    const ownFrom = lv ? lv.ledge + LEAVE_BAY : e.whole;
+    for (const y of ledgesBetween(Math.max(top, ownFrom), bottom)) if (y < e.ownTo) out.push(y);
     if (e.ledge > 0 && e.ledge >= top && e.ledge < bottom) out.push(e.ledge);
     if (e.arch) {
       const s = sillLedge(e.arch);
@@ -275,6 +286,83 @@ export function dayExposure(p: DayPlan, y: number): number {
   return -Math.log(1 - L * L * L);
 }
 
+// ---- the Old City into Elsewhere (October 9, 2026: the join the new order made; "continuous") ----------------------
+// Row 3 run the other way. Under the Old City's last row the same drafted blocks run on. Their courses give back what
+// they grew, course by course, from the Wall's great ashlars to the church's, and end on a ledge: the one line in the
+// stretch. The daylight leaves from above downward and is warm the whole way (the low last light, the colour that
+// came up off the paving at the other ledge): whole at the row's foot, falling to the ledge, and under the ledge,
+// which now keeps the light from above off the wall beneath it, falling to nothing. From the ledge down the wall is
+// Elsewhere's: the church's courses between the plan's ledges, in a dark interior, and the Sagrada's glass begins
+// only where the daylight has gone. One canvas paints all of it in one frame (_candles-ground.ts: the stretch a
+// pixel is in is decided by its document y), so no frame shows either stone going.
+//
+// The inks. Over the ledge's line every stone is held to the light side of the mark (dark ink), under it to the dark
+// side (light ink), as at the other ledge with the sides exchanged: the rail's lines change ink on that line and
+// nowhere else in the join.
+
+/** The join's ledge stands this share of the way from the Old City's last photograph down to Elsewhere's first. */
+export const LEAVE_LEDGE = 0.4;
+/** The courses begin to shrink this share of a window over the row's foot (behind the last row) and are the church's at the ledge. */
+export const LEAVE_SHRINK_OVER = 0.3;
+/** The daylight begins to go this share of a window over the row's foot; under the ledge it has gone this share of a
+ *  window below the ledge's line, or just over Elsewhere's first photograph if that is nearer. */
+export const LEAVE_OVER = 0.06;
+export const LEAVE_UNDER = 0.36;
+/** The glass comes in over this share of a window from where the daylight has gone. */
+export const GLASS_IN = 0.3;
+/** The line in the join's ledge where the stone goes from over the inks' mark to under it: this many px under the
+ *  ledge's top, where its face ends and the hollow under it begins (the light from above does not reach the hollow). */
+export const LEAVE_LINE = 16;
+/** Elsewhere's own ledges begin at least this far under the join's ledge, px (a bay of the church's courses). */
+export const LEAVE_BAY = 520;
+
+export interface LeavePlan {
+  /** the join's ledge: its middle, document px */
+  ledge: number;
+  /** the line in it at which the inks change, document px */
+  line: number;
+  /** document px: the daylight is whole above `from` and gone below `to` */
+  from: number;
+  to: number;
+  /** document px: the courses shrink from here to the ledge's top */
+  shrinkTop: number;
+  /** document px: the glass's light begins, and is whole */
+  glass0: number;
+  glass1: number;
+  vh: number;
+}
+let leave: LeavePlan | null = null;
+/** The plan in force (null: the Old City's masonry ends on its own and Elsewhere's wall begins on its own, as before). */
+export const leavePlan = (): LeavePlan | null => leave;
+export function setLeavePlan(p: LeavePlan | null): void {
+  leave = p;
+}
+/**
+ * The plan for a page whose Old City's last photograph ends at `foot` and whose first photograph of Elsewhere begins
+ * at `next` (document px, where they rest), in a window `vh` high. None where Elsewhere does not follow the Old City
+ * within two windows (another order of the room), or follows it too closely for a ledge to stand between them.
+ */
+export function planLeave(foot: number, next: number, vh: number): LeavePlan | null {
+  const D = next - foot;
+  if (!(D > 520) || D > 2 * vh) return null;
+  const ledge = Math.round(foot + LEAVE_LEDGE * D);
+  const line = ledgeTop(ledge) + LEAVE_LINE;
+  const to = Math.round(Math.min(line + LEAVE_UNDER * vh, next - 0.07 * vh));
+  return { ledge, line, from: foot - LEAVE_OVER * vh, to, shrinkTop: foot - LEAVE_SHRINK_OVER * vh, glass0: to - 0.03 * vh, glass1: to + GLASS_IN * vh, vh };
+}
+/**
+ * The daylight on a flat, mean stone at a document y in the join, as exposure: dayExposure's path run the other way
+ * (the shader's dayX() is this, term for term). Whole at `from`, falling to DAY_L.under at the ledge's line (level
+ * where it begins to go, steepest at the line); from the line down, DAY_L.over falling to nothing at `to`.
+ */
+export function leaveExposure(p: LeavePlan, y: number): number {
+  if (y >= p.to) return 0;
+  let L: number;
+  if (y < p.line) L = DAY_L.under + (DAY_L.full - DAY_L.under) * (1 - easeIn(1 - Math.min(1, Math.max(0, (p.line - y) / (p.line - p.from)))));
+  else L = DAY_L.over * Math.pow((p.to - y) / (p.to - p.line), DAY_RISE);
+  return -Math.log(1 - L * L * L);
+}
+
 // ---- Elsewhere and the ending (October 7, 2026: rows 11 and 12 of the join table) ----------------------------------
 // From the top of Elsewhere to the page's foot the wall is the church's again: the same courses between the same
 // ledges, in a dark interior's light. Under Elsewhere's rows that light is the Sagrada Família's glass (the ground's
@@ -319,8 +407,9 @@ export function setElsePlan(p: ElsePlan | null): void {
 /**
  * The plan for a page whose Elsewhere section begins at `secTop`, whose last photograph there ends at `rowsFoot`
  * (where it rests) and whose foot is at `foot` (document px), with the ending's arch `arch`, in a window `vh` high.
+ * `join`: the plan of the join from the Old City, where there is one (the wall is then Elsewhere's from its ledge).
  */
-export function planElse(secTop: number, rowsFoot: number, foot: number, vh: number, arch: ArchPlan | null): ElsePlan | null {
+export function planElse(secTop: number, rowsFoot: number, foot: number, vh: number, arch: ArchPlan | null, join: LeavePlan | null = null): ElsePlan | null {
   if (!(rowsFoot > secTop) || !(foot > rowsFoot)) return null;
   const open = arch ? arch.crown - arch.ring - 110 : foot;
   // a ledge for the last trays: a tray and its flames stand 230 px clear under the row; the ledge itself a little
@@ -329,5 +418,8 @@ export function planElse(secTop: number, rowsFoot: number, foot: number, vh: num
   const hi = open - 30;
   const ledge = arch && hi >= lo ? Math.round(Math.min(hi, Math.max(lo, rowsFoot + 0.46 * (open - rowsFoot)))) : 0;
   const glassTo = arch ? arch.crown : foot + vh;
-  return { top: secTop - ELSE_LEAD * vh, whole: secTop - ELSE_WHOLE * vh, glassFrom: glassTo - GLASS_OUT * vh, glassTo, rowsFoot, ownTo: rowsFoot - 60, ledge, arch, foot, vh };
+  // (with the join from the Old City planned, the wall does not begin: it is Elsewhere's from the join's ledge)
+  const top = join ? ledgeTop(join.ledge) : secTop - ELSE_LEAD * vh;
+  const whole = join ? top : secTop - ELSE_WHOLE * vh;
+  return { top, whole, glassFrom: glassTo - GLASS_OUT * vh, glassTo, rowsFoot, ownTo: rowsFoot - 60, ledge, arch, foot, vh };
 }

@@ -1,4 +1,5 @@
-// Jerusalem's ground: the church's stone behind the photographs, from the top of the room to the Wall, lit by the
+// Jerusalem's ground: the church's stone behind the photographs, from Jerusalem's head (under Florence's foot since
+// October 9, 2026: GroundOptions.head; the room's top until then) to the Wall, lit by the
 // candles and by nothing else (Jack, October 6, 2026, option A, "light on stone"; docs/photography-run/IMMERSION-2026-10-06.md).
 //
 //   import { mountCandleGround } from './_candles-ground';
@@ -35,8 +36,7 @@
 //
 // The way out to the Western Wall (October 7, 2026; the plan is _candles-wall.ts dayPlan, the shader's side
 // _candles-ground-glsl.ts). The masonry does not stop at the Holy Sepulchre's last photograph: it runs on, the same
-// stone, to the foot of the Old City and six tenths of a screen past it (where it ends for now: the cover into Rome
-// is Rome's). Under the church's last ledge its courses grow into the Western Wall's great drafted ashlars, and
+// stone, to the foot of the Old City and on into Elsewhere (below). Under the church's last ledge its courses grow into the Western Wall's great drafted ashlars, and
 // daylight comes up from below as a second light on the same stone, in the colours of Jack's Wall frames (the
 // dressed face's median, 152,134,118: _wall.ts), in the open shade _wall.ts computed for 9 February 2025, 10:54 (the
 // sun behind the face). The lamps and trays thin out and the last are still burning in it (_candles-lights.ts). The
@@ -46,14 +46,23 @@
 // This ground also tells the rail's inks what is painted behind them (_elevator.ts registerShaftGround; _inks.ts).
 //
 // Elsewhere and the ending (October 7, 2026; rows 11 and 12 of the join table; the plan is _candles-wall.ts elsePlan).
-// The same canvas draws the same wall again from just over Elsewhere's top to the page's foot (the band is only ever
-// in one of the two stretches). There the wall is the church's own courses in a dark interior: its light under
+// The same canvas draws the same wall again from Elsewhere's top to the page's foot. There the wall is the church's own courses in a dark interior: its light under
 // Elsewhere's rows is the Sagrada Família's glass, the lozenges and washes Jack liked, now light on the stone the
 // camera faces and not an overlay of slabs seen from above (_candles-ground-glsl.ts glassAt, glassShade), drifting
 // and breathing on the clock as they did; toward the ending the glass goes, top to foot over a screen of the page,
 // and the candles come up on the same stone: a second set of lamps and trays (_candles-lights.ts, `floats2`), the
 // arch once more with the nave through it (`arch2`, `nave2`), and the wall on under the sill and the colophon. The
 // rail's inks are told the most the glass can paint behind them (glassInkLum).
+//
+// The Old City into Elsewhere (October 9, 2026; the plan is _candles-wall.ts leavePlan). Until then the band was in
+// one stretch of the wall or the other, so the Old City's daylit stone went at once, whole, when Elsewhere's top came
+// within the band, and the Old City's last row was left on the flat page. Now the two are one masonry: under the Old
+// City's last row the drafted blocks run on, their courses shrinking back to the church's, to a ledge four tenths of
+// the way to Elsewhere's first photograph; the daylight leaves from above downward, warm; from the ledge down the wall
+// is Elsewhere's, dark, and the glass comes in only where the daylight has gone. The shader decides the stretch by
+// each pixel's document y (uElse.z = 2), and a frame is given both stretches' lights and the ledges round the band,
+// so every frame through the join draws all of it: nothing is switched. The rail's inks are answered across the
+// whole join (leaveInkLum): dark ink over the ledge's line, light ink under it.
 //
 // Pointer: none of its own. The candle anywhere in the black (a click) is _candles-lights.ts's and the nave's; the
 // ground answers it with light.
@@ -71,8 +80,8 @@
 
 import { governor } from '../../../components/room/governor';
 import { lite } from './_titles';
-import { AMB_CAP, DETAIL_FS, GLASS_CAP, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
-import { DAY_CAP, GROW_PX, LEDGE_H, LEDGE_OUT, dayExposure, dayPlan, elsePlan, ledgeLine, ledgeTop, ledgesWithArch, planDay, planElse, setDayPlan, setElsePlan, type ArchPlan, type DayPlan, type ElsePlan } from './_candles-wall';
+import { AMB_CAP, DETAIL_FS, GLASS_CAP, LEAVE_WARM, LIGHT_FS, MAX_LEDGES, MAX_LIGHTS, MAX_PHOTOS, QUAD_VS, STONE_FS } from './_candles-ground-glsl';
+import { DAY_CAP, GROW_PX, LEDGE_H, LEDGE_OUT, dayExposure, dayPlan, elsePlan, leaveExposure, leavePlan, ledgeLine, ledgeTop, ledgesWithArch, planDay, planElse, planLeave, setDayPlan, setElsePlan, setLeavePlan, type ArchPlan, type DayPlan, type ElsePlan, type LeavePlan } from './_candles-wall';
 import { LINES, registerShaftGround } from './_elevator';
 import type { FloatHandle } from './_candles-lights';
 import type { CandlesHandle } from './_candles';
@@ -206,9 +215,29 @@ function glassEnvMost(y: number, right: number): number {
  * the candles' bounce. No clock in it: the lozenges' drift is allowed for.
  */
 export function glassInkLum(p: ElsePlan, y: number, right: number): number {
-  const k = 1 - smooth(p.glassFrom, p.glassTo, y);
+  const lv = leavePlan();
+  const k = (1 - smooth(p.glassFrom, p.glassTo, y)) * (lv ? smooth(lv.glass0, lv.glass1, y) : 1);
   const env = k > 0 ? glassEnvMost(y, right) : 0;
   return tone(AMB_CAP + GLASS_CAP * env * k + CANDLE_ELSE);
+}
+/**
+ * What the rail's ink has to be read against at a document y in the join from the Old City into Elsewhere, from where
+ * the daylight begins to go to where it has gone: over the ledge's line the darkest the stone is painted (all of it
+ * over the mark: a dry joint, four tenths of the face beside it, held to DAY_CAP.under as the shader holds it), under
+ * the line the lightest (all of it under the mark: the shader holds the daylight and the interior's dim light
+ * together to DAY_CAP.over). The shader's arithmetic, with the daylight's colour as it warms.
+ */
+export function leaveInkLum(p: LeavePlan, y: number): number {
+  const x = leaveExposure(p, y);
+  const warm = LEAVE_WARM * smooth(p.from, p.to, y);
+  const tint = [0, 1, 2].map((i) => TINT_WALL[i] + (TINT_UP[i] - TINT_WALL[i]) * warm);
+  const lumOf = (xx: number, add: number) => {
+    const lin = tint.map((c) => tone(c * xx + add));
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  };
+  if (y < p.line) return lumOf(Math.max(0.42 * x, Math.min(x, DAY_CAP.under)), 0);
+  const ain = smooth(p.line, p.to, y);
+  return lumOf(Math.min(2.6 * x, DAY_CAP.over - AMB_CAP * ain), AMB_CAP * ain) + CANDLE_MOST;
 }
 
 export interface GroundOptions {
@@ -224,14 +253,20 @@ export interface GroundOptions {
   way?: () => { sepFoot: number; wallTop: number } | null;
   /** the arch onto the nave, as the page is laid out now (null: no arch, the wall whole) */
   arch?: () => ArchPlan | null;
-  /** the landing: the opener photograph's frame and id; its colours are the ground of the first screen */
+  /** Jerusalem's head (document px): the wall begins to show at `top` and is whole at `whole`; above `top` nothing
+   *  of this ground is painted (the canvas is clear, and hidden once the band is wholly above it). Without it the
+   *  wall runs from the page's top, as it did while Jerusalem was the room's first city. */
+  head?: () => { top: number; whole: number };
+  /** the landing (unused since October 9, 2026: the room no longer opens on this ground): the opener photograph's
+   *  frame and id; its colours are the ground of the first screen. Not with `head`. */
   opener?: { frame: HTMLElement; id: string } | null;
   /** the passage from those colours into the stone (document px): it begins to show at t0, the candles have it at t1 */
   passage?: () => { t0: number; t1: number };
   /** Elsewhere and the ending (document px): Elsewhere's top, the foot of its last photograph where it rests, the
    *  page's foot; the ending's arch as the page is laid out now. With it the wall stands again from just over
-   *  Elsewhere to the page's foot (_candles-wall.ts planElse). */
-  elsewhere?: () => { secTop: number; rowsFoot: number; foot: number; arch: ArchPlan | null } | null;
+   *  Elsewhere to the page's foot (_candles-wall.ts planElse). `rowsTop`: the top of its first photograph where it
+   *  rests; with it, and the way out to the Wall, the Old City's masonry is joined to Elsewhere's (planLeave). */
+  elsewhere?: () => { secTop: number; rowsTop?: number; rowsFoot: number; foot: number; arch: ArchPlan | null } | null;
   /** that stretch's own lamps, trays and planted tapers, and the nave seen through the ending's arch */
   floats2?: () => FloatHandle | null;
   nave2?: () => CandlesHandle | null;
@@ -558,6 +593,26 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     if (!raf) raf = requestAnimationFrame(frame);
   };
   if (o.floats) o.floats.drive(true);
+  /** Jerusalem's head: a light met at more than this many windows a second is lit without ceremony; the longest a light waits its turn (ms). */
+  const FLING = 4;
+  const KINDLE_MAX = 2400;
+  /** Jerusalem's head: the lights kindle one after another, about this long apart (ms). */
+  const KINDLE_GAP = 300;
+  let nextKindle = 0;
+  /** how fast the page is going, px a second (a light passed quickly is not watched kindling: it is simply lit) */
+  let speed = 0;
+  let speedAt = 0;
+  let speedY = window.scrollY;
+  const onSpeed = () => {
+    const now = performance.now();
+    const y = window.scrollY;
+    const dt = now - speedAt;
+    if (dt > 0 && dt < 250) speed = Math.max(Math.abs(y - speedY) / dt * 1000, speed * 0.6);
+    else speed = 0;
+    speedAt = now;
+    speedY = y;
+  };
+  window.addEventListener('scroll', onSpeed, { passive: true });
   let driven2: FloatHandle | null = null; // (the ending's lights are mounted after this ground: driven once they are there)
 
   function frame(now: number) {
@@ -567,10 +622,16 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const way = dayPlan();
     const fade = way ? { from: way.end - way.endFade, to: way.end } : o.fade();
     const bandTop = sy - MARGIN * vh;
-    // the band is in one stretch of the wall or the other (or in neither: Rome and Florence), never in both
+    // Joined (the Old City's masonry runs into Elsewhere's: leavePlan): the wall is one from Jerusalem's head to the
+    // page's foot, and the band may lie across the join; `inElse` then says only whose arch, nave and glass the band
+    // is nearer. Not joined: the band is in one stretch of the wall or the other (or in neither: the opener, Rome and
+    // Florence, above Jerusalem's head), never in both.
     const ep = elsePlan();
-    const inElse = !!ep && bandTop + BH > ep.top;
-    const inJer = !inElse && bandTop < fade.to;
+    const lv = leavePlan();
+    const jerHead = o.head?.() ?? null;
+    const joined = !!ep && !!lv && !!way;
+    const inElse = !!ep && (joined ? bandTop + BH / 2 > ep.top : bandTop + BH > ep.top);
+    const inJer = joined ? !jerHead || bandTop + BH > jerHead.top : !inElse && bandTop < fade.to && (!jerHead || bandTop + BH > jerHead.top);
     visible = !document.hidden && bandTop + BH > 0 && (inJer || inElse);
     if (!visible) {
       canvas.style.visibility = 'hidden';
@@ -591,21 +652,36 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     const ls: Lt[] = [];
     const reach = (z: number) => 5 * z + 900; // (the bounce reaches farther than the pool)
     let kindling = false; // a candle the visitor lit is still coming up: draw again, even when the clock is still
-    const floats = inElse ? (o.floats2?.() ?? null) : o.floats;
-    if (inElse && floats && floats !== driven2) {
-      driven2 = floats;
-      floats.drive(true);
+    // (joined, a band near the join is lit by both stretches' lights: each is taken or left by its own reach below)
+    const f2 = !!ep && (inElse || (joined && bandTop + BH > ep.top - 1600)) ? (o.floats2?.() ?? null) : null;
+    const f1 = !inElse || (joined && bandTop < ep!.top + 1600) ? o.floats : null;
+    if (f2 && f2 !== driven2) {
+      driven2 = f2;
+      f2.drive(true);
     }
-    if (floats) {
+    for (const floats of [f1, f2]) {
+      if (!floats) continue;
       for (const e of floats.entries()) {
         const f = flicker(t, e.seed, e.x);
-        const kindle = e.born < 0 ? 1 : smooth(0, 1000, now - e.born);
-        if (kindle < 1) kindling = true;
+        // (a light of Jerusalem's head waits dark until its flame is first in the window, then takes its turn: one
+        // after another, on the clock, never on the scroll; where nothing moves it is simply lit)
+        // A light the page has gone past (it is above the window), or that came into the window in a fling, was not
+        // watched: it is simply lit, so a fling never lands on a wall of dark lamps that all come up in view. No
+        // light waits more than KINDLE_MAX for its turn.
+        if (e.wait && (isStill || e.yDoc < sy + 0.95 * vh)) {
+          const plain = isStill || e.yDoc <= sy + 0.03 * vh || (now - speedAt < 200 && speed > FLING * vh);
+          e.wait = false;
+          if (!plain) nextKindle = Math.min(now + KINDLE_MAX, Math.max(now + 120, nextKindle + KINDLE_GAP * (0.7 + 0.6 * e.seed)));
+          e.born = plain ? -1 : nextKindle;
+          e.wake?.(plain ? -1 : nextKindle - now);
+        }
+        const kindle = e.wait ? 0 : e.born < 0 ? 1 : smooth(0, e.kindleMs ?? 1000, now - e.born);
+        if (kindle < 1 && !e.wait) kindling = true;
         const I = FLOAT_I * e.I * Math.min(2.2, Math.pow(42 / e.z, 1.3)) * f.k * kindle * e.shown;
         const yb = e.yDoc - bandTop;
         // the flame on the page flickers with its light
         if (yb > -160 && yb < BH + 160) {
-          e.flame.style.opacity = isStill ? '' : (0.6 + 0.4 * f.k).toFixed(3);
+          e.flame.style.opacity = isStill ? '' : ((0.6 + 0.4 * f.k) * kindle).toFixed(3);
           e.flame.style.transform = isStill || e.kind === 'lamp' ? '' : `translate3d(${(0.3 * f.sway).toFixed(2)}px,0,0)`;
         }
         if (I < 0.003) continue;
@@ -638,7 +714,8 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     // the ledge over it to its sill, wherever the band is in between)
     // (no ledge in the passage out of the landing's colours: one there read as an edge across the window)
     const passFloor = o.passage ? o.passage().t0 + 0.42 * window.innerHeight : -1e9;
-    const far = arch && bandTop + BH > arch.crown - 1500 && bandTop < arch.sill + 1500 ? 3900 : 1100;
+    // (joined: the bay under the join's ledge can be 1,340 px, to Elsewhere's first own ledge)
+    const far = arch && bandTop + BH > arch.crown - 1500 && bandTop < arch.sill + 1500 ? 3900 : joined ? 1500 : 1100;
     const lg = ledgesWithArch(bandTop - far, bandTop + BH + far, arch).filter((y) => y > passFloor || (arch !== null && Math.abs(y - arch.sill - LEDGE_H / 2) < 1));
     lg.sort((a, b) => Math.abs(a - (bandTop + BH / 2)) - Math.abs(b - (bandTop + BH / 2)));
     const nl = Math.min(MAX_LEDGES, lg.length);
@@ -684,7 +761,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.uniform1f(lightP.u.uBounce, BOUNCE);
     if (softLedge) gl!.uniform2f(lightP.u.uPen, 2, 3);
     else gl!.uniform2f(lightP.u.uPen, 0.7, 0.7);
-    gl!.uniform3f(lightP.u.uGl, GLASS_RAKE[0], GLASS_RAKE[1], inElse ? 1 : 0);
+    gl!.uniform3f(lightP.u.uGl, GLASS_RAKE[0], GLASS_RAKE[1], inElse || (joined && bandTop + BH > ep!.top) ? 1 : 0);
     gl!.bindVertexArray(vao);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     // ---- pass 2: the stone
@@ -705,11 +782,11 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.uniform1f(stoneP.u.uPx, px);
     if (arch) {
       gl!.uniform4f(stoneP.u.uArch, arch.cx, arch.sill, arch.half, arch.sill - arch.spring);
-      gl!.uniform4f(stoneP.u.uArch2, arch.c, arch.ring, 1, 0);
+      gl!.uniform4f(stoneP.u.uArch2, arch.c, arch.ring, 1, inElse ? 1 : 0);
     } else gl!.uniform4f(stoneP.u.uArch2, 0, 0, 0, 0);
     gl!.uniform2f(stoneP.u.uFade, fade.from, fade.to);
-    gl!.uniform4f(stoneP.u.uElse, ep ? ep.top : 0, ep ? ep.whole : 0, inElse ? 1 : 0, softLedge ? 0 : lh);
-    gl!.uniform4f(stoneP.u.uElse2, ep ? ep.glassFrom : 0, ep ? ep.glassTo : 0, 0, 0);
+    gl!.uniform4f(stoneP.u.uElse, ep ? ep.top : 0, ep ? ep.whole : 0, joined ? 2 : inElse ? 1 : 0, softLedge ? 0 : lh);
+    gl!.uniform4f(stoneP.u.uElse2, ep ? ep.glassFrom : 0, ep ? ep.glassTo : 0, joined ? lv!.glass0 : 0, joined ? lv!.glass1 : 0);
     gl!.uniform4fv(stoneP.u.uGlass, glass);
     gl!.uniform3fv(stoneP.u.uGdir, GLASS_DIR);
     gl!.uniform1f(stoneP.u.uGain, gain);
@@ -727,14 +804,20 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.activeTexture(gl!.TEXTURE3);
     gl!.bindTexture(gl!.TEXTURE_2D, fieldTex);
     gl!.uniform1i(stoneP.u.uField, 3);
-    if (o.opener && o.passage) {
+    if (jerHead && (joined || !inElse)) gl!.uniform4f(stoneP.u.uPass, jerHead.top, jerHead.whole, 2, 0);
+    else if (o.opener && o.passage) {
       const pa = o.passage();
       gl!.uniform4f(stoneP.u.uPhoto, openerBox.left, openerBox.top, openerBox.width, openerBox.height);
       gl!.uniform4f(stoneP.u.uPass, pa.t0, pa.t1, 1, 0);
     } else gl!.uniform4f(stoneP.u.uPass, 0, 0, 0, 0);
     // the way out to the Wall: the daylight, the open masonry under the last ledge, the stone's dressing (none of it
     // from Elsewhere down: the wall there is the church's own again)
-    const dp = inElse ? null : dayPlan();
+    // (joined: the daylight and the open masonry are drawn for as long as the band reaches up to where it has gone)
+    const dp = joined ? (bandTop < lv!.to + 60 ? dayPlan() : null) : inElse ? null : dayPlan();
+    if (dp && joined) {
+      gl!.uniform4f(stoneP.u.uLeave, lv!.shrinkTop, ledgeTop(lv!.ledge), lv!.line, 1);
+      gl!.uniform4f(stoneP.u.uLeave2, lv!.from, lv!.to, 0, 0);
+    } else gl!.uniform4f(stoneP.u.uLeave, 0, 0, 0, 0);
     if (dp) {
       const top = ledgeTop(dp.ledge);
       gl!.uniform4f(stoneP.u.uDay, dp.from, top, dp.to, 1);
@@ -747,7 +830,7 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
     timer.end();
     gl!.bindVertexArray(null);
-    drawn = { lights: n, photos: np, ms: performance.now() - started, gain, stretch: inElse ? 'elsewhere' : 'jerusalem', ledges: lg.slice(0, nl).map((y) => Math.round(y)).sort((a, b) => a - b), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null, day: dayPlan(), elsewhere: ep ? { ...ep, arch: ep.arch ? [ep.arch.crown, Math.round(ep.arch.spring), ep.arch.sill] : null } : null } as typeof drawn;
+    drawn = { lights: n, photos: np, ms: performance.now() - started, gain, stretch: inElse ? 'elsewhere' : 'jerusalem', joined, leave: lv, ledges: lg.slice(0, nl).map((y) => Math.round(y)).sort((a, b) => a - b), arch: arch ? [Math.round(arch.crown), Math.round(arch.spring), Math.round(arch.sill), arch.half] : null, day: dayPlan(), elsewhere: ep ? { ...ep, arch: ep.arch ? [ep.arch.crown, Math.round(ep.arch.spring), ep.arch.sill] : null } : null } as typeof drawn;
   }
 
   // ---- the rail's inks: the luminance of the stone behind the rail's column at a document y, from where the daylight
@@ -775,15 +858,30 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     },
   });
 
-  // the way out to the Wall, planned from the page as laid out: the masonry ends six tenths of a screen under the
-  // Old City's last photograph (the cover into Rome is laid from there by Rome's own module); and the wall from
-  // Elsewhere to the page's foot
+  // and across the join from the Old City into Elsewhere, from where the daylight begins to go to where the glass
+  // begins (from there Elsewhere's own ground answers, which is registered before this one and so lies under it)
+  const unregisterLeave = registerShaftGround({
+    id: 'old-city-elsewhere',
+    lumAt(docY: number): number | null {
+      const p = leavePlan();
+      if (!p || docY < p.from || docY >= p.glass0) return null;
+      return leaveInkLum(p, docY);
+    },
+  });
+
+  // the way out to the Wall, planned from the page as laid out; the wall from Elsewhere to the page's foot; and,
+  // where Elsewhere follows the Old City, the join between them (without it the masonry ends six tenths of a screen
+  // under the Old City's last photograph, and Elsewhere's wall begins on its own)
   const readWay = () => {
     const w = o.way?.() ?? null;
     const vh = window.innerHeight;
-    setDayPlan(w ? planDay(w.sepFoot, w.wallTop, LINES.oldCityFoot() + 0.6 * vh, vh, o.arch?.() ?? null) : null);
     const e = o.elsewhere?.() ?? null;
-    setElsePlan(e ? planElse(e.secTop, e.rowsFoot, e.foot, vh, e.arch) : null);
+    setLeavePlan(null);
+    const dayP = w ? planDay(w.sepFoot, w.wallTop, LINES.oldCityFoot() + 0.6 * vh, vh, o.arch?.() ?? null) : null;
+    const join = dayP && e && e.rowsTop !== undefined && e.foot > e.rowsFoot && e.rowsFoot > e.secTop ? planLeave(LINES.oldCityFoot(), e.rowsTop, vh) : null;
+    setLeavePlan(join);
+    setDayPlan(dayP);
+    setElsePlan(e ? planElse(e.secTop, e.rowsFoot, e.foot, vh, e.arch, join) : null);
   };
   readWay();
 
@@ -819,11 +917,14 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     destroy() {
       unregister();
       unregisterElse();
+      unregisterLeave();
+      setLeavePlan(null);
       setDayPlan(null);
       setElsePlan(null);
       cancelAnimationFrame(raf);
       cancelAnimationFrame(resizeQ);
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scroll', onSpeed);
       window.removeEventListener('resize', relayout);
       window.removeEventListener('click', onClick);
       document.removeEventListener('visibilitychange', onVis);

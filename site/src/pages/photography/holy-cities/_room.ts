@@ -2,11 +2,14 @@
 // photographs by id, the parts and rows in the brief's order, and where the brief puts the named slots. Titles and
 // places in content.json are the room thread's working words, to be flagged to Jack.
 //
-// The order is by city (Jack, October 5, 2026; docs/photography-run/rooms/REVIEW-2026-10-05.md): Jerusalem (the Holy
-// Sepulchre, the Wall, then the Old City's street), Rome and the Vatican (Palm Sunday, the dome, 21 April, then Rome's
-// street), Florence (the Duomo, then its street), Elsewhere with Vienna. Each city opens with one drawn scene and its
-// title (PASSAGES: `lights`, `palms`, `duomo-pass`); the room ends on the `ending` slot after Elsewhere's rows. The
-// photographs of one place stand together: no band of scene between rows, no passage inside a city.
+// The order is by city (Jack, October 9, 2026: Rome first, Florence second, Jerusalem third, Elsewhere last; the cover and
+// opener is the façade before Mass, the photograph the island's Enter cuts to; docs/photography-run/rooms/
+// holy-cities.kickoff-5.md): the opener, Rome and the Vatican (Palm Sunday, the dome, 21 April, then Rome's street),
+// Florence (the Duomo, then its street), Jerusalem (the Holy Sepulchre, the Wall, then the Old City's street, as one
+// block), Elsewhere with Vienna. (Until that day Jerusalem came first, under the dome photograph: October 5, 2026,
+// docs/photography-run/rooms/REVIEW-2026-10-05.md.) Each city opens with one drawn scene and its title (PASSAGES:
+// `palms`, `duomo-pass`, `lights`); the room ends on the `ending` slot after Elsewhere's rows. The photographs of one
+// place stand together: no band of scene between rows, no passage inside a city.
 // Left out of the page on October 5 and kept in the tree and on their lab pages: the slit out to the Wall, "Inside
 // the dome" (_shafts.ts), the climb (_climb.ts), the street's surfaces (_street.ts), "Coloured light" (_colour.ts).
 //
@@ -18,7 +21,8 @@ import type { Oklch } from '../../../lib/ambient';
 export const TITLE = 'Holy Cities';
 
 export const PHOTO = {
-  // opener
+  // the dome of St Peter's from below: leads "The dome" (the room's opener until October 9, 2026, and still the old
+  // homepage's cover for this room: COVER below)
   domeFromBelow: 'rome-first-20250414-001', // IMG_1763, the finished JPEG
   // Jerusalem: Church of the Holy Sepulchre
   candles: 'jerusalem-20250208-002', // DSC_7346
@@ -34,7 +38,7 @@ export const PHOTO = {
   manOnPhone: 'jerusalem-20250207-005', // DSC_7173
   // Rome and the Vatican: Palm Sunday, 13 April
   cardinals: 'rome-first-20250413-007', // DSC_6992, camera JPEG
-  facade: 'rome-first-20250413-001', // DSC_6834, camera JPEG
+  facade: 'rome-first-20250413-001', // DSC_6834, camera JPEG: the room's opener (OPENER below), not in Palm Sunday's rows
   foldingPalm: 'rome-first-20250413-002', // DSC_6838, camera JPEG
   cameraman: 'rome-first-20250413-003', // DSC_6917, camera JPEG
   throughPalms: 'rome-first-20250413-005', // DSC_6943, camera JPEG
@@ -95,8 +99,12 @@ export const PHOTO = {
 
 export type PhotoName = keyof typeof PHOTO;
 
-/** The room's cover and opener: the dome of St Peter's from below. */
+/** The cover the old /photography/ homepage shows for this room (_home/_home.ts, _stage-covers.ts, with a fit chosen
+ *  for it): the dome of St Peter's from below. Not the room's opener since October 9, 2026. */
 export const COVER = PHOTO.domeFromBelow;
+/** The room's opener: the façade of St Peter's before Mass on Palm Sunday, the photograph the island's Enter cuts to
+ *  (site/src/islands/holy-cities/def.ts, descent.photo). */
+export const OPENER = PHOTO.facade;
 
 // Photographs the page leaves out until Jack rules: the bread seller may be a minor (asked October 4, 2026).
 export const HOLD: readonly PhotoName[] = ['breadSeller'];
@@ -145,44 +153,7 @@ export interface Part extends RowGroup {
 
 /** The parts in order, by city, each with its sections and rows (a part's own rows come before its sections). */
 export const ROWS: readonly Part[] = [
-  { anchor: 'opener', heading: 'Opener', label: null, rows: [['domeFromBelow']], sections: [] }, // full screen
-  {
-    anchor: 'jerusalem',
-    heading: 'Jerusalem',
-    label: '7 TO 9 FEBRUARY 2025 · JERUSALEM',
-    rows: [],
-    sections: [
-      {
-        anchor: 'holy-sepulchre',
-        heading: 'Church of the Holy Sepulchre',
-        label: null,
-        rows: [
-          ['candles'], // lead; the section's header, the full height of the screen on the dark ground
-          ['goldWindow', 'tealScarf'], // goldWindow: lead, large
-          ['priest', 'candleProcession'], // held at 96vh (ROW_MAX_VH), left-aligned, on the section's black
-        ],
-      },
-      {
-        anchor: 'western-wall',
-        heading: 'The Western Wall',
-        label: null,
-        rows: [
-          ['soldier', 'prayerShawl', 'threeMen'], // soldier: lead
-          ['handOnWall', 'manOnPhone'],
-        ],
-      },
-      {
-        anchor: 'old-city',
-        heading: 'The Old City',
-        label: null,
-        rows: [
-          ['twoMenAtStall', 'heartOfRoses'], // twoMenAtStall: lead
-          ['greenCart', 'marketChildren', 'breadSeller', 'outOfGate'],
-          ['tealRobe', 'handsRaised', 'blueScarf', 'policeman'],
-        ],
-      },
-    ],
-  },
+  { anchor: 'opener', heading: 'Opener', label: null, rows: [['facade']], sections: [] }, // full screen, on Rome's sky
   {
     anchor: 'vatican',
     heading: 'Rome and the Vatican',
@@ -195,8 +166,9 @@ export const ROWS: readonly Part[] = [
         label: "13 APRIL 2025 · ST PETER'S SQUARE",
         rows: [
           ['cardinals'], // lead, full width
-          ['facade', 'foldingPalm'],
-          ['cameraman', 'throughPalms', 'crowdWithPalms'],
+          // (the façade stood beside the folding palm until it became the opener: the four upright frames now make
+          // one row, half a window high at Jack's; two to a row they would each be taller than the window)
+          ['foldingPalm', 'cameraman', 'throughPalms', 'crowdWithPalms'],
           ['redStoles', 'popeFrancis'],
           ['squareFull', 'oliveBranches'],
         ],
@@ -206,6 +178,7 @@ export const ROWS: readonly Part[] = [
         heading: 'The dome',
         label: "14 APRIL 2025 · ST PETER'S",
         rows: [
+          ['domeFromBelow'], // lead, full width: the dome from below (Jack's finished file)
           ['insideDome', 'porticoCeiling'],
           ['squareFromTop'], // alone, at full column width
           ['domeFromGardens', 'romeFromTop', 'museumStair'], // the two talls either side of the wide
@@ -244,6 +217,43 @@ export const ROWS: readonly Part[] = [
     ],
   },
   {
+    anchor: 'jerusalem',
+    heading: 'Jerusalem',
+    label: '7 TO 9 FEBRUARY 2025 · JERUSALEM',
+    rows: [],
+    sections: [
+      {
+        anchor: 'holy-sepulchre',
+        heading: 'Church of the Holy Sepulchre',
+        label: null,
+        rows: [
+          ['candles'], // lead; the section's header, the full height of the screen on the dark ground
+          ['goldWindow', 'tealScarf'], // goldWindow: lead, large
+          ['priest', 'candleProcession'], // held at 96vh (ROW_MAX_VH), left-aligned, on the section's black
+        ],
+      },
+      {
+        anchor: 'western-wall',
+        heading: 'The Western Wall',
+        label: null,
+        rows: [
+          ['soldier', 'prayerShawl', 'threeMen'], // soldier: lead
+          ['handOnWall', 'manOnPhone'],
+        ],
+      },
+      {
+        anchor: 'old-city',
+        heading: 'The Old City',
+        label: null,
+        rows: [
+          ['twoMenAtStall', 'heartOfRoses'], // twoMenAtStall: lead
+          ['greenCart', 'marketChildren', 'breadSeller', 'outOfGate'],
+          ['tealRobe', 'handsRaised', 'blueScarf', 'policeman'],
+        ],
+      },
+    ],
+  },
+  {
     anchor: 'elsewhere',
     heading: 'Elsewhere', // Vienna, then churches and other holy sites along the way. Notre-Dame to come.
     label: null,
@@ -269,7 +279,7 @@ export const NEXT_ROOM_HREF = '/photography/high-places/';
 export const CAMERA_CLOCK = 'camera clock, corrected from phone metadata';
 
 /** The trips the room's photographs come from, in the order the room first reaches them. */
-const TRIPS = ['rome-first', 'jerusalem', 'rome-second', 'florence', 'vienna', 'mallorca', 'barcelona', 'brussels', 'georgia'];
+const TRIPS = ['rome-first', 'rome-second', 'florence', 'jerusalem', 'vienna', 'mallorca', 'barcelona', 'brussels', 'georgia'];
 
 /** A row's height cap set high enough never to bind: every row spans the photo column, as the brief asks. */
 const ROW_SPAN_VH = 1000;
@@ -292,22 +302,26 @@ function rowItems(rows: RowGroup['rows']): RoomItem[] {
 }
 
 /**
- * The ground. Black (the candles photograph's own edge; its top, right and bottom rows are 0 0 0) from the top of the
- * page to the end of the Church of the Holy Sepulchre, so none of those dark photographs stands as a box on another
- * ground. Light, with dark inks, from the Western Wall to the foot of Florence: each city's daylight photographs on
- * its own pale stone (_wall.ts, _palms.ts, _duomo.ts). Dark again for Elsewhere, tinted by the photographs in view,
- * and black for the ending, where the candles come back (_candles.ts), and the colophon. Where dark meets light, or
- * the tinted dark meets black, the room puts its own plain gap (components/room/ground.ts): out of the Holy
- * Sepulchre the ground eases from black to the day ground as that gap crosses the middle of the window.
+ * The ground. Light, with dark inks, from the top of the page to the foot of Florence: the opener on Rome's own
+ * overcast sky of that morning (_rome-shaft.ts paints it from the page's top), then each city's daylight photographs
+ * on its own stone (_rome-shaft.ts, _duomo.ts). Dark for Jerusalem's head and the Church of the Holy Sepulchre (the
+ * candlelit wall, _candles-ground.ts, covers the room's own dark there from a quarter of a window over #jerusalem);
+ * light again from the Western Wall to the foot of the Old City (the same masonry in daylight); dark for Elsewhere,
+ * tinted by the photographs in view, and black for the ending, where the candles come back (_candles.ts), and the
+ * colophon. Where dark meets light, or the tinted dark meets black, the room puts its own plain gap
+ * (components/room/ground.ts). A fixed colour may not follow a light section (Room.astro), so Jerusalem and the Holy
+ * Sepulchre, which follow Florence now, are no longer held at black: the wall is painted over all of both.
  */
 const BLACK: Oklch = { l: 0, c: 0, h: 0 };
-const ON_BLACK = new Set(['opener', 'jerusalem', 'holy-sepulchre', 'ending', 'colophon']);
-const LIGHT = new Set(['western-wall', 'old-city', 'vatican', 'palm-sunday', 'st-peters-dome', 'april-21', 'rome-street', 'florence', 'florence-street']);
-/** The gap before a section where the ground changes, in vh (default 70): shorter where nothing is drawn in it (black
- *  to the Wall's stone; Elsewhere's dark to the ending's black). Florence's into Elsewhere is longer (it was 45): the
- *  foot of the cathedral's wall stands in it, a dado of the white with the light falling down it and the plinth of
- *  the green going into Elsewhere's wall (_florence-view.ts footFor; Jack asked for a small gap and a gentler graded passage into Elsewhere). */
-const GAP_VH: Record<string, number> = { 'western-wall': 45, elsewhere: 78, ending: 55 };
+const ON_BLACK = new Set(['ending', 'colophon']);
+const LIGHT = new Set(['opener', 'vatican', 'palm-sunday', 'st-peters-dome', 'april-21', 'rome-street', 'florence', 'florence-street', 'western-wall', 'old-city']);
+/** The gap before a section where the ground changes, in vh (default 70): shorter where nothing is drawn in it (the
+ *  Sepulchre's dark to the Wall's stone; Elsewhere's dark to the ending's black). Florence's into Jerusalem is 78 (it
+ *  was Florence's into Elsewhere until October 9, 2026): the foot of the cathedral's wall stands in it, a dado of the
+ *  white with the light falling down it and the plinth of the green going into the wall below (_florence-view.ts
+ *  footFor; Jack asked for a small gap and a gentler graded passage). The Old City's into Elsewhere
+ *  is the room's default, plain: that join is not designed yet. */
+const GAP_VH: Record<string, number> = { jerusalem: 78, 'western-wall': 45, ending: 55 };
 const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'> => ({
   ground: LIGHT.has(id) ? 'light' : 'dark',
   ...(ON_BLACK.has(id) ? { groundColor: BLACK } : {}),
@@ -315,7 +329,7 @@ const ground = (id: string): Pick<RoomSection, 'ground' | 'groundColor' | 'gap'>
 });
 
 /** The drawn scene that opens a city, by its part's anchor (the slot is filled in _HolyCities.astro; the scene is _light.ts's). */
-export const PASSAGES: Readonly<Record<string, string>> = { jerusalem: 'lights', vatican: 'palms', florence: 'duomo-pass' };
+export const PASSAGES: Readonly<Record<string, string>> = { vatican: 'palms', florence: 'duomo-pass', jerusalem: 'lights' };
 /** Sections whose label is said by the title of the scene that opens them: no label is printed; the anchors stay. */
 const TITLED_BY_PASSAGE = new Set(['jerusalem', 'holy-sepulchre', 'vatican', 'palm-sunday', 'florence']);
 const passageBefore = (anchor: string): RoomItem[] => (PASSAGES[anchor] ? [{ kind: 'slot', name: PASSAGES[anchor] }] : []);
@@ -357,10 +371,10 @@ export function holyCitiesRoom(): RoomConfig {
     title: TITLE,
     trips: TRIPS,
     ambient: 'palette-live',
-    // The dark sections' ground (Elsewhere, the ending), held at the Abisko nights' clamps and tinted by the
-    // photographs in view. Black to the end of the Holy Sepulchre (`ground` above).
+    // The dark sections' ground (Jerusalem's head and the Holy Sepulchre, under the candlelit wall; Elsewhere), held
+    // at the Abisko nights' clamps and tinted by the photographs in view. Black for the ending (`ground` above).
     night: { maxL: 0.17, maxC: 0.045 },
-    // The light sections' ground (the Wall to the foot of Florence): pale warm stone.
+    // The light sections' ground (the opener to the foot of Florence; the Wall and the Old City): pale warm stone.
     dayGround: { l: 0.885, maxC: 0.028, h: 82 },
     captionClears: true,
     // The rail names a photograph only while at least a quarter of it is on screen; with none, the caption is empty.

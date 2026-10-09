@@ -464,7 +464,9 @@ export function romeFronds(ctx: LightContext): LightHandle {
     items.push(...stalked(crest(60413, Math.round(28 * wide * HEAD.crest))));
     items.push(...stalked(under(rank(4131, 1, LINE.rail, -0.95 * U, 0.08 * U, 0.8, false, [0, 1]))));
     items.push(...stalked(under(rank(20250413, 1, LINE.rail, -0.665 * U, 0.07 * U, 1, false))));
-    items.push(...rank(13042025, 1, LINE.rail, 0, 0, 1, false));
+    // (the open head's stand is lower than a near frond is tall: there the rank at the rail is stood under the
+    // ceiling too, its feet further down behind the balustrade. With a cover the ceiling is over all of them.)
+    items.push(...(cover === 'open' ? under(rank(13042025, 1, LINE.rail, 0, 0, 1, false)) : rank(13042025, 1, LINE.rail, 0, 0, 1, false)));
     // The title goes as the stand comes up under it: the highest any of these reaches in the title's columns, bent
     // by the gustiest gust either way and parted by the pointer either way (bent, an arched or leaning one stands a
     // little over the ceiling it was stood under), each blade with its fibres run on straight up from its tip (at
@@ -619,7 +621,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     lines = [head.c0, head.cd, head.c1, head.rail];
     const text = ctx.railText();
     railEdge = text.length ? Math.max(...text.map((r) => r.right)) : 0;
-    photos = ctx.photos('old-city', 'palm-sunday');
+    photos = ctx.photos('opener', 'palm-sunday');
     // the frame's wings keep outside the far arm's columns and the title's (and a hand's breadth more)
     words = [W, 0];
     if (title) {
@@ -630,8 +632,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
         if (q.width > 0) words = [Math.min(words[0], q.left), Math.max(words[1], q.right)];
       }
     }
-    sideL = Math.max(0, Math.min(words[0] - 22, W / 2 + ARM_X[0] - 22));
-    sideR = Math.min(W, W / 2 + ARM_X[1] + 28);
+    sideL = Math.max(0, Math.min(words[0] - 22, W / 2 + ARM_X[0] * W - 22));
+    sideR = Math.min(W, W / 2 + ARM_X[1] * W + 28);
   }
   /** The title stands on open sky (its box where it is pinned): from where the cover's last blade over its columns
    *  has gone up past it to where the stand's highest blade under them comes up to it, a hand between each time,
@@ -639,7 +641,9 @@ export function romeFronds(ctx: LightContext): LightHandle {
   function titleStretch(): void {
     if (!title) return;
     const top = parseFloat(getComputedStyle(title).top) || 0;
-    stretch = [head.c1 - titleLift - top + 24, head.rail - titleFoot - top - title.offsetHeight - 10];
+    stretch = [head.c1 - titleLift - top + 24, head.rail - titleFoot - top - title.offsetHeight - 10 - Math.round(0.027 * W)];
+    // (the far arm's saints now stand over the stand's blades on the title's side: it goes that much sooner, before
+    // its last line meets their heads; the arm's size goes with the window's width)
   }
   function resize(): void {
     W = Math.max(1, document.documentElement.clientWidth);
