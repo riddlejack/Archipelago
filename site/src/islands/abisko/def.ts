@@ -22,7 +22,7 @@ import { createGround, loadSnowDetail, prefetchSnowDetail, type Ground, type Sno
 import { createPine } from './pine';
 import { extremes, gOf, label, moment, SPAN_MIN, windAt } from './record';
 import { COVER_HEX, createCover, type Cover } from './descent';
-import { createDogs, prefetchTeam, type Dogs } from './dogs';
+import { createDogs, prefetchTeam, type Dogs, type Pace } from './dogs';
 import { createScrub } from './scrub';
 import { createSpindrift } from './spindrift';
 import { createTreeFoot } from './stems';
@@ -48,6 +48,9 @@ export interface AbiskoOptions {
    *  'cloud', the bank of cloud closing over the window (round two). Left out: `?arrival=` in the address, else
    *  ARRIVAL. */
   arrival?: 'cut' | 'cloud';
+  /** the team's pace across the ice: 'trot', the working trot a tour team keeps (Jack, October 9, wanted them slower), or 'gallop', the crossing of rounds one to three. Left out: `?pace=` in the address,
+   *  else 'trot'. */
+  pace?: Pace;
 }
 
 /** The arrival by default. Jack, October 8, suggested aligning the camera as closely as possible to where the trees stand, then letting the photograph appear. The engine's cut
@@ -201,6 +204,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   // the window is COVER_HEX, which the room opens under.
   const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('arrival');
   const arriveBy: 'cut' | 'cloud' = o.arrival ?? (asked === 'cut' || asked === 'cloud' ? asked : ARRIVAL);
+  const paced = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('pace');
+  const pace: Pace = o.pace ?? (paced === 'gallop' ? 'gallop' : 'trot');
   const descent: IslandDescent & { photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number] } } = {
     position: [0, 2, 10],
     target: [0, 2, 0],
@@ -414,7 +419,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       const foot = createTreeFoot(terrain, env, o.snow === 'b' ? 'b' : 'a', detail);
       const scrub = createScrub(terrain, env);
       const drift = createSpindrift(terrain, env);
-      const team = o.dogs === false ? null : createDogs(terrain, env);
+      const team = o.dogs === false ? null : createDogs(terrain, env, pace);
       // the team appears with the island, never after it (ISLANDS 12: the island arrives whole, at once)
       if (team) ctx.hold(team.loaded);
       dogs = team;

@@ -1,15 +1,18 @@
 // The sled team on the island's ice: four pairs of Alaskan huskies on a gangline, a basket sled, the musher on
 // the runners and Jack at the front of the basket with his camera to his eye, as it was on the lake on
 // 24 March 2025. The dogs are a skinned husky (dogs-husky.ts, from pipeline/abisko_dogs.py) posed by numbers
-// (dogs-pose.ts): a gallop and a trot (dogs-gait.ts) and the resting team's acts (dogs-acts.ts).
+// (dogs-pose.ts): its gaits (dogs-gait.ts) and the resting team's acts (dogs-acts.ts).
 //
 // Two ways, by the address (?team=):
 // - rest (the default): the team waits on the ice near the shore in harness, the sled anchored and the musher on
 //   its runners. One dog at a time, a few seconds apart, does something (lies down, rolls on its back in the
 //   snow, sits and howls, shakes the snow off, wags, stands and stretches); between acts every dog is still but
-//   for its breath. A click on the ice sends the team: it gets up, gallops out over the far cut edge, and some
+//   for its breath. A click on the ice sends the team: it gets up, trots out over the far cut edge, and some
 //   seconds later trots back in from the other edge and settles at its spot.
 // - cross: the team crosses once on arrival and on a click, out of the void at one cut edge and off the other.
+//
+// And two paces (?pace=, read in def.ts): trot (the default), the working trot a tour team keeps on the lake;
+// gallop, the rotary gallop of rounds one to three, and its trot home, as they were.
 //
 // It is night, so the team is seen the way a team is seen at night: by the musher's headlamp (dogs-lamp.ts), a
 // warm point at his brow and a pool of its light over the snow and ice ahead of the dogs.
@@ -29,7 +32,7 @@ import { KIND, SLED, sledMesh } from './dogs-sled';
 import { createWake, swayAt } from './dogs-wake';
 import { createHuskies, HUSKY_URL, ORDER, teamFile } from './dogs-husky';
 import { blankPose, copyPose, lerpPose, type Pose } from './dogs-pose';
-import { GALLOP, TROT, gaitPose, runFace, standPose } from './dogs-gait';
+import { GALLOP, HOMEWARD, TROT, WORK, gaitPose, runFace, standPose } from './dogs-gait';
 import { createActs, type ActKind, type Acts, type Rest } from './dogs-acts';
 import { frameOf, type Terrain } from './terrain';
 import { createFigures, FIGURES_URL } from './figures';
@@ -96,6 +99,8 @@ const KNOT = 0.45;
 const STRIDE0 = [0.0, 0.56, 0.31, 0.83, 0.64, 0.17, 0.92, 0.45];
 const SIZE = [1.0, 0.97, 1.02, 1.0, 0.96, 1.03, 1.05, 1.02];
 const OTHER_LEAD = [0, 1, 1, 0, 0, 0, 1, 1];
+/** at a trot, the two that carry their tails up over their backs, as two of his team do (abisko-20250324-005, -015) */
+const CURL = [0, 0, 1, 0, 0, 1, 0, 0];
 /** the red-orange braided line of his frames (abisko-20250324-005, -015), linear */
 const ROPE: [number, number, number] = [0.62, 0.075, 0.022];
 /** the rope's radius (an 11 mm line) and how much longer than the span each kind of line is, at rest and at a run */
@@ -312,7 +317,10 @@ function lyingAt(terrain: Terrain): (x: number, z: number) => number {
 /** true inside the slab's square: the void beyond the cut edges is the wings, where nothing is seen */
 export const onStage = (half: number): N => abs(positionWorld.x).lessThanEqual(half).and(abs(positionWorld.z).lessThanEqual(half));
 
-export function createDogs(terrain: Terrain, env: Env): Dogs {
+/** the crossing's pace: the working trot (the default), or the gallop of rounds one to three */
+export type Pace = 'trot' | 'gallop';
+
+export function createDogs(terrain: Terrain, env: Env, pace: Pace = 'trot'): Dogs {
   const object = new THREE.Group();
   object.name = 'abisko-dogs';
   object.visible = false;
@@ -523,29 +531,40 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   }
   /** the leaders' station when a run begins, and seconds until the runners' tails are off the far edge */
   const lead0 = MODE === 'rest' ? restLead : -NOSE;
-  const G = GALLOP;
+  /** the gait out and the gait home */
+  const G = pace === 'gallop' ? GALLOP : WORK;
+  const H = pace === 'gallop' ? TROT : HOMEWARD;
   const crossS = (line.length - lead0 + TAIL_BACK + 0.6) / G.speed;
   const stance = (G.speed / G.freq) * G.duty;
+  const foreStance = (G.speed / G.freq) * (G.foreDuty ?? G.duty);
+  const foreAt = 0.235 + ((G.fore ?? 0.05) - 0.05);
 
-  const wake = createWake(terrain, env, line, {
+  /** every footfall of the crossing, which the wake lays its marks and spray from */
+  const footing = {
     speed: G.speed,
     lead0,
     freq: G.freq,
     duty: G.duty,
     dogs: Array.from({ length: COUNT }, (_, i) => ({ back: dogBack(i), side: (i % 2 ? -1 : 1) * LATERAL, size: SIZE[i], phase: STRIDE0[i], swap: !!OTHER_LEAD[i] })),
-    // where each paw lands in the dog's frame (dogs-gait.ts: the stance is centred under the hip and ahead of the shoulder)
+    // where each paw lands in the dog's frame (dogs-gait.ts: the stance is centred under the hip and by the shoulder;
+    // a left paw is on the dog's -z, as the skeleton has it: until round four the marks lay mirrored, 13 cm across
+    // from the paws that made them, measured with __dogs.paws)
     falls: [
-      { touch: G.touch[0], x: -0.17 + stance / 2, z: 0.07, hind: true },
-      { touch: G.touch[1], x: -0.17 + stance / 2, z: -0.07, hind: true },
-      { touch: G.touch[2], x: 0.235 + stance / 2, z: 0.067, hind: false },
-      { touch: G.touch[3], x: 0.235 + stance / 2, z: -0.067, hind: false },
+      { touch: G.touch[0], x: -0.17 + stance / 2, z: -0.07, hind: true },
+      { touch: G.touch[1], x: -0.17 + stance / 2, z: 0.07, hind: true },
+      { touch: G.touch[2], x: foreAt + foreStance / 2, z: -0.067, hind: false },
+      { touch: G.touch[3], x: foreAt + foreStance / 2, z: 0.067, hind: false },
     ],
+  };
+  const wake = createWake(terrain, env, line, {
+    ...footing,
     gauge: SLED.gauge,
     tailBack: TAIL_BACK,
     crossing: crossS,
     snow,
     lamp,
     thin: env.tier >= 3,
+    kick: G.kick,
   });
   object.add(wake.object);
   const FADE = crossS + wake.fade + 0.5;
@@ -553,7 +572,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   wake.set(1e5, 1e5);
 
   // ---- the team's clock ----
-  // rest: at its spot, acts by the scheduler; ready: getting up; run: the gallop out; away: off the slab;
+  // rest: at its spot, acts by the scheduler; ready: getting up; run: the crossing; away: off the slab;
   // home: trotting back in; idle (cross only): nothing on the ice
   type State = 'rest' | 'ready' | 'run' | 'away' | 'home' | 'idle';
   let state: State = MODE === 'rest' ? 'rest' : 'idle';
@@ -568,13 +587,13 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
   const HOME_DECEL = 2.2;
   // home: the leaders come in at the line's first edge (the sled follows them out of the wings)
   const homeDist = lead0 + NOSE + 0.3;
-  const homeT = (homeDist - HOME_DECEL) / TROT.speed + (2 * HOME_DECEL) / TROT.speed;
+  const homeT = (homeDist - HOME_DECEL) / H.speed + (2 * HOME_DECEL) / H.speed;
   /** the leaders' station on the way home, from the line's start edge, easing to a stop at the spot */
   const homeLead = (t: number) => {
     const s0 = lead0 - homeDist;
-    const cruise = (homeDist - HOME_DECEL) / TROT.speed;
-    if (t <= cruise) return s0 + TROT.speed * t;
-    const u = Math.min(1, (t - cruise) / ((2 * HOME_DECEL) / TROT.speed));
+    const cruise = (homeDist - HOME_DECEL) / H.speed;
+    if (t <= cruise) return s0 + H.speed * t;
+    const u = Math.min(1, (t - cruise) / ((2 * HOME_DECEL) / H.speed));
     return s0 + homeDist - HOME_DECEL + HOME_DECEL * (1 - (1 - u) * (1 - u));
   };
 
@@ -805,7 +824,7 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       const amt = MODE === 'rest' ? ease(e / 0.3) : 1;
       for (let i = 0; i < COUNT && ready; i++) {
         gait!(G, (e * G.freq) / SIZE[i] + STRIDE0[i], !!OTHER_LEAD[i], pose[i], amt);
-        runFace(pose[i], amt);
+        runFace(pose[i], amt, G.flex || !CURL[i] ? amt : 0.15 * amt);
         dirty[i] = 1;
       }
       breathe(now, 0);
@@ -819,11 +838,11 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       const lead = homeLead(t);
       const d = lead - (lead0 - homeDist);
       const v = (homeLead(t + 0.05) - homeLead(t - 0.05)) / 0.1;
-      const amt = Math.min(1, v / TROT.speed * 1.2);
-      const strideLen = TROT.speed / TROT.freq;
+      const amt = Math.min(1, v / H.speed * 1.2);
+      const strideLen = H.speed / H.freq;
       for (let i = 0; i < COUNT && ready; i++) {
-        gait!(TROT, d / strideLen / SIZE[i] + STRIDE0[i], !!OTHER_LEAD[i], pose[i], amt);
-        runFace(pose[i], 0.45 * amt);
+        gait!(H, d / strideLen / SIZE[i] + STRIDE0[i], !!OTHER_LEAD[i], pose[i], amt);
+        runFace(pose[i], 0.45 * amt, H === TROT || !CURL[i] ? 0.45 * amt : 0.15 * amt);
         dirty[i] = 1;
       }
       breathe(now, 0);
@@ -907,6 +926,18 @@ export function createDogs(terrain: Terrain, env: Env): Dogs {
       get ready() { return huskies.ready; },
       at: where,
       state: () => ({ state, since, acts: act.map((a, i) => (a.kind ? `${i}:${a.kind}` : `${i}:${dogRest[i]}`)) }),
+      /** the footfalls the wake is laid from, and each paw of dog i as last posed, in the world (the IK's foot: the
+       *  hind's fetlock, the fore's pastern), for checking that a mark lies under the paw that made it */
+      footing,
+      gait: G,
+      paws(i: number) {
+        const P = huskies.poser;
+        if (!P) return null;
+        P.solve(pose[i]);
+        const root = huskies.dogs[i].root;
+        root.updateMatrix();
+        return ['IKBackLeg.L', 'IKBackLeg.R', 'IKFrontLeg.L', 'IKFrontLeg.R'].map((n) => P.pos[P.index(n)].clone().applyMatrix4(root.matrix).toArray());
+      },
       /** each dog's place on the ice and heading (radians), for framing a camera */
       dogs: () => huskies.dogs.map((d) => [d.root.position.x, d.root.position.y, d.root.position.z, d.root.rotation.y]),
       /** hold dog i in an act t seconds in (from the rest it is in, or `from`); null lets the team go on */

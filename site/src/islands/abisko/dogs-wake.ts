@@ -47,6 +47,9 @@ export interface WakeOptions {
   lamp: Lamp;
   /** half the spray and no marks (tier 3) */
   thin: boolean;
+  /** how hard a paw and a runner throw the snow, 1 at a gallop (left out: 1): a trotting paw lifts more than it
+   *  drives, and throws fewer clumps, not so far */
+  kick?: number;
 }
 
 export interface Wake {
@@ -81,6 +84,7 @@ export function createWake(terrain: Terrain, env: Env, line: WakeLine, o: WakeOp
 
   // ---- the spray ----
   let clumps = 0;
+  const kick = o.kick ?? 1;
   {
     const data: number[] = [];
     /** one clump: where and when it leaves the ground, how it is thrown, how long it lasts, how big, how much (below 0: a chip of ice) */
@@ -102,10 +106,10 @@ export function createWake(terrain: Terrain, env: Env, line: WakeLine, o: WakeOp
         const snow = o.snow(x, z);
         const down = o.duty * period;
         if (snow > 0.25) {
-          const count = (f.hind ? 4 : 3) - (o.thin ? 2 : 0);
+          const count = Math.round(((f.hind ? 4 : 3) - (o.thin ? 2 : 0)) * kick);
           for (let k = 0; k < count; k++) {
-            const back = (0.9 + 2.7 * r()) * (f.hind ? 1.15 : 0.85), up = 0.45 + 2.0 * r() * r(), out = (r() - 0.5) * 1.5;
-            emit(x, z, touch + (0.3 + 0.8 * r()) * down, -pt.hx * back - pt.hz * out, up, -pt.hz * back + pt.hx * out, HANG * (0.32 + 0.56 * r()), 0.15 + 0.2 * r(), 0.45 + 0.55 * snow);
+            const back = (0.9 + 2.7 * r()) * (f.hind ? 1.15 : 0.85) * kick, up = (0.45 + 2.0 * r() * r()) * kick, out = (r() - 0.5) * 1.5 * kick;
+            emit(x, z, touch + (0.3 + 0.8 * r()) * down, -pt.hx * back - pt.hz * out, up, -pt.hz * back + pt.hx * out, HANG * (0.32 + 0.56 * r()), (0.15 + 0.2 * r()) * (0.5 + 0.5 * kick), 0.45 + 0.55 * snow);
           }
         } else if (r() < 0.4) {
           const back = 0.4 + 2.2 * r(), out = (r() - 0.5) * 2.4;
@@ -126,7 +130,7 @@ export function createWake(terrain: Terrain, env: Env, line: WakeLine, o: WakeOp
       const x = pt.x - pt.hz * a, z = pt.z + pt.hx * a;
       const snow = o.snow(x, z);
       if (snow > 0.25) {
-        const back = heel ? 0.3 + 1.5 * r() : 0.3 * r(), out = heel ? (r() - 0.5) * 0.9 : side * (0.5 + 1.3 * r()), up = 0.3 + (heel ? 1.5 : 0.8) * r() * r();
+        const back = (heel ? 0.3 + 1.5 * r() : 0.3 * r()) * kick, out = (heel ? (r() - 0.5) * 0.9 : side * (0.5 + 1.3 * r())) * kick, up = (0.3 + (heel ? 1.5 : 0.8) * r() * r()) * kick;
         emit(x, z, e, -pt.hx * back - pt.hz * out, up, -pt.hz * back + pt.hx * out, HANG * (0.4 + 0.6 * r()), 0.17 + 0.22 * r(), 0.45 + 0.55 * snow);
       } else if (r() < 0.3) {
         const back = 0.3 + 1.6 * r(), out = side * (0.2 + 1.6 * r());
