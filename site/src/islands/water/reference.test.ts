@@ -647,6 +647,77 @@ test('the open edge: a pulse sent at it leaves, and a swell enters at its own he
   }
 });
 
+// The breaking memory, on a section like the lookout's at x = 300 (a bar 1.9 m deep, a trough of 3.4 m, a terrace of
+// 2.5 m, a 1:8 beach): the record's swell breaks on the bar; without the memory the gate shuts over the terrace, where
+// the crests stand only 0.15 of the depth, and the bores turn back into a smooth swell: nothing breaks on the terrace.
+function terraceRun(hold: number, hs: number): { held: number; inner: number; brk98: number; hsIn: number; hsOut: number } {
+  const dx = 0.78125;
+  const nx = 3;
+  const ny = 420;
+  const level = -0.14;
+  const bed = new Float32Array(nx * ny);
+  const depthAt = (d: number): number => {
+    // d: metres out from the still waterline
+    if (d < 22) return d / 8;
+    if (d < 100) return 2.5;
+    if (d < 115) return 2.5 + (0.9 * (d - 100)) / 15;
+    if (d < 140) return 3.4;
+    if (d < 165) return 3.4 - (1.5 * (d - 140)) / 25;
+    if (d < 180) return 1.9;
+    if (d < 260) return 1.9 + (4.1 * (d - 180)) / 80;
+    return 6;
+  };
+  const jw = 20;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) bed[j * nx + i] = Math.fround(level - depthAt((j - jw) * dx));
+  const sim = W.createSim(bed, nx, ny, dx, { level, dt: 1 / 120, seaEdge: 'open', gate: [0.25, 0.45], hold, swell: W.recordSwell(hs) });
+  const rowAt = (d: number): number => jw + Math.round(d / dx);
+  let held = 0;
+  let inner = 0;
+  let n = 0;
+  let m = 0;
+  const brks: number[] = [];
+  const s1 = [0, 0];
+  const s2 = [0, 0];
+  const rows = [rowAt(95), rowAt(30)];
+  while (sim.time < 200) {
+    W.step(sim);
+    if (sim.time < 80 || sim.steps % 3) continue;
+    for (let j = rowAt(30); j <= rowAt(95); j++) {
+      const k = 4 * (j * nx + 1);
+      if (sim.H[k + 3] > 0.5) held++;
+      brks.push(sim.H[k + 2]);
+      n++;
+    }
+    if (sim.H[4 * (rows[1] * nx + 1) + 3] > 0.5) inner++;
+    rows.forEach((j, r) => {
+      const e = sim.H[4 * (j * nx + 1)];
+      s1[r] += e;
+      s2[r] += e * e;
+    });
+    m++;
+  }
+  brks.sort((x, y) => x - y);
+  const hsAt = (r: number): number => 4 * Math.sqrt(s2[r] / m - (s1[r] / m) ** 2);
+  return { held: held / n, inner: inner / m, brk98: brks[Math.floor(0.98 * brks.length)], hsIn: hsAt(0), hsOut: hsAt(1) };
+}
+
+test('the breaking memory: a bore that breaks on the bar keeps breaking across the terrace behind it', (t: any) => {
+  const off = terraceRun(0, W.RECORD_HS);
+  const on = terraceRun(2, W.RECORD_HS);
+  const calm = terraceRun(2, 0.4);
+  for (const [name, r] of [['without the memory', off], ['with it', on], ['with it, a 0.4 m swell', calm]] as const) {
+    t.diagnostic(
+      `${name}: a front held on the terrace ${(100 * r.held).toFixed(1)} % of the time (30 m out ${(100 * r.inner).toFixed(1)} %); ` +
+        `brk p98 ${r.brk98.toFixed(3)}; Hs ${r.hsIn.toFixed(2)} m 95 m out, ${r.hsOut.toFixed(2)} m 30 m out`,
+    );
+  }
+  assert.equal(off.held, 0, 'without the memory nothing is held');
+  assert.ok(on.inner > 0.04, 'with it the broken fronts reach the inner end of the terrace');
+  assert.ok(on.brk98 > 1.2 * off.brk98, 'and stay bores on the way (their fronts lift the water faster)');
+  assert.ok(on.hsOut < 0.92 * off.hsOut, 'and lose height to breaking as they cross it');
+  assert.ok(calm.held < 0.005, 'a swell that does not break holds nothing');
+});
+
 test('the CFL ceiling changes nothing while it is never reached', () => {
   const sum = (cflCap: number): number => {
     const sim = bay(192, { seaEdge: 'open', dt: 1 / 60, swell: W.recordSwell(), cflCap });

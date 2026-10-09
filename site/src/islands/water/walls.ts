@@ -75,6 +75,7 @@ import type { IslandContext, TslNode, WaterSpec, WaterWalls } from '../types';
 import type { Ripples } from './ripples';
 import type { WindSea } from './windsea';
 import { fadeToBackdrop, openFadeOf, type Backdrop } from './backdrop';
+import { lookLab } from './surface';
 import type { Solver } from './solver';
 
 /** As surface.ts: a cell is water when it holds more than this, and coverage fades in between these depths. */
@@ -231,9 +232,12 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
     return vec3(k.r, k.g, k.b);
   };
   // the surface's look (types.ts WaterLook, step 3b); read loosely so that this file stands without that type
-  const look = (spec as { look?: { absorption?: [number, number, number]; deep?: ColorRepresentation } }).look;
+  const look = lookLab(spec.look, ctx.query) as { absorption?: [number, number, number]; scattering?: number; deep?: ColorRepresentation } | undefined;
   const absorption = look?.absorption ?? ABSORPTION;
   const absorb: TslNode = vec3(absorption[0], absorption[1], absorption[2]);
+  // the beam attenuation of what is seen through the water (absorption and scattering; surface.ts T)
+  const sc = look?.scattering ?? 0;
+  const beam: TslNode = vec3(absorption[0] + sc, absorption[1] + sc, absorption[2] + sc);
   const deepColour = new Color(look?.deep ?? DEEP);
   const deep: TslNode = vec3(deepColour.r, deepColour.g, deepColour.b);
   // the clear water just under the surface: the deep colour turned a little toward green, lighter and paler
@@ -357,8 +361,8 @@ export function mountWalls(ctx: IslandContext, solver: Solver, spec: WaterSpec, 
       // as level from here in, and never nearer than half the column: the cut is not a pane of glass on sand)
       const sink: TslNode = max(normalize(positionWorld.sub(cameraPosition)).y.negate(), 0.2);
       const path: TslNode = up.add(column.mul(0.5)).div(sink);
-      const kept: TslNode = exp(absorb.mul(path).negate());
-      through = kept.mul(exp(absorb.mul(column.mul(1.15)).negate())).mul(shade);
+      const kept: TslNode = exp(beam.mul(path).negate());
+      through = kept.mul(exp(beam.mul(column.mul(1.15)).negate())).mul(shade);
       const body: TslNode = deep.mul(F(1).sub(kept)).mul(exp(absorb.mul(down.mul(0.8)).negate()));
       // the top metre: the light is strongest just under the surface
       const glow: TslNode = aqua.mul(exp(down.div(-3.5))).mul(F(1).sub(kept.y)).mul(0.65);
