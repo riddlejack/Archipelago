@@ -29,6 +29,7 @@ import metaNear from './cliff/face-near.json';
 import binNear from './cliff/face-near.bin?url';
 import { CHUNK_M, FIELD, RANGE, chunkGeometry, chunksOf, field, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
+import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
 
 export { stripBounce } from './cliff/bounce';
@@ -207,6 +208,7 @@ function stainTexture(meta: FaceMeta, buf: ArrayBuffer): StainMap | null {
  * shrubs over the talus, wind-shorn heath over the bank above the cap, clumps on the ledges where his cover has them.
  * Nothing near the cut planes (the face lies on the bake's wall there and the heath's own plants take over).
  */
+const BANK_SEED = 20260317 + 880;
 function plants(ctx: IslandContext, walls: Wall[]): void {
   const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as
     | ((c: IslandContext, p: [number, number, number], size: number, kind: string) => number)
@@ -231,12 +233,20 @@ function plants(ctx: IslandContext, walls: Wall[]): void {
       const hi = field(w, s, FIELD.y_hi);
       const talusTop = field(w, s, FIELD.talus_top);
       const ground = field(w, s, FIELD.y_ground);
-      // the bank: one clump every two or three square metres of slope, thicker toward the clifftop
-      for (let y = cap + 0.6 + rand() * 0.8; y < hi - 0.3; y += 1.1 + rand() * 1.4) {
+      // the bank: his scrub over the shoulder from the lookout is drifts of lit shrubs that merge, with the red-brown
+      // eroded bank bare between them (islands-australia-4, after heath3: a clump every two or three square metres,
+      // a quarter of them grey cushions, read from his vantage as a band of evenly spaced blue-grey domes). Shrubs and
+      // tussocks only, close together inside a drift (the heath's own outline, warped noise at about 14 and 5 m), none
+      // in the open; about the same count as before.
+      for (let y = cap + 0.6 + rand() * 0.6; y < hi - 0.3; y += 0.7 + rand() * 0.7) {
         const q = pointAt(w, s, y);
         if (!q.inside || q.kind !== 2 || !inSlab(q.p, 1.5)) continue;
-        const k = rand();
-        plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.45 + 0.7 * rand(), k < 0.55 ? 'shrub' : k < 0.8 ? 'cushion' : 'tussock');
+        const [x, z] = [q.p[0], q.p[2]];
+        const wx = (fbm(x, z, 9, BANK_SEED + 1) - 0.5) * 7;
+        const wz = (fbm(x + 41, z - 23, 9, BANK_SEED + 2) - 0.5) * 7;
+        const n = fbm(x + wx, z + wz, 14, BANK_SEED + 3) * 0.7 + fbm(x - wz, z + wx, 4.8, BANK_SEED + 4) * 0.3;
+        if (rand() > ramp(0.48, 0.56, n)) continue;
+        plant(ctx, [q.p[0] + nx * 0.15, q.p[1] - 0.1, q.p[2] + nz * 0.15], 0.6 + 0.7 * rand(), rand() < 0.78 ? 'shrub' : 'tussock');
         count++;
       }
       // the talus: the slump's dark shrubs over it, close together; only the slump's own cone (his cover's aprons
