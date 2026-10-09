@@ -907,6 +907,10 @@ vec3 farArm(float dx, float dy, float ye, float wall, vec3 col, vec3 air, Light 
   // (sideways of its ends they thin into the air within some 50 m, and toward the horizon there: no horizon is drawn)
   float lat = max(abs(P.x - C.x) - RAD * sin(FAR_HALF), 0.0);
   float k = (ang < FAR_HALF ? smoothstep(-0.6, 0.3, fromArm) : 1.0) * exp(-lat / 12.0) * mix(1.0, smoothstep(0.003, 0.026, -dy), smoothstep(0.0, 3.0, lat));
+  // (and across the window: nearer the eye the square is narrower than the arm's ends stand apart in the picture,
+  // and the band would run on to the window's edges, across the rail)
+  float endZ = C.y + RAD * cos(FAR_HALF);
+  k *= exp(-max(abs(dx - C.x / endZ) - RAD * sin(FAR_HALF) / endZ, 0.0) / 0.035);
   for (int e = 0; e < 2; e++) {
     float the = e == 0 ? -FAR_HALF : FAR_HALF;
     vec2 ev = vec2(sin(the), cos(the));
