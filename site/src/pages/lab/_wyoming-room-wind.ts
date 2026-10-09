@@ -1,4 +1,6 @@
-// SPIKE: wind on ground that was drawn once. Each piece of the ride (_wyoming-room-ride.ts) keeps three layers as GPU
+// Wind on ground that was drawn once (the room, October 9: pieces are STRIPS a third of the window tall; the kept
+// layers are the picture, the height, and the bare ground at half size; a strip has a canvas only near the window;
+// the trail is baked into the layers, see BAKE_FRAG). Each piece of the ride (_wyoming-room-ride.ts) keeps three layers as GPU
 // textures on the engine's own WebGPU device: the picture, the same picture with the sage's leaves and wood hidden
 // (what shows where a crown leans away), and how tall each pixel stands over the ground (metres, from two depth
 // draws under the parallel lens: with the plants and without). A page-laid canvas per piece is a WebGPU canvas on
@@ -30,7 +32,7 @@ const VERT = /* wgsl */ `
 const HEIGHT_FRAG = /* wgsl */ `
 struct HU { near: f32, far: f32, mode: f32, sinP: f32, hmax: f32, p0: f32, p1: f32, p2: f32 };
 @group(0) @binding(0) var<uniform> u: HU;
-@group(0) @binding(1) var dFull: texture_depth_multisampled_2d;
+@group(0) @binding(1) var dFull: texture_depth_2d;
 @group(0) @binding(2) var dBare: texture_2d<f32>;
 // metres along the line of sight for a stored depth: 0 linear, 1 reversed linear, 2 logarithmic
 fn dist(d: f32) -> f32 {
@@ -39,7 +41,7 @@ fn dist(d: f32) -> f32 {
   return u.near + d * (u.far - u.near);
 }
 fn tall(p: vec2i, s: i32) -> f32 {
-  return max(textureLoad(dBare, p, 0).r - dist(textureLoad(dFull, p, s)), 0.0) * u.sinP;
+  return max(textureLoad(dBare, clamp(p, vec2i(0), vec2i(textureDimensions(dFull)) - vec2i(1)), 0).r - dist(textureLoad(dFull, p, 0)), 0.0) * u.sinP;
 }
 @fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let p = vec2i(pos.xy);
@@ -59,7 +61,7 @@ fn tall(p: vec2i, s: i32) -> f32 {
 const BARE_FRAG = /* wgsl */ `
 struct HU { near: f32, far: f32, mode: f32, sinP: f32, hmax: f32, p0: f32, p1: f32, p2: f32 };
 @group(0) @binding(0) var<uniform> u: HU;
-@group(0) @binding(1) var dFull: texture_depth_multisampled_2d;
+@group(0) @binding(1) var dFull: texture_depth_2d;
 fn dist(d: f32) -> f32 {
   if (u.mode > 1.5) { return u.near * pow(u.far / u.near, d); }
   if (u.mode > 0.5) { return u.near + (1.0 - d) * (u.far - u.near); }
@@ -68,7 +70,7 @@ fn dist(d: f32) -> f32 {
 @fragment fn f(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let p = vec2i(pos.xy);
   // the nearest of the four samples: a plant must stand clear of every one of them to count as tall
-  let d = min(min(dist(textureLoad(dFull, p, 0)), dist(textureLoad(dFull, p, 1))), min(dist(textureLoad(dFull, p, 2)), dist(textureLoad(dFull, p, 3))));
+  let d = min(min(dist(textureLoad(dFull, p, 0)), dist(textureLoad(dFull, p, 0))), min(dist(textureLoad(dFull, p, 0)), dist(textureLoad(dFull, p, 0))));
   return vec4f(d, 0.0, 0.0, 1.0);
 }`;
 
@@ -179,7 +181,7 @@ fn field(G: vec2f) -> f32 {
   if (u.show > 0.5) {
     let h = tallAt(p);
     if (u.show < 1.5) { return vec4f(vec3f(h / 1.5), 1.0); }
-    if (u.show < 2.5) { return vec4f(textureLoad(bare, p, 0).rgb, 1.0); }
+    if (u.show < 2.5) { return vec4f(textureLoad(bare, p / 2, 0).rgb, 1.0); }
     let gg = field(G) * 20.0;
     return vec4f(max(gg, 0.0), abs(gg) * 0.3, max(-gg, 0.0), 1.0);
   }
@@ -202,7 +204,7 @@ fn field(G: vec2f) -> f32 {
   var rgb: vec3f;
   if (bestH < 0.0) {
     if (nearE <= 1.5) { bestH = nearH; bestS = nearS; rgb = colAt(bestS); }
-    else { bestH = 0.0; rgb = textureLoad(bare, p, 0).rgb; }
+    else { bestH = 0.0; rgb = textureLoad(bare, p / 2, 0).rgb; }
   } else { rgb = colAt(bestS); }
   // leaves turning: a small flicker of light that rides with the leaf, more in a gust
   if (u.shimmer > 0.0 && bestH > 0.05) {
@@ -214,11 +216,67 @@ fn field(G: vec2f) -> f32 {
   }
   return vec4f(rgb, 1.0);
 }`;
+// ---- the bake (the room, October 9): a strip's kept layers from the scratch ones. Off the trail it is a copy. On the
+// trail a plant whose foot is inside (the room decides per plant and hands a MAP: R the nearest plant is removed,
+// G a kept plant's shade may fall here, B a kept plant's foot is here) is replaced whole by the ground drawn with no
+// plants and no shade, its height zeroed, and the trail's earth is worn paler.
+const BAKE_FRAG = /* wgsl */ `
+struct B { mapOrg: vec2f, origin: vec2f, cell: f32, lift: f32, trail: f32, pxm: f32, pale: vec4f };
+@group(0) @binding(0) var<uniform> u: B;
+@group(0) @binding(1) var col: texture_2d<f32>;
+@group(0) @binding(2) var bareF: texture_2d<f32>;
+@group(0) @binding(3) var naked: texture_2d<f32>;
+@group(0) @binding(4) var hgt: texture_2d<f32>;
+@group(0) @binding(5) var map: texture_2d<f32>;
+@group(0) @binding(6) var smp: sampler;
+fn hash(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(12.9898, 78.233))) * 43758.5453); }
+fn mapAt(q: vec2f) -> vec4f { return textureSampleLevel(map, smp, ((q - u.mapOrg) / u.cell) / vec2f(textureDimensions(map)), 0.0); }
+fn worn(base: vec3f, t: f32, q: vec2f) -> vec3f {
+  if (t <= 0.0) { return base; }
+  let m = (q + u.origin) / u.pxm; // metres on the page
+  var w = mix(base, u.pale.rgb, 0.55) * 1.04;
+  // hoof scuffs: small darker dents, one in three cells of 16 cm
+  let c = floor(m * 6.0); let r = hash(c);
+  let d = length((fract(m * 6.0) - vec2f(0.5) - (vec2f(hash(c + 3.1), hash(c + 9.7)) - vec2f(0.5)) * 0.4) * vec2f(1.0, 1.5));
+  w *= 1.0 - 0.09 * step(r, 0.34) * smoothstep(0.3, 0.12, d);
+  w *= 1.0 + 0.05 * (hash(floor(m * 40.0)) - 0.5);
+  return mix(base, w, t);
+}
+fn ground(p: vec2i, q: vec2f, crown: bool) -> vec3f {
+  let m = mapAt(q);
+  var base = textureLoad(col, p, 0).rgb;
+  if (crown) { base = textureLoad(bareF, p, 0).rgb; }
+  if (m.r > 0.5 && m.g < 0.5) { base = textureLoad(naked, p, 0).rgb; }
+  return worn(base, smoothstep(0.35, 0.65, m.r), q);
+}
+struct Out { @location(0) c: vec4f, @location(1) h: vec4f };
+@fragment fn f(@builtin(position) pos: vec4f) -> Out {
+  let p = vec2i(pos.xy);
+  let hr = textureLoad(hgt, p, 0).r;
+  var o: Out;
+  o.c = vec4f(textureLoad(col, p, 0).rgb, 1.0); o.h = vec4f(hr, 0.0, 0.0, 1.0);
+  if (u.trail < 0.5) { return o; }
+  if (hr > 0.0) {
+    let h = hr * hr * ${HMAX}.0;
+    let own = mapAt(pos.xy + vec2f(0.0, h * u.lift));
+    // a removed plant's pixel goes, unless a kept plant's foot is under it (then it stays as that plant's body)
+    if (own.r > 0.5 && mapAt(pos.xy).b < 0.5) { o.c = vec4f(ground(p, pos.xy, true), 1.0); o.h = vec4f(0.0, 0.0, 0.0, 1.0); }
+    return o;
+  }
+  o.c = vec4f(ground(p, pos.xy, false), 1.0);
+  return o;
+}
+// the bare ground kept for the wind (what shows where a crown leans away), half the pixels each way
+@fragment fn fh(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let p = vec2i(pos.xy) * 2;
+  if (u.trail < 0.5) { return vec4f(textureLoad(bareF, p, 0).rgb, 1.0); }
+  return vec4f(ground(p, vec2f(p) + vec2f(0.5), true), 1.0);
+}`;
 
 export interface WindOptions {
   device: any; // GPUDevice (the engine's)
-  /** piece size, device px */
-  width: number; height: number;
+  /** strip size, device px; the window's height, CSS px */
+  width: number; height: number; winH: number;
   /** device px a metre; device px a CSS px */
   pxm: number; dpr: number;
   sinP: number; cosP: number; v0: number;
@@ -229,25 +287,35 @@ export interface WindOptions {
   smooth: number;
   hover: { lean: number; radius: number; front: number };
 }
-interface Layers { k: number; canvas: HTMLCanvasElement; ctx: any; col: any; bare: any | null; hgt: any | null; ubuf: any; bind: any | null; bindKey: string; readyAt: number; stale: boolean }
+export interface TrailMap { data: Uint8Array; w: number; h: number; x0: number; y0: number; cell: number; pale: [number, number, number] }
+interface Layers { k: number; canvas: HTMLCanvasElement; ctx: any | null; col: any | null; bare: any | null; hgt: any | null; ubuf: any; bind: any | null; readyAt: number; stale: boolean }
 
 export function createWind(o: WindOptions) {
   const dev = o.device;
   const g = (globalThis as any);
   const TU = g.GPUTextureUsage, BU = g.GPUBufferUsage;
   const format: string = (navigator as any).gpu.getPreferredCanvasFormat();
-  const W = o.width, H = o.height;
+  const W = o.width, H = o.height, W2 = Math.ceil(W / 2), H2 = Math.ceil(H / 2);
   const mod = (code: string): any => dev.createShaderModule({ code });
   const vert = mod(VERT);
-  const windPipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: mod(WIND_FRAG), entryPoint: 'f', targets: [{ format }] }, primitive: { topology: 'triangle-list' } });
-  const heightPipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: mod(HEIGHT_FRAG), entryPoint: 'f', targets: [{ format: 'r8unorm' }] }, primitive: { topology: 'triangle-list' } });
-  const barePipe = dev.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: mod(BARE_FRAG), entryPoint: 'f', targets: [{ format: 'r32float' }] }, primitive: { topology: 'triangle-list' } });
-  const blurPipe = (fmt: string): any => dev.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: mod(BLUR_FRAG), entryPoint: 'f', targets: [{ format: fmt }] }, primitive: { topology: 'triangle-list' } });
-  const blurA = blurPipe('rg16float'), blurB = blurPipe('r8unorm');
+  const pipe = (code: any, entry: string, fmts: string[]): any => dev.createRenderPipeline({ layout: 'auto', vertex: { module: vert, entryPoint: 'v' }, fragment: { module: code, entryPoint: entry, targets: fmts.map((format) => ({ format })) }, primitive: { topology: 'triangle-list' } });
+  const windPipe = pipe(mod(WIND_FRAG), 'f', [format]);
+  const heightPipe = pipe(mod(HEIGHT_FRAG), 'f', ['r8unorm']);
+  const barePipe = pipe(mod(BARE_FRAG), 'f', ['r32float']);
+  const blurMod = mod(BLUR_FRAG), bakeMod = mod(BAKE_FRAG);
+  const blurA = pipe(blurMod, 'f', ['rg16float']), blurB = pipe(blurMod, 'f', ['r8unorm']);
+  const bakePipe = pipe(bakeMod, 'f', ['rgba8unorm', 'r8unorm']), bakeHalf = pipe(bakeMod, 'fh', ['rgba8unorm']);
+  const linear = dev.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   const bbufA = dev.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST }), bbufB = dev.createBuffer({ size: 16, usage: BU.UNIFORM | BU.COPY_DST });
-  const tex = (fmt: string, w = W, h = H): any => dev.createTexture({ size: [w, h], format: fmt, usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT });
-  const none = tex('rgba8unorm', 1, 1), noneH = tex('r8unorm', 1, 1); // stand-ins: a piece with no neighbour, a layer not yet made
+  // every texture made here is counted (bytes), so the room can say what it holds
+  const BPP: Record<string, number> = { rgba8unorm: 4, r8unorm: 1, r32float: 4, rg16float: 4 };
+  let bytes = 0;
+  const sizes = new WeakMap<object, number>();
+  const tex = (fmt: string, w = W, h = H): any => { const t = dev.createTexture({ size: [w, h], format: fmt, usage: TU.TEXTURE_BINDING | TU.COPY_DST | TU.RENDER_ATTACHMENT }); sizes.set(t, w * h * BPP[fmt]); bytes += w * h * BPP[fmt]; return t; };
+  const kill = (t: any): null => { if (t) { bytes -= sizes.get(t) ?? 0; t.destroy(); } return null; };
+  const none = tex('rgba8unorm', 1, 1), noneH = tex('r8unorm', 1, 1); // stand-ins: a strip with no neighbour
   const hbuf = dev.createBuffer({ size: 32, usage: BU.UNIFORM | BU.COPY_DST });
+  const kbuf = dev.createBuffer({ size: 48, usage: BU.UNIFORM | BU.COPY_DST });
   const from = (o.wind.fromDeg * Math.PI) / 180;
   const dirE = -Math.sin(from), dirN = -Math.cos(from);
   const UN = 20 + 4 + GUSTS * 4;
@@ -258,74 +326,76 @@ export function createWind(o: WindOptions) {
   let frozen: number | null = null;
   let show = 0;
   const now = (): number => frozen ?? (performance.now() - t00) / 1000;
-  const live = { gain: o.gain, shimmer: o.shimmer, on: true };
+  /** amp: the whole wind's share (the room holds it at 0 until the page is let go, then eases it in) */
+  const live = { gain: o.gain, shimmer: o.shimmer, on: true, amp: 1 };
 
+  // ---- the scratch layers one strip is made in (freed when the ride rests)
+  const S: Record<string, any> = {};
+  const scratch = (name: string, fmt: string): any => (S[name] ??= tex(fmt));
+  const freeScratch = (): void => { for (const k of Object.keys(S)) { kill(S[k]); delete S[k]; } };
+  const copyFrom = (source: HTMLCanvasElement, into: any): void => { dev.queue.copyExternalImageToTexture({ source }, { texture: into }, [W, H]); };
+  /** The engine's canvas, just drawn (same task): the picture, the picture without plants, and without their shade too. */
+  const setColour = (source: HTMLCanvasElement): void => copyFrom(source, scratch('col', 'rgba8unorm'));
+  const setBare = (source: HTMLCanvasElement): void => copyFrom(source, scratch('bare', 'rgba8unorm'));
+  const setNaked = (source: HTMLCanvasElement): void => copyFrom(source, scratch('naked', 'rgba8unorm'));
+  const quad = (p: any, bind: any, targets: any[]): void => {
+    const enc = dev.createCommandEncoder();
+    const pass = enc.beginRenderPass({ colorAttachments: targets.map((t) => ({ view: t.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] })) });
+    pass.setPipeline(p); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
+    dev.queue.submit([enc.finish()]);
+  };
+  const bg = (p: any, entries: any[]): any => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: entries.map((resource, binding) => ({ binding, resource })) });
+  /** The height layer from two draws' depth (GPUTexture, one sample): first the scene without the plants
+   *  (setBareDepth), then with them (setHeight). mode: 0 linear depth, 1 reversed, 2 logarithmic. */
+  const setBareDepth = (depth: any, near: number, far: number, mode: 0 | 1 | 2): void => {
+    dev.queue.writeBuffer(hbuf, 0, new Float32Array([near, far, mode, o.sinP, HMAX, 0, 0, 0]));
+    quad(barePipe, bg(barePipe, [{ buffer: hbuf }, depth.createView()]), [scratch('dist', 'r32float')]);
+  };
+  const setHeight = (depth: any, near: number, far: number, mode: 0 | 1 | 2): void => {
+    dev.queue.writeBuffer(hbuf, 0, new Float32Array([near, far, mode, o.sinP, HMAX, 0, 0, 0]));
+    const sigma = o.smooth, raw = scratch('raw', 'r8unorm'), out = scratch('hgt', 'r8unorm');
+    quad(heightPipe, bg(heightPipe, [{ buffer: hbuf }, depth.createView(), S.dist.createView()]), [sigma > 0 ? raw : out]);
+    if (sigma > 0) {
+      const blurT = scratch('blur', 'rg16float');
+      dev.queue.writeBuffer(bbufA, 0, new Float32Array([1, 0, sigma, 0]));
+      dev.queue.writeBuffer(bbufB, 0, new Float32Array([0, 1, sigma, 1]));
+      quad(blurA, bg(blurA, [{ buffer: bbufA }, raw.createView(), raw.createView()]), [blurT]);
+      quad(blurB, bg(blurB, [{ buffer: bbufB }, blurT.createView(), raw.createView()]), [out]);
+    }
+  };
   const attach = (k: number, canvas: HTMLCanvasElement): Layers => {
     let L = pieces.get(k);
     if (L) return L;
-    canvas.width = W; canvas.height = H;
-    const ctx = (canvas as any).getContext('webgpu');
-    ctx.configure({ device: dev, format, alphaMode: 'opaque' });
-    L = { k, canvas, ctx, col: tex('rgba8unorm'), bare: null, hgt: null, ubuf: dev.createBuffer({ size: UN * 4, usage: BU.UNIFORM | BU.COPY_DST }), bind: null, bindKey: '', readyAt: 0, stale: true };
+    L = { k, canvas, ctx: null, col: null, bare: null, hgt: null, ubuf: dev.createBuffer({ size: UN * 4, usage: BU.UNIFORM | BU.COPY_DST }), bind: null, readyAt: 0, stale: true };
     pieces.set(k, L);
     return L;
   };
-  /** The engine's canvas, just drawn, into a layer (same task as the draw). */
-  const copyFrom = (source: HTMLCanvasElement, into: any): void => {
-    dev.queue.copyExternalImageToTexture({ source }, { texture: into }, [W, H]);
-  };
-  const setColour = (k: number, canvas: HTMLCanvasElement, source: HTMLCanvasElement): void => {
+  /** The strip's kept layers from the scratch ones (the picture, the height, the bare ground at half size). */
+  const bake = (k: number, canvas: HTMLCanvasElement, trail: TrailMap | null): void => {
     const L = attach(k, canvas);
-    copyFrom(source, L.col);
-    L.stale = true;
-    paint(L, now(), true);
-  };
-  const setBare = (k: number, source: HTMLCanvasElement): void => {
-    const L = pieces.get(k);
-    if (!L) return;
-    L.bare ??= tex('rgba8unorm');
-    copyFrom(source, L.bare);
-  };
-  /** The height layer from two draws' multisampled depth (GPUTexture): first the scene without the plants
-   *  (setBareDepth), then with them (setHeight). mode: 0 linear depth, 1 reversed, 2 logarithmic. */
-  let bareDist: any = null, rawH: any = null, blurT: any = null;
-  const quad = (pipe: any, bind: any, target: any): void => {
-    const enc = dev.createCommandEncoder();
-    const pass = enc.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
-    pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.draw(3); pass.end();
-    dev.queue.submit([enc.finish()]);
-  };
-  const setBareDepth = (depth: any, near: number, far: number, mode: 0 | 1 | 2): void => {
-    bareDist ??= tex('r32float');
-    dev.queue.writeBuffer(hbuf, 0, new Float32Array([near, far, mode, o.sinP, HMAX, 0, 0, 0]));
-    quad(barePipe, dev.createBindGroup({ layout: barePipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: hbuf } }, { binding: 1, resource: depth.createView() }] }), bareDist);
-  };
-  const setHeight = (k: number, depth: any, near: number, far: number, mode: 0 | 1 | 2): void => {
-    const L = pieces.get(k);
-    if (!L || !bareDist) return;
-    L.hgt ??= tex('r8unorm');
-    dev.queue.writeBuffer(hbuf, 0, new Float32Array([near, far, mode, o.sinP, HMAX, 0, 0, 0]));
-    const sigma = o.smooth;
-    rawH ??= tex('r8unorm');
-    quad(heightPipe, dev.createBindGroup({ layout: heightPipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: hbuf } }, { binding: 1, resource: depth.createView() }, { binding: 2, resource: bareDist.createView() }] }), sigma > 0 ? rawH : L.hgt);
-    if (sigma > 0) {
-      blurT ??= tex('rg16float');
-      dev.queue.writeBuffer(bbufA, 0, new Float32Array([1, 0, sigma, 0]));
-      dev.queue.writeBuffer(bbufB, 0, new Float32Array([0, 1, sigma, 1]));
-      const bg = (pipe: any, buf: any, src: any): any => dev.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: buf } }, { binding: 1, resource: src.createView() }, { binding: 2, resource: rawH.createView() }] });
-      quad(blurA, bg(blurA, bbufA, rawH), blurT);
-      quad(blurB, bg(blurB, bbufB, blurT), L.hgt);
+    L.col ??= tex('rgba8unorm'); L.hgt ??= tex('r8unorm'); L.bare ??= tex('rgba8unorm', W2, H2);
+    let map = none;
+    if (trail) {
+      map = dev.createTexture({ size: [trail.w, trail.h], format: 'rgba8unorm', usage: TU.TEXTURE_BINDING | TU.COPY_DST });
+      dev.queue.writeTexture({ texture: map }, trail.data, { bytesPerRow: trail.w * 4 }, [trail.w, trail.h]);
     }
+    dev.queue.writeBuffer(kbuf, 0, new Float32Array([trail?.x0 ?? 0, trail?.y0 ?? 0, 0, k * H, trail?.cell ?? 1, o.cosP * o.pxm, trail ? 1 : 0, o.pxm, ...(trail?.pale ?? [0, 0, 0]), 1]));
+    const ent = (p: any): any => bg(p, [{ buffer: kbuf }, S.col.createView(), S.bare.createView(), (S.naked ?? S.bare).createView(), S.hgt.createView(), map.createView(), linear]);
+    quad(bakePipe, ent(bakePipe), [L.col, L.hgt]);
+    const nk = (S.naked ?? S.bare).createView();
+    quad(bakeHalf, dev.createBindGroup({ layout: bakeHalf.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: kbuf } }, { binding: 1, resource: S.col.createView() }, { binding: 2, resource: S.bare.createView() }, { binding: 3, resource: nk }, { binding: 5, resource: map.createView() }, { binding: 6, resource: linear }] }), [L.bare]);
+    if (trail) map.destroy();
     L.readyAt = now();
     L.stale = true;
     for (const n of [k - 1, k + 1]) { const q = pieces.get(n); if (q) q.stale = true; }
   };
+  const unconfigure = (L: Layers): void => { if (L.ctx) { try { L.ctx.unconfigure(); } catch { /* gone */ } L.ctx = null; L.canvas.width = 0; L.canvas.height = 0; } };
   const drop = (k: number): void => {
     const L = pieces.get(k);
     if (!L) return;
     pieces.delete(k);
-    try { L.ctx.unconfigure(); } catch { /* gone */ }
-    L.col.destroy(); L.bare?.destroy(); L.hgt?.destroy(); L.ubuf.destroy();
+    unconfigure(L);
+    kill(L.col); kill(L.bare); kill(L.hgt); L.ubuf.destroy();
     for (const n of [k - 1, k + 1]) { const q = pieces.get(n); if (q) q.stale = true; }
   };
 
@@ -336,8 +406,8 @@ export function createWind(o: WindOptions) {
       const v = (t: any): any => t.createView();
       L.bind = dev.createBindGroup({ layout: windPipe.getBindGroupLayout(0), entries: [
         { binding: 0, resource: { buffer: L.ubuf } },
-        { binding: 1, resource: v(L.col) }, { binding: 2, resource: v(L.bare ?? L.col) }, { binding: 3, resource: v(L.hgt ?? noneH) },
-        // a neighbour without its height yet stands in as this piece's own edge rows (flat ground would tear a crown at the seam)
+        { binding: 1, resource: v(L.col) }, { binding: 2, resource: v(L.bare) }, { binding: 3, resource: v(L.hgt) },
+        // a neighbour not yet made stands in as this strip's own edge rows (flat ground would tear a crown at the seam)
         { binding: 4, resource: v(full(up) ? up.col : none) }, { binding: 5, resource: v(full(up) ? up.hgt : noneH) },
         { binding: 6, resource: v(full(dn) ? dn.col : none) }, { binding: 7, resource: v(full(dn) ? dn.hgt : noneH) },
       ] });
@@ -345,33 +415,39 @@ export function createWind(o: WindOptions) {
     }
     return L.bind;
   };
-  const paint = (L: Layers, t: number, still = false, band: [number, number] = [0, H], enc0?: any): void => {
+  const paint = (L: Layers, t: number, band: [number, number] = [0, H]): void => {
+    if (!L.col) return;
+    if (!L.ctx) {
+      L.canvas.width = W; L.canvas.height = H;
+      L.ctx = (L.canvas as any).getContext('webgpu');
+      L.ctx.configure({ device: dev, format, alphaMode: 'opaque' });
+    }
     const d = data;
-    const ramp = L.hgt && L.bare && live.on && !still ? Math.min(1, Math.max(0, (t - L.readyAt) / 0.6)) : 0;
+    const ramp = live.on ? Math.min(1, Math.max(0, (t - L.readyAt) / 0.6)) : 0;
     d[0] = 0; d[1] = L.k * H; d[2] = W; d[3] = H; d[4] = band[0]; d[5] = band[1];
-    d[6] = t; d[7] = frozen !== null && L.hgt && L.bare && live.on ? 1 : ramp * ramp * (3 - 2 * ramp);
+    d[6] = t; d[7] = (frozen !== null && live.on ? 1 : ramp * ramp * (3 - 2 * ramp)) * live.amp;
     d[8] = dirE; d[9] = dirN; d[10] = o.wind.speed; d[11] = o.pxm;
     d[12] = o.sinP; d[13] = o.cosP; d[14] = o.v0; d[15] = live.gain;
     d[16] = live.shimmer; d[17] = o.marks ? 1 : 0; d[18] = o.dpr; d[19] = show;
     d[20] = o.hover.lean; d[21] = o.hover.radius; d[22] = o.hover.front; d[23] = 0;
     for (let i = 0; i < GUSTS; i++) { const q = gusts[i]; const j = 24 + i * 4; if (q) { d[j] = q.x; d[j + 1] = q.y; d[j + 2] = q.t; d[j + 3] = q.s; } else d[j + 3] = 0; }
     dev.queue.writeBuffer(L.ubuf, 0, d);
-    const enc = enc0 ?? dev.createCommandEncoder();
+    const enc = dev.createCommandEncoder();
     const pass = enc.beginRenderPass({ colorAttachments: [{ view: L.ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
     pass.setPipeline(windPipe); pass.setBindGroup(0, bindFor(L)); pass.draw(3); pass.end();
-    if (!enc0) dev.queue.submit([enc.finish()]);
+    dev.queue.submit([enc.finish()]);
   };
 
-  // ---- the frame loop: only pieces in the window (and a margin) are painted; the rest hold their last picture
+  // ---- the frame loop: only strips in the window (and a margin) have a canvas of their own and are painted
   const stat = { frames: 0, scriptMs: 0, worstMs: 0, painted: 0, last: 0 };
   let running = true;
-  let wasVisible = new Set<number>();
   const visible = (): { L: Layers; band: [number, number] }[] => {
-    const y0 = (window.scrollY - o.margin) * o.dpr, y1 = (window.scrollY + window.innerHeight + o.margin) * o.dpr;
+    const y0 = (window.scrollY - o.margin) * o.dpr, y1 = (window.scrollY + o.winH + o.margin) * o.dpr;
     const out: { L: Layers; band: [number, number] }[] = [];
     for (const L of pieces.values()) {
       const top = L.k * H;
-      if (top + H <= y0 || top >= y1) continue;
+      if (!L.col) continue;
+      if (top + H <= y0 || top >= y1) { unconfigure(L); continue; }
       out.push({ L, band: [Math.max(0, y0 - top), Math.min(H, y1 - top)] });
     }
     return out;
@@ -382,11 +458,7 @@ export function createWind(o: WindOptions) {
     const t = now();
     while (gusts.length && t - gusts[0].t > 3) gusts.shift();
     const vis = visible();
-    const seen = new Set<number>();
-    for (const { L, band } of vis) { paint(L, t, false, band); seen.add(L.k); }
-    // a piece that has just left the margin is left as the still picture whole (no line where the painted band ended)
-    for (const k of wasVisible) if (!seen.has(k)) { const L = pieces.get(k); if (L) paint(L, t, true); }
-    wasVisible = seen;
+    for (const { L } of vis) paint(L, t);
     const ms = performance.now() - a0;
     stat.frames++; stat.scriptMs += ms; stat.last = ms; stat.painted = vis.length;
     if (ms > stat.worstMs) stat.worstMs = ms;
@@ -402,7 +474,7 @@ export function createWind(o: WindOptions) {
     while (gusts.length > GUSTS) gusts.shift();
   };
   const onMove = (e: PointerEvent): void => {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || live.amp <= 0) return;
     const el = e.target as Element | null;
     if (el && el.closest && el.closest('.ph, [data-wind-none]')) { lastX = -1e9; return; }
     const d = Math.hypot(e.pageX - lastX, e.pageY - lastY), t = now();
@@ -413,12 +485,18 @@ export function createWind(o: WindOptions) {
   window.addEventListener('pointermove', onMove, { passive: true });
 
   return {
-    attach, setColour, setBare, setBareDepth, setHeight, drop, gustAt, live, stat, pieces,
+    attach, setColour, setBare, setNaked, setBareDepth, setHeight, bake, drop, freeScratch, gustAt, live, stat, pieces,
+    /** bytes of GPU texture this module holds: the strips' kept layers, the scratch, and the strips' canvases (reckoned at two buffers each) */
+    mem: (): { layers: number; scratch: number; canvases: number; configured: number } => {
+      let sc = 0; for (const k of Object.keys(S)) sc += sizes.get(S[k]) ?? 0;
+      let n = 0; for (const L of pieces.values()) if (L.ctx) n++;
+      return { layers: bytes - sc, scratch: sc, canvases: n * W * H * 4 * 2, configured: n };
+    },
     gustCount: (): number => gusts.length,
     freeze: (t: number | null): void => { frozen = t; },
     show: (n: number): void => { show = n; },
     now,
-    /** ms of GPU a wind frame costs: the window's pieces painted n times in one frame, timed to the GPU's end, against once. */
+    /** ms of GPU a wind frame costs: the window's strips painted n times in one frame, timed to the GPU's end, against once. */
     bench: async (n = 8, rounds = 6): Promise<{ one: number; many: number; perPassMs: number; pieces: number }> => {
       const run = async (m: number): Promise<number> => {
         let best = 1e9;
@@ -427,7 +505,7 @@ export function createWind(o: WindOptions) {
           await dev.queue.onSubmittedWorkDone();
           const a0 = performance.now();
           const t = now();
-          for (let i = 0; i < m; i++) for (const { L, band } of visible()) paint(L, t + i * 0.01, false, band);
+          for (let i = 0; i < m; i++) for (const { L } of visible()) paint(L, t + i * 0.01);
           await dev.queue.onSubmittedWorkDone();
           best = Math.min(best, performance.now() - a0);
         }
