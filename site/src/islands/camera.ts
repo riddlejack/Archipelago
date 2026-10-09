@@ -783,10 +783,12 @@ export class CameraRig {
   /** The eye as numbers (world metres, degrees): what C copies. */
   pose(): EyePose {
     const p = this.path ? this.flown.position : this.eye;
+    // in a flight, the view flown (the eye's own heading and pitch wait to come back with endFlight)
+    const [h, pt] = this.path ? CameraRig.facing(this.flown.position, this.flown.target) : [this.yaw, this.pitch];
     return {
       eye: [p.x, p.y, p.z],
-      heading: wrapDeg(this.yaw / RAD),
-      pitch: this.pitch / RAD,
+      heading: wrapDeg(h / RAD),
+      pitch: pt / RAD,
       fov: this.path ? this.flown.fov : this.posed ? this.posed.fov : this.fov,
     };
   }
