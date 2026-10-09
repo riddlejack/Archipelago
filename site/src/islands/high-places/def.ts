@@ -144,8 +144,12 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   const nearOn = name !== 'lake' && q.get('near') !== '0';
   // round one's lake (three's planar reflector over a flat colour), kept behind a switch for comparing
   const standin = q.get('lake') === 'standin';
-  // the still water's cells: 1 m on the village (the core's tested grid, 580 x 560), coarser on the wider cuts
-  const cell = Math.max(1, size / 600);
+  // the still water's cells: 1 m on the village (the core's tested grid, 580 x 560), coarser on the wider cuts, about
+  // 600 a side. The engine wants them square, so the cell divides both sides: the sides' common divisor (whole
+  // metres) split into the fewest parts that bring a cell to size / 600 or under (the bowl: 6.25 m, 608 x 432)
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const common = gcd(Math.round(cut.W), Math.round(cut.D));
+  const cell = Math.max(1, common / Math.ceil(common / Math.max(1, size / 600)));
   let trees: Trees | null = null;
   let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
