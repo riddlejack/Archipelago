@@ -133,9 +133,10 @@ function surface(ctx: IslandContext): GroundSpec {
     wet: { darken: 0.6, roughness: 0.05 },
     rind: { depth: 1.1, tint: 0xdcc3a2 },
   };
-  // (its light and dark and its bump at about two thirds of the beach's: the scan seen whole at 12 texels a pixel, as
-  // here from 150 m on, is grittier than the same sand reads; measured against the near views' spread)
-  const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 0, close: undefined, contrast: 0.5, relief: 0.5, mask: farSand };
+  // (its light and dark at 0.3 and its bump at 0.35, against the beach's 0.8: the scan seen whole at 12 texels a pixel
+  // is a grit, and his vantage's beach below the lookout lies 100 to 150 m off, in this layer's band; at 0.5 its dry
+  // sand's high-passed spread was 2 levels against 0.9 before and his photograph's 0.4)
+  const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 0, close: undefined, contrast: 0.3, relief: 0.35, mask: farSand };
   // Wet sand: the band the swash has wetted in the last minute or two, darker and warmer than the dry (his wet sand
   // is 0.53, 0.41, 0.39 of his dry in linear light), matte once its film has drained, its top edge the memory's.
   const swash: GroundLayer = {
