@@ -256,6 +256,11 @@ const glide = (t: number): number => {
   const c = Math.min(1, Math.max(0, t));
   return c * c * c * (c * (c * 6 - 15) + 10);
 };
+/** An angle (radians) brought into (-pi, pi]. */
+const wrapPi = (a: number): number => {
+  const w = a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+  return w === -Math.PI ? Math.PI : w;
+};
 /** A flight carries the speed the spawn's turn had when it began, and loses it over about this long, s. */
 const TAU_CARRY = 0.35;
 /** A flight keeps this far above the ground at its middle, m (none at its two ends, which are the caller's). */
@@ -295,8 +300,12 @@ interface Flight {
   speed: [number, number, number];
   /** the eye's heading at the start, for the picture's right while the path begins straight over its pivot */
   heading0: number;
-  look0: Vector3;
-  look1: Vector3;
+  /** the view at the start and at the vantage (heading and pitch, radians; the end's heading on the short way round
+   *  from the start's, less the spawn's turn carried in), and how far off the point looked at is at each end (m) */
+  view0: [number, number];
+  view1: [number, number];
+  dist0: number;
+  dist1: number;
   fov0: number;
   fov1: number;
   roll0: number;
@@ -819,11 +828,15 @@ export class CameraRig {
   /**
    * A flight from wherever the camera is to a vantage, over `seconds`; fly(progress) then places it.
    * The path is spherical coordinates about a pivot (azimuth the short way round, elevation, log distance), eased
-   * together with the point looked at, the field of view, the roll and the lens, so the first frame is the eye's own
-   * picture and the last is the vantage's. The pivot is the point the spawn's turn goes about while it runs (its
-   * speed is carried in and dies away, so nothing stops dead), else `centre`; the point looked at starts on the
-   * eye's own line of sight. `ground(x, z)` is the world's height: where the path would come within FLIGHT_CLEAR of
-   * it the whole path is lifted in an arc. The spawn's turn ends.
+   * together with the view, the field of view, the roll and the lens, so the first frame is the eye's own picture and
+   * the last is the vantage's. The view is a heading and a pitch eased from the eye's own to the vantage's, the
+   * heading the short way round, so the turn's rate is the ease's whatever the eye looked at (a point looked at,
+   * eased along a straight line, swung the view 40 to 80 degrees in a frame where it started a metre off, from an
+   * eye inside a model, and whipped at up to 2,400 degrees a second where that line, or the line to the target,
+   * passed near the path; now at most 1.875 times the turn over the flight's seconds, 96 degrees a second for a
+   * half turn in 3.5 s). The pivot is the point the spawn's turn goes about while it runs (its speed is carried in
+   * by the path and by the heading, and dies away, so nothing stops dead), else `centre`. `ground(x, z)` is the world's height: where the path would come
+   * within FLIGHT_CLEAR of it the whole path is lifted in an arc. The spawn's turn ends.
    */
   beginFlight(to: Vantage, seconds: number, ground?: (x: number, z: number) => number): void {
     const turning = this.orbitingThroughLock();
@@ -842,7 +855,11 @@ export class CameraRig {
     const speed: [number, number, number] = [turning ? this.spawnRate : 0, 0, 0];
     const carried = TAU_CARRY * (1 - Math.exp(-seconds / TAU_CARRY));
     const delta: [number, number, number] = [turn - speed[0] * carried, b[1] - a[1] - speed[1] * carried, b[2] - a[2] - speed[2] * carried];
-    const look0 = this.posed ? this.posed.target.clone() : pos.clone().addScaledVector(this.forward(_z), d0);
+    const look1 = new Vector3().fromArray(to.target);
+    const view0: [number, number] = this.posed ? CameraRig.facing(pos, this.posed.target) : [this.yaw, this.pitch];
+    const end1 = new Vector3().fromArray(to.position);
+    const view1 = CameraRig.facing(end1, look1);
+    view1[0] = view0[0] + wrapPi(view1[0] - view0[0] - speed[0] * carried) + speed[0] * carried;
     this.path = {
       seconds,
       pivot,
@@ -850,8 +867,10 @@ export class CameraRig {
       delta,
       speed,
       heading0: this.yaw,
-      look0,
-      look1: new Vector3().fromArray(to.target),
+      view0,
+      view1,
+      dist0: this.posed ? Math.max(1e-3, this.posed.target.distanceTo(pos)) : d0,
+      dist1: Math.max(1e-3, look1.distanceTo(end1)),
       fov0: this.posed ? this.posed.fov : this.fov,
       fov1: to.fov ?? this.o.fov,
       roll0: this.posed ? this.posed.roll : 0,
@@ -910,7 +929,15 @@ export class CameraRig {
     const p = Math.min(1, Math.max(0, progress));
     const e = glide(p);
     this.flightPosition(p, this.flown.position);
-    this.flown.target.lerpVectors(f.look0, f.look1, e);
+    // the view: the eye's heading and pitch eased to the vantage's, the spawn's turn carried in as the path carries it
+    const carry = TAU_CARRY * (1 - Math.exp((-p * f.seconds) / TAU_CARRY));
+    const carried = TAU_CARRY * (1 - Math.exp(-f.seconds / TAU_CARRY));
+    const heading = f.view0[0] + f.speed[0] * carry + (f.view1[0] - f.view0[0] - f.speed[0] * carried) * e;
+    const pitch = f.view0[1] + (f.view1[1] - f.view0[1]) * e;
+    const ce = Math.cos(pitch);
+    const dist = f.dist0 + (f.dist1 - f.dist0) * e;
+    this.flown.target.set(-Math.sin(heading) * ce, Math.sin(pitch), -Math.cos(heading) * ce).multiplyScalar(dist).add(this.flown.position);
+    this.flown.az = heading;
     this.flown.fov = f.fov0 + (f.fov1 - f.fov0) * e;
     this.flown.roll = f.roll0 + (f.roll1 - f.roll0) * e;
     this.flown.shift = 0;
