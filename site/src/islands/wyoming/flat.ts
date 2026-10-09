@@ -850,7 +850,7 @@ function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((camera: P
   let selections = 0;
   let lastMs = 0;
   let worstMs = 0;
-  const frame = (dt: number, t: number): void => {
+  const choose = (dt: number, t: number): void => {
     sage.uniforms.time.value = t;
     const now = performance.now();
     if (!camera.matrixWorld.equals(seen)) {
@@ -869,7 +869,8 @@ function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((camera: P
       const e = camera.matrixWorld.elements;
       fwd.set(-e[8], -e[9], -e[10]);
       const far = at.distanceTo(chosenAt) > 0.05 * Math.max(20, at.length()) || fwd.dot(chosenFwd) < Math.cos((4 * Math.PI) / 180) || camera.fov !== chosenFov || camera.aspect !== chosenAspect;
-      due = now - movedAt > 160 || (far && now - chosen > 400);
+      // (or the eye has come far enough from the plants held about it to want them decided again: sage/index.ts HELD)
+      due = now - movedAt > 160 || (far && now - chosen > 400) || (now - chosen > 100 && sage.heldDue(camera));
     }
     if (!due) return;
     // the camera's own projection (the engine's depth scheme and all), its x and y scales divided by WIDE; its place in the world as it stands
@@ -894,6 +895,12 @@ function driveSage(sage: Sage, camera: PerspectiveCamera, budgetFor: ((camera: P
     chosenFov = camera.fov;
     chosenAspect = camera.aspect;
     stale = false;
+  };
+  // (the plants held about the eye are cut to the drawn camera's view every frame, after any selection: none comes
+  // into the view late, none behind the eye is drawn; sage/index.ts HELD)
+  const frame = (dt: number, t: number): void => {
+    choose(dt, t);
+    sage.hold(camera);
   };
   return { frame, stats: () => ({ selections, lastMs, worstMs }) };
 }
