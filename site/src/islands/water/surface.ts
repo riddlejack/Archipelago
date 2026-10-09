@@ -1053,6 +1053,12 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       return out;
     });
 
+    /** The water's coverage at a world (x, z), as the picture forms it (its `cover`). */
+    const coverAt = (here: TslNode): TslNode => {
+      const sea: TslNode = LV.sample(latticeAt(here)).toVar();
+      const depth: TslNode = sea.x.div(max(sea.y, 1e-4)).add(solver.level).sub(groundAt(here));
+      return smoothstep(FADE[0], FADE[1], depth).mul(smoothstep(0, 0.12, sea.y));
+    };
     const picture = (sunLit: TslNode | null): TslNode => {
       const here: TslNode = positionWorld.xz;
       // the sea at the pixel, between the lattice's four vertices round it
@@ -1275,6 +1281,20 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     } else {
       material.setupLightingModel = () => new WaterLight(picture) as unknown as ReturnType<NodeMaterial['setupLightingModel']>;
       if (part === 'light') {
+        // The air over the light this draw adds. The fog node gives rgb * t + haze, the haze whole whatever the
+        // water's coverage, and the frame under this draw already holds the ground's haze (the veil keeps all of it
+        // where the coverage is 0): so wherever the sheet stands over its drawn ground and the water is not there,
+        // the haze came twice. At coarse cells the dry sheet (half a metre under the solver's bed) stands over the
+        // island's finer ground in hollows and along streams: High places' bowl-village at 6.25 m cells and 20 km
+        // of air showed blue patches with the lattice's edges 50 to 100 m above the town (hp3-A; none at
+        // 1,000 km, none with this draw hidden). The haze is given the coverage's share, as the foam's below.
+        material.setupOutput = function (this: NodeMaterial, builder: { fogNode?: TslNode | null }, outputNode: TslNode): TslNode {
+          const fogNode = this.fog === true ? builder.fogNode : null;
+          if (!fogNode) return outputNode;
+          const c: TslNode = coverAt(positionWorld.xz).toVar();
+          output.assign(vec4(outputNode.rgb.div(max(c, 1e-4)), outputNode.a));
+          return vec4(vec4(fogNode).rgb.mul(c), outputNode.a);
+        } as unknown as NodeMaterial['setupOutput'];
         material.blending = CustomBlending;
         material.blendEquation = AddEquation;
         material.blendSrc = OneFactor;
