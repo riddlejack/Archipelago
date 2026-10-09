@@ -403,6 +403,7 @@ export function sandSurface(o: SandOptions) {
       // the pixel's reach on the ground, across and down; the metres of ground one pixel covers are the larger of the two
       const reachX = rX, reachY = rY;
       const footprint = pixelFoot(reachX, reachY).max(1e-4); // (Wyoming's footprint; the long axis under ?fp=old: footprint.ts)
+      const footLong = max(length(reachX), length(reachY)).max(1e-4); // (the grains' hash is point-sampled: on the short axis it crawled)
       // (a lens among the dunes: near ground within a few tens of metres. It was read from the pixel's footprint, which at
       // device pixels is under 10 cm a pixel from 230 m straight down as well, so from above the swells were drawn at 2.4
       // times and lay as dark blotches over the beach, 06's "tiger stripe"; now from the distance to the lens)
@@ -469,10 +470,10 @@ export function sandSurface(o: SandOptions) {
       // own blended by how far between them it is, so it neither crawls nor pops as the lens moves; gone by 5 cm a pixel
       // (`?grains=0` leaves it out).
       const cellHash = (c: any) => fract(sin(dot(floor(p.div(c)), vec3(12.9898, 78.233, 37.719))).mul(43758.5453));
-      const lodG = footprint.mul(1.5).max(0.0005).log2();
+      const lodG = footLong.mul(1.5).max(0.0005).log2();
       const cG = pow(float(2), floor(lodG));
       const speck = mix(cellHash(cG), cellHash(cG.mul(2)), fract(lodG)).sub(0.5);
-      const grainsK = q.get('grains') === '0' ? float(0) : float(1).sub(smoothstep(0.012, 0.05, footprint)).mul(0.3);
+      const grainsK = q.get('grains') === '0' ? float(0) : float(1).sub(smoothstep(0.012, 0.05, footLong)).mul(0.3);
       const grains = vec3(1).add(vec3(0.85, 1.0, 1.25).mul(speck).mul(grainsK));
 
       // Sand on the move, two ways, both down the wind in gusts that travel with it.
