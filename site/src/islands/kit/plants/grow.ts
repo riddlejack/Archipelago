@@ -156,7 +156,7 @@ class Blades {
    * apex: the triangle's point. axis: from the point to the middle of the wide end. side: unit, along the wide end.
    * sky, depth 0..1; val 0..1; key: low keys are kept longest as the plant thins.
    */
-  add(apex: V3, axis: V3, hw: number, side: V3, nrm: V3, sky: number, depth: number, kind: number, val: number, group: number, key: number) {
+  add(apex: V3, axis: V3, hw: number, side: V3, nrm: V3, sky: number, depth: number, kind: number, val: number, group: number, key: number, dry = 0) {
     if (this.n * BLADE_FLOATS >= this.rec.length) {
       const rec = new Float32Array(this.rec.length * 2); rec.set(this.rec); this.rec = rec;
       const g = new Int32Array(this.group.length * 2); g.set(this.group); this.group = g;
@@ -169,7 +169,7 @@ class Blades {
     d[o + 3] = Math.round(clamp(sky, 0, 1) * 31) * 32 + Math.round(clamp(depth, 0, 1) * 31);
     d[o + 4] = axis[0]; d[o + 5] = axis[1]; d[o + 6] = axis[2]; d[o + 7] = hw;
     d[o + 8] = ox; d[o + 9] = oz;
-    d[o + 10] = kind + 8 * Math.round(clamp(val, 0, 1) * 127);
+    d[o + 10] = kind + 8 * Math.round(clamp(val, 0, 1) * 127) + 1024 * dry;
     d[o + 11] = Math.atan2(dot(side, b2), dot(side, b1));
     this.group[this.n] = group; this.key[this.n] = key;
     this.n++;
@@ -387,6 +387,19 @@ function growShrub(params: PlantParams): Plant {
   const ox = ((minx + maxx) / 2) * 0.7, oz = ((minz + maxz) / 2) * 0.7;
   for (let i = 0; i < n; i++) { P[i * 3] = (P[i * 3] - ox) * sxz; P[i * 3 + 1] *= sy; P[i * 3 + 2] = (P[i * 3 + 2] - oz) * sxz; }
   for (const q of body) q.p = [(q.p[0] - ox) * sxz, Math.max(0.03, q.p[1] * sy), (q.p[2] - oz) * sxz];
+  // 3a. planed by the wind (S.plane; none for the sage): what stands above (1 - plane) of the height is pressed down to
+  // a third of its rise and the crown stretched back to its height, so the top is a lumpy flat, the sides steeper, not a
+  // dome; a planed spray faces more nearly up. (The coast's heath is "dense, flat-topped by the wind": the species file.)
+  const plane = S.plane ?? 0;
+  if (plane > 0) {
+    const y0 = H * (1 - plane), press = (y: number) => (y > y0 ? y0 + (y - y0) * 0.34 : y), up = H / Math.max(press(H), 0.1);
+    for (let i = 0; i < n; i++) {
+      const y = P[i * 3 + 1];
+      if (y > y0) { const m = norm([N[i * 3] * 0.55, N[i * 3 + 1] + 0.25, N[i * 3 + 2] * 0.55]); N[i * 3] = m[0]; N[i * 3 + 1] = m[1]; N[i * 3 + 2] = m[2]; }
+      P[i * 3 + 1] = press(y) * up;
+    }
+    for (const q of body) q.p[1] = Math.max(0.03, press(q.p[1]) * up);
+  }
   const crownBase = Math.max(0.03, lowest * sy);
   // 3b. shorn by the wind (S.shear; none for the sage, which is then untouched): the windward side, -x, lowered by
   // that share of its height, rising to the full height at the leeward side, +x. A placement turns +x downwind.
@@ -648,6 +661,8 @@ function growGrass(params: PlantParams): Plant {
   const groupPos: number[] = [], wait: number[] = [];
   const baseR = W * 0.16;
   const blades = Math.round(clamp(W * T.blades.perWidth, T.blades.least, T.blades.most));
+  // (dead straw blades, TuftSpec.dry: drawn from their own stream, so a tuft without them grows as before)
+  const rd = mulberry32((Math.imul(params.seed, 0x85ebca6b) ^ 0x2f1d) >>> 0), dryShare = T.dry ? clamp(params.dead, 0, 1) : 0;
   for (let i = 0; i < blades; i++) {
     const rr = Math.sqrt(r()) * baseR, az = r() * TAU;
     const out = rr / baseR;
@@ -662,8 +677,10 @@ function growGrass(params: PlantParams): Plant {
     const tip: V3 = [mid[0] + d2[0] * L * (1 - k), mid[1] + d2[1] * L * (1 - k), mid[2] + d2[2] * L * (1 - k)];
     groupPos.push(foot[0], foot[1], foot[2]); wait.push(0);
     const hw = range(r, T.blades.width[0], T.blades.width[1]), sd = norm(cross(d, [Math.cos(la + 1.3), 0.2, Math.sin(la + 1.3)])), up = norm([Math.cos(la) * 0.5, 1, Math.sin(la) * 0.5]), tone = 0.5 + gauss(r) * 0.16;
-    B.add([mid[0] + d[0] * 0.01, mid[1] + d[1] * 0.01, mid[2] + d[2] * 0.01], [foot[0] - mid[0], foot[1] - mid[1], foot[2] - mid[2]], hw, sd, up, 1, 0, BLADE, tone - 0.06, i, r());
-    B.add(tip, [mid[0] - tip[0], mid[1] - tip[1], mid[2] - tip[2]], hw * 0.75, sd, up, 1, 0, BLADE, tone + 0.06, i, r());
+    // (the outer blades, the older, are the dead more often)
+    const dry = rd() < dryShare * (0.55 + 0.9 * out) ? 1 : 0;
+    B.add([mid[0] + d[0] * 0.01, mid[1] + d[1] * 0.01, mid[2] + d[2] * 0.01], [foot[0] - mid[0], foot[1] - mid[1], foot[2] - mid[2]], hw, sd, up, 1, 0, BLADE, tone - 0.06, i, r(), dry);
+    B.add(tip, [mid[0] - tip[0], mid[1] - tip[1], mid[2] - tip[2]], hw * 0.75, sd, up, 1, 0, BLADE, tone + 0.06, i, r(), dry);
   }
   const stalks = Math.round(params.stalks * range(r, T.stalks.count[0], T.stalks.count[1]));
   for (let i = 0; i < stalks; i++) {
@@ -675,7 +692,9 @@ function growGrass(params: PlantParams): Plant {
     const tip: V3 = [foot[0] + d[0] * L, foot[1] + d[1] * L, foot[2] + d[2] * L];
     groupPos.push(foot[0], foot[1], foot[2]); wait.push(0);
     const [u, v] = basis(d);
-    B.add(tip, [-d[0] * L, -d[1] * L, -d[2] * L], 0.0015, u, [0, 1, 0], 1, 0, BLADE, 0.62 + gauss(r) * 0.08, g, -1);
+    // (a STALK, not a BLADE: a thinned tuft widens its blades to hold its cover (materials.ts), and a seed stalk widened
+    // so is a picket; a stalk thins out as the sage's flowering stalks do. Its colour is the species' `stalk`, else its blade's.)
+    B.add(tip, [-d[0] * L, -d[1] * L, -d[2] * L], 0.0015, u, [0, 1, 0], 1, 0, STALK, 0.62 + gauss(r) * 0.08, g, -1);
     const heads = 3 + Math.floor(r() * 3);
     for (let h = 0; h < heads; h++) { // the seed head: a narrow spike of a few spikelets
       const t = 0.74 + 0.25 * (h / heads), phi = h * 2.39996 + r(), tilt = range(r, 0.12, 0.4);

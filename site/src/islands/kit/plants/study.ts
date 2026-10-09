@@ -38,6 +38,7 @@ import { sunPosition } from '../../sun';
 import type { HeightsMeta, IslandContext, IslandDef, IslandSky } from '../../types';
 import { BUNCHGRASS, RABBITBRUSH, SAGEBRUSH, createPlants, leeYaw, placeFromRecords, type LibraryEntry, type LibrarySpec, type PlantRecord, type Plants, type Species } from './index';
 import { mulberry32, valueNoise } from './rng';
+import { BEARD_HEATH, CUSHION_BUSH, DAISY_BUSH, DEAD_SHRUB, EVERLASTING, MANUKA, POA } from '../../australia/heath/species';
 
 export type StudyLook = 'wyoming' | 'australia';
 
@@ -57,6 +58,14 @@ export const STUDY: StudyEntry[] = [
   { species: SAGEBRUSH, count: 44, seeds: [7919, 104729, 13], role: 'shrub', look: 'wyoming' },
   { species: RABBITBRUSH, count: 6, seeds: [6007, 7727, 5], role: 'second', look: 'wyoming' },
   { species: BUNCHGRASS, count: 8, seeds: [4513, 9173, 3], role: 'tuft', look: 'wyoming' },
+  // Australia's clifftop heath (australia/heath/species.ts), the counts its library grows
+  { species: BEARD_HEATH, count: 10, look: 'australia' },
+  { species: DAISY_BUSH, count: 7, look: 'australia' },
+  { species: MANUKA, count: 7, look: 'australia' },
+  { species: DEAD_SHRUB, count: 7, look: 'australia' },
+  { species: EVERLASTING, count: 6, look: 'australia' },
+  { species: CUSHION_BUSH, count: 5, look: 'australia' },
+  { species: POA, count: 8, role: 'tuft', look: 'australia' },
 ];
 
 /** The slab: 200 m square at 1 m samples; the stand over the middle 120 m; the lone plant's clear ring. */
