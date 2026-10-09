@@ -1060,9 +1060,15 @@ export class CameraRig {
     const b = [0, 1, 2, 3].map((i) => b0[i] + (b1[i] - b0[i]) * e) as Bounds;
     this.flown.bounds = b;
     if (f.k1 !== 0 && p > LENS_FROM) {
-      this.flown.k = f.k1 * glide((p - LENS_FROM) / (1 - LENS_FROM));
+      this.flown.k = f.k1 * this.lensRamp(p);
       this.flown.drawn = undistortWindow(b, this.flown.k);
     }
+  }
+
+  /** How far a cut's last frame has come in at progress p: 0 until LENS_FROM, then glide to 1 (the lens's own ease;
+   *  the engine eases the horizon's dip with it). */
+  lensRamp(p: number): number {
+    return p > LENS_FROM ? glide((p - LENS_FROM) / (1 - LENS_FROM)) : 0;
   }
 
   /** The photograph's distortion on this frame of a flight (renderer.ts, the lens), or null: off. */

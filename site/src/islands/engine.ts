@@ -731,6 +731,7 @@ async function build(
     water?.beforeScene();
     // a cut's lens on the flight's last part (renderer.ts, the lens); null, the plain output, on every other frame
     frame.setLens(rig.warp());
+    if (sky) sky.dip(horizonDip());
     frame.render();
     frames++;
     drawCalls = renderer.info.render.drawCalls;
@@ -789,6 +790,19 @@ async function build(
   };
 
   // ---- the descent (the manual, DESCENT)
+  /** The sea horizon's dip under the level for the camera's height over the still sea (else over y 0), with the
+   *  standard terrestrial refraction (1.76 arcminutes times the square root of the height in metres: 0.207 degrees
+   *  for his 49.87 m at the Twelve Apostles, 0.227 without the air's bending), drawn on a cut's flight only and
+   *  eased in with the lens (camera.ts, LENS_FROM), so the orbit's horizon is as it was and his frame's last one is
+   *  at the true horizon. ?dip=off leaves it level. */
+  const dipOn = q.get('dip') !== 'off';
+  const horizonDip = (): number => {
+    if (!cut || !dipOn || descentP <= 0 || !flew) return 0;
+    const ramp = rig.lensRamp(descentP);
+    if (ramp <= 0) return 0;
+    const h = camera.position.y - (def.water && q.get('water') !== 'off' ? def.water.level : 0);
+    return h > 0 ? ((1.76 / 60) * Math.sqrt(h) * Math.PI * ramp) / 180 : 0;
+  };
   let flight: { dir: 1 | -1; seconds: number; fly: boolean; done: () => void } | null = null;
   let phase: 'orbit' | 'down' | 'held' | 'up' = 'orbit';
   /** the layer (or the cut's photograph) is on at full: nothing is drawn under it */
