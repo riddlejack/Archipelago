@@ -305,9 +305,9 @@
 //   `checks.probe([[x, z], ...], seconds, every)` reads the significant height and the highest crest at points as
 //   the sea runs (Sand to sea's cape: 1.2 to 1.5 m on the open side, 0.3 at the tip, under 0.05 in the lee).
 //   The pointer on the water (water/index.ts, and two write passes in water/solver.ts, whose head has the
-//   arithmetic). The sea takes the engine's picks itself, on every island with a sea, unless `water.pointer`
-//   says otherwise (false, or `stone: false`, `wake: false`, or their sizes):
-//     a click on the water   ('up' with `water`) drops a stone: a dip `depth` deep (default 0.36 radius) that
+//   arithmetic). Since 9 October 2026 (Jack: no water hover outside Australia, and no ripple ring on a click) a click drops no stone on any island, and the wake runs only where the def names
+//   `water.pointer.wake` (Australia). What each does, when it runs:
+//     a stone                (`checks.poke(x, z)`; once a click on the water) is a dip `depth` deep (default 0.36 radius) that
 //                            comes back to the old level at `radius` (default W / 110: 8 m on a 900 m slab),
 //                            its water moved into a rim round it through the cells' faces, so none is made and
 //                            no cell is emptied (in thin water the stone is smaller; on dry ground it is
@@ -328,7 +328,7 @@
 //   The push is along the path and apart from it because a push along a straight path alone has no divergence
 //   but at its two ends, and would raise no ripple between them. Over water that answers the pointer the
 //   canvas shows the plain pointer (the page's own cursor everywhere else, and while pressed). A drag still
-//   orbits and the wheel still zooms; a finger makes neither (it never hovers, and a tap is a click: a stone).
+//   turns the view and the wheel still moves the camera; a finger makes no wake (it never hovers).
 //   At tier 4 (the still, which reduced motion holds) there is no stone and no wake.
 //   Still water (a sea with no `swell`: a lake). The solver at rest sleeps: while nothing has reached it since
 //   the last reset and no swell comes in, it and the foam take no passes and their textures stay the still state
@@ -837,8 +837,9 @@ export interface WaterSpec {
   walls?: WaterWalls | false;
   /** How the water looks (water/surface.ts). Left out: a clear temperate sea under a light breeze. */
   look?: WaterLook;
-  /** The pointer on the water (the manual, WATER): a click drops a stone, a pointer passing over leaves a wake.
-   *  Left out: both, at their defaults. false, or either one false: off (an island whose click is its own toy). */
+  /** The pointer on the water (the manual, WATER): a pointer passing over leaves a wake where `wake` is named (on
+   *  Australia only, by Jack's ruling of 9 October 2026); left out, no wake. A click drops no stone on any island
+   *  (dropped by him the same day); `stone` now shapes only `checks.poke`'s stone. false: neither. */
   pointer?: WaterPointer | false;
   /** ROUND TWO (works): the record's wind at the island's minute (m/s, the compass bearing it blows from, fetch in
    *  metres): the wind sea's spectrum (water/windsea.ts; the manual, WATER). Left out: `look.wind`, and a fetch of
