@@ -119,7 +119,12 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // (seventh builder) The page is NOT held while the scene loads. A scroll before the scene is ready sets `free`: no
   // move this time, the photograph scrolls away with the page, the strips come in as they are drawn. The hold and the
   // clocked move are only for a first scroll that finds the scene ready (state 'cover').
-  let free = false;
+  // (tenth builder) Free mode ENDS: whenever the scene is ready and the page is back at its top, the room re-arms to
+  // 'cover' (`rearm`), so the next scroll from the top grows the photograph and plays the move. And a scroll that comes
+  // when the scene is nearly ready (`nearly`: the last steps of the warming, well under a second) does not go free:
+  // the photograph begins to grow at once and the move starts as soon as the scene is ready.
+  let free = false, nearly = false, looping = false;
+  let growing: Promise<void> | null = null, riding: Promise<void> | null = null;
   const CALM = q.get('calm') === '1'; // the dark slick under the rail's words over the river (he objected to it): off unless asked for
   // the engine's window is shown for the move only (opacity as well: Chrome goes on presenting a fixed WebGPU canvas
   // that is drawn to under a hidden parent)
@@ -158,7 +163,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   let scrollAt = -1e9;
   window.addEventListener('scroll', () => {
     const y = window.scrollY;
-    if (state === 'loading') { if (y > 0) free = true; lastY = y; return; }
+    if (state === 'loading') { if (y > 0) { if (nearly && !free) { window.scrollTo(0, 0); begin(); } else free = true; } lastY = nearly && !free ? 0 : y; return; }
     if (!held() && y !== lastY) scrollAt = performance.now();
     if (held()) {
       if (y !== 0) { window.scrollTo(0, 0); if (state === 'cover') begin(); }
@@ -868,7 +873,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     lastY = 0;
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
     if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, reduce.matches ? 0 : 900); if (!reduce.matches) ampTo(1, 1500, 250); }
-    else { place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; void o.grow?.(false); void mv?.record(); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
+    else { place(0); ctx.requestFrame(); host.style.visibility = 'hidden'; host.style.opacity = '0'; block(true); void o.grow?.(false); void mv?.record(); } // (the photograph covers the window: the engine's window goes before the photograph returns to its place)
   };
   const loop = (now: number): void => {
     requestAnimationFrame(loop);
@@ -902,7 +907,8 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
       // the photograph grows to the whole window (the page's, on the compositor) while a strip in the making is
       // finished and the engine is put back to the move's size; then the clock
       prepping = true;
-      const g = o.grow?.(true);
+      const g = growing ?? o.grow?.(true);
+      growing = null;
       await extra; extra = null;
       await g;
       prepping = false;
@@ -928,8 +934,11 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     window.clearTimeout(watchdog);
     watchdog = window.setTimeout(() => { if (state === dir) finish(dir === 'down' ? 'end' : 'cover'); }, TOTAL * 1000 + 600);
   };
-  begin = () => { if (state === 'cover') void play('down'); else if (state === 'loading') pending = true; };
-  back = () => { if (state === 'end' && !o.skipMove && !free) { block(true); void play('up'); } };
+  begin = () => {
+    if (state === 'cover') void play('down');
+    else if (state === 'loading') { pending = true; if (nearly && !free && !growing && !reduce.matches) { note('scrolled when nearly ready: the photograph grows now'); growing = o.grow?.(true) ?? null; } }
+  };
+  back = () => { if (state !== 'end' || o.skipMove) return; if (free) return rearm(); block(true); void play('up'); };
 
   // ---- under the photograph: the first screen's pieces, then the move's resolution and its path once, unseen. Then
   // the scene is ready ('cover': the first scroll plays the move) and more pieces are made while he looks.
@@ -945,12 +954,49 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   /** the page was scrolled before the scene was ready: no move this time; the photograph stays on the page */
   const goFree = (): void => {
     free = true; state = 'end'; s = 1; lastY = window.scrollY; scrollAt = performance.now();
+    block(false);
     host.style.visibility = 'hidden'; host.style.opacity = '0';
     note('free: scrolled before the scene was ready, no move this time');
     o.onState?.(state, true);
-    void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, 0); if (!reduce.matches) ampTo(1, 1500, 250);
+    riding = toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, 0); if (!reduce.matches) ampTo(1, 1500, 250);
+    if (window.scrollY <= 0) rearm();
   };
-  const scrolled = (): boolean => free || window.scrollY > 0;
+  /** free, and the page is at its top again (the photograph in its place): the room is 'cover' again at once (the
+   *  next scroll is the move's), and the engine is put back to the move under the photograph. A scroll that comes
+   *  while that is being done grows the photograph and the move's clock waits for it (play: `await extra`). */
+  let warmed = false;
+  const startLoop = (): void => { if (!looping) { looping = true; requestAnimationFrame(loop); } };
+  const rearm = (): void => {
+    if (!free || state !== 'end' || o.skipMove || manual !== null || window.scrollY > 0 || (ending as any).phase !== 'off') return;
+    free = false; state = 'cover'; s = 0; lastY = 0;
+    block(true);
+    note('re-armed: at the top with the scene ready, the next scroll plays the move');
+    o.onState?.(state);
+    startLoop();
+    const was = riding; riding = null;
+    extra = (async () => {
+      await was;
+      ampTo(0, 120); slick(false, 150);
+      stopped = true;
+      await settled();
+      // the first window's strips, if the page left them unmade (they are what the move lands on)
+      if (pieces.slice(0, Math.max(Math.ceil(H / SH), FIRST)).some((p) => p.state === 'empty')) {
+        await setMode(false);
+        for (let k = 0; k < Math.min(N, Math.max(Math.ceil(H / SH), FIRST)); k++) if (pieces[k].state === 'empty') await drawPiece(pieces[k]);
+      }
+      await setMode(true);
+      if (!warmed && !reduce.matches) {
+        warm2: for (const v of [1, 0.5, 0]) for (let i = 0; i < 4; i++) { if (state !== 'cover') break warm2; place(v); await drawOnce(); }
+        await gpuDone(); warmed = true;
+      }
+      place(0);
+      await drawOnce();
+      note('re-armed: the move is ready');
+    })();
+    const mine = extra;
+    void mine.then(() => { if (state === 'cover' && extra === mine) { extra = null; void mv?.record(); } });
+  };
+  const scrolled = (): boolean => free || (!nearly && window.scrollY > 0);
   const ending = mountEnding({
     host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping,
     pause: async () => { stopped = true; await settled(); },
@@ -965,8 +1011,9 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   note('first pieces drawn');
   if (!o.skipMove && !scrolled()) await setMode(true);
   if (manual === null && !reduce.matches && !o.skipMove) {
-    warm: for (const v of [1, 0.75, 0.5, 0.25, 0]) for (let i = 0; i < (v === 0 ? 8 : 5); i++) { if (scrolled()) break warm; place(v); await drawOnce(); if (i === 0) await new Promise((r) => setTimeout(r, 200)); }
+    warm: for (const v of [1, 0.75, 0.5, 0.25, 0]) for (let i = 0; i < (v === 0 ? 8 : 5); i++) { if (scrolled()) break warm; if (v === 0.25 && i === 0 && !nearly) { nearly = true; block(true); note('nearly ready'); document.documentElement.dataset.wyNearly = '1'; } place(v); await drawOnce(); if (i === 0) await new Promise((r) => setTimeout(r, 200)); }
     await gpuDone();
+    warmed = !scrolled();
     note('warmed');
   }
   if (o.skipMove) { state = 'cover'; finish('end'); }
@@ -975,14 +1022,15 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     place(manual ?? 0);
     await drawOnce();
     if (manual !== null) show(0, 1);
-    requestAnimationFrame(loop);
+    startLoop();
     if (scrolled()) goFree();
     else {
       state = 'cover';
       block(true);
       note('ready');
       o.onState?.(state);
-      if (manual === null && !reduce.matches) { extra = more(); void Promise.resolve(extra).then(() => mv?.record()); } else void mv?.record();
+      if (pending && nearly) { pending = false; void play('down'); } // he scrolled in the last moments of the loading: the photograph is already growing
+      else if (manual === null && !reduce.matches) { extra = more(); void Promise.resolve(extra).then(() => mv?.record()); } else void mv?.record();
     }
   }
   if (q.get('hud') === '1' && hud) { hud.style.display = 'block'; setInterval(() => { hud.textContent = `${state} s ${s.toFixed(3)} pieces ${pieces.map((p) => (p.state === 'done' ? '#' : p.state === 'drawing' ? '+' : '.')).join('')} y ${Math.round(scrollY)} ${ppm} px/m pitch ${PITCH} tier ${gov.tier}`; }, 250); }
