@@ -244,6 +244,13 @@ function makeCover(ctx: IslandContext, spec: IslandDescent): (progress: number) 
  *  applied to the frame, about 15). So the spray stays the default and `?arrival=cut` shows the cut until the engine draws
  *  his lens on the last frame (CORE-REQUESTS, October 9); then `arrival` becomes 'cut'. */
 const PHOTO = { id: 'australia-20260317-003', size: [3200, 2133] as [number, number], k: 4085.5, centre: [1396.4, 1053.4] as [number, number] };
+/** On a cut the engine fits the last frame as an off-axis window about the line from `position` to `target`, so
+ *  `target` must then lie on his optical axis (bearing 292.85, pitch -6.47), not on his frame's centre (295.71, -6.71),
+ *  which the spray's arrival looks at. 300 m along each from the vantage. */
+const AXIS_TARGET: [number, number, number] = [114.22, 16.07, -73.85];
+const CENTRE_TARGET: [number, number, number] = [110.32, 14.82, -88.22];
+/** The arrival this page plays: the def's ('cover'), unless the address says otherwise (the engine reads the same). */
+const CUT_ARRIVAL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('arrival') === 'cut';
 
 /** Australia's descent for a cut (def.ts): the vantage, and the cover. */
 export function descent(cut: 'lookout' | 'near'): IslandDescent {
@@ -252,7 +259,7 @@ export function descent(cut: 'lookout' | 'near'): IslandDescent {
   const spec: IslandDescent = {
     ...(cut === 'near'
       ? { position: [253.65, 12.45, -74.52] as [number, number, number], target: [-35.08, -22.6, -0.98] as [number, number, number] }
-      : { position: [399.05, 49.87, -161.76] as [number, number, number], target: [110.32, 14.82, -88.22] as [number, number, number], photo: PHOTO }),
+      : { position: [399.05, 49.87, -161.76] as [number, number, number], target: CUT_ARRIVAL ? AXIS_TARGET : CENTRE_TARGET, photo: PHOTO }),
     arrival: 'cover',
     fov: 29.3,
     roll: 0,
