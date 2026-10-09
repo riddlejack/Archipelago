@@ -30,7 +30,7 @@ const STAND_FLOOR = 0.12;
  *  the scene's light, and past what the curve can give in blue): the broadleaves are taken warmer and a little
  *  brighter, toward his gold. And his conifers are green among them, where ours were olive bronze in the sun:
  *  the spruce and larch greener. Factors on the crown's leaf colour (light.ts leafOf), the forest's cards only (the
- *  near field's trees by the town keep theirs; his are green there). */
+ *  near field's trees by the town keep theirs; his are green there), and only on leaves that are out. */
 const CROWN_TINT = { broadleaf: [1.4, 1.08, 1], conifer: [1, 1.35, 1.15] } as const;
 
 const hash = (n: number) => {
@@ -424,7 +424,10 @@ export async function createTrees(cut: Cut, env: Env, o: { skipNear?: boolean } 
     // the minute the sun reaches this tree's top (dims.w), and the whole of it (foot.w)
     const has = (at: any) => smoothstep(at.sub(1.5), at.add(3.0), env.uMinute as any);
     const reached = mix(has(aFoot4.w), has(aDims.w), smoothstep(0.3, 0.8, high));
-    mat.colorNode = env.foliage(aLeaf.xyz.mul(vec3(...(conifer ? CROWN_TINT.conifer : CROWN_TINT.broadleaf))), facing, { ao: mix(0.55, 1.0, open).mul(mix(0.3, 1.0, leafy)), sun: reached.mul(sun), wrap: 0.6 });
+    // (by how far the leaf is out: a beech still in bud high up, LEAF.bare's grey brown, keeps its colour)
+    const out = smoothstep(0.2, 0.6, aLeaf.y.sub(aLeaf.z).div(max(aLeaf.y, 1e-4)));
+    const tint = mix(vec3(1, 1, 1), vec3(...(conifer ? CROWN_TINT.conifer : CROWN_TINT.broadleaf)), out);
+    mat.colorNode = env.foliage(aLeaf.xyz.mul(tint), facing, { ao: mix(0.55, 1.0, open).mul(mix(0.3, 1.0, leafy)), sun: reached.mul(sun), wrap: 0.6 });
     return mat;
   };
   const group = new THREE.Group();
