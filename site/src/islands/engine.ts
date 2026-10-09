@@ -43,6 +43,8 @@ let lastCompile = { scene: 0, held: 0, first: 0 };
 const HOLD_LIMIT_MS = 8000;
 /** The longest the reveal's shader building may have taken (ms, this thread) for the antialias step to be offered. */
 const AA_STEP_BUILD_MS = 400;
+/** The most columns a cut face takes along one side where the island draws its own ground (`slab.faceStep`). */
+const FACE_COLUMNS_MAX = 16384;
 const mark = (name: string): void => {
   try {
     performance.mark(`island:${name}`);
@@ -538,7 +540,9 @@ async function build(
   }
   world.add(ground);
   mark('ground');
-  const step = Math.max(width, depth) / 1024;
+  // the cut faces' columns where the island draws its own ground: 1024 along the longer side, or `slab.faceStep`
+  // metres apart (Abisko's 700 m cut asked for 16 a metre: CORE-REQUESTS, October 9), at most FACE_COLUMNS_MAX a side
+  const step = Math.max(def.slab?.faceStep ?? Math.max(width, depth) / 1024, Math.max(width, depth) / FACE_COLUMNS_MAX);
   const parts = buildSlab(
     {
       width,
