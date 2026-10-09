@@ -54,6 +54,7 @@ const hours = Object.fromEntries(
   </head>
   <body>
     <div id="wy-ground" aria-hidden="true"></div>
+    <div id="wy-railground" aria-hidden="true"></div>
     <Room room={room} photos={photos} trips={roomTrips()}>
       <div slot={SLOTS.opener} class="wy-slot wy-opener" data-slot={SLOTS.opener}>
         <div id="island" aria-hidden="true"></div>
@@ -139,12 +140,24 @@ const hours = Object.fromEntries(
     left: 0;
     display: block;
   }
-  /* The first screen: a block one window tall. Over it, fixed to the window and under the rail: the engine's window
-     (shown for the move only) and his photograph. */
+  /* The first screen: a block one window tall, the column wide, and his photograph filling it (its left edge at the
+     rail's right, as every room opens); it is on the page and scrolls with it. Left of it the rail stands on the
+     page's plain tone (#wy-railground, over the strips of ground). The engine's window is fixed over the window and
+     shown for the move only; for the move the photograph is taken to the whole window (_page.ts, grow). */
   .room[data-room='wyoming'] #opener > .wy-opener {
     display: block;
+    position: relative;
     height: 100vh;
     z-index: 3;
+  }
+  #wy-railground {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 100vh;
+    background: #6f6a55;
+    z-index: 0;
   }
   .room[data-room='wyoming'] #opener {
     padding-bottom: 0;
@@ -158,10 +171,11 @@ const hours = Object.fromEntries(
     will-change: opacity;
   }
   .wy-cover {
-    position: fixed;
+    position: absolute;
     inset: 0;
     margin: 0;
     z-index: 2;
+    overflow: hidden;
     pointer-events: none;
   }
   #cover {

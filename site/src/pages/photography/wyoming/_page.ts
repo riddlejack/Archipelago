@@ -33,15 +33,55 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
   const inks = rail && railW > 0 ? createInks(rail) : null;
   const col = scroll.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  // the photograph's pixels under the rail, as it covers the window
-  const coverBand = (): void => {
-    if (!inks || !cover.naturalWidth) return;
+  // The first screen (seventh builder; he asked for the placement every other room uses): the
+  // photograph stands in the column, its left edge at the rail's right, on the page (it scrolls like any other); the
+  // rail stands on the page's plain ground tone (#wy-railground, the page's own colour). At the first scroll, if the
+  // scene is ready, `grow(true)` takes the photograph to the whole window: the figure is fixed over the window and
+  // moved right by the rail's width, the picture inside it placed where the column showed it, and both transforms run
+  // to none on the compositor (GROW ms); the move's clock starts after. `grow(false)` is the way back.
+  const panel = document.getElementById('wy-railground');
+  if (panel) { panel.style.width = `${railW}px`; panel.hidden = railW <= 0; }
+  const GROW = 500, EASE = 'cubic-bezier(0.45, 0, 0.2, 1)';
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // the rail's ground under its words on the first screen: the plain tone (rgb(111, 106, 85)), then the photograph
+  const plain = { top: 0, h: window.innerHeight, lo: 0.143, hi: 0.143, sl: 1, sd: 0, mean: [111, 106, 85] as [number, number, number] };
+  const coverBand = (full: boolean): void => {
+    if (!inks) return;
+    if (!full || !cover.naturalWidth) return inks.setCover(plain);
     const W = window.innerWidth, H = window.innerHeight, s = Math.max(W / cover.naturalWidth, H / cover.naturalHeight);
     const x0 = (W - cover.naturalWidth * s) / 2, y0 = (H - cover.naturalHeight * s) / 2;
-    inks.setCover(measure(cover, -x0 / s, -y0 / s, railW / s, H / s, 0, H));
+    inks.setCover(measure(cover, -x0 / s, -y0 / s, railW / s, H / s, 0, H) ?? plain);
   };
-  if (cover.complete) coverBand();
-  else cover.addEventListener('load', coverBand, { once: true });
+  coverBand(false);
+  let growRun = 0;
+  const anims: Animation[] = [];
+  const grow = async (full: boolean): Promise<void> => {
+    const run = ++growRun;
+    for (const a of anims.splice(0)) a.cancel();
+    if (!figure || railW <= 0 || !cover.naturalWidth) return;
+    const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, iw = cover.naturalWidth, ih = cover.naturalHeight;
+    const s0 = Math.max(W / iw, H / ih), s1 = Math.max((W - railW) / iw, H / ih);
+    const x0 = (W - iw * s0) / 2, y0 = (H - ih * s0) / 2;
+    // over the window, the picture laid out at its whole-window size; `rest` puts both where the column shows them
+    figure.style.cssText += `;position:fixed;left:0;top:0;width:${W}px;height:${H}px;right:auto;bottom:auto`;
+    cover.style.cssText += `;position:absolute;left:${x0}px;top:${y0}px;width:${iw * s0}px;height:${ih * s0}px;max-width:none;object-fit:fill;transform-origin:0 0`;
+    const restF = `translateX(${railW}px)`, restI = `translate(${(W - railW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
+    const frames = (rest: string): Keyframe[] => (full ? [{ transform: rest }, { transform: 'none' }] : [{ transform: 'none' }, { transform: rest }]);
+    if (!full && panel) panel.hidden = false;
+    if (full) coverBand(true);
+    if (!still) {
+      const opts: KeyframeAnimationOptions = { duration: GROW, easing: EASE, fill: 'both' };
+      anims.push(figure.animate(frames(restF), opts), cover.animate(frames(restI), opts));
+      await Promise.all(anims.map((a) => a.finished)).catch(() => undefined);
+      if (run !== growRun) return;
+    }
+    if (full) { for (const a of anims.splice(0)) a.cancel(); if (panel) panel.hidden = true; return; }
+    // back in the column: the layout's own place again (the same picture, the same pixels)
+    for (const k of ['position', 'left', 'top', 'width', 'height', 'right', 'bottom']) figure.style.removeProperty(k);
+    for (const k of ['position', 'left', 'top', 'width', 'height', 'max-width', 'object-fit', 'transform-origin']) cover.style.removeProperty(k);
+    for (const a of anims.splice(0)) a.cancel();
+    coverBand(false);
+  };
   const height = document.documentElement.scrollHeight;
   const sections = (): Record<string, [number, number]> =>
     Object.fromEntries([...root.querySelectorAll<HTMLElement>('section[data-visit]')].map((s) => { const r = s.getBoundingClientRect(); return [s.id, [Math.round(r.top + scrollY), Math.round(r.bottom + scrollY)]]; }));
@@ -51,6 +91,10 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
   // obliquely: further left it ends sooner, under the fishing row), arrives just above the caterpillar's slot
   const cat = scroll.querySelector<HTMLElement>('[data-slot="caterpillar"]');
   const waterEnd = cat && desktop ? { x: col.right - 24, y: cat.getBoundingClientRect().top + scrollY - 24 } : undefined;
+  // the ordinary sage begins under the caterpillar photograph (the frame after the strip), a little past its middle:
+  // the open band the drawn caterpillar crosses holds the cleared bank and its few big shrubs, and nothing else
+  const catPhoto = cat?.nextElementSibling?.querySelector<HTMLElement>('img');
+  const sageLine = catPhoto && desktop ? ((r) => (r.height > 0 ? r.top + scrollY + r.height * 0.55 : undefined))(catPhoto.getBoundingClientRect()) : undefined;
   // the ride's title, in the scene: its ink from the painted ground under its words. At its size 3:1 is the measure:
   // the light ink keeps that on ground whose luminance is under 0.287, so light unless the ground's mean is over it
   const titleEl = scroll.querySelector<HTMLElement>('[data-wy-title]');
@@ -84,14 +128,17 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     boxes: false,
     rail: railW > 0 ? words : undefined,
     waterEnd,
+    sageLine,
+    grow,
     skipMove: skip,
     // the photographs (opaque over the ground): the river's water is not painted under them
     covers: () => [...scroll.querySelectorAll<HTMLElement>('figure.photo img')].map((i) => { const r = i.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; }).filter((r) => r.w > 0 && r.h > 0),
-    // over the river: a slick under the rail's words (none of it in thin water), and the ink by the water under them
+    // over the river: the ink by the water under the rail's words (and, only with ?calm=1, the dark slick under them, which he objected to)
     onRiver: (river) => {
       if (!inks) return;
       let riverEnd = Infinity;
       const lay = (): void => {
+        if (q.get('calm') !== '1') return;
         if (window.scrollY > riverEnd) return;
         const b = block();
         river.setCalm(b ? [{ x: b.x - 14, y: b.y - 12, w: b.w + 28, h: b.h + 24 }] : []);
@@ -131,10 +178,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
         return wet;
       });
     },
-    onState: (state) => {
-      root.dataset.wy = state;
+    onState: (state, free) => {
+      root.dataset.wy = free ? 'free' : state;
       // the photograph out of the layout once the page is on the ground, so the caption does not go on naming it
-      if (figure) figure.style.display = state === 'end' ? 'none' : '';
+      // (free: the page was scrolled before the scene was ready; the photograph stays where it is and scrolls)
+      if (figure && !free) figure.style.display = state === 'end' ? 'none' : '';
       inks?.onCover(state === 'cover' || state === 'loading');
     },
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)

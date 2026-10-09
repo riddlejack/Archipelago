@@ -68,8 +68,14 @@ export interface RoomOptions {
   covers?: () => { x: number; y: number; w: number; h: number }[];
   /** the room's river, once it is mounted (the page lays the rail's slick with river.setCalm and reads river.at for its ink) */
   onRiver?: (river: River) => void;
-  /** told at each change of state */
-  onState?: (state: 'loading' | 'cover' | 'down' | 'end' | 'up') => void;
+  /** told at each change of state. `free` (with 'end'): the page was scrolled before the scene was ready, so there was
+   *  no move this time and the photograph is still on the page, scrolling with it */
+  onState?: (state: 'loading' | 'cover' | 'down' | 'end' | 'up', free?: boolean) => void;
+  /** the page's own photograph between its place in the layout and the whole window: asked (true) at the first scroll,
+   *  the clock starting when it resolves, and (false) once the photograph is back after the way up */
+  grow?: (full: boolean) => Promise<void>;
+  /** the page y (CSS px) where the ordinary sage begins past the cleared bank (default: ?bankY= px past the water's edge) */
+  sageLine?: number;
   /** a strip's picture, just drawn, still on the engine's canvas (strip k, its top and height on the page in CSS px) */
   onPicture?: (k: number, top: number, height: number, canvas: HTMLCanvasElement) => void;
 }
@@ -85,7 +91,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   const screens = num('screens', 6), ahead = num('ahead', 2), behind = num('behind', 2);
   // strips held: `first` drawn under the photograph (five screens: a scroll begun at the release has that much made);
   // `ahead` past the window's foot are made whatever the page is doing; out to `far` only while the page is still
-  const FIRST = num('first', 15), FAR = Math.max(ahead, num('far', 8)), KEEP = num('keep', 0) !== 0;
+  const FIRST = num('first', 3), MORE = num('more', 15), FAR = Math.max(ahead, num('far', 8)), KEEP = num('keep', 0) !== 0;
   const RIDE_TRIS = num('sageTris', 6_000_000), MOVE_TRIS = num('mtris', 1_150_000), MOVE_TIER = num('mtier', 2);
   const shed = num('shed', 1) !== 0;
   // the far bank's trees in the move (October 9, the trees builder). The island's trees choose their blades by their
@@ -106,13 +112,21 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
 
   let state: State = 'loading';
   let pending = false, prepping = false;
+  // (seventh builder) The page is NOT held while the scene loads. A scroll before the scene is ready sets `free`: no
+  // move this time, the photograph scrolls away with the page, the strips come in as they are drawn. The hold and the
+  // clocked move are only for a first scroll that finds the scene ready (state 'cover').
+  let free = false;
+  const CALM = q.get('calm') === '1'; // the dark slick under the rail's words over the river (he objected to it): off unless asked for
+  // the engine's window is shown for the move only (opacity as well: Chrome goes on presenting a fixed WebGPU canvas
+  // that is drawn to under a hidden parent)
+  host.style.visibility = 'hidden'; host.style.opacity = '0';
   let t0 = 0, s = 0, plays = 0, watchdog = 0, lastY = 0;
   let manual: number | null = q.has('s') ? clamp01(num('s', 0)) : null;
   const log: { t: number; what: string }[] = [];
   const note = (what: string): void => void log.push({ t: Math.round(performance.now()), what });
 
   // ---- the hold (the tilt spike's, unchanged in what it does) -----------------------------------------------------
-  const held = (): boolean => state !== 'end';
+  const held = (): boolean => state !== 'end' && state !== 'loading';
   let begin: () => void = () => void (pending = true);
   let back: () => void = () => {};
   // The wheel and the touch are BLOCKING listeners only while the page is held (they must cancel the scroll). Once
@@ -136,14 +150,14 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     if (on) { window.addEventListener('wheel', wheelHeld, { passive: false }); window.addEventListener('touchmove', touchHeld, { passive: false }); }
     else { window.removeEventListener('wheel', wheelHeld); window.removeEventListener('touchmove', touchHeld); }
   };
-  block(true);
   window.addEventListener('wheel', (e) => { if (!e.ctrlKey && state === 'end' && e.deltaY < 0 && window.scrollY <= 0) back(); }, { passive: true });
   let scrollAt = -1e9;
   window.addEventListener('scroll', () => {
     const y = window.scrollY;
+    if (state === 'loading') { if (y > 0) free = true; lastY = y; return; }
     if (!held() && y !== lastY) scrollAt = performance.now();
     if (held()) {
-      if (y !== 0) { window.scrollTo(0, 0); if (state === 'cover' || state === 'loading') begin(); }
+      if (y !== 0) { window.scrollTo(0, 0); if (state === 'cover') begin(); }
     } else if (y <= 0 && lastY > 0) back();
     lastY = held() ? 0 : y;
   }, { passive: true });
@@ -152,10 +166,10 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const down = DOWN_KEYS.has(e.code) || (e.code === 'Space' && !e.shiftKey);
     const up = UP_KEYS.has(e.code) || (e.code === 'Space' && e.shiftKey);
-    if (!down && !up) return;
+    if ((!down && !up) || state === 'loading') return;
     if (state === 'end') { if (up && window.scrollY <= 0) { e.preventDefault(); back(); } return; }
     e.preventDefault();
-    if (down && (state === 'cover' || state === 'loading')) begin();
+    if (down && state === 'cover') begin();
   });
   window.addEventListener('touchstart', (e) => void (touchY = e.touches[0]?.clientY ?? 0), { passive: true });
   window.addEventListener('touchmove', (e) => { if (state === 'end' && (e.touches[0]?.clientY ?? touchY) - touchY > 8 && window.scrollY <= 0) back(); }, { passive: true });
@@ -462,7 +476,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
         host.appendChild(c);
       }
       slickFloor = river.look.calmFloor;
-      if (!o.skipMove) river.look.calmFloor = 9;
+      if (!o.skipMove || !CALM) river.look.calmFloor = 9;
       o.onRiver?.(river);
       note(`river: field ${Math.round(field.ms)} ms, ${waterMeshes.length} water meshes`);
     } catch (e) { river = null; rc = null; console.error('the river is left out', e); }
@@ -625,9 +639,12 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // the sage's size; iLod.w, iTint.w, iFoot.yzw), its tint the greenest and darkest the sage's material has, no
   // flowering stalks. A STAND-IN for willow, from the sage's own model. ?sage=island: the island's stand as it is.
   const SAGE_BIG = q.get('sage') !== 'island' && q.get('sage') !== '0' && !!sage;
-  const BANK_CLEAR = num('bankClear', 17), BANK_Y = num('bankY', 600), BANK_EDGE = num('bankEdge', 3), BANK_HALF = num('bankHalf', 2.9);
+  const BANK_CLEAR = num('bankClear', 17), BANK_EDGE = num('bankEdge', 3), BANK_HALF = num('bankHalf', 2.9);
   const BANK_SHRUBS: [number, number][] = (q.get('bankShrubs') ?? '1520,525;600,500;1000,150').split(';').map((t) => t.split(',').map(Number) as [number, number]).filter((t) => Number.isFinite(t[0]) && Number.isFinite(t[1]));
   const sageFrom = ((z0 + eastEdge(0)) * sinP - yWater * cosP - v0) * ppm;
+  // (seventh builder) where the ordinary sage begins, px down the page from the water's edge on the middle line: the
+  // page's ask (under its caterpillar photograph, so no small sage shares the open band with the big shrubs), or 600
+  const BANK_Y = q.has('bankY') || o.sageLine === undefined ? num('bankY', 600) : o.sageLine - sageFrom;
   const edgeAt = new Map<number, number>();
   /** metres east of the water's edge, for a point `north` metres north of the page's middle at dz east of his pose */
   const pastEdge = (north: number, dz: number): number => { const i = Math.round(north); let v = edgeAt.get(i); if (v === undefined) { v = eastEdge(i); edgeAt.set(i, v); } return dz - v; };
@@ -818,8 +835,8 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     show(to === 'end' ? 0 : 1, to === 'end' ? 0 : 1);
     lastY = 0;
     note(to === 'end' ? 'down: done, the page free on the first piece' : 'up: done, the photograph back');
-    if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); slick(true, reduce.matches ? 0 : 900); if (!reduce.matches) ampTo(1, 1500, 250); }
-    else { place(0); ctx.requestFrame(); }
+    if (to === 'end') { block(false); void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, reduce.matches ? 0 : 900); if (!reduce.matches) ampTo(1, 1500, 250); }
+    else { place(0); ctx.requestFrame(); void o.grow?.(false); }
   };
   const loop = (now: number): void => {
     requestAnimationFrame(loop);
@@ -849,6 +866,15 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     state = dir;
     o.onState?.(state);
     plays += 1;
+    if (dir === 'down' && (o.grow || extra)) {
+      // the photograph grows to the whole window (the page's, on the compositor) while a strip in the making is
+      // finished and the engine is put back to the move's size; then the clock
+      prepping = true;
+      const g = o.grow?.(true);
+      await extra; extra = null;
+      await g;
+      prepping = false;
+    }
     if (dir === 'up') {
       // the engine back from the pieces to the move, unseen under the first piece; then the clock
       prepping = true;
@@ -870,31 +896,56 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     watchdog = window.setTimeout(() => { if (state === dir) finish(dir === 'down' ? 'end' : 'cover'); }, TOTAL * 1000 + 600);
   };
   begin = () => { if (state === 'cover') void play('down'); else if (state === 'loading') pending = true; };
-  back = () => { if (state === 'end' && !o.skipMove) { block(true); void play('up'); } };
+  back = () => { if (state === 'end' && !o.skipMove && !free) { block(true); void play('up'); } };
 
-  // ---- under the photograph: the first pieces, then the move's resolution and its path once, unseen
+  // ---- under the photograph: the first screen's pieces, then the move's resolution and its path once, unseen. Then
+  // the scene is ready ('cover': the first scroll plays the move) and more pieces are made while he looks.
+  let extra: Promise<void> | null = null;
+  const more = async (): Promise<void> => {
+    await setMode(false);
+    for (let k = 0; k < Math.min(N, MORE) && state === 'cover'; k++) if (pieces[k].state === 'empty') await drawPiece(pieces[k]);
+    if (state === 'end') return;
+    await setMode(true);
+    place(0);
+    await drawOnce();
+  };
+  /** the page was scrolled before the scene was ready: no move this time; the photograph stays on the page */
+  const goFree = (): void => {
+    free = true; state = 'end'; s = 1; lastY = window.scrollY; scrollAt = performance.now();
+    host.style.visibility = 'hidden'; host.style.opacity = '0';
+    note('free: scrolled before the scene was ready, no move this time');
+    o.onState?.(state, true);
+    void toRide(); setCovers(); flowAt ??= performance.now(); if (CALM) slick(true, 0); if (!reduce.matches) ampTo(1, 1500, 250);
+  };
+  const scrolled = (): boolean => free || window.scrollY > 0;
   stopped = false;
   await setMode(false);
   await findTrees();
   setCovers();
-  for (let k = 0; k < Math.min(N, Math.max(Math.ceil(H / SH), FIRST)); k++) await drawPiece(pieces[k]);
+  for (let k = 0; k < Math.min(N, Math.max(Math.ceil(H / SH), FIRST)) && !(scrolled() && !o.skipMove); k++) await drawPiece(pieces[k]);
   stopped = true;
   note('first pieces drawn');
-  if (!o.skipMove) await setMode(true);
+  if (!o.skipMove && !scrolled()) await setMode(true);
   if (manual === null && !reduce.matches && !o.skipMove) {
-    for (const v of [1, 0.75, 0.5, 0.25, 0]) for (let i = 0; i < (v === 0 ? 8 : 5); i++) { place(v); await drawOnce(); if (i === 0) await new Promise((r) => setTimeout(r, 200)); }
+    warm: for (const v of [1, 0.75, 0.5, 0.25, 0]) for (let i = 0; i < (v === 0 ? 8 : 5); i++) { if (scrolled()) break warm; place(v); await drawOnce(); if (i === 0) await new Promise((r) => setTimeout(r, 200)); }
     await gpuDone();
     note('warmed');
   }
   if (o.skipMove) { state = 'cover'; finish('end'); }
+  else if (scrolled()) goFree();
   else {
     place(manual ?? 0);
     await drawOnce();
     if (manual !== null) show(0, 1);
     requestAnimationFrame(loop);
-    state = 'cover';
-    o.onState?.(state);
-    if (pending) void play('down');
+    if (scrolled()) goFree();
+    else {
+      state = 'cover';
+      block(true);
+      note('ready');
+      o.onState?.(state);
+      if (manual === null && !reduce.matches) extra = more();
+    }
   }
   if (q.get('hud') === '1' && hud) { hud.style.display = 'block'; setInterval(() => { hud.textContent = `${state} s ${s.toFixed(3)} pieces ${pieces.map((p) => (p.state === 'done' ? '#' : p.state === 'drawing' ? '+' : '.')).join('')} y ${Math.round(scrollY)} ${ppm} px/m pitch ${PITCH} tier ${gov.tier}`; }, 250); }
 
