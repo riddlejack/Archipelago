@@ -90,7 +90,7 @@ import type { LightContext, LightHandle } from './_light';
 import { LIGHTS, SAINTS } from './_rome-data';
 import { CLOUD_LUM, mountRomeCloud, type RomeCloud } from './_rome-cloud';
 import { coverKind, headLayout, restBox, type Head } from './_rome-head';
-import { DETAIL_FS, FAR_FS, LEVELS, MASS_FS, MAX_PHOTOS, QUAD_VS, SAINT_CELLS, STAND_WHOLE, WORLD_FS } from './_rome-shaft-glsl';
+import { ARM_FS, DETAIL_FS, FAR_FOOT, FAR_FS, LEVELS, MASS_FS, MAX_PHOTOS, QUAD_VS, SAINT_CELLS, STAND_WHOLE, WORLD_FS, farArmBand } from './_rome-shaft-glsl';
 import { sunPosition } from './_sun';
 import { OBELISK } from './_sun-table';
 import { lite } from './_titles';
@@ -446,8 +446,17 @@ export function romeShaft(ctx: LightContext): LightHandle {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1024, 1024, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   let worldP: Program | null = null;
   let massP: Program | null = null;
+  let armP: Program | null = null;
   let ready = false;
   let dead = false;
+  // (?romearm=off: the room without the far arm, to measure what it costs)
+  if (query.get('romearm') !== 'off')
+    program(gl, QUAD_VS, ARM_FS, (a) => {
+      if (dead) return;
+      armP = a;
+      lastKey = '';
+      request();
+    });
   program(gl, QUAD_VS, MASS_FS, (m) => {
     if (dead) return;
     massP = m;
@@ -817,6 +826,68 @@ export function romeShaft(ctx: LightContext): LightHandle {
     return true;
   }
 
+  // ---- the far arm, painted once (ARM_FS): the rows of the page it stands in, at the canvas's own pixels. Painted
+  // when the band first comes within a window of it, and again only when the window, the tier or the layout changes;
+  // let go when the band is two windows from it. A scroll frame fetches it and does none of its column maths.
+  let armTex: WebGLTexture | null = null;
+  let armKey = '';
+  let armRow0 = 0;          // the page's row its row 0 holds, device px
+  let armRows = 0;          // (0: none)
+  let armMs = -1;
+  const freeArm = () => {
+    if (armTex) gl.deleteTexture(armTex);
+    armTex = null;
+    armKey = '';
+    armRows = 0;
+  };
+  function arm(bandTop: number): boolean {
+    if (!armP) return false;
+    const h = lay.head;
+    const vh = window.innerHeight;
+    const foot = h.tips + (h.dense - h.tips) * FAR_FOOT;
+    const [a, b] = farArmBand(W, foot);
+    if (bandTop + BH < a - vh || bandTop > b + vh) {
+      if (bandTop + BH < a - 2 * vh || bandTop > b + 2 * vh) freeArm();
+      return false;
+    }
+    const r0 = Math.floor(a * px);
+    const rows = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, Math.ceil(b * px) - r0);
+    const key = `${cw}|${px}|${W}|${r0}|${rows}|${foot}|${lay.light.join(',')}|${lightPin}`;
+    if (key === armKey && armTex) return true;
+    const t0 = performance.now();
+    freeArm();
+    armTex = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, armTex);
+    // (sRGB-coded: the crowd's darks and the haze's pale steps both keep their levels in eight bits)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, cw, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, armTex, 0);
+    gl.viewport(0, 0, cw, rows);
+    gl.disable(gl.BLEND);
+    gl.useProgram(armP.p);
+    gl.bindVertexArray(vao);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, farTex);
+    gl.uniform1i(armP.u.uFar, 2);
+    gl.uniform4f(armP.u.uGeo, W, px, foot, r0);
+    gl.uniform2f(armP.u.uRes, W, vh);
+    gl.uniform4f(armP.u.uLightY, ...lay.light);
+    gl.uniform3fv(armP.u.uSun, suns);
+    gl.uniform4f(armP.u.uDbg, lightPin, 0, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    armKey = key;
+    armRow0 = r0;
+    armRows = rows;
+    armMs = performance.now() - t0;
+    return true;
+  }
+
   // ---- the far view's canvas
   const farIdle = () => {
     if (!farOn) return;
@@ -902,6 +973,8 @@ export function romeShaft(ctx: LightContext): LightHandle {
   let lastKey = '';
   let lastSy = NaN;
   let drawn: Record<string, unknown> = {};
+  let benchN = 0;
+  let benchMs = -1;
   const uP = new Float32Array(MAX_PHOTOS * 4);
   const request = () => {
     if (!raf) raf = requestAnimationFrame(frame);
@@ -926,7 +999,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     if (!visible) {
       canvas.style.visibility = 'hidden';
       if (canvas.width > 2) canvas.width = canvas.height = 2;
-      freeMass();
+      freeMass(); freeArm();
       farIdle();
       moving = false;
       lastKey = '';
@@ -948,7 +1021,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
     const t = isStill ? STILL_T : clock();
     // the far view on its own canvas, where it has one: this canvas is then clear of it between lay.far's lines
     const farHeld = farFrame(now, sy, vh, t, moving, rested);
-    const key = `${sy}|${vh}|${W}|${px}|${lay.styl}|${lay.top}|${lay.water}|${saintsReady}|${settledCount}|${massP ? 1 : 0}|${farHeld ? 1 : 0}`;
+    const key = `${sy}|${vh}|${W}|${px}|${lay.styl}|${lay.top}|${lay.water}|${saintsReady}|${settledCount}|${massP ? 1 : 0}|${armP ? 1 : 0}|${farHeld ? 1 : 0}`;
     // (with the far view's own pass on the page the sky is that canvas's everywhere it is seen: nothing in this one
     // moves faster than the light on the stone)
     const every = hasSky && !farP ? 30 : 110;
@@ -970,6 +1043,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
 
     // the fronds' depth for the rows that have come into the band
     const ring = mass(bandTop);
+    const armed = arm(bandTop);
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
     gl!.viewport(0, 0, canvas.width, canvas.height);
     gl!.disable(gl!.BLEND);
@@ -988,6 +1062,10 @@ export function romeShaft(ctx: LightContext): LightHandle {
     gl!.bindTexture(gl!.TEXTURE_2D, ring ? massTex : null);
     gl!.uniform1i(worldP.u.uMass, 3);
     gl!.uniform3i(worldP.u.uRing, Math.round(bandTop * px), canvas.height, ring ? massH : 0);
+    gl!.activeTexture(gl!.TEXTURE4);
+    gl!.bindTexture(gl!.TEXTURE_2D, armed ? armTex : null);
+    gl!.uniform1i(worldP.u.uArmTex, 4);
+    gl!.uniform2i(worldP.u.uArm, armRow0, armed ? armRows : 0);
     gl!.uniform4f(worldP.u.uCov, lay.head.fringe, lay.head.c0, lay.head.cd, lay.head.c1);
     gl!.uniform4f(worldP.u.uHead, cover === 'fronds' ? 1 : 0, lay.head.rail, lay.head.dense, lay.head.tips);
     gl!.uniform2f(worldP.u.uRes, W, BH);
@@ -1003,6 +1081,17 @@ export function romeShaft(ctx: LightContext): LightHandle {
     gl!.uniform4f(worldP.u.uDbg, lightPin, saintsOn && saintsReady ? 1 : 0, 0, 0);
     gl!.uniform3f(worldP.u.uFarY, farHeld ? lay.far[0] : 0, farHeld ? lay.far[1] : 0, farP ? 1 : 0);
     gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+    if (benchN > 0) {
+      // (__rome.bench: this frame's world pass again benchN times, the graphics card made to finish before and
+      // after: what one scroll frame of this canvas costs it here)
+      const one = new Uint8Array(4);
+      gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, one);
+      const b0 = performance.now();
+      for (let i = 0; i < benchN; i++) gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+      gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, one);
+      benchMs = (performance.now() - b0) / benchN;
+      benchN = 0;
+    }
     gl!.bindVertexArray(null);
     drawn = { ms: performance.now() - started, photos: np, t, bandTop, eye: (lay.styl - (sy + vh / 2)) / (PX_PER_M * lay.scale) };
   }
@@ -1066,7 +1155,14 @@ export function romeShaft(ctx: LightContext): LightHandle {
   request();
 
   (window as unknown as { __rome?: unknown }).__rome = {
-    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (cw * ch) / 1e6, px, mountMs, readyMs, tier: gov.tier, still: still(), visible, moving, scale: lay.scale, layout: lay, cover, column: colX, saints: saintsReady, cloud: cloud?.info(), massRows, ...drawn, far: fgl ? { canvas: [farCanvas.width, farCanvas.height], ready: !!farP, kept: farOn, rows: farRows, at: farSy, ms: farMs, draws: farDraws } : null }),
+    bench: (n = 20) => {
+      benchN = n;
+      benchMs = -1;
+      lastKey = '';
+      request();
+    },
+    benchMs: () => benchMs,
+    info: () => ({ canvas: [canvas.width, canvas.height], megapixels: (cw * ch) / 1e6, arm: { rows: armRows, row0: armRow0, ms: armMs }, px, mountMs, readyMs, tier: gov.tier, still: still(), visible, moving, scale: lay.scale, layout: lay, cover, column: colX, saints: saintsReady, cloud: cloud?.info(), massRows, ...drawn, far: fgl ? { canvas: [farCanvas.width, farCanvas.height], ready: !!farP, kept: farOn, rows: farRows, at: farSy, ms: farMs, draws: farDraws } : null }),
     bake,
   };
 
@@ -1085,7 +1181,7 @@ export function romeShaft(ctx: LightContext): LightHandle {
       ro?.disconnect();
       unregister();
       cloud?.destroy();
-      freeMass();
+      freeMass(); freeArm();
       gl!.deleteTexture(farTex);
       gl!.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.remove();

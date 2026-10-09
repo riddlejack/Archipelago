@@ -94,16 +94,34 @@ export const STAND_WHOLE = 204;
  *  square); the centre of its circle; half its angle */
 const FAR_APEX = zRow[3] + rRow[3] + FAR_ARM.across + R1;
 const FAR_HALF = FAR_ARM.inner / 2 / RADIUS;
-/** The far arm's lens and its middle across the window (farArmAt); the sky's horizon under the window's middle. */
-const FAR_VIEW_LENS = 1.75;
-const FAR_VIEW_MID = 0.07;
+/** THE FAR ARM'S VIEW (October 9, 2026, after Jack: a closed ring, the Vatican all round the viewer). We stand in the square on the arm's own axis, FAR_VIEW_DIST from its first row at its middle (the
+ *  obelisk is 120 m from it: we are nearer, between the obelisk and the fountain), inside the arm's circle, and
+ *  look square at its middle through a wide lens (FAR_VIEW_LENS times the wall's at a window 2000 px wide). So the
+ *  arm's middle stands on the window's centre line and the arm comes round toward us both ways, larger as it comes,
+ *  and leaves by the window's two edges: its ends (71 degrees of its circle each way) stand outside any window,
+ *  since the lens is in proportion to the window's width.
+ *  (It was seen whole from outside the near arm, 34 m aside of the axis, through a long lens: its two ends stood free
+ *  in the window, the left one cut blunt, and its middle right of the window's.) */
+const FAR_VIEW_LENS = 0.83;
+const FAR_VIEW_DIST = 100;
+/** The sky's horizon under the window's middle (farView). */
 const FAR_VIEW_DROP = 0.14;
-/** The arm's left limit, radians from its middle: its right's. (It is 76 degrees of its circle each way: tried
- *  longer on the left, to take its end behind the frame's left wing, and it only comes round toward the eye. So
- *  its left end's front is drawn as the rest is: farArm0.) */
+/** The arm's left limit, radians from its middle: its right's. */
 const FAR_LEFT = FAR_HALF;
 /** The arm's stylobate on the page: this far from the stand's highest tips toward its dense top (_rome-head.ts). */
-const FAR_FOOT = 0.6;
+export const FAR_FOOT = 0.8;
+/** How far over and under its horizon the arm's picture is painted, as a ray's slope (the saints of the arm where it
+ *  leaves the window, and the hill; the crowd's last thinning under the steps). */
+const FAR_UP = 0.36;
+const FAR_DOWN = 0.14;
+const FAR_EYE = 3.0;
+/** The rows of the page the far arm's picture stands in, document px: [top, bottom]. `foot`: its stylobate at its
+ *  middle (headLayout's tips and dense, FAR_FOOT); W: the window's width. As farArmAt has it. */
+export function farArmBand(W: number, foot: number): [number, number] {
+  const fl = (FOCAL_PX * FAR_VIEW_LENS * W) / 2000;
+  const hor = foot - (FAR_EYE * fl) / FAR_VIEW_DIST;
+  return [hor - FAR_UP * fl, hor + FAR_DOWN * fl];
+}
 const ramp = (r: RGB[]) => r.map((c) => `vec3(${f(c[0] / 255)}, ${f(c[1] / 255)}, ${f(c[2] / 255)})`).join(', ');
 
 // ---- the profile: the colonnade cut across and swept along. Segments z0, y0, z1, y1 (z behind the wall plane),
@@ -586,12 +604,13 @@ const float FAR_APEX = ${f(FAR_APEX)};
 const float FAR_HALF = ${f(FAR_HALF)};
 const float FAR_L = ${f(FAR_LEFT)};
 const float FAR_FOOT = ${f(FAR_FOOT)};
-const float FAR_X = ${f(FAR_ARM.aside)};
+const float FAR_D = ${f(FAR_VIEW_DIST)};
+const float FAR_UP = ${f(FAR_UP)};
+const float FAR_DOWN = ${f(FAR_DOWN)};
 // the far arm's own lens (times the wall's, at a window 2000 px wide), its middle right of the window's (window
 // widths), and its eye over the stylobate where the page's is at it (m): farView
 const float FAR_LENS = ${f(FAR_VIEW_LENS)};
-const float FAR_MID = ${f(FAR_VIEW_MID)};
-const float FAR_EYE = 3.0;
+const float FAR_EYE = ${f(FAR_EYE)};
 const float FAR_DROP = ${f(FAR_VIEW_DROP)};
 const float BAY_A = ${f(ROWS[0].centres / RADIUS)};
 const vec4 ROWDZ = vec4(${ROWS.map((r) => f(r.z)).join(', ')});
@@ -687,7 +706,7 @@ vec3 lightWeights(float docY) {
 }
 `;
 
-const FAR_VIEW = /* glsl */ `
+const FAR_ARM_GLSL = /* glsl */ `
 // =========================== the far arm ===========================
 // The opposite hemicycle across the square, whole, in the overcast's air: its four rows on their circles, its
 // entablature, balustrade and saints, its ends' fronts, the crowd at its foot and the trees over its middle (the
@@ -705,7 +724,7 @@ float farShield(vec2 q) {
 }
 // Out: the arm's light premultiplied, and in a what is left of whatever is behind it (1: none of the arm here).
 vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float mpx, float t) {
-  vec2 C = vec2(FAR_X, wall + FAR_APEX - RAD);
+  vec2 C = vec2(0.0, FAR_D - RAD);
   float A = dx * dx + 1.0, rA = sqrt(A);
   float Bq = dx * C.x + C.y, CC = dot(C, C);
   float disc0 = Bq * Bq - A * (CC - RAD * RAD);
@@ -719,21 +738,40 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
   vec4 c = vec4(0.0, 0.0, 0.0, 1.0);
   float zSeen = 300.0;
 
-  // ---- the trees behind the arm's middle: a canopy against the sky
+  // ---- the trees behind the arm's middle, on its axis: round crowns against the sky, each lit from above and dark
+  // under, the nearer over the farther (they were one fbm outline: at this size, a paper range of peaks)
   {
-    float zt = (z0 > 0.0 ? z0 : wall + FAR_APEX) + 34.0;
+    float zt = (z0 > 0.0 ? z0 : FAR_D) + 34.0;
     float yt = ye + dy * zt;
-    float at = atan(dx * zt - C.x, zt - C.y) / BAY_A;
-    float topy = Y_HEAD + 1.5 + 6.0 * fbm3(vec2(at * 0.9, 3.0)) + 2.2 * vnoise(vec2(at * 4.3, 7.0)) + 0.8 * vnoise(vec2(at * 13.0, 1.0));
-    topy -= 14.0 * smoothstep(5.5, 9.5, abs(at - 1.5));
+    float sm = atan(dx * zt - C.x, zt - C.y) * (RAD + 34.0);   // metres along their line, from the axis
     float fw = zt * mpx;
-    float cv = clamp((topy - yt) / fw + 0.5, 0.0, 1.0) * (1.0 - smoothstep(6.5, 10.0, abs(at - 1.5))) * step(Y_COL, yt) * step(0.0, z0);
-    if (cv > 0.0) {
-      // lobes: lit from above, dark under
-      float lobe = fbm3(vec2(at * 3.1, yt * 0.55));
-      float deepn = clamp((topy - yt) / 5.0, 0.0, 1.0);
-      vec3 leaf = mix(vec3(0.2, 0.27, 0.13), vec3(0.055, 0.085, 0.045), clamp(0.25 + 0.75 * deepn - 0.5 * (lobe - 0.5), 0.0, 1.0)) * L.sky;
-      c = mix(c, vec4(mix(leaf, air, 0.5), 0.0), cv);
+    if (yt > Y_COL && z0 > 0.0 && abs(sm) < 62.0) {
+      float cv = 0.0, best = 1e3, tone = 0.0;
+      for (int i = -2; i <= 2; i++) {
+        float id = floor(sm / 4.6) + float(i);
+        float h1 = hash11(id * 1.7 + 3.0), h2 = hash11(id * 3.1 + 8.0), h3 = hash11(id * 5.3 + 1.0), h4 = hash11(id * 7.9 + 2.0);
+        float cx = (id + 0.5 + 0.7 * (h2 - 0.5)) * 4.6;
+        float r = 3.0 + 3.4 * h1 * h1;
+        // the stand is tallest on the axis and falls away to nothing either side of it
+        float cy = Y_HEAD + 2.5 + 7.5 * h3 + 2.0 * h1 - 19.0 * smoothstep(26.0, 56.0, abs(cx));
+        // (a crown is rounder over its middle than under it, where it runs down into the stand)
+        vec2 d = vec2(sm - cx, (yt - cy) * (yt < cy ? 0.4 : 1.15 + 0.5 * h4));
+        // (a crown's edge is leaves: a little ragged)
+        float dist = length(d) - r - 0.5 * (vnoise(vec2(sm * 1.9 + id * 5.0, yt * 1.9)) - 0.5);
+        float k = clamp(0.5 - dist / fw, 0.0, 1.0);
+        cv = max(cv, k);
+        float key = dist + 2.0 * h4;                 // which tree stands in front: by how deep in it, and its own turn
+        if (k > 0.0 && key < best) { best = key; tone = clamp(0.5 - 0.75 * (yt - cy) / r, 0.0, 1.0) * (0.8 + 0.4 * h2); }
+      }
+      // (between two crowns the stand is whole under their shoulders)
+      float low = Y_HEAD + 2.5 - 19.0 * smoothstep(26.0, 56.0, abs(sm));
+      float body = clamp((low - yt) / fw + 0.5, 0.0, 1.0);
+      if (body > cv) { cv = body; if (best > 900.0) tone = 0.8; }
+      if (cv > 0.0) {
+        float lobe = fbm3(vec2(sm * 0.42, yt * 0.6));
+        vec3 leaf = mix(vec3(0.2, 0.27, 0.13), vec3(0.055, 0.085, 0.045), clamp(0.2 + 0.75 * tone - 0.5 * (lobe - 0.5), 0.0, 1.0)) * L.sky;
+        c = mix(c, vec4(mix(leaf, air, 0.5), 0.0), cv);
+      }
     }
   }
 
@@ -929,7 +967,7 @@ vec4 farArm(float dx, float dy, float ye, float wall, vec3 air, Light L, float m
   vec4 c = farArm0(dx, dy, ye, wall, air, L, mpx, t);
   float hh = ye - 1.15;                              // the eye over their heads
   if (dy > -0.0005 || hh < 0.5) return c;
-  vec2 C = vec2(FAR_X, wall + FAR_APEX - RAD);
+  vec2 C = vec2(0.0, FAR_D - RAD);
   float zg = hh / -dy;
   vec2 P = vec2(dx * zg, zg);
   float fromArm = RAD - 0.6 - length(P - C);
@@ -969,14 +1007,6 @@ vec4 farArm(float dx, float dy, float ye, float wall, vec3 air, Light L, float m
   float hz = clamp(0.26 + 0.5 * (1.0 - fade) + 0.6 * (1.0 - exp(-max(zg - 280.0, 0.0) / 300.0)), 0.0, 1.0);
   return mix(c, vec4(mix(crowd, air, hz), 0.0), k * 0.92);
 }
-// The far view: the sky of that morning, fixed in the window (its horizon FAR_DROP of a window's height under the
-// window's middle). rd0: the ray, (dx, dy, 1). The far arm is no longer part of it (farArmAt).
-vec3 farView(vec3 rd0, vec3 lw, float tt) {
-  vec3 rd = vec3(rd0.x, rd0.y + FAR_DROP * uView.y / FOCAL, 1.0);
-  vec3 sk = skyAt(rd, tt, lw);
-  // under the horizon the square's own pale light, a little warm
-  return mix(sk, sk * vec3(0.99, 0.975, 0.95), smoothstep(-0.02, -0.34, rd.y));
-}
 // The far arm, on the page (October 9, 2026, later). It stood in the window, at the eye's level, and the stand of
 // fronds rode up past it with the page: so for most of its passage its foot and the square under it were over bare
 // air (a model in fog), and the one moment that read was when the stand's tips stood before its foot. Now it rides
@@ -986,15 +1016,50 @@ vec3 farView(vec3 rd0, vec3 lw, float tt) {
 // placed by script. Seen as his frame -009 has it: from a little over the crowd's heads (FAR_EYE), through a longer
 // lens (FAR_LENS at Jack's window, and in proportion to a window's width, so it takes the same share of any window),
 // its middle FAR_MID of a window's width right of the window's. x: css px across the window; out as farArm0's.
-vec4 farArmAt(float x, float docY, float foot, float wall, vec3 lw, Light L, float mpx, float tt) {
-  float lens = FAR_LENS * uRes.x / 2000.0;
-  float hor = foot - FAR_EYE * FOCAL * lens / (wall + FAR_APEX);
-  vec2 fr = vec2(((x - 0.5 * uRes.x) / FOCAL - FAR_MID * uRes.x / FOCAL) / lens + FAR_X / (wall + FAR_APEX), (hor - docY) / (FOCAL * lens));
-  if (fr.y <= -0.22 || fr.y >= 0.1) return vec4(0.0, 0.0, 0.0, 1.0);
+vec4 farArmAt(float x, float docY, float foot, vec3 lw, Light L, float mpx, float tt) {
+  float fl = FOCAL * FAR_LENS * uRes.x / 2000.0;
+  float hor = foot - FAR_EYE * fl / FAR_D;
+  vec2 fr = vec2((x - 0.5 * uRes.x) / fl, (hor - docY) / fl);
+  if (fr.y <= -FAR_DOWN || fr.y >= FAR_UP) return vec4(0.0, 0.0, 0.0, 1.0);
   vec3 air = lw.x * vec3(0.905, 0.93, 0.955) + lw.y * vec3(0.93, 0.95, 0.965) + lw.z * vec3(0.62, 0.74, 0.84);
-  return farArm(fr.x, fr.y, FAR_EYE, wall, air, L, mpx / lens, tt);
+  return farArm(fr.x, fr.y, FAR_EYE, 0.0, air, L, mpx * FOCAL / fl, tt);
 }
 `;
+
+const FAR_VIEW = /* glsl */ `
+// The far view: the sky of that morning, fixed in the window (its horizon FAR_DROP of a window's height under the
+// window's middle). rd0: the ray, (dx, dy, 1). The far arm is no longer part of it (farArmAt).
+vec3 farView(vec3 rd0, vec3 lw, float tt) {
+  vec3 rd = vec3(rd0.x, rd0.y + FAR_DROP * uView.y / FOCAL, 1.0);
+  vec3 sk = skyAt(rd, tt, lw);
+  // under the horizon the square's own pale light, a little warm
+  return mix(sk, sk * vec3(0.99, 0.975, 0.95), smoothstep(-0.02, -0.34, rd.y));
+}
+`;
+
+/** THE FAR ARM, PAINTED ONCE (October 9, 2026, later still). It rides the page and nothing in it moves, so it is
+ *  the same picture at every scroll position: it is shaded once for the page as laid out (and again when the window,
+ *  the tier or the layout changes) into a texture at the world canvas's own pixels, premultiplied, and WORLD fetches
+ *  it by the page's row (uArm). Until then every world frame cast its rays again through four rows of columns.
+ *  Row 0 of the texture is the band's top row on the page. */
+export const ARM_FS = /* glsl */ `#version 300 es
+precision highp float;
+precision highp sampler2D;
+out vec4 o;
+uniform vec4 uGeo;      // the window's width (css px); device px per css px; the arm's stylobate at its middle (document px); the band's first row on the page (device px)
+uniform vec2 uRes;      // css px: the window's width, its height
+uniform vec4 uLightY;   // as WORLD's
+uniform vec3 uSun[3];   // as WORLD's
+uniform vec4 uDbg;      // as WORLD's
+uniform sampler2D uFar; // as WORLD's
+${NOISE}
+${CONSTS}${BALUSTER}${LIGHT}${FAR_ARM_GLSL}
+void main() {
+  float docY = (uGeo.w + gl_FragCoord.y) / uGeo.y;
+  vec3 lw = lightWeights(docY);
+  vec4 arm = farArmAt(gl_FragCoord.x / uGeo.y, docY, uGeo.z, lw, lightAt(lw), 1.0 / (FOCAL * uGeo.y), 0.0);
+  o = vec4(arm.rgb, 1.0 - arm.a);
+}`;
 
 export const WORLD_FS = /* glsl */ `#version 300 es
 precision highp float;
@@ -1019,6 +1084,8 @@ uniform vec4 uCov;      // document px: the cover's first tips, whole from here,
 uniform vec4 uHead;     // x: 1 the cover is the fronds (their depth is drawn here), 0 the cloud; document px: y the rail's top, z the stand's dense top, w its highest tips
 uniform sampler2D uMass; // the fronds' depth, premultiplied: a ring of the page's rows at the canvas's own pixels
 uniform ivec3 uRing;    // device px: the band's first row on the page; the canvas's height; the ring's height (0: none)
+uniform sampler2D uArmTex; // the far arm, painted once (ARM_FS), premultiplied: row 0 is the page's row uArm.x
+uniform ivec2 uArm;     // device px: the first row of the page the far arm's picture holds; how many rows (0: none yet)
 uniform vec3 uFarY;     // x, y: document px, between these the far view is the fixed canvas's (FAR) and this one is clear of it (x = y: nowhere now); z: 1 where the page has that canvas at all (0: all of the far view is drawn here, always)
 
 ${NOISE}
@@ -1454,9 +1521,12 @@ void main() {
       if (uRing.z > 0 && (docY > uHead.w - 8.0 || (uHead.x > 0.5 && docY < uCov.w + 6.0)))
         fd = texelFetch(uMass, ivec2(int(gl_FragCoord.x), (uRing.x + uRing.y - 1 - int(gl_FragCoord.y)) % uRing.z), 0);
       // the far arm, on the page behind that depth (farArmAt): one more layer of what rides the page here
-      {
-        vec4 arm = farArmAt(p.x, docY, mix(uHead.w, uHead.z, FAR_FOOT), wall, lw, L, 1.0 / (FOCAL * uCol.y), t * move);
-        fd = vec4(fd.rgb + (1.0 - fd.a) * arm.rgb, fd.a + (1.0 - fd.a) * (1.0 - arm.a));
+      if (uArm.y > 0) {
+        int j = uRing.x + uRing.y - 1 - int(gl_FragCoord.y) - uArm.x;
+        if (j >= 0 && j < uArm.y) {
+          vec4 arm = texelFetch(uArmTex, ivec2(int(gl_FragCoord.x), j), 0);
+          fd = vec4(fd.rgb + (1.0 - fd.a) * arm.rgb, fd.a + (1.0 - fd.a) * arm.a);
+        }
       }
       // The sky and the far arm (farView). Between uFarY's lines they are the fixed canvas's (FAR, under this one):
       // this canvas is clear there wherever none of the fronds' depth is, and shades the far view only where a
