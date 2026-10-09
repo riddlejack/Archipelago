@@ -72,14 +72,23 @@ const WHITE_WIND: [number, number] = [3, 4];
 const WHITE_RUN = 0.9;
 const WHITE_DURATION = 0.7;
 const WHITE_WIDTH = 0.2;
-/** The foam the crest leaves on a cell as it passes (a sheet with lace: foam.ts, surface.ts FOAM). */
-const WHITE_DEPOSIT = 2;
+/** The foam the crest leaves on a cell as it passes, at the lane's middle (foam.ts, surface.ts FOAM: a sheet from
+ *  about 0.8, lace under it, threads under 0.3). At 2 (round three's first) the whole lane stood clamped at the
+ *  field's 1.3 and drew as flat white cut-outs about 4 by 5 m with sharp edges at 1:1; at 1.1 only the fresh middle
+ *  is a sheet, briefly, and the rest is net and threads. */
+const WHITE_DEPOSIT = 2.4;
+/** The lane's profile across: a Gaussian whose sigma is this share of its half-width. */
+const WHITE_SOFT = 0.6;
+/** Events a slot can hold in one turn (each with its own place, time and chance). */
+const WHITE_EVENTS = 2;
+/** The break's waxing and waning along the run: one beat in this share of the active phase. */
+const WHITE_PULSE = 0.3;
 /** Calibration: the share of a lane's nominal area-time (its run by its width, for the time its foam stays over 0.3)
  *  that shows from above as white foam (near-neutral, 45 levels over the water's median): the crest the head must
- *  be on, the lace's holes, thin foam's grey. Fitted so that exposed water at Formentor's 8.45 m/s, straight down
- *  from 150 m (twelve frames, four places, 4 s apart), shows Monahan's 0.56%: 0.595% at 0.02 (8 October 2026,
- *  core3-water2). */
-const WHITE_SEEN = 0.021;
+ *  be on, the lane's soft sides and its pulse, the lace's holes, thin foam's grey. Fitted so that exposed water at
+ *  Formentor's 8.45 m/s, straight down from 150 m (twelve frames, four places, 4 s apart), shows Monahan's 0.56%:
+ *  0.537% at 0.0063 and 0.603% at 0.006 (8 October 2026, core3-water3; 0.021 for round three's first, hard-edged lanes). */
+const WHITE_SEEN = 0.0062;
 /** The surface's drift with the wind, as a share of its speed (Wu 1983: about 3%). */
 const DRIFT = 0.03;
 
@@ -502,7 +511,9 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
   const monahan = 3.84e-6 * U ** 3.41;
   const seen = life * Math.log(WHITE_DEPOSIT / 0.3) + duration / 2;
   const rate = (monahan / (run * width * seen * (o.seen ?? WHITE_SEEN))) * smoothstepNum(WHITE_WIND[0], WHITE_WIND[1], U);
-  const chance = Math.min(1, rate * slotA * slotB * period);
+  // (WHITE_EVENTS a slot a turn, each with its own place and time: room for the rate the softer lanes need without
+  // a slot firing every turn, which would show the slots' lattice in time)
+  const chance = Math.min(1, (rate * slotA * slotB * period) / WHITE_EVENTS);
   const deposit = (WHITE_DEPOSIT * head) / (sigA * Math.sqrt(2 * Math.PI));
   const sigma0 = Math.sqrt(m0s[0] ?? 0) || 0.1;
   const hx = Math.cos(o.heading);
@@ -523,33 +534,35 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
     const b: TslNode = xz.y.mul(hx).sub(xz.x.mul(hz)).toVar();
     const ia: TslNode = floor(a.div(slotA)).toVar();
     const ib: TslNode = floor(b.div(slotB)).toVar();
-    const turns: TslNode = uClock.div(period).add(hash43(vec3(ia, ib, 17.31)).x).toVar();
-    const n: TslNode = floor(turns);
-    const r: TslNode = hash43(vec3(ia.add(0.37), ib.sub(0.61), n)).toVar();
-    const age: TslNode = turns.sub(n).mul(period).sub(r.y.mul(period - duration)).toVar();
-    const t01: TslNode = age.div(duration);
-    const on: TslNode = select(r.x.lessThan(chance).and(t01.greaterThanEqual(0)).and(t01.lessThanEqual(1)), float(1), float(0));
-    const grow: TslNode = sin(clamp(t01, 0, 1).mul(Math.PI)).toVar();
-    const front: TslNode = ia.mul(slotA).add(margin).add(r.z.mul(slotA - 2 * margin - run)).add(age.mul(head));
-    const lane: TslNode = ib.mul(slotB).add(width / 2).add(r.w.mul(slotB - width));
-    const da: TslNode = a.sub(front).div(sigA);
-    const half: TslNode = grow.mul(0.65).add(0.35).mul(width / 2);
-    const across: TslNode = float(1).sub(smoothstep(half.mul(0.5), half.add(solver.dx * 0.25), abs(b.sub(lane))));
-    const along: TslNode = exp(da.mul(da).mul(-0.5));
-    // the crest it rides: the first tile's surface at the head now (one read, so the lane is laid whole while the
-    // head is on a crest, and not where it has run off one into a trough)
-    const hw: TslNode = vec2(front.mul(hx).sub(lane.mul(hz)), front.mul(hz).add(lane.mul(hx)));
-    const crest: TslNode = o.crest === false ? float(1) : smoothstep(-0.8 * sigma0, 0.6 * sigma0, vertexTex.sample(hw.div(tiles[0])).level(0).x);
+    let sum: TslNode = float(0);
+    for (let e = 0; e < WHITE_EVENTS; e++) {
+      const turns: TslNode = uClock.div(period).add(hash43(vec3(ia, ib, 17.31 + 5.17 * e)).x).toVar();
+      const n: TslNode = floor(turns);
+      const r: TslNode = hash43(vec3(ia.add(0.37 + 0.71 * e), ib.sub(0.61), n)).toVar();
+      const age: TslNode = turns.sub(n).mul(period).sub(r.y.mul(period - duration)).toVar();
+      const t01: TslNode = age.div(duration);
+      const on: TslNode = select(r.x.lessThan(chance).and(t01.greaterThanEqual(0)).and(t01.lessThanEqual(1)), float(1), float(0));
+      const grow: TslNode = sin(clamp(t01, 0, 1).mul(Math.PI)).toVar();
+      const front: TslNode = ia.mul(slotA).add(margin).add(r.z.mul(slotA - 2 * margin - run)).add(age.mul(head));
+      const lane: TslNode = ib.mul(slotB).add(width / 2).add(r.w.mul(slotB - width));
+      const da: TslNode = a.sub(front).div(sigA);
+      const half: TslNode = grow.mul(0.65).add(0.35).mul(width / 2);
+      // across the lane a soft profile (a Gaussian, its sigma WHITE_SOFT of the half-width and never under half a cell,
+      // or a narrow lane falls between the cells' centres), so only its middle is
+      // laid thick enough for a sheet and its sides grade into net and threads; along it the break waxes and wanes as
+      // the crest runs (WHITE_PULSE), so the lane is laid in lengths, not as one even strip
+      const db: TslNode = b.sub(lane).div(max(half.mul(WHITE_SOFT), solver.dx * 0.5));
+      const across: TslNode = exp(db.mul(db).mul(-0.5));
+      const pulse: TslNode = sin(age.mul((2 * Math.PI) / (WHITE_PULSE * duration)).add(r.z.mul(2 * Math.PI))).mul(0.4).add(0.6);
+      const along: TslNode = exp(da.mul(da).mul(-0.5)).mul(pulse);
+      // the crest it rides: the first tile's surface at the head now (one read, so the lane is laid whole while the
+      // head is on a crest, and not where it has run off one into a trough)
+      const hw: TslNode = vec2(front.mul(hx).sub(lane.mul(hz)), front.mul(hz).add(lane.mul(hx)));
+      const crest: TslNode = o.crest === false ? float(1) : smoothstep(-0.8 * sigma0, 0.6 * sigma0, vertexTex.sample(hw.div(tiles[0])).level(0).x);
+      sum = sum.add(on.mul(sqrt(grow)).mul(along).mul(across).mul(crest));
+    }
     const still: TslNode = float(level).sub(solver.B.load(at).r);
-    return on
-      .mul(sqrt(grow))
-      .mul(along)
-      .mul(across)
-      .mul(crest)
-      .mul(shelterAt(xz).w)
-      .mul(fade(still, solver.H.load(at).y))
-      .mul(uWhite)
-      .mul(deposit);
+    return sum.mul(shelterAt(xz).w).mul(fade(still, solver.H.load(at).y)).mul(uWhite).mul(deposit);
   };
 
   const hs = 4 * Math.sqrt(m0);
