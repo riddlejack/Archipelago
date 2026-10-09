@@ -102,9 +102,9 @@
     173.4995572922439
    ],
    "stain": {
-    "s0": 52.229902085826154,
+    "s0": 34.229902085826154,
     "ds": 0.5,
-    "ns": 267,
+    "ns": 303,
     "y0": -1.0,
     "dy": 0.5,
     "ny": 103,
@@ -112,16 +112,17 @@
     "channels": [
      "dark",
      "green",
-     "pale"
+     "pale",
+     "wash"
     ]
    }
   },
   {
    "name": "B",
    "stations": 151,
-   "station_offset": 927560,
-   "offsets_offset": 939640,
-   "kind_offset": 1037790,
+   "station_offset": 969892,
+   "offsets_offset": 981972,
+   "kind_offset": 1080122,
    "gullies": [
     {
      "s": 17.04786669086929,
@@ -139,7 +140,7 @@
    "photo_s": null
   }
  ],
- "bytes": 1086868,
+ "bytes": 1129200,
  "sun": {
   "azimuth": 341.6,
   "altitude": 51.3

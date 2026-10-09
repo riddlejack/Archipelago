@@ -181,18 +181,17 @@ export async function build(ctx: IslandContext): Promise<void> {
   void CHUNK_M;
 }
 
-/** His cover's marks on his wall (make_face.py's stain map: dark, green, pale over s and y) as a texture, or null. */
+/** His cover's marks on his wall (make_face.py's stain map: dark, green, pale and the broad wash over s and y) as a texture, or null. */
 function stainTexture(meta: FaceMeta, buf: ArrayBuffer): StainMap | null {
   const k = meta.walls.findIndex((w) => w.stain);
   if (k < 0) return null;
   const sm = meta.walls[k].stain!;
-  const src = new Uint8Array(buf, sm.offset, sm.ns * sm.ny * 3);
+  // three channels (dark, green, pale) or, from the marks pass, four (the broad wash): RGBA either way
+  const nc = sm.channels?.length ?? 3;
+  const src = new Uint8Array(buf, sm.offset, sm.ns * sm.ny * nc);
   const data = new Uint8Array(sm.ns * sm.ny * 4);
   for (let i = 0; i < sm.ns * sm.ny; i++) {
-    data[i * 4] = src[i * 3];
-    data[i * 4 + 1] = src[i * 3 + 1];
-    data[i * 4 + 2] = src[i * 3 + 2];
-    data[i * 4 + 3] = 255;
+    for (let c = 0; c < 4; c++) data[i * 4 + c] = c < nc ? src[i * nc + c] : 0;
   }
   const t = new DataTexture(data, sm.ns, sm.ny, RGBAFormat, UnsignedByteType);
   t.name = 'australia cliff stains';

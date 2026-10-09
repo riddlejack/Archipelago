@@ -52,6 +52,12 @@ ROCK = os.path.join(REPO, "pipeline", "australia_rock")
 SOLVE = os.path.join(REPO, "pipeline", "australia_vantage", "solve.json")
 COVER = os.path.join(REPO, "site", "public", "photos", "australia-20260317-003", "3200.webp")   # gitignored: his cover
 STAIN_DS, STAIN_DY, STAIN_Y = 0.5, 0.5, (-1.0, 50.0)
+# (marks pass) the light the island gives the face's lower third at his vantage, as his cover's linear luminance
+# (headless at his vantage without the marks, ?cliffmarks=0: 0.076 to 0.096 over s 50 to 180, y 8 to 22, median
+# 0.085); where his own lower face's light is under it, his rock there is under a broad wet wash (right of the alcove
+# 0.038, round the arch 0.035 to 0.044), the stain map's fourth channel. Never a lightening: where his is lighter (the
+# promontory, 0.11 to 0.14) the wash is 0
+LOWER_LIGHT = 0.085
 
 SUN_AZ, SUN_ALT = 341.6, 51.3        # 17 March 2026 03:21:33 UTC at the cut's centre (sun.ts)
 M_LAT = 110950.0
@@ -825,7 +831,9 @@ def stain_map(cut, w, cam, log):
     cs = ndimage.gaussian_filter(chroma, 2.0)
     ss_ = ndimage.gaussian_filter(sat, 2.0)
     lo, hi = w["photo_s"]
-    s0, s1 = max(0.0, lo - 12), min(len(w["x"]) - 1.0, hi + 12)
+    # (marks pass) 30 m past his photographed stations, not 12: the face right of the alcove (s 52 to 62) is in his
+    # frame, and was faded out by the stretch's end; the frame's own edge (below) is what ends his marks
+    s0, s1 = max(0.0, lo - 30), min(len(w["x"]) - 1.0, hi + 12)
     S = np.arange(s0, s1 + 1e-9, STAIN_DS)
     Y = np.arange(STAIN_Y[0], STAIN_Y[1] + 1e-9, STAIN_DY)
     R, O, K = w["rows"], w["O"], w["kind"]
@@ -877,22 +885,32 @@ def stain_map(cut, w, cam, log):
     uu, vv = np.clip(u, 0, L.shape[1] - 2), np.clip(v, 0, L.shape[0] - 2)
     samp = lambda a: ndimage.map_coordinates(a, [vv, uu], order=1)
     r = samp(Ls) / np.maximum(samp(ref), 1e-4)
-    dark = np.clip((0.78 - r) / 0.33, 0, 1)
+    # (marks pass) dark is his own darkening, so the material can draw it as a veil at his ratio: 0 where his rock is
+    # at 0.95 of its light or lighter, 1 at 0.15 (darker than his seep's head, 0.16 to 0.2, never reached), linear
+    # between (material.ts DARK_SPAN); pale from 1.05 of its light (his flowstone column is 1.1 to 1.3, a grey film)
+    dark = np.clip((0.95 - r) / 0.80, 0, 1)
     green = np.clip((samp(cs) - 0.355) / 0.07, 0, 1) * np.clip((1.25 - r) / 0.4, 0, 1)
-    pale = np.clip((r - 1.12) / 0.45, 0, 1) * np.clip((0.42 - samp(ss_)) / 0.2, 0, 1)
+    pale = np.clip((r - 1.05) / 0.35, 0, 1) * np.clip((0.42 - samp(ss_)) / 0.2, 0, 1)
+    # the broad wash: his face's own light (the marks left out) under the island's lower-third light, as darkening
+    wash = np.clip(1 - samp(ref) / LOWER_LIGHT, 0, 1)
     # where the face is seen so obliquely that half a metre along it is under 2 px, his pixel would be drawn out
     # into a bar along the wall: faded out there (the material's own marks take over)
     u2, v2 = cam_project(cam, at(sg.ravel() + STAIN_DS, yg.ravel())[0])
     along = smoothstep(1.5, 4.0, np.hypot(u2 - u, v2 - v))
-    grid = np.stack([dark, green, pale], -1) * (vis * along)[:, None]
+    grid = np.stack([dark, green, pale, wash], -1) * (vis * along)[:, None]
     # fade over the frame's edges and the photographed stretch's ends (the material's own marks take over)
     edge_px = np.minimum.reduce([u - 4, L.shape[1] - 4 - u, v - 4, L.shape[0] - 4 - v])
     grid *= (smoothstep(0, 60, edge_px) * smoothstep(s0, s0 + 10, sg.ravel()) * (1 - smoothstep(s1 - 10, s1, sg.ravel())))[:, None]
-    q = np.round(grid.reshape(len(S), len(Y), 3) * 255).astype(np.uint8)
+    grid = grid.reshape(len(S), len(Y), 4)
+    # the wash is broad: softened over 1.5 m so it has no edge of its own (the half-metre cells, the holes where the
+    # face is hidden, the frame's edge), only his marks do
+    grid[..., 3] = ndimage.gaussian_filter(grid[..., 3], 3.0, mode="nearest")
+    q = np.round(grid * 255).astype(np.uint8)
     w["stain"] = {"s0": float(S[0]), "ds": STAIN_DS, "ns": int(len(S)), "y0": float(Y[0]), "dy": STAIN_DY, "ny": int(len(Y)), "data": q}
     log(f"  wall {w['name']}: stain map {len(S)} x {len(Y)} (s {S[0]:.0f} to {S[-1]:.0f}, y {Y[0]:.0f} to {Y[-1]:.0f}); "
         f"seen {100 * vis.mean():.0f}%, dark > 0.5 on {100 * (dark * vis > 0.5).sum() / max(vis.sum(), 1):.1f}%, "
-        f"green {100 * (green * vis > 0.5).sum() / max(vis.sum(), 1):.1f}%, pale {100 * (pale * vis > 0.5).sum() / max(vis.sum(), 1):.1f}%")
+        f"green {100 * (green * vis > 0.5).sum() / max(vis.sum(), 1):.1f}%, pale {100 * (pale * vis > 0.5).sum() / max(vis.sum(), 1):.1f}%, "
+        f"wash > 0.3 {100 * (wash * vis > 0.3).sum() / max(vis.sum(), 1):.1f}%")
 
 
 def run(cut_name, preview, log=print):
@@ -956,7 +974,7 @@ def write(cut, walls, sv, log):
         if w.get("stain") is not None:
             sm = w["stain"]
             raw = sm["data"].transpose(1, 0, 2).copy()          # rows of s, y up: texture rows are heights
-            meta_walls[-1]["stain"] = {k: sm[k] for k in ("s0", "ds", "ns", "y0", "dy", "ny")} | {"offset": offset, "channels": ["dark", "green", "pale"]}
+            meta_walls[-1]["stain"] = {k: sm[k] for k in ("s0", "ds", "ns", "y0", "dy", "ny")} | {"offset": offset, "channels": ["dark", "green", "pale", "wash"]}
             blobs.append(raw.tobytes())
             offset += raw.nbytes
             pad = (-offset) % 4

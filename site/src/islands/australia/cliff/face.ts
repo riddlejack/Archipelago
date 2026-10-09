@@ -27,7 +27,7 @@ export interface FaceMeta {
   cut: string;
   rows: { y0: number; dy: number; n: number };
   station_fields: string[];
-  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number } }[];
+  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] } }[];
   features: { name: string; wall: string; s: number; half: number; y0: number; y1: number }[];
   colliders?: number[][];
 }

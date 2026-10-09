@@ -20,7 +20,7 @@
 // light thrown back (bounce.ts), which is what makes the shaded face gold.
 import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType, type Texture } from 'three/webgpu';
 import { loadTexture } from '../../textures';
-import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { filteredPulse, filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 import { stripBounce } from './bounce';
@@ -54,6 +54,29 @@ export const ALBEDO = {
  *  photographed it in the sun, 160,176,185, over clear water). */
 export const SAND = new Color(0xd6b294);
 export const SEA = new Color(0xa8b8c0);
+
+/** The stain map's dark channel is his darkening (1 minus his ratio to the face's own light) over 0.8, from a ratio of
+ *  0.95 (make_face.py's stain_map); the veils together never darken the rock past DARK_MAX (his seep's head is 0.16 to
+ *  0.2 of its light as displayed; the display's toe takes a scene ratio of 0.32 to about 0.18). */
+const DARK_SPAN = 0.8;
+const DARK_MAX = 0.68;
+/** How strongly the streaks carry a mark's density (each noise's spread about its mean times this). */
+const STREAK = { run: 2.6, curtain: 2.2, mottle: 2.2 };
+/** The noise texture's channel means (its spread is about 0.15 a channel, 0.11 for two scales mixed). */
+const NMEAN = { r: 0.495, g: 0.551, b: 0.512, a: 0.522 };
+/** His stains' colour as a chroma (linear colour over its luminance) in the albedo, so that under the island's warm
+ *  light (the sunlit sand's bounce warms the shaded face by about 1.13, 0.93, 0.80) they come out as his cover has
+ *  them from his vantage: the seep and the upper face's streaks 1.28, 0.94, 0.71 (his gold face 1.56, 0.89, 0.49), the
+ *  lower third's stains 1.38, 0.92, 0.73 over the alcove to 1.10, 0.99, 0.87 right of it, the wash his face between
+ *  them, 1.34, 0.92, 0.77 and 1.18, 0.97, 0.80 (the bounce warms the lower third more than the upper face), his moss 0.84 to 0.99, 1.03 to 1.07, 0.75, his flowstone column 1.13
+ *  to 1.19, 0.95, 0.90 to 1.11. */
+const CHROMA = {
+  stain: [1.14, 0.985, 0.74] as [number, number, number],
+  stainLow: [1.16, 0.97, 0.8] as [number, number, number],
+  wash: [1.0, 1.0, 0.96] as [number, number, number],
+  moss: [0.76, 1.08, 0.9] as [number, number, number],
+  flow: [0.98, 0.99, 1.17] as [number, number, number],
+};
 
 /** His cover's marks on his wall (make_face.py's stain map; cliff.ts): dark, green, pale over the wall's s and y. */
 export interface StainMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }
@@ -282,40 +305,67 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // and pale ones (salt and flowstone) in the lower third
     const pale: N = smoothstep(0.66, 0.86, n2(5.5, 12, sAlong.add(53), yb).g).mul(float(1).sub(smoothstep(REF.grey - 3, REF.grey + 1, yb)));
     face.assign(mix(face, lin(ALBEDO.flow), pale.mul(0.1)));
-    // ---- the photographed marks: the seep's stain spreading from its recess and running down, the flowstone
-    // shawls, green on the ledges
-    const lobes: N = n2(3.6, 5, sAlong, yb).r.mul(0.45).add(n2(1.3, 1.7, sAlong.add(9), yb).g.mul(0.35)).add(n2(0.5, 0.6, sAlong.add(3), yb).b.mul(0.2));
-    const drip: N = smoothstep(0.4, 0.75, n2(2.4, 14, sAlong, yb).g);
-    // the stain: dark where the mark is strong, its edge broken into lobes, runs of it carried down by the drips
-    // (round three) the stain is streaks: dark lines a metre or less across running down from the recess and the
-    // beds over it, many and broken, with a dark head only where the mark is strongest, holed by the lobes
-    const lines1: N = smoothstep(0.5, 0.7, n2(1.1, 16, sAlong, yb).g);
-    const lines2: N = smoothstep(0.55, 0.75, n2(0.45, 7, sAlong.add(31), yb).r);
-    const lines: N = max(lines1, lines2.mul(0.8));
-    // In his frame the marks are his own (make_face.py's stain map from the cover: dark, green, pale), the edges
-    // broken by the lines so that close to they are runs and drips, not a soft blot
-    const SM = tex.stain;
+    // ---- the photographed marks (marks pass, October 9): his stains drawn as he photographed them, as veils, not
+    // paint. The stain map (make_face.py) holds, every half metre in his frame, how much darker his rock is than its
+    // own light round it, how green and how pale. A mark multiplies the rock by his ratio, so the bands and the grain
+    // show through it; within the half metre its density is carried by streaks running down the wall (thin runs and
+    // wider ones about a mean of one, so the mark's mean stays his), darker in the pits and along the partings; its
+    // colour turns towards his stains' own grey-brown (grey-green where his are green, cooler on the grey lower third)
+    // as it darkens. Nothing is darker than his darkest (the map's darkest ratio, 0.15, is under his seep's head).
+    // lab: ?cliffmarks=0 leaves his marks out (the frame-time check with and without)
+    const SM = ctx.query.get('cliffmarks') === '0' ? null : tex.stain;
+    // read through a warp of a few decimetres (the runs stretched down the wall), so the map's half-metre cells never
+    // show as steps close to; the warp's noise fades with the footprint, so far off the map is read as it is
+    const warpS: N = n2(1.1, 1.6, sAlong.add(7.7), yb).a.sub(NMEAN.a).mul(3.2);
+    const warpY: N = n2(0.7, 3.2, sAlong.add(23.3), yb).g.sub(NMEAN.g).mul(4.4);
     const stn: N = SM
-      ? texture(SM.texture, vec2(sAlong.sub(SM.s0 - SM.ds / 2).div(SM.ns * SM.ds), y.sub(SM.y0 - SM.dy / 2).div(SM.ny * SM.dy))).rgb
+      ? texture(SM.texture, vec2(sAlong.add(warpS).sub(SM.s0 - SM.ds / 2).div(SM.ns * SM.ds), y.add(warpY).sub(SM.y0 - SM.dy / 2).div(SM.ny * SM.dy)))
           .mul(step(float(SM.wall * 10000 - 0.5), A.x).mul(step(A.x, float(SM.wall * 10000 + 9999))))
-      : vec3(0);
-    // the stain's edge broken at a few decimetres and finer (the noise fades to its mean with the footprint, so far
-    // off the edge is the map's own and near to it is ragged, never the map's half-metre steps)
-    const fine: N = nS(0.35, 0.5, sAlong.add(5.1), yb).g.mul(0.6).add(nS(0.12, 0.16, sAlong.add(2.3), yb).b.mul(0.4));
-    const seep: N = smoothstep(0.3, 0.6, stn.r.add(lines.sub(0.5).mul(0.3)).add(lobes.sub(0.5).mul(0.15)).add(fine.sub(0.5).mul(0.5)));
-    const seepCol: N = mix(lin(ALBEDO.seep), lin(0x2a3324), smoothstep(0.1, 0.5, stn.g).mul(0.7));
-    face.assign(mix(face, seepCol, seep.mul(mix(float(0.75), float(0.92), drip))));
-    // the flowstone shawl and the pale scars: a pale grey film, ribbed down the wall
-    const ribs: N = smoothstep(0.35, 0.75, n2(0.6, 6, sAlong.add(11), yb).g);
-    face.assign(mix(face, lin(ALBEDO.flow), smoothstep(0.25, 0.6, stn.b.add(fine.sub(0.5).mul(0.4))).mul(ribs.mul(0.35).add(0.35))));
-    // moss on the wet rock
-    face.assign(mix(face, lin(ALBEDO.green), smoothstep(0.25, 0.6, stn.g.add(lobes.sub(0.5).mul(0.3)).add(fine.sub(0.5).mul(0.5))).mul(0.75)));
-    face.assign(mix(face, lin(ALBEDO.green), smoothstep(0.7, 0.85, MK.z.mul(0.5).add(n2(1.4, 0.8, sAlong, yb).b.mul(0.7))).mul(0.5)));
+      : vec4(0);
+    // the density: runs 20 to 30 cm across and a couple of metres long, curtains a metre across, and a mottle of
+    // decimetres; strongest in his faint veils, least in his dark heads (his are masses there, dark in the pits).
+    // The noise fades to its mean with the footprint, so far off a mark is the map's own mean, near to it runs
+    const aHis: N = stn.r.mul(DARK_SPAN);
+    const sRun: N = n2(0.3, 2.2, sAlong.add(3.7), yb).g;
+    const sCurtain: N = n2(1.2, 9, sAlong.add(19.1), yb).r;
+    const sMottle: N = n2(0.45, 0.6, sAlong.add(41.3), yb).b;
+    const streaky: N = float(1).sub(smoothstep(0.35, 0.75, aHis).mul(0.6));
+    const dens: N = clamp(float(1).add(sRun.sub(NMEAN.g).mul(STREAK.run).add(sCurtain.sub(NMEAN.r).mul(STREAK.curtain)).mul(streaky)).add(sMottle.sub(NMEAN.b).mul(STREAK.mottle)), 0.12, 2.2).toVar();
+    // darker in the pits (the close skin's cavity, which fades with the footprint) and along the partings
+    const cav: N = rlow.sub(rh).mul(reliefK);
+    dens.mulAssign(clamp(float(1).add(cav.mul(2.0)), 0.6, 1.4).mul(float(1).add(p1.mul(0.9))));
+    // the drawing: darkening a, its colour turning to the stain's as it darkens
+    const lowerK: N = float(1).sub(smoothstep(REF.grey - 1, REF.grey + 2, yb));
+    const stainChroma: N = mix(vec3(...CHROMA.stain), vec3(...CHROMA.stainLow), lowerK);
+    // what the veils have left of the rock's light so far: together they never darken past DARK_MAX
+    const kept: N = float(1).toVar();
+    const veil = (aIn: N, green: N, chroma: N = stainChroma, reach = 0.55): void => {
+      const a: N = clamp(aIn, 0, float(1).sub(float(1 - DARK_MAX).div(kept)).max(0));
+      kept.mulAssign(float(1).sub(a));
+      const lum: N = dot(face, LUMA);
+      const tint: N = mix(chroma, vec3(...CHROMA.moss), clamp(green, 0, 1));
+      face.assign(mix(face, tint.mul(lum), smoothstep(0, reach, a).mul(0.8)).mul(float(1).sub(a)));
+    };
+    // the broad wash first (his lower third's light under ours: wet rock, grey, carried in curtains), then his marks
+    // (the density works on his ratio as a power, so a mark's mean darkening in log stays his and a dark head is not
+    // clipped flat by the cap)
+    const thick = (a0: N, k: N): N => float(1).sub(pow(float(1).sub(min(a0, 0.95)), k));
+    // (not where the overhang's shade is modelled, marks w: his shade there is the shape's, which the light carries)
+    veil(thick(stn.a.mul(lowerK).mul(float(1).sub(MK.w).clamp(0, 1)), clamp(float(1).add(sCurtain.sub(NMEAN.r).mul(1.6)), 0.6, 1.4)), float(0), vec3(...CHROMA.wash), 0.3);
+    veil(thick(aHis, dens), stn.g.mul(1.4));
+    // the flowstone shawl and the pale scars: his pale grey film (the column right of the alcove), ribbed down the
+    // wall, a little lighter than the rock it covers
+    const ribs: N = smoothstep(0.3, 0.7, n2(0.6, 6, sAlong.add(11), yb).g).mul(0.45).add(0.55);
+    const paleK: N = clamp(stn.b.mul(ribs).mul(1.3), 0, 1);
+    face.assign(mix(face, vec3(...CHROMA.flow).mul(dot(face, LUMA)).mul(1.18), paleK.mul(0.85)));
+    // moss on the face's ledges the survey names (face.ts marks z): his dark grey-green, in patches
+    const mossK: N = smoothstep(0.7, 0.85, MK.z.mul(0.5).add(n2(1.4, 0.8, sAlong, yb).b.mul(0.7)));
+    veil(thick(mossK.mul(0.55), dens), mossK);
     // the alcove's back: deep shade the bake's wall leaves too little room to make (his 44,38,35)
     face.mulAssign(mix(float(1), float(0.55), MK.w));
-    // seeps of our own beyond his frame, in the lower half (modelled)
+    // seeps of our own beyond his frame, in the lower half (modelled): the same veils, a mean darkening of a third
     const ownSeep: N = smoothstep(0.64, 0.8, n2(19, 60, sAlong, float(0)).a).mul(float(1).sub(A.w)).mul(float(1).sub(smoothstep(REF.grey - 2, REF.grey + 9, yb)));
-    face.assign(mix(face, lin(ALBEDO.seep), ownSeep.mul(max(lines, smoothstep(0.55, 0.7, lobes))).mul(0.7)));
+    veil(thick(ownSeep.mul(0.38), dens), float(0.15));
 
     // ---- the cap: red-brown clay over the brink; its upper edge ragged (the soil-slip edge)
     const rag: N = big.g.sub(0.5).mul(1.6).add(mid.r.sub(0.5).mul(0.8));
@@ -343,11 +393,19 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const rockGrain: N = side((mm) => bed(mm).mul(pit(mm)));
     const soilGrain: N = grain(tex.soil, my, 3.1, [0.4, 0.2], 0.8);
     albedo.mulAssign(mix(soilGrain, rockGrain, isRock));
-    albedo.mulAssign(clamp(float(1).add(rh.sub(rlow).mul(reliefK).mul(2.4)), 0.3, 1.25));
+    // (the pits under a dark veil are not darkened twice: the floor rises with the veil, so nothing goes under his
+    // darkest)
+    albedo.mulAssign(clamp(float(1).add(rh.sub(rlow).mul(reliefK).mul(2.4)), mix(float(0.3), float(0.8), float(1).sub(kept)), 1.25));
     return albedo;
   });
   const albedo: N = colour().toVar();
   m.colorNode = albedo;
+  // lab: ?cliffdebug=stain shows his marks as the stain map holds them (dark red, green green, pale blue), unlit
+  const SMd = tex.stain;
+  const stainDebug: N = SMd
+    ? texture(SMd.texture, vec2(A.x.sub(A.x.div(10000).floor().mul(10000)).sub(SMd.s0 - SMd.ds / 2).div(SMd.ns * SMd.ds), positionWorld.y.sub(SMd.y0 - SMd.dy / 2).div(SMd.ny * SMd.dy))).rgb
+        .mul(step(float(SMd.wall * 10000 - 0.5), A.x).mul(step(A.x, float(SMd.wall * 10000 + 9999))))
+    : vec3(0);
 
   // ---- normals: the face's own, the sets' relief, the partings as grooves
   const normal = Fn(() => {
@@ -393,6 +451,10 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   if (ctx.query.get('cliffdebug') === 'marks') {
     m.colorNode = vec3(0);
     m.emissiveNode = vec3(MK.x, MK.y, MK.w).add(vec3(0.05));
+  }
+  if (ctx.query.get('cliffdebug') === 'stain') {
+    m.colorNode = vec3(0);
+    m.emissiveNode = stainDebug.add(vec3(0.03, 0, 0.03));
   }
   return m;
 }
