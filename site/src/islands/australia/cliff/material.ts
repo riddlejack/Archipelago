@@ -18,9 +18,9 @@
 // Light: the engine's sun with its shadow (the face is in its own shade at his minute), the drawn sky through the
 // face's own sky share (face.ts: what the overhangs above leave of it, as the material's ao), and the sunlit beach's
 // light thrown back (bounce.ts), which is what makes the shaded face gold.
-import { Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType, type Texture } from 'three/webgpu';
+import { Color, DataTexture, Vector3, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType, type Texture } from 'three/webgpu';
 import { loadTexture } from '../../textures';
-import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, fwidth, max, min, mix, normalize, positionGeometry, positionWorld, pow, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { filteredPulse, filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 import { stripBounce } from './bounce';
@@ -62,6 +62,23 @@ const DARK_SPAN = 0.8;
 const DARK_MAX = 0.68;
 /** How strongly the streaks carry a mark's density (each noise's spread about its mean times this). */
 const STREAK = { run: 2.6, curtain: 2.2, mottle: 2.2 };
+/** (round four, cliffs) The face's occlusion by its own relief (face.ts `occ`, make_face.py's occlusion) as a power on
+ *  the sky's light and the beach's: the face is in shade all afternoon, so a recess reads only by what it is denied. */
+const OCC_POW = { sky: 1.6, beach: 1.3 };
+/** (cliffs2) The sky's light by direction. The engine's drawn sky (light.ts skyTexture) is a zenith-to-horizon ramp
+ *  with a narrow glow round the sun and a uniform ground under the horizon, so its light on a vertical face is the same
+ *  for every bearing (0.3% between faces looking 190 and 220 degrees; cliffs2/py/skyirr.py) and greater on an
+ *  underside than on a ledge's top (its ground is brighter than its zenith). The dome the island shows is Preetham's
+ *  sky (T = 2, the sun at 341.6 and 51.3: sky.ts, pipeline/island_sky.py), brighter toward the horizon and the sun's
+ *  side; its share of the face's light (0.43 of the drawn sky's on a vertical face, the rest its ground, kept) taken
+ *  by direction and divided by the drawn sky's, fitted over the face's normals (bearings 130 to 300, tilts -80 to 80;
+ *  rms 0.006) as a polynomial in the normal's height ny and its cosine to the sun ns:
+ *  D = c0 + c1 ny + c2 ny^2 + c3 ns + c4 ns^2. 1 on a vertical face looking 206 degrees (the calibration's). */
+const SKY_DIR = [1.0805, -0.1661, -0.1375, 0.2441, 0.1319];
+/** (round four, cliffs) How much of the fine beds' tones, partings and dark beds is left when a pixel covers
+ *  FAR_FP metres or more (about 250 m off at his screen): at 100 to 300 m they read as paint ruled across the shapes. */
+const FAR_KEEP = 0.4;
+const FAR_FP: [number, number] = [0.012, 0.06];
 /** The noise texture's channel means (its spread is about 0.15 a channel, 0.11 for two scales mixed). */
 const NMEAN = { r: 0.495, g: 0.551, b: 0.512, a: 0.522 };
 /** His stains' colour as a chroma (linear colour over its luminance) in the albedo, so that under the island's warm
@@ -202,6 +219,9 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const MK: N = attribute('marks', 'vec4');
   const BO: N = attribute('bounce', 'vec3');
   const SEAW: N = attribute('sea', 'vec2');
+  const OC: N = attribute('occ', 'vec2');
+  // lab: ?cliffocc=0 leaves the relief's occlusion out
+  const occOn = ctx.query.get('cliffocc') !== '0';
   const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
   const wp: N = positionWorld;
@@ -264,6 +284,8 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
       .add(seg(kC, kB, REF.c, REF.b)).add(seg(kB, kA, REF.b, REF.a)).add(max(y.sub(kA), 0));
     const brink: N = U4.z;
     const capTop: N = U4.w;
+    // (round four) the fine stripes' share at this pixel's footprint: all of it near, FAR_KEEP of it far off
+    const stripe: N = float(1).sub(smoothstep(FAR_FP[0], FAR_FP[1], fwidth(y)).mul(1 - FAR_KEEP)).toVar();
     // weathering along the wall: patches tens of metres long, smaller ones, and the beds' own wander. Each field is
     // the noise read at two scales whose ratio is not a fraction, so its repeat is never seen
     const n2 = (sizeS: number, sizeY: number, ss: N, yy: N): N => nS(sizeS, sizeY, ss, yy).mul(0.6).add(nS(sizeS * 0.382, sizeY * 0.447, ss.add(71.3), yy.add(13.1)).mul(0.4));
@@ -285,17 +307,17 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // the three dark beds he photographed (the upper pair close together), coming and going along the wall
     const darkBed = (at: number, thick: number): N => filteredPulse(at - thick / 2, at + thick / 2, yb);
     const darks: N = darkBed(REF.a, 0.5).add(darkBed(REF.b, 0.3)).add(darkBed(REF.b + 0.75, 0.25)).add(darkBed(REF.c, 0.45)).clamp(0, 1);
-    face.assign(mix(face, lin(ALBEDO.dark), darks.mul(smoothstep(0.25, 0.7, mid.b).mul(0.3).add(0.2))));
+    face.assign(mix(face, lin(ALBEDO.dark), darks.mul(smoothstep(0.25, 0.7, mid.b).mul(0.3).add(0.2)).mul(stripe)));
     // the fine beds: each its own tone (beds of 0.6 to 2 m: two sets of different thickness laid over each other);
     // a few partings, soft
     const v: N = yb.div(1.07).add(4096);
     const v2: N = yb.div(0.61).add(4096.3);
     const tone: N = texture(tex.noise, vec2(v.floor().mul(0.137), sAlong.div(310))).b.mul(0.2).add(0.9);
     const tone2: N = texture(tex.noise, vec2(v2.floor().mul(0.211), sAlong.div(190))).g.mul(0.1).add(0.95);
-    face.mulAssign(mix(float(1), tone, float(1).sub(smoothstep(0.25, 0.5, fwidth(v)))));
-    face.mulAssign(mix(float(1), tone2, float(1).sub(smoothstep(0.25, 0.5, fwidth(v2)))));
+    face.mulAssign(mix(float(1), tone, float(1).sub(smoothstep(0.25, 0.5, fwidth(v))).mul(stripe)));
+    face.mulAssign(mix(float(1), tone2, float(1).sub(smoothstep(0.25, 0.5, fwidth(v2))).mul(stripe)));
     const p1: N = filteredPulsePeriodic(0.0, 0.05, v.add(0.025), 1).mul(smoothstep(0.5, 0.7, n2(11, 1.1, sAlong, yb).g));
-    face.mulAssign(float(1).sub(p1.mul(0.18)));
+    face.mulAssign(float(1).sub(p1.mul(0.18).mul(stripe)));
     // streaks down the wall: dark stains of every width, long under the brink and in the lower third
     const st1: N = n2(4.2, 30, sAlong, yb).a;
     const st2: N = n2(9.5, 45, sAlong.add(17), yb).r;
@@ -435,7 +457,18 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   m.normalNode = normal();
   m.roughnessNode = float(0.95);
   // the sky the face sees past the overhangs above it
-  m.aoNode = clamp(A.z, 0.3, 1).mul(o.sky);
+  // (round four) and past the relief beside and above it, whichever leaves it less
+  // (cliffs2) times the dome's sky by direction over the drawn sky's (SKY_DIR; lab: ?cliffskydir=0 leaves it out)
+  const sunDir = uniform(new Vector3(0, 1, 0));
+  const placeSun = (): void => {
+    (sunDir.value as Vector3).copy(ctx.sunDirection as Vector3).normalize();
+  };
+  placeSun();
+  ctx.onFrame(placeSun);
+  const ns: N = dot(nW, sunDir);
+  const skyDir: N = float(SKY_DIR[0]).add(nW.y.mul(float(SKY_DIR[1]).add(nW.y.mul(SKY_DIR[2])))).add(ns.mul(float(SKY_DIR[3]).add(ns.mul(SKY_DIR[4]))));
+  const skyOn = ctx.query.get('cliffskydir') !== '0';
+  m.aoNode = clamp(occOn ? min(A.z, pow(OC.x, OCC_POW.sky)) : A.z, 0.3, 1).mul(o.sky).mul(skyOn ? skyDir : float(1));
   // the sunlit beach and sea in front, thrown back
   const back: N = stripBounce(ctx, {
     normal: nW,
@@ -446,11 +479,23 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     ground: SAND,
     sea: SEA,
   });
-  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MK.w.mul(0.8)));
+  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MK.w.mul(0.8))).mul(occOn ? pow(OC.y, OCC_POW.beach) : float(1));
   // lab: ?cliffdebug=marks shows the photographed marks (seep red, flowstone green, alcove blue), unlit
   if (ctx.query.get('cliffdebug') === 'marks') {
     m.colorNode = vec3(0);
     m.emissiveNode = vec3(MK.x, MK.y, MK.w).add(vec3(0.05));
+  }
+  // lab: ?cliffdebug=normal shows the geometric world normal, unlit, as 0.06 + 0.25 (n / 2 + 1/2) (cliffs2's tone measure)
+  if (ctx.query.get('cliffdebug') === 'normal') {
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    m.emissiveNode = nW.mul(0.5).add(0.5).mul(0.25).add(0.06);
+  }
+  // lab: ?cliffdebug=brink shows the limestone under the brink white and the cap and bank over it black, unlit
+  if (ctx.query.get('cliffdebug') === 'brink') {
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    m.emissiveNode = vec3(step(wp.y, U4.z).mul(0.6));
   }
   if (ctx.query.get('cliffdebug') === 'stain') {
     m.colorNode = vec3(0);
