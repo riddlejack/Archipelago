@@ -31,12 +31,15 @@ async function start() {
   } else if (VIEWS[q.get('view') ?? '']) VIEWS[q.get('view')!]();
   if (line) setInterval(() => (line.textContent = `The lake at dawn, 28 April 2025, ${places.label()}`), 250);
 
-  // THE ARRIVAL (lab only: the descent itself is the engine's, step 5; this stands in for it so the cover can be
-  // judged). The Enter control, or ?descend, brings the camera down to the tripod. The dawn mist thickens as
-  // it comes and fills the window before the camera settles, and the stack photograph is under the mist: the
-  // model is never held beside it. ?arrive=literal ends on the model's own view from the tripod, with no cover.
-  const literal = q.get('arrive') === 'literal';
+  // THE ARRIVAL. The door is the engine's (def.descent, descent.ts: the flight to his tripod, fit A, and the cut to
+  // the stack photograph): the Enter control, the Enter key and ?descend play it, hold two seconds and fly back (the
+  // engine's lab door, window.__island.descend). ?descent=literal ends on the model's own view from the tripod.
+  // ?arrival=cover keeps round one's stand-in instead (the camera brought down by this page, the dawn mist thickening
+  // over it, the stack photograph faded in under the mist; a click or Escape goes back): the engine's Enter is held
+  // off it, so the two never fight.
+  const standIn = q.get('arrival') === 'cover';
   const cover = document.getElementById('cover') as HTMLImageElement | null;
+  const enter = document.getElementById('enter');
   const camera = places.ctx!.camera;
   const end = places.tripod();
   const home = (def.camera?.target ?? [0, 0, 0]) as [number, number, number];
@@ -44,7 +47,7 @@ async function start() {
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
   let start: [number, number, number] | null = null;
   let minute0: number | null = null;
-  /** the arrival at t in 0..1 along its way */
+  /** the stand-in's arrival at t in 0..1 along its way */
   const arriveAt = (t: number) => {
     if (!start) start = camera.position.toArray() as [number, number, number];
     if (minute0 === null) minute0 = places.minute();
@@ -53,6 +56,7 @@ async function start() {
       position: [lerp(start[0], end.position[0], k), lerp(start[1], end.position[1], k), lerp(start[2], end.position[2], k)],
       target: [lerp(home[0], end.target[0], kt), lerp(home[1], end.target[1], kt), lerp(home[2], end.target[2], kt)],
       fov: lerp(def.camera?.fov ?? 30, end.fov, k),
+      roll: (end.roll ?? 0) * k,
     });
     // the light arrives at the stack's minute with the camera, carried there from wherever the morning stood
     // (set in one frame at the click, the whole island's light jumped: a cut)
@@ -61,14 +65,13 @@ async function start() {
     // is still far off, and not as it comes down among them
     places.setStand(ease(Math.min(1, t / 0.3)));
     const s = Math.min(1, Math.max(0, (t - 0.55) / 0.37));
-    places.setArrive(literal ? 0 : s * s * (3 - 2 * s));
-    if (cover) cover.style.opacity = !literal && t >= 1 ? '1' : '0';
-    const enter = document.getElementById('enter');
+    places.setArrive(s * s * (3 - 2 * s));
+    if (cover) cover.style.opacity = t >= 1 ? '1' : '0';
     if (enter) enter.style.opacity = t > 0 ? '0' : '1';
   };
   const DESCENT_S = 6.5;
   let began = 0;
-  const descend = () => {
+  const standInDescend = () => {
     if (began) return;
     began = performance.now();
     start = camera.position.toArray() as [number, number, number];
@@ -80,6 +83,10 @@ async function start() {
     });
   };
   const back = () => {
+    if (!standIn) {
+      void (window as any).__island?.ascend();
+      return;
+    }
     if (!began) return;
     began = 0;
     start = null;
@@ -88,13 +95,24 @@ async function start() {
     if (!q.has('hold')) places.setMinute(places.minute(), false); // the morning runs on from the stack's minute
     places.setArrive(0);
     if (cover) cover.style.opacity = '0';
-    const enter = document.getElementById('enter');
     if (enter) enter.style.opacity = '1';
     handle.setView({ az: def.camera?.azimuth, el: def.camera?.elevation, dist: openDist || def.camera?.distance });
   };
-  // The door is a control in the void, the page shell's (ISLANDS.md, section 9): a click on the slab is the island's
-  // toy (a stone in the lake, when the engine's water lands) and a drag orbits. Here a stand-in control calls descend.
-  document.getElementById('enter')?.addEventListener('click', descend);
+  // the engine's door: its own Enter key, and this control (the page shell's stand-in, ISLANDS.md section 9)
+  const descend = () => (standIn ? standInDescend() : void (window as any).__island?.descend());
+  if (standIn) {
+    // ahead of the engine's key (on window, bubbling): the stand-in plays and the engine's door stays shut
+    addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); standInDescend(); } }, true);
+  } else if (line || enter) {
+    // the lab's words and control step out of the way while the descent and its photograph hold the window
+    const hide = [line, enter].filter((el): el is HTMLElement => el !== null);
+    for (const el of hide) el.style.transition = 'opacity 0.4s ease';
+    places.ctx!.onFrame(() => {
+      const o = places.ctx!.descent > 0 ? '0' : '1';
+      for (const el of hide) if (el.style.opacity !== o) el.style.opacity = o;
+    });
+  }
+  enter?.addEventListener('click', descend);
   cover?.addEventListener('click', back);
   addEventListener('keydown', (e) => { if (e.key === 'Escape') back(); });
   if (q.has('descend')) setTimeout(descend, 1200);

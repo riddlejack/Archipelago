@@ -14,6 +14,7 @@ import * as THREE from 'three/webgpu';
 import type { IslandContext, IslandDef } from '../types';
 import { BASE, cutFrom, loadCut, type Cut, type CutName } from './cut';
 import { createCutFaces } from './cut-faces';
+import { cropFov, highPlacesDescent, tripodCamera } from './descent';
 import { createCanopy, createGround, UNDER_LAYER } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
@@ -40,8 +41,10 @@ export interface HighPlacesPlaces {
   setStand(k: number): void;
   /** how far the islands page will pull the opening back (frame.ts): the lab page opens there too; 1 for a cut it fits */
   pagePull: number;
-  /** the tripod's view from a map point (metres east and north of the origin): position, target, the lens's height in degrees */
-  tripod(e?: number, n?: number): { position: [number, number, number]; target: [number, number, number]; fov: number };
+  /** the tripod's view: with no point, the descent's last frame (descent.ts, fit A) at this window, so the lab's
+   *  ?view=vantage shows the line-up without the flight; from a map point (metres east and north of the origin),
+   *  round one's lens turned to the Evangelical tower. Position, target, the lens's height in degrees, roll. */
+  tripod(e?: number, n?: number): { position: [number, number, number]; target: [number, number, number]; fov: number; roll?: number };
 }
 
 /** Replayed minutes per real second: the morning in about a minute and a half, slower round the stack's minute. */
@@ -176,7 +179,13 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
     setArrive: (p) => mist?.setArrive(p),
     setStand: (k) => trees?.stand(k),
     tripod(e, n) {
-      const [x, z] = e === undefined || n === undefined ? [v.x, v.z] : cut.fromMap(e, n);
+      if (e === undefined || n === undefined) {
+        // the cut's last frame: his photograph's crop at this window's aspect (object-fit: cover), about its middle
+        // (fit A's principal point is 0.1 px off it at the 2200 rendition)
+        const aspect = places.ctx?.camera.aspect ?? innerWidth / Math.max(1, innerHeight);
+        return { ...tripodCamera(cut), fov: cropFov(aspect) };
+      }
+      const [x, z] = cut.fromMap(e, n);
       // the lens is turned so the Evangelical tower stands where it does in the frame, 0.85 degrees right of centre
       const [tx, tz] = cut.fromMap(10.0, 64.9);
       const a = Math.atan2(tx - x, -(tz - z)) - THREE.MathUtils.degToRad(0.85);
@@ -290,6 +299,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       // what the cut cuts (cut-faces.ts: the survey's rind, the map's deposits and rock); ?faces=engine: the engine's earth
       cutMaterial: q.get('faces') === 'engine' ? undefined : (ctx) => createCutFaces(cut, env, ctx),
     },
+    // The door: the flight to his tripod for the stack photograph and the cut to it (descent.ts: fit A, rms 6.35 px).
+    // The light comes with the camera (the frame hook below); the mist is the morning's own at 07:03, no cover.
+    descent: highPlacesDescent(cut),
 
     ground: async (ctx) => {
       env.useSky(ctx); // (the dome's light, before any material of the island is made)
@@ -389,15 +401,34 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         ctx.fill.intensity = env.domed() ? 0 : 1.5;
       };
       give();
+      // The descent's light (the manual, DESCENT: the island drives it from ctx.descent): the morning's minute eased
+      // from wherever the clock stood to the stack's (COVER_MIN, 07:03) over the first ARRIVE_BY of the flight, so the
+      // last of it flies in the photograph's light; held there at the end; on the ascend (the progress falling) the
+      // clock is let go from that minute and runs on, with no jump.
+      const ARRIVE_BY = 0.75;
+      let from: number | null = null;
+      let lastP = 0;
+      let leaving = false;
       ctx.onFrame((dt, t) => {
         env.uTime.value = t;
-        if (!hold) {
-          // out to 08:30 and back to 06:00: the light's edge comes down the wall and climbs it again; no jump
-          const near = 1 - 0.55 * Math.exp(-(((minute - COVER_MIN) / 9) ** 2));
-          minute += dir * dt * RATE * near;
-          if (minute >= SPAN_MIN) { minute = SPAN_MIN; dir = -1; }
-          if (minute <= 0) { minute = 0; dir = 1; }
+        const p = ctx.descent;
+        if (p < lastP) leaving = true;
+        if (p === 0) leaving = false;
+        lastP = p;
+        if (p > 0 && !leaving) {
+          if (from === null) from = minute;
+          minute = from + (COVER_MIN - from) * smooth01(p / ARRIVE_BY);
           env.setMinute(minute);
+        } else {
+          from = null;
+          if (!hold) {
+            // out to 08:30 and back to 06:00: the light's edge comes down the wall and climbs it again; no jump
+            const near = 1 - 0.55 * Math.exp(-(((minute - COVER_MIN) / 9) ** 2));
+            minute += dir * dt * RATE * near;
+            if (minute >= SPAN_MIN) { minute = SPAN_MIN; dir = -1; }
+            if (minute <= 0) { minute = 0; dir = 1; }
+            env.setMinute(minute);
+          }
         }
         give();
       });
