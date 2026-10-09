@@ -720,7 +720,8 @@ async function build(
       // ?sky= on an island that lights itself: its own fill would double the dome's light
       if (labSky && !night) light.fill.intensity = 0;
     }
-    light.update(governor.spec.shadow);
+    // the slab's map, and the near map fitted to this frame's view (light.ts)
+    light.update(governor.spec.shadow, camera, heightAt);
     if (ctx.shadows.dynamic) light.invalidate();
     if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
     // the water's mirror (water/mirror.ts) is drawn from this frame's camera before the scene's pass reads it

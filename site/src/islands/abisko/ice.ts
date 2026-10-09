@@ -22,7 +22,8 @@ import {
   fwidth, normalize, pow, select, smoothstep, sqrt, step, texture, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { KEY_REF, STAR_SHARE, SKY, beforeTone, hueOf, lumOf } from './ground-light';
-import { ICE_M, SEG, crackNet, jagTile, type CrackNet } from './ground-tex';
+import { ICE_M, SEG, bakedOr, crackNet, jagTile, type CrackNet } from './ground-tex';
+import { COV_R, GROW, TEX_W, allLake, grownKey, grownNetLive, grownSpecFor, type GrownNet, type ShoreFn } from './net-grow';
 import type { Terrain } from './terrain';
 import type { Env } from './env';
 
@@ -165,7 +166,7 @@ export const iceClick = {
   },
   grid(terrain: Terrain): { G: number; cell: number; size: number } {
     const F = iceFields(terrain);
-    return { G: F.net.G, cell: F.net.cell, size: F.size };
+    return { G: F.click.G, cell: F.click.cell, size: F.size };
   },
 };
 
@@ -211,8 +212,9 @@ export interface IceFields {
   segs: THREE.DataTexture;
   /** RGBA32F, G * K / 4 wide, G high: cell (i, j) lists its K ids in texels (i * K / 4 ..), -1 ends the list */
   cells: THREE.DataTexture;
-  /** the far view's: RG the vector to the nearest trace, B the distance, A its weight (RGBA8, linear) */
-  cracks: THREE.DataTexture;
+  /** the far view's: RG the vector to the nearest trace, B the distance, A its weight (RGBA8, linear); not on the
+   *  grown network, whose far view is its coverage */
+  cracks?: THREE.DataTexture;
   /** the warp that makes every crack jagged (ground-tex.ts jagTile): RGBA8, wrapping, its own mips */
   jag: THREE.DataTexture;
   /** a click's cracks as planes (crack.ts lays them; iceClick): CLICK_SEG floats a segment in three texels, the
@@ -220,10 +222,26 @@ export interface IceFields {
    *  index, the network's cells with CLICK_K ids each */
   clickSegs: THREE.DataTexture;
   clickCells: THREE.DataTexture;
+  /** the click's index grid: the slab's own, 0.5 m cells from -size / 2 (crack.ts lays a click's cells on it) */
+  click: { G: number; cell: number };
+  /** the grown network (net-grow.ts), on the grown cut or with ?net=grow: its index and coverage, where the world
+   *  point lies in the network's frame (net = world + origin), and the index's corner in world metres */
+  grown?: { net: GrownNet; csr: THREE.DataTexture; cov: THREE.DataTexture; origin: [number, number]; lo: [number, number]; hairSize: number };
 }
+/** a cell grid that walkCells follows: G x G cells of `cell` metres from -half (or from lo, world metres); csr: read
+ *  its lists from the grown network's sparse index instead of K fixed slots a cell */
+interface Grid { G: number; cell: number; half: number; csr?: THREE.DataTexture; lo?: [number, number] }
+/** ?netfar=<k>: the lab's check of the grown ice's far view on a slab too small to reach it: the coverage takes
+ *  over at a footprint k times smaller */
+const NET_FAR = typeof location === 'undefined' ? 1 : Number(new URLSearchParams(location.search).get('netfar') ?? 1) || 1;
 const cache = new WeakMap<Terrain, IceFields>();
 export function iceFields(terrain: Terrain): IceFields {
   let f = cache.get(terrain);
+  const spec = grownSpecFor(terrain.doc as unknown as { size_m: number; inset?: { x: number; z: number; size: number } });
+  if (!f && spec) {
+    f = grownFields(terrain, spec);
+    cache.set(terrain, f);
+  }
   if (!f) {
     // (the far view's distance field at the 60 m cut's 5.9 cm a cell, whatever the slab's size)
     const net = crackNet(terrain.size, Math.round((1024 * terrain.size) / 60));
@@ -249,15 +267,81 @@ export function iceFields(terrain: Terrain): IceFields {
     jag.needsUpdate = true;
     const clickSegs = floatTex(new Float32Array(CLICK_ROW * 3 * CLICK_ROWS * 4), CLICK_ROW * 3, CLICK_ROWS);
     const clickCells = floatTex(new Float32Array(net.G * net.G * CLICK_K).fill(-1), (net.G * CLICK_K) / 4, net.G);
-    f = { net, size: terrain.size, segs, cells, cracks: t, jag, clickSegs, clickCells };
+    f = { net, size: terrain.size, segs, cells, cracks: t, jag, clickSegs, clickCells, click: { G: net.G, cell: net.cell } };
     cache.set(terrain, f);
   }
   return f;
 }
+/** the jag's tile as ice.ts reads it (RGBA8, wrapping, its own mips) */
+function jagTexture(): THREE.DataTexture {
+  const J = jagTile();
+  const jag = new THREE.DataTexture(J.levels[0], J.n, J.n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  jag.mipmaps = J.levels.map((data, i) => ({ data, width: J.n >> i, height: J.n >> i })) as unknown as typeof jag.mipmaps;
+  jag.wrapS = jag.wrapT = THREE.RepeatWrapping;
+  jag.magFilter = THREE.LinearFilter;
+  jag.minFilter = THREE.LinearMipmapLinearFilter;
+  jag.generateMipmaps = false;
+  jag.needsUpdate = true;
+  return jag;
+}
+
+/**
+ * The grown network's fields (net-grow.ts): the network the mount handed in (net-grow.ts loadGrownNet, grown in a
+ * worker, through useBaked), else grown here over the slab's shore (terrain.shoreAt; with ?net=grow on the 66 m
+ * cut, its shore inside it and lake beyond). Textures: the segments, centres and sparse index in one RGBA32F
+ * texture (read with textureLoad: no sampler; the worker's array as it is, no copy), the coverage (RG8 with mips),
+ * the jag, and the inset's own crack field for the hairlines (ground-tex.ts crackNet at 66 m: today's, read
+ * hex-stochastically: hairHex).
+ */
+function grownFields(terrain: Terrain, spec: typeof GROW): IceFields {
+  const own = (terrain.doc as unknown as { inset?: unknown }).inset !== undefined;
+  const origin: [number, number] = own ? [0, 0] : [spec.inset.x, spec.inset.z];
+  const half = terrain.size / 2;
+  const shore: ShoreFn = own
+    ? (x, z) => terrain.shoreAt(x, z)
+    : (x, z) => (Math.abs(x - origin[0]) < half && Math.abs(z - origin[1]) < half ? terrain.shoreAt(x - origin[0], z - origin[1]) : allLake(x, z));
+  const g = bakedOr(grownKey(spec), () => grownNetLive(spec, shore));
+  // (in the slab's world metres: the network's frame less the origin; the array is this mount's own)
+  if ((origin[0] !== 0 || origin[1] !== 0) && !g.stats.shifted) {
+    for (let i = 0; i < g.count; i++) for (let q = 0; q < 4; q++) g.seg[i * SEG + q] -= origin[q & 1];
+    for (let j = 0; j < g.nCentres; j++) for (let q = 0; q < 2; q++) g.tex[(g.count + j) * SEG + q] -= origin[q];
+    g.stats.shifted = 1;
+  }
+  const net0 = floatTex(g.tex, TEX_W, g.tex.length / (TEX_W * 4));
+  const cov = new THREE.DataTexture(g.cov, g.covN, g.covN, THREE.RGFormat, THREE.UnsignedByteType);
+  cov.mipmaps = [{ data: g.cov, width: g.covN, height: g.covN }, ...g.covMips] as unknown as typeof cov.mipmaps;
+  cov.wrapS = cov.wrapT = THREE.ClampToEdgeWrapping;
+  cov.magFilter = THREE.LinearFilter;
+  cov.minFilter = THREE.LinearMipmapLinearFilter;
+  cov.generateMipmaps = false;
+  cov.needsUpdate = true;
+  // (the hairlines' source: the inset's own network's field, as today's 66 m cut draws its hairlines from)
+  const H = crackNet(spec.inset.size, Math.round((1024 * spec.inset.size) / 60));
+  const hair = new THREE.DataTexture(H.field.data, H.field.n, H.field.n, THREE.RGBAFormat, THREE.UnsignedByteType);
+  hair.wrapS = hair.wrapT = THREE.ClampToEdgeWrapping;
+  hair.magFilter = hair.minFilter = THREE.LinearFilter;
+  hair.generateMipmaps = false;
+  hair.needsUpdate = true;
+  // (the network as the shared code reads it: its counts and grid; its field is the hairlines' source)
+  const net: CrackNet = {
+    seg: g.seg, count: g.count, ids: new Float32Array(0), G: g.G, cell: g.cell, K: g.K, margin: g.margin, overflow: g.overflow,
+    field: H.field, centres: g.centres, nCentres: g.nCentres,
+  };
+  // (a click's index on the slab's own grid, in world metres)
+  const cG = Math.ceil(terrain.size / 0.5);
+  const clickSegs = floatTex(new Float32Array(CLICK_ROW * 3 * CLICK_ROWS * 4), CLICK_ROW * 3, CLICK_ROWS);
+  const clickCells = floatTex(new Float32Array(cG * cG * CLICK_K).fill(-1), (cG * CLICK_K) / 4, cG);
+  return {
+    net, size: terrain.size, segs: net0, cells: net0, cracks: hair, jag: jagTexture(), clickSegs, clickCells, click: { G: cG, cell: 0.5 },
+    grown: { net: g, csr: net0, cov, origin, lo: [-spec.size / 2 - origin[0], -spec.size / 2 - origin[1]], hairSize: spec.inset.size },
+  };
+}
+
 export function releaseIce(terrain: Terrain): void {
   const f = cache.get(terrain);
   if (!f) return;
-  f.cracks.dispose();
+  f.cracks?.dispose();
+  f.grown?.cov.dispose();
   f.segs.dispose();
   f.cells.dispose();
   f.jag.dispose();
@@ -269,7 +353,7 @@ export function releaseIce(terrain: Terrain): void {
 /** the traces' distance field at an island uv: distance to the nearest trace (m), the unit vector toward it, its weight */
 export function crackAt(F: IceFields, uvn: N) {
   const C = F.net.field;
-  const c = texture(F.cracks, uvn.mul((C.n - 1) / C.n).add(0.5 / C.n));
+  const c = texture(F.cracks!, uvn.mul((C.n - 1) / C.n).add(0.5 / C.n));
   const v = c.xy.sub(0.5).mul(2 * C.near);
   const dn = length(v);
   const df = c.z.mul(C.far);
@@ -279,8 +363,10 @@ export function crackAt(F: IceFields, uvn: N) {
 /** One segment of the network, read by id: its trace a to b, its unit direction and left normal, its plane's lean
  *  k (metres sideways toward the normal for each metre down), its depth at a and b, its weight at a and b. */
 function segment(F: IceFields, id: N, tex: THREE.DataTexture = F.segs, stride = 2) {
-  const row = floor(id.div(SEG_ROW));
-  const col = id.sub(row.mul(SEG_ROW)).mul(stride);
+  // (SEG_ROW segments a row, or the grown network's texture's TEX_W / 2)
+  const per = tex === F.grown?.csr ? TEX_W / 2 : SEG_ROW;
+  const row = floor(id.div(per));
+  const col = id.sub(row.mul(per)).mul(stride);
   const t0 = textureLoad(tex, ivec2(vec2(col.add(0.25), row.add(0.25))));
   const t1 = textureLoad(tex, ivec2(vec2(col.add(1.25), row.add(0.25))));
   const a = t0.xy;
@@ -320,10 +406,9 @@ const endFade = (S: N, t: N): N =>
  * listed in every cell it passes near, so visit counts a crossing only in the cell where it falls.
  */
 function walkCells(F: IceFields, from: N, dir: N, sMax: N, visit: (id: N, sIn: N, sOut: N, first: N) => void,
-  cells: THREE.DataTexture = F.cells, K: number = F.net.K): void {
-  const { G, cell } = F.net;
-  const half = F.size / 2;
-  const g0 = from.add(half).div(cell).toVar();
+  cells: THREE.DataTexture = F.cells, K: number = F.net.K, grid: Grid = { G: F.net.G, cell: F.net.cell, half: F.size / 2 }): void {
+  const { G, cell, half } = grid;
+  const g0 = (grid.lo ? from.sub(vec2(grid.lo[0], grid.lo[1])) : from.add(half)).div(cell).toVar();
   const dc = dir.div(cell).toVar();
   const cx = floor(g0.x).toVar();
   const cz = floor(g0.y).toVar();
@@ -341,6 +426,20 @@ function walkCells(F: IceFields, from: N, dir: N, sMax: N, visit: (id: N, sIn: N
     });
     const sOut = min(min(tmx, tmz), sMax).toVar();
     If(cx.greaterThanEqual(0).and(cx.lessThan(G)).and(cz.greaterThanEqual(0)).and(cz.lessThan(G)), () => {
+      if (grid.csr) {
+        // (the sparse index: the cell's ids run from its offset to the next cell's)
+        const ci = cz.mul(G).add(cx).toVar();
+        const head = csrAt(F, ci).toVar();
+        const end = csrAt(F, ci.add(1)).toVar();
+        Loop(K, ({ i }: N) => {
+          const at = head.add(float(i));
+          If(at.greaterThanEqual(end), () => {
+            Break();
+          });
+          visit(csrAt(F, at).toVar(), sIn, sOut, first);
+        });
+        return;
+      }
       Loop(K, ({ i }: N) => {
         const slot = float(i);
         const tx = floor(slot.mul(0.25));
@@ -364,6 +463,43 @@ function walkCells(F: IceFields, from: N, dir: N, sMax: N, visit: (id: N, sIn: N
       tmz.addAssign(tdz);
     });
   });
+}
+
+/** the network's grid (the grown one's sparse index, or the fixed slots), and a click's (the slab's own) */
+const netGrid = (F: IceFields): Grid | undefined =>
+  F.grown ? { G: F.grown.net.G, cell: F.grown.net.cell, half: F.grown.net.spec.size / 2, csr: F.grown.csr, lo: F.grown.lo } : undefined;
+const clickGrid = (F: IceFields): Grid => ({ G: F.click.G, cell: F.click.cell, half: F.size / 2 });
+/** a float of the grown network's index by its place (from the index's first float, which starts a texel row
+ *  after the segments': net-grow.ts csrBase) */
+function csrAt(F: IceFields, idx: N): N {
+  const G = F.grown!;
+  const texel = floor(idx.mul(0.25)).toVar();
+  const c = idx.sub(texel.mul(4));
+  const row = floor(texel.div(TEX_W));
+  const v = textureLoad(G.csr, ivec2(vec2(texel.sub(row.mul(TEX_W)).add(0.25), row.add(G.net.segRows + 0.25))));
+  return select(c.lessThan(0.5), v.x, select(c.lessThan(1.5), v.y, select(c.lessThan(2.5), v.z, v.w)));
+}
+/** The jag's tile at uv (tile units) and a mip. On the grown network, hex-stochastic: three copies of the tile at
+ *  the corners of the triangle the point is in (a triangular lattice 0.6 of the tile across), each moved by its own
+ *  hashed offset (never turned or mirrored, so the warp keeps its grain), blended so the variance holds
+ *  ((sum w (s - 0.5)) / sqrt(sum w^2) + 0.5): no repeat at any distance. Elsewhere the tile as it was. */
+function jagTap(F: IceFields, uv: N, lod: N): N {
+  if (!F.grown) return texture(F.jag, uv, lod);
+  const st = uv.div(0.6);
+  const sk = vec2(st.x.sub(st.y.mul(0.57735027)), st.y.mul(1.15470054));
+  const base = floor(sk).toVar();
+  const f = fract(sk);
+  const zz = float(1).sub(f.x).sub(f.y);
+  const up = zz.greaterThan(0);
+  const w1 = abs(zz);
+  const w2 = select(up, f.y, float(1).sub(f.y));
+  const w3 = select(up, f.x, float(1).sub(f.x));
+  const v1 = base.add(select(up, vec2(0, 0), vec2(1, 1)));
+  const v2 = base.add(select(up, vec2(0, 1), vec2(1, 0)));
+  const v3 = base.add(select(up, vec2(1, 0), vec2(0, 1)));
+  const tap = (v: N, salt: number) => texture(F.jag, uv.add(hash4(v, salt).xy), lod).sub(0.5);
+  const sum = tap(v1, 71).mul(w1).add(tap(v2, 71).mul(w2)).add(tap(v3, 71).mul(w3));
+  return sum.div(sqrt(w1.mul(w1).add(w2.mul(w2)).add(w3.mul(w3)))).add(0.5);
 }
 
 /** What the ground has sampled at the pixel and the ice reads (all already variables). */
@@ -444,10 +580,10 @@ const JAG_MAX = 2 * (JAG_A1 + JAG_A2);
 function warpAt(F: IceFields, xz: N, z: N, a: N): N {
   const n = F.jag.image.width;
   const lod1 = log2(max(a.mul((2 * n) / JAG_P1), 1));
-  const c = texture(F.jag, xz.add(vec2(z.mul(0.12), z.mul(-0.08))).div(JAG_P1), lod1).xy.sub(0.5);
+  const c = jagTap(F, xz.add(vec2(z.mul(0.12), z.mul(-0.08))).div(JAG_P1), lod1).xy.sub(0.5);
   const q = vec2(xz.x.mul(0.799).sub(xz.y.mul(0.602)), xz.x.mul(0.602).add(xz.y.mul(0.799))).add(vec2(z.mul(0.55), z.mul(0.21)));
   const lod2 = log2(max(a.mul((2 * n) / JAG_P2), 1));
-  const f = texture(F.jag, q.div(JAG_P2).add(0.31), lod2).xy.sub(0.5);
+  const f = jagTap(F, q.div(JAG_P2).add(0.31), lod2).xy.sub(0.5);
   return c.mul(2 * JAG_A1).add(f.mul(2 * JAG_A2));
 }
 
@@ -479,15 +615,16 @@ const gathered = (): Gathered => ({
  * point through the warp; a its footprint (half, metres).
  */
 function centre(F: IceFields, id: N, y: N, a: N, g: Gathered, tex: THREE.DataTexture = F.segs, stride = 2, reveal: N = float(1)): void {
-  const row = floor(id.div(SEG_ROW));
-  const col = id.sub(row.mul(SEG_ROW)).mul(stride);
+  const per = tex === F.grown?.csr ? TEX_W / 2 : SEG_ROW;
+  const row = floor(id.div(per));
+  const col = id.sub(row.mul(per)).mul(stride);
   const c = textureLoad(tex, ivec2(vec2(col.add(0.25), row.add(0.25))));
   const r = c.z;
   const rel = y.sub(c.xy);
   const d = length(rel);
   // lobes: the radius pushed in and out by the warp's other two fields, coarse and fine
-  const lob = texture(F.jag, y.div(0.9).add(c.xy.mul(0.37)), log2(max(a.mul((2 * F.jag.image.width) / 0.9), 1))).zw.sub(0.5);
-  const fin = texture(F.jag, y.div(0.16).add(0.53), log2(max(a.mul((2 * F.jag.image.width) / 0.16), 1))).zw.sub(0.5);
+  const lob = jagTap(F, y.div(0.9).add(c.xy.mul(0.37)), log2(max(a.mul((2 * F.jag.image.width) / 0.9), 1))).zw.sub(0.5);
+  const fin = jagTap(F, y.div(0.16).add(0.53), log2(max(a.mul((2 * F.jag.image.width) / 0.16), 1))).zw.sub(0.5);
   const rr = r.mul(lob.x.mul(1.4).add(fin.x.mul(0.9)).add(1));
   const mass = float(1).sub(smoothstep(rr.sub(a), rr.add(a), d)).mul(min(rr.div(a), 1));
   // blobs round it: four, each its own size and place, longer than wide, some missing
@@ -605,7 +742,7 @@ function gatherTop(F: IceFields, p: N, v: N, dX: N, dY: N, g: Gathered, Vs: N, a
       const S = segment(F, id);
       plane(S, sIn, sOut, first, (t) => mix(S.da, S.db, t), () => float(1));
     });
-  });
+  }, F.cells, F.net.K, netGrid(F));
   // a click's cracks, through the same warp: each trace there once its tip has passed, each plane going down
   // behind it; and the crushed ice at the point
   If(clickLive.greaterThan(0.5), () => {
@@ -620,7 +757,7 @@ function gatherTop(F: IceFields, p: N, v: N, dX: N, dY: N, g: Gathered, Vs: N, a
       }).Else(() => {
         plane(S, sIn, sOut, first, (t) => clickNow(S, t), (t) => clickTraced(S, t));
       });
-    }, F.clickCells, CLICK_K);
+    }, F.clickCells, CLICK_K, clickGrid(F));
   });
 }
 
@@ -649,6 +786,81 @@ function bubbles(p: N, v: N, aMax: N): N {
     sum = sum.add(step(0.5, r.x).mul(cov).mul(beads).mul(Math.exp(-zL / 0.6)));
   }
   return sum.mul(float(1).sub(smoothstep(0.0015, 0.005, aMax)));
+}
+
+/** The nearest trace to y (world x, z) among the planes the grown index lists in y's cell (all within 0.25 m of
+ *  it), its weight and the trace's normal; worked out only where `on` (else 1 km away). */
+function traceAt(F: IceFields, y: N, on: N): { d: N; dir: N; w: N } {
+  const d = float(1e3).toVar();
+  const w = float(0).toVar();
+  const dir = vec2(1, 0).toVar();
+  const G = F.grown!;
+  If(on, () => {
+    const c: N = floor(y.sub(vec2(G.lo[0], G.lo[1])).div(G.net.cell)).toVar();
+    If(c.x.greaterThanEqual(0).and(c.x.lessThan(G.net.G)).and(c.y.greaterThanEqual(0)).and(c.y.lessThan(G.net.G)), () => {
+      const ci = c.y.mul(G.net.G).add(c.x).toVar();
+      const head = csrAt(F, ci).toVar();
+      const end = csrAt(F, ci.add(1)).toVar();
+      {
+        Loop(G.net.K, ({ i }: N) => {
+          const at = head.add(float(i));
+          If(at.greaterThanEqual(end), () => {
+            Break();
+          });
+          const id = csrAt(F, at).toVar();
+          If(id.lessThan(G.net.count), () => {
+            const S = segment(F, id);
+            const rel = y.sub(S.a);
+            const tt = clamp(dot(rel, S.eh).div(S.len), 0, 1);
+            const dd = length(rel.sub(S.e.mul(tt))).toVar();
+            If(dd.lessThan(d), () => {
+              d.assign(dd);
+              w.assign(mix(S.wa, S.wb, tt));
+              dir.assign(S.n);
+            });
+          });
+        });
+      }
+    });
+  });
+  return { d, dir, w };
+}
+
+/** Hairlines on the grown ice: the inset's own (its network's field shrunk 3.3 times and turned 20 degrees, drawn as
+ *  the 66 m cut draws them), laid hex-stochastically so that nothing repeats or mirrors at any distance: a
+ *  triangular lattice HAIR_L metres across; at each corner of the triangle the point lies in, the field is read
+ *  through that corner's own hashed window (moved only, never turned or mirrored, always inside the field), and the
+ *  three are drawn and summed by sharpened weights (the mean holds; a line fades out over the edge of its window as
+ *  the next one's fade in). y: the point through the warp; rx, ry: the pixel's steps turned into the field's frame. */
+const HAIR_L = 5;
+function hairHex(F: IceFields, y: N, rx: N, ry: N, jit: N): N {
+  const k = 3.3 / F.grown!.hairSize;
+  const reach = HAIR_L * k + 0.03;
+  const st = y.div(HAIR_L);
+  const sk = vec2(st.x.sub(st.y.mul(0.57735027)), st.y.mul(1.15470054));
+  const base = floor(sk).toVar();
+  const f = fract(sk);
+  const zz = float(1).sub(f.x).sub(f.y);
+  const up = zz.greaterThan(0);
+  const p4 = (x: N): N => x.mul(x).mul(x.mul(x));
+  const w1 = p4(abs(zz)).toVar();
+  const w2 = p4(select(up, f.y, float(1).sub(f.y))).toVar();
+  const w3 = p4(select(up, f.x, float(1).sub(f.x))).toVar();
+  const ws = w1.add(w2).add(w3);
+  const one = (off: N, w: N): N => {
+    const v = base.add(off);
+    const corner = vec2(v.x.add(v.y.mul(0.5)), v.y.mul(0.8660254)).mul(HAIR_L);
+    const o = hash4(v, 83).xy.mul(1 - 2 * reach).add(reach);
+    const q = y.sub(corner);
+    const hp = vec2(q.x.mul(0.94).sub(q.y.mul(0.342)), q.x.mul(0.342).add(q.y.mul(0.94))).mul(k).add(o).add(jit);
+    const hm = crackAt(F, hp);
+    const hd = hm.d.div(3.3);
+    const ha = abs(dot(hm.dir, rx)).add(abs(dot(hm.dir, ry))).mul(0.7).add(0.0003);
+    const hw = hm.w.mul(0.0016).add(0.0008);
+    return float(1).sub(smoothstep(hw.sub(ha), hw.add(ha), hd)).mul(hm.w.mul(0.4).add(0.25)).mul(min(hw.div(ha), 1).mul(0.6).add(0.4)).mul(w);
+  };
+  return one(select(up, vec2(0, 0), vec2(1, 1)), w1).add(one(select(up, vec2(0, 1), vec2(1, 0)), w2))
+    .add(one(select(up, vec2(1, 0), vec2(0, 1)), w3)).div(ws);
 }
 
 /** The black ice at a pixel of the top. */
@@ -688,9 +900,28 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
     gatherTop(F, xz, v, dX, dY, g, Vs, aMax);
   });
 
-  // the far view: the traces' distance field, and the sheets as a soft band beside them
-  const m = crackAt(F, uvI.sub(Vs.div(size)));
-  const farLift = m.w.mul(exp(m.d.mul(-1 / 0.16))).mul(0.42);
+  // the far view: the traces' distance field, and the sheets as a soft band beside them. On the grown network:
+  // the nearest trace from the pixel's cell of the index while a pixel is under about a metre, and the coverage's
+  // mips (the mean of what is drawn nearer) from there on; the sheets' band from the coverage
+  let m: { d: N; dir: N; w: N };
+  let farLift: N;
+  let covK: N = null;
+  let covWhite: N = null;
+  if (F.grown) {
+    const G = F.grown;
+    const y = xz.sub(Vs).toVar();
+    covK = smoothstep(0.3 / NET_FAR, 0.55 / NET_FAR, aMax).toVar();
+    m = traceAt(F, y, exact.lessThan(1).and(covK.lessThan(1)));
+    const texel = G.net.spec.size / G.net.covN;
+    const cv = texture(G.cov, y.sub(vec2(G.lo[0], G.lo[1])).div(G.net.spec.size), log2(max(aMax.mul(2 / texel), 1e-3)));
+    farLift = cv.y;
+    // (a crack's packed snow from afar: a line about a pixel wide at a quarter, as the line below draws it, so its
+    // mean over the pixel is the trace's metres a square metre times 0.0856 the pixel's half footprint)
+    covWhite = cv.x.mul(COV_R * 0.0856).mul(aMax);
+  } else {
+    m = crackAt(F, uvI.sub(Vs.div(size)));
+    farLift = m.w.mul(exp(m.d.mul(-1 / 0.16))).mul(0.42);
+  }
   const d = mix(m.d, g.dTr, exact);
   const w = mix(m.w, g.wTr, exact);
   const aa = mix(abs(dot(m.dir, dX)).add(abs(dot(m.dir, dY))).mul(0.7), g.aTr, exact).add(0.0004);
@@ -700,24 +931,32 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const blob = smoothstep(0.76, 0.93, fld.x.mul(0.7).add(fld.w.mul(0.45))).mul(smoothstep(0.55, 0.85, w)).mul(t1.w.mul(0.05).add(0.02));
   // (near a crushed centre the cracks are packed wide with what was pushed into them)
   const crushNear = g.crushNear.mul(exact).toVar();
-  const pool = smoothstep(0.35, 0.75, texture(F.jag, xz.div(0.23).add(0.17), log2(max(aMax.mul((2 * F.jag.image.width) / 0.23), 1))).z);
+  const pool = smoothstep(0.35, 0.75, jagTap(F, xz.div(0.23).add(0.17), log2(max(aMax.mul((2 * F.jag.image.width) / 0.23), 1))).z);
   const half = mix(float(0.0004), float(0.0016), w.mul(w)).mul(swell).add(blob).add(crushNear.mul(crushNear).mul(pool.mul(0.03).add(0.004)));
   const core = float(1).sub(smoothstep(half.sub(aa), half.add(aa), d)).mul(min(half.div(aa), 1).mul(0.5).add(0.5));
   // hairlines on the surface only, finer than the network: its own field, turned and mirrored so it has no edge,
-  // in some plates and not others
-  const jit = vec2(fld.x.sub(0.5), fld.w.sub(0.5)).mul(0.3 / size).toVar();
-  const y0 = xz.sub(Vs);
-  const hp = vec2(y0.x.mul(0.94).sub(y0.y.mul(0.342)), y0.x.mul(0.342).add(y0.y.mul(0.94))).mul(3.3 / size).add(0.5).add(jit.mul(2.2)).toVar();
-  const flip = step(0.5, fract(hp.mul(0.5))).mul(2).sub(1); // which way the mirror runs here
-  const hm = crackAt(F, abs(fract(hp.mul(0.5)).mul(2).sub(1)));
-  const hd = hm.d.div(3.3);
-  const hdir = hm.dir.mul(flip);
-  const rx = vec2(dX.x.mul(0.94).sub(dX.y.mul(0.342)), dX.x.mul(0.342).add(dX.y.mul(0.94)));
-  const ry = vec2(dY.x.mul(0.94).sub(dY.y.mul(0.342)), dY.x.mul(0.342).add(dY.y.mul(0.94)));
-  const ha = abs(dot(hdir, rx)).add(abs(dot(hdir, ry))).mul(0.7).add(0.0003);
-  const hw = hm.w.mul(0.0016).add(0.0008);
-  const plates = smoothstep(0.42, 0.72, fld.w.mul(0.65).add(t1.x.mul(0.5)));
-  const hair = float(1).sub(smoothstep(hw.sub(ha), hw.add(ha), hd)).mul(hm.w.mul(0.4).add(0.25)).mul(min(hw.div(ha), 1).mul(0.6).add(0.4)).mul(plates);
+  // in some plates and not others (on the grown network: the same field laid hex-stochastically, hairHex)
+  let hair: N;
+  if (F.grown) {
+    const jit = vec2(fld.x.sub(0.5), fld.w.sub(0.5)).mul((0.3 * 2.2) / F.grown.hairSize);
+    const rx = vec2(dX.x.mul(0.94).sub(dX.y.mul(0.342)), dX.x.mul(0.342).add(dX.y.mul(0.94)));
+    const ry = vec2(dY.x.mul(0.94).sub(dY.y.mul(0.342)), dY.x.mul(0.342).add(dY.y.mul(0.94)));
+    hair = hairHex(F, xz.sub(Vs), rx, ry, jit).mul(smoothstep(0.42, 0.72, fld.w.mul(0.65).add(t1.x.mul(0.5))));
+  } else {
+    const jit = vec2(fld.x.sub(0.5), fld.w.sub(0.5)).mul(0.3 / size).toVar();
+    const y0 = xz.sub(Vs);
+    const hp = vec2(y0.x.mul(0.94).sub(y0.y.mul(0.342)), y0.x.mul(0.342).add(y0.y.mul(0.94))).mul(3.3 / size).add(0.5).add(jit.mul(2.2)).toVar();
+    const flip = step(0.5, fract(hp.mul(0.5))).mul(2).sub(1); // which way the mirror runs here
+    const hm = crackAt(F, abs(fract(hp.mul(0.5)).mul(2).sub(1)));
+    const hd = hm.d.div(3.3);
+    const hdir = hm.dir.mul(flip);
+    const rx = vec2(dX.x.mul(0.94).sub(dX.y.mul(0.342)), dX.x.mul(0.342).add(dX.y.mul(0.94)));
+    const ry = vec2(dY.x.mul(0.94).sub(dY.y.mul(0.342)), dY.x.mul(0.342).add(dY.y.mul(0.94)));
+    const ha = abs(dot(hdir, rx)).add(abs(dot(hdir, ry))).mul(0.7).add(0.0003);
+    const hw = hm.w.mul(0.0016).add(0.0008);
+    const plates = smoothstep(0.42, 0.72, fld.w.mul(0.65).add(t1.x.mul(0.5)));
+    hair = float(1).sub(smoothstep(hw.sub(ha), hw.add(ha), hd)).mul(hm.w.mul(0.4).add(0.25)).mul(min(hw.div(ha), 1).mul(0.6).add(0.4)).mul(plates);
+  }
 
   // the plates: mottled, darker and lighter by plate-sized fields; the clear ice milky where a crack's sheet is
   const mottle = clamp(fld.w.mul(1.1).add(t1.w.mul(0.6)).add(t2.w.mul(0.35)).sub(0.42), 0, 1);
@@ -727,7 +966,7 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const clickW = clickAt(uvI.sub(Vs.div(size))).mul(step(0.001, click.x.add(click.y).add(click.z)));
   // (round a crushed centre the ice is broken small all through, and milkier)
   // (and over a few hands round it, a cloud of fine fractures: milky in patches)
-  const broken = smoothstep(0.3, 0.7, texture(F.jag, xz.div(0.7).add(0.41), log2(max(aMax.mul((2 * F.jag.image.width) / 0.7), 1))).w);
+  const broken = smoothstep(0.3, 0.7, jagTap(F, xz.div(0.7).add(0.41), log2(max(aMax.mul((2 * F.jag.image.width) / 0.7), 1))).w);
   const milk = mix(farLift, g.milk.mul(1.25).add(crushNear.mul(0.35)).add(pow(crushNear, 0.35).mul(broken.mul(0.22).add(0.06))), exact);
   // (the bubbles are gone past a pixel of 5 mm: not worked out there)
   const bub = float(0).toVar();
@@ -741,7 +980,8 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const thickly = smoothstep(0.3, 0.7, fld.x.mul(0.6).add(t1.w.mul(0.5)));
   const specks = smoothstep(0.74, 0.8, t2.w).mul(thickly).mul(0.9).add(smoothstep(0.79, 0.84, t1.w).mul(smoothstep(0.4, 0.7, t2.w)).mul(0.85));
   // the packed snow is not one white: thinner toward its edges, grey where the ice shows through it
-  const packed = core.mul(t2.w.mul(0.35).add(0.68)).mul(smoothstep(-0.4, 0.6, float(1).sub(d.div(max(half, 1e-4)))).mul(0.4).add(0.6));
+  let packed: N = core.mul(t2.w.mul(0.35).add(0.68)).mul(smoothstep(-0.4, 0.6, float(1).sub(d.div(max(half, 1e-4)))).mul(0.4).add(0.6));
+  if (covK) packed = mix(packed, covWhite, covK);
   const frost = g.frost.mul(exact).mul(t2.w.mul(0.3).add(0.7));
   const white = max(clamp(max(packed, frost).add(specks), 0, 1).mul(near), clickW.x.mul(smoothstep(0.003, 0.009, aMax)));
   const crush = g.crush.mul(exact).mul(near).toVar();
@@ -972,13 +1212,13 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
         const S = segment(F, id);
         visit(S, id, Vf, sIn, sOut, first, (t) => mix(S.da, S.db, t));
       });
-    });
+    }, F.cells, F.net.K, netGrid(F));
     // a click's cracks, to their depth now (through no warp: their traces are the slot's)
     If(clickLive.greaterThan(0.5), () => {
       walkCells(F, E.xz, dIn.xz, float(SIN), (id, sIn, sOut, first) => {
         const S = segment(F, id, F.clickSegs, 3);
         visit(S, id.add(7000), vec2(0), sIn, sOut, first, (t) => clickNow(S, t));
-      }, F.clickCells, CLICK_K);
+      }, F.clickCells, CLICK_K, clickGrid(F));
     });
   });
   // (the snow-ice is white through: what lies behind it does not show)

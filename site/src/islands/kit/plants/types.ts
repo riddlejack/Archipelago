@@ -75,6 +75,13 @@ export interface ShrubSpec {
   /** the body under the sprays: layers set into each lobe; blades is the triangles of one body spray, each a fan
    *  (a fascicle) the material cuts into leaves, `wide` half the fan's width over its length. Empty: no body. */
   body: readonly { frac: number; least: number; most: number; spacing: number; blades: number; len: number; wide: number }[];
+  /**
+   * The shell first (heath-look-2): the body's blades and the deepest sprays' come after every outer spray's in the
+   * blade order, so a thinned crown (a prefix) is its lit shell and the dark inside comes in only near. Without it a
+   * thinned crown kept its body as often as its sprays, each drawn as large a card, and read dark at 30 m.
+   * Absent (the sage): the body interleaved from the first rounds.
+   */
+  shell?: boolean;
   /** the wood: stems from the foot, base + floor(r * spread) (+ wideMore over 1.2 m across); a twig's radius; the
    *  thickest stem as a share of the width, within least..most; how much a limb's joints are knocked out of line */
   wood: { stems: ByHabit<Range>; wideMore: number; twig: number; girth: number; girthJitter: Range; girthLeast: number; girthMost: number; kink: number };
@@ -115,6 +122,15 @@ export interface TuftSpec {
    * species' `dry` colours (blade record field 10's dry flag, materials.ts). Absent: none (the bunchgrass).
    */
   dry?: boolean;
+  /**
+   * A far card (far.ts) and a shade of its blades (heath-look-2). When true the tuft's pictures are taken with the
+   * shrubs' (appended after them, so a shrub's picture keeps its place), it hands over to its card as a shrub does
+   * instead of sinking away at the tufts' cut, and its ground shade is laid from its blades (each blade's middle and
+   * tip a small disc, in the layer of its height) rather than one disc at its foot. Absent: no card (the bunchgrass).
+   * (prepare.ts and strip.ts, which lay far blocks in workers, take pictures of shrubs only: a raster placement of a
+   * species with `far` needs them to append its tufts the same way.)
+   */
+  far?: boolean;
 }
 
 /**
