@@ -491,6 +491,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       if (placement) {
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
         sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true });
+        ctx.hold(sage.ready);
         sage.object.rotation.y = -Math.PI / 2;
         sage.object.position.set(-cut.n0, 0, -cut.e0);
         sage.object.updateMatrixWorld(true);
@@ -523,6 +524,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         }
         timings['trees placed'] = list.length;
         trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris) });
+        // (one reveal: the trees are shown dressed, their maps in, not a frame later: Jack saw the room arrive piece by piece)
+        ctx.hold(trees.ready);
         const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, toSun[2]));
         const fill = ctx.fill.color.clone().multiplyScalar(ctx.fill.intensity);
         const share = (k: 'r' | 'g' | 'b'): number => Math.min(0.5, key[k] / Math.max(1e-6, key[k] + fill[k]));
