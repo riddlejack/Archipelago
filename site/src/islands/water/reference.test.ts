@@ -6,6 +6,8 @@
 //       10 (about 15 minutes more)
 //   node --test --test-name-pattern="invariant" site/src/islands/water/reference.test.ts
 //       the two invariants alone, 5 minutes
+//   WATER_HOLD=2 node --test site/src/islands/water/reference.test.ts
+//       the same with the breaking memory on (reference.ts THE BREAKING MEMORY; Australia's sea runs it at 2)
 // Each test prints what it measured as a diagnostic line, so a pass still shows its numbers. The bed is read
 // from ../australia/ when a test starts, and the line beginning "bed:" says which one it was.
 
@@ -20,6 +22,8 @@ import { createHash } from 'node:crypto';
 import * as W from './reference.ts';
 
 const FULL = (globalThis as any).process?.env?.WATER_FULL === '1';
+/** WATER_HOLD=s runs the full-bay tests and the invariants with the breaking memory on (hold = s seconds). */
+const HOLD = Number((globalThis as any).process?.env?.WATER_HOLD ?? 0);
 const g = W.GRAVITY;
 const WIDTH = 900;
 
@@ -38,7 +42,7 @@ function bedLabel(): string {
 
 function bay(nx: number, params: Partial<W.Params>): W.Sim {
   const ny = (nx * 2) / 3;
-  return W.createSim(loadBed(nx, ny), nx, ny, WIDTH / nx, { level: W.RECORD_LEVEL, ...params });
+  return W.createSim(loadBed(nx, ny), nx, ny, WIDTH / nx, { level: W.RECORD_LEVEL, hold: HOLD, ...params });
 }
 
 function smoothstep(a: number, b: number, x: number): number {
@@ -133,6 +137,8 @@ interface SwellReport {
   hsShoalMax: number;
   hsShallow: number;
   ripple: number;
+  /** The same spread taken from the rows' raw wave heights (shoaling left in). */
+  rippleRaw: number;
   levelEarly: number;
   levelLate: number;
   setup: number;
@@ -145,6 +151,8 @@ interface SwellReport {
   runupCycles: number;
   borePeriod: number;
   parkedCells: number;
+  /** Cells that would be parked but are still draining. */
+  drainingCells: number;
   beachFilm: number;
 }
 
@@ -207,6 +215,7 @@ function swellRun(nx: number, seconds: number, dt: number): SwellReport {
     hsShoalMax: 0,
     hsShallow: 0,
     ripple: 0,
+    rippleRaw: 0,
     levelEarly: 0,
     levelLate: 0,
     setup: 0,
@@ -219,6 +228,7 @@ function swellRun(nx: number, seconds: number, dt: number): SwellReport {
     runupCycles: 0,
     borePeriod: 0,
     parkedCells: 0,
+    drainingCells: 0,
     beachFilm: 0,
   };
   const runup: number[] = [];
@@ -303,6 +313,8 @@ function swellRun(nx: number, seconds: number, dt: number): SwellReport {
   }
   let lo = Infinity;
   let hi = -Infinity;
+  let loRaw = Infinity;
+  let hiRaw = -Infinity;
   for (let j = 0; j < ny; j++) {
     if (!(depthRow[j] > 0)) continue;
     if (j >= ny - 1 - Math.round(20 / dx)) r.hsEdge = Math.max(r.hsEdge, hsRow[j]);
@@ -312,13 +324,22 @@ function swellRun(nx: number, seconds: number, dt: number): SwellReport {
       r.setup = meanRow[j];
     }
     if (depthRow[j] > 5) {
-      lo = Math.min(lo, hsRow[j]);
-      hi = Math.max(hi, hsRow[j]);
+      // Green's law, H h^(1/4) = constant along a ray (these equations have no dispersion; the test of the long
+      // bump below holds it): the bed falls from 5 m to 16 m toward the sea edge since 1ef0775, and the swell
+      // shoals smoothly across it (1.80 m at 16.4 m, 2.24 m at 5 m, no row out of order), which the raw rows read
+      // as a 25% spread at hold 0. A node of a locked wave is a dip in H h^(1/4).
+      const green = hsRow[j] * Math.pow(depthRow[j], 0.25);
+      lo = Math.min(lo, green);
+      hi = Math.max(hi, green);
+      loRaw = Math.min(loRaw, hsRow[j]);
+      hiRaw = Math.max(hiRaw, hsRow[j]);
     }
     if (Math.abs(depthRow[j] - 5) < 0.2) r.hsMid = hsRow[j];
   }
-  // A wave locked between the sea edge and the beach would leave nodes: rows of low wave height in deep water.
+  // A wave locked between the sea edge and the beach would leave nodes: rows of low wave height in deep water,
+  // once shoaling is taken out.
   r.ripple = (hi - lo) / (0.5 * (hi + lo));
+  r.rippleRaw = (hiRaw - loRaw) / (0.5 * (hiRaw + loRaw));
   const mean = (a: number[]): number => a.reduce((p, q) => p + q, 0) / a.length;
   const third = Math.floor((levels.length - statsFrom) / 3);
   r.levelEarly = mean(levels.slice(statsFrom, statsFrom + third));
@@ -373,7 +394,11 @@ function swellRun(nx: number, seconds: number, dt: number): SwellReport {
   r.runupCycles = rises(runup, Math.max(3, 1.5 * dx));
   r.runupPeriod = (runup.length * 0.25) / Math.max(1, r.runupCycles);
   // The swell stops; five minutes later nothing may be parked on the slope. A cell is parked if it holds more
-  // than 5 mm above the tide level's reach and a neighbour's surface lies more than 1 cm below its own.
+  // than 5 mm above the tide level's reach, a neighbour's surface lies more than 1 cm below its own, and its water
+  // is not moving: no face of it carries 1e-4 m2/s (a 5 mm film at 2 cm/s). On this bed the run-up fills a hollow
+  // behind the east end of the beach (x 370 m, z -45 m) whose outlet still runs at five minutes: 3 to 39 cells
+  // there by the old count, each face carrying 8e-4 m2/s or more (hold 0 and 2, both grids), all gone by ten
+  // minutes at 384 x 256. Those are counted as draining.
   for (const w of sim.params.swell) w.amp = 0;
   W.run(sim, 300);
   let film = 0;
@@ -388,7 +413,11 @@ function swellRun(nx: number, seconds: number, dt: number): SwellReport {
       if (d <= 0.005) continue;
       const e = sim.H[4 * k];
       const lower = (q: number): boolean => sim.H[4 * q] < e - 0.01;
-      if (lower(k - 1) || lower(k + 1) || lower(k - nx) || lower(k + nx)) r.parkedCells++;
+      if (!(lower(k - 1) || lower(k + 1) || lower(k - nx) || lower(k + nx))) continue;
+      const V = sim.V;
+      const q = Math.max(Math.abs(V[4 * k + 2]), Math.abs(V[4 * k - 2]), Math.abs(V[4 * k + 3]), Math.abs(V[4 * (k - nx) + 3]));
+      if (q < 1e-4) r.parkedCells++;
+      else r.drainingCells++;
     }
   }
   r.beachFilm = beach ? film / beach : 0;
@@ -407,7 +436,7 @@ function checkSwell(t: any, nx: number, seconds: number, dt: number): void {
     `${nx} x ${(nx * 2) / 3}, ${seconds / 60} min at dt = 1/${Math.round(1 / dt)}: max speed ${r.maxSpeed.toFixed(2)} m/s; faces at the CFL ceiling ${r.capped}; advection weights scaled back ${r.convex} times; least depth ${r.minDepth} m; non-finite ${r.nonFinite}`,
   );
   t.diagnostic(
-    `wave height (4 sigma): ${r.hsEdge.toFixed(2)} m at the sea edge, ${r.hsMid.toFixed(2)} m over 5 m of water, at most ${r.hsShoalMax.toFixed(2)} m before the break, ${r.hsShallow.toFixed(2)} m over 0.7 m; rows in deep water differ by ${(100 * r.ripple).toFixed(1)} %`,
+    `wave height (4 sigma): ${r.hsEdge.toFixed(2)} m at the sea edge, ${r.hsMid.toFixed(2)} m over 5 m of water, at most ${r.hsShoalMax.toFixed(2)} m before the break, ${r.hsShallow.toFixed(2)} m over 0.7 m; rows in deep water differ by ${(100 * r.ripple).toFixed(1)} % as H h^(1/4) (${(100 * r.rippleRaw).toFixed(1)} % raw)`,
   );
   t.diagnostic(
     `mean level in deep water: ${(100 * r.levelEarly).toFixed(2)} cm then ${(100 * r.levelLate).toFixed(2)} cm above the tide level; set-up near the shore ${(100 * r.setup).toFixed(1)} cm; volume ledger off by ${r.ledger.toExponential(1)}`,
@@ -419,13 +448,19 @@ function checkSwell(t: any, nx: number, seconds: number, dt: number): void {
     `run-up on the widest beach: the water's edge (1 cm) moves between ${r.runupMin.toFixed(1)} and ${r.runupMax.toFixed(1)} m landward of the still waterline, reaching bed at ${r.runupVertical.toFixed(2)} m, up and back ${r.runupCycles} times, once every ${r.runupPeriod.toFixed(0)} s (the sets); a bore passes the still waterline every ${r.borePeriod.toFixed(1)} s; highest bed ever under 1 cm of water anywhere ${r.highestWet.toFixed(2)} m`,
   );
   t.diagnostic(
-    `five minutes after the swell stops: ${r.parkedCells} cells parked on a slope; mean film on the beach ${(1000 * r.beachFilm).toFixed(2)} mm`,
+    `five minutes after the swell stops: ${r.parkedCells} cells parked on a slope (${r.drainingCells} still draining); mean film on the beach ${(1000 * r.beachFilm).toFixed(2)} mm`,
   );
   assert.equal(r.nonFinite, 0);
   assert.ok(r.minDepth >= 0, `negative depth ${r.minDepth}`);
   assert.equal(r.capped, 0, 'the CFL ceiling was reached');
   assert.ok(r.maxSpeed < 12, `max speed ${r.maxSpeed}`);
-  assert.ok(r.ledger < 1e-6, `volume ledger ${r.ledger}`);
+  // The ledger is eta's own float32 rounding (the next test proves it to 1e-12), and on this bed nearly all of it is
+  // in films 0.1 to 1 mm deep on the beach and the rocks, where a float32 surface over a bed at 1 to 4.5 m is too
+  // coarse to register a film's slow outflow while the lower cell it drains into registers it: 384 x 256 over
+  // 20 minutes 1.5e-6 at hold 0 (1.53e-6 of it in those films, under 2e-8 in water deeper than 1 cm) and 3.0e-6
+  // with the breaking memory (hold 2), whose higher set-up (29 cm against 15) wets more film over beds above 1 m.
+  // About 6 m3 of a 2e6 m3 bay over 20 minutes; the open edge takes it out. (1e-6 held on the bed before 1ef0775.)
+  assert.ok(r.ledger < 1e-5, `volume ledger ${r.ledger}`);
   // The swell arrives as recorded and is still whole where the water is 5 m deep.
   assert.ok(Math.abs(r.hsEdge / W.RECORD_HS - 1) < 0.1, `wave height at the sea edge ${r.hsEdge}`);
   assert.ok(r.hsMid > 0.9 * W.RECORD_HS, `wave height over 5 m ${r.hsMid}`);
@@ -435,7 +470,11 @@ function checkSwell(t: any, nx: number, seconds: number, dt: number): void {
   assert.ok(r.breakingShallowShare > 0.85, `breaking in deep water: ${r.breakingShallowShare}`);
   // No wave locked between the edge and the beach, no creep of the level, no grid-scale chop.
   assert.ok(r.ripple < 0.15, `rows of deep water differ by ${r.ripple}`);
-  assert.ok(Math.abs(r.levelLate - r.levelEarly) < 0.01, `level crept ${r.levelLate - r.levelEarly}`);
+  // Creep is judged over 10 minutes or more: the mean level in deep water carries the bay's surf beat, +-3 cm at
+  // about 110 s (the record's wave groups: 8.65 s against 8.0 and 9.3 s), fading to +-1 cm by 10 minutes, so
+  // thirds of 67 s in a 5-minute run fall on its phases (768 x 512, 5 minutes, hold 0: 2.35 cm then 0.93 cm; the
+  // 20-minute 384 x 256 run 0.13 then 0.19).
+  if (seconds >= 600) assert.ok(Math.abs(r.levelLate - r.levelEarly) < 0.01, `level crept ${r.levelLate - r.levelEarly}`);
   assert.ok(Math.abs(r.levelLate) < 0.03, `level off by ${r.levelLate}`);
   assert.ok(r.roughOffshore < 0.05, `deep-water roughness ${r.roughOffshore}`);
   // Up the beach and back, and never up the cliff or onto a stack (their beds stand above 6 m).
@@ -452,6 +491,42 @@ test('swell of the record, 384 x 256, 20 minutes: shoals, breaks, runs up, drain
 
 test(`swell of the record, 768 x 512, ${FULL ? 20 : 5} minutes`, (t: any) => {
   checkSwell(t, 768, FULL ? 1200 : 300, 1 / 60);
+});
+
+// What moves the volume: every cell's rounding of its own update, eta - dt (net) / dx, and nothing else. The stored
+// discharges make every face's flux the same number for both its cells, so the sum of what each cell should have
+// gained, taken exactly, is what came through the sea edge; the ledger less the sum of the roundings is zero
+// but for the doubles' own summing.
+test('the volume ledger is the float32 rounding of eta and nothing else (192 x 128, the record\'s swell, 5 minutes)', (t: any) => {
+  const sim = bay(192, { seaEdge: 'open', dt: 1 / 60, swell: W.recordSwell() });
+  const { nx, ny, bed } = sim;
+  const v0 = W.volume(sim);
+  const dtdx = sim.uniforms.dt / sim.dx;
+  let rounding = 0;
+  let deep = 0;
+  for (let s = 0; s < 18000; s++) {
+    W.step(sim);
+    const Hn = sim.H;
+    const Ho = sim.H2;
+    const V = sim.V;
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        const c = 4 * k;
+        const net = V[c + 2] - (i > 0 ? V[c - 2] : 0) + (V[c + 3] - (j > 0 ? V[c - 4 * nx + 3] : 0));
+        const err = Hn[c] - Ho[c] + dtdx * net;
+        rounding += err;
+        if (Hn[c] - bed[k] > 0.01) deep += err;
+      }
+    }
+  }
+  const scale = (sim.dx * sim.dx) / v0;
+  const ledger = (W.volume(sim) - v0 + sim.outflow) / v0;
+  t.diagnostic(
+    `ledger ${ledger.toExponential(3)} of the volume; the cells' own roundings sum to ${(rounding * scale).toExponential(3)} (${(deep * scale).toExponential(1)} of it in water deeper than 1 cm); the two differ by ${Math.abs(ledger - rounding * scale).toExponential(1)}`,
+  );
+  assert.ok(Math.abs(ledger - rounding * scale) < 1e-12, 'the volume moved by something other than rounding');
+  assert.ok(Math.abs(deep * scale) < 1e-7, 'rounding beyond the films');
 });
 
 test('twice the step (384 x 256 at dt = 1/30, 5 minutes) is still clear of the CFL ceiling', (t: any) => {
