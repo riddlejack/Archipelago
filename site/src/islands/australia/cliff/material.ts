@@ -246,9 +246,13 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const g: N = dot(sharp, LUMA).div(max(dot(blur, LUMA), float(0.012)));
     return mix(vec3(g), sharp.div(max(blur, vec3(0.012))), 0.2).clamp(0.35, 2.2).pow(contrast);
   };
-  // the rock's grain from the side only (the walls; a ledge's top takes the nearer wall's), the soil's from above
-  const wxz: N = wx.add(wz).max(1e-4);
-  const side = (f: (mm: N) => N): N => f(mx).mul(wx.div(wxz)).add(f(mz).mul(wz.div(wxz)));
+  // the rock's grain from the side only (the walls; a ledge's top takes the nearer wall's), the soil's from above.
+  // (round five, faces) The two sides' shares always sum to one: on rock flatter than about 32 degrees both triplanar
+  // side weights are 0 and the grain was 0, so a ledge's top or the flat step over a talus drew black (the black patch he saw on the cliff's edge, screenshot 12); there the shares follow the normal's two horizontal parts
+  const hx: N = nW.x.abs().pow(4).add(1e-6);
+  const hz: N = nW.z.abs().pow(4).add(1e-6);
+  const sxw: N = bx.add(hx.mul(1e-3)).div(bx.add(bz).add(hx.add(hz).mul(1e-3))).toVar();
+  const side = (f: (mm: N) => N): N => f(mx).mul(sxw).add(f(mz).mul(float(1).sub(sxw)));
 
   /** The noise texture read so that its features are about sizeS metres along and sizeY metres up. */
   const nS = (sizeS: number, sizeY: number, ss: N, yy: N): N => texture(tex.noise, vec2(ss.div(sizeS * 8), yy.div(sizeY * 8)));
@@ -452,6 +456,8 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const r2: N = cross(nb, dpx);
     const det: N = dot(dpx, r1);
     const grad: N = r1.mul(dFdx(hm)).add(r2.mul(dFdy(hm))).mul(det.sign());
+    // lab: ?cliffbump=0 leaves the close skin's bend out
+    if (ctx.query.get('cliffbump') === '0') return (cameraViewMatrix as N).transformDirection(nb);
     return (cameraViewMatrix as N).transformDirection(normalize(nb.mul(det.abs().max(1e-12)).sub(grad)));
   });
   m.normalNode = normal();
@@ -496,6 +502,12 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     m.colorNode = vec3(0);
     m.aoNode = float(0);
     m.emissiveNode = vec3(step(wp.y, U4.z).mul(0.6));
+  }
+  // lab: ?cliffdebug=albedo shows the albedo, unlit (round five: the black ledge tops were the albedo's)
+  if (ctx.query.get('cliffdebug') === 'albedo') {
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    m.emissiveNode = albedo;
   }
   if (ctx.query.get('cliffdebug') === 'stain') {
     m.colorNode = vec3(0);
