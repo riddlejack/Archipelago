@@ -20,6 +20,8 @@ import { HEATH_LIBRARY, TALL, speciesAt } from './species';
 
 export interface HeathKit {
   plants: KitPlants;
+  /** every plant the kit grows (east = x, north = -z, width, height): what the ground's stand seen low is made from (heath.ts standCover) */
+  records: readonly PlantRecord[];
   /** resolves when the library is grown, the far pictures taken and every near draw shown for the compile */
   ready: Promise<void>;
   frame(dt: number, t: number): void;
@@ -149,6 +151,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const sun = new Vector3();
   return {
     plants,
+    records,
     ready,
     frame(dt, t) {
       if (!sun.equals(ctx.sunDirection)) { sun.copy(ctx.sunDirection); plants.setSun(sun.x, -sun.z, sun.y); }

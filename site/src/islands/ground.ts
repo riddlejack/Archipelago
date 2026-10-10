@@ -825,6 +825,8 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
         albedo.mulAssign(mix(float(1), wetDark, wet));
         rough.assign(mix(rough, wetRough, wet));
       }
+      // the island's last word on the colour (GroundSpec.albedo: Australia's heath seen low)
+      if (spec.albedo) albedo.assign(spec.albedo(g, albedo, { dx: px, dy: py, foot }));
 
       const normal = bend(g.normal, push).toVar();
       // ROUND TWO, relief finer than any raster (the manual): its slope bends the normal (Mikkelsen 2010, "Bump
