@@ -100,7 +100,7 @@ export interface GullsOptions {
 export interface Gulls {
   object: THREE.Object3D;
   /** the birds' paths, for the lab: each bird's period (s) and its loop's world points every second */
-  paths: { period: number; duty: number; points: [number, number, number][] }[];
+  paths: { period: number; duty: number; maxBank: number; points: [number, number, number][] }[];
   /** world position of bird i at time t (CPU, for placing a camera on one) */
   at(i: number, t: number): [number, number, number];
   /** the lab's own clock for the birds (a strip stepped by hand while the island is paused); null gives it back */
@@ -348,20 +348,28 @@ function stationAt(st: Station[], s: number) {
   return { x: L(a.x, b.x), z: L(a.z, b.z), y: L(a.y, b.y), nx: nx / nl, nz: nz / nl, s, room: L(a.room, b.room) };
 }
 
-interface Loop { period: number; A: Float32Array; B: Float32Array; /** the share of the loop spent flapping */ duty: number }
+interface Loop { period: number; A: Float32Array; B: Float32Array; /** the share of the loop spent flapping */ duty: number; /** radians */ maxBank: number }
 
 /** One bird's loop, flown and sampled at S even steps of its period. */
-function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () => number, sc: number, overObstacle: boolean): Loop {
+function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () => number, sc: number, over: [number, number] | null): Loop {
   const smax = st[st.length - 1].s;
-  // the beat along the brink, the lobes across it, and one pass out to sea
-  const A = Math.min(overObstacle ? 30 + rand() * 12 : 55 + rand() * 75, (Math.min(sc, smax - sc) - 15) / 1.15);
-  const A2 = A * (0.08 + rand() * 0.1), p1 = rand() * 6.28;
-  const B = overObstacle ? 34 : 22 + rand() * 22;
-  const d0 = overObstacle ? 4 : 14 + rand() * 26;
-  const h0 = overObstacle ? 48 : 4 + rand() * 30;
+  const at0 = stationAt(st, sc);
+  // The beat along the brink (A), the lobes across it (B), and one pass out to sea (E). A lemniscate's lobes turn on a
+  // radius of about A^2 / 8B, so B is held under A^2 / 190 to keep every turn wider than about 24 m (a gull soaring at
+  // 10 m/s banks 25 to 45 degrees: a radius of 10 to 20 m at the tightest). The bird over an obstacle instead rings
+  // round over it, a circle along the brink whose landward side passes over it.
+  const ring = over !== null;
+  const A = ring ? 36 + rand() * 10 : Math.min(60 + rand() * 70, (Math.min(sc, smax - sc) - 15) / 1.15);
+  const A2 = ring ? 0 : A * (0.04 + rand() * 0.06), p1 = rand() * 6.28;
+  const B = ring ? 34 : Math.min(22 + rand() * 22, (A * A) / 190);
+  const dOver = over ? (over[0] - at0.x) * at0.nx + (over[1] - at0.z) * at0.nz : 0;
+  const d0 = ring ? dOver + B : 14 + rand() * 26;
+  const h0 = ring ? 48 : 4 + rand() * 30;
   const C = 5 + rand() * 9, p3 = rand() * 6.28, C2 = 2 + rand() * 3, p4 = rand() * 6.28;
-  // the pass out: an oval loop E out from the beat and 2Wp along it, flown over 0.9 rad of the loop's parameter
-  const E = 50 + rand() * 70, uE = rand() * 6.28, Wp = E * (0.36 + rand() * 0.12), turn = rand() < 0.5 ? 1 : -1;
+  // the pass out: an oval loop E out from the beat and 2Wp along it, flown over 0.9 rad of the loop's parameter, kept
+  // inside the sea's room off this stretch of brink
+  const E = Math.max(25, Math.min(50 + rand() * 70, at0.room - Math.max(d0, 0) - B - 45));
+  const uE = rand() * 6.28, Wp = E * (0.36 + rand() * 0.12), turn = rand() < 0.5 ? 1 : -1;
   const pass = (u: number) => {
     const x = (((u - uE) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
     if (Math.abs(x) >= 0.45) return [0, 0];
@@ -379,7 +387,7 @@ function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () =>
     const [ps, out] = pass(u);
     const s = Math.min(smax - 5, Math.max(5, sc + A * Math.sin(u) + A2 * Math.sin(3 * u + p1) + ps));
     const b = stationAt(st, s);
-    let d = d0 + B * Math.sin(2 * u) + E * out;
+    let d = d0 + B * (ring ? Math.cos(u) : Math.sin(2 * u)) + E * out;
     // (kept off the slab's edge: the room out to sea, less 25 m, as a soft minimum)
     const lim = b.room - 25;
     if (d > lim - 15) d = lim - 15 * Math.exp(-(d - (lim - 15)) / 15);
@@ -492,7 +500,9 @@ function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () =>
   }
   let duty = 0;
   for (let n = 0; n < S; n++) duty += Atex.length && Btex[n * 4 + 3] > 0.5 ? 1 / S : 0;
-  return { period, A: Atex, B: Btex, duty };
+  let maxBank = 0;
+  for (let n = 0; n < S; n++) maxBank = Math.max(maxBank, Math.abs(bk[n]));
+  return { period, A: Atex, B: Btex, duty, maxBank };
 }
 const smoothstep01 = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -530,7 +540,7 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const lo = 75, hi = smax - 75;
     let sc = isOver ? overS : lo + ((i + 0.3 + rand() * 0.4) / count) * (hi - lo);
     sc = Math.min(hi, Math.max(lo, sc));
-    loops.push(flyLoop(ctx, st, o, rand, sc, isOver));
+    loops.push(flyLoop(ctx, st, o, rand, sc, isOver ? o.over! : null));
   }
   const data = new Float32Array(S * 4 * 2 * count);
   loops.forEach((l, i) => {
@@ -572,16 +582,16 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const f = fract(tt.div(b.y)).mul(S).toVar();
     const i0 = floor(f), w = f.sub(i0), i1 = mod(i0.add(1), S);
     const at = (i: N, r: N) => textureLoad(tex, ivec2(vec2(i.add(0.25), r.add(0.25)))) as N;
-    const A = mix(at(i0, row), at(i1, row), w).toVar();
-    const B = mix(at(i0, row.add(1)), at(i1, row.add(1)), w).toVar();
-    const Fw = normalize(B.xyz).toVar();
+    const A = (mix(at(i0, row), at(i1, row), w) as N).toVar() as N;
+    const B = (mix(at(i0, row.add(1)), at(i1, row.add(1)), w) as N).toVar() as N;
+    const Fw = (normalize(B.xyz) as N).toVar() as N;
     const bank = A.w, flap = B.w;
     // the body's frame: forward, the banked up, and across (the model's +x: up x forward)
-    const R = normalize(cross(Fw, vec3(0, 1, 0))).toVar();
-    const U = cross(R, Fw);
+    const R = (normalize(cross(Fw, vec3(0, 1, 0))) as N).toVar() as N;
+    const U = cross(R, Fw) as N;
     const cb = cos(bank), sb = sin(bank);
-    const U2 = U.mul(cb).add(R.mul(sb)).toVar();
-    const X = cross(U2, Fw).toVar();
+    const U2 = U.mul(cb).add(R.mul(sb)).toVar() as N;
+    const X = (cross(U2, Fw) as N).toVar() as N;
 
     // the wing: the arm about the shoulder, the hand about the wrist (swept back, then bent), by the beat
     const p = positionLocal.toVar(), nl = normalLocal.toVar();
@@ -653,7 +663,7 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   };
   const gulls: Gulls = {
     object: mesh,
-    paths: loops.map((l, i) => ({ period: l.period, duty: l.duty, points: Array.from({ length: Math.ceil(l.period) }, (_, s) => at(i, s - bird[i * 4 + 2])) })),
+    paths: loops.map((l, i) => ({ period: l.period, duty: l.duty, maxBank: l.maxBank, points: Array.from({ length: Math.ceil(l.period) }, (_, s) => at(i, s - bird[i * 4 + 2])) })),
     at,
     state(i, t) {
       const l = loops[i], t0 = bird[i * 4 + 2];
