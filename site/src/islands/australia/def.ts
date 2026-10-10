@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath, standCover } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, OFF as SAND_OFF } from './sand';
 
 /**
  * Which ground is the mainland (red): 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -202,7 +202,7 @@ function surface(ctx: IslandContext): GroundSpec {
     contrast: 0.8,
     roughness: 0.95,
     tint: 0xffddaf,
-    drift: 0xf6cfa2,
+    ...(SAND_OFF.has('drift') ? {} : { drift: 0xf6cfa2 }),
     tone: 0.05,
     height: [-0.5, 0.15],
     sparkle: 1,

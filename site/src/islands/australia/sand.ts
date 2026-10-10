@@ -34,9 +34,9 @@ export const SAND_R3 = typeof location !== 'undefined' && new URLSearchParams(lo
 /** The swash marks are off (his review 5 wanted the thin crack-like lines gone; seen by toggling them at a beach pose, October 9).
  *  `?swash=on` draws them, for comparing. */
 const SWASH = typeof location !== 'undefined' && new URLSearchParams(location.search).get('swash') === 'on';
-/** `?sandoff=hummocks,far,shade,low`: one of round four's rungs (or round five's sand seen low) left out, for the lab
- *  (read once). */
-const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
+/** `?sandoff=hummocks,far,shade,low,drifts,drift`: one of round four's rungs (or round five's sand seen low, the drifts'
+ *  relief, the beach's second colour) left out, for the lab (read once). */
+export const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
 
 /** `?wetoff=edge,grade,still,ragged,matte`: the wet band's parts one at a time, for the lab (round five, builder wet): edge
  *  the still band's top as round four's gradient, grade
@@ -352,7 +352,7 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
   const n11 = g.noise(11);
   const n25 = g.noise(2.5);
   // the drifts (round two's): swells about 11 m across, 12 cm high, and lumps of 2.5 m
-  const drifts = n11.b.sub(0.5).mul(0.24).add(n25.g.sub(0.5).mul(0.06)).mul(upper);
+  const drifts = OFF.has('drifts') ? float(0) : n11.b.sub(0.5).mul(0.24).add(n25.g.sub(0.5).mul(0.06)).mul(upper);
   if (r2 || g.position !== positionWorld) return drifts;
 
   const p: TslNode = g.position.xz;
