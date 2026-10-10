@@ -70,6 +70,7 @@ import {
   lightShadowMatrix,
   min,
   mix,
+  normalWorld,
   property,
   sqrt,
   textureLoad,
@@ -409,6 +410,11 @@ class NearOrSlabShadow extends ShadowBaseNode {
     const { depthTexture: slabDepth } = this.slab.setupRenderTarget(this.search.shadow, builder);
     return Fn(() => {
       this.setupShadowPosition(builder);
+      // Built here, before any branch: three's shadow nodes read normalWorld (their normal bias), and a shared var
+      // first built inside a branch below is assigned there only, so what reads it after this node (the lighting's
+      // irradiance) read garbage wherever that branch was skipped. Abisko's snow, which reads the normal first in its
+      // lighting, went black wherever the finest near map was in force (r5: 0 to 3 levels against 14 to 38).
+      normalWorld.toVar('shadowNormalWorld');
       // The blocker search, in the slab's map (it holds every caster big enough to cast a soft edge; what it is too
       // coarse to hold casts a sharp one, which is right): a 4 x 4 block of its depths round the receiver, a texel
       // apart, read without filtering. What lies nearer the light than the receiver's own plane allows is a blocker;
