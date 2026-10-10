@@ -125,6 +125,7 @@ SIL_SHRINK_M = 0.8            # a core is kept this far inside his outline, thro
 # alcove is already 3.5 to 4 m deep under its lip; a carve there moved only the wall's foot, under the talus.)
 CLIFF_SHRINK_M = 1.0
 TALUS_DEG = 37.0
+TALUS_H = 1.5      # m: the talus foot's height at the wall's base (the wall itself comes down to it; the face sheet stands on the beach in front)
 # his cover's promontory, the cliff's left edge against the beach and the far cliffs (3200 px; v, u), traced October 9
 # (the strongest light-to-dark step per row, 750 to 1290; over it read from the crop by eye: the cap's corner)
 CLIFF_EDGE_PX = ((620, 2030), (700, 2014), (760, 2010), (800, 2007), (850, 2012), (900, 2013), (950, 2008), (1000, 2004),
@@ -607,8 +608,8 @@ def cliff_carve(out, X, Z, cam, cell, log=print):
         res[jj, ii] = newh
         taken_p = h - newh
     # Cells taken all the way to the 5.5 m floor stood as a flat-topped bench over the beach. They come on down to the
-    # beach (the ground of the nearest uncarved low cell) with a talus foot: from 5.5 m at the wall's base a slope of
-    # TALUS_DEG down to the beach. Nothing else changes.
+    # beach (the ground of the nearest uncarved low cell) with a talus foot: from TALUS_H over the beach at the wall's base a slope of
+    # TALUS_DEG down to it (the wall comes down to the talus; the face sheet stands on the beach in front, as along the rest of the cliff). Nothing else changes.
     from scipy.ndimage import distance_transform_edt
     floored = (res <= 5.5 + 1e-6) & (out > 5.5 + 0.05)
     if floored.any():
@@ -617,7 +618,7 @@ def cliff_carve(out, X, Z, cam, cell, log=print):
         ground = res[gj, gi]
         wall = (~floored) & (res > 5.5 + 0.05)
         dwall = distance_transform_edt(~wall) * cell
-        foot = np.maximum(ground, 5.5 - math.tan(math.radians(TALUS_DEG)) * dwall)
+        foot = ground + np.maximum(0.0, TALUS_H - math.tan(math.radians(TALUS_DEG)) * dwall)
         res = np.where(floored, np.minimum(res, foot), res)
         nums["bench"] = {"cells": int(floored.sum()), "m2": round(float(floored.sum()) * cell * cell), "talus_deg": TALUS_DEG,
                          "floor_m": 5.5, "runs": _runs(floored)}

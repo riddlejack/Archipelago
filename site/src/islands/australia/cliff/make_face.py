@@ -363,10 +363,10 @@ def design(cut, w, survey, cam, log):
     s = w["s"]
     rows = np.arange(ROW_Y0, ROW_TOP + 1e-9, ROW_DY)
     Hp = profiles(cut, w)
-    o_hf = wall_offsets(Hp, rows)
+    Hf = profiles(cut, w, floor=True)    # (the wall's foot and offsets are found on the heights at the carve's floor)
+    o_hf = wall_offsets(Hf, rows)
     bank_flat, bank_none = [], []
     # the wall's foot and top on the bake: where the steep part ends seaward and landward of the 25 m line
-    Hf = profiles(cut, w, floor=True)    # (the foot is found on the heights at the carve's floor)
     slope = np.abs(np.gradient(Hf, 0.1, axis=1))
     t0 = np.argmin(np.abs(T_GRID))
     y_foot = np.zeros(n)
@@ -962,6 +962,10 @@ def design(cut, w, survey, cam, log):
         if y_hi_k is not None:
             o[y_hi_k:] = o_top
         # ---- where the sheet meets the ground: the bottom (a little under the beach) and the top (a little inside)
+        if np.abs(Hp[i] - Hf[i]).max() > 0.05:
+            # the carve's talus foot lies under the wall's base here (the foot was found on the heights at its floor): the
+            # sheet goes straight down from the wall's base to the beach, standing on it, with the talus behind it
+            o = np.where(R < ground_front, np.interp(ground_front, R, o), o)
         ground_at = np.interp(o, T_GRID, Hp[i])
         under = ground_at > R + 0.02
         above_rows = np.nonzero(~under & (R > ground_front - 3))[0]
