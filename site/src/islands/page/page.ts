@@ -48,6 +48,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 
 export function startPage(): void {
+  if (/[?&]diag=/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag=1
   const host = document.getElementById('island');
   const words = document.querySelector<HTMLElement>('[data-words]');
   if (!host || !words) return;
