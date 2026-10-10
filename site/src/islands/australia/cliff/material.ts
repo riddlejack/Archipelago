@@ -83,12 +83,14 @@ const FAR_KEEP = 0.4;
  *  and the share of the rock's chroma taken out near and far (his faces at 100 to 300 m: chroma 11.5 in his cover
  *  at 200 m against our 14 to 19; cliffs3's COMPARE). */
 const R5 = {
-  colDark: [0.84, 0.84, 0.82] as [number, number, number],
-  colLight: [1.07, 1.07, 1.0] as [number, number, number],
+  // (faces6) the columns' tones 1.15 of faces4's and the chroma taken out 0.41/0.55 (was 0.3/0.45): the 10-60 m share
+  // at 002/008 0.641/0.700 -> 0.617/0.688 (his 0.62/0.58), chroma 13.3/15.7 -> 12.2/14.4 (his 12.0)
+  colDark: [0.816, 0.816, 0.793] as [number, number, number],
+  colLight: [1.08, 1.08, 1.0] as [number, number, number],
   lowLift: 1.45,
   recess: 0.45,
   recessTint: [0.64, 0.63, 0.6] as [number, number, number],
-  desat: [0.3, 0.45] as [number, number],
+  desat: [0.41, 0.55] as [number, number],
   /** the chroma is taken toward this buff, not toward grey: under the sand's warm bounce a grey albedo comes out pink */
   buff: [1.08, 1.0, 0.76] as [number, number, number],
 };
@@ -102,6 +104,9 @@ const OCC_CRISP = { t: 0.45, tb: 0.15, run: [0.3, 2.5] as [number, number], jit:
 /** (round five, faces5) The shape's light crisp beyond his frame (cliffMaterial's nLit): the turn from the wall's own
  *  normal (1 - cos) where the arris falls, the turn's gain either side of it, and the runs' spread on it. */
 const NCRISP = { t: 0.05, lo: 0.3, hi: 1.8, jit: 0.02, comp: 0.25 };
+/** (round five, faces6) The overhang's shade beyond his frame graded by the sky's occlusion (1 minus): none below the
+ *  first, full past the second. */
+const MKW_SOFT: [number, number] = [0.25, 0.65];
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];
@@ -301,12 +306,14 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const OCg = qn('cliffocg', OCC_CRISP.gain);
   const OCl = qn('cliffocl', OCC_CRISP.floor);
   const OCs = qn('cliffocs', OCC_CRISP.soft);
+  const OCtb = qn('cliffoctb', OCC_CRISP.tb);
   const outside: N = ocOn ? float(1).sub(Aw).clamp(0, 1) : float(0);
   let OCx: N = OC.x;
   let OCy: N = OC.y;
   let ocCore: N = float(1);
   let OCr: N = OC.x;
   let ocDbg: N = vec3(OC.x, OC.y, 0);
+  let ocQS: N = float(1).sub(OC.x);
   if (ocOn && OT) {
     const sW: N = A.x.sub(A.x.div(10000).floor().mul(10000));
     const wI: N = A.x.div(10000).floor();
@@ -326,7 +333,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const qmB: N = qB.add(fineJ);
     const owS: N = fwidth(qmS).mul(0.75).add(0.002);
     const owB: N = fwidth(qmB).mul(0.75).add(0.002);
-    ocCore = max(smoothstep(float(OCt).sub(owS), float(OCt).add(owS), qmS), smoothstep(float(OCt + OCC_CRISP.tb).sub(owB), float(OCt + OCC_CRISP.tb).add(owB), qmB)).toVar();
+    ocCore = max(smoothstep(float(OCt).sub(owS), float(OCt).add(owS), qmS), smoothstep(float(OCt + OCtb).sub(owB), float(OCt + OCtb).add(owB), qmB)).toVar();
     // inside, at least `floor` (so the edge is a step, not the ramp's foot), the deeper sides kept
     const qq = qS.max(qB).max(1e-4);
     const lift: N = max(qq, float(OCl)).div(qq);
@@ -337,11 +344,17 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     OCy = mix(OC.y, float(1).sub(qB.mul(kS)).clamp(0, 1), outside);
     OCr = mix(OC.x, op.r, outside);
     ocDbg = vec3(qS, ocCore, qB);
+    ocQS = qS;
   }
   // the sky an overhang above leaves (cliff z: the column's own, 18 m under it) beyond his frame left to the occlusion
   const Az: N = SH.has('l') ? float(1) : ocOn ? mix(A.z, float(1), outside) : A.z;
-  // the overhang's shade (marks w, 7 m under any overhang) beyond his frame only where the occlusion's is
-  const MKw: N = SH.has('u') ? float(0) : ocOn ? mix(MK.w, MK.w.mul(ocCore), outside) : MK.w;
+  // the overhang's shade (marks w, 7 m under any overhang) beyond his frame only where the occlusion's is.
+  // (faces6) graded by the sky's occlusion itself, not cut by the crisp core: gated by the core, whose edge carries the
+  // runs, its 0.8 of the bounce made the drip fringe under the pale lip (a comb of teeth, read as paint; ?cliffshade=u
+  // took 3/4 of it, ?cliffocj=0 its teeth). lab: ?cliffmkw=core the faces4 gate, ?cliffmkw=0 none beyond his frame
+  const mkwQ = ctx.query.get('cliffmkw');
+  const MKw: N = SH.has('u') ? float(0) : !ocOn ? MK.w
+    : mix(MK.w, mkwQ === '0' ? float(0) : MK.w.mul(mkwQ === 'core' ? ocCore : smoothstep(MKW_SOFT[0], MKW_SOFT[1], ocQS)), outside);
   const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
   const wp: N = positionWorld;

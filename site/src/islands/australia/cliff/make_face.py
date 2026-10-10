@@ -108,7 +108,9 @@ TIER_INHERIT, TIER_W, TIER_UNDER, TIER_ALONG, TIER_ON = 0.3, 0.15, 0.9, 70.0, 0.
 # the tier over stands at most TIER_OVER further out than the one under it (an overhang: his are lips; with no limit
 # they were roofs over dark rectangular niches, windows) and at most TIER_BENCH further back (a bench), the bays
 # counted in the stand
-TIER_OVER, TIER_BENCH = 0.8, 2.5
+# (faces6) a bench at most 1.2 m deep (was 2.5): seen from 300 m its ledge, smeared by the far levels, and the beach it
+# hides drew a straight dark line ending square at the tier's joints, the bottom of a soft rectangle
+TIER_OVER, TIER_BENCH = 0.8, 1.2
 # fewer changes of plane: TIER0_MERGE of the first tier's joints carry none (its facet goes on across them; the clefts
 # and slots keep every joint), and the tiers over it have their joints TIER_JOINT m apart (his 002: two or three
 # through 150 m of headland; ours were 4.5 to 15 m apart end to end)

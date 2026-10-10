@@ -310,7 +310,7 @@ export const MORPH = 0.62;
 /** (round five, faces4) Lab: beyond his frame the beach a ledge or bench below hides (the bounce's `seen`) is left to
  *  the occlusion, which the material reads per pixel and draws crisp (it was a column's own, so it ended square where
  *  a bench ended: the grid's dark rectangles' lower half). cliff.ts sets `seenOut` to 1 for ?cliffoccpx=0 (the before). */
-export const FACE_LAB = { seenOut: 0 };
+export const FACE_LAB = { seenOut: 0, relOut: 1 };
 
 export interface Chunk {
   wall: Wall;
@@ -549,7 +549,7 @@ export function chunkGeometry(c: Chunk, level: number, cache: Map<string, Grid>)
       }
       const h = Math.max(0.05, y - yGround);
       // the first ground seen (metres out from this vertex): past the shadow's edge, past what blocks below
-      const rel = off[j] - oFoot;
+      const rel = (off[j] - oFoot) * (photo + (1 - photo) * FACE_LAB.relOut);
       const seen = (block < 1e8 ? h / block : 0) * (photo + (1 - photo) * FACE_LAB.seenOut);
       cliffA[k * 4] = s + w.index * 10000;
       cliffA[k * 4 + 1] = talusAt(w, s, y);

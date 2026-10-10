@@ -82,6 +82,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   ctx.onDispose(() => tex.stain?.texture.dispose());
   // (faces4) the occlusion per pixel (face.ts occMap)
   const om = occMap(walls);
+  FACE_LAB.relOut = Number(ctx.query.get('cliffrel') ?? 1);
   FACE_LAB.seenOut = om && ctx.query.get('cliffoccpx') !== '0' && ctx.query.get('cliffr5') !== '0' ? 0 : 1;
   if (om) {
     const t = new DataTexture(om.data, om.width, om.height, RGBAFormat, UnsignedByteType);
