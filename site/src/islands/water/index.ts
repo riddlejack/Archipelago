@@ -1532,6 +1532,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     bed: solver.B,
     foam: foam.T,
     foamAt: foam.at,
+    shoreAt: surface.shoreAt,
     grid: [nx, ny],
     cell: dx,
     origin: [ox, oz],

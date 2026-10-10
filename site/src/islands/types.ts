@@ -211,6 +211,10 @@
 //                rides the water).
 //     foamAt(xz) the same four at a world (x, z) node, between the four cell centres round it (four loads): for
 //                a ground's `wetness` (its .y), a toy that wants to know whether it is in white water (its .x)
+//     shoreAt(xz, ground)   the same, but .y at the pixel of a ground whose height there is `ground`: 1 as far as the
+//                water's own edge as the surface draws it (round six: SHORE in water/surface.ts), and past it the memory
+//                of the cells the water has left, between them; for a beach's wet band and film, whose edges then
+//                follow the beach's contour and not the cells (no derivatives: it may be read inside a branch)
 //     grid, cell, level     [nx, ny], the cell's side in metres, the still level
 //                Cell (i, j) has its centre at x = (i + 0.5) cell - W / 2, z = (j + 0.5) cell - D / 2. The
 //                textures are float32 with nearest filtering: read them with `.load`, not `.sample`.
@@ -1066,6 +1070,10 @@ export interface IslandWater {
   foam: TslNode;
   /** The foam field at a world (x, z) node (a vec2), between the four cell centres round it. */
   foamAt: (xz: TslNode) => TslNode;
+  /** As foamAt, but .y, the wetness memory, at the pixel of a ground of height `ground` there: 1 as far as the
+   *  water's own edge (the surface's level at the pixel against `ground`), and past it the memory of the cells the
+   *  water has left, so a ground's wet band and film follow the water's edge and not the cells (round six). */
+  shoreAt: (xz: TslNode, ground: TslNode) => TslNode;
   /** [nx, ny]. */
   grid: [number, number];
   /** The cell's side, metres. */
