@@ -303,6 +303,8 @@ const CAMERA: IslandDef['camera'] = {
   limits: (x, z) => ({ minDistance: nearest(x, z) }),
   colliders,
   clearance: 1,
+  // no turn at the start (his review 5: far too fast and forceful, it carried the eye through the cliffs)
+  driftPeriod: 0,
 };
 
 const def: IslandDef = {
@@ -329,7 +331,8 @@ const def: IslandDef = {
   // square cells and a width that is a multiple of 16 (the checks' readback on WebGPU mishandles row padding at
   // other widths; to fix in water/solver.ts): the near cut 832 x 608 cells of 0.625 m, the lookout cut 1088 x 512 of
   // 0.78125 m (1.1 times the near cut's count)
-  water: { ...water, grid: NEAR ? [832, 608] : [1088, 512], pointer: { wake: true } },
+  // no wake under the pointer (his review 5: dropped for the time being)
+  water: { ...water, grid: NEAR ? [832, 608] : [1088, 512] },
   // the stacks, then the round-two builders (stubs until each lands), in this order
   build: async (ctx) => {
     shore = ctx;
