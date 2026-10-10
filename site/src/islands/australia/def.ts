@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath, standCover } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, OFF as SAND_OFF } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF } from './sand';
 
 /**
  * Which ground is the mainland (red): 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -191,6 +191,17 @@ function surface(ctx: IslandContext): GroundSpec {
     wet: { darken: 1, roughness: 0.9 },
     rind: { depth: 2.6, tint: 0xb39c7c },
   };
+  // The dry sand has no second colour (round five, builder sandfar2; his review 5: from the beach, the distance still looked coarse and low-res). Its patches (the engine's drift: tens of metres across, their edges
+  // broken at a few metres and at one; 0xf6cfa2, 8 to 16% under the tint in linear light) were the soft blotches of
+  // the dry sand seen from the beach: with the dry sand's own pixels only (blurs inside it, so the cliffs' shadows and
+  // the wet band beside it do not count), its spread at 6 less 24 px went from 1.61 to 0.83% at 40 to 80 m from L1,
+  // and from 1.14 to 0.72% at 20 to 40 m, against his frame -002's 0.96% at 56 to 113 m; no other part moved it by
+  // more than 0.15 (the terrain's normal, its sky, the shadows, the maps, the relief, the slow tone: each switched
+  // out, measured). His lookout: the dry sand's spread 1.49/1.27 to 1.41/1.13 levels, its colour by 1.1 or less (the
+  // whole lit beach's, patches and all, lighter by up to 2.8: toward his cover's 244,208,179). ?beachdrift=on for the
+  // old patches, ?beachdrift=<hex> another second colour (lab; ?sandoff=drift is gone).
+  const driftQ = ctx.query.get('beachdrift');
+  const beachDrift = driftQ === 'on' ? 0xf6cfa2 : driftQ && /^[0-9a-f]{6}$/i.test(driftQ) ? parseInt(driftQ, 16) : null;
   const beach: GroundLayer = {
     name: 'beach',
     texture: 'sand_03',
@@ -202,7 +213,7 @@ function surface(ctx: IslandContext): GroundSpec {
     contrast: 0.8,
     roughness: 0.95,
     tint: 0xffddaf,
-    ...(SAND_OFF.has('drift') ? {} : { drift: 0xf6cfa2 }),
+    ...(beachDrift === null ? {} : { drift: beachDrift }),
     tone: 0.05,
     height: [-0.5, 0.15],
     sparkle: 1,
@@ -215,7 +226,7 @@ function surface(ctx: IslandContext): GroundSpec {
   const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 0, close: undefined, contrast: 0.3, relief: 0.35, mask: farSand };
   // The dry sand seen low (round five): the same set at 37 m, where the view is low and the far layer has gone
   // (sand.ts, lowSand; ?sandoff=low without it)
-  const beachLow: GroundLayer = { ...beach, name: 'beach (low)', tile: GRAZE_TILE, coarse: 0, close: undefined, contrast: GRAZE_CONTRAST, relief: 0.35, mask: lowSand };
+  const beachLow: GroundLayer = { ...beach, name: 'beach (low)', tile: GRAZE_TILE, coarse: 0, close: undefined, contrast: GRAZE_CONTRAST, relief: GRAZE_RELIEF, mask: lowSand };
   // Wet sand: the band the swash has wetted in the last minute or two, darker and warmer than the dry (his wet sand
   // is 0.53, 0.41, 0.39 of his dry in linear light), matte once its film has drained, its top edge the memory's.
   const swash: GroundLayer = {

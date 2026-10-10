@@ -34,8 +34,8 @@ export const SAND_R3 = typeof location !== 'undefined' && new URLSearchParams(lo
 /** The swash marks are off (his review 5 wanted the thin crack-like lines gone; seen by toggling them at a beach pose, October 9).
  *  `?swash=on` draws them, for comparing. */
 const SWASH = typeof location !== 'undefined' && new URLSearchParams(location.search).get('swash') === 'on';
-/** `?sandoff=hummocks,far,shade,low,drifts,drift`: one of round four's rungs (or round five's sand seen low, the drifts'
- *  relief, the beach's second colour) left out, for the lab (read once). */
+/** `?sandoff=hummocks,far,shade,low,drifts`: one of round four's rungs (or round five's sand seen low, the drifts'
+ *  relief) left out, for the lab (read once). (The beach's second colour is off since round five: def.ts, ?beachdrift=on.) */
 export const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
 
 /** `?wetoff=edge,grade,still,ragged,matte`: the wet band's parts one at a time, for the lab (round five, builder wet): edge
@@ -327,6 +327,11 @@ const qnum = (name: string, fallback: number): number => {
 };
 export const GRAZE_TILE = qnum('grazetile', 37);
 export const GRAZE_CONTRAST = qnum('grazec', 0.6);
+/** Its bump (round five, builder sandfar2): 0.15, where sandfar had the beach's far 0.35. The bump is what put the
+ *  rows apart: row-to-row spread (gy) at 40 to 80 / 80 to 160 m from P3 and 40 to 80 from L1, against his frame -002's
+ *  0.43 to 0.57%: 0.68/0.69/0.82 at 0.35, 0.59/0.44/0.57 at 0.15, 0.57/0.33/0.47 with none, 0.51/0.20/0.35 without the
+ *  layer; across the view (gx, his 0.18 to 0.20%) 0.21/0.16/0.29 at 0.15, 0.15/0.08/0.26 without it. `?grazer=` (lab). */
+export const GRAZE_RELIEF = qnum('grazer', 0.15);
 
 /** The dry sand seen low: its share (def.ts, beachLow). */
 export function lowSand(g: GroundInputs): TslNode {
