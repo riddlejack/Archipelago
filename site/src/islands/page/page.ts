@@ -16,7 +16,10 @@
 // one (handle.descend, awaited, offered the room's cover for a cut: the manual, DESCENT, THE CUT) and then go to
 // the room; without one they go straight there. What the window shows at the end (handle.arrival: his photograph
 // on a cut, else the cover's colour) goes to the room in the arrival note, and the room opens on exactly that
-// (Room.astro's arrival). A click on the slab is the island's toy. `?door=click` makes a click on the slab the door
+// (Room.astro's arrival). Before it navigates, the door waits until the frame that shows that picture has been
+// presented (presentMark), so the cut happens on this page and the navigation holds his photograph; navigating at
+// once left the island's last 3D frame on screen and the cut fell on the room's first paint (the "pop" after Enter,
+// tools/page-checks/enter.mjs). A click on the slab is the island's toy. `?door=click` makes a click on the slab the door
 // instead, for comparison.
 //
 // THE FRAME. The words stand in the void and the island must never pass under them: frame.ts, after each mount.
