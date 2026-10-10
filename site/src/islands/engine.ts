@@ -1429,10 +1429,10 @@ async function build(
       const spy = (window as unknown as { __islandBenchFrame?: (k: number | 'end') => void }).__islandBenchFrame;
       const place = (k: number): void => {
         if (move === 'auto' && !v.free) rig.setView({ az: v.az + k * 0.05 });
-        else if (move === 'turn') rig.setPose({ heading: p0.heading + k * 0.5 });
+        else if (move === 'turn') rig.setPose({ heading: p0.heading + k * (o.step ?? 0.5) });
         else if (move === 'fly') {
           const h = (p0.heading * Math.PI) / 180;
-          const d = k * 0.25;
+          const d = k * (o.step ?? 0.25);
           rig.setPose({ eye: [p0.eye[0] - Math.sin(h) * d, p0.eye[1], p0.eye[2] - Math.cos(h) * d] });
         }
       };

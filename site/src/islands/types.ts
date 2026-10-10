@@ -1458,6 +1458,8 @@ export interface BenchResult {
 export interface BenchOptions {
   mode?: 'serial' | 'pipelined';
   move?: 'auto' | 'still' | 'turn' | 'fly';
+  /** degrees a frame for 'turn' (0.5), metres a frame for 'fly' (0.25) */
+  step?: number;
 }
 
 export interface IslandHandle {
