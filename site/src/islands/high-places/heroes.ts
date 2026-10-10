@@ -10,7 +10,7 @@ import { Build, townMaterial } from './town-material';
 const col = (hex: number, k = 1) => new THREE.Color(hex).multiplyScalar(k);
 const STONE = 5, PLAIN = 6, ROOF = 2;
 
-class Site {
+export class Site {
   constructor(private cut: Cut, public b: Build) {}
   /** map metres and a height to the slab */
   p(e: number, n: number, y: number) {
@@ -197,74 +197,7 @@ function mariaAmBerg(s: Site) {
   s.spire(waist, 53.2, [tc[0], tc[1], 60.4], ROOF, shingle);
 }
 
-/** The ferry "Hallstatt" at the quay under the church, still: where the survey shows an 18 m hull moored (its
- *  place and the line it lies on are the surface model's). Built from the stack photograph: twenty metres, a white
- *  hull with a red line at the water and another at the deck, a saloon glazed all round, an open upper deck under
- *  an awning with the wheelhouse forward, a mast, the flag at the stern. It is the photograph's content, not a toy. */
-function ferry(s: Site) {
-  // (the saloon's panes are pale in his frame: they give back the bright lake; the wheelhouse's are dark)
-  const white = col(0xf2f2ee), offWhite = col(0xdfe2e0), glass = col(0x1f2f3a), pane = col(0x7f969b), red = col(0xb5332a), deck = col(0xc9cdcb);
-  const c: [number, number] = [25.9, 116.3];
-  const b = 153; // the bow lies to the south-east: to the left, seen from the tripod
-  const rad = THREE.MathUtils.degToRad(b);
-  const a = [Math.sin(rad), Math.cos(rad)], n = [Math.cos(rad), -Math.sin(rad)];
-  const at = (along: number, across = 0): [number, number] => [c[0] + a[0] * along + n[0] * across, c[1] + a[1] * along + n[1] * across];
-  /** a box: centred `along` and `across` the keel, half length and half width, from y0 to y1, with its lid */
-  const box = (along: number, across: number, hl: number, hw: number, y0: number, y1: number, k: THREE.Color, lid = k) => {
-    const r = rect(...at(along, across), b, hl, hw);
-    s.prism(r, y0, y1, PLAIN, k);
-    s.face(r.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, lid, [...at(along, across), y0]);
-    s.face(r.map(([e, nn]) => [e, nn, y0] as [number, number, number]), PLAIN, k, [...at(along, across), y1]);
-  };
-  // the hull: a fine bow, a square stern; the red at the waterline, white topsides, the red line at the deck
-  const hull = (y0: number, y1: number, k: THREE.Color, grow: number, lid?: THREE.Color) => {
-    const ring: [number, number][] = [
-      at(-10, -2.45 - grow), at(4.6, -2.6 - grow), at(7.6, -1.9 - grow), at(9.4, -0.9 - grow * 0.5), at(10.2 + grow, 0),
-      at(9.4, 0.9 + grow * 0.5), at(7.6, 1.9 + grow), at(4.6, 2.6 + grow), at(-10, 2.45 + grow),
-    ];
-    s.prism(ring, y0, y1, PLAIN, k);
-    if (lid) s.face(ring.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, lid, [c[0], c[1], y0]);
-  };
-  hull(-0.4, 0.2, red, 0.0);
-  hull(0.2, 1.42, white, 0.02);
-  hull(1.42, 1.52, red, 0.05);
-  hull(1.52, 1.62, white, 0.03, deck);
-  // the saloon, glazed: a pane to each bay between white posts, and across its forward end
-  const S0 = -7.4, S1 = 5.2, SW = 2.3;
-  box((S0 + S1) / 2, 0, (S1 - S0) / 2, SW, 1.62, 3.5, white);
-  const bays = 10, bay = (S1 - S0 - 0.5) / bays;
-  for (let i = 0; i < bays; i++) box(S0 + 0.25 + bay * (i + 0.5), 0, bay / 2 - 0.06, SW + 0.03, 1.98, 3.24, pane);
-  for (const off of [-1.15, 0, 1.15]) box(S1, off, 0.03, 0.5, 1.98, 3.24, pane);
-  // the upper deck: its floor stands out over the saloon; rails on thin stanchions down both sides and round the stern
-  box(-1.75, 0, 7.6, 2.62, 3.5, 3.6, white, deck);
-  const rail = (a0: number, a1: number, across: number) => {
-    for (const y of [4.02, 4.52]) box((a0 + a1) / 2, across, (a1 - a0) / 2, 0.02, y, y + 0.04, white);
-    for (let x = a0; x <= a1 + 1e-3; x += 1.1) box(x, across, 0.02, 0.02, 3.6, 4.56, white);
-  };
-  rail(-9.3, 2.2, -2.56);
-  rail(-9.3, 2.2, 2.56);
-  for (const y of [4.02, 4.52]) box(-9.3, 0, 0.02, 2.56, y, y + 0.04, white);
-  // the wheelhouse forward, glazed on three sides, under its own roof; the awning aft of it on posts
-  box(3.7, 0, 1.5, 1.55, 3.6, 5.5, white);
-  for (const x of [2.75, 3.7, 4.65]) box(x, 0, 0.4, 1.58, 4.35, 5.2, glass);
-  for (const off of [-0.95, 0, 0.95]) box(5.2, off, 0.03, 0.42, 4.35, 5.2, glass);
-  box(3.7, 0, 1.85, 1.85, 5.5, 5.6, white);
-  box(-3.6, 0, 5.4, 2.5, 5.42, 5.5, offWhite);
-  for (const x of [-8.8, -6.2, -3.6, -1.0, 1.6]) for (const off of [-2.42, 2.42]) box(x, off, 0.03, 0.03, 3.6, 5.42, white);
-  // the mast with its yard, a low rail round the foredeck and the stern, the staff and the flag (red, white, red)
-  box(3.2, 0, 0.04, 0.04, 5.6, 7.9, white);
-  box(3.2, 0, 0.03, 0.7, 6.7, 6.76, white);
-  for (const off of [-2.3, 2.3]) box(-8.7, off, 1.25, 0.02, 2.5, 2.54, white);
-  box(-9.95, 0, 0.02, 2.3, 2.5, 2.54, white);
-  for (const x of [-9.95, -8.7, -7.5]) for (const off of [-2.3, 2.3]) box(x, off, 0.02, 0.02, 1.62, 2.54, white);
-  box(-10.0, 0, 0.03, 0.03, 1.62, 4.3, white);
-  const stripe = (y0: number, y1: number, k: THREE.Color) => {
-    const p0 = at(-10.04), p1 = at(-11.4);
-    s.face([[...p0, y0], [...p1, y0 - 0.3], [...p1, y1 - 0.3], [...p0, y1]], PLAIN, k, [...at(-10.7, 30), y0]);
-    s.face([[...p0, y0], [...p1, y0 - 0.3], [...p1, y1 - 0.3], [...p0, y1]], PLAIN, k, [...at(-10.7, -30), y0]);
-  };
-  stripe(3.98, 4.26, red); stripe(3.7, 3.98, white); stripe(3.42, 3.7, red);
-}
+// (the ferry "Hallstatt", built here until round six, is its own mesh now: ferry.ts)
 
 export function createHeroes(cut: Cut, env: Env, o: { maria?: boolean } = {}): { object: THREE.Object3D } | null {
   const [cx, cz] = cut.fromMap(20, 56);
@@ -272,7 +205,6 @@ export function createHeroes(cut: Cut, env: Env, o: { maria?: boolean } = {}): {
   const s = new Site(cut, new Build());
   evangelical(s);
   if (o.maria !== false) mariaAmBerg(s); // the plain hall, until maria.ts builds the church
-  ferry(s);
   const mesh = new THREE.Mesh(s.b.geometry(), townMaterial(env));
   mesh.name = 'churches';
   return { object: mesh };

@@ -18,6 +18,7 @@ import { cropFov, highPlacesDescent, tripodCamera } from './descent';
 import { createCanopy, createGround, UNDER_LAYER } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
+import { createFerry } from './ferry';
 import { createLakefront, isModelled } from './lakefront';
 import { createMaria } from './maria';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
@@ -371,6 +372,9 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         const heroes = createHeroes(cut, env, { maria: !maria });
         if (heroes) ctx.world.add(heroes.object);
       }
+      // the ferry "Hallstatt" on its crossing to the Bahnhof and back (ferry.ts; ?ferry=off, ?ferry=still)
+      const ferry = createFerry(cut, env, q);
+      if (ferry) { ctx.world.add(ferry.object); ferry.mount(ctx); }
       if (nearOn) {
         const near = await createNearField(cut, env, q);
         if (near) ctx.world.add(near.object);
