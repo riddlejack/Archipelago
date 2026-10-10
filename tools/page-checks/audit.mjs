@@ -79,15 +79,17 @@ async function gpuBusy(n = 5) {
 }
 
 /** Whether the screen is locked (the session's CGSSessionScreenIsLocked is present only then). */
-const locked = () => { try { return /"CGSSessionScreenIsLocked"=Yes/.test(execFileSync('ioreg', ['-n', 'Root', '-d1']).toString()); } catch { return false; } };
+const locked = () => { try { return /<key>CGSSessionScreenIsLocked<\/key>\s*<true\/>/.test(execFileSync('ioreg', ['-n', 'Root', '-d1', '-a']).toString()); } catch { return false; } };
 const WAITLOCK = process.env.WAITLOCK === '1';
 /** WAITLOCK=1: before each island, wait for the screen locked (his desktop not drawn), no other headless Chrome and the GPU idle. */
 async function waitQuiet() {
-  let told = 0;
+  let told = 0, calm = 0;
   for (;;) {
     keepLock();
     const L = locked(), o = otherChromes(0).length, g = await gpuBusy(3);
-    if (L && o === 0 && g <= 10) return { locked: L, gpuBusyPct: g };
+    // locked and idle; or idle on its own (the display asleep) three readings running
+    calm = g <= 6 && o === 0 ? calm + 1 : 0;
+    if ((L && o === 0 && g <= 10) || calm >= 3) return { locked: L, gpuBusyPct: g };
     if (Date.now() - told > 120000) { log('waiting: locked', L, 'other headless', o, 'gpu %', g); told = Date.now(); }
     await sleep(5000);
   }
@@ -549,9 +551,10 @@ try {
     keepLock();
     const before = WAITLOCK ? await waitQuiet() : null;
     const R = await run(i, p);
-    R.lock = { waited: !!before, lockedAfter: WAITLOCK ? locked() : null, tries };
-    // unlocked during the run: his desktop drew beside it; run it again (twice at most), keeping this one marked
-    if (WAITLOCK && !R.lock.lockedAfter && tries < 2) { R.void = 'screen unlocked during the run'; queue.push([i, p, tries + 1]); writeFileSync(join(outDir, `${p}-${i}-void${tries}.json`), JSON.stringify(R)); log(i, p, 'void: unlocked during the run; queued again'); continue; }
+    const gAfter = WAITLOCK ? await gpuBusy(3) : null;
+    R.lock = { waited: before, lockedAfter: WAITLOCK ? locked() : null, gpuAfter: gAfter, tries };
+    // unlocked and busy at the end: his desktop drew beside the run; run it again (twice at most), keeping this one marked
+    if (WAITLOCK && !R.lock.lockedAfter && gAfter > 10 && tries < 2) { R.void = 'screen unlocked during the run'; queue.push([i, p, tries + 1]); writeFileSync(join(outDir, `${p}-${i}-void${tries}.json`), JSON.stringify(R)); log(i, p, 'void: unlocked during the run; queued again'); continue; }
     all.push(R);
     writeFileSync(join(outDir, 'table.md'), table(all));
   }
