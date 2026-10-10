@@ -319,9 +319,11 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   let ocDbg: N = vec3(OC.x, OC.y, 0);
   let ocQS: N = float(1).sub(OC.x);
   let ocVert: N = float(0);
-  // lab: ?cliffslotc=0 leaves faces6's slots out; ?cliffslotc=t,n0,n1 sets them
+  // lab: faces6's slots are off by default (the lead's call: pose 12's bars 41 to 39 cm only, while the 2-20 m share
+  // went 0.491/0.472 to 0.463/0.450 against his 0.533/0.497, and 100 m edges 36 cm against his 44); ?cliffslotc=1
+  // puts them in, ?cliffslotc=t,n0,n1 sets them
   const scq = (ctx.query.get('cliffslotc') ?? '').split(',').map(Number);
-  const SC = { on: ctx.query.get('cliffslotc') !== '0', t: SLOTC.t, n: SLOTC.n };
+  const SC = { on: (ctx.query.get('cliffslotc') ?? '0') !== '0', t: SLOTC.t, n: SLOTC.n };
   if (scq.length === 3 && scq.every(Number.isFinite)) [SC.t, SC.n[0], SC.n[1]] = scq;
   if (ocOn && OT) {
     const sW: N = A.x.sub(A.x.div(10000).floor().mul(10000));
