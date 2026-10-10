@@ -9,7 +9,7 @@
 //   - wind streaks: low ridges about a metre across drawn out along the record's wind (2.96 m/s from 199 degrees);
 //   - wind ripples: crests 20 cm apart across that wind, sinuous, asymmetric, over most of the dry upper beach: what
 //     carries the sand straight down from 100 m (8 device pixels a crest), gone from the lookout (his cover is smooth);
-//   - swash marks: thin lobate lines along the beach face where earlier swashes stopped, lighter ridges inside the wet
+//   - swash marks (off since October 9, ?swash=on): thin lobate lines along the beach face where earlier swashes stopped, lighter ridges inside the wet
 //     band (they drain first);
 //   - the wet band's edge, made crisp and scalloped from the sea's memory (the manual, WATER: foamAt(xz).y).
 // Only the drifts go into the geometry (the patches' vertex stage); the finer parts bend the shading normal only. In
@@ -31,6 +31,9 @@ const RIPPLE = 0.2;
 /** `?sand=r3`: the sand as it was before round four's ladder (the engine's r4-E2 footprint, no metre-scale lumps,
  *  the band's edge crisp, no ripple shade, no coarse scale), for comparing in one build. */
 export const SAND_R3 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sand') === 'r3';
+/** The swash marks are off (his review 5 wanted the thin crack-like lines gone; seen by toggling them at a beach pose, October 9).
+ *  `?swash=on` draws them, for comparing. */
+const SWASH = typeof location !== 'undefined' && new URLSearchParams(location.search).get('swash') === 'on';
 /** `?sandoff=hummocks,far,shade`: one of round four's rungs left out, for the lab (read once). */
 const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
 
@@ -145,7 +148,7 @@ function swashLinesOf(line: ReturnType<typeof shoreline>): (g: GroundInputs) => 
     const known = asked.get(g);
     if (known) return known;
     let v: TslNode = float(0);
-    if (line) {
+    if (line && SWASH) {
       const n25 = g.noise(2.5);
       const n11 = g.noise(11);
       const p: TslNode = g.position.xz;
