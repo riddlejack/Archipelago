@@ -494,7 +494,7 @@ async function run(island, profName) {
         for (const f of rf) if (f.tier !== last) { tiers.push([r(f.ts, 0), f.tier]); last = f.tier; }
         R.free[k] = { ...summarise(rf), tierSteps: tiers, long: longFrames(rf, got.long, null) };
       }
-      R.free.end = await ev('(() => { const i = __island.info(); return { tier: i.tier, postAA: i.postAA, antialias: i.antialias, canvas: i.canvas, rateLock: i.rateLock }; })()');
+      R.free.end = await ev('(() => { const i = __island.info(); const g = __island.handle.ctx.governor; return { tier: i.tier, postAA: i.postAA, antialias: i.antialias, canvas: i.canvas, scene: i.scene ?? null, rateLock: i.rateLock, changes: g.changes, settled: typeof g.settled === "function" ? g.settled() : null }; })()');
       log(island, 'free', ['flight1', 'flight2'].map((k) => `${k} o25 ${R.free[k].over25} o50 ${R.free[k].over50} max ${R.free[k].interval_max} tiers ${JSON.stringify(R.free[k].tierSteps.map((t) => t[1]))}`).join('; '));
       return R;
     }
