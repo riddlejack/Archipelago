@@ -78,6 +78,20 @@ const SKY_DIR = [1.0805, -0.1661, -0.1375, 0.2441, 0.1319];
 /** (round four, cliffs) How much of the fine beds' tones, partings and dark beds is left when a pixel covers
  *  FAR_FP metres or more (about 250 m off at his screen): at 100 to 300 m they read as paint ruled across the shapes. */
 const FAR_KEEP = 0.4;
+/** (round five, faces) Beyond his frame (the face's photo weight 0): the tall weathering columns' tones (greyer and
+ *  darker, lighter and creamier), how much the grey lower third is lifted, how much grey the deepest recesses take,
+ *  and the share of the rock's chroma taken out near and far (his faces at 100 to 300 m: chroma 11.5 in his cover
+ *  at 200 m against our 14 to 19; cliffs3's COMPARE). */
+const R5 = {
+  colDark: [0.84, 0.84, 0.82] as [number, number, number],
+  colLight: [1.07, 1.07, 1.0] as [number, number, number],
+  lowLift: 1.45,
+  recess: 0.45,
+  recessTint: [0.64, 0.63, 0.6] as [number, number, number],
+  desat: [0.3, 0.45] as [number, number],
+  /** the chroma is taken toward this buff, not toward grey: under the sand's warm bounce a grey albedo comes out pink */
+  buff: [1.08, 1.0, 0.76] as [number, number, number],
+};
 const FAR_FP: [number, number] = [0.012, 0.06];
 /** The noise texture's channel means (its spread is about 0.15 a channel, 0.11 for two scales mixed). */
 const NMEAN = { r: 0.495, g: 0.551, b: 0.512, a: 0.522 };
@@ -331,6 +345,21 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // and pale ones (salt and flowstone) in the lower third
     const pale: N = smoothstep(0.66, 0.86, n2(5.5, 12, sAlong.add(53), yb).g).mul(float(1).sub(smoothstep(REF.grey - 3, REF.grey + 1, yb)));
     face.assign(mix(face, lin(ALBEDO.flow), pale.mul(0.1)));
+    // ---- (round five, faces) beyond his frame what makes his faces read as rock from 100 to 300 m is vertical (his
+    // 002 and 008: buttress edges, clefts, flutes and dark recesses), so the tone goes with it: tall weathering
+    // columns, each a few metres to fifteen along and the face's height up, a little greyer or a little creamier; the
+    // recesses greyer and darker where the relief keeps the sky off (lichen and damp; face.ts occ); and the grey lower
+    // third lifted toward his (his 002 lower third paler than the upper face, 008's barely darker; ours was 11 L
+    // darker end to end). ?cliffr5=0 leaves this out (the before)
+    const r5on = ctx.query.get('cliffr5') !== '0';
+    const outF: N = r5on ? float(1).sub(A.w).clamp(0, 1).toVar() : float(0);
+    const colN: N = n2(8.5, 140, sAlong.add(131.7), yb).g;
+    const colK: N = smoothstep(0.4, 0.6, colN);
+    face.mulAssign(mix(vec3(1), mix(vec3(...R5.colDark), vec3(...R5.colLight), colK), outF));
+    const lowK: N = float(1).sub(smoothstep(REF.grey - 1.5, REF.grey + 0.5, yb));
+    face.mulAssign(mix(float(1), float(R5.lowLift), lowK.mul(outF)));
+    const recess: N = smoothstep(0.9, 0.55, OC.x).mul(outF);
+    face.assign(mix(face, vec3(dot(face, LUMA)).mul(vec3(...R5.recessTint)), recess.mul(R5.recess)));
     // ---- the photographed marks (marks pass, October 9): his stains drawn as he photographed them, as veils, not
     // paint. The stain map (make_face.py) holds, every half metre in his frame, how much darker his rock is than its
     // own light round it, how green and how pale. A mark multiplies the rock by his ratio, so the bands and the grain
@@ -422,6 +451,11 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // (the pits under a dark veil are not darkened twice: the floor rises with the veil, so nothing goes under his
     // darkest)
     albedo.mulAssign(clamp(float(1).add(rh.sub(rlow).mul(reliefK).mul(2.4)), mix(float(0.3), float(0.8), float(1).sub(kept)), 1.25));
+    // (round five, faces) beyond his frame the rock's chroma brought toward his, a little more as the pixel's footprint
+    // grows (far off his rock is a mixture of gold, grey lichen and shade; ours fades to the gold's mean)
+    const desat: N = mix(float(R5.desat[0]), float(R5.desat[1]), smoothstep(0.02, 0.1, fwidth(y))).mul(outF).mul(isRock);
+    const buffL = R5.buff[0] * 0.2126 + R5.buff[1] * 0.7152 + R5.buff[2] * 0.0722;
+    albedo.assign(mix(albedo, vec3(...R5.buff).mul(dot(albedo, LUMA).div(buffL)), desat));
     return albedo;
   });
   const albedo: N = colour().toVar();

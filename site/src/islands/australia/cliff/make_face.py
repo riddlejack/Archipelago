@@ -505,7 +505,7 @@ def design(cut, w, survey, cam, log):
     flutes = [(f, r5.uniform(*R5_FLUTE[1]), r5.uniform(*R5_FLUTE[2]), r5.uniform(0.3, 0.95)) for f in F_s]
     lip_on = (r5.uniform(size=nj) < R5_LIP_SHARE).astype(float)
     # (flutes in groups: on about half the buttresses and a few of the bays, so the wall is not pleated end to end)
-    flute_on = np.where(is_bay, r5.uniform(size=nj) < 0.25, r5.uniform(size=nj) < 0.55).astype(float)
+    flute_on = np.where(is_bay, r5.uniform(size=nj) < 0.2, r5.uniform(size=nj) < 0.45).astype(float)
     flute_s = flute_on[kj] * smoothstep(0.3, 1.5, e_j)
     # (a lip is whole across its facet and ends within half a metre of the joint)
     lip_s = lip_on[kj] * smoothstep(0.0, 0.5, e_j)
