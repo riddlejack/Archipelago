@@ -108,7 +108,9 @@ TIER_INHERIT, TIER_W, TIER_UNDER, TIER_ALONG, TIER_ON = 0.3, 0.15, 0.9, 70.0, 0.
 # the tier over stands at most TIER_OVER further out than the one under it (an overhang: his are lips; with no limit
 # they were roofs over dark rectangular niches, windows) and at most TIER_BENCH further back (a bench), the bays
 # counted in the stand
-TIER_OVER, TIER_BENCH = 0.8, 2.5
+# (faces6) a bench at most 1.2 m deep (was 2.5): seen from 300 m its ledge, smeared by the far levels, and the beach it
+# hides drew a straight dark line ending square at the tier's joints, the bottom of a soft rectangle
+TIER_OVER, TIER_BENCH = 0.8, 1.2
 # fewer changes of plane: TIER0_MERGE of the first tier's joints carry none (its facet goes on across them; the clefts
 # and slots keep every joint), and the tiers over it have their joints TIER_JOINT m apart (his 002: two or three
 # through 150 m of headland; ours were 4.5 to 15 m apart end to end)
@@ -116,6 +118,14 @@ TIER0_MERGE, TIER_JOINT = 0.6, (10.0, 30.0)
 # no panels: each tier's joints wander along the wall as they go up (TIER_WANDER m, over about 19 m of height, and a
 # jog of a third of it over 5 m), and each bed's step wanders up and down along the wall (TIER_BED_WANDER m)
 TIER_WANDER, TIER_BED_WANDER = 1.5, 0.35
+# (round five, faces4) no grid: the lips ended square at their facets' joints and stood at one bed height, and the slots
+# ran straight down, so the shade under and in them (the occlusion) drew a grid of dark bars and rectangles. Now a lip
+# thins out from each end over R5_LIP_TAPER metres (at most half its facet) and its thickness comes and goes, its bed
+# wanders R5_LIP_WANDER (m up and down, over m along); a slot leans R5_SLOT_LEAN (m along per m down, either way: 3 to
+# 16 degrees) from where it leaves the brink, wanders R5_SLOT_WANDER (m, over m of height) and narrows and widens by
+# R5_SLOT_NECK of its half-width; a bay's depth comes and goes in patches. FACE_OFF=taper and lean leave them out
+R5_LIP_TAPER, R5_LIP_WANDER = (2.5, 7.0), (0.45, 9.0)
+R5_SLOT_LEAN, R5_SLOT_WANDER, R5_SLOT_NECK = (0.06, 0.28), (0.45, 6.0), 0.3
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
 FADE_M = 12.0
@@ -581,6 +591,14 @@ def design(cut, w, survey, cam, log):
     flute_s = flute_on[kj] * smoothstep(0.3, 1.5, e_j)
     # (a lip is whole across its facet and ends within half a metre of the joint)
     lip_s = lip_on[kj] * smoothstep(0.0, 0.5, e_j)
+    # (faces4) each lip thins out from its ends (its own stream, so nothing else moves)
+    rl = np.random.default_rng(4040 + len(w["name"]) * 13 + ord(w["name"][0]))
+    def lip_taper(Jn, k_, e_, seed):
+        if "taper" in FACE_OFF:
+            return smoothstep(0.0, 0.5, e_)
+        Lt = np.minimum(rl.uniform(*R5_LIP_TAPER, len(Jn) - 1), 0.5 * np.diff(Jn))
+        return smoothstep(0.0, Lt[k_], e_) * (0.65 + 0.35 * vnoise(s, 7.0, seed))
+    lip_s = lip_on[kj] * lip_taper(Jm, km, e_j, 4041)
     # (faces3) the tiers over the first (whose layout is the one above): each its own joints and facets, then the plan
     # each tier ends up with, the change at its bed coming and going along the wall
     def tier_layout(rt, Jn):
@@ -604,7 +622,7 @@ def design(cut, w, survey, cam, log):
         fo = np.where(isb, rt.uniform(size=nj_) < 0.2, rt.uniform(size=nj_) < 0.45).astype(float)
         lo = (rt.uniform(size=nj_) < R5_LIP_SHARE).astype(float) * ("lip" not in FACE_OFF)
         return {"plan": pl, "bay": bd[k_] * bs, "flute": fo[k_] * smoothstep(0.3, 1.5, e_),
-                "lip": lo[k_] * smoothstep(0.0, 0.5, e_), "rag": rt.uniform(-0.5, 0.5, nj_)[k_] + 0.4 * (ff[k_] / R5_FWD - 0.5)}
+                "lip": lo[k_] * lip_taper(Jn, k_, e_, 4042 + nj_), "rag": rt.uniform(-0.5, 0.5, nj_)[k_] + 0.4 * (ff[k_] / R5_FWD - 0.5)}
     tier0 = {"plan": plan, "bay": bay_d[kj] * bay_s, "flute": flute_s, "lip": lip_s}
     tiers = [tier0]
     rt = np.random.default_rng(6060 + len(w["name"]) * 13 + ord(w["name"][0]))
@@ -643,6 +661,18 @@ def design(cut, w, survey, cam, log):
         return min(over) if over else None
     cleft_end = [snap_end(c[0], c[3]) for c in clefts]
     slot_end = [snap_end(c[0], c[3]) for c in slots]
+    # (faces4) each slot's line down the face (its centre at every row: leaning from the brink, wandering) and its
+    # half-width at every row (a stream of its own)
+    rsl = np.random.default_rng(3030 + len(w["name"]) * 13 + ord(w["name"][0]))
+    slot_line = []
+    for k_s, (cs_, ch, cd, cdown) in enumerate(slots):
+        i_c = int(np.clip(np.searchsorted(s, cs_), 0, n - 1))
+        lean = rsl.uniform(*R5_SLOT_LEAN) * (1 if rsl.uniform() < 0.5 else -1)
+        if "lean" in FACE_OFF:
+            slot_line.append((np.full(len(rows), cs_), np.full(len(rows), ch)))
+            continue
+        cy = cs_ + lean * (y_brink[i_c] - rows) + R5_SLOT_WANDER[0] * vnoise(rows, R5_SLOT_WANDER[1], 301 + k_s)
+        slot_line.append((cy, ch * (1 + R5_SLOT_NECK * vnoise(rows, 4.0, 401 + k_s))))
     # the brink ragged: a step at every joint, a short wander, the clefts' notches
     k_brink = np.zeros(n)
     if survey is not None and "photo_s" in w and survey.get("brink_s") is not None:
@@ -822,6 +852,7 @@ def design(cut, w, survey, cam, log):
                 along = smoothstep(-0.15, 0.35, vnoise(s[i], 55, lseed))
                 if along < 0.01:
                     continue
+                lb = lb + (0 if "taper" in FACE_OFF else R5_LIP_WANDER[0] * vnoise(s[i], R5_LIP_WANDER[1], lseed + 5))
                 hard = smoothstep(lb - 0.04, lb + 0.12, yb_reg) * (1 - smoothstep(lb + HARD_TH - 0.25, lb + HARD_TH, yb_reg))
                 f_row = f_row + R5_LIP * (0.7 + 0.3 * vnoise(s[i], 9, lseed + 2)) * along * tv["lip"] * hard * (R < yb_i - 0.8)
             o = o + q[i] * f_row
@@ -842,18 +873,21 @@ def design(cut, w, survey, cam, log):
                 along = smoothstep(-0.15, 0.35, vnoise(s[i], 55, lseed))
                 if along < 0.01:
                     continue
+                lb = lb + (0 if "taper" in FACE_OFF else R5_LIP_WANDER[0] * vnoise(s[i], R5_LIP_WANDER[1], lseed + 5))
                 roof = 1 - smoothstep(lb - 0.3, lb - 0.04, yb_reg)
                 foot = smoothstep(lb - lh, lb - 0.45 * lh, yb_reg)
                 r -= ld * R5_LIP / HARD_LIP * (0.75 + 0.25 * vnoise(s[i], 13, lseed + 1)) * along * tv["lip"] * roof * foot * (R < yb_i - 0.8)
             # (round five, faces) the bay, the slots and the flutes
             face_up = smoothstep(-0.5, 2.5, rel) * (1 - smoothstep(yb_i - 1.0, yb_i + 0.3, R))
-            r -= tv["bay"] * face_up
-            for (cs_, ch, cd, cdown), c_end in zip(slots, slot_end):
-                d = abs(s[i] - cs_)
-                if d < 1.6 * ch:
+            # (faces4) a bay's depth in patches a few metres across (not a recessed panel between two joints and two
+            # tier beds, whose shade was the grid's dark rectangles)
+            r -= tv["bay"] * face_up * (1.0 if "taper" in FACE_OFF else 0.55 + 0.45 * vnoise2(s[i], R, 4.5, 4043))
+            for (cs_, ch, cd, cdown), c_end, (cy, chv) in zip(slots, slot_end, slot_line):
+                d = np.abs(s[i] - cy)
+                if d.min() < 1.6 * ch * (1 + R5_SLOT_NECK):
                     y_end = yb_i - (yb_i - ground_front) * cdown
                     bottom = smoothstep(y_end, y_end + 3, R) if c_end is None else smoothstep(c_end - 0.1, c_end + 0.6, yb_reg)
-                    r -= cd * (1 - smoothstep(0.45 * ch, 1.25 * ch, d)) * bottom * (1 - smoothstep(yb_i + 0.2, yb_i + 1.5, R) * 0.5)
+                    r -= cd * (1 - smoothstep(0.45 * chv, 1.25 * chv, d)) * bottom * (1 - smoothstep(yb_i + 0.2, yb_i + 1.5, R) * 0.5)
             for (fs_, fh, fd, fdown, asym) in flutes:
                 # (faces2) the side toward lower s is asym of the half-width, the other 2 - asym
                 d = s[i] - fs_
