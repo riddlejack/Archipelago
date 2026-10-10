@@ -38,9 +38,12 @@ const sharp = require('sharp');
 /** The scans (Poly Haven, CC0), in atlas order: quadrant k at ((k % 2) / 2, floor(k / 2) / 2). */
 const SCANS = ['coastal_cliff_02', 'coastal_cliff_04', 'coastal_cliff_01'];
 /** The levels: the error each may make (metres, meshoptimizer's absolute error). */
-const LEVELS = [0.012, 0.05];
+const LEVELS = [0.018, 0.05];
 /** The envelope: grid cell and the blur (metres). */
 const ENV = { cell: 0.25, sigma: 2.5 };
+/** The relief kept (metres about the envelope): a triangle with a corner beyond it is not the face (boulders on the
+ *  beach in front, the grass going back over the top). */
+const KEEP_D = [-3.2, 2.2];
 /** Quantization of the stored positions (metres a step, int16). */
 const Q = 0.002;
 /** The detail map: the diffuse over the face's mean, chroma kept at CHROMA (the rest its luminance alone), at 0.5. */
@@ -182,7 +185,7 @@ for (let k = 0; k < SCANS.length; k++) {
     if (Math.abs(ny / L) > 0.6 || nz / L < 0.2) continue;
     const cx = (P[a] + P[b] + P[c]) / 3, cy = (P[a + 1] + P[b + 1] + P[c + 1]) / 3;
     const dd = (D[I0[t]] + D[I0[t + 1]] + D[I0[t + 2]]) / 3;
-    if (dd < -2.5) continue;
+    if (dd < -1.2 || dd > 1.5) continue;
     const col = Math.min(ncol - 1, Math.floor(cx - x0));
     top[col] = Math.max(top[col], cy);
     foot[col] = Math.min(foot[col], cy);
@@ -194,7 +197,14 @@ for (let k = 0; k < SCANS.length; k++) {
   let meanVerts = null;
   for (const err of LEVELS) {
     const [idx] = MeshoptSimplifier.simplify(I0, P, 3, 0, err, ['ErrorAbsolute']);
-    const ind = new Uint32Array(idx);
+    // what is not the face goes: the beach's boulders standing out in front, the grass going back over the top
+    const keep = [];
+    for (let t = 0; t < idx.length; t += 3) {
+      let ok = true;
+      for (let q = 0; q < 3; q++) if (D[idx[t + q]] > KEEP_D[1] || D[idx[t + q]] < KEEP_D[0]) ok = false;
+      if (ok) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    const ind = new Uint32Array(keep);
     const [remap, nu] = MeshoptSimplifier.compactMesh(ind);
     const pos = new Int16Array(nu * 3);
     const uv = new Uint16Array(nu * 2);
@@ -277,7 +287,7 @@ for (let k = 0; k < SCANS.length; k++) {
       nor_gl: { from: norInfo.url, sha256: sha(norJpg) },
       arm: { from: armInfo.url, sha256: sha(armJpg) },
     },
-    done: `mesh simplified with meshoptimizer (absolute error ${LEVELS.join(' and ')} m); depth high-passed (front envelope on a ${ENV.cell} m grid blurred over ${ENV.sigma} m taken off); positions quantized to ${Q * 1000} mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (${scanMeta.mean.join(', ')}), chroma kept at ${CHROMA}, stored at 0.5 in atlas quadrant ${k}; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant`,
+    done: `mesh simplified with meshoptimizer (absolute error ${LEVELS.join(' and ')} m); depth high-passed (front envelope on a ${ENV.cell} m grid blurred over ${ENV.sigma} m taken off); triangles with a corner more than ${-KEEP_D[0]} m behind or ${KEEP_D[1]} m in front of it dropped (beach boulders, the grass top); positions quantized to ${Q * 1000} mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (${scanMeta.mean.join(', ')}), chroma kept at ${CHROMA}, stored at 0.5 in atlas quadrant ${k}; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant`,
   };
   console.log(id, `${nv0} verts ${I0.length / 3} tris ->`, levels.map((l) => `${l.tris} tris (${l.error} m)`).join(', '), `cols ${ncol}`, `mean ${scanMeta.mean}`, `${((performance.now() - t0) / 1000).toFixed(1)} s`);
 }

@@ -42,17 +42,27 @@ type N = any;
 const BASE = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/australia/kit`;
 
 /** The stretch (wall A's stations) and where the pieces start and end. */
-export const STRETCH = { wall: 'A', s0: 34, s1: 186, lay0: 32, lay1: 188 };
+export const STRETCH = { wall: 'A', s0: 34, s1: 186, lay0: 31, lay1: 189 };
+/** At the stretch's two ends the rock leans back END_DIVE metres over END metres while the old sheet comes forward. */
+const END = 5;
+const END_DIVE = 2.0;
 /** Tiers: the first's foot, the step between tiers, the overlap; pieces: their length and overlap (metres). */
-const TIER = { y0: -1.2, step: 6.9, over: 0.9, n: 7 };
+const TIER = { y0: -1.6, step: 6.2, over: 0.8, jitter: 0.8, n: 8 };
 const LEN = [8, 15];
 const OVER = 1.1;
 /** How far a piece's edge dives behind over the overlap, and how far the old sheet sinks (metres). */
-const EDGE = 0.7;
-const SINK = 2.6;
+const EDGE = 0.5;
+const SINK = 2.2;
+/** The scan's relief as laid: a gain, then pressed softly into RELIEF[0] behind and RELIEF[1] in front (metres), so no
+ *  piece's own deep cave or standing block is out of scale with his face. */
+const GAIN = 0.55;
+const RELIEF = [0.9, 0.5];
+/** The sheet the pieces are bent onto: the measured one blurred over SHEET_SIG metres (along, up), so its steps (the
+ *  beds' notches, the alcove's roof) become slopes the rock can follow without shearing into shelves. */
+const SHEET_SIG = [2, 1];
 /** A chunk's length along the wall, and the distance within which the fine level is drawn (metres). */
 const CHUNK = 24;
-const NEAR = 75;
+const NEAR = 40;
 /** cliff.ts's BOUNCE and SKY (the face's calibration at his vantage), and material.ts's SKY_DIR (the dome's sky by direction). */
 const BOUNCE = 3.2;
 const SKY = 0.7;
@@ -63,14 +73,17 @@ const DARK_MAX = 0.68;
 const CH = { stain: [1.14, 0.985, 0.74], stainLow: [1.16, 0.97, 0.8], wash: [1.0, 1.0, 0.96], moss: [0.76, 1.08, 0.9], flow: [0.98, 0.99, 1.17] };
 /** Which scans lay which tiers (weights per scan in atlas order: 02 blocky, 04 bedded, 01 notched), from the foot up. */
 const MIX = [
-  [0.15, 0.25, 0.6],
-  [0.25, 0.35, 0.4],
-  [0.35, 0.35, 0.3],
-  [0.5, 0.4, 0.1],
-  [0.5, 0.4, 0.1],
-  [0.55, 0.45, 0],
-  [0.55, 0.45, 0],
+  [0.1, 0.3, 0.6],
+  [0.15, 0.35, 0.5],
+  [0.2, 0.4, 0.4],
+  [0.25, 0.45, 0.3],
+  [0.25, 0.45, 0.3],
+  [0.3, 0.45, 0.25],
+  [0.3, 0.45, 0.25],
+  [0.3, 0.45, 0.25],
 ];
+/** The scan's own tone about its mean, kept at this share (his face is smoother in tone than the scans' rock). */
+const DETAIL = 0.6;
 
 interface Level { verts: number; tris: number; pos: number; uv: number; index: number; cols: number }
 interface ScanMeta { id: string; x0: number; x1: number; y0: number; y1: number; ncol: number; top: number[]; foot: number[]; levels: Level[]; mean: number[] }
@@ -111,13 +124,49 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   const t0 = performance.now();
   const A = walls.find((w) => w.name === STRETCH.wall);
   if (!A) return;
-  // the sheet as measured (the laying reads it), then the old face sunk behind the stretch
+  // the sheet the laying reads: the measured one, its face rows blurred (the rows under the face and over it take the
+  // nearest face row's offset first, so the talus and the cap do not bleed in), then the old face sunk behind
   const sheet: Wall = { ...A, off: A.off.slice() };
+  {
+    const { n: nr0 } = A.rows;
+    const a0 = Math.max(0, STRETCH.lay0 - 10);
+    const a1 = Math.min(A.n - 1, STRETCH.lay1 + 10);
+    const col = new Float32Array((a1 - a0 + 1) * nr0);
+    for (let i = a0; i <= a1; i++) {
+      let lo = -1;
+      let hi = -1;
+      for (let r = 0; r < nr0; r++) if (A.kind[i * nr0 + r] === 0) (lo < 0 && (lo = r)), (hi = r);
+      for (let r = 0; r < nr0; r++) {
+        const rr = lo < 0 ? r : Math.max(lo, Math.min(hi, r));
+        col[(i - a0) * nr0 + r] = A.off[i * nr0 + rr];
+      }
+    }
+    const blur = (src: Float32Array, along: boolean, sig: number): Float32Array => {
+      const out = new Float32Array(src.length);
+      const R = Math.ceil(sig * 2.5);
+      const ns = a1 - a0 + 1;
+      for (let i = 0; i < ns; i++) for (let r = 0; r < nr0; r++) {
+        let sum = 0;
+        let w = 0;
+        for (let t = -R; t <= R; t++) {
+          const ii = along ? Math.max(0, Math.min(ns - 1, i + t)) : i;
+          const rr = along ? r : Math.max(0, Math.min(nr0 - 1, r + t));
+          const k = Math.exp((-t * t) / (2 * sig * sig));
+          sum += src[ii * nr0 + rr] * k;
+          w += k;
+        }
+        out[i * nr0 + r] = sum / w;
+      }
+      return out;
+    };
+    const sm2 = blur(blur(col, true, SHEET_SIG[0]), false, SHEET_SIG[1] / A.rows.dy);
+    for (let i = a0; i <= a1; i++) for (let r = 0; r < nr0; r++) if (A.kind[i * nr0 + r] === 0) sheet.off[i * nr0 + r] = Math.round(sm2[(i - a0) * nr0 + r]);
+  }
   const sink = Number(ctx.query.get('kitsink') ?? SINK);
   report.sink = sink;
   const { n: nr } = A.rows;
   for (let i = STRETCH.lay0 - 2; i <= STRETCH.lay1 + 2; i++) {
-    const k = smooth(STRETCH.s0 - 3, STRETCH.s0 + 1, i) * (1 - smooth(STRETCH.s1 - 1, STRETCH.s1 + 3, i));
+    const k = smooth(STRETCH.lay0 - 1, STRETCH.lay0 + END, i) * (1 - smooth(STRETCH.lay1 - END, STRETCH.lay1 + 1, i));
     if (k <= 0) continue;
     for (let r = 0; r < nr; r++) if (A.kind[i * nr + r] === 0) A.off[i * nr + r] -= Math.round(sink * 100 * k);
   }
@@ -170,9 +219,9 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const pieces: Piece[] = [];
-  const H = TIER.step + TIER.over;
+  const H = TIER.step + TIER.over + 2 * TIER.jitter;
   for (let tier = 0; tier < TIER.n; tier++) {
-    const y = TIER.y0 + tier * TIER.step;
+    const yT = TIER.y0 + tier * TIER.step;
     let s = STRETCH.lay0 - rand() * 6;
     while (s < STRETCH.lay1) {
       let len = LEN[0] + rand() * (LEN[1] - LEN[0]);
@@ -201,6 +250,8 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       const avail = Math.max(1, best!.hi - best!.lo);
       const sv = Math.min(1.25, Math.max(1, H / avail));
       const v0 = tier === 0 ? best!.lo : best!.lo + rand() * Math.max(0, avail - H);
+      // each piece a little up or down, so the tiers' seams do not line up into bands
+      const y = yT - TIER.jitter + (tier === 0 ? 0 : (rand() * 2 - 1) * TIER.jitter);
       pieces.push({ k, s, len, y, h: H, u0: best!.u0, v0, sv, mirror: rand() < 0.5, bias: 0, tier, id: pieces.length });
       s += len - OVER;
     }
@@ -321,12 +372,16 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
               // the edges dive behind over the overlaps
               const eS = Math.min(al, p.len - al);
               const eY = Math.min(y - p.y, p.y + p.h - y);
-              const dive = EDGE * Math.max(1 - smooth(0, OVER, eS), 1 - smooth(0, TIER.over, eY), smooth(brink - 0.4, brink + 0.4, y));
-              const out = dd + p.bias - dive;
+              const eEnd = Math.min(sv - STRETCH.lay0, STRETCH.lay1 - sv);
+              const dive = Math.max(EDGE * Math.max(1 - smooth(0, OVER, eS), 1 - smooth(0, TIER.over, eY), smooth(brink - 0.4, brink + 0.4, y)), END_DIVE * (1 - smooth(0, END, eEnd)));
+              const dr = (dd + p.bias) * GAIN;
+              const out = (dr < 0 ? -RELIEF[0] * Math.tanh(-dr / RELIEF[0]) : RELIEF[1] * Math.tanh(dr / RELIEF[1])) - dive;
               pos3.set(q0[0] + (nx / nl) * out, y, q0[2] + (nz / nl) * out);
               P.push(pos3.x, pos3.y, pos3.z);
-              UV.push(L.uv[v * 2] / 65535, L.uv[v * 2 + 1] / 65535);
-              if (debug === 'pieces') {
+              UV.push(L.uv[v * 2] / 65535, 1 - L.uv[v * 2 + 1] / 65535);
+              if (debug === 'scan') {
+                col[0] = p.k === 0 ? 0.8 : 0.1; col[1] = p.k === 1 ? 0.8 : 0.1; col[2] = p.k === 2 ? 0.8 : 0.1;
+              } else if (debug === 'pieces') {
                 const h = (p.id * 0.618034) % 1;
                 col[0] = 0.2 + 0.6 * h; col[1] = 0.2 + 0.6 * ((h * 7) % 1); col[2] = 0.2 + 0.6 * ((h * 13) % 1);
               } else colourAt(sv, y, col, 0);
@@ -369,10 +424,11 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   const Ng: N = normalize(normalWorldGeometry);
   let nW: N = Ng;
   if (ctx.query.get('kitnor') !== '0') {
-    // the scan's normal map (OpenGL's: green up the image; the atlas is read unflipped, so green is negated), on a
-    // frame from the screen derivatives (no tangents; mirrored pieces come right by themselves)
+    // the scan's normal map (OpenGL's: green up the image; the engine's bitmaps come up the image, so the uv's v runs
+    // up it too and green is taken as it is), on a frame from the screen derivatives (no tangents; mirrored pieces come
+    // right by themselves)
     const nx: N = NM.r.mul(2).sub(1);
-    const ny: N = NM.g.mul(2).sub(1).negate();
+    const ny: N = NM.g.mul(2).sub(1);
     const nz: N = sqrt(max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0));
     const p: N = positionWorld;
     const dp1: N = dFdx(p);
@@ -390,8 +446,8 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   const kcol: N = attribute('kcol', 'vec3');
   const klit: N = attribute('klit', 'vec4');
   const ksea: N = attribute('ksea', 'vec3');
-  const ao: N = NM.b;
-  const albedo: N = kcol.mul(T.rgb).mul(2).toVar();
+  const ao: N = NM.b.mul(0.45).add(0.55);
+  const albedo: N = kcol.mul(T.rgb.mul(2).sub(1).mul(DETAIL).add(1)).toVar();
   material.colorNode = albedo;
   material.roughnessNode = float(0.95);
   const sunDir = uniform(new Vector3(0, 1, 0));
@@ -405,8 +461,11 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   material.aoNode = clamp(pow(klit.w, 1.6), 0.3, 1).mul(SKY).mul(skyDir).mul(ao);
   const back: N = stripBounce(ctx, { normal: nW, seaward: vec2(ksea.x, ksea.y), height: klit.x, near: klit.y, far: klit.z, ground: SAND, sea: SEA });
   material.emissiveNode = albedo.mul(back).mul(BOUNCE).mul(pow(ksea.z, 1.3)).mul(ao);
-  if (debug === 'pieces') {
-    material.colorNode = kcol;
+  if (debug === 'pieces' || debug === 'scan') material.colorNode = kcol;
+  if (debug === 'tex') {
+    material.colorNode = vec3(0);
+    material.aoNode = float(0);
+    material.emissiveNode = T.rgb;
   }
   ctx.onDispose(() => material.dispose());
 

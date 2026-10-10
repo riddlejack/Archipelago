@@ -37,7 +37,7 @@
           "sha256": "0aa3a5dc63df835a60cda51839d89fb83a7f5fbe6588d32569407c43f7c25c62"
         }
       },
-      "done": "mesh simplified with meshoptimizer (absolute error 0.012 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.0923, 0.0832, 0.057), chroma kept at 0.35, stored at 0.5 in atlas quadrant 0; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
+      "done": "mesh simplified with meshoptimizer (absolute error 0.018 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); triangles with a corner more than 3.2 m behind or 2.2 m in front of it dropped (beach boulders, the grass top); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.0931, 0.084, 0.0577), chroma kept at 0.35, stored at 0.5 in atlas quadrant 0; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
     },
     "coastal_cliff_04": {
       "authors": [
@@ -73,7 +73,7 @@
           "sha256": "d341cd1cbb32d3d5e06d4f17bc500fe50d330cef5546fd3559f2a8aa08714446"
         }
       },
-      "done": "mesh simplified with meshoptimizer (absolute error 0.012 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.0932, 0.0715, 0.0376), chroma kept at 0.35, stored at 0.5 in atlas quadrant 1; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
+      "done": "mesh simplified with meshoptimizer (absolute error 0.018 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); triangles with a corner more than 3.2 m behind or 2.2 m in front of it dropped (beach boulders, the grass top); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.094, 0.0721, 0.0378), chroma kept at 0.35, stored at 0.5 in atlas quadrant 1; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
     },
     "coastal_cliff_01": {
       "authors": [
@@ -109,22 +109,22 @@
           "sha256": "1627b66d30b7a4b557856daa77a0d6f3d62bd722f3d79fa7a0b82fa9f03e0bd3"
         }
       },
-      "done": "mesh simplified with meshoptimizer (absolute error 0.012 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.0532, 0.0425, 0.0268), chroma kept at 0.35, stored at 0.5 in atlas quadrant 2; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
+      "done": "mesh simplified with meshoptimizer (absolute error 0.018 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); triangles with a corner more than 3.2 m behind or 2.2 m in front of it dropped (beach boulders, the grass top); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.0532, 0.0425, 0.0269), chroma kept at 0.35, stored at 0.5 in atlas quadrant 2; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
     }
   },
   "outputs": {
     "kit.bin": {
-      "bytes": 6486997,
-      "raw_bytes": 12614840,
-      "sha256": "ea72db4a7d5a43030ef71670dda867eb15056ff31745d323313b0a22e6daf3a2"
+      "bytes": 3364121,
+      "raw_bytes": 6420736,
+      "sha256": "deaa00fb6189ff279d65fc6ab23fd79bb798b8f9058f9d5c6549381c7ef824fb"
     },
     "diff.webp": {
-      "bytes": 2706142,
+      "bytes": 2704750,
       "px": [
         4096,
         4096
       ],
-      "sha256": "7435eb41647a7370dda5dd67a0685e4c79a1bc165f0224cd8162e697ffc58c6e"
+      "sha256": "e6f5997e44e5365dd1616677f91eef9b8a02289d449127a103618d66067750c3"
     },
     "nor.webp": {
       "bytes": 3865986,
