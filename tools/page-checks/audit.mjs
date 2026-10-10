@@ -48,6 +48,8 @@ const PROFILE = {
   drift: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
   // the governor free (no ?tier=0): what it does in the low flight, its steps and the frames they cost
   free: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
+  // the governor's steps forced at the start pose (0 to 1 to 2 to 1 to 0, 3 s apart) under a trace: what each step costs
+  step: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
 };
 
 // ---- small numbers
@@ -473,6 +475,15 @@ async function run(island, profName) {
     log(island, profName, 'cost', `live script ${R.cost.live.script_med} gpu ${R.cost.live.gpu_busy_med}; serial gpu ${R.cost.serialStill.gpu_busy_med}; pipelined ${R.cost.pipeStill.bench?.perFrame} ms/frame`);
     if (profName === 'repeat') return R;
     if (profName === 'mac') await ablateHere(R, prof, island);
+    if (profName === 'step') {
+      const force = (k) => ev(`(() => { const g = __island.handle.ctx.governor; g.tier = ${k}; for (const fn of g.listeners) fn(${k}, g); return __island.info().tier; })()`);
+      const tr = await traced(() => record(async () => { for (const k of [1, 2, 1, 0]) { await sleep(1500); await ev(`performance.mark('audit:step${k}')`); await force(k); await sleep(1500); } }));
+      const idx = traceIndex(tr.evs, tr.sync);
+      const rf = tr.res.frames.filter((f) => f.kind === 'raf');
+      R.step = { ...summarise(rf), long: longFrames(rf, tr.res.long, idx), marks: await ev(`performance.getEntriesByType('mark').filter((m) => m.name.startsWith('audit:step')).map((m) => [m.name, Math.round(m.startTime)])`), end: await ev('__island.info().canvas') };
+      log(island, 'step', `o50 ${R.step.over50} max ${R.step.interval_max}`, (R.step.long ?? []).slice(0, 4).map((l) => `${l.gap_ms} ms`).join(', '));
+      return R;
+    }
     if (profName === 'free') {
       // two low flights and a fast move with the governor free: every frame's tier, the governor's own log, the long frames
       R.free = {};
