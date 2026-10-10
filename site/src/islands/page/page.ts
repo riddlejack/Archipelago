@@ -64,7 +64,7 @@ const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() =
  * FALLBACK_FRAMES animation frames and at least FALLBACK_MS. At most PRESENT_MS in any case (a hidden tab runs no
  * frames); null then.
  */
-function presentMark(): { show: () => Promise<number | null> } {
+function presentMark(): { show: () => Promise<number | null>; drop: () => void } {
   const timed = typeof PerformanceObserver !== 'undefined' && (PerformanceObserver.supportedEntryTypes ?? []).includes('element');
   const mark = new Image(1, 1);
   mark.alt = '';
@@ -91,7 +91,7 @@ function presentMark(): { show: () => Promise<number | null> } {
     mark.remove();
     return at;
   };
-  return { show };
+  return { show, drop: () => mark.remove() };
 }
 
 export function startPage(): void {
@@ -320,6 +320,7 @@ export function startPage(): void {
     let shown: ArrivalShown | null = null;
     /** when the window first showed the arrival (Date time), when known */
     let presentedAt: number | null = null;
+    let mark: ReturnType<typeof presentMark> | null = null;
     try {
       if (handle?.descend && awake === wanted && up) {
         // the words go down into the void as the island's cover closes (the last third of the descent)
@@ -331,7 +332,7 @@ export function startPage(): void {
         }
         // the room's cover, for a cut whose descent names no photograph of its own (islands.astro, data-cover)
         const [id, w, h] = (blocks.find((b) => b.dataset.roomWords === NAV[wanted])?.dataset.cover ?? '').split(' ');
-        const mark = presentMark();
+        mark = presentMark();
         await handle.descend(id ? { id, size: [Number(w), Number(h)] } : undefined);
         shown = handle.arrival?.() ?? null;
         colour = handle.ctx.def.descent?.colour;
@@ -345,6 +346,7 @@ export function startPage(): void {
         if (at !== null) presentedAt = Date.now() - (performance.now() - at);
       }
     } catch (e) {
+      mark?.drop();
       console.error(e);
     }
     // The room opens on what the window shows (Room.astro, the arrival): which room, his photograph (its id, the
