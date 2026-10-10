@@ -27,7 +27,7 @@ export const ROOM_OF: Record<IslandId, 'abisko' | 'australia' | 'sand-to-sea' | 
 export const GLANCE: Record<IslandId, string> = {
   abisko: 'The aurora as recorded at Abisko, 20 to 24 March 2025',
   australia: 'The swell off the Great Ocean Road, 17 March 2026, 2 pm',
-  'sand-to-sea': 'Wind over the erg, 3 April 2025, 4 pm',
+  'sand-to-sea': 'Wind and swell at Cap de Formentor, 6 April 2025, 7:09 pm',
   'high-places': 'The lake at dawn, 28 April 2025, 07:03',
   'holy-cities': 'The wind over the square on Palm Sunday, 13 April 2025',
   wyoming: 'Wind and sun over Moosehead Ranch, 11 August 2025, 3:44 pm',
@@ -44,10 +44,10 @@ export const STANDING = 'Photographs by Jack Riddle. Everything else is drawn li
 export const CREDIT = 'Inspired by a three.js island with water (Marco Ludovico Perego, 2026).';
 
 /** An island's own credit, beside the page's (under it), where its room has one: the room's own words, quoted exactly.
- *  Sand to sea's is the worm's (site/src/pages/photography/sand-to-sea/_Colophon.astro, "The worm"). */
-export const ROOM_CREDIT: Partial<Record<IslandId, string>> = {
-  'sand-to-sea': 'Inspired by Dune: Part Two (Denis Villeneuve, 2024).',
-};
+ *  None now. Sand to sea's was the worm's ("Inspired by Dune: Part Two (Denis Villeneuve, 2024).", the room's
+ *  _Colophon.astro); since review 5 the island is the Formentor cape alone and the worm lives only in the room, which
+ *  keeps its own credit (islands-ship-r6, October 10, 2026). */
+export const ROOM_CREDIT: Partial<Record<IslandId, string>> = {};
 
 /** DRAFT FOR JACK (round four, the free eye: camera.ts): worded by the engine's builder for the new controls, to be
  *  approved or rewritten by him before it stands. One quiet line in the void, shown where a mouse or a trackpad is the
@@ -60,12 +60,10 @@ export const CONTROLS = 'Drag to look · W A S D to fly · Space up, Shift down 
 // export const CONTROLS_TOUCH = 'Drag to turn · Two fingers to move and zoom';
 
 /** STAND-IN (the words are Jack's; the director's call 51, director-log.md). An island's toy, named in the void while
- *  it is awake, until the first click on the slab in this visit to the page (page.ts). Only Sand to sea's is filled.
+ *  it is awake, until the first click on the slab in this visit to the page (page.ts). None is filled now (the cape has no click).
  *  Shown where a mouse or a trackpad is the pointer; a touch wording is his to write ("Tap the dunes" is the rooms'
  *  form, e.g. Abisko's "Tap the ice"). */
-export const PROMPT: Partial<Record<IslandId, string>> = {
-  'sand-to-sea': 'Click the dunes',
-};
+export const PROMPT: Partial<Record<IslandId, string>> = {};
 
 /** STAND-IN (round four). What the page says for about a second and a half after C copies the view. */
 export const COPIED = 'View copied';
