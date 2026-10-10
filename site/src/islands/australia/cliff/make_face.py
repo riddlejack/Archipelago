@@ -87,7 +87,14 @@ HARD_LIP, HARD_TH, PALE_LIP = 1.2, 1.6, 0.6
 R5_FWD, R5_STRIKE = 4.2, 3.2
 R5_BAY = (1.2, 3.4)
 R5_SLOT = (0.5, (0.6, 1.4), (2.5, 5.0))      # share of joints; half-width; depth (m)
-R5_FLUTE = ((2.2, 5.5), (0.6, 1.5), (0.5, 1.4))   # spacing; half-width; depth (m)
+R5_FLUTE = ((2.2, 5.5), (0.6, 1.5), (0.5, 1.4))   # spacing; half-width; depth (m) (round five's first draws, kept)
+# (round five, faces2) the flutes fewer and irregular: end to end at 2 to 5 m they read as a pleated curtain (the 2 to
+# 20 m share went from 0.70 to 0.32 against his 0.53). Now in groups of one to four (spacing within a group, metres),
+# the groups 14 to 45 m apart; each flute its own half-width and depth (a long tail of shallow ones), its two sides
+# unequal (one steep, one drawn out), its own reach down the face
+R5_FLUTE_GROUP = ((14.0, 45.0), (1, 4), (1.4, 4.2))
+R5_FLUTE2 = ((0.7, 1.9), (0.25, 1.4), (0.55, 1.45))   # half-width; depth (m); the steep side's share of the width
+R5_SLOT_KEEP = 0.4
 R5_LIP_SHARE, R5_LIP = 0.45, 0.65
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
@@ -502,8 +509,22 @@ def design(cut, w, survey, cam, log):
     F_s = [r5.uniform(0, 3)]
     while F_s[-1] < s[-1] + 6:
         F_s.append(F_s[-1] + r5.uniform(*R5_FLUTE[0]))
-    flutes = [(f, r5.uniform(*R5_FLUTE[1]), r5.uniform(*R5_FLUTE[2]), r5.uniform(0.3, 0.95)) for f in F_s]
+    flutes = [(f, r5.uniform(*R5_FLUTE[1]), r5.uniform(*R5_FLUTE[2]), r5.uniform(0.3, 0.95), 1.0) for f in F_s]
+    # (faces2) the draws above stay in r5's stream, so the lips and the fluted facets below are as they were
+    rf = np.random.default_rng(7070 + len(w["name"]) * 13 + ord(w["name"][0]))
+    flutes, x = [], rf.uniform(0, 20)
+    while x < s[-1] + 6:
+        f = x
+        for _ in range(int(rf.integers(R5_FLUTE_GROUP[1][0], R5_FLUTE_GROUP[1][1] + 1))):
+            depth = R5_FLUTE2[1][0] + (R5_FLUTE2[1][1] - R5_FLUTE2[1][0]) * rf.uniform() ** 1.6
+            flutes.append((f, rf.uniform(*R5_FLUTE2[0]), depth, rf.uniform(0.2, 0.95), rf.uniform(*R5_FLUTE2[2])))
+            f += rf.uniform(*R5_FLUTE_GROUP[2])
+        x = f + rf.uniform(*R5_FLUTE_GROUP[0])
     lip_on = (r5.uniform(size=nj) < R5_LIP_SHARE).astype(float)
+    # (faces2) the slots at fewer joints (R5_SLOT_KEEP of them, drawn from their own stream): with a cleft or a slot at
+    # nearly every joint the facets' edges ran dark end to end
+    rs = np.random.default_rng(9090 + len(w["name"]) * 13 + ord(w["name"][0]))
+    slots = [sl for sl in slots if rs.uniform() < R5_SLOT_KEEP]
     # (flutes in groups: on about half the buttresses and a few of the bays, so the wall is not pleated end to end)
     flute_on = np.where(is_bay, r5.uniform(size=nj) < 0.2, r5.uniform(size=nj) < 0.45).astype(float)
     flute_s = flute_on[kj] * smoothstep(0.3, 1.5, e_j)
@@ -701,11 +722,13 @@ def design(cut, w, survey, cam, log):
                 if d < 1.6 * ch:
                     y_end = yb_i - (yb_i - ground_front) * cdown
                     r -= cd * (1 - smoothstep(0.45 * ch, 1.25 * ch, d)) * smoothstep(y_end, y_end + 3, R) * (1 - smoothstep(yb_i + 0.2, yb_i + 1.5, R) * 0.5)
-            for (fs_, fh, fd, fdown) in flutes:
-                d = abs(s[i] - fs_)
-                if d < fh:
+            for (fs_, fh, fd, fdown, asym) in flutes:
+                # (faces2) the side toward lower s is asym of the half-width, the other 2 - asym
+                d = s[i] - fs_
+                hw = fh * (asym if d < 0 else 2.0 - asym)
+                if abs(d) < hw:
                     y_end = yb_i - (yb_i - ground_front) * fdown
-                    prof = math.cos(0.5 * math.pi * d / fh) ** 2
+                    prof = math.cos(0.5 * math.pi * abs(d) / hw) ** 2
                     r -= fd * prof * smoothstep(y_end, y_end + 6, R) * (1 - smoothstep(yb_i - 0.6, yb_i + 0.2, R)) * (0.4 + 0.6 * (plan[i] / R5_FWD)) * flute_s[i]
             r *= q[i]
             # cut back softly: never past VISIBLE_MARGIN (and 0.1) in front of the bake's wall

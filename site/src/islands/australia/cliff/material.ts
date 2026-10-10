@@ -200,7 +200,7 @@ function noiseTexture(): DataTexture {
 /** (faces2) lab switches for the softness's cause: ?cliffaniso=n, ?clifflod=bias (the grain's and the skin's sharp
  *  reads), ?cliffgrain=k (the scanned grain's contrast), ?cliffcav=k (the skin's cavity), ?cliffside=x|z (one side
  *  projection), ?cliffstripe=1 (the fine beds kept far off) */
-const LAB: { aniso?: number; lod: number; grain: number; cav: number; side: string | null; stripe: boolean; stretch: number; g13: number; pocket: number; cluster: number; crisp: number; gS: number } = { crisp: 0, gS: 0.7, lod: 0, grain: 1, cav: 1, side: null, stripe: false, stretch: 2.4, g13: 0.6, pocket: 0.44, cluster: 0.16 };
+const LAB: { aniso?: number; lod: number; grain: number; cav: number; side: string | null; stripe: boolean; stretch: number; g13: number; pocket: number; cluster: number; crisp: number; gS: number; col: number; recess: number } = { crisp: 0, gS: 0.7, col: 1, recess: 1, lod: 0, grain: 1, cav: 1, side: null, stripe: false, stretch: 2.4, g13: 0.6, pocket: 0.44, cluster: 0.16 };
 /** (faces2) The hollows: the scan's two scales (metres a repeat, along and up), the coarse mip their depth is taken
  *  under, how much the cut drops in their clusters, and their darkening (more where deeper). */
 const POCKET = { scale: [[30, 13], [43, 19]] as [number, number][], lod: 2, blur: 7, cluster: 0.16, parting: 0.06, dark: 0.45 };
@@ -217,6 +217,8 @@ function labSwitches(ctx: IslandContext): void {
   LAB.pocket = Number(q('cliffpocket') ?? 0.44);
   LAB.crisp = Number(q('cliffcrisp') ?? 0);
   LAB.gS = Number(q('cliffgs') ?? 0.7);
+  LAB.col = Number(q('cliffcol') ?? 1);
+  LAB.recess = Number(q('cliffrecess') ?? 1);
   LAB.cluster = Number(q('cliffcluster') ?? POCKET.cluster);
 }
 
@@ -379,11 +381,11 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const outF: N = r5on ? float(1).sub(A.w).clamp(0, 1).toVar() : float(0);
     const colN: N = n2(8.5, 140, sAlong.add(131.7), yb).g;
     const colK: N = smoothstep(0.4, 0.6, colN);
-    face.mulAssign(mix(vec3(1), mix(vec3(...R5.colDark), vec3(...R5.colLight), colK), outF));
+    face.mulAssign(mix(vec3(1), mix(vec3(...R5.colDark), vec3(...R5.colLight), colK), outF.mul(LAB.col)));
     const lowK: N = float(1).sub(smoothstep(REF.grey - 1.5, REF.grey + 0.5, yb));
     face.mulAssign(mix(float(1), float(R5.lowLift), lowK.mul(outF)));
     const recess: N = smoothstep(0.9, 0.55, OC.x).mul(outF);
-    face.assign(mix(face, vec3(dot(face, LUMA)).mul(vec3(...R5.recessTint)), recess.mul(R5.recess)));
+    face.assign(mix(face, vec3(dot(face, LUMA)).mul(vec3(...R5.recessTint)), recess.mul(R5.recess * LAB.recess)));
     if (r5on && LAB.crisp > 0) {
       // (faces2) the recess's damp edge: where the relief keeps the sky off past a cut, a darker stain with an edge a
       // pixel wide, ragged by a streaky noise down the wall (lab: ?cliffcrisp=k)
