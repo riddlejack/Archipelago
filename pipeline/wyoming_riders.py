@@ -273,6 +273,26 @@ def model() -> None:  # runs inside Blender
             bpy.ops.object.modifier_apply(modifier="dec")
     for k, r in (("horse", 0.75), ("hair", 0.4), ("saddle", 0.4), ("bridle", 0.4)):
         decimate(by[k], r)
+    # the body's own marks as COLOR_0 (on the walk's first frame, after the decimation): r how far down a leg (1 at
+    # the hoof's sole, 0 at 0.55 m, over the knee and the hock: the points and the socks), g which leg ((k + 0.5) / 4:
+    # near fore, off fore, near hind, off hind; 0 off the legs), b the face's front along its midline (a blaze)
+    scene.frame_set(0)
+    dg = bpy.context.evaluated_depsgraph_get()
+    hb = by["horse"]
+    e = hb.evaluated_get(dg)
+    m = e.to_mesh()
+    Pb = np.array([tuple(hb.matrix_world @ v.co) for v in m.vertices])
+    Nb = np.array([tuple((hb.matrix_world.to_3x3() @ v.normal).normalized()) for v in m.vertices])
+    e.to_mesh_clear()
+    knee = 0.55 / unit
+    down = np.clip(1.0 - Pb[:, 2] / knee, 0, 1)
+    leg = np.where(Pb[:, 2] < knee * 1.25, (np.where(Pb[:, 1] < seat_y, 0, 2) + np.where(Pb[:, 0] > 0, 0, 1) + 0.5) / 4, 0)
+    head_y = (arm.matrix_world @ arm.pose.bones[next(n for n in names if n.startswith("BN_Head_00"))].head).y
+    face = np.clip((0.75 - np.abs(Pb[:, 0]) / (0.06 / unit)), 0, 1) * np.clip((-Nb[:, 1] - 0.2) / 0.4, 0, 1) * (Pb[:, 1] < head_y + 1.5 / 10 / unit)
+    col = hb.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    for k, c in enumerate(col.data):
+        c.color = (float(down[k]), float(leg[k]), float(face[k]), 1.0)
+    hb.data.color_attributes.active_color = col
     for o in by.values():
         while len(o.data.uv_layers) > 1:
             o.data.uv_layers.remove(o.data.uv_layers[-1])
