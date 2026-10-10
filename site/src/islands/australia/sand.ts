@@ -15,7 +15,7 @@
 // Only the drifts go into the geometry (the patches' vertex stage); the finer parts bend the shading normal only. In
 // TSL, Perlin noise (three's MaterialX mx_noise_float) and sines: no texture, since the ground's fragment stage is at
 // WebGPU's sixteen sampled textures.
-import { Fn, If, cameraPosition, clamp, dFdx, dFdy, float, floor, int, length, max, mix, mx_noise_float, normalize, positionWorld, sin, smoothstep, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
+import { Fn, If, cameraPosition, clamp, dFdx, dFdy, float, floor, int, length, max, min, mix, mx_noise_float, normalize, positionWorld, sin, smoothstep, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../tsl-helpers';
 import { FP_OLD, keepCycles, pixelFoot } from '../footprint';
 import type { GroundInputs, IslandContext, TslNode } from '../types';
@@ -34,8 +34,9 @@ export const SAND_R3 = typeof location !== 'undefined' && new URLSearchParams(lo
 /** The swash marks are off (his review 5 wanted the thin crack-like lines gone; seen by toggling them at a beach pose, October 9).
  *  `?swash=on` draws them, for comparing. */
 const SWASH = typeof location !== 'undefined' && new URLSearchParams(location.search).get('swash') === 'on';
-/** `?sandoff=hummocks,far,shade`: one of round four's rungs left out, for the lab (read once). */
-const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
+/** `?sandoff=hummocks,far,shade,low,drifts`: one of round four's rungs (or round five's sand seen low, the drifts'
+ *  relief) left out, for the lab (read once). (The beach's second colour is off since round five: def.ts, ?beachdrift=on.) */
+export const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
 
 /** `?wetoff=edge,grade,still,ragged,matte`: the wet band's parts one at a time, for the lab (round five, builder wet): edge
  *  the still band's top as round four's gradient, grade
@@ -306,6 +307,45 @@ export function farSand(g: GroundInputs): TslNode {
 }
 
 /**
+ * The dry sand seen low (round five, builder sandfar; his review 5: from the beach, the distant sand looked coarse). From an eye a few metres up, the dry sand from about 30 m on was
+ * the layers' mean colour under the soft drifts and nothing else: the far layer goes by 7 cm a pixel (farSand, for
+ * his lookout), and a drawn pattern can hold only while it spans eight pixels down the screen, where a pixel there
+ * reaches a metre or more of sand. A camera sees more than that: each pixel averages its long strip of sand, so the
+ * rows are uncorrelated, but across the view it resolves a few centimetres, and the sand reads as a fine streaky grain.
+ * His frame australia-20260317-002 (Gibson Steps beach, 13:52, 80 mm), brought to the site's pixel at a 50 degree
+ * view, has that across the view: 0.18 to 0.2% of the sand's brightness pixel to pixel at 56 to 226 m, where the render had
+ * 0.09 to 0.15%. A mipmapped map read with the ground's sixteen-fold anisotropy does that average itself, and never
+ * crawls: so the dry sand is the same CC0 set again at a large scale (37 m: its texels near the pixel's width there,
+ * so it holds to 130 to 200 m from an eye 2 to 3.5 m up), only where the view is low (the pixel's long axis over 6
+ * to 10 times its short: under 6 to 10 degrees), taking over as the far layer goes. His lookout sees the beach 10 to
+ * 18 degrees down (the long axis under six times the short), so it has none of it. `?sandoff=low` without it; lab numbers (read once):
+ * `?grazetile=` its scale (m), `?grazec=` its light and dark.
+ */
+const qnum = (name: string, fallback: number): number => {
+  const v = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get(name)) : NaN;
+  return Number.isFinite(v) && v > 0 ? v : fallback;
+};
+export const GRAZE_TILE = qnum('grazetile', 37);
+export const GRAZE_CONTRAST = qnum('grazec', 0.6);
+/** Its bump (round five, builder sandfar2): 0.15, where sandfar had the beach's far 0.35. The bump is what put the
+ *  rows apart: row-to-row spread (gy) at 40 to 80 / 80 to 160 m from P3 and 40 to 80 from L1, against his frame -002's
+ *  0.43 to 0.57%: 0.68/0.69/0.82 at 0.35, 0.59/0.44/0.57 at 0.15, 0.57/0.33/0.47 with none, 0.51/0.20/0.35 without the
+ *  layer; across the view (gx, his 0.18 to 0.20%) 0.21/0.16/0.29 at 0.15, 0.15/0.08/0.26 without it. `?grazer=` (lab). */
+export const GRAZE_RELIEF = qnum('grazer', 0.15);
+
+/** The dry sand seen low: its share (def.ts, beachLow). */
+export function lowSand(g: GroundInputs): TslNode {
+  if (OFF.has('low') || g.position !== positionWorld) return float(0);
+  const px: TslNode = dFdx(g.position);
+  const py: TslNode = dFdy(g.position);
+  const a = length(px);
+  const b = length(py);
+  const f = pixelFoot(px, py);
+  const low = smoothstep(6, 10, max(a, b).div(max(min(a, b), 1e-6)));
+  return low.mul(smoothstep(0.045, 0.07, f));
+}
+
+/**
  * Metres of relief on the beach. On the patches' vertex stage only the drifts; on the ground's fragment stage (where
  * the ground's position is three's positionWorld itself) the finer parts too, each by its own size against the pixel.
  */
@@ -317,7 +357,7 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
   const n11 = g.noise(11);
   const n25 = g.noise(2.5);
   // the drifts (round two's): swells about 11 m across, 12 cm high, and lumps of 2.5 m
-  const drifts = n11.b.sub(0.5).mul(0.24).add(n25.g.sub(0.5).mul(0.06)).mul(upper);
+  const drifts = OFF.has('drifts') ? float(0) : n11.b.sub(0.5).mul(0.24).add(n25.g.sub(0.5).mul(0.06)).mul(upper);
   if (r2 || g.position !== positionWorld) return drifts;
 
   const p: TslNode = g.position.xz;
