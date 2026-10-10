@@ -1,6 +1,6 @@
 // ?diag=1 on the islands page: a few lines of small text in the window's top right that a screenshot can read, for
 // a stranger's machine (a phone, a work laptop) where there are no DevTools:
-//   the system and browser, and whether the browser offers WebGPU at all (gpu api yes/no)
+//   the system and browser, and whether WebGPU could run here (webgpu yes, no adapter, or no api), whatever the island took
 //   the backend in use (webgpu or webgl2) and the adapter's description where the browser gives it
 //   the device pixel ratio, the window in CSS px and the canvas's drawing buffer
 //   the governor's tier (governor.ts), the antialias in force and the rate lock (stride 2: every second frame)
@@ -31,22 +31,28 @@ function system(): string {
   return `${os.replace(/_/g, '.')} · ${name}${/Mobile/.test(ua) ? ' mobile' : ''}`;
 }
 
-/** The adapter's description: WebGPU's adapter info, or WebGL's (unmasked where the browser allows) renderer string. */
+/** The adapter's description: WebGL's renderer string (unmasked where the browser allows), or WebGPU's adapter info. */
 async function adapterOf(h: IslandHandle): Promise<string> {
   try {
-    // three's backends hold the device (WebGPU) or the context (WebGL2); neither is in three's types
-    const be = (h.ctx.renderer as unknown as { backend?: { device?: { adapterInfo?: AdapterInfo }; gl?: WebGL2RenderingContext } }).backend;
-    const gl = be?.gl;
+    // a canvas with a WebGL2 context returns that same context; a WebGPU canvas returns null
+    const gl = h.ctx.renderer.domElement.getContext('webgl2');
     if (gl) {
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     }
-    const i = be?.device?.adapterInfo ?? (await (navigator as unknown as { gpu?: { requestAdapter(): Promise<{ info?: AdapterInfo } | null> } }).gpu?.requestAdapter())?.info;
-    if (!i) return '';
-    return [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ');
+    // three's WebGPU backend holds the device (not in three's types)
+    const dev = (h.ctx.renderer as unknown as { backend?: { device?: { adapterInfo?: AdapterInfo } } }).backend?.device;
+    const i = dev?.adapterInfo ?? (await gpuAdapter())?.info;
+    return i ? [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ') : '';
   } catch (e) {
     return `(${String(e).slice(0, 40)})`;
   }
+}
+
+/** A WebGPU adapter of the browser's own, or null: whether WebGPU could run here, whichever backend the island took. */
+async function gpuAdapter(): Promise<{ info?: AdapterInfo } | null> {
+  const gpu = (navigator as unknown as { gpu?: { requestAdapter(o?: object): Promise<{ info?: AdapterInfo } | null> } }).gpu;
+  return gpu ? gpu.requestAdapter({ powerPreference: 'high-performance' }) : null;
 }
 
 export function startDiag(): void {
@@ -73,6 +79,9 @@ export function startDiag(): void {
 
   const sys = system();
   const gpuApi = 'gpu' in navigator;
+  /** 'yes' with an adapter, 'no adapter' when the API is there and gives none, or the error */
+  let webgpu = gpuApi ? '?' : 'no api';
+  if (gpuApi) gpuAdapter().then((a) => (webgpu = a ? 'yes' : 'no adapter'), (e: unknown) => (webgpu = `error ${String(e).slice(0, 30)}`));
   let adapter = '';
   let adapterFor: IslandHandle | null = null;
   /** when the island now chosen was chosen (ms on the page's clock), and when it came up (null until then) */
@@ -84,7 +93,12 @@ export function startDiag(): void {
   const read = () => {
     const s = w.__islandsPage?.state();
     const h = w.__island?.handle ?? null;
-    const i = h ? (w.__island?.info() ?? null) : null;
+    let i: IslandInfo | null = null;
+    try {
+      i = h ? (w.__island?.info() ?? null) : null;
+    } catch (e) {
+      note(`info(): ${String((e as Error)?.message ?? e)}`);
+    }
     const now = ticks.length ? ticks[ticks.length - 1] : performance.now();
     const iv: number[] = [];
     for (let k = 1; k < ticks.length; k++) if (ticks[k] >= now - 2000) iv.push(ticks[k] - ticks[k - 1]);
@@ -92,7 +106,8 @@ export function startDiag(): void {
     return {
       sys,
       gpuApi,
-      backend: i?.backend ?? null,
+      webgpu,
+      backend: i?.backend ?? (h ? 'island, no info' : null),
       adapter,
       dpr: devicePixelRatio,
       css: [innerWidth, innerHeight],
@@ -114,7 +129,7 @@ export function startDiag(): void {
   const show = (): void => {
     const d = read();
     el.textContent = [
-      `${d.sys} · gpu api ${d.gpuApi ? 'yes' : 'no'}`,
+      `${d.sys} · webgpu ${d.webgpu}`,
       `${d.backend ?? 'no island'}${d.adapter ? ` · ${d.adapter}` : ''}`,
       `dpr ${r1(d.dpr)} · css ${d.css.join('x')} · buf ${d.buffer ? d.buffer.join('x') : '-'}`,
       `tier ${d.tier ?? '-'} · ${d.aa ?? '-'} · ${d.lock ?? '-'}`,

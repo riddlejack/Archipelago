@@ -6,15 +6,16 @@
 //   node tools/page-checks/phone.mjs http://127.0.0.1:4723/lab/islands/ /tmp/phone
 //
 // PHONE (default pixel7): pixel7 = 412 x 915 CSS px at 2.625 (Chrome on Android, a Pixel 7's viewport); WIDTH, HEIGHT,
-// DPR override. CPU (default 4) throttles the page's script. LOCK=0 skips the timing lock and the GPU timing.
+// DPR override. CPU (default 4) throttles the page's script. LOCK=0 skips the timing lock and the GPU timing. ONLY=A or
+// ONLY=B runs one of the two loads (B is best run with nothing else of yours on the GPU, such as a simulator).
 // Per island, two loads, each in a fresh browser:
 //   A (the governor free, CPU throttled, ?diag=1): does it come up; ms and bytes to the page saying it is up; the
 //     console's errors; info() (backend, tier, drawing buffer); GPU memory by allocation (audit-spy.mjs); the diag
 //     line's text; a screenshot (phone-<island>.jpg); a touch drag on the island (the heading's change against the
 //     drift's over the same time); a tap on Enter, then the room (ms to the room's address, room-<island>.jpg).
 //     SWIPE=1 adds, on the first island, a swipe right to left on the words: the next island chosen and up.
-//   B (?tier=0 held, CPU not throttled, under the timing lock, Chrome with WebGPU timestamps): the GPU's busy time a
-//     frame at the start view over 3 s, median and p95, and GPU memory at full quality.
+//   B (?tier=0, then ?tier=3, the governor's floor before the still; CPU not throttled; under the timing lock; Chrome
+//     with WebGPU timestamps): the GPU's busy time a frame at the start view over 3 s, median and p95, and GPU memory.
 // Writes phone.json and prints one line per island.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -33,6 +34,7 @@ const QUERY = { abisko: 'cut=shore100', 'sand-to-sea': 'extent=cb&plants=kit' };
 const W = Number(process.env.WIDTH ?? 412), H = Number(process.env.HEIGHT ?? 915), DPR = Number(process.env.DPR ?? 2.625);
 const CPU = Number(process.env.CPU ?? 4);
 const LOCK = process.env.LOCK !== '0';
+const ONLY = process.env.ONLY ?? '';
 const UA = 'Mozilla/5.0 (Linux; Android 16; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36';
 const LOCKSH = '~/Documents/ChatGPT/Personal Website/tools/page-checks/timing-lock.sh';
 const OWNER = 'ship-phones';
@@ -87,7 +89,7 @@ for (const [k, island] of ISLANDS.entries()) {
   const addr = `${url}?${[`island=${island}`, QUERY[island], 'diag=1'].filter(Boolean).join('&')}`;
   const R = { island, addr };
   // ---- A: function, the governor free
-  {
+  if (ONLY !== 'B') {
     const { chrome, page, st, ev } = await open({ cpu: CPU, timestamps: false });
     try {
       const t0 = Date.now();
@@ -151,26 +153,32 @@ for (const [k, island] of ISLANDS.entries()) {
     } finally { await chrome.close(); }
   }
   // ---- B: the GPU's time a frame at the phone's pixels (this Mac's GPU), tier 0 held, under the lock
-  if (LOCK) {
+  if (LOCK && ONLY !== 'A') {
     try { execFileSync(LOCKSH, ['acquire', OWNER, '900'], { stdio: 'ignore' }); } catch { R.gpu = { skipped: 'lock not acquired' }; }
     if (!R.gpu) {
-      const { chrome, page, ev } = await open({ cpu: 1, timestamps: true });
+      R.gpu = {};
       try {
-        const t0 = Date.now();
-        await page.send('Page.navigate', { url: `${addr.replace('diag=1', 'tier=0')}` });
-        await waitUp(ev, t0);
-        await sleep(5000);
-        await ev('__spy.start()');
-        await sleep(3000);
-        await ev('__spy.stop()');
-        const got = await ev('__spy.take().then((t) => ({ busy: t.frames.filter((f) => f.gpu && f.gpu.n).map((f) => f.gpu.busy), script: t.frames.map((f) => f.script), n: t.frames.length }))');
-        R.gpu = { busyMed: r(q(got.busy ?? [], 0.5), 2), busyP95: r(q(got.busy ?? [], 0.95), 2), scriptMed: r(q(got.script ?? [], 0.5), 2), frames: got.n, headless: headless(),
-          canvas: await ev('__island.info()?.canvas'), mem: await ev('__spy.memory()') };
-      } finally { await chrome.close(); try { execFileSync(LOCKSH, ['release', OWNER], { stdio: 'ignore' }); } catch {} }
+        // tier 0 (full quality) and tier 3 (the governor's floor before the still): each in a fresh browser
+        for (const tier of [0, 3]) {
+          const { chrome, page, ev } = await open({ cpu: 1, timestamps: true });
+          try {
+            const t0 = Date.now();
+            await page.send('Page.navigate', { url: `${addr.replace('diag=1', `tier=${tier}`)}` });
+            await waitUp(ev, t0);
+            await sleep(5000);
+            await ev('__spy.start()');
+            await sleep(3000);
+            await ev('__spy.stop()');
+            const got = await ev('__spy.take().then((t) => ({ busy: t.frames.filter((f) => f.gpu && f.gpu.n).map((f) => f.gpu.busy), script: t.frames.map((f) => f.script), n: t.frames.length }))');
+            R.gpu[`t${tier}`] = { busyMed: r(q(got.busy ?? [], 0.5), 2), busyP95: r(q(got.busy ?? [], 0.95), 2), scriptMed: r(q(got.script ?? [], 0.5), 2), frames: got.n, headless: headless(),
+              canvas: await ev('__island.info()?.canvas'), memMB: (await ev('__spy.memory()'))?.total };
+          } finally { await chrome.close(); }
+        }
+      } finally { try { execFileSync(LOCKSH, ['release', OWNER], { stdio: 'ignore' }); } catch {} }
     }
   }
   out.push(R);
-  const m = R.gpuMemFree?.total, g = R.gpu?.busyMed;
-  console.log(`${island}: up ${R.up ? (R.up.failed ? 'FAILED' : r(R.up.ms / 1000)) : 'never'} s, ${R.bytesToUpMB} MB to up, ${R.info?.backend} tier ${R.info?.tier} buf ${R.info?.canvas?.join('x')}, GPU mem ${m} MB (tier0 ${R.gpu?.mem?.total}), Mac-GPU ${g} ms (p95 ${R.gpu?.busyP95}) at phone px; drag ${R.drag?.dragDeg} deg (drift ${R.drag?.driftDeg}); enter ${R.enter?.room ?? 'no room'} ${R.enter?.roomMs ?? ''} ms; problems ${R.problems?.length}`);
+  const m = R.gpuMemFree?.total, g0 = R.gpu?.t0, g3 = R.gpu?.t3;
+  console.log(`${island}: up ${R.up ? (R.up.failed ? 'FAILED' : r(R.up.ms / 1000)) : 'never'} s, ${R.bytesToUpMB} MB to up, ${R.info?.backend} tier ${R.info?.tier} buf ${R.info?.canvas?.join('x')}, GPU mem ${m} MB; Mac-GPU at phone px: tier 0 ${g0?.busyMed} ms (p95 ${g0?.busyP95}, ${g0?.memMB} MB), tier 3 ${g3?.busyMed} ms (p95 ${g3?.busyP95}), headless ${g0?.headless}; drag ${R.drag?.dragDeg} deg (drift ${R.drag?.driftDeg}); enter ${R.enter?.room ?? 'no room'} ${R.enter?.roomMs ?? ''} ms; problems ${R.problems?.length}`);
   writeFileSync(join(outDir, 'phone.json'), JSON.stringify(out, null, 1));
 }
