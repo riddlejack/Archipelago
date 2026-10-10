@@ -311,6 +311,7 @@ async function build(
     ground: def.light?.fill?.ground ?? 0x6b6258,
     fill: def.light?.fill?.intensity ?? (def.light?.sky ? 0 : 1.25),
     environment: def.light?.sky ?? null,
+    near: def.light?.near,
   });
   scene.add(light.sun, light.sun.target, light.fill);
   if (def.sun) {

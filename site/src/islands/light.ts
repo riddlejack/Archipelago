@@ -445,7 +445,7 @@ class NearOrSlabShadow extends ShadowBaseNode {
 
 export function makeLight(
   box: LightBox,
-  o: { sunColor: ColorRepresentation; sunIntensity: number; sky: ColorRepresentation; ground: ColorRepresentation; fill: number; environment?: SkySpec | null },
+  o: { sunColor: ColorRepresentation; sunIntensity: number; sky: ColorRepresentation; ground: ColorRepresentation; fill: number; environment?: SkySpec | null; near?: boolean },
 ): IslandLight {
   // The sky is filtered into the environment's mips here, with a generator of the island's own, and both are
   // freed with the island: left to three (scene.environment = the drawn map) every mount would leave a
@@ -479,7 +479,7 @@ export function makeLight(
 
   // ---- the near maps (the head of this file): lights that are never in the scene hold their cameras and matrices
   const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
-  const nearWanted = query?.get('near') !== 'off';
+  const nearWanted = query?.get('near') !== 'off' && o.near !== false;
   /** Whether the filters spread by the sun's size: the blocker search runs only with the near maps (set as the shaders are built). */
   let soft = false;
   const softLive = (): boolean => soft && query?.get('pcss') !== 'off';

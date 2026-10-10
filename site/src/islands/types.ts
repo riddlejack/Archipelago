@@ -1097,6 +1097,10 @@ export interface IslandDef {
      *  linear-light radiances as sRGB hex times `intensity` (default 1); `glow` is how much brighter the sky is
      *  round the sun (default 0.6); `ground` is what the lower half gives back (the bounce off sand, snow). */
     sky?: { zenith?: ColorRepresentation; horizon?: ColorRepresentation; ground?: ColorRepresentation; intensity?: number; glow?: number };
+    /** The near shadow maps (light.ts, the head): false leaves the island on the slab's map alone, as ?near=off does
+     *  (round five: Abisko's ground read every near map as shadowed, black in close views; its key is the soft
+     *  aurora, which the slab's map holds). Default true. */
+    near?: boolean;
   };
   camera?: {
     /** ROUND FOUR (works): the start view as one line, as the C key copies it (`abisko 12.30,4.50,-6.70 h123.4 p-12.0
