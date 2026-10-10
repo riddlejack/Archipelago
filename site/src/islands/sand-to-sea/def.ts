@@ -32,6 +32,7 @@ import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
 import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
+import { YELLOW_LEGGED, createGulls } from '../touches/gulls';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
 /** The island's minute: his dune photograph's own (DSC_5106, 16:43 GMT; the sun stands 25 degrees up), the director's
@@ -608,6 +609,16 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
 
       const road = roadMesh ? createRoad({ ctx, doc: roadDoc, metaRoads: meta.roads ?? [], toWorld }) : null;
       if (road) ctx.world.add(road.group);
+      // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=off|<n>)
+      if (capeOnly) {
+        const wf = meta.wind.formentor ?? meta.wind.dunes, w = bearingToWorld(wf.towardDeg, 0, up), sv = meta.lighthouse.survey;
+        const tower: [number, number] = sv ? [sv.towerWorld[0], sv.towerWorld[2]] : [lx, lz];
+        createGulls(ctx, {
+          species: YELLOW_LEGGED, count: 5, coast: { from: [-370, -215], to: [265, -178], seaward: [0, -1] },
+          wind: { toward: [w[0], w[2]], speed: wf.mph * 0.44704 }, over: tower,
+          obstacles: [{ x: tower[0], z: tower[1], r: 11, top: (sv ? sv.towerTopY : TERRACE_Y + LIGHTHOUSE.lampHeight + 3) - SEA }],
+        });
+      }
       // the door: the camera down to the hill as night falls, the dark (arrival.ts); the old lab switch plays the same
       const seam = {
         ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
