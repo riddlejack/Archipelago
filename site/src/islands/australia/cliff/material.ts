@@ -99,6 +99,9 @@ const FAR_FP: [number, number] = [0.012, 0.06];
  *  down the wall (two sets, `run` and `run2`: across, up, metres; their spreads `jit`, `jit2`), both by a fine mottle
  *  (`fine`). Inside, the shade is the occlusion's own, at least `floor`, times `gain` (so its edge is a step). */
 const OCC_CRISP = { t: 0.45, tb: 0.15, run: [0.3, 2.5] as [number, number], jit: 0.05, run2: [1.2, 7] as [number, number], jit2: 0.07, fine: 0.035, gain: 1.0, floor: 0.5, soft: 0.35 };
+/** (round five, faces5) The shape's light crisp beyond his frame (cliffMaterial's nLit): the turn from the wall's own
+ *  normal (1 - cos) where the arris falls, the turn's gain either side of it, and the runs' spread on it. */
+const NCRISP = { t: 0.05, lo: 0.3, hi: 1.8, jit: 0.02, comp: 0.25 };
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];
@@ -303,6 +306,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   let OCy: N = OC.y;
   let ocCore: N = float(1);
   let OCr: N = OC.x;
+  let ocDbg: N = vec3(OC.x, OC.y, 0);
   if (ocOn && OT) {
     const sW: N = A.x.sub(A.x.div(10000).floor().mul(10000));
     const wI: N = A.x.div(10000).floor();
@@ -332,6 +336,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     OCx = mix(OC.x, float(1).sub(qS.mul(kS)).clamp(0, 1), outside);
     OCy = mix(OC.y, float(1).sub(qB.mul(kS)).clamp(0, 1), outside);
     OCr = mix(OC.x, op.r, outside);
+    ocDbg = vec3(qS, ocCore, qB);
   }
   // the sky an overhang above leaves (cliff z: the column's own, 18 m under it) beyond his frame left to the occlusion
   const Az: N = SH.has('l') ? float(1) : ocOn ? mix(A.z, float(1), outside) : A.z;
@@ -341,6 +346,40 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
 
   const wp: N = positionWorld;
   const nW: N = normalize(nGeo);
+  // ---- (round five, faces5) the shape's light crisp beyond his frame. The bake's slots, clefts and lips are troughs
+  // and shelves a few metres across, drawn at the levels' 0.6 to 1.2 m spacing, so their light came and went over
+  // metres: the soft dark bars at his pose 12 (45% of their darkness the normal's light, 43% the occlusion's). Rock
+  // turns at an arris: where the normal turns from the wall's own (its seaward normal) by less than NCRISP.t it is
+  // drawn nearer the wall's (gain lo), past it the full turn and more (gain hi), the edge a pixel wide and ragged by
+  // runs down the wall. The light only (nLit); the grain's projection keeps the smooth normal. Lab only (off by
+  // default: at pose 12 the bars' edge 43 -> 38 cm, but at 100 m 46 -> 53 cm and chroma +0.3): ?cliffnc=t,lo,hi,jit,comp
+  // (NCRISP's values: ?cliffnc=0.05,0.3,1.8,0.02,0.25)
+  let nLit: N = nW;
+  const ncq = (ctx.query.get('cliffnc') ?? '').split(',').map(Number);
+  const NC = { t: NCRISP.t, lo: NCRISP.lo, hi: NCRISP.hi, jit: NCRISP.jit, comp: NCRISP.comp };
+  if (ncq.length === 5 && ncq.every(Number.isFinite)) [NC.t, NC.lo, NC.hi, NC.jit, NC.comp] = ncq;
+  if (ncq.length === 5 && ncq.every(Number.isFinite) && ctx.query.get('cliffr5') !== '0') {
+    const sC: N = A.x.sub(A.x.div(10000).floor().mul(10000));
+    const nzC = (a: number, b: number, ss: N, yy: N, ch: 'r' | 'g' | 'b' | 'a'): N =>
+      texture(tex.noise, vec2(ss.div(a * 8), yy.div(b * 8)))[ch].mul(0.6).add(texture(tex.noise, vec2(ss.add(37.1).div(a * 0.382 * 8), yy.add(5.3).div(b * 0.447 * 8)))[ch].mul(0.4));
+    const nRef: N = normalize(vec3(SEAW.x, 0, SEAW.y));
+    const turn: N = float(1).sub(dot(nW, nRef));
+    const jitC: N = nzC(0.35, 2.8, sC.add(29.3), wp.y, 'a').sub(NMEAN.a).div(0.11).mul(NC.jit)
+      .add(nzC(0.14, 0.18, sC.add(3.1), wp.y, 'g').sub(NMEAN.g).div(0.11).mul(NC.jit * 0.5));
+    const tq: N = turn.add(jitC);
+    const fwC: N = fwidth(tq).mul(0.75).add(0.002);
+    const arris: N = smoothstep(float(NC.t).sub(fwC), float(NC.t).add(fwC), tq);
+    const kC: N = float(1).sub(Aw).clamp(0, 1);
+    // the turn as an angle about the wall's normal: under the arris taken down by lo; past it a facet: at least the
+    // arris' angle times hi, the turn's own variation over it pressed by comp (so a slot's side reads as a plane)
+    const cosT: N = dot(nW, nRef).clamp(-1, 1);
+    const dT: N = nW.sub(nRef.mul(cosT));
+    const dir: N = dT.div(dT.length().max(1e-5));
+    const ang: N = dT.length().clamp(0, 1).asin().mul(step(float(0), cosT).mul(2).sub(1)).add(float(Math.PI / 2).mul(float(1).sub(step(float(0), cosT)))).toVar();
+    const thT = Math.acos(1 - NC.t);
+    const ang2: N = mix(ang.mul(NC.lo), float(thT * NC.hi).add(ang.sub(thT).max(0).mul(NC.comp)), arris);
+    nLit = normalize(mix(nW, nRef.mul(ang2.cos()).add(dir.mul(ang2.sin())), kC));
+  }
   // triplanar weights and the three planes' coordinates in metres (walls: along and up; top: x and z)
   const bx: N = max(nW.x.abs().pow(4).sub(0.02), 0);
   const by: N = max(nW.y.abs().pow(4).sub(0.02), 0);
@@ -596,7 +635,10 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     }
     // (round five, faces) beyond his frame the rock's chroma brought toward his, a little more as the pixel's footprint
     // grows (far off his rock is a mixture of gold, grey lichen and shade; ours fades to the gold's mean)
-    const desat: N = mix(float(R5.desat[0]), float(R5.desat[1]), smoothstep(0.02, 0.1, fwidth(y))).mul(outF).mul(isRock);
+    // (faces5) lab: ?cliffdesat=near,far
+    const dq = (ctx.query.get('cliffdesat') ?? '').split(',').map(Number);
+    const DS = dq.length === 2 && dq.every(Number.isFinite) ? dq : R5.desat;
+    const desat: N = mix(float(DS[0]), float(DS[1]), smoothstep(0.02, 0.1, fwidth(y))).mul(outF).mul(isRock);
     const buffL = R5.buff[0] * 0.2126 + R5.buff[1] * 0.7152 + R5.buff[2] * 0.0722;
     albedo.assign(mix(albedo, vec3(...R5.buff).mul(dot(albedo, LUMA).div(buffL)), desat));
     return albedo;
@@ -624,7 +666,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
       push.addAssign(bump(tex.pitNor, mz, 1.6, [0.29, 0.71], vec3(1, 0, 0), vec3(0, 1, 0), 0.9).mul(wz));
     }
     push.addAssign(bump(tex.pitNor, my, 2.3, [0.5, 0.1], vec3(1, 0, 0), vec3(0, 0, -1), 0.6).mul(wy));
-    const nb: N = normalize(nW.add(push));
+    const nb: N = normalize(nLit.add(push));
     // the close skin's height (8 cm at full depth) bends the normal: the surface gradient from screen derivatives
     const hm: N = rh.mul(reliefK).mul(0.08);
     const dpx: N = dFdx(wp);
@@ -649,7 +691,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   };
   placeSun();
   ctx.onFrame(placeSun);
-  const nL: N = SH.has('n') ? normalize(vec3(SEAW.x, 0, SEAW.y)) : nW;
+  const nL: N = SH.has('n') ? normalize(vec3(SEAW.x, 0, SEAW.y)) : nLit;
   const ns: N = dot(nL, sunDir);
   const skyDir: N = float(SKY_DIR[0]).add(nL.y.mul(float(SKY_DIR[1]).add(nL.y.mul(SKY_DIR[2])))).add(ns.mul(float(SKY_DIR[3]).add(ns.mul(SKY_DIR[4]))));
   const skyOn = ctx.query.get('cliffskydir') !== '0';
@@ -694,6 +736,12 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     m.aoNode = float(0);
     const inMap: N = SMd ? step(float(SMd.wall * 10000 - 0.5), A.x).mul(step(A.x, float(SMd.wall * 10000 + 9999))) : float(0);
     m.emissiveNode = vec3(Aw.clamp(0, 1), inMap, OC.x).mul(0.8).add(0.02);
+  }
+  // (faces5) lab: ?cliffdebug=occ shows the occlusion per pixel: the sky's (1 minus) red, the crisp core green, the beach's blue
+  if (ctx.query.get('cliffdebug') === 'occ') {
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    m.emissiveNode = ocDbg.mul(0.8).add(0.02);
   }
   if (ctx.query.get('cliffdebug') === 'stain') {
     m.colorNode = vec3(0);
