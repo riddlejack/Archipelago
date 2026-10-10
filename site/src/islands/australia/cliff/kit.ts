@@ -479,7 +479,10 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     if (!g) return null;
     const mesh = new Mesh(g.geometry, material);
     mesh.name = `australia cliff kit ${L.pieces[0].s.toFixed(0)} L${level}`;
-    mesh.castShadow = true;
+    // the rock does not cast: the old sheet sunk behind it casts the cliff's shadow as before (the sun is behind the
+    // face at his minute, so the face is in its own shade either way), and a level's change then never redraws the
+    // shadow map
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.renderOrder = ctx.order.ground;
     mesh.userData.triangles = g.triangles;
@@ -527,7 +530,6 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
         L.mesh[L.shown]!.visible = false;
         L.mesh[want]!.visible = true;
         L.shown = want;
-        ctx.shadows.invalidate();
       }
       // let the fine level go well past its range
       if (L.mesh[0] && L.shown === 1 && d > NEAR * 1.6) {
