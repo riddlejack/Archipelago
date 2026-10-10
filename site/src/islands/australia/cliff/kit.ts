@@ -1,0 +1,490 @@
+// Round six, trial 1 (`?rock=kit`): the stretch of wall A in his frame (stations 34 to 186, the foot to the brink)
+// built from scanned rock instead of the painted sheet. cliff.ts calls build() before it makes the face's meshes.
+//
+// The rock: three CC0 photogrammetry scans of bedded sea-cliff limestone (Poly Haven's coastal_cliff_02, _04, _01, the
+// Smugglers Cove set), made into a library by pipeline/australia_rock/kit/bake_kit.mjs (its head: simplified to two
+// levels, the depth high-passed so only the rock's own shape from centimetres to a few metres is kept, triangles in
+// 1 m columns, the textures in two atlases), served from /_islands/australia/kit/.
+//
+// The laying. The face is cut into tiers TIER.step metres high (overlapping TIER.over) and each tier into pieces 8 to
+// 15 m along (overlapping OVER); each piece is a window of one scan at its own size (a little taller where a scan's face
+// is short: at most 1.25), mirrored at random, the scans by height (the notched one low, the blocky one high). A
+// piece is bent onto the face's measured sheet (face.ts pointAt: his foot and brink, the overhang under the pale bed,
+// the alcove, the undercut foot): a vertex at (u, v, d) in the scan goes to station s along the wall, height y, and d
+// metres out along the station's normal from the sheet. Its edges dive EDGE metres behind over the overlap, so two
+// neighbours cross inside the overlap and no cut edge shows. Under the talus the piece stands behind it (the sheet is
+// read at the talus top); over the brink it stops under the cap. The old sheet sinks SINK metres behind the stretch
+// (its face rows only: the cap, the bank and the talus stay), so it shows only in the deepest cracks, and comes back
+// over 4 m at each end (the join).
+//
+// Colour: the unit's colour from today's table (material.ts ALBEDO, the units' heights per station as face.ts and
+// material.ts map them: the grey lower third, the burrowed band, the pale bed, the gold face and its three dark beds)
+// with his cover's marks (the stain map: dark, green, pale and the wash) per vertex, times the scan's own detail
+// about its mean (the atlas). Light as the face's (material.ts): the sun and its shadow, the sky by the sheet's own
+// occlusion (face.ts occ) and SKY_DIR, the beach's light thrown back (bounce.ts) by the perturbed normal, the scan's
+// own ambient occlusion on both.
+//
+// Levels: chunks of CHUNK metres of wall; the coarse level for all at mount, the fine one within NEAR metres of the
+// camera (one chunk a frame). Lab: window.__kit reports pieces, chunks and triangles drawn; ?kitnor=0 drops the normal
+// map, ?kitsink=<m> the old sheet's sink, ?kitseed=<n> another laying, ?kitdebug=pieces colours each piece.
+import { BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, NoColorSpace, Vector3 } from 'three/webgpu';
+import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, normalize, normalWorldGeometry, positionWorld, pow, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import type { IslandContext } from '../../types';
+import { loadTexture } from '../../textures';
+import { FIELD, bedY, field, pointAt, type FaceMeta, type Wall } from './face';
+import { stripBounce } from './bounce';
+import { ALBEDO, SAND, SEA } from './material';
+import { REF } from './face';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+const BASE = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/australia/kit`;
+
+/** The stretch (wall A's stations) and where the pieces start and end. */
+export const STRETCH = { wall: 'A', s0: 34, s1: 186, lay0: 32, lay1: 188 };
+/** Tiers: the first's foot, the step between tiers, the overlap; pieces: their length and overlap (metres). */
+const TIER = { y0: -1.2, step: 6.9, over: 0.9, n: 7 };
+const LEN = [8, 15];
+const OVER = 1.1;
+/** How far a piece's edge dives behind over the overlap, and how far the old sheet sinks (metres). */
+const EDGE = 0.7;
+const SINK = 2.6;
+/** A chunk's length along the wall, and the distance within which the fine level is drawn (metres). */
+const CHUNK = 24;
+const NEAR = 75;
+/** cliff.ts's BOUNCE and SKY (the face's calibration at his vantage), and material.ts's SKY_DIR (the dome's sky by direction). */
+const BOUNCE = 3.2;
+const SKY = 0.7;
+const SKY_DIR = [1.0805, -0.1661, -0.1375, 0.2441, 0.1319];
+/** material.ts's veils: his darkening over DARK_SPAN, never past DARK_MAX; the stains' own colours. */
+const DARK_SPAN = 0.8;
+const DARK_MAX = 0.68;
+const CH = { stain: [1.14, 0.985, 0.74], stainLow: [1.16, 0.97, 0.8], wash: [1.0, 1.0, 0.96], moss: [0.76, 1.08, 0.9], flow: [0.98, 0.99, 1.17] };
+/** Which scans lay which tiers (weights per scan in atlas order: 02 blocky, 04 bedded, 01 notched), from the foot up. */
+const MIX = [
+  [0.15, 0.25, 0.6],
+  [0.25, 0.35, 0.4],
+  [0.35, 0.35, 0.3],
+  [0.5, 0.4, 0.1],
+  [0.5, 0.4, 0.1],
+  [0.55, 0.45, 0],
+  [0.55, 0.45, 0],
+];
+
+interface Level { verts: number; tris: number; pos: number; uv: number; index: number; cols: number }
+interface ScanMeta { id: string; x0: number; x1: number; y0: number; y1: number; ncol: number; top: number[]; foot: number[]; levels: Level[]; mean: number[] }
+interface KitMeta { q: number; scans: ScanMeta[] }
+interface Lib { pos: Int16Array; uv: Uint16Array; index: Uint32Array; cols: Uint32Array; remap: Int32Array }
+interface Piece { k: number; s: number; len: number; y: number; h: number; u0: number; v0: number; sv: number; mirror: boolean; bias: number; tier: number; id: number }
+
+export const report = { pieces: 0, chunks: 0, triangles: [0, 0], fine: 0, ms: 0, sink: SINK };
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const hex = (h: number): [number, number, number] => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255].map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+const mix3 = (a: number[], b: number[], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/** The occlusion at (s, y) from the wall's occ rows (face.ts occAt): channel 0 the sky, 1 the beach. */
+function occAt(w: Wall, s: number, y: number, ch: number): number {
+  if (!w.occ || !w.occRows) return 1;
+  const { y0, dy, n } = w.occRows;
+  const i = Math.max(0, Math.min(w.n - 1, s));
+  const i0 = Math.min(w.n - 2, Math.floor(i));
+  const fi = i - i0;
+  const r = Math.max(0, Math.min(n - 1, (y - y0) / dy));
+  const r0 = Math.min(n - 2, Math.floor(r));
+  const fr = r - r0;
+  const o = w.occ;
+  const a = o[(i0 * n + r0) * 2 + ch] * (1 - fr) + o[(i0 * n + r0 + 1) * 2 + ch] * fr;
+  const b = o[((i0 + 1) * n + r0) * 2 + ch] * (1 - fr) + o[((i0 + 1) * n + r0 + 1) * 2 + ch] * fr;
+  return (a * (1 - fi) + b * fi) / 255;
+}
+
+/**
+ * Sinks the old sheet behind the stretch and lays the scanned rock in front of it. Call before the face's meshes are
+ * made (it changes wall A's offsets); resolves once the coarse level is in the world.
+ */
+export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, buf: ArrayBuffer): Promise<void> {
+  const t0 = performance.now();
+  const A = walls.find((w) => w.name === STRETCH.wall);
+  if (!A) return;
+  // the sheet as measured (the laying reads it), then the old face sunk behind the stretch
+  const sheet: Wall = { ...A, off: A.off.slice() };
+  const sink = Number(ctx.query.get('kitsink') ?? SINK);
+  report.sink = sink;
+  const { n: nr } = A.rows;
+  for (let i = STRETCH.lay0 - 2; i <= STRETCH.lay1 + 2; i++) {
+    const k = smooth(STRETCH.s0 - 3, STRETCH.s0 + 1, i) * (1 - smooth(STRETCH.s1 - 1, STRETCH.s1 + 3, i));
+    if (k <= 0) continue;
+    for (let r = 0; r < nr; r++) if (A.kind[i * nr + r] === 0) A.off[i * nr + r] -= Math.round(sink * 100 * k);
+  }
+
+  // his cover's marks over the stretch (make_face.py's stain map), read per vertex
+  const wi = meta.walls.findIndex((w) => w.name === STRETCH.wall);
+  const sm = meta.walls[wi]?.stain;
+  const nc = sm?.channels?.length ?? 3;
+  const stain = sm ? new Uint8Array(buf, sm.offset, sm.ns * sm.ny * nc) : null;
+  const stainAt = (s: number, y: number, out: number[]): void => {
+    out[0] = out[1] = out[2] = out[3] = 0;
+    if (!sm || !stain) return;
+    const fs = (s - sm.s0) / sm.ds;
+    const fy = (y - sm.y0) / sm.dy;
+    if (fs < 0 || fy < 0 || fs > sm.ns - 1 || fy > sm.ny - 1) return;
+    const i = Math.min(sm.ns - 2, Math.floor(fs));
+    const j = Math.min(sm.ny - 2, Math.floor(fy));
+    const a = fs - i;
+    const b = fy - j;
+    for (let c = 0; c < nc; c++) {
+      const at = (ii: number, jj: number): number => stain[(jj * sm.ns + ii) * nc + c];
+      out[c] = (at(i, j) * (1 - a) * (1 - b) + at(i + 1, j) * a * (1 - b) + at(i, j + 1) * (1 - a) * b + at(i + 1, j + 1) * a * b) / 255;
+    }
+  };
+
+  const [kit, bytes, diff, nor] = await Promise.all([
+    fetch(`${BASE}/kit.json`).then((r) => r.json() as Promise<KitMeta>),
+    fetch(`${BASE}/kit.bin`).then(async (r) => new Uint8Array(await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())),
+    loadTexture(`${BASE}/diff.webp`, { preview: false, name: 'australia kit diffuse' }),
+    loadTexture(`${BASE}/nor.webp`, { preview: false, name: 'australia kit normal', colorSpace: NoColorSpace }),
+  ]);
+  ctx.onDispose(() => (diff.dispose(), nor.dispose()));
+  const Q = kit.q;
+  const libs: Lib[][] = kit.scans.map((sc) =>
+    sc.levels.map((L) => ({
+      pos: new Int16Array(bytes.buffer, L.pos, L.verts * 3),
+      uv: new Uint16Array(bytes.buffer, L.uv, L.verts * 2),
+      index: new Uint32Array(bytes.buffer, L.index, L.tris * 3),
+      cols: new Uint32Array(bytes.buffer, L.cols, sc.ncol + 1),
+      remap: new Int32Array(L.verts).fill(-1),
+    })),
+  );
+
+  // ---- the laying (deterministic)
+  let seed = 20260317 + Number(ctx.query.get('kitseed') ?? 6);
+  const rand = (): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pieces: Piece[] = [];
+  const H = TIER.step + TIER.over;
+  for (let tier = 0; tier < TIER.n; tier++) {
+    const y = TIER.y0 + tier * TIER.step;
+    let s = STRETCH.lay0 - rand() * 6;
+    while (s < STRETCH.lay1) {
+      let len = LEN[0] + rand() * (LEN[1] - LEN[0]);
+      if (STRETCH.lay1 - (s + len) < LEN[0] * 0.6) len = Math.max(LEN[0] * 0.6, STRETCH.lay1 - s + 0.5);
+      // the scan, by height
+      const wts = MIX[tier];
+      let r = rand();
+      let k = 0;
+      while (k < wts.length - 1 && r > wts[k]) r -= wts[k++];
+      const sc = kit.scans[k];
+      // a window clear of the grass on top and the beach below, the tallest of a few tries
+      let best: { u0: number; lo: number; hi: number } | null = null;
+      for (let tr = 0; tr < 12; tr++) {
+        const u0 = sc.x0 + 0.5 + rand() * Math.max(0, sc.x1 - sc.x0 - 1 - len);
+        let lo = -Infinity;
+        let hi = Infinity;
+        for (let c = Math.floor(u0 - sc.x0); c < Math.min(sc.ncol, Math.ceil(u0 + len - sc.x0)); c++) {
+          lo = Math.max(lo, sc.foot[c] ?? Infinity);
+          hi = Math.min(hi, sc.top[c] ?? -Infinity);
+        }
+        lo += 0.15;
+        hi -= 0.35;
+        if (!best || hi - lo > best.hi - best.lo) best = { u0, lo, hi };
+        if (hi - lo >= H) break;
+      }
+      const avail = Math.max(1, best!.hi - best!.lo);
+      const sv = Math.min(1.25, Math.max(1, H / avail));
+      const v0 = tier === 0 ? best!.lo : best!.lo + rand() * Math.max(0, avail - H);
+      pieces.push({ k, s, len, y, h: H, u0: best!.u0, v0, sv, mirror: rand() < 0.5, bias: 0, tier, id: pieces.length });
+      s += len - OVER;
+    }
+  }
+  // each piece's mean relief (its coarse level's), so its mean sits on the sheet
+  for (const p of pieces) {
+    const L = libs[p.k][1];
+    const sc = kit.scans[p.k];
+    let sum = 0;
+    let n = 0;
+    for (let c = Math.floor(p.u0 - sc.x0); c < Math.min(sc.ncol, Math.ceil(p.u0 + p.len - sc.x0)); c++) {
+      for (let t = L.cols[c] * 3; t < L.cols[c + 1] * 3; t += 3) {
+        const v = L.index[t];
+        const vv = L.pos[v * 3 + 1] * Q;
+        if (vv < p.v0 || vv > p.v0 + p.h / p.sv) continue;
+        sum += L.pos[v * 3 + 2] * Q;
+        n++;
+      }
+    }
+    p.bias = n ? -sum / n : 0;
+  }
+  report.pieces = pieces.length;
+
+  // the frame: which way +s runs against the scans' +x (a reflection flips the winding)
+  const sMid = (STRETCH.s0 + STRETCH.s1) / 2;
+  const tx = field(A, sMid + 0.5, FIELD.x) - field(A, sMid - 0.5, FIELD.x);
+  const tz = field(A, sMid + 0.5, FIELD.z) - field(A, sMid - 0.5, FIELD.z);
+  const handed = -tz * field(A, sMid, FIELD.nx) + tx * field(A, sMid, FIELD.nz) >= 0 ? 1 : -1;
+
+  // ---- colour of the face at (s, y): the units, and his marks
+  const C = {
+    gold: hex(ALBEDO.gold), goldDeep: hex(ALBEDO.goldDeep), pale: hex(ALBEDO.pale), burrowed: hex(ALBEDO.burrowed), grey: hex(ALBEDO.grey), dark: hex(ALBEDO.dark),
+  };
+  const st = [0, 0, 0, 0];
+  const colourAt = (s: number, y: number, out: Float32Array, o: number): void => {
+    const yb = bedY(y, field(A, s, FIELD.y_grey), field(A, s, FIELD.y_pale), field(A, s, FIELD.bed_c), field(A, s, FIELD.bed_b), field(A, s, FIELD.bed_a));
+    const g1 = 0.5 + 0.5 * Math.sin(s * 0.19 + Math.sin(s * 0.051) * 3);
+    const gold = mix3(C.goldDeep, C.gold, 0.25 + 0.6 * g1);
+    const lower = mix3(C.grey, C.burrowed, smooth(REF.grey - 6.5, REF.grey - 4, yb) * 0.75);
+    let f = mix3(lower, C.pale, smooth(REF.grey - 0.2, REF.grey + 0.2, yb));
+    f = mix3(f, mix3(gold, C.grey, 0.35), smooth(REF.grey + 1.1, REF.grey + 1.6, yb));
+    f = mix3(f, gold, smooth(REF.pale - 0.1, REF.pale + 0.5, yb));
+    const pulse = (a: number, b: number): number => smooth(a - 0.15, a + 0.15, yb) * (1 - smooth(b - 0.15, b + 0.15, yb));
+    f = f.map((c) => c * (1 - pulse(REF.pale - 0.55, REF.pale - 0.15) * 0.45)) as [number, number, number];
+    const darks = Math.min(1, pulse(REF.a - 0.25, REF.a + 0.25) + pulse(REF.b - 0.15, REF.b + 0.15) + pulse(REF.b + 0.62, REF.b + 0.88) + pulse(REF.c - 0.22, REF.c + 0.22));
+    f = mix3(f, C.dark, darks * 0.3);
+    // his marks: the wash (lower third), the dark veils turning to the stain's colour, the pale film
+    stainAt(s, y, st);
+    const lowerK = 1 - smooth(REF.grey - 1, REF.grey + 2, yb);
+    let kept = 1;
+    const veil = (aIn: number, green: number, chroma: number[], reach: number): void => {
+      const a = Math.max(0, Math.min(aIn, Math.max(0, 1 - (1 - DARK_MAX) / kept)));
+      kept *= 1 - a;
+      const lum = 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
+      const tint = mix3(chroma, CH.moss, Math.min(1, green)).map((c) => c * lum);
+      f = mix3(f, tint, smooth(0, reach, a) * 0.8).map((c) => c * (1 - a)) as [number, number, number];
+    };
+    veil(st[3] * lowerK, 0, CH.wash, 0.3);
+    veil(st[0] * DARK_SPAN, st[1] * 1.4, mix3(CH.stain, CH.stainLow, lowerK), 0.55);
+    const lum = 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
+    f = mix3(f, CH.flow.map((c) => c * lum * 1.18), Math.min(1, st[2] * 1.3) * 0.6);
+    out[o] = f[0];
+    out[o + 1] = f[1];
+    out[o + 2] = f[2];
+  };
+
+  // ---- a chunk's geometry at a level
+  const debug = ctx.query.get('kitdebug');
+  const pos3 = new Vector3();
+  const buildChunk = (list: Piece[], level: number): { geometry: BufferGeometry; triangles: number } | null => {
+    const P: number[] = [];
+    const UV: number[] = [];
+    const AT: number[] = [];
+    const IX: number[] = [];
+    const col = new Float32Array(3);
+    for (const p of list) {
+      const sc = kit.scans[p.k];
+      const L = libs[p.k][level];
+      const used: number[] = [];
+      const base = P.length / 3;
+      const vTop = p.v0 + p.h / p.sv;
+      const flip = (p.mirror ? -1 : 1) * handed < 0;
+      for (let c = Math.max(0, Math.floor(p.u0 - sc.x0)); c < Math.min(sc.ncol, Math.ceil(p.u0 + p.len - sc.x0)); c++) {
+        for (let t = L.cols[c] * 3; t < L.cols[c + 1] * 3; t += 3) {
+          const a = L.index[t];
+          const b = L.index[t + 1];
+          const d = L.index[t + 2];
+          const cu = (L.pos[a * 3] + L.pos[b * 3] + L.pos[d * 3]) * (Q / 3);
+          const cv = (L.pos[a * 3 + 1] + L.pos[b * 3 + 1] + L.pos[d * 3 + 1]) * (Q / 3);
+          if (cu < p.u0 || cu > p.u0 + p.len || cv < p.v0 || cv > vTop) continue;
+          // the world height of the centroid: nothing over the brink nor deep in the sand
+          const along = p.mirror ? p.u0 + p.len - cu : cu - p.u0;
+          const s = p.s + along;
+          const yy = p.y + (cv - p.v0) * p.sv;
+          if (s < STRETCH.lay0 - 1 || s > STRETCH.lay1 + 1) continue;
+          if (yy > field(A, s, FIELD.y_brink) + 0.5 || yy < field(A, s, FIELD.y_ground) - 1.2) continue;
+          const tri = [a, b, d];
+          for (let q = 0; q < 3; q++) {
+            const v = tri[q];
+            if (L.remap[v] < 0) {
+              L.remap[v] = P.length / 3 - base;
+              used.push(v);
+              const u = L.pos[v * 3] * Q;
+              const vv = L.pos[v * 3 + 1] * Q;
+              const dd = L.pos[v * 3 + 2] * Q;
+              const al = p.mirror ? p.u0 + p.len - u : u - p.u0;
+              const sv = Math.max(0, Math.min(A.n - 1, p.s + al));
+              const y = p.y + (vv - p.v0) * p.sv;
+              // the sheet: behind the talus, its top under the cap
+              const talus = field(A, sv, FIELD.talus_top);
+              const brink = field(A, sv, FIELD.y_brink);
+              const ground = field(A, sv, FIELD.y_ground);
+              const yc = Math.min(brink, Math.max(y, ground, talus + 0.4));
+              const q0 = pointAt(sheet, sv, yc).p;
+              const nx = field(A, sv, FIELD.nx);
+              const nz = field(A, sv, FIELD.nz);
+              const nl = Math.hypot(nx, nz) || 1;
+              // the edges dive behind over the overlaps
+              const eS = Math.min(al, p.len - al);
+              const eY = Math.min(y - p.y, p.y + p.h - y);
+              const dive = EDGE * Math.max(1 - smooth(0, OVER, eS), 1 - smooth(0, TIER.over, eY), smooth(brink - 0.4, brink + 0.4, y));
+              const out = dd + p.bias - dive;
+              pos3.set(q0[0] + (nx / nl) * out, y, q0[2] + (nz / nl) * out);
+              P.push(pos3.x, pos3.y, pos3.z);
+              UV.push(L.uv[v * 2] / 65535, L.uv[v * 2 + 1] / 65535);
+              if (debug === 'pieces') {
+                const h = (p.id * 0.618034) % 1;
+                col[0] = 0.2 + 0.6 * h; col[1] = 0.2 + 0.6 * ((h * 7) % 1); col[2] = 0.2 + 0.6 * ((h * 13) % 1);
+              } else colourAt(sv, y, col, 0);
+              // the light: height over the ground, the sunlit ground's near and far edge out from here, the sky's and
+              // the beach's share by the sheet's own occlusion, the seaward direction
+              const h = Math.max(0.05, y - ground);
+              const rel = q0[0] * nx / nl + q0[2] * nz / nl + out - (field(A, sv, FIELD.x) * nx / nl + field(A, sv, FIELD.z) * nz / nl) - field(A, sv, FIELD.o_foot);
+              const shade = field(A, sv, FIELD.shade_m);
+              const wet = field(A, sv, FIELD.wet_m);
+              AT.push(col[0], col[1], col[2], h, Math.max(shade - rel, 0), Math.max(wet - rel, shade - rel + 1, 1), occAt(sheet, sv, yc, 0), nx / nl, nz / nl, occAt(sheet, sv, yc, 1));
+            }
+          }
+          if (flip) IX.push(base + L.remap[a], base + L.remap[d], base + L.remap[b]);
+          else IX.push(base + L.remap[a], base + L.remap[b], base + L.remap[d]);
+        }
+      }
+      for (const v of used) L.remap[v] = -1;
+    }
+    if (!IX.length) return null;
+    const nv = P.length / 3;
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(UV), 2));
+    g.setIndex(nv > 65535 ? new BufferAttribute(Uint32Array.from(IX), 1) : new BufferAttribute(Uint16Array.from(IX), 1));
+    g.computeVertexNormals();
+    const ib = new InterleavedBuffer(new Float32Array(AT), 10);
+    g.setAttribute('kcol', new InterleavedBufferAttribute(ib, 3, 0));
+    g.setAttribute('klit', new InterleavedBufferAttribute(ib, 4, 3));
+    g.setAttribute('ksea', new InterleavedBufferAttribute(ib, 3, 7));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return { geometry: g, triangles: IX.length / 3 };
+  };
+
+  // ---- the material
+  const material = new MeshStandardNodeMaterial();
+  material.name = 'australia cliff kit';
+  const T: N = texture(diff, uv());
+  const NM: N = texture(nor, uv());
+  const Ng: N = normalize(normalWorldGeometry);
+  let nW: N = Ng;
+  if (ctx.query.get('kitnor') !== '0') {
+    // the scan's normal map (OpenGL's: green up the image; the atlas is read unflipped, so green is negated), on a
+    // frame from the screen derivatives (no tangents; mirrored pieces come right by themselves)
+    const nx: N = NM.r.mul(2).sub(1);
+    const ny: N = NM.g.mul(2).sub(1).negate();
+    const nz: N = sqrt(max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0));
+    const p: N = positionWorld;
+    const dp1: N = dFdx(p);
+    const dp2: N = dFdy(p);
+    const duv1: N = dFdx(uv());
+    const duv2: N = dFdy(uv());
+    const dp2perp: N = cross(dp2, Ng);
+    const dp1perp: N = cross(Ng, dp1);
+    const Tg: N = dp2perp.mul(duv1.x).add(dp1perp.mul(duv2.x));
+    const Bg: N = dp2perp.mul(duv1.y).add(dp1perp.mul(duv2.y));
+    const inv: N = inverseSqrt(max(max(dot(Tg, Tg), dot(Bg, Bg)), 1e-20));
+    nW = normalize(Tg.mul(inv).mul(nx).add(Bg.mul(inv).mul(ny)).add(Ng.mul(nz))).toVar();
+    material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+  }
+  const kcol: N = attribute('kcol', 'vec3');
+  const klit: N = attribute('klit', 'vec4');
+  const ksea: N = attribute('ksea', 'vec3');
+  const ao: N = NM.b;
+  const albedo: N = kcol.mul(T.rgb).mul(2).toVar();
+  material.colorNode = albedo;
+  material.roughnessNode = float(0.95);
+  const sunDir = uniform(new Vector3(0, 1, 0));
+  const placeSun = (): void => {
+    (sunDir.value as Vector3).copy(ctx.sunDirection as Vector3).normalize();
+  };
+  placeSun();
+  ctx.onFrame(placeSun);
+  const ns: N = dot(nW, sunDir);
+  const skyDir: N = float(SKY_DIR[0]).add(nW.y.mul(float(SKY_DIR[1]).add(nW.y.mul(SKY_DIR[2])))).add(ns.mul(float(SKY_DIR[3]).add(ns.mul(SKY_DIR[4]))));
+  material.aoNode = clamp(pow(klit.w, 1.6), 0.3, 1).mul(SKY).mul(skyDir).mul(ao);
+  const back: N = stripBounce(ctx, { normal: nW, seaward: vec2(ksea.x, ksea.y), height: klit.x, near: klit.y, far: klit.z, ground: SAND, sea: SEA });
+  material.emissiveNode = albedo.mul(back).mul(BOUNCE).mul(pow(ksea.z, 1.3)).mul(ao);
+  if (debug === 'pieces') {
+    material.colorNode = kcol;
+  }
+  ctx.onDispose(() => material.dispose());
+
+  // ---- the chunks
+  const group = new Group();
+  group.name = 'australia cliff kit';
+  interface Live { pieces: Piece[]; box: [number, number, number, number, number, number]; mesh: (Mesh | null)[]; shown: number }
+  const live: Live[] = [];
+  const make = (L: Live, level: number): Mesh | null => {
+    const g = buildChunk(L.pieces, level);
+    if (!g) return null;
+    const mesh = new Mesh(g.geometry, material);
+    mesh.name = `australia cliff kit ${L.pieces[0].s.toFixed(0)} L${level}`;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = ctx.order.ground;
+    mesh.userData.triangles = g.triangles;
+    mesh.visible = false;
+    group.add(mesh);
+    const b = g.geometry.boundingBox!;
+    L.box = [Math.min(L.box[0], b.min.x), Math.min(L.box[1], b.min.y), Math.min(L.box[2], b.min.z), Math.max(L.box[3], b.max.x), Math.max(L.box[4], b.max.y), Math.max(L.box[5], b.max.z)];
+    return mesh;
+  };
+  for (let s0 = STRETCH.lay0 - 8; s0 < STRETCH.lay1 + 2; s0 += CHUNK) {
+    const list = pieces.filter((p) => p.s + p.len / 2 >= s0 && p.s + p.len / 2 < s0 + CHUNK);
+    if (!list.length) continue;
+    const L: Live = { pieces: list, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], mesh: [null, null], shown: 1 };
+    L.mesh[1] = make(L, 1);
+    if (!L.mesh[1]) continue;
+    L.mesh[1].visible = true;
+    live.push(L);
+  }
+  report.chunks = live.length;
+  ctx.world.add(group);
+  ctx.shadows.invalidate();
+  ctx.onDispose(() => {
+    for (const m of group.children as Mesh[]) m.geometry.dispose();
+    group.removeFromParent();
+  });
+
+  const dist = (b: Live['box'], x: number, y: number, z: number): number =>
+    Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5]));
+  const step = (): void => {
+    const c = ctx.camera.position;
+    let built = false;
+    const tris = [0, 0];
+    let fine = 0;
+    for (const L of live) {
+      const d = dist(L.box, c.x, c.y, c.z);
+      let want = d < NEAR ? 0 : 1;
+      if (want === 0 && !L.mesh[0]) {
+        if (!built) {
+          L.mesh[0] = make(L, 0);
+          built = true;
+        }
+        if (!L.mesh[0]) want = 1;
+      }
+      if (want !== L.shown) {
+        L.mesh[L.shown]!.visible = false;
+        L.mesh[want]!.visible = true;
+        L.shown = want;
+        ctx.shadows.invalidate();
+      }
+      // let the fine level go well past its range
+      if (L.mesh[0] && L.shown === 1 && d > NEAR * 1.6) {
+        group.remove(L.mesh[0]);
+        L.mesh[0].geometry.dispose();
+        L.mesh[0] = null;
+      }
+      if (L.mesh[0]) fine++;
+      tris[L.shown] += L.mesh[L.shown]!.userData.triangles as number;
+    }
+    report.triangles = tris;
+    report.fine = fine;
+    if (built) ctx.requestFrame();
+  };
+  step();
+  ctx.onFrame(step);
+  report.ms = performance.now() - t0;
+  if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __kit: unknown }).__kit = report;
+}
