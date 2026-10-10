@@ -98,7 +98,7 @@ const FAR_FP: [number, number] = [0.012, 0.06];
  *  hides is mostly the near sand in the cliff's own shadow), its edge a pixel wide and ragged: the sky's by runs drawn
  *  down the wall (two sets, `run` and `run2`: across, up, metres; their spreads `jit`, `jit2`), both by a fine mottle
  *  (`fine`). Inside, the shade is the occlusion's own, at least `floor`, times `gain` (so its edge is a step). */
-const OCC_CRISP = { t: 0.45, tb: 0.15, run: [0.3, 2.5] as [number, number], jit: 0.05, run2: [1.2, 7] as [number, number], jit2: 0.07, fine: 0.035, gain: 1.0, floor: 0.5 };
+const OCC_CRISP = { t: 0.45, tb: 0.15, run: [0.3, 2.5] as [number, number], jit: 0.05, run2: [1.2, 7] as [number, number], jit2: 0.07, fine: 0.035, gain: 1.0, floor: 0.5, soft: 0.35 };
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];
@@ -294,10 +294,12 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const OCf = qn('cliffocf', OCC_CRISP.fine);
   const OCg = qn('cliffocg', OCC_CRISP.gain);
   const OCl = qn('cliffocl', OCC_CRISP.floor);
+  const OCs = qn('cliffocs', OCC_CRISP.soft);
   const outside: N = ocOn ? float(1).sub(A.w).clamp(0, 1) : float(0);
   let OCx: N = OC.x;
   let OCy: N = OC.y;
   let ocCore: N = float(1);
+  let OCr: N = OC.x;
   if (ocOn && OT) {
     const sW: N = A.x.sub(A.x.div(10000).floor().mul(10000));
     const wI: N = A.x.div(10000).floor();
@@ -321,8 +323,12 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // inside, at least `floor` (so the edge is a step, not the ramp's foot), the deeper sides kept
     const qq = qS.max(qB).max(1e-4);
     const lift: N = max(qq, float(OCl)).div(qq);
-    OCx = mix(OC.x, float(1).sub(qS.mul(lift).mul(ocCore).mul(OCg)).clamp(0, 1), outside);
-    OCy = mix(OC.y, float(1).sub(qB.mul(lift).mul(ocCore).mul(OCg)).clamp(0, 1), outside);
+    // and `soft` of the occlusion's own shade everywhere (the broad tone of a recess, at 10 to 60 m his faces' vertical
+    // structure, and its grey: without it the chroma rose 2 and the 10-60 m share went 0.04 to 0.08 horizontal)
+    const kS: N = mix(float(OCs), lift.mul(OCg), ocCore);
+    OCx = mix(OC.x, float(1).sub(qS.mul(kS)).clamp(0, 1), outside);
+    OCy = mix(OC.y, float(1).sub(qB.mul(kS)).clamp(0, 1), outside);
+    OCr = mix(OC.x, op.r, outside);
   }
   // the sky an overhang above leaves (cliff z: the column's own, 18 m under it) beyond his frame left to the occlusion
   const Az: N = SH.has('l') ? float(1) : ocOn ? mix(A.z, float(1), outside) : A.z;
@@ -453,7 +459,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     face.mulAssign(mix(vec3(1), mix(vec3(...R5.colDark), vec3(...R5.colLight), colK), outF.mul(LAB.col)));
     const lowK: N = float(1).sub(smoothstep(REF.grey - 1.5, REF.grey + 0.5, yb));
     face.mulAssign(mix(float(1), float(LAB.lowLift), lowK.mul(outF)));
-    const recess: N = smoothstep(0.9, 0.55, OCx).mul(outF);
+    const recess: N = smoothstep(0.9, 0.55, OCr).mul(outF);
     face.assign(mix(face, vec3(dot(face, LUMA)).mul(vec3(...R5.recessTint)), recess.mul(R5.recess * LAB.recess)));
     if (r5on && LAB.crisp > 0) {
       // (faces2) the recess's damp edge: where the relief keeps the sky off past a cut, a darker stain with an edge a
