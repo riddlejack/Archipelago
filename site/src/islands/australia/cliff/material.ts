@@ -93,6 +93,9 @@ const R5 = {
   buff: [1.08, 1.0, 0.76] as [number, number, number],
 };
 const FAR_FP: [number, number] = [0.012, 0.06];
+/** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
+ *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
+const TIER_BEDS = [24.6, 29.4, 41.8];
 /** The noise texture's channel means (its spread is about 0.15 a channel, 0.11 for two scales mixed). */
 const NMEAN = { r: 0.495, g: 0.551, b: 0.512, a: 0.522 };
 /** His stains' colour as a chroma (linear colour over its luminance) in the albedo, so that under the island's warm
@@ -200,7 +203,7 @@ function noiseTexture(): DataTexture {
 /** (faces2) lab switches for the softness's cause: ?cliffaniso=n, ?clifflod=bias (the grain's and the skin's sharp
  *  reads), ?cliffgrain=k (the scanned grain's contrast), ?cliffcav=k (the skin's cavity), ?cliffside=x|z (one side
  *  projection), ?cliffstripe=1 (the fine beds kept far off) */
-const LAB: { aniso?: number; lod: number; grain: number; cav: number; side: string | null; stripe: boolean; stretch: number; g13: number; pocket: number; cluster: number; crisp: number; gS: number; col: number; recess: number } = { crisp: 0, gS: 0.7, col: 1, recess: 1, lod: 0, grain: 1, cav: 1, side: null, stripe: false, stretch: 2.4, g13: 0.6, pocket: 0.44, cluster: 0.16 };
+const LAB: { aniso?: number; lod: number; grain: number; cav: number; side: string | null; stripe: boolean; stretch: number; g13: number; pocket: number; cluster: number; crisp: number; gS: number; col: number; recess: number; streak: number; lowLift: number; colTier: number } = { crisp: 0, gS: 0.7, col: 1, recess: 1, streak: 1, lowLift: 1.45, colTier: 1, lod: 0, grain: 1, cav: 1, side: null, stripe: false, stretch: 2.4, g13: 0.6, pocket: 0.44, cluster: 0.16 };
 /** (faces2) The hollows: the scan's two scales (metres a repeat, along and up), the coarse mip their depth is taken
  *  under, how much the cut drops in their clusters, and their darkening (more where deeper). */
 const POCKET = { scale: [[30, 13], [43, 19]] as [number, number][], lod: 2, blur: 7, cluster: 0.16, parting: 0.06, dark: 0.45 };
@@ -219,6 +222,9 @@ function labSwitches(ctx: IslandContext): void {
   LAB.gS = Number(q('cliffgs') ?? 0.7);
   LAB.col = Number(q('cliffcol') ?? 1);
   LAB.recess = Number(q('cliffrecess') ?? 1);
+  LAB.streak = Number(q('cliffstreak') ?? 1);
+  LAB.lowLift = Number(q('clifflowlift') ?? R5.lowLift);
+  LAB.colTier = Number(q('cliffcoltier') ?? 1);
   LAB.cluster = Number(q('cliffcluster') ?? POCKET.cluster);
 }
 
@@ -367,7 +373,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const st2: N = n2(9.5, 45, sAlong.add(17), yb).r;
     const streak: N = max(smoothstep(0.6, 0.86, st1), smoothstep(0.6, 0.84, st2).mul(0.85));
     const under: N = float(1).sub(smoothstep(0, 14, brink.sub(y))).mul(0.5).add(float(1).sub(smoothstep(REF.grey - 6, REF.grey + 2, yb)).mul(0.5)).add(0.25);
-    face.mulAssign(float(1).sub(streak.mul(under).mul(smoothstep(0.35, 0.65, big.g).mul(0.22).add(0.14))));
+    face.mulAssign(float(1).sub(streak.mul(under).mul(smoothstep(0.35, 0.65, big.g).mul(0.22).add(0.14)).mul(LAB.streak)));
     // and pale ones (salt and flowstone) in the lower third
     const pale: N = smoothstep(0.66, 0.86, n2(5.5, 12, sAlong.add(53), yb).g).mul(float(1).sub(smoothstep(REF.grey - 3, REF.grey + 1, yb)));
     face.assign(mix(face, lin(ALBEDO.flow), pale.mul(0.1)));
@@ -379,11 +385,14 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // darker end to end). ?cliffr5=0 leaves this out (the before)
     const r5on = ctx.query.get('cliffr5') !== '0';
     const outF: N = r5on ? float(1).sub(A.w).clamp(0, 1).toVar() : float(0);
-    const colN: N = n2(8.5, 140, sAlong.add(131.7), yb).g;
+    // (faces3) each tier its own columns: two reads, the one taken alternating at the tiers' beds
+    const colA: N = n2(8.5, 140, sAlong.add(131.7), yb).g;
+    const tierP: N = smoothstep(TIER_BEDS[0] - 0.1, TIER_BEDS[0] + 0.1, yb).sub(smoothstep(TIER_BEDS[1] - 0.1, TIER_BEDS[1] + 0.1, yb)).add(smoothstep(TIER_BEDS[2] - 0.1, TIER_BEDS[2] + 0.1, yb));
+    const colN: N = LAB.colTier > 0 ? mix(colA, n2(8.5, 140, sAlong.add(263.9), yb).g, tierP) : colA;
     const colK: N = smoothstep(0.4, 0.6, colN);
     face.mulAssign(mix(vec3(1), mix(vec3(...R5.colDark), vec3(...R5.colLight), colK), outF.mul(LAB.col)));
     const lowK: N = float(1).sub(smoothstep(REF.grey - 1.5, REF.grey + 0.5, yb));
-    face.mulAssign(mix(float(1), float(R5.lowLift), lowK.mul(outF)));
+    face.mulAssign(mix(float(1), float(LAB.lowLift), lowK.mul(outF)));
     const recess: N = smoothstep(0.9, 0.55, OC.x).mul(outF);
     face.assign(mix(face, vec3(dot(face, LUMA)).mul(vec3(...R5.recessTint)), recess.mul(R5.recess * LAB.recess)));
     if (r5on && LAB.crisp > 0) {
