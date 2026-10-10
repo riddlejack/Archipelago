@@ -174,6 +174,19 @@ export function startPage(): void {
           if (q.get('fail') === ORDER[target]) throw new Error(`islands page: ${ORDER[target]} was asked to fail (?fail)`);
           const woken = await LOAD[ORDER[target]](q);
           if (wanted !== target) continue; // chosen again while its code came: nothing was mounted
+          // the def's own words, where its variant differs from words.ts (types.ts, IslandDef.words); a prompt of
+          // null counts as answered, so it never shows
+          const own = woken.def.words;
+          if (own) {
+            const id = ORDER[target];
+            const glance = blocks.find((b) => b.dataset.roomWords === id)?.querySelector('.room__glance');
+            if (glance && own.glance !== undefined) glance.textContent = own.glance;
+            for (const b of bits) {
+              if (b.dataset.forRoom !== id || b.dataset.prompt === undefined) continue;
+              if (own.prompt === null) answered.add(id);
+              else if (own.prompt !== undefined) b.textContent = own.prompt;
+            }
+          }
           const h: Handle = await mountIsland(host!, woken.def);
           handle = h;
           awake = target;
