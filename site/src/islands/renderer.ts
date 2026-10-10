@@ -33,6 +33,17 @@
 // while nobody asks (the camera asks once at a wheel's or a pinch's start, camera.ts), but for one read at the
 // first frame, which makes its pipeline.
 //
+// The lens (Frame.setLens): a photograph's radial distortion drawn over the frame, for the last part of a cut's
+// flight (camera.ts, the flight; types.ts, DESCENT, THE CUT, `photo.k1`). His camera maps a ray of tangent (x, y)
+// about its principal point to the photograph at f (x, y)(1 + k1 r^2), r^2 = x^2 + y^2; the camera draws the pinhole
+// picture of a window (`drawn`, tangents) and the output pass shows the window `shown` (tangents of the photograph,
+// distortion included): each pixel's (xd, yd) is taken back to its ray by solving r (1 + k1 r^2) = rd (three Newton
+// steps from rd / (1 + k1 rd^2), under 1e-6 of a tangent for k1 r^2 up to 0.3) and the scene pass is sampled
+// there. It is a second output pipeline beside the plain one, sharing its scene pass, used only on the frames the
+// camera asks for it: with the lens off the frame is drawn exactly as before (the same pipeline, nothing added).
+// It is made when the engine first asks for it (Frame.prepareLens, at mount for a cut with a k1) so that the
+// frame's compile makes its pipelines unseen with the rest.
+//
 // The two curves. ACES filmic is the default: a film's shoulder, which also bleaches bright colour toward
 // white. That is wrong for one thing the islands need: ground whose colour is the subject. His sunlit sand at
 // the Twelve Apostles is 245,209,178 on the screen; under ACES no real sand's albedo comes out there (it would
@@ -61,12 +72,13 @@ import {
   SRGBColorSpace,
   Vector2,
   Vector3,
+  Vector4,
   WebGLCoordinateSystem,
   WebGPURenderer,
   type Camera,
   type Scene,
 } from 'three/webgpu';
-import { asin, diffuseColor, float, fwidth, interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, sin, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { asin, diffuseColor, float, fwidth, interleavedGradientNoise, mix, pass, renderOutput, screenCoordinate, screenUV, sin, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import type { DepthScheme, TslNode } from './types';
@@ -411,7 +423,55 @@ export interface Frame {
   /** Take over the coverage of materials added since the antialias was set (an island that builds in parts);
    *  nothing under MSAA. Frame.compile does it too. */
   adopt: () => void;
+  /** Make the lens's output pipeline (the lens, above) for the antialias in force and any made later, so that
+   *  compile makes it unseen. */
+  prepareLens: () => void;
+  /** The lens for the next frames (null: off, the plain output). Prepares it if it was not. */
+  setLens: (lens: Lens | null) => void;
   dispose: () => void;
+}
+
+/** A photograph's radial distortion over the frame (the lens, above): k1 in tangent units, the window shown (the
+ *  photograph's tangents) and the window the camera drew (pinhole tangents), each [left, right, bottom, top]. */
+export interface Lens {
+  k: number;
+  shown: readonly [number, number, number, number];
+  drawn: readonly [number, number, number, number];
+}
+
+/** The pinhole radius whose distorted radius is rd: r (1 + k r^2) = rd, by Newton from rd / (1 + k rd^2). */
+export function undistortRadius(rd: number, k: number): number {
+  let r = rd / (1 + k * rd * rd);
+  for (let i = 0; i < 4; i++) r -= (r + k * r * r * r - rd) / Math.max(0.1, 1 + 3 * k * r * r);
+  return r;
+}
+
+/** The pinhole window that holds every ray of a window of photograph tangents under radial distortion k: the box
+ *  round its edges taken back to their rays (24 points an edge). */
+export function undistortWindow(b: readonly [number, number, number, number], k: number): [number, number, number, number] {
+  if (k === 0) return [b[0], b[1], b[2], b[3]];
+  const out: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
+  const N = 24;
+  const add = (xd: number, yd: number): void => {
+    const rd = Math.hypot(xd, yd);
+    const s = rd > 1e-12 ? undistortRadius(rd, k) / rd : 1;
+    const x = xd * s;
+    const y = yd * s;
+    if (x < out[0]) out[0] = x;
+    if (x > out[1]) out[1] = x;
+    if (y < out[2]) out[2] = y;
+    if (y > out[3]) out[3] = y;
+  };
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const x = b[0] + (b[1] - b[0]) * t;
+    const y = b[2] + (b[3] - b[2]) * t;
+    add(x, b[2]);
+    add(x, b[3]);
+    add(b[0], y);
+    add(b[1], y);
+  }
+  return out;
 }
 
 // COVERAGE. Alpha to coverage turns a material's alpha into the share of a pixel's four samples it covers, so
@@ -472,8 +532,40 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     interleavedGradientNoise(screenCoordinate.xy.add(vec2(101, 59))),
   );
   const storeAll = typeof location !== 'undefined' && new URLSearchParams(location.search).get('msaastore') === 'all';
-  /** The scene pass and the output for one antialias. */
-  type Built = { scenePass: ReturnType<typeof pass>; pipeline: RenderPipeline; post: { dispose?: () => void } | null };
+
+  // ---- the lens (above): the window shown and the window drawn, as tangents, and k1
+  const lensK = uniform(0);
+  const lensShown = uniform(new Vector4(0, 1, 0, 1));
+  const lensDrawn = uniform(new Vector4(0, 1, 0, 1));
+  /** where this pixel's ray falls in the scene pass (screenUV's convention: 0,0 top left) */
+  const lensUv = (): TslNode => {
+    const xd = mix(lensShown.x, lensShown.y, screenUV.x);
+    const yd = mix(lensShown.w, lensShown.z, screenUV.y);
+    const rd = vec2(xd, yd).length();
+    let r = rd.div(lensK.mul(rd).mul(rd).add(1));
+    for (let i = 0; i < 3; i++) r = r.sub(r.add(lensK.mul(r).mul(r).mul(r)).sub(rd).div(lensK.mul(r).mul(r).mul(3).add(1).max(0.1)));
+    const sc = rd.greaterThan(1e-9).select(r.div(rd.max(1e-9)), float(1));
+    const x = xd.mul(sc);
+    const y = yd.mul(sc);
+    return vec2(x.sub(lensDrawn.x).div(lensDrawn.y.sub(lensDrawn.x)), lensDrawn.w.sub(y).div(lensDrawn.w.sub(lensDrawn.z)));
+  };
+  let lensWanted = false;
+  let lensOn = false;
+
+  /** The scene pass and the output for one antialias (and the lens's output beside it, when it is wanted). */
+  type Output = { pipeline: RenderPipeline; post: { dispose?: () => void } | null };
+  type Built = { scenePass: ReturnType<typeof pass>; pipeline: RenderPipeline; post: { dispose?: () => void } | null; lens: Output | null };
+  /** The output pass for a scene pass: tone mapped, sRGB, the antialias's post pass, dithered. */
+  const output = (aa: Antialias, colour: TslNode): Output => {
+    let shown = renderOutput(colour);
+    const post = aa === 'fxaa' ? fxaa(shown) : aa === 'smaa' ? smaa(shown) : null;
+    if (post) shown = post as unknown as typeof shown;
+    const dithered = vec4(shown.rgb.add(n.sub(0.5).mul(float(1 / 255))), 1);
+    const pl = new RenderPipeline(renderer, dithered);
+    pl.outputColorTransform = false;
+    return { pipeline: pl, post: post as unknown as Output['post'] };
+  };
+  const lensOutput = (aa: Antialias, sp: ReturnType<typeof pass>): Output => output(aa, sp.getTextureNode('output').sample(lensUv()));
   const build = (aa: Antialias): Built => {
     const sp = pass(scene, camera, { samples: aa === 'msaa' ? 4 : 0 });
     // The multisampled colour is not written back to memory after the pass: what is read later is its resolve
@@ -483,21 +575,18 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     // kept for a pick's frame alone: tried, a validation error on that frame). ?msaastore=all (lab) stores the
     // colour too, as before.
     sp.renderTarget.storeMultisampledColorBuffer = storeAll;
-    let shown = renderOutput(sp);
-    const post = aa === 'fxaa' ? fxaa(shown) : aa === 'smaa' ? smaa(shown) : null;
-    if (post) shown = post as unknown as typeof shown;
-    const dithered = vec4(shown.rgb.add(n.sub(0.5).mul(float(1 / 255))), 1);
-    const pl = new RenderPipeline(renderer, dithered);
-    pl.outputColorTransform = false;
-    return { scenePass: sp, pipeline: pl, post: post as unknown as Built['post'] };
+    const plain = output(aa, sp as unknown as TslNode);
+    return { scenePass: sp, pipeline: plain.pipeline, post: plain.post, lens: lensWanted ? lensOutput(aa, sp) : null };
   };
   const drop = (b: Built): void => {
     b.pipeline.dispose();
+    b.lens?.pipeline.dispose();
+    b.lens?.post?.dispose?.();
     b.scenePass.dispose();
     b.post?.dispose?.();
   };
   let current = antialias;
-  let { scenePass, pipeline, post } = build(current);
+  let { scenePass, pipeline, post, lens } = build(current);
 
   // ---- the coverage (COVERAGE above): materials taken over while the frame has one sample a pixel
   const taken = new Map<CoverageMaterial, { node: unknown; hash: boolean }>();
@@ -650,10 +739,12 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
         // the antialias being changed to: its frame drawn with the materials as it needs them, then put back as
         // the frame in force needs them (their cache keys go back to what its pipelines were made with)
         coverFor(next.aa);
+        next.lens?.pipeline.render();
         next.pipeline.render();
         coverFor(current);
       } else {
         adopt();
+        lens?.pipeline.render();
         pipeline.render();
       }
     } finally {
@@ -670,9 +761,9 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
 
   /** Put a prepared antialias in force (Frame.setAntialias). */
   const commit = (next: NonNullable<typeof changing>): void => {
-    const was = { scenePass, pipeline, post };
+    const was = { scenePass, pipeline, post, lens };
     current = next.aa;
-    ({ scenePass, pipeline, post } = next);
+    ({ scenePass, pipeline, post, lens } = next);
     coverFor(current);
     // the pick's quad reads the old pass's depth: made again at the next read
     pickMaterial?.dispose();
@@ -718,8 +809,24 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     adopt,
     compile,
     compileMs,
+    prepareLens: () => {
+      if (lensWanted) return;
+      lensWanted = true;
+      if (!lens) lens = lensOutput(current, scenePass);
+    },
+    setLens: (l) => {
+      lensOn = l !== null && l.k !== 0;
+      if (!l || !lensOn) return;
+      if (!lensWanted) {
+        lensWanted = true;
+        lens = lensOutput(current, scenePass);
+      }
+      lensK.value = l.k;
+      lensShown.value.set(l.shown[0], l.shown[1], l.shown[2], l.shown[3]);
+      lensDrawn.value.set(l.drawn[0], l.drawn[1], l.drawn[2], l.drawn[3]);
+    },
     render: () => {
-      pipeline.render();
+      (lensOn && lens ? lens.pipeline : pipeline).render();
       // the camera this frame was drawn with, for a depth read before the next one (two matrix copies)
       shot.world.copy(camera.matrixWorld);
       shot.projInv.copy(camera.projectionMatrixInverse);
@@ -752,7 +859,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       wanted = null;
       pickMaterial?.dispose();
       pickTarget?.dispose();
-      drop({ scenePass, pipeline, post });
+      drop({ scenePass, pipeline, post, lens });
       if (changing) drop(changing);
       changing = null;
       giveBack();

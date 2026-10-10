@@ -441,6 +441,15 @@
 //   pixels of a `photo.size` rendition, make an off-axis window about the line from `position` to `target` (the
 //   principal ray), so what the camera sees at progress 1 is exactly the crop at any window aspect; without them,
 //   `fov` (vertical, over the whole photograph) about its middle. The lens eases to that window along the flight.
+//   `photo.k1` is his lens's radial distortion (a pincushion for k1 > 0, a barrel under 0): a ray of tangent (x, y)
+//   about the principal point lands at k (x, y)(1 + k1 r^2) from `centre` (y up). It eases in (glide) over the last
+//   60% of the flight, as a screen-space warp of the drawn frame (renderer.ts, the lens: the camera draws the pinhole
+//   window that holds the crop's rays and the output pass bends it), so the last 3D frame is the photograph's
+//   geometry and the cut does not jump. Off on every other frame (the plain output, nothing added); `?lens=off`
+//   draws the pinhole last frame, for comparing, and `?k1=<n>` tries a value over the def's. With the same ease the
+//   dome's horizon is lowered by the sea horizon's dip for the camera's height over the still sea (1.76 arcminutes
+//   times the root of the height in metres, refraction included: 0.21 degrees, about 9 CSS px, at Australia's 50 m),
+//   so the last frame's horizon is the true one; a cut's flight only (`?dip=off` leaves it level). A roll turns about the principal point and so commutes with it.
 //   No `cover` is called on a cut. If the photograph is not decoded at progress 1 the last 3D frame holds until it
 //   is (at most 4 s, then `colour` if there is one). `handle.arrival()` then says what the window shows (the
 //   photograph: id, source, crop and its mean tone; or the colour), and the page hands that to the room, which
@@ -1275,8 +1284,10 @@ export interface IslandDescent {
    *  the rendition `k` and `centre` are measured in (default the photograph's own size). `k`: pixels per unit
    *  tangent. `centre`: the principal point [x, y], pixels from the top left. Without `k` and `centre`, `fov`
    *  about the middle. `position`: the crop's object-position as fractions (default [0.5, 0.5]). Left out: the
-   *  room's cover, with `fov` about its middle. */
-  photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number]; position?: [number, number] };
+   *  room's cover, with `fov` about its middle. `k1` (round four, works): his lens's radial distortion, in tangent
+   *  units of `k` about `centre` (u = cx + k x (1 + k1 r^2), v = cy - k y (1 + k1 r^2), r^2 = x^2 + y^2): eased in over
+   *  the flight's last part, so the last 3D frame is the photograph's geometry (the manual, DESCENT, THE CUT). */
+  photo?: { id: string; size?: [number, number]; k?: number; centre?: [number, number]; position?: [number, number]; k1?: number };
   /** ROUND FOUR (works): a flight through a model in place of the engine's path (the manual, DESCENT, THE PATH): the
    *  camera at progress p (0 to 1 on the clock, not eased), given the camera as it was when Enter was pressed. */
   path?: (p: number, ctx: IslandContext, from: DescentFrom) => DescentPose;

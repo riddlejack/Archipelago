@@ -83,6 +83,7 @@
 //   ?orbit=a   elevation 30 degrees, one turn in 150 s (the default)
 //   ?orbit=b   elevation 42 degrees, one turn in 240 s
 import { Box3, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
+import { undistortWindow, type Lens } from './renderer';
 
 const RAD = Math.PI / 180;
 const HALF_PI = Math.PI / 2;
@@ -274,6 +275,9 @@ const wrapPi = (a: number): number => {
   const w = a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
   return w === -Math.PI ? Math.PI : w;
 };
+/** A cut's lens (Vantage.k1) eases in from this share of the flight to its end (glide), so the warp is drawn on the
+ *  flight's last part only. */
+const LENS_FROM = 0.4;
 /** A flight carries the speed the spawn's turn had when it began, and loses it over about this long, s. */
 const TAU_CARRY = 0.35;
 /** A flight keeps this far above the ground at its middle, m (none at its two ends, which are the caller's). */
@@ -291,6 +295,11 @@ export interface Vantage {
    *  right, bottom and top edges about the line to `target` (the principal ray), as a photograph's crop makes
    *  them (the arrival's cut, engine.ts). null while it cannot be known yet: `fov` stands in. */
   frame?: (aspect: number) => Bounds | null;
+  /** The photograph's radial distortion with `frame` (renderer.ts, the lens): a ray of tangent (x, y) about the
+   *  principal ray lands at (x, y)(1 + k1 r^2) in the frame's tangents. It eases in over the flight's last part
+   *  (LENS_FROM on), so the last frame is the photograph's geometry; the camera then draws the pinhole window that
+   *  holds the frame's rays and the output pass bends it (warp()). */
+  k1?: number;
   /** A flight through a model in place of the rig's own path (the island's `descent.path`): the camera at progress
    *  p, 0 to 1 on the clock (not eased). Its start is moved onto the camera as it is and its end onto this vantage,
    *  each residual eased out (glide) along the flight, so a path that starts at the camera and ends at the vantage is
@@ -338,6 +347,8 @@ interface Flight {
   roll1: number;
   /** the last frame as an off-axis window (Vantage.frame); the lens then eases between windows */
   frame: ((aspect: number) => Bounds | null) | null;
+  /** the frame's radial distortion (Vantage.k1), 0 for none */
+  k1: number;
   lift: number;
   /** a flight through a model (Vantage.path), with the residuals that move its start onto the camera and its end
    *  onto the vantage: position (m), heading and pitch (radians), fov and roll (degrees), at each end */
@@ -475,7 +486,7 @@ export class CameraRig {
   private probe = { d: Infinity, at: new Vector3(), ms: -1e9, key: '', busy: false };
   private path: Flight | null = null;
   /** the pose a flight has reached */
-  private flown = { position: new Vector3(), target: new Vector3(), fov: 32, roll: 0, shift: 0, az: 0, bounds: null as Bounds | null };
+  private flown = { position: new Vector3(), target: new Vector3(), fov: 32, roll: 0, shift: 0, az: 0, bounds: null as Bounds | null, k: 0, drawn: null as Bounds | null };
   private readonly slabCentre = new Vector3();
   private readonly reach: number;
   private off: (() => void)[] = [];
@@ -663,8 +674,9 @@ export class CameraRig {
     const far = this.farAt(p);
     if (this.path && this.flown.bounds) {
       // an off-axis window: the full frame is the least one centred on the line of sight that holds it, and the
-      // window is its part (three's view offset), so the picture is exactly that crop
-      const [l, r, b, t] = this.flown.bounds;
+      // window is its part (three's view offset), so the picture is exactly that crop; under the photograph's
+      // distortion, the pinhole window that holds the crop's rays (the output pass bends it: warp())
+      const [l, r, b, t] = this.flown.drawn ?? this.flown.bounds;
       const hx = Math.max(Math.abs(l), Math.abs(r), 1e-6);
       const hy = Math.max(Math.abs(b), Math.abs(t), 1e-6);
       cam.fov = (2 * Math.atan(hy)) / RAD;
@@ -925,6 +937,7 @@ export class CameraRig {
       roll0: this.posed ? this.posed.roll : 0,
       roll1: to.roll ?? 0,
       frame: to.frame ?? null,
+      k1: to.frame && to.k1 && Number.isFinite(to.k1) ? to.k1 : 0,
       lift: 0,
       custom: null,
       back: { eye: this.eye.clone(), yaw: this.yaw, pitch: this.pitch, fov: this.fov, posed: this.posed, pivot: this.pivot.clone(), pivotOk: this.pivotOk },
@@ -1045,15 +1058,41 @@ export class CameraRig {
     this.flown.fov = f.fov0 + (f.fov1 - f.fov0) * e;
     this.flown.roll = f.roll0 + (f.roll1 - f.roll0) * e;
     this.flown.shift = 0;
-    // an off-axis last frame: the window's edges eased from the eye's own to it
-    const b1 = f.frame?.(this.aspect) ?? null;
-    if (b1) {
-      const t = Math.tan((f.fov0 * RAD) / 2);
-      const b0: Bounds = [-t * this.aspect, t * this.aspect, -t, t];
-      this.flown.bounds = [0, 1, 2, 3].map((i) => b0[i] + (b1[i] - b0[i]) * e) as Bounds;
-    } else this.flown.bounds = null;
+    this.flownFrame(f, p, e, f.fov0);
     this.lens();
     this.place();
+  }
+
+  /** An off-axis last frame: the window's edges eased from the eye's own (at `fov`) to it; and the photograph's
+   *  distortion eased in over the flight's last part, with the pinhole window that holds its rays. */
+  private flownFrame(f: Flight, p: number, e: number, fov: number): void {
+    const b1 = f.frame?.(this.aspect) ?? null;
+    this.flown.k = 0;
+    this.flown.drawn = null;
+    if (!b1) {
+      this.flown.bounds = null;
+      return;
+    }
+    const t = Math.tan((fov * RAD) / 2);
+    const b0: Bounds = [-t * this.aspect, t * this.aspect, -t, t];
+    const b = [0, 1, 2, 3].map((i) => b0[i] + (b1[i] - b0[i]) * e) as Bounds;
+    this.flown.bounds = b;
+    if (f.k1 !== 0 && p > LENS_FROM) {
+      this.flown.k = f.k1 * this.lensRamp(p);
+      this.flown.drawn = undistortWindow(b, this.flown.k);
+    }
+  }
+
+  /** How far a cut's last frame has come in at progress p: 0 until LENS_FROM, then glide to 1 (the lens's own ease;
+   *  the engine eases the horizon's dip with it). */
+  lensRamp(p: number): number {
+    return p > LENS_FROM ? glide((p - LENS_FROM) / (1 - LENS_FROM)) : 0;
+  }
+
+  /** The photograph's distortion on this frame of a flight (renderer.ts, the lens), or null: off. */
+  warp(): Lens | null {
+    const f = this.flown;
+    return this.path && f.bounds && f.drawn && f.k !== 0 ? { k: f.k, shown: f.bounds, drawn: f.drawn } : null;
   }
 
   /** A flight through a model (Vantage.path) at p: the path's pose with its residuals eased out, the lens to the
@@ -1078,12 +1117,7 @@ export class CameraRig {
     this.flown.fov = (q.fov ?? f.fov0 + (f.fov1 - f.fov0) * e) + c.fov0 * (1 - e) + c.fov1 * e;
     this.flown.roll = (q.roll ?? f.roll0 + (f.roll1 - f.roll0) * e) + c.roll0 * (1 - e) + c.roll1 * e;
     this.flown.shift = 0;
-    const b1 = f.frame?.(this.aspect) ?? null;
-    if (b1) {
-      const t = Math.tan((this.flown.fov * RAD) / 2);
-      const b0: Bounds = [-t * this.aspect, t * this.aspect, -t, t];
-      this.flown.bounds = [0, 1, 2, 3].map((i) => b0[i] + (b1[i] - b0[i]) * e) as Bounds;
-    } else this.flown.bounds = null;
+    this.flownFrame(f, p, e, this.flown.fov);
     this.lens();
     this.place();
     return true;

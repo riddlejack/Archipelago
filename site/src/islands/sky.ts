@@ -315,6 +315,9 @@ export interface WorldSky {
   /** Per drawn frame: the sun's direction (world, toward the light), the page's veil, the island's time (s, the
    *  clouds' drift). True when the environment was redrawn. */
   update: (sun: Vector3, veil: { amount: number; bottom: number }, hazeStart: number, scene: Scene, renderer: WebGPURenderer, t?: number) => boolean;
+  /** Draw the dome's horizon (and the dome with it) this far under the level, radians: the sea horizon's dip for an
+   *  eye above the sea (the engine sets it on a cut's last part, engine.ts; 0 elsewhere). The light is untouched. */
+  dip: (radians: number) => void;
   dispose: () => void;
 }
 
@@ -420,6 +423,8 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
   /** the lowered horizon's tilt: the camera's right axis (world) and the angle (radians) */
   const uTiltAxis = uniform(new Vector3(1, 0, 0));
   const uTilt = uniform(0);
+  /** the sine of the horizon's dip under the level (WorldSky.dip): the dome is drawn that much lower */
+  const uDip = uniform(0);
   /** the clouds' patch moved whole: the bearing its middle stands at now (degrees) and its scale by nearness */
   const uCloudAt = uniform(cbMid);
   const uCloudScale = uniform(1);
@@ -460,7 +465,8 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
       d = d0.mul(ct).add(k.cross(d0).mul(st)).add(k.mul(k.dot(d0).mul(float(1).sub(ct)))).normalize();
     }
     const a0 = atan(d.x, d.z.negate()); // from the world's -z, clockwise seen from above
-    const s = d.y.clamp(-1, 1);
+    // the horizon's dip for the eye's height (WorldSky.dip; the light's lookups keep the level horizon)
+    const s = (light ? d.y : d.y.add(uDip)).clamp(-1, 1);
     const el = asin(s);
     const u = fract(a0.add(uUp).div(2 * PI).add(0.5));
     const v = el.div(PI).add(0.5);
@@ -794,6 +800,9 @@ export async function makeSky(o: WorldSkyOptions, mapUrl: string | null, sun: Ve
     sunLight,
     environment,
     update,
+    dip: (radians) => {
+      uDip.value = Math.sin(radians);
+    },
     dispose: () => {
       map.dispose();
       clouds?.dispose();
