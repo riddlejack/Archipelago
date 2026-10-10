@@ -21,8 +21,8 @@
 //              median interval in the second before Enter); the same for the flight back and the room's clearing
 //   progress   whether the progress rose steadily: its largest step in one frame against the median step
 //   pop        the last covered frame of the island's page against the room's first frames, up to where its cover
-//              starts to clear: mean sRGB of each, the mean absolute difference per channel, and the largest; the
-//              covered frame against the descent's colour
+//              starts to clear or (his photograph) to move into the room's own photograph: mean sRGB of each, the
+//              mean absolute difference per channel, and the largest; the covered frame against the descent's colour
 //   problems   every console error and warning and page exception, on either page (a 404 for /favicon.ico, the
 //              browser's own request, is printed as a note and not failed)
 // and saves to <outDir>: strip.jpg (--tiles frames at even times from just before Enter to the end, --cols across
@@ -83,10 +83,12 @@ if (KEEP) {
 const RECORDER = `(() => {
   if (window.top !== window) return;
   const f = (t) => {
-    let p = null, cover = null;
+    let p = null, cover = null, moving = false;
     try { const h = window.__island && window.__island.handle; if (h && h.ctx) p = h.ctx.descent; } catch {}
-    try { const el = document.querySelector('[data-arrival]'); if (el) cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); } catch {}
-    try { window.__enterSink(JSON.stringify({ t: performance.timeOrigin + t, p, cover, doc: location.pathname })); } catch {}
+    // the arrival's cover: its opacity, and whether it has started moving into the room's photograph (Room.astro
+    // clips it from the first step of that move: the designed move, not a pop)
+    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && !!el.style.clipPath; } } catch {}
+    try { window.__enterSink(JSON.stringify({ t: performance.timeOrigin + t, p, cover, moving, doc: location.pathname })); } catch {}
     requestAnimationFrame(f);
   };
   requestAnimationFrame(f);
@@ -341,7 +343,7 @@ if (CAST && frames.length) {
   if (shell && navAt && !watchMs) {
     // the covered window: the island page's last frame
     const last = frames.filter((f) => f.ts < navAt).pop();
-    const clearsAt = roomRecs.find((r) => r.cover !== null && r.cover < 0.98 && r.t > navAt)?.t ?? null;
+    const clearsAt = roomRecs.find((r) => r.cover !== null && (r.cover < 0.98 || r.moving) && r.t > navAt)?.t ?? null;
     const room = frames.filter((f) => f.ts >= navAt && (clearsAt === null || f.ts < clearsAt));
     if (last) {
       const a = rgbOf(last.buf);
@@ -358,7 +360,7 @@ if (CAST && frames.length) {
       }
       pop.worst = pop.room.length ? Math.max(...pop.room.map((x) => x.diff)) : null;
       report.pop = pop;
-      console.log(`pop: covered frame (${last.ms} ms) mean ${pop.covered.mean.join(' ')}${pop.coveredOffColour !== undefined ? `, ${pop.coveredOffColour} levels off ${door.colour}` : ''}; ${pop.room.length} room frames before its cover clears, largest difference ${pop.worst}${pop.room.length ? ' (first: ' + pop.room[0].mean.join(' ') + ', ' + pop.room[0].diff + ')' : ''}`);
+      console.log(`pop: covered frame (${last.ms} ms) mean ${pop.covered.mean.join(' ')}${pop.coveredOffColour !== undefined ? `, ${pop.coveredOffColour} levels off ${door.colour}` : ''}; ${pop.room.length} room frames before its cover clears or moves, largest difference ${pop.worst}${pop.room.length ? ' (first: ' + pop.room[0].mean.join(' ') + ', ' + pop.room[0].diff + ')' : ''}`);
       if ((pop.worst ?? 0) > 6 || (pop.coveredOffColour ?? 0) > 6) {
         console.log('pop: FAIL');
         code = 4;
