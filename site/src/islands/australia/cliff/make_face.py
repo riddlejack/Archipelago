@@ -78,6 +78,17 @@ STATION = ["x", "z", "nx", "nz", "y_lo", "y_hi", "y_ground", "y_brink", "y_cap",
 # a buttress's foot leaves FWD_DRY of beach to the wet line (ground 0.6 m) and rises over the notch to its full stand
 FWD_MAX, FWD_STRIKE, FWD_DRY = 3.0, 1.5, 3.0
 HARD_LIP, HARD_TH, PALE_LIP = 1.2, 1.6, 0.6
+# (round five, faces) the vertical structure that reads from 100 to 300 m (his 002 and 008: buttress edges, clefts,
+# flutes and dark recesses; cliffs3's measure: the 10 to 60 m structure of his faces is isotropic, a horizontal share
+# of 0.58 to 0.62, ours 0.79 to 0.92). Modelled, all of it, beyond his frame: the buttresses stand further forward and
+# turn further (R5_FWD, R5_STRIKE), the bays between them are cut back (R5_BAY), slots at about half the joints
+# (R5_SLOT), flutes down the buttresses' fronts (R5_FLUTE), the hard beds' lips only on some facets (R5_LIP_SHARE) and
+# thinner (R5_LIP)
+R5_FWD, R5_STRIKE = 4.2, 3.2
+R5_BAY = (1.2, 3.4)
+R5_SLOT = (0.5, (0.6, 1.4), (2.5, 5.0))      # share of joints; half-width; depth (m)
+R5_FLUTE = ((2.2, 5.5), (0.6, 1.5), (0.5, 1.4))   # spacing; half-width; depth (m)
+R5_LIP_SHARE, R5_LIP = 0.45, 0.65
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
 FADE_M = 12.0
@@ -448,18 +459,18 @@ def design(cut, w, survey, cam, log):
     # stand is FWD_MAX less its old set-back (the buttresses are the facets least set back, as before; the deepest
     # embayments stay on the line), each turned in plan by its strike (up to FWD_STRIKE m across it, 6 to 34
     # degrees) and bulging a little (his upper face: planar but bulging in plan)
-    facet_t = facet_t * (FWD_STRIKE / 0.45)
+    facet_t = facet_t * (R5_STRIKE / 0.45)
     # (a uniform stand is no relief: the facets are buttresses, in groups along tens of metres, or embayments)
     g_b = vnoise(mid_j, 31, 71) + r4.uniform(-0.6, 0.6, nj) - 0.6 * (facet_d - 0.9) / 0.9
-    facet_f = np.where(g_b > 0.05, r4.uniform(2.0, FWD_MAX, nj), r4.uniform(0.0, 0.5, nj))
+    facet_f = np.where(g_b > 0.05, r4.uniform(2.0, R5_FWD, nj), r4.uniform(0.0, 0.5, nj))
     facet_b = r4.uniform(0.0, 0.6, nj) * (r4.uniform(size=nj) < 0.6)
     plan = facet_f[kj] + facet_t[kj] * (2 * u_j - 1) + facet_b[kj] * (1 - (2 * u_j - 1) ** 2)
     # the joint between two facets: the columns within 0.6 m of it take the mean of the two (an edge, not a ramp)
     nb = np.where(u_j < 0.5, np.maximum(kj - 1, 0), np.minimum(kj + 1, nj - 1))
     e_j = np.minimum(s - J[kj], J[kj + 1] - s)
     plan_nb = facet_f[nb] + facet_t[nb] * np.where(u_j < 0.5, 1.0, -1.0)
-    plan = plan + (plan_nb - plan) * 0.5 * (1 - smoothstep(0.0, 1.2, e_j))
-    plan = np.clip(plan, 0.0, FWD_MAX + 0.3)
+    plan = plan + (plan_nb - plan) * 0.5 * (1 - smoothstep(0.0, 0.5, e_j))
+    plan = np.clip(plan, 0.0, R5_FWD + 0.3)
     # clefts at about one joint in three: 0.7 to 1.5 m across each side, 1.2 to 2.8 m deep, from the brink down a
     # share of the face, the brink notched where they cut it
     clefts = [(float(J[k]), r4.uniform(0.7, 1.5), r4.uniform(1.2, 2.8), r4.uniform(0.3, 1.0), r4.uniform(0.6, 2.0))
@@ -478,6 +489,26 @@ def design(cut, w, survey, cam, log):
     ka = np.clip(np.searchsorted(A_c, s, side="right") - 1, 0, na - 1)
     u_a = (s - A_c[ka]) / (A_c[ka + 1] - A_c[ka])
     alc_s = np.sqrt(np.clip(1 - (2 * u_a - 1) ** 2, 0, 1)) ** 0.7
+    # (round five, faces) the bays: the facets that are not buttresses cut back, deepest in their middle, so a
+    # buttress's nose stands out of them with an edge; slots at about half the joints, narrow and deep, most of the
+    # way down; flutes down the buttresses' fronts from the brink, each its own width, depth and reach; the hard beds'
+    # lips on some facets only (they end at the joints)
+    r5 = np.random.default_rng(5050 + len(w["name"]) * 13 + ord(w["name"][0]))
+    is_bay = g_b <= 0.05
+    bay_d = np.where(is_bay, r5.uniform(*R5_BAY, nj), r5.uniform(0.0, 0.6, nj))
+    bay_s = np.sqrt(np.clip(1 - (2 * u_j - 1) ** 2, 0, 1)) ** 0.6
+    slots = [(float(J[k]) + r5.uniform(-0.4, 0.4), r5.uniform(*R5_SLOT[1]), r5.uniform(*R5_SLOT[2]), r5.uniform(0.55, 1.0))
+             for k in range(1, nj) if r5.uniform() < R5_SLOT[0]]
+    F_s = [r5.uniform(0, 3)]
+    while F_s[-1] < s[-1] + 6:
+        F_s.append(F_s[-1] + r5.uniform(*R5_FLUTE[0]))
+    flutes = [(f, r5.uniform(*R5_FLUTE[1]), r5.uniform(*R5_FLUTE[2]), r5.uniform(0.3, 0.95)) for f in F_s]
+    lip_on = (r5.uniform(size=nj) < R5_LIP_SHARE).astype(float)
+    # (flutes in groups: on about half the buttresses and a few of the bays, so the wall is not pleated end to end)
+    flute_on = np.where(is_bay, r5.uniform(size=nj) < 0.2, r5.uniform(size=nj) < 0.45).astype(float)
+    flute_s = flute_on[kj] * smoothstep(0.3, 1.5, e_j)
+    # (a lip is whole across its facet and ends within half a metre of the joint)
+    lip_s = lip_on[kj] * smoothstep(0.0, 0.5, e_j)
     # the brink ragged: a step at every joint, a short wander, the clefts' notches
     k_brink = np.zeros(n)
     if survey is not None and "photo_s" in w and survey.get("brink_s") is not None:
@@ -485,9 +516,11 @@ def design(cut, w, survey, cam, log):
         k_brink = smoothstep(bs.min() - 15, bs.min(), s) * (1 - smoothstep(bs.max(), bs.max() + 15, s))
     q_b = q * (1 - k_brink)
     # (cliffs2) a step of up to 0.9 m at every joint (the buttresses' tops stand a little higher than the embayments')
-    rag = r4.uniform(-0.5, 0.5, nj)[kj] + 0.4 * (facet_f[kj] / FWD_MAX - 0.5) + 0.45 * vnoise(s, 5.5, 65)
+    rag = r4.uniform(-0.5, 0.5, nj)[kj] + 0.4 * (facet_f[kj] / R5_FWD - 0.5) + 0.45 * vnoise(s, 5.5, 65)
     for (cs_, ch, cd, cdown, cdip) in clefts:
         rag -= cdip * (1 - smoothstep(0.3 * ch, 1.6 * ch, np.abs(s - cs_)))
+    for (cs_, ch, cd, cdown) in slots:
+        rag -= 0.5 * cd / R5_SLOT[2][1] * (1 - smoothstep(0.5 * ch, 1.4 * ch, np.abs(s - cs_)))
     y_brink = y_brink + q_b * rag
     LEDGES = ((29.4, 2.4, 1.5, 67), (41.8, 2.0, 1.2, 68))   # (bed height, the soft bed's height under it, depth, seed)
     y_cap = y_brink + np.maximum(cap_t, 0.4)
@@ -526,10 +559,10 @@ def design(cut, w, survey, cam, log):
             wet0[i] = T_GRID[np.argmax(ahead)] - o_base[i]
         else:
             wet0[i] = SEARCH_SEA - o_base[i]
-    fwd_foot = np.clip(ndimage.minimum_filter1d(wet0, 9, mode="nearest") - FWD_DRY, 0.0, FWD_MAX)
+    fwd_foot = np.clip(ndimage.minimum_filter1d(wet0, 9, mode="nearest") - FWD_DRY, 0.0, R5_FWD)
     if (q > 0.5).any():
         log(f"  wall {w['name']}: beach to the wet line beyond his frame p10/p50 {np.percentile(wet0[q > 0.5], 10):.1f}/"
-            f"{np.percentile(wet0[q > 0.5], 50):.1f} m; a buttress's foot held back at {np.mean(fwd_foot[q > 0.5] < FWD_MAX) * 100:.0f}%"
+            f"{np.percentile(wet0[q > 0.5], 50):.1f} m; a buttress's foot held back at {np.mean(fwd_foot[q > 0.5] < R5_FWD) * 100:.0f}%"
             f" of stations, to the line at {np.mean(fwd_foot[q > 0.5] < 0.05) * 100:.0f}%")
     O = np.zeros((n, len(rows)))
     kind = np.zeros((n, len(rows)), np.int8)  # 0 face, 1 cap, 2 bank, 3 talus
@@ -639,7 +672,7 @@ def design(cut, w, survey, cam, log):
                 if along < 0.01:
                     continue
                 hard = smoothstep(lb - 0.04, lb + 0.12, yb_reg) * (1 - smoothstep(lb + HARD_TH - 0.25, lb + HARD_TH, yb_reg))
-                f_row = f_row + HARD_LIP * (0.7 + 0.3 * vnoise(s[i], 9, lseed + 2)) * along * hard * (R < yb_i - 0.8)
+                f_row = f_row + R5_LIP * (0.7 + 0.3 * vnoise(s[i], 9, lseed + 2)) * along * lip_s[i] * hard * (R < yb_i - 0.8)
             o = o + q[i] * f_row
             r = np.zeros(len(R))
             for (cs_, ch, cd, cdown, cdip) in clefts:
@@ -659,7 +692,21 @@ def design(cut, w, survey, cam, log):
                     continue
                 roof = 1 - smoothstep(lb - 0.3, lb - 0.04, yb_reg)
                 foot = smoothstep(lb - lh, lb - 0.45 * lh, yb_reg)
-                r -= ld * (0.75 + 0.25 * vnoise(s[i], 13, lseed + 1)) * along * roof * foot * (R < yb_i - 0.8)
+                r -= ld * R5_LIP / HARD_LIP * (0.75 + 0.25 * vnoise(s[i], 13, lseed + 1)) * along * lip_s[i] * roof * foot * (R < yb_i - 0.8)
+            # (round five, faces) the bay, the slots and the flutes
+            face_up = smoothstep(-0.5, 2.5, rel) * (1 - smoothstep(yb_i - 1.0, yb_i + 0.3, R))
+            r -= bay_d[kj[i]] * bay_s[i] * face_up
+            for (cs_, ch, cd, cdown) in slots:
+                d = abs(s[i] - cs_)
+                if d < 1.6 * ch:
+                    y_end = yb_i - (yb_i - ground_front) * cdown
+                    r -= cd * (1 - smoothstep(0.45 * ch, 1.25 * ch, d)) * smoothstep(y_end, y_end + 3, R) * (1 - smoothstep(yb_i + 0.2, yb_i + 1.5, R) * 0.5)
+            for (fs_, fh, fd, fdown) in flutes:
+                d = abs(s[i] - fs_)
+                if d < fh:
+                    y_end = yb_i - (yb_i - ground_front) * fdown
+                    prof = math.cos(0.5 * math.pi * d / fh) ** 2
+                    r -= fd * prof * smoothstep(y_end, y_end + 6, R) * (1 - smoothstep(yb_i - 0.6, yb_i + 0.2, R)) * (0.4 + 0.6 * (plan[i] / R5_FWD)) * flute_s[i]
             r *= q[i]
             # cut back softly: never past VISIBLE_MARGIN (and 0.1) in front of the bake's wall
             room = np.maximum(o - (o_hf[i] + VISIBLE_MARGIN + 0.1), 0.05)
