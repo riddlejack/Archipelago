@@ -274,6 +274,9 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const BO: N = attribute('bounce', 'vec3');
   const SEAW: N = attribute('sea', 'vec2');
   const OC: N = attribute('occ', 'vec2');
+  // (faces5) lab: ?cliffphoto=k scales the photo weight (0: every r5 change applies in his frame too, for the cause)
+  const photoK = Number(ctx.query.get('cliffphoto') ?? 1);
+  const Aw: N = photoK === 1 ? A.w : A.w.mul(photoK);
   // lab: ?cliffocc=0 leaves the relief's occlusion out
   const occOn = ctx.query.get('cliffocc') !== '0';
   // (faces4) lab: ?cliffshade=u,l,n,b leaves out, for the soft grid's cause: u the overhang's shade (marks w), l the sky
@@ -295,7 +298,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const OCg = qn('cliffocg', OCC_CRISP.gain);
   const OCl = qn('cliffocl', OCC_CRISP.floor);
   const OCs = qn('cliffocs', OCC_CRISP.soft);
-  const outside: N = ocOn ? float(1).sub(A.w).clamp(0, 1) : float(0);
+  const outside: N = ocOn ? float(1).sub(Aw).clamp(0, 1) : float(0);
   let OCx: N = OC.x;
   let OCy: N = OC.y;
   let ocCore: N = float(1);
@@ -450,7 +453,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // third lifted toward his (his 002 lower third paler than the upper face, 008's barely darker; ours was 11 L
     // darker end to end). ?cliffr5=0 leaves this out (the before)
     const r5on = ctx.query.get('cliffr5') !== '0';
-    const outF: N = r5on ? float(1).sub(A.w).clamp(0, 1).toVar() : float(0);
+    const outF: N = r5on ? float(1).sub(Aw).clamp(0, 1).toVar() : float(0);
     // (faces3) each tier its own columns: two reads, the one taken alternating at the tiers' beds
     const colA: N = n2(8.5, 140, sAlong.add(131.7), yb).g;
     const tierP: N = smoothstep(TIER_BEDS[0] - 0.1, TIER_BEDS[0] + 0.1, yb).sub(smoothstep(TIER_BEDS[1] - 0.1, TIER_BEDS[1] + 0.1, yb)).add(smoothstep(TIER_BEDS[2] - 0.1, TIER_BEDS[2] + 0.1, yb));
@@ -529,7 +532,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // the alcove's back: deep shade the bake's wall leaves too little room to make (his 44,38,35)
     face.mulAssign(mix(float(1), float(0.55), MKw));
     // seeps of our own beyond his frame, in the lower half (modelled): the same veils, a mean darkening of a third
-    const ownSeep: N = smoothstep(0.64, 0.8, n2(19, 60, sAlong, float(0)).a).mul(float(1).sub(A.w)).mul(float(1).sub(smoothstep(REF.grey - 2, REF.grey + 9, yb)));
+    const ownSeep: N = smoothstep(0.64, 0.8, n2(19, 60, sAlong, float(0)).a).mul(float(1).sub(Aw)).mul(float(1).sub(smoothstep(REF.grey - 2, REF.grey + 9, yb)));
     veil(thick(ownSeep.mul(0.38), dens), float(0.15));
 
     // ---- the cap: red-brown clay over the brink; its upper edge ragged (the soil-slip edge)
@@ -684,6 +687,13 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     m.colorNode = vec3(0);
     m.aoNode = float(0);
     m.emissiveNode = albedo;
+  }
+  // (faces5) lab: ?cliffdebug=photo shows the photo weight red, his stain map's cover green, the occlusion's sky blue, unlit
+  if (ctx.query.get('cliffdebug') === 'photo') {
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    const inMap: N = SMd ? step(float(SMd.wall * 10000 - 0.5), A.x).mul(step(A.x, float(SMd.wall * 10000 + 9999))) : float(0);
+    m.emissiveNode = vec3(Aw.clamp(0, 1), inMap, OC.x).mul(0.8).add(0.02);
   }
   if (ctx.query.get('cliffdebug') === 'stain') {
     m.colorNode = vec3(0);
