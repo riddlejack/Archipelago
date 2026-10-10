@@ -288,6 +288,9 @@ export interface WaterChecks {
   /** The fields as they stand, every `stride` cells, rows from -z, as base64 of float32s (for a picture of them):
    *  the foam, and T_h's .w (the breaking memory on a sea, a river's surface offset on a river). */
   fields: (stride?: number) => Promise<{ nx: number; ny: number; foam: string; w: string }>;
+  /** Every cell as it stands, base64 of float32s, rows from -z: T_h (eta, env, brk, w), the foam's (foam, wet, ox, oz),
+   *  and the bed (for looking at the surf's shapes off the page). */
+  cells: () => Promise<{ nx: number; ny: number; dx: number; H: string; F: string; bed: string }>;
   /** The surf across the shore, sampled every `every` seconds for `seconds` as the sea runs: from the sea edge in at
    *  the column through world x, every `stride` cells, the still depth, the significant height (4 x the standard
    *  deviation of eta), the mean breaking measure, the share of samples with the measure over the foam's first
@@ -1309,6 +1312,17 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         return btoa(t);
       };
       return { nx: mx, ny: my, foam: b64(a), w: b64(b) };
+    },
+    cells: async () => {
+      const r = await solver.readback();
+      const fo = await foam.readback();
+      const b64 = (x: Float32Array): string => {
+        const u = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
+        let t = '';
+        for (let k = 0; k < u.length; k += 0x8000) t += String.fromCharCode(...u.subarray(k, k + 0x8000));
+        return btoa(t);
+      };
+      return { nx, ny, dx, H: b64(r.H), F: b64(fo), bed: b64(Float32Array.from(bed)) };
     },
     windseaCost: async (n = 600) => {
       if (!windsea) return null;
