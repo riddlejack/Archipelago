@@ -22,6 +22,19 @@ import type { WaterSpec } from '../types';
 // same measure), and no parked white shows from the opening orbit. ?hold=0 compares.
 const HOLD = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('hold') ?? 2) : 2;
 
+// The surf's foam read through a warp (water/foam.ts WARP; round five, his review 5's start view: the foam lay in
+// rectangular blocks, its edges ruled along the crests and along the swell's travel). The cause: the breaking stretches
+// end at the same places wave after wave and the white water rides straight in with the swell, so each stretch's ends
+// sweep ruled lines; read through a warp of 6 m (rms) in waves 12 to 50 m long, the fronts and the trails' sides curve.
+// Top-down at 120 s (water.run; australia-log.md, October 9, round five), the share of the white's outline on straight
+// runs of 10 m or more along x or z went 0.176 to 0.098 (the same outline turned 20 to 45 degrees: 0.11 to 0.08); the
+// breaking memory off moved it to 0.168, the lace off to 0.213, the roller off to 0.181. The warp alone took the white
+// by 50 m band from 0.55 / 0.32 / 0.23 / 0.02 / 0 to 0.52 / 0.25 / 0.22 / 0.02 / 0; the dissipation's foam at 4 (the
+// engine's 3) puts them at 0.54 / 0.29 / 0.23 / 0.02 / 0 against his 0.66 / 0.29 / 0.25 / 0.25 / 0.09.
+// ?warp=metres,size in the lab; ?warp=0 is the sea as it was (no warp, the dissipation at 3).
+const WARP_Q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('warp') : null;
+const WARP: number[] = WARP_Q ? WARP_Q.split(',').map(Number).concat([25]).slice(0, 2) : [6, 25];
+
 export const water: WaterSpec = {
   level: -0.14,
   swell: { height: 1.78, period: 8.65, from: 217 },
@@ -46,7 +59,14 @@ export const water: WaterSpec = {
     deep: 0x2a6a8a,
     wind: { speed: 2.96, from: 199 },
     ripple: { slope: 0.135, tiles: [23, 5.3] },
-    foaming: { life: [9, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },
+    foaming: {
+      life: [9, 3],
+      breaking: 3,
+      impact: 2.5,
+      swash: 0.9,
+      drying: 45,
+      ...(WARP[0] > 0 ? { warp: { metres: WARP[0], size: WARP[1] }, dissipation: 4 } : {}),
+    },
     lace: { tiles: [32, 11, 3.6], warp: 0.7 },
     milk: 0x96b9ae,
     // the foam's own colour against his cover's surf from his vantage (bright water pixels of the nearshore, sRGB):
