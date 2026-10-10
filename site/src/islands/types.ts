@@ -989,6 +989,10 @@ export interface WaterFoaming {
   /** How much of a breaking face's speed the white water on it rides at (water/foam.ts, ROLLER): 0 leaves foam to
    *  the water's own velocity; default 0.9 (a bore carries its foam in across a trough where nothing is born). */
   roller?: number;
+  /** The white water's own eddies (water/foam.ts, EDDY): `speed` their rms, m/s, `size` their middle wavelength,
+   *  metres (default 20), and `warp`, how far (rms, metres) the surf's sources are read off along them. They wander
+   *  the foam sideways so a breaking stretch's trail spreads and its sides and front curve. Default none. */
+  eddy?: { speed?: number; size?: number; warp?: number };
   /** The milky film (water/foam.ts, FILM): water clouded by bubbles and stirred sand between the bores. `life`
    *  seconds (to 1/e, default 25); `fill` how fast foam clouds the water under it, a second (default 0.4); `stir`
    *  how much film the dissipation makes, as `dissipation` makes foam (default 0.4); `sand` how fast the waves'

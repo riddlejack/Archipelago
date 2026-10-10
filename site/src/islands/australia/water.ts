@@ -22,6 +22,11 @@ import type { WaterSpec } from '../types';
 // same measure), and no parked white shows from the opening orbit. ?hold=0 compares.
 const HOLD = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('hold') ?? 2) : 2;
 
+// The white water's eddies (water/foam.ts EDDY): ?eddy=speed,size,warp in the lab (?eddy=0 compares without).
+const EDDY_Q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('eddy') : null;
+const EDDY: number[] = EDDY_Q ? EDDY_Q.split(',').map(Number).concat([20, 0]).slice(0, 3) : [0, 20, 0];
+const ROLLER_Q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('roller') : null;
+
 export const water: WaterSpec = {
   level: -0.14,
   swell: { height: 1.78, period: 8.65, from: 217 },
@@ -46,7 +51,15 @@ export const water: WaterSpec = {
     deep: 0x2a6a8a,
     wind: { speed: 2.96, from: 199 },
     ripple: { slope: 0.135, tiles: [23, 5.3] },
-    foaming: { life: [9, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 45 },
+    foaming: {
+      life: [9, 3],
+      breaking: 3,
+      impact: 2.5,
+      swash: 0.9,
+      drying: 45,
+      ...(EDDY[0] > 0 || EDDY[2] > 0 ? { eddy: { speed: EDDY[0], size: EDDY[1], warp: EDDY[2] } } : {}),
+      ...(ROLLER_Q ? { roller: Number(ROLLER_Q) } : {}),
+    },
     lace: { tiles: [32, 11, 3.6], warp: 0.7 },
     milk: 0x96b9ae,
     // the foam's own colour against his cover's surf from his vantage (bright water pixels of the nearshore, sRGB):
