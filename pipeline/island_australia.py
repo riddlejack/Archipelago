@@ -126,6 +126,7 @@ SIL_SHRINK_M = 0.8            # a core is kept this far inside his outline, thro
 CLIFF_SHRINK_M = 1.0
 TALUS_DEG = 37.0
 TALUS_H = 1.5      # m: the talus foot's height at the wall's base (the wall itself comes down to it; the face sheet stands on the beach in front)
+BENCH_END_M = 4.0  # m: the talus foot comes down to the beach over this at its ends (round five, foot)
 BENCH_RIM_M = 1.0  # m: the survey's own foot cells this near the carve's lowered cells come down with them (round five, foot)
 # his cover's promontory, the cliff's left edge against the beach and the far cliffs (3200 px; v, u), traced October 9
 # (the strongest light-to-dark step per row, 750 to 1290; over it read from the crop by eye: the cap's corner)
@@ -634,7 +635,11 @@ def cliff_carve(out, X, Z, cam, cell, log=print):
         ground = res[gj, gi]
         wall = (~zone) & (res > 5.5 + 0.05)
         dwall = distance_transform_edt(~wall) * cell
-        foot = ground + np.maximum(0.0, TALUS_H - math.tan(math.radians(TALUS_DEG)) * dwall)
+        # (the talus comes down to the beach over BENCH_END_M at its ends, where the beach meets the wall beside it:
+        # not a sand step there)
+        beside = lowg & (dwall <= 2.0)
+        end = _smoothstep(0.0, BENCH_END_M, distance_transform_edt(~beside) * cell)
+        foot = ground + np.maximum(0.0, TALUS_H * end - math.tan(math.radians(TALUS_DEG)) * dwall)
         before = res
         res = np.where(zone, np.minimum(res, foot), res)
         moved = (stub | rim) & (res < before)

@@ -879,13 +879,22 @@ def design(cut, w, survey, cam, log, as_floor=False):
                 need = np.where(known, np.interp(v0, ev, eu) - u0, 0.0)
                 o = o - 0.85 * np.where(need > 0, need / np.maximum(du, 1e-3), 0.0)
         # (round five, foot) at and under the bench's floor the face stands out no further than the face just over the
-        # floor (as his traced edge left it: it pulls the rows it saw back, most at their foot), carried down at its lean,
-        # less the beach's notch: its base there was found on the bench's front, or is his photographed foot's held on
-        # from where the foot line ends, and his edge did not see it
+        # floor (as his traced edge left it: it pulls the rows it saw back, most at their foot), less the beach's notch:
+        # its base there was found on the bench's front, or is his photographed foot's held on from where the foot line
+        # ends, and his edge did not see it. Carried down (the face's
+        # own slope over the floor carried on, at least the lean, at most 0.3 m a metre); then the rows at the floor
+        # lose what stands out of them in a band under 1.25 m tall (what the bench's top and the carve's stubs left
+        # there: no ledge over the beach)
         if benched[i]:
             fl = cut.floor_m
-            o_ref = float(o[(R >= fl) & (R <= fl + 1.5)].min()) + lean[i] * np.maximum(fl - R, 0) - notch_b
+            o_c = float(np.interp(fl + 0.25, R, o)), float(np.interp(fl + 0.5, R, o))
+            slope = float(np.clip(o_c[1] - np.interp(fl + 1.5, R, o), lean[i], 0.3))
+            o_ref = min(o_c) + slope * np.maximum(fl + 0.25 - R, 0) - notch_b
             o = np.where(R <= fl, np.minimum(o, o_ref), o)
+            k = np.nonzero((R >= fl - 2.0) & (R <= fl + 2.5))[0]
+            op = ndimage.grey_opening(o[k], size=5, mode="nearest")
+            paste = (R[k] > fl - 1.0) & (R[k] <= fl + 0.75)
+            o[k] = np.where(paste, op, o[k])
         # ---- (round four, cliffs) the relief at the scale that reads from 50 to 300 m (none in his frame)
         f_row = np.zeros(len(R))
         if q[i] > 0.005:
