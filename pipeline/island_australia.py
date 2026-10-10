@@ -124,6 +124,10 @@ SIL_SHRINK_M = 0.8            # a core is kept this far inside his outline, thro
 # (The alcove over the slump needs no carve: the wall under it stands 0.3 to 1.0 m out at 14 to 19 m, so the face's
 # alcove is already 3.5 to 4 m deep under its lip; a carve there moved only the wall's foot, under the talus.)
 CLIFF_SHRINK_M = 1.0
+TALUS_DEG = 37.0
+TALUS_H = 1.5      # m: the talus foot's height at the wall's base (the wall itself comes down to it; the face sheet stands on the beach in front)
+BENCH_END_M = 4.0  # m: the talus foot comes down to the beach over this at its ends (round five, foot)
+BENCH_RIM_M = 1.0  # m: the survey's own foot cells this near the carve's lowered cells come down with them (round five, foot)
 # his cover's promontory, the cliff's left edge against the beach and the far cliffs (3200 px; v, u), traced October 9
 # (the strongest light-to-dark step per row, 750 to 1290; over it read from the crop by eye: the cap's corner)
 CLIFF_EDGE_PX = ((620, 2030), (700, 2014), (760, 2010), (800, 2007), (850, 2012), (900, 2013), (950, 2008), (1000, 2004),
@@ -554,6 +558,19 @@ def silhouette_clip(out, cells, X, Z, cam, ph, floor=STACK_FROM_M, step=0.25):
     return res, out - res
 
 
+def _runs(mask):
+    """The True cells of a 2D mask as [row, first column, last column] runs (what make_face.py reads to see the heights as the
+    carve's floor made them)."""
+    out = []
+    for r in range(mask.shape[0]):
+        c = np.nonzero(mask[r])[0]
+        if c.size:
+            br = np.nonzero(np.diff(c) > 1)[0]
+            for a, b in zip(np.r_[0, br + 1], np.r_[br, c.size - 1]):
+                out.append([int(r), int(c[a]), int(c[b])])
+    return out
+
+
 def cliff_carve(out, X, Z, cam, cell, log=print):
     """The mainland's wall made room for the face at the promontory (CLIFF_* above). Returns (heights, numbers)."""
     import cv2
@@ -592,6 +609,48 @@ def cliff_carve(out, X, Z, cam, cell, log=print):
         newh = np.minimum(h, newh)
         res[jj, ii] = newh
         taken_p = h - newh
+    # Cells taken all the way to the 5.5 m floor stood as a flat-topped bench over the beach. They come on down to the
+    # beach (the ground of the nearest uncarved low cell) with a talus foot: from TALUS_H over the beach at the wall's base a slope of
+    # TALUS_DEG down to it (the wall comes down to the talus; the face sheet stands on the beach in front, as along the rest of the cliff). Nothing else changes.
+    # (round five, foot) The floor's cells were not all of the bench: the columns the carve stopped over the floor (stubs
+    # of 6 to 8 m, the east end's block among them) and the survey's own foot cells round it (its slope under 5.5 m, one
+    # or two cells wide: the bench's rim, which stood as 3 m cones and a dome once the floor came down) come down to the
+    # same talus foot. Their heights before are kept (`kept`: row, column, and the height as heights.bin's code; the floor's
+    # own code is `floor_q`: the carve is the last change before the write, so its range is the file's) beside the floor's
+    # runs, so make_face.py has the heights as the carve left them, to the bit: it finds the walls on them (the 25 m
+    # contour beside these cells moves every station after it along the line) and designs the face over the floor on them.
+    from scipy.ndimage import binary_opening, distance_transform_edt
+    floored = (res <= 5.5 + 1e-6) & (out > 5.5 + 0.05)
+    if floored.any():
+        stub = (out - res > 0.05) & ~floored
+        lowered = floored | stub
+        near = (distance_transform_edt(~lowered) * cell <= BENCH_RIM_M) & ~lowered
+        # (and the fins over the floor the carve missed: a cell wide, gone from the wall's mass under a 3-cell opening)
+        high = (res > 5.5 + 0.05) & ~lowered
+        fin = high & ~binary_opening(high, structure=np.ones((3, 3), bool))
+        rim = near & ((out <= 5.5 + 0.05) | fin)
+        zone = lowered | rim
+        lowg = (~zone) & (res < 3.0)
+        _, (gj, gi) = distance_transform_edt(~lowg, return_indices=True)
+        ground = res[gj, gi]
+        wall = (~zone) & (res > 5.5 + 0.05)
+        dwall = distance_transform_edt(~wall) * cell
+        # (the talus comes down to the beach over BENCH_END_M at its ends, where the beach meets the wall beside it:
+        # not a sand step there)
+        beside = lowg & (dwall <= 2.0)
+        end = _smoothstep(0.0, BENCH_END_M, distance_transform_edt(~beside) * cell)
+        foot = ground + np.maximum(0.0, TALUS_H * end - math.tan(math.radians(TALUS_DEG)) * dwall)
+        before = res
+        res = np.where(zone, np.minimum(res, foot), res)
+        moved = (stub | rim) & (res < before)
+        kj, ki = np.nonzero(moved)
+        nums["bench"] = {"cells": int(floored.sum()), "m2": round(float(floored.sum()) * cell * cell), "talus_deg": TALUS_DEG,
+                         "floor_m": 5.5, "runs": _runs(floored),
+                         "stub_cells": int((stub & moved).sum()), "rim_cells": int((rim & moved).sum()),
+                         "floor_q": int(np.round((5.5 - res.min()) / (res.max() - res.min()) * 65535)),
+                         "kept": [[int(r), int(c), int(v)] for r, c, v in
+                                  zip(kj, ki, np.round((before[kj, ki] - res.min()) / (res.max() - res.min()) * 65535))]}
+        log(f"  the carve's floor cells brought down to the beach: {nums['bench']}")
     nums["promontory"] = {"edge_px": [list(p) for p in CLIFF_EDGE_PX], "shrink_m": CLIFF_SHRINK_M,
                           "m2": round(float((taken_p > 0.05).sum()) * cell * cell), "max_lowered_m": round(float(taken_p.max()), 2) if taken_p.size else 0}
     log(f"  the cliff made room for the face at the promontory: {nums['promontory']['m2']} m2 lowered (up to {nums['promontory']['max_lowered_m']} m)")

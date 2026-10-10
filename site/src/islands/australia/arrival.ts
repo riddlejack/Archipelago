@@ -242,16 +242,17 @@ function makeCover(ctx: IslandContext, spec: IslandDescent): (progress: number) 
  *  point on the 3200 px rendition (pipeline/australia_vantage/solve.json). Its lens is a strong pincushion (k1 0.99,
  *  Lightroom's manual distortion +60) that a pinhole frame cannot hold: registered with k and centre alone, the stacks and
  *  the horizon land within about 10 CSS px at 2000 x 1200 but the clifftop at the right about 75 px low (with his lens
- *  applied to the frame, about 15). So the spray stays the default and `?arrival=cut` shows the cut until the engine draws
- *  his lens on the last frame (CORE-REQUESTS, October 9); then `arrival` becomes 'cut'. */
-const PHOTO = { id: 'australia-20260317-003', size: [3200, 2133] as [number, number], k: 4085.5, centre: [1396.4, 1053.4] as [number, number] };
+ *  applied to the frame, about 15). The engine draws his lens on a cut's last frame (r4-engine-lens, E5: the clifftop
+ *  at the right -2 to -7 px with it, +57 to +60 without), so the cut is the default (his review 5: no cloud);
+ *  `?arrival=cover` plays the spray, `?lens=off` the pinhole frame. */
+const PHOTO = { id: 'australia-20260317-003', size: [3200, 2133] as [number, number], k: 4085.5, centre: [1396.4, 1053.4] as [number, number], k1: 0.99 };
 /** On a cut the engine fits the last frame as an off-axis window about the line from `position` to `target`, so
  *  `target` must then lie on his optical axis (bearing 292.85, pitch -6.47), not on his frame's centre (295.71, -6.71),
  *  which the spray's arrival looks at. 300 m along each from the vantage. */
 const AXIS_TARGET: [number, number, number] = [114.22, 16.07, -73.85];
 const CENTRE_TARGET: [number, number, number] = [110.32, 14.82, -88.22];
-/** The arrival this page plays: the def's ('cover'), unless the address says otherwise (the engine reads the same). */
-const CUT_ARRIVAL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('arrival') === 'cut';
+/** The arrival this page plays: the def's ('cut'), unless the address says otherwise (the engine reads the same). */
+const CUT_ARRIVAL = typeof location === 'undefined' || new URLSearchParams(location.search).get('arrival') !== 'cover';
 
 /** Australia's descent for a cut (def.ts): the vantage, and the cover. */
 export function descent(cut: 'lookout' | 'near'): IslandDescent {
@@ -261,7 +262,7 @@ export function descent(cut: 'lookout' | 'near'): IslandDescent {
     ...(cut === 'near'
       ? { position: [253.65, 12.45, -74.52] as [number, number, number], target: [-35.08, -22.6, -0.98] as [number, number, number] }
       : { position: [399.05, 49.87, -161.76] as [number, number, number], target: CUT_ARRIVAL ? AXIS_TARGET : CENTRE_TARGET, photo: PHOTO }),
-    arrival: 'cover',
+    arrival: cut === 'lookout' ? 'cut' : 'cover',
     fov: 29.3,
     // his frame's roll (solve.json 1.23, + = the horizon rises to the right in the published frame, Lightroom's crop
     // rotation included), on the cut only: the engine's roll turns the camera anticlockwise as seen from behind it

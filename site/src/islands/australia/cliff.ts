@@ -27,7 +27,7 @@ import metaLookout from './cliff/face-lookout.json';
 import binLookout from './cliff/face-lookout.bin?url';
 import metaNear from './cliff/face-near.json';
 import binNear from './cliff/face-near.bin?url';
-import { CHUNK_M, FIELD, RANGE, chunkGeometry, chunksOf, field, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
+import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, slotMap, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
@@ -69,11 +69,43 @@ export async function build(ctx: IslandContext): Promise<void> {
   if (!ctx.heightfield || ctx.query.get('cliff') === '0') return;
   const t0 = performance.now();
   const cut: 'lookout' | 'near' = ctx.query.get('cut') === 'near' ? 'near' : 'lookout';
+  // lab (faces2): ?cliffrange=a,b moves the levels' ranges (the geometry's share of the softness at 100 m)
+  const rq = ctx.query.get('cliffrange')?.split(',').map(Number);
+  if (rq && rq.length === 2 && rq.every(Number.isFinite)) [RANGE[0], RANGE[1]] = rq;
   const meta = metaOf(cut);
-  const [buf, tex] = await Promise.all([fetch(cut === 'near' ? binNear : binLookout).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
+  // lab (faces3): ?facebin=<url> reads another bake of this cut's face (make_face.py's FACE_OFF switches: the same
+  // stations and rows, so this cut's .json still describes it)
+  const binUrl = ctx.query.get('facebin') ?? (cut === 'near' ? binNear : binLookout);
+  const [buf, tex] = await Promise.all([fetch(binUrl).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
   const walls = readWalls(meta, buf);
   tex.stain = stainTexture(meta, buf);
   ctx.onDispose(() => tex.stain?.texture.dispose());
+  // (faces4) the occlusion per pixel (face.ts occMap)
+  const om = occMap(walls);
+  FACE_LAB.relOut = Number(ctx.query.get('cliffrel') ?? 1);
+  FACE_LAB.seenOut = om && ctx.query.get('cliffoccpx') !== '0' && ctx.query.get('cliffr5') !== '0' ? 0 : 1;
+  if (om) {
+    const t = new DataTexture(om.data, om.width, om.height, RGBAFormat, UnsignedByteType);
+    t.name = 'australia cliff occlusion';
+    t.minFilter = LinearFilter;
+    t.magFilter = LinearFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    tex.occ = { texture: t, width: om.width, height: om.height, stride: om.stride, y0: om.y0, dy: om.dy };
+    ctx.onDispose(() => t.dispose());
+  }
+  // (faces7) the slots, cut per pixel by the material (face.ts slotMap)
+  const sm = slotMap(meta, walls, buf);
+  if (sm) {
+    const t = new DataTexture(sm.data, sm.width, sm.height, RGBAFormat, UnsignedByteType);
+    t.name = 'australia cliff slots';
+    t.minFilter = LinearFilter;
+    t.magFilter = LinearFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    tex.slot = { texture: t, width: sm.width, height: sm.height, stride: sm.stride, y0: sm.y0, dy: sm.dy };
+    ctx.onDispose(() => t.dispose());
+  }
   const flat = ctx.query.get('cliff') === 'flat';
   const k = Number(ctx.query.get('cliffbounce') ?? BOUNCE);
   const ks = Number(ctx.query.get('cliffsky') ?? SKY);

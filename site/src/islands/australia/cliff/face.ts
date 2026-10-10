@@ -27,7 +27,7 @@ export interface FaceMeta {
   cut: string;
   rows: { y0: number; dy: number; n: number };
   station_fields: string[];
-  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; occ?: { offset: number; y0: number; dy: number; n: number }; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] } }[];
+  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; occ?: { offset: number; y0: number; dy: number; n: number }; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] }; slots?: FaceSlot[] }[];
   features: { name: string; wall: string; s: number; half: number; y0: number; y1: number }[];
   colliders?: number[][];
 }
@@ -108,6 +108,100 @@ function occAt(w: Wall, s: number, y: number, ch: number): number {
   const a = o[(i0 * n + r0) * 2 + ch] * (1 - fr) + o[(i0 * n + r0 + 1) * 2 + ch] * fr;
   const b = o[((i0 + 1) * n + r0) * 2 + ch] * (1 - fr) + o[((i0 + 1) * n + r0 + 1) * 2 + ch] * fr;
   return (a * (1 - fi) + b * fi) / 255;
+}
+
+/** (round five, faces4) The face's occlusion as one texture for the material to read per pixel at (s, y): the walls
+ *  stacked up (each its occ rows and two rows of open sky between), red the sky, green the beach, blue how far
+ *  (0.05 m a step, 12.75 m at most) under the nearest overhang above (the sheet above standing 0.3 m or more in front
+ *  within 12 m). Read per vertex the occlusion's 1 m texel was drawn again at the level's own spacing (0.6 and 1.2 m
+ *  at 100 and 300 m) and its soft ramps were the soft grid's dark bars and bands (faces4's cause). Null when the walls'
+ *  occ rows differ. */
+export interface OccMap { data: Uint8Array; width: number; height: number; stride: number; y0: number; dy: number; n: number }
+export function occMap(walls: Wall[]): OccMap | null {
+  const r0 = walls[0]?.occRows;
+  if (!r0 || walls.some((w) => !w.occ || !w.occRows || w.occRows.n !== r0.n || w.occRows.y0 !== r0.y0 || w.occRows.dy !== r0.dy)) return null;
+  const width = Math.max(...walls.map((w) => w.n));
+  const stride = r0.n + 2;
+  const height = stride * walls.length;
+  const data = new Uint8Array(width * height * 4).fill(255);
+  for (const w of walls) {
+    const { y0, dy, n } = w.rows;
+    const reach = Math.round(12 / dy);
+    for (let i = 0; i < w.n; i++) {
+      for (let r = 0; r < r0.n; r++) {
+        const k = ((w.index * stride + r) * width + i) * 4;
+        data[k] = w.occ![(i * r0.n + r) * 2];
+        data[k + 1] = w.occ![(i * r0.n + r) * 2 + 1];
+        // the overhang above: the first row up whose sheet stands 0.3 m in front of this one
+        const j = Math.round((r0.y0 + r * r0.dy - y0) / dy);
+        let d = 255;
+        if (j >= 0 && j < n) {
+          const o = w.off[i * n + j];
+          for (let q = j + 1; q < Math.min(n, j + reach); q++) {
+            if (w.off[i * n + q] - o > 30) {
+              d = Math.min(255, Math.round(((q - j) * dy) / 0.05));
+              break;
+            }
+          }
+        }
+        data[k + 2] = d;
+      }
+    }
+  }
+  return { data, width, height, stride, y0: r0.y0, dy: r0.dy, n: r0.n };
+}
+
+/** (round five, faces7) A slot or cleft as make_face.py leaves it for the material: n occ rows from r0 up, at `offset`
+ *  in the .bin three int16 runs of n: its centre's offset from s, its half-width and its depth, in cm. */
+export interface FaceSlot { s: number; r0: number; n: number; offset: number; cleft?: number }
+/** (faces7) The slots as one texture for the material to cut per pixel, laid out as occMap (walls stacked `stride`
+ *  rows apart, a texel per station and occ row). Each texel holds its nearest slot within SLOT_REACH: red how far the
+ *  station is from the slot's centre along the wall (signed so it grows along up x the seaward normal: wallSign;
+ *  +-SLOT_REACH over 0..1), green the half-width (SLOT_HW m at 1), blue the depth (SLOT_D m at 1; 0 past SLOT_RUN of
+ *  the centre, so a slot's edge never reads a neighbour's centre), alpha the slot's parity along the wall (two slots
+ *  nearer than twice SLOT_RUN meet between texels of unlike parity, and the material draws nothing there). Linear
+ *  filtering carries the distance exactly between two texels of one slot: the edge falls where it is, not on a
+ *  station. Null when there are no slots or no occ rows. */
+export const SLOT_REACH = 4;
+export const SLOT_RUN = 3;
+export const SLOT_HW = 2.5;
+export const SLOT_D = 6;
+export interface SlotMap { data: Uint8Array; width: number; height: number; stride: number; y0: number; dy: number }
+export function slotMap(meta: FaceMeta, walls: Wall[], buf: ArrayBuffer): SlotMap | null {
+  const r0 = walls[0]?.occRows;
+  if (!r0 || walls.some((w) => !w.occRows || w.occRows.n !== r0.n || w.occRows.y0 !== r0.y0 || w.occRows.dy !== r0.dy)) return null;
+  if (!meta.walls.some((m) => (m.slots ?? []).length)) return null;
+  const width = Math.max(...walls.map((w) => w.n));
+  const stride = r0.n + 2;
+  const height = stride * walls.length;
+  const data = new Uint8Array(width * height * 4);
+  const best = new Float32Array(width * height).fill(Infinity);
+  for (let k = 0; k < width * height; k++) data[k * 4] = 255;
+  for (const w of walls) {
+    const sg = wallSign(w);
+    const slots = meta.walls[w.index].slots ?? [];
+    slots.forEach((sl, p) => {
+      const v = new Int16Array(buf, sl.offset, sl.n * 3);
+      for (let q = 0; q < sl.n; q++) {
+        const r = sl.r0 + q;
+        if (r < 0 || r >= r0.n) continue;
+        const cy = sl.s + v[q] * 0.01;
+        const hw = v[sl.n + q] * 0.01;
+        const dd = v[2 * sl.n + q] * 0.01;
+        for (let i = Math.max(0, Math.ceil(cy - SLOT_REACH)); i <= Math.min(w.n - 1, Math.floor(cy + SLOT_REACH)); i++) {
+          const e = sg * (i - cy);
+          const t = (w.index * stride + r) * width + i;
+          if (Math.abs(e) >= best[t]) continue;
+          best[t] = Math.abs(e);
+          data[t * 4] = Math.round((Math.max(-1, Math.min(1, e / SLOT_REACH)) * 0.5 + 0.5) * 255);
+          data[t * 4 + 1] = Math.round(Math.min(1, hw / SLOT_HW) * 255);
+          data[t * 4 + 2] = Math.abs(e) <= SLOT_RUN ? Math.round(Math.min(1, dd / SLOT_D) * 255) : 0;
+          data[t * 4 + 3] = (p % 2) * 255;
+        }
+      }
+    });
+  }
+  return { data, width, height, stride, y0: r0.y0, dy: r0.dy };
 }
 
 /** The talus' share at (s, y): 1 on the cone, 0 on the face (from the field's kinds). */
@@ -266,6 +360,10 @@ export const CHUNK_M = 24;
  *  slide to the next level's places from MORPH x its range to its range. */
 export const RANGE = [70, 230];
 export const MORPH = 0.62;
+/** (round five, faces4) Lab: beyond his frame the beach a ledge or bench below hides (the bounce's `seen`) is left to
+ *  the occlusion, which the material reads per pixel and draws crisp (it was a column's own, so it ended square where
+ *  a bench ended: the grid's dark rectangles' lower half). cliff.ts sets `seenOut` to 1 for ?cliffoccpx=0 (the before). */
+export const FACE_LAB = { seenOut: 0, relOut: 1 };
 
 export interface Chunk {
   wall: Wall;
@@ -504,8 +602,8 @@ export function chunkGeometry(c: Chunk, level: number, cache: Map<string, Grid>)
       }
       const h = Math.max(0.05, y - yGround);
       // the first ground seen (metres out from this vertex): past the shadow's edge, past what blocks below
-      const rel = off[j] - oFoot;
-      const seen = block < 1e8 ? h / block : 0;
+      const rel = (off[j] - oFoot) * (photo + (1 - photo) * FACE_LAB.relOut);
+      const seen = (block < 1e8 ? h / block : 0) * (photo + (1 - photo) * FACE_LAB.seenOut);
       cliffA[k * 4] = s + w.index * 10000;
       cliffA[k * 4 + 1] = talusAt(w, s, y);
       cliffA[k * 4 + 2] = sky;

@@ -19,8 +19,8 @@
 //   ?set=a (default)  scanned: bedded strata on the walls, heath from the air
 //   ?set=b            smoother: pale worn rock with drawn beds only, a close leafy ground
 // (the sand is the same in both since round two: see the sand, below)
-import { DataTexture, LinearFilter, RedFormat, UnsignedByteType } from 'three/webgpu';
-import { float, max, smoothstep, texture } from 'three/tsl';
+import { DataTexture, LinearFilter, RGFormat, UnsignedByteType } from 'three/webgpu';
+import { cameraPosition, clamp, dot, exp, float, length, max, min, mix, normalize, smoothstep, sqrt, texture, vec3 } from 'three/tsl';
 import type { CameraCollider, GroundInputs, GroundLayer, GroundSpec, IslandContext, IslandDef, TslNode } from '../types';
 import metaLookout from './lookout/heights.json';
 import binLookout from './lookout/heights.bin?url';
@@ -32,15 +32,20 @@ import surveyNear from './near/stacks.json';
 import { build as buildStacks, colliders as stackColliders } from './stacks';
 import { build as buildRubble, colliders as rubbleColliders } from './rubble';
 import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders } from './cliff';
-import { build as buildHeath } from './heath';
+import { build as buildHeath, standCover } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3 } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF } from './sand';
 
 /**
- * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
+ * Which ground is the mainland (red): 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
  * and the low ground. The heath grows on the mainland's top only; a stack's crown is bare rock.
+ * Green (round five, builder stand): the heath's stand, metres of crown over the ground (heath.ts standCover) at
+ * COVER_FULL to 255, filled once the heath has grown (build, below); 0 until then. One texture for both: the
+ * ground's fragment stage is at WebGPU's sixteen sampled textures.
  */
+const mainlands = new WeakMap<IslandContext, DataTexture>();
+const COVER_FULL = 2;
 function mainlandTexture(ctx: IslandContext): DataTexture {
   const hf = ctx.heightfield!;
   const { nx, nz, y } = hf;
@@ -56,18 +61,89 @@ function mainlandTexture(ctx: IslandContext): DataTexture {
     if (j > 0 && !mask[k - nx] && y[k - nx] > 6) { mask[k - nx] = 255; stack.push(k - nx); }
     if (j < nz - 1 && !mask[k + nx] && y[k + nx] > 6) { mask[k + nx] = 255; stack.push(k + nx); }
   }
-  const t = new DataTexture(mask, nx, nz, RedFormat, UnsignedByteType);
+  const rg = new Uint8Array(nx * nz * 2);
+  for (let k = 0; k < mask.length; k++) rg[2 * k] = mask[k];
+  const t = new DataTexture(rg, nx, nz, RGFormat, UnsignedByteType);
   t.name = 'australia mainland';
   t.minFilter = t.magFilter = LinearFilter;
   t.needsUpdate = true;
+  mainlands.set(ctx, t);
   ctx.onDispose(() => t.dispose());
   return t;
 }
+/** The heath's stand into the mainland texture's green, once the heath has grown. */
+function fillStand(ctx: IslandContext): void {
+  const t = mainlands.get(ctx), cover = standCover(ctx);
+  if (!t || !cover) return;
+  const rg = t.image.data as Uint8Array;
+  for (let k = 0; k < cover.length; k++) rg[2 * k + 1] = Math.min(255, Math.round((cover[k] / COVER_FULL) * 255));
+  t.needsUpdate = true;
+}
+
+/**
+ * THE STAND SEEN LOW (round five, builder stand; heath.ts standCover says why). After Wyoming's creek ground (creek.ts,
+ * "the stand seen low"): a stand of shrubs hides the soil behind each crown along the sight line, so of the soil in a
+ * gap only exp(-cover x height x cot(graze)) is seen and the rest is the heath's own body; the drawn plants and their
+ * far cards stand in front of both. The graze is the sight line's against the ground's own normal (the lookout's
+ * promontory rises away from an eye level with the cliff).
+ *   - From STAND_REF of the graze's sine up (0.4, 24 degrees: the ladder's 30-degree row keeps its colour, the
+ *     clifftop's own undulation tilting parts of a 30-degree view to 25) the plants as drawn are the heath as it is
+ *     (his review 5: far better up close), so the stand hides only what the canopy closes beyond that view:
+ *     exp(-K x coverH x (cot(graze) - cot(ref))). K (8, set on pose 12 and the ladder): the drawn crowns are porous
+ *     and smaller than their records, and the field thinner than his heath at the brink (0.2 to 0.5 m of crown on
+ *     the lookout's promontory, against his cover's closed canopy), so each drawn metre of crown stands for K.
+ *   - It fades in as a pixel's short axis grows from STAND_FOOT[0] to STAND_FOOT[1] metres (about 55 to 135 m off at
+ *     2x, 27 to 67 m at 1x), so the gaps between the near plants stay as they are.
+ * The body: his cover's clifftop heath (australia-20260317-003, the top right, seen low from the lookout): its
+ * greenish pixels' darker third is 70,72,48 sRGB and its median 125,125,82. STAND_BODY is two albedos, the shaded
+ * body's and its lit tops', mixed in lumps of a few metres, set so that the stand comes out at his darker third
+ * (measured at pose 12, 160 m off, headless at device pixels: where the stand takes most of the soil, median 76,75,53;
+ * the cards and the plants drawn in front bring the lit tops).
+ * Lab: ?stand=0 none; ?standK=, ?standRef= (a sine), ?standFoot=a,b, ?standBody= (six numbers); ?standDebug its share.
+ */
+const STAND_BODY = [0.07, 0.07, 0.022, 0.16, 0.155, 0.055];
+const STAND_REF = 0.4;
+const STAND_FOOT = [0.012, 0.03];
+const STAND_K = 8;
+/** the heights (m) over which the heath layer's ground comes in (its `height`), which the stand keeps to */
+const HEATH_FROM: [number, number] = [9, 13];
 
 function surface(ctx: IslandContext): GroundSpec {
   const b = ctx.query.get('set') === 'b';
   const mainland = mainlandTexture(ctx);
-  const onMainland = (g: GroundInputs): TslNode => texture(mainland, g.uv).r;
+  // (one read of the mask for each ground the material asks about, shared by the rock's mask, the heath's and the stand)
+  const reads = new WeakMap<GroundInputs, TslNode>();
+  const mainlandAt = (g: GroundInputs): TslNode => {
+    let n = reads.get(g);
+    if (!n) reads.set(g, (n = texture(mainland, g.uv)));
+    return n;
+  };
+  const onMainland = (g: GroundInputs): TslNode => mainlandAt(g).r;
+  const standOff = ctx.query.get('stand') === '0';
+  const qn = (k: string, d: number[]): number[] => {
+    const v = (ctx.query.get(k) ?? '').split(',').map(Number);
+    return ctx.query.has(k) && v.length === d.length && v.every(Number.isFinite) ? v : d;
+  };
+  const [standK] = qn('standK', [STAND_K]);
+  const [standRef] = qn('standRef', [STAND_REF]);
+  const sBody = qn('standBody', STAND_BODY);
+  const sFoot = qn('standFoot', STAND_FOOT);
+  const standDebug = ctx.query.has('standDebug');
+  const stand = (g: GroundInputs, albedo: TslNode, pixel: { dx: TslNode; dy: TslNode; foot: TslNode }): TslNode => {
+    // (on the heath layer's ground: the mainland over its height ramp, below; not the sand at the cliff's foot)
+    const coverH = mainlandAt(g).g.mul(COVER_FULL * standK).mul(onMainland(g)).mul(smoothstep(HEATH_FROM[0], HEATH_FROM[1], g.height));
+    const sinG = clamp(dot(normalize(cameraPosition.sub(g.position)), g.normal), 0, 1);
+    const cotG = sqrt(max(float(1).sub(sinG.mul(sinG)), 0)).div(max(sinG, 0.02));
+    const cotRef = Math.sqrt(1 - standRef * standRef) / standRef;
+    const hidden = float(1).sub(exp(coverH.mul(max(cotG.sub(cotRef), 0)).negate()));
+    const far = smoothstep(sFoot[0], sFoot[1], min(length(pixel.dx), length(pixel.dy)));
+    // the canopy seen low: its shaded body and its lit tops in lumps of a few metres (the noise's 2.5 m rung)
+    const lump = smoothstep(0.35, 0.75, g.noise(2.5).g.mul(0.75).add(g.noise(11).b.mul(0.25)));
+    const body = mix(vec3(sBody[0], sBody[1], sBody[2]), vec3(sBody[3], sBody[4], sBody[5]), lump);
+    // (lab: ?standDebug shows the share the stand takes, red)
+    if (standDebug) return vec3(hidden.mul(far), 0, 0);
+    return mix(albedo, body, hidden.mul(far).mul(0.92));
+  };
 
   // The sea's memory on the beach (the manual, WATER: foamAt(xz).y is 1 while water covers a cell and exp(-t / 45)
   // t seconds after it has gone). x: the film, the first few seconds after the water has left (the memory over
@@ -115,6 +191,17 @@ function surface(ctx: IslandContext): GroundSpec {
     wet: { darken: 1, roughness: 0.9 },
     rind: { depth: 2.6, tint: 0xb39c7c },
   };
+  // The dry sand has no second colour (round five, builder sandfar2; his review 5: from the beach, the distance still looked coarse and low-res). Its patches (the engine's drift: tens of metres across, their edges
+  // broken at a few metres and at one; 0xf6cfa2, 8 to 16% under the tint in linear light) were the soft blotches of
+  // the dry sand seen from the beach: with the dry sand's own pixels only (blurs inside it, so the cliffs' shadows and
+  // the wet band beside it do not count), its spread at 6 less 24 px went from 1.61 to 0.83% at 40 to 80 m from L1,
+  // and from 1.14 to 0.72% at 20 to 40 m, against his frame -002's 0.96% at 56 to 113 m; no other part moved it by
+  // more than 0.15 (the terrain's normal, its sky, the shadows, the maps, the relief, the slow tone: each switched
+  // out, measured). His lookout: the dry sand's spread 1.49/1.27 to 1.41/1.13 levels, its colour by 1.1 or less (the
+  // whole lit beach's, patches and all, lighter by up to 2.8: toward his cover's 244,208,179). ?beachdrift=on for the
+  // old patches, ?beachdrift=<hex> another second colour (lab; ?sandoff=drift is gone).
+  const driftQ = ctx.query.get('beachdrift');
+  const beachDrift = driftQ === 'on' ? 0xf6cfa2 : driftQ && /^[0-9a-f]{6}$/i.test(driftQ) ? parseInt(driftQ, 16) : null;
   const beach: GroundLayer = {
     name: 'beach',
     texture: 'sand_03',
@@ -126,7 +213,7 @@ function surface(ctx: IslandContext): GroundSpec {
     contrast: 0.8,
     roughness: 0.95,
     tint: 0xffddaf,
-    drift: 0xf6cfa2,
+    ...(beachDrift === null ? {} : { drift: beachDrift }),
     tone: 0.05,
     height: [-0.5, 0.15],
     sparkle: 1,
@@ -137,6 +224,9 @@ function surface(ctx: IslandContext): GroundSpec {
   // is a grit, and his vantage's beach below the lookout lies 100 to 150 m off, in this layer's band; at 0.5 its dry
   // sand's high-passed spread was 2 levels against 0.9 before and his photograph's 0.4)
   const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 0, close: undefined, contrast: 0.3, relief: 0.35, mask: farSand };
+  // The dry sand seen low (round five): the same set at 37 m, where the view is low and the far layer has gone
+  // (sand.ts, lowSand; ?sandoff=low without it)
+  const beachLow: GroundLayer = { ...beach, name: 'beach (low)', tile: GRAZE_TILE, coarse: 0, close: undefined, contrast: GRAZE_CONTRAST, relief: GRAZE_RELIEF, mask: lowSand };
   // Wet sand: the band the swash has wetted in the last minute or two, darker and warmer than the dry (his wet sand
   // is 0.53, 0.41, 0.39 of his dry in linear light), matte once its film has drained, its top edge the memory's.
   const swash: GroundLayer = {
@@ -151,11 +241,15 @@ function surface(ctx: IslandContext): GroundSpec {
     roughness: 0.6,
     // (round three: cooler, toward his cover's band, 197 166 157 against his dry 246 212 185)
     tint: 0xcea483,
-    drift: 0xc49a7a,
+    // (round five) no second colour: its patches were the wet band's soft blotches seen from the beach (masked
+    // coarse at his screenshot 3's pose, 40-80 m, 0.94 to 0.36; his frame 002's wet sand is an even film);
+    // ?wetdrift=on for the old patches
+    ...(ctx.query.get('wetdrift') === 'on' ? { drift: 0xc49a7a } : {}),
     tone: 0.06,
     height: [-0.5, 0.15],
     // (with the swash marks: lighter lines inside the band, faint darker ones above it; sand.ts)
     mask: (g) => wetSandMask(g, shore, lines, r2),
+    ...(WET_OFF.has('matte') ? { roughness: 0.2 } : {}),
     wet: { darken: 0.88, roughness: 0.05 },
     rind: { depth: 1.1, tint: 0xb59a80 },
   };
@@ -208,20 +302,22 @@ function surface(ctx: IslandContext): GroundSpec {
     roughness: 0.95,
     relief: 1,
     slope: [58, 44],
-    height: [9, 13],
+    height: HEATH_FROM,
     edge: { wavelength: 2.5, metres: 1.5, degrees: 6 },
     mask: onMainland,
     rind: { depth: 0.9, tint: 0x3f3a30 },
   };
 
   return {
-    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, swash, rock, heath],
+    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, beachLow, swash, rock, heath],
     // The film: for the first seconds after the swash has drained, the sand under the last of its water is a
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
-    wetness: (g) => shore(g).x,
+    wetness: makeWetness(shore),
     // the ripples' share of the sun where they lie, drawn or faded (sand.ts, makeSandShade)
     ...(shade ? { direct: shade } : {}),
+    // the heath seen low (above; ?stand=0 leaves it out, ?standK= scales its height)
+    ...(standOff ? {} : { albedo: stand }),
     // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
     // streaks and ripples and the swash marks in the shading only, each while it spans eight device pixels or more.
     // Not in the shadow's caster.
@@ -303,6 +399,8 @@ const CAMERA: IslandDef['camera'] = {
   limits: (x, z) => ({ minDistance: nearest(x, z) }),
   colliders,
   clearance: 1,
+  // no turn at the start (his review 5: far too fast and forceful, it carried the eye through the cliffs)
+  driftPeriod: 0,
 };
 
 const def: IslandDef = {
@@ -329,7 +427,8 @@ const def: IslandDef = {
   // square cells and a width that is a multiple of 16 (the checks' readback on WebGPU mishandles row padding at
   // other widths; to fix in water/solver.ts): the near cut 832 x 608 cells of 0.625 m, the lookout cut 1088 x 512 of
   // 0.78125 m (1.1 times the near cut's count)
-  water: { ...water, grid: NEAR ? [832, 608] : [1088, 512], pointer: { wake: true } },
+  // no wake under the pointer (his review 5: dropped for the time being)
+  water: { ...water, grid: NEAR ? [832, 608] : [1088, 512] },
   // the stacks, then the round-two builders (stubs until each lands), in this order
   build: async (ctx) => {
     shore = ctx;
@@ -340,6 +439,7 @@ const def: IslandDef = {
     await buildRubble(ctx);
     await buildCliff(ctx);
     await buildHeath(ctx);
+    fillStand(ctx);
     await buildGull(ctx);
     colliders.length = 0;
     colliders.push(...stackColliders, ...rubbleColliders, ...cliffColliders);

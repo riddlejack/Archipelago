@@ -54,7 +54,7 @@ import {
   UnsignedByteType,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, If, clamp, float, floor, int, ivec2, length, max, min, mix, screenCoordinate, select, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { Fn, If, clamp, float, floor, int, ivec2, length, max, min, mix, screenCoordinate, select, sin, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { TslNode, WaterLook } from '../types';
 import type { Ripples } from './ripples';
 import type { WindSea } from './windsea';
@@ -95,6 +95,9 @@ const ROLL: [number, number] = [0.15, 0.6];
 /** The ripple layer's slope between which the hand's foam is born (none under the first), and how much at most a second. */
 const RIPPLE_STEEP: [number, number] = [0.3, 0.8];
 const RIPPLE_FOAM = 1;
+/** WARP: the waves its displacement is summed from, and how fast they drift, m/s. */
+const WARP_WAVES = 8;
+const WARP_DRIFT = 0.5;
 /** The lace's noise: texels a side. */
 export const LACE = 256;
 
@@ -109,6 +112,7 @@ export function foamingOf(l: WaterLook | undefined) {
     drying: f?.drying ?? 45,
     dissipation: f?.dissipation ?? 3,
     roller: f?.roller ?? 0.9,
+    warp: f?.warp ? { metres: f.warp.metres, size: f.warp.size ?? 25 } : null,
     film: {
       life: f?.film?.life ?? 25,
       fill: f?.film?.fill ?? 0.4,
@@ -201,7 +205,41 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     keepMilk: uniform(1),
     keepMilkOpen: uniform(1),
     spread: uniform(0),
+    time: uniform(0),
   };
+
+  /**
+   * WARP (look.foaming.warp; off unless an island asks): where the surf's sources are read. The solver's breaking
+   * stretches end where the bed and the swell put them, wave after wave, and the white water rides the flow straight
+   * in with the swell; so a stretch's ends sweep ruled lines along the swell's travel and its front a ruled line
+   * along the crest, and the foam lies in blocks. Real broken water's edges are ragged and curve. With a warp the
+   * sources `born` reads (the breaking front, the bore's dissipation, the breaking memory: the surf, not the walls'
+   * or the swash's foam, which are read where they are) are read `metres` off (rms), along the displacement of
+   * WARP_WAVES waves of no divergence (nothing gathers or empties) at fixed random headings, wavelengths from half
+   * `size` to twice it, drifting at WARP_DRIFT so the pattern changes from one set to the next. The foam alone sees
+   * it; the solver does not. (The surf's zone and rise are read through it too, so the roller and the foam's life
+   * follow the warped front: on Australia with those read where they are, its edges ran straighter, 0.109 against
+   * 0.093 on straight runs along the axes, australia/water.ts.)
+   */
+  const warp = (() => {
+    const e = p.warp;
+    if (!e || !(e.metres > 0)) return null;
+    let seed = 20261009;
+    const rnd = (): number => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const amp = e.metres * Math.sqrt(2 / WARP_WAVES);
+    const waves = Array.from({ length: WARP_WAVES }, (_, n) => {
+      const lambda = e.size * Math.pow(4, (n + rnd()) / WARP_WAVES) * 0.5;
+      const th = rnd() * 2 * Math.PI;
+      const k = (2 * Math.PI) / lambda;
+      return { kx: k * Math.cos(th), kz: k * Math.sin(th), w: k * WARP_DRIFT, ph: rnd() * 2 * Math.PI, ox: amp * Math.sin(th), oz: -amp * Math.cos(th) };
+    });
+    /** The displacement at world (x, z), metres. */
+    return (x: TslNode, z: TslNode): TslNode => {
+      let v: TslNode = vec2(0, 0);
+      for (const q of waves) v = v.add(vec2(q.ox, q.oz).mul(sin(x.mul(q.kx).add(z.mul(q.kz)).sub(U.time.mul(q.w)).add(q.ph))));
+      return v;
+    };
+  })();
 
   const transport = Fn(() => {
     const ij: TslNode = ivec2(screenCoordinate.xy).toVar();
@@ -227,7 +265,29 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       }
     }
     const hC: TslNode = eta[4].sub(zb[4]).toVar();
-    const surf = surfOf(hC, zb[4], envC, brk[4], ij, memC);
+    // where the cell's surf's sources are read (WARP; the cell itself without one)
+    let src = { eta, zb, brk, envC, memC, ij: ij as TslNode };
+    if (warp) {
+      const xW: TslNode = float(i).add(0.5).mul(dx).add(solver.origin[0]);
+      const zW: TslNode = float(j).add(0.5).mul(dx).add(solver.origin[1]);
+      const off: TslNode = warp(xW, zW).div(dx).toVar();
+      const w: TslNode = ivec2(int(clamp(floor(float(i).add(off.x).add(0.5)), 0, nx - 1)), int(clamp(floor(float(j).add(off.y).add(0.5)), 0, ny - 1))).toVar();
+      const atW = (di: number, dj: number): TslNode => ivec2(w.x.add(int(di)).clamp(int(0), int(nx - 1)), w.y.add(int(dj)).clamp(int(0), int(ny - 1)));
+      src = { eta: [], zb: [], brk: [], envC: F(0), memC: null, ij: w };
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          const Hk: TslNode = H.load(atW(di, dj)).toVar();
+          src.eta.push(Hk.x);
+          src.brk.push(Hk.z);
+          if (di === 0 && dj === 0) {
+            src.envC = Hk.y;
+            if (solver.hold > 0) src.memC = Hk.w;
+          }
+          src.zb.push(B.load(atW(di, dj)).r.toVar());
+        }
+      }
+    }
+    const surf = surfOf(src.eta[4].sub(src.zb[4]).toVar(), src.zb[4], src.envC, src.brk[4], src.ij, src.memC);
     const own: TslNode = P.load(ij).toVar();
     // (a drained cell's pattern belongs to the sand now: it stays where it lies)
     const out: TslNode = vec4(own.x.mul(U.keepStrand), own.y.mul(U.keepWet), own.zw).toVar();
@@ -289,8 +349,8 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       const share = [0.5, 0.75, 0.5, 0.75, 1, 0.75, 0.5, 0.75, 0.5];
       let bore: TslNode = F(0);
       for (let k = 0; k < 9; k++) {
-        const wetK = select(eta[k].sub(zb[k]).greaterThan(H_WET), F(share[k]), F(0));
-        bore = max(bore, smoothstep(BREAK[0], BREAK[1], brk[k]).mul(wetK));
+        const wetK = select(src.eta[k].sub(src.zb[k]).greaterThan(H_WET), F(share[k]), F(0));
+        bore = max(bore, smoothstep(BREAK[0], BREAK[1], src.brk[k]).mul(wetK));
       }
       // a dry neighbour is a wall where its ground stands over this water, and a beach where it hardly does.
       // Water struck against a wall: what comes in through the cell's opposite face (the wall's own face
@@ -460,6 +520,8 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     U.keepMilk.value = Math.exp(-dt / p.film.life);
     U.keepMilkOpen.value = Math.exp(-dt / FILM_OPEN);
     U.spread.value = Math.min(0.2, (p.film.spread * dt) / (dx * dx));
+    // (WARP's clock, wrapped well short of where a float32 loses the drift's phase)
+    U.time.value = (U.time.value + dt) % 3600;
     into(Pt[1 - cur], qStep);
     flip();
     into(Mt[1 - curM], qFilm);

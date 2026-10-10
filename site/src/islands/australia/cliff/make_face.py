@@ -78,6 +78,67 @@ STATION = ["x", "z", "nx", "nz", "y_lo", "y_hi", "y_ground", "y_brink", "y_cap",
 # a buttress's foot leaves FWD_DRY of beach to the wet line (ground 0.6 m) and rises over the notch to its full stand
 FWD_MAX, FWD_STRIKE, FWD_DRY = 3.0, 1.5, 3.0
 HARD_LIP, HARD_TH, PALE_LIP = 1.2, 1.6, 0.6
+# (round five, faces) the vertical structure that reads from 100 to 300 m (his 002 and 008: buttress edges, clefts,
+# flutes and dark recesses; cliffs3's measure: the 10 to 60 m structure of his faces is isotropic, a horizontal share
+# of 0.58 to 0.62, ours 0.79 to 0.92). Modelled, all of it, beyond his frame: the buttresses stand further forward and
+# turn further (R5_FWD, R5_STRIKE), the bays between them are cut back (R5_BAY), slots at about half the joints
+# (R5_SLOT), flutes down the buttresses' fronts (R5_FLUTE), the hard beds' lips only on some facets (R5_LIP_SHARE) and
+# thinner (R5_LIP)
+R5_FWD, R5_STRIKE = 4.2, 3.2
+R5_BAY = (1.2, 3.4)
+R5_SLOT = (0.5, (0.6, 1.4), (2.5, 5.0))      # share of joints; half-width; depth (m)
+R5_FLUTE = ((2.2, 5.5), (0.6, 1.5), (0.5, 1.4))   # spacing; half-width; depth (m) (round five's first draws, kept)
+# (round five, faces2) the flutes fewer and irregular: end to end at 2 to 5 m they read as a pleated curtain (the 2 to
+# 20 m share went from 0.70 to 0.32 against his 0.53). Now in groups of one to four (spacing within a group, metres),
+# the groups 14 to 45 m apart; each flute its own half-width and depth (a long tail of shallow ones), its two sides
+# unequal (one steep, one drawn out), its own reach down the face
+R5_FLUTE_GROUP = ((14.0, 45.0), (1, 4), (1.4, 4.2))
+R5_FLUTE2 = ((0.7, 1.9), (0.25, 1.4), (0.55, 1.45))   # half-width; depth (m); the steep side's share of the width
+R5_SLOT_KEEP = 0.4
+R5_LIP_SHARE, R5_LIP = 0.45, 0.65
+# (round five, faces3) the face in tiers: each column's plan ran from the foot to the brink unbroken, so the facets'
+# edges (their stand and turn: the 2 to 20 m share 0.34 with them, 0.51 without) were full-height pleats. His
+# buttresses are stacked: at the hard beds the face changes plane (a bench where the tier under stands further out, an
+# overhang where the one over does) and the joints above are their own. At each of TIER_BEDS (bed heights, the
+# regional coordinate) the tier over has its own joints (TIER_INHERIT of the ones under carried through), its own
+# facets drawn as the first tier's are, and takes over within TIER_W of the bed (an overhang's soffit TIER_UNDER deep
+# under it); along the wall each bed's change comes and goes (TIER_ALONG m, on about TIER_ON of it)
+TIER_BEDS = ((24.6, 81), (29.4, 82), (41.8, 83))
+TIER_INHERIT, TIER_W, TIER_UNDER, TIER_ALONG, TIER_ON = 0.3, 0.15, 0.9, 70.0, 0.5
+# the tier over stands at most TIER_OVER further out than the one under it (an overhang: his are lips; with no limit
+# they were roofs over dark rectangular niches, windows) and at most TIER_BENCH further back (a bench), the bays
+# counted in the stand
+# (faces6) a bench at most 1.2 m deep (was 2.5): seen from 300 m its ledge, smeared by the far levels, and the beach it
+# hides drew a straight dark line ending square at the tier's joints, the bottom of a soft rectangle
+TIER_OVER, TIER_BENCH = 0.8, 1.2
+# fewer changes of plane: TIER0_MERGE of the first tier's joints carry none (its facet goes on across them; the clefts
+# and slots keep every joint), and the tiers over it have their joints TIER_JOINT m apart (his 002: two or three
+# through 150 m of headland; ours were 4.5 to 15 m apart end to end)
+TIER0_MERGE, TIER_JOINT = 0.6, (10.0, 30.0)
+# no panels: each tier's joints wander along the wall as they go up (TIER_WANDER m, over about 19 m of height, and a
+# jog of a third of it over 5 m), and each bed's step wanders up and down along the wall (TIER_BED_WANDER m)
+TIER_WANDER, TIER_BED_WANDER = 1.5, 0.35
+# (round five, faces4) no grid: the lips ended square at their facets' joints and stood at one bed height, and the slots
+# ran straight down, so the shade under and in them (the occlusion) drew a grid of dark bars and rectangles. Now a lip
+# thins out from each end over R5_LIP_TAPER metres (at most half its facet) and its thickness comes and goes, its bed
+# wanders R5_LIP_WANDER (m up and down, over m along); a slot leans R5_SLOT_LEAN (m along per m down, either way: 3 to
+# 16 degrees) from where it leaves the brink, wanders R5_SLOT_WANDER (m, over m of height) and narrows and widens by
+# R5_SLOT_NECK of its half-width; a bay's depth comes and goes in patches. FACE_OFF=taper and lean leave them out
+R5_LIP_TAPER, R5_LIP_WANDER = (2.5, 7.0), (0.45, 9.0)
+R5_SLOT_LEAN, R5_SLOT_WANDER, R5_SLOT_NECK = (0.06, 0.28), (0.45, 6.0), 0.3
+# (round five, foot) where the carve's bench came down to the beach (island_australia.py cliff_carve), the wall meets
+# its talus where the heights first turn gentler than WB_DEG going seaward: under it the face stands on the talus and
+# the beach (its wave notch and aprons on the beach); over the floor it is as it was
+WB_DEG = 60.0
+# (round five, faces7) the slots drawn by the material, not the field: on the field's 1 m stations a slot 1.2 to 2.8 m
+# across was a trough several metres wide, softly shaded (his pose 12's soft bars). Each slot's line (its centre and
+# half-width at every OCC_DY up, and its depth where it runs) goes to the .json (face.ts slotMap) and the material
+# cuts it per pixel: a narrow cleft with steep walls and a dark floor. R5_SLOT_FIELD of the trough stays in the field
+# (the brink's notch over each slot stays as it was); FACE_SLOT_FIELD=1 is the trough as before
+R5_SLOT_FIELD = float(os.environ.get("FACE_SLOT_FIELD", "0"))
+# (faces7) the clefts the same way (straight down their joints, 1.4 to 3 m across, 1.2 to 2.8 m deep and more under a
+# buttress): his pose 12's two broad soft bars are clefts, not slots. FACE_CLEFT_FIELD=1 is their trough as before
+R5_CLEFT_FIELD = float(os.environ.get("FACE_CLEFT_FIELD", "0"))
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
 FADE_M = 12.0
@@ -86,6 +147,11 @@ BANK_MARGIN = 0.3        # the bank in front of the bake's wall under the crest 
 BANK_INSET, BANK_SINK = 0.5, 0.15   # its top row this far inland of the crest and at least this far under the ground
 EXTEND_M = 6.0
 SEARCH_SEA, SEARCH_LAND = 22.0, -48.0
+# (faces3) bake-time switches for the cause, FACE_OFF=a,b,...: each part of the modelled relief beyond his frame left
+# out (turn: the facets' strike; fwd: their forward stand; bulge; bay; slot; flute; cleft; lip: the hard beds' lips);
+# FACE_OUT=<dir> writes the bake there instead of beside this file (cliff.ts ?facebin= reads it in the lab)
+FACE_OFF = set(filter(None, os.environ.get("FACE_OFF", "").split(",")))
+FACE_OUT = os.environ.get("FACE_OUT") or None
 
 
 def smoothstep(e0, e1, v):
@@ -120,19 +186,35 @@ class Cut:
         raw = np.fromfile(os.path.join(d, "heights.bin"), dtype="<u2").reshape(m["height"], m["width"])
         self.H = m["min_m"] + raw.astype(np.float64) / 65535 * (m["max_m"] - m["min_m"]) - (m.get("sea_level_m") or 0)
         self.NX, self.NZ = m["width"], m["height"]
+        # the heights as the carve's floor left them (island_australia.py cliff_carve): the cells it took down to the beach
+        # for a talus foot (numbers.stack_fixes.cliff.bench.runs) at the floor's height, for finding the wall's foot, which is
+        # where the wall's base was and is (the talus is in front of the face, not the wall)
+        self.H_floor = self.H
+        bench = (m.get("numbers", {}).get("stack_fixes", {}).get("cliff", {}).get("bench") or {})
+        self.floor_m = float(bench.get("floor_m", -1e9))
+        if bench.get("runs"):
+            self.H_floor = self.H.copy()
+            # (round five, foot) to the bit: the floor and the stubs, rim and fins brought down with it (`kept`) at their
+            # codes in the file before; the walls' lines are found on these heights too (wall_lines)
+            dec = lambda q: m["min_m"] + q / 65535 * (m["max_m"] - m["min_m"]) - (m.get("sea_level_m") or 0)
+            floor = dec(bench["floor_q"]) if "floor_q" in bench else bench["floor_m"]
+            for r, c0, c1 in bench["runs"]:
+                self.H_floor[r, c0:c1 + 1] = floor
+            for r, c, q in bench.get("kept", []):
+                self.H_floor[r, c] = dec(q)
         self.W, self.D = m["size_m"]
         self.lat_c, self.lon_c = m["centre"]["lat"], m["centre"]["lon"]
         self.m_lon = 111320.0 * math.cos(math.radians(self.lat_c))
         self.B = math.radians(m["up_bearing_deg"])
 
-    def sample(self, x, z):
+    def sample(self, x, z, floor=False):
         i = (np.asarray(x, float) / self.W + 0.5) * (self.NX - 1)
         j = (np.asarray(z, float) / self.D + 0.5) * (self.NZ - 1)
         i0 = np.clip(np.floor(i).astype(int), 0, self.NX - 2)
         j0 = np.clip(np.floor(j).astype(int), 0, self.NZ - 2)
         fi = np.clip(i - i0, 0, 1)
         fj = np.clip(j - j0, 0, 1)
-        H = self.H
+        H = self.H_floor if floor else self.H
         return (H[j0, i0] * (1 - fi) * (1 - fj) + H[j0, i0 + 1] * fi * (1 - fj) + H[j0 + 1, i0] * (1 - fi) * fj
                 + H[j0 + 1, i0 + 1] * fi * fj)
 
@@ -157,10 +239,10 @@ class Cut:
 
 # ---------------------------------------------------------------------------------------------------- the walls
 def wall_lines(cut):
-    lab, _ = ndimage.label(cut.H > 6)
-    ids = np.unique(lab[0][cut.H[0] > 6])
+    lab, _ = ndimage.label(cut.H_floor > 6)
+    ids = np.unique(lab[0][cut.H_floor[0] > 6])
     main = np.isin(lab, ids[ids > 0])
-    Hm = np.where(main, cut.H, 0)
+    Hm = np.where(main, cut.H_floor, 0)
     out = []
     for cn in measure.find_contours(Hm, 25.0):
         x = cn[:, 1] / (cut.NX - 1) * cut.W - cut.W / 2
@@ -211,10 +293,10 @@ def line_from(cut, P):
 T_GRID = np.arange(SEARCH_LAND, SEARCH_SEA + 1e-9, 0.1)
 
 
-def profiles(cut, w):
+def profiles(cut, w, floor=False):
     X = w["x"][:, None] + w["nx"][:, None] * T_GRID[None]
     Z = w["z"][:, None] + w["nz"][:, None] * T_GRID[None]
-    return cut.sample(X, Z)
+    return cut.sample(X, Z, floor)
 
 
 def bank_crest(hp, t_from):
@@ -306,45 +388,65 @@ def interp_rows(o_row, rows, y):
     return np.interp(y, rows, o_row)
 
 
-def design(cut, w, survey, cam, log):
+def design(cut, w, survey, cam, log, as_floor=False):
+    """as_floor: (round five, foot) the face over the heights as the carve's floor left them (the bench standing): what
+    his traced lines are cast onto (run), so the casts are as they were."""
     n = len(w["x"])
     s = w["s"]
     rows = np.arange(ROW_Y0, ROW_TOP + 1e-9, ROW_DY)
-    Hp = profiles(cut, w)
-    o_hf = wall_offsets(Hp, rows)
+    Hp = profiles(cut, w, floor=as_floor)
+    Hf = profiles(cut, w, floor=True)    # (the wall's foot and offsets are found on the heights at the carve's floor)
+    o_hf = wall_offsets(Hf, rows)
     bank_flat, bank_none = [], []
     # the wall's foot and top on the bake: where the steep part ends seaward and landward of the 25 m line
-    slope = np.abs(np.gradient(Hp, 0.1, axis=1))
+    slope = np.abs(np.gradient(Hf, 0.1, axis=1))
     t0 = np.argmin(np.abs(T_GRID))
     y_foot = np.zeros(n)
     y_top = np.zeros(n)
     t_foot = np.zeros(n)
     t_top = np.zeros(n)
+    # (round five, foot) where the carve's bench stood (the profile crosses its cells: Hp and Hf differ), the face meets
+    # the beach at y_beach (found as y_foot is, on the heights as they are), not at the floor; and the wall comes down
+    # to the talus at y_wb (where the heights first turn gentler than WB_DEG seaward of the 25 m line)
+    benched = np.abs(Hp - Hf).max(1) > 0.05
+    slope_p = np.abs(np.gradient(Hp, 0.1, axis=1))
+    y_beach = np.zeros(n)
+    y_wb = np.zeros(n)
     for i in range(n):
         j = t0
         while j < len(T_GRID) - 6 and not (slope[i, j:j + 6].max() < math.tan(math.radians(25))):
             j += 1
         t_foot[i] = T_GRID[j]
-        y_foot[i] = np.median(Hp[i, j:min(len(T_GRID), j + 40)])
+        y_foot[i] = np.median(Hf[i, j:min(len(T_GRID), j + 40)])
         j = t0
         while j > 6 and not (slope[i, j - 6:j].max() < math.tan(math.radians(30))):
             j -= 1
         t_top[i] = T_GRID[j]
         y_top[i] = Hp[i, j]
+        if benched[i]:
+            j = t0
+            while j < len(T_GRID) - 6 and not (slope_p[i, j:j + 6].max() < math.tan(math.radians(25))):
+                j += 1
+            y_beach[i] = np.median(Hp[i, j:min(len(T_GRID), j + 40)])
+            j = t0
+            while j < len(T_GRID) - 6 and not (slope_p[i, j:j + 6].max() < math.tan(math.radians(WB_DEG))):
+                j += 1
+            y_wb[i] = Hp[i, j]
     y_foot = ndimage.median_filter(y_foot, 7, mode="nearest")
     y_top = ndimage.median_filter(y_top, 7, mode="nearest")
+    y_beach = np.where(benched, ndimage.median_filter(np.where(benched, y_beach, y_foot), 7, mode="nearest"), y_foot)
+    y_beach = np.minimum(y_beach, y_foot)
+    y_wb = np.clip(y_wb, y_beach, np.maximum(y_foot, cut.floor_m))
 
     # fill the wall's offsets under the beach with the lowest one known, and over the top with the highest
-    for i in range(n):
-        r = o_hf[i]
+    def settle(r, y_hold):
         ok = np.isfinite(r)
         if not ok.any():
-            o_hf[i] = 0.0
-            continue
+            return np.zeros_like(r)
         first, last = np.argmax(ok), len(r) - 1 - np.argmax(ok[::-1])
         r[:first] = r[first]
         # under the wall's foot the ground in front is the beach: hold the wall's offset at its foot
-        kf = int(np.clip(np.searchsorted(rows, y_foot[i] + 0.5), 0, len(r) - 1))
+        kf = int(np.clip(np.searchsorted(rows, y_hold + 0.5), 0, len(r) - 1))
         if np.isfinite(r[kf]):
             r[:kf] = r[kf]
         r[last + 1:] = SEARCH_LAND
@@ -352,7 +454,19 @@ def design(cut, w, survey, cam, log):
         if bad.any():
             r[bad] = np.interp(np.nonzero(bad)[0], np.nonzero(~bad)[0], r[~bad])
         # monotone: the wall never leans out (the bake cannot overhang); keep the seaward-most so far going up
-        o_hf[i] = np.minimum.accumulate(r)
+        return np.minimum.accumulate(r)
+    o_hp = wall_offsets(Hp, rows) if benched.any() else None
+    for i in range(n):
+        o_hf[i] = settle(o_hf[i], y_foot[i])
+    o_hf_floor = o_hf.copy()    # (the wall as the floor left it: the face's base over the floor is found on it, as before)
+    for i in range(n):
+        if benched[i]:
+            # (round five, foot) under the floor, and under the carve's stubs that stood over it, the bench is gone: the
+            # wall there is the heights' own, held at the talus's top (the talus is ground in front of the face, as the
+            # beach is); over them, as before
+            gone = np.abs(Hp[i] - Hf[i]) > 0.05
+            low = rows < max(y_foot[i], cut.floor_m, float(Hf[i][gone].max())) + 0.5
+            o_hf[i, low] = settle(o_hp[i], y_wb[i] - 0.25)[low]
 
     # where the line is inside the slab, and how near a cut plane
     X, Z = w["x"], w["z"]
@@ -448,18 +562,34 @@ def design(cut, w, survey, cam, log):
     # stand is FWD_MAX less its old set-back (the buttresses are the facets least set back, as before; the deepest
     # embayments stay on the line), each turned in plan by its strike (up to FWD_STRIKE m across it, 6 to 34
     # degrees) and bulging a little (his upper face: planar but bulging in plan)
-    facet_t = facet_t * (FWD_STRIKE / 0.45)
+    facet_t = facet_t * (R5_STRIKE / 0.45)
     # (a uniform stand is no relief: the facets are buttresses, in groups along tens of metres, or embayments)
     g_b = vnoise(mid_j, 31, 71) + r4.uniform(-0.6, 0.6, nj) - 0.6 * (facet_d - 0.9) / 0.9
-    facet_f = np.where(g_b > 0.05, r4.uniform(2.0, FWD_MAX, nj), r4.uniform(0.0, 0.5, nj))
+    facet_f = np.where(g_b > 0.05, r4.uniform(2.0, R5_FWD, nj), r4.uniform(0.0, 0.5, nj))
     facet_b = r4.uniform(0.0, 0.6, nj) * (r4.uniform(size=nj) < 0.6)
+    if "turn" in FACE_OFF:
+        facet_t = facet_t * 0
+    if "fwd" in FACE_OFF:
+        facet_f = facet_f * 0
+    if "bulge" in FACE_OFF:
+        facet_b = facet_b * 0
+    # (faces3) the first tier's merged facets: each takes its first facet's draws
+    rm = np.random.default_rng(8080 + len(w["name"]) * 13 + ord(w["name"][0]))
+    keep_j = np.ones(len(J), bool)
+    if "tier" not in FACE_OFF:
+        keep_j[1:-1] = rm.uniform(size=len(J) - 2) >= TIER0_MERGE
+    Jm = J[keep_j]
+    first_j = np.nonzero(keep_j)[0][:-1]
+    km = np.clip(np.searchsorted(Jm, s, side="right") - 1, 0, len(Jm) - 2)
+    kj = first_j[km]
+    u_j = (s - Jm[km]) / (Jm[km + 1] - Jm[km])
     plan = facet_f[kj] + facet_t[kj] * (2 * u_j - 1) + facet_b[kj] * (1 - (2 * u_j - 1) ** 2)
     # the joint between two facets: the columns within 0.6 m of it take the mean of the two (an edge, not a ramp)
-    nb = np.where(u_j < 0.5, np.maximum(kj - 1, 0), np.minimum(kj + 1, nj - 1))
-    e_j = np.minimum(s - J[kj], J[kj + 1] - s)
+    nb = np.where(u_j < 0.5, first_j[np.maximum(km - 1, 0)], first_j[np.minimum(km + 1, len(Jm) - 2)])
+    e_j = np.minimum(s - Jm[km], Jm[km + 1] - s)
     plan_nb = facet_f[nb] + facet_t[nb] * np.where(u_j < 0.5, 1.0, -1.0)
-    plan = plan + (plan_nb - plan) * 0.5 * (1 - smoothstep(0.0, 1.2, e_j))
-    plan = np.clip(plan, 0.0, FWD_MAX + 0.3)
+    plan = plan + (plan_nb - plan) * 0.5 * (1 - smoothstep(0.0, 0.5, e_j))
+    plan = np.clip(plan, 0.0, R5_FWD + 0.3)
     # clefts at about one joint in three: 0.7 to 1.5 m across each side, 1.2 to 2.8 m deep, from the brink down a
     # share of the face, the brink notched where they cut it
     clefts = [(float(J[k]), r4.uniform(0.7, 1.5), r4.uniform(1.2, 2.8), r4.uniform(0.3, 1.0), r4.uniform(0.6, 2.0))
@@ -478,6 +608,132 @@ def design(cut, w, survey, cam, log):
     ka = np.clip(np.searchsorted(A_c, s, side="right") - 1, 0, na - 1)
     u_a = (s - A_c[ka]) / (A_c[ka + 1] - A_c[ka])
     alc_s = np.sqrt(np.clip(1 - (2 * u_a - 1) ** 2, 0, 1)) ** 0.7
+    # (round five, faces) the bays: the facets that are not buttresses cut back, deepest in their middle, so a
+    # buttress's nose stands out of them with an edge; slots at about half the joints, narrow and deep, most of the
+    # way down; flutes down the buttresses' fronts from the brink, each its own width, depth and reach; the hard beds'
+    # lips on some facets only (they end at the joints)
+    r5 = np.random.default_rng(5050 + len(w["name"]) * 13 + ord(w["name"][0]))
+    is_bay = g_b <= 0.05
+    bay_d = np.where(is_bay, r5.uniform(*R5_BAY, nj), r5.uniform(0.0, 0.6, nj))
+    bay_s = np.sqrt(np.clip(1 - (2 * u_j - 1) ** 2, 0, 1)) ** 0.6
+    slots = [(float(J[k]) + r5.uniform(-0.4, 0.4), r5.uniform(*R5_SLOT[1]), r5.uniform(*R5_SLOT[2]), r5.uniform(0.55, 1.0))
+             for k in range(1, nj) if r5.uniform() < R5_SLOT[0]]
+    F_s = [r5.uniform(0, 3)]
+    while F_s[-1] < s[-1] + 6:
+        F_s.append(F_s[-1] + r5.uniform(*R5_FLUTE[0]))
+    flutes = [(f, r5.uniform(*R5_FLUTE[1]), r5.uniform(*R5_FLUTE[2]), r5.uniform(0.3, 0.95), 1.0) for f in F_s]
+    # (faces2) the draws above stay in r5's stream, so the lips and the fluted facets below are as they were
+    rf = np.random.default_rng(7070 + len(w["name"]) * 13 + ord(w["name"][0]))
+    flutes, x = [], rf.uniform(0, 20)
+    while x < s[-1] + 6:
+        f = x
+        for _ in range(int(rf.integers(R5_FLUTE_GROUP[1][0], R5_FLUTE_GROUP[1][1] + 1))):
+            depth = R5_FLUTE2[1][0] + (R5_FLUTE2[1][1] - R5_FLUTE2[1][0]) * rf.uniform() ** 1.6
+            flutes.append((f, rf.uniform(*R5_FLUTE2[0]), depth, rf.uniform(0.2, 0.95), rf.uniform(*R5_FLUTE2[2])))
+            f += rf.uniform(*R5_FLUTE_GROUP[2])
+        x = f + rf.uniform(*R5_FLUTE_GROUP[0])
+    lip_on = (r5.uniform(size=nj) < R5_LIP_SHARE).astype(float)
+    # (faces2) the slots at fewer joints (R5_SLOT_KEEP of them, drawn from their own stream): with a cleft or a slot at
+    # nearly every joint the facets' edges ran dark end to end
+    rs = np.random.default_rng(9090 + len(w["name"]) * 13 + ord(w["name"][0]))
+    slots = [sl for sl in slots if rs.uniform() < R5_SLOT_KEEP]
+    # (flutes in groups: on about half the buttresses and a few of the bays, so the wall is not pleated end to end)
+    flute_on = np.where(is_bay, r5.uniform(size=nj) < 0.2, r5.uniform(size=nj) < 0.45).astype(float)
+    if "bay" in FACE_OFF:
+        bay_d = bay_d * 0
+    if "slot" in FACE_OFF:
+        slots = []
+    if "flute" in FACE_OFF:
+        flutes = []
+    if "cleft" in FACE_OFF:
+        clefts = []
+    if "lip" in FACE_OFF:
+        lip_on = lip_on * 0
+    flute_s = flute_on[kj] * smoothstep(0.3, 1.5, e_j)
+    # (a lip is whole across its facet and ends within half a metre of the joint)
+    lip_s = lip_on[kj] * smoothstep(0.0, 0.5, e_j)
+    # (faces4) each lip thins out from its ends (its own stream, so nothing else moves)
+    rl = np.random.default_rng(4040 + len(w["name"]) * 13 + ord(w["name"][0]))
+    def lip_taper(Jn, k_, e_, seed):
+        if "taper" in FACE_OFF:
+            return smoothstep(0.0, 0.5, e_)
+        Lt = np.minimum(rl.uniform(*R5_LIP_TAPER, len(Jn) - 1), 0.5 * np.diff(Jn))
+        return smoothstep(0.0, Lt[k_], e_) * (0.65 + 0.35 * vnoise(s, 7.0, seed))
+    lip_s = lip_on[kj] * lip_taper(Jm, km, e_j, 4041)
+    # (faces3) the tiers over the first (whose layout is the one above): each its own joints and facets, then the plan
+    # each tier ends up with, the change at its bed coming and going along the wall
+    def tier_layout(rt, Jn):
+        nj_ = len(Jn) - 1
+        mid = 0.5 * (Jn[:-1] + Jn[1:])
+        k_ = np.clip(np.searchsorted(Jn, s, side="right") - 1, 0, nj_ - 1)
+        u_ = (s - Jn[k_]) / (Jn[k_ + 1] - Jn[k_])
+        e_ = np.minimum(s - Jn[k_], Jn[k_ + 1] - s)
+        fd = np.clip(0.9 + 0.9 * vnoise(mid, 47, 61) + rt.uniform(-0.75, 0.75, nj_), 0.0, 2.4)
+        ft = rt.uniform(-0.45, 0.45, nj_) * (R5_STRIKE / 0.45) * ("turn" not in FACE_OFF)
+        gb = vnoise(mid, 31, 71) + rt.uniform(-0.6, 0.6, nj_) - 0.6 * (fd - 0.9) / 0.9
+        ff = np.where(gb > 0.05, rt.uniform(2.0, R5_FWD, nj_), rt.uniform(0.0, 0.5, nj_)) * ("fwd" not in FACE_OFF)
+        fb = rt.uniform(0.0, 0.6, nj_) * (rt.uniform(size=nj_) < 0.6) * ("bulge" not in FACE_OFF)
+        pl = ff[k_] + ft[k_] * (2 * u_ - 1) + fb[k_] * (1 - (2 * u_ - 1) ** 2)
+        nb_ = np.where(u_ < 0.5, np.maximum(k_ - 1, 0), np.minimum(k_ + 1, nj_ - 1))
+        pl_nb = ff[nb_] + ft[nb_] * np.where(u_ < 0.5, 1.0, -1.0)
+        pl = np.clip(pl + (pl_nb - pl) * 0.5 * (1 - smoothstep(0.0, 0.5, e_)), 0.0, R5_FWD + 0.3)
+        isb = gb <= 0.05
+        bd = np.where(isb, rt.uniform(*R5_BAY, nj_), rt.uniform(0.0, 0.6, nj_)) * ("bay" not in FACE_OFF)
+        bs = np.sqrt(np.clip(1 - (2 * u_ - 1) ** 2, 0, 1)) ** 0.6
+        fo = np.where(isb, rt.uniform(size=nj_) < 0.2, rt.uniform(size=nj_) < 0.45).astype(float)
+        lo = (rt.uniform(size=nj_) < R5_LIP_SHARE).astype(float) * ("lip" not in FACE_OFF)
+        return {"plan": pl, "bay": bd[k_] * bs, "flute": fo[k_] * smoothstep(0.3, 1.5, e_),
+                "lip": lo[k_] * lip_taper(Jn, k_, e_, 4042 + nj_), "rag": rt.uniform(-0.5, 0.5, nj_)[k_] + 0.4 * (ff[k_] / R5_FWD - 0.5)}
+    tier0 = {"plan": plan, "bay": bay_d[kj] * bay_s, "flute": flute_s, "lip": lip_s}
+    tiers = [tier0]
+    rt = np.random.default_rng(6060 + len(w["name"]) * 13 + ord(w["name"][0]))
+    J_prev = Jm
+    for tb, tseed in (() if "tier" in FACE_OFF else TIER_BEDS):
+        Jn = [-rt.uniform(0, 10)]
+        while Jn[-1] < s[-1] + 16:
+            Jn.append(Jn[-1] + rt.uniform(*TIER_JOINT))
+        Jn = np.array(Jn)
+        keep = J_prev[rt.uniform(size=len(J_prev)) < TIER_INHERIT]
+        if len(keep):
+            Jn = np.sort(np.concatenate([Jn[np.min(np.abs(Jn[:, None] - keep[None]), axis=1) > 2.5], keep]))
+        if Jn[0] > -1:
+            Jn = np.concatenate([[Jn[0] - 8.0], Jn])
+        if Jn[-1] < s[-1] + 1:
+            Jn = np.concatenate([Jn, [Jn[-1] + 8.0]])
+        lay = tier_layout(rt, Jn)
+        # the stand (plan less bay) changes at the bed by no more than an overhang's or a bench's; the tier's own
+        # facets carry no bay of their own (a set-back stand past the line is carried as one)
+        st_prev = tiers[-1]["plan"] - tiers[-1]["bay"]
+        st_new = st_prev + np.clip(lay["plan"] - st_prev, -TIER_BENCH, TIER_OVER)
+        lay["plan"], lay["bay"] = np.maximum(st_new, 0.0), np.maximum(-st_new, 0.0)
+        a_t = smoothstep(-0.25, 0.25, vnoise(s, TIER_ALONG, tseed) + TIER_ON)
+        tiers.append({k: tiers[-1][k] + a_t * (lay[k] - tiers[-1][k]) for k in tier0} | {"bed": tb, "rag": lay["rag"], "on": a_t})
+        J_prev = Jn
+    # (faces3) where each cleft and slot ends: the first tier's bed over the height it reached (a bed coordinate,
+    # taken at its own station; within a metre under counts), so it stops at a hard bed and none runs down through the
+    # tiers to the lower third; None where it ends in the top tier as before
+    def snap_end(c_s, down):
+        if "tier" in FACE_OFF:
+            return None
+        i_c = int(np.clip(np.searchsorted(s, c_s), 0, n - 1))
+        y_e = y_brink[i_c] - (y_brink[i_c] - y_foot[i_c]) * down
+        b_e = float(bed_coord(np.array([y_e]), U, i_c)[0])
+        over = [tb for tb, _ in TIER_BEDS if tb >= b_e - 1.0]
+        return min(over) if over else None
+    cleft_end = [snap_end(c[0], c[3]) for c in clefts]
+    slot_end = [snap_end(c[0], c[3]) for c in slots]
+    # (faces4) each slot's line down the face (its centre at every row: leaning from the brink, wandering) and its
+    # half-width at every row (a stream of its own)
+    rsl = np.random.default_rng(3030 + len(w["name"]) * 13 + ord(w["name"][0]))
+    slot_line = []
+    for k_s, (cs_, ch, cd, cdown) in enumerate(slots):
+        i_c = int(np.clip(np.searchsorted(s, cs_), 0, n - 1))
+        lean = rsl.uniform(*R5_SLOT_LEAN) * (1 if rsl.uniform() < 0.5 else -1)
+        if "lean" in FACE_OFF:
+            slot_line.append((np.full(len(rows), cs_), np.full(len(rows), ch)))
+            continue
+        cy = cs_ + lean * (y_brink[i_c] - rows) + R5_SLOT_WANDER[0] * vnoise(rows, R5_SLOT_WANDER[1], 301 + k_s)
+        slot_line.append((cy, ch * (1 + R5_SLOT_NECK * vnoise(rows, 4.0, 401 + k_s))))
     # the brink ragged: a step at every joint, a short wander, the clefts' notches
     k_brink = np.zeros(n)
     if survey is not None and "photo_s" in w and survey.get("brink_s") is not None:
@@ -485,17 +741,23 @@ def design(cut, w, survey, cam, log):
         k_brink = smoothstep(bs.min() - 15, bs.min(), s) * (1 - smoothstep(bs.max(), bs.max() + 15, s))
     q_b = q * (1 - k_brink)
     # (cliffs2) a step of up to 0.9 m at every joint (the buttresses' tops stand a little higher than the embayments')
-    rag = r4.uniform(-0.5, 0.5, nj)[kj] + 0.4 * (facet_f[kj] / FWD_MAX - 0.5) + 0.45 * vnoise(s, 5.5, 65)
+    rag = r4.uniform(-0.5, 0.5, nj)[kj] + 0.4 * (facet_f[kj] / R5_FWD - 0.5) + 0.45 * vnoise(s, 5.5, 65)
+    # (faces3) the brink is the top tier's: its steps at that tier's joints, where its change is on
+    for tr in tiers[1:]:
+        rag = rag + tr["on"] * (tr["rag"] + 0.45 * vnoise(s, 5.5, 65) - rag)
     for (cs_, ch, cd, cdown, cdip) in clefts:
         rag -= cdip * (1 - smoothstep(0.3 * ch, 1.6 * ch, np.abs(s - cs_)))
+    for (cs_, ch, cd, cdown) in slots:
+        rag -= 0.5 * cd / R5_SLOT[2][1] * (1 - smoothstep(0.5 * ch, 1.4 * ch, np.abs(s - cs_)))
     y_brink = y_brink + q_b * rag
     LEDGES = ((29.4, 2.4, 1.5, 67), (41.8, 2.0, 1.2, 68))   # (bed height, the soft bed's height under it, depth, seed)
     y_cap = y_brink + np.maximum(cap_t, 0.4)
 
     # ---- the face, row by row
     lean = 0.05 + 0.02 * vnoise(s, 53, 3)
-    base_default = np.array([interp_rows(o_hf[i], rows, y_foot[i] + 1.5) for i in range(n)]) + 1.0
-    base_slump = np.array([interp_rows(o_hf[i], rows, y_foot[i] + 4.0) for i in range(n)]) + 0.6
+    # (o_hf_floor: the face's base is found on the wall as the floor left it, as before)
+    base_default = np.array([interp_rows(o_hf_floor[i], rows, y_foot[i] + 1.5) for i in range(n)]) + 1.0
+    base_slump = np.array([interp_rows(o_hf_floor[i], rows, y_foot[i] + 4.0) for i in range(n)]) + 0.6
     o_base = base_default.copy()
     if np.isfinite(o_pfoot).any():
         pf = np.where(np.isfinite(o_pfoot), o_pfoot, base_default)
@@ -526,12 +788,14 @@ def design(cut, w, survey, cam, log):
             wet0[i] = T_GRID[np.argmax(ahead)] - o_base[i]
         else:
             wet0[i] = SEARCH_SEA - o_base[i]
-    fwd_foot = np.clip(ndimage.minimum_filter1d(wet0, 9, mode="nearest") - FWD_DRY, 0.0, FWD_MAX)
+    fwd_foot = np.clip(ndimage.minimum_filter1d(wet0, 9, mode="nearest") - FWD_DRY, 0.0, R5_FWD)
     if (q > 0.5).any():
         log(f"  wall {w['name']}: beach to the wet line beyond his frame p10/p50 {np.percentile(wet0[q > 0.5], 10):.1f}/"
-            f"{np.percentile(wet0[q > 0.5], 50):.1f} m; a buttress's foot held back at {np.mean(fwd_foot[q > 0.5] < FWD_MAX) * 100:.0f}%"
+            f"{np.percentile(wet0[q > 0.5], 50):.1f} m; a buttress's foot held back at {np.mean(fwd_foot[q > 0.5] < R5_FWD) * 100:.0f}%"
             f" of stations, to the line at {np.mean(fwd_foot[q > 0.5] < 0.05) * 100:.0f}%")
     O = np.zeros((n, len(rows)))
+    slot_on = [np.zeros(len(rows)) for _ in slots]
+    cleft_dep = [np.zeros(len(rows)) for _ in clefts]
     kind = np.zeros((n, len(rows)), np.int8)  # 0 face, 1 cap, 2 bank, 3 talus
     y_lo = np.zeros(n)
     y_hi = np.zeros(n)
@@ -541,12 +805,19 @@ def design(cut, w, survey, cam, log):
         R = rows
         ground_front = y_foot[i]
         rel = R - ground_front
-        o = o_base[i] - lean[i] * np.maximum(rel, 0) + swell[i] * smoothstep(-2, 12, rel) * (1 - photo[i])
+        # (round five, foot) the beach the foot stands on (ground_front, but under the carve's bench the beach under the
+        # floor). Over the floor the face is as it was (designed from ground_front); under it the face goes on down at its
+        # lean to the beach (below), with the wave notch at the beach as well as the one at the floor, and the aprons
+        gb = y_beach[i]
+        rel_b = R - gb
+        o = o_base[i] - lean[i] * (np.maximum(R, gb) - ground_front) + swell[i] * smoothstep(-2, 12, rel) * (1 - photo[i])
         # the promontory's undercut foot (his frame, stations 0 to 25 m) and a shallow notch elsewhere
         notch = 0.35 + 0.25 * vnoise(s[i], 17, 6)
         if survey is not None and survey.get("prom_s") is not None:
             notch += 0.9 * (1 - smoothstep(10, 22, abs(s[i] - survey["prom_s"])))
-        o -= notch * (1 - smoothstep(0.4, 2.6, rel)) * smoothstep(-1.0, 0.2, rel)
+        notch_at = lambda v: (1 - smoothstep(0.4, 2.6, v)) * smoothstep(-1.0, 0.2, v)
+        notch_b = notch * np.maximum(0.0, notch_at(rel_b) - notch_at(rel))    # (the beach's own, under the bench's floor)
+        o -= notch * notch_at(rel) + notch_b
         # the grey lower third set back under the overhang of the pale bed (the gold-to-grey change)
         yg = U["y_grey"][i]
         # (the overhang comes and goes: from none to a metre along the wall)
@@ -618,13 +889,44 @@ def design(cut, w, survey, cam, log):
                 known = (v0 >= ev[0]) & (v0 <= ev[-1]) & (du > 2) & (rng < 340)
                 need = np.where(known, np.interp(v0, ev, eu) - u0, 0.0)
                 o = o - 0.85 * np.where(need > 0, need / np.maximum(du, 1e-3), 0.0)
+        # (round five, foot) at and under the bench's floor the face stands out no further than the face just over the
+        # floor (as his traced edge left it: it pulls the rows it saw back, most at their foot), less the beach's notch:
+        # its base there was found on the bench's front, or is his photographed foot's held on from where the foot line
+        # ends, and his edge did not see it. Carried down (the face's
+        # own slope over the floor carried on, at least the lean, at most 0.3 m a metre); then the rows at the floor
+        # lose what stands out of them in a band under 1.25 m tall (what the bench's top and the carve's stubs left
+        # there: no ledge over the beach)
+        if benched[i]:
+            fl = cut.floor_m
+            o_c = float(np.interp(fl + 0.25, R, o)), float(np.interp(fl + 0.5, R, o))
+            slope = float(np.clip(o_c[1] - np.interp(fl + 1.5, R, o), lean[i], 0.3))
+            o_ref = min(o_c) + slope * np.maximum(fl + 0.25 - R, 0) - notch_b
+            o = np.where(R <= fl, np.minimum(o, o_ref), o)
+            k = np.nonzero((R >= fl - 2.0) & (R <= fl + 2.5))[0]
+            op = ndimage.grey_opening(o[k], size=5, mode="nearest")
+            paste = (R[k] > fl - 1.0) & (R[k] <= fl + 0.75)
+            o[k] = np.where(paste, op, o[k])
         # ---- (round four, cliffs) the relief at the scale that reads from 50 to 300 m (none in his frame)
         f_row = np.zeros(len(R))
         if q[i] > 0.005:
             yb_i, yg_i = y_brink[i], U["y_grey"][i]
+            # (faces3) each row's plan, bay, flutes and lips from its tier: at each tier's bed the one over takes over
+            # (an overhang: its soffit cut up under the bed; a bench: a ledge just over it)
+            vals = []
+            for k_t, tr in enumerate(tiers):
+                dl = TIER_WANDER * (vnoise2(s[i], yb_reg, 19, 90 + k_t) + 0.33 * vnoise2(s[i], yb_reg, 5, 95 + k_t))
+                vals.append({k: np.interp(s[i] + dl, s, tr[k]) for k in tier0})
+            tv = dict(vals[0])
+            for k_t in range(1, len(tiers)):
+                tb = tiers[k_t]["bed"] + TIER_BED_WANDER * vnoise(s[i], 17, 100 + k_t)
+                d_p = vals[k_t]["plan"] - vals[k_t - 1]["plan"]
+                h_t = np.where(d_p > 0, smoothstep(tb - TIER_UNDER, tb + 0.05, yb_reg) ** 2, smoothstep(tb - TIER_W, tb + TIER_W, yb_reg))
+                for k in tier0:
+                    tv[k] = tv[k] + h_t * (vals[k_t][k] - vals[k_t - 1][k])
+            plan_r = tv["plan"]
             # (cliffs2) built forward: the facet's stand (a little uneven up the face), at the foot no more than the
             # beach in front allows (FWD_DRY to the wet line), reached over the notch's height
-            f_full = plan[i] * (0.85 + 0.15 * vnoise2(s[i], R, 19, 62))
+            f_full = plan_r * (0.85 + 0.15 * vnoise2(s[i], R, 19, 62))
             k_foot = np.minimum(1.0, fwd_foot[i] / np.maximum(f_full, 1e-3))
             f_row = f_full * (k_foot + (1 - k_foot) * smoothstep(0.5, 4.5, rel))
             # the pale bed over the grey lower third: a lip standing out over it, coming and going (his gold light
@@ -638,15 +940,20 @@ def design(cut, w, survey, cam, log):
                 along = smoothstep(-0.15, 0.35, vnoise(s[i], 55, lseed))
                 if along < 0.01:
                     continue
+                lb = lb + (0 if "taper" in FACE_OFF else R5_LIP_WANDER[0] * vnoise(s[i], R5_LIP_WANDER[1], lseed + 5))
                 hard = smoothstep(lb - 0.04, lb + 0.12, yb_reg) * (1 - smoothstep(lb + HARD_TH - 0.25, lb + HARD_TH, yb_reg))
-                f_row = f_row + HARD_LIP * (0.7 + 0.3 * vnoise(s[i], 9, lseed + 2)) * along * hard * (R < yb_i - 0.8)
+                f_row = f_row + R5_LIP * (0.7 + 0.3 * vnoise(s[i], 9, lseed + 2)) * along * tv["lip"] * hard * (R < yb_i - 0.8)
             o = o + q[i] * f_row
             r = np.zeros(len(R))
-            for (cs_, ch, cd, cdown, cdip) in clefts:
+            for k_c, ((cs_, ch, cd, cdown, cdip), c_end) in enumerate(zip(clefts, cleft_end)):
                 d = abs(s[i] - cs_)
                 if d < 1.8 * ch:
                     y_end = yb_i - (yb_i - ground_front) * cdown
-                    r -= (cd + 0.7 * plan[i]) * (1 - smoothstep(0.35 * ch, 1.5 * ch, d)) * smoothstep(y_end, y_end + 4, R)
+                    bottom = smoothstep(y_end, y_end + 4, R) if c_end is None else smoothstep(c_end - 0.1, c_end + 0.6, yb_reg)
+                    # (faces7) the cleft for the material, as the slots: its depth where it runs, at its nearest station
+                    if d <= 0.5:
+                        cleft_dep[k_c] = (cd + 0.7 * plan_r) * bottom * q[i] * (1 - fade[i]) * (R <= y_cap[i] + 0.5)
+                    r -= R5_CLEFT_FIELD * (cd + 0.7 * plan_r) * (1 - smoothstep(0.35 * ch, 1.5 * ch, d)) * bottom
             # the wave notch: rounded alcoves between pillars (none where the slump's talus stands)
             h_a = alc_h[ka[i]]
             r -= alc_d[ka[i]] * alc_s[i] * np.sqrt(np.clip(1 - (np.maximum(rel, 0) / h_a) ** 2, 0, 1)) * (1 - slump[i])
@@ -657,9 +964,33 @@ def design(cut, w, survey, cam, log):
                 along = smoothstep(-0.15, 0.35, vnoise(s[i], 55, lseed))
                 if along < 0.01:
                     continue
+                lb = lb + (0 if "taper" in FACE_OFF else R5_LIP_WANDER[0] * vnoise(s[i], R5_LIP_WANDER[1], lseed + 5))
                 roof = 1 - smoothstep(lb - 0.3, lb - 0.04, yb_reg)
                 foot = smoothstep(lb - lh, lb - 0.45 * lh, yb_reg)
-                r -= ld * (0.75 + 0.25 * vnoise(s[i], 13, lseed + 1)) * along * roof * foot * (R < yb_i - 0.8)
+                r -= ld * R5_LIP / HARD_LIP * (0.75 + 0.25 * vnoise(s[i], 13, lseed + 1)) * along * tv["lip"] * roof * foot * (R < yb_i - 0.8)
+            # (round five, faces) the bay, the slots and the flutes
+            face_up = smoothstep(-0.5, 2.5, rel) * (1 - smoothstep(yb_i - 1.0, yb_i + 0.3, R))
+            # (faces4) a bay's depth in patches a few metres across (not a recessed panel between two joints and two
+            # tier beds, whose shade was the grid's dark rectangles)
+            r -= tv["bay"] * face_up * (1.0 if "taper" in FACE_OFF else 0.55 + 0.45 * vnoise2(s[i], R, 4.5, 4043))
+            for k_s, ((cs_, ch, cd, cdown), c_end, (cy, chv)) in enumerate(zip(slots, slot_end, slot_line)):
+                d = np.abs(s[i] - cy)
+                if d.min() < 1.6 * ch * (1 + R5_SLOT_NECK):
+                    y_end = yb_i - (yb_i - ground_front) * cdown
+                    bottom = smoothstep(y_end, y_end + 3, R) if c_end is None else smoothstep(c_end - 0.1, c_end + 0.6, yb_reg)
+                    run = bottom * (1 - smoothstep(yb_i + 0.2, yb_i + 1.5, R) * 0.5)
+                    # (faces7) where the slot's centre is nearest this station, how far it runs there (for the material)
+                    here = d <= 0.5
+                    slot_on[k_s][here] = (run * q[i] * (1 - fade[i]) * (R <= y_cap[i] + 0.5))[here]
+                    r -= R5_SLOT_FIELD * cd * (1 - smoothstep(0.45 * chv, 1.25 * chv, d)) * run
+            for (fs_, fh, fd, fdown, asym) in flutes:
+                # (faces2) the side toward lower s is asym of the half-width, the other 2 - asym
+                d = s[i] - fs_
+                hw = fh * (asym if d < 0 else 2.0 - asym)
+                if abs(d) < hw:
+                    y_end = yb_i - (yb_i - ground_front) * fdown
+                    prof = math.cos(0.5 * math.pi * abs(d) / hw) ** 2
+                    r -= fd * prof * smoothstep(y_end, y_end + 6, R) * (1 - smoothstep(yb_i - 0.6, yb_i + 0.2, R)) * (0.4 + 0.6 * (plan_r / R5_FWD)) * tv["flute"]
             r *= q[i]
             # cut back softly: never past VISIBLE_MARGIN (and 0.1) in front of the bake's wall
             room = np.maximum(o - (o_hf[i] + VISIBLE_MARGIN + 0.1), 0.05)
@@ -686,15 +1017,15 @@ def design(cut, w, survey, cam, log):
             tal_foot = o_pfoot[i] * slump[i] + (o_base[i] + 2.0) * (1 - slump[i])
             tal_h = 9.0 * slump[i]
         elif apron_h > 0.3:
-            tal_foot = np.interp(ground_front, R, o) + apron_h * 1.6
+            tal_foot = np.interp(gb, R, o) + apron_h * 1.6
             # (cliffs2) never onto the wet band in front of a buttress
             tal_foot -= q[i] * max(0.0, tal_foot - (o_base[i] + max(wet0[i] - 1.5, 0.5)))
             tal_h = apron_h
         if tal_foot is not None:
             ang = math.radians(32 + 4 * vnoise(s[i], 7, 10))
-            o_tal = tal_foot - np.maximum(rel, 0) / math.tan(ang)
+            o_tal = tal_foot - np.maximum(rel_b, 0) / math.tan(ang)
             # rounded where it meets the face
-            top = ground_front + tal_h
+            top = gb + tal_h
             o_tal = np.where(R < top, o_tal, -1e9)
             on = (o_tal > o) & (R < yb)
             if on.any():
@@ -752,7 +1083,7 @@ def design(cut, w, survey, cam, log):
         # ---- where the sheet meets the ground: the bottom (a little under the beach) and the top (a little inside)
         ground_at = np.interp(o, T_GRID, Hp[i])
         under = ground_at > R + 0.02
-        above_rows = np.nonzero(~under & (R > ground_front - 3))[0]
+        above_rows = np.nonzero(~under & (R > gb - 3))[0]
         k_lo = above_rows[0] if len(above_rows) else 0
         y_lo[i] = max(R[k_lo] - 0.8, ROW_Y0)
         if y_hi_k is not None:
@@ -769,7 +1100,7 @@ def design(cut, w, survey, cam, log):
         o[k_hi:] = o[k_hi]
         o[:k_lo] = o[k_lo]
         O[i] = o
-        o_foot[i] = np.interp(ground_front, R, o)
+        o_foot[i] = np.interp(gb, R, o)
 
     # the light thrown back: how far the cliff's shadow reaches out from the foot, and where the dry beach ends
     sun_xz = np.array(cut.bearing(SUN_AZ)) * math.cos(math.radians(SUN_ALT))
@@ -802,10 +1133,38 @@ def design(cut, w, survey, cam, log):
         f"{int(np.sum(live))} stations off the cut planes; no crest at {len([i for i in bank_none if live[i] and i not in bank_flat])}, "
         f"the crest not over the cap's top at {len([i for i in bank_flat if live[i]])}"
         + (f" (s {', '.join(str(i) for i in bank_none if live[i])})" if any(live[i] for i in bank_none) else ""))
-    st = np.stack([X, Z, w["nx"], w["nz"], y_lo, y_hi, y_foot, y_brink, y_cap, shade_m, wet_m, photo, talus_top, fade,
+    st = np.stack([X, Z, w["nx"], w["nz"], y_lo, y_hi, y_beach, y_brink, y_cap, shade_m, wet_m, photo, talus_top, fade,
                    U["y_grey"], U["y_pale"], U["bed_a"], U["bed_b"], U["bed_c"], o_foot], 1).astype(np.float32)
+    # (faces7) the slots for the material: every OCC_DY up (the occlusion's rows) over the rows each runs (and one either
+    # side), its centre (s), half-width and depth (cm), sorted along the wall
+    step = int(round(OCC_DY / ROW_DY))
+    slot_out = []
+    for (cs_, ch, cd, cdown), (cy, chv), on in zip(slots, slot_line, slot_on):
+        dd = cd * on[::step]
+        live = np.nonzero(dd > 0.01)[0]
+        if not len(live):
+            continue
+        r0, r1 = max(0, live[0] - 1), min(len(dd) - 1, live[-1] + 1)
+        cm = lambda v: [int(x) for x in np.round(np.asarray(v)[r0:r1 + 1] * 100)]
+        slot_out.append({"s": round(float(cs_), 2), "r0": int(r0), "cy": cm(cy[::step]), "hw": cm(chv[::step]), "d": cm(dd)})
+    # (faces7) and the clefts (straight down their joints, their own half-width), on the rows where no slot runs within
+    # 2 m of one (a slot and a cleft at one joint: the slot's, until it leans away)
+    for (cs_, ch, cd, cdown, cdip), dep in zip(clefts, cleft_dep):
+        dd = dep[::step].copy()
+        for v in slot_out:
+            cy_v = np.full(len(dd), np.inf)
+            cy_v[v["r0"]:v["r0"] + len(v["cy"])] = np.array(v["cy"]) * 0.01
+            dd[np.abs(cy_v - cs_) < 2.0] = 0.0
+        live = np.nonzero(dd > 0.01)[0]
+        if not len(live):
+            continue
+        r0, r1 = max(0, live[0] - 1), min(len(dd) - 1, live[-1] + 1)
+        k_ = r1 + 1 - r0
+        slot_out.append({"s": round(float(cs_), 2), "r0": int(r0), "cy": [int(round(cs_ * 100))] * k_,
+                         "hw": [int(round(ch * 100))] * k_, "d": [int(x) for x in np.round(dd[r0:r1 + 1] * 100)], "cleft": 1})
+    slot_out.sort(key=lambda v: v["s"])
     w.update({"rows": rows, "O": O, "kind": kind, "o_hf": o_hf, "station": st, "gullies": gullies, "y_top": y_top,
-              "Hp": Hp})
+              "Hp": Hp, "slots": slot_out})
     return w
 
 
@@ -1168,12 +1527,14 @@ def run(cut_name, preview, log=print):
     out_walls = []
     for w in walls:
         own = sv if (sv is not None and sv["wall"] == w["name"]) else None
-        design(cut, w, own, cam, log)
+        design(cut, w, own, cam, log, as_floor=own is not None)
         if own is not None:
-            # two passes: his lines are cast onto the face, the face is designed again with them
-            for _ in range(2):
+            # two passes: his lines are cast onto the face, the face is designed again with them. (round five, foot) They
+            # are cast onto the face as it stood over the carve's bench (his photographed promontory foot's left edge met
+            # the face there): the foot under the floor is designed after, in the last pass
+            for k in range(2):
                 pass_casts(cut, w, own, cam, log)
-                design(cut, w, own, cam, log)
+                design(cut, w, own, cam, log, as_floor=k == 0)
             stain_map(cut, w, cam, log)
         occlusion(w)
         log(f"  wall {w['name']}: occlusion (sky, beach) p10 {np.percentile(w['occ'][..., 0], 10):.2f} {np.percentile(w['occ'][..., 1], 10):.2f}, median {np.median(w['occ'][..., 0]):.2f} {np.median(w['occ'][..., 1]):.2f}")
@@ -1232,8 +1593,21 @@ def write(cut, walls, sv, log):
             if pad:
                 blobs.append(b"\0" * pad)
                 offset += pad
+        # (faces7) the slots and clefts for the material: per groove, n rows from occ row r0, int16 the centre's offset
+        # from s (cm), the half-width (cm), the depth (cm), each n long
+        meta_walls[-1]["slots"] = []
+        for v in w.get("slots", []):
+            cyo = np.round(np.array(v["cy"]) - v["s"] * 100).astype("<i2")
+            arr = np.concatenate([cyo, np.array(v["hw"], "<i2"), np.array(v["d"], "<i2")]).astype("<i2")
+            meta_walls[-1]["slots"].append({"s": v["s"], "r0": v["r0"], "n": len(v["cy"]), "offset": offset} | ({"cleft": 1} if v.get("cleft") else {}))
+            blobs.append(arr.tobytes())
+            offset += arr.nbytes
+        pad = (-offset) % 4
+        if pad:
+            blobs.append(b"\0" * pad)
+            offset += pad
     data = b"".join(blobs)
-    open(os.path.join(HERE, f"face-{cut.name}.bin"), "wb").write(data)
+    open(os.path.join(FACE_OUT or HERE, f"face-{cut.name}.bin"), "wb").write(data)
     meta = {
         "$comment": "Written by make_face.py; do not edit by hand. The cliff's face over the bake's walls (cliff.ts, face.ts).",
         "cut": cut.name,
@@ -1273,7 +1647,7 @@ def write(cut, walls, sv, log):
                 o = np.interp(yc, w["rows"], w["O"][i]) - (r - 0.3)
                 spheres.append([round(float(x + nx * o), 2), round(float(yc), 2), round(float(z + nz * o), 2), r])
     meta["colliders"] = spheres
-    json.dump(meta, open(os.path.join(HERE, f"face-{cut.name}.json"), "w"), indent=1)
+    json.dump(meta, open(os.path.join(FACE_OUT or HERE, f"face-{cut.name}.json"), "w"), indent=1)
     log(f"  wrote face-{cut.name}.bin ({len(data) / 1024:.0f} KB) and .json")
 
 
