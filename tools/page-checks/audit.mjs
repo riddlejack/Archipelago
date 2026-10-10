@@ -44,6 +44,7 @@ const PROFILE = {
   laptop: { w: 1536, h: 864, dpr: 1.25, cpu: 3, q: '' },
   webgl: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: 'webgl' },
   repeat: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
+  low: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
 };
 
 // ---- small numbers
@@ -382,6 +383,51 @@ async function live(ms = 2000) {
   return { ...summarise(rf), cpu: got.cpu, passes: passTable(rf, 12), writes: await ev('__spy.writes(6)') };
 }
 
+// ---- the ablation (each part hidden in turn) and the engine-wide levers, at the pose the eye holds
+async function ablateHere(R, prof, island) {
+    // the ablation: each top-level part hidden in turn, the turning bench again (a base before and after)
+    const groups = R.census.groups.filter((g) => g.shown > 0).slice(0, 14);
+    // gpu is the tenth percentile of GPU time (another client of the GPU, his desktop, only ever adds to a frame), gpuMed the median
+    // a slow turn (0.1 deg a frame: the view all but still, but every view-dependent part redone each frame); a part's
+    // saving is the median over frames of base minus hidden, frame by frame (the same views in the same order)
+    const one = async () => { const b = await benchRec(90, 'serial', 'turn', 0.1); return { perFrame: b.bench?.perFrame, gpu: b.gpu_busy_med, gpuP10: b.gpu_busy_p10, script: b.script_med, draws: b.draws_med, tris: b.tris_med, frames: b.gpuFrames }; };
+    const paired = (a, b) => r(med(a.frames.map((x, k) => (x != null && b.frames[k] != null ? x - b.frames[k] : null))), 3);
+    const base0 = await one();
+    const parts = [];
+    for (const g of groups) {
+      const ok = await ev(`(() => { const o = window.__auditTops.find((t) => t.id === ${g.id}); if (!o) return false; window.__auditHid = o; o.visible = false; return true; })()`);
+      if (!ok) continue;
+      const m = await one();
+      await ev('window.__auditHid.visible = true');
+      // each part against a base taken just after it, so a drift of the machine does not land on one part
+      const b = await one();
+      parts.push({ name: g.name, shownTris: g.shownTris, objects: g.objects, base_gpu: b.gpu, gpu_saved: paired(b, m), script_saved: r(b.script - m.script, 3), perFrame_saved: r(b.perFrame - m.perFrame, 3), draws_saved: b.draws - m.draws, tris_saved: b.tris - m.tris });
+    }
+    const base1 = await one();
+    const strip = (x) => { const { frames, ...rest } = x; return rest; };
+    R.ablation = { base0: strip(base0), base1: strip(base1), drift: paired(base0, base1), parts, sum_gpu_saved: r(sum(parts.map((p) => p.gpu_saved)), 3) };
+    log(island, 'ablation', parts.map((p) => `${p.name} ${p.gpu_saved}`).join(', '));
+    // the engine-wide levers: the antialias (each made unseen first, Frame.compile) and the pixel count
+    const aa0 = await ev('__island.info().antialias');
+    const own = /^msaa/.test(aa0) ? 'msaa' : aa0;
+    R.levers = { own, aa: {} };
+    for (const aa of ['msaa', 'smaa', 'fxaa', 'none']) {
+      const set = await ev(`__island.handle.setAntialias('${aa}').then((x) => x, (e) => 'failed ' + e)`);
+      await sleep(400);
+      R.levers.aa[aa] = { set, ...strip(await one()) };
+    }
+    await ev(`__island.handle.setAntialias('${own}')`);
+    await setViewport(page, prof.w, prof.h, 1);
+    await ev(`window.dispatchEvent(new Event('resize'))`);
+    await sleep(1500);
+    R.levers.dpr1 = { canvas: await ev('__island.info().canvas'), ...strip(await one()) };
+    await setViewport(page, prof.w, prof.h, prof.dpr);
+    await ev(`window.dispatchEvent(new Event('resize'))`);
+    await sleep(1500);
+    R.levers.restored = { canvas: await ev('__island.info().canvas'), antialias: await ev('__island.info().antialias'), ...strip(await one()) };
+    log(island, 'levers', Object.entries(R.levers.aa).map(([k, v]) => `${k} ${v.gpu}`).join(', '), `dpr1 ${R.levers.dpr1.gpu}, restored ${R.levers.restored.gpu}`);
+}
+
 // ---- one island in one profile
 async function run(island, profName) {
   const prof = PROFILE[profName];
@@ -423,48 +469,27 @@ async function run(island, profName) {
     }
     log(island, profName, 'cost', `live script ${R.cost.live.script_med} gpu ${R.cost.live.gpu_busy_med}; serial gpu ${R.cost.serialStill.gpu_busy_med}; pipelined ${R.cost.pipeStill.bench?.perFrame} ms/frame`);
     if (profName === 'repeat') return R;
-    if (profName === 'mac') {
-      // the ablation: each top-level part hidden in turn, the turning bench again (a base before and after)
-      const groups = R.census.groups.filter((g) => g.shown > 0).slice(0, 14);
-      // gpu is the tenth percentile of GPU time (another client of the GPU, his desktop, only ever adds to a frame), gpuMed the median
-      // a slow turn (0.1 deg a frame: the view all but still, but every view-dependent part redone each frame); a part's
-      // saving is the median over frames of base minus hidden, frame by frame (the same views in the same order)
-      const one = async () => { const b = await benchRec(90, 'serial', 'turn', 0.1); return { perFrame: b.bench?.perFrame, gpu: b.gpu_busy_med, gpuP10: b.gpu_busy_p10, script: b.script_med, draws: b.draws_med, tris: b.tris_med, frames: b.gpuFrames }; };
-      const paired = (a, b) => r(med(a.frames.map((x, k) => (x != null && b.frames[k] != null ? x - b.frames[k] : null))), 3);
-      const base0 = await one();
-      const parts = [];
-      for (const g of groups) {
-        const ok = await ev(`(() => { const o = window.__auditTops.find((t) => t.id === ${g.id}); if (!o) return false; window.__auditHid = o; o.visible = false; return true; })()`);
-        if (!ok) continue;
-        const m = await one();
-        await ev('window.__auditHid.visible = true');
-        // each part against a base taken just after it, so a drift of the machine does not land on one part
-        const b = await one();
-        parts.push({ name: g.name, shownTris: g.shownTris, objects: g.objects, base_gpu: b.gpu, gpu_saved: paired(b, m), script_saved: r(b.script - m.script, 3), perFrame_saved: r(b.perFrame - m.perFrame, 3), draws_saved: b.draws - m.draws, tris_saved: b.tris - m.tris });
+    if (profName === 'mac') await ablateHere(R, prof, island);
+    if (profName === 'low') {
+      // the low flight's line, sampled: the eye 2 m over the ground every fifth of the way, heading east; the costliest
+      // place is where the parts are hidden in turn
+      const hw = await ev('__island.handle.ctx.slab.width / 2');
+      R.low = [];
+      for (const f of [-0.8, -0.5, -0.2, 0.1, 0.4, 0.7]) {
+        await ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig, x = ${f} * ${hw}; const g = rig.ground ? rig.ground(x, 0) : ctx.heightAt(x, 0); return __island.setPose({ eye: [x, g + 2, 0], heading: -90, pitch: 0 }); })()`);
+        await sleep(1200);
+        const b = await benchRec(40, 'serial', 'turn', 0.1);
+        R.low.push({ at: f, gpu: b.gpu_busy_med, script: b.script_med, draws: b.draws_med, tris: b.tris_med, passes: b.passes.slice(0, 4) });
       }
-      const base1 = await one();
-      const strip = (x) => { const { frames, ...rest } = x; return rest; };
-      R.ablation = { base0: strip(base0), base1: strip(base1), drift: paired(base0, base1), parts, sum_gpu_saved: r(sum(parts.map((p) => p.gpu_saved)), 3) };
-      log(island, 'ablation', parts.map((p) => `${p.name} ${p.gpu_saved}`).join(', '));
-      // the engine-wide levers: the antialias (each made unseen first, Frame.compile) and the pixel count
-      const aa0 = await ev('__island.info().antialias');
-      const own = /^msaa/.test(aa0) ? 'msaa' : aa0;
-      R.levers = { own, aa: {} };
-      for (const aa of ['msaa', 'smaa', 'fxaa', 'none']) {
-        const set = await ev(`__island.handle.setAntialias('${aa}').then((x) => x, (e) => 'failed ' + e)`);
-        await sleep(400);
-        R.levers.aa[aa] = { set, ...strip(await one()) };
-      }
-      await ev(`__island.handle.setAntialias('${own}')`);
-      await setViewport(page, prof.w, prof.h, 1);
-      await ev(`window.dispatchEvent(new Event('resize'))`);
+      const worst = R.low.reduce((a, b) => (b.gpu > a.gpu ? b : a));
+      await ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig, x = ${worst.at} * ${hw}; const g = rig.ground ? rig.ground(x, 0) : ctx.heightAt(x, 0); return __island.setPose({ eye: [x, g + 2, 0], heading: -90, pitch: 0 }); })()`);
       await sleep(1500);
-      R.levers.dpr1 = { canvas: await ev('__island.info().canvas'), ...strip(await one()) };
-      await setViewport(page, prof.w, prof.h, prof.dpr);
-      await ev(`window.dispatchEvent(new Event('resize'))`);
-      await sleep(1500);
-      R.levers.restored = { canvas: await ev('__island.info().canvas'), antialias: await ev('__island.info().antialias'), ...strip(await one()) };
-      log(island, 'levers', Object.entries(R.levers.aa).map(([k, v]) => `${k} ${v.gpu}`).join(', '), `dpr1 ${R.levers.dpr1.gpu}, restored ${R.levers.restored.gpu}`);
+      R.lowPose = await ev('__island.pose()');
+      log(island, 'low', R.low.map((x) => `${x.at} ${x.gpu}`).join(', '));
+      await ablateHere(R, prof, island);
+      const jpg = await capture(page, { quality: 80, scale: 0.5, width: prof.w, height: prof.h, dpr: prof.dpr });
+      writeFileSync(join(outDir, `low-${island}.jpg`), Buffer.from(jpg, 'base64'));
+      return R;
     }
     // motions
     R.motion = {};
@@ -493,6 +518,7 @@ async function run(island, profName) {
       await sleep(1500);
       R.afterProfile = { live: await live(2000) };
     }
+    if (profName === 'mac') R.censusAfter = (await ev(CENSUS)).groups.map((g) => ({ name: g.name, objects: g.objects, shown: g.shown, shownTris: g.shownTris, geomMB: g.geomMB }));
     R.memoryAfter = { gpuMem: await ev('__spy.memory()'), heapMB: r(((await page.send('Runtime.getHeapUsage')).usedSize ?? 0) / 2 ** 20, 0), pipelines: await ev('__island.info().pipelines') };
     if (profName === 'mac' || profName === 'webgl') {
       await ev(`__island.setPose(${JSON.stringify(R.start)})`);
