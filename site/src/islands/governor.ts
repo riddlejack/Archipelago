@@ -34,6 +34,10 @@
 // slow machine is still let down in a second, and one that judders for three seconds on end in a tier.
 // ?steprule=old (lab): the rule before, uneven or heavy alike, two windows, any tier.
 //
+// For the page (types.ts, IslandHandle.governor): settled() is the tier once it has held four seconds of judged frames,
+// and whether the governor is at its floor and still over budget there (a floor miss); onSettled(fn) tells it when
+// either changes. A page that would put a still or a film in place of the island reads this, not the user agent.
+//
 // Debug: ?tier=2 holds a tier (and the rate as it stands, and the island's antialias); ?rate=60 forces the lock;
 // ?governor logs each change.
 // prefers-reduced-motion starts, and stays, at tier 4.
@@ -50,6 +54,10 @@ const RETRY_WINDOWS = 40;
 const WARM_WINDOWS = 6;
 /** Uneven windows in a row (none heavy needed) before an uneven picture costs a tier (three seconds). */
 const UNEVEN_WINDOWS = 6;
+/** ms the tier must hold, judged, before the governor calls it settled (settled(), below). */
+const SETTLED_MS = 4000;
+/** Heavy windows in a row at tier 3 (the lowest tier that moves) that make a floor miss (five seconds). */
+const FLOOR_WINDOWS = 10;
 const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
 
 export interface TierSpec {
@@ -89,6 +97,18 @@ export interface GovernorChange {
 /** The fails map's key for the antialias step: a failure there sends the island to tier 1. */
 const AA_RUNG = 0.5;
 type Listener = (tier: number, g: IslandGovernor) => void;
+/** What a page reads to choose on a measurement (types.ts, IslandHandle.governor). */
+export interface SettledState {
+  tier: number;
+  /** the tier has held SETTLED_MS of judged frames without a step */
+  settled: boolean;
+  /** at the floor and still over budget: tier 3 heavy for FLOOR_WINDOWS windows, or tier 4 reached by stepping */
+  floorMiss: boolean;
+  /** ?tier or reduced motion holds the tier: nothing is measured */
+  forced: boolean;
+  /** performance.now() ms of the last change (tier, rate lock, antialias step), or of the governor's making */
+  since: number;
+}
 
 export class IslandGovernor {
   tier = 0;
@@ -119,6 +139,11 @@ export class IslandGovernor {
   private retried = false;
   private fails = new Map<number, number>();
   private listeners = new Set<Listener>();
+  private settledListeners = new Set<(s: SettledState) => void>();
+  private floorRun = 0;
+  private judgedMs = 0;
+  private since = typeof performance !== 'undefined' ? performance.now() : 0;
+  private settledKey = '';
   private onVisibility = (): void => this.reset();
 
   constructor(search = typeof location !== 'undefined' ? location.search : '') {
@@ -136,12 +161,35 @@ export class IslandGovernor {
   dispose(): void {
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
     this.listeners.clear();
+    this.settledListeners.clear();
   }
 
   /** Called with the new tier whenever the tier or the rate lock changes. Returns the way to stop listening. */
   onChange(fn: Listener): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  /** The settled tier and a sustained miss at the floor (SettledState; types.ts, IslandHandle.governor). */
+  settled(): SettledState {
+    const forced = this.forced !== null;
+    const floorMiss = !forced && ((this.tier === TIER_MAX && this.changes.length > 0) || (this.tier === TIER_MAX - 1 && this.floorRun >= FLOOR_WINDOWS));
+    return { tier: this.tier, settled: forced || this.judgedMs >= SETTLED_MS, floorMiss, forced, since: Math.round(this.since) };
+  }
+
+  /** fn(settled()) whenever its settled, tier or floorMiss changes. Returns the way to stop listening. */
+  onSettled(fn: (s: SettledState) => void): () => void {
+    this.settledListeners.add(fn);
+    return () => this.settledListeners.delete(fn);
+  }
+
+  private tellSettled(): void {
+    const st = this.settled();
+    const key = `${st.tier} ${st.settled} ${st.floorMiss}`;
+    if (key === this.settledKey) return;
+    this.settledKey = key;
+    if (this.log) console.info(`island governor: settled ${JSON.stringify(st)}`);
+    for (const fn of this.settledListeners) fn(st);
   }
 
   /** What the present tier asks of the engine. */
@@ -217,12 +265,16 @@ export class IslandGovernor {
         this.faster = seen;
       } else this.faster = 0;
     }
-    if (this.forced !== null) return;
+    if (this.forced !== null) {
+      this.tellSettled();
+      return;
+    }
     if (this.settle > 0) {
       this.settle--;
       return;
     }
     if (s.length < 6) return;
+    this.judgedMs += WINDOW_MS;
     const med = s[Math.floor(s.length * 0.5)];
     const p75 = s[Math.floor(s.length * 0.75)];
     const mean = s.reduce((a, b) => a + b, 0) / s.length;
@@ -239,6 +291,8 @@ export class IslandGovernor {
     const slow = heavy || late >= 0.08;
     this.slowRun = slow ? this.slowRun + 1 : 0;
     this.heavyRun = heavy ? this.heavyRun + 1 : 0;
+    this.floorRun = heavy && this.tier === TIER_MAX - 1 ? this.floorRun + 1 : 0;
+    this.tellSettled();
     const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms, ${(late * 100).toFixed(0)}% late against ${P.toFixed(1)} ms${heavy ? '' : ', uneven'}`;
     // what may cost quality (the antialias, a tier): heavy windows, two in a row; or an uneven picture that lasts,
     // from tier 0 only (a moment's load, above)
@@ -310,7 +364,11 @@ export class IslandGovernor {
     this.lock = lock;
     this.postAA = postAA;
     this.changes.push({ at: Math.round(performance.now()), tier, lock, postAA, why });
+    this.since = performance.now();
+    this.judgedMs = 0;
+    if (tier !== TIER_MAX - 1) this.floorRun = 0;
     if (this.log) console.info(`island governor: ${from} -> ${name(tier, lock, postAA)}: ${why}`);
     for (const fn of this.listeners) fn(tier, this);
+    this.tellSettled();
   }
 }

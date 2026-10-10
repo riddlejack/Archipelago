@@ -1520,6 +1520,18 @@ export interface BenchOptions {
 
 export interface IslandHandle {
   ctx: IslandContext;
+  /**
+   * The tier governor (governor.ts; the same object as ctx.governor), for a page that chooses on a measurement rather
+   * than a user-agent guess (a still or a film in place of the island). `governor.settled()` returns
+   * `{ tier, settled, floorMiss, forced, since }`: `settled` once the tier has held SETTLED_MS (4 s) of judged frames
+   * without a step (the mount's warm-up and a hidden page do not count), `floorMiss` while the governor is at its
+   * floor and the frames there are still over budget (tier 3, the lowest that moves, with heavy windows for five
+   * seconds on end; or tier 4, the still, reached by stepping), `forced` when ?tier or reduced motion holds the tier
+   * (then nothing is measured: settled at once, never a floor miss), `since` the performance.now() ms of the last
+   * change of tier, rate lock or antialias step (or of the mount). `governor.onSettled(fn)` calls fn with that state
+   * whenever `settled`, `tier` or `floorMiss` changes, and returns the way to stop listening.
+   */
+  governor: IslandGovernor;
   /** Frees the island; the renderer stays for the next one. */
   dispose: () => Promise<void>;
   onPick: (fn: (e: PickEvent) => void) => () => void;

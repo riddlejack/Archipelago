@@ -1475,6 +1475,7 @@ async function build(
 
   const handle: IslandHandle = {
     ctx,
+    governor,
     info,
     onPick: (fn) => {
       pickers.add(fn);
