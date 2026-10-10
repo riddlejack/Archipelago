@@ -37,6 +37,20 @@ const SWASH = typeof location !== 'undefined' && new URLSearchParams(location.se
 /** `?sandoff=hummocks,far,shade`: one of round four's rungs left out, for the lab (read once). */
 const OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sandoff') ?? '' : '').split(','));
 
+/** `?wetoff=edge,grade,still,ragged,matte`: the wet band's parts one at a time, for the lab (round five, builder wet): edge
+ *  the still band's top as round four's gradient, grade
+ *  the memory's edge as round three's crisp one, still the band under the beach's water table out, ragged its noise
+ *  out, matte the wet layer's sheen (def.ts). Read once. */
+export const WET_OFF = new Set((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('wetoff') ?? '' : '').split(','));
+/** The still band's top (metres over the datum, before its scallops: round four's middle) and the least half-width of
+ *  its edge in height (4 mm: on the beach face's 1 in 20, about 8 cm either side). */
+const EDGE_TOP = 0.845;
+const EDGE_SOFT = 0.004;
+/** The band at all (1) or none (0), live: on the lab page `window.__wetBand.value`, so that a frame with and one
+ *  without it are of one frozen sea (the edge's width is measured from their difference). */
+const BAND = uniform(1);
+if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __wetBand: unknown }).__wetBand = BAND;
+
 /** The wind ripples' slope variance (their profile sin - 0.3 sin 2, 5.5 mm, 20 cm: 0.173^2 (1/2 + 0.18)). */
 const RIPPLE_S2 = 0.0203;
 
@@ -63,11 +77,24 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
     const n11s: TslNode = g.noise(11);
     // (round four: its top a soft gradient over about two metres of the beach face, scalloped by the noise of 11 and
     // 2.5 m, where round three's edge was a few decimetres and stepped by the sea's grid at 300 m; ?sand=r3 for that)
+    // (round five, his review 5: from the beach, 20 to 150 m off, that gradient was the band's cloudy, smeared top: the
+    // switches showed it was this step, not the memory's edge, which lies under it. Now its top is a line: a few
+    // centimetres of height (about 15 cm of the beach face), or, where a pixel spans more than that, the pixel's own
+    // height across it, so that the edge is a pixel or two wide at any distance and never stepped by aliasing. Its
+    // middle and its waves of 11 m are round four's; the lobes of 2.5 m are round three's (round four's, drawn
+    // crisp, were teeth of 1.6 m on 2.5 from his lookout, where his cover's top is gently waved). ?wetoff=edge for
+    // round four's gradient.)
+    const top: TslNode = (SAND_R3
+      ? g.height.add(n11s.r.sub(0.5).mul(0.16)).add(g.noise(2.5).g.sub(0.5).mul(0.03))
+      : g.height.add(n11s.r.sub(0.5).mul(0.22)).add(g.noise(2.5).g.sub(0.5).mul(WET_OFF.has('edge') ? 0.08 : 0.03))).toVar();
+    const halfWidth: TslNode = WET_OFF.has('edge') || SAND_R3 ? float(0) : max(length(vec2(dFdx(top), dFdy(top))), EDGE_SOFT).toVar();
     const tide = (SAND_R3
-      ? float(1).sub(smoothstep(0.84, 0.92, g.height.add(n11s.r.sub(0.5).mul(0.16)).add(g.noise(2.5).g.sub(0.5).mul(0.03))))
-      : float(1).sub(smoothstep(0.74, 0.95, g.height.add(n11s.r.sub(0.5).mul(0.22)).add(g.noise(2.5).g.sub(0.5).mul(0.08)))))
+      ? float(1).sub(smoothstep(0.84, 0.92, top))
+      : WET_OFF.has('edge')
+        ? float(1).sub(smoothstep(0.74, 0.95, top))
+        : float(1).sub(smoothstep(float(EDGE_TOP).sub(halfWidth), float(EDGE_TOP).add(halfWidth), top)))
       .mul(smoothstep(-0.6, -0.3, g.height)).toVar();
-    const still = r2 ? float(1).sub(smoothstep(0.3, 1.2, g.height.add(n11s.r.sub(0.5).mul(0.6)))).mul(smoothstep(-0.6, -0.3, g.height)) : tide;
+    const still = r2 ? float(1).sub(smoothstep(0.3, 1.2, g.height.add(n11s.r.sub(0.5).mul(0.6)))).mul(smoothstep(-0.6, -0.3, g.height)) : WET_OFF.has('still') && sea ? float(0) : tide;
     let v: TslNode;
     if (!sea) {
       // ?water=off: the still band alone
@@ -75,12 +102,14 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
     } else {
       const xz: TslNode = g.position.xz;
       const n11: TslNode = g.noise(11).toVar();
-      const ragged: TslNode = g.noise(2.5).r.sub(0.5).mul(0.35).add(n11.g.sub(0.5).mul(0.5)).toVar();
+      const ragged: TslNode = WET_OFF.has('ragged') ? float(0) : g.noise(2.5).r.sub(0.5).mul(0.35).add(n11.g.sub(0.5).mul(0.5)).toVar();
       const down: TslNode = g.normal.xz.div(max(length(g.normal.xz), 1e-3)).toVar();
       const across: TslNode = vec2(down.y.negate(), down.x).toVar();
       const reach: TslNode = n11.r.mul(2.6).add(1.2).toVar();
       v = Fn(() => {
-        const out: TslNode = vec4(0, 0, 0, 0).toVar();
+        // (the still band first, out here: its edge's width is a derivative, which must not be taken inside the
+        // branch below; outside the branch's heights the still band is 0 anyway)
+        const out: TslNode = vec4(0, still, 0, 0).toVar();
         If(g.height.lessThan(4).and(g.height.greaterThan(-0.9)), () => {
           const here: TslNode = sea.foamAt(xz).y.toVar();
           const up: TslNode = sea.foamAt(xz.add(down.mul(reach))).y;
@@ -97,7 +126,7 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
           // memory's 0.78 m cells; the band's body, where the memory is over 0.42, is as before)
           const damp = r2
             ? smoothstep(0.16, 0.42, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.2))))
-            : SAND_R3
+            : SAND_R3 || WET_OFF.has('grade')
               ? smoothstep(0.25, 0.33, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.2))))
               : smoothstep(0.1, 0.42, kept.add(ragged.mul(kept.mul(float(1).sub(kept)).mul(1.8))));
           out.assign(vec4(film, max(damp, still), here, kept));
@@ -194,8 +223,8 @@ export function makeSwashLines(ctx: IslandContext, level: number): (g: GroundInp
 /** The wet sand layer's weight: the band, lighter along the swash marks inside it (their ridges drain first). */
 export function wetSandMask(g: GroundInputs, shore: (g: GroundInputs) => TslNode, lines: (g: GroundInputs) => TslNode, r2 = false): TslNode {
   const s = shore(g);
-  if (r2) return s.y;
-  return s.y.mul(float(1).sub(lines(g).mul(0.28)));
+  if (r2) return s.y.mul(BAND);
+  return s.y.mul(float(1).sub(lines(g).mul(0.28))).mul(BAND);
 }
 
 /** Where the wind ripples lie: patches of the dry upper beach above the swash's reach (0..1). `s` is makeShore's. */
@@ -232,6 +261,35 @@ export function makeSandShade(ctx: IslandContext, shore: (g: GroundInputs) => Ts
     const facing = sun.x.mul(WX).add(sun.z.mul(WZ)).mul(V.x.mul(WX).add(V.z.mul(WZ)))
       .div(max(sun.y, 0.15).mul(max(V.y, 0.08))).clamp(-3, 3);
     return float(1).add(field.mul(facing.sub(lost.mul(0.5))).mul(RIPPLE_S2));
+  };
+}
+
+/** The band's sheen seen low (below): its share of the wet layer's film at the lowest views, on the damp band and
+ *  where the swash has been in the last minute. `?wetsheen=0` for none (step one alone), or a factor on both. */
+const SHEEN = (() => {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('wetsheen') : null;
+  return q !== null && Number.isFinite(Number(q)) ? Number(q) : 1;
+})();
+const SHEEN_DAMP = 0.27;
+const SHEEN_SWASH = 0.96;
+
+/**
+ * The ground's wetness (def.ts): the film, and the wet band's sheen when it is seen low (round five, step two). Real
+ * wet sand takes the sky as a sheen when seen within a few degrees of its plane and is matte from above; the band's
+ * own roughness (0.6) is the matte, right from his lookout, where the beach lies 10 to 18 degrees below the eye. So
+ * the band takes a share of the film (the engine's wetness: its roughness toward the wet layer's 0.05, its albedo
+ * toward 0.88 of itself), all of it at 3 degrees and under, none from 7 degrees: his lookout is as it was.
+ */
+export function makeWetness(shore: (g: GroundInputs) => TslNode): (g: GroundInputs) => TslNode {
+  return (g) => {
+    const s = shore(g);
+    if (SAND_R3 || SHEEN <= 0 || g.position !== positionWorld) return s.x;
+    const V = normalize(cameraPosition.sub(positionWorld));
+    const low = float(1).sub(smoothstep(0.05, 0.12, V.dot(g.normal)));
+    // (most where the swash has been in the last minute, the sand saturated, little on the damp band above it: the
+    // memory, kept, over 0.2 to 0.6, about 23 to 72 s; seen low the swash's strip shines and the band above is matte)
+    const share = mix(float(Math.min(1, SHEEN * SHEEN_DAMP)), float(Math.min(1, SHEEN * SHEEN_SWASH)), smoothstep(0.2, 0.6, s.w));
+    return max(s.x, s.y.mul(low).mul(share).mul(BAND));
   };
 }
 
