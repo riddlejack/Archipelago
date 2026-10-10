@@ -93,6 +93,11 @@ const R5 = {
   buff: [1.08, 1.0, 0.76] as [number, number, number],
 };
 const FAR_FP: [number, number] = [0.012, 0.06];
+/** (round five, faces4) The occlusion's shade beyond his frame, crisp: read per pixel (the texture, not the vertices),
+ *  kept only where the occlusion (the deeper of sky and beach, 1 minus) passes `t`, its edge a pixel wide and ragged
+ *  by two noises: runs drawn down the wall (`run`: across, up, metres; their spread `jit`) and a fine mottle (`fine`).
+ *  Inside, the shade is the occlusion's own times `gain`. */
+const OCC_CRISP = { t: 0.16, run: [0.45, 3.5] as [number, number], jit: 0.08, fine: 0.035, gain: 1.0, floor: 0 };
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];
@@ -114,7 +119,9 @@ const CHROMA = {
 
 /** His cover's marks on his wall (make_face.py's stain map; cliff.ts): dark, green, pale over the wall's s and y. */
 export interface StainMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }
-export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null }
+/** (faces4) The face's occlusion as a texture (face.ts occMap): walls stacked `stride` rows apart, rows from y0 every dy. */
+export interface OccTex { texture: DataTexture; width: number; height: number; stride: number; y0: number; dy: number }
+export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null }
 
 export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
   labSwitches(ctx);
@@ -268,6 +275,51 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const OC: N = attribute('occ', 'vec2');
   // lab: ?cliffocc=0 leaves the relief's occlusion out
   const occOn = ctx.query.get('cliffocc') !== '0';
+  // (faces4) lab: ?cliffshade=u,l,n,b leaves out, for the soft grid's cause: u the overhang's shade (marks w), l the sky
+  // the overhangs above leave (cliff z), n the shape's normal in the light (the wall's own normal instead), b the bed
+  // bands (the dark beds, the beds' tones, the partings)
+  const SH = new Set((ctx.query.get('cliffshade') ?? '').split(','));
+  const Az: N = SH.has('l') ? float(1) : A.z;
+  const bedsK = SH.has('b') ? 0 : 1;
+  // ---- (round five, faces4) the occlusion per pixel and its shade crisp beyond his frame (OCC_CRISP). Read per vertex
+  // its metre texel was drawn again at the level's spacing, and its ramps were the soft grid: the slots' and clefts'
+  // dark bars (93% of their darkness at 100 m, 78% at 300 m) and a quarter of the bands, their edges 90 cm wide (38 cm
+  // without it). lab: ?cliffoccpx=0 the per-vertex occlusion everywhere (the before); ?cliffoct=, ?cliffocj=,
+  // ?cliffocf=, ?cliffocg= the crisp shade's threshold, runs, mottle and gain
+  const OT = tex.occ;
+  const ocOn = !!OT && ctx.query.get('cliffoccpx') !== '0' && ctx.query.get('cliffr5') !== '0';
+  const qn = (k: string, v: number): number => (ctx.query.get(k) !== null && Number.isFinite(Number(ctx.query.get(k))) ? Number(ctx.query.get(k)) : v);
+  const OCt = qn('cliffoct', OCC_CRISP.t);
+  const OCj = qn('cliffocj', OCC_CRISP.jit);
+  const OCf = qn('cliffocf', OCC_CRISP.fine);
+  const OCg = qn('cliffocg', OCC_CRISP.gain);
+  const OCl = qn('cliffocl', OCC_CRISP.floor);
+  const outside: N = ocOn ? float(1).sub(A.w).clamp(0, 1) : float(0);
+  let OCx: N = OC.x;
+  let OCy: N = OC.y;
+  let ocCore: N = float(1);
+  if (ocOn && OT) {
+    const sW: N = A.x.sub(A.x.div(10000).floor().mul(10000));
+    const wI: N = A.x.div(10000).floor();
+    const op: N = texture(OT.texture, vec2(sW.add(0.5).div(OT.width), wI.mul(OT.stride).add(positionWorld.y.sub(OT.y0).div(OT.dy)).add(0.5).div(OT.height)));
+    const qS: N = float(1).sub(op.r);
+    const qB: N = float(1).sub(op.g);
+    const nz = (a: number, b: number, ss: N, yy: N, ch: 'r' | 'g' | 'b' | 'a'): N =>
+      texture(tex.noise, vec2(ss.div(a * 8), yy.div(b * 8)))[ch].mul(0.6).add(texture(tex.noise, vec2(ss.add(37.1).div(a * 0.382 * 8), yy.add(5.3).div(b * 0.447 * 8)))[ch].mul(0.4));
+    const yW: N = positionWorld.y;
+    const jit: N = nz(OCC_CRISP.run[0], OCC_CRISP.run[1], sW.add(17.3), yW, 'g').sub(NMEAN.g).div(0.11).mul(OCj)
+      .add(nz(0.16, 0.2, sW.add(5.9), yW, 'b').sub(NMEAN.b).div(0.11).mul(OCf));
+    const qm: N = max(qS, qB).add(jit);
+    const ow: N = fwidth(qm).mul(0.75).add(0.002);
+    ocCore = smoothstep(float(OCt).sub(ow), float(OCt).add(ow), qm).toVar();
+    // inside, at least `floor` (so the edge is a step, not the ramp's foot), the deeper sides kept
+    const qq = qS.max(qB).max(1e-4);
+    const lift: N = max(qq, float(OCl)).div(qq);
+    OCx = mix(OC.x, float(1).sub(qS.mul(lift).mul(ocCore).mul(OCg)).clamp(0, 1), outside);
+    OCy = mix(OC.y, float(1).sub(qB.mul(lift).mul(ocCore).mul(OCg)).clamp(0, 1), outside);
+  }
+  // the overhang's shade (marks w, 7 m under any overhang) beyond his frame only where the occlusion's is
+  const MKw: N = SH.has('u') ? float(0) : ocOn ? mix(MK.w, MK.w.mul(ocCore), outside) : MK.w;
   const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
   const wp: N = positionWorld;
@@ -357,17 +409,17 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // the three dark beds he photographed (the upper pair close together), coming and going along the wall
     const darkBed = (at: number, thick: number): N => filteredPulse(at - thick / 2, at + thick / 2, yb);
     const darks: N = darkBed(REF.a, 0.5).add(darkBed(REF.b, 0.3)).add(darkBed(REF.b + 0.75, 0.25)).add(darkBed(REF.c, 0.45)).clamp(0, 1);
-    face.assign(mix(face, lin(ALBEDO.dark), darks.mul(smoothstep(0.25, 0.7, mid.b).mul(0.3).add(0.2)).mul(stripe)));
+    face.assign(mix(face, lin(ALBEDO.dark), darks.mul(smoothstep(0.25, 0.7, mid.b).mul(0.3).add(0.2)).mul(stripe).mul(bedsK)));
     // the fine beds: each its own tone (beds of 0.6 to 2 m: two sets of different thickness laid over each other);
     // a few partings, soft
     const v: N = yb.div(1.07).add(4096);
     const v2: N = yb.div(0.61).add(4096.3);
     const tone: N = texture(tex.noise, vec2(v.floor().mul(0.137), sAlong.div(310))).b.mul(0.2).add(0.9);
     const tone2: N = texture(tex.noise, vec2(v2.floor().mul(0.211), sAlong.div(190))).g.mul(0.1).add(0.95);
-    face.mulAssign(mix(float(1), tone, float(1).sub(smoothstep(0.25, 0.5, fwidth(v))).mul(stripe)));
-    face.mulAssign(mix(float(1), tone2, float(1).sub(smoothstep(0.25, 0.5, fwidth(v2))).mul(stripe)));
+    face.mulAssign(mix(float(1), tone, float(1).sub(smoothstep(0.25, 0.5, fwidth(v))).mul(stripe).mul(bedsK)));
+    face.mulAssign(mix(float(1), tone2, float(1).sub(smoothstep(0.25, 0.5, fwidth(v2))).mul(stripe).mul(bedsK)));
     const p1: N = filteredPulsePeriodic(0.0, 0.05, v.add(0.025), 1).mul(smoothstep(0.5, 0.7, n2(11, 1.1, sAlong, yb).g));
-    face.mulAssign(float(1).sub(p1.mul(0.18).mul(stripe)));
+    face.mulAssign(float(1).sub(p1.mul(0.18).mul(stripe).mul(bedsK)));
     // streaks down the wall: dark stains of every width, long under the brink and in the lower third
     const st1: N = n2(4.2, 30, sAlong, yb).a;
     const st2: N = n2(9.5, 45, sAlong.add(17), yb).r;
@@ -393,7 +445,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     face.mulAssign(mix(vec3(1), mix(vec3(...R5.colDark), vec3(...R5.colLight), colK), outF.mul(LAB.col)));
     const lowK: N = float(1).sub(smoothstep(REF.grey - 1.5, REF.grey + 0.5, yb));
     face.mulAssign(mix(float(1), float(LAB.lowLift), lowK.mul(outF)));
-    const recess: N = smoothstep(0.9, 0.55, OC.x).mul(outF);
+    const recess: N = smoothstep(0.9, 0.55, OCx).mul(outF);
     face.assign(mix(face, vec3(dot(face, LUMA)).mul(vec3(...R5.recessTint)), recess.mul(R5.recess * LAB.recess)));
     if (r5on && LAB.crisp > 0) {
       // (faces2) the recess's damp edge: where the relief keeps the sky off past a cut, a darker stain with an edge a
@@ -450,7 +502,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     // clipped flat by the cap)
     const thick = (a0: N, k: N): N => float(1).sub(pow(float(1).sub(min(a0, 0.95)), k));
     // (not where the overhang's shade is modelled, marks w: his shade there is the shape's, which the light carries)
-    veil(thick(stn.a.mul(lowerK).mul(float(1).sub(MK.w).clamp(0, 1)), clamp(float(1).add(sCurtain.sub(NMEAN.r).mul(1.6)), 0.6, 1.4)), float(0), vec3(...CHROMA.wash), 0.3);
+    veil(thick(stn.a.mul(lowerK).mul(float(1).sub(MKw).clamp(0, 1)), clamp(float(1).add(sCurtain.sub(NMEAN.r).mul(1.6)), 0.6, 1.4)), float(0), vec3(...CHROMA.wash), 0.3);
     veil(thick(aHis, dens), stn.g.mul(1.4));
     // the flowstone shawl and the pale scars: his pale grey film (the column right of the alcove), ribbed down the
     // wall, a little lighter than the rock it covers
@@ -461,7 +513,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const mossK: N = smoothstep(0.7, 0.85, MK.z.mul(0.5).add(n2(1.4, 0.8, sAlong, yb).b.mul(0.7)));
     veil(thick(mossK.mul(0.55), dens), mossK);
     // the alcove's back: deep shade the bake's wall leaves too little room to make (his 44,38,35)
-    face.mulAssign(mix(float(1), float(0.55), MK.w));
+    face.mulAssign(mix(float(1), float(0.55), MKw));
     // seeps of our own beyond his frame, in the lower half (modelled): the same veils, a mean darkening of a third
     const ownSeep: N = smoothstep(0.64, 0.8, n2(19, 60, sAlong, float(0)).a).mul(float(1).sub(A.w)).mul(float(1).sub(smoothstep(REF.grey - 2, REF.grey + 9, yb)));
     veil(thick(ownSeep.mul(0.38), dens), float(0.15));
@@ -566,6 +618,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const grad: N = r1.mul(dFdx(hm)).add(r2.mul(dFdy(hm))).mul(det.sign());
     // lab: ?cliffbump=0 leaves the close skin's bend out
     if (ctx.query.get('cliffbump') === '0') return (cameraViewMatrix as N).transformDirection(nb);
+    if (SH.has('n')) return (cameraViewMatrix as N).transformDirection(normalize(vec3(SEAW.x, 0, SEAW.y)));
     return (cameraViewMatrix as N).transformDirection(normalize(nb.mul(det.abs().max(1e-12)).sub(grad)));
   });
   m.normalNode = normal();
@@ -579,13 +632,14 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   };
   placeSun();
   ctx.onFrame(placeSun);
-  const ns: N = dot(nW, sunDir);
-  const skyDir: N = float(SKY_DIR[0]).add(nW.y.mul(float(SKY_DIR[1]).add(nW.y.mul(SKY_DIR[2])))).add(ns.mul(float(SKY_DIR[3]).add(ns.mul(SKY_DIR[4]))));
+  const nL: N = SH.has('n') ? normalize(vec3(SEAW.x, 0, SEAW.y)) : nW;
+  const ns: N = dot(nL, sunDir);
+  const skyDir: N = float(SKY_DIR[0]).add(nL.y.mul(float(SKY_DIR[1]).add(nL.y.mul(SKY_DIR[2])))).add(ns.mul(float(SKY_DIR[3]).add(ns.mul(SKY_DIR[4]))));
   const skyOn = ctx.query.get('cliffskydir') !== '0';
-  m.aoNode = clamp(occOn ? min(A.z, pow(OC.x, OCC_POW.sky)) : A.z, 0.3, 1).mul(o.sky).mul(skyOn ? skyDir : float(1));
+  m.aoNode = clamp(occOn ? min(Az, pow(OCx, OCC_POW.sky)) : Az, 0.3, 1).mul(o.sky).mul(skyOn ? skyDir : float(1));
   // the sunlit beach and sea in front, thrown back
   const back: N = stripBounce(ctx, {
-    normal: nW,
+    normal: nL,
     seaward: SEAW,
     height: BO.x,
     near: BO.y,
@@ -593,7 +647,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     ground: SAND,
     sea: SEA,
   });
-  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MK.w.mul(0.8))).mul(occOn ? pow(OC.y, OCC_POW.beach) : float(1));
+  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MKw.mul(0.8))).mul(occOn ? pow(OCy, OCC_POW.beach) : float(1));
   // lab: ?cliffdebug=marks shows the photographed marks (seep red, flowstone green, alcove blue), unlit
   if (ctx.query.get('cliffdebug') === 'marks') {
     m.colorNode = vec3(0);

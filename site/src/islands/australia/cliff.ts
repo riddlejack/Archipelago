@@ -27,7 +27,7 @@ import metaLookout from './cliff/face-lookout.json';
 import binLookout from './cliff/face-lookout.bin?url';
 import metaNear from './cliff/face-near.json';
 import binNear from './cliff/face-near.bin?url';
-import { CHUNK_M, FIELD, RANGE, chunkGeometry, chunksOf, field, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
+import { CHUNK_M, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
@@ -80,6 +80,18 @@ export async function build(ctx: IslandContext): Promise<void> {
   const walls = readWalls(meta, buf);
   tex.stain = stainTexture(meta, buf);
   ctx.onDispose(() => tex.stain?.texture.dispose());
+  // (faces4) the occlusion per pixel (face.ts occMap)
+  const om = occMap(walls);
+  if (om) {
+    const t = new DataTexture(om.data, om.width, om.height, RGBAFormat, UnsignedByteType);
+    t.name = 'australia cliff occlusion';
+    t.minFilter = LinearFilter;
+    t.magFilter = LinearFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    tex.occ = { texture: t, width: om.width, height: om.height, stride: om.stride, y0: om.y0, dy: om.dy };
+    ctx.onDispose(() => t.dispose());
+  }
   const flat = ctx.query.get('cliff') === 'flat';
   const k = Number(ctx.query.get('cliffbounce') ?? BOUNCE);
   const ks = Number(ctx.query.get('cliffsky') ?? SKY);

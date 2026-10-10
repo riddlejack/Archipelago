@@ -110,6 +110,47 @@ function occAt(w: Wall, s: number, y: number, ch: number): number {
   return (a * (1 - fi) + b * fi) / 255;
 }
 
+/** (round five, faces4) The face's occlusion as one texture for the material to read per pixel at (s, y): the walls
+ *  stacked up (each its occ rows and two rows of open sky between), red the sky, green the beach, blue how far
+ *  (0.05 m a step, 12.75 m at most) under the nearest overhang above (the sheet above standing 0.3 m or more in front
+ *  within 12 m). Read per vertex the occlusion's 1 m texel was drawn again at the level's own spacing (0.6 and 1.2 m
+ *  at 100 and 300 m) and its soft ramps were the soft grid's dark bars and bands (faces4's cause). Null when the walls'
+ *  occ rows differ. */
+export interface OccMap { data: Uint8Array; width: number; height: number; stride: number; y0: number; dy: number; n: number }
+export function occMap(walls: Wall[]): OccMap | null {
+  const r0 = walls[0]?.occRows;
+  if (!r0 || walls.some((w) => !w.occ || !w.occRows || w.occRows.n !== r0.n || w.occRows.y0 !== r0.y0 || w.occRows.dy !== r0.dy)) return null;
+  const width = Math.max(...walls.map((w) => w.n));
+  const stride = r0.n + 2;
+  const height = stride * walls.length;
+  const data = new Uint8Array(width * height * 4).fill(255);
+  for (const w of walls) {
+    const { y0, dy, n } = w.rows;
+    const reach = Math.round(12 / dy);
+    for (let i = 0; i < w.n; i++) {
+      for (let r = 0; r < r0.n; r++) {
+        const k = ((w.index * stride + r) * width + i) * 4;
+        data[k] = w.occ![(i * r0.n + r) * 2];
+        data[k + 1] = w.occ![(i * r0.n + r) * 2 + 1];
+        // the overhang above: the first row up whose sheet stands 0.3 m in front of this one
+        const j = Math.round((r0.y0 + r * r0.dy - y0) / dy);
+        let d = 255;
+        if (j >= 0 && j < n) {
+          const o = w.off[i * n + j];
+          for (let q = j + 1; q < Math.min(n, j + reach); q++) {
+            if (w.off[i * n + q] - o > 30) {
+              d = Math.min(255, Math.round(((q - j) * dy) / 0.05));
+              break;
+            }
+          }
+        }
+        data[k + 2] = d;
+      }
+    }
+  }
+  return { data, width, height, stride, y0: r0.y0, dy: r0.dy, n: r0.n };
+}
+
 /** The talus' share at (s, y): 1 on the cone, 0 on the face (from the field's kinds). */
 function talusAt(w: Wall, s: number, y: number): number {
   const { y0, dy, n } = w.rows;
