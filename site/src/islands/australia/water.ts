@@ -25,9 +25,11 @@ const HOLD = typeof location !== 'undefined' ? Number(new URLSearchParams(locati
 export const water: WaterSpec = {
   level: -0.14,
   swell: { height: 1.78, period: 8.65, from: 217 },
-  // the breaking gate for the measured lookout bed (1.5 to 8.5 m), as the core's wind-sea executor measured it against
-  // Sentinel-2 and his cover (foam cover by 50 m band from the waterline 0.66 / 0.29 / 0.25 / 0.25 / 0.09)
-  breaking: [0.12, 0.28],
+  // the breaking gate: the engine's own [0.25, 0.45] since his review 5, which found the far-out caps too bright and the near-shore ones right. White share of the sea by 50 m band from the waterline, top-down at
+  // 120 s (?tier=0; australia-log.md, October 9, round five): round three's [0.12, 0.28] 0.62 / 0.50 / 0.52 / 0.31 /
+  // 0.01, [0.18, 0.36] 0.57 / 0.39 / 0.36 / 0.07 / 0, this 0.50 / 0.32 / 0.27 / 0.04 / 0, against Sentinel-2 and his
+  // cover 0.66 / 0.29 / 0.25 / 0.25 / 0.09: the bands from 50 to 150 m now his, the outer ones under his
+  breaking: [0.25, 0.45],
   ...(HOLD > 0 ? { hold: HOLD } : {}),
   open: '+z',
   look: {
