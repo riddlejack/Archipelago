@@ -430,18 +430,31 @@ def cast_ray(a, size, cam, u, v, level):
 
 def shore_distance(X, Z, centre, up, cell):
     """s: metres from the still line of his day (SHORE_2026), positive seaward; and the weight along the shore (the
-    line's own extent, fading out over 25 m past its ends)."""
-    import cv2
+    line's own extent, fading out over 25 m past its ends).
+
+    s is each sample's true distance to the line (the polyline through SHORE_2026, held level past its ends as
+    np.interp holds it), not a distance transform of the line rasterized to the 0.5 m grid. The raster's distance
+    jumped from -0.5 to +0.5 m across the line (one sample, a metre of s) and stepped a row at a time along it, so the
+    beach face cut to the profile carried a 7.7 cm drop at the still line that followed the grid's staircase: the
+    waterline drawn on it was jagged (review 6, October 10). The cell argument is kept for the call's shape."""
     lat = np.array([p[0] for p in SHORE_2026])
     lon = np.array([p[1] for p in SHORE_2026])
     lx, lz = to_slab(lat, lon, centre, up)
     o = np.argsort(lx)
     lx, lz = lx[o], lz[o]
     sea = Z > np.interp(X[0], lx, lz)[None, :]
-    d_sea = cv2.distanceTransform(sea.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * cell
-    d_land = cv2.distanceTransform((~sea).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * cell
+    far = float(np.abs(X).max()) + 1000.0
+    px = np.concatenate([[lx[0] - far], lx, [lx[-1] + far]])
+    pz = np.concatenate([[lz[0]], lz, [lz[-1]]])
+    ax, az, ex, ez = px[:-1], pz[:-1], px[1:] - px[:-1], pz[1:] - pz[:-1]
+    ll = ex * ex + ez * ez
+    d = np.empty(X.shape)
+    for r0 in range(0, X.shape[0], 32):
+        x, z = X[r0:r0 + 32, :, None], Z[r0:r0 + 32, :, None]
+        t = np.clip(((x - ax) * ex + (z - az) * ez) / ll, 0.0, 1.0)
+        d[r0:r0 + 32] = np.sqrt(((x - ax - t * ex) ** 2 + (z - az - t * ez) ** 2).min(axis=2))
     wx = _smoothstep(lx[0] - 25, lx[0], X) * (1 - _smoothstep(lx[-1], lx[-1] + 25, X))
-    return np.where(sea, d_sea, -d_land), wx
+    return np.where(sea, d, -d), wx
 
 
 def shore_reshape(out, s, wx, protect):
@@ -875,11 +888,14 @@ def bake_cut(name, out_dir=None, preview_dir=None, log=print):
         protect = np.maximum(protect, keep)
     # (rough ground the survey had under water is reef and stays; what it had standing above the level out there is the
     # 2008-09 bars' sand, which his day does not have, and goes; his rocks there come back as cores in 7b)
-    # the survey's bars (dry ground seaward of his still line) and their flanks within 8 m are not reef, whatever their roughness
+    # the survey's bars (dry ground seaward of his still line) and their flanks within 8 m are not reef, whatever their
+    # roughness: fading from 6 to 10 m off a bar, so that the reef's hold does not end on a line (it did, in a step up to
+    # 16 cm high across the beach face where the 8 m disc ended)
     shore_s, shore_wx = shore_distance(X, Z, centre, up, cell)
-    bars = cv2.dilate(((out > LEVEL_2026) & (shore_s > 2)).astype(np.uint8), _disc(8.0 / cell)).astype(bool)
+    bar = ((out > LEVEL_2026) & (shore_s > 2)).astype(np.uint8)
+    d_bar = cv2.distanceTransform(1 - bar, cv2.DIST_L2, cv2.DIST_MASK_PRECISE) * cell if bar.any() else np.full(out.shape, 1e9)
     rough_bed = _gauss(np.abs(bed - _gauss(bed, 4 / cell)), 4 / cell)
-    protect = np.maximum(protect, _smoothstep(0.06, 0.16, rough_bed) * ~bars)
+    protect = np.maximum(protect, _smoothstep(0.06, 0.16, rough_bed) * _smoothstep(6.0, 10.0, d_bar))
     pre_shore = out.copy()
     out, shore_cut = shore_reshape(out, shore_s, shore_wx, protect)
     out = np.where(near_foot, np.maximum(out, ledge), out)      # the ledges' outer edges fall to the new bed
