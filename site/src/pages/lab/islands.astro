@@ -22,6 +22,7 @@
 // arrows, and a swipe left or right on those words switches. A drag on the island still orbits.
 import { ROOMS } from '../photography/_home/_home';
 import { content } from '../../lib/content';
+import { HIDDEN_ROOMS } from '../../lib/live';
 import { CONTROLS, CREDIT, FAULT, GLANCE, LABELS, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING } from '../../islands/page/words';
 
 const rooms = ORDER.map((id) => {
@@ -31,6 +32,10 @@ const rooms = ORDER.map((id) => {
   return { id, name: r.title, dates: r.dates, href: r.href ?? `/photography/${id}/`, glance: GLANCE[id], cover: cover ? { id: cover.id, w: cover.width, h: cover.height } : null };
 });
 const order = [...ORDER];
+/** Rooms out of the navigation (lib/live.ts): their names are in the row but hidden, unless the address names one. */
+const hidden = order.filter((id) => HIDDEN_ROOMS.includes(id));
+/** The room a plain address opens: the first one shown. */
+const firstShown = order.find((id) => !HIDDEN_ROOMS.includes(id)) ?? order[0];
 /** What only some islands have: a credit of their own, a toy's prompt (words.ts). */
 const roomCredits = ORDER.filter((id) => ROOM_CREDIT[id]).map((id) => ({ id, text: ROOM_CREDIT[id]! }));
 const prompts = ORDER.filter((id) => PROMPT[id]).map((id) => ({ id, text: PROMPT[id]! }));
@@ -59,9 +64,9 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       <nav class="rooms" aria-label={LABELS.rooms} data-clear>
         <ul>
           {
-            rooms.map((r, i) => (
-              <li>
-                <a href={`?island=${r.id}`} data-room-link={r.id} aria-current={i === 0 ? 'true' : undefined}>
+            rooms.map((r) => (
+              <li data-hidden-room={HIDDEN_ROOMS.includes(r.id) ? '' : undefined} hidden={HIDDEN_ROOMS.includes(r.id)}>
+                <a href={`?island=${r.id}`} data-room-link={r.id} aria-current={r.id === firstShown ? 'true' : undefined}>
                   {r.name}
                 </a>
               </li>
@@ -76,8 +81,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         </button>
         <div class="words" data-words data-clear>
           {
-            rooms.map((r, i) => (
-              <section class="room" data-room-words={r.id} hidden={i !== 0} data-cover={r.cover ? `${r.cover.id} ${r.cover.w} ${r.cover.h}` : undefined}>
+            rooms.map((r) => (
+              <section class="room" data-room-words={r.id} hidden={r.id !== firstShown} data-cover={r.cover ? `${r.cover.id} ${r.cover.w} ${r.cover.h}` : undefined}>
                 <p class="room__head">
                   <span class="room__name">{r.name}</span>
                   <a class="room__enter" href={r.href} data-enter>
@@ -101,7 +106,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         <p class="foot__credit">{CREDIT}</p>
         {
           roomCredits.map((c) => (
-            <p class="foot__credit foot__credit--room" data-for-room={c.id} hidden={c.id !== order[0]}>
+            <p class="foot__credit foot__credit--room" data-for-room={c.id} hidden={c.id !== firstShown}>
               {c.text}
             </p>
           ))
@@ -109,7 +114,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         <p class="foot__controls">{CONTROLS}</p>
         {
           prompts.map((c) => (
-            <p class="foot__prompt" data-for-room={c.id} data-prompt data-off hidden={c.id !== order[0]}>
+            <p class="foot__prompt" data-for-room={c.id} data-prompt data-off hidden={c.id !== firstShown}>
               {c.text}
             </p>
           ))
@@ -119,10 +124,15 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 
     {/* Before the first paint: the address's room, so its words never follow another's. */}
     <script type="application/json" data-photo-widths set:html={photoWidths} />
-    <script is:inline define:vars={{ order }}>
+    <script is:inline define:vars={{ order, hidden, firstShown }}>
       (function () {
         var id = new URLSearchParams(location.search).get('island');
-        if (order.indexOf(id) < 1) return;
+        if (order.indexOf(id) < 0 || id === firstShown) return;
+        // a hidden room the address names joins the row for this visit (lib/live.ts)
+        if (hidden.indexOf(id) >= 0) {
+          var li = document.querySelector('[data-room-link="' + id + '"]');
+          if (li && li.parentElement) li.parentElement.hidden = false;
+        }
         document.querySelectorAll('[data-room-words]').forEach(function (el) {
           el.hidden = el.getAttribute('data-room-words') !== id;
         });
