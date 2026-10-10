@@ -41,12 +41,12 @@ export async function connect(url) {
  * Returns { page, browser, port, pid, newTab(), close() }; await close() at the end. On exit, Ctrl-C and uncaught
  * errors Chrome is killed and its profile removed without waiting.
  */
-export async function launch({ width = 2000, height = 1200, dpr = 2, prefix = 'pagecheck-' } = {}) {
+export async function launch({ width = 2000, height = 1200, dpr = 2, prefix = 'pagecheck-', args = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   const chrome = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
     `--force-device-scale-factor=${dpr}`, '--use-angle=metal', '--enable-gpu', '--no-first-run', '--hide-scrollbars',
-    '--autoplay-policy=no-user-gesture-required', 'about:blank',
+    '--autoplay-policy=no-user-gesture-required', ...args, 'about:blank',
   ], { stdio: 'ignore' });
   let closed = false;
   const exited = new Promise((res) => chrome.once('exit', res));

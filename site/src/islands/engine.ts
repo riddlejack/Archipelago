@@ -9,7 +9,7 @@ import { makeLight } from './light';
 import { ANTIALIASES, VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
-import type { ArrivalPhoto, ArrivalShown, BenchResult, DescentFrom, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
+import type { ArrivalPhoto, ArrivalShown, BenchOptions, BenchResult, DescentFrom, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
 import { float, sin, smoothstep, uniform, vec4 } from 'three/tsl';
 import { mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
@@ -23,7 +23,7 @@ interface IslandWindow {
   setCamera: IslandHandle['setCamera'];
   pause: () => void;
   resume: () => void;
-  bench: (n?: number) => Promise<BenchResult>;
+  bench: (n?: number, o?: BenchOptions) => Promise<BenchResult>;
   /** Dispose and mount the same island again on the same host (the leak check). */
   remount: () => Promise<IslandInfo>;
   /** The sea's checks (water/index.ts), or null for an island without one. */
@@ -131,7 +131,7 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
     setCamera: (c) => need().setCamera(c),
     pause: () => need().pause(),
     resume: () => need().resume(),
-    bench: (n) => need().bench(n),
+    bench: (n, o) => need().bench(n, o),
     remount: async () => {
       await need().dispose();
       return (await mountIsland(host, def, opts)).info();
@@ -1416,29 +1416,70 @@ async function build(
       lastDrawn = 0;
       governor.reset();
     },
-    bench: async (n = 120) => {
+    bench: async (n = 120, o: BenchOptions = {}) => {
       const was = paused;
       paused = true;
       const v = rig.view();
+      const p0 = rig.pose();
+      const mode = o.mode ?? 'serial';
+      const move = o.move ?? 'auto';
       const times: number[] = [];
+      const script: number[] = [];
+      // the audit's instrument (tools/page-checks/audit-spy.mjs) takes each bench frame as one frame
+      const spy = (window as unknown as { __islandBenchFrame?: (k: number | 'end') => void }).__islandBenchFrame;
+      const place = (k: number): void => {
+        if (move === 'auto' && !v.free) rig.setView({ az: v.az + k * 0.05 });
+        else if (move === 'turn') rig.setPose({ heading: p0.heading + k * 0.5 });
+        else if (move === 'fly') {
+          const h = (p0.heading * Math.PI) / 180;
+          const d = k * 0.25;
+          rig.setPose({ eye: [p0.eye[0] - Math.sin(h) * d, p0.eye[1], p0.eye[2] - Math.cos(h) * d] });
+        }
+      };
+      // on WebGPU the pipelined bench keeps two frames in flight, as a swap chain does; WebGL2 has no such wait
+      let inFlight: Promise<void> | null = null;
+      const submitted = (): Promise<void> => {
+        const b = renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone: () => Promise<void> } } };
+        return backend === 'webgpu' && b.device ? b.device.queue.onSubmittedWorkDone() : Promise.resolve();
+      };
+      let tStart = 0;
       // a few frames first, so pipelines and the shadow map are in place
       for (let k = -6; k < n; k++) {
-        if (!v.free) rig.setView({ az: v.az + (k + 6) * 0.05 });
+        if (k === 0) tStart = performance.now();
+        if (k >= 0) spy?.(k);
+        place(k + 6);
         newFrame();
         const t0 = performance.now();
         // a bench frame carries what a 60 Hz frame carries: two steps of the sea (island time stands still)
         water?.advance(1 / 60);
         draw(1 / 60);
-        await gpuDone();
-        if (k >= 0) times.push(performance.now() - t0);
+        const t1 = performance.now();
+        if (mode === 'serial') await gpuDone();
+        else if (backend === 'webgpu') {
+          const done = submitted();
+          if (inFlight) await inFlight;
+          inFlight = done;
+        } else if (k % 4 === 3) await gpuDone();
+        if (k >= 0) {
+          times.push(performance.now() - t0);
+          script.push(t1 - t0);
+        }
       }
-      if (!v.free) rig.setView({ az: v.az });
+      if (inFlight) await inFlight;
+      await gpuDone();
+      const total = performance.now() - tStart;
+      spy?.('end');
+      if (move === 'auto' && !v.free) rig.setView({ az: v.az });
+      else if (move !== 'auto' && move !== 'still') rig.setPose(p0);
       paused = was;
       dirty = true;
-      times.sort((a, b) => a - b);
-      const at = (f: number): number => times[Math.min(times.length - 1, Math.floor(times.length * f))];
       const r3 = (x: number): number => Math.round(x * 1000) / 1000;
-      return { frames: n, median: r3(at(0.5)), p95: r3(at(0.95)), min: r3(times[0]), max: r3(times[times.length - 1]) };
+      const stats = (a: number[]): { median: number; p95: number; min: number; max: number } => {
+        const s = a.slice().sort((x, y) => x - y);
+        const at = (f: number): number => s[Math.min(s.length - 1, Math.floor(s.length * f))];
+        return { median: r3(at(0.5)), p95: r3(at(0.95)), min: r3(s[0]), max: r3(s[s.length - 1]) };
+      };
+      return { frames: n, ...stats(times), mode, move, perFrame: r3(total / n), script: stats(script) };
     },
     dispose: async () => {
       if (disposed) return;

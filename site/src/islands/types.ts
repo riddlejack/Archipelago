@@ -508,7 +508,7 @@
 //   setPose(line | { eye, heading, pitch, fov })   the eye at once (the spawn's turn ends); false for a bad line
 //   copied                       the last line the C key copied on this page
 //   pause() / resume()           stop the loop and the spawn's turn (setView and setCamera still draw a frame)
-//   bench(n)                     n frames back to back, each awaited to GPU completion; { median, p95, frames }
+//   bench(n, { mode, move })     n frames back to back (BenchOptions): { median, p95, perFrame, script, frames }
 //   remount()                    dispose and mount the same island again (the leak check); resolves with info()
 //   water                        null without a sea, else (each reads the solver's textures back):
 //     invariantStill(steps)      swell off, the still level over the real bed: max |eta - level| and max speed
@@ -1438,10 +1438,26 @@ export interface IslandInfo {
 
 export interface BenchResult {
   frames: number;
+  /** ms a frame, from its start to its GPU wait (serial: the GPU's completion; pipelined: the frame before's) */
   median: number;
   p95: number;
   min: number;
   max: number;
+  mode?: BenchOptions['mode'];
+  move?: BenchOptions['move'];
+  /** the whole run's ms over its frames: under 'pipelined', the frame's throughput (the slower of script and GPU) */
+  perFrame?: number;
+  /** ms inside the frame's draw (script, before any GPU wait) */
+  script?: { median: number; p95: number; min: number; max: number };
+}
+
+/** bench(n, options). mode 'serial' (the default) waits for the GPU after every frame; 'pipelined' keeps two frames
+ *  in flight, the GPU never idle, as a fast display asks. move 'auto' (the default) nudges an orbit by 0.05 deg a
+ *  frame and leaves a free eye still; 'still'; 'turn' 0.5 deg of heading a frame; 'fly' 0.25 m along the heading a
+ *  frame (15 m/s at 60 Hz). The eye is put back afterwards. */
+export interface BenchOptions {
+  mode?: 'serial' | 'pipelined';
+  move?: 'auto' | 'still' | 'turn' | 'fly';
 }
 
 export interface IslandHandle {
@@ -1466,7 +1482,7 @@ export interface IslandHandle {
   ascend?: () => Promise<void>;
   pause: () => void;
   resume: () => void;
-  bench: (n?: number) => Promise<BenchResult>;
+  bench: (n?: number, o?: BenchOptions) => Promise<BenchResult>;
   /** Change the antialias while running (for measuring; the governor's own step does it too): its pipelines are
    *  made unseen first; resolves with the antialias in force. */
   setAntialias: (aa: 'msaa' | 'smaa' | 'fxaa' | 'none', coverage?: 'half' | 'dither' | 'hash') => Promise<string>;
