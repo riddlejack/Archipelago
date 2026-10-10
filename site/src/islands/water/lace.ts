@@ -69,6 +69,10 @@ const FRAY: [number, number] = [0.05, 0.06];
  *  bubbles from 6 pixels to 2. */
 const KEEP: [number, number] = [-2, 0];
 const KEEP_BUBBLE: [number, number] = [-2.6, -1];
+/** The cut's width in pixels: a box a pixel wide is exact for a still frame, but its edges step across the pixels as
+ *  the eye turns. The far sea from the start view under a 0.003 degree turn, pixels changed by more than 24 levels:
+ *  the old lace 0.38%, this at a pixel 0.59%, at a pixel and a half 0.52% (sharper lines change more under a turn). */
+const SOFT = 1.5;
 
 const F1: TslNode = float(1);
 const F05: TslNode = float(0.5);
@@ -336,8 +340,8 @@ export function froth(look: FrothLook, inp: FrothIn): TslNode {
     const inSpan: TslNode = select(cov.greaterThan(CUT_AT[0]).and(cov.lessThan(CUT_AT[1])), float((CUT[1] - CUT[0]) / span), float(0));
     const levelD: TslNode = covD.mul(inSpan);
     const across: TslNode = netD.sub(levelD);
-    const width: TslNode = max(across.x.abs().add(across.y.abs()), 1e-4);
-    // the cut, exactly as wide as the pixel
+    const width: TslNode = max(across.x.abs().add(across.y.abs()).mul(SOFT), 1e-4);
+    // the cut, as wide as the pixel (SOFT of it)
     const cut: TslNode = clamp(net.sub(level).div(width).add(0.5), 0, 1);
     // a size whose cells are under the pixel draws no lines: it whitens the share of the ground they held
     const held = (k: TslNode, w: number): TslNode => F1.sub(F1.sub(k).mul(clamp(F1.sub(level.div(w)), 0, 1)));
