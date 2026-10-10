@@ -114,19 +114,20 @@ export interface StainMap { texture: DataTexture; wall: number; s0: number; ds: 
 export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null }
 
 export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
+  labSwitches(ctx);
   // decoded off the main thread, one decode per file shared by the cliff and the stacks (textures.ts)
   const load = (set: string, map: 'diff' | 'nor'): Promise<Texture> =>
     loadTexture(`${BASE}/${set}/${map}.webp`, {
       name: `australia cliff ${set}/${map}`,
       colorSpace: map === 'diff' ? SRGBColorSpace : NoColorSpace,
-      anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
+      anisotropy: LAB.aniso ?? (ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy())),
     });
   // the close skin (round three): the stacks' scanned height of pitted limestone (stacks/material.ts, one decode
   // shared), read the same way
   const relief = loadTexture(`${BASE.replace(/_textures$/, 'australia/stacks')}/relief.webp`, {
     name: 'australia rock relief',
     colorSpace: NoColorSpace,
-    anisotropy: ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy()),
+    anisotropy: LAB.aniso ?? (ctx.governor.tier >= 2 ? 1 : Math.min(8, ctx.renderer.getMaxAnisotropy())),
   });
   const [bedDiff, bedNor, pitDiff, pitNor, soil, rel] = await Promise.all([
     load('cliff_side', 'diff'),
@@ -196,6 +197,20 @@ function noiseTexture(): DataTexture {
   return t;
 }
 
+/** (faces2) lab switches for the softness's cause: ?cliffaniso=n, ?clifflod=bias (the grain's and the skin's sharp
+ *  reads), ?cliffgrain=k (the scanned grain's contrast), ?cliffcav=k (the skin's cavity), ?cliffside=x|z (one side
+ *  projection), ?cliffstripe=1 (the fine beds kept far off) */
+const LAB: { aniso?: number; lod: number; grain: number; cav: number; side: string | null; stripe: boolean } = { lod: 0, grain: 1, cav: 1, side: null, stripe: false };
+function labSwitches(ctx: IslandContext): void {
+  const q = (k: string): string | null => ctx.query.get(k);
+  LAB.aniso = q('cliffaniso') ? Number(q('cliffaniso')) : undefined;
+  LAB.lod = Number(q('clifflod') ?? 0);
+  LAB.grain = Number(q('cliffgrain') ?? 1);
+  LAB.cav = Number(q('cliffcav') ?? 1);
+  LAB.side = q('cliffside');
+  LAB.stripe = q('cliffstripe') === '1';
+}
+
 const lin = (hex: number): N => {
   const c = new Color(hex);
   return vec3(c.r, c.g, c.b);
@@ -253,19 +268,19 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   const my: N = vec2(wp.x, wp.z);
   const low = (t: Texture): number => Math.max(0, Math.log2(((t.image as { width?: number } | null)?.width ?? 2048) / 8));
   /** A set's grain about its own mean at one scale (metres a repeat), as a colour ratio. */
-  const grain = (t: Texture, mm: N, scale: number, off: [number, number], contrast: number): N => {
+  const grain = (t: Texture, mm: N, scale: number, off: [number, number], contrast: N): N => {
     const p: N = mm.div(scale).add(vec2(...off));
-    const sharp: N = texture(t, p).rgb;
+    const sharp: N = (LAB.lod ? texture(t, p).bias(float(LAB.lod)) : texture(t, p)).rgb;
     const blur: N = texture(t, p).level(float(low(t))).rgb;
     const g: N = dot(sharp, LUMA).div(max(dot(blur, LUMA), float(0.012)));
-    return mix(vec3(g), sharp.div(max(blur, vec3(0.012))), 0.2).clamp(0.35, 2.2).pow(contrast);
+    return mix(vec3(g), sharp.div(max(blur, vec3(0.012))), 0.2).clamp(0.35, 2.2).pow(typeof contrast === 'number' ? contrast * LAB.grain : contrast.mul(LAB.grain));
   };
   // the rock's grain from the side only (the walls; a ledge's top takes the nearer wall's), the soil's from above.
   // (round five, faces) The two sides' shares always sum to one: on rock flatter than about 32 degrees both triplanar
   // side weights are 0 and the grain was 0, so a ledge's top or the flat step over a talus drew black (the black patch he saw on the cliff's edge, screenshot 12); there the shares follow the normal's two horizontal parts
   const hx: N = nW.x.abs().pow(4).add(1e-6);
   const hz: N = nW.z.abs().pow(4).add(1e-6);
-  const sxw: N = bx.add(hx.mul(1e-3)).div(bx.add(bz).add(hx.add(hz).mul(1e-3))).toVar();
+  const sxw: N = LAB.side === 'x' ? float(1) : LAB.side === 'z' ? float(0) : bx.add(hx.mul(1e-3)).div(bx.add(bz).add(hx.add(hz).mul(1e-3))).toVar();
   const side = (f: (mm: N) => N): N => f(mx).mul(sxw).add(f(mz).mul(float(1).sub(sxw)));
 
   /** The noise texture read so that its features are about sizeS metres along and sizeY metres up. */
@@ -281,7 +296,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     return (bias ? tt.bias(float(bias)) : tt).r;
   };
   const rWall = (mm: N, bias: number): N => rAt(mm, 3.0, 2.0, [0.23, 0.61], bias).mul(0.6).add(rAt(mm, 7.1, 5.3, [0.67, 0.13], bias).mul(0.4));
-  const rh: N = side((mm) => rWall(mm, 0));
+  const rh: N = side((mm) => rWall(mm, LAB.lod));
   const rlow: N = side((mm) => rWall(mm, 5));
   // deepest in the burrowed band under the change, least on the cap and the bank, none on the talus
   const kGrey: N = U4.x;
@@ -303,7 +318,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const brink: N = U4.z;
     const capTop: N = U4.w;
     // (round four) the fine stripes' share at this pixel's footprint: all of it near, FAR_KEEP of it far off
-    const stripe: N = float(1).sub(smoothstep(FAR_FP[0], FAR_FP[1], fwidth(y)).mul(1 - FAR_KEEP)).toVar();
+    const stripe: N = LAB.stripe ? float(1) : float(1).sub(smoothstep(FAR_FP[0], FAR_FP[1], fwidth(y)).mul(1 - FAR_KEEP)).toVar();
     // weathering along the wall: patches tens of metres long, smaller ones, and the beds' own wander. Each field is
     // the noise read at two scales whose ratio is not a fraction, so its repeat is never seen
     const n2 = (sizeS: number, sizeY: number, ss: N, yy: N): N => nS(sizeS, sizeY, ss, yy).mul(0.6).add(nS(sizeS * 0.382, sizeY * 0.447, ss.add(71.3), yy.add(13.1)).mul(0.4));
@@ -450,7 +465,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     albedo.mulAssign(mix(soilGrain, rockGrain, isRock));
     // (the pits under a dark veil are not darkened twice: the floor rises with the veil, so nothing goes under his
     // darkest)
-    albedo.mulAssign(clamp(float(1).add(rh.sub(rlow).mul(reliefK).mul(2.4)), mix(float(0.3), float(0.8), float(1).sub(kept)), 1.25));
+    albedo.mulAssign(clamp(float(1).add(rh.sub(rlow).mul(reliefK).mul(2.4 * LAB.cav)), mix(float(0.3), float(0.8), float(1).sub(kept)), 1.25));
     // (round five, faces) beyond his frame the rock's chroma brought toward his, a little more as the pixel's footprint
     // grows (far off his rock is a mixture of gold, grey lichen and shade; ours fades to the gold's mean)
     const desat: N = mix(float(R5.desat[0]), float(R5.desat[1]), smoothstep(0.02, 0.1, fwidth(y))).mul(outF).mul(isRock);

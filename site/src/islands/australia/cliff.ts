@@ -69,6 +69,9 @@ export async function build(ctx: IslandContext): Promise<void> {
   if (!ctx.heightfield || ctx.query.get('cliff') === '0') return;
   const t0 = performance.now();
   const cut: 'lookout' | 'near' = ctx.query.get('cut') === 'near' ? 'near' : 'lookout';
+  // lab (faces2): ?cliffrange=a,b moves the levels' ranges (the geometry's share of the softness at 100 m)
+  const rq = ctx.query.get('cliffrange')?.split(',').map(Number);
+  if (rq && rq.length === 2 && rq.every(Number.isFinite)) [RANGE[0], RANGE[1]] = rq;
   const meta = metaOf(cut);
   const [buf, tex] = await Promise.all([fetch(cut === 'near' ? binNear : binLookout).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
   const walls = readWalls(meta, buf);
