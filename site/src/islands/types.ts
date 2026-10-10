@@ -1202,6 +1202,10 @@ export interface IslandDef {
   build?: (ctx: IslandContext) => void | Promise<void>;
   /** The door: where he stood for the cover photograph, and the cover that closes over the arrival (the manual, DESCENT). */
   descent?: IslandDescent;
+  /** ROUND FIVE: the islands page's words for this island where the def's own choice differs from page/words.ts (an
+   *  island whose variant is picked at load, e.g. Sand to sea's `?extent=`): `glance` replaces its glance line,
+   *  `prompt` its toy's prompt (null: none). Read by page/page.ts as soon as the def has loaded, before it mounts. */
+  words?: { glance?: string; prompt?: string | null };
   /** ROUND TWO (accepted): finer heights rasters over rectangles of the slab, loaded as the camera comes near. */
   detail?: DetailWindow[];
   /** ROUND TWO (accepted): the sky dome (call 33), or 'night' for an island that draws its own sky (Abisko). */
