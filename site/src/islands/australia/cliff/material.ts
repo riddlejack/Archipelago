@@ -107,6 +107,10 @@ const NCRISP = { t: 0.05, lo: 0.3, hi: 1.8, jit: 0.02, comp: 0.25 };
 /** (round five, faces6) The overhang's shade beyond his frame graded by the sky's occlusion (1 minus): none below the
  *  first, full past the second. */
 const MKW_SOFT: [number, number] = [0.25, 0.65];
+/** (round five, faces6) The slots crisp at his pose 12: where the sky's occlusion changes across the screen (its share of
+ *  the screen gradient from v[0] to v[1]) the crisp core's threshold is t, and the trough's light outside it takes the
+ *  wall's normal from n[0] to n[1] of the occlusion. */
+const SLOTC = { t: 0.28, n: [0.03, 0.15] as [number, number], v: [0.55, 0.8] as [number, number] };
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];
@@ -314,6 +318,11 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   let OCr: N = OC.x;
   let ocDbg: N = vec3(OC.x, OC.y, 0);
   let ocQS: N = float(1).sub(OC.x);
+  let ocVert: N = float(0);
+  // lab: ?cliffslotc=0 leaves faces6's slots out; ?cliffslotc=t,n0,n1 sets them
+  const scq = (ctx.query.get('cliffslotc') ?? '').split(',').map(Number);
+  const SC = { on: ctx.query.get('cliffslotc') !== '0', t: SLOTC.t, n: SLOTC.n };
+  if (scq.length === 3 && scq.every(Number.isFinite)) [SC.t, SC.n[0], SC.n[1]] = scq;
   if (ocOn && OT) {
     const sW: N = A.x.sub(A.x.div(10000).floor().mul(10000));
     const wI: N = A.x.div(10000).floor();
@@ -333,7 +342,13 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const qmB: N = qB.add(fineJ);
     const owS: N = fwidth(qmS).mul(0.75).add(0.002);
     const owB: N = fwidth(qmB).mul(0.75).add(0.002);
-    ocCore = max(smoothstep(float(OCt).sub(owS), float(OCt).add(owS), qmS), smoothstep(float(OCt + OCtb).sub(owB), float(OCt + OCtb).add(owB), qmB)).toVar();
+    // (faces6) where the sky's occlusion changes across the screen (a slot or a cleft, not the shade under a lip or over
+    // a bench) the core is taken lower (SLOTC.t), so the slot's whole run is drawn crisp, not its soft trough
+    const gX: N = dFdx(qS).abs();
+    const gY: N = dFdy(qS).abs();
+    ocVert = SC.on ? smoothstep(SLOTC.v[0], SLOTC.v[1], gX.div(gX.add(gY).add(1e-4))).mul(outside) : float(0);
+    const tS: N = mix(float(OCt), float(SC.t), ocVert);
+    ocCore = max(smoothstep(tS.sub(owS), tS.add(owS), qmS), smoothstep(float(OCt + OCtb).sub(owB), float(OCt + OCtb).add(owB), qmB)).toVar();
     // inside, at least `floor` (so the edge is a step, not the ramp's foot), the deeper sides kept
     const qq = qS.max(qB).max(1e-4);
     const lift: N = max(qq, float(OCl)).div(qq);
@@ -392,6 +407,13 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const thT = Math.acos(1 - NC.t);
     const ang2: N = mix(ang.mul(NC.lo), float(thT * NC.hi).add(ang.sub(thT).max(0).mul(NC.comp)), arris);
     nLit = normalize(mix(nW, nRef.mul(ang2.cos()).add(dir.mul(ang2.sin())), kC));
+  }
+  // (faces6) beyond his frame, in a slot's soft trough (the sky's occlusion, 1 minus, from SLOTC.n[0] to n[1], changing
+  // across the screen) but outside its crisp core, the light takes the wall's own normal: the trough's walls, a metre or
+  // two of the bake's 1 m stations, lit as the wall, and the slot drawn by its crisp core alone
+  if (ocOn && SC.on) {
+    const kF: N = smoothstep(SC.n[0], SC.n[1], ocQS).mul(float(1).sub(ocCore)).mul(ocVert);
+    nLit = normalize(mix(nLit, normalize(vec3(SEAW.x, 0, SEAW.y)), kF));
   }
   // triplanar weights and the three planes' coordinates in metres (walls: along and up; top: x and z)
   const bx: N = max(nW.x.abs().pow(4).sub(0.02), 0);
