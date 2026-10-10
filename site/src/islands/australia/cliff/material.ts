@@ -94,10 +94,11 @@ const R5 = {
 };
 const FAR_FP: [number, number] = [0.012, 0.06];
 /** (round five, faces4) The occlusion's shade beyond his frame, crisp: read per pixel (the texture, not the vertices),
- *  kept only where the occlusion (the deeper of sky and beach, 1 minus) passes `t`, its edge a pixel wide and ragged
- *  by two noises: runs drawn down the wall (`run`: across, up, metres; their spread `jit`) and a fine mottle (`fine`).
- *  Inside, the shade is the occlusion's own times `gain`. */
-const OCC_CRISP = { t: 0.16, run: [0.45, 3.5] as [number, number], jit: 0.08, fine: 0.035, gain: 1.0, floor: 0 };
+ *  kept only where the sky's occlusion (1 minus) passes `t` or the beach's passes `t + tb` (over a ledge the beach it
+ *  hides is mostly the near sand in the cliff's own shadow), its edge a pixel wide and ragged: the sky's by runs drawn
+ *  down the wall (two sets, `run` and `run2`: across, up, metres; their spreads `jit`, `jit2`), both by a fine mottle
+ *  (`fine`). Inside, the shade is the occlusion's own, at least `floor`, times `gain` (so its edge is a step). */
+const OCC_CRISP = { t: 0.45, tb: 0.15, run: [0.3, 2.5] as [number, number], jit: 0.05, run2: [1.2, 7] as [number, number], jit2: 0.07, fine: 0.035, gain: 1.0, floor: 0.5 };
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];
@@ -279,7 +280,6 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   // the overhangs above leave (cliff z), n the shape's normal in the light (the wall's own normal instead), b the bed
   // bands (the dark beds, the beds' tones, the partings)
   const SH = new Set((ctx.query.get('cliffshade') ?? '').split(','));
-  const Az: N = SH.has('l') ? float(1) : A.z;
   const bedsK = SH.has('b') ? 0 : 1;
   // ---- (round five, faces4) the occlusion per pixel and its shade crisp beyond his frame (OCC_CRISP). Read per vertex
   // its metre texel was drawn again at the level's spacing, and its ramps were the soft grid: the slots' and clefts'
@@ -308,16 +308,24 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
       texture(tex.noise, vec2(ss.div(a * 8), yy.div(b * 8)))[ch].mul(0.6).add(texture(tex.noise, vec2(ss.add(37.1).div(a * 0.382 * 8), yy.add(5.3).div(b * 0.447 * 8)))[ch].mul(0.4));
     const yW: N = positionWorld.y;
     const jit: N = nz(OCC_CRISP.run[0], OCC_CRISP.run[1], sW.add(17.3), yW, 'g').sub(NMEAN.g).div(0.11).mul(OCj)
+      .add(nz(OCC_CRISP.run2[0], OCC_CRISP.run2[1], sW.add(91.1), yW, 'r').sub(NMEAN.r).div(0.11).mul(OCC_CRISP.jit2 * (OCj / OCC_CRISP.jit)))
       .add(nz(0.16, 0.2, sW.add(5.9), yW, 'b').sub(NMEAN.b).div(0.11).mul(OCf));
-    const qm: N = max(qS, qB).add(jit);
-    const ow: N = fwidth(qm).mul(0.75).add(0.002);
-    ocCore = smoothstep(float(OCt).sub(ow), float(OCt).add(ow), qm).toVar();
+    // the runs only on the sky's shade (under an overhang the stains run down from it); over a ledge, where the
+    // beach's is, the mottle only (the runs there went up)
+    const fineJ: N = nz(0.16, 0.2, sW.add(5.9), yW, 'b').sub(NMEAN.b).div(0.11).mul(OCf);
+    const qmS: N = qS.add(jit);
+    const qmB: N = qB.add(fineJ);
+    const owS: N = fwidth(qmS).mul(0.75).add(0.002);
+    const owB: N = fwidth(qmB).mul(0.75).add(0.002);
+    ocCore = max(smoothstep(float(OCt).sub(owS), float(OCt).add(owS), qmS), smoothstep(float(OCt + OCC_CRISP.tb).sub(owB), float(OCt + OCC_CRISP.tb).add(owB), qmB)).toVar();
     // inside, at least `floor` (so the edge is a step, not the ramp's foot), the deeper sides kept
     const qq = qS.max(qB).max(1e-4);
     const lift: N = max(qq, float(OCl)).div(qq);
     OCx = mix(OC.x, float(1).sub(qS.mul(lift).mul(ocCore).mul(OCg)).clamp(0, 1), outside);
     OCy = mix(OC.y, float(1).sub(qB.mul(lift).mul(ocCore).mul(OCg)).clamp(0, 1), outside);
   }
+  // the sky an overhang above leaves (cliff z: the column's own, 18 m under it) beyond his frame left to the occlusion
+  const Az: N = SH.has('l') ? float(1) : ocOn ? mix(A.z, float(1), outside) : A.z;
   // the overhang's shade (marks w, 7 m under any overhang) beyond his frame only where the occlusion's is
   const MKw: N = SH.has('u') ? float(0) : ocOn ? mix(MK.w, MK.w.mul(ocCore), outside) : MK.w;
   const LUMA = vec3(0.2126, 0.7152, 0.0722);

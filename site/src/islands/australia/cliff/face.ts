@@ -307,6 +307,10 @@ export const CHUNK_M = 24;
  *  slide to the next level's places from MORPH x its range to its range. */
 export const RANGE = [70, 230];
 export const MORPH = 0.62;
+/** (round five, faces4) Lab: beyond his frame the beach a ledge or bench below hides (the bounce's `seen`) is left to
+ *  the occlusion, which the material reads per pixel and draws crisp (it was a column's own, so it ended square where
+ *  a bench ended: the grid's dark rectangles' lower half). cliff.ts sets `seenOut` to 1 for ?cliffoccpx=0 (the before). */
+export const FACE_LAB = { seenOut: 0 };
 
 export interface Chunk {
   wall: Wall;
@@ -546,7 +550,7 @@ export function chunkGeometry(c: Chunk, level: number, cache: Map<string, Grid>)
       const h = Math.max(0.05, y - yGround);
       // the first ground seen (metres out from this vertex): past the shadow's edge, past what blocks below
       const rel = off[j] - oFoot;
-      const seen = block < 1e8 ? h / block : 0;
+      const seen = (block < 1e8 ? h / block : 0) * (photo + (1 - photo) * FACE_LAB.seenOut);
       cliffA[k * 4] = s + w.index * 10000;
       cliffA[k * 4 + 1] = talusAt(w, s, y);
       cliffA[k * 4 + 2] = sky;

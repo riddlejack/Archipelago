@@ -27,7 +27,7 @@ import metaLookout from './cliff/face-lookout.json';
 import binLookout from './cliff/face-lookout.bin?url';
 import metaNear from './cliff/face-near.json';
 import binNear from './cliff/face-near.bin?url';
-import { CHUNK_M, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
+import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
@@ -82,6 +82,7 @@ export async function build(ctx: IslandContext): Promise<void> {
   ctx.onDispose(() => tex.stain?.texture.dispose());
   // (faces4) the occlusion per pixel (face.ts occMap)
   const om = occMap(walls);
+  FACE_LAB.seenOut = om && ctx.query.get('cliffoccpx') !== '0' && ctx.query.get('cliffr5') !== '0' ? 0 : 1;
   if (om) {
     const t = new DataTexture(om.data, om.width, om.height, RGBAFormat, UnsignedByteType);
     t.name = 'australia cliff occlusion';
