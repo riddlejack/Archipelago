@@ -163,19 +163,28 @@ class Cut:
         raw = np.fromfile(os.path.join(d, "heights.bin"), dtype="<u2").reshape(m["height"], m["width"])
         self.H = m["min_m"] + raw.astype(np.float64) / 65535 * (m["max_m"] - m["min_m"]) - (m.get("sea_level_m") or 0)
         self.NX, self.NZ = m["width"], m["height"]
+        # the heights as the carve's floor left them (island_australia.py cliff_carve): the cells it took down to the beach
+        # for a talus foot (numbers.stack_fixes.cliff.bench.runs) at the floor's height, for finding the wall's foot, which is
+        # where the wall's base was and is (the talus is in front of the face, not the wall)
+        self.H_floor = self.H
+        bench = (m.get("numbers", {}).get("stack_fixes", {}).get("cliff", {}).get("bench") or {})
+        if bench.get("runs"):
+            self.H_floor = self.H.copy()
+            for r, c0, c1 in bench["runs"]:
+                self.H_floor[r, c0:c1 + 1] = bench["floor_m"]
         self.W, self.D = m["size_m"]
         self.lat_c, self.lon_c = m["centre"]["lat"], m["centre"]["lon"]
         self.m_lon = 111320.0 * math.cos(math.radians(self.lat_c))
         self.B = math.radians(m["up_bearing_deg"])
 
-    def sample(self, x, z):
+    def sample(self, x, z, floor=False):
         i = (np.asarray(x, float) / self.W + 0.5) * (self.NX - 1)
         j = (np.asarray(z, float) / self.D + 0.5) * (self.NZ - 1)
         i0 = np.clip(np.floor(i).astype(int), 0, self.NX - 2)
         j0 = np.clip(np.floor(j).astype(int), 0, self.NZ - 2)
         fi = np.clip(i - i0, 0, 1)
         fj = np.clip(j - j0, 0, 1)
-        H = self.H
+        H = self.H_floor if floor else self.H
         return (H[j0, i0] * (1 - fi) * (1 - fj) + H[j0, i0 + 1] * fi * (1 - fj) + H[j0 + 1, i0] * (1 - fi) * fj
                 + H[j0 + 1, i0 + 1] * fi * fj)
 
@@ -254,10 +263,10 @@ def line_from(cut, P):
 T_GRID = np.arange(SEARCH_LAND, SEARCH_SEA + 1e-9, 0.1)
 
 
-def profiles(cut, w):
+def profiles(cut, w, floor=False):
     X = w["x"][:, None] + w["nx"][:, None] * T_GRID[None]
     Z = w["z"][:, None] + w["nz"][:, None] * T_GRID[None]
-    return cut.sample(X, Z)
+    return cut.sample(X, Z, floor)
 
 
 def bank_crest(hp, t_from):
@@ -357,7 +366,8 @@ def design(cut, w, survey, cam, log):
     o_hf = wall_offsets(Hp, rows)
     bank_flat, bank_none = [], []
     # the wall's foot and top on the bake: where the steep part ends seaward and landward of the 25 m line
-    slope = np.abs(np.gradient(Hp, 0.1, axis=1))
+    Hf = profiles(cut, w, floor=True)    # (the foot is found on the heights at the carve's floor)
+    slope = np.abs(np.gradient(Hf, 0.1, axis=1))
     t0 = np.argmin(np.abs(T_GRID))
     y_foot = np.zeros(n)
     y_top = np.zeros(n)
@@ -368,7 +378,7 @@ def design(cut, w, survey, cam, log):
         while j < len(T_GRID) - 6 and not (slope[i, j:j + 6].max() < math.tan(math.radians(25))):
             j += 1
         t_foot[i] = T_GRID[j]
-        y_foot[i] = np.median(Hp[i, j:min(len(T_GRID), j + 40)])
+        y_foot[i] = np.median(Hf[i, j:min(len(T_GRID), j + 40)])
         j = t0
         while j > 6 and not (slope[i, j - 6:j].max() < math.tan(math.radians(30))):
             j -= 1

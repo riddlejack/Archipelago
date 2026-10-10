@@ -555,6 +555,19 @@ def silhouette_clip(out, cells, X, Z, cam, ph, floor=STACK_FROM_M, step=0.25):
     return res, out - res
 
 
+def _runs(mask):
+    """The True cells of a 2D mask as [row, first column, last column] runs (what make_face.py reads to see the heights as the
+    carve's floor made them)."""
+    out = []
+    for r in range(mask.shape[0]):
+        c = np.nonzero(mask[r])[0]
+        if c.size:
+            br = np.nonzero(np.diff(c) > 1)[0]
+            for a, b in zip(np.r_[0, br + 1], np.r_[br, c.size - 1]):
+                out.append([int(r), int(c[a]), int(c[b])])
+    return out
+
+
 def cliff_carve(out, X, Z, cam, cell, log=print):
     """The mainland's wall made room for the face at the promontory (CLIFF_* above). Returns (heights, numbers)."""
     import cv2
@@ -606,7 +619,8 @@ def cliff_carve(out, X, Z, cam, cell, log=print):
         dwall = distance_transform_edt(~wall) * cell
         foot = np.maximum(ground, 5.5 - math.tan(math.radians(TALUS_DEG)) * dwall)
         res = np.where(floored, np.minimum(res, foot), res)
-        nums["bench"] = {"cells": int(floored.sum()), "m2": round(float(floored.sum()) * cell * cell), "talus_deg": TALUS_DEG}
+        nums["bench"] = {"cells": int(floored.sum()), "m2": round(float(floored.sum()) * cell * cell), "talus_deg": TALUS_DEG,
+                         "floor_m": 5.5, "runs": _runs(floored)}
         log(f"  the carve's floor cells brought down to the beach: {nums['bench']}")
     nums["promontory"] = {"edge_px": [list(p) for p in CLIFF_EDGE_PX], "shrink_m": CLIFF_SHRINK_M,
                           "m2": round(float((taken_p > 0.05).sum()) * cell * cell), "max_lowered_m": round(float(taken_p.max()), 2) if taken_p.size else 0}
