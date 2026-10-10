@@ -118,7 +118,10 @@ const WIND_SPEED = 2.96;
 type ClumpKind = 'shrub' | 'dark' | 'cushion' | 'mat' | 'tussock' | number;
 
 interface Store {
+  /** clumps' lobes: cushions, mats, the slump's dark shrubs (the stacks' tops and ledges, the cliff's ledges and talus) */
   lobes: Records;
+  /** the lobes of the wind-shorn shrub clumps (the cliff's bank over the cap: cliff.ts plants) */
+  bank: Records;
   tufts: Records;
   refresh: (() => void) | null;
   seed: number;
@@ -127,7 +130,7 @@ const stores = new WeakMap<IslandContext, Store>();
 function storeOf(ctx: IslandContext): Store {
   let s = stores.get(ctx);
   if (!s) {
-    s = { lobes: new Records(LOBE, 256), tufts: new Records(TUFT, 256), refresh: null, seed: 911 };
+    s = { lobes: new Records(LOBE, 256), bank: new Records(LOBE, 256), tufts: new Records(TUFT, 256), refresh: null, seed: 911 };
     stores.set(ctx, s);
   }
   return s;
@@ -160,7 +163,7 @@ export function plantClump(ctx: IslandContext, position: [number, number, number
   const [wx, wz] = bearing(ctx, WIND_FROM + 180);
   const windYaw = Math.atan2(wz, wx);
   const flat = () => y;
-  const before = s.lobes.count + s.tufts.count;
+  const before = s.lobes.count + s.bank.count + s.tufts.count;
   const k = typeof kind === 'number' ? kind : kind === 'dark' ? KIND.SLUMP : kind === 'cushion' ? KIND.CUSHION : kind === 'mat' ? KIND.MAT : kind === 'tussock' ? KIND.TUSSOCK : -1;
   if (k === KIND.TUSSOCK) {
     const n = Math.max(1, Math.round((size * size) / 0.12));
@@ -181,10 +184,10 @@ export function plantClump(ctx: IslandContext, position: [number, number, number
     }
   } else {
     const kk = k >= 0 ? k : [KIND.OLEARIA, KIND.RHAGODIA, KIND.ALYXIA, KIND.LEUCOPOGON][Math.floor(rand() * 4)];
-    addShrub(s.lobes, x, z, size, size * (0.6 + 0.4 * rand()), kk, windYaw, flat, rand);
+    addShrub(s.bank, x, z, size, size * (0.6 + 0.4 * rand()), kk, windYaw, flat, rand);
   }
   s.refresh?.();
-  return s.lobes.count + s.tufts.count - before;
+  return s.lobes.count + s.bank.count + s.tufts.count - before;
 }
 
 export async function build(ctx: IslandContext): Promise<void> {
@@ -281,7 +284,9 @@ export async function build(ctx: IslandContext): Promise<void> {
 
   // the clifftop's plants, streamed by cell
   const bounds = plants.ground.bounds;
-  const heathCells = new Cells(heathLobes, LOBE, 12, bounds);
+  const matCells = new Cells(heathLobes, LOBE, 12, bounds);
+  const noCells = new Cells({ data: new Float32Array(0), count: 0 }, LOBE, 12, bounds);
+  let heathCells = matCells;
   const tuftCells = new Cells(tuftRecords, TUFT, 12, bounds);
   const atlas = await atlasP;
   ctx.onDispose(() => atlas.dispose());
@@ -315,26 +320,48 @@ export async function build(ctx: IslandContext): Promise<void> {
   hide([canopy.mesh], 'canopy');
   hide([...cliffSimple.meshes, ...cliffSprigs.meshes, cliffTuftLite.mesh, cliffTuftFull.mesh], 'cliff');
   const store = storeOf(ctx);
+  // (lab, round five edge: ?edgeOff=drapes,slump,clumps,bank,banktufts,mats,kit leaves those out, and
+  // __heath.off('...') does it live, for finding what draws the brink: drapes the mats hung over the brink, slump the
+  // thicket at the foot and its curtain, clumps the cushions, mats and dark shrubs others plant (stacks, the cliff's
+  // ledges and talus), bank the shrub clumps over the cliff's bank (cliff.ts), banktufts its tussocks, mats the
+  // clifftop's mats, kit the kit's plants)
+  let edgeOff = new Set((ctx.query.get('edgeOff') ?? '').split(',').filter(Boolean));
+  const keepLobes = (src: Float32Array, count: number, drop: (kind: number) => boolean): Float32Array => {
+    const out = new Float32Array(count * LOBE);
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      if (drop(Math.floor(src[i * LOBE + 3] / 8))) continue;
+      out.set(src.subarray(i * LOBE, i * LOBE + LOBE), n * LOBE);
+      n++;
+    }
+    return out.subarray(0, n * LOBE);
+  };
   let cliffCells: Cells;
   let cliffTuftCells: Cells;
   const refresh = () => {
-    const own = plants.edge.count + plants.slump.count;
-    const extra = store.lobes.count;
-    const all = new Float32Array((own + extra) * LOBE);
-    all.set(plants.edge.data, 0);
-    all.set(plants.slump.data, plants.edge.count * LOBE);
-    all.set(store.lobes.data.subarray(0, extra * LOBE), own * LOBE);
-    const lobes: Lobes = { data: all, count: own + extra };
+    const parts = [
+      keepLobes(plants.edge.data, plants.edge.count, (k) => (k === KIND.MAT && edgeOff.has('drapes')) || (k === KIND.SLUMP && edgeOff.has('slump'))),
+      edgeOff.has('slump') ? new Float32Array(0) : plants.slump.data,
+      edgeOff.has('clumps') ? new Float32Array(0) : store.lobes.data.subarray(0, store.lobes.count * LOBE),
+      edgeOff.has('bank') ? new Float32Array(0) : store.bank.data.subarray(0, store.bank.count * LOBE),
+    ];
+    const all = new Float32Array(parts.reduce((a, p) => a + p.length, 0));
+    let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.length; }
+    const lobes: Lobes = { data: all, count: all.length / LOBE };
     cliffSimple.grow(lobes.count + 16);
     cliffSimple.data.set(all);
     cliffSimple.set(lobes.count);
     const slab: [number, number, number, number] = [-hf.width / 2, -hf.depth / 2, hf.width / 2, hf.depth / 2];
     cliffCells = new Cells(lobes, LOBE, 12, slab);
-    const tl: Lobes = { data: store.tufts.data.subarray(0, store.tufts.count * TUFT), count: store.tufts.count };
+    const tn = edgeOff.has('banktufts') ? 0 : store.tufts.count;
+    const tl: Lobes = { data: store.tufts.data.subarray(0, tn * TUFT), count: tn };
     cliffTuftLite.grow(tl.count + 16);
     cliffTuftLite.data.set(tl.data);
     cliffTuftLite.set(tl.count);
     cliffTuftCells = new Cells(tl, TUFT, 12, slab);
+    heathCells = edgeOff.has('mats') ? noCells : matCells;
+    if (kit) kit.plants.object.visible = !edgeOff.has('kit');
     watch.force = true;
     ctx.requestFrame();
   };
@@ -389,7 +416,9 @@ export async function build(ctx: IslandContext): Promise<void> {
   if (typeof window !== 'undefined') {
     (window as unknown as { __heath: unknown }).__heath = {
       counts: plants.counts,
-      records: { heathLobes: plants.heath.count, tussocks: plants.tufts.count, edgeLobes: plants.edge.count, slumpLobes: plants.slump.count, clumps: store.lobes.count + store.tufts.count },
+      records: { heathLobes: plants.heath.count, tussocks: plants.tufts.count, edgeLobes: plants.edge.count, slumpLobes: plants.slump.count, clumps: store.lobes.count + store.tufts.count, bankLobes: store.bank.count },
+      /** lab (round five, edge): leave out what draws the brink, live (the names of ?edgeOff=); '' brings all back */
+      off: (list: string) => { edgeOff = new Set(list.split(',').filter(Boolean)); refresh(); return [...edgeOff]; },
       growMs: Math.round(plants.ms),
       /** main-thread milliseconds of the heath's mount: the field, the canopy's bake, the rest (cells, materials) */
       mountMs: { field: Math.round(t1 - t0), canopy: Math.round(t2 - t1), rest: Math.round(tEnd - t2), cover: Math.round(coverMs) },
