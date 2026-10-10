@@ -836,6 +836,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   // the weight that came with it: (sum of w level, sum of w). Read as the one over the other, between four texels.
   const blurXTarget = shoreOld ? null : fieldTarget('water shore level x');
   const shoreTarget = shoreOld ? null : fieldTarget('water shore level');
+  const FMT: TslNode = texture(filmTarget.texture);
   const blurPass = (name: string, src: RenderTarget, along: [number, number], first: boolean): QuadMesh => {
     const S: TslNode = texture(src.texture);
     return fieldPass(
@@ -856,7 +857,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
             sum = sum.add(t.y.mul(w));
           }
         }
-        return vec4(acc, sum, 0, 0);
+        // (the second pass carries the film at its own texel too, so the picture reads one texture for both: on WebGL2
+        // the light's draw is at the backend's 16 texture units, and the shore's own texture took it over)
+        return vec4(acc, sum, first ? F(0) : FMT.load(ij).x, 0);
       })(),
     );
   };
@@ -1356,7 +1359,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const zoneS: TslNode = smoothstep(solver.gate[0] * 0.5, solver.gate[1], afloat.w.div(wetW).div(stillD));
       const openS: TslNode = smoothstep(1.5, 5, h).mul(F(1).sub(zoneS));
       const fromFoam: TslNode = smoothstep(mix(F(0.02), F(0.45), openS), mix(F(0.6), F(0.95), openS), afloat.z.div(wetW)).mul(MILK).mul(thick).toVar();
-      const filmed: TslNode = FM.sample(lattice).x.div(wetW).mul(CLOUD).mul(thick).toVar();
+      const filmed: TslNode = (SH ? SH.sample(lattice).z : FM.sample(lattice).x).div(wetW).mul(CLOUD).mul(thick).toVar();
       const milk: TslNode = F(1).sub(F(1).sub(fromFoam).mul(F(1).sub(filmed))).toVar();
       // SHORE, the swash's line: a thin white edge where the water runs out on the sand, a few millimetres of the
       // water's own depth wide (so a hand's breadth on a beach), brighter where the swash's front carries foam;
@@ -1508,7 +1511,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const gyq: TslNode = dFdy(q).toVar();
         const amountD: TslNode = vec2(dFdx(fz.x), dFdy(fz.x)).toVar();
         // on the water, and on sand the water has just left (the memory: shoreAt)
-        const coverF: TslNode = max(cover, smoothstep(0.55, 0.95, memoryAt(here, depth))).toVar();
+        // (the memory through the B-spline too: one texture fewer than shoreAt's four loads of the field, for WebGL2's 16)
+        const coverF: TslNode = max(cover, smoothstep(0.55, 0.95, max(smoothstep(EDGE_DEPTH, EDGE_DEPTH + 0.004, depth), fz.y))).toVar();
         const plainA: TslNode = smoothstep(0.1, 0.5, fz.x).mul(coverF);
         const white: TslNode = (
           plainFoam
