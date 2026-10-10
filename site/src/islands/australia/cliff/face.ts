@@ -27,7 +27,7 @@ export interface FaceMeta {
   cut: string;
   rows: { y0: number; dy: number; n: number };
   station_fields: string[];
-  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; occ?: { offset: number; y0: number; dy: number; n: number }; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] } }[];
+  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; gullies: { s: number; half: number; depth: number; down: number }[]; photo_s: number[] | null; occ?: { offset: number; y0: number; dy: number; n: number }; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] }; slots?: FaceSlot[] }[];
   features: { name: string; wall: string; s: number; half: number; y0: number; y1: number }[];
   colliders?: number[][];
 }
@@ -149,6 +149,58 @@ export function occMap(walls: Wall[]): OccMap | null {
     }
   }
   return { data, width, height, stride, y0: r0.y0, dy: r0.dy, n: r0.n };
+}
+
+/** (round five, faces7) A slot as make_face.py leaves it for the material: from occ row r0 up, its centre along the
+ *  wall (s), half-width and depth at every occ row, in cm. */
+export interface FaceSlot { s: number; r0: number; cy: number[]; hw: number[]; d: number[] }
+/** (faces7) The slots as one texture for the material to cut per pixel, laid out as occMap (walls stacked `stride`
+ *  rows apart, a texel per station and occ row). Each texel holds its nearest slot within SLOT_REACH: red how far the
+ *  station is from the slot's centre along the wall (signed so it grows along up x the seaward normal: wallSign;
+ *  +-SLOT_REACH over 0..1), green the half-width (SLOT_HW m at 1), blue the depth (SLOT_D m at 1; 0 past SLOT_RUN of
+ *  the centre, so a slot's edge never reads a neighbour's centre), alpha the slot's parity along the wall (two slots
+ *  nearer than twice SLOT_RUN meet between texels of unlike parity, and the material draws nothing there). Linear
+ *  filtering carries the distance exactly between two texels of one slot: the edge falls where it is, not on a
+ *  station. Null when there are no slots or no occ rows. */
+export const SLOT_REACH = 4;
+export const SLOT_RUN = 3;
+export const SLOT_HW = 2.5;
+export const SLOT_D = 6;
+export interface SlotMap { data: Uint8Array; width: number; height: number; stride: number; y0: number; dy: number }
+export function slotMap(meta: FaceMeta, walls: Wall[]): SlotMap | null {
+  const r0 = walls[0]?.occRows;
+  if (!r0 || walls.some((w) => !w.occRows || w.occRows.n !== r0.n || w.occRows.y0 !== r0.y0 || w.occRows.dy !== r0.dy)) return null;
+  if (!meta.walls.some((m) => (m.slots ?? []).length)) return null;
+  const width = Math.max(...walls.map((w) => w.n));
+  const stride = r0.n + 2;
+  const height = stride * walls.length;
+  const data = new Uint8Array(width * height * 4);
+  const best = new Float32Array(width * height).fill(Infinity);
+  for (let k = 0; k < width * height; k++) data[k * 4] = 255;
+  for (const w of walls) {
+    const sg = wallSign(w);
+    const slots = meta.walls[w.index].slots ?? [];
+    slots.forEach((sl, p) => {
+      for (let q = 0; q < sl.cy.length; q++) {
+        const r = sl.r0 + q;
+        if (r < 0 || r >= r0.n) continue;
+        const cy = sl.cy[q] * 0.01;
+        const hw = sl.hw[q] * 0.01;
+        const dd = sl.d[q] * 0.01;
+        for (let i = Math.max(0, Math.ceil(cy - SLOT_REACH)); i <= Math.min(w.n - 1, Math.floor(cy + SLOT_REACH)); i++) {
+          const e = sg * (i - cy);
+          const t = (w.index * stride + r) * width + i;
+          if (Math.abs(e) >= best[t]) continue;
+          best[t] = Math.abs(e);
+          data[t * 4] = Math.round((Math.max(-1, Math.min(1, e / SLOT_REACH)) * 0.5 + 0.5) * 255);
+          data[t * 4 + 1] = Math.round(Math.min(1, hw / SLOT_HW) * 255);
+          data[t * 4 + 2] = Math.abs(e) <= SLOT_RUN ? Math.round(Math.min(1, dd / SLOT_D) * 255) : 0;
+          data[t * 4 + 3] = (p % 2) * 255;
+        }
+      }
+    });
+  }
+  return { data, width, height, stride, y0: r0.y0, dy: r0.dy };
 }
 
 /** The talus' share at (s, y): 1 on the cone, 0 on the face (from the field's kinds). */
