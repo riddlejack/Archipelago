@@ -95,7 +95,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     ctx.onDispose(() => t.dispose());
   }
   // (faces7) the slots, cut per pixel by the material (face.ts slotMap)
-  const sm = slotMap(meta, walls);
+  const sm = slotMap(meta, walls, buf);
   if (sm) {
     const t = new DataTexture(sm.data, sm.width, sm.height, RGBAFormat, UnsignedByteType);
     t.name = 'australia cliff slots';

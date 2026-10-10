@@ -114,8 +114,9 @@ const SLOTC = { t: 0.28, n: [0.03, 0.15] as [number, number], v: [0.55, 0.8] as 
 /** (round five, faces7) The slots and clefts cut per pixel (cliffMaterial): the walls at w of the groove's half-width
  *  either side (make_face.py's half-width, 0.6 to 1.5 m: at 0.8 the 2-20 m share at 002/008 went 0.491/0.470 to
  *  0.451/0.461, at 0.62 0.514/0.498, his 0.533/0.497), ragged by jit (m), its line wandering wan (m), the floor dk of
- *  its depth in, and fill of the light the walls deny it given back (between them). */
-const SLOT = { w: 0.62, dk: 1.0, jit: 0.05, fill: 0.15, wan: 0.12 };
+ *  its depth in, and fill of the light the walls deny it given back (between them: at 0.15 the floor near black, the
+ *  100 m face's fine contrast 0.46 against today's 0.24 and his 0.15; at 0.3, 0.40 and the 2-20 m share 0.534/0.503). */
+const SLOT = { w: 0.62, dk: 1.0, jit: 0.05, fill: 0.3, wan: 0.12 };
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];

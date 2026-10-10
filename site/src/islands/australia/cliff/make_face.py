@@ -1495,7 +1495,7 @@ def write(cut, walls, sv, log):
         occ = np.clip(np.round(w["occ"] * 255), 0, 255).astype("<u1")
         meta_walls.append({"name": w["name"], "stations": int(len(st)), "station_offset": offset,
                            "offsets_offset": offset + st.nbytes, "kind_offset": offset + st.nbytes + O.nbytes,
-                           "gullies": w["gullies"], "photo_s": w.get("photo_s"), "slots": w.get("slots", []),
+                           "gullies": w["gullies"], "photo_s": w.get("photo_s"),
                            "occ": {"offset": offset + st.nbytes + O.nbytes + kind.nbytes, "y0": ROW_Y0, "dy": OCC_DY,
                                    "n": int(occ.shape[1]), "channels": ["sky", "beach"]}})
         blobs += [st.astype("<f4").tobytes(), O.tobytes(), kind.tobytes(), occ.tobytes()]
@@ -1514,6 +1514,19 @@ def write(cut, walls, sv, log):
             if pad:
                 blobs.append(b"\0" * pad)
                 offset += pad
+        # (faces7) the slots and clefts for the material: per groove, n rows from occ row r0, int16 the centre's offset
+        # from s (cm), the half-width (cm), the depth (cm), each n long
+        meta_walls[-1]["slots"] = []
+        for v in w.get("slots", []):
+            cyo = np.round(np.array(v["cy"]) - v["s"] * 100).astype("<i2")
+            arr = np.concatenate([cyo, np.array(v["hw"], "<i2"), np.array(v["d"], "<i2")]).astype("<i2")
+            meta_walls[-1]["slots"].append({"s": v["s"], "r0": v["r0"], "n": len(v["cy"]), "offset": offset} | ({"cleft": 1} if v.get("cleft") else {}))
+            blobs.append(arr.tobytes())
+            offset += arr.nbytes
+        pad = (-offset) % 4
+        if pad:
+            blobs.append(b"\0" * pad)
+            offset += pad
     data = b"".join(blobs)
     open(os.path.join(FACE_OUT or HERE, f"face-{cut.name}.bin"), "wb").write(data)
     meta = {

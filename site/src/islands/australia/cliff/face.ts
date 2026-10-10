@@ -151,9 +151,9 @@ export function occMap(walls: Wall[]): OccMap | null {
   return { data, width, height, stride, y0: r0.y0, dy: r0.dy, n: r0.n };
 }
 
-/** (round five, faces7) A slot as make_face.py leaves it for the material: from occ row r0 up, its centre along the
- *  wall (s), half-width and depth at every occ row, in cm. */
-export interface FaceSlot { s: number; r0: number; cy: number[]; hw: number[]; d: number[] }
+/** (round five, faces7) A slot or cleft as make_face.py leaves it for the material: n occ rows from r0 up, at `offset`
+ *  in the .bin three int16 runs of n: its centre's offset from s, its half-width and its depth, in cm. */
+export interface FaceSlot { s: number; r0: number; n: number; offset: number; cleft?: number }
 /** (faces7) The slots as one texture for the material to cut per pixel, laid out as occMap (walls stacked `stride`
  *  rows apart, a texel per station and occ row). Each texel holds its nearest slot within SLOT_REACH: red how far the
  *  station is from the slot's centre along the wall (signed so it grows along up x the seaward normal: wallSign;
@@ -167,7 +167,7 @@ export const SLOT_RUN = 3;
 export const SLOT_HW = 2.5;
 export const SLOT_D = 6;
 export interface SlotMap { data: Uint8Array; width: number; height: number; stride: number; y0: number; dy: number }
-export function slotMap(meta: FaceMeta, walls: Wall[]): SlotMap | null {
+export function slotMap(meta: FaceMeta, walls: Wall[], buf: ArrayBuffer): SlotMap | null {
   const r0 = walls[0]?.occRows;
   if (!r0 || walls.some((w) => !w.occRows || w.occRows.n !== r0.n || w.occRows.y0 !== r0.y0 || w.occRows.dy !== r0.dy)) return null;
   if (!meta.walls.some((m) => (m.slots ?? []).length)) return null;
@@ -181,12 +181,13 @@ export function slotMap(meta: FaceMeta, walls: Wall[]): SlotMap | null {
     const sg = wallSign(w);
     const slots = meta.walls[w.index].slots ?? [];
     slots.forEach((sl, p) => {
-      for (let q = 0; q < sl.cy.length; q++) {
+      const v = new Int16Array(buf, sl.offset, sl.n * 3);
+      for (let q = 0; q < sl.n; q++) {
         const r = sl.r0 + q;
         if (r < 0 || r >= r0.n) continue;
-        const cy = sl.cy[q] * 0.01;
-        const hw = sl.hw[q] * 0.01;
-        const dd = sl.d[q] * 0.01;
+        const cy = sl.s + v[q] * 0.01;
+        const hw = v[sl.n + q] * 0.01;
+        const dd = v[2 * sl.n + q] * 0.01;
         for (let i = Math.max(0, Math.ceil(cy - SLOT_REACH)); i <= Math.min(w.n - 1, Math.floor(cy + SLOT_REACH)); i++) {
           const e = sg * (i - cy);
           const t = (w.index * stride + r) * width + i;
