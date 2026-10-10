@@ -141,6 +141,7 @@ import {
 } from 'three/tsl';
 import type { IslandContext, TslNode, WaterLook } from '../types';
 import { FOAM_MAX, LACE, foamingOf, laceTexture, type Foam } from './foam';
+import { froth, type FrothLook } from './lace';
 import type { Ripples } from './ripples';
 import type { Mirror } from './mirror';
 import { fadeToBackdrop, openFadeOf, type Backdrop, type Draw } from './backdrop';
@@ -458,6 +459,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const look = lookOf(lookLab(ctx.def.water?.look, ctx.query));
   const route: Route = ctx.query.get('water') === 'copy' ? 'copy' : 'through';
   const shoreOld = ctx.query.get('shore') === 'old';
+  // FOLD (round six): the foam drawn per pixel (lace.ts) inside the light's draw, so there is no third draw; ?shore=old
+  // (today's sea whole) and ?foam=old (the new edge, the old foam: its own draw and the lace texture) keep the old
+  const foamOld = shoreOld || ctx.query.get('foam') === 'old';
+  const fold = foaming && !foamOld;
   const debugDraw = ctx.query.get('waterdebug');
   const F = (x: number): TslNode => float(x);
 
@@ -795,7 +800,21 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     const beach: TslNode = near.greaterThan(0.5).and(c.zC.lessThan(reach)).and(c.zC.sub(low).lessThan(FILM_WALL));
     // a dry vertex a lattice step from the water with no wet cell beside it: at its ground, as the beach's own
     const base: TslNode = select(c.count.lessThan(0.5).and(near.greaterThan(0.5)), c.zC, c.y);
-    return select(beach, max(base, c.zC.add(SHEET_LIFT)), base);
+    if (!fold) return select(beach, max(base, c.zC.add(SHEET_LIFT)), base);
+    // FOLD: the foam a swash leaves on the sand is drawn by this sheet now (there is no foam draw with its own), so a
+    // dry vertex of a beach with foam in reach stands FILM_LIFT over its ground, as the foam's sheet stood (reach: every
+    // cell a pixel of a triangle at this vertex can read through the B-spline, `stride` cells to the next vertex and
+    // its support's visible half, a cell and a half, past it). Only such vertices read the foam.
+    const foamy: TslNode = F(0).toVar();
+    If(near.lessThan(0.5).and(c.zC.lessThan(reach)).and(c.zC.sub(c.lowest).lessThan(FILM_WALL)), () => {
+      const R = stride + 1;
+      for (let dj = -R; dj <= R; dj++) {
+        for (let di = -R; di <= R; di++) {
+          foamy.assign(max(foamy, foamAtVertex.load(ivec2(i.add(int(di)).clamp(int(0), int(nx - 1)), j.add(int(dj)).clamp(int(0), int(ny - 1)))).x));
+        }
+      }
+    });
+    return select(beach, max(base, c.zC.add(SHEET_LIFT)), select(foamy.greaterThan(FOAM_SEEN), max(base, c.zC.add(FILM_LIFT)), base));
   };
 
   // ---- what the picture reads of the sea (the head of this file): two textures, a texel a lattice vertex,
@@ -888,6 +907,20 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       return vec4(foam.M.load(at).x.mul(wet), 0, 0, 0);
     })(),
   );
+  // FOLD: the foam field as it stands (foam, wet, ox, oz), a texel a cell in half floats, so that the picture can read
+  // it through a cubic B-spline (foamField below): four filtered reads, smooth to its second derivative. The field is
+  // the solver's own float32 texture, which not every backend can filter. Wet or not: foam a swash has left lies on
+  // the sand.
+  const foamTarget = fold ? fieldTarget('water sheet foam') : null;
+  const foamPass = foamTarget
+    ? fieldPass(
+        'water sheet foam pass',
+        Fn(() => {
+          const { i, j } = texelCell();
+          return foam.T.load(ivec2(i, j));
+        })(),
+      )
+    : null;
   const blurX = blurXTarget ? blurPass('water shore level pass x', levelTarget, [1, 0], true) : null;
   const blurZ = blurXTarget ? blurPass('water shore level pass z', blurXTarget, [0, 1], false) : null;
   const writeFields = (): void => {
@@ -898,6 +931,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     flowPass.render(ctx.renderer);
     ctx.renderer.setRenderTarget(filmTarget);
     filmPass.render(ctx.renderer);
+    if (foamPass && foamTarget) {
+      ctx.renderer.setRenderTarget(foamTarget);
+      foamPass.render(ctx.renderer);
+    }
     if (blurX && blurZ && blurXTarget && shoreTarget) {
       ctx.renderer.setRenderTarget(blurXTarget);
       blurX.render(ctx.renderer);
@@ -916,6 +953,32 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const FL: TslNode = texture(flowTarget.texture);
   const FM: TslNode = texture(filmTarget.texture);
   const SH: TslNode | null = shoreTarget ? texture(shoreTarget.texture) : null;
+  const FF: TslNode | null = foamTarget ? texture(foamTarget.texture) : null;
+  /** FOLD: the foam field at a world (x, z) through a cubic B-spline over the cells round it (Sigg and Hadwiger 2005,
+   *  "Fast third-order texture filtering": four bilinear reads at moved places). It does not pass through the cells'
+   *  own values (a lone cell's foam is spread over its neighbours) but it has no crease anywhere, so no contour of the
+   *  amount, and no line the pattern is cut along, shows the cells. Implicit derivatives: read it outside any branch. */
+  const foamField = (xz: TslNode): TslNode => {
+    const g: TslNode = vec2(xz.x.sub(OX).div(dx).sub(0.5), xz.y.sub(OZ).div(dx).sub(0.5)).toVar();
+    const i: TslNode = floor(g).toVar();
+    const f: TslNode = g.sub(i).toVar();
+    const f2: TslNode = f.mul(f).toVar();
+    const f3: TslNode = f2.mul(f).toVar();
+    const w0: TslNode = F(1).sub(f).mul(F(1).sub(f)).mul(F(1).sub(f)).div(6);
+    const w1: TslNode = f3.mul(3).sub(f2.mul(6)).add(4).div(6).toVar();
+    const w2: TslNode = f.mul(3).add(f2.mul(3)).sub(f3.mul(3)).add(1).div(6);
+    const w3: TslNode = f3.div(6).toVar();
+    const g0: TslNode = w0.add(w1).toVar();
+    const g1: TslNode = w2.add(w3).toVar();
+    const size = vec2(fmx, fmy);
+    const h0: TslNode = i.sub(0.5).add(w1.div(g0)).div(size).toVar();
+    const h1: TslNode = i.add(1.5).add(w3.div(g1)).div(size).toVar();
+    const a: TslNode = FF!.sample(h0);
+    const b: TslNode = FF!.sample(vec2(h1.x, h0.y));
+    const c: TslNode = FF!.sample(vec2(h0.x, h1.y));
+    const d: TslNode = FF!.sample(h1);
+    return a.mul(g0.x).add(b.mul(g1.x)).mul(g0.y).add(c.mul(g0.x).add(d.mul(g1.x)).mul(g1.y));
+  };
   /** SHORE: the level at a world (x, z), over the still level (the smoothed level; NO_LEVEL where no cell near has one). */
   const shoreLevelAt = (xz: TslNode): TslNode => {
     const t: TslNode = SH!.sample(latticeAt(xz)).toVar();
@@ -943,8 +1006,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
 
   /** The memory a cell holds while the water covers it (foam.ts: it climbs to 1 in 0.4 s and falls from 1 after). */
   const COVERED = 0.999;
-  const shoreAt = (xz: TslNode, ground: TslNode): TslNode => {
-    if (shoreOld) return foam.at(xz);
+  /** The four cells' field between them, and the memory of those the water has left (shoreAt). */
+  const shoreParts = (xz: TslNode): { all: TslNode; left: TslNode } => {
     const u: TslNode = clamp(xz.x.sub(OX).div(dx).sub(0.5), 0, nx - 1).toVar();
     const v: TslNode = clamp(xz.y.sub(OZ).div(dx).sub(0.5), 0, ny - 1).toVar();
     const i0: TslNode = clamp(floor(u), 0, nx - 2).toVar();
@@ -968,10 +1031,17 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       ws = ws.add(dry);
     }
     const left: TslNode = select(ws.greaterThan(1e-4), ms.div(max(ws, 1e-4)), F(1));
-    // the water at the pixel, from its own level there: covered from EDGE_DEPTH, over the next few millimetres
+    return { all, left };
+  };
+  /** The memory at the pixel, given the water's depth there (its own level less the ground): covered from EDGE_DEPTH,
+   *  over the next few millimetres, and past the edge the memory of the cells the water has left. */
+  const memoryAt = (xz: TslNode, depth: TslNode, left: TslNode = shoreParts(xz).left): TslNode => max(smoothstep(EDGE_DEPTH, EDGE_DEPTH + 0.004, depth), left);
+  const shoreAt = (xz: TslNode, ground: TslNode): TslNode => {
+    if (shoreOld) return foam.at(xz);
+    const { all, left } = shoreParts(xz);
+    // the water at the pixel, from its own level there
     const depth: TslNode = shoreLevelAt(xz).add(solver.level).sub(ground);
-    const under: TslNode = smoothstep(EDGE_DEPTH, EDGE_DEPTH + 0.004, depth);
-    return vec4(all.x, max(under, left), all.z, all.w);
+    return vec4(all.x, memoryAt(xz, depth, left), all.z, all.w);
   };
 
   /** The open sides' fade (backdrop.ts, the open sides; lab: ?openfade=off). */
@@ -982,7 +1052,30 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
    * adds what the water sends back (the two draws of the `through` route); 'whole' is the copy route's one draw;
    * 'foam' lays the white water over whichever went before (FOAM below).
    */
+  /** FOLD: the pattern's numbers, the old lace's (FOAM below), for lace.ts. */
+  const frothLook: FrothLook = {
+    tiles: look.lace,
+    warp: look.warp,
+    travel2,
+    NET,
+    CUT,
+    CUT_AT,
+    BODY,
+    SHARE,
+    VEIL,
+    FOAM_MAX,
+    FOAM_SEEN,
+    DRAW_BINS,
+    DRAW,
+    DRAW_REST,
+    DRAW_WANDER,
+  };
+
   const make = (part: Part): NodeMaterial => {
+    // FOLD: the light's draw lays the foam over what it adds; the picture leaves here the foam's coverage and the
+    // water's, for the output stage (the air, the blend)
+    let foldA: TslNode | null = null;
+    let foldCover: TslNode | null = null;
     // (the foam's draw only: its own vertex stage carries what its picture reads)
     const vWet: TslNode = varyingProperty('float', 'waterWet');
     const vEta: TslNode = varyingProperty('float', 'waterEta');
@@ -1001,7 +1094,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const im: TslNode = k.sub(jm.mul(int(mx)));
       const i: TslNode = im.mul(int(stride)).clamp(int(0), int(nx - 1)).toVar();
       const j: TslNode = jm.mul(int(stride)).clamp(int(0), int(ny - 1)).toVar();
-      const c = column(i, j, part === 'foam');
+      const c = column(i, j, part === 'foam' || fold);
       let y: TslNode = shoreOld || part === 'foam' ? c.y : sheetY(i, j, c);
       if (ripples) {
         // the ripple layer's height where the vertex is wet and its blocks are fine enough (the head of this file)
@@ -1401,6 +1494,32 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // (the swash's line, lit as the foam is: the sun on the swell's slope and the sky)
       const lineLit: TslNode = foamColour.mul(uSun.mul(lit).mul(max(dot(Ns, L), 0)).mul(BODY[1]).div(Math.PI).add(skyMean)).mul(edgeLine);
       const sent: TslNode = milky.add(mirror).add(glint).mul(cover).mul(F(1).sub(edgeLine)).add(lineLit);
+      if (part === 'light' && fold) {
+        // FOLD: the white water over the light, as the foam's own draw laid it (out = what is there * (1 - a) + a *
+        // white): this draw's blend is premultiplied over, and the veil's product is under it, so the frame comes out
+        // (under * veil + sent) * (1 - a) + a * white, the three draws' result in two.
+        // (lab: ?foamfield=bilinear reads the field between its four cells, as the old foam did)
+        const fz: TslNode = (ctx.query.get('foamfield') === 'bilinear' ? foam.at(here) : foamField(here)).toVar();
+        const q: TslNode = here.add(fz.zw).toVar();
+        // (derivatives here, where they are defined: the pattern is worked out in a branch)
+        const gxq: TslNode = dFdx(q).toVar();
+        const gyq: TslNode = dFdy(q).toVar();
+        const amountD: TslNode = vec2(dFdx(fz.x), dFdy(fz.x)).toVar();
+        // on the water, and on sand the water has just left (the memory: shoreAt)
+        const coverF: TslNode = max(cover, smoothstep(0.55, 0.95, memoryAt(here, depth))).toVar();
+        const plainA: TslNode = smoothstep(0.1, 0.5, fz.x).mul(coverF);
+        const white: TslNode = (
+          plainFoam
+            ? vec2(plainA, 1)
+            : froth(frothLook, { amount: fz.x, amountD, q, gx: gxq, gy: gyq, offset: fz.zw, cover: coverF, fine: uLaceFine })
+        ).toVar();
+        const a: TslNode = white.x.toVar();
+        // lit as a matt white thing lying on the swell: the sun (and its shadow) and the sky, times its own lumps
+        const foamLit: TslNode = foamColour.mul(uSun.mul(lit).mul(max(dot(Ns, L), 0)).mul(white.y).div(Math.PI).add(skyMean));
+        foldA = a;
+        foldCover = cover;
+        return sent.mul(F(1).sub(a)).add(foamLit.mul(a));
+      }
       if (part === 'light') return sent;
 
       // ---- the copy route: the frame so far, read where the bent ray lands. A ray through a surface of slope s
@@ -1473,6 +1592,17 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         // 1,000 km, none with this draw hidden). The haze is given the coverage's share, as the foam's below.
         material.setupOutput = function (this: NodeMaterial, builder: { fogNode?: TslNode | null }, outputNode: TslNode): TslNode {
           const fogNode = this.fog === true ? builder.fogNode : null;
+          if (fold) {
+            // FOLD: the foam's coverage is the output's alpha (the blend is premultiplied over), and the air is given
+            // the share of the water and the foam together: the water's cover where there is no foam, all of it under
+            // a sheet (the light's c and the foam's own a, as the two draws gave it)
+            const a: TslNode = foldA ?? F(0);
+            if (!fogNode) return vec4(outputNode.rgb, a);
+            const c: TslNode = foldCover ?? coverAt(positionWorld.xz);
+            const k: TslNode = c.mul(F(1).sub(a)).add(a).toVar();
+            output.assign(vec4(outputNode.rgb.div(max(k, 1e-4)), a));
+            return vec4(vec4(fogNode).rgb.mul(k), a);
+          }
           if (!fogNode) return outputNode;
           const c: TslNode = coverAt(positionWorld.xz).toVar();
           output.assign(vec4(outputNode.rgb.div(max(c, 1e-4)), outputNode.a));
@@ -1481,13 +1611,25 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         material.blending = CustomBlending;
         material.blendEquation = AddEquation;
         material.blendSrc = OneFactor;
-        material.blendDst = OneFactor;
+        material.blendDst = fold ? OneMinusSrcAlphaFactor : OneFactor;
         material.blendSrcAlpha = ZeroFactor;
         material.blendDstAlpha = OneFactor;
       }
     }
     // the hand-over to what stands behind the slab (backdrop.ts; `ctx.water.toBackdrop`)
     if (backdrop) fadeToBackdrop(ctx, material, BLEND_OF[part], backdrop, () => smoothstep(solver.level, solver.level + 0.05, groundAt(positionWorld.xz)), openFade);
+    if (backdrop && fold && part === 'light') {
+      // FOLD: the light's draw now carries the foam: as the backdrop comes in (backdrop.ts adds it to this draw's
+      // light) the foam's coverage goes with the foam's own share, as its draw's 'over' faded it. Exact at either end;
+      // between, the foam lies a * t * (1 - t) of the light-to-backdrop difference off the three draws' result
+      const inner = material.setupOutput;
+      const amount = backdrop.amount as unknown as TslNode;
+      material.setupOutput = function (this: NodeMaterial, builder: unknown, outputNode: TslNode): TslNode {
+        const out: TslNode = vec4((inner as (this: NodeMaterial, ...a: unknown[]) => TslNode).call(this, builder, outputNode)).toVar();
+        const t: TslNode = openFade ? max(amount, openFade()) : amount;
+        return vec4(out.rgb, out.a.mul(F(1).sub(t)));
+      } as unknown as NodeMaterial['setupOutput'];
+    }
     return material;
   };
 
@@ -1501,7 +1643,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     m.frustumCulled = false;
     m.castShadow = false;
     m.receiveShadow = part !== 'veil';
-    if (part === 'foam') {
+    if (part === 'foam' || fold) {
       m.onBeforeRender = () => {
         foamAtVertex.value = foam.T.value;
       };
@@ -1515,7 +1657,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     // the second draw rides on the first (the engine adds and frees one object)
     mesh.add(sheet('light', ctx.order.water + 0.5));
   }
-  if (foaming) mesh.add(sheet('foam', ctx.order.water + 0.75));
+  if (foaming && foamOld) mesh.add(sheet('foam', ctx.order.water + 0.75));
   mesh.name = 'water surface';
 
   return {
@@ -1528,6 +1670,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       levelTarget.dispose();
       flowTarget.dispose();
       filmTarget.dispose();
+      foamTarget?.dispose();
       blurXTarget?.dispose();
       shoreTarget?.dispose();
       meanTarget.dispose();
