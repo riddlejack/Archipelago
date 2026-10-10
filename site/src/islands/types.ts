@@ -788,6 +788,13 @@ export interface GroundSpec {
   wetness?: (g: GroundInputs) => TslNode;
   /** Multiplies the sun's light on the ground and the cut faces (a float or a colour node). */
   direct?: (g: GroundInputs) => TslNode;
+  /** ROUND FIVE (Australia, builder stand): the island's last word on the ground's colour (not the cut faces'), after
+   *  the layers and the wetness: the albedo so far in, the albedo out. `pixel`: the screen derivatives of the world
+   *  position (`dx`, `dy`) and the footprint the layers fade by (`foot`, footprint.ts), all taken outside any block.
+   *  For a paint that depends on the view, as Australia's heath seen low, which hides the soil between its plants as
+   *  the sight line grazes (australia/def.ts; Wyoming's creek ground does the same in its own material). Called once,
+   *  outside any If() block; it runs once a pixel, so keep it cheap. */
+  albedo?: (g: GroundInputs, albedo: TslNode, pixel: { dx: TslNode; dy: TslNode; foot: TslNode }) => TslNode;
   /** How dark the cut faces' rock is at the slab's base, as a multiplier. Default 0.5. */
   depthShade?: number;
   /** ROUND TWO (works): metres of relief finer than any raster (sand ripples, rock bedding, drifted snow), from the

@@ -20,14 +20,21 @@ import { HEATH_LIBRARY, TALL, speciesAt } from './species';
 
 export interface HeathKit {
   plants: KitPlants;
+  /** every plant the kit grows (east = x, north = -z, width, height): what the ground's stand seen low is made from (heath.ts standCover) */
+  records: readonly PlantRecord[];
   /** resolves when the library is grown, the far pictures taken and every near draw shown for the compile */
   ready: Promise<void>;
   frame(dt: number, t: number): void;
   stats(): { records: number; shrubs: number; split: number; tufts: number; holdMs: number; selections: number; lastMs: number; worstMs: number };
 }
 
-/** The kit's cuts and budget for the heath (device px per metre; triangles a frame). */
-export const KIT = { shrubPx: 1.5, grassPx: 40, triangles: 900_000 };
+/**
+ * The kit's cuts and budget for the heath (device px per metre; triangles a frame), and how many times shrubPx a far
+ * card's cut rises to where the sight line grazes the ground (the kit's grazeCut, 8 by default: Wyoming's creek
+ * ground paints the stand there). Round five (stand): his review 5 found the plants vanished when seen from the clifftop's height: at 8 the far clifftop seen low (350 to 550 m off, 7 to 11 device px a metre) lost
+ * every card and showed the bare soil. Here the cards hold to shrubPx at every angle (?kitGraze= to compare).
+ */
+export const KIT = { shrubPx: 1.5, grassPx: 40, triangles: 900_000, graze: 1 };
 
 /** The heath's library as this page asks for it (lab: ?kitFarTufts=0 grows the tufts without their far cards and shade). */
 export function kitLibrary(q: URLSearchParams): LibrarySpec {
@@ -109,6 +116,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     wind: { speed: opts.windSpeed, fromDeg: from },
     sun: [sd.x, -sd.z, sd.y],
     minPx: num('kitPx', KIT.shrubPx),
+    grazeCut: num('kitGraze', KIT.graze),
     grassPx: num('kitGrassPx', KIT.grassPx),
     triangles: num('kitTris', KIT.triangles),
     groundShade: true,
@@ -143,6 +151,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const sun = new Vector3();
   return {
     plants,
+    records,
     ready,
     frame(dt, t) {
       if (!sun.equals(ctx.sunDirection)) { sun.copy(ctx.sunDirection); plants.setSun(sun.x, -sun.z, sun.y); }

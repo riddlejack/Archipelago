@@ -55,6 +55,8 @@ export interface SageUniforms {
   selPxK: any;
   farOn: any;
   farCut: any;
+  /** how many times farCut the cut rises to where the sight line grazes the ground (grazeCut; PlantsOptions.grazeCut) */
+  grazeK: any;
 }
 
 /**
@@ -82,6 +84,7 @@ export function makeUniforms(): SageUniforms {
     selPxK: uniform(1),
     farOn: uniform(0),
     farCut: uniform(1.5),
+    grazeK: uniform(8),
   };
 }
 
@@ -158,10 +161,12 @@ export const farShare = (U: SageUniforms, s: any, w: any) => {
  * (creek.ts groundMaterial) is the stand, and the card shrinks away into it as the cut passes it.
  */
 export const GRAZE_CUT = 8, GRAZE0 = 0.012, GRAZE1 = 0.045;
+// (the rise is U.grazeK, GRAZE_CUT unless a mount asks otherwise (PlantsOptions.grazeCut): a mount whose ground does
+// not paint the stand there keeps its cards down to its own cut at every angle)
 export const grazeCut = (U: SageUniforms, foot: any) => {
   const d = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(foot);
   const sinE = d.y.div(max(length(d), 0.01));
-  return U.farCut.mul(mix(float(GRAZE_CUT), float(1), smoothstep(GRAZE0, GRAZE1, sinE)));
+  return U.farCut.mul(mix(U.grazeK, float(1), smoothstep(GRAZE0, GRAZE1, sinE)));
 };
 /** the yaw out of an instance's packed fourth number */
 export { yawOf };

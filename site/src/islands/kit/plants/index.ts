@@ -43,7 +43,7 @@ import { MAX_BLADES, MAX_WOOD } from './grow';
 import { buildLibrary, libraryKey, type Library } from './library';
 import { wyomingLibrary, type LibrarySpec } from './species';
 import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes } from './lod';
-import { FAR_K0, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
+import { FAR_K0, GRAZE_CUT, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 import { CHUNK, FarChunks, bakeFar, farMaterial, type FarAtlas } from './far';
 import { Batch, NAMES, STRIDE } from './batch';
 
@@ -90,6 +90,10 @@ export interface PlantsOptions {
   placement?: Placement;
   /** draw the shrubs under about 20 device px per metre as the far level's cards (far.ts; default true). minPx is then the cards' own cut. */
   far?: boolean;
+  /** how many times minPx a far card's cut rises to where the sight line grazes the ground (materials.ts grazeCut;
+   *  default GRAZE_CUT, 8: where the island's ground paints the stand seen low, as Wyoming's creek ground does, the
+   *  cards shrink away into it). 1: the cards hold down to minPx at every angle (Australia's clifftop, round five). */
+  grazeCut?: number;
   /** the library, cells and far blocks made ready in workers (prepare.ts preparePlants, with this placement, these bounds and sun) */
   prepared?: PreparedPlants;
 }
@@ -160,6 +164,7 @@ export function createPlants(o: PlantsOptions): Plants {
   object.name = 'plants';
   const spec = o.library ?? wyomingLibrary(o.seed ?? 811), key = libraryKey(spec);
   const U = makeUniforms();
+  U.grazeK.value = o.grazeCut ?? GRAZE_CUT;
   const allowed = { triangles: o.triangles ?? 1_150_000 };
   const farWanted = o.far !== false;
   const cuts = { minPx: o.minPx ?? SHRUB_CUT, grassPx: o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT) };
