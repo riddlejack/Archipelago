@@ -11,7 +11,7 @@
 // little above the brink, beats back and forth along it turning into the wind at each end (so its track is a long
 // figure-eight lying along the cliff), now and then goes out over the water and comes back, and flaps only where the
 // lift does not hold it: climbing, and out past the lift band (Pennycuick 2008, Modelling the Flying Bird, ch. 11 on
-// slope soaring; gulls along sea cliffs, Wilson 1975 Auk 92). So each bird's path is built here once, on the CPU, from
+// slope soaring). So each bird's path is built here once, on the CPU, from
 // the island's ground: the brink is found along the coast the island names (where the ground's profile across it bends
 // over most sharply), each bird is given a stretch of it and a loop (a lemniscate along the brink, with harmonics, one
 // pass out to sea), the loop is lifted clear of the ground (`ctx.heightAt`, and any obstacle such as a lighthouse) and
@@ -24,7 +24,7 @@
 // nothing is sent to the GPU but the clock's one uniform.
 //
 // THE WINGBEAT in the vertex shader from the bird's own numbers: about 3 beats a second for a gull of this size
-// (herring gull, 1.4 m: 2.9 to 3.3 Hz, Pennycuick 1990, J. Exp. Biol. 150; the brief's 3 to 4), the arm's stroke about
+// (Pennycuick 1990, J. Exp. Biol. 150, predicts and measures about 3 Hz for gulls of 1.3 to 1.5 m; the brief's 3 to 4), the arm's stroke about
 // 40 degrees either side of its glide, the hand lagging it and swept back and bent on the upstroke; in the glide the
 // arm a little raised and the hand a little dropped (the gull's crooked wing), each wing with its own small
 // corrections.
