@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath, standCover } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST } from './sand';
 
 /**
  * Which ground is the mainland (red): 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -213,6 +213,9 @@ function surface(ctx: IslandContext): GroundSpec {
   // is a grit, and his vantage's beach below the lookout lies 100 to 150 m off, in this layer's band; at 0.5 its dry
   // sand's high-passed spread was 2 levels against 0.9 before and his photograph's 0.4)
   const beachFar: GroundLayer = { ...beach, name: 'beach (far)', tile: 8.6, coarse: 0, close: undefined, contrast: 0.3, relief: 0.35, mask: farSand };
+  // The dry sand seen low (round five): the same set at 37 m, where the view is low and the far layer has gone
+  // (sand.ts, lowSand; ?sandoff=low without it)
+  const beachLow: GroundLayer = { ...beach, name: 'beach (low)', tile: GRAZE_TILE, coarse: 0, close: undefined, contrast: GRAZE_CONTRAST, relief: 0.35, mask: lowSand };
   // Wet sand: the band the swash has wetted in the last minute or two, darker and warmer than the dry (his wet sand
   // is 0.53, 0.41, 0.39 of his dry in linear light), matte once its film has drained, its top edge the memory's.
   const swash: GroundLayer = {
@@ -292,7 +295,7 @@ function surface(ctx: IslandContext): GroundSpec {
   };
 
   return {
-    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, swash, rock, heath],
+    layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, beachLow, swash, rock, heath],
     // The film: for the first seconds after the swash has drained, the sand under the last of its water is a
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
