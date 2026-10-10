@@ -126,6 +126,10 @@ TIER_WANDER, TIER_BED_WANDER = 1.5, 0.35
 # R5_SLOT_NECK of its half-width; a bay's depth comes and goes in patches. FACE_OFF=taper and lean leave them out
 R5_LIP_TAPER, R5_LIP_WANDER = (2.5, 7.0), (0.45, 9.0)
 R5_SLOT_LEAN, R5_SLOT_WANDER, R5_SLOT_NECK = (0.06, 0.28), (0.45, 6.0), 0.3
+# (round five, foot) where the carve's bench came down to the beach (island_australia.py cliff_carve), the wall meets
+# its talus where the heights first turn gentler than WB_DEG going seaward: under it the face stands on the talus and
+# the beach (its wave notch and aprons on the beach); over the floor it is as it was
+WB_DEG = 60.0
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
 FADE_M = 12.0
@@ -178,10 +182,17 @@ class Cut:
         # where the wall's base was and is (the talus is in front of the face, not the wall)
         self.H_floor = self.H
         bench = (m.get("numbers", {}).get("stack_fixes", {}).get("cliff", {}).get("bench") or {})
+        self.floor_m = float(bench.get("floor_m", -1e9))
         if bench.get("runs"):
             self.H_floor = self.H.copy()
+            # (round five, foot) to the bit: the floor and the stubs, rim and fins brought down with it (`kept`) at their
+            # codes in the file before; the walls' lines are found on these heights too (wall_lines)
+            dec = lambda q: m["min_m"] + q / 65535 * (m["max_m"] - m["min_m"]) - (m.get("sea_level_m") or 0)
+            floor = dec(bench["floor_q"]) if "floor_q" in bench else bench["floor_m"]
             for r, c0, c1 in bench["runs"]:
-                self.H_floor[r, c0:c1 + 1] = bench["floor_m"]
+                self.H_floor[r, c0:c1 + 1] = floor
+            for r, c, q in bench.get("kept", []):
+                self.H_floor[r, c] = dec(q)
         self.W, self.D = m["size_m"]
         self.lat_c, self.lon_c = m["centre"]["lat"], m["centre"]["lon"]
         self.m_lon = 111320.0 * math.cos(math.radians(self.lat_c))
@@ -219,10 +230,10 @@ class Cut:
 
 # ---------------------------------------------------------------------------------------------------- the walls
 def wall_lines(cut):
-    lab, _ = ndimage.label(cut.H > 6)
-    ids = np.unique(lab[0][cut.H[0] > 6])
+    lab, _ = ndimage.label(cut.H_floor > 6)
+    ids = np.unique(lab[0][cut.H_floor[0] > 6])
     main = np.isin(lab, ids[ids > 0])
-    Hm = np.where(main, cut.H, 0)
+    Hm = np.where(main, cut.H_floor, 0)
     out = []
     for cn in measure.find_contours(Hm, 25.0):
         x = cn[:, 1] / (cut.NX - 1) * cut.W - cut.W / 2
@@ -368,11 +379,13 @@ def interp_rows(o_row, rows, y):
     return np.interp(y, rows, o_row)
 
 
-def design(cut, w, survey, cam, log):
+def design(cut, w, survey, cam, log, as_floor=False):
+    """as_floor: (round five, foot) the face over the heights as the carve's floor left them (the bench standing): what
+    his traced lines are cast onto (run), so the casts are as they were."""
     n = len(w["x"])
     s = w["s"]
     rows = np.arange(ROW_Y0, ROW_TOP + 1e-9, ROW_DY)
-    Hp = profiles(cut, w)
+    Hp = profiles(cut, w, floor=as_floor)
     Hf = profiles(cut, w, floor=True)    # (the wall's foot and offsets are found on the heights at the carve's floor)
     o_hf = wall_offsets(Hf, rows)
     bank_flat, bank_none = [], []
@@ -383,6 +396,13 @@ def design(cut, w, survey, cam, log):
     y_top = np.zeros(n)
     t_foot = np.zeros(n)
     t_top = np.zeros(n)
+    # (round five, foot) where the carve's bench stood (the profile crosses its cells: Hp and Hf differ), the face meets
+    # the beach at y_beach (found as y_foot is, on the heights as they are), not at the floor; and the wall comes down
+    # to the talus at y_wb (where the heights first turn gentler than WB_DEG seaward of the 25 m line)
+    benched = np.abs(Hp - Hf).max(1) > 0.05
+    slope_p = np.abs(np.gradient(Hp, 0.1, axis=1))
+    y_beach = np.zeros(n)
+    y_wb = np.zeros(n)
     for i in range(n):
         j = t0
         while j < len(T_GRID) - 6 and not (slope[i, j:j + 6].max() < math.tan(math.radians(25))):
@@ -394,20 +414,30 @@ def design(cut, w, survey, cam, log):
             j -= 1
         t_top[i] = T_GRID[j]
         y_top[i] = Hp[i, j]
+        if benched[i]:
+            j = t0
+            while j < len(T_GRID) - 6 and not (slope_p[i, j:j + 6].max() < math.tan(math.radians(25))):
+                j += 1
+            y_beach[i] = np.median(Hp[i, j:min(len(T_GRID), j + 40)])
+            j = t0
+            while j < len(T_GRID) - 6 and not (slope_p[i, j:j + 6].max() < math.tan(math.radians(WB_DEG))):
+                j += 1
+            y_wb[i] = Hp[i, j]
     y_foot = ndimage.median_filter(y_foot, 7, mode="nearest")
     y_top = ndimage.median_filter(y_top, 7, mode="nearest")
+    y_beach = np.where(benched, ndimage.median_filter(np.where(benched, y_beach, y_foot), 7, mode="nearest"), y_foot)
+    y_beach = np.minimum(y_beach, y_foot)
+    y_wb = np.clip(y_wb, y_beach, np.maximum(y_foot, cut.floor_m))
 
     # fill the wall's offsets under the beach with the lowest one known, and over the top with the highest
-    for i in range(n):
-        r = o_hf[i]
+    def settle(r, y_hold):
         ok = np.isfinite(r)
         if not ok.any():
-            o_hf[i] = 0.0
-            continue
+            return np.zeros_like(r)
         first, last = np.argmax(ok), len(r) - 1 - np.argmax(ok[::-1])
         r[:first] = r[first]
         # under the wall's foot the ground in front is the beach: hold the wall's offset at its foot
-        kf = int(np.clip(np.searchsorted(rows, y_foot[i] + 0.5), 0, len(r) - 1))
+        kf = int(np.clip(np.searchsorted(rows, y_hold + 0.5), 0, len(r) - 1))
         if np.isfinite(r[kf]):
             r[:kf] = r[kf]
         r[last + 1:] = SEARCH_LAND
@@ -415,7 +445,19 @@ def design(cut, w, survey, cam, log):
         if bad.any():
             r[bad] = np.interp(np.nonzero(bad)[0], np.nonzero(~bad)[0], r[~bad])
         # monotone: the wall never leans out (the bake cannot overhang); keep the seaward-most so far going up
-        o_hf[i] = np.minimum.accumulate(r)
+        return np.minimum.accumulate(r)
+    o_hp = wall_offsets(Hp, rows) if benched.any() else None
+    for i in range(n):
+        o_hf[i] = settle(o_hf[i], y_foot[i])
+    o_hf_floor = o_hf.copy()    # (the wall as the floor left it: the face's base over the floor is found on it, as before)
+    for i in range(n):
+        if benched[i]:
+            # (round five, foot) under the floor, and under the carve's stubs that stood over it, the bench is gone: the
+            # wall there is the heights' own, held at the talus's top (the talus is ground in front of the face, as the
+            # beach is); over them, as before
+            gone = np.abs(Hp[i] - Hf[i]) > 0.05
+            low = rows < max(y_foot[i], cut.floor_m, float(Hf[i][gone].max())) + 0.5
+            o_hf[i, low] = settle(o_hp[i], y_wb[i] - 0.25)[low]
 
     # where the line is inside the slab, and how near a cut plane
     X, Z = w["x"], w["z"]
@@ -704,8 +746,9 @@ def design(cut, w, survey, cam, log):
 
     # ---- the face, row by row
     lean = 0.05 + 0.02 * vnoise(s, 53, 3)
-    base_default = np.array([interp_rows(o_hf[i], rows, y_foot[i] + 1.5) for i in range(n)]) + 1.0
-    base_slump = np.array([interp_rows(o_hf[i], rows, y_foot[i] + 4.0) for i in range(n)]) + 0.6
+    # (o_hf_floor: the face's base is found on the wall as the floor left it, as before)
+    base_default = np.array([interp_rows(o_hf_floor[i], rows, y_foot[i] + 1.5) for i in range(n)]) + 1.0
+    base_slump = np.array([interp_rows(o_hf_floor[i], rows, y_foot[i] + 4.0) for i in range(n)]) + 0.6
     o_base = base_default.copy()
     if np.isfinite(o_pfoot).any():
         pf = np.where(np.isfinite(o_pfoot), o_pfoot, base_default)
@@ -751,12 +794,19 @@ def design(cut, w, survey, cam, log):
         R = rows
         ground_front = y_foot[i]
         rel = R - ground_front
-        o = o_base[i] - lean[i] * np.maximum(rel, 0) + swell[i] * smoothstep(-2, 12, rel) * (1 - photo[i])
+        # (round five, foot) the beach the foot stands on (ground_front, but under the carve's bench the beach under the
+        # floor). Over the floor the face is as it was (designed from ground_front); under it the face goes on down at its
+        # lean to the beach (below), with the wave notch at the beach as well as the one at the floor, and the aprons
+        gb = y_beach[i]
+        rel_b = R - gb
+        o = o_base[i] - lean[i] * (np.maximum(R, gb) - ground_front) + swell[i] * smoothstep(-2, 12, rel) * (1 - photo[i])
         # the promontory's undercut foot (his frame, stations 0 to 25 m) and a shallow notch elsewhere
         notch = 0.35 + 0.25 * vnoise(s[i], 17, 6)
         if survey is not None and survey.get("prom_s") is not None:
             notch += 0.9 * (1 - smoothstep(10, 22, abs(s[i] - survey["prom_s"])))
-        o -= notch * (1 - smoothstep(0.4, 2.6, rel)) * smoothstep(-1.0, 0.2, rel)
+        notch_at = lambda v: (1 - smoothstep(0.4, 2.6, v)) * smoothstep(-1.0, 0.2, v)
+        notch_b = notch * np.maximum(0.0, notch_at(rel_b) - notch_at(rel))    # (the beach's own, under the bench's floor)
+        o -= notch * notch_at(rel) + notch_b
         # the grey lower third set back under the overhang of the pale bed (the gold-to-grey change)
         yg = U["y_grey"][i]
         # (the overhang comes and goes: from none to a metre along the wall)
@@ -828,6 +878,14 @@ def design(cut, w, survey, cam, log):
                 known = (v0 >= ev[0]) & (v0 <= ev[-1]) & (du > 2) & (rng < 340)
                 need = np.where(known, np.interp(v0, ev, eu) - u0, 0.0)
                 o = o - 0.85 * np.where(need > 0, need / np.maximum(du, 1e-3), 0.0)
+        # (round five, foot) at and under the bench's floor the face stands out no further than the face just over the
+        # floor (as his traced edge left it: it pulls the rows it saw back, most at their foot), carried down at its lean,
+        # less the beach's notch: its base there was found on the bench's front, or is his photographed foot's held on
+        # from where the foot line ends, and his edge did not see it
+        if benched[i]:
+            fl = cut.floor_m
+            o_ref = float(o[(R >= fl) & (R <= fl + 1.5)].min()) + lean[i] * np.maximum(fl - R, 0) - notch_b
+            o = np.where(R <= fl, np.minimum(o, o_ref), o)
         # ---- (round four, cliffs) the relief at the scale that reads from 50 to 300 m (none in his frame)
         f_row = np.zeros(len(R))
         if q[i] > 0.005:
@@ -932,15 +990,15 @@ def design(cut, w, survey, cam, log):
             tal_foot = o_pfoot[i] * slump[i] + (o_base[i] + 2.0) * (1 - slump[i])
             tal_h = 9.0 * slump[i]
         elif apron_h > 0.3:
-            tal_foot = np.interp(ground_front, R, o) + apron_h * 1.6
+            tal_foot = np.interp(gb, R, o) + apron_h * 1.6
             # (cliffs2) never onto the wet band in front of a buttress
             tal_foot -= q[i] * max(0.0, tal_foot - (o_base[i] + max(wet0[i] - 1.5, 0.5)))
             tal_h = apron_h
         if tal_foot is not None:
             ang = math.radians(32 + 4 * vnoise(s[i], 7, 10))
-            o_tal = tal_foot - np.maximum(rel, 0) / math.tan(ang)
+            o_tal = tal_foot - np.maximum(rel_b, 0) / math.tan(ang)
             # rounded where it meets the face
-            top = ground_front + tal_h
+            top = gb + tal_h
             o_tal = np.where(R < top, o_tal, -1e9)
             on = (o_tal > o) & (R < yb)
             if on.any():
@@ -996,13 +1054,9 @@ def design(cut, w, survey, cam, log):
         if y_hi_k is not None:
             o[y_hi_k:] = o_top
         # ---- where the sheet meets the ground: the bottom (a little under the beach) and the top (a little inside)
-        if np.abs(Hp[i] - Hf[i]).max() > 0.05:
-            # the carve's talus foot lies under the wall's base here (the foot was found on the heights at its floor): the
-            # sheet goes straight down from the wall's base to the beach, standing on it, with the talus behind it
-            o = np.where(R < ground_front, np.interp(ground_front, R, o), o)
         ground_at = np.interp(o, T_GRID, Hp[i])
         under = ground_at > R + 0.02
-        above_rows = np.nonzero(~under & (R > ground_front - 3))[0]
+        above_rows = np.nonzero(~under & (R > gb - 3))[0]
         k_lo = above_rows[0] if len(above_rows) else 0
         y_lo[i] = max(R[k_lo] - 0.8, ROW_Y0)
         if y_hi_k is not None:
@@ -1019,7 +1073,7 @@ def design(cut, w, survey, cam, log):
         o[k_hi:] = o[k_hi]
         o[:k_lo] = o[k_lo]
         O[i] = o
-        o_foot[i] = np.interp(ground_front, R, o)
+        o_foot[i] = np.interp(gb, R, o)
 
     # the light thrown back: how far the cliff's shadow reaches out from the foot, and where the dry beach ends
     sun_xz = np.array(cut.bearing(SUN_AZ)) * math.cos(math.radians(SUN_ALT))
@@ -1052,7 +1106,7 @@ def design(cut, w, survey, cam, log):
         f"{int(np.sum(live))} stations off the cut planes; no crest at {len([i for i in bank_none if live[i] and i not in bank_flat])}, "
         f"the crest not over the cap's top at {len([i for i in bank_flat if live[i]])}"
         + (f" (s {', '.join(str(i) for i in bank_none if live[i])})" if any(live[i] for i in bank_none) else ""))
-    st = np.stack([X, Z, w["nx"], w["nz"], y_lo, y_hi, y_foot, y_brink, y_cap, shade_m, wet_m, photo, talus_top, fade,
+    st = np.stack([X, Z, w["nx"], w["nz"], y_lo, y_hi, y_beach, y_brink, y_cap, shade_m, wet_m, photo, talus_top, fade,
                    U["y_grey"], U["y_pale"], U["bed_a"], U["bed_b"], U["bed_c"], o_foot], 1).astype(np.float32)
     w.update({"rows": rows, "O": O, "kind": kind, "o_hf": o_hf, "station": st, "gullies": gullies, "y_top": y_top,
               "Hp": Hp})
@@ -1418,12 +1472,14 @@ def run(cut_name, preview, log=print):
     out_walls = []
     for w in walls:
         own = sv if (sv is not None and sv["wall"] == w["name"]) else None
-        design(cut, w, own, cam, log)
+        design(cut, w, own, cam, log, as_floor=own is not None)
         if own is not None:
-            # two passes: his lines are cast onto the face, the face is designed again with them
-            for _ in range(2):
+            # two passes: his lines are cast onto the face, the face is designed again with them. (round five, foot) They
+            # are cast onto the face as it stood over the carve's bench (his photographed promontory foot's left edge met
+            # the face there): the foot under the floor is designed after, in the last pass
+            for k in range(2):
                 pass_casts(cut, w, own, cam, log)
-                design(cut, w, own, cam, log)
+                design(cut, w, own, cam, log, as_floor=k == 0)
             stain_map(cut, w, cam, log)
         occlusion(w)
         log(f"  wall {w['name']}: occlusion (sky, beach) p10 {np.percentile(w['occ'][..., 0], 10):.2f} {np.percentile(w['occ'][..., 1], 10):.2f}, median {np.median(w['occ'][..., 0]):.2f} {np.median(w['occ'][..., 1]):.2f}")
