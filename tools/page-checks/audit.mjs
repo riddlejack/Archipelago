@@ -45,6 +45,9 @@ const PROFILE = {
   webgl: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: 'webgl' },
   repeat: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
   low: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
+  drift: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
+  // the governor free (no ?tier=0): what it does in the low flight, its steps and the frames they cost
+  free: { w: 2000, h: 1200, dpr: 2, cpu: 1, q: '' },
 };
 
 // ---- small numbers
@@ -431,7 +434,7 @@ async function ablateHere(R, prof, island) {
 // ---- one island in one profile
 async function run(island, profName) {
   const prof = PROFILE[profName];
-  const extra = [QUERY[island], prof.q, 'tier=0', process.env[`QUERY_${island.replace(/-/g, '_')}`]].filter(Boolean).join('&');
+  const extra = [QUERY[island], prof.q, profName === 'free' ? '' : 'tier=0', process.env[`QUERY_${island.replace(/-/g, '_')}`]].filter(Boolean).join('&');
   const href = `${url}?island=${island}&${extra}`;
   const R = { island, profile: profName, href, at: new Date().toISOString() };
   const T0 = Date.now();
@@ -470,6 +473,34 @@ async function run(island, profName) {
     log(island, profName, 'cost', `live script ${R.cost.live.script_med} gpu ${R.cost.live.gpu_busy_med}; serial gpu ${R.cost.serialStill.gpu_busy_med}; pipelined ${R.cost.pipeStill.bench?.perFrame} ms/frame`);
     if (profName === 'repeat') return R;
     if (profName === 'mac') await ablateHere(R, prof, island);
+    if (profName === 'free') {
+      // two low flights and a fast move with the governor free: every frame's tier, the governor's own log, the long frames
+      R.free = {};
+      for (const k of ['flight1', 'flight2']) {
+        const got = await record(lowFlight);
+        const rf = got.frames.filter((f) => f.kind === 'raf');
+        const tiers = []; let last = null;
+        for (const f of rf) if (f.tier !== last) { tiers.push([r(f.ts, 0), f.tier]); last = f.tier; }
+        R.free[k] = { ...summarise(rf), tierSteps: tiers, long: longFrames(rf, got.long, null) };
+      }
+      R.free.end = await ev('(() => { const i = __island.info(); return { tier: i.tier, postAA: i.postAA, antialias: i.antialias, canvas: i.canvas, rateLock: i.rateLock }; })()');
+      log(island, 'free', ['flight1', 'flight2'].map((k) => `${k} o25 ${R.free[k].over25} o50 ${R.free[k].over50} max ${R.free[k].interval_max} tiers ${JSON.stringify(R.free[k].tierSteps.map((t) => t[1]))}`).join('; '));
+      return R;
+    }
+    if (profName === 'drift') {
+      // the start pose held: does the cost grow as the island's own state builds (the surf from a still sea, plants
+      // and near layers arriving)? A short serial still bench every 15 s for 150 s, with the census's totals beside it
+      R.drift = [];
+      const t0 = Date.now();
+      for (let k = 0; k <= 10; k++) {
+        while (Date.now() - t0 < k * 15000) { keepLock(); await sleep(500); }
+        const b = await benchRec(40, 'serial', 'still');
+        const c = await ev(CENSUS);
+        R.drift.push({ s: r((Date.now() - t0) / 1000, 0), gpu: b.gpu_busy_med, script: b.script_med, draws: b.draws_med, tris: b.tris_med, wb_kB: b.wb_kB_med, passes: b.passes.slice(0, 3), gpuMB: (await ev('__spy.memory()')).total, groups: c.groups.slice(0, 6).map((g) => [g.name, g.shownTris]) });
+      }
+      log(island, 'drift', R.drift.map((x) => `${x.s}s ${x.gpu}`).join(', '));
+      return R;
+    }
     if (profName === 'low') {
       // the low flight's line, sampled: the eye 2 m over the ground every fifth of the way, heading east; the costliest
       // place is where the parts are hidden in turn
