@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- The islands page's hands on a phone simulator that simctl cannot touch (islands-ship-r6, ship-phones).
+     Copy this file into the static build's root and open /ios-harness.html?island=<name>[&q=<more query>] in the
+     simulator's Safari (xcrun simctl openurl). It holds the islands page in a same-origin frame the size of the window,
+     waits for the island to be up, then from script: a touch-type pointer drag across the island (the heading's
+     change against the drift's over the same time), then a click on the visible Enter control, then waits for the
+     room's address. What it does is script, not a finger: it shows the page's own handlers answer, not that iOS
+     delivers a touch to them (touch-action, scrolling, zoom are not exercised). Each step is sent to the server's log
+     as GET /__harness?<json>. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Islands harness</title>
+<style>html, body { margin: 0; height: 100%; background: #000; } iframe { border: 0; width: 100%; height: 100%; display: block; }</style>
+</head>
+<body>
+<iframe id="f"></iframe>
+<script>
+const p = new URLSearchParams(location.search);
+const island = p.get('island') || 'high-places';
+const f = document.getElementById('f');
+f.src = `/lab/islands/?island=${island}&${p.get('q') ? p.get('q') + '&' : ''}diag=post`;
+const send = (step, data) => fetch(`/__harness?${encodeURIComponent(JSON.stringify({ island, step, t: Math.round(performance.now()), ...data }))}`, { cache: 'no-store' }).catch(() => {});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  try {
+    let w;
+    for (let i = 0; i < 600; i++) {
+      w = f.contentWindow;
+      const s = w && w.__islandsPage && w.__islandsPage.state();
+      if (s && ((s.up && s.mounted && s.awake === s.wanted) || s.failed)) { send('up', { failed: !!s.failed }); break; }
+      await sleep(200);
+    }
+    await sleep(3000);
+    const d = f.contentDocument;
+    const canvas = d.querySelector('#island canvas');
+    const head = () => { const q = w.__island && w.__island.pose(); return q ? q.heading : null; };
+    if (canvas) {
+      const W = w.innerWidth, band = w.__islandsPage.state().band || 0;
+      const y = Math.round(band + (w.innerHeight - band) * 0.35);
+      const h0 = head(); await sleep(450); const h1 = head();
+      const ev = (type, x) => canvas.dispatchEvent(new w.PointerEvent(type, { pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1, button: 0, bubbles: true, cancelable: true }));
+      ev('pointerdown', W * 0.7);
+      for (let i = 1; i <= 16; i++) { await sleep(25); ev('pointermove', W * 0.7 - (W * 0.45 * i) / 16); }
+      ev('pointerup', W * 0.25);
+      await sleep(100);
+      send('drag', { driftDeg: h1 - h0, dragDeg: head() - h1 });
+    } else send('drag', { error: 'no canvas' });
+    await sleep(1500);
+    const enter = [...d.querySelectorAll('[data-enter]')].find((e) => e.getClientRects().length && w.getComputedStyle(e).visibility !== 'hidden');
+    if (!enter) { send('enter', { error: 'no visible Enter' }); return; }
+    const t0 = performance.now();
+    enter.click();
+    for (let i = 0; i < 300; i++) {
+      await sleep(100);
+      let path = null;
+      try { path = f.contentWindow.location.pathname; } catch (e) { path = 'cross-origin?'; }
+      if (path && path.startsWith('/photography/')) {
+        await sleep(2500);
+        const rd = f.contentDocument;
+        send('room', { path, ms: Math.round(performance.now() - t0), scrollW: rd.documentElement.scrollWidth, innerW: f.contentWindow.innerWidth });
+        return;
+      }
+    }
+    send('room', { error: 'no room in 30 s' });
+  } catch (e) { send('error', { message: String(e && e.message || e) }); }
+})();
+</script>
+</body>
+</html>

@@ -92,10 +92,13 @@ export function startDiag(): void {
 
   const read = () => {
     const s = w.__islandsPage?.state();
-    const h = w.__island?.handle ?? null;
+    // the last handle seen, if window.__island has since lost it (seen in Safari on the simulator: the island up and
+    // drawn, __island.handle null; reported as handleLost)
+    const live = w.__island?.handle ?? null;
+    const h = live ?? (s?.mounted ? adapterFor : null);
     let i: IslandInfo | null = null;
     try {
-      i = h ? (w.__island?.info() ?? null) : null;
+      i = h ? h.info() : null;
     } catch (e) {
       note(`info(): ${String((e as Error)?.message ?? e)}`);
     }
@@ -108,6 +111,7 @@ export function startDiag(): void {
       gpuApi,
       webgpu,
       backend: i?.backend ?? (h ? 'island, no info' : null),
+      handleLost: !live && !!adapterFor && !!s?.mounted,
       adapter,
       dpr: devicePixelRatio,
       css: [innerWidth, innerHeight],
@@ -130,7 +134,7 @@ export function startDiag(): void {
     const d = read();
     el.textContent = [
       `${d.sys} · webgpu ${d.webgpu}`,
-      `${d.backend ?? 'no island'}${d.adapter ? ` · ${d.adapter}` : ''}`,
+      `${d.backend ?? 'no island'}${d.handleLost ? ' (__island.handle lost)' : ''}${d.adapter ? ` · ${d.adapter}` : ''}`,
       `dpr ${r1(d.dpr)} · css ${d.css.join('x')} · buf ${d.buffer ? d.buffer.join('x') : '-'}`,
       `tier ${d.tier ?? '-'} · ${d.aa ?? '-'} · ${d.lock ?? '-'}`,
       `${d.island ?? '-'} ${d.failed ? 'FAILED' : d.upS === null ? 'not up' : `up ${d.upS} s`} · t ${d.t} s`,
