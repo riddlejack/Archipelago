@@ -43,9 +43,56 @@ const FADE_MS = 400;
 type Handle = IslandHandle;
 /** What the room reads to open under the island's cover (Room.astro reads the same key). */
 const ARRIVAL_KEY = 'island-arrival';
+/** The longest the door waits for the descent's last picture to be on screen before it navigates, ms. */
+const PRESENT_MS = 1000;
+/** Where the browser has no Element Timing: animation frames, and ms, the door waits at the least (onScreen). */
+const FALLBACK_FRAMES = 3;
+const FALLBACK_MS = 100;
+/** A 1x1 transparent GIF: the marker whose first paint Element Timing reports (onScreen). */
+const MARK_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+
+/**
+ * A marker for "this frame is on screen": a 1x1 transparent image, loaded now and kept out of the layout; `show()`,
+ * called in the task that changes what the window shows, puts it in the layout, and resolves with the performance
+ * time of the frame that first painted it once that frame has been presented (Element Timing reports an image's
+ * first paint after the frame is on screen), so with the change made in the same task. Counting animation frames
+ * is not enough: on a busy GPU the frame a change is made in reaches the screen 30 to 150 ms (three to six frames)
+ * later (measured in headless Chrome, October 10). Where Element Timing is missing (Safari, Firefox):
+ * FALLBACK_FRAMES animation frames and at least FALLBACK_MS. At most PRESENT_MS in any case (a hidden tab runs no
+ * frames); null then.
+ */
+function presentMark(): { show: () => Promise<number | null> } {
+  const timed = typeof PerformanceObserver !== 'undefined' && (PerformanceObserver.supportedEntryTypes ?? []).includes('element');
+  const mark = new Image(1, 1);
+  mark.alt = '';
+  mark.setAttribute('aria-hidden', 'true');
+  mark.setAttribute('elementtiming', 'island-door');
+  mark.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;pointer-events:none;display:none';
+  mark.src = MARK_SRC;
+  document.body.appendChild(mark);
+  const show = async (): Promise<number | null> => {
+    let observer: PerformanceObserver | null = null;
+    const seen = timed
+      ? new Promise<number>((done) => {
+          observer = new PerformanceObserver((list) => {
+            for (const e of list.getEntries() as (PerformanceEntry & { element?: Element | null; renderTime?: number; loadTime?: number })[]) {
+              if (e.element === mark) done(e.renderTime || e.loadTime || performance.now());
+            }
+          });
+          observer.observe({ type: 'element', buffered: true });
+        })
+      : Promise.all([(async () => { for (let i = 0; i < FALLBACK_FRAMES; i++) await frame(); })(), sleep(FALLBACK_MS)]).then(() => performance.now());
+    mark.style.display = 'block';
+    const at = await Promise.race([seen, sleep(PRESENT_MS).then(() => null)]);
+    (observer as PerformanceObserver | null)?.disconnect();
+    mark.remove();
+    return at;
+  };
+  return { show };
+}
 
 export function startPage(): void {
   if (/[?&]diag=/.test(location.search)) void import('./diag').then((m) => m.startDiag()); // diag.ts: ?diag=1
@@ -271,6 +318,8 @@ export function startPage(): void {
     const href = hrefOf(wanted);
     let colour: string | undefined;
     let shown: ArrivalShown | null = null;
+    /** when the window first showed the arrival (Date time), when known */
+    let presentedAt: number | null = null;
     try {
       if (handle?.descend && awake === wanted && up) {
         // the words go down into the void as the island's cover closes (the last third of the descent)
@@ -282,9 +331,18 @@ export function startPage(): void {
         }
         // the room's cover, for a cut whose descent names no photograph of its own (islands.astro, data-cover)
         const [id, w, h] = (blocks.find((b) => b.dataset.roomWords === NAV[wanted])?.dataset.cover ?? '').split(' ');
+        const mark = presentMark();
         await handle.descend(id ? { id, size: [Number(w), Number(h)] } : undefined);
         shown = handle.arrival?.() ?? null;
         colour = handle.ctx.def.descent?.colour;
+        // The engine lays his photograph (or the colour) over the window in the frame its descent lands, and the
+        // descent resolves in that same task. Navigating there and then, that frame never reaches the screen: the
+        // browser holds the island's last 3D frame through the navigation and the cut lands on the room's first
+        // paint instead, a jump at the moment the page changes (tools/page-checks/enter.mjs, "pop"). So the door
+        // waits until the frame with the cut has been presented (presentMark): the cut happens here, on the
+        // island's page, and the navigation holds his photograph. The room's hold counts from that frame.
+        const at = await mark.show();
+        if (at !== null) presentedAt = Date.now() - (performance.now() - at);
       }
     } catch (e) {
       console.error(e);
@@ -293,8 +351,9 @@ export function startPage(): void {
     // source drawn, its crop and its mean tone) or the cover's colour, and when.
     try {
       const path = new URL(href, location.href).pathname;
-      if (shown?.photo) sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ path, photo: shown.photo, src: shown.src, position: shown.position, tone: shown.tone, t: Date.now() }));
-      else if (shown?.colour ?? colour) sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ path, colour: shown?.colour ?? colour, t: Date.now() }));
+      const t = Math.min(Date.now(), presentedAt ?? Date.now());
+      if (shown?.photo) sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ path, photo: shown.photo, src: shown.src, position: shown.position, tone: shown.tone, t }));
+      else if (shown?.colour ?? colour) sessionStorage.setItem(ARRIVAL_KEY, JSON.stringify({ path, colour: shown?.colour ?? colour, t }));
     } catch {
       /* no storage: the room opens as it always does */
     }
