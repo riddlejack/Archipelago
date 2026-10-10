@@ -24,6 +24,7 @@
 // chooses the words' inks from the sky behind them (`?text=ink`, the default: dark ink on a light sky) or asks the
 // engine to darken the sky toward the top edge under light words (`?text=veil`); frame.ts, inkTheWords.
 //
+// Hidden rooms (site/src/lib/live.ts) are left out of the switch unless the address names one.
 // Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click, ?text=veil,
 // ?frame=off (each island as its thread framed it, words or no words), ?fail=<name> (that island's load fails:
 // for the check), and the engine's and the islands' own switches.
@@ -32,6 +33,7 @@ import { mountIsland } from '../index';
 import type { ArrivalShown, IslandHandle } from '../types';
 import { clearTheWords, inkTheWords, wordsBand, type TextChoice } from './frame';
 import { LOAD } from './load';
+import { HIDDEN_ROOMS } from '../../lib/live';
 import { COPIED, ORDER, type IslandId } from './words';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
@@ -63,11 +65,14 @@ export function startPage(): void {
   const fadeMs = (): number => (reduced.matches ? 0 : FADE_MS);
   root.style.setProperty('--fade', `${FADE_MS}ms`);
 
-  const n = ORDER.length;
-  const at = (i: number): number => ((i % n) + n) % n;
   // ?eye=<a copied view> (camera.ts) opens its island when the address names none
   const eyeIsland = /^\s*([a-z][a-z-]*)[\s_]/i.exec(q.get('eye') ?? '')?.[1]?.toLowerCase() ?? '';
-  const first = ORDER.indexOf((q.get('island') ?? eyeIsland) as IslandId);
+  const asked = q.get('island') ?? eyeIsland;
+  // the islands the switch goes through: all but the hidden (lib/live.ts), and a hidden one the address names
+  const NAV: IslandId[] = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === asked);
+  const n = NAV.length;
+  const at = (i: number): number => ((i % n) + n) % n;
+  const first = NAV.indexOf(asked as IslandId);
 
   /** the last room chosen */
   let wanted = first < 0 ? 0 : first;
@@ -90,13 +95,13 @@ export function startPage(): void {
   // ---- what shows
   const mark = (i: number): void => {
     for (const a of links) {
-      if (a.dataset.roomLink === ORDER[i]) a.setAttribute('aria-current', 'true');
+      if (a.dataset.roomLink === NAV[i]) a.setAttribute('aria-current', 'true');
       else a.removeAttribute('aria-current');
     }
-    root.dataset.island = ORDER[i];
+    root.dataset.island = NAV[i];
     const u = new URL(location.href);
-    if (u.searchParams.get('island') !== ORDER[i]) {
-      u.searchParams.set('island', ORDER[i]);
+    if (u.searchParams.get('island') !== NAV[i]) {
+      u.searchParams.set('island', NAV[i]);
       history.replaceState(history.state, '', u);
     }
   };
@@ -104,9 +109,9 @@ export function startPage(): void {
    *  of it, frame.ts), the prompt itself only while its island is up and the slab has not been clicked. */
   const showBits = (i: number | null): void => {
     for (const b of bits) {
-      b.hidden = i === null || b.dataset.forRoom !== ORDER[i];
+      b.hidden = i === null || b.dataset.forRoom !== NAV[i];
       if (b.dataset.prompt === undefined) continue;
-      const on = !b.hidden && up && awake === i && !answered.has(ORDER[i!]);
+      const on = !b.hidden && up && awake === i && !answered.has(NAV[i!]);
       b.toggleAttribute('data-off', !on);
     }
   };
@@ -125,7 +130,7 @@ export function startPage(): void {
   const say = (i: number): void => {
     if (said === i) return;
     said = i;
-    for (const b of blocks) b.hidden = b.dataset.roomWords !== ORDER[i];
+    for (const b of blocks) b.hidden = b.dataset.roomWords !== NAV[i];
     showBits(i);
     fade(true);
   };
@@ -134,7 +139,7 @@ export function startPage(): void {
     if (fault) fault.hidden = !on;
   };
   const hrefOf = (i: number): string =>
-    blocks.find((b) => b.dataset.roomWords === ORDER[i])?.querySelector<HTMLAnchorElement>('[data-enter]')?.href ?? `/photography/${ORDER[i]}/`;
+    blocks.find((b) => b.dataset.roomWords === NAV[i])?.querySelector<HTMLAnchorElement>('[data-enter]')?.href ?? `/photography/${NAV[i]}/`;
 
   // ---- the switch
   const sleepIsland = async (): Promise<void> => {
@@ -171,14 +176,14 @@ export function startPage(): void {
         say(target);
         setFault(false);
         try {
-          if (q.get('fail') === ORDER[target]) throw new Error(`islands page: ${ORDER[target]} was asked to fail (?fail)`);
-          const woken = await LOAD[ORDER[target]](q);
+          if (q.get('fail') === NAV[target]) throw new Error(`islands page: ${NAV[target]} was asked to fail (?fail)`);
+          const woken = await LOAD[NAV[target]](q);
           if (wanted !== target) continue; // chosen again while its code came: nothing was mounted
           // the def's own words, where its variant differs from words.ts (types.ts, IslandDef.words); a prompt of
           // null counts as answered, so it never shows
           const own = woken.def.words;
           if (own) {
-            const id = ORDER[target];
+            const id = NAV[target];
             const glance = blocks.find((b) => b.dataset.roomWords === id)?.querySelector('.room__glance');
             if (glance && own.glance !== undefined) glance.textContent = own.glance;
             for (const b of bits) {
@@ -210,11 +215,11 @@ export function startPage(): void {
             });
           } else woken.wire?.(h);
           // the toy's prompt goes at the first click on the slab, for the rest of this visit to the page
-          const id = ORDER[target];
+          const id = NAV[target];
           h.onPick((e) => {
             if (e.type !== 'up' || !(e.point || e.water) || answered.has(id)) return;
             answered.add(id);
-            if (awake !== null && ORDER[awake] === id) showBits(awake);
+            if (awake !== null && NAV[awake] === id) showBits(awake);
           });
         } catch (e) {
           console.error(e);
@@ -275,7 +280,7 @@ export function startPage(): void {
           voidWords.style.opacity = '0';
         }
         // the room's cover, for a cut whose descent names no photograph of its own (islands.astro, data-cover)
-        const [id, w, h] = (blocks.find((b) => b.dataset.roomWords === ORDER[wanted])?.dataset.cover ?? '').split(' ');
+        const [id, w, h] = (blocks.find((b) => b.dataset.roomWords === NAV[wanted])?.dataset.cover ?? '').split(' ');
         await handle.descend(id ? { id, size: [Number(w), Number(h)] } : undefined);
         shown = handle.arrival?.() ?? null;
         colour = handle.ctx.def.descent?.colour;
@@ -310,7 +315,8 @@ export function startPage(): void {
     a.addEventListener('click', (e) => {
       if (!plain(e)) return;
       e.preventDefault();
-      choose(ORDER.indexOf(a.dataset.roomLink as IslandId));
+      const i = NAV.indexOf(a.dataset.roomLink as IslandId);
+      if (i >= 0) choose(i);
     });
   }
   document.querySelector('[data-prev]')?.addEventListener('click', () => choose(wanted - 1));
@@ -396,14 +402,17 @@ export function startPage(): void {
 
   // ---- checks
   (window as unknown as { __islandsPage?: unknown }).__islandsPage = {
-    state: () => ({ wanted: ORDER[wanted], awake: awake === null ? null : ORDER[awake], mounted: !!handle, up, running, entering, failed, moved, descent: !!handle?.descend, text, band: handle?.ctx.frame.top ?? 0 }),
+    state: () => ({ wanted: NAV[wanted], awake: awake === null ? null : NAV[awake], mounted: !!handle, up, running, entering, failed, moved, descent: !!handle?.descend, text, band: handle?.ctx.frame.top ?? 0 }),
     idle: (): Promise<void> => (running ? new Promise<void>((r) => waiters.push(r)) : Promise.resolve()),
-    go: (name: IslandId) => choose(ORDER.indexOf(name)),
+    go: (name: IslandId) => {
+      const i = NAV.indexOf(name);
+      if (i >= 0) choose(i);
+    },
   };
 
   // ---- the first island wakes by itself
   mark(wanted);
-  for (const b of blocks) b.hidden = b.dataset.roomWords !== ORDER[wanted];
+  for (const b of blocks) b.hidden = b.dataset.roomWords !== NAV[wanted];
   showBits(wanted);
   void run();
 }
