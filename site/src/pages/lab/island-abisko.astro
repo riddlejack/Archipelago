@@ -108,7 +108,7 @@
       const gq = q.get('g');
       const view = q.get('view');
       const def = abiskoDef({
-        cut: (['fells', 'shore60', 'grow', 'grow640', 'grow800'] as const).find((c) => c === q.get('cut')) ?? 'shore',
+        cut: (['fells', 'shore60', 'shore100', 'grow', 'grow640', 'grow800'] as const).find((c) => c === q.get('cut')) ?? 'shore',
         snow: q.get('snow') === 'b' ? 'b' : 'a',
         g: gq === 'brightest' || gq === 'quietest' ? gq : gq && !Number.isNaN(Number(gq)) ? Number(gq) : undefined,
         hold: q.has('hold'),

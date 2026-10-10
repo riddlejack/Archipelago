@@ -135,11 +135,15 @@ export function layOut(land: Land, thin = 1): Stand {
 
   // ---- the pines: where his frame has them (STAND) ----
   const pines: Plant[] = [];
+  // (on a native cut larger than the 66 m one, cut about the same centre, the field's far edge is further back: the
+  // stand keeps to that edge, its rows spread in proportion and each grows to keep its top where his is; the grown
+  // cuts, 640 m and more, lay their stand on the 66 m inset as before)
+  const spread = !fells && land.size <= 120 ? Math.max(1, land.size / 66) : 1;
   STAND.forEach(([fx, fy, ty], i) => {
     const { from, dir } = ray(fx, fy);
     const hl = Math.hypot(dir[0], dir[2]);
     const hx = dir[0] / hl, hz = dir[2] / hl;
-    const want0 = STAND_NEAR + Math.min(1, Math.max(0, (1608 - fy) / 40)) * STAND_DEPTH + (r() - 0.35) * 1.8;
+    const want0 = (STAND_NEAR + Math.min(1, Math.max(0, (1608 - fy) / 40)) * STAND_DEPTH) * spread + (r() - 0.35) * 1.8;
     // out along his line of sight (level) until it is that far from the lone pine, or the field runs out; a step
     // further back where another trunk already stands
     let x = 0, z = 0, ok = false;
@@ -147,7 +151,7 @@ export function layOut(land: Land, thin = 1): Stand {
       const want = want0 + push * 1.4;
       let t = 4;
       x = vx + from[0] + hx * t; z = vz + from[2] + hz * t;
-      while (t < 60) {
+      while (t < 60 * spread) {
         const nx = vx + from[0] + hx * (t + 0.1), nz = vz + from[2] + hz * (t + 0.1);
         if (!field(nx, nz) || inFrom(nx, nz) < 0.9) break;
         t += 0.1; x = nx; z = nz;

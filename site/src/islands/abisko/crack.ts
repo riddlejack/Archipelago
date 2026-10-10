@@ -13,7 +13,7 @@
 //
 // A fracture's whole geometry is worked out at the hit (a few milliseconds) and then shown along each crack as
 // far as its tip has run, fast at first, so a still tier can draw it finished at once. The picture is one
-// 2048 px canvas over the slab (about 3 cm a texel): R the cores, G the glow beside them, B the snow cleared.
+// canvas over the slab's ice (2048 px to 60 m, about 3 cm a texel): R the cores, G the glow beside them, B the snow cleared.
 // What is seen close and wide (the main cracks' cores, the glow, the cleared snow) is drawn once, as it grows,
 // into two canvases per fracture, each stroke through a small blur: a core rasterised hard at 3 cm a texel
 // shows the texel grid as teeth when the camera is low over it, a blurred one does not. The one canvas the ice
@@ -233,11 +233,41 @@ const SINK_S = 0.9;
 export function createCrack(terrain: Terrain, env: Env): Crack {
   const size = terrain.size;
   const half = size / 2;
-  /** the canvas, px a side */
-  const N = Math.round((N_60 * size) / 60 / 4) * 4;
+  /** the slab's texel grid, px a side */
+  const NS = Math.round((N_60 * size) / 60 / 4) * 4;
   /** px a metre */
-  const P = N / size;
-  const toPx = (m: number): number => (m / size + 0.5) * N;
+  const P = NS / size;
+  // The canvas covers only where a fracture can draw, on that grid: the ice's bounding rectangle (a hit lands on
+  // the ice, a tip stops at the shore) and as far past it as a fracture's box reaches beyond its point and its
+  // cracks (NODE, SOFT), its corners on a 64 px step so the mips fall as they did over the whole slab, clamped to
+  // the slab. Every frame a crack grows the canvas is taken whole to the GPU (a copy of all of it on the next
+  // stroke), so its area is what a click costs: on the 100 m square the whole slab was 3412 px a side.
+  const win = ((): { x0: number; z0: number; w: number; h: number } => {
+    const step = 0.5;
+    let a = Infinity;
+    let b = -Infinity;
+    let c = Infinity;
+    let d = -Infinity;
+    for (let z = -half + step / 2; z < half; z += step) {
+      for (let x = -half + step / 2; x < half; x += step) {
+        if (terrain.shoreAt(x, z) >= 0) continue;
+        a = Math.min(a, x);
+        b = Math.max(b, x);
+        c = Math.min(c, z);
+        d = Math.max(d, z);
+      }
+    }
+    if (a > b) return { x0: 0, z0: 0, w: NS, h: NS };
+    const reach = Math.max(NODE, SOFT) / P + step;
+    const lo = (v: number): number => clamp(Math.floor((((v - reach) / size + 0.5) * NS) / 64) * 64, 0, NS);
+    const hi = (v: number): number => clamp(Math.ceil((((v + reach) / size + 0.5) * NS) / 64) * 64, 0, NS);
+    return { x0: lo(a), z0: lo(c), w: hi(b) - lo(a), h: hi(d) - lo(c) };
+  })();
+  /** the canvas, px across (x) and down (z) */
+  const W = win.w;
+  const H = win.h;
+  const toPxX = (m: number): number => (m / size + 0.5) * NS - win.x0;
+  const toPxZ = (m: number): number => (m / size + 0.5) * NS - win.z0;
 
   let canvas: HTMLCanvasElement | null = null;
   let m: CanvasRenderingContext2D | null = null;
@@ -513,7 +543,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     const seed = (Math.imul(Math.round(x * 100) + 40000, 73856093) ^ Math.imul(Math.round(z * 100) + 40000, 19349663) ^ Math.imul(++counter, 83492791)) >>> 0;
     const r = rng(seed);
     const f: Fracture = {
-      id: counter, x, z, cx: toPx(x), cy: toPx(z), r, seed, lines: [], prim: [],
+      id: counter, x, z, cx: toPxX(x), cy: toPxZ(z), r, seed, lines: [], prim: [],
       grown: false, age: 0, growEnd: 0, heal: -1, healFor: HEAL_S, healDrawn: -1,
       bx: 0, by: 0, bw: 0, bh: 0,
       main: null as unknown as HTMLCanvasElement, g: null as unknown as CanvasRenderingContext2D,
@@ -663,8 +693,8 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       c.x0 = c.y0 = Infinity;
       c.x1 = c.y1 = -Infinity;
       for (let i = 0; i < n; i++) {
-        c.px[i] = toPx(c.x[i]);
-        c.py[i] = toPx(c.z[i]);
+        c.px[i] = toPxX(c.x[i]);
+        c.py[i] = toPxZ(c.z[i]);
         c.x0 = Math.min(c.x0, c.px[i]);
         c.y0 = Math.min(c.y0, c.py[i]);
         c.x1 = Math.max(c.x1, c.px[i]);
@@ -691,10 +721,10 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       }
     }
     f.growEnd = end + 0.02;
-    f.bx = clamp(Math.floor(x0 / 2) * 2, 0, N);
-    f.by = clamp(Math.floor(y0 / 2) * 2, 0, N);
-    f.bw = clamp(Math.ceil(x1 / 2) * 2, 0, N) - f.bx;
-    f.bh = clamp(Math.ceil(y1 / 2) * 2, 0, N) - f.by;
+    f.bx = clamp(Math.floor(x0 / 2) * 2, 0, W);
+    f.by = clamp(Math.floor(y0 / 2) * 2, 0, H);
+    f.bw = clamp(Math.ceil(x1 / 2) * 2, 0, W) - f.bx;
+    f.bh = clamp(Math.ceil(y1 / 2) * 2, 0, H) - f.by;
     const layer = (k: number): [HTMLCanvasElement, CanvasRenderingContext2D] => {
       const cv = document.createElement('canvas');
       cv.width = Math.max(1, Math.ceil(f.bw * k));
@@ -956,10 +986,10 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
   /** The canvas put together again inside a rectangle: black, then every fracture that reaches into it. */
   function redraw(x0: number, y0: number, x1: number, y1: number): void {
     if (!m) return;
-    x0 = clamp(Math.floor(x0), 0, N);
-    y0 = clamp(Math.floor(y0), 0, N);
-    x1 = clamp(Math.ceil(x1), 0, N);
-    y1 = clamp(Math.ceil(y1), 0, N);
+    x0 = clamp(Math.floor(x0), 0, W);
+    y0 = clamp(Math.floor(y0), 0, H);
+    x1 = clamp(Math.ceil(x1), 0, W);
+    y1 = clamp(Math.ceil(y1), 0, H);
     if (x1 <= x0 || y1 <= y0) return;
     m.save();
     m.beginPath();
@@ -1026,7 +1056,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     changed = true;
   }
 
-  /** A fracture brought to `age`: what its tips have run since the last frame is drawn, and those rectangles redrawn. */
+  /** A fracture brought to `age`: what its tips have run since the last frame is drawn, and the rectangle round it redrawn. */
   function grow(f: Fracture, whole: boolean): void {
     let x0 = Infinity;
     let y0 = Infinity;
@@ -1067,13 +1097,13 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
         if (c.s[i] > to) break;
       }
       c.shown = to;
+      // one rectangle round all of this frame's: the canvas is put together once, after every layer is drawn
+      // (a rectangle a crack, each taking the layers just drawn to, cost the GPU many times what one does)
       const pad = c.rank === 0 ? SOFT : layered ? 24 : 6;
-      if (whole) {
-        x0 = Math.min(x0, ax - pad);
-        y0 = Math.min(y0, ay - pad);
-        x1 = Math.max(x1, bx + pad);
-        y1 = Math.max(y1, by + pad);
-      } else redraw(ax - pad, ay - pad, bx + pad, by + pad);
+      x0 = Math.min(x0, ax - pad);
+      y0 = Math.min(y0, ay - pad);
+      x1 = Math.max(x1, bx + pad);
+      y1 = Math.max(y1, by + pad);
     }
     if (x1 > x0) redraw(x0, y0, x1, y1);
   }
@@ -1112,10 +1142,11 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
   function ensure(): void {
     if (canvas) return;
     canvas = document.createElement('canvas');
-    canvas.width = canvas.height = N;
+    canvas.width = W;
+    canvas.height = H;
     m = canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
     m.fillStyle = '#000';
-    m.fillRect(0, 0, N, N);
+    m.fillRect(0, 0, W, H);
     tex = new THREE.CanvasTexture(canvas);
     tex.flipY = false;
     tex.colorSpace = THREE.NoColorSpace;
@@ -1126,6 +1157,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true;
     tex.anisotropy = 16;
+    iceCracks.window(win.x0 / NS, win.z0 / NS, W / NS, H / NS);
     iceCracks.texture = tex;
     poke();
   }
@@ -1356,7 +1388,10 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       }
       fractures.length = 0;
       grid.clear();
-      if (before && (iceCracks.texture === tex || iceCracks.texture === stand)) iceCracks.texture = before;
+      if (before && (iceCracks.texture === tex || iceCracks.texture === stand)) {
+        iceCracks.window(0, 0, 1, 1);
+        iceCracks.texture = before;
+      }
       tex?.dispose();
       stand?.dispose();
       terrain.ground.drawRange.count = Infinity;
@@ -1419,7 +1454,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       },
       stats() {
         return {
-          active: piece.active, fractures: fractures.length, uploads, redraws,
+          active: piece.active, fractures: fractures.length, uploads, redraws, win: [win.x0, win.z0, W, H, NS],
           lines: fractures.map((f) => f.lines.length),
           ages: fractures.map((f) => +f.age.toFixed(2)),
           boxes: fractures.map((f) => [f.bx, f.by, f.bw, f.bh]),
@@ -1430,10 +1465,11 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       sum(): number[] {
         if (!canvas) return [0, 0, 0];
         const cv = document.createElement('canvas');
-        cv.width = cv.height = N;
+        cv.width = W;
+        cv.height = H;
         const ctx = cv.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
         ctx.drawImage(canvas, 0, 0);
-        const d = ctx.getImageData(0, 0, N, N).data;
+        const d = ctx.getImageData(0, 0, W, H).data;
         const out = [0, 0, 0];
         for (let i = 0; i < d.length; i += 4) {
           out[0] += d[i];
@@ -1442,8 +1478,8 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
         }
         return out;
       },
-      /** the canvas as a PNG data URL, a rectangle of it (px) */
-      png(x = 0, y = 0, w = N, h = N): string {
+      /** the canvas as a PNG data URL, a rectangle of it (px of the canvas: the slab's grid less stats().win's corner) */
+      png(x = 0, y = 0, w = W, h = H): string {
         if (!canvas) return '';
         const cv = document.createElement('canvas');
         cv.width = w;

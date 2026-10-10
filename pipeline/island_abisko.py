@@ -10,6 +10,7 @@ CUTS names each cut's file) and site/src/islands/abisko/data/<cut>.json for thre
            edges behind it, and most of the 756 m2 gained is lake. The DEM (23 x 31 m cells here) gives its tilt
            and its shoreline; everything finer (drifts, the shore's ridge, hummocks, the snow on the ice) is drawn.
   shore60  the 60 m square it grew from (rounds one and two), kept as ?cut=shore60.
+  shore100 (round five) the 66 m cut grown evenly to 100 m a side about the same centre, ?cut=shore100.
   grow, grow640, grow800  (round four) the 66 m cut kept as an inset in a slab of lake and shore 700, 640 and 900 m
            across, with band and lake rasters: island_abisko_grow.py.
   fells  the same ground within NEAR_M of the vantage; beyond it distance is squeezed along each
@@ -66,6 +67,9 @@ VANTAGE = (7.0, -6.0)
 CUTS = {
     "shore": ("shore", "shore66", 66.0, 565, (3.0, -3.0)),
     "shore60": ("shore", "shore60", 60.0, 513, (0.0, 0.0)),
+    # (round five: Jack's ruling of October 9, every side pushed out evenly, 1.5 times as long and as wide, at most 100 or 120 m a side: the 66 m cut grown 17 m on every side about the same centre,
+    # so the pine stands 40 m from the right edge and 41 m from the back, and everything laid by place keeps its ground)
+    "shore100": ("shore", "shore100", 100.0, 865, (3.0, -3.0)),
     "fells": ("fells", "fells", SIZE_M, N, (0.0, 0.0)),
 }
 NEAR_M = 17.0

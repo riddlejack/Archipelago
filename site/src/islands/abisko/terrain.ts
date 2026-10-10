@@ -4,9 +4,10 @@ import * as THREE from 'three/webgpu';
 import { bakeMode, bakeName, checkBake, computeGrown, cutKey, decodeBake, fetchBake, grownKey, openBake, shapeCut, startFields, tellBake, type GrownBaked, type GrownRegion, type PackedForm } from './bake';
 import { useBaked } from './ground-tex';
 
-/** shore: the 66 m true-scale cut (round three); shore60: the 60 m one it grew from; fells: the skyline squeezed onto the
- *  rim; grow (700 m), grow640, grow800: the 66 m cut as an inset in a slab grown on its lake sides (GROWTH.md, round four) */
-export type CutName = 'shore' | 'shore60' | 'fells' | 'grow' | 'grow640' | 'grow800';
+/** shore: the 66 m true-scale cut (round three); shore60: the 60 m one it grew from; shore100: the 66 m one grown evenly
+ *  to 100 m about the same centre (round five); fells: the skyline squeezed onto the rim; grow (700 m), grow640,
+ *  grow800: the 66 m cut as an inset in a slab grown on its lake sides (GROWTH.md, round four) */
+export type CutName = 'shore' | 'shore60' | 'shore100' | 'fells' | 'grow' | 'grow640' | 'grow800';
 export const GROWN: readonly CutName[] = ['grow', 'grow640', 'grow800'];
 
 export interface CutDoc {
@@ -383,44 +384,51 @@ const FAR_PX = [3, 3.4] as const;
 const drawn = new THREE.Vector2();
 
 /**
- * Whether the far grids are to be drawn for this camera: a cell of the ground's full grid lying flat at the
- * ground nearest the camera, seen at the angle the camera stands over it, is under FAR_PX pixels deep on the
- * window. That is the orbit at its default distance and beyond, seen low; closer, or from above, and for every
- * camera on the slab, the full grids. `was` is the answer last time (the two depths keep it from flickering).
- * For a mesh's onBeforeRender, which is where the camera and the frame's size are known.
+ * The depth on the window, pixels, of a cell of the ground's full grid lying flat at the ground nearest the camera
+ * within `rect` (x0, z0, x1, z1 in the terrain's frame; the whole slab if left out), seen at the angle the camera
+ * stands over it. Null for a camera that is not a perspective one. For a mesh's onBeforeRender, which is where the
+ * camera and the frame's size are known.
  */
-export function farCamera(t: Terrain, renderer: THREE.WebGPURenderer, camera: THREE.Camera, was: boolean, at: [number, number] = [0, 0]): boolean {
+export function cellDepth(t: Terrain, renderer: THREE.WebGPURenderer, camera: THREE.Camera, at: [number, number] = [0, 0], rect?: readonly [number, number, number, number]): number | null {
   const cam = camera as THREE.PerspectiveCamera;
-  if (!cam.isPerspectiveCamera) return was;
+  if (!cam.isPerspectiveCamera) return null;
   const half = t.size / 2;
+  const [x0, z0, x1, z1] = rect ?? [-half, -half, half, half];
   const e = cam.matrixWorld.elements;
   // (the camera in the terrain's own frame: an inset stands at `at` on its grown slab)
   const ex = e[12] - at[0];
   const ez = e[14] - at[1];
-  const x = Math.min(half, Math.max(-half, ex));
-  const z = Math.min(half, Math.max(-half, ez));
+  const x = Math.min(x1, Math.max(x0, ex));
+  const z = Math.min(z1, Math.max(z0, ez));
   const up = Math.max(e[13] - t.heightAt(x, z), 0.01);
   const d2 = (ex - x) ** 2 + up * up + (ez - z) ** 2;
   const frame = renderer.getRenderTarget();
   const rows = frame ? frame.height : renderer.getDrawingBufferSize(drawn).y;
-  const deep = ((t.size / (t.n - 1)) * 0.5 * rows * cam.projectionMatrix.elements[5] * up) / d2;
-  return deep < FAR_PX[was ? 1 : 0];
+  return ((t.size / (t.n - 1)) * 0.5 * rows * cam.projectionMatrix.elements[5] * up) / d2;
 }
 
 /**
- * A grid for a far camera (the ground's, and the spindrift's sheets, which are laid out the same way, n by n
- * vertices row by row): the same vertices (the attributes are shared, nothing is copied), every
- * `stride`-th one inside, and every one along the four borders, so the top still meets the cut faces vertex for
- * vertex. The outermost ring of coarse cells is a fan from an inner corner to the border's own vertices: no
- * vertex lies on another triangle's edge. From the orbit a cell of the full grid is about a pixel deep on the
- * window, and a triangle that small is shaded several times over (every pixel it touches, in blocks of four,
- * once more for each neighbour under 4x MSAA): the top's frame time was the count of its triangles, not its
- * shading. Null if the grid does not divide.
+ * Whether the far grids are to be drawn for this camera: the full cell's depth at the ground nearest the camera
+ * (cellDepth) is under FAR_PX pixels. That is the orbit at its default distance and beyond, seen low; closer, or
+ * from above, and for every camera on the slab, the full grids. `was` is the answer last time (the two depths keep
+ * it from flickering).
  */
-export function farGround(ground: THREE.BufferGeometry, n: number, stride = 2): THREE.BufferGeometry | null {
-  const s = stride;
-  const m = (n - 1) / s;
-  if (!Number.isInteger(m) || m < 3 || !ground.index) return null;
+export function farCamera(t: Terrain, renderer: THREE.WebGPURenderer, camera: THREE.Camera, was: boolean, at: [number, number] = [0, 0]): boolean {
+  const deep = cellDepth(t, renderer, camera, at);
+  return deep === null ? was : deep < FAR_PX[was ? 1 : 0];
+}
+
+/**
+ * The index of a grid of the ground's vertices (n by n, row by row) over the rectangle of rows R0..R1 and columns
+ * C0..C1 (vertices, inclusive), every `s`-th one inside and every one along the rectangle's four sides. The
+ * outermost ring of coarse cells is a fan from an inner corner to the side's own vertices: no vertex lies on another
+ * triangle's edge, so the rectangle meets whatever lies along its sides (the cut faces, a neighbouring tile at any
+ * stride) vertex for vertex. Null if the rectangle does not divide by `s`.
+ */
+function strideIndex(n: number, R0: number, C0: number, R1: number, C1: number, s: number): number[] | null {
+  const mr = (R1 - R0) / s;
+  const mc = (C1 - C0) / s;
+  if (!Number.isInteger(mr) || !Number.isInteger(mc) || (s > 1 && (mr < 3 || mc < 3))) return null;
   const idx: number[] = [];
   // a triangle in the full grid's own winding, (r, c), (r + 1, c), (r, c + 1), whatever order it is given in
   const tri = (ra: number, ca: number, rb: number, cb: number, rc: number, cc: number): void => {
@@ -428,14 +436,14 @@ export function farGround(ground: THREE.BufferGeometry, n: number, stride = 2): 
     if (o > 0) idx.push(ra * n + ca, rb * n + cb, rc * n + cc);
     else if (o < 0) idx.push(ra * n + ca, rc * n + cc, rb * n + cb);
   };
-  for (let i = 0; i < m; i++) {
-    for (let j = 0; j < m; j++) {
-      const r0 = i * s;
-      const c0 = j * s;
+  for (let i = 0; i < mr; i++) {
+    for (let j = 0; j < mc; j++) {
+      const r0 = R0 + i * s;
+      const c0 = C0 + j * s;
       const r1 = r0 + s;
       const c1 = c0 + s;
-      // which of the cell's sides lie on the border: back, right, front, left
-      const outer = [r0 === 0, c1 === n - 1, r1 === n - 1, c0 === 0];
+      // which of the cell's sides lie on the rectangle's: back, right, front, left (at stride 1 every vertex is there)
+      const outer = s > 1 ? [r0 === R0, c1 === C1, r1 === R1, c0 === C0] : [false, false, false, false];
       if (!outer[0] && !outer[1] && !outer[2] && !outer[3]) {
         tri(r0, c0, r1, c0, r0, c1);
         tri(r0, c1, r1, c0, r1, c1);
@@ -463,12 +471,108 @@ export function farGround(ground: THREE.BufferGeometry, n: number, stride = 2): 
       }
     }
   }
+  return idx;
+}
+
+/**
+ * A grid for a far camera (the ground's, and the spindrift's sheets, which are laid out the same way, n by n
+ * vertices row by row): the same vertices (the attributes are shared, nothing is copied), every
+ * `stride`-th one inside, and every one along the four borders, so the top still meets the cut faces vertex for
+ * vertex (strideIndex). From the orbit a cell of the full grid is about a pixel deep on the
+ * window, and a triangle that small is shaded several times over (every pixel it touches, in blocks of four,
+ * once more for each neighbour under 4x MSAA): the top's frame time was the count of its triangles, not its
+ * shading. Null if the grid does not divide.
+ */
+export function farGround(ground: THREE.BufferGeometry, n: number, stride = 2): THREE.BufferGeometry | null {
+  if (!ground.index) return null;
+  const idx = strideIndex(n, 0, 0, n - 1, n - 1, stride);
+  if (!idx) return null;
   const far = new THREE.BufferGeometry();
   for (const name of Object.keys(ground.attributes)) far.setAttribute(name, ground.getAttribute(name));
   far.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
   far.boundingBox = ground.boundingBox ? ground.boundingBox.clone() : null;
   far.boundingSphere = ground.boundingSphere ? ground.boundingSphere.clone() : null;
   return far;
+}
+
+/**
+ * The strides of a tiled top's grids, finest first (tileGround), and its tiles a side: on the 100 m square (864
+ * cells) 9 tiles of 96 cells, 11 m. (Of 4, 6, 9 and 12 a side, 9: the 4 x 4 tiles drew 840k triangles at the close
+ * pose against 314k, 12 x 12 paid for its 144 draws; from the orbit all draw about the same, 90-120k.)
+ */
+export const TILE_STRIDES: readonly number[] = [1, 2, 4, 8];
+const TILES = 9;
+
+/** One tile of a tiled top: its rectangle on the slab (x0, z0, x1, z1, the terrain's frame) and a grid per stride. */
+export interface GroundTile {
+  rect: [number, number, number, number];
+  /** for each of TILE_STRIDES: the ground's attributes and draw range, the tile's own index and bounds */
+  levels: THREE.BufferGeometry[];
+}
+
+/**
+ * The top cut in TILES x TILES tiles, each drawn at the stride its own distance asks for (tileStride) and culled
+ * by its own bounds: on a large cut one grid drawn whole costs its full count of triangles from every camera,
+ * near (none culled) or far (every cell under a pixel deep). Every grid of a tile keeps every vertex along the
+ * tile's sides (strideIndex), so tiles at different strides meet vertex for vertex, as each meets the cut faces.
+ * The grids share the ground's draw range, which crack.ts changes to have its canvas uploaded. Null unless the grid
+ * divides into the tiles at every stride (the 66 m cut keeps its one grid and its far grid).
+ */
+export function tileGround(ground: THREE.BufferGeometry, n: number, size: number): GroundTile[] | null {
+  const cells = (n - 1) / TILES;
+  const coarsest = TILE_STRIDES[TILE_STRIDES.length - 1];
+  if (!ground.index || !Number.isInteger(cells / coarsest) || cells / coarsest < 3) return null;
+  const pos = ground.getAttribute('position') as THREE.BufferAttribute;
+  const half = size / 2;
+  const cell = size / (n - 1);
+  const tiles: GroundTile[] = [];
+  for (let ti = 0; ti < TILES; ti++) {
+    for (let tj = 0; tj < TILES; tj++) {
+      const R0 = ti * cells;
+      const C0 = tj * cells;
+      const R1 = R0 + cells;
+      const C1 = C0 + cells;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let r = R0; r <= R1; r++) {
+        for (let c = C0; c <= C1; c++) {
+          const y = pos.getY(r * n + c);
+          if (y < lo) lo = y;
+          if (y > hi) hi = y;
+        }
+      }
+      const rect: [number, number, number, number] = [-half + C0 * cell, -half + R0 * cell, -half + C1 * cell, -half + R1 * cell];
+      const box = new THREE.Box3(new THREE.Vector3(rect[0], lo, rect[1]), new THREE.Vector3(rect[2], hi, rect[3]));
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      const levels = TILE_STRIDES.map((s) => {
+        const g = new THREE.BufferGeometry();
+        for (const name of Object.keys(ground.attributes)) g.setAttribute(name, ground.getAttribute(name));
+        g.setIndex(new THREE.BufferAttribute(new Uint32Array(strideIndex(n, R0, C0, R1, C1, s)!), 1));
+        g.drawRange = ground.drawRange;
+        g.boundingBox = box.clone();
+        g.boundingSphere = sphere.clone();
+        return g;
+      });
+      tiles.push({ rect, levels });
+    }
+  }
+  return tiles;
+}
+
+/**
+ * The stride a tile is drawn at: the coarsest of TILE_STRIDES whose cell is under twice FAR_PX deep on the window
+ * at the tile's ground nearest the camera (`deep`, the full cell's depth there: cellDepth with the tile's rectangle),
+ * which at stride 2 is farCamera's own rule. `was` is the stride last time (the two depths keep it from flickering).
+ */
+export function tileStride(deep: number | null, was: number): number {
+  if (deep === null) return was;
+  let pick = TILE_STRIDES[0];
+  for (const s of TILE_STRIDES) {
+    if (s === TILE_STRIDES[0]) continue;
+    if ((s / 2) * deep < FAR_PX[s <= was ? 1 : 0]) pick = s;
+    else break;
+  }
+  return pick;
 }
 
 /**

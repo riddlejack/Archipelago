@@ -21,7 +21,7 @@ import detailDoc from './data/snow-detail.json';
 import { clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3, type IceFields } from './ice';
 
 export { iceCracks } from './ice';
-import { farCamera, farGround, frameOf, type Outer, type Terrain } from './terrain';
+import { cellDepth, farCamera, farGround, frameOf, TILE_STRIDES, tileGround, tileStride, type Outer, type Terrain } from './terrain';
 import { LAMP, LAMP_AIM } from './tree-trace';
 import { createOuter } from './outer';
 
@@ -1204,10 +1204,45 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
   }
   top.receiveShadow = true;
   top.castShadow = false;
+  // On a cut whose grid divides (the 100 m square) the top in tiles, each its own mesh, culled by its own bounds and
+  // drawn at the stride its own nearest ground asks for (terrain.ts tileGround, tileStride). Their grids share the
+  // terrain's draw range, as the far grid does. (`__abiskoTop`, for checks: the last frame's tiles drawn, their
+  // triangles and strides)
+  const tiles = O ? null : tileGround(terrain.ground, terrain.n, terrain.size);
+  const pieces: THREE.Mesh[] = [];
+  if (tiles) {
+    const stat = { triangles: 0, tiles: 0, strides: [] as number[], calls: -1 };
+    (globalThis as unknown as { __abiskoTop?: typeof stat }).__abiskoTop = stat;
+    for (const tile of tiles) {
+      let was = TILE_STRIDES[1];
+      const piece = new THREE.Mesh(tile.levels[1], top.material);
+      piece.position.copy(top.position);
+      piece.receiveShadow = true;
+      piece.castShadow = false;
+      piece.userData.abiskoTop = true;
+      piece.onBeforeRender = (r, _scene, camera) => {
+        const renderer = r as unknown as THREE.WebGPURenderer;
+        const s = tileStride(cellDepth(base, renderer, camera, at, tile.rect), was);
+        if (s !== was) {
+          was = s;
+          piece.geometry = tile.levels[TILE_STRIDES.indexOf(s)];
+        }
+        if (renderer.info.calls !== stat.calls) {
+          stat.calls = renderer.info.calls;
+          stat.triangles = stat.tiles = 0;
+          stat.strides.length = 0;
+        }
+        stat.triangles += piece.geometry.index!.count / 3;
+        stat.tiles++;
+        stat.strides.push(s);
+      };
+      pieces.push(piece);
+    }
+  }
   // The far camera's ground (terrain.ts farGround, farCamera): the same vertices, every second one inside, drawn
   // from the orbit at its default distance and beyond. It shares the terrain's draw range, which crack.ts
   // changes to have its canvas uploaded: whichever grid is drawn sees the change.
-  const far = farGround(terrain.ground, terrain.n);
+  const far = tiles ? null : farGround(terrain.ground, terrain.n);
   if (far) {
     far.drawRange = terrain.ground.drawRange;
     top.onBeforeRender = (r, _scene, camera) => {
@@ -1220,7 +1255,9 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
   const w = terrain.size * 1.03;
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, w), plinthMaterial(env, w / 2, -terrain.depth));
   plinth.position.y = -terrain.depth - 0.6;
-  object.add(top, sides, plinth);
+  if (tiles) object.add(...pieces);
+  else object.add(top);
+  object.add(sides, plinth);
   return {
     object,
     update() {},
@@ -1243,6 +1280,11 @@ export function createGround(terrain: Terrain, env: Env, look: 'a' | 'b', detail
       // (the engine frees the geometry the top holds: that is the terrain's own again, and the far grid goes here)
       top.geometry = terrain.ground;
       far?.dispose();
+      // (the tiles' grids; and no mesh holds the terrain's own grid for the engine to free)
+      if (tiles) {
+        for (const tile of tiles) for (const g of tile.levels) g.dispose();
+        terrain.ground.dispose();
+      }
       (top.material as THREE.Material).dispose();
       detail.tex.dispose();
       detail.lut.dispose();

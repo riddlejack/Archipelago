@@ -17,6 +17,7 @@ import { createCrack, type Crack } from './crack';
 import fellsDoc from './data/fells.json';
 import shoreDoc from './data/shore.json';
 import shore60Doc from './data/shore60.json';
+import shore100Doc from './data/shore100.json';
 import { createEnv, type Env } from './env';
 import { createGround, loadSnowDetail, prefetchSnowDetail, type Ground, type SnowDetail } from './ground';
 import { createPine } from './pine';
@@ -32,7 +33,7 @@ import { PHOTO } from './tree-trace';
 import { GROWN, leanFaces, loadGrown, loadTerrain, prefetchCut, type CutDoc, type CutName, type GrownDoc, type Terrain } from './terrain';
 
 export interface AbiskoOptions {
-  /** the extent: the true-scale shore (66 m; 'shore60' the 60 m one of rounds one and two), or the shore with the
+  /** the extent: the true-scale shore (66 m; 'shore60' the 60 m one of rounds one and two, 'shore100' the 100 m one of round five), or the shore with the
    *  skyline squeezed onto its rim */
   cut?: CutName;
   /** the snow's look, one of two material sets */
@@ -124,7 +125,7 @@ export type AbiskoIslandDef = IslandDef & { abisko: AbiskoChecks };
 type Doc = CutDoc & { site: { lat: number; lon: number }; bin: string };
 // each cut's raster, written by pipeline/island_abisko.py into site/public under the name its JSON gives (too large for
 // git; the script reproduces them)
-const DOCS = { shore: shoreDoc, shore60: shore60Doc, fells: fellsDoc } as unknown as Partial<Record<CutName, Doc>>;
+const DOCS = { shore: shoreDoc, shore60: shore60Doc, shore100: shore100Doc, fells: fellsDoc } as unknown as Partial<Record<CutName, Doc>>;
 // the grown cuts (GROW-SPEC.md), whichever of data/grow.json, grow640.json and grow800.json the pipeline has written
 for (const [path, d] of Object.entries(import.meta.glob('./data/grow*.json', { eager: true, import: 'default' }))) {
   const name = path.replace(/^.*\/(grow\d*)\.json$/, '$1') as CutName;
@@ -176,6 +177,9 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
   // window as the 60 m one did (the default view measured at 2000 x 1200: the 66 m slab at 127.6 m is as wide as the
   // 60 m one at 116, within 0.3 per cent)
   const grow = (grown ? insetDoc!.size_m : doc.size_m) / 60;
+  // the 100 m square (round five) opens at the 66 m cut's pose, so the two are seen side by side from one place: the
+  // pine as large in the window, more snow and ice round it
+  const opens = Math.min(grow, 66 / 60);
   const ends = extremes();
   // what the mount will wait on begins now, while the engine starts the renderer (ISLANDS 12: the island within 2 s):
   // the cut's raster and bake and the workers making its fields (terrain.ts), the snow scan's decode, and the team's
@@ -311,7 +315,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
     camera: {
       fov: 32,
       // (a grown cut opens on a visitor near the pine looking out over the lake: GROWN_START)
-      ...(grown ? grownStart(grown) : { azimuth: 28, elevation: 13, distance: 116 * grow }),
+      ...(grown ? grownStart(grown) : { azimuth: 28, elevation: 13, distance: 116 * opens }),
       minElevation: 8,
       // straight down (Jack could not tilt further down)
       maxElevation: 90,

@@ -100,6 +100,10 @@ export const liveTops = new Set<THREE.MeshBasicNodeMaterial>();
  * B  black ice opened round the click, 0 to 1: the snow lying on the ice is cleared by that much
  * On land the slot does nothing. The default is one black texel: the picture is as it was.
  *
+ * The texture may cover only part of the slab: iceCracks.window(u0, v0, su, sv) names the rectangle it covers in
+ * that uv (its corner and its size), and the tap reads (uv - corner) / size; keep its border texels black, so the
+ * clamp to edge reads nothing outside it. The default window is the whole slab. Set it before the texture.
+ *
  * After redrawing the texture call iceCracks.touch() (setting .texture calls it for you). three only looks at
  * a material's textures again on a frame where it has seen something of the mesh, its material or its lights
  * change, and the ground's top keeps its nodes inside its lighting model, where three does not look: on a held
@@ -112,9 +116,12 @@ export const iceCracks = {
   get texture(): THREE.Texture { return slot.value; },
   set texture(t: THREE.Texture) { slot.value = t; iceCracks.touch(); },
   touch(): void { for (const m of liveTops) m.aoMapIntensity += 1; },
+  window(u0: number, v0: number, su: number, sv: number): void { slotWin.value.set(u0, v0, 1 / su, 1 / sv); },
 };
+/** the slot's window in island uv: its corner, and one over its size */
+const slotWin = uniform(new THREE.Vector4(0, 0, 1, 1));
 /** the slot at an island uv: R core, G lift, B black ice opened */
-export const clickAt = (uvI: N): N => slot.sample(uvI).xyz;
+export const clickAt = (uvI: N): N => slot.sample(uvI.sub(slotWin.xy).mul(slotWin.zw)).xyz;
 
 // ---- the cracks: the network as planes (ground-tex.ts crackNet), on the GPU ----
 
