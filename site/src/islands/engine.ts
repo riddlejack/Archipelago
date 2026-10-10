@@ -11,7 +11,7 @@ import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, ground
 import { bearingToWorld, sunPosition } from './sun';
 import type { ArrivalPhoto, ArrivalShown, BenchOptions, BenchResult, DescentFrom, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
 import { float, sin, smoothstep, uniform, vec4 } from 'three/tsl';
-import { mountWater, type Water, type WaterChecks } from './water';
+import { WATER_DT, mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 import { forgetTextures, prefetchTextures } from './textures';
 
@@ -414,6 +414,8 @@ async function build(
   // where the bed lies under it; a pan's centre rides the same surface
   const stillLevel = def.water && q.get('water') !== 'off' ? def.water.level : null;
   rig.ground = stillLevel === null ? heightAt : (x, z) => Math.max(heightAt(x, z), stillLevel);
+  /** ctx.forCompile: what an island shows (or sets) for each compile's unseen frame, and how it takes it back. */
+  const compileHooks = new Set<() => void | (() => void)>();
   const ctx: IslandContext = {
     def,
     renderer,
@@ -449,6 +451,10 @@ async function build(
     shadows: { dynamic: false, invalidate: light.invalidate },
     requestFrame: () => {
       dirty = true;
+    },
+    forCompile: (fn) => {
+      compileHooks.add(fn);
+      return () => compileHooks.delete(fn);
     },
     hold: (p) => {
       if (revealed) return;
@@ -1273,15 +1279,63 @@ async function build(
     return true;
   };
   const pipelineCount = (): number => (renderer as unknown as { _pipelines?: { caches: Map<string, unknown> } })._pipelines?.caches.size ?? 0;
-  /** The scene compiled as it stands, out-of-view objects included (frustum culling off while it runs). */
+  /** Lab: ?precompile=hidden shows every hidden part for the compile's frame (what ctx.forCompile would do for all of
+   *  them; not the default: a hidden part's own hooks run in that frame, and on High places the shore then drew
+   *  differently, P1). */
+  const precompileHidden = q.get('precompile') === 'hidden';
+  /** A hidden object worth showing for the compile: a group (what it holds decides), or a mesh, line, points or
+   *  sprite whose geometry has something to draw with (an empty geometry is a part not built yet). */
+  const drawableOrGroup = (o: Object3D): boolean => {
+    const d = o as Object3D & { isMesh?: boolean; isLine?: boolean; isPoints?: boolean; isSprite?: boolean; geometry?: { index: unknown; attributes: Record<string, unknown> } };
+    if (!(d.isMesh || d.isLine || d.isPoints || d.isSprite)) return true;
+    const g = d.geometry;
+    return !!g && (g.index !== null || Object.keys(g.attributes).length > 0);
+  };
+  /** The scene compiled as it stands, out-of-view objects included (frustum culling off while it runs), every near
+   *  shadow map drawn (light.forCompile), and what the island's ctx.forCompile hooks show for that frame (types.ts,
+   *  MOUNTING, what the reveal compiles): a part shown only when the eye comes near makes nothing at first sight.
+   *  The shadow maps the frame drew with those parts in are drawn again on the next frame. */
   const compileAll = async (): Promise<number> => {
     const culled: Object3D[] = [];
+    const shown: Object3D[] = [];
     scene.traverse((o) => {
       if (o.frustumCulled) {
         culled.push(o);
         o.frustumCulled = false;
       }
+      if (!o.visible && precompileHidden && drawableOrGroup(o)) {
+        shown.push(o);
+        o.visible = true;
+      }
     });
+    // as soon as the unseen frame is drawn (Frame.compile's `after`), before its pipelines are awaited: frames the
+    // loop draws meanwhile (an antialias change while the island runs) must show the scene as it is
+    const undo: Array<() => void> = [];
+    for (const fn of compileHooks) {
+      try {
+        const back = fn();
+        if (typeof back === 'function') undo.push(back);
+      } catch (e) {
+        console.warn(`island ${def.id}: a forCompile hook failed`, e);
+      }
+    }
+    let restored = false;
+    const restore = (): void => {
+      if (restored) return;
+      restored = true;
+      for (const o of culled) o.frustumCulled = true;
+      for (const o of shown) o.visible = false;
+      for (const back of undo) {
+        try {
+          back();
+        } catch (e) {
+          console.warn(`island ${def.id}: a forCompile hook's undo failed`, e);
+        }
+      }
+      if (shown.length > 0 || compileHooks.size > 0) light.invalidate();
+    };
+    // the near maps drawn in that frame too, whatever the view (light.ts, forCompile; ?nearcompile=off: not)
+    if (q.get('nearcompile') !== 'off') light.forCompile();
     try {
       return await frame.compile(() => {
         updateView();
@@ -1290,9 +1344,9 @@ async function build(
           patches.update(camera, canvas.height);
         }
         water?.beforeScene();
-      });
+      }, restore);
     } finally {
-      for (const o of culled) o.frustumCulled = true;
+      restore();
     }
   };
 
@@ -1326,6 +1380,13 @@ async function build(
   light.invalidate();
   shadowsUntil = performance.now() + (Number(q.get('settle')) || 1500);
   rig.update(0);
+  // The sea takes one step before the first frame: its solver's and its foam's passes are drawn only when it steps,
+  // which the compile does not do (a pass left out of that frame for a pipeline not yet made would leave the
+  // ping-pong a step behind), and the first frame does not either (no time has passed), so their pipelines were made
+  // on the second frame, the first one shown (Australia and Sand to sea: four, P1). Here they are made on this thread
+  // with the first frame's, unseen; the sea is one step (1/120 s) ahead of its clock from then on.
+  // ?seastep=off: not (as before)
+  if (water && !governor.spec.still && q.get('seastep') !== 'off') water.advance(WATER_DT);
   draw(0);
   dirty = false;
   await gpuDone();

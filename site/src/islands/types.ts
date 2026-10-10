@@ -20,6 +20,23 @@
 // first from its level-3 preview and swapped for the full map after the first frame, the same texel for texel
 // from level 3 down, so the island changes no line (textures.ts, PREVIEWS; `?maps=full` loads them whole). The mount's phases are performance marks `island:<phase>`
 // (tools/page-checks/load.mjs prints them); `info().pipelines` counts what was compiled where.
+// What the reveal compiles (P1, October 10): a pipeline three meets for the first time after the reveal is made
+// there and then, on the page's thread (about 33 ms a frame on his Mac, 80 to 160 ms on an ordinary laptop for a
+// few dozen). The compile's unseen frame draws the whole scene with frustum culling off, the slab's shadow map and
+// every near shadow map whatever the view (light.ts, forCompile), and the sea takes one step before the first frame
+// (its solver's and foam's passes). What it cannot see is a part that is hidden (`visible = false`) at the reveal
+// and shown later, when the eye comes near or the island's clock says so: give the engine the way to show it for
+// that frame with `ctx.forCompile(fn)`. fn runs just before each compile's frame (the reveal's two, and an
+// antialias change's); it shows or sets what it must and returns a function that puts it back, which runs as soon
+// as the frame is drawn (nothing is shown in between):
+//   ctx.forCompile(() => { far.visible = true; return () => { far.visible = false; }; });
+// A part shown so draws in that frame with whatever it holds then (an instanced mesh with count 0 still makes its
+// pipelines); its onBeforeRender and its material's own passes run in that frame, so a part whose hooks bake or
+// accumulate something should not be shown this way. The shadow maps are drawn again after. The kit's
+// `forCompile()` (kit/plants) is the same idea for its batches and is called by the island at build. The lab's
+// ?precompile=hidden shows every hidden part so (not the default: on High places the shore came out differently).
+// tools/page-checks/compiles.mjs names every pipeline made after the reveal, through the audit's low flight and
+// fast move: the goal is none.
 // One island is alive at a time. The engine keeps ONE renderer and one GPU context for the page's life: dispose
 // takes the island's geometry, materials, shadow map and render targets and removes the canvas from the host;
 // the next mountIsland draws with the same renderer. (A renderer is rebuilt only if the next island asks for a
@@ -1356,6 +1373,10 @@ export interface IslandContext {
   /** Hold the reveal until this settles (resolved or failed; at most 8 s): for a part the island loads or builds
    *  after `build` returns (MOUNTING). Ignored after the reveal. */
   hold: (p: Promise<unknown>) => void;
+  /** Show (or set) for each compile's unseen frame what the island shows only later, so its first sight makes
+   *  nothing (MOUNTING, what the reveal compiles); fn returns the function that puts it back. Return value:
+   *  unregister. */
+  forCompile: (fn: () => void | (() => void)) => () => void;
   /** The void's two colours as shown. Write to them (`.set`, `.setRGB`, `.lerp`); the engine redraws the void. */
   void: { centre: Color; corner: Color };
   /** The tone-mapping exposure. Writable from a frame hook. */

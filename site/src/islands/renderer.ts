@@ -416,8 +416,10 @@ export interface Frame {
    * (compileAsync itself was tried, October 8: before the pass's first frame its target still had a 24-bit depth,
    * so none of its pipelines were the frame's; it awaits each pipeline in turn; and it misses the shadow map's.
    * Holy Cities: 95 made by it, 150 more by the first frame, the reveal 0.8 s later.)
+   * `after` runs once that frame is drawn, before anything else is drawn or awaited (the engine hides again there
+   * what it showed for the compile).
    */
-  compile: (before: () => void) => Promise<number>;
+  compile: (before: () => void, after?: () => void) => Promise<number>;
   /** ms spent in compile so far: the unseen frames' own time (mostly three building shaders) and the wait after. */
   compileMs: { build: number; wait: number };
   /**
@@ -668,7 +670,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   const pipes = (renderer as unknown as { _pipelines?: PipeCache })._pipelines;
   /** ms spent in compile: drawing the unseen frame (the shaders built on this thread), and waiting for the GPU's pipelines */
   const compileMs = { build: 0, wait: 0 };
-  const compile = async (before: () => void): Promise<number> => {
+  const compile = async (before: () => void, after?: () => void): Promise<number> => {
     const n0 = pipes?.caches.size ?? 0;
     if (!pipes || typeof pipes.getForRender !== 'function' || typeof pipes.updateForRender !== 'function') return 0;
     const pending: Promise<unknown>[] = [];
@@ -691,6 +693,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       }
     } finally {
       delete (pipes as Partial<PipeCache>).updateForRender;
+      after?.();
     }
     // that frame was drawn to the canvas: draw the one in force over it, so it is never shown
     if (next) pipeline.render();

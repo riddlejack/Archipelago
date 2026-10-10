@@ -160,6 +160,12 @@ export interface IslandLight {
   update: (mapSize: number, camera?: Camera, heightAt?: (x: number, z: number) => number) => boolean;
   /** Draw the shadow maps again on the next frame. */
   invalidate: () => void;
+  /** Draw every near map in the next frame whatever the view, where it stands (engine.ts, the reveal's compile):
+   *  its casters' shadow pipelines are made then, unseen, with the rest. A map not in force is drawn there and not
+   *  read (its `on` is 0); one in force is drawn as it is. Three makes a caster's shadow shader once per map, not once
+   *  for all (an instanced mesh of up to 1000 instances binds its matrices as a uniform buffer named afresh at each
+   *  build: Abisko's crust, Sand to sea's balusters), so drawing the slab's map alone at the compile is not enough. */
+  forCompile: () => void;
   dispose: () => void;
 }
 
@@ -342,14 +348,27 @@ class LayerShadowNode extends ShadowNode {
   }
 }
 
-/** The slab's map as three draws it, its target made once and handed out early: the blocker search reads its depths. */
+/**
+ * The slab's map as three draws it, its target made once and handed out early: the blocker search reads its depths.
+ * Its colour attachment is one byte a texel, as the near maps' is (NearArray): three reads a shadow map's colour only
+ * for transmitted shadows, which the islands never ask for, and a caster's pipeline depends on the attachment's
+ * format, so with the two the same the near maps draw with the pipelines the reveal made for the slab's map (with
+ * three's RGBA they were made at first sight, when the eye first came near the ground: Holy Cities 47 in the audit's
+ * low flight; P1, October 10). A 4096 map's colour is 16 MB rather than 64. ?slabmap=rgba: three's, as before.
+ */
 class SlabShadowNode extends ShadowNode {
   private target: { shadowMap: RenderTarget; depthTexture: DepthTexture } | null = null;
   setup(builder: NodeBuilder) {
     return bareShadowSetup(this, builder);
   }
   setupRenderTarget(shadow: LightShadow, builder: NodeBuilder) {
-    this.target ??= (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder);
+    if (!this.target) {
+      this.target = (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder);
+      if (typeof location === 'undefined' || new URLSearchParams(location.search).get('slabmap') !== 'rgba') {
+        this.target.shadowMap.texture.format = RedFormat;
+        this.target.shadowMap.texture.type = UnsignedByteType;
+      }
+    }
     return this.target;
   }
 }
@@ -849,6 +868,10 @@ export function makeLight(
     invalidate: () => {
       sun.shadow.needsUpdate = true;
       for (const c of cascades) if (c.state.valid) c.shadow.needsUpdate = true;
+    },
+    forCompile: () => {
+      if (!nearWanted) return;
+      for (const c of cascades) c.shadow.needsUpdate = true;
     },
     dispose: () => {
       sun.dispose();
