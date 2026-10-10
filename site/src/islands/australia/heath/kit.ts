@@ -20,6 +20,9 @@ import { HEATH_LIBRARY, TALL, speciesAt } from './species';
 
 export interface HeathKit {
   plants: KitPlants;
+  /** the kit's plants on the cliff's bank (round five, edge): how many, and of the clumps asked for, how many */
+  bank: { plants: number; tufts: number; clumps: number; lip: number };
+  bankCheck(): { worst: number; at: number[]; over: number };
   /** every plant the kit grows (east = x, north = -z, width, height): what the ground's stand seen low is made from (heath.ts standCover) */
   records: readonly PlantRecord[];
   /** resolves when the library is grown, the far pictures taken and every near draw shown for the compile */
@@ -50,7 +53,22 @@ export function warmKit(q: URLSearchParams): void {
   warmLibrary(kitLibrary(q));
 }
 
-export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number }): HeathKit {
+/**
+ * THE BANK (round five, edge; his review 5: the edge's plants still coarse, the clifftop's better). The cliff's bank over the cap is the cliff's own mesh (cliff.ts), 9 to 37 m above
+ * the heightfield behind it, and cliff.ts plants it through heath.ts plantClump: wind-shorn shrub clumps and tussock
+ * clumps in drifts. Until now those were the old heath's lobes at every distance (a chain of blue-grey domes from 40 m
+ * on). Here each is grown by the kit as the clifftop's are: a shrub clump as field.ts's shrub record at the lip (d 0,
+ * steep 1: 0.3 to 0.4 m tall, the file's lip), split as the clifftop's drifts are; a tussock clump as its tufts of poa.
+ * Their feet are the bank's: `asked` is runs of five (x, y, z, size, kind: 0 a tussock clump, else field.ts's KIND of
+ * shrub), y on the cliff's mesh. Each foot carries the plane fitted through its neighbours' feet (within 2.5 m), so
+ * the ground's height the kit asks for (a plant's foot, its shade's tilt) is the bank's within 0.75 m of a bank plant
+ * and the heightfield's elsewhere.
+ */
+export interface BankClumps {
+  asked: readonly number[];
+}
+
+export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unknown): void }, opts: { windFrom: number; windSpeed: number; upDeg: number }, bankIn?: BankClumps): HeathKit {
   const hf = ctx.heightfield!;
   const q = ctx.query;
   const num = (k: string, d: number) => { const v = Number(q.get(k)); return q.has(k) && Number.isFinite(v) ? v : d; };
@@ -67,17 +85,12 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const windYaw = leeYaw(from, 0);
   const ca = Math.cos(windYaw), sa = Math.sin(windYaw);
   let split = 0;
-  for (let i = 0; i < S.count; i++) {
-    const o = i * PLANT;
-    const x = S.data[o], z = S.data[o + 1], R = S.data[o + 2], kind = S.data[o + 4], tint = S.data[o + 5], d = S.data[o + 6], steep = S.data[o + 7];
-    if (kind === KIND.CUSHION) {
-      records.push({ east: x, north: -z, species: 'cushion', width: Math.max(0.5, 2 * R), height: Math.min(0.42, Math.max(0.2, S.data[o + 3])), yaw: leeYaw(from, (own(x, z, 1) - 0.5) * 0.9), hue: tint * 2 - 1 });
-      continue;
-    }
+  /** one shrub record of field.ts as the kit's plants (pushed to `dst`) */
+  const shrub = (dst: PlantRecord[], x: number, z: number, R: number, kind: number, tint: number, d: number, steep: number): void => {
     // the lobes' reach is about 1.15 of R (field.ts addShrub: lobes to 0.58 R out, each 0.5 to 0.7 R across)
     const W = 2 * R * 1.15;
     const n = W > SPLIT ? Math.ceil((W / 2.1) ** 2 * 0.75) : 1;
-    if (n > 1) split++;
+    if (n > 1 && dst === records) split++;
     const w = n > 1 ? Math.min(2.8, Math.max(0.8, (W / Math.sqrt(n)) * 1.25)) : W;
     for (let k = 0; k < n; k++) {
       // (a drift's rim is ragged, not cut (heath-look-3): its outer plants stand a little out from the footprint,
@@ -94,8 +107,17 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
       const wk = n === 1 ? w : Math.max(0.6, w * (0.7 + 0.55 * own(e, nn, 9)) * (1 - 0.3 * rim));
       const lee = sp === 'beard-heath' && d > 50 && own(e, nn, 3) < 0.08 ? 1.7 : 1;
       const h = (0.42 + 0.9 * ramp(12, 70, d)) * (0.78 + 0.44 * own(e, nn, 5)) * TALL[sp] * (1 - 0.25 * steep) * lee * (1 - 0.35 * rim);
-      records.push({ east: e, north: nn, species: sp, width: wk, height: Math.min(2.4, Math.max(0.3, Math.min(h, wk * 0.95))), yaw: leeYaw(from, (own(e, nn, 1) - 0.5) * 0.9), hue: tint * 2 - 1 });
+      dst.push({ east: e, north: nn, species: sp, width: wk, height: Math.min(2.4, Math.max(0.3, Math.min(h, wk * 0.95))), yaw: leeYaw(from, (own(e, nn, 1) - 0.5) * 0.9), hue: tint * 2 - 1 });
     }
+  };
+  for (let i = 0; i < S.count; i++) {
+    const o = i * PLANT;
+    const x = S.data[o], z = S.data[o + 1], R = S.data[o + 2], kind = S.data[o + 4], tint = S.data[o + 5], d = S.data[o + 6], steep = S.data[o + 7];
+    if (kind === KIND.CUSHION) {
+      records.push({ east: x, north: -z, species: 'cushion', width: Math.max(0.5, 2 * R), height: Math.min(0.42, Math.max(0.2, S.data[o + 3])), yaw: leeYaw(from, (own(x, z, 1) - 0.5) * 0.9), hue: tint * 2 - 1 });
+      continue;
+    }
+    shrub(records, x, z, R, kind, tint, d, steep);
   }
   const T = field.tufts;
   for (let i = 0; i < T.count; i++) {
@@ -105,13 +127,55 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   }
   const [bx0, bz0, bx1, bz1] = field.ground.bounds;
   const bounds: [number, number, number, number] = [bx0 - 1, -bz1 - 1, bx1 + 1, -bz0 + 1];
+
+  // ---- the bank (above): its clumps as the kit's plants, each foot on the plane of its neighbours' feet
+  const A = bankIn?.asked ?? [];
+  const nA = Math.floor(A.length / 5);
+  const feet = new BankFeet(A, nA);
+  const bankRecords: PlantRecord[] = [];
+  let bankTufts = 0, bankLip = 0;
+  for (let i = 0; i < nA; i++) {
+    const x = A[i * 5], z = A[i * 5 + 2], size = A[i * 5 + 3], kind = A[i * 5 + 4];
+    // (the bank's lowest clumps, over the cap: a plant's own shade, laid on its plane, runs out over the cap's drop
+    // and shows as a dark wedge on the face; the clumps with nothing below them within 2.5 m are left out)
+    if (feet.lowest(i)) { bankLip++; continue; }
+    const before = bankRecords.length;
+    if (kind === 0) {
+      // (heath.ts plantClump's tussock clump: about one tuft per 0.12 m2 of its disc, 0.35 to 0.75 m)
+      const n = Math.max(1, Math.round((size * size) / 0.12));
+      for (let q = 0; q < n; q++) {
+        const a = own(x, z, 31 + q) * Math.PI * 2, r = q === 0 ? 0 : size * Math.sqrt(own(x, z, 41 + q));
+        const h = 0.35 + 0.4 * own(x, z, 51 + q);
+        bankRecords.push({ east: x + Math.cos(a) * r, north: -(z + Math.sin(a) * r), species: 'poa', width: 2 * h * (0.55 + 0.35 * own(x, z, 61 + q)), height: h });
+      }
+      bankTufts += bankRecords.length - before;
+    } else {
+      // (the lip of the clifftop: d 0, steep 1)
+      shrub(bankRecords, x, z, size, kind, own(x, z, 71), 0, 1);
+    }
+    // (and none carried more than 0.35 m downhill of its clump: a tuft or a split shrub's part spread past the lip)
+    let kept = before;
+    for (let k = before; k < bankRecords.length; k++) {
+      const r = bankRecords[k];
+      if (feet.downhill(i, r.east - x, -r.north - z) > 0.35) continue;
+      bankRecords[kept++] = r;
+    }
+    if (kind === 0) bankTufts -= bankRecords.length - kept;
+    bankRecords.length = kept;
+    for (let k = before; k < bankRecords.length; k++) feet.own(bankRecords[k].east, -bankRecords[k].north, i, bankRecords[k].width / 2);
+  }
+  for (const r of bankRecords) {
+    bounds[0] = Math.min(bounds[0], r.east - 1); bounds[2] = Math.max(bounds[2], r.east + 1);
+    bounds[1] = Math.min(bounds[1], r.north - 1); bounds[3] = Math.max(bounds[3], r.north + 1);
+    records.push(r);
+  }
   const library = kitLibrary(q);
   const placement = placeFromRecords(records, library, bounds);
   const sd = ctx.sunDirection;
   const plants = createPlants({
     library,
     placement,
-    heightAt: (e, n) => hf.heightAt(e, -n),
+    heightAt: (e, n) => feet.heightAt(e, -n) ?? hf.heightAt(e, -n),
     bounds,
     wind: { speed: opts.windSpeed, fromDeg: from },
     sun: [sd.x, -sd.z, sd.y],
@@ -119,7 +183,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     grazeCut: num('kitGraze', KIT.graze),
     grassPx: num('kitGrassPx', KIT.grassPx),
     triangles: num('kitTris', KIT.triangles),
-    groundShade: true,
+    groundShade: q.get('kitShade') !== '0',   // (lab: ?kitShade=0 leaves the plants' own shade out)
   });
   plants.object.name = 'australia heath (kit)';
   parent.add(plants.object);
@@ -151,6 +215,19 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
   const sun = new Vector3();
   return {
     plants,
+    bank: { plants: bankRecords.length - bankTufts, tufts: bankTufts, clumps: nA, lip: bankLip },
+    bankCheck: () => {
+      // (lab: the ground the kit reads at each plant and its probes, as field.ts asks: the steepest rise, and where)
+      const H = (e: number, n: number) => feet.heightAt(e, -n) ?? hf.heightAt(e, -n);
+      let worst = 0, at: number[] = [], over = 0;
+      for (const r of records) {
+        const e = Math.fround(r.east), n = Math.fround(r.north);
+        const g = Math.max(Math.abs(H(e + 0.5, n) - H(e - 0.5, n)), Math.abs(H(e, n + 0.5) - H(e, n - 0.5)));
+        if (g > 2) over++;
+        if (g > worst) { worst = g; at = [e, n, H(e, n), hf.heightAt(e, -n), H(e + 0.5, n), H(e - 0.5, n), H(e, n + 0.5), H(e, n - 0.5), bankRecords.includes(r) ? 1 : 0]; }
+      }
+      return { worst, at, over };
+    },
     records,
     ready,
     frame(dt, t) {
@@ -213,4 +290,99 @@ function driver(plants: KitPlants, camera: PerspectiveCamera): { frame: (dt: num
     stale = false;
   };
   return { frame, stats: () => ({ selections, lastMs, worstMs }) };
+}
+
+/**
+ * The bank's feet (mountKit, the bank): each clump's foot (x, y, z on the cliff's mesh) with the plane fitted through
+ * its neighbours' feet within 2.5 m (least squares; flat where fewer than four or they lie in a line), and each kit
+ * plant grown from it indexed by its own foot. heightAt(x, z) is the plane of the nearest plant's clump within 0.75 m
+ * (a plant's foot and the kit's probes half a metre either side of it), less a sink of a quarter of its radius times
+ * the slope and 8 cm (a wide crown on a 35-degree bank is let into its uphill side rather than floating off its
+ * downhill side, and its shade, laid on the plane, under the mesh's own lumps), or null away from the bank.
+ */
+class BankFeet {
+  private readonly y: Float32Array;
+  private readonly gx: Float32Array;
+  private readonly gz: Float32Array;
+  private readonly low: Uint8Array;
+  private readonly cells = new Map<number, number[]>();
+  /** per plant: x, z, clump, sink */
+  private readonly plants: number[] = [];
+  private static readonly R = 0.75;
+  constructor(private readonly A: readonly number[], n: number) {
+    this.y = new Float32Array(n); this.gx = new Float32Array(n); this.gz = new Float32Array(n); this.low = new Uint8Array(n).fill(1);
+    const grid = new Map<number, number[]>();
+    const key = (i: number, j: number) => (i + 32768) * 65536 + (j + 32768);
+    const C = 2.5;
+    for (let i = 0; i < n; i++) {
+      const k = key(Math.floor(A[i * 5] / C), Math.floor(A[i * 5 + 2] / C));
+      (grid.get(k) ?? grid.set(k, []).get(k)!).push(i);
+    }
+    for (let i = 0; i < n; i++) {
+      const x0 = A[i * 5], y0 = A[i * 5 + 1], z0 = A[i * 5 + 2];
+      this.y[i] = y0;
+      // y - y0 = gx dx + gz dz, through the neighbours (the normal equations of a plane through this foot)
+      let sxx = 0, sxz = 0, szz = 0, sxy = 0, szy = 0, m = 0;
+      const ci = Math.floor(x0 / C), cj = Math.floor(z0 / C);
+      for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) for (const j of grid.get(key(a, b)) ?? []) {
+        const dx = A[j * 5] - x0, dz = A[j * 5 + 2] - z0, dy = A[j * 5 + 1] - y0;
+        if (j === i || dx * dx + dz * dz > C * C || Math.abs(dy) > 2.5 * C) continue;
+        sxx += dx * dx; sxz += dx * dz; szz += dz * dz; sxy += dx * dy; szy += dz * dy; m++;
+      }
+      const det = sxx * szz - sxz * sxz;
+      if (m >= 3 && det > 1e-3 * (sxx + szz) ** 2) {
+        // (no steeper than 60 degrees: a fit across a step of the bank)
+        let gx = (sxy * szz - szy * sxz) / det, gz = (szy * sxx - sxy * sxz) / det;
+        const g = Math.hypot(gx, gz), cap = Math.tan((60 * Math.PI) / 180);
+        if (g > cap) { gx *= cap / g; gz *= cap / g; }
+        this.gx[i] = gx; this.gz[i] = gz;
+      }
+    }
+    // the lowest row: no clump below by 0.35 m within 2.5 m downhill (inside 50 degrees of the plane's fall)
+    for (let i = 0; i < n; i++) {
+      const x0 = A[i * 5], y0 = A[i * 5 + 1], z0 = A[i * 5 + 2], g = Math.hypot(this.gx[i], this.gz[i]);
+      const ci = Math.floor(x0 / C), cj = Math.floor(z0 / C);
+      for (let a = ci - 1; a <= ci + 1 && this.low[i]; a++) for (let b = cj - 1; b <= cj + 1 && this.low[i]; b++) for (const j of grid.get(key(a, b)) ?? []) {
+        const dx = A[j * 5] - x0, dz = A[j * 5 + 2] - z0, dy = A[j * 5 + 1] - y0, d = Math.hypot(dx, dz);
+        if (j === i || d > C || dy > -0.35) continue;
+        if (g < 0.05 || -(dx * this.gx[i] + dz * this.gz[i]) / (d * g) > 0.64) { this.low[i] = 0; break; }
+      }
+    }
+  }
+  /** metres an offset (dx, dz) from clump i's foot runs down its plane's fall */
+  downhill(i: number, dx: number, dz: number): number {
+    const g = Math.hypot(this.gx[i], this.gz[i]);
+    return g < 0.05 ? 0 : -(dx * this.gx[i] + dz * this.gz[i]) / g;
+  }
+  /** clump i has no clump of the bank below it (by 0.35 m) within 2.5 m: the lowest row, over the cap */
+  lowest(i: number): boolean {
+    return this.low[i] === 1;
+  }
+  private static key(x: number, z: number): number {
+    return (Math.floor(x / BankFeet.R) + 32768) * 65536 + (Math.floor(z / BankFeet.R) + 32768);
+  }
+  /** a kit plant at (x, z), grown from clump i, of crown radius r */
+  own(x: number, z: number, i: number, r: number): void {
+    const p = this.plants.length / 4;
+    this.plants.push(x, z, i, 0.08 + 0.25 * r * Math.hypot(this.gx[i], this.gz[i]));
+    const k = BankFeet.key(x, z);
+    (this.cells.get(k) ?? this.cells.set(k, []).get(k)!).push(p);
+  }
+  heightAt(x: number, z: number): number | null {
+    if (this.plants.length === 0) return null;
+    const R = BankFeet.R, ci = Math.floor(x / R), cj = Math.floor(z / R);
+    let best = R * R, bp = -1;
+    for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) {
+      const list = this.cells.get((a + 32768) * 65536 + (b + 32768));
+      if (!list) continue;
+      for (const p of list) {
+        const d = (this.plants[p * 4] - x) ** 2 + (this.plants[p * 4 + 1] - z) ** 2;
+        if (d < best) { best = d; bp = p; }
+      }
+    }
+    if (bp < 0) return null;
+    const i = this.plants[bp * 4 + 2];
+    const A = this.A;
+    return this.y[i] + this.gx[i] * (x - A[i * 5]) + this.gz[i] * (z - A[i * 5 + 2]) - this.plants[bp * 4 + 3];
+  }
 }
