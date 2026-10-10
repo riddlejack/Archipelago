@@ -330,6 +330,15 @@ export async function build(ctx: IslandContext): Promise<void> {
   hide([tuftFull.mesh], 'tufts');
   hide([canopy.mesh], 'canopy');
   hide([...cliffSimple.meshes, ...cliffSprigs.meshes, cliffTuftLite.mesh, cliffTuftFull.mesh], 'cliff');
+  // the layers hidden until they hold instances are drawn once in the reveal's compile (the manual, MOUNTING), so
+  // their pipelines and the canopy's 13.6 MB height texture go up at load, not in the first flight
+  ctx.forCompile(() => {
+    const hid = group.children.filter((m) => !m.visible);
+    for (const m of hid) m.visible = true;
+    return () => {
+      for (const m of hid) m.visible = false;
+    };
+  });
   const store = storeOf(ctx);
   // (lab, round five edge: ?edgeOff=drapes,slump,clumps,bank,banktufts,mats,kit leaves those out, and
   // __heath.off('...') does it live, for finding what draws the brink: drapes the mats hung over the brink, slump the
