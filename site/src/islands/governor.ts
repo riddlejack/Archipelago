@@ -24,6 +24,16 @@
 // refresh rate where it is within 6% of one; prime() gives it a head start from frames measured before the
 // first draw). Intervals between drawn frames are judged against that period times the stride in force.
 //
+// A moment's load is not a slow machine (October 10, P2). The low flight over Australia drew most frames on time (the
+// median 16.7 ms at 60 Hz, the GPU's median 11 ms) with bursts of late ones (7.5% over 25 ms), and the uneven test
+// alone took it from tier 0 to 1 in a second and to 2 two seconds later, a quarter of the pixels for a picture whose
+// median frame was on time. So the tests are now two. Heavy (most frames late: the median, or p75 with the mean)
+// steps as before, after two windows. Uneven alone (one frame in twelve a period too long, the median on time) still
+// locks a fast display to its half rate after two windows (the judder it was made for), but costs a tier only when
+// it lasts UNEVEN_WINDOWS in a row (three seconds), and never more than one: below tier 1 only heavy windows step. A
+// slow machine is still let down in a second, and one that judders for three seconds on end in a tier.
+// ?steprule=old (lab): the rule before, uneven or heavy alike, two windows, any tier.
+//
 // Debug: ?tier=2 holds a tier (and the rate as it stands, and the island's antialias); ?rate=60 forces the lock;
 // ?governor logs each change.
 // prefers-reduced-motion starts, and stays, at tier 4.
@@ -38,6 +48,8 @@ const RETRY_WINDOWS = 40;
  *  second, three quarters of its frames counted late, and the island locked to 60 before it had drawn its fifth
  *  frame). Three seconds. */
 const WARM_WINDOWS = 6;
+/** Uneven windows in a row (none heavy needed) before an uneven picture costs a tier (three seconds). */
+const UNEVEN_WINDOWS = 6;
 const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
 
 export interface TierSpec {
@@ -101,6 +113,9 @@ export class IslandGovernor {
   private settle = WARM_WINDOWS;
   private good = 0;
   private slowRun = 0;
+  private heavyRun = 0;
+  /** ?steprule=old: the rule before (any slow window, uneven or heavy, counts toward every step) */
+  private oldRule: boolean;
   private retried = false;
   private fails = new Map<number, number>();
   private listeners = new Set<Listener>();
@@ -114,6 +129,7 @@ export class IslandGovernor {
     if (this.forced !== null) this.tier = this.forced;
     if (q.get('rate') === '60') this.lock = 'forced';
     this.log = q.has('governor');
+    this.oldRule = q.get('steprule') === 'old';
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
   }
 
@@ -219,21 +235,30 @@ export class IslandGovernor {
     // four hundred times in twelve seconds, which judders worse than a steady 60 and which the two tests above
     // let through
     const late = s.filter((d) => d > P * 1.5).length / s.length;
-    const slow = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25) || late >= 0.08;
+    const heavy = med > P * 1.35 || (p75 > P * 1.6 && mean > P * 1.25);
+    const slow = heavy || late >= 0.08;
     this.slowRun = slow ? this.slowRun + 1 : 0;
-    const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms, ${(late * 100).toFixed(0)}% late against ${P.toFixed(1)} ms`;
+    this.heavyRun = heavy ? this.heavyRun + 1 : 0;
+    const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms, ${(late * 100).toFixed(0)}% late against ${P.toFixed(1)} ms${heavy ? '' : ', uneven'}`;
+    // what may cost quality (the antialias, a tier): heavy windows, two in a row; or an uneven picture that lasts,
+    // from tier 0 only (a moment's load, above)
+    const stepping = this.oldRule ? this.slowRun >= 2 : this.heavyRun >= 2 || (this.slowRun >= UNEVEN_WINDOWS && this.tier === 0);
     if (slow && this.slowRun >= 2) {
       // first the rate: a fast display that cannot be held is locked to a clean half before any tier is lost
       if (this.lock === 'off' && this.canLock) {
         this.slowRun = 0;
+        this.heavyRun = 0;
         this.good = 0;
         this.settle = 1;
         this.set(this.tier, this.retried ? 'session' : 'on', why);
         return;
       }
+    }
+    if (slow && stepping) {
       // then the antialias, at full pixels, before any pixel is given up
       if (this.tier === 0 && this.aaStep && !this.postAA && this.forced === null) {
         this.slowRun = 0;
+        this.heavyRun = 0;
         this.good = 0;
         this.settle = 1;
         this.fails.set(0, (this.fails.get(0) ?? 0) + 1);
@@ -243,6 +268,7 @@ export class IslandGovernor {
       const enough = this.tier + 1 >= TIER_MAX ? med > P * 1.35 : true;
       if (enough && this.tier < TIER_MAX) {
         this.slowRun = 0;
+        this.heavyRun = 0;
         this.good = 0;
         this.settle = 1;
         const rung = this.tier === 0 && this.postAA ? AA_RUNG : this.tier;
