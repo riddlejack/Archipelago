@@ -24,7 +24,7 @@ import { Fn, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dF
 import { filteredPulse, filteredPulsePeriodic } from '../../tsl-helpers';
 import type { IslandContext, TslNode } from '../../types';
 import { stripBounce } from './bounce';
-import { REF } from './face';
+import { REF, SLOT_D, SLOT_HW, SLOT_REACH } from './face';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -111,6 +111,12 @@ const MKW_SOFT: [number, number] = [0.25, 0.65];
  *  the screen gradient from v[0] to v[1]) the crisp core's threshold is t, and the trough's light outside it takes the
  *  wall's normal from n[0] to n[1] of the occlusion. */
 const SLOTC = { t: 0.28, n: [0.03, 0.15] as [number, number], v: [0.55, 0.8] as [number, number] };
+/** (round five, faces7) The slots and clefts cut per pixel (cliffMaterial): the walls at w of the groove's half-width
+ *  either side (make_face.py's half-width, 0.6 to 1.5 m: at 0.8 the 2-20 m share at 002/008 went 0.491/0.470 to
+ *  0.451/0.461, at 0.62 0.514/0.498, his 0.533/0.497), ragged by jit (m), its line wandering wan (m), the floor dk of
+ *  its depth in, and fill of the light the walls deny it given back (between them: at 0.15 the floor near black, the
+ *  100 m face's fine contrast 0.46 against today's 0.24 and his 0.15; at 0.3, 0.40 and the 2-20 m share 0.534/0.503). */
+const SLOT = { w: 0.62, dk: 1.0, jit: 0.05, fill: 0.3, wan: 0.12 };
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];
@@ -134,7 +140,7 @@ const CHROMA = {
 export interface StainMap { texture: DataTexture; wall: number; s0: number; ds: number; ns: number; y0: number; dy: number; ny: number }
 /** (faces4) The face's occlusion as a texture (face.ts occMap): walls stacked `stride` rows apart, rows from y0 every dy. */
 export interface OccTex { texture: DataTexture; width: number; height: number; stride: number; y0: number; dy: number }
-export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null }
+export interface CliffTextures { bedDiff: Texture; bedNor: Texture; pitDiff: Texture; pitNor: Texture; soil: Texture; noise: DataTexture; relief: Texture; stain?: StainMap | null; occ?: OccTex | null; slot?: OccTex | null }
 
 export async function loadTextures(ctx: IslandContext): Promise<CliffTextures> {
   labSwitches(ctx);
@@ -416,6 +422,69 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   if (ocOn && SC.on) {
     const kF: N = smoothstep(SC.n[0], SC.n[1], ocQS).mul(float(1).sub(ocCore)).mul(ocVert);
     nLit = normalize(mix(nLit, normalize(vec3(SEAW.x, 0, SEAW.y)), kF));
+  }
+  const sunDir = uniform(new Vector3(0, 1, 0));
+  const placeSun = (): void => {
+    (sunDir.value as Vector3).copy(ctx.sunDirection as Vector3).normalize();
+  };
+  placeSun();
+  ctx.onFrame(placeSun);
+  // ---- (round five, faces7) the slots cut per pixel (face.ts slotMap; make_face.py leaves them out of the field). Each
+  // is a groove: walls square to the face SLOT.w of its half-width either side of its line (ragged by SLOT.jit), its
+  // floor SLOT.dk of its depth in. The eye's ray through the pixel goes in until it meets the floor or a wall (the
+  // groove's own parallax: obliquely one wall shows, the floor narrows), and what it meets is lit as a groove's
+  // surface is: its normal, and what the walls leave it of the sky and the beach (cosine-weighted, the groove taken as
+  // long: the floor between its two walls, a wall over the far lip), lifted by SLOT.fill for the light between the
+  // walls. Its edges are a pixel wide wherever it is, not the stations' metre. Lab: ?cliffslot=0 leaves them out
+  // (the field without its troughs: with FACE_SLOT_FIELD=1 at bake, the before); ?cliffslot=w,dk,jit,fill[,wan]
+  let slotVis: N = float(1);
+  let slotDbg: N = vec3(0);
+  const slq = (ctx.query.get('cliffslot') ?? '').split(',').map(Number);
+  const SL = { ...SLOT };
+  if (slq.length >= 4 && slq.every(Number.isFinite)) [SL.w, SL.dk, SL.jit, SL.fill, SL.wan] = [...slq, SL.wan];
+  const STx = tex.slot;
+  if (STx && ctx.query.get('cliffslot') !== '0' && ctx.query.get('cliffr5') !== '0') {
+    const sS: N = A.x.sub(A.x.div(10000).floor().mul(10000));
+    const wS: N = A.x.div(10000).floor();
+    const sp: N = texture(STx.texture, vec2(sS.add(0.5).div(STx.width), wS.mul(STx.stride).add(wp.y.sub(STx.y0).div(STx.dy)).add(0.5).div(STx.height)));
+    const valid: N = float(1).sub(smoothstep(0.04, 0.12, min(sp.a, float(1).sub(sp.a))));
+    // the line wanders a little down the wall (wan m over about 3 m: a cleft's joint is not ruled)
+    const nW3: N = texture(tex.noise, vec2(sS.div(40 * 8).add(0.71), wp.y.div(3 * 8)));
+    const dT: N = sp.r.mul(2 * SLOT_REACH).sub(SLOT_REACH).sub(nW3.r.sub(NMEAN.r).div(0.15).mul(SL.wan));
+    const Dp: N = sp.b.mul(SLOT_D * SL.dk);
+    const gate: N = valid.mul(float(1).sub(A.y)).mul(step(wp.y, U4.w)).mul(smoothstep(0.03, 0.25, Dp));
+    // the walls either side, each ragged on its own (the noise's slow along the wall: the same at every pixel of a row)
+    const hw: N = sp.g.mul(SLOT_HW * SL.w);
+    const nE: N = texture(tex.noise, vec2(sS.div(40 * 8), wp.y.div(0.7 * 8)));
+    const nE2: N = texture(tex.noise, vec2(sS.div(40 * 8).add(0.37), wp.y.div(0.23 * 8)));
+    const xR: N = hw.add(nE.r.sub(NMEAN.r).add(nE2.g.sub(NMEAN.g).mul(0.5)).div(0.15).mul(SL.jit)).max(0.08);
+    const xL: N = hw.add(nE.b.sub(NMEAN.b).add(nE2.a.sub(NMEAN.a).mul(0.5)).div(0.15).mul(SL.jit)).max(0.08).negate();
+    const Wd: N = xR.sub(xL);
+    // the groove's frame: the facet's own normal (level) and along it
+    const Nh: N = normalize(vec3(nW.x, 0, nW.z));
+    const Th: N = vec3(Nh.z.negate(), 0, Nh.x);
+    const Vv: N = normalize(cameraPosition.sub(wp));
+    const tt: N = dot(Vv, Th).negate().div(dot(Vv, Nh).max(0.05));
+    const xf: N = dT.add(tt.mul(Dp));
+    const fw: N = fwidth(dT).mul(0.75).add(0.002);
+    const fw2: N = fwidth(xf).mul(0.75).add(0.002);
+    const open: N = smoothstep(xL.sub(fw), xL.add(fw), dT).mul(float(1).sub(smoothstep(xR.sub(fw), xR.add(fw), dT)));
+    const onFloor: N = smoothstep(xL.sub(fw2), xL.add(fw2), xf).mul(float(1).sub(smoothstep(xR.sub(fw2), xR.add(fw2), xf)));
+    const xc: N = xf.clamp(xL, xR);
+    const aR: N = xR.sub(xc);
+    const aL: N = xc.sub(xL);
+    const visF: N = aR.div(aR.mul(aR).add(Dp.mul(Dp)).sqrt().max(1e-4)).add(aL.div(aL.mul(aL).add(Dp.mul(Dp)).sqrt().max(1e-4))).mul(0.5);
+    const right: N = step(float(0), tt);
+    const zW: N = mix(xL.sub(dT).div(tt.min(-1e-3)), xR.sub(dT).div(tt.max(1e-3)), right).clamp(0, Dp);
+    const visW: N = float(1).sub(zW.div(zW.mul(zW).add(Wd.mul(Wd)).sqrt().max(1e-4))).mul(0.5);
+    const vis: N = mix(visW, visF, onFloor);
+    // the sun reaches no further into the groove than it reaches the face (behind the face, none of it)
+    const nS0: N = normalize(mix(mix(Th, Th.negate(), right), Nh, onFloor));
+    const nS: N = normalize(nS0.sub(sunDir.mul(dot(nS0, sunDir).sub(dot(Nh, sunDir).max(0)).max(0))));
+    const kS: N = open.mul(gate);
+    nLit = normalize(mix(nLit, nS, kS));
+    slotVis = mix(float(1), vis.add(float(1).sub(vis).mul(SL.fill)), kS);
+    slotDbg = vec3(kS, onFloor.mul(kS), vis.mul(kS));
   }
   // triplanar weights and the three planes' coordinates in metres (walls: along and up; top: x and z)
   const bx: N = max(nW.x.abs().pow(4).sub(0.02), 0);
@@ -722,17 +791,11 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   // the sky the face sees past the overhangs above it
   // (round four) and past the relief beside and above it, whichever leaves it less
   // (cliffs2) times the dome's sky by direction over the drawn sky's (SKY_DIR; lab: ?cliffskydir=0 leaves it out)
-  const sunDir = uniform(new Vector3(0, 1, 0));
-  const placeSun = (): void => {
-    (sunDir.value as Vector3).copy(ctx.sunDirection as Vector3).normalize();
-  };
-  placeSun();
-  ctx.onFrame(placeSun);
   const nL: N = SH.has('n') ? normalize(vec3(SEAW.x, 0, SEAW.y)) : nLit;
   const ns: N = dot(nL, sunDir);
   const skyDir: N = float(SKY_DIR[0]).add(nL.y.mul(float(SKY_DIR[1]).add(nL.y.mul(SKY_DIR[2])))).add(ns.mul(float(SKY_DIR[3]).add(ns.mul(SKY_DIR[4]))));
   const skyOn = ctx.query.get('cliffskydir') !== '0';
-  m.aoNode = clamp(occOn ? min(Az, pow(OCx, OCC_POW.sky)) : Az, 0.3, 1).mul(o.sky).mul(skyOn ? skyDir : float(1));
+  m.aoNode = clamp(occOn ? min(Az, pow(OCx, OCC_POW.sky)) : Az, 0.3, 1).mul(o.sky).mul(skyOn ? skyDir : float(1)).mul(pow(slotVis, OCC_POW.sky));
   // the sunlit beach and sea in front, thrown back
   const back: N = stripBounce(ctx, {
     normal: nL,
@@ -743,7 +806,7 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     ground: SAND,
     sea: SEA,
   });
-  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MKw.mul(0.8))).mul(occOn ? pow(OCy, OCC_POW.beach) : float(1));
+  m.emissiveNode = albedo.mul(back).mul(o.bounce).mul(float(1).sub(MKw.mul(0.8))).mul(occOn ? pow(OCy, OCC_POW.beach) : float(1)).mul(pow(slotVis, OCC_POW.beach));
   // lab: ?cliffdebug=marks shows the photographed marks (seep red, flowstone green, alcove blue), unlit
   if (ctx.query.get('cliffdebug') === 'marks') {
     m.colorNode = vec3(0);
@@ -773,6 +836,19 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     m.aoNode = float(0);
     const inMap: N = SMd ? step(float(SMd.wall * 10000 - 0.5), A.x).mul(step(A.x, float(SMd.wall * 10000 + 9999))) : float(0);
     m.emissiveNode = vec3(Aw.clamp(0, 1), inMap, OC.x).mul(0.8).add(0.02);
+  }
+  // (faces7) lab: ?cliffdebug=s shows the stations along the wall (s mod 24 m, the chunks, red; s mod 1 m green)
+  if (ctx.query.get('cliffdebug') === 's') {
+    const sD: N = A.x.sub(A.x.div(10000).floor().mul(10000));
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    m.emissiveNode = vec3(sD.div(24).fract(), sD.fract().mul(0.3), 0);
+  }
+  // (faces7) lab: ?cliffdebug=slot shows the slots: the groove red, its floor green, what it leaves of the light blue
+  if (ctx.query.get('cliffdebug') === 'slot') {
+    m.colorNode = vec3(0);
+    m.aoNode = float(0);
+    m.emissiveNode = slotDbg.mul(0.8).add(0.02);
   }
   // (faces5) lab: ?cliffdebug=occ shows the occlusion per pixel: the sky's (1 minus) red, the crisp core green, the beach's blue
   if (ctx.query.get('cliffdebug') === 'occ') {

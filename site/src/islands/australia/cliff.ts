@@ -27,7 +27,7 @@ import metaLookout from './cliff/face-lookout.json';
 import binLookout from './cliff/face-lookout.bin?url';
 import metaNear from './cliff/face-near.json';
 import binNear from './cliff/face-near.bin?url';
-import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, type Chunk, type FaceMeta, type Wall } from './cliff/face';
+import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, slotMap, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
@@ -92,6 +92,18 @@ export async function build(ctx: IslandContext): Promise<void> {
     t.generateMipmaps = false;
     t.needsUpdate = true;
     tex.occ = { texture: t, width: om.width, height: om.height, stride: om.stride, y0: om.y0, dy: om.dy };
+    ctx.onDispose(() => t.dispose());
+  }
+  // (faces7) the slots, cut per pixel by the material (face.ts slotMap)
+  const sm = slotMap(meta, walls, buf);
+  if (sm) {
+    const t = new DataTexture(sm.data, sm.width, sm.height, RGBAFormat, UnsignedByteType);
+    t.name = 'australia cliff slots';
+    t.minFilter = LinearFilter;
+    t.magFilter = LinearFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    tex.slot = { texture: t, width: sm.width, height: sm.height, stride: sm.stride, y0: sm.y0, dy: sm.dy };
     ctx.onDispose(() => t.dispose());
   }
   const flat = ctx.query.get('cliff') === 'flat';

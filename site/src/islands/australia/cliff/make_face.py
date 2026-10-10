@@ -130,6 +130,15 @@ R5_SLOT_LEAN, R5_SLOT_WANDER, R5_SLOT_NECK = (0.06, 0.28), (0.45, 6.0), 0.3
 # its talus where the heights first turn gentler than WB_DEG going seaward: under it the face stands on the talus and
 # the beach (its wave notch and aprons on the beach); over the floor it is as it was
 WB_DEG = 60.0
+# (round five, faces7) the slots drawn by the material, not the field: on the field's 1 m stations a slot 1.2 to 2.8 m
+# across was a trough several metres wide, softly shaded (his pose 12's soft bars). Each slot's line (its centre and
+# half-width at every OCC_DY up, and its depth where it runs) goes to the .json (face.ts slotMap) and the material
+# cuts it per pixel: a narrow cleft with steep walls and a dark floor. R5_SLOT_FIELD of the trough stays in the field
+# (the brink's notch over each slot stays as it was); FACE_SLOT_FIELD=1 is the trough as before
+R5_SLOT_FIELD = float(os.environ.get("FACE_SLOT_FIELD", "0"))
+# (faces7) the clefts the same way (straight down their joints, 1.4 to 3 m across, 1.2 to 2.8 m deep and more under a
+# buttress): his pose 12's two broad soft bars are clefts, not slots. FACE_CLEFT_FIELD=1 is their trough as before
+R5_CLEFT_FIELD = float(os.environ.get("FACE_CLEFT_FIELD", "0"))
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
 FADE_M = 12.0
@@ -785,6 +794,8 @@ def design(cut, w, survey, cam, log, as_floor=False):
             f"{np.percentile(wet0[q > 0.5], 50):.1f} m; a buttress's foot held back at {np.mean(fwd_foot[q > 0.5] < R5_FWD) * 100:.0f}%"
             f" of stations, to the line at {np.mean(fwd_foot[q > 0.5] < 0.05) * 100:.0f}%")
     O = np.zeros((n, len(rows)))
+    slot_on = [np.zeros(len(rows)) for _ in slots]
+    cleft_dep = [np.zeros(len(rows)) for _ in clefts]
     kind = np.zeros((n, len(rows)), np.int8)  # 0 face, 1 cap, 2 bank, 3 talus
     y_lo = np.zeros(n)
     y_hi = np.zeros(n)
@@ -934,12 +945,15 @@ def design(cut, w, survey, cam, log, as_floor=False):
                 f_row = f_row + R5_LIP * (0.7 + 0.3 * vnoise(s[i], 9, lseed + 2)) * along * tv["lip"] * hard * (R < yb_i - 0.8)
             o = o + q[i] * f_row
             r = np.zeros(len(R))
-            for (cs_, ch, cd, cdown, cdip), c_end in zip(clefts, cleft_end):
+            for k_c, ((cs_, ch, cd, cdown, cdip), c_end) in enumerate(zip(clefts, cleft_end)):
                 d = abs(s[i] - cs_)
                 if d < 1.8 * ch:
                     y_end = yb_i - (yb_i - ground_front) * cdown
                     bottom = smoothstep(y_end, y_end + 4, R) if c_end is None else smoothstep(c_end - 0.1, c_end + 0.6, yb_reg)
-                    r -= (cd + 0.7 * plan_r) * (1 - smoothstep(0.35 * ch, 1.5 * ch, d)) * bottom
+                    # (faces7) the cleft for the material, as the slots: its depth where it runs, at its nearest station
+                    if d <= 0.5:
+                        cleft_dep[k_c] = (cd + 0.7 * plan_r) * bottom * q[i] * (1 - fade[i]) * (R <= y_cap[i] + 0.5)
+                    r -= R5_CLEFT_FIELD * (cd + 0.7 * plan_r) * (1 - smoothstep(0.35 * ch, 1.5 * ch, d)) * bottom
             # the wave notch: rounded alcoves between pillars (none where the slump's talus stands)
             h_a = alc_h[ka[i]]
             r -= alc_d[ka[i]] * alc_s[i] * np.sqrt(np.clip(1 - (np.maximum(rel, 0) / h_a) ** 2, 0, 1)) * (1 - slump[i])
@@ -959,12 +973,16 @@ def design(cut, w, survey, cam, log, as_floor=False):
             # (faces4) a bay's depth in patches a few metres across (not a recessed panel between two joints and two
             # tier beds, whose shade was the grid's dark rectangles)
             r -= tv["bay"] * face_up * (1.0 if "taper" in FACE_OFF else 0.55 + 0.45 * vnoise2(s[i], R, 4.5, 4043))
-            for (cs_, ch, cd, cdown), c_end, (cy, chv) in zip(slots, slot_end, slot_line):
+            for k_s, ((cs_, ch, cd, cdown), c_end, (cy, chv)) in enumerate(zip(slots, slot_end, slot_line)):
                 d = np.abs(s[i] - cy)
                 if d.min() < 1.6 * ch * (1 + R5_SLOT_NECK):
                     y_end = yb_i - (yb_i - ground_front) * cdown
                     bottom = smoothstep(y_end, y_end + 3, R) if c_end is None else smoothstep(c_end - 0.1, c_end + 0.6, yb_reg)
-                    r -= cd * (1 - smoothstep(0.45 * chv, 1.25 * chv, d)) * bottom * (1 - smoothstep(yb_i + 0.2, yb_i + 1.5, R) * 0.5)
+                    run = bottom * (1 - smoothstep(yb_i + 0.2, yb_i + 1.5, R) * 0.5)
+                    # (faces7) where the slot's centre is nearest this station, how far it runs there (for the material)
+                    here = d <= 0.5
+                    slot_on[k_s][here] = (run * q[i] * (1 - fade[i]) * (R <= y_cap[i] + 0.5))[here]
+                    r -= R5_SLOT_FIELD * cd * (1 - smoothstep(0.45 * chv, 1.25 * chv, d)) * run
             for (fs_, fh, fd, fdown, asym) in flutes:
                 # (faces2) the side toward lower s is asym of the half-width, the other 2 - asym
                 d = s[i] - fs_
@@ -1117,8 +1135,36 @@ def design(cut, w, survey, cam, log, as_floor=False):
         + (f" (s {', '.join(str(i) for i in bank_none if live[i])})" if any(live[i] for i in bank_none) else ""))
     st = np.stack([X, Z, w["nx"], w["nz"], y_lo, y_hi, y_beach, y_brink, y_cap, shade_m, wet_m, photo, talus_top, fade,
                    U["y_grey"], U["y_pale"], U["bed_a"], U["bed_b"], U["bed_c"], o_foot], 1).astype(np.float32)
+    # (faces7) the slots for the material: every OCC_DY up (the occlusion's rows) over the rows each runs (and one either
+    # side), its centre (s), half-width and depth (cm), sorted along the wall
+    step = int(round(OCC_DY / ROW_DY))
+    slot_out = []
+    for (cs_, ch, cd, cdown), (cy, chv), on in zip(slots, slot_line, slot_on):
+        dd = cd * on[::step]
+        live = np.nonzero(dd > 0.01)[0]
+        if not len(live):
+            continue
+        r0, r1 = max(0, live[0] - 1), min(len(dd) - 1, live[-1] + 1)
+        cm = lambda v: [int(x) for x in np.round(np.asarray(v)[r0:r1 + 1] * 100)]
+        slot_out.append({"s": round(float(cs_), 2), "r0": int(r0), "cy": cm(cy[::step]), "hw": cm(chv[::step]), "d": cm(dd)})
+    # (faces7) and the clefts (straight down their joints, their own half-width), on the rows where no slot runs within
+    # 2 m of one (a slot and a cleft at one joint: the slot's, until it leans away)
+    for (cs_, ch, cd, cdown, cdip), dep in zip(clefts, cleft_dep):
+        dd = dep[::step].copy()
+        for v in slot_out:
+            cy_v = np.full(len(dd), np.inf)
+            cy_v[v["r0"]:v["r0"] + len(v["cy"])] = np.array(v["cy"]) * 0.01
+            dd[np.abs(cy_v - cs_) < 2.0] = 0.0
+        live = np.nonzero(dd > 0.01)[0]
+        if not len(live):
+            continue
+        r0, r1 = max(0, live[0] - 1), min(len(dd) - 1, live[-1] + 1)
+        k_ = r1 + 1 - r0
+        slot_out.append({"s": round(float(cs_), 2), "r0": int(r0), "cy": [int(round(cs_ * 100))] * k_,
+                         "hw": [int(round(ch * 100))] * k_, "d": [int(x) for x in np.round(dd[r0:r1 + 1] * 100)], "cleft": 1})
+    slot_out.sort(key=lambda v: v["s"])
     w.update({"rows": rows, "O": O, "kind": kind, "o_hf": o_hf, "station": st, "gullies": gullies, "y_top": y_top,
-              "Hp": Hp})
+              "Hp": Hp, "slots": slot_out})
     return w
 
 
@@ -1547,6 +1593,19 @@ def write(cut, walls, sv, log):
             if pad:
                 blobs.append(b"\0" * pad)
                 offset += pad
+        # (faces7) the slots and clefts for the material: per groove, n rows from occ row r0, int16 the centre's offset
+        # from s (cm), the half-width (cm), the depth (cm), each n long
+        meta_walls[-1]["slots"] = []
+        for v in w.get("slots", []):
+            cyo = np.round(np.array(v["cy"]) - v["s"] * 100).astype("<i2")
+            arr = np.concatenate([cyo, np.array(v["hw"], "<i2"), np.array(v["d"], "<i2")]).astype("<i2")
+            meta_walls[-1]["slots"].append({"s": v["s"], "r0": v["r0"], "n": len(v["cy"]), "offset": offset} | ({"cleft": 1} if v.get("cleft") else {}))
+            blobs.append(arr.tobytes())
+            offset += arr.nbytes
+        pad = (-offset) % 4
+        if pad:
+            blobs.append(b"\0" * pad)
+            offset += pad
     data = b"".join(blobs)
     open(os.path.join(FACE_OUT or HERE, f"face-{cut.name}.bin"), "wb").write(data)
     meta = {
