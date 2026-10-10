@@ -9,12 +9,12 @@ export interface WarmEntry {
   bytes: number;
 }
 export const WARM_STATES: Record<string, WarmEntry> = {
-  "0c1ad4ca9382d1bb": {
+  "bd827932ef7f2bd3": {
     "island": "australia",
     "variant": "",
-    "url": "_islands/australia/sea-0c1ad4ca9382d1bb.bin",
-    "seconds": 90,
-    "bytes": 1285494
+    "url": "_islands/australia/sea-bd827932ef7f2bd3.bin",
+    "seconds": 90.008,
+    "bytes": 1291113
   },
   "5baa196689d9809e": {
     "island": "sand-to-sea",
