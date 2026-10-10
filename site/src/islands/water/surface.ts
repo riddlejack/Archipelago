@@ -27,15 +27,17 @@
 //            over a day dome): with a dome, scene.environmentIntensity against its value then; without, the
 //            fill's colour times its intensity against theirs then (SKY_K below). The sun follows ctx.sun.
 //   glint    the sun in a GGX lobe as wide as the slopes inside the pixel, so it never aliases.
-//   foam     the foam field's white water (foam.ts), cut into sheets, lace and threads (FOAM, below): a third
-//            draw over the other two, so the lace is worked out once a pixel and only where there is foam.
+//   foam     the foam field's white water (foam.ts), cut into sheets, lace, threads and bubbles per pixel
+//            (lace.ts), laid over the light inside the light's own draw (FOLD, round six); ?foam=old (and
+//            ?shore=old) draws it as before, a third draw over the other two cut from the lace texture (FOAM, below).
 //            Under foam the column is milky: T falls and `scatter` runs to the milk's colour.
 //
 // How `under` gets there (the route). `through`: two draws of the mesh, the first multiplying what is already
 // in the frame by the transmittance (blend: zero, source colour), the second adding the light. Exact per
 // channel, antialiased by the pass's own MSAA, the same on both backends, and no copy of the frame.
 // The foam is laid over that with ordinary coverage (its colour times its coverage, plus what is there times
-// the rest).
+// the rest): by the light's draw itself, whose blend is then premultiplied over (FOLD: what is there times 1 - a, plus
+// the light times 1 - a and the foam times a), so the two draws give what the three gave.
 // `copy`: one draw that reads three's copy of the frame so far (viewportSharedTexture) at a place moved by the
 // surface's slope: the bed's picture bends under the ripples. See the note at ROUTE below for which is used.
 //

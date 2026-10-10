@@ -251,11 +251,18 @@ export function froth(look: FrothLook, inp: FrothIn): TslNode {
       return vec3(n.x, dot(n.yz, r(gx)), dot(n.yz, r(gy)));
     };
     // two noises mixed keep their spread once divided by it
-    const A: Dual = even(mix(drawnRaw(b0), drawnRaw(b0.add(1)), wb).div(spread)).toVar();
+    // (a size whose cells are all under the pixel is its mean: its noise is not worked out at all)
     const kA: TslNode = kept(cA).toVar();
+    const A: Dual = vec3(0.5, 0, 0).toVar();
+    If(kA.greaterThan(0), () => {
+      A.assign(even(mix(drawnRaw(b0), drawnRaw(b0.add(1)), wb).div(spread)));
+    });
     const cB = TB * CELL;
-    const B: Dual = field(qw, gx, gy, cB, 1.1, [3.7, 9.2]).toVar();
     const kB: TslNode = kept(cB).toVar();
+    const B: Dual = vec3(0.5, 0, 0).toVar();
+    If(kB.greaterThan(0), () => {
+      B.assign(field(qw, gx, gy, cB, 1.1, [3.7, 9.2]));
+    });
     // ---- the finest size and the bubbles (tier 0 only)
     const cC = TC * CELL;
     const C: Dual = vec3(0.5, 0, 0).toVar();
@@ -263,7 +270,7 @@ export function froth(look: FrothLook, inp: FrothIn): TslNode {
     const disc: Dual = vec3(DISC_SHARE, 0, 0).toVar();
     const ring: TslNode = float(RING_SHARE).toVar();
     const kb: TslNode = float(0).toVar();
-    If(inp.fine.greaterThan(0.5), () => {
+    If(inp.fine.greaterThan(0.5).and(kept(cC).greaterThan(0)), () => {
       C.assign(field(qw, gx, gy, cC, 2.3, [11.1, 2.9]));
       kC.assign(kept(cC));
       kb.assign(F1.sub(smoothstep(KEEP_BUBBLE[0], KEEP_BUBBLE[1], log2(max(foot.div(BUBBLE), 1e-6)))));
@@ -292,7 +299,10 @@ export function froth(look: FrothLook, inp: FrothIn): TslNode {
     // the next, each stronger in some places than others
     const s: TslNode = smoothstep(SHARE[0], SHARE[1], cov).toVar();
     const [w0, wA, wB, wC] = NET;
-    const U0: Dual = field(qw, gx, gy, c0, 0.4, [5.5, 1.7]);
+    const U0: Dual = vec3(0.5, 0, 0).toVar();
+    If(k0.greaterThan(0), () => {
+      U0.assign(field(qw, gx, gy, c0, 0.4, [5.5, 1.7]));
+    });
     const bend = (u: Dual, by: Dual, k: number): Dual => vec3(u.x.add(by.x.sub(0.5).mul(k)), u.yz.add(by.yz.mul(k)));
     const r0: Dual = ridge(bend(U0, A, 0.3));
     const rA: Dual = ridge(bend(A, B, 0.25));
