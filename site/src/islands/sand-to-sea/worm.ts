@@ -34,7 +34,7 @@
 // click; `?wormBench=1` makes a held moment carry a playing frame's simulation passes, for timing.
 import * as THREE from 'three/webgpu';
 import type { IslandContext, PickEvent } from '../types';
-import { type Layout, worldToSlab } from './ground';
+import { type Layout, layoutFolder, layoutOf, worldToSlab } from './ground';
 import { HEAD_AT, SEQ, SIGN_RUN, THUMP, archAt, placeWorm, RAIL_B, spineAt, spinePoint, type Spine, type WormPlace } from './worm-path';
 import { WORM, coreR } from './worm-shape';
 import { FOOT_MAX, SIM_DT, createSandSim } from './worm-sim';
@@ -105,7 +105,7 @@ export function groundTriangles(hf: { nx: number; nz: number; width: number; dep
 
 /** The bake's sand mask (R of masks.png) for this cut, fetched once; null if it cannot be had. */
 async function sandMask(q: URLSearchParams) {
-  const folder = q.get('layout') === 'b' ? 'b' : q.get('layout') === 'a' ? 'a' : 't';
+  const folder = layoutFolder(layoutOf(q), q);
   const url = `${(((import.meta as any).env?.BASE_URL as string | undefined) ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea/${folder}/masks.png`;
   try {
     const r = await fetch(url);

@@ -14,6 +14,10 @@
 // as the record says (fields 9 and 10, once the cut's bake writes them; else the species' own lean, any bearing).
 // The four or five survey "trees" over 10 m with crowns of 2.25 m or less are left out (cliff edges or masts: the
 // species spec). The shrubs stay as they are. ?trees=old, the default: today's pines.
+// ?plants=kit (round five, s2s-plants): the kit's pines as ?trees=kit, the shrub crowns the survey measures 2.2 m or
+// taller as the kit's pine scrub beside them, and the maquis as the kit's six species (cape-trees/maquis-kit.ts) in
+// place of today's domes; the default from October 10 (his pick). ?plants=old: round four's shrubs and pines (?trees=kit
+// still swaps the pines alone).
 import * as THREE from 'three/webgpu';
 import {
   attribute, cameraPosition, dFdx, dFdy, float, hash, length, max, mix, normalWorld, normalize, positionLocal, positionWorld, sin,
@@ -22,12 +26,17 @@ import {
 import { createTrees, type Placement, type Trees } from '../kit/plants/trees';
 import type { IslandContext } from '../types';
 import { capeDaylight } from './cape-ground';
+import { MAQUIS_KIT, SCRUB_OVER, measured, mountKitMaquis, warmMaquis, type MaquisCrown } from './cape-trees/maquis-kit';
 import { ALEPPO_PINE, ALEPPO_SCRUB, capeLean } from './cape-trees/species';
 import { noiseTaps } from './sand';
 
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
-/** whose pines: the plant kit's ('kit') or today's ('old', the default) */
-const TREES: 'kit' | 'old' = _q.get('trees') === 'kit' ? 'kit' : 'old';
+/** whose plants: the plant kit's ('kit', the default from October 10, his pick, the new plants over the old)
+ *  or round four's ('old', `?plants=old`) */
+const PLANTS: 'kit' | 'old' = _q.get('plants') === 'old' ? 'old' : 'kit';
+const TREES: 'kit' | 'old' = _q.get('trees') === 'kit' || PLANTS === 'kit' ? 'kit' : 'old';
+// (the maquis' library begins growing in the kit's workers as the island's code loads, beside the ground's work)
+if (PLANTS === 'kit' && typeof window !== 'undefined') warmMaquis();
 const OLD = _q.get('capelook') === 'b6';
 const triple = (k: string, d: number[]) => { const v = (_q.get(k) ?? '').split(',').map(Number); return v.length === 3 && v.every(Number.isFinite) ? v : d; };
 /** The crowns' colour from above (the orthophoto's, a blue-grey green through the flight's haze) turned to his maquis'
@@ -67,9 +76,10 @@ const SCRUB_UNDER = 3.5;
  * turns the slab (capeLean). Held for the reveal: dressed, the opening view's trees chosen, every draw shown for the
  * compile (as the bend holds its trees).
  */
-function mountKitPines(o: CapeTreesOptions, ctx: IslandContext, parent: THREE.Group) {
+function mountKitPines(o: CapeTreesOptions, ctx: IslandContext, parent: THREE.Group, shrubScrub: number[][] = []) {
   const pines = o.crowns.filter((c) => c[4] === 1);
-  const kept = pines.filter((c) => !FALSE_TREE(c[2], c[3]));
+  // (?plants=kit: the shrub crowns the survey measures as tall as the scrub stand here as the scrub)
+  const kept = [...pines.filter((c) => !FALSE_TREE(c[2], c[3])), ...shrubScrub];
   const scrub = kept.some((c) => c[2] < SCRUB_UNDER);
   // the slab's axes in the world: layout 'a' turns slab x to world x, 'b' to world -z (ground.ts slabToWorld)
   const [ox] = o.toWorld(0, 0), [ax] = o.toWorld(1, 0);
@@ -127,7 +137,7 @@ function mountKitPines(o: CapeTreesOptions, ctx: IslandContext, parent: THREE.Gr
     if (!sun.equals(sd)) { sun.copy(sd); trees.setSun(sd.x, -sd.z, sd.y); share(); }
     trees.update(0, t, camera, ctx.renderer.domElement.height);
   };
-  const info = { records: pines.length, placed: kept.length, dropped: pines.length - kept.length, scrub: kept.filter((c) => c[2] < SCRUB_UNDER).length, orient, lean: place.filter((p) => p.lean).length };
+  const info = { records: pines.length, placed: kept.length, dropped: pines.length + shrubScrub.length - kept.length, scrub: kept.filter((c) => c[2] < SCRUB_UNDER).length, fromShrubs: shrubScrub.length, orient, lean: place.filter((p) => p.lean).length };
   if (typeof window !== 'undefined') (window as unknown as { __capeKitTrees?: unknown }).__capeKitTrees = { trees, info, stats: () => trees.stats(), heightAt: o.heightAt };
   return { trees, update, info };
 }
@@ -371,9 +381,23 @@ export function createCapeTrees(o: CapeTreesOptions) {
     pines.push(...ch.pines);
     n += ch.shrubs.length + ch.pines.length;
   }
-  for (let s = 0; s < shrubGeos.length; s++) build(byShape[s], shrubGeos[s], shrubMat, false);
+  // (?plants=kit: the kit's maquis in place of today's domes, and the tall crowns as the kit's scrub)
+  const plantsKit = PLANTS === 'kit' && !!o.ctx;
+  if (!plantsKit) for (let s = 0; s < shrubGeos.length; s++) build(byShape[s], shrubGeos[s], shrubMat, false);
+  const shrubCrowns: MaquisCrown[] = [];
+  const shrubScrub: number[][] = [];
+  if (plantsKit) {
+    for (const c of o.crowns) {
+      if (c[4] !== 0) continue;
+      const [x, z] = o.toWorld(c[0], c[1]);
+      const scrub = measured(c[2], c[3]) && c[2] >= SCRUB_OVER;
+      if (scrub) shrubScrub.push(c);
+      shrubCrowns.push({ x, z, r: c[3], h: c[2], rgb: [c[5] ?? 82, c[6] ?? 88, c[7] ?? 83], scrub });
+    }
+  }
+  const maquis = plantsKit ? mountKitMaquis(shrubCrowns, { heightAt: o.heightAt, windTo: o.windTo, windMs: o.windMs }, o.ctx!, group) : null;
   // (?trees=kit: the kit's pines in place of today's, placed from the same crowns)
-  const kit = TREES === 'kit' && o.ctx ? mountKitPines(o, o.ctx, group) : null;
+  const kit = TREES === 'kit' && o.ctx ? mountKitPines(o, o.ctx, group, shrubScrub) : null;
   if (!kit) build(pines, pineGeo, pineMat, true);
   shrubGeos.forEach((g) => g.dispose());
   pineGeo.dispose();
@@ -383,6 +407,8 @@ export function createCapeTrees(o: CapeTreesOptions) {
     U.time.value = t;
     for (const m of meshes) m.mesh.visible = camera.position.distanceTo(m.centre) < U.reach.value + m.radius;
     kit?.update(camera, t);
+    maquis?.frame(0, t);
   };
-  return Object.assign(group, { update, uniforms: U, count: n, kit: kit?.info ?? null });
+  if (maquis && typeof window !== 'undefined') (window as unknown as { __capeKitMaquis?: unknown }).__capeKitMaquis = { info: maquis.info, records: maquis.records, stats: () => maquis.stats(), cuts: MAQUIS_KIT, plants: maquis.plants };
+  return Object.assign(group, { update, uniforms: U, count: n, kit: kit?.info ?? null, maquis: maquis?.info ?? null });
 }

@@ -112,6 +112,35 @@ def classify_land(h):
     return land | holes
 
 
+# The survey's combs (traced October 9, scratchpad stripes/ and stripefix/): on its own north-up grid MDT50CM carries
+# one-sample stair steps on sloping ground, strongest along its rows (one column against the next) and weaker along
+# its columns, growing with the slope (the coherent alternation from one sample to the next, median over the window's
+# land: 1 cm on flat ground, 4 cm at 25 to 35 degrees, 24 cm on faces over 65 degrees, against 1, 3 and 18 cm across
+# the other axis). Read on the slab's grid, turned 45 degrees, they are the diagonal striping on every slope, the
+# teeth on the road's walls and the shading's combs. They live at 0.3 to 0.5 cycles a sample; the ledges and gullies
+# that make the limestone are at 0.03 to 0.15.
+DESTRIPE_SLOPE = (20.0, 35.0)        # degrees: untouched below the first, the whole filter from the second
+_HALF_BAND = np.float32([-1, 0, 9, 16, 9, 0, -1]) / 32
+
+
+def destripe(h, cell=CELL, slope=DESTRIPE_SLOPE):
+    """The survey with its one-sample combs taken out, in its own frame: a half-band low-pass along each axis (zero
+    at one cycle in two samples, 0.95 of the amplitude kept at 0.12, 0.28 at 0.3), held inside the range of each
+    sample's 3 x 3 neighbours so a cliff's lip and foot do not ring, and blended in by the slope (a smoothstep from
+    DESTRIPE_SLOPE[0] to [1] degrees, the slope read over about a metre). A planar slope passes unchanged and flat
+    ground is not touched. `h` is a float32 array on the survey's grid (any window of mosaic(MDT)), `cell` its
+    sample in metres; the same shape comes back."""
+    h = np.asarray(h, np.float32)
+    g = cv2.sepFilter2D(h, -1, _HALF_BAND, _HALF_BAND, borderType=cv2.BORDER_REFLECT)
+    k = np.ones((3, 3), np.uint8)
+    g = np.clip(g, cv2.erode(h, k, borderType=cv2.BORDER_REFLECT), cv2.dilate(h, k, borderType=cv2.BORDER_REFLECT))
+    gy, gx = np.gradient(cv2.GaussianBlur(h, (0, 0), 0.75 / cell), cell)
+    deg = np.degrees(np.arctan(np.hypot(gx, gy)))
+    t = np.clip((deg - slope[0]) / (slope[1] - slope[0]), 0, 1)
+    w = (t * t * (3 - 2 * t)).astype(np.float32)
+    return (h + w * (g - h)).astype(np.float32)
+
+
 class Cape50:
     """The 50 cm survey, sampled on any slab grid through its Frame, with the 5 m cape outside the window."""
 
@@ -119,14 +148,17 @@ class Cape50:
         from pipeline.island_sand_to_sea import bspline_coefficients
         from pyproj import Transformer
         t0 = __import__("time").time()
-        self.h, self.tr = mosaic(MDT)
-        self.land = classify_land(self.h)
+        self.raw, self.tr = mosaic(MDT)
+        self.land = classify_land(self.raw)
         # the sea is read at 0 and the land as surveyed; the spline runs through the water's own returns near the
         # shore (they sit at about a metre, so no cliff foot is dragged down to a false zero)
         # the survey's own sea (its open water's returns, about 1.6 m in its heights): the island's heights are the
         # survey's less this, so its waterline is where the survey puts it (the 5 m model outside the window has its
         # sea at 0 and stands within a few decimetres of the survey so taken down)
-        self.sea = survey_sea(self.h, self.land, log=log)
+        self.sea = survey_sea(self.raw, self.land, log=log)
+        # the heights every reader takes (the 2 m ground, the 0.5 m window, the terraces' and the crowns' seats): the
+        # survey with its combs out (land, sea and the canopy are read off the survey as flown)
+        self.h = destripe(self.raw, CELL)
         self.coef = bspline_coefficients(self.h - self.sea)
         self.fallback = fallback
         self.to_utm = Transformer.from_crs(EPSG_GEO, EPSG_SHEET, always_xy=True)
@@ -172,7 +204,7 @@ class Cape50:
         """Metres of canopy over the bare earth (MDS - MDT), on land inside the window; 0 elsewhere."""
         if self.surface is None:
             s, _ = mosaic(MDS)
-            chm = np.where(self.land, np.clip(s - self.h, 0, 40), 0).astype(np.float32)
+            chm = np.where(self.land, np.clip(s - self.raw, 0, 40), 0).astype(np.float32)
             self.surface = chm
         col, row = self._rowcol(frame, xs, zs)
         c = cv2.remap(self.surface, col, row, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
@@ -706,6 +738,16 @@ def find_trees(G, veg, log=print):
     return out
 
 
+def cape_rect(lay):
+    """The measured cape's rectangle on a layout's slab, slab metres (x0, x1, z0, z1): from 40 m behind where the
+    measured ground begins (on a 2 m step) to the slab's end, the whole depth; 0.5 m samples on its edges. What
+    bake_ground lays its sheets over (its lines below say the same) and what the bake's detail window is cut from
+    (island_sand_to_sea.write_cape_heights)."""
+    from .island_sand_to_sea import TRUE_BEHIND_VANTAGE
+    xc = lay["vantage"][0] - lay.get("behind", TRUE_BEHIND_VANTAGE)
+    return max(0.0, math.floor((xc - 40) / 2) * 2), float(lay["L"]), 0.0, float(lay["W"])
+
+
 def bake_ground(layouts="all", out=None, preview=None, log=print):
     """Per layout, beside its heights: cape-albedo.webp (the orthophoto's colour with the flight's shading out, 0.5 m,
     over the measured cape), cape-cover.png (0.5 m: R maquis, G the canopy's height for relief, B standing stone),
@@ -748,6 +790,10 @@ def bake_ground(layouts="all", out=None, preview=None, log=print):
         L, W = lay["L"], lay["W"]
         xc = fr.xv - lay.get("behind", TRUE_BEHIND_VANTAGE)
         x0 = max(0.0, math.floor((xc - 40) / 2) * 2)
+        if lay.get("compose") == "cape":
+            # (the cape alone, cut at x = 0: the sheets start 40 m past the cut, as t's start 40 m behind its own, so the
+            # site's fade-in (cape-ground.ts capeInside, over its first 8 m) lies off the slab and the cut's lip is the cape's)
+            x0 = math.floor((xc - 40) / 2) * 2
         xs, zs = np.arange(x0, L + 0.25, 0.5), np.arange(0, W + 0.25, 0.5)
         X, Z = np.meshgrid(xs, zs)
         lon, lat = fr.to_lonlat(X, Z)
@@ -779,6 +825,10 @@ def bake_ground(layouts="all", out=None, preview=None, log=print):
             tlon, tlat = to_geo.transform(te, tn)
             tx, tz = fr.to_slab(tlat, tlon)
             keep_t = (tx > xc + 2) & (tx < L - 1) & (tz > 1) & (tz < W - 1)
+            from .island_sand_to_sea_tinfou import cut_inland
+            inland = cut_inland(lay, tx, tz)
+            if inland is not None:      # (a cut whose hill's front lobe went to sea: no crowns off its new coast)
+                keep_t &= inland > 4.0
             # each crown's own colour from above: the picture's albedo over its crown (sRGB 0..255)
             ce = ((te - tr.c) / CELL - 0.5).astype(int)
             cn = ((tr.f - tn) / CELL - 0.5).astype(int)

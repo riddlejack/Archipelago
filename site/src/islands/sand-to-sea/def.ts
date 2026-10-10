@@ -20,20 +20,29 @@ import {
 import { groundGeometry } from '../slab';
 import { loadTexture } from '../textures';
 import { bearingToWorld } from '../sun';
-import type { IslandContext, IslandDef } from '../types';
+import type { DetailWindow, IslandContext, IslandDef } from '../types';
 import { createCrestPlumes, findBrinks } from './dust';
 import { SAND_SKY_SHARE } from './sand';
-import { type Layout, createGroundMaterial, orientation, slabToWorld, worldToSlab } from './ground';
+import { type Layout, createGroundMaterial, layoutFolder, orientation, slabToWorld, worldToSlab } from './ground';
 import { type Arrival, createArrival, sandToSeaDescent } from './arrival';
 import { type CapeSheets, capeDaylight, loadCapeSheets } from './cape-ground';
+import { makeReliefShade } from './relief-shade';
 import { createCapeTrees } from './cape-trees';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
+import { createRoad, fetchRoadDoc } from './road';
+import { type CutTiles, createCapeCutFaces } from './cut-faces';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
 /** The island's minute: his dune photograph's own (DSC_5106, 16:43 GMT; the sun stands 25 degrees up), the director's
  * ruling of October 8. The wind is that minute's on the room's hourly record (the bake carries it between its hours). */
 export const DUNES_UTC = '2025-04-03T16:43:00Z';
+/** The cape alone's minute (round five): his maquis frame's own, mallorca-20250406-009 (6 April 2025, 17:09 GMT; the
+ * sun 12 degrees up from 269 at the cape), the evening of his cover, an hour and three quarters before it. Its sun is
+ * reckoned at the cape (his tripod's fix), not at the dunes. ?utc= moves it (2025-04-06T15:45:00Z: the same afternoon
+ * with the sun 28 degrees up, near the dunes' minute's 25). */
+export const CAPE_UTC = '2025-04-06T17:09:08Z';
+const CAPE_PLACE = { lat: 39.9592222, lon: 3.2093472 };
 
 /** What the bake's meta.json holds that the island reads. */
 export interface SlabMeta {
@@ -51,7 +60,16 @@ export interface SlabMeta {
     survey?: { towerTopY: number; houseFloorY: number; houseRoofY: number; towerX: number; towerZ: number; towerWorld: [number, number, number] };
   };
   vantage: { x: number; z: number; groundY: number; hilltop?: { x: number; z: number; groundY: number } };
-  composition: { duneField: { toX: number }; capeMeasuredFromX: number; judging?: { x: number; z: number } };
+  composition: {
+    /** 'cape': the cape alone (layouts c and cb, `?extent=c|cb`): no dunes, no valley, the measured cape cut straight
+     *  across at x = 0, the sea round its other three sides (pipeline/island_sand_to_sea_alone.py) */
+    kind?: 'cape';
+    /** where the dune field ends (not on the cape alone) */
+    duneField?: { toX: number };
+    capeMeasuredFromX: number; judging?: { x: number; z: number };
+    /** the cape alone: the sea beyond the land's reach on each side, metres */
+    seaBeyondCape?: { front?: number; back?: number; tip?: number };
+  };
   sun: { formentorDusk: { azimuth: number; elevation: number } };
   roads?: { measured?: boolean; points: [number, number, number][] }[];
 }
@@ -113,12 +131,18 @@ async function loadData(url: string) {
   return t;
 }
 
+/** The cape alone's opening pose (`?extent=c|cb`): the orbit's azimuth and elevation (degrees), its share of the
+ *  engine's fitted distance, and the target's height (metres; its x is the land's middle). From the north-west, the
+ *  back: the lighthouse on its 180 m cliffs at the left, the hairpins over them, his knoll at the right before the cut,
+ *  the sun (west-south-west) on the faces turned to the camera. */
+export const CAPE_VIEW = { az: 200, el: 30, zoom: 0.8, y: -20 };
+
 /** The light under the dome (round three): the sun's strength, the environment's (the dome's light on everything, as a
  *  share of the dome as shown) and the ground's bounce in it (linear, what the lit sand and stone throw back up). */
 export const DAY = { sun: 2.85, fill: 1.2, env: 0.12, bounce: [0.2, 0.13, 0.07] as [number, number, number] };
 
 export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParams(location.search)) {
-  const dir = `${ROOT}/${layout}`;
+  const dir = `${ROOT}/${layoutFolder(layout, q)}`;
   /** the day sky's dome (?sky=void: the slate void as before) */
   const domed = q.get('sky') !== 'void';
   // the engine's sea on the Tinfou cut (islands-core-3) behind `?sea=engine`, until it goes down into the dusk with the
@@ -131,8 +155,32 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   // (?env= and ?bounce= scale the two, for looking)
   const ENV = Number(q.get('env') ?? DAY.env);
   const BOUNCE = DAY.bounce.map((v) => v * Number(q.get('bounce') ?? 1)) as [number, number, number];
-  const [heights, meta] = (await Promise.all([json(`${dir}/heights.json`), json(`${dir}/meta.json`)])) as [any, SlabMeta];
+  // The measured cape's own relief in geometry (round four, s2s-relief): the survey's 0.5 m ground as the engine's
+  // detail window over the cape (pipeline/island_sand_to_sea.py, write_cape_heights), fetched when the orbit's centre
+  // is on the cape and the camera within its `near` (?reliefnear=), and drawn by the engine's patches (cdlod.ts: finer
+  // near the camera and where the ground is rough, each level's triangles a few device pixels) wearing this island's
+  // material. ?relief=0: the old ground, one 2 m mesh with the fine relief in the normal sheet only.
+  const reliefOn = q.get('relief') !== '0' && q.get('cape') !== 'painted';
+  // the road as its own mesh (road.ts); `?road=paint` the paint on the ground as before
+  const roadMesh = q.get('road') !== 'paint';
+  const [heights, meta, capeWindow, roadDoc] = (await Promise.all([
+    json(`${dir}/heights.json`), json(`${dir}/meta.json`),
+    reliefOn ? fetch(`${dir}/cape-heights.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null),
+    roadMesh ? fetchRoadDoc(dir) : null,
+  ])) as [any, SlabMeta, any, Awaited<ReturnType<typeof fetchRoadDoc>>];
+  const relief: DetailWindow | null = capeWindow
+    ? { name: capeWindow.name, rect: capeWindow.rect, meta: capeWindow.meta, bin: `${dir}/cape-heights.bin`, near: Number(q.get('reliefnear') ?? capeWindow.near) }
+    : null;
+  // The cape's stone shaded by its own relief when the window lands (relief-shade.ts, round five s2s-rock from round
+  // four's s2s-relief-2): the sun kept under ledges and crags, the sky kept in joints and gullies, on ground gentler than
+  // about 55 degrees. Opt-in (?relshade=1; ?relshade=r4 round four's): at the ladder it adds a little shade on shelves and
+  // at the walls' feet and nothing on the faces, not yet a clear gain over today's (s2s-rock, round five).
+  const relShade = relief && (q.get('relshade') === '1' || q.get('relshade') === 'r4')
+    ? makeReliefShade(relief.name, relief.rect as [number, number, number, number], relief.meta.width, relief.meta.height, q) : null;
   const { L, W } = meta.size;
+  /** The cape alone (Jack's fifth review, October 9; `?extent=c|cb`): the dunes, the valley, the worm, the crest
+   * plumes and the sand's own sheets are not loaded (their code stays for t). */
+  const capeOnly = meta.composition.kind === 'cape';
   const up: number = heights.up_bearing_deg;
   const toWorld = (xs: number, zs: number) => slabToWorld(layout, L, W, xs, zs);
   const w3 = bearingToWorld(meta.wind.dunes.towardDeg, 0, up);
@@ -157,8 +205,12 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
   /** what the ground's material fills in after it is made (the ripples' directions) */
   let groundFilled: Promise<unknown> = Promise.resolve();
   let noiseTile: THREE.Texture | null = null;
+  /** the ground's material once made (with the cape's window the engine's patches wear it) */
+  let groundMat: THREE.Material | null = null;
   /** the measured cape's ground from the orthophoto and the canopy, where the bake has written it */
   let capeSheets: CapeSheets | null = null;
+  /** the ground's stone and noise tiles, for the cape alone's cut faces (cut-faces.ts) */
+  let faceTiles: CutTiles | null = null;
   /** what the worm toy takes from the ground (only kept with `?worm`) */
   let forWorm: { material: THREE.Material; normal: THREE.Texture; ripples: THREE.Texture } | null = null;
 
@@ -176,13 +228,57 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     return [box(tx, tz, 10.6, floor - 1, roof + 1.5), box(tx, tz, 4.2, floor - 1, top + 1.5)];
   }
 
+  /** The ground's material (ground.ts), for either way the ground is drawn (`groundMaterial` or `ground` below). */
+  const groundMaterial = async (ctx: IslandContext): Promise<THREE.Material> => {
+    const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
+      load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`),
+      // (the grown ripples serve only the worm's sand: none on the cape alone)
+      capeOnly ? Promise.resolve<THREE.Texture>(new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1)) : load(`${ROOT}/ripples.png`),
+      // the stone: the photographed sets (rock.ts; pipeline/island_sand_to_sea_stone.py), or the grown tile (?stone=grown)
+      ...(stone === 'grown'
+        ? [loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255])]
+        : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
+      loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
+    ]);
+    capeSheets = cape;
+    faceTiles = { stone: rockTile as THREE.Texture, tone: rockTone as THREE.Texture, noise: noise as THREE.Texture, cc0: stone === 'cc0' };
+    ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise, cape?.albedo, cape?.cover, cape?.tones].forEach((t) => t?.dispose()));
+    noiseTile = noise;
+    const material = createGroundMaterial({
+      layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs, stone,
+      // (the cape alone is all the measured cape: its greening and its limestone read as t's do past its cut)
+      capeFromX: meta.composition.capeMeasuredFromX - (capeOnly ? 400 : 0),
+      duneToX: layout === 't' && !capeOnly ? meta.composition.duneField!.toX : undefined, sand: capeOnly ? false : undefined,
+      sunDir: ctx.sunDirection.toArray() as [number, number, number], cape, paintRoads: !roadMesh, relShade,
+      // (under the dome the sand keeps the sky light it had under the old fill of 0.5: the lift is for the stone)
+      sandSkyShare: domed ? (SAND_SKY_SHARE * 0.5) / Number(q.get('fill') ?? DAY.fill) : undefined,
+    });
+    sandUniforms = material.sandUniforms;
+    groundFilled = material.ready;
+    groundMat = material; // (build sets the cape's daylight on the patches that wear it: it was never set before; relief-2's fix)
+    // on by default for Jack's review (director, October 8, evening); ?worm=0 turns it off
+    if (q.get('worm') !== '0' && !capeOnly) forWorm = { material, normal, ripples };
+    return material;
+  };
+  /** What sets the cape's daylight as the ground is drawn (an onBeforeRender). */
+  const daylight = (ctx: IslandContext) => {
+    const dayColor = ctx.sun.color.clone(), dayK = ctx.sun.intensity * Math.max(ctx.sunDirection.y, 0.05);
+    return () => {
+      const k = (ctx.sun.intensity * Math.max(ctx.sunDirection.y, 0)) / dayK;
+      capeDaylight.value.setRGB(k * ctx.sun.color.r / dayColor.r, k * ctx.sun.color.g / dayColor.g, k * ctx.sun.color.b / dayColor.b);
+    };
+  };
+
   const def: IslandDef = {
     id: 'sand-to-sea',
-    heights: { bin: `${dir}/heights.bin`, meta: heights },
+    // The cape alone has no dunes and no toy (round five): its line (DRAFT, worded by the round-five lead, for Jack) and no
+    // click prompt. words.ts takes the same line when the cape becomes the default.
+    ...(capeOnly ? { words: { glance: 'Wind and swell at Cap de Formentor, 6 April 2025, 7:09 pm', prompt: null } } : {}),
+    heights: { bin: `${dir}/heights.bin`, meta: capeOnly ? { ...heights, centre: CAPE_PLACE } : heights },
     // (?utc= moves the sun, for looking. 3.3: with the sun 25 degrees up a level back comes out at his frame's lit sand,
     // 200 150 85 against his 196 to 208, 140 to 156, 71 to 87; it was 2.7 for the 34 degrees of 16:00. Under the
     // dome the sky's light adds to it, so the sun is a little less: DAY.sun.)
-    sun: { utc: q.get('utc') ?? DUNES_UTC, color: new THREE.Color().setRGB(1.0, 0.94, 0.84), intensity: Number(q.get('sun') ?? (domed ? DAY.sun : 3.3)) },
+    sun: { utc: q.get('utc') ?? (capeOnly ? CAPE_UTC : DUNES_UTC), color: new THREE.Color().setRGB(1.0, 0.94, 0.84), intensity: Number(q.get('sun') ?? (domed ? DAY.sun : 3.3)) },
     light: {
       exposure: Number(q.get('exp') ?? 0.85),
       // Without the dome (?sky=void) the fill is the open afternoon sky over warm ground; the sand takes only a share
@@ -215,16 +311,19 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     air: domed ? { visibility: Number(q.get('vis') ?? 60000) } : undefined,
     camera: {
       fov: 30,
-      azimuth: Number(q.get('az') ?? (layout === 'b' ? 0 : -14)),
-      elevation: Number(q.get('el') ?? 30),
-      // the slab is long and low: stand nearer than the engine's default, which fits the slab's whole box
-      distance: Number(q.get('dist') ?? Math.max(L, W) * (layout === 'b' ? 1.75 : 1.42)),
+      azimuth: Number(q.get('az') ?? (capeOnly ? CAPE_VIEW.az : layout === 'b' ? 0 : -14)),
+      elevation: Number(q.get('el') ?? (capeOnly ? CAPE_VIEW.el : 30)),
+      // the slab is long and low: stand nearer than the engine's default, which fits the slab's whole box (the cape
+      // alone: a little nearer than the engine's fit, CAPE_VIEW.zoom of it)
+      distance: capeOnly && !q.has('dist') ? undefined : Number(q.get('dist') ?? Math.max(L, W) * (layout === 'b' ? 1.75 : 1.42)),
+      zoom: capeOnly ? Number(q.get('zoom') ?? CAPE_VIEW.zoom) : undefined,
       // (the opening's nearest view; `limits` below sets it by place)
       minDistance: Math.max(L, W) * (layout === 'b' ? 1.0 : 0.8),
       // section 12's lower angles: at 10 degrees the cape's faces and the sea read from every side (at 6 the sea
       // mirrors the pale horizon and reads as ice)
       minElevation: 10,
-      target: [0, 35, 0],
+      // (the cape alone: the land's middle, half the tip's sea in from the slab's)
+      target: capeOnly ? [-(meta.composition.seaBeyondCape?.tip ?? 0) / 2, CAPE_VIEW.y, 0] : [0, 35, 0],
       // The closest view that holds, by place (ISLANDS section 9; the core's round-two camera): on the erg down to a
       // dune's crest at a few metres; over the valley and the drawn hills (their relief is the survey's, transplanted)
       // about 45 m; on the measured cape what the 50 cm ground holds, about 35 m from the rock, 90 m from a cliff's
@@ -235,9 +334,13 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
           const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
           return t * t * (3 - 2 * t);
         };
-        const ergTo = meta.composition.duneField.toX + 30, capeFrom = meta.composition.capeMeasuredFromX;
-        let d = 6 + (45 - 6) * s(ergTo - 20, ergTo + 40, xs);
-        d += (35 - d) * s(capeFrom - 40, capeFrom + 10, xs);
+        // (the cape alone: the measured cape's 35 m everywhere, as t's has it past its cut)
+        let d = 35;
+        if (!capeOnly) {
+          const ergTo = meta.composition.duneField!.toX + 30, capeFrom = meta.composition.capeMeasuredFromX;
+          d = 6 + (45 - 6) * s(ergTo - 20, ergTo + 40, xs);
+          d += (35 - d) * s(capeFrom - 40, capeFrom + 10, xs);
+        }
         if (ctx0) {
           if (ctx0.heightAt(x, z) < -2) d = Math.max(d, 60);
           // a cliff is a 2 m heightfield stood on end: its face smears under about 90 m, so the camera stops there
@@ -254,17 +357,25 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     },
     // Under the dome the slab floats in the air with no plinth: the engine's plinth takes the air's colour below
     // (a pale blue rim round the slab, as High places found); ?plinth=1 puts it back.
-    slab: { baseDepth: 85, ...(domed && q.get('plinth') !== '1' ? { plinth: false as const } : {}) },
+    slab: {
+      baseDepth: 85, ...(domed && q.get('plinth') !== '1' ? { plinth: false as const } : {}),
+      // the cape alone's cut faces as the cape's limestone cut through (cut-faces.ts); ?faces=engine the engine's earth
+      ...(capeOnly && q.get('faces') !== 'engine' ? { cutMaterial: (ctx: IslandContext) => createCapeCutFaces(ctx, faceTiles!) } : {}),
+    },
     // The sea at the cape (the engine's solver; the manual, WATER, the domain and its open edges), layout t only;
-    // on by default (`?sea=stand-in` for the old flat sheet; see engineSea). Layout t: world x = slab x - 720, z = 360 - slab z.
-    // Slab x 130 to 1440, the whole depth: the cove at the wadi's mouth, the far edge's small cove and the cape end;
+    // on by default (`?sea=stand-in` for the old flat sheet; see engineSea). Layout t (and its cuts): world x = slab x - L/2, z = W/2 - slab z.
+    // Slab x 130 to L (1440 on t), the whole depth: the cove at the wadi's mouth, the far edge's small cove and the cape end;
     // the -x side (slab x 130) stands 1.3 m or more over the sea along its length. (islands-core-3's lines.)
     water: engineSea ? {
       level: 0,
-      domain: [-590, -360, 720, 360],
-      grid: [786, 432], // 1.67 m cells; [1048, 576] is 1.25 m at about twice the cost
-      // the sea runs on past the cut on three sides: back (-z, upwind), front (+z) and tip (+x)
-      openEdges: ['-z', '+z', '+x'],
+      // (from slab x 130 to the slab's end, the whole depth: [-590, -360, 720, 360] on t's 1440 x 720; its cuts are
+      // shorter, the cells the same. The cape alone: the whole slab, at t's cells)
+      domain: capeOnly ? [-L / 2, -W / 2, L / 2, W / 2] : [130 - L / 2, -W / 2, L / 2, W / 2],
+      grid: [Math.round(((L - (capeOnly ? 0 : 130)) * 786) / 1310), Math.round((W * 432) / 720)], // 1.67 m cells; [1048, 576] is 1.25 m at about twice the cost
+      // the sea runs on past the cut on three sides: back (-z, upwind), front (+z) and tip (+x); on the cape alone on
+      // the fourth as well, where the cut's own side meets the sea beside the cape (the land there takes no swell:
+      // the sponge acts only over still water)
+      openEdges: capeOnly ? ['-x', '+x', '-z', '+z'] : ['-z', '+z', '+x'],
       // the record has wind only (ERA5, 6 April 2025 19:00 GMT: 18.9 mph from 283, gusts 25.7): a sea grown over a
       // 100 km fetch by JONSWAP's fetch laws (Hs 1.36 m, Tp 5.9 s; fully grown 1.53 m), from the wind's bearing
       swell: { height: 1.4, period: 6, from: 283 },
@@ -281,42 +392,18 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
     } : undefined,
     descent: door.spec,
 
-    ground: async (ctx) => {
-      const [masks, aux, normal, ripples, rockTile, rockTone, noise, cape] = await Promise.all([
-        load(`${dir}/masks.png`), load(`${dir}/aux.png`), load(`${dir}/normal.png`), load(`${ROOT}/ripples.png`),
-        // the stone: the photographed sets (rock.ts; pipeline/island_sand_to_sea_stone.py), or the grown tile (?stone=grown)
-        ...(stone === 'grown'
-          ? [loadOr(`${ROOT}/rock.png`, [128, 128, 255, 128]), loadOr(`${ROOT}/rock-tone.png`, [128, 128, 128, 255])]
-          : [loadOr(`${ROOT}/stone.webp`, [128, 128, 128, 128]), loadOr(`${ROOT}/stone-tone.webp`, [128, 128, 207, 246])]),
-        loadData(`${ROOT}/noise.png`), q.get('cape') === 'painted' ? Promise.resolve(null) : loadCapeSheets(dir),
-      ]);
-      capeSheets = cape;
-      ctx.onDispose(() => [masks, aux, normal, ripples, rockTile, rockTone, noise, cape?.albedo, cape?.cover, cape?.tones].forEach((t) => t?.dispose()));
-      noiseTile = noise;
-      const material = createGroundMaterial({
-        layout, L, W, masks, aux, normal, ripples, rockTile, rockTone, noise, windTo, windMs, stone,
-        capeFromX: meta.composition.capeMeasuredFromX, duneToX: layout === 't' ? meta.composition.duneField.toX : undefined,
-        sunDir: ctx.sunDirection.toArray() as [number, number, number], cape,
-        // (under the dome the sand keeps the sky light it had under the old fill of 0.5: the lift is for the stone)
-        sandSkyShare: domed ? (SAND_SKY_SHARE * 0.5) / Number(q.get('fill') ?? DAY.fill) : undefined,
-      });
-      sandUniforms = material.sandUniforms;
-      groundFilled = material.ready;
-      // on by default for Jack's review (director, October 8, evening); ?worm=0 turns it off
-      if (q.get('worm') !== '0') forWorm = { material, normal, ripples };
+    detail: relief ? [relief] : undefined,
+    // With the cape's window the engine draws the ground (its patches wearing this material); without it the island's
+    // one mesh. The cape's warm bounce goes with the sun on its neighbours (cape-ground.ts): 1 1 1 at the island's day.
+    // Set as the ground is drawn, so it follows a held descent too (a frame callback does not run while the island rests).
+    groundMaterial: relief ? groundMaterial : undefined,
+    ground: relief ? undefined : async (ctx) => {
+      const material = await groundMaterial(ctx);
       const mesh = new THREE.Mesh(groundGeometry(ctx.heightfield!), material);
       mesh.name = 'sand to sea ground';
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.renderOrder = ctx.order.ground;
-      // the cape's warm bounce goes with the sun on its neighbours (cape-ground.ts): 1 1 1 at the island's day. Set as
-      // the ground is drawn, so it follows a held descent too (a frame callback does not run while the island rests)
-      {
-        const dayColor = ctx.sun.color.clone(), dayK = ctx.sun.intensity * Math.max(ctx.sunDirection.y, 0.05);
-        mesh.onBeforeRender = () => {
-          const k = (ctx.sun.intensity * Math.max(ctx.sunDirection.y, 0)) / dayK;
-          capeDaylight.value.setRGB(k * ctx.sun.color.r / dayColor.r, k * ctx.sun.color.g / dayColor.g, k * ctx.sun.color.b / dayColor.b);
-        };
-      }
+      mesh.onBeforeRender = daylight(ctx);
       return mesh;
     },
 
@@ -324,6 +411,21 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const hf = ctx.heightfield!;
       places.ctx = ctx;
       ctx0 = ctx;
+      relShade?.attach(ctx);
+      (globalThis as any).__relShade = relShade;
+      // the engine's patches wear the ground's material: the cape's daylight is set as they are drawn
+      if (relief && groundMat) {
+        const set = daylight(ctx);
+        ctx.scene.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === groundMat) {
+            const before = o.onBeforeRender;
+            o.onBeforeRender = function (...a) {
+              before.apply(this, a);
+              set();
+            };
+          }
+        });
+      }
       // The island is shown once, whole (ISLANDS 12): the reveal waits for what the ground fills in after it is made
       // (his sand's exemplar, the ripples' directions), so their first sight neither pops nor builds anything.
       ctx.hold(Promise.all([(globalThis as any).__sandExemplarReady, groundFilled]));
@@ -337,19 +439,23 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
 
       // the veil off the crests: brinks inside the dune field only
       // (on the Tinfou cut the valley's terrace risers lie 20 m past the patch: no brinks are looked for there)
-      const duneEnd = meta.composition.duneField.toX + (layout === 't' ? 20 : 70);
-      const inDunes = (x: number, z: number) => worldToSlab(layout, L, W, x, z)[0] < duneEnd;
-      const emitters = findBrinks(ctx.heightAt, [min[0] + 4, min[1] + 4], [-min[0] - 4, -min[1] - 4], windTo, 3, inDunes);
-      const plumes = createCrestPlumes({
-        emitters, count: Number(q.get('plumes') ?? 60000), windTo, windMs, noise: noiseTile!,
-        sunDir: ctx.sunDirection.toArray() as [number, number, number], ground: { tex: htex, min, size },
-      });
-      plumes.renderOrder = ctx.order.afterWater;
-      if (emitters.length) ctx.world.add(plumes);
-      if (q.has('veil')) plumes.plumeUniforms.amount.value = Number(q.get('veil'));
+      // (none on the cape alone: no dunes)
+      const plumes = capeOnly ? null : (() => {
+        const duneEnd = meta.composition.duneField!.toX + (layout === 't' ? 20 : 70);
+        const inDunes = (x: number, z: number) => worldToSlab(layout, L, W, x, z)[0] < duneEnd;
+        const emitters = findBrinks(ctx.heightAt, [min[0] + 4, min[1] + 4], [-min[0] - 4, -min[1] - 4], windTo, 3, inDunes);
+        const p = createCrestPlumes({
+          emitters, count: Number(q.get('plumes') ?? 60000), windTo, windMs, noise: noiseTile!,
+          sunDir: ctx.sunDirection.toArray() as [number, number, number], ground: { tex: htex, min, size },
+        });
+        p.renderOrder = ctx.order.afterWater;
+        if (emitters.length) ctx.world.add(p);
+        return p;
+      })();
+      if (q.has('veil') && plumes) plumes.plumeUniforms.amount.value = Number(q.get('veil'));
       if (q.has('blow') && sandUniforms) sandUniforms.blow.value = Number(q.get('blow'));
       if (q.has('ripple') && sandUniforms) sandUniforms.ripple.value = Number(q.get('ripple'));
-      places.uniforms = { sand: sandUniforms, plumes: plumes.plumeUniforms };
+      places.uniforms = { sand: sandUniforms, plumes: plumes?.plumeUniforms ?? null };
 
       // the lighthouse at OpenStreetMap's node, its group's origin where lighthouse.ts asks (LIGHTHOUSE.groupY, 188.2
       // m: everything inside it stands at its surveyed height less that); the lamp from its own frame
@@ -495,17 +601,19 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the one toy, behind its switch: a click on the dunes plants a thumper (worm.ts)
       if (forWorm) {
         places.worm = createWormToy({
-          ctx, layout: orientation(layout), L, W, duneToX: meta.composition.duneField.toX, toWorld, groundMaterial: forWorm.material,
+          ctx, layout: orientation(layout), L, W, duneToX: meta.composition.duneField!.toX, toWorld, groundMaterial: forWorm.material,
           normal: forWorm.normal, ripples: forWorm.ripples, noise: noiseTile!, windTo, windMs, ground: { tex: htex, min, size }, q,
         });
       }
 
+      const road = roadMesh ? createRoad({ ctx, doc: roadDoc, metaRoads: meta.roads ?? [], toWorld }) : null;
+      if (road) ctx.world.add(road.group);
       // the door: the camera down to the hill as night falls, the dark (arrival.ts); the old lab switch plays the same
       const seam = {
         ctx, vantage: places.vantage, lamp: places.lamp, lampGlow: lh.lamp, dusk: meta.sun.formentorDusk, upBearing: up,
-        sand: sandUniforms, plumes: plumes.plumeUniforms, ...(toBackdrop ? { standInSea: { toBackdrop } } : {}),
+        sand: sandUniforms, plumes: plumes?.plumeUniforms ?? null, ...(toBackdrop ? { standInSea: { toBackdrop } } : {}),
         dome: domed ? { env: ENV, haze: hazeDay } : null,
-        roads: (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
+        roads: road?.trails ?? (meta.roads ?? []).filter((r) => r.measured).map((r) => r.points.map(([xs, zs, y]) => {
           const [wx, wz] = toWorld(xs, zs);
           return [wx, y, wz] as [number, number, number];
         })),
@@ -520,7 +628,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         const now = held ?? t;
         clock.value = now;
         if (sandUniforms) sandUniforms.time.value = now;
-        plumes.plumeUniforms.time.value = now;
+        if (plumes) plumes.plumeUniforms.time.value = now;
       });
     },
   };

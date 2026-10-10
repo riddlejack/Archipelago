@@ -9,13 +9,33 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, dot, float, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
 } from 'three/tsl';
-import { type CapeSheets, capeInside, capeSurface } from './cape-ground';
+import { type CapeSheets, capeDaylight, capeInside, capeSurface } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
 import { rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
 /** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
 export type Layout = 'a' | 'b' | 't';
+
+/** The layout the address asks for (`?layout=a|b`; `t` otherwise). */
+export function layoutOf(q: URLSearchParams): Layout {
+  const l = q.get('layout');
+  return l === 'a' || l === 'b' ? l : 't';
+}
+
+/** The bake's folder for a layout and the address. Layout t's three joins without its middle third (Jack's third
+ * review, October 9), `?cut=a|b|c`, are folders ta, tb, tc (pipeline/island_sand_to_sea.py LAYOUTS): a the short
+ * cape, b the green saddle, c the outpost on a neck. They lie as t does, so the Layout id stays `t`. The cape alone
+ * (his fifth review, October 9), `?extent=c|cb`, is folders c (the outpost) and cb (the outpost with the big hill);
+ * they lie as t does too (meta.json's composition.kind is 'cape'). The cape with the big hill, cb, is the default from
+ * October 10 (his pick); `?extent=t` is the composed slab with the dunes. */
+export function layoutFolder(layout: Layout, q: URLSearchParams): string {
+  // cb is the default (his pick, October 10, the larger one); `?extent=t` (or a `?cut=`) is the old composed slab
+  const extent = q.get('extent') ?? (q.has('cut') ? null : 'cb');
+  if (layout === 't' && (extent === 'c' || extent === 'cb')) return extent;
+  const cut = q.get('cut');
+  return layout === 't' && (cut === 'a' || cut === 'b' || cut === 'c') ? `t${cut}` : layout;
+}
 
 /** How a cut lies on the engine's slab: `t` lies as `a` does (the arc left to right, the far edge facing bearing 315).
  * Code that only needs the orientation (the worm's) is handed this. */
@@ -50,9 +70,17 @@ export interface GroundOptions {
   windMs: number;
   /** the measured cape's ground from the orthophoto and the canopy (cape-ground.ts); left out, the cape is painted */
   cape?: CapeSheets | null;
+  /** false: a slab with no sand (the cape alone): the sand's own sheets (his exemplar, the ripples' directions) are
+   *  not fetched, and the sand, which the masks show nowhere, is worked out nowhere as before */
+  sand?: false;
   /** the share of the scene's sky light (the fill and the environment) the sand takes; left out, SAND_SKY_SHARE.
    *  Under the dome the fill is the stronger lift the stone needs, so the sand takes less of it (def.ts) */
   sandSkyShare?: number;
+  /** false: the roads are their own mesh (road.ts), not painted on the ground */
+  paintRoads?: boolean;
+  /** the cape's shading from its own 0.5 m relief (relief-shade.ts): the sun's light and the sky's kept, 1 off the
+   *  detail window; left out (?relshade=0, ?relief=0), nothing is read */
+  relShade?: { sun: any; sky: any } | null;
 }
 
 /**
@@ -127,7 +155,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // which way the ripples lie (the Tinfou cut's sheet, ripple-dir.png: the record's wind steered by the dunes; on the
   // other cuts the record's wind). Its row 0 is the front edge (zs = 0) on the 2 m grid, read unflipped.
   let rippleDir: RippleDirections | undefined;
-  if (o.layout === 't') {
+  if (o.layout === 't' && o.sand !== false) {
     const dirSheet = rippleDirectionSheet(`${(import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/sand-to-sea/t/ripple-dir.png`);
     const nx = Math.round(o.L / 2) + 1, nz = Math.round(o.W / 2) + 1;
     rippleDir = {
@@ -136,7 +164,7 @@ export function createGroundMaterial(o: GroundOptions) {
       uv: (xz: any) => vec2(xz.x.add(o.L / 2).div(2).add(0.5).div(nx), float(o.W / 2).sub(xz.y).div(2).add(0.5).div(nz)),
     };
   }
-  const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK, rippleDir });
+  const sand = sandSurface({ ripples: o.ripples, noise: o.noise, windTo: o.windTo, sunDir: o.sunDir, windMs: o.windMs, macroNormal, shows: sandK, rippleDir, exemplar: o.sand !== false });
   // The measured cape from the real place (cape-ground.ts): its own colour and plants wherever its sheets lie, on land,
   // off the sand, and never on a cliff: every sheet is top-down, so on steep ground (the mesh's own normal, which a
   // top-down sheet cannot streak) the weight falls away and the cliffs take rock.ts's stone from the side.
@@ -152,6 +180,8 @@ export function createGroundMaterial(o: GroundOptions) {
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
   const rock = rockSurface({
     tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
+    // (the faces' streaks gather where the relief takes the sky away: its gullies, where the water runs)
+    gully: o.relShade ? saturate(float(1).sub(o.relShade.sky).mul(2.5)) : undefined,
     shows: float(1).sub(sandK).mul(float(1).sub(capeK)), // (under the cape's own ground the stone is not worked out at all)
   });
 
@@ -160,8 +190,9 @@ export function createGroundMaterial(o: GroundOptions) {
   const rockRough: any = cape ? mix(rock.roughness, cape.roughness, capeK) : rock.roughness;
 
   const wet = M.b.mul(smoothstep(-1.5, 0.3, p.y)); // only the land's wetness; under the sea it is the sea's business
-  const road = smoothstep(0.35, 0.65, A.r);
-  const kerb = smoothstep(0.12, 0.3, A.r).mul(float(1).sub(smoothstep(0.38, 0.6, A.r))); // the mask's own edge
+  const paintRoads = o.paintRoads === false ? 0 : 1;
+  const road = smoothstep(0.35, 0.65, A.r).mul(paintRoads);
+  const kerb = smoothstep(0.12, 0.3, A.r).mul(float(1).sub(smoothstep(0.38, 0.6, A.r))).mul(paintRoads); // the mask's own edge
 
   let color: any = mix(rockColor, sand.color, sandK);
   color = color.mul(mix(float(1), float(0.56), saturate(wet.mul(1.15)))); // wet sand and wet stone are darker
@@ -181,11 +212,15 @@ export function createGroundMaterial(o: GroundOptions) {
   // The island's fill is the open sky (def.ts): right for stone, scrub and the lighthouse in shade. A shaded sand
   // face among dunes sees little sky and a great deal of lit sand, so the sand takes only a share of the fill and is
   // given its neighbours' warm bounce instead.
-  m.aoNode = mix(float(1), float(o.sandSkyShare ?? SAND_SKY_SHARE), sandK).mul(cape ? mix(float(1), float(cape.skyShare), capeK) : float(1));
+  m.aoNode = mix(float(1), float(o.sandSkyShare ?? SAND_SKY_SHARE), sandK).mul(cape ? mix(float(1), float(cape.skyShare), capeK) : float(1))
+    .mul(o.relShade ? mix(o.relShade.sky, float(1), sandK) : float(1)); // (the relief's sky: gully floors and joints see less)
   // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
   m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
     .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)))
-    .add(cape ? cape.bounce.mul(capeK) : vec3(0)); // (the cape's: its share of the sky's light given back warm, cape-ground.ts)
+    .add(cape ? cape.bounce.mul(capeK) : vec3(0)) // (the cape's: its share of the sky's light given back warm, cape-ground.ts)
+    // (and the faces' (round five): the light the sunlit cape throws back into them, as the cape's ground has it. Under
+    // the dome's blue sky alone a shaded face read mauve; his faces in shade are a warm grey)
+    .add(cape ? rock.color.mul(vec3(0.1, 0.075, 0.04)).mul(capeDaylight).mul(rock.face).mul(float(1).sub(capeK)) : vec3(0));
   // A soft terminator. The shadow map is drawn from the 2 m mesh's faces turned from the sun (lit faces are culled
   // from it), so a face turned from the sun reads its own depth back and breaks into a dotted lattice; the half-metre
   // sheet's normal can call such a face lit (at a crisp brink it did, all along every slip face). So direct light
@@ -215,7 +250,9 @@ export function createGroundMaterial(o: GroundOptions) {
   const rough = mix(float(1), float(1.17), sandK.mul(smoothstep(0.06, 0.24, incidence)));
   // (on the cape, what stands toward the sun shades the ground behind it: the canopy marched toward the light)
   const kept = cape ? mix(float(1), cape.sunKept, capeK) : float(1);
-  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept));
+  // (and the relief's own shade on the cape: what stands up-sun of a ledge's foot, a wall's or a crag's, at 0.5 m)
+  const relSun = o.relShade ? mix(o.relShade.sun, float(1), sandK) : float(1);
+  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept).mul(relSun));
   // (what the material fills in after it is made: the reveal waits for it, def.ts)
   return Object.assign(m, { sandUniforms: sand.uniforms, ready: rippleDir ? rippleDir.ready : Promise.resolve() });
 }

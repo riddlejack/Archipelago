@@ -138,6 +138,61 @@ LAYOUTS = {
         "view_az": 55.0,
     },
 }
+
+
+def _cut_of_t(key, name, shift, behind, **cut):
+    """A cut of layout t (Jack's third review, October 9, asked to drop the centre third): the dunes, the valley and its
+    green where t has them, the measured cape moved `shift` metres toward them (the slab shorter by as much), kept from
+    `behind` metres behind his tripod. `cut` carries the join's own parts, read by compose_t (all x in t's slab metres,
+    so they name the survey's ground as t's map shows it)."""
+    t = LAYOUTS["t"]
+    return dict(t, name=name, L=t["L"] - shift, vantage=(t["vantage"][0] - shift, t["vantage"][1]), behind=behind,
+                cut={"key": key, "shift": shift, **cut})
+
+
+# The three joins (served by ?cut=a|b|c; folders ta, tb, tc): (a) the short cape, the hill's west side a slope from
+# the cut to the valley, the front lobe kept; (b) the green saddle, the same slope with the valley's green carried up it
+# in terraces; (c) the outpost on a neck, the hill's front lobe gone to sea behind a new front coast of headlands and
+# calas (a sea cliff of 2 to 26 m under the slope), the cove carried east along it.
+# Second pass (s2s-cut-2): every join is a slope that hangs off the kept survey 25 m behind his tripod (his knoll's
+# top kept, so the camera has ground behind him) at `slope` degrees and nowhere steeper at the 3 m scale (`capDeg`),
+# down to the valley's east bank, carrying drawn ravines and the survey's relief, under garrigue and maquis. The slope
+# needs about 1.5 m across for every metre it falls, so the shift is what the knoll's 200 m leaves room for.
+LAYOUTS["ta"] = _cut_of_t("a", "the short cape", 65.0, 25.0, slope=34.0, maquis=0.4)
+LAYOUTS["tb"] = _cut_of_t("b", "the green saddle", 65.0, 25.0, slope=34.0, maquis=0.8,
+                          green={"z": (300.0, 640.0), "edge": 70.0, "step": 4.5, "cover": 0.95})
+LAYOUTS["tc"] = _cut_of_t("c", "the outpost on a neck", 65.0, 25.0, slope=34.0,
+                          coast=[(580, 126), (610, 250), (650, 320), (700, 350), (760, 365), (830, 375), (890, 395), (940, 405),
+                                 (985, 395), (1030, 352), (1058, 318)], calas=(18.0, 165.0, 8.0, 61.0),
+                          cliff=(26.0, 34.0), neck=24.0)
+
+# The cape alone (Jack's fifth review, October 9: the Formentor cape alone, in the sea): the measured cape from a
+# straight cut through the hill to the tip, nothing drawn on land, the sea CAPE_SEA metres round its other three sides
+# (pipeline/island_sand_to_sea_alone.py composes it). Served by ?extent=c|cb (folders c, cb). Each slab is t's frame
+# moved: `inT` is its origin in t's slab metres (so a point's slab x is t's x less inT[0]), the same bearings, the same
+# engine edges, so the site's Layout id stays `t`. The cuts and the land's reach are read off the survey in t's frame
+# (the survey's overview, docs/photography-run/islands/frames/2026-10-09-sand-to-sea-r5-survey-overview.jpg); the bake
+# checks the margins it gets.
+CAPE_SEA = 100.0
+
+
+def _cape_alone(name, cut, land_z, land_x1):
+    """A cape-alone layout: the cut at t's x = `cut`, the land reaching from t's z = land_z[0] to land_z[1] and out to
+    t's x = land_x1 (the tip), the slab CAPE_SEA beyond each, rounded up to 10 m (the 2 m grid's step and the sea's
+    5/3 m cells, which must be square, both go into it)."""
+    t = LAYOUTS["t"]
+    x0, z0 = cut, land_z[0] - CAPE_SEA
+    L = 10.0 * math.ceil((land_x1 + CAPE_SEA - x0) / 10)
+    W = 10.0 * math.ceil((land_z[1] + CAPE_SEA - z0) / 10)
+    return {"name": name, "L": L, "W": W, "vantage": (t["vantage"][0] - x0, t["vantage"][1] - z0),
+            "behind": t["vantage"][0] - cut, "compose": "cape", "inT": (x0, z0), "sea": CAPE_SEA,
+            "landInT": {"z": list(land_z), "tipX": land_x1}, "engine": dict(t["engine"]), "view_az": t["view_az"]}
+
+
+# (c) the outpost: from 30 m behind his knoll's top (t's x 796) to the tip; (cb) the outpost with the big hill: from
+# where t's measured ground began (x 615), the older size of the mountain.
+LAYOUTS["c"] = _cape_alone("the outpost", 765.0, (24.0, 640.0), 1334.0)
+LAYOUTS["cb"] = _cape_alone("the outpost with the big hill", 615.0, (6.0, 640.0), 1334.0)
 DEFAULT_LAYOUTS = ("t", "a", "b")
 PLATEAU = (42.0, 56.0)    # the dune base above the sea: at the front edge, at the back
 WASH_HALF = 14.0          # half the wash bed's width, about
@@ -1466,13 +1521,15 @@ def describe(c, rec, manifest, files, eng):
                    "x": round(n["x"], 2), "z": round(n["z"], 2), "groundY": round(float(sample_h(h, n["x"], n["z"])), 2)}
                   for n in ways["nodes"] if n["tags"].get("tourism") == "viewpoint" and n["id"] != LIGHTHOUSE_NODE
                   and xc <= n["x"] <= L and 0 <= n["z"] <= W]
-    wd = c["wadi"]
-    zs = c["z1"][(c["z1"] >= wd["zmouth"]) & (c["z1"] <= W)][::6]
-    wx = np.interp(zs, c["z1"], wd["x"])
     tinfou = lay.get("compose") == "tinfou"
+    alone = lay.get("compose") == "cape"           # (the cape alone, layouts c and cb: no dunes, no valley)
+    if not alone:
+        wd = c["wadi"]
+        zs = c["z1"][(c["z1"] >= wd["zmouth"]) & (c["z1"] <= W)][::6]
+        wx = np.interp(zs, c["z1"], wd["x"])
     sv = c.get("survey")
     sandy = c["sand"] > 0.3
-    onward = None if lay.get("compose") == "tinfou" else road_onward(c)
+    onward = None if lay.get("compose") in ("tinfou", "cape") else road_onward(c)
     roads = group(ways["roads"], "highway")
     if onward is not None:
         roads.append({"osmWay": max(ways["roads"], key=lambda w: len(w["xz"]))["id"], "kind": "tertiary", "ref": "Ma-2210", "measured": False,
@@ -1483,9 +1540,21 @@ def describe(c, rec, manifest, files, eng):
         X, Z = to_world(lay, x, z)
         return [round(X, 2), round(y, 2), round(Z, 2)]
 
+    if alone:
+        x0t, z0t = lay["inT"]
+        alone_what = (f"Cap de Formentor alone, in the sea: the measured cape from a straight cut through the hill (t's slab x {x0t:.0f}) "
+                      f"to the tip, {L - xc:.0f} m, the sea about {lay['sea']:.0f} m round its other three sides. Nothing is drawn on land. "
+                      "See standIns.")
+        alone_comp = {
+            "kind": "cape", "capeMeasuredFromX": xc,
+            "seaBeyondCape": {k: round(v, 1) for k, v in c["margins"].items() if k in ("front", "back", "tip")},
+            "slabInT": {"x0": x0t, "z0": z0t, "says": "this slab's origin in layout t's slab metres: t's x = x + x0, t's z = z + z0 "
+                                                      "(the same bearings and engine edges; the world origin is this slab's centre)"},
+            "cut": c["cut"], "bed": c["bedInfo"],
+        }
     doc = {
         "island": "sand-to-sea", "layout": c["id"], "name": lay["name"],
-        "what": (f"A composed slab, not a map: the real Tinfou dune patch at its true size, his Atlas valley in terraces down to a cove, and "
+        "what": alone_what if alone else (f"A composed slab, not a map: the real Tinfou dune patch at its true size, his Atlas valley in terraces down to a cove, and "
                  f"eroded hills, drawn against the last {L - xc:.0f} m of Cap de Formentor, which is measured and unwarped. See standIns."
                  if lay.get("compose") == "tinfou" else
                  f"A composed slab, not a map: a dune field, a wadi and eroded foothills drawn against the last "
@@ -1531,7 +1600,7 @@ def describe(c, rec, manifest, files, eng):
                                      "direction": [round(dx / math.hypot(dx, dz), 5), 0, round(dz / math.hypot(dx, dz), 5)],
                                      "lighthouseGroundBelowVantage": round(vy - lhy, 2)},
                     **({"osmViewpoint": {"osmNode": vp["id"], "metresAway": round(math.hypot(vp["x"] - fr.xv, vp["z"] - fr.zv), 1)}} if vp else {})},
-        "composition": {
+        "composition": alone_comp if alone else {
             "capeMeasuredFromX": xc, "seaBeyondCape": {k: (round(v, 1) if v is not None else None) for k, v in c["margins"].items()},
             **({"erg": c["erg"], "hillsRelief": c["relief"], "judging": {"x": c["erg"]["judging"][0], "z": c["erg"]["judging"][1],
                                              "note": "the lab's ?view=dunes default: down the wind of the big dune's brink, on the low domes"}}
@@ -1590,7 +1659,11 @@ def stand_ins(c, manifest, xc, sv, tinfou):
         roads = (("Drawn from measured lines: the road's bench (6 m wide, level across, the DEM's heights along the OpenStreetMap centreline smoothed "
                   "over 24 m) and level pads under the buildings.") if c["bench"] else "The road and buildings are marked in aux.png only; the ground under them is the DEM's.")
         missing = "Not in this data: wind ripples (a tiling material detail), rock relief finer than the DEM's 5 m, the lighthouse tower."
-    if tinfou:
+    if c["lay"].get("compose") == "cape":
+        drawn = ("Drawn: nothing on land. The cape is cut straight across at x = 0, through the hill; the island's skirt shows "
+                 "the section there. The sea stands about " f"{c['lay']['sea']:.0f} m round the cape's other three sides "
+                 "(the slab's edges are open sea).")
+    elif tinfou:
         e = c["erg"]
         drawn = ("Drawn: everything at smaller x. The erg: the real Tinfou patch's outline (traced from Sentinel-2 of 2 April 2025) at its true "
                  f"size and bearing about his fix; ridges at the spacing and trend measured inside it ({e['ridges']['wavelength']} m, crests "
@@ -1645,6 +1718,93 @@ def sources(manifest, rec, sv, tinfou):
                 "sha256": sha256_file(ROOM / "_records.ts"), "file": "site/src/pages/photography/sand-to-sea/_records.ts (FORMENTOR_HOUR)"})
     out.append({"name": "The vantage: " + VANTAGE["source"], "licence": "Jack Riddle's own photograph"})
     return out
+
+
+CAPE_WINDOW_MARGIN = 30.0  # metres of sea kept round the cape's land in its detail window (the surf's foot)
+CAPE_WINDOW_NEAR = 900.0   # the camera within this of the orbit's centre, on the cape, and the window is fetched
+
+
+def despike(h, tol=1.5, passes=4):
+    """The fine ground with its combs taken out: on the sheer faces the survey, read through its cubic B-spline at the
+    slab's turned grid, rings between the cliff's top and its foot from one 0.5 m sample to the next (0, 71, 15, 24,
+    66 m down a diagonal on the north face), which the 2 m low-pass averaged into a slope and a 0.5 m mesh draws as
+    needles. A sample more than `tol` metres off the median of its 5 x 5 takes that median, `passes` times (a cliff's
+    lip and foot, a wall's step and a planar slope are their own median and stay). About 3% of the cape's land moves."""
+    g = h.astype(np.float32)
+    for _ in range(passes):
+        med = cv2.medianBlur(g, 5)
+        g = np.where(np.abs(g - med) > tol, med, g)
+    return g
+
+
+NEEDLE_AREA = 9            # samples (0.25 m2 each): a peak narrower than this goes
+
+
+def deneedle(h, area=NEEDLE_AREA):
+    """The fine ground with its needles taken out: every peak whose top is fewer than `area` samples (8-connected)
+    above the level where it meets ground of that extent is cut to that level (an area opening: a max-tree over the
+    heights, skimage.morphology.area_opening). The despike leaves anything within 1.5 m of its 5 x 5 median, and at
+    the top of the sheer faces the survey stands one or two samples 0.3 to 1.5 m over the lip (its combs: the raw
+    sheet reads the top and the foot of a face in alternate columns, 135 and 104 m a sample apart above the hairpins),
+    which the engine draws as a cone a metre wide: against the sky, a row of needles along every brink (the skyline
+    above the hairpins at 100 to 300 m, s2s-rock-2). A crag or a stack wider than about 1.5 m keeps its height down
+    to where it is that wide, a cliff's lip is its plateau's edge and stays, a slope or a ledge has higher ground
+    beside it and is not a peak; about 0.5% of the cape's land moves by more than 0.1 m."""
+    from skimage.morphology import area_opening
+    if area <= 1:
+        return h.astype(np.float32)
+    return area_opening(h.astype(np.float32), area_threshold=area, connectivity=2).astype(np.float32)
+
+
+def write_cape_heights(c, h, lay, out, log=print):
+    """The measured cape's own relief at the survey's 0.5 m, as the engine's detail window (types.ts `detail`,
+    cdlod.ts): cape-heights.bin (uint16 little-endian, the engine's order: row 0 the window's -z edge in the world,
+    column 0 its -x edge) and cape-heights.json (name, rect in world metres, near, and the heights' meta, as the lab's
+    ?detail=<url> reads it). The fine composed ground, not low-passed but despiked, over the cape script's rectangle
+    (island_sand_to_sea_cape.cape_rect) cut to its land and CAPE_WINDOW_MARGIN, with the lighthouse's terraces
+    seated on it as on the 2 m ground. The window's metres are the heights file's (the engine takes the same datum off)."""
+    from .island_sand_to_sea_cape import cape_rect, seat_complex, PLAN
+    x0, x1, z0, z1 = cape_rect(lay)
+    fine = deneedle(despike(h.astype(np.float32)))
+    if c.get("seat") is not None and PLAN.is_file():
+        node = next(n for n in c["ways"]["nodes"] if n["id"] == LIGHTHOUSE_NODE)
+        seat_complex(fine, FINE, node["x"], node["z"], sea=c["survey"].get("sea", 0.0), log=lambda *_: None)
+    i0, i1 = int(round(x0 / FINE)), int(round(x1 / FINE))
+    land = fine[:, i0:i1 + 1] > -1.0
+    rows, cols = np.flatnonzero(land.any(1)), np.flatnonzero(land.any(0))
+    if rows.size == 0:
+        return None
+    # cut to the land and its margin, on a 2 m step so the window's samples lie on the heights file's
+    za = max(z0, math.floor((rows[0] * FINE - CAPE_WINDOW_MARGIN) / 2) * 2)
+    zb = min(z1, math.ceil((rows[-1] * FINE + CAPE_WINDOW_MARGIN) / 2) * 2)
+    x1 = min(x1, math.ceil((x0 + cols[-1] * FINE + CAPE_WINDOW_MARGIN) / 2) * 2)
+    i1 = int(round(x1 / FINE))
+    sub = fine[int(round(za / FINE)):int(round(zb / FINE)) + 1, i0:i1 + 1]
+    L, W = lay["L"], lay["W"]
+    if lay["engine"]["far"] == "z = W":
+        e = sub[::-1, :]
+        rect = [x0 - L / 2, W / 2 - zb, x1 - L / 2, W / 2 - za]
+    else:
+        e = sub[::-1, ::-1].T
+        rect = [W / 2 - zb, L / 2 - x1, W / 2 - za, L / 2 - x0]
+    lo, hi = float(e.min()), float(e.max())
+    q = np.ascontiguousarray(np.round((e - lo) / (hi - lo) * 65535)).astype("<u2")
+    _atomic_write_bytes(out / "cape-heights.bin", q.tobytes())
+    doc = {
+        "$comment": "Written by pipeline/island_sand_to_sea.py (write_cape_heights); do not edit by hand.",
+        "name": f"sand-to-sea/{c['id']}/cape", "rect": [round(float(v), 3) for v in rect], "near": CAPE_WINDOW_NEAR,
+        "meta": {"width": int(e.shape[1]), "height": int(e.shape[0]), "size_m": [round(float(rect[2] - rect[0]), 3), round(float(rect[3] - rect[1]), 3)],
+                 "min_m": round(lo, 3), "max_m": round(hi, 3), "sea_level_m": 0},
+        "slabRect": {"x0": x0, "x1": x1, "z0": za, "z1": zb, "cell": FINE},
+        "says": "the measured cape at the survey's 0.5 m (the composed ground before its 2 m low-pass), the lighthouse's terraces "
+                "seated; the engine's detail window over the heights file (def.ts lays it; ?relief=0 leaves it out)",
+        "encoding": "uint16-le; metres = min_m + value / 65535 * (max_m - min_m), the heights file's metres",
+        "order": "the engine's: row 0 is the window's -z edge in the world, column 0 its -x edge; samples on the rect's edges",
+        "bin_sha256": sha256_bytes(q.tobytes()),
+    }
+    _atomic_write_bytes(out / "cape-heights.json", _json_bytes(doc))
+    log(f"{c['id']}: the cape's detail window {e.shape[1]} x {e.shape[0]} at {FINE} m over slab x {x0:.0f} to {x1:.0f}, z {za:.0f} to {zb:.0f}")
+    return doc
 
 
 def write_layout(c, rec, manifest, out, log=print):
@@ -1739,7 +1899,10 @@ def write_layout(c, rec, manifest, out, log=print):
     }
     doc = describe(c, rec, manifest, files, eng)
     _atomic_write_bytes(out / "meta.json", _json_bytes(doc))
-    for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "aux.png", "normal.png", "canopy.png", "fields.png", "ripple-dir.png"):
+    if c.get("survey"):
+        write_cape_heights(c, h, lay, out, log=log)
+    for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "aux.png", "normal.png", "canopy.png", "fields.png", "ripple-dir.png",
+                 "cape-heights.bin", "cape-heights.json"):
         f = out / name
         if not f.is_file():
             continue
@@ -2044,8 +2207,12 @@ def bake(layouts, out, preview, bench=True, log=print):
     for lid in layouts:
         if LAYOUTS[lid].get("compose") == "tinfou":
             from .island_sand_to_sea_tinfou import compose_t
-            c = compose_t(cape, osm, rec, shift=shift, log=log)
-            soften_back_corner(c, log=log)
+            c = compose_t(cape, osm, rec, lid=lid, shift=shift, log=log)
+            if "cut" not in LAYOUTS[lid]:      # (on a cut the back corner is his photograph's left foreground cliff)
+                soften_back_corner(c, log=log)
+        elif LAYOUTS[lid].get("compose") == "cape":
+            from .island_sand_to_sea_alone import compose_cape
+            c = compose_cape(cape, osm, rec, lid, shift=shift, log=log)
         else:
             c = compose(lid, cape, osm, rec, bench=bench, shift=shift, log=log)
         c["survey"] = survey

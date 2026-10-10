@@ -47,18 +47,28 @@ const GROUND_DROP = 70;
 /** The ground lets go of the shape the sequence needs: its vertices marked in `drop` (one texel a ground vertex over
  *  the rectangle) go out of sight. None at rest. */
 export function cutGround(material: THREE.Material & { positionNode?: unknown; castShadowPositionNode?: unknown }, P: PatchUniforms, drop: THREE.DataTexture, sim: SandSim) {
-  const g = positionGeometry;
-  const fi = g.x.sub(P.rect.x).div(P.rect.z), fj = g.z.sub(P.rect.y).div(P.rect.z);
-  const gi = int(fi.add(0.5)), gj = int(fj.add(0.5));
-  const inRect = fi.greaterThan(-0.5).and(fj.greaterThan(-0.5)).and(fi.lessThan(P.rectSize.x.sub(0.5))).and(fj.lessThan(P.rectSize.y.sub(0.5)));
-  const marked = (texture(drop) as any).load(ivec2((clamp as any)(gi, int(0), int(P.rectSize.x).sub(1)), (clamp as any)(gj, int(0), int(P.rectSize.y).sub(1)))).x;
-  const inside = (select as any)(inRect, marked, float(0)).mul(P.rect.w);
-  material.positionNode = vec3(g.x, g.y.sub(inside.mul(GROUND_DROP)), g.z);
+  // the ground's vertex as it stands: the one mesh's own (world metres), or what the engine's patches put there when
+  // they draw the ground (def.ts, the cape's relief; cdlod.ts), so the cut follows either
+  const base: any = material.positionNode ?? null;
+  const inside = (g: any) => {
+    const fi = g.x.sub(P.rect.x).div(P.rect.z), fj = g.z.sub(P.rect.y).div(P.rect.z);
+    const gi = int(fi.add(0.5)), gj = int(fj.add(0.5));
+    const inRect = fi.greaterThan(-0.5).and(fj.greaterThan(-0.5)).and(fi.lessThan(P.rectSize.x.sub(0.5))).and(fj.lessThan(P.rectSize.y.sub(0.5)));
+    const marked = (texture(drop) as any).load(ivec2((clamp as any)(gi, int(0), int(P.rectSize.x).sub(1)), (clamp as any)(gj, int(0), int(P.rectSize.y).sub(1)))).x;
+    return (select as any)(inRect, marked, float(0)).mul(P.rect.w);
+  };
+  material.positionNode = Fn(() => {
+    const g: any = base ? vec3(base).toVar() : positionGeometry;
+    return vec3(g.x, g.y.sub(inside(g).mul(GROUND_DROP)), g.z);
+  })();
   // In the shadow map the dropped vertices stand on the simulated sand instead (the patch casts the fine shape; this
   // keeps the dropped triangles from standing as walls under the patch's edge, whose tops drew dashes of shadow on it)
-  const ni = int(g.x.sub(P.origin.x).div(P.origin.z).add(0.5)), nj = int(g.z.sub(P.origin.y).div(P.origin.z).add(0.5));
-  const sandY = sim.state.load((ivec2 as any)((clamp as any)(ni, int(0), int(P.size.x).sub(1)), (clamp as any)(nj, int(0), int(P.size.y).sub(1)))).x;
-  material.castShadowPositionNode = vec3(g.x, mix(g.y, sandY, inside), g.z);
+  material.castShadowPositionNode = Fn(() => {
+    const g: any = base ? vec3(base).toVar() : positionGeometry;
+    const ni = int(g.x.sub(P.origin.x).div(P.origin.z).add(0.5)), nj = int(g.z.sub(P.origin.y).div(P.origin.z).add(0.5));
+    const sandY = sim.state.load((ivec2 as any)((clamp as any)(ni, int(0), int(P.size.x).sub(1)), (clamp as any)(nj, int(0), int(P.size.y).sub(1)))).x;
+    return vec3(g.x, mix(g.y, sandY, inside(g)), g.z);
+  })();
   material.needsUpdate = true;
 }
 

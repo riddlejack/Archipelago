@@ -4,9 +4,10 @@
 import { mountIsland } from '../index';
 import { ARRIVAL_PHOTO } from './arrival';
 import { loadSandToSea } from './def';
+import { layoutOf } from './ground';
 
 const q = new URLSearchParams(location.search);
-const layout = q.get('layout') === 'b' ? 'b' : q.get('layout') === 'a' ? 'a' : 't';
+const layout = layoutOf(q);
 const host = document.getElementById('island');
 /** His photographs for the left half of the window: the file, and the frame's own height in degrees (30 mm on the
  * D7500: 28.3 on the lighthouse frame's crop, 20.6 on the dune frame's). The photograph fills the half by its height,

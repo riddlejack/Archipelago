@@ -382,20 +382,167 @@ def find_judging(h, sand, xf, zf, x0, z0, radius, bearing, eye=1.7, step=4.0, lo
 # --- the composition --------------------------------------------------------------------------
 
 
-def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
-    """Everything about layout t's ground on the fine grid, as compose() returns it for layouts a and b."""
+def cut_coast(cut):
+    """A cut's new front coast (layout tc), densely, in t's slab metres: the drawn line broken into headlands and coves
+    at the survey's own scale (the cape's real front coast runs in calas 50 to 170 m across, 15 to 40 m deep), faded
+    to the drawn line where it meets the cove and the survey's own coast. Returns (x, z, cove depth 0..1)."""
+    pts = np.array(cut["coast"], np.float64)
+    x = np.arange(pts[0, 0], pts[-1, 0] + 0.5, 1.0)
+    z = np.interp(x, pts[:, 0], pts[:, 1])
+    a1, l1, a2, l2 = cut.get("calas", (0.0, 1.0, 0.0, 1.0))
+    p = a1 * np.sin(2 * math.pi * x / l1 + 1.3) + a2 * np.sin(2 * math.pi * x / l2 + 0.4)
+    p *= _smooth(pts[0, 0], pts[0, 0] + 60, x) * _smooth(pts[-1, 0], pts[-1, 0] - 50, x)
+    return x, z + p, np.clip(p / max(a1 + a2, 1e-6), 0, 1)
+
+
+def cut_inland(lay, x, z):
+    """A cut with a new front coast (layout tc): metres inland of it at slab metres x, z (negative at sea; large where
+    the coast is the survey's or the drawn cove's own). None on the other layouts."""
+    cut = lay.get("cut") or {}
+    if "coast" not in cut:
+        return None
+    cx, cz, _ = cut_coast(cut)
+    xo = np.asarray(x, np.float64) + cut["shift"]
+    d = np.asarray(z, np.float64) - np.interp(xo, cx, cz)
+    return np.where((xo > cx[-1]) | (xo < cx[0]), 1e3, d)
+
+
+def cut_cove_head(lay, x):
+    """(tc) How much a stretch of the new front coast is the head of a cala (1) rather than a headland (0), at slab x;
+    1 off the new coast. A beach forms only at a cala's head."""
+    cut = lay.get("cut") or {}
+    if "coast" not in cut:
+        return None
+    cx, _, depth = cut_coast(cut)
+    xo = np.asarray(x, np.float64) + cut["shift"]
+    k = _smooth(0.35, 0.75, np.interp(xo, cx, depth))
+    return np.where(xo < cx[0] + 60, 1.0, k).astype(np.float32)
+
+
+def join_cut(h, lay, xx, zz, fine, log=print):
+    """A cut's join on the composed ground (before the shore, the roads and the masks): (c) the summit and west face
+    brought down to a face from the knoll's crest onto the neck, and the hill's front lobe down to the new front coast
+    (a sea cliff under a slope). Both lower only the ground's broad form (a 5 m blur) and keep its relief, so what is
+    left is the survey's (or the drawn hills') own rock and scrub at a lower height. (a) and (b): nothing here."""
+    cut = lay.get("cut") or {}
+    info = {"key": cut.get("key"), "shift": cut.get("shift"), "behind": lay.get("behind")}
+    if not cut:
+        return h, info
+    smooth = _smooth
+    if "crest" in cut:
+        cx, cy, cdeg = cut["crest"]
+        cx -= cut["shift"]
+        env = np.maximum(cy - np.maximum(cx - xx, 0) * math.tan(math.radians(cdeg)), cut["neck"])
+        lp = cv2.GaussianBlur(h, (0, 0), 5 / fine)
+        west = smooth(cx + 5, cx - 15, xx)
+        drop = west * np.maximum(lp - env, 0) * (h > 0.3)
+        h = (h - drop).astype(np.float32)
+        info["crest"] = {"x": round(cx, 1), "y": cy, "faceDeg": cdeg, "neckY": cut["neck"], "loweredMax": round(float(drop.max()), 1)}
+    if "coast" in cut:
+        d = cut_inland(lay, xx, zz)
+        ch, cdeg = cut["cliff"]
+        xo = xx + cut["shift"]
+        head = cut_cove_head(lay, xx)
+        # the sea cliff: its height wandering along the coast, down to a low rocky lip at a cala's head
+        ch = ch * (0.6 + 0.4 * np.sin(2 * math.pi * xo / 115.0 + 2.0)) * (1 - 0.85 * head) + 2.0 * head
+        env = ch * smooth(-1.0, 9.0, d) + np.maximum(d - 9.0, 0) * math.tan(math.radians(cdeg))
+        lp = cv2.GaussianBlur(h, (0, 0), 5 / fine)
+        new = np.where(d > 0, np.where(h > 0.3, h - np.maximum(lp - env, 0), h), np.minimum(h, -6.0))
+        info["coast"] = {"cliffM": cut["cliff"][0], "slopeDeg": cdeg, "landToSeaM2": round(float(((h > 0) & (new <= 0)).sum() * fine * fine))}
+        h = new.astype(np.float32)
+    log(f"{lay['name']}: the join {info}")
+    return h, info
+
+
+def slope_join(cut, base, X1, Z1, ds, real1, land1, xc, east, log=print):
+    """(all cuts, second pass) The hill's west side as ground that could stand there, on the 1 m grid: the slope that
+    hangs off the kept survey (a strip 40 m east of the cut) at `cut["slope"]` degrees, nowhere steeper, down to the
+    valley's own ground (`base`: the floor, the east bank, the shore), which it meets in a rounded foot; brought down to
+    the drawn sea (the cove, the back bay) at the same angle. Only east of the valley's floor (`east`); the valley, the
+    hamada and the sea stay as they are. Returns the broad form and what it would have spilled onto the floor (m)."""
+    from pipeline import island_sand_to_sea as S
+    tan = math.tan(math.radians(cut["slope"]))
+    strip = (X1 >= xc) & (X1 <= xc + 40)
+    lo = float(X1[east > 0.01].min()) - 4 if (east > 0.01).any() else 0.0
+    act = (X1 <= xc + 40) & (X1 >= lo)
+    y0 = np.where(strip, np.where(land1, real1, -6.0), -300.0).astype(np.float32)
+    cone = S.repose_envelope(y0, act, tan, 1.0)
+    # the crest rounded over its first `crest` metres (level at the cut, the full angle below), as a hilltop wears,
+    # so the slope and the kept knoll do not meet in a knife edge
+    D = cut.get("crest", 24.0)
+    dd = np.maximum(xc - X1, 0)
+    cone = cone + tan * np.where(dd < D, dd * (1 - dd / (2 * D)), D / 2)
+    form = smax(base, cone, 10.0)
+    sp = np.where((east < 0.01) & (ds > 0) & (X1 >= lo), np.maximum(cone - base, 0), 0)
+    spill = float(sp.max())
+    js, iz = np.unravel_index(int(np.argmax(sp)), sp.shape)
+    form = base + east * (form - base)
+    form = np.where(ds <= 0, base, form)
+    # down to the drawn sea at the same angle (the cove in front, the back bay): its shore anchors the slope. Beside the
+    # cut the knoll stands 200 m high 80 m from the back sea, so there the drawn coast is a sea cliff carrying the
+    # survey's own back cliff (180 m in 95 m) on westward, lower as it goes, gone `cliffs[1]` m west of the cut
+    (chf, runf), (chb, runb) = cut.get("cliffs", ((60.0, 110.0), (150.0, 300.0)))     # in front, behind
+    act2 = (X1 < xc - 1) & (east > 0.01)
+    allow = np.where(Z1 < 0.5 * Z1.max(), chf * _smooth(xc - runf, xc, X1), chb * _smooth(xc - runb, xc, X1))
+    anchor = np.where(ds <= 0, allow, form)
+    form = np.where(act2 & (ds > 0), -S.repose_envelope(-anchor, act2, tan, 1.0), form)
+    # over the last 30 m the slope takes the kept survey's own edge, so the two meet without a step: where the survey
+    # falls faster than the slope along the cut (its back cliff) the drawn ground carries that fall on for those 30 m
+    ic = int(np.argmin(np.abs(X1[0] - (xc + 1))))
+    edge = np.where(land1[:, ic], real1[:, ic], -6.0)
+    edge = cv2.GaussianBlur(edge.astype(np.float32)[:, None], (0, 0), 3.0)[:, 0][:, None]
+    w = _smooth(xc - 30, xc, X1) * (ds > 0)
+    form = form + w * (edge - form)
+    import os
+    if os.environ.get("S2S_DEBUG"):
+        np.savez(os.environ["S2S_DEBUG"] + "-join.npz", cone=cone, form=form, base=base, east=east, ds=ds)
+    info = {"slopeDeg": cut["slope"], "spillOntoFloorM": round(spill, 1), "spillAt": [float(X1[js, iz]), float(Z1[js, iz])],
+            "fromX": round(lo, 1)}
+    log(f"{cut['key']}: the slope join {info}")
+    return form.astype(np.float32), info
+
+
+def green_flank(cut, h, xx, zz, t, xc, slope, land, veg, fields, walls, log=print):
+    """(b) The valley's green up the drawn flank to the cut, in a band either side of his hill's line: terraced plots
+    (the valley's own fields, a riser every `step` metres of height, each plot its crop) where the slope allows walls,
+    green scrub where it is steeper. Colour only: the risers are lines in the fields sheet, not steps in the ground."""
+    g = cut["green"]
+    z0, z1 = g["z"]
+    band = _smooth(z0, z0 + g["edge"], zz) * _smooth(z1, z1 - g["edge"], zz)
+    on = band * _smooth(0.02, 0.1, t) * (xx < xc) * land
+    k = np.floor(h / g["step"])
+    frac = h / g["step"] - k
+    plot = np.floor((zz + 9 * np.sin(h / 7.0)) / 48.0)
+    tone = np.abs(np.sin((k * 5.3 + plot * 1.7) * 37.71) * 43758.5453) % 1
+    terr = on * (1 - _smooth(36, 46, slope))
+    wall = np.exp(-((np.minimum(frac, 1 - frac) * g["step"]) / 0.45) ** 2) * terr
+    fields = np.maximum(fields, 0.92 * terr)
+    walls = np.maximum(walls, wall)
+    veg = np.maximum(veg, g.get("cover", 0.66) * on)
+    veg = np.maximum(veg, (0.6 + 0.38 * tone) * 0.92 * terr)
+    info = {"bandZ": [z0, z1], "riserEveryM": g["step"], "terracedM2": round(float((terr > 0.5).sum() * 0.25)),
+            "greenM2": round(float((on > 0.5).sum() * 0.25))}
+    log(f"green flank: {info}")
+    return veg.astype(np.float32), fields.astype(np.float32), walls.astype(np.float32), info
+
+
+def compose_t(cape, osm, rec, lid="t", shift=(0.0, 0.0), log=print):
+    """Everything about layout t's ground on the fine grid, as compose() returns it for layouts a and b; or one of t's
+    cuts (ta, tb, tc: LAYOUTS[lid]["cut"]), composed on t's own grid (so every drawn field draws the same numbers and
+    the dunes, the valley and its green come out as t's) and cropped to the cut's length at the end."""
     from pipeline import island_sand_to_sea as S
     from pipeline import island_sand_to_sea_cape as C
-    lid = "t"
     lay = S.LAYOUTS[lid]
+    cutp = lay.get("cut") or {}
     fr = S.Frame(lay)
     L, W = lay["L"], lay["W"]
+    Lg = S.LAYOUTS["t"]["L"]
     FINE, CELL = S.FINE, S.CELL
     smooth = S.smoothstep
-    rng = np.random.default_rng(S.SEED + ord(lid))
+    rng = np.random.default_rng(S.SEED + ord("t"))
     xc = fr.xv - lay["behind"]
-    x1, z1 = np.arange(0, L + CELL / 2, CELL), np.arange(0, W + CELL / 2, CELL)
-    xf, zf = np.arange(0, L + FINE / 2, FINE), np.arange(0, W + FINE / 2, FINE)
+    x1, z1 = np.arange(0, Lg + CELL / 2, CELL), np.arange(0, W + CELL / 2, CELL)
+    xf, zf = np.arange(0, Lg + FINE / 2, FINE), np.arange(0, W + FINE / 2, FINE)
     X1, Z1 = np.meshgrid(x1.astype(np.float32), z1.astype(np.float32))
     t0 = time.time()
 
@@ -477,6 +624,20 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     real_sea_in = cv2.erode((~real_land1).astype(np.uint8), np.ones((31, 31), np.uint8)).astype(bool)
     cove = S.polygon_mask(lay["cove"], x1, z1) | (real_sea_in & (X1 > xc - 20) & (Z1 < fr.zv - 250))
     bay = S.polygon_mask(lay["back_bay"], x1, z1) | (real_sea_in & (X1 > xc - 20) & (Z1 > fr.zv))
+    if "coast" in cutp:
+        # (c) the cove carried east along the front to the outpost, on the new front coast
+        cx_, cz_, _ = cut_coast(cutp)
+        pts = [(x - cutp["shift"], z) for x, z in zip(cx_[::4], cz_[::4]) if x - cutp["shift"] < xc + 20]
+        cove = cove | S.polygon_mask([(pts[0][0], -80.0)] + pts + [(pts[-1][0], -80.0)], x1, z1)
+    if "slope" in cutp:
+        # (the cuts) the drawn coast carried on to the survey's own coast at the cut, in front and behind, so the drawn
+        # land between the cove and the cape (and between the back bay and the cape) ends at the sea, not at the slab
+        col = real_land1[:, int(round((xc + 6) / CELL))]
+        zf0, zb0 = float(z1[np.flatnonzero(col)[0]]), float(z1[np.flatnonzero(col)[-1]])
+        ce = lay["cove"][-2]
+        cove = cove | S.polygon_mask([(ce[0], -80.0), ce, (xc - 10, zf0 - 6), (xc + 20, zf0 - 6), (xc + 20, -80.0)], x1, z1)
+        bs = min(lay["back_bay"], key=lambda q: q[1])
+        bay = bay | S.polygon_mask([bs, (xc - 10, zb0 + 6), (xc + 20, zb0 + 6), (xc + 20, W + 80), (bs[0], W + 80)], x1, z1)
     sea = cv2.GaussianBlur((cove | bay).astype(np.float32), (0, 0), 7.0) > 0.5
     ds = S.signed_distance(sea, CELL, soften=2.5)
     ds_cove = S.signed_distance(cv2.GaussianBlur(cove.astype(np.float32), (0, 0), 7.0) > 0.5, CELL, soften=2.5)
@@ -519,6 +680,13 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
         line = zk + rng.uniform(-0.35, 0.35) * (X1 - x0) + 9 * np.sin(X1 / rng.uniform(28, 40) + rng.uniform(0, 6.28))
         hills -= rng.uniform(14, 26) * bell * np.clip(1 - np.abs(Z1 - line) / rng.uniform(40, 62), 0, 1) ** 1.4 * on_hill
         zk += rng.uniform(85, 140)
+    slope_info = None
+    if "slope" in cutp:
+        # (the cuts, second pass) the hill's west side is the slope hanging off the kept survey, carrying the drawn
+        # ravines above (as deep, a little narrower in effect on the gentler form)
+        rav = (base + g * (shoulder - base)) - hills
+        form, slope_info = slope_join(cutp, base, X1, Z1, ds, real_sharp[::2, ::2], real_land1, xc, east, log)
+        hills = form - cutp.get("ravines", 0.6) * rav * (form > base + 4)
     hills = np.where(X1 >= xc, real_sharp[::2, ::2], hills)
 
     def up(a, interp=cv2.INTER_LINEAR):
@@ -532,6 +700,9 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     # (the measured ground comes in only over the last 20 m or so before the cut: the ground just behind the cut is
     # the hairpins' valley, lower than the cut's own section, and fading it in over 100 m dug a trench along the cut)
     s0 = (hills_f + smooth(REAL_IN, 1.0, t_f) * (real_c - hills_f)).astype(np.float32)
+    if slope_info:      # (the slope meets the kept survey at the cut by construction: nothing faded in west of it)
+        s0 = hills_f.astype(np.float32)
+        form_f = up(np.where(X1 >= xc, real_sharp[::2, ::2], form))
     s0[:, true_cols] = real_sharp[:, true_cols]
     del real_soft, real_c, d_sea, hills_f
     # The hills' relief is the survey's own, from a real mountainside of the peninsula (the cape module): its rock,
@@ -541,6 +712,11 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     cols_h = (xf >= xlo) & (xf <= xc + 2)
     res, chm_src, relief_info = C.relief_transplant(fr, xf[cols_h], zf, (0.5 * (xlo + xc), 0.5 * W))
     wrel = (smooth(0.02, 0.2, t_f[:, cols_h]) * (1 - smooth(0.72, 0.96, t_f[:, cols_h])) * smooth(3.0, 18.0, ds_f[:, cols_h]))
+    if slope_info:      # (on the cuts' slope the relief runs up to the cut, so no smooth band lies under the crest)
+        # (lower than on t's gentler-footed flank, and fading over the last 80 m: its ravines' heads are not to notch
+        # the crest where it meets the kept survey)
+        wrel = (cutp.get("relief", 0.7) * smooth(0.02, 0.2, t_f[:, cols_h]) * (1 - smooth(xc - 80, xc - 2, xx_f[:, cols_h]))
+                * smooth(3.0, 18.0, ds_f[:, cols_h]))
     s0[:, cols_h] = np.where(s0[:, cols_h] > 0.3, np.maximum(s0[:, cols_h] + res * wrel, 0.4), s0[:, cols_h])
     hill_cover = np.zeros_like(s0)
     hill_cover[:, cols_h] = smooth(0.06, 0.6, cv2.GaussianBlur(chm_src, (0, 0), 0.7 / FINE)) * wrel
@@ -573,6 +749,26 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     chan = smooth(math.log(400.0), math.log(5000.0), area_f) * fade * (xx_f >= xlo)
     chan[:, xf > xc - 1] = 0
     ground = np.where(s0 > 0.3, np.maximum(s0 + cut_f, 0.3), s0)
+    if slope_info:
+        # nowhere on the drawn slope steeper than about its angle at the 3 m scale: what the relief and the ravines
+        # stood up past it fails back (the 50 cm detail stays on top); the sea and the floor anchor it
+        cap_deg = cutp.get("capDeg", cutp["slope"] + 3.0)
+        east_f = up(east) > 0.01
+        drawn = (xx_f < xc - 1) & east_f
+        lp = cv2.GaussianBlur(ground, (0, 0), 3.0 / FINE)
+        lpc = -S.repose_envelope(-lp, drawn, math.tan(math.radians(cap_deg)), FINE)
+        # (only what the relief stood up above the slope's own form is trimmed; the form is never dug into, so the
+        # slope still meets the kept survey at the cut)
+        trim = np.minimum(np.maximum(lp - lpc, 0), np.maximum(lp - cv2.GaussianBlur(form_f, (0, 0), 3.0 / FINE), 0))
+        ground = np.where(drawn & (ground > 0.3), ground - trim, ground).astype(np.float32)
+        broad = S.slope_deg(cv2.GaussianBlur(ground, (0, 0), 2.0 / FINE), FINE)[drawn & (ground > 2)]
+        slope_info.update({"capDeg": cap_deg, "broadSlopeP50": round(float(np.percentile(broad, 50)), 1),
+                           "broadSlopeP95": round(float(np.percentile(broad, 95)), 1),
+                           "shareOver35": round(float((broad > 35).mean()), 3), "shareOver40": round(float((broad > 40).mean()), 3)})
+        log(f"{lid}: the drawn slope {slope_info}")
+        import os
+        if os.environ.get("S2S_DEBUG"):
+            np.savez(os.environ["S2S_DEBUG"] + "-ground.npz", s0=s0[::2, ::2], ground=ground[::2, ::2], cut=cut_f[::2, ::2])
     del Xc, Zc, area_f
     log(f"{lid}: gullies {time.time() - t0:.1f} s (deepest {-float(cut.min()):.1f} m)")
 
@@ -623,6 +819,7 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     sand_f = np.zeros_like(ground)
     sand_f[:, :n_d] = sand
     h = ground + sand_f
+    h, cut_info = join_cut(h, lay, xx_f, zz_f, FINE, log)
     # the judging vantage, found on the finished sand: looking 46 degrees left of the sun (the lab's default), as
     # his frame looks nearly up the wind
     sun_az = rec["sun"]["dunes"]["azimuth"]
@@ -637,10 +834,18 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     road_px = np.zeros(h.shape, np.float32)
     built_px = np.zeros(h.shape, np.uint8)
     for wy in ways["roads"]:
-        h, road_px = S.lay_road(h, road_px, wy, xc, L, W, False)
+        h, road_px = S.lay_road(h, road_px, wy, xc, Lg, W, False)
+    if cutp:
+        # no road over the ground the join took away: west of the crest, off the new front coast, into the sea
+        keep = (h > 0.5).astype(np.float32)
+        if "crest" in cutp:
+            keep *= smooth(cutp["crest"][0] - cutp["shift"] - 25, cutp["crest"][0] - cutp["shift"] - 5, xx_f)
+        if "coast" in cutp:
+            keep *= smooth(2.0, 8.0, cut_inland(lay, xx_f, zz_f)).astype(np.float32)
+        road_px *= keep
     for b in ways["buildings"]:
         pts = np.array(b["xz"])
-        if pts[:, 0].min() < xc or pts[:, 0].max() > L or pts[:, 1].min() < 0 or pts[:, 1].max() > W:
+        if pts[:, 0].min() < xc or pts[:, 0].max() > Lg or pts[:, 1].min() < 0 or pts[:, 1].max() > W:
             continue
         m = np.zeros(h.shape, np.uint8)
         cv2.fillPoly(m, [np.round(pts / FINE * 16).astype(np.int32)], 1, shift=4)
@@ -655,6 +860,8 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     land = h > 0
     m_sand = smooth(0.05, 0.7, sand_f)
     beach_m = (smooth(berm + 22, berm + 4, dcove_f) * smooth(5.5, 3.0, h) * (1 - smooth(0.1, 0.4, t_f)) * land)
+    if "coast" in cutp:     # (tc) along the new front coast a beach only at a cala's head; the headlands are rock
+        beach_m = beach_m * cut_cove_head(lay, xx_f)
     floor_f = up(in_floor)
     fields = floor_f * (1 - smooth(0.2, 0.6, in_bed)) * land * (zz_f > zmouth + 8)
     m_sand = np.clip(np.maximum(m_sand, beach_m), 0, 1) * land
@@ -674,29 +881,58 @@ def compose_t(cape, osm, rec, shift=(0.0, 0.0), log=print):
     veg *= smooth(1.5, 4.0, h) * (1 - smooth(0, 1, road_px))
     veg = np.clip(veg, 0, 1) * land
     rockw = np.where(true_cols[None, :], 1.0, np.maximum(smooth(REAL_IN, 1.0, t_f), 0.55 * smooth(0.05, 0.35, t_f)))
+    if slope_info:
+        # the slope's cover: garrigue and maquis over scree and limestone pavement (the plant kit's notes for the cape,
+        # docs/photography-run/islands/plants/sand-to-sea-maquis-species.md): patches at two sizes, fuller in the
+        # ravines and hollows, thinner on the spurs, none on what is still steep; the survey's sheets only from the cut
+        rs = np.random.default_rng(S.SEED + 4242)
+        on_slope = smooth(0.02, 0.12, t_f) * (xx_f < xc) * land * (1 - m_sand)
+        patch = 0.6 * smooth(0.25, 0.75, S.value_noise(rs, xx_f, zz_f, 38, 38)) + 0.4 * smooth(0.3, 0.7, S.value_noise(rs, xx_f, zz_f, 11, 11))
+        maq = (cutp.get("maquis", 0.6) * (0.75 + 0.7 * patch) + 0.3 * np.clip(hollow, 0, 1) + 0.35 * chan
+               - 0.25 * np.clip(-hollow, 0, 1))
+        broad_s = S.slope_deg(cv2.GaussianBlur(h, (0, 0), 2.0 / FINE), FINE)
+        maq = np.clip(maq, 0, 1) * (1 - smooth(42, 58, broad_s)) * (1 - smooth(0, 1, road_px))
+        veg = (veg + on_slope * (np.maximum(veg, maq) - veg)).astype(np.float32)
+        rockw = np.where(true_cols[None, :], 1.0, rockw * smooth(xc - 4, xc + 1, xx_f))
+        cut_info["slope"] = slope_info
     log(f"{lid}: masks {time.time() - t0:.1f} s; height {float(h.min()):.1f} to {float(h.max()):.1f} m")
 
-    # which way the ripples lie: the record's wind steered by the finished forms (pipeline/island_sand_to_sea_ripple_dir.py)
-    from pipeline.island_sand_to_sea_ripple_dir import ripple_directions
-    ripple_dir = ripple_directions(h, sand_f, FINE, wind, np.random.default_rng(S.SEED + 777), log=log)
+    fields_r, walls_g = fields, up(wall) * floor_f * land
+    if "green" in cutp:
+        veg, fields_r, walls_g, cut_info["green"] = green_flank(cutp, h, xx_f, zz_f, t_f, xc, slope, land, veg, fields_r, walls_g, log)
+    if "neck" in cutp:
+        # the neck carries the valley's green to the outpost: grass and scrub, thinning up the outpost's face
+        neck = smooth(cutp["neck"] + 14, cutp["neck"] + 4, h) * smooth(0.02, 0.1, t_f) * (xx_f < xc) * land * (1 - m_sand)
+        veg = np.maximum(veg, 0.62 * neck * (1 - smooth(34, 50, slope)))
 
     wd = {"x": xv, "d1": d1, "half": half, "zmouth": zmouth, "braid_z": float("nan"), "streamX": (xv + sx).astype(np.float32)}
     thrown = [{"x": big["x"], "z": big["z"], "w": big["across"], "H": big["height"], "stands": big["height"], "cls": 0}]
-    return {
+    c = {
         "id": lid, "lay": lay, "frame": fr, "xc": xc, "margins": margins, "h": h, "sand": sand_f, "land": land,
         "m_sand": m_sand.astype(np.float32), "veg": veg.astype(np.float32), "wet": wet.astype(np.float32),
         "rock": rockw.astype(np.float32), "road": np.clip(road_px, 0, 1), "built": built_px, "slope": slope,
         "ways": ways, "wadi": wd, "bed": (in_bed * floor_f).astype(np.float32), "z1": z1, "xf": xf, "zf": zf,
         "bench": False, "t": t_f, "bed_reach": dv_f - hv_f, "dunes": thrown, "ribs": float(np.abs(ribs).max()),
         "field_edge": float(np.percentile(outline[:, 0], 99)), "canopy": canopy,
-        "fields": np.stack([fields, up(wall) * floor_f * land, np.clip(in_bed * floor_f, 0, 1)], -1).astype(np.float32),
+        "fields": np.stack([fields_r, walls_g, np.clip(in_bed * floor_f, 0, 1)], -1).astype(np.float32),
         "relief": relief_info,
         "erg": {"ridges": ridges, "ridgeField": ridge_info, "fix": list(lay["fix"]), "outline": outline.round(1).tolist(),
                 "bigDune": {k: (round(v, 1) if isinstance(v, float) else v) for k, v in big.items()}, "judging": [round(jx, 1), round(jz, 1)], "judgingView": {"bearing": round(sun_az - 46.0, 1), **judged},
                 "thickestSand": round(float(sand.max()), 1), "terraces": len(zr) - 1, "valleyFloorY": list(VALLEY_Y),
                 "hamadaY": [HAMADA[0], HAMADA[0] + HAMADA[1]]},
-        "bedInfo": bed_info, "rippleDir": ripple_dir,
+        "bedInfo": bed_info, "cut": cut_info,
     }
+    if L < Lg:
+        # the cut's own length: every fine field cropped at x = L
+        nx = int(round(L / FINE)) + 1
+        for k, v in list(c.items()):
+            if isinstance(v, np.ndarray) and v.ndim >= 2 and v.shape[:2] == h.shape:
+                c[k] = np.ascontiguousarray(v[:, :nx])
+        c["xf"] = xf[:nx]
+    # which way the ripples lie: the record's wind steered by the finished forms (pipeline/island_sand_to_sea_ripple_dir.py)
+    from pipeline.island_sand_to_sea_ripple_dir import ripple_directions
+    c["rippleDir"] = ripple_directions(c["h"], c["sand"], FINE, wind, np.random.default_rng(S.SEED + 777), log=log)
+    return c
 
 
 def main(argv=None):

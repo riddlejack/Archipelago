@@ -233,6 +233,8 @@ export interface SandOptions {
   shows?: any;
   /** which way the ripples lie at each point (left out: the record's wind everywhere) */
   rippleDir?: RippleDirections;
+  /** false: his exemplar is not fetched and its taps are left out (a slab with no sand: the cape alone) */
+  exemplar?: boolean;
 }
 
 /** A small hash of a lattice point (Dave Hoskins' hash44 without sine): four numbers in 0..1. */
@@ -342,7 +344,7 @@ let lastRippleDir: RippleDirections | undefined;
 
 /** The sand as nodes (colour, world normal, flash), for a ground that is sand in one place and rock in another. */
 export function sandSurface(o: SandOptions) {
-  const tex = sandExemplar();
+  const tex = o.exemplar === false ? null : sandExemplar();
   const q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 
   const u = {
@@ -359,7 +361,7 @@ export function sandSurface(o: SandOptions) {
   };
 
   // (`?exemplar=0` leaves his sand out, for measuring what it costs)
-  const useExemplar = q.get('exemplar') !== '0';
+  const useExemplar = tex !== null && q.get('exemplar') !== '0';
   // (`?ripdir=0` lays them all along the record's wind, as before the dunes steered them)
   // (a sand laid without a sheet of its own, the worm's patch over the same ground, takes the last one the ground was
   // given, so its ripples run on across the patch's edge)
@@ -433,8 +435,8 @@ export function sandSurface(o: SandOptions) {
       const w1 = smoothstep(2.6, 4.6, float(l1).div(footprint)).mul(float(1).sub(smoothstep(2.0, 5.0, float(l0).div(footprint)))).mul(0.45).mul(u.forms);
       const shows = inShows;
       const none = { slope: vec2(0, 0), height: float(0), albedo: float(0) };
-      const near0 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37, dirs, bend) : none;
-      const far1 = useExemplar ? byExample(tex, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21, dirs, bend) : none;
+      const near0 = useExemplar ? byExample(tex!, p, reachX, reachY, o.windTo, 1, 0.75, w0.mul(rippled).mul(shows).mul(exemplarOn), 0.37, dirs, bend) : none;
+      const far1 = useExemplar ? byExample(tex!, p, reachX, reachY, o.windTo, 5, 0.75, w1.mul(rippled).mul(shows).mul(exemplarOn), 17.21, dirs, bend) : none;
       // (his ripples beside his frame stand out more than the relief recovered from it: the recovery from the photograph's
       // own shading flattens them, and so does the blend across the grid; the near ones are drawn 1.6 times as deep, the
       // 85 cm stand-in as before)

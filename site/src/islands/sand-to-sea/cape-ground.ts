@@ -115,6 +115,18 @@ const LEAF_GRADE = triple('capel', [0.95, 1.0, 0.55]);
  *  into its shade in place of the rest (linear, times the ground's own colour; ground.ts adds it as light) */
 const CAPE_SKY = Number(_q.get('capesky') ?? (CAPE_LOOK_B6 ? 1 : 0.7));
 const CAPE_BOUNCE = triple('capebounce', [0.1, 0.075, 0.04], [0, 0, 0]);
+/** ?plants=kit (cape-trees.ts): the maquis stands as the plant kit's plants, each with its own shade on the ground, so
+ *  near at hand the ground under the canopy's map is not painted as leaves (dark stains round every plant, and a
+ *  second shadow): it is the bare ground darkened by the litter under the shrubs (CAPE_LITTER of the way to
+ *  LITTER_TONE), with no canopy relief to turn its normal or cast its shade. Far off, the orthophoto's picture as before.
+ *  (round five, s2s-plants-2: the plants now fill the measured crowns, so the map is mostly under them; where it shows
+ *  past them it was olive-khaki patches, and on the cliff ledges at 300 m brown smears. The litter is a grey-brown a
+ *  little darker than the stone, and the olive tufts keep to the map's edge as with today's shrubs, not under it.) */
+const KIT_GROUND = _q.get('plants') !== 'old';
+const CAPE_LITTER = Number(_q.get('capelitter') ?? 0.35);
+const LITTER_TONE = triple('littertone', [0.8, 0.77, 0.72]);
+/** how much of the olive tufts and the darkening round the clumps stand under the map in kit mode (?littertufts) */
+const KIT_TUFTS = Number(_q.get('littertufts') ?? 0.3);
 /** The sun on the cape's neighbours against the island's day (1 1 1 by day): def.ts sets it each frame from the sun's
  *  colour, strength and height, so the bounce goes down with the descent's dusk and is nothing at night. */
 export const capeDaylight = uniform(new THREE.Color(1, 1, 1));
@@ -178,7 +190,7 @@ export function capeSurface(o: CapeOptions) {
       // its shadow down the sun: the canopy a metre, two and three and a half toward the sun, against the sun's height
       const towards = (m: number) => sheetTap(o.sheets.cover, uv.add(vec2(sunXs * m * du / rect.cell, -sunZs * m * dv / rect.cell))).g.mul(6);
       const over = max(max(towards(1.0).sub(relief).sub(1.0 * sunTan), towards(2.0).sub(relief).sub(2.0 * sunTan)), towards(3.5).sub(relief).sub(3.5 * sunTan));
-      const castShade = smoothstep(0.0, 0.5, over);
+      const castShade = KIT_GROUND ? float(0) : smoothstep(0.0, 0.5, over);
 
       // the pixel's reach on the ground, for the hand-over and for detail that must fade before it crawls
       const footprint = pixelFoot(pxX, pxY).max(1e-4); // (Wyoming's footprint; the long axis under ?fp=old: footprint.ts)
@@ -218,7 +230,8 @@ export function capeSurface(o: CapeOptions) {
       bare = mix(bare, bareTone.mul(vec3(1.25, 0.8, 0.42)), lichen.mul(0.6)); // orange lichen on the grey (009)
       // Round the maquis' clumps (the cover read over about 4 m): the ground darkens toward them, in their shade and
       // the litter under them, and the carritx grass and the low scrub between them turn the stone olive in tufts (009)
-      const around = smoothstep(0.06, 0.4, texture(o.sheets.cover, uv).level(2).r).mul(float(1).sub(veg));
+      // (?plants=kit: under the canopy's map too, so the tufts do not ring the clumps' painted outlines)
+      const around = smoothstep(0.06, 0.4, texture(o.sheets.cover, uv).level(2).r).mul(float(1).sub(veg.mul(KIT_GROUND ? 1 - KIT_TUFTS : 1)));
       const tufts = smoothstep(0.05, 0.35, n1.y.mul(0.6).add(n2.x.mul(0.5)).add(around.mul(0.5)).sub(0.25)).mul(around);
       bare = mix(bare, bareTone.mul(vec3(0.62, 0.66, 0.4)), tufts.mul(0.75));
       bare = bare.mul(float(1).sub(around.mul(0.32)));
@@ -234,21 +247,21 @@ export function capeSurface(o: CapeOptions) {
       // the maquis near at hand: clumps lit on their crowns and dark in their gaps, dark olive to green-grey
       const clump = saturate(n1.x.mul(0.5).add(n0.z.mul(0.35)).add(0.5));
       const leaf = vegTone.mul(mix(float(0.55), float(1.3), clump)).mul(float(1).add(n0.w.mul(0.15).mul(fine)));
-      const nearColor = mix(bare, leaf, veg);
+      const nearColor = KIT_GROUND ? mix(bare, bare.mul(vec3(...LITTER_TONE)), veg.mul(CAPE_LITTER)) : mix(bare, leaf, veg);
       let color: any = mix(albedo, nearColor, near);
       // the cast shadow of what stands is light, not colour; but its skirts are darker (the leaves' own shade, and the
       // ground under them sees little sky)
-      const skirt = smoothstep(1.4, 0.25, relief).mul(veg).mul(0.28);
+      const skirt = smoothstep(1.4, 0.25, relief).mul(veg).mul(KIT_GROUND ? 0 : 0.28);
       color = color.mul(float(1).sub(skirt));
 
       // the normal: the bare earth's, turned by what stands on it (the maquis' crowns to the light, its sides away), and the
       // stone's tile close by
-      const standsUp = smoothstep(0.1, 0.5, relief);
+      const standsUp = KIT_GROUND ? float(0) : smoothstep(0.1, 0.5, relief);
       const lean = gWorld.mul(mix(float(0.55), float(0.9), near)).mul(standsUp);
       // (the grown tone's channels read as a slope wrinkled the cape's ground like paper; the worn rock's own relief does not)
       const tileSlope = (fineSlope ? vec3(fineSlope.x, 0, fineSlope.y).mul(1.6 * 0.85)
         : vec3(toneA.x.sub(toneA.y), 0, toneA.z.sub(toneA.y)).mul(0.35)).mul(near).mul(float(1).sub(veg));
-      const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(0.5).mul(veg).mul(near);
+      const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(KIT_GROUND ? 0 : 0.5).mul(veg).mul(near);
       const normal = normalize(inMacro.sub(lean).add(tileSlope).add(crownBump));
 
       outColor.assign(color);

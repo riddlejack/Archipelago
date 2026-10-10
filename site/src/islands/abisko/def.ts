@@ -166,9 +166,11 @@ interface Live {
 const materialsOf = (m: Mesh): Material[] => (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []);
 
 export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
-  // the visitor's page passes no options: there a grown cut is reached by ?cut=grow (grow640, grow800) in the address
+  // the visitor's page passes no options: there the 100 m square is the default (round five's, made the default on
+  // October 10: he called the room finished), `?cut=shore` the 66 m cut of round three, and a
+  // grown cut is reached by ?cut=grow (grow640, grow800) in the address
   const cutAsked = o.cut ?? (typeof location === 'undefined' ? undefined : (new URLSearchParams(location.search).get('cut') as CutName | null) ?? undefined);
-  const cut: CutName = cutAsked && cutAsked !== 'shore' && DOCS[cutAsked] ? cutAsked : 'shore';
+  const cut: CutName = cutAsked && DOCS[cutAsked] ? cutAsked : 'shore100';
   const doc = DOCS[cut]!;
   // a grown cut: the 66 m cut is its inset, loaded as itself (terrain.ts loadGrown)
   const grown = GROWN.includes(cut) ? (doc as unknown as GrownDoc) : null;
@@ -488,6 +490,12 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       // a grown cut's birch wood along the shore and on the islet, outside the inset (shore-wood.ts)
       if (frameBound) mountShoreWood(ctx, terrain, env);
       if (team) ctx.world.add(team.object);
+      // the far fell and the team are hidden at the reveal and shown later: the reveal's compile draws them once,
+      // unseen, so neither makes a shader in the first flight (round six, P1: compiles.mjs found the far fell and a
+      // dog's shadow passes made after the reveal)
+      const showFor = (o3: { visible: boolean }) => ctx.forCompile(() => { const was = o3.visible; o3.visible = true; return () => { o3.visible = was; }; });
+      if (fell) showFor(fell.object);
+      if (team) showFor(team.object);
       // the falling snow warms in the musher's headlamp
       if (team && drift) drift.snow.lamp(team.lamp.glow);
 

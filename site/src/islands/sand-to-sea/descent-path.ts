@@ -12,6 +12,14 @@
 // under it. The orbit's own speed when Enter is pressed is carried in and dies away in a third of a second
 // (as the engine's own flight does), so nothing stops dead at the start; the end is at rest.
 //
+// The flight starts from the free eye as Enter finds it (`From`: where it stands, its heading and its pitch; until
+// the engine hands that pose in, it is read off the camera itself on the last frame before the flight), looking
+// where it looks. The view is a heading and a pitch, eased (in the first 55% of the flight) from the eye's own to
+// the line to the lighthouse from wherever the camera is by then, the heading the short way round; from there on the
+// view follows that line to the end. (It used to ease a point looked at, from the orbit's centre to the lighthouse;
+// with the free eye that point is the surface at the window's centre, which can be a metre off or behind, and the
+// view whipped at 387 to 2,400 degrees a second, and 96 degrees in one frame from under the ground. October 9.)
+//
 // The last pose is his lens, aimed so the lamp falls where the room will show it: at Jack's window size (wider
 // than 960 px) the room's opener lays the frame in the column right of its rail (Room.astro: --rail clamp(260px,
 // 24vw, 340px)), cover-cropped at object-position 58% 50% (measured on the built room at 2000 x 1200: the lamp at
@@ -35,6 +43,14 @@ export const PHOTO = {
 
 const RAD = Math.PI / 180;
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+/** An angle (radians) brought into (-pi, pi]. */
+const wrapPi = (a: number) => {
+  const w = a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+  return w === -Math.PI ? Math.PI : w;
+};
+/** The view's heading and pitch (radians, the engine's: heading 0 looks toward -z, positive turns the view toward
+ *  -x; the pitch up positive) of a direction. */
+const facing = (d: THREE.Vector3): [number, number] => [Math.atan2(-d.x, -d.z), Math.atan2(d.y, Math.hypot(d.x, d.z))];
 /** No speed and no acceleration at either end. */
 export const glide = (x: number) => {
   const t = clamp01(x);
@@ -43,6 +59,10 @@ export const glide = (x: number) => {
 /** The travel's ease: glide on t^0.82, so the speed peaks a little early and the landing is long and soft
  *  (still no speed and no acceleration at either end). */
 export const travel = (p: number) => glide(Math.pow(clamp01(p), 0.82));
+/** The share of the flight in which the view turns from the eye's own to the line to the lighthouse. */
+const TURN_P = 0.55;
+/** The view's turn, 0 to 1 over the flight's progress (no speed and no acceleration at either end). */
+const turnAt = (p: number) => glide(p / TURN_P);
 /** The carried speed dies away over about this long, s (the engine's flight: TAU_CARRY). */
 const TAU = 0.35;
 
@@ -95,11 +115,21 @@ export interface Pose {
   roll: number;
 }
 
+/** The free eye as Enter finds it: where it stands and where it looks (degrees, the engine's: heading 0 looks toward
+ *  -z, positive turns the view toward -x; the pitch up positive), and its lens when known. */
+export interface From {
+  position: [number, number, number];
+  heading: number;
+  pitch: number;
+  fov?: number;
+}
+
 export interface DescentPath {
   /** The flight's length, s (the engine's `seconds`). */
   readonly seconds: number;
-  /** The camera at progress p (the contract's `descent.path`). Captures where it starts on the first call. */
-  pose: (p: number) => Pose;
+  /** The camera at progress p (the contract's `descent.path`). Captures where it starts on the first call: `from`,
+   *  the eye at Enter, or (until the engine hands it in) the camera itself as it stood on the last frame before. */
+  pose: (p: number, from?: From) => Pose;
   /** Every drawn frame outside a descent: where the camera stands now, and how it is moving. */
   record: (dt: number) => void;
   /** The flight is over (progress 0 again): the next one starts from wherever the camera is then. */
@@ -166,13 +196,25 @@ export function createDescentPath(o: {
   const B = chosen.b, tanG = Math.tan(chosen.glide);
   const across = new THREE.Vector3(-B.z, 0, B.x); // B turned a quarter (positive angle)
 
-  // ---- where the camera stands before the flight (recorded every frame outside one)
-  const now = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 30, vel: new THREE.Vector3(), at: -1, seen: false };
+  // ---- where the camera stands before the flight, and where it looks (recorded every frame outside one)
+  const now = { pos: new THREE.Vector3(), heading: 0, pitch: 0, fov: 30, vel: new THREE.Vector3(), at: -1, seen: false };
   const lastPos = new THREE.Vector3();
+  const look = new THREE.Vector3();
   let start: {
-    pos: THREE.Vector3; target: THREE.Vector3; fov: number; vel: THREE.Vector3;
+    pos: THREE.Vector3; fov: number; vel: THREE.Vector3;
     rho: number; phi: number; h: number; aim: THREE.Vector3; fovEnd: number; lift: Float32Array; least: number;
+    /** the view at the start (radians), the line to the lighthouse's heading along the flight (unwrapped, by
+     *  progress), and the whole turns added to it so that the view turns the short way round */
+    yaw0: number; pitch0: number; track: Float64Array; wind: number; turnDeg: number; peakDegS: number;
   } | null = null;
+  /** The camera itself, as it stood on the last frame before the flight (or now, if no frame was recorded). */
+  const cameraFrom = (): From => {
+    if (now.seen) return { position: [now.pos.x, now.pos.y, now.pos.z], heading: now.heading, pitch: now.pitch, fov: now.fov };
+    const cam = ctx.camera;
+    cam.getWorldDirection(look);
+    const [h, pt] = facing(look);
+    return { position: [cam.position.x, cam.position.y, cam.position.z], heading: h / RAD, pitch: pt / RAD, fov: cam.fov };
+  };
 
   const endPose = () => {
     const w = ctx.renderer.domElement.clientWidth || innerWidth, hgt = ctx.renderer.domElement.clientHeight || innerHeight;
@@ -195,9 +237,8 @@ export function createDescentPath(o: {
     return out.addScaledVector(S.vel, carry - carried * s);
   };
 
-  const begin = (held: boolean) => {
-    const pos = now.seen ? now.pos.clone() : ctx.camera.position.clone();
-    const target = now.seen ? now.target.clone() : ctx.rig.centre.clone();
+  const begin = (from: From, held: boolean) => {
+    const pos = new THREE.Vector3().fromArray(from.position);
     // a speed only from a run of frames just before (a jump of the view, or a held look, carries none)
     const fresh = !held && now.seen && performance.now() - now.at < 250;
     const vel = fresh ? now.vel.clone() : new THREE.Vector3();
@@ -207,7 +248,10 @@ export function createDescentPath(o: {
     let phi = Math.atan2(rel.x * across.x + rel.z * across.z, rel.x * B.x + rel.z * B.z); // from B toward `across`
     if (phi > Math.PI) phi -= 2 * Math.PI;
     const e = endPose();
-    start = { pos, target, fov: now.seen ? now.fov : ctx.camera.fov, vel, rho, phi, h: rel.y, aim: e.aim, fovEnd: e.fov, lift: new Float32Array(0), least: Infinity };
+    start = {
+      pos, fov: from.fov ?? ctx.camera.fov, vel, rho, phi, h: rel.y, aim: e.aim, fovEnd: e.fov, lift: new Float32Array(0), least: Infinity,
+      yaw0: from.heading * RAD, pitch0: Math.max(-89.9, Math.min(89.9, from.pitch)) * RAD, track: new Float64Array(0), wind: 0, turnDeg: 0, peakDegS: 0,
+    };
     // never through the ground or the lighthouse: where the flight would come within its margin of either, it is
     // lifted, and the lift is smoothed along the path so that it is a rise and not a kink
     const N = 240, lift = new Float32Array(N + 1);
@@ -232,22 +276,61 @@ export function createDescentPath(o: {
       const s = i / N, q = raw(s, s * T, v);
       start.least = Math.min(start.least, q.y + wide[i] - groundAt(q.x, q.z));
     }
+    // the view: the heading of the line to the lighthouse from where the camera is at each step of the flight (kept
+    // unbroken across the back, so it is one continuous angle), and the whole turns added to it so that the eased view
+    // turns the short way round: of the ways that turn by under a turn and a half, the one whose fastest step is least
+    const M = 390, track = new Float64Array(M + 1), tilt = new Float64Array(M + 1);
+    for (let k = 0; k <= M; k++) {
+      const [hk, pk] = facing(look.copy(e.aim).sub(place(k / M, v)));
+      track[k] = k ? track[k - 1] + wrapPi(hk - track[k - 1]) : hk;
+      tilt[k] = pk;
+    }
+    const S = start;
+    const near = S.yaw0 + wrapPi(track[0] - S.yaw0) - track[0];
+    const f0 = new THREE.Vector3(), f1 = new THREE.Vector3();
+    let best = Infinity;
+    for (const c of [near - 2 * Math.PI, near, near + 2 * Math.PI]) {
+      let peak = 0;
+      for (let k = 0; k <= M; k++) {
+        const w = turnAt(k / M);
+        f1.copy(f0);
+        ahead(S.yaw0 + (track[k] + c - S.yaw0) * w, S.pitch0 + (tilt[k] - S.pitch0) * w, f0);
+        if (k) peak = Math.max(peak, Math.acos(Math.min(1, f0.dot(f1))) / RAD / (T / M));
+      }
+      if (peak < best - 1e-6) { best = peak; S.wind = c; }
+    }
+    S.track = track;
+    S.peakDegS = best;
+    S.turnDeg = (track[Math.round(TURN_P * M)] + S.wind - S.yaw0) / RAD;
   };
 
   const liftAt = (s: number) => {
     const Lf = start!.lift, x = clamp01(s) * (Lf.length - 1), i = Math.min(Lf.length - 2, Math.floor(x)), f = x - i;
     return Lf[i] + (Lf[i + 1] - Lf[i]) * f;
   };
+  /** The camera's place at progress p: the flight with its lift. */
+  const place = (p: number, out: THREE.Vector3) => {
+    const s = travel(p);
+    raw(s, p * T, out);
+    out.y += liftAt(s);
+    return out;
+  };
+  /** The line of sight for a heading and a pitch (radians). */
+  const ahead = (h: number, pt: number, out: THREE.Vector3) => out.set(-Math.sin(h) * Math.cos(pt), Math.sin(pt), -Math.cos(h) * Math.cos(pt));
 
-  const pose = (p: number): Pose => {
-    if (!start) begin(p > 0.02);
+  const pose = (p: number, from?: From): Pose => {
+    if (!start) begin(from ?? cameraFrom(), p > 0.02);
     const S = start!;
-    const s = travel(p), t = p * T;
-    const pos = raw(s, t, v);
-    pos.y += liftAt(s);
-    // the look turns to the lighthouse in the first half (so it leads the travel) and then holds the last aim
-    const w = glide(p / 0.55);
-    const target = S.target.clone().lerp(S.aim, w);
+    const pos = place(p, v);
+    // the view turns from the eye's own to the line to the lighthouse in the first 55% (so it leads the travel), the
+    // short way round, and then follows that line (the lighthouse grows in the window) to the last aim
+    const [hk, pk] = facing(look.copy(S.aim).sub(pos));
+    const x = clamp01(p) * (S.track.length - 1), i = Math.min(S.track.length - 2, Math.floor(x));
+    const along = S.track[i] + (S.track[i + 1] - S.track[i]) * (x - i);
+    const w = turnAt(p);
+    const heading = S.yaw0 + (along + wrapPi(hk - along) + S.wind - S.yaw0) * w;
+    const pitch = S.pitch0 + (pk - S.pitch0) * w;
+    const target = ahead(heading, pitch, look.clone()).multiplyScalar(S.aim.distanceTo(pos)).add(pos);
     return {
       position: [pos.x, pos.y, pos.z],
       target: [target.x, target.y, target.z],
@@ -264,7 +347,8 @@ export function createDescentPath(o: {
       if (now.seen && dt > 0) now.vel.copy(cam.position).sub(lastPos).divideScalar(dt);
       lastPos.copy(cam.position);
       now.pos.copy(cam.position);
-      now.target.copy(ctx.rig.centre);
+      cam.getWorldDirection(look);
+      [now.heading, now.pitch] = facing(look).map((a) => a / RAD) as [number, number];
       now.fov = cam.fov;
       now.at = performance.now();
       now.seen = true;
@@ -288,6 +372,11 @@ export function createDescentPath(o: {
       leastOverGroundM: start ? Math.round(start.least * 10) / 10 : null,
       maxLiftM: start ? Math.round(Math.max(...start.lift) * 10) / 10 : null,
       carriedSpeed: start ? Math.round(start.vel.length() * 10) / 10 : null,
+      from: start ? { position: start.pos.toArray().map((x) => Math.round(x * 100) / 100), heading: Math.round((start.yaw0 / RAD) * 10) / 10, pitch: Math.round((start.pitch0 / RAD) * 10) / 10 } : null,
+      turnDeg: start ? Math.round(start.turnDeg * 10) / 10 : null,
+      peakTurnDegS: start ? Math.round(start.peakDegS * 10) / 10 : null,
+      vantage: V.toArray().map((x) => Math.round(x * 100) / 100),
+      lamp: L.toArray().map((x) => Math.round(x * 100) / 100),
       end: endPose().lampAt,
     }),
   };

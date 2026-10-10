@@ -40,7 +40,10 @@ export const ALEPPO_PINE: TreeSpecies = {
   cones: { male: { share: 0.1, size: [0.008, 0.016] }, old: { share: 0.08, size: [0.05, 0.12] } },
   bark: 'ROUGH',
   colours: {
-    needle: [[116, 132, 96], [178, 192, 144]],
+    // (round five, s2s-plants: 116,132,96 / 178,192,144 from 007's close lit crown read on the cape from 100 m as
+    // pale cauliflower against the dark maquis and from 300 m as pale dusters; his 004 from above the hairpins has the
+    // pines darker than the limestone, as dark as the maquis' lit tops. The needles at 0.72 of it, their blue cut a little more)
+    needle: [[84, 97, 66], [128, 141, 99]],
     dry: [[96, 74, 52], [146, 114, 80]],
     cone: [[168, 96, 48], [214, 138, 66]],
   },
