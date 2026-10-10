@@ -41,19 +41,21 @@
 // wavelength 2 pi U^2 / g, 6.6 m at 3.2 m/s), a wave whose crests make tan(theta) = t with the track stands at
 // (x, y) where 2 y t^2 - x t + y = 0: two roots inside 8 y^2 < x^2 (the cusp lines at 19.47 degrees), the transverse
 // t1 = 2 y / (x + sqrt(x^2 - 8 y^2)) and the divergent t2 = (x + sqrt(x^2 - 8 y^2)) / (4 y), each of phase
-// k0 sqrt(1 + t^2) (x - y t) and phase gradient k0 sqrt(1 + t^2) (1, -t) along and across the track. Their heights
-// fall as sqrt(X0 / (X0 + x)), rise toward the cusp lines and are gone a little outside them, fade with age to
-// nothing by AGE[1] and with (U / CRUISE)^2; a wave shorter than about two pixels fades out (no aliasing). The
-// stern wash: a white band along the track behind the stern, in long streaks fixed in the water, roughening the
-// mirror where it lies, as feb-20250224-005 shows. The slopes' size (HEIGHT) is set so that the mirror is broken
-// behind the boat as in his frames under way, and no more: the lake's own ripples are 0.003 of rms slope.
-// Per frame the bow's point and the clock are sent (two vec4 and a float); the other points only at a step; nothing
-// while the clock is held or the wake has faded (the hook then costs one test per lake pixel).
+// k0 sqrt(1 + t^2) (x - y t) and phase gradient k0 sqrt(1 + t^2) (1, -t) along and across the track. Their
+// steepness (SLOPE, the slope's peak by the boat at cruise) falls as (X0 / (X0 + x))^0.6, rises toward the cusp
+// lines and is gone a little outside them, fades with age to nothing by AGE[1] and with (U / CRUISE)^2; the
+// transverse system is weighted toward the track, the divergent toward the cusps (near the track its waves are
+// short and low); a wave shorter than about two pixels fades out (no aliasing). The stern wash: white along the
+// track behind the stern, whole for the first metres, then long streaks that wander and break, fixed in the water,
+// roughening the mirror where it lies, as feb-20250224-005 shows. SLOPE is set by eye against his frames under way:
+// the mirror broken behind the boat into the waves' bands, and no more (the lake's own ripples are 0.003 of rms
+// slope). Per frame the bow's point, the clock and the bound are sent (a vec4, a vec3 and a float); the other points
+// only at a step; nothing while the clock is held or the wake has faded (the hook then costs one test per lake pixel).
 //
 // ?ferry=off leaves out the crossing boat and its wake (the Hallstatt stays at its berth as on main); ?wake=off the
 // wake alone (no hook: the surface's pipeline as main's); ?ferryt=<s> starts its clock at s.
 import * as THREE from 'three/webgpu';
-import { Fn, If, clamp, cos, dot, exp, float, fwidth, length, max, min, mix, normalize, positionLocal, select, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, clamp, cos, dot, exp, float, floor, fract, fwidth, length, max, min, mix, positionLocal, pow, select, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
 import type { Cut } from './cut';
 import type { Env } from './light';
@@ -83,10 +85,11 @@ const TRIM = THREE.MathUtils.degToRad(0.5);
 const N = 16;
 const STEP = 8;
 const BOW = 9.5;
-/** The wake's height at the bow's x0 at cruise, metres; its fall with distance; its life (fade from, gone by), s. */
-const HEIGHT = 0.05;
+/** The wake's steepness (peak slope) by the boat at cruise; its fall with distance (as (X0 / (X0 + x))^0.6, x metres
+ *  behind the bow); its life (fade from, gone by), seconds. */
+const SLOPE = 0.025;
 const X0 = 30;
-const AGE: [number, number] = [45, (N - 2) * STEP - 2];
+const AGE: [number, number] = [30, (N - 2) * STEP - 2];
 const G = 9.81;
 
 const col = (hex: number) => new THREE.Color(hex);
@@ -308,6 +311,17 @@ export interface Wake {
   uOn: { value: number };
 }
 
+/** Value noise in 0 to 1 over a plane (one lattice unit per unit of p), for the wash's streaks. */
+const noise = (p: TslNode): TslNode => {
+  const hash = (q: TslNode): TslNode => fract(sin(dot(q, vec2(127.1, 311.7))).mul(43758.5453));
+  const i: TslNode = floor(p).toVar();
+  const f: TslNode = fract(p).toVar();
+  const u: TslNode = f.mul(f).mul(f.mul(-2).add(3));
+  const ab: TslNode = mix(hash(i), hash(i.add(vec2(1, 0))), u.x);
+  const cd: TslNode = mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x);
+  return mix(ab, cd, u.y);
+};
+
 /** The wake, made before the island's def so the surface finds its hook; null with ?ferry=off or ?wake=off. */
 export function createWake(q: URLSearchParams): Wake | null {
   if (q.get('ferry') === 'off' || q.get('wake') === 'off') return null;
@@ -353,35 +367,45 @@ export function createWake(q: URLSearchParams): Wake | null {
         const sD: TslNode = sqrt(max(x.mul(x).sub(y.mul(y).mul(8)), 0)).toVar();
         const run: TslNode = min(bestU.div(CRUISE), 1.2).toVar();
         const life: TslNode = F(1).sub(smoothstep(AGE[0], AGE[1], age)).toVar();
-        const amp: TslNode = F(HEIGHT)
+        // the waves' steepness (their slope's peak): falling with distance, fading with age, gone under the hull
+        // and a little outside the cusp lines, raised along them
+        const steep: TslNode = F(SLOPE)
           .mul(run.mul(run))
-          .mul(sqrt(F(X0).div(x.add(X0))))
+          .mul(pow(F(X0).div(x.add(X0)), 0.6))
           .mul(life)
           .mul(smoothstep(4, 16, x))
           .mul(F(1).sub(smoothstep(0.92, 1.3, q8)))
-          .mul(F(1).add(smoothstep(0.45, 1.0, q8).mul(1.2)))
+          .mul(F(1).add(smoothstep(0.7, 1.0, q8).mul(1.5)))
           .toVar();
-        // one wave system: crests at tan = t to the track; its slope along (behind) and across (outward)
-        const wave = (t: TslNode, w: number): TslNode => {
+        // one wave system: crests at tan = t to the track; its slope along (behind) and across (outward), the
+        // phase's gradient being k0 sqrt(1 + t^2) (1, -t); a wave under about two pixels fades out
+        const wave = (t: TslNode, w: TslNode): TslNode => {
           const r: TslNode = sqrt(t.mul(t).add(1));
           const kk: TslNode = k0.mul(r).toVar();
           const phase: TslNode = kk.mul(x.sub(y.mul(t)));
-          const a: TslNode = amp.mul(w).mul(F(1).sub(smoothstep(0.8, 2.0, kk.mul(r).mul(foot))));
-          const g: TslNode = a.mul(sin(phase)).mul(kk).negate().toVar();
+          const a: TslNode = steep.mul(w).mul(F(1).sub(smoothstep(0.8, 2.0, kk.mul(r).mul(foot))));
+          const g: TslNode = a.mul(sin(phase)).div(r).negate().toVar();
           return vec2(g, g.mul(t).negate());
         };
         const t1: TslNode = y.mul(2).div(x.add(sD)).toVar();
         const t2: TslNode = min(x.add(sD).div(y.mul(4)), 12).toVar();
-        const local: TslNode = wave(t1, 0.5).add(wave(t2, 1)).toVar();
-        // the stern wash: a white band along the track behind the stern, in long streaks fixed in the water
+        // the transverse waves strongest along the track, the divergent ones toward the cusp lines (near the track
+        // they are short and low)
+        const wT: TslNode = F(0.6).sub(smoothstep(0.6, 1.0, q8).mul(0.3));
+        const wD: TslNode = F(0.15).add(smoothstep(0.25, 0.95, q8).mul(0.85));
+        const local: TslNode = wave(t1, wT).add(wave(t2, wD)).toVar();
+        // the stern wash: white along the track behind the stern, whole for the first metres, then long streaks
+        // that wander and break, fixed in the water (value noise of the world's x, z)
         const behind: TslNode = x.sub(BOW + 10).toVar();
-        const wide: TslNode = F(1.8).add(max(behind, 0).mul(0.035));
-        const band: TslNode = F(1).sub(smoothstep(wide.mul(0.45), wide.mul(1.5), y));
-        const fresh: TslNode = smoothstep(-3, 3, behind).mul(exp(max(behind, 0).div(-55)));
+        const wide: TslNode = F(1.6).add(max(behind, 0).mul(0.03));
+        const band: TslNode = F(1).sub(smoothstep(wide.mul(0.5), wide.mul(1.4), y));
+        const fresh: TslNode = smoothstep(-3, 2, behind).mul(exp(max(behind, 0).div(-90)));
         const wash: TslNode = band.mul(fresh).mul(run).toVar();
-        const streak: TslNode = smoothstep(0.3, 0.9, sin(y.mul(2.3).add(sin(dot(xz, vec2(0.031, 0.047))).mul(1.2))).mul(0.5).add(0.5));
-        const broken: TslNode = smoothstep(0.2, 0.8, sin(dot(xz, vec2(0.21, -0.13))).mul(sin(dot(xz, vec2(-0.07, 0.17)).add(1.3))).mul(0.5).add(0.5));
-        const white: TslNode = clamp(wash.mul(streak).mul(mix(F(0.3), F(1), broken)).mul(0.9), 0, 1);
+        const wander: TslNode = noise(xz.div(30)).sub(0.5).mul(2.4);
+        const streak: TslNode = smoothstep(0.45, 0.95, sin(y.add(wander).mul(2.2)).mul(0.5).add(0.5));
+        const dashes: TslNode = smoothstep(0.38, 0.72, noise(xz.div(9)).mul(0.65).add(noise(xz.div(3.5)).mul(0.35)));
+        const burst: TslNode = F(1).sub(smoothstep(4, 30, behind)).mul(noise(xz.div(1.8)).mul(0.6).add(0.4));
+        const white: TslNode = clamp(wash.mul(max(streak.mul(dashes), burst)).mul(0.9), 0, 1);
         const rough: TslNode = vec2(sin(dot(xz, vec2(1.7, 0.9)).add(uNow.mul(1.3))), cos(dot(xz, vec2(-0.8, 1.9)).sub(uNow.mul(1.1)))).mul(wash).mul(0.03);
         const eL: TslNode = bestL.div(y);
         const world: TslNode = bestB.mul(local.x).add(eL.mul(local.y)).add(rough);
