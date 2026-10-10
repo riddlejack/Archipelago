@@ -191,6 +191,9 @@ export interface Solver {
   readonly hold: number;
   /** Both state textures as they stand, rows in cell order. */
   readback: () => Promise<{ H: Float32Array; V: Float32Array }>;
+  /** The warm start (warm.ts): T_h and T_v laid from rows in cell order (readback's layout) in place of the first
+   *  state, the clock set to `time` seconds (the swell's phases follow it) with the forcing's ramp full. */
+  restore: (H: Float32Array, V: Float32Array, time: number) => void;
   /** Resolves when the GPU has done every step asked of it so far (one texel read back). */
   flush: () => Promise<void>;
   dispose: () => void;
@@ -833,6 +836,10 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   const qWrite = quad('water write pass', write());
   const qZero = quad('water zero pass', zero());
   const qFirst = firstFlow ? quad('water river first flow pass', firstFlow()) : null;
+  // the warm start's copy (restore): a state from a DataTexture into a target, texel (i, j) to cell (i, j) as the
+  // river's first flow is laid
+  const WARM: TslNode = texture(new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType));
+  const qCopy = quad('water warm copy pass', Fn(() => WARM.load(ivec2(screenCoordinate.xy)))());
   const qStone = quad('water stone pass', stone());
   const qWake = quad('water wake pass', wake());
 
@@ -965,6 +972,32 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
   };
   reset();
 
+  const restore: Solver['restore'] = (Hd, Vd, at) => {
+    if (Hd.length !== 4 * nx * ny || Vd.length !== 4 * nx * ny) throw new Error('water: restore wants four floats a cell');
+    const was = renderer.getRenderTarget();
+    const made: DataTexture[] = [];
+    const lay = (data: Float32Array, t: RenderTarget): void => {
+      const tex = new DataTexture(data, nx, ny, RGBAFormat, FloatType);
+      tex.name = 'water warm state';
+      tex.minFilter = tex.magFilter = NearestFilter;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      made.push(tex);
+      WARM.value = tex;
+      into(t, qCopy);
+    };
+    lay(Vd, Vt[1 - v]);
+    flipV();
+    lay(Hd, Ht[1 - h]);
+    flipH();
+    renderer.setRenderTarget(was);
+    time = at;
+    steps = Math.max(1, Math.round(at / dt));
+    forced = forcing ? rampSeconds : 0;
+    // (the uploads are done once the GPU has drawn the copies)
+    void renderer.readRenderTargetPixelsAsync(Ht[h], 0, 0, 1, 1).then(() => made.forEach((t) => t.dispose()));
+  };
+
   /** A texture as rows of 4 nx floats in cell order (WebGPU pads rows to 256 bytes; WebGL reads from the bottom). */
   const read = async (t: RenderTarget): Promise<Float32Array> => {
     const raw = (await renderer.readRenderTargetPixelsAsync(t, 0, 0, nx, ny)) as unknown as Float32Array;
@@ -1050,6 +1083,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       return seaEdge;
     },
     readback: async () => ({ H: await read(Ht[h]), V: await read(Vt[v]) }),
+    restore,
     flush: async () => {
       await renderer.readRenderTargetPixelsAsync(Ht[h], 0, 0, 1, 1);
     },
@@ -1058,7 +1092,7 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
       bedTex.dispose();
       riverTex?.dispose();
       flowTex?.dispose();
-      for (const q of [qVel, qHgt, qWrite, qZero, qStone, qWake, ...(qFirst ? [qFirst] : [])]) (q.material as NodeMaterial).dispose();
+      for (const q of [qVel, qHgt, qWrite, qZero, qStone, qWake, qCopy, ...(qFirst ? [qFirst] : [])]) (q.material as NodeMaterial).dispose();
     },
   };
 }

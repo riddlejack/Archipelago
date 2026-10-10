@@ -1,6 +1,9 @@
 // An island's sea: the solver (solver.ts, the scheme of reference.ts on the GPU), the foam field that rides it
 // (foam.ts), the ripple layer beside it (ripples.ts), its surface (surface.ts), the stepping, and the checks that
 // read the textures back. Mounted by the engine when the island's def has `water`; the manual is in types.ts (WATER).
+// The warm start (warm.ts, round four): where pipeline/water_warm.mjs has baked this very sea (warm-states.ts, by its
+// fingerprint), its steady state is laid before the reveal (ctx.hold) and the clock starts at the bake's time;
+// `?warm=off` starts it still as before; `checks.warm()` says which happened.
 import type { IslandContext, IslandWater, PickEvent, WaterSpec } from '../types';
 import { createFoam, foamingOf } from './foam';
 import { createMirror, optionsOf, type Mirror, type MirrorStats } from './mirror';
@@ -11,6 +14,8 @@ import { makeSurface } from './surface';
 import { mountWalls } from './walls';
 import { makeBackdrop } from './backdrop';
 import { createWindSea, jonswap, seeded, spreadOf, type WindSea } from './windsea';
+import { WARM_SCHEME, fingerprintOf, packState, unpackState, type WarmHeader } from './warm';
+import { WARM_STATES, type WarmEntry } from './warm-states';
 
 /** The solver's fixed step: seconds of island time. One step a frame at 120 Hz, two at 60 Hz. */
 export const WATER_DT = 1 / 120;
@@ -308,6 +313,24 @@ export interface WaterChecks {
   /** The mirror as it stands (null without `water.mirror`). */
   mirror: () => MirrorStats | null;
   mirrorProbe: () => Promise<unknown>;
+  /** The warm start (warm.ts) as it went: 'laid' (with the file, the clock it starts at and the ms the fetch, the
+   *  decode and the copies took), 'none' (no file for this sea's fingerprint), 'off' (?warm=off), 'waiting' (a
+   *  river before its data), or 'failed'. */
+  warm: () => WarmStatus;
+  /** The bake (pipeline/water_warm.mjs): the four textures as they stand, packed as warm.ts writes them, as base64,
+   *  with the fingerprint and the clock. */
+  state: () => Promise<{ fp: string; island: string; seconds: number; bytes: number; b64: string }>;
+}
+export interface WarmStatus {
+  state: 'laid' | 'none' | 'off' | 'waiting' | 'failed';
+  fp: string | null;
+  url?: string;
+  seconds?: number;
+  bytes?: number;
+  ms?: { fetch: number; decode: number; lay: number };
+  /** where the file was decoded: on a worker, or here when a worker could not be had */
+  on?: 'worker' | 'main';
+  error?: string;
 }
 export interface EdgeSea {
   components: number;
@@ -379,15 +402,15 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   // the river's data, fetched: until it is laid the domain is dry and nothing steps (riverReady)
   let riverReady = !isRiver;
   let riverInfo: RiverInfo | null = null;
-  if (isRiver) {
-    void loadRiver(spec, solver, bed, [ox, oz], dx)
-      .then((info) => {
-        riverInfo = info;
-        solver.reset();
-        riverReady = true;
-      })
-      .catch((e) => console.error(`island ${ctx.def.id}: water.surface0`, e));
-  }
+  const riverLoaded: Promise<void> = isRiver
+    ? loadRiver(spec, solver, bed, [ox, oz], dx)
+        .then((info) => {
+          riverInfo = info;
+          solver.reset();
+          riverReady = true;
+        })
+        .catch((e) => console.error(`island ${ctx.def.id}: water.surface0`, e))
+    : Promise.resolve();
   // the ripple layer (ripples.ts): on unless the def says false or the address ?ripples=off
   const rippleSpec = spec.ripples === false || isRiver ? null : typeof spec.ripples === 'object' ? spec.ripples : {};
   const ripples = rippleSpec && ctx.query.get('ripples') !== 'off' ? createRipples(ctx.renderer, ctx.backend, { nx, ny, dx, bed, origin: [ox, oz], level: spec.level, damping: rippleSpec.damping, scale: ctx.query.get('ripcell') === 'fine' ? 1 : undefined, wake: ctx.query.get('wake') === 'line' ? 'line' : undefined }) : null;
@@ -512,8 +535,139 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   // the water's own draws are never in its reflection
   mirror?.hide(surface.mesh, ...ctx.world.children.slice(walled));
 
+  // ---- the warm start (warm.ts): the sea laid in its steady state before the reveal, where a bake exists for this
+  // very sea (its fingerprint); ?warm=off starts it still, as before round four
+  const warmOff = ctx.query.get('warm') === 'off';
+  const manning = Number(ctx.query.get('manning')) || spec.manning || undefined;
+  const warmParts = {
+    scheme: WARM_SCHEME,
+    island: ctx.def.id,
+    grid: [nx, ny, dx, ox, oz],
+    level: spec.level,
+    swell: swellComponents,
+    edges,
+    gate: solver.gate,
+    hold: solver.hold,
+    manning: manning ?? null,
+    sponge: spongeOf(ctx.query) ?? null,
+    forcing: spec.forcing ?? true,
+    wind,
+    windsea: [ctx.query.get('shelter'), ctx.query.get('whiteseen'), ctx.query.get('whitecrest'), ctx.query.get('wsn')],
+    foam: foamingOf(foamLook),
+    foaming,
+    bore: ctx.query.get('riverbore'),
+  };
+  /** The still surface a cell's envelope is measured from: a river's own, else the level (as the passes take it). */
+  const stillOf = (): ((k: number) => number) => {
+    const rest = solver.rest;
+    const lv = Math.fround(spec.level);
+    return rest ? (k) => rest[k] : () => lv;
+  };
+  const warmFp = (): string => fingerprintOf({ ...warmParts, river: riverInfo }, [bed, solver.rest]);
+  let warming = false;
+  let warmStatus: WarmStatus = { state: warmOff ? 'off' : isRiver ? 'waiting' : 'none', fp: null };
+  const base = (import.meta.env?.BASE_URL ?? '/').replace(/\/$/, '');
+  type Decoded = { header: WarmHeader; tex: Float32Array[]; bytes: number; fetch: number; decode: number };
+  /** The bake fetched and decoded here (where a worker cannot be had or has failed). */
+  const decodeHere = async (url: string): Promise<Decoded> => {
+    const t0 = performance.now();
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${res.status} for ${url}`);
+    const bytes = await res.arrayBuffer();
+    const t1 = performance.now();
+    const w = await unpackState(bytes, bed, stillOf());
+    return { header: w.header, tex: w.tex, bytes: bytes.byteLength, fetch: t1 - t0, decode: performance.now() - t1 };
+  };
+  /** The bake fetched and decoded on a worker (warm-worker.ts), the textures transferred back. */
+  const decodeAway = (url: string): Promise<Decoded> =>
+    new Promise((resolve, reject) => {
+      const worker = new Worker(new URL('./warm-worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e: MessageEvent) => {
+        worker.terminate();
+        if (e.data?.error) reject(new Error(e.data.error));
+        else resolve(e.data as Decoded);
+      };
+      worker.onerror = (e) => {
+        worker.terminate();
+        reject(new Error(e.message || 'the warm start worker did not run'));
+      };
+      worker.postMessage({ url, bed: bed.slice(), rest: solver.rest ? solver.rest.slice() : null, level: spec.level });
+    });
+  /** Lay the bake's state (again after a check's reset: the file is then in the HTTP cache). */
+  const layWarm = async (entry: WarmEntry, fp: string): Promise<void> => {
+    warming = true;
+    try {
+      const url = new URL(`${base}/${entry.url}`, location.href).href;
+      let w: Decoded;
+      let on: 'worker' | 'main' = 'worker';
+      try {
+        w = await decodeAway(url);
+      } catch (e) {
+        if (String((e as Error)?.message ?? e).startsWith('404')) throw e;
+        on = 'main';
+        w = await decodeHere(url);
+      }
+      if (w.header.fp !== fp) throw new Error(`the file is for ${w.header.fp}, the sea is ${fp}`);
+      const t2 = performance.now();
+      solver.restore(w.tex[0], w.tex[1], w.header.time);
+      foam.restore(w.tex[2], w.tex[3], w.header.time);
+      slept = 0;
+      acc = 0;
+      const r = (x: number): number => Math.round(x);
+      warmStatus = { state: 'laid', fp, url: entry.url, seconds: w.header.time, bytes: w.bytes, ms: { fetch: r(w.fetch), decode: r(w.decode), lay: r(performance.now() - t2) }, on };
+    } catch (e) {
+      warmStatus = { state: 'failed', fp, url: entry.url, error: String((e as Error)?.message ?? e) };
+      console.warn(`island ${ctx.def.id}: the warm start failed, the sea starts still`, e);
+    } finally {
+      warming = false;
+      ctx.requestFrame();
+    }
+  };
+  /** The lay in flight (the fetch and the decode take about 100 ms): a check waits for it (claim, below) rather than
+   *  have the warm state laid over it mid-run, as round four's guarded() let happen (invariantVolume straight after
+   *  invariantStill drifted 1.3%). */
+  let warmPending: Promise<void> | null = null;
+  const lay = (entry: WarmEntry, fp: string): Promise<void> => {
+    const p: Promise<void> = layWarm(entry, fp).finally(() => {
+      if (warmPending === p) warmPending = null;
+    });
+    warmPending = p;
+    return p;
+  };
+  /** Find this sea's bake and lay it; the reveal waits for it. */
+  const warmStart = (): Promise<void> | null => {
+    if (warmOff) return null;
+    const fp = warmFp();
+    const entry = WARM_STATES[fp];
+    warmStatus = { state: 'none', fp };
+    if (!entry || entry.island !== ctx.def.id) return null;
+    warming = true;
+    return lay(entry, fp);
+  };
+  if (!isRiver) {
+    const p = warmStart();
+    if (p) ctx.hold(p);
+  } else if (!warmOff && Object.values(WARM_STATES).some((e) => e.island === ctx.def.id)) {
+    // a river's fingerprint wants its data: the reveal waits for the data and then the bake (an island whose river
+    // has no bake waits for nothing more than before)
+    warming = true;
+    ctx.hold(
+      riverLoaded.then(() => {
+        warming = false;
+        return warmStart() ?? undefined;
+      }),
+    );
+  }
+
   let acc = 0;
   let busy = false;
+  /** A check's hold on the sea: a warm lay in flight lands first (the check then starts from it, or resets it), and
+   *  nothing steps or lays the sea again until the check lets go (busy = false). */
+  const claim = async (): Promise<void> => {
+    while (warmPending) await warmPending;
+    if (busy) throw new Error('water: a check is running');
+    busy = true;
+  };
   /** The still regime's going to sleep (above). */
   const settle = (): void => {
     if (asleep || checking || busy || forced() || beats.length > 0) return;
@@ -566,7 +720,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       });
   };
   const advance = (seconds: number): void => {
-    if (busy || !riverReady) return;
+    if (busy || !riverReady || warming) return;
     acc += seconds;
     let n = Math.round(acc / WATER_DT);
     if (n > MAX_STEPS) {
@@ -776,8 +930,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   };
   /** One check at a time, the frame loop's stepping held off, and the sea put back as it was at mount. */
   const guarded = async <T>(fn: () => Promise<T>): Promise<T> => {
-    if (busy) throw new Error('water: a check is already running');
-    busy = true;
+    await claim();
     const forcing = solver.forcing;
     if (windsea) windsea.white.value = 0;
     try {
@@ -794,6 +947,13 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       touches = 0;
       asleep = false;
       busy = false;
+      // (and a warm sea its warm state: as it was at mount)
+      const fp = warmStatus.state === 'laid' ? warmStatus.fp : null;
+      const entry = fp ? WARM_STATES[fp] : undefined;
+      if (fp && entry) {
+        warming = true;
+        void lay(entry, fp);
+      }
       ctx.requestFrame();
     }
   };
@@ -938,8 +1098,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       return out;
     },
     probe: async (points, seconds = 30, every = 0.25) => {
-      if (busy) throw new Error('water: a check is running');
-      busy = true;
+      await claim();
       try {
         const cells = points.map(([x, z]) => {
           const i = Math.floor((x - ox) / dx);
@@ -971,8 +1130,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       }
     },
     transect: async (x, seconds = 20, every = 0.25, stride = 4) => {
-      if (busy) throw new Error('water: a check is running');
-      busy = true;
+      await claim();
       try {
         const i = Math.max(0, Math.min(nx - 1, Math.floor(x / dx - ox / dx)));
         const js: number[] = [];
@@ -1327,9 +1485,19 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     },
     mirror: () => mirror?.stats() ?? null,
     mirrorProbe: () => mirror?.probe() ?? Promise.resolve(null),
+    warm: () => ({ ...warmStatus }),
+    state: async () => {
+      const r = await solver.readback();
+      const f = await foam.readback();
+      const m = await foam.readbackFilm();
+      const fp = warmFp();
+      const bytes = await packState(ctx.def.id, fp, nx, ny, solver.time, bed, stillOf(), isRiver, [r.H, r.V, f, m]);
+      let t = '';
+      for (let k = 0; k < bytes.length; k += 0x8000) t += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
+      return { fp, island: ctx.def.id, seconds: solver.time, bytes: bytes.length, b64: btoa(t) };
+    },
     run: async (seconds) => {
-      if (busy) throw new Error('water: a check is running');
-      busy = true;
+      await claim();
       try {
         await run(Math.round(seconds / WATER_DT));
       } finally {

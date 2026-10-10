@@ -135,6 +135,9 @@ export interface Foam {
   readback: () => Promise<Float32Array>;
   /** The film's four floats a cell, the same way. */
   readbackFilm: () => Promise<Float32Array>;
+  /** The warm start (warm.ts): the field and the film laid from rows in cell order (readback's layout), and WARP's
+   *  clock set to the sea's (`time`, seconds), so the surf's sources are read where they were at the bake. */
+  restore: (P: Float32Array, M: Float32Array, time?: number) => void;
   dispose: () => void;
 }
 
@@ -426,6 +429,9 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
   const qFirst = quad('water foam first pass', first());
   const qFilm = quad('water film pass', filmStep());
   const qFilmFirst = quad('water film first pass', filmFirst());
+  // the warm start's copy (solver.ts restore)
+  const WARM: TslNode = texture(new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType));
+  const qCopy = quad('water foam warm copy pass', Fn(() => WARM.load(ivec2(screenCoordinate.xy)))());
 
   const into = (t: RenderTarget, q: QuadMesh): void => {
     const was = renderer.getRenderTarget();
@@ -467,6 +473,27 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
   };
   reset();
 
+  const restore: Foam['restore'] = (Pd, Md, time) => {
+    if (Pd.length !== 4 * nx * ny || Md.length !== 4 * nx * ny) throw new Error('water: restore wants four floats a cell');
+    if (time !== undefined && Number.isFinite(time)) U.time.value = time % 3600;
+    const made: DataTexture[] = [];
+    const lay = (data: Float32Array, t: RenderTarget): void => {
+      const tex = new DataTexture(data, nx, ny, RGBAFormat, FloatType);
+      tex.name = 'water foam warm state';
+      tex.minFilter = tex.magFilter = NearestFilter;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      made.push(tex);
+      WARM.value = tex;
+      into(t, qCopy);
+    };
+    lay(Pd, Pt[1 - cur]);
+    flip();
+    lay(Md, Mt[1 - curM]);
+    flipM();
+    void renderer.readRenderTargetPixelsAsync(Pt[cur], 0, 0, 1, 1).then(() => made.forEach((t) => t.dispose()));
+  };
+
   const at = (xz: TslNode): TslNode => {
     const u: TslNode = clamp(xz.x.sub(solver.origin[0]).div(dx).sub(0.5), 0, nx - 1).toVar();
     const v: TslNode = clamp(xz.y.sub(solver.origin[1]).div(dx).sub(0.5), 0, ny - 1).toVar();
@@ -500,9 +527,10 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     reset,
     readback: () => read(Pt[cur]),
     readbackFilm: () => read(Mt[curM]),
+    restore,
     dispose: () => {
       for (const t of [...Pt, ...Mt]) t.dispose();
-      for (const q of [qStep, qFirst, qFilm, qFilmFirst]) (q.material as NodeMaterial).dispose();
+      for (const q of [qStep, qFirst, qFilm, qFilmFirst, qCopy]) (q.material as NodeMaterial).dispose();
     },
   };
 }

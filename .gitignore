@@ -13,3 +13,5 @@ pipeline/terrain_cache/island-sand-to-sea/*50CM*.tif
 site/public/_islands/holy-cities/*.bin
 # the Australia stacks' baked meshes (reproduced by pipeline/australia_rock/bake_stacks.mjs)
 site/public/_islands/australia/stacks/*.bin
+# the seas' warm starts over 1 MB (reproduced by pipeline/water_warm.mjs; Wyoming's folder ignores its own .bin)
+site/public/_islands/australia/sea-*.bin
