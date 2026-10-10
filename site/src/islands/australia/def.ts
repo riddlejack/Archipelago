@@ -241,7 +241,10 @@ function surface(ctx: IslandContext): GroundSpec {
     roughness: 0.6,
     // (round three: cooler, toward his cover's band, 197 166 157 against his dry 246 212 185)
     tint: 0xcea483,
-    drift: 0xc49a7a,
+    // (round five) no second colour: its patches were the wet band's soft blotches seen from the beach (masked
+    // coarse at his screenshot 3's pose, 40-80 m, 0.94 to 0.36; his frame 002's wet sand is an even film);
+    // ?wetdrift=on for the old patches
+    ...(ctx.query.get('wetdrift') === 'on' ? { drift: 0xc49a7a } : {}),
     tone: 0.06,
     height: [-0.5, 0.15],
     // (with the swash marks: lighter lines inside the band, faint darker ones above it; sand.ts)
