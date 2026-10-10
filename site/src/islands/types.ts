@@ -42,7 +42,10 @@
 // the next mountIsland draws with the same renderer. (A renderer is rebuilt only if the next island asks for a
 // different depth scheme; the old one is destroyed first. releaseRenderer() destroys it for good.)
 // The canvas is fixed to the window (position: fixed; the page must not scroll) and its backing store is the
-// window's CSS size x min(devicePixelRatio, 2) x the governor tier's scale.
+// window's CSS size x min(devicePixelRatio, 2); the governor tier's scale is the scene pass's alone (the picture is
+// drawn at that scale and upscaled sharp to the canvas: renderer.ts, the render scale; ?scaler=canvas, the old way,
+// scales the canvas). Something that sizes itself to the picture drawn reads sceneSize() (renderer.ts) or
+// info().scene, not the canvas's height.
 //
 // WORLD
 //   Metres, y up, the slab centred on the origin. +z is the near edge, -z the far edge (it faces the compass
@@ -1456,6 +1459,8 @@ export interface IslandInfo {
   stride: number;
   displayHz: number;
   canvas: [number, number];
+  /** The scene pass's picture, pixels: the canvas's times the governor's render scale (renderer.ts, the render scale). */
+  scene: [number, number];
   css: [number, number];
   pixelRatio: number;
   drawCalls: number;

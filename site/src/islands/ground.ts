@@ -35,6 +35,7 @@ import {
   HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Mesh,
   MeshStandardNodeMaterial,
   NoColorSpace,
   RGBAFormat,
@@ -561,7 +562,8 @@ function bedding(B: GroundBedding, o: { yb: N; at: N; tangent: N; below: N; heig
 export interface Ground extends GroundSurface {
   material: MeshStandardNodeMaterial;
   faces: MeshStandardNodeMaterial;
-  /** Lower tiers shed the coarse scale, sparkle and anisotropy. Returns true when the materials were rebuilt. */
+  /** Lower tiers shed the coarse scale, sparkle and anisotropy. Returns true when the class changed (the meshes
+   *  then wear the other pair, made unseen at the compile: `material` and `faces` stay the mount's). */
   setTier: (tier: number) => boolean;
   /** `spec.relief` for the patches' vertex stage (cdlod.ts), or null. */
   relief: ReliefHook | null;
@@ -989,33 +991,101 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
     return { ground, faces };
   };
 
-  // Two builds at most: full (tiers 0 and 1) and lean (2 and up). The materials handed out are the same two
-  // objects for the island's life; a change of class swaps their nodes and asks three to compile them again.
+  // Two classes: full (tiers 0 and 1) and lean (2 and up). The materials handed out (`material`, `faces`) are the
+  // mount's tier's; the other class is a second pair, cloned from the handed-out one when the island's compile first
+  // runs (by then the patches and the slab have put their vertex stages on it) with its own colour, normal,
+  // roughness, occlusion and received-shadow nodes, and made unseen in the compile's frame by twins of the meshes
+  // that wear the handed-out pair (ctx.forCompile: the same geometry, so the same pipelines). A step of class then
+  // swaps the meshes' material and builds nothing: on October 10 the rebuild in place took one frame of 100 to 117
+  // ms of script and made two pipelines (Australia, forced steps 1 to 2 and 2 to 1). ?groundlean=build (lab): as
+  // before, the nodes swapped in place and made again at the step.
   const leanAt = (tier: number): boolean => tier >= 2;
-  let lean = leanAt(ctx.governor.tier);
+  const rebuildInPlace = typeof location !== 'undefined' && new URLSearchParams(location.search).get('groundlean') === 'build';
+  const mountLean = leanAt(ctx.governor.tier);
+  let lean = mountLean;
   const first = build(lean);
   const material = first.ground;
   const faces = first.faces;
   const applyAniso = (tier: number): void => setAnisotropy(tier === 0 ? Math.min(ANISO, maxAniso) : tier === 1 ? Math.min(4, maxAniso) : 1);
   applyAniso(ctx.governor.tier);
+  type Pair = { ground: MeshStandardNodeMaterial; faces: MeshStandardNodeMaterial };
+  const handed: Pair = { ground: material, faces };
+  let other: Pair | null = null;
+  /** the class's nodes onto `to` (from a fresh build, which is disposed after) */
+  const takeNodes = (to: MeshStandardNodeMaterial, from: MeshStandardNodeMaterial): void => {
+    to.colorNode = from.colorNode;
+    to.normalNode = from.normalNode;
+    to.roughnessNode = from.roughnessNode;
+    to.aoNode = from.aoNode;
+    (to as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (from as unknown as { receivedShadowNode: unknown }).receivedShadowNode;
+    to.name = from.name;
+    to.needsUpdate = true;
+    from.dispose();
+  };
+  const otherPair = (): Pair => {
+    if (other) return other;
+    const next = build(!mountLean);
+    const g = handed.ground.clone() as MeshStandardNodeMaterial;
+    const f = handed.faces.clone() as MeshStandardNodeMaterial;
+    takeNodes(g, next.ground);
+    takeNodes(f, next.faces);
+    other = { ground: g, faces: f };
+    return other;
+  };
+  /** every mesh wearing pair `from` made to wear `to` (the ground's patches, the slab's skirt and body) */
+  const wearing = (from: Pair, to: Pair): void => {
+    ctx.scene.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      if (m.material === from.ground) m.material = to.ground;
+      else if (m.material === from.faces) m.material = to.faces;
+    });
+  };
+  const pairOf = (isLean: boolean): Pair => (isLean === mountLean ? handed : otherPair());
+  if (!rebuildInPlace)
+    ctx.forCompile(() => {
+      // twins wearing the class not in force, drawn in the compile's unseen frame
+      const shown = pairOf(lean);
+      const unseen = pairOf(!lean);
+      const twins: Mesh[] = [];
+      ctx.scene.traverse((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh || !m.visible) return;
+        const to = m.material === shown.ground ? unseen.ground : m.material === shown.faces ? unseen.faces : null;
+        if (!to) return;
+        const t = new Mesh(m.geometry, to);
+        t.name = `${m.name || 'ground'} (compile twin)`;
+        t.matrixAutoUpdate = false;
+        t.matrix.copy(m.matrixWorld);
+        t.matrixWorld.copy(m.matrixWorld);
+        t.frustumCulled = false;
+        t.renderOrder = m.renderOrder;
+        t.layers.mask = m.layers.mask;
+        t.castShadow = m.castShadow;
+        t.receiveShadow = m.receiveShadow;
+        twins.push(t);
+      });
+      for (const t of twins) ctx.scene.add(t);
+      return () => {
+        for (const t of twins) ctx.scene.remove(t);
+      };
+    });
 
   // The anisotropy is the mount's tier's and stays: three takes a sampler's new anisotropy only with the texture's
   // new version, which uploads every map again and makes its mips (on October 8 with <img> maps that was 470 to
   // 580 ms of Australia's frame at each step of the governor, the freeze on a fast zoom; 20 to 70 ms decoded).
   const setTier = (tier: number): boolean => {
     if (leanAt(tier) === lean) return false;
-    lean = leanAt(tier);
-    const next = build(lean);
-    for (const [to, from] of [[material, next.ground], [faces, next.faces]] as const) {
-      to.colorNode = from.colorNode;
-      to.normalNode = from.normalNode;
-      to.roughnessNode = from.roughnessNode;
-      to.aoNode = from.aoNode;
-      (to as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (from as unknown as { receivedShadowNode: unknown }).receivedShadowNode;
-      to.name = from.name;
-      to.needsUpdate = true;
-      from.dispose();
+    if (rebuildInPlace) {
+      lean = leanAt(tier);
+      const next = build(lean);
+      takeNodes(material, next.ground);
+      takeNodes(faces, next.faces);
+      return true;
     }
+    const from = pairOf(lean);
+    lean = leanAt(tier);
+    wearing(from, pairOf(lean));
     return true;
   };
 
@@ -1036,6 +1106,8 @@ export async function makeGround(ctx: IslandContext, spec: GroundSpec, drawn: { 
     setTier,
     relief,
     dispose: () => {
+      // both pairs: whichever the meshes do not wear at the end is not reached by the scene's own disposal
+      for (const m of [handed.ground, handed.faces, other?.ground, other?.faces]) m?.dispose();
       for (const t of textures) t.dispose();
       terrain.dispose();
       steepness.dispose();

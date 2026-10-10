@@ -50,6 +50,7 @@ import {
   type Object3D,
 } from 'three/webgpu';
 import { Fn, If, abs, clamp, float, max, min, mix, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { sceneSize } from '../renderer';
 import type { IslandContext, TslNode, WaterMirror } from '../types';
 
 /** The defaults of `water.mirror` (the manual, WATER, the mirror). */
@@ -260,7 +261,8 @@ export function createMirror(ctx: IslandContext, level: number, wet: [number, nu
     stats.pixels = 0;
     if (!b || (fade <= 0.001 && warm)) return;
 
-    renderer.getDrawingBufferSize(size);
+    // the picture's pixels, not the canvas's: the governor's render scale draws the scene smaller (renderer.ts)
+    sceneSize(renderer, size);
     // (the target's pixels are the window's times `scale`; it is larger by the margin, for a band past the edges)
     const Wn = size.x * opts.scale;
     const Hn = size.y * opts.scale;

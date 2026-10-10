@@ -44,6 +44,15 @@
 // It is made when the engine first asks for it (Frame.prepareLens, at mount for a cut with a k1) so that the
 // frame's compile makes its pipelines unseen with the rest.
 //
+// The render scale (Frame.setScale; the governor's tiers 1 to 4, engine.ts): the canvas stays at device pixels and
+// only the scene pass is drawn smaller (three's PassNode.setResolutionScale), so a step makes no new canvas, swap
+// chain or pipeline, only the pass's targets at their new size. The output pass draws every canvas pixel from the
+// smaller picture with a sharp upscale (UPSCALE below: Catmull-Rom, clamped to the four texels around the pixel so
+// it cannot ring, then a small contrast-adaptive sharpen), in the output pipeline the frame always has: at scale 1
+// a uniform skips it and the pixel is read as before. ?upscale=bilinear (lab): the plain bilinear read at every
+// scale; ?scaler=canvas (engine.ts): the old step, the canvas itself made smaller and stretched by the browser.
+// What sizes itself by the picture drawn rather than by the canvas reads sceneSize() (the mirror's target).
+//
 // The two curves. ACES filmic is the default: a film's shoulder, which also bleaches bright colour toward
 // white. That is wrong for one thing the islands need: ground whose colour is the subject. His sunlit sand at
 // the Twelve Apostles is 245,209,178 on the screen; under ACES no real sand's albedo comes out there (it would
@@ -78,7 +87,7 @@ import {
   type Camera,
   type Scene,
 } from 'three/webgpu';
-import { asin, diffuseColor, float, fwidth, interleavedGradientNoise, mix, pass, renderOutput, screenCoordinate, screenUV, sin, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, asin, diffuseColor, float, floor, fwidth, interleavedGradientNoise, max, min, mix, pass, renderOutput, screenCoordinate, screenUV, sin, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import type { DepthScheme, TslNode } from './types';
@@ -448,6 +457,11 @@ export interface Frame {
   setVoid: (exposure: number, centre?: readonly number[], corner?: readonly number[]) => void;
   /** The antialias in force. */
   readonly antialias: Antialias;
+  /** The render scale in force: the scene pass's resolution against the canvas's (the render scale, above). */
+  readonly scale: number;
+  /** Draw the scene pass at `s` times the canvas's pixels (1: full) and upscale it to the canvas. Makes nothing but
+   *  the pass's targets at their new size, on the next frame. */
+  setScale: (s: number) => void;
   /**
    * Change the antialias: a new scene pass and output, whose pipelines `compileAll` makes unseen (the engine's
    * own wrapper of compile: while a change is under way compile draws the frame being changed to, then the one in
@@ -465,6 +479,23 @@ export interface Frame {
   setLens: (lens: Lens | null) => void;
   dispose: () => void;
 }
+
+/** The scale each renderer's scene pass is drawn at (Frame.setScale), for sceneSize(). */
+const sceneScales = new WeakMap<WebGPURenderer, number>();
+/**
+ * The size in pixels of the picture the scene pass draws: the drawing buffer's times the frame's render scale (the
+ * render scale, above). Whatever sizes itself to the picture drawn (a mirror's target, a pixel's angle) reads this,
+ * not getDrawingBufferSize, which stays at device pixels whatever the tier.
+ */
+export function sceneSize(renderer: WebGPURenderer, out: Vector2): Vector2 {
+  renderer.getDrawingBufferSize(out);
+  const s = sceneScales.get(renderer) ?? 1;
+  if (s !== 1) out.set(Math.max(1, Math.floor(out.x * s)), Math.max(1, Math.floor(out.y * s)));
+  return out;
+}
+
+/** UPSCALE: how much the contrast-adaptive sharpen adds after the Catmull-Rom (0: none; ?sharpen=<n>, lab). */
+const SHARPEN = 0.25;
 
 /** A photograph's radial distortion over the frame (the lens, above): k1 in tangent units, the window shown (the
  *  photograph's tangents) and the window the camera drew (pinhole tangents), each [left, right, bottom, top]. */
@@ -587,6 +618,64 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   let lensWanted = false;
   let lensOn = false;
 
+  // ---- the render scale and the upscale (the render scale, and UPSCALE, above)
+  const q0 = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+  const upscaleOn = q0.get('upscale') !== 'bilinear';
+  const sharpAsked = Number(q0.get('sharpen'));
+  let scale = 1;
+  /** 1 while the scene is drawn smaller than the canvas and the upscale is on */
+  const uUp = uniform(0);
+  /** the scene pass's picture, pixels (as PassNode.setSize makes it: the drawing buffer times the scale, floored) */
+  const uSize = uniform(new Vector2(1, 1));
+  const uSharp = uniform(q0.get('sharpen') !== null && Number.isFinite(sharpAsked) ? sharpAsked : SHARPEN);
+  sceneScales.set(renderer, 1);
+  /**
+   * The scene pass's colour at this canvas pixel. At scale 1 (uUp 0) the texel under it, as the frame always read it.
+   * Below 1: Catmull-Rom over the 4x4 texels around it in nine bilinear reads (the weights of the middle two texels
+   * a side folded into one read between them), clamped to the four nearest texels so an edge cannot ring (the sun's
+   * disc is 30 or more against 0.1 beside it), then sharpened by its difference from those four's mean, less where
+   * they differ the most (a contrast-adaptive gain: fine texture gains, a hard edge already as sharp as the clamp
+   * allows is left alone), clamped again.
+   */
+  const sceneColour = (sp: ReturnType<typeof pass>): TslNode => {
+    const tex = sp.getTextureNode('output');
+    return (Fn(() => {
+      const c = vec4(tex.sample(screenUV)).toVar();
+      If(uUp.greaterThan(0.5), () => {
+        const inv = vec2(1, 1).div(uSize);
+        const p = screenUV.mul(uSize);
+        const t1 = floor(p.sub(0.5)).add(0.5);
+        const f = p.sub(t1);
+        const w0 = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5));
+        const w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1);
+        const w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5));
+        const w3 = f.mul(f).mul(f.mul(0.5).sub(0.5));
+        const w12 = w1.add(w2);
+        const at = [t1.sub(1).mul(inv), t1.add(w2.div(w12)).mul(inv), t1.add(2).mul(inv)];
+        const wt = [w0, w12, w3];
+        let acc: TslNode | null = null;
+        for (let j = 0; j < 3; j++)
+          for (let i = 0; i < 3; i++) {
+            const tap = tex.sample(vec2(at[i].x, at[j].y)).mul(wt[i].x.mul(wt[j].y));
+            acc = acc ? acc.add(tap) : tap;
+          }
+        const a = tex.sample(t1.mul(inv));
+        const b = tex.sample(t1.add(vec2(1, 0)).mul(inv));
+        const d = tex.sample(t1.add(vec2(0, 1)).mul(inv));
+        const e = tex.sample(t1.add(vec2(1, 1)).mul(inv));
+        const lo = min(min(a, b), min(d, e)).toVar();
+        const hi = max(max(a, b), max(d, e)).toVar();
+        const cr = (acc as TslNode).clamp(lo, hi).toVar();
+        const mean = a.add(b).add(d).add(e).mul(0.25);
+        // the gain: full where the four agree, none where the brightest is twice the darkest or more
+        const spread = hi.rgb.sub(lo.rgb).div(hi.rgb.add(lo.rgb).add(1e-4));
+        const gain = float(1).sub(max(max(spread.x, spread.y), spread.z).mul(3)).clamp(0, 1).mul(uSharp);
+        c.assign(cr.add(cr.sub(mean).mul(gain)).clamp(lo, hi));
+      });
+      return c;
+    })() as unknown) as TslNode;
+  };
+
   /** The scene pass and the output for one antialias (and the lens's output beside it, when it is wanted). */
   type Output = { pipeline: RenderPipeline; post: { dispose?: () => void } | null };
   type Built = { scenePass: ReturnType<typeof pass>; pipeline: RenderPipeline; post: { dispose?: () => void } | null; lens: Output | null };
@@ -603,6 +692,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   const lensOutput = (aa: Antialias, sp: ReturnType<typeof pass>): Output => output(aa, sp.getTextureNode('output').sample(lensUv()));
   const build = (aa: Antialias): Built => {
     const sp = pass(scene, camera, { samples: aa === 'msaa' ? 4 : 0 });
+    sp.setResolutionScale(scale);
     // The multisampled colour is not written back to memory after the pass: what is read later is its resolve
     // (the output). three then makes it a transient attachment (on a tiled GPU it never leaves the tile; at 4000
     // x 2400 the 4x half-float colour is 307 MB a frame). The depth stays stored: on WebGPU it cannot be
@@ -610,7 +700,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     // kept for a pick's frame alone: tried, a validation error on that frame). ?msaastore=all (lab) stores the
     // colour too, as before.
     sp.renderTarget.storeMultisampledColorBuffer = storeAll;
-    const plain = output(aa, sp as unknown as TslNode);
+    const plain = output(aa, sceneColour(sp));
     return { scenePass: sp, pipeline: plain.pipeline, post: plain.post, lens: lensWanted ? lensOutput(aa, sp) : null };
   };
   const drop = (b: Built): void => {
@@ -861,7 +951,19 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       lensShown.value.set(l.shown[0], l.shown[1], l.shown[2], l.shown[3]);
       lensDrawn.value.set(l.drawn[0], l.drawn[1], l.drawn[2], l.drawn[3]);
     },
+    get scale() {
+      return scale;
+    },
+    setScale: (sc) => {
+      if (!(sc > 0) || sc === scale) return;
+      scale = sc;
+      sceneScales.set(renderer, sc);
+      scenePass.setResolutionScale(sc);
+      changing?.scenePass.setResolutionScale(sc);
+      uUp.value = sc < 1 && upscaleOn ? 1 : 0;
+    },
     render: () => {
+      if (uUp.value) sceneSize(renderer, uSize.value);
       (lensOn && lens ? lens.pipeline : pipeline).render();
       // the camera this frame was drawn with, for a depth read before the next one (two matrix copies)
       shot.world.copy(camera.matrixWorld);
@@ -891,6 +993,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     },
     dispose: () => {
       gone = true;
+      sceneScales.delete(renderer);
       wanted?.done(null);
       wanted = null;
       pickMaterial?.dispose();

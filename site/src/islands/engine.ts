@@ -673,7 +673,14 @@ async function build(
     parts.floor.fromArray(beforeToneMapping(plinthFloor(e), e));
   };
 
-  const pixelRatio = (): number => Math.min(window.devicePixelRatio || 1, 2) * governor.spec.scale;
+  // The governor's render scale (renderer.ts, the render scale): only the scene pass is drawn smaller and the output
+  // upscales it to a canvas that stays at device pixels. ?scaler=canvas (lab): as before, the canvas made smaller
+  // (its swap chain and every target made again at a step) and stretched by the browser.
+  const scaleCanvas = q.get('scaler') === 'canvas';
+  const pixelRatio = (): number => Math.min(window.devicePixelRatio || 1, 2) * (scaleCanvas ? governor.spec.scale : 1);
+  if (!scaleCanvas) frame.setScale(governor.spec.scale);
+  /** The picture's height in pixels (what the patches' detail is chosen against): the scene pass's, not the canvas's. */
+  const pictureHeight = (): number => (scaleCanvas ? canvas.height : Math.max(1, Math.floor(canvas.height * frame.scale)));
   const applySize = (): void => {
     [cssW, cssH] = cssSize();
     renderer.setPixelRatio(pixelRatio());
@@ -715,7 +722,7 @@ async function build(
     updateView();
     if (patches) {
       patches.tick(view);
-      patches.update(camera, canvas.height);
+      patches.update(camera, pictureHeight());
     }
     // The sea steps by the island time that has passed since the last drawn frame (none while paused, since t
     // stands still), and not at all on a still tier.
@@ -1060,8 +1067,8 @@ async function build(
   const labDoor = door !== null && /^\/lab\/island-/.test(location.pathname);
   if (labDoor) window.addEventListener('keydown', onLabKey);
 
-  // A change of rate lock alone changes nothing drawn; only a change of render scale needs the canvas and the
-  // frame's targets made again (the shadow map's size is light.update's, frame by frame).
+  // A change of rate lock alone changes nothing drawn; only a change of render scale needs the scene pass's targets
+  // made again (and with ?scaler=canvas the canvas too; the shadow map's size is light.update's, frame by frame).
   let drawnScale = governor.spec.scale;
   const stopTierWatch = governor.onChange(() => {
     rig.drift = !governor.spec.still;
@@ -1069,7 +1076,11 @@ async function build(
     if (frame.antialias !== aaWanted()) void frame.setAntialias(aaWanted(), compileAll).then(() => (dirty = true));
     if (governor.spec.scale !== drawnScale) {
       drawnScale = governor.spec.scale;
-      resize = true;
+      if (scaleCanvas) resize = true;
+      else {
+        frame.setScale(drawnScale);
+        dirty = true;
+      }
     }
   });
   rig.drift = !governor.spec.still;
@@ -1362,7 +1373,7 @@ async function build(
         updateView();
         if (patches) {
           patches.tick(view);
-          patches.update(camera, canvas.height);
+          patches.update(camera, pictureHeight());
         }
         water?.beforeScene();
       }, restore);
@@ -1435,6 +1446,7 @@ async function build(
     stride: governor.stride,
     displayHz: governor.displayHz,
     canvas: [canvas.width, canvas.height],
+    scene: [Math.max(1, Math.floor(canvas.width * (scaleCanvas ? 1 : frame.scale))), pictureHeight()],
     css: [cssW, cssH],
     pixelRatio: pixelRatio(),
     drawCalls,
