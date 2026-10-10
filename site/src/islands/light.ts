@@ -296,11 +296,39 @@ class NearArray {
   }
 }
 
+/**
+ * three's ShadowNode.setup without the material's receivedShadowNode: under NearOrSlabShadow the maps' raw shadows
+ * are mixed and the material's function is applied once, to the mix. Applied to each map inside the mix's branches,
+ * a material's terms came out wrong: Sand to sea's ground (its terminator and the cape's terms) read a sunlit sea
+ * cliff as shade wherever a near map held it (r5: a 200 m view, 110 against 162 levels; without its function, or
+ * with the near maps off, 162).
+ */
+function bareShadowSetup(node: ShadowNode, builder: NodeBuilder) {
+  if (builder.renderer.shadowMap.enabled === false) return;
+  const self = node as unknown as { _currentShadowType: unknown; _node: unknown; _reset: () => void; setupShadow: (b: NodeBuilder) => unknown };
+  return Fn(() => {
+    const type = builder.renderer.shadowMap.type;
+    if (self._currentShadowType !== type) {
+      self._reset();
+      self._node = null;
+    }
+    node.setupShadowPosition(builder);
+    if (self._node === null) {
+      self._node = self.setupShadow(builder);
+      self._currentShadowType = type;
+    }
+    return self._node as never;
+  })();
+}
+
 /** One near map: three's shadow node drawing into, and reading from, its layer of the shared array. */
 class LayerShadowNode extends ShadowNode {
   constructor(light: Light, shadow: LightShadow, private readonly array: NearArray, layer: number) {
     super(light, shadow);
     (this as unknown as { depthLayer: number }).depthLayer = layer;
+  }
+  setup(builder: NodeBuilder) {
+    return bareShadowSetup(this, builder);
   }
   setupRenderTarget(_shadow: LightShadow, builder: NodeBuilder) {
     return this.array.get(builder);
@@ -316,6 +344,9 @@ class LayerShadowNode extends ShadowNode {
 /** The slab's map as three draws it, its target made once and handed out early: the blocker search reads its depths. */
 class SlabShadowNode extends ShadowNode {
   private target: { shadowMap: RenderTarget; depthTexture: DepthTexture } | null = null;
+  setup(builder: NodeBuilder) {
+    return bareShadowSetup(this, builder);
+  }
   setupRenderTarget(shadow: LightShadow, builder: NodeBuilder) {
     this.target ??= (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder);
     return this.target;
@@ -371,7 +402,9 @@ class NearOrSlabShadow extends ShadowBaseNode {
     const device = (builder.renderer.backend as unknown as { device?: { limits: { maxSampledTexturesPerShaderStage: number } } }).device;
     const yes = !!device && device.limits.maxSampledTexturesPerShaderStage >= 16 + 2;
     this.usable(yes);
-    if (!yes) return this.slab;
+    // the maps below are set up bare (bareShadowSetup); the material's own function takes the result once
+    const received = (builder.material as unknown as { receivedShadowNode?: (s: unknown) => unknown }).receivedShadowNode;
+    if (!yes) return received ? Fn(() => received(this.slab) as never)() : this.slab;
     const reversed = builder.renderer.reversedDepthBuffer === true;
     const { depthTexture: slabDepth } = this.slab.setupRenderTarget(this.search.shadow, builder);
     return Fn(() => {
@@ -432,7 +465,7 @@ class NearOrSlabShadow extends ShadowBaseNode {
         });
       };
       from(0);
-      return lit;
+      return (received ? received(lit) : lit) as never;
     })();
   }
 
