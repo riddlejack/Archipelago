@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3 } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF } from './sand';
 
 /**
  * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -156,6 +156,7 @@ function surface(ctx: IslandContext): GroundSpec {
     height: [-0.5, 0.15],
     // (with the swash marks: lighter lines inside the band, faint darker ones above it; sand.ts)
     mask: (g) => wetSandMask(g, shore, lines, r2),
+    ...(WET_OFF.has('matte') ? { roughness: 0.2 } : {}),
     wet: { darken: 0.88, roughness: 0.05 },
     rind: { depth: 1.1, tint: 0xb59a80 },
   };
