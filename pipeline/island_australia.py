@@ -124,6 +124,7 @@ SIL_SHRINK_M = 0.8            # a core is kept this far inside his outline, thro
 # (The alcove over the slump needs no carve: the wall under it stands 0.3 to 1.0 m out at 14 to 19 m, so the face's
 # alcove is already 3.5 to 4 m deep under its lip; a carve there moved only the wall's foot, under the talus.)
 CLIFF_SHRINK_M = 1.0
+TALUS_DEG = 37.0
 # his cover's promontory, the cliff's left edge against the beach and the far cliffs (3200 px; v, u), traced October 9
 # (the strongest light-to-dark step per row, 750 to 1290; over it read from the crop by eye: the cap's corner)
 CLIFF_EDGE_PX = ((620, 2030), (700, 2014), (760, 2010), (800, 2007), (850, 2012), (900, 2013), (950, 2008), (1000, 2004),
@@ -592,6 +593,21 @@ def cliff_carve(out, X, Z, cam, cell, log=print):
         newh = np.minimum(h, newh)
         res[jj, ii] = newh
         taken_p = h - newh
+    # Cells taken all the way to the 5.5 m floor stood as a flat-topped bench over the beach. They come on down to the
+    # beach (the ground of the nearest uncarved low cell) with a talus foot: from 5.5 m at the wall's base a slope of
+    # TALUS_DEG down to the beach. Nothing else changes.
+    from scipy.ndimage import distance_transform_edt
+    floored = (res <= 5.5 + 1e-6) & (out > 5.5 + 0.05)
+    if floored.any():
+        lowg = (~floored) & (res < 3.0)
+        _, (gj, gi) = distance_transform_edt(~lowg, return_indices=True)
+        ground = res[gj, gi]
+        wall = (~floored) & (res > 5.5 + 0.05)
+        dwall = distance_transform_edt(~wall) * cell
+        foot = np.maximum(ground, 5.5 - math.tan(math.radians(TALUS_DEG)) * dwall)
+        res = np.where(floored, np.minimum(res, foot), res)
+        nums["bench"] = {"cells": int(floored.sum()), "m2": round(float(floored.sum()) * cell * cell), "talus_deg": TALUS_DEG}
+        log(f"  the carve's floor cells brought down to the beach: {nums['bench']}")
     nums["promontory"] = {"edge_px": [list(p) for p in CLIFF_EDGE_PX], "shrink_m": CLIFF_SHRINK_M,
                           "m2": round(float((taken_p > 0.05).sum()) * cell * cell), "max_lowered_m": round(float(taken_p.max()), 2) if taken_p.size else 0}
     log(f"  the cliff made room for the face at the promontory: {nums['promontory']['m2']} m2 lowered (up to {nums['promontory']['max_lowered_m']} m)")

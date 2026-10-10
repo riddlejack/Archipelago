@@ -22,7 +22,7 @@
   },
   "layout": "row 0 is the far edge (-z, facing up_bearing_deg); column 0 is the left edge (-x); samples on the border",
   "frame": "GDA94 lat/lon about the centre, metres by m_lat 110950 and m_lon 111320 cos(lat) (island_heights.bake); heights in metres AHD",
-  "bin_sha256": "dbfcb0b893779f2519a7cdb39f5837dbadfa8af580b81b958abd32e429b6b774",
+  "bin_sha256": "4fd9a03cbffbb39f638f5bb1761d7ad559cb0eda942abeb2ed9fa8d5574bee37",
   "sources": [
     {
       "file": "pipeline/terrain_cache/source/australia/vcdem2021/vcdem2021_filled_aoi_gda2020.tif",
@@ -202,6 +202,11 @@
         }
       },
       "cliff": {
+        "bench": {
+          "cells": 346,
+          "m2": 86,
+          "talus_deg": 37.0
+        },
         "promontory": {
           "edge_px": [
             [
