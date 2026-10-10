@@ -73,7 +73,10 @@ export async function build(ctx: IslandContext): Promise<void> {
   const rq = ctx.query.get('cliffrange')?.split(',').map(Number);
   if (rq && rq.length === 2 && rq.every(Number.isFinite)) [RANGE[0], RANGE[1]] = rq;
   const meta = metaOf(cut);
-  const [buf, tex] = await Promise.all([fetch(cut === 'near' ? binNear : binLookout).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
+  // lab (faces3): ?facebin=<url> reads another bake of this cut's face (make_face.py's FACE_OFF switches: the same
+  // stations and rows, so this cut's .json still describes it)
+  const binUrl = ctx.query.get('facebin') ?? (cut === 'near' ? binNear : binLookout);
+  const [buf, tex] = await Promise.all([fetch(binUrl).then((r) => r.arrayBuffer()), loadTextures(ctx)]);
   const walls = readWalls(meta, buf);
   tex.stain = stainTexture(meta, buf);
   ctx.onDispose(() => tex.stain?.texture.dispose());

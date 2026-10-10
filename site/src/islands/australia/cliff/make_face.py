@@ -104,6 +104,11 @@ BANK_MARGIN = 0.3        # the bank in front of the bake's wall under the crest 
 BANK_INSET, BANK_SINK = 0.5, 0.15   # its top row this far inland of the crest and at least this far under the ground
 EXTEND_M = 6.0
 SEARCH_SEA, SEARCH_LAND = 22.0, -48.0
+# (faces3) bake-time switches for the cause, FACE_OFF=a,b,...: each part of the modelled relief beyond his frame left
+# out (turn: the facets' strike; fwd: their forward stand; bulge; bay; slot; flute; cleft; lip: the hard beds' lips);
+# FACE_OUT=<dir> writes the bake there instead of beside this file (cliff.ts ?facebin= reads it in the lab)
+FACE_OFF = set(filter(None, os.environ.get("FACE_OFF", "").split(",")))
+FACE_OUT = os.environ.get("FACE_OUT") or None
 
 
 def smoothstep(e0, e1, v):
@@ -471,6 +476,12 @@ def design(cut, w, survey, cam, log):
     g_b = vnoise(mid_j, 31, 71) + r4.uniform(-0.6, 0.6, nj) - 0.6 * (facet_d - 0.9) / 0.9
     facet_f = np.where(g_b > 0.05, r4.uniform(2.0, R5_FWD, nj), r4.uniform(0.0, 0.5, nj))
     facet_b = r4.uniform(0.0, 0.6, nj) * (r4.uniform(size=nj) < 0.6)
+    if "turn" in FACE_OFF:
+        facet_t = facet_t * 0
+    if "fwd" in FACE_OFF:
+        facet_f = facet_f * 0
+    if "bulge" in FACE_OFF:
+        facet_b = facet_b * 0
     plan = facet_f[kj] + facet_t[kj] * (2 * u_j - 1) + facet_b[kj] * (1 - (2 * u_j - 1) ** 2)
     # the joint between two facets: the columns within 0.6 m of it take the mean of the two (an edge, not a ramp)
     nb = np.where(u_j < 0.5, np.maximum(kj - 1, 0), np.minimum(kj + 1, nj - 1))
@@ -527,6 +538,16 @@ def design(cut, w, survey, cam, log):
     slots = [sl for sl in slots if rs.uniform() < R5_SLOT_KEEP]
     # (flutes in groups: on about half the buttresses and a few of the bays, so the wall is not pleated end to end)
     flute_on = np.where(is_bay, r5.uniform(size=nj) < 0.2, r5.uniform(size=nj) < 0.45).astype(float)
+    if "bay" in FACE_OFF:
+        bay_d = bay_d * 0
+    if "slot" in FACE_OFF:
+        slots = []
+    if "flute" in FACE_OFF:
+        flutes = []
+    if "cleft" in FACE_OFF:
+        clefts = []
+    if "lip" in FACE_OFF:
+        lip_on = lip_on * 0
     flute_s = flute_on[kj] * smoothstep(0.3, 1.5, e_j)
     # (a lip is whole across its facet and ends within half a metre of the joint)
     lip_s = lip_on[kj] * smoothstep(0.0, 0.5, e_j)
@@ -1303,7 +1324,7 @@ def write(cut, walls, sv, log):
                 blobs.append(b"\0" * pad)
                 offset += pad
     data = b"".join(blobs)
-    open(os.path.join(HERE, f"face-{cut.name}.bin"), "wb").write(data)
+    open(os.path.join(FACE_OUT or HERE, f"face-{cut.name}.bin"), "wb").write(data)
     meta = {
         "$comment": "Written by make_face.py; do not edit by hand. The cliff's face over the bake's walls (cliff.ts, face.ts).",
         "cut": cut.name,
@@ -1343,7 +1364,7 @@ def write(cut, walls, sv, log):
                 o = np.interp(yc, w["rows"], w["O"][i]) - (r - 0.3)
                 spheres.append([round(float(x + nx * o), 2), round(float(yc), 2), round(float(z + nz * o), 2), r])
     meta["colliders"] = spheres
-    json.dump(meta, open(os.path.join(HERE, f"face-{cut.name}.json"), "w"), indent=1)
+    json.dump(meta, open(os.path.join(FACE_OUT or HERE, f"face-{cut.name}.json"), "w"), indent=1)
     log(f"  wrote face-{cut.name}.bin ({len(data) / 1024:.0f} KB) and .json")
 
 
