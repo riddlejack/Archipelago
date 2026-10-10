@@ -37,7 +37,10 @@ export interface HeathKit {
  * ground paints the stand there). Round five (stand): his review 5 found the plants vanished when seen from the clifftop's height: at 8 the far clifftop seen low (350 to 550 m off, 7 to 11 device px a metre) lost
  * every card and showed the bare soil. Here the cards hold to shrubPx at every angle (?kitGraze= to compare).
  */
-export const KIT = { shrubPx: 1.5, grassPx: 40, triangles: 900_000, graze: 1 };
+export const KIT = { shrubPx: 1.5, grassPx: 40, triangles: 1_130_000, graze: 1 };
+// (round five, edge: the triangles from 900,000 to 1,130,000 for the bank's plants, so the clifftop's keep their
+// leaves where both are in view: at his pose 4 the budget's factor on every blade fell from 0.755 to 0.598 with the
+// bank grown at 900,000; the frame's triangles are still fewer than before, the bank's old lobes gone)
 
 /** The heath's library as this page asks for it (lab: ?kitFarTufts=0 grows the tufts without their far cards and shade). */
 export function kitLibrary(q: URLSearchParams): LibrarySpec {
