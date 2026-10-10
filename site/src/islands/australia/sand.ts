@@ -112,7 +112,8 @@ export function makeShore(ctx: IslandContext, r2 = false): (g: GroundInputs) => 
         // branch below; outside the branch's heights the still band is 0 anyway)
         const out: TslNode = vec4(0, still, 0, 0).toVar();
         If(g.height.lessThan(4).and(g.height.greaterThan(-0.9)), () => {
-          const here: TslNode = sea.shoreAt(xz, g.height).y.toVar();
+          // (WebGL2: shoreAt's own textures take this draw over the backend's 16 units: the cells' read there)
+          const here: TslNode = (ctx.backend === 'webgl2' ? sea.foamAt(xz) : sea.shoreAt(xz, g.height)).y.toVar();
           const up: TslNode = sea.foamAt(xz.add(down.mul(reach))).y;
           const left: TslNode = sea.foamAt(xz.add(across.mul(2.2))).y;
           const right: TslNode = sea.foamAt(xz.sub(across.mul(2.2))).y;
