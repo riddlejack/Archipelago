@@ -111,9 +111,11 @@ const MKW_SOFT: [number, number] = [0.25, 0.65];
  *  the screen gradient from v[0] to v[1]) the crisp core's threshold is t, and the trough's light outside it takes the
  *  wall's normal from n[0] to n[1] of the occlusion. */
 const SLOTC = { t: 0.28, n: [0.03, 0.15] as [number, number], v: [0.55, 0.8] as [number, number] };
-/** (round five, faces7) The slots cut per pixel (cliffMaterial): the walls at w of the slot's half-width either side,
- *  ragged by jit (m), the floor dk of its depth in, and fill of the light the walls deny it given back (between them). */
-const SLOT = { w: 0.8, dk: 1.0, jit: 0.06, fill: 0.15 };
+/** (round five, faces7) The slots and clefts cut per pixel (cliffMaterial): the walls at w of the groove's half-width
+ *  either side (make_face.py's half-width, 0.6 to 1.5 m: at 0.8 the 2-20 m share at 002/008 went 0.491/0.470 to
+ *  0.451/0.461, at 0.62 0.514/0.498, his 0.533/0.497), ragged by jit (m), its line wandering wan (m), the floor dk of
+ *  its depth in, and fill of the light the walls deny it given back (between them). */
+const SLOT = { w: 0.62, dk: 1.0, jit: 0.05, fill: 0.15, wan: 0.12 };
 /** (round five, faces3) The beds where the face changes tier (make_face.py's TIER_BEDS, bed heights): the weathering
  *  columns change there too, so the tone does not run on through a bench or an overhang (lab: ?cliffcoltier=0). */
 const TIER_BEDS = [24.6, 29.4, 41.8];
@@ -433,19 +435,21 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
   // surface is: its normal, and what the walls leave it of the sky and the beach (cosine-weighted, the groove taken as
   // long: the floor between its two walls, a wall over the far lip), lifted by SLOT.fill for the light between the
   // walls. Its edges are a pixel wide wherever it is, not the stations' metre. Lab: ?cliffslot=0 leaves them out
-  // (the field without its troughs: with FACE_SLOT_FIELD=1 at bake, the before); ?cliffslot=w,dk,jit,fill
+  // (the field without its troughs: with FACE_SLOT_FIELD=1 at bake, the before); ?cliffslot=w,dk,jit,fill[,wan]
   let slotVis: N = float(1);
   let slotDbg: N = vec3(0);
   const slq = (ctx.query.get('cliffslot') ?? '').split(',').map(Number);
   const SL = { ...SLOT };
-  if (slq.length === 4 && slq.every(Number.isFinite)) [SL.w, SL.dk, SL.jit, SL.fill] = slq;
+  if (slq.length >= 4 && slq.every(Number.isFinite)) [SL.w, SL.dk, SL.jit, SL.fill, SL.wan] = [...slq, SL.wan];
   const STx = tex.slot;
   if (STx && ctx.query.get('cliffslot') !== '0' && ctx.query.get('cliffr5') !== '0') {
     const sS: N = A.x.sub(A.x.div(10000).floor().mul(10000));
     const wS: N = A.x.div(10000).floor();
     const sp: N = texture(STx.texture, vec2(sS.add(0.5).div(STx.width), wS.mul(STx.stride).add(wp.y.sub(STx.y0).div(STx.dy)).add(0.5).div(STx.height)));
     const valid: N = float(1).sub(smoothstep(0.04, 0.12, min(sp.a, float(1).sub(sp.a))));
-    const dT: N = sp.r.mul(2 * SLOT_REACH).sub(SLOT_REACH);
+    // the line wanders a little down the wall (wan m over about 3 m: a cleft's joint is not ruled)
+    const nW3: N = texture(tex.noise, vec2(sS.div(40 * 8).add(0.71), wp.y.div(3 * 8)));
+    const dT: N = sp.r.mul(2 * SLOT_REACH).sub(SLOT_REACH).sub(nW3.r.sub(NMEAN.r).div(0.15).mul(SL.wan));
     const Dp: N = sp.b.mul(SLOT_D * SL.dk);
     const gate: N = valid.mul(float(1).sub(A.y)).mul(step(wp.y, U4.w)).mul(smoothstep(0.03, 0.25, Dp));
     // the walls either side, each ragged on its own (the noise's slow along the wall: the same at every pixel of a row)

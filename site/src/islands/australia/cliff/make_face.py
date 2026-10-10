@@ -132,6 +132,9 @@ R5_SLOT_LEAN, R5_SLOT_WANDER, R5_SLOT_NECK = (0.06, 0.28), (0.45, 6.0), 0.3
 # cuts it per pixel: a narrow cleft with steep walls and a dark floor. R5_SLOT_FIELD of the trough stays in the field
 # (the brink's notch over each slot stays as it was); FACE_SLOT_FIELD=1 is the trough as before
 R5_SLOT_FIELD = float(os.environ.get("FACE_SLOT_FIELD", "0"))
+# (faces7) the clefts the same way (straight down their joints, 1.4 to 3 m across, 1.2 to 2.8 m deep and more under a
+# buttress): his pose 12's two broad soft bars are clefts, not slots. FACE_CLEFT_FIELD=1 is their trough as before
+R5_CLEFT_FIELD = float(os.environ.get("FACE_CLEFT_FIELD", "0"))
 VISIBLE_MARGIN = 0.45   # the sheet in front of the bake's wall wherever it shows (face.ts adds up to 0.3 m of relief)
 GAP_M, GAP_PHOTO_M = 4.5, 5.0   # and at most this far in front of it (plus the second in his frame)
 FADE_M = 12.0
@@ -739,6 +742,7 @@ def design(cut, w, survey, cam, log):
             f" of stations, to the line at {np.mean(fwd_foot[q > 0.5] < 0.05) * 100:.0f}%")
     O = np.zeros((n, len(rows)))
     slot_on = [np.zeros(len(rows)) for _ in slots]
+    cleft_dep = [np.zeros(len(rows)) for _ in clefts]
     kind = np.zeros((n, len(rows)), np.int8)  # 0 face, 1 cap, 2 bank, 3 talus
     y_lo = np.zeros(n)
     y_hi = np.zeros(n)
@@ -864,12 +868,15 @@ def design(cut, w, survey, cam, log):
                 f_row = f_row + R5_LIP * (0.7 + 0.3 * vnoise(s[i], 9, lseed + 2)) * along * tv["lip"] * hard * (R < yb_i - 0.8)
             o = o + q[i] * f_row
             r = np.zeros(len(R))
-            for (cs_, ch, cd, cdown, cdip), c_end in zip(clefts, cleft_end):
+            for k_c, ((cs_, ch, cd, cdown, cdip), c_end) in enumerate(zip(clefts, cleft_end)):
                 d = abs(s[i] - cs_)
                 if d < 1.8 * ch:
                     y_end = yb_i - (yb_i - ground_front) * cdown
                     bottom = smoothstep(y_end, y_end + 4, R) if c_end is None else smoothstep(c_end - 0.1, c_end + 0.6, yb_reg)
-                    r -= (cd + 0.7 * plan_r) * (1 - smoothstep(0.35 * ch, 1.5 * ch, d)) * bottom
+                    # (faces7) the cleft for the material, as the slots: its depth where it runs, at its nearest station
+                    if d <= 0.5:
+                        cleft_dep[k_c] = (cd + 0.7 * plan_r) * bottom * q[i] * (1 - fade[i]) * (R <= y_cap[i] + 0.5)
+                    r -= R5_CLEFT_FIELD * (cd + 0.7 * plan_r) * (1 - smoothstep(0.35 * ch, 1.5 * ch, d)) * bottom
             # the wave notch: rounded alcoves between pillars (none where the slump's talus stands)
             h_a = alc_h[ka[i]]
             r -= alc_d[ka[i]] * alc_s[i] * np.sqrt(np.clip(1 - (np.maximum(rel, 0) / h_a) ** 2, 0, 1)) * (1 - slump[i])
@@ -1063,6 +1070,21 @@ def design(cut, w, survey, cam, log):
         r0, r1 = max(0, live[0] - 1), min(len(dd) - 1, live[-1] + 1)
         cm = lambda v: [int(x) for x in np.round(np.asarray(v)[r0:r1 + 1] * 100)]
         slot_out.append({"s": round(float(cs_), 2), "r0": int(r0), "cy": cm(cy[::step]), "hw": cm(chv[::step]), "d": cm(dd)})
+    # (faces7) and the clefts (straight down their joints, their own half-width), on the rows where no slot runs within
+    # 2 m of one (a slot and a cleft at one joint: the slot's, until it leans away)
+    for (cs_, ch, cd, cdown, cdip), dep in zip(clefts, cleft_dep):
+        dd = dep[::step].copy()
+        for v in slot_out:
+            cy_v = np.full(len(dd), np.inf)
+            cy_v[v["r0"]:v["r0"] + len(v["cy"])] = np.array(v["cy"]) * 0.01
+            dd[np.abs(cy_v - cs_) < 2.0] = 0.0
+        live = np.nonzero(dd > 0.01)[0]
+        if not len(live):
+            continue
+        r0, r1 = max(0, live[0] - 1), min(len(dd) - 1, live[-1] + 1)
+        k_ = r1 + 1 - r0
+        slot_out.append({"s": round(float(cs_), 2), "r0": int(r0), "cy": [int(round(cs_ * 100))] * k_,
+                         "hw": [int(round(ch * 100))] * k_, "d": [int(x) for x in np.round(dd[r0:r1 + 1] * 100)], "cleft": 1})
     slot_out.sort(key=lambda v: v["s"])
     w.update({"rows": rows, "O": O, "kind": kind, "o_hf": o_hf, "station": st, "gullies": gullies, "y_top": y_top,
               "Hp": Hp, "slots": slot_out})
