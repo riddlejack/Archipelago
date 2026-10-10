@@ -465,7 +465,9 @@ export function cliffMaterial(ctx: IslandContext, tex: CliffTextures, o: CliffMa
     const aboveCap: N = smoothstep(capTop.add(rag).sub(0.3), capTop.add(rag).add(0.3), y);
     // ---- the bank: heath over brown soil, bare where the soil has slipped
     const heathy: N = smoothstep(0.38, 0.6, nX(2.2, wp.xz).r.mul(0.65).add(nX(0.7, wp.xz.add(7.1)).g.mul(0.35)));
-    const bankCol: N = mix(lin(ALBEDO.bank), lin(ALBEDO.green), heathy.mul(0.85));
+    // (r5: the kit's plants now stand on the bank, so its paint is mostly their soil; ?bankGreen=0.85 the old paint)
+    const bankGreen = Number(ctx.query.get('bankGreen') ?? 0.3);
+    const bankCol: N = mix(lin(ALBEDO.bank), lin(ALBEDO.green), heathy.mul(bankGreen));
     const top: N = mix(capCol, bankCol, aboveCap);
     const albedo: N = mix(face, top, inCap).toVar();
     // ---- the talus: soil and rubble under the slump's shrubs, dark green where it is grown over
