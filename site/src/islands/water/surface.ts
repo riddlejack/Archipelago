@@ -156,11 +156,11 @@ const FADE: [number, number] = [0.004, 0.04];
  * picture reads of the sea is kept a texel a cell (not a texel every second cell), and the level there is the sheet's
  * own: a wet cell's eta, a dry one beside the water at the mean of its wet neighbours', so the level between four
  * texels needs no weighing by wetness and the edge is where that level meets the island's heights at the pixel. The
- * water is there from EDGE_DEPTH of depth, its coverage cut across one pixel (the depth's own change across it, never
+ * water is there from EDGE_DEPTH of depth (a thinner film is the sand's own wetness), its coverage cut across one pixel (the depth's own change across it, never
  * less than EDGE_SOFT), so the line is a pixel wide at any distance and follows the beach's own contour.
  * `?shore=old` draws the edge as before (a texel every second cell, the wet share's ramp, FADE).
  */
-const EDGE_DEPTH = 0.001;
+const EDGE_DEPTH = 0.004;
 const EDGE_SOFT = 0.0008;
 /** SHORE: the smoothing of the level the picture reads (cells, and taps either side), so that the solver's front, a
  *  cell wet and the next dry, is a curve and not the cells' stairs; how far under its wet neighbours' level a dry
@@ -173,6 +173,8 @@ const NO_LEVEL = -1000;
 /** SHORE, the swash's line: (the depth over which it fades, metres; its strength where the front has no foam, as a
  *  share of where it has; its most). */
 const LINE: [number, number, number] = [0.006, 0.35, 0.85];
+/** SHORE: the roughness (GGX alpha squared) of water at the edge's depth, gone by 3 cm. */
+const THIN_ROUGH = 0.12;
 /** SHORE: how far over its ground the sheet stands in and beside thin water on a beach, metres (sheetY below). */
 const SHEET_LIFT = 0.04;
 /** Water's index, and what a head-on ray gives back: ((n - 1) / (n + 1))^2. */
@@ -1360,7 +1362,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const sdx: TslNode = dFdx(slope);
       const sdy: TslNode = dFdy(slope);
       const across: TslNode = min(dot(sdx, sdx).add(dot(sdy, sdy)).mul(0.5), 0.09);
-      const a2: TslNode = clamp(F(POLISH).add(lost).add(across), POLISH, 0.25).toVar();
+      // (SHORE: water a few millimetres deep lies over the sand's own grains and is no mirror: rough until a few
+      // centimetres, so a swash's film seen low is a sheen, not a sheet of sky)
+      const grains: TslNode = shoreOld ? F(0) : F(THIN_ROUGH).mul(F(1).sub(smoothstep(EDGE_DEPTH, 0.03, h)));
+      const a2: TslNode = clamp(F(POLISH).add(lost).add(across).add(grains), POLISH, 0.25).toVar();
 
       // ---- the mirror: mean Fresnel over the slopes inside the pixel (Bruneton's fit), the sky where the mirror points
       const mu: TslNode = clamp(dot(N, V), 0, 1).toVar();
