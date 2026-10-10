@@ -54,7 +54,7 @@ import {
   UnsignedByteType,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, If, clamp, cos, float, floor, int, ivec2, length, max, min, mix, screenCoordinate, select, sin, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { Fn, If, clamp, float, floor, int, ivec2, length, max, min, mix, screenCoordinate, select, sin, smoothstep, texture, uniform, vec2, vec4 } from 'three/tsl';
 import type { TslNode, WaterLook } from '../types';
 import type { Ripples } from './ripples';
 import type { WindSea } from './windsea';
@@ -95,8 +95,9 @@ const ROLL: [number, number] = [0.15, 0.6];
 /** The ripple layer's slope between which the hand's foam is born (none under the first), and how much at most a second. */
 const RIPPLE_STEEP: [number, number] = [0.3, 0.8];
 const RIPPLE_FOAM = 1;
-/** EDDY: the waves the white water's eddies are summed from. */
-const EDDY_WAVES = 8;
+/** WARP: the waves its displacement is summed from, and how fast they drift, m/s. */
+const WARP_WAVES = 8;
+const WARP_DRIFT = 0.5;
 /** The lace's noise: texels a side. */
 export const LACE = 256;
 
@@ -111,7 +112,7 @@ export function foamingOf(l: WaterLook | undefined) {
     drying: f?.drying ?? 45,
     dissipation: f?.dissipation ?? 3,
     roller: f?.roller ?? 0.9,
-    eddy: f?.eddy ? { speed: f.eddy.speed ?? 0, size: f.eddy.size ?? 20, warp: f.eddy.warp ?? 0 } : null,
+    warp: f?.warp ? { metres: f.warp.metres, size: f.warp.size ?? 25 } : null,
     film: {
       life: f?.film?.life ?? 25,
       fill: f?.film?.fill ?? 0.4,
@@ -205,43 +206,35 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
   };
 
   /**
-   * EDDY (look.foaming.eddy; off unless an island asks): the white water's own turbulence. Broken water does not
-   * ride the flow in straight lanes: its eddies wander it sideways, so a trail left behind a breaking stretch of
-   * crest spreads and its sides curve, where the flow alone (all along the swell's travel) sweeps the stretch's ends
-   * into ruled lines. A velocity with no divergence (nothing gathers or empties), from a stream function of EDDY_WAVES
-   * waves at fixed random headings, wavelengths from half `size` to twice it, each drifting at a third of `speed`
-   * so the pattern changes from one wave to the next; `speed` its rms, m/s. Only where the water is over FILM[1]
-   * deep: the swash keeps its lines. The foam alone is carried by it (and the lace's place with it); the solver
-   * never sees it.
-   * And `warp`: the surf's sources (the breaking front, the bore's dissipation and the breaking memory, as `born`
-   * reads them) are read that many metres off (rms) along the same waves' displacement. The solver's breaking
-   * stretches end where the bed and the swell put them, wave after wave, and a front's ends travel straight in
-   * with it; read through the warp, a front's white and its ends wander a few metres from place to place, so its
-   * crest line and its trail's sides are curves. The walls' and the swash's foam are read where they are.
+   * WARP (look.foaming.warp; off unless an island asks): where the surf's sources are read. The solver's breaking
+   * stretches end where the bed and the swell put them, wave after wave, and the white water rides the flow straight
+   * in with the swell; so a stretch's ends sweep ruled lines along the swell's travel and its front a ruled line
+   * along the crest, and the foam lies in blocks. Real broken water's edges are ragged and curve. With a warp the
+   * sources `born` reads (the breaking front, the bore's dissipation, the breaking memory: the surf, not the walls'
+   * or the swash's foam, which are read where they are) are read `metres` off (rms), along the displacement of
+   * WARP_WAVES waves of no divergence (nothing gathers or empties) at fixed random headings, wavelengths from half
+   * `size` to twice it, drifting at WARP_DRIFT so the pattern changes from one set to the next. The foam alone sees
+   * it; the solver does not. (The surf's zone and rise are read through it too, so the roller and the foam's life
+   * follow the warped front: on Australia with those read where they are, its edges ran straighter, 0.109 against
+   * 0.093 on straight runs along the axes, australia/water.ts.)
    */
-  const eddy = (() => {
-    const e = p.eddy;
-    if (!e || !(e.speed > 0 || e.warp > 0)) return null;
+  const warp = (() => {
+    const e = p.warp;
+    if (!e || !(e.metres > 0)) return null;
     let seed = 20261009;
     const rnd = (): number => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const share = Math.sqrt(2 / EDDY_WAVES);
-    const waves = Array.from({ length: EDDY_WAVES }, (_, n) => {
-      const lambda = e.size * Math.pow(4, (n + rnd()) / EDDY_WAVES) * 0.5;
+    const amp = e.metres * Math.sqrt(2 / WARP_WAVES);
+    const waves = Array.from({ length: WARP_WAVES }, (_, n) => {
+      const lambda = e.size * Math.pow(4, (n + rnd()) / WARP_WAVES) * 0.5;
       const th = rnd() * 2 * Math.PI;
       const k = (2 * Math.PI) / lambda;
-      return { kx: k * Math.cos(th), kz: k * Math.sin(th), w: (k * Math.max(e.speed, 0.3)) / 3, ph: rnd() * 2 * Math.PI, dx: share * Math.sin(th), dz: -share * Math.cos(th) };
+      return { kx: k * Math.cos(th), kz: k * Math.sin(th), w: k * WARP_DRIFT, ph: rnd() * 2 * Math.PI, ox: amp * Math.sin(th), oz: -amp * Math.cos(th) };
     });
-    /** The sum at world (x, z) of each wave's direction times `f` of its phase, times `amp`. */
-    const sum = (x: TslNode, z: TslNode, amp: number, f: (a: TslNode) => TslNode): TslNode => {
+    /** The displacement at world (x, z), metres. */
+    return (x: TslNode, z: TslNode): TslNode => {
       let v: TslNode = vec2(0, 0);
-      for (const q of waves) v = v.add(vec2(q.dx * amp, q.dz * amp).mul(f(x.mul(q.kx).add(z.mul(q.kz)).sub(U.time.mul(q.w)).add(q.ph))));
+      for (const q of waves) v = v.add(vec2(q.ox, q.oz).mul(sin(x.mul(q.kx).add(z.mul(q.kz)).sub(U.time.mul(q.w)).add(q.ph))));
       return v;
-    };
-    return {
-      /** The eddies' velocity, m/s (null with no `speed`). */
-      velocity: e.speed > 0 ? (x: TslNode, z: TslNode): TslNode => sum(x, z, e.speed, cos) : null,
-      /** How far the surf's sources are read from, metres (null with no `warp`): the same waves' own displacement. */
-      warp: e.warp > 0 ? (x: TslNode, z: TslNode): TslNode => sum(x, z, e.warp, sin) : null,
     };
   })();
 
@@ -269,12 +262,12 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       }
     }
     const hC: TslNode = eta[4].sub(zb[4]).toVar();
-    // the cell's world place, and where its surf's sources are read (EDDY's warp; the cell itself without one)
-    const xW: TslNode = float(i).add(0.5).mul(dx).add(solver.origin[0]).toVar();
-    const zW: TslNode = float(j).add(0.5).mul(dx).add(solver.origin[1]).toVar();
+    // where the cell's surf's sources are read (WARP; the cell itself without one)
     let src = { eta, zb, brk, envC, memC, ij: ij as TslNode };
-    if (eddy?.warp) {
-      const off: TslNode = eddy.warp(xW, zW).div(dx).toVar();
+    if (warp) {
+      const xW: TslNode = float(i).add(0.5).mul(dx).add(solver.origin[0]);
+      const zW: TslNode = float(j).add(0.5).mul(dx).add(solver.origin[1]);
+      const off: TslNode = warp(xW, zW).div(dx).toVar();
       const w: TslNode = ivec2(int(clamp(floor(float(i).add(off.x).add(0.5)), 0, nx - 1)), int(clamp(floor(float(j).add(off.y).add(0.5)), 0, ny - 1))).toVar();
       const atW = (di: number, dj: number): TslNode => ivec2(w.x.add(int(di)).clamp(int(0), int(nx - 1)), w.y.add(int(dj)).clamp(int(0), int(ny - 1)));
       src = { eta: [], zb: [], brk: [], envC: F(0), memC: null, ij: w };
@@ -318,9 +311,7 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       // downwind as it fades, and its lace drawn out along the wind
       const open: TslNode = smoothstep(1.5, 5, hC).mul(F(1).sub(surf.zone)).toVar();
       const drift: TslNode = windsea ? vec2(windsea.drift[0], windsea.drift[1]).mul(open) : vec2(0, 0);
-      let carry: TslNode = mix(vel, faceVel, roll).add(drift);
-      if (eddy?.velocity) carry = carry.add(eddy.velocity(xW, zW).mul(smoothstep(FILM[1], FILM[1] * 4, hC)));
-      carry = carry.toVar();
+      const carry: TslNode = mix(vel, faceVel, roll).add(drift).toVar();
 
       // ---- carried: where this water was a step ago (never more than two cells off)
       const px: TslNode = clamp(float(i).sub(clamp(carry.x.mul(U.dtdx), -2, 2)), 0, nx - 1).toVar();
@@ -523,7 +514,7 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
     U.keepMilk.value = Math.exp(-dt / p.film.life);
     U.keepMilkOpen.value = Math.exp(-dt / FILM_OPEN);
     U.spread.value = Math.min(0.2, (p.film.spread * dt) / (dx * dx));
-    // (wrapped well short of where a float32 loses the drift's phase: the waves' phases are only ever used in cos)
+    // (WARP's clock, wrapped well short of where a float32 loses the drift's phase)
     U.time.value = (U.time.value + dt) % 3600;
     into(Pt[1 - cur], qStep);
     flip();
