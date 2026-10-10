@@ -262,6 +262,35 @@ export function makeSandShade(ctx: IslandContext, shore: (g: GroundInputs) => Ts
   };
 }
 
+/** The band's sheen seen low (below): its share of the wet layer's film at the lowest views, on the damp band and
+ *  where the swash has been in the last minute. `?wetsheen=0` for none (step one alone), or a factor on both. */
+const SHEEN = (() => {
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('wetsheen') : null;
+  return q !== null && Number.isFinite(Number(q)) ? Number(q) : 1;
+})();
+const SHEEN_DAMP = 0.27;
+const SHEEN_SWASH = 0.96;
+
+/**
+ * The ground's wetness (def.ts): the film, and the wet band's sheen when it is seen low (round five, step two). Real
+ * wet sand takes the sky as a sheen when seen within a few degrees of its plane and is matte from above; the band's
+ * own roughness (0.6) is the matte, right from his lookout, where the beach lies 10 to 18 degrees below the eye. So
+ * the band takes a share of the film (the engine's wetness: its roughness toward the wet layer's 0.05, its albedo
+ * toward 0.88 of itself), all of it at 3 degrees and under, none from 7 degrees: his lookout is as it was.
+ */
+export function makeWetness(shore: (g: GroundInputs) => TslNode): (g: GroundInputs) => TslNode {
+  return (g) => {
+    const s = shore(g);
+    if (SAND_R3 || SHEEN <= 0 || g.position !== positionWorld) return s.x;
+    const V = normalize(cameraPosition.sub(positionWorld));
+    const low = float(1).sub(smoothstep(0.05, 0.12, V.dot(g.normal)));
+    // (most where the swash has been in the last minute, the sand saturated, little on the damp band above it: the
+    // memory, kept, over 0.2 to 0.6, about 23 to 72 s; seen low the swash's strip shines and the band above is matte)
+    const share = mix(float(Math.min(1, SHEEN * SHEEN_DAMP)), float(Math.min(1, SHEEN * SHEEN_SWASH)), smoothstep(0.2, 0.6, s.w));
+    return max(s.x, s.y.mul(low).mul(share).mul(BAND));
+  };
+}
+
 /** The far dry sand's share (def.ts, beachFar): 0 while a pixel covers under 1.5 cm, 1 from 4 cm (the beach's 2 m
  *  scale is whole to 1.2 cm and gone by 4.8 cm; the far layer's 8.6 m scale is sharp from 1.5 cm on), and back to 0
  *  over 4.5 to 7 cm, where the beach's own scales have gone and the sand is smooth: his cover from the lookout (5 to

@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness } from './sand';
 
 /**
  * Which ground is the mainland: 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -220,7 +220,7 @@ function surface(ctx: IslandContext): GroundSpec {
     // The film: for the first seconds after the swash has drained, the sand under the last of its water is a
     // mirror (roughness 0.05: it takes the sky); then it is the wet band's matte (above). Not under water deeper
     // than a few centimetres, where the sea's own surface is the mirror.
-    wetness: (g) => shore(g).x,
+    wetness: makeWetness(shore),
     // the ripples' share of the sun where they lie, drawn or faded (sand.ts, makeSandShade)
     ...(shade ? { direct: shade } : {}),
     // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
