@@ -176,6 +176,7 @@ export async function acquireRenderer(want: { webgl: boolean; depth: DepthScheme
         : undefined,
   } as ConstructorParameters<typeof WebGPURenderer>[0]);
   await renderer.init();
+  sendOnChangeOnly(renderer);
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.shadowMap.enabled = true;
@@ -183,6 +184,38 @@ export async function acquireRenderer(want: { webgl: boolean; depth: DepthScheme
   made++;
   shared = { renderer, canvas, backend, depth };
   return shared;
+}
+
+/**
+ * A buffer is sent to the GPU when its data has changed (its version moved: `needsUpdate`), and only then. three
+ * (r186) also sends every buffer marked DynamicDrawUsage whole each time it is drawn, changed or not, and again in
+ * each pass that draws it, its update ranges spent on the first: the audit (October 10) found Sand to sea's maquis
+ * sending 13 MB a frame standing still (two 6 MB instance buffers written whole), Wyoming's sage and trees 3.7 MB,
+ * Australia's heath 0.3 MB. Every island that marks a buffer dynamic also sets `needsUpdate` when it writes it, so
+ * what is drawn is the same. ?dynamic=three keeps three's rule (lab).
+ */
+function sendOnChangeOnly(renderer: WebGPURenderer): void {
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('dynamic') === 'three') return;
+  type Versioned = { version: number };
+  type Attrs = {
+    update: (attribute: unknown, type: number) => void;
+    get: (attribute: unknown) => { version?: number };
+    _getBufferAttribute: (attribute: unknown) => Versioned;
+    backend: { updateAttribute: (attribute: unknown) => void };
+  };
+  const attrs = (renderer as unknown as { _attributes?: Attrs })._attributes;
+  if (!attrs || typeof attrs.update !== 'function' || typeof attrs._getBufferAttribute !== 'function') return;
+  const made = attrs.update.bind(attrs);
+  attrs.update = (attribute: unknown, type: number): void => {
+    const data = attrs.get(attribute);
+    // the first sight (the buffer made) is three's own
+    if (data.version === undefined) return made(attribute, type);
+    const b = attrs._getBufferAttribute(attribute);
+    if (data.version < b.version) {
+      attrs.backend.updateAttribute(attribute);
+      data.version = b.version;
+    }
+  };
 }
 
 /** Destroy the page's renderer and its context (a page that is done with islands, or a change of depth scheme). */
