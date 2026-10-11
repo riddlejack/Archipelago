@@ -11,11 +11,12 @@
 // The near ripples (makeNearRipples). The wind sea's tiles (windsea.ts) hold waves down to 10 cm; what is shorter
 // (its residual) was roughness at every pixel, and where the wind sea fades (the surf, water under 2 m, which is most
 // of a shore) there were no ripples at all and the water was a mirror: from 5 m over Australia's sea the light pass's
-// colour varied by under one level (round six, W4: out-light/HANDOFF.md). Here twelve short waves in closed form, a
+// colour varied by under one level (round six, W4: out-light/HANDOFF.md). Here fourteen short waves in closed form, a
 // sum of sines whose wave vectors are whole numbers of cycles in a 4 m tile (so a read is exact and never needs a
-// large argument): six from 2.5 to 10 cm (the residual's variance) and six from 10 to 45 cm (the wind sea's finest
+// large argument): six from 2.5 to 10 cm (the residual's variance) and eight from 10 to 45 cm (the wind sea's finest
 // tile's variance, standing in for it where the wind sea has faded). Each wave travels at its own speed (gravity and
-// surface tension: omega^2 = g k + (sigma / rho) k^3) and is kept while the pixel's footprint is under an eighth of
+// surface tension: omega^2 = g k + (sigma / rho) k^3), is bent by a slow warp of its own share (WARP: a sum of
+// whole-cycle sines alone draws a lattice of diamonds; bent, each wave's crests wander and the net is irregular), and is kept while the pixel's footprint is under an eighth of
 // its length, fading out by a quarter; what fades is handed back as roughness, so the far sea is as it was.
 //
 // The light on the bed (caustic). A ray of sunlight through a surface of slope s turns by about (1 - 1/n) s, so after
@@ -73,9 +74,10 @@ const BANDS: [number, number][] = [
   [0.025, 0.1],
   [0.1, 0.45],
 ];
-const PER_BAND = 6;
+/** Waves in each band. */
+const PER: [number, number] = [6, 8];
 /** The spread of the waves round the wind's heading, radians (rms). */
-const SPREAD = 0.7;
+const SPREAD = 1;
 /** Surface tension over density, m^3/s^2. */
 const SIGMA_RHO = 7.4e-5;
 /** A caustic's peak: a patch lands on no less than this share of its area (the sun's own width blurs the rest). */
@@ -98,6 +100,8 @@ interface Wave {
   omega: number;
   phase: number;
   band: number;
+  /** how far this wave is bent by the warp (WARP), -1 to 1 */
+  bend: number;
 }
 
 export interface NearRipples {
@@ -109,10 +113,10 @@ export interface NearRipples {
   readonly on: TslNode;
   /** (dh/dx, dh/dz) at a world (x, z), each wave kept by the footprint `foot` (metres), the long band times `long`; and
    *  the slope variance the waves not kept would have added (both for amplitude 1). */
-  slope: (xz: TslNode, foot: TslNode, long: TslNode) => { slope: TslNode; lost: TslNode };
+  slope: (xz: TslNode, foot: TslNode, long: TslNode, warp: TslNode | null) => { slope: TslNode; lost: TslNode };
   /** The sun on the bed under a path of `path` metres through the water (mean 1): the waves at amplitude `amp`, the
    *  long band times `long`, kept by the footprint `foot`. */
-  caustic: (xz: TslNode, foot: TslNode, path: TslNode, amp: TslNode, long: TslNode) => TslNode;
+  caustic: (xz: TslNode, foot: TslNode, path: TslNode, amp: TslNode, long: TslNode, warp: TslNode | null) => TslNode;
 }
 
 /**
@@ -124,6 +128,7 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
   const waves: Wave[] = [];
   const used = new Set<string>();
   BANDS.forEach(([lo, hi], band) => {
+    const PER_BAND = PER[band];
     for (let i = 0; i < PER_BAND; i++) {
       // stratified in log wavelength, turned round the wind
       for (let tries = 0; tries < 50; tries++) {
@@ -136,7 +141,7 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
         used.add(key);
         const k = (2 * Math.PI * Math.hypot(m[0], m[1])) / TILE;
         const s = Math.sqrt((2 * mss[band]) / PER_BAND);
-        waves.push({ m, k, ux: m[0] / Math.hypot(m[0], m[1]), uz: m[1] / Math.hypot(m[0], m[1]), lambda: (2 * Math.PI) / k, s, omega: Math.sqrt(9.81 * k + SIGMA_RHO * k * k * k), phase: rnd(), band });
+        waves.push({ m, k, ux: m[0] / Math.hypot(m[0], m[1]), uz: m[1] / Math.hypot(m[0], m[1]), lambda: (2 * Math.PI) / k, s, omega: Math.sqrt(9.81 * k + SIGMA_RHO * k * k * k), phase: rnd(), band, bend: 2 * rnd() - 1 });
         break;
       }
     }
@@ -173,7 +178,7 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
   const uMean = uniformArray(means, 'float');
 
   // ---- the phases, a turn each, as the clock runs
-  const uPhase = [0, 1, 2].map(() => uniform(new Vector4()));
+  const uPhase = Array.from({ length: Math.ceil(waves.length / 4) }, () => uniform(new Vector4()));
   const update = (t: number): void => {
     waves.forEach((w, i) => {
       const p = w.phase - (w.omega * t) / (2 * Math.PI);
@@ -186,21 +191,21 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
     const v = uPhase[i >> 2];
     return [v.x, v.y, v.z, v.w][i & 3];
   };
-  const turn = (xz: TslNode, i: number): TslNode => {
+  const turn = (xz: TslNode, i: number, warp: TslNode | null): TslNode => {
     const w = waves[i];
-    const at: TslNode = fract(xz.div(TILE));
+    const at: TslNode = fract((warp ? xz.add(warp.mul(w.bend)) : xz).div(TILE));
     return fract(at.x.mul(w.m[0]).add(at.y.mul(w.m[1])).add(component(i))).mul(2 * Math.PI);
   };
   const bandWeight = (w: Wave, long: TslNode): TslNode | number => (w.band === 1 ? long : 1);
 
-  const slope = (xz: TslNode, foot: TslNode, long: TslNode): { slope: TslNode; lost: TslNode } => {
+  const slope = (xz: TslNode, foot: TslNode, long: TslNode, warp: TslNode | null): { slope: TslNode; lost: TslNode } => {
     let sx: TslNode = float(0);
     let sz: TslNode = float(0);
     let lost: TslNode = float(0);
     waves.forEach((w, i) => {
       const kept: TslNode = float(1).sub(smoothstep(w.lambda / 8, w.lambda / 4, foot)).mul(on);
       const g: TslNode = kept.mul(bandWeight(w, long));
-      const c: TslNode = cos(turn(xz, i)).mul(g).mul(w.s);
+      const c: TslNode = cos(turn(xz, i, warp)).mul(g).mul(w.s);
       sx = sx.add(c.mul(w.ux));
       sz = sz.add(c.mul(w.uz));
       lost = lost.add(float(1).sub(kept).mul(bandWeight(w, long)).mul(bandWeight(w, long)).mul((w.s * w.s) / 2));
@@ -208,7 +213,7 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
     return { slope: vec2(sx, sz), lost };
   };
 
-  const caustic = (xz: TslNode, footAt: TslNode, path: TslNode, amp: TslNode, long: TslNode): TslNode => {
+  const caustic = (xz: TslNode, footAt: TslNode, path: TslNode, amp: TslNode, long: TslNode, warp: TslNode | null): TslNode => {
     // the sun's own width (0.53 degrees, 0.0069 rad once refracted) blurs the net on the bed by path * 0.0069: a wave
     // whose lines that blurs away gives the bed only its mean, as one under the pixel does
     const foot: TslNode = max(footAt, path.mul(SUN_WIDTH));
@@ -219,7 +224,7 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
     let all = 0;
     waves.forEach((w, i) => {
       const kept: TslNode = float(1).sub(smoothstep(w.lambda / 16, w.lambda / 8, foot)).mul(bandWeight(w, long));
-      const sn: TslNode = sin(turn(xz, i)).mul(kept).mul(-w.s * w.k);
+      const sn: TslNode = sin(turn(xz, i, warp)).mul(kept).mul(-w.s * w.k);
       hxx = hxx.add(sn.mul(w.ux * w.ux));
       hzz = hzz.add(sn.mul(w.uz * w.uz));
       hxz = hxz.add(sn.mul(w.ux * w.uz));
