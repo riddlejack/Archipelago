@@ -1521,10 +1521,14 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         // (the memory through the B-spline too: one texture fewer than shoreAt's four loads of the field, for WebGL2's 16)
         const coverF: TslNode = max(cover, smoothstep(0.55, 0.95, max(smoothstep(EDGE_DEPTH, EDGE_DEPTH + 0.004, depth), fz.y))).toVar();
         const plainA: TslNode = smoothstep(0.1, 0.5, amt).mul(coverF);
+        // where the island's own white, not the sea's foam, is what is white (a boat's wash), its lace is drawn without
+        // the finest size and the bubbles: the wash costs by the area it whitens (High places' ferry, the trail's low
+        // view: its froth about 0.24 ms). ?islandwhite=lace draws them there too.
+        const fineHere: TslNode = own && ctx.query.get('islandwhite') !== 'lace' ? uLaceFine.mul(select(fz.x.greaterThanEqual(own.z), float(1), float(0))) : uLaceFine;
         const white: TslNode = (
           plainFoam
             ? vec2(plainA, 1)
-            : froth(frothLook, { amount: amt, amountD, q, gx: gxq, gy: gyq, offset: fz.zw, cover: coverF, fine: uLaceFine })
+            : froth(frothLook, { amount: amt, amountD, q, gx: gxq, gy: gyq, offset: fz.zw, cover: coverF, fine: fineHere })
         ).toVar();
         const a: TslNode = white.x.toVar();
         // lit as a matt white thing lying on the swell: the sun (and its shadow) and the sky, times its own lumps
