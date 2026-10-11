@@ -31,6 +31,7 @@ import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
+import { photoRock } from './cliff/photo';
 
 export { stripBounce } from './cliff/bounce';
 
@@ -120,6 +121,8 @@ export async function build(ctx: IslandContext): Promise<void> {
     m.dispose();
   }
   ctx.onDispose(() => material.dispose());
+  // round six, trial 3: his cover projected onto wall A's stretch from his camera (cliff/photo.ts)
+  if (!flat && ctx.query.get('rock') === 'photo') await photoRock(ctx, material, walls);
 
   group = new ClippingGroup();
   group.name = 'australia cliff';
