@@ -3,12 +3,13 @@
 // its fade, the arrows, the swipe), so the page is never broken or empty. page.ts calls it at a few marked lines.
 //
 // THE PICTURES are made from the islands themselves, at their shipping addresses, by tools/ship/fallback-capture.mjs
-// (a static build, headless), in two framings: wide (the page at 1440 x 900, the island framed as frame.ts frames it
-// round the words) and tall (the page at 390 x 656: a phone's window above the words' strip, so the picture never sits
-// under the words). Each has a still (AVIF, WebP, JPEG) and a film (H.264, 8 s, looping without a jump: the eye held
-// at the start view, the island's own motion running, its last second crossfaded into its first). They are in
-// site/public/_islands/<name>/fallback/ (not in git, like the islands' other data); which exist, the words' inks over
-// each and the island's arrival colour are in ./fallbacks.json, which the script writes.
+// (a static build, headless, both at 2x), in two framings: wide (the page at 1440 x 900, the island framed as frame.ts
+// frames it round the words) and tall (the page at 390 x 656: a phone's window above the words' strip, the island
+// framed close in it, its middle at the picture's middle). Each has a film (H.264, a loop of 7 to 10 s without a jump:
+// the eye held, the island's own motion running, the loop cut where its ends match and crossfaded there) and a still
+// (AVIF, WebP, JPEG) that is the film's first frame at the film's sharpness, so the film fades in over it unseen.
+// They are in site/public/_islands/<name>/fallback/ (not in git, like the islands' other data); which exist, the
+// words' inks over each and the island's arrival colour are in ./fallbacks.json, which the script writes.
 //
 // WHEN. The first of these that holds decides, island by island:
 //   its load or mount failed     its picture, in place of the fault line (which stays for an island with no picture)

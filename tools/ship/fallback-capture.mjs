@@ -4,7 +4,7 @@
 // own first frame, the phone pictures framed close). Re-run it whenever an island changes before a deploy.
 //
 //   node tools/ship/fallback-capture.mjs [--base http://127.0.0.1:4728] [--only abisko,wyoming] [--framings wide,tall]
-//        [--loop 7,10] [--cross 0.8] [--warm 10] [--span 20] [--crf 21] [--preset slower] [--goal 0.5]
+//        [--loop 7,10] [--cross 0.8] [--warm 10] [--span 20] [--crf 21] [--preset slower] [--film-max 12] [--goal 0.5]
 //        [--no-film] [--work <dir>]
 //
 // Every island (the hidden Australia too) at its shipping address (ADDRESS below), on the islands page with ?live=1
@@ -32,9 +32,11 @@
 // Sand to sea's foam thins while two seas are mixed): the matched ends take the drift out, and the mix keeps the
 // detail's contrast through the crossfade (mixFrame).
 // THE FILM. H.264 (High, yuv420p, BT.709 by a stated matrix and tagged so, faststart), x264 at `crf` and `preset`;
-// its size is what it is (printed). THE STILL is the film's first frame (frame j, which the loop opens on), as
-// AVIF, WebP and JPEG, each at the lowest quality whose SSIM against that frame is at least the film's own first
-// frame's (so the still does not soften or sharpen when the film fades in over it), up to STILL_MAX.
+// a film over --film-max MB is dropped and the island shows its still (Wyoming's wide: 6 MB a second of moving sage
+// at CRF 21; at CRF 26, 2.8 MB a second, the sage visibly smeared; at 29, 1.6). THE STILL is the film's first frame
+// (frame j, which the loop opens on), as AVIF, WebP and JPEG, each at the lowest quality whose SSIM against that
+// frame is at least the film's own first frame's (so the still does not soften or sharpen when the film fades in
+// over it), up to STILL_MAX.
 // --no-film: the still only, from a screenshot, at the quality the last film run chose (or 72).
 //
 // Writes site/public/_islands/<name>/fallback/{wide,tall}.{avif,webp,jpg,mp4} and fallback.json (what was made and
@@ -266,6 +268,8 @@ const SPAN = Number(opt('span', 20));
 const CRF = Number(opt('crf', 21));
 const PRESET = opt('preset', 'slower');
 const GOAL = Number(opt('goal', 0.5));
+/** A film over this many bytes is dropped (its still stands in): Wyoming's moving sage at 2x is 6 MB a second at CRF 21. */
+const FILM_MAX = Number(opt('film-max', 12)) * 1048576;
 const noFilm = flag('no-film');
 const work = opt('work', join(tmpdir(), 'fallback-capture'));
 mkdirSync(work, { recursive: true });
@@ -521,15 +525,20 @@ for (const id of only) {
       const span = (arr) => r1(Math.max(...arr) - Math.min(...arr));
       mov = { bytes: enc.bytes, crf: CRF, preset: PRESET, seconds: cut.seconds, cross: X, loop: 'crossfade at matched frames, detail kept', fps: FPS, size: [f.w * f.dpr, f.h * f.dpr], cut: { from: cut.i, to: cut.j, score: cut.score, fixed8: cut.fixed8, warm: WARM }, lumaRange: span(lum), ssim0, record: rec, encodeS: enc.encodeS };
       if (!existsSync(join(work, 'keep'))) rmSync(seq, { recursive: true, force: true });
+      // a film too heavy for a page at this CRF is not kept: the island shows its still
+      if (mov.bytes > FILM_MAX) {
+        rmSync(file, { force: true });
+        mov.dropped = `over ${FILM_MAX / 1048576} MB`;
+      }
     }
     detail[name] = { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, still, film: mov, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
-    entry[name] = { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov };
+    entry[name] = { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
     if (said.colour) entry.colour = said.colour;
     const fr = said.framed;
     console.log(`${id} ${name}: up ${said.upMs} ms, tier ${said.tier}` +
       (fr ? `; framed: cover ${fr.cover} (whole ${fr.whole}, first capture ${fr.was?.cover}, start view ${fr.start}), eye ${fr.d} m along its line, words to ${fr.top} px` : '') +
       `; still avif ${kb(still.avif)}, webp ${kb(still.webp)}, jpg ${kb(still.jpg)}` +
-      (mov && !noFilm ? `; film ${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
+      (mov && !noFilm ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
       `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[name].problems.length ? `\n  problems: ${detail[name].problems.slice(0, 4).join(' | ')}` : ''));
   }
   // a version for the files' addresses: what was written
