@@ -29,7 +29,8 @@
 // the pair whose `cross` seconds after each match best (mean absolute difference at 64 x 40, plus three times the
 // difference of their mean brightness) is the loop: frames i to j - 1, its last `cross` seconds (from j) crossfaded
 // into its first (from i). A crossfade between unlike frames breathes (Abisko's aurora drifts about 4 levels in 8 s;
-// Sand to sea's foam thins while two seas are mixed); between frames that match it hardly shows.
+// Sand to sea's foam thins while two seas are mixed): the matched ends take the drift out, and the mix keeps the
+// detail's contrast through the crossfade (mixFrame).
 // THE FILM. H.264 (High, yuv420p, BT.709 by a stated matrix and tagged so, faststart), x264 at `crf` and `preset`;
 // its size is what it is (printed). THE STILL is the film's first frame (frame j, which the loop opens on), as
 // AVIF, WebP and JPEG, each at the lowest quality whose SSIM against that frame is at least the film's own first
@@ -41,7 +42,7 @@
 // arrival colour, a version for the addresses). Needs ffmpeg (libx264) on the PATH and the site's sharp.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -394,23 +395,44 @@ function cutLoop(t, a) {
   return { ...best, score: r1(best.score), fixed8: r1(first / FPS), seconds: r1((best.j - best.i) / FPS) };
 }
 
-/** Encode the loop: frames i..j-1 of seq, the a frames from j crossfaded into the a frames from i. */
-function encode(seq, cut, a, outFile) {
+/** One crossfade frame: `tail` (weight 1 - w) into `head` (weight w), keeping the detail's contrast. A plain mix of
+ *  two unlike frames halves the contrast of everything fine that differs between them (the foam thins, the aurora's
+ *  rays dim, the sage greys) at its middle. Here only the broad picture (a blur of `sigma` device px) is mixed
+ *  plainly; the detail above it (each frame less its blur) is mixed and divided by sqrt((1 - w)^2 + w^2), which
+ *  keeps its spread as one frame's (variance-preserving blending: E. Heitz and F. Neyret, "High-Performance
+ *  By-Example Noise using a Histogram-Preserving Blending Operator", HPG 2018). */
+async function mixFrame(tailFile, headFile, w, sigma, outFile) {
+  const raw = (f, blur) => (blur ? sharp(f).blur(sigma) : sharp(f)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const [A, B, lA, lB] = await Promise.all([raw(tailFile, false), raw(headFile, false), raw(tailFile, true), raw(headFile, true)]);
+  const k = 1 / Math.sqrt((1 - w) ** 2 + w ** 2);
+  const out = Buffer.alloc(A.data.length);
+  const a = A.data, b = B.data, la = lA.data, lb = lB.data;
+  for (let n = 0; n < out.length; n++) {
+    const v = (1 - w) * la[n] + w * lb[n] + ((1 - w) * (a[n] - la[n]) + w * (b[n] - lb[n])) * k;
+    out[n] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+  }
+  await sharp(out, { raw: { width: A.info.width, height: A.info.height, channels: A.info.channels } }).jpeg({ quality: 97, chromaSubsampling: '4:4:4' }).toFile(outFile);
+}
+
+/** Encode the loop: frames i..j-1 of seq, the a frames from j crossfaded (mixFrame) into the a frames from i. The
+ *  clip's frames from j follow its frame j - 1, the loop's last; its frames from i run on into frame i + a, the loop's
+ *  next: no frame of the loop is ever far from its neighbours. */
+async function encode(seq, cut, a, outFile, sigma) {
   const L = cut.j - cut.i;
-  const graph = [
-    '[0:v]format=rgb24,split=3[a][b][c]',
-    `[a]trim=start_frame=0:end_frame=${a},setpts=PTS-STARTPTS[head]`,
-    `[b]trim=start_frame=${a}:end_frame=${L},setpts=PTS-STARTPTS[mid]`,
-    `[c]trim=start_frame=${L}:end_frame=${L + a},setpts=PTS-STARTPTS[tail]`,
-    // the clip's frames from j (which follow its frame j - 1, the loop's last) fading into its frames from i (which
-    // run on into frame i + a, the loop's next): no frame of the loop is ever far from its neighbours
-    `[tail][head]blend=all_expr='A*(1-N/${a})+B*(N/${a})'[mix]`,
-    '[mix][mid]concat=n=2:v=1:a=0,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]',
-  ].join(';');
+  const loop = `${seq}-loop`;
+  rmSync(loop, { recursive: true, force: true });
+  mkdirSync(loop, { recursive: true });
+  const src = (k) => join(seq, `${String(k).padStart(5, '0')}.jpg`);
+  const dst = (k) => join(loop, `${String(k).padStart(5, '0')}.jpg`);
+  for (let k = 0; k < L; k++) {
+    if (k < a) await mixFrame(src(cut.j + k), src(cut.i + k), k / a, sigma, dst(k));
+    else symlinkSync(src(cut.i + k), dst(k));
+  }
   const t0 = Date.now();
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-start_number', String(cut.i), '-i', join(seq, '%05d.jpg'), '-filter_complex', graph, '-map', '[v]',
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', join(loop, '%05d.jpg'), '-vf', 'format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
     '-c:v', 'libx264', '-preset', PRESET, '-crf', String(CRF), '-profile:v', 'high', '-pix_fmt', 'yuv420p',
     '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', '-r', String(FPS), outFile]);
+  rmSync(loop, { recursive: true, force: true });
   return { bytes: statSync(outFile).size, encodeS: Math.round((Date.now() - t0) / 1000) };
 }
 
@@ -485,7 +507,7 @@ for (const id of only) {
       const a = Math.round(X * FPS);
       const cut = cutLoop(t, a);
       const file = join(dir, `${name}.mp4`);
-      const enc = encode(seq, cut, a, file);
+      const enc = await encode(seq, cut, a, file, 3 * f.dpr);
       // the reference: the frame the loop opens on, and the film's own first frame, as PNG
       const ref = join(work, `${id}-${name}.png`);
       const f0 = join(work, `${id}-${name}-film0.png`);
@@ -497,7 +519,7 @@ for (const id of only) {
       const lum = [];
       for (let k = 0; k < cut.j - cut.i; k++) lum.push(k < a ? t.luma[cut.j + k] * (1 - k / a) + t.luma[cut.i + k] * (k / a) : t.luma[cut.i + k]);
       const span = (arr) => r1(Math.max(...arr) - Math.min(...arr));
-      mov = { bytes: enc.bytes, crf: CRF, preset: PRESET, seconds: cut.seconds, cross: X, loop: 'crossfade at matched frames', fps: FPS, size: [f.w * f.dpr, f.h * f.dpr], cut: { from: cut.i, to: cut.j, score: cut.score, fixed8: cut.fixed8, warm: WARM }, lumaRange: span(lum), ssim0, record: rec, encodeS: enc.encodeS };
+      mov = { bytes: enc.bytes, crf: CRF, preset: PRESET, seconds: cut.seconds, cross: X, loop: 'crossfade at matched frames, detail kept', fps: FPS, size: [f.w * f.dpr, f.h * f.dpr], cut: { from: cut.i, to: cut.j, score: cut.score, fixed8: cut.fixed8, warm: WARM }, lumaRange: span(lum), ssim0, record: rec, encodeS: enc.encodeS };
       if (!existsSync(join(work, 'keep'))) rmSync(seq, { recursive: true, force: true });
     }
     detail[name] = { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, still, film: mov, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
