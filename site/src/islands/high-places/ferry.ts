@@ -63,12 +63,16 @@
 // env.n: its four fields, one per size; mipmapped by the pixel's footprint, the derivatives taken before any
 // branch) in place of four value noises of sixteen sines of large arguments a pixel: the dashes lie elsewhere,
 // at the same sizes and contrast (the same lattice of uniform values, smoothstep between); its cost was the same
-// within the noise (10.95 and 10.99 against 10.96 and 11.02 ms at the low view below). Drawn the same: with these tests and without them the hook differs by under
+// within the noise (10.95 and 10.99 against 10.96 and 11.02 ms at the low view below). Its white goes to the water's
+// foam, where the lace (water/lace.ts) is cut from it: under 0.03 it is dropped (eased in to 0.06), since the lace
+// costs its whole pattern wherever the amount passes 0.012 and makes next to nothing of that. Drawn the same: with these tests and without them the hook differs by under
 // 1e-9 at every pixel of the close view and of the low one below; against the hook before, by float rounding
 // (under 1.5e-4 at all but 10 and 167 pixels).
-// At his close view over the lake (1468, 30, 490, ?ferryt=95) the wake cost 1.5 ms of GPU and now 0.13; from 5 m
-// over the trail looking back along it (1350, 5, 345, heading 30.6), where the wedge is the whole lake, 1.6 and 1.4
-// before the chunked search and the wash's early outs (their cost not yet measured).
+// Its cost (GPU min of the frame, ?ferry=off against on at ?ferryt=95, headless at 4000 x 2400, under the timing
+// lock, 10 October 23:40, the static build): the start view nothing (7.74 against 7.74 ms); his close view over the
+// lake (1468, 30, 490) +0.17, from +1.5; from 5 m over the trail looking back along it (1350, 5, 345, heading 30.6),
+// where the wedge is the whole lake, +0.96, from +1.6: there the nearest-point search 0.37, the terms the waves and
+// the wash share 0.15, the waves 0.10, and the lace the water cuts from the wash's white about 0.28.
 //
 // ?ferry=off leaves out the crossing boat and its wake (the Hallstatt stays at its berth as on main); ?wake=off the
 // wake alone (no hook: the surface's pipeline as main's); ?shadow=off the boats' shadows on the water (createShadow);
@@ -502,7 +506,10 @@ export function createWake(q: URLSearchParams, env: Env): Wake | null {
           If(behind.lessThan(30), () => {
             burst.assign(F(1).sub(smoothstep(4, 30, behind)).mul(tile(1.8).a.mul(0.6).add(0.4)));
           });
-          white.assign(clamp(wash.mul(max(dashed, burst)).mul(0.9), 0, 1));
+          // (white under 0.03 is dropped and eased in to 0.06: the lace that cuts foam from it (water/lace.ts, froth)
+          // runs wherever the amount passes 0.012, at the cost of its whole pattern, and makes next to nothing of these)
+          const w: TslNode = clamp(wash.mul(max(dashed, burst)).mul(0.9), 0, 1).toVar();
+          white.assign(w.mul(smoothstep(0.03, 0.06, w)));
           rough.assign(vec2(sin(dot(xz, vec2(1.7, 0.9)).add(uNow.mul(1.3))), cos(dot(xz, vec2(-0.8, 1.9)).sub(uNow.mul(1.1)))).mul(wash).mul(0.03));
         });
         const eL: TslNode = bestL.div(y);
