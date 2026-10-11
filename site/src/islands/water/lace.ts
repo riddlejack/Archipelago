@@ -26,7 +26,7 @@
 //   the cut     every edge is as wide as the pixel, exactly: each field carries its own derivatives across the
 //               screen (its gradient times the pixel's footprint on the water, worked out where the pixel's
 //               derivatives are defined), and the cut's width is the joined value's change across the pixel
-//   distance    a size gives way to its mean as its cells pass under four pixels and are gone by one (KEEP), so the
+//   distance    a size gives way to its mean as its cells pass under eight pixels and are gone by two (KEEP), so the
 //               far foam is its amount, not a moire, and the bubbles go first
 // The colour and the light are the foam's as before (surface.ts: the look's `foam`, the sun on the swell, the sky).
 //
@@ -73,9 +73,11 @@ const LUMP: [number, number, number] = [0.26, 0.26, 0.22];
 const PATCHY: [number, number] = [0.08, 0.12];
 /** FRAY: how far the net's edges are moved by the second and the third size's fields. */
 const FRAY: [number, number] = [0.05, 0.06];
-/** KEEP: a size's waves give way to its mean between these many pixels a cell (as powers of two: 4 pixels to 1); the
- *  bubbles from 6 pixels to 2. */
-const KEEP: [number, number] = [-2, 0];
+/** KEEP: a size's waves give way to its mean between these many pixels a cell (as powers of two: 8 pixels to 2); the
+ *  bubbles from 6 pixels to 2. From 4 pixels to 1 the far sea from the start view shimmered: a 0.003 degree turn
+ *  changed 0.52% of its pixels by more than 24 levels, against the old lace's 0.38%; from 8 to 2, 0.26% (from 6.7 to
+ *  1.7, 0.37%; a wider cut, SOFT 2.5, only 0.48%; the footprint's long way counted more, 0.50%). */
+const KEEP: [number, number] = [-3, -1];
 const KEEP_BUBBLE: [number, number] = [-2.6, -1];
 /** The cut's width in pixels: a box a pixel wide is exact for a still frame, but its edges step across the pixels as
  *  the eye turns. The far sea from the start view under a 0.003 degree turn, pixels changed by more than 24 levels:
