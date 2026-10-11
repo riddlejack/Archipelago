@@ -1322,10 +1322,6 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       return smoothstep(FADE[0], FADE[1], depth).mul(smoothstep(0, 0.12, sea.y));
     };
     /** The near ripples' amplitude: none on water a centimetre deep, none under foam (light.ts). */
-    /** The near ripples' warp (light.ts WARP): the tiling ripples' slopes read 25 times wider, a quarter of a metre rms. */
-    // (read inside the near ripples' branches, so with the pixel's own derivatives handed over)
-    const nearWarp = (here: TslNode, gx: TslNode, gy: TslNode) => (): TslNode =>
-      RIP.sample(here.div(25)).grad(gx.div(25), gy.div(25)).rg.sub(0.5).mul(1.5);
     const nearAmp = (h: TslNode, foamOn: TslNode): TslNode => smoothstep(0.01, 0.08, h).mul(F(1).sub(smoothstep(0.05, 0.6, foamOn)));
     const picture = (sunLit: TslNode | null): TslNode => {
       const here: TslNode = positionWorld.xz;
@@ -1442,7 +1438,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
             If(T.y.greaterThan(0.004).and(h.mul(uSunPath).lessThan(8)).and(footV.lessThan(0.06)), () => {
               const ampN: TslNode = nearAmp(h, afloat.z.div(wetW));
               const longV: TslNode = windsea ? F(1).sub(windsea.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW))) : F(0);
-              const I: TslNode = near.caustic(here, footV, h.mul(uSunPath), ampN, longV, nearWarp(here, fx, fy));
+              const I: TslNode = near.caustic(here, footV, h.mul(uSunPath), ampN, longV);
               const lum = (c: TslNode): TslNode => dot(c, vec3(0.2126, 0.7152, 0.0722));
               const sunE: TslNode = lum(uSun).mul(max(uSunDir.y, 0));
               const share: TslNode = sunE.div(max(sunE.add(lum(skyMean).mul(Math.PI)), 1e-6));
@@ -1514,7 +1510,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         // sea's residual over (it was roughness at every pixel), and hand back as roughness what the pixel cannot hold
         const ampN: TslNode = nearAmp(h, afloat.z.div(wetW)).mul(patch).mul(stood).toVar();
         const longN: TslNode = F(1).sub(windsea!.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW)));
-        const ns = near.slope(here, foot, longN, nearWarp(here, ddx, ddy));
+        const ns = near.slope(here, foot, longN, ddx, ddy);
         ripple = ripple.add(ns.slope.mul(ampN)).toVar();
         const ampW: TslNode = amplitude ?? F(0);
         lost = max(lost.sub(ampW.mul(ampW).mul(windsea!.residual)), 0).add(ns.lost.mul(ampN.mul(ampN)));
