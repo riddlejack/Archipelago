@@ -13,7 +13,7 @@
 import type { IslandHandle, IslandInfo } from '../types';
 
 interface Win {
-  __island?: { handle: IslandHandle | null; info(): IslandInfo | null };
+  __island?: { handle: IslandHandle | null; info(): IslandInfo | null; n?: number };
   __islandsPage?: { state(): { wanted: string; awake: string | null; mounted: boolean; up: boolean; failed?: unknown } };
 }
 
@@ -89,6 +89,10 @@ export function startDiag(): void {
   let chosen = '';
   let upAt: number | null = null;
   const ticks: number[] = [];
+  /** this page load's own mark (two tabs posting to one server tell apart), and the window.__island objects seen */
+  const tab = Math.random().toString(36).slice(2, 7);
+  const seenWins = new WeakSet<object>();
+  let wins = 0;
 
   const read = () => {
     const s = w.__islandsPage?.state();
@@ -112,6 +116,10 @@ export function startDiag(): void {
       webgpu,
       backend: i?.backend ?? (h ? 'island, no info' : null),
       handleLost: !live && !!adapterFor && !!s?.mounted,
+      tab,
+      mounts: w.__island?.n ?? null,
+      wins,
+      vis: document.visibilityState,
       adapter,
       dpr: devicePixelRatio,
       css: [innerWidth, innerHeight],
@@ -157,7 +165,12 @@ export function startDiag(): void {
     if (s && upAt === null && s.up && s.mounted && s.awake === s.wanted) {
       upAt = t;
     }
-    const h = w.__island?.handle ?? null;
+    const win = w.__island;
+    if (win && !seenWins.has(win)) {
+      seenWins.add(win);
+      wins++;
+    }
+    const h = win?.handle ?? null;
     if (h && h !== adapterFor) {
       adapterFor = h;
       void adapterOf(h).then((a) => (adapter = a.slice(0, 60)));

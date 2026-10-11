@@ -15,10 +15,10 @@
 //   ?live=1                      the live island (and a visitor's "See it live", below, for the rest of the visit)
 //   ?fallback=still | film       the picture, every island: Jack's two links
 //   nothing here can draw it     no WebGL2 in this browser (canDraw)
-//   too slow here                a mounted island's governor fell to its still (tier 4) within WATCH_MS of the mount:
+//   too slow here                a mounted island's governor missed its budget at its floor within WATCH_MS of the mount:
 //                                its picture goes under the canvas, the canvas fades out, the island is disposed, and
-//                                every island after it in the visit shows its picture. HOOK: the engine thread is
-//                                adding a settled-tier signal; until it lands, watch() reads the governor's own changes.
+//                                every island after it in the visit shows its picture. watch() reads the governor's
+//                                floor miss (governor.ts settled(), onSettled).
 //   a phone                      the page's own breakpoint (max-width 719 px), with one quiet line to go live (LIVE,
 //                                words.ts)
 // (The phones probe's findings and recommendation, October 10: on four of six islands a phone stutters for seconds
@@ -502,10 +502,11 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       const g = h.ctx.governor;
       if (forcedLive || choseLive || g.forced !== null || !made[id]) return;
       const t0 = performance.now();
-      // HOOK, the engine thread's settled-tier signal (coming): this reads the governor's own fall to its still,
-      // tier 4, which it takes when tier 3's median frame is a third over the display's period (22.5 ms at 60 Hz)
-      const stop = g.onChange((tier) => {
-        if (tier < 4) return;
+      // The governor's own word (governor.ts, settled() and onSettled; types.ts, IslandHandle.governor): a floor miss
+      // is the governor at its floor and still over budget (tier 3 with heavy windows for 5 s on end, or its still,
+      // tier 4, reached by stepping); never while the tier is forced (?tier, reduced motion)
+      const stop = g.onSettled((s) => {
+        if (!s.floorMiss || s.forced) return;
         stop();
         if (performance.now() - t0 <= WATCH_MS) void drop(h, id);
       });
