@@ -27,6 +27,7 @@ import {
 import { filteredPulse, filteredPulsePeriodic } from '../tsl-helpers';
 import type { TslNode } from '../types';
 import plan from './lighthouse-plan.json';
+import { asphaltNodes } from './road';
 
 /** The light's character from the seamark tags: four flashes of 0.2 s in a 20 s period. */
 export const FORMENTOR_LIGHT = {
@@ -330,14 +331,37 @@ function gravelMaterial() {
   return m;
 }
 
-/** The car park: worn asphalt. */
+/** The car park: the road's own asphalt (road.ts asphaltNodes), so the road runs into it as one surface (round six:
+ *  its darker grey of its own, 0x55534f to 0x6f6c66, read as a second slab beside the road's: Jack, October 10, called the lighthouse's base and its road broken). */
 function asphaltMaterial() {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 });
-  const c = st();
-  const n = mx_noise_float(vec3(c.x.mul(0.7), c.y.mul(0.7), 5.5)).mul(0.5).add(0.5);
-  const g = mx_noise_float(vec3(c.x.mul(11), c.y.mul(11), 2.5)).mul(0.5).add(0.5);
-  m.colorNode = mix(color(0x55534f), color(0x6f6c66), n.mul(0.6).add(g.mul(0.4)));
+  const m = new THREE.MeshStandardNodeMaterial();
+  const a = asphaltNodes(st());
+  m.colorNode = a.color;
+  m.roughnessNode = a.roughness;
+  m.aoNode = a.ao;
+  m.emissiveNode = a.emissive;
   return m;
+}
+
+/** Where the car park's asphalt stops (the plan's x): west of it the lane up the terraces' west side, the parking
+ *  and the road's end, all asphalt on the 2024 orthophoto; east of it the band along the south-east walls a metre over
+ *  the road, pale paving on the orthophoto, paved here as the terraces are. */
+const CAR_PARK_ASPHALT_TO_X = -5;
+
+/** A polygon cut by the line x = at (Sutherland and Hodgman against one plane): the part with x < at (`west`) or
+ *  the part with x > at. */
+function clipX(poly: number[][], at: number, west: boolean): number[][] {
+  const inside = (p: number[]) => (west ? p[0] <= at : p[0] >= at);
+  const out: number[][] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if (inside(a)) out.push(a);
+    if (inside(a) !== inside(b)) {
+      const t = (at - a[0]) / (b[0] - a[0]);
+      out.push([at, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out;
 }
 
 /** The house's flat roof: terracotta tiles of 0.3 m (red on the 2024 orthophoto). */
@@ -400,8 +424,24 @@ function glassMaterial(lamp: TslNode) {
 }
 
 // ---- the build ----------------------------------------------------------------------------------------------
-/** `footDepth` is def.ts's and is not used: the terraces' walls go down to the ground the plan measured. */
-export function createLighthouse(_footDepth = 3) {
+/** What is left of a terrace's edge `i`, as [from, to] fractions along it, once the road's crossings ([edge, from, to])
+ *  are taken out. */
+const uncrossed = (cuts: [number, number, number][], i: number): [number, number][] => {
+  const out: [number, number][] = [];
+  let at = 0;
+  for (const [, a, b] of cuts.filter((c) => c[0] === i).sort((p, q) => p[1] - q[1])) {
+    if (a > at) out.push([at, a]);
+    at = Math.max(at, b);
+  }
+  if (at < 1) out.push([at, 1]);
+  return out;
+};
+
+/** `footDepth` is def.ts's and is not used: the terraces' walls go down to the ground the plan measured. `open`: by
+ *  terrace name, the spans of its edges the road runs across, [edge, from, to] as fractions along the edge (road.json,
+ *  pipeline/island_sand_to_sea_road.py): no wall or parapet is built on them, so the road runs into the car park at
+ *  its level instead of into a wall; an edge beside the road keeps its wall (round six). */
+export function createLighthouse(_footDepth = 3, open: Record<string, [number, number, number][]> = {}) {
   const g = new THREE.Group();
   g.name = 'Far de Formentor';
   const lamp = uniform(0);
@@ -723,17 +763,22 @@ export function createLighthouse(_footDepth = 3) {
     const level = t.level;
     const higher = plan.terraces.map((u, k) => (u.level > level + 0.3 ? k : -1)).filter((k) => k >= 0);
     const underHigher = (x: number, z: number) => higher.some((k) => inside(polys[k], x, z));
-    // the deck: the polygon, triangulated
-    const contour = poly.map(([x, z]) => new THREE.Vector2(x, z));
-    const tris = THREE.ShapeUtils.triangulateShape(contour, []);
-    const deck = bucket(t.paving === 'gravel' ? 'gravel' : t.paving === 'asphalt' ? 'asphalt' : 'flags');
-    for (const [a, b, c] of tris) {
-      const pa = poly[a], pb = poly[b], pc = poly[c];
-      // keep the deck's triangles that are not under a higher terrace (they would only be hidden in it)
-      const mx = (pa[0] + pb[0] + pc[0]) / 3, mz = (pa[1] + pb[1] + pc[1]) / 3;
-      if (underHigher(mx, mz)) continue;
-      const A: V3 = [pa[0], level, pa[1]], Bv: V3 = [pb[0], level, pb[1]], C: V3 = [pc[0], level, pc[1]];
-      deck.triOut(A, Bv, C, [pa[0], pa[1]], [pb[0], pb[1]], [pc[0], pc[1]], [0, 1, 0]);
+    // the deck: the polygon, triangulated (the car park in two: its asphalt west of CAR_PARK_ASPHALT_TO_X, flags east)
+    const decks: [number[][], string][] = t.paving === 'asphalt'
+      ? [[clipX(poly, CAR_PARK_ASPHALT_TO_X, true), 'asphalt'], [clipX(poly, CAR_PARK_ASPHALT_TO_X, false), 'flags']]
+      : [[poly, t.paving === 'gravel' ? 'gravel' : 'flags']];
+    for (const [dp, paving] of decks) {
+      if (dp.length < 3) continue;
+      const tris = THREE.ShapeUtils.triangulateShape(dp.map(([x, z]) => new THREE.Vector2(x, z)), []);
+      const deck = bucket(paving);
+      for (const [a, b, c] of tris) {
+        const pa = dp[a], pb = dp[b], pc = dp[c];
+        // keep the deck's triangles that are not under a higher terrace (they would only be hidden in it)
+        const mx = (pa[0] + pb[0] + pc[0]) / 3, mz = (pa[1] + pb[1] + pc[1]) / 3;
+        if (underHigher(mx, mz)) continue;
+        const A: V3 = [pa[0], level, pa[1]], Bv: V3 = [pb[0], level, pb[1]], C: V3 = [pc[0], level, pc[1]];
+        deck.triOut(A, Bv, C, [pa[0], pa[1]], [pb[0], pb[1]], [pc[0], pc[1]], [0, 1, 0]);
+      }
     }
     // the walls and what stands on them, edge by edge
     const n = poly.length;
@@ -744,26 +789,32 @@ export function createLighthouse(_footDepth = 3) {
       area += x0 * z1 - x1 * z0;
     }
     t.edges.forEach((e, i) => {
-      const [x0, z0] = poly[i], [x1, z1] = poly[(i + 1) % n];
-      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-      const L = Math.hypot(x1 - x0, z1 - z0);
+      const [ex0, ez0] = poly[i], [ex1, ez1] = poly[(i + 1) % n];
+      const mx = (ex0 + ex1) / 2, mz = (ez0 + ez1) / 2;
+      const L = Math.hypot(ex1 - ex0, ez1 - ez0);
       if (L < 0.05) return;
       // outward normal: for a polygon anticlockwise in (x, z) seen from above (area < 0 in this frame, where z is x
       // turned clockwise) the outside is on the right of travel
-      const rx = -(z1 - z0) / L, rz = (x1 - x0) / L;
+      const rx = -(ez1 - ez0) / L, rz = (ex1 - ex0) / L;
       const outSign = area < 0 ? 1 : -1;
       const ox = rx * outSign, oz = rz * outSign;
       if (underHigher(mx + ox * 0.8, mz + oz * 0.8) || underHigher(mx - ox * 0.3, mz - oz * 0.3)) return;
       const wall = e.drop > 0.5;
       const depth = wall ? Math.min(e.drop + 0.5, 4.5) : 0.8;
-      wallAlong(bucket('rubble'), [[x0, z0, level - depth, level - 0.02], [x1, z1, level - depth, level - 0.02]], 0.5, outSign > 0);
-      if (!wall || e.capAbove < 0.55 || L < 0.8) return;
       const cliff = e.drop > 6;
       // a pier where the wall turns
       const [px, pz] = poly[(i + n - 1) % n];
-      const turn = Math.abs(Math.atan2((x0 - px) * (z1 - z0) - (z0 - pz) * (x1 - x0), (x0 - px) * (x1 - x0) + (z0 - pz) * (z1 - z0)));
-      if (t.cap === 'balustrade' && !cliff) balustrade(x0, z0, x1, z1, level, ox, oz, outSign > 0, turn > 0.45);
-      else parapet(x0, z0, x1, z1, level, ox, oz, outSign > 0);
+      const turn = Math.abs(Math.atan2((ex0 - px) * (ez1 - ez0) - (ez0 - pz) * (ex1 - ex0), (ex0 - px) * (ex1 - ex0) + (ez0 - pz) * (ez1 - ez0)));
+      // the wall stands on what the road leaves of the edge (none where it runs across: the road is the way in)
+      for (const [u0, u1] of uncrossed(open[t.name] ?? [], i)) {
+        const x0 = ex0 + (ex1 - ex0) * u0, z0 = ez0 + (ez1 - ez0) * u0, x1 = ex0 + (ex1 - ex0) * u1, z1 = ez0 + (ez1 - ez0) * u1;
+        const l = L * (u1 - u0);
+        if (l < 1 && l < L) continue;                      // (no stub of wall left beside the road)
+        wallAlong(bucket('rubble'), [[x0, z0, level - depth, level - 0.02], [x1, z1, level - depth, level - 0.02]], 0.5, outSign > 0);
+        if (!wall || e.capAbove < 0.55 || l < 0.8) continue;
+        if (t.cap === 'balustrade' && !cliff) balustrade(x0, z0, x1, z1, level, ox, oz, outSign > 0, u0 === 0 && turn > 0.45);
+        else parapet(x0, z0, x1, z1, level, ox, oz, outSign > 0);
+      }
     });
   });
 

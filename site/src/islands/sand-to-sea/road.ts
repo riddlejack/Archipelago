@@ -5,12 +5,15 @@
 //    2024 25 cm orthophoto shows (they lay a metre off it, up to 2.5 m), a point a metre, each with its width there
 //    (median 5.5 m: 5.3 on the Ma-2210's climb, 6.6 on the last hairpins, where cars park along it), and the runs
 //    with a parapet past an edge. Without that file, meta.json's measured roads at 5.3 m and no parapets.
-//  - Seated on the ground as drawn: every vertex reads the engine's heightAt, which is the cape's 0.5 m window once
-//    it is loaded and the 2 m heights before; when the loaded windows change the road is seated again. A vertex
-//    takes the highest ground a little along the road and inward of it (the window's bumps between vertices stay
-//    under the asphalt), plus 4 cm, and its depth is drawn a little nearer the camera than it is, by a share of the
-//    distance (the patches far off are a coarser cut of the same ground; nothing moves on the screen). Each edge
-//    hangs a skirt 0.6 m down, so a bench edge falling away never shows a gap under the asphalt.
+//  - Graded as a road is built (round six, Jack's October 10 review: uneven width, gaps, a surface sagging into the rocks' shape rather than graded like a road, and things poking through): road.json carries the road as one chain from the cut to
+//    the car park, at one width, its centre's height a smooth long section, and the bake has cut and filled the
+//    ground to it (pipeline/island_sand_to_sea_road.py). So the asphalt lies on that grade, level across but for a
+//    2% camber, and reads no ground: the cross-section is a road's whatever the rock does beside it. Its depth is
+//    drawn a little nearer the camera than it is, by a share of the distance (the patches far off are a coarser cut
+//    of the same ground; nothing moves on the screen). Each edge hangs a skirt 0.6 m down, so an edge over a fall
+//    never shows a gap under the asphalt.
+//  - Without a graded road.json (an older bake), seated on the ground as drawn, as before: every vertex the highest
+//    of the engine's heightAt a little along the road and inward of it, plus 4 cm, seated again as the windows load.
 //  - What it looks like: asphalt, its tone against the cape's lit stone as his photograph 1242 has it. Through the
 //    cape's fit and the stone's grade the orthophoto's asphalt (sRGB 142 151 153; 0.181 0.202 0.205 on the albedo
 //    sheet) comes out at 0.285 0.265 0.226, 0.8 of the stone beside it (0.364 0.32 0.251): the flight's haze lifts
@@ -33,8 +36,21 @@ import { capeDaylight } from './cape-ground';
 type Runs = [number, number][];
 export interface RoadDoc {
   measured?: Record<string, unknown>;
-  roads: { osmWay?: number; points: [number, number, number, number][]; parapets?: { left: Runs; right: Runs } }[];
+  /** the bake graded the road and cut the ground to it: each point's y is the centre's height on that grade */
+  graded?: boolean;
+  /** the crown's fall to each edge, metres a metre across */
+  camber?: number;
+  roads: {
+    osmWay?: number; points: [number, number, number, number][]; parapets?: { left: Runs; right: Runs };
+    /** the lighthouse's car park the road runs into (lighthouse-plan.json's terrace), its level, and the spans of its
+     *  edges the road runs across, [edge, from, to] as fractions along the edge (no wall there: lighthouse.ts) */
+    endsIn?: { name: string; level: number; openSpans?: [number, number, number][] };
+  }[];
 }
+
+/** The spans of the lighthouse's terraces' edges the road runs across, by terrace name (for createLighthouse). */
+export const roadOpenings = (doc: RoadDoc | null): Record<string, [number, number, number][]> =>
+  Object.fromEntries((doc?.roads ?? []).filter((r) => r.endsIn?.openSpans?.length).map((r) => [r.endsIn!.name, r.endsIn!.openSpans!]));
 
 /** road.json beside the layout's bake, or null where it is not baked */
 export const fetchRoadDoc = (dir: string): Promise<RoadDoc | null> =>
@@ -51,11 +67,35 @@ const WALL = triple('roadwall', [0.48, 0.44, 0.36]);
 /** the cape's share of the sky's light and its warm bounce (cape-ground.ts, CAPE_SKY and CAPE_BOUNCE) */
 const SKY_SHARE = 0.7, BOUNCE: [number, number, number] = [0.1, 0.075, 0.04];
 const LIFT = 0.04, SKIRT = 0.6, WALL_H = 0.6, WALL_T = 0.4;
+/** on a graded road, the asphalt this far over its grade (the bake holds the ground 5 cm under it) */
+const GRADED_LIFT = 0.01;
 /** the depth drawn nearer the camera: metres, plus a share of the distance */
 const NEAR = [0.03, Number(q.get('roadnear') ?? 0.0012)] as const;
 const SHADOW_LIFT = Number(q.get('roadshadow') ?? 0);
 
 interface Line { x: number[]; z: number[]; w: number[]; y: number[]; s: number[]; left: Runs; right: Runs }
+
+const hash = (x: any) => fract(sin(x.mul(12.9898)).mul(43758.5453));
+const valueNoise = (x: any) => { const i = floor(x), f = fract(x); return mix(hash(i), hash(i.add(1)), f.mul(f).mul(float(3).sub(f.mul(2)))); };
+/** value noise in two dimensions, smoothly interpolated: no cell ever shows as a square */
+const noise2 = (x: any, y: any) => {
+  const ix = floor(x), iy = floor(y), fx = fract(x), fy = fract(y);
+  const h = (a: any, b: any) => hash(a.mul(7.31).add(b.mul(3.17)).add(0.5));
+  const sx = fx.mul(fx).mul(float(3).sub(fx.mul(2))), sy = fy.mul(fy).mul(float(3).sub(fy.mul(2)));
+  return mix(mix(h(ix, iy), h(ix.add(1), iy), sx), mix(h(ix, iy.add(1)), h(ix.add(1), iy.add(1)), sx), sy);
+};
+
+/** The road's asphalt on a flat surface in its own metres `p` (vec2): the lighthouse's car park (lighthouse.ts) wears
+ *  it, so where the road runs into the car park the two are one asphalt (round six; it was a darker grey of its own,
+ *  which read as a second slab beside the road's). Its tone, patches and grain are the road's, unpainted. */
+export function asphaltNodes(p: any) {
+  const fine = max(max(fwidth(p.x), fwidth(p.y)), float(1e-4));
+  const patch = noise2(p.x.div(19), p.y.div(19)).mul(0.6).add(noise2(p.x.div(5.3).add(17), p.y.div(5.3)).mul(0.4));
+  const grain = noise2(p.x.div(0.35), p.y.div(0.35)).sub(0.5).mul(smoothstep(0.2, 0.06, fine))
+    .add(noise2(p.x.div(0.08).add(31), p.y.div(0.08)).sub(0.5).mul(0.6).mul(smoothstep(0.05, 0.015, fine)));
+  const albedo = vec3(...ASPHALT).mul(float(0.85).add(patch.mul(0.34)).add(grain.mul(0.1)));
+  return { color: albedo, roughness: float(0.86), ao: float(SKY_SHARE), emissive: albedo.mul(vec3(...BOUNCE)).mul(capeDaylight) };
+}
 
 /** The lines in the slab's metres, from road.json or the bake's measured roads. */
 function linesOf(doc: RoadDoc | null, metaRoads: { measured?: boolean; points: [number, number, number][] }[]): Line[] {
@@ -90,14 +130,16 @@ export function createRoad(o: {
 }) {
   const { ctx, toWorld } = o;
   const lines = linesOf(o.doc, o.metaRoads);
+  const graded = !!o.doc?.graded;
+  const camber = o.doc?.camber ?? 0;
 
   // ---- the stations kept: every 2 m on the straights, every metre where the road turns, and a run's ends
   // Each vertex is kept as where it stands in the slab (x, z), the way inward (for the seat's look along and in), its
   // across offset u (+ left), the station's run s and half width h, and what it is (0 the asphalt, 1 a skirt).
-  const V: { x: number; z: number; ix: number; iz: number; tx: number; tz: number; u: number; s: number; h: number; skirt: number }[] = [];
+  const V: { x: number; z: number; ix: number; iz: number; tx: number; tz: number; u: number; s: number; h: number; skirt: number; y: number }[] = [];
   const idx: number[] = [];
   const W: { a: number; b: number; c: number; d: number }[] = []; // parapet quads' corners, by vertex record below
-  const wallV: { x: number; z: number; ox: number; oz: number; ex: number; ez: number; corner: number }[] = [];
+  const wallV: { x: number; z: number; ox: number; oz: number; ex: number; ez: number; corner: number; y: number }[] = [];
   for (const l of lines) {
     const n = l.x.length;
     const tan = (i: number) => {
@@ -126,7 +168,9 @@ export function createRoad(o: {
       const h = l.w[i] / 2, r = Math.abs(k_) > 1e-4 ? 1 / Math.abs(k_) : 1e9;
       const hl = k_ > 0 ? Math.min(h, 0.85 * r) : h, hr = k_ < 0 ? Math.min(h, 0.85 * r) : h;
       for (const [u, skirt] of [[-hr - 0.03, 1], [-hr, 0], [0, 0], [hl, 0], [hl + 0.03, 1]] as [number, number][]) {
-        V.push({ x: l.x[i] + nx * u, z: l.z[i] + nz * u, ix: -Math.sign(u) * nx, iz: -Math.sign(u) * nz, tx, tz, u, s: l.s[i], h: u >= 0 ? hl : hr, skirt });
+        // (graded: the surface's height here, the crown falling `camber` to the edge; the skirt hangs from the edge)
+        const y = l.y[i] - camber * Math.min(Math.abs(u), u >= 0 ? hl : hr);
+        V.push({ x: l.x[i] + nx * u, z: l.z[i] + nz * u, ix: -Math.sign(u) * nx, iz: -Math.sign(u) * nz, tx, tz, u, s: l.s[i], h: u >= 0 ? hl : hr, skirt, y });
       }
       if (k) {
         const p = base + (k - 1) * per, c = base + k * per;
@@ -142,7 +186,7 @@ export function createRoad(o: {
         const ex = l.x[i] + nx * side * hh, ez = l.z[i] + nz * side * hh;
         for (let corner = 0; corner < 4; corner++) {
           const out = corner < 2 ? 0.02 : 0.02 + WALL_T;
-          wallV.push({ x: ex + nx * side * out, z: ez + nz * side * out, ox: nx * side, oz: nz * side, ex, ez, corner });
+          wallV.push({ x: ex + nx * side * out, z: ez + nz * side * out, ox: nx * side, oz: nz * side, ex, ez, corner, y: l.y[i] - camber * hh });
         }
         const c = wallV.length - 4, p = lastWall[side];
         const prevKept = kept[k - 1];
@@ -186,7 +230,8 @@ export function createRoad(o: {
   const seat = () => {
     V.forEach((v, i) => {
       const [wx, wz] = toWorld(v.x, v.z);
-      const g = v.skirt ? ground(v.x + v.ix * 0.03, v.z + v.iz * 0.03, v.tx, v.tz, v.ix, v.iz) : ground(v.x, v.z, v.tx, v.tz, v.ix, v.iz);
+      const g = graded ? v.y + GRADED_LIFT - LIFT
+        : v.skirt ? ground(v.x + v.ix * 0.03, v.z + v.iz * 0.03, v.tx, v.tz, v.ix, v.iz) : ground(v.x, v.z, v.tx, v.tz, v.ix, v.iz);
       pos[i * 3] = wx; pos[i * 3 + 1] = g + LIFT - (v.skirt ? SKIRT : 0); pos[i * 3 + 2] = wz;
     });
     geo.attributes.position.needsUpdate = true;
@@ -208,7 +253,7 @@ export function createRoad(o: {
     geo.computeBoundingSphere();
     // the walls stand on the asphalt's edge as seated (their own look at it), their outer face down past the ground
     const corner = wallV.map((c) => {
-      const e = ground(c.ex, c.ez, 0, 0, -c.ox, -c.oz) + LIFT;
+      const e = graded ? c.y + GRADED_LIFT : ground(c.ex, c.ez, 0, 0, -c.ox, -c.oz) + LIFT;
       const [wx, wz] = toWorld(c.x, c.z);
       const foot = Math.min(e, ctx.heightAt(wx, wz)) - 0.3;
       return [wx, c.corner === 0 ? e - 0.3 : c.corner === 3 ? Math.min(foot, e - 0.3) : e + WALL_H, wz];
@@ -226,8 +271,6 @@ export function createRoad(o: {
   // ---- the asphalt's material
   const r = attribute('road', 'vec3'); // u across (+ left), s along, h the half width on that side
   const u = r.x, s = r.y, h = r.z;
-  const hash = (x: any) => fract(sin(x.mul(12.9898)).mul(43758.5453));
-  const valueNoise = (x: any) => { const i = floor(x), f = fract(x); return mix(hash(i), hash(i.add(1)), f.mul(f).mul(float(3).sub(f.mul(2)))); };
   // a painted line's share of the pixel: its band [-half, half] against the pixel's own reach `aa` (a box filter)
   const cover = (d: any, half: number, aa: any) => saturate(min(d.add(aa.mul(0.5)), float(half)).sub(max(d.sub(aa.mul(0.5)), float(-half))).div(aa));
   const aaU = max(fwidth(u), float(1e-4)), aaS = max(fwidth(s), float(1e-4));
@@ -240,13 +283,6 @@ export function createRoad(o: {
   const patch = valueNoise(s.div(19)).mul(0.6).add(valueNoise(s.div(5.3).add(17)).mul(0.4));
   const lane = abs(abs(u).sub(h.mul(0.5)));
   const wheel = smoothstep(0.9, 0.5, abs(lane.sub(0.85)));
-  // (value noise in two dimensions, smoothly interpolated: no cell ever shows as a square)
-  const noise2 = (x: any, y: any) => {
-    const ix = floor(x), iy = floor(y), fx = fract(x), fy = fract(y);
-    const h = (a: any, b: any) => hash(a.mul(7.31).add(b.mul(3.17)).add(0.5));
-    const sx = fx.mul(fx).mul(float(3).sub(fx.mul(2))), sy = fy.mul(fy).mul(float(3).sub(fy.mul(2)));
-    return mix(mix(h(ix, iy), h(ix.add(1), iy), sx), mix(h(ix, iy.add(1)), h(ix.add(1), iy.add(1)), sx), sy);
-  };
   const fine = max(aaU, aaS);
   const grain = noise2(s.div(0.35), u.div(0.35)).sub(0.5).mul(smoothstep(0.2, 0.06, fine))
     .add(noise2(s.div(0.08).add(31), u.div(0.08)).sub(0.5).mul(0.6).mul(smoothstep(0.05, 0.015, fine)));
@@ -300,14 +336,14 @@ export function createRoad(o: {
     ctx.requestFrame();
   });
 
-  /** the descent's light trails' lines (descent-seam.ts): the road's own centre in world metres, at the mapped line's
-   *  heights (the survey's), as meta.json's roads were handed over before */
+  /** the descent's light trails' lines (descent-seam.ts): the road's own centre in world metres, on its grade (or, from
+   *  an older bake, at the mapped line's heights, as meta.json's roads were handed over before) */
   const trails = lines.map((l) => l.x.map((x, i) => {
     const [wx, wz] = toWorld(x, l.z[i]);
     return [wx, l.y[i], wz] as [number, number, number];
   }));
   return {
     group, trails, seat,
-    stats: { triangles: idx.length / 3 + W.length * 2, vertices: V.length + W.length * 6, parapetQuads: W.length },
+    stats: { triangles: idx.length / 3 + W.length * 2, vertices: V.length + W.length * 6, parapetQuads: W.length, graded },
   };
 }

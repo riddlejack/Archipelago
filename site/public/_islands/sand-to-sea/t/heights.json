@@ -26,5 +26,5 @@
   "far_edge": "z = W",
   "left_edge": "x = 0",
   "from": "the 0.5 m composed ground, low-passed by a tent four fine cells wide and sampled every 2 m (meta.json; the fine relief is in normal.png)",
-  "bin_sha256": "f97c61dec265e040f061a4c9e14dc229f978865c5f64565da9585743afbfdd8e"
+  "bin_sha256": "384376bea9adefe9aa5590ba0625da44437651f4ae1a0932ff7fc61ab8093f72"
 }

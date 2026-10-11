@@ -829,6 +829,12 @@ def bake_ground(layouts="all", out=None, preview=None, log=print):
             inland = cut_inland(lay, tx, tz)
             if inland is not None:      # (a cut whose hill's front lobe went to sea: no crowns off its new coast)
                 keep_t &= inland > 4.0
+            # none on the road (the bake's graded road.json, written before this runs): a shrub stood through the asphalt
+            from .island_sand_to_sea_road import off_road
+            on_road = ~off_road(lay_dir / "road.json", tx, tz, np.array([t[3] for t in trees]))
+            if on_road.any():
+                log(f"{lid}: {int((keep_t & on_road).sum())} crowns on the road left out")
+            keep_t &= ~on_road
             # each crown's own colour from above: the picture's albedo over its crown (sRGB 0..255)
             ce = ((te - tr.c) / CELL - 0.5).astype(int)
             cn = ((tr.f - tn) / CELL - 0.5).astype(int)

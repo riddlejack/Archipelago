@@ -29,5 +29,5 @@
   "says": "the measured cape at the survey's 0.5 m (the composed ground before its 2 m low-pass), the lighthouse's terraces seated; the engine's detail window over the heights file (def.ts lays it; ?relief=0 leaves it out)",
   "encoding": "uint16-le; metres = min_m + value / 65535 * (max_m - min_m), the heights file's metres",
   "order": "the engine's: row 0 is the window's -z edge in the world, column 0 its -x edge; samples on the rect's edges",
-  "bin_sha256": "d0708add15e3624b5fd4a6ca258c20da01ec3345a1bfa77fe67e7dc9ec2563f4"
+  "bin_sha256": "9544062ef88b4a4a83ef2549eb2c0c049a768110345d85c2d2c9bfdb998d8ccf"
 }

@@ -1769,6 +1769,11 @@ def write_cape_heights(c, h, lay, out, log=print):
     if c.get("seat") is not None and PLAN.is_file():
         node = next(n for n in c["ways"]["nodes"] if n["id"] == LIGHTHOUSE_NODE)
         seat_complex(fine, FINE, node["x"], node["z"], sea=c["survey"].get("sea", 0.0), log=lambda *_: None)
+    if c.get("roadChains"):
+        # (the terraces' seat lifts the ground toward their walls' feet: none of it over the road; and keeps it down to
+        # their feet, where on the way into the car park the road's fill is laid again)
+        from .island_sand_to_sea_road import envelope
+        envelope(fine, FINE, 0.0, 0.0, c["roadChains"], fill="refill", log=log)
     i0, i1 = int(round(x0 / FINE)), int(round(x1 / FINE))
     land = fine[:, i0:i1 + 1] > -1.0
     rows, cols = np.flatnonzero(land.any(1)), np.flatnonzero(land.any(0))
@@ -1820,6 +1825,11 @@ def write_layout(c, rec, manifest, out, log=print):
     if c.get("survey") and PLAN.is_file():
         node = next(n for n in c["ways"]["nodes"] if n["id"] == LIGHTHOUSE_NODE)
         c["seat"] = seat_complex(h2, 4 * FINE, node["x"], node["z"], sea=c["survey"].get("sea", 0.0), log=log)
+    if c.get("roadChains"):
+        # nothing of the 2 m ground over the road (its low-pass rounds a cut's foot into the asphalt; the engine draws
+        # it past the window and its shadow map from it): held under the surface to a metre past the shoulder
+        from .island_sand_to_sea_road import envelope
+        envelope(h2, 4 * FINE, 0.0, 0.0, c["roadChains"], fill="refill", extra=1.0, depth=0.1, log=log)
     e = h2[::-1, :] if lay["engine"]["far"] == "z = W" else h2[::-1, ::-1].T
     lo, hi = float(e.min()), float(e.max())
     q = np.ascontiguousarray(np.round((e - lo) / (hi - lo) * 65535)).astype("<u2")
@@ -1899,10 +1909,12 @@ def write_layout(c, rec, manifest, out, log=print):
     }
     doc = describe(c, rec, manifest, files, eng)
     _atomic_write_bytes(out / "meta.json", _json_bytes(doc))
+    if c.get("roadDoc"):
+        _atomic_write_bytes(out / "road.json", json.dumps(c["roadDoc"], separators=(",", ":")).encode())
     if c.get("survey"):
         write_cape_heights(c, h, lay, out, log=log)
     for name in ("heights.bin", "heights.json", "meta.json", "masks.png", "aux.png", "normal.png", "canopy.png", "fields.png", "ripple-dir.png",
-                 "cape-heights.bin", "cape-heights.json"):
+                 "cape-heights.bin", "cape-heights.json", "road.json"):
         f = out / name
         if not f.is_file():
             continue
@@ -2216,6 +2228,10 @@ def bake(layouts, out, preview, bench=True, log=print):
         else:
             c = compose(lid, cape, osm, rec, bench=bench, shift=shift, log=log)
         c["survey"] = survey
+        if survey and LAYOUTS[lid].get("compose") in ("cape", "tinfou"):
+            # the road laid out and graded, and the ground cut and filled to it (pipeline/island_sand_to_sea_road.py)
+            from .island_sand_to_sea_road import lay_out
+            c["roadDoc"] = lay_out(c, log=log)
         doc = write_layout(c, rec, manifest, out, log)
         lh, v = doc["lighthouse"], doc["vantage"]
         log(f"{lid}: {doc['size']['L']:.0f} x {doc['size']['W']:.0f} m; lighthouse x {lh['x']} z {lh['z']} ground {lh['groundY']} m; "

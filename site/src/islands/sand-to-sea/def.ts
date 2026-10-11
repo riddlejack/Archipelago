@@ -30,7 +30,7 @@ import { makeReliefShade } from './relief-shade';
 import { createCapeTrees } from './cape-trees';
 import { LIGHTHOUSE, createLighthouse } from './lighthouse';
 import { type WormToy, createWormToy } from './worm';
-import { createRoad, fetchRoadDoc } from './road';
+import { createRoad, fetchRoadDoc, roadOpenings } from './road';
 import { type CutTiles, createCapeCutFaces } from './cut-faces';
 
 const ROOT = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/sand-to-sea`;
@@ -462,7 +462,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       const LH = LIGHTHOUSE as typeof LIGHTHOUSE & { groupY?: number; lampLocal?: THREE.Vector3; vantageLocal?: THREE.Vector3 };
       const GROUP_Y = LH.groupY ?? 210 - LIGHTHOUSE.lampHeight;
       const [lx, lz] = toWorld(meta.lighthouse.x, meta.lighthouse.z);
-      const lh = createLighthouse(Math.max(3, GROUP_Y - SEA - ctx.heightAt(lx, lz) + 4));
+      const lh = createLighthouse(Math.max(3, GROUP_Y - SEA - ctx.heightAt(lx, lz) + 4), roadMesh ? roadOpenings(roadDoc) : {});
       lh.position.set(lx, GROUP_Y - SEA, lz);
       lh.rotation.y = ((up - 315) * Math.PI) / 180; // the model's +x is bearing 45, as layout A's world x is
       ctx.world.add(lh);
