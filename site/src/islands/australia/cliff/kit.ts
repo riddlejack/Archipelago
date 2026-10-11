@@ -25,10 +25,11 @@
 // own ambient occlusion on both.
 //
 // Levels: chunks of CHUNK metres of wall; the coarse level for all at mount, the fine one within NEAR metres of the
-// camera (one chunk a frame). Lab: window.__kit reports pieces, chunks and triangles drawn; ?kitnor=0 drops the normal
+// camera (one chunk a frame). Lab: window.__kit reports pieces, chunks and triangles drawn; ?kitdebug=ends (r3) colours
+// the ends' runs (red within END, green within HIDE.out, blue 5 m station bands); ?kitnor=0 drops the normal
 // map, ?kitsink=<m> the old sheet's sink, ?kitseed=<n> another laying, ?kitdebug=pieces colours each piece.
 import { BufferAttribute, BufferGeometry, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, NoColorSpace, Vector3 } from 'three/webgpu';
-import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, normalize, normalWorldGeometry, positionWorld, pow, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, min, mix, smoothstep, normalize, normalWorldGeometry, positionWorld, pow, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
 import { loadTexture } from '../../textures';
 import { FIELD, bedY, field, pointAt, type FaceMeta, type Wall } from './face';
@@ -51,6 +52,15 @@ export const STRETCH = { wall: 'A', s0: 34, s1: 186, lay0: 22.4, lay1: 226.1 };
  *  one gives way to the other; the last metres are in the gully. */
 const END = 14;
 const END_DIVE = 1.8;
+/** (r3) And from HIDE.out metres from an end the rock goes under the painted face: its height in front of the face
+ *  (the old sheet as it stands there) falls evenly to nothing at HIDE.in, the face then HIDE.gap in front of it; the
+ *  old sheet comes forward from its sink between HIDE.sheet[1] and [0], so wherever the rock thins the face is the face
+ *  as it was (r2's sheet rose and the rock dived over the same few metres at the very end: the rock ended 2 m proud of
+ *  a sinking face, a block with a hard outline at the gully, and the half-sunk sheet showed dark at the foot). Metres. */
+const HIDE = { in: 3, out: 20, gap: 0.25, sheet: [12, 22] };
+/** (r3) The painted face's colour over the rock's, per channel, as the rock's look comes to the face's at the ends
+ *  (measured at the two ends, headless, where the rock shows in the run). */
+const FACE_TINT = [1.1, 1.29, 1.45];
 /** Tiers: the first's foot, the step between tiers, the overlap; pieces: their length and overlap (metres). */
 // (r2) tiers of 4.6 m (the first draft's 6.2): a piece 8.2 m tall with its overlaps fits every scan's window, so no
 // tier falls short of the next and leaves a hole to the sunk sheet (the dark gap under a jagged foot up close)
@@ -187,7 +197,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   report.sink = sink;
   const { n: nr } = A.rows;
   for (let i = Math.floor(STRETCH.lay0) - 2; i <= Math.ceil(STRETCH.lay1) + 2; i++) {
-    const k = smooth(STRETCH.lay0 - 1, STRETCH.lay0 + END, i) * (1 - smooth(STRETCH.lay1 - END, STRETCH.lay1 + 1, i));
+    const k = smooth(STRETCH.lay0 + HIDE.sheet[0], STRETCH.lay0 + HIDE.sheet[1], i) * (1 - smooth(STRETCH.lay1 - HIDE.sheet[1], STRETCH.lay1 - HIDE.sheet[0], i));
     if (k <= 0) continue;
     for (let r = 0; r < nr; r++) if (A.kind[i * nr + r] === 0) A.off[i * nr + r] -= Math.round(sink * 100 * k);
   }
@@ -455,7 +465,16 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
               const dive = Math.max(EDGE * (1 - smooth(0, OVER / 2, eS)), (EDGE + stepY) * (1 - smooth(0, TIER.over / 2, eY)), 0.5 * smooth(brink - 0.4, brink + 0.4, y), END_DIVE * (1 - smooth(0, END, eEnd)));
               // (r2) and its relief calms toward the stretch's ends, nearer the painted face's
               const dr = (dd + p.bias) * GAIN * (0.45 + 0.55 * smooth(0, END, eEnd));
-              const out = (dr < 0 ? -RELIEF[0] * Math.tanh(-dr / RELIEF[0]) : RELIEF[1] * Math.tanh(dr / RELIEF[1])) - dive;
+              let out = (dr < 0 ? -RELIEF[0] * Math.tanh(-dr / RELIEF[0]) : RELIEF[1] * Math.tanh(dr / RELIEF[1])) - dive;
+              // (r3) and near the ends it goes under the painted face itself: what stands in front of the old sheet as it
+              // is there (pointAt on A, its sink easing out) is pressed evenly toward HIDE.gap behind it, wholly within
+              // HIDE.in of the end, so the last pieces go under the face bump by bump, no edge standing out of it
+              const keep = smooth(HIDE.in, HIDE.out, eEnd);
+              if (keep < 1) {
+                const qo = pointAt(A, sv, yc).p;
+                const under = ((qo[0] - q0[0]) * nx + (qo[2] - q0[2]) * nz) / nl - HIDE.gap;
+                if (out > under) out = under + keep * (out - under);
+              }
               pos3.set(q0[0] + (nx / nl) * out, y, q0[2] + (nz / nl) * out);
               P.push(pos3.x, pos3.y, pos3.z);
               NR.push(0, 0, 0);
@@ -465,6 +484,9 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
               } else if (debug === 'pieces') {
                 const h = (p.id * 0.618034) % 1;
                 col[0] = 0.2 + 0.6 * h; col[1] = 0.2 + 0.6 * ((h * 7) % 1); col[2] = 0.2 + 0.6 * ((h * 13) % 1);
+              } else if (debug === 'ends') {
+                // (r3) the ends: red within END of an end, green within HIDE.out, blue every 5 m station band
+                col[0] = eEnd < END ? 0.8 : 0.15; col[1] = eEnd < HIDE.out ? 0.8 : 0.15; col[2] = Math.floor(sv / 5) % 2 ? 0.7 : 0.1;
               } else colourAt(sv, y, col, 0);
               // the light: height over the ground, the sunlit ground's near and far edge out from here, the sky's and
               // the beach's share by the sheet's own occlusion, the seaward direction
@@ -547,8 +569,12 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   const kcol: N = attribute('kcol', 'vec3');
   const klit: N = attribute('klit', 'vec4');
   const ksea: N = attribute('ksea', 'vec4');
-  const ao: N = NM.b.mul(0.45).add(0.55);
-  let albedo: N = kcol.mul(T.rgb.mul(2).sub(1).mul(DETAIL).add(1));
+  // (r3) the ends: where the rock goes under the face (HIDE.out to HIDE.in from an end) its look eases to the painted
+  // face's beside it: the scan's tone and occlusion fade out, its normal turns to the wall's, its colour comes to the
+  // face's (FACE_TINT), so its last bumps are the face's colour and not a darker block
+  const toFace: N = float(1).sub(smoothstep(float(HIDE.in), float(HIDE.out), min(ksea.w.sub(STRETCH.lay0), float(STRETCH.lay1).sub(ksea.w))));
+  const ao: N = mix(NM.b.mul(0.45).add(0.55), float(1), toFace);
+  let albedo: N = kcol.mul(T.rgb.mul(2).sub(1).mul(float(DETAIL).mul(float(1).sub(toFace))).add(1));
   if (tex && ctx.query.get('kitgrain') !== '0') {
     // (r2) the near grain on the face's (s, y): the beds set's tone about its own mean (its own 8 px mip), and its
     // normal on the frame along the wall and up
@@ -564,7 +590,9 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     nW = normalize(nW.add(along.mul(b.x)).add(vec3(0, 1, 0).mul(b.y))).toVar();
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
   }
-  albedo = albedo.toVar();
+  nW = normalize(mix(nW, vec3(ksea.x, 0, ksea.y), toFace)).toVar();
+  material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+  albedo = albedo.mul(mix(vec3(1), vec3(...FACE_TINT), toFace)).toVar();
   material.colorNode = albedo;
   material.roughnessNode = float(0.95);
   const sunDir = uniform(new Vector3(0, 1, 0));
@@ -578,7 +606,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   material.aoNode = clamp(pow(klit.w, 1.6), 0.3, 1).mul(SKY).mul(skyDir).mul(ao);
   const back: N = stripBounce(ctx, { normal: nW, seaward: vec2(ksea.x, ksea.y), height: klit.x, near: klit.y, far: klit.z, ground: SAND, sea: SEA });
   material.emissiveNode = albedo.mul(back).mul(BOUNCE).mul(pow(ksea.z, 1.3)).mul(ao);
-  if (debug === 'pieces' || debug === 'scan') material.colorNode = kcol;
+  if (debug === 'pieces' || debug === 'scan' || debug === 'ends') material.colorNode = kcol;
   if (debug === 'tex') {
     material.colorNode = vec3(0);
     material.aoNode = float(0);
