@@ -21,8 +21,9 @@
 //              median interval in the second before Enter); the same for the flight back and the room's clearing
 //   progress   whether the progress rose steadily: its largest step in one frame against the median step
 //   pop        the last covered frame of the island's page against the room's first frames, up to where its cover
-//              starts to clear or (his photograph) to move into the room's own photograph: mean sRGB of each, the
-//              mean absolute difference per channel, and the largest; the covered frame against the descent's colour
+//              is set to clear (fade, or move into the room's own photograph: the cover's own style, read each
+//              frame): mean sRGB of each, the mean absolute difference per channel, and the largest; the covered
+//              frame against the descent's colour
 //   problems   every console error and warning and page exception, on either page (a 404 for /favicon.ico, the
 //              browser's own request, is printed as a note and not failed)
 // and saves to <outDir>: strip.jpg (--tiles frames at even times from just before Enter to the end, --cols across
@@ -85,9 +86,11 @@ const RECORDER = `(() => {
   const f = (t) => {
     let p = null, cover = null, moving = false;
     try { const h = window.__island && window.__island.handle; if (h && h.ctx) p = h.ctx.descent; } catch {}
-    // the arrival's cover: its opacity, and whether it has started moving into the room's photograph (Room.astro
-    // clips it from the first step of that move: the designed move, not a pop)
-    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && !!el.style.clipPath; } } catch {}
+    // the arrival's cover: its opacity, and whether it has been set going (Room.astro clips it from the first step
+    // of its move into the room's photograph, and sets its opacity to 0 when it starts to fade: the designed
+    // clearing, not a pop). The style says so in the frame it starts; the computed opacity, sampled here, can lag
+    // the compositor's fade by several frames when the room's main thread is busy.
+    try { const el = document.querySelector('[data-arrival]'); if (el) { cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); moving = !el.hidden && (!!el.style.clipPath || el.style.opacity === '0'); } } catch {}
     try { window.__enterSink(JSON.stringify({ t: performance.timeOrigin + t, p, cover, moving, doc: location.pathname })); } catch {}
     requestAnimationFrame(f);
   };
