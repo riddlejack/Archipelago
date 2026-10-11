@@ -473,6 +473,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       s.reason = 'poster';
       host.replaceChildren(s.el);
       shown = s;
+      inks(m[s.framing]); // the words' inks over its sky, until the island's own (frame.ts) take over
       void decoded(s.img, 8000).then(() => {
         if (shown === s) host.style.opacity = '1';
       });
