@@ -1026,8 +1026,10 @@ export class CameraRig {
   }
 
   /** The camera as it is, as a flight's start (descent.path's `from`): the eye (or the posed vantage), the point
-   *  looked at (the posed target, else straight ahead as far off as `centre`, at least a metre), the lens, the roll. */
-  flightFrom(): { position: [number, number, number]; target: [number, number, number]; fov: number; roll: number } {
+   *  looked at (the posed target, else straight ahead as far off as `centre`, at least a metre), the lens, the roll,
+   *  and the spawn's turn while it runs (`spin`: its rate, rad/s, the sense yaw grows in, about the vertical through
+   *  `pivot`), so a path can carry it in as the engine's own flight does. */
+  flightFrom(): { position: [number, number, number]; target: [number, number, number]; fov: number; roll: number; spin?: { rate: number; pivot: [number, number, number] } } {
     if (this.posed) {
       const v = this.posed;
       return { position: v.position.toArray() as [number, number, number], target: v.target.toArray() as [number, number, number], fov: v.fov, roll: v.roll };
@@ -1035,7 +1037,8 @@ export class CameraRig {
     const c = Math.cos(this.pitch);
     const d = Math.max(1, this.eye.distanceTo(this.centre));
     const t = _p.set(-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c).multiplyScalar(d).add(this.eye);
-    return { position: this.eye.toArray() as [number, number, number], target: t.toArray() as [number, number, number], fov: this.fov, roll: 0 };
+    const spin = this.orbitingThroughLock() && this.spawnPivot && Math.abs(this.spawnRate) > 1e-6 ? { rate: this.spawnRate, pivot: this.spawnPivot.toArray() as [number, number, number] } : undefined;
+    return { position: this.eye.toArray() as [number, number, number], target: t.toArray() as [number, number, number], fov: this.fov, roll: 0, ...(spin ? { spin } : {}) };
   }
 
   /** Place the camera at `progress` (0 to 1) of the flight. */

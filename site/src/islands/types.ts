@@ -1351,12 +1351,15 @@ export interface DescentPose {
 
 /** The camera when Enter was pressed, a descent path's start: the eye (or a posed vantage), the point it looks at
  *  (straight ahead, as far off as the camera's centre, at least a metre; a posed vantage's own target), its vertical
- *  field of view and roll, degrees. */
+ *  field of view and roll, degrees. `spin` (round six): the start view's turn when it was running at Enter, its rate
+ *  in rad/s (the sense the heading grows in) about the vertical through `pivot`; left out when it was not turning.
+ *  The engine's own flight carries it in and lets it die away; a path may do the same. */
 export interface DescentFrom {
   position: [number, number, number];
   target: [number, number, number];
   fov: number;
   roll: number;
+  spin?: { rate: number; pivot: [number, number, number] };
 }
 
 export interface IslandContext {
