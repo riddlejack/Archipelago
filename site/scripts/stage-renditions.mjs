@@ -38,6 +38,21 @@ const REPO_ROOT = resolve(SITE_ROOT, '..');
 const PHOTOS = 'photos';
 const TEXT_EXT = new Set(['.html', '.htm', '.js', '.mjs', '.css', '.json', '.xml', '.txt', '.svg', '.webmanifest', '.map']);
 
+/**
+ * Room material under /photos that is not a photograph of the content set: cut or rendered from his photographs by a
+ * room's own script and kept beside the renditions so that it never enters git. Each folder is named with what it is
+ * and who uses it, and, where only part of it ships, the subfolders that do (the rest is removed). Neither shows a
+ * person. Any other folder that is not an allowed photo is left out as before. (islands-ship-r6, October 10, 2026:
+ * without this a staged build removed the Wyoming room's sage and the Sand to sea room's dune ground.)
+ */
+export const DERIVED = new Map([
+  // DSC_5107, the dune passage's ground in the Sand to sea room (pages/photography/sand-to-sea/_dunes-rendition.py)
+  ['sand-to-sea', null],
+  // wyoming/: the Wyoming room's sage atlas, brush, earth and flat, cut from his photographs (wyoming/_world.ts,
+  // _sage.ts, _brush.ts); its other folders are lab pages' and do not ship
+  ['_lab', ['wyoming']],
+]);
+
 /** The folders this step may stage: only `<siteRoot>/dist`, where astro build writes. */
 export function allowedDists(siteRoot = SITE_ROOT) {
   return [resolve(siteRoot, 'dist')];
@@ -165,6 +180,7 @@ export function stageRenditions({ dist, photos, mode, policy, siteRoot = SITE_RO
 
   const photosDir = join(dist, PHOTOS);
   const kept = [];
+  const derived = [];
   const removed = [];
   const unlisted = [];
   let photosReal = null;
@@ -192,6 +208,16 @@ export function stageRenditions({ dist, photos, mode, policy, siteRoot = SITE_RO
       const st = lstatSync(f);
       if (allowedIds.has(name) && st.isDirectory()) {
         kept.push(name);
+        continue;
+      }
+      if (DERIVED.has(name) && st.isDirectory()) {
+        const only = DERIVED.get(name);
+        for (const sub of only ? readdirSync(f).sort() : []) {
+          if (only.includes(sub) && lstatSync(join(f, sub)).isDirectory()) continue;
+          remove(join(f, sub));
+          unlisted.push({ path: `/${PHOTOS}/${name}/${sub}`, why: 'room material that does not ship' });
+        }
+        derived.push(name);
         continue;
       }
       remove(f);
@@ -257,7 +283,7 @@ export function stageRenditions({ dist, photos, mode, policy, siteRoot = SITE_RO
   }
 
   const listedCount = kept.reduce((n, id) => n + listed.get(id).size, 0);
-  return { allowed: [...allowedIds], kept, removed, unlisted, listedCount, errors };
+  return { allowed: [...allowedIds], kept, derived, removed, unlisted, listedCount, errors };
 }
 
 function isLink(p) {
@@ -316,6 +342,7 @@ async function main(argv) {
 
   const r = stageRenditions({ dist, photos, mode, policy });
   for (const { name, why } of r.removed) console.log(`stage-renditions: left out /${PHOTOS}/${name}/ (${why})`);
+  for (const name of r.derived) console.log(`stage-renditions: kept /${PHOTOS}/${name}/ (room material, DERIVED)`);
   for (const { path, why } of r.unlisted) console.log(`stage-renditions: removed ${path} (${why})`);
   const label = mode === 'publish' ? 'PUBLISH=1, publish build' : 'local build';
   if (r.errors.length) {
