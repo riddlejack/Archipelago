@@ -24,6 +24,7 @@
 // The room's grove keeps round two's spire (grove.ts farLevel 'spire').
 // Nothing here knows the islands engine.
 import * as THREE from 'three/webgpu';
+import { growInstances } from '../../kit/plants/batch';
 import { BROAD_CROWN, CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P_SCALE, P_STRETCH, P_TALL, P_TREE, P_UP, P_VAL, P_YAW, type Cell, type Placement } from './field';
 import { MAX_BLADES, MAX_WOOD } from './grow';
 import { HAND_FROM, buildLibrary, warmLibrary, type Library, type TreeSet } from './library';
@@ -188,11 +189,8 @@ class Batch {
       const d = new Float32Array(this.cap * this.stride);
       d.set(this.data);
       this.data = d;
-      const old = this.mesh.geometry;
-      this.mesh.geometry = this.geometry();
-      for (const name of this.names) old.deleteAttribute(name);
-      old.deleteAttribute('position'); old.setIndex(null);
-      old.dispose();
+      // the same geometry, a larger instance buffer (kit/plants/batch.ts GROWTH: a new geometry's dispose freed the shared base)
+      growInstances(this.mesh.geometry as THREE.InstancedBufferGeometry, this.data, this.stride, this.names).setUsage(THREE.DynamicDrawUsage);
     }
     return this.count++ * this.stride;
   }

@@ -1,6 +1,7 @@
 // One instanced draw of the sage: a base geometry (blade or segment numbers and corners), a count of blades each
 // instance draws, and the instances (12 floats each: three vec4 attributes). The far level's chunks use it too.
 import * as THREE from 'three/webgpu';
+import { growInstances } from '../../kit/plants/batch';
 
 export const STRIDE = 12;
 export const NAMES = ['iPos', 'iLod', 'iTint'];
@@ -69,12 +70,8 @@ export class Batch {
       const d = new Float32Array(this.cap * STRIDE);
       d.set(this.data);
       this.data = d;
-      const old = this.mesh.geometry;
-      this.mesh.geometry = this.geometry();
-      // the shared base attributes stay: only this batch's own instance buffer goes
-      for (const name of this.names) old.deleteAttribute(name);
-      old.deleteAttribute('position'); old.setIndex(null);
-      old.dispose();
+      // the same geometry, a larger instance buffer (kit/plants/batch.ts GROWTH: a new geometry's dispose freed the shared base)
+      growInstances(this.mesh.geometry as THREE.InstancedBufferGeometry, this.data, STRIDE, this.names).setUsage(THREE.DynamicDrawUsage);
     }
     return this.count++ * STRIDE;
   }
