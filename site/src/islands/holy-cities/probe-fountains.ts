@@ -85,7 +85,7 @@ import { FOUNTAIN } from './published';
 import { FOUNTAINS } from './square';
 import { OBJECTS_ESTIMATED } from './square-objects';
 import { FRONT, GUSTS, windClicks, windTime } from './wind';
-
+import { sceneSize } from '../renderer';
 type N = any;
 // TSL loosely typed here, as the engine's own TslNode is: three's strict node types do not follow these chains
 const {
@@ -204,7 +204,7 @@ export function addFountains(ctx: IslandContext, utc: string): FountainsStats {
     uLit.value.copy(f.color).multiplyScalar(0.6 * f.intensity).add(tint.copy(f.groundColor).multiplyScalar(0.4 * f.intensity)).multiplyScalar(0.62)
       .add(tint.copy(s.color).multiplyScalar(s.intensity * sunUp * 0.35));
     uSky.value.copy(f.color).multiplyScalar(f.intensity * 0.75).add(tint.copy(s.color).multiplyScalar(s.intensity * 0.12));
-    ctx.renderer.getDrawingBufferSize(size);
+    sceneSize(ctx.renderer, size);
     uPx.value = (2 * Math.tan((ctx.camera.fov * Math.PI) / 360)) / Math.max(1, size.y);
   });
 

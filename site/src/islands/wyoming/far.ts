@@ -37,7 +37,7 @@
 // the range stands on it rather than floating, and under the horizon it is the background itself, so it vanishes.
 //
 // SHAFTS: sky.ts lets them stand only in air above the horizon.
-import { ClampToEdgeWrapping, DoubleSide, DynamicDrawUsage, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { ClampToEdgeWrapping, DoubleSide, DynamicDrawUsage, Group, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, OrthographicCamera, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, Vector3, type WebGPURenderer, Vector2 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext } from '../types';
 import { makeAir, type Air, type AirParams } from './air';
@@ -46,7 +46,9 @@ import { Ground, makeNodes, makeUniforms, surfaceColour, type GroundTextures, ty
 import { DATA, DEFAULT_SLAB, RANGE, trueCut, type Cut, type Rect } from './remap';
 import { BLEND, type Derived, type Terrain } from './sheets';
 import { makeHour, type Hour } from './sky';
-
+import { sceneSize } from '../renderer';
+/** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
+const drawn = new Vector2();
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { clamp, dot, float, fract, length, max, min, mix, normalize, positionWorld, pow, reflect, screenCoordinate, smoothstep, texture, uniform, uv, vec2, vec3 } = TSL as any;
 type N = any;
@@ -387,7 +389,7 @@ export function makeFar(o: FarOptions): FarWorld {
     U.camReal.value.set(camE, camN, camU);
     const inside = camE > R.west && camE < R.east && camN > R.south && camN < R.north;
     const before = ground.stats;
-    const stats = ground.update(proxy, [camE, camN, camU], [camE, camN, camU], inside ? terrain.heightAt(camE, camN) : 0, ctx.renderer.domElement.height);
+    const stats = ground.update(proxy, [camE, camN, camU], [camE, camN, camU], inside ? terrain.heightAt(camE, camN) : 0, sceneSize(ctx.renderer, drawn).y);
     if (stats !== before && spec.floor !== 'sunk') sort();
     return stats;
   };

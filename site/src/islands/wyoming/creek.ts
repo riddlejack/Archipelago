@@ -40,7 +40,7 @@
 // alone; &below=valley the valley's colours under the horizon in place of open air (valley.ts);
 // &az= &el= &dist= the first view; &sagePx= &grassPx= &sageTris= &treeTris= the plants' cuts and budgets; &sage=0
 // &trees=0 &still=0 &near=0 to take a part off; ?t= freezes island time.
-import { BackSide, BufferAttribute, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, PerspectiveCamera, RGBAFormat, RedFormat, SphereGeometry, UnsignedByteType, Vector3 } from 'three/webgpu';
+import { BackSide, BufferAttribute, CustomBlending, OneFactor, OneMinusSrcAlphaFactor, BufferGeometry, ClampToEdgeWrapping, DataTexture, DataUtils, Group, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace, PerspectiveCamera, RGBAFormat, RedFormat, SphereGeometry, UnsignedByteType, Vector3, Vector2 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef } from '../types';
 import creek from './data/creek.json';
@@ -57,7 +57,9 @@ import { makeHour, type Hour } from './sky';
 import { makeValley, valleyStops, type Valley } from './valley';
 import { createTrees, type Trees } from './trees';
 import { downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
-
+import { sceneSize } from '../renderer';
+/** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
+const drawn = new Vector2();
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, smoothstep, step, texture, vec2, vec3, vec4 } = TSL as any;
 type N = any;
@@ -1082,7 +1084,7 @@ export function makeCreekDef(search: string, deps: CreekDeps): IslandDef {
         Us.groundE.value.set(ctx.fill.groundColor.r, ctx.fill.groundColor.g, ctx.fill.groundColor.b).multiplyScalar(ctx.fill.intensity);
         camWorld.setFromMatrixPosition(camera.matrixWorld);
         Us.camReal.value.set(camWorld.z + cut.e0, camWorld.x + cut.n0, camWorld.y);
-        const heightPx = ctx.renderer.domElement.height;
+        const heightPx = sceneSize(ctx.renderer, drawn).y;
         Us.pxPerRad.value = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
         const cm = camera.matrixWorld.elements;
         Us.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();

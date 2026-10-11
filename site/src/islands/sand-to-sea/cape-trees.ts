@@ -29,7 +29,9 @@ import { capeDaylight } from './cape-ground';
 import { MAQUIS_KIT, SCRUB_OVER, measured, mountKitMaquis, warmMaquis, type MaquisCrown } from './cape-trees/maquis-kit';
 import { ALEPPO_PINE, ALEPPO_SCRUB, capeLean } from './cape-trees/species';
 import { noiseTaps } from './sand';
-
+import { sceneSize } from '../renderer';
+/** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
+const drawn = new THREE.Vector2();
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 /** whose plants: the plant kit's ('kit', the default from October 10, his pick, the new plants over the old)
  *  or round four's ('old', `?plants=old`) */
@@ -135,7 +137,7 @@ function mountKitPines(o: CapeTreesOptions, ctx: IslandContext, parent: THREE.Gr
   }));
   const update = (camera: THREE.Camera, t: number) => {
     if (!sun.equals(sd)) { sun.copy(sd); trees.setSun(sd.x, -sd.z, sd.y); share(); }
-    trees.update(0, t, camera, ctx.renderer.domElement.height);
+    trees.update(0, t, camera, sceneSize(ctx.renderer, drawn).y);
   };
   const info = { records: pines.length, placed: kept.length, dropped: pines.length + shrubScrub.length - kept.length, scrub: kept.filter((c) => c[2] < SCRUB_UNDER).length, fromShrubs: shrubScrub.length, orient, lean: place.filter((p) => p.lean).length };
   if (typeof window !== 'undefined') (window as unknown as { __capeKitTrees?: unknown }).__capeKitTrees = { trees, info, stats: () => trees.stats(), heightAt: o.heightAt };

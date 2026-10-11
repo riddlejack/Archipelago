@@ -65,7 +65,7 @@ import {
   Scene,
   SphereGeometry,
   Vector3,
-  type WebGPURenderer,
+  type WebGPURenderer, Vector2
 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef } from '../types';
@@ -82,7 +82,9 @@ import { BLEND, Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { GATE_FALLBACK, axes, downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
 import { makeRing, readWorld, type WorldRing } from './world';
-
+import { sceneSize } from '../renderer';
+/** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
+const drawn = new Vector2();
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { abs, attribute, clamp, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, normalize, positionLocal, smoothstep, step, texture, uv, vec2, vec3 } = TSL as any;
@@ -1320,7 +1322,7 @@ export function makeFlatDef(search: string, deps: FlatDeps): IslandDef {
         }
         camWorld.setFromMatrixPosition(camera.matrixWorld);
         us.camReal.value.set(camWorld.z + cut.e0, camWorld.x + cut.n0, camWorld.y);
-        const heightPx = ctx.renderer.domElement.height;
+        const heightPx = sceneSize(ctx.renderer, drawn).y;
         us.pxPerRad.value = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
         const cm = camera.matrixWorld.elements;
         us.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();

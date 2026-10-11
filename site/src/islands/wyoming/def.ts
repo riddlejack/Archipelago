@@ -61,7 +61,7 @@
 // A mesh that uses three's lights takes the same sun and fill the ground does (ctx.sun, ctx.fill); multiply its
 // direct light by nodes.shadow (material.receivedShadowNode, or in its own lighting) and wrap its output in
 // air.apply (material.outputNode = vec4(air.apply(output.rgb, real), output.a)).
-import { BackSide, Mesh, MeshBasicNodeMaterial, SphereGeometry, Vector3 } from 'three/webgpu';
+import { BackSide, Mesh, MeshBasicNodeMaterial, SphereGeometry, Vector3, Vector2 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef } from '../types';
 import record from './data/record.json';
@@ -76,7 +76,9 @@ import { drawnTrail, mountSage, mountTrees, type SageMount, type TreeMount, type
 import { DATA, DEFAULT_SLAB, HILL_BACK, HILL_R0, HILL_SLAB, displayToWorld, hillCut, lift, pointToReal, toDisplay, trueCut, type Cut, type Reach, type Rect } from './remap';
 import { Terrain, loadSheets } from './sheets';
 import { GATE_FALLBACK, PATCHES, downVantage, poseFor, poseVantage, readPoses, type Pose, type Vantage } from './views';
-
+import { sceneSize } from '../renderer';
+/** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
+const drawn = new Vector2();
 // TSL's published types are narrower than its nodes (a number where a node is asked, a vec2 into a vec3):
 // the graph is checked by running it on both backends, not by the compiler.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -478,9 +480,9 @@ export function makeDef(search: string = typeof location !== 'undefined' ? locat
         const camReal: [number, number, number] = cut.box ? camD : pointToReal(cut, camD[0], camD[1], camD[2]);
         const over = camD[0] > cut.rect.west && camD[0] < cut.rect.east && camD[1] > cut.rect.south && camD[1] < cut.rect.north;
         const yRef = over ? ground.displayHeight(camD[0], camD[1]) : 0;
-        ground.update(camera, camD, camReal, yRef, ctx.renderer.domElement.height);
+        ground.update(camera, camD, camReal, yRef, sceneSize(ctx.renderer, drawn).y);
         if (mount) mount.update(_dt, frozen ?? t, camera);
-        if (treeMount) treeMount.update(_dt, frozen ?? t, camera, ctx.renderer.domElement.height);
+        if (treeMount) treeMount.update(_dt, frozen ?? t, camera, sceneSize(ctx.renderer, drawn).y);
         sky.visible = wantSky && ctx.rig.isFree && over && camD[2] - yRef < 6000;
         if (sky.visible) {
           sky.position.copy(camWorld);

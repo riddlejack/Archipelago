@@ -35,7 +35,7 @@
 // &sage=0 &trees=0 &still=0 &near=0 to take a part off; &world=all round two's whole valley; &below=valley; ?t= freezes
 // island time; &hold=0 lets the plants fill over the first frames (the old way; by default the first frame holds
 // them whole, see ONE FRAME).
-import { BackSide, BufferAttribute, BufferGeometry, CustomBlending, Group, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, SphereGeometry, Vector3 } from 'three/webgpu';
+import { BackSide, BufferAttribute, BufferGeometry, CustomBlending, Group, Mesh, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, SphereGeometry, Vector3, Vector2 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { IslandContext, IslandDef, IslandDescent } from '../types';
 import bend from './data/bend.json';
@@ -57,7 +57,9 @@ import { barCobbles, driftWood, loadBarSheet, type DriftPiece } from './bar';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 import { farAir } from './world';
 import { makeLip } from './lip';
-
+import { sceneSize } from '../renderer';
+/** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
+const drawn = new Vector2();
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { float, max, min, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
 type N = any;
@@ -721,7 +723,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         const lip = makeLip({ eye: [BEND_POSE.east, BEND_POSE.north, Math.max(g0 + 0.8, BEND_POSE.up ?? g0 + BEND_POSE.eye)], camera: CX, e0: cut.e0, n0: cut.n0, ground: { west, south, cell, size, heights }, wind: [tw[0], tw[1], WIND.speed], sun: toSun, seed: 808 });
         ctx.hold(lip.ready);
         ctx.world.add(lip.object);
-        const offLip = ctx.onFrame((_dt, t) => lip.update(frozen ?? t, ctx.renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360)));
+        const offLip = ctx.onFrame((_dt, t) => lip.update(frozen ?? t, sceneSize(ctx.renderer, drawn).y / 2 / Math.tan((camera.fov * Math.PI) / 360)));
         (window as unknown as { __wyomingLip?: unknown }).__wyomingLip = lip;
         ctx.onDispose(() => {
           offLip();
@@ -741,7 +743,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         Us.groundE.value.set(ctx.fill.groundColor.r, ctx.fill.groundColor.g, ctx.fill.groundColor.b).multiplyScalar(ctx.fill.intensity);
         camWorld.setFromMatrixPosition(camera.matrixWorld);
         Us.camReal.value.set(camWorld.z + cut.e0, camWorld.x + cut.n0, camWorld.y);
-        const heightPx = ctx.renderer.domElement.height;
+        const heightPx = sceneSize(ctx.renderer, drawn).y;
         Us.pxPerRad.value = heightPx / 2 / Math.tan((camera.fov * Math.PI) / 360);
         const cm = camera.matrixWorld.elements;
         Us.camFwd.value.set(-cm[10], -cm[8], -cm[9]).normalize();
@@ -754,7 +756,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         // the cumulus' pass for this frame's camera (the rig has moved it), before the frame is drawn
         if (cumulus && wantSky) cumulus.render(ctx.renderer, camera as PerspectiveCamera);
         if (drive) drive.frame(dt, frozen ?? t);
-        if (trees) trees.update(dt, frozen ?? t, camera, ctx.renderer.domElement.height);
+        if (trees) trees.update(dt, frozen ?? t, camera, sceneSize(ctx.renderer, drawn).y);
         sky.visible = wantSky;
         if (wantSky) {
           sky.position.copy(camWorld);
