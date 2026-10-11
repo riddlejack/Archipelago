@@ -28,7 +28,7 @@
 //    of the lit stone); they cast shadows.
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, positionWorld, normalWorld, float, floor, fract, fwidth, length, max, min, mix, normalize, positionLocal, saturate, sin, smoothstep, vec2, vec3,
+  abs, attribute, cameraPosition, positionWorld, normalWorld, float, floor, fract, fwidth, length, max, min, mix, normalize, positionGeometry, positionLocal, saturate, sin, smoothstep, step, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { capeDaylight } from './cape-ground';
@@ -85,16 +85,216 @@ const noise2 = (x: any, y: any) => {
   return mix(mix(h(ix, iy), h(ix.add(1), iy), sx), mix(h(ix, iy.add(1)), h(ix.add(1), iy.add(1)), sx), sy);
 };
 
+// ---- the aggregate (round six, r6-fin-asphalt): the asphalt's own grain, so that close to it is a road's surface
+// and not an even grey plate (his review 5: blurry and dated at every distance).
+// A road's surface course here is limestone chippings, 4 to 10 mm, in a dark binder, worn so their tops show: each
+// stone its own grey, paler to its worn middle, a few plucked out (dark pits), a sand of fines over all, and at a few
+// metres the clumps where the mix ran richer or leaner. His photographs of the hairpins (1242, by day) are 14 cm a
+// pixel at the nearest bend: they show the tone, the lines and the parapet's blocks, not the grain, so the grain is a
+// road's (no patches or crack-seals: his frames do not show any).
+//  - Baked once for the page into a 1024-texel tile of 0.6 m (0.6 mm a texel; asphaltTile), as high-places/
+//    cut-faces.ts bakes its clasts (in slices of rows off the frame loop's way): worked out per pixel instead it cost
+//    1.9 ms a frame with the road filling the window, and
+//    a tile's mipmaps and anisotropic filtering fade it as the pixel's footprint grows, to its exact mean, so far off
+//    it is the plain tone and nothing shimmers, while a road seen low keeps its grain across the line of sight.
+//  - The stones: a jittered grid of 66 x 66 cells (9 mm), nearest point wins; a stone is its cell short of the seam,
+//    cut by a disc of its own radius (0.25 to 0.62 of a cell), so a big stone is angular where the seam cuts it and a
+//    small one round; one cell in five holds none, so they stand apart; their outlines broken by the fines. Between
+//    them the same again at 4 mm, darker: the chips, in a binder with the sand in it. R the stones, chips and binder
+//    as a factor of the tone, their tops worn flat with a narrow dark rim; G the rounding they had (the lanes give a
+//    little of it back), B the fines (5.5 mm value noise), A the clumps (4 cm). All periodic in the tile.
+//  - Laid twice, turned against each other and at scales 1 and 1.37 (the stones from the first, the fines and clumps
+//    from the second), so no repeat lines up; read at the world's own coordinate in tiles (under 1000 anywhere on the
+//    island, so a texel's place is good to 0.06 of it; read wrapped with the unwrapped gradients it cost a third
+//    more). Every channel's mean is measured on the bake and taken off: zero-mean, so the band's tone far off is as
+//    road.ts measured it.
+//  - The lanes: the wheel tracks a touch darker and smoother, a faint drip line down each lane's middle, the last half
+//    metre to each edge lighter and dustier (the grain half filled); their mean across the width is the old wheel
+//    paths'. The paint lies in the grain: its edges as rough as the sand under them, the stones' tops wearing through
+//    it, thinner in places along its length. `?roadsurface=plain` the surface as it was; `?roadgrain=` the grain's
+//    strength (1 as built).
+const SURFACE_R6 = q.get('roadsurface') !== 'plain';
+/** the tile: texels a side, metres a side, and cells a side of the stones (9 mm), the chips between them (4 mm), the
+ *  fines (5.5 mm) and the clumps (4 cm) */
+const TILE = { size: 1024, m: 0.6, stones: 66, chips: 150, fines: 110, clumps: 15 } as const;
+/** the stones against the binder: their contrast, of what the bake gives; and `?roadgrain=` over that */
+const GRAIN_K = 0.6, GRAIN = Number(q.get('roadgrain') ?? 1);
+/** R's code: a factor of the tone less one, stored as (v + 0.6) / 2.4 */
+const R_LO = -0.6, R_SPAN = 2.4;
+/** how much of the stones' rounding the tyres leave: in the wheel tracks, between them (and the car park), on the
+ *  dusty edges (`?roaddome=a,b,c`; 1,1,1 is the domed look before round six's review) */
+const DOME = (q.get('roaddome') ?? '0.1,0.3,0.45').split(',').map(Number);
+/** the tile's anisotropic filtering (`?roadaniso=`) */
+const ANISO = Number(q.get('roadaniso') ?? 4);
+
+interface Tile { tex: THREE.DataTexture; mean: any[]; ms: number; worst: number; done: boolean }
+let TILE_TEX: Tile | null = null;
+/** The aggregate's tile (made once for the page; header). It starts even (each channel at the mean it is read
+ *  against: the plain asphalt) and is baked in slices of rows off the frame loop's way, then sent up whole with its
+ *  mipmaps and its channels' measured means: the grain comes in a few frames after the island does. */
+function asphaltTile() {
+  if (TILE_TEX) return TILE_TEX;
+  const { size, stones: n, chips: nk, fines: nf, clumps: nc } = TILE;
+  const data = new Uint8Array(size * size * 4);
+  const even = [64, 0, 128, 128]; // (R 64: a factor of 0.0024, the tone)
+  for (let o = 0; o < size * size; o++) data.set(even, o * 4);
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = ANISO;
+  tex.needsUpdate = true;
+  const mean = even.map((v) => uniform(v / 255));
+  const tile: Tile = { tex, mean, ms: 0, worst: 0, done: false };
+  TILE_TEX = tile;
+
+  let seed = 20250405;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  /** a jittered grid of c x c cells: each its point, its grey's draw, its radius, whether it holds a stone */
+  const grid = (c: number, r0: number, r1: number, keep: number) => {
+    const g = { c, px: new Float32Array(c * c), pz: new Float32Array(c * c), t: new Float32Array(c * c), r: new Float32Array(c * c), has: new Uint8Array(c * c) };
+    for (let i = 0; i < c * c; i++) { g.px[i] = 0.1 + 0.8 * rnd(); g.pz[i] = 0.1 + 0.8 * rnd(); g.t[i] = rnd(); g.r[i] = r0 + r1 * rnd(); g.has[i] = rnd() < keep ? 1 : 0; }
+    return g;
+  };
+  const big = grid(n, 0.25, 0.37, 0.8), chip = grid(nk, 0.22, 0.25, 0.6);
+  const hf = new Float32Array(nf * nf), hc = new Float32Array(nc * nc);
+  for (let i = 0; i < nf * nf; i++) hf[i] = rnd();
+  for (let i = 0; i < nc * nc; i++) hc[i] = rnd();
+  const ss = (e0: number, e1: number, x: number) => { const k = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return k * k * (3 - 2 * k); };
+  /** periodic value noise over `c` cells a side at tile fraction (u, v) */
+  const value = (h: Float32Array, c: number, u: number, v: number) => {
+    const gx = u * c, gy = v * c, ix = Math.floor(gx), iy = Math.floor(gy);
+    let fx = gx - ix, fy = gy - iy;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const x0 = ix % c, x1 = (ix + 1) % c, y0 = (iy % c) * c, y1 = ((iy + 1) % c) * c;
+    const a = h[y0 + x0] + (h[y0 + x1] - h[y0 + x0]) * fx, b = h[y1 + x0] + (h[y1 + x1] - h[y1 + x0]) * fx;
+    return a + (b - a) * fy;
+  };
+  /** a grid's stone at (gx, gy) in its cells: its mask (its cell short of the seam, cut by its own outline: a square
+   *  turned its own way, blended with a disc, so it is angular as a crushed chip is), its grey's draw, how far out
+   *  from its middle (0 to 1 at its edge: the dark rim) and how far in (the dome, which the tracks wear flat) */
+  const out = { m: 0, t: 0, dome: 0, e: 0 };
+  const stoneAt = (g: ReturnType<typeof grid>, gx: number, gy: number) => {
+    const c = g.c, cx = Math.floor(gx), cy = Math.floor(gy);
+    let d1 = 81, d2 = 81, k = 0, kx = 0, kz = 0;
+    for (let dj = -1; dj <= 1; dj++) {
+      const j = (((cy + dj) % c) + c) % c;
+      for (let di = -1; di <= 1; di++) {
+        const i = (((cx + di) % c) + c) % c, qq = j * c + i;
+        const dx = cx + di + g.px[qq] - gx, dz = cy + dj + g.pz[qq] - gy;
+        const d = dx * dx + dz * dz; // (squared: the order is the same)
+        if (d < d1) { d2 = d1; d1 = d; k = qq; kx = dx; kz = dz; } else if (d < d2) d2 = d;
+      }
+    }
+    d1 = Math.sqrt(d1); d2 = Math.sqrt(d2);
+    const r = g.r[k], a = g.t[k] * 44, ca = Math.cos(a), sa = Math.sin(a);
+    // (the square's half side 1.13 of its distance, so it covers what the disc did)
+    const sq = Math.max(Math.abs(kx * ca - kz * sa), Math.abs(kx * sa + kz * ca)) * 1.13, da = d1 + (sq - d1) * 0.6;
+    out.m = g.has[k] * ss(0.06, 0.16, d2 - d1) * ss(r + 0.04, r - 0.04, da);
+    out.t = g.t[k];
+    out.e = Math.min(1, da / r);
+    out.dome = 1 - out.e;
+    return out;
+  };
+  const grain = new Float32Array(size * size), relief = new Float32Array(size * size), fin = new Float32Array(size * size), clu = new Float32Array(size * size);
+  // baked in slices of 16 rows on idle time, then the bytes in slices of 128 rows, so no one task holds a frame
+  let gsum = 0, gmean = 1, row = 0, ms = 0;
+  const sum = [0, 0, 0, 0];
+  const spent = (t0: number) => { const d = performance.now() - t0; ms += d; tile.worst = Math.max(tile.worst, d); };
+  const slice = () => {
+    const t0 = performance.now();
+    for (const end = Math.min(size, row + 16); row < end; row++) {
+      const v = (row + 0.5) / size;
+      for (let x = 0; x < size; x++) {
+        const u = (x + 0.5) / size, o = row * size + x;
+        const f = value(hf, nf, u, v) - 0.5;
+        // the big stones (their outlines broken by the fines): each its own grey, most mid, a few pale, one in
+        // twenty-five plucked out; between them the chips, darker, in a binder with the sand in it
+        // their tops worn flat, a narrow dark rim where each falls away into the binder (R); the dome they had, apart
+        // (G), for the lanes to give back a little of where the tyres wear less
+        const s = stoneAt(big, u * n + f * 0.3, v * n + f * 0.3);
+        const m = s.m, t = s.t, sd = s.dome;
+        const base = t < 0.04 ? 0.42 : 0.8 + 0.6 * Math.pow((t - 0.04) / 0.96, 1.4);
+        const grey = base * (1 - 0.2 * ss(0.72, 1, s.e));
+        const k = stoneAt(chip, u * nk + f * 0.2, v * nk + f * 0.2);
+        const chipBase = 0.7 + 0.45 * k.t, chipGrey = chipBase * (1 - 0.14 * ss(0.7, 1, k.e));
+        const between = k.m * chipGrey * (1 + 0.2 * f) + (1 - k.m) * 0.48 * (1 + 0.6 * f);
+        const g = m * grey * (1 + 0.25 * f) + (1 - m) * between;
+        relief[o] = m * base * 0.35 * (sd - 1 / 3) + (1 - m) * k.m * chipBase * 0.2 * (k.dome - 1 / 3);
+        grain[o] = g; gsum += g;
+        fin[o] = f + 0.5;
+        clu[o] = value(hc, nc, u, v);
+      }
+    }
+    spent(t0);
+    if (row < size) { later(slice); return; }
+    gmean = gsum / (size * size); row = 0;
+    later(bytes);
+  };
+  // every channel's bytes and their mean (R the grain over its own mean, less one)
+  const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
+  const bytes = () => {
+    const t0 = performance.now();
+    for (let o = row * size, end = Math.min(size, row + 128) * size; o < end; o++) {
+      const r = byte((grain[o] / gmean - 1 - R_LO) / R_SPAN), g = byte(0.5 + relief[o] / gmean), b = byte(fin[o]), a = byte(clu[o]);
+      data[o * 4] = r; data[o * 4 + 1] = g; data[o * 4 + 2] = b; data[o * 4 + 3] = a;
+      sum[0] += r; sum[1] += g; sum[2] += b; sum[3] += a;
+    }
+    row = Math.min(size, row + 128);
+    spent(t0);
+    if (row < size) { later(bytes); return; }
+    sum.forEach((v, c) => { mean[c].value = v / (size * size) / 255; });
+    tex.needsUpdate = true;
+    tile.ms = ms;
+    tile.done = true;
+  };
+  const later = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 100 }) : setTimeout(fn, 0));
+  later(slice);
+  return tile;
+}
+
+/** `p` turned by `a` radians and counted in cells of `cell` metres */
+const cells = (p: any, a: number, cell: number) =>
+  vec2(p.x.mul(Math.cos(a)).sub(p.y.mul(Math.sin(a))), p.x.mul(Math.sin(a)).add(p.y.mul(Math.cos(a)))).div(cell);
+
+/** The aggregate at `p` (vec2, metres on the surface): `tone` the albedo's factor less one, `rough` the roughness's
+ *  offset, `top` the pale stones' tops (about zero-mean), `fines` the sand less its mean (zero-mean); `tone(dome)` gives
+ *  back `dome` of the stones' rounding (zero-mean too, so the tone far off is the same for any) */
+function aggregate(p: any) {
+  const { tex, mean } = asphaltTile();
+  const look = (a: number, scale: number) => texture(tex, cells(p, a, TILE.m / scale));
+  // (`?roadlooks=1` reads the tile once, the fines and clumps from the same look: 0.1 ms less, the tile's repeat plainer)
+  const A = look(0.61, 1), B = q.get('roadlooks') === '1' ? A : look(2.17, 1.37);
+  const grain = A.r.sub(mean[0]).mul(R_SPAN * GRAIN_K * GRAIN);
+  const relief = A.g.sub(mean[1]).mul(GRAIN_K * GRAIN);
+  const fines = B.b.sub(mean[2]);
+  /** the tone with `dome` of the stones' rounding given back (0 worn flat, 1 as they were before round six's review) */
+  const tone = (dome: any) => grain.add(relief.mul(dome)).add(fines.mul(0.2)).add(B.a.sub(mean[3]).mul(0.25));
+  // the pale stones' tops, where the paint wears through (less about their share of the road)
+  const top = saturate(grain.mul(2.5).sub(0.6)).sub(0.08);
+  // the stones' flat tops smoother, the binder between them rougher
+  const rough = grain.mul(-0.06);
+  return { tone, grain, rough, top, fines };
+}
+
 /** The road's asphalt on a flat surface in its own metres `p` (vec2): the lighthouse's car park (lighthouse.ts) wears
  *  it, so where the road runs into the car park the two are one asphalt (round six; it was a darker grey of its own,
  *  which read as a second slab beside the road's). Its tone, patches and grain are the road's, unpainted. */
 export function asphaltNodes(p: any) {
   const fine = max(max(fwidth(p.x), fwidth(p.y)), float(1e-4));
   const patch = noise2(p.x.div(19), p.y.div(19)).mul(0.6).add(noise2(p.x.div(5.3).add(17), p.y.div(5.3)).mul(0.4));
-  const grain = noise2(p.x.div(0.35), p.y.div(0.35)).sub(0.5).mul(smoothstep(0.2, 0.06, fine))
-    .add(noise2(p.x.div(0.08).add(31), p.y.div(0.08)).sub(0.5).mul(0.6).mul(smoothstep(0.05, 0.015, fine)));
-  const albedo = vec3(...ASPHALT).mul(float(0.85).add(patch.mul(0.34)).add(grain.mul(0.1)));
-  return { color: albedo, roughness: float(0.86), ao: float(SKY_SHARE), emissive: albedo.mul(vec3(...BOUNCE)).mul(capeDaylight) };
+  if (!SURFACE_R6) {
+    const grain = noise2(p.x.div(0.35), p.y.div(0.35)).sub(0.5).mul(smoothstep(0.2, 0.06, fine))
+      .add(noise2(p.x.div(0.08).add(31), p.y.div(0.08)).sub(0.5).mul(0.6).mul(smoothstep(0.05, 0.015, fine)));
+    const albedo = vec3(...ASPHALT).mul(float(0.85).add(patch.mul(0.34)).add(grain.mul(0.1)));
+    return { color: albedo, roughness: float(0.86), ao: float(SKY_SHARE), emissive: albedo.mul(vec3(...BOUNCE)).mul(capeDaylight) };
+  }
+  const agg = aggregate(p);
+  const stain = noise2(p.x.div(0.35), p.y.div(0.35)).sub(0.5).mul(smoothstep(0.2, 0.06, fine));
+  const albedo = vec3(...ASPHALT).mul(float(0.85).add(patch.mul(0.34)).add(stain.mul(0.15))).mul(agg.tone(DOME[1]).add(1));
+  return { color: albedo, roughness: float(0.86).add(agg.rough), ao: float(SKY_SHARE), emissive: albedo.mul(vec3(...BOUNCE)).mul(capeDaylight) };
 }
 
 /** The lines in the slab's metres, from road.json or the bake's measured roads. */
@@ -274,39 +474,79 @@ export function createRoad(o: {
   // a painted line's share of the pixel: its band [-half, half] against the pixel's own reach `aa` (a box filter)
   const cover = (d: any, half: number, aa: any) => saturate(min(d.add(aa.mul(0.5)), float(half)).sub(max(d.sub(aa.mul(0.5)), float(-half))).div(aa));
   const aaU = max(fwidth(u), float(1e-4)), aaS = max(fwidth(s), float(1e-4));
-  const edgeLine = cover(abs(u).sub(h.sub(0.2)), 0.05, aaU);
-  const dashPhase = fract(s.div(7.2)).mul(7.2); // dash over [0, 2)
-  const dash = cover(dashPhase.sub(1.0), 1.0, aaS).add(cover(dashPhase.sub(8.2), 1.0, aaS)); // (and the next period's, for the wrap)
-  const centreLine = cover(u, 0.05, aaU).mul(saturate(dash));
-  // the asphalt's own variation: patches along its length (the albedo sheet's quartiles, 0.14 to 0.21 about 0.18),
-  // the wheel paths a little lighter, and a fine grain faded out before it would shimmer
-  const patch = valueNoise(s.div(19)).mul(0.6).add(valueNoise(s.div(5.3).add(17)).mul(0.4));
-  const lane = abs(abs(u).sub(h.mul(0.5)));
-  const wheel = smoothstep(0.9, 0.5, abs(lane.sub(0.85)));
-  const fine = max(aaU, aaS);
-  const grain = noise2(s.div(0.35), u.div(0.35)).sub(0.5).mul(smoothstep(0.2, 0.06, fine))
-    .add(noise2(s.div(0.08).add(31), u.div(0.08)).sub(0.5).mul(0.6).mul(smoothstep(0.05, 0.015, fine)));
-  const tone = float(0.82).add(patch.mul(0.34)).add(wheel.mul(0.06)).add(grain.mul(0.1));
-  const paint = saturate(edgeLine.add(centreLine)).mul(0.85).mul(smoothstep(0.02, -0.02, abs(u).sub(h)));
-  const albedo = mix(vec3(...ASPHALT).mul(tone), vec3(...PAINT), paint);
-  const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
-  mat.colorNode = albedo;
-  mat.roughnessNode = mix(float(0.86), float(0.62), paint);
-  mat.metalness = 0;
-  mat.aoNode = float(SKY_SHARE);
-  mat.emissiveNode = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight);
-  // (the sun's map holds the ground at its 2 m level, cdlod.ts; `?roadshadow=` metres reads it from above the road,
-  // for looking: at 0 and 0.3 the hairpin below the knoll showed no difference, so it reads it as the ground does)
-  mat.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(SHADOW_LIFT));
-  // drawn a little nearer than it stands: along the ray to the camera, so nothing moves on the screen (the world's
-  // group is at the origin: local is world)
-  const toCam = cameraPosition.sub(positionLocal);
-  mat.positionNode = positionLocal.add(normalize(toCam).mul(float(NEAR[0]).add(length(toCam).mul(NEAR[1]))));
+  /** the asphalt's material: as built (`r6`) or as it was (`?roadsurface=plain`; `=both` makes both, the mesh's
+   *  userData.surfaces, for timing one against the other on one page) */
+  const surface = (r6: boolean) => {
+    // (the aggregate in the world's metres, as the mesh was laid: the depth's pull toward the camera below must not
+    // slide it; the world's group is at the origin. Not in the road's own u and s: those squeeze a hairpin's inner side)
+    const agg = r6 ? aggregate(positionGeometry.xz) : null;
+    // the paint's edges as rough as the sand under them (2.5 mm either way at most; far off the tile's mean, none)
+    const bite = agg ? agg.fines.mul(0.005) : float(0);
+    const edgeLine = cover(abs(u).sub(h.sub(0.2)).add(bite), 0.05, aaU);
+    const dashPhase = fract(s.div(7.2)).mul(7.2).add(bite); // dash over [0, 2)
+    const dash = cover(dashPhase.sub(1.0), 1.0, aaS).add(cover(dashPhase.sub(8.2), 1.0, aaS)); // (and the next period's, for the wrap)
+    const centreLine = cover(u.add(bite), 0.05, aaU).mul(saturate(dash));
+    // the asphalt's own variation: patches along its length (the albedo sheet's quartiles, 0.14 to 0.21 about 0.18),
+    // the wheel paths a little lighter, and a fine grain faded out before it would shimmer
+    const patch = valueNoise(s.div(19)).mul(0.6).add(valueNoise(s.div(5.3).add(17)).mul(0.4));
+    const lane = abs(abs(u).sub(h.mul(0.5)));
+    const fine = max(aaU, aaS);
+    const stain = noise2(s.div(0.35), u.div(0.35)).sub(0.5).mul(smoothstep(0.2, 0.06, fine));
+    let tone: any, paint: any, rough: any, paintTone: any = float(1);
+    const inside = smoothstep(0.02, -0.02, abs(u).sub(h));
+    if (!agg) {
+      const wheel = smoothstep(0.9, 0.5, abs(lane.sub(0.85)));
+      const grain = stain.add(noise2(s.div(0.08).add(31), u.div(0.08)).sub(0.5).mul(0.6).mul(smoothstep(0.05, 0.015, fine)));
+      tone = float(0.82).add(patch.mul(0.34)).add(wheel.mul(0.06)).add(grain.mul(0.1));
+      paint = saturate(edgeLine.add(centreLine)).mul(0.85).mul(inside);
+      rough = float(0.86);
+    } else {
+      // the lanes (a side 2.75 m: the tracks soft bands 0.2 to 1 m wide about 0.8 m either side of the lane's middle,
+      // 44% of the width; the edge's last half metre 13%; the drip line 13%), only a touch, or a hairpin wears rings:
+      // their mean across the width is the old wheel paths' (0.0534), the roughness's is 0.86's
+      const wheel = smoothstep(0.5, 0.1, abs(lane.sub(0.8)));
+      const edge = smoothstep(h.sub(0.6), h.sub(0.12), abs(u));
+      const drip = smoothstep(0.3, 0.05, lane);
+      const lanes = float(0.0564).sub(wheel.mul(0.025)).add(edge.mul(0.07)).sub(drip.mul(0.01));
+      // the dust at the edges half fills the grain; the skirts (|u| past h) have none: a skirt is upright, and the
+      // grain is laid by the world's x and z, which hardly change down it (it drew stones a hand across there)
+      // the stones worn flattest in the wheel tracks, a little of their rounding left between them and more on the
+      // dusty edges, where few tyres run
+      const dome = mix(mix(float(DOME[1]), float(DOME[0]), wheel), float(DOME[2]), edge);
+      const grain = agg.tone(dome).mul(float(1).sub(edge.mul(0.45))).mul(step(abs(u).sub(h), 0.0005));
+      tone = float(0.82).add(patch.mul(0.34)).add(lanes).add(stain.mul(0.15)).mul(grain.add(1));
+      // (and the flats polished in the tracks: the shine is on the stones' worn tops)
+      rough = float(0.86).add(agg.rough.mul(step(abs(u).sub(h), 0.0005))).add(float(0.0079).sub(wheel.mul(0.03)).add(edge.mul(0.04)))
+        .sub(saturate(agg.grain.mul(3)).mul(wheel).mul(0.04));
+      // worn: the chippings' tops through it, thinner in places along its length (zero-mean, so far off it is 0.85)
+      const wear = agg.top.mul(-0.6).add(stain.mul(0.5));
+      paint = saturate(edgeLine.add(centreLine)).mul(saturate(float(0.85).add(wear))).mul(inside);
+      paintTone = agg.fines.mul(0.25).add(1);
+    }
+    const albedo = mix(vec3(...ASPHALT).mul(tone), vec3(...PAINT).mul(paintTone), paint);
+    const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
+    mat.colorNode = albedo;
+    mat.roughnessNode = mix(rough, float(0.62), paint);
+    mat.metalness = 0;
+    mat.aoNode = float(SKY_SHARE);
+    mat.emissiveNode = albedo.mul(vec3(...BOUNCE)).mul(capeDaylight);
+    // (the sun's map holds the ground at its 2 m level, cdlod.ts; `?roadshadow=` metres reads it from above the road,
+    // for looking: at 0 and 0.3 the hairpin below the knoll showed no difference, so it reads it as the ground does)
+    mat.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(SHADOW_LIFT));
+    // drawn a little nearer than it stands: along the ray to the camera, so nothing moves on the screen (the world's
+    // group is at the origin: local is world)
+    const toCam = cameraPosition.sub(positionLocal);
+    mat.positionNode = positionLocal.add(normalize(toCam).mul(float(NEAR[0]).add(length(toCam).mul(NEAR[1]))));
+    return mat;
+  };
+  const mat = surface(SURFACE_R6);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'sand to sea road';
   mesh.receiveShadow = true;
   mesh.castShadow = false; // (a sheet on the ground: the ground casts its shadow already)
   mesh.renderOrder = ctx.order.ground;
+  if (q.get('roadsurface') === 'both') mesh.userData.surfaces = { r6: mat, plain: surface(false) };
+  mesh.userData.asphaltTile = () => TILE_TEX && { ms: TILE_TEX.ms, worst: TILE_TEX.worst, done: TILE_TEX.done }; // (the bake's time, for the checks)
 
   const wallMat = new THREE.MeshStandardNodeMaterial({ side: THREE.FrontSide });
   wallMat.colorNode = vec3(...WALL);
@@ -344,6 +584,6 @@ export function createRoad(o: {
   }));
   return {
     group, trails, seat,
-    stats: { triangles: idx.length / 3 + W.length * 2, vertices: V.length + W.length * 6, parapetQuads: W.length, graded },
+    stats: { triangles: idx.length / 3 + W.length * 2, vertices: V.length + W.length * 6, parapetQuads: W.length, graded, asphaltTile: () => TILE_TEX && { ms: TILE_TEX.ms, worst: TILE_TEX.worst, done: TILE_TEX.done } },
   };
 }
