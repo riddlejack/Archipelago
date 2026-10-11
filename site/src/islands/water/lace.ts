@@ -16,8 +16,9 @@
 //               with a value at every lattice point (so no contour is tied to the lattice), made uniform by a
 //               fitted curve (UNIFORM) so that a cut at t leaves the share 1 - t above it, as the ranked texture did:
 //               the far foam's mean (`held`, the sizes under the pixel) and the near foam's net agree
-//   bubbles     round bubbles of about BUBBLE metres (a point a Worley cell, a disc round it of its own size), a
-//               bright rim inside each; the gaps between a little clear; the net's every edge bent round them, so a
+//   bubbles     round bubbles in two sizes (SMALL and LARGE, a point a Worley cell, a disc round it of its own size,
+//               most of them small, a large one in some cells only, the small ones not drawn inside it), a bright
+//               rim inside each; the gaps between a little clear; the net's every edge bent round them, so a
 //               sheet's edge, a hole's rim and a thread end in bubbles; and round the lines, where the old veil of
 //               bubbles too small to draw lay, the bubbles themselves, scattered into the holes
 //   fraying     the net's edges moved by the two finer sizes' own fields (FRAY), so a thin line is ragged along its
@@ -49,16 +50,23 @@ const GRAD_RMS = 0.84;
 /** The noise's lattice step for a size of the old lace's tile (T * this: a hole is about half of two steps, as it was
  *  half a wave of the ranked texture's middle wave). */
 const CELL = 0.045;
-/** Bubbles: the cells' size (metres) and the jitter of their points; a bubble's radius (cells, times 0.7 to 1.15 by
- *  its own random) and its rim's half-width; the share of the ground the bubbles and the rims take (300 k samples of
- *  this pattern); and how far the net's edges are bent round them. */
-const BUBBLE = 0.02;
+/** Bubbles, in two sizes laid on their own cells (a point a Worley cell, jittered by JITTER): each octave's cells
+ *  (metres), its bubbles' radius (RADIUS cells times lo to hi, by the square of the bubble's own random, so most are
+ *  small), the share of cells that hold one, its rim's half-width (of the radius), and the share of the ground its
+ *  discs and rims take (400 k samples of this pattern, out-foam/tools/calib4.mjs); the big ones' holes are where the
+ *  small ones are not drawn. And how far the net's edges are bent round them. */
 const JITTER = 0.85;
 const RADIUS = 0.46;
-const RING = 0.07;
-const DISC_SHARE = 0.518;
-const RING_SHARE = 0.26;
+interface Octave { cell: number; lo: number; hi: number; present: number; ring: number; disc: number; rim: number; turn: number; shift: [number, number] }
+const SMALL: Octave = { cell: 0.016, lo: 0.5, hi: 1.15, present: 1, ring: 0.15, disc: 0.3403, rim: 0.164, turn: 0.7, shift: [0, 0] };
+const LARGE: Octave = { cell: 0.05, lo: 0.6, hi: 1.1, present: 0.45, ring: 0.12, disc: 0.1715, rim: 0.0679, turn: 2.1, shift: [7.3, 3.1] };
+/** The two octaves' joined shares (the small drawn where the large are not). */
+const DISC_SHARE = LARGE.disc + SMALL.disc * (1 - LARGE.disc);
+const RING_SHARE = LARGE.rim + SMALL.rim * (1 - LARGE.disc);
 const BEND = 0.14;
+/** How much a bubble's rim brightens the sheet (about its mean): 0.22 with one size of bubble left the rims too faint
+ *  to read once they were of many sizes. */
+const RIM_LIGHT = 0.4;
 /** How deep the shade's lumps are at the three finer sizes, and how much a sheet's coverage varies with the two finest
  *  (both even about their means, so the far foam is as it was). */
 const LUMP: [number, number, number] = [0.26, 0.26, 0.22];
@@ -277,24 +285,46 @@ export function froth(look: FrothLook, inp: FrothIn): TslNode {
     If(inp.fine.greaterThan(0.5).and(kept(cC).greaterThan(0)), () => {
       C.assign(field(qw, gx, gy, cC, 2.3, [11.1, 2.9]));
       kC.assign(kept(cC));
-      kb.assign(F1.sub(smoothstep(KEEP_BUBBLE[0], KEEP_BUBBLE[1], log2(max(foot.div(BUBBLE), 1e-6)))));
-      If(kb.greaterThan(0), () => {
-        const cb = 1 / BUBBLE;
-        const turn = 0.7;
-        const c = Math.cos(turn) * cb;
-        const s = Math.sin(turn) * cb;
+      const keptB = (cell: number): TslNode => F1.sub(smoothstep(KEEP_BUBBLE[0], KEEP_BUBBLE[1], log2(max(foot.div(cell), 1e-6))));
+      const kS: TslNode = keptB(SMALL.cell).toVar();
+      const kL: TslNode = keptB(LARGE.cell).toVar();
+      kb.assign(max(kS, kL));
+      /** One octave at the pixel: its disc (a Dual) and its rim, as wide as the pixel. */
+      const octave = (o: Octave): { disc: Dual; rim: TslNode } => {
+        const c = Math.cos(o.turn) / o.cell;
+        const s = Math.sin(o.turn) / o.cell;
         const r = (v: TslNode): TslNode => vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c)));
         // the bubbles ride the water's own place (not the warped one: they are the smallest thing, and warp nothing)
-        const W: TslNode = worley(r(q)).toVar();
+        const W: TslNode = worley(r(q).add(vec2(o.shift[0], o.shift[1]))).toVar();
         const ex: TslNode = dot(W.yz, r(gx)).toVar();
         const ey: TslNode = dot(W.yz, r(gy)).toVar();
         const width: TslNode = max(ex.abs().add(ey.abs()), 1e-4).toVar();
-        // the bubble: 1 inside its own radius, cut across the pixel; its rim just inside
-        const rad: TslNode = W.w.mul(0.45).add(0.7).mul(RADIUS).toVar();
-        const on: TslNode = clamp(rad.sub(W.x).div(width).add(0.5), 0, 1).toVar();
+        const here: TslNode = select(fract(W.w.mul(31.7)).lessThan(o.present), F1, F0).toVar();
+        const rad: TslNode = W.w.mul(W.w).mul(o.hi - o.lo).add(o.lo).mul(RADIUS).toVar();
+        const on: TslNode = clamp(rad.sub(W.x).div(width).add(0.5), 0, 1).mul(here).toVar();
         const edge: TslNode = select(on.greaterThan(0).and(on.lessThan(1)), F1.negate().div(width), F0);
-        disc.assign(vec3(on, ex.mul(edge), ey.mul(edge)));
-        ring.assign(clamp(F(RING).sub(W.x.sub(rad.sub(RING)).abs()).div(width).add(0.5), 0, 1));
+        const rw: TslNode = rad.mul(o.ring);
+        return { disc: vec3(on, ex.mul(edge), ey.mul(edge)), rim: clamp(rw.sub(W.x.sub(rad.sub(rw)).abs()).div(width).add(0.5), 0, 1).mul(here) };
+      };
+      If(kb.greaterThan(0), () => {
+        const dS: Dual = vec3(SMALL.disc, 0, 0).toVar();
+        const rS: TslNode = float(SMALL.rim).toVar();
+        const dL: Dual = vec3(LARGE.disc, 0, 0).toVar();
+        const rL: TslNode = float(LARGE.rim).toVar();
+        If(kS.greaterThan(0), () => {
+          const b = octave(SMALL);
+          dS.assign(mix(vec3(SMALL.disc, 0, 0), b.disc, kS));
+          rS.assign(mix(float(SMALL.rim), b.rim, kS));
+        });
+        If(kL.greaterThan(0), () => {
+          const b = octave(LARGE);
+          dL.assign(mix(vec3(LARGE.disc, 0, 0), b.disc, kL));
+          rL.assign(mix(float(LARGE.rim), b.rim, kL));
+        });
+        // the small ones where the large are not (each faded to its own mean, so the joined mean holds)
+        const notL: TslNode = F1.sub(dL.x);
+        disc.assign(vec3(dL.x.add(dS.x.mul(notL)), dL.yz.mul(F1.sub(dS.x)).add(dS.yz.mul(notL))));
+        ring.assign(rL.add(rS.mul(notL)));
       });
     });
     // (the lumps a little deeper than the old lace's 0.2, 0.2, 0.16: a sheet drawn crisp has no soft edges left to vary it)
@@ -361,7 +391,7 @@ export function froth(look: FrothLook, inp: FrothIn): TslNode {
     const rim: TslNode = F1.sub(smoothstep(0, 0.14, net.sub(level))).mul(cut);
     const shade: TslNode = mix(float(BODY[0]), float(BODY[1]), s)
       .mul(lump.add(1))
-      .mul(ring.sub(RING_SHARE).mul(0.22).sub(disc.x.sub(DISC_SHARE).mul(-0.08)).mul(kb).add(1))
+      .mul(ring.sub(RING_SHARE).mul(RIM_LIGHT).add(disc.x.sub(DISC_SHARE).mul(0.08)).mul(kb).add(1))
       .mul(rim.mul(0.1).add(1));
     out.assign(vec2(alpha, clamp(shade, 0.3, 1.15)));
   });
