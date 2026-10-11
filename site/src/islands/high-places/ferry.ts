@@ -67,9 +67,10 @@
 // fields, one per size; mipmapped by the pixel's footprint, the derivatives taken before any branch) in place of
 // four value noises of sixteen sines of large arguments a pixel: the dashes lie elsewhere, at the same sizes and
 // contrast (the same lattice of uniform values, smoothstep between); its cost was the same within the noise. Its
-// white goes to the water's foam, where the lace (water/lace.ts) is cut from it: under 0.03 it is dropped (eased in
-// to 0.06), since the lace costs its whole pattern wherever the amount passes 0.012 and makes next to nothing of
-// that.
+// white goes to the water's foam, where the lace (water/lace.ts) is cut from it: under 0.12 it is dropped (eased in
+// to 0.35), since the lace costs its whole pattern wherever the amount passes 0.012, so it runs only where the wash
+// reads white. From 70 m up the burst behind the stern is a little narrower and its faintest wisps are gone; from
+// the low view a few faint patches go (0.03 to 0.06 before; 0.08 to 0.25 keeps more of them for +0.06 ms there).
 // Its cost (GPU min of the frame, ?ferry=off against on at ?ferryt=95, headless at 4000 x 2400, under the timing
 // lock, 10 October 23:40, the static build): the start view nothing (7.74 against 7.74 ms); his close view over the
 // lake (1468, 30, 490) +0.17, from +1.5; from 5 m over the trail looking back along it (1350, 5, 345, heading 30.6),
@@ -560,10 +561,11 @@ export function createWake(q: URLSearchParams, env: Env): Wake | null {
           If(behind.lessThan(30), () => {
             burst.assign(F(1).sub(smoothstep(4, 30, behind)).mul(tile(1.8).a.mul(0.6).add(0.4)));
           });
-          // (white under 0.03 is dropped and eased in to 0.06: the lace that cuts foam from it (water/lace.ts, froth)
-          // runs wherever the amount passes 0.012, at the cost of its whole pattern, and makes next to nothing of these)
+          // (its faint tail is nought: white under 0.12 is dropped, eased in to 0.35. The lace that cuts foam from it
+          // (water/lace.ts, froth) runs its whole pattern wherever the amount passes 0.012, so this way it runs only
+          // where the wash reads white)
           const w: TslNode = clamp(wash.mul(max(dashed, burst)).mul(0.9), 0, 1).toVar();
-          white.assign(w.mul(smoothstep(0.03, 0.06, w)));
+          white.assign(w.mul(smoothstep(0.12, 0.35, w)));
           rough.assign(vec2(sin(dot(xz, vec2(1.7, 0.9)).add(uNow.mul(1.3))), cos(dot(xz, vec2(-0.8, 1.9)).sub(uNow.mul(1.1)))).mul(wash).mul(0.03));
         });
         const eL: TslNode = bestL.div(y);
