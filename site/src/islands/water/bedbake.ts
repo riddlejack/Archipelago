@@ -14,8 +14,11 @@
 // The camera stands TOP over the still level, so what stands higher (the stacks' tops, the cliffs) is cut away and
 // the bed under it shows; and so the air between it and the bed is a few metres (no haze to speak of: the
 // occluder lays the air from the real eye over the fill itself).
-// Drawn once the island has settled after the reveal (its first frames redraw the shadows; SETTLE ms), or as soon as
-// the occluder is first wanted, and again when the sun turns or the shadow map changes size (the governor's tiers).
+// Drawn once the island has settled after the reveal (its first frames redraw the shadows; SETTLE ms), and again when
+// the sun turns or the shadow map changes size (the governor's tiers), but only while the eye stands high (the
+// occluder's LOW and over): the ground's patches (cdlod.ts) are laid for the main camera, and drawn from a low eye
+// the bake came out without the bed under much of the view (Australia, the swash from 5 m: the fill then equal to
+// P4's black, 0.65 levels off ?bed=all against 0.07 with the bake from the start view). Until then, P4's black.
 // Its pipelines are made at the reveal's compile (ctx.forCompile), unseen, beside the island's.
 import {
   AddEquation,
@@ -64,8 +67,8 @@ export interface BedBake {
   level: number;
   /** Draw it now (the lab's sweeps); ms on the page's thread, or -1 if the shadows were owed. */
   bake: () => number;
-  /** Called on every drawn frame by the occluder: `wanted`, the occluder is drawn this frame. */
-  tick: (wanted: boolean) => void;
+  /** Called on every drawn frame by the occluder: `high`, the eye stands where the bake may be drawn (see HIGH). */
+  tick: (high: boolean) => void;
   dispose: () => void;
 }
 
@@ -123,11 +126,9 @@ export function makeBedBake(ctx: IslandContext, solver: Solver, groundAt: (xz: T
   const reachesUnder = (o: Object3D): boolean => {
     const m = o as Mesh & { isInstancedMesh?: boolean; boundingBox?: { min: Vector3 } | null; computeBoundingBox?: () => void };
     if (o.name === 'island ground') return true;
-    if (m.isInstancedMesh) {
-      if (!m.boundingBox) m.computeBoundingBox?.();
-      if (!m.boundingBox) return true;
-      box.copy(m.boundingBox.min);
-    } else {
+    // instanced meshes are plants and the like, on land (Australia's heath: its box is the one instance's)
+    if (m.isInstancedMesh) return false;
+    {
       const g = m.geometry;
       if (!g) return false;
       if (!g.boundingBox) g.computeBoundingBox();
@@ -151,37 +152,43 @@ export function makeBedBake(ctx: IslandContext, solver: Solver, groundAt: (xz: T
       return true;
     };
     scene.traverse((o) => {
-      if ((o as Mesh).isMesh && o.renderOrder === ctx.order.ground && o.layers.test(camera.layers) && shown(o) && reachesUnder(o)) s.add(o);
+      if ((o as Mesh).isMesh && o.renderOrder === ctx.order.ground && o.layers.test(camera.layers) && shown(o) && reachesUnder(o) && (!only || o.name === only)) s.add(o);
     });
     return s;
   };
 
+  // (lab, a bisection: ?bedparts= g the ground's pass, h the heights')
+  const parts = ctx.query.get('bedparts') ?? 'gh';
+  const only = ctx.query.get('bedonly');
+  // (lab: ?bedsettle=ms, the wait before the first bake)
+  const settle = Number(ctx.query.get('bedsettle')) || SETTLE;
   const ready = uniform(0);
   const lab = typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '');
-  const stats = { texel: +texel.toFixed(3), size: [sx, sy], bytes: 0, objects: [] as string[], bakes: 0, lastMs: 0, firstMs: 0, compiled: false };
+  const stats = { texel: +texel.toFixed(3), size: [sx, sy], bytes: 0, objects: [] as string[], bakes: 0, lastMs: 0, firstMs: 0, compiled: false, compileMs: 0 };
   // a half-float RGBA texture with its mips, and its depth buffer
   stats.bytes = Math.round(sx * sy * 8 * (4 / 3) + sx * sy * 4);
 
   // made at the reveal's compile, unseen (its colour target and its one sample are not the frame's)
+  // (an unseen bake in the reveal's compile, its shadows not yet drawn and not drawn by it: three makes its
+  // pipelines there, on the page's thread, as it would at the first real bake; made with compileAsync for the
+  // objects alone, three made them again at the first bake, other shaders, P4b's compiles.mjs run)
   const unCompile = ctx.forCompile(() => {
     keep = collect();
     stats.objects = [...keep].map((o) => o.name || o.type);
-    const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    const jobs: Promise<unknown>[] = [];
-    for (const o of keep) jobs.push(renderer.compileAsync(o, camera, scene));
-    jobs.push(renderer.compileAsync(heights, camera));
-    renderer.setRenderTarget(was);
-    void Promise.all(jobs).then(
-      () => (stats.compiled = true),
-      (e) => console.warn('water: the bed bake did not compile', e),
-    );
+    const t0 = performance.now();
+    const owed = ctx.sun.shadow.needsUpdate;
+    ctx.sun.shadow.needsUpdate = false;
+    try {
+      draw();
+    } finally {
+      ctx.sun.shadow.needsUpdate = owed;
+    }
+    stats.compileMs = +(performance.now() - t0).toFixed(1);
+    stats.compiled = true;
   });
 
-  const bake = (): number => {
-    if (!keep) keep = collect();
-    const t0 = performance.now();
-    const ran = ctx.shadows.slabOnly?.(() => {
+  const draw = (): boolean | undefined =>
+    ctx.shadows.slabOnly?.(() => {
       const hidden: Object3D[] = [];
       scene.traverse((o) => {
         if (o.visible && drawable(o) && !keep!.has(o)) {
@@ -194,15 +201,29 @@ export function makeBedBake(ctx: IslandContext, solver: Solver, groundAt: (xz: T
       try {
         renderer.setRenderTarget(target);
         renderer.autoClear = true;
-        renderer.render(scene, camera);
+        const bg = [scene.background, scene.backgroundNode] as const;
+        if (!parts.includes('b')) {
+          scene.background = null;
+          scene.backgroundNode = null;
+        }
+        try {
+          if (parts.includes('g')) renderer.render(scene, camera);
+        } finally {
+          scene.background = bg[0];
+          scene.backgroundNode = bg[1];
+        }
         renderer.autoClear = false;
-        renderer.render(heights, camera);
+        if (parts.includes('h')) renderer.render(heights, camera);
       } finally {
         renderer.autoClear = autoClear;
         renderer.setRenderTarget(was);
         for (const o of hidden) o.visible = true;
       }
     });
+  const bake = (): number => {
+    if (!keep) keep = collect();
+    const t0 = performance.now();
+    const ran = draw();
     if (ran === false) return -1;
     const ms = performance.now() - t0;
     stats.bakes++;
@@ -215,12 +236,13 @@ export function makeBedBake(ctx: IslandContext, solver: Solver, groundAt: (xz: T
   let first = 0;
   const sun = new Vector3();
   let mapSize = -1;
-  const tick = (wanted: boolean): void => {
+  const tick = (high: boolean): void => {
+    if (!high) return;
     const now = performance.now();
     if (!first) first = now;
     const shadow = ctx.governor.spec.shadow;
     const turned = ready.value > 0 && (sun.dot(ctx.sunDirection) < 0.999999 || shadow !== mapSize);
-    if ((ready.value === 0 && (wanted || now - first > SETTLE)) || turned) {
+    if ((ready.value === 0 && now - first > settle) || turned) {
       if (bake() >= 0) {
         sun.copy(ctx.sunDirection);
         mapSize = shadow;

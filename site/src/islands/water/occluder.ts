@@ -71,7 +71,7 @@ const THRESHOLD = 1 / 64;
  *  frame loses nothing but the bake's blur and the ground's view-dependent light times the factor; under BLACK, black
  *  as before (the march not run). Until the first bake is in, THRESHOLD and black. Swept below (P4b). */
 const FILL = 1 / 8;
-const BLACK = 1 / 256;
+const BLACK = 1 / 1024;
 /** The march to the bed along the pixel's ray: steps of STEP_SHARE of the height over the bed under the ray (so
  *  over a level bed the gap shrinks by 1 - STEP_SHARE a step), at least STEP_MIN metres down, MARCH steps at most,
  *  then the crossing between the last two. */
@@ -79,7 +79,8 @@ const MARCH = 10;
 /** The fill only where the eye looks down on the bed by more than this (the sine of the ray's angle under the level):
  *  lower, the ground's wet sand takes the sky as a sheen (Australia's sand.ts, makeWetness: from 0.12 down), which a
  *  bake from above does not hold; there the black of P4 alone, under THRESHOLD. */
-const GRAZE = 0.15;
+const GRAZE = 0.02;
+const GRAZE_FILL = 1 / 64;
 const STEP_SHARE = 0.7;
 const STEP_MIN = 0.02;
 /** Where the occluder's depth stands along the pixel's ray: at a vertical depth under the surface of SHARE of the
@@ -149,6 +150,13 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, 
   const black = uniform(Number(ctx.query.get('bedblack')) || BLACK);
   /** The angle a pixel spans, radians (for the bake's mip at the bed point). */
   const pixelAngle = uniform(1e-3);
+  // (lab: ?bedgraze=x the fill's least downward look, ?bedmarch=n the march's steps)
+  const grazeQ = Number(ctx.query.get('bedgraze'));
+  const graze = ctx.query.get('bedgraze') !== null && Number.isFinite(grazeQ) ? grazeQ : GRAZE;
+  const marchQ = Number(ctx.query.get('bedmarch'));
+  // the threshold where the look is lower than that (the sheen's error is the factor's share of it)
+  const grazeThr = uniform(Number(ctx.query.get('bedgrazethr')) || GRAZE_FILL);
+  const march = ctx.query.get('bedmarch') !== null && Number.isFinite(marchQ) ? Math.round(marchQ) : MARCH;
   const ready: TslNode = bed ? bed.ready : uniform(0);
 
   const m = new NodeMaterial();
@@ -179,7 +187,7 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, 
         const f: TslNode = gap(float(0)).toVar();
         const sP: TslNode = float(0).toVar();
         const fP: TslNode = f.toVar();
-        Loop(MARCH, () => {
+        if (march > 0) Loop(march, () => {
           If(f.lessThanEqual(0.005), () => {
             Break();
           });
@@ -208,8 +216,9 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, 
     const v: TslNode = vec4((veilOutput as (this: NodeMaterial, ...a: unknown[]) => TslNode).call(this, builder, outputNode)).toVar();
     if (showV) return vec4(log2(max(v.rgb, vec3(1e-6, 1e-6, 1e-6))).negate().div(20), 1);
     const most: TslNode = max(max(v.r, v.g), v.b).toVar();
-    const filling: TslNode = ready.greaterThan(0.5).and(normalize(positionWorld.sub(cameraPosition)).y.lessThan(-GRAZE));
-    If(most.greaterThanEqual(select(filling, thr, float(THRESHOLD))), () => {
+    const filling: TslNode = ready.greaterThan(0.5);
+    const steep: TslNode = normalize(positionWorld.sub(cameraPosition)).y.lessThan(-graze);
+    If(most.greaterThanEqual(select(filling, select(steep, thr, grazeThr), float(THRESHOLD))), () => {
       Discard();
     });
     if (!bed) return debug ? vec4(1, 0, 1, 1) : vec4(0, 0, 0, 1);
@@ -254,7 +263,7 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, 
     const f = mesh.userData.force as boolean | null;
     mesh.visible = f ?? (always || ctx.camera.position.y - solver.level < LOW);
     if (bed) {
-      bed.tick(mesh.visible);
+      bed.tick(ctx.camera.position.y - solver.level >= LOW);
       ctx.renderer.getDrawingBufferSize(px);
       pixelAngle.value = (2 * Math.tan((ctx.camera.fov * Math.PI) / 360)) / Math.max(1, px.y);
     }
