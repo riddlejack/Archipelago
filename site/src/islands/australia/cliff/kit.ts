@@ -52,7 +52,9 @@ export const STRETCH = { wall: 'A', s0: 34, s1: 186, lay0: 22.4, lay1: 226.1 };
 const END = 14;
 const END_DIVE = 1.8;
 /** Tiers: the first's foot, the step between tiers, the overlap; pieces: their length and overlap (metres). */
-const TIER = { y0: -1.6, step: 5.8, over: 2.4, jitter: 0.6, n: 9 };
+// (r2) tiers of 4.6 m (the first draft's 6.2): a piece 8.2 m tall with its overlaps fits every scan's window, so no
+// tier falls short of the next and leaves a hole to the sunk sheet (the dark gap under a jagged foot up close)
+const TIER = { y0: -1.6, step: 4.6, over: 2.4, jitter: 0.6, n: 11 };
 const LEN = [8, 15];
 const OVER = 3.0;
 /** (r2) How far a piece's edge dives behind over the outer half of its overlap: past the relief's whole range
@@ -86,6 +88,8 @@ const MIX = [
   [0.2, 0.4, 0.4],
   [0.25, 0.45, 0.3],
   [0.25, 0.45, 0.3],
+  [0.3, 0.45, 0.25],
+  [0.3, 0.45, 0.25],
   [0.3, 0.45, 0.25],
   [0.3, 0.45, 0.25],
   [0.3, 0.45, 0.25],
@@ -245,7 +249,22 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       }
       ds.sort((a, b) => a - b);
       const mean = ds.reduce((a, b) => a + b, 0) / ds.length;
-      out.push(2 * (ds[Math.floor(ds.length * 0.98)] - mean) + (mean - ds[Math.floor(ds.length * 0.02)]));
+      // and its holes (the bake dropped what was not face): the share of its height in 0.5 m bins no triangle spans,
+      // each a window to the sunk sheet
+      const nb = Math.max(1, Math.ceil((sc.top[c] - sc.foot[c]) / 0.5));
+      const hit = new Uint8Array(nb);
+      for (let t = L.cols[c] * 3; t < L.cols[c + 1] * 3; t += 3) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let q = 0; q < 3; q++) {
+          const vv = L.pos[L.index[t + q] * 3 + 1] * Q;
+          lo = Math.min(lo, vv);
+          hi = Math.max(hi, vv);
+        }
+        for (let j = Math.max(0, Math.floor((lo - sc.foot[c]) / 0.5)); j <= Math.min(nb - 1, Math.floor((hi - sc.foot[c]) / 0.5)); j++) hit[j] = 1;
+      }
+      const holes = 1 - hit.reduce((a, b) => a + b, 0) / nb;
+      out.push(2 * (ds[Math.floor(ds.length * 0.98)] - mean) + (mean - ds[Math.floor(ds.length * 0.02)]) + 12 * holes);
     }
     return out;
   });
@@ -425,8 +444,17 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
               const eS = Math.min(al, p.len - al);
               const eY = Math.min(y - p.y, p.y + p.h - y);
               const eEnd = Math.min(sv - STRETCH.lay0, STRETCH.lay1 - sv);
-              const dive = Math.max(EDGE * Math.max(1 - smooth(0, OVER / 2, eS), 1 - smooth(0, TIER.over / 2, eY)), 0.5 * smooth(brink - 0.4, brink + 0.4, y), END_DIVE * (1 - smooth(0, END, eEnd)));
-              const dr = (dd + p.bias) * GAIN;
+              // (r2) a top or bottom edge dives further by as far as the sheet stands in front of the sheet 2.5 m past
+              // it (under the overhang the upper tier's foot hung in front of the lower tier as a jagged lip)
+              let stepY = 0;
+              if (eY < TIER.over / 2) {
+                const yo = y - p.y < p.y + p.h - y ? -2.5 : 2.5;
+                const q1 = pointAt(sheet, sv, Math.min(brink, Math.max(yc + yo, ground, talus + 0.4))).p;
+                stepY = Math.max(0, ((q0[0] - q1[0]) * nx + (q0[2] - q1[2]) * nz) / nl);
+              }
+              const dive = Math.max(EDGE * (1 - smooth(0, OVER / 2, eS)), (EDGE + stepY) * (1 - smooth(0, TIER.over / 2, eY)), 0.5 * smooth(brink - 0.4, brink + 0.4, y), END_DIVE * (1 - smooth(0, END, eEnd)));
+              // (r2) and its relief calms toward the stretch's ends, nearer the painted face's
+              const dr = (dd + p.bias) * GAIN * (0.45 + 0.55 * smooth(0, END, eEnd));
               const out = (dr < 0 ? -RELIEF[0] * Math.tanh(-dr / RELIEF[0]) : RELIEF[1] * Math.tanh(dr / RELIEF[1])) - dive;
               pos3.set(q0[0] + (nx / nl) * out, y, q0[2] + (nz / nl) * out);
               P.push(pos3.x, pos3.y, pos3.z);
