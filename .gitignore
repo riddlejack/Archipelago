@@ -15,3 +15,5 @@ site/public/_islands/holy-cities/*.bin
 site/public/_islands/australia/stacks/*.bin
 # the seas' warm starts over 1 MB (reproduced by pipeline/water_warm.mjs; Wyoming's folder ignores its own .bin)
 site/public/_islands/australia/sea-*.bin
+# the islands page's fallback stills and films (reproduced by tools/ship/fallback-capture.mjs from a static build)
+site/public/_islands/*/fallback/

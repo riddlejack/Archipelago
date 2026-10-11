@@ -27,17 +27,21 @@
 // chooses the words' inks from the sky behind them (`?text=ink`, the default: dark ink on a light sky) or asks the
 // engine to darken the sky toward the top edge under light words (`?text=veil`); frame.ts, inkTheWords.
 //
+// THE FALLBACK. Where the live island cannot run well (a phone, a machine too slow for it, a browser that cannot draw
+// it, a failed load), its still or a short film of it stands in its place, and ?fallback=still|film forces it;
+// ?poster=1 shows the still while the island loads. All of it is fallback.ts, called at the lines marked with it.
+//
 // Hidden rooms (site/src/lib/live.ts) are left out of the switch unless the address names one.
 // Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click, ?text=veil,
 // ?frame=off (each island as its thread framed it, words or no words), ?fail=<name> (that island's load fails:
 // for the check), and the engine's and the islands' own switches.
 // Checks: window.__islandsPage { state(), idle(), go(name) }; the engine's window.__island is the mounted island's.
-import { mountIsland } from '../index';
 import type { ArrivalShown, IslandHandle } from '../types';
 import { clearTheWords, inkTheWords, wordsBand, type TextChoice } from './frame';
 import { LOAD } from './load';
 import { HIDDEN_ROOMS } from '../../lib/live';
 import { COPIED, ORDER, type IslandId } from './words';
+import { engine, makeFallback } from './fallback';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -142,6 +146,22 @@ export function startPage(): void {
   /** the room whose words are up (the page's HTML shows the first before this runs); null while they are down */
   let said: number | null = wanted;
   let waiters: (() => void)[] = [];
+  // fallback.ts: the island's still or film in its place where the live island cannot run well (and ?poster=1)
+  const fb = makeFallback(host, q, {
+    release: async (h) => {
+      if (running || entering || handle !== h) return false;
+      const a = awake;
+      await sleepIsland();
+      awake = a;
+      return true;
+    },
+    again: () => {
+      if (running || entering) return;
+      awake = null;
+      up = false; // the picture stays up while the island loads behind it
+      void run();
+    },
+  });
 
   // ---- what shows
   const mark = (i: number): void => {
@@ -226,6 +246,20 @@ export function startPage(): void {
         const target = wanted;
         say(target);
         setFault(false);
+        if (fb.wants(NAV[target])) {
+          const shown = await fb.show(NAV[target]); // fallback.ts: its picture, in place of the island
+          if (wanted !== target) continue;
+          awake = target;
+          if (!shown) setFault(true);
+          else {
+            await frame();
+            host!.style.opacity = '1';
+            up = true;
+            await sleep(fadeMs());
+          }
+          continue;
+        }
+        fb.beforeMount(NAV[target]);
         try {
           if (q.get('fail') === NAV[target]) throw new Error(`islands page: ${NAV[target]} was asked to fail (?fail)`);
           const woken = await LOAD[NAV[target]](q);
@@ -243,14 +277,14 @@ export function startPage(): void {
               else if (own.prompt !== undefined) b.textContent = own.prompt;
             }
           }
-          const h: Handle = await mountIsland(host!, woken.def);
+          const h: Handle = await (await engine()).mountIsland(host!, woken.def);
           handle = h;
           awake = target;
           // the arrows are this page's switch (left and right; up and down do nothing here): W A S D travel
           h.ctx.rig.arrows = false;
           // the engine fades its canvas in by itself; here the host carries the fade, so the canvas is simply there
           const canvas = host!.querySelector('canvas');
-          if (canvas) {
+          if (canvas && !fb.reveal(canvas)) {
             canvas.style.transition = 'none';
             canvas.style.opacity = '1';
           }
@@ -265,6 +299,7 @@ export function startPage(): void {
               if (e.type === 'up' && e.point) void enter();
             });
           } else woken.wire?.(h);
+          fb.watch(h, NAV[target]);
           // the toy's prompt goes at the first click on the slab, for the rest of this visit to the page
           const id = NAV[target];
           h.onPick((e) => {
@@ -276,8 +311,8 @@ export function startPage(): void {
           console.error(e);
           await sleepIsland();
           host!.replaceChildren(); // a canvas a failed mount may have left
-          if (wanted === target) {
-            awake = target; // nothing more to try for this room: the void, and one line
+          if (wanted === target && !fb.failed(NAV[target])) {
+            awake = target; // nothing more to try for this room (and no picture of it): the void, and one line
             setFault(true);
           }
           continue;
@@ -347,7 +382,7 @@ export function startPage(): void {
         // island's page, and the navigation holds his photograph. The room's hold counts from that frame.
         const at = await mark.show();
         if (at !== null) presentedAt = Date.now() - (performance.now() - at);
-      }
+      } else if (!handle && awake === wanted && up) shown = await fb.door(NAV[wanted]); // fallback.ts: on its picture
     } catch (e) {
       mark?.drop();
       console.error(e);
@@ -372,6 +407,7 @@ export function startPage(): void {
     const voidWords = document.querySelector<HTMLElement>('[data-void]');
     if (voidWords) voidWords.style.transition = voidWords.style.opacity = '';
     void handle?.ascend?.();
+    fb.back();
   });
 
   // ---- hands

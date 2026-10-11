@@ -20,10 +20,12 @@
 // a drag that starts on a word still turns the island.
 // Phone width (under 720 px): the row of names goes; the current name stands under the island between the two
 // arrows, and a swipe left or right on those words switches. A drag on the island still orbits.
+// Where the island's still or film stands in for it (islands/page/fallback.ts), the same words stand round the
+// picture; on a phone the picture fills the window above the strip, and one quiet line offers the live island.
 import { ROOMS } from '../photography/_home/_home';
 import { content } from '../../lib/content';
 import { HIDDEN_ROOMS } from '../../lib/live';
-import { CONTROLS, CREDIT, FAULT, GLANCE, LABELS, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING } from '../../islands/page/words';
+import { CONTROLS, CREDIT, FAULT, GLANCE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING } from '../../islands/page/words';
 
 const rooms = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
@@ -112,6 +114,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
           ))
         }
         <p class="foot__controls">{CONTROLS}</p>
+        <button class="foot__live" type="button" data-live hidden>{LIVE}</button>
         {
           prompts.map((c) => (
             <p class="foot__prompt" data-for-room={c.id} data-prompt data-off hidden={c.id !== firstShown}>
@@ -423,6 +426,32 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     }
   }
 
+  /* a picture in the island's place (islands/page/fallback.ts): nothing to drag; the line that offers the island live */
+  html[data-fallback] #island {
+    cursor: default;
+  }
+  .foot__live {
+    display: block;
+    margin: 8px 0 0 auto;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--ink-muted);
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .foot__live[hidden] {
+    display: none;
+  }
+  .foot__live:hover,
+  .foot__live:focus-visible {
+    color: var(--ink);
+  }
+
   /* the door is open: nothing else answers while the descent plays */
   html[data-entering] .rooms a,
   html[data-entering] .arrow {
@@ -438,6 +467,14 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     }
     .rooms {
       display: none;
+    }
+    .foot__live {
+      margin: 4px 0 0;
+    }
+    /* the picture ends where the strip begins: its words stand in the void, in the page's own inks */
+    html[data-fallback] .strip {
+      --ink: #ebe7e0;
+      --ink-muted: #a8a39a;
     }
     .foot {
       top: calc(var(--edge) + 28px);

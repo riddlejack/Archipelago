@@ -1,0 +1,22 @@
+{
+  "made": "2026-10-11T00:19",
+  "islands": {
+    "abisko": {
+      "wide": {
+        "w": 1440,
+        "h": 900,
+        "ink": "#ebe7e0",
+        "muted": "#a8a39a",
+        "film": false
+      },
+      "tall": {
+        "w": 390,
+        "h": 656,
+        "ink": "#ebe7e0",
+        "muted": "#a8a39a",
+        "film": false
+      },
+      "v": "ef917e05"
+    }
+  }
+}

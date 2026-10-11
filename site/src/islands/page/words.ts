@@ -68,6 +68,10 @@ export const PROMPT: Partial<Record<IslandId, string>> = {};
 /** STAND-IN (round four). What the page says for about a second and a half after C copies the view. */
 export const COPIED = 'View copied';
 
+/** STAND-IN (islands-ship-r6, October 10, 2026). On a phone the page shows each island's still or film
+ *  (page/fallback.ts); this one quiet line under the standing line loads the live island instead, for the visit. */
+export const LIVE = 'See this island live';
+
 /** STAND-IN. The one quiet line when an island does not come up. */
 export const FAULT = 'This island did not load.';
 
