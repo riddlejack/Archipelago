@@ -81,6 +81,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, cameraPosition, clamp, cos, dFdx, dFdy, dot, exp, float, fwidth, length, max, min, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, sqrt, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
+import { touchOn } from '../touches/switch';
 import type { Cut } from './cut';
 import { SPAN_MIN, type Env } from './light';
 import { UNDER_LAYER } from './ground';
@@ -382,7 +383,7 @@ function chordOf(pts: PathPoint[], i0: number, i1: number, t0: number, t1: numbe
 
 /** The wake, made before the island's def so the surface finds its hook; null with ?ferry=off or ?wake=off. */
 export function createWake(q: URLSearchParams, env: Env): Wake | null {
-  if (q.get('ferry') === 'off' || q.get('wake') === 'off') return null;
+  if (!touchOn(q, 'ferry') || q.get('wake') === 'off') return null;
   const P = Array.from({ length: N }, () => uniform(new THREE.Vector4(0, 0, -1e4, 0)));
   const S = Array.from({ length: N - 1 }, () => uniform(new THREE.Vector4(1, 0, 1, 1)));
   const C = CHUNKS.map(() => uniform(new THREE.Vector4(0, 0, 0, 0)));
@@ -668,7 +669,7 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
   hall.updateMatrix();
   group.add(hall);
   const none: Ferries = { object: group, mount: () => {} };
-  if (q.get('ferry') === 'off') return none;
+  if (!touchOn(q, 'ferry')) return none;
   // the shadows on the water once the sun reaches the boats (createShadow; ?shadow=off without)
   const shadows = q.get('shadow') === 'off' ? null : { hall: createShadow(cut, env, HALLSTATT_SHADOW, 'ferry Hallstatt shadow'), crossing: createShadow(cut, env, CROSSER_SHADOW, 'ferry crossing shadow') };
   if (shadows) group.add(shadows.hall.mesh, shadows.crossing.mesh);

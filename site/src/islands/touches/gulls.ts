@@ -35,7 +35,7 @@
 // the scene from the build, so the reveal's unseen frame makes its pipeline (engine.ts compileAll). Outside the slab
 // nothing of it is drawn (the mask), though the paths are kept inside.
 //
-// Switches: ?gulls=off leaves them out; ?gulls=<n> sets how many fly.
+// Switches: off by default; ?gulls=on (or ?touches=on) brings them, ?gulls=<n> sets how many fly.
 //
 // Species (sources in SOURCES.md): the yellow-legged gull, Larus michahellis (Cap de Formentor): 52 to 68 cm, span 120
 // to 155 cm; white, a mid-grey mantle (Kodak grey 4 to 6), black wingtips with white mirrors, a yellow bill with a red
@@ -48,6 +48,7 @@ import {
   positionLocal, positionWorld, screenSize, select, sign, sin, smoothstep, step, textureLoad, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
+import { touchOn } from './switch';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -866,7 +867,7 @@ const tLandSafe = (t: number, t0: number, t1: number) => t > t0 + 1.5 && t < t1 
 export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   const q = ctx.query;
   const sw = q.get('gulls');
-  if (sw === 'off' || sw === '0') return null;
+  if (!touchOn(q, 'gulls')) return null;
   const count = sw && Number.isFinite(Number(sw)) ? Math.max(1, Math.min(24, Math.round(Number(sw)))) : o.count;
   const st = findBrink(ctx, o.coast);
   if (st.length < 4) {
