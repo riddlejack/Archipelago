@@ -52,15 +52,19 @@
 // slope). Per frame the bow's point, the clock and the bound are sent (a vec4, a vec3 and a float); the other points
 // only at a step; nothing while the clock is held or the wake has faded (the hook then costs one test per lake pixel).
 // Its cost: a pixel gets anything of the wake only inside 8 y^2 < 1.3 x^2 of its nearest point, at an age under
-// AGE[1], where the boat had way on, and that is a narrow wedge of the bound's circle; so the CPU lays capsules round
-// it (capsuleOf, olderCapsules: the bow's segment each frame, the older path in up to three runs at each step) and a pixel
-// outside them keeps its zero after four distance tests. Inside, the nearest-point loop takes each segment's run and
-// inverse lengths from the CPU (S), the waves are made only where they have any height and the stern wash's noise
-// only where the wash is. Drawn the same (the capsules drop nothing: the hook with and without them differs by under
-// 1e-9 at every pixel of the close view over the lake; against the hook before, float rounding, under 1e-5 at all
-// but a few pixels).
+// AGE[1], where the boat had way on, and that is a narrow wedge of the bound's circle. So at each step the CPU lays
+// the older path in fixed chunks of CHUNK segments, each by its chord, how far its points stray from it and how far
+// its wake reaches from it (chordOf, segmentReach); a pixel beyond the reach of the bow's segment and of every chord
+// keeps its zero after six distance tests. Inside, the nearest-point search visits only the chunks that can hold
+// the nearest (no nearer than their chord less their stray, against the nearest chord plus its stray), in order as
+// the plain loop, so the same segment wins; each segment's run and inverse lengths are the CPU's (S). The waves are
+// made only where they have height, the stern wash's noise only where the wash is, its dashes only on a streak and
+// its burst only in its first 30 m. Drawn the same: with these tests and without them the hook differs by under
+// 1e-9 at every pixel of the close view and of the low one below; against the hook before, by float rounding
+// (under 1.5e-4 at all but 10 and 167 pixels).
 // At his close view over the lake (1468, 30, 490, ?ferryt=95) the wake cost 1.5 ms of GPU and now 0.13; from 5 m
-// over the trail looking back along it (1350, 5, 345, heading 30.6), where the wedge is the whole lake, 1.6 and 1.4.
+// over the trail looking back along it (1350, 5, 345, heading 30.6), where the wedge is the whole lake, 1.6 and 1.4
+// before the chunked search and the wash's early outs (their cost not yet measured).
 //
 // ?ferry=off leaves out the crossing boat and its wake (the Hallstatt stays at its berth as on main); ?wake=off the
 // wake alone (no hook: the surface's pipeline as main's); ?shadow=off the boats' shadows on the water (createShadow);
@@ -320,11 +324,12 @@ export interface Wake {
   P: { value: THREE.Vector4 }[];
   /** per segment (P[i] to P[i + 1]): its run x, z, the inverse of its squared length, of its length */
   S: { value: THREE.Vector4 }[];
-  /** the capsules round the wedge (olderCapsules): each one's start x, z and run x, z; their runs' inverse squared
-   *  lengths; their squared radii (-1 for none) */
+  /** per chunk of the older path (CHUNKS): its chord's start x, z and run x, z; the run's inverse squared length,
+   *  how far the chunk strays from it, the square of how far its wake reaches from it (-1 for none) */
   C: { value: THREE.Vector4 }[];
-  uCI: { value: THREE.Vector4 };
-  uCR: { value: THREE.Vector4 };
+  CX: { value: THREE.Vector4 }[];
+  /** the square of how far the bow's segment's wake reaches (-1 for none) */
+  uBowR2: { value: number };
   uNow: { value: number };
   /** the circle (x, z, radius) outside which nothing of the wake is drawn */
   uBound: { value: THREE.Vector3 };
@@ -342,16 +347,15 @@ const noise = (p: TslNode): TslNode => {
   return mix(ab, cd, u.y);
 };
 
-/** The capsules round the wake's wedge: the bow's segment, and the older path in up to CAPSULES - 1 runs. A pixel
- *  draws anything of the wake only inside 8 y^2 / x^2 < 1.3 of its nearest point (the steepness is gone there, and
- *  the stern wash lies well inside it), at an age under AGE[1] and where the boat had way on; so round segment i it
- *  lies within R_i = 0.41 max(U, 0.4) age (U and age the segment's largest under AGE[1]; x is at least 0.5), and
- *  round a run of segments within the largest R_i plus how far the run's points stray from its chord. The runs
- *  are the split of the older path that leaves the least area; the bow's own is laid each frame. */
-const CAPSULES = 4;
+/** The path's older segments (1 to N - 2; 0 is the bow's) in fixed chunks of CHUNK, for the search and the wedge. */
+const CHUNK = 3;
+const CHUNKS: [number, number][] = [];
+for (let i = 1; i < N - 1; i += CHUNK) CHUNKS.push([i, Math.min(i + CHUNK - 1, N - 2)]);
 type PathPoint = { x: number; z: number; T: number; v: number };
-type Capsule = { ax: number; az: number; bx: number; bz: number; r: number } | null;
-/** (for any clock from t0 to t1) */
+/** How far from segment a to b its wake can reach, for any clock from t0 to t1, or -1 if it has none. A pixel gets
+ *  anything of the wake only inside 8 y^2 / x^2 < 1.3 of its nearest point (the steepness is gone there, and the
+ *  stern wash lies well inside it), at an age under AGE[1] and where the boat had way on; so round the segment it
+ *  lies within 0.41 max(U, 0.4) age (U and age the segment's largest under AGE[1]; x is at least 0.5). */
 function segmentReach(a: PathPoint, b: PathPoint, t0: number, t1: number): number {
   const v = Math.max(a.v, b.v);
   const young = t0 - Math.max(a.T, b.T);
@@ -359,31 +363,19 @@ function segmentReach(a: PathPoint, b: PathPoint, t0: number, t1: number): numbe
   const old = Math.min(t1 - Math.min(a.T, b.T), AGE[1]);
   return 0.41 * Math.max(Math.max(v, 0.4) * old, 0.5) + 0.5;
 }
-function capsuleOf(pts: PathPoint[], i0: number, i1: number, t0: number, t1: number): Capsule {
+/** A chunk of the path (points i0 to i1) by its chord: how far its points stray from the chord, and how far its wake
+ *  reaches from it (the largest of its segments' reach plus the stray; -1 for none). */
+function chordOf(pts: PathPoint[], i0: number, i1: number, t0: number, t1: number) {
   let reach = -1;
   for (let i = i0; i < i1; i++) reach = Math.max(reach, segmentReach(pts[i], pts[i + 1], t0, t1));
-  if (reach < 0) return null;
-  const ax = pts[i0].x, az = pts[i0].z, bx = pts[i1].x, bz = pts[i1].z;
-  const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez;
+  const ax = pts[i0].x, az = pts[i0].z, ex = pts[i1].x - ax, ez = pts[i1].z - az, l2 = ex * ex + ez * ez;
   let stray = 0;
   for (let i = i0 + 1; i < i1; i++) {
     const dx = pts[i].x - ax, dz = pts[i].z - az;
     const f = l2 > 1e-8 ? Math.min(Math.max((dx * ex + dz * ez) / l2, 0), 1) : 0;
     stray = Math.max(stray, Math.hypot(dx - ex * f, dz - ez * f));
   }
-  return { ax, az, bx, bz, r: reach + stray + 0.5 };
-}
-const capsuleArea = (c: Capsule) => (c ? Math.hypot(c.bx - c.ax, c.bz - c.az) * 2 * c.r + Math.PI * c.r * c.r : 0);
-/** pts[1..] split into up to CAPSULES - 1 runs of the least summed area, good for clocks t0 to t1 */
-function olderCapsules(pts: PathPoint[], t0: number, t1: number): Capsule[] {
-  const n = pts.length - 1; // the last index
-  let best: Capsule[] = [], bestA = Infinity;
-  for (let s1 = 2; s1 <= n; s1++) for (let s2 = s1; s2 <= n; s2++) {
-    const cs = [capsuleOf(pts, 1, s1, t0, t1), s2 > s1 ? capsuleOf(pts, s1, s2, t0, t1) : null, s2 < n ? capsuleOf(pts, s2, n, t0, t1) : null];
-    const area = cs.reduce((a, c) => a + capsuleArea(c), 0);
-    if (area < bestA) { bestA = area; best = cs; }
-  }
-  return best;
+  return { ax, az, ex, ez, inv: l2 > 1e-8 ? 1 / l2 : 0, stray, reach: reach < 0 ? -1 : reach + stray + 0.5 };
 }
 
 /** The wake, made before the island's def so the surface finds its hook; null with ?ferry=off or ?wake=off. */
@@ -391,9 +383,9 @@ export function createWake(q: URLSearchParams): Wake | null {
   if (q.get('ferry') === 'off' || q.get('wake') === 'off') return null;
   const P = Array.from({ length: N }, () => uniform(new THREE.Vector4(0, 0, -1e4, 0)));
   const S = Array.from({ length: N - 1 }, () => uniform(new THREE.Vector4(1, 0, 1, 1)));
-  const C = Array.from({ length: CAPSULES }, () => uniform(new THREE.Vector4(0, 0, 0, 0)));
-  const uCI = uniform(new THREE.Vector4(0, 0, 0, 0));
-  const uCR = uniform(new THREE.Vector4(-1, -1, -1, -1));
+  const C = CHUNKS.map(() => uniform(new THREE.Vector4(0, 0, 0, 0)));
+  const CX = CHUNKS.map(() => uniform(new THREE.Vector4(0, 0, -1, 0)));
+  const uBowR2 = uniform(-1);
   const uNow = uniform(0);
   const uBound = uniform(new THREE.Vector3(0, 0, 0));
   const uOn = uniform(0);
@@ -404,25 +396,17 @@ export function createWake(q: URLSearchParams): Wake | null {
       const fw: TslNode = fwidth(xz);
       const foot: TslNode = max(max(fw.x, fw.y), 1e-3).toVar();
       const out: TslNode = vec3(0, 0, 0).toVar();
-      // the wake's ground: inside the bound and inside one of the capsules round the wedge (olderCapsules); nothing
-      // of the wake lies outside them, so a pixel there keeps the zero it would have got
-      const capsule = (k: number): TslNode => {
-        const c = 'xyzw'[k];
-        const d: TslNode = xz.sub(C[k].xy);
-        const e: TslNode = d.sub(C[k].zw.mul(clamp(dot(d, C[k].zw).mul((uCI as any)[c]), 0, 1)));
-        return dot(e, e).lessThan((uCR as any)[c]);
-      };
       const inBound: TslNode = uOn.greaterThan(0.5).and(length(xz.sub(uBound.xy)).lessThan(uBound.z));
-      If(inBound.and(capsule(0).or(capsule(1)).or(capsule(2)).or(capsule(3))), () => {
+      If(inBound, () => {
         // the nearest point of the path: its distance, the clock and speed the bow passed it at, the way back
         // along the path there and the way out across it (each segment's run, its length's inverse square and
-        // its direction are the CPU's, S and D)
+        // inverse are the CPU's, S)
         const bestD: TslNode = float(1e12).toVar();
         const bestT: TslNode = float(-1e4).toVar();
         const bestU: TslNode = float(0).toVar();
         const bestB: TslNode = vec2(1, 0).toVar();
         const bestL: TslNode = vec2(0, 1).toVar();
-        for (let i = 0; i < N - 1; i++) {
+        const segment = (i: number) => {
           const d: TslNode = xz.sub(P[i].xy).toVar();
           const f: TslNode = clamp(dot(d, S[i].xy).mul(S[i].z), 0, 1).toVar();
           const lv: TslNode = d.sub(S[i].xy.mul(f)).toVar();
@@ -433,7 +417,32 @@ export function createWake(q: URLSearchParams): Wake | null {
           bestU.assign(select(near, mix(P[i].w, P[i + 1].w, f), bestU));
           bestB.assign(select(near, S[i].xy.mul(S[i].w), bestB));
           bestL.assign(select(near, lv, bestL));
-        }
+        };
+        // the bow's segment first, then each chunk's distance from its chord
+        segment(0);
+        const chord: TslNode[] = CHUNKS.map((_, k) => {
+          const d: TslNode = xz.sub(C[k].xy);
+          const e: TslNode = d.sub(C[k].zw.mul(clamp(dot(d, C[k].zw).mul(CX[k].x), 0, 1)));
+          return dot(e, e).toVar();
+        });
+        // the wake's ground: within reach of the bow's segment or of a chunk's chord; nothing of the wake lies
+        // outside, so a pixel there keeps the zero it would have got
+        let ground: TslNode = bestD.lessThan(uBowR2);
+        CHUNKS.forEach((_, k) => { ground = ground.or(chord[k].lessThan(CX[k].z)); });
+        If(ground, () => {
+          // the search: a chunk's segments are all within its stray of its chord, and the chord within its stray
+          // of them, so the nearest lies in a chunk no farther (less its stray) than the nearest bound (plus); the
+          // others are passed over. In order, as the plain loop, so the same segment wins a tie.
+          const dc: TslNode[] = chord.map((c2) => sqrt(c2).toVar());
+          let ub: TslNode = sqrt(bestD);
+          CHUNKS.forEach((_, k) => { ub = min(ub, dc[k].add(CX[k].y)); });
+          const reach: TslNode = ub.add(0.01).toVar();
+          CHUNKS.forEach(([a, b], k) => {
+            const lb: TslNode = dc[k].sub(CX[k].y).sub(0.01);
+            If(lb.lessThanEqual(reach).and(lb.lessThanEqual(0).or(lb.mul(lb).lessThan(bestD))), () => {
+              for (let i = a; i <= b; i++) segment(i);
+            });
+          });
         const y: TslNode = max(sqrt(bestD), 0.05).toVar();
         const age: TslNode = uNow.sub(bestT).toVar();
         const Uc: TslNode = max(bestU, 0.4).toVar();
@@ -485,19 +494,27 @@ export function createWake(q: URLSearchParams): Wake | null {
         const rough: TslNode = vec2(0, 0).toVar();
         If(wash.greaterThan(0), () => {
           const wander: TslNode = noise(xz.div(30)).sub(0.5).mul(2.4);
-          const streak: TslNode = smoothstep(0.45, 0.95, sin(y.add(wander).mul(2.2)).mul(0.5).add(0.5));
-          const dashes: TslNode = smoothstep(0.38, 0.72, noise(xz.div(9)).mul(0.65).add(noise(xz.div(3.5)).mul(0.35)));
-          const burst: TslNode = F(1).sub(smoothstep(4, 30, behind)).mul(noise(xz.div(1.8)).mul(0.6).add(0.4));
-          white.assign(clamp(wash.mul(max(streak.mul(dashes), burst)).mul(0.9), 0, 1));
+          const streak: TslNode = smoothstep(0.45, 0.95, sin(y.add(wander).mul(2.2)).mul(0.5).add(0.5)).toVar();
+          // (the dashes only on a streak, the burst only in its first 30 m: elsewhere each is nought)
+          const dashed: TslNode = float(0).toVar();
+          If(streak.greaterThan(0), () => {
+            dashed.assign(streak.mul(smoothstep(0.38, 0.72, noise(xz.div(9)).mul(0.65).add(noise(xz.div(3.5)).mul(0.35)))));
+          });
+          const burst: TslNode = float(0).toVar();
+          If(behind.lessThan(30), () => {
+            burst.assign(F(1).sub(smoothstep(4, 30, behind)).mul(noise(xz.div(1.8)).mul(0.6).add(0.4)));
+          });
+          white.assign(clamp(wash.mul(max(dashed, burst)).mul(0.9), 0, 1));
           rough.assign(vec2(sin(dot(xz, vec2(1.7, 0.9)).add(uNow.mul(1.3))), cos(dot(xz, vec2(-0.8, 1.9)).sub(uNow.mul(1.1)))).mul(wash).mul(0.03));
         });
         const eL: TslNode = bestL.div(y);
         const world: TslNode = bestB.mul(local.x).add(eL.mul(local.y)).add(rough);
         out.assign(vec3(world.x, world.y, white));
+        });
       });
       return out;
     })();
-  return { slopes, P, S, C, uCI, uCR, uNow, uBound, uOn };
+  return { slopes, P, S, C, CX, uBowR2, uNow, uBound, uOn };
 }
 
 /** A boat's shadow on the lake (round six's touches). The lake lies in the ridges' shade until the light raster says
@@ -735,12 +752,6 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
     const ex = b.x - a.x, ez = b.z - a.z, l2 = Math.max(ex * ex + ez * ez, 1e-4);
     u.value.set(ex, ez, 1 / l2, 1 / Math.sqrt(l2));
   };
-  const setCapsule = (k: number, c: Capsule) => {
-    const ex = c ? c.bx - c.ax : 0, ez = c ? c.bz - c.az : 0, l2 = ex * ex + ez * ez;
-    wake!.C[k].value.set(c ? c.ax : 0, c ? c.az : 0, ex, ez);
-    wake!.uCI.value.setComponent(k, l2 > 1e-8 ? 1 / l2 : 0);
-    wake!.uCR.value.setComponent(k, c ? c.r * c.r : -1);
-  };
   const feed = (T: number, st: FerryState) => {
     if (!wake) return;
     const k = Math.floor(T / STEP);
@@ -753,9 +764,14 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
         const [x, z] = bowOf(si);
         lastStep.push({ x, z, T: Ti, v: si.speed });
       }
-      // the older segments' runs and their capsules, good for this whole step
+      // the older segments' runs and their chunks' chords, good for this whole step
       for (let i = 1; i < N - 1; i++) setRun(wake.S[i], lastStep[i - 1], lastStep[i]);
-      olderCapsules([lastStep[0], ...lastStep], k * STEP, (k + 1) * STEP).forEach((c, j) => setCapsule(j + 1, c));
+      const pts = [lastStep[0], ...lastStep]; // pts[i] is P[i] (the bow's place is not read)
+      CHUNKS.forEach(([a, b], j) => {
+        const c = chordOf(pts, a, b + 1, k * STEP, (k + 1) * STEP);
+        wake.C[j].value.set(c.ax, c.az, c.ex, c.ez);
+        wake.CX[j].value.set(c.inv, c.stray, c.reach < 0 ? -1 : c.reach * c.reach, 0);
+      });
     }
     const moving = st.speed > 0.05 || lastStep.some((p) => p.v > 0.05 && T - p.T < AGE[1]);
     if (!moving && !wakeOn) return;
@@ -770,10 +786,11 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
       x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
     });
     wake.uNow.value = T;
-    // the bow's segment and its capsule, now
+    // the bow's segment and its wake's reach, now
     const bow: PathPoint = { x: bx, z: bz, T, v: st.speed };
     setRun(wake.S[0], bow, lastStep[0]);
-    setCapsule(0, capsuleOf([bow, lastStep[0]], 0, 1, T, T));
+    const r = segmentReach(bow, lastStep[0], T, T);
+    wake.uBowR2.value = r < 0 ? -1 : r * r;
     // round the path, as far as the wake can spread from it (19.47 degrees of the path behind the bow)
     const spread = 0.36 * CRUISE * AGE[1] + 10;
     wake.uBound.value.set((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + spread);
