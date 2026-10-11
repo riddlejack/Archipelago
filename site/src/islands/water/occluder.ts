@@ -19,9 +19,11 @@
 // lowers that). The depth read (renderer.ts, the pick): over hidden water it finds a point DEPTH under the
 // surface instead of the bed. It rides on the veil (a child of its mesh), so whatever hides the veil hides
 // it, the mirror's draw included; it casts and takes no shadow.
-// It costs what the veil costs (its picture once a pixel of sea, plus a discard), so it is worth having only where
-// the ground under the sea is costly and hidden; `?bed=all` draws the bed everywhere (the before), and
-// `?bed=debug` paints the occluded pixels magenta (no ground skipped: for seeing where it acts).
+// It costs what the veil costs (its picture once a pixel of the sheet, land in front included, plus a discard), so
+// it is drawn only where that pays (TURBID, LOW below). Measured on his Mac, GPU timestamps, Australia with its
+// surf up, on against off in one page: 2 m over the sea 28.7 to 22.0 ms; 10 m 28.2 to 24.6; 40 m 29.9 to 30.1;
+// the start view 18.4 to 19.4 (so off there). `?bed=all` draws the bed everywhere (the before), `?bed=on` draws it at
+// every height on any island, `?bed=debug` paints where it acts magenta (no ground skipped), `?bed=v` the factor.
 import { Mesh } from 'three';
 import {
   Discard,
@@ -52,9 +54,9 @@ import type { IslandContext, TslNode } from '../types';
 import type { Solver } from './solver';
 
 /** The veil's factor (linear, its largest channel, after the air) under which the bed is not drawn: what the frame
- *  loses is the bed's light times it. Swept on Australia's low view with its surf up, in one page at one island
- *  time, the frame against the bed drawn everywhere: 1/500 no pixel off by more than run-to-run; 1/256 0.5% of the
- *  pixels off by one 8-bit level, none by two more than before; 1/128 4% by one and 50 pixels by 7 or more. */
+ *  loses is the bed's light times it. Swept on Australia's low view with its surf up, in one page at one island time,
+ *  the frame against the bed drawn everywhere (10 October 2026): 1/256 occludes 16% of the sea, 1/128 60%, 1/64 96%;
+ *  at 1/64 5% of the frame is off by one 8-bit level and 0.003% by more (crest glints, a few pixels each). */
 const THRESHOLD = 1 / 64;
 /** Where the occluder's depth stands along the pixel's ray: at a vertical depth under the surface of SHARE of the
  *  column there (the solver's surface less its bed, at the cell), and never less than DEPTH metres. Deep
@@ -74,7 +76,7 @@ const DEPTH = 0.3;
  *  over the still level (the low views, where the ground's shader runs under most of the frame at grazing angles).
  *  `?bed=on` draws it at every height on any island, `?bed=all` never. */
 const TURBID = 0.3;
-const LOW = 40;
+const LOW = 30;
 
 export interface BedOccluder {
   mesh: Mesh;
@@ -152,10 +154,22 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh):
     const f = mesh.userData.force as boolean | null;
     mesh.visible = f ?? (always || ctx.camera.position.y - solver.level < LOW);
   });
+  // made with the island's other pipelines at the reveal, though it is off at the start view (none made mid-flight
+  // when the eye first comes down: on Australia's first 2 m flight that was a 117 ms frame)
+  const unCompile = ctx.forCompile(() => {
+    const was = mesh.userData.force as boolean | null;
+    mesh.userData.force = true;
+    mesh.visible = true;
+    return () => {
+      mesh.userData.force = was;
+      mesh.visible = was ?? (always || ctx.camera.position.y - solver.level < LOW);
+    };
+  });
   return {
     mesh,
     dispose: () => {
       stop();
+      unCompile();
       m.dispose();
     },
   };
