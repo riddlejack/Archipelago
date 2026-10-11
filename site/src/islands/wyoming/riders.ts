@@ -3,9 +3,8 @@
 //
 // THE HORSE is "Horse" by Henry S (henry_7 on Sketchfab, CC BY 4.0): a rigged horse with a western saddle and a bridle,
 // and its own walk, baked by pipeline/wyoming_riders.py into riders.bin (17,757 triangles with its rider: the body
-// 9,450, the mane and tail 2,441, the saddle 2,847, the bridle 1,431, the rider 1,588). One skinned horse is drawn
-// once per rider with a skeleton of its own (as Abisko's huskies are, abisko/dogs-husky.ts), set to a 15-hand ranch
-// horse (1.52 m at the withers). Each horse wears the coat of one of the family's horses in his frames of 9 and 11
+// 9,450, the mane and tail 2,441, the saddle 2,847, the bridle 1,431, the rider 1,588), set to a 15-hand ranch horse
+// (1.52 m at the withers); its rig and walk are baked to a texture and skinned per instance (below). Each horse wears the coat of one of the family's horses in his frames of 9 and 11
 // August 2025 (wyoming-20250809-016 "Four riders", -003, -015; -20250811-008, -010): a buckskin, a chestnut paint, a
 // bay, a near-black and a dark bay with a blaze and socks, and a sorrel. The coats share one texture: the model's
 // own paint with its broad colour divided out (the hair's fine light and dark), its white and its pink skin (the bake).
@@ -32,16 +31,29 @@
 // hour's deck), as the drift wood on the bar takes it; no shadow map. Under each horse a soft contact shadow on the
 // ground and its cast shadow thrown away from the sun (ctx.sunDirection), and a smaller one for its rider.
 //
-// COST. 6 horses x 7 skinned draws (body, mane, saddle, bridle, rider, hat, ponytail) and 2 instanced shadow draws;
-// each frame every visible horse's 100 bone matrices (6.4 kB) and the shadows' 12 instance matrices go to the GPU.
-// ?riders=off leaves them out.
+// HOW IT IS DRAWN (the gulls' way, touches/gulls.ts, and the crowd's, holy-cities/probe-crowd.ts). The walk is baked
+// once at load into a float texture of bone matrices: the clip played by its own mixer at 100 phases of its cycle (every
+// 10 ms of its 1 s, four times its 25 keys), each phase a row of 100 bones x 4 columns. Each of the seven parts (body,
+// mane and tail, saddle, bridle, rider, hat, ponytail) is one plain mesh of an instanced geometry, an instance a rider,
+// and its vertex stage skins itself: its four bones' matrices at the two phases either side of its rider's, blended,
+// then the rider's place on the trail (east, up, north, the heading and the slope). A rider's coat and dress are read
+// by its index from a small texture; a rider bare-headed or with no ponytail folds that part to a point.
+//
+// COST. 7 instanced draws and 1 instanced shadow draw while a rider is in view and on the slab, none otherwise (each
+// rider is tested against the view and the slab every frame, 6 spheres; those out of either are left out of the
+// instances). What is sent: while the clock runs, the drawn riders' places and phases (32 bytes each, at most 192) and
+// the shadows' (32 bytes for each of three per rider on the slab, at most 576); while it is held and the view does not change who is drawn, nothing. No mixer runs
+// after the bake. ?riders=off leaves them out.
 import {
-  AnimationMixer, ClippingGroup, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicNodeMaterial, NoColorSpace,
-  Object3D, PlaneGeometry, Quaternion, SkinnedMesh, Vector3, Vector4, type AnimationClip, type Texture,
+  AnimationMixer, BufferAttribute, ClippingGroup, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Group,
+  InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NearestFilter,
+  NoColorSpace, PlaneGeometry, RGBAFormat, SkinnedMesh, Vector3, type AnimationClip, type Texture,
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { attribute, clamp, float, instanceIndex, length, max, mix, normalize, normalWorld, positionWorld, select, smoothstep, step, texture, uniform, uv, vec3 } from 'three/tsl';
+import {
+  Fn, attribute, clamp, cos, float, floor, ivec2, length, max, mix, mod, normalLocal, normalize, normalWorld,
+  positionLocal, positionWorld, select, sin, smoothstep, step, texture, textureLoad, uv, vec2, vec3,
+} from 'three/tsl';
 import type { IslandContext } from '../types';
 import { lightOn, type Light } from './creek';
 import trailDoc from './data/riders.json';
@@ -104,6 +116,15 @@ export const SPEED = 1.15;
 const SPACING = 5.5;
 /** metres the file is away off the slab between passes */
 const AWAY = 70;
+/** phases of the walk's cycle baked (rows of the bone texture) */
+const PHASES = 100;
+/** metres: a rider's sphere for the view and slab tests (horse, rider and the near shadow; centre 1.2 m up) */
+const REACH = 4;
+/** what a rider's row of the dress texture holds, in order (the last: has a hat, has a ponytail) */
+const KEYS = ['cBody', 'cPoints', 'cSocks', 'cMane', 'rSkin', 'rShirt', 'rJeans', 'rBoots', 'rHat', 'rHair', 'flags'] as const;
+type Key = (typeof KEYS)[number];
+/** the parts, as the bake names its meshes; the last two fold away for riders without them */
+const PARTS = ['horse', 'hair', 'saddle', 'bridle', 'rider', 'hat', 'ponytail'] as const;
 
 export interface Riders {
   object: Group;
@@ -113,7 +134,7 @@ export interface Riders {
   where(i: number): Vector3 | null;
   /** checks: hold the riders at island time t (null lets go) and draw one frame */
   hold(t: number | null): void;
-  stats(): { horses: number; visible: number; triangles: number; boneUploadBytes: number; trailM: number; cycleS: number };
+  stats(): { horses: number; onSlab: number; drawn: number; triangles: number; sentBytes: number; trailM: number; cycleS: number };
   dispose(): void;
 }
 
@@ -172,20 +193,46 @@ export function createRiders(o: RidersOptions): Riders {
   {
     const d = length(uv().sub(0.5).mul(2)) as N;
     shadowMat.colorNode = vec3(0, 0, 0);
-    // (the instances go contact, body, rider for each horse in turn)
-    const k = float(instanceIndex).mod(3) as N;
+    // (sB.z: which shadow, contact, body or rider)
+    const k = (attribute('sB', 'vec4') as N).z;
     const strength = select(k.lessThan(0.5), float(0.42), select(k.lessThan(1.5), float(0.3), float(0.22)));
     shadowMat.opacityNode = float(1).sub(smoothstep(0.25, 1.0, d)).mul(strength);
+    // each instance placed by its own attributes (sA: the place on the ground and the heading; sB: width, length)
+    const lay = Fn(() => {
+      const a = attribute('sA', 'vec4') as N, b = attribute('sB', 'vec4') as N;
+      const pl = positionLocal.toVar() as N;
+      const x = pl.x.mul(b.x), z = pl.z.mul(b.y), c = cos(a.w), sn = sin(a.w);
+      positionLocal.assign(vec3(x.mul(c).add(z.mul(sn)), pl.y, x.negate().mul(sn).add(z.mul(c))).add(a.xyz));
+    }, 'void') as unknown as () => void;
+    const mm = shadowMat as unknown as { setupPosition: (builder: unknown) => unknown };
+    const setup = mm.setupPosition.bind(shadowMat);
+    mm.setupPosition = (builder: unknown) => { lay(); return setup(builder); };
   }
   const SH_PER = 3;
-  const shadows = new InstancedMesh(decal, shadowMat, COUNT * SH_PER);
+  const sA = new InstancedBufferAttribute(new Float32Array(COUNT * SH_PER * 4), 4).setUsage(DynamicDrawUsage);
+  const sB = new InstancedBufferAttribute(new Float32Array(COUNT * SH_PER * 4), 4).setUsage(DynamicDrawUsage);
+  const shGeo = new InstancedBufferGeometry();
+  shGeo.index = decal.index;
+  shGeo.setAttribute('position', decal.attributes.position);
+  shGeo.setAttribute('uv', decal.attributes.uv);
+  shGeo.setAttribute('sA', sA);
+  shGeo.setAttribute('sB', sB);
+  shGeo.instanceCount = 0;
+  const shadows = new Mesh(shGeo, shadowMat);
   shadows.name = 'wyoming riders shadows';
   shadows.frustumCulled = false;
   shadows.renderOrder = ctx.order.ground + 2;
+  shadows.visible = false;
   group.add(shadows);
 
-  // ---- the horses
-  const horses: { root: Group; mixer: AnimationMixer; meshes: SkinnedMesh[]; hat: Object3D | null; tail: Object3D | null; phase: number }[] = [];
+  // ---- the riders' instances: a slot per drawn rider, shared by the seven parts' geometries (one buffer each)
+  // iA: east-west x, up, north-south z (the group's frame), heading; iB: slope, the clip's phase 0..1, rider index
+  const iA = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(DynamicDrawUsage);
+  const iB = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(DynamicDrawUsage);
+  const meshes: Mesh[] = [];
+  const geos: InstancedBufferGeometry[] = [];
+  const textures: Texture[] = [];
+  const materials: MeshBasicNodeMaterial[] = [];
   let triangles = 0;
   let unit = 0.0879;
   let stride = 0.91;
@@ -198,100 +245,150 @@ export function createRiders(o: RidersOptions): Riders {
     const clip = gltf.animations[0] as AnimationClip;
     const src: Record<string, SkinnedMesh> = {};
     gltf.scene.traverse((m) => { if ((m as SkinnedMesh).isSkinnedMesh) src[m.name] = m as SkinnedMesh; });
-    const mats = makeMaterials(light, e0, n0, src);
-    for (let i = 0; i < COUNT; i++) {
-      const root = new Group();
-      root.name = `wyoming rider ${i} (${RIDERS[i].who})`;
-      const model = cloneSkinned(gltf.scene);
-      model.scale.setScalar(unit);
-      root.add(model);
-      const meshes: SkinnedMesh[] = [];
-      let hat: Object3D | null = null, tail: Object3D | null = null;
-      const coat = COATS[i % COATS.length], dress = RIDERS[i];
-      const ud = coatData(coat, dress);
-      model.traverse((m) => {
-        const sm = m as SkinnedMesh;
-        if (!sm.isSkinnedMesh) return;
-        const mat = mats[sm.name];
-        if (mat) sm.material = mat;
-        sm.frustumCulled = false;
-        sm.userData = ud;
-        sm.renderOrder = ctx.order.ground + 3;
-        meshes.push(sm);
-        if (sm.name === 'hat') { hat = sm; sm.visible = !!dress.hat; }
-        if (sm.name === 'ponytail') { tail = sm; sm.visible = dress.tail; }
-      });
-      const mixer = new AnimationMixer(model);
-      mixer.clipAction(clip).play();
-      group.add(root);
-      horses.push({ root, mixer, meshes, hat, tail, phase: (i * 0.37) % 1 });
+    const bones = bakeWalk(gltf.scene, clip, unit, src.horse);
+    const dress = dressTexture();
+    textures.push(bones.tex, dress);
+    const mats = makeMaterials(light, e0, n0, src, bones.tex, dress);
+    for (const name of PARTS) {
+      const sm = src[name];
+      const mat = mats[name];
+      if (!sm || !mat) continue;
+      const g = partGeometry(sm, iA, iB);
+      const mesh = new Mesh(g, mat);
+      mesh.name = `wyoming riders ${name}`;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = ctx.order.ground + 3;
+      mesh.visible = false;
+      group.add(mesh);
+      meshes.push(mesh);
+      geos.push(g);
+      materials.push(mat);
     }
+    // the source meshes and their own materials are done with
+    for (const sm of Object.values(src)) { sm.geometry.dispose(); (sm.material as { dispose?: () => void }).dispose?.(); }
     ready = true;
   }).catch((e) => { console.warn('wyoming: the riders did not load', e); });
 
   // ---- every frame
   const p0: [number, number] = [0, 0], p1: [number, number] = [0, 0], p2: [number, number] = [0, 0];
-  const m4 = new Matrix4(), q = new Quaternion(), sc = new Vector3(), pos = new Vector3(), up = new Vector3(0, 1, 0);
-  const stations: (Vector3 | null)[] = new Array(COUNT).fill(null);
-  let visible = 0;
+  const SA = sA.array as Float32Array, SB = sB.array as Float32Array;
+  /** a shadow's height of origin (m), length, width, which */
+  const SHADOWS: [number, number, number, number][] = [[0, 2.5, 0.9, 0], [0.95, 2.4, 0.95, 1], [1.9, 0.75, 0.6, 2]];
+  const vp = new Vector3();
+  /** each rider's station now: on the trail, place, heading, slope, the clip's phase */
+  const st = Array.from({ length: COUNT }, () => ({ on: false, slab: false, at: new Vector3(), yaw: 0, pitch: 0, clip: 0 }));
+  const slots: number[] = [];
+  let lastTime = Number.NaN;
+  let lastSig = '';
+  let onSlab = 0;
+  let drawn = 0;
+  let sent = 0;
   let held: number | null = null;
-  const frame = (_dt: number, t: number): void => {
-    if (!ready) return;
-    const time = held ?? o.frozen ?? t;
+  const hx = ctx.slab.width / 2 + REACH, hz = ctx.slab.depth / 2 + REACH;
+  /** a rider's sphere against the camera's view (its four side planes, from the view space; a margin on the fov) */
+  const inView = (p: Vector3): boolean => {
+    const cam = ctx.camera;
+    vp.set(p.x, p.y + 1.2, p.z).applyMatrix4(group.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+    if (vp.z > REACH) return false;
+    const d = -vp.z;
+    const ty = Math.tan((cam.fov * Math.PI) / 360) * 1.1 / cam.zoom, tx = ty * cam.aspect;
+    return Math.abs(vp.y) <= d * ty + REACH * Math.hypot(1, ty) && Math.abs(vp.x) <= d * tx + REACH * Math.hypot(1, tx);
+  };
+  const place = (time: number): void => {
     const lead = (((s0 + SPEED * time) % cycle) + cycle) % cycle;
     const sun = ctx.sunDirection;
     const sy = Math.max(0.15, sun.y);
     const sx = -sun.x / sy, sz = -sun.z / sy; // the ground's offset of a shadow, per metre of height
-    visible = 0;
+    onSlab = 0;
     for (let i = 0; i < COUNT; i++) {
-      const h = horses[i];
+      const r = st[i];
       const s = lead - i * SPACING - 0.6 * Math.sin(time * 0.05 + i * 1.7);
-      const on = s > 0 && s < L;
-      h.root.visible = on;
-      if (!on) {
-        stations[i] = null;
-        for (let k = 0; k < SH_PER; k++) { m4.makeScale(0, 0, 0); shadows.setMatrixAt(i * SH_PER + k, m4); }
-        continue;
+      r.on = s > 0 && s < L;
+      r.slab = false;
+      if (r.on) {
+        at(s, p0); at(s - 1.1, p1); at(s + 1.1, p2);
+        const x = p0[1] - n0, z = p0[0] - e0;
+        const hb = ground(p1[0], p1[1]), hf = ground(p2[0], p2[1]);
+        const dx = p2[1] - p1[1], dz = p2[0] - p1[0];
+        r.at.set(x, (hb + hf) / 2, z);
+        r.yaw = Math.atan2(dx, dz);
+        r.pitch = Math.atan2(hf - hb, Math.hypot(dx, dz));
+        // the walk on the ground covered: clip seconds = metres / the clip's stride per clip second
+        r.clip = (((s / stride + ((i * 0.37) % 1)) % 1) + 1) % 1;
+        vp.copy(r.at).applyMatrix4(group.matrixWorld);
+        r.slab = Math.abs(vp.x) < hx && Math.abs(vp.z) < hz;
       }
-      visible++;
-      at(s, p0); at(s - 1.1, p1); at(s + 1.1, p2);
-      const x = p0[1] - n0, z = p0[0] - e0;
-      const hb = ground(p1[0], p1[1]), hf = ground(p2[0], p2[1]);
-      const y = (hb + hf) / 2;
-      const dx = p2[1] - p1[1], dz = p2[0] - p1[0];
-      const yaw = Math.atan2(dx, dz);
-      const pitch = Math.atan2(hf - hb, Math.hypot(dx, dz));
-      h.root.position.set(x, y, z);
-      h.root.rotation.set(-pitch, yaw, 0, 'YXZ');
-      h.root.updateMatrixWorld(true);
-      // the walk on the ground covered: clip seconds = metres / the clip's stride per clip second
-      h.mixer.setTime((s / stride + h.phase) % 1);
-      stations[i] = h.root.position;
+      if (!r.slab) continue;
       // the shadows: contact under the hooves, the body's thrown off by the sun from 1 m up, the rider's from 1.9 m
-      q.setFromAxisAngle(up, yaw);
-      const parts: [number, number, number, number][] = [[0, 2.5, 0.9, 0], [0.95, 2.4, 0.95, 1], [1.9, 0.75, 0.6, 2]];
-      for (const [hgt, len, wid, k] of parts) {
-        pos.set(x + sx * hgt, 0, z + sz * hgt);
-        pos.y = ground(pos.z + e0, pos.x + n0) + 0.12;
+      for (const [hgt, len, wid, k] of SHADOWS) {
+        const j = (onSlab * SH_PER + k) * 4;
+        const x = r.at.x + sx * hgt, z = r.at.z + sz * hgt;
         const stretch = 1 + Math.hypot(sx, sz) * (k === 0 ? 0 : 0.35);
-        sc.set(wid * stretch, 1, len);
-        m4.compose(pos, q, sc);
-        shadows.setMatrixAt(i * SH_PER + k, m4);
+        SA[j] = x; SA[j + 1] = ground(z + e0, x + n0) + 0.12; SA[j + 2] = z; SA[j + 3] = r.yaw;
+        SB[j] = wid * stretch; SB[j + 1] = len; SB[j + 2] = k; SB[j + 3] = 0;
       }
+      onSlab++;
     }
-    shadows.instanceMatrix.needsUpdate = true;
+    shGeo.instanceCount = onSlab * SH_PER;
+    shadows.visible = onSlab > 0;
+    if (onSlab > 0) { sA.needsUpdate = true; sB.needsUpdate = true; sent += onSlab * SH_PER * 32; }
+  };
+  const fill = (n: number): void => {
+    const A = iA.array as Float32Array, B = iB.array as Float32Array;
+    for (let k = 0; k < n; k++) {
+      const r = st[slots[k]];
+      A[k * 4] = r.at.x; A[k * 4 + 1] = r.at.y; A[k * 4 + 2] = r.at.z; A[k * 4 + 3] = r.yaw;
+      B[k * 4] = r.pitch; B[k * 4 + 1] = r.clip; B[k * 4 + 2] = slots[k]; B[k * 4 + 3] = 0;
+    }
+    iA.needsUpdate = true;
+    iB.needsUpdate = true;
+    sent += n * 32;
+  };
+  const show = (n: number): void => {
+    for (let k = 0; k < meshes.length; k++) { geos[k].instanceCount = n; meshes[k].visible = n > 0; }
+  };
+  const frame = (_dt: number, t: number): void => {
+    if (!ready) return;
+    const time = held ?? o.frozen ?? t;
+    const moved = time !== lastTime;
+    sent = 0;
+    group.updateMatrixWorld();
+    if (moved) { lastTime = time; place(time); }
+    // who is drawn: on the slab and in the view
+    ctx.camera.updateMatrixWorld();
+    slots.length = 0;
+    if (onSlab > 0) for (let i = 0; i < COUNT; i++) if (st[i].slab && inView(st[i].at)) slots.push(i);
+    const sig = slots.join(',');
+    if (sig !== lastSig || (moved && slots.length > 0)) {
+      if (slots.length > 0) fill(slots.length);
+      show(slots.length);
+      lastSig = sig;
+    }
+    drawn = slots.length;
   };
   const offFrame = ctx.onFrame(frame);
-  // every part drawn in the reveal's unseen compile: the horses off the slab are hidden, so shown for it
+  // every part drawn in the reveal's unseen compile: whatever is in view then, at least one instance of each part,
+  // and the shadows (folded to nothing when no rider is on the slab)
   const offCompile = ctx.forCompile(() => {
-    const was = horses.map((h) => h.root.visible);
-    for (const h of horses) { h.root.visible = true; if (h.hat) h.hat.visible = true; if (h.tail) h.tail.visible = true; }
+    if (!ready) return;
+    const shadowsWere = shadows.visible;
+    if (onSlab === 0) { SA.fill(0, 0, 4); SB.fill(0, 0, 4); sA.needsUpdate = true; sB.needsUpdate = true; shGeo.instanceCount = 1; }
+    shadows.visible = true;
+    if (drawn > 0) return () => { shadows.visible = shadowsWere; };
+    const was = slots.slice();
+    slots.length = 0;
+    slots.push(0);
+    if (!st[0].on) st[0].at.set(0, 0, 0);
+    fill(1);
+    show(1);
     return () => {
-      horses.forEach((h, i) => {
-        h.root.visible = was[i];
-        if (h.hat) h.hat.visible = !!RIDERS[i].hat;
-        if (h.tail) h.tail.visible = RIDERS[i].tail;
-      });
+      slots.length = 0;
+      slots.push(...was);
+      lastSig = '';
+      lastTime = Number.NaN;
+      show(0);
+      shadows.visible = shadowsWere;
+      ctx.requestFrame();
     };
   });
   // the first frame's places before the reveal
@@ -300,30 +397,129 @@ export function createRiders(o: RidersOptions): Riders {
   return {
     object: group,
     loaded: loaded.then(() => {}),
-    where: (i) => stations[i]?.clone() ?? null,
+    where: (i) => (st[i]?.on ? st[i].at.clone() : null),
     hold: (t) => { held = t; ctx.requestFrame(); },
-    stats: () => ({ horses: COUNT, visible, triangles: triangles * COUNT, boneUploadBytes: visible * 100 * 64, trailM: Math.round(L), cycleS: Math.round(cycle / SPEED) }),
+    stats: () => ({ horses: COUNT, onSlab, drawn, triangles: triangles * drawn, sentBytes: sent, trailM: Math.round(L), cycleS: Math.round(cycle / SPEED) }),
     dispose: () => {
       offFrame();
       offCompile();
-      for (const h of horses) h.mixer.stopAllAction();
       decal.dispose();
+      shGeo.dispose();
       shadowMat.dispose();
+      for (const g of geos) g.dispose();
+      for (const m of materials) m.dispose();
+      for (const t of textures) t.dispose();
     },
   };
 }
 
-/** what each rider's draws read (onObjectUpdate) */
-function coatData(c: Coat, d: Dress): Record<string, Vector4> {
-  const v = (rgb: RGB, w = 0): Vector4 => { const l = lin(rgb); return new Vector4(l[0], l[1], l[2], w); };
-  return {
-    cBody: v(c.body, c.paint), cPoints: v(c.points, c.pointShare), cSocks: new Vector4(...c.socks), cMane: v(c.mane, c.blaze),
-    rSkin: v(d.skin), rShirt: v(d.shirt), rJeans: v(d.jeans), rBoots: v(d.boots), rHat: v(d.hat ?? [0, 0, 0]), rHair: v(d.hair),
-  };
+/** The walk baked: the clip by its own mixer at PHASES phases of its cycle, each phase a row of every bone's matrix
+ *  (bone world x its inverse bind, in the horse's own frame at true size) as four RGBA texels, its columns. */
+function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh): { tex: DataTexture; bones: number } {
+  const root = new Group();
+  root.add(scene);
+  scene.scale.setScalar(unit);
+  const mixer = new AnimationMixer(scene);
+  mixer.clipAction(clip).play();
+  const sk = horse.skeleton;
+  const nb = sk.bones.length;
+  const data = new Float32Array(nb * 16 * PHASES);
+  for (let k = 0; k < PHASES; k++) {
+    mixer.setTime(k / PHASES);
+    root.updateMatrixWorld(true);
+    sk.update();
+    data.set(sk.boneMatrices!.subarray(0, nb * 16), k * nb * 16);
+  }
+  mixer.stopAllAction();
+  mixer.uncacheRoot(scene);
+  const tex = new DataTexture(data, nb * 4, PHASES, RGBAFormat, FloatType);
+  tex.minFilter = tex.magFilter = NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return { tex, bones: nb };
 }
 
-function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, SkinnedMesh>): Record<string, MeshBasicNodeMaterial> {
-  const per = (k: string): N => uniform(new Vector4()).onObjectUpdate((f: N) => f.object.userData[k]);
+/** Every rider's coat and dress (linear), a row per rider, a texel per KEYS entry. */
+function dressTexture(): DataTexture {
+  const W = KEYS.length;
+  const data = new Float32Array(W * RIDERS.length * 4);
+  RIDERS.forEach((d, i) => {
+    const c = COATS[i % COATS.length];
+    const v = (rgb: RGB, w = 0): number[] => [...lin(rgb), w];
+    const row: Record<Key, number[]> = {
+      cBody: v(c.body, c.paint), cPoints: v(c.points, c.pointShare), cSocks: [...c.socks], cMane: v(c.mane, c.blaze),
+      rSkin: v(d.skin), rShirt: v(d.shirt), rJeans: v(d.jeans), rBoots: v(d.boots), rHat: v(d.hat ?? [0, 0, 0]), rHair: v(d.hair),
+      flags: [d.hat ? 1 : 0, d.tail ? 1 : 0, 0, 0],
+    };
+    KEYS.forEach((k, j) => data.set(row[k], (i * W + j) * 4));
+  });
+  const tex = new DataTexture(data, W, RIDERS.length, RGBAFormat, FloatType);
+  tex.minFilter = tex.magFilter = NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** A part's geometry for the instanced draw: its vertices in the bind's frame (the bind matrix applied), its joints
+ *  and weights as floats, and the shared per-rider attributes. */
+function partGeometry(sm: SkinnedMesh, iA: InstancedBufferAttribute, iB: InstancedBufferAttribute): InstancedBufferGeometry {
+  const g = sm.geometry.clone();
+  g.applyMatrix4(sm.bindMatrix);
+  const out = new InstancedBufferGeometry();
+  out.index = g.index;
+  for (const name of ['position', 'normal', 'uv', 'color']) if (g.attributes[name]) out.setAttribute(name, g.attributes[name]);
+  const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const J = new Float32Array(si.count * 4), Wt = new Float32Array(sw.count * 4);
+  for (let i = 0; i < si.count; i++) for (let c = 0; c < 4; c++) { J[i * 4 + c] = si.getComponent(i, c); Wt[i * 4 + c] = sw.getComponent(i, c); }
+  out.setAttribute('aJoint', new BufferAttribute(J, 4));
+  out.setAttribute('aWeight', new BufferAttribute(Wt, 4));
+  out.setAttribute('iA', iA);
+  out.setAttribute('iB', iB);
+  out.instanceCount = 0;
+  return out;
+}
+
+/** The vertex stage of every part: skin by the baked walk at the rider's phase (the two phases either side, blended),
+ *  fold the part away if the rider has none (fold: the flags' component, or null), then set it on the rider's place. */
+function skinner(bones: DataTexture, dress: DataTexture, fold: 'x' | 'y' | null): () => void {
+  return Fn(() => {
+    const A = attribute('iA', 'vec4') as N, B = attribute('iB', 'vec4') as N;
+    const f = (B.y as N).mul(PHASES).toVar() as N;
+    const r0 = floor(f).toVar() as N, w = f.sub(r0).toVar() as N, r1 = mod(r0.add(1), PHASES).toVar() as N;
+    const J = attribute('aJoint', 'vec4') as N, Wt = attribute('aWeight', 'vec4') as N;
+    const p = positionLocal.toVar() as N, n = normalLocal.toVar() as N;
+    const P0 = vec3(0).toVar() as N, P1 = vec3(0).toVar() as N, Nn = vec3(0).toVar() as N;
+    const col = (j: N, k: number, r: N): N => textureLoad(bones, ivec2(vec2(j.add(k + 0.25), r.add(0.25)))) as N;
+    for (const c of ['x', 'y', 'z', 'w']) {
+      const j = (J[c] as N).mul(4).toVar() as N, wt = Wt[c] as N;
+      const a0 = col(j, 0, r0), a1 = col(j, 1, r0), a2 = col(j, 2, r0), a3 = col(j, 3, r0);
+      const b0 = col(j, 0, r1), b1 = col(j, 1, r1), b2 = col(j, 2, r1), b3 = col(j, 3, r1);
+      P0.addAssign(a0.xyz.mul(p.x).add(a1.xyz.mul(p.y)).add(a2.xyz.mul(p.z)).add(a3.xyz).mul(wt));
+      P1.addAssign(b0.xyz.mul(p.x).add(b1.xyz.mul(p.y)).add(b2.xyz.mul(p.z)).add(b3.xyz).mul(wt));
+      Nn.addAssign(mix(a0.xyz, b0.xyz, w).mul(n.x).add(mix(a1.xyz, b1.xyz, w).mul(n.y)).add(mix(a2.xyz, b2.xyz, w).mul(n.z)).mul(wt));
+    }
+    let sp = mix(P0, P1, w) as N;
+    if (fold) {
+      const flags = textureLoad(dress, ivec2(vec2(float(KEYS.indexOf('flags') + 0.25), (B.z as N).add(0.25)))) as N;
+      sp = sp.mul(flags[fold]);
+    }
+    // the rider's place: the slope about x (Euler YXZ, x = -pitch), then the heading about y, then the station
+    const ca = cos((B.x as N).negate()), sa = sin((B.x as N).negate()), cy = cos(A.w), sy = sin(A.w);
+    const rot = (v: N): N => {
+      const y1 = v.y.mul(ca).sub(v.z.mul(sa)), z1 = v.y.mul(sa).add(v.z.mul(ca));
+      return vec3(v.x.mul(cy).add(z1.mul(sy)), y1, v.x.negate().mul(sy).add(z1.mul(cy)));
+    };
+    positionLocal.assign(rot(sp).add(A.xyz));
+    normalLocal.assign(normalize(rot(Nn)));
+  }, 'void') as unknown as () => void;
+}
+
+function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, SkinnedMesh>, bones: DataTexture, dressTex: DataTexture): Record<string, MeshBasicNodeMaterial> {
+  // a rider's coat or dress, read by its index (iB.z, constant over an instance)
+  const per = (k: Key): N => {
+    const rid = (attribute('iB', 'vec4') as N).z;
+    return textureLoad(dressTex, ivec2(vec2(float(KEYS.indexOf(k) + 0.25), rid.add(0.25))));
+  };
   const P = vec3(positionWorld.z.add(e0), positionWorld.x.add(n0), positionWorld.y);
   const nW = normalize(normalWorld) as N;
   const nReal = vec3(nW.z, nW.x, nW.y);
@@ -333,6 +529,15 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     if (t && raw) { t.colorSpace = NoColorSpace; t.needsUpdate = true; }
     if (t) t.anisotropy = 4;
     return t;
+  };
+  const skinned = (m: MeshBasicNodeMaterial, fold: 'x' | 'y' | null): void => {
+    const place = skinner(bones, dressTex, fold);
+    const mm = m as unknown as { setupPosition: (builder: unknown) => unknown };
+    const setup = mm.setupPosition.bind(m);
+    mm.setupPosition = (builder: unknown) => {
+      place();
+      return setup(builder);
+    };
   };
   const out: Record<string, MeshBasicNodeMaterial> = {};
 
@@ -361,6 +566,7 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     // the hooves' horn
     a = mix(a, vec3(0.05, 0.045, 0.04), smoothstep(0.88, 0.95, down));
     m.colorNode = lit(max(a.mul(detail), vec3(0.01)));
+    skinned(m, null);
     out.horse = m;
   }
   // the mane and tail: their strands as alpha
@@ -371,6 +577,7 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     const strand = (tex ? (texture(tex, uv()) as N).x : float(1)) as N;
     m.colorNode = lit((per('cMane') as N).xyz.mul(float(0.65).add(strand.mul(0.5))));
     m.opacityNode = strand;
+    skinned(m, null);
     out.hair = m;
   }
   // the tack: its own leather
@@ -379,6 +586,7 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     m.name = `wyoming riders ${name}`;
     const tex = mapOf(name, false);
     m.colorNode = lit(tex ? (texture(tex, uv()) as N).xyz : vec3(0.2, 0.1, 0.05));
+    skinned(m, null);
     out[name] = m;
   }
   // the riders
@@ -387,10 +595,11 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     const rSkin = per('rSkin'), rShirt = per('rShirt'), rJeans = per('rJeans'), rBoots = per('rBoots'), rHat = per('rHat'), rHair = per('rHair');
     const dress = select(kind.lessThan(0.5), rSkin.xyz, select(kind.lessThan(1.5), rShirt.xyz, select(kind.lessThan(2.5), rJeans.xyz,
       select(kind.lessThan(3.5), rBoots.xyz, select(kind.lessThan(4.5), rHat.xyz, rHair.xyz)))));
-    for (const name of ['rider', 'hat', 'ponytail']) {
+    for (const [name, fold] of [['rider', null], ['hat', 'x'], ['ponytail', 'y']] as const) {
       const m = new MeshBasicNodeMaterial();
       m.name = `wyoming riders ${name}`;
       m.colorNode = lit(dress);
+      skinned(m, fold);
       out[name] = m;
     }
   }
