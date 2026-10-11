@@ -86,17 +86,29 @@ export function pathPerDepth(cosView: number, sunPath: number): number {
   return sunPath + 1 / Math.sqrt(1 - (1 - c * c) / (INDEX * INDEX));
 }
 
+/** FORWARD (W4b): the share of the water's scattering that keeps the bed's light going on toward the eye (a small
+ *  angle off: particles scatter most of their light within a few degrees). The beam attenuation (absorption plus
+ *  scattering) is what fades the bed's picture, but in a shallow column what is scattered forward once still arrives,
+ *  blurred by under a centimetre per metre of path: the first order of the scattering, beam scattering x path x
+ *  FORWARD, of the beam's own share. It is what keeps a shallow column over sand bright (his photograph 017: the green
+ *  and the blue of the sand hold through the shallows while the red goes; out-light/tools/fit.py, Australia's sequence
+ *  rms 20.3 levels without it, 16.6 with 0.85, 16.0 with 1), and it fades with the beam past a few metres. */
+export const FORWARD = 0.85;
+
 /**
  * BED TRANSMITTANCE (TSL): the share of the bed's light that comes back to the eye through `depth` metres of water,
- * per channel: exp(-beam * depth * (sunPath + 1 / cos(view, refracted))). `beam` a vec3 (beamOf), `cosView` the
- * view's cosine to the level surface's normal (clamped to 0.05), `sunPath` 1 / cos of the refracted sun (surface.ts
- * keeps it per frame, never over 2.5). The bed is lost to the picture where its largest channel is under 1/255.
+ * per channel: exp(-beam * P) (1 + forward * P), P = depth * (sunPath + 1 / cos(view, refracted)) the path. `beam`
+ * a vec3 (beamOf), `cosView` the view's cosine to the level surface's normal (clamped to 0.05), `sunPath` 1 / cos of
+ * the refracted sun (surface.ts keeps it per frame, never over 2.5), `forward` FORWARD times the look's scattering
+ * (none: the beam alone, what the column's own colour builds against). The bed is lost to the picture where its
+ * largest channel is under 1/255.
  */
 export function bedTransmittance(
   beam: TslNode,
   depth: TslNode,
   cosView: TslNode,
   sunPath: TslNode,
+  forward = 0,
 ): TslNode {
   const cosV: TslNode = clamp(cosView, 0.05, 1);
   const cosVt: TslNode = sqrt(
@@ -106,21 +118,35 @@ export function bedTransmittance(
         .div(INDEX * INDEX),
     ),
   );
-  return exp(
-    beam.mul(max(depth, 0).mul(sunPath.add(float(1).div(cosVt)))).negate(),
-  );
+  const path: TslNode = max(depth, 0).mul(sunPath.add(float(1).div(cosVt)));
+  const T: TslNode = exp(beam.mul(path).negate());
+  return forward > 0 ? T.mul(path.mul(forward).add(1)) : T;
 }
 
 /** The depth, metres, past which no channel of the bed comes back over `floor` (default 1/255): bedTransmittance's
- *  own rule on the CPU, for a view's cosine and a sun path. */
+ *  own rule on the CPU, for a view's cosine, a sun path and the forward term (FORWARD times the look's scattering). */
 export function bedHiddenDepth(
   beam: [number, number, number],
   cosView: number,
   sunPath: number,
   floor = 1 / 255,
+  forward = 0,
 ): number {
-  return (
-    -Math.log(floor) / (Math.min(...beam) * pathPerDepth(cosView, sunPath))
+  const per = pathPerDepth(cosView, sunPath);
+  return Math.max(
+    ...beam.map((c) => {
+      // exp(-c P) (1 + f P) falls monotonically once P > 1/c - 1/f; bisect on the path
+      let lo = 0;
+      let hi = 1;
+      const left = (P: number): number => Math.exp(-c * P) * (1 + forward * P);
+      while (left(hi) > floor && hi < 1e4) hi *= 2;
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) / 2;
+        if (left(mid) > floor) lo = mid;
+        else hi = mid;
+      }
+      return hi / per;
+    }),
   );
 }
 

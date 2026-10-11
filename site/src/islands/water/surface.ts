@@ -149,7 +149,7 @@ import type { Mirror } from './mirror';
 import { fadeToBackdrop, openFadeOf, type Backdrop, type Draw } from './backdrop';
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
-import { INDEX, bedTransmittance, makeNearRipples } from './light';
+import { FORWARD, INDEX, bedTransmittance, makeNearRipples } from './light';
 
 /** A cell is drawn as water when it holds more than this, metres. */
 const WET = 1e-3;
@@ -598,6 +598,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const near =
     windsea && !shoreOld && ctx.query.get('near') !== 'off' && ctx.query.get('light') !== 'old' ? makeNearRipples(heading, [windsea.residual, windsea.mss[windsea.mss.length - 1] ?? 0]) : null;
   const caustics = near !== null && ctx.query.get('caustics') !== 'off';
+  /** FORWARD times the look's scattering (light.ts): not with ?shore=old, ?light=old or ?forward=off */
+  const forward = shoreOld || ctx.query.get('light') === 'old' || ctx.query.get('forward') === 'off' ? 0 : FORWARD * look.scattering;
   const RIP: TslNode = texture(rippleTex);
   const laceTex = laceTexture();
   const LAC: TslNode = texture(laceTex);
@@ -1357,7 +1359,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const lifted: TslNode = level.add(rip.x);
 
       // ---- the path through the water, by the level surface (a ripple must not flicker the colour)
-      const T: TslNode = bedTransmittance(absorb, h, V.y, uSunPath).toVar();
+      // (the bed's light through the column, its forward-scattered share kept (light.ts FORWARD); the column's own
+      // colour builds against the beam alone. ?light=old and ?forward=off: the beam alone for both.)
+      const T: TslNode = bedTransmittance(absorb, h, V.y, uSunPath, forward).toVar();
+      const Tcol: TslNode = forward > 0 ? bedTransmittance(absorb, h, V.y, uSunPath).toVar() : T;
       // the milk: water that foam has just left, or lies on, is full of bubbles; they send the light back
       // before the column can colour it. None in water too thin to hold any.
       // And the film (foam.ts FILM): water the surf has clouded with bubbles and sand between the bores. It hides
@@ -1559,7 +1564,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const Ns: TslNode = normalize(vec3(swell.x.negate(), 1, swell.y.negate()));
       const crest: TslNode = F(1).add(clamp(lifted.sub(solver.R ? still0 : (ctx.def.water?.level ?? 0)), -1, 1.5).mul(look.crest));
       const arriving: TslNode = uSun.mul(lit).mul(max(dot(Ns, L), 0)).div(Math.PI).add(skyMean).toVar();
-      const scatter: TslNode = deep.mul(arriving).mul(F(1).sub(T)).mul(F(1).sub(Fr)).mul(crest);
+      const scatter: TslNode = deep.mul(arriving).mul(F(1).sub(Tcol)).mul(F(1).sub(Fr)).mul(crest);
       const clouded: TslNode = mix(scatter, mix(deep, milkColour, FILM_PALE).mul(arriving).mul(F(1).sub(Fr)).mul(crest), filmed);
       const milky: TslNode = mix(clouded, milkColour.mul(arriving).mul(F(1).sub(Fr)), fromFoam);
       // (the swash's line, lit as the foam is: the sun on the swell's slope and the sky)

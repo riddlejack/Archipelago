@@ -52,7 +52,7 @@ import {
 import { NodeMaterial, NoBlending } from 'three/webgpu';
 import type { IslandContext, TslNode } from '../types';
 import type { Solver } from './solver';
-import { beamOf, bedHiddenDepth } from './light';
+import { FORWARD, beamOf, bedHiddenDepth } from './light';
 
 /** The veil's factor (linear, its largest channel, after the air) under which the bed is not drawn: what the frame
  *  loses is the bed's light times it. Swept on Australia's low view with its surf up, in one page at one island time,
@@ -100,7 +100,7 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh):
   if (mode === 'all') return null;
   const look = ctx.def.water?.look;
   const always = mode === 'on' || mode === 'debug' || mode === 'v';
-  const hiddenPast = bedHiddenDepth(beamOf({ absorption: look?.absorption ?? [0.5, 0.16, 0.09], scattering: look?.scattering ?? 0 }), LOW_COS, SUN_PATH, THRESHOLD / LOW_PASS);
+  const hiddenPast = bedHiddenDepth(beamOf({ absorption: look?.absorption ?? [0.5, 0.16, 0.09], scattering: look?.scattering ?? 0 }), LOW_COS, SUN_PATH, THRESHOLD / LOW_PASS, FORWARD * (look?.scattering ?? 0));
   let wet = 0;
   let hidden = 0;
   for (const b of solver.bed) {
