@@ -107,7 +107,7 @@ export async function build(ctx: IslandContext): Promise<void> {
     ctx.onDispose(() => t.dispose());
   }
   // (round six, trial 1) ?rock=kit: wall A's stretch in his frame built from scanned rock (cliff/kit.ts; it sinks the sheet there)
-  if (ctx.query.get('rock') === 'kit') await (await import('./cliff/kit')).build(ctx, walls, meta, buf);
+  if (ctx.query.get('rock') === 'kit') await (await import('./cliff/kit')).build(ctx, walls, meta, buf, tex);
   const flat = ctx.query.get('cliff') === 'flat';
   const k = Number(ctx.query.get('cliffbounce') ?? BOUNCE);
   const ks = Number(ctx.query.get('cliffsky') ?? SKY);
