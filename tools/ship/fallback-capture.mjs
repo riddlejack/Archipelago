@@ -31,7 +31,7 @@
 // into its first (from i). A crossfade between unlike frames breathes (Abisko's aurora drifts about 4 levels in 8 s;
 // Sand to sea's foam thins while two seas are mixed): the matched ends take the drift out, and the mix keeps the
 // detail's contrast through the crossfade (mixFrame).
-// THE FILM. H.264 (High, yuv420p, BT.709 by a stated matrix and tagged so, faststart), x264 at `crf` and `preset`;
+// THE FILM. H.264 (High, yuv420p, BT.709 matrix, sRGB transfer, both in the stream; faststart), x264 at `crf`, `preset`;
 // a film over --film-max MB is dropped and the island shows its still (Wyoming's wide: 6 MB a second of moving sage
 // at CRF 21; at CRF 26, 2.8 MB a second, the sage visibly smeared; at 29, 1.6). THE STILL is the film's first frame
 // (frame j, which the loop opens on), as AVIF, WebP and JPEG, each at the lowest quality whose SSIM against that
@@ -435,7 +435,11 @@ async function encode(seq, cut, a, outFile, sigma) {
   const t0 = Date.now();
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', join(loop, '%05d.jpg'), '-vf', 'format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
     '-c:v', 'libx264', '-preset', PRESET, '-crf', String(CRF), '-profile:v', 'high', '-pix_fmt', 'yuv420p',
-    '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', '-r', String(FPS), outFile]);
+    // the colour as the stills have it: BT.709 matrix and primaries, limited range, and the sRGB transfer, written
+    // into the stream itself (the -color_ options alone are overridden by the filter's frames). With the transfer
+    // unstated (or BT.709) Chrome converts it to sRGB and the film shows 5 to 9 levels brighter than its still.
+    '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1:video_full_range_flag=0',
+    '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-colorspace', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', '-r', String(FPS), outFile]);
   rmSync(loop, { recursive: true, force: true });
   return { bytes: statSync(outFile).size, encodeS: Math.round((Date.now() - t0) / 1000) };
 }
