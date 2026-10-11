@@ -106,15 +106,20 @@ const DWELL_BAHNHOF = 150;
 const START = DWELL_MARKT + 45;
 const HEEL = 0.3;
 const TRIM = THREE.MathUtils.degToRad(0.5);
-/** The wake's path: N points, STEP seconds apart; the bow is BOW metres ahead of the hull's centre. */
-const N = 16;
+/** The wake's path: N points, STEP seconds apart; the bow is BOW metres ahead of the hull's centre. Its length is set
+ *  by his frames of the boat under way (hallstatt-feb-20250224-001 to -006): in -005, from above and behind, the
+ *  streaks and bands that break the mirror run from the stern out of the frame's edge, at least 2 boat lengths
+ *  (20 m) as drawn and about 4 to 5 with the foreshortening; in -001 and -004 (the boat far off, small) none is seen
+ *  past the stern. Taken as 6 boat lengths (120 m, 37 s at 3.2 m/s) and rounded up to 46 s (147 m, 7 lengths): the
+ *  wake fades from 12 s and is nought at 46 s (was 30 s and 110 s over 16 points: 350 m, 17 lengths). */
+const N = 8;
 const STEP = 8;
 const BOW = 9.5;
 /** The wake's steepness (peak slope) by the boat at cruise; its fall with distance (as (X0 / (X0 + x))^0.6, x metres
  *  behind the bow); its life (fade from, gone by), seconds. */
 const SLOPE = 0.025;
 const X0 = 30;
-const AGE: [number, number] = [30, (N - 2) * STEP - 2];
+const AGE: [number, number] = [12, (N - 2) * STEP - 2];
 const G = 9.81;
 
 const col = (hex: number) => new THREE.Color(hex);
