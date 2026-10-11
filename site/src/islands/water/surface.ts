@@ -1321,7 +1321,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     };
     /** The near ripples' amplitude: none on water a centimetre deep, none under foam (light.ts). */
     /** The near ripples' warp (light.ts WARP): the tiling ripples' slopes read 25 times wider, a quarter of a metre rms. */
-    const nearWarp = (here: TslNode): TslNode => RIP.sample(here.div(25)).rg.sub(0.5).mul(1.5);
+    // (read inside the near ripples' branches, so with the pixel's own derivatives handed over)
+    const nearWarp = (here: TslNode, gx: TslNode, gy: TslNode) => (): TslNode =>
+      RIP.sample(here.div(25)).grad(gx.div(25), gy.div(25)).rg.sub(0.5).mul(1.5);
     const nearAmp = (h: TslNode, foamOn: TslNode): TslNode => smoothstep(0.01, 0.08, h).mul(F(1).sub(smoothstep(0.05, 0.6, foamOn)));
     const picture = (sunLit: TslNode | null): TslNode => {
       const here: TslNode = positionWorld.xz;
@@ -1431,22 +1433,21 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           const lx: TslNode = length(fx);
           const ly: TslNode = length(fy);
           const footV: TslNode = max(min(lx, ly), max(lx, ly).div(8));
-          const ampN: TslNode = nearAmp(h, afloat.z.div(wetW));
-          const longV: TslNode = windsea ? F(1).sub(windsea.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW))) : F(0);
-          // (the warp read here, outside the branches, where its derivatives are defined; nothing is worked out where
-          // the bed cannot be seen)
-          const warpV: TslNode = nearWarp(here).toVar();
-          const I: TslNode = Fn(() => {
-            const i: TslNode = F(1).toVar();
-            If(T.y.greaterThan(0.004), () => {
-              i.assign(near.caustic(here, footV, h.mul(uSunPath), ampN, longV, warpV));
+          // (all of it in a branch: nothing is worked out where the bed cannot be seen, or its net would be blurred away,
+          // the sun's width over a path of 8 m and more)
+          lightOnBed = Fn(() => {
+            const k: TslNode = F(1).toVar();
+            If(T.y.greaterThan(0.004).and(h.mul(uSunPath).lessThan(8)).and(footV.lessThan(0.06)), () => {
+              const ampN: TslNode = nearAmp(h, afloat.z.div(wetW));
+              const longV: TslNode = windsea ? F(1).sub(windsea.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW))) : F(0);
+              const I: TslNode = near.caustic(here, footV, h.mul(uSunPath), ampN, longV, nearWarp(here, fx, fy));
+              const lum = (c: TslNode): TslNode => dot(c, vec3(0.2126, 0.7152, 0.0722));
+              const sunE: TslNode = lum(uSun).mul(max(uSunDir.y, 0));
+              const share: TslNode = sunE.div(max(sunE.add(lum(skyMean).mul(Math.PI)), 1e-6));
+              k.assign(F(1).add(share.mul(I.sub(1))));
             });
-            return i;
+            return k;
           })();
-          const lum = (c: TslNode): TslNode => dot(c, vec3(0.2126, 0.7152, 0.0722));
-          const sunE: TslNode = lum(uSun).mul(max(uSunDir.y, 0));
-          const share: TslNode = sunE.div(max(sunE.add(lum(skyMean).mul(Math.PI)), 1e-6));
-          lightOnBed = F(1).add(share.mul(I.sub(1)));
         }
         return mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(milk)).mul(lightOnBed), cover).mul(F(1).sub(edgeLine));
       }
@@ -1511,7 +1512,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         // sea's residual over (it was roughness at every pixel), and hand back as roughness what the pixel cannot hold
         const ampN: TslNode = nearAmp(h, afloat.z.div(wetW)).mul(patch).mul(stood).toVar();
         const longN: TslNode = F(1).sub(windsea!.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW)));
-        const ns = near.slope(here, foot, longN, nearWarp(here).toVar());
+        const ns = near.slope(here, foot, longN, nearWarp(here, ddx, ddy));
         ripple = ripple.add(ns.slope.mul(ampN)).toVar();
         const ampW: TslNode = amplitude ?? F(0);
         lost = max(lost.sub(ampW.mul(ampW).mul(windsea!.residual)), 0).add(ns.lost.mul(ampN.mul(ampN)));

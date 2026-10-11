@@ -160,7 +160,7 @@ export interface NearRipples {
     xz: TslNode,
     foot: TslNode,
     long: TslNode,
-    warp: TslNode | null,
+    warp: (() => TslNode) | null,
   ) => { slope: TslNode; lost: TslNode };
   /** The sun on the bed under a path of `path` metres through the water (mean 1): the waves at amplitude `amp`, the
    *  long band times `long`, kept by the footprint `foot`. */
@@ -170,7 +170,7 @@ export interface NearRipples {
     path: TslNode,
     amp: TslNode,
     long: TslNode,
-    warp: TslNode | null,
+    warp: (() => TslNode) | null,
   ) => TslNode;
 }
 
@@ -290,7 +290,7 @@ export function makeNearRipples(
     xz: TslNode,
     foot: TslNode,
     long: TslNode,
-    warp: TslNode | null,
+    warp: (() => TslNode) | null,
   ): { slope: TslNode; lost: TslNode } => {
     // (in a Fn of its own: the branches need a stack to be built on)
     const r: TslNode = Fn(() => {
@@ -305,11 +305,12 @@ export function makeNearRipples(
           let sx: TslNode = float(0);
           let sz: TslNode = float(0);
           let l: TslNode = float(0);
+          const bent: TslNode | null = warp ? warp().toVar() : null;
           for (const { i, w } of list) {
             const kept: TslNode = float(1).sub(
               smoothstep(w.lambda / 8, w.lambda / 4, foot),
             );
-            const c: TslNode = cos(turn(xz, i, warp)).mul(kept.mul(w.s));
+            const c: TslNode = cos(turn(xz, i, bent)).mul(kept.mul(w.s));
             sx = sx.add(c.mul(w.ux));
             sz = sz.add(c.mul(w.uz));
             l = l.add(
@@ -335,7 +336,7 @@ export function makeNearRipples(
     path: TslNode,
     amp: TslNode,
     long: TslNode,
-    warp: TslNode | null,
+    warp: (() => TslNode) | null,
   ): TslNode => {
     // the sun's own width (0.53 degrees, 0.0069 rad once refracted) blurs the net on the bed by path * 0.0069: a wave
     // whose lines that blurs away gives the bed only its mean, as one under the pixel does
@@ -357,11 +358,12 @@ export function makeNearRipples(
               let hzz: TslNode = float(0);
               let hxz: TslNode = float(0);
               let hd: TslNode = float(0);
+              const bent: TslNode | null = warp ? warp().toVar() : null;
               for (const { i, w } of bandOf(band)) {
                 const kept: TslNode = float(1)
                   .sub(smoothstep(w.lambda / 16, w.lambda / 8, foot))
                   .mul(weight);
-                const sn: TslNode = sin(turn(xz, i, warp))
+                const sn: TslNode = sin(turn(xz, i, bent))
                   .mul(kept)
                   .mul(-w.s * w.k);
                 hxx = hxx.add(sn.mul(w.ux * w.ux));
