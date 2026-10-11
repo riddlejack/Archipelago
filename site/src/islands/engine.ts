@@ -17,7 +17,11 @@ import { forgetTextures, prefetchTextures } from './textures';
 
 interface IslandWindow {
   ready: Promise<void>;
+  /** The island this object's mount made, or the island mounted on the page while that mount has not finished (a
+   *  second mountIsland call replaces window.__island before its island exists; the one drawing stays readable). */
   handle: IslandHandle | null;
+  /** Which mountIsland call on this page made this object (1 for the first). */
+  readonly n: number;
   info: () => IslandInfo | null;
   setView: IslandHandle['setView'];
   setCamera: IslandHandle['setCamera'];
@@ -43,6 +47,8 @@ interface IslandWindow {
 }
 
 let mounted: IslandHandle | null = null;
+/** mountIsland calls on this page (window.__island.n) */
+let mountCalls = 0;
 /** The last view line C copied on this page (window.__island.copied). */
 let lastCopied: string | null = null;
 /** How long "View copied" stays, ms. */
@@ -120,16 +126,20 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
   });
   ready.catch(() => undefined);
   let handle: IslandHandle | null = null;
+  /** this mount's island, or the one on the page until it exists */
+  const live = (): IslandHandle | null => handle ?? mounted;
   const need = (): IslandHandle => {
-    if (!handle) throw new Error('island: not ready');
-    return handle;
+    const h = live();
+    if (!h) throw new Error('island: not ready');
+    return h;
   };
   w.__island = {
     ready,
+    n: ++mountCalls,
     get handle() {
-      return handle;
+      return live();
     },
-    info: () => handle?.info() ?? null,
+    info: () => live()?.info() ?? null,
     setView: (v) => need().setView(v),
     setCamera: (c) => need().setCamera(c),
     pause: () => need().pause(),
@@ -152,7 +162,7 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
       need();
       holdDescent?.(p, photo);
     },
-    pose: () => handle?.ctx.rig.state() ?? null,
+    pose: () => live()?.ctx.rig.state() ?? null,
     setPose: (p) => need().setPose(p),
     get copied() {
       return lastCopied;
