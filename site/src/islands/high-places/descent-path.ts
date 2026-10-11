@@ -241,26 +241,26 @@ function catmullRom(pts: [number, number][], step: number): [number, number][] {
   return out;
 }
 
-/** The start view's turn as Enter found it (the rig's spawn turn, read if the rig has it: rad/s about a pivot). */
-function startTurn(ctx: IslandContext | null): { rate: number; px: number; pz: number } | null {
-  const rig = ctx?.rig as unknown as { spawnRate?: unknown; spawnPivot?: { x?: unknown; z?: unknown } | null } | undefined;
-  const rate = rig?.spawnRate;
-  const pv = rig?.spawnPivot;
-  if (typeof rate !== 'number' || !(Math.abs(rate) > 1e-6) || !pv || typeof pv.x !== 'number' || typeof pv.z !== 'number') return null;
-  return { rate, px: pv.x, pz: pv.z };
+/** The start view's turn as Enter found it (the engine's from.spin, present only while the spawn's turn ran: rad/s
+ *  about a pivot). */
+function startTurn(from: DescentFrom): { rate: number; px: number; pz: number } | null {
+  const sp = from.spin;
+  if (!sp || !(Math.abs(sp.rate) > 1e-6)) return null;
+  return { rate: sp.rate, px: sp.pivot[0], pz: sp.pivot[2] };
 }
 
 /**
  * The flight from `from` to the tripod (`vantage`: its position, the point it looks at and the compass bearing of
  * that line), on the cut's ground.
- * `seconds` is the flight's length (for the carried turn); `ctx` gives the start view's turn when it is running.
+ * `seconds` is the flight's length (for the carried turn); the start view's turn, when it was running at Enter,
+ * comes in `from.spin`.
  */
 export function buildFlight(
   g: PathGround,
   vantage: { position: [number, number, number]; target: [number, number, number]; bearing: number },
   from: DescentFrom,
   seconds: number,
-  ctx: IslandContext | null = null,
+  _ctx: IslandContext | null = null,
 ): HighPlacesFlight {
   const L = landsOf(g);
   const [tx, ty, tz] = vantage.position;
@@ -419,7 +419,7 @@ export function buildFlight(
   }
 
   // ---- on the clock: position, then the view
-  const turnIn = startTurn(ctx);
+  const turnIn = startTurn(from);
   const own = facing(from.target[0] - S[0], from.target[1] - S[1], from.target[2] - S[2]);
   const samples = new Float64Array((STEPS + 1) * 3);
   const views = new Float64Array((STEPS + 1) * 2);
