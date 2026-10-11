@@ -687,6 +687,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     if (near) (near.on as unknown as { value: number }).value = tier >= 2 ? 0 : 1;
   };
   if (ctx.governor.tier !== 0) setTier(ctx.governor.tier);
+  // (lab: ?nearon=0 keeps the near ripples' shader text but runs none of it, for timing the code's presence alone)
+  if (near && ctx.query.get('nearon') === '0') (near.on as unknown as { value: number }).value = 0;
   const stopTier = ctx.governor.onChange((tier) => setTier(tier));
 
   // ---- the sky the water mirrors. With a dome (sky.ts: `def.sky`, or the lab's ?sky=<name>), the dome itself in
