@@ -28,7 +28,11 @@
 //   - Detail windows (def.detail): finer rasters over rectangles, fetched when the orbit's centre is inside one
 //     and the camera within its `near`, laid over the file's heights in the vertex stage and in heightAt (picks,
 //     clearance, the pan), blended in over a band inside their border; freed when the camera leaves. Up to
-//     SLOTS at once, the finest winning where they overlap.
+//     SLOTS at once, the finest winning where they overlap. A window goes to the GPU in bands of rows, BAND_BYTES a
+//     drawn frame (round six, r6-P3-uploads: the cape's 8.1 MB in one frame was a stall on an ordinary laptop),
+//     into a texture made empty at its full size; it is laid (heightAt, the slots) only once whole, so the ground
+//     is never drawn from a part-sent window, and is the same once in. Each window keeps its texture while it is
+//     laid, whichever slot it is in. Lab: ?detailup=old sends a window whole in the frame it lands.
 //   - Relief (GroundSpec.relief, ground.ts): metres finer than any raster, added along the normal near the camera
 //     and faded out by the pixel's footprint (far ground untouched), and faded to nothing at the border.
 //   - The sun's shadow map is drawn by the same patches (a second instanced mesh on the shadow layer) at one
@@ -53,6 +57,7 @@ import {
   type Material,
   type PerspectiveCamera,
   type Texture,
+  Vector2,
 } from 'three/webgpu';
 import {
   Fn,
@@ -98,6 +103,11 @@ const MORPH_BAND = 1.6;
 const SKIRT_PX = 3;
 /** Detail windows laid at once. */
 const SLOTS = 4;
+/** Bytes of a detail window sent to the GPU a drawn frame (rows in bands; WebGL2 sends a band twice: its own texture, then the copy). */
+const BAND_BYTES = 1 << 20;
+const DETAIL_WHOLE = typeof location !== 'undefined' && new URLSearchParams(location.search).get('detailup') === 'old';
+/** The texture drawing as a renderer sees it (the patches' mesh hands it over on its first draw). */
+type Sender = { initTexture: (t: Texture) => void; copyTextureToTexture: (src: Texture, dst: Texture, region: null, at: Vector2) => void };
 /** The finest quad as a share of the finest raster's spacing (the file's, or a window's): below the spacing the
  *  patches draw the bilinear surface between samples, so a cell seen close is smooth, not two flat triangles. */
 const SUB = 4;
@@ -416,7 +426,6 @@ export function makePatches(o: {
     rect: uniform(new Vector4(0, 0, 1, 1)),
     info: uniform(new Vector4(2, 2, 1, 0)),
     window: null as HeightWindow | null,
-    gpu: null as Texture | null,
   }));
   const finest = uniform(spacing);
   /** How much of slot s lies at p (the CPU's windowWeight). */
@@ -495,6 +504,13 @@ export function makePatches(o: {
   mesh.frustumCulled = false;
   mesh.castShadow = false;
   mesh.receiveShadow = true;
+  /** the renderer, from the mesh's first draw: detail windows are sent with it in bands (sendBand) */
+  let sender: Sender | null = null;
+  const drawn = mesh.onBeforeRender;
+  mesh.onBeforeRender = function (this: Mesh, renderer, ...rest) {
+    sender = renderer as unknown as Sender;
+    return drawn.call(this, renderer, ...rest);
+  };
 
   // the caster: the slab's old mesh (slab.ts, groundGeometry), the same surface as baseHeight draws at the file's
   // level and finer, on the shadow layer. The map is drawn once and must not depend on where the camera was then.
@@ -692,6 +708,46 @@ export function makePatches(o: {
   for (const d of o.detail) state.set(d.name, { d, loading: null, window: null, failed: false });
   const inside = (d: DetailWindow, x: number, z: number, grow: number): boolean =>
     x >= d.rect[0] - grow && x <= d.rect[2] + grow && z >= d.rect[1] - grow && z <= d.rect[3] + grow;
+  /** Each laid window's texture (made whole by sendBand, or at once under ?detailup=old), whichever slot it is in. */
+  const texOf = new Map<HeightWindow, Texture>();
+  /** A window on its way to the GPU: its texture made empty at full size, the band texture, the next row. */
+  type Sending = { w: HeightWindow; gpu: Texture; band: DataTexture | null; rows: number; row: number; land: () => void };
+  let sending: Sending[] = [];
+  const startSend = (w: HeightWindow, land: () => void): void => {
+    const rows = Math.max(1, Math.min(w.nz, Math.floor(BAND_BYTES / (w.nx * 4))));
+    const gpu = floatTexture(w.y, w.nx, w.nz);
+    gpu.name = `island detail ${w.name}`;
+    // made at its size and never sent from w.y (three skips the upload of a source not ready): the bands fill it
+    gpu.source.dataReady = false;
+    sending.push({ w, gpu, band: null, rows, row: 0, land });
+  };
+  const dropSend = (w: HeightWindow): void => {
+    for (const x of sending) if (x.w === w) { x.gpu.dispose(); x.band?.dispose(); }
+    sending = sending.filter((x) => x.w !== w);
+  };
+  /** One band of the first window being sent (BAND_BYTES); a window whole is laid at once. */
+  const sendBand = (): void => {
+    const x = sending[0];
+    if (!x || !sender) return;
+    const { w } = x;
+    if (x.row === 0) sender.initTexture(x.gpu);
+    const r0 = Math.min(x.row, w.nz - x.rows);
+    if (!x.band) {
+      x.band = floatTexture(w.y.subarray(r0 * w.nx, (r0 + x.rows) * w.nx), w.nx, x.rows);
+      x.band.name = `island detail band ${w.name}`;
+    } else {
+      x.band.image.data = w.y.subarray(r0 * w.nx, (r0 + x.rows) * w.nx);
+      x.band.needsUpdate = true;
+    }
+    sender.copyTextureToTexture(x.band, x.gpu, null, new Vector2(0, r0));
+    x.row += x.rows;
+    if (x.row >= w.nz) {
+      sending.shift();
+      x.band.dispose();
+      texOf.set(w, x.gpu);
+      x.land();
+    }
+  };
   /** The loaded windows into the GPU's slots, coarsest first (the finest is laid last and wins). */
   const assign = (): void => {
     const loaded = [...state.values()].filter((s) => s.window).map((s) => s.window!) as HeightWindow[];
@@ -703,10 +759,13 @@ export function makePatches(o: {
     slots.forEach((s, k) => {
       const w = kept[k] ?? null;
       if (s.window !== w) {
-        s.gpu?.dispose();
-        s.gpu = w ? floatTexture(w.y, w.nx, w.nz) : null;
-        if (s.gpu) s.gpu.name = `island detail ${w!.name}`;
-        s.tex.value = s.gpu ?? placeholder;
+        let t = w ? texOf.get(w) : undefined;
+        if (w && !t) {
+          t = floatTexture(w.y, w.nx, w.nz);
+          t.name = `island detail ${w.name}`;
+          texOf.set(w, t);
+        }
+        s.tex.value = t ?? placeholder;
         s.window = w;
       }
       if (w) {
@@ -719,11 +778,14 @@ export function makePatches(o: {
       }
     });
     finest.value = finestSpacing;
+    // a window no longer laid gives its texture back
+    for (const [w, t] of texOf) if (!kept.includes(w)) { t.dispose(); texOf.delete(w); }
     lastKey = '';
     o.changed();
   };
   const tick = (view: IslandView): void => {
     if (state.size === 0) return;
+    sendBand();
     const { x, z } = view.centre;
     for (const s of state.values()) {
       const want = !s.failed && inside(s.d, x, z, 0) && view.distance < s.d.near;
@@ -734,9 +796,15 @@ export function makePatches(o: {
         loadWindow(s.d, o.datum, ctl.signal).then(
           (w) => {
             if (s.loading !== ctl) return;
-            s.loading = null;
-            s.window = w;
-            assign();
+            const land = (): void => {
+              if (s.loading !== ctl) return;
+              s.loading = null;
+              s.window = w;
+              assign();
+            };
+            // (still `loading` while its bands are sent: leaving the window aborts that too)
+            if (DETAIL_WHOLE) land();
+            else startSend(w, land);
           },
           (e: unknown) => {
             if (s.loading !== ctl) return;
@@ -748,6 +816,7 @@ export function makePatches(o: {
       } else if (!keep && (s.window || s.loading)) {
         s.loading?.abort();
         s.loading = null;
+        for (const x of sending) if (x.w.name === s.d.name) dropSend(x.w);
         if (s.window) {
           s.window = null;
           assign();
@@ -779,7 +848,10 @@ export function makePatches(o: {
     info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name) }),
     dispose: () => {
       for (const s of state.values()) s.loading?.abort();
-      for (const s of slots) s.gpu?.dispose();
+      for (const t of texOf.values()) t.dispose();
+      texOf.clear();
+      for (const x of sending) { x.gpu.dispose(); x.band?.dispose(); }
+      sending = [];
       for (const w of hf.windows.slice()) hf.removeWindow(w.name);
       baseTex.dispose();
       placeholder.dispose();

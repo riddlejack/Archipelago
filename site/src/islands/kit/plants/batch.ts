@@ -1,9 +1,38 @@
 // One instanced draw of the sage: a base geometry (blade or segment numbers and corners), a count of blades each
 // instance draws, and the instances (12 floats each: three vec4 attributes). The far level's chunks use it too.
+//
+// GROWTH (round six, r6-P3-uploads). A batch that runs out of room grows its own instance buffer in place, on the
+// same geometry (growInstances). A new geometry and the old one's dispose had three free what it tracked for the old
+// one: once a render object has moved on to a second geometry, its dispose listener (Geometries) frees the
+// attributes the render object still holds, the shared base's position among them, so every doubling after the
+// first re-made it (3.4 MB; Sand to sea's maquis 4 times in the low flight, Wyoming's sage 7). Lab: ?grow=old.
+// THE CULL'S UPLOAD, weighed (r6-P3): with renderer.ts sendOnChangeOnly a changed in-view set is sent once, its
+// count's records (Sand to sea's maquis, a slow turn: 0.2 MB a frame on average, at most 1.9 MB; commits of a new
+// selection 3.7 MB at most). Sending only from the first plant that came in or went out saves nothing: the list is
+// nearest first and the nearest plants cross the view's sides first. What would: an indirection (the records stay,
+// 4 bytes of instance id a plant change, read in the vertex stage), not done.
 import * as THREE from 'three/webgpu';
 
 export const STRIDE = 12;
 export const NAMES = ['iPos', 'iLod', 'iTint'];
+
+/** ?grow=old: a batch that runs out of room makes a new geometry (before round six) */
+export const GROW_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('grow') === 'old';
+
+/** An instance buffer over `data` set on g as `names` (each a vec4 at k * 4 floats of `stride`), replacing any there. */
+export function setInstances(g: THREE.InstancedBufferGeometry, data: Float32Array, stride: number, names: string[]): THREE.InstancedInterleavedBuffer {
+  const buffer = new THREE.InstancedInterleavedBuffer(data, stride, 1);
+  names.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
+  return buffer;
+}
+
+/**
+ * Grow a batch in place: a new instance buffer over `data` on the same geometry. three sees the attributes' buffer
+ * change (RenderObject.needsGeometryUpdate: the interleaved buffer's uuid) and re-reads them; the layout, and so the
+ * pipeline, is the same. The shared base (position, index) is untouched. The old instance buffer is dropped (three
+ * r186 has no way to free one attribute's GPU buffer; it goes when it is collected).
+ */
+export const growInstances = setInstances;
 
 /** One draw: a base geometry, a count of blades (or segments) each instance draws, and the instances. */
 export class Batch {
@@ -23,9 +52,7 @@ export class Batch {
     g.setAttribute('position', this.base.getAttribute('position'));
     if (this.base.index) g.setIndex(this.base.index);
     g.setDrawRange(0, this.range);
-    const buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE, 1);
-    buffer.setUsage(THREE.DynamicDrawUsage);
-    this.names.forEach((name, k) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, k * 4)));
+    setInstances(g, this.data, STRIDE, this.names).setUsage(THREE.DynamicDrawUsage);
     g.instanceCount = 0;
     return g;
   }
@@ -110,12 +137,16 @@ export class Batch {
       const d = new Float32Array(this.cap * STRIDE);
       d.set(this.data);
       this.data = d;
-      const old = this.mesh.geometry;
-      this.mesh.geometry = this.geometry();
-      // the shared base attributes stay: only this batch's own instance buffer goes
-      for (const name of this.names) old.deleteAttribute(name);
-      old.deleteAttribute('position'); old.setIndex(null);
-      old.dispose();
+      if (GROW_OLD) {
+        const old = this.mesh.geometry;
+        this.mesh.geometry = this.geometry();
+        for (const name of this.names) old.deleteAttribute(name);
+        old.deleteAttribute('position'); old.setIndex(null);
+        old.dispose();
+      } else {
+        // the same geometry, a larger instance buffer: the shared base stays where it is (GROWTH)
+        growInstances(this.mesh.geometry as THREE.InstancedBufferGeometry, this.data, STRIDE, this.names).setUsage(THREE.DynamicDrawUsage);
+      }
     }
     return this.count++ * STRIDE;
   }
