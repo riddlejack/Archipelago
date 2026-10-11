@@ -427,6 +427,10 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
 
   /* a picture in the island's place (islands/page/fallback.ts): nothing to drag; the line that offers the island live */
+  /* a picture does not fly: no controls line over it (fallback.ts sets data-fallback while one shows) */
+  html[data-fallback] .foot__controls {
+    display: none;
+  }
   html[data-fallback] #island {
     cursor: default;
   }
