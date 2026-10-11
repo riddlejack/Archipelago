@@ -26,17 +26,40 @@
 // between that focuses and sharpens with depth, moves with the waves and costs no pass. Its mean over the tile is
 // worked out here for every strength (MEAN_N reads, a table) and divided out, so the bed is no brighter on the whole;
 // its lines are drawn while the footprint is under a sixteenth of each wave and fade out by an eighth.
-import { Vector4 } from 'three/webgpu';
-import { abs, clamp, cos, exp, float, floor, fract, int, max, mix, sin, smoothstep, sqrt, uniform, uniformArray, vec2 } from 'three/tsl';
-import type { TslNode } from '../types';
-import { seeded } from './windsea';
+import { Vector4 } from "three/webgpu";
+import {
+  Fn,
+  If,
+  abs,
+  clamp,
+  cos,
+  exp,
+  float,
+  floor,
+  fract,
+  int,
+  max,
+  mix,
+  sin,
+  smoothstep,
+  sqrt,
+  uniform,
+  uniformArray,
+  vec2,
+  vec3,
+} from "three/tsl";
+import type { TslNode } from "../types";
+import { seeded } from "./windsea";
 
 /** Water's refractive index. */
 export const INDEX = 1.333;
 
 /** The beam attenuation the bed's picture fades by, per metre of path, red, green, blue: the look's absorption plus
  *  its scattering (types.ts WaterLook). */
-export function beamOf(look: { absorption: [number, number, number]; scattering: number }): [number, number, number] {
+export function beamOf(look: {
+  absorption: [number, number, number];
+  scattering: number;
+}): [number, number, number] {
   const [r, g, b] = look.absorption;
   const s = look.scattering;
   return [r + s, g + s, b + s];
@@ -55,16 +78,36 @@ export function pathPerDepth(cosView: number, sunPath: number): number {
  * view's cosine to the level surface's normal (clamped to 0.05), `sunPath` 1 / cos of the refracted sun (surface.ts
  * keeps it per frame, never over 2.5). The bed is lost to the picture where its largest channel is under 1/255.
  */
-export function bedTransmittance(beam: TslNode, depth: TslNode, cosView: TslNode, sunPath: TslNode): TslNode {
+export function bedTransmittance(
+  beam: TslNode,
+  depth: TslNode,
+  cosView: TslNode,
+  sunPath: TslNode,
+): TslNode {
   const cosV: TslNode = clamp(cosView, 0.05, 1);
-  const cosVt: TslNode = sqrt(float(1).sub(float(1).sub(cosV.mul(cosV)).div(INDEX * INDEX)));
-  return exp(beam.mul(max(depth, 0).mul(sunPath.add(float(1).div(cosVt)))).negate());
+  const cosVt: TslNode = sqrt(
+    float(1).sub(
+      float(1)
+        .sub(cosV.mul(cosV))
+        .div(INDEX * INDEX),
+    ),
+  );
+  return exp(
+    beam.mul(max(depth, 0).mul(sunPath.add(float(1).div(cosVt)))).negate(),
+  );
 }
 
 /** The depth, metres, past which no channel of the bed comes back over `floor` (default 1/255): bedTransmittance's
  *  own rule on the CPU, for a view's cosine and a sun path. */
-export function bedHiddenDepth(beam: [number, number, number], cosView: number, sunPath: number, floor = 1 / 255): number {
-  return -Math.log(floor) / (Math.min(...beam) * pathPerDepth(cosView, sunPath));
+export function bedHiddenDepth(
+  beam: [number, number, number],
+  cosView: number,
+  sunPath: number,
+  floor = 1 / 255,
+): number {
+  return (
+    -Math.log(floor) / (Math.min(...beam) * pathPerDepth(cosView, sunPath))
+  );
 }
 
 /** The near ripples' tile, metres: every wave is a whole number of cycles in it. */
@@ -113,16 +156,32 @@ export interface NearRipples {
   readonly on: TslNode;
   /** (dh/dx, dh/dz) at a world (x, z), each wave kept by the footprint `foot` (metres), the long band times `long`; and
    *  the slope variance the waves not kept would have added (both for amplitude 1). */
-  slope: (xz: TslNode, foot: TslNode, long: TslNode, warp: TslNode | null) => { slope: TslNode; lost: TslNode };
+  slope: (
+    xz: TslNode,
+    foot: TslNode,
+    long: TslNode,
+    warp: TslNode | null,
+  ) => { slope: TslNode; lost: TslNode };
   /** The sun on the bed under a path of `path` metres through the water (mean 1): the waves at amplitude `amp`, the
    *  long band times `long`, kept by the footprint `foot`. */
-  caustic: (xz: TslNode, foot: TslNode, path: TslNode, amp: TslNode, long: TslNode, warp: TslNode | null) => TslNode;
+  caustic: (
+    xz: TslNode,
+    foot: TslNode,
+    path: TslNode,
+    amp: TslNode,
+    long: TslNode,
+    warp: TslNode | null,
+  ) => TslNode;
 }
 
 /**
  * The near ripples for a wind heading (x, z) and each band's slope variance.
  */
-export function makeNearRipples(heading: [number, number], mss: [number, number], seed = 7): NearRipples {
+export function makeNearRipples(
+  heading: [number, number],
+  mss: [number, number],
+  seed = 7,
+): NearRipples {
   const { rnd, gauss } = seeded(seed);
   const toward = Math.atan2(heading[1], heading[0]);
   const waves: Wave[] = [];
@@ -135,13 +194,32 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
         const lambda = lo * Math.pow(hi / lo, (i + rnd()) / PER_BAND);
         const th = toward + gauss() * SPREAD;
         const n = TILE / lambda;
-        const m: [number, number] = [Math.round(n * Math.cos(th)), Math.round(n * Math.sin(th))];
-        const key = m.join(',');
-        if ((m[0] === 0 && m[1] === 0) || used.has(key) || used.has(`${-m[0]},${-m[1]}`)) continue;
+        const m: [number, number] = [
+          Math.round(n * Math.cos(th)),
+          Math.round(n * Math.sin(th)),
+        ];
+        const key = m.join(",");
+        if (
+          (m[0] === 0 && m[1] === 0) ||
+          used.has(key) ||
+          used.has(`${-m[0]},${-m[1]}`)
+        )
+          continue;
         used.add(key);
         const k = (2 * Math.PI * Math.hypot(m[0], m[1])) / TILE;
         const s = Math.sqrt((2 * mss[band]) / PER_BAND);
-        waves.push({ m, k, ux: m[0] / Math.hypot(m[0], m[1]), uz: m[1] / Math.hypot(m[0], m[1]), lambda: (2 * Math.PI) / k, s, omega: Math.sqrt(9.81 * k + SIGMA_RHO * k * k * k), phase: rnd(), band, bend: 2 * rnd() - 1 });
+        waves.push({
+          m,
+          k,
+          ux: m[0] / Math.hypot(m[0], m[1]),
+          uz: m[1] / Math.hypot(m[0], m[1]),
+          lambda: (2 * Math.PI) / k,
+          s,
+          omega: Math.sqrt(9.81 * k + SIGMA_RHO * k * k * k),
+          phase: rnd(),
+          band,
+          bend: 2 * rnd() - 1,
+        });
         break;
       }
     }
@@ -175,10 +253,12 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
     }
     means.push(sum / hs.length);
   }
-  const uMean = uniformArray(means, 'float');
+  const uMean = uniformArray(means, "float");
 
   // ---- the phases, a turn each, as the clock runs
-  const uPhase = Array.from({ length: Math.ceil(waves.length / 4) }, () => uniform(new Vector4()));
+  const uPhase = Array.from({ length: Math.ceil(waves.length / 4) }, () =>
+    uniform(new Vector4()),
+  );
   const update = (t: number): void => {
     waves.forEach((w, i) => {
       const p = w.phase - (w.omega * t) / (2 * Math.PI);
@@ -194,56 +274,136 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
   const turn = (xz: TslNode, i: number, warp: TslNode | null): TslNode => {
     const w = waves[i];
     const at: TslNode = fract((warp ? xz.add(warp.mul(w.bend)) : xz).div(TILE));
-    return fract(at.x.mul(w.m[0]).add(at.y.mul(w.m[1])).add(component(i))).mul(2 * Math.PI);
-  };
-  const bandWeight = (w: Wave, long: TslNode): TslNode | number => (w.band === 1 ? long : 1);
-
-  const slope = (xz: TslNode, foot: TslNode, long: TslNode, warp: TslNode | null): { slope: TslNode; lost: TslNode } => {
-    let sx: TslNode = float(0);
-    let sz: TslNode = float(0);
-    let lost: TslNode = float(0);
-    waves.forEach((w, i) => {
-      const kept: TslNode = float(1).sub(smoothstep(w.lambda / 8, w.lambda / 4, foot)).mul(on);
-      const g: TslNode = kept.mul(bandWeight(w, long));
-      const c: TslNode = cos(turn(xz, i, warp)).mul(g).mul(w.s);
-      sx = sx.add(c.mul(w.ux));
-      sz = sz.add(c.mul(w.uz));
-      lost = lost.add(float(1).sub(kept).mul(bandWeight(w, long)).mul(bandWeight(w, long)).mul((w.s * w.s) / 2));
-    });
-    return { slope: vec2(sx, sz), lost };
+    return fract(at.x.mul(w.m[0]).add(at.y.mul(w.m[1])).add(component(i))).mul(
+      2 * Math.PI,
+    );
   };
 
-  const caustic = (xz: TslNode, footAt: TslNode, path: TslNode, amp: TslNode, long: TslNode, warp: TslNode | null): TslNode => {
+  // Each band is worked out only where the pixel can hold its longest wave (a branch: over the far sea and from the
+  // orbit nothing of it runs, and the band's whole variance is roughness, as it was).
+  const bandOf = (band: number): { i: number; w: Wave }[] =>
+    waves.map((w, i) => ({ i, w })).filter((o) => o.w.band === band);
+  const longest = (band: number): number =>
+    Math.max(...bandOf(band).map((o) => o.w.lambda));
+
+  const slope = (
+    xz: TslNode,
+    foot: TslNode,
+    long: TslNode,
+    warp: TslNode | null,
+  ): { slope: TslNode; lost: TslNode } => {
+    // (in a Fn of its own: the branches need a stack to be built on)
+    const r: TslNode = Fn(() => {
+      const sxz: TslNode = vec2(0, 0).toVar();
+      const lost: TslNode = float(0).toVar();
+      [0, 1].forEach((band) => {
+        const list = bandOf(band);
+        const weight: TslNode = band === 1 ? long : float(1);
+        const whole = list.reduce((v, o) => v + (o.w.s * o.w.s) / 2, 0);
+        const bandLost: TslNode = weight.mul(weight).mul(whole).toVar();
+        If(foot.lessThan(longest(band) / 4).and(on.greaterThan(0.5)), () => {
+          let sx: TslNode = float(0);
+          let sz: TslNode = float(0);
+          let l: TslNode = float(0);
+          for (const { i, w } of list) {
+            const kept: TslNode = float(1).sub(
+              smoothstep(w.lambda / 8, w.lambda / 4, foot),
+            );
+            const c: TslNode = cos(turn(xz, i, warp)).mul(kept.mul(w.s));
+            sx = sx.add(c.mul(w.ux));
+            sz = sz.add(c.mul(w.uz));
+            l = l.add(
+              float(1)
+                .sub(kept)
+                .mul((w.s * w.s) / 2),
+            );
+          }
+          sxz.addAssign(vec2(sx, sz).mul(weight));
+          bandLost.assign(l.mul(weight).mul(weight));
+        });
+        lost.addAssign(bandLost);
+      });
+      return vec3(sxz, lost);
+    })().toVar();
+    return { slope: r.xy, lost: r.z };
+  };
+
+  const all = waves.reduce((v, w) => v + w.s * w.s * w.k * w.k, 0);
+  const caustic = (
+    xz: TslNode,
+    footAt: TslNode,
+    path: TslNode,
+    amp: TslNode,
+    long: TslNode,
+    warp: TslNode | null,
+  ): TslNode => {
     // the sun's own width (0.53 degrees, 0.0069 rad once refracted) blurs the net on the bed by path * 0.0069: a wave
     // whose lines that blurs away gives the bed only its mean, as one under the pixel does
-    const foot: TslNode = max(footAt, path.mul(SUN_WIDTH));
-    let hxx: TslNode = float(0);
-    let hzz: TslNode = float(0);
-    let hxz: TslNode = float(0);
-    let held: TslNode = float(0);
-    let all = 0;
-    waves.forEach((w, i) => {
-      const kept: TslNode = float(1).sub(smoothstep(w.lambda / 16, w.lambda / 8, foot)).mul(bandWeight(w, long));
-      const sn: TslNode = sin(turn(xz, i, warp)).mul(kept).mul(-w.s * w.k);
-      hxx = hxx.add(sn.mul(w.ux * w.ux));
-      hzz = hzz.add(sn.mul(w.uz * w.uz));
-      hxz = hxz.add(sn.mul(w.ux * w.uz));
-      // the share of the Hessian's variance kept (each wave's is (s k)^2 / 2)
-      held = held.add(kept.mul(kept).mul(w.s * w.s * w.k * w.k));
-      all += w.s * w.s * w.k * w.k;
-    });
-    const a: TslNode = path.mul(1 - 1 / INDEX).mul(amp).toVar();
-    const J: TslNode = float(1).add(a.mul(hxx)).mul(float(1).add(a.mul(hzz))).sub(a.mul(a).mul(hxz).mul(hxz));
-    const I: TslNode = float(1).div(max(abs(J), FOCUS_FLOOR));
-    // the mean at this strength, as the kept waves have it (their share of the Hessian's variance)
-    const x: TslNode = clamp(a.mul(sqrt(held.div(all))).mul((MEAN_N - 1) / MEAN_MAX), 0, MEAN_N - 1.001).toVar();
-    const q: TslNode = floor(x);
-    const lo: TslNode = float(uMean.element(int(q)) as unknown as TslNode);
-    const hi: TslNode = float(uMean.element(int(q).add(1)) as unknown as TslNode);
-    const mean: TslNode = mix(lo, hi, x.sub(q));
-    // what is left of the pattern once its waves are under the pixel is its mean
-    const seen: TslNode = sqrt(held.div(all)).mul(on);
-    return mix(float(1), I.div(mean), seen);
+    return Fn(() => {
+      const foot: TslNode = max(footAt, path.mul(SUN_WIDTH)).toVar();
+      const out: TslNode = float(1).toVar();
+      If(
+        foot
+          .lessThan(longest(1) / 8)
+          .and(amp.greaterThan(1e-3))
+          .and(on.greaterThan(0.5)),
+        () => {
+          const H: TslNode = vec3(0, 0, 0).toVar();
+          const held: TslNode = float(0).toVar();
+          [1, 0].forEach((band) => {
+            const weight: TslNode = band === 1 ? long : float(1);
+            If(foot.lessThan(longest(band) / 8), () => {
+              let hxx: TslNode = float(0);
+              let hzz: TslNode = float(0);
+              let hxz: TslNode = float(0);
+              let hd: TslNode = float(0);
+              for (const { i, w } of bandOf(band)) {
+                const kept: TslNode = float(1)
+                  .sub(smoothstep(w.lambda / 16, w.lambda / 8, foot))
+                  .mul(weight);
+                const sn: TslNode = sin(turn(xz, i, warp))
+                  .mul(kept)
+                  .mul(-w.s * w.k);
+                hxx = hxx.add(sn.mul(w.ux * w.ux));
+                hzz = hzz.add(sn.mul(w.uz * w.uz));
+                hxz = hxz.add(sn.mul(w.ux * w.uz));
+                // the share of the Hessian's variance kept (each wave's is (s k)^2 / 2)
+                hd = hd.add(kept.mul(kept).mul(w.s * w.s * w.k * w.k));
+              }
+              H.addAssign(vec3(hxx, hzz, hxz));
+              held.addAssign(hd);
+            });
+          });
+          const a: TslNode = path
+            .mul(1 - 1 / INDEX)
+            .mul(amp)
+            .toVar();
+          const J: TslNode = float(1)
+            .add(a.mul(H.x))
+            .mul(float(1).add(a.mul(H.y)))
+            .sub(a.mul(a).mul(H.z).mul(H.z));
+          const I: TslNode = float(1).div(max(abs(J), FOCUS_FLOOR));
+          // the mean at this strength, as the kept waves have it (their share of the Hessian's variance)
+          const share: TslNode = sqrt(held.div(all)).toVar();
+          const x: TslNode = clamp(
+            a.mul(share).mul((MEAN_N - 1) / MEAN_MAX),
+            0,
+            MEAN_N - 1.001,
+          ).toVar();
+          const q: TslNode = floor(x);
+          const lo: TslNode = float(
+            uMean.element(int(q)) as unknown as TslNode,
+          );
+          const hi: TslNode = float(
+            uMean.element(int(q).add(1)) as unknown as TslNode,
+          );
+          const mean: TslNode = mix(lo, hi, x.sub(q));
+          // what is left of the pattern once its waves are under the pixel is its mean
+          out.assign(mix(float(1), I.div(mean), share));
+        },
+      );
+      return out;
+    })();
   };
 
   return { mss, update, on, slope, caustic };

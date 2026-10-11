@@ -1433,7 +1433,16 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           const footV: TslNode = max(min(lx, ly), max(lx, ly).div(8));
           const ampN: TslNode = nearAmp(h, afloat.z.div(wetW));
           const longV: TslNode = windsea ? F(1).sub(windsea.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW))) : F(0);
-          const I: TslNode = near.caustic(here, footV, h.mul(uSunPath), ampN, longV, nearWarp(here));
+          // (the warp read here, outside the branches, where its derivatives are defined; nothing is worked out where
+          // the bed cannot be seen)
+          const warpV: TslNode = nearWarp(here).toVar();
+          const I: TslNode = Fn(() => {
+            const i: TslNode = F(1).toVar();
+            If(T.y.greaterThan(0.004), () => {
+              i.assign(near.caustic(here, footV, h.mul(uSunPath), ampN, longV, warpV));
+            });
+            return i;
+          })();
           const lum = (c: TslNode): TslNode => dot(c, vec3(0.2126, 0.7152, 0.0722));
           const sunE: TslNode = lum(uSun).mul(max(uSunDir.y, 0));
           const share: TslNode = sunE.div(max(sunE.add(lum(skyMean).mul(Math.PI)), 1e-6));
@@ -1502,7 +1511,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         // sea's residual over (it was roughness at every pixel), and hand back as roughness what the pixel cannot hold
         const ampN: TslNode = nearAmp(h, afloat.z.div(wetW)).mul(patch).mul(stood).toVar();
         const longN: TslNode = F(1).sub(windsea!.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW)));
-        const ns = near.slope(here, foot, longN, nearWarp(here));
+        const ns = near.slope(here, foot, longN, nearWarp(here).toVar());
         ripple = ripple.add(ns.slope.mul(ampN)).toVar();
         const ampW: TslNode = amplitude ?? F(0);
         lost = max(lost.sub(ampW.mul(ampW).mul(windsea!.residual)), 0).add(ns.lost.mul(ampN.mul(ampN)));
