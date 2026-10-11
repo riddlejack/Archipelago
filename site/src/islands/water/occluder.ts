@@ -20,7 +20,7 @@
 // surface instead of the bed. It rides on the veil (a child of its mesh), so whatever hides the veil hides
 // it, the mirror's draw included; it casts and takes no shadow.
 // It costs what the veil costs (its picture once a pixel of the sheet, land in front included, plus a discard), so
-// it is drawn only where that pays (TURBID, LOW below). Measured on his Mac, GPU timestamps, Australia with its
+// it is drawn only where that pays (the gate, LOW below). Measured on his Mac, GPU timestamps, Australia with its
 // surf up, on against off in one page: 2 m over the sea 28.7 to 22.0 ms; 10 m 28.2 to 24.6; 40 m 29.9 to 30.1;
 // the start view 18.4 to 19.4 (so off there). `?bed=all` draws the bed everywhere (the before), `?bed=on` draws it at
 // every height on any island, `?bed=debug` paints where it acts magenta (no ground skipped), `?bed=v` the factor.
@@ -52,6 +52,7 @@ import {
 import { NodeMaterial, NoBlending } from 'three/webgpu';
 import type { IslandContext, TslNode } from '../types';
 import type { Solver } from './solver';
+import { beamOf, bedHiddenDepth } from './light';
 
 /** The veil's factor (linear, its largest channel, after the air) under which the bed is not drawn: what the frame
  *  loses is the bed's light times it. Swept on Australia's low view with its surf up, in one page at one island time,
@@ -70,12 +71,21 @@ const DEPTH = 0.3;
 
 /** Where it is drawn. It shades the veil's whole sheet before anything else is drawn, so also where land stands in
  *  front of the sea (the veil itself, drawn after the land, is rejected there by the depth test): it pays only where
- *  much of the bed under the sea is hidden and costly. So it is on by default only for a turbid look (the beam's
- *  attenuation in blue, absorption plus scattering, at least TURBID per metre: Australia's 0.5; Sand to sea's 0.04,
- *  High places' 0.17 and the default 0.09 hide the bed only in deep water) and only while the eye is under LOW metres
- *  over the still level (the low views, where the ground's shader runs under most of the frame at grazing angles).
- *  `?bed=on` draws it at every height on any island, `?bed=all` never. */
-const TURBID = 0.3;
+ *  much of the bed under the sea is hidden and costly. So it is on by default only where the look hides the bed under
+ *  the water near a low eye (round six, W4b, in place of a gate on the blue beam alone, which W4's clearer Australia
+ *  fell under): the depth past which a low view's veil factor is under THRESHOLD (bedTransmittance's own rule,
+ *  light.ts bedHiddenDepth, for a view LOW_COS off the level, (1 - Fresnel) there LOW_PASS, a sun path SUN_PATH) must
+ *  be under HIDDEN_MAX metres (a shore's low views look over water a few metres deep: Australia's beam hides the bed
+ *  past 4.2 m with W4's look, 2.4 m with the old; High places' past 11.1 m, Sand to sea's 30.6, the default look's
+ *  13.6, where it hides only far water and costs 0.3 to 2 ms), and at least HIDDEN_SHARE of the solver's wet cells
+ *  must be deeper than that (Australia 0.21 under W4's look). On window.__bedGate in the lab.
+ *  And only while the eye is under LOW metres over the still level (the low views, where the ground's shader runs
+ *  under most of the frame at grazing angles). `?bed=on` draws it at every height on any island, `?bed=all` never. */
+const LOW_COS = 0.1;
+const LOW_PASS = 0.4;
+const SUN_PATH = 1.15;
+const HIDDEN_MAX = 6;
+const HIDDEN_SHARE = 0.1;
 const LOW = 30;
 
 export interface BedOccluder {
@@ -89,9 +99,20 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh):
   const mode = ctx.query.get('bed');
   if (mode === 'all') return null;
   const look = ctx.def.water?.look;
-  const blue = (look?.absorption?.[2] ?? 0.09) + (look?.scattering ?? 0);
   const always = mode === 'on' || mode === 'debug' || mode === 'v';
-  if (!always && blue < TURBID) return null;
+  const hiddenPast = bedHiddenDepth(beamOf({ absorption: look?.absorption ?? [0.5, 0.16, 0.09], scattering: look?.scattering ?? 0 }), LOW_COS, SUN_PATH, THRESHOLD / LOW_PASS);
+  let wet = 0;
+  let hidden = 0;
+  for (const b of solver.bed) {
+    const d = solver.level - b;
+    if (d <= 0.05) continue;
+    wet++;
+    if (d > hiddenPast) hidden++;
+  }
+  const share = wet > 0 ? hidden / wet : 0;
+  // (lab: the gate's numbers on window.__bedGate)
+  if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __bedGate: unknown }).__bedGate = { hiddenPast: +hiddenPast.toFixed(2), share: +share.toFixed(3), wet, on: always || (hiddenPast <= HIDDEN_MAX && share >= HIDDEN_SHARE) };
+  if (!always && (hiddenPast > HIDDEN_MAX || share < HIDDEN_SHARE)) return null;
   const vm = veil.material as NodeMaterial;
   if (!vm || vm.name !== 'water veil' || !vm.positionNode || !vm.colorNode) return null;
   const debug = mode === 'debug' || mode === 'v';
