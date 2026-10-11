@@ -459,6 +459,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const SW = ctx.slab.width;
   const SD = ctx.slab.depth;
   const look = lookOf(lookLab(ctx.def.water?.look, ctx.query));
+  const ownSlopes = ctx.def.water?.look?.slopes ?? null;
   const route: Route = ctx.query.get('water') === 'copy' ? 'copy' : 'through';
   const shoreOld = ctx.query.get('shore') === 'old';
   // FOLD (round six): the foam drawn per pixel (lace.ts) inside the light's draw, so there is no third draw; ?shore=old
@@ -1452,7 +1453,10 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         ripple = ws.slope.mul(amp).toVar();
         lost = ws.lost.mul(amp.mul(amp));
       }
-      const slope: TslNode = swell.add(ripple).toVar();
+      // the island's own slopes (WaterLook.slopes: a boat's wake) join here, so everything below sees them; absent,
+      // no node at all is made, so the shaders' text is the same as without the hook
+      const own: TslNode | null = ownSlopes ? vec3(ownSlopes(here)).toVar() : null;
+      const slope: TslNode = (own ? swell.add(ripple).add(own.xy) : swell.add(ripple)).toVar();
       const N: TslNode = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
       // GGX alpha squared: the polish, the slopes the mips took (alpha^2 = the mean square slope), and the change
       // of the resolved slope across the pixel (Kaplanyan and others' specular antialiasing: half the squared

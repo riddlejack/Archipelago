@@ -992,6 +992,12 @@ export interface WaterLook {
   lace?: { tiles?: [number, number, number]; warp?: number };
   /** Water that foam lies on or has just left: what its bubbles send back, as an albedo (sRGB). Default 0xa9d2d0. */
   milk?: ColorRepresentation;
+  /** The island's own slopes on the surface (a boat's wake): given the world (x, z), a node of
+   *  vec3(dh/dx, dh/dz, white), white 0 to 1. The island owns its uniforms. Called once per surface pixel, in the
+   *  light pass only (outside any If); the slopes join the swell's and the ripples' before the mirror, the sky,
+   *  the glint and the specular antialiasing see them. White is kept beside them for the foam. Absent, nothing
+   *  is built. */
+  slopes?: (xz: TslNode) => TslNode;
 }
 
 /** How an island's water foams (water/foam.ts, whose head says what each does). */
