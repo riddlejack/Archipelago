@@ -33,23 +33,25 @@
 //
 // HOW IT IS DRAWN (the gulls' way, touches/gulls.ts, and the crowd's, holy-cities/probe-crowd.ts). The walk is baked
 // once at load into a float texture of bone matrices: the clip played by its own mixer at 100 phases of its cycle (every
-// 10 ms of its 1 s, four times its 25 keys), each phase a row of 100 bones x 4 columns. Each of the seven parts (body,
-// mane and tail, saddle, bridle, rider, hat, ponytail) is one plain mesh of an instanced geometry, an instance a rider,
-// and its vertex stage skins itself: its four bones' matrices at the two phases either side of its rider's, blended,
-// then the rider's place on the trail (east, up, north, the heading and the slope). A rider's coat and dress are read
-// by its index from a small texture; a rider bare-headed or with no ponytail folds that part to a point.
+// 10 ms of its 1 s, four times its 25 keys), each phase a row of 100 bones x 4 columns. The seven parts are four draws
+// (the body; the mane and tail; the saddle and bridle; the rider, hat and ponytail), each one plain mesh of an
+// instanced geometry, an instance a rider, and its vertex stage skins itself: its four bones' matrices at the two
+// phases either side of its rider's, blended, then the rider's place on the trail (east, up, north, the heading and the
+// slope). A rider's coat and dress are read by its index from a small texture; a rider bare-headed or with no ponytail
+// folds that part to a point.
 //
-// COST. 7 instanced draws and 1 instanced shadow draw while a rider is in view and on the slab, none otherwise (each
+// COST. 4 instanced draws and 1 instanced shadow draw while a rider is in view and on the slab, none otherwise (each
 // rider is tested against the view and the slab every frame, 6 spheres; those out of either are left out of the
 // instances). What is sent: while the clock runs, the drawn riders' places and phases (32 bytes each, at most 192) and
-// the shadows' (32 bytes for each of three per rider on the slab, at most 576); while it is held and the view does not change who is drawn, nothing. No mixer runs
-// after the bake. ?riders=off leaves them out.
+// the shadows' (32 bytes for each of three per rider on the slab, at most 576); while it is held and the view does not
+// change who is drawn, nothing. No mixer runs after the bake. ?riders=off leaves them out.
 import {
   AnimationMixer, BufferAttribute, ClippingGroup, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Group,
   InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NearestFilter,
   NoColorSpace, PlaneGeometry, RGBAFormat, SkinnedMesh, Vector3, type AnimationClip, type Texture,
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   Fn, attribute, clamp, cos, float, floor, ivec2, length, max, mix, mod, normalLocal, normalize, normalWorld,
   positionLocal, positionWorld, select, sin, smoothstep, step, texture, textureLoad, uv, vec2, vec3,
@@ -123,8 +125,9 @@ const REACH = 4;
 /** what a rider's row of the dress texture holds, in order (the last: has a hat, has a ponytail) */
 const KEYS = ['cBody', 'cPoints', 'cSocks', 'cMane', 'rSkin', 'rShirt', 'rJeans', 'rBoots', 'rHat', 'rHair', 'flags'] as const;
 type Key = (typeof KEYS)[number];
-/** the parts, as the bake names its meshes; the last two fold away for riders without them */
-const PARTS = ['horse', 'hair', 'saddle', 'bridle', 'rider', 'hat', 'ponytail'] as const;
+/** the draws and the bake's meshes each merges (a vertex's part, aPart, is its index here): the coat, the mane and tail,
+ *  the tack (saddle, bridle), the rider (with the hat and the ponytail, folded away for riders without them) */
+const DRAWS: [string, string[]][] = [['horse', ['horse']], ['hair', ['hair']], ['tack', ['saddle', 'bridle']], ['rider', ['rider', 'hat', 'ponytail']]];
 
 export interface Riders {
   object: Group;
@@ -250,11 +253,9 @@ export function createRiders(o: RidersOptions): Riders {
     const dress = dressTexture();
     textures.push(bones.tex, dress);
     const mats = makeMaterials(light, e0, n0, src, bones.tex, dress);
-    for (const name of PARTS) {
-      const sm = src[name];
+    for (const [name, parts] of DRAWS) {
       const mat = mats[name];
-      if (!sm || !mat) continue;
-      const g = partGeometry(sm, iA, iB);
+      const g = partGeometry(parts.map((n) => src[n]), iA, iB);
       const mesh = new Mesh(g, mat);
       mesh.name = `wyoming riders ${name}`;
       mesh.frustumCulled = false;
@@ -469,17 +470,25 @@ function dressTexture(): DataTexture {
 
 /** A part's geometry for the instanced draw: its vertices in the bind's frame (the bind matrix applied), its joints
  *  and weights as floats, and the shared per-rider attributes. */
-function partGeometry(sm: SkinnedMesh, iA: InstancedBufferAttribute, iB: InstancedBufferAttribute): InstancedBufferGeometry {
-  const g = sm.geometry.clone();
-  g.applyMatrix4(sm.bindMatrix);
+function partGeometry(parts: SkinnedMesh[], iA: InstancedBufferAttribute, iB: InstancedBufferAttribute): InstancedBufferGeometry {
+  const list = parts.map((sm, k) => {
+    const c = sm.geometry.clone();
+    c.applyMatrix4(sm.bindMatrix);
+    const si = c.attributes.skinIndex, sw = c.attributes.skinWeight;
+    const J = new Float32Array(si.count * 4), Wt = new Float32Array(sw.count * 4);
+    for (let i = 0; i < si.count; i++) for (let j = 0; j < 4; j++) { J[i * 4 + j] = si.getComponent(i, j); Wt[i * 4 + j] = sw.getComponent(i, j); }
+    c.deleteAttribute('skinIndex');
+    c.deleteAttribute('skinWeight');
+    c.setAttribute('aJoint', new BufferAttribute(J, 4));
+    c.setAttribute('aWeight', new BufferAttribute(Wt, 4));
+    c.setAttribute('aPart', new BufferAttribute(new Float32Array(si.count).fill(k), 1));
+    return c;
+  });
+  const g = list.length === 1 ? list[0] : mergeGeometries(list);
+  if (!g) throw new Error(`the parts ${parts.map((p) => p.name).join(', ')} do not merge`);
   const out = new InstancedBufferGeometry();
   out.index = g.index;
-  for (const name of ['position', 'normal', 'uv', 'color']) if (g.attributes[name]) out.setAttribute(name, g.attributes[name]);
-  const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-  const J = new Float32Array(si.count * 4), Wt = new Float32Array(sw.count * 4);
-  for (let i = 0; i < si.count; i++) for (let c = 0; c < 4; c++) { J[i * 4 + c] = si.getComponent(i, c); Wt[i * 4 + c] = sw.getComponent(i, c); }
-  out.setAttribute('aJoint', new BufferAttribute(J, 4));
-  out.setAttribute('aWeight', new BufferAttribute(Wt, 4));
+  for (const name of ['position', 'normal', 'uv', 'color', 'aJoint', 'aWeight', 'aPart']) if (g.attributes[name]) out.setAttribute(name, g.attributes[name]);
   out.setAttribute('iA', iA);
   out.setAttribute('iB', iB);
   out.instanceCount = 0;
@@ -487,8 +496,8 @@ function partGeometry(sm: SkinnedMesh, iA: InstancedBufferAttribute, iB: Instanc
 }
 
 /** The vertex stage of every part: skin by the baked walk at the rider's phase (the two phases either side, blended),
- *  fold the part away if the rider has none (fold: the flags' component, or null), then set it on the rider's place. */
-function skinner(bones: DataTexture, dress: DataTexture, fold: 'x' | 'y' | null): () => void {
+ *  fold the hat (part 1) and the ponytail (part 2) away for a rider without them (fold), then set it on the rider's place. */
+function skinner(bones: DataTexture, dress: DataTexture, fold: boolean): () => void {
   return Fn(() => {
     const A = attribute('iA', 'vec4') as N, B = attribute('iB', 'vec4') as N;
     const f = (B.y as N).mul(PHASES).toVar() as N;
@@ -508,7 +517,8 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: 'x' | 'y' | null)
     let sp = mix(P0, P1, w) as N;
     if (fold) {
       const flags = textureLoad(dress, ivec2(vec2(float(KEYS.indexOf('flags') + 0.25), (B.z as N).add(0.25)))) as N;
-      sp = sp.mul(flags[fold]);
+      const part = attribute('aPart', 'float') as N;
+      sp = sp.mul(select(part.lessThan(0.5), float(1), select(part.lessThan(1.5), flags.x, flags.y)));
     }
     // the rider's place: the slope about x (Euler YXZ, x = -pitch), then the heading about y, then the station
     const ca = cos((B.x as N).negate()), sa = sin((B.x as N).negate()), cy = cos(A.w), sy = sin(A.w);
@@ -537,7 +547,7 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     if (t) t.anisotropy = 4;
     return t;
   };
-  const skinned = (m: MeshBasicNodeMaterial, fold: 'x' | 'y' | null): void => {
+  const skinned = (m: MeshBasicNodeMaterial, fold: boolean): void => {
     const place = skinner(bones, dressTex, fold);
     const mm = m as unknown as { setupPosition: (builder: unknown) => unknown };
     const setup = mm.setupPosition.bind(m);
@@ -573,7 +583,7 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     // the hooves' horn
     a = mix(a, vec3(0.05, 0.045, 0.04), smoothstep(0.88, 0.95, down));
     m.colorNode = lit(max(a.mul(detail), vec3(0.01)));
-    skinned(m, null);
+    skinned(m, false);
     out.horse = m;
   }
   // the mane and tail: their strands as alpha
@@ -584,17 +594,17 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     const strand = (tex ? (texture(tex, uv()) as N).x : float(1)) as N;
     m.colorNode = lit((per('cMane') as N).xyz.mul(float(0.65).add(strand.mul(0.5))));
     m.opacityNode = strand;
-    skinned(m, null);
+    skinned(m, false);
     out.hair = m;
   }
-  // the tack: its own leather
-  for (const name of ['saddle', 'bridle']) {
+  // the tack: the saddle's leather and the bridle's, each its own texture (by the vertex's part)
+  {
     const m = new MeshBasicNodeMaterial();
-    m.name = `wyoming riders ${name}`;
-    const tex = mapOf(name, false);
-    m.colorNode = lit(tex ? (texture(tex, uv()) as N).xyz : vec3(0.2, 0.1, 0.05));
-    skinned(m, null);
-    out[name] = m;
+    m.name = 'wyoming riders tack';
+    const leather = (name: string): N => { const tex = mapOf(name, false); return tex ? (texture(tex, uv()) as N).xyz : vec3(0.2, 0.1, 0.05); };
+    m.colorNode = lit(select((attribute('aPart', 'float') as N).lessThan(0.5), leather('saddle'), leather('bridle')));
+    skinned(m, false);
+    out.tack = m;
   }
   // the riders
   {
@@ -602,13 +612,11 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     const rSkin = per('rSkin'), rShirt = per('rShirt'), rJeans = per('rJeans'), rBoots = per('rBoots'), rHat = per('rHat'), rHair = per('rHair');
     const dress = select(kind.lessThan(0.5), rSkin.xyz, select(kind.lessThan(1.5), rShirt.xyz, select(kind.lessThan(2.5), rJeans.xyz,
       select(kind.lessThan(3.5), rBoots.xyz, select(kind.lessThan(4.5), rHat.xyz, rHair.xyz)))));
-    for (const [name, fold] of [['rider', null], ['hat', 'x'], ['ponytail', 'y']] as const) {
-      const m = new MeshBasicNodeMaterial();
-      m.name = `wyoming riders ${name}`;
-      m.colorNode = lit(dress);
-      skinned(m, fold);
-      out[name] = m;
-    }
+    const m = new MeshBasicNodeMaterial();
+    m.name = 'wyoming riders rider';
+    m.colorNode = lit(dress);
+    skinned(m, true);
+    out.rider = m;
   }
   return out;
 }
