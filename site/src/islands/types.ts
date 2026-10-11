@@ -1420,6 +1420,9 @@ export interface IslandContext {
     dynamic: boolean;
     /** Redraw the shadow map on the next frame. */
     invalidate: () => void;
+    /** Run fn (a draw of the scene from a camera of the island's own) with the slab's map alone read and no map
+     *  redrawn; false, fn not run, while the slab's map is owed a redraw (light.ts, slabOnly). */
+    slabOnly?: (fn: () => void) => boolean;
   };
   /** Ask for one drawn frame (frame hooks run), whatever the tier and while paused. */
   requestFrame: () => void;

@@ -257,6 +257,9 @@ export interface WaterSurface {
    *  the water's own edge at `ground` (the island's height there), and past it the memory of the cells the water has
    *  left (SHORE: the head of this file). No derivatives: a ground may read it inside a branch. */
   shoreAt: (xz: TslNode, ground: TslNode) => TslNode;
+  /** The ground at a world (x, z): the island's heights at their full resolution, between their four samples (loads,
+   *  no derivatives). The bed's bake (bedbake.ts) lays it into its alpha. */
+  groundAt: (xz: TslNode) => TslNode;
   dispose: () => void;
 }
 
@@ -1752,6 +1755,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   return {
     mesh,
     shoreAt,
+    groundAt,
     dispose: () => {
       stopFrame();
       stopFields();
