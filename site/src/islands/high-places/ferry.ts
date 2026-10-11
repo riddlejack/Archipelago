@@ -72,10 +72,14 @@
 // reads white. From 70 m up the burst behind the stern is a little narrower and its faintest wisps are gone; from
 // the low view a few faint patches go (0.03 to 0.06 before; 0.08 to 0.25 keeps more of them for +0.06 ms there).
 // Its cost (GPU min of the frame, ?ferry=off against on at ?ferryt=95, headless at 4000 x 2400, under the timing
-// lock, 10 October 23:40, the static build): the start view nothing (7.74 against 7.74 ms); his close view over the
-// lake (1468, 30, 490) +0.17, from +1.5; from 5 m over the trail looking back along it (1350, 5, 345, heading 30.6),
-// where the wedge is the whole lake, +0.96, from +1.6: there the nearest-point search 0.37, the terms the waves and
-// the wash share 0.15, the waves 0.10, and the lace the water cuts from the wash's white about 0.28.
+// lock, 11 October 01:00, the static build): the start view nothing (7.73 and 7.75 against 7.74 and 7.74 ms); his
+// close view over the lake (1468, 30, 490) +0.25 twice (11.28 against 11.53), where the chunked search before was
+// +0.18 in the same session; from 5 m over the trail looking back along it (1350, 5, 345, heading 30.6), where the
+// wedge is the whole lake, +0.85 and +0.86 (9.90 against 10.75), the chunked search with the white before +0.92.
+// There (dev, the same way): the search with the bow's segment and the field's read 0.33 to 0.37, the wash and the
+// lace on its white 0.29 (the lace about 0.24), the waves 0.07, the terms they share the rest. So at this length of
+// path the field costs what the chunked search did (its read of the field at every pixel in the bound against six
+// distance tests); what the low view pays for is the wake's own work at every pixel of a wedge that fills the frame.
 //
 // ?ferry=off leaves out the crossing boat and its wake (the Hallstatt stays at its berth as on main); ?wake=off the
 // wake alone (no hook: the surface's pipeline as main's); ?shadow=off the boats' shadows on the water (createShadow);
