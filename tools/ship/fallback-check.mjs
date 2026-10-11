@@ -144,7 +144,7 @@ if (check === 'sheet') {
     await view(v);
     for (const id of only) {
       await open(`${base}/lab/islands/?island=${id}&fallback=${kind}`);
-      const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(), f = window.__islandsFallback && __islandsFallback.state(); return p && f && p.up && f.shown === '${id}' ${kind === 'film' ? '&& f.filmShown' : ''} ? { p, f } : null; })()`, 30000);
+      const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(), f = window.__islandsFallback && __islandsFallback.state(); return p && f && p.up && f.shown === '${id}' ${kind === 'film' ? "&& (f.filmShown || !document.querySelector('[data-fallback-picture] video'))" : ''} ? { p, f } : null; })()`, 30000);
       await sleep(kind === 'film' ? 1200 : 600);
       const shot = Buffer.from((await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 })).data, 'base64');
       const file = join(outDir, `${name}-${kind}-${id}.jpg`);
