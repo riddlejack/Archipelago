@@ -50,7 +50,10 @@ const COPIED_MS = 1500;
 /** Pipelines the last mount made: compiling the scene, again for what its holds added, and in its first frame. */
 let lastCompile = { scene: 0, held: 0, first: 0 };
 /** A phase of the mount on the performance timeline (island:<name>), for the load check (tools/page-checks/load.mjs). */
-/** How long the reveal waits for what an island holds it for (ctx.hold), from the end of its build. */
+/** How long the reveal waits for what an island holds it for (ctx.hold), counted from the end of the scene's own
+ *  compile (settleHolds): that compile takes the page's thread for seconds on a slow machine (8-13 s with the CPU 4x
+ *  slower, where the holds' own work waits behind it), and is no time a hold could have used. ?holdlimit=wall: from
+ *  the end of the build, as before. */
 const HOLD_LIMIT_MS = 8000;
 /** The longest the reveal's shader building may have taken (ms, this thread) for the antialias step to be offered. */
 const AA_STEP_BUILD_MS = 400;
@@ -458,7 +461,13 @@ async function build(
     },
     hold: (p) => {
       if (revealed) return;
-      holds.push(Promise.resolve(p).catch((e) => console.warn(`island ${def.id}: a part the reveal waited for failed`, e)));
+      // each hold's end on the timeline (island:hold-<n>, in the order they were made), for the load check
+      const n = holds.length;
+      holds.push(
+        Promise.resolve(p)
+          .catch((e) => console.warn(`island ${def.id}: a part the reveal waited for failed`, e))
+          .finally(() => mark(`hold-${n}`)),
+      );
     },
     void: voidColours,
     get exposure() {
@@ -1283,21 +1292,28 @@ async function build(
       b.gl.finish();
     }
   };
-  /** Every hold settled (holds made while waiting count too), or HOLD_LIMIT_MS gone. Says whether any was made. */
-  const settleHolds = async (): Promise<boolean> => {
+  /** Every hold settled (holds made while waiting count too), or HOLD_LIMIT_MS gone from when `from` resolves (the
+   *  scene's compile done) or from now. Says whether any was made. */
+  const settleHolds = async (from: Promise<unknown> | null): Promise<boolean> => {
     let seen = 0;
     let timer = 0;
+    let done = false;
     const limit = new Promise<'late'>((res) => {
-      timer = window.setTimeout(() => res('late'), HOLD_LIMIT_MS);
+      const start = (): void => {
+        if (!done) timer = window.setTimeout(() => res('late'), HOLD_LIMIT_MS);
+      };
+      if (from) void from.then(start, start);
+      else start();
     });
     while (seen < holds.length) {
       const n = holds.length;
       if ((await Promise.race([Promise.all(holds.slice(seen, n)), limit])) === 'late') {
-        console.warn(`island ${def.id}: shown before what it held for (${holds.length - seen} parts) after ${HOLD_LIMIT_MS} ms`);
+        console.warn(`island ${def.id}: shown before what it held for (${holds.length - seen} parts) after ${HOLD_LIMIT_MS} ms${from ? " past the scene's compile" : ''}`);
         break;
       }
       seen = n;
     }
+    done = true;
     clearTimeout(timer);
     return holds.length > 0;
   };
@@ -1400,10 +1416,18 @@ async function build(
   // nothing); then what the held parts added; then the first frame is drawn unseen, as every frame is (frame
   // hooks and all), and the canvas is shown once the GPU has finished it.
   const compiled = { scene: 0, held: 0, first: 0 };
-  const settled = settleHolds();
+  // the holds' limit runs from the end of this compile (HOLD_LIMIT_MS)
+  let sceneCompiled!: () => void;
+  const sceneDone = new Promise<void>((res) => (sceneCompiled = res));
+  const settled = settleHolds(q.get('holdlimit') === 'wall' ? null : sceneDone);
   // a cut with his lens: its output pipeline is made here with the rest, unseen (renderer.ts, the lens)
   if (lensK1() && door?.photo) frame.prepareLens();
-  compiled.scene = await compileAll();
+  try {
+    compiled.scene = await compileAll();
+  } finally {
+    sceneCompiled();
+  }
+  mark('compile-scene');
   if (await settled) compiled.held = await compileAll();
   mark('compile');
   // the antialias step makes the scene pass's shaders again on this thread (renderer.ts, the antialias), about as

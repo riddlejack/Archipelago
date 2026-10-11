@@ -14,7 +14,7 @@
 // passes' pipelines) and the canvas is shown when the GPU has finished it. Anything an island loads or builds
 // after `build` returns must be held (a part that arrives after the reveal pops in on the screen, the "chunks"
 // of October 8): `ctx.hold(fetch(...).then(...))`, or return the promise from `build`. A hold waits at most 8 s
-// (then the island shows without it, with a warning); a hold made after the reveal is ignored. Image maps load
+// past the scene's compile (then the island shows without it, with a warning); a hold made after the reveal is ignored. Image maps load
 // with `loadTexture(url)` (textures.ts: decoded off the main thread; a TextureLoader <img> is decoded inside the
 // first frame, 90 to 220 ms for each 2048 px map). A shared map (`/_islands/_textures/<set>/<map>.webp`) is drawn
 // first from its level-3 preview and swapped for the full map after the first frame, the same texel for texel
