@@ -134,7 +134,8 @@ export interface Riders {
   where(i: number): Vector3 | null;
   /** checks: hold the riders at island time t (null lets go) and draw one frame */
   hold(t: number | null): void;
-  stats(): { horses: number; onSlab: number; drawn: number; triangles: number; sentBytes: number; trailM: number; cycleS: number };
+  /** checks: the file now; sentBytes what the last frame sent; hookMs the frame hook's mean ms since the last call */
+  stats(): { horses: number; onSlab: number; drawn: number; triangles: number; sentBytes: number; hookMs: number; trailM: number; cycleS: number };
   dispose(): void;
 }
 
@@ -366,7 +367,9 @@ export function createRiders(o: RidersOptions): Riders {
     }
     drawn = slots.length;
   };
-  const offFrame = ctx.onFrame(frame);
+  // (the hook's own time, for checks: stats().hookMs, its mean since the last read)
+  let hookSum = 0, hookN = 0;
+  const offFrame = ctx.onFrame((dt, t) => { const a = performance.now(); frame(dt, t); hookSum += performance.now() - a; hookN++; });
   // every part drawn in the reveal's unseen compile: whatever is in view then, at least one instance of each part,
   // and the shadows (folded to nothing when no rider is on the slab)
   const offCompile = ctx.forCompile(() => {
@@ -399,7 +402,11 @@ export function createRiders(o: RidersOptions): Riders {
     loaded: loaded.then(() => {}),
     where: (i) => (st[i]?.on ? st[i].at.clone() : null),
     hold: (t) => { held = t; ctx.requestFrame(); },
-    stats: () => ({ horses: COUNT, onSlab, drawn, triangles: triangles * drawn, sentBytes: sent, trailM: Math.round(L), cycleS: Math.round(cycle / SPEED) }),
+    stats: () => {
+      const hookMs = hookN ? Math.round((hookSum / hookN) * 1e4) / 1e4 : 0;
+      hookSum = 0; hookN = 0;
+      return { horses: COUNT, onSlab, drawn, triangles: triangles * drawn, sentBytes: sent, hookMs, trailM: Math.round(L), cycleS: Math.round(cycle / SPEED) };
+    },
     dispose: () => {
       offFrame();
       offCompile();
