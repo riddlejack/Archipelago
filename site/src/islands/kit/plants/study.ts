@@ -42,8 +42,9 @@
 // THE REGISTRY. A species joins the page with one line in STUDY below (and its import): the species, how many
 // library plants to grow of it, and the look its colours were measured under. Wyoming's three keep the sage's
 // seeds, so ?species=sagebrush grows the very 44 bushes of Wyoming's library (the first entry of one random stream).
-import { MeshStandardNodeMaterial, PerspectiveCamera, Matrix4, Vector3, Color } from 'three/webgpu';
+import { MeshStandardNodeMaterial, PerspectiveCamera, Matrix4, Vector2, Vector3, Color } from 'three/webgpu';
 import { cameraPosition, float, mix, mx_noise_float, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
+import { sceneSize } from '../../renderer';
 import { sunPosition } from '../../sun';
 import type { HeightsMeta, IslandContext, IslandDef, IslandSky } from '../../types';
 import { BUNCHGRASS, RABBITBRUSH, SAGEBRUSH, createPlants, leeYaw, placeFromRecords, type LibraryEntry, type LibrarySpec, type PlantRecord, type Plants, type Species } from './index';
@@ -482,7 +483,9 @@ export default function makeStudyDef(search: string = typeof location !== 'undef
           ctx.world.remove(T.object);
           T.dispose();
         });
-        ctx.onFrame((dt, t) => T.update(dt, t, ctx.camera, ctx.renderer.domElement.height));
+        // the picture's height, not the canvas's: the governor's render scale is the scene pass's alone (renderer.ts)
+        const drawn = new Vector2();
+        ctx.onFrame((dt, t) => T.update(dt, t, ctx.camera, sceneSize(ctx.renderer, drawn).y));
         trees = T;
       }
       // shown once, whole (types.ts MOUNTING): the library grown, the far level's pictures taken, every near draw
