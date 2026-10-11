@@ -55,7 +55,7 @@ import type { Solver } from './solver';
  *  loses is the bed's light times it. Swept on Australia's low view with its surf up, in one page at one island
  *  time, the frame against the bed drawn everywhere: 1/500 no pixel off by more than run-to-run; 1/256 0.5% of the
  *  pixels off by one 8-bit level, none by two more than before; 1/128 4% by one and 50 pixels by 7 or more. */
-const THRESHOLD = 1 / 256;
+const THRESHOLD = 1 / 64;
 /** Where the occluder's depth stands along the pixel's ray: at a vertical depth under the surface of SHARE of the
  *  column there (the solver's surface less its bed, at the cell), and never less than DEPTH metres. Deep
  *  enough that the water's other sheets (the veil's stepped lattice against the foam's whole one) and its other
@@ -65,6 +65,16 @@ const THRESHOLD = 1 / 256;
  *  flat, the far sides of crests were cut along thin lines (0.12% of the frame, up to 177 levels). */
 const SHARE = 0.8;
 const DEPTH = 0.3;
+
+/** Where it is drawn. It shades the veil's whole sheet before anything else is drawn, so also where land stands in
+ *  front of the sea (the veil itself, drawn after the land, is rejected there by the depth test): it pays only where
+ *  much of the bed under the sea is hidden and costly. So it is on by default only for a turbid look (the beam's
+ *  attenuation in blue, absorption plus scattering, at least TURBID per metre: Australia's 0.5; Sand to sea's 0.04,
+ *  High places' 0.17 and the default 0.09 hide the bed only in deep water) and only while the eye is under LOW metres
+ *  over the still level (the low views, where the ground's shader runs under most of the frame at grazing angles).
+ *  `?bed=on` draws it at every height on any island, `?bed=all` never. */
+const TURBID = 0.3;
+const LOW = 40;
 
 export interface BedOccluder {
   mesh: Mesh;
@@ -76,6 +86,10 @@ export interface BedOccluder {
 export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh): BedOccluder | null {
   const mode = ctx.query.get('bed');
   if (mode === 'all') return null;
+  const look = ctx.def.water?.look;
+  const blue = (look?.absorption?.[2] ?? 0.09) + (look?.scattering ?? 0);
+  const always = mode === 'on' || mode === 'debug' || mode === 'v';
+  if (!always && blue < TURBID) return null;
   const vm = veil.material as NodeMaterial;
   if (!vm || vm.name !== 'water veil' || !vm.positionNode || !vm.colorNode) return null;
   const debug = mode === 'debug' || mode === 'v';
@@ -111,7 +125,7 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh):
     const dir: TslNode = normalize(positionWorld.sub(cameraPosition)).toVar();
     const cell: TslNode = ivec2(clamp(floor(positionWorld.xz.sub(vec2(OX, OZ)).div(solver.dx)), vec2(0, 0), vec2(solver.nx - 1, solver.ny - 1))).toVar();
     const down: TslNode = max(solver.H.load(cell).x.sub(solver.B.load(cell).r).mul(SHARE), DEPTH);
-    const under: TslNode = positionWorld.add(dir.mul(down.div(max(dir.y.negate(), 0.02))));
+    const under: TslNode = positionWorld.add(dir.mul(down.div(max(dir.y.negate(), 1e-3))));
     const viewZ: TslNode = cameraViewMatrix.mul(vec4(under, 1)).z;
     const r = builder.renderer;
     const d: TslNode = r.logarithmicDepthBuffer
@@ -130,7 +144,19 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh):
   mesh.receiveShadow = false;
   // the veil's own per-draw hooks (none today), so its uniforms stand as they do for the veil
   if (veil.onBeforeRender) mesh.onBeforeRender = veil.onBeforeRender;
-  // (lab: the threshold, live, for a sweep in one page at one island time)
+  // (lab: the threshold, live, for a sweep in one page at one island time; `force`, true or false, holds it on or
+  // off at every height for a measurement)
   mesh.userData.threshold = thr;
-  return { mesh, dispose: () => m.dispose() };
+  mesh.userData.force = null as boolean | null;
+  const stop = ctx.onFrame(() => {
+    const f = mesh.userData.force as boolean | null;
+    mesh.visible = f ?? (always || ctx.camera.position.y - solver.level < LOW);
+  });
+  return {
+    mesh,
+    dispose: () => {
+      stop();
+      m.dispose();
+    },
+  };
 }
