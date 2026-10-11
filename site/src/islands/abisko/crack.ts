@@ -58,8 +58,15 @@ const NODE = 140;
 /** the layers' scale against the canvas: cores and glow at full size (they are seen close), the cleared snow at half */
 const MAIN_SCALE = 1;
 const CLEAR_SCALE = 0.5;
-/** how often at most the canvas is drawn to and uploaded, a second: while a fracture grows, and while one heals */
-const DRAW_HZ = 72;
+/** how often at most the canvas is drawn to and uploaded, a second: while a fracture grows, and while one heals.
+ *  ?clickrate=30 (a choice for Jack, round six): a growing crack drawn and uploaded at most 30 times a second, every
+ *  other frame at 60 Hz, which halves the frames that carry the canvas's trip to the GPU (steppier growth) */
+const DRAW_HZ = ((): number => {
+  const asked = typeof location === 'undefined' ? NaN : Number(new URLSearchParams(location.search).get('clickrate'));
+  return asked >= 10 && asked <= 120 ? asked : 72;
+})();
+/** (an asked rate is kept within a few ms of a frame's jitter, so 30 is every other frame at 60 Hz, never every third) */
+const DRAW_SLACK = DRAW_HZ === 72 ? 1e-4 : 0.002;
 const HEAL_HZ = 30;
 /** the spacing of the grain in a primary's lit sheet, metres */
 const GRAIN = 0.24;
@@ -1345,7 +1352,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     // a growing fracture is drawn, and the canvas uploaded, at most DRAW_HZ times a second: every frame at
     // 60 Hz, every other at 120
     owed += dt;
-    const draw = owed >= 1 / DRAW_HZ - 1e-4;
+    const draw = owed >= 1 / DRAW_HZ - DRAW_SLACK;
     if (draw) owed = 0;
     for (let i = fractures.length - 1; i >= 0; i--) {
       const f = fractures[i];
