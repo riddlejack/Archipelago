@@ -54,6 +54,7 @@ import {
   int,
   log2,
   max,
+  min,
   mix,
   sqrt,
   texture,
@@ -92,12 +93,20 @@ export function pathPerDepth(cosView: number, sunPath: number): number {
  *  blurred by under a centimetre per metre of path: the first order of the scattering, beam scattering x path x
  *  FORWARD, of the beam's own share. It is what keeps a shallow column over sand bright (his photograph 017: the green
  *  and the blue of the sand hold through the shallows while the red goes; out-light/tools/fit.py, Australia's sequence
- *  rms 20.3 levels without it, 16.6 with 0.85, 16.0 with 1), and it fades with the beam past a few metres. */
+ *  rms 20.3 levels without it, 16.6 with 0.85, 16.0 with 1), and it fades with the beam past a few metres. Counted
+ *  over the first FORWARD_PATH metres of path only: past that the once-scattered light has spread over more than
+ *  the bed's own detail and is the column's own colour (deep), which the column term already holds; uncapped, it
+ *  lit the bed under 4 to 6 m of water three to four times over, and the bed occluder (occluder.ts) lost almost all
+ *  it hides at Australia's low view (frame 14.8 ms with the old look, 23.1 with this look uncapped). */
 export const FORWARD = 0.85;
+export const FORWARD_PATH =
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("fwdcap")
+    ? Number(new URLSearchParams(location.search).get("fwdcap"))
+    : 2;
 
 /**
  * BED TRANSMITTANCE (TSL): the share of the bed's light that comes back to the eye through `depth` metres of water,
- * per channel: exp(-beam * P) (1 + forward * P), P = depth * (sunPath + 1 / cos(view, refracted)) the path. `beam`
+ * per channel: exp(-beam * P) (1 + forward * min(P, FORWARD_PATH)), P = depth * (sunPath + 1 / cos(view, refracted)) the path. `beam`
  * a vec3 (beamOf), `cosView` the view's cosine to the level surface's normal (clamped to 0.05), `sunPath` 1 / cos of
  * the refracted sun (surface.ts keeps it per frame, never over 2.5), `forward` FORWARD times the look's scattering
  * (none: the beam alone, what the column's own colour builds against). The bed is lost to the picture where its
@@ -120,7 +129,7 @@ export function bedTransmittance(
   );
   const path: TslNode = max(depth, 0).mul(sunPath.add(float(1).div(cosVt)));
   const T: TslNode = exp(beam.mul(path).negate());
-  return forward > 0 ? T.mul(path.mul(forward).add(1)) : T;
+  return forward > 0 ? T.mul(min(path, FORWARD_PATH).mul(forward).add(1)) : T;
 }
 
 /** The depth, metres, past which no channel of the bed comes back over `floor` (default 1/255): bedTransmittance's
@@ -138,7 +147,7 @@ export function bedHiddenDepth(
       // exp(-c P) (1 + f P) falls monotonically once P > 1/c - 1/f; bisect on the path
       let lo = 0;
       let hi = 1;
-      const left = (P: number): number => Math.exp(-c * P) * (1 + forward * P);
+      const left = (P: number): number => Math.exp(-c * P) * (1 + forward * Math.min(P, FORWARD_PATH));
       while (left(hi) > floor && hi < 1e4) hi *= 2;
       for (let i = 0; i < 60; i++) {
         const mid = (lo + hi) / 2;
