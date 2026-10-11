@@ -76,10 +76,13 @@ const BLACK = 1 / 1024;
  *  over a level bed the gap shrinks by 1 - STEP_SHARE a step), at least STEP_MIN metres down, MARCH steps at most,
  *  then the crossing between the last two. */
 const MARCH = 10;
-/** The fill only where the eye looks down on the bed by more than this (the sine of the ray's angle under the level):
- *  lower, the ground's wet sand takes the sky as a sheen (Australia's sand.ts, makeWetness: from 0.12 down), which a
- *  bake from above does not hold; there the black of P4 alone, under THRESHOLD. */
-const GRAZE = 0.02;
+/** Where the eye looks down on the bed by less than GRAZE (the sine of the ray's angle under the level) the ground's
+ *  wet sand takes the sky as a sheen (Australia's sand.ts, makeWetness: from 0.12 down), which a bake from above does
+ *  not hold: there the ground is drawn from GRAZE_FILL up (the fill under it). Measured (P4b, Australia's low view,
+ *  in one page against ?bed=all and against P4's black): pixels over 24 levels the fill adds 1 (max 30), over 8 42,
+ *  mean 0.20 levels (P4's black 0.015); at a GRAZE of 0.02 with the band at 1/8 the frame was 16.1 to 16.5 ms against
+ *  17.8, but a strip at the horizon came 30 to 80 levels off (the sheen). Lab: ?bedgraze, ?bedgrazethr. */
+const GRAZE = 0.12;
 const GRAZE_FILL = 1 / 64;
 const STEP_SHARE = 0.7;
 const STEP_MIN = 0.02;

@@ -14,7 +14,8 @@
 // The camera stands TOP over the still level, so what stands higher (the stacks' tops, the cliffs) is cut away and
 // the bed under it shows; and so the air between it and the bed is a few metres (no haze to speak of: the
 // occluder lays the air from the real eye over the fill itself).
-// Drawn once the island has settled after the reveal (its first frames redraw the shadows; SETTLE ms), and again when
+// Drawn on the first frame after the reveal that has the slab's map drawn, again once the island has settled (held
+// parts' shadows; SETTLE ms), and again when
 // the sun turns or the shadow map changes size (the governor's tiers), but only while the eye stands high (the
 // occluder's LOW and over): the ground's patches (cdlod.ts) are laid for the main camera, and drawn from a low eye
 // the bake came out without the bed under much of the view (Australia, the swash from 5 m: the fill then equal to
@@ -234,6 +235,7 @@ export function makeBedBake(ctx: IslandContext, solver: Solver, groundAt: (xz: T
   };
 
   let first = 0;
+  let resettled = false;
   const sun = new Vector3();
   let mapSize = -1;
   const tick = (high: boolean): void => {
@@ -242,7 +244,10 @@ export function makeBedBake(ctx: IslandContext, solver: Solver, groundAt: (xz: T
     if (!first) first = now;
     const shadow = ctx.governor.spec.shadow;
     const turned = ready.value > 0 && (sun.dot(ctx.sunDirection) < 0.999999 || shadow !== mapSize);
-    if ((ready.value === 0 && now - first > settle) || turned) {
+    // the first frame with the slab's map drawn, then once more when the island has settled (held parts' shadows)
+    const settledNow = stats.bakes === 1 && !resettled && now - first > settle;
+    if (ready.value === 0 || settledNow || turned) {
+      if (settledNow) resettled = true;
       if (bake() >= 0) {
         sun.copy(ctx.sunDirection);
         mapSize = shadow;
