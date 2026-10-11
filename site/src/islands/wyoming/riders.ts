@@ -279,7 +279,7 @@ export function createRiders(o: RidersOptions): Riders {
   const st = Array.from({ length: COUNT }, () => ({ on: false, slab: false, at: new Vector3(), yaw: 0, pitch: 0, clip: 0 }));
   const slots: number[] = [];
   let lastTime = Number.NaN;
-  let lastSig = '';
+  let lastSig = -1;
   let onSlab = 0;
   let drawn = 0;
   let sent = 0;
@@ -357,8 +357,8 @@ export function createRiders(o: RidersOptions): Riders {
     // who is drawn: on the slab and in the view
     ctx.camera.updateMatrixWorld();
     slots.length = 0;
-    if (onSlab > 0) for (let i = 0; i < COUNT; i++) if (st[i].slab && inView(st[i].at)) slots.push(i);
-    const sig = slots.join(',');
+    let sig = 0; // (which riders are drawn, a bit each)
+    if (onSlab > 0) for (let i = 0; i < COUNT; i++) if (st[i].slab && inView(st[i].at)) { slots.push(i); sig |= 1 << i; }
     if (sig !== lastSig || (moved && slots.length > 0)) {
       if (slots.length > 0) fill(slots.length);
       show(slots.length);
@@ -384,7 +384,7 @@ export function createRiders(o: RidersOptions): Riders {
     return () => {
       slots.length = 0;
       slots.push(...was);
-      lastSig = '';
+      lastSig = -1;
       lastTime = Number.NaN;
       show(0);
       shadows.visible = shadowsWere;
