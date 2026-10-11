@@ -18,7 +18,10 @@
 // into two canvases per fracture, each stroke through a small blur: a core rasterised hard at 3 cm a texel
 // shows the texel grid as teeth when the camera is low over it, a blurred one does not. The one canvas the ice
 // reads is put together again from those two and from the lesser cracks' outlines, only inside the rectangles
-// that changed, and uploaded only on a frame that changed it. After LINGER_S a fracture heals over
+// that changed, and uploaded only on a frame that changed it. The ice draws a click's traces itself, from the planes
+// below (ice.ts gatherTop), exactly as it draws its own, at every distance where it draws its own; the canvas's cores
+// show only past that (the far view), so its soft strokes never stand in for a trace (October 10: "blurrier on top").
+// After LINGER_S a fracture heals over
 // HEAL_S (hairlines first, then secondaries, the primaries and their glow, the cleared snow last) and its
 // rectangle returns to black. With nothing alive update() returns at once.
 import * as THREE from 'three/webgpu';

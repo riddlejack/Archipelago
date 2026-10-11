@@ -95,7 +95,8 @@ export const liveTops = new Set<THREE.MeshBasicNodeMaterial>();
  *     iceCracks.texture = myTexture;   // RGBA8, linear filter, clamp to edge, not flipped; redraw it and set
  *                                      // myTexture.needsUpdate = true as the crack grows
  *
- * R  a fresh crack's snow-filled core, 0 to 1: drawn as the lake's own cracks' cores are (the photograph's white)
+ * R  a fresh crack's snow-filled core, 0 to 1: drawn as the lake's own cracks' cores are (the photograph's white),
+ *    only where the ice's own traces give out (the far view); nearer, a click's traces are its planes' (iceClick)
  * G  the clear ice lifted beside it, 0 to 1, already blurred by whoever draws it: the same teal-to-cyan ramp
  * B  black ice opened round the click, 0 to 1: the snow lying on the ice is cleared by that much
  * On land the slot does nothing. The default is one black texel: the picture is as it was.
@@ -249,6 +250,7 @@ export function iceFields(terrain: Terrain): IceFields {
     f = grownFields(terrain, spec);
     cache.set(terrain, f);
   }
+  if (f && TEST) lastFields = f;
   if (!f) {
     // (the far view's distance field at the 60 m cut's 5.9 cm a cell, whatever the slab's size)
     const net = crackNet(terrain.size, Math.round((1024 * terrain.size) / 60));
@@ -276,9 +278,35 @@ export function iceFields(terrain: Terrain): IceFields {
     const clickCells = floatTex(new Float32Array(net.G * net.G * CLICK_K).fill(-1), (net.G * CLICK_K) / 4, net.G);
     f = { net, size: terrain.size, segs, cells, cracks: t, jag, clickSegs, clickCells, click: { G: net.G, cell: net.cell } };
     cache.set(terrain, f);
+    if (TEST) lastFields = f;
   }
   return f;
 }
+// (the click's test path, ?crack=test: the network's traces near a point, [ax, az, bx, bz, wa, wb] each, for the checks
+// that set a shipped crack beside a click's)
+const TEST = typeof location !== 'undefined' && location.search.includes('crack=test');
+/** ?clickcore=soft: a click's cores from the canvas wherever the pixel is over 3 mm, as before October 10 (bold, blurred) */
+const CLICK_SOFT = typeof location !== 'undefined' && new URLSearchParams(location.search).get('clickcore') === 'soft';
+let lastFields: IceFields | null = null;
+if (TEST && typeof window !== 'undefined') {
+  (window as unknown as { __abiskoIce: { near?: unknown } }).__abiskoIce.near = (x: number, z: number, r: number): number[][] => {
+    const F = lastFields;
+    if (!F) return [];
+    const s = F.net.seg;
+    const out: number[][] = [];
+    for (let i = 0; i < F.net.count; i++) {
+      const o = i * SEG;
+      const ax = s[o], az = s[o + 1], bx = s[o + 2], bz = s[o + 3];
+      const ex = bx - ax, ez = bz - az;
+      const t = clamp01(((x - ax) * ex + (z - az) * ez) / Math.max(ex * ex + ez * ez, 1e-12));
+      if (Math.hypot(ax + ex * t - x, az + ez * t - z) > r) continue;
+      const hi = Math.floor(s[o + 7] / 1024);
+      out.push([ax, az, bx, bz, (s[o + 7] - hi * 1024) / 1023, hi / 1023]);
+    }
+    return out;
+  };
+}
+function clamp01(v: number): number { return Math.min(1, Math.max(0, v)); }
 /** the jag's tile as ice.ts reads it (RGBA8, wrapping, its own mips) */
 function jagTexture(): THREE.DataTexture {
   const J = jagTile();
@@ -968,8 +996,10 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   // the plates: mottled, darker and lighter by plate-sized fields; the clear ice milky where a crack's sheet is
   const mottle = clamp(fld.w.mul(1.1).add(t1.w.mul(0.6)).add(t2.w.mul(0.35)).sub(0.42), 0, 1);
   const body = ramp(mottle, ICE_BODY);
-  // (the slot's cores are drawn on a canvas of 3 cm texels: from afar, where they are finer than that; close to,
-  // the click's traces are the shader's, above. Read through the warp, so the two lie where each other's are.)
+  // (a click's traces are the shader's, above, drawn as the lake's own are wherever those are (exact); the slot's
+  // cores, a canvas's soft strokes several centimetres wide, only where they give out, as the far view's field does
+  // for the lake's: blended in from a footprint of 3 mm they were a blurred band about ten times the trace's width,
+  // October 10, "blurrier on top". Read through the warp, so the two lie where each other's are.)
   const clickW = clickAt(uvI.sub(Vs.div(size))).mul(step(0.001, click.x.add(click.y).add(click.z)));
   // (round a crushed centre the ice is broken small all through, and milkier)
   // (and over a few hands round it, a cloud of fine fractures: milky in patches)
@@ -990,7 +1020,7 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   let packed: N = core.mul(t2.w.mul(0.35).add(0.68)).mul(smoothstep(-0.4, 0.6, float(1).sub(d.div(max(half, 1e-4)))).mul(0.4).add(0.6));
   if (covK) packed = mix(packed, covWhite, covK);
   const frost = g.frost.mul(exact).mul(t2.w.mul(0.3).add(0.7));
-  const white = max(clamp(max(packed, frost).add(specks), 0, 1).mul(near), clickW.x.mul(smoothstep(0.003, 0.009, aMax)));
+  const white = max(clamp(max(packed, frost).add(specks), 0, 1).mul(near), clickW.x.mul(CLICK_SOFT ? smoothstep(0.003, 0.009, aMax) : exact.oneMinus()));
   const crush = g.crush.mul(exact).mul(near).toVar();
   const ice = mix(mix(max(body, clear), v3(ICE_SNOW), white), v3(CRUSH).mul(t2.w.mul(0.12).add(0.9)), crush).toVar();
   // its surface: all but flat, dimpled
