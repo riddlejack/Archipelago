@@ -13,12 +13,18 @@
 // edge is box-filtered over the pixel's footprint, worked out exactly; where a pixel is wider than the index's
 // margin the ice reads the cracks' distance field instead (the far view), as night one did.
 //
+// The snow lying on the ice is the tile's specks (ground.ts t1, t2, thresholded), which go to their mip's mean a few
+// metres out: low over the lake, past about 15 m the ice was an even dark plate (October 10, his start view: "the
+// ice's detail falls off with distance"). grains() carries the snow on: clumps in three octaves, world-fixed, each
+// drawn through the pixel's footprint, so the far ice keeps the near ice's flecks without crawling (?icefar=old: as
+// it was).
+//
 // Nothing here reads a light by name. iceSurface() is called inside the top material's surface function, with
 // the fields the ground has already sampled there; it returns the ice's colour and normal and the two halves of
 // its light, which ground-light.ts TopLight calls from direct() and indirect().
 import * as THREE from 'three/webgpu';
 import {
-  Break, If, Loop, abs, clamp, dot, exp, float, floor, fract, ivec2, length, log2, luminance, max, min, mix, mx_noise_float,
+  Break, If, Loop, abs, clamp, dot, exp, float, floor, fract, inversesqrt, ivec2, length, log2, luminance, max, min, mix, mx_noise_float,
   fwidth, normalize, pow, select, smoothstep, sqrt, step, texture, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { KEY_REF, STAR_SHARE, SKY, beforeTone, hueOf, lumOf } from './ground-light';
@@ -202,7 +208,14 @@ function clickNow(S: N, t: N): N {
 }
 /** 1 draws the cracks in depth, 0 only from the far view's field (for the lab's benches: window.__abiskoIce) */
 export const iceDepth = uniform(1);
-if (typeof window !== 'undefined') (window as unknown as { __abiskoIce: object }).__abiskoIce = { depth: iceDepth };
+/** 1 draws the far grains (grains()), 0 leaves them out: the ice as it was before October 10 (?icefar=old; for the lab's
+ *  before and after on one page: window.__abiskoIce.far) */
+const FAR_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('icefar') === 'old';
+export const iceFar = uniform(FAR_OLD ? 0 : 1);
+if (typeof window !== 'undefined') {
+  // (touch(): after setting depth or far on a paused island, so the top's bindings are refreshed: iceCracks.touch)
+  (window as unknown as { __abiskoIce: object }).__abiskoIce = { depth: iceDepth, far: iceFar, touch: () => { for (const m of liveTops) m.aoMapIntensity += 1; } };
+}
 
 function floatTex(data: Float32Array, w: number, h: number): THREE.DataTexture {
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
@@ -823,6 +836,65 @@ function bubbles(p: N, v: N, aMax: N): N {
   return sum.mul(float(1).sub(smoothstep(0.0015, 0.005, aMax)));
 }
 
+/** The grains' octaves: a jittered grid of clumps of snow each (cell metres, the share of cells with one, the
+ *  clumps' radius from and to, metres, as a Gaussian's sigma; the pixel's width, metres, at which it begins and is
+ *  whole) */
+const GRAINS = [
+  { cell: 0.35, share: 0.85, r0: 0.003, r1: 0.007, from: 0.003, full: 0.005, salt: 61 },
+  { cell: 0.75, share: 0.85, r0: 0.009, r1: 0.018, from: 0.005, full: 0.008, salt: 67 },
+  { cell: 1.6, share: 0.85, r0: 0.022, r1: 0.045, from: 0.009, full: 0.013, salt: 73 },
+];
+/** the pixel's own filter, a Gaussian this many pixels across (sigma) */
+const GRAIN_PX = 0.42;
+/**
+ * Snow lying on the ice in clumps, coarser than the tile's specks (t1, t2): world-fixed, each clump an elliptical
+ * Gaussian, drawn as the pixel sees it (the clump convolved with the pixel's footprint, dX and dY carried into the
+ * world: what is finer than the pixel spreads its light over it, so nothing pops and the mean holds). Near, the
+ * clumps are a few among the tile's many specks; where the tile's specks have gone to their mip's mean, they are
+ * what is left of the snow. Each octave reads the four cells round the point and gives way to nothing once a
+ * pixel is a third of its cell deep (the clumps are then far under the pixel).
+ */
+function grains(xz: N, dX: N, dY: N, thick: N): N {
+  if (FAR_OLD) return float(0);
+  const sum = float(0).toVar();
+  // (worked out only while switched on, and per octave only where it shows: in once a pixel is `from` to `full` wide,
+  // where the tile's specks have gone (about 12 m out low over the lake at 2x); out where a pixel is half a cell deep)
+  If(iceFar.greaterThan(0.5), () => {
+    const s2 = GRAIN_PX * GRAIN_PX;
+    // the pixel's filter in the world (sigma^2 J J^T)
+    const pxx = dX.x.mul(dX.x).add(dY.x.mul(dY.x)).mul(s2).toVar();
+    const pxy = dX.x.mul(dX.y).add(dY.x.mul(dY.y)).mul(s2).toVar();
+    const pyy = dX.y.mul(dX.y).add(dY.y.mul(dY.y)).mul(s2).toVar();
+    const deep = max(length(dX), length(dY)).toVar();
+    const wide = min(length(dX), length(dY)).toVar();
+    for (const o of GRAINS) {
+      const wo = smoothstep(o.from, o.full, wide).mul(float(1).sub(smoothstep(o.cell / 4, o.cell / 2, deep))).toVar();
+      If(wo.greaterThan(0.002), () => {
+        const base = floor(xz.div(o.cell).sub(0.5)).toVar();
+        let oct: N = float(0);
+        for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const id = base.add(vec2(i, j));
+          const h = hash4(id, o.salt);
+          const d = xz.sub(id.add(h.xy.mul(0.6).add(0.2)).mul(o.cell));
+          // its size; round (what shape it has is under the pixel or near it wherever it is drawn)
+          const r = mix(float(o.r0), float(o.r1), h.z.mul(h.z));
+          const r2 = r.mul(r);
+          const sxx = r2.add(pxx);
+          const syy = r2.add(pyy);
+          const det = max(sxx.mul(syy).sub(pxy.mul(pxy)), 1e-14);
+          const q = syy.mul(d.x.mul(d.x)).sub(pxy.mul(d.x.mul(d.y)).mul(2)).add(sxx.mul(d.y.mul(d.y))).div(det);
+          // (the clump through the pixel's filter: r^2 / sqrt(det S), its peak, times the Gaussian of the distance;
+          // present in a share of the cells, each its own brightness)
+          const v = r2.mul(inversesqrt(det)).mul(exp(q.mul(-0.5)));
+          oct = oct.add(v.mul(step(h.w, o.share)).mul(h.w.mul(0.4 / o.share).add(0.55)));
+        }
+        sum.addAssign(oct.mul(wo));
+      });
+    }
+  });
+  return sum.mul(thick);
+}
+
 /** The nearest trace to y (world x, z) among the planes the grown index lists in y's cell (all within 0.25 m of
  *  it), its weight and the trace's normal; worked out only where `on` (else 1 km away). */
 function traceAt(F: IceFields, y: N, on: N): { d: N; dir: N; w: N } {
@@ -1015,7 +1087,8 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const clear = ramp(lift, SHEET);
   // grains of snow lying on the ice, fine and coarse, thick in places and thin in others
   const thickly = smoothstep(0.3, 0.7, fld.x.mul(0.6).add(t1.w.mul(0.5)));
-  const specks = smoothstep(0.74, 0.8, t2.w).mul(thickly).mul(0.9).add(smoothstep(0.79, 0.84, t1.w).mul(smoothstep(0.4, 0.7, t2.w)).mul(0.85));
+  const specks = smoothstep(0.74, 0.8, t2.w).mul(thickly).mul(0.9).add(smoothstep(0.79, 0.84, t1.w).mul(smoothstep(0.4, 0.7, t2.w)).mul(0.85))
+    .add(grains(xz, dX, dY, smoothstep(0.25, 0.75, fld.x).add(0.35)));
   // the packed snow is not one white: thinner toward its edges, grey where the ice shows through it
   let packed: N = core.mul(t2.w.mul(0.35).add(0.68)).mul(smoothstep(-0.4, 0.6, float(1).sub(d.div(max(half, 1e-4)))).mul(0.4).add(0.6));
   if (covK) packed = mix(packed, covWhite, covK);
