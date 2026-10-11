@@ -58,11 +58,11 @@ import { downVantage, poseVantage, type Pose, type Vantage } from './views';
 import { farAir } from './world';
 import { makeLip } from './lip';
 import { sceneSize } from '../renderer';
-/** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
-const drawn = new Vector2();
 import { createRiders, prefetchRiders } from './riders';
 import { touchOn } from '../touches/switch';
 import { createElk, prefetchElk } from './elk';
+/** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
+const drawn = new Vector2();
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { float, max, min, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
@@ -739,7 +739,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         });
       }
 
-      // ---- his family's trail ride along the river (riders.ts); ?riders=off leaves them out
+      // ---- his family's trail ride along the river (riders.ts); only with ?riders=on or ?touches=on until Jack's look
       if (touchOn(q, 'riders')) {
         const riders = createRiders({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen });
         ctx.hold(riders.loaded);
@@ -747,7 +747,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         (window as unknown as { __riders?: unknown }).__riders = riders;
         ctx.onDispose(() => { ctx.world.remove(riders.object); riders.dispose(); delete (window as unknown as { __riders?: unknown }).__riders; });
       }
-      // ---- a few elk grazing the meadow inside the loop (elk.ts); ?elk=off leaves them out
+      // ---- a few elk grazing the meadow inside the loop (elk.ts); only with ?elk=on or ?touches=on until Jack's look
       if (touchOn(q, 'elk')) {
         const elk = createElk({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen });
         ctx.hold(elk.loaded);

@@ -37,7 +37,7 @@
 // against the view every frame; the slab holds them always). What is sent while the clock runs: the drawn elk's place
 // and rows (32 bytes each, at most 160), and their shadows' (32 bytes for each of two, at most 320) only when one of
 // them is walking or who is drawn changes; while it is held and the view does not change who is drawn, nothing. No
-// mixer runs after the bake. ?elk=off leaves them out.
+// mixer runs after the bake. Off until ?elk=on (or ?touches=on).
 import {
   AnimationMixer, BufferAttribute, ClippingGroup, DataTexture, DynamicDrawUsage, FloatType, Group,
   InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, NearestFilter,

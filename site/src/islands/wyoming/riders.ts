@@ -44,7 +44,7 @@
 // rider is tested against the view and the slab every frame, 6 spheres; those out of either are left out of the
 // instances). What is sent: while the clock runs, the drawn riders' places and phases (32 bytes each, at most 192) and
 // the shadows' (32 bytes for each of three per rider on the slab, at most 576); while it is held and the view does not
-// change who is drawn, nothing. No mixer runs after the bake. ?riders=off leaves them out.
+// change who is drawn, nothing. No mixer runs after the bake. Off until ?riders=on (or ?touches=on).
 import {
   AnimationMixer, BufferAttribute, ClippingGroup, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Group,
   InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NearestFilter,

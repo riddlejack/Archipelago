@@ -609,7 +609,7 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
 
       const road = roadMesh ? createRoad({ ctx, doc: roadDoc, metaRoads: meta.roads ?? [], toWorld }) : null;
       if (road) ctx.world.add(road.group);
-      // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=off|<n>)
+      // the gulls on the updraft along the windward cliffs, one over the lighthouse (../touches/gulls.ts; ?gulls=on|<n> until Jack's look)
       if (capeOnly) {
         const wf = meta.wind.formentor ?? meta.wind.dunes, w = bearingToWorld(wf.towardDeg, 0, up), sv = meta.lighthouse.survey;
         const tower: [number, number] = sv ? [sv.towerWorld[0], sv.towerWorld[2]] : [lx, lz];

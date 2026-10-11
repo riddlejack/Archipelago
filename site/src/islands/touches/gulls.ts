@@ -862,7 +862,7 @@ const tLandSafe = (t: number, t0: number, t1: number) => t > t0 + 1.5 && t < t1 
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The gulls of an island, or null with ?gulls=off. Call from the island's build: the mesh goes into ctx.world there,
+/** The gulls of an island, or null unless ?gulls=on (or <n>, or ?touches=on; touches/switch.ts). Call from the island's build: the mesh goes into ctx.world there,
  *  so the reveal compiles it. */
 export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   const q = ctx.query;

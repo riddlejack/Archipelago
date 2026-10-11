@@ -2,9 +2,9 @@
 //
 // Two boats, as his February frames have them (hallstatt-feb-20250224: one ferry under way while another lies at the
 // quay under the church). The "Hallstatt" lies still at its berth as his cover shows it, the form built from his stack
-// photograph (heroes.ts until round six: 20 m, a white hull with red lines, the saloon glazed all round, the open
-// upper deck under an awning, the wheelhouse forward, mast and flag), in its own mesh, laid once. A second ferry runs
-// the crossing. Its form is from his frames of the boat under way (feb-20250224-005 and the ones beside it): the same
+// photograph (20 m, a white hull with red lines, the saloon glazed all round, the open upper deck under an awning,
+// the wheelhouse forward, mast and flag), still in the churches' mesh (heroes.ts, as on main); here only its shadow on
+// the water. A second ferry runs the crossing. Its form is from his frames of the boat under way (feb-20250224-005 and the ones beside it): the same
 // hull, the saloon on the main deck with an open deck aft of it, and on the saloon's roof a glazed upper cabin with a
 // red edge to its roof, the mast on it, an open roof deck aft behind a rail, the flag at the stern. Both have the
 // town's material (lit by the island's own light, the light's arrival raster at wherever they are) and are drawn in
@@ -74,7 +74,8 @@
 // where the wedge is the whole lake, +0.96, from +1.6: there the nearest-point search 0.37, the terms the waves and
 // the wash share 0.15, the waves 0.10, and the lace the water cuts from the wash's white about 0.28.
 //
-// ?ferry=off leaves out the crossing boat and its wake (the Hallstatt stays at its berth as on main); ?wake=off the
+// Off until Jack has seen it: ?ferry=on (or ?touches=on) brings the crossing boat and its wake; without it nothing
+// here is built (the Hallstatt stays in the churches' mesh at its berth, no hook: the island as main's); ?wake=off the
 // wake alone (no hook: the surface's pipeline as main's); ?shadow=off the boats' shadows on the water (createShadow);
 // ?ferryt=<s> starts its clock at s. window.__ferry (the clock, hold, the boat's place, the wake, the shadows) is set
 // on the lab's pages only.
@@ -125,75 +126,7 @@ const G = 9.81;
 
 const col = (hex: number) => new THREE.Color(hex);
 
-/** The ferry's form in its own frame: metres, the bow along +x, starboard +z, the waterline at y 0. The flag's
- *  stripes go to `flag`, about the staff at x = -10. (heroes.ts's ferry, as it was, built at a bearing of 90.) */
-function buildFerry(s: Site, flag: Site) {
-  // (the saloon's panes are pale in his frame: they give back the bright lake; the wheelhouse's are dark)
-  const white = col(0xf2f2ee), offWhite = col(0xdfe2e0), glass = col(0x1f2f3a), pane = col(0x7f969b), red = col(0xb5332a), deck = col(0xc9cdcb);
-  const c: [number, number] = [0, 0];
-  const b = 90;
-  const rad = THREE.MathUtils.degToRad(b);
-  const a = [Math.sin(rad), Math.cos(rad)], n = [Math.cos(rad), -Math.sin(rad)];
-  const at = (along: number, across = 0): [number, number] => [c[0] + a[0] * along + n[0] * across, c[1] + a[1] * along + n[1] * across];
-  const PLAIN = 6;
-  const rect = (cx: number, cy: number, bearing: number, hl: number, hw: number): [number, number][] => {
-    const bb = THREE.MathUtils.degToRad(bearing);
-    const u = [Math.sin(bb), Math.cos(bb)], v = [Math.cos(bb), -Math.sin(bb)];
-    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [cx + u[0] * hl * p + v[0] * hw * q, cy + u[1] * hl * p + v[1] * hw * q] as [number, number]);
-  };
-  const box = (along: number, across: number, hl: number, hw: number, y0: number, y1: number, k: THREE.Color, lid = k) => {
-    const r = rect(...at(along, across), b, hl, hw);
-    s.prism(r, y0, y1, PLAIN, k);
-    s.face(r.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, lid, [...at(along, across), y0]);
-    s.face(r.map(([e, nn]) => [e, nn, y0] as [number, number, number]), PLAIN, k, [...at(along, across), y1]);
-  };
-  const hull = (y0: number, y1: number, k: THREE.Color, grow: number, lid?: THREE.Color) => {
-    const ring: [number, number][] = [
-      at(-10, -2.45 - grow), at(4.6, -2.6 - grow), at(7.6, -1.9 - grow), at(9.4, -0.9 - grow * 0.5), at(10.2 + grow, 0),
-      at(9.4, 0.9 + grow * 0.5), at(7.6, 1.9 + grow), at(4.6, 2.6 + grow), at(-10, 2.45 + grow),
-    ];
-    s.prism(ring, y0, y1, PLAIN, k);
-    if (lid) s.face(ring.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, lid, [c[0], c[1], y0]);
-  };
-  hull(-0.4, 0.2, red, 0.0);
-  hull(0.2, 1.42, white, 0.02);
-  hull(1.42, 1.52, red, 0.05);
-  hull(1.52, 1.62, white, 0.03, deck);
-  const S0 = -7.4, S1 = 5.2, SW = 2.3;
-  box((S0 + S1) / 2, 0, (S1 - S0) / 2, SW, 1.62, 3.5, white);
-  const bays = 10, bay = (S1 - S0 - 0.5) / bays;
-  for (let i = 0; i < bays; i++) box(S0 + 0.25 + bay * (i + 0.5), 0, bay / 2 - 0.06, SW + 0.03, 1.98, 3.24, pane);
-  for (const off of [-1.15, 0, 1.15]) box(S1, off, 0.03, 0.5, 1.98, 3.24, pane);
-  box(-1.75, 0, 7.6, 2.62, 3.5, 3.6, white, deck);
-  const rail = (a0: number, a1: number, across: number) => {
-    for (const y of [4.02, 4.52]) box((a0 + a1) / 2, across, (a1 - a0) / 2, 0.02, y, y + 0.04, white);
-    for (let x = a0; x <= a1 + 1e-3; x += 1.1) box(x, across, 0.02, 0.02, 3.6, 4.56, white);
-  };
-  rail(-9.3, 2.2, -2.56);
-  rail(-9.3, 2.2, 2.56);
-  for (const y of [4.02, 4.52]) box(-9.3, 0, 0.02, 2.56, y, y + 0.04, white);
-  box(3.7, 0, 1.5, 1.55, 3.6, 5.5, white);
-  for (const x of [2.75, 3.7, 4.65]) box(x, 0, 0.4, 1.58, 4.35, 5.2, glass);
-  for (const off of [-0.95, 0, 0.95]) box(5.2, off, 0.03, 0.42, 4.35, 5.2, glass);
-  box(3.7, 0, 1.85, 1.85, 5.5, 5.6, white);
-  box(-3.6, 0, 5.4, 2.5, 5.42, 5.5, offWhite);
-  for (const x of [-8.8, -6.2, -3.6, -1.0, 1.6]) for (const off of [-2.42, 2.42]) box(x, off, 0.03, 0.03, 3.6, 5.42, white);
-  box(3.2, 0, 0.04, 0.04, 5.6, 7.9, white);
-  box(3.2, 0, 0.03, 0.7, 6.7, 6.76, white);
-  for (const off of [-2.3, 2.3]) box(-8.7, off, 1.25, 0.02, 2.5, 2.54, white);
-  box(-9.95, 0, 0.02, 2.3, 2.5, 2.54, white);
-  for (const x of [-9.95, -8.7, -7.5]) for (const off of [-2.3, 2.3]) box(x, off, 0.02, 0.02, 1.62, 2.54, white);
-  box(-10.0, 0, 0.03, 0.03, 1.62, 4.3, white);
-  // the flag (red, white, red), about the staff: its own mesh, so it can stream and flutter
-  const stripe = (y0: number, y1: number, k: THREE.Color) => {
-    const p0 = at(-10.04), p1 = at(-11.4);
-    flag.face([[...p0, y0], [...p1, y0 - 0.3], [...p1, y1 - 0.3], [...p0, y1]], PLAIN, k, [...at(-10.7, 30), y0]);
-    flag.face([[...p0, y0], [...p1, y0 - 0.3], [...p1, y1 - 0.3], [...p0, y1]], PLAIN, k, [...at(-10.7, -30), y0]);
-  };
-  stripe(3.98, 4.26, red); stripe(3.7, 3.98, white); stripe(3.42, 3.7, red);
-}
-
-/** The crossing boat's form, as buildFerry's frame (metres, the bow along +x, starboard +z, the waterline at y 0):
+/** The crossing boat's form in its own frame (metres, the bow along +x, starboard +z, the waterline at y 0):
  *  from his frames of the boat under way (feb-20250224-005): the same hull and lines, the saloon on the main deck
  *  with an open deck aft, a glazed upper cabin on the saloon's roof with a red edge to its roof, the mast on it, the
  *  roof deck aft of it behind a rail, a small pennant at the bow, the flag at the stern (to `flag`). */
@@ -381,7 +314,7 @@ function chordOf(pts: PathPoint[], i0: number, i1: number, t0: number, t1: numbe
   return { ax, az, ex, ez, inv: l2 > 1e-8 ? 1 / l2 : 0, stray, reach: reach < 0 ? -1 : reach + stray + 0.5 };
 }
 
-/** The wake, made before the island's def so the surface finds its hook; null with ?ferry=off or ?wake=off. */
+/** The wake, made before the island's def so the surface finds its hook; null unless ?ferry=on, or with ?wake=off. */
 export function createWake(q: URLSearchParams, env: Env): Wake | null {
   if (!touchOn(q, 'ferry') || q.get('wake') === 'off') return null;
   const P = Array.from({ length: N }, () => uniform(new THREE.Vector4(0, 0, -1e4, 0)));
@@ -549,7 +482,7 @@ export function createWake(q: URLSearchParams, env: Env): Wake | null {
 const SHADOW_S: [number, number, number] = [0.14, 0.14, 0.03];
 const SHADOW_RHO: [number, number, number] = [7.3, 7.3, 12.1];
 const SHADOW_SOFT = 0.35;
-/** [centre along the keel, half length, half width, height] in the boat's frame (metres): buildFerry's and buildCrosser's boxes. */
+/** [centre along the keel, half length, half width, height] in the boat's frame (metres): heroes.ts's Hallstatt's (at a bearing of 90) and buildCrosser's boxes. */
 type Slab = [number, number, number, number];
 const HULL: Slab[] = [[0.1, 10.0, 2.35, 1.2]];
 const HALLSTATT_SHADOW: Slab[] = [...HULL, [-1.1, 6.3, 2.3, 1.9], [-1.1, 6.3, 2.3, 2.7], [-1.75, 7.6, 2.62, 3.55],
@@ -652,24 +585,15 @@ export interface Ferries {
 export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake | null): Ferries {
   const group = new THREE.Group();
   group.name = 'ferries';
+  const none: Ferries = { object: group, mount: () => {} };
+  if (!touchOn(q, 'ferry')) return none;
   const local = { fromMap: (e: number, n: number) => [e, -n] } as unknown as Cut;
   const mat = townMaterial(env);
   const yawOf = (bearing: number) => { const [bx, bz] = cut.bearing(bearing); return Math.atan2(-bz, bx); };
 
-  // the Hallstatt, still at its berth as his cover shows it (its flag with it, as on main)
-  const hallB = new Build();
-  const hallSite = new Site(local, hallB);
-  buildFerry(hallSite, hallSite);
-  const hall = new THREE.Mesh(hallB.geometry(), mat);
-  hall.name = 'ferry Hallstatt';
+  // the Hallstatt stays in the churches' mesh at its berth (heroes.ts, as on main); its pose here for its shadow
   const [hx, hz] = cut.fromMap(...BERTH.at);
-  hall.position.set(hx, 0, hz);
-  hall.rotation.y = yawOf(BERTH.bearing);
-  hall.matrixAutoUpdate = false;
-  hall.updateMatrix();
-  group.add(hall);
-  const none: Ferries = { object: group, mount: () => {} };
-  if (!touchOn(q, 'ferry')) return none;
+  const hall = { x: hx, z: hz, yaw: yawOf(BERTH.bearing) };
   // the shadows on the water once the sun reaches the boats (createShadow; ?shadow=off without)
   const shadows = q.get('shadow') === 'off' ? null : { hall: createShadow(cut, env, HALLSTATT_SHADOW, 'ferry Hallstatt shadow'), crossing: createShadow(cut, env, CROSSER_SHADOW, 'ferry crossing shadow') };
   if (shadows) group.add(shadows.hall.mesh, shadows.crossing.mesh);
@@ -831,14 +755,14 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
         shadows.hall.mesh.renderOrder = shadows.crossing.mesh.renderOrder = ctx.order.water + 0.9;
         // both shadows are in the reveal's compile whatever the sun, so the first one seen makes nothing
         ctx.forCompile(() => { const a = shadows.hall.compile(), b = shadows.crossing.compile(); return () => { a(); b(); }; });
-        shadows.hall.set(hall.position.x, hall.position.z, hall.rotation.y);
+        shadows.hall.set(hall.x, hall.z, hall.yaw);
         shadows.crossing.set(mesh.position.x, mesh.position.z, mesh.rotation.y);
       }
       ctx.onFrame((_dt, t) => {
         if (held !== null) { now = held; offset = held - t; }
         else now = t + offset;
         // the sun runs with the island's morning, not the ferry's clock: the Hallstatt's shadow follows it
-        if (shadows) shadows.hall.set(hall.position.x, hall.position.z, hall.rotation.y);
+        if (shadows) shadows.hall.set(hall.x, hall.z, hall.yaw);
         if (now === last) { if (shadows) shadows.crossing.set(mesh.position.x, mesh.position.z, mesh.rotation.y); return; }
         last = now;
         const st = place(now);

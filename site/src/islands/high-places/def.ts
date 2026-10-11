@@ -212,7 +212,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
 
-  // the crossing ferry's wake, made before the def so the surface finds its hook (ferry.ts; ?wake=off)
+  // the crossing ferry's wake, made before the def so the surface finds its hook (ferry.ts; null unless ?ferry=on)
   const wake = createWake(q, env);
   const def: IslandDef = {
     id: 'high-places',
@@ -375,7 +375,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         const heroes = createHeroes(cut, env, { maria: !maria });
         if (heroes) ctx.world.add(heroes.object);
       }
-      // the ferries: the "Hallstatt" at its berth, a second on the crossing to the Bahnhof and back (ferry.ts; ?ferry=off)
+      // the ferries: the "Hallstatt" at its berth, a second on the crossing to the Bahnhof and back (ferry.ts; ?ferry=on)
       const ferries = createFerries(cut, env, q, wake);
       ctx.world.add(ferries.object);
       ferries.mount(ctx);
