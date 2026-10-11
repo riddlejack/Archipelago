@@ -53,7 +53,9 @@
 // only at a step; nothing while the clock is held or the wake has faded (the hook then costs one test per lake pixel).
 //
 // ?ferry=off leaves out the crossing boat and its wake (the Hallstatt stays at its berth as on main); ?wake=off the
-// wake alone (no hook: the surface's pipeline as main's); ?ferryt=<s> starts its clock at s.
+// wake alone (no hook: the surface's pipeline as main's); ?shadow=off the boats' shadows on the water (createShadow);
+// ?ferryt=<s> starts its clock at s. window.__ferry (the clock, hold, the boat's place, the wake, the shadows) is set
+// on the lab's pages only.
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, cameraPosition, clamp, cos, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
