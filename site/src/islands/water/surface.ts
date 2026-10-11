@@ -149,6 +149,7 @@ import type { Mirror } from './mirror';
 import { fadeToBackdrop, openFadeOf, type Backdrop, type Draw } from './backdrop';
 import type { Solver } from './solver';
 import type { WindSea } from './windsea';
+import { INDEX, bedTransmittance, makeNearRipples } from './light';
 
 /** A cell is drawn as water when it holds more than this, metres. */
 const WET = 1e-3;
@@ -181,7 +182,6 @@ const THIN_ROUGH = 0.12;
 /** SHORE: how far over its ground the sheet stands in and beside thin water on a beach, metres (sheetY below). */
 const SHEET_LIFT = 0.04;
 /** Water's index, and what a head-on ray gives back: ((n - 1) / (n + 1))^2. */
-const INDEX = 1.333;
 const F0 = 0.02;
 /** The ripple texture: texels a side, and the range its 8 bits hold, in units of its own rms slope. */
 const RIPPLE = 256;
@@ -467,6 +467,9 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const foamOld = shoreOld || ctx.query.get('foam') === 'old';
   const fold = foaming && !foamOld;
   const debugDraw = ctx.query.get('waterdebug');
+  /** (lab: ?waterterm=bed|column|mirror|glint|none draws one term of the picture alone, the foam left out, for
+   *  measuring what each sends: bed = the frame under the water times the veil, the light adding nothing) */
+  const term = ctx.query.get('waterterm');
   const F = (x: number): TslNode => float(x);
 
   // ---- the lattice: a vertex at the centre of every `stride`-th cell (and of the last), the outermost ring moved
@@ -590,6 +593,11 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const toward = ((look.wind.from + 180 - up) * Math.PI) / 180;
   const heading: [number, number] = [Math.sin(toward), -Math.cos(toward)];
   const rippleTex = rippleTexture(heading);
+  // the near ripples and the light they focus on the bed (light.ts): where there is a wind sea, whose residual and finest
+  // tile they hold; not with ?shore=old (today's sea whole) or ?near=off
+  const near =
+    windsea && !shoreOld && ctx.query.get('near') !== 'off' ? makeNearRipples(heading, [windsea.residual, windsea.mss[windsea.mss.length - 1] ?? 0]) : null;
+  const caustics = near !== null && ctx.query.get('caustics') !== 'off';
   const RIP: TslNode = texture(rippleTex);
   const laceTex = laceTexture();
   const LAC: TslNode = texture(laceTex);
@@ -655,6 +663,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     const p0 = wrap(t / FLOW_PERIOD);
     const p1 = wrap(t / FLOW_PERIOD + 0.5);
     uFlow.value.set((p0 - 0.5) * FLOW_PERIOD, (p1 - 0.5) * FLOW_PERIOD, 1 - Math.abs(2 * p0 - 1), 0);
+    near?.update(t);
   };
   perFrame();
   const stopFrame = ctx.onFrame(() => {
@@ -675,6 +684,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
     uBend.value = tier >= 1 ? 0 : 1;
     uFine.value = tier >= 1 ? 0 : 1;
     uLaceFine.value = tier >= 1 ? 0 : 1;
+    if (near) (near.on as unknown as { value: number }).value = tier >= 2 ? 0 : 1;
   };
   if (ctx.governor.tier !== 0) setTier(ctx.governor.tier);
   const stopTier = ctx.governor.onChange((tier) => setTier(tier));
@@ -1309,6 +1319,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const depth: TslNode = sea.x.div(max(sea.y, 1e-4)).add(solver.level).sub(groundAt(here));
       return smoothstep(FADE[0], FADE[1], depth).mul(smoothstep(0, 0.12, sea.y));
     };
+    /** The near ripples' amplitude: none on water a centimetre deep, none under foam (light.ts). */
+    const nearAmp = (h: TslNode, foamOn: TslNode): TslNode => smoothstep(0.01, 0.08, h).mul(F(1).sub(smoothstep(0.05, 0.6, foamOn)));
     const picture = (sunLit: TslNode | null): TslNode => {
       const here: TslNode = positionWorld.xz;
       // the sea at the pixel, between the lattice's four vertices round it
@@ -1343,10 +1355,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const lifted: TslNode = level.add(rip.x);
 
       // ---- the path through the water, by the level surface (a ripple must not flicker the colour)
-      const cosV: TslNode = clamp(V.y, 0.05, 1);
-      const cosVt: TslNode = sqrt(F(1).sub(F(1).sub(cosV.mul(cosV)).div(INDEX * INDEX)));
-      const path: TslNode = h.mul(uSunPath.add(F(1).div(cosVt)));
-      const T: TslNode = exp(absorb.mul(path).negate()).toVar();
+      const T: TslNode = bedTransmittance(absorb, h, V.y, uSunPath).toVar();
       // the milk: water that foam has just left, or lies on, is full of bubbles; they send the light back
       // before the column can colour it. None in water too thin to hold any.
       // And the film (foam.ts FILM): water the surf has clouded with bubbles and sand between the bores. It hides
@@ -1385,11 +1394,26 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const raw: TslNode = LV.sample(latticeAt(here));
         return vec3(t.y.div(40), raw.x.add(solver.level).sub(groundAt(here)).mul(20).clamp(0, 1), depth.mul(20).clamp(0, 1));
       }
+      // (lab: ?waterdebug=depthm, the depth in metres: red = depth / 8, green = fract(depth), blue = cover)
+      if (debugDraw === 'depthm') {
+        if (part === 'veil') return vec3(0, 0, 0);
+        return vec3(clamp(depth.div(8), 0, 1), depth.fract(), cover);
+      }
+      // (lab: ?waterdebug=bins, the depth by bins as colour codes that survive the tone curve: 2-6 cm red, 6-15 green,
+      // 15-30 blue, 30-50 yellow, 50-80 magenta, 80-120 cyan, 120-200 white, else black)
+      if (debugDraw === 'bins') {
+        if (part === 'veil') return vec3(0, 0, 0);
+        const inBin = (a: number, b: number): TslNode => select(depth.greaterThanEqual(a).and(depth.lessThan(b)), F(1), F(0));
+        const b1 = inBin(0.02, 0.06), b2 = inBin(0.06, 0.15), b3 = inBin(0.15, 0.3), b4 = inBin(0.3, 0.5);
+        const b5 = inBin(0.5, 0.8), b6 = inBin(0.8, 1.2), b7 = inBin(1.2, 2);
+        return vec3(b1.add(b4).add(b5).add(b7), b2.add(b4).add(b6).add(b7), b3.add(b5).add(b6).add(b7)).mul(4).mul(cover);
+      }
       if (debugDraw === 'level') {
         if (part === 'veil') return vec3(0, 0, 0);
         const g: TslNode = groundAt(here);
         return vec3(level.mul(50).fract(), g.mul(50).fract(), select(depth.greaterThan(0), F(1), F(0)));
       }
+      if (part === 'veil' && term && term !== 'bed') return vec3(0, 0, 0);
       if (part === 'veil') {
         // Fresnel by the swell's slope, every ripple inside the mean
         const Ns: TslNode = normalize(vec3(swell.x.negate(), 1, swell.y.negate()));
@@ -1397,7 +1421,23 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const sigma = look.slope * Math.SQRT1_2;
         const Fm = pow(F(1).sub(mu), 5 * Math.exp(-2.69 * sigma)).div(1 + 22.7 * Math.pow(sigma, 1.5));
         const Fr = F(F0).add(Fm.mul(1 - F0));
-        return mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(milk)), cover).mul(F(1).sub(edgeLine));
+        // CAUSTICS (light.ts): the sun the near ripples focus on the bed, on the sun's share of the bed's light
+        let lightOnBed: TslNode = F(1);
+        if (caustics && near) {
+          const fx: TslNode = dFdx(here);
+          const fy: TslNode = dFdy(here);
+          const lx: TslNode = length(fx);
+          const ly: TslNode = length(fy);
+          const footV: TslNode = max(min(lx, ly), max(lx, ly).div(8));
+          const ampN: TslNode = nearAmp(h, afloat.z.div(wetW));
+          const longV: TslNode = windsea ? F(1).sub(windsea.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW))) : F(0);
+          const I: TslNode = near.caustic(here, footV, h.mul(uSunPath), ampN, longV);
+          const lum = (c: TslNode): TslNode => dot(c, vec3(0.2126, 0.7152, 0.0722));
+          const sunE: TslNode = lum(uSun).mul(max(uSunDir.y, 0));
+          const share: TslNode = sunE.div(max(sunE.add(lum(skyMean).mul(Math.PI)), 1e-6));
+          lightOnBed = F(1).add(share.mul(I.sub(1)));
+        }
+        return mix(vec3(1, 1, 1), T.mul(F(1).sub(Fr)).mul(F(1).sub(milk)).mul(lightOnBed), cover).mul(F(1).sub(edgeLine));
       }
 
       // ---- ripples: a pixel's footprint on the water, metres (the short way across it, or an eighth of the long way)
@@ -1439,6 +1479,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       const lostB: TslNode = mix(F(1), F(1).sub(kept(tileB)), uFine);
       let ripple: TslNode = sA.add(sBw).mul(Math.SQRT1_2).mul(ruffle).toVar();
       let lost: TslNode = ruffle.mul(ruffle).mul(lostA.add(lostB).mul(0.5));
+      let amplitude: TslNode | null = null;
       if (windsea) {
         // the wind sea in place of the tiling ripples (windsea.ts; ?windsea=off for the old): its slopes under the
         // same gusts and the same crests' roughening, faded where the swell breaks, over shallows and under foam;
@@ -1449,11 +1490,22 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
           .mul(F(1).sub(smoothstep(0.05, 0.6, afloat.z.div(wetW))))
           .mul(smoothstep(0.02, 0.5, h));
         const amp: TslNode = patch.mul(stood).mul(calm).toVar();
+        amplitude = amp;
         const ws = windsea.pixel(here, flow, foot);
         ripple = ws.slope.mul(amp).toVar();
         lost = ws.lost.mul(amp.mul(amp));
       }
-      // the island's own slopes (WaterLook.slopes: a boat's wake) join here, so everything below sees them; absent,
+      if (near) {
+        // the near ripples (light.ts) over the wind sea: the long band where the wind sea has faded; they take the wind
+        // sea's residual over (it was roughness at every pixel), and hand back as roughness what the pixel cannot hold
+        const ampN: TslNode = nearAmp(h, afloat.z.div(wetW)).mul(patch).mul(stood).toVar();
+        const longN: TslNode = F(1).sub(windsea!.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW)));
+        const ns = near.slope(here, foot, longN);
+        ripple = ripple.add(ns.slope.mul(ampN)).toVar();
+        const ampW: TslNode = amplitude ?? F(0);
+        lost = max(lost.sub(ampW.mul(ampW).mul(windsea!.residual)), 0).add(ns.lost.mul(ampN.mul(ampN)));
+      }
+>>>>>>> 931e2bfc (Water light, work in progress: light.ts holds the bed's transmittance (bedTransmittance, one rule for the surface and the bed occluder), twelve near ripples in closed form (2.5 to 45 cm, whole cycles in a 4 m tile) and the sun they focus on the bed (caustics from their exact Hessians, mean 1 by a table); surface.ts reads them (the veil multiplies the bed by the caustic on the sun's share of its light; the light adds the near slopes and hands what the pixel cannot hold back as roughness); lab switches ?waterterm=, ?waterdebug=ripple|depthm|bins, ?near=off, ?caustics=off. Untested draft.)      // the island's own slopes (WaterLook.slopes: a boat's wake) join here, so everything below sees them; absent,
       // no node at all is made, so the shaders' text is the same as without the hook
       const own: TslNode | null = ownSlopes ? vec3(ownSlopes(here)).toVar() : null;
       const slope: TslNode = (own ? swell.add(ripple).add(own.xy) : swell.add(ripple)).toVar();
@@ -1503,6 +1555,11 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
       // (the swash's line, lit as the foam is: the sun on the swell's slope and the sky)
       const lineLit: TslNode = foamColour.mul(uSun.mul(lit).mul(max(dot(Ns, L), 0)).mul(BODY[1]).div(Math.PI).add(skyMean)).mul(edgeLine);
       const sent: TslNode = milky.add(mirror).add(glint).mul(cover).mul(F(1).sub(edgeLine)).add(lineLit);
+      if (debugDraw === 'ripple' && part === 'light') return vec3(amplitude ?? ruffle, length(ripple).mul(4), a2.mul(10));
+      if (term && part === 'light') {
+        const only: Record<string, TslNode> = { column: milky, mirror, glint };
+        return (only[term] ?? vec3(0, 0, 0)).mul(cover);
+      }
       if (part === 'light' && fold) {
         // FOLD: the white water over the light, as the foam's own draw laid it (out = what is there * (1 - a) + a *
         // white): this draw's blend is premultiplied over, and the veil's product is under it, so the frame comes out
