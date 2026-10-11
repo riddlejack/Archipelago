@@ -342,6 +342,9 @@ const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIV
  *  at the descent's last frame. */
 const CUT = { tilt: 1.15, lip: 0.36, deep: 0.14, openLip: 0.92, openDeep: 0.62 } as const;
 const CARVE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('carve') === 'old';
+/** the letters' weight on the sheet: 600 since round three; his frieze's strokes are thinner (about an eighth of the
+ *  letter's height against a quarter here), `?carveweight=400` to set them beside his */
+const CARVE_WEIGHT = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('carveweight')) === '400' ? 400 : 600;
 const SHEET = { w: 8192, h: 160 } as const;
 let inscriptionTex: DataTexture | null = null;
 function inscriptionSheet(): DataTexture {
@@ -350,7 +353,7 @@ function inscriptionSheet(): DataTexture {
   g.fillStyle = '#000';
   g.fillRect(0, 0, W, H);
   g.fillStyle = '#fff';
-  g.font = '600 150px "Times New Roman", Times, serif';
+  g.font = `${CARVE_WEIGHT} 150px "Times New Roman", Times, serif`;
   g.textBaseline = 'alphabetic';
   const words = INSCRIPTION.text.split('·');
   const gap = 34, widths = words.map((w) => g.measureText(w).width), total = widths.reduce((a, b) => a + b, 0) + gap * 2 * (words.length - 1);
