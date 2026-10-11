@@ -33,6 +33,17 @@ const HOLD = typeof location !== 'undefined' ? Number(new URLSearchParams(locati
 // engine's 3) puts them at 0.54 / 0.29 / 0.23 / 0.02 / 0 against his 0.66 / 0.29 / 0.25 / 0.25 / 0.09.
 // ?warp=metres,size in the lab; ?warp=0 is the sea as it was (no warp, the dissipation at 3).
 const WARP_Q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('warp') : null;
+// The shallow water's colour (round six, W4, after his review 6 found the water's clarity still wrong),
+// fitted to his photograph australia-20260317-017 (sand to open water: wet sand 205,185,166, then 180,183,172,
+// 154,180,168, 124,179,172, 110,172,168, 88,155,166): there the red goes first while the green and blue keep the
+// sand's, so the sand turns to turquoise before it goes blue. A beam of [0.9, 0.6, 0.5] a metre greyed the sand
+// toward the deep (147,144,143 at 30 cm from above) and never passed through turquoise; this one, [1.5, 0.33, 0.29],
+// keeps the green and blue's bed gone by about 4 m as round three ruled (green 0.023, blue 0.039 of it through 4 m
+// seen from his lookout) and takes the red out by a metre (out-light/tools/fit.py: the photograph's sequence against
+// our bed and column, rms 24.3 levels with the old beam, 20.1 with this). ?light=old (and ?shore=old) is the old.
+const Q_LIGHT = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const LIGHT_OLD = Q_LIGHT !== null && (Q_LIGHT.get('light') === 'old' || Q_LIGHT.get('shore') === 'old');
+
 const WARP: number[] = WARP_Q ? WARP_Q.split(',').map(Number).concat([25]).slice(0, 2) : [6, 25];
 
 export const water: WaterSpec = {
@@ -52,10 +63,10 @@ export const water: WaterSpec = {
     // 5 m), where the clear-water default showed it through 5 m and the drawn ripples and the shallow tongues read
     // as a lagoon you could stand in; `deep` a little greener toward his offshore water (p20 to p50 of his cover's
     // water 65,132,167 to 91,149,182; ours from his vantage 69,130,165 to 93,142,177, was 73,131,163 to 97,143,177).
-    absorption: [0.6, 0.3, 0.2],
+    absorption: LIGHT_OLD ? [0.6, 0.3, 0.2] : [1.25, 0.08, 0.04],
     // the core's scattering term (October 9): the mid-bay patches' contrast 44.5 to 25.5 (the swell's own shading is
     // about 20); open water from his vantage 57,133,174 (his 61,134,174)
-    scattering: 0.3,
+    scattering: LIGHT_OLD ? 0.3 : 0.25,
     deep: 0x2a6a8a,
     wind: { speed: 2.96, from: 199 },
     ripple: { slope: 0.135, tiles: [23, 5.3] },
