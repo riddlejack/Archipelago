@@ -84,6 +84,8 @@ const FOCUS_FLOOR = 0.12;
 const MEAN_MAX = 3;
 const MEAN_N = 32;
 const MEAN_READS = 12000;
+/** The sun's width seen from under the water, radians (0.0093 / n). */
+const SUN_WIDTH = 0.0093 / INDEX;
 
 interface Wave {
   m: [number, number];
@@ -206,7 +208,10 @@ export function makeNearRipples(heading: [number, number], mss: [number, number]
     return { slope: vec2(sx, sz), lost };
   };
 
-  const caustic = (xz: TslNode, foot: TslNode, path: TslNode, amp: TslNode, long: TslNode): TslNode => {
+  const caustic = (xz: TslNode, footAt: TslNode, path: TslNode, amp: TslNode, long: TslNode): TslNode => {
+    // the sun's own width (0.53 degrees, 0.0069 rad once refracted) blurs the net on the bed by path * 0.0069: a wave
+    // whose lines that blurs away gives the bed only its mean, as one under the pixel does
+    const foot: TslNode = max(footAt, path.mul(SUN_WIDTH));
     let hxx: TslNode = float(0);
     let hzz: TslNode = float(0);
     let hxz: TslNode = float(0);
