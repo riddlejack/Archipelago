@@ -1505,7 +1505,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         const ampW: TslNode = amplitude ?? F(0);
         lost = max(lost.sub(ampW.mul(ampW).mul(windsea!.residual)), 0).add(ns.lost.mul(ampN.mul(ampN)));
       }
->>>>>>> 931e2bfc (Water light, work in progress: light.ts holds the bed's transmittance (bedTransmittance, one rule for the surface and the bed occluder), twelve near ripples in closed form (2.5 to 45 cm, whole cycles in a 4 m tile) and the sun they focus on the bed (caustics from their exact Hessians, mean 1 by a table); surface.ts reads them (the veil multiplies the bed by the caustic on the sun's share of its light; the light adds the near slopes and hands what the pixel cannot hold back as roughness); lab switches ?waterterm=, ?waterdebug=ripple|depthm|bins, ?near=off, ?caustics=off. Untested draft.)      // the island's own slopes (WaterLook.slopes: a boat's wake) join here, so everything below sees them; absent,
+      // the island's own slopes (WaterLook.slopes: a boat's wake) join here, so everything below sees them; absent,
       // no node at all is made, so the shaders' text is the same as without the hook
       const own: TslNode | null = ownSlopes ? vec3(ownSlopes(here)).toVar() : null;
       const slope: TslNode = (own ? swell.add(ripple).add(own.xy) : swell.add(ripple)).toVar();
