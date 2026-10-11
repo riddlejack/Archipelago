@@ -8,8 +8,13 @@
 // docs/photography-run/islands/frames/high-places-hp4d-fit-2026-10-09.jpg). k and the principal point are held at the
 // lens's nominal (30 mm on the D7500); set free they trade against pitch and distance. The model's bed under the
 // tripod is -0.1 m: the tripod at the water's edge, down the steps to the water as he remembers it.
+//
+// The flight is the island's own (descent-path.ts, 10 October 2026): out over the water first from wherever the eye
+// is, round to the north of the town and a pull back along his line of sight onto the tripod (Jack, review 3: Enter
+// went through a house). `?descentpath=engine` flies the engine's own straight flight instead, for comparing.
 import type { IslandDescent } from '../types';
 import type { Cut } from './cut';
+import { createDescentPath } from './descent-path';
 
 export const TRIPOD = {
   /** metres east and north of the island's origin (fit.out.json q: world 1464.804, 259.313 on bowl-village) */
@@ -26,8 +31,9 @@ export const TRIPOD = {
   photo: { id: 'hallstatt-apr-20250428-001', size: [2200, 1384] as [number, number], k: 2901.09, centre: [1100.09, 691.97] as [number, number] },
 };
 
-/** The flight's length, seconds (judged in enter.mjs's strip). */
-export const DESCENT_SECONDS = 4;
+/** The flight's length, seconds (judged in enter.mjs's strip). 5 from 10 October 2026 (4 before): the way out over
+ *  the water and round is about twice the straight one, and the landing over the water takes about three of them. */
+export const DESCENT_SECONDS = 5;
 
 const RAD = Math.PI / 180;
 
@@ -52,13 +58,16 @@ export function tripodCamera(cut: Cut): { position: [number, number, number]; ta
 }
 
 /** The descent on a cut (every slab holds the tripod: hp4-D). */
-export function highPlacesDescent(cut: Cut): IslandDescent {
+export function highPlacesDescent(cut: Cut, q: URLSearchParams = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)): IslandDescent {
   const cam = tripodCamera(cut);
+  const own = q.get('descentpath') !== 'engine';
   return {
     ...cam,
     fov: PHOTO_FOV,
-    seconds: DESCENT_SECONDS,
+    seconds: own ? DESCENT_SECONDS : 4,
     arrival: 'cut',
     photo: { id: TRIPOD.photo.id, size: TRIPOD.photo.size, k: TRIPOD.photo.k, centre: TRIPOD.photo.centre },
+    // the island's own flight: out over the water first (descent-path.ts)
+    ...(own ? { path: createDescentPath(cut, () => ({ position: cam.position, target: cam.target, bearing: TRIPOD.heading }), DESCENT_SECONDS) } : {}),
   };
 }
