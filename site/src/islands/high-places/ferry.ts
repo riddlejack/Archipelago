@@ -55,10 +55,11 @@
 // ?ferry=off leaves out the crossing boat and its wake (the Hallstatt stays at its berth as on main); ?wake=off the
 // wake alone (no hook: the surface's pipeline as main's); ?ferryt=<s> starts its clock at s.
 import * as THREE from 'three/webgpu';
-import { Fn, If, clamp, cos, dot, exp, float, floor, fract, fwidth, length, max, min, mix, positionLocal, pow, select, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, cameraPosition, clamp, cos, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
 import type { Cut } from './cut';
-import type { Env } from './light';
+import { SPAN_MIN, type Env } from './light';
+import { UNDER_LAYER } from './ground';
 import { Site } from './heroes';
 import { Build, townMaterial } from './town-material';
 
@@ -416,6 +417,120 @@ export function createWake(q: URLSearchParams): Wake | null {
   return { slopes, P, uNow, uBound, uOn };
 }
 
+/** A boat's shadow on the lake (round six's touches). The lake lies in the ridges' shade until the light raster says
+ *  the sun has cleared them (light.png; on the crossing from minute 95, 07:35, at the Markt to minute 149 two thirds
+ *  of the way over, and never east of that before 08:30; the island's morning runs 06:00 to 08:30 and back): from
+ *  then the boat stands in sun and throws its shadow on the water away from it. Each part of the boat (hull, saloon,
+ *  upper cabin or wheelhouse, awning) is a rounded slab at a height h; a slab at h lands h * (-sun.xz / sun.y) from
+ *  its foot, so the shadow is the parts' footprints swept down the sun's line, soft at its edge (SHADOW_SOFT: the
+ *  sun's half degree over the 5 to 15 m from the caster, and the water's own blur). It lies on a quad just over the
+ *  still level, kept out of the mirror (UNDER_LAYER), drawn after the water's sheets and before the mist, and
+ *  multiplied into what is drawn under it where the sun reaches both the water there and the boat (env.sunlit).
+ *  How dark: a shadow takes the sun's part of the light the water sends back, as the ridge's shade does, and no more
+ *  (the reflected sky is not shadowed). Measured on this water (10 October, headless at 2x, ?shadow=off, the same
+ *  water at minute 98 in shade and 108 in sun, linear): seen from straight above the sun is 12 % of the green it
+ *  sends and 2.4 % of the blue; from 22 m up at 70 m (the view 73 degrees off the vertical) 5.2 % and 0.8 %. The
+ *  share goes as S (1 - F) / ((1 - F) + F RHO), F Schlick's Fresnel for water (F0 0.02) at the view and RHO the sky's
+ *  picture against the water's own light, fitted to those two views per channel (SHADOW_S, SHADOW_RHO). So the
+ *  shadow shows looking down on the lake and hardly from its shore, as on a clear lake. Hidden while the boat is in
+ *  shade (the raster read on the CPU), so it costs nothing then; drawn in the reveal's compile (ctx.forCompile). */
+const SHADOW_S: [number, number, number] = [0.14, 0.14, 0.03];
+const SHADOW_RHO: [number, number, number] = [7.3, 7.3, 12.1];
+const SHADOW_SOFT = 0.35;
+/** [centre along the keel, half length, half width, height] in the boat's frame (metres): buildFerry's and buildCrosser's boxes. */
+type Slab = [number, number, number, number];
+const HULL: Slab[] = [[0.1, 10.0, 2.35, 1.2]];
+const HALLSTATT_SHADOW: Slab[] = [...HULL, [-1.1, 6.3, 2.3, 1.9], [-1.1, 6.3, 2.3, 2.7], [-1.75, 7.6, 2.62, 3.55],
+  [3.7, 1.5, 1.55, 4.2], [3.7, 1.5, 1.55, 4.9], [-3.6, 5.4, 2.5, 5.45]];
+const CROSSER_SHADOW: Slab[] = [...HULL, [0.2, 6.4, 2.3, 1.9], [0.2, 6.4, 2.3, 2.7], [0.2, 6.4, 2.3, 3.45],
+  [2.0, 2.4, 1.75, 4.1], [2.0, 2.4, 1.75, 4.8], [2.0, 2.4, 1.75, 5.4]];
+/** the sun no lower than this (sin of the elevation) in the sweep, so a grazing sun's run stays finite */
+const SUN_LOW = 0.1;
+
+function createShadow(cut: Cut, env: Env, slabs: Slab[], name: string) {
+  const uBoat = uniform(new THREE.Vector4(0, 0, 1, 0)); // world x, z of the boat's centre; cos and sin of its yaw
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.name = name;
+  m.transparent = true;
+  m.depthWrite = false;
+  m.fog = false;
+  m.toneMapped = false;
+  // dst * src: the colour is the share of the light left
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = THREE.ZeroFactor;
+  m.blendDst = THREE.SrcColorFactor;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  m.colorNode = Fn(() => {
+    const d = positionWorld.xz.sub(vec2(uBoat.x, uBoat.y));
+    // into the boat's frame (+x the bow, +z starboard), the inverse of a turn about y by the yaw
+    const c = uBoat.z, s = uBoat.w;
+    const p = vec2(d.x.mul(c).sub(d.y.mul(s)), d.x.mul(s).add(d.y.mul(c))).toVar();
+    const sun = env.uSun as unknown as TslNode;
+    const run = vec2(sun.x, sun.z).negate().div(max(sun.y, SUN_LOW));
+    const r = vec2(run.x.mul(c).sub(run.y.mul(s)), run.x.mul(s).add(run.y.mul(c))).toVar();
+    let cover: TslNode = float(0);
+    for (const [along, hl, hw, h] of slabs) {
+      // a rounded rectangle's signed distance (corner radius 1 m), the slab's footprint moved down the sun's line
+      const q = abs(p.sub(r.mul(h)).sub(vec2(along, 0))).sub(vec2(hl - 1, hw - 1));
+      const sd = length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(1);
+      cover = max(cover, smoothstep(SHADOW_SOFT, -SHADOW_SOFT, sd));
+    }
+    const lit = env.sunlit(positionWorld.xz).mul(env.sunlit(vec2(uBoat.x, uBoat.y)));
+    // the sun's share of what the water sends toward the eye (the head of createShadow)
+    const mu = max(normalize(cameraPosition.sub(positionWorld)).y, 0.01);
+    const F = float(0.02).add(float(0.98).mul(pow(float(1).sub(mu), 5)));
+    const t = float(1).sub(F);
+    const share = vec3(...SHADOW_S).mul(t).div(vec3(t).add(F.mul(vec3(...SHADOW_RHO))));
+    return vec3(1).sub(share.mul(cover.mul(lit)));
+  })();
+  const geo = new THREE.PlaneGeometry(1, 1);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.name = name;
+  mesh.layers.set(UNDER_LAYER);
+  mesh.frustumCulled = true;
+  mesh.visible = false;
+  mesh.matrixAutoUpdate = false;
+  const img = cut.light.image as unknown as { data: ArrayLike<number>; width: number; height: number };
+  /** the minute the sun reaches world (x, z) (light.png's R; Infinity for never), as light.ts's sunlit reads it */
+  const arrival = (x: number, z: number) => {
+    const i = Math.min(img.width - 1, Math.max(0, Math.floor((x / cut.W + 0.5) * img.width)));
+    const j = Math.min(img.height - 1, Math.max(0, Math.floor((z / cut.D + 0.5) * img.height)));
+    const v = img.data[(j * img.width + i) * 4];
+    return v >= 255 ? Infinity : (v * SPAN_MIN) / 254;
+  };
+  const reach = Math.max(...slabs.map(([a, hl]) => Math.abs(a) + hl)) + 1.5;
+  const top = Math.max(...slabs.map((sl) => sl[3]));
+  let at = Number.NaN;
+  let x = Number.NaN, z = 0, yaw = 0, minute = Number.NaN;
+  return {
+    mesh,
+    /** for the reveal's compile: drawn whatever the sun, then as it was */
+    compile() { const was = mesh.visible; mesh.visible = true; return () => { mesh.visible = was; }; },
+    /** the boat's centre and yaw (world); re-laid only when they or the sun's minute change */
+    set(bx: number, bz: number, byaw: number) {
+      const mu = (env.uMinute as unknown as { value: number }).value;
+      if (bx === x && bz === z && byaw === yaw && mu === minute) return;
+      if (bx !== x || bz !== z) at = arrival(bx, bz);
+      x = bx; z = bz; yaw = byaw; minute = mu;
+      // in sun once the disc has begun to clear the ridge (light.ts: smoothstep(at - 1.5, at + 3, minute))
+      mesh.visible = mu > at - 1.5;
+      if (!mesh.visible) return;
+      (uBoat.value as THREE.Vector4).set(bx, bz, Math.cos(byaw), Math.sin(byaw));
+      // the quad: the boat's footprint and its shadow's run at this sun, centred between them
+      const sun = (env.uSun as unknown as { value: THREE.Vector3 }).value;
+      const k = top / Math.max(sun.y, SUN_LOW);
+      const ox = -sun.x * k, oz = -sun.z * k;
+      const half = reach + SHADOW_SOFT + Math.hypot(ox, oz) / 2;
+      mesh.position.set(bx + ox / 2, 0.06, bz + oz / 2);
+      mesh.scale.set(2 * half, 1, 2 * half);
+      mesh.updateMatrix();
+    },
+  };
+}
+
 export interface Ferries {
   object: THREE.Object3D;
   /** the crossing boat's frame hook: its clock, its place and the wake's path */
@@ -443,6 +558,9 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
   group.add(hall);
   const none: Ferries = { object: group, mount: () => {} };
   if (q.get('ferry') === 'off') return none;
+  // the shadows on the water once the sun reaches the boats (createShadow; ?shadow=off without)
+  const shadows = q.get('shadow') === 'off' ? null : { hall: createShadow(cut, env, HALLSTATT_SHADOW, 'ferry Hallstatt shadow'), crossing: createShadow(cut, env, CROSSER_SHADOW, 'ferry crossing shadow') };
+  if (shadows) group.add(shadows.hall.mesh, shadows.crossing.mesh);
 
   // the crossing boat
   const hullB = new Build(), flagB = new Build();
@@ -565,22 +683,37 @@ export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake
     object: group,
     mount(ctx: IslandContext) {
       let last = Number.NaN;
-      // for the checks: the clock, the crossing boat's state and world place
-      (globalThis as any).__ferry = {
-        clock: () => now,
-        hold: (T: number | null) => { held = T; },
-        stateAt,
-        period,
-        world: () => mesh.position.toArray(),
-        wake: () => (wake ? { on: wake.uOn.value, bound: wake.uBound.value.toArray(), P: wake.P.map((p) => p.value.toArray()) } : null),
-      };
+      // for the checks, on the lab's pages only (not the site's): the clock, the crossing boat's state and world
+      // place, the wake's uniforms, the shadows
+      if (typeof location !== 'undefined' && location.pathname.startsWith('/lab/')) {
+        (globalThis as any).__ferry = {
+          clock: () => now,
+          hold: (T: number | null) => { held = T; },
+          stateAt,
+          period,
+          world: () => mesh.position.toArray(),
+          wake: () => (wake ? { on: wake.uOn.value, bound: wake.uBound.value.toArray(), P: wake.P.map((p) => p.value.toArray()) } : null),
+          shadows: () => (shadows ? { hall: shadows.hall.mesh.visible, crossing: shadows.crossing.mesh.visible } : null),
+        };
+      }
+      if (shadows) {
+        // over the water's every sheet (its light at water + 0.5, its foam at + 0.75), under the mist (afterWater)
+        shadows.hall.mesh.renderOrder = shadows.crossing.mesh.renderOrder = ctx.order.water + 0.9;
+        // both shadows are in the reveal's compile whatever the sun, so the first one seen makes nothing
+        ctx.forCompile(() => { const a = shadows.hall.compile(), b = shadows.crossing.compile(); return () => { a(); b(); }; });
+        shadows.hall.set(hall.position.x, hall.position.z, hall.rotation.y);
+        shadows.crossing.set(mesh.position.x, mesh.position.z, mesh.rotation.y);
+      }
       ctx.onFrame((_dt, t) => {
         if (held !== null) { now = held; offset = held - t; }
         else now = t + offset;
-        if (now === last) return;
+        // the sun runs with the island's morning, not the ferry's clock: the Hallstatt's shadow follows it
+        if (shadows) shadows.hall.set(hall.position.x, hall.position.z, hall.rotation.y);
+        if (now === last) { if (shadows) shadows.crossing.set(mesh.position.x, mesh.position.z, mesh.rotation.y); return; }
         last = now;
         const st = place(now);
         feed(now, st);
+        if (shadows) shadows.crossing.set(mesh.position.x, mesh.position.z, mesh.rotation.y);
       });
     },
   };
