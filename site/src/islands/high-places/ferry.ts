@@ -110,9 +110,9 @@ const TRIM = THREE.MathUtils.degToRad(0.5);
  *  by his frames of the boat under way (hallstatt-feb-20250224-001 to -006): in -005, from above and behind, the
  *  streaks and bands that break the mirror run from the stern out of the frame's edge, at least 2 boat lengths
  *  (20 m) as drawn and about 4 to 5 with the foreshortening; in -001 and -004 (the boat far off, small) none is seen
- *  past the stern. Taken as 6 boat lengths (120 m, 37 s at 3.2 m/s) and rounded up to 46 s (147 m, 7 lengths): the
- *  wake fades from 12 s and is nought at 46 s (was 30 s and 110 s over 16 points: 350 m, 17 lengths). */
-const N = 8;
+ *  past the stern. Taken as 6 boat lengths (120 m, 37 s at 3.2 m/s), not rounded up: 7 points, gone at 38 s (122 m): the
+ *  wake fades from 12 s and is nought at 38 s (was 30 s and 110 s over 16 points: 350 m, 17 lengths). */
+const N = 7;
 const STEP = 8;
 const BOW = 9.5;
 /** The wake's steepness (peak slope) by the boat at cruise; its fall with distance (as (X0 / (X0 + x))^0.6, x metres
