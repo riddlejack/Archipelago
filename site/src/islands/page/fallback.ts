@@ -14,7 +14,7 @@
 //   its load or mount failed     its picture, in place of the fault line (which stays for an island with no picture)
 //   ?live=1                      the live island (and a visitor's "See it live", below, for the rest of the visit)
 //   ?fallback=still | film       the picture, every island: Jack's two links
-//   nothing here can draw it     no WebGPU and no WebGL2 in this browser
+//   nothing here can draw it     no WebGL2 in this browser (canDraw)
 //   too slow here                a mounted island's governor fell to its still (tier 4) within WATCH_MS of the mount:
 //                                its picture goes under the canvas, the canvas fades out, the island is disposed, and
 //                                every island after it in the visit shows its picture. HOOK: the engine thread is
@@ -108,11 +108,12 @@ let eng: Promise<typeof import('../index')> | null = null;
 export const engine = (): Promise<typeof import('../index')> => (eng ??= import('../index'));
 
 let drawable: boolean | null = null;
-/** Whether anything here could draw an island: WebGPU offered (an adapter may still be refused, and the mount's
- *  failure answers that), else a WebGL2 context made and let go. */
+/** Whether anything here could draw an island: a WebGL2 context made and let go. Every island runs on WebGL2 (the
+ *  phones probe, all six on WebKit's); a browser offering WebGPU without it is not met in practice, and a WebGPU
+ *  object with no adapter behind it (seen: Chrome with WebGL turned off) would only fail its mount after the island's
+ *  data had come. */
 function canDraw(): boolean {
   if (drawable !== null) return drawable;
-  if ('gpu' in navigator) return (drawable = true);
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     (gl?.getExtension('WEBGL_lose_context') as { loseContext(): void } | null)?.loseContext();

@@ -133,13 +133,17 @@ const framings = opt('framings', 'wide,tall').split(',');
 const L = Number(opt('seconds', 8));
 const X = Number(opt('cross', 1));
 const noFilm = flag('no-film');
+/** films only: the stills as they are */
+const noStill = flag('no-still');
+/** the stills again from the last run's screenshots (in --work), no browser */
+const reencode = flag('reencode');
 const work = opt('work', join(tmpdir(), 'fallback-capture'));
 const sheetPath = opt('sheet', '');
 const sheetFilm = opt('sheet-film', 'sand-to-sea');
 mkdirSync(work, { recursive: true });
 
-const chrome = await launch({ width: 1440, height: 900, dpr: 2, prefix: 'fallback-' });
-const { page } = chrome;
+const chrome = reencode ? null : await launch({ width: 1440, height: 900, dpr: 2, prefix: 'fallback-' });
+const page = chrome?.page ?? { on() {}, send: async () => ({}) };
 const problems = [];
 let frames = null;
 page.on((d) => {
@@ -196,16 +200,33 @@ async function load(id, f, dpr) {
   return { url, upMs, moved: s.moved, fitted, ...said };
 }
 
-/** The smallest quality step at which the encoding fits `max` (the last tried if none does). */
+/** The highest quality, at the largest size, at which the encoding fits `max`: down the qualities to a floor at the
+ *  full 2x, then the same at 0.85, 0.75 and 0.66 of it (a detailed island, High places or Wyoming, fits only smaller
+ *  in WebP and JPEG). The last tried if none does. */
 async function fit(png, make, qs, max) {
+  const { width } = await sharp(png).metadata();
   let out = null;
-  let q = null;
-  for (q of qs) {
-    out = await make(sharp(png), q).toBuffer();
-    if (out.length <= max) break;
+  for (const scale of [1, 0.85, 0.75, 0.66]) {
+    for (const q of qs) {
+      const img = scale === 1 ? sharp(png) : sharp(png).resize(Math.round(width * scale));
+      out = { out: await make(img, q).toBuffer(), q, scale };
+      if (out.out.length <= max) return out;
+    }
   }
-  return { out, q };
+  return out;
 }
+/** The three stills from a screenshot. */
+async function stills(png, dir, name) {
+  const avif = await fit(png, (s, q) => s.avif({ quality: q, effort: 6 }), [62, 56, 50, 45, 40], STILL_MAX);
+  const webp = await fit(png, (s, q) => s.webp({ quality: q, effort: 6 }), [84, 78, 72, 66, 60, 55, 50], STILL_MAX);
+  const jpg = await fit(png, (s, q) => s.jpeg({ quality: q, mozjpeg: true }), [84, 78, 72, 66, 60, 55, 50], STILL_MAX);
+  writeFileSync(join(dir, `${name}.avif`), avif.out);
+  writeFileSync(join(dir, `${name}.webp`), webp.out);
+  writeFileSync(join(dir, `${name}.jpg`), jpg.out);
+  const one = (e) => ({ bytes: e.out.length, q: e.q, scale: e.scale });
+  return { avif: one(avif), webp: one(webp), jpg: one(jpg) };
+}
+const kb = (e) => `${(e.bytes / 1024).toFixed(0)} KB (q${e.q}${e.scale !== 1 ? ` at ${e.scale}` : ''})`;
 
 const median = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const pct = (a, p) => a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))];
@@ -278,26 +299,30 @@ for (const id of only) {
   for (const name of framings) {
     const f = FRAMINGS[name];
     const t0 = Date.now();
-    const said = await load(id, f, f.stillDpr);
-    const png = Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
-    writeFileSync(join(work, `${id}-${name}.png`), png);
-    const avif = await fit(png, (s, q) => s.avif({ quality: q, effort: 6 }), [62, 56, 50, 45, 40, 35, 30, 25], STILL_MAX);
-    const webp = await fit(png, (s, q) => s.webp({ quality: q, effort: 6 }), [84, 78, 72, 66, 60, 54, 48, 42, 36], STILL_MAX);
-    const jpg = await fit(png, (s, q) => s.jpeg({ quality: q, mozjpeg: true }), [84, 78, 72, 66, 60, 54, 48, 42, 36], STILL_MAX);
-    writeFileSync(join(dir, `${name}.avif`), avif.out);
-    writeFileSync(join(dir, `${name}.webp`), webp.out);
-    writeFileSync(join(dir, `${name}.jpg`), jpg.out);
-    const still = { avif: { bytes: avif.out.length, q: avif.q }, webp: { bytes: webp.out.length, q: webp.q }, jpg: { bytes: jpg.out.length, q: jpg.q } };
+    const was = detail[name] ?? {};
+    if (reencode) {
+      const still = await stills(readFileSync(join(work, `${id}-${name}.png`)), dir, name);
+      detail[name] = { ...was, still };
+      console.log(`${id} ${name}: still avif ${kb(still.avif)}, webp ${kb(still.webp)}, jpg ${kb(still.jpg)}`);
+      continue;
+    }
+    let said = await load(id, f, noStill ? f.filmDpr : f.stillDpr);
+    let still = was.still ?? null;
+    if (!noStill) {
+      const png = Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
+      writeFileSync(join(work, `${id}-${name}.png`), png);
+      still = await stills(png, dir, name);
+    }
     const stillProblems = [...problems];
-    let mov = null;
+    let mov = was.film ?? null;
     if (!noFilm) {
-      if (f.filmDpr !== f.stillDpr) await load(id, f, f.filmDpr);
+      if (!noStill && f.filmDpr !== f.stillDpr) said = { ...said, film: await load(id, f, f.filmDpr) };
       mov = await film(id, f, join(dir, `${name}.mp4`));
     }
     detail[name] = { made, address: said.url, window: [f.w, f.h], still, film: mov, upMs: said.upMs, moved: said.moved, fitted: said.fitted, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set([...stillProblems, ...problems])] };
-    entry[name] = { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov || !!entry[name]?.film };
+    entry[name] = { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov };
     if (said.colour) entry.colour = said.colour;
-    const line = `${id} ${name}: up ${said.upMs} ms, tier ${said.tier}, moved ${r1(said.moved)}${said.fitted ? `, eye back ${said.fitted.back} m` : ''}; still avif ${(avif.out.length / 1024).toFixed(0)} KB (q${avif.q}), webp ${(webp.out.length / 1024).toFixed(0)} KB (q${webp.q}), jpg ${(jpg.out.length / 1024).toFixed(0)} KB (q${jpg.q})` +
+    const line = `${id} ${name}: up ${said.upMs} ms, tier ${said.tier}, moved ${r1(said.moved)}${said.fitted ? `, eye back ${said.fitted.back} m` : ''}` + (still && !noStill ? `; still avif ${kb(still.avif)}, webp ${kb(still.webp)}, jpg ${kb(still.jpg)}` : '') +
       (mov ? `; film ${(mov.bytes / 1024).toFixed(0)} KB (crf ${mov.crf}), screencast ${mov.screencast.frames} frames, median ${mov.screencast.medianMs} ms, p95 ${mov.screencast.p95Ms}, worst ${mov.screencast.worstMs}, past 50 ms ${mov.screencast.past50}, held at 30: ${mov.screencast.heldAt30}` : '') +
       `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[name].problems.length ? `\n  problems: ${detail[name].problems.slice(0, 4).join(' | ')}` : '');
     console.log(line);
@@ -312,7 +337,7 @@ for (const id of only) {
   writeFileSync(detailPath, JSON.stringify(detail, null, 1) + '\n');
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 }
-await chrome.close();
+await chrome?.close();
 
 // ---- the sheet: the six stills wide, the six tall, and one film's frames in each framing
 if (sheetPath) {
