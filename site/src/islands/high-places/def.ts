@@ -213,7 +213,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   let mist: Mist | null = null;
 
   // the crossing ferry's wake, made before the def so the surface finds its hook (ferry.ts; ?wake=off)
-  const wake = createWake(q);
+  const wake = createWake(q, env);
   const def: IslandDef = {
     id: 'high-places',
     heights: { bin: `${BASE}/${name}/heights.bin`, meta: cut.doc as any },

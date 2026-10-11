@@ -59,7 +59,11 @@
 // the nearest (no nearer than their chord less their stray, against the nearest chord plus its stray), in order as
 // the plain loop, so the same segment wins; each segment's run and inverse lengths are the CPU's (S). The waves are
 // made only where they have height, the stern wash's noise only where the wash is, its dashes only on a streak and
-// its burst only in its first 30 m. Drawn the same: with these tests and without them the hook differs by under
+// its burst only in its first 30 m. The wash's four noises are lookups in the island's baked noise tile (light.ts,
+// env.n: its four fields, one per size; mipmapped by the pixel's footprint, the derivatives taken before any
+// branch) in place of four value noises of sixteen sines of large arguments a pixel: the dashes lie elsewhere,
+// at the same sizes and contrast (the same lattice of uniform values, smoothstep between); its cost was the same
+// within the noise (10.95 and 10.99 against 10.96 and 11.02 ms at the low view below). Drawn the same: with these tests and without them the hook differs by under
 // 1e-9 at every pixel of the close view and of the low one below; against the hook before, by float rounding
 // (under 1.5e-4 at all but 10 and 167 pixels).
 // At his close view over the lake (1468, 30, 490, ?ferryt=95) the wake cost 1.5 ms of GPU and now 0.13; from 5 m
@@ -71,7 +75,7 @@
 // ?ferryt=<s> starts its clock at s. window.__ferry (the clock, hold, the boat's place, the wake, the shadows) is set
 // on the lab's pages only.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, cameraPosition, clamp, cos, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, cameraPosition, clamp, cos, dFdx, dFdy, dot, exp, float, fwidth, length, max, min, mix, normalize, positionLocal, positionWorld, pow, select, sin, smoothstep, sqrt, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext, TslNode } from '../types';
 import type { Cut } from './cut';
 import { SPAN_MIN, type Env } from './light';
@@ -336,17 +340,6 @@ export interface Wake {
   uOn: { value: number };
 }
 
-/** Value noise in 0 to 1 over a plane (one lattice unit per unit of p), for the wash's streaks. */
-const noise = (p: TslNode): TslNode => {
-  const hash = (q: TslNode): TslNode => fract(sin(dot(q, vec2(127.1, 311.7))).mul(43758.5453));
-  const i: TslNode = floor(p).toVar();
-  const f: TslNode = fract(p).toVar();
-  const u: TslNode = f.mul(f).mul(f.mul(-2).add(3));
-  const ab: TslNode = mix(hash(i), hash(i.add(vec2(1, 0))), u.x);
-  const cd: TslNode = mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x);
-  return mix(ab, cd, u.y);
-};
-
 /** The path's older segments (1 to N - 2; 0 is the bow's) in fixed chunks of CHUNK, for the search and the wedge. */
 const CHUNK = 3;
 const CHUNKS: [number, number][] = [];
@@ -379,7 +372,7 @@ function chordOf(pts: PathPoint[], i0: number, i1: number, t0: number, t1: numbe
 }
 
 /** The wake, made before the island's def so the surface finds its hook; null with ?ferry=off or ?wake=off. */
-export function createWake(q: URLSearchParams): Wake | null {
+export function createWake(q: URLSearchParams, env: Env): Wake | null {
   if (q.get('ferry') === 'off' || q.get('wake') === 'off') return null;
   const P = Array.from({ length: N }, () => uniform(new THREE.Vector4(0, 0, -1e4, 0)));
   const S = Array.from({ length: N - 1 }, () => uniform(new THREE.Vector4(1, 0, 1, 1)));
@@ -395,6 +388,11 @@ export function createWake(q: URLSearchParams): Wake | null {
       // the pixel's footprint on the water, metres (taken here, before the If: derivatives want uniform flow)
       const fw: TslNode = fwidth(xz);
       const foot: TslNode = max(max(fw.x, fw.y), 1e-3).toVar();
+      const ddx: TslNode = dFdx(xz).toVar();
+      const ddy: TslNode = dFdy(xz).toVar();
+      // the island's noise tile at a cell of s metres (light.ts: four smooth fields, 0 to 1, one lattice cell a unit,
+      // 32 cells to its period; one lookup), its mip from the pixel's own footprint (the derivatives taken here)
+      const tile = (s: number): TslNode => (env.n(xz.div(s)) as TslNode).grad(ddx.div(s * 32), ddy.div(s * 32));
       const out: TslNode = vec3(0, 0, 0).toVar();
       const inBound: TslNode = uOn.greaterThan(0.5).and(length(xz.sub(uBound.xy)).lessThan(uBound.z));
       If(inBound, () => {
@@ -493,16 +491,16 @@ export function createWake(q: URLSearchParams): Wake | null {
         const white: TslNode = float(0).toVar();
         const rough: TslNode = vec2(0, 0).toVar();
         If(wash.greaterThan(0), () => {
-          const wander: TslNode = noise(xz.div(30)).sub(0.5).mul(2.4);
+          const wander: TslNode = tile(30).r.sub(0.5).mul(2.4);
           const streak: TslNode = smoothstep(0.45, 0.95, sin(y.add(wander).mul(2.2)).mul(0.5).add(0.5)).toVar();
           // (the dashes only on a streak, the burst only in its first 30 m: elsewhere each is nought)
           const dashed: TslNode = float(0).toVar();
           If(streak.greaterThan(0), () => {
-            dashed.assign(streak.mul(smoothstep(0.38, 0.72, noise(xz.div(9)).mul(0.65).add(noise(xz.div(3.5)).mul(0.35)))));
+            dashed.assign(streak.mul(smoothstep(0.38, 0.72, tile(9).g.mul(0.65).add(tile(3.5).b.mul(0.35)))));
           });
           const burst: TslNode = float(0).toVar();
           If(behind.lessThan(30), () => {
-            burst.assign(F(1).sub(smoothstep(4, 30, behind)).mul(noise(xz.div(1.8)).mul(0.6).add(0.4)));
+            burst.assign(F(1).sub(smoothstep(4, 30, behind)).mul(tile(1.8).a.mul(0.6).add(0.4)));
           });
           white.assign(clamp(wash.mul(max(dashed, burst)).mul(0.9), 0, 1));
           rough.assign(vec2(sin(dot(xz, vec2(1.7, 0.9)).add(uNow.mul(1.3))), cos(dot(xz, vec2(-0.8, 1.9)).sub(uNow.mul(1.1)))).mul(wash).mul(0.03));
