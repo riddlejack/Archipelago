@@ -318,14 +318,35 @@ function gustDust(): F {
 }
 
 /** The frieze's inscription (round three, b3; DSC_6834 shows "PONT·MAX·AN·MD" and "CXII·PONT·VII" over the north bays):
- *  "IN HONOREM PRINCIPIS APOST PAVLVS V BVRGHESIVS ROMANVS PONT MAX AN MDCXII PONT VII", Roman capitals 1.3 m high
- *  centred on the façade between 41 m either side (where his frame's camera puts the first "PONT" at 12 m north and
- *  the last "VII" at 41 m, a third of the text, as a centred line would), laid in the façade's own frame. Cut letters read dark: a multiplier on the stone. */
+ *  "IN HONOREM PRINCIPIS APOST PAVLVS V BVRGHESIVS ROMANVS PONT MAX AN MDCXII PONT VII", Roman capitals in a band
+ *  1.3 m high centred on the façade between 41 m either side (where his frame's camera puts the first "PONT" at 12 m
+ *  north and the last "VII" at 41 m, a third of the text, as a centred line would), laid in the façade's own frame.
+ *
+ *  CARVED (round six, October 10; his review 3 found the letters looked see-through, not cut into the stone). Until
+ *  then the letters were a grey print, the stone's colour times 0.38, the same under any light, the courses and the
+ *  weather showing through them. Now each stroke is V-cut, as stone cutters cut Roman capitals: two facets falling
+ *  from the letter's edge to a line down its middle, each tilted CUT.tilt off the face. The sheet carries, from the
+ *  letters' coverage, the distance in from their edge (a distance transform, once at mount): its slope along the line
+ *  and down the band turns the face's normal into the facets' (the material's normal: the sky and the sun light them,
+ *  so under the palm hour's deck the upper facets, turned down, go dark and the lower ones take the sky; at night the
+ *  sagrato's floods light them from below), and how far down the groove a point lies (0 at the lip, 1 at the bottom,
+ *  the stroke's own half-width the measure) gives the soot that lies in it and the sky it shuts out. Outside the
+ *  letters nothing changes. Far off the sheet's mips average the two facets of a stroke to the face's own normal, so
+ *  the relief fades into the letters' mean tone instead of crawling. DSC_6834 is the reference for tone and edge: at
+ *  his frame's camera the cut letters read near black (about 33,29,26 against the frieze's 157,145,134) with a crisp
+ *  edge, which a clean V in this stone would not give: the groove holds the dirt (CUT). `?carve=old` the print. */
 const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIVS·ROMANVS·PONT·MAX·AN·MDCXII·PONT·VII', half: 41, y0: FLOOR_Y + 29.6, y1: FLOOR_Y + 30.9 } as const;
+/** The cut: the facets' tilt off the face (a tangent: 1.15 is 49 degrees, a V of 82), the colour's multiplier at the
+ *  groove's lip and at its bottom (the dirt the groove holds), and the sky it leaves there (the material's ambient
+ *  occlusion: a V of that angle sees about 0.65 of the sky at its bottom). ESTIMATED; the tones set against DSC_6834
+ *  at the descent's last frame. */
+const CUT = { tilt: 1.15, lip: 0.36, deep: 0.14, openLip: 0.92, openDeep: 0.62 } as const;
+const CARVE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('carve') === 'old';
+const SHEET = { w: 8192, h: 160 } as const;
 let inscriptionTex: DataTexture | null = null;
 function inscriptionSheet(): DataTexture {
   if (inscriptionTex) return inscriptionTex;
-  const W = 8192, H = 160, cv = new OffscreenCanvas(W, H), g = cv.getContext('2d')!;
+  const W = SHEET.w, H = SHEET.h, cv = new OffscreenCanvas(W, H), g = cv.getContext('2d')!;
   g.fillStyle = '#000';
   g.fillRect(0, 0, W, H);
   g.fillStyle = '#fff';
@@ -348,7 +369,8 @@ function inscriptionSheet(): DataTexture {
   });
   g.restore();
   const px = g.getImageData(0, 0, W, H).data, data = new Uint8Array(W * H * 4);
-  for (let k = 0; k < W * H; k++) data[k * 4] = data[k * 4 + 1] = data[k * 4 + 2] = data[k * 4 + 3] = px[k * 4];
+  if (CARVE_OLD) for (let k = 0; k < W * H; k++) data[k * 4] = data[k * 4 + 1] = data[k * 4 + 2] = data[k * 4 + 3] = px[k * 4];
+  else carve(px, W, H, data);
   const t = new DataTexture(data, W, H, RGBAFormat, UnsignedByteType);
   t.wrapS = t.wrapT = ClampToEdgeWrapping;
   t.generateMipmaps = true;
@@ -357,7 +379,109 @@ function inscriptionSheet(): DataTexture {
   t.needsUpdate = true;
   return (inscriptionTex = t);
 }
-function inscribed(n: V3): F {
+/** The cut's fields from the letters' coverage `px` (the canvas's red, 0 to 255) into `out`: R the coverage; G and B
+ *  the facet's fall along the line (u) and down the band (v), 128 level and 127 a unit (the direction in from the
+ *  nearest point of the letter's edge; 128 outside the letters); A how far down the groove (the distance in from the
+ *  edge over the stroke's half-width there, 0 at the lip, 255 at the bottom). In metres of the façade: a texel is
+ *  1.0 cm along the line and 0.81 cm down it. Each texel at the edge (part covered, or covered beside one that is not)
+ *  places the edge inside itself from its coverage and the coverage's gradient (the glyph's own anti-aliasing), and
+ *  every texel inside takes the nearest of those points, passed from texel to texel (dead reckoning, two sweeps);
+ *  the facet's direction is that edge point's normal, so it turns smoothly round a bowl instead of stepping with the
+ *  texels, and flips at the stroke's middle, which is the line where the facets meet. About 60 ms at mount (the dev
+ *  server, headless, beside other threads; the island's whole build there is about 3.5 s). */
+function carve(px: Uint8ClampedArray, W: number, H: number, out: Uint8Array): void {
+  const hx = (INSCRIPTION.half * 2) / W, hy = (INSCRIPTION.y1 - INSCRIPTION.y0) / H, N = W * H;
+  const cov = (x: number, y: number) => px[(Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4] / 255;
+  // the edge points: where each edge texel puts the edge (metres), and the edge's normal there (pointing in)
+  const ex = new Float32Array(N), ey = new Float32Array(N), enx = new Float32Array(N), eny = new Float32Array(N);
+  const near = new Int32Array(N).fill(-1), dist = new Float32Array(N).fill(1e9);
+  // only the rows that hold letters, and a texel either side
+  let y0 = H, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4] > 0) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); break; }
+  if (y1 < 0) return;
+  y0 = Math.max(0, y0 - 1); y1 = Math.min(H - 1, y1 + 1);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = 0; x < W; x++) {
+      const k = y * W + x, c = px[k * 4] / 255;
+      if (c === 0) continue;
+      const edge = c < 1 || cov(x - 1, y) < 0.5 || cov(x + 1, y) < 0.5 || cov(x, y - 1) < 0.5 || cov(x, y + 1) < 0.5;
+      if (!edge) continue;
+      // the coverage's gradient (Sobel, per metre), pointing in
+      const gx = (cov(x + 1, y - 1) + 2 * cov(x + 1, y) + cov(x + 1, y + 1) - cov(x - 1, y - 1) - 2 * cov(x - 1, y) - cov(x - 1, y + 1)) / hx;
+      const gy = (cov(x - 1, y + 1) + 2 * cov(x, y + 1) + cov(x + 1, y + 1) - cov(x - 1, y - 1) - 2 * cov(x, y - 1) - cov(x + 1, y - 1)) / hy;
+      const gl = Math.sqrt(gx * gx + gy * gy);
+      if (gl < 1e-6) continue;
+      const nx = gx / gl, ny = gy / gl, across = Math.abs(nx) * hx + Math.abs(ny) * hy;
+      ex[k] = (x + 0.5) * hx - nx * (c - 0.5) * across;
+      ey[k] = (y + 0.5) * hy - ny * (c - 0.5) * across;
+      enx[k] = nx; eny[k] = ny;
+      near[k] = k;
+      const dx = (x + 0.5) * hx - ex[k], dy = (y + 0.5) * hy - ey[k];
+      dist[k] = dx * dx + dy * dy;
+    }
+  }
+  // pass the nearest edge point on through the letters, forward and back (squared distances)
+  const take = (k: number, x: number, y: number, j: number) => {
+    const e = near[j];
+    if (e < 0) return;
+    const dx = (x + 0.5) * hx - ex[e], dy = (y + 0.5) * hy - ey[e], d = dx * dx + dy * dy;
+    if (d < dist[k]) { dist[k] = d; near[k] = e; }
+  };
+  for (let y = y0; y <= y1; y++) for (let x = 0; x < W; x++) {
+    const k = y * W + x;
+    if (px[k * 4] < 128) continue;
+    if (x > 0) take(k, x, y, k - 1);
+    if (y > 0) { take(k, x, y, k - W); if (x > 0) take(k, x, y, k - W - 1); if (x < W - 1) take(k, x, y, k - W + 1); }
+  }
+  for (let y = y1; y >= y0; y--) for (let x = W - 1; x >= 0; x--) {
+    const k = y * W + x;
+    if (px[k * 4] < 128) continue;
+    if (x < W - 1) take(k, x, y, k + 1);
+    if (y < H - 1) { take(k, x, y, k + W); if (x < W - 1) take(k, x, y, k + W + 1); if (x > 0) take(k, x, y, k + W - 1); }
+  }
+  // the distance in (0 outside), and the stroke's half-width about each texel: the deepest distance within about 15
+  // cm, found on a grid four texels to a cell (the cells' deepest, then the deepest of the cells within 4 along the
+  // line and 5 down it)
+  const sd = new Float32Array(N), tmp = new Float32Array(N);
+  for (let k = y0 * W; k < (y1 + 1) * W; k++) sd[k] = px[k * 4] >= 128 && near[k] >= 0 ? Math.sqrt(dist[k]) : 0;
+  const CW = W >> 2, CH = (H + 3) >> 2, cell = new Float32Array(CW * CH), peak = new Float32Array(CW * CH);
+  for (let y = y0; y <= y1; y++) for (let x = 0; x < W; x++) { const j = (y >> 2) * CW + (x >> 2); cell[j] = Math.max(cell[j], sd[y * W + x]); }
+  for (let cy = 0; cy < CH; cy++) for (let cx = 0; cx < CW; cx++) {
+    let m = 0;
+    for (let j = Math.max(0, cy - 5); j <= Math.min(CH - 1, cy + 5); j++) for (let i = Math.max(0, cx - 4); i <= Math.min(CW - 1, cx + 4); i++) m = Math.max(m, cell[j * CW + i]);
+    peak[cy * CW + cx] = m;
+  }
+  // the facets' fall, weighted by the coverage, softened by a texel either way (a [1 2 1] filter each way), so that
+  // the line where they meet does not step with the texels round a bowl
+  const fu = new Float32Array(N), fv = new Float32Array(N);
+  for (let k = y0 * W; k < (y1 + 1) * W; k++) {
+    const e = near[k], on = px[k * 4] / 255;
+    if (e >= 0) { fu[k] = enx[e] * on; fv[k] = eny[e] * on; }
+  }
+  for (const f of [fu, fv]) {
+    for (let y = y0; y <= y1; y++) {
+      const r = y * W;
+      tmp[r] = (3 * f[r] + f[r + 1]) / 4;
+      tmp[r + W - 1] = (3 * f[r + W - 1] + f[r + W - 2]) / 4;
+      for (let k = r + 1; k < r + W - 1; k++) tmp[k] = (f[k - 1] + 2 * f[k] + f[k + 1]) / 4;
+    }
+    for (let y = y0; y <= y1; y++) {
+      const up = y > 0 ? -W : 0, down = y < H - 1 ? W : 0;
+      for (let k = y * W; k < (y + 1) * W; k++) f[k] = (tmp[k + up] + 2 * tmp[k] + tmp[k + down]) / 4;
+    }
+  }
+  const enc = (s: number) => Math.round(128 + 127 * Math.max(-1, Math.min(1, s)));
+  for (let k = 0; k < N; k++) {
+    const c = px[k * 4], on = c / 255, x = k % W, y = (k - x) / W;
+    out[k * 4] = c;
+    out[k * 4 + 1] = enc(fu[k]);
+    out[k * 4 + 2] = enc(fv[k]);
+    out[k * 4 + 3] = c ? Math.round(255 * on * Math.min(1, sd[k] / Math.max(peak[(y >> 2) * CW + (x >> 2)], 1e-4))) : 0;
+  }
+}
+/** The inscription at a point of the façade, for its geometric normal `n`: the colour's multiplier (`tone`), the sky
+ *  left to it (`open`) and its normal (`normal`; the face's own outside the letters). */
+function inscribed(n: V3): { tone: F; open: F; normal: V3 } {
   const p = positionWorld;
   // in the façade's frame: out of its face (dx), along it to the north (the reader's right: -z of the frame), up
   const c = onFacade(FACADE_F + FACADE_FWD, 0, 0), ox = onFacade(1, 0, 0, true), oz = onFacade(0, 0, 1, true);
@@ -366,8 +490,21 @@ function inscribed(n: V3): F {
   const u = south.negate().add(INSCRIPTION.half).div(INSCRIPTION.half * 2), v = float(INSCRIPTION.y1).sub(p.y).div(INSCRIPTION.y1 - INSCRIPTION.y0);
   const facing = n.x.mul(ox[0]).add(n.z.mul(ox[2]));
   const inside = smoothstep(0.85, 0.95, facing).mul(step01(u)).mul(step01(v)).mul(smoothstep(-2.5, -2, out)).mul(smoothstep(4, 3.5, out));
-  const letter = texture(inscriptionSheet(), vec2(clamp(u, 0, 1), clamp(v, 0, 1))).r;
-  return float(1).sub(letter.mul(inside).mul(0.62));
+  const sheet = texture(inscriptionSheet(), vec2(clamp(u, 0, 1), clamp(v, 0, 1)));
+  if (CARVE_OLD) return { tone: float(1).sub(sheet.r.mul(inside).mul(0.62)), open: float(1), normal: n };
+  // the letter's edge held to about a pixel where the sheet is magnified (a texel wider than a pixel); its mean below
+  const texels = max(fwidth(u).mul(SHEET.w), fwidth(v).mul(SHEET.h));
+  const letter = clamp(sheet.r.sub(0.5).mul(max(float(1).div(max(texels, 0.05)), 1)).add(0.5), 0, 1).mul(inside);
+  // how far down the groove, as a share of the letters here (the sheet's A is weighted by their coverage)
+  const deep = clamp(sheet.a.div(max(sheet.r, 0.02)), 0, 1);
+  // the facets: the face's normal turned by the groove's slope, along the line to the north and down the band
+  const slope = vec2(sheet.g, sheet.b).mul(255 / 127).sub(128 / 127).mul(inside.mul(CUT.tilt));
+  const normal = normalize(n.add(vec3(-oz[0], 0, -oz[2]).mul(slope.x)).add(vec3(0, -1, 0).mul(slope.y)));
+  return {
+    tone: mix(float(1), mix(float(CUT.lip), float(CUT.deep), deep), letter),
+    open: mix(float(1), mix(float(CUT.openLip), float(CUT.openDeep), deep), letter),
+    normal,
+  };
 }
 const step01 = (t: F): F => smoothstep(-0.002, 0.0, t).mul(smoothstep(1.002, 1.0, t));
 
@@ -432,7 +569,9 @@ const PATINA = 0x96806c;
 const FACADE_FIELD = { z0: -40, z1: -31.5, half: 61, share: 0.7 } as const;
 function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: boolean } = {}): { stone: Stone; shelter: F } {
   const m = new MeshStandardNodeMaterial({ roughness: 0.86, metalness: 0 });
-  const n = normalize(normalWorld);
+  // (round six) the façade's variant takes the inscription's facets as its normal (normalNode, below); everything
+  // the stone's colour and shelter read from the facing is the surface's own, so the letters change nothing else
+  const n = o.inscription ? normalize(normalWorldGeometry) : normalize(normalWorld);
   const upright = float(1).sub(abs(n.y));
   const under = smoothstep(-0.2, -0.7, n.y);
   const top = smoothstep(0.45, 0.85, n.y);
@@ -478,7 +617,8 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   const paving = o.paving ? float(1).sub(stepsBelow) : null;
   c = c.mul(float(1).sub(joint.mul(paving ? mix(float(0.28), float(0.1), paving) : 0.28)));
   if (paving) c = mix(c, paved(c, n), paving);
-  if (o.inscription) c = c.mul(inscribed(n));
+  const cut = o.inscription ? inscribed(n) : null;
+  if (cut) c = c.mul(cut.tone);
   // (b5) the carved capitals: DSC_6834's leaves are a pale grey on their faces (150 to 180) over hollows near black
   // (40 to 60) where the soot sits between them; the part's own shelter per vertex says where (basilica-kit.ts
   // capitalSoot), and it darkens what the sun lights as well as the sky
@@ -486,7 +626,10 @@ function travertine(o: { inscription?: boolean; paving?: boolean; hollows?: bool
   // the sky's light falls off with the shelter; and the key's shadow is looked up a little off the surface, which
   // keeps the shadow map's own grain off the upright faces
   // (round two) and the colonnade's aisles, the drum's recesses, the streets and the feet (the value range, above)
-  m.aoNode = float(1).sub(shelter.mul(0.55)).mul(colonnadeOpen(positionWorld, n)).mul(drumOpen(positionWorld, n)).mul(standingOpen(positionWorld, n));
+  const open = float(1).sub(shelter.mul(0.55)).mul(colonnadeOpen(positionWorld, n)).mul(drumOpen(positionWorld, n)).mul(standingOpen(positionWorld, n));
+  m.aoNode = cut ? open.mul(cut.open) : open;
+  // the letters' facets, in view space as the material's normal is
+  if (cut && !CARVE_OLD) m.normalNode = normalize(cameraViewMatrix.mul(vec4(cut.normal, 0)).xyz);
   m.receivedShadowPositionNode = positionWorld.add(n.mul(0.35));
   return { stone: stone(m, c), shelter };
 }

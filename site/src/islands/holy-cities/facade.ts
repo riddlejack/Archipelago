@@ -33,8 +33,10 @@
 //  - the balustrade (balusters at 0.34 m), the pedestals, the clocks' surrounds (5.4 m wide, 8.6 m over the
 //    terrace with their curved heads);
 //  - the roof behind the attic: 11 m by 74 m, its ridge 3 m over its eaves; lead.
-//  NOT BUILT: the frieze's inscription, any carving (the capitals' leaves, the reliefs, the arms), the doors'
-//  bronze, the Navicella's portico behind the entrances (the openings are dark, 3.5 m deep).
+//  NOT BUILT here: the frieze's inscription is the stone's, not this geometry's (materials.ts INSCRIPTION: laid in
+//  round three, V-cut into the material's normal in round six); the capitals' leaves are basilica-kit.ts's (round
+//  three, b5). Not built at all: the reliefs, the arms' carving, the doors' bronze, the Navicella's portico behind the
+//  entrances (the openings are dark, 3.5 m deep).
 
 import { FACADE } from './published';
 import { Mesh, awayFrom, ball, box, lathe, matMul, matScale, matTranslate, polygon, prism, sweepPlan, type Mat4, type P2 } from './geom';
