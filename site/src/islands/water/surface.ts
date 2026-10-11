@@ -1513,15 +1513,18 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         // (derivatives here, where they are defined: the pattern is worked out in a branch)
         const gxq: TslNode = dFdx(q).toVar();
         const gyq: TslNode = dFdy(q).toVar();
-        const amountD: TslNode = vec2(dFdx(fz.x), dFdy(fz.x)).toVar();
+        // the island's own white (WaterLook.slopes' z: a boat's wash) taken as foam, so the lace is cut from it as
+        // from the sea's own; absent, the field's amount as it was
+        const amt: TslNode = own ? max(fz.x, own.z).toVar() : fz.x;
+        const amountD: TslNode = vec2(dFdx(amt), dFdy(amt)).toVar();
         // on the water, and on sand the water has just left (the memory: shoreAt)
         // (the memory through the B-spline too: one texture fewer than shoreAt's four loads of the field, for WebGL2's 16)
         const coverF: TslNode = max(cover, smoothstep(0.55, 0.95, max(smoothstep(EDGE_DEPTH, EDGE_DEPTH + 0.004, depth), fz.y))).toVar();
-        const plainA: TslNode = smoothstep(0.1, 0.5, fz.x).mul(coverF);
+        const plainA: TslNode = smoothstep(0.1, 0.5, amt).mul(coverF);
         const white: TslNode = (
           plainFoam
             ? vec2(plainA, 1)
-            : froth(frothLook, { amount: fz.x, amountD, q, gx: gxq, gy: gyq, offset: fz.zw, cover: coverF, fine: uLaceFine })
+            : froth(frothLook, { amount: amt, amountD, q, gx: gxq, gy: gyq, offset: fz.zw, cover: coverF, fine: uLaceFine })
         ).toVar();
         const a: TslNode = white.x.toVar();
         // lit as a matt white thing lying on the swell: the sun (and its shadow) and the sky, times its own lumps
