@@ -470,7 +470,7 @@ function dressTexture(): DataTexture {
 
 /** A part's geometry for the instanced draw: its vertices in the bind's frame (the bind matrix applied), its joints
  *  and weights as floats, and the shared per-rider attributes. */
-function partGeometry(parts: SkinnedMesh[], iA: InstancedBufferAttribute, iB: InstancedBufferAttribute): InstancedBufferGeometry {
+export function partGeometry(parts: SkinnedMesh[], iA: InstancedBufferAttribute, iB: InstancedBufferAttribute): InstancedBufferGeometry {
   const list = parts.map((sm, k) => {
     const c = sm.geometry.clone();
     c.applyMatrix4(sm.bindMatrix);

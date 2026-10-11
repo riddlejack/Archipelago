@@ -61,6 +61,7 @@ import { sceneSize } from '../renderer';
 /** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
 const drawn = new Vector2();
 import { createRiders, prefetchRiders } from './riders';
+import { createElk, prefetchElk } from './elk';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { float, max, min, mix, normalize, positionLocal, smoothstep, texture, vec3, vec4 } = TSL as any;
@@ -384,6 +385,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
 
     ground: async (ctx: IslandContext) => {
       if (q.get('riders') !== 'off') prefetchRiders();
+      if (q.get('elk') !== 'off') prefetchElk();
       mark('ground start');
       // THE PLANTS' LIBRARIES grow in workers from now, beside the ground (builder L; the same plants to the bit)
       {
@@ -743,6 +745,14 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         ctx.world.add(riders.object);
         (window as unknown as { __riders?: unknown }).__riders = riders;
         ctx.onDispose(() => { ctx.world.remove(riders.object); riders.dispose(); delete (window as unknown as { __riders?: unknown }).__riders; });
+      }
+      // ---- a few elk grazing the meadow inside the loop (elk.ts); ?elk=off leaves them out
+      if (q.get('elk') !== 'off') {
+        const elk = createElk({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen });
+        ctx.hold(elk.loaded);
+        ctx.world.add(elk.object);
+        (window as unknown as { __elk?: unknown }).__elk = elk;
+        ctx.onDispose(() => { ctx.world.remove(elk.object); elk.dispose(); delete (window as unknown as { __elk?: unknown }).__elk; });
       }
 
       // ---- every frame
