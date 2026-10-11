@@ -13,6 +13,7 @@ import { loadRiver, riverStats, type RiverInfo, type RiverStats } from './river'
 import { makeSurface } from './surface';
 import { mountWalls } from './walls';
 import { makeBackdrop } from './backdrop';
+import { makeBedOccluder } from './occluder';
 import { createWindSea, jonswap, seeded, spreadOf, type WindSea } from './windsea';
 import { WARM_SCHEME, fingerprintOf, packState, unpackState, type WarmHeader } from './warm';
 import { WARM_STATES, type WarmEntry } from './warm-states';
@@ -533,6 +534,9 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   const backdrop = makeBackdrop();
   const surface = makeSurface(ctx, timed, foam, foaming, ripples, windsea, mirror ? mirror.colour : null, backdrop);
   ctx.world.add(surface.mesh);
+  // the bed not drawn where the water hides it (occluder.ts; ?bed=all draws it everywhere): rides on the veil
+  const bedOccluder = makeBedOccluder(ctx, solver, surface.mesh);
+  if (bedOccluder) surface.mesh.add(bedOccluder.mesh);
   const walled = ctx.world.children.length;
   mountWalls(ctx, solver, spec, ripples, windsea, backdrop);
   // the water's own draws are never in its reflection
@@ -1580,6 +1584,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       foam.dispose();
       ripples?.dispose();
       surface.dispose();
+      bedOccluder?.dispose();
       stopWind();
       stopWindTier();
       windsea?.dispose();
