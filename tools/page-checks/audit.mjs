@@ -62,7 +62,15 @@ const log = (...a) => console.log(new Date().toTimeString().slice(0, 8), ...a);
 
 // ---- the machine
 const lockSh = join(HERE, 'timing-lock.sh');
-const lockDir = join(HERE, '.timing-lock');
+// the main tree's lock, shared by every worktree (timing-lock.sh says the same)
+const lockDir = (() => {
+  try {
+    const common = execFileSync('git', ['-C', HERE, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
+    const main = join(dirname(common), 'tools', 'page-checks');
+    if (existsSync(main)) return join(main, '.timing-lock');
+  } catch {}
+  return join(HERE, '.timing-lock');
+})();
 function lock(cmd) {
   if (!LOCK) return true;
   try { execFileSync('sh', [lockSh, cmd, OWNER, '900'], { stdio: 'pipe' }); return true; } catch (e) { console.error(String(e.stderr || e)); return false; }

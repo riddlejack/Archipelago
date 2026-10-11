@@ -7,7 +7,11 @@
 # could not get it in time (then do NOT measure, and do NOT release).
 # release removes the lock only if <owner> holds it. A lock older than 20
 # minutes is taken to be left by a thread that was stopped, and is replaced.
-LOCK="$(cd "$(dirname "$0")" && pwd)/.timing-lock"
+# One lock for the repository and all its worktrees: the main tree's (a worktree's own copy of this script, or of
+# audit.mjs, used to take a lock of its own, so two threads could time at once; round six, October 10).
+here="$(cd "$(dirname "$0")" && pwd)"
+common="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+if [ -n "$common" ] && [ -d "$(dirname "$common")/tools/page-checks" ]; then LOCK="$(dirname "$common")/tools/page-checks/.timing-lock"; else LOCK="$here/.timing-lock"; fi
 cmd="$1"; owner="$2"; wait="${3:-600}"
 case "$cmd" in
   acquire)
