@@ -18,7 +18,7 @@ import { cropFov, highPlacesDescent, tripodCamera } from './descent';
 import { createCanopy, createGround, UNDER_LAYER } from './ground';
 import { createWatersEdge, isBoathouse } from './boathouses';
 import { createHeroes } from './heroes';
-import { createFerry } from './ferry';
+import { createFerries, createWake } from './ferry';
 import { createLakefront, isModelled } from './lakefront';
 import { createMaria } from './maria';
 import { COVER_MIN, createEnv, SPAN_MIN, type Env } from './light';
@@ -212,6 +212,8 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
   let canopy: THREE.Object3D | null = null;
   let mist: Mist | null = null;
 
+  // the crossing ferry's wake, made before the def so the surface finds its hook (ferry.ts; ?wake=off)
+  const wake = createWake(q);
   const def: IslandDef = {
     id: 'high-places',
     heights: { bin: `${BASE}/${name}/heights.bin`, meta: cut.doc as any },
@@ -295,6 +297,7 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
             // draws no softer: past 0.004 the streak's five taps stack copies of the church's roof (CORE-REQUESTS,
             // hp4-R). A stone's and a wake's rings are the ripple layer's, not these tiles.
             ripple: { slope: 0.003, tiles: [0.02, 0.006] },
+            slopes: wake?.slopes,
             milk: 0x9cc8c0,
           },
           walls: {
@@ -372,9 +375,10 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
         const heroes = createHeroes(cut, env, { maria: !maria });
         if (heroes) ctx.world.add(heroes.object);
       }
-      // the ferry "Hallstatt" on its crossing to the Bahnhof and back (ferry.ts; ?ferry=off, ?ferry=still)
-      const ferry = createFerry(cut, env, q);
-      if (ferry) { ctx.world.add(ferry.object); ferry.mount(ctx); }
+      // the ferries: the "Hallstatt" at its berth, a second on the crossing to the Bahnhof and back (ferry.ts; ?ferry=off)
+      const ferries = createFerries(cut, env, q, wake);
+      ctx.world.add(ferries.object);
+      ferries.mount(ctx);
       if (nearOn) {
         const near = await createNearField(cut, env, q);
         if (near) ctx.world.add(near.object);

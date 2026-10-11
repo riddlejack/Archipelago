@@ -1,65 +1,93 @@
-// The ferry "Hallstatt" under way (round six's touches; Jack, review 3b, 9 October 2026, asked for the ferry, common in his photographs, and its wake). Its form is the one built from his stack photograph (heroes.ts until round six: 20 m,
-// a white hull with red lines, the saloon glazed all round, the open upper deck under an awning, the wheelhouse
-// forward, mast and flag), now its own mesh with the town's material (lit by the island's own light, the light's
-// arrival raster at wherever it is), drawn in the lake's mirror as everything in the world is.
+// High places' ferries (round six's touches; Jack, review 3b, 9 October 2026, asked for the ferry, common in his photographs, and its wake).
+//
+// Two boats, as his February frames have them (hallstatt-feb-20250224: one ferry under way while another lies at the
+// quay under the church). The "Hallstatt" lies still at its berth as his cover shows it, the form built from his stack
+// photograph (heroes.ts until round six: 20 m, a white hull with red lines, the saloon glazed all round, the open
+// upper deck under an awning, the wheelhouse forward, mast and flag), in its own mesh, laid once. A second ferry runs
+// the crossing. Its form is from his frames of the boat under way (feb-20250224-005 and the ones beside it): the same
+// hull, the saloon on the main deck with an open deck aft of it, and on the saloon's roof a glazed upper cabin with a
+// red edge to its roof, the mast on it, an open roof deck aft behind a rail, the flag at the stern. Both have the
+// town's material (lit by the island's own light, the light's arrival raster at wherever they are) and are drawn in
+// the lake's mirror as everything in the world is.
 //
 // The crossing is the real one: Hallstatt Markt to Hallstatt Bahnhof on the east shore and back, the course from
 // OpenStreetMap (ways 649567857 and 899201205, "Hallstatt Markt - Hallstatt Bahnhof", operator Schifffahrt Hallstatt,
 // duration 00:10; the terminals nodes 257093757 and 2532073900; fetched 10 October 2026 through Overpass, ODbL), put
 // in the island's map by pipeline/island_high_places.py's ll_to_xy: the Markt landing at 43, 100 m east and north
 // of the origin, the Bahnhof's at 878, 552, the outbound lane south of the return by about 40 m as the ways have it.
-// The Bahnhof lies on the slab (z 1,078 of the near edge's 1,200), so the ferry never leaves through the cut: it
-// berths there, alongside the west-facing shore, bow north, as the outbound way's last bend comes in.
+// The crossing boat lies at the Markt at the survey's landing node, off the Hallstatt's bow and parallel to it, and
+// at the Bahnhof alongside the west-facing shore, bow north, as the outbound way's last bend comes in (the Bahnhof
+// is on the slab, z 1,078 of the near edge's 1,200, so it never leaves through the cut).
 // Speed: the timetable gives 10 minutes a crossing, berthing included, for 970 m; a lake ferry of this size makes
 // 10 to 15 km/h. Here 3.2 m/s (11.5 km/h) on the straight, reached and shed over RAMP seconds by a smoothstep in
 // speed (no step in the acceleration), so a leg takes about 5 minutes 40.
 // The timetable is compressed: the real ferry meets the trains, about once an hour; a visitor stays a few minutes.
-// So the ferry lies DWELL_MARKT at the Markt and DWELL_BAHNHOF at the Bahnhof, one round in about 13 minutes, and
-// its clock starts START seconds before a departure: it pulls off the Markt 15 s after the island opens and is at
-// full speed by the first minute. Everything is a function of the ferry's clock (island time plus an offset), so a
-// held clock holds the ferry.
-// Its motion: the heading follows the course, eased from the berth's over the first and last BLEND metres (the
-// ferry walks off the quay sideways while it turns, as a twin-screw ferry does), heels outward in a turn (a
-// displacement hull: HEEL radians per m/s per rad/s), trims a little bow up at speed. The flag at the stern streams
-// down the apparent wind (the island's 1 m/s from 160 degrees less the ferry's own way) and flutters.
-// The wake is the engine's (ctx.water.push, one piece of the hull's path a frame), only where the still water is
-// deeper than DEEP metres within REACH of the hull (the ripple layer, not the solver) and only while the ferry is in
-// or near the window, so the layer sleeps at the quays and off screen. See the report: on this slab the push
-// cannot make a boat's Kelvin wake (its ripple cells are the solver's 6.25 m and its splashes the pointer's).
-// Enter: the descent eases the ferry's clock to its berth over the first ARRIVE_BY of the flight, as def.ts eases
-// the morning's light to the stack's minute (the island runs to the photograph's moment), and holds it there; on
-// the ascend the clock runs on from where it was held.
-// ?ferry=off leaves it out; ?ferry=still lays it at its berth as on main; ?ferryt=<s> starts its clock at s.
+// So it lies DWELL_MARKT at the Markt (short: the Hallstatt has the berth his cover shows) and DWELL_BAHNHOF at the
+// Bahnhof, and its clock starts START seconds into the round: the island opens on it 45 s out from the Markt, at
+// cruise, its wake behind it. Everything is a function of its clock (island time plus an offset), so a held clock
+// holds it; nothing is eased for Enter (the Hallstatt is the cover's ferry, and the crossing boat goes on).
+// Its motion: the heading follows the course, eased from the berth's over the first and last BLEND metres (it
+// walks off the quay sideways while it turns, as a twin-screw ferry does), heels outward in a turn (a displacement
+// hull: HEEL radians per m/s per rad/s), trims a little bow up at speed. The flag at the stern streams down the
+// apparent wind (the island's 1 m/s from 160 degrees less the ferry's own way) and flutters.
+//
+// The wake (WaterLook.slopes, the surface's hook for an island's own slopes): an analytic Kelvin wake laid on the
+// boat's recent path. The path is a polyline of N points in uniforms, the bow now and where it was at the last
+// N - 1 whole steps of STEP seconds (fixed in the water between steps, so the wake does not shimmy on the bends):
+// per point its place, the clock it was there and its speed. Per pixel, the nearest point of that path gives the
+// distance across the track y and the time since the bow passed; the distance behind is x = U * age at the speed it
+// passed at (so the pattern runs on at the waves' own speed after the boat has stopped). By stationary phase
+// (Lighthill 1978, Waves in Fluids, 3.10; Newman 1977, Marine Hydrodynamics, 6.21), with k0 = g / U^2 (transverse
+// wavelength 2 pi U^2 / g, 6.6 m at 3.2 m/s), a wave whose crests make tan(theta) = t with the track stands at
+// (x, y) where 2 y t^2 - x t + y = 0: two roots inside 8 y^2 < x^2 (the cusp lines at 19.47 degrees), the transverse
+// t1 = 2 y / (x + sqrt(x^2 - 8 y^2)) and the divergent t2 = (x + sqrt(x^2 - 8 y^2)) / (4 y), each of phase
+// k0 sqrt(1 + t^2) (x - y t) and phase gradient k0 sqrt(1 + t^2) (1, -t) along and across the track. Their heights
+// fall as sqrt(X0 / (X0 + x)), rise toward the cusp lines and are gone a little outside them, fade with age to
+// nothing by AGE[1] and with (U / CRUISE)^2; a wave shorter than about two pixels fades out (no aliasing). The
+// stern wash: a white band along the track behind the stern, in long streaks fixed in the water, roughening the
+// mirror where it lies, as feb-20250224-005 shows. The slopes' size (HEIGHT) is set so that the mirror is broken
+// behind the boat as in his frames under way, and no more: the lake's own ripples are 0.003 of rms slope.
+// Per frame the bow's point and the clock are sent (two vec4 and a float); the other points only at a step; nothing
+// while the clock is held or the wake has faded (the hook then costs one test per lake pixel).
+//
+// ?ferry=off leaves out the crossing boat and its wake (the Hallstatt stays at its berth as on main); ?wake=off the
+// wake alone (no hook: the surface's pipeline as main's); ?ferryt=<s> starts its clock at s.
 import * as THREE from 'three/webgpu';
-import { float, positionLocal, sin, vec3 } from 'three/tsl';
-import type { IslandContext } from '../types';
+import { Fn, If, clamp, cos, dot, exp, float, fwidth, length, max, min, mix, normalize, positionLocal, select, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
+import type { IslandContext, TslNode } from '../types';
 import type { Cut } from './cut';
 import type { Env } from './light';
 import { Site } from './heroes';
 import { Build, townMaterial } from './town-material';
 
-/** The berth under the Evangelical church (the survey's moored hull: its centre in the map and its bearing). */
+/** The Hallstatt's berth under the Evangelical church (the survey's moored hull: its centre in the map and its bearing). */
 const BERTH = { at: [25.9, 116.3] as [number, number], bearing: 153 };
+/** The crossing boat at the Markt: at the survey's landing node, off the Hallstatt's bow, parallel to it. */
+const MARKT = { at: [43, 100] as [number, number], bearing: 153 };
 /** The berth at the Bahnhof: alongside the west-facing shore by the landing (heights: 2 to 4 m of water). */
 const BAHNHOF = { at: [864, 554] as [number, number], bearing: 5 };
 /** The two lanes between them (map metres), from OSM's two ways; the berths at the ends. */
-const OUT: [number, number][] = [BERTH.at, [70, 110], [840, 505], [860, 530], BAHNHOF.at];
-const BACK: [number, number][] = [BAHNHOF.at, [838, 568], [62, 134], BERTH.at];
+const OUT: [number, number][] = [MARKT.at, [70, 110], [840, 505], [860, 530], BAHNHOF.at];
+const BACK: [number, number][] = [BAHNHOF.at, [838, 568], [62, 134], MARKT.at];
 /** Fillet radius at each bend of a lane, metres. */
 const BEND = 35;
 const CRUISE = 3.2;
 const RAMP = 40;
 const BLEND = 30;
-const DWELL_MARKT = 60;
-const DWELL_BAHNHOF = 40;
-const START = DWELL_MARKT - 15;
+const DWELL_MARKT = 30;
+const DWELL_BAHNHOF = 150;
+const START = DWELL_MARKT + 45;
 const HEEL = 0.3;
 const TRIM = THREE.MathUtils.degToRad(0.5);
-const DEEP = 4;
-const REACH = 90;
-const ARRIVE_BY = 0.75;
-/** The ripple layer's splash height at cruise, metres (the push's speed argument is scaled to give it). */
-const WAKE_HEIGHT = 0.15;
+/** The wake's path: N points, STEP seconds apart; the bow is BOW metres ahead of the hull's centre. */
+const N = 16;
+const STEP = 8;
+const BOW = 9.5;
+/** The wake's height at the bow's x0 at cruise, metres; its fall with distance; its life (fade from, gone by), s. */
+const HEIGHT = 0.05;
+const X0 = 30;
+const AGE: [number, number] = [45, (N - 2) * STEP - 2];
+const G = 9.81;
 
 const col = (hex: number) => new THREE.Color(hex);
 
@@ -131,6 +159,87 @@ function buildFerry(s: Site, flag: Site) {
   stripe(3.98, 4.26, red); stripe(3.7, 3.98, white); stripe(3.42, 3.7, red);
 }
 
+/** The crossing boat's form, as buildFerry's frame (metres, the bow along +x, starboard +z, the waterline at y 0):
+ *  from his frames of the boat under way (feb-20250224-005): the same hull and lines, the saloon on the main deck
+ *  with an open deck aft, a glazed upper cabin on the saloon's roof with a red edge to its roof, the mast on it, the
+ *  roof deck aft of it behind a rail, a small pennant at the bow, the flag at the stern (to `flag`). */
+function buildCrosser(s: Site, flag: Site) {
+  const white = col(0xf2f2ee), glass = col(0x1d2a33), red = col(0xb5332a), deck = col(0xc9cdcb);
+  const c: [number, number] = [0, 0];
+  const b = 90;
+  const rad = THREE.MathUtils.degToRad(b);
+  const a = [Math.sin(rad), Math.cos(rad)], n = [Math.cos(rad), -Math.sin(rad)];
+  const at = (along: number, across = 0): [number, number] => [c[0] + a[0] * along + n[0] * across, c[1] + a[1] * along + n[1] * across];
+  const PLAIN = 6;
+  const rect = (cx: number, cy: number, bearing: number, hl: number, hw: number): [number, number][] => {
+    const bb = THREE.MathUtils.degToRad(bearing);
+    const u = [Math.sin(bb), Math.cos(bb)], v = [Math.cos(bb), -Math.sin(bb)];
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [cx + u[0] * hl * p + v[0] * hw * q, cy + u[1] * hl * p + v[1] * hw * q] as [number, number]);
+  };
+  const box = (along: number, across: number, hl: number, hw: number, y0: number, y1: number, k: THREE.Color, lid = k) => {
+    const r = rect(...at(along, across), b, hl, hw);
+    s.prism(r, y0, y1, PLAIN, k);
+    s.face(r.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, lid, [...at(along, across), y0]);
+    s.face(r.map(([e, nn]) => [e, nn, y0] as [number, number, number]), PLAIN, k, [...at(along, across), y1]);
+  };
+  const hull = (y0: number, y1: number, k: THREE.Color, grow: number, lid?: THREE.Color) => {
+    const ring: [number, number][] = [
+      at(-10, -2.45 - grow), at(4.6, -2.6 - grow), at(7.6, -1.9 - grow), at(9.4, -0.9 - grow * 0.5), at(10.2 + grow, 0),
+      at(9.4, 0.9 + grow * 0.5), at(7.6, 1.9 + grow), at(4.6, 2.6 + grow), at(-10, 2.45 + grow),
+    ];
+    s.prism(ring, y0, y1, PLAIN, k);
+    if (lid) s.face(ring.map(([e, nn]) => [e, nn, y1] as [number, number, number]), PLAIN, lid, [c[0], c[1], y0]);
+  };
+  const rail = (a0: number, a1: number, across: number, y0: number, step = 1.1) => {
+    for (const y of [y0 + 0.42, y0 + 0.92]) box((a0 + a1) / 2, across, (a1 - a0) / 2, 0.02, y, y + 0.04, white);
+    for (let x = a0; x <= a1 + 1e-3; x += step) box(x, across, 0.02, 0.02, y0, y0 + 0.96, white);
+  };
+  hull(-0.4, 0.2, red, 0.0);
+  hull(0.2, 1.42, white, 0.02);
+  hull(1.42, 1.52, red, 0.05);
+  hull(1.52, 1.62, white, 0.03, deck);
+  // the saloon on the main deck, its windows dark (the boat's own shade inside), the open deck aft of it
+  const S0 = -6.2, S1 = 6.6, SW = 2.3;
+  box((S0 + S1) / 2, 0, (S1 - S0) / 2, SW, 1.62, 3.42, white);
+  const bays = 9, bay = (S1 - S0 - 0.6) / bays;
+  for (let i = 0; i < bays; i++) box(S0 + 0.3 + bay * (i + 0.5), 0, bay / 2 - 0.08, SW + 0.03, 2.0, 3.12, glass);
+  for (const off of [-1.2, 0, 1.2]) box(S1, off, 0.03, 0.48, 2.0, 3.12, glass);
+  box(S0, 0, 0.03, 0.5, 1.62, 3.0, glass); // the saloon's aft door
+  box((S0 + S1) / 2 + 0.1, 0, (S1 - S0) / 2 + 0.25, SW + 0.12, 3.42, 3.52, white, deck);
+  // the open deck aft: a rail round it at the gunwale
+  rail(-9.9, S0 - 0.1, -2.38, 1.62);
+  rail(-9.9, S0 - 0.1, 2.38, 1.62);
+  box(-9.95, 0, 0.02, 2.36, 2.04, 2.08, white);
+  box(-9.95, 0, 0.02, 2.36, 2.54, 2.58, white);
+  // the upper cabin on the saloon's roof: glazed all round, a red edge to its roof
+  const U0 = -0.4, U1 = 4.4, UW = 1.75;
+  box((U0 + U1) / 2, 0, (U1 - U0) / 2, UW, 3.52, 5.3, white);
+  for (const x of [0.4, 1.6, 2.8, 3.8]) box(x, 0, 0.5, UW + 0.03, 4.25, 5.05, glass);
+  for (const off of [-1.0, 0, 1.0]) box(U1, off, 0.03, 0.44, 4.25, 5.05, glass);
+  box((U0 + U1) / 2, 0, (U1 - U0) / 2 + 0.15, UW + 0.15, 5.3, 5.38, red);
+  box((U0 + U1) / 2, 0, (U1 - U0) / 2 + 0.12, UW + 0.12, 5.38, 5.48, white);
+  // the roof deck aft of it behind a rail
+  rail(S0 + 0.1, U0, -2.32, 3.52);
+  rail(S0 + 0.1, U0, 2.32, 3.52);
+  box(S0 + 0.1, 0, 0.02, 2.3, 3.94, 3.98, white);
+  box(S0 + 0.1, 0, 0.02, 2.3, 4.44, 4.48, white);
+  // the mast on the cabin, a yard and a lamp; the bow's staff and pennant (still: it is small)
+  box(2.0, 0, 0.05, 0.05, 5.48, 7.6, white);
+  box(2.0, 0, 0.03, 0.75, 6.8, 6.86, white);
+  box(2.0, 0, 0.09, 0.09, 7.6, 7.78, white);
+  box(9.7, 0, 0.02, 0.02, 1.62, 2.9, white);
+  s.face([[...at(9.68), 2.88], [...at(9.0), 2.72], [...at(9.68), 2.56]], PLAIN, red, [...at(9.3, 30), 2.7]);
+  s.face([[...at(9.68), 2.88], [...at(9.0), 2.72], [...at(9.68), 2.56]], PLAIN, red, [...at(9.3, -30), 2.7]);
+  // the stern's staff and its flag (red, white, red), about the staff: its own mesh, so it can stream and flutter
+  box(-10.0, 0, 0.03, 0.03, 1.62, 4.1, white);
+  const stripe = (y0: number, y1: number, k: THREE.Color) => {
+    const p0 = at(-10.04), p1 = at(-11.4);
+    flag.face([[...p0, y0], [...p1, y0 - 0.3], [...p1, y1 - 0.3], [...p0, y1]], PLAIN, k, [...at(-10.7, 30), y0]);
+    flag.face([[...p0, y0], [...p1, y0 - 0.3], [...p1, y1 - 0.3], [...p0, y1]], PLAIN, k, [...at(-10.7, -30), y0]);
+  };
+  stripe(3.78, 4.06, red); stripe(3.5, 3.78, white); stripe(3.22, 3.5, red);
+}
+
 /** A lane as a smooth curve: straight runs joined by circular fillets, sampled every metre (map metres). */
 function lane(pts: [number, number][]) {
   const out: [number, number][] = [pts[0]];
@@ -188,28 +297,134 @@ function along(L: number, T: number, tau: number): [number, number] {
 
 export interface FerryState { e: number; n: number; bearing: number; speed: number; leg: number }
 
-export interface Ferry {
+/** The wake's uniforms and the surface's hook (WaterLook.slopes). */
+export interface Wake {
+  slopes: (xz: TslNode) => TslNode;
+  /** the path's points, newest first: world x, z, the clock the bow was there, its speed */
+  P: { value: THREE.Vector4 }[];
+  uNow: { value: number };
+  /** the circle (x, z, radius) outside which nothing of the wake is drawn */
+  uBound: { value: THREE.Vector3 };
+  uOn: { value: number };
+}
+
+/** The wake, made before the island's def so the surface finds its hook; null with ?ferry=off or ?wake=off. */
+export function createWake(q: URLSearchParams): Wake | null {
+  if (q.get('ferry') === 'off' || q.get('wake') === 'off') return null;
+  const P = Array.from({ length: N }, () => uniform(new THREE.Vector4(0, 0, -1e4, 0)));
+  const uNow = uniform(0);
+  const uBound = uniform(new THREE.Vector3(0, 0, 0));
+  const uOn = uniform(0);
+  const F = (x: number): TslNode => float(x);
+  const slopes = (xz: TslNode): TslNode =>
+    Fn(() => {
+      // the pixel's footprint on the water, metres (taken here, before the If: derivatives want uniform flow)
+      const fw: TslNode = fwidth(xz);
+      const foot: TslNode = max(max(fw.x, fw.y), 1e-3).toVar();
+      const out: TslNode = vec3(0, 0, 0).toVar();
+      If(uOn.greaterThan(0.5).and(length(xz.sub(uBound.xy)).lessThan(uBound.z)), () => {
+        // the nearest point of the path: its distance, the clock and speed the bow passed it at, the way back
+        // along the path there and the way out across it
+        const bestD: TslNode = float(1e12).toVar();
+        const bestT: TslNode = float(-1e4).toVar();
+        const bestU: TslNode = float(0).toVar();
+        const bestB: TslNode = vec2(1, 0).toVar();
+        const bestL: TslNode = vec2(0, 1).toVar();
+        for (let i = 0; i < N - 1; i++) {
+          const A: TslNode = P[i].xy;
+          const ab: TslNode = P[i + 1].xy.sub(A).toVar();
+          const len2: TslNode = max(dot(ab, ab), 1e-4).toVar();
+          const f: TslNode = clamp(dot(xz.sub(A), ab).div(len2), 0, 1).toVar();
+          const lv: TslNode = xz.sub(A.add(ab.mul(f))).toVar();
+          const d2: TslNode = dot(lv, lv).toVar();
+          const near: TslNode = d2.lessThan(bestD).toVar();
+          bestD.assign(select(near, d2, bestD));
+          bestT.assign(select(near, mix(P[i].z, P[i + 1].z, f), bestT));
+          bestU.assign(select(near, mix(P[i].w, P[i + 1].w, f), bestU));
+          bestB.assign(select(near, ab.div(sqrt(len2)), bestB));
+          bestL.assign(select(near, lv, bestL));
+        }
+        const y: TslNode = max(sqrt(bestD), 0.05).toVar();
+        const age: TslNode = uNow.sub(bestT).toVar();
+        const Uc: TslNode = max(bestU, 0.4).toVar();
+        const x: TslNode = max(Uc.mul(age), 0.5).toVar();
+        const k0: TslNode = F(G).div(Uc.mul(Uc)).toVar();
+        const q8: TslNode = y.mul(y).mul(8).div(x.mul(x)).toVar();
+        const sD: TslNode = sqrt(max(x.mul(x).sub(y.mul(y).mul(8)), 0)).toVar();
+        const run: TslNode = min(bestU.div(CRUISE), 1.2).toVar();
+        const life: TslNode = F(1).sub(smoothstep(AGE[0], AGE[1], age)).toVar();
+        const amp: TslNode = F(HEIGHT)
+          .mul(run.mul(run))
+          .mul(sqrt(F(X0).div(x.add(X0))))
+          .mul(life)
+          .mul(smoothstep(4, 16, x))
+          .mul(F(1).sub(smoothstep(0.92, 1.3, q8)))
+          .mul(F(1).add(smoothstep(0.45, 1.0, q8).mul(1.2)))
+          .toVar();
+        // one wave system: crests at tan = t to the track; its slope along (behind) and across (outward)
+        const wave = (t: TslNode, w: number): TslNode => {
+          const r: TslNode = sqrt(t.mul(t).add(1));
+          const kk: TslNode = k0.mul(r).toVar();
+          const phase: TslNode = kk.mul(x.sub(y.mul(t)));
+          const a: TslNode = amp.mul(w).mul(F(1).sub(smoothstep(0.8, 2.0, kk.mul(r).mul(foot))));
+          const g: TslNode = a.mul(sin(phase)).mul(kk).negate().toVar();
+          return vec2(g, g.mul(t).negate());
+        };
+        const t1: TslNode = y.mul(2).div(x.add(sD)).toVar();
+        const t2: TslNode = min(x.add(sD).div(y.mul(4)), 12).toVar();
+        const local: TslNode = wave(t1, 0.5).add(wave(t2, 1)).toVar();
+        // the stern wash: a white band along the track behind the stern, in long streaks fixed in the water
+        const behind: TslNode = x.sub(BOW + 10).toVar();
+        const wide: TslNode = F(1.8).add(max(behind, 0).mul(0.035));
+        const band: TslNode = F(1).sub(smoothstep(wide.mul(0.45), wide.mul(1.5), y));
+        const fresh: TslNode = smoothstep(-3, 3, behind).mul(exp(max(behind, 0).div(-55)));
+        const wash: TslNode = band.mul(fresh).mul(run).toVar();
+        const streak: TslNode = smoothstep(0.3, 0.9, sin(y.mul(2.3).add(sin(dot(xz, vec2(0.031, 0.047))).mul(1.2))).mul(0.5).add(0.5));
+        const broken: TslNode = smoothstep(0.2, 0.8, sin(dot(xz, vec2(0.21, -0.13))).mul(sin(dot(xz, vec2(-0.07, 0.17)).add(1.3))).mul(0.5).add(0.5));
+        const white: TslNode = clamp(wash.mul(streak).mul(mix(F(0.3), F(1), broken)).mul(0.9), 0, 1);
+        const rough: TslNode = vec2(sin(dot(xz, vec2(1.7, 0.9)).add(uNow.mul(1.3))), cos(dot(xz, vec2(-0.8, 1.9)).sub(uNow.mul(1.1)))).mul(wash).mul(0.03);
+        const eL: TslNode = bestL.div(y);
+        const world: TslNode = bestB.mul(local.x).add(eL.mul(local.y)).add(rough);
+        out.assign(vec3(world.x, world.y, white));
+      });
+      return out;
+    })();
+  return { slopes, P, uNow, uBound, uOn };
+}
+
+export interface Ferries {
   object: THREE.Object3D;
-  /** the ferry's clock now (seconds) */
-  clock(): number;
-  /** where the ferry is at a clock */
-  stateAt(T: number): FerryState;
-  /** hold the ferry's clock at T (null lets it run on from there) */
-  hold(T: number | null): void;
-  period: number;
-  /** its frame hook: the clock, the descent's ease and the wake */
+  /** the crossing boat's frame hook: its clock, its place and the wake's path */
   mount(ctx: IslandContext): void;
 }
 
-export function createFerry(cut: Cut, env: Env, q: URLSearchParams): Ferry | null {
-  const mode = q.get('ferry');
-  if (mode === 'off') return null;
+export function createFerries(cut: Cut, env: Env, q: URLSearchParams, wake: Wake | null): Ferries {
+  const group = new THREE.Group();
+  group.name = 'ferries';
   const local = { fromMap: (e: number, n: number) => [e, -n] } as unknown as Cut;
-  const hullB = new Build(), flagB = new Build();
-  buildFerry(new Site(local, hullB), new Site(local, flagB));
   const mat = townMaterial(env);
+  const yawOf = (bearing: number) => { const [bx, bz] = cut.bearing(bearing); return Math.atan2(-bz, bx); };
+
+  // the Hallstatt, still at its berth as his cover shows it (its flag with it, as on main)
+  const hallB = new Build();
+  const hallSite = new Site(local, hallB);
+  buildFerry(hallSite, hallSite);
+  const hall = new THREE.Mesh(hallB.geometry(), mat);
+  hall.name = 'ferry Hallstatt';
+  const [hx, hz] = cut.fromMap(...BERTH.at);
+  hall.position.set(hx, 0, hz);
+  hall.rotation.y = yawOf(BERTH.bearing);
+  hall.matrixAutoUpdate = false;
+  hall.updateMatrix();
+  group.add(hall);
+  const none: Ferries = { object: group, mount: () => {} };
+  if (q.get('ferry') === 'off') return none;
+
+  // the crossing boat
+  const hullB = new Build(), flagB = new Build();
+  buildCrosser(new Site(local, hullB), new Site(local, flagB));
   const mesh = new THREE.Mesh(hullB.geometry(), mat);
-  mesh.name = 'ferry';
+  mesh.name = 'ferry crossing';
   const flagGeo = flagB.geometry();
   flagGeo.translate(10, 0, 0); // the staff at the flag's origin
   const flagMat = townMaterial(env);
@@ -221,13 +436,14 @@ export function createFerry(cut: Cut, env: Env, q: URLSearchParams): Ferry | nul
   flag.position.set(-10, 0, 0);
   mesh.add(flag);
   mesh.rotation.order = 'YXZ';
+  group.add(mesh);
 
   const legs: Lane[] = [lane(OUT), lane(BACK)];
   const legT = legs.map((l) => l.L / CRUISE + RAMP);
-  // the cycle: at the Markt [0, DWELL_MARKT), out, at the Bahnhof, back
+  // the round: at the Markt [0, DWELL_MARKT), out, at the Bahnhof, back
   const marks = [0, DWELL_MARKT, DWELL_MARKT + legT[0], DWELL_MARKT + legT[0] + DWELL_BAHNHOF];
   const period = marks[3] + legT[1];
-  const berthBearing = [BERTH.bearing, BAHNHOF.bearing];
+  const berthBearing = [MARKT.bearing, BAHNHOF.bearing];
 
   /** the course's bearing at metre k of a lane (map: 0 north, 90 east) */
   const laneBearing = (l: Lane, s: number) => {
@@ -241,7 +457,7 @@ export function createFerry(cut: Cut, env: Env, q: URLSearchParams): Ferry | nul
   };
   const stateAt = (T: number): FerryState => {
     const c = ((T % period) + period) % period;
-    if (c < marks[1]) return { e: BERTH.at[0], n: BERTH.at[1], bearing: BERTH.bearing, speed: 0, leg: -1 };
+    if (c < marks[1]) return { e: MARKT.at[0], n: MARKT.at[1], bearing: MARKT.bearing, speed: 0, leg: -1 };
     if (c >= marks[2] && c < marks[3]) return { e: BAHNHOF.at[0], n: BAHNHOF.at[1], bearing: BAHNHOF.bearing, speed: 0, leg: -2 };
     const leg = c < marks[2] ? 0 : 1;
     const l = legs[leg];
@@ -253,21 +469,12 @@ export function createFerry(cut: Cut, env: Env, q: URLSearchParams): Ferry | nul
     b = b + wrapDeg(to - b) * (1 - smooth01((l.L - s) / BLEND));
     return { e, n, bearing: b, speed: v, leg };
   };
-
-  // where the still water is deep enough all round for the push to go to the ripple layer alone (DEEP within REACH)
-  const deepAlong = legs.map((l) => {
-    const ok = new Uint8Array(l.n + 1);
-    for (let k = 0; k <= l.n; k += 4) {
-      const [x, z] = cut.fromMap(l.e[k], l.nn[k]);
-      let deep = true;
-      for (let dx = -REACH; dx <= REACH && deep; dx += 15) for (let dz = -REACH; dz <= REACH && deep; dz += 15) {
-        if (dx * dx + dz * dz > REACH * REACH) continue;
-        if (cut.heightAt(x + dx, z + dz) > -DEEP) deep = false;
-      }
-      for (let m = k; m < Math.min(l.n + 1, k + 4); m++) ok[m] = deep ? 1 : 0;
-    }
-    return ok;
-  });
+  /** the bow's world (x, z) at a state */
+  const bowOf = (st: FerryState): [number, number] => {
+    const [x, z] = cut.fromMap(st.e, st.n);
+    const [bx, bz] = cut.bearing(st.bearing);
+    return [x + bx * BOW, z + bz * BOW];
+  };
 
   let offset = q.has('ferryt') ? Number(q.get('ferryt')) : START;
   let held: number | null = null;
@@ -281,8 +488,7 @@ export function createFerry(cut: Cut, env: Env, q: URLSearchParams): Ferry | nul
     const accel = (b2.speed - a.speed) / 0.5;
     mesh.position.set(x, 0.015 * Math.sin(T * 1.9) + 0.01 * Math.sin(T * 3.1 + 1), z);
     // local +x onto the bearing's world direction (a turn about y by phi takes +x to (cos phi, -sin phi))
-    const [bx, bz] = cut.bearing(st.bearing);
-    mesh.rotation.y = Math.atan2(-bz, bx);
+    mesh.rotation.y = yawOf(st.bearing);
     mesh.rotation.x = -HEEL * st.speed * yawRate + 0.004 * Math.sin(T * 1.3);
     mesh.rotation.z = TRIM * (st.speed / CRUISE) ** 2 + 0.02 * accel;
     // the flag down the apparent wind, in the ferry's frame (the island's 1 m/s from 160 degrees)
@@ -293,84 +499,65 @@ export function createFerry(cut: Cut, env: Env, q: URLSearchParams): Ferry | nul
     flag.rotation.y = Math.atan2(stbd, -fwd);
     return st;
   };
-  if (mode === 'still') {
-    place(0);
-    mesh.rotation.x = mesh.rotation.z = 0;
-    mesh.position.y = 0;
-    flag.rotation.y = 0;
-  } else place(now);
+  place(now);
 
-  const ferry: Ferry = {
-    object: mesh,
-    clock: () => now,
-    stateAt,
-    hold(T) {
-      if (T === null) { held = null; return; }
-      held = T;
-    },
-    period,
-    mount: () => {},
-  };
-  if (mode === 'still') return ferry;
-
-  ferry.mount = (ctx: IslandContext) => {
-    const frustum = new THREE.Frustum();
-    const m4 = new THREE.Matrix4();
-    const sphere = new THREE.Sphere(new THREE.Vector3(), 250);
-    const wakeSigma = Math.max(cut.W / 225, 2 * (ctx.water?.cell ?? 6.25));
-    const fullDepth = 0.3 * 1.4 * wakeSigma * 1.6; // the chain's splash at a full push (water/index.ts, ripples.ts)
-    const wakeFull = cut.W / 12;
-    let prev: [number, number] | null = null;
-    let pushes = 0;
-    let from: number | null = null;
-    let target = 0;
-    let lastP = 0;
-    let leaving = false;
-    /** the clock nearest T at which the ferry lies at the Markt with 10 s or more before it leaves */
-    const nearestBerth = (T: number) => {
-      const c = ((T % period) + period) % period;
-      const base = T - c;
-      if (c <= DWELL_MARKT - 10) return T;
-      const back = base + DWELL_MARKT - 10, fwd = base + period;
-      return T - back <= fwd - T ? back : fwd;
-    };
-    // for the checks: the clock and the ferry's world place
-    (globalThis as any).__ferry = { pushes: () => pushes, clock: () => now, hold: ferry.hold, stateAt, period, world: () => mesh.position.toArray() };
-    ctx.onFrame((_dt, t) => {
-      const p = ctx.descent;
-      if (p < lastP) leaving = true;
-      if (p === 0) leaving = false;
-      lastP = p;
-      let pushing = true;
-      if (held !== null) { now = held; offset = held - t; pushing = false; }
-      else if (p > 0 && !leaving) {
-        if (from === null) { from = t + offset; target = nearestBerth(from); }
-        now = from + (target - from) * smooth01(p / ARRIVE_BY);
-        offset = now - t;
-        pushing = false;
-      } else {
-        from = null;
-        now = t + offset;
+  // the wake's path: the bow now, and where it was at the last N - 1 whole steps (fixed between steps)
+  let stepK = Number.NaN;
+  let wakeOn = false;
+  const lastStep: { x: number; z: number; T: number; v: number }[] = [];
+  const feed = (T: number, st: FerryState) => {
+    if (!wake) return;
+    const k = Math.floor(T / STEP);
+    if (k !== stepK) {
+      stepK = k;
+      lastStep.length = 0;
+      for (let i = 1; i < N; i++) {
+        const Ti = (k - i + 1) * STEP;
+        const si = stateAt(Ti);
+        const [x, z] = bowOf(si);
+        lastStep.push({ x, z, T: Ti, v: si.speed });
       }
-      const st = place(now);
-      const [x, z] = [mesh.position.x, mesh.position.z];
-      const w = ctx.water;
-      if (w && pushing && st.leg >= 0 && prev) {
-        const l = legs[st.leg];
-        // the metre along the lane nearest the ferry: from the leg's clock
-        const c = ((now % period) + period) % period;
-        const [s] = along(l.L, legT[st.leg], c - marks[st.leg === 0 ? 1 : 3]);
-        m4.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse);
-        frustum.setFromProjectionMatrix(m4);
-        sphere.center.set(x, 0, z);
-        if (deepAlong[st.leg][Math.round(s)] && frustum.intersectsSphere(sphere) && st.speed > 0.2) {
-          const want = WAKE_HEIGHT * (st.speed / CRUISE) ** 2;
-          w.push(prev[0], prev[1], x, z, wakeFull * Math.min(1, want / fullDepth));
-          pushes++;
-        }
-      }
-      prev = [x, z];
+    }
+    const moving = st.speed > 0.05 || lastStep.some((p) => p.v > 0.05 && T - p.T < AGE[1]);
+    if (!moving && !wakeOn) return;
+    wakeOn = moving;
+    wake.uOn.value = moving ? 1 : 0;
+    if (!moving) return;
+    const [bx, bz] = bowOf(st);
+    wake.P[0].value.set(bx, bz, T, st.speed);
+    let x0 = bx, x1 = bx, z0 = bz, z1 = bz;
+    lastStep.forEach((p, i) => {
+      wake.P[i + 1].value.set(p.x, p.z, p.T, p.v);
+      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z);
     });
+    wake.uNow.value = T;
+    // round the path, as far as the wake can spread from it (19.47 degrees of the path behind the bow)
+    const spread = 0.36 * CRUISE * AGE[1] + 10;
+    wake.uBound.value.set((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + spread);
   };
-  return ferry;
+  feed(now, stateAt(now));
+
+  return {
+    object: group,
+    mount(ctx: IslandContext) {
+      let last = Number.NaN;
+      // for the checks: the clock, the crossing boat's state and world place
+      (globalThis as any).__ferry = {
+        clock: () => now,
+        hold: (T: number | null) => { held = T; },
+        stateAt,
+        period,
+        world: () => mesh.position.toArray(),
+        wake: () => (wake ? { on: wake.uOn.value, bound: wake.uBound.value.toArray(), P: wake.P.map((p) => p.value.toArray()) } : null),
+      };
+      ctx.onFrame((_dt, t) => {
+        if (held !== null) { now = held; offset = held - t; }
+        else now = t + offset;
+        if (now === last) return;
+        last = now;
+        const st = place(now);
+        feed(now, st);
+      });
+    },
+  };
 }
