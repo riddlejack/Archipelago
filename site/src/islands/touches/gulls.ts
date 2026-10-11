@@ -44,8 +44,8 @@
 // with white mirrors, red bill and legs (Menkhorst et al., The Australian Bird Guide, 2017).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cos, cross, float, floor, fract, ivec2, max, mix, mod, normalLocal, normalize, positionLocal, positionWorld,
-  sign, sin, smoothstep, step, textureLoad, uniform, vec2, vec3,
+  Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cos, cross, float, floor, fract, ivec2, max, mix, mod, normalLocal, normalize,
+  positionLocal, positionWorld, screenSize, select, sign, sin, smoothstep, step, textureLoad, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 
@@ -62,6 +62,8 @@ export interface GullSpecies {
   tips: [number, number, number];
   bill: [number, number, number];
   gonys: [number, number, number];
+  /** the legs and feet */
+  legs: [number, number, number];
   /** beats a second in flapping flight */
   beatHz: number;
   /** cruising air speed, m/s */
@@ -72,13 +74,13 @@ export interface GullSpecies {
 export const YELLOW_LEGGED: GullSpecies = {
   name: 'yellow-legged gull', span: 1.42,
   white: [0.8, 0.8, 0.79], mantle: [0.21, 0.225, 0.245], tips: [0.028, 0.028, 0.03],
-  bill: [0.78, 0.55, 0.05], gonys: [0.62, 0.05, 0.03], beatHz: 3.1, airspeed: 10,
+  bill: [0.78, 0.55, 0.05], gonys: [0.62, 0.05, 0.03], legs: [0.7, 0.52, 0.06], beatHz: 3.1, airspeed: 10,
 };
 /** Chroicocephalus novaehollandiae (Menkhorst et al. 2017): span 0.93 m; the mantle a pale grey (sRGB about 175 182 190). */
 export const SILVER: GullSpecies = {
   name: 'silver gull', span: 0.93,
   white: [0.8, 0.8, 0.79], mantle: [0.43, 0.46, 0.5], tips: [0.028, 0.028, 0.03],
-  bill: [0.6, 0.06, 0.04], gonys: [0.6, 0.06, 0.04], beatHz: 3.8, airspeed: 9,
+  bill: [0.6, 0.06, 0.04], gonys: [0.6, 0.06, 0.04], legs: [0.55, 0.05, 0.04], beatHz: 3.8, airspeed: 9,
 };
 
 export interface GullsOptions {
@@ -94,19 +96,25 @@ export interface GullsOptions {
   obstacles?: { x: number; z: number; r: number; top: number }[];
   /** one bird's beat is centred on the nearest brink to this point (over the lighthouse) */
   over?: [number, number];
+  /** how many of `count` fly low over the surf instead, along the waterline of the same coast */
+  surf?: number;
+  /** birds on the sand: where each stands (world x, z); the island's own sand relief laid into its ground's
+   *  geometry near the camera (metres at x, z), with the metres a device pixel at the ground over which the ground
+   *  takes it (all of it under the first, none past the second); the loop's length, s */
+  standing?: { spots: [number, number][]; drift?: { at: (x: number, z: number) => number; fade: [number, number] }; period?: number };
   seed?: number;
 }
 
 export interface Gulls {
   object: THREE.Object3D;
   /** the birds' paths, for the lab: each bird's period (s) and its loop's world points every second */
-  paths: { period: number; duty: number; maxBank: number; points: [number, number, number][] }[];
+  paths: { period: number; duty: number; maxBank: number; clear?: number; points: [number, number, number][] }[];
   /** world position of bird i at time t (CPU, for placing a camera on one) */
   at(i: number, t: number): [number, number, number];
   /** the lab's own clock for the birds (a strip stepped by hand while the island is paused); null gives it back */
   hold(t: number | null): void;
   /** bird i at time t: where, its heading (unit), its bank (radians) and how hard it flaps (0 to 1) */
-  state(i: number, t: number): { p: [number, number, number]; f: [number, number, number]; bank: number; flap: number };
+  state(i: number, t: number): { p: [number, number, number]; f: [number, number, number]; bank: number; flap: number; fold: number; legs: number };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -149,14 +157,66 @@ const SHAPE = [0, 1, 0.75, 0.35, 0];
 const SHOULDER: [number, number] = [0.05, 0.02];
 const WRIST: [number, number] = [0.34, 0.06];
 
+/** The body's section at z (model metres): half-width, half-height, centre height (BODY, interpolated). */
+function bodyAt(z: number): [number, number, number] {
+  if (z <= BODY[0][0]) return [BODY[0][1], BODY[0][2], BODY[0][3]];
+  for (let i = 0; i + 1 < BODY.length; i++) {
+    const a = BODY[i], b = BODY[i + 1];
+    if (z <= b[0]) {
+      const t = (z - a[0]) / (b[0] - a[0]);
+      return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+    }
+  }
+  const l = BODY[BODY.length - 1];
+  return [l[1], l[2], l[3]];
+}
+
+/** Where a wing's point lies with the wing folded (model metres; x the span out from the body, c the chord from
+ *  the leading edge, top its upper surface): the arm closed up against the shoulder, the hand laid back along the
+ *  flank with its leading edge low (the bend of the wing at the breast) and the primaries' tips crossed over the
+ *  tail, past it by a few centimetres (his gull frame at Gibson Steps, australia-20260317-001, shows them so). The
+ *  upper surface faces out, so its mantle grey, the secondaries' white tips along the top
+ *  edge (the tertial crescent's place) and the black tips with their mirrors behind are what a standing bird shows. */
+function foldedAt(side: number, x: number, c: number, top: boolean): { p: [number, number, number]; n: [number, number, number] } {
+  const arm = x <= WRIST[0];
+  const zf = arm ? 0.11 - ((x - 0.045) / (WRIST[0] - 0.045)) * 0.07 : 0.04 - ((x - WRIST[0]) / (0.71 - WRIST[0])) ** 0.85 * 0.395;
+  const th = arm ? 0.12 + c * 1.0 : 0.1 + c * 1.0;
+  const [rx, ry, yc] = bodyAt(Math.max(zf, -0.2));
+  const lift = top ? 0.011 : 0.006;
+  let px = side * (rx + lift) * Math.cos(th), py = yc + (ry + lift) * Math.sin(th);
+  if (zf < -0.16) {
+    // behind the body: the hands lie flat over the tail, the leading edge outside, the tips nearly meeting
+    const t = Math.min(1, (-0.16 - zf) / 0.2);
+    px = side * (0.005 + 0.034 * (1 - c) * (1 - 0.55 * t));
+    py = 0.03 - 0.008 * t + 0.004 * c + (top ? 0.003 : 0);
+  }
+  const n: [number, number, number] = zf < -0.16 ? [0, 1, 0] : [side * Math.cos(th), Math.sin(th), 0];
+  if (!top) { n[0] = -n[0]; n[1] = -n[1]; }
+  return { p: [px, py, zf], n };
+}
+
+/** the legs' hip, model metres (x by side) */
+const HIP: [number, number, number] = [0.03, -0.05, -0.02];
+/** the body's centre above the ground on its feet, model metres: a standing silver gull's belly about 7 cm up, on a
+ *  tarsus of about 5 cm (the field guides' figures for the species; not measured here) */
+const STAND_H = 0.158;
+/** a walking step for a bird of the silver gull's size, metres */
+const STEP_M = 0.055;
+
 function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
   const k = sp.span / 1.42;
-  const pos: number[] = [], col: number[] = [], part: number[] = [], idx: number[] = [];
+  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+  const fold: number[] = [], foldN: number[] = [], wid: number[] = [];
   const out: number[] = []; // intended outward normal per triangle's first vertex (for winding)
-  const vert = (x: number, y: number, z: number, c: [number, number, number], p: number) => {
+  /** f: the folded place (wings) or a leg's or foot's own numbers; fn its folded normal; w the far widening's
+   *  numbers (wings: mid-chord z, chord, thickness; body: centre height, half-width, half-height) */
+  const vert = (x: number, y: number, z: number, c: [number, number, number], p: number,
+    f: [number, number, number] = [x, y, z], fn: [number, number, number] = [0, 1, 0], w: [number, number, number] = [0, 0, 0]) => {
     pos.push(x * k, y * k, z * k);
-    col.push(...c);
-    part.push(p);
+    col.push(...c, p);
+    fold.push(...f);
+    foldN.push(...fn);
+    wid.push(...w);
     return pos.length / 3 - 1;
   };
   const tri = (a: number, b: number, c: number, o: [number, number, number]) => {
@@ -174,24 +234,23 @@ function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
       let c = sp.white;
       if (z >= BILL_FROM) c = z > 0.276 && z < 0.292 && sa < -0.2 ? sp.gonys : sp.bill;
       else if (sa > 0.4 && z > -0.13 && z < 0.1) c = sp.mantle;
-      ring.push(vert(rx * ca, yc + ry * sa, z, c, 0));
+      ring.push(vert(rx * ca, yc + ry * sa, z, c, 0, undefined, undefined, [yc, rx, ry]));
     }
     rings.push(ring);
   }
   for (let r = 0; r + 1 < rings.length; r++) {
-    const zm = (BODY[r][0] + BODY[r + 1][0]) / 2, ym = (BODY[r][3] + BODY[r + 1][3]) / 2;
     for (let j = 0; j < SIDES; j++) {
       const a = rings[r][j], b = rings[r][(j + 1) % SIDES], c = rings[r + 1][j], d = rings[r + 1][(j + 1) % SIDES];
       const am = ((j + 0.5) / SIDES) * Math.PI * 2;
       const o: [number, number, number] = [Math.cos(am), Math.sin(am), 0];
-      void zm; void ym;
       tri(a, b, d, o);
       tri(a, d, c, o);
     }
   }
   {
-    const [z0, , , y0] = BODY[0], [z1, , , y1] = BODY[BODY.length - 1];
-    const tail = vert(0, y0, z0 - 0.01, sp.white, 0), tip = vert(0, y1 - 0.002, z1 + 0.008, sp.bill, 0);
+    const [z0, rx0, ry0, y0] = BODY[0], [z1, rx1, ry1, y1] = BODY[BODY.length - 1];
+    const tail = vert(0, y0, z0 - 0.01, sp.white, 0, undefined, undefined, [y0, rx0, ry0]);
+    const tip = vert(0, y1 - 0.002, z1 + 0.008, sp.bill, 0, undefined, undefined, [y1, rx1, ry1]);
     for (let j = 0; j < SIDES; j++) {
       tri(rings[0][j], rings[0][(j + 1) % SIDES], tail, [0, 0, -1]);
       const L = rings[rings.length - 1];
@@ -228,7 +287,8 @@ function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
             if (x >= 0.58 && c > 0.15) colr = sp.tips;
             if (x >= 0.66 && x < 0.705 && c > 0.1 && c < 0.6) colr = sp.white;
           }
-          row.push(vert(side * x, y, z, colr, 1));
+          const f = foldedAt(side, x, c, top);
+          row.push(vert(side * x, y, z, colr, 1, f.p, f.n, [(le + te) / 2, le - te, th * 1.35]));
         });
         grid.push(row);
       }
@@ -241,6 +301,34 @@ function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
       }
     }
   }
+  // the legs: a four-sided tube from the hip by the ankle (intertarsal joint) to the foot, placed by the vertex stage
+  // (its f: side, place along it 0 | 0.5 | 1, angle round it); here in a nominal stance only for the winding
+  for (const side of [1, -1]) {
+    const ringsL: number[][] = [];
+    for (const t of [0, 0.5, 1]) {
+      const ring: number[] = [];
+      for (let j = 0; j < 4; j++) {
+        const a = (j / 4) * Math.PI * 2 + Math.PI / 4;
+        const cy = HIP[1] + (-STAND_H - HIP[1]) * t;
+        ring.push(vert(side * HIP[0] + Math.cos(a) * 0.006, cy, HIP[2] + Math.sin(a) * 0.006, sp.legs, 3, [side, t, a], [Math.cos(a), 0, Math.sin(a)]));
+      }
+      ringsL.push(ring);
+    }
+    for (let r = 0; r < 2; r++) {
+      for (let j = 0; j < 4; j++) {
+        const a = ringsL[r][j], b = ringsL[r][(j + 1) % 4], c = ringsL[r + 1][j], d = ringsL[r + 1][(j + 1) % 4];
+        const am = ((j + 0.5) / 4) * Math.PI * 2 + Math.PI / 4;
+        const o: [number, number, number] = [Math.cos(am), 0, Math.sin(am)];
+        tri(a, b, d, o);
+        tri(a, d, c, o);
+      }
+    }
+    // the foot: three webbed toes forward, flat (its f: side, x, z about the foot's point)
+    const F: [number, number][] = [[0, -0.01], [side * 0.026, 0.038], [0, 0.05], [-side * 0.021, 0.04]];
+    const v = F.map(([fx, fz]) => vert(side * 0.034 + fx, -STAND_H, fz, sp.legs, 4, [side, fx, fz]));
+    tri(v[0], v[1], v[2], [0, 1, 0]);
+    tri(v[0], v[2], v[3], [0, 1, 0]);
+  }
   // winding: every triangle faces the way it was meant to (outward)
   for (let t = 0; t < idx.length; t += 3) {
     const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]];
@@ -251,8 +339,11 @@ function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
+  // (the colour and the part in one attribute: WebGPU allows eight vertex buffers, and the instances take two)
+  g.setAttribute('aColor', new THREE.Float32BufferAttribute(col, 4));
+  g.setAttribute('aFold', new THREE.Float32BufferAttribute(fold, 3));
+  g.setAttribute('aFoldN', new THREE.Float32BufferAttribute(foldN, 3));
+  g.setAttribute('aWide', new THREE.Float32BufferAttribute(wid, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -262,11 +353,13 @@ const mix3 = (a: number[], b: number[], t: number): [number, number, number] => 
 // ---------------------------------------------------------------------------------------------------------------------
 // the paths
 
-/** samples in one loop */
-const S = 1024;
+/** samples in one loop (a standing bird's loop of 150 s: one every 73 ms) */
+const S = 2048;
+/** texture rows per bird: position and bank; heading and flap; fold, steps, head, pecks; legs, ground, contact, drift */
+const ROWS = 4;
 const G = 9.81;
 
-interface Station { x: number; z: number; y: number; nx: number; nz: number; s: number; room: number }
+interface Station { x: number; z: number; y: number; nx: number; nz: number; s: number; room: number; /** the same inland */ roomIn: number }
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -281,8 +374,9 @@ function rng(seed: number) {
 
 /** The brink along the coast: at stations every 8 m on the island's line, the ground's profile across it from 150 m
  *  out to 250 m in, and the point where it bends over most sharply (the most negative second difference over 12 m),
- *  above 15 m; smoothed along the coast. */
-function findBrink(ctx: IslandContext, coast: GullsOptions['coast']): Station[] {
+ *  above 15 m; smoothed along the coast. With `shoreLine`, the waterline instead (going out to sea from the line,
+ *  the first point under half a metre after land), at the sea's level: the line a bird follows over the surf. */
+function findBrink(ctx: IslandContext, coast: GullsOptions['coast'], shoreLine = false): Station[] {
   const [fx, fz] = coast.from, [tx, tz] = coast.to;
   const [sx, sz] = coast.seaward;
   const len = Math.hypot(tx - fx, tz - fz);
@@ -293,6 +387,17 @@ function findBrink(ctx: IslandContext, coast: GullsOptions['coast']): Station[] 
   for (let i = 0; i <= n; i++) {
     const px = fx + ((tx - fx) * i) / n, pz = fz + ((tz - fz) * i) / n;
     const h = (o: number) => ctx.heightAt(px - sx * o, pz - sz * o); // o: metres inland of the line
+    if (shoreLine) {
+      // from the line out to sea: the first point back under half a metre after land (offshore rocks lie beyond)
+      let w = NaN, land = false;
+      for (let o = 0; o >= -150; o -= 1) {
+        if (!inside(px - sx * o, pz - sz * o, 1)) continue;
+        if (h(o) > 0.5) land = true;
+        else if (land) { w = o; break; }
+      }
+      if (!Number.isNaN(w)) raw.push({ o: w, y: 0, px, pz });
+      continue;
+    }
     let shore = NaN;
     for (let o = -150; o <= 250; o += 2) if (inside(px - sx * o, pz - sz * o, 1) && h(o) > 0.5) { shore = o; break; }
     if (Number.isNaN(shore)) continue;
@@ -314,7 +419,7 @@ function findBrink(ctx: IslandContext, coast: GullsOptions['coast']): Station[] 
   const st: Station[] = raw.map((r, i) => {
     const w = med.slice(Math.max(0, i - 4), i + 5);
     const o = w.reduce((a, b) => a + b.o, 0) / w.length, y = w.reduce((a, b) => a + b.y, 0) / w.length;
-    return { x: r.px - sx * o, z: r.pz - sz * o, y, nx: 0, nz: 0, s: 0, room: 0 };
+    return { x: r.px - sx * o, z: r.pz - sz * o, y, nx: 0, nz: 0, s: 0, room: 0, roomIn: 0 };
   });
   for (let i = 0; i < st.length; i++) {
     const a = st[Math.max(0, i - 1)], b = st[Math.min(st.length - 1, i + 1)];
@@ -329,6 +434,9 @@ function findBrink(ctx: IslandContext, coast: GullsOptions['coast']): Station[] 
     let room = 0;
     while (room < 400 && inside(st[i].x + nx * room, st[i].z + nz * room, 14)) room += 2;
     st[i].room = room;
+    let roomIn = 0;
+    while (roomIn < 400 && inside(st[i].x - nx * roomIn, st[i].z - nz * roomIn, 14)) roomIn += 2;
+    st[i].roomIn = roomIn;
   }
   return st;
 }
@@ -345,13 +453,13 @@ function stationAt(st: Station[], s: number) {
   const a = st[lo], b = st[hi], t = (s - a.s) / Math.max(1e-6, b.s - a.s);
   const L = (p: number, q: number) => p + (q - p) * t;
   const nx = L(a.nx, b.nx), nz = L(a.nz, b.nz), nl = Math.hypot(nx, nz) || 1;
-  return { x: L(a.x, b.x), z: L(a.z, b.z), y: L(a.y, b.y), nx: nx / nl, nz: nz / nl, s, room: L(a.room, b.room) };
+  return { x: L(a.x, b.x), z: L(a.z, b.z), y: L(a.y, b.y), nx: nx / nl, nz: nz / nl, s, room: L(a.room, b.room), roomIn: L(a.roomIn, b.roomIn) };
 }
 
-interface Loop { period: number; A: Float32Array; B: Float32Array; /** the share of the loop spent flapping */ duty: number; /** radians */ maxBank: number }
+interface Loop { period: number; A: Float32Array; B: Float32Array; C: Float32Array; D: Float32Array; /** the share of the loop spent flapping */ duty: number; /** radians */ maxBank: number; /** a standing bird's least height over the ground in its flight, m */ clear?: number }
 
 /** One bird's loop, flown and sampled at S even steps of its period. */
-function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () => number, sc: number, over: [number, number] | null): Loop {
+function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () => number, sc: number, over: [number, number] | null, surf = false): Loop {
   const smax = st[st.length - 1].s;
   const at0 = stationAt(st, sc);
   // The beat along the brink (A), the lobes across it (B), and one pass out to sea (E). A lemniscate's lobes turn on a
@@ -363,9 +471,10 @@ function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () =>
   const A2 = ring ? 0 : A * (0.04 + rand() * 0.06), p1 = rand() * 6.28;
   const B = ring ? 34 : Math.min(22 + rand() * 22, (A * A) / 190);
   const dOver = over ? (over[0] - at0.x) * at0.nx + (over[1] - at0.z) * at0.nz : 0;
-  const d0 = ring ? dOver + B : 14 + rand() * 26;
-  const h0 = ring ? 48 : 4 + rand() * 30;
-  const C = 5 + rand() * 9, p3 = rand() * 6.28, C2 = 2 + rand() * 3, p4 = rand() * 6.28;
+  // (over the surf: 12 to 32 m out from the waterline, 6 to 11 m up, gently)
+  const d0 = ring ? dOver + B : surf ? 12 + rand() * 20 : 14 + rand() * 26;
+  const h0 = ring ? 48 : surf ? 6 + rand() * 5 : 4 + rand() * 30;
+  const C = surf ? 1.5 + rand() * 1.5 : 5 + rand() * 9, p3 = rand() * 6.28, C2 = 2 + rand() * 3, p4 = rand() * 6.28;
   // the pass out: an oval loop E out from the beat and 2Wp along it, flown over 0.9 rad of the loop's parameter, kept
   // inside the sea's room off this stretch of brink
   const E = Math.max(25, Math.min(50 + rand() * 70, at0.room - Math.max(d0, 0) - B - 45));
@@ -391,6 +500,9 @@ function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () =>
     // (kept off the slab's edge: the room out to sea, less 25 m, as a soft minimum)
     const lim = b.room - 25;
     if (d > lim - 15) d = lim - 15 * Math.exp(-(d - (lim - 15)) / 15);
+    // (and inland, where a brink runs near the slab's edge: the same soft limit, 25 m short of it)
+    const limIn = -(b.roomIn - 25);
+    if (d < limIn + 15) d = limIn + 15 * Math.exp((d - (limIn + 15)) / 15);
     const h = h0 + C * Math.sin(2 * u + p3) + C2 * Math.sin(5 * u + p4) - 0.12 * E * out;
     const x = b.x + b.nx * d, z = b.z + b.nz * d;
     P[i * 3] = x; P[i * 3 + 1] = b.y + h; P[i * 3 + 2] = z;
@@ -471,7 +583,7 @@ function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () =>
     F[n * 3] = vx / vl / fl; F[n * 3 + 1] = fy / fl; F[n * 3 + 2] = vz / vl / fl;
     // out on the pass, where the cliff's lift does not reach, and climbing there; in the lift band the updraft carries
     // the climb (2 to 4 m/s up in front of a cliff in a wind of 8: Pennycuick 2008, ch. 11), so little flapping there
-    const out = smoothstep01(0.35, 0.75, D[n]);
+    const out = surf ? 1 : smoothstep01(0.35, 0.75, D[n]);
     // (out there it flap-glides: a few beats, a glide of as long)
     const spell = smoothstep01(-0.35, 0.15, Math.sin((t * Math.PI * 2) / 3.4 + cn));
     let f = Math.max(0.9 * out * spell, smoothstep01(2.5, 3.6, vy) * (0.3 + 0.7 * smoothstep01(0.1, 0.3, D[n])));
@@ -502,12 +614,250 @@ function flyLoop(ctx: IslandContext, st: Station[], o: GullsOptions, rand: () =>
   for (let n = 0; n < S; n++) duty += Atex.length && Btex[n * 4 + 3] > 0.5 ? 1 / S : 0;
   let maxBank = 0;
   for (let n = 0; n < S; n++) maxBank = Math.max(maxBank, Math.abs(bk[n]));
-  return { period, A: Atex, B: Btex, duty, maxBank };
+  return { period, A: Atex, B: Btex, C: new Float32Array(S * 4), D: new Float32Array(S * 4), duty, maxBank };
 }
 const smoothstep01 = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+/** A track of keys (time, value), read between them linearly or eased. */
+class Track {
+  k: [number, number][] = [];
+  constructor(v: number) { this.k.push([0, v]); }
+  get last() { return this.k[this.k.length - 1][1]; }
+  to(t: number, v: number) { this.k.push([t, v]); }
+  at(t: number, ease = false): number {
+    const k = this.k;
+    if (t <= k[0][0]) return k[0][1];
+    for (let i = 1; i < k.length; i++) {
+      if (t <= k[i][0]) {
+        const [t0, v0] = k[i - 1], [t1, v1] = k[i];
+        let w = (t - t0) / Math.max(1e-9, t1 - t0);
+        if (ease) w = w * w * (3 - 2 * w);
+        return v0 + (v1 - v0) * w;
+      }
+    }
+    return k[k.length - 1][1];
+  }
+}
+
+/** One standing bird's loop: on the sand at its spot, looking round, pecking, a few steps now and then, and once a
+ *  loop up into a low circle over the beach and the surf and down again where it began (so the loop closes). A gull
+ *  walks at about two and a half steps a second, 7 to 8 cm a step for one of this size; it takes off and lands into
+ *  the wind, a few hops and hard beats up, gliding in with its legs down for the last second or two, and folds its
+ *  wings once down. Sampled at S steps of its period, as the fliers' loops are, with two more rows. */
+function standLoop(ctx: IslandContext, o: GullsOptions, rand: () => number, spot: [number, number], period: number,
+  drift: (x: number, z: number) => number): Loop {
+  const k = o.species.span / 1.42;
+  const hStand = STAND_H * k;
+  const [wx, wz] = o.wind.toward;
+  const wl = Math.hypot(wx, wz) || 1;
+  /** upwind, the way it faces to take off and land */
+  const psiU = Math.atan2(-wx / wl, -wz / wl);
+  const ground = (x: number, z: number) => ctx.heightAt(x, z) + drift(x, z);
+  const X = new Track(spot[0]), Z = new Track(spot[1]), PSI = new Track(psiU), WALK = new Track(0), PECK = new Track(0), HEAD = new Track(0);
+  let t = 0;
+  const hold = (d: number) => {
+    t += d;
+    for (const tr of [X, Z, PSI, WALK, PECK, HEAD]) tr.to(t, tr.last);
+  };
+  const head = (v: number, d = 0.25) => {
+    for (const tr of [X, Z, PSI, WALK, PECK]) tr.to(t + d, tr.last);
+    HEAD.to(t + d, v);
+    t += d;
+  };
+  const STEP = STEP_M * (o.species.span / 0.93), CADENCE = 2.5;
+  /** n steps (even), turning to psi' as it goes */
+  const walk = (n: number, psi2: number, len = STEP) => {
+    const d = n / CADENCE, psi0 = PSI.last, x0 = X.last, z0 = Z.last;
+    let x = x0, z = z0;
+    const m = Math.max(2, Math.round(d / 0.1));
+    for (let j = 1; j <= m; j++) {
+      const ps = psi0 + (psi2 - psi0) * (j / m);
+      x += Math.sin(ps) * (len * n) / m;
+      z += Math.cos(ps) * (len * n) / m;
+      const tj = t + (d * j) / m;
+      X.to(tj, x); Z.to(tj, z); PSI.to(tj, ps); WALK.to(tj, WALK.last + (n / 2) / m); PECK.to(tj, PECK.last); HEAD.to(tj, HEAD.last);
+    }
+    t += d;
+  };
+  const angTo = (a: number, b: number) => a + ((((b - a) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
+  // the flight: about 16 s; the rest after it 4 to 8 s
+  const tFly = period - 16 - (4 + rand() * 4);
+  hold(1 + rand() * 3);
+  while (t < tFly - 6) {
+    const r = rand();
+    if (r < 0.34) {
+      // stands and looks round: one to three turns of the head
+      const n = 1 + Math.floor(rand() * 3);
+      for (let j = 0; j < n; j++) { head((rand() * 2 - 1) * 1.3, 0.2 + rand() * 0.15); hold(0.6 + rand() * 2.2); }
+      head(0, 0.25);
+    } else if (r < 0.62) {
+      // pecks at the sand: one to three
+      const n = 1 + Math.floor(rand() * 3);
+      for (let j = 0; j < n; j++) {
+        const d = 0.38 + rand() * 0.1;
+        for (const tr of [X, Z, PSI, WALK, HEAD]) tr.to(t + d, tr.last);
+        PECK.to(t + d, PECK.last + 1);
+        t += d;
+        hold(0.15 + rand() * 0.35);
+      }
+    } else if (r < 0.85) {
+      // a few steps, back toward its spot when it has strayed a metre and a half
+      const x = X.last, z = Z.last, away = Math.hypot(x - spot[0], z - spot[1]);
+      const psi2 = away > 1.5 ? angTo(PSI.last, Math.atan2(spot[0] - x, spot[1] - z) + (rand() - 0.5) * 0.6) : PSI.last + (rand() * 2 - 1) * 1.1;
+      walk(2 * (1 + Math.floor(rand() * 4)), psi2);
+    } else hold(1.5 + rand() * 3);
+    hold(0.3 + rand() * 1.2);
+  }
+  // to face the wind: a few short steps turning on the spot, then stands
+  walk(4, angTo(PSI.last, psiU), 0.025);
+  if (t < tFly) hold(tFly - t);
+  const tGround = t;
+
+  // ---- the flight, as points every 1/50 s from the lift-off at P1 to the landing at the spot
+  const P1: [number, number] = [X.last, Z.last];
+  const ux = Math.sin(psiU), uz = Math.cos(psiU);
+  const turn = rand() < 0.5 ? 1 : -1;
+  const nx = -uz * turn, nz = ux * turn; // the side it circles to
+  const R = 11 + rand() * 3, H = 4 + rand() * 3;
+  const fl: { t: number; x: number; z: number; h: number }[] = [];
+  const air = 7, wind = o.wind.speed;
+  // lift-off: a hop and hard beats up to 1.6 m in the first 1.4 s, ground speed rising to about 4 m/s into the
+  // wind, and on out to sea for a second more before it turns (so its circle lies over the beach and the surf, clear
+  // of the cliff's foot)
+  let ft = 0, fx = P1[0], fz = P1[1];
+  const T1 = 2.4;
+  for (let j = 0; j <= 70; j++) {
+    const tau = (j / 70) * T1, v = 0.6 + 3.6 * smoothstep01(0, 1.4, tau);
+    if (j > 0) { fx += ux * v * (T1 / 70); fz += uz * v * (T1 / 70); }
+    fl.push({ t: ft + tau, x: fx, z: fz, h: 1.6 * smoothstep01(0.05, 1.4, tau) ** 0.8 + 0.4 * smoothstep01(1.4, T1, tau) });
+  }
+  ft += T1;
+  // the circle: from where the lift-off ends round to 5 m short of the spot (upwind), its centre moving between
+  const L5 = 5;
+  const Pa: [number, number] = [fx, fz], Pb: [number, number] = [spot[0] - ux * L5, spot[1] - uz * L5];
+  const Ca: [number, number] = [Pa[0] + nx * R, Pa[1] + nz * R], Cb: [number, number] = [Pb[0] + nx * R, Pb[1] + nz * R];
+  const NP = 2000;
+  let px = Pa[0], pz = Pa[1];
+  for (let j = 1; j <= NP; j++) {
+    const ph = (j / NP) * Math.PI * 2, w = smoothstep01(0, 1, j / NP);
+    const cx = Ca[0] + (Cb[0] - Ca[0]) * w, cz = Ca[1] + (Cb[1] - Ca[1]) * w;
+    const x = cx - nx * R * Math.cos(ph) + ux * R * Math.sin(ph), z = cz - nz * R * Math.cos(ph) + uz * R * Math.sin(ph);
+    const ds = Math.hypot(x - px, z - pz), hx = (x - px) / (ds || 1), hz = (z - pz) / (ds || 1);
+    const v = air + wind * (hx * wx + hz * wz) / wl;
+    ft += ds / Math.max(2, v);
+    fl.push({ t: ft, x, z, h: 2 + (H - 2) * Math.sin(ph / 2) ** 1.3 - 0.4 * smoothstep01(0.7, 1, j / NP) });
+    px = x; pz = z;
+  }
+  // the landing: 5 m into the wind, gliding down and slowing from about 4 m/s to a step
+  const T3 = 2.4;
+  for (let j = 1; j <= 120; j++) {
+    const tau = j / 120, s = 1 - (1 - tau) ** 2; // distance covered: fast at first, slowing
+    fl.push({ t: ft + tau * T3, x: Pb[0] + ux * L5 * s, z: Pb[1] + uz * L5 * s, h: 1.6 * (1 - smoothstep01(0, 1, tau)) ** 1.1 });
+  }
+  ft += T3;
+  const tLand = tGround + ft;
+  // kept clear of the ground: at least a metre over it in the circle (the talus behind the beach), smoothly
+  const hNeed = fl.map((p, j) => (j > 70 && j < fl.length - 120 ? ctx.heightAt(p.x, p.z) + 1 - (ground(spot[0], spot[1])) : -Infinity));
+  const hy = fl.map((p, j) => Math.max(p.h, hNeed[j]));
+  for (let pass = 0; pass < 4; pass++) {
+    const tmp = hy.slice();
+    for (let j = 1; j + 1 < hy.length; j++) {
+      let a = 0, c = 0;
+      for (let m = -25; m <= 25; m++) { const jj = j + m; if (jj >= 0 && jj < hy.length) { a += tmp[jj]; c++; } }
+      hy[j] = j > 70 && j < fl.length - 120 ? Math.max(a / c, hNeed[j]) : hy[j];
+    }
+  }
+  const flyAt = (tt: number) => {
+    let lo = 0, hi = fl.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fl[m].t <= tt) lo = m; else hi = m; }
+    const a = fl[lo], b = fl[hi], w = Math.min(1, Math.max(0, (tt - a.t) / Math.max(1e-9, b.t - a.t)));
+    return [a.x + (b.x - a.x) * w, hy[lo] + (hy[hi] - hy[lo]) * w, a.z + (b.z - a.z) * w];
+  };
+
+  // ---- sampled
+  const dt = period / S;
+  const A = new Float32Array(S * 4), B = new Float32Array(S * 4), C = new Float32Array(S * 4), D = new Float32Array(S * 4);
+  const P = new Float64Array(S * 3);
+  const g0 = ground(spot[0], spot[1]), g1 = ground(P1[0], P1[1]);
+  let clear = Infinity;
+  for (let n = 0; n < S; n++) {
+    const tt = n * dt;
+    let x: number, y: number, z: number;
+    if (tt < tGround) { x = X.at(tt); z = Z.at(tt); y = ground(x, z) + hStand; }
+    else if (tt < tLand) {
+      const f = flyAt(tt - tGround);
+      x = f[0]; z = f[2];
+      // the height over the ground it rose from, eased over to its spot's for the landing; never into the sand
+      const u = smoothstep01(0, tLand - tGround, tt - tGround);
+      y = Math.max(g1 * (1 - u) + g0 * u + f[1], ground(x, z)) + hStand;
+      if (tt - tGround > 2 && tLand - tt > 2) clear = Math.min(clear, y - ctx.heightAt(x, z));
+    } else { x = spot[0]; z = spot[1]; y = g0 + hStand; }
+    P[n * 3] = x; P[n * 3 + 1] = y; P[n * 3 + 2] = z;
+  }
+  const at = (n: number, c: number) => P[(((n % S) + S) % S) * 3 + c];
+  const cn = rand() * 6.28;
+  const bank = new Float64Array(S);
+  for (let n = 0; n < S; n++) {
+    const tt = n * dt;
+    const inAir = tt > tGround && tt < tLand;
+    let fx2: number, fy2: number, fz2: number;
+    if (!inAir) {
+      const ps = tt < tGround ? PSI.at(tt) : psiU;
+      fx2 = Math.sin(ps); fy2 = 0; fz2 = Math.cos(ps);
+    } else {
+      const vx = at(n + 1, 0) - at(n - 1, 0), vy = at(n + 1, 1) - at(n - 1, 1), vz = at(n + 1, 2) - at(n - 1, 2);
+      const vh = Math.hypot(vx, vz);
+      // slow near the ground the heading is the wind's
+      const w = Math.min(1, vh / (2 * dt) / 2);
+      fx2 = (vh > 1e-9 ? vx / vh : ux) * w + ux * (1 - w); fz2 = (vh > 1e-9 ? vz / vh : uz) * w + uz * (1 - w);
+      const l = Math.hypot(fx2, fz2) || 1;
+      fx2 /= l; fz2 /= l;
+      fy2 = Math.max(-0.3, Math.min(0.3, vy / Math.max(1e-6, Math.hypot(vx, vy, vz)))) * w;
+      const H6 = 6;
+      const ax = (at(n + H6, 0) - 2 * at(n, 0) + at(n - H6, 0)) / (H6 * H6 * dt * dt), az = (at(n + H6, 2) - 2 * at(n, 2) + at(n - H6, 2)) / (H6 * H6 * dt * dt);
+      // (right of the heading: forward x up)
+      bank[n] = Math.max(-0.8, Math.min(0.8, Math.atan((ax * -fz2 + az * fx2) / G))) * w;
+    }
+    const fl2 = Math.hypot(fx2, fy2, fz2) || 1;
+    B[n * 4] = fx2 / fl2; B[n * 4 + 1] = fy2 / fl2; B[n * 4 + 2] = fz2 / fl2;
+    // the beat: hard up off the ground, flap-gliding round (a light wind, no lift over a beach), braking beats in
+    const ta = tt - tGround, tl = tLand - tt;
+    let f = 0;
+    if (inAir) {
+      const spell = smoothstep01(-0.2, 0.3, Math.sin(((tt) * Math.PI * 2) / 2.6 + cn));
+      f = ta < 2.4 ? 1 : tl < 0.7 ? 0.75 : tl < 2.4 ? 0 : 0.85 * spell;
+    }
+    B[n * 4 + 3] = f;
+    // the wings: open just before the hop, folded a moment after touching down
+    const fold = tt < tGround ? 1 - smoothstep01(tGround - 0.25, tGround, tt) : tt < tLand ? 0 : smoothstep01(tLand + 0.15, tLand + 0.8, tt);
+    C[n * 4] = fold;
+    C[n * 4 + 1] = tt < tGround ? WALK.at(tt) : WALK.last;
+    C[n * 4 + 2] = tt < tGround ? HEAD.at(tt, true) : 0;
+    C[n * 4 + 3] = tt < tGround ? PECK.at(tt) : PECK.last;
+    // the legs: tucked up a second after lift-off, down again for the last second and a half
+    const legs = !inAir ? 1 : Math.max(1 - smoothstep01(0.8, 1.8, ta), 1 - smoothstep01(1.5, 2.3, tl));
+    const contact = tt < tGround + 0.12 || tt >= tLand ? 1 : tl < 0.12 ? 1 - tl / 0.12 : ta < 0.22 ? 1 - (ta - 0.12) / 0.1 : 0;
+    const x = P[n * 3], z = P[n * 3 + 2];
+    D[n * 4] = legs; D[n * 4 + 1] = ctx.heightAt(x, z); D[n * 4 + 2] = contact; D[n * 4 + 3] = drift(x, z);
+    A[n * 4] = x; A[n * 4 + 1] = P[n * 3 + 1]; A[n * 4 + 2] = z;
+  }
+  // the bank smoothed over 0.4 s
+  const R2 = Math.max(1, Math.round(0.2 / dt));
+  for (let n = 0; n < S; n++) {
+    let a = 0;
+    for (let j = -R2; j <= R2; j++) a += bank[(n + j + S) % S];
+    A[n * 4 + 3] = a / (2 * R2 + 1) + (tLandSafe(n * dt, tGround, tLand) ? 0.03 * Math.sin(n * dt * 2.1 + cn) : 0);
+  }
+  let duty = 0;
+  for (let n = 0; n < S; n++) duty += B[n * 4 + 3] > 0.5 ? 1 / S : 0;
+  let maxBank = 0;
+  for (let n = 0; n < S; n++) maxBank = Math.max(maxBank, Math.abs(A[n * 4 + 3]));
+  return { period, A, B, C, D, duty, maxBank, clear };
+}
+const tLandSafe = (t: number, t0: number, t1: number) => t > t0 + 1.5 && t < t1 - 1.5;
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -534,20 +884,31 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
       if (d < best) { best = d; overS = s.s; }
     }
   }
+  const nSurf = Math.min(count - 1, o.surf ?? 0), nBrink = count - nSurf;
   const loops: Loop[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < nBrink; i++) {
     const isOver = i === 0 && overS >= 0;
     const lo = 75, hi = smax - 75;
-    let sc = isOver ? overS : lo + ((i + 0.3 + rand() * 0.4) / count) * (hi - lo);
+    let sc = isOver ? overS : lo + ((i + 0.3 + rand() * 0.4) / nBrink) * (hi - lo);
     sc = Math.min(hi, Math.max(lo, sc));
     loops.push(flyLoop(ctx, st, o, rand, sc, isOver ? o.over! : null));
   }
-  const data = new Float32Array(S * 4 * 2 * count);
+  if (nSurf > 0) {
+    const ss = findBrink(ctx, o.coast, true);
+    const sm = ss[ss.length - 1].s;
+    for (let i = 0; i < nSurf; i++) loops.push(flyLoop(ctx, ss, o, rand, 90 + ((i + 0.3 + rand() * 0.4) / nSurf) * (sm - 180), null, true));
+  }
+  // the standing birds, after the fliers
+  const spots = o.standing?.spots ?? [];
+  const drift = o.standing?.drift?.at ?? (() => 0);
+  const nFly = loops.length;
+  for (const spot of spots) loops.push(standLoop(ctx, o, rand, spot, (o.standing?.period ?? 150) * (0.9 + rand() * 0.2), drift));
+  const n = loops.length;
+  const data = new Float32Array(S * 4 * ROWS * n);
   loops.forEach((l, i) => {
-    data.set(l.A, (2 * i) * S * 4);
-    data.set(l.B, (2 * i + 1) * S * 4);
+    [l.A, l.B, l.C, l.D].forEach((r, j) => data.set(r, (ROWS * i + j) * S * 4));
   });
-  const tex = new THREE.DataTexture(data, S, 2 * count, THREE.RGBAFormat, THREE.FloatType);
+  const tex = new THREE.DataTexture(data, S, ROWS * n, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
@@ -558,34 +919,55 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = base.index;
   for (const name of Object.keys(base.attributes)) geo.setAttribute(name, base.attributes[name]);
-  const bird = new Float32Array(count * 4), bird2 = new Float32Array(count * 4);
+  const bird = new Float32Array(n * 4), bird2 = new Float32Array(n * 4);
   loops.forEach((l, i) => {
     bird.set([i, l.period, rand() * l.period, o.species.beatHz * (0.93 + rand() * 0.14)], i * 4);
     bird2.set([rand() * 6.283, rand() * 6.283, 0, 0], i * 4);
   });
   geo.setAttribute('aBird', new THREE.InstancedBufferAttribute(bird, 4));
   geo.setAttribute('aBird2', new THREE.InstancedBufferAttribute(bird2, 4));
-  geo.instanceCount = count;
+  geo.instanceCount = n;
 
   const uTime = uniform(0);
   const k = o.species.span / 1.42;
+  const fade = o.standing?.drift?.fade ?? [1e9, 2e9];
+  /** the loop's rows for the instance's bird at the clock: A, B, C, D, with the counters held across the seam */
+  const rowsAt = (bx: N, by: N, bz: N, plain = false) => {
+    const V = (n: N): N => (plain ? n : n.toVar());
+    const row = bx.mul(ROWS);
+    const tt = V((uTime as N).add(bz));
+    const f = V(fract(tt.div(by)).mul(S));
+    const i0 = floor(f), w = f.sub(i0), i1 = mod(i0.add(1), S);
+    const at = (i: N, r: N) => textureLoad(tex, ivec2(vec2(i.add(0.25), r.add(0.25)))) as N;
+    const A = V(mix(at(i0, row), at(i1, row), w));
+    const B = V(mix(at(i0, row.add(1)), at(i1, row.add(1)), w));
+    const C0 = V(at(i0, row.add(2))), C1 = V(at(i1, row.add(2)));
+    const C = V(mix(C0, C1, w));
+    const dW = C1.y.sub(C0.y), dP = C1.w.sub(C0.w);
+    const walkN = V(C0.y.add(select(abs(dW).greaterThan(1), float(0), dW).mul(w)));
+    const peckN = V(C0.w.add(select(abs(dP).greaterThan(1), float(0), dP).mul(w)));
+    const D = V(mix(at(i0, row.add(3)), at(i1, row.add(3)), w));
+    // metres a device pixel at the bird, and how much of the beach's drifts the ground takes there (cdlod.ts's rule)
+    const P11 = (cameraProjectionMatrix as N).element(1).element(1);
+    const mPx = V((cameraPosition as N).distance(A.xyz).mul(2).div(P11.mul((screenSize as N).y)));
+    const near = float(1).sub(smoothstep(fade[0], fade[1], mPx));
+    // on the ground the bird stands on the ground as drawn: its drifts as far as they are drawn
+    const adj = D.w.mul(near.sub(1)).mul(D.z);
+    const groundY = V(D.y.add(D.w.mul(near)));
+    return { tt, A, B, C, D, walkN, peckN, mPx, adj, groundY };
+  };
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0 });
-  mat.colorNode = (attribute('aColor', 'vec3') as N).toVarying();
+  mat.colorNode = (attribute('aColor', 'vec4') as N).xyz.toVarying();
   {
     const hx = ctx.slab.width / 2, hz = ctx.slab.depth / 2;
     mat.maskNode = abs(positionWorld.x).lessThan(hx).and(abs(positionWorld.z).lessThan(hz));
   }
+  const STRIDE = (1.2 * STEP_M * (o.species.span / 0.93)) / k;
   const place = Fn(() => {
     const b = attribute('aBird', 'vec4') as N, b2 = attribute('aBird2', 'vec4') as N;
-    const row = b.x.mul(2);
-    const tt = (uTime as N).add(b.z).toVar();
-    const f = fract(tt.div(b.y)).mul(S).toVar();
-    const i0 = floor(f), w = f.sub(i0), i1 = mod(i0.add(1), S);
-    const at = (i: N, r: N) => textureLoad(tex, ivec2(vec2(i.add(0.25), r.add(0.25)))) as N;
-    const A = (mix(at(i0, row), at(i1, row), w) as N).toVar() as N;
-    const B = (mix(at(i0, row.add(1)), at(i1, row.add(1)), w) as N).toVar() as N;
+    const { tt, A, B, C, D, walkN, peckN, mPx, adj, groundY } = rowsAt(b.x, b.y, b.z);
     const Fw = (normalize(B.xyz) as N).toVar() as N;
-    const bank = A.w, flap = B.w;
+    const bank = A.w, flap = B.w, fold = C.x, legs = D.x, contact = D.z;
     // the body's frame: forward, the banked up, and across (the model's +x: up x forward)
     const R = (normalize(cross(Fw, vec3(0, 1, 0))) as N).toVar() as N;
     const U = cross(R, Fw) as N;
@@ -593,11 +975,22 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const U2 = U.mul(cb).add(R.mul(sb)).toVar() as N;
     const X = (cross(U2, Fw) as N).toVar() as N;
 
-    // the wing: the arm about the shoulder, the hand about the wrist (swept back, then bent), by the beat
+    const part = (attribute('aColor', 'vec4') as N).w;
+    const aF = attribute('aFold', 'vec3') as N, aFN = attribute('aFoldN', 'vec3') as N, aW = attribute('aWide', 'vec3') as N;
     const p = positionLocal.toVar(), nl = normalLocal.toVar();
-    const isWing = step(0.5, attribute('aPart', 'float') as N).mul(step(attribute('aPart', 'float') as N, 1.5));
+    const isBody = float(1).sub(step(0.5, part));
+    const isWing = step(0.5, part).mul(step(part, 1.5));
+    const isLeg = step(2.5, part).mul(step(part, 3.5));
+    const isFoot = step(3.5, part);
+    // far off, every part held at least about a device pixel and a third across (a sliver under a pixel twinkles
+    // as the samples catch it or miss it); the span stays true
+    const wMin = mPx.mul(1.3 / k).toVar();
     const sg = sign(p.x);
-    const ax = abs(p.x).div(k), py = p.y.div(k), pz = p.z.div(k);
+    const ax = abs(p.x).div(k), py0 = p.y.div(k), pz0 = p.z.div(k);
+    const pz = aW.x.add(pz0.sub(aW.x).mul(max(float(1), wMin.div(max(aW.y, 1e-4)))));
+    const py = float(SHOULDER[1]).add(py0.sub(SHOULDER[1]).mul(max(float(1), wMin.mul(0.5).div(max(aW.z, 1e-4)))));
+
+    // the wing: the arm about the shoulder, the hand about the wrist (swept back, then bent), by the beat
     const ph = tt.mul(b.w).mul(Math.PI * 2).add(b2.x).toVar();
     const sp = sin(ph), cp = cos(ph);
     const corr = sin(tt.mul(sg.mul(0.35).add(1.1)).add(b2.y)).mul(0.05).mul(float(1).sub(flap));
@@ -617,7 +1010,7 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const z1 = mix(pz, sz.add(WRIST[1]), hand);
     const c1 = cos(th1), s1 = sin(th1);
     const u3 = u1.mul(c1).sub(v1.mul(s1)), v3 = u1.mul(s1).add(v1.mul(c1));
-    const wingP = vec3(sg.mul(u3.add(SHOULDER[0])), v3.add(SHOULDER[1]), z1).mul(k);
+    const wingS = vec3(sg.mul(u3.add(SHOULDER[0])), v3.add(SHOULDER[1]), z1);
     // the normal through the same turns
     const nu = sg.mul(nl.x), nv = nl.y, nz = nl.z;
     const snu = nu.mul(cs).add(nz.mul(ss)), snz = nu.negate().mul(ss).add(nz.mul(cs));
@@ -625,10 +1018,56 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const nu1 = mix(nu, bnu, hand), nv1 = mix(nv, bnv, hand), nz1 = mix(nz, snz, hand);
     const nu3 = nu1.mul(c1).sub(nv1.mul(s1)), nv3 = nu1.mul(s1).add(nv1.mul(c1));
     const wingN = vec3(sg.mul(nu3), nv3, nz1);
-    const lp = mix(p, wingP, isWing), ln = normalize(mix(nl, wingN, isWing));
+    // folded on the ground (the folded place made with the geometry)
+    const wingP = mix(wingS, aF, fold), wingNf = mix(wingN, aFN, fold);
+
+    // the body: widened far off; on the ground the head raised on its neck, turned to look round and down to peck
+    const bx = p.x.div(k).mul(max(float(1), wMin.div(max(aW.y.mul(2), 1e-4))));
+    const by = aW.x.add(py0.sub(aW.x).mul(max(float(1), wMin.div(max(aW.z.mul(2), 1e-4)))));
+    const hw = smoothstep(0.11, 0.17, pz0).mul(isBody);
+    const pk = sin(fract(peckN).mul(Math.PI)).toVar();
+    const hp = pk.mul(1.25).mul(hw), hy = C.z.mul(hw);
+    const hr = fold.mul(0.035).mul(hw);
+    const qy = by.add(hr).sub(0.035 + 0.0), qz = pz0.sub(fold.mul(0.01).mul(hw)).sub(0.13);
+    const cph = cos(hp), sph = sin(hp), cy = cos(hy), sy = sin(hy);
+    const ry1 = qy.mul(cph).sub(qz.mul(sph)), rz1 = qy.mul(sph).add(qz.mul(cph));
+    const bodyP = vec3(bx.mul(cy).add(rz1.mul(sy)), ry1.add(0.035), bx.negate().mul(sy).add(rz1.mul(cy)).add(0.13));
+    const ny1 = nl.y.mul(cph).sub(nl.z.mul(sph)), nz1b = nl.y.mul(sph).add(nl.z.mul(cph));
+    const bodyN = vec3(nl.x.mul(cy).add(nz1b.mul(sy)), ny1, nl.x.negate().mul(sy).add(nz1b.mul(cy)));
+
+    // the legs and feet: from the hip to a foot on the ground (its place in the step), or tucked up in flight
+    const side = aF.x;
+    const lph = fract(walkN.add(select(side.greaterThan(0), float(0), float(0.5))));
+    const stance = lph.lessThan(0.6);
+    const zf = select(stance, float(STRIDE / 2).sub(lph.div(0.6).mul(STRIDE)), float(-STRIDE / 2).add(lph.sub(0.6).div(0.4).mul(STRIDE)));
+    const lift = select(stance, float(0), sin(lph.sub(0.6).div(0.4).mul(Math.PI)).mul(0.03));
+    const gRel = groundY.sub(A.y.add(adj)).div(k);
+    const H = vec3(side.mul(HIP[0]), HIP[1], HIP[2]);
+    const Fg = vec3(side.mul(0.034), gRel.add(0.004).add(lift), zf);
+    const Fa = H.add(vec3(0, legs.mul(-0.11).sub(0.01), legs.mul(-0.045)));
+    const Ft = mix(Fa, Fg, contact).toVar() as N;
+    const J = H.add(Ft).mul(0.5).add(vec3(0, 0, -0.02));
+    const tL = aF.y, ang = aF.z;
+    const ringC = select(tL.lessThan(0.25), H, select(tL.lessThan(0.75), J, Ft));
+    const rr = select(tL.lessThan(0.25), float(0.011), float(0.0055));
+    const legP = ringC.add(vec3(cos(ang).mul(rr), 0, sin(ang).mul(rr)));
+    const legN = vec3(cos(ang), 0, sin(ang));
+    const footP = Ft.add(vec3(aF.y, 0.003, aF.z).mul(max(legs, 0.05)));
+
+    let lp = mix(mix(bodyP, wingP, isWing), p.div(k), step(1.5, part)) as N; // (the tail as made)
+    let ln = mix(mix(bodyN, wingNf, isWing), nl, step(1.5, part)) as N;
+    // the body tips forward to peck, about the hip
+    const bp = pk.mul(0.45);
+    const cbp = cos(bp), sbp = sin(bp);
+    const ly = lp.y.sub(HIP[1]), lz = lp.z.sub(HIP[2]);
+    lp = vec3(lp.x, ly.mul(cbp).sub(lz.mul(sbp)).add(HIP[1]), ly.mul(sbp).add(lz.mul(cbp)).add(HIP[2]));
+    ln = vec3(ln.x, ln.y.mul(cbp).sub(ln.z.mul(sbp)), ln.y.mul(sbp).add(ln.z.mul(cbp)));
+    lp = mix(mix(lp, legP, isLeg), footP, isFoot).mul(k);
+    ln = normalize(mix(mix(ln, legN, isLeg), vec3(0, 1, 0), isFoot));
     // (the body rides a little against the stroke)
     const bob = flap.mul(0.012).mul(sp).negate().mul(k);
-    positionLocal.assign(A.xyz.add(X.mul(lp.x)).add(U2.mul(lp.y.add(bob))).add(Fw.mul(lp.z)));
+    const base = vec3(A.x, A.y.add(adj), A.z);
+    positionLocal.assign(base.add(X.mul(lp.x)).add(U2.mul(lp.y.add(bob))).add(Fw.mul(lp.z)));
     normalLocal.assign(X.mul(ln.x).add(U2.mul(ln.y)).add(Fw.mul(ln.z)));
   }, 'void');
   {
@@ -648,6 +1087,66 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   ctx.world.add(mesh);
   ctx.onDispose(() => { geo.dispose(); base.dispose(); mat.dispose(); });
 
+  // ---- the standing birds' soft shadows on the sand: under the body, and the sun's (if the sun reaches the spot)
+  if (spots.length) {
+    const sg2 = new THREE.InstancedBufferGeometry();
+    sg2.setIndex([0, 2, 1, 0, 3, 2]); // (facing up)
+    sg2.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3));
+    const sb = new Float32Array(spots.length * 4);
+    const L = ctx.sunDirection, Lh = Math.hypot(L.x, L.z) || 1;
+    spots.forEach((sp2, j) => {
+      // lit: the sun's ray from 15 cm over the spot clears the ground for 400 m
+      let lit = 1;
+      const y0 = ctx.heightAt(sp2[0], sp2[1]) + 0.15;
+      for (let d = 1; d < 400 && lit; d += 1) {
+        const x = sp2[0] + (L.x / Lh) * d, z = sp2[1] + (L.z / Lh) * d;
+        if (Math.abs(x) > ctx.slab.width / 2 || Math.abs(z) > ctx.slab.depth / 2) break;
+        if (ctx.heightAt(x, z) > y0 + (d * L.y) / Lh) lit = 0;
+      }
+      const i = nFly + j;
+      sb.set([i, loops[i].period, bird[i * 4 + 2], lit], j * 4);
+    });
+    sg2.setAttribute('aBird', new THREE.InstancedBufferAttribute(sb, 4));
+    sg2.instanceCount = spots.length;
+    const smat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    smat.blending = THREE.CustomBlending;
+    smat.blendSrc = THREE.ZeroFactor;
+    smat.blendDst = THREE.SrcColorFactor;
+    smat.fog = false;
+    smat.toneMapped = false;
+    const uSun = uniform(ctx.sunDirection);
+    const ks = o.species.span / 0.93;
+    // (plain nodes, not a Fn: what the fragment needs goes to it as varyings, the fountains' way)
+    const b = attribute('aBird', 'vec4') as N;
+    const { A, B, adj, groundY } = rowsAt(b.x, b.y, b.z, true);
+    const sun = uSun as N;
+    const hb = max(A.y.add(adj).sub(groundY).sub(STAND_H * k), 0);
+    const offOf = (h: N) => sun.xz.negate().div(max(sun.y, 0.2)).mul(h.add(STAND_H * k * 0.7));
+    const fwv = normalize(vec2(B.x, B.z).add(vec2(1e-5, 0)));
+    const pxz = A.xz.add(offOf(hb).mul(0.5)).add((positionLocal as N).xz.mul(0.32 * ks));
+    smat.positionNode = vec3(pxz.x, groundY.add(0.012), pxz.y);
+    const vFoot = varying(vec4(A.x, A.z, hb, b.w), 'vGullFoot') as N, vHead = varying(fwv, 'vGullHead') as N, vXZ = varying(pxz, 'vGullXZ') as N;
+    {
+      const foot = vFoot.xy, h = vFoot.z, lit = vFoot.w;
+      const fw = vHead, rt = vec2(fw.y.negate(), fw.x);
+      const d0 = vXZ.sub(foot);
+      const e0 = d0.dot(fw).div(0.12 * ks).pow(2).add(d0.dot(rt).div(0.065 * ks).pow(2));
+      const under = e0.mul(-2).exp().mul(0.32).mul(h.div(-0.15).exp());
+      const d1 = d0.sub(offOf(h));
+      const e1 = d1.dot(fw).div(0.14 * ks).pow(2).add(d1.dot(rt).div(0.06 * ks).pow(2));
+      const cast = e1.mul(-1.6).exp().mul(0.5).mul(lit).mul(h.div(-0.35).exp());
+      smat.colorNode = vec3(float(1).sub(under).mul(float(1).sub(cast)));
+    }
+    const smesh = new THREE.Mesh(sg2, smat);
+    smesh.name = 'gulls (shadows on the sand)';
+    smesh.frustumCulled = false;
+    smesh.castShadow = false;
+    smesh.receiveShadow = false;
+    smesh.renderOrder = ctx.order.afterWater;
+    ctx.world.add(smesh);
+    ctx.onDispose(() => { sg2.dispose(); smat.dispose(); });
+  }
+
   const held = q.has('t') ? Number(q.get('t')) : null;
   let lab: number | null = null;
   ctx.onFrame((_dt, t) => {
@@ -663,14 +1162,14 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   };
   const gulls: Gulls = {
     object: mesh,
-    paths: loops.map((l, i) => ({ period: l.period, duty: l.duty, maxBank: l.maxBank, points: Array.from({ length: Math.ceil(l.period) }, (_, s) => at(i, s - bird[i * 4 + 2])) })),
+    paths: loops.map((l, i) => ({ period: l.period, duty: l.duty, maxBank: l.maxBank, ...(l.clear !== undefined ? { clear: l.clear } : {}), points: Array.from({ length: Math.ceil(l.period) }, (_, s) => at(i, s - bird[i * 4 + 2])) })),
     at,
     state(i, t) {
       const l = loops[i], t0 = bird[i * 4 + 2];
       const f = ((((t + t0) / l.period) % 1) + 1) % 1 * S;
       const i0 = Math.floor(f), w = f - i0, i1 = (i0 + 1) % S;
       const L = (a: Float32Array, c: number) => a[i0 * 4 + c] + (a[i1 * 4 + c] - a[i0 * 4 + c]) * w;
-      return { p: [L(l.A, 0), L(l.A, 1), L(l.A, 2)], f: [L(l.B, 0), L(l.B, 1), L(l.B, 2)], bank: L(l.A, 3), flap: L(l.B, 3) };
+      return { p: [L(l.A, 0), L(l.A, 1), L(l.A, 2)], f: [L(l.B, 0), L(l.B, 1), L(l.B, 2)], bank: L(l.A, 3), flap: L(l.B, 3), fold: L(l.C, 0), legs: L(l.D, 0) };
     },
     hold(t) {
       lab = t;
