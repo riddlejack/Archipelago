@@ -10,7 +10,8 @@
 // webgl = mac with ?webgl (no GPU timestamps there: cost by finish-awaited frames). REPEAT=wyoming,australia adds a
 // short mac run of those islands in a fresh browser (the start pose only) to check that numbers repeat. QUERY_<island>
 // adds to an island's address (defaults below: Abisko's 100 m square, Sand to sea's cape). LOCK=0 skips the timing lock
-// (functional checks only: the numbers are then not to be read).
+// (functional checks only: the numbers are then not to be read). LOCKWAIT=s waits that long for the lock (default 900).
+// POSE='{"eye":[x,y,z],"heading":h,"pitch":p,"fov":f}' with PROFILES=low ablates at that pose instead of the low line's worst.
 //
 // Per island (mac): load (ms to ready, bytes, pipelines, memory); the quiet check (no other headless Chrome; the GPU's
 // utilisation with the island paused); a census of the scene; the start pose's cost live (the page's own loop: script
@@ -73,7 +74,7 @@ const lockDir = (() => {
 })();
 function lock(cmd) {
   if (!LOCK) return true;
-  try { execFileSync('sh', [lockSh, cmd, OWNER, '900'], { stdio: 'pipe' }); return true; } catch (e) { console.error(String(e.stderr || e)); return false; }
+  try { execFileSync('sh', [lockSh, cmd, OWNER, process.env.LOCKWAIT ?? '900'], { stdio: 'pipe' }); return true; } catch (e) { console.error(String(e.stderr || e)); return false; }
 }
 const keepLock = () => { if (LOCK && existsSync(lockDir)) { const t = new Date(); try { utimesSync(lockDir, t, t); } catch {} } };
 /** Headless Chromes on the machine other than this run's (by their top process). */
@@ -525,6 +526,20 @@ async function run(island, profName) {
       // place is where the parts are hidden in turn
       const hw = await ev('__island.handle.ctx.slab.width / 2');
       R.low = [];
+      // POSE (json, { eye, heading, pitch, fov? }): ablate at that pose alone (a start view under consideration)
+      const given = process.env.POSE ? JSON.parse(process.env.POSE) : null;
+      if (given) {
+        await ev(`__island.setPose(${JSON.stringify(given)})`);
+        await sleep(2500);
+        R.lowPose = await ev('__island.pose()');
+        const b = await benchRec(40, 'serial', 'turn', 0.1);
+        R.low.push({ at: 'POSE', gpu: b.gpu_busy_med, script: b.script_med, draws: b.draws_med, tris: b.tris_med, passes: b.passes.slice(0, 6) });
+        log(island, 'low', `POSE ${b.gpu_busy_med}`);
+        await ablateHere(R, prof, island);
+        const jpg = await capture(page, { quality: 80, scale: 0.5, width: prof.w, height: prof.h, dpr: prof.dpr });
+        writeFileSync(join(outDir, `low-${island}.jpg`), Buffer.from(jpg, 'base64'));
+        return R;
+      }
       for (const f of [-0.8, -0.5, -0.2, 0.1, 0.4, 0.7]) {
         await ev(`(() => { const ctx = __island.handle.ctx, rig = ctx.rig, x = ${f} * ${hw}; const g = rig.ground ? rig.ground(x, 0) : ctx.heightAt(x, 0); return __island.setPose({ eye: [x, g + 2, 0], heading: -90, pitch: 0 }); })()`);
         await sleep(1200);
