@@ -21,11 +21,21 @@
 // unsunk (the far level: his vantage and the start view draw nothing of the kit, his outlines exact); the unfitted
 // stack at (372, -50), out of his frame, is the loft only. The library's fine level within NEAR, as before.
 //
+// The switch that does not show (r7, third pass): what the footprint fades to is the loft's own paint read per pixel
+// (an atlas per stack over bearing and height, painted by stacks/material.ts's rockPaint: the beds' partings, the
+// burrowed band), and over MORPH the rock's vertices run onto the loft's raw outline (15% of the relief kept) while
+// the loft comes out from behind it, so at FAR_M the rock and the loft are one surface in one paint (stack C at its
+// switch on S2's line: 5.29 levels mean on its pixels, 8.14 before). The paint is the dear part (S2, 120 m: 18.0 ms
+// against 13.6 without it, the old stacks about 15.5): the fine level, within NEAR, where the footprint is under the
+// paint's start, draws without it (S1 10.4 to 12.2 ms against 17 to 19 with it).
+//
 // Lab: window.__stackkit (worker ms, triangles per stack, the silhouettes with ?stackkitsil=1); ?stackkit=0 the
 // stacks as before (no kit, no sink); ?rock=old also leaves them as before; ?stackkitdebug=pieces|sil colours the
 // pieces or the silhouette press (red) and the cover (green); ?stackkitsink=<m>; ?stackkitlod=0 the library's fine level;
 // ?stackkitfar=0 no footprint fade (the first pass), ?stackkitfar=<a>,<b> other bounds; ?stackkitdist=<m> the far level's
-// distance. __stackkit.drawn: the kit's triangles in the frustum [fine, coarse]; .near: the stacks whose rock is drawn.
+// distance; ?stackkit3=0 the second pass (no morph, no paint per pixel), ?stackkitmorph=0|<a>,<b>, ?stackkitpaint=0,
+// ?stackkitnear=paint the paint on the fine level too. __stackkit.drawn: the kit's triangles in the frustum [fine,
+// coarse]; .near: the stacks whose rock is drawn.
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, Frustum, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector4, type Object3D, type Texture } from 'three/webgpu';
 import { atan, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, int, inverseSqrt, max, min, mix, modelWorldMatrix, normalize, positionLocal, positionWorld, smoothstep, sqrt, texture, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
