@@ -127,8 +127,44 @@ export const iceCracks = {
 };
 /** the slot's window in island uv: its corner, and one over its size */
 const slotWin = uniform(new THREE.Vector4(0, 0, 1, 1));
+/**
+ * Round seven (A1): two small windows over the slot. A fracture that is growing or healing is drawn by crack.ts into
+ * a small canvas of its own over a square of the slot (the whole picture there, the other fractures included), so a
+ * frame of growth takes that small canvas to the GPU, not the slot's whole one; where a window is on, the ice reads
+ * it in place of the slot (window 0 over window 1 over the slot). Off, a window holds the black texel and reads
+ * nothing. iceClickWin.set(k, texture, u0, v0, su, sv) puts a texture over that rectangle of island uv (as
+ * iceCracks.window); iceClickWin.set(k, null) takes it off. Both touch the live tops, as setting .texture does.
+ */
+const winBlank = (): THREE.DataTexture => {
+  // (a black texel of its own for each window: three binds one texture once, so a slot holding the slot's own
+  // black texel was bound as that slot and never read the window's canvas)
+  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+};
+const winBlanks = [winBlank(), winBlank()];
+const winSlots = [texture(winBlanks[0]), texture(winBlanks[1])];
+const winRects = [uniform(new THREE.Vector4(0, 0, 1, 1)), uniform(new THREE.Vector4(0, 0, 1, 1))];
+const winOn = [uniform(0), uniform(0)];
+export const iceClickWin = {
+  set(k: number, t: THREE.Texture | null, u0 = 0, v0 = 0, su = 1, sv = 1): void {
+    winSlots[k].value = t ?? winBlanks[k];
+    winRects[k].value.set(u0, v0, 1 / su, 1 / sv);
+    winOn[k].value = t ? 1 : 0;
+    iceCracks.touch();
+  },
+};
 /** the slot at an island uv: R core, G lift, B black ice opened */
-export const clickAt = (uvI: N): N => slot.sample(uvI.sub(slotWin.xy).mul(slotWin.zw)).xyz;
+export const clickAt = (uvI: N): N => {
+  let c: N = slot.sample(uvI.sub(slotWin.xy).mul(slotWin.zw)).xyz;
+  for (const k of [1, 0]) {
+    const q = uvI.sub(winRects[k].xy).mul(winRects[k].zw);
+    const inside = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1)).mul(winOn[k]);
+    c = mix(c, winSlots[k].sample(q).xyz, inside);
+  }
+  return c;
+};
 
 // ---- the cracks: the network as planes (ground-tex.ts crackNet), on the GPU ----
 

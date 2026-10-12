@@ -474,7 +474,7 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       // the team appears with the island, never after it (ISLANDS 12: the island arrives whole, at once)
       if (team) ctx.hold(team.loaded);
       dogs = team;
-      const crack = createCrack(local, env);
+      const crack = createCrack(local, env, ctx.renderer);
       cracks = crack;
       const { x: vx, z: vz } = terrain.doc.vantage;
       pine.object.position.set(vx, terrain.heightAt(vx, vz), vz);
