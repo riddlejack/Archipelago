@@ -37,10 +37,10 @@
 // level colours the runs' ends, the pieces, the scans or the levels; ?kitnor=0 drops the normal map, ?kitsink=<m> the
 // old sheet's sink, ?kitseed=<n> another laying, ?kitfar=<m> the far level's distance, ?kitslots=0 leaves the slots uncarved
 // (kit-lay.ts SLOT), ?kitwalls=stretch round six's.
-import { BufferAttribute, BufferGeometry, Box3, ClippingGroup, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, NoColorSpace, Sphere, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Box3, ClippingGroup, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, Sphere, Vector3 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, mix, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
-import { loadTexture } from '../../textures';
+import { kitAtlases } from '../kit-atlases';
 import { type FaceMeta, type Wall } from './face';
 import { stripBounce } from './bounce';
 import { ALBEDO, SAND, SEA, type CliffTextures } from './material';
@@ -144,14 +144,10 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     },
     [copy],
   );
-  const texP = Promise.all([
-    loadTexture(`${BASE}/diff.webp`, { preview: false, name: 'australia kit diffuse' }),
-    loadTexture(`${BASE}/nor.webp`, { preview: false, name: 'australia kit normal', colorSpace: NoColorSpace }),
-  ]);
+  const texP = kitAtlases(ctx);
   report.ms = performance.now() - t0;
   rock = (async () => {
     const [laid, [diff, nor]] = await Promise.all([laidP, texP]);
-    ctx.onDispose(() => (diff.dispose(), nor.dispose()));
     if (disposed) return;
     report.worker = laid.ms;
     report.pieces = laid.pieces;
