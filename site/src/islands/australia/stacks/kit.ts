@@ -218,20 +218,29 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     };
     interface Live { k: number; sec: number; box: number[]; mesh: [Mesh | null, Mesh]; shown: number }
     const live: Live[] = out.chunks.map((c) => ({ k: c.k, sec: c.sec, box: c.box, mesh: [null, make(c)], shown: 1 }));
-    // the fine level's material is first drawn when the eye comes within NEAR: shown for the reveal's compile on a
-    // coarse chunk's geometry, so its pipeline is made then and not mid-flight (types.ts, forCompile)
-    if (materialNear !== material && live.length) {
-      const pre = new Mesh(live[0].mesh[1].geometry, materialNear);
-      pre.name = 'australia stacks kit (fine material, compile only)';
-      pre.visible = false;
-      pre.castShadow = false;
-      pre.receiveShadow = true;
-      pre.renderOrder = ctx.order.ground;
-      parent.add(pre);
+    // Both materials are first drawn when the eye comes within FAR_M (the coarse) and NEAR (the fine): at the reveal
+    // (the start view, his vantage) every chunk is hidden, so one coarse chunk and a stand-in for the fine material
+    // on its geometry are shown for the reveal's compile, and their pipelines are made then and not mid-flight
+    // (types.ts, forCompile; without it the first approach made the coarse one in flight)
+    if (live.length) {
+      const coarse = live[0].mesh[1];
+      let pre: Mesh | null = null;
+      if (materialNear !== material) {
+        pre = new Mesh(coarse.geometry, materialNear);
+        pre.name = 'australia stacks kit (fine material, compile only)';
+        pre.visible = false;
+        pre.castShadow = false;
+        pre.receiveShadow = true;
+        pre.renderOrder = ctx.order.ground;
+        parent.add(pre);
+      }
       ctx.forCompile(() => {
-        pre.visible = true;
+        const was = coarse.visible;
+        coarse.visible = true;
+        if (pre) pre.visible = true;
         return () => {
-          pre.visible = false;
+          coarse.visible = was;
+          if (pre) pre.visible = false;
         };
       });
     }
