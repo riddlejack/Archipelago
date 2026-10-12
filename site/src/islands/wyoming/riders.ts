@@ -37,8 +37,10 @@
 // descent came in from the east at a rider's height, 3.4 m from one, a horse filling the lower right at progress 0.8).
 // During a descent only (ctx.descent above 0, the flight back included), a rider's fragments near the moving eye drop
 // out by a screen door: a dither (interleaved gradient noise on the pixel) on the fragment's distance to the eye, every
-// one kept beyond FADE_FAR (12 m) and none inside FADE_NEAR (5 m), horse, rider, tack and their shadows alike (the
-// shadows fade by opacity). It comes on over the flight's first 8% and goes off over the flight back's last 8%, so a
+// one kept beyond FADE_FAR (16 m) and none inside FADE_NEAR (5 m), horse, rider, tack and their shadows alike (the
+// shadows fade by opacity). At t 140 the eye closes on the nearest rider at about 1.8 m for each 1% of progress (13.7 m
+// at 0.76, 6.6 m at 0.80, 0.9 m at 0.86: it passes through where a horse is), so the horse thins out over about 12
+// frames (0.75 to 0.81) and none of it is drawn while the eye is within 5 m; at 12 m it took 8 frames, a blink. It comes on over the flight's first 8% and goes off over the flight back's last 8%, so a
 // rider near the eye when Enter is pressed thins out rather than popping; outside a descent nothing changes.
 //
 // LIGHT. The slab's own (creek.ts lightOn: the sun, the sky and the ground's hemisphere, the cumulus' shadows from the
@@ -141,7 +143,7 @@ const PHASES = 100;
 /** metres: a rider's sphere for the view and slab tests (horse, rider and the near shadow; centre 1.2 m up) */
 const REACH = 4;
 /** metres from the eye: during a descent a rider's fragments are all kept beyond FADE_FAR and none inside FADE_NEAR */
-const FADE_FAR = 12;
+const FADE_FAR = 16;
 const FADE_NEAR = 5;
 /** progress over which the screen door comes on at a descent's start (and goes off at the flight back's end) */
 const FADE_IN = 0.08;
