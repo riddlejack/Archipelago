@@ -11,6 +11,7 @@ import * as TSL from 'three/tsl';
 import { ATLAS_COLS, ATLAS_ROWS, CLUMP_TILE0, COTTON_CLUMPS, COTTON_TILES, WILLOW_CLUMP, WILLOW_TILE0, WILLOW_TILES } from './atlas';
 import { BARK_TILE, CLUMP_W, DEAD, DRY, LEAF, NEEDLE, PALE, ROUGH, SPRAY_W, STEM } from './grow';
 import { ROW_SLOTS, SHADE_COLS, type Library } from './library';
+import { groundKeep, laid, type GroundSource } from '../../kit/plants/ground-shade';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
@@ -411,8 +412,11 @@ export function woodMaterial(lib: Library, U: TreeUniforms): THREE.MeshLambertNo
  * Geometry `position` = (-1..1 across, 0, 0..1 along). Instance attributes: iPos (foot), iFoot (tile, half-width,
  * length beyond the foot, crown radius; metres), iSlope (the ground's height above the foot at the three farther
  * stations, and its rise per metre across).
+ * With `ground` (round seven, the kit's ground-shade.ts; the bend passes its slab's own surface): the geometry is
+ * shadeGrid's, the strip laid on that ground vertex by vertex (the stations unused), every fragment standing over it
+ * faded out, so no shade stands in the air where the ground falls away along its length (the riverbank's crest).
  */
-export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number): THREE.MeshBasicNodeMaterial {
+export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number, ground: GroundSource | null = null): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
   m.blending = THREE.CustomBlending;
   m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.DstColorFactor; m.blendDst = THREE.ZeroFactor;
@@ -426,11 +430,10 @@ export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number): THRE
   const along = a0.mul(select(a0.greaterThan(0), stretch, float(1))), cross1 = u.mul(iFoot.y);
   const v3 = v.mul(3);
   const h = iSlope.x.mul(clamp(v3, 0, 1)).add(iSlope.y.sub(iSlope.x).mul(clamp(v3.sub(1), 0, 1))).add(iSlope.z.sub(iSlope.y).mul(clamp(v3.sub(2), 0, 1)));
-  m.positionNode = vec3(
-    iPos.x.add(away.x.mul(along)).sub(away.y.mul(cross1)),
-    iPos.y.add(h).add(cross1.mul(iSlope.w)).add(lift),
-    iPos.z.add(away.y.mul(along)).add(away.x.mul(cross1)),
-  );
+  const at = vec2(iPos.x.add(away.x.mul(along)).sub(away.y.mul(cross1)), iPos.z.add(away.y.mul(along)).add(away.x.mul(cross1)));
+  const planeY = iPos.y.add(h).add(cross1.mul(iSlope.w));
+  const wy = ground ? laid(ground, at, planeY, float(0), lift) : planeY.add(lift);
+  m.positionNode = vec3(at.x, wy, at.y);
   const tile = iFoot.x.toVarying('vTShadeTile'), crownR = iFoot.w.toVarying('vTShadeCrown');
   const uv = vec2(u.mul(0.5).add(0.5), v).toVarying('vTShadeUv');
   const from = vec2(cross1, along).toVarying('vTShadeFrom');
@@ -441,7 +444,8 @@ export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number): THRE
   const open = float(1).sub(float(1).sub(U.underCrown).mul(float(1).sub(smoothstep(crownR.mul(0.25), crownR.mul(1.1), length(from)))));
   // (iPos.w: 1 for a tree alone, less in a stand, where five and six shades lie over one another: each is weakened
   // so that together they come to about one tree's shade, since the light can only be stopped once)
-  m.colorNode = pow(U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open)), vec3(iPos.w.toVarying('vTShadeW')));
+  const k = pow(U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open)), vec3(iPos.w.toVarying('vTShadeW')));
+  m.colorNode = ground ? mix(vec3(1), k, groundKeep(ground, vec3(at.x, wy, at.y).toVarying('vTShadeAt'), lift, float(0))) : k;
   m.opacityNode = float(1);
   return m;
 }

@@ -26,6 +26,7 @@ import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes }
 import { FAR_K0, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 import { CHUNK, FarChunks, bakeFar, farMaterial, type FarAtlas } from './far';
 import { Batch, NAMES } from './batch';
+import { COARSE_GRID, FINE_PX, SHRUB_GRID, gridIndices, gridTriangles, groundOf, shadeGrid, type GroundSource } from '../../kit/plants/ground-shade';
 
 export type { Look, Trail } from './field';
 export { placeFromField, sampler, type FieldRasters, type Placement, type Raster } from './place';
@@ -61,6 +62,10 @@ export interface SageOptions {
   shadowMap?: boolean;
   /** draw each plant's shade on the ground (default true; turn off where a fine shadow map already does it) */
   groundShade?: boolean;
+  /** the ground the shade is laid on (the kit's ground-shade.ts; the bend passes its slab's own surface, latticeGround),
+   *  in the object's frame (x east, z south): each plant's shade a strip along the sun's bearing laid on it vertex by
+   *  vertex, never standing in the air where the ground falls away. Absent: the old square on the plane at the foot. */
+  ground?: GroundSource;
   /** the plants already placed from mapped fields (placeFromField): density, trail and look's layers are then not used */
   placement?: Placement;
   /** draw the shrubs under about 20 device px per metre as the far level's cards (far.ts; default true). minPx is then the cards' own cut. */
@@ -251,12 +256,24 @@ export function createSage(o: SageOptions): Sage {
     woodBase.setAttribute('position', new THREE.BufferAttribute(p, 3));
     woodBase.setIndex(new THREE.BufferAttribute(ix, 1));
   }
-  const shadeBase = new THREE.BufferGeometry();
-  shadeBase.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3));
-  shadeBase.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 1, 2, 3]), 1));
+  // the shade: a strip laid on the ground passed (the kit's ground-shade.ts), or the old square. On the ground, a
+  // shrub of the view's own whose shade is FINE_PX long on screen or more is laid on SHRUB_GRID, the rest and the far
+  // level's on COARSE_GRID, and the held plants (the nearest) on SHRUB_GRID; one material, one pipeline
+  const ground = groundOf(o.ground);
+  let shadeBase: THREE.BufferGeometry, fineBase: THREE.BufferGeometry | null = null, shadeRange = 6, shadeTri = 2;
+  const fineRange = gridIndices(SHRUB_GRID), fineTri = gridTriangles(SHRUB_GRID);
+  if (ground) {
+    shadeBase = shadeGrid(COARSE_GRID);
+    fineBase = shadeGrid(SHRUB_GRID);
+    shadeRange = gridIndices(COARSE_GRID); shadeTri = gridTriangles(COARSE_GRID);
+  } else {
+    shadeBase = new THREE.BufferGeometry();
+    shadeBase.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3));
+    shadeBase.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 1, 2, 3]), 1));
+  }
 
   const leafSizes = tierSizes(12, MAX_BLADES), woodSizes = tierSizes(8, MAX_WOOD);
-  let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null;
+  let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null, shadeFine: Batch | null = null;
   /** HELD: the held plants' own draws (the part of them the view holds, cut each frame) */
   let hLeaves: Batch[] = [], hWood: Batch[] = [], hShade: Batch | null = null;
   const allBatches = (): Batch[] => [...leaves, ...wood, ...hLeaves, ...hWood];
@@ -270,6 +287,7 @@ export function createSage(o: SageOptions): Sage {
       showing = false;
       for (const b of allBatches()) b.mesh.visible = b.count > 0;
       if (shade) shade.mesh.visible = shade.count > 0;
+      if (shadeFine) shadeFine.mesh.visible = shadeFine.count > 0;
       if (hShade) hShade.mesh.visible = hShade.count > 0;
     }
   };
@@ -301,7 +319,7 @@ export function createSage(o: SageOptions): Sage {
       blocks = pc.blocks;
       stat.prepared = { placeMs: pc.placeMs, cellsMs: pc.cellsMs, cells: pc.cells.size, blocks: pc.blocks.length, at: P!.timings };
     }
-    const leaf = leafMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03);
+    const leaf = leafMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03, false, ground);
     materials.push(leaf, bark, under);
     leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
     wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
@@ -323,11 +341,17 @@ export function createSage(o: SageOptions): Sage {
     hLeaves.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR - leafSizes.length - i; b.mesh.name = 'sage held leaves ' + i; });
     hWood.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR + 1; b.mesh.name = 'sage held wood ' + i; });
     if (o.groundShade !== false) {
-      shade = new Batch(shadeBase, 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
+      shade = new Batch(shadeBase, shadeRange, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -10; // before any other transparent thing: it darkens the ground and nothing else
       shade.mesh.name = 'sage shade';
       object.add(shade.mesh);
-      hShade = new Batch(shadeBase, 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
+      if (fineBase) {
+        shadeFine = new Batch(fineBase, fineRange, under, ['iPos', 'iFoot', 'iSlope'], 256);
+        shadeFine.mesh.renderOrder = -10;
+        shadeFine.mesh.name = 'sage shade (grid)';
+        object.add(shadeFine.mesh);
+      }
+      hShade = new Batch(fineBase ?? shadeBase, fineBase ? fineRange : 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
       hShade.mesh.renderOrder = -10;
       hShade.mesh.name = 'sage held shade';
       object.add(hShade.mesh);
@@ -339,7 +363,7 @@ export function createSage(o: SageOptions): Sage {
     if (!lib || !field || atlas || !farWanted) return;
     atlas = bakeFar(r, lib, U, { leaf: leafBase, wood: woodBase, leafSizes, woodSizes });
     const sunUp0 = Math.max(0.26, U.sun.value.y);
-    far = new FarChunks(field, lib, atlas, farMaterial(atlas, U), o.groundShade !== false ? shadeMaterial(lib, U, 0.03, true) : null, shadeBase, () => Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp0);
+    far = new FarChunks(field, lib, atlas, farMaterial(atlas, U), o.groundShade !== false ? shadeMaterial(lib, U, 0.03, true, ground) : null, shadeBase, () => Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp0);
     object.add(far.group);
     farRho = 0;
     for (let i = 0; i < atlas.rho.length; i++) if (atlas.tile[i] >= 0) farRho = Math.max(farRho, atlas.rho[i] * 1.18);
@@ -548,6 +572,9 @@ export function createSage(o: SageOptions): Sage {
     for (const b of leaves) b.stage();
     for (const b of wood) b.stage();
     if (shade) shade.stage();
+    if (shadeFine) shadeFine.stage();
+    // (the budget charges the shade the old square's two triangles a plant whatever grid it is laid on; the stats
+    // count what it draws)
     let woodTris = 0, shadeTris = 0;
     const sunUp = Math.max(0.26, U.sun.value.y), sunReach = Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp;
     // A plant draws the segments whose half-width is at least `px` of a pixel: the list is thickest first, so that is
@@ -587,7 +614,11 @@ export function createSage(o: SageOptions): Sage {
         if (tracing) vWood[i] = lo;
       }
       if (shade) {
-        if (mine) { shadeRec(shade.staged, shade.put(), P, q, sunReach); shadeOwn += 2; }
+        if (mine) {
+          const fine = shadeFine !== null && (p.params.height * P[q + P_SCALE] * 0.85 * sunReach + 2 * (p.footHalf * P[q + P_SCALE] * 1.42 + 0.1)) * vS[i] >= FINE_PX;
+          const sb = fine ? shadeFine! : shade;
+          shadeRec(sb.staged, sb.put(), P, q, sunReach); shadeOwn += fine ? fineTri : shadeTri;
+        }
         shadeTris += 2;
       }
       if ((k & 511) === 511 && over()) yield;
@@ -631,6 +662,7 @@ export function createSage(o: SageOptions): Sage {
     for (const b of leaves) { b.commit(); if (b.count) draws++; }
     for (const b of wood) { b.commit(); if (b.count) draws++; }
     if (shade) { shade.commit(); if (shade.count) draws++; }
+    if (shadeFine) { shadeFine.commit(); if (shadeFine.count) draws++; }
     U.selRow.value.set(e[3], e[7], e[11], e[15]);
     U.selPxK.value = pxK;
     // HELD: the new set (if one was decided) becomes the drawn one with this selection, which leaves its plants out;
@@ -980,7 +1012,7 @@ export function createSage(o: SageOptions): Sage {
     },
     forCompile() {
       for (const b of allBatches()) { b.reserve(Math.max(64, b.count * 2)); b.mesh.visible = true; }
-      for (const b of [shade, hShade]) if (b) { b.reserve(b.count * 2); b.mesh.visible = true; }
+      for (const b of [shade, shadeFine, hShade]) if (b) { b.reserve(Math.max(64, b.count * 2)); b.mesh.visible = true; }
       showing = true;
     },
     stats() {
@@ -994,12 +1026,12 @@ export function createSage(o: SageOptions): Sage {
     },
     dispose() {
       disposed = true;
-      for (const b of [...allBatches(), ...(shade ? [shade] : []), ...(hShade ? [hShade] : [])]) { object.remove(b.mesh); b.dispose(); }
+      for (const b of [...allBatches(), ...(shade ? [shade] : []), ...(shadeFine ? [shadeFine] : []), ...(hShade ? [hShade] : [])]) { object.remove(b.mesh); b.dispose(); }
       for (const m of materials) m.dispose();
       if (far) { object.remove(far.group); far.dispose(); }
       atlas?.dispose();
       object.remove(tap); tap.geometry.dispose(); (tap.material as THREE.Material).dispose();
-      leafBase.dispose(); woodBase.dispose(); shadeBase.dispose();
+      leafBase.dispose(); woodBase.dispose(); shadeBase.dispose(); fineBase?.dispose();
       lib?.dispose();
     },
   };
