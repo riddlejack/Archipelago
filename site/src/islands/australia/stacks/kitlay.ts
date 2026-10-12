@@ -49,7 +49,7 @@ export interface LayInput {
   /** Measure the silhouettes from his camera, before against after. */
   sil: boolean;
 }
-export interface KitChunk { stack: string; pos: Float32Array; nor: Int8Array; uv: Uint16Array; col: Uint8Array; lit: Uint8Array; index: Uint16Array | Uint32Array; tris: number; box: number[] }
+export interface KitChunk { stack: string; k: number; sec: number; level: number; pos: Float32Array; nor: Int8Array; uv: Uint16Array; col: Uint8Array; lit: Uint8Array; index: Uint16Array | Uint32Array; tris: number; box: number[] }
 export interface SilRow { stack: string; rows: number; maxL: number; maxR: number; p95: number; out: number; dump?: number[][] }
 export interface LayOutput {
   chunks: KitChunk[];
@@ -208,7 +208,7 @@ function read(f: Float32Array, w: number, NY: number, b: number, ry: number, c: 
   return a * (1 - fr) + d * fr;
 }
 
-export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOutput {
+export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOutput & { fine: (k: number, sec: number) => KitChunk | null } {
   const t0 = performance.now();
   const { pos, tint, shade, index } = inp;
   const nv = pos.length / 3;
@@ -479,89 +479,14 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
     return out;
   });
 
-  // ---- the laying, stack by stack (deterministic)
-  let seed = 20261012 + inp.seed;
-  const rand = (): number => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const H = TIER.step + TIER.over + 2 * TIER.jitter;
-  const chunks: KitChunk[] = [];
-  const report: LayOutput['report'] = { ms: 0, sheetMs, layMs: 0, pieces: 0, triangles: 0, vertices: 0, stacks: {}, sil: [] };
-  const level = Math.max(0, Math.min(1, inp.lod));
-  for (let k = 0; k < sheets.length; k++) {
+  // ---- a chunk's geometry (a sector of a stack's girth, every tier) at a level of the library
+  const piecesOf: Piece[][] = [];
+  const secsOf: number[] = [];
+  function buildChunk(k: number, sec: number, lv: number): KitChunk | null {
     const sh = sheets[k];
     const st = inp.stacks[k];
-    const pieces: Piece[] = [];
-    const y0 = inp.level + FOOT - 0.4;
-    const nTier = Math.max(1, Math.ceil((sh.top - CAP[1] - y0) / TIER.step));
-    const rowOf = (y: number): number => Math.max(0, Math.min(sh.NY - 1, Math.round((y - sh.yLo) / DYS)));
-    const Gmax = Math.max(...Array.from(sh.G));
-    const nSec = Math.max(1, Math.round(Gmax / 28));
-    for (let tier = 0; tier < nTier; tier++) {
-      const yT = y0 + tier * TIER.step;
-      const Gt = sh.G[rowOf(yT + H / 2)];
-      const s0 = -rand() * 6;
-      let s = s0;
-      const end = s0 + Gt + OVER;
-      const mix = MIX[Math.min(MIX.length - 1, Math.floor((tier / Math.max(1, nTier - 1)) * MIX.length))];
-      while (s < end - OVER * 0.5) {
-        let len = LEN[0] + rand() * (LEN[1] - LEN[0]);
-        if (end - (s + len) < LEN[0] * 0.6) len = Math.max(LEN[0] * 0.6, end - s);
-        let r = rand();
-        let kk = 0;
-        while (kk < mix.length - 1 && r > mix[kk]) r -= mix[kk++];
-        const sc = kit.scans[kk];
-        let best: { u0: number; lo: number; hi: number; cost: number } | null = null;
-        for (let tr = 0; tr < 16; tr++) {
-          const u0 = sc.x0 + 0.5 + rand() * Math.max(0, sc.x1 - sc.x0 - 1 - len);
-          let lo = -Infinity;
-          let hi = Infinity;
-          let rough = 0;
-          for (let c = Math.floor(u0 - sc.x0); c < Math.min(sc.ncol, Math.ceil(u0 + len - sc.x0)); c++) {
-            lo = Math.max(lo, sc.foot[c] ?? Infinity);
-            hi = Math.min(hi, sc.top[c] ?? -Infinity);
-            rough = Math.max(rough, ROUGH[kk][c] ?? 0);
-          }
-          lo += 0.15;
-          hi -= 0.35;
-          const cost = Math.max(0, H / 1.25 - (hi - lo)) * 1.2 + rough;
-          if (!best || cost < best.cost) best = { u0, lo, hi, cost };
-        }
-        const avail = Math.max(1, best!.hi - best!.lo);
-        const sv = Math.min(1.6, Math.max(1, H / avail));
-        const v0 = tier === 0 ? best!.lo : best!.lo + rand() * Math.max(0, avail - H);
-        const y = yT - TIER.jitter + (tier === 0 ? 0 : (rand() * 2 - 1) * TIER.jitter);
-        const mid = (((s + len / 2) / Gt) % 1 + 1) % 1;
-        pieces.push({ k: kk, s, len, y, h: H, u0: best!.u0, v0, sv, mirror: rand() < 0.5, bias: 0, G: Gt, sec: Math.min(nSec - 1, Math.floor(mid * nSec)) });
-        s += len - OVER;
-      }
-    }
-    for (const p of pieces) {
-      const L = libs[p.k][1];
-      const sc = kit.scans[p.k];
-      let sum = 0;
-      let n = 0;
-      for (let c = Math.floor(p.u0 - sc.x0); c < Math.min(sc.ncol, Math.ceil(p.u0 + p.len - sc.x0)); c++) {
-        for (let t = L.cols[c] * 3; t < L.cols[c + 1] * 3; t += 3) {
-          const v = L.index[t];
-          const vv = L.pos[v * 3 + 1] * Q;
-          if (vv < p.v0 || vv > p.v0 + p.h / p.sv) continue;
-          sum += L.pos[v * 3 + 2] * Q;
-          n++;
-        }
-      }
-      p.bias = n ? -sum / n : 0;
-    }
-    report.pieces += pieces.length;
-
-    // ---- the geometry, a chunk per sector of the girth
-    let stTris = 0;
-    for (let sec = 0; sec < nSec; sec++) {
-      const list = pieces.filter((p) => p.sec === sec);
-      if (!list.length) continue;
+    const list = (piecesOf[k] ?? []).filter((p) => p.sec === sec);
+    if (!sh || !list.length) return null;
       const P: number[] = [];
       const NR: number[] = [];
       const UV: number[] = [];
@@ -570,7 +495,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
       const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (const p of list) {
         const sc = kit.scans[p.k];
-        const L = libs[p.k][level];
+        const L = libs[p.k][lv];
         const used: number[] = [];
         const base = P.length / 3;
         const vTop = p.v0 + p.h / p.sv;
@@ -664,7 +589,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
         }
         for (const v of used) L.remap[v] = -1;
       }
-      if (!IX.length) continue;
+      if (!IX.length) return null;
       const nvk = P.length / 3;
       const norOut = new Int8Array(nvk * 3);
       const col = new Uint8Array(nvk * 4);
@@ -686,9 +611,96 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
         lit[i * 4 + 3] = u8(AT[i * 8 + 7]);
       }
       const ix = nvk > 65535 ? Uint32Array.from(IX) : Uint16Array.from(IX);
-      chunks.push({ stack: st.name, pos: Float32Array.from(P), nor: norOut, uv: Uint16Array.from(UV), col, lit, index: ix, tris: IX.length / 3, box });
-      stTris += IX.length / 3;
-      report.vertices += nvk;
+      return { stack: st.name, k, sec, level: lv, pos: Float32Array.from(P), nor: norOut, uv: Uint16Array.from(UV), col, lit, index: ix, tris: IX.length / 3, box };
+  }
+
+  // ---- the laying, stack by stack (deterministic)
+  let seed = 20261012 + inp.seed;
+  const rand = (): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const H = TIER.step + TIER.over + 2 * TIER.jitter;
+  const chunks: KitChunk[] = [];
+  const report: LayOutput['report'] = { ms: 0, sheetMs, layMs: 0, pieces: 0, triangles: 0, vertices: 0, stacks: {}, sil: [] };
+  const level = Math.max(0, Math.min(1, inp.lod));
+  for (let k = 0; k < sheets.length; k++) {
+    const sh = sheets[k];
+    const st = inp.stacks[k];
+    const pieces: Piece[] = [];
+    const y0 = inp.level + FOOT - 0.4;
+    const nTier = Math.max(1, Math.ceil((sh.top - CAP[1] - y0) / TIER.step));
+    const rowOf = (y: number): number => Math.max(0, Math.min(sh.NY - 1, Math.round((y - sh.yLo) / DYS)));
+    const Gmax = Math.max(...Array.from(sh.G));
+    const nSec = Math.max(1, Math.round(Gmax / 28));
+    for (let tier = 0; tier < nTier; tier++) {
+      const yT = y0 + tier * TIER.step;
+      const Gt = sh.G[rowOf(yT + H / 2)];
+      const s0 = -rand() * 6;
+      let s = s0;
+      const end = s0 + Gt + OVER;
+      const mix = MIX[Math.min(MIX.length - 1, Math.floor((tier / Math.max(1, nTier - 1)) * MIX.length))];
+      while (s < end - OVER * 0.5) {
+        let len = LEN[0] + rand() * (LEN[1] - LEN[0]);
+        if (end - (s + len) < LEN[0] * 0.6) len = Math.max(LEN[0] * 0.6, end - s);
+        let r = rand();
+        let kk = 0;
+        while (kk < mix.length - 1 && r > mix[kk]) r -= mix[kk++];
+        const sc = kit.scans[kk];
+        let best: { u0: number; lo: number; hi: number; cost: number } | null = null;
+        for (let tr = 0; tr < 16; tr++) {
+          const u0 = sc.x0 + 0.5 + rand() * Math.max(0, sc.x1 - sc.x0 - 1 - len);
+          let lo = -Infinity;
+          let hi = Infinity;
+          let rough = 0;
+          for (let c = Math.floor(u0 - sc.x0); c < Math.min(sc.ncol, Math.ceil(u0 + len - sc.x0)); c++) {
+            lo = Math.max(lo, sc.foot[c] ?? Infinity);
+            hi = Math.min(hi, sc.top[c] ?? -Infinity);
+            rough = Math.max(rough, ROUGH[kk][c] ?? 0);
+          }
+          lo += 0.15;
+          hi -= 0.35;
+          const cost = Math.max(0, H / 1.25 - (hi - lo)) * 1.2 + rough;
+          if (!best || cost < best.cost) best = { u0, lo, hi, cost };
+        }
+        const avail = Math.max(1, best!.hi - best!.lo);
+        const sv = Math.min(1.6, Math.max(1, H / avail));
+        const v0 = tier === 0 ? best!.lo : best!.lo + rand() * Math.max(0, avail - H);
+        const y = yT - TIER.jitter + (tier === 0 ? 0 : (rand() * 2 - 1) * TIER.jitter);
+        const mid = (((s + len / 2) / Gt) % 1 + 1) % 1;
+        pieces.push({ k: kk, s, len, y, h: H, u0: best!.u0, v0, sv, mirror: rand() < 0.5, bias: 0, G: Gt, sec: Math.min(nSec - 1, Math.floor(mid * nSec)) });
+        s += len - OVER;
+      }
+    }
+    for (const p of pieces) {
+      const L = libs[p.k][1];
+      const sc = kit.scans[p.k];
+      let sum = 0;
+      let n = 0;
+      for (let c = Math.floor(p.u0 - sc.x0); c < Math.min(sc.ncol, Math.ceil(p.u0 + p.len - sc.x0)); c++) {
+        for (let t = L.cols[c] * 3; t < L.cols[c + 1] * 3; t += 3) {
+          const v = L.index[t];
+          const vv = L.pos[v * 3 + 1] * Q;
+          if (vv < p.v0 || vv > p.v0 + p.h / p.sv) continue;
+          sum += L.pos[v * 3 + 2] * Q;
+          n++;
+        }
+      }
+      p.bias = n ? -sum / n : 0;
+    }
+    report.pieces += pieces.length;
+
+    piecesOf[k] = pieces;
+    secsOf[k] = nSec;
+    let stTris = 0;
+    for (let sec = 0; sec < nSec; sec++) {
+      const ch = buildChunk(k, sec, level);
+      if (!ch) continue;
+      chunks.push(ch);
+      stTris += ch.tris;
+      report.vertices += ch.pos.length / 3;
     }
     report.triangles += stTris;
     report.stacks[st.name] = { pieces: pieces.length, triangles: stTris, girth: +Gmax.toFixed(1), top: +sh.top.toFixed(1) };
@@ -801,5 +813,5 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
     }
   }
   report.ms = performance.now() - t0;
-  return { chunks, sinkIdx: Uint32Array.from(sIdx), sinkD: Float32Array.from(sD), report };
+  return { chunks, sinkIdx: Uint32Array.from(sIdx), sinkD: Float32Array.from(sD), report, fine: (k: number, sec: number) => buildChunk(k, sec, 0) };
 }

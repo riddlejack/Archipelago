@@ -39,8 +39,8 @@ const SINK = 1.3;
 /** Stacks shorter than this keep the loft alone (the low hugged rocks, the annexes). */
 const MIN_HEIGHT = 10;
 
-export const report: { on: boolean; ms: number; fetchMs: number; workerMs: number; applyMs: number; postMs: number; meshes: number; error: string | null; lay: LayOutput['report'] | null } = {
-  on: false, ms: 0, fetchMs: 0, workerMs: 0, applyMs: 0, postMs: 0, meshes: 0, error: null, lay: null,
+export const report: { on: boolean; triangles: number[]; fineMs: number; ms: number; fetchMs: number; workerMs: number; applyMs: number; postMs: number; meshes: number; error: string | null; lay: LayOutput['report'] | null } = {
+  on: false, triangles: [0, 0], fineMs: 0, ms: 0, fetchMs: 0, workerMs: 0, applyMs: 0, postMs: 0, meshes: 0, error: null, lay: null,
 };
 
 let pending: Promise<void> = Promise.resolve();
@@ -96,12 +96,12 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     worker.onerror = (e) => resolve({ ok: false, error: e.message || 'worker error' });
     worker.postMessage({ base: new URL(BASE, location.href).href, input });
   }).then(async (msg) => {
-    worker.terminate();
     report.workerMs = performance.now() - tp;
     if (disposed) return;
     if (!msg.ok || !msg.out) {
       report.error = msg.error ?? 'no result';
       console.warn('australia stacks kit: the laying failed, the stacks stay as they were', report.error);
+      worker.terminate();
       return;
     }
     const [diff, nor] = await texP;
@@ -122,17 +122,80 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     P.needsUpdate = true;
     const material = kitMaterial(ctx, diff, nor);
     ctx.onDispose(() => material.dispose());
-    for (const c of out.chunks) {
+    const make = (c: KitChunk): Mesh => {
       const m = new Mesh(geometryOf(c), material);
-      m.name = `australia stacks kit ${c.stack}`;
+      m.name = `australia stacks kit ${c.stack} ${c.sec} L${c.level}`;
       // the rock does not cast: the loft behind it casts the stack's shadow
       m.castShadow = false;
       m.receiveShadow = true;
       m.renderOrder = ctx.order.ground;
       m.userData.triangles = c.tris;
       parent.add(m);
-      ctx.onDispose(() => m.geometry.dispose());
-    }
+      return m;
+    };
+    interface Live { k: number; sec: number; box: number[]; mesh: [Mesh | null, Mesh]; shown: number }
+    const live: Live[] = out.chunks.map((c) => ({ k: c.k, sec: c.sec, box: c.box, mesh: [null, make(c)], shown: 1 }));
+    ctx.onDispose(() => {
+      for (const L of live) for (const m of L.mesh) m?.geometry.dispose();
+    });
+    // the fine level (the library's level 0, about four times the triangles) within NEAR of the camera: one chunk at
+    // a time asked of the worker AHEAD metres before it is wanted, shown once it is whole, let go past DROP
+    const NEAR = 40;
+    const AHEAD = 30;
+    const DROP = NEAR + AHEAD + 25;
+    let asked: Live | null = null;
+    const failed = new Set<Live>();
+    worker.onmessage = (e) => {
+      const d = e.data as { ok: boolean; fine?: [number, number]; chunk?: KitChunk | null; ms?: number };
+      const L = asked;
+      asked = null;
+      if (disposed || !L) return;
+      if (!d.ok || !d.chunk) {
+        failed.add(L);
+        return;
+      }
+      report.fineMs = Math.max(report.fineMs, d.ms ?? 0);
+      const m = make(d.chunk);
+      m.visible = false;
+      L.mesh[0] = m;
+      ctx.requestFrame();
+    };
+    const dist = (b: number[], x: number, y: number, z: number): number =>
+      Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5]));
+    const step = (): void => {
+      const c = ctx.camera.position;
+      if (!asked) {
+        let near: Live | null = null;
+        let nd = NEAR + AHEAD;
+        for (const L of live) {
+          const d = dist(L.box, c.x, c.y, c.z);
+          if (d < nd && !L.mesh[0] && !failed.has(L)) (nd = d), (near = L);
+        }
+        if (near) {
+          asked = near;
+          worker.postMessage({ fine: [near.k, near.sec] });
+        }
+      }
+      const tris = [0, 0];
+      for (const L of live) {
+        const d = dist(L.box, c.x, c.y, c.z);
+        const want = d < NEAR && L.mesh[0] ? 0 : 1;
+        if (want !== L.shown) {
+          L.mesh[L.shown]!.visible = false;
+          L.mesh[want]!.visible = true;
+          L.shown = want;
+        }
+        if (L.mesh[0] && L.shown === 1 && d > DROP) {
+          parent.remove(L.mesh[0]);
+          L.mesh[0].geometry.dispose();
+          L.mesh[0] = null;
+        }
+        tris[L.shown] += L.mesh[L.shown]!.userData.triangles as number;
+      }
+      report.triangles = tris;
+    };
+    step();
+    ctx.onFrame(step);
     report.meshes = out.chunks.length;
     ctx.shadows.invalidate();
     report.applyMs = performance.now() - ta;
