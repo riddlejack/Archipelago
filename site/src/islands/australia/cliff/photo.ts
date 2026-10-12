@@ -24,7 +24,7 @@
 // Its cost: the face's own shader still runs under it (the output is mixed at the end), plus one RGBA16F texture of
 // the crop (colour and his depth) sampled once; the crop is decoded, inverted and rasterised at mount.
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, RGBAFormat, Vector3, type NodeMaterial } from 'three/webgpu';
-import { attribute, cameraPosition, dFdx, dFdy, dot, float, min, mix, normalize, output, positionWorld, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { If, Fn, attribute, cameraPosition, dFdx, dFdy, dot, float, min, mix, normalize, output, positionWorld, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { beforeToneMapping } from '../../renderer';
 import type { IslandContext } from '../../types';
 import { AXIS_TARGET, PHOTO, PHOTO_ROLL } from '../arrival';
@@ -269,12 +269,24 @@ export async function photoRock(ctx: IslandContext, targets: PhotoTarget[], wall
       const s: N = attribute('cliff', 'vec4').x;
       inStretch = step(s, 9999).mul(smoothstep(sa, sa + FADE_S, s)).mul(float(1).sub(smoothstep(sb - FADE_S, sb, s)));
     }
-    const wgt: N = inStretch.mul(inFrame).mul(seen).mul(facing).mul(holds).mul(near);
     const m = material as unknown as { outputNode: N; needsUpdate: boolean };
+    // (round seven) the layer's work (his texture's sample, the depth test) only while the eye is within FADE of his
+    // vantage: a branch on the camera's uniform, the same for every pixel of the draw, so the descent and free flight
+    // pay nothing for it until its last metres (the review build's descent ran at 33 ms a frame with it everywhere,
+    // 16.8 without); the derivatives are taken before the branch (types.ts, the black-pixel hazard)
     m.outputNode =
       ctx.query.get('photodebug') === '1'
         ? vec4(vec3(seen.mul(facing), holds, inStretch.mul(inFrame)).mul(0.8).add(0.02), output.a)
-        : vec4(mix(output.rgb, photo, wgt), output.a);
+        : fadeM > 0
+          ? Fn(() => {
+              const c: N = output.rgb.toVar();
+              const h: N = holds.toVar();
+              If(cameraPosition.distance(uEye).lessThan(fadeM), () => {
+                c.assign(mix(c, photo, inStretch.mul(inFrame).mul(seen).mul(facing).mul(h).mul(near)));
+              });
+              return vec4(c, output.a);
+            })()
+          : vec4(mix(output.rgb, photo, inStretch.mul(inFrame).mul(seen).mul(facing).mul(holds)), output.a);
     m.needsUpdate = true;
   }
   console.info(`australia rock=photo: crop ${x0},${y0} ${cw}x${ch}, made in ${(performance.now() - t0).toFixed(0)} ms`);
