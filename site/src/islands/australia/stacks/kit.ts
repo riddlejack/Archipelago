@@ -1,0 +1,199 @@
+// Round seven: the kit's scanned rock on the sea stacks (Jack's ruling, October 12: kit rock on all cliff walls and stacks). stacks.ts calls startKit() with the loft's buffers once its mesh is made; the laying runs in
+// a worker (stacks/kit-worker.ts over stacks/kitlay.ts, whose head says how the rock is bent round each stack) while
+// the rest of the island mounts, and def.ts awaits stackKitReady() before the first frame.
+//
+// What this file does on the main thread: sends the loft's buffers (a copy) and the stacks' centres to the worker;
+// when the rock comes back, sinks the loft behind it (its position attribute, in place, before its first upload) and
+// draws it after the rock (renderOrder ground + 1, so the loft's dear fragments fail the depth test where the rock
+// covers), and makes a mesh per chunk (a stack's girth in sectors of about 28 m) with the material below.
+//
+// The material (copied from cliff/kit.ts, r6, to share after both land: the scan's normal map on a frame from the
+// screen derivatives, its tone about its mean at DETAIL, its occlusion from the normal map's blue): the colour is the
+// stacks' own paint at that point of the loft (loft.ts: the bed's colour per height from his cover, the stains, the
+// red-brown cap, the wet foot and the weed, the treads' lichen) times the scan's detail; the light is the stacks'
+// (stacks/material.ts): the loft's sky share and sun visibility, the sea's and the surf's light thrown back
+// (groundBounce over surfAlbedo), wet darker and glossier where the swash and the sea's live memory say so.
+//
+// Lab: window.__stackkit (worker ms, triangles per stack, the silhouettes with ?stackkitsil=1); ?stackkit=0 the
+// stacks as before (no kit, no sink); ?rock=old also leaves them as before; ?stackkitdebug=pieces|sil colours the
+// pieces or the silhouette press (red) and the cover (green); ?stackkitsink=<m>; ?stackkitlod=0 the library's fine level.
+import { BufferAttribute, BufferGeometry, Mesh, MeshStandardNodeMaterial, NoColorSpace, type Object3D, type Texture } from 'three/webgpu';
+import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, min, mix, normalize, positionWorld, smoothstep, sqrt, texture, uv, vec3, vec4 } from 'three/tsl';
+import type { IslandContext } from '../../types';
+import { loadTexture } from '../../textures';
+import type { Creased } from './crease';
+import { BY_KEY, surveyOf } from './generate';
+import type { KitChunk, LayInput, LayOutput, StackIn } from './kitlay';
+import type { LoftResult } from './loft';
+import { groundBounce, surfAlbedo } from './material';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+const BASE = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/australia/kit`;
+/** The scan's tone about its mean, kept at this share (cliff/kit.ts's DETAIL). */
+const DETAIL = 0.6;
+/** How far the loft sinks behind the rock (metres): past the rock's relief behind its sheet (0.9), so the rock's lit
+ *  faces stand in front of the shadow's caster and only the deepest cracks show the loft. */
+const SINK = 1.3;
+/** Stacks shorter than this keep the loft alone (the low hugged rocks, the annexes). */
+const MIN_HEIGHT = 10;
+
+export const report: { on: boolean; ms: number; fetchMs: number; workerMs: number; applyMs: number; postMs: number; meshes: number; error: string | null; lay: LayOutput['report'] | null } = {
+  on: false, ms: 0, fetchMs: 0, workerMs: 0, applyMs: 0, postMs: 0, meshes: 0, error: null, lay: null,
+};
+
+let pending: Promise<void> = Promise.resolve();
+/** Resolves when the stacks' rock is in the world (or given up): def.ts awaits it before the first frame. */
+export const stackKitReady = (): Promise<void> => pending;
+
+/** Whether this mount lays the kit on the stacks. */
+export const kitWanted = (ctx: IslandContext): boolean => ctx.query.get('stackkit') !== '0' && ctx.query.get('rock') !== 'old' && ctx.query.get('stacks') !== 'flat' && typeof Worker !== 'undefined';
+
+/** Begins the laying; the loft's geometry is sunk in place when the rock arrives. */
+export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftResult, 'green' | 'foot'>[], loft: BufferGeometry, parent: Object3D): void {
+  const t0 = performance.now();
+  report.on = true;
+  report.error = null;
+  const survey = surveyOf(ctx.query.get('cut'));
+  const byLetter = new Map([...BY_KEY.values()].map((p) => [p.letter, p.key]));
+  const list: StackIn[] = [];
+  for (const st of stacks) {
+    const key = byLetter.get(st.name) ?? st.name;
+    const s = survey.stacks.find((q) => q.key === key);
+    if (!s || st.box[4] - (ctx.water?.level ?? 0) < MIN_HEIGHT) continue;
+    list.push({ name: st.name, x: s.x, z: s.z, box: [...st.box] });
+  }
+  const datum = ctx.def.datum ?? ctx.def.heights!.meta.sea_level_m ?? 0;
+  const input: LayInput = {
+    pos: mesh.pos,
+    tint: mesh.tint,
+    shade: mesh.shade,
+    index: mesh.index,
+    stacks: list,
+    meta: ctx.def.heights!.meta,
+    datum,
+    level: ctx.water?.level ?? 0,
+    seed: Number(ctx.query.get('stackkitseed') ?? 3),
+    sink: Number(ctx.query.get('stackkitsink') ?? SINK),
+    lod: Number(ctx.query.get('stackkitlod') ?? 1),
+    debug: ctx.query.get('stackkitdebug'),
+    sil: ctx.query.get('stackkitsil') === '1',
+  };
+  const texP = Promise.all([
+    loadTexture(`${BASE}/diff.webp`, { preview: false, name: 'australia stacks kit diffuse' }),
+    loadTexture(`${BASE}/nor.webp`, { preview: false, name: 'australia stacks kit normal', colorSpace: NoColorSpace }),
+  ]);
+  const worker = new Worker(new URL('./kit-worker.ts', import.meta.url), { type: 'module' });
+  let disposed = false;
+  ctx.onDispose(() => {
+    disposed = true;
+    worker.terminate();
+  });
+  const tp = performance.now();
+  pending = new Promise<{ ok: boolean; out?: LayOutput; error?: string; fetchMs?: number }>((resolve) => {
+    worker.onmessage = (e) => resolve(e.data);
+    worker.onerror = (e) => resolve({ ok: false, error: e.message || 'worker error' });
+    worker.postMessage({ base: new URL(BASE, location.href).href, input });
+  }).then(async (msg) => {
+    worker.terminate();
+    report.workerMs = performance.now() - tp;
+    if (disposed) return;
+    if (!msg.ok || !msg.out) {
+      report.error = msg.error ?? 'no result';
+      console.warn('australia stacks kit: the laying failed, the stacks stay as they were', report.error);
+      return;
+    }
+    const [diff, nor] = await texP;
+    if (disposed) return;
+    ctx.onDispose(() => (diff.dispose(), nor.dispose()));
+    const ta = performance.now();
+    const out = msg.out;
+    report.fetchMs = msg.fetchMs ?? 0;
+    report.lay = out.report;
+    // the loft sinks behind the rock (its own radius, so a creased vertex's copies move together)
+    const P = loft.getAttribute('position') as BufferAttribute;
+    const arr = P.array as Float32Array;
+    for (let i = 0; i < out.sinkIdx.length; i++) {
+      const v = out.sinkIdx[i] * 3;
+      arr[v] += out.sinkD[i * 2];
+      arr[v + 2] += out.sinkD[i * 2 + 1];
+    }
+    P.needsUpdate = true;
+    const material = kitMaterial(ctx, diff, nor);
+    ctx.onDispose(() => material.dispose());
+    for (const c of out.chunks) {
+      const m = new Mesh(geometryOf(c), material);
+      m.name = `australia stacks kit ${c.stack}`;
+      // the rock does not cast: the loft behind it casts the stack's shadow
+      m.castShadow = false;
+      m.receiveShadow = true;
+      m.renderOrder = ctx.order.ground;
+      m.userData.triangles = c.tris;
+      parent.add(m);
+      ctx.onDispose(() => m.geometry.dispose());
+    }
+    report.meshes = out.chunks.length;
+    ctx.shadows.invalidate();
+    report.applyMs = performance.now() - ta;
+    report.ms = performance.now() - t0;
+  });
+  report.postMs = performance.now() - tp;
+  if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __stackkit: unknown }).__stackkit = report;
+}
+
+function geometryOf(c: KitChunk): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(c.pos, 3));
+  g.setAttribute('normal', new BufferAttribute(c.nor, 3, true));
+  g.setAttribute('uv', new BufferAttribute(c.uv, 2, true));
+  g.setAttribute('kcol', new BufferAttribute(c.col, 4, true));
+  g.setAttribute('klit', new BufferAttribute(c.lit, 4, true));
+  g.setIndex(new BufferAttribute(c.index, 1));
+  g.boundingBox = null;
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
+function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture): MeshStandardNodeMaterial {
+  const debug = ctx.query.get('stackkitdebug');
+  const material = new MeshStandardNodeMaterial({ metalness: 0 });
+  material.name = 'australia stacks kit';
+  const T: N = texture(diff, uv());
+  const NM: N = texture(nor, uv());
+  const Ng: N = normalize(attribute('normal', 'vec3'));
+  // the scan's normal map on a frame from the screen derivatives (cliff/kit.ts)
+  const nx: N = NM.r.mul(2).sub(1);
+  const ny: N = NM.g.mul(2).sub(1);
+  const nz: N = sqrt(max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0));
+  const p: N = positionWorld;
+  const dp1: N = dFdx(p);
+  const dp2: N = dFdy(p);
+  const duv1: N = dFdx(uv());
+  const duv2: N = dFdy(uv());
+  const dp2perp: N = cross(dp2, Ng);
+  const dp1perp: N = cross(Ng, dp1);
+  const Tg: N = dp2perp.mul(duv1.x).add(dp1perp.mul(duv2.x));
+  const Bg: N = dp2perp.mul(duv1.y).add(dp1perp.mul(duv2.y));
+  const inv: N = inverseSqrt(max(max(dot(Tg, Tg), dot(Bg, Bg)), 1e-20));
+  const nW: N = ctx.query.get('kitnor') === '0' ? Ng : normalize(Tg.mul(inv).mul(nx).add(Bg.mul(inv).mul(ny)).add(Ng.mul(nz))).toVar();
+  material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+  const kcol: N = attribute('kcol', 'vec4');
+  const klit: N = attribute('klit', 'vec4');
+  const tint: N = kcol.rgb.mul(kcol.rgb);
+  const sky: N = kcol.a;
+  const ao: N = NM.b.mul(0.45).add(0.55);
+  // wet: the loft's swash band, and the sea's live memory at the foot (stacks/material.ts)
+  let wet: N = klit.y;
+  if (ctx.water) wet = max(wet, ctx.water.foamAt(positionWorld.xz).y.mul(float(1).sub(smoothstep(0.8, 3.5, positionWorld.y))));
+  wet = clamp(wet, 0, 1);
+  const albedo: N = tint.mul(T.rgb.mul(2).sub(1).mul(DETAIL).add(1)).mul(mix(float(1), float(0.5), wet)).toVar();
+  material.colorNode = debug === 'pieces' || debug === 'sil' ? tint : albedo;
+  material.roughnessNode = mix(float(0.95), float(0.55), wet);
+  material.aoNode = sky.mul(ao);
+  (material as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (shadow: N) => vec3(shadow).mul(min(klit.x.mul(1.15), float(1)));
+  const bounce: N = groundBounce(ctx, { level: ctx.water?.level ?? 0, albedo: surfAlbedo(ctx), reach: 22 }, positionWorld, nW);
+  material.emissiveNode = albedo.mul(bounce).mul(sky).mul(ao);
+  return material;
+}

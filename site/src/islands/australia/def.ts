@@ -29,7 +29,7 @@ import binNear from './near/heights.bin?url';
 import { descent } from './arrival';
 import surveyLookout from './lookout/stacks.json';
 import surveyNear from './near/stacks.json';
-import { build as buildStacks, colliders as stackColliders } from './stacks';
+import { build as buildStacks, colliders as stackColliders, stackKitReady } from './stacks';
 import { build as buildRubble, colliders as rubbleColliders } from './rubble';
 import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders } from './cliff';
 import { build as buildHeath, standCover } from './heath';
@@ -441,6 +441,8 @@ const def: IslandDef = {
     await buildHeath(ctx);
     fillStand(ctx);
     await buildGull(ctx);
+    // (round seven) the stacks' scanned rock, laid in a worker while the rest mounted (stacks/kit.ts)
+    await stackKitReady();
     colliders.length = 0;
     colliders.push(...stackColliders, ...rubbleColliders, ...cliffColliders);
   },

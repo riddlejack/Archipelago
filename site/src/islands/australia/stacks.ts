@@ -23,7 +23,7 @@
 // The rock's material and the light the sea throws back onto it: stacks/material.ts (groundBounce is shared with
 // the cliff). Green on the tops and the ledges: the heath's plantClump, where the heath's module has it.
 //
-// ?stacks=0 leaves the bake's cores bare; ?stacks=flat draws the stacks in one flat colour (the silhouette check).
+// ?stacks=0 leaves the bake's cores bare; ?stackkit=0 the stacks without the kit's scanned rock (round seven, stacks/kit.ts); ?stacks=flat draws the stacks in one flat colour (the silhouette check).
 // `colliders` (filled at build) and `collidersFor(cut)` (from the survey alone, for a def) are boxes round each
 // stack for camera.colliders.
 // The meshes are made by stacks/generate.ts and baked to a file per cut (stacks/bake.ts says how, and how to remake
@@ -36,8 +36,10 @@ import { geometryOf } from './stacks/crease';
 import { BY_KEY, generateStacks, surveyOf, type Part } from './stacks/generate';
 import type { LoftResult } from './stacks/loft';
 import { groundBounce, loadRockTextures, rockMaterial, surfAlbedo } from './stacks/material';
+import { kitWanted, startKit } from './stacks/kit';
 
 export { groundBounce } from './stacks/material';
+export { stackKitReady } from './stacks/kit';
 
 /** Boxes round each stack of a cut for camera.colliders, from the survey and his tops alone (no mount needed). */
 export function collidersFor(cut: 'lookout' | 'near'): CameraCollider[] {
@@ -91,6 +93,12 @@ export async function build(ctx: IslandContext): Promise<void> {
   group.add(mesh);
   ctx.world.add(group);
   ctx.shadows.invalidate();
+  // (round seven) the kit's scanned rock round the stacks, laid in a worker; the loft sinks behind it and is drawn
+  // after it (stacks/kit.ts); ?stackkit=0 the stacks as they were
+  if (!flat && kitWanted(ctx)) {
+    mesh.renderOrder = ctx.order.ground + 1;
+    startKit(ctx, part.mesh, part.stacks, geometry, group);
+  }
 
   // green on the tops and the ledges, through the heath's own plants when its module has them
   const plant = (heath as unknown as Record<string, unknown>)['plant' + 'Clump'] as
