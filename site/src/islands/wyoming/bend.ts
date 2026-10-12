@@ -32,6 +32,8 @@
 // skyline and the tree row); ?view=down&e=&n=&ppm=. Enter (the descent) ends on the same camera and hands the engine
 // `descent.photo` for its cut.
 // ADDRESS: &az= &el= &dist= the first view; &sagePx= &grassPx= &sageTris= &treeTris= the plants' cuts and budgets;
+// &fartrees=old the trees' clumps from round three's handover (100 to 230 m), not FAR_HAND's (past the slab's far edge);
+// &graze=8 the sage's far cards cut as the sight line grazes as the module's own (GRAZE_BEND's 4 keeps the far stand);
 // &sage=0 &trees=0 &still=0 &near=0 to take a part off; &world=all round two's whole valley; &below=valley; ?t= freezes
 // island time; &hold=0 lets the plants fill over the first frames (the old way; by default the first frame holds
 // them whole, see ONE FRAME).
@@ -51,7 +53,7 @@ import { createSage, placeFromField, prepareSage, warmSage, type Placement, type
 import { Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
-import { createTrees, warmTrees, type Trees } from './trees';
+import { FAR_HAND, createTrees, warmTrees, type Trees } from './trees';
 import { barOver, loadFlow, riverMaterial, riverMesh } from './river';
 import { barCobbles, driftWood, loadBarSheet, type DriftPiece } from './bar';
 import { downVantage, poseVantage, type Pose, type Vantage } from './views';
@@ -109,6 +111,16 @@ export const BEND_POSE: Pose = {
  * bar matching between the two. Laid on the ground's colour by the bake's `meadow` mask.
  */
 const MEADOW = [0.38, 0.48, 0.23] as const;
+
+/**
+ * The sage's far cards' cut where the sight line grazes the ground, as a factor on its 1.5 device px a metre (sage/
+ * materials.ts grazeCut; the module's own is 8). Round seven, Wyoming's far trees: at the first view the floodplain
+ * 480 to 650 m out (east -1900 to -2120, north 1100 to 1320; the sage mask 0.5 to 0.9 there, no meadow) is seen at a
+ * sine of 0.02 to 0.03, so 8 cut its cards under 7 to 9 px a metre, where they stand at 6 to 8; the ground's stand
+ * paint seen low (creek.ts, TONE.standBody) was all that was left, a flat dark band under the far cottonwoods. At 4
+ * the cards stand to the slab's far edge. &graze=8 the old cut.
+ */
+const GRAZE_BEND = 4;
 
 /** A grey mask's closing (dilation then erosion, square, radius r cells): gaps narrower than 2r filled. */
 function closeMask(src: Uint8Array, w: number, h: number, r: number): Uint8Array {
@@ -665,6 +677,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
         sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, prepared: prep ?? undefined });
         ctx.hold(sage.ready);
+        sage.uniforms.grazeK.value = num('graze', GRAZE_BEND);
         sage.object.rotation.y = -Math.PI / 2;
         sage.object.position.set(-cut.n0, 0, -cut.e0);
         sage.object.updateMatrixWorld(true);
@@ -696,7 +709,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           list.push({ east: e, north: n, class: tb[k + 6], height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
         }
         timings['trees placed'] = list.length;
-        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris) });
+        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris), handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND });
         // (one reveal: the trees are shown dressed, their maps in, not a frame later: Jack saw the room arrive piece by piece)
         ctx.hold(trees.ready);
         const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, toSun[2]));
