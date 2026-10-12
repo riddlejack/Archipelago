@@ -12,6 +12,7 @@ import { ATLAS_COLS, ATLAS_ROWS, CLUMP_TILE0, COTTON_CLUMPS, COTTON_TILES, WILLO
 import { BARK_TILE, CLUMP_W, DEAD, DRY, LEAF, NEEDLE, PALE, ROUGH, SPRAY_W, STEM } from './grow';
 import { ROW_SLOTS, SHADE_COLS, type Library } from './library';
 import { groundKeep, laid, type GroundSource } from '../../kit/plants/ground-shade';
+import { towardEye } from '../sage/lattice-ground';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const {
@@ -433,7 +434,8 @@ export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number, groun
   const at = vec2(iPos.x.add(away.x.mul(along)).sub(away.y.mul(cross1)), iPos.z.add(away.y.mul(along)).add(away.x.mul(cross1)));
   const planeY = iPos.y.add(h).add(cross1.mul(iSlope.w));
   const wy = ground ? laid(ground, at, planeY, float(0), lift) : planeY.add(lift);
-  m.positionNode = vec3(at.x, wy, at.y);
+  // (on the ground, drawn a little toward the eye: ../sage/lattice-ground.ts towardEye)
+  m.positionNode = ground ? towardEye(vec3(at.x, wy, at.y)) : vec3(at.x, wy, at.y);
   const tile = iFoot.x.toVarying('vTShadeTile'), crownR = iFoot.w.toVarying('vTShadeCrown');
   const uv = vec2(u.mul(0.5).add(0.5), v).toVarying('vTShadeUv');
   const from = vec2(cross1, along).toVarying('vTShadeFrom');

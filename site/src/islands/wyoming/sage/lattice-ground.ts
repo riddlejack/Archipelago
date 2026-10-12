@@ -12,7 +12,33 @@ import * as TSL from 'three/tsl';
 import type { GroundSource } from '../../kit/plants/ground-shade';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const { clamp, float, floor, int, ivec2, select, textureLoad } = TSL as any;
+const { cameraPosition, clamp, float, floor, int, ivec2, length, min, modelWorldMatrixInverse, select, textureLoad, vec4 } = TSL as any;
+
+/**
+ * How far a shade vertex is drawn toward the eye along its own sight line (towardEye), as a share of its distance
+ * from the eye, at most SHADE_PULL_MOST metres. The slab is 1 m triangles and a tree's shade strip has its vertices 2
+ * to 4 m apart (the kit's TREE_GRID over a 20 to 40 m shadow), so on the bluff's rough face the strip's edges between
+ * vertices pass under the ground and the depth test cut them into hard triangles of no shade (r7-wyshade: the bluff
+ * from across the river). Moved along its sight line a vertex lands on the same pixel, so the shade's picture is
+ * unchanged and only its depth comes nearer: what lies under the ground by less than this is drawn. What stands over
+ * the ground is still faded by groundKeep (on the vertex's own place). A share of the distance, not metres: near the
+ * eye a pull of 0.5 m drew the shade over the foot of a rock or a bush standing in it, as a dark band (0.6% leaves
+ * none at 10 to 20 m; 0.25 m, at 40 m and over, smooths the bluff's face). Only the trees' shade (trees/materials.ts):
+ * a pulled shade also darkens what stands in it within the pull, and on the sage's own shade (short strips on a fine
+ * grid, which have no holes to mend) that only darkened the feet of the bushes. Lab: ?shadepull=<share>
+ * ?shadepullmost=<m>.
+ */
+const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+export const SHADE_PULL = Number(Q?.get('shadepull') ?? 0.006);
+export const SHADE_PULL_MOST = Number(Q?.get('shadepullmost') ?? 0.6);
+
+/** p (the object's frame) drawn toward the eye along its sight line by `k` of its distance, at most `most` metres. */
+export function towardEye(p: any, k = SHADE_PULL, most = SHADE_PULL_MOST): any {
+  if (!(k > 0)) return p;
+  const to = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(p);
+  const dist = length(to);
+  return p.add(to.div(dist.max(1e-3)).mul(min(float(most), dist.mul(k))));
+}
 
 export interface LatticeGround extends GroundSource {
   groundHeight: (xz: any) => any;
