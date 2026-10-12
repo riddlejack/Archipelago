@@ -20,14 +20,20 @@
 // surface instead of the bed. It rides on the veil (a child of its mesh), so whatever hides the veil hides
 // it, the mirror's draw included; it casts and takes no shadow.
 // It costs what the veil costs (its picture once a pixel of the sheet, land in front included, plus a discard), so
-// it is drawn only where that pays (TURBID, LOW below). Measured on his Mac, GPU timestamps, Australia with its
+// it is drawn only where that pays (the gate, LOW below). Measured on his Mac, GPU timestamps, Australia with its
 // surf up, on against off in one page: 2 m over the sea 28.7 to 22.0 ms; 10 m 28.2 to 24.6; 40 m 29.9 to 30.1;
 // the start view 18.4 to 19.4 (so off there). `?bed=all` draws the bed everywhere (the before), `?bed=on` draws it at
 // every height on any island, `?bed=debug` paints where it acts magenta (no ground skipped), `?bed=v` the factor.
-import { Mesh } from 'three';
+import { Mesh, Vector2 } from 'three';
 import {
+  Break,
   Discard,
+  Fn,
   If,
+  Loop,
+  length,
+  select,
+  texture,
   cameraFar,
   cameraNear,
   cameraPosition,
@@ -52,12 +58,34 @@ import {
 import { NodeMaterial, NoBlending } from 'three/webgpu';
 import type { IslandContext, TslNode } from '../types';
 import type { Solver } from './solver';
+import { FORWARD, beamOf, bedHiddenDepth } from './light';
+import { makeBedBake, type BedBake } from './bedbake';
 
 /** The veil's factor (linear, its largest channel, after the air) under which the bed is not drawn: what the frame
  *  loses is the bed's light times it. Swept on Australia's low view with its surf up, in one page at one island time,
  *  the frame against the bed drawn everywhere (10 October 2026): 1/256 occludes 16% of the sea, 1/128 60%, 1/64 96%;
  *  at 1/64 5% of the frame is off by one 8-bit level and 0.003% by more (crest glints, a few pixels each). */
 const THRESHOLD = 1 / 64;
+/** With the bed's bake (bedbake.ts): under FILL the bed's light is written from the bake (at the straight ray's hit
+ *  on the bed, the very point the ground would have drawn there, found by a march over the bake's heights), so the
+ *  frame loses nothing but the bake's blur and the ground's view-dependent light times the factor; under BLACK, black
+ *  as before (the march not run). Until the first bake is in, THRESHOLD and black. Swept below (P4b). */
+const FILL = 1 / 8;
+const BLACK = 1 / 1024;
+/** The march to the bed along the pixel's ray: steps of STEP_SHARE of the height over the bed under the ray (so
+ *  over a level bed the gap shrinks by 1 - STEP_SHARE a step), at least STEP_MIN metres down, MARCH steps at most,
+ *  then the crossing between the last two. */
+const MARCH = 10;
+/** Where the eye looks down on the bed by less than GRAZE (the sine of the ray's angle under the level) the ground's
+ *  wet sand takes the sky as a sheen (Australia's sand.ts, makeWetness: from 0.12 down), which a bake from above does
+ *  not hold: there the ground is drawn from GRAZE_FILL up (the fill under it). Measured (P4b, Australia's low view,
+ *  in one page against ?bed=all and against P4's black): pixels over 24 levels the fill adds 1 (max 30), over 8 42,
+ *  mean 0.20 levels (P4's black 0.015); at a GRAZE of 0.02 with the band at 1/8 the frame was 16.1 to 16.5 ms against
+ *  17.8, but a strip at the horizon came 30 to 80 levels off (the sheen). Lab: ?bedgraze, ?bedgrazethr. */
+const GRAZE = 0.12;
+const GRAZE_FILL = 1 / 64;
+const STEP_SHARE = 0.7;
+const STEP_MIN = 0.02;
 /** Where the occluder's depth stands along the pixel's ray: at a vertical depth under the surface of SHARE of the
  *  column there (the solver's surface less its bed, at the cell), and never less than DEPTH metres. Deep
  *  enough that the water's other sheets (the veil's stepped lattice against the foam's whole one) and its other
@@ -70,12 +98,21 @@ const DEPTH = 0.3;
 
 /** Where it is drawn. It shades the veil's whole sheet before anything else is drawn, so also where land stands in
  *  front of the sea (the veil itself, drawn after the land, is rejected there by the depth test): it pays only where
- *  much of the bed under the sea is hidden and costly. So it is on by default only for a turbid look (the beam's
- *  attenuation in blue, absorption plus scattering, at least TURBID per metre: Australia's 0.5; Sand to sea's 0.04,
- *  High places' 0.17 and the default 0.09 hide the bed only in deep water) and only while the eye is under LOW metres
- *  over the still level (the low views, where the ground's shader runs under most of the frame at grazing angles).
- *  `?bed=on` draws it at every height on any island, `?bed=all` never. */
-const TURBID = 0.3;
+ *  much of the bed under the sea is hidden and costly. So it is on by default only where the look hides the bed under
+ *  the water near a low eye (round six, W4b, in place of a gate on the blue beam alone, which W4's clearer Australia
+ *  fell under): the depth past which a low view's veil factor is under THRESHOLD (bedTransmittance's own rule,
+ *  light.ts bedHiddenDepth, for a view LOW_COS off the level, (1 - Fresnel) there LOW_PASS, a sun path SUN_PATH) must
+ *  be under HIDDEN_MAX metres (a shore's low views look over water a few metres deep: Australia's beam hides the bed
+ *  past 4.2 m with W4's look, 2.4 m with the old; High places' past 11.1 m, Sand to sea's 30.6, the default look's
+ *  13.6, where it hides only far water and costs 0.3 to 2 ms), and at least HIDDEN_SHARE of the solver's wet cells
+ *  must be deeper than that (Australia 0.21 under W4's look). On window.__bedGate in the lab.
+ *  And only while the eye is under LOW metres over the still level (the low views, where the ground's shader runs
+ *  under most of the frame at grazing angles). `?bed=on` draws it at every height on any island, `?bed=all` never. */
+const LOW_COS = 0.1;
+const LOW_PASS = 0.4;
+const SUN_PATH = 1.15;
+const HIDDEN_MAX = 6;
+const HIDDEN_SHARE = 0.1;
 const LOW = 30;
 
 export interface BedOccluder {
@@ -85,20 +122,45 @@ export interface BedOccluder {
 
 /** The occluder for the veil's mesh (surface.ts's 'through' route); null where there is no veil (the copy route)
  *  or the address asks for the bed everywhere. */
-export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh): BedOccluder | null {
+export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, groundAt: ((xz: TslNode) => TslNode) | null = null): BedOccluder | null {
   const mode = ctx.query.get('bed');
   if (mode === 'all') return null;
   const look = ctx.def.water?.look;
-  const blue = (look?.absorption?.[2] ?? 0.09) + (look?.scattering ?? 0);
   const always = mode === 'on' || mode === 'debug' || mode === 'v';
-  if (!always && blue < TURBID) return null;
+  const hiddenPast = bedHiddenDepth(beamOf({ absorption: look?.absorption ?? [0.5, 0.16, 0.09], scattering: look?.scattering ?? 0 }), LOW_COS, SUN_PATH, THRESHOLD / LOW_PASS, FORWARD * (look?.scattering ?? 0));
+  let wet = 0;
+  let hidden = 0;
+  for (const b of solver.bed) {
+    const d = solver.level - b;
+    if (d <= 0.05) continue;
+    wet++;
+    if (d > hiddenPast) hidden++;
+  }
+  const share = wet > 0 ? hidden / wet : 0;
+  // (lab: the gate's numbers on window.__bedGate)
+  if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __bedGate: unknown }).__bedGate = { hiddenPast: +hiddenPast.toFixed(2), share: +share.toFixed(3), wet, on: always || (hiddenPast <= HIDDEN_MAX && share >= HIDDEN_SHARE) };
+  if (!always && (hiddenPast > HIDDEN_MAX || share < HIDDEN_SHARE)) return null;
   const vm = veil.material as NodeMaterial;
   if (!vm || vm.name !== 'water veil' || !vm.positionNode || !vm.colorNode) return null;
   const debug = mode === 'debug' || mode === 'v';
   const [OX, OZ] = solver.origin;
   const showV = mode === 'v';
   // (lab: ?bedthr=x, the threshold)
-  const thr = uniform(Number(ctx.query.get('bedthr')) || THRESHOLD);
+  // (lab: ?bedfill=0, the black of P4 alone; ?bedthr=x, ?bedblack=x the two thresholds)
+  const bakeOn = ctx.query.get('bedfill') !== '0' && groundAt !== null;
+  const bed: BedBake | null = bakeOn ? makeBedBake(ctx, solver, groundAt!) : null;
+  const thr = uniform(Number(ctx.query.get('bedthr')) || (bed ? FILL : THRESHOLD));
+  const black = uniform(Number(ctx.query.get('bedblack')) || BLACK);
+  /** The angle a pixel spans, radians (for the bake's mip at the bed point). */
+  const pixelAngle = uniform(1e-3);
+  // (lab: ?bedgraze=x the fill's least downward look, ?bedmarch=n the march's steps)
+  const grazeQ = Number(ctx.query.get('bedgraze'));
+  const graze = ctx.query.get('bedgraze') !== null && Number.isFinite(grazeQ) ? grazeQ : GRAZE;
+  const marchQ = Number(ctx.query.get('bedmarch'));
+  // the threshold where the look is lower than that (the sheen's error is the factor's share of it)
+  const grazeThr = uniform(Number(ctx.query.get('bedgrazethr')) || GRAZE_FILL);
+  const march = ctx.query.get('bedmarch') !== null && Number.isFinite(marchQ) ? Math.round(marchQ) : MARCH;
+  const ready: TslNode = bed ? bed.ready : uniform(0);
 
   const m = new NodeMaterial();
   m.name = 'water bed occluder';
@@ -111,15 +173,63 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh):
   // the veil's vertex stage and picture, the same node objects
   m.positionNode = vm.positionNode;
   m.colorNode = vm.colorNode;
+  // The bed's light at the pixel from the bake: the straight ray from the eye through the sheet's point marched down
+  // to the bed (the ground's own draw there is along that ray: the 'through' route does not bend it), the bake read
+  // there at the mip of the pixel's footprint on the bed, and the air from the eye to that point laid over it as the
+  // ground's own fog would.
+  const bedLight = bed
+    ? Fn(() => {
+        const tex = bed.texture;
+        const lv = bed.level;
+        const p0: TslNode = positionWorld.toVar();
+        const dir: TslNode = normalize(p0.sub(cameraPosition)).toVar();
+        const dy: TslNode = max(dir.y.negate(), 0.02).toVar();
+        const k: TslNode = dir.xz.div(dy).toVar();
+        const gap = (s: TslNode): TslNode => p0.y.sub(s).sub(texture(tex, bed.uvAt(p0.xz.add(k.mul(s)))).level(float(0)).a.add(float(lv)));
+        const s: TslNode = float(0).toVar();
+        const f: TslNode = gap(float(0)).toVar();
+        const sP: TslNode = float(0).toVar();
+        const fP: TslNode = f.toVar();
+        if (march > 0) Loop(march, () => {
+          If(f.lessThanEqual(0.005), () => {
+            Break();
+          });
+          sP.assign(s);
+          fP.assign(f);
+          s.addAssign(max(f.mul(STEP_SHARE), STEP_MIN));
+          f.assign(gap(s));
+        });
+        // past the bed: back to where the line between the last two crosses it
+        If(f.lessThan(0), () => {
+          s.assign(sP.add(s.sub(sP).mul(fP.div(max(fP.sub(f), 1e-5)))));
+        });
+        const q: TslNode = vec3(p0.x.add(k.x.mul(s)), p0.y.sub(s), p0.z.add(k.y.mul(s))).toVar();
+        // the footprint: the pixel's angle at the bed's distance, drawn out along the ray over a level bed by
+        // 1 / sin of its grazing angle; the geometric mean of the two
+        const foot: TslNode = length(q.sub(cameraPosition)).mul(pixelAngle).div(dy.sqrt());
+        const lod: TslNode = log2(max(foot.div(bed.texel), 1));
+        const c: TslNode = texture(tex, bed.uvAt(q.xz)).level(lod).rgb;
+        const air: TslNode = ctx.sky.haze(q);
+        return c.mul(air.a).add(air.rgb);
+      })
+    : null;
   const veilOutput = vm.setupOutput;
   m.setupOutput = function (this: NodeMaterial, builder: unknown, outputNode: TslNode): TslNode {
     // the veil's factor as its draw would multiply the frame by it: after the air and the backdrop
     const v: TslNode = vec4((veilOutput as (this: NodeMaterial, ...a: unknown[]) => TslNode).call(this, builder, outputNode)).toVar();
     if (showV) return vec4(log2(max(v.rgb, vec3(1e-6, 1e-6, 1e-6))).negate().div(20), 1);
-    If(max(max(v.r, v.g), v.b).greaterThanEqual(thr), () => {
+    const most: TslNode = max(max(v.r, v.g), v.b).toVar();
+    const filling: TslNode = ready.greaterThan(0.5);
+    const steep: TslNode = normalize(positionWorld.sub(cameraPosition)).y.lessThan(-graze);
+    If(most.greaterThanEqual(select(filling, select(steep, thr, grazeThr), float(THRESHOLD))), () => {
       Discard();
     });
-    return debug ? vec4(1, 0, 1, 1) : vec4(0, 0, 0, 1);
+    if (!bed) return debug ? vec4(1, 0, 1, 1) : vec4(0, 0, 0, 1);
+    const out: TslNode = vec4(debug ? vec3(1, 0, 1) : vec3(0, 0, 0), 1).toVar();
+    If(filling.and(most.greaterThanEqual(black)), () => {
+      out.assign(debug ? vec4(0, 1, 1, 1) : vec4(bedLight!(), 1));
+    });
+    return out;
   } as unknown as NodeMaterial['setupOutput'];
   // the depth: DEPTH metres down along the pixel's ray from the surface, by the depth scheme in force
   m.setupDepth = function (this: NodeMaterial, builder: { renderer: { reversedDepthBuffer?: boolean; logarithmicDepthBuffer?: boolean } }): void {
@@ -149,10 +259,17 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh):
   // (lab: the threshold, live, for a sweep in one page at one island time; `force`, true or false, holds it on or
   // off at every height for a measurement)
   mesh.userData.threshold = thr;
+  mesh.userData.black = black;
   mesh.userData.force = null as boolean | null;
+  const px = new Vector2();
   const stop = ctx.onFrame(() => {
     const f = mesh.userData.force as boolean | null;
     mesh.visible = f ?? (always || ctx.camera.position.y - solver.level < LOW);
+    if (bed) {
+      bed.tick(ctx.camera.position.y - solver.level >= LOW);
+      ctx.renderer.getDrawingBufferSize(px);
+      pixelAngle.value = (2 * Math.tan((ctx.camera.fov * Math.PI) / 360)) / Math.max(1, px.y);
+    }
   });
   // made with the island's other pipelines at the reveal, though it is off at the start view (none made mid-flight
   // when the eye first comes down: on Australia's first 2 m flight that was a 117 ms frame)
@@ -170,6 +287,7 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh):
     dispose: () => {
       stop();
       unCompile();
+      bed?.dispose();
       m.dispose();
     },
   };

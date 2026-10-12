@@ -166,6 +166,10 @@ export interface IslandLight {
    *  for all (an instanced mesh of up to 1000 instances binds its matrices as a uniform buffer named afresh at each
    *  build: Abisko's crust, Sand to sea's balusters), so drawing the slab's map alone at the compile is not enough. */
   forCompile: () => void;
+  /** Run fn (a draw of the island's own, from another camera: water/bedbake.ts) with the slab's map alone read and no
+   *  map drawn: every near map's share held at 0 and no map's redraw consumed, then all put back as they were. False
+   *  (fn not run) while the slab's map is owed a redraw: it would be drawn with what fn's draw shows. */
+  slabOnly: (fn: () => void) => boolean;
   dispose: () => void;
 }
 
@@ -872,6 +876,23 @@ export function makeLight(
     forCompile: () => {
       if (!nearWanted) return;
       for (const c of cascades) c.shadow.needsUpdate = true;
+    },
+    slabOnly: (fn) => {
+      if (sun.shadow.needsUpdate) return false;
+      const was = cascades.map((c) => [c.on.value, c.shadow.needsUpdate] as const);
+      for (const c of cascades) {
+        c.on.value = 0;
+        c.shadow.needsUpdate = false;
+      }
+      try {
+        fn();
+      } finally {
+        cascades.forEach((c, i) => {
+          c.on.value = was[i][0];
+          c.shadow.needsUpdate = was[i][1];
+        });
+      }
+      return true;
     },
     dispose: () => {
       sun.dispose();

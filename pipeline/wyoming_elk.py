@@ -21,7 +21,9 @@ no normal maps on the island, as the riders). Four clips of the 53: "WalkSlow" (
 "Walk" (1 s), "Stand_Eating_01" (10.67 s: head down, cropping and chewing, a step of the forefeet) and
 "Stand_Breathing_01" (5.33 s: standing, head up). The four colour maps go into one atlas (1024 x 1536: the body
 1024, the head 512, the antlers 256, the eye 128) with each mesh's UVs moved into its place; the normal maps are
-dropped. The file is a bull at true size: its withers (the back's high point over the shoulders, midline) stand
+dropped. The body's and the head's paint are regraded to an August elk's coat (round seven: the file's orange-red brown
+read as cattle; coat() and COAT below: the fawn body, the dark umber head, neck, belly and legs, the creamy buff rump
+patch edged dark, each region found on the bind pose and blended smoothly, the paint's own hair and shading kept). The file is a bull at true size: its withers (the back's high point over the shoulders, midline) stand
 1.49 m in the bind pose (a bull elk 1.4 to 1.5 m at the shoulder, Geist 1998 and NPS Rocky Mountain), so the file's
 unit is the metre; elk.ts sets each animal's own size.
 
@@ -174,10 +176,15 @@ def model() -> dict:
         anims.append({"name": a["name"], "samplers": samplers, "channels": a["channels"]})
         clips[a["name"]] = round(max(accs[s["input"]]["max"][0] for s in samplers), 4)
 
-    # ---- the atlas
+    # ---- the atlas (the body and the head regraded to an August elk's coat, coat() below)
     sheet = Image.new("RGB", (ATLAS_W, ATLAS_H), (90, 70, 50))
     for key, (im, x0, y0, s) in ATLAS.items():
         img = Image.open(io.BytesIO(view(j["images"][im]["bufferView"]))).convert("RGB").resize((s, s), Image.LANCZOS)
+        if key in ("body", "head"):
+            src_mesh = next(m for m in j["meshes"] if KEEP_MESHES.get(m["name"]) == key)["primitives"][0]
+            sa = src_mesh["attributes"]
+            pos = posmap(read(sa["POSITION"]), read(sa["TEXCOORD_0"]), read(src_mesh["indices"]).reshape(-1, 3), s)
+            img = Image.fromarray(coat(np.asarray(img), pos, key))
         sheet.paste(img, (x0, y0))
     buf = io.BytesIO()
     sheet.save(buf, "WEBP", quality=82, method=6)
@@ -220,6 +227,109 @@ def model() -> dict:
     OUT_BIN.write_bytes(glb)
     print("WROTE", OUT_BIN, len(glb), "bytes", tris, "triangles", parts, "withers", round(withers, 3), clips)
     return extras
+
+
+# ---------------------------------------------------------------------------------------------------- the coat
+# An August Rocky Mountain elk (round seven: the file's paint, a saturated orange-red brown all over, read as cattle at
+# the start view): the body light buffy fawn, the head, neck, belly and legs dull rusty brown to dark umber, the legs
+# blackish toward the hooves, the rump patch creamy buff edged dark (Bailey 1935, the type description of C. c. nelsoni,
+# Proc. Biol. Soc. Wash. 48: summer "light buffy fawn ... rump patch creamy buff or whitish ... head, neck, legs and
+# belly dull rusty brown to dark umber and blackish"; Missouri Dept. of Conservation field guide, Elk: "a dark brown
+# head, neck, legs, and belly ... a light-colored rump"). sRGB targets; the bull's paler body and the cows' darker are
+# elk.ts's per-animal tint on the light coat only.
+COAT = {"body": (202, 166, 116), "rump": (232, 216, 178), "neck": (74, 51, 35), "belly": (86, 62, 43), "legs": (58, 42, 31)}
+
+
+def posmap(P: np.ndarray, UV: np.ndarray, I: np.ndarray, S: int) -> np.ndarray:
+    """each texel of an S x S map its point on the mesh (bind pose, metres), rasterised from the triangles' UVs; texels no
+    triangle covers take their nearest covered texel's, so the regrade runs past the islands' edges (no seam in the mips)"""
+    from scipy import ndimage
+
+    P = P.astype(np.float64)
+    UV = UV.astype(np.float64) * S
+    out = np.full((S, S, 3), np.nan)
+    for t in I:
+        a, b, c = UV[t]
+        x0, y0 = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int), 0)
+        x1, y1 = np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)).astype(int), S - 1)
+        d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if x1 < x0 or y1 < y0 or abs(d) < 1e-12:
+            continue
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        l1 = ((b[1] - c[1]) * (X - c[0]) + (c[0] - b[0]) * (Y - c[1])) / d
+        l2 = ((c[1] - a[1]) * (X - c[0]) + (a[0] - c[0]) * (Y - c[1])) / d
+        l3 = 1 - l1 - l2
+        inside = (l1 >= -0.01) & (l2 >= -0.01) & (l3 >= -0.01)
+        q = l1[..., None] * P[t[0]] + l2[..., None] * P[t[1]] + l3[..., None] * P[t[2]]
+        sub = out[y0:y1 + 1, x0:x1 + 1]
+        sub[inside] = q[inside]
+    hole = ~np.isfinite(out[..., 0])
+    _, (iy, ix) = ndimage.distance_transform_edt(hole, return_indices=True)
+    filled = out[iy, ix]
+    return np.concatenate([filled, (~hole)[..., None].astype(np.float64)], axis=-1)
+
+
+def coat(rgb: np.ndarray, pos: np.ndarray, key: str) -> np.ndarray:
+    """the file's paint regraded by region: each texel the region's colour (COAT, blended smoothly on the bind pose's
+    height y and length z, front +z) times the paint's own light and dark there (its luminance over the paint's median in
+    that region, held down), so the hair, the folds, the shading and the eye's and the muzzle's marks are the file's own"""
+    from scipy import ndimage
+
+    srgb = rgb.astype(np.float64) / 255.0
+    lin = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    L = lin @ np.array([0.2126, 0.7152, 0.0722])
+    y, z, cov = pos[..., 1], pos[..., 2], pos[..., 3] > 0.5
+    S = rgb.shape[0]
+
+    def lin_of(c):
+        v = np.array(c, dtype=np.float64) / 255.0
+        return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+    def ss(a, b, v):
+        t = np.clip((v - a) / (b - a), 0.0, 1.0)
+        return t * t * (3 - 2 * t)
+
+    def med(mask):
+        return float(np.median(L[mask & cov])) if (mask & cov).sum() > 50 else float(np.median(L[cov]))
+
+    if key == "head":
+        # the head dark umber all over (the neck's, so the join does not show); the mouth's pink inside kept
+        col = np.broadcast_to(lin_of(COAT["neck"]), lin.shape).copy()
+        Lexp = np.full_like(L, med(cov))
+        keep = (srgb[..., 0] > 0.35) & (srgb[..., 0] > 1.6 * srgb[..., 1]) & (srgb[..., 2] > 0.8 * srgb[..., 1])
+    else:
+        # the rump patch where the file paints it (its cream, behind the hips and above the thigh's foot), its edge dark
+        cream = cov & (L > 0.17) & ((srgb.max(-1) - srgb.min(-1)) / (srgb.max(-1) + 1e-6) < 0.35)
+        cream &= (z < -0.45) & (y > 0.85)
+        cream = ndimage.binary_opening(cream, iterations=2)
+        wr = ndimage.gaussian_filter(cream.astype(np.float64), 2.0 * S / 1024.0)
+        dist = ndimage.distance_transform_edt(~cream)
+        edge = (1 - ss(14.0 * S / 1024.0, 40.0 * S / 1024.0, dist)) * (z < -0.3)
+        wb = 1 - ss(0.78, 0.92, y)
+        wn = ss(0.26, 0.44, z)
+        wl = 1 - ss(0.62, 0.84, y)
+        body = (wb < 0.05) & (wn < 0.05) & (wl < 0.05) & (edge < 0.05) & (wr < 0.05)
+        # each region's colour, and the paint's median luminance there (the dark edge is painted as the body's coat)
+        layers = ((COAT["belly"], wb, med((wb > 0.9) & (wn < 0.1) & (wl < 0.1))), (COAT["neck"], wn, med((wn > 0.9) & (wl < 0.1))),
+                  (COAT["legs"], wl, med(wl > 0.9)), (COAT["neck"], edge, med(body)), (COAT["rump"], wr, med(cream)))
+        col = np.broadcast_to(lin_of(COAT["body"]), lin.shape).copy()
+        Lexp = np.full_like(L, med(body))
+        for c, wt, m in layers:
+            col = col + (lin_of(c) - col) * wt[..., None]
+            Lexp = Lexp + (m - Lexp) * wt
+        print("elk coat: the paint's median luminance, body", round(med(body), 3), "belly, neck, legs, edge, rump", [round(m, 3) for _, _, m in layers])
+        keep = np.zeros_like(cov)
+    # the paint's fine light and dark (the hair, at a 6-texel blur's scale) whole, and its broad shading within the region
+    # at a third (the file paints the mane's and the legs' hair near-black to orange: 47 times from the darkest tenth to
+    # the lightest in the neck, so the broad term is held down or the dark coat comes out mottled)
+    sig = 6.0 * S / 1024.0
+    Ls = ndimage.gaussian_filter(np.where(cov, L, 0.0), sig) / np.maximum(ndimage.gaussian_filter(cov.astype(np.float64), sig), 1e-3)
+    Ls = np.maximum(np.where(cov, Ls, L), 1e-4)
+    detail = np.clip((L / Ls) ** 0.8 * (Ls / np.maximum(Lexp, 1e-4)) ** 0.3, 0.55, 1.5)
+    out = col * detail[..., None]
+    out = np.where(keep[..., None], lin, out)
+    o = np.where(out <= 0.0031308, out * 12.92, 1.055 * np.clip(out, 0, 1) ** (1 / 2.4) - 0.055)
+    return np.clip(o * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
 # ---------------------------------------------------------------------------------------------------- the places
