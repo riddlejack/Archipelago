@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Who is in these photographs</title>
+<link rel="stylesheet" href="/curate.css">
+<link rel="stylesheet" href="/people.css">
+<script type="module" src="/people.js"></script>
+</head>
+<body>
+<header class="pp-head">
+  <h1>Who is in these photographs?</h1>
+  <p class="pp-why">Your pages show these photographs, and a public build will not put any of them online until you have said who is in it. It is a privacy check and nothing else: it feeds no analytics and nothing on the site shows it. <b>No people</b>, <b>Strangers</b> and <b>Friends or family, OK to show</b> go online; <b>Friends or family, keep off</b> takes the photograph off the site.</p>
+  <p class="pp-count" id="count" aria-live="polite">Loading…</p>
+</header>
+<div id="banner" class="banner" role="alert" hidden></div>
+<section class="pp-sec" id="sec-none" hidden>
+  <div class="pp-sec-head">
+    <h2>No one found <span class="n" id="n-none"></span></h2>
+    <p>The Mac's own photo analysis found no person in these, so each is marked <b>No people</b> for you to confirm. Click a photograph to see it large or to change its answer. Nothing is saved until you press the button.</p>
+    <button type="button" class="pp-go" id="confirm-none">Save: no people in these</button>
+  </div>
+  <div class="pp-grid" id="grid-none"></div>
+</section>
+<section class="pp-sec" id="sec-found" hidden>
+  <div class="pp-sec-head">
+    <h2>People found <span class="n" id="n-found"></span></h2>
+    <p>Who are they? Pick for each photograph, or for a whole trip at once with the buttons beside its name. Each pick is saved as you make it.</p>
+  </div>
+  <div id="groups"></div>
+</section>
+<p class="pp-done" id="done" hidden>All answered. Tell the ship thread; it applies your marks to the site.</p>
+<dialog id="big" class="pp-big"><img id="big-img" alt=""><button type="button" id="big-close">Close</button></dialog>
+</body>
+</html>
