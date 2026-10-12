@@ -29,7 +29,7 @@ self.onmessage = async (e: MessageEvent<{ base: string; input: LayInput } | { fi
     const fetchMs = performance.now() - t0;
     const { fine: f, ...out } = layStacks(input, kit, bytes);
     fine = f;
-    send({ ok: true, out, fetchMs }, out.chunks, [out.sinkIdx.buffer as ArrayBuffer, out.sinkD.buffer as ArrayBuffer]);
+    send({ ok: true, out, fetchMs }, out.chunks, [out.sinkIdx.buffer as ArrayBuffer, out.sinkD.buffer as ArrayBuffer, out.sinkK.buffer as ArrayBuffer]);
   } catch (err) {
     (self as unknown as Worker).postMessage({ ok: false, error: String((err as Error)?.stack ?? err) });
   }

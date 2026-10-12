@@ -17,7 +17,7 @@
 // Lab: window.__stackkit (worker ms, triangles per stack, the silhouettes with ?stackkitsil=1); ?stackkit=0 the
 // stacks as before (no kit, no sink); ?rock=old also leaves them as before; ?stackkitdebug=pieces|sil colours the
 // pieces or the silhouette press (red) and the cover (green); ?stackkitsink=<m>; ?stackkitlod=0 the library's fine level.
-import { BufferAttribute, BufferGeometry, Mesh, MeshStandardNodeMaterial, NoColorSpace, type Object3D, type Texture } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Frustum, Matrix4, Mesh, MeshStandardNodeMaterial, NoColorSpace, type Object3D, type Texture } from 'three/webgpu';
 import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, min, mix, normalize, positionWorld, smoothstep, sqrt, texture, uv, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
 import { loadTexture } from '../../textures';
@@ -42,9 +42,14 @@ const FAR = [0.012, 0.05];
 const SINK = 1.3;
 /** Stacks shorter than this keep the loft alone (the low hugged rocks, the annexes). */
 const MIN_HEIGHT = 10;
+/** The far level: past this (metres from a stack's box, HYST more to come back) a stack is the loft alone, unsunk, as
+ *  before the kit (his outline exact, nothing of the kit drawn). By then the footprint (FAR) has faded the rock to the
+ *  loft's own paint and normal, so the switch moves only the relief's outline (a few decimetres, 1-2 px). */
+const FAR_M = 220;
+const HYST = 20;
 
-export const report: { on: boolean; triangles: number[]; fineMs: number; ms: number; fetchMs: number; workerMs: number; applyMs: number; postMs: number; meshes: number; error: string | null; lay: LayOutput['report'] | null } = {
-  on: false, triangles: [0, 0], fineMs: 0, ms: 0, fetchMs: 0, workerMs: 0, applyMs: 0, postMs: 0, meshes: 0, error: null, lay: null,
+export const report: { on: boolean; triangles: number[]; drawn: number[]; near: string[]; fineMs: number; ms: number; fetchMs: number; workerMs: number; applyMs: number; postMs: number; meshes: number; error: string | null; lay: LayOutput['report'] | null } = {
+  on: false, triangles: [0, 0], drawn: [0, 0], near: [], fineMs: 0, ms: 0, fetchMs: 0, workerMs: 0, applyMs: 0, postMs: 0, meshes: 0, error: null, lay: null,
 };
 
 let pending: Promise<void> = Promise.resolve();
@@ -66,6 +71,8 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     const key = byLetter.get(st.name) ?? st.name;
     const s = survey.stacks.find((q) => q.key === key);
     if (!s || st.box[4] - (ctx.water?.level ?? 0) < MIN_HEIGHT) continue;
+    // the unfitted stack (372, -50), out of his frame, keeps the loft: the far level only
+    if (!byLetter.has(st.name)) continue;
     list.push({ name: st.name, x: s.x, z: s.z, box: [...st.box] });
   }
   const datum = ctx.def.datum ?? ctx.def.heights!.meta.sea_level_m ?? 0;
@@ -115,15 +122,25 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     const out = msg.out;
     report.fetchMs = msg.fetchMs ?? 0;
     report.lay = out.report;
-    // the loft sinks behind the rock (its own radius, so a creased vertex's copies move together)
+    // the loft sinks behind a stack's rock (its own radius, so a creased vertex's copies move together) only while
+    // that rock is drawn (within FAR_M); past it the stack is the loft as it was, its positions put back exactly
     const P = loft.getAttribute('position') as BufferAttribute;
     const arr = P.array as Float32Array;
-    for (let i = 0; i < out.sinkIdx.length; i++) {
-      const v = out.sinkIdx[i] * 3;
-      arr[v] += out.sinkD[i * 2];
-      arr[v + 2] += out.sinkD[i * 2 + 1];
-    }
-    P.needsUpdate = true;
+    const orig = new Float32Array(out.sinkIdx.length * 2);
+    for (let i = 0; i < out.sinkIdx.length; i++) (orig[i * 2] = arr[out.sinkIdx[i] * 3]), (orig[i * 2 + 1] = arr[out.sinkIdx[i] * 3 + 2]);
+    const sunk = new Uint8Array(list.length);
+    const farM = Number(ctx.query.get('stackkitdist') ?? FAR_M);
+    const sinkStack = (k: number, on: boolean): void => {
+      sunk[k] = on ? 1 : 0;
+      for (let i = 0; i < out.sinkIdx.length; i++) {
+        if (out.sinkK[i] !== k) continue;
+        const v = out.sinkIdx[i] * 3;
+        arr[v] = orig[i * 2] + (on ? out.sinkD[i * 2] : 0);
+        arr[v + 2] = orig[i * 2 + 1] + (on ? out.sinkD[i * 2 + 1] : 0);
+      }
+      P.needsUpdate = true;
+      ctx.shadows.invalidate();
+    };
     const material = kitMaterial(ctx, diff, nor);
     ctx.onDispose(() => material.dispose());
     const make = (c: KitChunk): Mesh => {
@@ -139,6 +156,8 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     };
     interface Live { k: number; sec: number; box: number[]; mesh: [Mesh | null, Mesh]; shown: number }
     const live: Live[] = out.chunks.map((c) => ({ k: c.k, sec: c.sec, box: c.box, mesh: [null, make(c)], shown: 1 }));
+    const frustum = new Frustum();
+    const pv = new Matrix4();
     ctx.onDispose(() => {
       for (const L of live) for (const m of L.mesh) m?.geometry.dispose();
     });
@@ -168,12 +187,17 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5]));
     const step = (): void => {
       const c = ctx.camera.position;
+      for (let k = 0; k < list.length; k++) {
+        const d = dist(list[k].box, c.x, c.y, c.z);
+        const want = d < farM + (sunk[k] ? HYST : 0);
+        if (want !== (sunk[k] === 1)) sinkStack(k, want);
+      }
       if (!asked) {
         let near: Live | null = null;
         let nd = NEAR + AHEAD;
         for (const L of live) {
           const d = dist(L.box, c.x, c.y, c.z);
-          if (d < nd && !L.mesh[0] && !failed.has(L)) (nd = d), (near = L);
+          if (d < nd && sunk[L.k] && !L.mesh[0] && !failed.has(L)) (nd = d), (near = L);
         }
         if (near) {
           asked = near;
@@ -181,22 +205,30 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
         }
       }
       const tris = [0, 0];
+      const drawn = [0, 0];
+      ctx.camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(pv.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse));
       for (const L of live) {
         const d = dist(L.box, c.x, c.y, c.z);
-        const want = d < NEAR && L.mesh[0] ? 0 : 1;
+        const want: number = !sunk[L.k] ? -1 : d < NEAR && L.mesh[0] ? 0 : 1;
         if (want !== L.shown) {
-          L.mesh[L.shown]!.visible = false;
-          L.mesh[want]!.visible = true;
+          if (L.shown >= 0) L.mesh[L.shown]!.visible = false;
+          if (want >= 0) L.mesh[want]!.visible = true;
           L.shown = want;
         }
-        if (L.mesh[0] && L.shown === 1 && d > DROP) {
+        if (L.mesh[0] && L.shown !== 0 && d > DROP) {
           parent.remove(L.mesh[0]);
           L.mesh[0].geometry.dispose();
           L.mesh[0] = null;
         }
-        tris[L.shown] += L.mesh[L.shown]!.userData.triangles as number;
+        if (L.shown < 0) continue;
+        const m = L.mesh[L.shown]!;
+        tris[L.shown] += m.userData.triangles as number;
+        if (frustum.intersectsObject(m)) drawn[L.shown] += m.userData.triangles as number;
       }
       report.triangles = tris;
+      report.drawn = drawn;
+      report.near = list.filter((_, k) => sunk[k]).map((q) => q.name);
     };
     step();
     ctx.onFrame(step);

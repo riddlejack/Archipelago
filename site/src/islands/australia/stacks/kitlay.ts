@@ -56,6 +56,8 @@ export interface LayOutput {
   /** Loft vertices moved and by how much (x, z) */
   sinkIdx: Uint32Array;
   sinkD: Float32Array;
+  /** Which stack (index into the input's stacks) each moved vertex belongs to */
+  sinkK: Uint8Array;
   report: { ms: number; sheetMs: number; layMs: number; pieces: number; triangles: number; vertices: number; stacks: Record<string, { pieces: number; triangles: number; girth: number; top: number }>; sil: SilRow[] };
 }
 
@@ -721,6 +723,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
 
   // ---- the loft sinks behind the rock where it covers, along its own radius
   const sIdx: number[] = [];
+  const sK: number[] = [];
   const sD: number[] = [];
   for (let v = 0; v < nv; v++) {
     const k = vOwner[v];
@@ -741,6 +744,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
     const m = inp.sink * cov * near * (1 - SIL_KEEP * read(sh.W, 1, sh.NY, bb, ry, 0));
     if (m <= 0.001) continue;
     sIdx.push(v);
+    sK.push(k);
     sD.push((-dx / r) * m, (-dz / r) * m);
   }
   report.layMs = performance.now() - t0 - sheetMs;
@@ -826,5 +830,5 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
     }
   }
   report.ms = performance.now() - t0;
-  return { chunks, sinkIdx: Uint32Array.from(sIdx), sinkD: Float32Array.from(sD), report, fine: (k: number, sec: number) => buildChunk(k, sec, 0) };
+  return { chunks, sinkIdx: Uint32Array.from(sIdx), sinkD: Float32Array.from(sD), sinkK: Uint8Array.from(sK), report, fine: (k: number, sec: number) => buildChunk(k, sec, 0) };
 }
