@@ -50,6 +50,9 @@ export function collidersFor(cut: 'lookout' | 'near'): CameraCollider[] {
 export const colliders: CameraCollider[] = [];
 
 let group: ClippingGroup | null = null;
+let kitReady: Promise<void> = Promise.resolve();
+/** (r7) Resolves once the scanned rock is in the world (at once with ?rock=old); def.ts awaits it last. */
+export const rockReady = (): Promise<void> => kitReady;
 /** The face's meshes once built (null before, or with ?cliff=0). */
 export function cliffObject(): Object3D | null {
   return group;
@@ -66,6 +69,7 @@ export const report: { chunks: number; triangles: number[]; levels: number[]; ms
 export async function build(ctx: IslandContext): Promise<void> {
   colliders.length = 0;
   group = null;
+  kitReady = Promise.resolve();
   if (!ctx.heightfield || ctx.query.get('cliff') === '0') return;
   const t0 = performance.now();
   const cut: 'lookout' | 'near' = ctx.query.get('cut') === 'near' ? 'near' : 'lookout';
@@ -106,9 +110,14 @@ export async function build(ctx: IslandContext): Promise<void> {
     tex.slot = { texture: t, width: sm.width, height: sm.height, stride: sm.stride, y0: sm.y0, dy: sm.dy };
     ctx.onDispose(() => t.dispose());
   }
-  // Wall A's stretch in his frame built from scanned rock (cliff/kit.ts; it sinks the sheet there): the default since
-  // round seven (Jack, October 12, picked kit by a wide margin); ?rock=old is the painted face alone
-  if (ctx.query.get('rock') !== 'old') await (await import('./cliff/kit')).build(ctx, walls, meta, buf, tex);
+  // The walls built from scanned rock (cliff/kit.ts; it sinks the sheet behind it): the default since round seven (Jack, October 12, picked kit by a wide margin), every wall since r7-kit-walls (?kitwalls=stretch
+  // round six's stretch in his frame alone); ?rock=old is the painted face alone. The rock is laid in a worker while the
+  // island goes on building; def.ts awaits rockReady() before the island is shown.
+  if (ctx.query.get('rock') !== 'old') {
+    const kit = await import('./cliff/kit');
+    await kit.build(ctx, walls, meta, buf, tex);
+    kitReady = kit.rockReady();
+  }
   const flat = ctx.query.get('cliff') === 'flat';
   const k = Number(ctx.query.get('cliffbounce') ?? BOUNCE);
   const ks = Number(ctx.query.get('cliffsky') ?? SKY);
