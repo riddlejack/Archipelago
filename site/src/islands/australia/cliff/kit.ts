@@ -81,7 +81,7 @@ const STAIN_NEAR = [25, 90];
  *  buff-cream (fitted to 011's sunlit face at W4 and 017's shaded one at P3).
  *  `?kitlook2=0` is the look before (and the laying's MIX before, kit-lay.ts MIX_LOOK2); `?kitnear=key:value,...`
  *  overrides entries for fitting (warm as warm:r:g:b). */
-const LOOK2 = { near: [25, 70], grain: 0.06, bump: 0.25, detail: 0.14, crev: 0.3, lift: 1, liftLow: 1, nmap: 0.45, flat: 0.55, bed: 0.24, bed2: 0.1, part: 0.75, partW: [0.015, 0.045], partRun: 50, warm: [1.11, 1.0, 0.94] };
+const LOOK2 = { near: [25, 70], grain: 0.1, bump: 0.4, detail: 0.14, crev: 0.3, lift: 1, liftLow: 1, nmap: 0.6, flat: 0.45, bed: 0.24, bed2: 0.1, part: 0.55, partW: [0.015, 0.045], partRun: 50, warm: [1.11, 1.0, 0.94] };
 const DIST = [40, 220];
 /** (r2) The near grain: the old face's beds set (cliff_side, 2.3 mm texels) laid on the face's own (s, y) every
  *  GRAIN.size metres, its tone about its own mean at GRAIN.tone (a power) and its normal at GRAIN.bump. */
