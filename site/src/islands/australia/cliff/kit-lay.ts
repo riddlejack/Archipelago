@@ -71,6 +71,21 @@ const MIX = [
   [0.25, 0.45, 0.3],
   [0.3, 0.45, 0.25],
 ];
+/** (r7 look 3) The scans' shares per tier as the look lays them (MIX before; `?kitlook2=0`). coastal_cliff_04 (k 1) is
+ *  the blocky one, and every piece carries its scan's foot (the scans are 8.5 to 10 m tall, a piece H = 8.2 m): in _04
+ *  that is a 1 m deep notch at v 1 to 3 with a jagged forward layer over it, which stood partway up the wall at every
+ *  tier as pale points (wall B, s 68, tier 4). So _04 keeps its share at the foot (tier 0, where its notch is the
+ *  undercut foot) and gives most of it to _01 above; where it stays above the foot its window starts NOTCH04 metres
+ *  over its foot (the window stretched up to 1.6 to fill the piece). `?kitmix=a:b:c` forces the shares of tiers 1 up. */
+const MIX_LOOK2 = [
+  [0.1, 0.3, 0.6],
+  [0.3, 0.12, 0.58],
+  [0.35, 0.12, 0.53],
+  [0.35, 0.12, 0.53],
+  [0.35, 0.12, 0.53],
+  [0.35, 0.12, 0.53],
+];
+const NOTCH04 = 3.2;
 /** Floats a vertex carries besides its position, normal and uv: colour 3, light 4, seaward 2, beach occlusion, s,
  *  (r7) how much of the rock's own look is kept at the ends (1 inside a run, 0 where it is under the painted face), and
  *  (r7 look) his dark stain's darkening (the colour's luminance without it over with it, 1 where there is none: kit.ts
@@ -103,7 +118,7 @@ export interface FarMeta { scans: { id: string; tris: number; wide: boolean; ind
 export interface Lib { pos: Int16Array; uv: Uint16Array; index: Uint32Array | Uint16Array; cols: Uint32Array; remap: Int32Array }
 export interface Piece { k: number; s: number; len: number; y: number; h: number; u0: number; v0: number; sv: number; mirror: boolean; bias: number; tier: number; id: number; run: number }
 export interface ChunkArrays { pos: Float32Array; nor: Float32Array; uv: Float32Array; at: Float32Array; index: Uint16Array | Uint32Array; tris: number; box: number[]; sphere: number[] }
-export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean; fit?: Record<string, number[]> | null; relief?: number[] | null }
+export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean; fit?: Record<string, number[]> | null; relief?: number[] | null; look2?: boolean; mix?: number[] | null }
 
 let F: Record<string, number> = {};
 let NF = 0;
@@ -417,7 +432,7 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
             continue;
           }
         }
-        const wts = MIX[Math.min(tier, MIX.length - 1)];
+        const wts = P.look2 && P.mix && tier > 0 ? P.mix : (P.look2 ? MIX_LOOK2 : MIX)[Math.min(tier, MIX.length - 1)];
         let r = rand();
         let k = 0;
         while (k < wts.length - 1 && r > wts[k]) r -= wts[k++];
@@ -438,6 +453,8 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
           const cost = Math.max(0, H / 1.25 - (hi - lo)) * 1.2 + rough;
           if (!best || cost < best.cost) best = { u0, lo, hi, cost };
         }
+        // (r7 look 3) _04 above the foot: its window from over its notch
+        if (P.look2 && k === 1 && tier > 0) best!.lo = Math.min(best!.lo + NOTCH04, best!.hi + 0.35 - H / 1.6);
         const avail = Math.max(1, best!.hi - best!.lo);
         const sv = Math.min(1.6, Math.max(1, H / avail));
         const v0 = tier === 0 ? best!.lo : best!.lo + rand() * Math.max(0, avail - H);
