@@ -187,6 +187,7 @@ export function mountKit(ctx: IslandContext, field: Plants, parent: { add(o: unk
     grassPx: num('kitGrassPx', KIT.grassPx),
     triangles: num('kitTris', KIT.triangles),
     groundShade: q.get('kitShade') !== '0',   // (lab: ?kitShade=0 leaves the plants' own shade out)
+    ground: ctx, // (the shade laid on the engine's ground: kit/plants/ground-shade.ts)
   });
   plants.object.name = 'australia heath (kit)';
   parent.add(plants.object);

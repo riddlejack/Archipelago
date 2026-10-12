@@ -1,7 +1,7 @@
 // mountIsland: one island on the page's one renderer. The manual is the head of types.ts.
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { CameraRig, ORBIT_PRESETS, parseEye, resolveCollider, type Bounds, type EyePose, type RigCollider, type Vantage } from './camera';
-import { makePatches, type Patches } from './cdlod';
+import { fileHeight, fileHeightTexture, makePatches, type Patches } from './cdlod';
 import { IslandGovernor } from './governor';
 import { groundTextureUrls, makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
@@ -9,8 +9,8 @@ import { makeLight } from './light';
 import { ANTIALIASES, VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, groundGeometry } from './slab';
 import { bearingToWorld, sunPosition } from './sun';
-import type { ArrivalPhoto, ArrivalShown, BenchOptions, BenchResult, DescentFrom, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent } from './types';
-import { float, sin, smoothstep, uniform, vec4 } from 'three/tsl';
+import type { ArrivalPhoto, ArrivalShown, BenchOptions, BenchResult, DescentFrom, DetailWindow, GroundSpec, IslandContext, IslandDef, IslandHandle, IslandInfo, IslandSky, IslandView, MountOptions, PickEvent, TslNode } from './types';
+import { float, sin, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { WATER_DT, mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 import { forgetTextures, prefetchTextures } from './textures';
@@ -427,6 +427,18 @@ async function build(
   // where the bed lies under it; a pan's centre rides the same surface
   const stillLevel = def.water && q.get('water') !== 'off' ? def.water.level : null;
   rig.ground = stillLevel === null ? heightAt : (x, z) => Math.max(heightAt(x, z), stillLevel);
+  /** ctx.groundHeight: the patches' own heights where they draw the ground, else the file's in a texture made on
+   *  the first asking (fileHeight: the old mesh's surface, which the one ground mesh draws). */
+  let ownHeights: { tex: ReturnType<typeof fileHeightTexture>; at: (p: TslNode) => TslNode } | null = null;
+  const groundHeight = (xz: TslNode): TslNode => {
+    if (patches) return patches.height(xz);
+    if (!ownHeights) {
+      const tex = fileHeightTexture(heightfield!);
+      ownHeights = { tex, at: fileHeight(texture(tex), heightfield!) };
+      disposeHooks.push(() => { ownHeights?.tex.dispose(); ownHeights = null; });
+    }
+    return ownHeights.at(xz);
+  };
   /** ctx.forCompile: what an island shows (or sets) for each compile's unseen frame, and how it takes it back. */
   const compileHooks = new Set<() => void | (() => void)>();
   const ctx: IslandContext = {
@@ -442,6 +454,7 @@ async function build(
     fill: light.fill,
     heightfield,
     heightAt,
+    groundHeight: heightfield ? groundHeight : null,
     slab: { width, depth, minY, maxY, baseY },
     cutPlanes: [
       new Plane(new Vector3(0, 0, -1), depth / 2),

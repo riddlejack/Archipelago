@@ -232,6 +232,7 @@ export function mountKitMaquis(crowns: MaquisCrown[], o: { heightAt: (x: number,
     grassPx: MAQUIS_KIT.grassPx,
     triangles: MAQUIS_KIT.triangles,
     groundShade: SHADE,
+    ground: ctx, // (the shade laid on the engine's ground: kit/plants/ground-shade.ts)
     // No far cards (lab: ?maquisFar=1 brings them back). With them, from the sea at 2 to 20 m the clifftops' maquis
     // went: the cards' cut rises where the sight line grazes the ground (materials.ts grazeCut) and the eye there is
     // below every foot; under the cut by hand (cuts.minPx 0.19) they came back as cards seen edge-on, straight-edged.

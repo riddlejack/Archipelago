@@ -46,6 +46,7 @@ import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes }
 import { FAR_K0, GRAZE_CUT, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 import { CHUNK, FarChunks, bakeFar, farMaterial, type FarAtlas } from './far';
 import { Batch, NAMES, STRIDE } from './batch';
+import { SHRUB_GRID, gridIndices, gridTriangles, groundOf, offGround, shadeGrid, type GroundSource } from './ground-shade';
 
 export type { Look, Trail } from './field';
 export { leeYaw, placeFromField, placeFromRecords, sampler, type FieldRasters, type Placement, type PlantRecord, type Raster } from './place';
@@ -80,12 +81,16 @@ export interface PlantsOptions {
   minPx?: number;
   /** the same for a tuft of grass, where twice the shrub's is not wanted (an orbit that keeps its shrubs to a few pixels has no use for tufts that small) */
   grassPx?: number;
-  /** the most triangles the sage submits in a frame, leaves, wood and ground shade together (default 1,150,000) */
+  /** the most triangles the sage submits in a frame, leaves, wood and ground shade together (default 1,150,000; the
+   *  shade is charged two a plant, the old square's, whatever grid it is drawn with) */
   triangles?: number;
   /** put the plants into the sun's shadow map and let them take it. Only where the map is finer than a few centimetres a texel. */
   shadowMap?: boolean;
   /** draw each plant's shade on the ground (default true; turn off where a fine shadow map already does it) */
   groundShade?: boolean;
+  /** the engine's ground (`ground: ctx`; ground-shade.ts): each plant's shade is laid on it vertex by vertex and never
+   *  stands in the air. The object's frame must be the ground's. Absent: the old square on the plane at the foot. */
+  ground?: GroundSource;
   /** the plants already placed from mapped fields (placeFromField): density, trail and look's layers are then not used */
   placement?: Placement;
   /** draw the shrubs under about 20 device px per metre as the far level's cards (far.ts; default true). minPx is then the cards' own cut. */
@@ -204,9 +209,17 @@ export function createPlants(o: PlantsOptions): Plants {
     woodBase.setAttribute('position', new THREE.BufferAttribute(p, 3));
     woodBase.setIndex(new THREE.BufferAttribute(ix, 1));
   }
-  const shadeBase = new THREE.BufferGeometry();
-  shadeBase.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3));
-  shadeBase.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 1, 2, 3]), 1));
+  // the shade: a strip laid on the engine's ground (ground-shade.ts), or the old square
+  const ground = groundOf(o.ground);
+  let shadeBase: THREE.BufferGeometry, shadeRange = 6, shadeTri = 2;
+  if (ground) {
+    shadeBase = shadeGrid(SHRUB_GRID);
+    shadeRange = gridIndices(SHRUB_GRID); shadeTri = gridTriangles(SHRUB_GRID);
+  } else {
+    shadeBase = new THREE.BufferGeometry();
+    shadeBase.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3));
+    shadeBase.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 1, 2, 3]), 1));
+  }
 
   const leafSizes = tierSizes(12, MAX_BLADES), woodSizes = tierSizes(8, MAX_WOOD);
   let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null;
@@ -250,7 +263,7 @@ export function createPlants(o: PlantsOptions): Plants {
       blocks = pc.blocks;
       stat.prepared = { placeMs: pc.placeMs, cellsMs: pc.cellsMs, cells: pc.cells.size, blocks: pc.blocks.length, at: P!.timings };
     }
-    const leaf = leafMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03);
+    const leaf = leafMaterial(l, U), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.03, false, ground);
     materials.push(leaf, bark, under);
     leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, NAMES));
     wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
@@ -267,7 +280,7 @@ export function createPlants(o: PlantsOptions): Plants {
     leaves.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR - i; b.mesh.name = 'sage leaves ' + i; });
     wood.forEach((b, i) => { b.mesh.renderOrder = ORDER_NEAR + 1; b.mesh.name = 'sage wood ' + i; });
     if (o.groundShade !== false) {
-      shade = new Batch(shadeBase, 6, under, ['iPos', 'iFoot', 'iSlope'], 256);
+      shade = new Batch(shadeBase, shadeRange, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -10; // before any other transparent thing: it darkens the ground and nothing else
       shade.mesh.name = 'sage shade';
       object.add(shade.mesh);
@@ -279,7 +292,7 @@ export function createPlants(o: PlantsOptions): Plants {
     if (!lib || !field || atlas || !farWanted) return;
     atlas = bakeFar(r, lib, U, { leaf: leafBase, wood: woodBase, leafSizes, woodSizes });
     const sunUp0 = Math.max(0.26, U.sun.value.y);
-    far = new FarChunks(field, lib, atlas, farMaterial(atlas, U), o.groundShade !== false ? shadeMaterial(lib, U, 0.03, true) : null, shadeBase, () => Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp0);
+    far = new FarChunks(field, lib, atlas, farMaterial(atlas, U), o.groundShade !== false ? shadeMaterial(lib, U, 0.03, true, ground) : null, shadeBase, () => Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp0, (x, z, y) => offGround(ground, x, z, y));
     object.add(far.group);
     farRho = 0;
     for (let i = 0; i < atlas.rho.length; i++) if (atlas.tile[i] >= 0) farRho = Math.max(farRho, atlas.rho[i] * 1.18);
@@ -465,7 +478,9 @@ export function createPlants(o: PlantsOptions): Plants {
     for (const b of leaves) b.stage();
     for (const b of wood) b.stage();
     if (shade) shade.stage();
-    let woodTris = 0, shadeTris = 0;
+    // (the budget charges the shade the old square's two triangles a plant, so a grid on the ground takes none of
+    // the leaves'; the stats count every triangle it draws)
+    let woodTris = 0, shadeTris = 0, shadeCharged = 0;
     const sunUp = Math.max(0.26, U.sun.value.y), sunReach = Math.hypot(U.sun.value.x, U.sun.value.z) / sunUp;
     // A plant draws the segments whose half-width is at least `px` of a pixel: the list is thickest first, so that is
     // a prefix. px is 0.42 where the view can afford it; a view full of near plants (the saddle) raises it until the
@@ -497,8 +512,8 @@ export function createPlants(o: PlantsOptions): Plants {
         const w = shade.put(), d = shade.staged, tall = p.params.height * scale, footHalf = p.footHalf * scale;
         d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
         d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf * 1.42 + tall * sunReach + 0.1;
-        d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = 0; d[w + 11] = 0;
-        shadeTris += 2;
+        d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = offGround(ground, P[q + P_E], -P[q + P_N], P[q + P_UP]); d[w + 11] = 0;
+        shadeTris += shadeTri; shadeCharged += 2;
       }
       if (p.woodCount === 0) continue;
       const lo = woodKept(i, woodPx);
@@ -513,7 +528,7 @@ export function createPlants(o: PlantsOptions): Plants {
       if ((k & 511) === 511 && over()) yield;
     }
     // ---- the factor g (lod.ts solve, the same search, a slice at a time)
-    const leafBudget = Math.max(50_000, budget - woodTris - shadeTris);
+    const leafBudget = Math.max(50_000, budget - woodTris - shadeCharged);
     const total = (gg: number): number => {
       let t = 0;
       for (let i = 0; i < n; i++) t += leafSizes[tierOf(leafSizes, Math.max(FEWEST, Math.min(all[i], want[i] * gg)))];
