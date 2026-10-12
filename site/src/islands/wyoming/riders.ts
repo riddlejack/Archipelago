@@ -1,5 +1,6 @@
-// His family's trail ride along the river bend (round six, touches; Jack, October 9: his family riding round the river's bend): a wrangler leading him and his family at a walk, in single file,
-// down the inside of the north reach, round the gravel bar inside the bend and out along the west reach.
+// His family's trail ride along the river bend (round six, touches; Jack, October 9: his family riding round the river's bend; round seven, October 12: high on the bank's crest, where he took the photograph and where they rode, kept off the sand): a wrangler leading him and his family at a walk, in single file, along the top of the east
+// bluff above the river, behind the place he stood for his cover, round the outside of the bend, and off the crest
+// south across the sage flat.
 //
 // THE HORSE is "Horse" by Henry S (henry_7 on Sketchfab, CC BY 4.0): a rigged horse with a western saddle and a bridle,
 // and its own walk, baked by pipeline/wyoming_riders.py into riders.bin (17,757 triangles with its rider: the body
@@ -22,10 +23,15 @@
 // times a second. The file walks at 1.15 m/s (2.6 mph, a family trail ride's slow walk) and every horse's clip runs on
 // the ground it covers (clip time = distance / the clip's stride per clip second), so no hoof slides. MODELLED.
 //
-// THE TRAIL (data/riders.json, pipeline/wyoming_riders.py): 1,107 m from 30 m outside the north edge to 30 m outside
-// the west edge, at least 5.4 m from the water, no steeper than 20 degrees; the file walks it end to end, is gone for
-// a minute, and comes in again from the north (a loop closed off the slab). The slab's faces cut a horse that is half
-// out (ctx.cutPlanes, a ClippingGroup).
+// THE TRAIL (data/riders.json, pipeline/wyoming_riders.py): 881 m from 34 m outside the north edge to 34 m outside the
+// south edge, 678 m of it on the bluff's crest: on the sage terrace 4.0 m or more back from the bank's lip (6.4 m
+// typical, as a wrangler keeps a file off the edge), round the trees and the head of the side ravine, 16 m or more from
+// the water, no steeper than 20 degrees; it passes 4.8 m behind his cover's eye (the camera looks west over the river,
+// the file walks at its back) and keeps 7.8 degrees or more outside the cover's last frame everywhere, so no horse is
+// in Enter's last frame at any clock time; where the crest would come into that frame (round the outside of the bend)
+// the trail leaves it south across the sage flat. The file walks it end to end, is gone for a minute, and comes in
+// again from the north (a loop closed off the slab, 856 s). The slab's faces cut a horse that is half out
+// (ctx.cutPlanes, a ClippingGroup).
 //
 // LIGHT. The slab's own (creek.ts lightOn: the sun, the sky and the ground's hemisphere, the cumulus' shadows from the
 // hour's deck), as the drift wood on the bar takes it; no shadow map. Under each horse a soft contact shadow on the
@@ -114,6 +120,9 @@ const RIDERS: Dress[] = [
 
 /** metres per second, the file's walk */
 export const SPEED = 1.15;
+/** the crest at the middle of the start view (gate frame, east, north): the start eye's line of sight (heading 264
+ *  degrees from its place at east -1496, north 1417) meets the bank's top 133 m out, 25 m north of his vantage */
+const CREST_SEEN: [number, number] = [-1628, 1403];
 /** metres from one horse's station to the next behind it */
 const SPACING = 5.5;
 /** metres the file is away off the slab between passes */
@@ -175,15 +184,17 @@ export function createRiders(o: RidersOptions): Riders {
   };
   const COUNT = RIDERS.length;
   const cycle = L + SPACING * COUNT + AWAY;
-  // at the reveal the leader is 20 m short of the bar's north-east end, so the file walks the bar in the first minutes
+  // at the reveal the leader is on the east bluff's crest about 120 m north of the point the start view looks at
+  // (CREST_SEEN), out of the frame to its right; the file walks into the start view within the first minute and is
+  // across its middle two minutes in (at ?t=120 the file's middle is at CREST_SEEN), then passes behind his vantage
   let s0 = 0;
   {
     let best = 1e9;
     for (let i = 0; i < pts.length; i++) {
-      const d = Math.hypot(pts[i][0] - -1700, pts[i][1] - 1430);
+      const d = Math.hypot(pts[i][0] - CREST_SEEN[0], pts[i][1] - CREST_SEEN[1]);
       if (d < best) { best = d; s0 = S[i]; }
     }
-    s0 -= 20;
+    s0 += (SPACING * (COUNT - 1)) / 2 - SPEED * 120;
   }
   const ground = (e: number, n: number): number => {
     const ce = Math.min(Math.max(e, -2130), -1430), cn = Math.min(Math.max(n, 1080), 1780);

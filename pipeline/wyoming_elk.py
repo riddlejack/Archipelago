@@ -28,14 +28,14 @@ unit is the metre; elk.ts sets each animal's own size.
 THE PLACES (numpy, scipy). The open ground near the trees' edge where elk graze in summer (Skovlin et al. 2002, elk
 foraging near cover; Grand Teton's summer elk on the floodplain meadows and sage near timber): cells of the bend's
 1 m grid at least 3 m outside every crown (trees.bin's radius), within 30 m of one, at least 20 m from the water, not
-on a cut bank, under 12 degrees of slope and at least 40 m from the riders' trail; the opening chosen is the meadow
-inside the loop (HOME below, the largest meadow opening there). Each elk keeps to a small disc of that opening
+on a cut bank, under 12 degrees of slope and at least 40 m from the riders' trail; the ground chosen is the open sage
+of the terrace behind his bluff in the start view (HOME below; round seven). Each elk keeps to a small disc of that opening
 (its home and a radius), and its day there is a loop of bouts drawn once from a seeded generator: mostly grazing
 (15 to 50 s a bout), now and then a step (1 to 2 m, at PACE), a head up to look round (4 to 9 s), and now and then a walk
 of 3 to 8 m. The five share one 15-minute loop, drawn together in time order so that no walk ends within 3 m of
 another elk or passes within 2.5 m of one; each one's last walk takes it home before the loop's end, so the loop
 repeats without a jump. A bout's place is always on the open ground. The calf keeps within 2.5 m of a home 5 m from
-its mother's; the bull grazes about 30 m apart.
+its mother's; the bull grazes on his own about 90 m apart.
 """
 from __future__ import annotations
 
@@ -225,8 +225,12 @@ def model() -> dict:
 # ---------------------------------------------------------------------------------------------------- the places
 W0, S0, NG = -2150.0, 1060.0, 1481
 CUT = {"west": -2130.0, "east": -1430.0, "south": 1080.0, "north": 1780.0}
-# the opening: the meadow inside the loop, in the cottonwood west of the north reach (gate frame, east, north)
-HOME = (-1867.0, 1550.0)
+# the cows' ground (round seven, Jack, October 12, could not spot the elk): the open sage of the terrace behind his bluff,
+# 45 m out from the start view's eye (east -1496, north 1417) and 13 degrees right of its middle, among the terrace's
+# scattered spruce, 55 to 65 m off the riders' trail on the bluff's crest; the start view sees the cows over the sage
+# (the old opening, the floodplain meadow inside the loop at -1867, 1550, was 390 m off at the frame's right edge,
+# behind the cottonwood). Gate frame, east, north.
+HOME = (-1544.0, 1422.0)
 SEED = 20260808
 # m/s, a walk between grazing places: the clip (WalkSlow, a 1.57 m stride in 1.33 s, 1.18 m/s at its own rate, measured on
 # elk.ts's bake) run at 0.75 of its rate, a feeding elk's unhurried walk (an elk walks about 1 to 1.5 m/s), and 0.6 s more
@@ -267,7 +271,7 @@ def places() -> dict:
         if 0 <= a < trail.shape[0] and 0 <= c < trail.shape[1]:
             trail[a, c] = True
     dtrail = ndimage.distance_transform_edt(~trail)
-    ok = (dcrown >= 3) & (dcrown <= 30) & (dwater >= 20) & ~bank & (slope < 12) & (dtrail >= 40)
+    ok = (dcrown >= 3) & (dcrown <= 30) & (dwater >= 20) & ~bank & (slope < 12) & (dtrail >= 41)  # (41 to its 2 m samples: 40 m off its line)
 
     def free(e: float, nn: float) -> bool:
         a, c = int(round(e - W0)), int(round(nn - S0))
@@ -290,9 +294,11 @@ def places() -> dict:
             raise SystemExit(f"no open ground near {e}, {nn}")
         return best
 
-    # the group: three cows, a calf by the first, a bull apart. (who, withers m, antlers, home offset m, radius m)
+    # the group: three cows, a calf by the first, and a bull on his own 90 m south-west in the open sage toward the
+    # bend (in August the bulls keep apart from the cows and calves until the rut in September; Geist 1998,
+    # Grand Teton NP). (who, withers m, antlers, home offset m, radius m)
     herd = [("cow", 1.40, 0, (0.0, 0.0), 5.5), ("cow", 1.37, 0, (11.0, 5.0), 5.5), ("cow", 1.42, 0, (-7.0, 9.0), 5.5),
-            ("calf", 1.02, 0, (3.0, -4.0), 2.5), ("bull", 1.50, 1, (-26.0, -14.0), 6.0)]
+            ("calf", 1.02, 0, (3.0, -4.0), 2.5), ("bull", 1.50, 1, (-48.0, -75.0), 6.0)]
     home0 = settle(*HOME)
     # all five on one loop, drawn together in time order, so no elk walks into another: a walk's end at least 3 m from
     # every other elk's station (or a walking one's end) and its path at least 2.5 m from them; the last walk of each
