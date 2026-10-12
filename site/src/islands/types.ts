@@ -75,6 +75,8 @@
 //   the patches take it on that surface. `?ground=mesh` draws the one mesh of round one instead, for comparing.
 //   heightAt (and so picks, the camera's clearance and the pan) stays bilinear between the file's samples, with
 //   loaded detail windows laid over it; the two surfaces differ by a quarter of a cell's twist at most.
+//   `ctx.groundHeight(xz)` is the drawn surface in TSL (the patches' heights and windows, or the file's in a
+//   texture under the one mesh), for anything laid on the ground in a vertex or fragment stage (the kit's shade).
 //   From its border the cut faces drop straight down to a flat base (`slab.baseDepth` below the datum, by default
 //   8% of the slab's width), so each cut face shows the ground's profile; a thin dark plinth, a little wider than
 //   the slab, lies under it. The faces are lean (Abisko's leanFaces, now every island's): one vertex per border
@@ -1387,6 +1389,15 @@ export interface IslandContext {
   heightfield: Heightfield | null;
   /** World y of the ground at (x, z): the heightfield, else `borderHeight`, else 0. */
   heightAt: (x: number, z: number) => number;
+  /**
+   * The same ground in TSL, for a vertex or fragment stage: world y at a world (x, z) (a vec2 node; returns a float
+   * node), as the engine draws it at the file's spacing and finer (cells split along the diagonal whose ends are
+   * nearer in height, as the patches and the one mesh split them) with the loaded detail windows laid over it as
+   * heightAt lays them, so the two agree to a quarter of a cell's twist. Not the relief, not an island's own meshes.
+   * Read from the patches' textures, or (one ground mesh) a float texture of the file made on the first call.
+   * Null without a heightfield. The plant kit's ground shade is laid on it (kit/plants/ground-shade.ts).
+   */
+  groundHeight: ((xz: TslNode) => TslNode) | null;
   /** The slab in world metres: its size, its lowest and highest ground, and its flat base. */
   slab: { width: number; depth: number; minY: number; maxY: number; baseY: number };
   /** The slab's four vertical planes, normals pointing in, for a ClippingGroup (the manual, THE SLAB). */

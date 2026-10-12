@@ -344,7 +344,7 @@ export class FarChunks {
   private readonly cardBase: THREE.BufferGeometry;
   readonly group = new THREE.Group();
   instances = 0;
-  constructor(private readonly field: Field, private readonly lib: Library, private readonly atlas: FarAtlas, private readonly cardMat: THREE.Material, private readonly shadeMat: THREE.Material | null, private readonly shadeBase: THREE.BufferGeometry, private readonly sunReach: () => number) {
+  constructor(private readonly field: Field, private readonly lib: Library, private readonly atlas: FarAtlas, private readonly cardMat: THREE.Material, private readonly shadeMat: THREE.Material | null, private readonly shadeBase: THREE.BufferGeometry, private readonly sunReach: () => number, private readonly offGround: (x: number, z: number, y: number) => number = () => 0) {
     this.group.name = 'sage far';
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3));
@@ -370,7 +370,7 @@ export class FarChunks {
         const yw = packYaw(P[q + P_YAW], A.rho[pi] * sc);
         cards.push(x, y, z, yw, t, A.rho[pi] * sc, A.cy[pi] * sc, p.radius * sc, P[q + P_HUE], P[q + P_VAL], 0, 0);
         const tall = p.params.height * sc, footHalf = p.footHalf * sc;
-        shade.push(x, y, z, yw, p.tile, footHalf, tall, footHalf * 1.42 + tall * reach + 0.1, P[q + P_SLOPE_E], -P[q + P_SLOPE_N], 0, 0);
+        shade.push(x, y, z, yw, p.tile, footHalf, tall, footHalf * 1.42 + tall * reach + 0.1, P[q + P_SLOPE_E], -P[q + P_SLOPE_N], this.offGround(x, z, y), 0);
         const r = A.rho[pi] * sc;
         x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 2 * r);
       }
@@ -418,13 +418,13 @@ export class FarChunks {
     return out;
   }
   triangles(camera: THREE.Camera): number {
-    // (an estimate for the stats: every block in the view's frustum draws all its cards, two triangles each, and as many shade squares)
+    // (an estimate for the stats: every block in the view's frustum draws all its cards, two triangles each, and a shade each: a square or a grid)
     const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let t = 0;
     for (const c of this.chunks.values()) {
       if (!c) continue;
       const s = c.cards.geometry.boundingSphere!.clone().applyMatrix4(c.cards.matrixWorld);
-      if (fr.intersectsSphere(s)) t += c.count * (c.shade ? 4 : 2);
+      if (fr.intersectsSphere(s)) t += c.count * (2 + (c.shade ? (this.shadeBase.index?.count ?? 6) / 3 : 0));
     }
     return t;
   }

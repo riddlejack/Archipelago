@@ -109,6 +109,7 @@ function mountKitPines(o: CapeTreesOptions, ctx: IslandContext, parent: THREE.Gr
     // (the records only: the field's own cells are empty here, and scanning the view's 4,800 of them cost 5 ms a move)
     bounds: place.length ? [Math.min(...place.map((p) => p.east)), Math.min(...place.map((p) => p.north)), Math.max(...place.map((p) => p.east)), Math.max(...place.map((p) => p.north))] : [0, 0, 0, 0],
     triangles: Number(_q.get('treeTris') ?? 600_000),
+    ground: ctx, // (the shade laid on the engine's ground: kit/plants/ground-shade.ts)
   });
   // the light on the trees' ground shade: the key's share of key and fill, at most a half (as the bend)
   const sun = new THREE.Vector3().copy(sd);
