@@ -1,0 +1,138 @@
+{
+  "$comment": "Written by pipeline/australia_rock/kit/bake_kit.mjs; do not edit by hand.",
+  "licence": "CC0 1.0 Universal",
+  "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "source": "Poly Haven (polyhaven.com)",
+  "scans": {
+    "coastal_cliff_02": {
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "dimensions_mm": [
+        40929.92401123047,
+        8652.921199798584,
+        10055.558755993843
+      ],
+      "page": "https://polyhaven.com/a/coastal_cliff_02",
+      "files": {
+        "gltf": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/coastal_cliff_02/coastal_cliff_02_2k.gltf",
+          "sha256": "6a2a3e01af4479a298f82cefe9af4fe44a44c2300b2fb1b3ada1053a28c35fcc"
+        },
+        "bin": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/coastal_cliff_02/coastal_cliff_02.bin",
+          "sha256": "6717f1e620f71d2085a06be3ecc46c457d99780e4e3c9518f7d4ce55982b8fa7",
+          "md5": "e6324e54479fd0f9aefe707dfa9e728b"
+        },
+        "diff": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_02/coastal_cliff_02_diff_2k.jpg",
+          "sha256": "f2d65dfc3480ee2df23f47d768aa2a285cf1cd1a1b8be5173aa333f8ece854b8"
+        },
+        "nor_gl": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_02/coastal_cliff_02_nor_gl_2k.jpg",
+          "sha256": "98f4d74f4f073c2a3b57b736fd30638381cc354a3955284ba4aa094d381086d1"
+        },
+        "arm": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_02/coastal_cliff_02_arm_2k.jpg",
+          "sha256": "0aa3a5dc63df835a60cda51839d89fb83a7f5fbe6588d32569407c43f7c25c62"
+        }
+      },
+      "done": "mesh simplified with meshoptimizer (absolute error 0.018 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); triangles with a corner more than 3.2 m behind or 2.2 m in front of it dropped (beach boulders, the grass top); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.0931, 0.084, 0.0577), chroma kept at 0.35, stored at 0.5 in atlas quadrant 0; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
+    },
+    "coastal_cliff_04": {
+      "authors": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "dimensions_mm": [
+        86773.23913574219,
+        24247.532844543457,
+        10999.708712100983
+      ],
+      "page": "https://polyhaven.com/a/coastal_cliff_04",
+      "files": {
+        "gltf": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/coastal_cliff_04/coastal_cliff_04_2k.gltf",
+          "sha256": "b0b1298ae7399404a8be7e894ae68c120ebe55835b6ea6bba6c29bbc211b2919"
+        },
+        "bin": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/coastal_cliff_04/coastal_cliff_04.bin",
+          "sha256": "f7c3a18acc848552b91b0de931ba8439d5f2a8849bd0d4ac718878aa4a90abcf",
+          "md5": "77612519fa9eb44129ba40943612c3c3"
+        },
+        "diff": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_04/coastal_cliff_04_diff_2k.jpg",
+          "sha256": "ffb03e9b43a4c5c44b5894bb79db473acd1b9119a3243c60ccee2a3d834bec75"
+        },
+        "nor_gl": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_04/coastal_cliff_04_nor_gl_2k.jpg",
+          "sha256": "66c0d6e808c9f4d5ce36608b253e54eea3bfff913f80902d64fe52ff2f5ee571"
+        },
+        "arm": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_04/coastal_cliff_04_arm_2k.jpg",
+          "sha256": "d341cd1cbb32d3d5e06d4f17bc500fe50d330cef5546fd3559f2a8aa08714446"
+        }
+      },
+      "done": "mesh simplified with meshoptimizer (absolute error 0.018 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); triangles with a corner more than 3.2 m behind or 2.2 m in front of it dropped (beach boulders, the grass top); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.094, 0.0721, 0.0378), chroma kept at 0.35, stored at 0.5 in atlas quadrant 1; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
+    },
+    "coastal_cliff_01": {
+      "authors": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "dimensions_mm": [
+        91979.95376586914,
+        10966.708660125732,
+        10329.669952392578
+      ],
+      "page": "https://polyhaven.com/a/coastal_cliff_01",
+      "files": {
+        "gltf": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/coastal_cliff_01/coastal_cliff_01_2k.gltf",
+          "sha256": "8e82762ae04616a4c383cf9b91ee42d01852c07445c7b66fcc199fc635024d47"
+        },
+        "bin": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/coastal_cliff_01/coastal_cliff_01.bin",
+          "sha256": "6833dfaf75e0d039e64bc09ad642c4be3361739f20048af32ad50fd8e6471a65",
+          "md5": "d9f1e368b18c018e158d06ab9d924646"
+        },
+        "diff": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_01/coastal_cliff_01_diff_2k.jpg",
+          "sha256": "ff7b68ec580561f0c5abeb3b269d746428f69260fc353e637a3cc69953a736b6"
+        },
+        "nor_gl": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_01/coastal_cliff_01_nor_gl_2k.jpg",
+          "sha256": "fea5db5ea6e3ae3f8dcaeb759b8a2395685c92f460e2f30c8edaef7216b1c027"
+        },
+        "arm": {
+          "from": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/coastal_cliff_01/coastal_cliff_01_arm_2k.jpg",
+          "sha256": "1627b66d30b7a4b557856daa77a0d6f3d62bd722f3d79fa7a0b82fa9f03e0bd3"
+        }
+      },
+      "done": "mesh simplified with meshoptimizer (absolute error 0.018 and 0.05 m); depth high-passed (front envelope on a 0.25 m grid blurred over 2.5 m taken off); triangles with a corner more than 3.2 m behind or 2.2 m in front of it dropped (beach boulders, the grass top); positions quantized to 2 mm; triangles sorted into 1 m columns; diffuse divided by the face's mean linear colour (0.0532, 0.0425, 0.0269), chroma kept at 0.35, stored at 0.5 in atlas quadrant 2; normal map's x and y with the arm map's ambient occlusion in blue, same quadrant"
+    }
+  },
+  "outputs": {
+    "kit.bin": {
+      "bytes": 3364121,
+      "raw_bytes": 6420736,
+      "sha256": "deaa00fb6189ff279d65fc6ab23fd79bb798b8f9058f9d5c6549381c7ef824fb"
+    },
+    "diff.webp": {
+      "bytes": 2704750,
+      "px": [
+        4096,
+        4096
+      ],
+      "sha256": "e6f5997e44e5365dd1616677f91eef9b8a02289d449127a103618d66067750c3"
+    },
+    "nor.webp": {
+      "bytes": 3865986,
+      "px": [
+        4096,
+        4096
+      ],
+      "sha256": "e421c0a35fbe1d9143b4f1c1ce2b651302e6c1894607380f682edd2fe80a95c4"
+    }
+  }
+}

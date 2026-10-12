@@ -1,0 +1,4 @@
+# over 1 MB: reproduced by pipeline/australia_rock/kit/bake_kit.mjs
+kit.bin
+diff.webp
+nor.webp
