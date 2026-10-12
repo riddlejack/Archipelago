@@ -214,6 +214,23 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
   });
 }
 
+/** (October 12, 2026) Coming down from the island, Room.astro's arrival holds his photograph over the window and then
+ *  moves it into the cover's place in the column (850 ms on the animation clock). The island's mount and the first
+ *  strips are long tasks on the main thread: started at once, they left that move two frames (headless, 2000x1200
+ *  2x: the window still from 1.2 to 2.5 s after the room's load, then the photograph already in the column). So
+ *  the ground waits for the arrival's overlay to go (at most 4 s). Any other way in shows no overlay and waits for
+ *  nothing. ?arrivalWait=0: start at once, as before. */
+function afterArrival(q: URLSearchParams): Promise<void> {
+  const el = document.querySelector<HTMLElement>('[data-arrival]');
+  if (!el || el.hidden || q.get('arrivalWait') === '0') return Promise.resolve();
+  return new Promise((done) => {
+    const mo = new MutationObserver(() => { if (el.hidden) finish(); });
+    const timer = window.setTimeout(() => finish(), 4000);
+    const finish = (): void => { mo.disconnect(); window.clearTimeout(timer); done(); };
+    mo.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  });
+}
+
 export function mountWyoming(): void {
   const q = new URLSearchParams(location.search);
   const root = document.querySelector<HTMLElement>('.room[data-room="wyoming"]');
@@ -222,7 +239,7 @@ export function mountWyoming(): void {
   if (cat && q.get('cat') !== '0') createCaterpillar(cat, { title: false });
 
   // (after the caterpillar: its strip has its height, so the page's height is the layout's)
-  if (root && q.get('ground') !== '0') mountGround(root, q);
+  if (root && q.get('ground') !== '0') afterArrival(q).then(() => mountGround(root, q));
   else if (root) root.dataset.wy = 'none';
 
   const host = document.querySelector<HTMLElement>('[data-slot="rail-day"]');
