@@ -193,6 +193,10 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   if (TILT_FINE && !sp.has('treeTris')) sp.set('treeTris', '2000000');
   if (!sp.has('lip')) sp.set('lip', '0'); // the modelled lip is for his pose: from above its cutbank is a flat slab
   sp.set('view', 'bend'); sp.set('t', '0'); sp.set('tier', '0'); sp.set('sageTris', String(RIDE_TRIS));
+  // the island's living touches (bend.ts: on by default since October 12) are left out of the room's mount whatever
+  // the address says: the ground is drawn once into strips, so a rider or an elk would be frozen mid-stride in the
+  // page or cut at a strip's seam. The island's own switches (touches/switch.ts), so off builds and fetches nothing.
+  sp.set('riders', 'off'); sp.set('elk', 'off');
   const search = `?${sp.toString()}`;
   let handle: Awaited<ReturnType<typeof mountIsland>>;
   try {
