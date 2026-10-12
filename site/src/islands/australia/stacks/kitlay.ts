@@ -7,7 +7,8 @@
 // with the loft's own paint there (tint, sky, sun, wet). Gaps are filled along the ring; under the foot the sheet may
 // flare out at most FLARE a step (so the bench's lip and the skirt do not drag it out); a dent deeper than DENT
 // under the ring's own envelope low down (B's sea cave) is left to the loft. Two versions: the raw one (the loft's
-// own outline, smoothed over a few decimetres) and the blurred one (SHEET_SIG, as the wall's: the rock follows
+// own outline, smoothed over a few decimetres; its normal is each vertex's far normal, fnor, what the rock shades with
+// from the middle distance on) and the blurred one (SHEET_SIG, as the wall's: the rock follows
 // slopes, not shelves). Where his camera's line of sight grazes the sheet (his silhouettes from the vantage, stacks/
 // camera.ts) the raw one is used and the relief is pressed into SIL_RELIEF, so from P1 each outline stays his.
 //

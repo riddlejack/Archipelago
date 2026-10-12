@@ -14,9 +14,18 @@
 // (stacks/material.ts): the loft's sky share and sun visibility, the sea's and the surf's light thrown back
 // (groundBounce over surfAlbedo), wet darker and glossier where the swash and the sea's live memory say so.
 //
+// Near and far (r7, second pass): by the pixel's footprint on the rock (FAR, 1.2 to 5 cm a pixel) the scan's tone,
+// its normal map, its occlusion and the relief's own normals give way to the loft's paint and the loft's own outline's
+// normal (kitlay.ts's far normal, its ledges kept), so from the middle distance on the stacks read as the old clean
+// plates and the scan shows only where it resolves as stone (S1). Past FAR_M from a stack the stack is the loft alone,
+// unsunk (the far level: his vantage and the start view draw nothing of the kit, his outlines exact); the unfitted
+// stack at (372, -50), out of his frame, is the loft only. The library's fine level within NEAR, as before.
+//
 // Lab: window.__stackkit (worker ms, triangles per stack, the silhouettes with ?stackkitsil=1); ?stackkit=0 the
 // stacks as before (no kit, no sink); ?rock=old also leaves them as before; ?stackkitdebug=pieces|sil colours the
-// pieces or the silhouette press (red) and the cover (green); ?stackkitsink=<m>; ?stackkitlod=0 the library's fine level.
+// pieces or the silhouette press (red) and the cover (green); ?stackkitsink=<m>; ?stackkitlod=0 the library's fine level;
+// ?stackkitfar=0 no footprint fade (the first pass), ?stackkitfar=<a>,<b> other bounds; ?stackkitdist=<m> the far level's
+// distance. __stackkit.drawn: the kit's triangles in the frustum [fine, coarse]; .near: the stacks whose rock is drawn.
 import { BufferAttribute, BufferGeometry, Frustum, Matrix4, Mesh, MeshStandardNodeMaterial, NoColorSpace, type Object3D, type Texture } from 'three/webgpu';
 import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, min, mix, normalize, positionWorld, smoothstep, sqrt, texture, uv, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
