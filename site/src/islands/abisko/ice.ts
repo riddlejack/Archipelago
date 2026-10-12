@@ -24,7 +24,7 @@
 // its light, which ground-light.ts TopLight calls from direct() and indirect().
 import * as THREE from 'three/webgpu';
 import {
-  Break, If, Loop, abs, clamp, dot, exp, float, floor, fract, inversesqrt, ivec2, length, log2, luminance, max, min, mix, mx_noise_float,
+  Break, Fn, If, Loop, abs, clamp, dot, exp, float, floor, fract, inversesqrt, ivec2, length, log2, luminance, max, min, mix, mx_noise_float,
   fwidth, normalize, pow, select, smoothstep, sqrt, step, texture, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { KEY_REF, STAR_SHARE, SKY, beforeTone, hueOf, lumOf } from './ground-light';
@@ -128,13 +128,17 @@ export const iceCracks = {
 /** the slot's window in island uv: its corner, and one over its size */
 const slotWin = uniform(new THREE.Vector4(0, 0, 1, 1));
 /**
- * Round seven (A1): two small windows over the slot. A fracture that is growing or healing is drawn by crack.ts into
- * a small canvas of its own over a square of the slot (the whole picture there, the other fractures included), so a
- * frame of growth takes that small canvas to the GPU, not the slot's whole one; where a window is on, the ice reads
- * it in place of the slot (window 0 over window 1 over the slot). Off, a window holds the black texel and reads
- * nothing. iceClickWin.set(k, texture, u0, v0, su, sv) puts a texture over that rectangle of island uv (as
- * iceCracks.window); iceClickWin.set(k, null) takes it off. Both touch the live tops, as setting .texture does.
+ * Round seven (A1). crack.ts draws a fracture that is growing or healing into a small canvas of its own (a window over
+ * a square of the slot: the whole picture there, the other fractures included), so a frame of growth takes that small
+ * canvas to the GPU, not the slot's whole one, and copies it on the GPU into the slot's texture level by level (the
+ * ice reads nothing new). With ?clickwin=read, and only where a shader may sample four more textures than the ground's
+ * sixteen and the near shadows' two (WebGPU with the adapter's limit; never WebGL2, whose 16 the ground already uses),
+ * the ice reads up to two such windows itself in place of the slot (window 0 over window 1 over the slot) and the
+ * copy waits until the window stops changing. iceClickWin.set(k, texture, u0, v0, su, sv) puts a texture over that
+ * rectangle of island uv (as iceCracks.window); iceClickWin.set(k, null) takes it off. Both touch the live tops, as
+ * setting .texture does. iceClickWin.read is true once a top has been built reading them.
  */
+const WIN_READ = typeof location !== 'undefined' && new URLSearchParams(location.search).get('clickwin') === 'read';
 const winBlank = (): THREE.DataTexture => {
   // (a black texel of its own for each window: three binds one texture once, so a slot holding the slot's own
   // black texel was bound as that slot and never read the window's canvas)
@@ -143,27 +147,37 @@ const winBlank = (): THREE.DataTexture => {
   t.needsUpdate = true;
   return t;
 };
-const winBlanks = [winBlank(), winBlank()];
-const winSlots = [texture(winBlanks[0]), texture(winBlanks[1])];
-const winRects = [uniform(new THREE.Vector4(0, 0, 1, 1)), uniform(new THREE.Vector4(0, 0, 1, 1))];
-const winOn = [uniform(0), uniform(0)];
+const winBlanks = WIN_READ ? [winBlank(), winBlank()] : [];
+const winSlots = winBlanks.map((t) => texture(t));
+const winRects = winBlanks.map(() => uniform(new THREE.Vector4(0, 0, 1, 1)));
+const winOn = winBlanks.map(() => uniform(0));
 export const iceClickWin = {
+  read: false,
   set(k: number, t: THREE.Texture | null, u0 = 0, v0 = 0, su = 1, sv = 1): void {
+    if (!winSlots[k]) return;
     winSlots[k].value = t ?? winBlanks[k];
     winRects[k].value.set(u0, v0, 1 / su, 1 / sv);
     winOn[k].value = t ? 1 : 0;
     iceCracks.touch();
   },
 };
-/** the slot at an island uv: R core, G lift, B black ice opened */
-export const clickAt = (uvI: N): N => {
-  let c: N = slot.sample(uvI.sub(slotWin.xy).mul(slotWin.zw)).xyz;
+/** the windows over what the slot gave (only where they may be sampled, see above) */
+const winTaps = Fn(([c0, uvI]: N[], builder: N) => {
+  const device = builder.renderer?.backend?.device as { limits: { maxSampledTexturesPerShaderStage: number } } | undefined;
+  if (!WIN_READ || !device || device.limits.maxSampledTexturesPerShaderStage < 16 + 2 + 4) return c0;
+  iceClickWin.read = true;
+  let c: N = c0;
   for (const k of [1, 0]) {
     const q = uvI.sub(winRects[k].xy).mul(winRects[k].zw);
     const inside = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1)).mul(winOn[k]);
     c = mix(c, winSlots[k].sample(q).xyz, inside);
   }
   return c;
+});
+/** the slot at an island uv: R core, G lift, B black ice opened */
+export const clickAt = (uvI: N): N => {
+  const c: N = slot.sample(uvI.sub(slotWin.xy).mul(slotWin.zw)).xyz;
+  return WIN_READ ? winTaps(c, uvI) : c;
 };
 
 // ---- the cracks: the network as planes (ground-tex.ts crackNet), on the GPU ----
