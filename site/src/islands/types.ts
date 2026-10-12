@@ -972,6 +972,10 @@ export interface WaterLook {
    *  their place, so a bed that rises a metre or two under deep water does not show as a pale patch. Default 0
    *  (absorption alone). ?scattering=b in the lab (with ?absorption=r,g,b and ?deep=rrggbb, to fit a photograph). */
   scattering?: number;
+  /** The near ripples (2.5 to 45 cm, baked fields) and the caustic net they focus on the bed (round six, the clear
+   *  shallows). Default: on where the look scatters (`scattering` > 0: a clear sea whose bed shows), off elsewhere;
+   *  ?near=on or ?near=off in the lab. */
+  near?: boolean;
   /** What a column too deep to show its bed sends back, as an albedo under the island's light (sRGB). Default 0x2f5b8a. */
   deep?: ColorRepresentation;
   /** How much brighter the column's own light is a metre above the still level (and darker below it). Default 0.3. */

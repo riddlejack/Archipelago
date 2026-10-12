@@ -287,6 +287,7 @@ function lookOf(l: WaterLook | undefined) {
   return {
     absorption: l?.absorption ?? [0.5, 0.16, 0.09],
     scattering: l?.scattering ?? 0,
+    near: l?.near ?? (l?.scattering ?? 0) > 0,
     deep: new Color(l?.deep ?? 0x2f5b8a),
     crest: l?.crest ?? 0.3,
     slope: l?.ripple?.slope ?? 0.13,
@@ -596,10 +597,14 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   const toward = ((look.wind.from + 180 - up) * Math.PI) / 180;
   const heading: [number, number] = [Math.sin(toward), -Math.cos(toward)];
   const rippleTex = rippleTexture(heading);
-  // the near ripples and the light they focus on the bed (light.ts): where there is a wind sea, whose residual and finest
-  // tile they hold; not with ?shore=old (today's sea whole), ?light=old (the sea before round six's light) or ?near=off
+  // the near ripples and the light they focus on the bed (light.ts): where the look asks for them (look.near: by default
+  // a sea that scatters, whose bed shows through clear shallows: Australia; ?near=on anywhere) and there is a wind sea,
+  // whose residual and finest tile they hold; not with ?shore=old (today's sea whole), ?light=old (the sea before round
+  // six's light) or ?near=off. Jack approved them on Australia's shallows (October 12); on Sand to sea's deep blue the
+  // caustic net read as a web drawn over opaque water, and High places' lake built them at almost no amplitude.
+  const nearAsked = ctx.query.get('near') === 'on' || (look.near && ctx.query.get('near') !== 'off');
   const near =
-    windsea && !shoreOld && ctx.query.get('near') !== 'off' && ctx.query.get('light') !== 'old' ? makeNearRipples(heading, [windsea.residual, windsea.mss[windsea.mss.length - 1] ?? 0]) : null;
+    windsea && nearAsked && !shoreOld && ctx.query.get('light') !== 'old' ? makeNearRipples(heading, [windsea.residual, windsea.mss[windsea.mss.length - 1] ?? 0]) : null;
   const caustics = near !== null && ctx.query.get('caustics') !== 'off';
   /** FORWARD times the look's scattering (light.ts): not with ?shore=old, ?light=old or ?forward=off */
   const forward = shoreOld || ctx.query.get('light') === 'old' || ctx.query.get('forward') === 'off' ? 0 : FORWARD * look.scattering;
