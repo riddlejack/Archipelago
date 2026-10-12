@@ -254,6 +254,9 @@ if (check === 'enter') {
   report.islands = {};
   const v = phoneFlag ? PHONE3 : { w: 2000, h: 1200, dpr: 2, touch: false, mobile: false };
   await view(v);
+  // REDUCED=1: the visitor asks for less motion (the door must be the photograph's, no recording asked for; the room
+  // then opens plainly, so its cover is not seen and the check reports that)
+  if (process.env.REDUCED) await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const RECORDER = `(() => { if (window.top !== window) return; const f = (t) => { let cover = null, door = null;
     try { const el = document.querySelector('[data-arrival]'); if (el) cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); } catch {}
     try { if (window.__islandsFallback) door = __islandsFallback.state().door; } catch {}
@@ -350,7 +353,9 @@ if (check === 'enter') {
       if (!back.v || again.videos > 1 || again.words !== '1' || again.entering) fail = true;
     }
     report.islands[id] = out;
-    const wantDoor = process.env.FBDOOR ? null : phoneFlag || up.v?.descent === 'ready' ? 'descent' : null;
+    const wantDoor = process.env.FBDOOR || process.env.REDUCED ? null : phoneFlag || up.v?.descent === 'ready' ? 'descent' : null;
+    out.descentFetched = [...reqs.values()].some((r) => /-descent\.mp4/.test(r.url));
+    if (process.env.REDUCED) console.log(`  reduced motion: door ${door}, recording fetched ${out.descentFetched}`);
     console.log(`${id} ${phoneFlag ? 'on a phone' : `at ?fallback=${kind}`}: picture up ${up.ms} ms (${up.v ? `${up.v.reason}, ${up.v.framing}, descent ${up.v.descent}` : 'NOT UP'}); door ${door ?? '?'}; the room ${navAt ? `${navAt - tEnter} ms after the press` : 'NOT REACHED'}; its arrival cover ${covered ? 'on' : 'NOT SEEN'}; pop: ${out.pop ?? '?'} mean (largest of ${out.room?.length ?? 0} room frames while the cover holds; first ${out.room?.[0] ? out.room[0].mean : '-'})${problems.length ? '; problems: ' + problems.slice(0, 3).join(' | ') : ''}`);
     if (!up.v || !navAt || !covered || (out.pop ?? 99) > 6 || problems.length || (wantDoor && door !== wantDoor)) fail = true;
   }
