@@ -74,10 +74,14 @@ const STAIN_NEAR = [25, 90];
  *  detail and crev, the scan's tone and its dark side's share (SOFT's near and crev before); lift and liftLow, his dark
  *  stain taken off (on the rock's raised parts, and in its recesses); nmap, the scan's normal map's share; bed, bed2
  *  and part, the face's fine beds as the painted face draws them (material.ts: each bed of 1.07 m and of 0.61 m its own
- *  tone, and a few thin partings), laid on the rock by its height and station; warm, a gain toward his buff-cream.
+ *  tone, a darker bed a little more orange as his are), laid on the rock by its height and station, and a few thin dark
+ *  partings at the beds' bases, each partW[0] to partW[0] + partW[1] of a bed thick (2 to 6 cm), soft, warm, broken
+ *  along the wall in runs of about partRun metres; flat, the share of the relief's light taken off (the normal toward
+ *  the wall's: the blocks the scans are jointed into light less; their outline stays); warm, a gain toward his
+ *  buff-cream (fitted to 011's sunlit face at W4 and 017's shaded one at P3).
  *  `?kitlook2=0` is the look before (and the laying's MIX before, kit-lay.ts MIX_LOOK2); `?kitnear=key:value,...`
  *  overrides entries for fitting (warm as warm:r:g:b). */
-const LOOK2 = { near: [25, 70], grain: 0.12, bump: 0.25, detail: 0.22, crev: 0.3, lift: 1, liftLow: 0.85, nmap: 0.55, bed: 0.16, bed2: 0.08, part: 0.3, warm: [1.06, 1.0, 0.9] };
+const LOOK2 = { near: [25, 70], grain: 0.06, bump: 0.25, detail: 0.14, crev: 0.3, lift: 1, liftLow: 1, nmap: 0.45, flat: 0.55, bed: 0.24, bed2: 0.1, part: 0.75, partW: [0.015, 0.045], partRun: 50, warm: [1.11, 1.0, 0.94] };
 const DIST = [40, 220];
 /** (r2) The near grain: the old face's beds set (cliff_side, 2.3 mm texels) laid on the face's own (s, y) every
  *  GRAIN.size metres, its tone about its own mean at GRAIN.tone (a power) and its normal at GRAIN.bump. */
@@ -420,16 +424,21 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
     const n2: N = texture(tex.noise, vec2(v2.floor().mul(0.211), sA.div(190)));
     const fw1: N = float(1).sub(smoothstep(0.25, 0.5, fwidth(v1)));
     const fw2: N = float(1).sub(smoothstep(0.25, 0.5, fwidth(v2)));
-    const t1: N = n1.b.sub(0.5).mul(L2.bed).add(1);
-    const t2: N = n2.g.sub(0.5).mul(L2.bed2).add(1);
+    const t1: N = n1.b.sub(0.5).mul(L2.bed).mul(fw1).add(1);
+    const t2: N = n2.g.sub(0.5).mul(L2.bed2).mul(fw2).add(1);
     // a parting at a bed's base where the bed's own noise says so (a few, coming and going along the wall)
     const fr: N = v1.fract();
-    const line: N = float(1).sub(smoothstep(0.012, 0.045, fr.sub(0.5).abs().sub(0.5).abs())).mul(smoothstep(0.55, 0.75, n1.r));
-    const beds: N = mix(float(1), t1, fw1).mul(mix(float(1), t2, fw2)).mul(float(1).sub(line.mul(fw1).mul(L2.part)));
+    // (the parting's own noise read at the nearest bed base, so both its sides agree)
+    const n3: N = texture(tex.noise, vec2(v1.add(0.5).floor().mul(0.173).add(0.5), sA.div(L2.partRun)));
+    const halfW: N = n3.g.mul(L2.partW[1]).add(L2.partW[0]);
+    const dl: N = fr.sub(0.5).abs().sub(0.5).abs();
+    const line: N = float(1).sub(smoothstep(halfW.mul(0.4), halfW.add(0.03), dl)).mul(smoothstep(0.42, 0.6, n3.r)).mul(smoothstep(0.25, 0.5, n3.b));
+    const tc: N = t1.mul(t2).sub(1);
+    const beds: N = vec3(tc, tc.mul(1.1), tc.mul(1.35)).add(1).mul(mix(vec3(1), vec3(0.68, 0.62, 0.58), line.mul(fw1).mul(L2.part)));
     const keepK: N = nearF.mul(float(1).sub(toFace));
-    albedo = albedo.mul(mix(float(1), beds, keepK)).mul(mix(vec3(1), vec3(...(L2.warm as [number, number, number])), keepK));
+    albedo = albedo.mul(mix(vec3(1), beds, keepK)).mul(mix(vec3(1), vec3(...(L2.warm as [number, number, number])), keepK));
   }
-  nW = normalize(mix(nW, vec3(ksea.x, 0, ksea.y), toFace)).toVar();
+  nW = normalize(mix(nW, vec3(ksea.x, 0, ksea.y), L2 ? max(toFace, nearF.mul(L2.flat)) : toFace)).toVar();
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
   // (r7 look) the sky's light by the wall's outward normal on walls in their own shade (the sun behind them); the
   // relief's light and shade stays the beach's bounce and the sky's occlusion by direction, both by nW (below)
