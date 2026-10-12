@@ -119,14 +119,36 @@ export interface RockOptions {
  * visibility, wet, bed coordinate), `mark` (vec4: pitted, clay cap, weed, stain).
  */
 export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptions): MeshStandardNodeMaterial {
+  const shade = attribute('shade', 'vec4');
+  const { albedo, normal } = rockPaint(ctx, tex, o);
+  const m = new MeshStandardNodeMaterial({ metalness: 0 });
+  m.name = 'australia rock';
+  m.colorNode = albedo;
+  m.normalNode = normal;
+  const wetR = clamp(shade.z, 0, 1);
+  m.roughnessNode = mix(float(0.95), float(0.55), wetR);
+  m.aoNode = shade.x;
+  // the vertex's own sun visibility where a notch or ledge is finer than the shadow map's texel
+  (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (shadow: N) => vec3(shadow).mul(min(shade.y.mul(1.15), float(1)));
+  if (o.bounce) m.emissiveNode = albedo.mul(o.bounce).mul(shade.x);
+  return m;
+}
+
+/** Where the paint comes from: the vertex's attributes (the loft, the rubble) or, for the stacks' kit far off
+ *  (stacks/kit.ts, r7 stacks-3), the loft's paint read per pixel from its sheet, on the sheet's own normal. */
+export interface PaintSource { tint: TslNode; shade: TslNode; mark: TslNode; normal: TslNode }
+
+/** The rock's colour (linear albedo) and its normal (view space), from the paint's source. */
+export function rockPaint(ctx: IslandContext, tex: RockTextures, o: RockOptions, src?: PaintSource): { albedo: N; normal: N } {
   const LUMA = vec3(0.2126, 0.7152, 0.0722);
   const low = (t: Texture): number => Math.max(0, Math.log2(((t.image as { width?: number } | null)?.width ?? 2048) / 8));
-  const shade = attribute('shade', 'vec4');
-  const mark = attribute('mark', 'vec4');
-  const tint = attribute('tint', 'vec3');
+  const shade: N = src?.shade ?? attribute('shade', 'vec4');
+  const mark: N = src?.mark ?? attribute('mark', 'vec4');
+  const tint: N = src?.tint ?? attribute('tint', 'vec3');
+  const geo: N = src?.normal ?? normalWorldGeometry;
 
   const weights = (): { bx: N; by: N; bz: N } => {
-    const n = normalize(normalWorldGeometry);
+    const n: N = normalize(geo);
     const bx = max(n.x.abs().pow(4).sub(0.02), 0);
     const by = max(n.y.abs().pow(4).sub(0.02), 0);
     const bz = max(n.z.abs().pow(4).sub(0.02), 0);
@@ -207,7 +229,7 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
   });
 
   const normal = Fn(() => {
-    const n = normalize(normalWorldGeometry);
+    const n: N = normalize(geo);
     const { bx, by, bz } = weights();
     const [mx, mz, my] = planes();
     const bump = (t: Texture, m: N, scale: number, off: [number, number], U: N, V: N, k: number): N => {
@@ -228,7 +250,7 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
     const fw = fwidth(bc);
     const tilt = f.sign().mul(near).mul(float(1).sub(smoothstep(0.08, 0.25, fw))).mul(-0.6).mul(float(1).sub(by));
     push.addAssign(vec3(0, 1, 0).mul(tilt));
-    const nb = normalize(n.add(push));
+    const nb: N = normalize(n.add(push));
     // the relief's height in metres (8 cm at full depth) bends the normal: Mikkelsen's surface gradient from the
     // screen derivatives of the height and of the position
     const hm = relief.rh.mul(reliefK).mul(0.08);
@@ -243,16 +265,5 @@ export function rockMaterial(ctx: IslandContext, tex: RockTextures, o: RockOptio
     return (cameraViewMatrix as N).transformDirection(bent);
   });
 
-  const m = new MeshStandardNodeMaterial({ metalness: 0 });
-  m.name = 'australia rock';
-  const albedo = colour();
-  m.colorNode = albedo;
-  m.normalNode = normal();
-  const wetR = clamp(shade.z, 0, 1);
-  m.roughnessNode = mix(float(0.95), float(0.55), wetR);
-  m.aoNode = shade.x;
-  // the vertex's own sun visibility where a notch or ledge is finer than the shadow map's texel
-  (m as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (shadow: N) => vec3(shadow).mul(min(shade.y.mul(1.15), float(1)));
-  if (o.bounce) m.emissiveNode = albedo.mul(o.bounce).mul(shade.x);
-  return m;
+  return { albedo: colour(), normal: normal() };
 }
