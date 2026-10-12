@@ -35,7 +35,7 @@
 // the scene from the build, so the reveal's unseen frame makes its pipeline (engine.ts compileAll). Outside the slab
 // nothing of it is drawn (the mask), though the paths are kept inside.
 //
-// Switches: off by default; ?gulls=on (or ?touches=on) brings them, ?gulls=<n> sets how many fly.
+// Switches: on by default; ?gulls=off (or ?touches=off) leaves them out, ?gulls=<n> sets how many fly.
 //
 // Species (sources in SOURCES.md): the yellow-legged gull, Larus michahellis (Cap de Formentor): 52 to 68 cm, span 120
 // to 155 cm; white, a mid-grey mantle (Kodak grey 4 to 6), black wingtips with white mirrors, a yellow bill with a red
@@ -862,7 +862,7 @@ const tLandSafe = (t: number, t0: number, t1: number) => t > t0 + 1.5 && t < t1 
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The gulls of an island, or null unless ?gulls=on (or <n>, or ?touches=on; touches/switch.ts). Call from the island's build: the mesh goes into ctx.world there,
+/** The gulls of an island, or null with ?gulls=off (or ?touches=off; touches/switch.ts). Call from the island's build: the mesh goes into ctx.world there,
  *  so the reveal compiles it. */
 export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   const q = ctx.query;

@@ -342,9 +342,9 @@ const INSCRIPTION = { text: 'IN·HONOREM·PRINCIPIS·APOST·PAVLVS·V·BVRGHESIV
  *  at the descent's last frame. */
 const CUT = { tilt: 1.15, lip: 0.36, deep: 0.14, openLip: 0.92, openDeep: 0.62 } as const;
 const CARVE_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('carve') === 'old';
-/** the letters' weight on the sheet: 600 since round three; his frieze's strokes are thinner (about an eighth of the
- *  letter's height against a quarter here), `?carveweight=400` to set them beside his */
-const CARVE_WEIGHT = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('carveweight')) === '400' ? 400 : 600;
+/** the letters' weight on the sheet: 400, his pick (October 12), nearer his frieze's thin
+ *  strokes (about an eighth of the letter's height); 600 from round three to then, `?carveweight=600` to set it beside */
+const CARVE_WEIGHT = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('carveweight')) === '600' ? 600 : 400;
 const SHEET = { w: 8192, h: 160 } as const;
 let inscriptionTex: DataTexture | null = null;
 function inscriptionSheet(): DataTexture {

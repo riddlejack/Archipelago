@@ -739,7 +739,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         });
       }
 
-      // ---- his family's trail ride along the river (riders.ts); only with ?riders=on or ?touches=on until Jack's look
+      // ---- his family's trail ride along the river (riders.ts); on unless ?riders=off or ?touches=off
       if (touchOn(q, 'riders')) {
         const riders = createRiders({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen });
         ctx.hold(riders.loaded);
@@ -747,7 +747,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         (window as unknown as { __riders?: unknown }).__riders = riders;
         ctx.onDispose(() => { ctx.world.remove(riders.object); riders.dispose(); delete (window as unknown as { __riders?: unknown }).__riders; });
       }
-      // ---- a few elk grazing the meadow inside the loop (elk.ts); only with ?elk=on or ?touches=on until Jack's look
+      // ---- a few elk grazing the meadow inside the loop (elk.ts); on unless ?elk=off or ?touches=off
       if (touchOn(q, 'elk')) {
         const elk = createElk({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen });
         ctx.hold(elk.loaded);

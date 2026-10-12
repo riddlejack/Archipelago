@@ -74,7 +74,7 @@
 // where the wedge is the whole lake, +0.96, from +1.6: there the nearest-point search 0.37, the terms the waves and
 // the wash share 0.15, the waves 0.10, and the lace the water cuts from the wash's white about 0.28.
 //
-// Off until Jack has seen it: ?ferry=on (or ?touches=on) brings the crossing boat and its wake; without it nothing
+// On by default (touches/switch.ts); ?ferry=off (or ?touches=off) leaves out the crossing boat and its wake; then nothing
 // here is built (the Hallstatt stays in the churches' mesh at its berth, no hook: the island as main's); ?wake=off the
 // wake alone (no hook: the surface's pipeline as main's); ?shadow=off the boats' shadows on the water (createShadow);
 // ?ferryt=<s> starts its clock at s. window.__ferry (the clock, hold, the boat's place, the wake, the shadows) is set

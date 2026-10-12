@@ -15,7 +15,7 @@
 //     and offsets, read bilinearly at its full size as the ground's vertex stage reads it), faded as the ground
 //     fades them (cdlod.ts: whole while a device pixel is under 2.5/144 m, gone past 2.5/72 m). If the engine's
 //     noise or the beach's drifts change, this copy must change with them.
-// Off until Jack's look: ?gulls=on (or ?touches=on) brings them; ?gulls=<n> sets how many fly.
+// On by default (touches/switch.ts); ?gulls=off (or ?touches=off) leaves them out; ?gulls=<n> sets how many fly.
 import { SILVER, createGulls } from '../touches/gulls';
 import type { IslandContext } from '../types';
 
