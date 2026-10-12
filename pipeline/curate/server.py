@@ -44,7 +44,13 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/curate.css": ("curate.css", "text/css; charset=utf-8"),
     "/curate.js": ("curate.js", "text/javascript; charset=utf-8"),
+    # The people page (October 12, 2026): only the photographs a publish build would refuse, with a machine's
+    # suggestion beside each (people-suggest.py); a mark is saved only when Jack picks or confirms it there.
+    "/people": ("people.html", "text/html; charset=utf-8"),
+    "/people.js": ("people.js", "text/javascript; charset=utf-8"),
+    "/people.css": ("people.css", "text/css; charset=utf-8"),
 }
+SUGGESTED = paths.REPO_ROOT / "content" / "photography" / "people-suggested.json"
 DEFAULT_PORT = 8770
 MAX_BODY = 64 * 1024
 MAX_NOTE = 10_000
@@ -369,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, (STATIC_DIR / name).read_bytes(), ctype)
             if path == "/api/state":
                 return self._json(200, build_state(cfg))
+            if path == "/api/suggested":
+                return self._json(200, json.loads(SUGGESTED.read_text()) if SUGGESTED.is_file() else {"photos": {}})
             if path.startswith(cfg.renditions_url.rstrip("/") + "/"):
                 shown, _ = served_photos(load_doc(cfg))
                 for p in shown:

@@ -36,12 +36,10 @@ import { DATES, SUBLINE } from './_room';
     margin-top: 14px;
     color: var(--ink);
   }
-  /* The sun path's words are drawn at 0.86 to 0.92 of the ink (lab/_wyoming-day.ts). Where the dusk's ground is near
-     the switch of inks (ground.ts inksOn; --day about 0.543 on this room's path, OKLab L 0.565) no ink of any colour
-     keeps 4.5:1 at that strength, so there, and only there, they come up to the full ink: a function of the ground,
-     1 within 0.06 of the switch, back to their own strength by 0.14 from it (by day and by night unchanged). */
+  /* The sun path's words are drawn at 0.86 to 0.92 of the ink (lab/_wyoming-day.ts). On the painted ground (October
+     9) no ink keeps 4.5:1 at that strength, so they stand at the full ink. */
   .room[data-room='wyoming'] .wy-rail__day {
-    --wy-up: calc(1.105 - 1.75 * max(var(--day, 1) - 0.543, 0.543 - var(--day, 1)));
+    --wy-up: 1;
   }
   .room[data-room='wyoming'] .wy-rail__day :is(.wyday__letter, .wyday__ft, .wyday__badge) {
     opacity: clamp(0.86, var(--wy-up), 1);

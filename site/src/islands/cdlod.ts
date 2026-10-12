@@ -136,6 +136,10 @@ export interface Patches {
   tick: (view: IslandView) => void;
   /** For the ground's material: where windows lie (0..1) and the ground's normal from their heights (world). */
   detail: { weight: (p: N) => N; normal: (p: N) => N } | null;
+  /** The ground's height at a world (x, z) (vec2) as the patches draw it at the file's spacing and finer: the
+   *  file's cells split as fileHeight splits them, the loaded detail windows laid over them (heightAt's rule).
+   *  Not the relief. For ctx.groundHeight. */
+  height: (p: N) => N;
   info: () => { patches: number; levels: number; quad0: number; windows: string[] };
   dispose: () => void;
 }
@@ -160,6 +164,41 @@ function floatTexture(data: Float32Array, w: number, h: number, rgba = false): D
   t.magFilter = NearestFilter;
   t.generateMipmaps = false;
   t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * The file's heights at a world (x, z) (vec2), as the slab's old mesh drew them: each cell two triangles split
+ * along the diagonal whose ends are nearer in height, so a cliff's lip and foot stay straight whichever way
+ * they run (bilinear between samples rounds them into scallops at a close view). heightAt on the CPU stays
+ * bilinear (the sea's bed and every island read it); the two differ by a quarter of a cell's twist at most.
+ * `base` is a texture node of hf.y (floatTexture, nearest). The patches read it; so does ctx.groundHeight.
+ */
+export function fileHeight(base: N, hf: Heightfield): (p: N) => N {
+  const W = hf.width, D = hf.depth;
+  const half = vec2(W / 2, D / 2);
+  const baseSize = vec2(hf.nx, hf.nz);
+  const baseScale = vec2((hf.nx - 1) / W, (hf.nz - 1) / D);
+  return (p: N): N => {
+    const c = clamp(p.add(half).mul(baseScale), vec2(0, 0), baseSize.sub(1));
+    const i = min(floor(c), baseSize.sub(2));
+    const f = c.sub(i);
+    const at = ivec2(i);
+    const a = base.load(at).r;
+    const b = base.load(at.add(ivec2(1, 0))).r;
+    const cc = base.load(at.add(ivec2(0, 1))).r;
+    const d = base.load(at.add(ivec2(1, 1))).r;
+    const alongAD = a.sub(d).abs().lessThanEqual(b.sub(cc).abs());
+    const ad = f.x.greaterThanEqual(f.y).select(a.add(b.sub(a).mul(f.x)).add(d.sub(b).mul(f.y)), a.add(cc.sub(a).mul(f.y)).add(d.sub(cc).mul(f.x)));
+    const bc = f.x.add(f.y).lessThanEqual(1).select(a.add(b.sub(a).mul(f.x)).add(cc.sub(a).mul(f.y)), d.add(cc.sub(d).mul(float(1).sub(f.x))).add(b.sub(d).mul(float(1).sub(f.y))));
+    return alongAD.select(ad, bc);
+  };
+}
+
+/** The file's heights as a texture for fileHeight, for an island whose ground is not the patches (ctx.groundHeight). */
+export function fileHeightTexture(hf: Heightfield): DataTexture {
+  const t = floatTexture(hf.y, hf.nx, hf.nz);
+  t.name = 'island heights (ground height)';
   return t;
 }
 
@@ -395,28 +434,7 @@ export function makePatches(o: {
     const h11 = t.load(at.add(ivec2(1, 1))).r;
     return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
   };
-  const baseSize = vec2(hf.nx, hf.nz);
-  const baseScale = vec2((hf.nx - 1) / W, (hf.nz - 1) / D);
-  /**
-   * The file's heights at a world (x, z) (vec2), as the slab's old mesh drew them: each cell two triangles split
-   * along the diagonal whose ends are nearer in height, so a cliff's lip and foot stay straight whichever way
-   * they run (bilinear between samples rounds them into scallops at a close view). heightAt on the CPU stays
-   * bilinear (the sea's bed and every island read it); the two differ by a quarter of a cell's twist at most.
-   */
-  const baseHeight = (p: N): N => {
-    const c = clamp(p.add(half).mul(baseScale), vec2(0, 0), baseSize.sub(1));
-    const i = min(floor(c), baseSize.sub(2));
-    const f = c.sub(i);
-    const at = ivec2(i);
-    const a = base.load(at).r;
-    const b = base.load(at.add(ivec2(1, 0))).r;
-    const cc = base.load(at.add(ivec2(0, 1))).r;
-    const d = base.load(at.add(ivec2(1, 1))).r;
-    const alongAD = a.sub(d).abs().lessThanEqual(b.sub(cc).abs());
-    const ad = f.x.greaterThanEqual(f.y).select(a.add(b.sub(a).mul(f.x)).add(d.sub(b).mul(f.y)), a.add(cc.sub(a).mul(f.y)).add(d.sub(cc).mul(f.x)));
-    const bc = f.x.add(f.y).lessThanEqual(1).select(a.add(b.sub(a).mul(f.x)).add(cc.sub(a).mul(f.y)), d.add(cc.sub(d).mul(float(1).sub(f.x))).add(b.sub(d).mul(float(1).sub(f.y))));
-    return alongAD.select(ad, bc);
-  };
+  const baseHeight = fileHeight(base, hf);
 
   // detail windows: SLOTS textures, each with its rectangle and (nx, nz, blend, on)
   const placeholder = floatTexture(new Float32Array(4), 2, 2);
@@ -845,6 +863,7 @@ export function makePatches(o: {
     update,
     tick,
     detail,
+    height,
     info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name) }),
     dispose: () => {
       for (const s of state.values()) s.loading?.abort();

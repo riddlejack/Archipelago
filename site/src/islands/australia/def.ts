@@ -31,7 +31,7 @@ import surveyLookout from './lookout/stacks.json';
 import surveyNear from './near/stacks.json';
 import { build as buildStacks, colliders as stackColliders, stackKitReady } from './stacks';
 import { build as buildRubble, colliders as rubbleColliders } from './rubble';
-import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders } from './cliff';
+import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cliffColliders, rockReady as cliffRockReady } from './cliff';
 import { build as buildHeath, standCover } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
@@ -441,8 +441,9 @@ const def: IslandDef = {
     await buildHeath(ctx);
     fillStand(ctx);
     await buildGull(ctx);
-    // (round seven) the stacks' scanned rock, laid in a worker while the rest mounted (stacks/kit.ts)
-    await stackKitReady();
+    // (round seven) the scanned rock of the stacks and of the cliff, each laid in a worker while the rest mounted
+    // (stacks/kit.ts, cliff/kit.ts)
+    await Promise.all([stackKitReady(), cliffRockReady()]);
     colliders.length = 0;
     colliders.push(...stackColliders, ...rubbleColliders, ...cliffColliders);
   },

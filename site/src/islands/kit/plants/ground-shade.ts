@@ -1,0 +1,131 @@
+// The plants' shade laid on the ground as the engine draws it (round seven, r7-shade). Jack, October 12, saw the plants' shadows hovering as flat boards, seemingly everywhere. Each plant's shade was one flat square on the tangent plane at its foot, wide enough to hold its whole
+// shadow at a low sun (four times the plant's height at the cape's 12 degrees). Where the ground fell away from that
+// plane (a crest, the road's cut, a cliff's brink) the square stood in the air and multiplied whatever lay behind it:
+// the sky (pale blue boards) or the road below (dark sheets). Where the ground rose above it (a hollow) it was buried.
+// Now, where an island passes the engine's ground (`ground: ctx`):
+//  - the shade is a strip along the sun's bearing, from just behind the foot to the end of the shadow, the crown's
+//    footprint wide (a tenth of the old square's area at the cape's sun), cut into a grid whose vertices take the
+//    ground's height in the vertex stage (ctx.groundHeight: the patches' surface with its detail windows, so the GPU
+//    and heightAt agree);
+//  - a fragment that still stands more than a few centimetres above that ground (between vertices at a sharp crest,
+//    or over a surface the ground does not know) fades out (groundKeep);
+//  - a plant whose foot stands off the engine's ground (Australia's bank, on the cliff's own mesh) keeps the old
+//    plane, as before (offGround, one flag a plant).
+// Used by the kit's shrubs (materials.ts shadeMaterial) and trees (trees/materials.ts shadeMaterial). Without
+// `ground` they draw the old square as before.
+// Measured (r7-shade, headless at device pixels, both backends): sky pixels darkened over 8 levels by the shade at
+// Sand to sea's proof pose 10,301 -> 16, at his screenshot 2's road 4,460 -> 56; the shade's own GPU time (hidden vs
+// shown, WebGPU timestamps, tier 0) at Sand to sea's start view 0.94 -> 0.74 ms, at the road 2.82 -> 1.08, low toward
+// the sun 2.84 -> 1.01, at Australia's start view 0.53 -> 0.62 (its 40,000 far shades now read the ground).
+// Not here: Sand to sea's asphalt stands 6 to 35 cm over the heights the GPU reads (road.ts lays its own grade), so
+// the shade under it is hidden by the road, and the fade removes what would stand over it: no plant lays shade on the
+// road. A ground function that knew the road (or the road reading the shade) would put it there.
+//
+// ADOPTING IT in a copy of the kit's shade (Wyoming's sage and trees), in its shadeMaterial:
+//   - position: build the grid's offset with sunStrip(U.sun, positionGeometry.x, positionGeometry.z, side, side, reach + side)
+//     (shrubs) or keep the trees' own (along, cross1), then y = laid(ground, xz, oldY, flag, lift);
+//   - colour: m.colorNode = mix(vec3(1), k, groundKeep(ground, vec3(x, y, z).toVarying(..), lift, flag));
+//   - geometry: shadeGrid(SHRUB_GRID) / shadeGrid(TREE_GRID) in place of the square or the four-station strip, the
+//     batch's index count from it (gridIndices); shrubs small on screen (under FINE_PX) in a second batch of
+//     shadeGrid(COARSE_GRID), as the far level's (kit/plants/index.ts, the shade's two batches).
+import * as THREE from 'three/webgpu';
+import { float, length, max, mix, normalize, select, smoothstep, vec2 } from 'three/tsl';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/** The engine's ground as the kit reads it: an IslandContext fits (ground: ctx). In the plants' object frame,
+ *  which must be the ground's (x east, y up, z south; every island mounts the kit so). */
+export interface GroundSource {
+  /** world y at a world (x, z), in TSL (ctx.groundHeight); null: the old plane */
+  groundHeight: ((xz: N) => N) | null;
+  /** the same ground on the CPU (ctx.heightAt) */
+  heightAt: (x: number, z: number) => number;
+}
+
+const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+const labGrid = (name: string, dflt: Grid): Grid => {
+  const v = Q?.get(name)?.split(',').map(Number);
+  return v && v.length === 2 && v.every((x) => Number.isInteger(x) && x >= 1 && x <= 32) ? [v[0], v[1]] : dflt;
+};
+/** Lab: ?groundshade=plane draws the old square (shrubs) and four-station strip (trees) as before round seven. */
+export const LAB_PLANE = Q?.get('groundshade') === 'plane';
+/** Lab: ?shadekeep=0 leaves out the fade over the ground (the grid alone). */
+const LAB_NOKEEP = Q?.get('shadekeep') === '0';
+
+/** A grid's cuts: [across, along]. Chosen by measurement (r7-shade): the cape's shrubs at a 0.5 m window. */
+export type Grid = [number, number];
+/** The shrubs' strip: two across (the footprint is 1 to 4 m wide), six along (its length 2 to 12 m at the cape's
+ *  sun). Lab: ?shadegrid=<across>,<along>. */
+export const SHRUB_GRID: Grid = labGrid('shadegrid', [2, 6]);
+/** The strip of a shrub small on screen (its shade under FINE_PX long, and the far level's): two triangles, its four
+ *  corners on the ground, held off the air between them by the fade alone. At the orbit's 28,000 cape shrubs the
+ *  six-by-two grid was 0.6 M triangles of a few pixels each. Lab: ?coarseshadegrid=. */
+export const COARSE_GRID: Grid = labGrid('coarseshadegrid', [1, 1]);
+/** Device pixels long on screen from which a shrub's shade takes SHRUB_GRID rather than COARSE_GRID. Lab: ?shadefinepx=. */
+export const FINE_PX = Number(Q?.get('shadefinepx') ?? 64);
+/** The trees' strip: two across, twelve along (the cape's pines throw shadows 20 to 40 m long). Lab: ?treeshadegrid=. */
+export const TREE_GRID: Grid = labGrid('treeshadegrid', [2, 12]);
+
+/** The ground an option asks for, or null for the old plane (none passed, no heightfield, or ?groundshade=plane). */
+export function groundOf(g: GroundSource | null | undefined): GroundSource | null {
+  return !LAB_PLANE && g?.groundHeight ? g : null;
+}
+/** Metres a foot may lie off the engine's ground (CPU heightAt) and still be on it. Further, it stands on a mesh
+ *  of its own, and its shade keeps the plane. */
+export const OFF_GROUND = 0.3;
+/** Metres over the ground (beyond the lift) at which a fragment of shade begins to fade, and is gone. */
+export const KEEP: [number, number] = [0.05, 0.15];
+
+/** 1 where a plant's foot at (x, z) (object frame) stands off the engine's ground: its shade keeps the plane. */
+export function offGround(g: GroundSource | null | undefined, x: number, z: number, footY: number): number {
+  if (!g?.groundHeight) return 0;
+  return Math.abs(footY - g.heightAt(x, z)) > OFF_GROUND ? 1 : 0;
+}
+
+/** The grid: (across + 1) x (along + 1) vertices at (u, 0, v), u from -1 to 1 across, v from 0 to 1 along. */
+export function shadeGrid([across, along]: Grid): THREE.BufferGeometry {
+  const p: number[] = [], ix: number[] = [];
+  for (let j = 0; j <= along; j++) for (let i = 0; i <= across; i++) p.push((i / across) * 2 - 1, 0, j / along);
+  const at = (i: number, j: number): number => j * (across + 1) + i;
+  for (let j = 0; j < along; j++) for (let i = 0; i < across; i++) ix.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(ix), 1));
+  return g;
+}
+/** Indices a grid draws (a batch's range), and its triangles. */
+export const gridIndices = ([a, b]: Grid): number => a * b * 6;
+export const gridTriangles = ([a, b]: Grid): number => a * b * 2;
+
+/** The bearing a shadow runs along in the object's (x, z): away from the sun (east when the sun stands overhead). */
+export function awayFromSun(sun: N): N {
+  const level = length(sun.xz);
+  return select(level.greaterThan(1e-4), normalize(sun.xz).negate(), vec2(1, 0));
+}
+
+/**
+ * A strip vertex's offset from the foot, object (x, z): along the shadow's bearing from `back` behind the foot to
+ * `reach` past it, `side` either side. (u, v) as shadeGrid lays them.
+ */
+export function sunStrip(sun: N, u: N, v: N, side: N, back: N, reach: N): N {
+  const away = awayFromSun(sun);
+  const along = mix(back.negate(), reach, v), across = u.mul(side);
+  return vec2(away.x.mul(along).sub(away.y.mul(across)), away.y.mul(along).add(away.x.mul(across)));
+}
+
+/** A shade vertex's y at object (x, z): on the ground and `lift` over it; where `off` (1) the old plane's y. */
+export function laid(g: GroundSource, xz: N, planeY: N, off: N, lift: number): N {
+  return mix(g.groundHeight!(xz).add(lift), planeY, off);
+}
+
+/**
+ * The fragment's share of the shade: 1 on the ground, fading out from KEEP[0] to KEEP[1] metres over it (beyond
+ * the lift), so a sliver between vertices at a sharp crest, or over a surface the ground does not know, never
+ * stands in the air. `p`: the fragment's object position (a varying of the vertex's). `off` (1): the old plane, kept.
+ */
+export function groundKeep(g: GroundSource, p: N, lift: number, off: N): N {
+  if (LAB_NOKEEP) return float(1);
+  const over = p.y.sub(g.groundHeight!(p.xz)).sub(lift);
+  return max(float(1).sub(smoothstep(KEEP[0], KEEP[1], over)), off);
+}

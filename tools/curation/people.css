@@ -1,0 +1,33 @@
+/* The people page (people.html): only the photographs a publish build would refuse. On curate.css's tokens. */
+.pp-head { padding: 28px 24px 8px; max-width: 980px; }
+.pp-head h1 { margin: 0 0 10px; font-size: 26px; font-weight: 600; }
+.pp-why { color: var(--muted); line-height: 1.5; margin: 0 0 10px; }
+.pp-why b, .pp-sec-head b { color: var(--text); font-weight: 600; }
+.pp-count { font-size: 15px; margin: 0; }
+.pp-sec { padding: 18px 24px 28px; border-top: 1px solid var(--line); }
+.pp-sec-head { max-width: 980px; }
+.pp-sec-head h2 { margin: 0 0 6px; font-size: 20px; font-weight: 600; }
+.pp-sec-head .n, .pp-group h3 .n { color: var(--muted); font-weight: 400; }
+.pp-sec-head p { color: var(--muted); margin: 0 0 12px; line-height: 1.45; }
+.pp-go { font: inherit; font-size: 15px; padding: 10px 18px; border-radius: var(--radius); border: 1px solid var(--keep); background: #1d2a20; color: var(--text); cursor: pointer; margin-bottom: 14px; }
+.pp-go:disabled { opacity: .5; cursor: default; }
+.pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.pp-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.pp-card.saved { border-color: #2f4a35; }
+.pp-card img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; cursor: zoom-in; background: var(--panel-2); }
+.pp-meta { padding: 6px 10px 0; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+.pp-state { color: var(--keep); }
+.pp-state.err { color: var(--reject); }
+.pp-opts { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px 10px; }
+.pp-opts button { font: inherit; font-size: 12px; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.pp-opts button[aria-pressed='true'] { color: var(--text); border-color: var(--keep); background: #1d2a20; }
+.pp-opts button.suggested[aria-pressed='true'] { border-style: dashed; background: transparent; }
+.pp-group { margin: 18px 0 8px; }
+.pp-group h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pp-group h3 .all { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+.pp-group h3 button { font: inherit; font-size: 12px; font-weight: 400; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
+.pp-done { padding: 18px 24px 40px; font-size: 16px; color: var(--keep); }
+.pp-big { padding: 0; border: 0; background: #000; max-width: 96vw; max-height: 94vh; }
+.pp-big::backdrop { background: rgba(0, 0, 0, .85); }
+.pp-big img { display: block; max-width: 96vw; max-height: 88vh; }
+.pp-big button { font: inherit; margin: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }

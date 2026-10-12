@@ -22,6 +22,7 @@ import * as TSL from 'three/tsl';
 import { FOOT_COLS, ROW_SLOTS, type Library } from './library';
 import { PAL_CUT, PAL_WOOD } from './species';
 import { swayOffset } from './sway';
+import { groundKeep, laid, sunStrip, type GroundSource } from './ground-shade';
 import { BLADE, DRY, FLOWER, INNER, LEAF, NEEDLE, SEED, STALK } from './types';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
@@ -497,9 +498,13 @@ export function woodMaterial(lib: Library, U: SageUniforms): THREE.MeshLambertNo
  * height, which is the crown's shadow for any sun and any turn of the plant; straight under the crown the sky is
  * shut out as well. Drawn after the ground, before anything else transparent; it writes no depth.
  * Geometry `position` = corner (-1..1, 0, -1..1). Instance attributes: iPos (foot, yaw), iFoot (tile, the tile's
- * half-width in metres, the crown's height, the square's half-width), iSlope (the ground's rise per metre east and south).
+ * half-width in metres, the crown's height, the square's half-width), iSlope (the ground's rise per metre east and
+ * south; z: 1 where the foot stands off the engine's ground).
+ * With `ground` (round seven, ground-shade.ts): the geometry is shadeGrid's (u -1..1 across, 0, v 0..1 along), a strip
+ * along the sun's bearing laid on the engine's ground vertex by vertex, every fragment over it faded out; a plant
+ * whose foot stands off that ground (iSlope.z) keeps the plane.
  */
-export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far = false): THREE.MeshBasicNodeMaterial {
+export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far = false, ground: GroundSource | null = null): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
   m.blending = THREE.CustomBlending;
   m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.DstColorFactor; m.blendDst = THREE.ZeroFactor;
@@ -508,8 +513,18 @@ export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far =
   const iPos = attribute('iPos', 'vec4'), iFoot = attribute('iFoot', 'vec4'), iSlope = attribute('iSlope', 'vec4');
   // (the far level's: only the plants smaller than their own pictures as the last selection saw them, the rest are the near plants' own; none under the cut)
   const sz = selSize(U, iPos.xyz);
-  const off = vec2(positionGeometry.x, positionGeometry.z).mul(iFoot.w).mul(far ? step(sz.mul(max(rhoOf(iPos.w), 0.05).mul(2)), float(FAR_T * FAR_K0)).mul(step(grazeCut(U, iPos.xyz), sz)) : float(1));
-  m.positionNode = vec3(iPos.x.add(off.x), iPos.y.add(off.x.mul(iSlope.x)).add(off.y.mul(iSlope.y)).add(lift), iPos.z.add(off.y));
+  const shown = far ? step(sz.mul(max(rhoOf(iPos.w), 0.05).mul(2)), float(FAR_T * FAR_K0)).mul(step(grazeCut(U, iPos.xyz), sz)) : float(1);
+  const onGround = !!ground?.groundHeight;
+  // on the ground: a strip from the crown's footprint (its corners' reach, and a little) to the end of its top
+  // layer's shadow (read at 0.85 of the height, below); else the old square, iFoot.w either way of the foot
+  const side = iFoot.y.mul(1.42).add(0.1);
+  const off = onGround
+    ? sunStrip(U.sun, positionGeometry.x, positionGeometry.z, side, side, iFoot.z.mul(0.85).mul(length(U.sun.xz)).div(max(U.sun.y, 0.26)).add(side)).mul(shown)
+    : vec2(positionGeometry.x, positionGeometry.z).mul(iFoot.w).mul(shown);
+  const planeY = iPos.y.add(off.x.mul(iSlope.x)).add(off.y.mul(iSlope.y));
+  const at = vec2(iPos.x.add(off.x), iPos.z.add(off.y));
+  const wy = onGround ? laid(ground!, at, planeY, iSlope.z, lift) : planeY.add(lift);
+  m.positionNode = vec3(at.x, wy, at.y);
   // back into the plant's own frame
   const yaw = yawOf(iPos.w), cy = cos(yaw), sy = sin(yaw);
   const q = vec2(off.x.mul(cy).sub(off.y.mul(sy)), off.y.mul(cy).add(off.x.mul(sy))).toVarying('vShadeQ');
@@ -525,7 +540,7 @@ export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far =
   const lit = float(1).sub(read(0.22).r.mul(0.84)).mul(float(1).sub(read(0.55).g.mul(0.84))).mul(float(1).sub(read(0.85).b.mul(0.84)));
   const open = float(1).sub(read(0).a.mul(float(1).sub(U.underCrown)));
   const k = U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open));
-  m.colorNode = k;
+  m.colorNode = onGround ? mix(vec3(1), k, groundKeep(ground!, vec3(at.x, wy, at.y).toVarying('vShadeAt'), lift, iSlope.z.toVarying('vShadeOff'))) : k;
   m.opacityNode = float(1);
   return m;
 }

@@ -1,0 +1,39 @@
+#!/bin/zsh
+# Jack's one review build (round seven, "One place for him to look"): main as it stands, every room in the navigation.
+#
+#   tools/ship/review-build.sh <tree> <out> [ref]
+#   MODE=publish | preview tools/ship/review-build.sh ...   (for tools/ship/deploy.sh)
+#
+# <tree> is a git worktree of this repository used for nothing else. It is moved to <ref> (default main) detached,
+# and its site/public is replaced by an APFS clone of main's working tree's (the islands' data, the warm-sea bakes,
+# the fallback pictures and riders.bin/elk.bin are gitignored and live only there). The build is the ship build
+# (validate, astro build, stage-renditions) with PUBLIC_REVIEW=1 (site/src/lib/live.ts: nothing hidden). The result
+# replaces <out>/dist by rename, so a server already serving <out>/dist (python3 -m http.server --directory) serves
+# the new build at the next request. Prints the commit it built.
+# MODE (default review): review = PUBLIC_REVIEW=1; publish = PUBLISH=1 (refuses while a shown photograph has no people
+# mark; Australia hidden); preview = both (the https preview for other machines: cleared photographs, every room).
+set -euo pipefail
+M="$HOME/Documents/ChatGPT/Personal Website"
+T=${1:?tree}; O=${2:?out}; REF=${3:-main}
+[[ "$(cd "$T" && pwd -P)" == "$(cd "$M" && pwd -P)" ]] && { echo "refusing to build in main's tree" >&2; exit 2; }
+git -C "$T" checkout -q --detach "$REF"
+rm -rf "$T/site/public" && cp -Rc "$M/site/public" "$T/site/public"
+git -C "$T" checkout -q -- site/public   # tracked files as committed at REF
+[[ -e "$T/site/node_modules" ]] || ln -s "$M/site/node_modules" "$T/site/node_modules"
+[[ -e "$T/pipeline/.venv" ]] || ln -s "$M/pipeline/.venv" "$T/pipeline/.venv"
+mkdir -p "$O"
+cd "$T/site"
+rm -rf dist
+case ${MODE:-review} in
+  review) export PUBLIC_REVIEW=1 ;;
+  publish) export PUBLISH=1 ;;
+  preview) export PUBLISH=1 PUBLIC_REVIEW=1 ;;
+  *) echo "MODE must be review, publish or preview" >&2; exit 2 ;;
+esac
+node scripts/validate-content.mjs >"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
+ASTRO_TELEMETRY_DISABLED=1 npx astro build >>"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
+node scripts/stage-renditions.mjs >>"$O/build.log" 2>&1 || { tail -20 "$O/build.log"; exit 1; }
+[[ -d "$O/dist" ]] && mv "$O/dist" "$O/dist.old"
+mv dist "$O/dist"
+rm -rf "$O/dist.old"
+echo "${MODE:-review} build of $(git -C "$T" log --oneline -1 | cut -c1-90) in $O/dist"
