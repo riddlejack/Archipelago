@@ -474,7 +474,7 @@ async function build(
       disposeHooks.push(fn);
     },
     order: ORDER,
-    shadows: { dynamic: false, invalidate: light.invalidate },
+    shadows: { dynamic: false, invalidate: light.invalidate, slabOnly: light.slabOnly },
     requestFrame: () => {
       dirty = true;
     },

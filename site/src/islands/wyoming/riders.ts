@@ -5,16 +5,38 @@
 // THE HORSE is "Horse" by Henry S (henry_7 on Sketchfab, CC BY 4.0): a rigged horse with a western saddle and a bridle,
 // and its own walk, baked by pipeline/wyoming_riders.py into riders.bin (17,757 triangles with its rider: the body
 // 9,450, the mane and tail 2,441, the saddle 2,847, the bridle 1,431, the rider 1,588), set to a 15-hand ranch horse
-// (1.52 m at the withers); its rig and walk are baked to a texture and skinned per instance (below). Each horse wears the coat of one of the family's horses in his frames of 9 and 11
-// August 2025 (wyoming-20250809-016 "Four riders", -003, -015; -20250811-008, -010): a buckskin, a chestnut paint, a
-// bay, a near-black and a dark bay with a blaze and socks, and a sorrel. The coats share one texture: the model's
-// own paint with its broad colour divided out (the hair's fine light and dark), its white and its pink skin (the bake).
+// (1.52 m at the withers); its rig and walk are baked to a texture and skinned per instance (below). Each horse wears the
+// coat of the horse its rider has in his frames (THE FILE below): the wrangler's buckskin, his mother's bay with a blaze,
+// his brother's red bay with a wide blaze, his sister's near-black with a blaze, his father's chestnut paint; Jack's
+// sorrel is not in a frame (kept). The coats share one texture: the model's own paint with its broad colour divided out
+// (the hair's fine light and dark), its white and its pink skin (the bake).
 //
 // THE RIDERS are simple seated figures from the bake (hips, torso, arms to the reins, head, a cowboy hat, a ponytail),
-// skinned to the saddle's bone and their lower legs to the stirrups', dressed per rider from his frames: the wrangler
-// in a white hat and a pale shirt; his father in a black hat and a black T-shirt; his mother in a dark hat and a
-// plaid shirt; his sister bare-headed, blonde, a ponytail and a teal shirt; his brother bare-headed in a dark
-// flannel; Jack last.
+// skinned to the saddle's bone and their lower legs to the stirrups', dressed per rider from his frames (THE FILE).
+//
+// THE FILE (round seven, Jack, October 12: the order is in his photographs; read from his frames of
+// 8 to 11 August 2025, wyoming-2025MMDD-NNN). Six ride, in this order: the wrangler, his mother, his brother, his
+// sister, Jack, his father. What each frame shows:
+//   0808-005  the family on foot: a young woman in a white top, his mother (dark felt hat, blonde), his father (black
+//             hat), his sister (straw hat, blonde braid, teal plaid shirt), his brother (bare-headed, dark hair).
+//   0809-003  from the saddle, the morning: the wrangler first (white hat, teal vest over a pale shirt, a buckskin),
+//             a blonde with a braid in a grey sweatshirt on a dark bay, a black hat and a dark vest just ahead of Jack.
+//   0809-006  the wrangler alone on the bluff's crest above the river (white hat, teal vest, the buckskin).
+//   0809-015  the file ahead of Jack: the wrangler (white hat, pale check shirt, the buckskin), his mother (dark hat,
+//             grey plaid, a bay), his brother (bare-headed, dark plaid flannel, a bay), his sister just ahead of Jack
+//             (straw hat, long ponytail, teal plaid shirt).
+//   0809-016  "Four riders", stopped abreast: his mother (dark hat, grey plaid over black, a bay with a blaze), his
+//             brother (dark plaid flannel, a red bay with a wide blaze), his sister (teal shirt, blonde ponytail, her hat
+//             off, a near-black with a blaze), his father (black hat, black T-shirt, a chestnut paint).
+//   0809-019  the wrangler, his mother, his sister just ahead of Jack (straw hat, teal plaid).
+//   0811-008, -009, -010, -011, -023, -025  a smaller ride: a white-hatted wrangler on a sorrel, his father (black hat,
+//             pale shirt, the chestnut paint) just ahead of Jack; 0811-019, -020, -024 his mother on a bay with a blaze.
+// So: the family ride of the 9th (all six in 016, the wrangler on the crest in 006) is the file; its order is 015's and
+// 019's (the wrangler, his mother, his brother, his sister, Jack: Jack behind the camera in every frame from the saddle).
+// His father is in none of the 9th's frames ahead of Jack but 003's black hat (taken his, the morning's order): he is put
+// behind Jack, where the camera does not look (an inference; the 11th's file has him second, behind the wrangler). Dress
+// from the same frames: the sister in her straw hat (015, 019), the mother blonde; the wrangler's pale shirt (015, 019;
+// his teal vest of 003 and 006 is left out, the figure has one shirt colour). Jack's dress and horse: not in a frame, kept.
 //
 // THE PACE. A walk on the clock: the file's leader is a function of island time (a held clock, ?t=, holds them), every
 // horse 5.5 m behind the one ahead (a horse's length and three metres, as a wrangler spaces a family ride), breathing
@@ -32,6 +54,16 @@
 // the trail leaves it south across the sage flat. The file walks it end to end, is gone for a minute, and comes in
 // again from the north (a loop closed off the slab, 856 s). The slab's faces cut a horse that is half out
 // (ctx.cutPlanes, a ClippingGroup).
+//
+// ENTER'S FLIGHT (round seven: pressed while the file passes his vantage, about t 120 to 160 s of each loop, the
+// descent came in from the east at a rider's height, 3.4 m from one, a horse filling the lower right at progress 0.8).
+// During a descent only (ctx.descent above 0, the flight back included), a rider's fragments near the moving eye drop
+// out by a screen door: a dither (interleaved gradient noise on the pixel) on the fragment's distance to the eye, every
+// one kept beyond FADE_FAR (16 m) and none inside FADE_NEAR (5 m), horse, rider, tack and their shadows alike (the
+// shadows fade by opacity). At t 140 the eye closes on the nearest rider at about 1.8 m for each 1% of progress (13.7 m
+// at 0.76, 6.6 m at 0.80, 0.9 m at 0.86: it passes through where a horse is), so the horse thins out over about 12
+// frames (0.75 to 0.81) and none of it is drawn while the eye is within 5 m; at 12 m it took 8 frames, a blink. It comes on over the flight's first 8% and goes off over the flight back's last 8%, so a
+// rider near the eye when Enter is pressed thins out rather than popping; outside a descent nothing changes.
 //
 // LIGHT. The slab's own (creek.ts lightOn: the sun, the sky and the ground's hemisphere, the cumulus' shadows from the
 // hour's deck), as the drift wood on the bar takes it; no shadow map. Under each horse a soft contact shadow on the
@@ -59,8 +91,9 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  Fn, attribute, clamp, cos, float, floor, ivec2, length, max, mix, mod, normalLocal, normalize, normalWorld,
-  positionLocal, positionWorld, select, sin, smoothstep, step, texture, textureLoad, uv, vec2, vec3,
+  Discard, Fn, If, attribute, cameraPosition, clamp, cos, float, floor, interleavedGradientNoise, ivec2, length, max, mix, mod,
+  normalLocal, normalize, normalWorld, positionLocal, positionWorld, screenCoordinate, select, sin, smoothstep, step, texture,
+  textureLoad, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { lightOn, type Light } from './creek';
@@ -94,15 +127,16 @@ function takeFile(): Promise<ArrayBuffer> {
 const lin = (c: RGB): RGB => c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }) as RGB;
 
 /** A horse's coat: the body, its points (mane and lower legs) and their share, the paint's white share, socks per leg
- *  (near fore, off fore, near hind, off hind: how far up the lower leg, 0..1), a blaze, the mane's colour. sRGB. */
+ *  (near fore, off fore, near hind, off hind: how far up the lower leg, 0..1), a blaze, the mane's colour. sRGB. In
+ *  RIDERS' order: rider i rides COATS[i]. */
 interface Coat { name: string; body: RGB; points: RGB; pointShare: number; paint: number; socks: [number, number, number, number]; blaze: number; mane: RGB }
 const COATS: Coat[] = [
   { name: 'buckskin', body: [178, 138, 88], points: [28, 22, 18], pointShare: 1, paint: 0, socks: [0, 0, 0, 0], blaze: 0, mane: [26, 21, 18] },
-  { name: 'chestnut paint', body: [128, 66, 34], points: [128, 66, 34], pointShare: 0, paint: 1, socks: [1, 1, 1, 0.7], blaze: 1, mane: [150, 120, 95] },
-  { name: 'bay', body: [104, 52, 28], points: [24, 19, 16], pointShare: 1, paint: 0, socks: [0, 0, 0, 0], blaze: 0.6, mane: [24, 19, 16] },
+  { name: 'bay', body: [104, 52, 28], points: [24, 19, 16], pointShare: 1, paint: 0, socks: [0, 0, 0, 0], blaze: 0.8, mane: [24, 19, 16] },
+  { name: 'red bay', body: [126, 62, 32], points: [26, 20, 17], pointShare: 1, paint: 0, socks: [0, 0, 0, 0], blaze: 1, mane: [30, 22, 18] },
   { name: 'near-black', body: [36, 28, 24], points: [24, 20, 18], pointShare: 1, paint: 0, socks: [0.5, 0, 0, 0.6], blaze: 1, mane: [20, 17, 15] },
-  { name: 'dark bay', body: [66, 36, 22], points: [22, 18, 15], pointShare: 1, paint: 0, socks: [0, 0, 0.5, 0], blaze: 0, mane: [22, 18, 15] },
   { name: 'sorrel', body: [150, 78, 38], points: [150, 78, 38], pointShare: 0, paint: 0, socks: [0, 0, 0, 0.8], blaze: 0.8, mane: [170, 100, 55] },
+  { name: 'chestnut paint', body: [128, 66, 34], points: [128, 66, 34], pointShare: 0, paint: 1, socks: [1, 1, 1, 0.7], blaze: 1, mane: [150, 120, 95] },
 ];
 /** A rider: skin, shirt, jeans, boots, hat (null bare-headed), hair, and whether the hair is long and tied. sRGB. */
 interface Dress { who: string; skin: RGB; shirt: RGB; jeans: RGB; boots: RGB; hat: RGB | null; hair: RGB; tail: boolean }
@@ -111,11 +145,11 @@ const JEANS: RGB = [58, 72, 104];
 const BOOTS: RGB = [88, 58, 38];
 const RIDERS: Dress[] = [
   { who: 'the wrangler', skin: [190, 138, 104], shirt: [206, 212, 220], jeans: JEANS, boots: BOOTS, hat: [226, 220, 204], hair: [80, 60, 45], tail: false },
-  { who: 'his father', skin: SKIN, shirt: [30, 30, 33], jeans: JEANS, boots: [40, 30, 26], hat: [28, 27, 28], hair: [70, 55, 45], tail: false },
-  { who: 'his mother', skin: SKIN, shirt: [112, 100, 104], jeans: [44, 50, 70], boots: BOOTS, hat: [58, 44, 34], hair: [120, 90, 60], tail: false },
-  { who: 'his sister', skin: SKIN, shirt: [40, 168, 172], jeans: JEANS, boots: BOOTS, hat: null, hair: [196, 166, 108], tail: true },
+  { who: 'his mother', skin: SKIN, shirt: [118, 114, 112], jeans: [44, 50, 70], boots: BOOTS, hat: [50, 46, 44], hair: [196, 170, 120], tail: false },
   { who: 'his brother', skin: SKIN, shirt: [74, 58, 62], jeans: JEANS, boots: [40, 30, 26], hat: null, hair: [60, 44, 32], tail: false },
+  { who: 'his sister', skin: SKIN, shirt: [40, 168, 172], jeans: JEANS, boots: BOOTS, hat: [204, 166, 108], hair: [196, 166, 108], tail: true },
   { who: 'Jack', skin: SKIN, shirt: [96, 104, 88], jeans: JEANS, boots: BOOTS, hat: null, hair: [74, 56, 40], tail: false },
+  { who: 'his father', skin: SKIN, shirt: [30, 30, 33], jeans: JEANS, boots: [40, 30, 26], hat: [28, 27, 28], hair: [70, 55, 45], tail: false },
 ];
 
 /** metres per second, the file's walk */
@@ -131,6 +165,11 @@ const AWAY = 70;
 const PHASES = 100;
 /** metres: a rider's sphere for the view and slab tests (horse, rider and the near shadow; centre 1.2 m up) */
 const REACH = 4;
+/** metres from the eye: during a descent a rider's fragments are all kept beyond FADE_FAR and none inside FADE_NEAR */
+const FADE_FAR = 16;
+const FADE_NEAR = 5;
+/** progress over which the screen door comes on at a descent's start (and goes off at the flight back's end) */
+const FADE_IN = 0.08;
 /** what a rider's row of the dress texture holds, in order (the last: has a hat, has a ponytail) */
 const KEYS = ['cBody', 'cPoints', 'cSocks', 'cMane', 'rSkin', 'rShirt', 'rJeans', 'rBoots', 'rHat', 'rHair', 'flags'] as const;
 type Key = (typeof KEYS)[number];
@@ -201,6 +240,9 @@ export function createRiders(o: RidersOptions): Riders {
     return heightAt(ce, cn);
   };
 
+  // ---- Enter's flight: the screen door's strength, 0 outside a descent (set every frame from ctx.descent)
+  const door = uniform(0);
+
   // ---- the shadows: a contact shadow under each horse, its cast shadow and its rider's, as soft ellipses on the ground
   const decal = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const shadowMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
@@ -211,7 +253,7 @@ export function createRiders(o: RidersOptions): Riders {
     // (sB.z: which shadow, contact, body or rider)
     const k = (attribute('sB', 'vec4') as N).z;
     const strength = select(k.lessThan(0.5), float(0.42), select(k.lessThan(1.5), float(0.3), float(0.22)));
-    shadowMat.opacityNode = float(1).sub(smoothstep(0.25, 1.0, d)).mul(strength);
+    shadowMat.opacityNode = float(1).sub(smoothstep(0.25, 1.0, d)).mul(strength).mul(nearEye(door));
     // each instance placed by its own attributes (sA: the place on the ground and the heading; sB: width, length)
     const lay = Fn(() => {
       const a = attribute('sA', 'vec4') as N, b = attribute('sB', 'vec4') as N;
@@ -263,7 +305,7 @@ export function createRiders(o: RidersOptions): Riders {
     const bones = bakeWalk(gltf.scene, clip, unit, src.horse);
     const dress = dressTexture();
     textures.push(bones.tex, dress);
-    const mats = makeMaterials(light, e0, n0, src, bones.tex, dress);
+    const mats = makeMaterials(light, e0, n0, src, bones.tex, dress, door);
     for (const [name, parts] of DRAWS) {
       const mat = mats[name];
       const g = partGeometry(parts.map((n) => src[n]), iA, iB);
@@ -361,6 +403,9 @@ export function createRiders(o: RidersOptions): Riders {
     for (let k = 0; k < meshes.length; k++) { geos[k].instanceCount = n; meshes[k].visible = n > 0; }
   };
   const frame = (_dt: number, t: number): void => {
+    // (the screen door: on over the flight's first FADE_IN of progress, off over the flight back's last; eased)
+    const k = Math.min(1, ctx.descent / FADE_IN);
+    door.value = k * k * (3 - 2 * k);
     if (!ready) return;
     const time = held ?? o.frozen ?? t;
     const moved = time !== lastTime;
@@ -542,7 +587,18 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean): () => v
   }, 'void') as unknown as () => void;
 }
 
-function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, SkinnedMesh>, bones: DataTexture, dressTex: DataTexture): Record<string, MeshBasicNodeMaterial> {
+/** How much of a rider's fragment is kept: 1, or during a descent (door above 0) 0 inside FADE_NEAR of the eye rising
+ *  to 1 at FADE_FAR. */
+const nearEye = (door: N): N => mix(float(1), smoothstep(FADE_NEAR, FADE_FAR, length(positionWorld.sub(cameraPosition))), door);
+/** The screen door on a part's colour: the fragment dropped where the dither on the pixel is above what is kept. */
+const screenDoor = (door: N, colour: N): N => Fn(() => {
+  If(nearEye(door).lessThan(interleavedGradientNoise(screenCoordinate.xy).clamp(0.02, 0.98)), () => {
+    Discard();
+  });
+  return colour;
+})();
+
+function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, SkinnedMesh>, bones: DataTexture, dressTex: DataTexture, door: N): Record<string, MeshBasicNodeMaterial> {
   // a rider's coat or dress, read by its index (iB.z, constant over an instance)
   const per = (k: Key): N => {
     const rid = (attribute('iB', 'vec4') as N).z;
@@ -551,7 +607,7 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
   const P = vec3(positionWorld.z.add(e0), positionWorld.x.add(n0), positionWorld.y);
   const nW = normalize(normalWorld) as N;
   const nReal = vec3(nW.z, nW.x, nW.y);
-  const lit = (albedo: N): N => albedo.mul(lightOn(L, P, nReal, float(1)));
+  const lit = (albedo: N): N => screenDoor(door, albedo.mul(lightOn(L, P, nReal, float(1))));
   const mapOf = (name: string, raw: boolean): Texture | null => {
     const t = (src[name]?.material as { map?: Texture } | undefined)?.map ?? null;
     if (t && raw) { t.colorSpace = NoColorSpace; t.needsUpdate = true; }
