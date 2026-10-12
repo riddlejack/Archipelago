@@ -1,0 +1,81 @@
+---
+// Lab, a spike (October 9, 2026): the Wyoming room's opening tilt. His river bend photograph covers the window over
+// the live bend standing at his pose; the first scroll intent dissolves it to the live scene and the camera rises and
+// tips down on a clock while the page is held (_wyoming-room-tilt.ts, whose head lists the switches).
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Wyoming room: the opening tilt (lab spike)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        background: #0b0d10;
+        overscroll-behavior: none;
+      }
+      /* the island's window: fixed behind the page; no pointer reaches it (the engine's wheel listener cancels the
+         page's scroll even while its camera is locked) */
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+        z-index: 0;
+      }
+      /* his photograph, as the engine's cut shows it: covering the window, cropped about its middle */
+      #cover {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 50%;
+        z-index: 1;
+        pointer-events: none;
+        will-change: opacity;
+      }
+      main {
+        position: relative;
+        z-index: 2;
+      }
+      main > section {
+        height: 100vh;
+        height: 100svh;
+      }
+      main > section + section {
+        border-top: 1px solid rgb(255 255 255 / 0.25);
+        color: rgb(255 255 255 / 0.7);
+        font: 13px/1.4 ui-monospace, monospace;
+        padding: 8px 12px;
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <img
+      id="cover"
+      alt="The river bend under the range"
+      decoding="sync"
+      fetchpriority="high"
+      src="/photos/wyoming-20250808-001/3200.webp"
+      srcset="/photos/wyoming-20250808-001/1440.webp 1440w, /photos/wyoming-20250808-001/2200.webp 2200w, /photos/wyoming-20250808-001/3200.webp 3200w"
+      sizes="max(100vw, 177.78vh)"
+    />
+    <main>
+      <section></section>
+      <section>one screen down (the ride is another spike)</section>
+      <section>two screens down</section>
+    </main>
+    <script>
+      import { startTilt } from './_wyoming-room-tilt';
+      startTilt().catch((e) => console.error(e));
+    </script>
+  </body>
+</html>

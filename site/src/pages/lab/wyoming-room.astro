@@ -1,0 +1,103 @@
+---
+// Lab (October 9, 2026): the Wyoming room's two spikes joined on one engine mount. His river bend photograph, the
+// clocked tilt that ends on the ride's first piece, then the ride drawn once into page-laid pieces with grey boxes
+// standing in for photographs. Module and switches: _wyoming-room.ts (head).
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Wyoming room: the tilt into the ride (lab)</title>
+    <style is:global>
+      html,
+      body {
+        margin: 0;
+        background: #6f6a55;
+        overscroll-behavior: none;
+      }
+      body {
+        position: relative;
+        overflow-x: hidden;
+      }
+      /* the page-laid pieces: the compositor carries them with the page */
+      #ride {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        overflow: hidden;
+        contain: strict;
+        z-index: 0;
+      }
+      #ride canvas {
+        position: absolute;
+        left: 0;
+        display: block;
+      }
+      /* the engine's window: over the first piece for the move only; no pointer reaches it */
+      #island {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+        z-index: 1;
+        will-change: opacity;
+      }
+      #cover {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 50%;
+        z-index: 2;
+        pointer-events: none;
+        will-change: opacity;
+      }
+      #page {
+        position: relative;
+        z-index: 0;
+      }
+      .ph {
+        position: absolute;
+        background: #8d8d8d;
+        outline: 1px solid #555;
+      }
+      #hud {
+        display: none;
+        position: fixed;
+        left: 8px;
+        bottom: 8px;
+        font: 12px/1.3 ui-monospace, monospace;
+        color: #fff;
+        background: #0008;
+        padding: 4px 6px;
+        white-space: pre;
+        z-index: 5;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ride"></div>
+    <div id="page"></div>
+    <div id="island"></div>
+    <img
+      id="cover"
+      alt="The river bend under the range"
+      decoding="sync"
+      fetchpriority="high"
+      src="/photos/wyoming-20250808-001/3200.webp"
+      srcset="/photos/wyoming-20250808-001/1440.webp 1440w, /photos/wyoming-20250808-001/2200.webp 2200w, /photos/wyoming-20250808-001/3200.webp 3200w"
+      sizes="max(100vw, 177.78vh)"
+    />
+    <div id="hud"></div>
+    <script>
+      import { startRoom } from './_wyoming-room';
+      startRoom().catch((e) => console.error(e));
+    </script>
+  </body>
+</html>
