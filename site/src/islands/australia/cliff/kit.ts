@@ -63,9 +63,11 @@ const DETAIL = 0.6;
  *  line under each ledge; the relief's light and shade is the beach's bounce, by the full normal); detail: the scan's
  *  tone kept near and far (fading from DIST[0] to DIST[1] metres); crev: the share of the scan's dark side kept (its
  *  crevices lifted toward his thin partings); ao: the scan's own occlusion's share. `?kitlook=0` is the look before
- *  (env 0, detail 0.6 near and far, crev 1, ao 0.45); `?kitsoft=env:near:far:crev:ao` overrides for fitting. */
-const SOFT = { env: 1, near: 0.6, far: 0.6, crev: 1, ao: 0.45 };
-const SOFT_BEFORE = { env: 0, near: DETAIL, far: DETAIL, crev: 1, ao: 0.45 };
+ *  (env 0, detail 0.6 near and far, crev 1, ao 0.45); `?kitsoft=env:near:far:crev:ao:lift` overrides for fitting. */
+const SOFT = { env: 1, near: 0.45, far: 0.3, crev: 0.5, ao: 0.3, lift: 0.85 };
+const SOFT_BEFORE = { env: 0, near: DETAIL, far: DETAIL, crev: 1, ao: 0.45, lift: 0 };
+/** (r7 look) lift: the share of his dark stain taken off within STAIN_NEAR[0] metres (none past STAIN_NEAR[1]). */
+const STAIN_NEAR = [25, 90];
 const DIST = [40, 220];
 /** (r2) The near grain: the old face's beds set (cliff_side, 2.3 mm texels) laid on the face's own (s, y) every
  *  GRAIN.size metres, its tone about its own mean at GRAIN.tone (a power) and its normal at GRAIN.bump. */
@@ -86,15 +88,12 @@ export const report = { mode: 'walls', pieces: 0, chunks: 0, triangles: [0, 0, 0
 let rock: Promise<void> = Promise.resolve();
 /** Resolves once the rock's first levels are in the world (def.ts awaits it before the island is shown). */
 export const rockReady = (): Promise<void> => rock;
-/** (round seven) The kit's material once built, for cliff/photo.ts's layer (?rockphoto=on). */
-export let kitMaterial: MeshStandardNodeMaterial | null = null;
 
 /**
  * Sinks the old sheet behind every run and starts laying the scanned rock in front of it (in the worker). Call before
  * the face's meshes are made (it changes the walls' offsets); returns at once, the rock coming in by rockReady().
  */
 export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, buf: ArrayBuffer, tex?: CliffTextures): Promise<void> {
-  kitMaterial = null;
   const t0 = performance.now();
   const mode: 'walls' | 'stretch' = ctx.query.get('kitwalls') === 'stretch' ? 'stretch' : 'walls';
   const look = ctx.query.get('kitlook') !== '0';
@@ -184,6 +183,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       g.setAttribute('klit', new InterleavedBufferAttribute(ib, 4, 3));
       g.setAttribute('ksea', new InterleavedBufferAttribute(ib, 4, 7));
       g.setAttribute('kend', new InterleavedBufferAttribute(ib, 1, 11));
+      g.setAttribute('kst', new InterleavedBufferAttribute(ib, 1, 12));
       g.boundingBox = new Box3(new Vector3(a.box[0], a.box[1], a.box[2]), new Vector3(a.box[3], a.box[4], a.box[5]));
       g.boundingSphere = new Sphere(new Vector3(a.sphere[0], a.sphere[1], a.sphere[2]), a.sphere[3]);
       const mesh = new Mesh(g, material);
@@ -310,7 +310,6 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   const debug = ctx.query.get('kitdebug');
   const material = new MeshStandardNodeMaterial();
   material.name = 'australia cliff kit';
-  kitMaterial = material;
   const T: N = texture(diff, uv());
   const NM: N = texture(nor, uv());
   const Ng: N = normalize(normalWorldGeometry);
@@ -344,7 +343,7 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   const toFace: N = float(1).sub(attribute('kend', 'float'));
   const sq = (ctx.query.get('kitsoft') ?? '').split(':').map((v) => (v === '' ? NaN : Number(v)));
   const S0 = ctx.query.get('kitlook') === '0' ? SOFT_BEFORE : SOFT;
-  const soft = { env: sq[0] ?? S0.env, near: sq[1] ?? S0.near, far: sq[2] ?? S0.far, crev: sq[3] ?? S0.crev, ao: sq[4] ?? S0.ao };
+  const soft = { env: sq[0] ?? S0.env, near: sq[1] ?? S0.near, far: sq[2] ?? S0.far, crev: sq[3] ?? S0.crev, ao: sq[4] ?? S0.ao, lift: sq[5] ?? S0.lift };
   for (const k of Object.keys(soft) as (keyof typeof soft)[]) if (!Number.isFinite(soft[k])) soft[k] = S0[k];
   const ao: N = mix(NM.b.mul(soft.ao).add(1 - soft.ao), float(1), toFace);
   const dCam: N = positionWorld.sub(cameraPosition).length();
@@ -352,6 +351,15 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   const dT: N = T.rgb.mul(2).sub(1);
   const dTone: N = soft.crev === 1 ? dT : max(dT, dT.mul(soft.crev));
   let albedo: N = kcol.mul(dTone.mul(detail.mul(float(1).sub(toFace))).add(1));
+  if (soft.lift > 0) {
+    // (r7 look) his dark stain lifted up close, first off the rock's raised and paler parts, so what is left of it lies
+    // in the scan's recesses and darker beds (a seep's darkening following the stone) and not as a smear
+    const kst: N = attribute('kst', 'float');
+    const near: N = float(1).sub(smoothstep(STAIN_NEAR[0], STAIN_NEAR[1], dCam));
+    const raised: N = smoothstep(-0.35, 0.25, dot(dT, vec3(0.2126, 0.7152, 0.0722)));
+    const lift: N = near.mul(soft.lift).mul(mix(float(0.55), float(1), raised)).mul(float(1).sub(toFace));
+    albedo = albedo.mul(mix(float(1), kst, lift));
+  }
   if (tex && ctx.query.get('kitgrain') !== '0') {
     // (r2) the near grain on the face's (s, y): the beds set's tone about its own mean (its own 8 px mip), and its
     // normal on the frame along the wall and up

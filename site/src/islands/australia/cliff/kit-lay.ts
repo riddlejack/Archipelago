@@ -32,7 +32,7 @@ export const SINK = 2.2;
 const GAIN = 0.55;
 const RELIEF = [0.9, 0.5];
 /** (r7 look) His softness: the relief's gain and pressing (GAIN, RELIEF) as the look lays them. */
-export const RELIEF_LOOK = [GAIN, RELIEF[0], RELIEF[1]];
+export const RELIEF_LOOK = [0.35, 0.6, 0.35];
 const SHEET_SIG = [2, 1];
 export const CHUNK = 24;
 const DARK_SPAN = 0.8;
@@ -54,13 +54,13 @@ const SLOT = { depth: 1, groove: [0.45, 1.0], dark: 0.3, shade: 0.5, taper: 2 };
  *  rock is coloured from (material.ts ALBEDO stays the painted face's), and on his marks. `?kitlook=0` lays the colour as
  *  before (no gains); `?kitfit=gold:r:g:b,...` overrides entries for fitting. */
 export const FIT: Record<string, number[]> = {
-  gold: [1, 1, 1],
-  mid: [1, 1, 1],
-  pale: [1, 1, 1],
-  grey: [1, 1, 1],
-  burrowed: [1, 1, 1],
+  gold: [0.96, 1.05, 1.22],
+  mid: [1.2, 1.23, 1.28],
+  pale: [1.02, 1.12, 1.45],
+  grey: [1.25, 1.35, 1.56],
+  burrowed: [1.25, 1.35, 1.56],
   dark: [1, 1, 1],
-  stain: [1],
+  stain: [1.9],
   flow: [1],
 };
 const MIX = [
@@ -71,9 +71,11 @@ const MIX = [
   [0.25, 0.45, 0.3],
   [0.3, 0.45, 0.25],
 ];
-/** Floats a vertex carries besides its position, normal and uv: colour 3, light 4, seaward 2, beach occlusion, s, and
- *  (r7) how much of the rock's own look is kept at the ends (1 inside a run, 0 where it is under the painted face). */
-export const STRIDE = 12;
+/** Floats a vertex carries besides its position, normal and uv: colour 3, light 4, seaward 2, beach occlusion, s,
+ *  (r7) how much of the rock's own look is kept at the ends (1 inside a run, 0 where it is under the painted face), and
+ *  (r7 look) his dark stain's darkening (the colour's luminance without it over with it, 1 where there is none: kit.ts
+ *  lifts it up close, where the stain map's few pixels a metre read as a smear, into the rock's own recesses). */
+export const STRIDE = 13;
 /** face.ts REF (the regional bed coordinate's levels). */
 const REF = { grey: 21.5, pale: 24.6, c: 32.2, b: 34.6, a: 37.6 };
 
@@ -487,7 +489,9 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
   const st = [0, 0, 0, 0];
   /** (r7 look) kitdebug=units: the region a vertex is in, as a flat colour (the fit's masks). */
   const UNIT = { low: [0, 1, 0], pale: [1, 1, 1], mid: [1, 1, 0], gold: [1, 0, 0], dark: [0, 0, 1], stain: [1, 0, 1], seep: [0, 1, 1] };
+  let stained = 1;
   const colourAt = (w: WallD, s: number, y: number, out: Float32Array): void => {
+    stained = 1;
     const yb = bedY(y, field(w, s, F.y_grey), field(w, s, F.y_pale), field(w, s, F.bed_c), field(w, s, F.bed_b), field(w, s, F.bed_a));
     const g1 = 0.5 + 0.5 * Math.sin(s * 0.19 + Math.sin(s * 0.051) * 3);
     const gold = mix3(C.goldDeep, C.gold, 0.25 + 0.6 * g1);
@@ -528,7 +532,9 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
       f = mix3(f, tint, smooth(0, reach, a) * 0.8).map((c) => c * (1 - a)) as [number, number, number];
     };
     veil(st[3] * lowerK, 0, CH.wash, 0.3);
+    const l0 = 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
     veil(st[0] * DARK_SPAN, st[1] * 1.4, mix3(CH.stain, CH.stainLow, lowerK), 0.55);
+    stained = Math.min(8, l0 / Math.max(1e-4, 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2]));
     const lum = 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
     f = mix3(f, CH.flow.map((c) => c * lum * 1.18), Math.min(1, st[2] * 1.3) * 0.6);
     if (P.mode !== 'stretch') {
@@ -633,6 +639,7 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
             PS.push(q0[0] + (nx / nl) * out, y, q0[2] + (nz / nl) * out);
             NR.push(0, 0, 0);
             UV.push(L.uv[v * 2] / 65535, 1 - L.uv[v * 2 + 1] / 65535);
+            stained = 1;
             if (debug === 'scan') {
               col[0] = p.k === 0 ? 0.8 : 0.1; col[1] = p.k === 1 ? 0.8 : 0.1; col[2] = p.k === 2 ? 0.8 : 0.1;
             } else if (debug === 'pieces') {
@@ -653,7 +660,7 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
             const rel = (q0[0] * nx) / nl + (q0[2] * nz) / nl + out - ((field(A, sv, F.x) * nx) / nl + (field(A, sv, F.z) * nz) / nl) - field(A, sv, F.o_foot);
             const shade = field(A, sv, F.shade_m);
             const wet = field(A, sv, F.wet_m);
-            AT.push(col[0], col[1], col[2], h, Math.max(shade - rel, 0), Math.max(wet - rel, shade - rel + 1, 1), occAt(sheet, sv, yc, 0) * lit, nx / nl, nz / nl, occAt(sheet, sv, yc, 1) * lit, sOff + sSign * sv, keep);
+            AT.push(col[0], col[1], col[2], h, Math.max(shade - rel, 0), Math.max(wet - rel, shade - rel + 1, 1), occAt(sheet, sv, yc, 0) * lit, nx / nl, nz / nl, occAt(sheet, sv, yc, 1) * lit, sOff + sSign * sv, keep, stained);
           }
           const i0 = base + L.remap[a];
           const i1 = base + L.remap[flip ? d : b];
