@@ -1,7 +1,9 @@
 // Checks for the islands page's fallback (site/src/islands/page/fallback.ts; its pictures: fallback-capture.mjs).
-// Headless only (cdp.mjs), on a static build. islands-ship-r6, October 10, 2026.
+// Headless only (cdp.mjs), on a static build. islands-ship-r6, October 10, 2026; slow, fail, descents and the phone's
+// Enter islands-ship-r7, October 12.
 //
 //   node tools/ship/fallback-check.mjs <check> <outDir> [--base http://127.0.0.1:4727] [--only a,b] [--kind still|film]
+//        [--phone] [--slow-ms 70] [--watch 25]
 //
 //   sheet    each island on the page at ?fallback=<kind>, at 1440 x 900 and at a phone's 390 x 844 (touch, 2x), once its
 //            picture (and, for the film, its first frame) is up: one screenshot each, tiled into sheet-<kind>.jpg; and
@@ -11,9 +13,19 @@
 //   poster   each island at ?poster=1: the still first, the island fading in over it; the jump: the last frame with
 //            only the still against the first with the island whole, mean absolute difference per channel (0-255) at
 //            64 x 40, and the largest; time to the still and to the island
-//   enter    one island (--only) at ?fallback=<kind>: Enter, and the pop: the islands page's last frame (his photograph
-//            over the window) against the room's frames until its arrival cover begins to clear or moves (as
-//            enter.mjs; at most 400 ms of the room); FBDOOR=colour in the environment takes the colour door
+//   enter    each island at ?fallback=<kind> at 2000 x 1200 (or, with --phone, at its shipping address on a phone: 390 x
+//            844 at 3x, touch, mobile, where the page shows the film by itself, and the Enter link tapped): once the
+//            picture is up (and, where it has one, its recorded descent has come), Enter; which door the page took
+//            (descent, photo, colour); and the pop: the islands page's last frame (his photograph over the window)
+//            against the room's frames until its arrival cover begins to clear or moves (as enter.mjs; at most 400
+//            ms of the room); FBDOOR=colour|photo in the environment takes that door. A strip of each Enter.
+//   slow     each island at its shipping address at 2000 x 1200 on a machine made slow: every animation frame held
+//            --slow-ms on the main thread (a busy wait in a frame callback of its own), so the governor steps to its
+//            floor and misses there; after --watch s the island must still be live (mounted, no picture shown or
+//            fetched); the governor's settled() is printed, to show the floor miss happened
+//   fail     each island at ?fail=<name> at 2000 x 1200: its load fails, and its picture must stand in (reason failed)
+//   descents the recorded descents (tall-descent.mp4) from the server: their first, middle and last frames, one
+//            column an island, tiled into descents.jpg
 // Each writes <outDir>/<check>.json. Environment: none. Exit 0, or 3 on a console error or a failed expectation.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -32,9 +44,12 @@ const opt = (name, fallback) => {
 const base = opt('base', 'http://127.0.0.1:4727').replace(/\/$/, '');
 const only = opt('only', Object.keys(ADDRESS).join(',')).split(',');
 const kind = opt('kind', 'still');
+const SLOW_MS = Number(opt('slow-ms', 70));
+const WATCH_S = Number(opt('watch', 25));
+const phoneFlag = argv.includes('--phone') ? (argv.splice(argv.indexOf('--phone'), 1), true) : false;
 const [check, outDir] = argv;
 if (!check || !outDir) {
-  console.error('usage: node tools/ship/fallback-check.mjs <sheet|live|poster|enter> <outDir> [--base url] [--only a,b] [--kind still|film]');
+  console.error('usage: node tools/ship/fallback-check.mjs <sheet|live|poster|enter|slow|fail|descents> <outDir> [--base url] [--only a,b] [--kind still|film] [--phone]');
   process.exit(2);
 }
 mkdirSync(outDir, { recursive: true });
@@ -69,6 +84,8 @@ await page.send('Log.enable');
 await page.send('Network.setCacheDisabled', { cacheDisabled: true });
 
 const PHONE = { w: 390, h: 844, dpr: 2, touch: true, mobile: true };
+/** a phone as the brief has it: 390 x 844 at 3x */
+const PHONE3 = { w: 390, h: 844, dpr: 3, touch: true, mobile: true };
 const WIDE = { w: 1440, h: 900, dpr: 2, touch: false, mobile: false };
 async function view(v) {
   await page.send('Emulation.setDeviceMetricsOverride', { width: v.w, height: v.h, deviceScaleFactor: v.dpr, mobile: v.mobile });
@@ -232,75 +249,164 @@ if (check === 'poster') {
 }
 
 if (check === 'enter') {
-  const id = only[0];
-  await view({ w: 2000, h: 1200, dpr: 2, touch: false, mobile: false });
-  const RECORDER = `(() => { if (window.top !== window) return; const f = (t) => { let cover = null;
+  report.islands = {};
+  const v = phoneFlag ? PHONE3 : { w: 2000, h: 1200, dpr: 2, touch: false, mobile: false };
+  await view(v);
+  const RECORDER = `(() => { if (window.top !== window) return; const f = (t) => { let cover = null, door = null;
     try { const el = document.querySelector('[data-arrival]'); if (el) cover = el.hidden ? 0 : Number(getComputedStyle(el).opacity); } catch {}
-    try { window.__fbSink(JSON.stringify({ t: performance.timeOrigin + t, cover, doc: location.pathname })); } catch {} requestAnimationFrame(f); }; requestAnimationFrame(f); })();`;
+    try { if (window.__islandsFallback) door = __islandsFallback.state().door; } catch {}
+    try { window.__fbSink(JSON.stringify({ t: performance.timeOrigin + t, cover, door, doc: location.pathname })); } catch {} requestAnimationFrame(f); }; requestAnimationFrame(f); })();`;
   await page.send('Runtime.addBinding', { name: '__fbSink' });
   await page.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
   await page.send('Network.setCacheDisabled', { cacheDisabled: false });
-  await open(`${base}/lab/islands/?island=${id}&fallback=${kind}${process.env.FBDOOR ? `&fbdoor=${process.env.FBDOOR}` : ''}`);
-  const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(), f = window.__islandsFallback && __islandsFallback.state(); return p && f && p.up && f.shown === '${id}' ? f : null; })()`, 30000);
-  await sleep(1500);
-  recs.length = 0;
-  frames = [];
-  await page.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1000, maxHeight: 600, everyNthFrame: 1 });
-  await sleep(300);
-  const startDoc = docNow;
-  const tEnter = Date.now();
-  const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key, text: '\r', unmodifiedText: '\r' });
-  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
-  let navAt = null;
-  for (let i = 0; i < 150; i++) {
-    await sleep(100);
-    if (!navAt && docNow !== startDoc) {
-      navAt = Date.now();
-      await sleep(400);
-      if (!frames.some((f) => f.doc !== startDoc)) await page.send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1000, maxHeight: 600, everyNthFrame: 1 });
+  const castOpts = { format: 'jpeg', quality: 85, maxWidth: phoneFlag ? 390 : 1000, maxHeight: phoneFlag ? 844 : 600, everyNthFrame: 1 };
+  for (const id of only) {
+    const extra = process.env.FBDOOR ? `&fbdoor=${process.env.FBDOOR}` : '';
+    await open(phoneFlag ? `${base}/lab/islands/?island=${id}${ADDRESS[id]}${extra}` : `${base}/lab/islands/?island=${id}&fallback=${kind}${extra}`);
+    // the picture up, its film playing (if any), and its recorded descent come (if it has one), at most 30 s
+    const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(), f = window.__islandsFallback && __islandsFallback.state();
+      return p && f && p.up && f.shown === '${id}' && (f.filmShown || !document.querySelector('[data-fallback-picture] video')) && f.descent !== 'asked' ? f : null; })()`, 30000);
+    await sleep(1000);
+    recs.length = 0;
+    frames = [];
+    await page.send('Page.startScreencast', castOpts);
+    await sleep(300);
+    const startDoc = docNow;
+    const tEnter = Date.now();
+    if (phoneFlag) {
+      // a tap on the room's Enter link, as a thumb does
+      const r = await page.ev(`(() => { const a = [...document.querySelectorAll('[data-enter]')].find((e) => e.getBoundingClientRect().width > 0); if (!a) return null; const b = a.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+      if (r && !r.__error) {
+        await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.x, y: r.y }] });
+        await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+    } else {
+      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key, text: '\r', unmodifiedText: '\r' });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
     }
-    const room = recs.filter((r) => r.doc !== startDoc);
-    const lastR = room[room.length - 1];
-    if (navAt && lastR && (lastR.cover === null || lastR.cover === 0) && Date.now() - navAt > 1500) break;
-  }
-  await sleep(800);
-  await page.send('Page.stopScreencast');
-  const got = frames.sort((a, b) => a.ts - b.ts);
-  frames = null;
-  const room = recs.filter((r) => r.doc !== startDoc).sort((a, b) => a.t - b.t);
-  const covered = room.some((r) => r.cover !== null && r.cover > 0);
-  const clearsAt = room.find((r) => r.cover !== null && r.cover < 0.98 && r.cover > 0 && r.t > (room.find((x) => x.cover >= 0.98)?.t ?? 0))?.t ?? null;
-  const lastIsland = got.filter((g) => g.doc === startDoc).pop();
-  // the room's frames while its cover holds: until it begins to clear (the colour) and at most 400 ms from its first
-  // frame (his photograph holds 700 ms from the note, then moves into its place: Room.astro, HOLD)
-  const firstRoom = got.find((g) => g.doc !== startDoc);
-  const roomFrames = got.filter((g) => g.doc !== startDoc && (clearsAt === null || g.ts < clearsAt) && g.ts - firstRoom.ts <= 400);
-  const out = { island: id, kind, upMs: up.ms, navigatedMs: navAt ? navAt - tEnter : null, roomCover: covered, frames: got.length, problems: [...new Set(problems)] };
-  if (lastIsland) {
-    const a = rgbOf(lastIsland.buf);
-    out.lastIsland = { ms: Math.round(lastIsland.ts - tEnter), mean: meanOf(a) };
-    out.room = roomFrames.slice(0, 40).map((g) => ({ ms: Math.round(g.ts - tEnter), ...diffOf(a, rgbOf(g.buf)) }));
-    out.pop = out.room.length ? Math.max(...out.room.map((x) => x.mean)) : null;
-    writeFileSync(join(outDir, `enter-${id}-last.jpg`), lastIsland.buf);
-    if (roomFrames[0]) writeFileSync(join(outDir, `enter-${id}-room0.jpg`), roomFrames[0].buf);
-  }
-  // a strip of the hand-over: 12 frames from the key to the end
-  if (got.length) {
-    const t0 = tEnter, t1 = got[got.length - 1].ts;
-    const pick = [];
-    for (let i = 0; i < 12; i++) {
-      const t = t0 + ((t1 - t0) * i) / 11;
-      pick.push(got.reduce((b, g) => (Math.abs(g.ts - t) < Math.abs(b.ts - t) ? g : b), got[0]));
+    let navAt = null;
+    for (let i = 0; i < 200; i++) {
+      await sleep(100);
+      if (!navAt && docNow !== startDoc) {
+        navAt = Date.now();
+        await sleep(400);
+        if (!frames.some((f) => f.doc !== startDoc)) await page.send('Page.startScreencast', castOpts);
+      }
+      const room = recs.filter((r) => r.doc !== startDoc);
+      const lastR = room[room.length - 1];
+      if (navAt && lastR && (lastR.cover === null || lastR.cover === 0) && Date.now() - navAt > 1500) break;
     }
-    const dir = join(outDir, `enter-${id}-tiles`);
-    mkdirSync(dir, { recursive: true });
-    pick.forEach((g, i) => writeFileSync(join(dir, `${String(i).padStart(2, '0')}.jpg`), g.buf));
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, '%02d.jpg'), '-vf', 'scale=400:-2,tile=6x2:padding=4', '-frames:v', '1', '-q:v', '3', join(outDir, `enter-${id}-strip.jpg`)]);
+    await sleep(800);
+    await page.send('Page.stopScreencast');
+    const got = frames.sort((a, b) => a.ts - b.ts);
+    frames = null;
+    const room = recs.filter((r) => r.doc !== startDoc).sort((a, b) => a.t - b.t);
+    const door = recs.filter((r) => r.doc === startDoc && r.door).pop()?.door ?? null;
+    const covered = room.some((r) => r.cover !== null && r.cover > 0);
+    const clearsAt = room.find((r) => r.cover !== null && r.cover < 0.98 && r.cover > 0 && r.t > (room.find((x) => x.cover >= 0.98)?.t ?? 0))?.t ?? null;
+    const lastIsland = got.filter((g) => g.doc === startDoc).pop();
+    // the room's frames while its cover holds: until it begins to clear (the colour) and at most 400 ms from its first
+    // frame (his photograph holds 700 ms from the note, then moves into its place: Room.astro, HOLD)
+    const firstRoom = got.find((g) => g.doc !== startDoc);
+    const roomFrames = firstRoom ? got.filter((g) => g.doc !== startDoc && (clearsAt === null || g.ts < clearsAt) && g.ts - firstRoom.ts <= 400) : [];
+    const out = { island: id, kind, phone: phoneFlag, up: up.v, upMs: up.ms, door, navigatedMs: navAt ? navAt - tEnter : null, roomCover: covered, frames: got.length, problems: [...new Set(problems)] };
+    if (lastIsland) {
+      const a = rgbOf(lastIsland.buf);
+      out.lastIsland = { ms: Math.round(lastIsland.ts - tEnter), mean: meanOf(a) };
+      out.room = roomFrames.slice(0, 40).map((g) => ({ ms: Math.round(g.ts - tEnter), ...diffOf(a, rgbOf(g.buf)) }));
+      out.pop = out.room.length ? Math.max(...out.room.map((x) => x.mean)) : null;
+      writeFileSync(join(outDir, `enter-${id}-last.jpg`), lastIsland.buf);
+      if (roomFrames[0]) writeFileSync(join(outDir, `enter-${id}-room0.jpg`), roomFrames[0].buf);
+    }
+    // a strip of the hand-over: 12 frames from the key to the end
+    if (got.length) {
+      const t0 = tEnter, t1 = got[got.length - 1].ts;
+      const pick = [];
+      for (let i = 0; i < 12; i++) {
+        const t = t0 + ((t1 - t0) * i) / 11;
+        pick.push(got.reduce((b, g) => (Math.abs(g.ts - t) < Math.abs(b.ts - t) ? g : b), got[0]));
+      }
+      const dir = join(outDir, `enter-${id}-tiles`);
+      mkdirSync(dir, { recursive: true });
+      pick.forEach((g, i) => writeFileSync(join(dir, `${String(i).padStart(2, '0')}.jpg`), g.buf));
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, '%02d.jpg'), '-vf', `scale=${phoneFlag ? 180 : 400}:-2,tile=${phoneFlag ? '12x1' : '6x2'}:padding=4`, '-frames:v', '1', '-q:v', '3', join(outDir, `enter-${id}-strip.jpg`)]);
+    }
+    report.islands[id] = out;
+    const wantDoor = process.env.FBDOOR ? null : phoneFlag || up.v?.descent === 'ready' ? 'descent' : null;
+    console.log(`${id} ${phoneFlag ? 'on a phone' : `at ?fallback=${kind}`}: picture up ${up.ms} ms (${up.v ? `${up.v.reason}, ${up.v.framing}, descent ${up.v.descent}` : 'NOT UP'}); door ${door ?? '?'}; the room ${navAt ? `${navAt - tEnter} ms after the press` : 'NOT REACHED'}; its arrival cover ${covered ? 'on' : 'NOT SEEN'}; pop: ${out.pop ?? '?'} mean (largest of ${out.room?.length ?? 0} room frames while the cover holds; first ${out.room?.[0] ? out.room[0].mean : '-'})${problems.length ? '; problems: ' + problems.slice(0, 3).join(' | ') : ''}`);
+    if (!up.v || !navAt || !covered || (out.pop ?? 99) > 6 || problems.length || (wantDoor && door !== wantDoor)) fail = true;
   }
-  report.enter = out;
-  console.log(`${id} at ?fallback=${kind}: picture up ${up.ms} ms; the room ${navAt ? `${navAt - tEnter} ms after the key` : 'NOT REACHED'}; its arrival cover ${covered ? 'on' : 'NOT SEEN'}; pop: ${out.pop ?? '?'} mean (largest of ${out.room?.length ?? 0} room frames while the cover holds; first ${out.room?.[0] ? out.room[0].mean : '-'})${problems.length ? '; problems: ' + problems.slice(0, 3).join(' | ') : ''}`);
-  if (!navAt || !covered || (out.pop ?? 99) > 6 || problems.length) fail = true;
+}
+
+if (check === 'slow') {
+  report.islands = {};
+  await view({ w: 2000, h: 1200, dpr: 2, touch: false, mobile: false });
+  // a slow machine: every animation frame holds the main thread SLOW_MS (its own callback, beside the engine's)
+  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => { if (window.top !== window) return; const f = () => { const t = performance.now(); while (performance.now() - t < ${SLOW_MS}) {} requestAnimationFrame(f); }; requestAnimationFrame(f); })();`,
+  });
+  for (const id of only) {
+    await open(`${base}/lab/islands/?island=${id}${ADDRESS[id]}`);
+    const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(); return p && p.up && p.mounted && p.awake === '${id}' && !p.running ? p : (p && p.failed ? { failed: true } : null); })()`, 120000, 500);
+    // the governor's word as it changes, for the record
+    const seen = [];
+    const t0 = Date.now();
+    while (Date.now() - t0 < WATCH_S * 1000) {
+      await sleep(2500);
+      const g = await page.ev('(() => { const h = window.__island && __island.handle; return h ? h.ctx.governor.settled() : null; })()');
+      if (g && !g.__error) seen.push({ s: Math.round((Date.now() - t0) / 1000), tier: g.tier, floorMiss: g.floorMiss, settled: g.settled });
+    }
+    const p = await page.ev('window.__islandsPage ? __islandsPage.state() : null');
+    const f = await page.ev('window.__islandsFallback ? __islandsFallback.state() : null');
+    const canvas = await page.ev(`(() => { const c = document.querySelector('#island canvas'); return c ? Number(getComputedStyle(c).opacity) : null; })()`);
+    const kinds = byKind();
+    const missed = seen.some((x) => x.floorMiss);
+    report.islands[id] = { upMs: up.ms, governor: seen, page: p, fallback: f, canvas, requests: kinds, problems: [...new Set(problems)] };
+    console.log(`${id} slowed ${SLOW_MS} ms a frame: ${up.v && !up.v.failed ? `up in ${up.ms} ms` : 'NOT UP'}; governor ${seen.map((x) => `${x.s}s t${x.tier}${x.floorMiss ? ' MISS' : ''}`).join(', ')}; after ${WATCH_S} s: ${p?.mounted ? 'mounted' : 'NOT MOUNTED'}, canvas opacity ${canvas}, picture shown ${f?.shown ?? 'none'}, picture requests ${kinds['fallback picture']?.[0] ?? 0}${problems.length ? '; problems: ' + problems.slice(0, 2).join(' | ') : ''}`);
+    if (!up.v || up.v.failed || !p?.mounted || f?.shown || kinds['fallback picture'] || canvas !== 1) fail = true;
+    if (!missed) console.log(`  (no floor miss seen: the slowing did not reach the governor's floor here)`);
+  }
+  await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+}
+
+if (check === 'fail') {
+  report.islands = {};
+  await view({ w: 2000, h: 1200, dpr: 2, touch: false, mobile: false });
+  for (const id of only) {
+    await open(`${base}/lab/islands/?island=${id}${ADDRESS[id]}&fail=${id}`);
+    const up = await until(`(() => { const p = window.__islandsPage && __islandsPage.state(), f = window.__islandsFallback && __islandsFallback.state(); return p && f && p.up && f.shown === '${id}' ? f : null; })()`, 30000);
+    await sleep(800);
+    const shotBuf = Buffer.from((await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 })).data, 'base64');
+    writeFileSync(join(outDir, `fail-${id}.jpg`), shotBuf);
+    // the asked-for failure logs one console error on purpose (page.ts, ?fail): the rest are faults
+    const other = problems.filter((x) => !/was asked to fail/.test(x));
+    report.islands[id] = { upMs: up.ms, state: up.v, problems: [...new Set(problems)] };
+    console.log(`${id} at ?fail: ${up.v ? `its picture up in ${up.ms} ms (${up.v.reason}, ${up.v.framing}, ${up.v.kind})` : 'NO PICTURE'}${other.length ? '; problems: ' + other.slice(0, 2).join(' | ') : ''}`);
+    if (!up.v || up.v.reason !== 'failed' || other.length) fail = true;
+  }
+}
+
+if (check === 'descents') {
+  const dir = join(outDir, 'descent-frames');
+  mkdirSync(dir, { recursive: true });
+  const cols = [];
+  for (const id of only) {
+    const src = `${base}/_islands/${id}/fallback/tall-descent.mp4`;
+    const n = Number(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', src]).toString().trim());
+    const files = [0, Math.floor(n / 2), n - 1].map((k, i) => {
+      const f = join(dir, `${id}-${i}.jpg`);
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', `select=eq(n\\,${k}),scale=260:-2`, '-frames:v', '1', '-q:v', '3', f]);
+      return f;
+    });
+    const col = join(dir, `${id}-col.jpg`);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', ...files.flatMap((f) => ['-i', f]), '-filter_complex', '[0][1][2]vstack=inputs=3', '-q:v', '3', col]);
+    cols.push(col);
+    console.log(`${id}: ${n} frames`);
+  }
+  const sheet = join(outDir, 'descents.jpg');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', ...cols.flatMap((f) => ['-i', f]), '-filter_complex', `${cols.map((_, i) => `[${i}]`).join('')}hstack=inputs=${cols.length}`, '-q:v', '3', sheet]);
+  console.log(`sheet: ${sheet}`);
 }
 
 writeFileSync(join(outDir, `${check}.json`), JSON.stringify(report, null, 1));

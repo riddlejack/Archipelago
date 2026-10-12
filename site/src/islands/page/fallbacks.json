@@ -1,5 +1,5 @@
 {
-  "made": "2026-10-10T21:25",
+  "made": "2026-10-12T16:16",
   "islands": {
     "abisko": {
       "wide": {
@@ -14,9 +14,21 @@
         "h": 656,
         "ink": "#ebe7e0",
         "muted": "#a8a39a",
-        "film": true
+        "film": true,
+        "descent": {
+          "s": 3.5,
+          "photo": "abisko-20250324-012",
+          "size": [
+            2200,
+            1464
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        }
       },
-      "v": "2a306aea"
+      "v": "fb23abbf"
     },
     "australia": {
       "wide": {
