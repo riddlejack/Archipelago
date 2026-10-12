@@ -33,6 +33,14 @@
 // again from the north (a loop closed off the slab, 856 s). The slab's faces cut a horse that is half out
 // (ctx.cutPlanes, a ClippingGroup).
 //
+// ENTER'S FLIGHT (round seven: pressed while the file passes his vantage, about t 120 to 160 s of each loop, the
+// descent came in from the east at a rider's height, 3.4 m from one, a horse filling the lower right at progress 0.8).
+// During a descent only (ctx.descent above 0, the flight back included), a rider's fragments near the moving eye drop
+// out by a screen door: a dither (interleaved gradient noise on the pixel) on the fragment's distance to the eye, every
+// one kept beyond FADE_FAR (12 m) and none inside FADE_NEAR (5 m), horse, rider, tack and their shadows alike (the
+// shadows fade by opacity). It comes on over the flight's first 8% and goes off over the flight back's last 8%, so a
+// rider near the eye when Enter is pressed thins out rather than popping; outside a descent nothing changes.
+//
 // LIGHT. The slab's own (creek.ts lightOn: the sun, the sky and the ground's hemisphere, the cumulus' shadows from the
 // hour's deck), as the drift wood on the bar takes it; no shadow map. Under each horse a soft contact shadow on the
 // ground and its cast shadow thrown away from the sun (ctx.sunDirection), and a smaller one for its rider.
@@ -59,8 +67,9 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  Fn, attribute, clamp, cos, float, floor, ivec2, length, max, mix, mod, normalLocal, normalize, normalWorld,
-  positionLocal, positionWorld, select, sin, smoothstep, step, texture, textureLoad, uv, vec2, vec3,
+  Discard, Fn, If, attribute, cameraPosition, clamp, cos, float, floor, interleavedGradientNoise, ivec2, length, max, mix, mod,
+  normalLocal, normalize, normalWorld, positionLocal, positionWorld, screenCoordinate, select, sin, smoothstep, step, texture,
+  textureLoad, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { lightOn, type Light } from './creek';
@@ -131,6 +140,11 @@ const AWAY = 70;
 const PHASES = 100;
 /** metres: a rider's sphere for the view and slab tests (horse, rider and the near shadow; centre 1.2 m up) */
 const REACH = 4;
+/** metres from the eye: during a descent a rider's fragments are all kept beyond FADE_FAR and none inside FADE_NEAR */
+const FADE_FAR = 12;
+const FADE_NEAR = 5;
+/** progress over which the screen door comes on at a descent's start (and goes off at the flight back's end) */
+const FADE_IN = 0.08;
 /** what a rider's row of the dress texture holds, in order (the last: has a hat, has a ponytail) */
 const KEYS = ['cBody', 'cPoints', 'cSocks', 'cMane', 'rSkin', 'rShirt', 'rJeans', 'rBoots', 'rHat', 'rHair', 'flags'] as const;
 type Key = (typeof KEYS)[number];
@@ -201,6 +215,9 @@ export function createRiders(o: RidersOptions): Riders {
     return heightAt(ce, cn);
   };
 
+  // ---- Enter's flight: the screen door's strength, 0 outside a descent (set every frame from ctx.descent)
+  const door = uniform(0);
+
   // ---- the shadows: a contact shadow under each horse, its cast shadow and its rider's, as soft ellipses on the ground
   const decal = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const shadowMat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
@@ -211,7 +228,7 @@ export function createRiders(o: RidersOptions): Riders {
     // (sB.z: which shadow, contact, body or rider)
     const k = (attribute('sB', 'vec4') as N).z;
     const strength = select(k.lessThan(0.5), float(0.42), select(k.lessThan(1.5), float(0.3), float(0.22)));
-    shadowMat.opacityNode = float(1).sub(smoothstep(0.25, 1.0, d)).mul(strength);
+    shadowMat.opacityNode = float(1).sub(smoothstep(0.25, 1.0, d)).mul(strength).mul(nearEye(door));
     // each instance placed by its own attributes (sA: the place on the ground and the heading; sB: width, length)
     const lay = Fn(() => {
       const a = attribute('sA', 'vec4') as N, b = attribute('sB', 'vec4') as N;
@@ -263,7 +280,7 @@ export function createRiders(o: RidersOptions): Riders {
     const bones = bakeWalk(gltf.scene, clip, unit, src.horse);
     const dress = dressTexture();
     textures.push(bones.tex, dress);
-    const mats = makeMaterials(light, e0, n0, src, bones.tex, dress);
+    const mats = makeMaterials(light, e0, n0, src, bones.tex, dress, door);
     for (const [name, parts] of DRAWS) {
       const mat = mats[name];
       const g = partGeometry(parts.map((n) => src[n]), iA, iB);
@@ -361,6 +378,9 @@ export function createRiders(o: RidersOptions): Riders {
     for (let k = 0; k < meshes.length; k++) { geos[k].instanceCount = n; meshes[k].visible = n > 0; }
   };
   const frame = (_dt: number, t: number): void => {
+    // (the screen door: on over the flight's first FADE_IN of progress, off over the flight back's last; eased)
+    const k = Math.min(1, ctx.descent / FADE_IN);
+    door.value = k * k * (3 - 2 * k);
     if (!ready) return;
     const time = held ?? o.frozen ?? t;
     const moved = time !== lastTime;
@@ -542,7 +562,18 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean): () => v
   }, 'void') as unknown as () => void;
 }
 
-function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, SkinnedMesh>, bones: DataTexture, dressTex: DataTexture): Record<string, MeshBasicNodeMaterial> {
+/** How much of a rider's fragment is kept: 1, or during a descent (door above 0) 0 inside FADE_NEAR of the eye rising
+ *  to 1 at FADE_FAR. */
+const nearEye = (door: N): N => mix(float(1), smoothstep(FADE_NEAR, FADE_FAR, length(positionWorld.sub(cameraPosition))), door);
+/** The screen door on a part's colour: the fragment dropped where the dither on the pixel is above what is kept. */
+const screenDoor = (door: N, colour: N): N => Fn(() => {
+  If(nearEye(door).lessThan(interleavedGradientNoise(screenCoordinate.xy).clamp(0.02, 0.98)), () => {
+    Discard();
+  });
+  return colour;
+})();
+
+function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, SkinnedMesh>, bones: DataTexture, dressTex: DataTexture, door: N): Record<string, MeshBasicNodeMaterial> {
   // a rider's coat or dress, read by its index (iB.z, constant over an instance)
   const per = (k: Key): N => {
     const rid = (attribute('iB', 'vec4') as N).z;
@@ -551,7 +582,7 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
   const P = vec3(positionWorld.z.add(e0), positionWorld.x.add(n0), positionWorld.y);
   const nW = normalize(normalWorld) as N;
   const nReal = vec3(nW.z, nW.x, nW.y);
-  const lit = (albedo: N): N => albedo.mul(lightOn(L, P, nReal, float(1)));
+  const lit = (albedo: N): N => screenDoor(door, albedo.mul(lightOn(L, P, nReal, float(1))));
   const mapOf = (name: string, raw: boolean): Texture | null => {
     const t = (src[name]?.material as { map?: Texture } | undefined)?.map ?? null;
     if (t && raw) { t.colorSpace = NoColorSpace; t.needsUpdate = true; }
