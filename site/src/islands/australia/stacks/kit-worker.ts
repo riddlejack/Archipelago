@@ -7,7 +7,7 @@ import { layStacks, type KitChunk, type KitMeta, type LayInput } from './kitlay'
 let fine: ((k: number, sec: number) => KitChunk | null) | null = null;
 const send = (msg: unknown, chunks: KitChunk[], extra: ArrayBuffer[] = []): void => {
   const transfer = [...extra];
-  for (const c of chunks) for (const a of [c.pos, c.nor, c.uv, c.col, c.lit, c.index]) transfer.push(a.buffer as ArrayBuffer);
+  for (const c of chunks) for (const a of [c.pos, c.nor, c.fnor, c.uv, c.col, c.lit, c.index]) transfer.push(a.buffer as ArrayBuffer);
   (self as unknown as Worker).postMessage(msg, transfer);
 };
 

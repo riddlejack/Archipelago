@@ -33,6 +33,10 @@ type N = any;
 const BASE = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/australia/kit`;
 /** The scan's tone about its mean, kept at this share (cliff/kit.ts's DETAIL). */
 const DETAIL = 0.6;
+/** The pixel's footprint on the rock (metres a pixel covers, from the screen derivatives) over which the scan's tone,
+ *  its normal map and the relief's own normals give way to the beds' colour and the loft's own outline's normal (its
+ *  ledges): up close the scanned stone, from the middle distance on (his frame, 120 m out) his clean pale plates. */
+const FAR = [0.012, 0.05];
 /** How far the loft sinks behind the rock (metres): past the rock's relief behind its sheet (0.9), so the rock's lit
  *  faces stand in front of the shadow's caster and only the deepest cracks show the loft. */
 const SINK = 1.3;
@@ -209,6 +213,7 @@ function geometryOf(c: KitChunk): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(c.pos, 3));
   g.setAttribute('normal', new BufferAttribute(c.nor, 3, true));
+  g.setAttribute('fnor', new BufferAttribute(c.fnor, 3, true));
   g.setAttribute('uv', new BufferAttribute(c.uv, 2, true));
   g.setAttribute('kcol', new BufferAttribute(c.col, 4, true));
   g.setAttribute('klit', new BufferAttribute(c.lit, 4, true));
@@ -240,18 +245,24 @@ function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture): MeshStand
   const Tg: N = dp2perp.mul(duv1.x).add(dp1perp.mul(duv2.x));
   const Bg: N = dp2perp.mul(duv1.y).add(dp1perp.mul(duv2.y));
   const inv: N = inverseSqrt(max(max(dot(Tg, Tg), dot(Bg, Bg)), 1e-20));
-  const nW: N = ctx.query.get('kitnor') === '0' ? Ng : normalize(Tg.mul(inv).mul(nx).add(Bg.mul(inv).mul(ny)).add(Ng.mul(nz))).toVar();
+  const nNear: N = ctx.query.get('kitnor') === '0' ? Ng : normalize(Tg.mul(inv).mul(nx).add(Bg.mul(inv).mul(ny)).add(Ng.mul(nz)));
+  // the far fade by the pixel's footprint (FAR; ?stackkitfar=0 leaves it out, ?stackkitfar=a,b moves it)
+  const farQ = ctx.query.get('stackkitfar');
+  const farR = farQ && farQ !== '0' ? farQ.split(',').map(Number) : FAR;
+  const fp: N = sqrt(max(dot(dp1, dp1), dot(dp2, dp2)));
+  const far: N = farQ === '0' ? float(0) : smoothstep(farR[0], farR[1], fp).toVar();
+  const nW: N = normalize(mix(nNear, normalize(attribute('fnor', 'vec3')), far)).toVar();
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
   const kcol: N = attribute('kcol', 'vec4');
   const klit: N = attribute('klit', 'vec4');
   const tint: N = kcol.rgb.mul(kcol.rgb);
   const sky: N = kcol.a;
-  const ao: N = NM.b.mul(0.45).add(0.55);
+  const ao: N = mix(NM.b.mul(0.45).add(0.55), float(1), far);
   // wet: the loft's swash band, and the sea's live memory at the foot (stacks/material.ts)
   let wet: N = klit.y;
   if (ctx.water) wet = max(wet, ctx.water.foamAt(positionWorld.xz).y.mul(float(1).sub(smoothstep(0.8, 3.5, positionWorld.y))));
   wet = clamp(wet, 0, 1);
-  const albedo: N = tint.mul(T.rgb.mul(2).sub(1).mul(DETAIL).add(1)).mul(mix(float(1), float(0.5), wet)).toVar();
+  const albedo: N = tint.mul(T.rgb.mul(2).sub(1).mul(float(DETAIL).mul(float(1).sub(far))).add(1)).mul(mix(float(1), float(0.5), wet)).toVar();
   material.colorNode = debug === 'pieces' || debug === 'sil' ? tint : albedo;
   material.roughnessNode = mix(float(0.95), float(0.55), wet);
   material.aoNode = sky.mul(ao);

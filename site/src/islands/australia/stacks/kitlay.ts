@@ -49,7 +49,7 @@ export interface LayInput {
   /** Measure the silhouettes from his camera, before against after. */
   sil: boolean;
 }
-export interface KitChunk { stack: string; k: number; sec: number; level: number; pos: Float32Array; nor: Int8Array; uv: Uint16Array; col: Uint8Array; lit: Uint8Array; index: Uint16Array | Uint32Array; tris: number; box: number[] }
+export interface KitChunk { stack: string; k: number; sec: number; level: number; pos: Float32Array; nor: Int8Array; fnor: Int8Array; uv: Uint16Array; col: Uint8Array; lit: Uint8Array; index: Uint16Array | Uint32Array; tris: number; box: number[] }
 export interface SilRow { stack: string; rows: number; maxL: number; maxR: number; p95: number; out: number; dump?: number[][] }
 export interface LayOutput {
   chunks: KitChunk[];
@@ -113,6 +113,9 @@ interface Sheet {
   /** final radius, its normal (3), the paint (tint 3, sky, sun, wet), the silhouette weight, the cover, raw radius */
   R: Float32Array;
   N: Float32Array;
+  /** the far normal (3): the loft's own outline's (raw, its ledges and beds kept), what the rock shades with where a
+   *  pixel covers more than the scan resolves (stacks/kit.ts) */
+  NF: Float32Array;
   A: Float32Array;
   W: Float32Array;
   C: Float32Array;
@@ -407,6 +410,11 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
       nrmOf(R, r, b, n3);
       N.set(n3, (r * NB + b) * 3);
     }
+    const NF = new Float32Array(NY * NB * 3);
+    for (let r = 0; r < NY; r++) for (let b = 0; b < NB; b++) {
+      nrmOf(Rr, r, b, n3);
+      NF.set(n3, (r * NB + b) * 3);
+    }
     // the cover: over the foot, under the crown, not in a cave
     const C = new Float32Array(NY * NB);
     const yTops = new Float32Array(NB);
@@ -429,7 +437,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
     }
     ({ G } = arcOf(R, NY));
     const { arc } = arcOf(R, NY);
-    sheets.push({ cx: st.x, cz: st.z, yLo, NY, R, N, A, W: Wb, C, Rraw: Rr, arc, G, top, yTop: yTops });
+    sheets.push({ cx: st.x, cz: st.z, yLo, NY, R, N, NF, A, W: Wb, C, Rraw: Rr, arc, G, top, yTop: yTops });
   }
   const sheetMs = performance.now() - t0;
 
@@ -491,6 +499,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
       const NR: number[] = [];
       const UV: number[] = [];
       const AT: number[] = [];
+      const FN: number[] = [];
       const IX: number[] = [];
       const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (const p of list) {
@@ -559,6 +568,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
               box[0] = Math.min(box[0], px); box[1] = Math.min(box[1], py); box[2] = Math.min(box[2], pz);
               box[3] = Math.max(box[3], px); box[4] = Math.max(box[4], py); box[5] = Math.max(box[5], pz);
               NR.push(0, 0, 0);
+              FN.push(read(sh.NF, 3, sh.NY, bb, ry, 0), read(sh.NF, 3, sh.NY, bb, ry, 1), read(sh.NF, 3, sh.NY, bb, ry, 2));
               UV.push(L.uv[v * 2], 65535 - L.uv[v * 2 + 1]);
               let c0 = read(sh.A, 6, sh.NY, bb, ry, 0);
               let c1 = read(sh.A, 6, sh.NY, bb, ry, 1);
@@ -592,6 +602,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
       if (!IX.length) return null;
       const nvk = P.length / 3;
       const norOut = new Int8Array(nvk * 3);
+      const fnor = new Int8Array(nvk * 3);
       const col = new Uint8Array(nvk * 4);
       const lit = new Uint8Array(nvk * 4);
       const u8 = (x: number): number => Math.max(0, Math.min(255, Math.round(x * 255)));
@@ -600,6 +611,8 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
         norOut[i * 3] = Math.round((NR[i * 3] / l) * 127);
         norOut[i * 3 + 1] = Math.round((NR[i * 3 + 1] / l) * 127);
         norOut[i * 3 + 2] = Math.round((NR[i * 3 + 2] / l) * 127);
+        const lf = Math.hypot(FN[i * 3], FN[i * 3 + 1], FN[i * 3 + 2]) || 1;
+        for (let q = 0; q < 3; q++) fnor[i * 3 + q] = Math.round((FN[i * 3 + q] / lf) * 127);
         // the tint in its square root (8 bits hold the dark rock that way)
         col[i * 4] = u8(Math.sqrt(Math.max(0, AT[i * 8])));
         col[i * 4 + 1] = u8(Math.sqrt(Math.max(0, AT[i * 8 + 1])));
@@ -611,7 +624,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
         lit[i * 4 + 3] = u8(AT[i * 8 + 7]);
       }
       const ix = nvk > 65535 ? Uint32Array.from(IX) : Uint16Array.from(IX);
-      return { stack: st.name, k, sec, level: lv, pos: Float32Array.from(P), nor: norOut, uv: Uint16Array.from(UV), col, lit, index: ix, tris: IX.length / 3, box };
+      return { stack: st.name, k, sec, level: lv, pos: Float32Array.from(P), nor: norOut, fnor, uv: Uint16Array.from(UV), col, lit, index: ix, tris: IX.length / 3, box };
   }
 
   // ---- the laying, stack by stack (deterministic)
