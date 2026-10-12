@@ -1,5 +1,5 @@
 {
-  "made": "2026-10-10T21:25",
+  "made": "2026-10-12T16:34",
   "islands": {
     "abisko": {
       "wide": {
@@ -14,9 +14,21 @@
         "h": 656,
         "ink": "#ebe7e0",
         "muted": "#a8a39a",
-        "film": true
+        "film": true,
+        "descent": {
+          "s": 3.6,
+          "photo": "abisko-20250324-012",
+          "size": [
+            2200,
+            1464
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        }
       },
-      "v": "2a306aea"
+      "v": "73ce8232"
     },
     "australia": {
       "wide": {
@@ -32,9 +44,21 @@
         "h": 656,
         "ink": "#15181c",
         "muted": "#282b30",
-        "film": true
+        "film": true,
+        "descent": {
+          "s": 3.6,
+          "photo": "australia-20260317-003",
+          "size": [
+            2200,
+            1467
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        }
       },
-      "v": "7b53799b"
+      "v": "cdccb50d"
     },
     "sand-to-sea": {
       "wide": {
@@ -50,9 +74,13 @@
         "h": 656,
         "ink": "#15181c",
         "muted": "#282b30",
-        "film": true
+        "film": true,
+        "descent": {
+          "s": 6.5,
+          "colour": "#0a1225"
+        }
       },
-      "v": "2845e0aa"
+      "v": "efaafe22"
     },
     "high-places": {
       "wide": {
@@ -67,9 +95,21 @@
         "h": 656,
         "ink": "#15181c",
         "muted": "#282b30",
-        "film": true
+        "film": true,
+        "descent": {
+          "s": 5,
+          "photo": "hallstatt-apr-20250428-001",
+          "size": [
+            2200,
+            1384
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        }
       },
-      "v": "dc9c22cb"
+      "v": "6d7cd730"
     },
     "holy-cities": {
       "wide": {
@@ -84,9 +124,21 @@
         "h": 656,
         "ink": "#15181c",
         "muted": "#282b30",
-        "film": true
+        "film": true,
+        "descent": {
+          "s": 4.1,
+          "photo": "rome-first-20250413-001",
+          "size": [
+            2200,
+            1236
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        }
       },
-      "v": "2136b860"
+      "v": "af9a0f96"
     },
     "wyoming": {
       "wide": {
@@ -94,16 +146,28 @@
         "h": 900,
         "ink": "#15181c",
         "muted": "#282b30",
-        "film": false
+        "film": true
       },
       "tall": {
         "w": 390,
         "h": 656,
         "ink": "#15181c",
         "muted": "#282b30",
-        "film": true
+        "film": true,
+        "descent": {
+          "s": 3.5,
+          "photo": "wyoming-20250808-001",
+          "size": [
+            3200,
+            1800
+          ],
+          "at": [
+            0.5,
+            0.5
+          ]
+        }
       },
-      "v": "bce9081a"
+      "v": "5b51777c"
     }
   }
 }

@@ -1,6 +1,7 @@
-// The islands page's fallback (islands-ship-r6, October 10, 2026): where the live island cannot run well, a still or a
-// short film of it stands in its place, with everything else on the page as it is (the words, Enter, the switch with
-// its fade, the arrows, the swipe), so the page is never broken or empty. page.ts calls it at a few marked lines.
+// The islands page's fallback (islands-ship-r6, October 10, 2026; its rule and its door, islands-ship-r7, October 12):
+// where the live island cannot be drawn, a still or a short film of it stands in its place, with everything else on
+// the page as it is (the words, Enter, the switch with its fade, the arrows, the swipe), so the page is never broken
+// or empty. page.ts calls it at a few marked lines.
 //
 // THE PICTURES are made from the islands themselves, at their shipping addresses, by tools/ship/fallback-capture.mjs
 // (a static build, headless, both at 2x), in two framings: wide (the page at 1440 x 900, the island framed as frame.ts
@@ -8,20 +9,21 @@
 // framed close in it, its middle at the picture's middle). Each has a film (H.264, a loop of 7 to 10 s without a jump:
 // the eye held, the island's own motion running, the loop cut where its ends match and crossfaded there) and a still
 // (AVIF, WebP, JPEG) that is the film's first frame at the film's sharpness, so the film fades in over it unseen.
+// With the tall framing's film goes a recording of the island's own Enter (<framing>-descent.mp4, THE DOOR below).
 // They are in site/public/_islands/<name>/fallback/ (not in git, like the islands' other data); which exist, the
-// words' inks over each and the island's arrival colour are in ./fallbacks.json, which the script writes.
+// words' inks over each, the descent's length and photograph, and the island's arrival colour are in
+// ./fallbacks.json, which the script writes.
 //
 // WHEN. The first of these that holds decides, island by island:
 //   its load or mount failed     its picture, in place of the fault line (which stays for an island with no picture)
 //   ?live=1                      the live island (and a visitor's "See it live", below, for the rest of the visit)
 //   ?fallback=still | film       the picture, every island: Jack's two links
 //   nothing here can draw it     no WebGL2 in this browser (canDraw)
-//   too slow here                a mounted island's governor missed its budget at its floor within WATCH_MS of the mount:
-//                                its picture goes under the canvas, the canvas fades out, the island is disposed, and
-//                                every island after it in the visit shows its picture. watch() reads the governor's
-//                                floor miss (governor.ts settled(), onSettled).
 //   a phone                      the page's own breakpoint (max-width 719 px), with one quiet line to go live (LIVE,
 //                                words.ts)
+// Nothing else. A computer, however slow, keeps its live island: the page never swaps a mounted island for its picture
+// on frame time (Jack, October 12: a looped fallback only on phones). A slow
+// machine's floor is the engine's (governor.ts); the governor's settled() and onSettled stay for ?diag (diag.ts).
 // (The phones probe's findings and recommendation, October 10: on four of six islands a phone stutters for seconds
 // before its governor reaches its still, and on five the words cover the island; the user agent decides nothing.)
 //
@@ -34,19 +36,43 @@
 // loads unseen behind it, and the island fades in over it when it is up. The still is the island's own start view,
 // so the change reads as the picture coming alive. Going live from a picture does the same.
 //
-// THE DOOR. Enter on a picture: his photograph (the room's cover, the page's [data-cover]) fades in over the window as
-// the words go, and the room opens on it (the arrival note: page.ts, Room.astro), as after a descent that cuts to his
-// photograph. Where the photograph does not come in time, the island's arrival colour; else the room opens plainly.
-// `?fbdoor=colour` takes the colour always (for comparing the two).
+// THE DOOR. Enter on a picture plays the island's own Enter, recorded (fallback-capture.mjs records the live descent
+// from the film's eye to his photograph on its stepped clock): the recording is asked for once the loop is playing
+// (or the still is up) and the page is idle, as a whole file, with his photograph after it; at the press it starts
+// over the loop (a short crossfade, XFADE_MS, where the sea has moved on), the words go down into the void as in a
+// live descent (the last third), and on a phone the picture's box grows from above the words' strip to the whole
+// window over the flight's second half (GROW), the film keeping its crop, so its last frame is his photograph as it
+// covers the whole window. Then his photograph itself, decoded, is laid over the window at once in the same crop (the
+// film's last frame sharpened, nothing moved; an island whose descent closes on its cover's colour, Sand to sea, has
+// that colour laid instead), and the door goes as after a live descent: page.ts waits for that
+// frame to be presented and leaves the arrival note (Room.astro). Where the recording has not come at the press (or
+// will not play: a phone's low-power mode), where there is none (the wide framing: a computer's descent runs 10 to
+// 44 MB, too heavy to ask for in case), under reduced motion or save-data, and at `?fbdoor=colour`: his photograph
+// (the room's cover, the page's [data-cover]) fades in over the window as the words go, and the room opens on it;
+// where the photograph does not come in time, the island's arrival colour; else the room opens plainly.
+// `?fbdoor=colour` takes the colour always (for comparing the two), `?fbdoor=photo` the photograph's fade.
 //
 // Checks: window.__islandsFallback.state(); tools/ship/fallback-check.mjs.
-import type { ArrivalShown, IslandHandle } from '../types';
+import type { ArrivalShown } from '../types';
 import MADE from './fallbacks.json';
 import type { IslandId } from './words';
 
 export type Kind = 'still' | 'film';
 type Framing = 'wide' | 'tall';
-type Reason = 'failed' | 'forced' | 'no-gl' | 'slow' | 'phone' | 'poster';
+type Reason = 'failed' | 'forced' | 'no-gl' | 'phone' | 'poster';
+type Door = 'descent' | 'photo' | 'colour' | 'plain';
+
+/** The recorded Enter that goes with a framing's film (fallback-capture.mjs, THE DESCENT). */
+interface Descent {
+  /** its length, s */
+  s: number;
+  /** the photograph it lands on (the engine's cut), its pixel size, and its crop's object-position */
+  photo?: string;
+  size?: [number, number];
+  at?: [number, number];
+  /** or the cover's colour it closes on (an island whose arrival is its cover: Sand to sea) */
+  colour?: string;
+}
 
 interface Shot {
   /** the page's window it was made at, CSS px */
@@ -56,6 +82,7 @@ interface Shot {
   ink?: string;
   muted?: string;
   film?: boolean;
+  descent?: Descent;
 }
 interface Made {
   /** a version, for the files' addresses */
@@ -68,18 +95,19 @@ interface Made {
 
 /** What shows when the address does not say: Jack's call between his two links. */
 const KIND: Kind = 'film';
-/** How long after a mount the governor's fall to its still counts as "too slow here". The governor judges nothing for
- *  its first 3 s and takes about 1.5 s a step (governor.ts), so its still comes 9 s after a mount at the soonest. */
-const WATCH_MS = 20000;
-/** The canvas going out over the picture (too slow); his photograph coming in at the door. */
-const OUT_MS = 600;
+/** His photograph coming in at the door (the fade, where no recorded descent plays). */
 const DOOR_MS = 600;
+/** The recorded descent coming in over the loop at the press. */
+const XFADE_MS = 300;
+/** On a phone, the share of the recorded descent over which the picture's box grows to the whole window. */
+const GROW: [number, number] = [0.45, 0.95];
+/** How long the recording may take to show its first frame after the press before the photograph's fade is taken. */
+const START_MS = 1500;
 /** The island coming in over its picture (?poster=1, and going live from a picture). */
 const REVEAL_MS = 700;
 /** The shape between the two framings' (1440 / 900 and 390 / 656, by ratio): narrower takes the tall one. */
 const TALL_BELOW = Math.sqrt((1440 / 900) * (390 / 656));
 const PHONE = '(max-width: 719px)';
-const KEY_SLOW = 'islands-fallback';
 const KEY_LIVE = 'islands-live';
 const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 /** The engine's rendition widths, where the page does not list a photograph's own (engine.ts, loadShot). */
@@ -160,9 +188,6 @@ function toneOf(img: HTMLImageElement): string | undefined {
 
 /** What page.ts lends the fallback. */
 export interface PageHooks {
-  /** Dispose this island and keep its room as the one shown (its picture has taken its place). False when the page is
-   *  in a switch or at the door, or this is no longer the island mounted. */
-  release(h: IslandHandle): Promise<boolean>;
   /** Mount the shown room's island again with its picture kept up meanwhile (the visitor chose to see it live). */
   again(): void;
 }
@@ -187,9 +212,10 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   const forcedLive = q.get('live') === '1';
   const poster = q.get('poster') === '1';
   const colourDoor = q.get('fbdoor') === 'colour';
+  const photoDoor = q.get('fbdoor') === 'photo';
   const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
   const kind: Kind = forcedKind ?? (reduced.matches || saveData ? 'still' : KIND);
-  const made = (MADE as { islands: Partial<Record<string, Made>> }).islands;
+  const made = (MADE as unknown as { islands: Partial<Record<string, Made>> }).islands;
   const strip = document.querySelector<HTMLElement>('[data-strip]');
   const live = document.querySelector<HTMLButtonElement>('[data-live]');
   /** islands whose load or mount failed in this visit (and that have a picture) */
@@ -199,13 +225,19 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   /** his photograph or the colour over the window at the door */
   let doorEl: HTMLElement | null = null;
   const photos = new Map<string, Promise<{ img: HTMLImageElement; src: string } | null>>();
+  /** the recorded descents asked for, by `<id>/<framing>`: a whole file each, so whether it has come is known */
+  const descents = new Map<string, { url: string | null; done: boolean }>();
+  /** the recorded descent playing at the door, and which door was taken (for the checks) */
+  let descentEl: HTMLVideoElement | null = null;
+  let doorWas: Door | null = null;
+  /** no recorded descent where the visitor asks for less motion or to save data */
+  const stillDoor = (): boolean => reduced.matches || saveData || colourDoor || photoDoor;
 
   const reasonFor = (id: IslandId): Reason | null => {
     if (failed.has(id)) return 'failed';
     if (forcedLive || choseLive) return null;
     if (forcedKind) return 'forced';
     if (!canDraw()) return 'no-gl';
-    if (store.get(KEY_SLOW) === 'slow') return 'slow';
     if (phone.matches) return 'phone';
     return null;
   };
@@ -228,6 +260,33 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     return m.wide ? 'wide' : 'tall';
   };
   const url = (id: IslandId, framing: Framing, ext: string, v?: string): string => `${BASE}/_islands/${id}/fallback/${framing}.${ext}${v ? `?v=${v}` : ''}`;
+  const descentOf = (s: Shown): Descent | undefined => made[s.id]?.[s.framing]?.descent;
+  /** The recording of island `s`'s Enter, asked for once the page is idle (THE DOOR); his photograph after it. */
+  const askDescent = (s: Shown): void => {
+    const d = descentOf(s);
+    const key = `${s.id}/${s.framing}`;
+    if (!d || stillDoor() || descents.has(key)) return;
+    const rec = { url: null as string | null, done: false };
+    descents.set(key, rec);
+    const go = (): void => {
+      fetch(`${BASE}/_islands/${s.id}/fallback/${s.framing}-descent.mp4${made[s.id]?.v ? `?v=${made[s.id]?.v}` : ''}`)
+        .then((r) => (r.ok ? r.blob() : null))
+        .then(
+          (b) => {
+            rec.url = b && b.size > 0 ? URL.createObjectURL(b) : null;
+            rec.done = true;
+            if (rec.url && d.photo) void photo({ id: d.photo, size: d.size ?? coverOf(s.id)?.size ?? [3, 2] }, 20000);
+          },
+          () => {
+            rec.done = true;
+            descents.delete(key); // a later visit to this island asks again
+          },
+        );
+    };
+    const idle = (window as { requestIdleCallback?: (fn: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (idle) idle(go, { timeout: 3000 });
+    else setTimeout(go, 800);
+  };
   const place = (el: HTMLElement): void => {
     const b = box();
     // under the canvas in the host (z-index -1; the host is its own stacking context), and on a phone eased into the
@@ -289,6 +348,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
         const rvfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
         if (rvfc) rvfc.call(v, showIt);
         else setTimeout(showIt, 100);
+        askDescent(s); // the loop playing: its recorded Enter next, when the page is idle
       },
       { once: true },
     );
@@ -296,6 +356,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     v.preload = 'auto';
     v.play().catch(() => {
       /* autoplay refused (a phone's low-power mode): the still stays */
+      askDescent(s);
     });
   };
   const inks = (s: Shot | undefined): void => {
@@ -315,6 +376,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     root.dataset.fallback = s.video ? 'film' : 'still';
     offer(reason === 'phone' || (reason === 'forced' && phone.matches));
     if (s.video) roll(s);
+    else askDescent(s);
   };
 
   live?.addEventListener('click', () => {
@@ -331,7 +393,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     resizing = requestAnimationFrame(() => {
       const s = shown;
       const m = s && made[s.id];
-      if (!s || !m || !host.contains(s.el)) return;
+      if (!s || !m || !host.contains(s.el) || descentEl) return; // at the door the box is the descent's
       if (framingFor(m) === s.framing) {
         place(s.el);
         return;
@@ -344,32 +406,6 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       });
     });
   });
-
-  // ---- too slow here
-  const drop = async (h: IslandHandle, id: IslandId): Promise<void> => {
-    const m = made[id];
-    if (!m) return;
-    store.set(KEY_SLOW, 'slow');
-    const s = picture(id, m, kind === 'film');
-    host.prepend(s.el);
-    if (!(await decoded(s.img, 8000))) {
-      s.el.remove();
-      return;
-    }
-    const canvas = host.querySelector('canvas');
-    if (canvas) {
-      canvas.style.transition = `opacity ${OUT_MS}ms ease-in-out`;
-      canvas.style.opacity = '0';
-    }
-    await sleep(OUT_MS);
-    if (!(await hooks.release(h))) {
-      s.el.remove();
-      if (canvas) canvas.style.opacity = '1';
-      return;
-    }
-    host.replaceChildren(s.el); // whatever the island left
-    settle(s, 'slow');
-  };
 
   // ---- the door
   /** His photograph, the least rendition that covers the window (as the engine's cut takes it), loaded and decoded
@@ -427,6 +463,108 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       });
     }
   }
+
+  /** Enter on picture `s` with its recording come (THE DOOR): started in the press's own task (so play() has the press
+   *  behind it); null where it cannot be tried, and resolving undefined, with nothing changed, where it does not show
+   *  its first frame within START_MS (the caller then takes the photograph's fade). Else it resolves, in the task its
+   *  last frame ends in, with his photograph laid over the window in the film's crop (or the colour, or null). */
+  const playDescent = (s: Shown, d: Descent): Promise<ArrivalShown | null | undefined> | null => {
+    const rec = descents.get(`${s.id}/${s.framing}`);
+    if (!rec?.url || stillDoor()) return null;
+    const at: [number, number] = d.at ?? [0.5, 0.5];
+    const pos = `${at[0] * 100}% ${at[1] * 100}%`;
+    const v = document.createElement('video');
+    v.muted = v.defaultMuted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.setAttribute('muted', '');
+    v.setAttribute('playsinline', '');
+    v.disablePictureInPicture = true;
+    // over the loop (and the still) in the picture's box, in the crop the photograph will have
+    v.style.cssText = `${FILL};object-position:${pos};opacity:0`;
+    v.src = rec.url;
+    s.el.appendChild(v);
+    const first = new Promise<boolean>((done) => {
+      v.addEventListener(
+        'playing',
+        () => {
+          const rvfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
+          if (rvfc) rvfc.call(v, () => done(true));
+          else setTimeout(() => done(true), 50);
+        },
+        { once: true },
+      );
+    });
+    const started = v.play().then(
+      () => first,
+      () => false,
+    );
+    const cover = d.photo ? { id: d.photo, size: d.size ?? coverOf(s.id)?.size ?? ([3, 2] as [number, number]) } : null;
+    const got = cover ? photo(cover, 8000) : Promise.resolve(null);
+    return (async (): Promise<ArrivalShown | null | undefined> => {
+      if (!(await Promise.race([started, sleep(START_MS).then(() => false)]))) {
+        v.remove();
+        return undefined;
+      }
+      descentEl = v;
+      doorWas = 'descent';
+      v.style.transition = `opacity ${XFADE_MS}ms ease`;
+      v.style.opacity = '1';
+      const loop = s.video;
+      setTimeout(() => loop?.pause(), XFADE_MS + 50);
+      const dur = (): number => (Number.isFinite(v.duration) && v.duration > 0 ? v.duration : d.s);
+      const ms = dur() * 1000;
+      // the words go down into the void as in a live descent: its last third (page.ts, the door)
+      const words = document.querySelector<HTMLElement>('[data-void]');
+      if (words) {
+        words.style.transition = `opacity ${Math.round(ms * 0.3)}ms ease ${Math.round(ms * 0.6)}ms`;
+        words.style.opacity = '0';
+      }
+      // on a phone, the box above the words' strip grows to the whole window over GROW of the film, the film keeping
+      // its crop (object-fit: cover at the photograph's object-position), so its last frame is his photograph as it
+      // covers the window
+      const h0 = s.el.getBoundingClientRect().height;
+      const H = window.innerHeight;
+      const grow = (g: number): void => {
+        s.el.style.height = `${h0 + (H - h0) * g}px`;
+        const m = g >= 1 ? 'none' : `linear-gradient(#000 ${86 + 14 * g}%,transparent)`;
+        s.el.style.setProperty('mask-image', m);
+        s.el.style.setProperty('-webkit-mask-image', m);
+      };
+      if (h0 < H - 1) {
+        const tick = (): void => {
+          if (descentEl !== v || v.ended) return;
+          const t = Math.min(1, Math.max(0, (v.currentTime / dur() - GROW[0]) / (GROW[1] - GROW[0])));
+          grow(t * t * (3 - 2 * t));
+          if (t < 1) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
+      await new Promise<void>((done) => {
+        if (v.ended) return done();
+        v.addEventListener('ended', () => done(), { once: true });
+        setTimeout(done, ms + 4000); // a stalled film: on, as it stands
+      });
+      if (h0 < H - 1) grow(1);
+      const ph = await got;
+      if (!ph || !cover) {
+        // the cover's colour it closed on (or the island's, where his photograph did not come), laid exactly
+        const colour = d.colour ?? made[s.id]?.colour;
+        if (!colour) return null;
+        const layer = document.createElement('div');
+        layer.style.cssText = `position:fixed;inset:0;z-index:1;pointer-events:none;background:${colour}`;
+        host.appendChild(layer);
+        doorEl = layer;
+        return { colour };
+      }
+      // his photograph itself over the window, at once and in the same crop: the film's last frame, sharp
+      ph.img.style.cssText = `${FILL};object-position:${pos};position:fixed;z-index:1`;
+      host.appendChild(ph.img);
+      doorEl = ph.img;
+      const tone = toneOf(ph.img);
+      return { photo: cover.id, src: ph.src, position: at, ...(tone ? { tone } : {}) };
+    })();
+  };
 
   const fb = {
     kind,
@@ -498,24 +636,16 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       failed.add(id);
       return true;
     },
-    /** After a live mount: too slow here? (WHEN, above.) */
-    watch: (h: IslandHandle, id: IslandId): void => {
-      const g = h.ctx.governor;
-      if (forcedLive || choseLive || g.forced !== null || !made[id]) return;
-      const t0 = performance.now();
-      // The governor's own word (governor.ts, settled() and onSettled; types.ts, IslandHandle.governor): a floor miss
-      // is the governor at its floor and still over budget (tier 3 with heavy windows for 5 s on end, or its still,
-      // tier 4, reached by stepping); never while the tier is forced (?tier, reduced motion)
-      const stop = g.onSettled((s) => {
-        if (!s.floorMiss || s.forced) return;
-        stop();
-        if (performance.now() - t0 <= WATCH_MS) void drop(h, id);
-      });
-      setTimeout(stop, WATCH_MS);
-    },
     /** Enter on a picture: what the window shows when the room is to open on it (null: open the room plainly). */
     door: async (id: IslandId): Promise<ArrivalShown | null> => {
       if (!shown || shown.id !== id || shown.reason === 'poster') return null;
+      // the recorded descent, where it has come (started here, in the press's own task)
+      const d = descentOf(shown);
+      const played = d ? playDescent(shown, d) : null;
+      if (played) {
+        const r = await played;
+        if (r !== undefined) return r;
+      }
       const words = document.querySelector<HTMLElement>('[data-void]');
       if (words) {
         words.style.transition = `opacity ${DOOR_MS}ms ease`;
@@ -530,10 +660,12 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
         void got.img.offsetWidth;
         got.img.style.opacity = '1';
         await sleep(DOOR_MS + 50);
+        doorWas = 'photo';
         const tone = toneOf(got.img);
         return { photo: cover.id, src: got.src, position: [0.5, 0.5], ...(tone ? { tone } : {}) };
       }
       const colour = made[id]?.colour;
+      doorWas = colour ? 'colour' : 'plain';
       if (!colour) return null;
       const layer = document.createElement('div');
       layer.style.cssText = `position:fixed;inset:0;z-index:1;pointer-events:none;background:${colour};opacity:0;transition:opacity ${DOOR_MS}ms ease`;
@@ -548,6 +680,9 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     back: (): void => {
       doorEl?.remove();
       doorEl = null;
+      descentEl?.remove();
+      descentEl = null;
+      if (shown && host.contains(shown.el)) place(shown.el); // the box as it was (a phone's grew at the door)
       void shown?.video?.play().catch(() => undefined);
     },
     state: () => ({
@@ -557,8 +692,15 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       framing: shown?.framing ?? null,
       film: !!shown?.video && !shown.video.paused && shown.video.currentTime > 0,
       filmShown: shown?.video?.style.opacity === '1',
-      slow: store.get(KEY_SLOW) === 'slow',
       phone: phone.matches,
+      /** the shown island's recorded descent: none, asked for, come, or failed */
+      descent: (() => {
+        if (!shown || !descentOf(shown)) return 'none';
+        const r = descents.get(`${shown.id}/${shown.framing}`);
+        return !r ? 'none' : !r.done ? 'asked' : r.url ? 'ready' : 'failed';
+      })(),
+      /** the door taken at the last Enter on a picture */
+      door: doorWas,
       poster,
       offered: live ? !live.hidden : false,
       engine: eng !== null,
