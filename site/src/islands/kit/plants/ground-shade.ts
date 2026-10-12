@@ -13,6 +13,13 @@
 //    plane, as before (offGround, one flag a plant).
 // Used by the kit's shrubs (materials.ts shadeMaterial) and trees (trees/materials.ts shadeMaterial). Without
 // `ground` they draw the old square as before.
+// Measured (r7-shade, headless at device pixels, both backends): sky pixels darkened over 8 levels by the shade at
+// Sand to sea's proof pose 10,301 -> 16, at his screenshot 2's road 4,460 -> 56; the shade's own GPU time (hidden vs
+// shown, WebGPU timestamps, tier 0) at Sand to sea's start view 0.94 -> 0.74 ms, at the road 2.82 -> 1.08, low toward
+// the sun 2.84 -> 1.01, at Australia's start view 0.53 -> 0.62 (its 40,000 far shades now read the ground).
+// Not here: Sand to sea's asphalt stands 6 to 35 cm over the heights the GPU reads (road.ts lays its own grade), so
+// the shade under it is hidden by the road, and the fade removes what would stand over it: no plant lays shade on the
+// road. A ground function that knew the road (or the road reading the shade) would put it there.
 //
 // ADOPTING IT in a copy of the kit's shade (Wyoming's sage and trees), in its shadeMaterial:
 //   - position: build the grid's offset with sunStrip(U.sun, positionGeometry.x, positionGeometry.z, side, side, reach + side)
