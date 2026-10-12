@@ -57,7 +57,7 @@
 // else at tier 0 as before. A mount's `startTier` (types.ts, MountOptions: a number or 'floor') wins over the rule;
 // ?starttier= (lab) wins over both; ?adapter=<string> (lab) puts a string in place of the browser's. Two very heavy
 // windows in a row (median over 2.2 times the 60 Hz budget) step by two tiers at once, two past four times (under
-// 15 fps) straight to the floor, and those two are judged inside the warm-up too. A machine slower than 4 fps is judged: a
+// 15 fps) straight to the floor; inside the warm-up three such windows in a row are judged. A machine slower than 4 fps is judged: a
 // window lasts until it has six drawn frames or 1.5 s, and an interval over 250 ms after another over 120 ms is a
 // slow frame, not a gap.
 //
@@ -87,7 +87,7 @@ const RETRY_WINDOWS = 40;
 /** Windows after a mount in which nothing is judged: textures are still arriving, shaders compiling, and the
  *  display's own period is still being read (seen on his screen: a 120 Hz display read as 100 Hz for the first
  *  second, three quarters of its frames counted late, and the island locked to 60 before it had drawn its fifth
- *  frame). Three seconds. Two windows under 15 fps in a row (after the first) are judged inside it (THE START). */
+ *  frame). Three seconds. Three windows under 15 fps in a row (after the first) are judged inside it (THE START). */
 const WARM_WINDOWS = 6;
 /** Uneven windows in a row (none heavy needed) before an uneven picture costs a tier (three seconds). */
 const UNEVEN_WINDOWS = 6;
@@ -540,9 +540,10 @@ export class IslandGovernor {
     if (this.settle > 0) {
       // the warm-up (WARM_WINDOWS), or a second's grace after a change; a picture under 15 fps is no warm-up: two
       // such windows in a row are judged, never the mount's first (its uploads)
+      // (three inside the warm-up, not two: his Mac must never take a first second of uploads for a slow machine)
       if (this.settle === WARM_WINDOWS) this.extremeRun = 0;
       this.settle--;
-      if (this.extremeRun < 2) return;
+      if (this.extremeRun < 3) return;
     }
     this.judgedMs += span;
     // slow: most frames late, or a quarter of them doubled; it takes two such windows in a row (a second) to
