@@ -91,11 +91,22 @@ export interface TreesOptions {
    * blobs with no spire, while its blades, few and grown, still read as a spruce: FAR_HAND).
    */
   handGrow?: [number, number];
+  /**
+   * Where handGrow holds, by the tree's size on screen (device px a metre at its foot, as the level of detail sees it):
+   * the tree's own handover for a tree larger than [0], handGrow's for one smaller than [1], blended between (round
+   * seven: the bend's first view's far belt stands 200 to 676 m out, under 21 px a metre, while a low eye in the grove
+   * meets its trees within about 120 m, over 35, where the late handover only drew grown blades in place of clumps
+   * under the budget's thinning, +0.33 ms GPU for the same triangles). Absent with handGrow: handGrow everywhere.
+   */
+  handPx?: [number, number];
 }
 
 /** round seven's handover for the bend (TreesOptions.handGrow): a blade drawn 26 to 40 times its size, which at the
  *  bend's first view (2400 device px high) is about 5.6 to 3.6 px a metre, 750 to 1150 m: past the slab's far edge */
 export const FAR_HAND: [number, number] = [26, 40];
+/** the band of size on screen over which FAR_HAND takes over from a tree's own handover (TreesOptions.handPx): own
+ *  over 32 px a metre (nearer than about 130 m at the bend's first view), FAR_HAND under 24 (farther than about 175 m) */
+export const FAR_HAND_PX: [number, number] = [32, 24];
 
 export interface TreesStats {
   ready: boolean;
@@ -558,9 +569,12 @@ export function createTrees(o: TreesOptions): Trees {
     const handOf = (i: number, keep: number): number => {
       const ft = farOf(i);
       if (!ft.farCount || !keep || debug.bladesK > 0) return 0;
-      const g0 = HAND_FROM * ft.farAt, g1 = ft.farAt;
-      const t = hg ? (growOf(i, keep) - Math.max(g0, hg[0])) / Math.max(g1 - g0, hg[1] - hg[0]) : (growOf(i, keep) / ft.farAt - HAND_FROM) / (1 - HAND_FROM);
-      return Math.min(1, Math.max(0, t));
+      const g0 = HAND_FROM * ft.farAt, g1 = ft.farAt, gr = growOf(i, keep);
+      const own = (gr - g0) / (g1 - g0);
+      if (!hg) return Math.min(1, Math.max(0, own));
+      const late = (gr - Math.max(g0, hg[0])) / Math.max(g1 - g0, hg[1] - hg[0]);
+      const hp = o.handPx, w = hp ? Math.min(1, Math.max(0, (hp[0] - vS[i]) / (hp[0] - hp[1]))) : 1;
+      return Math.min(1, Math.max(0, own + (late - own) * w * w * (3 - 2 * w)));
     };
     const clumpsOf = (i: number, keep: number): number => {
       const ft = farOf(i), gr = growOf(i, keep);
