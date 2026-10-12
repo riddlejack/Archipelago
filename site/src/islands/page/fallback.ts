@@ -685,6 +685,9 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       if (shown && host.contains(shown.el)) place(shown.el); // the box as it was (a phone's grew at the door)
       void shown?.video?.play().catch(() => undefined);
     },
+    /** A live island on a phone (the visitor chose "See this island live", or ?live=1): page.ts mounts it at the
+     *  governor's floor (startTier 'floor'), from where it climbs if the phone holds it. */
+    liveOnPhone: (): boolean => phone.matches && (choseLive || forcedLive),
     state: () => ({
       kind,
       shown: shown?.id ?? null,
