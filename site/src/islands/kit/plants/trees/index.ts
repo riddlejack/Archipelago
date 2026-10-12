@@ -328,6 +328,7 @@ export function createTrees(o: TreesOptions): Trees {
     if (o.groundShade !== false) {
       shade = new Batch(shadeBase, shadeRange, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -9; // before any other transparent thing but the sage's shade: it darkens the ground and nothing else
+      shade.mesh.name = 'tree shade';
       object.add(shade.mesh);
     }
   });

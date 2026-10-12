@@ -15,11 +15,12 @@
 // `ground` they draw the old square as before.
 //
 // ADOPTING IT in a copy of the kit's shade (Wyoming's sage and trees), in its shadeMaterial:
-//   - position: build the grid's offset with sunStrip(U.sun, positionGeometry.x, positionGeometry.z, side, side, reach)
+//   - position: build the grid's offset with sunStrip(U.sun, positionGeometry.x, positionGeometry.z, side, side, reach + side)
 //     (shrubs) or keep the trees' own (along, cross1), then y = laid(ground, xz, oldY, flag, lift);
 //   - colour: m.colorNode = mix(vec3(1), k, groundKeep(ground, vec3(x, y, z).toVarying(..), lift, flag));
 //   - geometry: shadeGrid(SHRUB_GRID) / shadeGrid(TREE_GRID) in place of the square or the four-station strip, the
-//     batch's index count from it (gridIndices).
+//     batch's index count from it (gridIndices); shrubs small on screen (under FINE_PX) in a second batch of
+//     shadeGrid(COARSE_GRID), as the far level's (kit/plants/index.ts, the shade's two batches).
 import * as THREE from 'three/webgpu';
 import { float, length, max, mix, normalize, select, smoothstep, vec2 } from 'three/tsl';
 
@@ -50,6 +51,12 @@ export type Grid = [number, number];
 /** The shrubs' strip: two across (the footprint is 1 to 4 m wide), six along (its length 2 to 12 m at the cape's
  *  sun). Lab: ?shadegrid=<across>,<along>. */
 export const SHRUB_GRID: Grid = labGrid('shadegrid', [2, 6]);
+/** The strip of a shrub small on screen (its shade under FINE_PX long, and the far level's): two triangles, its four
+ *  corners on the ground, held off the air between them by the fade alone. At the orbit's 28,000 cape shrubs the
+ *  six-by-two grid was 0.6 M triangles of a few pixels each. Lab: ?coarseshadegrid=. */
+export const COARSE_GRID: Grid = labGrid('coarseshadegrid', [1, 1]);
+/** Device pixels long on screen from which a shrub's shade takes SHRUB_GRID rather than COARSE_GRID. Lab: ?shadefinepx=. */
+export const FINE_PX = Number(Q?.get('shadefinepx') ?? 64);
 /** The trees' strip: two across, twelve along (the cape's pines throw shadows 20 to 40 m long). Lab: ?treeshadegrid=. */
 export const TREE_GRID: Grid = labGrid('treeshadegrid', [2, 12]);
 

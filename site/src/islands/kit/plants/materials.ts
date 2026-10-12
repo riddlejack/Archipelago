@@ -519,7 +519,7 @@ export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far =
   // layer's shadow (read at 0.85 of the height, below); else the old square, iFoot.w either way of the foot
   const side = iFoot.y.mul(1.42).add(0.1);
   const off = onGround
-    ? sunStrip(U.sun, positionGeometry.x, positionGeometry.z, side, side, iFoot.z.mul(0.85).mul(length(U.sun.xz)).div(max(U.sun.y, 0.26))).mul(shown)
+    ? sunStrip(U.sun, positionGeometry.x, positionGeometry.z, side, side, iFoot.z.mul(0.85).mul(length(U.sun.xz)).div(max(U.sun.y, 0.26)).add(side)).mul(shown)
     : vec2(positionGeometry.x, positionGeometry.z).mul(iFoot.w).mul(shown);
   const planeY = iPos.y.add(off.x.mul(iSlope.x)).add(off.y.mul(iSlope.y));
   const at = vec2(iPos.x.add(off.x), iPos.z.add(off.y));

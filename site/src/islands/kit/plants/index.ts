@@ -46,7 +46,7 @@ import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes }
 import { FAR_K0, GRAZE_CUT, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 import { CHUNK, FarChunks, bakeFar, farMaterial, type FarAtlas } from './far';
 import { Batch, NAMES, STRIDE } from './batch';
-import { SHRUB_GRID, gridIndices, gridTriangles, groundOf, offGround, shadeGrid, type GroundSource } from './ground-shade';
+import { COARSE_GRID, FINE_PX, SHRUB_GRID, gridIndices, gridTriangles, groundOf, offGround, shadeGrid, type GroundSource } from './ground-shade';
 
 export type { Look, Trail } from './field';
 export { leeYaw, placeFromField, placeFromRecords, sampler, type FieldRasters, type Placement, type PlantRecord, type Raster } from './place';
@@ -211,10 +211,14 @@ export function createPlants(o: PlantsOptions): Plants {
   }
   // the shade: a strip laid on the engine's ground (ground-shade.ts), or the old square
   const ground = groundOf(o.ground);
-  let shadeBase: THREE.BufferGeometry, shadeRange = 6, shadeTri = 2;
+  // (on the ground, two batches: a shrub whose shade is FINE_PX long on screen or more is laid on SHRUB_GRID, the rest
+  // and the far level's on COARSE_GRID; one material, one pipeline)
+  let shadeBase: THREE.BufferGeometry, fineBase: THREE.BufferGeometry | null = null, shadeRange = 6, shadeTri = 2;
+  const fineRange = gridIndices(SHRUB_GRID), fineTri = gridTriangles(SHRUB_GRID);
   if (ground) {
-    shadeBase = shadeGrid(SHRUB_GRID);
-    shadeRange = gridIndices(SHRUB_GRID); shadeTri = gridTriangles(SHRUB_GRID);
+    shadeBase = shadeGrid(COARSE_GRID);
+    fineBase = shadeGrid(SHRUB_GRID);
+    shadeRange = gridIndices(COARSE_GRID); shadeTri = gridTriangles(COARSE_GRID);
   } else {
     shadeBase = new THREE.BufferGeometry();
     shadeBase.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1]), 3));
@@ -222,7 +226,7 @@ export function createPlants(o: PlantsOptions): Plants {
   }
 
   const leafSizes = tierSizes(12, MAX_BLADES), woodSizes = tierSizes(8, MAX_WOOD);
-  let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null;
+  let leaves: Batch[] = [], wood: Batch[] = [], shade: Batch | null = null, shadeFine: Batch | null = null;
   const materials: THREE.Material[] = [];
   let viewportPx = 0;
   const size = new THREE.Vector2();
@@ -233,6 +237,7 @@ export function createPlants(o: PlantsOptions): Plants {
       showing = false;
       for (const b of [...leaves, ...wood]) b.mesh.visible = b.count > 0;
       if (shade) shade.mesh.visible = shade.count > 0;
+      if (shadeFine) shadeFine.mesh.visible = shadeFine.count > 0;
     }
   };
   // a point drawn every frame, for the renderer (the far level's pictures are taken with it) and the buffer's height
@@ -284,6 +289,12 @@ export function createPlants(o: PlantsOptions): Plants {
       shade.mesh.renderOrder = -10; // before any other transparent thing: it darkens the ground and nothing else
       shade.mesh.name = 'sage shade';
       object.add(shade.mesh);
+      if (fineBase) {
+        shadeFine = new Batch(fineBase, fineRange, under, ['iPos', 'iFoot', 'iSlope'], 256);
+        shadeFine.mesh.renderOrder = -10;
+        shadeFine.mesh.name = 'sage shade (grid)';
+        object.add(shadeFine.mesh);
+      }
     }
   });
 
@@ -478,6 +489,7 @@ export function createPlants(o: PlantsOptions): Plants {
     for (const b of leaves) b.stage();
     for (const b of wood) b.stage();
     if (shade) shade.stage();
+    if (shadeFine) shadeFine.stage();
     // (the budget charges the shade the old square's two triangles a plant, so a grid on the ground takes none of
     // the leaves'; the stats count every triangle it draws)
     let woodTris = 0, shadeTris = 0, shadeCharged = 0;
@@ -509,11 +521,14 @@ export function createPlants(o: PlantsOptions): Plants {
       const scale = P[q + P_SCALE];
       // (every plant lays its shade, a tuft too, before the wood that a tuft has not: heath-look-2)
       if (shade) {
-        const w = shade.put(), d = shade.staged, tall = p.params.height * scale, footHalf = p.footHalf * scale;
+        const tall = p.params.height * scale, footHalf = p.footHalf * scale;
+        const fine = shadeFine !== null && (tall * 0.85 * sunReach + 2 * (footHalf * 1.42 + 0.1)) * vS[i] >= FINE_PX;
+        const sb = fine ? shadeFine! : shade;
+        const w = sb.put(), d = sb.staged;
         d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP]; d[w + 2] = -P[q + P_N]; d[w + 3] = yawW(P, q);
         d[w + 4] = p.tile; d[w + 5] = footHalf; d[w + 6] = tall; d[w + 7] = footHalf * 1.42 + tall * sunReach + 0.1;
         d[w + 8] = P[q + P_SLOPE_E]; d[w + 9] = -P[q + P_SLOPE_N]; d[w + 10] = offGround(ground, P[q + P_E], -P[q + P_N], P[q + P_UP]); d[w + 11] = 0;
-        shadeTris += shadeTri; shadeCharged += 2;
+        shadeTris += fine ? fineTri : shadeTri; shadeCharged += 2;
       }
       if (p.woodCount === 0) continue;
       const lo = woodKept(i, woodPx);
@@ -573,6 +588,7 @@ export function createPlants(o: PlantsOptions): Plants {
     for (const b of leaves) { b.commit(); if (b.count) draws++; }
     for (const b of wood) { b.commit(); if (b.count) draws++; }
     if (shade) { shade.commit(); if (shade.count) draws++; }
+    if (shadeFine) { shadeFine.commit(); if (shadeFine.count) draws++; }
     U.selRow.value.set(e[3], e[7], e[11], e[15]);
     U.selPxK.value = pxK;
     // the far level's blocks: with bounds of a slab's size, every block in them, nearest the camera first, a few
@@ -658,7 +674,7 @@ export function createPlants(o: PlantsOptions): Plants {
     cull,
     forCompile() {
       for (const b of [...leaves, ...wood]) { b.reserve(Math.max(64, b.count * 2)); b.mesh.visible = true; }
-      if (shade) { shade.reserve(shade.count * 2); shade.mesh.visible = true; }
+      for (const b of [shade, shadeFine]) if (b) { b.reserve(Math.max(64, b.count * 2)); b.mesh.visible = true; }
       showing = true;
     },
     stats() {
@@ -672,12 +688,12 @@ export function createPlants(o: PlantsOptions): Plants {
     },
     dispose() {
       disposed = true;
-      for (const b of [...leaves, ...wood, ...(shade ? [shade] : [])]) { object.remove(b.mesh); b.dispose(); }
+      for (const b of [...leaves, ...wood, ...(shade ? [shade] : []), ...(shadeFine ? [shadeFine] : [])]) { object.remove(b.mesh); b.dispose(); }
       for (const m of materials) m.dispose();
       if (far) { object.remove(far.group); far.dispose(); }
       atlas?.dispose();
       object.remove(tap); tap.geometry.dispose(); (tap.material as THREE.Material).dispose();
-      leafBase.dispose(); woodBase.dispose(); shadeBase.dispose();
+      leafBase.dispose(); woodBase.dispose(); shadeBase.dispose(); fineBase?.dispose();
       lib?.dispose();
     },
   };
