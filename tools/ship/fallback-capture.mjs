@@ -1,11 +1,18 @@
 // The islands page's fallback pictures (site/src/islands/page/fallback.ts): each island's still and short film, made
 // from the island itself on a static build of the site, headless (islands-ship-r6, October 10, 2026; re-made by
 // ship-fallback-2 the same night: films at 2x on a stepped clock, the loop cut where it matches, the still the film's
-// own first frame, the phone pictures framed close). Re-run it whenever an island changes before a deploy.
+// own first frame, the phone pictures framed close; the recorded descents, islands-ship-r7, October 12). Re-run it
+// whenever an island or its start view changes, before a deploy.
 //
 //   node tools/ship/fallback-capture.mjs [--base http://127.0.0.1:4728] [--only abisko,wyoming] [--framings wide,tall]
 //        [--loop 7,10] [--cross 0.8] [--warm 10] [--span 20] [--crf 21] [--preset slower] [--film-max 12] [--goal 0.5]
-//        [--no-film] [--work <dir>]
+//        [--no-film] [--work <dir>] [--descent tall|wide,tall|none] [--descent-only] [--descent-crf 23]
+//        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6]
+//
+// The shipping run (a static build of the site served on --base; then rebuild the site, which imports fallbacks.json):
+//   node tools/ship/fallback-capture.mjs --base <origin> --framings tall          the phones' loops, stills, descents
+//   node tools/ship/fallback-capture.mjs --base <origin> --framings wide          the computers' loops and stills
+//        (Wyoming's wide at --crf 26 --film-max 25 --only wyoming: 59 MB at CRF 21)
 //
 // Every island (the hidden Australia too) at its shipping address (ADDRESS below), on the islands page with ?live=1
 // (so a phone's width does not show the fallback itself), the words hidden by a stylesheet but kept in their places
@@ -38,6 +45,14 @@
 // frame is at least the film's own first frame's (so the still does not soften or sharpen when the film fades in
 // over it), up to STILL_MAX.
 // --no-film: the still only, from a screenshot, at the quality the last film run chose (or 72).
+// THE DESCENT (--descent, the framings that get one: tall by default). After the loop is recorded, at the same eye, the
+// island's own Enter: handle.descend() offered the room's cover as page.ts offers it, on the same stepped clock, from
+// the frame before the press to the engine's arrival (his photograph on a cut, or the cover's colour), HOLD frames of
+// it last; encoded as the loop is, at --descent-crf, two steps up while over --descent-goal MB (to --descent-crf-max),
+// dropped over --descent-max MB. <framing>-descent.mp4; the page plays it at Enter on the picture (fallback.ts, THE
+// DOOR). The wide framing's are not made: 10 to 44 MB at CRF 23 for 3.5 s at 2880 x 1800 (October 12).
+// --descent-only: the descent alone, the loop and its still kept, at the eye the loop was made at (fallback.json's
+// framed pose; today's framing's distance from it is printed: a start view moved since the loop wants a full run).
 //
 // Writes site/public/_islands/<name>/fallback/{wide,tall}.{avif,webp,jpg,mp4} and fallback.json (what was made and
 // how), and merges what the page needs into site/src/islands/page/fallbacks.json (which exist, the words' inks, the
@@ -242,7 +257,7 @@ const FRAME = `(async (goal, bottom, margin) => {
   ctx.requestFrame();
   return { d: r2(d), cover: r2(m.cover), whole: r2(whole.cover), wholeD: r2(far), start: start && r2(start.cover), was, top: Math.round(top),
     box: [Math.round(m.x0), Math.round(m.v0), Math.round(m.x1), Math.round(m.v1)], near: Math.round(m.near), behind: m.behind, points: pts.length,
-    eye: m.eye.map((x) => r2(x)), heading: p0.heading, pitch: p0.pitch };
+    eye: m.eye.map((x) => r2(x)), heading: p0.heading, pitch: p0.pitch, fov: p0.fov };
 })`;
 
 const argv = process.argv.slice(2);
@@ -271,6 +286,15 @@ const GOAL = Number(opt('goal', 0.5));
 /** A film over this many bytes is dropped (its still stands in): Wyoming's moving sage at 2x is 6 MB a second at CRF 21. */
 const FILM_MAX = Number(opt('film-max', 12)) * 1048576;
 const noFilm = flag('no-film');
+/** The framings that get a recorded descent (THE DESCENT, above); `none` for none. */
+const DESCENT = opt('descent', 'tall').split(',').filter((x) => x && x !== 'none');
+const DCRF = Number(opt('descent-crf', 23));
+/** A descent over this many MB is encoded again two CRF steps up, to at most DCRF_MAX (a phone asks for it in case). */
+const DGOAL = Number(opt('descent-goal', 4.5)) * 1048576;
+const DCRF_MAX = Number(opt('descent-crf-max', 29));
+/** A descent film over this many bytes is dropped (the page keeps its photograph fade there). */
+const DESCENT_MAX = Number(opt('descent-max', 6)) * 1048576;
+const descentOnly = flag('descent-only');
 const work = opt('work', join(tmpdir(), 'fallback-capture'));
 mkdirSync(work, { recursive: true });
 
@@ -288,7 +312,7 @@ await page.send('Page.enable');
 await page.send('Runtime.enable');
 
 /** The island's page at a framing, up and settled (and framed, for the tall one); returns what the page says. */
-async function load(id, f) {
+async function load(id, f, keep = null) {
   await page.send('Emulation.setDeviceMetricsOverride', { width: f.w, height: f.h, deviceScaleFactor: f.dpr, mobile: false });
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: f.touch, maxTouchPoints: f.touch ? 5 : 1 });
   const css = `[data-void]{opacity:0!important;transition:none!important}${f.css}`;
@@ -317,6 +341,12 @@ async function load(id, f) {
   if (f.frame) {
     framed = await page.ev(`${FRAME}(${GOAL}, 0.86, 10)`);
     if (framed?.__error) throw new Error(`${id}: the framing failed: ${framed.__error}`);
+    // --descent-only: the eye the loop film was made at (its fallback.json), and how far today's framing is from it
+    if (keep?.eye) {
+      const off = Math.hypot(...keep.eye.map((v, k) => v - framed.eye[k]));
+      await page.ev(`(() => { __island.setPose(${JSON.stringify({ eye: keep.eye, heading: keep.heading, pitch: keep.pitch, ...(keep.fov ? { fov: keep.fov } : {}) })}); __island.handle.ctx.requestFrame(); })()`);
+      framed = { ...keep, today: { eye: framed.eye, heading: framed.heading, pitch: framed.pitch, off: Math.round(off * 100) / 100 } };
+    }
     await sleep(1500);
   }
   const said = await page.ev(`(() => {
@@ -432,16 +462,73 @@ async function encode(seq, cut, a, outFile, sigma) {
     if (k < a) await mixFrame(src(cut.j + k), src(cut.i + k), k / a, sigma, dst(k));
     else symlinkSync(src(cut.i + k), dst(k));
   }
+  const out = x264(join(loop, '%05d.jpg'), outFile, CRF);
+  rmSync(loop, { recursive: true, force: true });
+  return out;
+}
+
+/** A numbered JPEG sequence to H.264 at `crf`: the loop's and the descent's settings. */
+function x264(pattern, outFile, crf) {
   const t0 = Date.now();
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', join(loop, '%05d.jpg'), '-vf', 'format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
-    '-c:v', 'libx264', '-preset', PRESET, '-crf', String(CRF), '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern, '-vf', 'format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+    '-c:v', 'libx264', '-preset', PRESET, '-crf', String(crf), '-profile:v', 'high', '-pix_fmt', 'yuv420p',
     // the colour as the stills have it: BT.709 matrix and primaries, limited range, and the sRGB transfer, written
     // into the stream itself (the -color_ options alone are overridden by the filter's frames). With the transfer
     // unstated (or BT.709) Chrome converts it to sRGB and the film shows 5 to 9 levels brighter than its still.
     '-bsf:v', 'h264_metadata=colour_primaries=1:transfer_characteristics=13:matrix_coefficients=1:video_full_range_flag=0',
     '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-colorspace', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', '-r', String(FPS), outFile]);
-  rmSync(loop, { recursive: true, force: true });
   return { bytes: statSync(outFile).size, encodeS: Math.round((Date.now() - t0) / 1000) };
+}
+
+/** The island's own Enter, recorded on the stepped clock from the eye as it stands (THE DESCENT, above): frame 0 the
+ *  eye before the press, then each frame of the flight (two 1/60 s steps a frame), then HOLD frames of his photograph
+ *  as the engine cuts to it. Where the flight has landed and the photograph is still decoding (the last 3D frame
+ *  held, the manual's DESCENT, THE CUT), the clock steps on in real time unrecorded until the cut. Returns the
+ *  frames and what the window showed at the end (handle.arrival, and the photograph's pixel size). */
+const HOLD = 2;
+async function recordDescent(seq, id, running) {
+  rmSync(seq, { recursive: true, force: true });
+  mkdirSync(seq, { recursive: true });
+  if (!running) {
+    await page.ev('__fc.start()');
+    for (let i = 0; i < 12; i++) await page.ev('(() => { for (let k = 0; k < 10; k++) __fc.step(1000 / 60); })()');
+  }
+  const step = '(__fc.step(1000 / 60) + __fc.step(1000 / 60))';
+  let n = 0;
+  const put = async () => writeFileSync(join(seq, `${String(n++).padStart(5, '0')}.jpg`), await shot({ format: 'jpeg', quality: 95 }));
+  await page.ev(step);
+  await put();
+  const go = await page.ev(`(() => {
+    const h = __island.handle;
+    if (!h.descend) return { none: true };
+    const [pid, w, ht] = (document.querySelector('[data-room-words="${id}"]')?.dataset.cover ?? '').split(' ');
+    window.__fcLanded = false;
+    h.descend(pid ? { id: pid, size: [Number(w), Number(ht)] } : undefined).then(() => { window.__fcLanded = true; });
+    return { cover: pid || null };
+  })()`);
+  if (go?.none || go?.__error) return { none: true, why: go?.__error ?? 'no descent' };
+  const t0 = Date.now();
+  let held = 0;
+  let arrival = null;
+  for (let i = 0; i < 60 * 30; i++) {
+    await page.ev(step);
+    const st = await page.ev(`(() => { const h = __island.handle; const a = h.arrival ? h.arrival() : null;
+      const img = a && a.src ? [...document.querySelectorAll('img')].find((m) => m.src.endsWith(a.src)) : null;
+      return { p: h.ctx.descent, a, size: img ? [img.naturalWidth, img.naturalHeight] : null, landed: window.__fcLanded }; })()`);
+    if (st.a) {
+      arrival = { ...st.a, size: st.size };
+      for (let k = 0; k < HOLD; k++) await put();
+      break;
+    }
+    if (st.p >= 1) {
+      // landed, the photograph decoding: the last 3D frame holds; nothing recorded
+      held++;
+      await sleep(40);
+      continue;
+    }
+    await put();
+  }
+  return { frames: n, seconds: r1(n / FPS), heldSteps: held, msPerFrame: Math.round((Date.now() - t0) / n), arrival };
 }
 
 /** SSIM (All) of image file a against image file b, by ffmpeg (which prints it on stderr). */
@@ -501,10 +588,12 @@ for (const id of only) {
     const f = FRAMINGS[name];
     const t0 = Date.now();
     const was = detail[name] ?? {};
-    const said = await load(id, f);
-    let still;
+    const said = await load(id, f, descentOnly ? was.framed : null);
+    let still = was.still;
     let mov = was.film ?? null;
-    if (noFilm) {
+    if (descentOnly) {
+      // the loop and its still as they are
+    } else if (noFilm) {
       const png = join(work, `${id}-${name}.png`);
       writeFileSync(png, await shot({ format: 'png' }));
       still = await stills(png, dir, name, was.film?.ssim0 ?? 0.97);
@@ -535,19 +624,49 @@ for (const id of only) {
         mov.dropped = `over ${FILM_MAX / 1048576} MB`;
       }
     }
-    detail[name] = { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, still, film: mov, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
-    entry[name] = { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
+    // the descent, from the eye the loop film holds (THE DESCENT, above)
+    let desc = was.descent ?? null;
+    const dfile = join(dir, `${name}-descent.mp4`);
+    if (DESCENT.includes(name)) {
+      const dseq = join(work, `dseq-${id}-${name}`);
+      const d = await recordDescent(dseq, id, !noFilm && !descentOnly);
+      if (d.none || !(d.arrival?.photo || d.arrival?.colour)) {
+        rmSync(dfile, { force: true });
+        desc = { made, dropped: d.why ?? `the descent ended on ${JSON.stringify(d.arrival)}` };
+      } else {
+        let crf = DCRF;
+        let enc = x264(join(dseq, '%05d.jpg'), dfile, crf);
+        while (enc.bytes > DGOAL && crf < DCRF_MAX) enc = x264(join(dseq, '%05d.jpg'), dfile, (crf += 2));
+        desc = { made, bytes: enc.bytes, crf, preset: PRESET, fps: FPS, size: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
+          ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS: enc.encodeS,
+          ...(said.framed?.today ? { framedToday: said.framed.today } : {}) };
+        if (enc.bytes > DESCENT_MAX) {
+          rmSync(dfile, { force: true });
+          desc.dropped = `over ${DESCENT_MAX / 1048576} MB`;
+        }
+      }
+      if (!existsSync(join(work, 'keep'))) rmSync(dseq, { recursive: true, force: true });
+    }
+    detail[name] = descentOnly
+      ? { ...was, descent: desc, problems: [...new Set([...(was.problems ?? []), ...problems])] }
+      : { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, still, film: mov, descent: desc, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
+    const sh = descentOnly ? { ...(entry[name] ?? {}) } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
+    // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
+    if (desc && !desc.dropped && existsSync(dfile)) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
+    else delete sh.descent;
+    entry[name] = sh;
     if (said.colour) entry.colour = said.colour;
     const fr = said.framed;
     console.log(`${id} ${name}: up ${said.upMs} ms, tier ${said.tier}` +
       (fr ? `; framed: cover ${fr.cover} (whole ${fr.whole}, first capture ${fr.was?.cover}, start view ${fr.start}), eye ${fr.d} m along its line, words to ${fr.top} px` : '') +
       `; still avif ${kb(still.avif)}, webp ${kb(still.webp)}, jpg ${kb(still.jpg)}` +
-      (mov && !noFilm ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
+      (mov && !noFilm && !descentOnly ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
+      (desc && DESCENT.includes(name) ? `; descent ${desc.dropped ? `DROPPED (${desc.dropped}) ` : ''}${desc.bytes ? `${(desc.bytes / 1048576).toFixed(2)} MB (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ? `${desc.photo} at ${desc.position}` : desc.colour}` : ''}${desc.framedToday ? `, today's framing ${desc.framedToday.off} m off the film's eye` : ''}` : '') +
       `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[name].problems.length ? `\n  problems: ${detail[name].problems.slice(0, 4).join(' | ')}` : ''));
   }
   // a version for the files' addresses: what was written
   const h = createHash('sha1');
-  for (const name of ['wide', 'tall']) for (const ext of ['avif', 'webp', 'jpg', 'mp4']) if (existsSync(join(dir, `${name}.${ext}`))) h.update(readFileSync(join(dir, `${name}.${ext}`)));
+  for (const name of ['wide', 'tall']) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
   entry.v = h.digest('hex').slice(0, 8);
   manifest.islands[id] = entry;
   manifest.made = made;
