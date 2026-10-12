@@ -18,6 +18,14 @@
 // August, 1.02 m, the bull 1.50 m). Only the bull carries antlers (the cows' are folded away), in velvet in August
 // (they harden and the velvet is shed late in the month into September): the file's antlers darkened to velvet.
 //
+// THE COAT (round seven: the file's paint, a saturated orange-red brown all over, read as brown cattle at the start view).
+// An August Rocky Mountain elk: the body light buffy fawn, the head, neck, belly and legs dull rusty brown to dark umber
+// (the legs blackish toward the hooves), a creamy buff rump patch edged dark, a straw tail (Bailey 1935, the type
+// description of C. c. nelsoni, Proc. Biol. Soc. Wash. 48; Missouri Dept. of Conservation field guide, Elk: "a dark brown
+// head, neck, legs, and belly ... a light-colored rump"). The bake regrades the file's own paint by region on the bind
+// pose (pipeline/wyoming_elk.py coat(): each region's colour times the paint's own hair and shading), so the atlas is the
+// coat; here each elk's tint touches only the light coat (TINTS: the bull's body paler than the cows', Geist 1998).
+//
 // WHAT THEY DO (data/elk.json, drawn once by the pipeline; MODELLED). Each elk keeps to a small disc of the opening
 // (5.5 m, the calf 2.5 m by its mother, the bull 6 m and about 90 m apart) and its day is a loop of bouts on the clock:
 // mostly grazing ("Stand_Eating_01", head down cropping, 15 to 50 s a bout), now and then a step of 1 to 2 m or a
@@ -94,8 +102,11 @@ const FADE = 0.6;
 const TURN = 1.2;
 /** metres: an elk's sphere for the view test, about its home (its disc and its body; centre 1 m up) */
 const REACH = 3.5;
-/** each elk's coat: a tint on the file's (the calf a little paler and warmer), sRGB-ish multipliers */
-const TINTS: RGB[] = [[1, 1, 1], [0.94, 0.96, 0.98], [1.04, 1.0, 0.96], [1.08, 1.04, 0.96], [0.9, 0.88, 0.86]];
+/** each elk's light coat (the fawn body and the rump; the dark head, neck, belly and legs are left as they are): a tint
+ *  on the bake's, sRGB-ish multipliers, in data/elk.json's order (three cows, the calf, the bull). The bull's body paler
+ *  than the cows' (a bull's summer coat the palest of the herd against his darker neck, Geist 1998), the cows a little
+ *  darker and each its own, the calf a shade greyer. */
+const TINTS: RGB[] = [[0.95, 0.94, 0.93], [0.9, 0.89, 0.88], [0.98, 0.96, 0.94], [0.96, 0.96, 0.97], [1.13, 1.12, 1.1]];
 /** the bake's withers (pipeline/wyoming_elk.py extras), metres */
 const FILE_WITHERS = 1.486;
 
@@ -535,7 +546,10 @@ function makeMaterial(L: Light, e0: number, n0: number, bones: DataTexture, herd
   // the antlers in velvet: the file's bone darkened toward the velvet's grey-brown, its own light and dark kept
   const part = attribute('aPart', 'float') as N;
   const velvet = vec3(0.12, 0.085, 0.06).mul(T.dot(vec3(0.33)).mul(2.2).add(0.4));
-  const albedo = select(part.greaterThan(2.5), velvet, T.mul(tint));
+  // the elk's own tint on its light coat only (the bake's fawn body and cream rump, linear luminance about 0.17 to 0.6;
+  // its dark umber head, neck, belly and legs, 0.02 to 0.06, keep the bake's colour)
+  const coat = smoothstep(0.07, 0.15, T.dot(vec3(0.2126, 0.7152, 0.0722)));
+  const albedo = select(part.greaterThan(2.5), velvet, T.mul(mix(vec3(1), tint, coat)));
   m.colorNode = albedo.mul(lightOn(L, P, nReal, float(1)));
   const place = skinner(bones, herd);
   const mm = m as unknown as { setupPosition: (builder: unknown) => unknown };
