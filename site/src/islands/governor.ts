@@ -55,16 +55,17 @@
 // renderer starts at the floor (and with the floor's antialias, made at the reveal), an Intel or AMD integrated part
 // or a small NVIDIA MX lower by its class and the pixels, an Apple M-series base part over 3.5 MP at tier 1, anything
 // else at tier 0 as before. A mount's `startTier` (types.ts, MountOptions: a number or 'floor') wins over the rule;
-// ?starttier= (lab) wins over both; ?adapter=<string> (lab) puts a string in place of the browser's. A very heavy
-// window (median over 2.2 times the 60 Hz budget) steps at once and by two tiers, past four times by straight to the
-// floor, and two of them in a row are judged during the warm-up too. A machine slower than 4 fps is judged: a
+// ?starttier= (lab) wins over both; ?adapter=<string> (lab) puts a string in place of the browser's. Two very heavy
+// windows in a row (median over 2.2 times the 60 Hz budget) step by two tiers at once, two past four times (under
+// 15 fps) straight to the floor, and those two are judged inside the warm-up too. A machine slower than 4 fps is judged: a
 // window lasts until it has six drawn frames or 1.5 s, and an interval over 250 ms after another over 120 ms is a
 // slow frame, not a gap.
 //
 // THE REPORT. report() is the compact history a stranger's screenshot or a copied line can carry: the start
 // decision and its inputs, each change with time, reason and the frame stats that caused it, and per state held
 // (tier, antialias step, stride) the drawn frames' median and p95 ms and the GPU's where the engine feeds gpu(ms)
-// (WebGPU timestamp queries, requested only under ?diag or ?gputime: engine.ts).
+// (WebGPU under ?diag or ?gputime: a frame's submission to the queue's completion, engine.ts; three's timestamp
+// queries were tried and their passes overlap on Metal, so their sum is no frame time).
 //
 // Debug: ?tier=2 holds a tier (and the rate as it stands, and the island's antialias); ?rate=60 forces the lock;
 // ?governor logs each change.
@@ -86,7 +87,7 @@ const RETRY_WINDOWS = 40;
 /** Windows after a mount in which nothing is judged: textures are still arriving, shaders compiling, and the
  *  display's own period is still being read (seen on his screen: a 120 Hz display read as 100 Hz for the first
  *  second, three quarters of its frames counted late, and the island locked to 60 before it had drawn its fifth
- *  frame). Three seconds. Two very heavy windows in a row (after the first) are judged inside it (THE START). */
+ *  frame). Three seconds. Two windows under 15 fps in a row (after the first) are judged inside it (THE START). */
 const WARM_WINDOWS = 6;
 /** Uneven windows in a row (none heavy needed) before an uneven picture costs a tier (three seconds). */
 const UNEVEN_WINDOWS = 6;
@@ -94,8 +95,8 @@ const UNEVEN_WINDOWS = 6;
 const SETTLED_MS = 4000;
 /** Heavy windows in a row at the floor that make a floor miss (five seconds). */
 const FLOOR_WINDOWS = 10;
-/** A window this many times the 60 Hz budget (or the period in force, if longer) steps at once, by two tiers;
- *  VERY_HEAVY_FLOOR times, straight to the floor. */
+/** Two windows in a row this many times the 60 Hz budget (or the period in force, if longer) step by two tiers;
+ *  VERY_HEAVY_FLOOR times (under 15 fps), straight to the floor, judged inside the warm-up too. */
 const VERY_HEAVY = 2.2;
 const VERY_HEAVY_FLOOR = 4;
 const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
@@ -262,7 +263,7 @@ export interface GovernorReport {
   changes: GovernorChange[];
   /** per state held, in the order first held: ms held, drawn frames, their interval's median and p95 ms, the GPU's */
   held: { state: string; ms: number; frames: number; median: number | null; p95: number | null; gpu: { median: number | null; p95: number | null; n: number } | null }[];
-  /** where the GPU's ms come from: 'timestamps' (the engine fed gpu(ms)) or null */
+  /** where the GPU's ms come from: 'submit-to-done' (the engine fed gpu(ms)) or null */
   gpuTimer: string | null;
 }
 
@@ -298,6 +299,7 @@ export class IslandGovernor {
   private slowRun = 0;
   private heavyRun = 0;
   private veryRun = 0;
+  private extremeRun = 0;
   private prevDt = 0;
   /** ?steprule=old: the rule before (any slow window, uneven or heavy, counts toward every step) */
   private oldRule: boolean;
@@ -440,6 +442,7 @@ export class IslandGovernor {
     this.sinceDraw = 0;
     this.winStart = 0;
     this.veryRun = 0;
+    this.extremeRun = 0;
   }
 
   /** A head start for the display period: intervals between animation frames measured while nothing was drawn. */
@@ -450,7 +453,7 @@ export class IslandGovernor {
     if (seen < this.period * 0.94) this.setPeriod(seen);
   }
 
-  /** The GPU's ms for the last drawn frame (the engine's timestamp queries, ?diag or ?gputime): kept per state held
+  /** The GPU's ms for the last drawn frame (the engine's, ?diag or ?gputime on WebGPU): kept per state held
    *  for the report, and the window's median beside each change. */
   gpu(ms: number): void {
     if (!(ms > 0 && ms < 2000)) return;
@@ -532,13 +535,14 @@ export class IslandGovernor {
     // very heavy (THE START): against the 60 Hz budget, or the period in force where that is longer
     const budget = Math.max(P, 1000 / 60);
     const veryHeavy = med > budget * VERY_HEAVY && p75 > budget * VERY_HEAVY;
+    const extreme = med > budget * VERY_HEAVY_FLOOR && p75 > budget * VERY_HEAVY_FLOOR;
+    this.extremeRun = extreme ? this.extremeRun + 1 : 0;
     if (this.settle > 0) {
-      // the warm-up (WARM_WINDOWS), or a second's grace after a change; a very heavy picture is no warm-up: two such
-      // windows in a row are judged, never the mount's first (its uploads)
-      const first = this.settle === WARM_WINDOWS;
+      // the warm-up (WARM_WINDOWS), or a second's grace after a change; a picture under 15 fps is no warm-up: two
+      // such windows in a row are judged, never the mount's first (its uploads)
+      if (this.settle === WARM_WINDOWS) this.extremeRun = 0;
       this.settle--;
-      this.veryRun = veryHeavy && !first ? this.veryRun + 1 : 0;
-      if (this.veryRun < 2) return;
+      if (this.extremeRun < 2) return;
     }
     this.judgedMs += span;
     // slow: most frames late, or a quarter of them doubled; it takes two such windows in a row (a second) to
@@ -552,6 +556,7 @@ export class IslandGovernor {
     const slow = heavy || late >= 0.08;
     this.slowRun = slow ? this.slowRun + 1 : 0;
     this.heavyRun = heavy ? this.heavyRun + 1 : 0;
+    this.veryRun = veryHeavy ? this.veryRun + 1 : 0;
     this.floorRun = heavy && this.tier === FLOOR_TIER ? this.floorRun + 1 : 0;
     this.lastStats = { med: r1(med), p75: r1(p75), p95: r1(p95), late: Math.round(late * 100) / 100, ...(gpuMed !== undefined ? { gpu: r1(gpuMed) } : {}) };
     this.tellSettled();
@@ -560,13 +565,14 @@ export class IslandGovernor {
       this.slowRun = 0;
       this.heavyRun = 0;
       this.veryRun = 0;
+      this.extremeRun = 0;
       this.good = 0;
       this.settle = 1;
     };
-    // a very heavy window above the floor steps at once and by two tiers, or straight to the floor (THE START);
+    // two very heavy windows above the floor step by two tiers, two under 15 fps straight to the floor (THE START);
     // a fast display is locked to its half rate with it
-    if (veryHeavy && this.tier < FLOOR_TIER) {
-      const by = med > budget * VERY_HEAVY_FLOOR ? FLOOR_TIER - this.tier : Math.min(2, FLOOR_TIER - this.tier);
+    if ((this.veryRun >= 2 || this.extremeRun >= 2) && this.tier < FLOOR_TIER) {
+      const by = this.extremeRun >= 2 ? FLOOR_TIER - this.tier : Math.min(2, FLOOR_TIER - this.tier);
       const rung = this.tier === 0 && this.postAA ? AA_RUNG : this.tier;
       this.fails.set(rung, (this.fails.get(rung) ?? 0) + 1);
       stepped();
@@ -720,7 +726,7 @@ export class IslandGovernor {
         p95: pct(h.drawn, 0.95),
         gpu: h.gpu.length ? { median: pct(h.gpu, 0.5), p95: pct(h.gpu, 0.95), n: h.gpu.length } : null,
       })),
-      gpuTimer: this.gpuSeen ? 'timestamps' : null,
+      gpuTimer: this.gpuSeen ? 'submit-to-done' : null,
     };
   }
 }

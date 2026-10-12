@@ -156,10 +156,9 @@ function floatMultisampledDepth(gl: WebGL2RenderingContext): void {
 
 /**
  * The page's renderer, made on first use. `depth` 'auto' takes reversed-z where it can be had; `farOverNear`
- * decides between the logarithmic and the ordinary buffer where it cannot. `timestamps`: three's GPU timestamp
- * queries on (?diag, ?gputime), read when the renderer is made.
+ * decides between the logarithmic and the ordinary buffer where it cannot.
  */
-export async function acquireRenderer(want: { webgl: boolean; depth: DepthScheme; farOverNear: number; timestamps?: boolean }): Promise<SharedRenderer> {
+export async function acquireRenderer(want: { webgl: boolean; depth: DepthScheme; farOverNear: number }): Promise<SharedRenderer> {
   const backend: Backend = !want.webgl && (await hasWebGPU()) ? 'webgpu' : 'webgl2';
   if (shared && shared.backend === backend && (want.depth === 'auto' || want.depth === shared.depth)) return shared;
   if (shared) await releaseRenderer();
@@ -189,10 +188,6 @@ export async function acquireRenderer(want: { webgl: boolean; depth: DepthScheme
     powerPreference: 'high-performance',
     reversedDepthBuffer: depth === 'reversed',
     logarithmicDepthBuffer: depth === 'logarithmic',
-    // the GPU's ms a frame for the governor's report (governor.ts, THE REPORT): three's timestamp queries on every
-    // pass, asked only under ?diag or ?gputime (engine.ts); quantised by Chrome without its flags, kept on when the
-    // renderer is kept for the next island
-    trackTimestamp: want.timestamps === true,
     requiredLimits:
       backend === 'webgpu' && adapterLimits
         ? {

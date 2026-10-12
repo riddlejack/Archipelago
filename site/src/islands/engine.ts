@@ -339,7 +339,7 @@ async function build(
 
   // ---- the renderer (the page's one), the heights
   const [shared, heightfield] = await Promise.all([
-    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near, timestamps: q.has('diag') || q.has('gputime') }).then((r) => (mark('renderer'), r)),
+    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near}).then((r) => (mark('renderer'), r)),
     (def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null)).then((h) => (mark('heights'), h)),
   ]);
   const { renderer, canvas, backend } = shared;
@@ -356,17 +356,21 @@ async function build(
   governor.aaStep = islandAA === 'msaa' && !aaHeld && aaStep !== null;
   governor.aaFloor = islandAA === 'msaa' && !aaHeld;
   governor.setStart(deviceInputs(renderer, canvas, backend, q.get('adapter')), startTier, q.get('starttier'), governor.aaFloor);
-  /** the GPU's ms a drawn frame (?diag, ?gputime): three's timestamp queries, read back after the frame (WebGPU) */
-  const gpuTimer = (renderer.backend as unknown as { trackTimestamp?: boolean }).trackTimestamp === true;
+  /** The GPU's ms a drawn frame for the governor's report (?diag, ?gputime; WebGPU): from the frame's submission to
+   *  the queue's completion (onSubmittedWorkDone), at most one in flight. Not three's timestamp queries: on this Mac
+   *  (Metal) their passes overlap, and a frame the bench times at 8 ms summed to 170 to 310 ms (October 12). It is
+   *  the frame's GPU time where the GPU keeps up, and its time plus the queue's wait where it does not. */
+  const gpuQueue = backend === 'webgpu' && (q.has('diag') || q.has('gputime')) ? (renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue ?? null : null;
+  const gpuTimer = gpuQueue !== null;
   let gpuReading = false;
   const readGpu = (): void => {
-    if (gpuReading) return;
+    if (gpuReading || !gpuQueue) return;
     gpuReading = true;
-    const r = renderer as unknown as { resolveTimestampsAsync(type?: string): Promise<number | undefined> };
-    void Promise.all([r.resolveTimestampsAsync('render'), r.resolveTimestampsAsync('compute')]).then(
-      ([a, b]) => {
+    const t0 = performance.now();
+    gpuQueue.onSubmittedWorkDone().then(
+      () => {
         gpuReading = false;
-        governor.gpu((a ?? 0) + (b ?? 0));
+        governor.gpu(performance.now() - t0);
       },
       () => (gpuReading = false),
     );
@@ -807,6 +811,7 @@ async function build(
     }
   };
 
+  const gpuLoad = Math.max(0, Math.min(64, Math.round(Number(q.get('gpuload')) || 0)));
   const draw = (dt: number): void => {
     updateView();
     if (patches) {
@@ -836,6 +841,8 @@ async function build(
     frame.setLens(rig.warp());
     if (sky) sky.dip(horizonDip());
     frame.render();
+    // ?gpuload=<n> (lab): the frame drawn n more times, a heavy GPU on this machine (the governor's floor, checked)
+    for (let k = 0; k < gpuLoad; k++) frame.render();
     frames++;
     drawCalls = renderer.info.render.drawCalls;
     triangles = renderer.info.render.triangles;

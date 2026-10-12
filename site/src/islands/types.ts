@@ -1573,7 +1573,7 @@ export interface IslandHandle {
    * islands' own (`governor.onFloor(fn)`). `floorMiss` is the floor tier heavy for five seconds on end.
    * `governor.report()` is the compact history for a stranger's machine: the start decision and its inputs, each
    * change with its reason and frame stats, per state held the drawn frames' median and p95 ms and the GPU's (under
-   * ?diag or ?gputime), and what the floor has shed (governor.ts, THE REPORT).
+   * ?diag or ?gputime on WebGPU: submission to completion), and what the floor has shed (governor.ts, THE REPORT).
    */
   governor: IslandGovernor;
   /** Frees the island; the renderer stays for the next one. */
