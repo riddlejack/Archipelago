@@ -190,8 +190,13 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     };
     const material = kitMaterial(ctx, diff, nor, rock, paint);
     ctx.onDispose(() => material.dispose());
+    // the fine level (within NEAR) without the loft's paint per pixel: there the footprint is under FAR's start on
+    // all but grazing pixels, so the paint's two dozen texture reads bought nothing and cost 3.8 ms at S1 (pairs under
+    // the lock, 1 Chrome: 17.1 against the old stacks' 13.3). ?stackkitnear=paint keeps it on the fine level.
+    const materialNear = ctx.query.get('stackkitnear') === 'paint' ? material : kitMaterial(ctx, diff, nor, rock, paint, true);
+    if (materialNear !== material) ctx.onDispose(() => materialNear.dispose());
     const make = (c: KitChunk): Mesh => {
-      const m = new Mesh(geometryOf(c), material);
+      const m = new Mesh(geometryOf(c), c.level === 0 ? materialNear : material);
       m.name = `australia stacks kit ${c.stack} ${c.sec} L${c.level}`;
       // the rock does not cast: the loft behind it casts the stack's shadow
       m.castShadow = false;
@@ -203,6 +208,23 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     };
     interface Live { k: number; sec: number; box: number[]; mesh: [Mesh | null, Mesh]; shown: number }
     const live: Live[] = out.chunks.map((c) => ({ k: c.k, sec: c.sec, box: c.box, mesh: [null, make(c)], shown: 1 }));
+    // the fine level's material is first drawn when the eye comes within NEAR: shown for the reveal's compile on a
+    // coarse chunk's geometry, so its pipeline is made then and not mid-flight (types.ts, forCompile)
+    if (materialNear !== material && live.length) {
+      const pre = new Mesh(live[0].mesh[1].geometry, materialNear);
+      pre.name = 'australia stacks kit (fine material, compile only)';
+      pre.visible = false;
+      pre.castShadow = false;
+      pre.receiveShadow = true;
+      pre.renderOrder = ctx.order.ground;
+      parent.add(pre);
+      ctx.forCompile(() => {
+        pre.visible = true;
+        return () => {
+          pre.visible = false;
+        };
+      });
+    }
     const frustum = new Frustum();
     const pv = new Matrix4();
     ctx.onDispose(() => {
@@ -305,10 +327,10 @@ function geometryOf(c: KitChunk): BufferGeometry {
 
 interface Paint { a: Texture; b: Texture; st: N; h: number }
 
-function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture, rock: RockTextures, paint: Paint): MeshStandardNodeMaterial {
+function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture, rock: RockTextures, paint: Paint, near = false): MeshStandardNodeMaterial {
   const debug = ctx.query.get('stackkitdebug');
   const material = new MeshStandardNodeMaterial({ metalness: 0 });
-  material.name = 'australia stacks kit';
+  material.name = near ? 'australia stacks kit fine' : 'australia stacks kit';
   // (stacks-3) the morph to the far shape, by the camera's distance to the vertex (?stackkitmorph=0 leaves it out)
   const kmo: N = attribute('kmo', 'vec4');
   // ?stackkit3=0: neither the morph nor the paint per pixel (the second pass's look; the loft's sink stays in the vertex stage)
@@ -355,7 +377,7 @@ function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture, rock: Rock
   // painted by the loft's own colour and normal (stacks/material.ts's rockPaint: the beds' partings, the burrowed
   // band's pits, the grain), on the sheet's normal; the scan gives way to it by the footprint (?stackkitpaint=0: the
   // vertex paint as before)
-  const paintOn = !off3 && ctx.query.get('stackkitpaint') !== '0';
+  const paintOn = !near && !off3 && ctx.query.get('stackkitpaint') !== '0';
   const st: N = paint.st.element(int(kmo.w.mul(16).add(0.5)));
   const bear: N = atan(p.z.sub(st.y), p.x.sub(st.x)).div(Math.PI * 2).add(0.5 / NB);
   const pv: N = st.w.add(p.y.sub(st.z).div(DYS)).add(0.5).div(paint.h);
