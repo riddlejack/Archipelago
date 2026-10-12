@@ -35,7 +35,8 @@
 // is sent. The island waits for the rock (def.ts awaits cliff.ts's rockReady()). Lab: window.__kit reports pieces,
 // chunks, triangles drawn per level, the worker's times and the longest main-thread step; ?kitdebug=ends|pieces|scan|
 // level colours the runs' ends, the pieces, the scans or the levels; ?kitnor=0 drops the normal map, ?kitsink=<m> the
-// old sheet's sink, ?kitseed=<n> another laying, ?kitfar=<m> the far level's distance, ?kitwalls=stretch round six's.
+// old sheet's sink, ?kitseed=<n> another laying, ?kitfar=<m> the far level's distance, ?kitslots=0 leaves the slots uncarved
+// (kit-lay.ts SLOT), ?kitwalls=stretch round six's.
 import { BufferAttribute, BufferGeometry, Box3, ClippingGroup, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, NoColorSpace, Sphere, Vector3 } from 'three/webgpu';
 import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, mix, normalize, normalWorldGeometry, positionWorld, pow, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
@@ -125,7 +126,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       base: new URL(BASE, location.href).href,
       meta: { rows: meta.rows, station_fields: meta.station_fields, walls: meta.walls },
       buf: copy,
-      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO },
+      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0' },
       cam: [cam.x, cam.y, cam.z],
       far: far + AHEAD[1],
     },

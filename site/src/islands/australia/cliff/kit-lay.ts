@@ -41,6 +41,12 @@ const CH = { stain: [1.14, 0.985, 0.74], stainLow: [1.16, 0.97, 0.8], wash: [1.0
  *  the painted face was calibrated to (his faces at 100 to 300 m in 002 and 008). Not in `?kitwalls=stretch`. */
 const DESAT = 0.45;
 const BUFF = [1.08, 1.0, 0.76];
+/** (r7) The slots and clefts beyond his frame (make_face.py's, which the painted face cuts per pixel: face.ts slotMap)
+ *  carved into the rock: a groove each, its floor DEPTH times the slot's own depth back (behind the sunk sheet, whose own
+ *  slot then shows in it), its sides from GROOVE[0] to GROOVE[1] of its half-width, its rock darker by DARK and its sky
+ *  and beach light down by SHADE (the painted face's slots are its far rock's buttresses and dark recesses, 002 and
+ *  008; under the rock they were lost). Not in `?kitwalls=stretch`; `?kitslots=0` leaves them out. */
+const SLOT = { depth: 1, groove: [0.45, 1.0], dark: 0.3, shade: 0.5, taper: 2 };
 const MIX = [
   [0.1, 0.3, 0.6],
   [0.15, 0.35, 0.5],
@@ -58,7 +64,7 @@ const REF = { grey: 21.5, pale: 24.6, c: 32.2, b: 34.6, a: 37.6 };
 export interface FaceMetaLite {
   rows: { y0: number; dy: number; n: number };
   station_fields: string[];
-  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; occ?: { offset: number; y0: number; dy: number; n: number }; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] } }[];
+  walls: { name: string; stations: number; station_offset: number; offsets_offset: number; kind_offset: number; slots?: { s: number; r0: number; n: number; offset: number }[]; occ?: { offset: number; y0: number; dy: number; n: number }; stain?: { s0: number; ds: number; ns: number; y0: number; dy: number; ny: number; offset: number; channels?: string[] } }[];
 }
 export interface WallD {
   name: string;
@@ -79,7 +85,7 @@ export interface FarMeta { scans: { id: string; tris: number; wide: boolean; ind
 export interface Lib { pos: Int16Array; uv: Uint16Array; index: Uint32Array | Uint16Array; cols: Uint32Array; remap: Int32Array }
 export interface Piece { k: number; s: number; len: number; y: number; h: number; u0: number; v0: number; sv: number; mirror: boolean; bias: number; tier: number; id: number; run: number }
 export interface ChunkArrays { pos: Float32Array; nor: Float32Array; uv: Float32Array; at: Float32Array; index: Uint16Array | Uint32Array; tris: number; box: number[]; sphere: number[] }
-export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number> }
+export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean }
 
 let F: Record<string, number> = {};
 let NF = 0;
@@ -277,6 +283,27 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
     for (let c = 0; c < nc; c++) {
       const at = (ii: number, jj: number): number => data[(jj * sm.ns + ii) * nc + c];
       out[c] = (at(i, j) * (1 - a) * (1 - b) + at(i + 1, j) * a * (1 - b) + at(i, j + 1) * (1 - a) * b + at(i + 1, j + 1) * a * b) / 255;
+    }
+  };
+
+  // (r7) the slots, per wall: centre offset, half-width and depth per occ row (cm)
+  const slotsOn = P.mode !== 'stretch' && P.slots !== false;
+  const slots = meta.walls.map((w) => (w.slots ?? []).filter((sl) => sl.n >= 2).map((sl) => ({ s: sl.s, r0: sl.r0, n: sl.n, v: new Int16Array(buf, sl.offset, sl.n * 3) })));
+  const groove = { g: 0, d: 0 };
+  const grooveAt = (w: WallD, s: number, y: number): void => {
+    groove.g = groove.d = 0;
+    if (!w.occRows) return;
+    const fr = (y - w.occRows.y0) / w.occRows.dy;
+    for (const sl of slots[w.index]) {
+      if (Math.abs(s - sl.s) > 6) continue;
+      const q = fr - sl.r0;
+      if (q < 0 || q > sl.n - 1) continue;
+      const q0 = Math.min(sl.n - 2, Math.floor(q));
+      const f = q - q0;
+      const at = (o: number): number => (sl.v[o + q0] * (1 - f) + sl.v[o + q0 + 1] * f) * 0.01;
+      const e = Math.abs(s - (sl.s + at(0))) / Math.max(0.3, at(sl.n));
+      const g = (1 - smooth(SLOT.groove[0], SLOT.groove[1], e)) * smooth(0, SLOT.taper, q) * smooth(0, SLOT.taper, sl.n - 1 - q);
+      if (g > groove.g) (groove.g = g), (groove.d = at(2 * sl.n));
     }
   };
 
@@ -551,6 +578,10 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
               const under = ((qo[0] - q0[0]) * nx + (qo[2] - q0[2]) * nz) / nl - HIDE.gap;
               if (out > under) out = under + keep * (out - under);
             }
+            if (slotsOn) {
+              grooveAt(A, sv, y);
+              if (groove.g > 0) out -= groove.g * groove.d * SLOT.depth;
+            } else groove.g = 0;
             PS.push(q0[0] + (nx / nl) * out, y, q0[2] + (nz / nl) * out);
             NR.push(0, 0, 0);
             UV.push(L.uv[v * 2] / 65535, 1 - L.uv[v * 2 + 1] / 65535);
@@ -563,12 +594,16 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
               col[0] = eEnd < END ? 0.8 : 0.15; col[1] = eEnd < HIDE.out ? 0.8 : 0.15; col[2] = Math.floor(sv / 5) % 2 ? 0.7 : 0.1;
             } else if (debug === 'level') {
               col[0] = level === 0 ? 0.8 : 0.1; col[1] = level === 1 ? 0.8 : 0.1; col[2] = level === 2 ? 0.8 : 0.1;
-            } else colourAt(A, sv, y, col);
+            } else {
+              colourAt(A, sv, y, col);
+              if (groove.g > 0) for (let c = 0; c < 3; c++) col[c] *= 1 - SLOT.dark * groove.g;
+            }
+            const lit = 1 - SLOT.shade * groove.g;
             const h = Math.max(0.05, y - ground);
             const rel = (q0[0] * nx) / nl + (q0[2] * nz) / nl + out - ((field(A, sv, F.x) * nx) / nl + (field(A, sv, F.z) * nz) / nl) - field(A, sv, F.o_foot);
             const shade = field(A, sv, F.shade_m);
             const wet = field(A, sv, F.wet_m);
-            AT.push(col[0], col[1], col[2], h, Math.max(shade - rel, 0), Math.max(wet - rel, shade - rel + 1, 1), occAt(sheet, sv, yc, 0), nx / nl, nz / nl, occAt(sheet, sv, yc, 1), sOff + sSign * sv, keep);
+            AT.push(col[0], col[1], col[2], h, Math.max(shade - rel, 0), Math.max(wet - rel, shade - rel + 1, 1), occAt(sheet, sv, yc, 0) * lit, nx / nl, nz / nl, occAt(sheet, sv, yc, 1) * lit, sOff + sSign * sv, keep);
           }
           const i0 = base + L.remap[a];
           const i1 = base + L.remap[flip ? d : b];
