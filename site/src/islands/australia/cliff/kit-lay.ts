@@ -31,6 +31,8 @@ const EDGE = 1.5;
 export const SINK = 2.2;
 const GAIN = 0.55;
 const RELIEF = [0.9, 0.5];
+/** (r7 look) His softness: the relief's gain and pressing (GAIN, RELIEF) as the look lays them. */
+export const RELIEF_LOOK = [GAIN, RELIEF[0], RELIEF[1]];
 const SHEET_SIG = [2, 1];
 export const CHUNK = 24;
 const DARK_SPAN = 0.8;
@@ -47,6 +49,20 @@ const BUFF = [1.08, 1.0, 0.76];
  *  and beach light down by SHADE (the painted face's slots are its far rock's buttresses and dark recesses, 002 and
  *  008; under the rock they were lost). Not in `?kitwalls=stretch`; `?kitslots=0` leaves them out. */
 const SLOT = { depth: 1, groove: [0.45, 1.0], dark: 0.3, shade: 0.5, taper: 2 };
+/** (r7 look) The kit's colour fitted to his cover at his vantage (Enter's last 3D frame against the covered frame that
+ *  follows it, region by region of his face: kitdebug=units draws the regions): linear gains on the units' albedos the
+ *  rock is coloured from (material.ts ALBEDO stays the painted face's), and on his marks. `?kitlook=0` lays the colour as
+ *  before (no gains); `?kitfit=gold:r:g:b,...` overrides entries for fitting. */
+export const FIT: Record<string, number[]> = {
+  gold: [1, 1, 1],
+  mid: [1, 1, 1],
+  pale: [1, 1, 1],
+  grey: [1, 1, 1],
+  burrowed: [1, 1, 1],
+  dark: [1, 1, 1],
+  stain: [1],
+  flow: [1],
+};
 const MIX = [
   [0.1, 0.3, 0.6],
   [0.15, 0.35, 0.5],
@@ -85,7 +101,7 @@ export interface FarMeta { scans: { id: string; tris: number; wide: boolean; ind
 export interface Lib { pos: Int16Array; uv: Uint16Array; index: Uint32Array | Uint16Array; cols: Uint32Array; remap: Int32Array }
 export interface Piece { k: number; s: number; len: number; y: number; h: number; u0: number; v0: number; sv: number; mirror: boolean; bias: number; tier: number; id: number; run: number }
 export interface ChunkArrays { pos: Float32Array; nor: Float32Array; uv: Float32Array; at: Float32Array; index: Uint16Array | Uint32Array; tris: number; box: number[]; sphere: number[] }
-export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean }
+export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean; fit?: Record<string, number[]> | null; relief?: number[] | null }
 
 let F: Record<string, number> = {};
 let NF = 0;
@@ -457,21 +473,51 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
 
   // ---- colour of the face at (s, y): the units, and his marks
   const AL = P.albedo;
-  const C = { gold: hex(AL.gold), goldDeep: hex(AL.goldDeep), pale: hex(AL.pale), burrowed: hex(AL.burrowed), grey: hex(AL.grey), dark: hex(AL.dark) };
+  const FT = P.fit ?? null;
+  const fit = (k: string, h: number): [number, number, number] => {
+    const c = hex(h);
+    const g = FT?.[k];
+    return g ? [c[0] * g[0], c[1] * g[1], c[2] * g[2]] : c;
+  };
+  const C = { gold: fit('gold', AL.gold), goldDeep: fit('gold', AL.goldDeep), pale: fit('pale', AL.pale), burrowed: fit('burrowed', AL.burrowed), grey: fit('grey', AL.grey), dark: fit('dark', AL.dark) };
+  // the band between the pale bed and the gold face (the gold greyed), fitted on its own
+  const gm = FT?.mid ?? [1, 1, 1];
+  const fStain = FT?.stain?.[0] ?? 1;
+  const fFlow = FT?.flow?.[0] ?? 1;
   const st = [0, 0, 0, 0];
+  /** (r7 look) kitdebug=units: the region a vertex is in, as a flat colour (the fit's masks). */
+  const UNIT = { low: [0, 1, 0], pale: [1, 1, 1], mid: [1, 1, 0], gold: [1, 0, 0], dark: [0, 0, 1], stain: [1, 0, 1], seep: [0, 1, 1] };
   const colourAt = (w: WallD, s: number, y: number, out: Float32Array): void => {
     const yb = bedY(y, field(w, s, F.y_grey), field(w, s, F.y_pale), field(w, s, F.bed_c), field(w, s, F.bed_b), field(w, s, F.bed_a));
     const g1 = 0.5 + 0.5 * Math.sin(s * 0.19 + Math.sin(s * 0.051) * 3);
     const gold = mix3(C.goldDeep, C.gold, 0.25 + 0.6 * g1);
     const lower = mix3(C.grey, C.burrowed, smooth(REF.grey - 6.5, REF.grey - 4, yb) * 0.75);
-    let f = mix3(lower, C.pale, smooth(REF.grey - 0.2, REF.grey + 0.2, yb));
-    f = mix3(f, mix3(gold, C.grey, 0.35), smooth(REF.grey + 1.1, REF.grey + 1.6, yb));
-    f = mix3(f, gold, smooth(REF.pale - 0.1, REF.pale + 0.5, yb));
+    const m0 = smooth(REF.grey - 0.2, REF.grey + 0.2, yb);
+    const m1 = smooth(REF.grey + 1.1, REF.grey + 1.6, yb);
+    const m2 = smooth(REF.pale - 0.1, REF.pale + 0.5, yb);
+    let f = mix3(lower, C.pale, m0);
+    const gg = mix3(gold, C.grey, 0.35);
+    f = mix3(f, [gg[0] * gm[0], gg[1] * gm[1], gg[2] * gm[2]], m1);
+    f = mix3(f, gold, m2);
     const pulse = (a: number, b: number): number => smooth(a - 0.15, a + 0.15, yb) * (1 - smooth(b - 0.15, b + 0.15, yb));
     f = f.map((c) => c * (1 - pulse(REF.pale - 0.55, REF.pale - 0.15) * 0.45)) as [number, number, number];
     const darks = Math.min(1, pulse(REF.a - 0.25, REF.a + 0.25) + pulse(REF.b - 0.15, REF.b + 0.15) + pulse(REF.b + 0.62, REF.b + 0.88) + pulse(REF.c - 0.22, REF.c + 0.22));
     f = mix3(f, C.dark, darks * 0.3);
     stainAt(w.index, s, y, st);
+    st[0] *= fStain;
+    st[2] *= fFlow;
+    if (P.debug === 'units') {
+      const wl = 1 - m0;
+      const ws = [wl, m0 * (1 - m1) * (1 - m2), m1 * (1 - m2), m2];
+      let u = UNIT[(['low', 'pale', 'mid', 'gold'] as const)[ws.indexOf(Math.max(...ws))]];
+      if (darks > 0.5) u = UNIT.dark;
+      if (st[2] * 1.3 > 0.5) u = UNIT.seep;
+      if (st[0] * DARK_SPAN > 0.35) u = UNIT.stain;
+      out[0] = u[0];
+      out[1] = u[1];
+      out[2] = u[2];
+      return;
+    }
     const lowerK = 1 - smooth(REF.grey - 1, REF.grey + 2, yb);
     let kept = 1;
     const veil = (aIn: number, green: number, chroma: number[], reach: number): void => {
@@ -501,6 +547,8 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
 
   // ---- a chunk's geometry at a level (all its pieces on one run)
   const debug = P.debug;
+  // (r7 look) the relief's gain and its pressing (kit.ts LOOK; GAIN and RELIEF without it)
+  const [RG, R0, R1] = P.relief ?? [GAIN, RELIEF[0], RELIEF[1]];
   const q0 = [0, 0, 0];
   const q1 = [0, 0, 0];
   const qo = [0, 0, 0];
@@ -570,8 +618,8 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
               stepY = Math.max(0, ((q0[0] - q1[0]) * nx + (q0[2] - q1[2]) * nz) / nl);
             }
             const dive = Math.max(EDGE * (1 - smooth(0, OVER / 2, eS)), (EDGE + stepY) * (1 - smooth(0, TIER.over / 2, eY)), 0.5 * smooth(brink - 0.4, brink + 0.4, y), END_DIVE * (1 - smooth(0, END, eEnd)));
-            const dr = (dd + p.bias) * GAIN * (0.45 + 0.55 * smooth(0, END, eEnd));
-            let out = (dr < 0 ? -RELIEF[0] * Math.tanh(-dr / RELIEF[0]) : RELIEF[1] * Math.tanh(dr / RELIEF[1])) - dive;
+            const dr = (dd + p.bias) * RG * (0.45 + 0.55 * smooth(0, END, eEnd));
+            let out = (dr < 0 ? -R0 * Math.tanh(-dr / R0) : R1 * Math.tanh(dr / R1)) - dive;
             const keep = smooth(HIDE.in, HIDE.out, eEnd);
             if (keep < 1) {
               pointAt(A, sv, yc, qo);
@@ -594,6 +642,8 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
               col[0] = eEnd < END ? 0.8 : 0.15; col[1] = eEnd < HIDE.out ? 0.8 : 0.15; col[2] = Math.floor(sv / 5) % 2 ? 0.7 : 0.1;
             } else if (debug === 'level') {
               col[0] = level === 0 ? 0.8 : 0.1; col[1] = level === 1 ? 0.8 : 0.1; col[2] = level === 2 ? 0.8 : 0.1;
+            } else if (debug === 'units') {
+              colourAt(A, sv, y, col);
             } else {
               colourAt(A, sv, y, col);
               if (groove.g > 0) for (let c = 0; c < 3; c++) col[c] *= 1 - SLOT.dark * groove.g;

@@ -38,13 +38,13 @@
 // old sheet's sink, ?kitseed=<n> another laying, ?kitfar=<m> the far level's distance, ?kitslots=0 leaves the slots uncarved
 // (kit-lay.ts SLOT), ?kitwalls=stretch round six's.
 import { BufferAttribute, BufferGeometry, Box3, ClippingGroup, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, NoColorSpace, Sphere, Vector3 } from 'three/webgpu';
-import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, mix, normalize, normalWorldGeometry, positionWorld, pow, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, mix, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
 import { loadTexture } from '../../textures';
 import { type FaceMeta, type Wall } from './face';
 import { stripBounce } from './bounce';
 import { ALBEDO, SAND, SEA, type CliffTextures } from './material';
-import { SINK, STRETCH, STRIDE, readWalls, runsFor, sinkWall, type ChunkArrays, type WallD } from './kit-lay';
+import { FIT, RELIEF_LOOK, SINK, STRETCH, STRIDE, readWalls, runsFor, sinkWall, type ChunkArrays, type WallD } from './kit-lay';
 
 export { STRETCH };
 
@@ -58,6 +58,15 @@ const BASE = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env
 const FACE_TINT = [1.1, 1.29, 1.45];
 /** The scan's own tone about its mean, kept at this share (his face is smoother in tone than the scans' rock). */
 const DETAIL = 0.6;
+/** (r7 look) His softness. env: how far the sky's light (three's environment) sees the wall's outward normal rather than
+ *  the relief's, on walls in their own shade (the scan trial's r3: every facet took its own share of the sky, a dark
+ *  line under each ledge; the relief's light and shade is the beach's bounce, by the full normal); detail: the scan's
+ *  tone kept near and far (fading from DIST[0] to DIST[1] metres); crev: the share of the scan's dark side kept (its
+ *  crevices lifted toward his thin partings); ao: the scan's own occlusion's share. `?kitlook=0` is the look before
+ *  (env 0, detail 0.6 near and far, crev 1, ao 0.45); `?kitsoft=env:near:far:crev:ao` overrides for fitting. */
+const SOFT = { env: 1, near: 0.6, far: 0.6, crev: 1, ao: 0.45 };
+const SOFT_BEFORE = { env: 0, near: DETAIL, far: DETAIL, crev: 1, ao: 0.45 };
+const DIST = [40, 220];
 /** (r2) The near grain: the old face's beds set (cliff_side, 2.3 mm texels) laid on the face's own (s, y) every
  *  GRAIN.size metres, its tone about its own mean at GRAIN.tone (a power) and its normal at GRAIN.bump. */
 const GRAIN = { size: 4.7, tone: 0.45, bump: 0.55 };
@@ -88,6 +97,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   kitMaterial = null;
   const t0 = performance.now();
   const mode: 'walls' | 'stretch' = ctx.query.get('kitwalls') === 'stretch' ? 'stretch' : 'walls';
+  const look = ctx.query.get('kitlook') !== '0';
   report.mode = mode;
   // the face's file as measured, for the worker (the sink below changes the walls' offsets in place)
   const copy = buf.slice(0);
@@ -129,7 +139,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       base: new URL(BASE, location.href).href,
       meta: { rows: meta.rows, station_fields: meta.station_fields, walls: meta.walls },
       buf: copy,
-      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0' },
+      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0', fit: look ? fitOf(ctx.query.get('kitfit')) : null, relief: reliefOf(look, ctx.query.get('kitrelief')) },
       cam: [cam.x, cam.y, cam.z],
       far: far + AHEAD[1],
     },
@@ -278,6 +288,23 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __kit: unknown }).__kit = report;
 }
 
+/** (r7 look) The relief's gain and pressing (kit-lay.ts RELIEF_LOOK; null lays as before), `?kitrelief=gain:r0:r1` over it. */
+function reliefOf(look: boolean, q: string | null): number[] | null {
+  const v = (q ?? '').split(':').map((x) => (x === '' ? NaN : Number(x)));
+  if (!look && !q) return null;
+  return RELIEF_LOOK.map((d, i) => (Number.isFinite(v[i]) ? v[i] : d));
+}
+
+/** (r7 look) The fitted gains (kit-lay.ts FIT), with `?kitfit=unit:r:g:b,...` entries over them. */
+function fitOf(q: string | null): Record<string, number[]> {
+  const f: Record<string, number[]> = Object.fromEntries(Object.entries(FIT).map(([k, v]) => [k, v.slice()]));
+  for (const e of (q ?? '').split(',')) {
+    const [k, ...v] = e.split(':');
+    if (k && v.length) f[k] = v.map(Number);
+  }
+  return f;
+}
+
 /** The rock's material: the scan's atlas and normal map, the near grain, the ends' look (kend), the face's light. */
 function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?: CliffTextures): MeshStandardNodeMaterial {
   const debug = ctx.query.get('kitdebug');
@@ -315,8 +342,16 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   // and occlusion fade out, its normal turns to the wall's, its colour comes to the face's (FACE_TINT); (r7) how much
   // is kept comes per vertex from the laying (kend), every run's ends alike
   const toFace: N = float(1).sub(attribute('kend', 'float'));
-  const ao: N = mix(NM.b.mul(0.45).add(0.55), float(1), toFace);
-  let albedo: N = kcol.mul(T.rgb.mul(2).sub(1).mul(float(DETAIL).mul(float(1).sub(toFace))).add(1));
+  const sq = (ctx.query.get('kitsoft') ?? '').split(':').map((v) => (v === '' ? NaN : Number(v)));
+  const S0 = ctx.query.get('kitlook') === '0' ? SOFT_BEFORE : SOFT;
+  const soft = { env: sq[0] ?? S0.env, near: sq[1] ?? S0.near, far: sq[2] ?? S0.far, crev: sq[3] ?? S0.crev, ao: sq[4] ?? S0.ao };
+  for (const k of Object.keys(soft) as (keyof typeof soft)[]) if (!Number.isFinite(soft[k])) soft[k] = S0[k];
+  const ao: N = mix(NM.b.mul(soft.ao).add(1 - soft.ao), float(1), toFace);
+  const dCam: N = positionWorld.sub(cameraPosition).length();
+  const detail: N = mix(float(soft.near), float(soft.far), smoothstep(DIST[0], DIST[1], dCam));
+  const dT: N = T.rgb.mul(2).sub(1);
+  const dTone: N = soft.crev === 1 ? dT : max(dT, dT.mul(soft.crev));
+  let albedo: N = kcol.mul(dTone.mul(detail.mul(float(1).sub(toFace))).add(1));
   if (tex && ctx.query.get('kitgrain') !== '0') {
     // (r2) the near grain on the face's (s, y): the beds set's tone about its own mean (its own 8 px mip), and its
     // normal on the frame along the wall and up
@@ -334,6 +369,17 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   }
   nW = normalize(mix(nW, vec3(ksea.x, 0, ksea.y), toFace)).toVar();
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+  // (r7 look) the sky's light by the wall's outward normal on walls in their own shade (the sun behind them); the
+  // relief's light and shade stays the beach's bounce and the sky's occlusion by direction, both by nW (below)
+  const sunDirE = uniform(new Vector3(0, 1, 0));
+  ctx.onFrame(() => (sunDirE.value as Vector3).copy(ctx.sunDirection as Vector3).normalize());
+  (sunDirE.value as Vector3).copy(ctx.sunDirection as Vector3).normalize();
+  if (soft.env > 0) {
+    const nOut: N = vec3(ksea.x, 0, ksea.y);
+    const shaded: N = float(1).sub(smoothstep(-0.05, 0.2, dot(nOut, sunDirE)));
+    const nEnv: N = normalize(nW.add(nOut.sub(nW).mul(shaded.mul(soft.env))));
+    material.normalNode = normalize(cameraViewMatrix.mul(vec4(nEnv, 0)).xyz);
+  }
   albedo = albedo.mul(mix(vec3(1), vec3(...FACE_TINT), toFace)).toVar();
   material.colorNode = albedo;
   material.roughnessNode = float(0.95);
@@ -349,6 +395,11 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   const back: N = stripBounce(ctx, { normal: nW, seaward: vec2(ksea.x, ksea.y), height: klit.x, near: klit.y, far: klit.z, ground: SAND, sea: SEA });
   material.emissiveNode = albedo.mul(back).mul(BOUNCE).mul(pow(ksea.z, 1.3)).mul(ao);
   if (debug === 'pieces' || debug === 'scan' || debug === 'ends' || debug === 'level') material.colorNode = kcol;
+  if (debug === 'units') {
+    material.colorNode = vec3(0);
+    material.aoNode = float(0);
+    material.emissiveNode = kcol;
+  }
   if (debug === 'tex') {
     material.colorNode = vec3(0);
     material.aoNode = float(0);
