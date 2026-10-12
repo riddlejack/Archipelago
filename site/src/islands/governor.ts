@@ -17,7 +17,8 @@
 //   3  render scale 0.375, 1024 shadows, at the rate in force: the lowest tier holds 60, so its savings are pixels,
 //      never frames (it halved the rate until October 9; measured then at the closest views, ms a frame at device
 //      pixel ratio 2, 1, 0.75: Wyoming 27.1, 10.0, 8.2; Abisko 15.7, 8.1, 6.6; Australia 16.3, 7.3, 5.7)
-//   4  a still: no drift; drawn only while the pointer moves the camera (render scale 0.5)
+//   4  a still: no drift; drawn only while the pointer moves the camera (render scale 0.5). Never reached by
+//      stepping (THE FLOOR, below): only prefers-reduced-motion and ?tier=4.
 //
 // The loop calls tick() on every animation frame, saying whether it drew. Intervals between animation frames
 // give the display's period (the typical interval of the fastest windows seen, two in a row, taken as a common
@@ -38,26 +39,65 @@
 // and whether the governor is at its floor and still over budget there (a floor miss); onSettled(fn) tells it when
 // either changes. A page that would put a still or a film in place of the island reads this, not the user agent.
 //
+// THE FLOOR (October 12, round seven; agreed with the ship thread). He asked that it run on any machine, however slow, ideally never frozen. The governor never steps to tier 4 on frame time: tier 3 (FLOOR_TIER) is the floor,
+// however slow the machine, and the still is only for prefers-reduced-motion and ?tier=4. At the floor, while the
+// frames stay heavy, the governor's own sheds are, in order: the antialias step (MSAA given up for the island's
+// `antialiasStep`, else FLOOR_AA), where `aaFloor` allows it (an MSAA island, no ?aa=, and a reveal whose shaders were
+// made quickly: the switch makes the scene's pipelines again, unseen, so it is offered only where that is short);
+// then the floor lock: the drawn rate held to a clean fraction of the display's near 30 Hz (60 Hz -> 30, 120 -> 30,
+// 144 -> 36), on any display. Then `floor` turns true (`onFloor(fn)` tells): the engine's parts and the islands shed
+// their own weight with a line each (part B). Comfortable windows give the floor lock back first, then the tier;
+// `floor` turns false when the tier climbs off the floor. ?floor=on (lab) holds `floor` true from the mount.
+//
+// THE START (round seven). Every machine used to start at tier 0 and be judged only after three seconds, so a weak
+// laptop showed seconds of 100 ms frames first. startTierFor() picks the first tier from what the browser says before
+// the first draw (the adapter's string, the drawing buffer's pixels, cores and memory), conservatively: a software
+// renderer starts at the floor (and with the floor's antialias, made at the reveal), an Intel or AMD integrated part
+// or a small NVIDIA MX lower by its class and the pixels, an Apple M-series base part over 3.5 MP at tier 1, anything
+// else at tier 0 as before. A mount's `startTier` (types.ts, MountOptions: a number or 'floor') wins over the rule;
+// ?starttier= (lab) wins over both; ?adapter=<string> (lab) puts a string in place of the browser's. A very heavy
+// window (median over 2.2 times the 60 Hz budget) steps at once and by two tiers, past four times by straight to the
+// floor, and two of them in a row are judged during the warm-up too. A machine slower than 4 fps is judged: a
+// window lasts until it has six drawn frames or 1.5 s, and an interval over 250 ms after another over 120 ms is a
+// slow frame, not a gap.
+//
+// THE REPORT. report() is the compact history a stranger's screenshot or a copied line can carry: the start
+// decision and its inputs, each change with time, reason and the frame stats that caused it, and per state held
+// (tier, antialias step, stride) the drawn frames' median and p95 ms and the GPU's where the engine feeds gpu(ms)
+// (WebGPU timestamp queries, requested only under ?diag or ?gputime: engine.ts).
+//
 // Debug: ?tier=2 holds a tier (and the rate as it stands, and the island's antialias); ?rate=60 forces the lock;
 // ?governor logs each change.
 // prefers-reduced-motion starts, and stays, at tier 4.
 
 export const TIER_MAX = 4;
+/** The lowest tier that moves: the floor, however slow the machine (THE FLOOR). Never stepped below. */
+export const FLOOR_TIER = 3;
+/** The floor's antialias for an MSAA island that names no `antialiasStep`: one post pass, the cheapest. */
+export const FLOOR_AA = 'fxaa' as const;
+/** A mount's first tier (types.ts, MountOptions.startTier): a tier, or the floor. */
+export type StartTier = number | 'floor';
 const WINDOW_MS = 500;
+/** A window with fewer than six drawn frames is closed at this length (a machine under 4 fps is judged too). */
+const LONG_WINDOW_MS = 1500;
 const UP_WINDOWS = 6;
 /** Comfortable windows at tier 0 under the lock before the full rate is tried once more (20 s). */
 const RETRY_WINDOWS = 40;
 /** Windows after a mount in which nothing is judged: textures are still arriving, shaders compiling, and the
  *  display's own period is still being read (seen on his screen: a 120 Hz display read as 100 Hz for the first
  *  second, three quarters of its frames counted late, and the island locked to 60 before it had drawn its fifth
- *  frame). Three seconds. */
+ *  frame). Three seconds. Two very heavy windows in a row (after the first) are judged inside it (THE START). */
 const WARM_WINDOWS = 6;
 /** Uneven windows in a row (none heavy needed) before an uneven picture costs a tier (three seconds). */
 const UNEVEN_WINDOWS = 6;
 /** ms the tier must hold, judged, before the governor calls it settled (settled(), below). */
 const SETTLED_MS = 4000;
-/** Heavy windows in a row at tier 3 (the lowest tier that moves) that make a floor miss (five seconds). */
+/** Heavy windows in a row at the floor that make a floor miss (five seconds). */
 const FLOOR_WINDOWS = 10;
+/** A window this many times the 60 Hz budget (or the period in force, if longer) steps at once, by two tiers;
+ *  VERY_HEAVY_FLOOR times, straight to the floor. */
+const VERY_HEAVY = 2.2;
+const VERY_HEAVY_FLOOR = 4;
 const REFRESH_HZ = [60, 72, 75, 90, 100, 120, 144, 165, 240];
 
 export interface TierSpec {
@@ -77,6 +117,77 @@ const TIERS: TierSpec[] = [
   { scale: 0.5, shadow: 1024, still: true },
 ];
 
+// ---- THE START: the first tier from what the browser says before the first draw
+
+/** What the start rule reads (engine.ts fills it after the renderer is made, before the island is built). */
+export interface DeviceInputs {
+  /** The adapter as the browser names it: WebGL's renderer (unmasked where allowed), or WebGPU's vendor,
+   *  architecture, device and description joined. */
+  adapter: string;
+  backend: 'webgpu' | 'webgl2';
+  /** The drawing buffer's pixels at tier 0 (the window's CSS px times min(devicePixelRatio, 2), squared). */
+  pixels: number;
+  /** navigator.hardwareConcurrency, navigator.deviceMemory (GB), where the browser gives them. */
+  cores: number | null;
+  memory: number | null;
+  /** WebGPU's fallback adapter (software). */
+  fallback?: boolean;
+}
+
+export interface StartDecision {
+  tier: number;
+  /** the class the rule read from the adapter: software, intel-hd, intel-iris, intel-arc-igpu, amd-igpu,
+   *  amd-igpu-rdna, nvidia-mx, mobile, apple-base, strong (a part known as strong), unknown */
+  class: string;
+  why: string;
+  /** who chose: the rule, the mount's startTier, ?starttier, ?tier or reduced motion */
+  by: 'rule' | 'mount' | 'address' | 'forced';
+  /** the floor's antialias taken from the first frame (a rule's start at the floor) */
+  postAA: boolean;
+  inputs: DeviceInputs;
+}
+
+/**
+ * The start rule, conservative: only a part named weak starts below tier 0. Tiers are for a 1920x1080 drawing buffer
+ * (2.1 MP); over 4.2 MP one more, under 1.2 MP one fewer; a weak part with four cores or fewer, or 4 GB or less, one
+ * more. Pure (no DOM), so it can be run on strings alone (engine-r7's floor builder checked it so; types.ts, THE FLOOR).
+ */
+export function startTierFor(d: DeviceInputs): { tier: number; class: string; why: string } {
+  const a = d.adapter.toLowerCase();
+  const mp = d.pixels / 1e6;
+  const px = `${mp.toFixed(1)} MP`;
+  if (d.fallback || /swiftshader|llvmpipe|softpipe|lavapipe|basic render|microsoft basic|software|\bwarp\b/.test(a))
+    return { tier: FLOOR_TIER, class: 'software', why: 'a software renderer: the floor' };
+  let base: number | null = null;
+  let cls = 'unknown';
+  if (/mali|adreno|powervr|img tec|apple a\d+ gpu|videocore/.test(a)) [base, cls] = [FLOOR_TIER, 'mobile'];
+  else if (/intel/.test(a)) {
+    if (/arc\(tm\) [ab]\d|arc [ab]\d|xe-hpg|\bdg2\b/.test(a)) cls = 'strong';
+    else if (/arc\(tm\) graphics|arc graphics|xe-lpg/.test(a)) [base, cls] = [1, 'intel-arc-igpu'];
+    else if (/iris|gen-1[12]/.test(a)) [base, cls] = [2, 'intel-iris'];
+    else if (/u?hd graphics|gen-\d\b|gen-9|\bhd \d{3}/.test(a)) [base, cls] = [FLOOR_TIER, 'intel-hd'];
+    else [base, cls] = [2, 'intel-igpu'];
+  } else if (/amd|radeon|ati technologies/.test(a)) {
+    if (/radeon\(tm\) (\d{3})m|radeon (\d{3})m\b/.test(a)) [base, cls] = [1, 'amd-igpu-rdna'];
+    else if (/radeon\(tm\) graphics|radeon graphics|vega \d\b|radeon vega|radeon r\d graphics|radeon\(tm\) r\d/.test(a)) [base, cls] = [2, 'amd-igpu'];
+    else cls = /radeon|rx |pro w/.test(a) ? 'strong' : 'unknown';
+  } else if (/nvidia|geforce|quadro|rtx/.test(a)) {
+    if (/\bmx ?\d{3}|geforce gt \d|geforce 9\d0m|geforce 8\d0m/.test(a)) [base, cls] = [2, 'nvidia-mx'];
+    else cls = 'strong';
+  } else if (/apple m\d+/.test(a)) {
+    if (/apple m\d+ (pro|max|ultra)/.test(a)) cls = 'strong';
+    else return mp > 3.5 ? { tier: 1, class: 'apple-base', why: `an Apple M-series base part at ${px}: tier 1` } : { tier: 0, class: 'apple-base', why: `an Apple M-series base part at ${px}` };
+  }
+  if (base === null) return { tier: 0, class: cls, why: cls === 'unknown' ? 'not a part the rule knows: tier 0, as before' : 'a part the rule knows as strong: tier 0' };
+  let tier = base;
+  const why = [`${cls}: tier ${base} at 2.1 MP`];
+  if (mp > 4.2) (tier++, why.push(`${px}: +1`));
+  else if (mp < 1.2) (tier--, why.push(`${px}: -1`));
+  if ((d.cores !== null && d.cores <= 4) || (d.memory !== null && d.memory <= 4)) (tier++, why.push(`${d.cores ?? '?'} cores, ${d.memory ?? '?'} GB: +1`));
+  tier = Math.max(0, Math.min(FLOOR_TIER, tier));
+  return { tier, class: cls, why: why.join(', ') };
+}
+
 /** A window's typical frame interval (ms) as a display period: a common refresh rate where it is near one. */
 function displayPeriod(med: number): number {
   const hz = REFRESH_HZ.reduce((a, b) => (Math.abs(med * b - 1000) < Math.abs(med * a - 1000) ? b : a));
@@ -84,6 +195,7 @@ function displayPeriod(med: number): number {
 }
 
 const median = (a: number[]): number => a.slice().sort((x, y) => x - y)[Math.floor(a.length * 0.5)];
+const r1 = (x: number): number => Math.round(x * 10) / 10;
 
 export type RateLock = 'off' | 'on' | 'session' | 'forced';
 export interface GovernorChange {
@@ -92,22 +204,66 @@ export interface GovernorChange {
   lock: RateLock;
   /** the antialias step taken (MSAA given up for a post pass) */
   postAA: boolean;
+  /** the floor lock: the drawn rate near 30 Hz (THE FLOOR) */
+  floorLock?: boolean;
+  /** the floor state an island sheds on (THE FLOOR) */
+  floor?: boolean;
   why: string;
+  /** the window that caused it: drawn frames' median, p75 and p95 ms, the share late, the GPU's median ms */
+  stats?: WindowStats;
+}
+export interface WindowStats {
+  med: number;
+  p75: number;
+  p95: number;
+  late: number;
+  gpu?: number;
 }
 /** The fails map's key for the antialias step: a failure there sends the island to tier 1. */
 const AA_RUNG = 0.5;
+/** The fails map's keys for the floor's own sheds: two failed give-backs keep a shed for the session. */
+const FLOOR_LOCK_RUNG = FLOOR_TIER + 0.25;
+const FLOOR_ON_RUNG = FLOOR_TIER + 0.5;
 type Listener = (tier: number, g: IslandGovernor) => void;
 /** What a page reads to choose on a measurement (types.ts, IslandHandle.governor). */
 export interface SettledState {
   tier: number;
   /** the tier has held SETTLED_MS of judged frames without a step */
   settled: boolean;
-  /** at the floor and still over budget: tier 3 heavy for FLOOR_WINDOWS windows, or tier 4 reached by stepping */
+  /** at the floor and still over budget: the floor tier heavy for FLOOR_WINDOWS windows */
   floorMiss: boolean;
   /** ?tier or reduced motion holds the tier: nothing is measured */
   forced: boolean;
   /** performance.now() ms of the last change (tier, rate lock, antialias step), or of the governor's making */
   since: number;
+}
+
+/** One state held (tier, antialias step, stride): its drawn frames and GPU ms, the last RING of each. */
+interface Held {
+  state: string;
+  ms: number;
+  frames: number;
+  drawn: number[];
+  gpu: number[];
+}
+const RING = 600;
+const pct = (a: number[], f: number): number | null => {
+  if (!a.length) return null;
+  const s = a.slice().sort((x, y) => x - y);
+  return r1(s[Math.min(s.length - 1, Math.floor(s.length * f))]);
+};
+
+/** governor.report() (THE REPORT). */
+export interface GovernorReport {
+  start: StartDecision | null;
+  now: { tier: number; postAA: boolean; lock: RateLock; stride: number; displayHz: number; floor: boolean; forced: boolean };
+  floor: { tier: number; at: boolean; shed: string[]; miss: boolean };
+  /** the last 24 changes, oldest first */
+  changes: GovernorChange[];
+  /** per state held, in the order first held: ms held, drawn frames, their interval's median and p95 ms, the GPU's */
+  held: { state: string; ms: number; frames: number; median: number | null; p95: number | null; gpu: { median: number | null; p95: number | null; n: number } | null }[];
+  /** where the GPU's ms come from: 'timestamps' (the engine fed gpu(ms)) or null */
+  gpuTimer: string | null;
 }
 
 export class IslandGovernor {
@@ -119,10 +275,17 @@ export class IslandGovernor {
   /** The display's frame period, ms. */
   period = 1000 / 60;
   changes: GovernorChange[] = [];
-  /** The antialias step is taken: MSAA given up for a post pass (only where `aaStep` allows it). */
+  /** The antialias step is taken: MSAA given up for a post pass (only where `aaStep` or `aaFloor` allows it). */
   postAA = false;
-  /** Whether the island has the antialias step (its antialias is MSAA and no ?aa= holds it); the engine says. */
+  /** Whether the island has the antialias step at tier 0 (its antialias is MSAA, it names `antialiasStep`, and no
+   *  ?aa= holds it); the engine says. */
   aaStep = false;
+  /** Whether the floor may take the antialias step (an MSAA island, no ?aa=, a quick reveal); the engine says. */
+  aaFloor = false;
+  /** The floor lock: the drawn rate held near 30 Hz on any display (THE FLOOR). */
+  floorLock = false;
+  /** The start decision (THE START), set by the engine before the island is built. */
+  start: StartDecision | null = null;
 
   private log: boolean;
   private raw: number[] = [];
@@ -134,16 +297,28 @@ export class IslandGovernor {
   private good = 0;
   private slowRun = 0;
   private heavyRun = 0;
+  private veryRun = 0;
+  private prevDt = 0;
   /** ?steprule=old: the rule before (any slow window, uneven or heavy, counts toward every step) */
   private oldRule: boolean;
   private retried = false;
   private fails = new Map<number, number>();
   private listeners = new Set<Listener>();
   private settledListeners = new Set<(s: SettledState) => void>();
+  private floorListeners = new Set<(on: boolean, g: IslandGovernor) => void>();
+  private floorOn = false;
+  private floorHeld: boolean;
+  private floorAAShed = false;
   private floorRun = 0;
   private judgedMs = 0;
   private since = typeof performance !== 'undefined' ? performance.now() : 0;
   private settledKey = '';
+  private held = new Map<string, Held>();
+  private heldNow: Held | null = null;
+  private heldAt = 0;
+  private gpuWin: number[] = [];
+  private gpuSeen = false;
+  private lastStats: WindowStats | undefined;
   private onVisibility = (): void => this.reset();
 
   constructor(search = typeof location !== 'undefined' ? location.search : '') {
@@ -155,6 +330,8 @@ export class IslandGovernor {
     if (q.get('rate') === '60') this.lock = 'forced';
     this.log = q.has('governor');
     this.oldRule = q.get('steprule') === 'old';
+    this.floorHeld = q.get('floor') === 'on';
+    this.floorOn = this.floorHeld;
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
   }
 
@@ -162,18 +339,57 @@ export class IslandGovernor {
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisibility);
     this.listeners.clear();
     this.settledListeners.clear();
+    this.floorListeners.clear();
   }
 
-  /** Called with the new tier whenever the tier or the rate lock changes. Returns the way to stop listening. */
+  /**
+   * The first tier (THE START), before the island is built: `asked` (a mount's startTier) wins over the rule, and
+   * ?starttier= over both; ?tier and reduced motion over all. `aaFloor` says whether the floor's antialias may be
+   * taken from the first frame (it is, on a rule's start at the floor). Returns the decision, also kept as `start`.
+   */
+  setStart(inputs: DeviceInputs, asked: StartTier | null, address: string | null, aaFloor: boolean): StartDecision {
+    const rule = startTierFor(inputs);
+    const parse = (v: StartTier | string | null): number | null =>
+      v === null || v === undefined || v === '' ? null : v === 'floor' ? FLOOR_TIER : Number.isFinite(Number(v)) ? Math.max(0, Math.min(FLOOR_TIER, Math.round(Number(v)))) : null;
+    const fromAddress = parse(address);
+    const fromMount = parse(asked);
+    let d: StartDecision;
+    if (this.forced !== null) d = { tier: this.forced, class: rule.class, why: '?tier or reduced motion holds the tier', by: 'forced', postAA: false, inputs };
+    else if (fromAddress !== null) d = { tier: fromAddress, class: rule.class, why: `?starttier=${address}`, by: 'address', postAA: false, inputs };
+    else if (fromMount !== null) d = { tier: fromMount, class: rule.class, why: `the mount asked ${asked}`, by: 'mount', postAA: false, inputs };
+    else d = { tier: rule.tier, class: rule.class, why: rule.why, by: 'rule', postAA: rule.tier === FLOOR_TIER && aaFloor, inputs };
+    this.start = d;
+    if (this.forced === null) {
+      this.tier = d.tier;
+      if (d.postAA) this.postAA = true;
+    }
+    if (this.log) console.info(`island governor: start ${JSON.stringify(d)}`);
+    return d;
+  }
+
+  /** Called with the new tier whenever the tier, the rate lock, the antialias step or the floor lock changes.
+   *  Returns the way to stop listening. */
   onChange(fn: Listener): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   }
 
+  /** The floor state an island sheds its own weight on (THE FLOOR): at the floor tier, heavy there, the governor's
+   *  own sheds spent. */
+  get floor(): boolean {
+    return this.floorOn;
+  }
+
+  /** fn(on) whenever `floor` changes (THE FLOOR). Returns the way to stop listening. */
+  onFloor(fn: (on: boolean, g: IslandGovernor) => void): () => void {
+    this.floorListeners.add(fn);
+    return () => this.floorListeners.delete(fn);
+  }
+
   /** The settled tier and a sustained miss at the floor (SettledState; types.ts, IslandHandle.governor). */
   settled(): SettledState {
     const forced = this.forced !== null;
-    const floorMiss = !forced && ((this.tier === TIER_MAX && this.changes.length > 0) || (this.tier === TIER_MAX - 1 && this.floorRun >= FLOOR_WINDOWS));
+    const floorMiss = !forced && this.tier === FLOOR_TIER && this.floorRun >= FLOOR_WINDOWS;
     return { tier: this.tier, settled: forced || this.judgedMs >= SETTLED_MS, floorMiss, forced, since: Math.round(this.since) };
   }
 
@@ -207,8 +423,10 @@ export class IslandGovernor {
     return this.period < (1000 / 90) * 1.06;
   }
 
-  /** Animation frames per drawn frame: 1, or 2 under the lock (a fast display held to a clean half). */
+  /** Animation frames per drawn frame: 1, or 2 under the lock (a fast display held to a clean half); under the floor
+   *  lock the clean fraction of the display's rate nearest 30 Hz, at least 2 (60 Hz: 2, 120: 4, 144: 4). */
   get stride(): number {
+    if (this.floorLock) return Math.max(2, Math.floor(this.displayHz / 30 + 0.01));
     return this.lock !== 'off' && this.canLock ? 2 : 1;
   }
 
@@ -218,8 +436,10 @@ export class IslandGovernor {
     this.settle = Math.max(this.settle, 2);
     this.raw.length = 0;
     this.drawn.length = 0;
+    this.gpuWin.length = 0;
     this.sinceDraw = 0;
     this.winStart = 0;
+    this.veryRun = 0;
   }
 
   /** A head start for the display period: intervals between animation frames measured while nothing was drawn. */
@@ -230,15 +450,42 @@ export class IslandGovernor {
     if (seen < this.period * 0.94) this.setPeriod(seen);
   }
 
+  /** The GPU's ms for the last drawn frame (the engine's timestamp queries, ?diag or ?gputime): kept per state held
+   *  for the report, and the window's median beside each change. */
+  gpu(ms: number): void {
+    if (!(ms > 0 && ms < 2000)) return;
+    this.gpuSeen = true;
+    this.gpuWin.push(ms);
+    const h = this.heldNow;
+    if (h) (h.gpu.push(ms), h.gpu.length > RING && h.gpu.shift());
+  }
+
   private setPeriod(p: number): void {
     if (p === this.period) return;
     this.period = p;
     if (this.log) console.info(`island governor: display ${this.displayHz} Hz`);
   }
 
+  /** The state held now, for the report: tier, antialias step, stride. */
+  private holdState(now: number): Held {
+    const key = `tier ${this.tier}${this.postAA ? ' post-aa' : ''} stride ${this.stride}`;
+    const h0 = this.heldNow;
+    if (h0 && h0.state === key) return h0;
+    if (h0) h0.ms += now - this.heldAt;
+    this.heldAt = now;
+    let h = this.held.get(key);
+    if (!h) this.held.set(key, (h = { state: key, ms: 0, frames: 0, drawn: [], gpu: [] }));
+    this.heldNow = h;
+    return h;
+  }
+
   /** One animation frame: `dt` ms since the last one, at time `now` (ms); `drew` says whether a frame was drawn. */
   tick(dt: number, now: number, drew: boolean): void {
-    if (dt <= 0 || dt > 250) {
+    // a gap (a hidden page, a pause, a stall) forgets the window; an interval over 250 ms after another over 120 ms
+    // is a slow machine's frame, and is judged (THE START)
+    const gap = dt <= 0 || dt > 2000 || (dt > 250 && this.prevDt <= 120);
+    this.prevDt = dt;
+    if (gap) {
       this.reset();
       return;
     }
@@ -247,15 +494,22 @@ export class IslandGovernor {
     this.sinceDraw += dt;
     if (drew) {
       this.drawn.push(this.sinceDraw);
+      const h = this.holdState(now);
+      h.frames++;
+      h.drawn.push(this.sinceDraw);
+      if (h.drawn.length > RING) h.drawn.shift();
       this.sinceDraw = 0;
     }
-    if (now - this.winStart < WINDOW_MS) return;
-    const raw = this.raw.slice();
+    const span = now - this.winStart;
     // the still draws only under the pointer, so there the animation frames themselves are what is judged
     const still = this.spec.still;
+    if (span < WINDOW_MS || (!still && this.drawn.length < 6 && span < LONG_WINDOW_MS)) return;
+    const raw = this.raw.slice();
     const s = (still ? raw : this.drawn).slice().sort((a, b) => a - b);
+    const gpuMed = this.gpuWin.length ? median(this.gpuWin) : undefined;
     this.raw.length = 0;
     this.drawn.length = 0;
+    this.gpuWin.length = 0;
     this.winStart = now;
     // the display's frame period: two windows in a row faster than the period held, the slower of the two
     if (raw.length >= 6) {
@@ -269,19 +523,26 @@ export class IslandGovernor {
       this.tellSettled();
       return;
     }
-    if (this.settle > 0) {
-      this.settle--;
-      return;
-    }
-    if (s.length < 6) return;
-    this.judgedMs += WINDOW_MS;
+    if (s.length < 3) return;
     const med = s[Math.floor(s.length * 0.5)];
     const p75 = s[Math.floor(s.length * 0.75)];
+    const p95 = s[Math.min(s.length - 1, Math.floor(s.length * 0.95))];
     const mean = s.reduce((a, b) => a + b, 0) / s.length;
     const P = still ? this.period : this.period * this.stride;
+    // very heavy (THE START): against the 60 Hz budget, or the period in force where that is longer
+    const budget = Math.max(P, 1000 / 60);
+    const veryHeavy = med > budget * VERY_HEAVY && p75 > budget * VERY_HEAVY;
+    if (this.settle > 0) {
+      // the warm-up (WARM_WINDOWS), or a second's grace after a change; a very heavy picture is no warm-up: two such
+      // windows in a row are judged, never the mount's first (its uploads)
+      const first = this.settle === WARM_WINDOWS;
+      this.settle--;
+      this.veryRun = veryHeavy && !first ? this.veryRun + 1 : 0;
+      if (this.veryRun < 2) return;
+    }
+    this.judgedMs += span;
     // slow: most frames late, or a quarter of them doubled; it takes two such windows in a row (a second) to
-    // act, so one burst of work does not cost the island its quality; the still only when the median frame at
-    // tier 3 is a third late or more
+    // act, so one burst of work does not cost the island its quality
     // or uneven: one frame in twelve or more takes a period too long. Seen on his 120 Hz screen (October 8): a
     // fifth of the frames doubled, the median still on time, and the picture switching between 8.3 and 16.7 ms
     // four hundred times in twelve seconds, which judders worse than a steady 60 and which the two tests above
@@ -291,59 +552,109 @@ export class IslandGovernor {
     const slow = heavy || late >= 0.08;
     this.slowRun = slow ? this.slowRun + 1 : 0;
     this.heavyRun = heavy ? this.heavyRun + 1 : 0;
-    this.floorRun = heavy && this.tier === TIER_MAX - 1 ? this.floorRun + 1 : 0;
+    this.floorRun = heavy && this.tier === FLOOR_TIER ? this.floorRun + 1 : 0;
+    this.lastStats = { med: r1(med), p75: r1(p75), p95: r1(p95), late: Math.round(late * 100) / 100, ...(gpuMed !== undefined ? { gpu: r1(gpuMed) } : {}) };
     this.tellSettled();
     const why = `median ${med.toFixed(1)} ms, p75 ${p75.toFixed(1)} ms, ${(late * 100).toFixed(0)}% late against ${P.toFixed(1)} ms${heavy ? '' : ', uneven'}`;
+    const stepped = (): void => {
+      this.slowRun = 0;
+      this.heavyRun = 0;
+      this.veryRun = 0;
+      this.good = 0;
+      this.settle = 1;
+    };
+    // a very heavy window above the floor steps at once and by two tiers, or straight to the floor (THE START);
+    // a fast display is locked to its half rate with it
+    if (veryHeavy && this.tier < FLOOR_TIER) {
+      const by = med > budget * VERY_HEAVY_FLOOR ? FLOOR_TIER - this.tier : Math.min(2, FLOOR_TIER - this.tier);
+      const rung = this.tier === 0 && this.postAA ? AA_RUNG : this.tier;
+      this.fails.set(rung, (this.fails.get(rung) ?? 0) + 1);
+      stepped();
+      this.set(this.tier + by, this.lock === 'off' && this.canLock ? (this.retried ? 'session' : 'on') : this.lock, `${why}, very heavy: ${by} tier${by > 1 ? 's' : ''}`);
+      return;
+    }
     // what may cost quality (the antialias, a tier): heavy windows, two in a row; or an uneven picture that lasts,
     // from tier 0 only (a moment's load, above)
     const stepping = this.oldRule ? this.slowRun >= 2 : this.heavyRun >= 2 || (this.slowRun >= UNEVEN_WINDOWS && this.tier === 0);
     if (slow && this.slowRun >= 2) {
       // first the rate: a fast display that cannot be held is locked to a clean half before any tier is lost
-      if (this.lock === 'off' && this.canLock) {
-        this.slowRun = 0;
-        this.heavyRun = 0;
-        this.good = 0;
-        this.settle = 1;
+      if (this.lock === 'off' && this.canLock && !this.floorLock) {
+        stepped();
         this.set(this.tier, this.retried ? 'session' : 'on', why);
         return;
       }
     }
     if (slow && stepping) {
       // then the antialias, at full pixels, before any pixel is given up
-      if (this.tier === 0 && this.aaStep && !this.postAA && this.forced === null) {
-        this.slowRun = 0;
-        this.heavyRun = 0;
-        this.good = 0;
-        this.settle = 1;
+      if (this.tier === 0 && this.aaStep && !this.postAA) {
+        stepped();
         this.fails.set(0, (this.fails.get(0) ?? 0) + 1);
         this.set(0, this.lock, why, true);
         return;
       }
-      const enough = this.tier + 1 >= TIER_MAX ? med > P * 1.35 : true;
-      if (enough && this.tier < TIER_MAX) {
-        this.slowRun = 0;
-        this.heavyRun = 0;
-        this.good = 0;
-        this.settle = 1;
+      if (this.tier < FLOOR_TIER) {
+        stepped();
         const rung = this.tier === 0 && this.postAA ? AA_RUNG : this.tier;
         this.fails.set(rung, (this.fails.get(rung) ?? 0) + 1);
         this.set(this.tier + 1, this.lock, why);
         return;
       }
+      // THE FLOOR: never a still. Heavy frames at the floor take the floor's own sheds, in order: the antialias step,
+      // the floor lock, then the floor state an island sheds on. Only heavy windows (an uneven one costs nothing here).
+      if (heavy && this.tier === FLOOR_TIER) {
+        if (this.aaFloor && !this.postAA) {
+          stepped();
+          this.floorAAShed = true;
+          this.set(this.tier, this.lock, `${why}: the floor's antialias`, true);
+          return;
+        }
+        if (!this.floorLock && (this.fails.get(FLOOR_LOCK_RUNG) ?? 0) < 2) {
+          stepped();
+          this.fails.set(FLOOR_LOCK_RUNG, (this.fails.get(FLOOR_LOCK_RUNG) ?? 0) + 1);
+          this.set(this.tier, this.lock, `${why}: the floor lock`, this.postAA, true);
+          return;
+        }
+        if (!this.floorOn) {
+          stepped();
+          this.fails.set(FLOOR_ON_RUNG, (this.fails.get(FLOOR_ON_RUNG) ?? 0) + 1);
+          this.setFloor(true, `${why}: the islands' own sheds`);
+          return;
+        }
+      }
     }
     if (mean < P * 1.08 && p75 < P * 1.15) this.good++;
     else this.good = 0;
+    if (this.good < UP_WINDOWS) return;
+    // up from the floor: the floor's sheds go back in the reverse order (the islands' first, then the floor lock),
+    // each after UP_WINDOWS comfortable windows; then the tier
+    if (this.tier === FLOOR_TIER && this.floorOn && !this.floorHeld) {
+      if ((this.fails.get(FLOOR_ON_RUNG) ?? 0) < 2) {
+        this.good = 0;
+        this.settle = 1;
+        this.setFloor(false, `${UP_WINDOWS} comfortable windows: the islands' sheds back`);
+      }
+      return;
+    }
+    if (this.floorLock) {
+      if ((this.fails.get(FLOOR_LOCK_RUNG) ?? 0) < 2) {
+        this.good = 0;
+        this.settle = 1;
+        this.set(this.tier, this.lock, `${UP_WINDOWS} comfortable windows: the floor lock off`, this.postAA, false);
+      }
+      return;
+    }
     // (up from tier 1 lands on the antialias step when it is taken; MSAA comes back last)
     const upRung = this.tier === 1 && this.postAA ? AA_RUNG : this.tier - 1;
-    if (this.good >= UP_WINDOWS && this.tier > 0 && (this.fails.get(upRung) ?? 0) < 2) {
+    if (this.tier > 0 && (this.fails.get(upRung) ?? 0) < 2) {
       this.good = 0;
       this.settle = 1;
       this.set(this.tier - 1, this.lock, `${UP_WINDOWS} comfortable windows`);
       return;
     }
-    if (this.good >= UP_WINDOWS && this.tier === 0 && this.postAA && (this.fails.get(0) ?? 0) < 2) {
+    if (this.tier === 0 && this.postAA && (this.fails.get(0) ?? 0) < 2) {
       this.good = 0;
       this.settle = 1;
+      this.floorAAShed = false;
       this.set(0, this.lock, `${UP_WINDOWS} comfortable windows: MSAA back`, false);
       return;
     }
@@ -356,19 +667,60 @@ export class IslandGovernor {
     }
   }
 
-  private set(tier: number, lock: RateLock, why: string, postAA = this.postAA): void {
-    if (tier === this.tier && lock === this.lock && postAA === this.postAA) return;
-    const name = (t: number, l: RateLock, p: boolean): string => `tier ${t}${p ? ' post-aa' : ''}${l === 'off' ? '' : ` (${l})`}`;
-    const from = name(this.tier, this.lock, this.postAA);
+  private name(t: number, l: RateLock, p: boolean, f: boolean): string {
+    return `tier ${t}${p ? ' post-aa' : ''}${l === 'off' ? '' : ` (${l})`}${f ? ' floor-lock' : ''}`;
+  }
+
+  private set(tier: number, lock: RateLock, why: string, postAA = this.postAA, floorLock = this.floorLock): void {
+    if (tier === this.tier && lock === this.lock && postAA === this.postAA && floorLock === this.floorLock) return;
+    // a tier off the floor gives the floor's sheds back (the floor lock and the floor state: the antialias stays,
+    // as it does on the way up from any tier)
+    if (tier < FLOOR_TIER) floorLock = false;
+    const from = this.name(this.tier, this.lock, this.postAA, this.floorLock);
     this.tier = tier;
     this.lock = lock;
     this.postAA = postAA;
-    this.changes.push({ at: Math.round(performance.now()), tier, lock, postAA, why });
+    this.floorLock = floorLock;
+    this.changes.push({ at: Math.round(performance.now()), tier, lock, postAA, floorLock, floor: this.floorOn, why, stats: this.lastStats });
     this.since = performance.now();
     this.judgedMs = 0;
-    if (tier !== TIER_MAX - 1) this.floorRun = 0;
-    if (this.log) console.info(`island governor: ${from} -> ${name(tier, lock, postAA)}: ${why}`);
+    if (tier !== FLOOR_TIER) this.floorRun = 0;
+    if (this.log) console.info(`island governor: ${from} -> ${this.name(tier, lock, postAA, floorLock)}: ${why}`);
     for (const fn of this.listeners) fn(tier, this);
+    if (tier < FLOOR_TIER && this.floorOn && !this.floorHeld) this.setFloor(false, 'off the floor');
     this.tellSettled();
+  }
+
+  private setFloor(on: boolean, why: string): void {
+    if (on === this.floorOn) return;
+    this.floorOn = on;
+    this.changes.push({ at: Math.round(performance.now()), tier: this.tier, lock: this.lock, postAA: this.postAA, floorLock: this.floorLock, floor: on, why, stats: this.lastStats });
+    if (this.log) console.info(`island governor: floor ${on ? 'on' : 'off'}: ${why}`);
+    for (const fn of this.floorListeners) fn(on, this);
+  }
+
+  /** The compact history (THE REPORT; types.ts, IslandHandle.governor). */
+  report(): GovernorReport {
+    if (typeof performance !== 'undefined') this.holdState(performance.now());
+    const now = typeof performance !== 'undefined' ? performance.now() : this.heldAt;
+    const shed: string[] = [];
+    if (this.floorAAShed && this.postAA) shed.push('antialias');
+    if (this.floorLock) shed.push(`rate ${Math.round(this.displayHz / this.stride)} Hz`);
+    if (this.floorOn) shed.push('islands');
+    return {
+      start: this.start,
+      now: { tier: this.tier, postAA: this.postAA, lock: this.lock, stride: this.stride, displayHz: this.displayHz, floor: this.floorOn, forced: this.forced !== null },
+      floor: { tier: FLOOR_TIER, at: this.tier === FLOOR_TIER, shed, miss: this.settled().floorMiss },
+      changes: this.changes.slice(-24),
+      held: [...this.held.values()].map((h) => ({
+        state: h.state,
+        ms: Math.round(h.ms + (h === this.heldNow ? now - this.heldAt : 0)),
+        frames: h.frames,
+        median: pct(h.drawn, 0.5),
+        p95: pct(h.drawn, 0.95),
+        gpu: h.gpu.length ? { median: pct(h.gpu, 0.5), p95: pct(h.gpu, 0.95), n: h.gpu.length } : null,
+      })),
+      gpuTimer: this.gpuSeen ? 'timestamps' : null,
+    };
   }
 }

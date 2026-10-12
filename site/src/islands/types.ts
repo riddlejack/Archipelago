@@ -509,7 +509,11 @@
 //   `ctx.onFrame((dt, t) => ...)` runs before every drawn frame: dt seconds since the last drawn frame (capped
 //   at 0.1), t seconds of island time (it stops while the page is hidden or paused). Return value: unsubscribe.
 //   `ctx.governor` is the tier governor (governor.ts); `ctx.governor.onChange(fn)` tells an island when to
-//   shed its own cost. At tier 4 the island is a still: frame hooks run only while the pointer moves the camera.
+//   shed its own cost. At tier 4 the island is a still: frame hooks run only while the pointer moves the camera
+//   (reduced motion and ?tier=4 only: the governor never steps there). `ctx.governor.floor` is true while the
+//   island is at the floor (tier 3, FLOOR_TIER), heavy there, with the governor's own sheds spent: the time for an
+//   island to shed its own heavy parts; `ctx.governor.onFloor((on) => ...)` tells it (governor.ts, THE FLOOR).
+//   ?floor=on (lab) holds it true from the mount.
 //   `ctx.requestFrame()` asks for one drawn frame (hooks included) whatever the tier, and while paused: for an
 //   island whose picture changed by something other than the camera (a record's minute, a toy).
 //
@@ -558,7 +562,8 @@
 //     stress(stones, strokes)    a closed tank: 200 stones and 50 strokes at random wet places, the sea stepped
 //                                between them: max speed, least depth, any NaN, volume drift against the start
 //                                (pass: finite, depth >= 0, drift under 1e-5)
-//   Address: ?webgl (WebGL2 backend), ?tier=0..4, ?rate=60, ?governor, ?orbit=a|b (two drift presets, see
+//   Address: ?webgl (WebGL2 backend), ?tier=0..4, ?rate=60, ?governor, ?starttier=0..3|floor, ?adapter=<string>,
+//   ?floor=on, ?gputime (governor.ts: THE START, THE FLOOR, THE REPORT), ?orbit=a|b (two drift presets, see
 //   camera.ts), ?aa=msaa|fxaa|none (default msaa), ?water=off (the island without its sea),
 //   The ripple layer (water/ripples.ts, whose head has the scheme and the numbers). The hand's waves on deep water
 //   are not the solver's: its equations have no dispersion, so a stroke there left two ridges that crossed the
@@ -691,7 +696,7 @@ import type {
   WebGPURenderer,
 } from 'three/webgpu';
 import type { CameraRig } from './camera';
-import type { IslandGovernor } from './governor';
+import type { IslandGovernor, StartDecision } from './governor';
 import type { Heightfield } from './heightfield';
 
 /** The keys of heights.json the engine reads (pipeline/island_heights.py writes more; they are ignored). */
@@ -1495,8 +1500,14 @@ export interface IslandInfo {
   depth: Exclude<DepthScheme, 'auto'>;
   /** The antialias in force: 'msaa 4x', 'smaa', 'fxaa' or 'none'. */
   antialias: string;
-  /** The governor's antialias step is taken (MSAA given up for `def.antialiasStep` at full pixels). */
+  /** The governor's antialias step is taken (MSAA given up for `def.antialiasStep` at full pixels, or at the floor). */
   postAA: boolean;
+  /** The governor's start (governor.ts, THE START): the tier, the class read from the adapter, why, who chose, and
+   *  the inputs (the adapter's string, backend, pixels, cores, memory). */
+  start: StartDecision | null;
+  /** The floor state an island sheds on, and the floor lock (governor.ts, THE FLOOR). */
+  floor: boolean;
+  floorLock: boolean;
   shadowMap: number;
   toneMapping: string;
   /** The tone-mapping exposure in force. */
@@ -1557,6 +1568,12 @@ export interface IslandHandle {
    * (then nothing is measured: settled at once, never a floor miss), `since` the performance.now() ms of the last
    * change of tier, rate lock or antialias step (or of the mount). `governor.onSettled(fn)` calls fn with that state
    * whenever `settled`, `tier` or `floorMiss` changes, and returns the way to stop listening.
+   * The floor (round seven): the governor never steps to tier 4 on frame time; tier 3 (FLOOR_TIER) is the lowest it
+   * steps to, with its own sheds there (the antialias step, a rate near 30 Hz) and then `governor.floor` true for the
+   * islands' own (`governor.onFloor(fn)`). `floorMiss` is the floor tier heavy for five seconds on end.
+   * `governor.report()` is the compact history for a stranger's machine: the start decision and its inputs, each
+   * change with its reason and frame stats, per state held the drawn frames' median and p95 ms and the GPU's (under
+   * ?diag or ?gputime), and what the floor has shed (governor.ts, THE REPORT).
    */
   governor: IslandGovernor;
   /** Frees the island; the renderer stays for the next one. */
@@ -1604,4 +1621,8 @@ export interface ArrivalShown {
 export interface MountOptions {
   /** The address's query, for the debug switches. Default: location.search. */
   search?: string;
+  /** The governor's first tier (governor.ts, THE START): a tier 0 to 3, or 'floor' (FLOOR_TIER, the lowest that
+   *  moves: a phone's picture going live). It wins over the start rule; ?starttier= and ?tier win over it. The
+   *  governor climbs from there on comfortable frames. Default: the start rule (the adapter, pixels, cores). */
+  startTier?: number | 'floor';
 }

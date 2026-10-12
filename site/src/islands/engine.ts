@@ -2,7 +2,9 @@
 import { Color, Group, Mesh, Plane, SRGBColorSpace, Scene, Vector3, type Material, type Object3D } from 'three/webgpu';
 import { CameraRig, ORBIT_PRESETS, parseEye, resolveCollider, type Bounds, type EyePose, type RigCollider, type Vantage } from './camera';
 import { fileHeight, fileHeightTexture, makePatches, type Patches } from './cdlod';
-import { IslandGovernor } from './governor';
+import { FLOOR_AA, IslandGovernor, type DeviceInputs, type StartTier } from './governor';
+/** The lowest tier that moves (governor.ts, THE FLOOR), for a page that mounts with `startTier`. */
+export { FLOOR_TIER } from './governor';
 import { groundTextureUrls, makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
 import { makeLight } from './light';
@@ -112,6 +114,40 @@ function probeDisplay(): { stop: () => number[]; enough: () => Promise<void> } {
   };
 }
 
+/** What the governor's start rule reads (governor.ts, THE START): the adapter's string (WebGL's renderer, unmasked
+ *  where allowed, on the context the renderer already has; WebGPU's adapter info, which Chrome gives as vendor and
+ *  architecture only), the drawing buffer's pixels at tier 0, cores and memory. ?adapter=<string> (lab) in place. */
+function deviceInputs(renderer: unknown, canvas: HTMLCanvasElement, backend: 'webgpu' | 'webgl2', asked: string | null): DeviceInputs {
+  let adapter = '';
+  let fallback = false;
+  try {
+    if (backend === 'webgl2') {
+      const gl = canvas.getContext('webgl2');
+      const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+      if (gl) adapter = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    } else {
+      type Info = { vendor?: string; architecture?: string; device?: string; description?: string; isFallbackAdapter?: boolean };
+      const i = (renderer as unknown as { backend?: { device?: { adapterInfo?: Info } } }).backend?.device?.adapterInfo;
+      if (i) {
+        adapter = [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ');
+        fallback = i.isFallbackAdapter === true;
+      }
+    }
+  } catch {
+    // no string: the rule reads an unknown part (tier 0)
+  }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return {
+    adapter: asked ?? adapter,
+    backend,
+    pixels: Math.round(Math.max(1, window.innerWidth) * dpr) * Math.round(Math.max(1, window.innerHeight) * dpr),
+    cores: nav.hardwareConcurrency || null,
+    memory: nav.deviceMemory ?? null,
+    fallback: asked === null && fallback,
+  };
+}
+
 export async function mountIsland(host: HTMLElement, def: IslandDef, opts: MountOptions = {}): Promise<IslandHandle> {
   if (mounted) throw new Error(`island: ${mounted.ctx.def.id} is mounted; dispose it before mounting ${def.id}`);
   const search = opts.search ?? location.search;
@@ -170,7 +206,7 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
   };
 
   try {
-    handle = await mount(host, def, q, search);
+    handle = await mount(host, def, q, search, opts.startTier ?? null);
     mounted = handle;
     readyDone();
     return handle;
@@ -180,12 +216,12 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
   }
 }
 
-async function mount(host: HTMLElement, def: IslandDef, q: URLSearchParams, search: string): Promise<IslandHandle> {
+async function mount(host: HTMLElement, def: IslandDef, q: URLSearchParams, search: string, startTier: StartTier | null): Promise<IslandHandle> {
   mark('mount');
   const probe = probeDisplay();
   const governor = new IslandGovernor(search);
   try {
-    return await build(host, def, q, probe, governor);
+    return await build(host, def, q, probe, governor, startTier);
   } catch (e) {
     probe.stop();
     governor.dispose();
@@ -199,6 +235,7 @@ async function build(
   q: URLSearchParams,
   probe: ReturnType<typeof probeDisplay>,
   governor: IslandGovernor,
+  startTier: StartTier | null,
 ): Promise<IslandHandle> {
 
   // ---- the slab's numbers, from the heights' header or the island's own extent
@@ -302,10 +339,38 @@ async function build(
 
   // ---- the renderer (the page's one), the heights
   const [shared, heightfield] = await Promise.all([
-    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near }).then((r) => (mark('renderer'), r)),
+    acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near, timestamps: q.has('diag') || q.has('gputime') }).then((r) => (mark('renderer'), r)),
     (def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null)).then((h) => (mark('heights'), h)),
   ]);
   const { renderer, canvas, backend } = shared;
+
+  // ---- the antialias asked (the frame is made below) and the governor's first tier (governor.ts, THE START), before
+  // the island is built, so what an island reads of ctx.governor.tier at its build is the tier it starts at.
+  // The island's antialias (`def.antialias`, default MSAA), ?aa= over it. The governor's antialias step gives MSAA up
+  // for `def.antialiasStep` at full pixels before any pixel is given up, where the island asks for it and nothing
+  // holds the antialias; the floor's (THE FLOOR) for `def.antialiasStep` or FLOOR_AA on any MSAA island ?aa= leaves.
+  const aaAsked = q.get('aa') as Antialias | null;
+  const aaHeld = aaAsked !== null && ANTIALIASES.includes(aaAsked);
+  const islandAA: Antialias = aaHeld ? (aaAsked as Antialias) : (def.antialias ?? 'msaa');
+  const aaStep: Antialias | null = def.antialiasStep ?? null;
+  governor.aaStep = islandAA === 'msaa' && !aaHeld && aaStep !== null;
+  governor.aaFloor = islandAA === 'msaa' && !aaHeld;
+  governor.setStart(deviceInputs(renderer, canvas, backend, q.get('adapter')), startTier, q.get('starttier'), governor.aaFloor);
+  /** the GPU's ms a drawn frame (?diag, ?gputime): three's timestamp queries, read back after the frame (WebGPU) */
+  const gpuTimer = (renderer.backend as unknown as { trackTimestamp?: boolean }).trackTimestamp === true;
+  let gpuReading = false;
+  const readGpu = (): void => {
+    if (gpuReading) return;
+    gpuReading = true;
+    const r = renderer as unknown as { resolveTimestampsAsync(type?: string): Promise<number | undefined> };
+    void Promise.all([r.resolveTimestampsAsync('render'), r.resolveTimestampsAsync('compute')]).then(
+      ([a, b]) => {
+        gpuReading = false;
+        governor.gpu((a ?? 0) + (b ?? 0));
+      },
+      () => (gpuReading = false),
+    );
+  };
   // ?exposure=<e>: the lab's override (the exposure check prints the one that matches his photograph)
   const exposure = Number(q.get('exposure')) || (def.light?.exposure ?? 1);
   renderer.toneMappingExposure = exposure;
@@ -660,16 +725,8 @@ async function build(
   const lensK1 = (): number => (!cut || q.get('lens') === 'off' ? 0 : (k1Asked ?? door?.photo?.k1 ?? 0));
   cover?.(0, ctx);
 
-  // ---- the frame
-  // the island's antialias (`def.antialias`, default MSAA), ?aa= over it; the governor's antialias step gives MSAA
-  // up for `def.antialiasStep` at full pixels before any pixel is given up (governor.ts), where the island asks for
-  // it and nothing holds the antialias
-  const aaAsked = q.get('aa') as Antialias | null;
-  const aaHeld = aaAsked !== null && ANTIALIASES.includes(aaAsked);
-  const islandAA: Antialias = aaHeld ? (aaAsked as Antialias) : (def.antialias ?? 'msaa');
-  const aaStep: Antialias | null = def.antialiasStep ?? null;
-  governor.aaStep = islandAA === 'msaa' && !aaHeld && aaStep !== null;
-  const aaWanted = (): Antialias => (governor.aaStep && governor.postAA && aaStep ? aaStep : islandAA);
+  // ---- the frame (its antialias: above, at the governor's start)
+  const aaWanted = (): Antialias => (governor.postAA && (governor.aaStep || governor.aaFloor) ? (aaStep ?? FLOOR_AA) : islandAA);
   const covAsked = q.get('coverage');
   const frame = makeFrame(renderer, scene, camera, aaWanted(), sky?.background ?? null, covAsked === 'dither' || covAsked === 'hash' ? covAsked : 'half');
   // the plinth under a sky: the air's colour below the slab, darkened (its albedo, and its floor as shown)
@@ -828,6 +885,7 @@ async function build(
         dirty = false;
         draw(dt);
         drew = true;
+        if (gpuTimer) readGpu();
       }
       lastDrawn = now;
       landed?.();
@@ -1455,7 +1513,11 @@ async function build(
   mark('compile');
   // the antialias step makes the scene pass's shaders again on this thread (renderer.ts, the antialias), about as
   // long as the reveal's took: it is offered only where that was short, so a slow frame is never traded for a freeze
-  if (frame.compileMs.build > AA_STEP_BUILD_MS) governor.aaStep = false;
+  // (the floor's likewise; a rule's start at the floor took it already, made by the reveal's compile)
+  if (frame.compileMs.build > AA_STEP_BUILD_MS) {
+    governor.aaStep = false;
+    if (!governor.postAA) governor.aaFloor = false;
+  }
   revealed = true;
   const before = pipelineCount();
   light.invalidate();
@@ -1501,6 +1563,9 @@ async function build(
     depth: shared.depth,
     antialias: frame.antialias === 'msaa' ? 'msaa 4x' : frame.antialias,
     postAA: governor.postAA,
+    start: governor.start,
+    floor: governor.floor,
+    floorLock: governor.floorLock,
     shadowMap: light.sun.shadow.mapSize.x,
     toneMapping: def.light?.tone === 'neutral' ? 'Khronos neutral' : 'ACES filmic',
     exposure: renderer.toneMappingExposure,
