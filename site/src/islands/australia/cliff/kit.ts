@@ -120,6 +120,8 @@ interface KitMeta { q: number; scans: ScanMeta[] }
 interface Lib { pos: Int16Array; uv: Uint16Array; index: Uint32Array; cols: Uint32Array; remap: Int32Array }
 interface Piece { k: number; s: number; len: number; y: number; h: number; u0: number; v0: number; sv: number; mirror: boolean; bias: number; tier: number; id: number }
 
+/** (round seven) The kit's material once built, for cliff/photo.ts's layer (?rockphoto=on). */
+export let kitMaterial: MeshStandardNodeMaterial | null = null;
 export const report = { pieces: 0, chunks: 0, triangles: [0, 0], fine: 0, ms: 0, sink: SINK, slice: 0 };
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -542,6 +544,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   // ---- the material
   const material = new MeshStandardNodeMaterial();
   material.name = 'australia cliff kit';
+  kitMaterial = material;
   const T: N = texture(diff, uv());
   const NM: N = texture(nor, uv());
   const Ng: N = normalize(normalWorldGeometry);

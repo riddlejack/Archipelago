@@ -121,8 +121,13 @@ export async function build(ctx: IslandContext): Promise<void> {
     m.dispose();
   }
   ctx.onDispose(() => material.dispose());
-  // round six, trial 3: his cover projected onto wall A's stretch from his camera (cliff/photo.ts)
-  if (!flat && ctx.query.get('rock') === 'photo') await photoRock(ctx, material, walls);
+  // His cover projected onto the face in his frame from his camera for Enter's last metres (cliff/photo.ts), over the
+  // kit and the painted face round it: ?rockphoto=on (round seven: behind a switch for his look at Enter, not ruled)
+  if (!flat && (ctx.query.get('rockphoto') === 'on' || ctx.query.get('rock') === 'photo')) {
+    const { kitMaterial } = await import('./cliff/kit');
+    const kit = ctx.query.get('rock') !== 'old' && kitMaterial;
+    await photoRock(ctx, [{ material, station: true }, ...(kit ? [{ material: kit, station: false }] : [])], walls);
+  }
 
   group = new ClippingGroup();
   group.name = 'australia cliff';

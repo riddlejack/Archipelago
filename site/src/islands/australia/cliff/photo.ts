@@ -1,4 +1,4 @@
-// Trial 3 of round six (?rock=photo): his cover projected onto wall A's stretch (s 34 to 186) from his solved camera,
+// Trial 3 of round six (?rock=photo; round seven: ?rockphoto=on over the kit, cliff.ts): his cover projected onto wall A's stretch (s 34 to 186) from his solved camera,
 // an hour's look at whether his own photograph can be the cliff for the view Enter arrives at.
 //
 // The camera is the cut's last frame (arrival.ts PHOTO, AXIS_TARGET, PHOTO_ROLL; camera.ts aim + rotateZ; engine.ts
@@ -24,7 +24,7 @@
 // Its cost: the face's own shader still runs under it (the output is mixed at the end), plus one RGBA16F texture of
 // the crop (colour and his depth) sampled once; the crop is decoded, inverted and rasterised at mount.
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, RGBAFormat, Vector3, type NodeMaterial } from 'three/webgpu';
-import { attribute, dFdx, dFdy, dot, float, min, mix, normalize, output, positionWorld, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, dFdx, dFdy, dot, float, min, mix, normalize, output, positionWorld, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { beforeToneMapping } from '../../renderer';
 import type { IslandContext } from '../../types';
 import { AXIS_TARGET, PHOTO, PHOTO_ROLL } from '../arrival';
@@ -36,6 +36,8 @@ type N = any;
 const VANTAGE: [number, number, number] = [399.05, 49.87, -161.76];
 const STRETCH: [number, number] = [34, 186];
 const FADE_S = 20;
+/** (round seven) How far from his vantage the layer has faded out (metres; the descent's last metres). */
+const FADE_EYE = 40;
 const PAD = 32;
 
 /** His camera as the cut's last frame has it: world to camera, and a world point to his pixels. */
@@ -163,7 +165,12 @@ function depthMap(ctx: IslandContext, walls: Wall[], project: (x: number, y: num
 
 /** Load, invert and rasterise, then mix his photograph into the face's material. Leaves the material as it is if the
  *  photograph cannot be had. */
-export async function photoRock(ctx: IslandContext, material: NodeMaterial, walls: Wall[]): Promise<void> {
+/** Each target: a material whose output takes his pixels; `station` when its geometry carries the face's `cliff`
+ *  attribute (s in x, the painted face), so the stretch's 20 m fades apply; the kit's rock has none and is held by the
+ *  frame, seen and facing tests alone. */
+export interface PhotoTarget { material: NodeMaterial; station: boolean }
+
+export async function photoRock(ctx: IslandContext, targets: PhotoTarget[], walls: Wall[]): Promise<void> {
   const t0 = performance.now();
   const wall = walls[0];
   const { view, project } = photoCamera();
@@ -242,9 +249,6 @@ export async function photoRock(ctx: IslandContext, material: NodeMaterial, wall
   const photo: N = sample.rgb;
   // the tests, each 0..1
   const inFrame: N = smoothstep(0, 16, min(min(px, float(cw).sub(px)), min(py, float(ch).sub(py)))).mul(step(1, zc));
-  const A: N = attribute('cliff', 'vec4');
-  const s: N = A.x;
-  const inStretch: N = step(s, 9999).mul(smoothstep(sa, sa + FADE_S, s)).mul(float(1).sub(smoothstep(sb - FADE_S, sb, s)));
   const tol: N = zc.mul(0.005).add(1.5);
   const seen: N = float(1).sub(smoothstep(tol, tol.mul(2), zc.sub(sample.a)));
   const facing: N = smoothstep(c0, c1, dot(normalize(attribute('normal', 'vec3')), normalize(uEye.sub(positionWorld))));
@@ -255,12 +259,23 @@ export async function photoRock(ctx: IslandContext, material: NodeMaterial, wall
   const jy: N = dFdy(pp);
   const dens: N = jx.x.mul(jy.y).sub(jx.y.mul(jy.x)).abs().sqrt();
   const holds: N = m1 > 0 ? smoothstep(m0, m1, dens) : float(1);
-  const wgt: N = inStretch.mul(inFrame).mul(seen).mul(facing).mul(holds);
-  const m = material as unknown as { outputNode: N; needsUpdate: boolean };
-  m.outputNode =
-    ctx.query.get('photodebug') === '1'
-      ? vec4(vec3(seen.mul(facing), holds, inStretch.mul(inFrame)).mul(0.8).add(0.02), output.a)
-      : vec4(mix(output.rgb, photo, wgt), output.a);
-  m.needsUpdate = true;
+  // (round seven) for the arrival only: full at his vantage, gone FADE metres from it (?photofade=<m>, 0 always on), so
+  // it comes in over the descent's last metres and the cut to his photograph meets his own rock
+  const fadeM = Number(ctx.query.get('photofade') ?? FADE_EYE);
+  const near: N = fadeM > 0 ? float(1).sub(smoothstep(fadeM * 0.25, fadeM, cameraPosition.distance(uEye))) : float(1);
+  for (const { material, station } of targets) {
+    let inStretch: N = float(1);
+    if (station) {
+      const s: N = attribute('cliff', 'vec4').x;
+      inStretch = step(s, 9999).mul(smoothstep(sa, sa + FADE_S, s)).mul(float(1).sub(smoothstep(sb - FADE_S, sb, s)));
+    }
+    const wgt: N = inStretch.mul(inFrame).mul(seen).mul(facing).mul(holds).mul(near);
+    const m = material as unknown as { outputNode: N; needsUpdate: boolean };
+    m.outputNode =
+      ctx.query.get('photodebug') === '1'
+        ? vec4(vec3(seen.mul(facing), holds, inStretch.mul(inFrame)).mul(0.8).add(0.02), output.a)
+        : vec4(mix(output.rgb, photo, wgt), output.a);
+    m.needsUpdate = true;
+  }
   console.info(`australia rock=photo: crop ${x0},${y0} ${cw}x${ch}, made in ${(performance.now() - t0).toFixed(0)} ms`);
 }
