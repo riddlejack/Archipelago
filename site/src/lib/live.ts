@@ -7,4 +7,7 @@
 //
 // October 10, 2026: Jack ruled that the site can go live with Australia hidden until Australia meets his bar
 // (docs/photography-run/islands/round-six.md, "The goal").
-export const HIDDEN_ROOMS: readonly string[] = ['australia'];
+//
+// October 12, 2026: Jack reviews every room on one build (round-seven.md, "One place for him to look"), so a review
+// build (PUBLIC_REVIEW=1 at build time, tools/ship/review-build.sh) hides nothing. A publish build never sets it.
+export const HIDDEN_ROOMS: readonly string[] = import.meta.env.PUBLIC_REVIEW === '1' ? [] : ['australia'];

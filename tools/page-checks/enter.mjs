@@ -36,7 +36,7 @@
 //
 // Exit 0 when clean; 1 when no island or no descent came up; 3 on a console error or warning or page exception;
 // 4 on a pop (a mean difference over 6 levels between the covered frame and a room frame before it clears), a
-// covered frame more than 6 levels off the descent's colour, or no room (or no arrival cover) after the descent.
+// covered frame more than 6 levels off the descent's colour (when the descent does not cut to a photograph), or no room (or no arrival cover) after the descent.
 // The frame numbers are printed, not judged: headless frames are not his screen, the GPU is shared, and the
 // screencast costs a little (CAST=0 records the frames' times with no screencast; no strip and no pop then).
 // Needs ffmpeg on the PATH. Environment: WIDTH, HEIGHT, DPR as island.mjs (2000, 1200, 2).
@@ -177,7 +177,7 @@ for (let i = 0; i < 60; i++) {
   if ((await page.ev('getComputedStyle(document.querySelector("canvas")).opacity')) === '1') break;
   await sleep(50);
 }
-const door = await page.ev('(() => { const d = __island.handle && __island.handle.ctx.def.descent; return d ? { seconds: d.seconds ?? 3.5, colour: d.colour ?? null } : null; })()') ?? (watchMs ? { seconds: 0, colour: null } : null);
+const door = await page.ev('(() => { const d = __island.handle && __island.handle.ctx.def.descent; return d ? { seconds: d.seconds ?? 3.5, colour: d.colour ?? null, photo: (d.photo && d.photo.id) || (d.arrival === "cut" ? "cut" : null) } : null; })()') ?? (watchMs ? { seconds: 0, colour: null } : null);
 if (!door) {
   console.error('the island has no def.descent');
   await finish(1);
@@ -351,7 +351,9 @@ if (CAST && frames.length) {
     if (last) {
       const a = rgbOf(last.buf);
       const pop = { covered: { ms: last.ms, mean: meanOf(a) }, room: [] };
-      if (door.colour) {
+      // A descent that cuts to his photograph (descent.photo, or arrival 'cut') ends on the photograph, not on its colour: the colour is
+      // then only a fallback the door may carry (Australia's, October 12), so the covered frame is not judged by it.
+      if (door.colour && !door.photo) {
         const c = [1, 3, 5].map((k) => parseInt(door.colour.slice(k, k + 2), 16));
         const flat = Buffer.alloc(a.length);
         for (let i = 0; i < flat.length; i++) flat[i] = c[i % 3];

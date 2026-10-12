@@ -1,0 +1,18 @@
+# Cloudflare Pages response headers, copied into the build by tools/ship/deploy.sh (islands-ship-r7, October 12, 2026).
+# The pages.dev addresses (the preview, and production's own pages.dev name) are never indexed; the custom domain is
+# indexed or not by the pages' own meta tags.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+# The islands' data. Cloudflare compresses only listed types and octet-stream is not one; served as protobuf (a
+# listed binary type; the engine reads the bytes and ignores the type) a visit fetches 30 to 45% fewer bytes of it.
+# Checked with `wrangler pages dev` (October 12): the type set, the response compressed.
+/_islands/*.bin
+  Content-Type: application/x-protobuf
+
+# Astro's hashed bundles never change under their names.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
