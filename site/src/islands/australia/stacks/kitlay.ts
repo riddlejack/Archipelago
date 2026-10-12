@@ -36,6 +36,8 @@ export interface LayInput {
   pos: Float32Array;
   tint: Float32Array;
   shade: Float32Array;
+  /** pitted, clay cap, weed, stain (loft.ts) */
+  mark: Float32Array;
   index: Uint32Array;
   stacks: StackIn[];
   meta: HeightsMeta;
@@ -50,7 +52,7 @@ export interface LayInput {
   /** Measure the silhouettes from his camera, before against after. */
   sil: boolean;
 }
-export interface KitChunk { stack: string; k: number; sec: number; level: number; pos: Float32Array; nor: Int8Array; fnor: Int8Array; uv: Uint16Array; col: Uint8Array; lit: Uint8Array; index: Uint16Array | Uint32Array; tris: number; box: number[] }
+export interface KitChunk { stack: string; k: number; sec: number; level: number; pos: Float32Array; /** the morph to the far shape: (target - position) / MO, and the stack's index / 16 */ kmo: Int16Array; nor: Int8Array; fnor: Int8Array; uv: Uint16Array; col: Uint8Array; lit: Uint8Array; index: Uint16Array | Uint32Array; tris: number; box: number[] }
 export interface SilRow { stack: string; rows: number; maxL: number; maxR: number; p95: number; out: number; dump?: number[][] }
 export interface LayOutput {
   chunks: KitChunk[];
@@ -59,10 +61,22 @@ export interface LayOutput {
   sinkD: Float32Array;
   /** Which stack (index into the input's stacks) each moved vertex belongs to */
   sinkK: Uint8Array;
+  /** The loft's paint per pixel (r7, stacks-3): every stack's sheet of (bearing, height) in one atlas, NB wide, the
+   *  stacks' rows one over another. a: tint r, g, b and the bed coordinate (half floats); b: sky, sun, pitted, clay
+   *  (bytes). st: per input stack, its centre x, z, its rows' lowest world y and its first row (all 0 if none). */
+  paint: { w: number; h: number; a: Uint16Array; b: Uint8Array; st: number[] };
   report: { ms: number; sheetMs: number; layMs: number; pieces: number; triangles: number; vertices: number; stacks: Record<string, { pieces: number; triangles: number; girth: number; top: number }>; sil: SilRow[] };
 }
 
 const TAU = Math.PI * 2;
+/** The sheet's paint channels: tint (3), sky, sun, wet, bed coordinate, pitted, clay. */
+const AC = 9;
+/** The morph's delta is stored over this (metres) in 16 bits. */
+export const MO = 4;
+/** At the far end of the morph (stacks/kit.ts) the relief is kept at this share, and the loft sinks this share of
+ *  its near sink: enough that overlapping pieces and the loft never meet in one depth. */
+export const FAR_KEEP = 0.15;
+export const FAR_SINK = 0.2;
 /** The sheet's bearings and its height step (metres). */
 const NB = 512;
 const DYS = 0.25;
@@ -99,6 +113,19 @@ const MIX = [
   [0.2, 0.4, 0.4],
   [0.3, 0.45, 0.25],
 ];
+
+/** A float to a half float's bits (round to nearest; the paint's range only, no denormals). */
+const f32 = new Float32Array(1);
+const u32 = new Uint32Array(f32.buffer);
+function half(x: number): number {
+  f32[0] = x;
+  const b = u32[0];
+  const sgn = (b >>> 16) & 0x8000;
+  const e = ((b >>> 23) & 0xff) - 112;
+  if (e <= 0) return sgn;
+  if (e >= 31) return sgn | 0x7c00;
+  return sgn | Math.min(0x7bff, (e << 10) + (((b & 0x7fffff) + 0x1000) >>> 13));
+}
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -252,8 +279,10 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
     const yLo = inp.level - 1.5;
     const NY = Math.ceil((st.box[4] + 1 - yLo) / DYS) + 1;
     const raw = new Float32Array(NY * NB).fill(-1);
-    const A = new Float32Array(NY * NB * 6);
-    const splat = (x: number, y: number, z: number, v: number): void => {
+    const A = new Float32Array(NY * NB * AC);
+    // (stacks-3) the paint interpolated across the triangle (weights of its corners), so the bed coordinate's
+    // whole numbers, the partings, land where the loft has them
+    const splat = (x: number, y: number, z: number, ia: number, ib: number, ic: number, wa: number, wb: number, wc: number): void => {
       const dx = x - st.x;
       const dz = z - st.z;
       const r = Math.hypot(dx, dz);
@@ -263,12 +292,10 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
       const i = ry * NB + b;
       if (r <= raw[i]) return;
       raw[i] = r;
-      A[i * 6] = tint[v * 3];
-      A[i * 6 + 1] = tint[v * 3 + 1];
-      A[i * 6 + 2] = tint[v * 3 + 2];
-      A[i * 6 + 3] = shade[v * 4];
-      A[i * 6 + 4] = shade[v * 4 + 1];
-      A[i * 6 + 5] = shade[v * 4 + 2];
+      const o = i * AC;
+      for (let c = 0; c < 3; c++) A[o + c] = tint[ia * 3 + c] * wa + tint[ib * 3 + c] * wb + tint[ic * 3 + c] * wc;
+      for (let c = 0; c < 4; c++) A[o + 3 + c] = shade[ia * 4 + c] * wa + shade[ib * 4 + c] * wb + shade[ic * 4 + c] * wc;
+      for (let c = 0; c < 2; c++) A[o + 7 + c] = inp.mark[ia * 4 + c] * wa + inp.mark[ib * 4 + c] * wb + inp.mark[ic * 4 + c] * wc;
     };
     for (let t = 0; t < nt; t++) {
       if (owner[t] !== k) continue;
@@ -286,11 +313,11 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
       const mx = (pos[a] + pos[b] + pos[c]) / 3 - st.x;
       const mz = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3 - st.z;
       if ((fx * mx + fz * mz) / (fl * (Math.hypot(mx, mz) || 1)) < 0.15) continue;
-      // the corners, the edges' middles and the middle: the bins are about as fine as the loft
-      for (const [p, q, v] of [[a, a, ia], [b, b, ib], [c, c, ic], [a, b, ia], [b, c, ib], [c, a, ic]] as [number, number, number][]) {
-        splat((pos[p] + pos[q]) / 2, (pos[p + 1] + pos[q + 1]) / 2, (pos[p + 2] + pos[q + 2]) / 2, v);
+      // a barycentric grid of 15 points: the bins are about as fine as the loft
+      for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4 - i; j++) {
+        const wb = i / 4, wc = j / 4, wa = 1 - wb - wc;
+        splat(pos[a] * wa + pos[b] * wb + pos[c] * wc, pos[a + 1] * wa + pos[b + 1] * wb + pos[c + 1] * wc, pos[a + 2] * wa + pos[b + 2] * wb + pos[c + 2] * wc, ia, ib, ic, wa, wb, wc);
       }
-      splat(mx + st.x, (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3, mz + st.z, ia);
     }
     // the top: per bearing, the highest row with wall
     const topRow = new Int32Array(NB).fill(-1);
@@ -312,7 +339,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
           const i0 = (prev < 0 ? r : prev) * NB + b;
           const i1 = r * NB + b;
           raw[i] = raw[i0] * (1 - t) + raw[i1] * t;
-          for (let c = 0; c < 6; c++) A[i * 6 + c] = A[i0 * 6 + c] * (1 - t) + A[i1 * 6 + c] * t;
+          for (let c = 0; c < AC; c++) A[i * AC + c] = A[i0 * AC + c] * (1 - t) + A[i1 * AC + c] * t;
         }
         prev = r;
       }
@@ -320,7 +347,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
       colHas[b] = 1;
       for (let q = prev + 1; q < NY; q++) {
         raw[q * NB + b] = raw[prev * NB + b];
-        A.copyWithin((q * NB + b) * 6, (prev * NB + b) * 6, (prev * NB + b) * 6 + 6);
+        A.copyWithin((q * NB + b) * AC, (prev * NB + b) * AC, (prev * NB + b) * AC + AC);
       }
     }
     if (lastFilled < 0) continue;
@@ -338,7 +365,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
             const o = r * NB;
             const i = o + ((b0 + g) % NB);
             raw[i] = raw[o + b0] * (1 - t) + raw[o + b1] * t;
-            for (let c = 0; c < 6; c++) A[i * 6 + c] = A[(o + b0) * 6 + c] * (1 - t) + A[(o + b1) * 6 + c] * t;
+            for (let c = 0; c < AC; c++) A[i * AC + c] = A[(o + b0) * AC + c] * (1 - t) + A[(o + b1) * AC + c] * t;
           }
         }
       }
@@ -500,6 +527,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
     if (!sh || !list.length) return null;
       const P: number[] = [];
       const NR: number[] = [];
+      const KM: number[] = [];
       const UV: number[] = [];
       const AT: number[] = [];
       const FN: number[] = [];
@@ -559,7 +587,8 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
               const dr = (dd + p.bias) * GAIN;
               const back = RELIEF[0] + (SIL_RELIEF[0] - RELIEF[0]) * w;
               const front = RELIEF[1] + (SIL_RELIEF[1] - RELIEF[1]) * w;
-              let out = (dr < 0 ? -back * Math.tanh(-dr / back) : front * Math.tanh(dr / front)) - dive;
+              const rel = dr < 0 ? -back * Math.tanh(-dr / back) : front * Math.tanh(dr / front);
+              let out = rel - dive;
               // where the cover falls the rock goes under the loft (which stays where it was there)
               const under = Rl - Rs - inp.sink * cov * (1 - SIL_KEEP * w) - GAP;
               const keep = smooth(0.3, 0.85, cov);
@@ -568,21 +597,31 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
               const py = y + (ny / nl) * out;
               const pz = st.z + Rs * Math.sin(th) + (nz / nl) * out;
               P.push(px, py, pz);
+              // (stacks-3) the far shape the vertex stage morphs to (stacks/kit.ts): on the loft's own outline (the raw
+              // sheet), the relief kept at FAR_KEEP, the edges still diving, under the loft where the cover falls
+              {
+                let oT = FAR_KEEP * rel - dive;
+                const underT = -inp.sink * cov * (1 - SIL_KEEP * w) * FAR_SINK - GAP;
+                if (keep < 1 && oT > underT) oT = underT + keep * (oT - underT);
+                const q = 32767 / MO;
+                const cl = (x: number): number => Math.max(-32767, Math.min(32767, Math.round(x * q)));
+                KM.push(cl(st.x + Rl * Math.cos(th) + (nx / nl) * oT - px), cl(y + (ny / nl) * oT - py), cl(st.z + Rl * Math.sin(th) + (nz / nl) * oT - pz), Math.round((k / 16) * 32767));
+              }
               box[0] = Math.min(box[0], px); box[1] = Math.min(box[1], py); box[2] = Math.min(box[2], pz);
               box[3] = Math.max(box[3], px); box[4] = Math.max(box[4], py); box[5] = Math.max(box[5], pz);
               NR.push(0, 0, 0);
               FN.push(read(sh.NF, 3, sh.NY, bb, ry, 0), read(sh.NF, 3, sh.NY, bb, ry, 1), read(sh.NF, 3, sh.NY, bb, ry, 2));
               UV.push(L.uv[v * 2], 65535 - L.uv[v * 2 + 1]);
-              let c0 = read(sh.A, 6, sh.NY, bb, ry, 0);
-              let c1 = read(sh.A, 6, sh.NY, bb, ry, 1);
-              let c2 = read(sh.A, 6, sh.NY, bb, ry, 2);
+              let c0 = read(sh.A, AC, sh.NY, bb, ry, 0);
+              let c1 = read(sh.A, AC, sh.NY, bb, ry, 1);
+              let c2 = read(sh.A, AC, sh.NY, bb, ry, 2);
               if (inp.debug === 'pieces') {
                 const h = ((p.s * 7.13 + p.y * 3.1) * 0.618034) % 1;
                 (c0 = 0.05 + 0.5 * h), (c1 = 0.05 + 0.5 * ((h * 7) % 1)), (c2 = 0.05 + 0.5 * ((h * 13) % 1));
               } else if (inp.debug === 'sil') {
                 (c0 = 0.05 + 0.6 * w), (c1 = 0.05 + 0.6 * cov), (c2 = 0.05);
               }
-              AT.push(c0, c1, c2, read(sh.A, 6, sh.NY, bb, ry, 3), read(sh.A, 6, sh.NY, bb, ry, 4), read(sh.A, 6, sh.NY, bb, ry, 5), w, cov);
+              AT.push(c0, c1, c2, read(sh.A, AC, sh.NY, bb, ry, 3), read(sh.A, AC, sh.NY, bb, ry, 4), read(sh.A, AC, sh.NY, bb, ry, 5), w, cov);
               // nothing over the crown's rim (the loft's cap and crown are the stack's top)
               const yt = sh.yTop[Math.round(((bb % NB) + NB) % NB) % NB];
               keepV.push(y > yt - 0.6 ? -1 : cov);
@@ -627,7 +666,7 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
         lit[i * 4 + 3] = u8(AT[i * 8 + 7]);
       }
       const ix = nvk > 65535 ? Uint32Array.from(IX) : Uint16Array.from(IX);
-      return { stack: st.name, k, sec, level: lv, pos: Float32Array.from(P), nor: norOut, fnor, uv: Uint16Array.from(UV), col, lit, index: ix, tris: IX.length / 3, box };
+      return { stack: st.name, k, sec, level: lv, pos: Float32Array.from(P), kmo: Int16Array.from(KM), nor: norOut, fnor, uv: Uint16Array.from(UV), col, lit, index: ix, tris: IX.length / 3, box };
   }
 
   // ---- the laying, stack by stack (deterministic)
@@ -830,6 +869,24 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
       report.sil.push({ dump, stack: st.name, rows: d.length, maxL: +maxL.toFixed(2), maxR: +maxR.toFixed(2), p95: +(d[Math.floor(d.length * 0.95)] ?? 0).toFixed(2), out: outN });
     }
   }
+  // ---- (stacks-3) the paint atlas: each stack's sheet of the loft's paint, its rows one over another
+  const st4: number[] = new Array(inp.stacks.length * 4).fill(0);
+  let PH = 0;
+  for (let k = 0; k < inp.stacks.length; k++) if (sheets[k]) (st4[k * 4] = sheets[k].cx), (st4[k * 4 + 1] = sheets[k].cz), (st4[k * 4 + 2] = sheets[k].yLo), (st4[k * 4 + 3] = PH), (PH += sheets[k].NY);
+  const pa = new Uint16Array(NB * PH * 4);
+  const pb = new Uint8Array(NB * PH * 4);
+  for (let k = 0; k < inp.stacks.length; k++) {
+    const sh = sheets[k];
+    if (!sh) continue;
+    const o = st4[k * 4 + 3] * NB;
+    for (let i = 0; i < sh.NY * NB; i++) {
+      const j = (o + i) * 4;
+      const A = sh.A;
+      pa[j] = half(A[i * AC]), pa[j + 1] = half(A[i * AC + 1]), pa[j + 2] = half(A[i * AC + 2]), pa[j + 3] = half(A[i * AC + 6]);
+      const u8 = (x: number): number => Math.max(0, Math.min(255, Math.round(x * 255)));
+      pb[j] = u8(A[i * AC + 3]), pb[j + 1] = u8(A[i * AC + 4]), pb[j + 2] = u8(A[i * AC + 7]), pb[j + 3] = u8(A[i * AC + 8]);
+    }
+  }
   report.ms = performance.now() - t0;
-  return { chunks, sinkIdx: Uint32Array.from(sIdx), sinkD: Float32Array.from(sD), sinkK: Uint8Array.from(sK), report, fine: (k: number, sec: number) => buildChunk(k, sec, 0) };
+  return { chunks, sinkIdx: Uint32Array.from(sIdx), sinkD: Float32Array.from(sD), sinkK: Uint8Array.from(sK), paint: { w: NB, h: PH, a: pa, b: pb, st: st4 }, report, fine: (k: number, sec: number) => buildChunk(k, sec, 0) };
 }

@@ -7,7 +7,7 @@ import { layStacks, type KitChunk, type KitMeta, type LayInput } from './kitlay'
 let fine: ((k: number, sec: number) => KitChunk | null) | null = null;
 const send = (msg: unknown, chunks: KitChunk[], extra: ArrayBuffer[] = []): void => {
   const transfer = [...extra];
-  for (const c of chunks) for (const a of [c.pos, c.nor, c.fnor, c.uv, c.col, c.lit, c.index]) transfer.push(a.buffer as ArrayBuffer);
+  for (const c of chunks) for (const a of [c.pos, c.kmo, c.nor, c.fnor, c.uv, c.col, c.lit, c.index]) transfer.push(a.buffer as ArrayBuffer);
   (self as unknown as Worker).postMessage(msg, transfer);
 };
 
@@ -29,7 +29,7 @@ self.onmessage = async (e: MessageEvent<{ base: string; input: LayInput } | { fi
     const fetchMs = performance.now() - t0;
     const { fine: f, ...out } = layStacks(input, kit, bytes);
     fine = f;
-    send({ ok: true, out, fetchMs }, out.chunks, [out.sinkIdx.buffer as ArrayBuffer, out.sinkD.buffer as ArrayBuffer, out.sinkK.buffer as ArrayBuffer]);
+    send({ ok: true, out, fetchMs }, out.chunks, [out.sinkIdx.buffer as ArrayBuffer, out.sinkD.buffer as ArrayBuffer, out.sinkK.buffer as ArrayBuffer, out.paint.a.buffer as ArrayBuffer, out.paint.b.buffer as ArrayBuffer]);
   } catch (err) {
     (self as unknown as Worker).postMessage({ ok: false, error: String((err as Error)?.stack ?? err) });
   }

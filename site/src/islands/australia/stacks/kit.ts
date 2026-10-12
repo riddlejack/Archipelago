@@ -26,15 +26,15 @@
 // pieces or the silhouette press (red) and the cover (green); ?stackkitsink=<m>; ?stackkitlod=0 the library's fine level;
 // ?stackkitfar=0 no footprint fade (the first pass), ?stackkitfar=<a>,<b> other bounds; ?stackkitdist=<m> the far level's
 // distance. __stackkit.drawn: the kit's triangles in the frustum [fine, coarse]; .near: the stacks whose rock is drawn.
-import { BufferAttribute, BufferGeometry, Frustum, Matrix4, Mesh, MeshStandardNodeMaterial, NoColorSpace, type Object3D, type Texture } from 'three/webgpu';
-import { attribute, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, min, mix, normalize, positionWorld, smoothstep, sqrt, texture, uv, vec3, vec4 } from 'three/tsl';
+import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, Frustum, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector4, type Object3D, type Texture } from 'three/webgpu';
+import { atan, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, int, inverseSqrt, max, min, mix, modelWorldMatrix, normalize, positionLocal, positionWorld, smoothstep, sqrt, texture, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
 import { loadTexture } from '../../textures';
 import type { Creased } from './crease';
 import { BY_KEY, surveyOf } from './generate';
-import type { KitChunk, LayInput, LayOutput, StackIn } from './kitlay';
+import { FAR_SINK, MO, type KitChunk, type LayInput, type LayOutput, type StackIn } from './kitlay';
 import type { LoftResult } from './loft';
-import { groundBounce, surfAlbedo } from './material';
+import { groundBounce, loadRockTextures, rockPaint, surfAlbedo, type RockTextures } from './material';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -56,6 +56,14 @@ const MIN_HEIGHT = 10;
  *  loft's own paint and normal, so the switch moves only the relief's outline (a few decimetres, 1-2 px). */
 const FAR_M = 220;
 const HYST = 20;
+/** (stacks-3) The morph, by the camera's distance to each vertex (metres): from MORPH[0] the kit's rock runs onto the
+ *  loft's own outline (relief to FAR_KEEP of itself, kitlay.ts) and the loft comes out from behind it (to FAR_SINK of
+ *  its sink), whole by MORPH[1], short of FAR_M, so where the far level swaps the kit for the loft the two are the
+ *  same surface in the same paint (the loft's, read per pixel from the paint atlas). Near (S1, 12 m) the full relief. */
+const MORPH = [110, 200];
+/** The sheet's bearings and height step (kitlay.ts). */
+const NB = 512;
+const DYS = 0.25;
 
 export const report: { on: boolean; triangles: number[]; drawn: number[]; near: string[]; fineMs: number; ms: number; fetchMs: number; workerMs: number; applyMs: number; postMs: number; meshes: number; error: string | null; lay: LayOutput['report'] | null } = {
   on: false, triangles: [0, 0], drawn: [0, 0], near: [], fineMs: 0, ms: 0, fetchMs: 0, workerMs: 0, applyMs: 0, postMs: 0, meshes: 0, error: null, lay: null,
@@ -89,6 +97,7 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     pos: mesh.pos,
     tint: mesh.tint,
     shade: mesh.shade,
+    mark: mesh.mark,
     index: mesh.index,
     stacks: list,
     meta: ctx.def.heights!.meta,
@@ -103,7 +112,8 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
   const texP = Promise.all([
     loadTexture(`${BASE}/diff.webp`, { preview: false, name: 'australia stacks kit diffuse' }),
     loadTexture(`${BASE}/nor.webp`, { preview: false, name: 'australia stacks kit normal', colorSpace: NoColorSpace }),
-  ]);
+    loadRockTextures(ctx),
+  ] as const);
   const worker = new Worker(new URL('./kit-worker.ts', import.meta.url), { type: 'module' });
   let disposed = false;
   ctx.onDispose(() => {
@@ -124,33 +134,61 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       worker.terminate();
       return;
     }
-    const [diff, nor] = await texP;
+    const [diff, nor, rock] = await texP;
     if (disposed) return;
     ctx.onDispose(() => (diff.dispose(), nor.dispose()));
     const ta = performance.now();
     const out = msg.out;
     report.fetchMs = msg.fetchMs ?? 0;
     report.lay = out.report;
-    // the loft sinks behind a stack's rock (its own radius, so a creased vertex's copies move together) only while
-    // that rock is drawn (within FAR_M); past it the stack is the loft as it was, its positions put back exactly
-    const P = loft.getAttribute('position') as BufferAttribute;
-    const arr = P.array as Float32Array;
-    const orig = new Float32Array(out.sinkIdx.length * 2);
-    for (let i = 0; i < out.sinkIdx.length; i++) (orig[i * 2] = arr[out.sinkIdx[i] * 3]), (orig[i * 2 + 1] = arr[out.sinkIdx[i] * 3 + 2]);
+    // (stacks-3) the loft sinks behind a stack's rock in the vertex stage, never by rewriting its positions: an
+    // attribute (dx, dz, stack + 1) and a switch per stack (on while that stack's rock is drawn), scaled down to
+    // FAR_SINK over MORPH; it casts its shadow and takes it from where it stands unsunk, so the shadow map is the
+    // same with the kit or without, near or far, and is never redrawn for it
+    const sinkA = new Float32Array(loft.getAttribute('position').count * 3);
+    for (let i = 0; i < out.sinkIdx.length; i++) {
+      const v = out.sinkIdx[i] * 3;
+      (sinkA[v] = out.sinkD[i * 2]), (sinkA[v + 1] = out.sinkD[i * 2 + 1]), (sinkA[v + 2] = out.sinkK[i] + 1);
+    }
+    loft.setAttribute('ksink', new BufferAttribute(sinkA, 3));
+    const sunkU = uniformArray(new Array(list.length + 1).fill(0), 'float');
+    const loftMesh = parent.children.find((o) => (o as Mesh).geometry === loft) as Mesh | undefined;
+    if (loftMesh) {
+      const lm = loftMesh.material as MeshStandardNodeMaterial;
+      const p0: N = attribute('position', 'vec3');
+      const ks: N = attribute('ksink', 'vec3');
+      const w0: N = modelWorldMatrix.mul(vec4(p0, 1)).xyz;
+      const mo: N = ctx.query.get('stackkit3') === '0' || ctx.query.get('stackkitmorph') === '0' ? float(0) : smoothstep(MORPH[0], MORPH[1], distance(cameraPosition, w0));
+      lm.positionNode = p0.add((vec3 as N)(ks.x, 0, ks.y).mul(sunkU.element(int(ks.z))).mul((mix as N)(float(1), float(FAR_SINK), mo)));
+      (lm as unknown as { castShadowPositionNode: unknown }).castShadowPositionNode = p0;
+      (lm as unknown as { receivedShadowPositionNode: unknown }).receivedShadowPositionNode = w0;
+      lm.needsUpdate = true;
+    }
     const sunk = new Uint8Array(list.length);
     const farM = Number(ctx.query.get('stackkitdist') ?? FAR_M);
     const sinkStack = (k: number, on: boolean): void => {
       sunk[k] = on ? 1 : 0;
-      for (let i = 0; i < out.sinkIdx.length; i++) {
-        if (out.sinkK[i] !== k) continue;
-        const v = out.sinkIdx[i] * 3;
-        arr[v] = orig[i * 2] + (on ? out.sinkD[i * 2] : 0);
-        arr[v + 2] = orig[i * 2 + 1] + (on ? out.sinkD[i * 2 + 1] : 0);
-      }
-      P.needsUpdate = true;
-      ctx.shadows.invalidate();
+      (sunkU.array as number[])[k + 1] = on ? 1 : 0;
     };
-    const material = kitMaterial(ctx, diff, nor);
+    // the paint atlas: the loft's tint and bed coordinate (half floats), its sky, sun, pitted and clay (bytes)
+    const atlas = (data: Uint16Array | Uint8Array, type: typeof HalfFloatType | typeof UnsignedByteType): DataTexture => {
+      const t = new DataTexture(data, out.paint.w, out.paint.h, RGBAFormat, type);
+      t.magFilter = t.minFilter = LinearFilter;
+      t.generateMipmaps = false;
+      t.wrapS = RepeatWrapping;
+      t.wrapT = ClampToEdgeWrapping;
+      t.colorSpace = NoColorSpace;
+      t.needsUpdate = true;
+      ctx.onDispose(() => t.dispose());
+      return t;
+    };
+    const paint = {
+      a: atlas(out.paint.a, HalfFloatType),
+      b: atlas(out.paint.b, UnsignedByteType),
+      st: uniformArray(list.map((_, k) => new Vector4(...out.paint.st.slice(k * 4, k * 4 + 4))), 'vec4'),
+      h: out.paint.h,
+    };
+    const material = kitMaterial(ctx, diff, nor, rock, paint);
     ctx.onDispose(() => material.dispose());
     const make = (c: KitChunk): Mesh => {
       const m = new Mesh(geometryOf(c), material);
@@ -242,7 +280,6 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     step();
     ctx.onFrame(step);
     report.meshes = out.chunks.length;
-    ctx.shadows.invalidate();
     report.applyMs = performance.now() - ta;
     report.ms = performance.now() - t0;
   });
@@ -253,6 +290,7 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
 function geometryOf(c: KitChunk): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(c.pos, 3));
+  g.setAttribute('kmo', new BufferAttribute(c.kmo, 4, true));
   g.setAttribute('normal', new BufferAttribute(c.nor, 3, true));
   g.setAttribute('fnor', new BufferAttribute(c.fnor, 3, true));
   g.setAttribute('uv', new BufferAttribute(c.uv, 2, true));
@@ -265,10 +303,23 @@ function geometryOf(c: KitChunk): BufferGeometry {
   return g;
 }
 
-function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture): MeshStandardNodeMaterial {
+interface Paint { a: Texture; b: Texture; st: N; h: number }
+
+function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture, rock: RockTextures, paint: Paint): MeshStandardNodeMaterial {
   const debug = ctx.query.get('stackkitdebug');
   const material = new MeshStandardNodeMaterial({ metalness: 0 });
   material.name = 'australia stacks kit';
+  // (stacks-3) the morph to the far shape, by the camera's distance to the vertex (?stackkitmorph=0 leaves it out)
+  const kmo: N = attribute('kmo', 'vec4');
+  // ?stackkit3=0: neither the morph nor the paint per pixel (the second pass's look; the loft's sink stays in the vertex stage)
+  const off3 = ctx.query.get('stackkit3') === '0';
+  const morphQ = off3 ? '0' : ctx.query.get('stackkitmorph');
+  const mR = morphQ && morphQ !== '0' ? morphQ.split(',').map(Number) : MORPH;
+  if (morphQ !== '0') {
+    const p0: N = attribute('position', 'vec3');
+    const mo: N = smoothstep(mR[0], mR[1], distance(cameraPosition, modelWorldMatrix.mul(vec4(p0, 1)).xyz));
+    material.positionNode = p0.add(kmo.xyz.mul(MO).mul(mo));
+  }
   const T: N = texture(diff, uv());
   const NM: N = texture(nor, uv());
   const Ng: N = normalize(attribute('normal', 'vec3'));
@@ -292,22 +343,46 @@ function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture): MeshStand
   const farR = farQ && farQ !== '0' ? farQ.split(',').map(Number) : FAR;
   const fp: N = sqrt(max(dot(dp1, dp1), dot(dp2, dp2)));
   const far: N = farQ === '0' ? float(0) : smoothstep(farR[0], farR[1], fp).toVar();
-  const nW: N = normalize(mix(nNear, normalize(attribute('fnor', 'vec3')), far)).toVar();
-  material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+  const fnor: N = normalize(attribute('fnor', 'vec3'));
+  const nW: N = normalize(mix(nNear, fnor, far)).toVar();
   const kcol: N = attribute('kcol', 'vec4');
   const klit: N = attribute('klit', 'vec4');
-  const tint: N = kcol.rgb.mul(kcol.rgb);
-  const sky: N = kcol.a;
-  const ao: N = mix(NM.b.mul(0.45).add(0.55), float(1), far);
   // wet: the loft's swash band, and the sea's live memory at the foot (stacks/material.ts)
   let wet: N = klit.y;
   if (ctx.water) wet = max(wet, ctx.water.foamAt(positionWorld.xz).y.mul(float(1).sub(smoothstep(0.8, 3.5, positionWorld.y))));
   wet = clamp(wet, 0, 1);
-  const albedo: N = tint.mul(T.rgb.mul(2).sub(1).mul(float(DETAIL).mul(float(1).sub(far))).add(1)).mul(mix(float(1), float(0.5), wet)).toVar();
+  // (stacks-3) the loft's paint per pixel: the fragment's bearing and height about its stack's centre in the atlas,
+  // painted by the loft's own colour and normal (stacks/material.ts's rockPaint: the beds' partings, the burrowed
+  // band's pits, the grain), on the sheet's normal; the scan gives way to it by the footprint (?stackkitpaint=0: the
+  // vertex paint as before)
+  const paintOn = !off3 && ctx.query.get('stackkitpaint') !== '0';
+  const st: N = paint.st.element(int(kmo.w.mul(16).add(0.5)));
+  const bear: N = atan(p.z.sub(st.y), p.x.sub(st.x)).div(Math.PI * 2).add(0.5 / NB);
+  const pv: N = st.w.add(p.y.sub(st.z).div(DYS)).add(0.5).div(paint.h);
+  const pa: N = texture(paint.a, vec2(bear, pv));
+  const pb: N = texture(paint.b, vec2(bear, pv));
+  const tint: N = kcol.rgb.mul(kcol.rgb);
+  const sky: N = paintOn ? mix(kcol.a, pb.x, far) : kcol.a;
+  const sun: N = paintOn ? mix(klit.x, pb.y, far) : klit.x;
+  const ao: N = mix(NM.b.mul(0.45).add(0.55), float(1), far);
+  const albedoK: N = tint.mul(T.rgb.mul(2).sub(1).mul(float(DETAIL).mul(float(1).sub(far))).add(1)).mul(mix(float(1), float(0.5), wet));
+  let albedo: N = albedoK;
+  let nView: N = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
+  if (paintOn) {
+    const lp = rockPaint(ctx, rock, { bounce: null, liveWet: true }, { tint: pa.rgb, shade: vec4(pb.x, pb.y, klit.y, pa.w), mark: vec4(pb.z, pb.w, 0, 0), normal: fnor });
+    albedo = mix(albedoK, lp.albedo, far);
+    nView = normalize(mix(nView, lp.normal, far));
+  }
+  albedo = albedo.toVar();
+  material.normalNode = nView;
   material.colorNode = debug === 'pieces' || debug === 'sil' ? tint : albedo;
   material.roughnessNode = mix(float(0.95), float(0.55), wet);
   material.aoNode = sky.mul(ao);
-  (material as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (shadow: N) => vec3(shadow).mul(min(klit.x.mul(1.15), float(1)));
+  (material as unknown as { receivedShadowNode: unknown }).receivedShadowNode = (shadow: N) => vec3(shadow).mul(min(sun.mul(1.15), float(1)));
+  // the shadow read where the loft stands in front of the rock (it casts unsunk, stacks-3): out along the sheet's
+  // normal by the loft's sink at this distance
+  const moF: N = morphQ === '0' ? float(0) : smoothstep(mR[0], mR[1], distance(cameraPosition, p));
+  (material as unknown as { receivedShadowPositionNode: unknown }).receivedShadowPositionNode = p.add(fnor.mul(mix(float(SINK), float(SINK * FAR_SINK), moF)));
   const bounce: N = groundBounce(ctx, { level: ctx.water?.level ?? 0, albedo: surfAlbedo(ctx), reach: 22 }, positionWorld, nW);
   material.emissiveNode = albedo.mul(bounce).mul(sky).mul(ao);
   return material;
