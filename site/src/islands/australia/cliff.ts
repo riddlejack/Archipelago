@@ -18,7 +18,7 @@
 // group; its bounding box is the whole wall, so not a box collider); `stripBounce` (cliff/bounce.ts) the light the
 // sunlit ground and the sea throw back onto a face, for the stacks.
 //
-// Lab: ?cliff=0 leaves the face out (the bake's walls as they were); ?cliff=flat draws it in one flat colour (for
+// Lab: ?rock=old the painted face without the scanned rock (the kit, cliff/kit.ts); ?cliff=0 leaves the face out (the bake's walls as they were); ?cliff=flat draws it in one flat colour (for
 // measuring its lines against his); ?cliffbounce=<k> scales the beach's light (the calibration); window.__cliff on
 // lab pages reports the chunks, triangles drawn and the levels.
 import { ClippingGroup, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, RGBAFormat, UnsignedByteType, type Object3D } from 'three/webgpu';
@@ -106,8 +106,9 @@ export async function build(ctx: IslandContext): Promise<void> {
     tex.slot = { texture: t, width: sm.width, height: sm.height, stride: sm.stride, y0: sm.y0, dy: sm.dy };
     ctx.onDispose(() => t.dispose());
   }
-  // (round six, trial 1) ?rock=kit: wall A's stretch in his frame built from scanned rock (cliff/kit.ts; it sinks the sheet there)
-  if (ctx.query.get('rock') === 'kit') await (await import('./cliff/kit')).build(ctx, walls, meta, buf, tex);
+  // Wall A's stretch in his frame built from scanned rock (cliff/kit.ts; it sinks the sheet there): the default since
+  // round seven (Jack, October 12, picked kit by a wide margin); ?rock=old is the painted face alone
+  if (ctx.query.get('rock') !== 'old') await (await import('./cliff/kit')).build(ctx, walls, meta, buf, tex);
   const flat = ctx.query.get('cliff') === 'flat';
   const k = Number(ctx.query.get('cliffbounce') ?? BOUNCE);
   const ks = Number(ctx.query.get('cliffsky') ?? SKY);
