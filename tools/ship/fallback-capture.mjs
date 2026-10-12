@@ -1,11 +1,18 @@
 // The islands page's fallback pictures (site/src/islands/page/fallback.ts): each island's still and short film, made
 // from the island itself on a static build of the site, headless (islands-ship-r6, October 10, 2026; re-made by
 // ship-fallback-2 the same night: films at 2x on a stepped clock, the loop cut where it matches, the still the film's
-// own first frame, the phone pictures framed close). Re-run it whenever an island changes before a deploy.
+// own first frame, the phone pictures framed close; the recorded descents, islands-ship-r7, October 12). Re-run it
+// whenever an island or its start view changes, before a deploy.
 //
 //   node tools/ship/fallback-capture.mjs [--base http://127.0.0.1:4728] [--only abisko,wyoming] [--framings wide,tall]
 //        [--loop 7,10] [--cross 0.8] [--warm 10] [--span 20] [--crf 21] [--preset slower] [--film-max 12] [--goal 0.5]
-//        [--no-film] [--work <dir>]
+//        [--no-film] [--work <dir>] [--descent tall|wide,tall|none] [--descent-only] [--descent-crf 23]
+//        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6]
+//
+// The shipping run (a static build of the site served on --base; then rebuild the site, which imports fallbacks.json):
+//   node tools/ship/fallback-capture.mjs --base <origin> --framings tall          the phones' loops, stills, descents
+//   node tools/ship/fallback-capture.mjs --base <origin> --framings wide          the computers' loops and stills
+//        (Wyoming's wide at --crf 26 --film-max 25 --only wyoming: 59 MB at CRF 21)
 //
 // Every island (the hidden Australia too) at its shipping address (ADDRESS below), on the islands page with ?live=1
 // (so a phone's width does not show the fallback itself), the words hidden by a stylesheet but kept in their places
@@ -38,6 +45,14 @@
 // frame is at least the film's own first frame's (so the still does not soften or sharpen when the film fades in
 // over it), up to STILL_MAX.
 // --no-film: the still only, from a screenshot, at the quality the last film run chose (or 72).
+// THE DESCENT (--descent, the framings that get one: tall by default). After the loop is recorded, at the same eye, the
+// island's own Enter: handle.descend() offered the room's cover as page.ts offers it, on the same stepped clock, from
+// the frame before the press to the engine's arrival (his photograph on a cut, or the cover's colour), HOLD frames of
+// it last; encoded as the loop is, at --descent-crf, two steps up while over --descent-goal MB (to --descent-crf-max),
+// dropped over --descent-max MB. <framing>-descent.mp4; the page plays it at Enter on the picture (fallback.ts, THE
+// DOOR). The wide framing's are not made: 10 to 44 MB at CRF 23 for 3.5 s at 2880 x 1800 (October 12).
+// --descent-only: the descent alone, the loop and its still kept, at the eye the loop was made at (fallback.json's
+// framed pose; today's framing's distance from it is printed: a start view moved since the loop wants a full run).
 //
 // Writes site/public/_islands/<name>/fallback/{wide,tall}.{avif,webp,jpg,mp4} and fallback.json (what was made and
 // how), and merges what the page needs into site/src/islands/page/fallbacks.json (which exist, the words' inks, the
@@ -274,6 +289,9 @@ const noFilm = flag('no-film');
 /** The framings that get a recorded descent (THE DESCENT, above); `none` for none. */
 const DESCENT = opt('descent', 'tall').split(',').filter((x) => x && x !== 'none');
 const DCRF = Number(opt('descent-crf', 23));
+/** A descent over this many MB is encoded again two CRF steps up, to at most DCRF_MAX (a phone asks for it in case). */
+const DGOAL = Number(opt('descent-goal', 4.5)) * 1048576;
+const DCRF_MAX = Number(opt('descent-crf-max', 29));
 /** A descent film over this many bytes is dropped (the page keeps its photograph fade there). */
 const DESCENT_MAX = Number(opt('descent-max', 6)) * 1048576;
 const descentOnly = flag('descent-only');
@@ -612,13 +630,15 @@ for (const id of only) {
     if (DESCENT.includes(name)) {
       const dseq = join(work, `dseq-${id}-${name}`);
       const d = await recordDescent(dseq, id, !noFilm && !descentOnly);
-      if (d.none || !d.arrival?.photo) {
+      if (d.none || !(d.arrival?.photo || d.arrival?.colour)) {
         rmSync(dfile, { force: true });
         desc = { made, dropped: d.why ?? `the descent ended on ${JSON.stringify(d.arrival)}` };
       } else {
-        const enc = x264(join(dseq, '%05d.jpg'), dfile, DCRF);
-        desc = { made, bytes: enc.bytes, crf: DCRF, preset: PRESET, fps: FPS, size: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
-          photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size, heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS: enc.encodeS,
+        let crf = DCRF;
+        let enc = x264(join(dseq, '%05d.jpg'), dfile, crf);
+        while (enc.bytes > DGOAL && crf < DCRF_MAX) enc = x264(join(dseq, '%05d.jpg'), dfile, (crf += 2));
+        desc = { made, bytes: enc.bytes, crf, preset: PRESET, fps: FPS, size: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
+          ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS: enc.encodeS,
           ...(said.framed?.today ? { framedToday: said.framed.today } : {}) };
         if (enc.bytes > DESCENT_MAX) {
           rmSync(dfile, { force: true });
@@ -632,7 +652,7 @@ for (const id of only) {
       : { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, still, film: mov, descent: desc, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
     const sh = descentOnly ? { ...(entry[name] ?? {}) } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
     // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
-    if (desc && !desc.dropped && existsSync(dfile)) sh.descent = { s: desc.seconds, photo: desc.photo, size: desc.photoSize, at: desc.position };
+    if (desc && !desc.dropped && existsSync(dfile)) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
     else delete sh.descent;
     entry[name] = sh;
     if (said.colour) entry.colour = said.colour;
@@ -641,7 +661,7 @@ for (const id of only) {
       (fr ? `; framed: cover ${fr.cover} (whole ${fr.whole}, first capture ${fr.was?.cover}, start view ${fr.start}), eye ${fr.d} m along its line, words to ${fr.top} px` : '') +
       `; still avif ${kb(still.avif)}, webp ${kb(still.webp)}, jpg ${kb(still.jpg)}` +
       (mov && !noFilm && !descentOnly ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
-      (desc && DESCENT.includes(name) ? `; descent ${desc.dropped ? `DROPPED (${desc.dropped}) ` : ''}${desc.bytes ? `${(desc.bytes / 1048576).toFixed(2)} MB (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo} at ${desc.position}` : ''}${desc.framedToday ? `, today's framing ${desc.framedToday.off} m off the film's eye` : ''}` : '') +
+      (desc && DESCENT.includes(name) ? `; descent ${desc.dropped ? `DROPPED (${desc.dropped}) ` : ''}${desc.bytes ? `${(desc.bytes / 1048576).toFixed(2)} MB (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ? `${desc.photo} at ${desc.position}` : desc.colour}` : ''}${desc.framedToday ? `, today's framing ${desc.framedToday.off} m off the film's eye` : ''}` : '') +
       `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[name].problems.length ? `\n  problems: ${detail[name].problems.slice(0, 4).join(' | ')}` : ''));
   }
   // a version for the files' addresses: what was written

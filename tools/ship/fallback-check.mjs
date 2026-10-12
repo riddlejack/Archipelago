@@ -18,7 +18,8 @@
 //            picture is up (and, where it has one, its recorded descent has come), Enter; which door the page took
 //            (descent, photo, colour); and the pop: the islands page's last frame (his photograph over the window)
 //            against the room's frames until its arrival cover begins to clear or moves (as enter.mjs; at most 400
-//            ms of the room); FBDOOR=colour|photo in the environment takes that door. A strip of each Enter.
+//            ms of the room); FBDOOR=colour|photo in the environment takes that door. A strip of each Enter. --back:
+//            then the browser's Back, and the page as it was left (the picture's box, no descent over it, the words)
 //   slow     each island at its shipping address at 2000 x 1200 on a machine made slow: every animation frame held
 //            --slow-ms on the main thread (a busy wait in a frame callback of its own), so the governor steps to its
 //            floor and misses there; after --watch s the island must still be live (mounted, no picture shown or
@@ -47,6 +48,7 @@ const kind = opt('kind', 'still');
 const SLOW_MS = Number(opt('slow-ms', 70));
 const WATCH_S = Number(opt('watch', 25));
 const phoneFlag = argv.includes('--phone') ? (argv.splice(argv.indexOf('--phone'), 1), true) : false;
+const backFlag = argv.includes('--back') ? (argv.splice(argv.indexOf('--back'), 1), true) : false;
 const [check, outDir] = argv;
 if (!check || !outDir) {
   console.error('usage: node tools/ship/fallback-check.mjs <sheet|live|poster|enter|slow|fail|descents> <outDir> [--base url] [--only a,b] [--kind still|film] [--phone]');
@@ -332,6 +334,21 @@ if (check === 'enter') {
       pick.forEach((g, i) => writeFileSync(join(dir, `${String(i).padStart(2, '0')}.jpg`), g.buf));
       execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, '%02d.jpg'), '-vf', `scale=${phoneFlag ? 180 : 400}:-2,tile=${phoneFlag ? '12x1' : '6x2'}:padding=4`, '-frames:v', '1', '-q:v', '3', join(outDir, `enter-${id}-strip.jpg`)]);
     }
+    if (backFlag && navAt) {
+      // the browser's Back: from the page cache (pageshow persisted) the door opens again (fb.back)
+      await page.ev('(() => { history.back(); return 1; })()');
+      const back = await until(`(() => { const f = window.__islandsFallback && __islandsFallback.state(); if (!f || location.pathname.indexOf('/lab/islands') < 0) return null;
+        const el = document.querySelector('[data-fallback-picture]'), v = el && el.querySelector('video');
+        const w = document.querySelector('[data-void]');
+        return { cached: performance.getEntriesByType('navigation')[0]?.type === 'back_forward', shown: f.shown, box: el ? Math.round(el.getBoundingClientRect().height) : null, inner: innerHeight,
+          videos: el ? el.querySelectorAll('video').length : 0, loopPlaying: v ? !v.paused : null, words: w ? getComputedStyle(w).opacity : null, entering: 'entering' in document.documentElement.dataset }; })()`, 15000);
+      await sleep(1200);
+      const again = await page.ev(`(() => { const el = document.querySelector('[data-fallback-picture]'), v = el && el.querySelector('video'), w = document.querySelector('[data-void]');
+        return { box: el ? Math.round(el.getBoundingClientRect().height) : null, videos: el ? el.querySelectorAll('video').length : 0, loopPlaying: v ? !v.paused : null, words: w ? getComputedStyle(w).opacity : null, entering: 'entering' in document.documentElement.dataset }; })()`);
+      out.back = { first: back.v, after: again };
+      console.log(`  back: ${back.v ? `${back.v.cached ? 'from the page cache' : 'reloaded'}, picture ${back.v.shown}, box ${again.box} of ${back.v.inner} px, ${again.videos} video(s), loop ${again.loopPlaying ? 'playing' : 'paused'}, words ${again.words}, entering ${again.entering}` : 'NOT BACK'}`);
+      if (!back.v || again.videos > 1 || again.words !== '1' || again.entering) fail = true;
+    }
     report.islands[id] = out;
     const wantDoor = process.env.FBDOOR ? null : phoneFlag || up.v?.descent === 'ready' ? 'descent' : null;
     console.log(`${id} ${phoneFlag ? 'on a phone' : `at ?fallback=${kind}`}: picture up ${up.ms} ms (${up.v ? `${up.v.reason}, ${up.v.framing}, descent ${up.v.descent}` : 'NOT UP'}); door ${door ?? '?'}; the room ${navAt ? `${navAt - tEnter} ms after the press` : 'NOT REACHED'}; its arrival cover ${covered ? 'on' : 'NOT SEEN'}; pop: ${out.pop ?? '?'} mean (largest of ${out.room?.length ?? 0} room frames while the cover holds; first ${out.room?.[0] ? out.room[0].mean : '-'})${problems.length ? '; problems: ' + problems.slice(0, 3).join(' | ') : ''}`);
@@ -393,10 +410,10 @@ if (check === 'descents') {
   const cols = [];
   for (const id of only) {
     const src = `${base}/_islands/${id}/fallback/tall-descent.mp4`;
-    const n = Number(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', src]).toString().trim());
+    const n = parseInt(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', src]).toString(), 10);
     const files = [0, Math.floor(n / 2), n - 1].map((k, i) => {
       const f = join(dir, `${id}-${i}.jpg`);
-      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', `select=eq(n\\,${k}),scale=260:-2`, '-frames:v', '1', '-q:v', '3', f]);
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', `select=eq(n\\,${k}),scale=260:-2:out_range=full,format=yuvj420p`, '-frames:v', '1', '-q:v', '3', f]);
       return f;
     });
     const col = join(dir, `${id}-col.jpg`);

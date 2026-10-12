@@ -43,7 +43,8 @@
 // live descent (the last third), and on a phone the picture's box grows from above the words' strip to the whole
 // window over the flight's second half (GROW), the film keeping its crop, so its last frame is his photograph as it
 // covers the whole window. Then his photograph itself, decoded, is laid over the window at once in the same crop (the
-// film's last frame sharpened, nothing moved), and the door goes as after a live descent: page.ts waits for that
+// film's last frame sharpened, nothing moved; an island whose descent closes on its cover's colour, Sand to sea, has
+// that colour laid instead), and the door goes as after a live descent: page.ts waits for that
 // frame to be presented and leaves the arrival note (Room.astro). Where the recording has not come at the press (or
 // will not play: a phone's low-power mode), where there is none (the wide framing: a computer's descent runs 10 to
 // 44 MB, too heavy to ask for in case), under reduced motion or save-data, and at `?fbdoor=colour`: his photograph
@@ -66,9 +67,11 @@ interface Descent {
   /** its length, s */
   s: number;
   /** the photograph it lands on (the engine's cut), its pixel size, and its crop's object-position */
-  photo: string;
+  photo?: string;
   size?: [number, number];
   at?: [number, number];
+  /** or the cover's colour it closes on (an island whose arrival is its cover: Sand to sea) */
+  colour?: string;
 }
 
 interface Shot {
@@ -272,7 +275,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
           (b) => {
             rec.url = b && b.size > 0 ? URL.createObjectURL(b) : null;
             rec.done = true;
-            if (rec.url) void photo({ id: d.photo, size: d.size ?? coverOf(s.id)?.size ?? [3, 2] }, 20000);
+            if (rec.url && d.photo) void photo({ id: d.photo, size: d.size ?? coverOf(s.id)?.size ?? [3, 2] }, 20000);
           },
           () => {
             rec.done = true;
@@ -496,8 +499,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       () => first,
       () => false,
     );
-    const cover = { id: d.photo, size: d.size ?? coverOf(s.id)?.size ?? ([3, 2] as [number, number]) };
-    const got = photo(cover, 8000);
+    const cover = d.photo ? { id: d.photo, size: d.size ?? coverOf(s.id)?.size ?? ([3, 2] as [number, number]) } : null;
+    const got = cover ? photo(cover, 8000) : Promise.resolve(null);
     return (async (): Promise<ArrivalShown | null | undefined> => {
       if (!(await Promise.race([started, sleep(START_MS).then(() => false)]))) {
         v.remove();
@@ -544,9 +547,15 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       });
       if (h0 < H - 1) grow(1);
       const ph = await got;
-      if (!ph) {
-        const colour = made[s.id]?.colour;
-        return colour ? { colour } : null;
+      if (!ph || !cover) {
+        // the cover's colour it closed on (or the island's, where his photograph did not come), laid exactly
+        const colour = d.colour ?? made[s.id]?.colour;
+        if (!colour) return null;
+        const layer = document.createElement('div');
+        layer.style.cssText = `position:fixed;inset:0;z-index:1;pointer-events:none;background:${colour}`;
+        host.appendChild(layer);
+        doorEl = layer;
+        return { colour };
       }
       // his photograph itself over the window, at once and in the same crop: the film's last frame, sharp
       ph.img.style.cssText = `${FILL};object-position:${pos};position:fixed;z-index:1`;
