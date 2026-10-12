@@ -1,0 +1,37 @@
+---
+// Lab SPIKE (Wyoming room, kickoff-4): the island's river bend drawn ONCE per stretch into page-laid pieces that the
+// compositor carries with the page; the engine's own canvas is never what is seen. Module and switches:
+// _wyoming-room-ride.ts (head). Nothing here is polished.
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <title>Wyoming room: the ride drawn once (spike)</title>
+    <style is:global>
+      html, body { margin: 0; background: #6f6a55; }
+      body { position: relative; overflow-x: hidden; }
+      #island { position: fixed; inset: 0; overflow: hidden; visibility: hidden; pointer-events: none; z-index: -1; }
+      #ride { position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; contain: strict; }
+      #ride canvas { position: absolute; left: 0; display: block; }
+      #page { position: relative; }
+      .ph { position: absolute; left: 50%; width: 900px; height: 600px; margin-left: -450px; background: #8d8d8d; outline: 1px solid #555; }
+      .mk { position: absolute; left: 320px; width: 8px; height: 8px; background: #00ffff; }
+      #hud { position: fixed; left: 8px; bottom: 8px; font: 12px/1.3 ui-monospace, monospace; color: #fff; background: #0008; padding: 4px 6px; white-space: pre; z-index: 5; }
+    </style>
+  </head>
+  <body>
+    <div id="island"></div>
+    <div id="ride"></div>
+    <div id="page"></div>
+    <div id="hud"></div>
+    <script>
+      import { startRide } from './_wyoming-room-ride';
+      startRide().catch((e) => console.error(e));
+    </script>
+  </body>
+</html>
