@@ -31,6 +31,7 @@ import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
 import { cliffMaterial, loadTextures, type StainMap } from './cliff/material';
+import { photoRock } from './cliff/photo';
 
 export { stripBounce } from './cliff/bounce';
 
@@ -129,6 +130,15 @@ export async function build(ctx: IslandContext): Promise<void> {
     m.dispose();
   }
   ctx.onDispose(() => material.dispose());
+  // His cover projected onto the face in his frame from his camera for Enter's last metres (cliff/photo.ts), over the
+  // kit and the painted face round it: ?rockphoto=on (round seven: behind a switch for his look at Enter, not ruled)
+  if (!flat && (ctx.query.get('rockphoto') === 'on' || ctx.query.get('rock') === 'photo')) {
+    // the kit's material is made once the worker's laying is back (cliff/kit.ts): wait for it
+    if (ctx.query.get('rock') !== 'old') await kitReady;
+    const { kitMaterial } = await import('./cliff/kit');
+    const kit = ctx.query.get('rock') !== 'old' && kitMaterial;
+    await photoRock(ctx, [{ material, station: true }, ...(kit ? [{ material: kit, station: false }] : [])], walls);
+  }
 
   group = new ClippingGroup();
   group.name = 'australia cliff';

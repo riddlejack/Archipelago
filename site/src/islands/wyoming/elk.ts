@@ -1,8 +1,14 @@
 // A few elk on the river bend (round six, touches; Jack, October 9, asked for elk at Wyoming's natural numbers, without overdoing it): a small
-// group of Rocky Mountain elk (Cervus canadensis nelsoni), three cows, a calf and a bull a little apart, grazing a
-// meadow opening in the cottonwood inside the loop, at the timber's edge, as elk graze the floodplain meadows near
-// cover on a summer afternoon (Skovlin et al. 2002, "Elk habitat selection and evaluation", in Toweill & Thomas,
-// North American Elk; Grand Teton NP, elk summer on the valley floor's meadows and forest edges).
+// group of Rocky Mountain elk (Cervus canadensis nelsoni), three cows and a calf grazing the open sage of the terrace
+// behind his bluff among its scattered spruce, and a bull on his own 90 m off toward the bend, as elk graze the valley
+// floor's sage and meadows near cover on a summer afternoon (Skovlin et al. 2002, "Elk habitat selection and
+// evaluation", in Toweill & Thomas, North American Elk; Grand Teton NP, elk summer on the valley floor's sagebrush
+// flats, meadows and forest edges), the bulls apart from the cows and calves until the rut in September (Geist 1998).
+//
+// WHERE (round seven, Jack, October 12: he could not spot them; they had been 390 m off in the floodplain meadow inside
+// the loop, at the start view's right edge behind the cottonwood): the cows and the calf 38 to 62 m out from the start
+// view's eye, 8 to 22 degrees right of its middle, seen over the sage; the bull 118 m out, 30 degrees left of it, a
+// short turn away; every elk 40 m or more off the riders' trail on the bluff's crest (data/elk.json `checks`).
 //
 // THE ELK is "Realistic Animated Elk 3D Model" by WildMesh 3D (WildMesh_3D on Sketchfab, CC BY 4.0): a rigged bull,
 // baked by pipeline/wyoming_elk.py into elk.bin (7,886 triangles: the body 2,884, the head 1,730, the eyes 360, the
@@ -13,7 +19,7 @@
 // (they harden and the velvet is shed late in the month into September): the file's antlers darkened to velvet.
 //
 // WHAT THEY DO (data/elk.json, drawn once by the pipeline; MODELLED). Each elk keeps to a small disc of the opening
-// (5.5 m, the calf 2.5 m by its mother, the bull 6 m and about 30 m apart) and its day is a loop of bouts on the clock:
+// (5.5 m, the calf 2.5 m by its mother, the bull 6 m and about 90 m apart) and its day is a loop of bouts on the clock:
 // mostly grazing ("Stand_Eating_01", head down cropping, 15 to 50 s a bout), now and then a step of 1 to 2 m or a
 // walk of 3 to 8 m ("WalkSlow", at 0.9 m/s), and a head up to look round ("Stand_Breathing_01", 4 to 9 s). The five
 // share one 15-minute loop, drawn together so no elk walks into another. Every bout's place is open ground (3 m outside every crown, 20 m from the water,

@@ -245,11 +245,13 @@ function makeCover(ctx: IslandContext, spec: IslandDescent): (progress: number) 
  *  applied to the frame, about 15). The engine draws his lens on a cut's last frame (r4-engine-lens, E5: the clifftop
  *  at the right -2 to -7 px with it, +57 to +60 without), so the cut is the default (his review 5: no cloud);
  *  `?arrival=cover` plays the spray, `?lens=off` the pinhole frame. */
-const PHOTO = { id: 'australia-20260317-003', size: [3200, 2133] as [number, number], k: 4085.5, centre: [1396.4, 1053.4] as [number, number], k1: 0.99 };
+export const PHOTO = { id: 'australia-20260317-003', size: [3200, 2133] as [number, number], k: 4085.5, centre: [1396.4, 1053.4] as [number, number], k1: 0.99 };
 /** On a cut the engine fits the last frame as an off-axis window about the line from `position` to `target`, so
  *  `target` must then lie on his optical axis (bearing 292.85, pitch -6.47), not on his frame's centre (295.71, -6.71),
  *  which the spray's arrival looks at. 300 m along each from the vantage. */
-const AXIS_TARGET: [number, number, number] = [114.22, 16.07, -73.85];
+export const AXIS_TARGET: [number, number, number] = [114.22, 16.07, -73.85];
+/** His frame's roll on the cut (solve.json 1.23, the engine's sign), for whoever registers to his frame (cliff/photo.ts). */
+export const PHOTO_ROLL = -1.23;
 const CENTRE_TARGET: [number, number, number] = [110.32, 14.82, -88.22];
 /** The arrival this page plays: the def's ('cut'), unless the address says otherwise (the engine reads the same). */
 const CUT_ARRIVAL = typeof location === 'undefined' || new URLSearchParams(location.search).get('arrival') !== 'cover';
@@ -266,7 +268,7 @@ export function descent(cut: 'lookout' | 'near'): IslandDescent {
     fov: 29.3,
     // his frame's roll (solve.json 1.23, + = the horizon rises to the right in the published frame, Lightroom's crop
     // rotation included), on the cut only: the engine's roll turns the camera anticlockwise as seen from behind it
-    roll: cut === 'lookout' && CUT_ARRIVAL ? -1.23 : 0,
+    roll: cut === 'lookout' && CUT_ARRIVAL ? PHOTO_ROLL : 0,
     seconds: 3.5,
     colour: COVER_HEX,
     cover: (p, ctx) => {

@@ -31,13 +31,17 @@ THE MODEL (Blender, run in the background by this file; `blender -b --python pip
 5. asset.extras: the metres per model unit (withers set to 1.52 m, a 15-hand ranch horse), the clip's stride (the
    hind hooves' backward speed while planted, in metres per clip second), the seat's height.
 
-THE TRAIL (numpy, scikit-image): the bend's least-cost walk along the river's edge, from the north edge down the inside
-of the north reach's bank, round the gravel bar inside the bend and along the inside bank of the west reach to the
-west edge: never within 3 m of the water (wet.png), never within 2 m of a cottonwood's trunk
-or inside a spruce's, willow's or shrub's crown plus 0.8 m (trees.bin), never on a
-cut bank (bank.png) or over 18 degrees of slope; it prefers 6 to 14 m from the water and the bar's gravel. Smoothed
-along its length (a 3 m Gaussian), resampled at 2 m and carried 30 m straight out past each edge, so the file walks
-in and out through the slab's faces.
+THE TRAIL (numpy, scikit-image; round seven, Jack, October 12, put the riders on the bank's top edge, where they really rode, off the sand): the least-cost walk along the top of the bend's outer bank, from the
+north edge south along the east bluff's crest, behind his cover's vantage (bend.json pose: the file passes at the
+camera's back, as he says the vantage was where they stopped or rode), round the outside of the bend to where the
+crest would come into the cover's last frame, then off the crest south across the sage flat to the south edge. The
+terrace is the ground over TERRACE_UP joined to the vantage; the bank's lip is the edge of that terrace or a slope over
+25 degrees within 25 m of it; the trail keeps SETBACK_MIN or more back from the lip and prefers SETBACK_LO to
+SETBACK_HI (a wrangler keeps a file a few metres off the edge), keeps 2 m from a cottonwood's trunk and outside a
+spruce's, willow's or shrub's crown plus 0.8 m (trees.bin), under 18 degrees of slope, and out of the cover's last
+frame (its 70.6 degrees across at the window's aspect) by FRAME_MARGIN degrees. Smoothed along its length (a 3 m
+Gaussian), resampled at 2 m and carried 34 m straight out past each edge, square to it, so the file walks in and out
+through the slab's faces.
 """
 from __future__ import annotations
 
@@ -58,6 +62,18 @@ CUT = {"west": -2130.0, "east": -1430.0, "south": 1080.0, "north": 1780.0}
 
 
 # ---------------------------------------------------------------------------------------------------- the trail
+# his cover's vantage (bend.json pose: east, north, the optical axis' heading) and the last frame's half-width at the
+# window's aspect (2000 x 1200: 70.6 degrees across); the trail keeps out of that wedge by FRAME_MARGIN degrees
+COVER = (-1630.0, 1378.0, 269.125)
+FRAME_HALF = 35.3
+FRAME_MARGIN = 7.0
+# metres: the terrace is the ground above this (the sage flat stands 9 to 15 m over the water, -43; the floodplain
+# and the bar inside the bend 1 to 2 m)
+TERRACE_UP = -38.5
+# metres back from the bank's lip: the least, and the band the file keeps
+SETBACK_MIN, SETBACK_LO, SETBACK_HI = 3.5, 4.5, 7.5
+
+
 def trail(debug: Path | None) -> dict:
     import numpy as np
     from PIL import Image
@@ -75,17 +91,26 @@ def trail(debug: Path | None) -> dict:
     sl = (slice(0, N, 2), slice(0, N, 2))
     h = g[sl]
     wet = png("wet")[sl] > 0.1
-    bank = png("bank")[sl] > 0.3
-    gravel = png("gravel")[sl] > 0.3
     E = W0 + np.arange(h.shape[0]) * 1.0
     Nn = S0 + np.arange(h.shape[1]) * 1.0
     dwater = ndimage.distance_transform_edt(~wet)
-    ge, gn = np.gradient(h, 1.0)
+    ge, gn = np.gradient(ndimage.gaussian_filter(h, 1.0), 1.0)
     slope = np.degrees(np.arctan(np.hypot(ge, gn)))
-    blocked = (dwater < 3.0) | bank | (slope > 18)
+
+    def cell(e: float, n: float) -> tuple[int, int]:
+        return int(round(e - W0)), int(round(n - S0))
+
+    # the terrace: the ground over TERRACE_UP joined to his vantage; the lip: off the terrace, or a slope over 25 degrees
+    # within 25 m of it (the bank's face to its top); the set-back: metres from the lip
+    lab, _ = ndimage.label(h > TERRACE_UP)
+    terrace = lab == lab[cell(COVER[0], COVER[1])]
+    off = ~terrace
+    near_off = ndimage.distance_transform_edt(terrace) < 25
+    lip = off | ((slope > 25) & near_off)
+    setback = ndimage.distance_transform_edt(~lip)
     t = np.fromfile(BEND / "trees.bin", dtype="<f4").reshape(-1, 13)
     jj, ii = np.meshgrid(np.arange(h.shape[0]), np.arange(h.shape[1]), indexing="ij")
-    crown = np.zeros_like(blocked)
+    crown = np.zeros_like(off)
     for r in t:
         # a cottonwood's crown is high (a rider passes under its edge), so only its trunk is kept clear by 2 m;
         # spruce, willow and shrub keep their branches to the ground: their whole crown and 0.8 m more
@@ -96,25 +121,30 @@ def trail(debug: Path | None) -> dict:
         if j0 >= j1 or i0 >= i1:
             continue
         crown[j0:j1, i0:i1] |= (jj[j0:j1, i0:i1] - cj) ** 2 + (ii[j0:j1, i0:i1] - ci) ** 2 <= rad * rad
-    blocked |= crown
-    cost = 1.0 + ((np.clip(dwater, 0, 40) - 10.0) / 6.0) ** 2 * 0.6
-    cost = np.where(gravel, cost * 0.7, cost)
-    cost = np.where(blocked, 1e5, cost)
+    # the cover's last frame: the wedge its camera sees (bearing from the vantage within the half-width and margin)
+    brg = (np.degrees(np.arctan2(E[:, None] - COVER[0], Nn[None, :] - COVER[1])) + 360) % 360
+    off_axis = np.abs(((brg - COVER[2]) + 180) % 360 - 180)
+    in_frame = (off_axis < FRAME_HALF + FRAME_MARGIN) & (np.hypot(E[:, None] - COVER[0], Nn[None, :] - COVER[1]) > 1.0)
+    blocked = off | (setback < SETBACK_MIN) | crown | (slope > 18) | in_frame
+    band = np.clip(np.maximum(SETBACK_LO - setback, setback - SETBACK_HI), 0, None)
+    crest_cost = np.where(blocked, 1e5, 1.0 + band ** 2 * 0.25)
+    open_cost = np.where(blocked, 1e5, 1.0)
 
-    def cell(e: float, n: float) -> tuple[int, int]:
-        return int(round(e - W0)), int(round(n - S0))
-
-    # the legs: in at the north edge (west bank of the north reach), the bar's apex inside the bend, out at the west
-    # edge (north bank of the west reach); each end point is moved to the cheapest cell near it
-    def settle(e: float, n: float, r: int = 12) -> tuple[int, int]:
+    def settle(cost: np.ndarray, e: float, n: float, r: int = 12) -> tuple[int, int]:
         j, i = cell(e, n)
         sub = cost[j - r:j + r + 1, i - r:i + r + 1]
         k = np.unravel_index(np.argmin(sub), sub.shape)
         return j - r + int(k[0]), i - r + int(k[1])
 
-    stops = [settle(-1770, CUT["north"] - 4), settle(-1700, 1430), settle(-1790, 1300), settle(-1880, 1330), settle(CUT["west"] + 4, 1530)]
+    # the legs: in at the north edge on the east bluff's crest, south along it behind his vantage (the camera looks
+    # west over the river, the file passes at its back), round the bend's outside to where the crest would enter the
+    # cover's frame, then off the crest south across the sage flat and out through the south edge (toward the ranch)
+    behind = settle(crest_cost, COVER[0] + 5.5, COVER[1], 3)
+    turn = settle(crest_cost, -1772, 1238, 10)
+    legs = [(crest_cost, settle(crest_cost, -1588, CUT["north"] - 3, 4), behind), (crest_cost, behind, turn),
+            (open_cost, turn, settle(open_cost, -1772, CUT["south"] + 3, 4))]
     path: list[tuple[int, int]] = []
-    for a, b in zip(stops, stops[1:]):
+    for cost, a, b in legs:
         p, _ = route_through_array(cost, a, b, fully_connected=True, geometric=True)
         path.extend(p if not path else p[1:])
     P = np.array([(E[j], Nn[i]) for j, i in path], dtype=np.float64)
@@ -126,33 +156,37 @@ def trail(debug: Path | None) -> dict:
     seg = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
     s = np.arange(0, seg[-1], 2.0)
     Q = np.c_[np.interp(s, seg, Q[:, 0]), np.interp(s, seg, Q[:, 1])]
-    # carried straight out past each edge
-    def out(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-        d = (a - b) / np.linalg.norm(a - b)
-        return np.array([a + d * k for k in range(2, 32, 2)])
-    Q = np.r_[out(Q[0], Q[3])[::-1], Q, out(Q[-1], Q[-4])]
-    # checks on the smoothed trail
+    # carried straight out past each edge, square to its face (north in, south out)
+    def out(a: np.ndarray, d: tuple[float, float]) -> np.ndarray:
+        return np.array([a + np.array(d) * k for k in range(2, 36, 2)])
+    Q = np.r_[out(Q[0], (0.0, 1.0))[::-1], Q, out(Q[-1], (0.0, -1.0))]
+    # checks on the smoothed trail (inside the cut)
     inside = (Q[:, 0] > CUT["west"]) & (Q[:, 0] < CUT["east"]) & (Q[:, 1] > CUT["south"]) & (Q[:, 1] < CUT["north"])
     qj = np.clip(np.round(Q[:, 0] - W0).astype(int), 0, h.shape[0] - 1)
     qi = np.clip(np.round(Q[:, 1] - S0).astype(int), 0, h.shape[1] - 1)
-    dw = dwater[qj, qi][inside]
+    on_crest = inside & (setback[qj, qi] < 15)
     dcrown, dtrunk = [], []
     low = t[t[:, 6] != 1]
     for e, n in Q[inside]:
         dcrown.append((np.hypot(low[:, 0] - e, low[:, 1] - n) - low[:, 4]).min())
         dtrunk.append(np.hypot(t[:, 0] - e, t[:, 1] - n).min())
-    sl_deg = slope[qj, qi][inside]
+    qa = np.abs(((np.degrees(np.arctan2(Q[:, 0] - COVER[0], Q[:, 1] - COVER[1])) - COVER[2]) + 180) % 360 - 180)
     L = float(np.sum(np.hypot(*np.diff(Q, axis=0).T)))
     checks = {
-        "water_m_min": round(float(dw.min()), 2), "low_crown_edge_m_min": round(float(min(dcrown)), 2),
-        "trunk_m_min": round(float(min(dtrunk)), 2),
-        "slope_deg_max": round(float(sl_deg.max()), 1), "on_gravel_share": round(float(gravel[qj, qi][inside].mean()), 2),
+        "setback_m_min": round(float(setback[qj, qi][inside].min()), 2),
+        "setback_m_p50_on_crest": round(float(np.median(setback[qj, qi][on_crest])), 2),
+        "crest_length_m": round(float(on_crest.sum() * 2.0), 1),
+        "water_m_min": round(float(dwater[qj, qi][inside].min()), 2), "low_crown_edge_m_min": round(float(min(dcrown)), 2),
+        "trunk_m_min": round(float(min(dtrunk)), 2), "slope_deg_max": round(float(slope[qj, qi][inside].max()), 1),
+        "cover_eye_m_min": round(float(np.hypot(Q[:, 0] - COVER[0], Q[:, 1] - COVER[1]).min()), 2),
+        "cover_frame_off_axis_deg_min": round(float(qa[inside].min()), 1),
         "length_m": round(L, 1), "inside_length_m": round(float(inside.sum() * 2.0), 1),
     }
     print("trail", checks)
     if debug:
         debug.mkdir(parents=True, exist_ok=True)
-        (debug / "trail.json").write_text(json.dumps({"points": Q.tolist(), "marks": [[E[j], Nn[i]] for j, i in stops]}))
+        (debug / "trail.json").write_text(json.dumps({"points": Q.tolist(), "marks": [[E[j], Nn[i]] for _, a, b in legs for j, i in (a, b)]}))
+        np.save(debug / "setback.npy", setback.astype(np.float32))
     return {"points": [[round(float(e), 2), round(float(n), 2)] for e, n in Q], "checks": checks}
 
 
@@ -564,7 +598,7 @@ def main() -> None:
         tr = trail(debug)
         OUT_JSON.write_text(json.dumps({
             "$comment": "Written by pipeline/wyoming_riders.py (its docstring is the manual); do not edit by hand.",
-            "what": "the riders' trail along the river bend: points (east, north) in the gate's frame every 2 m, in through the north edge and out through the west",
+            "what": "the riders' trail along the crest of the bend's outer bank: points (east, north) in the gate's frame every 2 m, in through the north edge and out through the south",
             "checks": tr["checks"], "points": tr["points"],
         }, separators=(",", ":")) + "\n")
         print("wrote", OUT_JSON)

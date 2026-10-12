@@ -27,9 +27,11 @@
 // chooses the words' inks from the sky behind them (`?text=ink`, the default: dark ink on a light sky) or asks the
 // engine to darken the sky toward the top edge under light words (`?text=veil`); frame.ts, inkTheWords.
 //
-// THE FALLBACK. Where the live island cannot run well (a phone, a machine too slow for it, a browser that cannot draw
-// it, a failed load), its still or a short film of it stands in its place, and ?fallback=still|film forces it;
-// ?poster=1 shows the still while the island loads. All of it is fallback.ts, called at the lines marked with it.
+// THE FALLBACK. Where the live island cannot be drawn (a phone, a browser with no WebGL2, a failed load or mount), its
+// still or a short film of it stands in its place, and ?fallback=still|film forces it; a computer, however slow, keeps
+// its live island. Enter on a picture plays a recording of the island's own descent where it has one; the door then
+// goes as after a live descent. ?poster=1 shows the still while the island loads. All of it is fallback.ts, called at
+// the lines marked with it.
 //
 // Hidden rooms (site/src/lib/live.ts) are left out of the switch unless the address names one.
 // Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click, ?text=veil,
@@ -148,13 +150,6 @@ export function startPage(): void {
   let waiters: (() => void)[] = [];
   // fallback.ts: the island's still or film in its place where the live island cannot run well (and ?poster=1)
   const fb = makeFallback(host, q, {
-    release: async (h) => {
-      if (running || entering || handle !== h) return false;
-      const a = awake;
-      await sleepIsland();
-      awake = a;
-      return true;
-    },
     again: () => {
       if (running || entering) return;
       awake = null;
@@ -277,6 +272,8 @@ export function startPage(): void {
               else if (own.prompt !== undefined) b.textContent = own.prompt;
             }
           }
+          // FLOOR_TIER (the engine's, not on main yet): going live from a phone's picture, mount at the floor:
+          // mountIsland(host!, woken.def, { startTier: 'floor' }) where fb.state().reason was 'phone' before again()
           const h: Handle = await (await engine()).mountIsland(host!, woken.def);
           handle = h;
           awake = target;
@@ -299,7 +296,6 @@ export function startPage(): void {
               if (e.type === 'up' && e.point) void enter();
             });
           } else woken.wire?.(h);
-          fb.watch(h, NAV[target]);
           // the toy's prompt goes at the first click on the slab, for the rest of this visit to the page
           const id = NAV[target];
           h.onPick((e) => {
@@ -382,7 +378,14 @@ export function startPage(): void {
         // island's page, and the navigation holds his photograph. The room's hold counts from that frame.
         const at = await mark.show();
         if (at !== null) presentedAt = Date.now() - (performance.now() - at);
-      } else if (!handle && awake === wanted && up) shown = await fb.door(NAV[wanted]); // fallback.ts: on its picture
+      } else if (!handle && awake === wanted && up) {
+        // fallback.ts: on its picture, its recorded descent (or his photograph's fade); then, as above, the door
+        // waits for the frame with his photograph to be presented (fb.door lays it in the task it resolves in)
+        mark = presentMark();
+        shown = await fb.door(NAV[wanted]);
+        const at = shown ? await mark.show() : (mark.drop(), null);
+        if (at !== null) presentedAt = Date.now() - (performance.now() - at);
+      }
     } catch (e) {
       mark?.drop();
       console.error(e);

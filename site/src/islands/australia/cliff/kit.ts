@@ -77,12 +77,15 @@ export const report = { mode: 'walls', pieces: 0, chunks: 0, triangles: [0, 0, 0
 let rock: Promise<void> = Promise.resolve();
 /** Resolves once the rock's first levels are in the world (def.ts awaits it before the island is shown). */
 export const rockReady = (): Promise<void> => rock;
+/** (round seven) The kit's material once built, for cliff/photo.ts's layer (?rockphoto=on). */
+export let kitMaterial: MeshStandardNodeMaterial | null = null;
 
 /**
  * Sinks the old sheet behind every run and starts laying the scanned rock in front of it (in the worker). Call before
  * the face's meshes are made (it changes the walls' offsets); returns at once, the rock coming in by rockReady().
  */
 export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, buf: ArrayBuffer, tex?: CliffTextures): Promise<void> {
+  kitMaterial = null;
   const t0 = performance.now();
   const mode: 'walls' | 'stretch' = ctx.query.get('kitwalls') === 'stretch' ? 'stretch' : 'walls';
   report.mode = mode;
@@ -280,6 +283,7 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   const debug = ctx.query.get('kitdebug');
   const material = new MeshStandardNodeMaterial();
   material.name = 'australia cliff kit';
+  kitMaterial = material;
   const T: N = texture(diff, uv());
   const NM: N = texture(nor, uv());
   const Ng: N = normalize(normalWorldGeometry);
