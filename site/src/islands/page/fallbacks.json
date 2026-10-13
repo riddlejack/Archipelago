@@ -1,5 +1,5 @@
 {
-  "made": "2026-10-13T13:48",
+  "made": "2026-10-13T14:50",
   "islands": {
     "abisko": {
       "wide": {
@@ -207,14 +207,12 @@
           ]
         }
       },
-      "v": "2084c35e",
+      "v": "59699e10",
       "poster": {
         "w": 1440,
         "h": 720,
-        "ink": "#15181c",
-        "muted": "#282b30",
         "film": false,
-        "tiny": "data:image/webp;base64,UklGRmgBAABXRUJQVlA4IFwBAABQCACdASowABgAPtFco0woJSMiMBqoAQAaCWMAuK7xNYBPegnt8JOYsg6pep+7fh65y4S3jna6rDFaXxjflQHO8TwP4XUIlvyh+wAA/rEgfx3KgMHSVwYmoNdRadgOoNAAzdChTEUmIrvMLkEiaujg/CzQuVFhSLmJwRIp3x/la3RIR2rFW38YRchfGUHP7gO49owelOTKsu9SU02ON2WKTN6yO7gPKAFs4AUBMCv5sWLEdjCZI3S1P/CdrhBSMO6KufGU0YmodfJDufDqIBT2SkHBOEK82Om1i7d02gJCIHANsjDFDsx5Aj93kjOEHSwKE/kOZLkrb6DXvgAKRyTtL85nglVUnsGlNRsrBN2CkFWpiqaJtBgkFRceLIg4qnI8WrW9+kfmwMP0oo66DJJRX1DO1M9DSIH4KZK5ccH0IpQxBQtsQ0wjcBqGNMx2PsXW5RO9aAlnRwV9AAA="
+        "tiny": "data:image/webp;base64,UklGRlwBAABXRUJQVlA4IFABAADwBwCdASowABgAPtFao0yoJSMiMBqoAQAaCWMAtDmzMatbmgdt85OYsg6pep+7fh67CGe+4d73NFNL7ZwMYLC8VOCu7XlehAAA/rEiQiBxklRXHQmIGvJQT2v5oLoBLtmvwQSt6oFtc1D0RMFTvBqKJ28IOvrXW954TEmve5MJY5OfQF2PTWYxYsSyYyHLBGF4WBYcXbJxf0DHGilvnpju4DygBaUAEHZQlasKNkpUIZp4a84sHORsh6XYZzxIj7jn0tIjcxUYLUQmU+JlE/J5ps4VRDM+xBv/rBQxQSmsCksYXRg1l5zx0GVN1TJXs6Gd17C1TveZZ9Zo62Z11myDO1P2TvPKTUTicmn3EFWxjg26JR10R4rcadzEIMsIjXePnVuYrajYZyQsY2Q82oYTauU6EKw+LQkBFeZ8w6vTHAdupWBVSkMSiScv71cWsAA="
       }
     }
   }
