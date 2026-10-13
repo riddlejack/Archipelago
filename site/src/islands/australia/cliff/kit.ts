@@ -37,10 +37,10 @@
 // level colours the runs' ends, the pieces, the scans or the levels; ?kitnor=0 drops the normal map, ?kitsink=<m> the
 // old sheet's sink, ?kitseed=<n> another laying, ?kitfar=<m> the far level's distance, ?kitslots=0 leaves the slots uncarved
 // (kit-lay.ts SLOT), ?kitwalls=stretch round six's.
-import { BufferAttribute, BufferGeometry, Box3, ClippingGroup, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, NoColorSpace, Sphere, Vector3 } from 'three/webgpu';
-import { attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, mix, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { BufferAttribute, BufferGeometry, Box3, ClippingGroup, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, Sphere, Vector3 } from 'three/webgpu';
+import { attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, mix, fwidth, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
-import { loadTexture } from '../../textures';
+import { kitAtlases } from '../kit-atlases';
 import { type FaceMeta, type Wall } from './face';
 import { stripBounce } from './bounce';
 import { ALBEDO, SAND, SEA, type CliffTextures } from './material';
@@ -54,8 +54,14 @@ type N = any;
 const BASE = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/australia/kit`;
 
 /** (r3) The painted face's colour over the rock's, per channel, as the rock's look comes to the face's at the ends
- *  (measured at the two ends, headless, where the rock shows in the run). */
-const FACE_TINT = [1.1, 1.29, 1.45];
+ *  (measured at the two ends, headless, where the rock shows in the run). (r7 look 4) Refitted after round seven's
+ *  colour fit (kit-lay.ts FIT, which already takes the rock's albedo toward the blue): r3's [1.1, 1.29, 1.45] (now
+ *  FACE_TINT_BEFORE, `?kitlook4=0`) cooled and lit the rock at every cut end. Fitted with `?kitface=1` (the whole rock
+ *  in the face's look) against `?rock=old`, the mean linear colour of the wall beside W5 and the three other cut ends,
+ *  three rounds (ratios after, painted over rock: W5 1.06 1.05 0.99, E1 1.07 1.05 0.98, E2 1.00 0.99 0.94, E3 0.88
+ *  0.88 0.87); `?kittint=r:g:b` for trials. */
+const FACE_TINT = [0.96, 0.917, 0.836];
+const FACE_TINT_BEFORE = [1.1, 1.29, 1.45];
 /** The scan's own tone about its mean, kept at this share (his face is smoother in tone than the scans' rock). */
 const DETAIL = 0.6;
 /** (r7 look) His softness. env: how far the sky's light (three's environment) sees the wall's outward normal rather than
@@ -68,6 +74,20 @@ const SOFT = { env: 1, near: 0.45, far: 0.3, crev: 0.5, ao: 0.3, lift: 0.85 };
 const SOFT_BEFORE = { env: 0, near: DETAIL, far: DETAIL, crev: 1, ao: 0.45, lift: 0 };
 /** (r7 look) lift: the share of his dark stain taken off within STAIN_NEAR[0] metres (none past STAIN_NEAR[1]). */
 const STAIN_NEAR = [25, 90];
+/** (r7 look 3) His stone up close (011 and 012 in sun, 017 in shade: buff-cream, smooth, soft horizontal beds with a
+ *  few thin dark partings), all of it within near[0] metres and none past near[1] (his vantage and the start view are
+ *  far past it, so his colour fit there stands): grain, the near grain's tone (a power, GRAIN.tone before) and bump;
+ *  detail and crev, the scan's tone and its dark side's share (SOFT's near and crev before); lift and liftLow, his dark
+ *  stain taken off (on the rock's raised parts, and in its recesses); nmap, the scan's normal map's share; bed, bed2
+ *  and part, the face's fine beds as the painted face draws them (material.ts: each bed of 1.07 m and of 0.61 m its own
+ *  tone, a darker bed a little more orange as his are), laid on the rock by its height and station, and a few thin dark
+ *  partings at the beds' bases, each partW[0] to partW[0] + partW[1] of a bed thick (2 to 6 cm), soft, warm, broken
+ *  along the wall in runs of about partRun metres; flat, the share of the relief's light taken off (the normal toward
+ *  the wall's: the blocks the scans are jointed into light less; their outline stays); warm, a gain toward his
+ *  buff-cream (fitted to 011's sunlit face at W4 and 017's shaded one at P3).
+ *  `?kitlook2=0` is the look before (and the laying's MIX before, kit-lay.ts MIX_LOOK2); `?kitnear=key:value,...`
+ *  overrides entries for fitting (warm as warm:r:g:b). */
+const LOOK2 = { near: [25, 70], grain: 0.1, bump: 0.4, detail: 0.14, crev: 0.3, lift: 1, liftLow: 1, nmap: 0.6, flat: 0.45, bed: 0.24, bed2: 0.1, part: 0.55, partW: [0.015, 0.045], partRun: 50, warm: [1.11, 1.0, 0.94] };
 const DIST = [40, 220];
 /** (r2) The near grain: the old face's beds set (cliff_side, 2.3 mm texels) laid on the face's own (s, y) every
  *  GRAIN.size metres, its tone about its own mean at GRAIN.tone (a power) and its normal at GRAIN.bump. */
@@ -97,6 +117,8 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   const t0 = performance.now();
   const mode: 'walls' | 'stretch' = ctx.query.get('kitwalls') === 'stretch' ? 'stretch' : 'walls';
   const look = ctx.query.get('kitlook') !== '0';
+  const look2 = ctx.query.get('kitlook2') !== '0';
+  const mixQ = (ctx.query.get('kitmix') ?? '').split(':').map(Number);
   report.mode = mode;
   // the face's file as measured, for the worker (the sink below changes the walls' offsets in place)
   const copy = buf.slice(0);
@@ -138,20 +160,16 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       base: new URL(BASE, location.href).href,
       meta: { rows: meta.rows, station_fields: meta.station_fields, walls: meta.walls },
       buf: copy,
-      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0', fit: look ? fitOf(ctx.query.get('kitfit')) : null, relief: reliefOf(look, ctx.query.get('kitrelief')) },
+      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0', fit: look ? fitOf(ctx.query.get('kitfit')) : null, relief: reliefOf(look, ctx.query.get('kitrelief')), look2, mix: mixQ.length === 3 && mixQ.every(Number.isFinite) ? mixQ : null, look4: ctx.query.get('kitlook4') !== '0', band: (ctx.query.get('kitband') ?? '').split(':').filter((v) => v !== '').map(Number) },
       cam: [cam.x, cam.y, cam.z],
       far: far + AHEAD[1],
     },
     [copy],
   );
-  const texP = Promise.all([
-    loadTexture(`${BASE}/diff.webp`, { preview: false, name: 'australia kit diffuse' }),
-    loadTexture(`${BASE}/nor.webp`, { preview: false, name: 'australia kit normal', colorSpace: NoColorSpace }),
-  ]);
+  const texP = kitAtlases(ctx);
   report.ms = performance.now() - t0;
   rock = (async () => {
     const [laid, [diff, nor]] = await Promise.all([laidP, texP]);
-    ctx.onDispose(() => (diff.dispose(), nor.dispose()));
     if (disposed) return;
     report.worker = laid.ms;
     report.pieces = laid.pieces;
@@ -288,6 +306,19 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
   if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __kit: unknown }).__kit = report;
 }
 
+/** (r7 look 3) LOOK2 with `?kitnear=key:value,...` over it; null under `?kitlook2=0`. */
+function look2Of(ctx: IslandContext): typeof LOOK2 | null {
+  if (ctx.query.get('kitlook2') === '0') return null;
+  const L = JSON.parse(JSON.stringify(LOOK2)) as typeof LOOK2;
+  for (const e of (ctx.query.get('kitnear') ?? '').split(',')) {
+    const [k, ...v] = e.split(':');
+    if (!(k in L) || !v.length) continue;
+    const r = L as unknown as Record<string, number | number[]>;
+    r[k] = Array.isArray(r[k]) ? v.map(Number) : Number(v[0]);
+  }
+  return L;
+}
+
 /** (r7 look) The relief's gain and pressing (kit-lay.ts RELIEF_LOOK; null lays as before), `?kitrelief=gain:r0:r1` over it. */
 function reliefOf(look: boolean, q: string | null): number[] | null {
   const v = (q ?? '').split(':').map((x) => (x === '' ? NaN : Number(x)));
@@ -310,16 +341,21 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   const debug = ctx.query.get('kitdebug');
   const material = new MeshStandardNodeMaterial();
   material.name = 'australia cliff kit';
+  const L2 = look2Of(ctx);
   const T: N = texture(diff, uv());
   const NM: N = texture(nor, uv());
   const Ng: N = normalize(normalWorldGeometry);
   let nW: N = Ng;
+  const dCam: N = positionWorld.sub(cameraPosition).length();
+  // (r7 look 3) the share of his stone up close (LOOK2): 1 within its near[0] metres, 0 past near[1]
+  const nearF: N = L2 ? float(1).sub(smoothstep(L2.near[0], L2.near[1], dCam)) : float(0);
   if (ctx.query.get('kitnor') !== '0') {
     // the scan's normal map (OpenGL's: green up the image; the engine's bitmaps come up the image, so the uv's v runs
     // up it too and green is taken as it is), on a frame from the screen derivatives (no tangents; mirrored pieces come
     // right by themselves)
-    const nx: N = NM.r.mul(2).sub(1);
-    const ny: N = NM.g.mul(2).sub(1);
+    const nk: N = L2 ? mix(float(1), float(L2.nmap), nearF) : float(1);
+    const nx: N = NM.r.mul(2).sub(1).mul(nk);
+    const ny: N = NM.g.mul(2).sub(1).mul(nk);
     const nz: N = sqrt(max(float(1).sub(nx.mul(nx)).sub(ny.mul(ny)), 0));
     const p: N = positionWorld;
     const dp1: N = dFdx(p);
@@ -340,16 +376,18 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   // (r3) the ends: where the rock goes under the face its look eases to the painted face's beside it: the scan's tone
   // and occlusion fade out, its normal turns to the wall's, its colour comes to the face's (FACE_TINT); (r7) how much
   // is kept comes per vertex from the laying (kend), every run's ends alike
-  const toFace: N = float(1).sub(attribute('kend', 'float'));
+  // (r7 look 4) `?kitface=1` gives the whole rock the face's look (FACE_TINT's lab: fitted against `?rock=old`)
+  const toFace: N = ctx.query.get('kitface') === '1' ? float(1) : float(1).sub(attribute('kend', 'float'));
   const sq = (ctx.query.get('kitsoft') ?? '').split(':').map((v) => (v === '' ? NaN : Number(v)));
   const S0 = ctx.query.get('kitlook') === '0' ? SOFT_BEFORE : SOFT;
   const soft = { env: sq[0] ?? S0.env, near: sq[1] ?? S0.near, far: sq[2] ?? S0.far, crev: sq[3] ?? S0.crev, ao: sq[4] ?? S0.ao, lift: sq[5] ?? S0.lift };
   for (const k of Object.keys(soft) as (keyof typeof soft)[]) if (!Number.isFinite(soft[k])) soft[k] = S0[k];
   const ao: N = mix(NM.b.mul(soft.ao).add(1 - soft.ao), float(1), toFace);
-  const dCam: N = positionWorld.sub(cameraPosition).length();
-  const detail: N = mix(float(soft.near), float(soft.far), smoothstep(DIST[0], DIST[1], dCam));
+  let detail: N = mix(float(soft.near), float(soft.far), smoothstep(DIST[0], DIST[1], dCam));
+  if (L2) detail = mix(detail, float(L2.detail), nearF);
   const dT: N = T.rgb.mul(2).sub(1);
-  const dTone: N = soft.crev === 1 ? dT : max(dT, dT.mul(soft.crev));
+  const crev: N = L2 ? mix(float(soft.crev), float(L2.crev), nearF) : float(soft.crev);
+  const dTone: N = soft.crev === 1 && !L2 ? dT : max(dT, dT.mul(crev));
   let albedo: N = kcol.mul(dTone.mul(detail.mul(float(1).sub(toFace))).add(1));
   if (soft.lift > 0) {
     // (r7 look) his dark stain lifted up close, first off the rock's raised and paler parts, so what is left of it lies
@@ -357,7 +395,9 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
     const kst: N = attribute('kst', 'float');
     const near: N = float(1).sub(smoothstep(STAIN_NEAR[0], STAIN_NEAR[1], dCam));
     const raised: N = smoothstep(-0.35, 0.25, dot(dT, vec3(0.2126, 0.7152, 0.0722)));
-    const lift: N = near.mul(soft.lift).mul(mix(float(0.55), float(1), raised)).mul(float(1).sub(toFace));
+    let lift: N = near.mul(soft.lift).mul(mix(float(0.55), float(1), raised));
+    if (L2) lift = mix(lift, mix(float(L2.liftLow), float(1), raised).mul(L2.lift), nearF);
+    lift = lift.mul(float(1).sub(toFace));
     albedo = albedo.mul(mix(float(1), kst, lift));
   }
   if (tex && ctx.query.get('kitgrain') !== '0') {
@@ -368,14 +408,40 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
     const low = Math.max(0, Math.log2(((tex.bedDiff.image as { width?: number } | null)?.width ?? 2048) / 8));
     const blur: N = texture(tex.bedDiff, mm).level(float(low)).rgb;
     const LUMA: N = vec3(0.2126, 0.7152, 0.0722);
-    const g: N = dot(sharp, LUMA).div(max(dot(blur, LUMA), float(0.012))).clamp(0.35, 2.2).pow(GRAIN.tone);
+    const gTone: N = L2 ? mix(float(GRAIN.tone), float(L2.grain), nearF) : float(GRAIN.tone);
+    const g: N = dot(sharp, LUMA).div(max(dot(blur, LUMA), float(0.012))).clamp(0.35, 2.2).pow(gTone);
     albedo = albedo.mul(g);
-    const b: N = texture(tex.bedNor, mm).rg.mul(2).sub(1).mul(GRAIN.bump);
+    const b: N = texture(tex.bedNor, mm).rg.mul(2).sub(1).mul(L2 ? mix(float(GRAIN.bump), float(L2.bump), nearF) : GRAIN.bump);
     const along: N = vec3(ksea.y.negate(), 0, ksea.x).mul(-handed);
     nW = normalize(nW.add(along.mul(b.x)).add(vec3(0, 1, 0).mul(b.y))).toVar();
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
   }
-  nW = normalize(mix(nW, vec3(ksea.x, 0, ksea.y), toFace)).toVar();
+  if (L2 && tex) {
+    // (r7 look 3) the face's fine beds up close (material.ts's, on the rock's height and station): each bed its own
+    // tone, two sets of different thickness over each other, and a few thin partings, soft; faded by their footprint
+    const sA: N = ksea.w;
+    const yb: N = positionWorld.y.add(sA.mul(0.043).sin().mul(0.35)).add(sA.mul(0.137).add(1.7).sin().mul(0.12));
+    const v1: N = yb.div(1.07).add(4096);
+    const v2: N = yb.div(0.61).add(4096.3);
+    const n1: N = texture(tex.noise, vec2(v1.floor().mul(0.137), sA.div(310)));
+    const n2: N = texture(tex.noise, vec2(v2.floor().mul(0.211), sA.div(190)));
+    const fw1: N = float(1).sub(smoothstep(0.25, 0.5, fwidth(v1)));
+    const fw2: N = float(1).sub(smoothstep(0.25, 0.5, fwidth(v2)));
+    const t1: N = n1.b.sub(0.5).mul(L2.bed).mul(fw1).add(1);
+    const t2: N = n2.g.sub(0.5).mul(L2.bed2).mul(fw2).add(1);
+    // a parting at a bed's base where the bed's own noise says so (a few, coming and going along the wall)
+    const fr: N = v1.fract();
+    // (the parting's own noise read at the nearest bed base, so both its sides agree)
+    const n3: N = texture(tex.noise, vec2(v1.add(0.5).floor().mul(0.173).add(0.5), sA.div(L2.partRun)));
+    const halfW: N = n3.g.mul(L2.partW[1]).add(L2.partW[0]);
+    const dl: N = fr.sub(0.5).abs().sub(0.5).abs();
+    const line: N = float(1).sub(smoothstep(halfW.mul(0.4), halfW.add(0.03), dl)).mul(smoothstep(0.42, 0.6, n3.r)).mul(smoothstep(0.25, 0.5, n3.b));
+    const tc: N = t1.mul(t2).sub(1);
+    const beds: N = vec3(tc, tc.mul(1.1), tc.mul(1.35)).add(1).mul(mix(vec3(1), vec3(0.68, 0.62, 0.58), line.mul(fw1).mul(L2.part)));
+    const keepK: N = nearF.mul(float(1).sub(toFace));
+    albedo = albedo.mul(mix(vec3(1), beds, keepK)).mul(mix(vec3(1), vec3(...(L2.warm as [number, number, number])), keepK));
+  }
+  nW = normalize(mix(nW, vec3(ksea.x, 0, ksea.y), L2 ? max(toFace, nearF.mul(L2.flat)) : toFace)).toVar();
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(nW, 0)).xyz);
   // (r7 look) the sky's light by the wall's outward normal on walls in their own shade (the sun behind them); the
   // relief's light and shade stays the beach's bounce and the sky's occlusion by direction, both by nW (below)
@@ -388,7 +454,9 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
     const nEnv: N = normalize(nW.add(nOut.sub(nW).mul(shaded.mul(soft.env))));
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(nEnv, 0)).xyz);
   }
-  albedo = albedo.mul(mix(vec3(1), vec3(...FACE_TINT), toFace)).toVar();
+  const tq = (ctx.query.get('kittint') ?? '').split(':').map(Number);
+  const tint = tq.length === 3 && tq.every(Number.isFinite) ? tq : ctx.query.get('kitlook4') === '0' ? FACE_TINT_BEFORE : FACE_TINT;
+  albedo = albedo.mul(mix(vec3(1), vec3(...(tint as [number, number, number])), toFace)).toVar();
   material.colorNode = albedo;
   material.roughnessNode = float(0.95);
   const sunDir = uniform(new Vector3(0, 1, 0));

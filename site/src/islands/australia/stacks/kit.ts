@@ -27,7 +27,8 @@
 // the loft comes out from behind it, so at FAR_M the rock and the loft are one surface in one paint (stack C at its
 // switch on S2's line: 5.29 levels mean on its pixels, 8.14 before). The paint is the dear part (S2, 120 m: 18.0 ms
 // against 13.6 without it, the old stacks about 15.5): the fine level, within NEAR, where the footprint is under the
-// paint's start, draws without it (S1 10.4 to 12.2 ms against 17 to 19 with it).
+// paint's start, draws without it (S1 10.4 to 12.2 ms against 17 to 19 with it). Not the pieces' overlaps: the rock's depth drawn
+// first, so each pixel is shaded once, gained nothing at S2 (18.4 both, under the lock).
 //
 // Lab: window.__stackkit (worker ms, triangles per stack, the silhouettes with ?stackkitsil=1); ?stackkit=0 the
 // stacks as before (no kit, no sink); ?rock=old also leaves them as before; ?stackkitdebug=pieces|sil colours the
@@ -39,7 +40,7 @@
 import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, Frustum, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector4, type Object3D, type Texture } from 'three/webgpu';
 import { atan, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, int, inverseSqrt, max, min, mix, modelWorldMatrix, normalize, positionLocal, positionWorld, smoothstep, sqrt, texture, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
-import { loadTexture } from '../../textures';
+import { kitAtlases } from '../kit-atlases';
 import type { Creased } from './crease';
 import { BY_KEY, surveyOf } from './generate';
 import { FAR_SINK, MO, type KitChunk, type LayInput, type LayOutput, type StackIn } from './kitlay';
@@ -120,11 +121,8 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     debug: ctx.query.get('stackkitdebug'),
     sil: ctx.query.get('stackkitsil') === '1',
   };
-  const texP = Promise.all([
-    loadTexture(`${BASE}/diff.webp`, { preview: false, name: 'australia stacks kit diffuse' }),
-    loadTexture(`${BASE}/nor.webp`, { preview: false, name: 'australia stacks kit normal', colorSpace: NoColorSpace }),
-    loadRockTextures(ctx),
-  ] as const);
+  // the kit's atlases are the cliff's own textures (kit-atlases.ts: one upload, one copy on the GPU)
+  const texP = Promise.all([kitAtlases(ctx), loadRockTextures(ctx)] as const);
   const worker = new Worker(new URL('./kit-worker.ts', import.meta.url), { type: 'module' });
   let disposed = false;
   ctx.onDispose(() => {
@@ -145,9 +143,8 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       worker.terminate();
       return;
     }
-    const [diff, nor, rock] = await texP;
+    const [[diff, nor], rock] = await texP;
     if (disposed) return;
-    ctx.onDispose(() => (diff.dispose(), nor.dispose()));
     const ta = performance.now();
     const out = msg.out;
     report.fetchMs = msg.fetchMs ?? 0;
@@ -359,6 +356,16 @@ function geometryOf(c: KitChunk): BufferGeometry {
 
 interface Paint { a: Texture; b: Texture; st: N; h: number }
 
+/** The rock's vertex in the morph to the far shape (stacks-3), or null with ?stackkitmorph=0 or ?stackkit3=0. */
+function morphPosition(ctx: IslandContext): N | null {
+  const morphQ = ctx.query.get('stackkit3') === '0' ? '0' : ctx.query.get('stackkitmorph');
+  if (morphQ === '0') return null;
+  const mR = morphQ ? morphQ.split(',').map(Number) : MORPH;
+  const p0: N = attribute('position', 'vec3');
+  const mo: N = smoothstep(mR[0], mR[1], distance(cameraPosition, modelWorldMatrix.mul(vec4(p0, 1)).xyz));
+  return p0.add(attribute('kmo', 'vec4').xyz.mul(MO).mul(mo));
+}
+
 function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture, rock: RockTextures, paint: Paint, near = false): MeshStandardNodeMaterial {
   const debug = ctx.query.get('stackkitdebug');
   const material = new MeshStandardNodeMaterial({ metalness: 0 });
@@ -369,11 +376,8 @@ function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture, rock: Rock
   const off3 = ctx.query.get('stackkit3') === '0';
   const morphQ = off3 ? '0' : ctx.query.get('stackkitmorph');
   const mR = morphQ && morphQ !== '0' ? morphQ.split(',').map(Number) : MORPH;
-  if (morphQ !== '0') {
-    const p0: N = attribute('position', 'vec3');
-    const mo: N = smoothstep(mR[0], mR[1], distance(cameraPosition, modelWorldMatrix.mul(vec4(p0, 1)).xyz));
-    material.positionNode = p0.add(kmo.xyz.mul(MO).mul(mo));
-  }
+  const morphed = morphPosition(ctx);
+  if (morphed) material.positionNode = morphed;
   const T: N = texture(diff, uv());
   const NM: N = texture(nor, uv());
   const Ng: N = normalize(attribute('normal', 'vec3'));

@@ -33,10 +33,14 @@
 // goes as after a live descent. ?poster=1 shows the still while the island loads. All of it is fallback.ts, called at
 // the lines marked with it.
 //
+// THE START VIEW. Each island opens where Jack put it (starts.ts: his copied lines, October 12), unless ?eye= or
+// ?start=def says otherwise.
+//
 // Hidden rooms (site/src/lib/live.ts) are left out of the switch unless the address names one.
 // Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click, ?text=veil,
-// ?frame=off (each island as its thread framed it, words or no words), ?fail=<name> (that island's load fails:
-// for the check), and the engine's and the islands' own switches.
+// ?frame=off (each island as its thread framed it, words or no words), ?start=def (the island's own opening, not
+// his start view), ?fail=<name> (that island's load fails: for the check), and the engine's and the islands' own
+// switches.
 // Checks: window.__islandsPage { state(), idle(), go(name) }; the engine's window.__island is the mounted island's.
 import type { ArrivalShown, IslandHandle } from '../types';
 import { clearTheWords, inkTheWords, wordsBand, type TextChoice } from './frame';
@@ -44,6 +48,7 @@ import { LOAD } from './load';
 import { HIDDEN_ROOMS } from '../../lib/live';
 import { COPIED, ORDER, type IslandId } from './words';
 import { engine, makeFallback } from './fallback';
+import { withStart } from './starts';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -258,6 +263,7 @@ export function startPage(): void {
         try {
           if (q.get('fail') === NAV[target]) throw new Error(`islands page: ${NAV[target]} was asked to fail (?fail)`);
           const woken = await LOAD[NAV[target]](q);
+          withStart(NAV[target], woken.def, q); // his start view (starts.ts)
           if (wanted !== target) continue; // chosen again while its code came: nothing was mounted
           // the def's own words, where its variant differs from words.ts (types.ts, IslandDef.words); a prompt of
           // null counts as answered, so it never shows
@@ -272,9 +278,8 @@ export function startPage(): void {
               else if (own.prompt !== undefined) b.textContent = own.prompt;
             }
           }
-          // FLOOR_TIER (the engine's, not on main yet): going live from a phone's picture, mount at the floor:
-          // mountIsland(host!, woken.def, { startTier: 'floor' }) where fb.state().reason was 'phone' before again()
-          const h: Handle = await (await engine()).mountIsland(host!, woken.def);
+          // a phone gone live mounts at the governor's floor (FLOOR_TIER, governor.ts) and climbs if it holds
+          const h: Handle = await (await engine()).mountIsland(host!, woken.def, fb.liveOnPhone() ? { startTier: 'floor' } : undefined);
           handle = h;
           awake = target;
           // the arrows are this page's switch (left and right; up and down do nothing here): W A S D travel

@@ -7,7 +7,7 @@
 //   node tools/ship/fallback-capture.mjs [--base http://127.0.0.1:4728] [--only abisko,wyoming] [--framings wide,tall]
 //        [--loop 7,10] [--cross 0.8] [--warm 10] [--span 20] [--crf 21] [--preset slower] [--film-max 12] [--goal 0.5]
 //        [--no-film] [--work <dir>] [--descent tall|wide,tall|none] [--descent-only] [--descent-crf 23]
-//        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6]
+//        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6] [--frame line|island]
 //
 // The shipping run (a static build of the site served on --base; then rebuild the site, which imports fallbacks.json):
 //   node tools/ship/fallback-capture.mjs --base <origin> --framings tall          the phones' loops, stills, descents
@@ -21,7 +21,10 @@
 // at 2x (the engine draws at most 2x: engine.ts pixelRatio):
 //   wide   the page at 1440 x 900 (2880 x 1800 px), framed as frame.ts frames it
 //   tall   the page at 390 x 656 (780 x 1312 px), a touch screen: a phone's window above the words' strip (the strip
-//          taken out), where the page puts the picture (fallback.ts). The island is framed close (FRAME): the eye
+//          taken out), where the page puts the picture (fallback.ts). A start view he chose (a copied line: the
+//          page's starts.ts, October 12) is kept as it is, so the phone's picture is his view in a phone's window and
+//          going live from it does not move the eye (--frame island frames it as below, for comparison). An island
+//          opening on its def's orbit is framed close (FRAME): the eye
 //          keeps the start view's heading, pitch and lens and moves along its line of sight, and across it to centre
 //          the island between the words at the top and the fade at the foot, until the island's outline (its convex
 //          hull on the screen) covers `goal` of the window, its far ends cropped where they must be; an island that
@@ -283,6 +286,8 @@ const SPAN = Number(opt('span', 20));
 const CRF = Number(opt('crf', 21));
 const PRESET = opt('preset', 'slower');
 const GOAL = Number(opt('goal', 0.5));
+/** The tall framing of a start view from a line: `line` keeps his eye as it is, `island` frames the island (FRAME). */
+const FRAME_LINE = opt('frame', 'line') === 'line';
 /** A film over this many bytes is dropped (its still stands in): Wyoming's moving sage at 2x is 6 MB a second at CRF 21. */
 const FILM_MAX = Number(opt('film-max', 12)) * 1048576;
 const noFilm = flag('no-film');
@@ -338,7 +343,11 @@ async function load(id, f, keep = null) {
   const upMs = Date.now() - t0;
   await sleep(2000);
   let framed = null;
-  if (f.frame) {
+  const fromLine = await page.ev('__island.handle.ctx.rig.fromLine');
+  if (f.frame && fromLine && FRAME_LINE) {
+    // his start view as it is (the eye, heading, pitch and lens of his line)
+    framed = await page.ev(`(() => { const p = __island.pose(); return { line: __island.handle.ctx.rig.line(), eye: p.eye.map((x) => Math.round(x * 100) / 100), heading: p.heading, pitch: p.pitch, fov: p.fov }; })()`);
+  } else if (f.frame) {
     framed = await page.ev(`${FRAME}(${GOAL}, 0.86, 10)`);
     if (framed?.__error) throw new Error(`${id}: the framing failed: ${framed.__error}`);
     // --descent-only: the eye the loop film was made at (its fallback.json), and how far today's framing is from it
@@ -658,7 +667,8 @@ for (const id of only) {
     if (said.colour) entry.colour = said.colour;
     const fr = said.framed;
     console.log(`${id} ${name}: up ${said.upMs} ms, tier ${said.tier}` +
-      (fr ? `; framed: cover ${fr.cover} (whole ${fr.whole}, first capture ${fr.was?.cover}, start view ${fr.start}), eye ${fr.d} m along its line, words to ${fr.top} px` : '') +
+      (fr?.line ? `; his start view as it is (${fr.line})` : '') +
+      (fr && !fr.line ? `; framed: cover ${fr.cover} (whole ${fr.whole}, first capture ${fr.was?.cover}, start view ${fr.start}), eye ${fr.d} m along its line, words to ${fr.top} px` : '') +
       `; still avif ${kb(still.avif)}, webp ${kb(still.webp)}, jpg ${kb(still.jpg)}` +
       (mov && !noFilm && !descentOnly ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
       (desc && DESCENT.includes(name) ? `; descent ${desc.dropped ? `DROPPED (${desc.dropped}) ` : ''}${desc.bytes ? `${(desc.bytes / 1048576).toFixed(2)} MB (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ? `${desc.photo} at ${desc.position}` : desc.colour}` : ''}${desc.framedToday ? `, today's framing ${desc.framedToday.off} m off the film's eye` : ''}` : '') +

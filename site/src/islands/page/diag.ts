@@ -7,6 +7,11 @@
 //   the time to the island being up: from the page's start for the first, from the choice for a switch
 //   the animation frames' interval, median and worst of the last 2 s (the main thread's frames, not the GPU's)
 //   the last error: an uncaught error, an unhandled rejection or a console.error (a failed mount is logged there)
+//   the governor's report (governor.ts THE REPORT, islands-engine-r7's lines): the start tier and why, from the
+//   adapter, pixels, cores and memory; the tier now and the floor's sheds; the last three tiers held with their frames'
+//   median/p95 ms (and the GPU's, timed under ?diag); the last change
+// A "Copy readings" button under the lines copies all of it as one line of JSON, for a visitor to paste back to us
+// (a static host keeps no log).
 // ?diag=post shows the same and also sends it as JSON every 2 s to /__diag?<json> on the page's own server, where a
 // static server's log keeps the request line: how a check reads a phone simulator that has no DevTools.
 // Loaded only when asked (page.ts imports it on ?diag), so the page without it fetches and runs none of this.
@@ -64,6 +69,37 @@ export function startDiag(): void {
     'position:fixed;top:0;right:0;z-index:2147483647;margin:0;padding:4px 6px;max-width:62vw;white-space:pre-wrap;' +
     'word-break:break-all;font:10px/1.3 ui-monospace,Menlo,monospace;color:#fff;background:rgba(0,0,0,0.72);pointer-events:none';
   document.body.appendChild(el);
+  // one line of JSON with everything below, for "Copy readings"
+  let readings = '';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.textContent = 'Copy readings';
+  copy.style.cssText =
+    'position:fixed;right:6px;z-index:2147483647;font:11px/1 ui-monospace,Menlo,monospace;color:#fff;' +
+    'background:rgba(0,0,0,0.72);border:1px solid rgba(255,255,255,0.5);border-radius:3px;padding:5px 8px;cursor:pointer';
+  document.body.appendChild(copy);
+  copy.addEventListener('click', () => {
+    const done = (ok: boolean): void => {
+      copy.textContent = ok ? 'Copied' : 'Copy failed: select the lines';
+      setTimeout(() => (copy.textContent = 'Copy readings'), 1500);
+    };
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(readings).then(() => done(true), () => done(false));
+    else {
+      // no async clipboard (an http page that is not localhost): a selected textarea and the old copy command
+      const ta = document.createElement('textarea');
+      ta.value = readings;
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
+      ta.remove();
+      done(ok);
+    }
+  });
 
   let err = '';
   const note = (s: string): void => {
@@ -140,6 +176,25 @@ export function startDiag(): void {
   let shown = 0;
   const show = (): void => {
     const d = read();
+    // the governor's report (islands-engine-r7, out-floor.HANDOFF.md "Lines for page/diag.ts")
+    const lines: string[] = [];
+    let json = '';
+    const h = w.__island?.handle ?? null;
+    try {
+      const rep = h?.governor.report?.();
+      const st = rep?.start;
+      if (rep && st) {
+        lines.push(`start t${st.tier} ${st.class} (${st.by}) · ${st.inputs.adapter.slice(0, 44) || 'no adapter string'} · ${(st.inputs.pixels / 1e6).toFixed(1)} MP · ${st.inputs.cores ?? '?'} cores ${st.inputs.memory ?? '?'} GB`);
+        lines.push(`now t${rep.now.tier}${rep.now.postAA ? ' post-aa' : ''} stride ${rep.now.stride} · floor ${rep.floor.at ? rep.floor.shed.join('+') || 'reached' : 'no'}${rep.floor.miss ? ' (miss)' : ''}`);
+        for (const x of rep.held.slice(-3)) lines.push(`${x.state} ${(x.ms / 1000).toFixed(0)} s: ${x.median}/${x.p95} ms${x.gpu ? ` gpu ${x.gpu.median}/${x.gpu.p95}` : ''}`);
+        const c = rep.changes.at(-1);
+        if (c) lines.push(`last ${(c.at / 1000).toFixed(1)} s -> t${c.tier}: ${c.why.slice(0, 56)}`);
+        json = JSON.stringify({ s: [st.tier, st.class, st.inputs.adapter, st.inputs.pixels, st.inputs.cores, st.inputs.memory], n: [rep.now.tier, rep.now.postAA, rep.now.stride, rep.floor.shed], h: rep.held.map((x) => [x.state, x.ms, x.median, x.p95, x.gpu?.median ?? null]), c: rep.changes.slice(-6).map((c) => [c.at, c.tier, +c.postAA, +!!c.floorLock, +!!c.floor, c.stats?.med ?? null, c.stats?.p95 ?? null]) });
+      }
+    } catch (e) {
+      note(`report(): ${String((e as Error)?.message ?? e)}`);
+    }
+    readings = `{"page":${JSON.stringify(d)},"governor":${json || 'null'}}`;
     el.textContent = [
       `${d.sys} · webgpu ${d.webgpu}`,
       `${d.backend ?? 'no island'}${d.handleLost ? ' (__island.handle lost)' : ''}${d.adapter ? ` · ${d.adapter}` : ''}`,
@@ -147,8 +202,10 @@ export function startDiag(): void {
       `tier ${d.tier ?? '-'} · ${d.aa ?? '-'} · ${d.lock ?? '-'}`,
       `${d.island ?? '-'} ${d.failed ? 'FAILED' : d.upS === null ? 'not up' : `up ${d.upS} s`} · t ${d.t} s`,
       `raf ${d.rafMed ?? '-'} med · ${d.rafWorst ?? '-'} worst ms (2 s)`,
+      ...lines,
       ...(d.err ? [d.err] : []),
     ].join('\n');
+    copy.style.top = `${el.offsetHeight + 4}px`;
     if (post && shown++ % 4 === 0) void fetch(`/__diag?${encodeURIComponent(JSON.stringify(d))}`, { cache: 'no-store' }).catch(() => undefined);
   };
 

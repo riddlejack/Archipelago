@@ -15,7 +15,8 @@
 // Only the drifts go into the geometry (the patches' vertex stage); the finer parts bend the shading normal only. In
 // TSL, Perlin noise (three's MaterialX mx_noise_float) and sines: no texture, since the ground's fragment stage is at
 // WebGPU's sixteen sampled textures.
-import { Fn, If, cameraPosition, clamp, dFdx, dFdy, float, floor, int, length, max, min, mix, mx_noise_float, normalize, positionWorld, sin, smoothstep, uniform, uniformArray, vec2, vec4 } from 'three/tsl';
+import { Vector3 } from 'three/webgpu';
+import { Fn, If, cameraPosition, clamp, dFdx, dFdy, float, floor, int, length, max, min, mix, mx_noise_float, normalize, positionWorld, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { filteredPulsePeriodic } from '../tsl-helpers';
 import { FP_OLD, keepCycles, pixelFoot } from '../footprint';
 import type { GroundInputs, IslandContext, TslNode } from '../types';
@@ -412,4 +413,59 @@ export function sandRelief(g: GroundInputs, shore: (g: GroundInputs) => TslNode,
   const marks = lines(g).mul(0.0025).mul(keep(foot, 0.05)).mul(level);
 
   return drifts.add(lumps.add(streaks).mul(dry)).add(ripples).add(marks);
+}
+
+/** `?sand017=0`: the sand under the water as before round seven (makeSubmerged, below, left out). */
+export const SAND017 = !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('sand017') === '0');
+
+/** The sand under the water (an albedo, sRGB, as a layer's tint), and the metres below the still waterline over which
+ *  the bed comes to it from the layers' own colour (the wet band's and the seabed's 196,147,118). Fitted (makeSubmerged). */
+export const SUBMERGED = 0xc3b09b;
+const SUBMERGED_BY = 0.12;
+
+const linear = (hex: number): [number, number, number] =>
+  [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => {
+    const x = v / 255;
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+
+/**
+ * ROUND SEVEN (builder sand-017): the sand under the water, against his photograph australia-20260317-017 (taken from
+ * high on the cliff, looking down onto the beach: the swash's wet sand peach, then under the water a pale sand that
+ * reads through it as 180,183,172 / 154,180,168 / 124,179,172 / 110,172,168 / 88,155,166 as the water deepens). The
+ * engine fitted the water's beam to that photograph (water/light.ts; australia/water.ts's absorption and scattering,
+ * untouched here) and left the bed: the seabed layer was the wet band's colour (def.ts: "sand that is always wet"), so
+ * under 15-30, 30-50 and 50-80 cm of water (the engine's measure: 12 m over the waterline straight down, foam off,
+ * the sea warmed 120 s, linear means by the water's own depth bins, ?waterdebug=bins) it read 147,166,151 /
+ * 111,147,140 / 80,138,139 against his 124,179,172 / 110,172,168 / 88,155,166, and drawn with the water hidden
+ * 199,166,141 / 187,149,126 / 180,137,117 where his reads through the water at G 180, B 168 or more.
+ * So under the still waterline the sand comes, over its first 12 cm of depth, to one paler and greyer colour,
+ * SUBMERGED (195,176,155; linear 0.55,0.43,0.33 against the seabed's 0.55,0.29,0.18): fitted by least squares on
+ * the three bins from a measured Jacobian (out-sand/tools/solve2.py on the lead's scratchpad), one colour darkened by
+ * a scalar per depth; the fit wanted no darkening by depth (the scalars came out at 1 or a touch over), so there is
+ * none. Measured after: 147,176,164 / 109,172,171 / 79,159,165 (rms against his 8.9 levels, from 20.1); with the
+ * water hidden 199,178,158 / 186,179,168 / 179,167,157. What the bed cannot reach: the shallowest bin's red (147
+ * against his 124) comes from the sand above the still waterline under the run-up (the swash zone, kept: his cover
+ * reads it from the lookout) and the water's own column, not from the bed below the line (a quarter more gain there
+ * moved it by under 4 levels); the deepest bin's red (79 against 88) would ask for a redder sand with depth,
+ * which is the water's red absorption (1.25 a metre), not the sand's. Within the first 12 cm the gain also lifts what
+ * the beach's and the wet band's layers still give there (their height ramp runs to 36 cm under the line), so the
+ * shallowest submerged sand is 10 to 30% paler than SUBMERGED: the pale band at the water's edge in his photograph.
+ * His vantage's sea crops move by under half a level (198.5,195.5,194.2 to 198.3,195.8,194.6; 117.7,165.2,197.8 to
+ * 117.7,165.5,198.2); the start view by 0.34 levels mean (0.5% of pixels over 8, all in the shallows).
+ * `seabed`: the seabed layer's tint (def.ts), which the sand under the water replaces as a gain on the layers' albedo,
+ * so the scan's grains stay. `rock`: the limestone layer's mask (def.ts), so the stacks' and the cliff's feet under
+ * water keep their own colour. The ground's last word on the colour (GroundSpec.albedo): the albedo in, the albedo out.
+ */
+export function makeSubmerged(level: number, seabed: number, rock: (g: GroundInputs) => TslNode): (g: GroundInputs, albedo: TslNode) => TslNode {
+  const to = linear(SUBMERGED);
+  const from = linear(seabed);
+  const gain = uniform(new Vector3(to[0] / from[0], to[1] / from[1], to[2] / from[2]));
+  const by = uniform(SUBMERGED_BY);
+  if (typeof window !== 'undefined' && /\/lab\//.test(window.location?.pathname ?? '')) (window as unknown as { __sand017: unknown }).__sand017 = { gain, by };
+  return (g, albedo) => {
+    // (above the still waterline the share is 0: the swash zone and the wet band as they were)
+    const under = clamp(float(level).sub(g.height).div(by), 0, 1);
+    return albedo.mul(mix(vec3(1), gain, under.mul(float(1).sub(rock(g)))));
+  };
 }

@@ -35,7 +35,7 @@ import { build as buildCliff, collidersFor as cliffCollidersFor, colliders as cl
 import { build as buildHeath, standCover } from './heath';
 import { build as buildGull } from './gull';
 import { water } from './water';
-import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF } from './sand';
+import { makeShore, makeSwashLines, sandRelief, wetSandMask, makeSandShade, farSand, SAND_R3, WET_OFF, makeWetness, lowSand, GRAZE_TILE, GRAZE_CONTRAST, GRAZE_RELIEF, SAND017, makeSubmerged } from './sand';
 
 /**
  * Which ground is the mainland (red): 255 where ground above 6 m is joined to the slab's far edge, 0 on the stacks
@@ -176,7 +176,8 @@ function surface(ctx: IslandContext): GroundSpec {
   // as relief (below); the wet band its own layer of the same grains, where the sea's memory says the swash has
   // been (one set for the three sand layers: the ground's fragment stage is at WebGPU's 16 sampled textures). Albedos in linear light under the sky dome (exposure.mjs: his sunlit sand asks
   // x1.73 of round one's; the dry sand is held at an albedo of 1 in red, the rest is the photograph's warm balance).
-  // The seabed is sand that is always wet: the wet band's colour, seen through the water.
+  // The seabed is sand that is always wet: the wet band's colour, seen through the water. (Round seven: under the
+  // still waterline it comes to a paler, greyer sand, his photograph 017's: sand.ts makeSubmerged, ?sand017=0 without.)
   const seabed: GroundLayer = {
     name: 'seabed',
     texture: 'sand_03',
@@ -253,6 +254,11 @@ function surface(ctx: IslandContext): GroundSpec {
     wet: { darken: 0.88, roughness: 0.05 },
     rind: { depth: 1.1, tint: 0xb59a80 },
   };
+  const rockMask = (g: GroundInputs): TslNode =>
+    max(
+      smoothstep(0.36, 0.46, g.steep.add(g.noise(2.5).r.sub(0.5).mul(0.16))),
+      smoothstep(5, 7, g.height).mul(float(1).sub(onMainland(g))),
+    );
   const rock: GroundLayer = {
     name: 'limestone',
     texture: b ? 'worn_rock_natural_01' : 'cliff_side',
@@ -266,11 +272,7 @@ function surface(ctx: IslandContext): GroundSpec {
     projection: 'sides',
     bedrock: true,
     // steep ground anywhere, and every stack's crown: ground above 6 m that is not the mainland's
-    mask: (g) =>
-      max(
-        smoothstep(0.36, 0.46, g.steep.add(g.noise(2.5).r.sub(0.5).mul(0.16))),
-        smoothstep(5, 7, g.height).mul(float(1).sub(onMainland(g))),
-      ),
+    mask: rockMask,
     bedding: {
       thickness: b ? 2.6 : 3.4,
       lamination: b ? 0.42 : 0.55,
@@ -308,6 +310,7 @@ function surface(ctx: IslandContext): GroundSpec {
     rind: { depth: 0.9, tint: 0x3f3a30 },
   };
 
+  const submerged = SAND017 ? makeSubmerged(water.level, seabed.tint as number, rockMask) : null;
   return {
     layers: SAND_R3 || r2 ? [seabed, beach, swash, rock, heath] : [seabed, beach, beachFar, beachLow, swash, rock, heath],
     // The film: for the first seconds after the swash has drained, the sand under the last of its water is a
@@ -316,8 +319,9 @@ function surface(ctx: IslandContext): GroundSpec {
     wetness: makeWetness(shore),
     // the ripples' share of the sun where they lie, drawn or faded (sand.ts, makeSandShade)
     ...(shade ? { direct: shade } : {}),
-    // the heath seen low (above; ?stand=0 leaves it out, ?standK= scales its height)
-    ...(standOff ? {} : { albedo: stand }),
+    // the heath seen low (above; ?stand=0 leaves it out, ?standK= scales its height), and the sand under the water
+    // (round seven, sand.ts makeSubmerged; ?sand017=0 leaves it out)
+    ...(standOff && !submerged ? {} : { albedo: submerged ? (g, a, p) => submerged(g, standOff ? a : stand(g, a, p)) : stand }),
     // The sand's relief at every distance (sand.ts): the drifts laid into the ground near the camera; the lumps, the wind
     // streaks and ripples and the swash marks in the shading only, each while it spans eight device pixels or more.
     // Not in the shadow's caster.
