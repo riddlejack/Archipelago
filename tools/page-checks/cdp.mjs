@@ -2,10 +2,11 @@
 // same flags, scroll gestures and screenshots as shot.mjs, scrollprof.mjs and trace.mjs (which keep their own copies).
 // The debugging port is chosen by Chrome (port 0, read back from DevToolsActivePort), so a run can never attach to
 // another thread's Chrome; the browser and its profile directory go when the run ends, however it ends.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { execSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -36,12 +37,32 @@ export async function connect(url) {
   return { send, ev, on: (h) => handlers.push(h), close: () => ws.close() };
 }
 
+/** The timing lock's quiet (timing-lock.sh quiet|loud): while the lock's holder benches, a new headless Chrome waits
+ *  (at most 60 s) before it starts, so a capture does not share the GPU with a timing. The holder's own bench sets
+ *  ISLAND_QUIET_SELF=1. The lock is the main tree's, found as timing-lock.sh finds it (one for every worktree). */
+const QUIET = (() => {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const common = execSync('git rev-parse --path-format=absolute --git-common-dir', { cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const tools = join(dirname(common), 'tools', 'page-checks');
+    return join(existsSync(tools) ? tools : here, '.timing-lock', 'quiet');
+  } catch { return null; }
+})();
+async function quietWait() {
+  if (!QUIET || process.env.ISLAND_QUIET_SELF) return;
+  for (let t = 0; t < 60000 && existsSync(QUIET); t += 500) {
+    if (t === 0) console.error('cdp: waiting while a timing runs (timing-lock.sh quiet)');
+    await sleep(500);
+  }
+}
+
 /**
  * Launch Chrome headless (GPU on, Metal) and connect to its first tab.
  * Returns { page, browser, port, pid, newTab(), close() }; await close() at the end. On exit, Ctrl-C and uncaught
  * errors Chrome is killed and its profile removed without waiting.
  */
 export async function launch({ width = 2000, height = 1200, dpr = 2, prefix = 'pagecheck-', args = [] } = {}) {
+  await quietWait();
   const dir = mkdtempSync(join(tmpdir(), prefix));
   const chrome = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
