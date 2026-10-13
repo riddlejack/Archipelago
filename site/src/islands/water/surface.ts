@@ -602,7 +602,8 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
   // whose residual and finest tile they hold; not with ?shore=old (today's sea whole), ?light=old (the sea before round
   // six's light) or ?near=off. Jack approved them on Australia's shallows (October 12); on Sand to sea's deep blue the
   // caustic net read as a web drawn over opaque water, and High places' lake built them at almost no amplitude.
-  const nearAsked = ctx.query.get('near') === 'on' || (look.near && ctx.query.get('near') !== 'off');
+  // (lab: ?nearwater=off leaves the near ripples out and keeps the engine's near shadow maps, which ?near=off also drops)
+  const nearAsked = (ctx.query.get('near') === 'on' || (look.near && ctx.query.get('near') !== 'off')) && ctx.query.get('nearwater') !== 'off';
   const near =
     windsea && nearAsked && !shoreOld && ctx.query.get('light') !== 'old' ? makeNearRipples(heading, [windsea.residual, windsea.mss[windsea.mss.length - 1] ?? 0]) : null;
   const caustics = near !== null && ctx.query.get('caustics') !== 'off';
@@ -1523,7 +1524,7 @@ export function makeSurface(ctx: IslandContext, solver: Solver, foam: Foam, foam
         // sea's residual over (it was roughness at every pixel), and hand back as roughness what the pixel cannot hold
         const ampN: TslNode = nearAmp(h, afloat.z.div(wetW)).mul(patch).mul(stood).toVar();
         const longN: TslNode = F(1).sub(windsea!.fade(depth.sub(level.sub(still0)), afloat.w.div(wetW)));
-        const ns = near.slope(here, foot, longN, ddx, ddy);
+        const ns = near.slope(here, foot, longN, ddx, ddy, ampN);
         ripple = ripple.add(ns.slope.mul(ampN)).toVar();
         const ampW: TslNode = amplitude ?? F(0);
         lost = max(lost.sub(ampW.mul(ampW).mul(windsea!.residual)), 0).add(ns.lost.mul(ampN.mul(ampN)));

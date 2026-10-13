@@ -191,6 +191,12 @@ const MEAN_READS = 12000;
 const SUN_WIDTH = 0.0093 / INDEX;
 /** Mip levels the lost-variance tables hold. */
 const LEVELS = 9;
+/** Under these the reads are skipped (r7-near): the long band where its weight (the wind sea's fade's complement) is
+ *  under LONG_MIN, as over all open water deeper than 2 m; both bands where the caller's amplitude is under AMP_MIN
+ *  (under foam, on a centimetre of water, in a slick). What is skipped would have added under a thousandth of a band's
+ *  slope (its lost variance under a millionth), so the picture is the same; the reads were most of the cost. */
+const LONG_MIN = 1e-3;
+const AMP_MIN = 1e-3;
 
 export interface NearRipples {
   /** the slope variance each band holds at full amplitude */
@@ -199,6 +205,8 @@ export interface NearRipples {
   update: (t: number) => void;
   /** 1 while drawn (tiers shed them). */
   readonly on: TslNode;
+  /** 1 while the reads skip where nothing would show (LONG_MIN, AMP_MIN); lab: 0 reads as before r7-near. */
+  readonly gate: TslNode;
   /** (dh/dx, dh/dz) at a world (x, z) for amplitude 1, the long band times `long`, read at the pixel's derivatives of
    *  xz (gx, gy) whose footprint is `foot` metres; and the slope variance what the pixel cannot hold would have added. */
   slope: (
@@ -207,6 +215,7 @@ export interface NearRipples {
     long: TslNode,
     gx: TslNode,
     gy: TslNode,
+    amp?: TslNode,
   ) => { slope: TslNode; lost: TslNode };
   /** The sun on the bed under a path of `path` metres through the water (mean 1): the waves at amplitude `amp`, the
    *  long band times `long`, blurred by the footprint `foot` and the sun's width. */
@@ -423,6 +432,13 @@ function bake(band: (typeof BANDS)[number], mss: number, wind: number, seed: num
   return { slope, hess, varS, varH };
 }
 
+/** The bands' sampler anisotropy (lab: ?nearaniso=n on /lab/ pages). */
+const ANISOTROPY = ((): number => {
+  if (typeof window === "undefined" || !/\/lab\//.test(window.location?.pathname ?? "")) return 8;
+  const q = Number(new URLSearchParams(window.location.search).get("nearaniso"));
+  return q >= 1 && q <= 16 ? q : 8;
+})();
+
 /** A baked band's levels as a half-float texture that repeats (the mips are the box chain above). */
 function textureOf(levels: Float32Array[], n: number, channels: 2 | 4, name: string): DataTexture {
   const half = levels.map((l) => {
@@ -439,7 +455,7 @@ function textureOf(levels: Float32Array[], n: number, channels: 2 | 4, name: str
   t.minFilter = LinearMipmapLinearFilter;
   t.magFilter = LinearFilter;
   t.generateMipmaps = false;
-  t.anisotropy = 8;
+  t.anisotropy = ANISOTROPY;
   t.needsUpdate = true;
   return t;
 }
@@ -507,6 +523,12 @@ export function makeNearRipples(
   };
   update(0);
   const on = uniform(1);
+  const gate = uniform(1);
+  // (lab: window.__near holds on and gate, for one-page timings)
+  if (typeof window !== "undefined" && /\/lab\//.test(window.location?.pathname ?? ""))
+    (window as unknown as { __near: { on: unknown; gate: unknown } }).__near = { on, gate };
+  /** skip where `x` is under `min`, while the gate is on */
+  const held = (x: TslNode, min: number): TslNode => x.greaterThan(min).or(gate.lessThan(0.5));
   type Copy = (typeof copies)[number][number];
   /** the world (x, z) turned into a copy's texture */
   const into = (c: Copy, v: TslNode): TslNode =>
@@ -533,6 +555,7 @@ export function makeNearRipples(
     long: TslNode,
     gx: TslNode,
     gy: TslNode,
+    amp?: TslNode,
   ): { slope: TslNode; lost: TslNode } => {
     const r: TslNode = Fn(() => {
       const sxz: TslNode = vec2(0, 0).toVar();
@@ -542,7 +565,10 @@ export function makeNearRipples(
         const bandLost: TslNode = weight.mul(weight).mul(mss[b]).toVar();
         // (read only where the pixel holds some of the band: past a footprint of the longest wave over 2 BIAS its
         // mips hold under a fifth of it)
-        If(foot.lessThan(BANDS[b].hi / (2 * BIAS)).and(on.greaterThan(0.5)), () => {
+        let read: TslNode = foot.lessThan(BANDS[b].hi / (2 * BIAS)).and(on.greaterThan(0.5));
+        if (b === 1) read = read.and(held(weight, LONG_MIN));
+        if (amp) read = read.and(held(amp, AMP_MIN));
+        If(read, () => {
           let s: TslNode = vec2(0, 0);
           for (const c of copies[b]) {
             const v: TslNode = slopeTex[b]
@@ -621,9 +647,12 @@ export function makeNearRipples(
     return Fn(() => {
       const foot: TslNode = max(footAt, path.mul(SUN_WIDTH)).toVar();
       const out: TslNode = float(1).toVar();
+      // (the long band only where its weight holds; with neither band read, H = 0 and the answer is 1, as out's)
+      const longRead: TslNode = held(long, LONG_MIN);
       If(
         foot
-          .lessThan(BANDS[1].hi / (2 * BIAS))
+          .lessThan(BANDS[0].hi / (2 * BIAS))
+          .or(foot.lessThan(BANDS[1].hi / (2 * BIAS)).and(longRead))
           .and(amp.greaterThan(1e-3))
           .and(on.greaterThan(0.5)),
         () => {
@@ -631,7 +660,7 @@ export function makeNearRipples(
           const held: TslNode = float(0).toVar();
           [1, 0].forEach((b) => {
             const weight: TslNode = b === 1 ? long : float(1);
-            If(foot.lessThan(BANDS[b].hi / (2 * BIAS)), () => {
+            If(b === 1 ? foot.lessThan(BANDS[b].hi / (2 * BIAS)).and(longRead) : foot.lessThan(BANDS[b].hi / (2 * BIAS)), () => {
               const level: TslNode = levelOf(b, foot).toVar();
               let h: TslNode = vec3(0, 0, 0);
               let v2: TslNode = float(0);
@@ -675,5 +704,5 @@ export function makeNearRipples(
     })();
   };
 
-  return { mss, update, on, slope, caustic };
+  return { mss, update, on, gate, slope, caustic };
 }
