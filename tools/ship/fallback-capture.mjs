@@ -303,18 +303,42 @@ const descentOnly = flag('descent-only');
 const work = opt('work', join(tmpdir(), 'fallback-capture'));
 mkdirSync(work, { recursive: true });
 
-const chrome = await launch({ width: 1440, height: 900, dpr: 2, prefix: 'fallback-' });
-const page = chrome.page;
+// THE GPU'S QUIET (timing-lock.sh quiet): a run is one Chrome for many minutes, so cdp.mjs's wait at a launch is not
+// enough. Before each island's framing, while the lock's holder has quiet set, this run closes its Chrome, waits for
+// the quiet to end (at most QUIET_MAX), and starts a new one; a timing that begins mid-framing waits for that framing
+// to end (its bench retries while another headless Chrome is alive).
+const QUIET_FILE = (() => {
+  try {
+    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return join(dirname(common), 'tools', 'page-checks', '.timing-lock', 'quiet');
+  } catch { return null; }
+})();
+const QUIET_MAX = 30 * 60 * 1000;
+let chrome = await launch({ width: 1440, height: 900, dpr: 2, prefix: 'fallback-' });
+let page = chrome.page;
 const problems = [];
-page.on((d) => {
+const watch = (d) => {
   if (d.method === 'Runtime.exceptionThrown') {
     problems.push('exception: ' + (d.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? d.params.exceptionDetails?.text));
   } else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) {
     problems.push(`console.${d.params.type}: ` + (d.params.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300));
   }
-});
+};
+page.on(watch);
 await page.send('Page.enable');
 await page.send('Runtime.enable');
+/** While a timing has quiet set: this run's Chrome closed until it ends, then a new one. */
+async function yieldToQuiet() {
+  if (!QUIET_FILE || !existsSync(QUIET_FILE)) return;
+  console.error('fallback-capture: a timing has the GPU (timing-lock.sh quiet); this run waits');
+  await chrome.close();
+  for (let t = 0; t < QUIET_MAX && existsSync(QUIET_FILE); t += 2000) await sleep(2000);
+  chrome = await launch({ width: 1440, height: 900, dpr: 2, prefix: 'fallback-' });
+  page = chrome.page;
+  page.on(watch);
+  await page.send('Page.enable');
+  await page.send('Runtime.enable');
+}
 
 /** The island's page at a framing, up and settled (and framed, for the tall one); returns what the page says. */
 async function load(id, f, keep = null) {
@@ -594,6 +618,7 @@ for (const id of only) {
   const detail = existsSync(detailPath) ? JSON.parse(readFileSync(detailPath, 'utf8')) : {};
   const entry = manifest.islands[id] ?? {};
   for (const name of framings) {
+    await yieldToQuiet();
     const f = FRAMINGS[name];
     const t0 = Date.now();
     const was = detail[name] ?? {};
