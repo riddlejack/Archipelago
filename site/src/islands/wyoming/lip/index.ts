@@ -23,6 +23,8 @@ export interface Lip {
   /** each frame: the island's clock (s), and the drawing buffer's pixels per unit tangent */
   update(t: number, pxPerTan: number): void;
   stats(): LipOutput['stats'] | null;
+  /** what it was grown from (for checks) */
+  input: LipInput;
   dispose(): void;
 }
 
@@ -48,7 +50,20 @@ function inWorker(input: LipInput): Promise<LipOutput> | null {
   });
 }
 
-export function makeLip(input: LipInput): Lip {
+export function makeLip(given: LipInput): Lip {
+  // &lip=old: the bank as round three left it (a vertical face hanging over the slope, ends cut square, one soil)
+  // (&lip=parts: round seven's new parts in flat colours, the back red, the corner's side blue, the talus green)
+  // (&lip=bare: the face's soil in the bluff's bare hue, grow.ts says why it is not the default)
+  let old = given.old ?? false, parts = given.parts ?? false, bareFace = given.bareFace ?? false;
+  try {
+    const v = new URLSearchParams(location.search).get('lip');
+    old = old || v === 'old';
+    parts = parts || v === 'parts';
+    bareFace = bareFace || v === 'bare';
+  } catch {
+    /* no location: keep what was given */
+  }
+  const input: LipInput = { ...given, old, parts, bareFace };
   const group = new THREE.Group();
   group.name = 'wyoming bend lip (his sage bush, the cutbank, the thistles)';
   const uTime = uniform(0);
@@ -129,6 +144,7 @@ export function makeLip(input: LipInput): Lip {
       uPx.value = pxPerTan;
     },
     stats: () => stats,
+    input,
     dispose() {
       for (const d of disposables) d.dispose();
     },

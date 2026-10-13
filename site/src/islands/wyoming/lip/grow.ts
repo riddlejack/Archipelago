@@ -30,6 +30,12 @@ export interface LipInput {
   /** toward the sun, east, north, up (the engine's, at his minute) */
   sun: V3;
   seed: number;
+  /** the bank as round three left it (&lip=old) */
+  old?: boolean;
+  /** round seven's new parts in flat colours (&lip=parts, for checks) */
+  parts?: boolean;
+  /** the face's soil in the bluff's bare hue (&lip=bare) */
+  bareFace?: boolean;
 }
 export interface Part {
   position: Float32Array;
@@ -61,6 +67,11 @@ const HIS_RIGHT = { x: 634, rows: [1400, 1520] };
 const HIS_CORNER_X = 592;
 /** the lip's height under his feet (metres; his frame: the face's top at rows 1600 to 1670 across x 100 to 560 at 7.2 m) */
 const LIP_DROP = 0.5;
+/** Enter's last frame (2000 x 1200, his pose): its foot lies 0.361 under the level (as a slope from his eye) at the
+ *  corner's column and higher toward its left edge; what round seven lays where his frame looks stays under 0.40 */
+const FRAME_FOOT = 0.4;
+/** ...and its left edge is the bearing 235.4 from his eye: the face past it (to 222) is outside his frame */
+const FRAME_LEFT = 235.4;
 const LIP_DISTANCE = 7.2;
 /**
  * The thistle heads, his frame (3200 px): x, y of the head's middle, its width in px, and what it is (0 bud, 1 open,
@@ -87,6 +98,8 @@ function rng(seed: number) {
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const lin = (r: number, g: number, b: number): V3 => { const f = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return [f(r), f(g), f(b)]; };
+/** the bluff's bare soil and its cover as the slab draws them by the lip (matched lit in the far bank's frame) */
+const BARE = lin(114, 103, 99), COVER = lin(98, 94, 64);
 
 /** The camera as views.ts axes() builds it: forward, right, up in real space (east, north, up). */
 function axes(h: number, p: number, r: number) {
@@ -163,32 +176,175 @@ export function growLip(I: LipInput): LipOutput {
     return Math.max(0, topAt - groundAt(...at(b, r))) * along;
   };
   const bank = new Out();
-  const soil = lin(104, 86, 80), soilDark = lin(74, 60, 58), topC = lin(86, 82, 56);
+  // (&lip=bare: the face's soil in the bluff's own bare hue at the luminance it had, so the cut in shade reads as the
+  // slope's soil from the crest; at his minute it reads 40 35 35 where the redder soil reads 45 34 32 and his frame's
+  // shaded cutbank 43 34 41: nearer his photograph, but a change seen side by side at 1:1, so not the default)
+  const lum = (c: V3) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const asBare = (c: V3): V3 => BARE.map((v) => (v * lum(c)) / lum(BARE)) as V3;
+  const soil0 = lin(104, 86, 80), soilDark0 = lin(74, 60, 58), topC = lin(86, 82, 56);
+  const soil = I.bareFace ? asBare(soil0) : soil0, soilDark = I.bareFace ? asBare(soilDark0) : soilDark0;
   const R = rng(I.seed ^ 0xb4a7);
+  /**
+   * Round seven: the bank made part of the bluff from every side. What his frame sees is kept as it was (the face
+   * toward his eye and the level top to 7.8 m, from the generator above with its own random draws); what it cannot
+   * see is laid here: the back toward the river as a cutbank's scarp easing into the slope over two to three
+   * metres (BACK), the corner's side standing only above his frame's foot (SIDE), and a talus of slumped soil along
+   * the foot of the face and round the corner that runs into the lidar's ground (TALUS), the back and the talus in
+   * the bluff's own bare soil and cover (BARE, COVER), so from the far bank and along the crest it reads as the
+   * bluff's lip, not a block on it.
+   */
+  const bluff = (grid: V3[][], ib: number, db: number, dr: number): void => {
+    const L = LIP_DISTANCE;
+    const bS = B0 + ib * db;
+    const g = (b: number, r: number) => groundAt(...at(b, r));
+    const zLim = (r: number) => U - FRAME_FOOT * r;
+    // a cheap smooth wobble in [-1, 1], so the scarp's reach and the talus's spread are not drawn with a rule
+    const wob = (x: number) => Math.sin(x * 1.7 + 0.3) * 0.5 + Math.sin(x * 4.3 + 1.1) * 0.3 + Math.sin(x * 9.1 + 2.0) * 0.2;
+    const tri2 = (a: V3, b: V3, c: V3, colour: (nz: number) => V3) => {
+      let n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+      if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+      bank.v(a, n, colour(n[2])); bank.v(b, n, colour(n[2])); bank.v(c, n, colour(n[2]));
+    };
+    // bare soil where it is steep, the crest's cover where it lies back (as the slab's own ground goes)
+    const flat = (r: number, gg: number, bb: number) => (): V3 => [r * 0.3, gg * 0.3, bb * 0.3];
+    // (one colour per facet, no random per corner: on cells a few centimetres across that drew as streaks down the
+    // slope; the soil material's clods give the grain)
+    const ground = (nz: number): V3 => mixv(BARE, COVER, smooth(0.74, 0.9, nz));
+
+    // ---- BACK: the level top to 0.7 m behind the face (kept), then the scarp: (1 - t)^2 over a reach that grows with
+    // the height it has to lose, so it leaves the top steep (a cutbank's edge) and meets the slope tangent
+    const along = (b: number) => smooth(B0, B0 + 4, b) * (1 - smooth(B1 - 0.2, B1 + 0.6, b));
+    const lift0 = (b: number) => Math.max(0, lipUp - g(b, L + 0.7)) * along(b);
+    const reach = (b: number, l0: number) => Math.min(2.6, Math.max(0.6, 0.5 + 0.75 * l0)) * (1 + 0.15 * wob(b * 0.9));
+    const backLift = (b: number, r: number) => {
+      const u = r - L;
+      if (u <= 0.7) return lift(b, r);
+      const l0 = lift0(b), t = (u - 0.7) / reach(b, l0);
+      return t >= 1 ? 0 : l0 * (1 - t) ** 2.2;
+    };
+    // the surface over the lidar's ground: sunk 8 cm, and a further 30 cm as it runs out, so its edge goes under the
+    // slab's ground even where the slab draws coarser than the lidar's metre (a chord under a rounded crest)
+    const over = (l: number) => l - 0.08 - 0.3 * (1 - smooth(0, 0.35, l));
+    const k3 = 3, nr2 = Math.ceil(5.3 / dr);
+    const sh: V3[][] = [], shL: number[][] = [];
+    for (let i = 0; i <= ib; i++) {
+      const row: V3[] = [], rl: number[] = [];
+      for (let k = k3; k <= nr2; k++) {
+        const b = B0 + i * db, r = L + k * dr;
+        const l = backLift(b, r);
+        rl.push(l);
+        if (k === k3) { row.push(grid[i][k3]); continue; }
+        const [e, n] = at(b, r);
+        // (no jitter here: on cells 4 cm across at the scarp it shaded as streaks down the slope)
+        row.push([e, n, groundAt(e, n) + over(l) + (l > 0 ? 0 : -0.1)]);
+      }
+      sh.push(row); shL.push(rl);
+    }
+    for (let i = 0; i < ib; i++) for (let k = 0; k < nr2 - k3; k++) {
+      if (Math.max(shL[i][k], shL[i + 1][k], shL[i + 1][k + 1], shL[i][k + 1]) <= 0.02) continue;
+      const a = sh[i][k], b = sh[i + 1][k], c = sh[i + 1][k + 1], d = sh[i][k + 1];
+      tri2(a, b, c, I.parts ? flat(1, 0, 0) : ground); tri2(a, c, d, I.parts ? flat(1, 0, 0) : ground);
+    }
+
+    // ---- SIDE: the corner's side (the bearing of grid column ib, edge on to his eye) as a wall only down to his
+    // frame's foot; the talus takes it from there
+    const edge: V3[] = [];
+    for (let k = 0; k <= nr2; k++) edge.push(k <= k3 ? grid[ib][k] : sh[ib][k - k3]);
+    const sideTop = (r: number) => { const x = Math.max(0, Math.min(nr2 - 1e-6, (r - L) / dr)); const k = Math.floor(x), t = x - k; return edge[k][2] * (1 - t) + edge[k + 1][2] * t; };
+    const hS = (r: number) => Math.min(zLim(r), sideTop(r));
+    {
+      const n: V3 = [Math.cos(bS * RAD), -Math.sin(bS * RAD), 0];
+      for (let k = 0; k < nr2; k++) {
+        const P = edge[k], Q = edge[k + 1], rp = L + k * dr, rq = rp + dr;
+        const pb = hS(rp) - 0.3, qb = hS(rq) - 0.3;
+        if (P[2] - hS(rp) < 0.01 && Q[2] - hS(rq) < 0.01) continue;
+        const steps = 3;
+        for (let s = 0; s < steps; s++) {
+          const t0 = s / steps, t1 = (s + 1) / steps;
+          const P0: V3 = [P[0], P[1], P[2] + (pb - P[2]) * t0], P1: V3 = [P[0], P[1], P[2] + (pb - P[2]) * t1];
+          const Q0: V3 = [Q[0], Q[1], Q[2] + (qb - Q[2]) * t0], Q1: V3 = [Q[0], Q[1], Q[2] + (qb - Q[2]) * t1];
+          // the root mat under the sod, then bare soil darkening down the cut
+          // (the face's soil, as the corner's drop it meets carries it: a cut in shade from every side that sees it)
+          const col = (t: number): V3 => { const k = t < 0.15 ? 0.6 : 1; return mixv(mixv(soil, soilDark, 0.3), soilDark, Math.min(1, t)).map((v) => v * k) as V3; };
+          const c0 = I.parts ? ([0, 0, 1] as V3) : col(t0), c1 = I.parts ? ([0, 0, 1] as V3) : col(t1);
+          bank.v(P0, n, c0); bank.v(Q0, n, c0); bank.v(Q1, n, c1);
+          bank.v(P0, n, c0); bank.v(Q1, n, c1); bank.v(P1, n, c1);
+        }
+      }
+    }
+
+    // ---- TALUS: slumped soil at the foot of the face (toward his eye) and round the corner, from a line along the
+    // walls (never above his frame's foot where his frame looks, rising to just under the top past his frame's left
+    // edge so the face's far end sinks into it) out over a spread that grows with its height, (1 - t)^1.6, into the
+    // lidar's ground
+    const faceTop = (b: number) => { const x = Math.max(0, Math.min(ib - 1e-6, (b - B0) / db)); const i = Math.floor(x), t = x - i; return grid[i][0][2] * (1 - t) + grid[i + 1][0][2] * t; };
+    const hA = (b: number) => Math.min(faceTop(b) - 0.3, zLim(L) + Math.max(0, FRAME_LEFT - 1 - b) * 0.12);
+    const dbT = 0.4, drT = 0.15;
+    const j0 = Math.floor((B0 - 3 - bS) / dbT), j1 = Math.ceil(22 / dbT), q0 = -Math.ceil(2.6 / drT), q1 = Math.ceil(5.3 / drT);
+    const tv: V3[][] = [], tl: number[][] = [];
+    for (let j = j0; j <= j1; j++) {
+      const row: V3[] = [], rl: number[] = [];
+      for (let q = q0; q <= q1; q++) {
+        const b = bS + j * dbT, r = L + q * drT;
+        let h0: number, gO: number, s: number, key: number;
+        if (j <= 0 && q >= 0) { if (j === 0) { h0 = hS(r); gO = g(bS, r); key = r * 3; } else { h0 = hA(b); gO = g(b, L); key = b; } s = 0; if (j < 0 && q > 0) { h0 = -1e9; } }
+        else if (j <= 0) { h0 = hA(b); gO = g(b, L); s = L - r; key = b; }
+        else if (q >= 0) { h0 = hS(r); gO = g(bS, r); s = (b - bS) * RAD * r; key = r * 3; }
+        else { h0 = Math.min(hA(bS), hS(L)); gO = g(bS, L); s = Math.hypot(L - r, (b - bS) * RAD * L); key = bS; }
+        const l0 = Math.max(0, h0 - gO);
+        const spread = Math.min(1.4, Math.max(0.35, 0.35 + 0.5 * l0)) * (1 + 0.2 * wob(key * 0.7 + 3));
+        const t = s / spread;
+        const l = t >= 1 ? 0 : l0 * (1 - t) ** 1.8;
+        const [e, n] = at(b, r);
+        let z = groundAt(e, n) + over(l) + (l > 0 ? 0 : -0.1);
+        // where his frame looks (past its left edge), never above its foot
+        if (b > FRAME_LEFT - 1.5) z = Math.min(z, zLim(r) - 0.02);
+        row.push([e, n, z]); rl.push(l);
+      }
+      tv.push(row); tl.push(rl);
+    }
+    for (let j = 0; j < j1 - j0; j++) for (let q = 0; q < q1 - q0; q++) {
+      // (inside the body: behind the face and short of the side)
+      if (j + j0 + 1 <= 0 && q + q0 >= 0) continue;
+      if (Math.max(tl[j][q], tl[j + 1][q], tl[j + 1][q + 1], tl[j][q + 1]) <= 0.02) continue;
+      const a = tv[j][q], b = tv[j + 1][q], c = tv[j + 1][q + 1], d = tv[j][q + 1];
+      const lm = (tl[j][q] + tl[j + 1][q] + tl[j + 1][q + 1] + tl[j][q + 1]) / 4;
+      const slump = (nz: number): V3 => { const c = ground(nz); const s = 0.6 * (1 - smooth(0.15, 0.6, lm)); return mixv(c, COVER, s); };
+      tri2(a, b, c, I.parts ? flat(0, 1, 0) : slump); tri2(a, c, d, I.parts ? flat(0, 1, 0) : slump);
+    }
+  };
   {
     const db = 0.25, dr = 0.2;
     const nb = Math.ceil((B1 + 0.8 - B0) / db), nr = Math.ceil(4.4 / dr);
     const top = (b: number, r: number): V3 => { const [e, n] = at(b, r); const l = lift(b, r); return [e, n, groundAt(e, n) + l - 0.08 + (l > 0 ? (R() - 0.5) * 0.03 : -0.1)]; };
     const grid: V3[][] = [];
     for (let i = 0; i <= nb; i++) { const row: V3[] = []; for (let k = 0; k <= nr; k++) row.push(top(B0 + i * db, LIP_DISTANCE + k * dr)); grid.push(row); }
-    const tri = (a: V3, b: V3, c: V3, col: (p: V3) => V3) => {
+    // (keep false: the triangle is worked out and its random draws taken, so what is kept comes out as it always
+    // did, but it is not laid: round seven's bank replaces it)
+    const tri = (a: V3, b: V3, c: V3, col: (p: V3) => V3, keep = true, strip = false) => {
       let n = norm(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
       if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
       // (steep ground behind the lip is bare soil, not the terrace's cover)
       const cc = n[2] < 0.6 ? (p: V3): V3 => mixv(soil, soilDark, 0.3).map((v) => v * (0.85 + 0.3 * R())) as V3 : col;
-      bank.v(a, n, cc(a)); bank.v(b, n, cc(b)); bank.v(c, n, cc(c));
+      let ca = cc(a), cb = cc(b), cd = cc(c);
+      if (I.parts && strip) ca = cb = cd = [0.3, 0, 0.3];
+      if (keep) { bank.v(a, n, ca); bank.v(b, n, cb); bank.v(c, n, cd); }
     };
+    const ib = Math.min(nb, Math.round((B1 - B0) / db));
     const liftAt = (p: V3) => { const e = p[0] - E, n = p[1] - N; return lift(bearingOf([e, n, 0]), Math.hypot(e, n)); };
     // (the litter and root mat under the crown, darker within a metre and a half of the lip)
     const topCol = (p: V3): V3 => { const r = Math.hypot(p[0] - E, p[1] - N) - LIP_DISTANCE; const k = (0.8 + 0.3 * R()) * (r < 1.2 ? 0.7 : 1.25); return [topC[0] * k, topC[1] * k, topC[2] * k]; };
     for (let i = 0; i < nb; i++) for (let k = 0; k < nr; k++) {
       const a = grid[i][k], b = grid[i + 1][k], c = grid[i + 1][k + 1], d = grid[i][k + 1];
       if (Math.max(liftAt(a), liftAt(b), liftAt(c), liftAt(d)) <= 0.02) continue;
-      tri(a, b, c, topCol); tri(a, c, d, topCol);
+      // round seven keeps the level top his frame sees (to 7.8 m) and the corner's drop (one column past the side's
+      // line; the next, all under his frame's foot, goes to the talus) and lays its own back behind them
+      const keep = I.old || (k <= 2 && i <= ib);
+      tri(a, b, c, topCol, keep, i === ib); tri(a, c, d, topCol, keep, i === ib);
     }
     // the face along the lip, from the raised top down under the lidar's ground, facing the eye; soil, a dark mat of
     // roots under its lip, darker toward its foot
-    const face = (p: V3, q: V3, pTop: number, qTop: number) => {
+    const face = (p: V3, q: V3, pTop: number, qTop: number, keep = true) => {
       const pb = groundAt(p[0], p[1]) - 0.4, qb = groundAt(q[0], q[1]) - 0.4;
       if (pTop - pb < 0.45 && qTop - qb < 0.45) return;
       const n = norm(cross([q[0] - p[0], q[1] - p[1], 0], [0, 0, 1]));
@@ -201,20 +357,21 @@ export function growLip(I: LipInput): LipOutput {
         const Q0: V3 = [q[0], q[1], qTop + (qb - qTop) * t0s], Q1: V3 = [q[0], q[1], qTop + (qb - qTop) * t1s];
         const col = (t: number): V3 => { const k = (0.8 + 0.35 * R()) * (t < 0.12 ? 0.55 : 1); return mixv(soil, soilDark, Math.min(1, t * 0.9)).map((v) => v * k) as V3; };
         const c0 = col(t0s), c1 = col(t1s);
+        if (!keep) continue;
         bank.v(P0, nn, c0); bank.v(Q0, nn, c0); bank.v(Q1, nn, c1);
         bank.v(P0, nn, c0); bank.v(Q1, nn, c1); bank.v(P1, nn, c1);
       }
     };
     for (let i = 0; i < nb; i++) {
       const a = grid[i][0], b = grid[i + 1][0];
-      face(a, b, a[2], b[2]);
+      face(a, b, a[2], b[2], I.old || i <= ib);
     }
     // the corner's side toward the river: from the face's end straight away from the eye
-    const ib = Math.min(nb, Math.round((B1 - B0) / db));
     for (let k = 0; k < nr; k++) {
       const a = grid[ib][k], b = grid[ib][k + 1];
-      face(a, b, a[2], b[2]);
+      face(a, b, a[2], b[2], !!I.old);
     }
+    if (!I.old) bluff(grid, ib, db, dr);
   }
 
   // ---------------------------------------------------------------- the bush
