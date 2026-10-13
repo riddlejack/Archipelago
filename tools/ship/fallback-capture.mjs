@@ -20,6 +20,8 @@
 // drift off as soon as the island's handle is there), and the governor held at tier 0 (?tier=0). Two framings, both
 // at 2x (the engine draws at most 2x: engine.ts pixelRatio):
 //   wide   the page at 1440 x 900 (2880 x 1800 px), framed as frame.ts frames it
+//   poster the page at 1440 x 720 (2880 x 1440 px), his start view at 2:1, a still only (--framings poster --no-film
+//          --descent none): the computer's first view while the island loads (fallback.ts, THE POSTER)
 //   tall   the page at 390 x 656 (780 x 1312 px), a touch screen: a phone's window above the words' strip (the strip
 //          taken out), where the page puts the picture (fallback.ts). A start view he chose (a copied line: the
 //          page's starts.ts, October 12) is kept as it is, so the phone's picture is his view in a phone's window and
@@ -85,6 +87,11 @@ const ADDRESS = {
 const FRAMINGS = {
   wide: { w: 1440, h: 900, dpr: 2, touch: false, css: '' },
   tall: { w: 390, h: 656, dpr: 2, touch: true, css: '.strip{display:none!important}', frame: true },
+  // the poster (islands-page-r8, October 13): his start view at 2:1, shown at once on a computer while the island
+  // loads (fallback.ts, THE POSTER). Shown with object-fit cover, a 2:1 picture is fitted by its height in any window
+  // up to 2:1, which is how the live frame is fitted (its lens is a vertical field of view), so the handover does
+  // not move. A still only (--no-film), at a looser match than the films' stills: it stands for a second or two.
+  poster: { w: 1440, h: 720, dpr: 2, touch: false, css: '', want: 0.94 },
 };
 /** A safety cap on a still's bytes; the SSIM match decides below it. */
 const STILL_MAX = 900 * 1024;
@@ -291,6 +298,8 @@ const FRAME_LINE = opt('frame', 'line') === 'line';
 /** A film over this many bytes is dropped (its still stands in): Wyoming's moving sage at 2x is 6 MB a second at CRF 21. */
 const FILM_MAX = Number(opt('film-max', 12)) * 1048576;
 const noFilm = flag('no-film');
+/** more of the address, e.g. `--extra '&t=0'` (a held island clock: Wyoming's poster at the reveal's moment, the riders' lead horse in the spruce) */
+const EXTRA = opt('extra', '');
 /** The framings that get a recorded descent (THE DESCENT, above); `none` for none. */
 const DESCENT = opt('descent', 'tall').split(',').filter((x) => x && x !== 'none');
 const DCRF = Number(opt('descent-crf', 23));
@@ -352,7 +361,7 @@ async function load(id, f, keep = null) {
       else new MutationObserver((m, o) => { if (document.documentElement) { o.disconnect(); add(); } }).observe(document, { childList: true });
     })();`,
   });
-  const url = `${base}/lab/islands/?island=${id}${ADDRESS[id]}&live=1&tier=0`;
+  const url = `${base}/lab/islands/?island=${id}${ADDRESS[id]}&live=1&tier=0${EXTRA}`;
   problems.length = 0;
   await page.send('Page.navigate', { url });
   let s = null;
@@ -624,13 +633,16 @@ for (const id of only) {
     const was = detail[name] ?? {};
     const said = await load(id, f, descentOnly ? was.framed : null);
     let still = was.still;
+    let tiny = null;
     let mov = was.film ?? null;
     if (descentOnly) {
       // the loop and its still as they are
     } else if (noFilm) {
       const png = join(work, `${id}-${name}.png`);
       writeFileSync(png, await shot({ format: 'png' }));
-      still = await stills(png, dir, name, was.film?.ssim0 ?? 0.97);
+      still = await stills(png, dir, name, f.want ?? was.film?.ssim0 ?? 0.97);
+      // the poster's own first paint: a 48 x 24 sketch, inline in the page (islands.astro), blurred until the still comes
+      if (name === 'poster') tiny = `data:image/webp;base64,${(await sharp(png).resize(48, 24).webp({ quality: 50 }).toBuffer()).toString('base64')}`;
     } else {
       const seq = join(work, `seq-${id}-${name}`);
       const rec = await record(seq);
@@ -688,6 +700,8 @@ for (const id of only) {
     // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
     if (desc && !desc.dropped && existsSync(dfile)) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
     else delete sh.descent;
+    if (tiny) sh.tiny = tiny;
+    else if (descentOnly && entry[name]?.tiny) sh.tiny = entry[name].tiny;
     entry[name] = sh;
     if (said.colour) entry.colour = said.colour;
     const fr = said.framed;
@@ -701,7 +715,7 @@ for (const id of only) {
   }
   // a version for the files' addresses: what was written
   const h = createHash('sha1');
-  for (const name of ['wide', 'tall']) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
+  for (const name of ['wide', 'tall', 'poster']) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
   entry.v = h.digest('hex').slice(0, 8);
   manifest.islands[id] = entry;
   manifest.made = made;

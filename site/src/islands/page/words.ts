@@ -56,8 +56,19 @@ export const ROOM_CREDIT: Partial<Record<IslandId, string>> = {};
  *  the wheel moves the eye, so it no longer described the controls. Not said: C copies the view (for him, not the
  *  visitor), right-drag pans. */
 export const CONTROLS = 'Drag to look · W A S D to fly · Space up, Shift down · Scroll or pinch to fly in';
-// DRAFT, not shown: a touch screen's line, to be worded for him later (one finger turns, two pan and pinch):
-// export const CONTROLS_TOUCH = 'Drag to turn · Two fingers to move and zoom';
+/** STAND-IN (islands-page-r8, October 13, 2026). With a treatment (chrome.ts) a touch screen's line, where the key caps
+ *  are on a computer: one finger turns the view, two pinch toward the point between them (camera.ts, touch). */
+export const CONTROLS_TOUCH = 'Drag to look · Pinch to fly in';
+
+/** STAND-IN (islands-page-r8). Beside the key caps (chrome.ts): what the caps do not say. */
+export const KEYS_MORE = 'Drag to look · Scroll to fly in · ← → other islands';
+
+/** STAND-IN (islands-page-r8). With a treatment, where the key caps come: while the poster stands and the island loads
+ *  behind it (fallback.ts, THE POSTER), so a visitor who drags the still knows it will come alive. */
+export const WAKING = 'Loading the island';
+
+/** STAND-IN (islands-page-r8). With a treatment, beside his name: where the visitor is (the bar's first place). */
+export const WHERE = 'Photography';
 
 /** STAND-IN (the words are Jack's; the director's call 51, director-log.md). An island's toy, named in the void while
  *  it is awake, until the first click on the slab in this visit to the page (page.ts). None is filled now (the cape has no click).

@@ -38,7 +38,7 @@
 //
 // Hidden rooms (site/src/lib/live.ts) are left out of the switch unless the address names one.
 // Address: ?island=<name> (abisko, australia, sand-to-sea, high-places, holy-cities, wyoming), ?door=click, ?text=veil,
-// ?frame=off (each island as its thread framed it, words or no words), ?start=def (the island's own opening, not
+// ?chrome=halo|shade|bar (the words' treatment and the keys on screen: chrome.ts), ?frame=off (each island as its thread framed it, words or no words), ?start=def (the island's own opening, not
 // his start view), ?fail=<name> (that island's load fails: for the check), and the engine's and the islands' own
 // switches.
 // Checks: window.__islandsPage { state(), idle(), go(name) }; the engine's window.__island is the mounted island's.
@@ -49,6 +49,7 @@ import { HIDDEN_ROOMS } from '../../lib/live';
 import { COPIED, ORDER, type IslandId } from './words';
 import { engine, makeFallback } from './fallback';
 import { withStart } from './starts';
+import { chromeOf, wireKeys } from './chrome';
 
 /** Each way, ms. The stylesheet's transitions read the same number (--fade). */
 const FADE_MS = 400;
@@ -114,6 +115,7 @@ export function startPage(): void {
   const words = document.querySelector<HTMLElement>('[data-words]');
   if (!host || !words) return;
   const root = document.documentElement;
+  const baseTitle = document.title;
   const fault = document.querySelector<HTMLElement>('[data-fault]');
   const blocks = [...document.querySelectorAll<HTMLElement>('[data-room-words]')];
   /** what only some rooms have, in the void's foot: an island's own credit and its toy's prompt (words.ts) */
@@ -123,6 +125,9 @@ export function startPage(): void {
   const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-room-link]')];
   const q = new URLSearchParams(location.search);
   const doorClick = q.get('door') === 'click';
+  // the words' treatment and the keys on screen (chrome.ts; ?chrome=halo|shade|bar): the page's light inks always
+  const chrome = chromeOf(q);
+  if (chrome !== 'ink') wireKeys(root);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const fadeMs = (): number => (reduced.matches ? 0 : FADE_MS);
   root.style.setProperty('--fade', `${FADE_MS}ms`);
@@ -170,6 +175,9 @@ export function startPage(): void {
       else a.removeAttribute('aria-current');
     }
     root.dataset.island = NAV[i];
+    // the tab says where the visitor is: the room's name before the page's own title
+    const name = links.find((a) => a.dataset.roomLink === NAV[i])?.textContent?.trim();
+    if (name) document.title = `${name} · ${baseTitle}`;
     const u = new URL(location.href);
     if (u.searchParams.get('island') !== NAV[i]) {
       u.searchParams.set('island', NAV[i]);
@@ -208,6 +216,7 @@ export function startPage(): void {
   const setFault = (on: boolean): void => {
     failed = on;
     if (fault) fault.hidden = !on;
+    root.toggleAttribute('data-fault', on); // the loading line goes (islands.astro)
   };
   const hrefOf = (i: number): string =>
     blocks.find((b) => b.dataset.roomWords === NAV[i])?.querySelector<HTMLAnchorElement>('[data-enter]')?.href ?? `/photography/${NAV[i]}/`;
@@ -240,6 +249,7 @@ export function startPage(): void {
           fade(false);
           said = null;
           up = false;
+          delete root.dataset.live;
           await sleep(fadeMs());
         }
         await sleepIsland();
@@ -294,8 +304,10 @@ export function startPage(): void {
           moved = q.get('frame') === 'off' ? 1 : clearTheWords(h);
           // the words' band for the engine, and the words' inks on a coloured sky (frame.ts; ?text=ink|veil)
           h.ctx.frame.top = wordsBand();
-          text = inkTheWords(h, q.get('text') === 'veil' ? 'veil' : 'ink');
-          if (text.mode !== 'none') h.ctx.requestFrame();
+          if (chrome === 'ink') {
+            text = inkTheWords(h, q.get('text') === 'veil' ? 'veil' : 'ink');
+            if (text.mode !== 'none') h.ctx.requestFrame();
+          }
           if (doorClick) {
             h.onPick((e) => {
               if (e.type === 'up' && e.point) void enter();
@@ -322,6 +334,7 @@ export function startPage(): void {
         await frame();
         host!.style.opacity = '1';
         up = true;
+        root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
         showBits(target);
         await sleep(fadeMs());
       }

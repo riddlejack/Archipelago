@@ -25,7 +25,9 @@
 import { ROOMS } from '../photography/_home/_home';
 import { content } from '../../lib/content';
 import { HIDDEN_ROOMS } from '../../lib/live';
-import { CONTROLS, CREDIT, FAULT, GLANCE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING } from '../../islands/page/words';
+import { CHROMES, DEFAULT as DEFAULT_CHROME } from '../../islands/page/chrome';
+import MADE from '../../islands/page/fallbacks.json';
+import { CONTROLS, CONTROLS_TOUCH, CREDIT, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING, WAKING, WHERE } from '../../islands/page/words';
 
 const rooms = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
@@ -42,6 +44,13 @@ const firstShown = order.find((id) => !HIDDEN_ROOMS.includes(id)) ?? order[0];
 const roomCredits = ORDER.filter((id) => ROOM_CREDIT[id]).map((id) => ({ id, text: ROOM_CREDIT[id]! }));
 const prompts = ORDER.filter((id) => PROMPT[id]).map((id) => ({ id, text: PROMPT[id]! }));
 /** Every photograph's rendition widths, so the arrival's cut asks only for one that exists (engine.ts, loadShot). */
+/** Each island's poster, for the first paint (page/fallback.ts, THE POSTER): its file's version and its sketch. */
+const posters = Object.fromEntries(
+  Object.entries((MADE as { islands: Record<string, { v?: string; poster?: { tiny?: string } }> }).islands)
+    .filter(([, m]) => m.poster)
+    .map(([id, m]) => [id, { v: m.v ?? '', tiny: m.poster!.tiny ?? '' }]),
+);
+const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => [p.id, p.renditions.sizes.map((s) => s.w)]))).replace(/</g, '\\u003c');
 ---
 
@@ -57,9 +66,17 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     <title>Photography · {OWNER}</title>
   </head>
   <body>
+    {/* the address's island's poster sketch, blurred, until its still and then the island come up over it (fallback.ts) */}
+    <div class="poster-ground" data-poster-ground aria-hidden="true"></div>
     <div id="island"></div>
     <div class="void" data-void>
-      <a class="owner" href="/" data-clear>{OWNER}</a>
+      {/* the words' treatment (page/chrome.ts, ?chrome=): a darkening at the top and the lower left, or a band */}
+      <div class="shade" aria-hidden="true"></div>
+      <div class="bar" aria-hidden="true"></div>
+      <p class="ident">
+        <a class="owner" href="/" data-clear>{OWNER}</a>
+        <span class="where" data-clear>{WHERE}</span>
+      </p>
       {/* The plan's "one line about him" goes here. None is written. */}
       <p class="about" data-about></p>
 
@@ -114,6 +131,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
           ))
         }
         <p class="foot__controls">{CONTROLS}</p>
+        <p class="foot__touch">{CONTROLS_TOUCH}</p>
         <button class="foot__live" type="button" data-live hidden>{LIVE}</button>
         {
           prompts.map((c) => (
@@ -123,11 +141,53 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
           ))
         }
       </div>
+
+      {/* while the island loads under its poster: one quiet line where the keys will come (page/chrome.ts) */}
+      <p class="waking" aria-hidden="true">{WAKING}</p>
+      {/* the keys the eye flies by, lit while held (page/chrome.ts) */}
+      <div class="keys" aria-hidden="true">
+        <div class="keys__wasd">
+          <kbd class="k-w" data-key="KeyW">W</kbd><kbd class="k-a" data-key="KeyA">A</kbd><kbd class="k-s" data-key="KeyS">S</kbd><kbd class="k-d" data-key="KeyD">D</kbd>
+        </div>
+        <div class="keys__ud">
+          <p><kbd class="k-wide" data-key="Space">Space</kbd><span>up</span></p>
+          <p><kbd class="k-wide" data-key="ShiftLeft ShiftRight">Shift</kbd><span>down</span></p>
+        </div>
+        <p class="keys__more">{KEYS_MORE}</p>
+      </div>
     </div>
 
     {/* Before the first paint: the address's room, so its words never follow another's. */}
     <script type="application/json" data-photo-widths set:html={photoWidths} />
-    <script is:inline define:vars={{ order, hidden, firstShown }}>
+    <script is:inline define:vars={{ order, hidden, firstShown, chromes: [...CHROMES, 'ink'], chromeDefault: DEFAULT_CHROME, posters, base }}>
+      (function () {
+        // the poster of the island the address opens, asked for now and its sketch drawn, on a computer (fallback.ts,
+        // THE POSTER: the same address, so the page's picture takes this response); ?poster=0 the old way
+        var q = new URLSearchParams(location.search);
+        if (q.get('poster') === '0' || q.get('fallback') || matchMedia('(max-width: 719px)').matches) return;
+        var id = q.get('island');
+        if (order.indexOf(id) < 0) id = firstShown;
+        var p = posters[id];
+        if (!p) return;
+        var l = document.createElement('link');
+        l.rel = 'preload';
+        l.as = 'image';
+        l.type = 'image/avif';
+        l.href = base + '/_islands/' + id + '/fallback/poster.avif' + (p.v ? '?v=' + p.v : '');
+        l.setAttribute('fetchpriority', 'high');
+        document.head.appendChild(l);
+        var g = document.querySelector('[data-poster-ground]');
+        if (g && p.tiny) {
+          g.style.backgroundImage = 'url(' + p.tiny + ')';
+          document.documentElement.setAttribute('data-poster-tiny', id);
+        }
+      })();
+      (function () {
+        // the words' treatment before the first paint (page/chrome.ts, chromeOf)
+        var c = new URLSearchParams(location.search).get('chrome');
+        if (chromes.indexOf(c) < 0) c = chromeDefault;
+        if (c !== 'ink') document.documentElement.setAttribute('data-chrome', c);
+      })();
       (function () {
         var id = new URLSearchParams(location.search).get('island');
         if (order.indexOf(id) < 0 || id === firstShown) return;
@@ -186,6 +246,19 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     color: var(--ink);
     font: 400 14px/1.5 var(--sans);
   }
+  /* the poster's sketch (fallback.ts, THE POSTER): its 48 x 24 pixels blurred into the window, under the island's host */
+  .poster-ground {
+    position: fixed;
+    inset: -60px;
+    background: center / cover no-repeat;
+    filter: blur(26px);
+    opacity: 0;
+    transition: opacity var(--fade) ease-in-out;
+    pointer-events: none;
+  }
+  html[data-poster-tiny] .poster-ground {
+    opacity: 1;
+  }
   #island {
     position: fixed;
     inset: 0;
@@ -224,11 +297,16 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     border-radius: 2px;
   }
 
-  /* top left: his name */
-  .owner {
+  /* top left: his name (and, with a treatment, where the visitor is: chrome.ts) */
+  .ident {
     position: absolute;
     top: var(--edge);
     left: var(--edge);
+    display: flex;
+    align-items: baseline;
+  }
+  .owner,
+  .where {
     font: 400 12px/1.4 var(--sans);
     letter-spacing: 0.1em;
     text-transform: uppercase;
@@ -534,6 +612,259 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     }
     .arrow--next {
       right: 4px;
+    }
+  }
+
+  /* ---- the words' treatments and the keys (page/chrome.ts; ?chrome=halo|shade|bar). Off: the page as it was. */
+  .where,
+  .waking,
+  .shade,
+  .bar,
+  .keys,
+  .foot__touch {
+    display: none;
+  }
+  html[data-chrome] {
+    /* the light inks always; the muted one a step nearer the full, since nothing behind the words is ever plain */
+    --ink: #ece8e1;
+    --ink-muted: #cdc8bf;
+  }
+  html[data-chrome] .where {
+    display: inline;
+    color: var(--ink);
+  }
+  html[data-chrome] .where::before {
+    content: '/';
+    margin: 0 0.75em;
+    color: var(--ink-muted);
+  }
+  html[data-chrome] .void {
+    --halo: 0 0 1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.45), 0 0 12px rgb(0 0 0 / 0.42), 0 0 28px rgb(0 0 0 / 0.3);
+    text-shadow: var(--halo);
+  }
+  html[data-chrome] .foot__controls {
+    display: none;
+  }
+  html[data-chrome] .room__enter {
+    border-color: rgb(236 232 225 / 0.75);
+    background: rgb(8 10 13 / 0.22);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  html[data-chrome] .rooms a[aria-current] {
+    border-bottom-width: 1.5px;
+  }
+  /* shade: the top of the window darkened toward its edge as a graduated filter darkens a sky, eased so no band
+     shows, and the lower left corner under the keys; the words keep a lighter glow */
+  html[data-chrome='shade'] .shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(5 7 10 / 0.58) 0,
+        rgb(5 7 10 / 0.52) 110px,
+        rgb(5 7 10 / 0.42) 170px,
+        rgb(5 7 10 / 0.29) 220px,
+        rgb(5 7 10 / 0.16) 270px,
+        rgb(5 7 10 / 0.07) 320px,
+        rgb(5 7 10 / 0.02) 360px,
+        rgb(5 7 10 / 0) 400px
+      ),
+      radial-gradient(ellipse 560px 300px at 0 100%, rgb(5 7 10 / 0.5) 0, rgb(5 7 10 / 0.3) 45%, rgb(5 7 10 / 0.1) 75%, rgb(5 7 10 / 0) 100%);
+  }
+  html[data-chrome='shade'] .void {
+    --halo: 0 0 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 0 0 16px rgb(0 0 0 / 0.25);
+  }
+  /* bar: the row of names on a frosted band; the room's words under it on the shade's darkening, begun under the band */
+  html[data-chrome='bar'] .shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        to bottom,
+        rgb(5 7 10 / 0.46) 0,
+        rgb(5 7 10 / 0.46) 62px,
+        rgb(5 7 10 / 0.4) 150px,
+        rgb(5 7 10 / 0.27) 210px,
+        rgb(5 7 10 / 0.14) 260px,
+        rgb(5 7 10 / 0.05) 310px,
+        rgb(5 7 10 / 0) 360px
+      ),
+      radial-gradient(ellipse 560px 300px at 0 100%, rgb(5 7 10 / 0.5) 0, rgb(5 7 10 / 0.3) 45%, rgb(5 7 10 / 0.1) 75%, rgb(5 7 10 / 0) 100%);
+  }
+  html[data-chrome='bar'] .void {
+    --halo: 0 0 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 0 0 16px rgb(0 0 0 / 0.25);
+  }
+  html[data-chrome='bar'] .bar {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    height: 62px;
+    background: rgb(10 12 16 / 0.42);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+    border-bottom: 1px solid rgb(236 232 225 / 0.08);
+  }
+  html[data-chrome='bar'] .ident {
+    top: 22px;
+  }
+  html[data-chrome='bar'] .rooms {
+    top: 13px;
+  }
+  html[data-chrome='bar'] .words {
+    top: 92px;
+  }
+  html[data-chrome='bar'] .foot {
+    top: 88px;
+  }
+  /* the keys: lower left, lit while held, stepped back once the visitor has flown */
+  html[data-chrome] .keys {
+    display: flex;
+    position: absolute;
+    left: var(--edge);
+    bottom: var(--edge);
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px 20px;
+    max-width: 440px;
+    color: var(--ink);
+    transition: opacity 900ms ease;
+  }
+  /* the loading line: until the island is live, over its poster or the void; not over a picture that stands in */
+  html[data-chrome] .waking {
+    display: block;
+    position: absolute;
+    left: var(--edge);
+    bottom: var(--edge);
+    font: 400 12.5px/1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    transition: opacity 400ms ease;
+    animation: waking 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes waking {
+    from {
+      opacity: 0.5;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  html[data-chrome][data-live] .waking,
+  html[data-chrome][data-fallback] .waking,
+  html[data-chrome][data-fault] .waking {
+    opacity: 0 !important;
+    animation: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html[data-chrome] .waking {
+      animation: none;
+    }
+  }
+  /* they come up with the live island (page.ts sets data-live), not over its poster: a still does not fly */
+  html[data-chrome] .keys {
+    opacity: 0;
+  }
+  html[data-chrome][data-live] .keys {
+    opacity: 1;
+  }
+  html[data-chrome][data-live][data-keys-learned] .keys {
+    opacity: 0.38;
+  }
+  html[data-fallback] .keys,
+  html[data-entering] .keys {
+    opacity: 0 !important;
+  }
+  .keys__wasd {
+    display: grid;
+    grid-template-columns: repeat(3, 36px);
+    grid-auto-rows: 36px;
+    gap: 6px;
+  }
+  .k-w {
+    grid-area: 1 / 2;
+  }
+  .k-a {
+    grid-area: 2 / 1;
+  }
+  .k-s {
+    grid-area: 2 / 2;
+  }
+  .k-d {
+    grid-area: 2 / 3;
+  }
+  .keys kbd {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    height: 36px;
+    min-width: 36px;
+    padding: 0 10px;
+    border: 1px solid rgb(236 232 225 / 0.55);
+    border-bottom-width: 2px;
+    border-radius: 8px;
+    background: rgb(8 10 13 / 0.3);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: var(--ink);
+    font: 500 12.5px/1 var(--sans);
+    letter-spacing: 0.05em;
+    text-shadow: none;
+    transition:
+      background-color 90ms ease,
+      color 90ms ease,
+      transform 90ms ease;
+  }
+  .keys kbd[data-down] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #0b0d10;
+    transform: translateY(1px);
+  }
+  .keys__ud {
+    display: grid;
+    gap: 6px;
+  }
+  .keys__ud p {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 400 12.5px/1 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  .k-wide {
+    min-width: 72px;
+  }
+  .keys__more {
+    flex-basis: 100%;
+    font: 400 12.5px/1.4 var(--sans);
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  /* a touch screen: no keys; one line where the controls line was */
+  @media (hover: none) and (pointer: coarse) {
+    html[data-chrome] .keys {
+      display: none;
+    }
+    html[data-chrome] .foot__touch {
+      display: block;
+      margin-top: 10px;
+    }
+  }
+  @media (max-width: 719px) {
+    html[data-chrome] .keys,
+    html[data-chrome] .waking {
+      display: none;
+    }
+    /* a phone: the words stand in a strip at the foot, so the shade rises from the foot as well */
+    html[data-chrome='shade'] .shade {
+      background:
+        linear-gradient(to bottom, rgb(5 7 10 / 0.5) 0, rgb(5 7 10 / 0.3) 70px, rgb(5 7 10 / 0) 150px),
+        linear-gradient(to top, rgb(5 7 10 / 0.62) 0, rgb(5 7 10 / 0.5) 140px, rgb(5 7 10 / 0.25) 220px, rgb(5 7 10 / 0) 300px);
     }
   }
 

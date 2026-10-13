@@ -58,7 +58,7 @@ import MADE from './fallbacks.json';
 import type { IslandId } from './words';
 
 export type Kind = 'still' | 'film';
-type Framing = 'wide' | 'tall';
+type Framing = 'wide' | 'tall' | 'poster';
 type Reason = 'failed' | 'forced' | 'no-gl' | 'phone' | 'poster';
 type Door = 'descent' | 'photo' | 'colour' | 'plain';
 
@@ -83,6 +83,8 @@ interface Shot {
   muted?: string;
   film?: boolean;
   descent?: Descent;
+  /** the poster's 48 x 24 sketch, inline in the page before the still comes (islands.astro) */
+  tiny?: string;
 }
 interface Made {
   /** a version, for the files' addresses */
@@ -91,7 +93,15 @@ interface Made {
   colour?: string;
   wide?: Shot;
   tall?: Shot;
+  poster?: Shot;
 }
+
+/** THE POSTER (islands-page-r8, October 13, 2026; Jack expects few visitors to fly much, making the first screen what counts). On a computer, every live mount shows the island's
+ *  poster at once (his start view at 2:1, fallback-capture.mjs --framings poster; else its wide still), and the island
+ *  comes up over it when its first frame is on screen (reveal). Before the page's script has run, the address's
+ *  island's poster is already asked for and its sketch drawn blurred under it (islands.astro). `?poster=0` the old
+ *  way (the void until the island is up). */
+const POSTER = true;
 
 /** What shows when the address does not say: Jack's call between his two links. */
 const KIND: Kind = 'film';
@@ -210,7 +220,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
   const asked = q.get('fallback');
   const forcedKind: Kind | null = asked === 'still' || asked === 'film' ? asked : null;
   const forcedLive = q.get('live') === '1';
-  const poster = q.get('poster') === '1';
+  const poster = q.get('poster') === '1' || (POSTER && q.get('poster') !== '0');
   const colourDoor = q.get('fbdoor') === 'colour';
   const photoDoor = q.get('fbdoor') === 'photo';
   const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
@@ -295,8 +305,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       `position:absolute;left:0;top:0;width:100%;height:${b.h}px;overflow:hidden;pointer-events:none;z-index:-1` +
       (b.h < window.innerHeight ? ';-webkit-mask-image:linear-gradient(#000 86%,transparent);mask-image:linear-gradient(#000 86%,transparent)' : '');
   };
-  const picture = (id: IslandId, m: Made, film: boolean): Shown => {
-    const framing = framingFor(m);
+  const picture = (id: IslandId, m: Made, film: boolean, want?: Framing): Shown => {
+    const framing = want ?? framingFor(m);
     const el = document.createElement('div');
     el.dataset.fallbackPicture = id;
     el.setAttribute('aria-hidden', 'true');
@@ -360,6 +370,8 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     });
   };
   const inks = (s: Shot | undefined): void => {
+    // with a treatment (chrome.ts) the page's light inks hold over everything
+    if (root.dataset.chrome) s = undefined;
     if (s?.ink) root.style.setProperty('--ink', s.ink);
     else root.style.removeProperty('--ink');
     if (s?.muted) root.style.setProperty('--ink-muted', s.muted);
@@ -608,8 +620,12 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
         host.style.opacity = '0';
         return;
       }
-      const s = picture(id, m, false);
+      // the poster where there is one and the window is a computer's; else the framing the window takes
+      const s = picture(id, m, false, m.poster && !phone.matches ? 'poster' : undefined);
       s.reason = 'poster';
+      // the sketch drawn before the script ran (islands.astro) is for the address's island only: another island goes
+      // over the void
+      if (root.dataset.posterTiny !== id) delete root.dataset.posterTiny;
       host.replaceChildren(s.el);
       shown = s;
       inks(m[s.framing]); // the words' inks over its sky, until the island's own (frame.ts) take over
@@ -627,7 +643,10 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
       void canvas.offsetWidth;
       canvas.style.transition = `opacity ${REVEAL_MS}ms ease-in-out`;
       canvas.style.opacity = '1';
-      setTimeout(() => s.el.remove(), REVEAL_MS + 100);
+      setTimeout(() => {
+        s.el.remove();
+        delete root.dataset.posterTiny; // the sketch under it goes too: a later switch fades to the void
+      }, REVEAL_MS + 100);
       return true;
     },
     /** A failed load or mount: true when its picture will take its place (the page goes round once more). */
