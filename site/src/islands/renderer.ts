@@ -46,7 +46,8 @@
 //
 // The render scale (Frame.setScale; the governor's tiers 1 to 4, engine.ts): the canvas stays at device pixels and
 // only the scene pass is drawn smaller (three's PassNode.setResolutionScale), so a step makes no new canvas, swap
-// chain or pipeline, only the pass's targets at their new size. The output pass draws every canvas pixel from the
+// chain or pipeline; the pass's targets of each tier's size are made ahead of the step and swapped in by it, so the
+// step makes nothing either (targets.ts). The output pass draws every canvas pixel from the
 // smaller picture with a sharp upscale (UPSCALE below: Catmull-Rom, clamped to the four texels around the pixel so
 // it cannot ring, then a small contrast-adaptive sharpen), in the output pipeline the frame always has: at scale 1
 // a uniform skips it and the pixel is read as before. ?upscale=bilinear (lab): the plain bilinear read at every
@@ -91,6 +92,7 @@ import { Fn, If, asin, diffuseColor, float, floor, fwidth, interleavedGradientNo
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import type { DepthScheme, TslNode } from './types';
+import { passTargets, type Targets } from './targets';
 
 export type Backend = 'webgpu' | 'webgl2';
 export type Depth = Exclude<DepthScheme, 'auto'>;
@@ -459,8 +461,8 @@ export interface Frame {
   readonly antialias: Antialias;
   /** The render scale in force: the scene pass's resolution against the canvas's (the render scale, above). */
   readonly scale: number;
-  /** Draw the scene pass at `s` times the canvas's pixels (1: full) and upscale it to the canvas. Makes nothing but
-   *  the pass's targets at their new size, on the next frame. */
+  /** Draw the scene pass at `s` times the canvas's pixels (1: full) and upscale it to the canvas, from the next
+   *  frame. Makes nothing where that size's targets were made ahead (targets.ts: the tiers next to the one in force). */
   setScale: (s: number) => void;
   /**
    * Change the antialias: a new scene pass and output, whose pipelines `compileAll` makes unseen (the engine's
@@ -678,7 +680,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
 
   /** The scene pass and the output for one antialias (and the lens's output beside it, when it is wanted). */
   type Output = { pipeline: RenderPipeline; post: { dispose?: () => void } | null };
-  type Built = { scenePass: ReturnType<typeof pass>; pipeline: RenderPipeline; post: { dispose?: () => void } | null; lens: Output | null };
+  type Built = { scenePass: ReturnType<typeof pass>; pipeline: RenderPipeline; post: { dispose?: () => void } | null; lens: Output | null; targets: Targets };
   /** The output pass for a scene pass: tone mapped, sRGB, the antialias's post pass, dithered. */
   const output = (aa: Antialias, colour: TslNode): Output => {
     let shown = renderOutput(colour);
@@ -701,17 +703,20 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     // colour too, as before.
     sp.renderTarget.storeMultisampledColorBuffer = storeAll;
     const plain = output(aa, sceneColour(sp));
-    return { scenePass: sp, pipeline: plain.pipeline, post: plain.post, lens: lensWanted ? lensOutput(aa, sp) : null };
+    // each render scale's targets of its own, made ahead of a step (targets.ts)
+    const targets = passTargets(renderer, sp, storeAll);
+    return { scenePass: sp, pipeline: plain.pipeline, post: plain.post, lens: lensWanted ? lensOutput(aa, sp) : null, targets };
   };
   const drop = (b: Built): void => {
     b.pipeline.dispose();
     b.lens?.pipeline.dispose();
     b.lens?.post?.dispose?.();
+    b.targets.dispose();
     b.scenePass.dispose();
     b.post?.dispose?.();
   };
   let current = antialias;
-  let { scenePass, pipeline, post, lens } = build(current);
+  let { scenePass, pipeline, post, lens, targets } = build(current);
 
   // ---- the coverage (COVERAGE above): materials taken over while the frame has one sample a pixel
   const taken = new Map<CoverageMaterial, { node: unknown; hash: boolean }>();
@@ -864,13 +869,19 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
         // the antialias being changed to: its frame drawn with the materials as it needs them, then put back as
         // the frame in force needs them (their cache keys go back to what its pipelines were made with)
         coverFor(next.aa);
+        next.targets.ensure(scale);
         next.lens?.pipeline.render();
         next.pipeline.render();
+        next.targets.tick(scale, frameId(), false);
         coverFor(current);
       } else {
         adopt();
+        targets.ensure(scale);
         lens?.pipeline.render();
         pipeline.render();
+        targets.tick(scale, frameId(), false);
+        // before the first frame shown (the reveal's compile): the next tiers' targets made whole now (targets.ts)
+        if (shot.frame === -1) targets.primeAll(scale);
       }
     } finally {
       delete (pipes as Partial<PipeCache>).updateForRender;
@@ -887,9 +898,9 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
 
   /** Put a prepared antialias in force (Frame.setAntialias). */
   const commit = (next: NonNullable<typeof changing>): void => {
-    const was = { scenePass, pipeline, post, lens };
+    const was = { scenePass, pipeline, post, lens, targets };
     current = next.aa;
-    ({ scenePass, pipeline, post, lens } = next);
+    ({ scenePass, pipeline, post, lens, targets } = next);
     coverFor(current);
     // the pick's quad reads the old pass's depth: made again at the next read
     pickMaterial?.dispose();
@@ -964,7 +975,9 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
     },
     render: () => {
       if (uUp.value) sceneSize(renderer, uSize.value);
+      targets.ensure(scale);
       (lensOn && lens ? lens.pipeline : pipeline).render();
+      targets.tick(scale, frameId(), true);
       // the camera this frame was drawn with, for a depth read before the next one (two matrix copies)
       shot.world.copy(camera.matrixWorld);
       shot.projInv.copy(camera.projectionMatrixInverse);
@@ -998,7 +1011,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       wanted = null;
       pickMaterial?.dispose();
       pickTarget?.dispose();
-      drop({ scenePass, pipeline, post, lens });
+      drop({ scenePass, pipeline, post, lens, targets });
       if (changing) drop(changing);
       changing = null;
       giveBack();

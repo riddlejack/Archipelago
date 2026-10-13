@@ -138,6 +138,9 @@ const TIERS: TierSpec[] = [
   { scale: 0.375, shadow: 1024, still: false },
   { scale: 0.5, shadow: 1024, still: true },
 ];
+/** The render scales of the tiers the governor steps through on frame time (0 to FLOOR_TIER), largest first: the
+ *  sizes whose scene-pass targets the frame keeps made ahead of a step (targets.ts). The still's 0.5 is tier 2's. */
+export const TIER_SCALES: readonly number[] = [...new Set(TIERS.slice(0, FLOOR_TIER + 1).map((t) => t.scale))];
 
 // ---- THE START: the first tier from what the browser says before the first draw
 
