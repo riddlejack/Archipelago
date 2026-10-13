@@ -730,9 +730,11 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
   // ---- THE FLOOR (governor.ts; engine-r7 part B). While `ctx.governor.floor` is on, the solver steps by twice WATER_DT
   // (1/60 s, the scheme's own step at 768 x 512: reference.ts, TIME STEP), so half its passes make the same sea, the
   // same waves at the same speed. Only where the cells are FLOOR_DX_MIN or more: the ceiling cflCap dx / dt is then
-  // 12 m/s or more, over the 8.6 m/s the record's swell makes; a finer grid keeps its step. Nothing is built for it
-  // (the step's uniforms change and go back: solver.ts). ?floorshed= (governor.ts) leaves it out.
-  const FLOOR_DX_MIN = 1;
+  // 9.6 m/s or more, over the 8.6 m/s the record's swell makes (Australia's 0.94 m cells: 11.3 m/s), and the wave limit
+  // under 0.75 to 40 m of depth; a finer grid keeps its step. The ceiling is a cap on every face, so a faster flow is
+  // held to it, never unstable (reference.ts, cflCap). Nothing is built for it (the step's uniforms change and go
+  // back: solver.ts). ?floorshed= (governor.ts) leaves it out.
+  const FLOOR_DX_MIN = 0.8;
   const halfAllowed = floorShedOn(ctx.query, 'water') && dx >= FLOOR_DX_MIN;
   let half = halfAllowed && ctx.governor.floor;
   const stopFloor = halfAllowed ? ctx.governor.onFloor((on) => (half = on)) : () => {};
