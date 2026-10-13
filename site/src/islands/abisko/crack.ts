@@ -77,8 +77,14 @@ const HEAL_HZ = 30;
  *  what the last whole upload left. Two windows; a third fracture changing at once, one larger than a window, or the
  *  still tier draw as before. ?clickwin=read: the ice reads the windows itself while they change (ice.ts
  *  iceClickWin; WebGPU only, where the shader may sample four more textures) and the copy waits for the end.
- *  ?clickwin=off: as before everywhere. */
-const WIN_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('clickwin') !== 'off';
+ *  ?clickwin=off: as before everywhere.
+ *  Timed by A2 (round seven) under the lock at his start view, ABBA on one page, 10 real clicks a mode, the frames in
+ *  the 1.5 s after each against the block's own quiet 2 s: on WebGL2 (tier 1, two runs) the old way lost 8 to 14 points
+ *  of the frames drawn after a click and the window 6 to none (+5); on WebGPU (tier 1) the window lost 7 and 19 points
+ *  and the old way 7 and none, its GPU median up 3.7 and 16 ms after a click against 0.3 and 2.8. So the windows are
+ *  the default on WebGL2 only, and WebGPU draws as before; ?clickwin=on takes the windows on either backend. */
+const WIN_ASKED = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('clickwin');
+const WIN_ON: boolean | null = WIN_ASKED === 'off' ? false : WIN_ASKED === 'on' || WIN_ASKED === 'read' ? true : null;
 const WIN_PX = 1024;
 const WIN_STEP = 64;
 const WIN_LEVELS = 7;
@@ -336,8 +342,8 @@ export function createCrack(terrain: Terrain, env: Env, renderer?: THREE.WebGPUR
   let gone = false;
   /** (the test path: the clock held, so the island's frames do not move it) */
   let held = false;
-  /** the windows in use (WIN_ON; the test path switches it between hits, to time both on one page) */
-  let winOn = WIN_ON;
+  /** the windows in use (WIN_ON, else on WebGL2 only; the test path switches it between hits, to time both on one page) */
+  let winOn = WIN_ON ?? !!(renderer as unknown as { backend?: GLBackend } | undefined)?.backend?.isWebGLBackend;
   const wins: Win[] = [];
   let pokeOwed = false;
   const wstat = { claims: 0, misses: 0, uploads: 0, copies: 0, folds: 0 };
