@@ -66,8 +66,8 @@
 // (ctx.cutPlanes, a ClippingGroup).
 //
 // ENTER'S FLIGHT (round seven: pressed while the file passes his vantage, then about t 120 to 160 s of each loop, now
-// about t 830 to 12 with T_SEEN, the descent came in from the east at a rider's height, 3.4 m from one, a horse filling
-// the lower right at progress 0.8).
+// about t 816 to 849 with T_SEEN 21 (a rider within 16 m of the cover's eye; at the reveal the nearest is 23 m off),
+// the descent came in from the east at a rider's height, 3.4 m from one, a horse filling the lower right at progress 0.8).
 // During a descent only (ctx.descent above 0, the flight back included), a rider's fragments near the moving eye drop
 // out by a screen door: a dither (interleaved gradient noise on the pixel) on the fragment's distance to the eye, every
 // one kept beyond FADE_FAR (16 m) and none inside FADE_NEAR (5 m), horse, rider, tack and their shadows alike (the
@@ -189,10 +189,10 @@ export const SPEED = 1.15;
  *  the crest. Until then it was the def's own opening (heading 264 degrees from east -1496, north 1417), whose line of
  *  sight met the bank's top at east -1628, north 1403, and the file crossed his view only about three minutes in. */
 const CREST_SEEN: [number, number] = [-1657.1, 1324.0];
-/** island seconds at which the file's middle is at CREST_SEEN: the leader comes out from behind the spruce at the view's
- *  right about 18 s in, the file is across the middle at 40 s, then walks away along the view's left edge until about
- *  200 s (100 to 190 m out) */
-const T_SEEN = 40;
+/** island seconds at which the file's middle is at CREST_SEEN (round eight, Jack, October 13: his family to arrive sooner than 40 seconds, the lead horse first glimpsed past the pine at the right): at the reveal the leader is coming out through the spruce at the view's right, the file is across
+ *  the middle at 21 s, then walks away along the view's left edge until about 180 s (100 to 190 m out). 40 until then
+ *  (the leader out at 18 s). */
+const T_SEEN = 21;
 /** metres from one horse's station to the next behind it */
 const SPACING = 5.5;
 /** metres the file is away off the slab between passes */
@@ -265,8 +265,8 @@ export function createRiders(o: RidersOptions): Riders {
   };
   const COUNT = RIDERS.length;
   const cycle = L + SPACING * COUNT + AWAY;
-  // at the reveal the leader has just passed behind his vantage, out of his start view to its right; the file walks
-  // into the view within the first 20 s and is across its middle at T_SEEN (?t=40: the file's middle at CREST_SEEN)
+  // at the reveal the leader is coming out through the spruce at his start view's right; the file walks into the view
+  // over the next 20 s and is across its middle at T_SEEN (?t=21: the file's middle at CREST_SEEN)
   let s0 = 0;
   {
     let best = 1e9;
