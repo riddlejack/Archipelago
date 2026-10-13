@@ -46,14 +46,18 @@
 // made quickly: the switch makes the scene's pipelines again, unseen, so it is offered only where that is short);
 // then the floor lock: the drawn rate held to a clean fraction of the display's near 30 Hz (60 Hz -> 30, 120 -> 30,
 // 144 -> 36), on any display. Then `floor` turns true (`onFloor(fn)` tells): the engine's parts and the islands shed
-// their own weight with a line each (part B). Comfortable windows give the floor lock back first, then the tier;
+// their own weight with a line each (part B: the engine's own are the sea at half its steps, water/index.ts; the plant
+// kit's budget halved and its far cards sooner, kit/plants; the gulls stood down, touches/gulls.ts; each read through
+// floorShedOn, ?floorshed=water,kit,touches|none (lab); the near shadow maps are gone at tier 3 already, light.ts).
+// Comfortable windows give the floor lock back first, then the tier;
 // `floor` turns false when the tier climbs off the floor. ?floor=on (lab) holds `floor` true from the mount.
 //
 // THE START (round seven). Every machine used to start at tier 0 and be judged only after three seconds, so a weak
 // laptop showed seconds of 100 ms frames first. startTierFor() picks the first tier from what the browser says before
 // the first draw (the adapter's string, the drawing buffer's pixels, cores and memory), conservatively: a software
-// renderer starts at the floor (and with the floor's antialias, made at the reveal), an Intel or AMD integrated part
-// or a small NVIDIA MX lower by its class and the pixels, an Apple M-series base part over 3.5 MP at tier 1, anything
+// renderer starts at the floor, an Intel or AMD integrated part or a small NVIDIA MX lower by its class and the pixels
+// (a start at tier 2 or the floor, FLOOR_AA_START, takes the floor's antialias from the first frame, made at the
+// reveal: those machines walk down to the floor, where the switch would cost a second of shader builds; part B), an Apple M-series base part over 3.5 MP at tier 1, anything
 // else at tier 0 as before. A mount's `startTier` (types.ts, MountOptions: a number or 'floor') wins over the rule;
 // ?starttier= (lab) wins over both; ?adapter=<string> (lab) puts a string in place of the browser's. Two very heavy
 // windows in a row (median over 2.2 times the 60 Hz budget) step by two tiers at once, two past four times (under
@@ -76,6 +80,20 @@ export const TIER_MAX = 4;
 export const FLOOR_TIER = 3;
 /** The floor's antialias for an MSAA island that names no `antialiasStep`: one post pass, the cheapest. */
 export const FLOOR_AA = 'fxaa' as const;
+/** The rule's start tier from which the floor's antialias is taken from the first frame, made by the reveal's compile
+ *  (THE START): a part the rule starts at tier 2 or the floor (Intel Iris and UHD, an AMD APU before RDNA, an MX, a
+ *  phone, software) will walk down to the floor, where the switch would remake every scene pipeline (about a second)
+ *  and so is never offered after a reveal slower than 400 ms (engine.ts). Taken at the start it costs no pipeline. */
+export const FLOOR_AA_START = 2;
+/** The engine's own sheds at the floor (THE FLOOR, part B): the sea at half its steps (water/index.ts), the plant
+ *  kit's budget and its far cards sooner (kit/plants), the gulls stood down (touches/gulls.ts). */
+export type FloorShed = 'water' | 'kit' | 'touches';
+/** Whether an engine shed is in force at the floor: all of them unless ?floorshed= names some (a comma list, or none). */
+export function floorShedOn(q: URLSearchParams | null | undefined, name: FloorShed): boolean {
+  const v = q?.get('floorshed');
+  if (v === null || v === undefined || v === '' || v === 'all') return true;
+  return v.split(',').includes(name);
+}
 /** A mount's first tier (types.ts, MountOptions.startTier): a tier, or the floor. */
 export type StartTier = number | 'floor';
 const WINDOW_MS = 500;
@@ -347,7 +365,7 @@ export class IslandGovernor {
   /**
    * The first tier (THE START), before the island is built: `asked` (a mount's startTier) wins over the rule, and
    * ?starttier= over both; ?tier and reduced motion over all. `aaFloor` says whether the floor's antialias may be
-   * taken from the first frame (it is, on a rule's start at the floor). Returns the decision, also kept as `start`.
+   * taken from the first frame (it is, on a rule's start at FLOOR_AA_START or lower). Returns the decision, also kept as `start`.
    */
   setStart(inputs: DeviceInputs, asked: StartTier | null, address: string | null, aaFloor: boolean): StartDecision {
     const rule = startTierFor(inputs);
@@ -359,7 +377,7 @@ export class IslandGovernor {
     if (this.forced !== null) d = { tier: this.forced, class: rule.class, why: '?tier or reduced motion holds the tier', by: 'forced', postAA: false, inputs };
     else if (fromAddress !== null) d = { tier: fromAddress, class: rule.class, why: `?starttier=${address}`, by: 'address', postAA: false, inputs };
     else if (fromMount !== null) d = { tier: fromMount, class: rule.class, why: `the mount asked ${asked}`, by: 'mount', postAA: false, inputs };
-    else d = { tier: rule.tier, class: rule.class, why: rule.why, by: 'rule', postAA: rule.tier === FLOOR_TIER && aaFloor, inputs };
+    else d = { tier: rule.tier, class: rule.class, why: rule.why, by: 'rule', postAA: rule.tier >= FLOOR_AA_START && aaFloor, inputs };
     this.start = d;
     if (this.forced === null) {
       this.tier = d.tier;
