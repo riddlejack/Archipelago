@@ -6,6 +6,8 @@
 // parts jointed at the wrist (the arm, the secondaries' trailing edge white; the hand swept back, its trailing edge cut
 // into the primaries' points), drawn top and bottom with the species' colours per vertex (the mantle grey above, the
 // black wingtips with their white mirrors, white below with the dark tips showing through). About 600 triangles.
+// A bird on the sand draws a body of its own instead, its wings folded onto it (THE STANDING BIRD'S OWN FORM, round
+// seven); the fliers draw this one.
 //
 // HOW IT FLIES. A gull at a cliff in an onshore wind slope-soars: it hangs in the band of rising air in front of and a
 // little above the brink, beats back and forth along it turning into the wind at each end (so its track is a long

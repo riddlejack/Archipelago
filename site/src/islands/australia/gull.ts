@@ -9,6 +9,8 @@
 //     sun reaches it at the island's minute) near x 47, z -107, a few metres apart: looking round, pecking, a few steps
 //     now and then, and once in each loop of about two and a half minutes up into a low circle over the beach and the
 //     surf and down again;
+//     drawn with the shared gull's standing form (round seven: a round body and head, a slender bill, short legs, the
+//     wingtips closed over the tail; ../touches/gulls.ts, THE STANDING BIRD'S OWN FORM);
 //   - their feet on the sand as drawn: the beach's drifts (sand.ts, sandRelief: swells of 11 m and lumps of 2.5 m, up
 //     to 15 cm, laid into the ground's geometry near the camera) computed here on the CPU from the engine's own noise
 //     (ground.ts, noiseTexture and GroundInputs.noise, copied: the same seeded value noise, the same rungs' angles
