@@ -217,7 +217,9 @@ const TARSUS = 4.6 * 0.01 / (0.93 / 1.42);
 // figures: length 40 to 45 cm, the bill (exposed culmen) about 3.6 to 4.2 cm and 1 cm deep at the gonys, the tarsus
 // about 5 cm, the iris white and the orbital ring, bill and legs red (Menkhorst et al., The Australian Bird Guide,
 // 2017; Higgins and Davies, HANZAB vol. 3, 1996). Here: 41.5 cm bill tip to tail tip, the wingtips 3 cm past the
-// tail, a bill of 3.9 cm, 0.8 cm deep at the gonys, 4.6 cm of tarsus showing, the crown 19 cm over the sand.
+// tail, a bill of 3.9 cm, 0.8 cm deep at the gonys, 4.6 cm of tarsus showing, the crown about 19 cm over the sand,
+// the eye 9 mm across. A bird on the sand also blackens the shared colours' mirror vertices on two rows near the tip and
+// greys the trailing edge forward of the tertials (mat.colorNode), since folded they lie where they would read wrong.
 // The surface is a smooth union of ellipsoids (body, breast, vent, head), a capsule (neck) and the bill's own sections,
 // cut into 31 rings of 16 (each ring where its slice's outline meets rays from the slice's middle) with normals from
 // the surface itself, so the body is round where the lathe was an octagon.
@@ -273,7 +275,7 @@ function standCore(x: number, y: number, z: number): number {
 /** the whole standing body but the bill: with the neck and the round head */
 function standHead(x: number, y: number, z: number): number {
   const d = smin(standCore(x, y, z), capsule(x, y, z, [0, 2.0, 9.0], [0, 5.6, 11.7], 2.45), 2.0);
-  return smin(d, ell(x, y, z, [0, 6.85, 12.35], [2.1, 2.3, 2.75]), 1.3);
+  return smin(d, ell(x, y, z, [0, 6.95, 12.25], [2.25, 2.45, 2.9]), 1.3);
 }
 /** the standing form leans forward and up a little (radians, about the body's centre): the back slopes down to the
  *  wingtips as a standing gull's does */
@@ -351,13 +353,13 @@ function standColour(sp: GullSpecies, p: V3, g: V3): [number, number, number] {
   const [yy, zz] = untilt(y, z);
   if (zz > 14.3 && billD(x, yy, zz) < standHead(x, yy, zz)) return sp.bill;
   // the mantle's grey between the folded wings
-  if (g[1] > 0.45 && z > -12 && z < 7.5) return sp.mantle;
+  if (g[1] > 0.3 && z > -12 && z < 7.5) return sp.mantle;
   return sp.white;
 }
 /** the eye on the head's side (his frame: a little above the gape, about 43% of the way from the bill's base to the
  *  back of the head): its place, normal, two tangents, and the head's section for the far widening */
 function standEye(side: number): { p: V3; n: V3; u: V3; v: V3; w: V3 } {
-  const [, y, z] = tilt([0, 7.25, 12.6]);
+  const [, y, z] = tilt([0, 7.4, 12.55]);
   const t = rayOut((t) => standD(side * t, y, z));
   const p: V3 = [side * t, y, z], n = standGrad(p);
   const ul = Math.hypot(n[2], n[0]) || 1;
@@ -401,10 +403,10 @@ function foldedStand(side: number, x: number, c: number, ci: number, top: boolea
     s = [dx * t, mid[0] + dy * t, zt];
   } else s = tilt([0, 1.45, -24.7]);
   const n = gradOf(hugD, s);
-  // (rising out of the body at the front row; the trailing edge's white tucked under the mantle forward of the
-  // tertials, so it shows only as their crescent at the back of the grey)
+  // (rising out of the body at the front row; the trailing edge laid flush on the mantle forward of the tertials,
+  // where the shader greys its white, so the white shows only as their crescent at the back of the grey)
   const tuck = c > 0.99 && top ? 1 - sstep(-3, -6.5, z) : 0;
-  const lift = top ? (0.15 + 0.3 * SHAPE[ci]) * (0.25 + 0.75 * sstep(0.045, 0.2, x)) - tuck * 0.5 : -0.05;
+  const lift = top ? (0.15 + 0.3 * SHAPE[ci]) * (0.25 + 0.75 * sstep(0.045, 0.2, x)) * (1 - tuck) + 0.08 * tuck : -0.05;
   const p: V3 = [(s[0] + n[0] * lift) * CM, (s[1] + n[1] * lift) * CM, (s[2] + n[2] * lift) * CM];
   return { p, n: top ? n : [-n[0], -n[1], -n[2]] };
 }
@@ -576,10 +578,10 @@ function gullGeometry(sp: GullSpecies, standing = false): THREE.BufferGeometry {
       const L = ringsS[ringsS.length - 1];
       tri(L[j], L[(j + 1) % NS], v1, [0, 0, 1]);
     }
-    // the eyes: a white iris with a black pupil in a red ring, laid on the head (a hint at 3 m: 8 mm across)
+    // the eyes: a white iris with a black pupil in a red ring, laid on the head (a hint at 3 m: 9 mm across)
     for (const side of [1, -1]) {
       const e = standEye(side);
-      const R = [0, 0.1, 0.14, 0.26, 0.3, 0.4];
+      const R = [0, 0.11, 0.155, 0.29, 0.33, 0.44];
       const iris: [number, number, number] = [0.72, 0.71, 0.64], pupil: [number, number, number] = [0.012, 0.012, 0.014];
       const C = [pupil, pupil, iris, iris, sp.bill, sp.bill];
       const SEG = 6;
@@ -1246,8 +1248,12 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const ac = attribute('aColor', 'vec4') as N, b2 = attribute('aBird2', 'vec4') as N;
     const ax = abs((attribute('position', 'vec3') as N).x).div(o.species.span / 1.42);
     const keep = step(0.655, ax).mul(step(ax, 0.675));
-    const row = step(0.6, ax).mul(float(1).sub(keep)).mul(step(0.5, ac.x)).mul(step(0.5, ac.w)).mul(step(ac.w, 1.5)).mul(step(0.5, b2.z));
-    mat.colorNode = select(row.greaterThan(0.5), vec3(...o.species.tips), ac.xyz).toVarying();
+    const isW = step(0.5, ac.x).mul(step(0.5, ac.w)).mul(step(ac.w, 1.5)).mul(step(0.5, b2.z));
+    const row = step(0.6, ax).mul(float(1).sub(keep)).mul(isW);
+    // (and the trailing edge's white tucked under the mantle, forward of the tertials' crescent, grey: aFold.z is
+    // where it lies folded)
+    const tucked = step(ax, 0.47).mul(step(-3.5 * CM, (attribute('aFold', 'vec3') as N).z)).mul(isW);
+    mat.colorNode = select(row.greaterThan(0.5), vec3(...o.species.tips), select(tucked.greaterThan(0.5), vec3(...o.species.mantle), ac.xyz)).toVarying();
   }
   {
     const hx = ctx.slab.width / 2, hz = ctx.slab.depth / 2;
