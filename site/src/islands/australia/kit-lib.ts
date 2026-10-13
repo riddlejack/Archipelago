@@ -11,7 +11,7 @@
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 interface SentLevel { verts: number; tris: number; pos: number; uv: number; index: number; cols: number; sent: { file: number; pos: [number, number]; uv: [number, number]; index: [number, number]; cols: [number, number] } }
-export interface KitLibMeta { q: number; bytes: number; sent: { files: string[] }; scans: { levels: SentLevel[] }[] }
+export interface KitLibMeta { q: number; bytes: number; sent: { files: string[]; bytes?: number[] }; scans: { levels: SentLevel[] }[] }
 
 const gunzip = async (r: Response): Promise<Uint8Array> => {
   if (!r.ok) throw new Error(`${r.url}: ${r.status}`);
@@ -20,6 +20,12 @@ const gunzip = async (r: Response): Promise<Uint8Array> => {
 
 /** Decode one file's levels into the held library. */
 function decode(kit: KitLibMeta, held: Uint8Array, file: number, src: Uint8Array): void {
+  // a copy of site/public whose library files predate this kit.json (a worktree or review copy filled before main
+  // 25f03234) would otherwise fail in the codec as "Malformed buffer data"
+  const want = kit.sent.bytes?.[file];
+  if (want !== undefined && src.byteLength !== want) {
+    throw new Error(`${kit.sent.files[file]} is ${src.byteLength} bytes unpacked, kit.json says ${want}: copy kit.bin, fine.bin, diff.webp and nor.webp from main's site/public/_islands/australia/kit/`);
+  }
   const sub = ([o, n]: [number, number]): Uint8Array => src.subarray(o, o + n);
   for (const sc of kit.scans) for (const lv of sc.levels) {
     if (lv.sent.file !== file) continue;
