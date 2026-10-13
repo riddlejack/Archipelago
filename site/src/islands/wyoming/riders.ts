@@ -2,15 +2,24 @@
 // bluff above the river, behind the place he stood for his cover, round the outside of the bend, and off the crest
 // south across the sage flat.
 //
-// THE HORSE is "Horse" by Henry S (henry_7 on Sketchfab, CC BY 4.0): a rigged horse with a western saddle and a bridle,
-// and its own walk, baked by pipeline/wyoming_riders.py into riders.bin (22,478 triangles with its rider: the body,
-// the mane and tail, the saddle and the bridle 16,215, the riders' two bodies 6,263 with the parts they may wear and
-// the reins; 3,796 in round seven, 1,588 until round seven's finish), set to a 15-hand ranch horse
+// THE HORSE (round eight; Jack, October 13: the horses' motion and build needed work, being too stiff, and a ready-made horse could be used and recoloured) is
+// "Horse_walking" by majidakbarimoganjogi (Sketchfab c6760202, CC BY 4.0): a rigged horse with its own walk, the best
+// of eleven free rigged horses measured the same way (pipeline/wyoming_riders_horse.py). On the bake, against Henry S's
+// walk until then: a four-beat lateral walk (the near hind down at 0.85 of the cycle, the near fore 0.10, the off hind
+// 0.35, the off fore 0.60), each hoof down 56 to 58% of it (Henry's 21 to 69%, out of order); the head travelling 11.5
+// cm and pitching 10.9 degrees over a stride (2.6, 1.5), the neck turning 11.8 (1.3), the withers 5.6 cm (3.1), the
+// croup 7.0 (0.6), the barrel swinging 4.2 cm side to side (1.5); the stride 1.71 m (0.91); the planted hooves still to
+// 2 to 4 cm/s (his near fore slid 1.5 m/s). It wears the western saddle, the bridle, the mane and the tail of "Horse"
+// by Henry S (henry_7 on Sketchfab, CC BY 4.0), fitted to it in the bake; the tail's swish kept at 35% and its carriage
+// let down to hang. Baked by pipeline/wyoming_riders.py into riders.bin: the horse and its tack 16,026 triangles
+// (Henry's 16,169; the body 9,305, the mane and tail 2,441, the saddle 2,848, the bridle 1,432), 22,324 with the rider,
+// set to a 15-hand ranch horse
 // (1.52 m at the withers); its rig and walk are baked to a texture and skinned per instance (below). Each horse wears the
 // coat of the horse its rider has in his frames (THE FILE below): the wrangler's buckskin, his mother's bay with a blaze,
 // his brother's red bay with a wide blaze, his sister's near-black with a blaze, his father's chestnut paint; Jack's
-// sorrel is not in a frame (kept). The coats share one texture: the model's own paint with its broad colour divided out
-// (the hair's fine light and dark), its white and its pink skin (the bake).
+// sorrel is not in a frame (kept). The coats share one texture: the model's own hair with its broad colour divided out
+// (its fine light and dark) and a tobiano's white drawn over the body (the bake, pipeline/wyoming_riders_horse.py
+// coat; Henry S's own paint and pink skin with ?walk=old).
 //
 // THE RIDERS (round eight, Jack, October 13: the riders, his family, to be improved too) are two
 // MakeHuman figures from the bake (pipeline/wyoming_rider_figure.py: the CC0 hm08 base mesh through MPFB, MakeHuman's
@@ -20,8 +29,9 @@
 // rider draws one of them (Dress.woman: his mother and his sister the woman's; the other body's parts folded to a
 // point after the skinner, makeMaterials' bodyFold), with that body's own hat, over-layer and sunglasses. Skinned the
 // bake's way (the lower leg on its stirrup's bone by MakeHuman's own weights, the rest on the saddle's; the reins
-// through the neck's bones to the head's). The upper body sways a little with the walk (SWAY_SIDE, SWAY_FORE). Each
-// is dressed from his frames (THE FILE): the shirt and its plaid (on the shirt's own pattern pieces, in metres), what
+// through the neck's bones to the head's). The seat goes with the horse's back (the saddle's bone follows the skin
+// under it) and the body above it is kept upright over the back's roll and pitch (bakeWalk). Each is dressed from his
+// frames (THE FILE): the shirt and its plaid (on the shirt's own pattern pieces, in metres), what
 // is worn over it (a vest, or a shirt worn open), the hat, the hair (short, a ponytail, to the shoulders),
 // sunglasses, short sleeves (the forearm's kind painted as skin). 6,263 triangles a rider with both bodies and what
 // they may wear (round seven's lofted mannequin: 3,796; its file is kept as riders-r7.bin and ?figure=old loads it:
@@ -56,9 +66,14 @@
 // THE PACE. A walk on the clock: the file's leader is a function of island time (a held clock, ?t=, holds them), every
 // horse 5.5 m behind the one ahead (a horse's length and three metres, as a wrangler spaces a family ride), breathing
 // a little in its spacing. The walk's clip is the model's own (a four-beat walk, one second a cycle at its own rate);
-// its stride is 0.91 m a cycle at true size, about half a real horse's, so a horse at 1.5 m/s would swing its legs 1.65
-// times a second. The file walks at 1.15 m/s (2.6 mph, a family trail ride's slow walk) and every horse's clip runs on
-// the ground it covers (clip time = distance / the clip's stride per clip second), so no hoof slides. MODELLED.
+// its stride is 1.71 m a cycle at true size (the hind hooves' backward speed while planted; a 15-hand horse walks 1.3 to
+// 1.8 m a stride). The file walks at 1.15 m/s (2.6 mph, a family trail ride's slow walk) and every horse's clip runs on
+// the ground it covers (clip time = distance / the clip's stride per clip second), so no hoof slides: the legs turn
+// over 0.67 times a second (Henry S's walk until round eight, 0.91 m a cycle, turned them over 1.26 times). The rider's
+// upper body is kept upright over the seat: on each of the walk's phases the saddle's roll and pitch about their mean
+// over the cycle are countered at the crown (CROWN), a displacement written into the bone texture's spare fourth row
+// and weighted by COLOR_0.g (bakeWalk). ?walk=old: Henry S's horse, its walk and stride and the sway it had
+// (riders-henry.bin, with the same riders; SWAY_SIDE, SWAY_FORE). MODELLED.
 //
 // THE TRAIL (data/riders.json, pipeline/wyoming_riders.py): 881 m from 34 m outside the north edge to 34 m outside the
 // south edge, 678 m of it on the bluff's crest: on the sage terrace 4.0 m or more back from the bank's lip (6.4 m
@@ -86,19 +101,23 @@
 // ground and its cast shadow thrown away from the sun (ctx.sunDirection), and a smaller one for its rider.
 //
 // HOW IT IS DRAWN (the gulls' way, touches/gulls.ts, and the crowd's, holy-cities/probe-crowd.ts). The walk is baked
-// once at load into a float texture of bone matrices: the clip played by its own mixer at 100 phases of its cycle (every
-// 10 ms of its 1 s, four times its 25 keys), each phase a row of 100 bones x 4 columns. The seven parts are four draws
-// (the body; the mane and tail; the saddle and bridle; the rider with its hat, ponytail, over-layer, long hair,
-// sunglasses and reins), each one plain mesh of an
-// instanced geometry, an instance a rider, and its vertex stage skins itself: its four bones' matrices at the two
-// phases either side of its rider's, blended, then the rider's place on the trail (east, up, north, the heading and the
-// slope). A rider's coat and dress are read by its index from a small texture; a part a rider does not wear (a hat, a
-// ponytail, an over-layer, long hair, sunglasses) is folded to a point.
+// once at load into a float texture of bone matrices: the clip played by its own mixer at 100 phases of its cycle
+// (every 10 ms of its 1 s, about four times its 24 frames), each phase a row of 44 bones x 4 columns (100 with
+// ?walk=old). The seven parts are four draws (the body; the mane and tail; the saddle and bridle; the rider with its
+// hat, ponytail, over-layer, long hair, sunglasses and reins), each one plain mesh of an instanced geometry, an
+// instance a rider, and its vertex stage skins itself: its four bones' matrices at the two phases either side of its
+// rider's, blended, then the rider's place on the trail (east, up, north, the heading and the slope). A rider's coat
+// and dress are read by its index from a small texture; a part a rider does not wear (a hat, a ponytail, an over-layer,
+// long hair, sunglasses) is folded to a point.
 //
 // COST. 4 instanced draws and 1 instanced shadow draw while a rider is in view and on the slab, none otherwise, 19,965
 // triangles a rider drawn (17,757 before the finish's figure). MEASURED October 12 at his start view, ?t=40 ?tier=0,
 // under the timing lock's quiet, GPU busy a frame (median of 120 serial frames, ABBA): riders on 16.12 ms against off
-// 15.92 (0.20 ms for the six); the finish's figure against the one before, 16.11 against 16.14 (no difference) (each
+// 15.92 (0.20 ms for the six); the finish's figure against the one before, 16.11 against 16.14 (no difference).
+// Round eight's horse against Henry S's (?walk=old), October 13 at his start view, ?t=21 ?tier=0, the same way, ABBA
+// twice with no other headless Chrome running: 18.5 and 18.5 ms against 18.6 and 18.6, then 18.5 and 17.7 against 19.0
+// and 17.2 (no difference beyond the runs' own spread); 22,324 triangles a rider against 22,478, 11,248 vertices for
+// the horse and its tack against 11,908, 44 bones a phase against 100 (each
 // rider is tested against the view and the slab every frame, 6 spheres; those out of either are left out of the
 // instances). What is sent: while the clock runs, the drawn riders' places and phases (32 bytes each, at most 192) and
 // the shadows' (32 bytes for each of three per rider on the slab, at most 576); while it is held and the view does not
@@ -106,7 +125,7 @@
 import {
   AnimationMixer, BufferAttribute, ClippingGroup, DataTexture, DoubleSide, DynamicDrawUsage, FloatType, Group,
   InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NearestFilter,
-  NoColorSpace, PlaneGeometry, RGBAFormat, SkinnedMesh, Vector3, type AnimationClip, type Texture,
+  NoColorSpace, PlaneGeometry, Quaternion, RGBAFormat, SkinnedMesh, Vector3, type AnimationClip, type Texture,
 } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -123,18 +142,23 @@ import trailDoc from './data/riders.json';
 type N = any;
 type RGB = [number, number, number];
 
-/** the file: round eight's MakeHuman riders, or with ?figure=old round seven's lofted ones (riders-r7.bin, kept beside it
- *  to compare; either file runs with this code) */
-export const RIDERS_URL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('figure') === 'old'
-  ? '/_islands/wyoming/riders-r7.bin' : '/_islands/wyoming/riders.bin';
+/** the file: round eight's horse and its MakeHuman riders; with ?walk=old Henry S's horse and walk with the same riders
+ *  (riders-henry.bin); with ?figure=old round seven's file, Henry S's horse and the lofted riders (riders-r7.bin). Each
+ *  is kept beside it to compare; any of them runs with this code */
+const QUERY = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+/** Henry S's horse (?walk=old or ?figure=old): its walk with the sway until round eight (bakeWalk) */
+const WALK_OLD = QUERY?.get('walk') === 'old' || QUERY?.get('figure') === 'old';
+export const RIDERS_URL = QUERY?.get('figure') === 'old' ? '/_islands/wyoming/riders-r7.bin'
+  : QUERY?.get('walk') === 'old' ? '/_islands/wyoming/riders-henry.bin' : '/_islands/wyoming/riders.bin';
 
 /** The file's bytes, fetched once as soon as they are asked for: bend.ts asks at the start of ground(), so the 1 MB
  *  arrives while the ground is laid out (as abisko/dogs-husky.ts teamFile). Handed out once. */
 let pending: Promise<ArrayBuffer> | null = null;
 export function prefetchRiders(): void {
   if (pending) return;
-  pending = fetch(RIDERS_URL).then((r) => {
-    if (!r.ok) throw new Error(`${r.status} ${RIDERS_URL}`);
+  const url = RIDERS_URL;
+  pending = fetch(url).then((r) => {
+    if (!r.ok) throw new Error(`${r.status} ${url}`);
     return r.arrayBuffer();
   });
   pending.catch(() => {});
@@ -216,11 +240,14 @@ const FADE_FAR = 16;
 const FADE_NEAR = 5;
 /** progress over which the screen door comes on at a descent's start (and goes off at the flight back's end) */
 const FADE_IN = 0.08;
-/** metres: the walk's sway at a rider's crown, side to side and fore and aft (riders.ts' skinner) */
+/** metres: the walk's sway at a rider's crown until round eight (?walk=old), side to side and fore and aft */
 const SWAY_SIDE = 0.028;
 const SWAY_FORE = 0.012;
 /** the coat's sheen: the sun's share a horse's summer coat gives back at the highlight's middle (makeMaterials) */
 const SHEEN = 0.08;
+/** metres over the seat at which COLOR_0.g reaches 1 (pipeline/wyoming_riders.py: g rises from 0.4 to 8.0 model units,
+ *  0.04 to 0.70 m) */
+const CROWN = 0.66;
 /** metres from the eye: the reins (1.5 cm across, under a pixel beyond about 15 m) thin out by the screen door between */
 const REIN_NEAR = 12;
 const REIN_FAR = 20;
@@ -361,7 +388,7 @@ export function createRiders(o: RidersOptions): Riders {
     const clip = gltf.animations[0] as AnimationClip;
     const src: Record<string, SkinnedMesh> = {};
     gltf.scene.traverse((m) => { if ((m as SkinnedMesh).isSkinnedMesh) src[m.name] = m as SkinnedMesh; });
-    const bones = bakeWalk(gltf.scene, clip, unit, src.horse);
+    const bones = bakeWalk(gltf.scene, clip, unit, src.horse, src.rider, WALK_OLD);
     const dress = dressTexture();
     textures.push(bones.tex, dress);
     const mats = makeMaterials(light, e0, n0, src, bones.tex, dress, door);
@@ -537,8 +564,11 @@ export function createRiders(o: RidersOptions): Riders {
 }
 
 /** The walk baked: the clip by its own mixer at PHASES phases of its cycle, each phase a row of every bone's matrix
- *  (bone world x its inverse bind, in the horse's own frame at true size) as four RGBA texels, its columns. */
-function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh): { tex: DataTexture; bones: number } {
+ *  (bone world x its inverse bind, in the horse's own frame at true size) as four RGBA texels, its columns. The first
+ *  three columns' fourth values (unread by the skinning) carry the rider's upper body's displacement at the crown on
+ *  that phase, the same in every bone's: the seat's roll and pitch about their mean over the cycle, countered, so the
+ *  body above the seat stays upright while the seat goes with the horse's back; ?walk=old, the sway until round eight. */
+function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: SkinnedMesh, rider: SkinnedMesh | undefined, old: boolean): { tex: DataTexture; bones: number } {
   const root = new Group();
   root.add(scene);
   scene.scale.setScalar(unit);
@@ -547,14 +577,46 @@ function bakeWalk(scene: Group, clip: AnimationClip, unit: number, horse: Skinne
   const sk = horse.skeleton;
   const nb = sk.bones.length;
   const data = new Float32Array(nb * 16 * PHASES);
+  // the seat's bone: the one the rider's figure rides most
+  let seat = 0;
+  if (rider) {
+    const tot = new Float64Array(nb), si = rider.geometry.attributes.skinIndex, sw = rider.geometry.attributes.skinWeight;
+    for (let i = 0; i < si.count; i++) for (let j = 0; j < 4; j++) tot[si.getComponent(i, j)] += sw.getComponent(i, j);
+    seat = tot.indexOf(Math.max(...tot));
+  }
+  const seatQ: Quaternion[] = [];
+  const pv = new Vector3(), sv = new Vector3();
   for (let k = 0; k < PHASES; k++) {
     mixer.setTime(k / PHASES);
     root.updateMatrixWorld(true);
     sk.update();
     data.set(sk.boneMatrices!.subarray(0, nb * 16), k * nb * 16);
+    const q = new Quaternion();
+    sk.bones[seat].matrixWorld.decompose(pv, q, sv);
+    seatQ.push(q);
   }
   mixer.stopAllAction();
   mixer.uncacheRoot(scene);
+  // the rider's displacement at the crown, per phase
+  const mean = new Quaternion(0, 0, 0, 0);
+  for (const q of seatQ) { const g = mean.dot(q) < 0 ? -1 : 1; mean.set(mean.x + g * q.x, mean.y + g * q.y, mean.z + g * q.z, mean.w + g * q.w); }
+  mean.normalize().invert();
+  for (let k = 0; k < PHASES; k++) {
+    let dx: number, dz: number;
+    if (old) {
+      const ph = (k / PHASES) * Math.PI * 2;
+      dx = Math.sin(ph) * SWAY_SIDE;
+      dz = Math.sin(ph * 2 + 0.6) * SWAY_FORE;
+    } else {
+      // the seat's turn from its mean as a rotation vector w; the crown's (-w) x (0, CROWN, 0) undoes its roll and pitch
+      const d = seatQ[k].clone().multiply(mean);
+      if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
+      const sn = Math.sqrt(Math.max(1e-12, 1 - d.w * d.w)), a = (2 * Math.acos(Math.min(1, d.w))) / sn;
+      dx = d.z * a * CROWN;
+      dz = -d.x * a * CROWN;
+    }
+    for (let b = 0; b < nb; b++) { const at = (k * nb + b) * 16; data[at + 3] = dx; data[at + 7] = 0; data[at + 11] = dz; }
+  }
   const tex = new DataTexture(data, nb * 4, PHASES, RGBAFormat, FloatType);
   tex.minFilter = tex.magFilter = NearestFilter;
   tex.generateMipmaps = false;
@@ -632,21 +694,22 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean): () => v
     const p = positionLocal.toVar() as N, n = normalLocal.toVar() as N;
     const P0 = vec3(0).toVar() as N, P1 = vec3(0).toVar() as N, Nn = vec3(0).toVar() as N;
     const col = (j: N, k: number, r: N): N => textureLoad(bones, ivec2(vec2(j.add(k + 0.25), r.add(0.25)))) as N;
+    let sway: N = null;
     for (const c of ['x', 'y', 'z', 'w']) {
       const j = (J[c] as N).mul(4).toVar() as N, wt = Wt[c] as N;
       const a0 = col(j, 0, r0), a1 = col(j, 1, r0), a2 = col(j, 2, r0), a3 = col(j, 3, r0);
       const b0 = col(j, 0, r1), b1 = col(j, 1, r1), b2 = col(j, 2, r1), b3 = col(j, 3, r1);
+      // (the rider's displacement at the crown on the two phases: every bone's texels carry it, the first joint's read)
+      if (fold && c === 'x') sway = mix(vec3(a0.w, a1.w, a2.w), vec3(b0.w, b1.w, b2.w), w);
       P0.addAssign(a0.xyz.mul(p.x).add(a1.xyz.mul(p.y)).add(a2.xyz.mul(p.z)).add(a3.xyz).mul(wt));
       P1.addAssign(b0.xyz.mul(p.x).add(b1.xyz.mul(p.y)).add(b2.xyz.mul(p.z)).add(b3.xyz).mul(wt));
       Nn.addAssign(mix(a0.xyz, b0.xyz, w).mul(n.x).add(mix(a1.xyz, b1.xyz, w).mul(n.y)).add(mix(a2.xyz, b2.xyz, w).mul(n.z)).mul(wt));
     }
     let sp = mix(P0, P1, w) as N;
     if (fold) {
-      // the walk's sway: the upper body a little side to side once a stride and fore and aft twice (COLOR_0's g: 0 at
-      // the seat to 1 at the crown), on the horse's own back's motion
-      const sw = (attribute('color', 'vec4') as N).y;
-      const ph = (B.y as N).mul(Math.PI * 2);
-      sp = sp.add(vec3(sin(ph).mul(SWAY_SIDE), float(0), sin(ph.mul(2).add(0.6)).mul(SWAY_FORE)).mul(sw));
+      // the upper body kept upright over the seat (bakeWalk; ?walk=old: the sway until round eight), by COLOR_0's g:
+      // 0 at the seat to 1 at the crown
+      sp = sp.add(sway.mul((attribute('color', 'vec4') as N).y));
       const row = (B.z as N).add(0.25);
       const flags = textureLoad(dress, ivec2(vec2(float(KEYS.indexOf('flags') + 0.25), row))) as N;
       const over = textureLoad(dress, ivec2(vec2(float(KEYS.indexOf('rOver') + 0.25), row))) as N;

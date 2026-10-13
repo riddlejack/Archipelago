@@ -71,6 +71,9 @@ BEND = ROOT / "site/public/_islands/wyoming/bend"
 OUT_BIN = ROOT / "site/public/_islands/wyoming/riders.bin"
 OUT_JSON = ROOT / "site/src/islands/wyoming/data/riders.json"
 BLENDER = "/opt/homebrew/bin/blender"
+# the horse (round eight): "c676", Horse_walking with Henry's tack, mane and tail fitted (pipeline/wyoming_riders_horse.py), or
+# "henry", Henry S's horse as until round eight (RIDERS_HORSE=henry)
+HORSE = __import__("os").environ.get("RIDERS_HORSE", "c676")
 
 WITHERS_M = 1.52
 CUT = {"west": -2130.0, "east": -1430.0, "south": 1080.0, "north": 1780.0}
@@ -227,6 +230,10 @@ def model() -> None:  # runs inside Blender
         o.name = key
         o.data.name = key
         by[key] = o
+    if HORSE == "c676":
+        sys.path.insert(0, str(ROOT))
+        from pipeline import wyoming_riders_horse
+        arm, by, _swapped = wyoming_riders_horse.swap(ROOT, arm, by)
     for a in list(bpy.data.actions):
         if a.name != "Skeleton|Walk":
             bpy.data.actions.remove(a)
@@ -255,7 +262,8 @@ def model() -> None:  # runs inside Blender
     brid = posed(by["bridle"])
     # the bit's rings: the bridle's lowest points at the front of the head, one each side of the mouth
     lowf = brid[(brid[:, 2] < brid[:, 2].min() + 0.8) & (brid[:, 1] < brid[:, 1].min() + 2.5)]
-    bit = {s_: mathutils.Vector(lowf[(lowf[:, 0] > 0) if s_ == "L" else (lowf[:, 0] < 0)].mean(0)) for s_ in ("L", "R")}
+    xm = float(np.median(lowf[:, 0]))  # (the head's midline: round eight's horse carries its head a little off the body's)
+    bit = {s_: mathutils.Vector(lowf[(lowf[:, 0] > xm) if s_ == "L" else (lowf[:, 0] < xm)].mean(0)) for s_ in ("L", "R")}
     print("BIT", {k: tuple(round(x, 2) for x in v) for k, v in bit.items()}, "bridle low-front", len(lowf), lowf.min(0).round(2), lowf.max(0).round(2))
     # the withers: the body's top over the last spine joint before the neck
     names = [b.name for b in arm.data.bones]
@@ -325,8 +333,11 @@ def model() -> None:  # runs inside Blender
         with bpy.context.temp_override(object=o):
             bpy.ops.object.modifier_move_to_index(modifier="dec", index=0)
             bpy.ops.object.modifier_apply(modifier="dec")
-    for k, r in (("horse", 0.75), ("hair", 0.4), ("saddle", 0.4), ("bridle", 0.4)):
-        decimate(by[k], r)
+    for k, r in (("horse", wyoming_riders_horse.BODY_KEEP if HORSE == "c676" else 0.75), ("hair", 0.4), ("saddle", 0.4), ("bridle", 0.4)):
+        if k == "horse" and HORSE == "c676":
+            wyoming_riders_horse.decimate_soft(by[k], r, decimate, bpy)
+        else:
+            decimate(by[k], r)
     # the body's own marks as COLOR_0 (on the walk's first frame, after the decimation): r how far down a leg (1 at
     # the hoof's sole, 0 at 0.55 m, over the knee and the hock: the points and the socks), g which leg ((k + 0.5) / 4:
     # near fore, off fore, near hind, off hind; 0 off the legs), b the face's front along its midline (a blaze)
@@ -336,11 +347,14 @@ def model() -> None:  # runs inside Blender
     e = hb.evaluated_get(dg)
     m = e.to_mesh()
     Pb = np.array([tuple(hb.matrix_world @ v.co) for v in m.vertices])
+    P_horse = Pb  # (kept for the coat's paint, pipeline/wyoming_riders_horse.py coat: the figure's step below reuses the name)
     Nb = np.array([tuple((hb.matrix_world.to_3x3() @ v.normal).normalized()) for v in m.vertices])
     e.to_mesh_clear()
     knee = 0.55 / unit
     down = np.clip(1.0 - Pb[:, 2] / knee, 0, 1)
     leg = np.where(Pb[:, 2] < knee * 1.25, (np.where(Pb[:, 1] < seat_y, 0, 2) + np.where(Pb[:, 0] > 0, 0, 1) + 0.5) / 4, 0)
+    if HORSE == "c676":
+        leg = wyoming_riders_horse.legs(hb, arm, seat_y, knee, Pb, np)
     head_y = (arm.matrix_world @ arm.pose.bones[next(n for n in names if n.startswith("BN_Head_00"))].head).y
     face = np.clip((0.75 - np.abs(Pb[:, 0]) / (0.06 / unit)), 0, 1) * np.clip((-Nb[:, 1] - 0.2) / 0.4, 0, 1) * (Pb[:, 1] < head_y + 1.5 / 10 / unit)
     col = hb.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
@@ -767,48 +781,51 @@ def model() -> None:  # runs inside Blender
         return
 
     # ---- textures: the coat's maps (R detail, G the paint's white, B the bare pink skin), the mane's alpha
-    horse_mat = by["horse"].data.materials[0]
-    nt = horse_mat.node_tree
-    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-    base_img = next(l.from_node.image for l in nt.links if l.to_socket == bsdf.inputs["Base Color"] and l.from_node.type == "TEX_IMAGE")
-    w, h_ = base_img.size
-    px = np.array(base_img.pixels[:], dtype=np.float32).reshape(h_, w, 4)[..., :3]
-    lin = np.where(px <= 0.04045, px / 12.92, ((px + 0.055) / 1.055) ** 2.4)  # an 8-bit image's pixels are its sRGB values
-    lum = lin @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-    mx, mn = lin.max(-1), lin.min(-1)
-    sat = (mx - mn) / np.maximum(mx, 1e-4)
-    white = np.clip((0.33 - sat) / 0.15, 0, 1) * np.clip((lum - 0.18) / 0.15, 0, 1)
-    pink = np.clip((lin[..., 0] - lin[..., 1] * 1.6) / 0.15, 0, 1) * np.clip((lum - 0.12) / 0.1, 0, 1)
+    if HORSE == "c676":
+        wyoming_riders_horse.coat(by["horse"], P_horse, np, bpy, unit)
+    else:
+        horse_mat = by["horse"].data.materials[0]
+        nt = horse_mat.node_tree
+        bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+        base_img = next(l.from_node.image for l in nt.links if l.to_socket == bsdf.inputs["Base Color"] and l.from_node.type == "TEX_IMAGE")
+        w, h_ = base_img.size
+        px = np.array(base_img.pixels[:], dtype=np.float32).reshape(h_, w, 4)[..., :3]
+        lin = np.where(px <= 0.04045, px / 12.92, ((px + 0.055) / 1.055) ** 2.4)  # an 8-bit image's pixels are its sRGB values
+        lum = lin @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+        mx, mn = lin.max(-1), lin.min(-1)
+        sat = (mx - mn) / np.maximum(mx, 1e-4)
+        white = np.clip((0.33 - sat) / 0.15, 0, 1) * np.clip((lum - 0.18) / 0.15, 0, 1)
+        pink = np.clip((lin[..., 0] - lin[..., 1] * 1.6) / 0.15, 0, 1) * np.clip((lum - 0.12) / 0.1, 0, 1)
 
-    def blur(a, r):
-        for _ in range(3):
-            c = np.cumsum(np.pad(a, ((r + 1, r), (0, 0)), mode="edge"), 0)
-            a = (c[2 * r + 1:] - c[:-2 * r - 1]) / (2 * r + 1)
-            c = np.cumsum(np.pad(a, ((0, 0), (r + 1, r)), mode="edge"), 1)
-            a = (c[:, 2 * r + 1:] - c[:, :-2 * r - 1]) / (2 * r + 1)
-        return a
-    r = max(4, w // 96)
-    wm = np.clip(white, 0.02, 0.98)
-    bw = blur(lum * wm, r) / np.maximum(blur(wm, r), 1e-3)
-    bb = blur(lum * (1 - wm), r) / np.maximum(blur(1 - wm, r), 1e-3)
-    detail = lum / np.maximum(white * bw + (1 - white) * bb, 1e-3)
-    detail = np.clip(detail * 0.5, 0, 1)  # 0.5 is the coat's own colour
-    # (round eight) the division leaves dark rims along the paint's patches, which drew dark blotches across the
-    # muscles at 5 m: in the R channel (512 px) the band between 13 and 33 px had a standard deviation of 0.068 against
-    # 0.033 above it. So everything broader than about 2% of the width is divided out of the detail too, and only the
-    # hair's fine light and dark is kept (the form is the shading's and the coat's sheen, riders.ts)
-    detail = np.clip(detail / np.maximum(blur(detail, max(4, w // 128)), 1e-3) * 0.5, 0, 1)
-    out = np.dstack([detail, blur(white, 1), pink, np.ones_like(detail)]).astype(np.float32)
-    tex = bpy.data.images.new("coat", w // 2, h_ // 2, alpha=True, float_buffer=False)
-    tex.colorspace_settings.name = "Non-Color"
-    small = out.reshape(h_ // 2, 2, w // 2, 2, 4).mean((1, 3))
-    tex.pixels.foreach_set(small.ravel())
-    tex.file_format = "WEBP"
-    for n in list(nt.nodes):
-        if n.type == "NORMAL_MAP" or (n.type == "TEX_IMAGE" and n.image.name != base_img.name):
-            nt.nodes.remove(n)
-    tn = next(n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image.name == base_img.name)
-    tn.image = tex
+        def blur(a, r):
+            for _ in range(3):
+                c = np.cumsum(np.pad(a, ((r + 1, r), (0, 0)), mode="edge"), 0)
+                a = (c[2 * r + 1:] - c[:-2 * r - 1]) / (2 * r + 1)
+                c = np.cumsum(np.pad(a, ((0, 0), (r + 1, r)), mode="edge"), 1)
+                a = (c[:, 2 * r + 1:] - c[:, :-2 * r - 1]) / (2 * r + 1)
+            return a
+        r = max(4, w // 96)
+        wm = np.clip(white, 0.02, 0.98)
+        bw = blur(lum * wm, r) / np.maximum(blur(wm, r), 1e-3)
+        bb = blur(lum * (1 - wm), r) / np.maximum(blur(1 - wm, r), 1e-3)
+        detail = lum / np.maximum(white * bw + (1 - white) * bb, 1e-3)
+        detail = np.clip(detail * 0.5, 0, 1)  # 0.5 is the coat's own colour
+        # (round eight) the division leaves dark rims along the paint's patches, which drew dark blotches across the
+        # muscles at 5 m: in the R channel (512 px) the band between 13 and 33 px had a standard deviation of 0.068 against
+        # 0.033 above it. So everything broader than about 2% of the width is divided out of the detail too, and only the
+        # hair's fine light and dark is kept (the form is the shading's and the coat's sheen, riders.ts)
+        detail = np.clip(detail / np.maximum(blur(detail, max(4, w // 128)), 1e-3) * 0.5, 0, 1)
+        out = np.dstack([detail, blur(white, 1), pink, np.ones_like(detail)]).astype(np.float32)
+        tex = bpy.data.images.new("coat", w // 2, h_ // 2, alpha=True, float_buffer=False)
+        tex.colorspace_settings.name = "Non-Color"
+        small = out.reshape(h_ // 2, 2, w // 2, 2, 4).mean((1, 3))
+        tex.pixels.foreach_set(small.ravel())
+        tex.file_format = "WEBP"
+        for n in list(nt.nodes):
+            if n.type == "NORMAL_MAP" or (n.type == "TEX_IMAGE" and n.image.name != base_img.name):
+                nt.nodes.remove(n)
+        tn = next(n for n in nt.nodes if n.type == "TEX_IMAGE" and n.image.name == base_img.name)
+        tn.image = tex
     # the mane and tail: their strands as base colour and alpha
     hm = by["hair"].data.materials[0]
     hnt = hm.node_tree
@@ -841,7 +858,7 @@ def model() -> None:  # runs inside Blender
     extras = {
         "unit_m": unit, "withers_m": WITHERS_M, "stride_m_per_clip_s": stride_ups * unit, "clip_s": 1.0,
         "seat_m": float(seat_z * unit), "half_width_m": half_w * unit, "triangles": tris,
-        "source": "Horse by Henry S (henry_7), CC BY 4.0, sketchfab a6f860e43e364619bccb174a1ac7d0c9",
+        "source": wyoming_riders_horse.SOURCE if HORSE == "c676" else "Horse by Henry S (henry_7), CC BY 4.0, sketchfab a6f860e43e364619bccb174a1ac7d0c9",
     }
     scene["riders_extras"] = json.dumps(extras)
     print("EXTRAS", json.dumps(extras))
