@@ -237,6 +237,11 @@ def model() -> None:  # runs inside Blender
 
     body = posed(by["horse"])
     sad = posed(by["saddle"])
+    brid = posed(by["bridle"])
+    # the bit's rings: the bridle's lowest points at the front of the head, one each side of the mouth
+    lowf = brid[(brid[:, 2] < brid[:, 2].min() + 0.8) & (brid[:, 1] < brid[:, 1].min() + 2.5)]
+    bit = {s_: mathutils.Vector(lowf[(lowf[:, 0] > 0) if s_ == "L" else (lowf[:, 0] < 0)].mean(0)) for s_ in ("L", "R")}
+    print("BIT", {k: tuple(round(x, 2) for x in v) for k, v in bit.items()}, "bridle low-front", len(lowf), lowf.min(0).round(2), lowf.max(0).round(2))
     # the withers: the body's top over the last spine joint before the neck
     names = [b.name for b in arm.data.bones]
     wb = arm.matrix_world @ arm.pose.bones[next(n for n in names if n.startswith("BN_Spine_03"))].head
@@ -331,161 +336,400 @@ def model() -> None:  # runs inside Blender
         while len(o.data.uv_layers) > 1:
             o.data.uv_layers.remove(o.data.uv_layers[-1])
 
-    # ---- the rider, in model units, seated at the seat
+    # ---- the rider, in model units, seated at the seat (round seven, the finish: a rounded figure with a face, reins
+    # and an over-layer). Every part is lofted from rings (superellipses round an axis), so the torso, the limbs and the
+    # head are smooth solids rather than boxes; where the dress changes along a part (the belt, a sleeve's hem, the
+    # collar) the ring is doubled, so no triangle spans two kinds. Per vertex: COLOR_0 r the kind / 16 (KIND below), g the
+    # sway (0 at the seat to 1 at the crown: how far the walk's sway moves it, riders.ts), b the sun's share (under a hat's
+    # brim the face, the neck and the hair are shaded); TEXCOORD_0 metres round and along the part (the shirts' plaid).
+    KIND = {"skin": 0, "shirt": 1, "jeans": 2, "boots": 3, "hat": 4, "hair": 5, "over": 6, "sleeve": 7, "forearm": 8,
+            "eye": 9, "brow": 10, "lip": 11, "glass": 12, "rein": 13, "band": 14}
     U = 1.0 / unit / 10.0  # a decimetre in model units
     seat = mathutils.Vector((0.0, seat_y, seat_z))
-    bm = bmesh.new()
-    kind_layer = bm.verts.layers.float.new("kind")
-    groups: list[tuple[str, list]] = []
-
-    def solid(kind, co, radius, rot=None, seg=10, rings=6, bone=None):
-        m = mathutils.Matrix.Translation(co)
-        if rot is not None:
-            m = m @ rot.to_4x4()
-        m = m @ mathutils.Matrix.Diagonal((radius[0], radius[1], radius[2], 1.0))
-        res = bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=rings, radius=1.0, matrix=m)
-        for v in res["verts"]:
-            v[kind_layer] = kind
-        groups.append((bone or seat_bone, res["verts"]))
-
-    def limb(kind, a, b, ra, rb, bone=None, seg=8):
-        a, b = mathutils.Vector(a), mathutils.Vector(b)
-        d = b - a
-        rot = d.to_track_quat("Z", "Y").to_matrix()
-        m = mathutils.Matrix.Translation((a + b) / 2) @ rot.to_4x4()
-        res = bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=ra, radius2=rb, depth=d.length, matrix=m)
-        for v in res["verts"]:
-            v[kind_layer] = kind
-        groups.append((bone or seat_bone, res["verts"]))
-        solid(kind, b, (rb, rb, rb), seg=6, rings=4, bone=bone)
-
     F = mathutils.Vector((0, -1, 0))  # forward
     Z = mathutils.Vector((0, 0, 1))
     X = mathutils.Vector((1, 0, 0))   # the horse's (and rider's) left
-    lean = mathutils.Matrix.Rotation(-0.08, 3, "X")  # a little forward
-    up = lean @ Z
+    lean = mathutils.Matrix.Rotation(0.04, 3, "X")  # a touch forward of upright (a western seat)
+    up = (lean @ Z).normalized()
+    fw = (lean @ F).normalized()
     hip = seat + Z * 0.9 * U
-    solid(2, hip, (1.75 * U, 1.3 * U, 1.0 * U))                                   # seat and hips (jeans)
-    sh = hip + up * 4.9 * U
-    limb(1, hip + up * 0.3 * U, sh, 1.45 * U, 1.7 * U, seg=10)                     # torso (shirt)
-    solid(1, sh - up * 0.2 * U, (1.95 * U, 1.05 * U, 0.75 * U))                     # shoulders
-    head = sh + up * 1.9 * U + F * 0.15 * U
-    limb(0, sh, sh + up * 1.0 * U, 0.55 * U, 0.5 * U)                                # neck
-    solid(0, head, (0.95 * U, 1.1 * U, 1.2 * U))                                    # head
-    solid(5, head + up * 0.25 * U - F * 0.15 * U, (1.0 * U, 1.12 * U, 1.05 * U))     # hair over the crown and back
-    hands = []
+    SB = [(seat_bone, 1.0)]
+    sway_lo, sway_span = seat_z + 0.4 * U, 7.6 * U
+
+    class Part:
+        def __init__(self, name):
+            self.name = name
+            self.bm = bmesh.new()
+            self.kind = self.bm.verts.layers.float.new("kind")
+            self.sway = self.bm.verts.layers.float.new("sway")
+            self.vis = self.bm.verts.layers.float.new("vis")
+            self.uvl = self.bm.loops.layers.uv.new("UVMap")
+            self.w = {}
+
+        def vert(self, co, kind, w, sway=None):
+            v = self.bm.verts.new(co)
+            v[self.kind] = KIND[kind]
+            v[self.vis] = 1.0
+            v[self.sway] = sway if sway is not None else float(np.clip((co.z - sway_lo) / sway_span, 0, 1))
+            self.w[v] = w
+            return v
+
+        def face(self, vs, uvs, want):
+            f = self.bm.faces.new(vs)
+            for l, uv in zip(f.loops, uvs):
+                l[self.uvl].uv = uv
+            f.normal_update()
+            if want is not None and f.normal.dot(want) < 0:
+                f.normal_flip()
+            return f
+
+    def sup(t, n):
+        c, s = np.cos(t), np.sin(t)
+        e = 2.0 / n
+        return float(np.sign(c) * abs(c) ** e), float(np.sign(s) * abs(s) ** e)
+
+    def loft(part, rings, seg, n=2.0, ang=None, cap0=True, cap1=True):
+        """rings: dicts c (centre), a, b (half-axes at angle 0 and 90 degrees), kind, w (bones), split (a doubled ring:
+        no band to the ring before), sway (optional). ang: an open range of angles (no caps), else a closed ring."""
+        closed = ang is None
+        a0, a1 = (0.0, 2 * np.pi) if closed else ang
+        ncol = seg if closed else seg + 1
+        rows, us, vs_ = [], [], []
+        v = 0.0
+        for i, r in enumerate(rings):
+            if i and not r.get("split"):
+                v += (r["c"] - rings[i - 1]["c"]).length * unit
+            pts = []
+            for k in range(seg + 1):
+                cx, cy = sup(a0 + (a1 - a0) * k / seg, n)
+                pts.append(r["c"] + r["a"] * cx + r["b"] * cy)
+            u = [0.0]
+            for k in range(1, seg + 1):
+                u.append(u[-1] + (pts[k] - pts[k - 1]).length * unit)
+            rows.append([part.vert(pts[k], r["kind"], r["w"], r.get("sway")) for k in range(ncol)])
+            us.append(u)
+            vs_.append(v)
+        for i in range(len(rings) - 1):
+            if rings[i + 1].get("split"):
+                continue
+            axis = (rings[i]["c"] + rings[i + 1]["c"]) / 2
+            for k in range(seg):
+                k1 = (k + 1) % ncol
+                q = (rows[i][k], rows[i][k1], rows[i + 1][k1], rows[i + 1][k])
+                uv = ((us[i][k], vs_[i]), (us[i][k + 1], vs_[i]), (us[i + 1][k + 1], vs_[i + 1]), (us[i + 1][k], vs_[i + 1]))
+                mid = sum((x.co for x in q), mathutils.Vector()) / 4
+                part.face(q, uv, mid - axis)
+        if closed:
+            for end, ok in ((0, cap0), (-1, cap1)):
+                if not ok:
+                    continue
+                r = rings[end]
+                nb = rings[1]["c"] if end == 0 else rings[-2]["c"]
+                d = r["c"] - nb
+                if d.length < 1e-9:
+                    d = r["a"].cross(r["b"]) * (1 if end else -1)
+                cv = part.vert(r["c"] + d.normalized() * r.get("dome", 0.0), r["kind"], r["w"], r.get("sway"))
+                row = rows[end]
+                for k in range(seg):
+                    part.face((cv, row[k], row[(k + 1) % ncol]), ((0, vs_[end]), (us[end][k], vs_[end]), (us[end][k + 1], vs_[end])), d)
+        return rows
+
+    def blob(part, c, ax, ay, az, kind, w, seg=10, rings=6, sway=None):
+        """an ellipsoid: half-axes ax, ay, az (vectors)"""
+        rr = []
+        for i in range(1, rings):
+            ph = np.pi * i / rings
+            rr.append({"c": c - az * np.cos(ph), "a": ax * np.sin(ph), "b": ay * np.sin(ph), "kind": kind, "w": w, "sway": sway})
+        rr[0]["dome"] = az.length * (1 - np.cos(np.pi / rings))
+        rr[-1]["dome"] = az.length * (1 - np.cos(np.pi / rings))
+        loft(part, rr, seg)
+
+    def frame_of(t, ref):
+        a = (ref - t * ref.dot(t))
+        if a.length < 1e-6:
+            a = t.orthogonal()
+        a.normalize()
+        return a, t.cross(a).normalized()
+
+    def tube(part, pts, radii, kinds, ws, seg=10, ref=None, cap0=True, cap1=True, sways=None):
+        """a tube along a polyline; where kinds change at a point the ring is doubled"""
+        ref = ref or Z
+        rings = []
+        for i, p in enumerate(pts):
+            t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+            a, b = frame_of(t, ref)
+            sw = sways[i] if sways else None
+            if i and kinds[i] != kinds[i - 1]:
+                rings.append({"c": p, "a": a * radii[i], "b": b * radii[i], "kind": kinds[i - 1], "w": ws[i], "sway": sw})
+                rings.append({"c": p, "a": a * radii[i], "b": b * radii[i], "kind": kinds[i], "w": ws[i], "sway": sw, "split": True})
+            else:
+                rings.append({"c": p, "a": a * radii[i], "b": b * radii[i], "kind": kinds[i], "w": ws[i], "sway": sw})
+        loft(part, rings, seg, cap0=cap0, cap1=cap1)
+
+    def at(h, fwd=0.0, side=0.0):
+        return hip + up * h * U + fw * fwd * U + X * side * U
+
+    def mixw(wa, wb, f):
+        d = {}
+        for b_, x in wa:
+            d[b_] = d.get(b_, 0) + x * (1 - f)
+        for b_, x in wb:
+            d[b_] = d.get(b_, 0) + x * f
+        return [(b_, x) for b_, x in d.items() if x > 1e-4]
+
+    parts = {k: Part(k) for k in ("rider", "hat", "ponytail", "over", "long", "glasses", "reins")}
+    body_p = parts["rider"]
+
+    # the torso, from the seat to the neck: (height over the hip, half-width, half-depth, forward, kind)
+    TORSO = [(-0.75, 1.3, 0.95, 0.1, "jeans"), (-0.35, 1.68, 1.22, 0.05, "jeans"), (0.2, 1.82, 1.3, 0.0, "jeans"),
+             (1.0, 1.6, 1.12, 0.05, "jeans"), (1.0, 1.6, 1.12, 0.05, "shirt"), (1.7, 1.5, 1.05, 0.1, "shirt"),
+             (2.8, 1.66, 1.15, 0.2, "shirt"), (3.8, 1.82, 1.1, 0.12, "shirt"), (4.45, 1.86, 0.95, 0.0, "shirt"),
+             (4.85, 1.45, 0.78, -0.05, "shirt"), (5.15, 0.74, 0.6, 0.0, "shirt"), (5.15, 0.56, 0.52, 0.05, "skin"),
+             (6.4, 0.5, 0.48, 0.15, "skin")]
+    rings = []
+    for i, (h, hw, hd, f, k) in enumerate(TORSO):
+        split = i and TORSO[i - 1][0] == h
+        rings.append({"c": at(h, f), "a": X * hw * U, "b": fw * hd * U, "kind": k, "w": SB, "split": split})
+    rings[0]["dome"] = 0.3 * U
+    loft(body_p, rings, 20, n=2.6, cap1=False)
+    # the over-layer (a vest, or a shirt worn open over a top): the torso's shell from the belt to the collar, open down
+    # the front (folded away for riders without one)
+    shell = []
+    for h, hw, hd, f, k in TORSO:
+        if k == "shirt" or (k == "jeans" and h == 1.0):
+            if shell and abs(shell[-1][0] - h) < 1e-6:
+                continue
+            shell.append((h, hw, hd, f))
+    shell.insert(0, (0.65, 1.7, 1.24, 0.03))
+    rings = [{"c": at(h, f), "a": X * (hw * 1.07 + 0.05) * U, "b": fw * (hd * 1.1 + 0.06) * U, "kind": "over", "w": SB} for h, hw, hd, f in shell]
+    loft(parts["over"], rings, 22, n=2.6, ang=(np.pi / 2 + 0.16, np.pi / 2 + 2 * np.pi - 0.16))
+
+    # the arms: bent at the elbow, forward to the hands over the horn; a sleeve's hem halfway down the upper arm (the
+    # forearm's kind is the sleeve's or the skin, riders.ts)
+    hands = {}
     for sgn in (1, -1):
-        s0 = sh + X * sgn * 1.75 * U
-        el = s0 - up * 2.7 * U + F * 0.9 * U + X * sgn * 0.2 * U
-        hd = seat + Z * 2.2 * U + F * 3.3 * U + X * sgn * 0.55 * U
-        limb(1, s0, el, 0.55 * U, 0.45 * U)                                        # upper arm
-        limb(1, el, hd, 0.42 * U, 0.33 * U)                                        # forearm
-        solid(0, hd, (0.42 * U, 0.5 * U, 0.42 * U))                                # hand
-        hands.append(hd)
-        # the legs: thigh forward and down round the barrel, the lower leg to the stirrup
-        s = "L" if sgn > 0 else "R"
-        st = tread[s]
-        hp = hip + X * sgn * 1.1 * U
-        kn = mathutils.Vector((sgn * (half_w + 0.75 * U), seat_y - 2.6 * U, seat_z - 2.6 * U))
-        ank = st + Z * 0.9 * U + X * sgn * 0.2 * U
-        limb(2, hp, kn, 0.85 * U, 0.62 * U)                                        # thigh
-        limb(2, kn, ank, 0.6 * U, 0.42 * U, bone=stir[s])                          # lower leg
-        solid(3, st + Z * 0.45 * U + F * 0.6 * U, (0.5 * U, 1.35 * U, 0.55 * U), bone=stir[s])  # boot
-    rider = bpy.data.meshes.new("rider")
-    bm.verts.index_update()
-    vgroups = {}
-    for bone, vs_ in groups:
-        for v in vs_:
-            if v.is_valid:
-                vgroups[v.index] = bone
-    bm.to_mesh(rider)
-    bm.free()
-    ro = bpy.data.objects.new("rider", rider)
-    bpy.context.collection.objects.link(ro)
+        s_ = "L" if sgn > 0 else "R"
+        S = at(4.3, -0.1, sgn * 1.55)
+        E = at(2.05, 0.85, sgn * 1.95)
+        Hd = seat + Z * 2.5 * U + F * 3.0 * U + X * sgn * 0.6 * U
+        Wr = Hd + (E - Hd).normalized() * 0.5 * U
+        pts = [S + (S - E).normalized() * 0.35 * U, S, S.lerp(E, 0.45), E, E.lerp(Wr, 0.5), Wr]
+        tube(body_p, pts, [0.5 * U, 0.62 * U, 0.53 * U, 0.44 * U, 0.41 * U, 0.3 * U],
+             ["sleeve", "sleeve", "forearm", "forearm", "forearm", "forearm"], [SB] * 6, seg=12, ref=X)
+        d = (Hd - E).normalized()
+        a, b = frame_of(d, Z)
+        blob(body_p, Hd, a * 0.42 * U, b * 0.4 * U, d * 0.5 * U, "skin", SB, seg=10, rings=6)
+        blob(body_p, Hd + b * 0.3 * U + d * 0.15 * U - X * sgn * 0.15 * U, a * 0.14 * U, b * 0.13 * U, d * 0.3 * U, "skin", SB, seg=6, rings=4)
+        hands[s_] = Hd
+        # the legs: the thigh forward and down round the barrel, the knee bent, the lower leg down the horse's side to
+        # the stirrup (its bone), the boot in the stirrup; the knee blends the saddle's bone and the stirrup's
+        st_ = tread[s_]
+        SS = [(stir[s_], 1.0)]
+        H = at(0.15, 0.35, sgn * 1.0)
+        K = mathutils.Vector((sgn * (half_w + 0.75 * U), seat_y - 2.6 * U, seat_z - 2.6 * U))
+        M = H.lerp(K, 0.5) + X * sgn * 0.45 * U + Z * 0.15 * U
+        A = st_ + Z * 0.95 * U + X * sgn * 0.2 * U
+        C = K.lerp(A, 0.35) - fw * 0.1 * U
+        tube(body_p, [H, M, K, C, A], [1.0 * U, 0.86 * U, 0.62 * U, 0.6 * U, 0.43 * U], ["jeans"] * 5,
+             [SB, SB, mixw(SB, SS, 0.5), SS, SS], seg=12, ref=X)
+        heel = st_ + Z * 0.5 * U - F * 0.7 * U + X * sgn * 0.1 * U
+        toe = st_ + Z * 0.38 * U + F * 1.15 * U
+        tube(body_p, [heel, heel.lerp(toe, 0.3), heel.lerp(toe, 0.75), toe], [0.4 * U, 0.48 * U, 0.38 * U, 0.22 * U],
+             ["boots"] * 4, [SS] * 4, seg=10, ref=Z)
+        blob(body_p, A - Z * 0.3 * U, X * 0.42 * U, F * 0.5 * U, Z * 0.45 * U, "boots", SS, seg=10, rings=5)
 
-    # the hat: a western brim, curled a little at the sides, and its pinched crown
-    hb = bmesh.new()
-    hk = hb.verts.layers.float.new("kind")
-    brim_z = head.z + 0.75 * U
-    n_seg = 24
-    ring_in, ring_out = [], []
-    for k in range(n_seg):
-        a = 2 * np.pi * k / n_seg
-        cx, cy = np.cos(a), np.sin(a)
-        curl = 0.55 * U * abs(cx) ** 2  # the sides turned up
-        ring_in.append(hb.verts.new((head.x + cx * 1.05 * U, head.y + cy * 1.2 * U, brim_z)))
-        ring_out.append(hb.verts.new((head.x + cx * 2.0 * U, head.y + cy * 2.3 * U, brim_z + curl - 0.1 * U)))
-    top = []
-    for k in range(n_seg):
-        a = 2 * np.pi * k / n_seg
-        cx, cy = np.cos(a), np.sin(a)
-        pinch = 1.0 - 0.18 * max(0.0, -cy)  # the front pinched
-        top.append(hb.verts.new((head.x + cx * 0.95 * U * pinch, head.y + cy * 1.1 * U, brim_z + 1.25 * U)))
-    cap = hb.verts.new((head.x, head.y, brim_z + 1.05 * U))  # the crease
-    for k in range(n_seg):
-        k2 = (k + 1) % n_seg
-        hb.faces.new((ring_in[k], ring_out[k], ring_out[k2], ring_in[k2]))
-        hb.faces.new((ring_in[k2], top[k2], top[k], ring_in[k]))
-        hb.faces.new((top[k], top[k2], cap))
-    for v in hb.verts:
-        v[hk] = 4
-    bmesh.ops.recalc_face_normals(hb, faces=hb.faces)
-    hat = bpy.data.meshes.new("hat")
-    hb.to_mesh(hat)
-    hb.free()
-    ho = bpy.data.objects.new("hat", hat)
-    bpy.context.collection.objects.link(ho)
+    # the head: lofted from the chin to the crown (z over the head's centre, half-width, half-depth, forward)
+    Hc = hip + up * 6.8 * U + fw * 0.2 * U
+    HEAD = [(-1.12, 0.16, 0.16, 0.55), (-1.0, 0.42, 0.5, 0.36), (-0.75, 0.62, 0.75, 0.15), (-0.35, 0.74, 0.92, 0.05),
+            (0.1, 0.78, 0.98, 0.0), (0.5, 0.77, 0.97, -0.03), (0.85, 0.65, 0.85, -0.05), (1.1, 0.4, 0.52, -0.05)]
+    rings = [{"c": Hc + up * z * U + fw * f * U, "a": X * hw * U, "b": fw * hd * U, "kind": "skin", "w": SB} for z, hw, hd, f in HEAD]
+    rings[0]["dome"] = 0.02 * U
+    rings[-1]["dome"] = 0.12 * U
+    loft(body_p, rings, 20)
 
-    # the ponytail (for the riders whose hair is long and tied)
-    pb = bmesh.new()
-    pk = pb.verts.layers.float.new("kind")
-    a0 = head + up * 0.4 * U - F * 1.0 * U
-    res = bmesh.ops.create_cone(pb, cap_ends=True, segments=6, radius1=0.38 * U, radius2=0.12 * U, depth=2.4 * U,
-                                matrix=mathutils.Matrix.Translation(a0 - Z * 1.2 * U - F * 0.35 * U) @ mathutils.Matrix.Rotation(0.3, 4, "X"))
-    for v in pb.verts:
-        v[pk] = 5
-    tail = bpy.data.meshes.new("ponytail")
-    pb.to_mesh(tail)
-    pb.free()
-    to = bpy.data.objects.new("ponytail", tail)
-    bpy.context.collection.objects.link(to)
+    def head_at(z):  # the head's ring at z (linear between the rings): hw, hd, forward
+        for (z0, w0, d0, f0), (z1, w1, d1, f1) in zip(HEAD, HEAD[1:]):
+            if z0 <= z <= z1:
+                t = (z - z0) / (z1 - z0)
+                return w0 + (w1 - w0) * t, d0 + (d1 - d0) * t, f0 + (f1 - f0) * t
+        return HEAD[-1][1:]
 
-    # each vertex from the posed frame back to the bind pose by its bone's deformation on frame 0 (the armature
-    # modifier's: world <- arm @ pose @ rest^-1 @ arm^-1 for a mesh at the world's origin)
+    def face_pt(x, z, out=0.0):  # a point on the face's front at lateral x, height z (head units), out beyond it
+        hw, hd, f = head_at(z)
+        depth = hd * np.sqrt(max(0.0, 1 - (x / hw) ** 2))
+        return Hc + up * z * U + X * x * U + fw * (f + depth + out) * U
+
+    for sgn in (1, -1):
+        blob(body_p, face_pt(sgn * 0.3, 0.1, -0.025), X * 0.13 * U, fw * 0.05 * U, up * 0.07 * U, "eye", SB, seg=8, rings=4)
+        blob(body_p, face_pt(sgn * 0.3, 0.32, 0.0), X * 0.17 * U, fw * 0.05 * U, up * 0.04 * U, "brow", SB, seg=8, rings=4)
+        blob(body_p, Hc + X * sgn * 0.79 * U - fw * 0.1 * U + up * 0.0 * U, X * 0.07 * U, fw * 0.2 * U, up * 0.29 * U, "skin", SB, seg=8, rings=5)
+        g = parts["glasses"]
+        blob(g, face_pt(sgn * 0.32, 0.1, 0.07), X * 0.27 * U, fw * 0.05 * U, up * 0.17 * U, "glass", SB, seg=12, rings=4)
+        blob(g, face_pt(sgn * 0.62, 0.15, 0.0) - fw * 0.25 * U, X * 0.02 * U, fw * 0.4 * U, up * 0.025 * U, "glass", SB, seg=4, rings=3)
+    blob(parts["glasses"], face_pt(0.0, 0.16, 0.06), X * 0.11 * U, fw * 0.02 * U, up * 0.025 * U, "glass", SB, seg=4, rings=3)
+    blob(body_p, face_pt(0.0, -0.18, -0.02), X * 0.12 * U, fw * 0.22 * U, up * 0.27 * U, "skin", SB, seg=8, rings=5)
+    blob(body_p, face_pt(0.0, -0.58, -0.01), X * 0.2 * U, fw * 0.04 * U, up * 0.035 * U, "lip", SB, seg=8, rings=4)
+
+    # the hair: the head's shell above the hairline (the brow at the front, over the ears at the sides, the nape at the
+    # back)
+    rings = [{"c": Hc + up * (z * 1.04 + 0.05) * U + fw * (f - 0.04) * U, "a": X * (hw + 0.07) * U, "b": fw * (hd + 0.07) * U, "kind": "hair", "w": SB}
+             for z, hw, hd, f in HEAD[2:]]
+    rings[-1]["dome"] = 0.15 * U
+    loft(body_p, rings, 20, cap0=False)
+    # (the faces below the hairline are taken out again)
+    hair_kind = KIND["hair"]
+    gone = []
+    for f_ in body_p.bm.faces:
+        if any(v[body_p.kind] != hair_kind for v in f_.verts):
+            continue
+        cen = f_.calc_center_median() - Hc
+        x_, y_, z_ = cen.dot(X) / U, cen.dot(fw) / U, cen.dot(up) / U
+        front = y_ / max(1e-6, np.hypot(x_, y_))
+        line = 0.32 + 0.3 * front ** 1.5 if front > 0 else 0.32 - 1.15 * (-front) ** 0.8
+        if z_ < line:
+            gone.append(f_)
+    bmesh.ops.delete(body_p.bm, geom=gone, context="FACES")
+
+    # long hair (his mother's, to the shoulders) and the side locks, folded away for the rest
+    lp = parts["long"]
+    tube(lp, [Hc + up * 0.1 * U - fw * 0.5 * U, Hc - up * 0.9 * U - fw * 0.78 * U, Hc - up * 1.85 * U - fw * 0.9 * U],
+         [0.8 * U, 0.84 * U, 0.86 * U], ["hair"] * 3, [SB] * 3, seg=14, ref=X)
+    for sgn in (1, -1):
+        blob(lp, Hc + X * sgn * 0.74 * U + fw * 0.05 * U - up * 0.45 * U, X * 0.17 * U, fw * 0.55 * U, up * 0.6 * U, "hair", SB, seg=8, rings=5)
+    # the ponytail (his sister's), down the back between the shoulders
+    tube(parts["ponytail"], [Hc + up * 0.05 * U - fw * 0.95 * U, Hc - up * 0.5 * U - fw * 1.28 * U, Hc - up * 1.6 * U - fw * 1.3 * U,
+                             Hc - up * 2.9 * U - fw * 1.18 * U], [0.28 * U, 0.36 * U, 0.3 * U, 0.12 * U], ["hair"] * 4, [SB] * 4, seg=8, ref=X)
+
+    # the hat: a western brim curled up at the sides and dipped front and back, with a top and an underside (shaded),
+    # the crown with its crease, and a band
+    hat = parts["hat"]
+    hz0 = 0.58
+    NS = 28
+    brim = {"top": [], "bot": []}
+    for k in range(NS + 1):
+        t = 2 * np.pi * k / NS
+        cx, cy = np.cos(t), np.sin(t)  # cx lateral, cy forward
+        curl = 0.6 * abs(cx) ** 2.2 - 0.12 * abs(cy) ** 2
+        inner = Hc + up * hz0 * U + X * cx * 0.86 * U + fw * cy * 1.06 * U
+        outer = Hc + up * (hz0 + curl - 0.05) * U + X * cx * 2.05 * U + fw * (cy * 2.3 + 0.1) * U
+        brim["top"].append((inner + up * 0.03 * U, outer + up * 0.03 * U))
+        brim["bot"].append((inner - up * 0.03 * U, outer - up * 0.03 * U))
+    for side, want in (("top", up), ("bot", -up)):
+        vi = [hat.vert(p[0], "hat", SB) for p in brim[side][:NS]]
+        vo = [hat.vert(p[1], "hat", SB) for p in brim[side][:NS]]
+        if side == "bot":
+            for v in vi + vo:
+                v[hat.vis] = 0.4
+        for k in range(NS):
+            k1 = (k + 1) % NS
+            hat.face((vi[k], vo[k], vo[k1], vi[k1]), ((k / NS, 0), (k / NS, 1), ((k + 1) / NS, 1), ((k + 1) / NS, 0)), want)
+    ra = [hat.vert(p[1], "hat", SB) for p in brim["top"][:NS]]
+    rb = [hat.vert(p[1], "hat", SB) for p in brim["bot"][:NS]]
+    for k in range(NS):
+        k1 = (k + 1) % NS
+        out = (ra[k].co + ra[k1].co) / 2 - Hc
+        hat.face((ra[k], ra[k1], rb[k1], rb[k]), ((0, 0), (0, 0), (0, 0), (0, 0)), out - up * out.dot(up))
+    crown = [(hz0, 0.86, 1.06, 0.0), (hz0 + 0.65, 0.9, 1.08, -0.02), (hz0 + 1.25, 0.84, 1.0, -0.05)]
+    rings = [{"c": Hc + up * z * U + fw * f * U, "a": X * hw * U, "b": fw * hd * U, "kind": "hat", "w": SB} for z, hw, hd, f in crown]
+    rings[-1]["dome"] = -0.22 * U
+    loft(hat, rings, 24, cap0=False)
+    rings = [{"c": Hc + up * z * U, "a": X * 0.885 * U, "b": fw * 1.085 * U, "kind": "band", "w": SB} for z in (hz0 + 0.04, hz0 + 0.24)]
+    loft(hat, rings, 24, cap0=False, cap1=False)
+
+    # the brim's shade: the face, the neck and the hair under a hat get a share of the sun by how far under the brim
+    # (the sun about 45 degrees up: shaded down to as far below the brim as the brim reaches out beyond the point)
+    shaded = {KIND[k] for k in ("skin", "eye", "brow", "lip", "hair", "glass")}
+    for p_ in (body_p, parts["long"], parts["ponytail"], parts["glasses"]):
+        for v in p_.bm.verts:
+            if v[p_.kind] not in shaded:
+                continue
+            rel = v.co - Hc
+            x_, y_, z_ = rel.dot(X) / U, rel.dot(fw) / U, rel.dot(up) / U
+            if z_ > hz0 or z_ < -3.0:
+                continue
+            r = np.hypot(x_ / 2.05, (y_ - 0.1) / 2.3)
+            reach = max(0.0, (1.0 - r)) * 2.1
+            depth = hz0 - z_
+            v[p_.vis] = float(0.32 + 0.68 * np.clip((depth - reach) / 0.6 + 0.5, 0, 1))
+
+    # the reins: from each hand forward along the neck to the bit's ring at that side of the mouth, slack in a curve
+    # over the neck's side; skinned from the saddle's bone at the hand through the neck's to the head's at the bit, so
+    # they move with the horse's head
+    neck_bones = [n for n in names if n.startswith("BN_Neck_") and "end" not in n and n.count("_") == 4]
+    head_bone = next(n for n in names if n.startswith("BN_Head_00"))
+    for sgn in (1, -1):
+        s_ = "L" if sgn > 0 else "R"
+        P0 = hands[s_] + fw * 0.35 * U - X * sgn * 0.05 * U
+        P2 = bit[s_]
+        mid = P0.lerp(P2, 0.5)
+        nb_ = min(neck_bones, key=lambda n: ((arm.matrix_world @ arm.pose.bones[n].head) - mid).length)
+        slab = body[(np.abs(body[:, 1] - mid.y) < 0.6) & (body[:, 2] > mid.z - 2.5 * U)]
+        nw = float(np.abs(slab[:, 0]).max()) if len(slab) else 1.5 * U
+        P1 = mid + X * sgn * max(0.0, nw + 0.25 * U - abs(mid.x)) * 2 - Z * 1.6 * U
+        pts, ws, sw = [], [], []
+        hand_sway = float(np.clip((P0.z - sway_lo) / sway_span, 0, 1))
+        for i in range(15):
+            t = i / 14
+            pts.append(P0 * (1 - t) ** 2 + P1 * 2 * t * (1 - t) + P2 * t * t)
+            ws.append(mixw(SB, [(nb_, 1.0)], t * 2) if t <= 0.5 else mixw([(nb_, 1.0)], [(head_bone, 1.0)], t * 2 - 1))
+            sw.append(hand_sway * (1 - t))
+        tube(parts["reins"], pts, [0.075 * U] * 15, ["rein"] * 15, ws, seg=4, ref=Z, sways=sw)
+        print("REIN", s_, "neck bone", nb_, "neck half-width %.2f" % nw, "bit", tuple(round(v, 2) for v in P2))
+
+    # each part from the posed frame back to the bind pose by the inverse of its vertices' blended deformation on frame 0
+    # (the armature modifier's, per bone: world <- arm @ pose @ rest^-1 @ arm^-1 for a mesh at the world's origin)
     scene.frame_set(0)
     Ma = arm.matrix_world.copy()
-    def undo(bone):
-        return Ma @ arm.data.bones[bone].matrix_local @ arm.pose.bones[bone].matrix.inverted() @ Ma.inverted()
-    for o, gmap in ((ro, vgroups), (ho, None), (to, None)):
+    deform = {}
+    def D(bone):
+        if bone not in deform:
+            deform[bone] = Ma @ arm.pose.bones[bone].matrix @ arm.data.bones[bone].matrix_local.inverted() @ Ma.inverted()
+        return deform[bone]
+    rider_objs = []
+    for name, p_ in parts.items():
+        bm = p_.bm
+        bm.verts.index_update()
+        wmap = {v.index: p_.w[v] for v in bm.verts}
+        sway_v = {v.index: v[p_.sway] for v in bm.verts}
+        vis_v = {v.index: v[p_.vis] for v in bm.verts}
+        kind_v = {v.index: v[p_.kind] for v in bm.verts}
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        for a_ in ("kind", "sway", "vis"):
+            if a_ in me.attributes:
+                me.attributes.remove(me.attributes[a_])
+        o = bpy.data.objects.new(name, me)
+        bpy.context.collection.objects.link(o)
         cache = {}
-        for v in o.data.vertices:
-            b = gmap.get(v.index, seat_bone) if gmap else seat_bone
-            if b not in cache:
-                cache[b] = undo(b)
-            v.co = cache[b] @ v.co
-    for o, gmap in ((ro, vgroups), (ho, None), (to, None)):
-        # world placement: the rider was built in the armature's world space; bring it under the armature
-        o.matrix_world = mathutils.Matrix.Identity(4)
+        for v in me.vertices:
+            key = tuple(sorted(wmap[v.index]))
+            if key not in cache:
+                m = mathutils.Matrix(((0, 0, 0, 0),) * 4)
+                for b_, x in key:
+                    m = m + D(b_) * x
+                cache[key] = m.inverted()
+            v.co = cache[key] @ v.co
         o.parent = arm
         o.matrix_parent_inverse = arm.matrix_world.inverted()
-        bones = set(gmap.values()) if gmap else {seat_bone}
-        vg = {b: o.vertex_groups.new(name=b) for b in bones}
-        for v in o.data.vertices:
-            b = gmap.get(v.index, seat_bone) if gmap else seat_bone
-            vg[b].add([v.index], 1.0, "REPLACE")
+        vg = {}
+        for v in me.vertices:
+            for b_, x in wmap[v.index]:
+                if b_ not in vg:
+                    vg[b_] = o.vertex_groups.new(name=b_)
+                vg[b_].add([v.index], float(x), "REPLACE")
         md = o.modifiers.new("arm", "ARMATURE")
         md.object = arm
-        # the part as COLOR_0
-        col = o.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-        kinds = o.data.attributes["kind"].data
+        col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
         for k, c in enumerate(col.data):
-            c.color = (kinds[k].value / 8.0, 0.0, 0.0, 1.0)
-        o.data.attributes.remove(o.data.attributes["kind"])
-        o.data.color_attributes.active_color = col
-        mat = bpy.data.materials.new(o.name)
-        o.data.materials.append(mat)
-        for p in o.data.polygons:
+            c.color = (kind_v[k] / 16.0, sway_v[k], vis_v[k], 1.0)
+        me.color_attributes.active_color = col
+        mat = bpy.data.materials.new(name)
+        me.materials.append(mat)
+        for p in me.polygons:
             p.use_smooth = True
+        rider_objs.append(o)
+    print("RIDER", {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in rider_objs})
 
     # ---- textures: the coat's maps (R detail, G the paint's white, B the bare pink skin), the mane's alpha
     horse_mat = by["horse"].data.materials[0]

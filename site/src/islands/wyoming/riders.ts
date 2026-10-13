@@ -92,7 +92,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  Discard, Fn, If, attribute, cameraPosition, clamp, cos, float, floor, interleavedGradientNoise, ivec2, length, max, mix, mod,
+  Discard, Fn, If, attribute, cameraPosition, clamp, cos, float, floor, fract, interleavedGradientNoise, ivec2, length, max, mix, mod,
   normalLocal, normalize, normalWorld, positionLocal, positionWorld, screenCoordinate, select, sin, smoothstep, step, texture,
   textureLoad, uniform, uv, vec2, vec3,
 } from 'three/tsl';
@@ -139,18 +139,32 @@ const COATS: Coat[] = [
   { name: 'sorrel', body: [150, 78, 38], points: [150, 78, 38], pointShare: 0, paint: 0, socks: [0, 0, 0, 0.8], blaze: 0.8, mane: [170, 100, 55] },
   { name: 'chestnut paint', body: [128, 66, 34], points: [128, 66, 34], pointShare: 0, paint: 1, socks: [1, 1, 1, 0.7], blaze: 1, mane: [150, 120, 95] },
 ];
-/** A rider: skin, shirt, jeans, boots, hat (null bare-headed), hair, and whether the hair is long and tied. sRGB. */
-interface Dress { who: string; skin: RGB; shirt: RGB; jeans: RGB; boots: RGB; hat: RGB | null; hair: RGB; tail: boolean }
+/** A rider: skin, shirt (its plaid's lines and their strength, or plain), jeans, boots, hat (null bare-headed), hair,
+ *  whether the hair is tied in a ponytail (tail) or worn to the shoulders (long), what is worn over the shirt (a vest,
+ *  or a shirt worn open with its sleeves), sunglasses, short sleeves. sRGB. */
+interface Over { kind: 'vest' | 'shirt'; colour: RGB; plaid: [RGB, number] | null }
+interface Dress {
+  who: string; skin: RGB; shirt: RGB; plaid: [RGB, number] | null; jeans: RGB; boots: RGB; hat: RGB | null; hair: RGB;
+  tail: boolean; long: boolean; over: Over | null; glasses: boolean; short: boolean;
+}
 const SKIN: RGB = [205, 152, 120];
 const JEANS: RGB = [58, 72, 104];
 const BOOTS: RGB = [88, 58, 38];
+const NONE = { tail: false, long: false, over: null, glasses: false, short: false, plaid: null };
 const RIDERS: Dress[] = [
-  { who: 'the wrangler', skin: [190, 138, 104], shirt: [206, 212, 220], jeans: JEANS, boots: BOOTS, hat: [226, 220, 204], hair: [80, 60, 45], tail: false },
-  { who: 'his mother', skin: SKIN, shirt: [118, 114, 112], jeans: [44, 50, 70], boots: BOOTS, hat: [50, 46, 44], hair: [196, 170, 120], tail: false },
-  { who: 'his brother', skin: SKIN, shirt: [74, 58, 62], jeans: JEANS, boots: [40, 30, 26], hat: null, hair: [60, 44, 32], tail: false },
-  { who: 'his sister', skin: SKIN, shirt: [40, 168, 172], jeans: JEANS, boots: BOOTS, hat: [204, 166, 108], hair: [196, 166, 108], tail: true },
-  { who: 'Jack', skin: SKIN, shirt: [96, 104, 88], jeans: JEANS, boots: BOOTS, hat: null, hair: [74, 56, 40], tail: false },
-  { who: 'his father', skin: SKIN, shirt: [30, 30, 33], jeans: JEANS, boots: [40, 30, 26], hat: [28, 27, 28], hair: [70, 55, 45], tail: false },
+  // 0809-006, -003: the teal quilted vest over a pale check shirt, the white straw hat; short light-brown hair
+  { ...NONE, who: 'the wrangler', skin: [190, 138, 104], shirt: [214, 220, 206], plaid: [[158, 176, 158], 0.5], jeans: JEANS, boots: BOOTS, hat: [226, 220, 204], hair: [120, 92, 60],
+    over: { kind: 'vest', colour: [22, 102, 122], plaid: null } },
+  // 0809-016: a grey plaid shirt worn open over a black top, the dark felt hat, blonde hair to the shoulders
+  { ...NONE, who: 'his mother', skin: SKIN, shirt: [30, 30, 32], jeans: [44, 50, 70], boots: BOOTS, hat: [50, 44, 40], hair: [196, 170, 120], long: true,
+    over: { kind: 'shirt', colour: [134, 132, 130], plaid: [[62, 62, 66], 0.7] } },
+  // 0809-015, -016: bare-headed, a dark plaid flannel (black, grey and white)
+  { ...NONE, who: 'his brother', skin: SKIN, shirt: [56, 56, 62], plaid: [[150, 150, 156], 0.6], jeans: JEANS, boots: [40, 30, 26], hat: null, hair: [74, 52, 36] },
+  // 0809-015, -016, -019: the teal plaid western shirt, the straw hat, a long ponytail, sunglasses (019)
+  { ...NONE, who: 'his sister', skin: SKIN, shirt: [56, 166, 182], plaid: [[150, 212, 224], 0.45], jeans: JEANS, boots: BOOTS, hat: [204, 166, 108], hair: [176, 140, 92], tail: true, glasses: true },
+  { ...NONE, who: 'Jack', skin: SKIN, shirt: [96, 104, 88], jeans: JEANS, boots: BOOTS, hat: null, hair: [74, 56, 40] },
+  // 0809-016: the black hat, sunglasses, a black T-shirt (bare forearms)
+  { ...NONE, who: 'his father', skin: SKIN, shirt: [30, 30, 33], jeans: JEANS, boots: [40, 30, 26], hat: [28, 27, 28], hair: [70, 55, 45], glasses: true, short: true },
 ];
 
 /** metres per second, the file's walk */
@@ -178,12 +192,18 @@ const FADE_FAR = 16;
 const FADE_NEAR = 5;
 /** progress over which the screen door comes on at a descent's start (and goes off at the flight back's end) */
 const FADE_IN = 0.08;
+/** metres: the walk's sway at a rider's crown, side to side and fore and aft (riders.ts' skinner) */
+const SWAY_SIDE = 0.028;
+const SWAY_FORE = 0.012;
+/** metres from the eye: the reins (1.5 cm across, under a pixel beyond about 15 m) thin out by the screen door between */
+const REIN_NEAR = 12;
+const REIN_FAR = 20;
 /** what a rider's row of the dress texture holds, in order (the last: has a hat, has a ponytail) */
-const KEYS = ['cBody', 'cPoints', 'cSocks', 'cMane', 'rSkin', 'rShirt', 'rJeans', 'rBoots', 'rHat', 'rHair', 'flags'] as const;
+const KEYS = ['cBody', 'cPoints', 'cSocks', 'cMane', 'rSkin', 'rShirt', 'rJeans', 'rBoots', 'rHat', 'rHair', 'flags', 'rOver', 'rPlaid', 'rOPlaid', 'flags2'] as const;
 type Key = (typeof KEYS)[number];
 /** the draws and the bake's meshes each merges (a vertex's part, aPart, is its index here): the coat, the mane and tail,
  *  the tack (saddle, bridle), the rider (with the hat and the ponytail, folded away for riders without them) */
-const DRAWS: [string, string[]][] = [['horse', ['horse']], ['hair', ['hair']], ['tack', ['saddle', 'bridle']], ['rider', ['rider', 'hat', 'ponytail']]];
+const DRAWS: [string, string[]][] = [['horse', ['horse']], ['hair', ['hair']], ['tack', ['saddle', 'bridle']], ['rider', ['rider', 'hat', 'ponytail', 'over', 'long', 'glasses', 'reins']]];
 
 export interface Riders {
   object: Group;
@@ -520,7 +540,10 @@ function dressTexture(): DataTexture {
     const row: Record<Key, number[]> = {
       cBody: v(c.body, c.paint), cPoints: v(c.points, c.pointShare), cSocks: [...c.socks], cMane: v(c.mane, c.blaze),
       rSkin: v(d.skin), rShirt: v(d.shirt), rJeans: v(d.jeans), rBoots: v(d.boots), rHat: v(d.hat ?? [0, 0, 0]), rHair: v(d.hair),
-      flags: [d.hat ? 1 : 0, d.tail ? 1 : 0, 0, 0],
+      flags: [d.hat ? 1 : 0, d.tail ? 1 : 0, d.long ? 1 : 0, d.glasses ? 1 : 0],
+      rOver: v(d.over?.colour ?? [0, 0, 0], d.over ? (d.over.kind === 'vest' ? 1 : 2) : 0),
+      rPlaid: v(d.plaid?.[0] ?? [0, 0, 0], d.plaid?.[1] ?? 0), rOPlaid: v(d.over?.plaid?.[0] ?? [0, 0, 0], d.over?.plaid?.[1] ?? 0),
+      flags2: [d.short ? 1 : 0, 0, 0, 0],
     };
     KEYS.forEach((k, j) => data.set(row[k], (i * W + j) * 4));
   });
@@ -532,8 +555,11 @@ function dressTexture(): DataTexture {
 }
 
 /** A part's geometry for the instanced draw: its vertices in the bind's frame (the bind matrix applied), its joints
- *  and weights as floats, and the shared per-rider attributes. */
+ *  and weights as floats, the vertex's part (its index in parts: aPart, or COLOR_0's w where every part has COLOR_0,
+ *  which keeps the rider's draw at WebGPU's eight vertex buffers with its TEXCOORD_0), and the shared per-rider
+ *  attributes. */
 export function partGeometry(parts: SkinnedMesh[], iA: InstancedBufferAttribute, iB: InstancedBufferAttribute): InstancedBufferGeometry {
+  const inColour = parts.every((sm) => !!sm.geometry.attributes.color);
   const list = parts.map((sm, k) => {
     const c = sm.geometry.clone();
     c.applyMatrix4(sm.bindMatrix);
@@ -544,7 +570,12 @@ export function partGeometry(parts: SkinnedMesh[], iA: InstancedBufferAttribute,
     c.deleteAttribute('skinWeight');
     c.setAttribute('aJoint', new BufferAttribute(J, 4));
     c.setAttribute('aWeight', new BufferAttribute(Wt, 4));
-    c.setAttribute('aPart', new BufferAttribute(new Float32Array(si.count).fill(k), 1));
+    if (inColour) {
+      const col = c.attributes.color;
+      const out4 = new Float32Array(col.count * 4);
+      for (let i = 0; i < col.count; i++) { out4[i * 4] = col.getX(i); out4[i * 4 + 1] = col.getY(i); out4[i * 4 + 2] = col.getZ(i); out4[i * 4 + 3] = k; }
+      c.setAttribute('color', new BufferAttribute(out4, 4));
+    } else c.setAttribute('aPart', new BufferAttribute(new Float32Array(si.count).fill(k), 1));
     return c;
   });
   const g = list.length === 1 ? list[0] : mergeGeometries(list);
@@ -579,9 +610,19 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean): () => v
     }
     let sp = mix(P0, P1, w) as N;
     if (fold) {
-      const flags = textureLoad(dress, ivec2(vec2(float(KEYS.indexOf('flags') + 0.25), (B.z as N).add(0.25)))) as N;
-      const part = attribute('aPart', 'float') as N;
-      sp = sp.mul(select(part.lessThan(0.5), float(1), select(part.lessThan(1.5), flags.x, flags.y)));
+      // the walk's sway: the upper body a little side to side once a stride and fore and aft twice (COLOR_0's g: 0 at
+      // the seat to 1 at the crown), on the horse's own back's motion
+      const sw = (attribute('color', 'vec4') as N).y;
+      const ph = (B.y as N).mul(Math.PI * 2);
+      sp = sp.add(vec3(sin(ph).mul(SWAY_SIDE), float(0), sin(ph.mul(2).add(0.6)).mul(SWAY_FORE)).mul(sw));
+      const row = (B.z as N).add(0.25);
+      const flags = textureLoad(dress, ivec2(vec2(float(KEYS.indexOf('flags') + 0.25), row))) as N;
+      const over = textureLoad(dress, ivec2(vec2(float(KEYS.indexOf('rOver') + 0.25), row))) as N;
+      const part = (attribute('color', 'vec4') as N).w;
+      // the parts (DRAWS' rider): the figure, the hat, the ponytail, the over-layer, long hair, sunglasses, the reins
+      const keep = select(part.lessThan(0.5), float(1), select(part.lessThan(1.5), flags.x, select(part.lessThan(2.5), flags.y,
+        select(part.lessThan(3.5), step(0.5, over.w), select(part.lessThan(4.5), flags.z, select(part.lessThan(5.5), flags.w, float(1)))))));
+      sp = sp.mul(keep);
     }
     // the rider's place: the slope about x (Euler YXZ, x = -pitch), then the heading about y, then the station
     const ca = cos((B.x as N).negate()), sa = sin((B.x as N).negate()), cy = cos(A.w), sy = sin(A.w);
@@ -598,8 +639,8 @@ function skinner(bones: DataTexture, dress: DataTexture, fold: boolean): () => v
  *  to 1 at FADE_FAR. */
 const nearEye = (door: N): N => mix(float(1), smoothstep(FADE_NEAR, FADE_FAR, length(positionWorld.sub(cameraPosition))), door);
 /** The screen door on a part's colour: the fragment dropped where the dither on the pixel is above what is kept. */
-const screenDoor = (door: N, colour: N): N => Fn(() => {
-  If(nearEye(door).lessThan(interleavedGradientNoise(screenCoordinate.xy).clamp(0.02, 0.98)), () => {
+const screenDoor = (door: N, colour: N, keep: N = float(1)): N => Fn(() => {
+  If(nearEye(door).mul(keep).lessThan(interleavedGradientNoise(screenCoordinate.xy).clamp(0.02, 0.98)), () => {
     Discard();
   });
   return colour;
@@ -680,15 +721,37 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     skinned(m, false);
     out.tack = m;
   }
-  // the riders
+  // the riders: COLOR_0 r the kind / 16 (pipeline/wyoming_riders.py KIND), b the sun's share under a hat's brim;
+  // TEXCOORD_0 metres round and along a part, for the shirts' plaid
   {
-    const kind = (attribute('color', 'vec4') as N).x.mul(8).round();
+    const C = attribute('color', 'vec4') as N;
+    const kind = C.x.mul(16).round();
     const rSkin = per('rSkin'), rShirt = per('rShirt'), rJeans = per('rJeans'), rBoots = per('rBoots'), rHat = per('rHat'), rHair = per('rHair');
-    const dress = select(kind.lessThan(0.5), rSkin.xyz, select(kind.lessThan(1.5), rShirt.xyz, select(kind.lessThan(2.5), rJeans.xyz,
-      select(kind.lessThan(3.5), rBoots.xyz, select(kind.lessThan(4.5), rHat.xyz, rHair.xyz)))));
+    const rOver = per('rOver'), rPlaid = per('rPlaid'), rOPlaid = per('rOPlaid'), flags = per('flags'), flags2 = per('flags2');
+    const dist = length(positionWorld.sub(cameraPosition));
+    // the plaid: bands across and along a 6.5 cm check, crossings full; beyond 5 m eased to its mean (no shimmer)
+    const q = uv().div(0.065);
+    const band = (x: N): N => smoothstep(0.27, 0.33, fract(x).sub(0.5).abs());
+    const check = mix(band(q.x).add(band(q.y)).mul(0.5), float(0.38), smoothstep(5, 12, dist));
+    const shirtC = mix(rShirt.xyz, rPlaid.xyz, check.mul(rPlaid.w));
+    const overC = mix(rOver.xyz, rOPlaid.xyz, check.mul(rOPlaid.w));
+    const sleeveC = select(rOver.w.greaterThan(1.5), overC, shirtC);
+    const forearmC = select(flags2.x.greaterThan(0.5), rSkin.xyz, sleeveC);
+    // the face's features go into the skin with distance (a pixel or two beyond 20 m)
+    const feat = smoothstep(9, 22, dist);
+    const eyeC = mix(vec3(0.012, 0.01, 0.009), rSkin.xyz, feat);
+    const browC = mix(rHair.xyz.mul(0.5), rSkin.xyz, feat);
+    const lipC = mix(rSkin.xyz.mul(vec3(0.72, 0.5, 0.48)), rSkin.xyz, feat);
+    const cols: N[] = [rSkin.xyz, shirtC, rJeans.xyz, rBoots.xyz, rHat.xyz, rHair.xyz, overC, sleeveC, forearmC, eyeC, browC, lipC,
+      vec3(0.01, 0.01, 0.012), vec3(0.06, 0.028, 0.012), rHat.xyz.mul(0.3)];
+    let dress: N = cols[cols.length - 1];
+    for (let k = cols.length - 2; k >= 0; k--) dress = select(kind.lessThan(k + 0.5), cols[k], dress);
+    // the brim's shade on the face, the neck and the hair: only under a hat
+    const sun = mix(float(1), C.z, flags.x);
+    const rein = select(kind.greaterThan(12.5).and(kind.lessThan(13.5)), float(1).sub(smoothstep(REIN_NEAR, REIN_FAR, dist)), float(1));
     const m = new MeshBasicNodeMaterial();
     m.name = 'wyoming riders rider';
-    m.colorNode = lit(dress);
+    m.colorNode = screenDoor(door, dress.mul(lightOn(L, P, nReal, sun)), rein);
     skinned(m, true);
     out.rider = m;
   }
