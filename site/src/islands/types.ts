@@ -984,12 +984,6 @@ export interface WaterLook {
    *  shallows). Default: on where the look scatters (`scattering` > 0: a clear sea whose bed shows), off elsewhere;
    *  ?near=on or ?near=off in the lab. */
   near?: boolean;
-  /** The world height over which the island's ground under standing water takes a sheen that depends on the view
-   *  (Australia's wet band seen low: sand.ts makeWetness, none under makeShore's -0.9 m). The bed occluder's fill
-   *  (water/occluder.ts, a bake from above) does not hold it, so where the eye looks down by under 0.12 the ground
-   *  is drawn whole over beds higher than this, and filled from the bake over deeper ones. Default: drawn whole over
-   *  every bed in that band (as before round seven). ?bedsheen=h in the lab. */
-  bedSheen?: number;
   /** What a column too deep to show its bed sends back, as an albedo under the island's light (sRGB). Default 0x2f5b8a. */
   deep?: ColorRepresentation;
   /** How much brighter the column's own light is a metre above the still level (and darker below it). Default 0.3. */
