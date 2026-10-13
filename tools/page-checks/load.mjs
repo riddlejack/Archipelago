@@ -19,7 +19,8 @@
 //   requests, bytes over the wire, and the last response's end; requests that end after `ready` (late parts)
 //   long frames (over 33 ms) and long tasks in the first 10 s after ready
 // Results go to <outDir>/load-<island>.json as well. Environment: WIDTH, HEIGHT, DPR (2000, 1200, 2), SECONDS (12:
-// how long each load is watched), ONLY=cold|warm.
+// how long each load is watched), ONLY=cold|warm, CPU (a script throttle, e.g. 3 for an ordinary laptop's main thread;
+// the GPU is not throttled). For a real link serve the build through a shaped server (bandwidth, round trip).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launch, setViewport, sleep } from './cdp.mjs';
@@ -36,6 +37,7 @@ const H = Number(process.env.HEIGHT ?? 1200);
 const DPR = Number(process.env.DPR ?? 2);
 const SECONDS = Number(process.env.SECONDS ?? 12);
 const PATH = process.env.LOAD_PATH ?? '/lab/islands/?island=<id>';
+const CPU = Number(process.env.CPU ?? 1);
 
 // recorded in the page from its first script: every animation frame's time and the renderer's counts
 const RECORDER = `(() => {
@@ -152,6 +154,7 @@ for (const id of islands) {
     await page.send('Page.enable');
     await page.send('Runtime.enable');
     await setViewport(page, W, H, DPR);
+    if (CPU > 1) await page.send('Emulation.setCPUThrottlingRate', { rate: CPU });
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
     const runs = {};
     for (const kind of ['cold', 'warm']) {
