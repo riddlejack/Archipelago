@@ -9,7 +9,10 @@
 // height warped per bearing from his eye so its top lies on his outline (HIS_TOP), turned about his eye so its right
 // edge stands where his does against the water (HIS_RIGHT), its foot on the lip.
 // THE BANK is the bluff's own ground raised to his lip's height behind a vertical face along the lip (a cutbank
-// facing his eye, in shade at his minute), sinking back into the lidar's ground within a few metres.
+// facing his eye, in shade at his minute), sinking back into the lidar's ground within a few metres. Round seven
+// (`bluff` below) keeps what his frame sees of it and lays the rest so it is the bluff's lip from every side: from
+// the far bank the old back (a 70 degree wall 2 m tall on a slope falling 0.6 m a metre) and its square corner read
+// as a red block on the crest. &lip=old the old bank.
 // THE THISTLES are bull thistle (Cirsium vulgare) as his frame shows them: two plants, five stems, fifteen heads in
 // bud, open purple and gone to seed, each head where his is (HIS_HEADS, back-projected through his pose).
 import { grow } from '../sage/grow';
@@ -169,6 +172,7 @@ export function growLip(I: LipInput): LipOutput {
     if (r < LIP_DISTANCE - 1e-6) return 0;
     const u = r - LIP_DISTANCE;
     const along = smooth(B0, B0 + 4, b) * (1 - smooth(B1 - 0.2, B1 + 0.6, b));
+    // (round seven's back is `bluff`'s BACK; this one is &lip=old's, and the level top his frame sees for both)
     // behind the face the top runs level for 0.7 m under the bush, then falls steeply (70 degrees, a cutbank's back
     // toward the river) until it meets the lidar's ground within about two metres: the knob's corner made sharp, not
     // a block standing out on the slope
