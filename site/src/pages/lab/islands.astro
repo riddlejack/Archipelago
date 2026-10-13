@@ -673,7 +673,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         rgb(5 7 10 / 0.02) 360px,
         rgb(5 7 10 / 0) 400px
       ),
-      radial-gradient(ellipse 560px 300px at 0 100%, rgb(5 7 10 / 0.5) 0, rgb(5 7 10 / 0.3) 45%, rgb(5 7 10 / 0.1) 75%, rgb(5 7 10 / 0) 100%);
+      radial-gradient(ellipse 860px 360px at 0 100%, rgb(5 7 10 / 0.55) 0, rgb(5 7 10 / 0.42) 35%, rgb(5 7 10 / 0.22) 65%, rgb(5 7 10 / 0.07) 88%, rgb(5 7 10 / 0) 100%);
   }
   html[data-chrome='shade'] .void {
     --halo: 0 0 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 0 0 16px rgb(0 0 0 / 0.25);
@@ -694,7 +694,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         rgb(5 7 10 / 0.05) 310px,
         rgb(5 7 10 / 0) 360px
       ),
-      radial-gradient(ellipse 560px 300px at 0 100%, rgb(5 7 10 / 0.5) 0, rgb(5 7 10 / 0.3) 45%, rgb(5 7 10 / 0.1) 75%, rgb(5 7 10 / 0) 100%);
+      radial-gradient(ellipse 860px 360px at 0 100%, rgb(5 7 10 / 0.55) 0, rgb(5 7 10 / 0.42) 35%, rgb(5 7 10 / 0.22) 65%, rgb(5 7 10 / 0.07) 88%, rgb(5 7 10 / 0) 100%);
   }
   html[data-chrome='bar'] .void {
     --halo: 0 0 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 0 0 16px rgb(0 0 0 / 0.25);
@@ -835,7 +835,17 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     gap: 10px;
     font: 400 12.5px/1 var(--sans);
     letter-spacing: 0.02em;
-    color: var(--ink-muted);
+    color: var(--ink);
+  }
+  /* the small words at the lower left carry the full glow: over pale sand, foam or sky the corner's shade is thin */
+  html[data-chrome] .keys__ud p,
+  html[data-chrome] .keys__more,
+  html[data-chrome] .waking {
+    text-shadow:
+      0 0 1px rgb(0 0 0 / 0.6),
+      0 1px 2px rgb(0 0 0 / 0.5),
+      0 0 10px rgb(0 0 0 / 0.45),
+      0 0 22px rgb(0 0 0 / 0.3);
   }
   .k-wide {
     min-width: 72px;
@@ -844,7 +854,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     flex-basis: 100%;
     font: 400 12.5px/1.4 var(--sans);
     letter-spacing: 0.02em;
-    color: var(--ink-muted);
+    color: var(--ink);
   }
   /* a touch screen: no keys; one line where the controls line was */
   @media (hover: none) and (pointer: coarse) {
@@ -864,8 +874,12 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     /* a phone: the words stand in a strip at the foot, so the shade rises from the foot as well */
     html[data-chrome='shade'] .shade {
       background:
-        linear-gradient(to bottom, rgb(5 7 10 / 0.5) 0, rgb(5 7 10 / 0.3) 70px, rgb(5 7 10 / 0) 150px),
+        linear-gradient(to bottom, rgb(5 7 10 / 0.6) 0, rgb(5 7 10 / 0.52) 100px, rgb(5 7 10 / 0.34) 150px, rgb(5 7 10 / 0.13) 200px, rgb(5 7 10 / 0) 250px),
         linear-gradient(to top, rgb(5 7 10 / 0.62) 0, rgb(5 7 10 / 0.5) 140px, rgb(5 7 10 / 0.25) 220px, rgb(5 7 10 / 0) 300px);
+    }
+    /* and the credit's four lines at the top sit on the picture, often pale: the full glow, as halo has */
+    html[data-chrome='shade'] .void {
+      --halo: 0 0 1px rgb(0 0 0 / 0.5), 0 1px 2px rgb(0 0 0 / 0.45), 0 0 12px rgb(0 0 0 / 0.42), 0 0 28px rgb(0 0 0 / 0.3);
     }
   }
 
