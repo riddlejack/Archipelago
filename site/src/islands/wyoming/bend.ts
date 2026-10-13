@@ -65,6 +65,8 @@ import { sceneSize } from '../renderer';
 import { createRiders, prefetchRiders } from './riders';
 import { touchOn } from '../touches/switch';
 import { createElk, prefetchElk } from './elk';
+import { createDescentPath, type BendGround } from './descent-path';
+import trailDoc from './data/riders.json';
 /** the picture's size as the scene pass draws it (a governor step shrinks it, not the canvas: renderer.ts sceneSize) */
 const drawn = new Vector2();
 
@@ -338,6 +340,33 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
     seconds: 3.5,
     photo: { id: BEND_POSE.photo as string, size: [BEND_POSE.width, BEND_POSE.height], k: BEND_POSE.focalPx, centre: BEND_POSE.principal },
   };
+  // The island's own flight (descent-path.ts, round seven): out over the river, then a pull back along his line of
+  // sight onto the lip, from any eye; the engine's straight flight went through the bluff's spruce from his start view.
+  // ?descentpath=engine flies the engine's.
+  if (q.get('descentpath') !== 'engine') {
+    let bendGround: BendGround | null = null;
+    const groundForPath = (): BendGround | null => {
+      if (bendGround) return bendGround;
+      const pl = place, hm = meshH;
+      if (!pl || !hm) return null;
+      const wetM = pl.masks.wet, lr = LAT.rect_en, lw = LAT.width, lh = LAT.height;
+      const cell = (lr.east - lr.west) / (lw - 1);
+      return (bendGround = {
+        e0: cut.e0,
+        n0: cut.n0,
+        heightAt: hm,
+        wet: (e, n) => {
+          const j = Math.round((e - lr.west) / cell), i = Math.round((n - lr.south) / cell);
+          return j >= 0 && i >= 0 && j < lh && i < lw && wetM[j * lw + i] > 25;
+        },
+        trees: pl.trees,
+        fields: bend.trees.fields.length,
+        trail: (trailDoc as { points: number[][] }).points,
+        rect: { west: rect.west, east: rect.east, south: rect.south, north: rect.north },
+      });
+    };
+    descent.path = createDescentPath(groundForPath, () => ({ position: descent.position, target: descent.target }), descent.seconds ?? 3.5);
+  }
 
   const def: IslandDef = {
     id: 'wyoming',
