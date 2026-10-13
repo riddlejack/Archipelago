@@ -1,0 +1,404 @@
+---
+// The site bar (round eight, Jack's review 8 asked for one bar across the top, in every room and on every island, to move between them all). The same object as the islands page's top
+// (lab/islands.astro, .ident and nav.rooms): at the left his name (to /) / Photography (to the islands page at this
+// room's island) and a pill, "Back to the island", to the same address; at the right the six names in the islands'
+// ORDER (islands/page/words.ts), each to its room, the current one in the full ink with a 1.5 px rule under it and
+// aria-current="page". A room hidden from the navigation (lib/live.ts) is left out unless it is the current one.
+// Every word is in words.ts (STAND-IN marks what is not Jack's).
+//
+// Where it stands (Room.astro places it): in flow at the very top of the room, inside the element that carries the
+// room's --ink, --ink-muted and --ambient, across the rail and the photographs' column, 56 px tall, with nothing behind
+// it but the room's own ground and its words in the room's inks (they change with the day and night grounds as the
+// rest of the room's words do). over="scene": the room draws a scene behind those 56 px, so the words take the islands
+// page's light inks and its halo there (html[data-chrome] .void) and the pill its faint frosted fill.
+//
+// Coming back: once the page has scrolled past the bar, a scroll up of 40 px or more brings it down fixed at the top
+// (a transform transition, 220 ms), on the room's ground at 86% with a blur behind; a scroll down sends it away; at the
+// top it is in flow again. One passive scroll listener toggles classes; nothing is placed per frame by script (the
+// two-rate rule: a script-placed layer shakes on his 120 Hz screen). Its slot keeps the 56 px in the flow while it is
+// fixed, so nothing under it moves when it goes from the flow to the window and back.
+//
+// A phone: the six names fold into one control (a <details>) that opens the list under the bar. They fold under 960 px
+// (beside the left part they need about 860 px of the bar); under 720 px, with the pill there, "/ Photography" is left
+// out too (the pill goes to the same place; a 390 px phone has 358 px for the row).
+import { ROOMS } from '../pages/photography/_home/_home';
+import { HIDDEN_ROOMS } from '../lib/live';
+import { BACK, FOLD, ISLANDS_HREF, LABELS, ORDER, OWNER, ROOM_OF, WHERE, type IslandId } from '../islands/page/words';
+
+interface Props {
+  /** The room's id (RoomConfig.id); an island's id marks it current and gives the pill its address. */
+  current?: string;
+  /** 'scene': the room draws a scene behind the bar's 56 px (light inks and the halo while it is in flow). */
+  over?: 'ground' | 'scene';
+}
+const { current, over = 'ground' } = Astro.props;
+const island = (ORDER as readonly string[]).includes(current ?? '') ? (current as IslandId) : null;
+const islandHref = island ? `${ISLANDS_HREF}?island=${island}` : ISLANDS_HREF;
+const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).map((id) => {
+  const r = ROOMS[ROOM_OF[id]];
+  return { id, name: r.title, href: r.href ?? `/photography/${id}/`, current: id === island };
+});
+---
+
+<div class="sitebar-slot" data-sitebar-slot>
+  <nav class:list={['sitebar', { 'sitebar--back': !!island }]} data-sitebar data-over={over} aria-label="Site">
+    <p class="sitebar__ident">
+      <a class="sitebar__owner" href="/">{OWNER}</a>
+      <a class="sitebar__where" href={islandHref}>{WHERE}</a>
+      {island && <a class="sitebar__back" href={islandHref}>{BACK}</a>}
+    </p>
+    <ul class="sitebar__rooms" aria-label={LABELS.rooms}>
+      {
+        rooms.map((r) => (
+          <li>
+            <a href={r.href} aria-current={r.current ? 'page' : undefined}>
+              {r.name}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+    <details class="sitebar__fold" data-sitebar-fold>
+      <summary>
+        {FOLD}
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
+      </summary>
+      <ul aria-label={LABELS.rooms}>
+        {
+          rooms.map((r) => (
+            <li>
+              <a href={r.href} aria-current={r.current ? 'page' : undefined}>
+                {r.name}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </details>
+  </nav>
+</div>
+
+<script>
+  // One passive scroll listener; it only toggles classes (the transition runs on the compositor).
+  const UP = 40; // px of scroll up, from wherever the last scroll down stopped, that bring the bar back
+  for (const slot of document.querySelectorAll<HTMLElement>('[data-sitebar-slot]')) {
+    const bar = slot.querySelector<HTMLElement>('[data-sitebar]');
+    const fold = slot.querySelector<HTMLDetailsElement>('[data-sitebar-fold]');
+    if (!bar) continue;
+    let top = 0;
+    let foot = 0;
+    const measure = (): void => {
+      const r = slot.getBoundingClientRect();
+      top = r.top + scrollY;
+      foot = r.bottom + scrollY;
+    };
+    type State = 'flow' | 'away' | 'shown';
+    let state: State = 'flow';
+    let armTimer = 0;
+    const set = (next: State): void => {
+      if (next === state) return;
+      const was = state;
+      state = next;
+      bar.classList.toggle('is-pinned', next !== 'flow');
+      bar.classList.toggle('is-shown', next === 'shown');
+      if (next === 'flow') {
+        cancelAnimationFrame(armTimer);
+        bar.classList.remove('is-armed');
+      } else if (was === 'flow') {
+        // fixed and out of sight first, with no transition; the transition only from the next frame on
+        armTimer = requestAnimationFrame(() => (armTimer = requestAnimationFrame(() => bar.classList.add('is-armed'))));
+      }
+      if (next !== 'shown' && fold) fold.open = false;
+    };
+    let last = scrollY;
+    let up = 0;
+    const onScroll = (): void => {
+      const y = scrollY;
+      const dy = y - last;
+      last = y;
+      if (dy > 0) up = 0;
+      else if (dy < 0) up -= dy;
+      if (y <= top) return set('flow');
+      if (state === 'shown') return dy > 0 ? set(y < foot ? 'flow' : 'away') : undefined;
+      if (y < foot) return set('flow');
+      set(up >= UP ? 'shown' : 'away');
+    };
+    measure();
+    onScroll();
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('resize', () => (measure(), onScroll()), { passive: true });
+    // the slot's place moves if anything above it changes height (fonts, a room's own first block): measure once more
+    addEventListener('load', () => (measure(), onScroll()), { once: true });
+    if (fold) {
+      document.addEventListener('click', (e) => {
+        if (fold.open && !fold.contains(e.target as Node)) fold.open = false;
+      });
+      document.addEventListener('keydown', (e) => {
+        if (fold.open && e.key === 'Escape') {
+          fold.open = false;
+          fold.querySelector('summary')?.focus();
+        }
+      });
+    }
+  }
+</script>
+
+<style>
+  .sitebar-slot {
+    --sitebar-h: 56px;
+    grid-column: 1 / -1;
+    position: relative;
+    z-index: 20;
+    height: var(--sitebar-h);
+    min-width: 0;
+  }
+  .sitebar {
+    --halo: none;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    height: var(--sitebar-h);
+    padding: 0 var(--sitebar-edge-r, 24px) 0 var(--sitebar-edge-l, 28px);
+    color: var(--ink);
+    font: 400 14px/1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    text-shadow: var(--halo);
+  }
+  .sitebar p,
+  .sitebar ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .sitebar a {
+    text-decoration: none;
+  }
+  .sitebar :focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 5px;
+    border-radius: 2px;
+  }
+
+  /* left: his name / Photography, then the pill */
+  .sitebar__ident {
+    flex: none;
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .sitebar__owner,
+  .sitebar__where {
+    font: 400 12px/1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .sitebar__owner {
+    color: var(--ink-muted);
+  }
+  .sitebar__where {
+    color: var(--ink);
+  }
+  .sitebar__where::before {
+    content: '/';
+    margin: 0 0.75em;
+    color: var(--ink-muted);
+  }
+  .sitebar__owner:hover,
+  .sitebar__owner:focus-visible {
+    color: var(--ink);
+  }
+  /* the islands page's Enter (.room__enter): a line round the words, nothing behind */
+  .sitebar__back {
+    flex: none;
+    margin-left: 22px;
+    padding: 7px 15px 8px;
+    border: 1px solid color-mix(in oklab, var(--ink) 42%, transparent);
+    border-radius: 999px;
+    color: var(--ink);
+    font: 400 clamp(13px, 0.72vw, 14.5px) / 1 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .sitebar__back:hover,
+  .sitebar__back:focus-visible {
+    border-color: var(--ink);
+  }
+
+  /* right: the six names, the current one in the full ink with a rule under it */
+  .sitebar__rooms {
+    display: flex;
+    gap: clamp(16px, 1.5vw, 30px);
+  }
+  .sitebar__rooms a,
+  .sitebar__fold a {
+    display: block;
+    padding: 8px 0 7px;
+    font: 400 clamp(13px, 0.74vw, 15px) / 1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    border-bottom: 1.5px solid transparent;
+  }
+  .sitebar__rooms a:hover,
+  .sitebar__fold a:hover {
+    color: var(--ink);
+  }
+  .sitebar__rooms a[aria-current],
+  .sitebar__fold a[aria-current] {
+    color: var(--ink);
+    border-bottom-color: currentColor;
+  }
+
+  /* the phone's fold: hidden on a wider window */
+  .sitebar__fold {
+    display: none;
+    position: relative;
+  }
+  .sitebar__fold summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 0 7px;
+    list-style: none;
+    cursor: pointer;
+    font: 400 14px/1.4 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .sitebar__fold summary::-webkit-details-marker {
+    display: none;
+  }
+  .sitebar__fold svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    transition: transform 160ms ease;
+  }
+  .sitebar__fold[open] svg {
+    transform: rotate(180deg);
+  }
+  .sitebar__fold ul {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: -12px;
+    display: grid;
+    gap: 2px;
+    min-width: 168px;
+    padding: 10px 20px 12px;
+    border-radius: 12px;
+    background: color-mix(in oklab, var(--ambient) 94%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--ink) 12%, transparent);
+    text-shadow: none;
+  }
+  .sitebar__fold ul a {
+    font-size: 15px;
+    padding: 9px 0 8px;
+    justify-self: start;
+  }
+
+  /* over a scene the room draws: the islands page's light inks and halo (lab/islands.astro, html[data-chrome]) */
+  .sitebar[data-over='scene']:not(.is-pinned) {
+    --ink: #ece8e1;
+    --ink-muted: #cdc8bf;
+    --halo: 0 0 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.3), 0 0 16px rgb(0 0 0 / 0.25);
+    position: relative;
+  }
+  /* and the islands page's shade (html[data-chrome='shade'] .shade): the scene darkened softly from the window's top,
+     eased to nothing a little below the bar, so no edge shows */
+  .sitebar[data-over='scene']:not(.is-pinned)::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 150px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      rgb(5 7 10 / 0.56) 0,
+      rgb(5 7 10 / 0.46) 40px,
+      rgb(5 7 10 / 0.3) 70px,
+      rgb(5 7 10 / 0.14) 100px,
+      rgb(5 7 10 / 0.04) 130px,
+      rgb(5 7 10 / 0) 150px
+    );
+  }
+  .sitebar[data-over='scene']:not(.is-pinned) .sitebar__back {
+    border-color: rgb(236 232 225 / 0.75);
+    background: rgb(8 10 13 / 0.22);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .sitebar[data-over='scene']:not(.is-pinned) .sitebar__fold ul {
+    background: rgb(10 12 16 / 0.72);
+    box-shadow: 0 0 0 1px rgb(236 232 225 / 0.12);
+  }
+
+  /* coming back: fixed at the window's top, out of sight until a scroll up; the transition only once it is armed */
+  .sitebar.is-pinned {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    transform: translateY(calc(-100% - 2px)); /* (its hairline out of sight too) */
+    background: color-mix(in oklab, var(--ambient) 86%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.1);
+    backdrop-filter: blur(14px) saturate(1.1);
+    box-shadow: 0 1px 0 color-mix(in oklab, var(--ink) 10%, transparent);
+  }
+  .sitebar.is-pinned.is-shown,
+  .sitebar.is-pinned:focus-within {
+    transform: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .sitebar.is-pinned.is-armed {
+      transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+  }
+
+  /* the six names need about 450 px beside the left part's 390: under 960 px they fold (a phone's 390 px window and a
+     narrow one alike) */
+  @media (max-width: 959px) {
+    .sitebar__rooms {
+      display: none;
+    }
+    .sitebar__fold {
+      display: block;
+    }
+  }
+  @media (max-width: 719px) {
+    .sitebar {
+      gap: 12px;
+      padding: 0 16px;
+    }
+    .sitebar--back .sitebar__where {
+      display: none;
+    }
+    .sitebar__back {
+      margin-left: 16px;
+      padding: 7px 13px 8px;
+    }
+  }
+  /* the narrowest phones (320 px): everything a little closer */
+  @media (max-width: 359px) {
+    .sitebar {
+      gap: 6px;
+    }
+    .sitebar__owner {
+      letter-spacing: 0.05em;
+    }
+    .sitebar__back {
+      margin-left: 10px;
+      padding: 7px 10px 8px;
+    }
+    .sitebar__fold summary {
+      gap: 4px;
+    }
+  }
+</style>

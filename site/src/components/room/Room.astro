@@ -16,6 +16,7 @@ import Sky from '../../atmosphere/sky/Sky.astro';
 import RoomMap from './RoomMap.astro';
 import RoomPhoto from './RoomPhoto.astro';
 import RoomRelief from './RoomRelief.astro';
+import SiteBar from '../SiteBar.astro';
 import {
   INK,
   INK_MUTED,
@@ -123,6 +124,9 @@ const cellSizes = (share: number, gaps: number) =>
 const alt = (p: Photo) => p.title ?? p.place;
 const mapLabel = `Map of ${room.basemap?.water[0]?.name ?? room.title} with the recorded location of the photograph in view`;
 const firstId = order[0];
+// The site bar (../SiteBar.astro) stands in flow over the room's own ground. A room named here draws a scene behind
+// the bar's 56 px on its first screen, so the bar's words take the islands page's light inks and halo there.
+const SCENE_UNDER_BAR: readonly string[] = ['wyoming'];
 
 // Slots the layout names (the page's stories), rendered here so they sit in the scroll.
 const slotNames = layout.flatMap((s) => [
@@ -378,6 +382,7 @@ const variants = local ? (room.variants ?? []) : [];
     ? `--ambient:${grounds.day};--accent:${grounds.dayAccent};--ink:${grounds.dayInk};--ink-muted:${grounds.dayInkMuted};--day-ground:${grounds.day};--rise:0;--day:1`
     : `--ambient:${startColor ?? amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
 >
+  <SiteBar current={room.id} over={SCENE_UNDER_BAR.includes(room.id) ? 'scene' : 'ground'} />
   {
     hasGrounds && (
       <>
@@ -648,6 +653,18 @@ const variants = local ? (room.variants ?? []) : [];
     flex-direction: column;
     gap: 20px;
     padding: 36px 28px 28px;
+  }
+  /* The site bar brought back over the window (../SiteBar.astro, .is-shown) moves the pinned rail down by its height,
+     on the compositor and on the bar's own clock, so the room's title is never under it; a scroll down takes both back. */
+  @media (min-width: 960px) {
+    .room:has(> :global(.sitebar-slot .sitebar.is-shown)) .rail__inner {
+      transform: translateY(56px);
+    }
+  }
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+    .rail__inner {
+      transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
   }
   .rail__title {
     margin: 0;

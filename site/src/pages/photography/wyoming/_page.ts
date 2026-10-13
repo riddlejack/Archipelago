@@ -63,10 +63,12 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
     const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, iw = cover.naturalWidth, ih = cover.naturalHeight;
     const s0 = Math.max(W / iw, H / ih), s1 = Math.max((W - railW) / iw, H / ih);
     const x0 = (W - iw * s0) / 2, y0 = (H - ih * s0) / 2;
+    // where the column's block stands in the window (under the site bar, components/SiteBar.astro: 56 px down at the top)
+    const top0 = figure.parentElement ? Math.round(figure.parentElement.getBoundingClientRect().top) : 0;
     // over the window, the picture laid out at its whole-window size; `rest` puts both where the column shows them
     figure.style.cssText += `;position:fixed;left:0;top:0;width:${W}px;height:${H}px;right:auto;bottom:auto`;
     cover.style.cssText += `;position:absolute;left:${x0}px;top:${y0}px;width:${iw * s0}px;height:${ih * s0}px;max-width:none;object-fit:fill;transform-origin:0 0`;
-    const restF = `translateX(${railW}px)`, restI = `translate(${(W - railW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
+    const restF = `translate(${railW}px, ${top0}px)`, restI = `translate(${(W - railW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
     const frames = (rest: string): Keyframe[] => (full ? [{ transform: rest }, { transform: 'none' }] : [{ transform: 'none' }, { transform: rest }]);
     if (!full && panel) panel.hidden = false;
     if (full) coverBand(true);

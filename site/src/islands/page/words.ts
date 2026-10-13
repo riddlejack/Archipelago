@@ -88,3 +88,14 @@ export const FAULT = 'This island did not load.';
 
 /** STAND-IN. Not shown: what a screen reader is told the arrows and the row of names are. */
 export const LABELS = { previous: 'Previous room', next: 'Next room', rooms: 'Rooms' };
+
+/** The islands page's address: every link to it goes through this one constant (lab/islands.astro now; it becomes
+ *  '/photography/' at release). An island at `${ISLANDS_HREF}?island=<id>`. */
+export const ISLANDS_HREF = '/lab/islands/';
+
+/** STAND-IN (r8-roombar, October 13, 2026). The site bar (components/SiteBar.astro) in a room: the pill beside
+ *  "Photography", to the islands page at this room's island. */
+export const BACK = 'Back to the island';
+
+/** STAND-IN (r8-roombar). The site bar on a phone (under 720 px): the one control the six names fold into. */
+export const FOLD = 'Rooms';
