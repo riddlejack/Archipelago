@@ -754,12 +754,39 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         });
       }
 
+      // ---- at the governor's floor (weak machines only; his Mac does not reach it): half the sage's triangles and the
+      // sage's and trees' detail at 0.7, so their hand-overs come nearer (W1b's handGrow, handPx and handKeep compare
+      // against the detail-scaled size and move the same way), the riders and elk stood down below. Each shed scales
+      // what is in force when the floor comes (the room's and the study page's debug.detail stays theirs) and puts it
+      // back when the tier climbs off it (islands-engine-r7's floor part B, October 12; ?tier=3&floor=on shows it)
+      {
+        const s = sage, tr = trees;
+        let shed = false, sTris = tris, sDetail = 1, tDetail = 1;
+        const atFloor = (on: boolean): void => {
+          if (on === shed) return;
+          shed = on;
+          if (s) {
+            if (on) { sTris = s.budget.triangles; sDetail = s.debug.detail; }
+            s.budget.triangles = on ? Math.round(sTris * 0.5) : sTris;
+            s.debug.detail = on ? 0.7 * sDetail : sDetail;
+          }
+          if (tr) {
+            if (on) tDetail = tr.debug.detail;
+            tr.debug.detail = on ? 0.7 * tDetail : tDetail;
+          }
+        };
+        ctx.onDispose(ctx.governor.onFloor(atFloor));
+        if (ctx.governor.floor) atFloor(true);
+      }
+
       // ---- his family's trail ride along the river (riders.ts); on unless ?riders=off or ?touches=off
       if (touchOn(q, 'riders')) {
         const riders = createRiders({ ctx, light, heightAt: H, e0: cut.e0, n0: cut.n0, frozen });
         ctx.hold(riders.loaded);
         ctx.world.add(riders.object);
         (window as unknown as { __riders?: unknown }).__riders = riders;
+        ctx.onDispose(ctx.governor.onFloor((on) => { riders.object.visible = !on; }));
+        if (ctx.governor.floor) riders.object.visible = false;
         ctx.onDispose(() => { ctx.world.remove(riders.object); riders.dispose(); delete (window as unknown as { __riders?: unknown }).__riders; });
       }
       // ---- a few elk grazing the meadow inside the loop (elk.ts); on unless ?elk=off or ?touches=off
@@ -768,6 +795,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         ctx.hold(elk.loaded);
         ctx.world.add(elk.object);
         (window as unknown as { __elk?: unknown }).__elk = elk;
+        ctx.onDispose(ctx.governor.onFloor((on) => { elk.object.visible = !on; }));
+        if (ctx.governor.floor) elk.object.visible = false;
         ctx.onDispose(() => { ctx.world.remove(elk.object); elk.dispose(); delete (window as unknown as { __elk?: unknown }).__elk; });
       }
 

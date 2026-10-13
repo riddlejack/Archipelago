@@ -486,6 +486,12 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
       ctx.world.add(onInset, pine.object);
       if (bank) ctx.world.add(bank.object);
       if (drift) ctx.world.add(drift.object);
+      // at the governor's floor (weak machines only; his Mac does not reach it) the spindrift stands down: the cheapest
+      // loss, 0.8 to 1.2 ms (islands-engine-r7's floor part B, October 12; ?tier=3&floor=on shows it)
+      if (drift) {
+        ctx.onDispose(ctx.governor.onFloor((on) => { drift.object.visible = !on; }));
+        if (ctx.governor.floor) drift.object.visible = false;
+      }
       const fell = createFarFell(local); if (fell) onInset.add(fell.object);
       // a grown cut's birch wood along the shore and on the islet, outside the inset (shore-wood.ts)
       if (frameBound) mountShoreWood(ctx, terrain, env);
