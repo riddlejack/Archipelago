@@ -506,7 +506,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
 
   /* a picture in the island's place (islands/page/fallback.ts): nothing to drag; the line that offers the island live */
   /* a picture does not fly: no controls line over it (fallback.ts sets data-fallback while one shows) */
-  html[data-fallback] .foot__controls {
+  html[data-fallback] .foot__controls,
+  html[data-fallback] .foot__touch {
     display: none;
   }
   html[data-fallback] #island {
@@ -850,7 +851,7 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     html[data-chrome] .keys {
       display: none;
     }
-    html[data-chrome] .foot__touch {
+    html[data-chrome]:not([data-fallback]) .foot__touch {
       display: block;
       margin-top: 10px;
     }

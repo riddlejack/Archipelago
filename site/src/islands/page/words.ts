@@ -61,7 +61,7 @@ export const CONTROLS = 'Drag to look · W A S D to fly · Space up, Shift down 
 export const CONTROLS_TOUCH = 'Drag to look · Pinch to fly in';
 
 /** STAND-IN (islands-page-r8). Beside the key caps (chrome.ts): what the caps do not say. */
-export const KEYS_MORE = 'Drag to look · Scroll to fly in · ← → other islands';
+export const KEYS_MORE = 'Drag to look · Scroll to fly in · R back to the start · ← → other islands';
 
 /** STAND-IN (islands-page-r8). With a treatment, where the key caps come: while the poster stands and the island loads
  *  behind it (fallback.ts, THE POSTER), so a visitor who drags the still knows it will come alive. */

@@ -155,6 +155,8 @@ export function startPage(): void {
   let moved = 1;
   /** the words' inks (or veil) chosen for the island's sky (frame.ts) */
   let text: TextChoice | null = null;
+  /** the mounted island's start view as a line (starts.ts, or ?eye=), for R: back to it */
+  let startLine: string | null = null;
   /** the room whose words are up (the page's HTML shows the first before this runs); null while they are down */
   let said: number | null = wanted;
   let waiters: (() => void)[] = [];
@@ -274,6 +276,7 @@ export function startPage(): void {
           if (q.get('fail') === NAV[target]) throw new Error(`islands page: ${NAV[target]} was asked to fail (?fail)`);
           const woken = await LOAD[NAV[target]](q);
           withStart(NAV[target], woken.def, q); // his start view (starts.ts)
+          startLine = woken.def.camera?.start ?? null;
           if (wanted !== target) continue; // chosen again while its code came: nothing was mounted
           // the def's own words, where its variant differs from words.ts (types.ts, IslandDef.words); a prompt of
           // null counts as answered, so it never shows
@@ -420,6 +423,25 @@ export function startPage(): void {
     }
     location.assign(href);
   }
+  /** The eye back at the island's start view: the picture dips to the void and comes up there (a cut under reduced
+   *  motion). The engine's setPose ends any movement the hand had started. */
+  let homing = false;
+  async function home(): Promise<void> {
+    const h = handle;
+    if (homing || !h || !startLine) return;
+    homing = true;
+    const dip = reduced.matches ? 0 : 180;
+    host!.style.transition = `opacity ${dip}ms ease-in-out`;
+    host!.style.opacity = '0';
+    await sleep(dip);
+    if (handle === h && !entering) h.setPose(startLine);
+    await frame();
+    if (handle === h && !entering) host!.style.opacity = '1';
+    await sleep(dip + 40);
+    host!.style.transition = '';
+    homing = false;
+  }
+
   // back from the room by the browser's own Back, the page as it was left: the door opens again
   window.addEventListener('pageshow', (e) => {
     if (!e.persisted) return;
@@ -458,6 +480,11 @@ export function startPage(): void {
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       choose(wanted + 1);
+    } else if (e.code === 'KeyR' && !e.repeat && !e.shiftKey) {
+      // R: back to the start view, through a short dip to the void (a visitor who has flown off and lost the island)
+      if (!handle || !startLine || entering || running) return;
+      e.preventDefault();
+      void home();
     } else if (e.key === 'Enter') {
       // on a link or a button the key is that control's own
       if ((e.target as Element | null)?.closest?.('a, button')) return;
