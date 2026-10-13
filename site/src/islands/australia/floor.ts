@@ -9,7 +9,15 @@
 // before), never a new material: nothing makes a pipeline when the floor turns (checked by flying and toggling it).
 // With the governor free on a strong machine the floor never turns on, and nothing here runs.
 //
-//   cliff/kit.ts   the scanned rock's levels nearer: no fine level, the far level past KIT_FLOOR.far
+//   cliff/kit.ts   the scanned rock's levels nearer: no fine level, the far level past KIT_FLOOR.far (70 m). Triangles
+//                  drawn at ?tier=3&floor=on, 1920x1080 device px, without and with it (thousands; r7-au-floor, October
+//                  12): the start view 3,791 to 3,562, his vantage (P1) 4,960 to 4,059, P2 3,012 to 2,497, P3 (12 m off
+//                  the wall) 3,781 to 3,092, P5 3,506 to 2,898. At the floor's 720x405 the fine level's relief is under a
+//                  pixel at 12 m; the far level everywhere (?kitfloor=0,0) was tried and is not used: up close its 0.2 m
+//                  simplification shows as flat facets and a few holes.
+//   Not shed here: the heath is the plant kit's, which the engine already sheds (kit/plants, FLOOR_KIT); the stacks'
+//   kit draws nothing at the start view and his vantage (the loft alone past FAR_M), and its fine level within 40 m is
+//   the cheaper of its two materials, so dropping it would trade triangles for dearer pixels; it was left alone.
 //
 // Lab: ?aufloor=0 leaves Australia's own sheds out (the engine's still run; ?floorshed= for those);
 // ?kitfloor=<near>,<far> other distances for the cliff's; window.__aufloor(on) turns Australia's sheds alone, the

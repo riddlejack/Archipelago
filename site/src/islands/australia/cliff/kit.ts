@@ -105,6 +105,7 @@ const AHEAD = [30, 40];
 const DROP = [55, 60];
 /** (r7 floor) At the floor (../floor.ts; governor.ts, THE FLOOR) the levels' distances: no fine level (near 0) and
  *  the far level past `far` metres; the levels are one material, so the floor shows meshes of the same pipeline.
+ *  The far level nearer than 70 m shows its 0.2 m simplification (flat facets, a few holes at 12 m: ?kitfloor=0,0).
  *  `?kitfloor=<near>,<far>` (lab) for others. */
 const KIT_FLOOR = { near: 0, far: 70 };
 /** cliff.ts's BOUNCE and SKY (the face's calibration at his vantage), and material.ts's SKY_DIR (the dome's sky by direction). */
