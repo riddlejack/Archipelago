@@ -51,6 +51,14 @@ export interface LayInput {
   debug: string | null;
   /** Measure the silhouettes from his camera, before against after. */
   sil: boolean;
+  /** (r7 stacks-near) Shade by the relief without the edges' dive: the normals from the vertices before they dive
+   *  behind (the dive's slope, EDGE over half an overlap, about 45 degrees, lit as a crisp pale or dark rim round
+   *  every piece where it shows in front of its neighbour: the panels). The positions dive as before. */
+  undive?: boolean;
+  /** (r7 stacks-near) Each piece's own lean taken off its normals: the mean of (normal - the sheet's far normal) over
+   *  the piece, by area, subtracted from every normal of it, so a piece whose scan leans up or out (lit paler or darker
+   *  as a whole: a panel) sits in the light as the sheet there does; its relief within is kept. */
+  detilt?: boolean;
 }
 export interface KitChunk { stack: string; k: number; sec: number; level: number; pos: Float32Array; /** the morph to the far shape: (target - position) / MO, and the stack's index / 16 */ kmo: Int16Array; nor: Int8Array; fnor: Int8Array; uv: Uint16Array; col: Uint8Array; lit: Uint8Array; index: Uint16Array | Uint32Array; tris: number; box: number[] }
 export interface SilRow { stack: string; rows: number; maxL: number; maxR: number; p95: number; out: number; dump?: number[][] }
@@ -526,6 +534,8 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
     const list = (piecesOf[k] ?? []).filter((p) => p.sec === sec);
     if (!sh || !list.length) return null;
       const P: number[] = [];
+      // (r7 stacks-near) the vertices before the dive, for the normals only (inp.undive)
+      const P0: number[] | null = inp.undive ? [] : null;
       const NR: number[] = [];
       const KM: number[] = [];
       const UV: number[] = [];
@@ -597,6 +607,11 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
               const py = y + (ny / nl) * out;
               const pz = st.z + Rs * Math.sin(th) + (nz / nl) * out;
               P.push(px, py, pz);
+              if (P0) {
+                let o0 = rel;
+                if (keep < 1 && o0 > under) o0 = under + keep * (o0 - under);
+                P0.push(px + (nx / nl) * (o0 - out), py + (ny / nl) * (o0 - out), pz + (nz / nl) * (o0 - out));
+              }
               // (stacks-3) the far shape the vertex stage morphs to (stacks/kit.ts): on the loft's own outline (the raw
               // sheet), the relief kept at FAR_KEEP, the edges still diving, under the loft where the cover falls
               {
@@ -633,13 +648,38 @@ export function layStacks(inp: LayInput, kit: KitMeta, bytes: Uint8Array): LayOu
             const k0 = keepV[i0 - base], k1 = keepV[i1 - base], k2 = keepV[i2 - base];
             if ((k0 < 0.02 && k1 < 0.02 && k2 < 0.02) || k0 < 0 || k1 < 0 || k2 < 0) continue;
             IX.push(i0, i1, i2);
-            const ax = P[i1 * 3] - P[i0 * 3], ay = P[i1 * 3 + 1] - P[i0 * 3 + 1], az = P[i1 * 3 + 2] - P[i0 * 3 + 2];
-            const bx = P[i2 * 3] - P[i0 * 3], by = P[i2 * 3 + 1] - P[i0 * 3 + 1], bz = P[i2 * 3 + 2] - P[i0 * 3 + 2];
+            const PN = P0 ?? P;
+            const ax = PN[i1 * 3] - PN[i0 * 3], ay = PN[i1 * 3 + 1] - PN[i0 * 3 + 1], az = PN[i1 * 3 + 2] - PN[i0 * 3 + 2];
+            const bx = PN[i2 * 3] - PN[i0 * 3], by = PN[i2 * 3 + 1] - PN[i0 * 3 + 1], bz = PN[i2 * 3 + 2] - PN[i0 * 3 + 2];
             const fx = ay * bz - az * by, fy = az * bx - ax * bz, fz = ax * by - ay * bx;
             for (const i of [i0, i1, i2]) (NR[i * 3] += fx), (NR[i * 3 + 1] += fy), (NR[i * 3 + 2] += fz);
           }
         }
         for (const v of used) L.remap[v] = -1;
+        if (inp.detilt) {
+          // (r7 stacks-near) the piece's lean: its normals' mean departure from the sheet's, by area
+          const n1 = P.length / 3;
+          let sx = 0, sy = 0, sz = 0, sw = 0;
+          for (let i = base; i < n1; i++) {
+            const a = Math.hypot(NR[i * 3], NR[i * 3 + 1], NR[i * 3 + 2]);
+            const lf = Math.hypot(FN[i * 3], FN[i * 3 + 1], FN[i * 3 + 2]) || 1;
+            if (!a) continue;
+            sx += NR[i * 3] - (a * FN[i * 3]) / lf;
+            sy += NR[i * 3 + 1] - (a * FN[i * 3 + 1]) / lf;
+            sz += NR[i * 3 + 2] - (a * FN[i * 3 + 2]) / lf;
+            sw += a;
+          }
+          if (sw > 0) {
+            (sx /= sw), (sy /= sw), (sz /= sw);
+            for (let i = base; i < n1; i++) {
+              const a = Math.hypot(NR[i * 3], NR[i * 3 + 1], NR[i * 3 + 2]);
+              if (!a) continue;
+              NR[i * 3] = NR[i * 3] / a - sx;
+              NR[i * 3 + 1] = NR[i * 3 + 1] / a - sy;
+              NR[i * 3 + 2] = NR[i * 3 + 2] / a - sz;
+            }
+          }
+        }
       }
       if (!IX.length) return null;
       const nvk = P.length / 3;
