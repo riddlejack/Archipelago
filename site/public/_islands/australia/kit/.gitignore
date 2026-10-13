@@ -1,4 +1,8 @@
-# over 1 MB: reproduced by pipeline/australia_rock/kit/bake_kit.mjs
+# reproduced by pipeline/australia_rock/kit/bake_kit.mjs (over 1 MB, or the files the page fetches beside them;
+# the -r7 atlases only with KIT_BEFORE=1, for the lab's ?kitdl=0)
 kit.bin
+fine.bin
 diff.webp
 nor.webp
+diff-r7.webp
+nor-r7.webp

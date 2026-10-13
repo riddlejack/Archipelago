@@ -513,6 +513,9 @@
 //   (reduced motion and ?tier=4 only: the governor never steps there). `ctx.governor.floor` is true while the
 //   island is at the floor (tier 3, FLOOR_TIER), heavy there, with the governor's own sheds spent: the time for an
 //   island to shed its own heavy parts; `ctx.governor.onFloor((on) => ...)` tells it (governor.ts, THE FLOOR).
+//   The engine's own sheds need no line: the sea steps at 1/60 s where its cells are 0.8 m or more (water/index.ts),
+//   the plant kit and the trees draw within half their budget at 0.7 of each plant's size on screen (kit/plants,
+//   heard through `ground: ctx`), the gulls stand down (touches/gulls.ts); ?floorshed=water,kit,touches|none (lab).
 //   ?floor=on (lab) holds it true from the mount.
 //   `ctx.requestFrame()` asks for one drawn frame (hooks included) whatever the tier, and while paused: for an
 //   island whose picture changed by something other than the camera (a record's minute, a toy).

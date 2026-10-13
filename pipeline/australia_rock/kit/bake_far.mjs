@@ -5,12 +5,13 @@
 //
 //   node pipeline/australia_rock/kit/bake_far.mjs
 //
-// Reads site/public/_islands/australia/kit/kit.json and kit.bin; writes far.bin there (gzip, no name or time: byte for
+// Reads site/public/_islands/australia/kit/kit.json and the library (kit.bin and fine.bin, decoded by held.mjs); writes far.bin there (gzip, no name or time: byte for
 // byte from the same kit.bin) and the far level's layout into far.json. Deterministic.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readHeld } from './held.mjs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -24,7 +25,8 @@ const FAR_ERROR = Number(process.env.FAR_ERROR ?? 0.2);
 
 await MeshoptSimplifier.ready;
 const kit = JSON.parse(readFileSync(join(OUT, 'kit.json'), 'utf8'));
-const raw = gunzipSync(readFileSync(join(OUT, 'kit.bin')));
+// (r7 download) the library as held, decoded from kit.bin and fine.bin (held.mjs)
+const { held: raw } = await readHeld(OUT, SITE);
 const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice();
 const Q = kit.q;
 const parts = [];

@@ -166,7 +166,9 @@ export interface Solver {
   /** Simulated seconds and steps since the last reset. */
   readonly time: number;
   readonly steps: number;
-  step: (n?: number) => void;
+  /** n steps; k: each k fixed steps long (2: the floor's half rate, water/index.ts THE FLOOR; the uniforms go back
+   *  to the fixed step after). The scheme's ceiling is cflCap dx / (k dt): reference.ts, TIME STEP. */
+  step: (n?: number, k?: number) => void;
   /** Back to the first state: the still level over the bed, nothing moving, time 0. With `surface`, the level
    *  is tilted (metres per metre of x) under a Gaussian hump (the reference's setSurface). */
   reset: (surface?: { tilt?: number; x?: number; z?: number; sigma?: number; amp?: number }) => void;
@@ -869,9 +871,9 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     if (edges.mx) edgeCell(j * nx);
   }
   const edgeDepth = edgeWet ? edgeSum / edgeWet : 1;
-  const setSwell = (): void => {
-    const t = time + 0.5 * dt;
-    const s = rampSeconds > 0 ? Math.min(1, Math.max(0, (forced + (forcing ? 0.5 * dt : -0.5 * dt)) / rampSeconds)) : forcing ? 1 : 0;
+  const setSwell = (d = dt): void => {
+    const t = time + 0.5 * d;
+    const s = rampSeconds > 0 ? Math.min(1, Math.max(0, (forced + (forcing ? 0.5 * d : -0.5 * d)) / rampSeconds)) : forcing ? 1 : 0;
     const ramp = s * s * (3 - 2 * s);
     const c = Math.sqrt(GRAVITY * edgeDepth);
     for (let m = 0; m < SWELL_MAX; m++) {
@@ -901,18 +903,31 @@ export function createSolver(renderer: WebGPURenderer, backend: 'webgpu' | 'webg
     V.value = Vt[v].texture;
   };
 
-  const step = (n = 1): void => {
+  // the step's uniforms at k times the fixed step (k = 2: the floor's half rate, water/index.ts THE FLOOR), and back
+  const stepUniforms = (k: number): void => {
+    const d = dt * k;
+    U.dt4.value = 4 * d;
+    U.dtdx.value = d / dx;
+    U.gdtdx.value = (GRAVITY * d) / dx;
+    U.ucap.value = (cflCap * dx) / d;
+    U.envKeep.value = 1 - d / envSeconds;
+    U.memKeep.value = holdK > 0 ? 1 - d / holdK : 0;
+  };
+  const step = (n = 1, k = 1): void => {
     const was = renderer.getRenderTarget();
+    const d = dt * k;
+    if (k !== 1) stepUniforms(k);
     for (let s = 0; s < n; s++) {
-      if (seaEdge === 'open') setSwell();
+      if (seaEdge === 'open') setSwell(d);
       into(Vt[1 - v], qVel);
       flipV();
       into(Ht[1 - h], qHgt);
       flipH();
-      time += dt;
-      steps++;
-      forced = Math.min(rampSeconds, Math.max(0, forced + (forcing ? dt : -dt)));
+      time += d;
+      steps += k;
+      forced = Math.min(rampSeconds, Math.max(0, forced + (forcing ? d : -d)));
     }
+    if (k !== 1) stepUniforms(1);
     renderer.setRenderTarget(was);
   };
 

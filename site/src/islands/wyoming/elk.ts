@@ -5,10 +5,14 @@
 // evaluation", in Toweill & Thomas, North American Elk; Grand Teton NP, elk summer on the valley floor's sagebrush
 // flats, meadows and forest edges), the bulls apart from the cows and calves until the rut in September (Geist 1998).
 //
-// WHERE (round seven, Jack, October 12: he could not spot them; they had been 390 m off in the floodplain meadow inside
-// the loop, at the start view's right edge behind the cottonwood): the cows and the calf 38 to 62 m out from the start
-// view's eye, 8 to 22 degrees right of its middle, seen over the sage; the bull 118 m out, 30 degrees left of it, a
-// short turn away; every elk 40 m or more off the riders' trail on the bluff's crest (data/elk.json `checks`).
+// WHERE (round seven, Jack, October 12: he could not spot them; his start view, page/starts.ts, the eye at east -1619.5,
+// north 1329.2 on the east bluff looking west): the cows and the calf on the grass meadow inside the bend across the
+// river, 184 to 202 m out and 9 to 12 degrees right of the view's middle, seen over the water with nothing between, left
+// of the big spruce at the view's right (29 to 31 px tall at 2000x1200 at 2x, the calf 21); the bull on his own 70 m
+// farther in by the loop's willows, 263 m out; every bout's place inside his frame and seen from his eye, and 100 m or
+// more off the riders' trail on the near crest (pipeline/wyoming_elk.py seen_from_start; data/elk.json `checks`). They
+// had been on the terrace behind his bluff (the def's own opening looked over them; his start view has them behind it),
+// and before that 390 m off in the floodplain meadow deeper in the loop.
 //
 // THE ELK is "Realistic Animated Elk 3D Model" by WildMesh 3D (WildMesh_3D on Sketchfab, CC BY 4.0): a rigged bull,
 // baked by pipeline/wyoming_elk.py into elk.bin (7,886 triangles: the body 2,884, the head 1,730, the eyes 360, the

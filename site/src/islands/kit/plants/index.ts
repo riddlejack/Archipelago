@@ -46,7 +46,7 @@ import { FEWEST, FULL, GRASS_CUT, SHRUB_CUT, packLod, solve, tierOf, tierSizes }
 import { FAR_K0, GRAZE_CUT, bakedPx, leafMaterial, packYaw, makeUniforms, shadeMaterial, woodMaterial, type SageUniforms } from './materials';
 import { CHUNK, FarChunks, bakeFar, farMaterial, type FarAtlas } from './far';
 import { Batch, NAMES, STRIDE } from './batch';
-import { COARSE_GRID, FINE_PX, SHRUB_GRID, gridIndices, gridTriangles, groundOf, offGround, shadeGrid, type GroundSource } from './ground-shade';
+import { COARSE_GRID, FINE_PX, FLOOR_KIT, SHRUB_GRID, floorOf, gridIndices, gridTriangles, groundOf, offGround, shadeGrid, type GroundSource } from './ground-shade';
 
 export type { Look, Trail } from './field';
 export { leeYaw, placeFromField, placeFromRecords, sampler, type FieldRasters, type Placement, type PlantRecord, type Raster } from './place';
@@ -174,6 +174,8 @@ export function createPlants(o: PlantsOptions): Plants {
   const farWanted = o.far !== false;
   const cuts = { minPx: o.minPx ?? SHRUB_CUT, grassPx: o.grassPx ?? (o.minPx !== undefined ? o.minPx * 2 : GRASS_CUT) };
   const debug: { detail: number; atlas?: FarAtlas; cull?: boolean } = { detail: 1 };
+  // the island's floor (ground-shade.ts, THE FLOOR): a smaller budget and the far cards nearer while it is on
+  const floor = floorOf(o.ground);
   let lib: Library | null = null;
   /** 1 for a library plant that is a grass tuft */
   let isGrass: Uint8Array = new Uint8Array(0);
@@ -624,13 +626,14 @@ export function createPlants(o: PlantsOptions): Plants {
     U.farCut.value = shrubCut;
     if (farWanted && !atlas && renderer) makeFar(renderer);
     const hPx = viewportHeightPx ?? (viewportPx || (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200));
-    const budget = allowed.triangles;
+    const budget = floor.on ? Math.round(allowed.triangles * FLOOR_KIT.budget) : allowed.triangles;
+    const detail = floor.on ? debug.detail * FLOOR_KIT.detail : debug.detail;
     object.updateWorldMatrix(true, false);
     camera.updateWorldMatrix(true, false);
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + budget + '|' + shrubCut + '|' + grassCut;
+    let key = hPx + '|' + detail + '|' + budget + '|' + shrubCut + '|' + grassCut;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     const moving = key !== prevKey;
     prevKey = key;
@@ -642,7 +645,7 @@ export function createPlants(o: PlantsOptions): Plants {
       else if (!wait) {
         chase = false;
         jobKey = key; jobAt = performance.now();
-        job = select(Float64Array.from(e), camera, hPx, budget, shrubCut, grassCut, debug.detail);
+        job = select(Float64Array.from(e), camera, hPx, budget, shrubCut, grassCut, detail);
         lastKey = key;
       }
     }
@@ -688,6 +691,7 @@ export function createPlants(o: PlantsOptions): Plants {
     },
     dispose() {
       disposed = true;
+      floor.stop();
       for (const b of [...leaves, ...wood, ...(shade ? [shade] : []), ...(shadeFine ? [shadeFine] : [])]) { object.remove(b.mesh); b.dispose(); }
       for (const m of materials) m.dispose();
       if (far) { object.remove(far.group); far.dispose(); }

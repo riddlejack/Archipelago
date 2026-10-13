@@ -30,14 +30,15 @@ unit is the metre; elk.ts sets each animal's own size.
 THE PLACES (numpy, scipy). The open ground near the trees' edge where elk graze in summer (Skovlin et al. 2002, elk
 foraging near cover; Grand Teton's summer elk on the floodplain meadows and sage near timber): cells of the bend's
 1 m grid at least 3 m outside every crown (trees.bin's radius), within 30 m of one, at least 20 m from the water, not
-on a cut bank, under 12 degrees of slope and at least 40 m from the riders' trail; the ground chosen is the open sage
-of the terrace behind his bluff in the start view (HOME below; round seven). Each elk keeps to a small disc of that opening
+on a cut bank, under 12 degrees of slope, at least 40 m from the riders' trail, and in his start view (inside its frame,
+an elk's back seen from his eye over the ground and past the crowns as the island draws them: seen_from_start); the
+ground chosen is the grass meadow inside the bend across the river from his eye (HOME below; round seven, October 12). Each elk keeps to a small disc of that opening
 (its home and a radius), and its day there is a loop of bouts drawn once from a seeded generator: mostly grazing
 (15 to 50 s a bout), now and then a step (1 to 2 m, at PACE), a head up to look round (4 to 9 s), and now and then a walk
 of 3 to 8 m. The five share one 15-minute loop, drawn together in time order so that no walk ends within 3 m of
 another elk or passes within 2.5 m of one; each one's last walk takes it home before the loop's end, so the loop
 repeats without a jump. A bout's place is always on the open ground. The calf keeps within 2.5 m of a home 5 m from
-its mother's; the bull grazes on his own about 90 m apart.
+its mother's; the bull grazes on his own about 70 m apart, farther into the meadow.
 """
 from __future__ import annotations
 
@@ -335,17 +336,84 @@ def coat(rgb: np.ndarray, pos: np.ndarray, key: str) -> np.ndarray:
 # ---------------------------------------------------------------------------------------------------- the places
 W0, S0, NG = -2150.0, 1060.0, 1481
 CUT = {"west": -2130.0, "east": -1430.0, "south": 1080.0, "north": 1780.0}
-# the cows' ground (round seven, Jack, October 12, could not spot the elk): the open sage of the terrace behind his bluff,
-# 45 m out from the start view's eye (east -1496, north 1417) and 13 degrees right of its middle, among the terrace's
-# scattered spruce, 55 to 65 m off the riders' trail on the bluff's crest; the start view sees the cows over the sage
-# (the old opening, the floodplain meadow inside the loop at -1867, 1550, was 390 m off at the frame's right edge,
-# behind the cottonwood). Gate frame, east, north.
-HOME = (-1544.0, 1422.0)
+# the cows' ground (round seven, Jack, October 12: he could not spot them; his start view, page/starts.ts, October 12 17:50:
+# the eye at east -1619.5, north 1329.2, heading 7.5, looking west over the bend): the grass meadow inside the bend across
+# the river, 165 to 185 m out and 8 to 17 degrees right of the view's middle, seen over the water with nothing between
+# (the eye stands 4 to 8 m above them on the east bluff), left of the big spruce at the view's right; 95 to 125 m off the
+# riders' trail on the near crest, and above the file's path through the frame on the screen. The sage in front of his
+# eye is all within 40 m of the trail, so the frame's open ground beyond the trail's 40 m is across the river. Until
+# then the cows grazed the terrace behind his bluff (east -1544, north 1422: the def's own opening looked over them, his
+# start view has them behind it), and before that the floodplain meadow deeper in the loop (-1867, 1550). Gate frame,
+# east, north.
+HOME = (-1814.0, 1338.0)
 SEED = 20260808
 # m/s, a walk between grazing places: the clip (WalkSlow, a 1.57 m stride in 1.33 s, 1.18 m/s at its own rate, measured on
 # elk.ts's bake) run at 0.75 of its rate, a feeding elk's unhurried walk (an elk walks about 1 to 1.5 m/s), and 0.6 s more
 # for the ease in and out
 PACE = 0.9
+
+
+# his start view (page/starts.ts, October 12: "wyoming -100.80,-21.71,160.48 h7.5 p-7.9 f32"; world x = north - 1430,
+# z = east + 1780): the eye in the gate frame (east, north, up) and its heading, pitch and vertical lens, at 2000 x 1200
+START_EYE = (-1619.52, 1329.2, -21.71)
+START_HPF = (7.5, -7.9, 32.0)
+# a frame's margin (fraction of its half-width and half-height) an elk keeps inside, and the height on its back that the
+# eye must see (a grazing elk's back is about 1.2 m up; 1.0 m keeps the shoulders in sight too)
+START_MARGIN = 0.88
+START_BACK_M = 1.0
+# a crown as the island draws it, against the lidar's: its radius times the library tree's widest stretch (1.35,
+# trees/field.ts) plus 0.3 m of branch tips, its top 10 % higher (the big spruce at the view's right, 5 m from the eye,
+# hid elk 13 degrees inside where the lidar's cone ends)
+START_CROWN = (1.35, 1.1, 0.3)
+
+
+def seen_from_start(h: np.ndarray, t: np.ndarray) -> np.ndarray:
+    """cells of the 1 m grid an elk standing there shows in his start view: inside its frame (START_MARGIN) and its back
+    (START_BACK_M up) seen from the eye over the ground and past every crown (each crown a cone from its base to its top
+    at START_CROWN's radius, round its trunk, and a cylinder below its base: a crown's shade hides as well as its needles)"""
+    ex, en, ey = START_EYE
+    hd, pd, fv = (np.radians(v) for v in START_HPF)
+    tv = np.tan(fv / 2)
+    th = tv * 2000 / 1200
+    # the camera's axes in (east, north, up)
+    fwd = np.array([-np.cos(hd) * np.cos(pd), -np.sin(hd) * np.cos(pd), np.sin(pd)])
+    right = np.array([-np.sin(hd), np.cos(hd), 0.0])
+    up = np.cross(right, fwd)
+    E, N = np.meshgrid(W0 + np.arange(h.shape[0]), S0 + np.arange(h.shape[1]), indexing="ij")
+    Y = h + START_BACK_M
+    D = np.stack([E - ex, N - en, Y - ey], -1)
+    z = D @ fwd
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sx = (D @ right) / z / th
+        sy = (D @ up) / z / tv
+    inframe = (z > 1) & (np.abs(sx) < START_MARGIN) & (np.abs(sy) < START_MARGIN) & (np.hypot(E - ex, N - en) < 300)
+    jj, ii = np.nonzero(inframe)
+    ce, cn, cy = E[jj, ii], N[jj, ii], Y[jj, ii]
+    clear = np.ones(len(jj), bool)
+
+    def bed(pe: np.ndarray, pn: np.ndarray) -> np.ndarray:
+        a = np.clip(pe - W0, 0, h.shape[0] - 1.001)
+        c = np.clip(pn - S0, 0, h.shape[1] - 1.001)
+        a0, c0 = a.astype(int), c.astype(int)
+        fa, fc = a - a0, c - c0
+        return (h[a0, c0] * (1 - fc) + h[a0, c0 + 1] * fc) * (1 - fa) + (h[a0 + 1, c0] * (1 - fc) + h[a0 + 1, c0 + 1] * fc) * fa
+
+    for f in np.linspace(0.01, 0.985, 240):
+        clear &= ey + (cy - ey) * f >= bed(ex + (ce - ex) * f, en + (cn - en) * f)
+    de, dn = ce - ex, cn - en
+    dd = de * de + dn * dn
+    near = (np.hypot(t[:, 0] - ex, t[:, 1] - en) < 320)
+    for r in t[near]:
+        u = np.clip(((r[0] - ex) * de + (r[1] - en) * dn) / dd, 0, 0.995)
+        qy = ey + (cy - ey) * u
+        rr = np.hypot(r[0] - (ex + de * u), r[1] - (en + dn * u))
+        top, ground = r[2] + r[3] * START_CROWN[1], r[2]
+        base = ground + min(float(r[5]), float(r[3]) * 0.5)
+        cone = np.clip((top - qy) / max(top - base, 0.1), 0, 1)
+        clear &= ~((qy < top) & (qy > ground) & (rr < (r[4] * START_CROWN[0] + START_CROWN[2]) * np.where(qy > base, cone, 1.0)))
+    seen = np.zeros(h.shape, bool)
+    seen[jj[clear], ii[clear]] = True
+    return seen
 
 
 def places() -> dict:
@@ -382,6 +450,8 @@ def places() -> dict:
             trail[a, c] = True
     dtrail = ndimage.distance_transform_edt(~trail)
     ok = (dcrown >= 3) & (dcrown <= 30) & (dwater >= 20) & ~bank & (slope < 12) & (dtrail >= 41)  # (41 to its 2 m samples: 40 m off its line)
+    seen = seen_from_start(h, t)
+    ok &= seen
 
     def free(e: float, nn: float) -> bool:
         a, c = int(round(e - W0)), int(round(nn - S0))
@@ -404,11 +474,11 @@ def places() -> dict:
             raise SystemExit(f"no open ground near {e}, {nn}")
         return best
 
-    # the group: three cows, a calf by the first, and a bull on his own 90 m south-west in the open sage toward the
-    # bend (in August the bulls keep apart from the cows and calves until the rut in September; Geist 1998,
+    # the group: three cows, a calf by the first, and a bull on his own 70 m off, farther into the meadow toward the
+    # loop's trees (in August the bulls keep apart from the cows and calves until the rut in September; Geist 1998,
     # Grand Teton NP). (who, withers m, antlers, home offset m, radius m)
     herd = [("cow", 1.40, 0, (0.0, 0.0), 5.5), ("cow", 1.37, 0, (11.0, 5.0), 5.5), ("cow", 1.42, 0, (-7.0, 9.0), 5.5),
-            ("calf", 1.02, 0, (3.0, -4.0), 2.5), ("bull", 1.50, 1, (-48.0, -75.0), 6.0)]
+            ("calf", 1.02, 0, (3.0, -4.0), 2.5), ("bull", 1.50, 1, (-66.0, 22.0), 6.0)]
     home0 = settle(*HOME)
     # all five on one loop, drawn together in time order, so no elk walks into another: a walk's end at least 3 m from
     # every other elk's station (or a walking one's end) and its path at least 2.5 m from them; the last walk of each
@@ -494,8 +564,20 @@ def places() -> dict:
                         "bouts": [[round(b[0], 2), b[1], round(b[2], 2), round(b[3], 2), round(b[4], 2), round(b[5], 2)] for b in o["bouts"]]})
         print(o["who"], "home", [round(x, 1) for x in o["home"]], "bouts", len(o["bouts"]), "walks", len(walks),
               "of 3 m or more", sum(1 for b in walks if np.hypot(b[4] - b[2], b[5] - b[3]) >= 3), "ends", round(o["t"]), "s")
+    # from his start view: each elk's home as distance (m) and degrees off the view's middle (+ right), and the nearest
+    # any bout place comes to the riders' trail
+    ex, en, _ = START_EYE
+    mid = np.degrees(np.arctan2(-np.sin(np.radians(START_HPF[0])), -np.cos(np.radians(START_HPF[0]))))
+    seen_by = []
+    for o in G:
+        e, nn = o["home"]
+        b = np.degrees(np.arctan2(nn - en, e - ex))
+        P = [(q[2], q[3]) for q in o["bouts"]] + [(q[4], q[5]) for q in o["bouts"]]
+        seen_by.append({"who": o["who"], "dist_m": round(float(np.hypot(e - ex, nn - en)), 1), "off_middle_deg": round(float((mid - b + 180) % 360 - 180), 1),
+                        "least_dtrail_m": round(float(min(dtrail[int(round(q[0] - W0)), int(round(q[1] - S0))] for q in P)), 1)})
     return {"home": [home0[0], home0[1]], "animals": animals,
-            "checks": {"open_cells_m2": int(ok.sum()), "home_dtrail_m": float(dtrail[int(home0[0] - W0), int(home0[1] - S0)])}}
+            "checks": {"open_cells_m2": int(ok.sum()), "home_dtrail_m": float(dtrail[int(home0[0] - W0), int(home0[1] - S0)]),
+                       "from_start_view": seen_by}}
 
 
 def main() -> None:

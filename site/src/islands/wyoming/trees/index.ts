@@ -29,6 +29,7 @@ import { BROAD_CROWN, CELL, Field, PLACED, P_CROWD, P_E, P_HUE, P_N, P_RADIUS, P
 import { MAX_BLADES, MAX_WOOD } from './grow';
 import { HAND_FROM, buildLibrary, warmLibrary, type Library, type TreeSet } from './library';
 import { TUBE_SIDES, foliageMaterial, makeUniforms, shadeMaterial, spireMaterial, sprayMaterial, tubeMaterial, woodMaterial, type TreeUniforms } from './materials';
+import { TREE_GRID, gridIndices, gridTriangles, groundOf, shadeGrid, type GroundSource } from '../../kit/plants/ground-shade';
 
 export type { Placement } from './field';
 export type { TreeUniforms } from './materials';
@@ -72,6 +73,10 @@ export interface TreesOptions {
   shadowMap?: boolean;
   /** draw each tree's shade on the ground (default true) */
   groundShade?: boolean;
+  /** the ground the shade is laid on (the kit's ground-shade.ts; the bend passes its slab's own surface), in the
+   *  object's frame (x east, z south): each tree's shade laid on it vertex by vertex, never standing in the air.
+   *  Absent: the strip on four stations' heights. */
+  ground?: GroundSource;
   /**
    * which library: 'hill' (conifers and aspen) or 'grove' (cottonwood, spruce, willow: library.ts). Default: 'grove'
    * for a placed list with no field of kinds (the lidar's trees: creek.ts, grove.ts), 'hill' for a field.
@@ -278,8 +283,11 @@ export function createTrees(o: TreesOptions): Trees {
     woodBase.setAttribute('position', new THREE.BufferAttribute(p, 3));
     woodBase.setIndex(new THREE.BufferAttribute(ix, 1));
   }
-  const shadeBase = new THREE.BufferGeometry();
-  {
+  // the shade: a strip laid on the ground passed (the kit's ground-shade.ts), or on four stations' heights
+  const ground = groundOf(o.ground);
+  const shadeBase = ground ? shadeGrid(TREE_GRID) : new THREE.BufferGeometry();
+  const shadeRange = ground ? gridIndices(TREE_GRID) : 18, shadeTri = ground ? gridTriangles(TREE_GRID) : 6;
+  if (!ground) {
     const p: number[] = [], ix: number[] = [];
     for (let k = 0; k < 4; k++) { p.push(-1, 0, k / 3, 1, 0, k / 3); if (k < 3) ix.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3); }
     shadeBase.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
@@ -321,7 +329,7 @@ export function createTrees(o: TreesOptions): Trees {
     lib = l;
     field = new Field(l.trees, { conifer: l.conifers, aspen: l.aspens, cottonwood: l.cottonwoods, willow: l.willows }, { seed, heightAt: o.heightAt, density: o.density, kind: o.kind, bounds: o.bounds, broadCrown: clumps ? BROAD_CROWN : 1 });
     if (o.place?.length) extra = field.placed(o.place);
-    const leaf = foliageMaterial(l, U, clumps), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.12), tube = tubeMaterial(l, U);
+    const leaf = foliageMaterial(l, U, clumps), bark = woodMaterial(l, U), under = shadeMaterial(l, U, 0.12, ground), tube = tubeMaterial(l, U);
     materials.push(leaf, bark, under, tube);
     leaves = leafSizes.map((n) => new Batch(leafBase, n * 3, leaf, LEAF_NAMES));
     wood = woodSizes.map((n) => new Batch(woodBase, n * 6, bark, NAMES));
@@ -350,8 +358,9 @@ export function createTrees(o: TreesOptions): Trees {
       object.add(spire.mesh);
     }
     if (o.groundShade !== false) {
-      shade = new Batch(shadeBase, 18, under, ['iPos', 'iFoot', 'iSlope'], 256);
+      shade = new Batch(shadeBase, shadeRange, under, ['iPos', 'iFoot', 'iSlope'], 256);
       shade.mesh.renderOrder = -9; // before any other transparent thing but the sage's shade: it darkens the ground and nothing else
+      shade.mesh.name = 'tree shade';
       object.add(shade.mesh);
     }
   });
@@ -467,7 +476,9 @@ export function createTrees(o: TreesOptions): Trees {
     // ---- wood first (what is thick enough to see), then the shade, then the foliage within what is left
     for (const b of [...leaves, ...sprays, ...wood, ...tubes]) b.count = 0;
     if (shade) shade.count = 0;
-    let woodTris = 0, tubeTris = 0, shadeTris = 0;
+    // (the budget charges the shade the old strip's six triangles a tree whatever grid it is laid on; the stats count
+    // what it draws)
+    let woodTris = 0, tubeTris = 0, shadeTris = 0, shadeCharged = 0;
     // (an instance's yaw and its crown's stretch in one float: materials.ts yawStretch)
     const yawOf = (P: Float32Array, q: number) => ((P[q + P_YAW] % 6.2832) + 6.2832) % 6.2832 + (P[q + P_STRETCH] && Math.abs(P[q + P_STRETCH] - 1) > 0.004 ? 8 * Math.round(P[q + P_STRETCH] * 256) : 0);
     const sv = U.sun.value, level = Math.hypot(sv.x, sv.z) || 1e-4, awayE = -sv.x / level, awayN = sv.z / level;
@@ -549,7 +560,7 @@ export function createTrees(o: TreesOptions): Trees {
         d[w] = P[q + P_E]; d[w + 1] = P[q + P_UP] + 0.04; d[w + 2] = -P[q + P_N]; d[w + 3] = 1 / (1 + 5 * P[q + P_CROWD]);
         d[w + 4] = p.tile; d[w + 5] = half; d[w + 6] = long; d[w + 7] = P[q + P_RADIUS];
         d[w + 8] = H[hq]; d[w + 9] = H[hq + 1]; d[w + 10] = H[hq + 2]; d[w + 11] = H[hq + 3];
-        shadeTris += 6;
+        shadeTris += shadeTri; shadeCharged += 6;
       }
     }
     // The budget is met from the middle and far distance: a tree's count is cut by (its size on screen over the
@@ -558,7 +569,7 @@ export function createTrees(o: TreesOptions): Trees {
     // SPIRE_UNDER of them its far form stands inside them). Only if k = K_MOST is not enough is there one factor g
     // on every count as well.
     if (spire) spire.count = 0;
-    const left = Math.max(60_000, budget - woodTris - tubeTris - shadeTris - n * 3);
+    const left = Math.max(60_000, budget - woodTris - tubeTris - shadeCharged - n * 3);
     const sTop = Math.max(1, Math.min(FULL, sMost));
     // A grove tree's far level: as its kept blades grow towards a clump's size (grow from HAND_FROM * farAt to farAt)
     // they shrink away while its clumps come in at their own size, the two areas summing to the crown's; past farAt

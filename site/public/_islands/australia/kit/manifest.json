@@ -114,25 +114,35 @@
   },
   "outputs": {
     "kit.bin": {
-      "bytes": 3364121,
-      "raw_bytes": 6420736,
-      "sha256": "deaa00fb6189ff279d65fc6ab23fd79bb798b8f9058f9d5c6549381c7ef824fb"
+      "bytes": 492090,
+      "level": "coarse",
+      "encoded_bytes": 547656,
+      "held_bytes": 6420736,
+      "sha256": "7a30819e561b3876eb8da8fbee1f7b23a323f3b6fb7201d4afa196f9cb7af6c6"
+    },
+    "fine.bin": {
+      "bytes": 1755135,
+      "level": "fine",
+      "encoded_bytes": 2017028,
+      "sha256": "5578b6f2c7fa0f832c25a8ee083d9e32cfe3513939f4d8ab2c0f88ebf5efdc7e"
     },
     "diff.webp": {
-      "bytes": 2704750,
+      "bytes": 1349388,
       "px": [
         4096,
         4096
       ],
-      "sha256": "e6f5997e44e5365dd1616677f91eef9b8a02289d449127a103618d66067750c3"
+      "webp_quality": 50,
+      "sha256": "87975ecc164def6b3e0ef4ae3b4c6a9fb57ed6a6b13dcdff20122e68154759ef"
     },
     "nor.webp": {
-      "bytes": 3865986,
+      "bytes": 975166,
       "px": [
-        4096,
-        4096
+        2048,
+        2048
       ],
-      "sha256": "e421c0a35fbe1d9143b4f1c1ce2b651302e6c1894607380f682edd2fe80a95c4"
+      "webp_quality": 88,
+      "sha256": "f69936b82509cd2199e9e1114f4aa482311b24855ee5f89fc0bfe17ec199935c"
     }
   }
 }

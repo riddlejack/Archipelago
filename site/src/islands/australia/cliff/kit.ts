@@ -32,7 +32,9 @@
 // Levels: chunks of 24 m of wall; the far level everywhere at mount, the coarse one within FAR metres of the camera,
 // the fine one within NEAR. The worker lays and builds them all (no laying on the main thread: round six's 700 ms for
 // 200 m at mount and its fine level's slices in flight); the main thread makes one mesh a message from the arrays it
-// is sent. The island waits for the rock (def.ts awaits cliff.ts's rockReady()). Lab: window.__kit reports pieces,
+// is sent. The island waits for the rock (def.ts awaits cliff.ts's rockReady()). (r7 download) The library comes in two
+// files (../kit-lib.ts): the coarse level before the laying, the fine level's after it, while the island shows; a fine
+// chunk asked for first waits in the worker for its file, the coarse one drawn meanwhile. Lab: window.__kit reports pieces,
 // chunks, triangles drawn per level, the worker's times and the longest main-thread step; ?kitdebug=ends|pieces|scan|
 // level colours the runs' ends, the pieces, the scans or the levels; ?kitnor=0 drops the normal map, ?kitsink=<m> the
 // old sheet's sink, ?kitseed=<n> another laying, ?kitfar=<m> the far level's distance, ?kitslots=0 leaves the slots uncarved
@@ -163,6 +165,8 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0', fit: look ? fitOf(ctx.query.get('kitfit')) : null, relief: reliefOf(look, ctx.query.get('kitrelief')), look2, mix: mixQ.length === 3 && mixQ.every(Number.isFinite) ? mixQ : null, look4: ctx.query.get('kitlook4') !== '0', band: (ctx.query.get('kitband') ?? '').split(':').filter((v) => v !== '').map(Number) },
       cam: [cam.x, cam.y, cam.z],
       far: far + AHEAD[1],
+      // (r7 download) the fine level's file at once, as before (kit-lib.ts; the lab's state before, with kit-atlases.ts)
+      fineNow: ctx.query.get('kitdl') === '0',
     },
     [copy],
   );

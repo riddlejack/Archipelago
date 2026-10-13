@@ -394,6 +394,11 @@ export async function loadHighPlaces(asked?: CutName, q = new URLSearchParams(lo
       if (q.get('mist') !== '0') {
         mist = createMist(cut, env, ctx.order.afterWater, q.get('lean') !== '0');
         ctx.world.add(mist.object);
+        // at the governor's floor (weak machines only; his Mac does not reach it) the mist stands down: 1.5 ms
+        // (islands-engine-r7's floor part B, October 12; ?tier=3&floor=on shows it)
+        const m = mist;
+        ctx.onDispose(ctx.governor.onFloor((on) => { m.object.visible = !on; }));
+        if (ctx.governor.floor) m.object.visible = false;
       }
 
       const gaze = new THREE.Vector3();
