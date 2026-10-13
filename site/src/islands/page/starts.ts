@@ -1,0 +1,31 @@
+// The islands' start views on this page, as Jack chose them: pasted from the unified review build with C on October
+// 12, 2026, about 17:50 (docs/ideation/2026-10-12-islands-review-7.verbatim.md). Each line goes to its island's
+// `camera.start` before the mount (camera.ts, THE START VIEW), so the eye opens where he put it, the page's framing
+// leaves it there (frame.ts, clearTheWords), and Enter's descent and the fallback's recordings (tools/ship/
+// fallback-capture.mjs) start from it. `?eye=<a line>` still wins (engine.ts); `?start=def` opens on the island's own
+// opening (its def's, as its lab page does). A line moves only on his word.
+//
+// The eye holds there until a hand moves it: no spawn turn (camera.ts, spawn; driftPeriod 0, as Australia's own since
+// his review 5). The turn goes about the point at the window's centre, which from these views is far off: from High
+// places' it carried the eye into the mountain within 4 s (22.7 m high, 25 m under the ground there; 770 m under at
+// 16 s), from Sand to sea's down to 12 m over the cape's road in 30 s, from Holy Cities' 29 m off the façade's axis in
+// 3 s (islands-ship-r7, October 12, on the unified build).
+import type { IslandDef } from '../types';
+import type { IslandId } from './words';
+
+export const STARTS: Record<IslandId, string> = {
+  abisko: 'abisko -4.27,2.02,63.41 h-10.2 p-0.7 f32',
+  australia: 'australia 471.21,74.11,-116.24 h100.3 p-12.1 f32',
+  'sand-to-sea': 'sand-to-sea -414.13,210.81,-531.42 h-121.7 p-13.8 f30',
+  'high-places': 'high-places 1899.98,22.71,509.03 h74.2 p1.4 f30',
+  'holy-cities': 'holy-cities -33.15,63.78,305.17 h-4.4 p-9.8 f32',
+  wyoming: 'wyoming -100.80,-21.71,160.48 h7.5 p-7.9 f32',
+};
+
+/** The def with his start view as its `camera.start` and no spawn turn (in place: a def's own code may hold it),
+ *  unless the address asks for the def's own (`?start=def`) or the def has a line of its own. */
+export function withStart(id: IslandId, def: IslandDef, q: URLSearchParams): IslandDef {
+  if (q.get('start') === 'def' || def.camera?.start) return def;
+  def.camera = { ...def.camera, start: STARTS[id], driftPeriod: 0 };
+  return def;
+}
