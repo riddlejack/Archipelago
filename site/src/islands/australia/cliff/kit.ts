@@ -154,7 +154,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       base: new URL(BASE, location.href).href,
       meta: { rows: meta.rows, station_fields: meta.station_fields, walls: meta.walls },
       buf: copy,
-      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0', fit: look ? fitOf(ctx.query.get('kitfit')) : null, relief: reliefOf(look, ctx.query.get('kitrelief')), look2, mix: mixQ.length === 3 && mixQ.every(Number.isFinite) ? mixQ : null },
+      params: { mode, seed: Number(ctx.query.get('kitseed') ?? 6), sink, debug: ctx.query.get('kitdebug'), albedo: ALBEDO, slots: ctx.query.get('kitslots') !== '0', fit: look ? fitOf(ctx.query.get('kitfit')) : null, relief: reliefOf(look, ctx.query.get('kitrelief')), look2, mix: mixQ.length === 3 && mixQ.every(Number.isFinite) ? mixQ : null, look4: ctx.query.get('kitlook4') !== '0', band: (ctx.query.get('kitband') ?? '').split(':').filter((v) => v !== '').map(Number) },
       cam: [cam.x, cam.y, cam.z],
       far: far + AHEAD[1],
     },

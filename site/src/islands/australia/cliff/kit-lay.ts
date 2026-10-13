@@ -34,6 +34,17 @@ const RELIEF = [0.9, 0.5];
 /** (r7 look) His softness: the relief's gain and pressing (GAIN, RELIEF) as the look lays them. */
 export const RELIEF_LOOK = [0.35, 0.6, 0.35];
 const SHEET_SIG = [2, 1];
+/** (r7 look 4) The bands on a sunlit wall (W1, wall A's s 400 to 480): the measured sheet bulges 4 m over a few
+ *  stations and its heading swings 20 degrees over 40 m, so the rock bent onto it turned to the sun in vertical strips
+ *  20 to 30 m apart, and the sheet's sky occlusion dipped at single stations (0.68 at s 454, taken to the power 1.6).
+ *  The geometry stays; the light is taken off the bulges: the occlusion the rock reads is blurred along s over `occ`
+ *  stations (its sigma), and every vertex normal is turned by the rotation from the sheet's normal (the one the rock
+ *  is bent on) to a smoother sheet's (its points blurred along s over `smooth` stations), so the scan's own relief still lights
+ *  but the wall's bends at under ~20 m do not. `nrow` is the grid's height step (m), `maxTurn` caps the turn (radians).
+ *  At W1 the band measure (the std of the lower wall's column-mean luminance after a 300 px trend) was 6.5 before,
+ *  2.26 with the occlusion's blur alone, 1.98 with the turn too (6.3 with the turn alone: the dips were most of it).
+ *  Not in `?kitwalls=stretch`; `?kitlook4=0` lays as before; `?kitband=occ:smooth` for trials. */
+export const BAND = { occ: 6, smooth: 8, nrow: 1, maxTurn: 0.6 };
 export const CHUNK = 24;
 const DARK_SPAN = 0.8;
 const DARK_MAX = 0.68;
@@ -118,7 +129,7 @@ export interface FarMeta { scans: { id: string; tris: number; wide: boolean; ind
 export interface Lib { pos: Int16Array; uv: Uint16Array; index: Uint32Array | Uint16Array; cols: Uint32Array; remap: Int32Array }
 export interface Piece { k: number; s: number; len: number; y: number; h: number; u0: number; v0: number; sv: number; mirror: boolean; bias: number; tier: number; id: number; run: number }
 export interface ChunkArrays { pos: Float32Array; nor: Float32Array; uv: Float32Array; at: Float32Array; index: Uint16Array | Uint32Array; tris: number; box: number[]; sphere: number[] }
-export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean; fit?: Record<string, number[]> | null; relief?: number[] | null; look2?: boolean; mix?: number[] | null }
+export interface LayParams { mode: 'walls' | 'stretch'; seed: number; sink: number; debug: string | null; albedo: Record<string, number>; slots?: boolean; fit?: Record<string, number[]> | null; relief?: number[] | null; look2?: boolean; mix?: number[] | null; look4?: boolean; band?: number[] | null }
 
 let F: Record<string, number> = {};
 let NF = 0;
@@ -237,7 +248,7 @@ export function sinkWall(w: WallD, r: Run, sink: number): void {
 
 /** The sheet the laying reads: the measured one (unsunk), its face rows blurred over SHEET_SIG (rows under and over the
  *  face first take the nearest face row's offset, so the talus and the cap do not bleed in). */
-function blurredSheet(w: WallD, r: Run): WallD {
+function blurredSheet(w: WallD, r: Run, occSig = 0): WallD {
   const sheet: WallD = { ...w, off: w.off.slice() };
   const nr0 = w.rows.n;
   const a0 = Math.max(0, Math.floor(r.lay0) - 10);
@@ -271,7 +282,126 @@ function blurredSheet(w: WallD, r: Run): WallD {
   };
   const sm2 = blur(blur(col, true, SHEET_SIG[0]), false, SHEET_SIG[1] / w.rows.dy);
   for (let i = a0; i <= a1; i++) for (let q = 0; q < nr0; q++) if (w.kind[i * nr0 + q] === 0) sheet.off[i * nr0 + q] = Math.round(sm2[(i - a0) * nr0 + q]);
+  if (occSig > 0 && w.occ && w.occRows) {
+    // (r7 look 4) the sky occlusion the rock reads, blurred along s over BAND.occ stations (a copy; the face keeps its own)
+    const no = w.occRows.n;
+    const R = Math.ceil(occSig * 2.5);
+    const kern = new Float32Array(2 * R + 1);
+    for (let t = -R; t <= R; t++) kern[t + R] = Math.exp((-t * t) / (2 * occSig * occSig));
+    const occ = w.occ.slice();
+    for (let i = a0; i <= a1; i++) for (let q = 0; q < no * 2; q++) {
+      let sum = 0;
+      let wt = 0;
+      for (let t = -R; t <= R; t++) {
+        const ii = Math.max(0, Math.min(w.n - 1, i + t));
+        sum += w.occ[ii * no * 2 + q] * kern[t + R];
+        wt += kern[t + R];
+      }
+      occ[i * no * 2 + q] = Math.round(sum / wt);
+    }
+    sheet.occ = occ;
+  }
   return sheet;
+}
+
+/** (r7 look 4) BAND's grid on a run: per station and per BAND.nrow metres of height, the normal of the sheet the rock
+ *  is bent on (nB) and of that sheet's points blurred along s over `sig` stations (nS), both turned out to sea. */
+interface Bend { a0: number; ns: number; y0: number; dy: number; nk: number; nB: Float32Array; nS: Float32Array }
+function bendGrid(sheet: WallD, r: Run, sig: number): Bend {
+  const R = Math.ceil(sig * 2.5);
+  const a0 = Math.max(0, Math.floor(r.lay0) - 4);
+  const a1 = Math.min(sheet.n - 1, Math.ceil(r.lay1) + 4);
+  const ns = a1 - a0 + 1;
+  const dy = BAND.nrow;
+  const y0 = sheet.rows.y0;
+  const nk = Math.floor((sheet.rows.n - 1) * sheet.rows.dy / dy) + 1;
+  const P = new Float32Array(ns * nk * 3);
+  const q = [0, 0, 0];
+  for (let i = 0; i < ns; i++) for (let k = 0; k < nk; k++) {
+    pointAt(sheet, a0 + i, y0 + k * dy, q);
+    P.set(q, (i * nk + k) * 3);
+  }
+  const kern = new Float32Array(2 * R + 1);
+  for (let t = -R; t <= R; t++) kern[t + R] = Math.exp((-t * t) / (2 * sig * sig));
+  const PS = new Float32Array(P.length);
+  for (let i = 0; i < ns; i++) {
+    let wt = 0;
+    for (let t = -R; t <= R; t++) if (i + t >= 0 && i + t < ns) wt += kern[t + R];
+    for (let k = 0; k < nk; k++) for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let t = -R; t <= R; t++) if (i + t >= 0 && i + t < ns) sum += P[((i + t) * nk + k) * 3 + c] * kern[t + R];
+      PS[(i * nk + k) * 3 + c] = sum / wt;
+    }
+  }
+  const normals = (X: Float32Array): Float32Array => {
+    const N = new Float32Array(X.length);
+    for (let i = 0; i < ns; i++) {
+      const im = Math.max(0, i - 1);
+      const ip = Math.min(ns - 1, i + 1);
+      const nx = field(sheet, a0 + i, F.nx);
+      const nz = field(sheet, a0 + i, F.nz);
+      for (let k = 0; k < nk; k++) {
+        const km = Math.max(0, k - 1);
+        const kp = Math.min(nk - 1, k + 1);
+        const o = (i * nk + k) * 3;
+        const sx = X[(ip * nk + k) * 3] - X[(im * nk + k) * 3];
+        const sy = X[(ip * nk + k) * 3 + 1] - X[(im * nk + k) * 3 + 1];
+        const sz = X[(ip * nk + k) * 3 + 2] - X[(im * nk + k) * 3 + 2];
+        const ux = X[(i * nk + kp) * 3] - X[(i * nk + km) * 3];
+        const uy = (kp - km) * dy;
+        const uz = X[(i * nk + kp) * 3 + 2] - X[(i * nk + km) * 3 + 2];
+        let cx = sy * uz - sz * uy;
+        let cy = sz * ux - sx * uz;
+        let cz = sx * uy - sy * ux;
+        const l = Math.hypot(cx, cy, cz) || 1;
+        const sg = cx * nx + cz * nz < 0 ? -1 / l : 1 / l;
+        cx *= sg;
+        cy *= sg;
+        cz *= sg;
+        N[o] = cx;
+        N[o + 1] = cy;
+        N[o + 2] = cz;
+      }
+    }
+    return N;
+  };
+  return { a0, ns, y0, dy, nk, nB: normals(P), nS: normals(PS) };
+}
+/** Bilinear in a Bend's grid, into out (not normalised). */
+function bendAt(b: Bend, N: Float32Array, s: number, y: number, out: number[]): void {
+  const fi = Math.max(0, Math.min(b.ns - 1, s - b.a0));
+  const i0 = Math.min(b.ns - 2, Math.floor(fi));
+  const a = fi - i0;
+  const fk = Math.max(0, Math.min(b.nk - 1, (y - b.y0) / b.dy));
+  const k0 = Math.min(b.nk - 2, Math.floor(fk));
+  const c = fk - k0;
+  const o00 = (i0 * b.nk + k0) * 3;
+  const o10 = o00 + b.nk * 3;
+  const w00 = (1 - a) * (1 - c), w01 = (1 - a) * c, w10 = a * (1 - c), w11 = a * c;
+  for (let j = 0; j < 3; j++) out[j] = N[o00 + j] * w00 + N[o00 + 3 + j] * w01 + N[o10 + j] * w10 + N[o10 + 3 + j] * w11;
+}
+
+/** (r7 look 4) Turns normal i of N (unit) by the rotation taking TB's first normal for it to its second (BAND). */
+function turn(N: number[], i: number, TB: number[]): void {
+  const o = i * 6;
+  let ax = TB[o], ay = TB[o + 1], az = TB[o + 2];
+  let bx = TB[o + 3], by = TB[o + 4], bz = TB[o + 5];
+  const la = Math.hypot(ax, ay, az) || 1;
+  const lb = Math.hypot(bx, by, bz) || 1;
+  (ax /= la), (ay /= la), (az /= la), (bx /= lb), (by /= lb), (bz /= lb);
+  // the axis a x b, its sine and cosine; the angle capped at BAND.maxTurn
+  let kx = ay * bz - az * by, ky = az * bx - ax * bz, kz = ax * by - ay * bx;
+  const sn = Math.hypot(kx, ky, kz);
+  if (sn < 1e-6) return;
+  (kx /= sn), (ky /= sn), (kz /= sn);
+  const th = Math.min(Math.atan2(sn, ax * bx + ay * by + az * bz), BAND.maxTurn);
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  const vx = N[i * 3], vy = N[i * 3 + 1], vz = N[i * 3 + 2];
+  const kv = kx * vx + ky * vy + kz * vz;
+  N[i * 3] = vx * c + (ky * vz - kz * vy) * s + kx * kv * (1 - c);
+  N[i * 3 + 1] = vy * c + (kz * vx - kx * vz) * s + ky * kv * (1 - c);
+  N[i * 3 + 2] = vz * c + (kx * vy - ky * vx) * s + kz * kv * (1 - c);
 }
 
 // ---- the laying
@@ -289,9 +419,14 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
   const walls = readWalls(meta, buf.slice(0));
   const runs = runsFor(P.mode, raw);
   const sheets = new Map<number, WallD>();
+  // (r7 look 4) BAND: the occlusion blurred along s, and the normals' turn off the sheet's bends
+  const bandOn = !!P.look4 && P.mode !== 'stretch';
+  const bandQ = [P.band?.[0] ?? BAND.occ, P.band?.[1] ?? BAND.smooth];
+  const bends = new Map<number, Bend>();
   for (const r of runs) {
-    sheets.set(r.wall, blurredSheet(raw[r.wall], r));
+    sheets.set(r.wall, blurredSheet(raw[r.wall], r, bandOn ? bandQ[0] : 0));
     sinkWall(walls[r.wall], r, P.sink);
+    if (bandOn && bandQ[1] > 0) bends.set(r.wall, bendGrid(sheets.get(r.wall)!, r, bandQ[1]));
   }
 
   // his cover's marks (make_face.py's stain map), on whichever wall has them
@@ -575,11 +710,15 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
   const q0 = [0, 0, 0];
   const q1 = [0, 0, 0];
   const qo = [0, 0, 0];
+  const tb0 = [0, 0, 0];
+  const tb1 = [0, 0, 0];
   const build = (list: Piece[], level: number): ChunkArrays | null => {
     if (!list.length) return null;
     const run = runs[list[0].run];
     const A = walls[run.wall];
     const sheet = sheets.get(run.wall)!;
+    const bend = bends.get(run.wall) ?? null;
+    const TB: number[] = [];
     const hd = handed[list[0].run];
     // (r7) the grain's s runs the same way against the wall's normal on every run (the shader's frame is the first
     // run's); a run the other way round carries -s, 2000 m off
@@ -655,6 +794,11 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
             } else groove.g = 0;
             PS.push(q0[0] + (nx / nl) * out, y, q0[2] + (nz / nl) * out);
             NR.push(0, 0, 0);
+            if (bend) {
+              bendAt(bend, bend.nB, sv, yc, tb0);
+              bendAt(bend, bend.nS, sv, yc, tb1);
+              TB.push(tb0[0], tb0[1], tb0[2], tb1[0], tb1[1], tb1[2]);
+            }
             UV.push(L.uv[v * 2] / 65535, 1 - L.uv[v * 2 + 1] / 65535);
             stained = 1;
             if (debug === 'scan') {
@@ -699,6 +843,7 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
       NR[i * 3] /= l;
       NR[i * 3 + 1] /= l;
       NR[i * 3 + 2] /= l;
+      if (bend) turn(NR, i, TB);
       for (let c = 0; c < 3; c++) (box[c] = Math.min(box[c], PS[i * 3 + c])), (box[c + 3] = Math.max(box[c + 3], PS[i * 3 + c]));
     }
     const cx = (box[0] + box[3]) / 2, cy = (box[1] + box[4]) / 2, cz = (box[2] + box[5]) / 2;
