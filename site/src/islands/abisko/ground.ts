@@ -573,6 +573,12 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
       const bVis = float(1).toVar();
       const bLamp = float(1).toVar();
       const lampXZ = normalize(lDir.xz).toVar();
+      // (the holes lie within 0.44 m of the trail's line, and a hole's pit, plates and kicked-out snow end 0.59 m from
+      // its centre at most (q 2.3 at the largest hole); outside the band every term below is nothing and bestQ stays
+      // over 1.15, so the band is the same image; round seven A2: the land far off at his start view, each pixel there
+      // under 1.5 cm across, worked the two passes out everywhere)
+      const tAlong = dot(xz.sub(tA), tD);
+      If(abs(across).lessThan(1.2).and(tAlong.greaterThan(-1.5)).and(tAlong.lessThan(tL + 1.5)), () => {
       for (let pass = 0; pass < 2; pass++) {
         // there (to the right of the line) and back (to the left), each its own numbers
         const off = tP.mul(pass === 0 ? 0.24 : -0.24);
@@ -620,6 +626,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
           bLamp.assign(float(1).sub(float(1).sub(smoothstep(0.86, 0.98, q)).mul(smoothstep(-0.35, 0.25, dot(radial, lampXZ).mul(q).add(q.sub(0.7).mul(0.5)))).mul(0.85)).mul(plate.mul(0.6).add(1)));
         });
       }
+      });
       // the lumps: one cell in so many holds one, many in the kicked-out band either side of the trail
       const band = float(1).sub(smoothstep(0.35, 0.75, abs(across))).mul(step(-0.2, dot(xz.sub(tA), tD))).mul(step(dot(xz.sub(tA), tD), tL + 0.2));
       const lc = xz.div(0.11).toVar();

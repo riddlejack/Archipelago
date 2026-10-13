@@ -1267,6 +1267,10 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const inSI = max(float(1).sub(smoothstep(hs.sub(aa), hs.add(aa), z)), haze);
   // (granular: grains of a millimetre or two, each its own white; in thin layers where the lake flooded its snow
   // more than once; greyer where the bubbles are thick, and toward its foot)
+  // (worked out only down to its foot and its haze, 2.4 cm under it at most: below, inSI is 0 and the mix takes none
+  // of it; round seven A2, the cut face at his start view, the same image)
+  const snowIce = vec3(0).toVar();
+  If(z.lessThan(hs.add(aa).add(0.03)), () => {
   const gc = vec2(q, y).div(0.0018);
   const gh = hash4(floor(gc), 23);
   const grainK = float(1).sub(smoothstep(0.0009, 0.0035, px));
@@ -1275,8 +1279,8 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const grain = gh.x.sub(0.5).mul(0.2).mul(inGrain).add(mx_noise_float(vec2(q.mul(40), y.mul(40))).mul(0.06)).add(mx_noise_float(vec2(q.mul(9), y.mul(26))).mul(0.05));
   const layers = smoothstep(0.55, 0.95, abs(mx_noise_float(vec2(q.mul(2.2), z.mul(38).add(mx_noise_float(vec2(q.mul(1.4), 2.2)).mul(1.2)))))).mul(0.07);
   const greyed = smoothstep(0.25, 0.8, mx_noise_float(vec2(q.mul(3.1), z.mul(9)).add(4.4))).mul(0.25);
-  let snowIce: N = mix(v3(SEC.snowIce), v3(SEC.snowIceLow), smoothstep(0.35, 1, z.div(hs)).mul(0.7).add(greyed)).mul(grain.sub(layers).add(1));
-  snowIce = mix(snowIce, v3(SEC.snowIceGrain), step(0.8, gh.x).mul(inGrain));
+  let si: N = mix(v3(SEC.snowIce), v3(SEC.snowIceLow), smoothstep(0.35, 1, z.div(hs)).mul(0.7).add(greyed)).mul(grain.sub(layers).add(1));
+  si = mix(si, v3(SEC.snowIceGrain), step(0.8, gh.x).mul(inGrain));
   // bubbles: round, a third of a millimetre to a millimetre and a half, a grey disc with a bright edge
   const bc = vec2(q, y).div(0.004);
   const bh2 = hash4(floor(bc), 31);
@@ -1286,11 +1290,15 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const bubK = float(1).sub(smoothstep(0.0005, 0.002, px)).mul(step(0.62, bh2.w));
   const inBub = float(1).sub(smoothstep(brad.sub(px), brad.add(px), bd)).mul(bubK);
   const bubEdge = float(1).sub(smoothstep(0, px.mul(1.5), abs(bd.sub(brad)))).mul(bubK);
-  snowIce = mix(mix(snowIce, v3(SEC.snowIceBubble), inBub.mul(0.6)), v3(SEC.snowIceGrain), bubEdge.mul(0.5));
+  snowIce.assign(mix(mix(si, v3(SEC.snowIceBubble), inBub.mul(0.6)), v3(SEC.snowIceGrain), bubEdge.mul(0.5)));
+  });
   // --- the clear ice: black, a little teal where the light comes down into it, in vertical columns ---
+  // (worked out only above the ice's foot, ICE_M and at most 1.4 cm more: below it the water is all that shows)
+  const clear = vec3(0).toVar();
+  If(z.lessThan(float(ICE_M + 0.02).add(aa)), () => {
   const colK = float(1).sub(smoothstep(0.004, 0.02, px));
   const column = mx_noise_float(vec2(q.mul(36), y.mul(1.4))).mul(colK);
-  let clear: N = mix(v3(SEC.clear), v3(SEC.clearHigh), exp(z.sub(hs).mul(-1 / 0.22))).mul(column.mul(0.22).add(1));
+  const cl: N = mix(v3(SEC.clear), v3(SEC.clearHigh), exp(z.sub(hs).mul(-1 / 0.22))).mul(column.mul(0.22).add(1));
   // bubble strings: vertical lines of beads, in some columns, over part of the depth
   const cq = floor(q.div(0.016));
   const br = hash4(vec2(cq, 7), 13);
@@ -1306,7 +1314,8 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const beadK = float(1).sub(smoothstep(rb.sub(px), rb.add(px), length(vec2(dx, dz)))).mul(min(rb.div(px), 1)).mul(step(0.3, bh.w));
   const inString = step(0.72, br.x.mul(0.6).add(br.y.mul(0.4))).mul(smoothstep(z1, z1.add(0.01), z)).mul(float(1).sub(smoothstep(z2.sub(0.01), z2, z)));
   const strings = beadK.mul(inString).mul(float(1).sub(smoothstep(0.0012, 0.004, px)));
-  clear = mix(clear, v3(SEC.bubble), strings.mul(0.75));
+  clear.assign(mix(cl, v3(SEC.bubble), strings.mul(0.75)));
+  });
 
   // --- the cracks: where their planes meet the face, and seen through it ---
   const sheet = float(0).toVar();
