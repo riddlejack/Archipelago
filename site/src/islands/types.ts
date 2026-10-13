@@ -251,7 +251,8 @@
 //   water is born where the solver's breaking measure is high, where water runs along a wall or strikes it
 //   face-on, and at the swash's moving edge (most at its front); it is carried by the solver's velocity, lasts
 //   `look.foaming.life` seconds (longer in the surf than over deep water) and is left on the sand for a few
-//   seconds where the swash stops and drains. The surface draws it a third time over the other two, on the
+//   seconds where the swash stops and drains. (With `look.foaming.rise` a front and a wall make it by the metre
+//   the water rises there instead, once a wave, however long a standing wave holds the measure high.) The surface draws it a third time over the other two, on the
 //   water and on sand the water has just left: a sheet with body where there is much, torn into long holes and
 //   streaks where there is less, threads where there is little (a tiling noise at three sizes, `look.lace`,
 //   read at the place the water came from and drawn out along the way it came, so the pattern rides the flow,
@@ -269,7 +270,8 @@
 //   and the wind's drift (3%) carries on as it fades; as many as Monahan's law gives for the wind (0.56% of the sea
 //   at 8.45 m/s, none under 3 m/s), none in a lee. Over open water outside the surf the milk under foam is a
 //   whitecap's: it starts where the foam is drawn and its cloud lasts 4 s. Lab: ?shelter=off, ?whiteseen=s (the
-//   whitecaps' calibration, windsea.ts WHITE_SEEN), ?whitecrest=off; checks.windsea().whitecaps, checks.shelter(pts).
+//   whitecaps' calibration, windsea.ts WHITE_SEEN), ?whitecrest=off, ?whitenan=on (before 13 October 2026: an ended
+//   event wiped its slot's foam in one step, so foam lived about a second); checks.windsea().whitecaps, checks.shelter(pts).
 //   Tier 1 and up shed the lace's finest (and the wind sea's finest tile; with ?windsea=off the fine ripple scale);
 //   a mount at tier 2 or up the anisotropic filtering (kept as mounted: a change would upload the textures again).
 //   The foam itself is at every tier.
@@ -1045,6 +1047,11 @@ export interface WaterFoaming {
   /** How much of a breaking face's speed the white water on it rides at (water/foam.ts, ROLLER): 0 leaves foam to
    *  the water's own velocity; default 0.9 (a bore carries its foam in across a trough where nothing is born). */
   roller?: number;
+  /** RISE (water/foam.ts): foam born a metre the water rises where a front breaks or strikes a wall, in place of the
+   *  rates `breaking`, `dissipation` and `impact` (foam a second while the measure stands high), so a wave makes its
+   *  white once, by its height, however long the water stands against a cliff or on a ledge. Default none (the
+   *  rates). Sand to sea's cliff foot: a standing wave on its ledge held the rates on for most of every wave. */
+  rise?: number;
   /** Where the surf's foam sources are read (water/foam.ts, WARP): `metres` off (rms), along a smooth displacement
    *  of waves `size` metres long in the middle (default 25), so a breaking stretch's front and its trail's sides
    *  curve where they would run in ruled lines. Default none (read where they are). */

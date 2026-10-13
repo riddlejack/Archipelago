@@ -297,7 +297,7 @@ export interface WaterChecks {
   fields: (stride?: number) => Promise<{ nx: number; ny: number; foam: string; w: string }>;
   /** Every cell as it stands, base64 of float32s, rows from -z: T_h (eta, env, brk, w), the foam's (foam, wet, ox, oz),
    *  and the bed (for looking at the surf's shapes off the page). */
-  cells: () => Promise<{ nx: number; ny: number; dx: number; H: string; F: string; bed: string }>;
+  cells: () => Promise<{ nx: number; ny: number; dx: number; H: string; V: string; F: string; bed: string }>;
   /** The surf across the shore, sampled every `every` seconds for `seconds` as the sea runs: from the sea edge in at
    *  the column through world x, every `stride` cells, the still depth, the significant height (4 x the standard
    *  deviation of eta), the mean breaking measure, the share of samples with the measure over the foam's first
@@ -491,6 +491,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       shelter: ctx.query.get('shelter') !== 'off',
       seen: Number(ctx.query.get('whiteseen')) || undefined,
       crest: ctx.query.get('whitecrest') !== 'off',
+      nanEnd: ctx.query.get('whitenan') === 'on',
     });
     windsea.white.value = solver.forcing ? 1 : 0;
     if (ctx.governor.tier !== 0) windsea.setTier(ctx.governor.tier);
@@ -505,7 +506,10 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
     foamLab && foamLab.length >= 2 && foamLab.every(Number.isFinite)
       ? { ...spec.look, foaming: { ...spec.look?.foaming, life: [foamLab[0], foamLab[1]] as [number, number], ...(foamLab.length > 2 ? { dissipation: foamLab[2] } : {}) } }
       : spec.look;
-  const foam = createFoam(ctx.renderer, ctx.backend, solver, foamLook, ripples, windsea);
+  // (lab: ?foamrise=rise[,surfLife], foam.ts FoamLab: RISE and the surf's life without a re-bake)
+  const fr = ctx.query.get('foamrise')?.split(',').map(Number);
+  const foamLabOpt = fr && fr.length >= 1 && fr.every(Number.isFinite) ? { rise: fr[0], surfLife: fr[1] } : null;
+  const foam = createFoam(ctx.renderer, ctx.backend, solver, foamLook, ripples, windsea, foamLabOpt);
   // ?foam=off: the field is never stepped and its sheet is not drawn (for measuring what the foam costs)
   const foaming = ctx.query.get('foam') !== 'off';
   // ---- the mirror (mirror.ts): over the rectangle the still water covers; ?mirror=off leaves the sky alone
@@ -1498,7 +1502,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         for (let k = 0; k < u.length; k += 0x8000) t += String.fromCharCode(...u.subarray(k, k + 0x8000));
         return btoa(t);
       };
-      return { nx, ny, dx, H: b64(r.H), F: b64(fo), bed: b64(Float32Array.from(bed)) };
+      return { nx, ny, dx, H: b64(r.H), V: b64(r.V), F: b64(fo), bed: b64(Float32Array.from(bed)) };
     },
     windseaCost: async (n = 600) => {
       if (!windsea) return null;

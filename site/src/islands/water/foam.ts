@@ -26,6 +26,12 @@
 //             at its front (a dry neighbour that is beach, and the cell's velocity toward it)
 //             and where the hand breaks the surface in open water: where the ripple layer (ripples.ts) is
 //             steeper than RIPPLE_STEEP (a stone's dip, the trough under a fast pass), modestly
+//             RISE (look.foaming.rise, off unless an island sets it): the front's and the wall's foam are born by
+//             the metre the water rises in the cell (the solver's discharges in, over the cell's area), `rise` a
+//             metre, in place of the rates a second: once a wave, by its height. The rates suit a beach, where a
+//             bore passes a cell in a second; against a cliff the reflected swell stands on the ledge and held
+//             them on for most of every wave (Sand to sea's foot: impact 1.5 a second on 57% of wet samples,
+//             the front 0.6 on 25%, a white sheet whatever the life; October 13, r8-wallfoam)
 //   dies      at exp(-dt / life): `life` seconds in the surf, fewer over deep water, and in a second or two on
 //             the film of a few centimetres while it runs back down the sand; a film that has stopped (the top
 //             of a swash's run) keeps its foam as the sand does
@@ -112,6 +118,8 @@ export function foamingOf(l: WaterLook | undefined) {
     drying: f?.drying ?? 45,
     dissipation: f?.dissipation ?? 3,
     roller: f?.roller ?? 0.9,
+    // (undefined unless the island sets it: JSON leaves it out, so the warm start's fingerprint is as it was)
+    rise: f?.rise,
     warp: f?.warp ? { metres: f.warp.metres, size: f.warp.size ?? 25 } : null,
     film: {
       life: f?.film?.life ?? 25,
@@ -145,9 +153,15 @@ export interface Foam {
   dispose: () => void;
 }
 
-export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', solver: Solver, look: WaterLook | undefined, ripples: Ripples | null = null, windsea: WindSea | null = null): Foam {
+/** Lab only (?foamrise=rise[,surfLife]): RISE (0 for the rates) and the surf's life over the look's, kept out of the
+ *  warm start's fingerprint so the baked sea is laid and only the foam differs, settling in a few of its lives. */
+export interface FoamLab { rise?: number; surfLife?: number }
+
+export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2', solver: Solver, look: WaterLook | undefined, ripples: Ripples | null = null, windsea: WindSea | null = null, lab: FoamLab | null = null): Foam {
   const { nx, ny, dx } = solver;
   const p = foamingOf(look);
+  if (lab?.rise !== undefined) p.rise = lab.rise > 0 ? lab.rise : undefined;
+  if (lab?.surfLife !== undefined && lab.surfLife > 0) p.life = [lab.surfLife, p.life[1]];
   const target = (name: string): RenderTarget => {
     const t = new RenderTarget(nx, ny, { type: FloatType, format: RGBAFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
     t.texture.name = name;
@@ -377,7 +391,18 @@ export function createFoam(renderer: WebGPURenderer, backend: 'webgpu' | 'webgl2
       // (the breaking measure is a rate over the depth, and runs away in a film: a front needs water to break in)
       // the surf's own dissipation: every bore's front where the gate has it breaking, in proportion to the energy
       // it loses there (DISSIPATION, above), so the whole surf zone whitens, not only the steepest crests
-      let born: TslNode = bore.mul(p.breaking).add(surf.loss.mul(p.dissipation)).mul(smoothstep(FILM[0], FILM[1], hC)).add(impact.mul(p.impact)).add(edge.mul(p.swash));
+      let born: TslNode;
+      if (p.rise !== undefined && p.rise > 0) {
+        // RISE: where a front breaks (the bore's measure, as above) or the water strikes a wall, foam is born as the
+        // water there rises, `rise` a metre of it: once a wave, by its height, however long the water stands high
+        // (the solver's own continuity: the discharges into the cell over its area, so it is exactly the level's rise)
+        const qW: TslNode = select(i.greaterThan(int(0)), V.load(at(-1, 0)).z, F(0));
+        const qN: TslNode = select(j.greaterThan(int(0)), V.load(at(0, -1)).w, F(0));
+        const lift: TslNode = max(qW.sub(Vc.z).add(qN.sub(Vc.w)).div(dx), 0);
+        born = max(bore.mul(smoothstep(FILM[0], FILM[1], hC)), wallV).mul(lift).mul(p.rise).add(edge.mul(p.swash));
+      } else {
+        born = bore.mul(p.breaking).add(surf.loss.mul(p.dissipation)).mul(smoothstep(FILM[0], FILM[1], hC)).add(impact.mul(p.impact)).add(edge.mul(p.swash));
+      }
       // the hand, where it breaks the surface in open water (exactly nothing while the ripples sleep)
       if (ripples) born = born.add(smoothstep(RIPPLE_STEEP[0], RIPPLE_STEEP[1], ripples.atCell(ij.x, ij.y).yz.length()).mul(RIPPLE_FOAM));
       // whitecaps where the wind sea's crests would fold over (windsea.ts; none in a light wind, none while unforced)

@@ -16,11 +16,11 @@ export const WARM_STATES: Record<string, WarmEntry> = {
     "seconds": 90.008,
     "bytes": 1291113
   },
-  "d44f56db9a12eea7": {
+  "1f38ba69cd8f6e61": {
     "island": "sand-to-sea",
     "variant": "",
-    "url": "_islands/sand-to-sea/sea-d44f56db9a12eea7.bin",
+    "url": "_islands/sand-to-sea/sea-1f38ba69cd8f6e61.bin",
     "seconds": 189.008,
-    "bytes": 422884
+    "bytes": 426092
   }
 };

@@ -87,8 +87,14 @@ const WHITE_PULSE = 0.3;
  *  that shows from above as white foam (near-neutral, 45 levels over the water's median): the crest the head must
  *  be on, the lane's soft sides and its pulse, the lace's holes, thin foam's grey. Fitted so that exposed water at
  *  Formentor's 8.45 m/s, straight down from 150 m (twelve frames, four places, 4 s apart), shows Monahan's 0.56%:
- *  0.537% at 0.0063 and 0.603% at 0.006 (8 October 2026, core3-water3; 0.021 for round three's first, hard-edged lanes). */
-const WHITE_SEEN = 0.0062;
+ *  0.537% at 0.0063 and 0.603% at 0.006 (8 October 2026, core3-water3; 0.021 for round three's first, hard-edged lanes).
+ *  That fit was made while an ended event wiped its slot's foam (the NaN at the end of a run, WHITECAPS): foam lived
+ *  about a second, not the deep water's life. Refitted on 13 October 2026 (r8-foam) to the same white as that fit
+ *  showed: exposed water straight down from 150 m, four places, six frames 4 s apart, red 45 levels over the median:
+ *  3.45% with the wipe at 0.0062; without it 16.7% at 0.0062, 4.01% at 0.026, 3.60% at 0.030, so 0.031. */
+const WHITE_SEEN = 0.031;
+/** The fit as it was with the wipe (?whitenan=on, to compare). */
+const WHITE_SEEN_WIPED = 0.0062;
 /** The surface's drift with the wind, as a share of its speed (Wu 1983: about 3%). */
 const DRIFT = 0.03;
 
@@ -143,6 +149,8 @@ export interface WindSeaOptions {
   seen?: number;
   /** lab: ?whitecrest=off lays the whitecaps' foam whatever the crest under it */
   crest?: boolean;
+  /** lab: ?whitenan=on keeps the old end of a run (WHITECAPS: the NaN that wiped a slot's foam), to compare */
+  nanEnd?: boolean;
 }
 
 export interface WindSea {
@@ -510,7 +518,7 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
   const life = o.life ?? 3;
   const monahan = 3.84e-6 * U ** 3.41;
   const seen = life * Math.log(WHITE_DEPOSIT / 0.3) + duration / 2;
-  const rate = (monahan / (run * width * seen * (o.seen ?? WHITE_SEEN))) * smoothstepNum(WHITE_WIND[0], WHITE_WIND[1], U);
+  const rate = (monahan / (run * width * seen * (o.seen ?? (o.nanEnd ? WHITE_SEEN_WIPED : WHITE_SEEN)))) * smoothstepNum(WHITE_WIND[0], WHITE_WIND[1], U);
   // (WHITE_EVENTS a slot a turn, each with its own place and time: room for the rate the softer lanes need without
   // a slot firing every turn, which would show the slots' lattice in time)
   const chance = Math.min(1, (rate * slotA * slotB * period) / WHITE_EVENTS);
@@ -541,8 +549,11 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
       const r: TslNode = hash43(vec3(ia.add(0.37 + 0.71 * e), ib.sub(0.61), n)).toVar();
       const age: TslNode = turns.sub(n).mul(period).sub(r.y.mul(period - duration)).toVar();
       const t01: TslNode = age.div(duration);
-      const on: TslNode = select(r.x.lessThan(chance).and(t01.greaterThanEqual(0)).and(t01.lessThanEqual(1)), float(1), float(0));
-      const grow: TslNode = sin(clamp(t01, 0, 1).mul(Math.PI)).toVar();
+      const on: TslNode = r.x.lessThan(chance).and(t01.greaterThanEqual(0)).and(t01.lessThanEqual(1));
+      // (never under 0: in float32 pi is a little over pi, so at the end of a run sin(pi) is -8.7e-8, its square root
+      // NaN, and an event that had ended (0 times NaN) wiped every cell of its slot to 0 in one step through the
+      // foam's clamp: the whitecaps' and the cliff foot's foam went at once, after about a second. ?whitenan=on as before)
+      const grow: TslNode = (o.nanEnd ? sin(clamp(t01, 0, 1).mul(Math.PI)) : max(sin(clamp(t01, 0, 1).mul(Math.PI)), 0)).toVar();
       const front: TslNode = ia.mul(slotA).add(margin).add(r.z.mul(slotA - 2 * margin - run)).add(age.mul(head));
       const lane: TslNode = ib.mul(slotB).add(width / 2).add(r.w.mul(slotB - width));
       const da: TslNode = a.sub(front).div(sigA);
@@ -559,7 +570,8 @@ export function createWindSea(renderer: WebGPURenderer, solver: Solver, W: numbe
       // head is on a crest, and not where it has run off one into a trough)
       const hw: TslNode = vec2(front.mul(hx).sub(lane.mul(hz)), front.mul(hz).add(lane.mul(hx)));
       const crest: TslNode = o.crest === false ? float(1) : smoothstep(-0.8 * sigma0, 0.6 * sigma0, vertexTex.sample(hw.div(tiles[0])).level(0).x);
-      sum = sum.add(on.mul(sqrt(grow)).mul(along).mul(across).mul(crest));
+      const laid: TslNode = sqrt(grow).mul(along).mul(across).mul(crest);
+      sum = sum.add(o.nanEnd ? select(on, float(1), float(0)).mul(laid) : select(on, laid, float(0)));
     }
     const still: TslNode = (solver.R ? solver.stillAt(at) : float(level)).sub(solver.B.load(at).r);
     return sum.mul(shelterAt(xz).w).mul(fade(still, solver.H.load(at).y)).mul(uWhite).mul(deposit);

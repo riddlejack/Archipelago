@@ -388,7 +388,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
         absorption: [0.45, 0.075, 0.04],
         deep: 0x1d4f7a,
         milk: 0xa4cbd0,
-        foaming: { life: [8, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 30 },
+        // (the cliff's foot: by the metre the water rises against the face or breaks on the ledge, once a wave, and
+        // gone in about a wave's half: his photograph 008 has a thin broken line at the foot and nothing more. The
+        // rates held a standing wave's foot at 0.78 of white, 1.3 in half its cells; water/foam.ts RISE)
+        foaming: { life: [3, 3], breaking: 3, impact: 2.5, swash: 0.9, drying: 30, rise: 0.4 },
       },
     } : undefined,
     descent: door.spec,
