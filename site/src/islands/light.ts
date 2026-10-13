@@ -47,8 +47,6 @@ import {
   Vector3,
   DepthTexture,
   Box3,
-  FloatType,
-  RenderTarget,
   GreaterEqualCompare,
   LessEqualCompare,
   type Camera,
@@ -58,9 +56,10 @@ import {
   type NodeBuilder,
   type NodeFrame,
   type Bone,
-  type InstancedMesh,
+  type BufferGeometry,
   type Mesh,
   type Object3D,
+  type RenderTarget,
   type Scene,
   type UniformNode,
   type WebGPURenderer,
@@ -166,7 +165,8 @@ export interface IslandLight {
   update: (mapSize: number, camera?: Camera, heightAt?: (x: number, z: number) => number) => boolean;
   /** Draw the shadow maps again on the next frame. */
   invalidate: () => void;
-  /** This frame's moving casters (types.ts, LIGHT: ctx.shadows.moving), given each frame before the scene's pass. */
+  /** This frame's moving casters (types.ts, LIGHT: ctx.shadows.moving), given each frame after update and before the
+   *  scene's pass. */
   moving: (list: readonly Object3D[]) => void;
   /** Draw every near map in the next frame whatever the view, where it stands (engine.ts, the reveal's compile):
    *  its casters' shadow pipelines are made then, unseen, with the rest. A map not in force is drawn there and not
@@ -294,7 +294,7 @@ class NearArray {
   constructor(private readonly size: number, private readonly layers: number) {}
   get(builder: NodeBuilder): { shadowMap: RenderTarget; depthTexture: DepthTexture } {
     if (this.made) return this.made;
-    const depthTexture = new DepthTexture(this.size, this.size, FloatType, undefined, undefined, undefined, undefined, undefined, undefined, undefined, this.layers);
+    const depthTexture = new DepthTexture(this.size, this.size, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, this.layers);
     depthTexture.name = 'NearShadowDepthTexture';
     depthTexture.compareFunction = builder.renderer.reversedDepthBuffer ? GreaterEqualCompare : LessEqualCompare;
     const shadowMap = (builder as unknown as { createRenderTarget: (w: number, h: number, o: object) => RenderTarget }).createRenderTarget(this.size, this.size, {
@@ -340,116 +340,48 @@ function bareShadowSetup(node: ShadowNode, builder: NodeBuilder) {
   })();
 }
 
+/** One near map: three's shadow node drawing into, and reading from, its layer of the shared array. */
 /**
- * The moving casters (types.ts, LIGHT: `ctx.shadows.moving`). Each map keeps its depth drawn without them (Kept); on
- * a frame where only they moved, that depth is copied back into the map and they alone are drawn over it, uncleared.
- * Any other redraw (the light turned, a near map's box moved, the tier, `ctx.shadows.invalidate`) draws the map
- * without them, keeps that depth, and draws them over it. The copy and the movers' draws use the pipelines of the
- * map's ordinary draw (same casters, same target formats), so nothing is made after the reveal.
+ * The moving casters (types.ts, LIGHT: `ctx.shadows.moving`). They have a map of their own (MoversShadowNode): an
+ * orthographic box down the light fitted round them, MOVERS_SIZE square, redrawn with them alone on a frame they moved,
+ * and left out of the slab's map and the near maps, which are then not drawn for them at all (Abisko's team at his
+ * start view: the slab and near maps redrawn whole each frame cost 1.4 ms, October 12). Receivers inside its box take
+ * the darker of it and the slab's or near maps' shadow. Where a shader cannot take one more sampled texture (WebGL2,
+ * an adapter at WebGPU's default 16) or the near maps are off, they stay in the slab's and near maps and a frame they
+ * moved redraws every map whole, as `ctx.shadows.dynamic` does. Their draws, and the others without them, go through
+ * the renderer's object filter: the same casters' pipelines, nothing made after the reveal, nothing copied.
  */
 class Movers {
-  /** every object under the movers' roots, this frame (the passes' filter); empty: every map drawn whole, as before */
+  /** every object under the movers' roots, this frame */
   readonly set = new Set<Object3D>();
-  /** maps asked to redraw by the movers alone this frame (their `needsUpdate` was false when asked) */
-  readonly cheap = new Set<LightShadow>();
-  /** maps whose kept depth was made stale after the movers' turn in the frame (invalidate, forCompile) */
-  readonly stale = new Set<LightShadow>();
-  /** counts for the lab (window.__shadowMovers): whole redraws with the movers apart, and the movers' redraws */
-  readonly count = { whole: 0, movers: 0 };
+  /** they have their own map: the slab's and near maps leave them out */
+  exclude = false;
+  /** lab (window.__shadowMovers): draws since the load of the slab's map, the near layers and their own map, the frames
+   *  they moved, and their reach (a box round their bones and casting meshes) and their map's side, metres */
+  readonly count = { slab: 0, near: 0, own: 0, moved: 0, reach: [0, 0, 0, 0, 0, 0], side: 0 };
 }
 
-const isWebGL = (r: WebGPURenderer): boolean => (r.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend === true;
-
-/** A map's depth without the moving casters, kept to be copied back under them (Movers): a target of its own, depth as
- *  the live map's (32-bit float: WebGPU copies no depth24plus), its one-byte colour unused. */
-class Kept {
-  target: RenderTarget | null = null;
-  valid = false;
-  get(renderer: WebGPURenderer, size: number): RenderTarget {
-    if (this.target && this.target.width === size) return this.target;
-    this.target?.dispose();
-    const t = new RenderTarget(size, size, { depthBuffer: true });
-    t.texture.format = RedFormat;
-    t.texture.type = UnsignedByteType;
-    t.texture.name = 'KeptShadowMap';
-    const depth = new DepthTexture(size, size, FloatType);
-    depth.name = 'KeptShadowDepthTexture';
-    t.depthTexture = depth;
-    (renderer as unknown as { initRenderTarget: (t: RenderTarget) => void }).initRenderTarget(t);
-    // WebGL2 copies depth by a blit between the two targets' framebuffers, which three makes at a target's first pass
-    if (isWebGL(renderer)) {
-      const was = renderer.getRenderTarget();
-      const face = renderer.getActiveCubeFace();
-      const level = renderer.getActiveMipmapLevel();
-      renderer.setRenderTarget(t);
-      renderer.clear();
-      renderer.setRenderTarget(was, face, level);
-    }
-    this.target = t;
-    this.valid = false;
-    return t;
-  }
-  dispose(): void {
-    this.target?.dispose();
-    this.target = null;
-    this.valid = false;
-  }
-}
+/** The movers' own map's size, texels: about a centimetre and a quarter a texel on a box round Abisko's team (24 m). */
+const MOVERS_SIZE = 2048;
 
 type RenderObjectFn = (object: Object3D, ...rest: unknown[]) => void;
-const keptRegion = new Box3();
-const keptAt = new Vector3();
 
-/** Draw one map (`draw`: three's pass into it, its target set) with the moving casters apart (Movers). `layer`: the
- *  map's layer of the near array, -1 for the slab's map. */
-function drawWithMovers(node: ShadowNode, frame: NodeFrame, movers: Movers, kept: Kept, layer: number, draw: () => void): void {
-  const self = node as unknown as { shadow: LightShadow; shadowMap: RenderTarget };
-  const shadow = self.shadow;
-  const cheap = movers.cheap.delete(shadow);
-  const stale = movers.stale.delete(shadow);
-  if (movers.set.size === 0) {
-    kept.valid = false;
-    draw();
-    return;
-  }
+/** three's shadow pass (draw) with only the objects for which keep(object) holds */
+function drawKept(frame: NodeFrame, keep: (o: Object3D) => boolean, draw: () => void): void {
   const renderer = (frame as unknown as { renderer: WebGPURenderer }).renderer;
-  const size = shadow.mapSize.width;
-  const keptDepth = kept.get(renderer, size).depthTexture as DepthTexture;
   const base = renderer.getRenderObjectFunction() as unknown as RenderObjectFn | null;
   const pass: RenderObjectFn = base ?? ((object, ...rest) => (renderer.renderObject as unknown as RenderObjectFn).call(renderer, object, ...rest));
-  const only = (moving: boolean): RenderObjectFn => (object, ...rest) => {
-    if (movers.set.has(object) === moving) pass(object, ...rest);
-  };
+  renderer.setRenderObjectFunction(((object: Object3D, ...rest: unknown[]) => {
+    if (keep(object)) pass(object, ...rest);
+  }) as never);
   try {
-    if (stale || !cheap || !kept.valid) {
-      // the map without the movers, kept
-      renderer.setRenderObjectFunction(only(false) as never);
-      draw();
-      const live = self.shadowMap.depthTexture as DepthTexture;
-      renderer.copyTextureToTexture(live, keptDepth, layer >= 0 ? keptRegion.set(keptAt.set(0, 0, layer), new Vector3(size, size, layer + 1)) : null);
-      kept.valid = true;
-      movers.count.whole++;
-    } else {
-      // what was kept, back under them
-      renderer.copyTextureToTexture(keptDepth, self.shadowMap.depthTexture as DepthTexture, null, layer >= 0 ? keptAt.set(0, 0, layer) : null);
-      movers.count.movers++;
-    }
-    renderer.setRenderObjectFunction(only(true) as never);
-    const clear = renderer.autoClear;
-    renderer.autoClear = false;
-    try {
-      draw();
-    } finally {
-      renderer.autoClear = clear;
-    }
+    draw();
   } finally {
     renderer.setRenderObjectFunction(base as never);
   }
 }
 
-/** One near map: three's shadow node drawing into, and reading from, its layer of the shared array. */
 class LayerShadowNode extends ShadowNode {
-  readonly kept = new Kept();
   constructor(light: Light, shadow: LightShadow, private readonly array: NearArray, layer: number, private readonly movers: Movers) {
     super(light, shadow);
     (this as unknown as { depthLayer: number }).depthLayer = layer;
@@ -463,11 +395,14 @@ class LayerShadowNode extends ShadowNode {
   renderShadow(frame: NodeFrame): void {
     // only this layer is cleared and drawn (three's pass takes the layer as the face of the target)
     const self = this as unknown as { shadowMap: RenderTarget; depthLayer: number };
-    const renderer = (frame as unknown as { renderer: WebGPURenderer }).renderer;
-    drawWithMovers(this, frame, this.movers, this.kept, self.depthLayer, () => {
-      renderer.setRenderTarget(self.shadowMap, self.depthLayer);
+    const m = this.movers;
+    m.count.near++;
+    const draw = (): void => {
+      (frame as unknown as { renderer: WebGPURenderer }).renderer.setRenderTarget(self.shadowMap, self.depthLayer);
       (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame);
-    });
+    };
+    if (m.exclude && m.set.size > 0) drawKept(frame, (o) => !m.set.has(o), draw);
+    else draw();
   }
 }
 
@@ -481,12 +416,15 @@ class LayerShadowNode extends ShadowNode {
  */
 class SlabShadowNode extends ShadowNode {
   private target: { shadowMap: RenderTarget; depthTexture: DepthTexture } | null = null;
-  readonly kept = new Kept();
   constructor(light: Light, shadow: LightShadow, private readonly movers: Movers) {
     super(light, shadow);
   }
   renderShadow(frame: NodeFrame): void {
-    drawWithMovers(this, frame, this.movers, this.kept, -1, () => (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame));
+    const draw = (): void => (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame);
+    const m = this.movers;
+    m.count.slab++;
+    if (m.exclude && m.set.size > 0) drawKept(frame, (o) => !m.set.has(o), draw);
+    else draw();
   }
   setup(builder: NodeBuilder) {
     return bareShadowSetup(this, builder);
@@ -494,8 +432,6 @@ class SlabShadowNode extends ShadowNode {
   setupRenderTarget(shadow: LightShadow, builder: NodeBuilder) {
     if (!this.target) {
       this.target = (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder);
-      // 32-bit float depth (on this Mac what depth24plus was already): WebGPU copies it, for the moving casters (Kept)
-      this.target.depthTexture.type = FloatType;
       if (typeof location === 'undefined' || new URLSearchParams(location.search).get('slabmap') !== 'rgba') {
         this.target.shadowMap.texture.format = RedFormat;
         this.target.shadowMap.texture.type = UnsignedByteType;
@@ -503,6 +439,40 @@ class SlabShadowNode extends ShadowNode {
     }
     return this.target;
   }
+}
+
+/** The movers' own map (Movers): drawn with them alone; its target as the slab's (one-byte colour), so their casters
+ *  draw with the pipelines the reveal made for the slab's map. */
+class MoversShadowNode extends ShadowNode {
+  private target: { shadowMap: RenderTarget; depthTexture: DepthTexture } | null = null;
+  constructor(light: Light, shadow: LightShadow, private readonly movers: Movers) {
+    super(light, shadow);
+  }
+  renderShadow(frame: NodeFrame): void {
+    const m = this.movers;
+    m.count.own++;
+    drawKept(frame, (o) => m.set.has(o), () => (ShadowNode.prototype as unknown as { renderShadow: (f: NodeFrame) => void }).renderShadow.call(this, frame));
+  }
+  setup(builder: NodeBuilder) {
+    return bareShadowSetup(this, builder);
+  }
+  setupRenderTarget(shadow: LightShadow, builder: NodeBuilder) {
+    if (!this.target) {
+      this.target = (ShadowNode.prototype as unknown as { setupRenderTarget: (s: LightShadow, b: NodeBuilder) => { shadowMap: RenderTarget; depthTexture: DepthTexture } }).setupRenderTarget.call(this, shadow, builder);
+      if (typeof location === 'undefined' || new URLSearchParams(location.search).get('slabmap') !== 'rgba') {
+        this.target.shadowMap.texture.format = RedFormat;
+        this.target.shadowMap.texture.type = UnsignedByteType;
+      }
+    }
+    return this.target;
+  }
+}
+
+interface MoversPart {
+  light: DirectionalLight;
+  node: ShadowNode;
+  /** 1 while they have their own map (Movers), else 0: the receivers skip it */
+  on: UniformNode<'float', number>;
 }
 
 interface NearPart {
@@ -541,6 +511,9 @@ class NearOrSlabShadow extends ShadowBaseNode {
     private readonly search: SearchSpec,
     /** Told once whether the near maps can be had: more sampled textures in every lit shader (renderer.ts). */
     private readonly usable: (yes: boolean) => void,
+    /** The movers' own map (Movers), and told once whether a shader can take it (a third more sampled texture). */
+    private readonly own: MoversPart,
+    private readonly ownUsable: (yes: boolean) => void,
   ) {
     super(light);
     // the maps draw themselves (their own nodes); nothing to do before a render here
@@ -554,6 +527,8 @@ class NearOrSlabShadow extends ShadowBaseNode {
     const device = (builder.renderer.backend as unknown as { device?: { limits: { maxSampledTexturesPerShaderStage: number } } }).device;
     const yes = !!device && device.limits.maxSampledTexturesPerShaderStage >= 16 + 2;
     this.usable(yes);
+    const ownYes = yes && !!device && device.limits.maxSampledTexturesPerShaderStage >= 16 + 3;
+    this.ownUsable(ownYes);
     // the maps below are set up bare (bareShadowSetup); the material's own function takes the result once
     const received = (builder.material as unknown as { receivedShadowNode?: (s: unknown) => unknown }).receivedShadowNode;
     if (!yes) return received ? Fn(() => received(this.slab) as never)() : this.slab;
@@ -622,6 +597,15 @@ class NearOrSlabShadow extends ShadowBaseNode {
         });
       };
       from(0);
+      // the movers' own map (Movers), inside its box: the darker of the two
+      if (ownYes) {
+        const own = this.own;
+        const uv = lightShadowMatrix(own.light).mul(vec4(shadowPositionWorld as never, 1)).xy;
+        const edge = min(min(uv.x, uv.y), min(uv.x.oneMinus(), uv.y.oneMinus()));
+        If(edge.greaterThan(0).and(own.on.greaterThan(0)), () => {
+          lit.assign(min(lit, own.node as never));
+        });
+      }
       return (received ? received(lit) : lit) as never;
     })();
   }
@@ -629,6 +613,7 @@ class NearOrSlabShadow extends ShadowBaseNode {
   dispose(): void {
     this.slab.dispose();
     for (const n of this.near) n.node.dispose();
+    this.own.node.dispose();
     super.dispose();
   }
 }
@@ -714,24 +699,35 @@ export function makeLight(
     };
   });
   const movers = new Movers();
-  /** The maps' kept depths (freed with the light). */
-  const kepts: Kept[] = [];
+  // the movers' own map (Movers): a light of its own pointing as the sun does, its box placed round them (placeOwn)
+  const ownLight = new DirectionalLight();
+  ownLight.name = 'island sun (the moving casters\' map)';
+  ownLight.castShadow = true;
+  const ownShadow = ownLight.shadow;
+  ownShadow.autoUpdate = false;
+  ownShadow.needsUpdate = false;
+  ownShadow.bias = 0;
+  ownShadow.normalBias = 0;
+  ownShadow.mapSize.set(MOVERS_SIZE, MOVERS_SIZE);
+  const ownTexelM = uniform(1);
+  const ownSteepest = uniform(0);
+  (ownShadow as unknown as { filterNode: unknown }).filterNode = softFilter(uniform(new Vector2(1 / MOVERS_SIZE, 1 / MOVERS_SIZE)), ownSteepest, ownTexelM, softLive);
+  const ownOn = uniform(0);
+  let ownUsable = false;
   if (nearWanted) {
     const array = new NearArray(NEAR_SIZE, cascades.length);
-    const slabNode = new SlabShadowNode(sun, sun.shadow, movers);
-    kepts.push(slabNode.kept);
     (sun.shadow as unknown as { shadowNode: unknown }).shadowNode = new NearOrSlabShadow(
       sun,
-      slabNode,
-      cascades.map((c, i) => {
-        const node = new LayerShadowNode(c.light, c.shadow, array, i, movers);
-        kepts.push(node.kept);
-        return { light: c.light, node, on: c.on, texelM: c.texelM, nextTexelM: c.nextTexelM };
-      }),
+      new SlabShadowNode(sun, sun.shadow, movers),
+      cascades.map((c, i) => ({ light: c.light, node: new LayerShadowNode(c.light, c.shadow, array, i, movers), on: c.on, texelM: c.texelM, nextTexelM: c.nextTexelM })),
       { shadow: sun.shadow, texel, texelM: slabTexelM, range: slabRange, steepest },
       (yes) => {
         nearUsable = yes;
         soft = yes;
+      },
+      { light: ownLight, node: new MoversShadowNode(ownLight, ownShadow, movers), on: ownOn },
+      (yes) => {
+        ownUsable = yes;
       },
     );
   }
@@ -993,70 +989,113 @@ export function makeLight(
     return refit;
   };
 
-  // ---- the moving casters (Movers): whether they moved since the last frame, and which maps that reaches
-  /** Without the engine's map nodes (?near=off, an island without near maps) or with ?moving=off (lab): a frame where
-   *  they moved redraws every map whole, as `ctx.shadows.dynamic` does. */
-  const keepsMovers = nearWanted && query?.get('moving') !== 'off';
+  // ---- the moving casters (Movers)
+  /** Lab: ?moving=off redraws every map whole on a frame they moved, as `ctx.shadows.dynamic` does; ?moving=freeze never
+   *  redraws a map for them (their shadow stays where it was drawn: the shadows' cost alone, against the two). */
+  const movingMode = query?.get('moving') ?? '';
   if (typeof window !== 'undefined') (window as unknown as { __shadowMovers?: unknown }).__shadowMovers = movers.count;
   let roots: Object3D[] = [];
   let seen = new Float32Array(256);
   let seenLength = -1;
   let now = new Float32Array(256);
+  /** each moving geometry's position version at its last bounding sphere (a rope rewritten each frame: its sphere is
+   *  found again when its points change) */
+  const sphereAt = new WeakMap<BufferGeometry, number>();
   const reach = new Box3();
   const lastReach = new Box3();
   const both = new Box3();
   const at = new Vector3();
   const corner = new Vector3();
-  /** Whether box b, seen down the light, falls in a near map's square. */
-  const touches = (c: Cascade, b: Box3): boolean => {
-    const cam = c.shadow.camera;
-    let x0 = Infinity;
-    let x1 = -Infinity;
-    let y0 = Infinity;
-    let y1 = -Infinity;
+  const span = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  /** box b seen down near map c's light, in its camera's units (span) */
+  /** box b seen down a light from camera cam, in its units (span) */
+  const seenBy = (cam: Camera, b: Box3): void => {
+    const inv = cam.matrixWorldInverse;
+    span.x0 = span.y0 = Infinity;
+    span.x1 = span.y1 = -Infinity;
     for (let i = 0; i < 8; i++) {
-      corner.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(cam.matrixWorldInverse);
-      x0 = Math.min(x0, corner.x);
-      x1 = Math.max(x1, corner.x);
-      y0 = Math.min(y0, corner.y);
-      y1 = Math.max(y1, corner.y);
+      corner.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(inv);
+      span.x0 = Math.min(span.x0, corner.x);
+      span.x1 = Math.max(span.x1, corner.x);
+      span.y0 = Math.min(span.y0, corner.y);
+      span.y1 = Math.max(span.y1, corner.y);
     }
-    return x1 >= cam.left && x0 <= cam.right && y1 >= cam.bottom && y0 <= cam.top;
+  };
+  /** Their own map's box round box b, down the light as it now points, its side a step of a square root of two (so it
+   *  keeps its size as they turn), its corner on its texel grid; drawn this frame. */
+  const placeOwn = (b: Box3): void => {
+    ownLight.target.position.set(0, centreY, 0);
+    ownLight.position.set(0, centreY, 0).addScaledVector(direction, lightReach);
+    ownLight.target.updateMatrixWorld();
+    ownLight.updateMatrixWorld();
+    const cam = ownShadow.camera;
+    ownShadow.updateMatrices(ownLight);
+    seenBy(cam, b);
+    const need = Math.max(4, 1.15 * Math.max(span.x1 - span.x0, span.y1 - span.y0));
+    const side = Math.pow(2, Math.ceil(2 * Math.log2(need) - 1e-9) / 2);
+    const tx = side / MOVERS_SIZE;
+    cam.left = Math.floor(((span.x0 + span.x1) / 2 - side / 2) / tx) * tx;
+    cam.right = cam.left + side;
+    cam.bottom = Math.floor(((span.y0 + span.y1) / 2 - side / 2) / tx) * tx;
+    cam.top = cam.bottom + side;
+    cam.near = camNear;
+    cam.far = camFar;
+    cam.updateProjectionMatrix();
+    const range = camFar - camNear;
+    ownShadow.bias = tx / range;
+    ownSteepest.value = (tx * 4) / range;
+    ownTexelM.value = tx;
+    ownShadow.updateMatrices(ownLight);
+    ownShadow.needsUpdate = true;
+    movers.count.side = side;
+  };
+  const invalidate = (): void => {
+    sun.shadow.needsUpdate = true;
+    for (const c of cascades) if (c.state.valid) c.shadow.needsUpdate = true;
   };
   const moving = (list: readonly Object3D[]): void => {
     if (list.length !== roots.length || list.some((o, i) => o !== roots[i])) {
-      // a caster joined or left them: every kept depth is wrong
+      // a caster joined them or left: the slab's map is drawn whole, with or without them as below
       roots = list.slice();
       seenLength = -1;
-      invalidate();
+      sun.shadow.needsUpdate = true;
     }
     movers.set.clear();
-    if (roots.length === 0) return;
-    // what they are this frame: every matrix under them (bones included), shown or not, instances; and where they reach
+    if (roots.length === 0) {
+      if (movers.exclude) invalidate();
+      movers.exclude = false;
+      ownOn.value = 0;
+      return;
+    }
+    // what they are this frame (every matrix under them, bones included; shown or not), and where their casting reaches
     let n = 0;
     reach.makeEmpty();
     for (const root of roots) {
       root.updateWorldMatrix(true, true);
       root.traverse((o) => {
-        if (keepsMovers) movers.set.add(o);
-        if (n + 19 > now.length) {
+        movers.set.add(o);
+        if (n + 18 > now.length) {
           const more = new Float32Array(now.length * 2);
           more.set(now.subarray(0, n));
           now = more;
         }
         now.set(o.matrixWorld.elements, n);
         n += 16;
-        const im = o as InstancedMesh;
         now[n++] = o.visible ? 1 : 0;
-        now[n++] = im.isInstancedMesh ? im.instanceMatrix.version : 0;
-        now[n++] = im.isInstancedMesh ? im.count : 0;
+        // points rewritten on the CPU (a rope between bodies) move it as a matrix does
+        const pos = (o as Mesh).isMesh ? ((o as Mesh).geometry.getAttribute('position') as unknown as { version?: number; data?: { version: number } } | undefined) : undefined;
+        const version = pos ? (pos.version ?? pos.data?.version ?? 0) : 0;
+        now[n++] = version;
         if ((o as Bone).isBone) reach.expandByPoint(at.setFromMatrixPosition(o.matrixWorld));
-        else if ((o as Mesh).isMesh) {
+        else if ((o as Mesh).isMesh && o.castShadow && !(o as Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh) {
+          // (a skinned body is reached by its bones; its geometry's sphere is its rest pose's)
           const g = (o as Mesh).geometry;
-          if (im.isInstancedMesh && !im.boundingSphere) im.computeBoundingSphere();
-          if (!im.isInstancedMesh && !g.boundingSphere) g.computeBoundingSphere();
-          const s = im.isInstancedMesh ? im.boundingSphere : g.boundingSphere;
-          if (s) {
+          if (!g.boundingSphere || sphereAt.get(g) !== version) {
+            g.computeBoundingSphere();
+            sphereAt.set(g, version);
+          }
+          const s = g.boundingSphere;
+          if (s && s.radius > 0) {
             at.copy(s.center).applyMatrix4(o.matrixWorld);
             const r = s.radius * o.matrixWorld.getMaxScaleOnAxis();
             reach.expandByPoint(corner.copy(at).addScalar(r)).expandByPoint(corner.copy(at).addScalar(-r));
@@ -1072,26 +1111,29 @@ export function makeLight(
     if (!reach.isEmpty()) reach.expandByScalar(1);
     both.copy(reach).union(lastReach);
     lastReach.copy(reach);
-    if (!moved) return;
-    if (!keepsMovers) return invalidate();
-    const ask = (sh: LightShadow): void => {
-      if (sh.needsUpdate) return;
-      sh.needsUpdate = true;
-      movers.cheap.add(sh);
-    };
-    ask(sun.shadow);
-    // a near map only where they are or were (the frame they leave it, their old shadow is drawn out)
-    for (const c of cascades) if (c.state.valid && c.on.value > 0 && touches(c, both)) ask(c.shadow);
+    const rc = movers.count.reach;
+    if (!reach.isEmpty()) [rc[0], rc[1], rc[2], rc[3], rc[4], rc[5]] = [reach.min.x, reach.min.y, reach.min.z, reach.max.x, reach.max.y, reach.max.z];
+    if (movingMode === 'freeze') {
+      movers.exclude = false;
+      return;
+    }
+    if (moved) movers.count.moved++;
+    // their own map, where the shaders take it (else, and with ?moving=off, every map whole on a frame they moved)
+    const own = movingMode !== 'off' && nearUsable && ownUsable && !reach.isEmpty();
+    if (own !== movers.exclude) {
+      // the slab's and near maps take them in or leave them out: drawn whole once
+      movers.exclude = own;
+      ownOn.value = own ? 1 : 0;
+      invalidate();
+      if (own) return placeOwn(both);
+    }
+    if (!own) {
+      if (moved) invalidate();
+      return;
+    }
+    // moved, or the light refitted (the slab's map is drawn this frame): their box again, drawn
+    if (moved || sun.shadow.needsUpdate) placeOwn(both);
   };
-  function invalidate(): void {
-    sun.shadow.needsUpdate = true;
-    movers.stale.add(sun.shadow);
-    for (const c of cascades)
-      if (c.state.valid) {
-        c.shadow.needsUpdate = true;
-        movers.stale.add(c.shadow);
-      }
-  }
 
   return {
     sun,
@@ -1110,10 +1152,8 @@ export function makeLight(
     moving,
     forCompile: () => {
       if (!nearWanted) return;
-      for (const c of cascades) {
-        c.shadow.needsUpdate = true;
-        movers.stale.add(c.shadow);
-      }
+      for (const c of cascades) c.shadow.needsUpdate = true;
+      ownShadow.needsUpdate = true;
     },
     slabOnly: (fn) => {
       if (sun.shadow.needsUpdate) return false;
@@ -1135,7 +1175,7 @@ export function makeLight(
     dispose: () => {
       sun.dispose();
       for (const c of cascades) c.light.dispose();
-      for (const k of kepts) k.dispose();
+      ownLight.dispose();
       fill.dispose();
       freeSky();
     },

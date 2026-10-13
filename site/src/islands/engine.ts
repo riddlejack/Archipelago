@@ -836,7 +836,7 @@ async function build(
     }
     // the slab's map, and the near map fitted to this frame's view (light.ts)
     light.update(governor.spec.shadow, camera, heightAt);
-    // the moving casters, drawn over each map's kept depth (light.ts, Movers); under `dynamic` every map is redrawn whole
+    // the moving casters: only the near maps holding them are redrawn when they move (light.ts, Movers); under `dynamic` every map is redrawn whole
     light.moving(ctx.shadows.dynamic ? NO_MOVERS : ctx.shadows.moving);
     if (ctx.shadows.dynamic || shadowsOwed()) light.invalidate();
     if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
@@ -1671,8 +1671,10 @@ async function build(
         place(k + 6);
         newFrame();
         const t0 = performance.now();
-        // a bench frame carries what a 60 Hz frame carries: two steps of the sea (island time stands still)
-        water?.advance(1 / 60);
+        // a bench frame carries what a 60 Hz frame carries: two steps of the sea (island time stands still, or with
+        // `clock` moves on by 1/60, the sea with it, so what moves by the island's time is drawn moving)
+        if (o.clock) t += 1 / 60;
+        else water?.advance(1 / 60);
         draw(1 / 60);
         const t1 = performance.now();
         if (mode === 'serial') await gpuDone();

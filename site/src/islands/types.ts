@@ -132,14 +132,16 @@
 //   `ctx.sunDirection` (a unit vector from the ground toward the light), `ctx.sun.color`, `ctx.sun.intensity`.
 //   The engine places the light and refits its shadow from `ctx.sunDirection` whenever it changes.
 //   The shadow map is drawn once and again only when the light moves, the tier changes or the island calls
-//   `ctx.shadows.invalidate()`. Moving casters (a dog team, a rider): `ctx.shadows.moving = [object, ...]`. Each map
-//   then keeps its depth drawn without them; on a frame where they moved (any matrix under them, bones included, a
-//   shown flag, an instanced mesh's matrices or count) that depth is copied back and they alone are drawn over it,
-//   into the slab's map and into each near map they are in or just left (light.ts, Movers). They cast in every map,
-//   far ones included; a frame they hold still costs nothing. A change to the list redraws every map whole once. A
-//   static caster that changes still calls invalidate(). Motion in a shader alone (no matrix) is not seen. Lab:
-//   ?moving=off redraws every map whole on a frame they moved (the old way). `ctx.shadows.dynamic = true` still
-//   redraws every map whole every frame (and the movers are then drawn as any caster).
+//   `ctx.shadows.invalidate()`. Moving casters (a dog team, a rider): `ctx.shadows.moving = [object, ...]`. While a
+//   near map in force holds them whole (in its square, clear of its fading edge) they are left out of the slab's map,
+//   and a frame where they moved (any matrix under them, bones included, or a shown flag) redraws only the near maps
+//   they are in or just left (light.ts, Movers); the slab's map, every caster on the slab, is not drawn for them.
+//   Where no near map holds them (a far orbit, tiers 3 and 4, ?near=off) they are in the slab's map and a frame they
+//   moved redraws every map whole, as `dynamic` does. A frame they hold still costs nothing. A change to the list,
+//   or their passing between the two cases, draws the slab's map whole once. A static caster that changes still calls
+//   invalidate(). Motion in a shader alone (no matrix) is not seen. Lab: ?moving=off redraws every map whole on a
+//   frame they moved (the old way); ?moving=freeze never redraws for them (their shadow left where it was drawn).
+//   `ctx.shadows.dynamic = true` still redraws every map whole every frame (the movers then cast as any caster).
 //   `ctx.fill` is a HemisphereLight, the low sky light that keeps faces turned from the sun dark, not black
 //   (`def.light.fill`). `def.light.exposure` is the tone-mapping exposure. No environment map is forced:
 //   `def.light.sky` asks for one, a small drawn sky (zenith, horizon, the ground's bounce, a glow round the
@@ -1437,7 +1439,7 @@ export interface IslandContext {
   shadows: {
     /** Redraw the shadow map every frame, every caster. Default false. Moving casters want `moving`. */
     dynamic: boolean;
-    /** Casters that move: drawn over each map's kept depth on a frame where they moved (LIGHT). Default []. */
+    /** Casters that move: on a frame where they moved, only the near maps they are in are redrawn while one holds them (LIGHT). Default []. */
     moving: Object3D[];
     /** Redraw the shadow map on the next frame. */
     invalidate: () => void;
@@ -1566,6 +1568,9 @@ export interface BenchOptions {
   move?: 'auto' | 'still' | 'turn' | 'fly';
   /** degrees a frame for 'turn' (0.5), metres a frame for 'fly' (0.25) */
   step?: number;
+  /** the island's time moves on by 1/60 a frame (default: it stands still), so what moves by it (Abisko's team, and
+   *  its shadow under ctx.shadows.moving) is timed moving */
+  clock?: boolean;
 }
 
 export interface IslandHandle {
