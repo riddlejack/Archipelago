@@ -262,6 +262,9 @@ export const iceDepth = uniform(1);
  *  before and after on one page: window.__abiskoIce.far) */
 const FAR_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('icefar') === 'old';
 export const iceFar = uniform(FAR_OLD ? 0 : 1);
+/** (for measuring, round seven A2) ?gab=ice,bubbles,hair,slot,jag,warp,facecracks,detail,lens,holes: parts of the top's shader left
+ *  out, so each part's cost is timed at a view (one fresh page per address); never on a visitor's address */
+export const GAB: ReadonlySet<string> = new Set(typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('gab') ?? '').split(','));
 if (typeof window !== 'undefined') {
   // (touch(): after setting depth or far on a paused island, so the top's bindings are refreshed: iceCracks.touch)
   (window as unknown as { __abiskoIce: object }).__abiskoIce = { depth: iceDepth, far: iceFar, touch: () => { for (const m of liveTops) m.aoMapIntensity += 1; } };
@@ -1042,6 +1045,7 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const size = terrain.size;
   const { xz, near, view, fld, t1, t2, g1, g2, click, dX, dY } = i;
   const uvI = i.uvI;
+  if (GAB.has('ice')) return { ice: v3(ICE_BODY[1].slice(1)), nIce: vec3(0, 1, 0) };
   // the view ray, refracted into the ice: metres sideways (away from the eye) for each metre down
   const sinI = length(view.xz);
   const sinR = sinI.div(ICE_N);
@@ -1052,7 +1056,7 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const exact = float(1).sub(smoothstep(F.net.margin * 0.45, F.net.margin * 0.9, aMax)).mul(iceDepth).toVar();
   const g = gathered();
   // the warp at the top (the jag): every look-up of the network below is made through it
-  const Vs = warpAt(F, xz, float(0), aMax).toVar();
+  const Vs = (GAB.has('warp') ? vec2(0) : warpAt(F, xz, float(0), aMax)).toVar();
   If(exact.greaterThan(0), () => {
     gatherTop(F, xz, v, dX, dY, g, Vs, aMax);
   });
@@ -1088,13 +1092,14 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const blob = smoothstep(0.76, 0.93, fld.x.mul(0.7).add(fld.w.mul(0.45))).mul(smoothstep(0.55, 0.85, w)).mul(t1.w.mul(0.05).add(0.02));
   // (near a crushed centre the cracks are packed wide with what was pushed into them)
   const crushNear = g.crushNear.mul(exact).toVar();
-  const pool = smoothstep(0.35, 0.75, jagTap(F, xz.div(0.23).add(0.17), log2(max(aMax.mul((2 * F.jag.image.width) / 0.23), 1))).z);
+  const pool = GAB.has('jag') ? float(0) : smoothstep(0.35, 0.75, jagTap(F, xz.div(0.23).add(0.17), log2(max(aMax.mul((2 * F.jag.image.width) / 0.23), 1))).z);
   const half = mix(float(0.0004), float(0.0016), w.mul(w)).mul(swell).add(blob).add(crushNear.mul(crushNear).mul(pool.mul(0.03).add(0.004)));
   const core = float(1).sub(smoothstep(half.sub(aa), half.add(aa), d)).mul(min(half.div(aa), 1).mul(0.5).add(0.5));
   // hairlines on the surface only, finer than the network: its own field, turned and mirrored so it has no edge,
   // in some plates and not others (on the grown network: the same field laid hex-stochastically, hairHex)
   let hair: N;
-  if (F.grown) {
+  if (GAB.has('hair')) hair = float(0);
+  else if (F.grown) {
     const jit = vec2(fld.x.sub(0.5), fld.w.sub(0.5)).mul((0.3 * 2.2) / F.grown.hairSize);
     const rx = vec2(dX.x.mul(0.94).sub(dX.y.mul(0.342)), dX.x.mul(0.342).add(dX.y.mul(0.94)));
     const ry = vec2(dY.x.mul(0.94).sub(dY.y.mul(0.342)), dY.x.mul(0.342).add(dY.y.mul(0.94)));
@@ -1122,14 +1127,14 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   // cores, a canvas's soft strokes several centimetres wide, only where they give out, as the far view's field does
   // for the lake's: blended in from a footprint of 3 mm they were a blurred band about ten times the trace's width,
   // October 10, "blurrier on top". Read through the warp, so the two lie where each other's are.)
-  const clickW = clickAt(uvI.sub(Vs.div(size))).mul(step(0.001, click.x.add(click.y).add(click.z)));
+  const clickW = GAB.has('slot') ? vec3(0) : clickAt(uvI.sub(Vs.div(size))).mul(step(0.001, click.x.add(click.y).add(click.z)));
   // (round a crushed centre the ice is broken small all through, and milkier)
   // (and over a few hands round it, a cloud of fine fractures: milky in patches)
-  const broken = smoothstep(0.3, 0.7, jagTap(F, xz.div(0.7).add(0.41), log2(max(aMax.mul((2 * F.jag.image.width) / 0.7), 1))).w);
+  const broken = GAB.has('jag') ? float(0) : smoothstep(0.3, 0.7, jagTap(F, xz.div(0.7).add(0.41), log2(max(aMax.mul((2 * F.jag.image.width) / 0.7), 1))).w);
   const milk = mix(farLift, g.milk.mul(1.25).add(crushNear.mul(0.35)).add(pow(crushNear, 0.35).mul(broken.mul(0.22).add(0.06))), exact);
   // (the bubbles are gone past a pixel of 5 mm: not worked out there)
   const bub = float(0).toVar();
-  If(aMax.lessThan(0.005), () => {
+  if (!GAB.has('bubbles')) If(aMax.lessThan(0.005), () => {
     bub.assign(bubbles(xz, v, aMax).mul(0.5));
   });
   // (the slot's lift beside a click's cracks is drawn flat; its sheets are the planes now, so it is only a tint)
@@ -1319,7 +1324,7 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const SIN = 0.45;
   // (the network through the warp, as on the top: the jag)
   const Vf = warpAt(F, E.xz, max(z, 0), px).toVar();
-  If(z.greaterThan(-0.01).and(z.lessThan(ICE_M + 0.02)), () => {
+  if (!GAB.has('facecracks')) If(z.greaterThan(-0.01).and(z.lessThan(ICE_M + 0.02)), () => {
     /** one plane where it meets the face (its line, from the cell the face is in) and behind it (its milk) */
     const visit = (S: N, id: N, shift: N, sIn: N, sOut: N, first: N, depthAt: (t: N) => N): void => {
       const rel = E.xz.sub(shift).sub(S.a).toVar();
