@@ -44,6 +44,7 @@ import type { Creased } from './crease';
 import { BY_KEY, surveyOf } from './generate';
 import { FAR_SINK, MO, type KitChunk, type LayInput, type LayOutput, type StackIn } from './kitlay';
 import type { LoftResult } from './loft';
+import { uploader } from '../upload';
 import { groundBounce, loadRockTextures, rockPaint, surfAlbedo, type RockTextures } from './material';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -216,8 +217,14 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       parent.add(m);
       return m;
     };
-    interface Live { k: number; sec: number; box: number[]; mesh: [Mesh | null, Mesh]; shown: number }
-    const live: Live[] = out.chunks.map((c) => ({ k: c.k, sec: c.sec, box: c.box, mesh: [null, make(c)], shown: 1 }));
+    interface Live { k: number; sec: number; box: number[]; mesh: [Mesh | null, Mesh]; shown: number; queued: boolean }
+    const live: Live[] = out.chunks.map((c) => ({ k: c.k, sec: c.sec, box: c.box, mesh: [null, make(c)], shown: 1, queued: false }));
+    // Buffers made ahead of the first draw (upload.ts; r7-flight): a stack's coarse chunks (2.3 to 3.7 MB each, five or
+    // six a stack shown in one frame) once the eye is within AHEAD_COARSE of the far level's switch, so they are made
+    // over the frames of the approach; a fine chunk (11 to 13 MB) as soon as the worker hands it back, shown only once
+    // made (the coarse one meanwhile). The coarse ones are not held back: the loft sinks behind them at the switch.
+    const up = uploader(ctx);
+    const AHEAD_COARSE = 150;
     // Both materials are first drawn when the eye comes within FAR_M (the coarse) and NEAR (the fine): at the reveal
     // (the start view, his vantage) every chunk is hidden, so one coarse chunk and a stand-in for the fine material
     // on its geometry are shown for the reveal's compile, and their pipelines are made then and not mid-flight
@@ -269,6 +276,7 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       const m = make(d.chunk);
       m.visible = false;
       L.mesh[0] = m;
+      up.queue(m);
       ctx.requestFrame();
     };
     const dist = (b: number[], x: number, y: number, z: number): number =>
@@ -279,6 +287,11 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
         const d = dist(list[k].box, c.x, c.y, c.z);
         const want = d < farM + (sunk[k] ? HYST : 0);
         if (want !== (sunk[k] === 1)) sinkStack(k, want);
+      }
+      for (const L of live) {
+        if (L.queued || dist(L.box, c.x, c.y, c.z) > farM + AHEAD_COARSE) continue;
+        L.queued = true;
+        up.queue(L.mesh[1]);
       }
       if (!asked) {
         let near: Live | null = null;
@@ -298,7 +311,7 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(ctx.camera.projectionMatrix, ctx.camera.matrixWorldInverse));
       for (const L of live) {
         const d = dist(L.box, c.x, c.y, c.z);
-        const want: number = !sunk[L.k] ? -1 : d < NEAR && L.mesh[0] ? 0 : 1;
+        const want: number = !sunk[L.k] ? -1 : d < NEAR && L.mesh[0] && up.ready(L.mesh[0]) ? 0 : 1;
         if (want !== L.shown) {
           if (L.shown >= 0) L.mesh[L.shown]!.visible = false;
           if (want >= 0) L.mesh[want]!.visible = true;
