@@ -256,7 +256,7 @@ export function growLip(I: LipInput): LipOutput {
       const n: V3 = [Math.cos(bS * RAD), -Math.sin(bS * RAD), 0];
       for (let k = 0; k < nr2; k++) {
         const P = edge[k], Q = edge[k + 1], rp = L + k * dr, rq = rp + dr;
-        const pb = hS(rp) - 0.3, qb = hS(rq) - 0.3;
+        const pb = hS(rp) - 0.45, qb = hS(rq) - 0.45;
         if (P[2] - hS(rp) < 0.01 && Q[2] - hS(rq) < 0.01) continue;
         const steps = 3;
         for (let s = 0; s < steps; s++) {
@@ -287,10 +287,13 @@ export function growLip(I: LipInput): LipOutput {
       for (let q = q0; q <= q1; q++) {
         const b = bS + j * dbT, r = L + q * drT;
         let h0: number, gO: number, s: number, key: number;
-        if (j <= 0 && q >= 0) { if (j === 0) { h0 = hS(r); gO = g(bS, r); key = r * 3; } else { h0 = hA(b); gO = g(b, L); key = b; } s = 0; if (j < 0 && q > 0) { h0 = -1e9; } }
-        else if (j <= 0) { h0 = hA(b); gO = g(b, L); s = L - r; key = b; }
-        else if (q >= 0) { h0 = hS(r); gO = g(bS, r); s = (b - bS) * RAD * r; key = r * 3; }
-        else { h0 = Math.min(hA(bS), hS(L)); gO = g(bS, L); s = Math.hypot(L - r, (b - bS) * RAD * L); key = bS; }
+        // (its line along the walls lies up to 20 cm under them, unevenly, so the wall's foot is not ruled)
+        const hSu = (r: number) => hS(r) - 0.1 * (1 + wob(r * 4.1 + 7));
+        const hAu = (b: number) => hA(b) - 0.08 * (1 + wob(b * 0.8 + 2));
+        if (j <= 0 && q >= 0) { if (j === 0) { h0 = hSu(r); gO = g(bS, r); key = r * 3; } else { h0 = hAu(b); gO = g(b, L); key = b; } s = 0; if (j < 0 && q > 0) { h0 = -1e9; } }
+        else if (j <= 0) { h0 = hAu(b); gO = g(b, L); s = L - r; key = b; }
+        else if (q >= 0) { h0 = hSu(r); gO = g(bS, r); s = (b - bS) * RAD * r; key = r * 3; }
+        else { h0 = Math.min(hAu(bS), hSu(L)); gO = g(bS, L); s = Math.hypot(L - r, (b - bS) * RAD * L); key = bS; }
         const l0 = Math.max(0, h0 - gO);
         const spread = Math.min(1.4, Math.max(0.35, 0.35 + 0.5 * l0)) * (1 + 0.2 * wob(key * 0.7 + 3));
         const t = s / spread;
