@@ -116,7 +116,7 @@ export interface Gulls {
   /** the lab's own clock for the birds (a strip stepped by hand while the island is paused); null gives it back */
   hold(t: number | null): void;
   /** bird i at time t: where, its heading (unit), its bank (radians) and how hard it flaps (0 to 1) */
-  state(i: number, t: number): { p: [number, number, number]; f: [number, number, number]; bank: number; flap: number; fold: number; legs: number };
+  state(i: number, t: number): { p: [number, number, number]; f: [number, number, number]; bank: number; flap: number; fold: number; legs: number; head: number; peck: number };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -199,13 +199,219 @@ function foldedAt(side: number, x: number, c: number, top: boolean): { p: [numbe
 
 /** the legs' hip, model metres (x by side) */
 const HIP: [number, number, number] = [0.03, -0.05, -0.02];
-/** the body's centre above the ground on its feet, model metres: a standing silver gull's belly about 7 cm up, on a
- *  tarsus of about 5 cm (the field guides' figures for the species; not measured here) */
-const STAND_H = 0.158;
+/** the standing bird's body centre above the ground on its feet, model metres: 9.6 cm at the silver gull's size, so
+ *  its belly (STAND below) is about 4.4 cm up and the red tarsus (TARSUS) all of the leg that shows; a silver gull
+ *  stands low (round seven; it was 10.3 cm on a thinner body, with 7 cm of leg showing) */
+const STAND_H = 9.6 * 0.01 / (0.93 / 1.42);
+/** the standing bird's tarsus, model metres (4.6 cm: the intertarsal joint just inside the belly's feathers) */
+const TARSUS = 4.6 * 0.01 / (0.93 / 1.42);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// THE STANDING BIRD'S OWN FORM (round seven; the brief P2: close up the standing bird was a faceted wedge with the
+// fliers' big bill, stilt legs and its wingtips as two black spikes). The fliers keep the lathe above, untouched; a bird
+// on the sand draws this body instead (part 5, swapped per instance by aBird2.z), folds its wings onto it (foldedStand)
+// and closes its tail (STAND_TAIL). Drawn at the silver gull's size in centimetres (+z forward, +y up, the body's
+// centre at 0) and scaled with the rest by the species' span. Its references: his frame at Gibson Steps
+// (australia-20260317-001: a round white head on a short neck, a smooth breast, the white eye in a red ring, a slender
+// red bill, the black wingtips with their white mirrors crossed over the tail and past it) and the field guides'
+// figures: length 40 to 45 cm, the bill (exposed culmen) about 3.6 to 4.2 cm and 1 cm deep at the gonys, the tarsus
+// about 5 cm, the iris white and the orbital ring, bill and legs red (Menkhorst et al., The Australian Bird Guide,
+// 2017; Higgins and Davies, HANZAB vol. 3, 1996). Here: 41.5 cm bill tip to tail tip, the wingtips 3 cm past the
+// tail, a bill of 3.9 cm, 0.8 cm deep at the gonys, 4.6 cm of tarsus showing, the crown 19 cm over the sand.
+// The surface is a smooth union of ellipsoids (body, breast, vent, head), a capsule (neck) and the bill's own sections,
+// cut into 31 rings of 16 (each ring where its slice's outline meets rays from the slice's middle) with normals from
+// the surface itself, so the body is round where the lathe was an octagon.
+
+/** model metres a centimetre at the silver gull's size */
+const CM = 0.01 / (0.93 / 1.42);
+type V3 = [number, number, number];
+/** an ellipsoid's distance (Quilez's bound), centre c, radii r, its long axis raised by `pitch` (radians, nose up) */
+function ell(x: number, y: number, z: number, c: V3, r: V3, pitch = 0): number {
+  let dy = y - c[1], dz = z - c[2];
+  if (pitch) { const cp = Math.cos(pitch), sp = Math.sin(pitch); const a = dy * cp - dz * sp; dz = dy * sp + dz * cp; dy = a; }
+  const dx = x - c[0];
+  const k0 = Math.hypot(dx / r[0], dy / r[1], dz / r[2]), k1 = Math.hypot(dx / (r[0] * r[0]), dy / (r[1] * r[1]), dz / (r[2] * r[2]));
+  return k1 > 1e-9 ? (k0 * (k0 - 1)) / k1 : -Math.min(r[0], r[1], r[2]);
+}
+function capsule(x: number, y: number, z: number, a: V3, b: V3, r: number): number {
+  const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2];
+  const h = Math.min(1, Math.max(0, (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz)));
+  return Math.hypot(px - bx * h, py - by * h, pz - bz * h) - r;
+}
+const smin = (a: number, b: number, k: number): number => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+const sstep = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** the bill's sections, cm: z, the culmen's height, the lower edge's (the gonys its lowest point), the half-width;
+ *  its base (the feathers' edge) at z 14.6, the tip hooked a little */
+const BILL: [number, number, number, number][] = [
+  [13.9, 7.2, 5.6, 0.56], [14.6, 6.9, 5.78, 0.45], [15.5, 6.68, 5.76, 0.38], [16.5, 6.47, 5.69, 0.32],
+  [17.3, 6.35, 5.57, 0.27], [17.9, 6.2, 5.68, 0.21], [18.25, 5.98, 5.67, 0.145], [18.5, 5.74, 5.61, 0.07],
+];
+/** the bill's section at z (Catmull-Rom through BILL): culmen, lower edge, half-width */
+function billSec(z: number): [number, number, number] {
+  const n = BILL.length;
+  let i = 0;
+  while (i < n - 2 && z > BILL[i + 1][0]) i++;
+  const p0 = BILL[Math.max(0, i - 1)], p1 = BILL[i], p2 = BILL[i + 1], p3 = BILL[Math.min(n - 1, i + 2)];
+  const t = Math.min(1, Math.max(0, (z - p1[0]) / (p2[0] - p1[0])));
+  const cr = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  return [cr(p0[1], p1[1], p2[1], p3[1]), cr(p0[2], p1[2], p2[2], p3[2]), Math.max(0.02, cr(p0[3], p1[3], p2[3], p3[3]))];
+}
+function billD(x: number, y: number, z: number): number {
+  const z0 = BILL[0][0], z1 = BILL[BILL.length - 1][0];
+  const [top, bot, hw] = billSec(Math.min(z1, Math.max(z0, z)));
+  const yc = (top + bot) / 2, hd = Math.max(0.02, (top - bot) / 2);
+  const d = (Math.hypot(x / hw, (y - yc) / hd) - 1) * Math.min(hw, hd);
+  const dz = Math.max(0, z - z1, z0 - z);
+  return dz > 0 ? Math.hypot(Math.max(d, 0), dz) : d;
+}
+/** the body without its head: body, breast and vent */
+function standCore(x: number, y: number, z: number): number {
+  let d = ell(x, y, z, [0, 0.1, 0], [4.5, 4.75, 10.8], 0.08);
+  d = smin(d, ell(x, y, z, [0, -0.6, 5.0], [4.3, 4.6, 6.3]), 2.5);
+  return smin(d, ell(x, y, z, [0, 0.6, -9.8], [2.6, 2.4, 4.5]), 2.0);
+}
+/** the whole standing body but the bill: with the neck and the round head */
+function standHead(x: number, y: number, z: number): number {
+  const d = smin(standCore(x, y, z), capsule(x, y, z, [0, 2.0, 9.0], [0, 5.6, 11.7], 2.45), 2.0);
+  return smin(d, ell(x, y, z, [0, 6.85, 12.35], [2.1, 2.3, 2.75]), 1.3);
+}
+/** the standing form leans forward and up a little (radians, about the body's centre): the back slopes down to the
+ *  wingtips as a standing gull's does */
+const TILT = 0.1;
+const tcos = Math.cos(TILT), tsin = Math.sin(TILT);
+/** a point of the tilted form into the form as drawn above (level), cm */
+const untilt = (y: number, z: number): [number, number] => [y * tcos - z * tsin, y * tsin + z * tcos];
+/** a point of the level form, tilted */
+const tilt = (p: V3): V3 => [p[0], p[1] * tcos + p[2] * tsin, -p[1] * tsin + p[2] * tcos];
+function standD(x: number, y: number, z: number): number {
+  const [yy, zz] = untilt(y, z);
+  return smin(standHead(x, yy, zz), billD(x, yy, zz), 0.45);
+}
+/** what the folded wings lie on: the body, and behind it the wings' own point over the tail (never drawn) */
+function hugD(x: number, y: number, z: number): number {
+  const [yy, zz] = untilt(y, z);
+  return smin(standCore(x, yy, zz), ell(x, yy, zz, [0, 1.45, -14.4], [2.4, 1.55, 10.3]), 2.0);
+}
+function gradOf(f: (x: number, y: number, z: number) => number, p: V3): V3 {
+  const h = 0.01;
+  const g: V3 = [f(p[0] + h, p[1], p[2]) - f(p[0] - h, p[1], p[2]), f(p[0], p[1] + h, p[2]) - f(p[0], p[1] - h, p[2]), f(p[0], p[1], p[2] + h) - f(p[0], p[1], p[2] - h)];
+  const l = Math.hypot(g[0], g[1], g[2]) || 1;
+  return [g[0] / l, g[1] / l, g[2] / l];
+}
+const standGrad = (p: V3): V3 => gradOf(standD, p);
+/** how far out along a ray the surface lies: f(t) < 0 inside; small steps, then halving */
+function rayOut(f: (t: number) => number, tMax = 16): number {
+  let d = f(0);
+  if (d >= 0) return 0;
+  let t0 = 0, t = 0;
+  while (t < tMax) {
+    t0 = t;
+    t += Math.min(0.3, Math.max(0.03, -d * 0.5));
+    d = f(t);
+    if (d >= 0) break;
+  }
+  for (let i = 0; i < 20; i++) { const m = (t0 + t) / 2; if (f(m) < 0) t0 = m; else t = m; }
+  return (t0 + t) / 2;
+}
+/** the middle of a slice's extent at x = 0 (cm), or null where the slice is empty */
+function sliceMid(f: (x: number, y: number, z: number) => number, z: number): [number, number] | null {
+  let lo = Infinity, hi = -Infinity;
+  for (let y = -8; y <= 13; y += 0.05) if (f(0, y, z) < 0) { if (y < lo) lo = y; hi = y; }
+  return lo <= hi ? [(lo + hi) / 2, (hi - lo) / 2] : null;
+}
+/** the rings' places along the level body, cm: closer where the neck, the face and the bill change fast (each cut
+ *  where the tilt puts that station on the body's axis, about the bill's height from the neck on) */
+const STAND_Z = [-13.8, -13.2, -12.0, -10.5, -8.5, -6.2, -3.8, -1.4, 1.0, 3.2, 5.0, 6.8, 8.3, 9.4, 10.3, 11.0, 11.7, 12.4, 13.1,
+  13.7, 14.2, 14.55, 14.85, 15.2, 15.7, 16.3, 16.9, 17.45, 17.9, 18.2, 18.4].map((z) => z * tcos - 6.3 * sstep(8, 12, z) * tsin);
+const NSIDE = 16;
+interface StandSlice { z: number; yc: number; rx: number; ry: number; ring: V3[] }
+let standCache: StandSlice[] | null = null;
+function standSlices(): StandSlice[] {
+  if (standCache) return standCache;
+  standCache = STAND_Z.map((z) => {
+    const [yc, ry] = sliceMid(standD, z) ?? [0, 0];
+    let rx = 0;
+    const ring: V3[] = [];
+    for (let j = 0; j < NSIDE; j++) {
+      const a = (j / NSIDE) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+      const t = rayOut((t) => standD(dx * t, yc + dy * t, z));
+      ring.push([dx * t, yc + dy * t, z]);
+      rx = Math.max(rx, Math.abs(dx * t));
+    }
+    return { z, yc, rx, ry, ring };
+  });
+  return standCache;
+}
+/** how much of the head's turn and peck a point takes: the head and bill whole, the neck between, the body none */
+const standHeadWeight = (p: V3): number => { const [y, z] = untilt(p[1], p[2]); return sstep(8.6, 11.2, z) * sstep(1.5, 4.5, y); };
+/** the head's turn is about the neck's foot, cm (y, z) */
+const STAND_PIVOT: [number, number] = [tilt([0, 3.0, 10.0])[1], tilt([0, 3.0, 10.0])[2]];
+function standColour(sp: GullSpecies, p: V3, g: V3): [number, number, number] {
+  const [x, y, z] = p;
+  const [yy, zz] = untilt(y, z);
+  if (zz > 14.3 && billD(x, yy, zz) < standHead(x, yy, zz)) return sp.bill;
+  // the mantle's grey between the folded wings
+  if (g[1] > 0.45 && z > -12 && z < 7.5) return sp.mantle;
+  return sp.white;
+}
+/** the eye on the head's side (his frame: a little above the gape, about 43% of the way from the bill's base to the
+ *  back of the head): its place, normal, two tangents, and the head's section for the far widening */
+function standEye(side: number): { p: V3; n: V3; u: V3; v: V3; w: V3 } {
+  const [, y, z] = tilt([0, 7.25, 12.6]);
+  const t = rayOut((t) => standD(side * t, y, z));
+  const p: V3 = [side * t, y, z], n = standGrad(p);
+  const ul = Math.hypot(n[2], n[0]) || 1;
+  const u: V3 = [n[2] / ul, 0, -n[0] / ul];
+  const v: V3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+  const s = standSlices().reduce((a, b) => (Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a));
+  return { p, n, u, v, w: [s.yc, s.rx, s.ry] };
+}
+/** the standing bird's closed tail, cm, in the tail plate's order (left and right at its base, right and left at its
+ *  end): narrower than the fliers' spread fan and under the wingtips */
+const STAND_TAIL: V3[] = ([[-1.5, 1.3, -11.0], [1.5, 1.3, -11.0], [1.9, 0.1, -21.0], [-1.9, 0.1, -21.0]] as V3[]).map(tilt);
+/** Where a wing's point lies folded on the standing body (model metres; x the span out, c the chord from the leading
+ *  edge, ci its column, top its upper surface): the arm a rounded patch at the side of the breast (the bend of the
+ *  wing in front), the hand back along the upper flank and over the rump, the primaries on the wings' own point over
+ *  the tail (hugD), so both hands close to one point 3 cm past the tail's end; the leading edge low, the trailing edge
+ *  high by the mantle; thickest a little above the lower edge (the coverts' and secondaries' stack). The upper surface
+ *  faces out, so its grey, the secondaries' white tips along the top and the black tips with their mirrors behind
+ *  are what a standing bird shows (his frame). */
+function foldedStand(side: number, x: number, c: number, ci: number, top: boolean): { p: V3; n: V3 } {
+  let z: number;
+  if (x <= WRIST[0]) {
+    const u = (x - 0.045) / (WRIST[0] - 0.045);
+    // (the front edge rounded: farthest forward a third of the way up, the bend of the wing)
+    const zf = c >= 0.35 ? 7.0 - 5.0 * ((c - 0.35) / 0.65) ** 1.6 : 7.0 - 2.0 * ((0.35 - c) / 0.35) ** 2;
+    z = zf * (1 - u) + 2.4 * u;
+  } else {
+    // (the last stretch, past the mirrors to the black tip, drawn out: the tip black, the mirrors a spot before it)
+    const v = (x - WRIST[0]) / (0.71 - WRIST[0]);
+    z = 2.4 - 24.6 * v ** 0.7 - 2.5 * sstep(0.9, 1, v);
+  }
+  const thLow = z > 3 ? -0.05 : z > -10 ? -0.05 + 0.3 * sstep(3, -10, z) : 0.25 - 0.6 * sstep(-10, -15, z);
+  const thHigh = 1.3 + 0.24 * sstep(-6, -14, z);
+  const th = thLow + (thHigh - thLow) * c;
+  // (z along the level form; its slice where the tilt has put it)
+  const zt = -1.45 * tsin + z * tcos;
+  const mid = sliceMid(hugD, zt);
+  let s: V3;
+  if (mid) {
+    const dx = side * Math.cos(th), dy = Math.sin(th);
+    const t = rayOut((t) => hugD(dx * t, mid[0] + dy * t, zt));
+    s = [dx * t, mid[0] + dy * t, zt];
+  } else s = tilt([0, 1.45, -24.7]);
+  const n = gradOf(hugD, s);
+  // (rising out of the body at the front row; the trailing edge's white tucked under the mantle forward of the
+  // tertials, so it shows only as their crescent at the back of the grey)
+  const tuck = c > 0.99 && top ? 1 - sstep(-3, -6.5, z) : 0;
+  const lift = top ? (0.15 + 0.3 * SHAPE[ci]) * (0.25 + 0.75 * sstep(0.045, 0.2, x)) - tuck * 0.5 : -0.05;
+  const p: V3 = [(s[0] + n[0] * lift) * CM, (s[1] + n[1] * lift) * CM, (s[2] + n[2] * lift) * CM];
+  return { p, n: top ? n : [-n[0], -n[1], -n[2]] };
+}
 /** a walking step for a bird of the silver gull's size, metres */
 const STEP_M = 0.055;
 
-function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
+function gullGeometry(sp: GullSpecies, standing = false): THREE.BufferGeometry {
   const k = sp.span / 1.42;
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const fold: number[] = [], foldN: number[] = [], wid: number[] = [];
@@ -263,7 +469,9 @@ function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
   {
     const T: [number, number, number][] = [[-0.042, 0.016, -0.16], [0.042, 0.016, -0.16], [0.068, 0.006, -0.33], [-0.068, 0.006, -0.33]];
     for (const [s, dy] of [[1, 0.003], [-1, -0.003]] as const) {
-      const v = T.map(([x, y, z]) => vert(x, y + dy, z, sp.white, 2));
+      // (its f: the standing bird's closed tail, STAND_TAIL; the fliers' spread fan is the position)
+      const v = T.map(([x, y, z], i) => vert(x, y + dy, z, sp.white, 2,
+        standing ? [STAND_TAIL[i][0] * CM, STAND_TAIL[i][1] * CM + dy, STAND_TAIL[i][2] * CM] : undefined));
       tri(v[0], v[1], v[2], [0, s, 0]);
       tri(v[0], v[2], v[3], [0, s, 0]);
     }
@@ -289,7 +497,7 @@ function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
             if (x >= 0.58 && c > 0.15) colr = sp.tips;
             if (x >= 0.66 && x < 0.705 && c > 0.1 && c < 0.6) colr = sp.white;
           }
-          const f = foldedAt(side, x, c, top);
+          const f = standing ? foldedStand(side, x, c, ci, top) : foldedAt(side, x, c, top);
           row.push(vert(side * x, y, z, colr, 1, f.p, f.n, [(le + te) / 2, le - te, th * 1.35]));
         });
         grid.push(row);
@@ -331,6 +539,74 @@ function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
     tri(v[0], v[1], v[2], [0, 1, 0]);
     tri(v[0], v[2], v[3], [0, 1, 0]);
   }
+  // the standing bird's own body (part 5): only where an island has birds on the sand
+  const n5: [number, number[]][] = [];
+  if (standing) {
+    const toM = (p: V3): V3 => [p[0] * CM, p[1] * CM, p[2] * CM];
+    const SL = standSlices();
+    const ringsS: number[][] = [];
+    for (const s of SL) {
+      const ring: number[] = [];
+      for (const p of s.ring) {
+        const g = standGrad(p);
+        const v = vert(...toM(p), standColour(sp, p, g), 5, [standHeadWeight(p), 0, 0], [0, 1, 0], [s.yc * CM, s.rx * CM, s.ry * CM]);
+        n5.push([v, g]);
+        ring.push(v);
+      }
+      ringsS.push(ring);
+    }
+    const NS = ringsS[0].length;
+    for (let r = 0; r + 1 < ringsS.length; r++) {
+      for (let j = 0; j < NS; j++) {
+        const a = ringsS[r][j], b = ringsS[r][(j + 1) % NS], c = ringsS[r + 1][j], d = ringsS[r + 1][(j + 1) % NS];
+        const am = ((j + 0.5) / NS) * Math.PI * 2;
+        const o: [number, number, number] = [Math.cos(am), Math.sin(am), 0];
+        tri(a, b, d, o);
+        tri(a, d, c, o);
+      }
+    }
+    // the ends: the vent's point and the bill's tip
+    const s0 = SL[0], s1 = SL[SL.length - 1];
+    const e0: V3 = [0, s0.yc, s0.z - 0.3], e1: V3 = tilt([0, BILL[BILL.length - 1][2] + 0.04, BILL[BILL.length - 1][0] + 0.05]);
+    const v0 = vert(...toM(e0), sp.white, 5, [0, 0, 0], [0, 1, 0], [s0.yc * CM, s0.rx * CM, s0.ry * CM]);
+    const v1 = vert(...toM(e1), sp.bill, 5, [1, 0, 0], [0, 1, 0], [s1.yc * CM, s1.rx * CM, s1.ry * CM]);
+    n5.push([v0, [0, 0, -1]], [v1, [0, 0, 1]]);
+    for (let j = 0; j < NS; j++) {
+      tri(ringsS[0][j], ringsS[0][(j + 1) % NS], v0, [0, 0, -1]);
+      const L = ringsS[ringsS.length - 1];
+      tri(L[j], L[(j + 1) % NS], v1, [0, 0, 1]);
+    }
+    // the eyes: a white iris with a black pupil in a red ring, laid on the head (a hint at 3 m: 8 mm across)
+    for (const side of [1, -1]) {
+      const e = standEye(side);
+      const R = [0, 0.1, 0.14, 0.26, 0.3, 0.4];
+      const iris: [number, number, number] = [0.72, 0.71, 0.64], pupil: [number, number, number] = [0.012, 0.012, 0.014];
+      const C = [pupil, pupil, iris, iris, sp.bill, sp.bill];
+      const SEG = 6;
+      const ids: number[][] = [];
+      R.forEach((r, ri) => {
+        const ring: number[] = [];
+        for (let j = 0; j < (ri === 0 ? 1 : SEG); j++) {
+          const a = (j / SEG) * Math.PI * 2;
+          const q: V3 = [0, 1, 2].map((i) => e.p[i] + (e.u[i] * Math.cos(a) + e.v[i] * Math.sin(a)) * r) as V3;
+          const d = standD(...q), g = standGrad(q);
+          const s: V3 = [0, 1, 2].map((i) => q[i] - g[i] * (d - 0.03)) as V3;
+          const v = vert(...toM(s), C[ri], 5, [1, 0, 0], [0, 1, 0], [e.w[0] * CM, e.w[1] * CM, e.w[2] * CM]);
+          n5.push([v, standGrad(s)]);
+          ring.push(v);
+        }
+        ids.push(ring);
+      });
+      for (let j = 0; j < SEG; j++) tri(ids[0][0], ids[1][j], ids[1][(j + 1) % SEG], e.n);
+      for (let r = 1; r + 1 < ids.length; r++) {
+        for (let j = 0; j < SEG; j++) {
+          const a = ids[r][j], b = ids[r][(j + 1) % SEG], c = ids[r + 1][j], d = ids[r + 1][(j + 1) % SEG];
+          tri(a, b, d, e.n);
+          tri(a, d, c, e.n);
+        }
+      }
+    }
+  }
   // winding: every triangle faces the way it was meant to (outward)
   for (let t = 0; t < idx.length; t += 3) {
     const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]];
@@ -348,6 +624,9 @@ function gullGeometry(sp: GullSpecies): THREE.BufferGeometry {
   g.setAttribute('aWide', new THREE.Float32BufferAttribute(wid, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  // (the standing body's normals from its own surface, smooth across the rings)
+  const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
+  for (const [v, n] of n5) nrm.setXYZ(v, n[0], n[1], n[2]);
   return g;
 }
 const mix3 = (a: number[], b: number[], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -917,14 +1196,15 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   ctx.onDispose(() => tex.dispose());
 
   // ---- the mesh
-  const base = gullGeometry(o.species);
+  const base = gullGeometry(o.species, spots.length > 0);
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = base.index;
   for (const name of Object.keys(base.attributes)) geo.setAttribute(name, base.attributes[name]);
   const bird = new Float32Array(n * 4), bird2 = new Float32Array(n * 4);
   loops.forEach((l, i) => {
     bird.set([i, l.period, rand() * l.period, o.species.beatHz * (0.93 + rand() * 0.14)], i * 4);
-    bird2.set([rand() * 6.283, rand() * 6.283, 0, 0], i * 4);
+    // (z: 1 for a bird on the sand, which draws the standing body, its closed tail and short legs)
+    bird2.set([rand() * 6.283, rand() * 6.283, i >= nFly ? 1 : 0, 0], i * 4);
   });
   geo.setAttribute('aBird', new THREE.InstancedBufferAttribute(bird, 4));
   geo.setAttribute('aBird2', new THREE.InstancedBufferAttribute(bird2, 4));
@@ -959,7 +1239,16 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     return { tt, A, B, C, D, walkN, peckN, mPx, adj, groundY };
   };
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0 });
-  mat.colorNode = (attribute('aColor', 'vec4') as N).xyz.toVarying();
+  {
+    // a bird on the sand: of the hand's white only the mirrors of one row (x 0.665) stay; folded, the shared colours'
+    // other mirror vertices (rows 0.635 and 0.69) lie close before the tip, so the wing ended in a white smear; now
+    // the tip is black with one white mirror before it (his frame). The fliers' colours as made
+    const ac = attribute('aColor', 'vec4') as N, b2 = attribute('aBird2', 'vec4') as N;
+    const ax = abs((attribute('position', 'vec3') as N).x).div(o.species.span / 1.42);
+    const keep = step(0.655, ax).mul(step(ax, 0.675));
+    const row = step(0.6, ax).mul(float(1).sub(keep)).mul(step(0.5, ac.x)).mul(step(0.5, ac.w)).mul(step(ac.w, 1.5)).mul(step(0.5, b2.z));
+    mat.colorNode = select(row.greaterThan(0.5), vec3(...o.species.tips), ac.xyz).toVarying();
+  }
   {
     const hx = ctx.slab.width / 2, hz = ctx.slab.depth / 2;
     mat.maskNode = abs(positionWorld.x).lessThan(hx).and(abs(positionWorld.z).lessThan(hz));
@@ -983,7 +1272,9 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const isBody = float(1).sub(step(0.5, part));
     const isWing = step(0.5, part).mul(step(part, 1.5));
     const isLeg = step(2.5, part).mul(step(part, 3.5));
-    const isFoot = step(3.5, part);
+    const is5 = step(4.5, part); // the standing body
+    const isFoot = step(3.5, part).mul(float(1).sub(is5));
+    const stander = b2.z.greaterThan(0.5);
     // far off, every part held at least about a device pixel and a third across (a sliver under a pixel twinkles
     // as the samples catch it or miss it); the span stays true
     const wMin = mPx.mul(1.3 / k).toVar();
@@ -1026,14 +1317,16 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     // the body: widened far off; on the ground the head raised on its neck, turned to look round and down to peck
     const bx = p.x.div(k).mul(max(float(1), wMin.div(max(aW.y.mul(2), 1e-4))));
     const by = aW.x.add(py0.sub(aW.x).mul(max(float(1), wMin.div(max(aW.z.mul(2), 1e-4)))));
-    const hw = smoothstep(0.11, 0.17, pz0).mul(isBody);
+    // (the standing body: its head's share made with it, aFold.x; its head built raised, lowered only in flight)
+    const hw = select(is5.greaterThan(0.5), aF.x, smoothstep(0.11, 0.17, pz0).mul(isBody));
     const pk = sin(fract(peckN).mul(Math.PI)).toVar();
-    const hp = pk.mul(1.25).mul(hw), hy = C.z.mul(hw);
-    const hr = fold.mul(0.035).mul(hw);
-    const qy = by.add(hr).sub(0.035 + 0.0), qz = pz0.sub(fold.mul(0.01).mul(hw)).sub(0.13);
+    const hp = pk.mul(select(is5.greaterThan(0.5), float(0.75), float(1.25))).mul(hw), hy = C.z.mul(hw);
+    const hr = select(is5.greaterThan(0.5), fold.sub(1).mul(0.025), fold.mul(0.035)).mul(hw);
+    const pvY = select(is5.greaterThan(0.5), float(STAND_PIVOT[0] * CM), float(0.035)), pvZ = select(is5.greaterThan(0.5), float(STAND_PIVOT[1] * CM), float(0.13));
+    const qy = by.add(hr).sub(pvY), qz = pz0.sub(select(is5.greaterThan(0.5), fold.sub(1).mul(0.01), fold.mul(0.01)).mul(hw)).sub(pvZ);
     const cph = cos(hp), sph = sin(hp), cy = cos(hy), sy = sin(hy);
     const ry1 = qy.mul(cph).sub(qz.mul(sph)), rz1 = qy.mul(sph).add(qz.mul(cph));
-    const bodyP = vec3(bx.mul(cy).add(rz1.mul(sy)), ry1.add(0.035), bx.negate().mul(sy).add(rz1.mul(cy)).add(0.13));
+    const bodyP = vec3(bx.mul(cy).add(rz1.mul(sy)), ry1.add(pvY), bx.negate().mul(sy).add(rz1.mul(cy)).add(pvZ));
     const ny1 = nl.y.mul(cph).sub(nl.z.mul(sph)), nz1b = nl.y.mul(sph).add(nl.z.mul(cph));
     const bodyN = vec3(nl.x.mul(cy).add(nz1b.mul(sy)), ny1, nl.x.negate().mul(sy).add(nz1b.mul(cy)));
 
@@ -1048,16 +1341,20 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     const Fg = vec3(side.mul(0.034), gRel.add(0.004).add(lift), zf);
     const Fa = H.add(vec3(0, legs.mul(-0.11).sub(0.01), legs.mul(-0.045)));
     const Ft = mix(Fa, Fg, contact).toVar() as N;
-    const J = H.add(Ft).mul(0.5).add(vec3(0, 0, -0.02));
+    // (on the sand the standing bird's intertarsal joint is a tarsus over its foot, just in the belly's feathers)
+    const J0 = H.add(Ft).mul(0.5).add(vec3(0, 0, -0.02));
+    const J = select(stander, mix(J0, vec3(side.mul(0.032), Ft.y.add(TARSUS), Ft.z.sub(0.006)), contact), J0);
     const tL = aF.y, ang = aF.z;
     const ringC = select(tL.lessThan(0.25), H, select(tL.lessThan(0.75), J, Ft));
-    const rr = select(tL.lessThan(0.25), float(0.011), float(0.0055));
+    const rr = select(tL.lessThan(0.25), select(stander, float(0.006), float(0.011)), select(stander, float(0.004), float(0.0055)));
     const legP = ringC.add(vec3(cos(ang).mul(rr), 0, sin(ang).mul(rr)));
     const legN = vec3(cos(ang), 0, sin(ang));
     const footP = Ft.add(vec3(aF.y, 0.003, aF.z).mul(max(legs, 0.05)));
 
-    let lp = mix(mix(bodyP, wingP, isWing), p.div(k), step(1.5, part)) as N; // (the tail as made)
-    let ln = mix(mix(bodyN, wingNf, isWing), nl, step(1.5, part)) as N;
+    // (the tail as made; a bird on the sand closes it as it folds its wings, aFold)
+    const tailP = select(stander.and(part.lessThan(2.5)), mix(p.div(k), aF, fold), p.div(k));
+    let lp = mix(mix(bodyP, wingP, isWing), tailP, step(1.5, part).mul(float(1).sub(is5))) as N;
+    let ln = mix(mix(bodyN, wingNf, isWing), nl, step(1.5, part).mul(float(1).sub(is5))) as N;
     // the body tips forward to peck, about the hip
     const bp = pk.mul(0.45);
     const cbp = cos(bp), sbp = sin(bp);
@@ -1065,6 +1362,8 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     lp = vec3(lp.x, ly.mul(cbp).sub(lz.mul(sbp)).add(HIP[1]), ly.mul(sbp).add(lz.mul(cbp)).add(HIP[2]));
     ln = vec3(ln.x, ln.y.mul(cbp).sub(ln.z.mul(sbp)), ln.y.mul(sbp).add(ln.z.mul(cbp)));
     lp = mix(mix(lp, legP, isLeg), footP, isFoot).mul(k);
+    // a flier draws the lathe, a bird on the sand its own body: the other one's triangles all go to one point
+    lp = select(select(stander, isBody, is5).greaterThan(0.5), vec3(0, 0, 0), lp);
     ln = normalize(mix(mix(ln, legN, isLeg), vec3(0, 1, 0), isFoot));
     // (the body rides a little against the stroke)
     const bob = flap.mul(0.012).mul(sp).negate().mul(k);
@@ -1180,7 +1479,7 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
       const f = ((((t + t0) / l.period) % 1) + 1) % 1 * S;
       const i0 = Math.floor(f), w = f - i0, i1 = (i0 + 1) % S;
       const L = (a: Float32Array, c: number) => a[i0 * 4 + c] + (a[i1 * 4 + c] - a[i0 * 4 + c]) * w;
-      return { p: [L(l.A, 0), L(l.A, 1), L(l.A, 2)], f: [L(l.B, 0), L(l.B, 1), L(l.B, 2)], bank: L(l.A, 3), flap: L(l.B, 3), fold: L(l.C, 0), legs: L(l.D, 0) };
+      return { p: [L(l.A, 0), L(l.A, 1), L(l.A, 2)], f: [L(l.B, 0), L(l.B, 1), L(l.B, 2)], bank: L(l.A, 3), flap: L(l.B, 3), fold: L(l.C, 0), legs: L(l.D, 0), head: L(l.C, 2), peck: Math.sin((((L(l.C, 3) % 1) + 1) % 1) * Math.PI) };
     },
     hold(t) {
       lab = t;
