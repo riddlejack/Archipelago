@@ -486,7 +486,8 @@ export function makeNearRipples(
   // (lab: the bake's time, ms, on window.__nearBake)
   if (typeof window !== "undefined" && /\/lab\//.test(window.location?.pathname ?? ""))
     (window as unknown as { __nearBake: number }).__nearBake = performance.now() - t0;
-  const slopeTex = baked.map((b, i) => texture(textureOf(b.slope, BANDS[i].n, 2, `near ripples ${i} slope`)));
+  const slopeMaps = baked.map((b, i) => textureOf(b.slope, BANDS[i].n, 2, `near ripples ${i} slope`));
+  const slopeTex = slopeMaps.map((t) => texture(t));
   const hessTex = baked.map((b, i) => texture(textureOf(b.hess, BANDS[i].n, 4, `near ripples ${i} hessian`)));
   const pad = (a: number[]): number[] => Array.from({ length: LEVELS }, (_, i) => a[Math.min(i, a.length - 1)]);
   // what a level loses of the slope variance, and keeps of the Hessian's
@@ -524,9 +525,11 @@ export function makeNearRipples(
   update(0);
   const on = uniform(1);
   const gate = uniform(1);
-  // (lab: window.__near holds on and gate, for one-page timings)
+  /** lab: 1 skips the slopes' reads, 2 the caustic's (the parts' costs in one page) */
+  const part = uniform(0);
+  // (lab: window.__near holds on, gate, part and the slope maps (their anisotropy), for one-page timings)
   if (typeof window !== "undefined" && /\/lab\//.test(window.location?.pathname ?? ""))
-    (window as unknown as { __near: { on: unknown; gate: unknown } }).__near = { on, gate };
+    (window as unknown as { __near: unknown }).__near = { on, gate, part, slopeMaps };
   /** skip where `x` is under `min`, while the gate is on */
   const held = (x: TslNode, min: number): TslNode => x.greaterThan(min).or(gate.lessThan(0.5));
   type Copy = (typeof copies)[number][number];
@@ -565,7 +568,7 @@ export function makeNearRipples(
         const bandLost: TslNode = weight.mul(weight).mul(mss[b]).toVar();
         // (read only where the pixel holds some of the band: past a footprint of the longest wave over 2 BIAS its
         // mips hold under a fifth of it)
-        let read: TslNode = foot.lessThan(BANDS[b].hi / (2 * BIAS)).and(on.greaterThan(0.5));
+        let read: TslNode = foot.lessThan(BANDS[b].hi / (2 * BIAS)).and(on.greaterThan(0.5)).and(part.notEqual(1));
         if (b === 1) read = read.and(held(weight, LONG_MIN));
         if (amp) read = read.and(held(amp, AMP_MIN));
         If(read, () => {
@@ -654,7 +657,8 @@ export function makeNearRipples(
           .lessThan(BANDS[0].hi / (2 * BIAS))
           .or(foot.lessThan(BANDS[1].hi / (2 * BIAS)).and(longRead))
           .and(amp.greaterThan(1e-3))
-          .and(on.greaterThan(0.5)),
+          .and(on.greaterThan(0.5))
+          .and(part.notEqual(2)),
         () => {
           const H: TslNode = vec3(0, 0, 0).toVar();
           const held: TslNode = float(0).toVar();
