@@ -27,7 +27,7 @@
 import * as THREE from 'three/webgpu';
 import type { Env } from './env';
 import { iceCracks } from './ground';
-import { CLICK_K, CLICK_MAX, CLICK_SEG, CLICK_SLOTS, iceClick } from './ice';
+import { CLICK_K, CLICK_MAX, CLICK_SEG, CLICK_SLOTS, iceClick, iceClickWin } from './ice';
 import { ICE_M, SEG, depthOf, laySheets, simplify } from './ground-tex';
 import type { Terrain } from './terrain';
 
@@ -68,6 +68,26 @@ const DRAW_HZ = ((): number => {
 /** (an asked rate is kept within a few ms of a frame's jitter, so 30 is every other frame at 60 Hz, never every third) */
 const DRAW_SLACK = DRAW_HZ === 72 ? 1e-4 : 0.002;
 const HEAL_HZ = 30;
+/** Round seven (A1, Jack, October 12, accepted a steady 60 fps for Abisko, clicks included): a fracture that is
+ *  growing or healing is drawn into a window of its own, WIN_PX a side on the canvas's 64 px grid, and on a frame that
+ *  changes it the window alone goes to the GPU (4 MB and its mips) and is copied there into the canvas's texture, level
+ *  by level for levels 0 to WIN_LEVELS - 1 (its corner on the 64 px grid, so each level's texels are the same texels);
+ *  before, the whole canvas (2816 x 2260 on the 100 m cut, 24 MB) went up with its 12 mips made again, every frame
+ *  for about 1.2 s a click and at 30 a second while one heals. The levels past 6 (a texel of 1.9 m and coarser) keep
+ *  what the last whole upload left. Two windows; a third fracture changing at once, one larger than a window, or the
+ *  still tier draw as before. ?clickwin=read: the ice reads the windows itself while they change (ice.ts
+ *  iceClickWin; WebGPU only, where the shader may sample four more textures) and the copy waits for the end.
+ *  ?clickwin=off: as before everywhere.
+ *  Timed by A2 (round seven) under the lock at his start view, ABBA on one page, 10 real clicks a mode, the frames in
+ *  the 1.5 s after each against the block's own quiet 2 s: on WebGL2 (tier 1, two runs) the old way lost 8 to 14 points
+ *  of the frames drawn after a click and the window 6 to none (+5); on WebGPU (tier 1) the window lost 7 and 19 points
+ *  and the old way 7 and none, its GPU median up 3.7 and 16 ms after a click against 0.3 and 2.8. So the windows are
+ *  the default on WebGL2 only, and WebGPU draws as before; ?clickwin=on takes the windows on either backend. */
+const WIN_ASKED = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('clickwin');
+const WIN_ON: boolean | null = WIN_ASKED === 'off' ? false : WIN_ASKED === 'on' || WIN_ASKED === 'read' ? true : null;
+const WIN_PX = 1024;
+const WIN_STEP = 64;
+const WIN_LEVELS = 7;
 /** the spacing of the grain in a primary's lit sheet, metres */
 const GRAIN = 0.24;
 /** and of the streaks at the edge of the snow cleared along a primary, metres */
@@ -235,12 +255,40 @@ interface Fracture {
   planes: Float32Array;
   slot: number;
   hitClock: number;
+  /** the window it is drawn into while it changes (round seven), or null */
+  win: Win | null;
+}
+
+/** what the fold reads of three's WebGL2 backend (three 0.186; not in its types) */
+interface GLBackend {
+  isWebGLBackend?: boolean;
+  gl: WebGL2RenderingContext;
+  state: {
+    currentBoundFramebuffers: Record<number, WebGLFramebuffer | null>;
+    bindFramebuffer(target: number, fb: WebGLFramebuffer | null): boolean;
+    bindTexture(type: number, tex: WebGLTexture): void;
+    unbindTexture(): void;
+  };
+  get(t: THREE.Texture): { textureGPU: WebGLTexture };
+}
+
+/** a window over the canvas (round seven): its own small canvas and texture, its corner on the canvas (px) */
+interface Win {
+  k: number;
+  cv: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  tex: THREE.CanvasTexture;
+  x: number;
+  y: number;
+  owner: Fracture | null;
+  changed: boolean;
+  fold: boolean;
 }
 
 /** how long after its tip has passed a crack is still going down (ice.ts CLICK_GROW_S) */
 const SINK_S = 0.9;
 
-export function createCrack(terrain: Terrain, env: Env): Crack {
+export function createCrack(terrain: Terrain, env: Env, renderer?: THREE.WebGPURenderer): Crack {
   const size = terrain.size;
   const half = size / 2;
   /** the slab's texel grid, px a side */
@@ -292,6 +340,13 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
   let redraws = 0;
   let driven = false;
   let gone = false;
+  /** (the test path: the clock held, so the island's frames do not move it) */
+  let held = false;
+  /** the windows in use (WIN_ON, else on WebGL2 only; the test path switches it between hits, to time both on one page) */
+  let winOn = WIN_ON ?? !!(renderer as unknown as { backend?: GLBackend } | undefined)?.backend?.isWebGLBackend;
+  const wins: Win[] = [];
+  let pokeOwed = false;
+  const wstat = { claims: 0, misses: 0, uploads: 0, copies: 0, folds: 0 };
   /** (the test path's clock: the longest update and the longest hit, ms) */
   const spent = { tick: 0, hit: 0 };
 
@@ -561,7 +616,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       aFine: 1, aSec: 1, aMain: 1, aClear: 1,
       wx: (env.uWind.value as THREE.Vector2).x, wz: (env.uWind.value as THREE.Vector2).y,
       patch: [], patchDrawn: 0, wedges: [], chips: [], blob: [],
-      planes: new Float32Array(0), slot: 0, hitClock: 0,
+      planes: new Float32Array(0), slot: 0, hitClock: 0, win: null,
     };
     // beside an old fracture the ice is already relieved: fewer primaries, shorter
     const relieved = nearest(x, z, 2.5, null);
@@ -993,7 +1048,8 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     f.patchDrawn = k;
   }
 
-  /** The canvas put together again inside a rectangle: black, then every fracture that reaches into it. */
+  /** The canvas put together again inside a rectangle: black, then every fracture that reaches into it; and so in
+   *  every window it reaches. Only a rectangle no window holds whole is owed to the GPU in the slot's whole canvas. */
   function redraw(x0: number, y0: number, x1: number, y1: number): void {
     if (!m) return;
     x0 = clamp(Math.floor(x0), 0, W);
@@ -1001,7 +1057,26 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     x1 = clamp(Math.ceil(x1), 0, W);
     y1 = clamp(Math.ceil(y1), 0, H);
     if (x1 <= x0 || y1 <= y0) return;
+    paint(m, 0, 0, x0, y0, x1, y1);
+    redraws++;
+    let inside = false;
+    for (const w of wins) {
+      if (!w.owner) continue;
+      const a = Math.max(x0, w.x);
+      const b = Math.max(y0, w.y);
+      const c = Math.min(x1, w.x + WIN_PX);
+      const d = Math.min(y1, w.y + WIN_PX);
+      if (c <= a || d <= b) continue;
+      paint(w.ctx, w.x, w.y, a, b, c, d);
+      w.changed = true;
+      if (a === x0 && b === y0 && c === x1 && d === y1) inside = true;
+    }
+    if (!inside) changed = true;
+  }
+  /** a rectangle of the slab's canvas (px) drawn into a 2D context whose corner is at (ox, oy) of it */
+  function paint(m: CanvasRenderingContext2D, ox: number, oy: number, x0: number, y0: number, x1: number, y1: number): void {
     m.save();
+    m.setTransform(1, 0, 0, 1, -ox, -oy);
     m.beginPath();
     m.rect(x0, y0, x1 - x0, y1 - y0);
     m.clip();
@@ -1062,8 +1137,6 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       }
     }
     m.restore();
-    redraws++;
-    changed = true;
   }
 
   /** A fracture brought to `age`: what its tips have run since the last frame is drawn, and the rectangle round it redrawn. */
@@ -1136,6 +1209,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     f.heal = 0;
     f.healFor = seconds;
     f.healDrawn = -1;
+    claim(f);
     iceClick.slot(f.slot, f.hitClock, clock, seconds);
     dropSegs(f);
   }
@@ -1145,6 +1219,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     dropSegs(f);
     relay();
     redraw(f.bx, f.by, f.bx + f.bw, f.by + f.bh);
+    if (f.win) f.win.fold = true;
     f.main.width = f.main.height = 0;
     f.clear.width = f.clear.height = 0;
   }
@@ -1172,6 +1247,127 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     poke();
   }
 
+  // ---- the windows (round seven, A1): see WIN_ON ----
+  /** a window for a fracture about to change, holding the whole picture over its square; null: draw as before */
+  function claim(f: Fracture): Win | null {
+    if (f.win) return f.win;
+    if (!winOn || !renderer || !m || env.tier >= 4) return null;
+    const x0 = Math.floor(Math.min(f.bx, f.cx - NODE) / WIN_STEP) * WIN_STEP;
+    const y0 = Math.floor(Math.min(f.by, f.cy - NODE) / WIN_STEP) * WIN_STEP;
+    const x1 = Math.ceil(Math.max(f.bx + f.bw, f.cx + NODE) / WIN_STEP) * WIN_STEP;
+    const y1 = Math.ceil(Math.max(f.by + f.bh, f.cy + NODE) / WIN_STEP) * WIN_STEP;
+    if (x1 - x0 > WIN_PX || y1 - y0 > WIN_PX) {
+      wstat.misses++;
+      return null;
+    }
+    let w = wins.find((o) => !o.owner);
+    if (!w && wins.length < 2) {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = WIN_PX;
+      const ctx = cv.getContext('2d', { alpha: false }) as CanvasRenderingContext2D;
+      const t = new THREE.CanvasTexture(cv);
+      t.flipY = false;
+      t.colorSpace = THREE.NoColorSpace;
+      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      t.magFilter = THREE.LinearFilter;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 16;
+      w = { k: wins.length, cv, ctx, tex: t, x: 0, y: 0, owner: null, changed: false, fold: false };
+      wins.push(w);
+    }
+    if (!w) {
+      wstat.misses++;
+      return null;
+    }
+    // the fracture's square in the middle of the window, on the grid, never before the canvas's corner
+    w.x = Math.max(0, x0 - Math.floor((WIN_PX - (x1 - x0)) / 2 / WIN_STEP) * WIN_STEP);
+    w.y = Math.max(0, y0 - Math.floor((WIN_PX - (y1 - y0)) / 2 / WIN_STEP) * WIN_STEP);
+    w.owner = f;
+    w.fold = false;
+    f.win = w;
+    // the whole picture over its square as it stands, the other fractures included (the window covers the canvas there)
+    paint(w.ctx, w.x, w.y, w.x, w.y, w.x + WIN_PX, w.y + WIN_PX);
+    w.changed = true;
+    if (iceClickWin.read) iceClickWin.set(w.k, w.tex, (win.x0 + w.x) / NS, (win.z0 + w.y) / NS, WIN_PX / NS, WIN_PX / NS);
+    pokeOwed = true;
+    wstat.claims++;
+    return w;
+  }
+  const box2 = new THREE.Box2();
+  const at2 = new THREE.Vector2();
+  let glRead: WebGLFramebuffer | null = null;
+  /** the window's picture into the canvas's texture on the GPU, level by level */
+  function copyIn(w: Win): void {
+    if (tex && renderer) {
+      // (three makes the whole chain again after a copy into level 0 of a texture that makes its own; the copies
+      // below carry the levels that change, so that is held off for them. The canvas's texture is brought up to date
+      // first, made with all its levels, and with its chain made if it is owed a whole upload; held off, three would
+      // make it with one level, or upload it without its chain)
+      renderer.initTexture(tex);
+      const own = tex.generateMipmaps;
+      tex.generateMipmaps = false;
+      const be = (renderer as unknown as { backend: GLBackend }).backend;
+      try {
+        if (be.isWebGLBackend) {
+          // WebGL2: three (0.186) blits a level above 0 to the rectangle from the copy's corner to (its width, its
+          // height), not to its corner plus them, so the levels go by hand: level 0 through three (which also takes
+          // both pictures to the GPU first), then each level read from the window's and copied in, three's own
+          // bindings put back
+          box2.min.set(0, 0);
+          box2.max.set(Math.min(WIN_PX, W - w.x), Math.min(WIN_PX, H - w.y));
+          at2.set(w.x, w.y);
+          renderer.copyTextureToTexture(w.tex, tex, box2, at2, 0, 0);
+          const gl = be.gl;
+          const st = be.state;
+          const src = be.get(w.tex).textureGPU;
+          const dst = be.get(tex).textureGPU;
+          glRead ??= gl.createFramebuffer();
+          const was = st.currentBoundFramebuffers[gl.READ_FRAMEBUFFER] ?? null;
+          st.bindFramebuffer(gl.READ_FRAMEBUFFER, glRead);
+          st.bindTexture(gl.TEXTURE_2D, dst);
+          for (let l = 1; l < WIN_LEVELS; l++) {
+            const dx = w.x >> l;
+            const dy = w.y >> l;
+            const cw = Math.min(WIN_PX >> l, (W >> l) - dx);
+            const ch = Math.min(WIN_PX >> l, (H >> l) - dy);
+            if (cw <= 0 || ch <= 0) continue;
+            gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, src, l);
+            gl.copyTexSubImage2D(gl.TEXTURE_2D, l, dx, dy, 0, 0, cw, ch);
+          }
+          gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+          st.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+          st.unbindTexture();
+        } else for (let l = 0; l < WIN_LEVELS; l++) {
+          const dx = w.x >> l;
+          const dy = w.y >> l;
+          const cw = Math.min(WIN_PX >> l, (W >> l) - dx);
+          const ch = Math.min(WIN_PX >> l, (H >> l) - dy);
+          if (cw <= 0 || ch <= 0) continue;
+          box2.min.set(0, 0);
+          box2.max.set(cw, ch);
+          at2.set(dx, dy);
+          renderer.copyTextureToTexture(w.tex, tex, box2, at2, l, l);
+        }
+      } finally {
+        tex.generateMipmaps = own;
+      }
+      wstat.copies++;
+    }
+  }
+  /** the window taken off when its fracture stops changing: read by the ice (?clickwin=read), copied in first */
+  function fold(w: Win): void {
+    if (iceClickWin.read) {
+      copyIn(w);
+      iceClickWin.set(w.k, null);
+    }
+    wstat.folds++;
+    if (w.owner) w.owner.win = null;
+    w.owner = null;
+    w.fold = false;
+    pokeOwed = true;
+  }
+
   function hit(x: number, z: number): boolean {
     if (gone || typeof document === 'undefined') return false;
     if (!(Math.abs(x) < half - 0.05 && Math.abs(z) < half - 0.05) || terrain.shoreAt(x, z) > HIT_SHORE) return false;
@@ -1189,6 +1385,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
     f.slot = 0;
     while (used.has(f.slot) && f.slot < CLICK_SLOTS - 1) f.slot++;
     fractures.push(f);
+    claim(f);
     planes(f);
     f.hitClock = clock;
     iceClick.slot(f.slot, clock, 1e9, 1);
@@ -1227,6 +1424,20 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       uploads++;
     }
     changed = false;
+    for (const w of wins) {
+      if (w.changed && w.owner) {
+        w.tex.needsUpdate = true;
+        pokeOwed = true;
+        wstat.uploads++;
+        // (copied in at once unless the ice reads the window; the copy takes the window to the GPU first)
+        if (!iceClickWin.read) copyIn(w);
+      }
+      w.changed = false;
+      // (the copy takes the window's last picture to the GPU first: three uploads a texture it copies from)
+      if (w.fold) fold(w);
+    }
+    if (pokeOwed) poke();
+    pokeOwed = false;
   }
 
   // ---- the cracks in depth: each line as planes, laid once at the hit; the ice grows them down by the clock ----
@@ -1336,7 +1547,10 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       for (let k = 0; k < Math.min(CLICK_K, l.length); k++) idsBuf[key * CLICK_K + k] = l[k];
     }
     iceClick.set(terrain, all, count, idsBuf);
-    changed = true;
+    // (the planes' textures reach the ice on the next poke; the canvas itself has not changed: before round seven
+    // this also took the whole canvas to the GPU at every hit; ?clickwin=off still does)
+    if (winOn) pokeOwed = true;
+    else changed = true;
   }
 
   /** seconds since the canvas was last drawn to while a fracture grows */
@@ -1364,6 +1578,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
             // (once, at the end, the whole of it: nothing a narrow rectangle missed is left behind)
             redraw(f.bx, f.by, f.bx + f.bw, f.by + f.bh);
             f.grown = true;
+            if (f.win) f.win.fold = true;
           }
         }
         if (f.age >= LINGER_S) startHeal(f, HEAL_S);
@@ -1387,7 +1602,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
   const piece: Crack = {
     update(dt: number): void {
       driven = true;
-      tick(dt);
+      if (!held) tick(dt);
     },
     hit,
     dispose(): void {
@@ -1404,6 +1619,14 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       }
       tex?.dispose();
       stand?.dispose();
+      for (const w of wins) {
+        if (w.owner && iceClickWin.read) iceClickWin.set(w.k, null);
+        w.tex.dispose();
+        w.cv.width = w.cv.height = 0;
+      }
+      wins.length = 0;
+      if (glRead) (renderer as unknown as { backend: GLBackend }).backend.gl.deleteFramebuffer(glRead);
+      glRead = null;
       terrain.ground.drawRange.count = Infinity;
       if (canvas) canvas.width = canvas.height = 0;
       canvas = null;
@@ -1419,7 +1642,6 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
 
   // ---- the test path (?crack=test): the piece runs itself until something else calls update() ----
   if (typeof location !== 'undefined' && typeof window !== 'undefined' && location.search.includes('crack=test')) {
-    let held = false;
     let last = performance.now();
     const loop = (now: number): void => {
       if (driven || gone) return;
@@ -1447,6 +1669,10 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       step(seconds: number): void {
         for (let left = seconds; left > 1e-6; left -= 1 / 120) tick(Math.min(1 / 120, left));
       },
+      /** (for measuring) the windows on or off for the hits that follow (?clickwin on one page) */
+      win(on: boolean): void {
+        winOn = on;
+      },
       /** (for measuring) upload the canvas as it is; redraw every fracture's rectangle without uploading */
       touch(): void {
         changed = true;
@@ -1464,7 +1690,7 @@ export function createCrack(terrain: Terrain, env: Env): Crack {
       },
       stats() {
         return {
-          active: piece.active, fractures: fractures.length, uploads, redraws, win: [win.x0, win.z0, W, H, NS],
+          active: piece.active, fractures: fractures.length, uploads, redraws, win: [win.x0, win.z0, W, H, NS], wins: { ...wstat, read: iceClickWin.read, on: wins.map((w) => (w.owner ? [w.x, w.y] : null)) },
           lines: fractures.map((f) => f.lines.length),
           ages: fractures.map((f) => +f.age.toFixed(2)),
           boxes: fractures.map((f) => [f.bx, f.by, f.bw, f.bh]),

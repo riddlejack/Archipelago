@@ -18,7 +18,7 @@ import { formFor } from './bake';
 import { snowTile, tillGrain, windField, type Relief } from './ground-tex';
 import { hexPatch, hexTile, neutral, vpMix } from './stochastic';
 import detailDoc from './data/snow-detail.json';
-import { clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3, type IceFields } from './ice';
+import { GAB, clickAt, iceFields, iceSection, iceSurface, liveTops, releaseIce, shown, v3, type IceFields } from './ice';
 
 export { iceCracks } from './ice';
 import { cellDepth, farCamera, farGround, frameOf, TILE_STRIDES, tileGround, tileStride, type Outer, type Terrain } from './terrain';
@@ -494,7 +494,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const fray = fld.x.sub(0.5).mul(0.016).add(t1.x.sub(0.5).mul(0.008)).add(t2.x.sub(0.5).mul(0.003)).mul(near);
     const dl = lk.x.add(fray).toVar();
     // the slot: a click's crack and the black ice it opens (nothing on land)
-    const click = (O ? vec3(0) : clickAt(R.uvI).mul(land.oneMinus())).toVar();
+    const click = (O || GAB.has('slot') ? vec3(0) : clickAt(R.uvI).mul(land.oneMinus())).toVar();
     // (its edges feathered: snow a few millimetres thick lets the black ice show through)
     const lakeCover = smoothstep(0.002, 0.016, dl).mul(click.z.oneMinus()).toVar();
     // (the ice shows where the lake's snow is under 16 mm or a click has opened it; its gate reaches four pixels
@@ -504,7 +504,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const fine = float(1).sub(smoothstep(0.004, 0.02, pixMin)).toVar();
     const midK = float(1).sub(smoothstep(0.12, 0.25, pixMin)).mul(land).toVar();
     const det = vec3(0).toVar();
-    If(pixMin.lessThan(0.25), () => {
+    if (!GAB.has('detail')) If(pixMin.lessThan(0.25), () => {
       // (the coarse octave is relief more than colour: snow a hand across and more varies in its shape, not its white)
       // (each octave is read only where it is told: the coarse one on the land, the fine one where a pixel is under
       // 2 cm; the sum is the same)
@@ -565,7 +565,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
     const mAlb = float(1).toVar();
     const mVis = float(1).toVar();
     const mLamp = float(1).toVar();
-    If(holeSeen.greaterThan(0), () => {
+    if (!GAB.has('holes')) If(holeSeen.greaterThan(0), () => {
       const across = dot(xz.sub(tA), tP).toVar();
       const bestQ = float(9).toVar();
       const bSlope = vec2(0).toVar();
@@ -573,6 +573,12 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
       const bVis = float(1).toVar();
       const bLamp = float(1).toVar();
       const lampXZ = normalize(lDir.xz).toVar();
+      // (the holes lie within 0.44 m of the trail's line, and a hole's pit, plates and kicked-out snow end 0.59 m from
+      // its centre at most (q 2.3 at the largest hole); outside the band every term below is nothing and bestQ stays
+      // over 1.15, so the band is the same image; round seven A2: the land far off at his start view, each pixel there
+      // under 1.5 cm across, worked the two passes out everywhere)
+      const tAlong = dot(xz.sub(tA), tD);
+      If(abs(across).lessThan(1.2).and(tAlong.greaterThan(-1.5)).and(tAlong.lessThan(tL + 1.5)), () => {
       for (let pass = 0; pass < 2; pass++) {
         // there (to the right of the line) and back (to the left), each its own numbers
         const off = tP.mul(pass === 0 ? 0.24 : -0.24);
@@ -620,6 +626,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
           bLamp.assign(float(1).sub(float(1).sub(smoothstep(0.86, 0.98, q)).mul(smoothstep(-0.35, 0.25, dot(radial, lampXZ).mul(q).add(q.sub(0.7).mul(0.5)))).mul(0.85)).mul(plate.mul(0.6).add(1)));
         });
       }
+      });
       // the lumps: one cell in so many holds one, many in the kicked-out band either side of the trail
       const band = float(1).sub(smoothstep(0.35, 0.75, abs(across))).mul(step(-0.2, dot(xz.sub(tA), tD))).mul(step(dot(xz.sub(tA), tD), tL + 0.2));
       const lc = xz.div(0.11).toVar();
@@ -676,7 +683,7 @@ export function groundMaterial(terrain: Terrain, env: Env, look: 'a' | 'b', deta
       const seen = float(1).sub(smoothstep(nearPx, farPx, pixMin)).toVar();
       // (about an eighth of a cell's area is lens where one lies; beyond the crisp range that is what a pixel holds)
       lensMean.addAssign(density.mul(0.12).mul(seen.oneMinus()));
-      If(seen.greaterThan(0).and(landGate), () => {
+      if (!GAB.has('lens')) If(seen.greaterThan(0).and(landGate), () => {
         const c = vec2(along.div(cellA), across.div(cellC)).toVar();
         const id = floor(c);
         const r = cellRand(id, float(salt)).toVar();

@@ -52,6 +52,7 @@ import { mountWorld, type FarWorld } from './far';
 import { makeUniforms, type GroundUniforms } from './ground';
 import { trueCut, type Rect } from './remap';
 import { createSage, placeFromField, prepareSage, warmSage, type Placement, type PreparedSage, type Raster, type Sage } from './sage';
+import { latticeGround } from './sage/lattice-ground';
 import { Terrain, loadSheets } from './sheets';
 import { makeHour, type Hour } from './sky';
 import { makeBendSky, makeValley, valleyStops, type Valley } from './valley';
@@ -312,6 +313,8 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
   let clouds: Clouds | null = null;
   let cumulus: Cumulus | null = null;
   let meshH: ((e: number, n: number) => number) | null = null;
+  /** the slab's mesh as drawn, for the plants' shade to lie on (sage/lattice-ground.ts) */
+  let slabGeo: BufferGeometry | null = null;
   let placement: Placement | null = null;
   // the sage's library, placement, cells and far blocks, made ready in workers beside the ground (sage/prepare.ts)
   let prep: PreparedSage | null = null;
@@ -565,6 +568,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       if (barHand) gm.colorNode = barCobbles(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, hand: barHand, e0: cut.e0, n0: cut.n0, centre, flatOnly: q.get('barFar') === '1' });
       else if (barArg === 'mottle') gm.colorNode = barOver(gm.colorNode as N, { L: light, T: tex, lat: LAT, noise: w.textures.noise, e0: cut.e0, n0: cut.n0 });
       const slab = new Mesh(latticeMesh(rect, cut.e0, cut.n0, 1, (e, n) => H1(e, n)), gm);
+      slabGeo = slab.geometry;
       slab.name = 'wyoming bend ground';
       const parts: Mesh[] = [slab];
       // the drift wood his frame shows on the bar (bend.json bar.drift, MODELLED); &drift=0 takes it off
@@ -704,9 +708,13 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
       let sage: Sage | null = null;
       let drive: ReturnType<typeof driveSage> | null = null;
       const tris = num('sageTris', posed ? 1_150_000 : VIEW.sageTris);
+      // (the sage's and trees' shade laid on the slab as drawn, not a board in the air where the bank falls away: the
+      // kit's ground-shade.ts, round seven; ?groundshade=plane the old)
+      const shadeGround = slabGeo ? latticeGround(slabGeo, rect) : undefined;
+      if (shadeGround) ctx.onDispose(() => shadeGround.dispose());
       if (placement) {
         const bounds: [number, number, number, number] = [rect.west + 0.6, rect.south + 0.6, rect.east - 0.6, rect.north - 0.6];
-        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, prepared: prep ?? undefined });
+        sage = createSage({ heightAt: H, placement, look: 'a', wind: WIND, sun: toSun, bounds, minPx: sagePx, grassPx: q.has('grassPx') ? num('grassPx', VIEW.grassPx) : q.has('sagePx') ? undefined : VIEW.grassPx, triangles: tris, groundShade: true, ground: shadeGround, prepared: prep ?? undefined });
         ctx.hold(sage.ready);
         sage.uniforms.grazeK.value = num('graze', GRAZE_BEND);
         sage.object.rotation.y = -Math.PI / 2;
@@ -740,7 +748,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
           list.push({ east: e, north: n, class: tb[k + 6], height: Math.max(1.5, tb[k + 3]), radius: tb[k + 4], up: tb[k + 2], yawDeg: ((k * 0.618034) % 1) * 360 });
         }
         timings['trees placed'] = list.length;
-        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris), handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: num('handKeep', FAR_HAND_KEEP) });
+        trees = createTrees({ heightAt: H, density: () => 0, wind: WIND, sun: toSun, bounds: [rect.west, rect.south, rect.east, rect.north], place: list, triangles: num('treeTris', VIEW.treeTris), handGrow: q.get('fartrees') === 'old' ? undefined : FAR_HAND, handPx: q.get('fartrees') === 'all' ? undefined : FAR_HAND_PX, handKeep: num('handKeep', FAR_HAND_KEEP), ground: shadeGround });
         // (one reveal: the trees are shown dressed, their maps in, not a frame later: Jack saw the room arrive piece by piece)
         ctx.hold(trees.ready);
         const key = ctx.sun.color.clone().multiplyScalar(ctx.sun.intensity * Math.max(0.05, toSun[2]));
