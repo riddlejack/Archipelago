@@ -7,7 +7,8 @@
 //
 // The flight, built once when Enter is pressed (`createDescentPath`), on the gate frame (east, north, up):
 //   out     from the eye the shortest way out to open river (a point over water with water OPEN_R all round; none when
-//           the eye is already high over the slab), never lower than what stands round it needs (NEED below);
+//           the eye is already high over the slab, or when that river is not on the way: DETOUR), never lower than
+//           what stands round it needs (NEED below);
 //   lead    to the landing's door B, beside his line of sight on the eye's side of it, PULL + ARC metres out over the
 //           river from the vantage and LEAD + ARC metres off the line, then straight toward the line to A0;
 //   in      the landing, the same from every start but for its side: a quarter turn of radius ARC over the river that
