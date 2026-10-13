@@ -1452,6 +1452,10 @@ async function build(
     // as soon as the unseen frame is drawn (Frame.compile's `after`), before its pipelines are awaited: frames the
     // loop draws meanwhile (an antialias change while the island runs) must show the scene as it is
     const undo: Array<() => void> = [];
+    // a mount at the floor draws the frame as off the floor too (governor.ts, offForCompile): what the floor hides is
+    // made here, so rising off it later makes nothing; first, so the islands' hooks see the parts as shown off it
+    const atFloor = governor.floor;
+    const floorBack = atFloor ? governor.offForCompile() : null;
     for (const fn of compileHooks) {
       try {
         const back = fn();
@@ -1473,7 +1477,9 @@ async function build(
           console.warn(`island ${def.id}: a forCompile hook's undo failed`, e);
         }
       }
-      if (shown.length > 0 || compileHooks.size > 0) light.invalidate();
+      // after the hooks' undo: a hook that saved a part's visibility saved it as off the floor
+      floorBack?.();
+      if (shown.length > 0 || compileHooks.size > 0 || atFloor) light.invalidate();
     };
     // the near maps drawn in that frame too, whatever the view (light.ts, forCompile; ?nearcompile=off: not)
     if (q.get('nearcompile') !== 'off') light.forCompile();

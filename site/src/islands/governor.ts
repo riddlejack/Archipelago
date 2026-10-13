@@ -51,6 +51,9 @@
 // floorShedOn, ?floorshed=water,kit,touches|none (lab); the near shadow maps are gone at tier 3 already, light.ts).
 // Comfortable windows give the floor lock back first, then the tier;
 // `floor` turns false when the tier climbs off the floor. ?floor=on (lab) holds `floor` true from the mount.
+// A mount at the floor (the start rule's, or ?floor=on) makes what the floor hides in the reveal's compile: for that
+// unseen frame every onFloor listener is told off, then on again (offForCompile, engine.ts compileAll), so rising off
+// the floor later makes no pipeline in flight (r7-floorfix: the gulls, Wyoming's riders and elk made 1 to 3 there).
 //
 // THE START (round seven). Every machine used to start at tier 0 and be judged only after three seconds, so a weak
 // laptop showed seconds of 100 ms frames first. startTierFor() picks the first tier from what the browser says before
@@ -404,6 +407,22 @@ export class IslandGovernor {
   onFloor(fn: (on: boolean, g: IslandGovernor) => void): () => void {
     this.floorListeners.add(fn);
     return () => this.floorListeners.delete(fn);
+  }
+
+  /** For a compile's unseen frame (engine.ts, compileAll; THE FLOOR): while `floor` is on, every onFloor listener is
+   *  told it is off, so what the island draws off the floor (the gulls, Wyoming's riders and elk, Abisko's spindrift,
+   *  High places' mist) is in that frame and its pipelines are made there, not in flight when a machine that mounted at
+   *  the floor rises off it. Returns the way back (the listeners told it is on again), run as soon as the frame is drawn.
+   *  Not a change: nothing is recorded in the report and nothing is logged. Off the floor it does nothing. */
+  offForCompile(): () => void {
+    if (!this.floorOn) return () => {};
+    this.floorOn = false;
+    for (const fn of this.floorListeners) fn(false, this);
+    return () => {
+      if (this.floorOn) return;
+      this.floorOn = true;
+      for (const fn of this.floorListeners) fn(true, this);
+    };
   }
 
   /** The settled tier and a sustained miss at the floor (SettledState; types.ts, IslandHandle.governor). */

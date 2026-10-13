@@ -35,6 +35,9 @@
 // accumulate something should not be shown this way. The shadow maps are drawn again after. The kit's
 // `forCompile()` (kit/plants) is the same idea for its batches and is called by the island at build. The lab's
 // ?precompile=hidden shows every hidden part so (not the default: on High places the shore came out differently).
+// A mount at the floor (governor.ts, THE FLOOR) draws that frame as off it too: every `ctx.governor.onFloor`
+// listener is told off before the hooks run and on again after their undo, so a part an island hides at the floor
+// through its listener is made at the reveal and needs no hook of its own.
 // tools/page-checks/compiles.mjs names every pipeline made after the reveal, through the audit's low flight and
 // fast move: the goal is none.
 // One island is alive at a time. The engine keeps ONE renderer and one GPU context for the page's life: dispose
