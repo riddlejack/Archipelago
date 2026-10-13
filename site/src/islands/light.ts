@@ -68,6 +68,8 @@ import { SHADOW_LAYER } from './slab';
 import {
   Fn,
   If,
+  Loop,
+  array,
   dFdx,
   dFdy,
   float,
@@ -215,6 +217,7 @@ function softFilter(texel: UniformNode<'vec2', Vector2>, steepest: UniformNode<'
     // the taps' spacing in texels (1: the fixed edge)
     const k = texelM ? penumbra.div(texelM) : float(0);
     const step = texelM && soft?.() ? (sqrt(k.mul(k).mul(1 / 8).sub(1 / 3).max(1)).min(1.5) as unknown as ReturnType<typeof float>) : float(1);
+    if (SHADOW_LOOPS) return loopedFilter(depthTexture, shadowCoord, depthLayer, layered, texel, perTexel, step, k, !!(texelM && soft?.())) as never;
     const stepUv = texel.mul(step);
     const stepZ = perTexel.mul(step);
     const tap = (x: number, y: number, w: number) => {
@@ -248,6 +251,74 @@ function softFilter(texel: UniformNode<'vec2', Vector2>, steepest: UniformNode<'
     });
     return lit;
   });
+}
+
+/** Lab: ?shadowloops=off keeps the filters' taps and the blocker search written out one by one (before round eight). */
+const SHADOW_LOOPS = typeof location === 'undefined' || new URLSearchParams(location.search).get('shadowloops') !== 'off';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Tsl = any; // the loops' nodes: TSL's types do not follow a Loop's index, an array's element or a var's swizzles
+/** three's Loop with a named index (its types leave `name` out; nested loops need their own names). */
+const LoopNamed = Loop as unknown as (p: { start: number; end: number; type: 'int'; condition: '<'; name: string }, body: (inputs: Tsl) => void) => void;
+
+/**
+ * softFilter's taps as loops (round eight: written out one by one, the five maps' filters and the blocker search
+ * were thousands of nodes in every lit shader, and three built them in JavaScript on the main thread at the
+ * reveal, about 30 ms a lit material at his Mac). The same taps, weights and order of summation, the same
+ * comparison call; each loop's body a few nodes, emitted as a loop in WGSL and GLSL (constant bounds). What every
+ * tap reads is held in variables before the loops, so each is worked out once per fragment and map.
+ */
+function loopedFilter(
+  depthTexture: never,
+  shadowCoord: Tsl,
+  depthLayer: number,
+  layered: boolean,
+  texel: Tsl,
+  perTexel: Tsl,
+  step: Tsl,
+  k: Tsl,
+  soft: boolean,
+): Tsl {
+  type F = Tsl;
+  type V2 = Tsl;
+  const uv0 = shadowCoord.xy.toVar();
+  const z0 = shadowCoord.z.toVar();
+  const tex = (uv: V2) => {
+    const t = texture(depthTexture, uv);
+    return layered ? t.depth(int(depthLayer)) : t;
+  };
+  // the tent: rows y = -1, 0, 1, each x = -1, 0, 1, weights (2 - |x|)(2 - |y|) = 1 2 1 / 2 4 2 / 1 2 1, over 16
+  const tent = (): F => {
+    const stepUv = texel.mul(step).toVar();
+    const stepZ = perTexel.mul(step).toVar();
+    const sum = float(0).toVar();
+    LoopNamed({ start: -1, end: 2, type: 'int', condition: '<', name: 'ty' }, ({ ty }: { ty: F }) => {
+      LoopNamed({ start: -1, end: 2, type: 'int', condition: '<', name: 'tx' }, ({ tx }: { tx: F }) => {
+        const x = float(tx);
+        const y = float(ty);
+        const w = float(2).sub(x.abs()).mul(float(2).sub(y.abs()));
+        sum.addAssign(tex(uv0.add(vec2(x, y).mul(stepUv))).compare(z0.add(stepZ.x.mul(x)).add(stepZ.y.mul(y))).mul(w));
+      });
+    });
+    return sum.mul(1 / 16);
+  };
+  if (!soft) return tent();
+  const lit = float(0).toVar();
+  If(k.greaterThan(TENT_REACH), () => {
+    const half = k.min(VOGEL_REACH).mul(0.5);
+    const r = texel.mul(half).toVar();
+    const rz = perTexel.mul(half).toVar();
+    const disc: Tsl = array(VOGEL_TAPS.map(([x, y]) => vec2(x, y))).toConst();
+    const sum = float(0).toVar();
+    LoopNamed({ start: 0, end: VOGEL_N, type: 'int', condition: '<', name: 'vi' }, ({ vi }: { vi: F }) => {
+      const o = disc.element(vi);
+      sum.addAssign(tex(uv0.add(o.mul(r))).compare(z0.add(rz.x.mul(o.x)).add(rz.y.mul(o.y))));
+    });
+    lit.assign(sum.mul(1 / VOGEL_TAPS.length));
+  }).Else(() => {
+    lit.assign(tent());
+  });
+  return lit;
 }
 
 /** The tent's widest edge, texels (its taps 1.5 texels apart); past it the disc of taps (softFilter). */
@@ -532,7 +603,27 @@ class NearOrSlabShadow extends ShadowBaseNode {
       // depth units: reversed depth stores the nearer surface as the larger value
       const sign = reversed ? 1 : -1;
       const slack = this.search.steepest.mul(2.5);
-      for (const y of [-1, 0, 1, 2]) {
+      if (SHADOW_LOOPS) {
+        // the same 16 reads in the same order (rows y = -1 to 2, each x = -1 to 2), as a loop (loopedFilter)
+        type F = Tsl;
+        const baseV: Tsl = base.toVar('blockerBase');
+        const last: Tsl = size.sub(1).toVar('blockerLast');
+        const zc: Tsl = sc.z.toVar('blockerZ');
+        const slackV: Tsl = slack.toVar('blockerSlack');
+        LoopNamed({ start: -1, end: 3, type: 'int', condition: '<', name: 'by' }, ({ by }: { by: F }) => {
+          LoopNamed({ start: -1, end: 3, type: 'int', condition: '<', name: 'bx' }, ({ bx }: { bx: F }) => {
+            const p = baseV.add(vec2(float(bx), float(by))).clamp(vec2(0, 0), last);
+            const read = textureLoad(slabDepth as never, ivec2(p) as never);
+            // as below: this read and the filter's comparisons share one binding (the sampler's kind)
+            (read as unknown as { _samplerComparison: boolean })._samplerComparison = true;
+            const d = read as F;
+            const ahead = d.sub(zc).mul(sign);
+            const hit = ahead.greaterThan(slackV);
+            sum.addAssign(hit.select(ahead, float(0)));
+            count.addAssign(hit.select(float(1), float(0)));
+          });
+        });
+      } else for (const y of [-1, 0, 1, 2]) {
         for (const x of [-1, 0, 1, 2]) {
           const p = base.add(vec2(x, y)).clamp(vec2(0, 0), size.sub(1));
           const read = textureLoad(slabDepth as never, ivec2(p) as never);
