@@ -3,16 +3,24 @@
 // south across the sage flat.
 //
 // THE HORSE is "Horse" by Henry S (henry_7 on Sketchfab, CC BY 4.0): a rigged horse with a western saddle and a bridle,
-// and its own walk, baked by pipeline/wyoming_riders.py into riders.bin (17,757 triangles with its rider: the body
-// 9,450, the mane and tail 2,441, the saddle 2,847, the bridle 1,431, the rider 1,588), set to a 15-hand ranch horse
+// and its own walk, baked by pipeline/wyoming_riders.py into riders.bin (19,965 triangles with its rider: the body
+// 9,450, the mane and tail 2,441, the saddle 2,847, the bridle 1,431, the rider 3,796 with the parts it may wear and
+// the reins; 1,588 until round seven's finish), set to a 15-hand ranch horse
 // (1.52 m at the withers); its rig and walk are baked to a texture and skinned per instance (below). Each horse wears the
 // coat of the horse its rider has in his frames (THE FILE below): the wrangler's buckskin, his mother's bay with a blaze,
 // his brother's red bay with a wide blaze, his sister's near-black with a blaze, his father's chestnut paint; Jack's
 // sorrel is not in a frame (kept). The coats share one texture: the model's own paint with its broad colour divided out
 // (the hair's fine light and dark), its white and its pink skin (the bake).
 //
-// THE RIDERS are simple seated figures from the bake (hips, torso, arms to the reins, head, a cowboy hat, a ponytail),
-// skinned to the saddle's bone and their lower legs to the stirrups', dressed per rider from his frames (THE FILE).
+// THE RIDERS (round seven, the finish: "no faces, reins or vests" until then) are seated figures from the bake, lofted
+// rather than boxed: a rounded torso, arms bent forward to the reins, legs down the horse's sides into the stirrups, a
+// face (eyes, brows, a nose, a mouth, ears) shaded by a hat's brim, hair above a hairline; skinned to the saddle's
+// bone, the lower legs to the stirrups', the knee between. The reins run from the hands along the neck to the bit,
+// skinned through the neck's bone to the head's, so they move with its head (beyond REIN_NEAR they are under a pixel
+// and thin out by the screen door). The upper body sways a little with the walk (SWAY_SIDE, SWAY_FORE: once a stride
+// side to side, twice fore and aft, on the horse's own back's motion). Each is dressed from his frames (THE FILE): the
+// shirt and its plaid, what is worn over it (a vest, or a shirt worn open), the hat, the hair (short, a ponytail, to
+// the shoulders), sunglasses, short sleeves.
 //
 // THE FILE (round seven, Jack, October 12: the order is in his photographs; read from his frames of
 // 8 to 11 August 2025, wyoming-2025MMDD-NNN). Six ride, in this order: the wrangler, his mother, his brother, his
@@ -35,8 +43,10 @@
 // 019's (the wrangler, his mother, his brother, his sister, Jack: Jack behind the camera in every frame from the saddle).
 // His father is in none of the 9th's frames ahead of Jack but 003's black hat (taken his, the morning's order): he is put
 // behind Jack, where the camera does not look (an inference; the 11th's file has him second, behind the wrangler). Dress
-// from the same frames: the sister in her straw hat (015, 019), the mother blonde; the wrangler's pale shirt (015, 019;
-// his teal vest of 003 and 006 is left out, the figure has one shirt colour). Jack's dress and horse: not in a frame, kept.
+// from the same frames and 016: the wrangler's teal quilted vest over a pale check shirt (003, 006, 015), his mother's
+// grey plaid shirt worn open over a black top and blonde hair to her shoulders under the dark hat, his brother's dark
+// plaid flannel, his sister's teal plaid shirt, straw hat, long ponytail and sunglasses (015, 019), his father's black
+// hat, sunglasses and black T-shirt (016). Jack's dress and horse: not in a frame, kept.
 //
 // THE PACE. A walk on the clock: the file's leader is a function of island time (a held clock, ?t=, holds them), every
 // horse 5.5 m behind the one ahead (a horse's length and three metres, as a wrangler spaces a family ride), breathing
@@ -73,13 +83,17 @@
 // HOW IT IS DRAWN (the gulls' way, touches/gulls.ts, and the crowd's, holy-cities/probe-crowd.ts). The walk is baked
 // once at load into a float texture of bone matrices: the clip played by its own mixer at 100 phases of its cycle (every
 // 10 ms of its 1 s, four times its 25 keys), each phase a row of 100 bones x 4 columns. The seven parts are four draws
-// (the body; the mane and tail; the saddle and bridle; the rider, hat and ponytail), each one plain mesh of an
+// (the body; the mane and tail; the saddle and bridle; the rider with its hat, ponytail, over-layer, long hair,
+// sunglasses and reins), each one plain mesh of an
 // instanced geometry, an instance a rider, and its vertex stage skins itself: its four bones' matrices at the two
 // phases either side of its rider's, blended, then the rider's place on the trail (east, up, north, the heading and the
-// slope). A rider's coat and dress are read by its index from a small texture; a rider bare-headed or with no ponytail
-// folds that part to a point.
+// slope). A rider's coat and dress are read by its index from a small texture; a part a rider does not wear (a hat, a
+// ponytail, an over-layer, long hair, sunglasses) is folded to a point.
 //
-// COST. 4 instanced draws and 1 instanced shadow draw while a rider is in view and on the slab, none otherwise (each
+// COST. 4 instanced draws and 1 instanced shadow draw while a rider is in view and on the slab, none otherwise, 19,965
+// triangles a rider drawn (17,757 before the finish's figure). MEASURED October 12 at his start view, ?t=40 ?tier=0,
+// under the timing lock's quiet, GPU busy a frame (median of 120 serial frames, ABBA): riders on 16.12 ms against off
+// 15.92 (0.20 ms for the six); the finish's figure against the one before, 16.11 against 16.14 (no difference) (each
 // rider is tested against the view and the slab every frame, 6 spheres; those out of either are left out of the
 // instances). What is sent: while the clock runs, the drawn riders' places and phases (32 bytes each, at most 192) and
 // the shadows' (32 bytes for each of three per rider on the slab, at most 576); while it is held and the view does not
