@@ -132,8 +132,9 @@ export interface Patches {
   follow: (material: Material) => boolean;
   /** Select for the camera as placed (call before each drawn frame). Returns true when anything changed. */
   update: (camera: PerspectiveCamera, heightPx: number) => boolean;
-  /** Detail windows: load or free by the view (call each drawn frame). Calls `changed` when one lands or goes. */
-  tick: (view: IslandView) => void;
+  /** Detail windows: load or free by the view and the eye (call each drawn frame). Calls `changed` when one lands or
+   *  goes. */
+  tick: (view: IslandView, eye?: { x: number; y: number; z: number }) => void;
   /** For the ground's material: where windows lie (0..1) and the ground's normal from their heights (world). */
   detail: { weight: (p: N) => N; normal: (p: N) => N } | null;
   /** The ground's height at a world (x, z) (vec2) as the patches draw it at the file's spacing and finer: the
@@ -801,13 +802,19 @@ export function makePatches(o: {
     lastKey = '';
     o.changed();
   };
-  const tick = (view: IslandView): void => {
+  const tick = (view: IslandView, eye?: { x: number; y: number; z: number }): void => {
     if (state.size === 0) return;
     sendBand();
     const { x, z } = view.centre;
+    // A window is wanted while the point looked at is on it and near, and kept a little further. Round eight: and
+    // while the eye itself stands over it or beside it, wherever it looks. Turning in place on Sand to sea's cape
+    // to look out to sea took the point ahead off the cape and freed its relief, and turning back fetched it and sent
+    // it to the GPU again (the freeze he saw when turning), the cliffs changing as it landed.
+    const eyeNear = (s: { d: DetailWindow }, grow: number): boolean =>
+      !!eye && inside(s.d, eye.x, eye.z, grow) && eye.y < s.d.near;
     for (const s of state.values()) {
-      const want = !s.failed && inside(s.d, x, z, 0) && view.distance < s.d.near;
-      const keep = inside(s.d, x, z, s.d.near * 0.25) && view.distance < s.d.near * 1.25;
+      const want = !s.failed && ((inside(s.d, x, z, 0) && view.distance < s.d.near) || eyeNear(s, 0));
+      const keep = (inside(s.d, x, z, s.d.near * 0.25) && view.distance < s.d.near * 1.25) || eyeNear(s, s.d.near * 0.25);
       if (want && !s.window && !s.loading) {
         const ctl = new AbortController();
         s.loading = ctl;

@@ -818,7 +818,7 @@ async function build(
   const draw = (dt: number): void => {
     updateView();
     if (patches) {
-      patches.tick(view);
+      patches.tick(view, camera.position);
       patches.update(camera, pictureHeight());
     }
     // The sea steps by the island time that has passed since the last drawn frame (none while paused, since t
@@ -1487,7 +1487,7 @@ async function build(
       return await frame.compile(() => {
         updateView();
         if (patches) {
-          patches.tick(view);
+          patches.tick(view, camera.position);
           patches.update(camera, pictureHeight());
         }
         water?.beforeScene();
