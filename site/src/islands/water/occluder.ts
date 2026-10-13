@@ -84,6 +84,13 @@ const MARCH = 10;
  *  17.8, but a strip at the horizon came 30 to 80 levels off (the sheen). Lab: ?bedgraze, ?bedgrazethr. */
 const GRAZE = 0.12;
 const GRAZE_FILL = 1 / 64;
+/** That band is the sheen's, and the sheen is the wet ground's: an island whose wet ground under standing water takes
+ *  it only over some height (WaterLook.bedSheen: Australia's band, sand.ts makeShore, has none under -0.9 m) has the
+ *  band only over beds higher than that, found by the march; over deeper beds the fill stands at FILL as it does
+ *  for a steeper look (round seven, r7-lever: the sheen band was 1.4 to 1.7 ms of the clear shallows' 2.6 at the
+ *  low view). There the ground's light is view-independent but for its specular at the seabed's roughness (0.9:
+ *  0.055 of the sky at a grazing look against the bake's 0.061 from above), under one level times the factor.
+ *  Lab: ?bedsheen=h (a height, or -1e6 for the band everywhere, 1e6 for none); live on mesh.userData.sheen. */
 const STEP_SHARE = 0.7;
 const STEP_MIN = 0.02;
 /** Where the occluder's depth stands along the pixel's ray: at a vertical depth under the surface of SHARE of the
@@ -159,6 +166,12 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, 
   const marchQ = Number(ctx.query.get('bedmarch'));
   // the threshold where the look is lower than that (the sheen's error is the factor's share of it)
   const grazeThr = uniform(Number(ctx.query.get('bedgrazethr')) || GRAZE_FILL);
+  const grazeU = uniform(graze);
+  // (lab: ?bedsheen=h, the height over which the bed may take the sheen; else the look's own, else the band everywhere)
+  const sheenQ = Number(ctx.query.get('bedsheen'));
+  const sheenAt: number | null = ctx.query.get('bedsheen') !== null && Number.isFinite(sheenQ) ? sheenQ : (look?.bedSheen ?? null);
+  const banded = bed !== null && sheenAt !== null;
+  const sheenU = uniform(sheenAt ?? -1e6);
   const march = ctx.query.get('bedmarch') !== null && Number.isFinite(marchQ) ? Math.round(marchQ) : MARCH;
   const ready: TslNode = bed ? bed.ready : uniform(0);
 
@@ -210,7 +223,8 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, 
         const lod: TslNode = log2(max(foot.div(bed.texel), 1));
         const c: TslNode = texture(tex, bed.uvAt(q.xz)).level(lod).rgb;
         const air: TslNode = ctx.sky.haze(q);
-        return c.mul(air.a).add(air.rgb);
+        // (w: the bed's height there, for the sheen band)
+        return vec4(c.mul(air.a).add(air.rgb), q.y);
       })
     : null;
   const veilOutput = vm.setupOutput;
@@ -220,14 +234,21 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, 
     if (showV) return vec4(log2(max(v.rgb, vec3(1e-6, 1e-6, 1e-6))).negate().div(20), 1);
     const most: TslNode = max(max(v.r, v.g), v.b).toVar();
     const filling: TslNode = ready.greaterThan(0.5);
-    const steep: TslNode = normalize(positionWorld.sub(cameraPosition)).y.lessThan(-graze);
-    If(most.greaterThanEqual(select(filling, select(steep, thr, grazeThr), float(THRESHOLD))), () => {
+    const steep: TslNode = normalize(positionWorld.sub(cameraPosition)).y.lessThan(grazeU.negate());
+    // (with a sheen height the graze band is settled after the march, over the bed it finds)
+    If(most.greaterThanEqual(select(filling, banded ? thr : select(steep, thr, grazeThr), float(THRESHOLD))), () => {
       Discard();
     });
     if (!bed) return debug ? vec4(1, 0, 1, 1) : vec4(0, 0, 0, 1);
     const out: TslNode = vec4(debug ? vec3(1, 0, 1) : vec3(0, 0, 0), 1).toVar();
     If(filling.and(most.greaterThanEqual(black)), () => {
-      out.assign(debug ? vec4(0, 1, 1, 1) : vec4(bedLight!(), 1));
+      const b: TslNode = vec4(bedLight!()).toVar();
+      if (banded) {
+        If(steep.not().and(most.greaterThanEqual(grazeThr)).and(b.w.greaterThan(sheenU)), () => {
+          Discard();
+        });
+      }
+      out.assign(debug ? vec4(0, 1, 1, 1) : vec4(b.xyz, 1));
     });
     return out;
   } as unknown as NodeMaterial['setupOutput'];
@@ -260,6 +281,8 @@ export function makeBedOccluder(ctx: IslandContext, solver: Solver, veil: Mesh, 
   // off at every height for a measurement)
   mesh.userData.threshold = thr;
   mesh.userData.black = black;
+  mesh.userData.graze = grazeU;
+  mesh.userData.sheen = sheenU;
   mesh.userData.force = null as boolean | null;
   const px = new Vector2();
   const stop = ctx.onFrame(() => {
