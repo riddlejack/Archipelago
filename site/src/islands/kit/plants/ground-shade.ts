@@ -41,6 +41,10 @@ export interface GroundSource {
   groundHeight: ((xz: N) => N) | null;
   /** the same ground on the CPU (ctx.heightAt) */
   heightAt: (x: number, z: number) => number;
+  /** the heights file alone, whatever detail windows are loaded (ctx.heightfield.baseHeightAt): a plant placed on the
+   *  file's heights stands 0.3 to 1.5 m off heightAt once a finer window loads (Sand to sea's maquis under the cape's
+   *  0.5 m window), and is still on the engine's ground */
+  heightfield?: { baseHeightAt: (x: number, z: number) => number } | null;
 }
 
 const Q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
@@ -80,7 +84,9 @@ export const KEEP: [number, number] = [0.05, 0.15];
 /** 1 where a plant's foot at (x, z) (object frame) stands off the engine's ground: its shade keeps the plane. */
 export function offGround(g: GroundSource | null | undefined, x: number, z: number, footY: number): number {
   if (!g?.groundHeight) return 0;
-  return Math.abs(footY - g.heightAt(x, z)) > OFF_GROUND ? 1 : 0;
+  if (Math.abs(footY - g.heightAt(x, z)) <= OFF_GROUND) return 0;
+  const base = g.heightfield?.baseHeightAt(x, z);
+  return base !== undefined && Math.abs(footY - base) <= OFF_GROUND ? 0 : 1;
 }
 
 /** The grid: (across + 1) x (along + 1) vertices at (u, 0, v), u from -1 to 1 across, v from 0 to 1 along. */

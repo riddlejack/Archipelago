@@ -55,8 +55,9 @@
 // again from the north (a loop closed off the slab, 856 s). The slab's faces cut a horse that is half out
 // (ctx.cutPlanes, a ClippingGroup).
 //
-// ENTER'S FLIGHT (round seven: pressed while the file passes his vantage, about t 120 to 160 s of each loop, the
-// descent came in from the east at a rider's height, 3.4 m from one, a horse filling the lower right at progress 0.8).
+// ENTER'S FLIGHT (round seven: pressed while the file passes his vantage, then about t 120 to 160 s of each loop, now
+// about t 830 to 12 with T_SEEN, the descent came in from the east at a rider's height, 3.4 m from one, a horse filling
+// the lower right at progress 0.8).
 // During a descent only (ctx.descent above 0, the flight back included), a rider's fragments near the moving eye drop
 // out by a screen door: a dither (interleaved gradient noise on the pixel) on the fragment's distance to the eye, every
 // one kept beyond FADE_FAR (16 m) and none inside FADE_NEAR (5 m), horse, rider, tack and their shadows alike (the
@@ -154,9 +155,16 @@ const RIDERS: Dress[] = [
 
 /** metres per second, the file's walk */
 export const SPEED = 1.15;
-/** the crest at the middle of the start view (gate frame, east, north): the start eye's line of sight (heading 264
- *  degrees from its place at east -1496, north 1417) meets the bank's top 133 m out, 25 m north of his vantage */
-const CREST_SEEN: [number, number] = [-1628, 1403];
+/** the trail at the middle of his start view (gate frame, east, north): the islands page opens on the view he set
+ *  (page/starts.ts, October 12: "wyoming -100.80,-21.71,160.48 h7.5 p-7.9 f32", the eye at east -1619.5, north 1329.2,
+ *  over the bluff south of his vantage, looking west over the bend), whose centre line crosses the trail 38 m out on
+ *  the crest. Until then it was the def's own opening (heading 264 degrees from east -1496, north 1417), whose line of
+ *  sight met the bank's top at east -1628, north 1403, and the file crossed his view only about three minutes in. */
+const CREST_SEEN: [number, number] = [-1657.1, 1324.0];
+/** island seconds at which the file's middle is at CREST_SEEN: the leader comes out from behind the spruce at the view's
+ *  right about 18 s in, the file is across the middle at 40 s, then walks away along the view's left edge until about
+ *  200 s (100 to 190 m out) */
+const T_SEEN = 40;
 /** metres from one horse's station to the next behind it */
 const SPACING = 5.5;
 /** metres the file is away off the slab between passes */
@@ -223,9 +231,8 @@ export function createRiders(o: RidersOptions): Riders {
   };
   const COUNT = RIDERS.length;
   const cycle = L + SPACING * COUNT + AWAY;
-  // at the reveal the leader is on the east bluff's crest about 120 m north of the point the start view looks at
-  // (CREST_SEEN), out of the frame to its right; the file walks into the start view within the first minute and is
-  // across its middle two minutes in (at ?t=120 the file's middle is at CREST_SEEN), then passes behind his vantage
+  // at the reveal the leader has just passed behind his vantage, out of his start view to its right; the file walks
+  // into the view within the first 20 s and is across its middle at T_SEEN (?t=40: the file's middle at CREST_SEEN)
   let s0 = 0;
   {
     let best = 1e9;
@@ -233,7 +240,7 @@ export function createRiders(o: RidersOptions): Riders {
       const d = Math.hypot(pts[i][0] - CREST_SEEN[0], pts[i][1] - CREST_SEEN[1]);
       if (d < best) { best = d; s0 = S[i]; }
     }
-    s0 += (SPACING * (COUNT - 1)) / 2 - SPEED * 120;
+    s0 += (SPACING * (COUNT - 1)) / 2 - SPEED * T_SEEN;
   }
   const ground = (e: number, n: number): number => {
     const ce = Math.min(Math.max(e, -2130), -1430), cn = Math.min(Math.max(n, 1080), 1780);

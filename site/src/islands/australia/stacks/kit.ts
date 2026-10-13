@@ -27,7 +27,8 @@
 // the loft comes out from behind it, so at FAR_M the rock and the loft are one surface in one paint (stack C at its
 // switch on S2's line: 5.29 levels mean on its pixels, 8.14 before). The paint is the dear part (S2, 120 m: 18.0 ms
 // against 13.6 without it, the old stacks about 15.5): the fine level, within NEAR, where the footprint is under the
-// paint's start, draws without it (S1 10.4 to 12.2 ms against 17 to 19 with it).
+// paint's start, draws without it (S1 10.4 to 12.2 ms against 17 to 19 with it). Not the pieces' overlaps: the rock's depth drawn
+// first, so each pixel is shaded once, gained nothing at S2 (18.4 both, under the lock).
 //
 // Lab: window.__stackkit (worker ms, triangles per stack, the silhouettes with ?stackkitsil=1); ?stackkit=0 the
 // stacks as before (no kit, no sink); ?rock=old also leaves them as before; ?stackkitdebug=pieces|sil colours the
@@ -36,8 +37,8 @@
 // distance; ?stackkit3=0 the second pass (no morph, no paint per pixel), ?stackkitmorph=0|<a>,<b>, ?stackkitpaint=0,
 // ?stackkitnear=paint the paint on the fine level too. __stackkit.drawn: the kit's triangles in the frustum [fine,
 // coarse]; .near: the stacks whose rock is drawn.
-import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, Frustum, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector4, type Object3D, type Texture } from 'three/webgpu';
-import { atan, attribute, length, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, int, inverseSqrt, max, min, mix, modelWorldMatrix, normalize, positionLocal, positionWorld, smoothstep, sqrt, texture, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, Frustum, HalfFloatType, LinearFilter, Matrix4, Mesh, MeshStandardNodeMaterial, NoColorSpace, RGBAFormat, RepeatWrapping, UnsignedByteType, Vector4, type Object3D, type Texture } from 'three/webgpu';
+import { atan, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, distance, dot, float, int, inverseSqrt, max, min, mix, modelWorldMatrix, normalize, positionLocal, positionWorld, smoothstep, sqrt, texture, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
 import { kitAtlases } from '../kit-atlases';
 import type { Creased } from './crease';
@@ -201,8 +202,6 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
     // the lock, 1 Chrome: 17.1 against the old stacks' 13.3). ?stackkitnear=paint keeps it on the fine level.
     const materialNear = ctx.query.get('stackkitnear') === 'paint' ? material : kitMaterial(ctx, diff, nor, rock, paint, true);
     if (materialNear !== material) ctx.onDispose(() => materialNear.dispose());
-    const depthMat = ctx.query.get('stackkitpre') === '1' ? depthMaterial(ctx) : null;
-    if (depthMat) ctx.onDispose(() => depthMat.dispose());
     const make = (c: KitChunk): Mesh => {
       const m = new Mesh(geometryOf(c), c.level === 0 ? materialNear : material);
       m.name = `australia stacks kit ${c.stack} ${c.sec} L${c.level}`;
@@ -211,14 +210,6 @@ export function startKit(ctx: IslandContext, mesh: Creased, stacks: Omit<LoftRes
       m.receiveShadow = true;
       m.renderOrder = ctx.order.ground;
       m.userData.triangles = c.tris;
-      if (depthMat) {
-        const z = new Mesh(m.geometry, depthMat);
-        z.name = `${m.name} depth`;
-        z.castShadow = false;
-        z.receiveShadow = false;
-        z.renderOrder = ctx.order.ground - 1;
-        m.add(z);
-      }
       parent.add(m);
       return m;
     };
@@ -360,19 +351,6 @@ function morphPosition(ctx: IslandContext): N | null {
   const p0: N = attribute('position', 'vec3');
   const mo: N = smoothstep(mR[0], mR[1], distance(cameraPosition, modelWorldMatrix.mul(vec4(p0, 1)).xyz));
   return p0.add(attribute('kmo', 'vec4').xyz.mul(MO).mul(mo));
-}
-
-/** (experiment, ?stackkitpre=1) The rock's depth alone, drawn before it a little behind (2 cm and 0.05% of the
- *  distance, along the eye's ray), so the dear fragments of the pieces' overlaps behind the front piece fail the
- *  depth test and each pixel is shaded about once. */
-function depthMaterial(ctx: IslandContext): MeshBasicNodeMaterial {
-  const m = new MeshBasicNodeMaterial({ colorWrite: false });
-  m.name = 'australia stacks kit depth';
-  const p: N = morphPosition(ctx) ?? attribute('position', 'vec3');
-  const w: N = modelWorldMatrix.mul(vec4(p, 1)).xyz;
-  const ray: N = w.sub(cameraPosition);
-  m.positionNode = p.add(normalize(ray).mul(length(ray).mul(0.0005).add(0.02)));
-  return m;
 }
 
 function kitMaterial(ctx: IslandContext, diff: Texture, nor: Texture, rock: RockTextures, paint: Paint, near = false): MeshStandardNodeMaterial {
