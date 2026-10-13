@@ -1,0 +1,127 @@
+---
+// The trip (r8-trip, October 13, 2026): a room's link to another island's room plays that island's recorded Enter
+// first (islands/page/trip.ts, THE TRIP). Placed once in every room by room/Room.astro, beside the site bar. This
+// hands the script the six islands' pictures, picked from islands/page/fallbacks.json (written by
+// tools/ship/fallback-capture.mjs): for a computer the poster (his start view at 2:1, the islands page's first
+// picture) and the descent recorded from its eye (--framings trip: trip-<h>.mp4); for a phone the phones' still and
+// its recorded descent (tall.avif, tall-descent.mp4); his photograph's rendition widths; each room's address.
+import MADE from '../islands/page/fallbacks.json';
+import { ROOMS } from '../pages/photography/_home/_home';
+import { content } from '../lib/content';
+import { ORDER, ROOM_OF } from '../islands/page/words';
+
+interface Props {
+  /** the room's id (RoomConfig.id) */
+  current?: string;
+}
+const { current = '' } = Astro.props;
+
+type Descent = { s: number; photo?: string; size?: [number, number]; at?: [number, number]; colour?: string };
+type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string };
+const made = (MADE as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot; trip?: Shot }> }).islands;
+const widthsOf = (id?: string): [string, number[]][] => {
+  const p = id ? content.photos.find((x) => x.id === id) : undefined;
+  return p ? [[p.id, p.renditions.sizes.map((s) => s.w)]] : [];
+};
+const film = (d: Descent) => ({ s: d.s, ...(d.photo ? { photo: d.photo, size: d.size, at: d.at } : { colour: d.colour }) });
+const islands = ORDER.map((id) => {
+  const m = made[id] ?? {};
+  const r = ROOMS[ROOM_OF[id]];
+  const trip = m.trip?.descent && m.trip.sizes?.length ? m.trip : null;
+  const poster = m.poster;
+  const wide = trip
+    ? {
+        file: 'trip-{h}.mp4',
+        sizes: trip.sizes,
+        bytes: trip.bytes,
+        aspect: trip.w / trip.h,
+        ...film(trip.descent!),
+        still: poster?.sizes?.length
+          ? { sizes: poster.sizes, avif: 'poster-{h}.avif', jpg: `poster-${poster.sizes[0]}.jpg` }
+          : { avif: 'poster.avif', jpg: 'poster.jpg' },
+        ...(poster?.tiny ? { tiny: poster.tiny } : {}),
+      }
+    : null;
+  const tall = m.tall?.descent ? { file: 'tall-descent.mp4', aspect: m.tall.w / m.tall.h, ...film(m.tall.descent), still: { avif: 'tall.avif', jpg: 'tall.jpg' } } : null;
+  return {
+    id,
+    href: r.href ?? `/photography/${id}/`,
+    v: m.v ?? '',
+    wide,
+    tall,
+    widths: Object.fromEntries([...widthsOf(trip?.descent?.photo), ...widthsOf(m.tall?.descent?.photo)]),
+  };
+});
+const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
+const json = JSON.stringify({ current, base, islands }).replace(/</g, '\\u003c');
+---
+
+<script type="application/json" is:inline data-trips set:html={json} />
+<script>
+  import { startTrips } from '../islands/page/trip';
+  startTrips();
+</script>
+
+<style is:global>
+  /* the trip's layer over the window (trip.ts): above the site bar and the room's own arrival */
+  .trip {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483001;
+    overflow: hidden;
+    background: #0b0d10;
+    pointer-events: auto;
+    cursor: progress;
+  }
+  /* the poster's 48 x 24 sketch, blurred, until the poster comes (islands.astro, .poster-ground) */
+  .trip__sketch {
+    position: absolute;
+    inset: -40px;
+    background: center / cover no-repeat;
+    filter: blur(24px);
+    transform: scale(1.06);
+  }
+  /* the islands page's loading pill (lab/islands.astro, ?loading=center): a pill in the window's middle, a moving rule */
+  .trip__pill {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    margin: 0;
+    overflow: hidden;
+    transform: translate(-50%, -50%);
+    padding: 15px 30px 17px;
+    border-radius: 999px;
+    background: rgb(8 10 13 / 0.5);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    color: #ece8e1;
+    font: 400 16px/1.2 ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 200ms ease;
+    pointer-events: none;
+  }
+  .trip__pill.is-on {
+    opacity: 1;
+  }
+  .trip__pill::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 36%;
+    height: 2px;
+    background: #ece8e1;
+    opacity: 0.85;
+    animation: trip-rule 1.5s ease-in-out infinite;
+  }
+  @keyframes trip-rule {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(280%);
+    }
+  }
+</style>

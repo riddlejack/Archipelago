@@ -17,6 +17,7 @@ import RoomMap from './RoomMap.astro';
 import RoomPhoto from './RoomPhoto.astro';
 import RoomRelief from './RoomRelief.astro';
 import SiteBar from '../SiteBar.astro';
+import Trip from '../Trip.astro';
 import {
   INK,
   INK_MUTED,
@@ -383,6 +384,8 @@ const variants = local ? (room.variants ?? []) : [];
     : `--ambient:${startColor ?? amb.css};--accent:${amb.accent};--ink:${INK};--ink-muted:${INK_MUTED}${grounds ? `;--day-ground:${grounds.day};--rise:0;--day:0` : ''}`}
 >
   <SiteBar current={room.id} over={SCENE_UNDER_BAR.includes(room.id) ? 'scene' : 'ground'} />
+  {/* a link to another island's room plays that island's recorded Enter first (../Trip.astro, islands/page/trip.ts) */}
+  <Trip current={room.id} />
   {
     hasGrounds && (
       <>

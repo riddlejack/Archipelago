@@ -8,6 +8,7 @@
 //        [--loop 7,10] [--cross 0.8] [--warm 10] [--span 20] [--crf 21] [--preset slower] [--film-max 12] [--goal 0.5]
 //        [--no-film] [--work <dir>] [--descent tall|wide,tall|none] [--descent-only] [--descent-crf 23]
 //        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6] [--frame line|island]
+//        [--trip-crf 24] [--trip-crf-max 28] [--trip-net 20] [--trip-wait 2.5] [--trip-sizes 1200,1600,1920]
 //
 // The shipping run (a static build of the site served on --base; then rebuild the site, which imports fallbacks.json):
 //   node tools/ship/fallback-capture.mjs --base <origin> --framings tall          the phones' loops, stills, descents
@@ -56,6 +57,11 @@
 // it last; encoded as the loop is, at --descent-crf, two steps up while over --descent-goal MB (to --descent-crf-max),
 // dropped over --descent-max MB. <framing>-descent.mp4; the page plays it at Enter on the picture (fallback.ts, THE
 // DOOR). The wide framing's are not made: 10 to 44 MB at CRF 23 for 3.5 s at 2880 x 1800 (October 12).
+// THE TRIP (--framings trip --descent none; r8-trip, October 13): the same recorded Enter from the poster's eye at the
+// poster's window (4800 x 2400 JPEG frames), for a room's link to another island's room (site/src/islands/page/trip.ts).
+// Encoded at each of TRIP_SIZES heights (2:1, lanczos, H.264 High at level 5.1), trip-<h>.mp4, one CRF an island:
+// --trip-crf, stepped up (to --trip-crf-max) while the tallest is over the byte budget (THE TRIP's CRF, below).
+// fallbacks.json's `trip` entry: its window, the descent's length, photograph and crop (or colour), the heights.
 // --descent-only: the descent alone, the loop and its still kept, at the eye the loop was made at (fallback.json's
 // framed pose; today's framing's distance from it is printed: a start view moved since the loop wants a full run).
 //
@@ -97,6 +103,11 @@ const FRAMINGS = {
   // (0.983: at 1:1, Abisko's stars on the ice and the sled's cloth kept; 0.971 lost them), and a JPEG at the
   // smallest for a browser without AVIF.
   poster: { w: 2400, h: 1200, dpr: 2, touch: false, css: '', want: 0.983 },
+  // the trip (r8-trip, October 13; Jack, 15:30: from inside a room, a click on Holy Cities should show the Vatican, then animate to where he stands among the crowd):
+  // the island's Enter recorded from the poster's eye, the poster's window, played from a room's link to this island's
+  // room (site/src/islands/page/trip.ts). The descent only (--framings trip): no loop, no still (the poster is the
+  // trip's first picture). Encoded at TRIP_SIZES heights, 2:1, trip-<h>.mp4 (THE TRIP, below).
+  trip: { w: 2400, h: 1200, dpr: 2, touch: false, css: '', only: 'descent' },
 };
 /** A safety cap on a still's bytes; the SSIM match decides below it. */
 const STILL_MAX = 900 * 1024;
@@ -104,6 +115,11 @@ const STILL_MAX = 900 * 1024;
 const POSTER_SIZES = [1200, 1800, 2400];
 const POSTER_MAX = { 1200: 700 * 1024, 1800: 1300 * 1024, 2400: 2000 * 1024 };
 const FPS = 30;
+/** THE TRIP's heights in device px (2:1 each; trip.ts picks by the window as the poster does). H.264 High: 3840 x 1920
+ *  at 30 fps is level 5.1 (28,800 macroblocks a frame, 864,000 a second), which Safari's and Chrome's decoders take;
+ *  4800 x 2400 (45,000 a frame) is past every level a browser promises, so the tallest film is 1920 and a 2400 px
+ *  window draws it 1.25x (measured beside the source in the run's log). */
+const TRIP_SIZES = [1200, 1600, 1920];
 
 /** In the page before anything runs: requestAnimationFrame and performance.now as usual until __fc.start(), then
  *  callbacks wait for __fc.step(ms), which advances the clock and runs them with its time. */
@@ -317,6 +333,16 @@ const DCRF_MAX = Number(opt('descent-crf-max', 29));
 /** A descent film over this many bytes is dropped (the page keeps its photograph fade there). */
 const DESCENT_MAX = Number(opt('descent-max', 6)) * 1048576;
 const descentOnly = flag('descent-only');
+/** THE TRIP's CRF (r8-trip's study, October 13: at 1:1 on his 2400 px window the 1920 film at CRF 24 and at 27 look
+ *  alike, the 1.25x enlargement being most of what is lost against the source; at 28 to 30 Wyoming's sage and Holy
+ *  Cities' railing smear), stepped up one at a time to at most --trip-crf-max while the tallest film would keep a
+ *  visitor on a --trip-net Mb/s link waiting more than --trip-wait s before it can play through (its bytes over
+ *  (length + wait) x net / 8). */
+const TCRF = Number(opt('trip-crf', 24));
+const TCRF_MAX = Number(opt('trip-crf-max', 28));
+const TNET = Number(opt('trip-net', 20));
+const TWAIT = Number(opt('trip-wait', 2.5));
+const TSIZES = opt('trip-sizes', TRIP_SIZES.join(',')).split(',').map(Number);
 const work = opt('work', join(tmpdir(), 'fallback-capture'));
 mkdirSync(work, { recursive: true });
 
@@ -528,10 +554,12 @@ async function encode(seq, cut, a, outFile, sigma) {
 }
 
 /** A numbered JPEG sequence to H.264 at `crf`: the loop's and the descent's settings. */
-function x264(pattern, outFile, crf) {
+function x264(pattern, outFile, crf, height = 0) {
   const t0 = Date.now();
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern, '-vf', 'format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
-    '-c:v', 'libx264', '-preset', PRESET, '-crf', String(crf), '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+  // a height: the frames scaled to it first (lanczos, 2:1 kept), the trip's sizes
+  const fit = height ? `scale=-2:${height}:flags=lanczos,` : '';
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern, '-vf', `${fit}format=rgb24,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
+    '-c:v', 'libx264', '-preset', PRESET, '-crf', String(crf), '-profile:v', 'high', ...(height ? ['-level:v', '5.1'] : []), '-pix_fmt', 'yuv420p',
     // the colour as the stills have it: BT.709 matrix and primaries, limited range, and the sRGB transfer, written
     // into the stream itself (the -color_ options alone are overridden by the filter's frames). With the transfer
     // unstated (or BT.709) Chrome converts it to sRGB and the film shows 5 to 9 levels brighter than its still.
@@ -692,10 +720,12 @@ for (const id of only) {
     const t0 = Date.now();
     const was = detail[name] ?? {};
     const said = await load(id, f, descentOnly ? was.framed : null);
+    /** THE TRIP's framing: its descent alone (no loop, no still), from the eye as loaded */
+    const tripOnly = f.only === 'descent';
     let still = was.still;
     let tiny = null;
     let mov = was.film ?? null;
-    if (descentOnly) {
+    if (descentOnly || tripOnly) {
       // the loop and its still as they are
     } else if (noFilm) {
       const png = join(work, `${id}-${name}.png`);
@@ -733,12 +763,35 @@ for (const id of only) {
     // the descent, from the eye the loop film holds (THE DESCENT, above)
     let desc = was.descent ?? null;
     const dfile = join(dir, `${name}-descent.mp4`);
-    if (DESCENT.includes(name)) {
+    const tfile = (h) => join(dir, `${name}-${h}.mp4`);
+    if (DESCENT.includes(name) || tripOnly) {
       const dseq = join(work, `dseq-${id}-${name}`);
-      const d = await recordDescent(dseq, id, !noFilm && !descentOnly);
+      const d = await recordDescent(dseq, id, !noFilm && !descentOnly && !tripOnly);
       if (d.none || !(d.arrival?.photo || d.arrival?.colour)) {
-        rmSync(dfile, { force: true });
+        rmSync(tripOnly ? tfile(TSIZES[0]) : dfile, { force: true });
         desc = { made, dropped: d.why ?? `the descent ended on ${JSON.stringify(d.arrival)}` };
+      } else if (tripOnly) {
+        // THE TRIP: one film a height, at TCRF, none dropped (the page asks for one on a hand's intent only)
+        const sizes = {};
+        let encodeS = 0;
+        const top = Math.max(...TSIZES);
+        const budget = Math.round(((d.seconds + TWAIT) * TNET * 1e6) / 8);
+        let crf = TCRF;
+        let enc = x264(join(dseq, '%05d.jpg'), tfile(top), crf, top);
+        encodeS += enc.encodeS;
+        while (enc.bytes > budget && crf < TCRF_MAX) {
+          enc = x264(join(dseq, '%05d.jpg'), tfile(top), ++crf, top);
+          encodeS += enc.encodeS;
+        }
+        sizes[top] = enc.bytes;
+        for (const h of TSIZES) {
+          if (h === top) continue;
+          const e = x264(join(dseq, '%05d.jpg'), tfile(h), crf, h);
+          sizes[h] = e.bytes;
+          encodeS += e.encodeS;
+        }
+        desc = { made, sizes, crf, budget, preset: PRESET, fps: FPS, source: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
+          ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS };
       } else {
         let crf = DCRF;
         let enc = x264(join(dseq, '%05d.jpg'), dfile, crf);
@@ -755,11 +808,17 @@ for (const id of only) {
     }
     detail[name] = descentOnly
       ? { ...was, descent: desc, problems: [...new Set([...(was.problems ?? []), ...problems])] }
+      : tripOnly
+      ? { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, descent: desc, upMs: said.upMs, tier: said.tier, problems: [...new Set(problems)] }
       : { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, still, film: mov, descent: desc, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
-    const sh = descentOnly ? { ...(entry[name] ?? {}) } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
+    const sh = descentOnly ? { ...(entry[name] ?? {}) } : tripOnly ? { w: f.w, h: f.h } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
     // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
-    if (desc && !desc.dropped && existsSync(dfile)) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
+    if (desc && !desc.dropped && (tripOnly ? TSIZES.every((h) => existsSync(tfile(h))) : existsSync(dfile))) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
     else delete sh.descent;
+    if (tripOnly && sh.descent) {
+      sh.sizes = [...TSIZES];
+      sh.bytes = TSIZES.map((h) => desc.sizes[h]); // trip.ts takes a smaller film on a slow link by these
+    }
     if (name === 'poster' && still && !still.avif) sh.sizes = Object.keys(still).map(Number);
     if (tiny) sh.tiny = tiny;
     else if (descentOnly && entry[name]?.tiny) sh.tiny = entry[name].tiny;
@@ -769,14 +828,15 @@ for (const id of only) {
     console.log(`${id} ${name}: up ${said.upMs} ms, tier ${said.tier}` +
       (fr?.line ? `; his start view as it is (${fr.line})` : '') +
       (fr && !fr.line ? `; framed: cover ${fr.cover} (whole ${fr.whole}, first capture ${fr.was?.cover}, start view ${fr.start}), eye ${fr.d} m along its line, words to ${fr.top} px` : '') +
-      `; ${kbStill(still)}` +
+      (still ? `; ${kbStill(still)}` : '') +
       (mov && !noFilm && !descentOnly ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
+      (desc && tripOnly ? `; trip ${desc.dropped ? `DROPPED (${desc.dropped})` : `${Object.entries(desc.sizes).map(([h, b]) => `${h}: ${(b / 1048576).toFixed(2)} MB`).join(', ')} (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ?? desc.colour}`}` : '') +
       (desc && DESCENT.includes(name) ? `; descent ${desc.dropped ? `DROPPED (${desc.dropped}) ` : ''}${desc.bytes ? `${(desc.bytes / 1048576).toFixed(2)} MB (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ? `${desc.photo} at ${desc.position}` : desc.colour}` : ''}${desc.framedToday ? `, today's framing ${desc.framedToday.off} m off the film's eye` : ''}` : '') +
       `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[name].problems.length ? `\n  problems: ${detail[name].problems.slice(0, 4).join(' | ')}` : ''));
   }
   // a version for the files' addresses: what was written
   const h = createHash('sha1');
-  for (const name of ['wide', 'tall', 'poster', ...POSTER_SIZES.map((x) => `poster-${x}`)]) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
+  for (const name of ['wide', 'tall', 'poster', ...POSTER_SIZES.map((x) => `poster-${x}`), ...TRIP_SIZES.map((x) => `trip-${x}`)]) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
   entry.v = h.digest('hex').slice(0, 8);
   manifest.islands[id] = entry;
   manifest.made = made;
