@@ -31,7 +31,7 @@
 // three r186 internals used: PassNode's _textures and _textureNodes, Renderer._textures (updateTexture, and its
 // record of a render target's size), the WebGL2 backend's per-target msaaFrameBuffer / msaaRenderbuffers /
 // depthRenderbuffer, ViewportTextureNode.getTextureForReference.
-import { Source, Vector2, ViewportTextureNode, type RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { PerspectiveCamera, Scene, TextureSource, Vector2, ViewportTextureNode, type RenderTarget, type Texture, type WebGPURenderer } from 'three/webgpu';
 import { TIER_SCALES } from './governor';
 
 /** A set two tiers or more away is dropped after this long unused, when the sets together pass DROP_OVER. */
@@ -119,7 +119,7 @@ function patchViewport(): void {
     if (!had) {
       // three's clone shares its image with every other clone: each set's copy gets its own, so a swap of sets is
       // not a change of size
-      t.source = new Source({ ...(t.image as object) });
+      t.source = new TextureSource({ ...(t.image as object) });
       let list = keyTextures.get(key);
       if (!list) keyTextures.set(key, (list = []));
       list.push(t);
@@ -150,6 +150,10 @@ export function passTargets(renderer: WebGPURenderer, sp: unknown, storeColour: 
   let dropped = 0;
   let base = 0;
   let lastSliceFrame = -1;
+  /** set by ensure when it swapped sets: no slice is made in a step's own frame */
+  let swapped = false;
+  const blank = new Scene();
+  const blankCamera = new PerspectiveCamera();
   const usage = (globalThis as unknown as { GPUTextureUsage?: { TRANSIENT_ATTACHMENT?: number } }).GPUTextureUsage;
   const transient = usage?.TRANSIENT_ATTACHMENT !== undefined;
   /** estimated bytes: resolve 8 a pixel, depth 4 a sample, MSAA colour 8 a sample unless transient (WebGPU) or a
@@ -198,7 +202,7 @@ export function passTargets(renderer: WebGPURenderer, sp: unknown, storeColour: 
     const from = cur as TargetSet;
     const clone = (t: Tex, name: string): Tex => {
       const c = t.clone() as Tex;
-      c.source = new Source({ width: w, height: h, depth: 1 });
+      c.source = new TextureSource({ width: w, height: h, depth: 1 });
       c.isRenderTargetTexture = true;
       c.renderTarget = rt;
       c.name = name;
@@ -217,11 +221,19 @@ export function passTargets(renderer: WebGPURenderer, sp: unknown, storeColour: 
     else if (s.step === 2) {
       const was = cur as TargetSet;
       const prev = renderer.getRenderTarget();
+      // an empty scene drawn into the set: its pass clears every attachment with the store ops of a real frame
+      // (renderer.clear() stores the multisampled colour, which three makes a transient attachment)
+      const ac = renderer.autoClear;
       attach(s);
       renderer.setRenderTarget(rt);
-      renderer.clear();
-      renderer.setRenderTarget(prev);
-      attach(was);
+      renderer.autoClear = true;
+      try {
+        renderer.render(blank, blankCamera);
+      } finally {
+        renderer.autoClear = ac;
+        renderer.setRenderTarget(prev);
+        attach(was);
+      }
     } else if (s.step === 3) {
       const nodes = fbNodes.get(rt);
       if (nodes && nodes.size) {
@@ -293,6 +305,7 @@ export function passTargets(renderer: WebGPURenderer, sp: unknown, storeColour: 
       if (s.step < STEPS) late++;
       while (s.step < STEPS) doStep(s, -1, true);
       attach(s);
+      swapped = true;
     }
     s.used = performance.now();
     if (!base) base = bytes(s);
@@ -309,7 +322,11 @@ export function passTargets(renderer: WebGPURenderer, sp: unknown, storeColour: 
       wanted.add(k(wh[0], wh[1]));
       order.push(wh);
     }
-    if (slice && frame !== lastSliceFrame) {
+    if (swapped) {
+      // the step's frame: nothing made in it; the next slice waits a frame more
+      swapped = false;
+      lastSliceFrame = frame + 1;
+    } else if (slice && frame > lastSliceFrame) {
       for (const [w, h] of order) {
         const s = sets.get(k(w, h)) ?? newSet(w, h);
         if (s.step < STEPS) {
