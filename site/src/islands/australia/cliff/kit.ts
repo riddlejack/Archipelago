@@ -54,8 +54,14 @@ type N = any;
 const BASE = `${((import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/').replace(/\/$/, '')}/_islands/australia/kit`;
 
 /** (r3) The painted face's colour over the rock's, per channel, as the rock's look comes to the face's at the ends
- *  (measured at the two ends, headless, where the rock shows in the run). */
-const FACE_TINT = [1.1, 1.29, 1.45];
+ *  (measured at the two ends, headless, where the rock shows in the run). (r7 look 4) Refitted after round seven's
+ *  colour fit (kit-lay.ts FIT, which already takes the rock's albedo toward the blue): r3's [1.1, 1.29, 1.45] (now
+ *  FACE_TINT_BEFORE, `?kitlook4=0`) cooled and lit the rock at every cut end. Fitted with `?kitface=1` (the whole rock
+ *  in the face's look) against `?rock=old`, the mean linear colour of the wall beside W5 and the three other cut ends,
+ *  three rounds (ratios after, painted over rock: W5 1.06 1.05 0.99, E1 1.07 1.05 0.98, E2 1.00 0.99 0.94, E3 0.88
+ *  0.88 0.87); `?kittint=r:g:b` for trials. */
+const FACE_TINT = [0.96, 0.917, 0.836];
+const FACE_TINT_BEFORE = [1.1, 1.29, 1.45];
 /** The scan's own tone about its mean, kept at this share (his face is smoother in tone than the scans' rock). */
 const DETAIL = 0.6;
 /** (r7 look) His softness. env: how far the sky's light (three's environment) sees the wall's outward normal rather than
@@ -370,7 +376,8 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
   // (r3) the ends: where the rock goes under the face its look eases to the painted face's beside it: the scan's tone
   // and occlusion fade out, its normal turns to the wall's, its colour comes to the face's (FACE_TINT); (r7) how much
   // is kept comes per vertex from the laying (kend), every run's ends alike
-  const toFace: N = float(1).sub(attribute('kend', 'float'));
+  // (r7 look 4) `?kitface=1` gives the whole rock the face's look (FACE_TINT's lab: fitted against `?rock=old`)
+  const toFace: N = ctx.query.get('kitface') === '1' ? float(1) : float(1).sub(attribute('kend', 'float'));
   const sq = (ctx.query.get('kitsoft') ?? '').split(':').map((v) => (v === '' ? NaN : Number(v)));
   const S0 = ctx.query.get('kitlook') === '0' ? SOFT_BEFORE : SOFT;
   const soft = { env: sq[0] ?? S0.env, near: sq[1] ?? S0.near, far: sq[2] ?? S0.far, crev: sq[3] ?? S0.crev, ao: sq[4] ?? S0.ao, lift: sq[5] ?? S0.lift };
@@ -447,7 +454,9 @@ function rockMaterial(ctx: IslandContext, diff: N, nor: N, handed: number, tex?:
     const nEnv: N = normalize(nW.add(nOut.sub(nW).mul(shaded.mul(soft.env))));
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(nEnv, 0)).xyz);
   }
-  albedo = albedo.mul(mix(vec3(1), vec3(...FACE_TINT), toFace)).toVar();
+  const tq = (ctx.query.get('kittint') ?? '').split(':').map(Number);
+  const tint = tq.length === 3 && tq.every(Number.isFinite) ? tq : ctx.query.get('kitlook4') === '0' ? FACE_TINT_BEFORE : FACE_TINT;
+  albedo = albedo.mul(mix(vec3(1), vec3(...(tint as [number, number, number])), toFace)).toVar();
   material.colorNode = albedo;
   material.roughnessNode = float(0.95);
   const sunDir = uniform(new Vector3(0, 1, 0));

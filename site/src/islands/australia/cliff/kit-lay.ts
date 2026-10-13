@@ -20,6 +20,12 @@ export const STRETCH = { wall: 'A', s0: 34, s1: 186, lay0: 22.4, lay1: 226.1 };
 const END = 14;
 const END_DIVE = 1.8;
 const HIDE = { in: 3, out: 20, gap: 0.25, sheet: [12, 22] };
+/** (r7 look 4) Where the rock's own look comes in at a run's end (kend; kit.ts toFace), in the same metres as HIDE.
+ *  The rock comes out of the painted face from HIDE.in to HIDE.out, but the face stays unsunk until HIDE.sheet[0], so
+ *  there the relief crosses the face along a ragged line (W5 and every cut end); with the look coming in on the
+ *  geometry's ramp the rock showing through it was half the rock's look and stood as an edge. Now the rock keeps the
+ *  face's look until the face starts to sink and takes its own over the sink and a little past. `?kitlook4=0`: HIDE's. */
+const END_LOOK = [12, 26];
 /** (r7) A run ends where the face's fade (face.ts: 1 where it lies on the bake's wall at a cut plane) passes this, and
  *  its ends' runs there are CUT_SCALE of a gully end's. */
 const FADE_END = 0.5;
@@ -783,6 +789,7 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
             const dr = (dd + p.bias) * RG * (0.45 + 0.55 * smooth(0, END, eEnd));
             let out = (dr < 0 ? -R0 * Math.tanh(-dr / R0) : R1 * Math.tanh(dr / R1)) - dive;
             const keep = smooth(HIDE.in, HIDE.out, eEnd);
+            const kend = P.look4 && P.mode !== 'stretch' ? smooth(END_LOOK[0], END_LOOK[1], eEnd) : keep;
             if (keep < 1) {
               pointAt(A, sv, yc, qo);
               const under = ((qo[0] - q0[0]) * nx + (qo[2] - q0[2]) * nz) / nl - HIDE.gap;
@@ -821,7 +828,7 @@ export function lay(meta: FaceMetaLite, buf: ArrayBuffer, kit: KitMeta, bytes: U
             const rel = (q0[0] * nx) / nl + (q0[2] * nz) / nl + out - ((field(A, sv, F.x) * nx) / nl + (field(A, sv, F.z) * nz) / nl) - field(A, sv, F.o_foot);
             const shade = field(A, sv, F.shade_m);
             const wet = field(A, sv, F.wet_m);
-            AT.push(col[0], col[1], col[2], h, Math.max(shade - rel, 0), Math.max(wet - rel, shade - rel + 1, 1), occAt(sheet, sv, yc, 0) * lit, nx / nl, nz / nl, occAt(sheet, sv, yc, 1) * lit, sOff + sSign * sv, keep, stained);
+            AT.push(col[0], col[1], col[2], h, Math.max(shade - rel, 0), Math.max(wet - rel, shade - rel + 1, 1), occAt(sheet, sv, yc, 0) * lit, nx / nl, nz / nl, occAt(sheet, sv, yc, 1) * lit, sOff + sSign * sv, kend, stained);
           }
           const i0 = base + L.remap[a];
           const i1 = base + L.remap[flip ? d : b];
