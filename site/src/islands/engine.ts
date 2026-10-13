@@ -17,6 +17,9 @@ import { WATER_DT, mountWater, type Water, type WaterChecks } from './water';
 import { makeSky, prefetchSkyMap, type Horizon, type SkyMapMeta, type WorldSky } from './sky';
 import { forgetTextures, prefetchTextures } from './textures';
 
+/** What the light is given as the moving casters while `ctx.shadows.dynamic` redraws every map whole. */
+const NO_MOVERS: readonly Object3D[] = [];
+
 interface IslandWindow {
   ready: Promise<void>;
   /** The island this object's mount made, or the island mounted on the page while that mount has not finished (a
@@ -543,7 +546,7 @@ async function build(
       disposeHooks.push(fn);
     },
     order: ORDER,
-    shadows: { dynamic: false, invalidate: light.invalidate, slabOnly: light.slabOnly },
+    shadows: { dynamic: false, moving: [], invalidate: light.invalidate, slabOnly: light.slabOnly },
     requestFrame: () => {
       dirty = true;
     },
@@ -833,6 +836,8 @@ async function build(
     }
     // the slab's map, and the near map fitted to this frame's view (light.ts)
     light.update(governor.spec.shadow, camera, heightAt);
+    // the moving casters, drawn over each map's kept depth (light.ts, Movers); under `dynamic` every map is redrawn whole
+    light.moving(ctx.shadows.dynamic ? NO_MOVERS : ctx.shadows.moving);
     if (ctx.shadows.dynamic || shadowsOwed()) light.invalidate();
     if (renderer.toneMappingExposure !== shownExposure || voidKey() !== shownVoid) setExposure(renderer.toneMappingExposure);
     // the water's mirror (water/mirror.ts) is drawn from this frame's camera before the scene's pass reads it

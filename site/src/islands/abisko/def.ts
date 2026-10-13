@@ -592,8 +592,8 @@ export function abiskoDef(o: AbiskoOptions = {}): AbiskoIslandDef {
             team.run();
           }
           team.update(dt, t);
-          // its shadows move with it: the shadow map is redrawn each frame only while it crosses
-          ctx.shadows.dynamic = team.running;
+          // its shadows move with it: drawn over each map's kept depth on a frame it moved (light.ts, Movers)
+          ctx.shadows.moving = [team.object];
         }
       });
 

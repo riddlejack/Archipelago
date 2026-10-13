@@ -132,7 +132,14 @@
 //   `ctx.sunDirection` (a unit vector from the ground toward the light), `ctx.sun.color`, `ctx.sun.intensity`.
 //   The engine places the light and refits its shadow from `ctx.sunDirection` whenever it changes.
 //   The shadow map is drawn once and again only when the light moves, the tier changes or the island calls
-//   `ctx.shadows.invalidate()`; an island with moving casters sets `ctx.shadows.dynamic = true`.
+//   `ctx.shadows.invalidate()`. Moving casters (a dog team, a rider): `ctx.shadows.moving = [object, ...]`. Each map
+//   then keeps its depth drawn without them; on a frame where they moved (any matrix under them, bones included, a
+//   shown flag, an instanced mesh's matrices or count) that depth is copied back and they alone are drawn over it,
+//   into the slab's map and into each near map they are in or just left (light.ts, Movers). They cast in every map,
+//   far ones included; a frame they hold still costs nothing. A change to the list redraws every map whole once. A
+//   static caster that changes still calls invalidate(). Motion in a shader alone (no matrix) is not seen. Lab:
+//   ?moving=off redraws every map whole on a frame they moved (the old way). `ctx.shadows.dynamic = true` still
+//   redraws every map whole every frame (and the movers are then drawn as any caster).
 //   `ctx.fill` is a HemisphereLight, the low sky light that keeps faces turned from the sun dark, not black
 //   (`def.light.fill`). `def.light.exposure` is the tone-mapping exposure. No environment map is forced:
 //   `def.light.sky` asks for one, a small drawn sky (zenith, horizon, the ground's bounce, a glow round the
@@ -1428,8 +1435,10 @@ export interface IslandContext {
   /** renderOrder slots. */
   order: { readonly ground: 0; readonly water: 100; readonly afterWater: 200 };
   shadows: {
-    /** Redraw the shadow map every frame (moving casters). Default false. */
+    /** Redraw the shadow map every frame, every caster. Default false. Moving casters want `moving`. */
     dynamic: boolean;
+    /** Casters that move: drawn over each map's kept depth on a frame where they moved (LIGHT). Default []. */
+    moving: Object3D[];
     /** Redraw the shadow map on the next frame. */
     invalidate: () => void;
     /** Run fn (a draw of the scene from a camera of the island's own) with the slab's map alone read and no map
