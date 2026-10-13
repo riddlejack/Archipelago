@@ -3,24 +3,29 @@
 // south across the sage flat.
 //
 // THE HORSE is "Horse" by Henry S (henry_7 on Sketchfab, CC BY 4.0): a rigged horse with a western saddle and a bridle,
-// and its own walk, baked by pipeline/wyoming_riders.py into riders.bin (19,965 triangles with its rider: the body
-// 9,450, the mane and tail 2,441, the saddle 2,847, the bridle 1,431, the rider 3,796 with the parts it may wear and
-// the reins; 1,588 until round seven's finish), set to a 15-hand ranch horse
+// and its own walk, baked by pipeline/wyoming_riders.py into riders.bin (22,478 triangles with its rider: the body,
+// the mane and tail, the saddle and the bridle 16,215, the riders' two bodies 6,263 with the parts they may wear and
+// the reins; 3,796 in round seven, 1,588 until round seven's finish), set to a 15-hand ranch horse
 // (1.52 m at the withers); its rig and walk are baked to a texture and skinned per instance (below). Each horse wears the
 // coat of the horse its rider has in his frames (THE FILE below): the wrangler's buckskin, his mother's bay with a blaze,
 // his brother's red bay with a wide blaze, his sister's near-black with a blaze, his father's chestnut paint; Jack's
 // sorrel is not in a frame (kept). The coats share one texture: the model's own paint with its broad colour divided out
 // (the hair's fine light and dark), its white and its pink skin (the bake).
 //
-// THE RIDERS (round seven, the finish: "no faces, reins or vests" until then) are seated figures from the bake, lofted
-// rather than boxed: a rounded torso, arms bent forward to the reins, legs down the horse's sides into the stirrups, a
-// face (eyes, brows, a nose, a mouth, ears) shaded by a hat's brim, hair above a hairline; skinned to the saddle's
-// bone, the lower legs to the stirrups', the knee between. The reins run from the hands along the neck to the bit,
-// skinned through the neck's bone to the head's, so they move with its head (beyond REIN_NEAR they are under a pixel
-// and thin out by the screen door). The upper body sways a little with the walk (SWAY_SIDE, SWAY_FORE: once a stride
-// side to side, twice fore and aft, on the horse's own back's motion). Each is dressed from his frames (THE FILE): the
-// shirt and its plaid, what is worn over it (a vest, or a shirt worn open), the hat, the hair (short, a ponytail, to
-// the shoulders), sunglasses, short sleeves.
+// THE RIDERS (round eight, Jack, October 13: the riders, his family, to be improved too) are two
+// MakeHuman figures from the bake (pipeline/wyoming_rider_figure.py: the CC0 hm08 base mesh through MPFB, MakeHuman's
+// CC0 clothes, boots, eyes, brows and the woman's long hair and ponytail; SOURCES.md), a man's and a woman's, adult,
+// seated: the hips over the seat, the legs by IK round the barrel to the stirrups, the hands over the horn round the
+// reins; a collared long-sleeved shirt and jeans, boots, a face with eyes, brows and lips, the scalp's hair. Each
+// rider draws one of them (Dress.woman: his mother and his sister the woman's; the other body's parts folded to a
+// point after the skinner, makeMaterials' bodyFold), with that body's own hat, over-layer and sunglasses. Skinned the
+// bake's way (the lower leg on its stirrup's bone by MakeHuman's own weights, the rest on the saddle's; the reins
+// through the neck's bones to the head's). The upper body sways a little with the walk (SWAY_SIDE, SWAY_FORE). Each
+// is dressed from his frames (THE FILE): the shirt and its plaid (on the shirt's own pattern pieces, in metres), what
+// is worn over it (a vest, or a shirt worn open), the hat, the hair (short, a ponytail, to the shoulders),
+// sunglasses, short sleeves (the forearm's kind painted as skin). 6,263 triangles a rider with both bodies and what
+// they may wear (round seven's lofted mannequin: 3,796; its file is kept as riders-r7.bin and ?figure=old loads it:
+// either file runs with this code, the old one as one body for all).
 //
 // THE FILE (round seven, Jack, October 12: the order is in his photographs; read from his frames of
 // 8 to 11 August 2025, wyoming-2025MMDD-NNN). Six ride, in this order: the wrangler, his mother, his brother, his
@@ -106,8 +111,8 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  Discard, Fn, If, attribute, cameraPosition, clamp, cos, float, floor, fract, interleavedGradientNoise, ivec2, length, max, mix, mod,
-  normalLocal, normalize, normalWorld, positionLocal, positionWorld, screenCoordinate, select, sin, smoothstep, step, texture,
+  Discard, Fn, If, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, interleavedGradientNoise, ivec2, length, max, mix, mod,
+  normalLocal, normalize, normalWorld, positionLocal, positionWorld, pow, screenCoordinate, select, sin, smoothstep, step, texture,
   textureLoad, uniform, uv, vec2, vec3,
 } from 'three/tsl';
 import type { IslandContext } from '../types';
@@ -118,7 +123,10 @@ import trailDoc from './data/riders.json';
 type N = any;
 type RGB = [number, number, number];
 
-export const RIDERS_URL = '/_islands/wyoming/riders.bin';
+/** the file: round eight's MakeHuman riders, or with ?figure=old round seven's lofted ones (riders-r7.bin, kept beside it
+ *  to compare; either file runs with this code) */
+export const RIDERS_URL = typeof location !== 'undefined' && new URLSearchParams(location.search).get('figure') === 'old'
+  ? '/_islands/wyoming/riders-r7.bin' : '/_islands/wyoming/riders.bin';
 
 /** The file's bytes, fetched once as soon as they are asked for: bend.ts asks at the start of ground(), so the 1 MB
  *  arrives while the ground is laid out (as abisko/dogs-husky.ts teamFile). Handed out once. */
@@ -160,22 +168,24 @@ interface Over { kind: 'vest' | 'shirt'; colour: RGB; plaid: [RGB, number] | nul
 interface Dress {
   who: string; skin: RGB; shirt: RGB; plaid: [RGB, number] | null; jeans: RGB; boots: RGB; hat: RGB | null; hair: RGB;
   tail: boolean; long: boolean; over: Over | null; glasses: boolean; short: boolean;
+  /** rides the woman's body (the bake's second figure; round seven's file has one body for all) */
+  woman: boolean;
 }
 const SKIN: RGB = [205, 152, 120];
 const JEANS: RGB = [58, 72, 104];
 const BOOTS: RGB = [88, 58, 38];
-const NONE = { tail: false, long: false, over: null, glasses: false, short: false, plaid: null };
+const NONE = { tail: false, long: false, over: null, glasses: false, short: false, plaid: null, woman: false };
 const RIDERS: Dress[] = [
   // 0809-006, -003: the teal quilted vest over a pale check shirt, the white straw hat; short light-brown hair
   { ...NONE, who: 'the wrangler', skin: [190, 138, 104], shirt: [214, 220, 206], plaid: [[158, 176, 158], 0.5], jeans: JEANS, boots: BOOTS, hat: [226, 220, 204], hair: [120, 92, 60],
     over: { kind: 'vest', colour: [22, 102, 122], plaid: null } },
   // 0809-016: a grey plaid shirt worn open over a black top, the dark felt hat, blonde hair to the shoulders
-  { ...NONE, who: 'his mother', skin: SKIN, shirt: [30, 30, 32], jeans: [44, 50, 70], boots: BOOTS, hat: [50, 44, 40], hair: [196, 170, 120], long: true,
+  { ...NONE, who: 'his mother', skin: SKIN, shirt: [30, 30, 32], jeans: [44, 50, 70], boots: BOOTS, hat: [50, 44, 40], hair: [196, 170, 120], long: true, woman: true,
     over: { kind: 'shirt', colour: [134, 132, 130], plaid: [[62, 62, 66], 0.7] } },
   // 0809-015, -016: bare-headed, a dark plaid flannel (black, grey and white)
   { ...NONE, who: 'his brother', skin: SKIN, shirt: [56, 56, 62], plaid: [[150, 150, 156], 0.6], jeans: JEANS, boots: [40, 30, 26], hat: null, hair: [74, 52, 36] },
   // 0809-015, -016, -019: the teal plaid western shirt, the straw hat, a long ponytail, sunglasses (019)
-  { ...NONE, who: 'his sister', skin: SKIN, shirt: [56, 166, 182], plaid: [[150, 212, 224], 0.45], jeans: JEANS, boots: BOOTS, hat: [204, 166, 108], hair: [176, 140, 92], tail: true, glasses: true },
+  { ...NONE, who: 'his sister', skin: SKIN, shirt: [56, 166, 182], plaid: [[150, 212, 224], 0.45], jeans: JEANS, boots: BOOTS, hat: [204, 166, 108], hair: [176, 140, 92], tail: true, glasses: true, woman: true },
   { ...NONE, who: 'Jack', skin: SKIN, shirt: [96, 104, 88], jeans: JEANS, boots: BOOTS, hat: null, hair: [74, 56, 40] },
   // 0809-016: the black hat, sunglasses, a black T-shirt (bare forearms)
   { ...NONE, who: 'his father', skin: SKIN, shirt: [30, 30, 33], jeans: JEANS, boots: [40, 30, 26], hat: [28, 27, 28], hair: [70, 55, 45], glasses: true, short: true },
@@ -209,15 +219,23 @@ const FADE_IN = 0.08;
 /** metres: the walk's sway at a rider's crown, side to side and fore and aft (riders.ts' skinner) */
 const SWAY_SIDE = 0.028;
 const SWAY_FORE = 0.012;
+/** the coat's sheen: the sun's share a horse's summer coat gives back at the highlight's middle (makeMaterials) */
+const SHEEN = 0.08;
 /** metres from the eye: the reins (1.5 cm across, under a pixel beyond about 15 m) thin out by the screen door between */
 const REIN_NEAR = 12;
 const REIN_FAR = 20;
-/** what a rider's row of the dress texture holds, in order (the last: has a hat, has a ponytail) */
+/** what a rider's row of the dress texture holds, in order (flags: has a hat, a ponytail, long hair, sunglasses;
+ *  flags2: short sleeves, the woman's body) */
 const KEYS = ['cBody', 'cPoints', 'cSocks', 'cMane', 'rSkin', 'rShirt', 'rJeans', 'rBoots', 'rHat', 'rHair', 'flags', 'rOver', 'rPlaid', 'rOPlaid', 'flags2'] as const;
 type Key = (typeof KEYS)[number];
 /** the draws and the bake's meshes each merges (a vertex's part, aPart, is its index here): the coat, the mane and tail,
  *  the tack (saddle, bridle), the rider (with the hat and the ponytail, folded away for riders without them) */
-const DRAWS: [string, string[]][] = [['horse', ['horse']], ['hair', ['hair']], ['tack', ['saddle', 'bridle']], ['rider', ['rider', 'hat', 'ponytail', 'over', 'long', 'glasses', 'reins']]];
+const DRAWS: [string, string[]][] = [['horse', ['horse']], ['hair', ['hair']], ['tack', ['saddle', 'bridle']],
+  ['rider', ['rider', 'hat', 'ponytail', 'over', 'long', 'glasses', 'reins', 'rider_f', 'hat_f', 'over_f', 'glasses_f']]];
+/** the rider's parts that fit the man's head and body (folded for a woman) and the woman's (folded for a man), by
+ *  their index in DRAWS' rider; a file without the woman's (round seven's) has the one body for all */
+const MAN_ONLY = [0, 1, 3, 5];
+const WOMAN_FROM = 7;
 
 export interface Riders {
   object: Group;
@@ -349,7 +367,7 @@ export function createRiders(o: RidersOptions): Riders {
     const mats = makeMaterials(light, e0, n0, src, bones.tex, dress, door);
     for (const [name, parts] of DRAWS) {
       const mat = mats[name];
-      const g = partGeometry(parts.map((n) => src[n]), iA, iB);
+      const g = partGeometry(parts.filter((n) => src[n]).map((n) => src[n]), iA, iB);
       const mesh = new Mesh(g, mat);
       mesh.name = `wyoming riders ${name}`;
       mesh.frustumCulled = false;
@@ -557,7 +575,7 @@ function dressTexture(): DataTexture {
       flags: [d.hat ? 1 : 0, d.tail ? 1 : 0, d.long ? 1 : 0, d.glasses ? 1 : 0],
       rOver: v(d.over?.colour ?? [0, 0, 0], d.over ? (d.over.kind === 'vest' ? 1 : 2) : 0),
       rPlaid: v(d.plaid?.[0] ?? [0, 0, 0], d.plaid?.[1] ?? 0), rOPlaid: v(d.over?.plaid?.[0] ?? [0, 0, 0], d.over?.plaid?.[1] ?? 0),
-      flags2: [d.short ? 1 : 0, 0, 0, 0],
+      flags2: [d.short ? 1 : 0, d.woman ? 1 : 0, 0, 0],
     };
     KEYS.forEach((k, j) => data.set(row[k], (i * W + j) * 4));
   });
@@ -676,12 +694,25 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     if (t) t.anisotropy = 4;
     return t;
   };
+  // the two bodies (a file with the woman's figure): after the skinner, the parts of the body a rider does not have are
+  // folded to a point, and the woman's hat, over-layer and sunglasses by her flags as the skinner folds the man's
+  const twoBodies = !!src.rider_f;
+  const bodyFold = Fn(() => {
+    const part = (attribute('color', 'vec4') as N).w;
+    const woman = (per('flags2') as N).y, flags = per('flags') as N, over = per('rOver') as N;
+    const isMan = MAN_ONLY.map((k) => part.sub(k).abs().lessThan(0.5)).reduce((a: N, b: N) => a.or(b));
+    const own = select(part.lessThan(WOMAN_FROM + 0.5), float(1), select(part.lessThan(WOMAN_FROM + 1.5), flags.x,
+      select(part.lessThan(WOMAN_FROM + 2.5), step(0.5, over.w), flags.w)));
+    const keep = select(part.lessThan(WOMAN_FROM - 0.5), select(isMan, float(1).sub(woman), float(1)), woman.mul(own));
+    positionLocal.assign(positionLocal.mul(keep));
+  }, 'void') as unknown as () => void;
   const skinned = (m: MeshBasicNodeMaterial, fold: boolean): void => {
     const place = skinner(bones, dressTex, fold);
     const mm = m as unknown as { setupPosition: (builder: unknown) => unknown };
     const setup = mm.setupPosition.bind(m);
     mm.setupPosition = (builder: unknown) => {
       place();
+      if (fold && twoBodies) bodyFold();
       return setup(builder);
     };
   };
@@ -711,7 +742,12 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     a = mix(a, WHITE, smoothstep(0.3, 0.6, face).mul(cMane.w));
     // the hooves' horn
     a = mix(a, vec3(0.05, 0.045, 0.04), smoothstep(0.88, 0.95, down));
-    m.colorNode = lit(max(a.mul(detail), vec3(0.01)));
+    // a summer coat's sheen (round eight): a soft highlight of the sun on the hair, where the coat faces half way
+    // between the sun and the eye, so the muscles' form shows in sun; none in a cloud's shadow
+    const vW = normalize(cameraPosition.sub(positionWorld)) as N;
+    const hR = normalize(vec3(vW.z, vW.x, vW.y).add(L.U.sun));
+    const sheen = pow(max(dot(nReal, hR), 0), 10).mul(max(dot(nReal, L.U.sun), 0)).mul(L.air.deck(P).a).mul(SHEEN);
+    m.colorNode = screenDoor(door, max(a.mul(detail), vec3(0.01)).mul(lightOn(L, P, nReal, float(1))).add(L.U.sunE.mul(sheen)));
     skinned(m, false);
     out.horse = m;
   }
@@ -756,8 +792,10 @@ function makeMaterials(L: Light, e0: number, n0: number, src: Record<string, Ski
     const eyeC = mix(vec3(0.012, 0.01, 0.009), rSkin.xyz, feat);
     const browC = mix(rHair.xyz.mul(0.5), rSkin.xyz, feat);
     const lipC = mix(rSkin.xyz.mul(vec3(0.72, 0.5, 0.48)), rSkin.xyz, feat);
+    // (round eight's eyes: the iris dark, kind 9; the white round it, kind 15)
+    const whiteC = mix(vec3(0.62, 0.6, 0.56), rSkin.xyz, feat);
     const cols: N[] = [rSkin.xyz, shirtC, rJeans.xyz, rBoots.xyz, rHat.xyz, rHair.xyz, overC, sleeveC, forearmC, eyeC, browC, lipC,
-      vec3(0.01, 0.01, 0.012), vec3(0.06, 0.028, 0.012), rHat.xyz.mul(0.3)];
+      vec3(0.01, 0.01, 0.012), vec3(0.06, 0.028, 0.012), rHat.xyz.mul(0.3), whiteC];
     let dress: N = cols[cols.length - 1];
     for (let k = cols.length - 2; k >= 0; k--) dress = select(kind.lessThan(k + 0.5), cols[k], dress);
     // the brim's shade on the face, the neck and the hair: only under a hat
