@@ -14,6 +14,7 @@ import { makeSurface } from './surface';
 import { mountWalls } from './walls';
 import { makeBackdrop } from './backdrop';
 import { makeBedOccluder } from './occluder';
+import { floorShedOn } from '../governor';
 import { createWindSea, jonswap, seeded, spreadOf, type WindSea } from './windsea';
 import { WARM_SCHEME, fingerprintOf, packState, unpackState, type WarmHeader } from './warm';
 import { WARM_STATES, type WarmEntry } from './warm-states';
@@ -726,26 +727,39 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
         checking = false;
       });
   };
+  // ---- THE FLOOR (governor.ts; engine-r7 part B). While `ctx.governor.floor` is on, the solver steps by twice WATER_DT
+  // (1/60 s, the scheme's own step at 768 x 512: reference.ts, TIME STEP), so half its passes make the same sea, the
+  // same waves at the same speed. Only where the cells are FLOOR_DX_MIN or more: the ceiling cflCap dx / dt is then
+  // 9.6 m/s or more, over the 8.6 m/s the record's swell makes (Australia's 0.94 m cells: 11.3 m/s), and the wave limit
+  // under 0.75 to 40 m of depth; a finer grid keeps its step. The ceiling is a cap on every face, so a faster flow is
+  // held to it, never unstable (reference.ts, cflCap). Nothing is built for it (the step's uniforms change and go
+  // back: solver.ts). ?floorshed= (governor.ts) leaves it out.
+  const FLOOR_DX_MIN = 0.8;
+  const halfAllowed = floorShedOn(ctx.query, 'water') && dx >= FLOOR_DX_MIN;
+  let half = halfAllowed && ctx.governor.floor;
+  const stopFloor = halfAllowed ? ctx.governor.onFloor((on) => (half = on)) : () => {};
   const advance = (seconds: number): void => {
     if (busy || !riverReady || warming) return;
     acc += seconds;
-    let n = Math.round(acc / WATER_DT);
-    if (n > MAX_STEPS) {
-      n = MAX_STEPS;
+    const k = half ? 2 : 1;
+    const kdt = k * WATER_DT;
+    let n = Math.round(acc / kdt);
+    if (n * k > MAX_STEPS) {
+      n = Math.floor(MAX_STEPS / k);
       acc = 0;
-    } else acc -= n * WATER_DT;
+    } else acc -= n * kdt;
     if (asleep) {
       // (the water's clock runs on; the ripple layer below keeps its own sleep)
-      slept += n * WATER_DT;
+      slept += n * kdt;
     } else if (n > 0) {
       splash();
-      solver.step(n);
+      solver.step(n, k);
       // the foam takes the frame's steps as one
-      if (foaming) foam.step(n * WATER_DT);
+      if (foaming) foam.step(n * kdt);
     }
     settle();
     // the ripples keep the solver's clock (and write what is drawn once a frame, after whatever the hand put in)
-    ripples?.advance(n * WATER_DT);
+    ripples?.advance(n * kdt);
     // whitecaps only while the sea is forced (a still sea makes no foam)
     if (windsea) windsea.white.value = solver.forcing ? 1 : 0;
   };
@@ -1587,6 +1601,7 @@ export function mountWater(ctx: IslandContext, spec: WaterSpec): Water {
       bedOccluder?.dispose();
       stopWind();
       stopWindTier();
+      stopFloor();
       windsea?.dispose();
     },
   };

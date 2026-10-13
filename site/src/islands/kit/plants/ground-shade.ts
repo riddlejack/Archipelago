@@ -30,13 +30,23 @@
 //     shadeGrid(COARSE_GRID), as the far level's (kit/plants/index.ts, the shade's two batches).
 import * as THREE from 'three/webgpu';
 import { float, length, max, mix, normalize, select, smoothstep, vec2 } from 'three/tsl';
+import { floorShedOn } from '../../governor';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** The engine's ground as the kit reads it: an IslandContext fits (ground: ctx). In the plants' object frame,
  *  which must be the ground's (x east, y up, z south; every island mounts the kit so). */
+/** The island's governor as the kit reads it (ctx.governor fits): THE FLOOR, governor.ts. */
+export interface FloorSource {
+  readonly floor: boolean;
+  onFloor(fn: (on: boolean) => void): () => void;
+}
 export interface GroundSource {
+  /** the island's governor (ctx.governor): the plant kit and the trees shed at its floor (floorOf, below) */
+  governor?: FloorSource | null;
+  /** the island's address (ctx.query), for ?floorshed= (governor.ts floorShedOn) */
+  query?: URLSearchParams;
   /** world y at a world (x, z), in TSL (ctx.groundHeight); null: the old plane */
   groundHeight: ((xz: N) => N) | null;
   /** the same ground on the CPU (ctx.heightAt) */
@@ -134,4 +144,21 @@ export function groundKeep(g: GroundSource, p: N, lift: number, off: N): N {
   if (LAB_NOKEEP) return float(1);
   const over = p.y.sub(g.groundHeight!(p.xz)).sub(lift);
   return max(float(1).sub(smoothstep(KEEP[0], KEEP[1], over)), off);
+}
+
+/**
+ * THE FLOOR (governor.ts; engine-r7 part B). While the island's governor is at its floor, a plant kit (createPlants,
+ * createTrees) draws within FLOOR_KIT.budget of its triangle budget and takes every plant at FLOOR_KIT.detail of its
+ * size on screen: the near level keeps fewer blades and the far cards take over nearer, the bush under the eye kept
+ * whole (lod.ts). The kit hears it through the engine's ground when that is the island's context (`ground: ctx`, as
+ * every island mounts the kit); ?floorshed= without `kit` leaves it out. Nothing is built for it: the near level's
+ * draws are all made at the reveal (forCompile), and the far cards are static.
+ */
+export const FLOOR_KIT = { budget: 0.5, detail: 0.7 };
+export function floorOf(ground: GroundSource | null | undefined): { readonly on: boolean; stop(): void } {
+  const g = ground?.governor;
+  if (!g || typeof g.onFloor !== 'function' || !floorShedOn(ground?.query ?? Q, 'kit')) return { on: false, stop: () => {} };
+  const st = { on: g.floor, stop: () => {} };
+  st.stop = g.onFloor((on) => (st.on = on));
+  return st;
 }

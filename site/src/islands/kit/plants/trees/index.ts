@@ -34,7 +34,7 @@ import { MAX_BLADES, MAX_WOOD } from './grow';
 import { HAND_FROM, buildLibrary, warmLibrary, type Library } from './library';
 import { TUBE_SIDES, foliageMaterial, makeUniforms, shadeMaterial, sprayMaterial, tubeMaterial, woodMaterial, type TreeUniforms } from './materials';
 import { wyomingTreeLibrary, type TreeLibrarySpec } from './species';
-import { TREE_GRID, gridIndices, gridTriangles, groundOf, shadeGrid, type GroundSource } from '../ground-shade';
+import { FLOOR_KIT, TREE_GRID, floorOf, gridIndices, gridTriangles, groundOf, shadeGrid, type GroundSource } from '../ground-shade';
 
 export type { Placement } from './field';
 export { tintFrom } from './field';
@@ -230,7 +230,10 @@ export function createTrees(o: TreesOptions): Trees {
   const object = new THREE.Group();
   object.name = 'kit-trees';
   const U = makeUniforms();
-  const budget = o.triangles ?? 880_000;
+  const budgetAll = o.triangles ?? 880_000;
+  // the island's floor (../ground-shade.ts, THE FLOOR): a smaller budget and every tree taken smaller on screen while it is on
+  const floor = floorOf(o.ground);
+  let budget = budgetAll;
   const seed = o.seed ?? 4127;
   let lib: Library | null = null, field: Field | null = null, extra: Cell | null = null;
   let disposed = false, sunStamp = 0;
@@ -356,18 +359,20 @@ export function createTrees(o: TreesOptions): Trees {
     const L = lib, F = field;
     const t0 = performance.now();
     const hPx = viewportHeightPx ?? (viewportPx || (typeof window !== 'undefined' ? window.innerHeight * window.devicePixelRatio : 1200));
+    budget = floor.on ? Math.round(budgetAll * FLOOR_KIT.budget) : budgetAll;
+    const detail = floor.on ? debug.detail * FLOOR_KIT.detail : debug.detail;
     object.updateWorldMatrix(true, false);
     camera.updateWorldMatrix(true, false);
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + sunStamp;
+    let key = hPx + '|' + detail + '|' + budget + '|' + sunStamp;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
     lastKey = key;
 
     const worldScale = Math.hypot(object.matrixWorld.elements[0], object.matrixWorld.elements[1], object.matrixWorld.elements[2]);
-    const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * debug.detail;
+    const pxK = 0.5 * hPx * Math.abs(camera.projectionMatrix.elements[5]) * worldScale * detail;
     U.pxK.value = pxK;
     const ortho = camera.projectionMatrix.elements[15] === 1;
     for (let k = 0; k < 4; k++) {
@@ -646,6 +651,7 @@ export function createTrees(o: TreesOptions): Trees {
     },
     dispose() {
       disposed = true;
+      floor.stop();
       for (const b of batches()) { object.remove(b.mesh); b.dispose(); }
       for (const m of materials) m.dispose();
       leafBase.dispose(); woodBase.dispose(); tubeBase.dispose(); shadeBase.dispose();

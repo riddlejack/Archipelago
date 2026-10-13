@@ -49,6 +49,7 @@ import {
 } from 'three/tsl';
 import type { IslandContext } from '../types';
 import { touchOn } from './switch';
+import { floorShedOn } from '../governor';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -1086,6 +1087,8 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
   mesh.receiveShadow = true;
   mesh.renderOrder = ctx.order.afterWater;
   ctx.world.add(mesh);
+  // THE FLOOR (governor.ts; engine-r7 part B): the gulls stand down while the island is at its floor (?floorshed=)
+  const standing: THREE.Object3D[] = [mesh];
   ctx.onDispose(() => { geo.dispose(); base.dispose(); mat.dispose(); });
 
   // ---- the standing birds' soft shadows on the sand: under the body, and the sun's (if the sun reaches the spot)
@@ -1145,9 +1148,16 @@ export function createGulls(ctx: IslandContext, o: GullsOptions): Gulls | null {
     smesh.receiveShadow = false;
     smesh.renderOrder = ctx.order.afterWater;
     ctx.world.add(smesh);
+    standing.push(smesh);
     ctx.onDispose(() => { sg2.dispose(); smat.dispose(); });
   }
 
+  if (floorShedOn(q, 'touches')) {
+    const stand = (on: boolean): void => standing.forEach((m) => (m.visible = !on));
+    stand(ctx.governor.floor);
+    const stop = ctx.governor.onFloor(stand);
+    ctx.onDispose(stop);
+  }
   const held = q.has('t') ? Number(q.get('t')) : null;
   let lab: number | null = null;
   ctx.onFrame((_dt, t) => {
