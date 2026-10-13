@@ -8,7 +8,7 @@ Reads   pipeline/terrain_cache/source/sketchfab/horse-henry7/model.glb   ("Horse
         saddle, a bridle and 28 clips; a downloaded file, read here as data only)
         site/public/_islands/wyoming/bend/ (bed.bin, wet.png, gravel.png, bank.png, trees.bin: the bend's sheets)
 Writes  site/public/_islands/wyoming/riders.bin   a binary glTF (named .bin so the folder's ignore rule keeps it out of
-                                                  git; about 1.5 MB): the horse, its tack and a rider, one skeleton,
+                                                  git; about 1.2 MB): the horse, its tack and a rider, one skeleton,
                                                   the walk clip, WebP textures
         site/src/islands/wyoming/data/riders.json the trail: points in the gate's frame (east, north), its length, the
                                                   clip's stride (wyoming/riders.ts reads both)
@@ -23,11 +23,19 @@ THE MODEL (Blender, run in the background by this file; `blender -b --python pip
    needs to paint any of them (riders.ts): R the hair's fine light and dark with the paint's broad colour divided out
    (each of the paint's two colours over a blur of its own, so no halo at a patch's edge), G the paint's white, B the
    pink of the bare skin on its white muzzle. The mane and tail keep their strands as an alpha.
-4. The rider: a seated figure made of simple solids (hips, torso, arms to the reins, head, a cowboy hat as a mesh of
-   its own) at an adult's seated proportions (a sitting height of 0.88 m over the saddle), set in the saddle's seat
-   and skinned rigidly to the saddle's bone, the lower legs and boots to the stirrups' bones, so the rider rides
-   the horse's back and the stirrups. COLOR_0's red is the part (kind / 8: 0 skin, 1 shirt, 2 jeans, 3 boots, 4 hat,
-   5 hair, 6 vest) for the shader to dress each rider.
+4. The rider (round seven, the finish): a seated figure lofted from rings (superellipses round an axis), at an adult's
+   seated proportions (a sitting height of 0.88 m over the saddle): a rounded torso (hips, waist, chest, shoulders),
+   arms bent at the elbow forward to the hands over the horn, the legs down the horse's sides (the thigh round the
+   barrel, the knee blended between the saddle's bone and the stirrup's, the lower leg and the boot on the stirrup's),
+   a head lofted chin to crown with eyes, brows, a nose, a mouth and ears, hair above a hairline, a western hat (its
+   brim's top, underside and edge, the crown's crease, a band), skinned to the saddle's bone. Parts the shader folds
+   away per rider (riders.ts DRAWS): the hat, a ponytail, an over-layer (the torso's shell open down the front: a vest
+   or a shirt worn open), long hair, sunglasses; and the reins, from each hand along the neck's side to the bit's ring
+   (the bridle's lowest front points), slack in a curve, skinned from the saddle's bone through the neck's to the
+   head's so they move with its head. COLOR_0: r the kind / 16 (KIND: 0 skin, 1 shirt, 2 jeans, 3 boots, 4 hat, 5 hair,
+   6 over, 7 sleeve, 8 forearm, 9 eye, 10 brow, 11 lip, 12 glass, 13 rein, 14 band), g the walk's sway (0 at the seat,
+   1 at the crown), b the sun's share under a hat's brim; TEXCOORD_0 metres round and along a part (the plaid). Where
+   the kind changes along a part the ring is doubled, so no triangle spans two kinds. 3,796 triangles in all (1,588 before).
 5. asset.extras: the metres per model unit (withers set to 1.52 m, a 15-hand ranch horse), the clip's stride (the
    hind hooves' backward speed while planted, in metres per clip second), the seat's height.
 
