@@ -336,6 +336,8 @@ export function createCrack(terrain: Terrain, env: Env, renderer?: THREE.WebGPUR
   let gone = false;
   /** (the test path: the clock held, so the island's frames do not move it) */
   let held = false;
+  /** the windows in use (WIN_ON; the test path switches it between hits, to time both on one page) */
+  let winOn = WIN_ON;
   const wins: Win[] = [];
   let pokeOwed = false;
   const wstat = { claims: 0, misses: 0, uploads: 0, copies: 0, folds: 0 };
@@ -1243,7 +1245,7 @@ export function createCrack(terrain: Terrain, env: Env, renderer?: THREE.WebGPUR
   /** a window for a fracture about to change, holding the whole picture over its square; null: draw as before */
   function claim(f: Fracture): Win | null {
     if (f.win) return f.win;
-    if (!WIN_ON || !renderer || !m || env.tier >= 4) return null;
+    if (!winOn || !renderer || !m || env.tier >= 4) return null;
     const x0 = Math.floor(Math.min(f.bx, f.cx - NODE) / WIN_STEP) * WIN_STEP;
     const y0 = Math.floor(Math.min(f.by, f.cy - NODE) / WIN_STEP) * WIN_STEP;
     const x1 = Math.ceil(Math.max(f.bx + f.bw, f.cx + NODE) / WIN_STEP) * WIN_STEP;
@@ -1541,7 +1543,7 @@ export function createCrack(terrain: Terrain, env: Env, renderer?: THREE.WebGPUR
     iceClick.set(terrain, all, count, idsBuf);
     // (the planes' textures reach the ice on the next poke; the canvas itself has not changed: before round seven
     // this also took the whole canvas to the GPU at every hit; ?clickwin=off still does)
-    if (WIN_ON) pokeOwed = true;
+    if (winOn) pokeOwed = true;
     else changed = true;
   }
 
@@ -1660,6 +1662,10 @@ export function createCrack(terrain: Terrain, env: Env, renderer?: THREE.WebGPUR
       },
       step(seconds: number): void {
         for (let left = seconds; left > 1e-6; left -= 1 / 120) tick(Math.min(1 / 120, left));
+      },
+      /** (for measuring) the windows on or off for the hits that follow (?clickwin on one page) */
+      win(on: boolean): void {
+        winOn = on;
       },
       /** (for measuring) upload the canvas as it is; redraw every fracture's rectangle without uploading */
       touch(): void {
