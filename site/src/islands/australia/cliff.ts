@@ -27,6 +27,7 @@ import metaLookout from './cliff/face-lookout.json';
 import binLookout from './cliff/face-lookout.bin?url';
 import metaNear from './cliff/face-near.json';
 import binNear from './cliff/face-near.bin?url';
+import { uploader } from './upload';
 import { CHUNK_M, FACE_LAB, FIELD, RANGE, chunkGeometry, chunksOf, field, occMap, pointAt, readWalls, slotMap, type Chunk, type FaceMeta, type Wall } from './cliff/face';
 import * as heath from './heath';
 import { fbm, ramp } from './heath/field';
@@ -163,7 +164,11 @@ export async function build(ctx: IslandContext): Promise<void> {
   report.chunks = live.length;
 
   // levels of detail: each frame, every chunk wants the level its distance asks for; one missing mesh is built a
-  // frame (the coarser one shows meanwhile); fine meshes far from the camera are let go
+  // frame and its buffers made over the next frames (upload.ts: a level-0 chunk is 13.8 MB, which its first draw
+  // made in one frame on the page's thread), the coarser one showing meanwhile; fine meshes far from the camera are
+  // let go. The coarsest level is made at the reveal (drawn there).
+  const up = uploader(ctx);
+  const ok = (L: Live, level: number): boolean => !!L.meshes[level] && (level === 2 || up.ready(L.meshes[level]!));
   const dist = (c: Chunk, x: number, y: number, z: number): number => {
     const b = c.box;
     const dx = Math.max(b[0] - x, 0, x - b[3]);
@@ -183,15 +188,12 @@ export async function build(ctx: IslandContext): Promise<void> {
       const w = d < RANGE[0] ? 0 : d < RANGE[1] ? 1 : 2;
       want.push(w);
       let show = w;
-      if (!L.meshes[w]) {
-        if (!built) {
-          L.meshes[w] = make(L, w);
-          built = true;
-        } else {
-          show = w + 1;
-          while (!L.meshes[show]) show++;
-        }
+      if (!L.meshes[w] && !built) {
+        L.meshes[w] = make(L, w);
+        up.queue(L.meshes[w]!);
+        built = true;
       }
+      while (!ok(L, show)) show++;
       if (show !== L.shown) {
         if (L.meshes[L.shown]) L.meshes[L.shown]!.visible = false;
         L.meshes[show]!.visible = true;
