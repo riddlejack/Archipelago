@@ -7,11 +7,11 @@
 // sand.ts has the taps).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, dot, float, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
+  Fn, abs, cross, dFdx, dFdy, dot, float, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
 } from 'three/tsl';
 import { type CapeSheets, capeDaylight, capeInside, capeSurface } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
-import { rockSurface } from './rock';
+import { CLIFF_OLD, rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
 /** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
@@ -168,8 +168,21 @@ export function createGroundMaterial(o: GroundOptions) {
   // The measured cape from the real place (cape-ground.ts): its own colour and plants wherever its sheets lie, on land,
   // off the sand, and never on a cliff: every sheet is top-down, so on steep ground (the mesh's own normal, which a
   // top-down sheet cannot streak) the weight falls away and the cliffs take rock.ts's stone from the side.
+  // Round eight (his review of October 13, the black blotches on the sea cliffs, each round a bush): how upright the
+  // ground is, the steeper of the mesh's normal and the drawn triangle's own. The patches' normals are their heights'
+  // differences a quad apart, and where a face is steeper than a quad can follow both ends of the quad stand on the
+  // ledges above and below and call the face between them gentle; the triangle knows it is a face. And none on a
+  // cliff's ledges either: on the half-metre relief the faces are broken into ledges and steps, gentle each at its own
+  // size, and there the orthophoto is the aerial photograph's own shade and its bushes' dark crowns, which drew
+  // near-black blotches round every plant standing on a ledge. (?cliffgate=old: as before)
+  const facet = normalize(cross(dFdx(p), dFdy(p)));
+  const upright = min(normalWorldGeometry.y, abs(facet.y));
+  // the ground's slope over about 8 m (the half-metre sheet's normal read four sizes down): a ledge on a cliff is
+  // steep ground at that size, a slope on the cape's tops is not
+  const broadK = smoothstep(0.7, 0.85, normalize(texture(sheet(o.normal), uvS).level(float(4)).xyz.mul(2).sub(1)).y);
   const capeK = o.cape
-    ? capeInside(o.cape, xs).mul(A.b).mul(smoothstep(0.55, 0.8, normalWorld.y)).mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
+    ? capeInside(o.cape, xs).mul(A.b).mul(CLIFF_OLD ? smoothstep(0.55, 0.8, normalWorld.y) : smoothstep(0.55, 0.8, upright).mul(broadK))
+      .mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
     : float(0);
   const cape = o.cape ? capeSurface({
     sheets: o.cape, xs, zs, layout: o.layout, macroNormal, noise: o.noise, rockTone: o.rockTone, sunDir: o.sunDir,
@@ -179,7 +192,7 @@ export function createGroundMaterial(o: GroundOptions) {
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));
   const rock = rockSurface({
-    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
+    tile: o.rockTile, tone: o.rockTone, noise: o.noise, macroNormal, limestone, upright: CLIFF_OLD ? undefined : upright, broad: CLIFF_OLD ? undefined : broadK, vegetation: M.g, green, damp, dusting, grain, sunDir: o.sunDir, stone: o.stone,
     // (the faces' streaks gather where the relief takes the sky away: its gullies, where the water runs)
     gully: o.relShade ? saturate(float(1).sub(o.relShade.sky).mul(2.5)) : undefined,
     shows: float(1).sub(sandK).mul(float(1).sub(capeK)), // (under the cape's own ground the stone is not worked out at all)

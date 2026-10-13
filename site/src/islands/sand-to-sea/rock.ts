@@ -27,6 +27,10 @@ import { noiseTaps, tapWhere } from './sand';
 import { pixelFoot } from '../footprint';
 
 export interface RockOptions {
+  /** how upright the drawn ground is (ground.ts): nothing is painted growing where it is a face, whatever the normals say */
+  upright?: any;
+  /** 0 where the ground about (some 8 m) is a cliff, 1 where it is gentle (ground.ts) */
+  broad?: any;
   /** rock.png: RGB tangent normal, A height */
   tile: THREE.Texture;
   /** rock-tone.png: a multiplier round mid grey */
@@ -66,6 +70,9 @@ export const STONE_SCALES: [number, number, number] = [2.4, 19, 88];
 /** The photographed sets' strength at each size (a multiplier of the packed slope): the worn rock whole near its true
  * size and a few times weaker laid larger (gentle ground is not crumpled at ten metres), the cliff's blocks at half. */
 const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
+/** Lab: `?cliffgate=old` puts the cape's sheets and the stone's plants back on the ground's normals alone, with the
+ *  sheets' old band (round eight, ground.ts: the black blotches on the sea cliffs) */
+export const CLIFF_OLD = _q.get('cliffgate') === 'old';
 const _lg = (_q.get('limeg') ?? '').split(',').map(Number);
 /** The limestone under the day's dome (round three, B7): B2's sky light is blue (the dome's environment), and the
  *  limestone set at 008's value under the old light read blue-grey under it; this warms it back (linear) */
@@ -117,6 +124,7 @@ export function rockSurface(o: RockOptions) {
   const outColor = property('vec3'), outN = property('vec3'), outBase = property('vec3'), outBush = property('float');
   const outBushSlope = property('vec3'), outFace = property('float');
   const rise = property('float'); // the plants' height, metres
+  const inUp = property('float'), inBroad = property('float');
   const gate = Fn(() => {
     rX.assign(dFdx(p));
     rY.assign(dFdy(p));
@@ -130,6 +138,8 @@ export function rockSurface(o: RockOptions) {
     inDust.assign(o.dusting ?? float(0));
     if (o.grain) inGrain.assign(o.grain);
     inGully.assign(o.gully ?? float(0));
+    inUp.assign(o.upright ?? float(1));
+    inBroad.assign(o.broad ?? float(1));
     outColor.assign(vec3(0.25));
     outN.assign(inNW);
     outBase.assign(inNW);
@@ -324,7 +334,10 @@ export function rockSurface(o: RockOptions) {
       // everything it is handed is set down by assignment before it, it measures no pixel's reach inside, and what it
       // gives back it gives through what was set down. (The fill colour is the stone's, so a pixel beside the branch
       // is right too.)
-      const grows = float(1).sub(cliff);
+      // (and none where the drawn ground is a face, whatever its normal says, nor on the cape's limestone where the
+      // ground about it is a cliff (ground.ts's broad slope): the plants on its ledges stand there as the kit's, and
+      // painted mats under them drew dark smudges down the sea cliffs, round eight)
+      const grows = float(1).sub(o.upright ? cliff.max(smoothstep(0.8, 0.52, inUp)).max(float(1).sub(inBroad).mul(inLime)) : cliff);
       const arrives = mix(float(0.52), float(1), smoothstep(0.0, 0.5, green)); // (beside the dunes, the first tufts)
       // the cover: on the cape what the sheet says, as it was; in the foothills the sheet (hollows, ravine floors and
       // the wadi's banks carry more) coming in along the arc, and more by water
