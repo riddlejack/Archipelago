@@ -272,9 +272,8 @@ export function startPage(): void {
               else if (own.prompt !== undefined) b.textContent = own.prompt;
             }
           }
-          // FLOOR_TIER (the engine's, not on main yet): going live from a phone's picture, mount at the floor:
-          // mountIsland(host!, woken.def, { startTier: 'floor' }) where fb.state().reason was 'phone' before again()
-          const h: Handle = await (await engine()).mountIsland(host!, woken.def);
+          // a phone gone live mounts at the governor's floor (FLOOR_TIER, governor.ts) and climbs if it holds
+          const h: Handle = await (await engine()).mountIsland(host!, woken.def, fb.liveOnPhone() ? { startTier: 'floor' } : undefined);
           handle = h;
           awake = target;
           // the arrows are this page's switch (left and right; up and down do nothing here): W A S D travel

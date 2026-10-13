@@ -84,7 +84,35 @@ export interface TreesOptions {
    * always has the spire.
    */
   farLevel?: 'clumps' | 'spire';
+  /**
+   * The clumps' handover, as how many times its own size a kept blade is drawn (grow): absent, from HAND_FROM * farAt
+   * to farAt, the tree's own (round three: a spruce is clumps from 100 to 230 m at the bend's first view). Given
+   * [g0, g1], no earlier than from g0 to g1 (round seven, Wyoming's far trees: a conifer's clumps are a stack of pale
+   * blobs with no spire, while its blades, few and grown, still read as a spruce: FAR_HAND).
+   */
+  handGrow?: [number, number];
+  /**
+   * Where handGrow holds, by the tree's size on screen (device px a metre at its foot, as the level of detail sees it):
+   * the tree's own handover for a tree larger than [0], handGrow's for one smaller than [1], blended between (round
+   * seven: the bend's first view's far belt stands 200 to 676 m out, under 21 px a metre, while a low eye in the grove
+   * meets its trees within about 120 m, over 35, where the late handover only drew grown blades in place of clumps
+   * under the budget's thinning, +0.33 ms GPU for the same triangles). Absent with handGrow: handGrow everywhere.
+   */
+  handPx?: [number, number];
+  /** Where handGrow holds (by handPx), the share of the blades its size asks that a tree keeps, each drawn larger so the
+   *  crown's area is the same (round seven: the bend's far belt as blades cost +0.4 ms GPU at the first view). 1 absent. */
+  handKeep?: number;
 }
+
+/** round seven's handover for the bend (TreesOptions.handGrow): a blade drawn 26 to 40 times its size, which at the
+ *  bend's first view (2400 device px high) is about 5.6 to 3.6 px a metre, 750 to 1150 m: past the slab's far edge */
+export const FAR_HAND: [number, number] = [26, 40];
+/** the band of size on screen over which FAR_HAND takes over from a tree's own handover (TreesOptions.handPx): own
+ *  over 32 px a metre (nearer than about 130 m at the bend's first view), FAR_HAND under 24 (farther than about 175 m) */
+export const FAR_HAND_PX: [number, number] = [32, 24];
+/** the share of their blades the far belt's trees keep under FAR_HAND (TreesOptions.handKeep): at 0.7 the first view's
+ *  tree triangles are 315k against 309k with the old handover (375k at 1), its spruces still dark pointed spires */
+export const FAR_HAND_KEEP = 0.7;
 
 export interface TreesStats {
   ready: boolean;
@@ -109,7 +137,7 @@ export interface Trees {
   uniforms: TreeUniforms;
   stats(): TreesStats;
   /** detail: a factor on every tree's size on screen as the level of detail sees it. nearest: metres from a point to the nearest tree worked out so far. */
-  debug: { detail: number; nearest(east: number, north: number): number };
+  debug: { detail: number; nearest(east: number, north: number): number; bladesK: number; handGrow: [number, number] | null; handKeep: number; library(): unknown };
   /** Every draw shown (empty ones draw nothing) until the next update, so that a mount's compile makes their pipelines
    *  now and a zoom never makes one on sight (round three, builder L). */
   forCompile(): void;
@@ -356,7 +384,7 @@ export function createTrees(o: TreesOptions): Trees {
     view.copy(camera.matrixWorld).invert();
     PV.multiplyMatrices(camera.projectionMatrix, view).multiply(object.matrixWorld);
     const e = PV.elements;
-    let key = hPx + '|' + debug.detail + '|' + sunStamp;
+    let key = hPx + '|' + debug.detail + '|' + debug.bladesK + '|' + debug.handGrow + '|' + debug.handKeep + '|' + sunStamp;
     for (let i = 0; i < 16; i++) key += '|' + e[i].toPrecision(9);
     if (key === lastKey && stat.pending === 0) { stat.updateMs = performance.now() - t0; return; }
     lastKey = key;
@@ -536,20 +564,35 @@ export function createTrees(o: TreesOptions): Trees {
     // they shrink away while its clumps come in at their own size, the two areas summing to the crown's; past farAt
     // the clumps alone, thinned the same way the blades are (every prefix the whole crown) down to FEW_CLUMPS.
     const farOf = (i: number) => L.trees[vCell[i].trees[vOff[i] + P_TREE]];
+    const hg = debug.handGrow, hp = o.handPx, hk = debug.handKeep;
+    // where the late handover holds (0..1, by size on screen: TreesOptions.handPx), and the share of its blades kept there
+    const lateOf = (i: number): number => {
+      if (!hg) return 0;
+      if (!hp) return 1;
+      const w = Math.min(1, Math.max(0, (hp[0] - vS[i]) / (hp[0] - hp[1])));
+      return w * w * (3 - 2 * w);
+    };
+    const keepOf = (i: number) => 1 - (1 - hk) * lateOf(i);
     const kept = (i: number, k: number, g: number): number => {
       const ft = farOf(i);
       if (rel[i] < FAR_LO && !ft.farCount) return 0;
-      return Math.max(FEWEST, Math.min(all[i], want[i] * g * Math.pow(Math.min(1, rel[i] / sTop), k)));
+      if (debug.bladesK > 0) return Math.max(FEWEST, Math.min(all[i], want[i] * debug.bladesK));
+      return Math.max(FEWEST, Math.min(all[i], want[i] * g * Math.pow(Math.min(1, rel[i] / sTop), k) * keepOf(i)));
     };
     const growOf = (i: number, keep: number) => Math.sqrt(all[i] / (keep * 0.925));
     const handOf = (i: number, keep: number): number => {
       const ft = farOf(i);
-      if (!ft.farCount || !keep) return 0;
-      const t = (growOf(i, keep) / ft.farAt - HAND_FROM) / (1 - HAND_FROM);
-      return Math.min(1, Math.max(0, t));
+      if (!ft.farCount || !keep || debug.bladesK > 0) return 0;
+      const g0 = HAND_FROM * ft.farAt, g1 = ft.farAt, gr = growOf(i, keep);
+      const own = (gr - g0) / (g1 - g0);
+      if (!hg) return Math.min(1, Math.max(0, own));
+      // (the late handover's grow as the blades would be unthinned by handKeep, so it comes at the same distance)
+      const late = (gr * Math.sqrt(keepOf(i)) - Math.max(g0, hg[0])) / Math.max(g1 - g0, hg[1] - hg[0]);
+      return Math.min(1, Math.max(0, own + (late - own) * lateOf(i)));
     };
     const clumpsOf = (i: number, keep: number): number => {
       const ft = farOf(i), gr = growOf(i, keep);
+      // (a late handover meets few blades, and the clumps come in as few: FEW_CLUMPS, each drawn larger)
       return Math.max(Math.min(FEW_CLUMPS, ft.farCount), Math.min(ft.farCount, Math.round(ft.farCount * Math.pow(Math.min(1, (2 * ft.farAt) / gr), 2))));
     };
     const total = (k: number, g: number): number => {
@@ -626,6 +669,14 @@ export function createTrees(o: TreesOptions): Trees {
 
   const debug = {
     detail: 1,
+    /** (a check, not a level) above 0: no tree hands over to its clumps, and each keeps this many times the blades its size asks */
+    bladesK: 0,
+    /** the clumps' handover in force (TreesOptions.handGrow; null the tree's own): settable, for a same-page check */
+    handGrow: (o.handGrow ?? null) as [number, number] | null,
+    /** the share of its blades a tree keeps where the late handover holds (TreesOptions.handKeep): settable, for a check */
+    handKeep: o.handKeep ?? 1,
+    /** (a check) each library tree's kind, blade count, clump count and farAt */
+    library: () => (lib ? lib.trees.map((t) => [t.params.kind, t.bladeCount, t.farCount, +t.farAt.toFixed(2)]) : null),
     nearest(east: number, north: number): number {
       let best = Infinity;
       const scan = (c: Cell) => { for (let i = 0; i < c.count; i++) best = Math.min(best, Math.hypot(c.trees[i * PLACED + P_E] - east, c.trees[i * PLACED + P_N] - north)); };

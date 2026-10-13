@@ -48,6 +48,8 @@ export interface SageUniforms {
   selPxK: any;
   farOn: any;
   farCut: any;
+  /** the far level's cut where the sight line grazes the ground, as a factor on farCut (GRAZE_CUT; grazeCut below) */
+  grazeK: any;
 }
 
 /**
@@ -75,6 +77,7 @@ export function makeUniforms(): SageUniforms {
     selPxK: uniform(1),
     farOn: uniform(0),
     farCut: uniform(1.5),
+    grazeK: uniform(GRAZE_CUT),
   };
 }
 
@@ -131,13 +134,15 @@ export const farShare = (U: SageUniforms, s: any, w: any) => {
  * The far level's cut at a plant's foot: U.farCut where the eye looks down on it, rising to GRAZE_CUT times that as the
  * sight line from the eye to the foot grazes (from GRAZE1 down to GRAZE0 of its sine). A card a few pixels across
  * seen edge-on to the ground is a pebble, and a field of them a cobbled wall; there the ground's own stand paint
- * (creek.ts groundMaterial) is the stand, and the card shrinks away into it as the cut passes it.
+ * (creek.ts groundMaterial) is the stand, and the card shrinks away into it as the cut passes it. The factor is the
+ * uniform U.grazeK (GRAZE_CUT unless a mount sets it: the bend's far ground, where the stand paint seen low is a flat
+ * dark band under the far trees, sets it lower so its cards stand to the slab's far edge).
  */
 export const GRAZE_CUT = 8, GRAZE0 = 0.012, GRAZE1 = 0.045;
 export const grazeCut = (U: SageUniforms, foot: any) => {
   const d = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(foot);
   const sinE = d.y.div(max(length(d), 0.01));
-  return U.farCut.mul(mix(float(GRAZE_CUT), float(1), smoothstep(GRAZE0, GRAZE1, sinE)));
+  return U.farCut.mul(mix(U.grazeK, float(1), smoothstep(GRAZE0, GRAZE1, sinE)));
 };
 /** the yaw out of an instance's packed fourth number */
 export { yawOf };
