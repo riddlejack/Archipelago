@@ -67,6 +67,24 @@ const FALLBACK_MS = 100;
 const MARK_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+// A tab left open across a deploy (or a rebuild of the review build) asks for code files the server no longer has:
+// their names are hashed per build, so the island's code answers 404 and the page's own HTML is what is stale. The
+// one cure is the page again: once per address in this tab, so a real outage never loops (r8-firstmove, October 13:
+// Jack could not move at first until he reloaded the page).
+const STALE_CODE = /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
+const RELOADED = 'islands-reloaded';
+const staleCode = (e: unknown): boolean => e instanceof Error && STALE_CODE.test(e.message);
+const reloadOnce = (): boolean => {
+  try {
+    if (sessionStorage.getItem(RELOADED) === location.href) return false;
+    sessionStorage.setItem(RELOADED, location.href);
+  } catch {
+    return false;
+  }
+  location.reload();
+  return true;
+};
 const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
 
 /**
@@ -241,6 +259,8 @@ export function startPage(): void {
     }
   };
 
+  /** islands whose mount has failed once in this visit (and been tried again) */
+  const retried = new Set<number>();
   async function run(): Promise<void> {
     if (running) return;
     running = true;
@@ -325,8 +345,14 @@ export function startPage(): void {
           });
         } catch (e) {
           console.error(e);
+          if (staleCode(e) && reloadOnce()) return;
           await sleepIsland();
           host!.replaceChildren(); // a canvas a failed mount may have left
+          // any other failure: once more before the picture stands in (a refresh cured his, October 13)
+          if (wanted === target && !retried.has(target)) {
+            retried.add(target);
+            continue;
+          }
           if (wanted === target && !fb.failed(NAV[target])) {
             awake = target; // nothing more to try for this room (and no picture of it): the void, and one line
             setFault(true);
@@ -334,10 +360,16 @@ export function startPage(): void {
           continue;
         }
         if (wanted !== target) continue; // chosen again while it was mounting: it never shows
+        try {
+          sessionStorage.removeItem(RELOADED);
+        } catch {
+          /* no storage */
+        }
         await frame();
         host!.style.opacity = '1';
         up = true;
         root.dataset.live = ''; // the island answers the hand now: the key caps come up (islands.astro)
+        fb.warmPosters([NAV[(target + 1) % NAV.length], NAV[(target + NAV.length - 1) % NAV.length]]); // the arrows' next
         showBits(target);
         await sleep(fadeMs());
       }

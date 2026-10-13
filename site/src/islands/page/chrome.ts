@@ -23,6 +23,14 @@ export const CHROMES = ['halo', 'shade', 'bar'] as const;
 export type Chrome = (typeof CHROMES)[number] | 'ink';
 export const DEFAULT: Chrome = 'shade';
 
+/** The loading state over the poster (Jack, 15:30: so no one takes the coarse first picture for the finished site, perhaps repositioned), `?loading=`: `center` a pill in the window's middle with a
+ *  moving rule, `veil` the poster dimmed under a larger line, `corner` the line at the lower left (as it was). The
+ *  first is the page thread's pick until he rules. */
+export const LOADINGS = ['center', 'veil', 'corner'] as const;
+/** Enter (Jack worried visitors would miss the upper-left control and never reach the rooms), `?enter=`: `foot` a filled button at the window's foot, `solid` filled where it
+ *  was, `pill` the outline as it was. The first is the pick. A computer's window only; a phone keeps its strip. */
+export const ENTERS = ['foot', 'solid', 'pill'] as const;
+
 export function chromeOf(q: URLSearchParams): Chrome {
   const c = q.get('chrome');
   return c === 'ink' || (CHROMES as readonly string[]).includes(c ?? '') ? (c as Chrome) : DEFAULT;

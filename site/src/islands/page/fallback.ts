@@ -85,6 +85,8 @@ interface Shot {
   descent?: Descent;
   /** the poster's 48 x 24 sketch, inline in the page before the still comes (islands.astro) */
   tiny?: string;
+  /** the poster's heights, device px, ascending: poster-<h>.avif each, poster-<first>.jpg (posterHeight) */
+  sizes?: number[];
 }
 interface Made {
   /** a version, for the files' addresses */
@@ -102,6 +104,17 @@ interface Made {
  *  island's poster is already asked for and its sketch drawn blurred under it (islands.astro). `?poster=0` the old
  *  way (the void until the island is up). */
 const POSTER = true;
+
+/** The poster's height to ask for, device px: the smallest of its sizes that fills the window's height at the live
+ *  canvas's own pixels (engine.ts: min(dpr, 2)); a 2:1 picture under object-fit cover is fitted by its height in a
+ *  window up to 2:1 and by its width beyond. The one the page's first script chose, if it chose (islands.astro: the
+ *  same rule, so the page's picture takes that response). Jack, 15:30, on the full-resolution picture loading first. */
+export function posterHeight(sizes: readonly number[]): number {
+  const said = Number(document.documentElement.dataset.posterSize);
+  if (sizes.includes(said)) return said;
+  const need = Math.max(innerHeight, innerWidth / 2) * Math.min(devicePixelRatio || 1, 2);
+  return sizes.find((h) => h >= need * 0.92) ?? sizes[sizes.length - 1];
+}
 
 /** What shows when the address does not say: Jack's call between his two links. */
 const KIND: Kind = 'film';
@@ -269,7 +282,14 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     if (tall ? m.tall : m.wide) return tall ? 'tall' : 'wide';
     return m.wide ? 'wide' : 'tall';
   };
-  const url = (id: IslandId, framing: Framing, ext: string, v?: string): string => `${BASE}/_islands/${id}/fallback/${framing}.${ext}${v ? `?v=${v}` : ''}`;
+  const warmed = new Set<string>();
+  const url = (id: IslandId, framing: Framing | `poster-${number}`, ext: string, v?: string): string => `${BASE}/_islands/${id}/fallback/${framing}.${ext}${v ? `?v=${v}` : ''}`;
+  /** A poster made at several heights: the one for this window (AVIF), and the smallest as JPEG for the rest. */
+  const posterFiles = (id: IslandId, m: Made): { avif: string; jpg: string } | null => {
+    const sizes = m.poster?.sizes;
+    if (!sizes?.length) return null;
+    return { avif: url(id, `poster-${posterHeight(sizes)}`, 'avif', m.v), jpg: url(id, `poster-${sizes[0]}`, 'jpg', m.v) };
+  };
   const descentOf = (s: Shown): Descent | undefined => made[s.id]?.[s.framing]?.descent;
   /** The recording of island `s`'s Enter, asked for once the page is idle (THE DOOR); his photograph after it. */
   const askDescent = (s: Shown): void => {
@@ -311,13 +331,16 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     el.dataset.fallbackPicture = id;
     el.setAttribute('aria-hidden', 'true');
     const pic = document.createElement('picture');
-    for (const [ext, type] of [
-      ['avif', 'image/avif'],
-      ['webp', 'image/webp'],
-    ]) {
+    const sized = framing === 'poster' ? posterFiles(id, m) : null;
+    for (const [ext, type] of sized
+      ? [['avif', 'image/avif']]
+      : [
+          ['avif', 'image/avif'],
+          ['webp', 'image/webp'],
+        ]) {
       const s = document.createElement('source');
       s.type = type;
-      s.srcset = url(id, framing, ext, m.v);
+      s.srcset = sized ? sized.avif : url(id, framing, ext, m.v);
       pic.appendChild(s);
     }
     const img = document.createElement('img');
@@ -325,7 +348,7 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     img.decoding = 'async';
     img.setAttribute('fetchpriority', 'high');
     img.style.cssText = FILL;
-    img.src = url(id, framing, 'jpg', m.v);
+    img.src = sized ? sized.jpg : url(id, framing, 'jpg', m.v);
     pic.appendChild(img);
     el.appendChild(pic);
     let video: HTMLVideoElement | null = null;
@@ -386,12 +409,18 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     shown = s;
     inks(made[s.id]?.[s.framing]);
     root.dataset.fallback = s.video ? 'film' : 'still';
-    offer(reason === 'phone' || (reason === 'forced' && phone.matches));
+    // a computer whose live island failed: the picture says so by its offer, so it never passes for an island that
+    // ignores the hand (the offer then asks for the page again)
+    offer(reason === 'phone' || reason === 'failed' || (reason === 'forced' && phone.matches));
     if (s.video) roll(s);
     else askDescent(s);
   };
 
   live?.addEventListener('click', () => {
+    if (shown?.reason === 'failed') {
+      location.reload();
+      return;
+    }
     choseLive = true;
     store.set(KEY_LIVE, '1');
     offer(false);
@@ -707,6 +736,24 @@ export function makeFallback(host: HTMLElement, q: URLSearchParams, hooks: PageH
     /** A live island on a phone (the visitor chose "See this island live", or ?live=1): page.ts mounts it at the
      *  governor's floor (startTier 'floor'), from where it climbs if the phone holds it. */
     liveOnPhone: (): boolean => phone.matches && (choseLive || forcedLive),
+    /** Once an island is live and the page idle: the posters of the islands either side asked for, quietly, so a
+     *  switch shows its poster at once (a computer only; not on save-data). */
+    warmPosters: (ids: IslandId[]): void => {
+      if (!poster || phone.matches || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+      const idle = (fn: () => void): void => void ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
+      idle(() => {
+        for (const id of ids) {
+          const m = made[id];
+          const f = m && m.poster && posterFiles(id, m);
+          if (!f || warmed.has(f.avif)) continue;
+          warmed.add(f.avif);
+          const i = new Image();
+          i.setAttribute('fetchpriority', 'low');
+          i.decoding = 'async';
+          i.src = f.avif;
+        }
+      });
+    },
     state: () => ({
       kind,
       shown: shown?.id ?? null,

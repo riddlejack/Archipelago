@@ -20,7 +20,7 @@
 // drift off as soon as the island's handle is there), and the governor held at tier 0 (?tier=0). Two framings, both
 // at 2x (the engine draws at most 2x: engine.ts pixelRatio):
 //   wide   the page at 1440 x 900 (2880 x 1800 px), framed as frame.ts frames it
-//   poster the page at 1440 x 720 (2880 x 1440 px), his start view at 2:1, a still only (--framings poster --no-film
+//   poster the page at 2400 x 1200 (4800 x 2400 px), his start view at 2:1, a still only (--framings poster --no-film
 //          --descent none): the computer's first view while the island loads (fallback.ts, THE POSTER)
 //   tall   the page at 390 x 656 (780 x 1312 px), a touch screen: a phone's window above the words' strip (the strip
 //          taken out), where the page puts the picture (fallback.ts). A start view he chose (a copied line: the
@@ -90,11 +90,19 @@ const FRAMINGS = {
   // the poster (islands-page-r8, October 13): his start view at 2:1, shown at once on a computer while the island
   // loads (fallback.ts, THE POSTER). Shown with object-fit cover, a 2:1 picture is fitted by its height in any window
   // up to 2:1, which is how the live frame is fitted (its lens is a vertical field of view), so the handover does
-  // not move. A still only (--no-film), at a looser match than the films' stills: it stands for a second or two.
-  poster: { w: 1440, h: 720, dpr: 2, touch: false, css: '', want: 0.94 },
+  // not move. A still only (--no-film). Jack, 15:30: it looked grainy and poor; he wanted the full-resolution image to be the one that loads first, at once (it was 2880 x 1440 at SSIM 0.94, Abisko 51 KB, stretched to his
+  // 2400 device px tall). Now made at 2400 x 1200 CSS at 2x (4800 x 2400, his window's height at device pixels, the
+  // live canvas's own: engine.ts draws at min(dpr, 2)) and served by the window's height (POSTER_SIZES, fallback.ts):
+  // each an AVIF at the lowest quality whose SSIM against the frame (downscaled for the smaller) reaches `want`
+  // (0.983: at 1:1, Abisko's stars on the ice and the sled's cloth kept; 0.971 lost them), and a JPEG at the
+  // smallest for a browser without AVIF.
+  poster: { w: 2400, h: 1200, dpr: 2, touch: false, css: '', want: 0.983 },
 };
 /** A safety cap on a still's bytes; the SSIM match decides below it. */
 const STILL_MAX = 900 * 1024;
+/** The poster's heights in device px (2:1 each; fallback.ts and islands.astro pick by the window), and each one's cap. */
+const POSTER_SIZES = [1200, 1800, 2400];
+const POSTER_MAX = { 1200: 700 * 1024, 1800: 1300 * 1024, 2400: 2000 * 1024 };
 const FPS = 30;
 
 /** In the page before anything runs: requestAnimationFrame and performance.now as usual until __fc.start(), then
@@ -375,6 +383,16 @@ async function load(id, f, keep = null) {
   if (!s || !s.up || !s.mounted) throw new Error(`${id}: the island did not come up (${JSON.stringify(s)})`);
   const upMs = Date.now() - t0;
   await sleep(2000);
+  // the ground's detail windows land a few frames after the reveal (Sand to sea's cape relief, islands-load-r8,
+  // October 13): on until their list has held still for a second, at most 8 s more
+  let windows = null;
+  for (let i = 0, still = 0; i < 80 && still < 10; i++) {
+    const w = await page.ev('JSON.stringify(window.__island && __island.info ? (__island.info() || {}).ground?.windows ?? null : null)').catch(() => null);
+    still = w === windows ? still + 1 : 0;
+    windows = w;
+    await sleep(100);
+  }
+  if (windows && windows !== 'null' && windows !== '[]') console.log(`${id}: the ground's detail windows ${windows}`);
   let framed = null;
   const fromLine = await page.ev('__island.handle.ctx.rig.fromLine');
   if (f.frame && fromLine && FRAME_LINE) {
@@ -614,7 +632,49 @@ async function stills(refPng, dir, name, want) {
     jpg: await one('jpg', (s, q) => s.jpeg({ quality: q, mozjpeg: true }), 40, 95),
   };
 }
+/** The poster at each of POSTER_SIZES from the frame (4800 x 2400 PNG): poster-<h>.avif at the lowest quality whose SSIM
+ *  against the frame at that size reaches `want` (under POSTER_MAX), and poster-1200.jpg likewise; the old single
+ *  poster.{avif,webp,jpg} removed. */
+async function posterStills(refPng, dir, want) {
+  for (const ext of ['avif', 'webp', 'jpg']) rmSync(join(dir, `poster.${ext}`), { force: true });
+  const out = {};
+  for (const h of POSTER_SIZES) {
+    const ref = join(work, `poster-ref-${h}.png`);
+    const meta = await sharp(refPng).metadata();
+    if (meta.height === h) await sharp(refPng).png().toFile(ref);
+    else await sharp(refPng).resize(2 * h, h, { kernel: 'lanczos3' }).png().toFile(ref);
+    const tmp = join(work, `q-poster-${h}.png`);
+    const one = async (ext, make, lo, hi, cap) => {
+      const at = async (q) => {
+        const buf = await make(sharp(ref), q).toBuffer();
+        await sharp(buf).png().toFile(tmp);
+        return { buf, q, ssim: ssimOf(tmp, ref) };
+      };
+      let pick = await at(hi);
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        const e = await at(mid);
+        if (e.ssim >= want) {
+          pick = e;
+          hi = mid;
+        } else lo = mid + 1;
+      }
+      let short = false;
+      while (pick.buf.length > cap && pick.q > 30) {
+        pick = await at(pick.q - 4);
+        short = true;
+      }
+      writeFileSync(join(dir, `poster-${h}.${ext}`), pick.buf);
+      return { bytes: pick.buf.length, q: pick.q, ssim: r3(pick.ssim), ...(short ? { short } : {}) };
+    };
+    out[h] = { avif: await one('avif', (s, q) => s.avif({ quality: q, effort: 6 }), 40, 90, POSTER_MAX[h]) };
+    if (h === POSTER_SIZES[0]) out[h].jpg = await one('jpg', (s, q) => s.jpeg({ quality: q, mozjpeg: true }), 60, 95, POSTER_MAX[h] * 1.5);
+  }
+  return out;
+}
 const kb = (e) => `${(e.bytes / 1024).toFixed(0)} KB q${e.q} ssim ${e.ssim}${e.short ? ' (cap)' : ''}`;
+const kbStill = (st) =>
+  st.avif ? `still avif ${kb(st.avif)}, webp ${kb(st.webp)}, jpg ${kb(st.jpg)}` : 'poster ' + Object.entries(st).map(([h, e]) => `${h}: avif ${kb(e.avif)}${e.jpg ? `, jpg ${kb(e.jpg)}` : ''}`).join('; ');
 
 const manifestPath = join(SITE, 'src/islands/page/fallbacks.json');
 const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : { made: null, islands: {} };
@@ -640,7 +700,7 @@ for (const id of only) {
     } else if (noFilm) {
       const png = join(work, `${id}-${name}.png`);
       writeFileSync(png, await shot({ format: 'png' }));
-      still = await stills(png, dir, name, f.want ?? was.film?.ssim0 ?? 0.97);
+      still = name === 'poster' ? await posterStills(png, dir, f.want) : await stills(png, dir, name, f.want ?? was.film?.ssim0 ?? 0.97);
       // the poster's own first paint: a 48 x 24 sketch, inline in the page (islands.astro), blurred until the still comes
       if (name === 'poster') tiny = `data:image/webp;base64,${(await sharp(png).resize(48, 24).webp({ quality: 50 }).toBuffer()).toString('base64')}`;
     } else {
@@ -700,6 +760,7 @@ for (const id of only) {
     // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
     if (desc && !desc.dropped && existsSync(dfile)) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
     else delete sh.descent;
+    if (name === 'poster' && still && !still.avif) sh.sizes = Object.keys(still).map(Number);
     if (tiny) sh.tiny = tiny;
     else if (descentOnly && entry[name]?.tiny) sh.tiny = entry[name].tiny;
     entry[name] = sh;
@@ -708,14 +769,14 @@ for (const id of only) {
     console.log(`${id} ${name}: up ${said.upMs} ms, tier ${said.tier}` +
       (fr?.line ? `; his start view as it is (${fr.line})` : '') +
       (fr && !fr.line ? `; framed: cover ${fr.cover} (whole ${fr.whole}, first capture ${fr.was?.cover}, start view ${fr.start}), eye ${fr.d} m along its line, words to ${fr.top} px` : '') +
-      `; still avif ${kb(still.avif)}, webp ${kb(still.webp)}, jpg ${kb(still.jpg)}` +
+      `; ${kbStill(still)}` +
       (mov && !noFilm && !descentOnly ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
       (desc && DESCENT.includes(name) ? `; descent ${desc.dropped ? `DROPPED (${desc.dropped}) ` : ''}${desc.bytes ? `${(desc.bytes / 1048576).toFixed(2)} MB (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ? `${desc.photo} at ${desc.position}` : desc.colour}` : ''}${desc.framedToday ? `, today's framing ${desc.framedToday.off} m off the film's eye` : ''}` : '') +
       `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[name].problems.length ? `\n  problems: ${detail[name].problems.slice(0, 4).join(' | ')}` : ''));
   }
   // a version for the files' addresses: what was written
   const h = createHash('sha1');
-  for (const name of ['wide', 'tall', 'poster']) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
+  for (const name of ['wide', 'tall', 'poster', ...POSTER_SIZES.map((x) => `poster-${x}`)]) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
   entry.v = h.digest('hex').slice(0, 8);
   manifest.islands[id] = entry;
   manifest.made = made;
