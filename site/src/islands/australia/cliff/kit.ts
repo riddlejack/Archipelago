@@ -39,6 +39,8 @@
 // level colours the runs' ends, the pieces, the scans or the levels; ?kitnor=0 drops the normal map, ?kitsink=<m> the
 // old sheet's sink, ?kitseed=<n> another laying, ?kitfar=<m> the far level's distance, ?kitslots=0 leaves the slots uncarved
 // (kit-lay.ts SLOT), ?kitwalls=stretch round six's.
+// (r7 floor) At the island's floor (../floor.ts) the levels come nearer (KIT_FLOOR): no fine level, the far level past
+// 70 m; ?kitfloor=<near>,<far> other distances, ?aufloor=0 none.
 import { BufferAttribute, BufferGeometry, Box3, ClippingGroup, Group, InterleavedBuffer, InterleavedBufferAttribute, Mesh, MeshStandardNodeMaterial, Sphere, Vector3 } from 'three/webgpu';
 import { attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, inverseSqrt, max, mix, fwidth, normalize, normalWorldGeometry, positionWorld, pow, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { IslandContext } from '../../types';
@@ -46,6 +48,7 @@ import { kitAtlases } from '../kit-atlases';
 import { type FaceMeta, type Wall } from './face';
 import { stripBounce } from './bounce';
 import { ALBEDO, SAND, SEA, type CliffTextures } from './material';
+import { onAustraliaFloor } from '../floor';
 import { FIT, RELIEF_LOOK, SINK, STRETCH, STRIDE, readWalls, runsFor, sinkWall, type ChunkArrays, type WallD } from './kit-lay';
 
 export { STRETCH };
@@ -100,12 +103,17 @@ const NEAR = 40;
 const FAR = 150;
 const AHEAD = [30, 40];
 const DROP = [55, 60];
+/** (r7 floor) At the floor (../floor.ts; governor.ts, THE FLOOR) the levels' distances: no fine level (near 0) and
+ *  the far level past `far` metres; the levels are one material, so the floor shows meshes of the same pipeline.
+ *  The far level nearer than 70 m shows its 0.2 m simplification (flat facets, a few holes at 12 m: ?kitfloor=0,0).
+ *  `?kitfloor=<near>,<far>` (lab) for others. */
+const KIT_FLOOR = { near: 0, far: 70 };
 /** cliff.ts's BOUNCE and SKY (the face's calibration at his vantage), and material.ts's SKY_DIR (the dome's sky by direction). */
 const BOUNCE = 3.2;
 const SKY = 0.7;
 const SKY_DIR = [1.0805, -0.1661, -0.1375, 0.2441, 0.1319];
 
-export const report = { mode: 'walls', pieces: 0, chunks: 0, triangles: [0, 0, 0], fine: 0, coarse: 0, ms: 0, ready: 0, sink: SINK, slice: 0, worker: {} as Record<string, number>, jobs: [] as number[] };
+export const report = { floor: false, mode: 'walls', pieces: 0, chunks: 0, triangles: [0, 0, 0], fine: 0, coarse: 0, ms: 0, ready: 0, sink: SINK, slice: 0, worker: {} as Record<string, number>, jobs: [] as number[] };
 
 let rock: Promise<void> = Promise.resolve();
 /** Resolves once the rock's first levels are in the world (def.ts awaits it before the island is shown). */
@@ -239,7 +247,20 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5]));
     // one level of one chunk asked of the worker at a time, the finest wanted nearest first; made into a mesh as it comes
     let job: Live | null = null;
-    const levelOf = (d: number): number => (d < NEAR ? 0 : d < far ? 1 : 2);
+    // (r7 floor) the levels' reach, nearer while the island is at its floor (KIT_FLOOR); the fine meshes already made
+    // are kept to DROP as before, so the floor's end shows them again at once
+    let near = NEAR;
+    let farNow = far;
+    const fq = (ctx.query.get('kitfloor') ?? '').split(',').map((x) => (x === '' ? NaN : Number(x)));
+    const floorNear = Number.isFinite(fq[0]) ? fq[0] : KIT_FLOOR.near;
+    const floorFar = Number.isFinite(fq[1]) ? fq[1] : Math.min(far, KIT_FLOOR.far);
+    onAustraliaFloor(ctx, (on) => {
+      near = on ? floorNear : NEAR;
+      farNow = on ? floorFar : far;
+      report.floor = on;
+      ctx.requestFrame();
+    });
+    const levelOf = (d: number): number => (d < near ? 0 : d < farNow ? 1 : 2);
     const step = (): void => {
       const c = ctx.camera.position;
       if (!job) {
@@ -248,7 +269,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
         let bd = Infinity;
         for (const L of live) {
           const d = dist(L.box, c.x, c.y, c.z);
-          for (const [level, reach] of [[0, NEAR + AHEAD[0]], [1, far + AHEAD[1]]]) {
+          for (const [level, reach] of [[0, near > 0 ? near + AHEAD[0] : 0], [1, farNow + AHEAD[1]]]) {
             if (d >= reach || L.mesh[level] || L.asked[level]) continue;
             if (level < bl || (level === bl && d < bd)) (bl = level), (bd = d), (best = L);
           }
@@ -284,7 +305,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
           L.shown = want;
         }
         // let go of the finer levels well past their reach (the stretch keeps its coarse level: it has no far one)
-        for (const [level, reach] of [[0, NEAR + DROP[0]], [1, far + DROP[1]]]) {
+        for (const [level, reach] of [[0, near + DROP[0]], [1, farNow + DROP[1]]]) {
           const m = L.mesh[level];
           if (!m || L.shown === level || d < reach || (level === 1 && !L.mesh[2])) continue;
           group.remove(m);

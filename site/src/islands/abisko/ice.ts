@@ -24,7 +24,7 @@
 // its light, which ground-light.ts TopLight calls from direct() and indirect().
 import * as THREE from 'three/webgpu';
 import {
-  Break, If, Loop, abs, clamp, dot, exp, float, floor, fract, inversesqrt, ivec2, length, log2, luminance, max, min, mix, mx_noise_float,
+  Break, Fn, If, Loop, abs, clamp, dot, exp, float, floor, fract, inversesqrt, ivec2, length, log2, luminance, max, min, mix, mx_noise_float,
   fwidth, normalize, pow, select, smoothstep, sqrt, step, texture, textureLoad, uint, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { KEY_REF, STAR_SHARE, SKY, beforeTone, hueOf, lumOf } from './ground-light';
@@ -127,8 +127,58 @@ export const iceCracks = {
 };
 /** the slot's window in island uv: its corner, and one over its size */
 const slotWin = uniform(new THREE.Vector4(0, 0, 1, 1));
+/**
+ * Round seven (A1). crack.ts draws a fracture that is growing or healing into a small canvas of its own (a window over
+ * a square of the slot: the whole picture there, the other fractures included), so a frame of growth takes that small
+ * canvas to the GPU, not the slot's whole one, and copies it on the GPU into the slot's texture level by level (the
+ * ice reads nothing new). With ?clickwin=read, and only where a shader may sample four more textures than the ground's
+ * sixteen and the near shadows' two (WebGPU with the adapter's limit; never WebGL2, whose 16 the ground already uses),
+ * the ice reads up to two such windows itself in place of the slot (window 0 over window 1 over the slot) and the
+ * copy waits until the window stops changing. iceClickWin.set(k, texture, u0, v0, su, sv) puts a texture over that
+ * rectangle of island uv (as iceCracks.window); iceClickWin.set(k, null) takes it off. Both touch the live tops, as
+ * setting .texture does. iceClickWin.read is true once a top has been built reading them.
+ */
+const WIN_READ = typeof location !== 'undefined' && new URLSearchParams(location.search).get('clickwin') === 'read';
+const winBlank = (): THREE.DataTexture => {
+  // (a black texel of its own for each window: three binds one texture once, so a slot holding the slot's own
+  // black texel was bound as that slot and never read the window's canvas)
+  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+};
+const winBlanks = WIN_READ ? [winBlank(), winBlank()] : [];
+const winSlots = winBlanks.map((t) => texture(t));
+const winRects = winBlanks.map(() => uniform(new THREE.Vector4(0, 0, 1, 1)));
+const winOn = winBlanks.map(() => uniform(0));
+export const iceClickWin = {
+  read: false,
+  set(k: number, t: THREE.Texture | null, u0 = 0, v0 = 0, su = 1, sv = 1): void {
+    if (!winSlots[k]) return;
+    winSlots[k].value = t ?? winBlanks[k];
+    winRects[k].value.set(u0, v0, 1 / su, 1 / sv);
+    winOn[k].value = t ? 1 : 0;
+    iceCracks.touch();
+  },
+};
+/** the windows over what the slot gave (only where they may be sampled, see above) */
+const winTaps = Fn(([c0, uvI]: N[], builder: N) => {
+  const device = builder.renderer?.backend?.device as { limits: { maxSampledTexturesPerShaderStage: number } } | undefined;
+  if (!WIN_READ || !device || device.limits.maxSampledTexturesPerShaderStage < 16 + 2 + 4) return c0;
+  iceClickWin.read = true;
+  let c: N = c0;
+  for (const k of [1, 0]) {
+    const q = uvI.sub(winRects[k].xy).mul(winRects[k].zw);
+    const inside = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1)).mul(winOn[k]);
+    c = mix(c, winSlots[k].sample(q).xyz, inside);
+  }
+  return c;
+});
 /** the slot at an island uv: R core, G lift, B black ice opened */
-export const clickAt = (uvI: N): N => slot.sample(uvI.sub(slotWin.xy).mul(slotWin.zw)).xyz;
+export const clickAt = (uvI: N): N => {
+  const c: N = slot.sample(uvI.sub(slotWin.xy).mul(slotWin.zw)).xyz;
+  return WIN_READ ? winTaps(c, uvI) : c;
+};
 
 // ---- the cracks: the network as planes (ground-tex.ts crackNet), on the GPU ----
 
@@ -212,6 +262,9 @@ export const iceDepth = uniform(1);
  *  before and after on one page: window.__abiskoIce.far) */
 const FAR_OLD = typeof location !== 'undefined' && new URLSearchParams(location.search).get('icefar') === 'old';
 export const iceFar = uniform(FAR_OLD ? 0 : 1);
+/** (for measuring, round seven A2) ?gab=ice,bubbles,hair,slot,jag,warp,facecracks,detail,lens,holes: parts of the top's shader left
+ *  out, so each part's cost is timed at a view (one fresh page per address); never on a visitor's address */
+export const GAB: ReadonlySet<string> = new Set(typeof location === 'undefined' ? [] : (new URLSearchParams(location.search).get('gab') ?? '').split(','));
 if (typeof window !== 'undefined') {
   // (touch(): after setting depth or far on a paused island, so the top's bindings are refreshed: iceCracks.touch)
   (window as unknown as { __abiskoIce: object }).__abiskoIce = { depth: iceDepth, far: iceFar, touch: () => { for (const m of liveTops) m.aoMapIntensity += 1; } };
@@ -992,6 +1045,7 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const size = terrain.size;
   const { xz, near, view, fld, t1, t2, g1, g2, click, dX, dY } = i;
   const uvI = i.uvI;
+  if (GAB.has('ice')) return { ice: v3(ICE_BODY[1].slice(1)), nIce: vec3(0, 1, 0) };
   // the view ray, refracted into the ice: metres sideways (away from the eye) for each metre down
   const sinI = length(view.xz);
   const sinR = sinI.div(ICE_N);
@@ -1002,7 +1056,7 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const exact = float(1).sub(smoothstep(F.net.margin * 0.45, F.net.margin * 0.9, aMax)).mul(iceDepth).toVar();
   const g = gathered();
   // the warp at the top (the jag): every look-up of the network below is made through it
-  const Vs = warpAt(F, xz, float(0), aMax).toVar();
+  const Vs = (GAB.has('warp') ? vec2(0) : warpAt(F, xz, float(0), aMax)).toVar();
   If(exact.greaterThan(0), () => {
     gatherTop(F, xz, v, dX, dY, g, Vs, aMax);
   });
@@ -1038,13 +1092,14 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   const blob = smoothstep(0.76, 0.93, fld.x.mul(0.7).add(fld.w.mul(0.45))).mul(smoothstep(0.55, 0.85, w)).mul(t1.w.mul(0.05).add(0.02));
   // (near a crushed centre the cracks are packed wide with what was pushed into them)
   const crushNear = g.crushNear.mul(exact).toVar();
-  const pool = smoothstep(0.35, 0.75, jagTap(F, xz.div(0.23).add(0.17), log2(max(aMax.mul((2 * F.jag.image.width) / 0.23), 1))).z);
+  const pool = GAB.has('jag') ? float(0) : smoothstep(0.35, 0.75, jagTap(F, xz.div(0.23).add(0.17), log2(max(aMax.mul((2 * F.jag.image.width) / 0.23), 1))).z);
   const half = mix(float(0.0004), float(0.0016), w.mul(w)).mul(swell).add(blob).add(crushNear.mul(crushNear).mul(pool.mul(0.03).add(0.004)));
   const core = float(1).sub(smoothstep(half.sub(aa), half.add(aa), d)).mul(min(half.div(aa), 1).mul(0.5).add(0.5));
   // hairlines on the surface only, finer than the network: its own field, turned and mirrored so it has no edge,
   // in some plates and not others (on the grown network: the same field laid hex-stochastically, hairHex)
   let hair: N;
-  if (F.grown) {
+  if (GAB.has('hair')) hair = float(0);
+  else if (F.grown) {
     const jit = vec2(fld.x.sub(0.5), fld.w.sub(0.5)).mul((0.3 * 2.2) / F.grown.hairSize);
     const rx = vec2(dX.x.mul(0.94).sub(dX.y.mul(0.342)), dX.x.mul(0.342).add(dX.y.mul(0.94)));
     const ry = vec2(dY.x.mul(0.94).sub(dY.y.mul(0.342)), dY.x.mul(0.342).add(dY.y.mul(0.94)));
@@ -1072,14 +1127,14 @@ function iceAt(terrain: Terrain, F: IceFields, i: IceInputs): { ice: N; nIce: N 
   // cores, a canvas's soft strokes several centimetres wide, only where they give out, as the far view's field does
   // for the lake's: blended in from a footprint of 3 mm they were a blurred band about ten times the trace's width,
   // October 10, "blurrier on top". Read through the warp, so the two lie where each other's are.)
-  const clickW = clickAt(uvI.sub(Vs.div(size))).mul(step(0.001, click.x.add(click.y).add(click.z)));
+  const clickW = GAB.has('slot') ? vec3(0) : clickAt(uvI.sub(Vs.div(size))).mul(step(0.001, click.x.add(click.y).add(click.z)));
   // (round a crushed centre the ice is broken small all through, and milkier)
   // (and over a few hands round it, a cloud of fine fractures: milky in patches)
-  const broken = smoothstep(0.3, 0.7, jagTap(F, xz.div(0.7).add(0.41), log2(max(aMax.mul((2 * F.jag.image.width) / 0.7), 1))).w);
+  const broken = GAB.has('jag') ? float(0) : smoothstep(0.3, 0.7, jagTap(F, xz.div(0.7).add(0.41), log2(max(aMax.mul((2 * F.jag.image.width) / 0.7), 1))).w);
   const milk = mix(farLift, g.milk.mul(1.25).add(crushNear.mul(0.35)).add(pow(crushNear, 0.35).mul(broken.mul(0.22).add(0.06))), exact);
   // (the bubbles are gone past a pixel of 5 mm: not worked out there)
   const bub = float(0).toVar();
-  If(aMax.lessThan(0.005), () => {
+  if (!GAB.has('bubbles')) If(aMax.lessThan(0.005), () => {
     bub.assign(bubbles(xz, v, aMax).mul(0.5));
   });
   // (the slot's lift beside a click's cracks is drawn flat; its sheets are the planes now, so it is only a tint)
@@ -1212,6 +1267,10 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const inSI = max(float(1).sub(smoothstep(hs.sub(aa), hs.add(aa), z)), haze);
   // (granular: grains of a millimetre or two, each its own white; in thin layers where the lake flooded its snow
   // more than once; greyer where the bubbles are thick, and toward its foot)
+  // (worked out only down to its foot and its haze, 2.4 cm under it at most: below, inSI is 0 and the mix takes none
+  // of it; round seven A2, the cut face at his start view, the same image)
+  const snowIce = vec3(0).toVar();
+  If(z.lessThan(hs.add(aa).add(0.03)), () => {
   const gc = vec2(q, y).div(0.0018);
   const gh = hash4(floor(gc), 23);
   const grainK = float(1).sub(smoothstep(0.0009, 0.0035, px));
@@ -1220,8 +1279,8 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const grain = gh.x.sub(0.5).mul(0.2).mul(inGrain).add(mx_noise_float(vec2(q.mul(40), y.mul(40))).mul(0.06)).add(mx_noise_float(vec2(q.mul(9), y.mul(26))).mul(0.05));
   const layers = smoothstep(0.55, 0.95, abs(mx_noise_float(vec2(q.mul(2.2), z.mul(38).add(mx_noise_float(vec2(q.mul(1.4), 2.2)).mul(1.2)))))).mul(0.07);
   const greyed = smoothstep(0.25, 0.8, mx_noise_float(vec2(q.mul(3.1), z.mul(9)).add(4.4))).mul(0.25);
-  let snowIce: N = mix(v3(SEC.snowIce), v3(SEC.snowIceLow), smoothstep(0.35, 1, z.div(hs)).mul(0.7).add(greyed)).mul(grain.sub(layers).add(1));
-  snowIce = mix(snowIce, v3(SEC.snowIceGrain), step(0.8, gh.x).mul(inGrain));
+  let si: N = mix(v3(SEC.snowIce), v3(SEC.snowIceLow), smoothstep(0.35, 1, z.div(hs)).mul(0.7).add(greyed)).mul(grain.sub(layers).add(1));
+  si = mix(si, v3(SEC.snowIceGrain), step(0.8, gh.x).mul(inGrain));
   // bubbles: round, a third of a millimetre to a millimetre and a half, a grey disc with a bright edge
   const bc = vec2(q, y).div(0.004);
   const bh2 = hash4(floor(bc), 31);
@@ -1231,11 +1290,15 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const bubK = float(1).sub(smoothstep(0.0005, 0.002, px)).mul(step(0.62, bh2.w));
   const inBub = float(1).sub(smoothstep(brad.sub(px), brad.add(px), bd)).mul(bubK);
   const bubEdge = float(1).sub(smoothstep(0, px.mul(1.5), abs(bd.sub(brad)))).mul(bubK);
-  snowIce = mix(mix(snowIce, v3(SEC.snowIceBubble), inBub.mul(0.6)), v3(SEC.snowIceGrain), bubEdge.mul(0.5));
+  snowIce.assign(mix(mix(si, v3(SEC.snowIceBubble), inBub.mul(0.6)), v3(SEC.snowIceGrain), bubEdge.mul(0.5)));
+  });
   // --- the clear ice: black, a little teal where the light comes down into it, in vertical columns ---
+  // (worked out only above the ice's foot, ICE_M and at most 1.4 cm more: below it the water is all that shows)
+  const clear = vec3(0).toVar();
+  If(z.lessThan(float(ICE_M + 0.02).add(aa)), () => {
   const colK = float(1).sub(smoothstep(0.004, 0.02, px));
   const column = mx_noise_float(vec2(q.mul(36), y.mul(1.4))).mul(colK);
-  let clear: N = mix(v3(SEC.clear), v3(SEC.clearHigh), exp(z.sub(hs).mul(-1 / 0.22))).mul(column.mul(0.22).add(1));
+  const cl: N = mix(v3(SEC.clear), v3(SEC.clearHigh), exp(z.sub(hs).mul(-1 / 0.22))).mul(column.mul(0.22).add(1));
   // bubble strings: vertical lines of beads, in some columns, over part of the depth
   const cq = floor(q.div(0.016));
   const br = hash4(vec2(cq, 7), 13);
@@ -1251,7 +1314,8 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const beadK = float(1).sub(smoothstep(rb.sub(px), rb.add(px), length(vec2(dx, dz)))).mul(min(rb.div(px), 1)).mul(step(0.3, bh.w));
   const inString = step(0.72, br.x.mul(0.6).add(br.y.mul(0.4))).mul(smoothstep(z1, z1.add(0.01), z)).mul(float(1).sub(smoothstep(z2.sub(0.01), z2, z)));
   const strings = beadK.mul(inString).mul(float(1).sub(smoothstep(0.0012, 0.004, px)));
-  clear = mix(clear, v3(SEC.bubble), strings.mul(0.75));
+  clear.assign(mix(cl, v3(SEC.bubble), strings.mul(0.75)));
+  });
 
   // --- the cracks: where their planes meet the face, and seen through it ---
   const sheet = float(0).toVar();
@@ -1269,7 +1333,7 @@ function sectionAt(F: IceFields, s: SectionInputs): { lake: N; isWater: N; rim: 
   const SIN = 0.45;
   // (the network through the warp, as on the top: the jag)
   const Vf = warpAt(F, E.xz, max(z, 0), px).toVar();
-  If(z.greaterThan(-0.01).and(z.lessThan(ICE_M + 0.02)), () => {
+  if (!GAB.has('facecracks')) If(z.greaterThan(-0.01).and(z.lessThan(ICE_M + 0.02)), () => {
     /** one plane where it meets the face (its line, from the cell the face is in) and behind it (its milk) */
     const visit = (S: N, id: N, shift: N, sIn: N, sOut: N, first: N, depthAt: (t: N) => N): void => {
       const rel = E.xz.sub(shift).sub(S.a).toVar();
