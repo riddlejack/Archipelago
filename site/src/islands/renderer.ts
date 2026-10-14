@@ -441,8 +441,15 @@ export interface Frame {
    * Holy Cities: 95 made by it, 150 more by the first frame, the reveal 0.8 s later.)
    * `after` runs once that frame is drawn, before anything else is drawn or awaited (the engine hides again there
    * what it showed for the compile).
+   * `pre` runs first, with three's pipelines asked for asynchronously as in that frame, and is not counted in
+   * `compileMs.build`: the islands' compile hooks (ctx.forCompile), some of which draw what they show from their own
+   * camera (water/bedbake.ts). Drawn before this path was in force, each such pipeline was made at once on the page's
+   * thread, and Chrome compiled it on the GPU process's own thread before anything after it: on Australia, cold,
+   * seven of the ground's shaders one after another, about 5 s in which the frame's own pipelines waited (round
+   * eight, r8-cold). With `only`, `pre` alone is run and its pipelines awaited, no frame drawn: the hooks' draws
+   * again once the compile has made their pipelines (a draw whose pipeline is not yet made is left out).
    */
-  compile: (before: () => void, after?: () => void) => Promise<number>;
+  compile: (before: () => void, after?: () => void, steps?: { pre?: () => void; only?: boolean }) => Promise<number>;
   /** ms spent in compile so far: the unseen frames' own time (mostly three building shaders) and the wait after. */
   compileMs: { build: number; wait: number };
   /**
@@ -854,18 +861,29 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   const pipes = (renderer as unknown as { _pipelines?: PipeCache })._pipelines;
   /** ms spent in compile: drawing the unseen frame (the shaders built on this thread), and waiting for the GPU's pipelines */
   const compileMs = { build: 0, wait: 0 };
-  const compile = async (before: () => void, after?: () => void): Promise<number> => {
+  const compile = async (before: () => void, after?: () => void, steps?: { pre?: () => void; only?: boolean }): Promise<number> => {
+    const pre = steps?.pre;
+    const only = !!steps?.only;
     const n0 = pipes?.caches.size ?? 0;
-    if (!pipes || typeof pipes.getForRender !== 'function' || typeof pipes.updateForRender !== 'function') return 0;
+    if (!pipes || typeof pipes.getForRender !== 'function' || typeof pipes.updateForRender !== 'function') {
+      pre?.();
+      return 0;
+    }
     const pending: Promise<unknown>[] = [];
     pipes.updateForRender = (ro: unknown): void => {
       pipes.getForRender(ro, pending);
     };
-    const t0 = performance.now();
+    let t0 = performance.now();
     const next = changing;
     try {
-      before();
-      if (next) {
+      if (pre) {
+        pre();
+        t0 = performance.now();
+      }
+      if (!only) before();
+      if (only) {
+        /* the hooks' draws alone */
+      } else if (next) {
         // the antialias being changed to: its frame drawn with the materials as it needs them, then put back as
         // the frame in force needs them (their cache keys go back to what its pipelines were made with)
         coverFor(next.aa);
@@ -888,7 +906,7 @@ export function makeFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
       after?.();
     }
     // that frame was drawn to the canvas: draw the one in force over it, so it is never shown
-    if (next) pipeline.render();
+    if (next && !only) pipeline.render();
     const t1 = performance.now();
     await Promise.allSettled(pending);
     compileMs.build += t1 - t0;

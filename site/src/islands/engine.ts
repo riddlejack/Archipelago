@@ -1440,7 +1440,7 @@ async function build(
    *  shadow map drawn (light.forCompile), and what the island's ctx.forCompile hooks show for that frame (types.ts,
    *  MOUNTING, what the reveal compiles): a part shown only when the eye comes near makes nothing at first sight.
    *  The shadow maps the frame drew with those parts in are drawn again on the next frame. */
-  const compileAll = async (): Promise<number> => {
+  const compilePass = async (inPre: boolean, hooksOnly = false): Promise<number> => {
     const culled: Object3D[] = [];
     const shown: Object3D[] = [];
     scene.traverse((o) => {
@@ -1456,18 +1456,27 @@ async function build(
     // as soon as the unseen frame is drawn (Frame.compile's `after`), before its pipelines are awaited: frames the
     // loop draws meanwhile (an antialias change while the island runs) must show the scene as it is
     const undo: Array<() => void> = [];
-    // a mount at the floor draws the frame as off the floor too (governor.ts, offForCompile): what the floor hides is
-    // made here, so rising off it later makes nothing; first, so the islands' hooks see the parts as shown off it
     const atFloor = governor.floor;
-    const floorBack = atFloor ? governor.offForCompile() : null;
-    for (const fn of compileHooks) {
-      try {
-        const back = fn();
-        if (typeof back === 'function') undo.push(back);
-      } catch (e) {
-        console.warn(`island ${def.id}: a forCompile hook failed`, e);
+    let floorBack: (() => void) | null = null;
+    // run inside Frame.compile (its `pre`), with three's pipelines asked for asynchronously: a hook that draws from
+    // its own camera (water/bedbake.ts) makes its pipelines there beside the frame's, not one by one on the GPU
+    // process's thread ahead of them (round eight, r8-cold; ?hookcompile=before: as before, for measuring)
+    const hooks = (): void => {
+      // a mount at the floor draws the frame as off the floor too (governor.ts, offForCompile): what the floor hides is
+      // made here, so rising off it later makes nothing; first, so the islands' hooks see the parts as shown off it
+      floorBack = atFloor ? governor.offForCompile() : null;
+      for (const fn of compileHooks) {
+        try {
+          const back = fn();
+          if (typeof back === 'function') undo.push(back);
+        } catch (e) {
+          console.warn(`island ${def.id}: a forCompile hook failed`, e);
+        }
       }
-    }
+      // the near maps drawn in that frame too, whatever the view (light.ts, forCompile; ?nearcompile=off: not)
+      if (!hooksOnly && q.get('nearcompile') !== 'off') light.forCompile();
+    };
+    if (!inPre) hooks();
     let restored = false;
     const restore = (): void => {
       if (restored) return;
@@ -1482,11 +1491,9 @@ async function build(
         }
       }
       // after the hooks' undo: a hook that saved a part's visibility saved it as off the floor
-      floorBack?.();
+      (floorBack as (() => void) | null)?.();
       if (shown.length > 0 || compileHooks.size > 0 || atFloor) light.invalidate();
     };
-    // the near maps drawn in that frame too, whatever the view (light.ts, forCompile; ?nearcompile=off: not)
-    if (q.get('nearcompile') !== 'off') light.forCompile();
     try {
       return await frame.compile(() => {
         updateView();
@@ -1495,10 +1502,26 @@ async function build(
           patches.update(camera, pictureHeight());
         }
         water?.beforeScene();
-      }, restore);
+      }, restore, inPre ? { pre: hooks, only: hooksOnly } : undefined);
     } finally {
       restore();
     }
+  };
+  /** The reveal's scene compile. The islands' compile hooks run inside it, with three's pipelines asked for
+   *  asynchronously (Frame.compile's `pre`): a hook that draws from its own camera (water/bedbake.ts) has its
+   *  pipelines made beside the frame's, side by side off the page's thread. Run as before, ahead of the compile's
+   *  frame, they were made at once, and Chrome compiled them one by one on the GPU process's thread ahead of the
+   *  frame's (Australia cold: seven of the ground's shaders, 8.5 s to the first frame; round eight, r8-cold). Under
+   *  that path a draw whose pipeline is not yet made is left out, so once the compile has made them the hooks run
+   *  again on their own (`only`, no frame), and what they draw (the bed's compile-time bake, which the first frame
+   *  can show) is drawn whole, as before. Not a second unseen frame of the scene: one, before or after this one,
+   *  changed what the first frame showed, and not the same way on every load (Australia's sea without its foam, or
+   *  otherwise; r8-cold's two passes; r8-cold2). ?hookcompile=before: the hooks first, then the frame, as before. */
+  const twoPass = q.get('hookcompile') !== 'before';
+  const compileAll = async (first = false): Promise<number> => {
+    if (!first || !twoPass || compileHooks.size === 0) return compilePass(false);
+    const made = await compilePass(true);
+    return made + (await compilePass(true, true));
   };
 
   // ---- the first frame, then the canvas, then the loop
@@ -1526,7 +1549,7 @@ async function build(
   // a cut with his lens: its output pipeline is made here with the rest, unseen (renderer.ts, the lens)
   if (lensK1() && door?.photo) frame.prepareLens();
   try {
-    compiled.scene = await compileAll();
+    compiled.scene = await compileAll(true);
   } finally {
     sceneCompiled();
   }
@@ -1551,6 +1574,17 @@ async function build(
   // on the second frame, the first one shown (Australia and Sand to sea: four, P1). Here they are made on this thread
   // with the first frame's, unseen; the sea is one step (1/120 s) ahead of its clock from then on.
   // ?seastep=off: not (as before)
+  // The first frame is a three frame of its own. three counts a frame once per animation frame (its loop runs
+  // from the renderer's start), and a pass updated once a frame (the scene's, renderer.ts) is not drawn again in
+  // the same one. When no animation frame passed after the last compile's unseen frame (its wait for pipelines
+  // shorter than a vsync), the first frame was that frame again, with what it left out for pipelines it was then
+  // making: Australia's sky (its Background, made by the held parts' compile), so a black sky and the far sea
+  // gone, on main as on the async hooks, by chance of the vsync (round eight, r8-cold3: no pipeline was unmade at
+  // the first frame). ?firstframe=same: not (as before)
+  if (q.get('firstframe') !== 'same') {
+    renderer.info.reset();
+    (renderer as unknown as { _nodes?: { nodeFrame?: { update: () => void } } })._nodes?.nodeFrame?.update();
+  }
   if (water && !governor.spec.still && q.get('seastep') !== 'off') water.advance(WATER_DT);
   draw(0);
   dirty = false;
