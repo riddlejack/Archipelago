@@ -86,7 +86,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import paths, terrain
+from . import height_sheet_pack, paths, terrain
 from . import skyline as sk
 from . import wyoming_range as wr
 
@@ -1492,6 +1492,8 @@ def main(argv=None):
             fetch()
         elif a.command == "build":
             build(json.loads(Path(a.config).read_text(encoding="utf-8")), Path(a.sheets), Path(a.record))
+            # the height sheets as the site fetches them (height_sheet_pack.py: the same values, smaller on the wire)
+            height_sheet_pack.pack_dir(Path(a.sheets), [FILES[k][:-4] for k in ("range_h", "slab_h", "near_h")])
         else:
             check(Path(a.sheets), Path(a.record), a.previews)
     except (IslandError, wr.RangeError, terrain.TerrainError) as e:

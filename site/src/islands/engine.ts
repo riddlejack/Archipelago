@@ -7,6 +7,7 @@ import { FLOOR_AA, IslandGovernor, type DeviceInputs, type StartTier } from './g
 export { FLOOR_TIER } from './governor';
 import { groundTextureUrls, makeGround, type Ground } from './ground';
 import { loadHeightfield, type Heightfield } from './heightfield';
+import { preloadFirst } from './preload';
 import { makeLight } from './light';
 import { ANTIALIASES, VOID_CENTRE, VOID_CORNER, acquireRenderer, beforeToneMapping, contextsMade, makeFrame, setTone, type Antialias } from './renderer';
 import { ORDER, PLINTH_FLOOR_SRGB, SHADOW_LAYER, buildSlab, clayMaterial, groundGeometry } from './slab';
@@ -221,6 +222,8 @@ export async function mountIsland(host: HTMLElement, def: IslandDef, opts: Mount
 
 async function mount(host: HTMLElement, def: IslandDef, q: URLSearchParams, search: string, startTier: StartTier | null): Promise<IslandHandle> {
   mark('mount');
+  // the files the first frame would otherwise ask for late, in a chain, asked for now (preload.ts)
+  preloadFirst(def.id, q, 'mount');
   const probe = probeDisplay();
   const governor = new IslandGovernor(search);
   try {
@@ -343,7 +346,7 @@ async function build(
   // ---- the renderer (the page's one), the heights
   const [shared, heightfield] = await Promise.all([
     acquireRenderer({ webgl: q.has('webgl'), depth: def.depth ?? 'auto', farOverNear: camera.far / camera.near}).then((r) => (mark('renderer'), r)),
-    (def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null)).then((h) => (mark('heights'), h)),
+    (def.heights ? loadHeightfield(def.heights.bin, def.heights.meta, datum) : Promise.resolve<Heightfield | null>(null)).then((h) => (mark('heights'), preloadFirst(def.id, q, 'heights'), h)),
   ]);
   const { renderer, canvas, backend } = shared;
 
@@ -675,6 +678,7 @@ async function build(
   }
   world.add(ground);
   mark('ground');
+  preloadFirst(def.id, q, 'ground');
   // the cut faces' columns where the island draws its own ground: 1024 along the longer side, or `slab.faceStep`
   // metres apart (Abisko's 700 m cut asked for 16 a metre: CORE-REQUESTS, October 9), at most FACE_COLUMNS_MAX a side
   const step = Math.max(def.slab?.faceStep ?? Math.max(width, depth) / 1024, Math.max(width, depth) / FACE_COLUMNS_MAX);

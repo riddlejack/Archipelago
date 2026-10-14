@@ -132,6 +132,51 @@ function heights(png: Png, r: SheetRecord): HeightSheet {
   return { w: r.width, h: r.height, west: r.edges.west, north: r.edges.north, cell: r.metres_per_texel, data };
 }
 
+/**
+ * A height sheet packed for the wire (<name>.hz.bin, pipeline/height_sheet_pack.py; islands-load-r8, October 13):
+ * gzip of b"HZ01", width, height (little-endian uint32), then the zigzagged residuals of the median edge predictor
+ * (LOCO-I) as a plane of low bytes and a plane of high bytes. The same 16-bit values as the PNG's R and G, a third
+ * fewer bytes on the wire (range-h 6.27 MB to 4.23). Null if it is not one, so the PNG is read instead.
+ */
+async function decodeHz(buf: ArrayBuffer, r: SheetRecord): Promise<Uint16Array | null> {
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const b = new Uint8Array(await new Response(stream).arrayBuffer());
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const w = r.width;
+  const h = r.height;
+  const n = w * h;
+  if (b.length !== 12 + 2 * n || b[0] !== 72 || b[1] !== 90 || b[2] !== 48 || b[3] !== 49 || view.getUint32(4, true) !== w || view.getUint32(8, true) !== h) return null;
+  const v = new Uint16Array(n);
+  for (let y = 0, k = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, k++) {
+      const z = b[12 + k] | (b[12 + n + k] << 8);
+      const res = (z >>> 1) ^ -(z & 1);
+      let p: number;
+      if (y === 0) p = x ? v[k - 1] : 0;
+      else if (x === 0) p = v[k - w];
+      else {
+        const a = v[k - 1];
+        const c = v[k - w - 1];
+        const u = v[k - w];
+        const lo = a < u ? a : u;
+        const hi = a < u ? u : a;
+        p = c >= hi ? lo : c <= lo ? hi : a + u - c;
+      }
+      v[k] = p + res;
+    }
+  }
+  return v;
+}
+
+function heightsOf(v: Uint16Array, r: SheetRecord): HeightSheet {
+  const n = r.width * r.height;
+  const data = new Float32Array(n);
+  const u0 = r.u_min as number;
+  const step = r.step_m as number;
+  for (let k = 0; k < n; k++) data[k] = u0 + v[k] * step;
+  return { w: r.width, h: r.height, west: r.edges.west, north: r.edges.north, cell: r.metres_per_texel, data };
+}
+
 function grey(png: Png, r: SheetRecord): Uint8Array {
   if (png.width !== r.width || png.height !== r.height) throw new Error('wyoming sheets: a grey sheet is not as the record says');
   if (png.channels === 1) return png.data;
@@ -147,14 +192,27 @@ export async function loadSheets(base: string, read: (url: string) => Promise<Ar
   return res.arrayBuffer();
 }): Promise<Sheets> {
   const s = record.sheets;
-  const [rh, sh, sn, cv, nh] = await Promise.all(
-    [s.range_h.file, s.slab_h.file, s.range_snow.file, s.slab_cover.file, s.near_h.file].map(async (f) => decodePng(await read(base + f))),
-  );
+  // the height sheets packed for the wire (decodeHz), the PNG where there is none or ?sheets=png
+  const png = typeof location !== 'undefined' && new URLSearchParams(location.search).get('sheets') === 'png';
+  const height = async (r: SheetRecord & { file: string }): Promise<HeightSheet> => {
+    if (!png) {
+      const v = await read(base + r.file.replace(/\.png$/, '.hz.bin')).then((b) => decodeHz(b, r)).catch(() => null);
+      if (v) return heightsOf(v, r);
+    }
+    return heights(await decodePng(await read(base + r.file)), r);
+  };
+  const [range, slab, sn, cv, near] = await Promise.all([
+    height(s.range_h),
+    height(s.slab_h),
+    read(base + s.range_snow.file).then(decodePng),
+    read(base + s.slab_cover.file).then(decodePng),
+    height(s.near_h),
+  ]);
   const cover = s.slab_cover;
   return {
-    range: heights(rh, s.range_h),
-    slab: heights(sh, s.slab_h),
-    near: heights(nh, s.near_h),
+    range,
+    slab,
+    near,
     snow: grey(sn, s.range_snow),
     cover: grey(cv, cover),
     coverGrid: { w: cover.width, h: cover.height, west: cover.edges.west, north: cover.edges.north, cell: cover.metres_per_texel },
