@@ -9,7 +9,9 @@
 // with a metre to spare over its margin where a line has it
 // (the knoll's top stands 40 m over his eye 100 m behind him, so straight behind wants a dive; a little to the
 // side, where the cape falls to the sea, the glide is gentle). A terrain lift, smoothed along the path, is the net
-// under it. The orbit's own speed when Enter is pressed is carried in and dies away in a third of a second
+// under it, and since round nine beside it too: it keeps the ground its margin away all round the eye, not only
+// beneath, so a flight that swings off a cliff's lip toward that line stays over the lip and does not slide past the
+// face (from Jack's review-9 start view it hung 3.3 m off the cape's northern face; `?s2sdesc=old`). The orbit's own speed when Enter is pressed is carried in and dies away in a third of a second
 // (as the engine's own flight does), so nothing stops dead at the start; the end is at rest.
 //
 // The flight starts from the free eye as Enter finds it (`From`: where it stands, its heading and its pitch; until
