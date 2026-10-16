@@ -33,8 +33,12 @@ import { CONTROLS, CONTROLS_TOUCH, CREDIT, FAULT, GLANCE, KEYS_MORE, LABELS, LIV
 
 const rooms = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
-  // the room's cover, for the arrival's cut when the island's descent names no photograph (page.ts, THE DOOR)
-  const cover = content.photos.find((p) => p.id === r.cover);
+  // the photograph the island's descent lands on (its recorded descent's, fallbacks.json), else the room's cover: for
+  // the arrival's cut when the descent names no photograph (page.ts, THE DOOR) and the picture's fade (fallback.ts).
+  // Holy Cities' cover is the dome, but its descent and its room open on the façade (round nine's jack-review).
+  const made = (MADE as { islands: Record<string, Partial<Record<'tall' | 'wide', { descent?: { photo?: string } }>>> }).islands[id];
+  const landed = made?.tall?.descent?.photo ?? made?.wide?.descent?.photo;
+  const cover = content.photos.find((p) => p.id === (landed ?? r.cover));
   return { id, name: r.title, dates: r.dates, href: r.href ?? `/photography/${id}/`, glance: GLANCE[id], cover: cover ? { id: cover.id, w: cover.width, h: cover.height } : null };
 });
 const order = [...ORDER];
