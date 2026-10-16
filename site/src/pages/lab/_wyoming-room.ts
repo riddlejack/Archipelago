@@ -1046,10 +1046,14 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   };
   const pump = (): void => {
     if (stopped) return;
-    if (!busy && !inMove && blocks.length && sketchNext()) {
-      // (r10-wyfast) the sketch's blocks left (he scrolled at once: none was drawn under the photograph) before any strip
+    // (r10-wyfast) the sketch's blocks left (he scrolled at once: none was drawn under the photograph) before the
+    // strips, except that a page at rest with a strip of the window, or of the `ahead` past its foot, unmade gets those
+    // strips first (after the move, or a dash ended: the window sharp at once and the next strips made, the sketch after)
+    const winNeeds = (): boolean => { const y = window.scrollY; for (let k = Math.max(0, Math.floor(y / SH)); k <= Math.min(N - 1, Math.floor((y + H - 1) / SH) + ahead); k++) if (pieces[k].state === 'empty') return true; return false; };
+    const restNeeds = (): boolean => performance.now() - scrollAt >= IDLE && winNeeds();
+    if (!busy && !inMove && blocks.length && !restNeeds() && sketchNext()) {
       busy = true;
-      void sketchAll(() => !stopped && state === 'end').finally(() => { busy = false; });
+      void sketchAll(() => !stopped && state === 'end' && !restNeeds()).finally(() => { busy = false; });
     } else if (!busy && !inMove) {
       const p = want(performance.now() - scrollAt >= IDLE);
       if (p) { idle = 0; void drawPiece(p); }
@@ -1229,6 +1233,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   for (let k = 0; k < Math.min(N, Math.max(Math.ceil(H / SH), FIRST)) && !(scrolled() && !o.skipMove); k++) await drawPiece(pieces[k]);
   stopped = true;
   note('first pieces drawn');
+  // (r10-wyfast) the sketch now, under the photograph, unless a scroll is waiting (one comes during it: the block in
+  // hand is finished and the rest is left for after the move), so a scroll begun the moment the move lands meets it
+  if (!o.skipMove && !scrolled() && !(pending && nearly)) await sketchAll(() => !scrolled() && !(pending && nearly));
   if (!o.skipMove && !scrolled()) await setMode(true);
   if (manual === null && !reduce.matches && !o.skipMove) {
     // (a scroll is waiting, the photograph growing: each pose once and no rests, `hurried`)
