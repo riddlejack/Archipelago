@@ -21,7 +21,9 @@
 //     parent's grid exactly (every odd vertex slid onto its even neighbour) and unfold as the parent's need grows
 //     to MORPH_BAND times the limit, so a split or a merge never pops. Siblings share their morph, so they meet
 //     without a crack; where nodes of other parents or levels meet, the joins are a sub-pixel apart and each
-//     patch's skirt (a strip hanging from its edges, as deep as its error and a few pixels) closes them.
+//     patch's skirt (a strip hanging from its edges, as deep as its error and a few pixels) closes them. Inside a
+//     detail window the error is the file's and nil at its level, so there a skirt hangs as deep as the window's own
+//     heights lie off the node's edges (windowEdges, round nine: the cape's cliffs showed sky through the joins).
 //   - Patches are cut at the slab's border (their vertices clamped to it; no skirt there). The cut faces' top
 //     edge is moved in its own vertex stage onto the ground's edge as drawn (the level and morph along each border
 //     are a small texture written with the selection), so ground and faces share one edge at every level.
