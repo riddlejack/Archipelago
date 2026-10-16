@@ -529,17 +529,23 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // the window is the lens's, unchanged; the strips' own camera, v = 1, is unchanged). ?endD=400 / ?wypolish=old: as before
   let Dc = D;
   const pathTop = { A0, A1, d0, m0, vc: vcWin };
-  const setPath = (foot: boolean): void => {
-    Dc = foot && POLISH ? num('endD', 100) : D;
-    if (!foot) { ({ A0, A1, d0, m0 } = pathTop); vcEnd = pathTop.vc; rollK = 1; return; }
-    const vc = v0 + (Math.min(total, edgeK * SH) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
+  /** the foot's path for this window (or, ?footVc=, for the ground's place `vc` of a recorded film's reference window:
+   *  tools/ship/wyfilm-capture.mjs --ending; wyfilm2) */
+  const footOf = (): { A0: V3; A1: V3; d0: number; m0: number; vc: number } => {
+    const vc = q.has('footVc') ? num('footVc', 0) : v0 + (Math.min(total, edgeK * SH) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
     // (r9-wyroom) the eye stands on the sage: at most 2 m inside its east end (sageEast), so the last view's lower half
     // is the sage field, not the coarse bare ground past the cut that 45 m east of the foot stood on (the ending's
     // "flat dark lower half"); ?endBack=45 the old eye (and the default under ?wrap=old)
     const back = q.has('endBack') || WRAP_OLD ? num('endBack', 45) : Math.max(4, Math.min(45, z0 + sageEast - 2 - a1[2]));
     const ze = a1[2] + back, eye: V3 = [xc, ctx.heightAt(xc, ze) + num('endUp', 5), ze];
     const d = Math.min(300, Math.max(30, (a1[0] - eye[0]) * f0[0] + (a1[1] - eye[1]) * f0[1] + (a1[2] - eye[2]) * f0[2]));
-    A1 = a1; d0 = d; A0 = [eye[0] + f0[0] * d, eye[1] + f0[1] * d, eye[2] + f0[2] * d]; m0 = focal0 / d; vcEnd = vc; rollK = 0;
+    return { A0: [eye[0] + f0[0] * d, eye[1] + f0[1] * d, eye[2] + f0[2] * d], A1: a1, d0: d, m0: focal0 / d, vc };
+  };
+  const setPath = (foot: boolean): void => {
+    Dc = foot && POLISH ? num('endD', 100) : D;
+    if (!foot) { ({ A0, A1, d0, m0 } = pathTop); vcEnd = pathTop.vc; rollK = 1; return; }
+    const p = footOf();
+    A1 = p.A1; d0 = p.d0; A0 = p.A0; m0 = p.m0; vcEnd = p.vc; rollK = 0;
   };
   const turn = ((270 - BEND_POSE.heading + 540) % 360) - 180;
   let world: any = null;
@@ -1521,7 +1527,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   /** (wyfilm) the down move is the film's: the live move need not be made ready (the way up makes it ready itself) */
   function filmServes(): boolean { return !!film && (filming || filmed || film.ready()); }
   const ending = mountEnding({
-    host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping,
+    host, q, setPath, setMode, place, drawOnce, ready: () => state === 'end' && !prepping, foot: footOf,
     pause: async () => { stopped = true; await settled(); },
     resume: async () => { await setMode(false); if (state === 'end') { stopped = false; pump(); } },
   });
@@ -1594,6 +1600,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
           secs: SECS, lead: LEAD, dissolve: DISSOLVE, xf: XF, v0, W: FW, H: FH, A0, A1, d0, m0 };
       },
       cam: () => ({ world: Array.from(cam.matrixWorld.elements as ArrayLike<number>), proj: Array.from(cam.projectionMatrix.elements as ArrayLike<number>) }),
+      /** (wyfilm2) the ending's path for this window (the foot's), and the room's path set to it (true) or back (false):
+       *  for the ending's recorder (then __room.at(v) draws the tilt at v) and its player */
+      foot: () => ({ ...footOf(), endD: POLISH ? num('endD', 100) : D, secs: num('endSecs', 2), fade: 0.35 }),
+      setFoot: (on: boolean) => setPath(on),
     },
     peek: async (live: boolean | null) => { if (live === null) return show(state === 'end' ? 0 : 1, state === 'end' ? 0 : 1); if (live) { place(1); await drawOnce(); await gpuDone(); } show(0, live ? 1 : 0); },
   };

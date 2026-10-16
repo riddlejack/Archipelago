@@ -22,6 +22,17 @@
 // level 5.1, scaled to fit) everywhere; a half-height pair of each for windows at 1x. And the last frame as a still
 // (AVIF and JPEG) for reduced motion (the cut). Files in site/public/_islands/wyoming/film/ (gitignored; copy them
 // to main's), the films' data in site/src/pages/lab/_wyoming-film.json (committed; the player imports it).
+//
+// --ending (wyfilm2, October 16): THE ENDING'S TILT instead (_wyoming-room-ending.ts), on the foot's path: frame i at
+// v = 1 - ease(i / 60 / secs) (the live tilt's clock), LEAD the ending's half fade (its first frame held while the
+// window fades in), the room's own draw at full pixels with nothing over it (the grade, glow and link copy stay the
+// ending's layers over the film). Each window's foot path follows the page's height and the strips' third of a
+// window (the last window's ground: __room.film.foot), so the films are by window class again (ENDINGS: each frame
+// sized, out-wyfilm2/scripts, to hold its windows' parts at v = 1, where the scale is the ride's for every window and
+// the parts differ by their ground, and at v = 0, where every window looks from the same eye through its own lens),
+// recorded for a reference window (its lens: ?filmW ?filmH) on the class's middle ground (?footVc). Files <name>-end-*
+// beside the move's; data in site/src/pages/lab/_wyoming-end-film.json (the player imports it when the page nears its
+// foot).
 import { copyFileSync, constants as fsc, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -71,6 +82,20 @@ const FILMS = {
   // (2x: the engine draws at most 2x, so a 3x phone's live move and strips are 2x pictures too)
   phone: { ref: [400, 860], v0: 'measure', frame: [496, 1004], dpr: 2, mobile: true },
 };
+/** (--ending) the ending's films: `ref` the reference window (its lens), `vc` the ground (m) its foot path stands on (the
+ *  middle of its windows' last windows), `frame` sized to hold them (each window's foot from scripts/foot.mjs) */
+const ENDINGS = {
+  desk: { ref: [2000, 1200], vc: 258.95, frame: [2056, 1584], dpr: 2 }, // 2000 x 1200, 1920 x 1200
+  wide: { ref: [1920, 1080], vc: 258.899, frame: [2056, 1534], dpr: 2 }, // 1920 x 1080, 1920 x 950, 1900 x 1200, 2000 x 1100, 1800 x 1100
+  imac: { ref: [2240, 1135], vc: 259.135, frame: [2300, 1364], dpr: 2 }, // 2240 x 1135, 2100 x 1200
+  lap: { ref: [1728, 1117], vc: 258.118, frame: [1994, 1548], dpr: 2 }, // 1728 x 1117, 1728 x 995, 1680 x 1050, 1600 x 1000
+  big: { ref: [2560, 1440], vc: 257.165, frame: [2628, 1484], dpr: 2 }, // 2560 x 1440, 2560 x 1310
+  smalla: { ref: [1366, 768], vc: 227.474, frame: [1410, 1454], dpr: 2 }, // 1366 x 768, 1280 x 720, 1280 x 800, 1366 x 650
+  smallb: { ref: [1470, 835], vc: 240.191, frame: [1582, 1654], dpr: 2 }, // 1470 x 835, 1440 x 790, 1440 x 900, 1512 x 860, 1536 x 730
+  smallc: { ref: [1512, 982], vc: 248.436, frame: [1558, 1018], dpr: 2 }, // 1512 x 982
+  phone: { ref: [400, 860], vc: 261.083, frame: [510, 1126], dpr: 2, mobile: true }, // 400 x 860, 375 x 667, 390 x 844, 430 x 932, 360 x 780
+};
+const ENDING = flag('ending');
 const names = opt('films', 'desk').split(',');
 
 const ROOM = (extra) => `${base}/photography/wyoming/?tier=0&arrivalWait=0${extra}`;
@@ -91,8 +116,9 @@ async function waitFor(page, expression, ms = 60000) {
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const sig = (x) => Number(x.toPrecision(7));
 
+const tagOf = (name) => (ENDING ? `${name}-end` : name);
 async function capture(name, f) {
-  const dir = join(WORK, name);
+  const dir = join(WORK, tagOf(name));
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const [fw, fh] = f.frame;
@@ -101,7 +127,7 @@ async function capture(name, f) {
     await page.send('Runtime.enable');
     await page.send('Page.enable');
     let v0 = f.v0;
-    if (v0 === 'measure') {
+    if (ENDING || v0 === 'measure') {
       await page.send('Emulation.setDeviceMetricsOverride', { width: f.ref[0], height: f.ref[1], deviceScaleFactor: f.dpr, mobile: !!f.mobile });
       await page.send('Page.navigate', { url: ROOM('') });
       if (!(await waitFor(page, `window.__room?.state === 'cover'`, 90000))) throw new Error(`${name}: the room at its reference window never came ready`);
@@ -109,16 +135,21 @@ async function capture(name, f) {
       console.log(`${name}: v0 ${v0.toFixed(3)} at ${f.ref.join(' x ')}`);
     }
     await page.send('Emulation.setDeviceMetricsOverride', { width: fw, height: fh, deviceScaleFactor: f.dpr, mobile: !!f.mobile });
-    await page.send('Page.navigate', { url: ROOM(`${REC}&filmW=${f.ref[0]}&filmH=${f.ref[1]}&v0=${v0}`) });
+    await page.send('Page.navigate', { url: ROOM(`${REC}&filmW=${f.ref[0]}&filmH=${f.ref[1]}&v0=${v0}${ENDING ? `&footVc=${f.vc}&ending=0` : ''}`) });
     if (!(await waitFor(page, `window.__room?.state === 'cover' && !!window.__room.film`, 90000))) throw new Error(`${name}: the room never came ready`);
     await evaluate(page, `(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(HIDE)}; document.head.appendChild(s); return 1; })()`);
     const geo = await evaluate(page, `__room.film.geo()`);
+    let foot = null;
+    if (ENDING) {
+      foot = await evaluate(page, `(() => { __room.film.setFoot(true); return __room.film.foot(); })()`);
+      geo.secs = foot.secs; geo.lead = foot.fade / 2;
+    }
     const n = Math.round(geo.secs * FPS);
     const cams = [];
     const t0 = Date.now();
     for (let i = 0; i <= n; i++) {
       const t = (i / FPS) / geo.secs;
-      const s = t * t * t * (t * (t * 6 - 15) + 10);
+      const s = ENDING ? 1 - t * t * t * (t * (t * 6 - 15) + 10) : t * t * t * (t * (t * 6 - 15) + 10);
       // the frame drawn until the plants and trees it asks for are all there (at least twice: the first can choose)
       const cam = await evaluate(page, `(async () => { const r = window.__room, wy = window.__wyoming; for (let k = 0; k < 12; k++) { await r.at(${s}); const sp = wy?.sage?.stats?.().pending ?? 0, tp = wy?.trees?.stats?.().pending ?? 0; if (k >= 1 && !sp && !tp) break; } await new Promise((q) => requestAnimationFrame(() => requestAnimationFrame(q))); return r.film.cam(); })()`);
       cams.push({ s: sig(s), world: cam.world.map(r4), proj: cam.proj.map(sig) });
@@ -126,7 +157,7 @@ async function capture(name, f) {
       writeFileSync(join(dir, `f${String(i).padStart(4, '0')}.jpg`), Buffer.from(shot.data, 'base64'));
       if (i % 20 === 0) console.log(`${name}: frame ${i} / ${n}, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
     }
-    const meta = { name, ref: { W: f.ref[0], H: f.ref[1], v0 }, frame: { W: fw, H: fh }, dpr: f.dpr, mobile: !!f.mobile, n, geo, cams };
+    const meta = { name, ref: { W: f.ref[0], H: f.ref[1], v0, ...(foot ? { foot: { A0: foot.A0, A1: foot.A1, d0: foot.d0, m0: foot.m0, vc: foot.vc } } : {}) }, frame: { W: fw, H: fh }, dpr: f.dpr, mobile: !!f.mobile, n, geo, cams };
     writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta));
     return meta;
   } finally {
@@ -148,7 +179,7 @@ function sequence(dir, n, lead) {
 
 const even = (x) => 2 * Math.round(x / 2);
 function encode(name, meta) {
-  const dir = join(WORK, name);
+  const dir = join(WORK, tagOf(name));
   const lead = Math.round(meta.geo.lead * FPS);
   const { pattern, count } = sequence(dir, meta.n, lead);
   const Wd = meta.frame.W * meta.dpr, Hd = meta.frame.H * meta.dpr;
@@ -163,20 +194,28 @@ function encode(name, meta) {
   const files = [];
   // the H.264 sizes: within 4096 x 2304 (and level 5.1's 36,864 macroblocks), the frame's aspect kept
   const avcFit = Math.min(1, 4096 / Wd, 2304 / Hd, Math.sqrt((36864 * 256) / (Wd * Hd)));
-  const sizes = [
+  // (--ending: at half the recorded pixels only, the live tilt's own (it draws at half pixels each way), supersampled
+  // from the full-pixel recording: the sage field seen from above changes in every pixel of every frame, so the full
+  // frame at CRF 32 was 89 MB for his window's class, the half 17 MB with the hand-over near lossless)
+  const sizes = ENDING ? [
+    { codec: 'hevc', w: even(Wd / 2), h: even(Hd / 2) },
+    { codec: 'avc', w: even(Wd / 2), h: even(Hd / 2) },
+  ] : [
     { codec: 'hevc', w: Wd, h: Hd },
     { codec: 'hevc', w: even(Wd / 2), h: even(Hd / 2) },
     { codec: 'avc', w: even(Wd * avcFit), h: even(Hd * avcFit) },
     { codec: 'avc', w: even(Wd / 2), h: even(Hd / 2) },
   ];
   for (const z of sizes) {
-    const file = `${name}-${z.codec}-${z.h}.mp4`;
+    const file = `${tagOf(name)}-${z.codec}-${z.h}.mp4`;
     const out = join(OUT, file);
     const args = ['-v', 'error', '-y', '-framerate', String(FPS), '-i', pattern, '-vf', vf(z.w, z.h)];
     // the water's glints and ripples are most of the bytes: psy-rd and psy-rdoq keep their energy where SAO and plain
     // RD smear them (at 4000 x 2680, CRF 32 with them: 11 MB, the middle's detail 0.51 to 0.64 of the source; CRF 26
     // without: 20 MB and 0.55 to 0.89); the last END_N frames at QP END_Q (detail 0.97 to 1.0 of the source)
-    const zone = `zones=${count - END_N},${count - 1},q=${END_Q}`;
+    // (--ending: the hand-over is the FIRST frames, the film over the page's last window, and the last frame stands
+    // after it: those near lossless)
+    const zone = ENDING ? `zones=0,${lead + 2},q=${END_Q}/${count - 3},${count - 1},q=${END_Q}` : `zones=${count - END_N},${count - 1},q=${END_Q}`;
     if (z.codec === 'hevc') args.push('-c:v', 'libx265', '-preset', 'slow', '-crf', String(HEVC_CRF), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=600:min-keyint=600:no-sao=1:psy-rd=2.5:psy-rdoq=4.0:aq-mode=3:${zone}`);
     else args.push('-c:v', 'libx264', '-preset', 'slower', '-crf', String(AVC_CRF), '-profile:v', 'high', '-level:v', z.w * z.h > 2228224 ? '5.1' : '4.2', '-g', '600', '-x264-params', zone);
     args.push('-pix_fmt', 'yuv420p', ...color, '-an', '-movflags', '+faststart', out);
@@ -192,9 +231,9 @@ function encode(name, meta) {
 }
 
 async function still(name, meta) {
-  const dir = join(WORK, name);
+  const dir = join(WORK, tagOf(name));
   const last = join(dir, `f${String(meta.n).padStart(4, '0')}.jpg`);
-  const avif = `${name}-last.avif`, jpg = `${name}-last.jpg`;
+  const avif = `${tagOf(name)}-last.avif`, jpg = `${tagOf(name)}-last.jpg`;
   await sharp(last).avif({ quality: 70, effort: 6 }).toFile(join(OUT, avif));
   await sharp(last).jpeg({ quality: 88, mozjpeg: true }).toFile(join(OUT, jpg));
   return { avif, jpg, bytes: [statSync(join(OUT, avif)).size, statSync(join(OUT, jpg)).size] };
@@ -202,17 +241,19 @@ async function still(name, meta) {
 
 mkdirSync(WORK, { recursive: true });
 mkdirSync(OUT, { recursive: true });
-const data = existsSync(DATA) ? JSON.parse(readFileSync(DATA, 'utf8')) : { films: {} };
+const DATA_ = ENDING ? DATA.replace('_wyoming-film.json', '_wyoming-end-film.json') : DATA;
+const data = existsSync(DATA_) ? JSON.parse(readFileSync(DATA_, 'utf8')) : { films: {} };
+data.films ??= {};
 for (const name of names) {
-  const f = FILMS[name];
+  const f = (ENDING ? ENDINGS : FILMS)[name];
   if (!f) { console.error(`no film ${name}`); process.exit(2); }
-  const meta = flag('no-capture') ? JSON.parse(readFileSync(join(WORK, name, 'meta.json'), 'utf8')) : await capture(name, f);
+  const meta = flag('no-capture') ? JSON.parse(readFileSync(join(WORK, tagOf(name), 'meta.json'), 'utf8')) : await capture(name, f);
   const enc = encode(name, meta);
   const st = await still(name, meta);
   const { geo, ...rest } = meta;
-  data.geo = { ...geo, v0: undefined, W: undefined, H: undefined, A0: undefined, A1: undefined, d0: undefined, m0: undefined };
+  if (!ENDING) data.geo = { ...geo, v0: undefined, W: undefined, H: undefined, A0: undefined, A1: undefined, d0: undefined, m0: undefined };
   data.films[name] = { ...rest, lead: Math.round(geo.lead * FPS), fps: FPS, frames: enc.frames, files: enc.files, still: st, made: new Date().toISOString() };
-  writeFileSync(DATA, `${JSON.stringify(data)}\n`);
-  console.log(`${name}: written to ${DATA}`);
-  if (!flag('keep')) for (const x of readdirSync(join(WORK, name))) if (x === 'seq') rmSync(join(WORK, name, x), { recursive: true, force: true });
+  writeFileSync(DATA_, `${JSON.stringify(data)}\n`);
+  console.log(`${name}: written to ${DATA_}`);
+  if (!flag('keep')) for (const x of readdirSync(join(WORK, tagOf(name)))) if (x === 'seq') rmSync(join(WORK, tagOf(name), x), { recursive: true, force: true });
 }

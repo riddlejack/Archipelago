@@ -3,6 +3,7 @@
 //
 //   node tools/page-checks/wyfilm.mjs match <outDir> [--base http://127.0.0.1:4832] [--live]
 //   node tools/page-checks/wyfilm.mjs pace <outDir> [--base] [--live] [--passes 3] [--tag loaded]
+//   node tools/page-checks/wyfilm.mjs end <outDir> [--base] [--live] [--extra '&...']
 //   node tools/page-checks/wyfilm.mjs warm <outDir> [--base] [--from islands|holy-cities] [--net 20] [--scroll 1000] [--nowarm]
 //
 // match: the room at the window (WIDTH, HEIGHT, DPR; default 2000 x 1200 at 2) with ?tier=0, its film here, one wheel
@@ -35,6 +36,14 @@ const LIVE = flag('live');
 const W = Number(process.env.WIDTH || 2000), H = Number(process.env.HEIGHT || 1200), DPR = Number(process.env.DPR || 2);
 // (match: the river's time held at 0, as it stands at the hand-over, so the page does not change between the two shots)
 const EXTRA = opt('extra', mode === 'match' ? '&riverT=0' : '');
+// end (wyfilm2): the ending at the page's foot, its film (or --live: ?endfilm=0). The room past the move (?tilt=0), the
+// page taken to five windows above its foot (the film asked for; waited for), then half a window above it (the last
+// window's strips made), then to the foot: the window as a screencast (the compositor's frames, 1000 px wide) from
+// just before the jump to 3.4 s after. Each frame against the one before it (grey, 320 px, middle 80%): the largest
+// step in the hand-over (the strips to the tilt's first frames, the first 0.45 s after the ending starts) and in the
+// tilt; frames per second presented. Then a wheel up of half a window: whether the laid window goes down with the page
+// (the ending's phase 'leaving', its host's top on the page) and is put away a window and a half up ('off'). Saves
+// end-<film|live>.json and a sheet of the frames (end-<tag>-sheet.jpg).
 // warm (wyfilm2): the way into Wyoming (Enter's descent from the islands page, or the trip's click from Holy Cities) with
 // the network at --net Mb/s (20 ms; set once the first page is up, before the door: the first page's own load is not
 // throttled, as trip.mjs), and a wheel down
@@ -42,7 +51,7 @@ const EXTRA = opt('extra', mode === 'match' ? '&riverT=0' : '');
 // bytes), its ready time against the room's first paint (__wyFilm.info().readyAt), and whether the wheel got the film
 // (Film.info().played) or the live move. --nowarm: the door with ?wywarm=0 (the film not asked for at the door: before).
 // Saves warm-<from>-<warm|nowarm>.json.
-if (!mode || !outDir) { console.error('usage: wyfilm.mjs match|pace|warm <outDir> [--base] [--live] (see the head)'); process.exit(2); }
+if (!mode || !outDir) { console.error('usage: wyfilm.mjs match|pace|end|warm <outDir> [--base] [--live] (see the head)'); process.exit(2); }
 mkdirSync(outDir, { recursive: true });
 const URL_ = `${base}/photography/wyoming/?tier=0${LIVE ? '&wyfilm=0' : ''}${EXTRA}`;
 
@@ -255,6 +264,60 @@ if (mode === 'warm') {
       readyAfterPaint: fi?.readyAt ? fi.readyAt - Math.round(fp) : null, played: fi?.played ?? null, film: fi && { film: fi.film, file: fi.file, mb: fi.mb, fetchMs: fi.fetchMs, decodeMs: fi.decodeMs },
       requests: [...reqs.values()], log: JSON.parse(log), load: load(), chromes: chromes(), secs: Math.round((Date.now() - t0) / 1000) };
     writeFileSync(join(outDir, `warm-${from}-${noWarm ? 'nowarm' : 'warm'}.json`), JSON.stringify(res, null, 1));
+    console.log(JSON.stringify(res));
+  } finally { await close(); }
+}
+
+if (mode === 'end') {
+  const tag = LIVE ? 'live' : 'film';
+  const url = `${base}/photography/wyoming/?tier=0&tilt=0${LIVE ? '&endfilm=0' : ''}${opt('extra', '')}`;
+  const { page, close } = await launch({ width: W, height: H, dpr: DPR, prefix: 'wyfilm-end-' });
+  try {
+    await page.send('Runtime.enable'); await page.send('Page.enable');
+    await page.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: W < 720 });
+    await page.send('Page.navigate', { url });
+    if (!(await until(page, `window.__room?.state === 'end'`, 90000))) throw new Error('the room never came to its end state');
+    await sleep(1500);
+    const foot = await ev(page, 'document.documentElement.scrollHeight - document.documentElement.clientHeight');
+    await ev(page, `window.scrollTo(0, ${foot - 5 * H})`);
+    if (!LIVE && !(await until(page, `window.__wyEndFilm?.ready?.()`, 60000))) throw new Error(`the ending's film never came: ${await ev(page, 'JSON.stringify(window.__wyEndFilmWhy ?? null)')}`);
+    await sleep(1000);
+    await ev(page, `window.scrollTo(0, ${foot - Math.round(H / 2)})`);
+    await sleep(4000);
+    const frames = [];
+    page.on((d) => { if (d.method === 'Page.screencastFrame') { frames.push({ t: d.params.metadata.timestamp, data: d.params.data }); page.send('Page.screencastFrameAck', { sessionId: d.params.sessionId }).catch(() => {}); } });
+    await page.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 1000, maxHeight: Math.round((1000 * H) / W), everyNthFrame: 1 });
+    await sleep(400);
+    const tJump = Date.now() / 1000;
+    await ev(page, `window.scrollTo(0, ${foot})`);
+    await sleep(3400);
+    await page.send('Page.stopScreencast');
+    const end1 = await ev(page, `JSON.stringify({ phase: __room.ending.phase, film: __room.ending.film, info: __room.ending.filmInfo?.() ?? null })`);
+    // the way up
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: W / 2, y: H / 2, deltaX: 0, deltaY: -Math.round(H / 2) });
+    await sleep(700);
+    const up1 = await ev(page, `JSON.stringify({ phase: __room.ending.phase, y: scrollY, hostTop: Math.round(document.getElementById('island').getBoundingClientRect().top), vis: document.getElementById('island').style.visibility })`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: W / 2, y: H / 2, deltaX: 0, deltaY: -Math.round(H) });
+    await sleep(1200);
+    const up2 = await ev(page, `JSON.stringify({ phase: __room.ending.phase, y: scrollY, vis: document.getElementById('island').style.visibility })`);
+    // the frames: steps between neighbours
+    const g = [];
+    for (const f of frames) g.push({ t: f.t - tJump, ...(await grey(Buffer.from(f.data, 'base64'), GW, GH)) });
+    const steps = g.slice(1).map((x, i) => ({ t: +x.t.toFixed(3), d: +madMid(g[i].data, x.data, GW, GH).toFixed(2) }));
+    const startAt = steps.find((x) => x.t > 0.05 && x.d > 0.3)?.t ?? null; // the first change after the jump settled
+    const hand = steps.filter((x) => startAt !== null && x.t >= startAt && x.t < startAt + 0.45);
+    const tilt = steps.filter((x) => startAt !== null && x.t >= startAt + 0.45 && x.t < startAt + 2.6);
+    const dts = g.slice(1).map((x, i) => (x.t - g[i].t) * 1000).filter((_, i) => startAt !== null && g[i + 1].t >= startAt && g[i + 1].t < startAt + 2.4);
+    const res = { window: [W, H, DPR], tag, url, frames: frames.length, startAt, handMax: hand.length ? Math.max(...hand.map((x) => x.d)) : null, hand: hand.map((x) => x.d), tiltMax: tilt.length ? Math.max(...tilt.map((x) => x.d)) : null,
+      fps: dts.length ? +(1000 / dts.sort((a, b) => a - b)[Math.floor(dts.length / 2)]).toFixed(1) : null, p95: dts.length ? +dts.sort((a, b) => a - b)[Math.floor(dts.length * 0.95)].toFixed(1) : null,
+      end: JSON.parse(end1), up1: JSON.parse(up1), up2: JSON.parse(up2), load: load(), chromes: chromes() };
+    writeFileSync(join(outDir, `end-${tag}-${W}x${H}.json`), JSON.stringify({ ...res, steps }, null, 1));
+    // a sheet: the frame before the ending starts, then every 0.3 s
+    const pickT = [startAt - 0.05, startAt + 0.05, startAt + 0.15, startAt + 0.3, startAt + 0.6, startAt + 0.9, startAt + 1.2, startAt + 1.5, startAt + 1.8, startAt + 2.1, startAt + 2.4, startAt + 3.0];
+    const picks = pickT.map((t) => frames.reduce((b, f) => (Math.abs(f.t - tJump - t) < Math.abs(b.t - tJump - t) ? f : b), frames[0]));
+    const tiles = await Promise.all(picks.map((f) => sharp(Buffer.from(f.data, 'base64')).resize(400).toBuffer()));
+    const th = Math.round((400 * H) / W);
+    await sharp({ create: { width: 400 * 6, height: th * 2, channels: 3, background: '#000' } }).composite(tiles.map((b, i) => ({ input: b, left: (i % 6) * 400, top: Math.floor(i / 6) * th }))).jpeg({ quality: 82 }).toFile(join(outDir, `end-${tag}-${W}x${H}-sheet.jpg`));
     console.log(JSON.stringify(res));
   } finally { await close(); }
 }

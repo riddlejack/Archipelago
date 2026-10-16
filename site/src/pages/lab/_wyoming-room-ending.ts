@@ -13,9 +13,17 @@
 // last window and goes down with it, as the page's own pictures do (r10-wypolish; it went in a 0.35 s fade on a clock,
 // the photographs above the foot and the range seen through each other, which does not count as a transition); once it is out
 // of the window it is put away and the strips go on being made. ?wypolish=old: the fade.
+// (wyfilm2, October 16) THE TILT FROM A FILM. Where a recorded film holds the window's part of every frame
+// (_wyoming-room-film.ts mountEndFilm; tools/ship/wyfilm-capture.mjs --ending), the tilt is that film on the compositor
+// in the engine's window, under the same grade, glow and link copy, with the same fade in: the engine draws nothing for
+// it (the strips' making is not stopped). Fetched as the page comes within five windows of its foot; until it is here,
+// and where none holds the window, the live tilt as before. Reduced motion: its last frame, faded in. The way up as
+// the live one's (the window laid on the page goes down with it); a tilt cut short goes on from where it stood.
+// ?endfilm=0 (or ?wyfilm=0): the live tilt; ?endfilm=<film name>.
 // Switches: ?ending=0 ?endSecs=2 ?endBack= (the eye, metres east of the foot's middle; default as far as 2 m inside the sage's east end allows, at most 45, which was the default until r9-wyroom) ?endUp=5 (metres over the ground)
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getEvening } from './_wyoming-room-night';
+import type { EndFilm, FootPath } from './_wyoming-room-film';
 export interface EndingApi {
   host: HTMLElement;
   /** the strips' making stopped and finished; and started again with the engine back at the strips' size */
@@ -27,6 +35,8 @@ export interface EndingApi {
   drawOnce: () => Promise<void>;
   ready: () => boolean;
   q: URLSearchParams;
+  /** (wyfilm2) the foot's path for this window (the film's crops) */
+  foot?: () => FootPath;
 }
 const ease = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const NIGHT = 'rgb(51, 68, 105)'; // the night stop's multiplier (0.2, 0.265, 0.41): ?night=full only
@@ -39,7 +49,7 @@ export function mountEnding(api: EndingApi) {
   const { q, host } = api;
   const num = (k: string, d: number): number => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
   const SECS = num('endSecs', 2), FADE = 0.35;
-  const st = { phase: 'off' as 'off' | 'prep' | 'up' | 'held' | 'leaving', v: 1, plays: 0 };
+  const st = { phase: 'off' as 'off' | 'prep' | 'up' | 'held' | 'leaving', v: 1, plays: 0, film: false };
   if (q.get('ending') === '0') return st;
   const veil = document.createElement('div');
   const full = !!getEvening()?.full;
@@ -55,6 +65,18 @@ export function mountEnding(api: EndingApi) {
   let copy: HTMLElement | null = null;
   if (link) { copy = link.cloneNode(true) as HTMLElement; copy.style.cssText = `left:${Math.round(link.getBoundingClientRect().left)}px;z-index:3;display:none`; host.appendChild(copy); }
   const root = document.documentElement;
+  // (wyfilm2) the film, asked for as the page nears its foot
+  let film: EndFilm | null = null, asked = false;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const askFilm = (): void => {
+    if (asked || !api.foot || q.get('endfilm') === '0' || q.get('wyfilm') === '0') return;
+    if (window.scrollY < root.scrollHeight - 6 * root.clientHeight) return;
+    asked = true;
+    void import('./_wyoming-room-film')
+      .then((m) => m.mountEndFilm(host, { W: window.innerWidth, H: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2) }, api.foot!(), q))
+      .then((f) => { film = f; (window as any).__wyEndFilm = f; })
+      .catch((e) => console.warn('the ending film:', e));
+  };
   const atFoot = (): boolean => window.scrollY >= root.scrollHeight - root.clientHeight - 2;
   const OLD = q.get('wypolish') === 'old';
   let run = 0;
@@ -64,6 +86,7 @@ export function mountEnding(api: EndingApi) {
     anchor(false);
     veil.style.display = 'none'; glow.style.display = 'none';
     if (copy) copy.style.display = 'none';
+    if (st.film) { film?.off(); st.film = false; if (id === run) st.phase = 'off'; root.dataset.wyEnding = ''; return; }
     api.setPath(false);
     await api.resume();
     if (id === run) st.phase = 'off';
@@ -101,6 +124,7 @@ export function mountEnding(api: EndingApi) {
     if (OLD || !anchored) return leaveFade();
     if (st.phase !== 'up' && st.phase !== 'held') return;
     ++run; // (the tilt stops where it stands)
+    if (st.film) film?.pause();
     st.phase = 'leaving';
     host.style.opacity = ''; // whole: a fade-in cut short was over the strips the live picture then matched (v near 1)
     slide();
@@ -108,7 +132,7 @@ export function mountEnding(api: EndingApi) {
   /** on each scroll while it goes with the page */
   const slide = (): void => {
     if (st.phase !== 'leaving' || !anchored) return;
-    if (atFoot()) { if (st.v > 0.0005) tilt(false); else st.phase = 'held'; return; }
+    if (atFoot()) { if (st.film) { filmOn(); return; } if (st.v > 0.0005) tilt(false); else st.phase = 'held'; return; }
     if (window.scrollY > root.scrollHeight - 2 * root.clientHeight + 1) return; // some of it still in the window
     void away(++run);
   };
@@ -135,8 +159,33 @@ export function mountEnding(api: EndingApi) {
     };
     requestAnimationFrame(f);
   };
+  /** (wyfilm2) the film's tilt (from its start, or on from where it was stopped), as tilt() runs the live one */
+  const filmOn = (): void => {
+    const id = ++run;
+    st.phase = 'up';
+    const go = (film as EndFilm).resume();
+    void go.then(() => { if (id === run && st.phase === 'up') { st.phase = 'held'; st.v = 0; } });
+  };
+  const playFilm = async (): Promise<void> => {
+    const f = film as EndFilm;
+    const id = ++run;
+    st.phase = 'up'; st.plays++; st.film = true; st.v = 1;
+    veil.style.display = 'block'; glow.style.display = 'block';
+    if (copy) copy.style.display = '';
+    if (!OLD) anchor(true);
+    root.dataset.wyEnding = 'on';
+    host.style.visibility = ''; host.style.opacity = '';
+    // the fade in on the compositor (the live tilt's FADE: its first FADE / 2 the film's lead, its first frame held)
+    const fade = host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE * 1000, easing: 'linear' });
+    if (reduced) f.cut();
+    const run2 = reduced ? Promise.resolve() : f.play();
+    void fade.finished.catch(() => undefined);
+    await run2;
+    if (id === run && st.phase === 'up') { st.phase = 'held'; st.v = 0; }
+  };
   const play = async (): Promise<void> => {
     if (st.phase !== 'off' || !api.ready()) return;
+    if (film?.ready()) return playFilm();
     const id = ++run;
     st.phase = 'prep';
     st.plays++;
@@ -155,10 +204,12 @@ export function mountEnding(api: EndingApi) {
     tilt(true);
   };
   window.addEventListener('scroll', () => {
+    askFilm();
     if (st.phase === 'off' && atFoot()) void play();
     else if ((st.phase === 'up' || st.phase === 'held') && !atFoot()) void leave();
     else if (st.phase === 'leaving') slide();
   }, { passive: true });
-  Object.assign(st, { play, leave, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
+  askFilm();
+  Object.assign(st, { film: false, filmInfo: () => film?.info() ?? null, play, leave, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
   return st;
 }

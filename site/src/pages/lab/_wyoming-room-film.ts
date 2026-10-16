@@ -96,14 +96,14 @@ const rigidInv = (m: number[]): number[] => {
 };
 
 /** The window's part of each film frame, in the recorded frame's device px: [x, y, w, h] (frame j of the move, from 0). */
-export function cropOf(f: FilmData, w: FilmWindow, path = pathOf(w)): number[][] {
+export function cropOf(f: FilmData, w: FilmWindow, path = pathOf(w), refPath?: Path): number[][] {
   const g = geo, Fw = f.frame.W * f.dpr, Fh = f.frame.H * f.dpr;
   // The film's own path (its reference window, laid in the frame's middle) through the same cameras: the window's part
   // is the reference's (the frame's middle, ref.W x ref.H at the film's dpr) moved by where the window's point A lands
   // against the reference's, and scaled by their spans, so what the engine did to the camera that the path does not
   // say (a centimetre here and there: 4 px of jitter at the end, read absolutely) is common to both and cancels; for
   // the reference window itself the part is the middle at every frame.
-  const ref = pathOf({ W: f.ref.W, H: f.ref.H, dpr: f.dpr }, f.ref.v0);
+  const ref = refPath ?? pathOf({ W: f.ref.W, H: f.ref.H, dpr: f.dpr }, f.ref.v0);
   return f.cams.map((c) => {
     const v = c.s;
     const vp = mul(c.proj, rigidInv(c.world));
@@ -390,5 +390,166 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       layer.style.opacity = '1'; layer.style.visibility = 'visible'; mode = 'end';
     },
     info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick.k.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+  };
+}
+
+
+// ---- (wyfilm2) THE ENDING'S TILT FROM A FILM. The ending (_wyoming-room-ending.ts: at the page's foot the camera tilts
+// back up on a clock, from the ride's lens over the page's last window to his pose's heading, pitch and lens from an
+// eye east of the foot) is recorded as the move is (tools/ship/wyfilm-capture.mjs --ending): frame i the foot's path
+// at v = 1 - ease(i / 60 / secs), the room's own draw at full pixels, for a reference window in an overscan frame
+// (_wyoming-end-film.json: each frame's camera, the reference window's foot path). The window's foot path is the
+// room's own (__room.film.foot: the ground's place of its last window, which follows the page's height and the
+// strips' third of a window), so each frame is shown as the window's part of it through the frame's camera (cropOf
+// with the reference's foot path), on the compositor (one transform animation, started with the video). The night's
+// grade, the sunset's glow and the link's copy stay the ending's own layers over it (the film is the engine's picture
+// alone). The engine is not asked for anything while it plays: the strips go on being made under it.
+export interface FootPath { A0: V3; A1: V3; d0: number; m0: number; vc: number }
+interface EndFilmData extends Omit<FilmData, 'ref'> { ref: { W: number; H: number; v0: number; foot: FootPath } }
+export interface EndFilm {
+  name: string;
+  ready: () => boolean;
+  /** the tilt from its first frame (its lead: the first frame held for the ending's fade in); resolves at its end, the last frame standing, or when stopped */
+  play: () => Promise<void>;
+  /** stopped where it stands (the way up began), and gone on from there (back at the foot) */
+  pause: () => void;
+  resume: () => Promise<void>;
+  /** reduced motion: the last frame at once */
+  cut: () => void;
+  /** put away (hidden, back to its first frame) */
+  off: () => void;
+  info: () => Record<string, unknown>;
+  /** (checks) frame j shown still */
+  at: (j: number) => Promise<void>;
+}
+
+/** The ending's film for this window, or null (none holds its part, ?wyfilm=0 or ?endfilm=0, or a switch that changes the
+ *  ending's path): the live tilt then. `host`: the engine's window (#island); the film's layer goes in it under the
+ *  ending's grade. Fetched at once (the ending calls this as the page nears its foot). */
+export async function mountEndFilm(host: HTMLElement, w: FilmWindow, foot: FootPath, q: URLSearchParams): Promise<EndFilm | null> {
+  if (q.get('wyfilm') === '0' || q.get('endfilm') === '0') return null;
+  for (const k of ['ppm', 'pitch', 'endSecs', 'endBack', 'endUp', 'endD', 'wypolish', 'wrap', 'edgeDz', 'mtier', 'footVc', 'filmW']) if (q.has(k)) return null;
+  const data2 = (await import('./_wyoming-end-film.json')).default as any;
+  const films = (data2.films ?? {}) as Record<string, EndFilmData>;
+  const test = document.createElement('video');
+  const codecs: ('hevc' | 'avc')[] = q.get('wyfilmCodec') === 'avc' ? ['avc'] : q.get('wyfilmCodec') === 'hevc' ? ['hevc'] : ['hevc', 'avc'];
+  const want = q.get('endfilm');
+  const why: Record<string, unknown>[] = [];
+  let pick: { f: EndFilmData; file: FilmData['files'][number]; crops: number[][]; k: number } | null = null;
+  const asPath = (p: FootPath): Path => ({ v0: p.vc, A0: p.A0, A1: p.A1, d0: p.d0, m0: p.m0 });
+  for (const f of Object.values(films)) {
+    if (want && want !== '1' && f.name !== want) continue;
+    const Fw = f.frame.W * f.dpr, Fh = f.frame.H * f.dpr;
+    const crops = cropOf(f as unknown as FilmData, w, asPath(foot), asPath(f.ref.foot));
+    const out = crops.findIndex(([x, y, cw, ch]) => !(x >= -1.5 && y >= -1.5 && x + cw <= Fw + 1.5 && y + ch <= Fh + 1.5));
+    why.push({ film: f.name, out, at: out >= 0 ? crops[out].map((x) => Math.round(x)) : null });
+    if (out >= 0) continue;
+    // the most device px any frame needs (the tilt's first frame, at the ride's lens, is the one shown longest at 1:1)
+    const need = Math.max(...crops.map((c) => (w.W * w.dpr) / c[2]));
+    for (const codec of codecs) {
+      const files = f.files.filter((x) => x.codec === codec && !!test.canPlayType(x.mime)).sort((a, b) => a.h - b.h);
+      if (!files.length) continue;
+      const file = files.find((x) => (need * Fw) / x.w <= 1.04) ?? files[files.length - 1];
+      const k = (need * Fw) / file.w;
+      if (!pick || k < pick.k - 0.04 || (Math.abs(k - pick.k) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k };
+      break;
+    }
+  }
+  (window as any).__wyEndFilmWhy = why;
+  if (!pick) return null;
+  const { f, file, crops } = pick;
+  const base = filmBase(), Fw = f.frame.W * f.dpr, sc = file.w / Fw;
+  const layer = document.createElement('div');
+  layer.id = 'wy-end-film';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1;visibility:hidden;contain:strict';
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tf = (j: number, s2 = sc): string => {
+    const [x, y, cw] = crops[Math.max(0, Math.min(crops.length - 1, j))];
+    const k = w.W / (cw * s2);
+    return `matrix(${k}, 0, 0, ${k}, ${-x * s2 * k}, ${-y * s2 * k})`;
+  };
+  const el: HTMLVideoElement | HTMLImageElement = still ? document.createElement('img') : document.createElement('video');
+  if (el instanceof HTMLVideoElement) {
+    el.muted = true; el.defaultMuted = true; el.playsInline = true; el.preload = 'auto';
+    for (const a of ['muted', 'playsinline', 'disablepictureinpicture', 'disableremoteplayback']) el.setAttribute(a, '');
+    el.style.cssText = `position:absolute;left:0;top:0;width:${file.w}px;height:${file.h}px;max-width:none;transform-origin:0 0;will-change:transform;transform:${tf(0)}`;
+  } else {
+    el.alt = ''; el.decoding = 'async';
+    el.style.cssText = `position:absolute;left:0;top:0;width:${Fw}px;height:${f.frame.H * f.dpr}px;max-width:none;transform-origin:0 0;transform:${tf(crops.length - 1, 1)}`;
+  }
+  layer.appendChild(el);
+  host.appendChild(layer);
+  let ok = false, failed = false;
+  const stat = { fetchMs: 0, bytes: 0, played: 0, error: '' };
+  const t0 = performance.now();
+  try {
+    if (el instanceof HTMLImageElement) {
+      for (const src of [f.still.avif, f.still.jpg]) { el.src = base + src; try { await el.decode(); break; } catch { if (src === f.still.jpg) throw new Error('the still did not decode'); } }
+    } else {
+      const r = await fetch(base + file.file);
+      if (!r.ok) throw new Error(`${r.status}`);
+      const blob = await r.blob();
+      stat.bytes = blob.size;
+      el.src = URL.createObjectURL(blob);
+      await new Promise<void>((res, rej) => {
+        el.addEventListener('loadeddata', () => res(), { once: true });
+        el.addEventListener('error', () => rej(new Error(el.error?.message || 'the film did not decode')), { once: true });
+        el.load();
+      });
+    }
+    stat.fetchMs = Math.round(performance.now() - t0);
+    ok = true;
+  } catch (e) {
+    failed = true; stat.error = String((e as Error)?.message ?? e); layer.remove();
+    return null;
+  }
+  const DUR = ((f.frames - 1) / f.fps) * 1000;
+  let anim: Animation | null = null, mode: 'off' | 'play' | 'paused' | 'end' = 'off', ended: (() => void) | null = null;
+  const v = el instanceof HTMLVideoElement ? el : null;
+  const finish = (): void => { const e = ended; ended = null; e?.(); };
+  return {
+    name: f.name,
+    ready: () => ok && !failed,
+    play: async () => {
+      anim?.cancel();
+      layer.style.visibility = 'visible';
+      if (!v) { mode = 'end'; return; }
+      mode = 'play';
+      v.currentTime = 0;
+      const started = v.play();
+      anim = v.animate([...Array(f.lead).fill(0).map(() => ({ transform: tf(0) })), ...crops.map((_, j) => ({ transform: tf(j) }))], { duration: DUR, easing: 'linear', fill: 'forwards' });
+      try { await started; } catch { /* (refused: it ends below) */ }
+      if (anim) anim.currentTime = v.currentTime * 1000;
+      await new Promise<void>((res) => {
+        ended = res;
+        const end = (): void => { v.removeEventListener('ended', end); if (mode === 'play') { mode = 'end'; stat.played++; v.style.transform = tf(crops.length - 1); } finish(); };
+        v.addEventListener('ended', end);
+        window.setTimeout(() => { if (mode === 'play' && v.currentTime * 1000 >= DUR - 50) end(); }, DUR + 900);
+      });
+    },
+    pause: () => { if (mode !== 'play' || !v) return; mode = 'paused'; v.pause(); anim?.pause(); finish(); },
+    resume: async () => {
+      if (mode !== 'paused' || !v) return;
+      mode = 'play';
+      const started = v.play(); anim?.play();
+      try { await started; } catch { /* */ }
+      if (anim) anim.currentTime = v.currentTime * 1000;
+      await new Promise<void>((res) => {
+        ended = res;
+        const end = (): void => { v.removeEventListener('ended', end); if (mode === 'play') { mode = 'end'; stat.played++; v.style.transform = tf(crops.length - 1); } finish(); };
+        v.addEventListener('ended', end);
+      });
+    },
+    cut: () => { anim?.cancel(); layer.style.visibility = 'visible'; mode = 'end'; if (v) { v.style.transform = tf(crops.length - 1); try { v.currentTime = v.duration || DUR / 1000; } catch { /* */ } } },
+    off: () => { anim?.cancel(); anim = null; finish(); if (v) { v.pause(); v.style.transform = tf(0); try { v.currentTime = 0; } catch { /* */ } } layer.style.visibility = 'hidden'; mode = 'off'; },
+    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, ...stat, t: v ? +v.currentTime.toFixed(3) : null, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+    at: async (j) => {
+      anim?.cancel(); anim = null;
+      if (!v) return;
+      v.pause(); v.style.transform = tf(j - f.lead); v.currentTime = (j + 0.5) / f.fps;
+      await new Promise<void>((r) => { v.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 2000); });
+      layer.style.visibility = 'visible'; mode = 'end';
+    },
   };
 }
