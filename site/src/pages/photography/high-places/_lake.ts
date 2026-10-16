@@ -148,6 +148,8 @@ const ON_WATER = ['.visit__label', '.hs__kicker', '.hs__title', '.story-text p',
 /** ...and the afternoon's own title (_EveningCall.astro) */
 const ON_AFTERNOON = ['.visit__label', '.hp-eve__draft', '.hp-eve__title', '.hp-eve__line', '.photo__caption', '.hp-pic__sig'];
 const TYPE = ['.rail__title', '.hp-rail__places', '.hp-rail__parts li', '.rail__now', ...ON_WATER.map((s) => `:is(#hallstatt, #hallstatt-february) ${s}`), ...ON_AFTERNOON.map((s) => `#hallstatt-evening ${s}`)].join(', ');
+/** the rail's pieces that are not type: the instrument's heading, its drawing, the drawing's labels and its About */
+const RAIL_PIECES = ['.hps__what', '.hps__sec > svg', '.hps__sec > svg text', '.hps-about'].map((s) => `.rail .hp-rail__section ${s}`).join(', ');
 /** what hides the water wholly: the photographs' own frames */
 const COVERS = '[data-photo] img, [data-photo] video, .hp-pic__frame img, [data-water-cover]';
 
@@ -512,6 +514,9 @@ function start(hosts: LayerHosts) {
     },
     // (the rail's lines are away until the stage's foot has gone by: the water is held down behind them only then)
     railShown: () => (mode === 'flat' ? 1 : railBack),
+    // (the instrument's heading, drawing and About take an ink of their own where the afternoon's light arrives
+    // under the rail: the dawn's TURN_X; elsewhere _section.ts gives the instrument its neighbours' ink)
+    railPieces: RAIL_PIECES,
     // from the foot of the Hold still band (the stage's foot as it leaves) to where the haze has covered the water;
     // without an afternoon, to the foot of February's rows
     range: (hr) => {

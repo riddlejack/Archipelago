@@ -1293,6 +1293,13 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
   const CARD_OUT_MS = 750;
   let carded = false;
   let cardTimer = 0;
+  /** a title's way out, ms (the transition in _HighPlacesClimb.astro), and on a swap (data-swap there) */
+  const TITLE_OUT_MS = 600;
+  const SWAP_OUT_MS = 250;
+  const CROSS_OLD = Q.get('titlecross') === 'old';
+  /** when each title last went, and over how long */
+  const offAt = { climb: -1e9, dusk: -1e9 };
+  const offMs = { climb: TITLE_OUT_MS, dusk: TITLE_OUT_MS };
   const duskGate = hold > 0 ? (opts.titleHeld?.(() => {}) ?? null) : null;
   const climbGate =
     hold > 0
@@ -1407,6 +1414,46 @@ export function mount(el: HTMLElement, opts: ClimbOptions = {}): ClimbHandle {
       if ((el.dataset.climbHeld === '1') !== held) {
         if (held) el.dataset.climbHeld = '1';
         else delete el.dataset.climbHeld;
+      }
+    }
+    // One title on the stage at a time (pol-hp, October 16, 2026: a dash across the dusk's foot, either way, had the
+    // one fading out over 600 ms while the other came in over 500, two flags in one place for about a quarter of a
+    // second). Where one is to come up while the other is up or still fading, the other goes over SWAP_OUT_MS
+    // (data-swap, _HighPlacesClimb.astro) and the one waits for it to have gone, then comes in as on any arrival.
+    // ?titlecross=old: both at once, as before.
+    if (!CROSS_OLD && title && duskTitle) {
+      const swap = (want: boolean, el: HTMLElement, other: HTMLElement, otherWant: boolean, key: 'climb' | 'dusk') => {
+        if (!want || el.dataset.on === '1') return want;
+        const otherKey = key === 'climb' ? 'dusk' : 'climb';
+        if (other.dataset.on === '1' && !otherWant) {
+          // (the other goes now, quickly)
+          other.dataset.swap = '';
+          other.dataset.on = '0';
+          offAt[otherKey] = now;
+          offMs[otherKey] = SWAP_OUT_MS;
+        }
+        let left = offAt[otherKey] + offMs[otherKey] - now;
+        if (other.dataset.on !== '1' && left > SWAP_OUT_MS + 20) {
+          // (still on its own slower way out: the rest of that is run in SWAP_OUT_MS)
+          const rate = left / SWAP_OUT_MS;
+          for (const a of other.getAnimations?.() ?? []) if (a instanceof CSSTransition) a.playbackRate *= rate;
+          offMs[otherKey] = now - offAt[otherKey] + SWAP_OUT_MS;
+          left = SWAP_OUT_MS;
+        }
+        if (other.dataset.on !== '1' && left > 0) {
+          wake = wake > 0 ? Math.min(wake, left) : left;
+          return false;
+        }
+        return want;
+      };
+      climbOn = swap(climbOn, title, duskTitle, duskOn, 'climb');
+      duskOn = swap(duskOn, duskTitle, title, climbOn, 'dusk');
+      for (const [el, on, key] of [[title, climbOn, 'climb'], [duskTitle, duskOn, 'dusk']] as const) {
+        if (on && el.dataset.on !== '1') delete el.dataset.swap;
+        if (!on && el.dataset.on === '1') {
+          offAt[key] = now;
+          offMs[key] = TITLE_OUT_MS;
+        }
       }
     }
     if (title && (title.dataset.on === '1') !== climbOn) title.dataset.on = climbOn ? '1' : '0';

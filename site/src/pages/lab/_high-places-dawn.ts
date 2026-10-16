@@ -132,6 +132,32 @@ const FOOT_FADE = 380;
 const INK_PALE = 0;
 const INK_DARK = 0.22;
 const INK_FADE = 0.02;
+/** The rail through the turn (October 16, 2026; Jack's rule: the rail arrives with its section and is there while
+ *  the section is). The shader's band above is unchanged, but no block of the rail is away in it: a block whose
+ *  text the band is under (its text's foot past INK_PALE - INK_FADE, its top short of INK_DARK + INK_FADE) is in
+ *  pure white or in the room's black (the Hold still scene's ink), whichever holds better on the water under its
+ *  text now: the median linear luminance there against TURN_X, where the two hold equally (white's 1.05 / (L + 0.05)
+ *  is black's (L + 0.05) / 0.05 at L = 0.179), TURN_HYST either side of it once a block has an ink (white holds 4.5:1
+ *  on the median to 0.183, black from 0.175: no wider), so a block on the crossover keeps it. The colour changes in place (TURN_MS, the CSS in _HighPlaces.astro), never by
+ *  going away. Outside the band, the inks above, whole. ?railink=old: the blocks away through the band, as before.
+ *  Measured on the painted water at 2000 x 1200 (pol-hprail): under a line in the band the median runs from 0.125
+ *  to 0.26 and the 99th percentile to 0.29, and the same place on the stretch is up to 0.07 brighter at 1440 x 900
+ *  (the sun's height and column there follow the rows' layout), so the water is read, not tabled: see `sampler`. */
+const TURN_WHITE = { ink: '#ffffff', muted: '#ffffff' } as const;
+const TURN_BLACK = { ink: '#000000', muted: '#000000' } as const;
+const TURN_X = 0.179;
+const TURN_HYST = 0.004;
+/** The water under the rail where the band is near it, read off the canvas as it is drawn, never with a stall: the
+ *  rail's text columns of the frame just drawn are copied down (blitFramebuffer) to TURN_COLS samples across and a
+ *  row each TURN_STEP px of page, read into a buffer behind a fence, and taken a frame or two later, once the fence
+ *  has passed (WebGL2's asynchronous read: nothing waits on the GPU). The rows are kept by the place on the page
+ *  (the afternoon is a place on the page: the same row stands on the same light), each the mean of its last
+ *  TURN_MEAN reads (the waves' light there, not one wave's), and a block's luminance is the median of the samples under its text. Before a row has
+ *  been read (a frame, after a jump), TURN_GUESS: the median by the place on the stretch at 2000 x 1200. */
+const TURN_COLS = 48;
+const TURN_STEP = 2;
+const TURN_MEAN = 48;
+const TURN_GUESS: [number, number][] = [[-0.06, 0.135], [0, 0.13], [0.04, 0.137], [0.08, 0.149], [0.12, 0.166], [0.14, 0.19], [0.16, 0.216], [0.2, 0.255], [0.26, 0.309]];
 /** the sky toward the afternoon's sun is at half its strength this share of the rail's width either side of its
  *  column, and at its strongest is this much of what the water gives back */
 const GLOW_REACH = 1.9;
@@ -220,6 +246,25 @@ const hexLin = (hex: string): RGB => {
 const mix3 = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const scale3 = (a: RGB, k: number): RGB => [a[0] * k, a[1] * k, a[2] * k];
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+/** boxes of text in the window: left, top, right, bottom */
+type Lines = [number, number, number, number][];
+/** the boxes of an element's text in the window (the lines of its words; a drawing's own box, its lines being
+ *  what has to read on the water as much as its labels); none for words the page keeps out of sight */
+const textLines = (el: Element): Lines => {
+  if (el instanceof SVGElement) {
+    const r = el.getBoundingClientRect();
+    return r.width > 2 && r.height > 2 ? [[r.left, r.top, r.right, r.bottom]] : [];
+  }
+  const out: Lines = [];
+  const words = document.createRange();
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.nodeValue?.trim() || n.parentElement?.checkVisibility?.() === false) continue;
+    words.selectNodeContents(n);
+    for (const b of words.getClientRects()) if (b.width > 1 && b.height > 1) out.push([b.left, b.top, b.right, b.bottom]);
+  }
+  return out;
+};
 const smooth = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -482,6 +527,10 @@ export interface DawnOptions {
   /** how much of the rail's lines the page shows at this scroll (0 away, 1 whole; default 1): the water is held
    *  down behind them only as far as they are there */
   railShown?: (scrollY: number) => number;
+  /** pieces of the rail that are not blocks of `type` (the instrument's heading, drawing and About: their ink is
+   *  another module's): where the afternoon's light arrives under them each takes an ink of its own, as a block of
+   *  the rail does there (TURN_X), marked data-water-turn-ink, and is left alone everywhere else */
+  railPieces?: string;
   feedGovernor?: boolean;
 }
 export interface DawnHandle {
@@ -506,6 +555,8 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   /** ?dawnt=<s>: the water's own clock pinned (its waves and catspaws where they are that many seconds in) */
   const pinnedT = Q.has('dawnt') ? Number(Q.get('dawnt')) || 0 : null;
   const perf = Q.has('dawnperf');
+  /** ?railink=old: the rail's blocks away while the turn passes under them (before October 16, 2026) */
+  const railOld = Q.get('railink') === 'old';
 
   const gov = governor();
   const wide = matchMedia('(min-width: 960px)');
@@ -723,7 +774,9 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   let photos: [number, number, number, number][] = []; // the photographs, page px, as they are (the water's walls)
   let rects: [number, number, number, number][] = []; // page px
   let typeEls: HTMLElement[] = [];
-  let typeBox: { el: HTMLElement; top: number; bottom: number; left: number; right: number; sticky: boolean; foreign: boolean }[] = [];
+  let typeBox: { el: HTMLElement; top: number; bottom: number; left: number; right: number; sticky: boolean; foreign: boolean; text: Lines }[] = [];
+  /** the rail's pieces that are not type (opts.railPieces), with their text, in the window */
+  let pieces: { el: HTMLElement; text: Lines; lead: number }[] = [];
   let marks: [number, number][] = [];
   let darkRange: [number, number] | null = null;
   let aft: DawnAfternoon | null = null; // the afternoon's places, page px
@@ -797,10 +850,24 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
         t += parseFloat(cs.paddingTop) || 0;
         bt -= parseFloat(cs.paddingBottom) || 0;
       }
-      return { el, top: t, bottom: bt, left, right, sticky, foreign: foreign.has(el) };
+      // (and a block of the rail keeps the boxes of its words: where the turn is under them, and what it reads)
+      return { el, top: t, bottom: bt, left, right, sticky, foreign: foreign.has(el), text: sticky ? textLines(el) : [] };
     });
     // (a block hidden to the eye, a few px across, is no type on the ground)
     typeBox = typeBox.filter((b) => b.right - b.left > 4 && b.bottom - b.top > 4);
+    pieces = opts.railPieces ? [...host.querySelectorAll<HTMLElement>(opts.railPieces)].map((el) => ({ el, text: textLines(el), lead: 0 })) : [];
+    railInner = typeBox.find((b) => b.sticky)?.el.closest<HTMLElement>('.rail__inner') ?? null;
+    {
+      const sh = railShift();
+      for (const b of typeBox) if (b.sticky) b.text = unshift(b.text, sh);
+      for (const p of pieces) p.text = unshift(p.text, sh);
+    }
+    rows();
+    columns();
+    if (textWatch) {
+      textWatch.disconnect();
+      for (const b of typeBox) if (b.sticky) textWatch.observe(b.el, { childList: true, characterData: true, subtree: true });
+    }
     railBox = [0, 0];
     for (const b of typeBox) if (b.sticky && b.bottom > b.top) railBox = [Math.max(railBox[0], b.right), Math.max(railBox[1], b.bottom)];
     marks = (opts.clockMarks?.(hr) ?? []).map(([py, m]) => [hr.top + y + py, m] as [number, number]);
@@ -863,9 +930,230 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   const aftAt = (py: number) => (aft && lightU ? (py - aft.from) / (aft.to - aft.from) : -1);
   /** the page y down to which the rail's blocks are this ground's */
   const railFoot = () => (aft ? aft.railTo : foot + HANDOVER);
+
+  // --- the rail through the turn (TURN_*): its ink by the water read under its text ----------------------------------
+  /** the rail's text columns in the window (the samples are taken across them) */
+  let colL = 0, colR = 0;
+  /** the water read under the rail, by the place on the page: TURN_COLS samples a row, a row each TURN_STEP px from
+   *  `from` (NaN: not read yet) */
+  let turnRows: { from: number; n: number; v: Float32Array; c: Uint8Array } | null = null;
+  let sampler: { fbo: WebGLFramebuffer; tex: WebGLTexture; pbo: WebGLBuffer; rows: number } | null = null;
+  let samplerFailed = false;
+  let pending: { sync: WebGLSync; a: number; b: number; rows: number } | null = null;
+  let sampleBuf = new Uint8Array(0);
+  const LIN = new Float32Array(256).map((_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : Math.pow((i / 255 + 0.055) / 1.055, 2.4)));
+  const turnPerf = { reads: 0, takes: 0, ms: 0 };
+  /** the stretch of the page the band can be under a line of the rail on, with a margin */
+  const turnSpan = (): [number, number] | null => {
+    if (!aft) return null;
+    const s = aft.to - aft.from;
+    return [aft.from + (INK_PALE - INK_FADE - 0.06) * s, aft.from + (INK_DARK + INK_FADE + 0.06) * s];
+  };
+  /** after the frame is drawn: the rows of the band the canvas holds, under the rail's columns, copied down and read
+   *  behind a fence (one read in flight at a time; only while the rail is near the band) */
+  const sample = (y: number, ctop: number) => {
+    if (railOld || !lightU || samplerFailed || pending || colR - colL < 8) return;
+    const sp = turnSpan();
+    if (!sp || y + railBox[1] < sp[0] - 0.25 * vh || y > sp[1] + 0.25 * vh) return;
+    const a = Math.max(sp[0], ctop), b = Math.min(sp[1], ctop + CH);
+    if (b - a < TURN_STEP) return;
+    const t0 = performance.now();
+    try {
+      const from = Math.floor(sp[0]);
+      if (!turnRows || turnRows.from !== from) {
+        const n = Math.ceil((sp[1] - from) / TURN_STEP) + 1;
+        turnRows = { from, n, v: new Float32Array(n * TURN_COLS).fill(NaN), c: new Uint8Array(n * TURN_COLS) };
+      }
+      const rows = Math.ceil((b - a) / TURN_STEP);
+      if (!sampler || sampler.rows < rows) {
+        if (sampler) {
+          gl.deleteFramebuffer(sampler.fbo);
+          gl.deleteTexture(sampler.tex);
+          gl.deleteBuffer(sampler.pbo);
+        }
+        const cap = Math.ceil(CH / TURN_STEP) + 8;
+        const tex = gl.createTexture()!, fbo = gl.createFramebuffer()!, pbo = gl.createBuffer()!;
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, TURN_COLS, cap);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, TURN_COLS * cap * 4, gl.STREAM_READ);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        sampler = { fbo, tex, pbo, rows: cap };
+        if (!ok) throw new Error('the sampler is not complete');
+      }
+      const sc = canvas.width / vw;
+      const x0 = Math.floor(colL * sc), x1 = Math.ceil(colR * sc);
+      // (GL's rows count up from the canvas's foot)
+      const g0 = Math.round(canvas.height - (b - ctop) * sc), g1 = Math.round(canvas.height - (a - ctop) * sc);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, sampler.fbo);
+      gl.blitFramebuffer(x0, g0, x1, g1, 0, 0, TURN_COLS, rows, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sampler.fbo);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sampler.pbo);
+      gl.readPixels(0, 0, TURN_COLS, rows, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (sync) pending = { sync, a, b, rows };
+      turnPerf.reads++;
+    } catch {
+      // (no read: the rail takes its ink by the place on the stretch, TURN_GUESS)
+      samplerFailed = true;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    }
+    turnPerf.ms += performance.now() - t0;
+  };
+  /** a read whose fence has passed is taken into the rows (never waited for) */
+  const take = () => {
+    if (!pending) return;
+    const t0 = performance.now();
+    const st = gl.clientWaitSync(pending.sync, 0, 0);
+    if (st === gl.TIMEOUT_EXPIRED) return;
+    gl.deleteSync(pending.sync);
+    const p = pending;
+    pending = null;
+    if (st === gl.WAIT_FAILED || !sampler || !turnRows) return;
+    const len = p.rows * TURN_COLS * 4;
+    if (sampleBuf.length < len) sampleBuf = new Uint8Array(len);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sampler.pbo);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, sampleBuf, 0, len);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const { from, n, v, c: cnt } = turnRows;
+    const h = (p.b - p.a) / p.rows;
+    for (let j = 0; j < p.rows; j++) {
+      const bin = Math.floor((p.b - (j + 0.5) * h - from) / TURN_STEP);
+      if (bin < 0 || bin >= n) continue;
+      for (let c = 0; c < TURN_COLS; c++) {
+        const o = (j * TURN_COLS + c) * 4;
+        const L = 0.2126 * LIN[sampleBuf[o]] + 0.7152 * LIN[sampleBuf[o + 1]] + 0.0722 * LIN[sampleBuf[o + 2]];
+        // (the mean of the reads, of the last TURN_MEAN at most: the waves' light under a word, not a wave's)
+        const i = bin * TURN_COLS + c;
+        if (cnt[i] < TURN_MEAN) cnt[i]++;
+        v[i] = cnt[i] === 1 ? L : v[i] + (L - v[i]) / cnt[i];
+      }
+    }
+    turnPerf.takes++;
+    turnPerf.ms += performance.now() - t0;
+  };
+  const under = new Float32Array(4096);
+  /** the median luminance of the water read under these boxes of text (page y = y + their top); by the place on the
+   *  stretch where too little has been read */
+  const turnL = (text: Lines, y: number, k: number): number => {
+    let n = 0;
+    if (turnRows && colR - colL >= 8) {
+      const { from, n: nb, v } = turnRows;
+      const sc = TURN_COLS / (colR - colL);
+      for (const [l, t, r, bt] of text) {
+        const c0 = clamp(Math.floor((l - colL) * sc), 0, TURN_COLS - 1), c1 = clamp(Math.ceil((r - colL) * sc) - 1, c0, TURN_COLS - 1);
+        const b0 = Math.max(0, Math.floor((y + t - from) / TURN_STEP)), b1 = Math.min(nb - 1, Math.floor((y + bt - from) / TURN_STEP));
+        for (let bi = b0; bi <= b1; bi++)
+          for (let c = c0; c <= c1; c++) {
+            const s = v[bi * TURN_COLS + c];
+            if (s === s && n < under.length) under[n++] = s;
+          }
+      }
+    }
+    guessed = n < 8;
+    if (guessed) {
+      const g = TURN_GUESS;
+      if (k <= g[0][0]) return g[0][1];
+      for (let i = 1; i < g.length; i++) if (k <= g[i][0]) return g[i - 1][1] + ((g[i][1] - g[i - 1][1]) * (k - g[i - 1][0])) / (g[i][0] - g[i - 1][0]);
+      return g[g.length - 1][1];
+    }
+    const s = under.subarray(0, n).sort();
+    return s[n >> 1];
+  };
+  /** The ink a block in the band has (true: the black): by TURN_X, and once it has one, TURN_HYST past it to change.
+   *  A block the page has not moved keeps its ink (the waves' light under it drifts a little at rest): it is chosen
+   *  again only where the page has moved, or where its water had not been read yet. */
+  const turnDark = new Map<HTMLElement, { dark: boolean; y: number; guess: boolean }>();
+  let guessed = false;
+  /** the ink this module has given each of the rail's pieces (none: their own module's) */
+  const pieceInk = new Map<HTMLElement, string>();
+  const turnSeen = new Map<HTMLElement, number>();
+  const chooseDark = (el: HTMLElement, L: number, y: number) => {
+    turnSeen.set(el, L);
+    const was = turnDark.get(el);
+    if (was && was.y === y && !was.guess) return was.dark;
+    const dark = !was ? L > TURN_X : was.dark ? L > TURN_X - TURN_HYST : L > TURN_X + TURN_HYST;
+    turnDark.set(el, { dark, y, guess: guessed });
+    return dark;
+  };
+  const spanOf = (text: Lines): [number, number] => {
+    let t = Infinity, b = -Infinity;
+    for (const q of text) {
+      t = Math.min(t, q[1]);
+      b = Math.max(b, q[3]);
+    }
+    return [t, b];
+  };
+  /** The pinned rail is moved down while the site bar is back over the window (Room.astro: a transform, eased): its
+   *  words stand that far under where they were measured. Read only while the band is near the rail. */
+  let railInner: HTMLElement | null = null;
+  const railShift = () => {
+    if (!railInner) return 0;
+    const m = /^matrix(3d)?\(([^)]+)\)$/.exec(getComputedStyle(railInner).transform);
+    if (!m) return 0;
+    const v = m[2].split(',').map(Number);
+    return (m[1] ? v[13] : v[5]) || 0;
+  };
+  /** the boxes of a block's words with the rail's shift taken out (they are kept as with the bar away) */
+  const unshift = (text: Lines, sh: number): Lines => (sh ? text.map((q) => [q[0], q[1] - sh, q[2], q[3] - sh] as [number, number, number, number]) : text);
+  /** a line of the rail's text whose words have changed (the caption) is measured again on the next frame */
+  let textDirty = false;
+  const textWatch = 'MutationObserver' in window ? new MutationObserver(() => (textDirty = true)) : null;
+  const rewords = () => {
+    textDirty = false;
+    const sh = railShift();
+    for (const b of typeBox) if (b.sticky) b.text = unshift(textLines(b.el), sh);
+    for (const p of pieces) p.text = unshift(textLines(p.el), sh);
+    rows();
+    columns();
+  };
+  /** A drawing's labels that stand on one line (the scale's two notes) change ink together: each piece's `lead` is
+   *  the first of those it shares a line with (itself, for any other piece) */
+  const rows = () => {
+    pieces.forEach((p, i) => {
+      p.lead = i;
+      if (!(p.el instanceof SVGTextElement) || !p.text.length) return;
+      const [t, b] = spanOf(p.text);
+      for (let j = 0; j < i; j++) {
+        const q = pieces[j];
+        if (!(q.el instanceof SVGTextElement) || !q.text.length || q.el.parentNode?.parentNode !== p.el.parentNode?.parentNode) continue;
+        const [qt, qb] = spanOf(q.text);
+        if (Math.min(b, qb) - Math.max(t, qt) > 0.5 * Math.min(b - t, qb - qt)) {
+          p.lead = q.lead;
+          break;
+        }
+      }
+    });
+  };
+  /** the rail's text columns, from its blocks' and pieces' words */
+  const columns = () => {
+    let l = Infinity, r = -Infinity;
+    for (const b of typeBox) if (b.sticky) for (const q of b.text) (l = Math.min(l, q[0])), (r = Math.max(r, q[2]));
+    for (const p of pieces) for (const q of p.text) (l = Math.min(l, q[0])), (r = Math.max(r, q[2]));
+    if (r - l >= 8 && (Math.abs(l - colL) > 0.5 || Math.abs(r - colR) > 0.5)) turnRows = null;
+    [colL, colR] = r - l >= 8 ? [l, r] : [0, 0];
+  };
+
   const inks = (y: number) => {
     const footWin = foot - y; // the foot in the window
     const railTo = railFoot() - y;
+    // (the rail's words in the window, where the bar has moved them: the page y of a word is ry + its top)
+    let ry = y;
+    if (!railOld) {
+      take();
+      if (textDirty) rewords();
+      const sp = turnSpan();
+      if (sp && lightU && y + railBox[1] + 80 >= sp[0] && y <= sp[1]) ry = y + railShift();
+    }
+    let railTurn = false;
     for (const b of typeBox) {
       if (b.foreign) continue;
       const t = b.sticky ? b.top : b.top - y;
@@ -878,9 +1166,32 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       // the ink for what is painted under it: pale on the dawn's water and February's; where the afternoon's light
       // arrives, dark once it has come far enough under the block's top, and the block away between
       const k0 = aftAt(y + t), k1 = aftAt(y + bt);
-      const pale = k0 < INK_DARK;
-      const o = pale ? 1 - smooth(INK_PALE - INK_FADE, INK_PALE, k1) : smooth(INK_DARK, INK_DARK + INK_FADE, k0);
-      const want = pale ? DAWN_INK_PALE : DAWN_INK;
+      let pale = k0 < INK_DARK;
+      let o = pale ? 1 - smooth(INK_PALE - INK_FADE, INK_PALE, k1) : smooth(INK_DARK, INK_DARK + INK_FADE, k0);
+      let want: { ink: string; muted: string } = pale ? DAWN_INK_PALE : DAWN_INK;
+      // (the rail, but under ?railink=old: never away; in the band, white or black by the water under its words)
+      let turnInk = '';
+      if (b.sticky && !railOld) {
+        const words: Lines = b.text.length ? b.text : [[b.left, b.top, b.right, b.bottom]];
+        const [wt, wb] = spanOf(words);
+        const w0 = aftAt(ry + wt), w1 = aftAt(ry + wb);
+        o = 1;
+        if (on && w1 > INK_PALE - INK_FADE && w0 < INK_DARK + INK_FADE) {
+          const dark = chooseDark(b.el, turnL(words, ry, aftAt(ry + (wt + wb) / 2)), Math.round(ry));
+          pale = !dark;
+          want = dark ? TURN_BLACK : TURN_WHITE;
+          turnInk = dark ? 'dark' : 'pale';
+          railTurn = true;
+        } else {
+          turnDark.delete(b.el);
+          pale = w0 < INK_DARK;
+          want = pale ? DAWN_INK_PALE : DAWN_INK;
+        }
+      }
+      if ((b.el.dataset.waterTurnInk ?? '') !== turnInk) {
+        if (turnInk) b.el.dataset.waterTurnInk = turnInk;
+        else delete b.el.dataset.waterTurnInk;
+      }
       const ov = o >= 0.999 ? '' : o.toFixed(3);
       const was = inked.get(b.el);
       // (a block the turn is near changes ink at once, while it is away: never eased through a grey in between)
@@ -903,6 +1214,56 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
           b.el.style.removeProperty('--ink');
           b.el.style.removeProperty('--ink-muted');
         }
+      }
+    }
+    // the rail's pieces that are not type (the instrument's): while the band is under any of the rail, each has an
+    // ink of its own by where it stands, as a line does: the room's pale above the band, white or black in it, the
+    // room's dark under it (its neighbours' inks differ then: _section.ts). Everywhere else they are left as their
+    // own module has them.
+    let near = railTurn;
+    const where: number[] = [];
+    for (const p of pieces) {
+      let at = 0; // 0: not this ground's; 1 above the band; 2 in it; 3 under it
+      if (!railOld && aft && lightU && p.text.length) {
+        const [wt, wb] = spanOf(p.text);
+        const w0 = aftAt(ry + wt), w1 = aftAt(ry + wb);
+        if (wb < railTo) at = w1 <= INK_PALE - INK_FADE ? 1 : w0 >= INK_DARK + INK_FADE ? 3 : 2;
+      }
+      if (at === 2) near = true;
+      where.push(at);
+    }
+    const leadDark = new Map<number, boolean>();
+    const leadIn = new Set<number>();
+    for (let i = 0; i < pieces.length; i++) if (where[i] === 2) leadIn.add(pieces[i].lead);
+    for (let i = 0; i < pieces.length; i++) {
+      const p = pieces[i];
+      // (labels on one line: in the band if any of them is, by the water under all of them)
+      const at = !near ? 0 : leadIn.has(p.lead) ? 2 : where[i];
+      let w: { ink: string; muted: string } | null = null;
+      if (at === 2) {
+        let dark = leadDark.get(p.lead);
+        if (dark === undefined) {
+          const words = pieces.filter((q) => q.lead === p.lead).flatMap((q) => q.text);
+          dark = chooseDark(pieces[p.lead].el, turnL(words, ry, aftAt(ry + spanOf(words).reduce((a, b) => a + b) / 2)), Math.round(ry));
+          leadDark.set(p.lead, dark);
+        }
+        w = dark ? TURN_BLACK : TURN_WHITE;
+      } else {
+        turnDark.delete(p.el);
+        w = at === 1 ? DAWN_INK_PALE : at === 3 ? DAWN_INK : null;
+      }
+      const tone = w ? (w.ink === TURN_BLACK.ink || w.ink === DAWN_INK.ink ? 'dark' : 'pale') : '';
+      if ((pieceInk.get(p.el) ?? '') === (w?.ink ?? '')) continue;
+      if (w) pieceInk.set(p.el, w.ink);
+      else pieceInk.delete(p.el);
+      if (w) {
+        p.el.dataset.waterTurnInk = tone;
+        p.el.style.setProperty('color', w.ink);
+        p.el.style.setProperty('--ink', w.ink);
+        p.el.style.setProperty('--ink-muted', w.muted);
+      } else {
+        delete p.el.dataset.waterTurnInk;
+        for (const n of ['color', '--ink', '--ink-muted']) p.el.style.removeProperty(n);
       }
     }
   };
@@ -1200,6 +1561,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+    sample(y, ctop);
     return true;
   };
 
@@ -1334,9 +1696,10 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       if (host.firstElementChild !== box) host.prepend(box);
     },
     railFoot,
-    state: () => ({ minute, clock: clockText(minute), afternoon: aft, top, foot, vw, vh, f, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, simSize: sim?.size ?? [0, 0], simGpuMs: Math.round((sim?.gpuMs() ?? 0) * 100) / 100, simTop: simTop(window.scrollY), stirUnder, footV: (top + footOff) / FORE, clockS, bakeMs, skyline: SKYLINE_DEG, gain: gainNow, railBox, head: headAt ? { ...headAt, complete: top + headAt.run, gone: top + headAt.run + HEAD_REACH * vh, has: reflHas, in: headIn, ms: reflMs, lod: Math.max(0, Math.log2(reflDensity() * (reflHas || 1))), boxTop: box.offsetTop } : null, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
+    state: () => ({ turn: { seen: [...turnSeen].map(([el, L]) => [(el.getAttribute('class') ?? '').split(' ')[0] + (el.textContent ?? '').trim().slice(0, 6), Math.round(L * 1000) / 1000, turnDark.get(el)?.dark ?? null]), old: railOld, cols: [Math.round(colL), Math.round(colR)], read: turnRows ? turnRows.v.reduce((n, x) => n + (x === x ? 1 : 0), 0) : 0, failed: samplerFailed, ...turnPerf, ms: Math.round(turnPerf.ms * 100) / 100 }, minute, clock: clockText(minute), afternoon: aft, top, foot, vw, vh, f, tier, visible, still: still(), canvas: [canvas.width, canvas.height], rects: rects.length, simActive: sim?.active ?? false, simSize: sim?.size ?? [0, 0], simGpuMs: Math.round((sim?.gpuMs() ?? 0) * 100) / 100, simTop: simTop(window.scrollY), stirUnder, footV: (top + footOff) / FORE, clockS, bakeMs, skyline: SKYLINE_DEG, gain: gainNow, railBox, head: headAt ? { ...headAt, complete: top + headAt.run, gone: top + headAt.run + HEAD_REACH * vh, has: reflHas, in: headIn, ms: reflMs, lod: Math.max(0, Math.log2(reflDensity() * (reflHas || 1))), boxTop: box.offsetTop } : null, holes: rects.filter((r) => r[3] - window.scrollY > 0 && r[1] - window.scrollY < vh).map((r) => [Math.round(r[0]), Math.round(r[1] - window.scrollY), Math.round(r[2]), Math.round(r[3] - window.scrollY)]), types: typeBox.filter((b) => !b.sticky && b.bottom - window.scrollY > -110 && b.top - window.scrollY < vh + 110).map((b) => [b.el.className, Math.round(b.left), Math.round(b.top - window.scrollY), Math.round(b.right), Math.round(b.bottom - window.scrollY)]) }),
     destroy() {
       dead = true;
+      textWatch?.disconnect();
       leave();
       setFoot(null);
       window.removeEventListener('scroll', onScroll);

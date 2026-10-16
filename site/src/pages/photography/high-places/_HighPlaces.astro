@@ -204,7 +204,8 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
      of it, cut where the edge is (--hp-split). The caption keeps one box whatever its lines, so the water reads
      its place once. */
   .room[data-room='high-places'] .rail__title {
-    background-image: linear-gradient(to right, var(--ink) var(--hp-split, 100%), #000 var(--hp-split, 100%));
+    --hp-title-ink: var(--ink);
+    background-image: linear-gradient(to right, var(--hp-title-ink) var(--hp-split, 100%), #000 var(--hp-split, 100%));
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
@@ -212,6 +213,31 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   }
   .room[data-room='high-places'] :is(.hp-rail__places, .hp-rail__parts li, .hp-rail__section, .rail__now) {
     opacity: calc(var(--water-o, 1) * var(--hp-rail-o, 1));
+  }
+  /* Where the afternoon's light arrives on the water under the rail (lab/_high-places-dawn.ts, TURN_X), each line of
+     the rail and each piece of the instrument is in pure white or the room's black, by the water under its words
+     (data-water-turn-ink), and changes from the one to the other in place, over 180 ms: never by going away, never
+     long in the grey between. (The title's ink is in a gradient: --hp-title-ink is a colour, so it eases.) */
+  @property --hp-title-ink {
+    syntax: '<color>';
+    inherits: false;
+    initial-value: #f6f3ed;
+  }
+  .room[data-room='high-places'] .rail .rail__title[data-water-turn-ink] {
+    transition: --hp-title-ink 180ms linear;
+  }
+  .room[data-room='high-places'] .rail :is(.hp-rail__places, .hp-rail__parts li, .rail__now)[data-water-turn][data-water-turn-ink],
+  .room[data-room='high-places'] .rail [data-water-turn][data-water-turn-ink] :is(.hp-rail__parts a, .hp-rail__dates, .rail__now p),
+  .room[data-room='high-places'] .rail .hp-rail__section :is(.hps__sec > svg, .hps-about)[data-water-turn-ink],
+  .room[data-room='high-places'] .rail .hp-rail__section .hps-about[data-water-turn-ink] > summary {
+    transition: color 180ms linear;
+  }
+  .room[data-room='high-places'] .rail .hp-rail__section .hps__what[data-water-turn-ink] {
+    transition: opacity 180ms ease, color 180ms linear;
+  }
+  /* (the drawing's labels keep their own fades: a lit or an away mark, the climb's height) */
+  .room[data-room='high-places'] .rail .hp-rail__section .hps__sec > svg text[data-water-turn-ink] {
+    transition: opacity 160ms ease, color 180ms linear, fill 180ms linear;
   }
   .room[data-room='high-places'] .rail__now {
     min-height: 7.5em;
