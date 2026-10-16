@@ -363,6 +363,14 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
     backdrop-filter: blur(14px) saturate(1.1);
     box-shadow: 0 1px 0 color-mix(in oklab, var(--ink) 10%, transparent);
   }
+  /* (phones, October 16: an iPhone on iOS 26 and later paints a scrolled page on up behind its translucent status bar,
+     so the bar one height above the window still showed there, its words over the clock and the battery) on a touch
+     screen it waits a status bar's height further up (64 px covers the tallest, the Dynamic Island's 62) */
+  @media (hover: none) and (pointer: coarse) {
+    .sitebar.is-pinned {
+      transform: translateY(calc(-100% - 2px - max(64px, env(safe-area-inset-top, 0px))));
+    }
+  }
   .sitebar.is-pinned.is-shown,
   .sitebar.is-pinned:focus-within {
     transform: none;
