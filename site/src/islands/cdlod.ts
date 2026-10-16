@@ -83,7 +83,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl';
-import { loadWindow, type Heightfield, type HeightWindow } from './heightfield';
+import { layWindow, loadWindow, type Heightfield, type HeightWindow } from './heightfield';
 import type { DetailWindow, IslandView } from './types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -747,65 +747,103 @@ export function makePatches(o: {
   // most the drawn heights (hf.heightAt, the vertex stage's rule) lie off each edge's quads is kept per node; a skirt
   // hangs at least that. The split rule (need) is untouched: no node is drawn finer or coarser for it. A skirt is a
   // curtain under its edge, inside the ground (a heightfield has no overhang), so a deeper one shows only in a gap.
+  // The walk is made for a window while its bands go to the GPU (a share each band, edgeStep), so its ~10 ms (this Mac)
+  // is not one frame's; a window laid at once (?detailup=old) is walked when it lands.
   let windowEdgeOn = false;
+  /** ms the windows' walks took, all told (info) */
   let windowEdgeMs = 0;
-  const windowEdges = (): void => {
-    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    for (const L of levels) L.edge.fill(0);
-    windowEdgeOn = WINDOW_SKIRT && hf.windows.length > 0;
-    if (!windowEdgeOn) return;
-    for (const w of hf.windows) {
-      const [wx0, wz0, wx1, wz1] = w.rect;
-      const step = w.spacing;
-      // the finest level whose quads skip the window's samples; every coarser level's node edges lie on its lines
-      let lb = 0;
-      while (lb < count && Math.round(levels[lb].q / step) < 2) lb++;
-      if (lb >= count) continue;
+  /** the longest single share of a walk (info) */
+  let windowEdgeSliceMs = 0;
+  type EdgeJob = { w: HeightWindow; per: Float32Array[]; lines: [number, boolean][]; next: number; lb: number; h: (x: number, z: number) => number };
+  /** Each window's walked edges, per level and node, kept while it is laid. */
+  const edgeOf = new Map<HeightWindow, Float32Array[]>();
+  const edgeJob = (w: HeightWindow): EdgeJob => {
+    let lb = 0;
+    while (lb < count && Math.round(levels[lb].q / w.spacing) < 2) lb++;
+    const lines: [number, boolean][] = [];
+    if (lb < count) {
+      // the finest such level's node lines over the window; every coarser level's node edges lie on them
       const Sb = levels[lb].size;
-      // one line of edges, constant z (alongX) or constant x: the drawn heights along it at the window's spacing,
-      // read once, then each level whose node edges include the line takes its quads' worst deviation from them
-      const hs = new Float32Array(Math.ceil(Math.max(W, D) / step) + 2);
-      const line = (k: number, alongX: boolean): void => {
-        const fixed = Math.min((alongX ? -D / 2 : -W / 2) + k * Sb, alongX ? D / 2 : W / 2);
-        const base = alongX ? -W / 2 : -D / 2, end = alongX ? W / 2 : D / 2;
-        const lo = alongX ? wx0 : wz0, hi = alongX ? wx1 : wz1;
-        const c0 = Math.max(0, Math.floor((lo - base) / step)), c1 = Math.min(Math.floor((end - base) / step + 1e-6), Math.ceil((hi - base) / step));
-        for (let c = c0; c <= c1; c++) {
-          const sp = Math.min(base + c * step, end);
-          hs[c - c0] = alongX ? hf.heightAt(sp, fixed) : hf.heightAt(fixed, sp);
-        }
-        for (let l = lb; l < count; l++) {
-          const L = levels[l];
-          const per = 2 ** (l - lb); // (this level's node edges lie on every per-th line)
-          if (k % per !== 0) continue;
-          const kk = k / per; // the node row (alongX) or column on the line's +side
-          const m = Math.round(L.q / step);
-          // quads on this level's grid: from the first quad corner at or before c0
-          for (let qa = Math.floor(c0 / m) * m; qa < c1; qa += m) {
-            const a = Math.max(qa, c0), b = Math.min(qa + m, c1);
-            if (b - a < 2) continue;
-            const ha = hs[a - c0], hb = hs[b - c0];
-            let dev = 0;
-            for (let c = a + 1; c < b; c++) dev = Math.max(dev, Math.abs(hs[c - c0] - (ha + ((hb - ha) * (c - a)) / (b - a))));
-            if (dev <= 0) continue;
-            const along = Math.floor((qa * step) / L.size + 1e-9);
-            const cols = alongX ? L.cols : L.rows;
-            if (along >= cols) continue;
-            const rowsAcross = alongX ? L.rows : L.cols;
-            for (const r of [kk, kk - 1]) {
-              if (r < 0 || r >= rowsAcross) continue;
-              const ni = alongX ? r * L.cols + along : along * L.cols + r;
-              if (dev > L.edge[ni]) L.edge[ni] = dev;
-            }
+      const [wx0, wz0, wx1, wz1] = w.rect;
+      const kz0 = Math.max(0, Math.ceil((wz0 + D / 2) / Sb - 1e-9)), kz1 = Math.floor((Math.min(wz1, D / 2) + D / 2) / Sb + 1e-9);
+      for (let k = kz0; k <= kz1; k++) lines.push([k, true]);
+      const kx0 = Math.max(0, Math.ceil((wx0 + W / 2) / Sb - 1e-9)), kx1 = Math.floor((Math.min(wx1, W / 2) + W / 2) / Sb + 1e-9);
+      for (let k = kx0; k <= kx1; k++) lines.push([k, false]);
+    }
+    // the ground as it will be drawn with this window laid (coarsest first, the finest wins: heightAt's rule)
+    const h = (x: number, z: number): number => {
+      let y = hf.baseHeightAt(x, z);
+      for (const o of hf.windows) if (o !== w && o.spacing >= w.spacing) y = layWindow(o, x, z, y);
+      return layWindow(w, x, z, y);
+    };
+    return { w, per: levels.map((L) => new Float32Array(L.cols * L.rows)), lines, next: 0, lb, h };
+  };
+  const hsBuf = new Float32Array(Math.ceil(Math.max(W, D) / quad0) + 4);
+  /** Walk up to n of a job's lines: the drawn heights along each at the window's spacing, read once, then each level
+   *  whose node edges include the line takes its quads' worst deviation from them, for the nodes on both sides. */
+  const edgeStep = (j: EdgeJob, n: number): boolean => {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    const { w, per, lb, h } = j;
+    const [wx0, wz0, wx1, wz1] = w.rect;
+    const step = w.spacing;
+    const Sb = levels[lb]?.size ?? 1;
+    const hs = hsBuf;
+    for (const end = Math.min(j.lines.length, j.next + n); j.next < end; j.next++) {
+      const [k, alongX] = j.lines[j.next];
+      const fixed = Math.min((alongX ? -D / 2 : -W / 2) + k * Sb, alongX ? D / 2 : W / 2);
+      const base = alongX ? -W / 2 : -D / 2, stop = alongX ? W / 2 : D / 2;
+      const lo = alongX ? wx0 : wz0, hi = alongX ? wx1 : wz1;
+      const c0 = Math.max(0, Math.floor((lo - base) / step)), c1 = Math.min(Math.floor((stop - base) / step + 1e-6), Math.ceil((hi - base) / step));
+      for (let c = c0; c <= c1; c++) {
+        const sp = Math.min(base + c * step, stop);
+        hs[c - c0] = alongX ? h(sp, fixed) : h(fixed, sp);
+      }
+      for (let l = lb; l < count; l++) {
+        const L = levels[l];
+        const every = 2 ** (l - lb); // (this level's node edges lie on every every-th line)
+        if (k % every !== 0) continue;
+        const kk = k / every; // the node row (alongX) or column on the line's + side
+        const m = Math.round(L.q / step);
+        const E = per[l];
+        for (let qa = Math.floor(c0 / m) * m; qa < c1; qa += m) {
+          const a = Math.max(qa, c0), b = Math.min(qa + m, c1);
+          if (b - a < 2) continue;
+          const ha = hs[a - c0], hb = hs[b - c0];
+          let dev = 0;
+          for (let c = a + 1; c < b; c++) dev = Math.max(dev, Math.abs(hs[c - c0] - (ha + ((hb - ha) * (c - a)) / (b - a))));
+          if (dev <= 0) continue;
+          const along = Math.floor((qa * step) / L.size + 1e-9);
+          if (along >= (alongX ? L.cols : L.rows)) continue;
+          const across = alongX ? L.rows : L.cols;
+          for (let r = kk - 1; r <= kk; r++) {
+            if (r < 0 || r >= across) continue;
+            const ni = alongX ? r * L.cols + along : along * L.cols + r;
+            if (dev > E[ni]) E[ni] = dev;
           }
         }
-      };
-      const kz0 = Math.max(0, Math.ceil((wz0 + D / 2) / Sb - 1e-9)), kz1 = Math.floor((Math.min(wz1, D / 2) + D / 2) / Sb + 1e-9);
-      for (let k = kz0; k <= kz1; k++) line(k, true);
-      const kx0 = Math.max(0, Math.ceil((wx0 + W / 2) / Sb - 1e-9)), kx1 = Math.floor((Math.min(wx1, W / 2) + W / 2) / Sb + 1e-9);
-      for (let k = kx0; k <= kx1; k++) line(k, false);
+      }
     }
-    windowEdgeMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
+    const dt = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
+    windowEdgeMs += dt;
+    windowEdgeSliceMs = Math.max(windowEdgeSliceMs, dt);
+    return j.next >= j.lines.length;
+  };
+  /** The laid windows' walked edges into each level's `edge` (a window not yet walked is walked now). */
+  const windowEdges = (): void => {
+    for (const L of levels) L.edge.fill(0);
+    windowEdgeOn = WINDOW_SKIRT && hf.windows.length > 0;
+    for (const w of [...edgeOf.keys()]) if (!hf.windows.includes(w)) edgeOf.delete(w);
+    if (!windowEdgeOn) return;
+    for (const w of hf.windows) {
+      let per = edgeOf.get(w);
+      if (!per) {
+        const j = edgeJob(w);
+        edgeStep(j, Infinity);
+        per = j.per;
+        edgeOf.set(w, per);
+      }
+      levels.forEach((L, l) => { const E = per![l]; for (let i = 0; i < E.length; i++) if (E[i] > L.edge[i]) L.edge[i] = E[i]; });
+    }
   };
 
   // ---- detail windows
@@ -816,7 +854,7 @@ export function makePatches(o: {
   /** Each laid window's texture (made whole by sendBand, or at once under ?detailup=old), whichever slot it is in. */
   const texOf = new Map<HeightWindow, Texture>();
   /** A window on its way to the GPU: its texture made empty at full size, the band texture, the next row. */
-  type Sending = { w: HeightWindow; gpu: Texture; band: DataTexture | null; rows: number; row: number; land: () => void };
+  type Sending = { w: HeightWindow; gpu: Texture; band: DataTexture | null; rows: number; row: number; land: () => void; job: EdgeJob | null };
   let sending: Sending[] = [];
   const startSend = (w: HeightWindow, land: () => void): void => {
     const rows = Math.max(1, Math.min(w.nz, Math.floor(BAND_BYTES / (w.nx * 4))));
@@ -824,7 +862,7 @@ export function makePatches(o: {
     gpu.name = `island detail ${w.name}`;
     // made at its size and never sent from w.y (three skips the upload of a source not ready): the bands fill it
     gpu.source.dataReady = false;
-    sending.push({ w, gpu, band: null, rows, row: 0, land });
+    sending.push({ w, gpu, band: null, rows, row: 0, land, job: WINDOW_SKIRT ? edgeJob(w) : null });
   };
   const dropSend = (w: HeightWindow): void => {
     for (const x of sending) if (x.w === w) { x.gpu.dispose(); x.band?.dispose(); }
@@ -846,7 +884,10 @@ export function makePatches(o: {
     }
     sender.copyTextureToTexture(x.band, x.gpu, null, new Vector2(0, r0));
     x.row += x.rows;
+    // (a share of the window's edge walk with each band, all of it by the last)
+    if (x.job) edgeStep(x.job, x.row >= w.nz ? Infinity : Math.ceil(x.job.lines.length / Math.ceil(w.nz / x.rows)));
     if (x.row >= w.nz) {
+      if (x.job) edgeOf.set(w, x.job.per);
       sending.shift();
       x.band.dispose();
       texOf.set(w, x.gpu);
@@ -958,7 +999,7 @@ export function makePatches(o: {
     tick,
     detail,
     height,
-    info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name), windowEdgeMs: Math.round(windowEdgeMs * 10) / 10 }),
+    info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name), windowEdgeMs: Math.round(windowEdgeMs * 10) / 10, windowEdgeSliceMs: Math.round(windowEdgeSliceMs * 10) / 10 }),
     dispose: () => {
       for (const s of state.values()) s.loading?.abort();
       for (const t of texOf.values()) t.dispose();
