@@ -290,13 +290,13 @@ function holdArrival(q: URLSearchParams): { release: () => void; intent: () => b
  *  arrive, by the scroll's speed: within max(1.5 windows, 1.2 s of travel) ahead (and a window behind) each is fetched
  *  at once (its loading lazy made eager), and within max(1.5 windows, 0.6 s of travel) decoded (img.decode()), so
  *  Chrome does not meet it undecoded at the window's edge. And a row the staggered arrival (room-client.ts) still
- *  holds back is let in ahead of a fast scroll (over 2,500 px/s): with its fade if it has 0.75 s or more before it
- *  reaches the window, at once (no fade, no rise) if less, so a fast scroll never shows a photograph see-through. At
- *  an ordinary pace the arrival is as it was. ?wyfast=old: none of this. */
+ *  holds back is let in at once (no fade, no rise) when a fast scroll (over 1,500 px/s) would bring it into the
+ *  window within 1.2 s, so a fast scroll never shows a photograph see-through (a fade begun ahead was overtaken: the
+ *  scroll speeds up through a fling). At an ordinary pace the arrival is as it was. ?wyfast=old: none of this. */
 function aheadOfScroll(root: HTMLElement): void {
   const imgs = [...root.querySelectorAll<HTMLImageElement>('.scroll figure.photo img')];
   const rows = [...root.querySelectorAll<HTMLElement>('[data-arrive-target]')];
-  const FAST = 2500, FETCH_S = 1.2, DECODE_S = 0.6, FADE_S = 0.75;
+  const FAST = 1500, FETCH_S = 1.2, DECODE_S = 0.6;
   // page boxes, measured once and again after a resize (the photographs hold their boxes from their aspect ratios)
   let boxes: Map<HTMLElement, [number, number]> | null = null;
   const box = (el: HTMLElement): [number, number] => {
@@ -311,7 +311,7 @@ function aheadOfScroll(root: HTMLElement): void {
   const tick = (): void => {
     queued = false;
     const y = window.scrollY, t = performance.now(), dt = t - lastT;
-    if (dt > 0) { const now = ((y - lastY) / dt) * 1000; const a = Math.min(1, dt / 120); v = v + (now - v) * a; }
+    if (dt > 0) { const now = ((y - lastY) / dt) * 1000; const a = Math.min(1, dt / 60); v = v + (now - v) * a; }
     lastY = y; lastT = t;
     const H = document.documentElement.clientHeight, sp = Math.abs(v), down = v >= 0;
     const span = (s: number): [number, number] => { const d = Math.max(1.5 * H, sp * s); return down ? [y - H, y + H + d] : [y - d, y + 2 * H]; };
@@ -329,7 +329,6 @@ function aheadOfScroll(root: HTMLElement): void {
       const [a, b] = box(el);
       const dist = down ? a - (y + H) : y - b;
       if (dist > sp * FETCH_S || (down ? b < y : a > y + H)) continue;
-      if (dist > sp * FADE_S) { el.dataset.arrive = 'in'; continue; }
       el.style.transition = 'none';
       el.dataset.arrive = 'in';
       void el.offsetWidth;
