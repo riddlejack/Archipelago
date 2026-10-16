@@ -139,6 +139,8 @@ export interface Film {
   /** gone (faded over `ms`); reset for the next time the photograph is up */
   done: (ms: number) => void;
   info: () => Record<string, unknown>;
+  /** (checks) film frame j (from 0, the lead's copies first) shown still, as the window's part of it */
+  at: (j: number) => Promise<void>;
 }
 
 /** The film for this window, or null (no film holds its part, or ?wyfilm=0): the live move then. `host`: where the
@@ -318,6 +320,14 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
         anims.push(an);
         an.finished.then(fin, fin);
       } else fin();
+    },
+    at: async (j) => {
+      cancel(); toFixed();
+      video.pause();
+      video.style.transform = tf(j - f.lead);
+      video.currentTime = (j + 0.5) / f.fps;
+      await new Promise<void>((r) => { video.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 2000); });
+      layer.style.opacity = '1'; layer.style.visibility = 'visible'; mode = 'end';
     },
     info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, v0: +path.v0.toFixed(3), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
   };

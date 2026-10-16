@@ -45,7 +45,7 @@ const ev = async (page, expression) => {
 };
 const until = async (page, expression, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(page, expression)) return true; await sleep(100); } return false; };
 const wheel = (page) => page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: W / 2, y: H / 2, deltaX: 0, deltaY: 120 });
-const load = () => { try { return Number(execSync('sysctl -n vm.loadavg').toString().trim().replace(/[{}]/g, '').split(/\s+/)[0]); } catch { return null; } };
+const load = () => { try { return Number(execSync('sysctl -n vm.loadavg').toString().replace(/[{}]/g, '').trim().split(/\s+/)[0]); } catch { return null; } };
 const chromes = () => { try { return Number(execSync("pgrep -f 'Chrome.*--headless' | wc -l").toString().trim()); } catch { return null; } };
 const shot = async (page) => Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
 const READY = LIVE ? `window.__room?.state === 'cover'` : `window.__room?.state === 'cover' && window.__wyFilm?.ready?.()`;
@@ -154,4 +154,40 @@ if (mode === 'pace') {
   const out = { tag, live: LIVE, window: [W, H, DPR], runs, median: { sceneFps: med('scene', 'fps'), sceneP95: med('scene', 'p95'), presentedFps: med('presented', 'fps'), presentedP95: med('presented', 'p95') } };
   writeFileSync(join(outDir, `pace-${tag}-${LIVE ? 'live' : 'film'}.json`), JSON.stringify(out, null, 1));
   console.log('MEDIAN', JSON.stringify(out.median));
+}
+
+if (mode === 'frames') {
+  // the film's frames as the room shows them (Film.at: still, the window's part) against the frames they were made
+  // from (the recorder's JPEGs, --src <dir>, the window's part at 1:1): detail (film over source), mean difference,
+  // and a sheet of 1:1 crops (source above, film below) at each progress
+  const src = opt('src', ''), ps = opt('ps', '0,40,80,100,110,120').split(',').map(Number);
+  const { page, close } = await launch({ width: W, height: H, dpr: DPR, prefix: 'wyfilm-frames-' });
+  const rows = [], tiles = [];
+  try {
+    await open(page);
+    const info = JSON.parse(await ev(page, 'JSON.stringify(window.__room.filmInfo())'));
+    await ev(page, `(() => { const s = document.createElement('style'); s.textContent = 'body * { visibility: hidden !important; } #wy-film, #wy-film * { visibility: visible !important; }'; document.head.appendChild(s); return 1; })()`);
+    for (const i of ps) {
+      await ev(page, `window.__wyFilm.at(${i} + 12)`);
+      await sleep(300);
+      const film = await shot(page);
+      const c = info.crop0 && JSON.parse(await ev(page, 'JSON.stringify(window.__wyFilmWhy)'));
+      void c;
+      // the source frame's part: the reference window's (his window: the frame's middle)
+      const m = await sharp(join(src, `f${String(i).padStart(4, '0')}.jpg`)).metadata();
+      const top = Math.round((m.height - H * DPR) / 2), left = Math.round((m.width - W * DPR) / 2);
+      const s0 = await sharp(join(src, `f${String(i).padStart(4, '0')}.jpg`)).extract({ left, top, width: W * DPR, height: H * DPR }).png().toBuffer();
+      const A = await grey(s0), B = await grey(film);
+      const a = await grey(s0, GW, GH), b = await grey(film, GW, GH);
+      rows.push({ i, detail: +(detail(B) / detail(A)).toFixed(3), mad320: +madMid(a.data, b.data, GW, GH).toFixed(2), madFull: +madMid(A.data, B.data, A.info.width, A.info.height).toFixed(2) });
+      const cx = Math.round(W * DPR * 0.5), cy = Math.round(H * DPR * 0.4);
+      tiles.push(await sharp(s0).extract({ left: cx, top: cy, width: 600, height: 400 }).png().toBuffer(), await sharp(film).extract({ left: cx, top: cy, width: 600, height: 400 }).png().toBuffer());
+    }
+  } finally { await close(); }
+  const n = rows.length;
+  const comp = [];
+  for (let k = 0; k < n; k++) { comp.push({ input: tiles[2 * k], left: k * 604, top: 0 }, { input: tiles[2 * k + 1], left: k * 604, top: 404 }); }
+  await sharp({ create: { width: n * 604, height: 808, channels: 3, background: '#000' } }).composite(comp).jpeg({ quality: 88 }).toFile(join(outDir, `frames-${W}x${H}.jpg`));
+  writeFileSync(join(outDir, `frames-${W}x${H}.json`), JSON.stringify(rows, null, 1));
+  console.log(JSON.stringify(rows));
 }
