@@ -22,7 +22,7 @@ import * as TSL from 'three/tsl';
 import { FOOT_COLS, ROW_SLOTS, type Library } from './library';
 import { PAL_CUT, PAL_WOOD } from './species';
 import { swayOffset } from './sway';
-import { groundKeep, laid, sunStrip, type GroundSource } from './ground-shade';
+import { LAB_SHADE_OFF, groundKeep, laid, sunStrip, type GroundSource } from './ground-shade';
 import { BLADE, DRY, FLOWER, INNER, LEAF, NEEDLE, SEED, STALK } from './types';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
@@ -541,6 +541,7 @@ export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far =
   const open = float(1).sub(read(0).a.mul(float(1).sub(U.underCrown)));
   const k = U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open));
   m.colorNode = onGround ? mix(vec3(1), k, groundKeep(ground!, vec3(at.x, wy, at.y).toVarying('vShadeAt'), lift, iSlope.z.toVarying('vShadeOff'))) : k;
+  if (LAB_SHADE_OFF) m.colorNode = vec3(1);
   m.opacityNode = float(1);
   return m;
 }

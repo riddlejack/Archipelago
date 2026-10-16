@@ -15,7 +15,7 @@ import * as TSL from 'three/tsl';
 import { ATLAS_COLS, ATLAS_ROWS, CLUMP_TILE0, COTTON_CLUMPS, COTTON_TILES, WILLOW_CLUMP, WILLOW_TILE0, WILLOW_TILES } from './atlas';
 import { BARK_TILE, CLUMP_W, CONE, DEAD, DRY, LEAF, PALE, ROUGH, SPRAY_W, STEM } from './grow';
 import { ROW_SLOTS, SHADE_COLS, type Library } from './library';
-import { groundKeep, laid, type GroundSource } from '../ground-shade';
+import { LAB_SHADE_OFF, groundKeep, laid, type GroundSource } from '../ground-shade';
 import { PAL_BARK, PAL_CUT, PAL_DEAD, PAL_FOOT, PAL_PALE, PAL_ROUGH, PAL_SCAR, PAL_STEM, PAL_TINT } from './species';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -484,6 +484,7 @@ export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number, groun
   // so that together they come to about one tree's shade, since the light can only be stopped once)
   const k = pow(U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open)), vec3(iPos.w.toVarying('vTShadeW')));
   m.colorNode = ground ? mix(vec3(1), k, groundKeep(ground, vec3(at.x, wy, at.y).toVarying('vTShadeAt'), lift, float(0))) : k;
+  if (LAB_SHADE_OFF) m.colorNode = vec3(1);
   m.opacityNode = float(1);
   return m;
 }

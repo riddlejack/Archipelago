@@ -73,6 +73,10 @@ const _q = typeof location === 'undefined' ? new URLSearchParams() : new URLSear
 /** Lab: `?cliffgate=old` puts the cape's sheets and the stone's plants back on the ground's normals alone, with the
  *  sheets' old band (round eight, ground.ts: the black blotches on the sea cliffs) */
 export const CLIFF_OLD = _q.get('cliffgate') === 'old';
+/** `?cliffshade=old`: the stone's face colour, beds, streaks and the faces' warm bounce on the normal's own slope, as
+ *  before round nine (r9-cliff: the grey smudges on the cape's faces, Jack's review of October 15); and the cape's
+ *  sheets laid on the orthophoto's black shore (ground.ts) */
+export const CLIFF_SHADE_OLD = _q.get('cliffshade') === 'old';
 const _lg = (_q.get('limeg') ?? '').split(',').map(Number);
 /** The limestone under the day's dome (round three, B7): B2's sky light is blue (the dome's environment), and the
  *  limestone set at 008's value under the old light read blue-grey under it; this warms it back (linear) */
@@ -90,6 +94,10 @@ const LIME_R5 = _q.get('lime') !== 'r4';
  * there as plants, and the painted dots read at a grazing angle as flat black ovals on the sea cliffs (`?facescrub=1`
  * brings them back). */
 const FACE_SCRUB = _q.get('facescrub') === '1';
+/** Lab (round nine, r9-cliff, the cliff's grey smudges): ?rockdbg=nogrow (nothing painted growing), faceall (every
+ *  limestone pixel the faces' stone), notone (no tile tone), cliff (the cliff weight, unlit through gdbg=rock) */
+const RDBG_SET = new Set((_q.get('rockdbg') ?? '').split(','));
+const RDBG = { has: (k: string) => RDBG_SET.has(k) };
 const FACE_CREAM: [number, number, number] = [0.415, 0.375, 0.26];
 const FACE_GREY: [number, number, number] = [0.325, 0.312, 0.252];
 const CC0_K = [{ fine: 1.6, cliff: 0.5 }, { fine: 0.55, cliff: 0.5 }, { fine: 0.4, cliff: 0.4 }];
@@ -160,6 +168,17 @@ export function rockSurface(o: RockOptions) {
       const reachX = rX, reachY = rY;
       const footprint = pixelFoot(reachX, reachY).max(1e-4); // (Wyoming's footprint; the long axis under ?fp=old: footprint.ts)
       const cliff = smoothstep(0.80, 0.52, N.y); // from about 37 degrees to about 59
+      // What is a face to the stone's colour (round nine, r9-cliff; Jack, October 15: grey shade smeared over everything, like rubbed pencil on white).
+      // `cliff` is the normal's own slope, and on the cape's faces the half-metre survey is broken into steps and ledges
+      // gentle each at its own size (and the patches' normals call a face gentler than it is, ground.ts): it fell in soft
+      // blotches metres across all down the faces. Three things switched on it together: the faces' cream stone against
+      // the tops' darker grey (a third darker), the faces' warm bounce (ground.ts; without it a shade reads mauve under
+      // the dome's blue sky), and the tiles' cliff tone against the worn rock's. Each blotch went a darker, cooler grey
+      // with a soft edge: the smudge. Now a face is a face by the steepest of three: the normal's slope, the drawn
+      // triangle's, and (on the limestone) the ground's about 8 m (ground.ts's broad slope): a ledge on a cliff is the
+      // face's stone, the cape's tops keep theirs. (The plants are gated on the same measure, round eight.)
+      const faceC = CLIFF_SHADE_OLD || !o.upright ? cliff
+        : cliff.max(smoothstep(0.8, 0.52, inUp)).max(float(1).sub(inBroad).mul(inLime));
       // a size shows while its blocks (about a tenth of a tile) are wider than a few pixels, and gives way to the next
       const seen = (size: number) => smoothstep(1.0, 3.0, float(size * 0.1).div(footprint));
       // The stone (round three, B4). The grown tile is a net of tilted shards with an RMS slope over 1: laid at three sizes
@@ -203,7 +222,7 @@ export function rockSurface(o: RockOptions) {
         const height = hOf(x.tile).mul(w.x).add(hOf(y.tile).mul(w.y)).add(hOf(z.tile).mul(w.z));
         // the tone: the grown tile's colour, or the sets' luminance about its mean with their crevices' occlusion
         const toneOf = (t: any) => (cc0
-          ? vec3(mix(t.y.mul(mix(float(1), t.w.div(STONE.wornAo), 0.5)), t.x.mul(mix(float(1), t.z.div(STONE.cliffAo), 0.5)), cliff))
+          ? vec3(mix(t.y.mul(mix(float(1), t.w.div(STONE.wornAo), 0.5)), t.x.mul(mix(float(1), t.z.div(STONE.cliffAo), 0.5)), faceC))
           : t);
         const tone = toneCounts ? toneOf(x.tone).mul(w.x).add(toneOf(y.tone).mul(w.y)).add(toneOf(z.tone).mul(w.z)).mul(2) : vec3(1);
         return { slope, height, tone };
@@ -211,7 +230,7 @@ export function rockSurface(o: RockOptions) {
       // (the finest size is used only through k0 and the middle size's tone only through k1; the middle size's height
       // also shapes the scrub, at any distance)
       // (on the cape's faces the finest size's tone too: the grain at 10 to 30 m, round five)
-      const faceTone = LIME_R5 && cc0 ? shows.mul(k0).mul(cliff).mul(inLime) : null;
+      const faceTone = LIME_R5 && cc0 ? shows.mul(k0).mul(faceC).mul(inLime) : null;
       const a = layer(s0, 0.0, shows.mul(k0), faceTone), b = layer(s1, 0.37, shows, shows.mul(k1)), c = layer(s2, 0.71, shows, shows);
       // The foothills' ground is not broken rock but gravel and scree lying on it, on anything that will hold them:
       // there the tile's blocks are let go (a third of their relief and of their tone), and the ravine walls and the
@@ -233,8 +252,8 @@ export function rockSurface(o: RockOptions) {
       const bedTone = fract(sin(bedId.mul(12.9898)).mul(43758.5453)).sub(0.5);
       const open = smoothstep(-0.15, 0.45, noise.at(p.x.mul(0.06).add(bedId.mul(17.31)), p.z.mul(0.06).add(bedId.mul(29.77))).z);
       const jointSeen = smoothstep(1.0, 3.0, float(0.9).div(footprint));
-      const joint = float(1).sub(smoothstep(0.0, 0.09, bedAt).mul(smoothstep(1.0, 0.88, bedAt))).mul(open).mul(cliff).mul(jointSeen);
-      const ledge = smoothstep(0.09, 0.2, bedAt).mul(smoothstep(0.34, 0.2, bedAt)).mul(open).mul(cliff).mul(jointSeen); // the lip
+      const joint = float(1).sub(smoothstep(0.0, 0.09, bedAt).mul(smoothstep(1.0, 0.88, bedAt))).mul(open).mul(faceC).mul(jointSeen);
+      const ledge = smoothstep(0.09, 0.2, bedAt).mul(smoothstep(0.34, 0.2, bedAt)).mul(open).mul(faceC).mul(jointSeen); // the lip
       const n = normalize(N.add(slope.mul(0.85)).add(vec3(0, ledge.mul(0.5), 0)));
 
       // colour
@@ -258,10 +277,10 @@ export function rockSurface(o: RockOptions) {
       const flat = smoothstep(0.86, 0.97, N.y);
       let stone: any = mix(
         mix(mix(ochre, ochreCliff, cliff), dun, gravel),
-        mix(mix(lime, limeTop, flat.mul(0.7)), limeCliff, cliff).mul(vec3(...LIME_GRADE)),
+        mix(mix(lime, limeTop, flat.mul(0.7)), limeCliff, faceC).mul(vec3(...LIME_GRADE)),
         inLime,
       );
-      const streak = smoothstep(0.1, 0.7, noise.solid(p, 1 / 0.22, 1 / 0.018, 0.83, 0.37)).mul(cliff);
+      const streak = smoothstep(0.1, 0.7, noise.solid(p, 1 / 0.22, 1 / 0.018, 0.83, 0.37)).mul(faceC);
       let tone: any = mix(vec3(1), mix(vec3(1), b.tone, k1.mul(0.85)).mul(mix(vec3(1), c.tone, 0.7)), mix(float(1), float(0.35), gravel));
       // (the tile's height is the stone's true height, blocks and all, so it is not used to darken hollows: the tone
       // sheet already carries the joints and pits)
@@ -270,9 +289,9 @@ export function rockSurface(o: RockOptions) {
       // a face, so nothing is combed down a cliff): the red iron stain of his frame 008, in broad patches and in runs down
       // the face, most near the foot; and the sparse dark scrub rooted on the ledges, single bushes a metre or two across,
       // which fade to their mean darkening before they are under a pixel or two.
-      const onFace = cliff.mul(inLime);
+      const onFace = faceC.mul(inLime);
       const stainPatch = noise.solid(p, 16, 10, 0.41, 0.17).mul(0.6).add(noise.solid(p, 3.2, 12, 0.07, 0.93).mul(0.5));
-      const iron = smoothstep(0.22, 0.62, stainPatch.add(smoothstep(70, 4, p.y).mul(0.25))).mul(onFace);
+      const iron = smoothstep(0.22, 0.62, stainPatch.add(smoothstep(70, 4, p.y).mul(0.25))).mul(onFace).mul(RDBG.has('noiron') ? 0 : 1);
       const scrubField = noise.solid(p, 2.4, 1.8, 0.71, 0.29).add(ledge.mul(0.5)).add(noise.solid(p, 11, 8, 0.33, 0.61).mul(0.35));
       const scrubSeen = smoothstep(1.4, 0.45, footprint);
       const scrubDots = (cc0 ? smoothstep(0.7, 0.78, scrubField) : smoothstep(0.66, 0.74, scrubField)).mul(onFace).mul(FACE_SCRUB || !LIME_R5 ? 1 : 0);
@@ -283,17 +302,17 @@ export function rockSurface(o: RockOptions) {
       // grain at its finest size, and its crack net at 19 m let down (at 1:1 it drew the joints as lines on a sheet).
       let faceK: any = float(0), faceStreak: any = float(0), faceJoint: any = float(0);
       if (LIME_R5) {
-        faceK = cliff.mul(inLime);
+        faceK = RDBG.has('faceall') ? inLime : faceC.mul(inLime);
         const fresh = smoothstep(0.3, 0.75, noise.solid(p, 13, 9, 0.53, 0.27).mul(0.5).add(0.5)
           .add(noise.solid(p, 4.2, 3.1, 0.19, 0.83).mul(0.18)).add(slow.sub(0.5).mul(0.35)).sub(flat.mul(0.3)));
-        const faceStone = mix(vec3(...FACE_GREY), vec3(...FACE_CREAM), fresh);
+        const faceStone = mix(vec3(...FACE_GREY), vec3(...FACE_CREAM), RDBG.has('nofresh') ? float(0.5) : fresh);
         stone = mix(stone, faceStone, faceK);
         if (cc0) tone = mix(tone, mix(vec3(1), a.tone, k0.mul(0.75)).mul(mix(vec3(1), b.tone, k1.mul(0.5))).mul(mix(vec3(1), c.tone, 0.55)), faceK);
         const thinSeen = smoothstep(0.9, 0.3, footprint);
         const thin = noise.solid(p, 1.7, 24, 0.13, 0.57).mul(thinSeen);
         const broad = noise.solid(p, 7.5, 40, 0.77, 0.31);
         const gully = saturate(inGully);
-        faceStreak = smoothstep(0.32, 0.85, thin.mul(0.55).add(broad.mul(0.6)).add(gully.mul(0.55)).add(0.12)).mul(faceK);
+        faceStreak = smoothstep(0.32, 0.85, thin.mul(0.55).add(broad.mul(0.6)).add(gully.mul(0.55)).add(0.12)).mul(faceK).mul(_q.get('streaks') === '0' ? 0 : 1);
         // (the joints across a bed are fissures, not ruled lines: each wanders by up to half a metre over a metre or two
         // of height, runs for part of its bed only, and is a few centimetres wide, wider where it opens; at 10 m straight
         // joints 7 cm wide read as bars and at 30 m, with the beds, as brickwork)
@@ -313,8 +332,9 @@ export function rockSurface(o: RockOptions) {
           .mul(smoothstep(1.0, 3.0, float(0.5).div(footprint)));
       }
       outFace.assign(faceK);
+      if (RDBG.has('notone')) tone = vec3(1);
       const rockColor = stone.mul(tone)
-        .mul(float(1).add(bedTone.mul(0.13)))
+        .mul(float(1).add(bedTone.mul(RDBG.has('nobed') ? 0 : 0.13)))
         .mul(float(1).sub(saturate(joint.mul(cc0 ? (LIME_R5 ? mix(float(0.26), float(0.36), faceK) : 0.26) : 0.5)
           .add(streak.mul(mix(float(0.2), float(0), faceK))).add(hollow).add(faceJoint.mul(0.45)))))
         .mul(mix(vec3(1), vec3(0.4, 0.415, 0.44), faceStreak))
@@ -344,7 +364,7 @@ export function rockSurface(o: RockOptions) {
       const sheetCover = mix(inVeg.mul(1.25).add(0.2).add(damp.mul(0.7)).mul(arrives), inVeg.mul(1.35), inLime);
       const swardCover = saturate(inVeg.mul(1.7).add(0.2).add(damp.mul(0.7)).mul(smoothstep(0.02, 0.5, green)))
         .mul(mix(float(1), float(0.3), inLime)); // (the cape's tops stay weathered stone between the mats)
-      const canGrow = shows.mul(grows).mul(smoothstep(0.2, 0.6, p.y)).mul(sheetCover.max(swardCover).sub(0.03));
+      const canGrow = shows.mul(grows).mul(RDBG.has('nogrow') ? 0 : 1).mul(smoothstep(0.2, 0.6, p.y)).mul(sheetCover.max(swardCover).sub(0.03));
       const grownOver = Fn(() => {
         const out = property('vec4'); // the ground's colour with what grows on it, and how much of it is scrub
         const P = property('vec3'), Nn = property('vec3'), stoneC = property('vec3'), toneB = property('vec3'), grain = property('vec3');
@@ -422,7 +442,7 @@ export function rockSurface(o: RockOptions) {
         });
         return out;
       })();
-      outColor.assign(grownOver.rgb);
+      outColor.assign(RDBG.has('cliff') ? vec3(cliff) : grownOver.rgb);
       outBush.assign(grownOver.a);
       outN.assign(n);
       outBase.assign(N);

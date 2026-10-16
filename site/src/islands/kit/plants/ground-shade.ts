@@ -66,6 +66,8 @@ const labGrid = (name: string, dflt: Grid): Grid => {
 export const LAB_PLANE = Q?.get('groundshade') === 'plane';
 /** Lab: ?shadekeep=0 leaves out the fade over the ground (the grid alone). */
 const LAB_NOKEEP = Q?.get('shadekeep') === '0';
+/** Lab (round nine, r9-cliff): ?groundshade=off draws no plant shade at all (the ablation of the cliff's grey). */
+export const LAB_SHADE_OFF = Q?.get('groundshade') === 'off';
 
 /** A grid's cuts: [across, along]. Chosen by measurement (r7-shade): the cape's shrubs at a 0.5 m window. */
 export type Grid = [number, number];

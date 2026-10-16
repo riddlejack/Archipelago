@@ -13,7 +13,7 @@
 //    cliffs take rock.ts's stone from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, cameraPosition, dFdx, dFdy, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, uniform, vec2, vec3,
+  Fn, If, cameraPosition, dFdx, dFdy, dot, float, length, max, mix, normalize, positionWorld, property, saturate, smoothstep, texture, uniform, vec2, vec3,
 } from 'three/tsl';
 import { loadTexture } from '../textures';
 import { pixelFoot } from '../footprint';
@@ -264,7 +264,10 @@ export function capeSurface(o: CapeOptions) {
       const crownBump = vec3(n1.x.sub(n1.y), 0, n1.z.sub(n1.w)).mul(KIT_GROUND ? 0 : 0.5).mul(veg).mul(near);
       const normal = normalize(inMacro.sub(lean).add(tileSlope).add(crownBump));
 
-      outColor.assign(color);
+      // (lab, round nine r9-cliff: ?capedbg= shows one of the cape's terms in its colour; read it unlit with ?gdbg=cape)
+      const CDBG = _q.get('capedbg');
+      outColor.assign(CDBG === 'bare' ? bareTone : CDBG === 'albedo' ? albedo : CDBG === 'veg' ? vec3(veg) : CDBG === 'near' ? vec3(near)
+        : CDBG === 'around' ? vec3(around) : CDBG === 'cover' ? C.rgb : CDBG === 'veg-tone' ? vegTone : color);
       outN.assign(normal);
       outRough.assign(mix(float(0.86), float(0.93), veg));
       outKept.assign(float(1).sub(castShade.mul(0.85)));
@@ -292,6 +295,21 @@ export function capeSurface(o: CapeOptions) {
 }
 
 /** Where the cape's sheets apply (1 inside their rectangle), from the slab's own x. */
+/**
+ * 0 where the cape's sheets hold no stone to lay (round nine, r9-cliff): along the shore the orthophoto's bare-stone
+ * tone (cape-tones.png, carried under the maquis) is near black, the flight's shade under the cliffs and the sea's dark
+ * water taken in where the survey's land meets it (about 2% of the land's texels, all at the shore). The cape's ground
+ * laid that there as albedo: the black shadow in the lower left of Jack's view of October 15, with no caster at the island's sun. Such ground takes
+ * rock.ts's stone. Lit bare limestone stands at 0.15 to 0.3 (linear luminance; the sheet's median 0.23).
+ */
+export function capeStoneSeen(sheets: CapeSheets, xs: any, zs: any) {
+  const { rect, tones } = sheets.meta;
+  const u = xs.sub(rect.x0).div(rect.cell).add(0.5).div(rect.nx);
+  const v = float(1).sub(zs.sub(rect.z0).div(rect.cell).add(0.5).div(rect.nz));
+  const t = texture(sheets.tones, vec2(u.clamp(0.5 / tones.nx, 1 - 0.5 / tones.nx).mul(0.5), v)).rgb;
+  return smoothstep(0.035, 0.085, dot(t, vec3(0.2126, 0.7152, 0.0722)));
+}
+
 export function capeInside(sheets: CapeSheets, xs: any) {
   const { rect } = sheets.meta;
   return smoothstep(rect.x0, rect.x0 + 8, xs).mul(smoothstep(rect.x1, rect.x1 - 2, xs));

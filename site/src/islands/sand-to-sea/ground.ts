@@ -7,11 +7,11 @@
 // sand.ts has the taps).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, cross, dFdx, dFdy, dot, float, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3,
+  Fn, abs, cross, dFdx, dFdy, dot, float, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3, vec4,
 } from 'three/tsl';
-import { type CapeSheets, capeDaylight, capeInside, capeSurface } from './cape-ground';
+import { type CapeSheets, capeDaylight, capeInside, capeStoneSeen, capeSurface } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
-import { CLIFF_OLD, rockSurface } from './rock';
+import { CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
 /** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
@@ -117,6 +117,11 @@ function sheet(t: THREE.Texture, srgb = false) {
 
 /** `?ribs=1`: the cliffs' terminator on the sheet's normal, as before round three's B7 (the streaks) */
 const RIB_SWITCH = typeof location !== 'undefined' && new URLSearchParams(location.search).get('ribs') === '1' ? 0 : 1;
+/** Lab (round nine, r9-cliff, the cliff's grey smudges): `?capek=0` lays none of the cape's sheets; `?gdbg=` shows one
+ *  of the ground's terms unlit (albedo, capek, ao, rock, cape, term, kept, up, nyf, ny, nys, macro) */
+const _gq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+const LAB_CAPEK = _gq.get('capek') === '0' ? 0 : 1;
+const GDBG = _gq.get('gdbg');
 
 export function createGroundMaterial(o: GroundOptions) {
   const { xs, zs } = slabCoords(o.layout, o.L, o.W);
@@ -181,8 +186,10 @@ export function createGroundMaterial(o: GroundOptions) {
   // steep ground at that size, a slope on the cape's tops is not
   const broadK = smoothstep(0.7, 0.85, normalize(texture(sheet(o.normal), uvS).level(float(4)).xyz.mul(2).sub(1)).y);
   const capeK = o.cape
-    ? capeInside(o.cape, xs).mul(A.b).mul(CLIFF_OLD ? smoothstep(0.55, 0.8, normalWorld.y) : smoothstep(0.55, 0.8, upright).mul(broadK))
+    ? capeInside(o.cape, xs).mul(A.b).mul(LAB_CAPEK).mul(CLIFF_OLD ? smoothstep(0.55, 0.8, normalWorld.y) : smoothstep(0.55, 0.8, upright).mul(broadK))
       .mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
+      // (and none where the sheets hold no stone: the orthophoto's black shore, cape-ground.ts capeStoneSeen; round nine)
+      .mul(CLIFF_SHADE_OLD ? float(1) : capeStoneSeen(o.cape, xs, zs))
     : float(0);
   const cape = o.cape ? capeSurface({
     sheets: o.cape, xs, zs, layout: o.layout, macroNormal, noise: o.noise, rockTone: o.rockTone, sunDir: o.sunDir,
@@ -266,6 +273,23 @@ export function createGroundMaterial(o: GroundOptions) {
   // (and the relief's own shade on the cape: what stands up-sun of a ledge's foot, a wall's or a crag's, at 0.5 m)
   const relSun = o.relShade ? mix(o.relShade.sun, float(1), sandK) : float(1);
   m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept).mul(relSun));
+  // (lab, r9-cliff: ?gshadow=0 the map's shadow left out, ?gshadow=term the terminator alone left out, ?gdbg=grey the
+  // ground's light on a mid grey; ?gdbg=flatn the ground lit on the mesh's own normal)
+  if (_gq.get('gshadow') === '0') m.receivedShadowNode = Fn(() => terminator.mul(rough).mul(kept).mul(relSun));
+  if (_gq.get('gshadow') === 'term') m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(rough).mul(kept).mul(relSun));
+  const GSET = new Set((GDBG ?? '').split(','));
+  if (GSET.has('grey')) m.colorNode = vec3(0.3);
+  if (GSET.has('flatn')) m.normalNode = transformNormalToView(normalize(normalWorldGeometry));
+  if (GSET.has('facetn')) m.normalNode = transformNormalToView(facet.mul(facet.y.sign()));
+  if (GDBG && !GSET.has('grey') && !GSET.has('flatn') && !GSET.has('facetn')) {
+    const v: any = GDBG === 'albedo' ? color : GDBG === 'capek' ? vec3(capeK) : GDBG === 'ao' ? vec3(m.aoNode as any)
+      : GDBG === 'rock' ? rock.color : GDBG === 'cape' ? (cape ? cape.color : vec3(1, 0, 1)) : GDBG === 'term' ? vec3(terminator)
+      : GDBG === 'kept' ? vec3(kept) : GDBG === 'up' ? vec3(upright) : GDBG === 'nyf' ? vec3(abs(facet.y)) : GDBG === 'ny' ? vec3(normalWorldGeometry.y)
+      : GDBG === 'nys' ? vec3(normalWorld.y) : GDBG === 'macro' ? vec3(macroNormal.y) : GDBG === 'emis' ? (m.emissiveNode as any)
+      : GDBG === 'sandk' ? vec3(sandK) : GDBG === 'wet' ? vec3(wet) : GDBG === 'kerb' ? vec3(kerb) : GDBG === 'road' ? vec3(road)
+      : GDBG === 'dusting' ? vec3(dusting) : GDBG === 'mixc' ? rockColor : GDBG === 'face' ? vec3(rock.face) : vec3(1, 0, 1);
+    m.outputNode = vec4(v, 1);
+  }
   // (what the material fills in after it is made: the reveal waits for it, def.ts)
   return Object.assign(m, { sandUniforms: sand.uniforms, ready: rippleDir ? rippleDir.ready : Promise.resolve() });
 }
