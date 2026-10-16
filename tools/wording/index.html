@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wording</title><link rel="icon" href="data:,">
+<!-- The site's words, page by page, each shown where it sits (GET /api/lines); every ruling POSTs to /api/rulings at once. See serve.py. -->
+<style>
+  :root{color-scheme:dark;--bg:#0d0d0d;--sf:#1a1a19;--sf2:#242423;--ink:#f2f2ee;--ink2:#b9b8b0;--mut:#7d7c76;--ring:rgba(255,255,255,.12);--ring2:rgba(255,255,255,.24);--ok:#2fbf71;--edit:#e0a52a;--bad:#ff5a52;--mark:#ffcf3f;--on-ink:#0d0d0d;--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+  *{box-sizing:border-box}
+  html{scroll-padding-top:calc(var(--head,96px) + 12px)}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,sans-serif}
+  button,input,textarea{font:inherit;color:inherit}
+  .wrap{max-width:1880px;margin:0 auto;padding:0 28px}
+  header{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--ring)}
+  header .wrap{display:flex;flex-wrap:wrap;align-items:center;column-gap:22px;row-gap:8px;padding-top:12px;padding-bottom:11px}
+  header h1{font-size:17px;font-weight:600;margin:0}
+  #count{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #unsaved{color:var(--bad);font-weight:600;white-space:nowrap}
+  #filter{display:flex;align-items:center;gap:7px;color:var(--ink2);cursor:pointer;user-select:none;margin-left:auto}
+  #nav{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
+  #nav a{color:var(--ink2);text-decoration:none;border:1px solid var(--ring);border-radius:999px;padding:4px 11px;font-size:13px;white-space:nowrap}
+  #nav a:hover{border-color:var(--ring2);color:var(--ink)}
+  #nav a.cur{background:var(--sf2);color:var(--ink);border-color:var(--ring2)}
+  #nav a b{font-weight:500;color:var(--mut);margin-left:5px;font-variant-numeric:tabular-nums}
+  #nav a.done b{color:var(--ok)}
+  #bar{position:absolute;left:0;bottom:-1px;height:2px;width:0;background:var(--ok);transition:width .3s}
+  main{padding:4px 0 160px}
+  .msg{color:var(--ink2);font-size:16px;padding:40px 0}
+  .intro{color:var(--ink2);font-size:15px;line-height:1.55;max-width:110ch;margin:22px 0 0}
+  .intro b{color:var(--ink);font-weight:600}
+
+  section.page{margin-top:46px}
+  .phead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;border-bottom:1px solid var(--ring);padding-bottom:10px}
+  .phead h2{font-size:28px;font-weight:600;margin:0;letter-spacing:-.005em}
+  .phead .sum{color:var(--ink2);font-size:14.5px}
+  .phead a{color:var(--ink2);font-size:13.5px;margin-left:auto}
+  .pnote{color:var(--ink2);font-size:14px;margin:10px 0 0;max-width:110ch}
+
+  .card{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(380px,1fr);gap:26px;margin-top:18px;background:var(--sf);border:1px solid var(--ring);border-radius:14px;padding:20px 24px}
+  .card.r-approve{border-color:color-mix(in oklab,var(--ok) 55%,transparent)}
+  .card.r-edit{border-color:color-mix(in oklab,var(--edit) 60%,transparent)}
+  .card.r-remove{border-color:color-mix(in oklab,var(--bad) 55%,transparent)}
+  .card.his{background:transparent;border-style:dashed}
+  .card.bad{box-shadow:0 0 0 1px var(--bad)}
+  .shot{position:relative;align-self:start;min-width:0}
+  .shot .frame{position:relative;display:inline-block;max-width:100%;cursor:zoom-in;border-radius:6px;overflow:hidden;background:#000;line-height:0}
+  .shot img{display:block;max-width:100%;height:auto}
+  .shot .box{position:absolute;border:2px solid var(--mark);border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 0 9999px rgba(0,0,0,.18);pointer-events:none;margin:-5px;padding:5px;box-sizing:content-box}
+  .nobox .shot .box{display:none}
+  .shot .cap{color:var(--mut);font-size:12.5px;margin-top:7px;line-height:1.4}
+  .shot .none{border:1px dashed var(--ring2);border-radius:8px;padding:22px;color:var(--ink2);font-size:14px;line-height:1.5}
+  .meta-card{border:1px solid var(--ring2);border-radius:10px;padding:16px 18px;background:#121211;max-width:640px}
+  .meta-card .u{color:var(--mut);font-size:12.5px}
+  .meta-card .t{color:#8ab4f8;font-size:19px;margin:3px 0 4px}
+  .meta-card .d{color:var(--ink2);font-size:14px;line-height:1.5}
+
+  .side{min-width:0;display:flex;flex-direction:column;gap:12px}
+  .num{font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums;display:flex;gap:8px;align-items:center}
+  .num .tick{color:var(--ok);display:none}.ruled .num .tick{display:inline}
+  h3{font-size:19px;font-weight:600;margin:0;line-height:1.25}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:12.5px;border-radius:999px;padding:3px 9px;border:1px solid var(--ring2);color:var(--ink2);white-space:nowrap}
+  .chip.ships{border-color:color-mix(in oklab,var(--edit) 70%,transparent);color:var(--edit)}
+  .chip.hidden{color:var(--mut)}
+  .chip.his{border-color:color-mix(in oklab,var(--ok) 60%,transparent);color:var(--ok)}
+  .chip.warn{border-color:var(--bad);color:var(--bad)}
+  blockquote{margin:0;font:400 20px/1.5 var(--serif);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+  blockquote.empty{color:var(--mut);font-style:italic;font-size:17px}
+  .r-remove blockquote{text-decoration:line-through;text-decoration-color:color-mix(in oklab,var(--bad) 70%,transparent);color:var(--ink2)}
+  .r-edit blockquote{color:var(--ink2);font-size:16px}
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg button{flex:1 1 0;min-width:96px;height:42px;border-radius:9px;border:1px solid var(--ring2);background:var(--sf2);cursor:pointer;font-size:15px;font-weight:500}
+  .seg button:hover{border-color:var(--ink2)}
+  .seg button.on[data-r=approve]{background:var(--ok);border-color:var(--ok);color:var(--on-ink)}
+  .seg button.on[data-r=edit]{background:var(--edit);border-color:var(--edit);color:var(--on-ink)}
+  .seg button.on[data-r=remove]{background:var(--bad);border-color:var(--bad);color:var(--on-ink)}
+  textarea{width:100%;resize:none;overflow:hidden;background:var(--bg);border:1px solid var(--ring2);border-radius:9px;padding:10px 12px;line-height:1.5}
+  textarea.words{font:400 19px/1.5 var(--serif);min-height:52px;border-color:color-mix(in oklab,var(--edit) 60%,transparent)}
+  textarea.note{font-size:14px;min-height:40px}
+  textarea:focus{outline:2px solid var(--ink2);outline-offset:1px}
+  .src{font:12px/1.45 var(--mono);color:var(--mut);overflow-wrap:anywhere}
+  .src .drift{color:var(--bad);font-family:system-ui,sans-serif}
+  .why{font-size:12.5px;color:var(--mut);line-height:1.45}
+  details.more{font-size:12.5px;color:var(--mut)}
+  details.more summary{cursor:pointer;width:max-content}
+  details.more p{margin:6px 0 0;line-height:1.45}
+  .saved{font-size:12.5px;color:var(--mut);min-height:17px}
+  .saved.err{color:var(--bad)}
+
+  .shot .box.also{border-style:dashed;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+  details.tier{margin-top:26px}
+  details.tier>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;padding:14px 18px;border:1px solid var(--ring);border-radius:12px;background:var(--sf)}
+  details.tier>summary::-webkit-details-marker{display:none}
+  details.tier>summary b{font-size:17px;font-weight:600}
+  details.tier>summary span{color:var(--ink2);font-size:14px}
+  details.tier>summary i{font-style:normal;color:var(--mut);margin-left:auto}
+  details.tier[open]>summary i::after{content:' (close)'}
+  .bulk{margin-top:12px;display:flex;align-items:center;gap:12px;color:var(--ink2);font-size:13.5px}
+  .bulk button{height:36px;border-radius:9px;border:1px solid color-mix(in oklab,var(--ok) 60%,transparent);background:transparent;color:var(--ok);padding:0 14px;cursor:pointer;font-size:14px}
+  #lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;cursor:zoom-out;padding:24px}
+  #lb.on{display:flex}
+  #lb .frame{position:relative;line-height:0;max-width:100%;max-height:100%}
+  #lb img{max-width:calc(100vw - 48px);max-height:calc(100vh - 48px);display:block}
+  #lb .box{position:absolute;border:2px solid var(--mark);border-radius:3px;margin:-4px;padding:4px;box-sizing:content-box;pointer-events:none}
+  #lb .box.also{border-style:dashed}
+  @media (max-width:1100px){.card{grid-template-columns:1fr}}
+</style></head><body>
+<header><div class="wrap">
+  <h1>Wording</h1><span id="count"></span><span id="unsaved" hidden>Not saved; retrying</span>
+  <label id="filter"><input type="checkbox" id="hide"> Hide lines I have ruled</label>
+  <label id="filter2" style="display:flex;align-items:center;gap:7px;color:var(--ink2);cursor:pointer"><input type="checkbox" id="boxes" checked> Mark the line</label>
+  <nav id="nav"></nav>
+</div><div id="bar"></div></header>
+<main class="wrap" id="main"><p class="msg">Loading…</p></main>
+<div id="lb"><div class="frame"><img id="lbimg" alt=""><div class="box" id="lbbox"></div><div class="box also" id="lbbox2"></div></div></div>
+<script>
+const $=(s,e=document)=>e.querySelector(s);
+const esc=(s)=>String(s??'').replace(/[&<>"]/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D=null, R={}, Z={};
+const STATUS={'stand-in':'Stand-in','draft':'Draft','placeholder':'Placeholder (empty or stand-in)','unmarked':'Not marked; builder’s words','approved':'Yours, already approved'};
+async function get(u){ const r=await fetch(u,{cache:'no-store'}); if(!r.ok) throw new Error(`${r.status} on ${u}`); return r.json(); }
+async function start(){
+  try{ [D,R]=await Promise.all([get('/api/lines'),get('/api/rulings').then(r=>r.rulings||{})]); }
+  catch(e){ $('#main').innerHTML=`<p class="msg">Could not load: ${esc(e.message)}</p>`; return; }
+  render();
+}
+function his(l){ return l.status==='approved'; }
+function render(){
+  const main=$('#main'); main.innerHTML='';
+  const open=D.lines.filter(l=>!his(l));
+  const intro=document.createElement('p'); intro.className='intro';
+  intro.innerHTML=`Every line of the site’s words a builder wrote, page by page in the order a visitor meets them, each shown where it sits (photographed from the review build${D.captured?.build?' of '+esc(D.captured.build):''}, at your window size). For each: <b>Approve</b> it as it is, <b>Edit</b> it (type your words), or <b>Remove</b> it. Everything saves as you go. Nothing on the site changes until you say so. Lines in dashed boxes are your own words, already approved, shown for reference. “Ships today” means a publish build would show the line as it stands. Under each page, folded, are the lines no one ever marked as drafts: the builders’ words that ship as they are.`;
+  main.append(intro);
+  for(const p of D.pages){
+    const ls=D.lines.filter(l=>l.page===p.key); if(!ls.length) continue;
+    const sec=document.createElement('section'); sec.className='page'; sec.id='p-'+p.key;
+    const ships=ls.filter(l=>!his(l)&&l.publish==='shown').length, hid=ls.filter(l=>!his(l)&&l.publish!=='shown').length, mine=ls.filter(his).length;
+    sec.innerHTML=`<div class="phead"><h2>${esc(p.title)}</h2><span class="sum">${ls.length-mine} line${ls.length-mine===1?'':'s'} to rule: ${ships} ship${ships===1?'s':''} today, ${hid} hidden in a publish build${mine?` · ${mine} of yours`:''}</span>${p.url?`<a href="${esc((D.captured?.base||'')+p.url)}" target="_blank" rel="noopener">Open the page</a>`:''}</div>${p.note?`<p class="pnote">${esc(p.note)}</p>`:''}`;
+    // first the lines someone marked (draft, stand-in, placeholder) with his own among them; then, folded, the lines no
+    // one marked: the builders' words that ship as they stand
+    const top=ls.filter(l=>l.status!=='unmarked'), rest=ls.filter(l=>l.status==='unmarked');
+    top.forEach((l,i)=>sec.append(card(l,i+1,top.length,'marked')));
+    if(rest.length){
+      const t=document.createElement('details'); t.className='tier'; t.dataset.p=p.key;
+      const ship=rest.filter(l=>l.publish==='shown').length;
+      t.innerHTML=`<summary><b>${rest.length} more line${rest.length===1?'':'s'} no one marked as a draft</b><span>The builders’ words that were never flagged: ${ship===rest.length?'all ship':ship+' ship'} today as they stand.</span><i>Open to rule them</i></summary><div class="bulk"><button type="button">Approve every one of these I have not ruled</button><span></span></div>`;
+      rest.forEach((l,i)=>t.append(card(l,i+1,rest.length,'unmarked')));
+      t.querySelector('.bulk button').addEventListener('click',()=>bulk(p,rest,t));
+      sec.append(t);
+    }
+    main.append(sec);
+  }
+  nav(); counts();
+}
+function card(l,i,n,tier){
+  const el=document.createElement('article'); el.className='card'+(his(l)?' his':''); el.id='l-'+l.id; el.dataset.id=l.id;
+  const c=l.crop; const r=R[l.id]||{};
+  let shot='';
+  if(l.capture?.kind==='meta'){
+    shot=`<div class="meta-card"><div class="u">${esc(l.capture.metaUrl||'jackriddle.com')}</div><div class="t">${esc(l.capture.metaTitle||'')}</div><div class="d">${esc(l.text)}</div></div><div class="cap">Not on the page: ${esc(l.capture.metaWhere||'what a search result or a shared link shows')}.</div>`;
+  } else if(c&&c.img){
+    const bx=(m,cls)=>m?`<div class="box${cls}" style="left:${(m.x/c.crop.w*100).toFixed(3)}%;top:${(m.y/c.crop.h*100).toFixed(3)}%;width:${(m.w/c.crop.w*100).toFixed(3)}%;height:${(m.h/c.crop.h*100).toFixed(3)}%"></div>`:'';
+    const box=bx(c.mark,'')+bx(c.markAlso,' also');
+    const how=/^attr:title/.test(c.via||'')?'A tooltip: these words show when the pointer rests on the marked line':/^attr:aria-label/.test(c.via||'')?'Not on screen: a screen reader says these words for the marked thing':/^attr:alt/.test(c.via||'')?'The photograph’s alt text: read aloud, or shown if the image fails':'';
+    const probs=(c.problems||[]).filter(p=>!/^capture failed/.test(p));
+    shot=`<div class="frame" data-full="${esc(c.full||'')}" style="width:${c.crop.w}px"><img src="${esc(c.img)}" width="${c.crop.w}" height="${c.crop.h}" loading="lazy" alt="">${box}</div><div class="cap">${esc(l.capture?.shows||how)}${l.capture?.shows||how?'. ':''}${c.viewport==='phone'?'On a phone (390 px wide)':c.viewport==='laptop'?'At 1440×900':'At your window size (2000×1200)'}. Click for the whole window.${probs.length?` <span style="color:var(--bad)">${esc(probs.join('; '))}</span>`:''}</div>`;
+  } else {
+    shot=`<div class="none">No picture of this one${c?.problems?.length?': '+esc(c.problems.join('; ')):' yet'}.${l.capture?.why?' '+esc(l.capture.why):''}</div>`;
+  }
+  const now=l.now||{}; const drift=now.state&&now.state!=='ok'?` <span class="drift">${esc(now.why||now.state)}</span>`:'';
+  const chips=[`<span class="chip${his(l)?' his':''}">${esc(STATUS[l.status]||l.status)}</span>`];
+  if(!his(l)) chips.push(l.publish==='shown'?'<span class="chip ships">Ships today</span>':l.publish==='hidden'?'<span class="chip hidden">Hidden in a publish build</span>':'<span class="chip hidden">Not shown anywhere yet</span>');
+  if(l.check&&l.check.agrees===false) chips.push(`<span class="chip warn" title="${esc(l.check.detail||'')}">Publish check disagrees</span>`);
+  if(l.shared) chips.push(`<span class="chip">${esc(l.shared)}</span>`);
+  const text=l.text?`<blockquote>${esc(l.text)}</blockquote>`:`<blockquote class="empty">(empty: nothing written here yet)</blockquote>`;
+  const ctl=his(l)?`<p class="why">${esc(l.evidence||'Your words; not for ruling here.')}</p>`:`
+    <div class="seg"><button type="button" data-r="approve">Approve</button><button type="button" data-r="edit">Edit</button><button type="button" data-r="remove">Remove</button></div>
+    <textarea class="words" rows="1" placeholder="Your words" hidden></textarea>${/\{[^}]+\}/.test(l.text||'')?'<p class="why">Keep each {name in braces} where you want it: the page fills it in (a date, a figure). A line with a / between forms is one the page switches between.</p>':''}
+    <textarea class="note" rows="1" placeholder="Note (optional)"></textarea>
+    <div class="saved"></div>`;
+  el.innerHTML=`<div class="shot">${shot}</div><div class="side">
+    <div class="num"><span>${esc(D.pages.find(p=>p.key===l.page)?.title||'')} · ${tier==='unmarked'?'unmarked ':''}${i} of ${n}</span><span class="tick">✓ ruled</span></div>
+    <h3>${esc(l.label)}</h3><div class="chips">${chips.join('')}</div>${text}${ctl}
+    <div class="src">${esc(l.file)}:${esc(now.line??l.line)}${drift}</div>
+    ${l.publishWhy||l.notes||l.gate?.detail?`<details class="more"><summary>How it is set up</summary>${l.publishWhy?`<p>Publish build: ${esc(l.publishWhy)}</p>`:''}${l.gate?.detail?`<p>To approve it: ${esc(l.gate.detail)}</p>`:''}${l.group&&D.groups?.[l.group]?`<p>Its draft mark (${esc(D.groups[l.group].label)}) goes once every line it covers is ruled.</p>`:''}${l.notes?`<p>${esc(l.notes)}</p>`:''}</details>`:''}
+  </div>`;
+  const fr=el.querySelector('.frame'); if(fr) fr.addEventListener('click',()=>enlarge(l));
+  if(!his(l)) wire(l,el,r);
+  return el;
+}
+function wire(l,el,r){
+  Z[l.id]={ruling:r.ruling??null,text:r.text??l.text??'',note:r.note??'',deb:0,busy:false,dirty:false};
+  const z=Z[l.id], ta=el.querySelector('textarea.words'), nt=el.querySelector('textarea.note');
+  ta.value=z.text; nt.value=z.note;
+  el.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{
+    z.ruling = z.ruling===b.dataset.r ? null : b.dataset.r;
+    if(z.ruling==='edit'){ if(!ta.value) ta.value=l.text||''; }
+    paint(l.id); save(l.id);
+    if(z.ruling==='edit'){ ta.focus(); ta.setSelectionRange(ta.value.length,ta.value.length); }
+  }));
+  ta.addEventListener('input',()=>{ z.text=ta.value; grow(ta); later(l.id); });
+  nt.addEventListener('input',()=>{ z.note=nt.value; grow(nt); later(l.id); });
+  ta.addEventListener('blur',()=>flush(l.id)); nt.addEventListener('blur',()=>flush(l.id));
+  paint(l.id);
+}
+function bulk(p,rest,t){
+  const todo=rest.filter(l=>!Z[l.id]?.ruling);
+  if(!todo.length){ t.querySelector('.bulk span').textContent='Every one is ruled.'; return; }
+  if(!confirm(`Approve the ${todo.length} unmarked line${todo.length===1?'':'s'} on ${p.title} you have not ruled, as they stand?`)) return;
+  for(const l of todo){ Z[l.id].ruling='approve'; save(l.id); }
+  t.querySelector('.bulk span').textContent=`Approved ${todo.length}.`;
+}
+function grow(t){ t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px'; }
+function paint(id){
+  const el=document.getElementById('l-'+id), z=Z[id]; if(!el||!z) return;
+  el.classList.remove('r-approve','r-edit','r-remove'); if(z.ruling) el.classList.add('r-'+z.ruling);
+  el.classList.toggle('ruled',!!z.ruling);
+  el.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.r===z.ruling));
+  const ta=el.querySelector('textarea.words'); ta.hidden=z.ruling!=='edit'; if(!ta.hidden) grow(ta);
+  grow(el.querySelector('textarea.note'));
+  const s=el.querySelector('.saved');
+  s.classList.toggle('err',!!z.err);
+  s.textContent=z.err?`Not saved: ${z.err}`:z.busy||z.dirty?'Saving…':z.at?`Saved ${z.at}`:'';
+  hideRuled(); counts();
+}
+function later(id){ const z=Z[id]; clearTimeout(z.deb); z.pending=true; z.deb=setTimeout(()=>{ z.pending=false; save(id); },600); }
+function flush(id){ const z=Z[id]; if(z.pending){ clearTimeout(z.deb); z.pending=false; save(id); } }
+function body(id){ const z=Z[id]; const b={id,ruling:z.ruling,note:z.note}; if(z.ruling==='edit') b.text=z.text; return b; }
+function save(id){ const z=Z[id]; z.dirty=true; paint(id); pump(id); }
+async function pump(id){
+  const z=Z[id]; if(z.busy) return; z.busy=true;
+  while(z.dirty){
+    z.dirty=false;
+    try{ const r=await fetch('/api/rulings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body(id))}); const j=await r.json(); if(!r.ok) throw new Error(j.error||r.status); z.err=null; z.at=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); R[id]=j.ruling; }
+    catch(e){ z.err=e.message; z.dirty=true; await new Promise(res=>setTimeout(res,2500)); }
+    finally{ paint(id); }
+  }
+  z.busy=false; paint(id);
+}
+function sendNow(){ for(const id in Z){ const z=Z[id]; if(z.pending){ clearTimeout(z.deb); z.pending=false; navigator.sendBeacon('/api/rulings',new Blob([JSON.stringify(body(id))],{type:'application/json'})); } } }
+addEventListener('pagehide',sendNow); addEventListener('beforeunload',sendNow);
+function counts(){
+  if(!D) return;
+  const open=D.lines.filter(l=>!his(l)); const done=open.filter(l=>Z[l.id]?.ruling).length;
+  $('#count').textContent=`Ruled ${done} of ${open.length}`;
+  $('#bar').style.width=(open.length?done/open.length*100:0)+'%';
+  $('#unsaved').hidden=!Object.values(Z).some(z=>z.err);
+  for(const a of document.querySelectorAll('#nav a')){
+    const ls=open.filter(l=>l.page===a.dataset.p), d=ls.filter(l=>Z[l.id]?.ruling).length;
+    a.querySelector('b').textContent=`${d}/${ls.length}`; a.classList.toggle('done',ls.length>0&&d===ls.length);
+  }
+}
+function nav(){
+  const n=$('#nav'); n.innerHTML='';
+  for(const p of D.pages){ const ls=D.lines.filter(l=>l.page===p.key&&!his(l)); if(!D.lines.some(l=>l.page===p.key)) continue;
+    const a=document.createElement('a'); a.href='#p-'+p.key; a.dataset.p=p.key; a.innerHTML=`${esc(p.short||p.title)}<b></b>`; n.append(a); }
+  document.documentElement.style.setProperty('--head',$('header').offsetHeight+'px');
+}
+function hideRuled(){ const on=$('#hide').checked; for(const id in Z){ const el=document.getElementById('l-'+id); if(el) el.hidden=on&&!!Z[id].ruling&&document.activeElement?.closest('.card')!==el; } }
+$('#hide').addEventListener('change',hideRuled);
+$('#boxes').addEventListener('change',()=>document.body.classList.toggle('nobox',!$('#boxes').checked));
+function enlarge(l){
+  const c=l.crop; if(!c?.full) return;
+  $('#lbimg').src=c.full; const b=$('#lbbox'), m=c.markFull;
+  const put=(b,m)=>{ if(m&&$('#boxes').checked){ b.style.display='block'; b.style.left=(m.x/c.window.w*100)+'%'; b.style.top=(m.y/c.window.h*100)+'%'; b.style.width=(m.w/c.window.w*100)+'%'; b.style.height=(m.h/c.window.h*100)+'%'; } else b.style.display='none'; };
+  put(b,m); put($('#lbbox2'),c.markAlsoFull);
+  $('#lb').classList.add('on');
+}
+$('#lb').addEventListener('click',()=>$('#lb').classList.remove('on'));
+addEventListener('keydown',(e)=>{ if(e.key==='Escape') $('#lb').classList.remove('on'); });
+// the current page in the nav
+const io=new IntersectionObserver((es)=>{ for(const e of es) if(e.isIntersecting){ document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('cur',a.dataset.p===e.target.id.slice(2))); } },{rootMargin:'-40% 0px -55% 0px'});
+new MutationObserver(()=>document.querySelectorAll('section.page').forEach(s=>io.observe(s))).observe($('#main'),{childList:true});
+addEventListener('resize',()=>document.documentElement.style.setProperty('--head',$('header').offsetHeight+'px'));
+start();
+</script>
+</body></html>
