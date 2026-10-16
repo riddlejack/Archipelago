@@ -1,5 +1,5 @@
 {
-  "made": "2026-10-16T02:20",
+  "made": "2026-10-16T03:09",
   "islands": {
     "abisko": {
       "wide": {
@@ -338,7 +338,7 @@
           "colour": "#0a1225"
         }
       },
-      "v": "12598269",
+      "v": "92268095",
       "poster": {
         "w": 2400,
         "h": 1200,
@@ -348,7 +348,7 @@
           1800,
           2400
         ],
-        "tiny": "data:image/webp;base64,UklGRigBAABXRUJQVlA4IBwBAAAQCACdASowABgAPtFap0yoJSOiKrgMAQAaCWYAnSjnGCPtLFI4VYIiTLxXVqbcljHvw46HWiROtlKwiryBeAiWNDxlhSl2JZGsAP77tvSyg0Poq0ikafiTh7+U9W1NPz0y8160w8qXJ/TfxSdfPLbOC+Wxljq3yVSDWX974BqvT8ccsHSSq6Y5a5wv6AUyrRlbmv/+vTy4ciWxKQuLDH0cEsfpZrpFsE7J0+cM4iIkLh/JRcVRL7wS2art2q0Z55Mb+9sD99XdiOM3P6Sapi5dLMbslBANPOQTbA7cluF1ZH0nhVZCqYZ3aUeF2gl+iNFKymiLa/SIRFfMi9HIoWkaSi5BUHjL0IFz2Q/4XRiOKpbLNFrovyteOugAAA=="
+        "tiny": "data:image/webp;base64,UklGRiIBAABXRUJQVlA4IBYBAABwBwCdASowABgAPtFYpk0oJKOiKrgMAQAaCWYAqSPmSz7zO6loIiTLxXVqLTJfqz/daJOc3d7sWuvNkYWOAlGz8xAYgAD++z9FTw5PsepDSrjzQsGfKeaTVhCZJhbSyW0ZBoS8W/FYM9hkn96A60j5SxHdxbyxoL0KxUWywmdUUnSGXGbLO2pgQHyrIFLYJto+8+o3jca/5pCB/LqaLZ+tOi7ur8IIqLRsNCLhE2W1PFcMgH6pEDllareZuz++52zJO2FC57V98EUKaWfZZpVxzxX2uHtqu92IDGZP83jpPSzvfvQDJfyViOXkISt+ogj/zRQ67f19JNxWYolAUkuZKZTtIS5l9E0XJHYIr7kF/D+wTxQAAA=="
       },
       "trip": {
         "w": 2400,
@@ -372,7 +372,7 @@
         "w": 2400,
         "h": 1200,
         "descent": {
-          "s": 6.4,
+          "s": 6.5,
           "colour": "#0a1225"
         },
         "sizes": [
@@ -381,15 +381,15 @@
           1920
         ],
         "bytes": [
-          2086121,
-          3707068,
-          5375632
+          2032142,
+          3581727,
+          5240843
         ],
         "upTo": null,
         "steps": {
-          "p1": 0.017949,
+          "p1": 0.005128,
           "dp": 0.005128,
-          "n": 193
+          "n": 196
         }
       },
       "trip-a": {
@@ -405,9 +405,9 @@
           2080
         ],
         "bytes": [
-          1840921,
-          3227012,
-          5380675
+          1704394,
+          3003937,
+          5099260
         ],
         "upTo": 1.7,
         "steps": {
