@@ -39,7 +39,7 @@
 import { FOCAL_PX, PX_PER_M, WALL_M } from './_elevator';
 import { DEEP, HAZE, SAGE, STRAW, type RGB } from './_palms-fronds';
 import { CORNICE_OUT, DRUM, FAR_ARM, ORDER, RADIUS, RIVER_COURSE, ROWS, TAPER } from './_rome-data';
-import { LIP, MIST } from './_join';
+import { LIP, MIST, MIST_LIFT } from './_join';
 
 export const MAX_PHOTOS = 16;
 export const SAINT_CELLS = 3;
@@ -104,6 +104,15 @@ const FAR_HALF = FAR_ARM.inner / 2 / RADIUS;
  *  (It was seen whole from outside the near arm, 34 m aside of the axis, through a long lens: its two ends stood free
  *  in the window, the left one cut blunt, and its middle right of the window's.) */
 const FAR_VIEW_LENS = 0.81;
+/** ?arm=new (October 16, 2026, for Jack's eye: the room is one he approved, so without the switch the arm is as it
+ *  was, to the pixel). The far arm brought toward his frame rome-first-20250413-009 at the distance it stands: the
+ *  travertine cooler and brighter (his frame: 223,218,211 lit; it was drawn about 205,196,187), the colonnade's
+ *  bays dark down to the crowd as in the frame (they went pale toward their foot, 189 against about 130), the
+ *  architrave's two fasciae and the cornice's shadow on the frieze drawn as the lines that read at 100 m, the
+ *  columns rounder in the light, and the trees over its middle green and leafy, not grey round crowns (185,190,187
+ *  against his 107,115,65). Place, size and the crest's place are as they were. Nothing of it is per frame: the arm
+ *  is painted once into its texture. */
+const ARM_NEW = typeof location !== 'undefined' && new URLSearchParams(location.search).get('arm') === 'new';
 const FAR_VIEW_DIST = 100;
 /** The sky's horizon under the window's middle (farView). */
 const FAR_VIEW_DROP = 0.14;
@@ -564,6 +573,7 @@ void main() {
 
 /** The colonnade's measures as the shaders have them, and the materials' numbers (WORLD and FAR). */
 const CONSTS = /* glsl */ `
+const bool ARM_NEW = ${ARM_NEW ? 'true' : 'false'};
 const float FOCAL = ${f(FOCAL_PX)};
 const float PXM = ${f(PX_PER_M)};
 const float WALL = ${f(WALL_M)};
@@ -721,7 +731,20 @@ float farShield(vec2 q) {
   float sh = max(ax - 1.25 + 0.5 * max(0.0, 1.5 - q.y), abs(q.y - 1.7) - 1.7);
   float keys = length(vec2(ax - 1.75, q.y - 2.9)) - 0.42;
   float ti = max(ax - 0.75 + 0.42 * max(0.0, q.y - 3.5), abs(q.y - 4.1) - 0.75);
-  return min(min(sh, keys), ti);
+  if (!ARM_NEW) return min(min(sh, keys), ti);
+  // (?arm=new: the arms as a sculpted group reads at this distance: the shield in a cartouche, the keys crossed
+  // behind it, their bows over its shoulders and their wards under its foot, the tiara a hive of three crowns with
+  // the orb and cross over it)
+  float cart = max(ax - 1.55 + 0.45 * max(0.0, 1.7 - q.y), abs(q.y - 1.75) - 1.95) - 0.12 * sin(q.y * 4.0);
+  vec2 k1 = vec2(ax - 0.05, q.y - 1.7);
+  float shaft = abs(k1.x * 0.83 - k1.y * 0.56) - 0.13;
+  float keyz = max(shaft, abs(q.y - 1.6) - 1.75);
+  float bows = length(vec2(ax - 1.62, q.y - 3.35)) - 0.4;
+  float wards = max(abs(ax - 1.45) - 0.28, abs(q.y + 0.05) - 0.22);
+  float hive = max(length(vec2(ax * 1.15, max(q.y - 3.9, 0.0) * 0.95)) - 0.78, abs(q.y - 3.95) - 0.62);
+  float orb = length(vec2(ax, q.y - 4.66)) - 0.14;
+  float cross = min(max(ax - 0.05, abs(q.y - 4.9) - 0.1), max(ax - 0.12, abs(q.y - 4.92) - 0.04));
+  return min(min(min(cart, keyz), min(bows, wards)), min(hive, min(orb, cross)));
 }
 // Out: the arm's light premultiplied, and in a what is left of whatever is behind it (1: none of the arm here).
 vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float mpx, float t) {
@@ -733,9 +756,10 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
   float th0 = z0 > 0.0 ? atan(dx * z0 - C.x, z0 - C.y) : 9.0;
   bool inArc = th0 >= -FAR_L && th0 <= FAR_HALF;
   // travertine under the whole sky, cleaner than the near face (his frame: 223,218,211 lit, 167,160,153 in shade)
-  vec3 stone = vec3(0.7, 0.625, 0.53);
+  vec3 stone = ARM_NEW ? vec3(0.76, 0.715, 0.65) : vec3(0.7, 0.625, 0.53);
   vec3 lit = stone * (L.sky * 0.95 + L.ground * 0.3);
   vec3 shd = stone * (L.sky * 0.3 + L.ground * 0.2);
+  if (ARM_NEW) shd *= 0.82;
   vec4 c = vec4(0.0, 0.0, 0.0, 1.0);
   float zSeen = 300.0;
 
@@ -757,8 +781,8 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
         float cy = Y_HEAD + 2.5 + 7.5 * h3 + 2.0 * h1 - 19.0 * smoothstep(26.0, 56.0, abs(cx));
         // (a crown is rounder over its middle than under it, where it runs down into the stand)
         vec2 d = vec2(sm - cx, (yt - cy) * (yt < cy ? 0.4 : 1.15 + 0.5 * h4));
-        // (a crown's edge is leaves: a little ragged)
-        float dist = length(d) - r - 0.5 * (vnoise(vec2(sm * 1.9 + id * 5.0, yt * 1.9)) - 0.5);
+        // (a crown's edge is leaves: a little ragged; with ARM_NEW, clumps of leaves, as the planes in his frame -009 are)
+        float dist = length(d) - r - (ARM_NEW ? 1.6 * (fbm3(vec2(sm * 0.9 + id * 5.0, yt * 0.9)) - 0.5) + 0.3 * (vnoise(vec2(sm * 1.8, yt * 1.8)) - 0.5) : 0.5 * (vnoise(vec2(sm * 1.9 + id * 5.0, yt * 1.9)) - 0.5));
         float k = clamp(0.5 - dist / fw, 0.0, 1.0);
         cv = max(cv, k);
         float key = dist + 2.0 * h4;                 // which tree stands in front: by how deep in it, and its own turn
@@ -770,8 +794,10 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
       if (body > cv) { cv = body; if (best > 900.0) tone = 0.8; }
       if (cv > 0.0) {
         float lobe = fbm3(vec2(sm * 0.42, yt * 0.6));
-        vec3 leaf = mix(vec3(0.2, 0.27, 0.13), vec3(0.055, 0.085, 0.045), clamp(0.2 + 0.75 * tone - 0.5 * (lobe - 0.5), 0.0, 1.0)) * L.sky;
-        c = mix(c, vec4(mix(leaf, air, 0.5), 0.0), cv);
+        vec3 leaf = ARM_NEW
+          ? mix(vec3(0.2, 0.25, 0.055), vec3(0.035, 0.055, 0.02), clamp(0.15 + 0.8 * tone - 0.9 * (lobe - 0.5) - 0.5 * (vnoise(vec2(sm * 2.3, yt * 2.3)) - 0.5), 0.0, 1.0)) * L.sky
+          : mix(vec3(0.2, 0.27, 0.13), vec3(0.055, 0.085, 0.045), clamp(0.2 + 0.75 * tone - 0.5 * (lobe - 0.5), 0.0, 1.0)) * L.sky;
+        c = mix(c, vec4(mix(leaf, air, ARM_NEW ? 0.2 : 0.5), 0.0), cv);
       }
     }
   }
@@ -844,10 +870,10 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
     // the bays: the far side's daylight low, the ceiling's shade high; the floor under the eye's line
     float z3 = (Bq + sqrt(max(Bq * Bq - A * (CC - (RAD + ROWDZ.w) * (RAD + ROWDZ.w)), 0.0))) / A;
     float y3 = ye + dy * z3;
-    vec3 inside = y3 > 0.0 ? mix(L.far * vec3(0.5, 0.49, 0.47), shd * 0.42, smoothstep(Y_COL - 8.5, Y_COL - 2.0, y3)) : shd * 1.0;
+    vec3 inside = y3 > 0.0 ? mix(L.far * vec3(0.5, 0.49, 0.47) * (ARM_NEW ? 0.36 : 1.0), shd * 0.42, smoothstep(Y_COL - 8.5, Y_COL - 2.0, y3)) : shd * 1.0;
     if (y0 < 0.0) inside = lit * (0.86 - 0.12 * step(0.5, fract(-y0 / 0.16)));    // the steps
     c = vec4(mix(inside, air, haze), 0.0);
-    float low = 0.16 * (1.0 - smoothstep(0.0, 7.0, y0));   // the square's low air: the foot is paler than the head
+    float low = (ARM_NEW ? 0.07 : 0.16) * (1.0 - smoothstep(0.0, 7.0, y0));   // the square's low air: the foot is paler than the head
     if (y0 >= 0.0) {
       for (int k = 3; k >= 0; k--) {
         float Rk = RAD + ROWDZ[k];
@@ -871,7 +897,7 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
           float nx = clamp(-perp / r, -1.0, 1.0);
           // the first row stands in the square's light; the rows behind in the colonnade's shade, lit from its two sides
           float round = sqrt(max(0.0, 1.0 - nx * nx));
-          vec3 sh = k == 0 ? mix(shd, lit, 0.3 + 0.7 * round) * (1.0 + 0.05 * nx * L.sunDir.x) : mix(shd * 0.62, shd * 1.2, round) * (1.0 - 0.07 * float(k));
+          vec3 sh = k == 0 ? mix(shd, lit, ARM_NEW ? 0.12 + 0.88 * pow(round, 0.7) : 0.3 + 0.7 * round) * (1.0 + 0.05 * nx * L.sunDir.x) : mix(shd * 0.62, shd * 1.2, round) * (1.0 - 0.07 * float(k));
           sh *= 1.0 - 0.2 * smoothstep(Y_COL - 2.2, Y_COL, yk) - 0.1 * step(yk, Y_PLINTH);
           c = mix(c, vec4(mix(sh, air, 1.0 - exp(-zk / 1150.0)), 0.0), cv);
         }
@@ -903,7 +929,7 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
   vec3 f = lit; float cv = 1.0;
   if (y0 < Y_ARCH) f = lit * (0.97 - 0.07 * (1.0 - smoothstep(0.0, 0.08 + fw0, abs(y0 - Y_COL - 0.42))));
   else if (y0 < Y_FRIEZE) f = lit * (1.0 - 0.16 * smoothstep(Y_FRIEZE - 0.7, Y_FRIEZE, y0));
-  else if (y0 < Y_FRIEZE + 0.46) f = mix(shd, lit, 0.3);                                  // under the corona
+  else if (y0 < Y_FRIEZE + 0.46) f = ARM_NEW ? mix(shd * 0.85, lit, 0.18 + 0.25 * smoothstep(Y_FRIEZE, Y_FRIEZE + 0.46, y0)) : mix(shd, lit, 0.3);   // under the corona
   else if (y0 < Y_CORNICE) f = lit * 1.05;
   else if (y0 < Y_BPLINTH) f = lit * 0.95;
   else if (y0 < Y_RAIL0) {
@@ -921,6 +947,11 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
     float sdv = farShield(vec2(pmid, y0 - (Y_RAIL1 + 0.5)));
     cv = y0 < Y_RAIL1 + 0.5 ? step(abs(pmid), 3.4) : clamp(0.5 - sdv / fw0, 0.0, 1.0);
     f = y0 < Y_RAIL1 + 0.5 ? lit : mix(shd * 1.25, lit * 0.95, 0.5 * smoothstep(-0.9, -0.1, sdv) + 0.5 * smoothstep(0.0, 2.5, y0 - Y_RAIL1));
+    if (ARM_NEW && y0 >= Y_RAIL1 + 0.5) {
+      vec2 qa = vec2(abs(pmid), y0 - (Y_RAIL1 + 0.5));
+      float front = max(qa.x - 1.25 + 0.5 * max(0.0, 1.5 - qa.y), abs(qa.y - 1.7) - 1.7);   // the shield's face
+      f = mix(lit * 0.97, shd * 1.15, 0.55 * smoothstep(-0.05, 0.12, front) * step(qa.y, 3.5)) * (1.0 - 0.18 * smoothstep(-0.25, 0.0, sdv));
+    }
     // (a saint each side of the arms)
     if (cv < 0.5 && abs(abs(pmid) - 3.0) < 1.2 && y0 > Y_RAIL1 + 0.5) {
       vec2 q = vec2((abs(pmid) - 3.0) / (Y_HEAD - Y_FEET), (y0 - Y_RAIL1 - 0.5) / (Y_HEAD - Y_FEET));
@@ -944,6 +975,12 @@ vec4 farArm0(float dx, float dy, float ye, float wall, vec3 air, Light L, float 
       cv = smoothstep(0.35, 0.65, sv.r);
       f = lit * (0.78 + 0.08 * (hash11(ci * 3.7) - 0.5)) * (1.0 - 0.5 * sv.g);
     }
+  }
+  if (ARM_NEW && y0 >= Y_COL && y0 < Y_FRIEZE) {
+    // the architrave's two fasciae, each a shadow line under the step over it (the near arm's profile: steps at 0.4
+    // and 0.8 m), and its taenia, a lit fillet at its head; the frieze plain, in the cornice's shadow at its head
+    float ln = max(1.0 - smoothstep(0.0, 0.05 + fw0, abs(y0 - Y_COL - 0.4)), 1.0 - smoothstep(0.0, 0.05 + fw0, abs(y0 - Y_COL - 0.8)));
+    f = y0 < Y_ARCH ? lit * (0.98 - 0.2 * ln + 0.05 * step(Y_ARCH - 0.07, y0)) : lit * (1.0 - 0.34 * smoothstep(Y_FRIEZE - 0.55, Y_FRIEZE, y0));
   }
   // each block of the long courses its own tone, faintly
   f *= 0.97 + 0.06 * hash11(floor(sarc / 2.1) + floor(y0 * 1.3) * 13.0);
@@ -1952,10 +1989,12 @@ void main() {
     // (the bank is lit by what it lies against: a little of the stone's tone is left in it, less and less down to the
     // wall's end, where it is the haze's top tone exactly; so a deep bank is a slope too, not a flat)
     float body = 1.0 - ${f(MIST.warm)} * smoothstep(0.0, 120.0, mistD);
-    // (the detail goes first: the joints and the pits, which are the stone's darks, are lifted to its mean tone
-    // before a third of the colour has gone, and begin to go a little above the bank; its lights are left as they are)
+    // (the detail goes first: the joints and the pits, which are the stone's darks, are lifted to its mean luminance
+    // in the haze's own hue (MIST_LIFT: so the bank's top goes from the stone's colour toward the mist's, with no warm
+    // band between; without ?mist=new they are lifted to the stone's mean tone) before a third of the colour has gone, and begin to
+    // go a little above the bank; its lights are left as they are)
     float m1 = max(smoothstep(0.0, 0.3, m), 0.6 * (1.0 - smoothstep(hi - 4.0, min(hi + 30.0, mistReach), mistD)));
-    vec3 mean = vec3(${MIST.stone.map((v) => f(v / 255)).join(', ')});
+    vec3 mean = vec3(${MIST_LIFT.map((v) => f(v / 255)).join(', ')});
     col = mix(col, max(col, mean), m1);
     col = mix(col, vec3(${MIST.haze.map((v) => f(v / 255)).join(', ')}), m * body);
   }

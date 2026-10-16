@@ -242,6 +242,12 @@ export const PLACES: Place[] = [florence()];
  * phone the rail is not pinned and no drawing shows. `?place=<id>` pins one.
  */
 export function mountPlaces(root: HTMLElement): () => void {
+  // The drawings leave the rail's pinned column for the rail itself (the aside, which is never moved): while the site
+  // bar is back over the window the column is translated down by the bar's height (Room.astro), and a transformed
+  // box holds its position: fixed children to itself, not to the window, so the drawing stood over the room's title
+  // and dates (1440x900, scrolling up past the Rome-to-Florence join) instead of at the window's foot.
+  const rail = root.querySelector<HTMLElement>('aside.rail');
+  if (rail) for (const fig of root.querySelectorAll<HTMLElement>('.rail__inner .hc-place')) rail.append(fig);
   const bySection = new Map<string, string>();
   for (const p of PLACES) for (const s of p.sections) bySection.set(s, p.id);
   const sectionOf = new Map([...root.querySelectorAll<HTMLElement>('section[data-visit] figure[data-photo]')].map((fig) => [fig.dataset.photo!, fig.closest('section')!.id]));

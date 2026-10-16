@@ -90,6 +90,9 @@ export interface Frond {
   tip: string;
   sheen: string;
   plait?: Plait;
+  /** its colours before the air (pack), and its colours through each haze it has been tinted to (tint) */
+  raw?: { ramp: RGB[]; stem: [RGB, RGB]; crease: RGB; tip: RGB };
+  tints?: Map<number, Pick<Frond, 'ramp' | 'stem' | 'stemLit' | 'crease' | 'tip' | 'sheen'>>;
 }
 
 export type RGB = [number, number, number];
@@ -114,7 +117,7 @@ const STEMS: Record<Kind, [RGB, RGB]> = {
 const TIP: RGB = [198, 186, 118];
 /** The air between the viewer and a far frond: the pale sky of rome-first-20250413-009 (237,247,255), warmed. */
 export const HAZE: RGB = [234, 238, 238];
-const HAZE_BY_LAYER = [0.46, 0.22, 0];
+export const HAZE_BY_LAYER = [0.46, 0.22, 0];
 
 const mix = (c: RGB, d: RGB, k: number): RGB => [c[0] + (d[0] - c[0]) * k, c[1] + (d[1] - c[1]) * k, c[2] + (d[2] - c[2]) * k];
 const css = (c: RGB) => `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
@@ -134,23 +137,43 @@ interface Leaf { ax: number; u: number; s: number; a: number; l: number; w: numb
 function pack(kind: Kind, layer: number, axes: Axis[], leaves: Leaf[], ramp: RGB[], R: () => number): Frond {
   const n = leaves.length;
   const hz = hazeFor ?? HAZE_BY_LAYER[layer];
+  const raw = { ramp, stem: STEMS[kind], crease: mix(ramp[4], [236, 238, 206], 0.45), tip: kind === 'woven' ? ramp[4] : mix(TIP, ramp[2], 0.38) };
   const f: Frond = {
     kind, layer, axes, n,
     lax: new Uint8Array(n), lu: new Float32Array(n), ls: new Int8Array(n), la: new Float32Array(n), ll: new Float32Array(n),
     lw: new Float32Array(n), ld: new Float32Array(n), lm: new Float32Array(n), lp: new Float32Array(n), lo: new Float32Array(n),
     lt: new Float32Array(n), lr: new Float32Array(n),
-    ramp: ramp.map((c) => css(mix(c, HAZE, hz))),
-    stem: css(mix(STEMS[kind][0], HAZE, hz)),
-    stemLit: css(mix(STEMS[kind][1], HAZE, hz)),
-    crease: css(mix(mix(ramp[4], [236, 238, 206], 0.45), HAZE, hz)),
-    tip: css(mix(kind === 'woven' ? ramp[4] : mix(TIP, ramp[2], 0.38), HAZE, hz)),
-    sheen: `rgba(246,250,240,${(0.3 * (1 - hz)).toFixed(3)})`,
+    ...tones(raw, hz),
+    raw,
   };
   leaves.forEach((q, i) => {
     f.lax[i] = q.ax; f.lu[i] = q.u; f.ls[i] = q.s; f.la[i] = q.a; f.ll[i] = q.l; f.lw[i] = q.w; f.ld[i] = q.d; f.lm[i] = q.m; f.lt[i] = q.t;
     f.lp[i] = R() * 6.2832; f.lo[i] = 4.2 + R() * 6.5; f.lr[i] = R();
   });
   return f;
+}
+
+/** A frond's colours through `hz` of the pale air. */
+function tones(raw: NonNullable<Frond['raw']>, hz: number): Pick<Frond, 'ramp' | 'stem' | 'stemLit' | 'crease' | 'tip' | 'sheen'> {
+  return {
+    ramp: raw.ramp.map((c) => css(mix(c, HAZE, hz))),
+    stem: css(mix(raw.stem[0], HAZE, hz)),
+    stemLit: css(mix(raw.stem[1], HAZE, hz)),
+    crease: css(mix(raw.crease, HAZE, hz)),
+    tip: css(mix(raw.tip, HAZE, hz)),
+    sheen: `rgba(246,250,240,${(0.3 * (1 - hz)).toFixed(3)})`,
+  };
+}
+
+/** Draw a made frond through another haze from now on (0 to 1; the same numbers as makeFrond's `haze`). Each haze's
+ *  colours are made once and kept on the frond: a frond tinted every picture costs a lookup, not a string. */
+export function tint(f: Frond, hz: number): void {
+  if (!f.raw) return;
+  const key = Math.round(hz * 1000);
+  f.tints ??= new Map();
+  let t = f.tints.get(key);
+  if (!t) f.tints.set(key, (t = tones(f.raw, key / 1000)));
+  f.ramp = t.ramp; f.stem = t.stem; f.stemLit = t.stemLit; f.crease = t.crease; f.tip = t.tip; f.sheen = t.sheen;
 }
 
 /** A plain palm frond: full, its leaflets broad straps (near fronds carry more of them). */

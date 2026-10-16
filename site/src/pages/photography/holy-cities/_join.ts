@@ -22,6 +22,10 @@
 //   it in tongues and no level is ruled anywhere. It is one small canvas laid in
 //   the page where the div was, drawn ONCE at mount (and at a resize) on the CPU at half the css size; the
 //   compositor carries it; nothing on a clock, nothing placed from scroll. The page is not a pixel longer.
+//   October 16, 2026 (pol-hcmist): the bank's top has no warm fringe (the stone's darks are lifted toward the haze's
+//   own hue, MIST_LIFT, not to a stone tone warmer than this evening's stone), and the mist under the wall is one bank
+//   with a ragged underside, not two smooth blue lobes (mistK). Behind ?mist=new: Jack approved the room as it was, so
+//   without the switch the bank is as it is on main (?mist=old, its first switch, is now the same as none).
 // ?join=off: the room as it was (Rome's wall cut by a line, Florence's sky under it).
 // ?join=tiber: NOT BUILT in this round (see the status file): it shows the haze.
 //
@@ -64,6 +68,23 @@ export const MIST = { reach: 100, low: 10, relief: 72, soft: 15, bank: 380, veil
  *  body of the bank lies lower there); `warp`: how far the banks carry its gradient up or down, as a share of that. */
 const FOOT = { thin: [0.3, 1.1], hold: 76, warp: 0.16 } as const;
 
+/** The bank as it is on main, the default (a faint warm fringe on its top, where the stone's darks are lifted to the
+ *  stone's mean tone measured warmer than the stone in this light; under the wall two smooth blue lobes, drawn by a
+ *  sine of its own and the title's opening). ?mist=new: the bank without them (MIST_LIFT, mistK), for Jack's eye. */
+export const mistNew = (): boolean => typeof location !== 'undefined' && new URLSearchParams(location.search).get('mist') === 'new';
+const OLD = !mistNew();
+/** The tone the stone's darks are lifted to at the bank's top (_rome-shaft-glsl.ts, sRGB 0 to 255): the haze's own top
+ *  tone at the stone's mean luminance. The stone there goes toward the mist's colour, never warmer than both: on this
+ *  evening's wall the painted stone is greyer than MIST.stone, and lifting it to MIST.stone drew a tan band between
+ *  the grey stone and the white bank (R minus B +16 to +21 against the stone's +5 to +11 and the haze's -8). */
+export const MIST_LIFT: readonly number[] = OLD ? MIST.stone : (() => {
+  const lin = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const enc = (l: number) => 255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * l ** (1 / 2.4) - 0.055);
+  const lum = (c: readonly number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const k = lum(MIST.stone) / lum(MIST.haze);
+  return MIST.haze.map((v) => enc(lin(v) * k));
+})();
+
 const lin8 = (v: number) => (v <= 10.3 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
 const lum8 = (c: readonly number[]) => 0.2126 * lin8(c[0]) + 0.7152 * lin8(c[1]) + 0.0722 * lin8(c[2]);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -102,6 +123,18 @@ function vnoise(x: number, y: number): number {
   const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+/** Value noise in octaves (each 2.03 times finer, half as strong), 0 to 1. */
+function fbm(x: number, y: number, octaves: number): number {
+  let s = 0, a = 0.5, t = 0;
+  for (let i = 0; i < octaves; i++) {
+    s += a * vnoise(x + 17.3 * i, y + 5.1 * i);
+    t += a;
+    x *= 2.03;
+    y *= 2.03;
+    a *= 0.5;
+  }
+  return s / t;
+}
 /** The mist's cover, k from 0 to 1: whole only at 0 (level there, so the stone's last tone carries into it without a
  *  knee), then falling all the way, with a long tail. */
 function coverMist(k: number): number {
@@ -116,7 +149,7 @@ function swellAt(x: number): number {
  *  a crest of the swell the haze begins to thin at the wall's end and is deep; under a trough it is whole a while
  *  first and then thins sooner; and long level banks carry it up and down (nothing at the top rows, the stone's last
  *  tone, and nothing at the foot: no edge there). */
-function mistK(x: number, y: number, reach: number): number {
+function mistKOld(x: number, y: number, reach: number): number {
   const sw = swellAt(x);
   let hold = FOOT.hold * (1 - sw) ** 1.2 * (0.6 + 0.4 * vnoise(x / 260 + 2.2, 0.5));
   const g = 0.25 * sw + 0.33 * (0.5 + 0.5 * Math.sin(x / 131 + 0.4)) + 0.42 * vnoise(x / 420 + 11, y / 360);
@@ -134,6 +167,54 @@ function mistK(x: number, y: number, reach: number): number {
   deep += (Math.min(deep, 0.5) - deep) * short;
   let k = Math.max(0, y - hold) / (reach * deep);
   // (whatever its depth, gone by the reach: the last two fifths draw every column's k up to 1)
+  const e = clamp01((y / reach - 0.6) / 0.4);
+  k += Math.max(0, 1 - k) * e * e;
+  if (k >= 1) return 1;
+  const n = 0.6 * vnoise(x / 560, y / 150) + 0.28 * vnoise(x / 210 + 7.3, y / 64 + 3.1) + 0.12 * vnoise(x / 90 + 1.7, y / 30 + 9.4);
+  const s0 = clamp01(k / 0.1), s1 = clamp01((1 - k) / 0.25);
+  const amp = FOOT.warp * s0 * s0 * (3 - 2 * s0) * s1 * s1 * (3 - 2 * s1);
+  return clamp01(k + amp * (n - 0.5) * 2.6);
+}
+/** The mist with ?mist=new (October 16, 2026; the default is the above): the same haze and the same banks, with no shape a program
+ *  would draw. The old underside was two smooth blue lobes: a sine of 820 px gave the bank's depth its rhythm, and the
+ *  title's opening had smooth sides and a level floor beside a deep bank. Here there is no sine (banks of three sizes
+ *  instead); each column's depth is deeper by banks of two sizes, down to some 120 px, drifting slowly down the page
+ *  and read on a slant (finer, or square to the window, they drew soft vertical blocks at 1:1), so the underside is
+ *  ragged along the window; only ever deeper than the bank's own, so its edges are about as soft as before (the steepest fall of the cover per css px, against the old one: 0.020 / 0.016 at 2000x1200, 0.020 /
+ *  0.020 at 1920x1080, 1680x1050 and 1440x900 the same, 0.039 / 0.035 at 1280x720); the opening's sides wander; in
+ *  a short window the bank beside the opening is shallow too, so there is one shallow bank, not a mesa beside a deep
+ *  one. Nothing varies fast down the page, so no level folds back into layers. The first rows are the stone's last
+ *  tone, whole (the seam), and all of it is gone by the reach, as before. Over the title's lines the bank is no
+ *  deeper: the floor rows (css px under the wall's end where it has left them) at 2000x1200 / 1920x1080 / 1680x1050 /
+ *  1440x900 / 1366x768 / 1280x720 were 200 / 144 / 126 / 68 / 61 / 56 and are 200 / 144 / 126 / 60 / 53 / 56. */
+const RAG = { depth: 0.5, px: 240, down: 420, gain: 1.6, title: 0.3 } as const;
+const OPEN = { side: 0.12, tall: 0.12, short: 0.1, beside: 0.7 } as const;
+function mistK(x: number, y: number, reach: number): number {
+  if (OLD) return mistKOld(x, y, reach);
+  const w = document.documentElement.clientWidth;
+  const sw = swellAt(x);
+  const hold0 = FOOT.hold * (1 - sw) ** 1.2 * (0.6 + 0.4 * vnoise(x / 260 + 2.2, 0.5));
+  const g = 0.25 * sw + 0.75 * fbm(x / 520 + 11, y / 700, 3);
+  // (the opening over the title's lines, as before, its sides wandering along the window)
+  const xo = x / w + OPEN.side * (fbm(x / 260 + 5, 2.3, 2) - 0.5);
+  const o0 = clamp01((xo + 0.1) / 0.25), o1 = clamp01((0.8 - xo) / 0.3);
+  const open = o0 * o0 * (3 - 2 * o0) * o1 * o1 * (3 - 2 * o1);
+  const sh = clamp01((1150 - window.innerHeight) / 200);
+  const short = sh * open;
+  reach *= 1 - (0.58 + 0.17 * short / Math.max(open, 1e-6)) * open;
+  // (a little more open over the title, where the ragged depth below takes some of it back)
+  reach *= 1 - (OPEN.tall * (1 - sh) + OPEN.short * sh) * open;
+  // (a short window: the bank beside the opening shallower too, so the whole bank is one shallow bank there)
+  reach *= 1 - OPEN.beside * sh * (1 - open);
+  const hold = hold0 * (1 - 0.8 * short);
+  let deep = FOOT.thin[0] + (FOOT.thin[1] - FOOT.thin[0]) * g;
+  deep += (Math.min(deep, 0.5) - deep) * short;
+  // (the ragged underside: each column deeper by banks of two sizes, drifting slowly down the page and read on a slant,
+  // so they are neither columns nor squares on the noise's lattice; less over the title's lines, half that there in a
+  // short window)
+  const r = clamp01((fbm(x / RAG.px + y / 700 + 9.1, y / RAG.down - x / 1100 + 0.37, 2) - 0.5) * 2 * RAG.gain);
+  deep *= 1 + RAG.depth * r * (1 - 0.5 * short) * (1 - RAG.title * open);
+  let k = Math.max(0, y - hold) / (reach * deep);
   const e = clamp01((y / reach - 0.6) / 0.4);
   k += Math.max(0, 1 - k) * e * e;
   if (k >= 1) return 1;

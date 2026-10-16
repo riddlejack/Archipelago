@@ -70,7 +70,7 @@
 import { governor } from '../../../components/room/governor';
 import { FOCAL_PX, WALL_M } from './_elevator';
 import type { LightContext, LightHandle } from './_light';
-import { makeFrond, pose, paint, rng, BOX, type Frond, type Kind, type Pose } from './_palms-fronds';
+import { HAZE_BY_LAYER, makeFrond, pose, paint, rng, tint, BOX, type Frond, type Kind, type Pose } from './_palms-fronds';
 import { windAt, MPH, type WindNow } from './_palms-wind';
 import { ARM_X, coverKind, HEAD, headLayout, RAIL_M, type Head } from './_rome-head';
 import { Z_RAIL_BACK, Z_RAIL_FRONT } from './_rome-shaft-glsl';
@@ -93,6 +93,20 @@ const T0 = 40;
 /** Under the rail's lines a frond is drawn through at least this much air (0 to 1): at 0.5 its darkest ink has a
  *  luminance of 0.27, and the rail's dark ink reads at 4.5:1 on it. */
 const RAIL_HAZE = 0.52;
+/** THE LEFT WING (October 16, 2026). A frond under the rail's column used to be made through RAIL_HAZE wherever it
+ *  stood, so the left wing and the left of the stand were pale all the way down the window while the right wing
+ *  stood in its own layers' colours (his photographs give no reason for the difference: the wings are the same
+ *  crowd's fronds at the same distance). Now such a frond is drawn in its own layer's colours, and is taken through
+ *  that air only as it comes up to the rail's text: by where its highest reach stands in the window in the picture
+ *  painted (a picture is for one scroll position, and its band then rides the page whole, so a frond's tone never
+ *  moves against the frond), wholly once its top is within RAIL_PAD of the text's foot, not at all RAIL_RAMP under
+ *  that (its top as the picture poses it, in the wind). So on every pixel behind the rail's words it is as pale as
+ *  before. And the left wing has its nearest fronds, as the right has. The still picture (reduced motion, a phone,
+ *  tier 4) is repainted only every few dozen px of scroll and keeps the old way: pale throughout. Behind `?wing=new`
+ *  (the room is one Jack approved: without the switch it is as it was, pale throughout, to the pixel). */
+const WING_NEW = typeof location !== 'undefined' && new URLSearchParams(location.search).get('wing') === 'new';
+const RAIL_PAD = 24;
+const RAIL_RAMP = 160;
 /** Over the title's columns the cover's blades end this much of the elevation's window above the line of its last
  *  blade (c1), in any gust, and the title comes up that much sooner: while the cover's last blades still hang at
  *  the window's top beside it. */
@@ -122,6 +136,9 @@ interface Item {
   down: number;
   left: number;
   right: number;
+  /** under the rail's column (THE LEFT WING): its own haze, and the haze it has behind the rail's text */
+  hz0?: number;
+  hz1?: number;
   // the pointer's push: a spring
   p: number;
   v: number;
@@ -206,6 +223,30 @@ export function romeFronds(ctx: LightContext): LightHandle {
   let items: Item[] = [];
   let builtFor = '';
   let railEdge = 0;
+  /** the rail's text's foot in the window, css px (THE LEFT WING): where its shown words end, and that followed over
+   *  a tenth of a second when a caption comes and a third when it goes, so no frond's tone steps */
+  let railFoot = 0;
+  let railFootTo = 0;
+  /** The foot of the rail's words that are shown (a caption's empty lines and a hidden line are not words), css px
+   *  down the window, as the rail rests; and the site bar's height more while the bar is back over the window, since
+   *  the pinned rail is then moved down by it (Room.astro). Read when the page is laid out and when the rail's words
+   *  or the bar change, never in a frame. */
+  const railWordsFoot = (): number => {
+    const inner = ctx.room.querySelector<HTMLElement>('.rail__inner');
+    if (!inner) return 0;
+    const shift = new DOMMatrixReadOnly(getComputedStyle(inner).transform === 'none' ? undefined : getComputedStyle(inner).transform).m42;
+    let b = 0;
+    for (const el of inner.querySelectorAll<HTMLElement>('.rail__title, .rail__alt, [data-hc-when], .now__title, .now__sig, .now__exp, .hc-standin')) {
+      if (!el.textContent?.trim()) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) b = Math.max(b, r.bottom - shift);
+    }
+    const bar = document.querySelector<HTMLElement>('[data-sitebar]');
+    const back = !!bar?.classList.contains('is-shown') && window.matchMedia('(min-width: 960px)').matches;
+    return b + (back ? bar!.offsetHeight : 0);
+  };
   /** the frame's wings: the left one keeps left of sideL, the right one right of sideR (css px across the window) */
   let sideL = 0;
   let sideR = 0;
@@ -311,13 +352,19 @@ export function romeFronds(ctx: LightContext): LightHandle {
       // under the rail's lines: pale, and never one of the nearest
       if (railEdge > 0) {
         const reach = pale ? -1e9 : it.x - it.left;
+        let hz1 = -1;
         if (reach < railEdge + 40) {
-          if (layer === 2) return null;
-          it.f = makeFrond(kind, layer, seed, Math.max(RAIL_HAZE, layer === 0 ? 0.56 : RAIL_HAZE));
+          // (a nearest one only where its tone follows its place: THE LEFT WING)
+          if (layer === 2 && (!WING_NEW || set !== 1)) return null;
+          hz1 = Math.max(RAIL_HAZE, layer === 0 ? 0.56 : RAIL_HAZE);
         } else if (reach < railEdge + 330 && layer < 2) {
           const k = (reach - railEdge - 40) / 290;
           const own = layer === 0 ? 0.46 : 0.22;
-          it.f = makeFrond(kind, layer, seed, RAIL_HAZE + (own - RAIL_HAZE) * k * k);
+          hz1 = RAIL_HAZE + (own - RAIL_HAZE) * k * k;
+        }
+        if (hz1 >= 0) {
+          it.f = makeFrond(kind, layer, seed, hz1);
+          if (WING_NEW) { it.hz0 = HAZE_BY_LAYER[layer]; it.hz1 = hz1; }
         }
       }
       return it;
@@ -438,7 +485,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
       const sgn = right ? -1 : 1;
       for (let i = 0; i < n; i++) {
         const ty = y0 + ((i + 0.1 + R() * 0.8) / n) * (y1 - y0);
-        const layer = right && i % 4 === 1 ? 2 : i % 2 ? 0 : 1;
+        // (with ?wing=new the left wing has its nearest fronds as the right has: THE LEFT WING)
+        const layer = (right || WING_NEW) && i % 4 === 1 ? 2 : i % 2 ? 0 : 1;
         const kinds = layer === 2 ? NEAR : layer ? MID : FAR;
         let kind = kinds[Math.floor(R() * kinds.length)];
         const corner = ty < yc - 0.04 * U || ty > yt + 0.03 * U;
@@ -620,6 +668,8 @@ export function romeFronds(ctx: LightContext): LightHandle {
     head = headLayout(ctx.room, skyQ, lite());
     lines = [head.c0, head.cd, head.c1, head.rail];
     const text = ctx.railText();
+    railFootTo = WING_NEW && text.length ? railWordsFoot() : 0;
+    if (!railFoot) railFoot = railFootTo;
     railEdge = text.length ? Math.max(...text.map((r) => r.right)) : 0;
     photos = ctx.photos('opener', 'palm-sunday');
     // the frame's wings keep outside the far arm's columns and the title's (and a hand's breadth more)
@@ -740,7 +790,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
   let vel = 0;       // the page's speed, px a frame
   let lastSy = window.scrollY;
   /** the picture in hand: where its band stands, its instant, the wind and the pointer at it, and which strips are done */
-  interface Job { top: number; t: number; lat: number; away: number; mph: number; gustMph: number; dir: number; clipTop: number; clipBottom: number; phase: number; ms: number; n: number; frozen: boolean }
+  interface Job { top: number; t: number; lat: number; away: number; mph: number; gustMph: number; dir: number; clipTop: number; clipBottom: number; phase: number; ms: number; n: number; frozen: boolean; sy: number }
   let job: Job | null = null;
   /** what the shown picture was painted for (a still one is painted again only when these have moved) */
   let shownKey = '';
@@ -788,7 +838,10 @@ export function romeFronds(ctx: LightContext): LightHandle {
       if (frozen) { it.p = 0; it.v = 0; }
       else { it.v += (46 * (target - it.p) - 5.5 * it.v) * dt; it.p += it.v * dt; }
     }
-    return { top, t, lat, away, mph, gustMph, dir: lat >= 0 ? 1 : -1, clipTop: head.oc + 10 - top, clipBottom: Math.min(BH, skyline - top), phase: 0, ms: 0, n: 0, frozen };
+    // (a caption coming is followed in about a tenth of a second, so its words are on pale fronds almost at once; one
+    // going, over a third)
+    railFoot += (railFootTo - railFoot) * (still() ? 1 : 1 - Math.exp(-dt / (railFootTo > railFoot ? 0.06 : 0.3)));
+    return { top, t, lat, away, mph, gustMph, dir: lat >= 0 ? 1 : -1, clipTop: head.oc + 10 - top, clipBottom: Math.min(BH, skyline - top), phase: 0, ms: 0, n: 0, frozen, sy };
   }
 
   /** Paint the strips of one phase of the picture in hand into the hidden band; show the band when it is whole. */
@@ -865,6 +918,11 @@ export function romeFronds(ctx: LightContext): LightHandle {
         P.pr = ptr.k > 0.01 ? 90 + 0.1 * it.L : 0;
         pose(it.f, P);
         if (BOX.top - 4 > j.clipBottom || BOX.bottom + 4 < j.clipTop) continue;
+        if (it.hz1 !== undefined && it.hz0 !== undefined) {
+          // (THE LEFT WING: its own colours, taken through the rail's air as its top comes up to the rail's text)
+          const u = still() ? 1 : Math.min(1, Math.max(0, (railFoot + RAIL_PAD + RAIL_RAMP - (BOX.top + j.top - j.sy)) / RAIL_RAMP));
+          tint(it.f, it.hz0 + (it.hz1 - it.hz0) * Math.round(u * u * (3 - 2 * u) * 40) / 40);
+        }
         const l = BOX.left - 4, r = BOX.right + 4;
         for (const tl of mine) {
           if (r < tl.x0 || l > tl.x1) continue;
@@ -959,6 +1017,21 @@ export function romeFronds(ctx: LightContext): LightHandle {
   gov.onChange(() => { resize(); shownKey = ''; wake(); });
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', relayout);
+  // (THE LEFT WING: the rail's caption comes and goes with the photograph in view, and the text's foot with it)
+  if (WING_NEW && 'ResizeObserver' in window) {
+    const again = () => {
+      railFootTo = ctx.railText().length ? railWordsFoot() : 0;
+      wake();
+    };
+    const foot = new ResizeObserver(again);
+    const words = new MutationObserver(again);
+    for (const el of ctx.room.querySelectorAll<HTMLElement>('.rail__now, .rail__instrument')) {
+      foot.observe(el);
+      words.observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
+    }
+    const bar = document.querySelector<HTMLElement>('[data-sitebar]');
+    if (bar) words.observe(bar, { attributes: true, attributeFilter: ['class'] });
+  }
   document.addEventListener('visibilitychange', onVis);
   addEventListener('click', onClick);
   if (!reduced) {
@@ -975,6 +1048,7 @@ export function romeFronds(ctx: LightContext): LightHandle {
     moving: () => moving(),
     state: () => ({
       megapixels: bands.flatMap((b) => b.strips.map((t) => (t.c.width * t.c.height) / 1e6)), pxPerCss: px, tier: gov.tier, still: still(), cover,
+      railFoot, railFootTo, tinted: items.filter((i) => i.hz1 !== undefined).length,
       fronds: items.length, stand: items.filter((i) => i.set === 1).length, standUp, sides: [sideL, sideR], words, lifted, titleLift, titleFoot, painted, pictures, drawMs: cost, phases, period, head, stretch, dismissed,
       photo: aimed, mph: pinWind ?? now.speed * MPH, gustMph: now.gust * MPH, from: now.from, cloud: now.cloud, running: raf !== 0,
     }),
