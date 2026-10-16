@@ -261,6 +261,21 @@ const variants = local ? (room.variants ?? []) : [];
   (() => {
     const el = document.currentScript.previousElementSibling;
     let note = null;
+    // (r10-wymount) `?wymount=old` on a COMPOSITED room is kept for the visit (`?wymount=new` undoes it), and put back
+    // on the address of a later arrival (Enter, a trip), so this script, the room's page and its island all read it
+    if (el && el.dataset.arrivalMove === 'compositor') {
+      try {
+        const u = new URL(location.href);
+        const w = u.searchParams.get('wymount');
+        if (w) sessionStorage.setItem('wymount-switch', w);
+        else if (sessionStorage.getItem('wymount-switch') === 'old') {
+          u.searchParams.set('wymount', 'old');
+          history.replaceState(history.state, '', u);
+        }
+      } catch {
+        /* no storage: the default */
+      }
+    }
     // `?arrival=old` (here or on the islands page, kept for the visit; `?arrival=new` undoes it): a colour arrival
     // clears over the room as it is, as before October 16 (below)
     let old = false;
