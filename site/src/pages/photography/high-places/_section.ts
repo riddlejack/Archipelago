@@ -15,7 +15,11 @@
 //   line above it and is as far away as the more faded of the two; while the two are in inks of different tone
 //   (a change of ground is passing under it: the water's crossing, the foot of a pale part) it is away
 //   altogether, and comes back in the new ink. So it leaves and returns with the rail's lines at every
-//   full-screen scene, whichever module moves them. Its neighbours' styles are read only when something on them,
+//   full-screen scene, whichever module moves them. But where the afternoon's light arrives on the water under the
+//   rail (October 16, 2026), the lines and the instrument's own heading, drawing and About each take an ink of
+//   their own from the water under them (lab/_high-places-dawn.ts, TURN_X; data-water-turn-ink): the two inks
+//   either side of it differ there and it stays, whole, its quieter labels in the ink at full strength.
+//   ?railink=old: away there, as before. Its neighbours' styles are read only when something on them,
 //   or on the rail, has changed. The tone of its ink is on it as data-ink-tone: in a dark ink (a pale ground) its
 //   quieter labels are set in the muted ink at full strength, not thinned, so they keep 4.5:1 (_RailSection.astro).
 // - About opens inline and never moves the page (the lab module holds the page's scroll).
@@ -101,6 +105,8 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   // --- the inks and the fade, from the lines beside it -------------------------------------------------------------------
   const above = rail.querySelector<HTMLElement>('.hp-rail__parts li:last-child');
   const below = rail.querySelector<HTMLElement>('.rail__now');
+  /** the instrument's pieces the water gives an ink of their own under the turn (_lake.ts, RAIL_PIECES) */
+  const pieces = [...box.querySelectorAll<HTMLElement>('.hps__what, .hps__sec > svg, .hps__sec > svg text, .hps-about')];
   const written = new Map<string, string>();
   const put = (name: string, value: string) => {
     if (written.get(name) === value) return;
@@ -112,7 +118,7 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
   const signature = () =>
     !above || !below
       ? ''
-      : [rail.style.cssText, inner.style.cssText, above.style.cssText, below.style.cssText, above.dataset.waterInk, below.dataset.waterInk, above.dataset.hazeOn, below.dataset.hazeOn, above.className, below.className, room.dataset.ink, room.style.getPropertyValue('--ink'), room.style.getPropertyValue('--ink-muted')].join('|');
+      : [rail.style.cssText, inner.style.cssText, above.style.cssText, below.style.cssText, above.dataset.waterInk, below.dataset.waterInk, above.dataset.waterTurnInk, below.dataset.waterTurnInk, pieces.map((p) => p.dataset.waterTurnInk ?? '').join(), above.dataset.hazeOn, below.dataset.hazeOn, above.className, below.className, room.dataset.ink, room.style.getPropertyValue('--ink'), room.style.getPropertyValue('--ink-muted')].join('|');
   let seen = '\u0000';
   let mirrorRaf = 0;
   const mirror = (force = false) => {
@@ -125,11 +131,13 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
     const inkA = ca.getPropertyValue('--ink').trim();
     const inkB = cb.getPropertyValue('--ink').trim();
     const t = tone(inkA);
-    const o = t === tone(inkB) ? Math.min(Number(ca.opacity), Number(cb.opacity)) : 0;
+    // (where the turn is under the rail the inks either side differ, and the instrument has its own: it stays)
+    const turn = !!(above.dataset.waterTurnInk || below.dataset.waterTurnInk || pieces.some((p) => p.dataset.waterTurnInk));
+    const o = turn || t === tone(inkB) ? Math.min(Number(ca.opacity), Number(cb.opacity)) : 0;
     // (the ink changes only while it is away, or within one tone)
     if (box.dataset.inkTone !== t) box.dataset.inkTone = t;
     // (on the lake's water the pale ink only just holds whole, as the dark ink does on a pale ground: _RailSection.astro)
-    const whole = t === 'dark' || inkA.toLowerCase() === DAWN_INK_PALE.ink;
+    const whole = turn || t === 'dark' || inkA.toLowerCase() === DAWN_INK_PALE.ink;
     if (box.hasAttribute('data-ink-whole') !== whole) box.toggleAttribute('data-ink-whole', whole);
     put('--ink', inkA);
     put('--ink-muted', ca.getPropertyValue('--ink-muted').trim());
@@ -145,6 +153,7 @@ function start(hosts: LayerHosts): ((st: LayerState) => void) | null {
         });
     });
     for (const el of [rail, inner, above, below]) mo.observe(el, { attributes: true });
+    for (const el of pieces) mo.observe(el, { attributes: true, attributeFilter: ['data-water-turn-ink'] });
     for (const mq of ['(prefers-reduced-motion: reduce)', '(min-width: 960px)']) matchMedia(mq).addEventListener('change', () => mirror(true));
   }
 
