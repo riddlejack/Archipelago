@@ -101,6 +101,10 @@ const TUNE = { patch: 16, edge: 24, error: 1 };
 const MORPH_BAND = 1.6;
 /** Device pixels a skirt hangs below its patch's edge, beyond the patch's own error. */
 const SKIRT_PX = 3;
+/** Round nine (r9-cliff2): skirts inside a detail window hang as deep as the window's own heights lie off the patches'
+ *  edges (windowEdges). `?skirt=old` (or `?cliff2=old`): as before, the file's error alone. */
+const WINDOW_SKIRT = typeof location === 'undefined'
+  || !['skirt', 'cliff2'].some((k) => new URLSearchParams(location.search).get(k) === 'old');
 /** Detail windows laid at once. */
 const SLOTS = 4;
 /** Bytes of a detail window sent to the GPU a drawn frame (rows in bands; WebGL2 sends a band twice: its own texture, then the copy). */
@@ -157,6 +161,9 @@ interface Level {
   /** The largest twist (a + d - b - c) of a cell split the other way from the grid's diagonal, per node: at the
    *  file's level and finer the grid cuts across such a cell's crease by up to a quarter of it (scaled by q). */
   crease: Float32Array;
+  /** Metres the laid detail windows' heights lie off this level's patch edges at most, per node (0 off a window):
+   *  what a skirt must close there (windowEdges). */
+  edge: Float32Array;
 }
 
 function floatTexture(data: Float32Array, w: number, h: number, rgba = false): DataTexture {
@@ -314,7 +321,7 @@ export function makePatches(o: {
     const cols = Math.max(1, Math.ceil(W / size - 1e-9));
     const rows = Math.max(1, Math.ceil(D / size - 1e-9));
     const n = cols * rows;
-    levels.push({ q, size, cols, rows, min: new Float32Array(n), max: new Float32Array(n), err: new Float32Array(n), crease: new Float32Array(n) });
+    levels.push({ q, size, cols, rows, min: new Float32Array(n), max: new Float32Array(n), err: new Float32Array(n), crease: new Float32Array(n), edge: new Float32Array(n) });
   }
   /** The finest level drawn outside a loaded detail window. */
   let baseLevel = 0;
@@ -670,7 +677,16 @@ export function makePatches(o: {
     patchData.a[o4 + 3] = k;
     // the skirt hangs at least twice the error the node is drawn with (its own, or its parent's while morphing)
     const parent = l + 1 < count ? levels[l + 1].err[(iz >> 1) * levels[l + 1].cols + (ix >> 1)] : 0;
-    patchData.b[o4] = Math.max(L.err[iz * L.cols + ix], parent * k);
+    let skirt = Math.max(L.err[iz * L.cols + ix], parent * k);
+    // (inside a detail window: the deepest a window's heights lie off this node's edges, its parent's or its
+    // grandparent's, so a neighbour a level or two coarser is closed whichever side of the join stands higher)
+    if (windowEdgeOn) {
+      for (let a = 0, lx = ix, lz = iz; a < 3 && l + a < count; a++, lx >>= 1, lz >>= 1) {
+        const La = levels[l + a];
+        skirt = Math.max(skirt, La.edge[lz * La.cols + lx]);
+      }
+    }
+    patchData.b[o4] = skirt;
     n++;
     // the border's cells under it: its level and morph, for the cut faces' top edge
     const c0 = Math.round((box.x0 + W / 2) / cell);
@@ -720,6 +736,76 @@ export function makePatches(o: {
     (geometry.getAttribute('cdlodNode') as InstancedBufferAttribute).needsUpdate = true;
     borderTex.needsUpdate = true;
     return true;
+  };
+
+  // ---- the windows' joins (round nine, r9-cliff2)
+  // A node's error (above) is the file's: at the file's level and finer it is nil, so inside a detail window a skirt
+  // hung only SKIRT_PX. But the window's own samples are finer than the file's, and where a patch edge a level coarser
+  // than its neighbour crosses a cliff's lip it skips samples that stand metres off its straight line: the join opened
+  // into a thin wedge down the face, sky and sea showing through (Sand to sea's cape, the blue specks on the faces
+  // at 1:1). So when windows are laid, each level's patch edges over them are walked at the window's spacing and the
+  // most the drawn heights (hf.heightAt, the vertex stage's rule) lie off each edge's quads is kept per node; a skirt
+  // hangs at least that. The split rule (need) is untouched: no node is drawn finer or coarser for it. A skirt is a
+  // curtain under its edge, inside the ground (a heightfield has no overhang), so a deeper one shows only in a gap.
+  let windowEdgeOn = false;
+  let windowEdgeMs = 0;
+  const windowEdges = (): void => {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    for (const L of levels) L.edge.fill(0);
+    windowEdgeOn = WINDOW_SKIRT && hf.windows.length > 0;
+    if (!windowEdgeOn) return;
+    for (const w of hf.windows) {
+      const [wx0, wz0, wx1, wz1] = w.rect;
+      const step = w.spacing;
+      // the finest level whose quads skip the window's samples; every coarser level's node edges lie on its lines
+      let lb = 0;
+      while (lb < count && Math.round(levels[lb].q / step) < 2) lb++;
+      if (lb >= count) continue;
+      const Sb = levels[lb].size;
+      // one line of edges, constant z (alongX) or constant x: the drawn heights along it at the window's spacing,
+      // read once, then each level whose node edges include the line takes its quads' worst deviation from them
+      const hs = new Float32Array(Math.ceil(Math.max(W, D) / step) + 2);
+      const line = (k: number, alongX: boolean): void => {
+        const fixed = Math.min((alongX ? -D / 2 : -W / 2) + k * Sb, alongX ? D / 2 : W / 2);
+        const base = alongX ? -W / 2 : -D / 2, end = alongX ? W / 2 : D / 2;
+        const lo = alongX ? wx0 : wz0, hi = alongX ? wx1 : wz1;
+        const c0 = Math.max(0, Math.floor((lo - base) / step)), c1 = Math.min(Math.floor((end - base) / step + 1e-6), Math.ceil((hi - base) / step));
+        for (let c = c0; c <= c1; c++) {
+          const sp = Math.min(base + c * step, end);
+          hs[c - c0] = alongX ? hf.heightAt(sp, fixed) : hf.heightAt(fixed, sp);
+        }
+        for (let l = lb; l < count; l++) {
+          const L = levels[l];
+          const per = 2 ** (l - lb); // (this level's node edges lie on every per-th line)
+          if (k % per !== 0) continue;
+          const kk = k / per; // the node row (alongX) or column on the line's +side
+          const m = Math.round(L.q / step);
+          // quads on this level's grid: from the first quad corner at or before c0
+          for (let qa = Math.floor(c0 / m) * m; qa < c1; qa += m) {
+            const a = Math.max(qa, c0), b = Math.min(qa + m, c1);
+            if (b - a < 2) continue;
+            const ha = hs[a - c0], hb = hs[b - c0];
+            let dev = 0;
+            for (let c = a + 1; c < b; c++) dev = Math.max(dev, Math.abs(hs[c - c0] - (ha + ((hb - ha) * (c - a)) / (b - a))));
+            if (dev <= 0) continue;
+            const along = Math.floor((qa * step) / L.size + 1e-9);
+            const cols = alongX ? L.cols : L.rows;
+            if (along >= cols) continue;
+            const rowsAcross = alongX ? L.rows : L.cols;
+            for (const r of [kk, kk - 1]) {
+              if (r < 0 || r >= rowsAcross) continue;
+              const ni = alongX ? r * L.cols + along : along * L.cols + r;
+              if (dev > L.edge[ni]) L.edge[ni] = dev;
+            }
+          }
+        }
+      };
+      const kz0 = Math.max(0, Math.ceil((wz0 + D / 2) / Sb - 1e-9)), kz1 = Math.floor((Math.min(wz1, D / 2) + D / 2) / Sb + 1e-9);
+      for (let k = kz0; k <= kz1; k++) line(k, true);
+      const kx0 = Math.max(0, Math.ceil((wx0 + W / 2) / Sb - 1e-9)), kx1 = Math.floor((Math.min(wx1, W / 2) + W / 2) / Sb + 1e-9);
+      for (let k = kx0; k <= kx1; k++) line(k, false);
+    }
+    windowEdgeMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
   };
 
   // ---- detail windows
@@ -774,6 +860,7 @@ export function makePatches(o: {
     const kept = loaded.slice(Math.max(0, loaded.length - nSlots));
     for (const w of hf.windows.slice()) if (!kept.includes(w)) hf.removeWindow(w.name);
     for (const w of kept) hf.addWindow(w);
+    windowEdges();
     let finestSpacing = spacing;
     slots.forEach((s, k) => {
       const w = kept[k] ?? null;
@@ -871,7 +958,7 @@ export function makePatches(o: {
     tick,
     detail,
     height,
-    info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name) }),
+    info: () => ({ patches: n, levels: count, quad0, windows: hf.windows.map((w) => w.name), windowEdgeMs: Math.round(windowEdgeMs * 10) / 10 }),
     dispose: () => {
       for (const s of state.values()) s.loading?.abort();
       for (const t of texOf.values()) t.dispose();

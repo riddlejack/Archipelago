@@ -261,8 +261,8 @@ export function rockSurface(o: RockOptions) {
       const bedTone = fract(sin(bedId.mul(12.9898)).mul(43758.5453)).sub(0.5);
       const open = smoothstep(-0.15, 0.45, noise.at(p.x.mul(0.06).add(bedId.mul(17.31)), p.z.mul(0.06).add(bedId.mul(29.77))).z);
       const jointSeen = smoothstep(1.0, 3.0, float(0.9).div(footprint));
-      const joint = float(1).sub(smoothstep(0.0, 0.09, bedAt).mul(smoothstep(1.0, 0.88, bedAt))).mul(open).mul(faceC).mul(jointSeen);
-      const ledge = smoothstep(0.09, 0.2, bedAt).mul(smoothstep(0.34, 0.2, bedAt)).mul(open).mul(faceC).mul(jointSeen); // the lip
+      const joint = float(1).sub(smoothstep(0.0, 0.09, bedAt).mul(smoothstep(1.0, 0.88, bedAt))).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1);
+      const ledge = smoothstep(0.09, 0.2, bedAt).mul(smoothstep(0.34, 0.2, bedAt)).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1); // the lip
       const n = normalize(N.add(slope.mul(0.85)).add(vec3(0, ledge.mul(0.5), 0)));
 
       // colour
