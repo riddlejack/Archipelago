@@ -321,7 +321,11 @@ fn tufts(m: vec2f, near: f32) -> vec2f {
   return o;
 }
 // the ground at G (device px on the page), base: what was drawn there with no trail
+// (r10-wypolish) the trail's share at the last ground() (0 off it), for the sketch's offsets: they are the ground's,
+// not the trail's, whose dust is the measured pale
+var<private> gT: f32;
 fn ground(base: vec3f, G: vec2f, row: i32) -> vec3f {
+  gT = 0.0;
   let tr = trackAt(row);
   if (tr.b <= 0.004) { return base; }
   let wide = (tr.g - tr.r) / u.pxm;
@@ -371,6 +375,7 @@ fn ground(base: vec3f, G: vec2f, row: i32) -> vec3f {
     let tf = tufts(m, near);
     dust = mix(dust * (1.0 - 0.1 * tf.y * near), u.pale.rgb * vec3f(1.08, 1.06, 0.94), tf.x * 0.6);
   }
+  gT = t;
   return mix(base, dust * light, t);
 }
 struct Out { @location(0) c: vec4f, @location(1) h: vec4f };
@@ -407,8 +412,10 @@ fn skStage(y: f32) -> f32 {
   let mk = textureLoad(hgt, p, 0);
   if (sk.dbg > 0.5) { return vec4f(mk.r, mk.g, 0.0, 1.0); }
   // the offset: the ground's (off) and a crown's (offC)
-  var c = clamp(textureLoad(col, p, 0).rgb + mix(sk.off.rgb, sk.offC.rgb, mk.r), vec3f(0.0), vec3f(1.0));
-  if (u.trail > 0.5 && mk.r < 0.999) { c = mix(ground(c, pos.xy + u.origin, p.y), c, mk.r); }
+  let raw = textureLoad(col, p, 0).rgb;
+  let o3 = mix(sk.off.rgb, sk.offC.rgb, mk.r);
+  var c = clamp(raw + o3, vec3f(0.0), vec3f(1.0));
+  if (u.trail > 0.5 && mk.r < 0.999) { let tr = ground(raw, pos.xy + u.origin, p.y); c = mix(clamp(tr + o3 * (1.0 - gT), vec3f(0.0), vec3f(1.0)), c, mk.r); }
   if (sk.evOn > 0.5) {
     let s = skStage(pos.y + u.origin.y);
     if (s > 0.0) {

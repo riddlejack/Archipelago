@@ -955,7 +955,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // sage's shade records (each crown an ellipse on the page; its long shade the crown swept down the page away from the
   // low sun, as far as the night pass's march would find it). ?skOff=r,g,b (sRGB levels) ?skShade=0
   const offArg = (k: string, d: string): [number, number, number] => ((q.get(k) ?? d).split(',').map(Number).map((v) => (Number.isFinite(v) ? v / 255 : 0)).concat([0, 0, 0]).slice(0, 3)) as [number, number, number];
-  const SK_OFF = offArg('skOff', '0,-1,6'), SK_OFF_C = offArg('skOffC', '-2.5,-3,-0.5'), SK_DEBUG = q.get('skDebug') === '1';
+  const SK_OFF = offArg('skOff', '-9.5,-10,0'), SK_OFF_C = offArg('skOffC', '-7,-7,-3.5'), SK_DEBUG = q.get('skDebug') === '1';
   const SK_SHADE = num('skShade', 1) !== 0;
   // the dust a little darker: the strips' prints, stones and tufts (left out of the sketch: they are under its pixels)
   // darken their dust by about 5% on the whole (measured at 1:1, y 9,400 and 14,200, under the rail) ?skDust=
@@ -963,6 +963,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const skMaskCv = document.createElement('canvas'), skShadeCv = document.createElement('canvas');
   let inkScratch: HTMLCanvasElement | null = null;
   const SK_BLUR = num('skBlur', 1.5);
+  const SK_CROWN = num('skCrown', 0.75);
   const sunNEp: [number, number] = [Math.cos(LOW_SUN.az * RAD), Math.sin(LOW_SUN.az * RAD)];
   const tanLow = Math.tan(LOW_SUN.alt * RAD);
   /** the night pass's ray (_wyoming-room-night.ts, the bake: tanE) at stage s, under the sunset hold */
@@ -1037,7 +1038,9 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     }
     c.globalCompositeOperation = 'lighter';
     c.fillStyle = 'rgb(255,0,0)';
-    for (let i = 0; i < crowns.length; i += 6) { c.beginPath(); c.ellipse(crowns[i], crowns[i + 1], crowns[i + 2], crowns[i + 3], 0, 0, Math.PI * 2); c.fill(); }
+    // (the crown's width from its shade's foot is about a third over its leaves': at the trail's edge the overshoot
+    // kept the trail off a disc of bare ground beside the plant; the crown is taken in to SK_CROWN of that width)
+    for (let i = 0; i < crowns.length; i += 6) { const rx = crowns[i + 2]; c.beginPath(); c.ellipse(crowns[i], crowns[i + 1], rx * SK_CROWN, crowns[i + 3] - (1 - SK_CROWN) * rx * sinP, 0, 0, Math.PI * 2); c.fill(); }
     c.globalCompositeOperation = 'source-over';
     sketchStat.crowns.push(crowns.length / 6);
     return c.getImageData(0, 0, bw, bh).data;
