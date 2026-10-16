@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, abs, cross, dFdx, dFdy, dot, float, min, mix, normalWorld, normalWorldGeometry, normalize, positionWorld, saturate, smoothstep, texture, transformNormalToView, vec2, vec3, vec4,
 } from 'three/tsl';
-import { type CapeSheets, capeDaylight, capeInside, capeStoneSeen, capeSurface } from './cape-ground';
+import { type CapeSheets, capeDaylight, capeInside, capeSurface } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
 import { CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
@@ -185,16 +185,17 @@ export function createGroundMaterial(o: GroundOptions) {
   // the ground's slope over about 8 m (the half-metre sheet's normal read four sizes down): a ledge on a cliff is
   // steep ground at that size, a slope on the cape's tops is not
   const broadK = smoothstep(0.7, 0.85, normalize(texture(sheet(o.normal), uvS).level(float(4)).xyz.mul(2).sub(1)).y);
-  const capeK = o.cape
+  const capeK0 = o.cape
     ? capeInside(o.cape, xs).mul(A.b).mul(LAB_CAPEK).mul(CLIFF_OLD ? smoothstep(0.55, 0.8, normalWorld.y) : smoothstep(0.55, 0.8, upright).mul(broadK))
       .mul(float(1).sub(sandK)).mul(smoothstep(0.4, 1.6, p.y))
-      // (and none where the sheets hold no stone: the orthophoto's black shore, cape-ground.ts capeStoneSeen; round nine)
-      .mul(CLIFF_SHADE_OLD ? float(1) : capeStoneSeen(o.cape, xs, zs))
     : float(0);
   const cape = o.cape ? capeSurface({
     sheets: o.cape, xs, zs, layout: o.layout, macroNormal, noise: o.noise, rockTone: o.rockTone, sunDir: o.sunDir,
-    stoneTile: o.stone === 'grown' ? null : o.rockTile, shows: capeK,
+    stoneTile: o.stone === 'grown' ? null : o.rockTile, shows: capeK0,
   }) : null;
+  // (and none where the sheets hold no stone: the orthophoto's black shore, cape-ground.ts stoneSeen; round nine. Read
+  // from the bare tone the cape's branch reads anyway, so it costs no tap across the screen)
+  const capeK = cape && !CLIFF_SHADE_OLD ? capeK0.mul(cape.stoneSeen) : capeK0;
   // The foothills' ochre gives way to the cape's limestone over a few hundred metres and along no line: the bake's
   // own weight (aux.b) steps where the measured ground begins, which would draw a ruled edge down a cliff.
   const limestone = smoothstep(o.capeFromX - 330, o.capeFromX + 60, xs.add(turn));

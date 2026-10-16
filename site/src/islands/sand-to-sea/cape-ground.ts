@@ -142,7 +142,7 @@ export function capeSurface(o: CapeOptions) {
   const inXs = property('float'), inZs = property('float'), inMacro = property('vec3'), inShows = property('float');
   const pxX = property('vec3'), pxY = property('vec3'); // the pixel's reach on the ground, across and down
   const outColor = property('vec3'), outN = property('vec3'), outRough = property('float'), outKept = property('float');
-  const outVeg = property('float'), outRelief = property('float');
+  const outVeg = property('float'), outRelief = property('float'), outSeen = property('float');
   const ab = o.layout !== 'b';
   /** the slab's (xs, zs) change over a world step (dx, dz): t and a, (dx, -dz); b, (-dz, -dx) */
   const slabStep = (r: any) => (ab ? vec2(r.x, r.z.negate()) : vec2(r.z.negate(), r.x.negate()));
@@ -164,6 +164,7 @@ export function capeSurface(o: CapeOptions) {
     outKept.assign(1);
     outVeg.assign(0);
     outRelief.assign(0);
+    outSeen.assign(1);
     If(inShows.greaterThan(0), () => {
       // the sheets' u runs along x from the rectangle's first sample; v down the image (row 0 is the front edge, z = 0, and
       // three flips images on the way in)
@@ -273,6 +274,12 @@ export function capeSurface(o: CapeOptions) {
       outKept.assign(float(1).sub(castShade.mul(0.85)));
       outVeg.assign(veg);
       outRelief.assign(relief);
+      // 0 where the sheets hold no stone to lay (round nine, r9-cliff): along the shore the orthophoto's bare-stone tone
+      // (carried under the maquis) is near black, the flight's shade under the cliffs and the sea's dark water taken in
+      // where the survey's land meets it (about 2% of the land's texels, all at the shore). Laid as albedo, that was the
+      // black shadow in the lower left of Jack's view of October 15, with no caster at the island's sun; ground.ts gives such ground rock.ts's stone.
+      // Lit bare limestone stands at 0.15 to 0.3 (linear luminance before the grade; the sheet's median 0.23).
+      outSeen.assign(smoothstep(0.035, 0.085, dot(bareTone, vec3(0.2126 / STONE_GRADE[0], 0.7152 / STONE_GRADE[1], 0.0722 / STONE_GRADE[2]))));
     });
     return float(0);
   })();
@@ -286,6 +293,8 @@ export function capeSurface(o: CapeOptions) {
     sunKept: outKept.add(gate),
     veg: outVeg.add(gate),
     relief: outRelief.add(gate),
+    /** 0..1, whether the sheets hold stone here (0 on the orthophoto's black shore: ground.ts lays rock.ts's stone) */
+    stoneSeen: outSeen.add(gate),
     leafLit: vec3(...LEAF_LIT),
     /** the share of the sky's light this ground takes (ground.ts: aoNode) */
     skyShare: CAPE_SKY,
@@ -295,21 +304,6 @@ export function capeSurface(o: CapeOptions) {
 }
 
 /** Where the cape's sheets apply (1 inside their rectangle), from the slab's own x. */
-/**
- * 0 where the cape's sheets hold no stone to lay (round nine, r9-cliff): along the shore the orthophoto's bare-stone
- * tone (cape-tones.png, carried under the maquis) is near black, the flight's shade under the cliffs and the sea's dark
- * water taken in where the survey's land meets it (about 2% of the land's texels, all at the shore). The cape's ground
- * laid that there as albedo: the black shadow in the lower left of Jack's view of October 15, with no caster at the island's sun. Such ground takes
- * rock.ts's stone. Lit bare limestone stands at 0.15 to 0.3 (linear luminance; the sheet's median 0.23).
- */
-export function capeStoneSeen(sheets: CapeSheets, xs: any, zs: any) {
-  const { rect, tones } = sheets.meta;
-  const u = xs.sub(rect.x0).div(rect.cell).add(0.5).div(rect.nx);
-  const v = float(1).sub(zs.sub(rect.z0).div(rect.cell).add(0.5).div(rect.nz));
-  const t = texture(sheets.tones, vec2(u.clamp(0.5 / tones.nx, 1 - 0.5 / tones.nx).mul(0.5), v)).rgb;
-  return smoothstep(0.035, 0.085, dot(t, vec3(0.2126, 0.7152, 0.0722)));
-}
-
 export function capeInside(sheets: CapeSheets, xs: any) {
   const { rect } = sheets.meta;
   return smoothstep(rect.x0, rect.x0 + 8, xs).mul(smoothstep(rect.x1, rect.x1 - 2, xs));
