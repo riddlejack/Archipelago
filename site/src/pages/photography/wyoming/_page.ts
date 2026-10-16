@@ -11,13 +11,26 @@
 // Switches: ?tilt=0 starts past the move (the photograph off, the page free on the ground; for checks that scroll by
 // script); ?ground=0 leaves the ground out (the photograph stays the first screen of a plain page); ?day=0 leaves the
 // sun path out; ?cat=0 the caterpillar; and the ground's own (lab/_wyoming-room.ts, head): ?top= ?trail=0 ?ppm= ...
+// (p-wyoming; phones report B2, October 16) The ground starts only where the room's pieces can run: a WebGPU adapter
+// AND device (lab/_wyoming-room.ts roomGpu), not `navigator.gpu` alone. Elsewhere (no adapter, no WebGPU, ?ground=0,
+// or the room failing on the way) the page is the PLAIN PAGE (`plainPage`): the photographs on the olive, the open
+// stretches the scenes would fill closed up (_Wyoming.astro, [data-wy-plain]). ?plain=old: as before (the room tried
+// in every browser, the stretches left open).
 import { createCaterpillar } from '../../lab/_wyoming-caterpillar';
-import { startRoom } from '../../lab/_wyoming-room';
+import { NO_WEBGPU, roomGpu, startRoom } from '../../lab/_wyoming-room';
 import { setEvening } from '../../lab/_wyoming-room-night';
 import { createInks, DARK, LIGHT, lum, measure } from './_ink';
 
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
+
+/** (p-wyoming) The page without its scenes: the open stretches (_room.ts OPEN), which hold nothing but the ground the
+ *  room draws, close up, so no whole screen of plain olive stands where a scene would have been (the ride's title and
+ *  the link to the next room stay, in the flow). ?plain=old: the stretches left open, as before. */
+function plainPage(root: HTMLElement, q: URLSearchParams): void {
+  root.dataset.wy = 'none';
+  if (q.get('plain') !== 'old') root.dataset.wyPlain = '1';
+}
 
 function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boolean, arrived?: Promise<void>): void {
   const cover = document.getElementById('cover') as HTMLImageElement | null;
@@ -232,8 +245,9 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)
     onPicture: (k, top, h, canvas) => { inks?.add(k, measure(canvas, words.left * dpr, 0, (words.right - words.left) * dpr, canvas.height, top, h)); titleInk(k, top, h, canvas); },
   }).catch((e) => {
-    root.dataset.wy = 'none';
-    console.error(e);
+    plainPage(root, q);
+    if ((e as Error)?.name === NO_WEBGPU) console.info((e as Error).message);
+    else console.error(e);
   });
 }
 
@@ -334,6 +348,8 @@ function aheadOfScroll(root: HTMLElement): void {
     return b;
   };
   window.addEventListener('resize', () => { boxes = null; });
+  // (p-wyoming) and when the plain page closes up the open stretches (the boxes below them move up)
+  new MutationObserver(() => { boxes = null; }).observe(root, { attributes: true, attributeFilter: ['data-wy-plain'] });
   const fetched = new WeakSet<HTMLImageElement>(), decoded = new WeakSet<HTMLImageElement>();
   let lastY = window.scrollY, lastT = performance.now(), v = 0, queued = false;
   const tick = (): void => {
@@ -380,10 +396,17 @@ export function mountWyoming(): void {
   // (after the caterpillar: its strip has its height, so the page's height is the layout's)
   if (root && q.get('ground') !== '0') {
     const hold = holdArrival(q);
-    if (q.get('wymount') === 'old') afterArrival(q).then(() => { mountGround(root, q, hold.intent); hold.release(); });
-    else { const arrived = afterArrival(q); afterLaunch(q).then(() => { mountGround(root, q, hold.intent, arrived); hold.release(); }); }
+    // (p-wyoming) the probe runs beside the arrival's wait; the ground starts on a yes, the page is plain on a no
+    const can: Promise<boolean> = q.get('plain') === 'old' ? Promise.resolve(true) : roomGpu();
+    const go = (arrived?: Promise<void>) => ([, ok]: [void, boolean]): void => {
+      if (ok) mountGround(root, q, hold.intent, arrived);
+      else plainPage(root, q);
+      hold.release();
+    };
+    if (q.get('wymount') === 'old') void Promise.all([afterArrival(q), can]).then(go());
+    else { const arrived = afterArrival(q); void Promise.all([afterLaunch(q), can]).then(go(arrived)); }
   }
-  else if (root) root.dataset.wy = 'none';
+  else if (root) plainPage(root, q);
 
   const host = document.querySelector<HTMLElement>('[data-slot="rail-day"]');
   const times = JSON.parse(document.querySelector('[data-wy-times]')?.textContent ?? '{}') as Record<string, number>;

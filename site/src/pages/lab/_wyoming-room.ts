@@ -97,6 +97,38 @@ export interface RoomOptions {
   onPicture?: (k: number, top: number, height: number, canvas: HTMLCanvasElement) => void;
 }
 
+/** (p-wyoming; phones report B2, October 16) Whether the room's own pieces can run in this browser. They are WebGPU
+ *  through and through (the wind, the night, the river, the move: WGSL on the engine's device), so they need a WebGPU
+ *  ADAPTER and a DEVICE, not only `navigator.gpu`. A browser that advertises WebGPU and gives no adapter (the iOS
+ *  simulator's Safari did) had the island engine fall back to WebGL2, the pieces threw (`a.createShaderModule`), and
+ *  the open stretches the scenes fill stayed whole screens of plain olive. Asked once, as the engine asks
+ *  (renderer.ts hasWebGPU: high-performance), the device destroyed at once; a probe that has not answered in 4 s is a
+ *  no. ?webgl (the engine's WebGL2 backend): no. The page (photography/wyoming/_page.ts) starts the room only on a yes,
+ *  and is a plain page of the photographs otherwise. */
+let gpuProbe: Promise<boolean> | null = null;
+export function roomGpu(): Promise<boolean> {
+  if (gpuProbe) return gpuProbe;
+  const api = (navigator as any).gpu;
+  if (!api || new URLSearchParams(location.search).has('webgl')) return (gpuProbe = Promise.resolve(false));
+  const ask = (async (): Promise<boolean> => {
+    try {
+      const adapter = await api.requestAdapter({ powerPreference: 'high-performance' });
+      if (!adapter) return false;
+      const device = await adapter.requestDevice();
+      if (!device) return false;
+      device.destroy?.();
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  return (gpuProbe = Promise.race([ask, new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]));
+}
+
+/** What startRoom throws when the engine came up on WebGL2 after all (a device the probe got and the engine did not):
+ *  the room's pieces cannot run there, and the page goes plain without logging an error */
+export const NO_WEBGPU = 'NoWebGPU';
+
 export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // (r10-wyroom) The page is held from the loading's start, so a failure anywhere in it (the room's own modules ask
   // for a WebGPU device: on the WebGL2 backend the wind's shader module throws) must let the page go, or the page
@@ -286,6 +318,13 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   ctx.rig.locked = true;
   handle.pause();
   note('mounted');
+  // (p-wyoming) the engine on WebGL2: the room's pieces would throw at their first shader module; say so plainly
+  if (!(ctx.renderer as any).backend?.device) {
+    cover.style.position = 'absolute';
+    state = 'end';
+    void handle.dispose().catch(() => undefined);
+    throw Object.assign(new Error('the Wyoming room needs a WebGPU device; the island engine is on WebGL2'), { name: NO_WEBGPU });
+  }
   const cam = ctx.camera as PerspectiveCamera;
   const wy = (window as any).__wyoming;
   cutGiven(wy.info().cut);

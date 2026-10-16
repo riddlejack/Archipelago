@@ -13,7 +13,8 @@
 // lab/_wyoming-room-ending.ts (a night GRADE over the island's day scene, not a relighting).
 // Not built (and not faked): the fly cast re-seated on
 // the water (the old cast scene is out of its slot unless ?cast=1), phones, and reduced
-// motion beyond the photograph and then still ground. Without WebGPU the photograph is the first screen of a plain page.
+// motion beyond the photograph and then still ground. Without WebGPU (an adapter and a device, _page.ts) the photograph is
+// the first screen of a plain page, its open stretches closed up ([data-wy-plain], below).
 import Room from '../../../components/room/Room.astro';
 import SiteHead from '../../../components/SiteHead.astro';
 import { share } from '../../../lib/share';
@@ -307,6 +308,40 @@ const hours = Object.fromEntries(
       left: 16px;
       font-size: 34px;
     }
+  }
+  /* (p-wyoming; phones report B2, October 16) The plain page (_page.ts plainPage: no WebGPU adapter or device,
+     ?ground=0, or the room failing on the way): the open stretches hold nothing but the ground the room draws, so they
+     close up. The empty ones go; the ride's keeps its title and the foot its link, in the flow with a gap round each,
+     on the column's own edges. ?plain=old: as before. */
+  .room[data-room='wyoming'][data-wy-plain] .wy-open {
+    height: auto !important;
+    padding: 12vh 24px 4vh;
+  }
+  .room[data-room='wyoming'][data-wy-plain] .wy-open:empty {
+    display: none;
+  }
+  .room[data-room='wyoming'][data-wy-plain] .wy-foot {
+    padding-bottom: 12vh;
+  }
+  .room[data-room='wyoming'][data-wy-plain] .wy-open__title,
+  .room[data-room='wyoming'][data-wy-plain] .wy-next {
+    position: static;
+    display: inline-block;
+  }
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'][data-wy-plain] .wy-open {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+  }
+  /* (p-wyoming; phones report B3) The captions under the photographs (drawn under 960 px; a wider window reads them in
+     the rail) take the rail's light inks (_ink.ts LIGHT, the rail's on the plain olive). The shell's day inks were made
+     for a pale ground: on this olive (rgb 111 106 85, relative luminance 0.143) the caption's #504e3b was 1.5:1 and the
+     place name's accent #564f00 1.5:1; now 4.6:1 and 4.9:1. No dark ink can reach 4.5:1 on that olive (black: 3.9:1). */
+  .room[data-room='wyoming'] .photo__caption {
+    --ink: #fdfbf3;
+    --ink-muted: #f1ede0;
+    --accent: #fbf3d6;
   }
   /* The rail's inks are chosen from the painted ground under it (_ink.ts) and switch at once: no easing on them,
      which would put a half-way grey on the ground. */
