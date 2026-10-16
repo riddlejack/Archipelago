@@ -118,11 +118,13 @@ const WAKE_LAID = { fine: 0.62, centre: 0.34, side: 0.22, apart: 1.9, long: 2.6,
  *  first third's stretch differs from the water at rest, at 1 and 3 s, by 3.7 and 5.3 levels on the photograph's
  *  water against 3.8 and 5.8, and by 4.8 and 7.1 on the lake against 4.2 and 5.8 (2.4 deep and the wake's size,
  *  it was 2.3 and 2.9 on the photograph's: by three seconds calmer than the rest of the wake; twice the size, the
- *  lake's first stones were fat lenses). The furrow comes back from UNTIL to TO seconds (the stones
- *  going back to the wake's own), and only where the pointer goes faster than V0 CSS px a second (whole from V1):
+ *  lake's first stones were fat lenses). The furrow comes back from UNTIL to TO seconds (the stones going back to
+ *  the wake's own; over 0.33 to 0.5 s the stretch where both were laid stirred 23% more than the wake had there at
+ *  1 s, and 38% at 3 s; over 0.33 to 0.4, 11% and 20%, and the wake beyond it as before, 4.3 and 10.0 levels against
+ *  4.3 and 9.8). All this only where the pointer goes faster than V0 CSS px a second (whole from V1):
  *  a slow drag, and the rest of every wake, are laid as above. (Measured headless at 1:1 on both waters, 2000 px
  *  a second at moves 8 and 16 ms apart, on a clock held frame by frame: the session's hpwake-tools.) */
-const WAKE_YOUNG = { until: 0.33, to: 0.5, ring: 60, ringRadius: 1.2, ringDepth: 5.4, v0: 350, v1: 800 };
+const WAKE_YOUNG = { until: 0.33, to: 0.4, ring: 60, ringRadius: 1.2, ringDepth: 5.4, v0: 350, v1: 800 };
 /** The look-up never moves further than this, image px across and rows up or down (a soft limit: the water's own
  *  rings, which move it by a fraction of these, are as they were; the fresh furrow's walls, which moved it by
  *  several times as much, are held to what a steep ripple gives back). */
