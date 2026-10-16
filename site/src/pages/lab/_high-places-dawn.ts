@@ -137,8 +137,8 @@ const INK_FADE = 0.02;
  *  text the band is under (its text's foot past INK_PALE - INK_FADE, its top short of INK_DARK + INK_FADE) is in
  *  pure white or in the room's black (the Hold still scene's ink), whichever holds better on the water under its
  *  text now: the median linear luminance there against TURN_X, where the two hold equally (white's 1.05 / (L + 0.05)
- *  is black's (L + 0.05) / 0.05 at L = 0.179), TURN_HYST either side of it once a block has an ink, so a block resting
- *  on the crossover keeps it. The colour changes in place (TURN_MS, the CSS in _HighPlaces.astro), never by
+ *  is black's (L + 0.05) / 0.05 at L = 0.179), TURN_HYST either side of it once a block has an ink (white holds 4.5:1
+ *  on the median to 0.183, black from 0.175: no wider), so a block on the crossover keeps it. The colour changes in place (TURN_MS, the CSS in _HighPlaces.astro), never by
  *  going away. Outside the band, the inks above, whole. ?railink=old: the blocks away through the band, as before.
  *  Measured on the painted water at 2000 x 1200 (pol-hprail): under a line in the band the median runs from 0.125
  *  to 0.26 and the 99th percentile to 0.29, and the same place on the stretch is up to 0.07 brighter at 1440 x 900
@@ -146,7 +146,7 @@ const INK_FADE = 0.02;
 const TURN_WHITE = { ink: '#ffffff', muted: '#ffffff' } as const;
 const TURN_BLACK = { ink: '#000000', muted: '#000000' } as const;
 const TURN_X = 0.179;
-const TURN_HYST = 0.006;
+const TURN_HYST = 0.004;
 /** The water under the rail where the band is near it, read off the canvas as it is drawn, never with a stall: the
  *  rail's text columns of the frame just drawn are copied down (blitFramebuffer) to TURN_COLS samples across and a
  *  row each TURN_STEP px of page, read into a buffer behind a fence, and taken a frame or two later, once the fence
@@ -856,6 +856,12 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     // (a block hidden to the eye, a few px across, is no type on the ground)
     typeBox = typeBox.filter((b) => b.right - b.left > 4 && b.bottom - b.top > 4);
     pieces = opts.railPieces ? [...host.querySelectorAll<HTMLElement>(opts.railPieces)].map((el) => ({ el, text: textLines(el), lead: 0 })) : [];
+    railInner = typeBox.find((b) => b.sticky)?.el.closest<HTMLElement>('.rail__inner') ?? null;
+    {
+      const sh = railShift();
+      for (const b of typeBox) if (b.sticky) b.text = unshift(b.text, sh);
+      for (const p of pieces) p.text = unshift(p.text, sh);
+    }
     rows();
     columns();
     if (textWatch) {
@@ -1086,13 +1092,26 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
     }
     return [t, b];
   };
+  /** The pinned rail is moved down while the site bar is back over the window (Room.astro: a transform, eased): its
+   *  words stand that far under where they were measured. Read only while the band is near the rail. */
+  let railInner: HTMLElement | null = null;
+  const railShift = () => {
+    if (!railInner) return 0;
+    const m = /^matrix(3d)?\(([^)]+)\)$/.exec(getComputedStyle(railInner).transform);
+    if (!m) return 0;
+    const v = m[2].split(',').map(Number);
+    return (m[1] ? v[13] : v[5]) || 0;
+  };
+  /** the boxes of a block's words with the rail's shift taken out (they are kept as with the bar away) */
+  const unshift = (text: Lines, sh: number): Lines => (sh ? text.map((q) => [q[0], q[1] - sh, q[2], q[3] - sh] as [number, number, number, number]) : text);
   /** a line of the rail's text whose words have changed (the caption) is measured again on the next frame */
   let textDirty = false;
   const textWatch = 'MutationObserver' in window ? new MutationObserver(() => (textDirty = true)) : null;
   const rewords = () => {
     textDirty = false;
-    for (const b of typeBox) if (b.sticky) b.text = textLines(b.el);
-    for (const p of pieces) p.text = textLines(p.el);
+    const sh = railShift();
+    for (const b of typeBox) if (b.sticky) b.text = unshift(textLines(b.el), sh);
+    for (const p of pieces) p.text = unshift(textLines(p.el), sh);
     rows();
     columns();
   };
@@ -1126,9 +1145,13 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
   const inks = (y: number) => {
     const footWin = foot - y; // the foot in the window
     const railTo = railFoot() - y;
+    // (the rail's words in the window, where the bar has moved them: the page y of a word is ry + its top)
+    let ry = y;
     if (!railOld) {
       take();
       if (textDirty) rewords();
+      const sp = turnSpan();
+      if (sp && lightU && y + railBox[1] + 80 >= sp[0] && y <= sp[1]) ry = y + railShift();
     }
     let railTurn = false;
     for (const b of typeBox) {
@@ -1151,10 +1174,10 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       if (b.sticky && !railOld) {
         const words: Lines = b.text.length ? b.text : [[b.left, b.top, b.right, b.bottom]];
         const [wt, wb] = spanOf(words);
-        const w0 = aftAt(y + wt), w1 = aftAt(y + wb);
+        const w0 = aftAt(ry + wt), w1 = aftAt(ry + wb);
         o = 1;
         if (on && w1 > INK_PALE - INK_FADE && w0 < INK_DARK + INK_FADE) {
-          const dark = chooseDark(b.el, turnL(words, y, aftAt(y + (wt + wb) / 2)), Math.round(y));
+          const dark = chooseDark(b.el, turnL(words, ry, aftAt(ry + (wt + wb) / 2)), Math.round(ry));
           pale = !dark;
           want = dark ? TURN_BLACK : TURN_WHITE;
           turnInk = dark ? 'dark' : 'pale';
@@ -1203,7 +1226,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
       let at = 0; // 0: not this ground's; 1 above the band; 2 in it; 3 under it
       if (!railOld && aft && lightU && p.text.length) {
         const [wt, wb] = spanOf(p.text);
-        const w0 = aftAt(y + wt), w1 = aftAt(y + wb);
+        const w0 = aftAt(ry + wt), w1 = aftAt(ry + wb);
         if (wb < railTo) at = w1 <= INK_PALE - INK_FADE ? 1 : w0 >= INK_DARK + INK_FADE ? 3 : 2;
       }
       if (at === 2) near = true;
@@ -1221,7 +1244,7 @@ export function mount(host: HTMLElement, opts: DawnOptions): DawnHandle | null {
         let dark = leadDark.get(p.lead);
         if (dark === undefined) {
           const words = pieces.filter((q) => q.lead === p.lead).flatMap((q) => q.text);
-          dark = chooseDark(pieces[p.lead].el, turnL(words, y, aftAt(y + spanOf(words).reduce((a, b) => a + b) / 2)), Math.round(y));
+          dark = chooseDark(pieces[p.lead].el, turnL(words, ry, aftAt(ry + spanOf(words).reduce((a, b) => a + b) / 2)), Math.round(ry));
           leadDark.set(p.lead, dark);
         }
         w = dark ? TURN_BLACK : TURN_WHITE;
