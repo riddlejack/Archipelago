@@ -1099,6 +1099,37 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     b.done = true;
     const ms = performance.now() - a;
     sketchStat.blocks++; sketchStat.ms += ms; sketchStat.worst = Math.max(sketchStat.worst, ms);
+    if (POLISH) for (let k = b.k0 - 1; k <= b.k1; k++) edges(k);
+  };
+  // (r10-wypolish) THE SEAM. A made strip beside one not yet made stood over the sketch with a straight edge (a sharp
+  // picture, then the sketch's softer one, along a horizontal line). Each such edge of a strip is FEATHER px of a
+  // gradient mask (the sketch under it shows through), and goes to none on FADE_MS as the strip beside it comes in on
+  // its own fade; a strip with both neighbours made has no mask at all. ?stripFade=150 (ms; 0: the cut, as before)
+  // ?feather=40 (CSS px; 0: none)
+  const FADE_MS = num('stripFade', 150), FEATHER = num('feather', 40);
+  const MASK = 'linear-gradient(to bottom, transparent 0px, #000 var(--wy-ft), #000 calc(100% - var(--wy-fb)), transparent 100%)';
+  let maskReg = false;
+  const featherOff = new Map<number, number>();
+  /** strip k's rows are under the sketch (its block drawn, or the strip's own copy in it) */
+  const sketched = (k: number): boolean => k >= 0 && k < N && (exact.has(k) || !!blockOf(k)?.done);
+  /** strip k's two edges, feathered toward a neighbour that is not made over rows the sketch holds */
+  const edges = (k: number): void => {
+    if (FEATHER <= 0 || k < 0 || k >= N) return;
+    const p = pieces[k], st = p.el.style;
+    const up = p.state === 'done' && k > 0 && pieces[k - 1].state !== 'done' && sketched(k - 1);
+    const dn = p.state === 'done' && k < N - 1 && pieces[k + 1].state !== 'done' && sketched(k + 1);
+    if (up || dn) {
+      if (!maskReg) {
+        maskReg = true;
+        for (const name of ['--wy-ft', '--wy-fb']) try { (CSS as any).registerProperty({ name, syntax: '<length>', inherits: false, initialValue: '0px' }); } catch { /* registered */ }
+      }
+      window.clearTimeout(featherOff.get(k));
+      if (!st.maskImage) { st.setProperty('--wy-ft', '0px'); st.setProperty('--wy-fb', '0px'); st.transition = `--wy-ft ${FADE_MS}ms linear, --wy-fb ${FADE_MS}ms linear`; st.maskImage = MASK; st.setProperty('-webkit-mask-image', MASK); }
+    }
+    if (!st.maskImage) return;
+    st.setProperty('--wy-ft', up ? `${FEATHER}px` : '0px');
+    st.setProperty('--wy-fb', dn ? `${FEATHER}px` : '0px');
+    if (!up && !dn) featherOff.set(k, window.setTimeout(() => { if (st.getPropertyValue('--wy-ft') === '0px' && st.getPropertyValue('--wy-fb') === '0px') { st.maskImage = ''; st.removeProperty('-webkit-mask-image'); } }, FADE_MS + 60));
   };
   /** the blocks not yet drawn, nearest the window first (ahead of the way the page last moved before behind it) */
   const sketchNext = (): Block | null => {
@@ -1168,21 +1199,30 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     await step('bare', async () => { await drawOnce(); wind.setBare(engineCanvas); if (rows && !pale) measurePale(); });
     await step('bareDepth', () => wind.setBareDepth(drawDepth(), cam.near, cam.far, depthMode));
     back();
+    // (r10-wypolish) over the sketch, near the window, with the page free: the strip comes in on a short fade. Its
+    // canvas is first painted by the bake, so it is held at 0 from before the bake to the fade's start (one frame of
+    // the whole strip showed, then the fade from 0); its copy into the sketch waits for the fade's end (copied at
+    // once, the sketch under the fading strip was changed in one frame)
+    const fading = POLISH && blocks.length > 0 && state === 'end' && FADE_MS > 0 && sketched(p.k) && !exact.has(p.k) && p.k * SH < window.scrollY + H + 120 && (p.k + 1) * SH > window.scrollY - 120;
+    if (fading) p.el.style.opacity = '0';
     await step('height', () => { wind.setHeight(drawDepth(), cam.near, cam.far, depthMode); wind.bake(p.k, p.el, rows && pale ? { rows, pale, lumRef, sun: sunNE, prints: printsOn } : null); });
     waterBack?.();
     // a strip with water AND the track: the river's bed is the baked picture (the worn earth in it), from the strip's own canvas
     if (wk && rows) { const c = wind.stillNow(p.k); if (c) river?.setBed(p.k, null, c); }
     // a strip with water, or with the track: the painted strip itself is what a page reads (the water over the bed;
     // the worn earth), in the task it is painted in
+    if (fading) { log.fade = 1; p.el.style.opacity = ''; p.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'linear' }); }
     let painted: HTMLCanvasElement | null = null;
     if ((wk || rows) && o.onPicture) { const c = painted = wind.paintNow(p.k); if (c) o.onPicture(p.k, p.k * SH, SH, c); }
-    if (blocks.length) still(p.k, painted ?? wind.paintNow(p.k));
+    if (blocks.length && !fading) still(p.k, painted ?? wind.paintNow(p.k));
+    else if (fading) window.setTimeout(() => { if (p.state === 'done' && !exact.has(p.k)) still(p.k, wind.paintNow(p.k)); }, FADE_MS + 30);
     p.ms = log.ms = performance.now() - log.at;
     p.state = 'done';
+    if (POLISH && blocks.length) { edges(p.k); edges(p.k - 1); edges(p.k + 1); }
     drawn.push(log);
     busy = false;
   };
-  const dropPiece = (p: Piece): void => { wind.drop(p.k); river?.drop(p.k); p.state = 'empty'; };
+  const dropPiece = (p: Piece): void => { wind.drop(p.k); river?.drop(p.k); p.state = 'empty'; p.el.style.opacity = ''; if (POLISH && blocks.length) { edges(p.k); edges(p.k - 1); edges(p.k + 1); } };
   const want = (still = true): Piece | null => {
     const y = window.scrollY, c = (y + H / 2) / SH - 0.5;
     const foot = Math.floor((y + H - 1) / SH), lo = Math.floor(y / SH) - behind, hi = foot + (still ? FAR : ahead);
