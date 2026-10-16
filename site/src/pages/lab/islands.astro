@@ -939,7 +939,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     letter-spacing: 0.02em;
     color: var(--ink);
   }
-  /* a touch screen: no keys; one line where the controls line was */
+  /* a touch screen: no keys; one line where the controls line was, come up with the live island as the keys do (not
+     while the picture it goes live from still stands there and cannot be touched: phones report R1) */
   @media (hover: none) and (pointer: coarse) {
     html[data-chrome] .keys {
       display: none;
@@ -947,13 +948,18 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
     html[data-chrome]:not([data-fallback]) .foot__touch {
       display: block;
       margin-top: 10px;
+      opacity: 0;
+      transition: opacity 900ms ease;
+    }
+    html[data-chrome][data-live]:not([data-fallback]) .foot__touch {
+      opacity: 1;
     }
   }
   @media (max-width: 719px) {
-    html[data-chrome] .keys,
-    html[data-chrome] .waking {
+    html[data-chrome] .keys {
       display: none;
     }
+    /* the loading line shows on a phone too (below, after the loading state) */
     /* a phone: the words stand in a strip at the foot, so the shade rises from the foot as well */
     html[data-chrome='shade'] .shade {
       background:
@@ -1024,6 +1030,37 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       animation: none;
       width: 100%;
       opacity: 0.35;
+    }
+  }
+  /* a phone: the loading line as well (phones report R1: after "See this island live" the film stood still for some
+     seconds with nothing to say the island was coming), the pill in the window's middle a size down; the corner's
+     line would sit on the strip, so that switch keeps it off; and it goes at once at Enter. It comes up a moment late,
+     so the instant before a phone's picture stands in (often 0.1 s) does not blink it */
+  @media (max-width: 719px) {
+    html[data-chrome][data-loading='corner'] .waking {
+      display: none;
+    }
+    html[data-chrome]:not([data-live]):not([data-fallback]):not([data-fault]) .waking {
+      animation: waking-in 300ms ease 250ms both;
+    }
+    html[data-chrome][data-loading='center'] .waking {
+      padding: 13px 26px 15px;
+      font-size: 15px;
+    }
+    html[data-chrome][data-loading='veil'] .waking {
+      padding: 15px 30px 17px;
+      font-size: 20px;
+    }
+    html[data-chrome][data-entering] .waking {
+      opacity: 0 !important;
+    }
+  }
+  @keyframes waking-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
 
