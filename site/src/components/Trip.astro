@@ -3,8 +3,10 @@
 // first (islands/page/trip.ts, THE TRIP). Placed once in every room by room/Room.astro, beside the site bar. This
 // hands the script the six islands' pictures, picked from islands/page/fallbacks.json (written by
 // tools/ship/fallback-capture.mjs): for a computer the poster (his start view at 2:1, the islands page's first
-// picture) and the descent recorded from its eye (--framings trip: trip-<h>.mp4); for a phone the phones' still and
-// its recorded descent (tall.avif, tall-descent.mp4); his photograph's rendition widths; each room's address.
+// picture) and the descent recorded from its eye (--framings trip: round nine's overscan films trip-a-<h>.mp4 and
+// trip-b-<h>.mp4 with the lens trip.ts finds a window's part of each frame by; round eight's trip-<h>.mp4 for
+// ?trip=old); for a phone the phones' still and its recorded descent (tall.avif, tall-descent.mp4); his photograph's
+// rendition widths; each room's address.
 import MADE from '../islands/page/fallbacks.json';
 import { ROOMS } from '../pages/photography/_home/_home';
 import { content } from '../lib/content';
@@ -17,8 +19,9 @@ interface Props {
 const { current = '' } = Astro.props;
 
 type Descent = { s: number; photo?: string; size?: [number, number]; at?: [number, number]; colour?: string };
-type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string };
-const made = (MADE as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot; trip?: Shot }> }).islands;
+type Lens = { t: number; u1: number[]; photo: number[]; at: [number, number]; p1?: number; dp?: number; ps?: number[]; n: number };
+type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens };
+const made = (MADE as unknown as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot; trip?: Shot; 'trip-a'?: Shot; 'trip-b'?: Shot }> }).islands;
 const widthsOf = (id?: string): [string, number[]][] => {
   const p = id ? content.photos.find((x) => x.id === id) : undefined;
   return p ? [[p.id, p.renditions.sizes.map((s) => s.w)]] : [];
@@ -27,27 +30,32 @@ const film = (d: Descent) => ({ s: d.s, ...(d.photo ? { photo: d.photo, size: d.
 const islands = ORDER.map((id) => {
   const m = made[id] ?? {};
   const r = ROOMS[ROOM_OF[id]];
-  const trip = m.trip?.descent && m.trip.sizes?.length ? m.trip : null;
   const poster = m.poster;
-  const wide = trip
-    ? {
-        file: 'trip-{h}.mp4',
-        sizes: trip.sizes,
-        bytes: trip.bytes,
-        aspect: trip.w / trip.h,
-        ...film(trip.descent!),
-        still: poster?.sizes?.length
-          ? { sizes: poster.sizes, avif: 'poster-{h}.avif', jpg: `poster-${poster.sizes[0]}.jpg` }
-          : { avif: 'poster.avif', jpg: 'poster.jpg' },
-        ...(poster?.tiny ? { tiny: poster.tiny } : {}),
-      }
-    : null;
+  const still = poster?.sizes?.length ? { sizes: poster.sizes, avif: 'poster-{h}.avif', jpg: `poster-${poster.sizes[0]}.jpg` } : { avif: 'poster.avif', jpg: 'poster.jpg' };
+  const tripOf = (key: 'trip' | 'trip-a' | 'trip-b') => {
+    const t = m[key];
+    if (!t?.descent || !t.sizes?.length) return null;
+    return {
+      file: `${key}-{h}.mp4`,
+      sizes: t.sizes,
+      bytes: t.bytes,
+      aspect: t.w / t.h,
+      ...(key === 'trip' ? {} : { upTo: t.upTo ?? null, ...(t.lens ? { lens: t.lens } : {}) }),
+      ...film(t.descent),
+      still,
+      ...(poster?.tiny ? { tiny: poster.tiny } : {}),
+    };
+  };
+  // the overscan films, narrowest first (trip.ts takes the first that serves the window); round eight's 2:1 film
+  const wides = (['trip-a', 'trip-b'] as const).map(tripOf).filter((x) => x !== null);
+  const trip = m['trip-b'] ?? m.trip;
   const tall = m.tall?.descent ? { file: 'tall-descent.mp4', aspect: m.tall.w / m.tall.h, ...film(m.tall.descent), still: { avif: 'tall.avif', jpg: 'tall.jpg' } } : null;
   return {
     id,
     href: r.href ?? `/photography/${id}/`,
     v: m.v ?? '',
-    wide,
+    wides,
+    old: tripOf('trip'),
     tall,
     widths: Object.fromEntries([...widthsOf(trip?.descent?.photo), ...widthsOf(m.tall?.descent?.photo)]),
   };

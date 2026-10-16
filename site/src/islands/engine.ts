@@ -957,6 +957,13 @@ async function build(
   /** The camera's last frame for a cut: the crop of his photograph that covers a window of this aspect (CSS
    *  object-fit: cover at its object-position), as tangents about his principal point; from `k` and `centre`, else
    *  the def's vertical fov over the photograph's height about its middle. null until the photograph's size is known. */
+  // THE TRIP'S OVERSCAN (r9-trip, October 15; tools/ship/fallback-capture.mjs --framings trip, site/src/islands/page/
+  // trip.ts): `?overscan=lo,hi`, for the capture only, makes the last frame the least window of this window's aspect,
+  // centred on them, that holds the crops of every window aspect from lo to hi (the union of the two ends' crops:
+  // each edge of a cover crop moves one way only as the aspect grows), so one recorded descent holds every such
+  // window's own descent and trip.ts shows each window its part of it. Without the switch nothing changes.
+  const overscan = (q.get('overscan') ?? '').split(',').map(Number);
+  const over = overscan.length === 2 && overscan.every((x) => x > 0) ? overscan : null;
   const cutFrame = (s: ShotSpec) => (aspect: number): Bounds | null => {
     const img = shot?.id === s.id ? shot.img : null;
     const dims = s.size ?? (img && img.naturalWidth > 0 ? ([img.naturalWidth, img.naturalHeight] as [number, number]) : null);
@@ -964,13 +971,22 @@ async function build(
     const [pw, ph] = dims;
     const k = s.k ?? ph / 2 / Math.tan(((door?.fov ?? cam.fov ?? 32) * Math.PI) / 360);
     const [cx, cy] = s.centre ?? [pw / 2, ph / 2];
-    let w = pw;
-    let h = ph;
-    if (pw / ph > aspect) w = ph * aspect;
-    else h = pw / aspect;
-    const x0 = (pw - w) * s.position[0];
-    const y0 = (ph - h) * s.position[1];
-    return [(x0 - cx) / k, (x0 + w - cx) / k, (cy - y0 - h) / k, (cy - y0) / k];
+    const crop = (a: number): Bounds => {
+      let w = pw;
+      let h = ph;
+      if (pw / ph > a) w = ph * a;
+      else h = pw / a;
+      const x0 = (pw - w) * s.position[0];
+      const y0 = (ph - h) * s.position[1];
+      return [(x0 - cx) / k, (x0 + w - cx) / k, (cy - y0 - h) / k, (cy - y0) / k];
+    };
+    if (!over) return crop(aspect);
+    const [u, v] = [crop(over[0]), crop(over[1])];
+    const b: Bounds = [Math.min(u[0], v[0]), Math.max(u[1], v[1]), Math.min(u[2], v[2]), Math.max(u[3], v[3])];
+    const [w, h] = [b[1] - b[0], b[3] - b[2]];
+    const gx = w / h < aspect ? (h * aspect - w) / 2 : 0;
+    const gy = w / h < aspect ? 0 : (w / aspect - h) / 2;
+    return [b[0] - gx, b[1] + gx, b[2] - gy, b[3] + gy];
   };
   /** Where the flight goes, read when Enter is pressed: the vantage, the cut's last frame, and the island's own
    *  path (descent.path) given the camera as it is now (`from`). */

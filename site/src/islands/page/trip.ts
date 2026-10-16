@@ -15,6 +15,19 @@
 // writes it (sessionStorage 'island-arrival', the time the window first showed that frame) and the browser goes to
 // the room, which arrives exactly as from the islands page (Room.astro, the arrival). No live 3D.
 //
+// ONE TO ONE (r9-trip, October 15; Jack, review 9: a room-to-room click should play exactly the Enter transition, without the overshooting zoom). A cut's last frame is his photograph's crop for the window's own
+// aspect (the manual, DESCENT, THE CUT): the round-eight film, recorded at 2:1, ended where his photograph covers a 2:1
+// window, 1.2x closer than live Enter ends at his 5:3 window (1.125x for a 16:9 photograph), and ZOOM_MS then shrank
+// the photograph to the window's crop. Now each island has two films recorded with an overscan (the capture's
+// --framings trip; the engine's ?overscan): every frame holds what every window aspect in the film's range sees at
+// that moment of its own Enter (trip-a up to 1.7, trip-b from 1.7). The window takes the first that serves it, and
+// each of its frames is drawn into a canvas as that window's part of it (partOf: the camera's window eased from the
+// start's to his photograph's crop, glide(progress), as the camera's flownFrame eases it), so the descent is live
+// Enter's at this window from the poster's view, and its last frame lands registered where his photograph is then laid
+// (no zoom). A window wider than the poster (2:1) starts from the poster's crop of the start view. A descent onto a
+// colour (Sand to sea) has no crop: its 2:1 film shown as the poster is (object-fit cover) is its Enter at any window
+// up to 2:1. `?trip=old` plays the round-eight film and its zoom (while its files are there).
+//
 // FAST TO START. The film is asked for on intent (a pointer resting on such a link, focus, or a press), the stills at
 // idle; it plays once it can play through (the browser's own estimate, readyState 4; or its buffered end growing
 // faster than it plays; or all of it there); until
@@ -24,7 +37,7 @@
 //
 // WHERE NOT. The current room's own name; a modified click (cmd, ctrl, shift, alt, a middle button) or a target; the
 // visitor asking for less motion or to save data; `?trip=0` in a room's address (kept for the visit; `?trip=1` undoes
-// it), Jack's switch to compare the old instant links. A phone (the page's own breakpoint, 719 px) takes the phone's
+// it), Jack's switch to compare the old instant links (`?trip=old`: round eight's film and zoom, for the visit). A phone (the page's own breakpoint, 719 px) takes the phone's
 // recorded descent (tall-descent.mp4, the phones' picture's eye) over the phone's still the same way, where it has
 // one; else the plain link.
 //
@@ -46,16 +59,35 @@ interface Film {
   size?: [number, number];
   at?: [number, number];
   colour?: string;
+  /** an overscan film's widest window aspect (null: any), and how to find a window's part of each frame (partOf) */
+  upTo?: number | null;
+  lens?: Lens;
   /** the still it opens on: its file names (an AVIF and a JPEG), by height where it has several */
   still: { sizes?: number[]; avif: string; jpg: string };
   tiny?: string;
+}
+/** An overscan film's lens (tools/ship/fallback-capture.mjs, tripLens), in tangents about the line of sight: the
+ *  start's half height `t` (its window [-t A, t A, -t, t] at the film's aspect A), the last frame's window `u1`, his
+ *  photograph's whole frame [left, right, bottom, top] and its crop's position, and each frame's progress (frame 0 at 0,
+ *  then p1 + (n - 1) dp, or listed), `n` frames. */
+interface Lens {
+  t: number;
+  u1: [number, number, number, number];
+  photo: [number, number, number, number];
+  at: [number, number];
+  p1?: number;
+  dp?: number;
+  ps?: number[];
+  n: number;
 }
 interface Island {
   id: string;
   href: string;
   v: string;
-  /** the computer's (the poster's eye) and the phone's (the phones' picture's eye) */
-  wide: Film | null;
+  /** the computer's films (the poster's eye: the overscan films, narrowest first, and round eight's 2:1 film, `?trip=
+   *  old`) and the phone's (the phones' picture's eye) */
+  wides: Film[];
+  old: Film | null;
   tall: Film | null;
   /** his photograph's rendition widths */
   widths: Record<string, number[]>;
@@ -87,11 +119,51 @@ const DWELL_MS = 90;
 /** At most this long for the frame with his photograph to be presented (page.ts, presentMark, PRESENT_MS). */
 const PRESENT_MS = 1000;
 const PHONE = '(max-width: 719px)';
+/** The poster's aspect (fallback-capture.mjs, FRAMINGS.poster): a wider window sees its crop of the start view. */
+const POSTER = 2;
+/** The films' frames a second (fallback-capture.mjs, FPS). */
+const FPS = 30;
 const LAYER = 'position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;display:block;object-fit:cover;object-position:50% 50%;pointer-events:none';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const frame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
 const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+/** The camera's flight's ease (camera.ts, glide): no speed and no acceleration at either end. */
+const glide = (t: number): number => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * c * (c * (c * 6 - 15) + 10);
+};
+type Box = [number, number, number, number];
+const lerp4 = (a: Box, b: Box, e: number): Box => [0, 1, 2, 3].map((i) => a[i] + (b[i] - a[i]) * e) as Box;
+/** His photograph's crop that covers a window of aspect `a` (CSS object-fit: cover at `at`), from its whole frame, in
+ *  tangents [left, right, bottom, top] (engine.ts, cutFrame). */
+function crop(whole: Box, at: [number, number], a: number): Box {
+  const [L, R, B, T] = whole;
+  const W = R - L;
+  const H = T - B;
+  const w = W / H > a ? H * a : W;
+  const h = W / H > a ? H : W / a;
+  const x0 = L + (W - w) * at[0];
+  const top = T - (H - h) * at[1];
+  return [x0, x0 + w, top - h, top];
+}
+/** Frame n's progress (0 at the press). */
+const progressOf = (l: Lens, n: number): number => (n <= 0 ? 0 : l.ps ? (l.ps[Math.min(n, l.ps.length) - 1] ?? 1) : Math.min(1, (l.p1 ?? 0) + (n - 1) * (l.dp ?? 0)));
+/** A window of aspect `a`'s part of frame n of an overscan film of aspect `A`, as shares of the frame (x, y, w, h from
+ *  its top left): the film's window U and the window's own R, each eased from the start's to the last frame's by
+ *  glide(progress), as the camera eases its window (camera.ts, flownFrame). The start is the poster's view (the start
+ *  view's [-t a, t a, -t, t]; past 2:1 the poster's crop of it); the end his photograph's crop for this window. */
+function partOf(l: Lens, A: number, a: number, n: number): { x: number; y: number; w: number; h: number; p: number } {
+  const p = progressOf(l, n);
+  const e = glide(p);
+  const t = l.t;
+  const U = lerp4([-t * A, t * A, -t, t], l.u1, e);
+  const b0: Box = a <= POSTER ? [-t * a, t * a, -t, t] : [-t * POSTER, t * POSTER, (-t * POSTER) / a, (t * POSTER) / a];
+  const R = lerp4(b0, crop(l.photo, l.at, a), e);
+  const uw = U[1] - U[0];
+  const uh = U[3] - U[2];
+  return { x: (R[0] - U[0]) / uw, y: (U[3] - R[3]) / uh, w: (R[1] - R[0]) / uw, h: (R[3] - R[2]) / uh, p };
+}
 const slashed = (p: string): string => p.replace(/\/?$/, '/');
 const store = {
   get: (k: string): string | null => {
@@ -116,6 +188,27 @@ const store = {
  *  by its height up to 2:1 and by its width beyond. */
 function heightFor(sizes: readonly number[], aspect: number): number {
   const need = Math.max(innerHeight, innerWidth / aspect) * Math.min(devicePixelRatio || 1, 2);
+  return sizes.find((h) => h >= need * 0.92) ?? sizes[sizes.length - 1];
+}
+
+/** Frame n of overscan film `v` (aspect A, lens l), as a window of aspect a's part of it, into the canvas; the part. */
+function paint(g: CanvasRenderingContext2D, cv: HTMLCanvasElement, v: HTMLVideoElement, l: Lens, A: number, a: number, n: number): ReturnType<typeof partOf> {
+  const q = partOf(l, A, a, Math.max(0, Math.min(l.n - 1, n)));
+  const vw = v.videoWidth;
+  const vh = v.videoHeight;
+  const x = Math.max(0, q.x * vw);
+  const y = Math.max(0, q.y * vh);
+  g.drawImage(v, x, y, Math.min(vw - x, q.w * vw), Math.min(vh - y, q.h * vh), 0, 0, cv.width, cv.height);
+  return q;
+}
+
+/** An overscan film's height for this window: the smallest whose part of every frame holds the window's device pixels
+ *  (at min(dpr, 2); 0.92 of them, as heightFor), from the part's height at the start and at the cut (between them it
+ *  moves one way). */
+function heightForLens(sizes: readonly number[], l: Lens, A: number): number {
+  const a = innerWidth / innerHeight;
+  const share = Math.min(partOf(l, A, a, 0).h, partOf(l, A, a, l.n - 1).h);
+  const need = (innerHeight * Math.min(devicePixelRatio || 1, 2)) / Math.max(0.2, share);
   return sizes.find((h) => h >= need * 0.92) ?? sizes[sizes.length - 1];
 }
 
@@ -174,11 +267,13 @@ export function startTrips(): void {
   } catch {
     return;
   }
-  // Jack's switch: ?trip=0 the old instant links, for the visit; ?trip=1 the trip again
+  // Jack's switches: ?trip=0 the old instant links, for the visit; ?trip=old round eight's film and zoom; ?trip=1 the
+  // trip again
   const said = new URLSearchParams(location.search).get('trip');
-  if (said === '0') store.set(KEY_OFF, '0');
+  if (said === '0' || said === 'old') store.set(KEY_OFF, said);
   else if (said === '1') store.set(KEY_OFF, null);
   const off = store.get(KEY_OFF) === '0';
+  const old = store.get(KEY_OFF) === 'old';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const phone = matchMedia(PHONE);
   const saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -187,12 +282,15 @@ export function startTrips(): void {
 
   /** The film this window takes for island `i` (the phone's on a phone), and its files. */
   const filmOf = (i: Island): { f: Film; film: string; k: number; at: (k: number) => string; still: string; jpg: string } | null => {
-    const f = phone.matches ? i.tall : i.wide;
+    // a computer: the first overscan film that serves this window's aspect (round eight's where there is none, or
+    // with ?trip=old)
+    const a = innerWidth / innerHeight;
+    const f = phone.matches ? i.tall : old ? i.old : (i.wides.find((w) => w.upTo == null || a <= w.upTo + 1e-6) ?? i.old);
     if (!f || !f.file) return null;
     const file = f.file;
     const at = (k: number): string => url(i, f.sizes?.length ? file.replace('{h}', String(f.sizes[k])) : file);
-    const k = f.sizes?.length ? f.sizes.indexOf(heightFor(f.sizes, f.aspect)) : 0;
-    const sh = f.still.sizes?.length ? heightFor(f.still.sizes, f.aspect) : 0;
+    const k = f.sizes?.length ? f.sizes.indexOf(f.lens ? heightForLens(f.sizes, f.lens, f.aspect) : heightFor(f.sizes, f.aspect)) : 0;
+    const sh = f.still.sizes?.length ? heightFor(f.still.sizes, phone.matches ? f.aspect : POSTER) : 0;
     return { f, film: at(k), k, at, still: url(i, f.still.avif.replace('{h}', String(sh))), jpg: url(i, f.still.jpg) };
   };
   /** His photograph's address: the least rendition that covers the window (fallback.ts, photo; engine.ts, loadShot). */
@@ -299,6 +397,16 @@ export function startTrips(): void {
       why?: string;
       waits: number;
       pill?: number;
+      /** 'part': an overscan film drawn as this window's part of each frame; 'cover': object-fit cover (and the zoom) */
+      mode?: 'part' | 'cover';
+      /** frames drawn (part), the first and last frame numbers drawn, and how (the video's frame callback, or rAF) */
+      drawn?: number;
+      firstN?: number;
+      lastN?: number;
+      clock?: 'rvfc' | 'raf';
+      /** his photograph's rect where it was laid and the cut's (they differ only by the zoom: cover mode) */
+      laid?: number[];
+      cut?: number[];
     },
   };
   let layer: HTMLElement | null = null;
@@ -329,13 +437,45 @@ export function startTrips(): void {
       sk.style.backgroundImage = `url(${f.tiny})`;
       root.appendChild(sk);
     }
+    const v = w.v;
+    const lens = f.lens ?? null;
+    trip.mode = lens ? 'part' : 'cover';
+    // an overscan film: the video under everything, playing (a hidden video may not hand on its frames), each frame
+    // drawn into the canvas as this window's part of it (partOf), the canvas over the still
+    let cv: HTMLCanvasElement | null = null;
+    if (lens) {
+      v.style.cssText = `${LAYER};opacity:1`;
+      root.insertBefore(v, root.firstChild);
+      cv = document.createElement('canvas');
+    }
     const still = document.createElement('img');
     still.alt = '';
     still.style.cssText = `${LAYER};opacity:0`;
     root.appendChild(still);
-    const v = w.v;
-    v.style.cssText = `${LAYER};opacity:0`;
-    root.appendChild(v);
+    if (cv) {
+      const r = Math.min(devicePixelRatio || 1, 2);
+      cv.width = Math.round(innerWidth * r);
+      cv.height = Math.round(innerHeight * r);
+      cv.style.cssText = `${LAYER};opacity:0`;
+      root.appendChild(cv);
+    } else {
+      v.style.cssText = `${LAYER};opacity:0`;
+      root.appendChild(v);
+    }
+    const g = cv ? cv.getContext('2d', { alpha: false }) : null;
+    if (g) g.imageSmoothingQuality = 'high';
+    const A = f.aspect;
+    const aw = innerWidth / innerHeight;
+    /** frame n of the film, as this window's part of it, into the canvas */
+    const draw = (n: number): void => {
+      if (!g || !cv || !lens || !v.videoWidth) return;
+      const k = Math.max(0, Math.min(lens.n - 1, n));
+      paint(g, cv, v, lens, A, aw, k);
+      trip.drawn = (trip.drawn ?? 0) + 1;
+      trip.firstN ??= k;
+      trip.lastN = k;
+    };
+    const shown = cv ?? v;
     const pill = document.createElement('p');
     pill.className = 'trip__pill';
     pill.textContent = WAKING;
@@ -452,10 +592,32 @@ export function startTrips(): void {
     if (v.currentTime !== 0) v.currentTime = 0;
     if (v.readyState < 2 || v.seeking) await Promise.race([new Promise((r) => v.addEventListener('seeked', r, { once: true })), new Promise((r) => v.addEventListener('loadeddata', r, { once: true })), sleep(300)]);
     if (cancelled) return;
+    draw(0);
     trip.xfade = since();
-    fade(v, XFADE_MS, 1);
+    fade(shown, XFADE_MS, 1);
     await sleep(XFADE_MS);
     if (cancelled) return;
+    // the canvas's clock: each frame the video hands on, drawn as it comes (requestVideoFrameCallback: the frame
+    // presented, by its time), else every animation frame from the video's current time
+    let drawing = !!lens;
+    const vf = v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, m: { mediaTime: number }) => void) => number };
+    if (lens && vf.requestVideoFrameCallback) {
+      trip.clock = 'rvfc';
+      const on = (_: number, m: { mediaTime: number }): void => {
+        if (!drawing || cancelled) return;
+        draw(Math.round(m.mediaTime * FPS));
+        vf.requestVideoFrameCallback!(on);
+      };
+      vf.requestVideoFrameCallback(on);
+    } else if (lens) {
+      trip.clock = 'raf';
+      const on = (): void => {
+        if (!drawing || cancelled) return;
+        draw(Math.round(v.currentTime * FPS));
+        requestAnimationFrame(on);
+      };
+      requestAnimationFrame(on);
+    }
     const first = new Promise<boolean>((done) => {
       const rvfc = (v as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }).requestVideoFrameCallback;
       v.addEventListener(
@@ -482,7 +644,9 @@ export function startTrips(): void {
       v.addEventListener('ended', () => done(), { once: true });
       setTimeout(done, D * 1000 + 4000); // a stalled film: on, as it stands
     });
+    drawing = false;
     if (cancelled) return;
+    if (lens) draw(lens.n - 1);
     trip.ended = since();
     trip.how = 'film';
     cancel = null; // past the film, the room opens
@@ -497,18 +661,23 @@ export function startTrips(): void {
       const pw = img.naturalWidth || f.size?.[0] || 3;
       const ph = img.naturalHeight || f.size?.[1] || 2;
       const at = f.at ?? [0.5, 0.5];
-      // the film's frame (aspect x 1) covering the window, centred; the photograph covering the film's frame at `at`
+      // where the islands page's cut lays it: covering the window at `at`
+      const s2 = Math.max(W / pw, H / ph);
+      const to = { x: (W - pw * s2) * at[0], y: (H - ph * s2) * at[1], w: pw * s2, h: ph * s2 };
+      // an overscan film's last frame is this window's own last frame of Enter: the photograph goes there at once.
+      // Round eight's (cover): the film's frame (aspect x 1) covering the window, centred; the photograph covering the
+      // film's frame at `at`, then moved to the cut's place (ZOOM_MS)
       const S = Math.max(W / f.aspect, H);
       const fx = (W - f.aspect * S) / 2;
       const fy = (H - S) / 2;
       const s1 = Math.max((f.aspect * S) / pw, S / ph);
-      const from = { x: fx + (f.aspect * S - pw * s1) * at[0], y: fy + (S - ph * s1) * at[1], w: pw * s1, h: ph * s1 };
-      const s2 = Math.max(W / pw, H / ph);
-      const to = { x: (W - pw * s2) * at[0], y: (H - ph * s2) * at[1], w: pw * s2, h: ph * s2 };
+      const from = lens ? to : { x: fx + (f.aspect * S - pw * s1) * at[0], y: fy + (S - ph * s1) * at[1], w: pw * s1, h: ph * s1 };
+      trip.laid = [from.x, from.y, from.w, from.h].map((x) => Math.round(x * 10) / 10);
+      trip.cut = [to.x, to.y, to.w, to.h].map((x) => Math.round(x * 10) / 10);
       const shot = img;
       shot.style.cssText = `position:absolute;left:${from.x}px;top:${from.y}px;width:${from.w}px;height:${from.h}px;max-width:none;max-height:none;display:block;pointer-events:none`;
       root.appendChild(shot);
-      v.style.visibility = 'hidden';
+      shown.style.visibility = 'hidden';
       trip.photo = since();
       if (Math.abs(from.w - to.w) > 1 || Math.abs(from.h - to.h) > 1 || Math.abs(from.x - to.x) > 1 || Math.abs(from.y - to.y) > 1) {
         const z0 = performance.now();
@@ -608,13 +777,55 @@ export function startTrips(): void {
     state.trip = null;
   });
 
+  let held: HTMLElement | null = null;
   (window as unknown as { __trip: unknown }).__trip = {
-    state: () => ({ on: ok(), off, phone: phone.matches, current: data.current, trip: state.trip ? { ...state.trip } : null, warm: [...warm.keys()] }),
+    state: () => ({ on: ok(), off, old, phone: phone.matches, current: data.current, trip: state.trip ? { ...state.trip } : null, warm: [...warm.keys()] }),
     /** what this window would play for island `id` */
     film: (id: string) => {
       const i = data.islands.find((x) => x.id === id);
       const m = i && filmOf(i);
-      return m ? { film: m.film, still: m.still, photo: photoSrc(i, m.f) } : null;
+      return m ? { film: m.film, still: m.still, photo: photoSrc(i, m.f), aspect: m.f.aspect, upTo: m.f.upTo ?? null, lens: !!m.f.lens } : null;
+    },
+    /** For checks (tools/page-checks/trip-match.mjs): island `id`'s film for this window held at the frame nearest
+     *  progress p (1: its last), drawn as the trip draws it, over the window; its number, progress and part.
+     *  clear() takes it off. */
+    frame: async (id: string, p: number) => {
+      const i = data.islands.find((x) => x.id === id);
+      const m = i && filmOf(i);
+      const l = m?.f.lens;
+      if (!m || !l) return null;
+      held?.remove();
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      v.src = m.film;
+      v.style.cssText = LAYER;
+      const root = document.createElement('div');
+      root.className = 'trip';
+      root.appendChild(v);
+      const cv = document.createElement('canvas');
+      const r = Math.min(devicePixelRatio || 1, 2);
+      cv.width = Math.round(innerWidth * r);
+      cv.height = Math.round(innerHeight * r);
+      cv.style.cssText = LAYER;
+      root.appendChild(cv);
+      document.body.appendChild(root);
+      held = root;
+      if (v.readyState < 2) await new Promise((done) => v.addEventListener('loadeddata', done, { once: true }));
+      let n = l.n - 1;
+      if (p < 1) for (let k = 0, best = Infinity; k < l.n; k++) if (Math.abs(progressOf(l, k) - p) < best) (best = Math.abs(progressOf(l, k) - p)), (n = k);
+      v.currentTime = (n + 0.5) / FPS;
+      await new Promise((done) => v.addEventListener('seeked', done, { once: true }));
+      const g = cv.getContext('2d', { alpha: false })!;
+      g.imageSmoothingQuality = 'high';
+      const q = paint(g, cv, v, l, m.f.aspect, innerWidth / innerHeight, n);
+      v.style.visibility = 'hidden';
+      return { n, film: m.film, size: [v.videoWidth, v.videoHeight], ...q };
+    },
+    clear: () => {
+      held?.remove();
+      held = null;
     },
   };
 }

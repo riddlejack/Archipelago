@@ -107,7 +107,18 @@ const FRAMINGS = {
   // the island's Enter recorded from the poster's eye, the poster's window, played from a room's link to this island's
   // room (site/src/islands/page/trip.ts). The descent only (--framings trip): no loop, no still (the poster is the
   // trip's first picture). Encoded at TRIP_SIZES heights, 2:1, trip-<h>.mp4 (THE TRIP, below).
-  trip: { w: 2400, h: 1200, dpr: 2, touch: false, css: '', only: 'descent' },
+  // THE TRIP, round nine (r9-trip, October 15; Jack, review 9: the move overshot, zooming in and back out as the photograph appeared; it should be the island's own Enter). The
+  // round-eight film ended where his photograph covered a 2:1 window; a cut's last frame is his photograph's crop for
+  // the window's own aspect (the manual, DESCENT, THE CUT), so at his 5:3 window that film ended 1.2x too close and
+  // trip.ts then shrank the photograph back. Now two films an island, each recorded with an overscan (the engine's
+  // ?overscan=lo,hi: the last frame holds the crops of every window aspect from lo to hi) and shown by trip.ts as each
+  // window's own part of every frame (the descent at that window, start to cut). `--framings trip` makes both:
+  //   trip-a  windows up to 1.7 (his 2000 x 1200; 16:10): 2040 x 1200 at 2, heights TRIP_A_SIZES
+  //   trip-b  windows from 1.7 (16:9, laptops' windows, the ultrawide): 2400 x 1200 at 2 (the poster's), TRIP_SIZES
+  // `upTo` is the widest window aspect a film serves (trip.ts picks the first that serves the window). A descent that
+  // ends on a colour has no crop (its lens is a vertical field of view at every aspect), so trip-b alone serves it.
+  'trip-a': { w: 2040, h: 1200, dpr: 2, touch: false, css: '', only: 'descent', overscan: [0.5, 1.7], upTo: 1.7, sizes: 'a' },
+  'trip-b': { w: 2400, h: 1200, dpr: 2, touch: false, css: '', only: 'descent', overscan: [1.7, 4], upTo: null, sizes: 'b' },
 };
 /** A safety cap on a still's bytes; the SSIM match decides below it. */
 const STILL_MAX = 900 * 1024;
@@ -120,6 +131,9 @@ const FPS = 30;
  *  4800 x 2400 (45,000 a frame) is past every level a browser promises, so the tallest film is 1920 and a 2400 px
  *  window draws it 1.25x (measured beside the source in the run's log). */
 const TRIP_SIZES = [1200, 1600, 1920];
+/** trip-a's heights: 3536 x 2080 holds what 3840 x 1920 does (7.35 M pixels), and his 2400 px window draws its tallest
+ *  1.15x at the start and 1.28x at the cut (a 3:2 photograph's crop is 0.9 of the film's height there). */
+const TRIP_A_SIZES = [1200, 1600, 2080];
 
 /** In the page before anything runs: requestAnimationFrame and performance.now as usual until __fc.start(), then
  *  callbacks wait for __fc.step(ms), which advances the clock and runs them with its time. */
@@ -309,7 +323,7 @@ const flag = (name) => {
 };
 const base = opt('base', 'http://127.0.0.1:4728').replace(/\/$/, '');
 const only = opt('only', Object.keys(ADDRESS).join(',')).split(',');
-const framings = opt('framings', 'wide,tall').split(',');
+const framings = opt('framings', 'wide,tall').split(',').flatMap((x) => (x === 'trip' ? ['trip-b', 'trip-a'] : [x]));
 const [LMIN, LMAX] = opt('loop', '7,10').split(',').map(Number);
 const X = Number(opt('cross', 0.8));
 const WARM = Number(opt('warm', 10));
@@ -343,6 +357,7 @@ const TCRF_MAX = Number(opt('trip-crf-max', 28));
 const TNET = Number(opt('trip-net', 20));
 const TWAIT = Number(opt('trip-wait', 2.5));
 const TSIZES = opt('trip-sizes', TRIP_SIZES.join(',')).split(',').map(Number);
+const TASIZES = opt('trip-a-sizes', TRIP_A_SIZES.join(',')).split(',').map(Number);
 const work = opt('work', join(tmpdir(), 'fallback-capture'));
 mkdirSync(work, { recursive: true });
 
@@ -395,7 +410,7 @@ async function load(id, f, keep = null) {
       else new MutationObserver((m, o) => { if (document.documentElement) { o.disconnect(); add(); } }).observe(document, { childList: true });
     })();`,
   });
-  const url = `${base}/lab/islands/?island=${id}${ADDRESS[id]}&live=1&tier=0${EXTRA}`;
+  const url = `${base}/lab/islands/?island=${id}${ADDRESS[id]}&live=1&tier=0${f.overscan ? `&overscan=${f.overscan.join(',')}` : ''}${EXTRA}`;
   problems.length = 0;
   await page.send('Page.navigate', { url });
   let s = null;
@@ -574,7 +589,10 @@ function x264(pattern, outFile, crf, height = 0) {
  *  held, the manual's DESCENT, THE CUT), the clock steps on in real time unrecorded until the cut. Returns the
  *  frames and what the window showed at the end (handle.arrival, and the photograph's pixel size). */
 const HOLD = 2;
-async function recordDescent(seq, id, running) {
+/** With `lens` (THE TRIP's overscan films): no hold frames (trip.ts lays the photograph itself), and each frame's
+ *  progress and the lens's window (the rig's own, tangents), the start's lens, and his photograph's whole frame in
+ *  tangents about his principal point as the engine's cut computes it (engine.ts, cutFrame), for trip.ts. */
+async function recordDescent(seq, id, running, lens = false) {
   rmSync(seq, { recursive: true, force: true });
   mkdirSync(seq, { recursive: true });
   if (!running) {
@@ -586,10 +604,24 @@ async function recordDescent(seq, id, running) {
   const put = async () => writeFileSync(join(seq, `${String(n++).padStart(5, '0')}.jpg`), await shot({ format: 'jpeg', quality: 95 }));
   await page.ev(step);
   await put();
+  const per = [];
+  const look = `(() => { const h = __island.handle, r = h.ctx.rig, b = r.flown && r.path ? r.flown.bounds : null, m = h.ctx.camera.matrixWorld.elements;
+    return { p: h.ctx.descent, b: b ? [...b] : null, eye: [m[12], m[13], m[14]], fwd: [-m[8], -m[9], -m[10]], fov: h.ctx.camera.fov }; })()`;
+  if (lens) per.push(await page.ev(look));
   const go = await page.ev(`(() => {
     const h = __island.handle;
     if (!h.descend) return { none: true };
     const [pid, w, ht] = (document.querySelector('[data-room-words="${id}"]')?.dataset.cover ?? '').split(' ');
+    // his photograph's whole frame in tangents, as engine.ts's cutFrame finds it (the def's photo, else the room's cover)
+    const d = h.ctx.def.descent || {}, ph0 = d.photo || null;
+    const size = ph0 && ph0.size ? ph0.size : (pid ? [Number(w), Number(ht)] : null);
+    let frame = null;
+    if (size) {
+      const k = ph0 && ph0.k ? ph0.k : size[1] / 2 / Math.tan(((d.fov ?? h.ctx.camera.fov ?? 32) * Math.PI) / 360);
+      const c = ph0 && ph0.centre ? ph0.centre : [size[0] / 2, size[1] / 2];
+      frame = { whole: [-c[0] / k, (size[0] - c[0]) / k, (c[1] - size[1]) / k, c[1] / k], position: (ph0 && ph0.position) || [0.5, 0.5] };
+    }
+    window.__fcFrame = frame;
     window.__fcLanded = false;
     h.descend(pid ? { id: pid, size: [Number(w), Number(ht)] } : undefined).then(() => { window.__fcLanded = true; });
     return { cover: pid || null };
@@ -605,7 +637,7 @@ async function recordDescent(seq, id, running) {
       return { p: h.ctx.descent, a, size: img ? [img.naturalWidth, img.naturalHeight] : null, landed: window.__fcLanded }; })()`);
     if (st.a) {
       arrival = { ...st.a, size: st.size };
-      for (let k = 0; k < HOLD; k++) await put();
+      for (let k = 0; k < (lens ? 0 : HOLD); k++) await put();
       break;
     }
     if (st.p >= 1) {
@@ -614,9 +646,40 @@ async function recordDescent(seq, id, running) {
       await sleep(40);
       continue;
     }
+    if (lens) per.push(await page.ev(look));
     await put();
   }
-  return { frames: n, seconds: r1(n / FPS), heldSteps: held, msPerFrame: Math.round((Date.now() - t0) / n), arrival };
+  const out = { frames: n, seconds: r1(n / FPS), heldSteps: held, msPerFrame: Math.round((Date.now() - t0) / n), arrival };
+  if (lens) out.per = per, out.frame = await page.ev('window.__fcFrame');
+  return out;
+}
+
+/** THE TRIP's lens for trip.ts, from an overscan film's frames (recordDescent with `lens`): the start's half-height
+ *  tangent t (its window [-t A, t A, -t, t] at the film's aspect A), the last frame's window u1 (the overscan), his
+ *  photograph's whole frame and its crop position, and each frame's progress (frame 0 is the press, at 0; then p1 + (n -
+ *  1) dp, or the list where they do not fall on a line). The rig's window on every frame is checked against
+ *  lerp(start, u1, glide(p)) (the camera's flownFrame): the worst miss, as a share of the window's height, is `fit`. */
+function tripLens(d, f) {
+  const A = f.w / f.h;
+  const per = d.per;
+  const t = Math.tan((per[0].fov * Math.PI) / 360);
+  const glide = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * c * (c * (c * 6 - 15) + 10); };
+  const last = per[per.length - 1];
+  if (!last.b) return null;
+  const b0 = [-t * A, t * A, -t, t];
+  const e = glide(last.p);
+  const u1 = last.b.map((v, i) => (v - (1 - e) * b0[i]) / e);
+  let fit = 0;
+  for (const q of per) {
+    if (!q.b) continue;
+    const g = glide(q.p);
+    for (let i = 0; i < 4; i++) fit = Math.max(fit, Math.abs(q.b[i] - (b0[i] + (u1[i] - b0[i]) * g)) / (2 * t));
+  }
+  const ps = per.slice(1).map((q) => q.p);
+  const dp = ps.length > 1 ? (ps[ps.length - 1] - ps[0]) / (ps.length - 1) : 0;
+  const line = ps.every((x, i) => Math.abs(x - (ps[0] + i * dp)) < 1e-4);
+  const r6 = (x) => Math.round(x * 1e6) / 1e6;
+  return { t: r6(t), u1: u1.map(r6), photo: d.frame.whole.map(r6), at: d.frame.position, ...(line ? { p1: r6(ps[0]), dp: r6(dp) } : { ps: ps.map((x) => Math.round(x * 1e4) / 1e4) }), n: d.frames, fit: Math.round(fit * 1e5) / 1e5 };
 }
 
 /** SSIM (All) of image file a against image file b, by ffmpeg (which prints it on stderr). */
@@ -715,13 +778,23 @@ for (const id of only) {
   const detail = existsSync(detailPath) ? JSON.parse(readFileSync(detailPath, 'utf8')) : {};
   const entry = manifest.islands[id] ?? {};
   for (const name of framings) {
-    await yieldToQuiet();
     const f = FRAMINGS[name];
+    if (!f) throw new Error(`unknown framing ${name}`);
+    // THE TRIP: a descent onto a colour has no crop, so trip-b serves every window (its trip-a is not made)
+    if (name === 'trip-a' && entry['trip-b']?.descent?.colour) {
+      for (const h of TASIZES) rmSync(join(dir, `${name}-${h}.mp4`), { force: true });
+      delete entry[name];
+      delete detail[name];
+      console.log(`${id} ${name}: not made (the descent ends on ${entry['trip-b'].descent.colour}: trip-b serves every window)`);
+      continue;
+    }
+    await yieldToQuiet();
     const t0 = Date.now();
     const was = detail[name] ?? {};
     const said = await load(id, f, descentOnly ? was.framed : null);
     /** THE TRIP's framing: its descent alone (no loop, no still), from the eye as loaded */
     const tripOnly = f.only === 'descent';
+    const sizesT = f.sizes === 'a' ? TASIZES : TSIZES;
     let still = was.still;
     let tiny = null;
     let mov = was.film ?? null;
@@ -766,15 +839,16 @@ for (const id of only) {
     const tfile = (h) => join(dir, `${name}-${h}.mp4`);
     if (DESCENT.includes(name) || tripOnly) {
       const dseq = join(work, `dseq-${id}-${name}`);
-      const d = await recordDescent(dseq, id, !noFilm && !descentOnly && !tripOnly);
+      const d = await recordDescent(dseq, id, !noFilm && !descentOnly && !tripOnly, !!f.overscan);
       if (d.none || !(d.arrival?.photo || d.arrival?.colour)) {
-        rmSync(tripOnly ? tfile(TSIZES[0]) : dfile, { force: true });
+        if (tripOnly) for (const h of sizesT) rmSync(tfile(h), { force: true });
+        else rmSync(dfile, { force: true });
         desc = { made, dropped: d.why ?? `the descent ended on ${JSON.stringify(d.arrival)}` };
       } else if (tripOnly) {
         // THE TRIP: one film a height, at TCRF, none dropped (the page asks for one on a hand's intent only)
         const sizes = {};
         let encodeS = 0;
-        const top = Math.max(...TSIZES);
+        const top = Math.max(...sizesT);
         const budget = Math.round(((d.seconds + TWAIT) * TNET * 1e6) / 8);
         let crf = TCRF;
         let enc = x264(join(dseq, '%05d.jpg'), tfile(top), crf, top);
@@ -784,14 +858,15 @@ for (const id of only) {
           encodeS += enc.encodeS;
         }
         sizes[top] = enc.bytes;
-        for (const h of TSIZES) {
+        for (const h of sizesT) {
           if (h === top) continue;
           const e = x264(join(dseq, '%05d.jpg'), tfile(h), crf, h);
           sizes[h] = e.bytes;
           encodeS += e.encodeS;
         }
         desc = { made, sizes, crf, budget, preset: PRESET, fps: FPS, source: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
-          ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS };
+          ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS,
+          ...(f.overscan ? { hold: 0, overscan: f.overscan, lens: d.arrival.photo ? tripLens(d, f) : null, per: d.per.map((q) => ({ p: r3(q.p), b: q.b && q.b.map((v) => Math.round(v * 1e5) / 1e5), eye: q.eye.map((v) => Math.round(v * 1000) / 1000), fwd: q.fwd.map((v) => Math.round(v * 1e5) / 1e5) })) } : {}) };
       } else {
         let crf = DCRF;
         let enc = x264(join(dseq, '%05d.jpg'), dfile, crf);
@@ -813,11 +888,16 @@ for (const id of only) {
       : { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, still, film: mov, descent: desc, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
     const sh = descentOnly ? { ...(entry[name] ?? {}) } : tripOnly ? { w: f.w, h: f.h } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
     // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
-    if (desc && !desc.dropped && (tripOnly ? TSIZES.every((h) => existsSync(tfile(h))) : existsSync(dfile))) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
+    if (desc && !desc.dropped && (tripOnly ? sizesT.every((h) => existsSync(tfile(h))) : existsSync(dfile))) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };
     else delete sh.descent;
     if (tripOnly && sh.descent) {
-      sh.sizes = [...TSIZES];
-      sh.bytes = TSIZES.map((h) => desc.sizes[h]); // trip.ts takes a smaller film on a slow link by these
+      sh.sizes = [...sizesT];
+      sh.bytes = sizesT.map((h) => desc.sizes[h]); // trip.ts takes a smaller film on a slow link by these
+      if (f.overscan) {
+        // trip.ts: the widest window aspect this film serves, and how to find each window's part of each frame
+        sh.upTo = f.upTo;
+        if (desc.lens) sh.lens = (({ fit, ...l }) => l)(desc.lens);
+      }
     }
     if (name === 'poster' && still && !still.avif) sh.sizes = Object.keys(still).map(Number);
     if (tiny) sh.tiny = tiny;
@@ -830,13 +910,13 @@ for (const id of only) {
       (fr && !fr.line ? `; framed: cover ${fr.cover} (whole ${fr.whole}, first capture ${fr.was?.cover}, start view ${fr.start}), eye ${fr.d} m along its line, words to ${fr.top} px` : '') +
       (still ? `; ${kbStill(still)}` : '') +
       (mov && !noFilm && !descentOnly ? `; film ${mov.dropped ? `DROPPED (${mov.dropped}) ` : ''}${(mov.bytes / 1048576).toFixed(2)} MB (crf ${mov.crf} ${mov.preset}, ${mov.size.join('x')}, ${mov.seconds} s loop from ${r1(mov.cut.from / FPS + WARM)} s, match ${mov.cut.score} vs ${mov.cut.fixed8} fixed), first frame ssim ${mov.ssim0}, luma range ${mov.lumaRange}, ${mov.record.msPerFrame} ms a frame, steps idle ${mov.record.stepsWithoutCallbacks}` : '') +
-      (desc && tripOnly ? `; trip ${desc.dropped ? `DROPPED (${desc.dropped})` : `${Object.entries(desc.sizes).map(([h, b]) => `${h}: ${(b / 1048576).toFixed(2)} MB`).join(', ')} (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ?? desc.colour}`}` : '') +
+      (desc && tripOnly ? `; trip ${desc.dropped ? `DROPPED (${desc.dropped})` : `${Object.entries(desc.sizes).map(([h, b]) => `${h}: ${(b / 1048576).toFixed(2)} MB`).join(', ')} (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ?? desc.colour}${desc.lens ? `; lens t ${desc.lens.t}, u1 ${desc.lens.u1.join(' ')}, fit ${desc.lens.fit}, ${desc.lens.dp ? `dp ${desc.lens.dp}` : 'progress listed'}` : ''}`}` : '') +
       (desc && DESCENT.includes(name) ? `; descent ${desc.dropped ? `DROPPED (${desc.dropped}) ` : ''}${desc.bytes ? `${(desc.bytes / 1048576).toFixed(2)} MB (crf ${desc.crf}, ${desc.frames} frames, ${desc.seconds} s, ${desc.msPerFrame} ms a frame, held ${desc.heldSteps}) onto ${desc.photo ? `${desc.photo} at ${desc.position}` : desc.colour}` : ''}${desc.framedToday ? `, today's framing ${desc.framedToday.off} m off the film's eye` : ''}` : '') +
       `; ${((Date.now() - t0) / 1000).toFixed(0)} s` + (detail[name].problems.length ? `\n  problems: ${detail[name].problems.slice(0, 4).join(' | ')}` : ''));
   }
   // a version for the files' addresses: what was written
   const h = createHash('sha1');
-  for (const name of ['wide', 'tall', 'poster', ...POSTER_SIZES.map((x) => `poster-${x}`), ...TRIP_SIZES.map((x) => `trip-${x}`)]) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
+  for (const name of ['wide', 'tall', 'poster', ...POSTER_SIZES.map((x) => `poster-${x}`), ...TRIP_SIZES.map((x) => `trip-${x}`), ...TSIZES.map((x) => `trip-b-${x}`), ...TASIZES.map((x) => `trip-a-${x}`)]) for (const end of ['.avif', '.webp', '.jpg', '.mp4', '-descent.mp4']) if (existsSync(join(dir, name + end))) h.update(readFileSync(join(dir, name + end)));
   entry.v = h.digest('hex').slice(0, 8);
   manifest.islands[id] = entry;
   manifest.made = made;
