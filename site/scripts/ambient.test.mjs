@@ -15,6 +15,7 @@ import {
   AMBIENT_MAX_C,
   AMBIENT_MAX_L,
   AMBIENT_NEUTRAL,
+  LIGHTNESS_OFFSET,
   ambient,
   ambientCss,
   oklchToHex,
@@ -60,9 +61,11 @@ const white = { hex: '#ffffff', oklch: [1, 0, 0], weight: 1 };
 const black = { hex: '#000000', oklch: [0, 0, 0], weight: 1 };
 
 // --- the gate numbers -----------------------------------------------------------
-test('clamp constants are the handoff gate values', () => {
-  assert.equal(AMBIENT_MAX_L, 0.14);
-  assert.equal(AMBIENT_MAX_C, 0.05);
+// Raised from the handoff's 0.14 / 0.05 after the Hallstatt review of September 30
+// (the room has to visibly change colour; a141423c).
+test('clamp constants are the Hallstatt review values', () => {
+  assert.equal(AMBIENT_MAX_L, 0.28);
+  assert.equal(AMBIENT_MAX_C, 0.08);
 });
 
 // --- planted negative -------------------------------------------------------------
@@ -77,7 +80,7 @@ test('an all-white image yields an ambient at the clamp, not white', () => {
     assert.equal(o.l, AMBIENT_MAX_L, `${label}: L should sit at the clamp`);
     assert.equal(o.c, 0, `${label}: white has no chroma`);
     assert.notEqual(oklchToHex(o), '#ffffff', label);
-    assert.equal(oklchToHex(o), '#090909', label);
+    assert.equal(oklchToHex(o), '#292929', label);
     assertClamped(o, label);
   }
   // Warm white keeps its hue but not its lightness.
@@ -92,9 +95,11 @@ test('black passes through below the clamp (the function is not a constant)', ()
   assert.equal(o.c, 0);
   const mid = ambient([{ palette: [white], area: 1 }, { palette: [black], area: 1 }]);
   assert.equal(mid.l, AMBIENT_MAX_L, 'mean L 0.5 is still above the ceiling');
-  // #050505 is OKLab L 0.115, below the ceiling, so it comes through unchanged.
+  // #050505 is OKLab L 0.115, below the ceiling, so it comes through less only the
+  // ground-tone offset.
   const dark = ambient([{ palette: [{ hex: '#050505', weight: 1 }], area: 1 }]);
-  assert.ok(Math.abs(dark.l - 0.1149) < 0.001, `#050505 should keep L near 0.115, got ${dark.l}`);
+  const want = 0.1149 - LIGHTNESS_OFFSET;
+  assert.ok(Math.abs(dark.l - want) < 0.001, `#050505 should come through at L near ${want}, got ${dark.l}`);
 });
 
 // --- real palettes ------------------------------------------------------------------

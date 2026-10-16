@@ -9,14 +9,19 @@
 // - withheldReasons() in src/lib/content.ts withholds it, so displayable() and
 //   publishable() (what every page renders) leave it out.
 // - scripts/validate-content.mjs, the first step of `npm run build`, fails on it
-//   in a local build and in a publish build (PUBLISH=1), whatever its marks.
+//   in a local build and in a publish build (PUBLISH=1), whatever its marks. It
+//   runs as a byte-identical copy in a temp mirror of the repo layout whose
+//   public/ holds a generated stand-in at every rendition URL (see
+//   validatorMirror), so no test reads site/public/photos, which a fresh clone
+//   does not have.
 // - The rendition copy (scripts/stage-renditions.mjs) leaves its folder out of a
 //   temp dist/, in both modes.
 // Each negative has a control: the same record with a file outside research/.
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,9 +30,10 @@ import { stageRenditions } from './stage-renditions.mjs';
 
 const { content, displayable, isDisplayable, isPublishable, publishable, blockingPublish, withheldReasons } = policy;
 const here = dirname(fileURLToPath(import.meta.url));
-const validator = join(here, 'validate-content.mjs');
-const sitePackage = resolve(here, '../package.json');
-const real = JSON.parse(readFileSync(resolve(here, '../../content/photography/content.json'), 'utf8'));
+const siteRoot = resolve(here, '..');
+const repoRoot = resolve(siteRoot, '..');
+const sitePackage = join(siteRoot, 'package.json');
+const real = JSON.parse(readFileSync(join(repoRoot, 'content/photography/content.json'), 'utf8'));
 
 const PLANTED_ID = 'planted-research-001';
 const RESEARCH_FILE = 'research/planted-by-g2-test.jpg';
@@ -101,13 +107,61 @@ test('displayable() and publishable(), which every page renders from, leave the 
 
 // ---- the build gate (validate-content.mjs) -------------------------------------
 
-// The planted record keeps photos[0]'s rendition URLs here, which exist in public/,
+const MIRRORED = ['scripts/validate-content.mjs', 'scripts/policy-runtime.mjs', 'src/lib/content.ts', 'package.json'];
+
+/**
+ * A temp repo layout for the validator, which checks renditions under its own site/public: byte-identical copies of
+ * the scripts and content.ts, the real content.json and schema, node_modules linked, and at every rendition URL the
+ * real content set lists a generated stand-in holding its own URL (no image bytes). `digest` maps each URL to its
+ * stand-in's sha256.
+ */
+function validatorMirror() {
+  const root = mkdtempSync(join(tmpdir(), 'research-guard-validator-'));
+  const site = join(root, 'site');
+  for (const rel of MIRRORED) {
+    mkdirSync(dirname(join(site, rel)), { recursive: true });
+    cpSync(join(siteRoot, rel), join(site, rel));
+    assert.deepEqual(readFileSync(join(site, rel)), readFileSync(join(siteRoot, rel)), rel);
+  }
+  symlinkSync(join(siteRoot, 'node_modules'), join(site, 'node_modules'), 'dir');
+  mkdirSync(join(root, 'content/photography'), { recursive: true });
+  for (const f of ['content.json', 'photo-schema.json']) cpSync(join(repoRoot, 'content/photography', f), join(root, 'content/photography', f));
+  const digest = new Map();
+  for (const p of real.photos) {
+    for (const url of p.renditions.sizes.flatMap((s) => [s.avif, s.webp])) {
+      const body = `stand-in rendition for ${url}\n`;
+      mkdirSync(dirname(join(site, 'public', url)), { recursive: true });
+      writeFileSync(join(site, 'public', url), body);
+      digest.set(url, createHash('sha256').update(body).digest('hex'));
+    }
+  }
+  return { validator: join(site, 'scripts/validate-content.mjs'), digest, done: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+let mirror;
+before(() => {
+  mirror = validatorMirror();
+});
+after(() => mirror?.done());
+
+/** `doc` as the pipeline would record it for the stand-ins: each recorded rendition sha256 is its stand-in's. */
+function boundToStandIns(doc) {
+  const out = structuredClone(doc);
+  for (const p of out.photos ?? []) {
+    const recorded = p?.renditions?.sha256;
+    if (!recorded || typeof recorded !== 'object') continue;
+    for (const url of Object.keys(recorded)) if (mirror.digest.has(url)) recorded[url] = mirror.digest.get(url);
+  }
+  return out;
+}
+
+// The planted record keeps photos[0]'s rendition URLs here, which have stand-ins in the mirror's public/,
 // so the path rule is the only thing that can fail it.
 function validate(doc, env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'research-guard-'));
   const file = join(dir, 'content.json');
-  writeFileSync(file, JSON.stringify(doc));
-  const r = spawnSync(process.execPath, [validator, file], {
+  writeFileSync(file, JSON.stringify(boundToStandIns(doc)));
+  const r = spawnSync(process.execPath, [mirror.validator, file], {
     encoding: 'utf8',
     env: { ...process.env, PUBLISH: '', npm_package_json: sitePackage, ...env },
   });
@@ -145,18 +199,24 @@ test('validate-content fails on a planted file that is not a path', () => {
 
 // ---- dist/ (the rendition copy) --------------------------------------------------
 
-/** A temp site root whose dist/ holds one page and a file at every rendition URL of `photos`. */
+/** Every file URL content.json lists for p: rendition sizes, and a declared stack's intermediates, sequence and poster. */
+function listedOf(p) {
+  const urls = p.renditions.sizes.flatMap((s) => [s.avif, s.webp]);
+  for (const it of p.stack?.intermediates ?? []) urls.push(it.file, ...(it.sizes ?? []).flatMap((s) => [s.avif, s.webp]));
+  if (p.stack?.sequence) urls.push(p.stack.sequence.file, p.stack.sequence.poster);
+  return [...new Set(urls)];
+}
+
+/** A temp site root whose dist/ holds one page and a file at every URL content.json lists for `photos`. */
 function builtDist(photos, pageFor = []) {
   const root = mkdtempSync(join(tmpdir(), 'research-guard-dist-'));
   const site = join(root, 'site');
   const dist = join(site, 'dist');
   mkdirSync(join(site, 'public'), { recursive: true });
   for (const p of photos) {
-    for (const s of p.renditions.sizes) {
-      for (const url of [s.avif, s.webp]) {
-        mkdirSync(dirname(join(dist, url)), { recursive: true });
-        writeFileSync(join(dist, url), `test rendition file for ${url}\n`);
-      }
+    for (const url of listedOf(p)) {
+      mkdirSync(dirname(join(dist, url)), { recursive: true });
+      writeFileSync(join(dist, url), `test rendition file for ${url}\n`);
     }
   }
   const imgs = pageFor.map((p) => `<img src="${p.renditions.sizes[0].webp}">`).join('\n');

@@ -1,8 +1,9 @@
 // node --test scripts/: the rendition copy (stage-renditions.mjs).
 //
 // The tests stage a temp dist/ laid out the way `astro build` leaves it: one
-// page, and a photos/ folder with a file at every rendition URL the real
-// content.json lists. Those files are written here (each holds its own URL, so
+// page, and a photos/ folder with a file at every URL the real content.json
+// lists (rendition sizes, and the stack intermediates and sequence of a photo
+// that declares a stack). Those files are written here (each holds its own URL, so
 // the tests can tell them apart); the step moves folders and never reads image
 // bytes, and the tests never read the live site/public/photos, so pipeline
 // output on this machine cannot change their result. The live proof is
@@ -21,8 +22,10 @@
 //
 // G3: inside a kept folder only the files content.json lists stay. The planted
 // unlisted files (a stale 3000.avif, an intermediate from an earlier stack) and
-// the one stack record below are test inputs in temp copies, labelled as plants;
-// no stack is declared in the real content set yet.
+// the stack records the tests set on photos[4] are test inputs in temp copies,
+// labelled as plants. The real content set declares one stack of its own (the
+// Hallstatt lake stack, hallstatt-apr-20250428-001), whose listed files the
+// temp dist holds like any other photo's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -54,10 +57,21 @@ const largest = (p) => [...p.renditions.sizes].sort((a, b) => b.w - a.w)[0];
 const urlsOf = (p) => p.renditions.sizes.flatMap((s) => [s.avif, s.webp]);
 const fileBody = (url) => `test rendition file for ${url}\n`;
 
-/** Every rendition file content.json lists, written under `dir` at its URL path. */
+/**
+ * Every file URL the acceptance names for p: its rendition sizes and, when a stack is declared, each intermediate's
+ * file and sizes and the stack's sequence video and poster. Written out here, independently of the step's own list.
+ */
+function listedOf(p) {
+  const urls = urlsOf(p);
+  for (const it of p.stack?.intermediates ?? []) urls.push(it.file, ...(it.sizes ?? []).flatMap((s) => [s.avif, s.webp]));
+  if (p.stack?.sequence) urls.push(p.stack.sequence.file, p.stack.sequence.poster);
+  return [...new Set(urls)].sort();
+}
+
+/** Every file content.json lists, written under `dir` at its URL path. */
 function writeRenditions(dir, photos = real.photos) {
   for (const p of photos) {
-    for (const url of urlsOf(p)) {
+    for (const url of listedOf(p)) {
       const f = join(dir, url);
       mkdirSync(dirname(f), { recursive: true });
       writeFileSync(f, fileBody(url));
@@ -98,13 +112,13 @@ function plantedDoc({ peopleOnRest = false } = {}) {
 const withheldIds = (doc) => doc.photos.slice(0, 3).map((p) => p.id);
 const restIds = (doc) => doc.photos.slice(3).map((p) => p.id);
 
-test('the temp dist holds, before staging, a folder for every photo and a file for every rendition URL', () => {
+test('the temp dist holds, before staging, a folder for every photo and a file for every listed URL', () => {
   const b = builtDist();
   try {
     const folders = new Set(readdirSync(join(b.dist, 'photos')));
     for (const p of real.photos) {
       assert.ok(folders.has(p.id), p.id);
-      for (const url of urlsOf(p)) assert.ok(existsSync(join(b.dist, url)), url);
+      for (const url of listedOf(p)) assert.ok(existsSync(join(b.dist, url)), url);
     }
   } finally {
     b.done();
@@ -263,13 +277,6 @@ test('stageRenditions itself refuses a dist that is not <site>/dist, before touc
 });
 
 // --- G3: only listed files inside kept folders ------------------------------------------
-
-/** Every file URL the acceptance names for p: its rendition sizes and, when a stack is declared, each intermediate's file and sizes. */
-function listedOf(p) {
-  const urls = urlsOf(p);
-  for (const it of p.stack?.intermediates ?? []) urls.push(it.file, ...(it.sizes ?? []).flatMap((s) => [s.avif, s.webp]));
-  return [...new Set(urls)].sort();
-}
 
 /** Every entry under `dir` as a /photos/... URL: files as they are, folders with a trailing slash. */
 function entriesUnder(dist, dir) {
@@ -685,9 +692,19 @@ test(
       for (const f of readdirSync(committed)) cpSync(join(committed, f), join(gen, f));
       const run = () => spawnSync('sh', ['-c', step], { cwd: join(tmp, 'site'), encoding: 'utf8' });
 
+      // One line per region, each naming as many files as the committed outputs hold for it (<region>.json and its
+      // <region>.<what> images): Hallstatt's four since 0129aaa9 added its detail line, Abisko's three since 66ffe825.
+      const regions = readdirSync(committed).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length));
+      assert.ok(regions.includes('hallstatt'), 'the hand-edit below is made to hallstatt.json');
+      const filesOf = (id) => readdirSync(committed).filter((f) => f.startsWith(`${id}.`)).length;
+      const verified = (stdout) => stdout.split('\n').filter(Boolean).map((l) => l.replace(/\(inputs [0-9a-f]{12}, /, '(inputs KEY, ')).sort();
+
       let r = run();
       assert.equal(r.status, 0, r.stdout + r.stderr);
-      assert.match(r.stdout, /terrain: hallstatt: outputs verified \(inputs [0-9a-f]{12}, 3 files\); nothing written/);
+      assert.deepEqual(
+        verified(r.stdout),
+        regions.map((id) => `terrain: ${id}: outputs verified (inputs KEY, ${filesOf(id)} files); nothing written`).sort(),
+      );
 
       const json = join(gen, 'hallstatt.json');
       const clean = readFileSync(json, 'utf8');

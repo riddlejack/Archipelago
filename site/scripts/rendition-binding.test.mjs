@@ -8,10 +8,13 @@
 // one photo's file is overwritten with another real photo's rendition. The people values set on every photo
 // in the temp content.json are plants so that the publish gate has no other reason to fail; they say nothing
 // about who is in any photograph.
+//
+// The renditions are pipeline output (site/public/photos is gitignored), so a checkout without them, a fresh
+// clone of the public repo among them, skips every test that copies them; only the content.json check runs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { constants, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +24,10 @@ const siteRoot = resolve(here, '..');
 const repoRoot = resolve(siteRoot, '..');
 const real = JSON.parse(readFileSync(join(repoRoot, 'content/photography/content.json'), 'utf8'));
 const COPIES = ['scripts/validate-content.mjs', 'scripts/policy-runtime.mjs', 'src/lib/content.ts', 'package.json'];
+const RENDITIONS = join(siteRoot, 'public/photos');
+const needsRenditions = {
+  skip: existsSync(RENDITIONS) ? false : 'renditions absent (site/public/photos is pipeline output): run pipeline/run.sh first',
+};
 
 /** A temp repo layout: byte-identical script copies, `doc` as content.json, and copies of the real renditions. */
 function mirror(doc) {
@@ -35,7 +42,7 @@ function mirror(doc) {
   mkdirSync(join(root, 'content/photography'), { recursive: true });
   cpSync(join(repoRoot, 'content/photography/photo-schema.json'), join(root, 'content/photography/photo-schema.json'));
   writeFileSync(join(root, 'content/photography/content.json'), JSON.stringify(doc));
-  cpSync(join(siteRoot, 'public/photos'), join(site, 'public/photos'), { recursive: true, mode: constants.COPYFILE_FICLONE });
+  cpSync(RENDITIONS, join(site, 'public/photos'), { recursive: true, mode: constants.COPYFILE_FICLONE });
   return {
     root,
     file: (url) => join(site, 'public', url),
@@ -58,10 +65,13 @@ const urlsOf = (p) => p.renditions.sizes.flatMap((s) => [s.avif, s.webp]);
 const refusals = (stderr) => stderr.split('\n').filter((l) => /^publish: \S+: its renditions|^publish: \S+: content\.json records no sha256/.test(l));
 const refusedIds = (stderr) => refusals(stderr).map((l) => l.match(/^publish: (\S+):/)[1]);
 
-test('control: every listed rendition in public/photos hashes to what content.json records', () => {
+test('content.json records a sha256 for exactly the listed renditions of every photo, in order', () => {
   for (const p of real.photos) {
     assert.deepEqual(Object.keys(p.renditions.sha256), urlsOf(p), p.id);
   }
+});
+
+test('control: every listed rendition in public/photos hashes to what content.json records', needsRenditions, () => {
   const m = mirror(cleared());
   try {
     const r = m.run({ PUBLISH: '1' });
@@ -73,7 +83,7 @@ test('control: every listed rendition in public/photos hashes to what content.js
   }
 });
 
-test('PUBLISH=1 refuses, by name, a photo whose file was replaced after content.json was written', () => {
+test('PUBLISH=1 refuses, by name, a photo whose file was replaced after content.json was written', needsRenditions, () => {
   const doc = cleared();
   const [a, b] = doc.photos;
   const m = mirror(doc);
@@ -96,7 +106,7 @@ test('PUBLISH=1 refuses, by name, a photo whose file was replaced after content.
   }
 });
 
-test('every differing file is counted, and a withheld photo with a replaced file is not named (it never ships)', () => {
+test('every differing file is counted, and a withheld photo with a replaced file is not named (it never ships)', needsRenditions, () => {
   const doc = cleared();
   const [a, b, c] = doc.photos;
   c.curation = 'reject';
@@ -113,7 +123,7 @@ test('every differing file is counted, and a withheld photo with a replaced file
   }
 });
 
-test('PUBLISH=1 refuses a photo whose content.json records no, partial or extra rendition sha256s', () => {
+test('PUBLISH=1 refuses a photo whose content.json records no, partial or extra rendition sha256s', needsRenditions, () => {
   const doc = cleared();
   const [a, b, c] = doc.photos;
   delete a.renditions.sha256;
@@ -132,7 +142,7 @@ test('PUBLISH=1 refuses a photo whose content.json records no, partial or extra 
   }
 });
 
-test('a recorded sha256 that is not a sha256 fails the schema in every mode', () => {
+test('a recorded sha256 that is not a sha256 fails the schema in every mode', needsRenditions, () => {
   const doc = structuredClone(real);
   const p = doc.photos[0];
   p.renditions.sha256[urlsOf(p)[0]] = 'not-a-digest';

@@ -1,6 +1,7 @@
-// Browser tests for the Hallstatt room (T4), against the built site in dist/ and a
-// real headless Chrome driven over the DevTools protocol. No test dependency is
-// added: Node's own http server serves dist/, and Node's WebSocket speaks CDP.
+// Browser tests for the room component on the Hallstatt page (T4), against a built
+// site and a real headless Chrome driven over the DevTools protocol. No test
+// dependency is added: Node's own http server serves the build, and Node's WebSocket
+// speaks CDP.
 //
 // What this proves, on this machine: the first photograph is the Largest
 // Contentful Paint under 1.5 s from a local server with a cold cache, with zero
@@ -12,29 +13,68 @@
 // text reads like the viewer's; the viewer works from the keyboard; and at 375 px
 // nothing scrolls sideways. It says nothing about how the room looks to Jack.
 //
-// Needs `npm run build` first (dist/photography/hallstatt/index.html) and Chrome.
-// Chrome is found at CHROME_PATH, else the standard macOS and Linux paths. When
-// either is missing every test here is skipped with the reason printed.
+// The Hallstatt page is left out of the upload since High places replaced it
+// (tools/ship/cut.mjs), but it is still built, from its own fifteen photographs, and it
+// is the plainest page on the shared Room component, so it stands in for the rooms here.
+//
+// The build under test is ROOM_DIST, a dist built from this tree; site/dist is never
+// read by default, because a build left there can be any age and a test of an old
+// build says nothing about this code. From site/ (about ten seconds, and a copy of
+// public/ in the temp folder; Chrome runs headless):
+//
+//   export ROOM_DIST="$(mktemp -d)/dist" ASTRO_TELEMETRY_DISABLED=1
+//   npx astro build --outDir "$ROOM_DIST" && node --test scripts/room-browser.test.mjs
+//
+// Every test here is skipped, with the reason printed, when ROOM_DIST is unset, has no
+// Hallstatt page, is older than the room's sources, or has no renditions (public/photos
+// is pipeline output and not in git), or when no Chrome is found (CHROME_PATH, else the
+// standard macOS and Linux paths).
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { exposureParts, signature, signatureText } from '../src/components/room/room.ts';
+
 const here = dirname(fileURLToPath(import.meta.url));
-const dist = resolve(here, '..', 'dist');
+const siteRoot = resolve(here, '..');
 const PAGE = '/photography/hallstatt/';
-const built = existsSync(join(dist, 'photography/hallstatt/index.html'));
+const dist = process.env.ROOM_DIST ? resolve(process.env.ROOM_DIST) : null;
+const pageFile = dist ? join(dist, 'photography/hallstatt/index.html') : null;
+const built = !!pageFile && existsSync(pageFile);
+/** The newest file under p (or p itself), ms. */
+const newest = (p) => {
+  const st = statSync(p);
+  if (!st.isDirectory()) return st.mtimeMs;
+  return Math.max(0, ...readdirSync(p).map((e) => newest(join(p, e))));
+};
+// What the page is built from: the room component and its helpers, the sky and the relief, the page, the content set.
+const SOURCES = ['src/components', 'src/lib', 'src/atmosphere/sky', 'src/atmosphere/relief', 'src/pages/photography/hallstatt', '../content/photography/content.json'];
+const stale = built ? SOURCES.find((p) => newest(resolve(siteRoot, p)) > statSync(pageFile).mtimeMs) : undefined;
+// The renditions of the page's first photograph (gitignored pipeline output, copied into the build from public/photos).
+const firstPhoto = built ? /<figure class="photo[^"]*" data-photo="([^"]+)"/.exec(readFileSync(pageFile, 'utf8'))?.[1] : undefined;
+const renditions = !!firstPhoto && existsSync(join(dist, 'photos', firstPhoto)) && readdirSync(join(dist, 'photos', firstPhoto)).length > 0;
 const chromePath = [
   process.env.CHROME_PATH,
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
 ].find((p) => p && existsSync(p));
-const skip = !built ? 'dist/ has no Hallstatt page: run `npm run build` first' : !chromePath ? 'no Chrome found (set CHROME_PATH)' : false;
+const skip = !dist
+  ? 'ROOM_DIST is not set: build the site into a temp folder and point ROOM_DIST at it (see the header); site/dist is not read'
+  : !built
+    ? `ROOM_DIST (${dist}) has no Hallstatt page: build it first`
+    : stale
+      ? `ROOM_DIST is older than ${stale} (path from site/): rebuild it`
+      : !renditions
+        ? 'renditions absent: run the pipeline first (it writes public/photos), then build'
+        : !chromePath
+          ? 'no Chrome found (set CHROME_PATH)'
+          : false;
 
 // --- a static server for dist/ ----------------------------------------------------------------
 const TYPES = {
@@ -142,6 +182,9 @@ async function openPage(browser, { width, height, mobile = false, reduce = false
   await send('Runtime.enable');
   await send('Network.enable');
   await send('Network.setCacheDisabled', { cacheDisabled: true });
+  // The page keeps focus, as a window in front would: in headless Chrome 155 an Escape key event otherwise turns the
+  // page hidden (visibilityState), and a hidden page draws no frames.
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
   await send('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }],
@@ -183,7 +226,13 @@ const oklch = (s) => {
 };
 const close = (a, b, tol = 0.002) => a && b && Math.abs(a[0] - b[0]) < tol && Math.abs(a[1] - b[1]) < tol && (b[1] < 0.002 || Math.abs(a[2] - b[2]) < 0.5);
 
-describe('Hallstatt room in Chrome', { skip }, () => {
+// The content set (kept in the public repo), for the lines the room should print for a photograph.
+const content = JSON.parse(readFileSync(resolve(siteRoot, '../content/photography/content.json'), 'utf8'));
+const record = (id) => content.photos.find((p) => p.id === id);
+const exposureOf = (id) => exposureParts(record(id)).join(' · ');
+const signatureOf = (id) => signatureText(signature(record(id), content.trips.find((t) => t.id === record(id).trip)));
+
+describe('Hallstatt room in Chrome', { skip, timeout: 180_000 }, () => {
   let server;
   let browser;
   let base;
@@ -292,15 +341,6 @@ describe('Hallstatt room in Chrome', { skip }, () => {
       const after = await page.evaluate(`(() => { const room = document.querySelector('[data-room]'); return { bg: getComputedStyle(room).backgroundColor, ambient: room.dataset.ambient }; })()`);
       assert.notEqual(after.ambient, s.ambient, 'the ambient did change');
       assert.ok(close(oklch(after.bg), oklch(after.ambient)), `end state at once: ${after.bg} vs ${after.ambient}`);
-
-      // The pair toggle swaps at once too.
-      const pair = await page.evaluate(`(async () => {
-        document.querySelector('[data-pair-pick="1"]').click();
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const [a, b] = [...document.querySelectorAll('[data-pair-item]')].map((f) => [getComputedStyle(f).opacity, getComputedStyle(f).visibility, f.inert]);
-        return { a, b, pressed: [...document.querySelectorAll('[data-pair-pick]')].map((x) => x.getAttribute('aria-pressed')) };
-      })()`);
-      assert.deepEqual(pair, { a: ['0', 'hidden', true], b: ['1', 'visible', false], pressed: ['false', 'true'] });
     } finally {
       await page.close();
     }
@@ -311,10 +351,10 @@ describe('Hallstatt room in Chrome', { skip }, () => {
     try {
       await page.goto(base + PAGE);
       const read = `(() => { const f = document.querySelector('[data-visit] [data-photo]'); const e = f.querySelector('[data-exposure]');
-        return { opacity: getComputedStyle(e).opacity, text: e.textContent, pulse: document.querySelector('.rail [data-map]').hasAttribute('data-pulse') }; })()`;
+        return { id: f.dataset.photo, opacity: getComputedStyle(e).opacity, text: e.textContent, pulse: document.querySelector('.rail [data-map]').hasAttribute('data-pulse') }; })()`;
       const rest = await page.evaluate(read);
       assert.deepEqual([rest.opacity, rest.pulse], ['0', false]);
-      assert.match(rest.text, /^1\/125 s · f\/7\.1 · ISO 5600 · 32 mm · time unverified$/);
+      assert.equal(rest.text, exposureOf(rest.id));
       const box = await page.evaluate(`(() => { const r = document.querySelector('[data-visit] [data-photo] img').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
       await page.mouse('mouseMoved', box[0], box[1]);
       await page.frames(2);
@@ -340,7 +380,8 @@ describe('Hallstatt room in Chrome', { skip }, () => {
     window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 40, behavior: 'instant' }); return el.dataset.photo; })()`;
   const railState = `(() => { const map = document.querySelector('.rail [data-map]'); const dot = map.querySelector('[data-map-dot]');
     return { dot: dot.dataset.mapPhoto, transform: dot.style.transform, pulse: map.hasAttribute('data-pulse'),
-      now: document.querySelector('[data-room-now]').textContent, active: document.querySelector('[data-room]').dataset.active,
+      now: document.querySelector('[data-room-now] [data-now-title]').textContent, caption: document.querySelector('[data-room-now]').textContent,
+      active: document.querySelector('[data-room]').dataset.active,
       exposures: [...document.querySelectorAll('figure[data-photo] [data-exposure]')].map((e) => getComputedStyle(e).opacity) }; })()`;
   const titleOf = async (page, id) => (await page.evaluate(`JSON.parse(document.querySelector('[data-room-payload]').textContent)`)).photos.find((p) => p.id === id).title;
 
@@ -354,7 +395,7 @@ describe('Hallstatt room in Chrome', { skip }, () => {
       assert.equal(rest.dot, apr, 'the dot is on the April photo, which fills the screen');
       assert.equal(rest.now, await titleOf(page, apr));
       assert.equal(rest.pulse, false);
-      const at = await page.evaluate(`(() => { const r = document.querySelector('.rail [data-map-dot] .map__core').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      const at = await page.evaluate(`(() => { const r = document.querySelector('.rail [data-map-dot] .rmap__core').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
       // Not vacuous: the point the pointer will rest on is the dot itself.
       assert.equal(await page.evaluate(`!!document.elementFromPoint(${at[0]}, ${at[1]})?.closest('.rail [data-map-dot]')`), true);
       await page.mouse('mouseMoved', at[0], at[1]);
@@ -397,63 +438,81 @@ describe('Hallstatt room in Chrome', { skip }, () => {
     }
   });
 
-  test('keyboard: the Tab order is the visits, the photographs, then the pair; no stop is in a map or unnamed', async () => {
+  // Since T4 the page has gained the site bar (99f016b3), story controls and ledger lines between the photographs,
+  // and lost its two-visits pair (1f2406a7). What holds: the visits' links in the rail, then every photograph once in
+  // scroll order among the page's other stops; none in a map; each named as assistive tech sees it (Chrome's
+  // accessibility tree, which also names a focusable cell from the image inside it).
+  test('keyboard: the rail\'s visit links, then the photographs in scroll order; no stop is in a map or unnamed', async () => {
     const page = await openPage(browser, { width: 1280, height: 800, reduce: true });
     try {
+      await page.send('Accessibility.enable');
       await page.goto(base + PAGE);
-      const { order, pairShown, visits } = await page.evaluate(`({ order: JSON.parse(document.querySelector('[data-room-payload]').textContent).order,
-        pairShown: document.querySelector('[data-pair-item][data-shown="true"]').dataset.photo,
-        visits: [...document.querySelectorAll('[data-visit]')].map((v) => v.dataset.visit) })`);
+      const { order, visits } = await page.evaluate(`({ order: JSON.parse(document.querySelector('[data-room-payload]').textContent).order,
+        visits: [...document.querySelectorAll('section[data-visit]')].filter((v) => v.dataset.visit !== v.id).map((v) => v.id) })`);
+      assert.ok(order.length >= 2 && visits.length >= 2, JSON.stringify({ order, visits }));
       const stop = `(() => { const a = document.activeElement; if (!a || a === document.body || a === document.documentElement) return null;
-        return { tag: a.tagName, href: a.getAttribute('href'), open: a.dataset.open ?? null, pick: a.dataset.pairPick ?? null,
-          pair: !!a.closest('[data-pair-stage]'), name: (a.getAttribute('aria-label') ?? a.textContent).trim(),
+        return { tag: a.tagName, href: a.getAttribute('href'), open: a.dataset.open ?? null, rail: !!a.closest('.rail'),
           inMap: !!a.closest('[data-map]'), svg: a instanceof SVGElement }; })()`;
       const stops = [];
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 150; i++) {
         await page.key('Tab');
         const s = await page.evaluate(stop);
-        if (s) stops.push(s);
-        else if (stops.length) break; // focus has left the page: one full round
+        if (s) {
+          const { result } = await page.send('Runtime.evaluate', { expression: 'document.activeElement' });
+          const { nodes } = await page.send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false });
+          stops.push({ ...s, name: String(nodes[0]?.name?.value ?? '').trim() });
+        } else if (stops.length) break; // focus has left the page: one full round
       }
+      assert.ok(stops.length < 150, 'focus came round to the start');
       for (const s of stops) {
         assert.equal(s.inMap || s.svg, false, `no Tab stop inside a map: ${JSON.stringify(s)}`);
         assert.ok(s.name.length > 0, `every Tab stop has a name: ${JSON.stringify(s)}`);
       }
-      const brief = (s) => (s.tag === 'BUTTON' ? `button ${s.pick}` : s.open ? `${s.pair ? 'pair ' : ''}photo ${s.open}` : `link ${s.href}`);
-      assert.deepEqual(stops.map(brief), [
-        ...visits.map((v) => `link #visit-${v}`),
-        ...order.map((id) => `photo ${id}`),
-        'button 0',
-        'button 1',
-        `pair photo ${pairShown}`,
-      ]);
+      const links = stops.filter((s) => s.rail && s.tag === 'A' && s.href?.startsWith('#')).map((s) => s.href);
+      const photos = stops.filter((s) => s.open).map((s) => s.open);
+      assert.deepEqual(links, visits.map((v) => `#${v}`));
+      assert.deepEqual(photos, order);
+      assert.ok(stops.findIndex((s) => s.rail && s.href === links.at(-1)) < stops.findIndex((s) => s.open), 'the rail\'s links come before the first photograph');
     } finally {
       await page.close();
     }
   });
 
+  // The photographs' locations and times differ since T4 (verified, approximate and area only; the camera's clock marked
+  // since 1f2406a7), so each badge is checked where it occurs, and both kinds must occur.
   test('the signature line reads as text like the viewer\'s: "13.64° E (area only)", with nothing moved on screen', async () => {
     const page = await openPage(browser, { width: 1280, height: 800, reduce: true });
     try {
       await page.goto(base + PAGE);
       const s = await page.evaluate(`(() => { const byId = new Map(JSON.parse(document.querySelector('[data-room-payload]').textContent).photos.map((p) => [p.id, p.signature]));
         return [...document.querySelectorAll('figure[data-photo]')].map((f) => { const sig = f.querySelector('[data-signature]');
-          const coords = sig.querySelector('.sig__coords').getBoundingClientRect(); const note = sig.querySelector('.sig__note').getBoundingClientRect();
+          const badges = [...sig.querySelectorAll('.sig__note')].map((note) => { const prev = note.previousElementSibling?.previousElementSibling;
+            const [a, b] = [prev.getBoundingClientRect(), note.getBoundingClientRect()];
+            return { after: prev.className, text: note.textContent, gap: b.left - a.right, sameLine: a.top < b.bottom && b.top < a.bottom, margin: parseFloat(getComputedStyle(note).marginLeft) }; });
           const plain = [...sig.querySelectorAll('.sig__plain')].map((x) => x.getBoundingClientRect().width);
-          return { id: f.dataset.photo, text: sig.textContent, want: byId.get(f.dataset.photo), gap: note.left - coords.right, margin: parseFloat(getComputedStyle(sig.querySelector('.sig__note')).marginLeft), plain }; }); })()`);
+          return { id: f.dataset.photo, text: sig.textContent, want: byId.get(f.dataset.photo), badges, plain }; }); })()`);
       assert.ok(s.length >= 2);
       for (const f of s) {
         assert.equal(f.text, f.want, f.id);
-        assert.match(f.text, /° E \(area only\) · /);
+        assert.equal(f.text, signatureOf(f.id), f.id);
         // The separators are text only: on screen the badge's own margin is still the only gap.
-        assert.deepEqual(f.plain, [0, 0]);
-        assert.ok(f.margin > 0 && Math.abs(f.gap - f.margin) < 0.01, `gap ${f.gap}, margin ${f.margin}`);
+        assert.equal(f.plain.length, 2 * f.badges.length, f.id);
+        assert.ok(f.plain.every((w) => w === 0), `${f.id}: ${f.plain}`);
+        for (const b of f.badges) {
+          assert.match(b.after, /sig__(coords|time)/, f.id);
+          if (b.sameLine) assert.ok(b.margin > 0 && Math.abs(b.gap - b.margin) < 0.01, `${f.id} ${b.text}: gap ${b.gap}, margin ${b.margin}`);
+        }
       }
+      const shown = s.flatMap((f) => f.badges.filter((b) => b.sameLine).map((b) => b.text));
+      assert.ok(shown.includes('area only') && shown.includes('camera clock, unconfirmed'), `both badges are checked on one line: ${shown}`);
+      assert.ok(s.some((f) => /° E \(area only\) · /.test(f.text)));
     } finally {
       await page.close();
     }
   });
 
+  // The viewer draws a map only in a room on the OpenStreetMap basemap; this page's map is the relief (1f2406a7), so
+  // the viewer's dot left this test. Its signature and exposure lines are the content set's for the photograph.
   test('the viewer opens, steps and closes from the keyboard, and returns focus', async () => {
     const page = await openPage(browser, { width: 1280, height: 800 });
     try {
@@ -466,20 +525,18 @@ describe('Hallstatt room in Chrome', { skip }, () => {
       const state = `(() => { const d = document.querySelector('[data-viewer]'); const a = document.activeElement;
         return { open: d.open, photo: d.dataset.photo, img: d.querySelector('[data-viewer-img]').getAttribute('src'), count: d.querySelector('[data-viewer-count]').textContent,
           sig: d.querySelector('[data-viewer-sig]').textContent, exposure: d.querySelector('[data-viewer-exposure]').textContent,
-          focus: a ? (a.dataset.viewerClose !== undefined ? 'close' : a.dataset.open ?? a.tagName) : null, inDialog: d.contains(a),
-          dot: d.querySelector('[data-map-dot]').dataset.mapPhoto }; })()`;
+          focus: a ? (a.dataset.viewerClose !== undefined ? 'close' : a.dataset.open ?? a.tagName) : null, inDialog: d.contains(a) }; })()`;
       let s = await page.evaluate(state);
       assert.equal(s.open, true);
       assert.equal(s.photo, order[0]);
       assert.equal(s.focus, 'close');
       assert.ok(s.img.includes(order[0]));
       assert.equal(s.count, `1 / ${order.length}`);
-      assert.match(s.sig, /area only/);
-      assert.match(s.exposure, /time unverified$/);
-      assert.equal(s.dot, order[0]);
+      assert.equal(s.sig, signatureOf(order[0]));
+      assert.equal(s.exposure, exposureOf(order[0]));
       await page.key('ArrowRight');
       s = await page.evaluate(state);
-      assert.deepEqual([s.photo, s.dot, s.count], [order[1], order[1], `2 / ${order.length}`]);
+      assert.deepEqual([s.photo, s.count, s.sig, s.exposure], [order[1], `2 / ${order.length}`, signatureOf(order[1]), exposureOf(order[1])]);
       assert.ok(s.img.includes(order[1]));
       await page.key('ArrowLeft');
       assert.equal((await page.evaluate(state)).photo, order[0]);
@@ -540,15 +597,20 @@ describe('Hallstatt room in Chrome', { skip }, () => {
       await page.evaluate(`new Promise((ok) => { const t0 = performance.now(); const t = () => (window.__perf.lcp.length || performance.now() - t0 > 3000 ? ok() : setTimeout(t, 25)); t(); })`);
       await new Promise((r) => setTimeout(r, 500));
       const s = await page.evaluate(`(() => {
-        const over = [...document.querySelectorAll('body *')].filter((el) => !el.closest('dialog') && !el.closest('svg') && el.getBoundingClientRect().right > innerWidth + 0.5).map((el) => el.tagName + '.' + el.className);
+        // The night frame's computed sky runs past the column by design, decorative and clipped by the room (0129aaa9:
+        // "nothing may widen the page", checked by the scroll widths here); anything else past the edge is a fault.
+        const over = [...document.querySelectorAll('body *')].filter((el) => !el.closest('dialog') && !el.closest('svg') && !el.closest('.photo-sky[aria-hidden="true"]') && el.getBoundingClientRect().right > innerWidth + 0.5).map((el) => el.tagName + '.' + el.className);
+        const sky = document.querySelector('.photo-sky');
         const img = document.querySelector('[data-visit] [data-photo] img').getBoundingClientRect();
-        return { iw: innerWidth, doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, over, img: [img.left, img.right, img.top], perf: window.__perf };
+        return { iw: innerWidth, doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, over, img: [img.left, img.right, img.top], perf: window.__perf,
+          skyClipped: !!sky && getComputedStyle(sky.closest('.room')).overflowX === 'clip' };
       })()`);
       assert.equal(s.iw, 375);
       assert.equal(s.perf.cls, 0, `layout shifts at 375 px: ${JSON.stringify(s.perf.shifts)}`);
       assert.equal(s.perf.lcp.at(-1)?.tag, 'IMG');
       assert.ok(s.doc <= 375 && s.body <= 375, JSON.stringify(s));
       assert.deepEqual(s.over, []);
+      assert.ok(s.skyClipped, 'the sky that runs past the column is inside the room, which clips it');
       assert.deepEqual(s.img.slice(0, 2), [0, 375], 'edge to edge');
       assert.ok(s.img[2] < 812 * 0.6, `first photo starts at ${s.img[2]} px`);
       await page.evaluate(`window.scrollTo(0, document.body.scrollHeight)`);

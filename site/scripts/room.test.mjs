@@ -7,8 +7,11 @@
 // capture time, a withheld photo), it copies a real record in memory and changes one
 // field; each such test says so, and none of them is evidence about a real photo.
 // The render tests compile the real .astro files through Astro's own Vite pipeline
-// and its container renderer, as T5's stack-scrubber tests do. The browser behaviour
-// (arrival, ambient transitions, viewer keys, LCP, 375 px) is in room-browser.test.mjs.
+// and its container renderer, as T5's stack-scrubber tests do. The page they render is
+// the Hallstatt page: left out of the upload since High places replaced it (tools/ship/
+// cut.mjs), but still built from its own fifteen photographs (b6dcd4fa), and the plainest
+// page on the shared Room component. The browser behaviour (arrival, ambient
+// transitions, viewer keys, LCP, 375 px) is in room-browser.test.mjs.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -55,6 +58,16 @@ const photo = (id) => content.photos.find((p) => p.id === id);
 const hallstatt = () => displayable(content.photos).filter((p) => HALLSTATT.trips.includes(p.trip));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const HHMM = /\b\d{2}:\d{2}\b/;
+const CAMERA_CLOCK = 'camera clock, unconfirmed';
+/** "24 February 2025" from the YYYY-MM-DD (or YYYY:MM:DD) at the start of a time string. */
+const longDate = (s) => {
+  const [y, m, d] = s.slice(0, 10).split(/[-:]/).map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+};
+/** The capture time the record says may be shown as corrected (a correction source, and not the trip's start). */
+const corrected = (t) => t.correction_source !== 'none' && t.basis !== 'trip-start';
+/** The camera wrote its own usable clock (the case the room shows marked as the camera's). */
+const cameraWrote = (t) => t.camera_clock === 'ok' && t.basis !== 'trip-start' && t.basis !== 'stated-date' && /^\d{4}:\d{2}:\d{2} \d{2}:\d{2}/.test(t.camera_local ?? '');
 
 // --- sets, pairs, dates -------------------------------------------------------------------
 
@@ -95,19 +108,40 @@ test('visit dates come from the trip table', () => {
 
 // --- signature and exposure ----------------------------------------------------------------
 
-test('signature on the real photos: area-only coordinates, visit dates, no clock time', () => {
+// A clock time is shown only when corrected, or as the camera's own clock marked "camera clock, unconfirmed"
+// (1f2406a7; April corrected by Jack's manual offset, 0f19eb31); a frame with no usable clock shows the visit's dates.
+test('signature on the real photos: coordinates at their precision; a clock time only when corrected or marked as the camera\'s', () => {
+  const cases = new Set();
   for (const p of hallstatt()) {
-    assert.equal(p.time.correction_source, 'none', 'T1 is blocked, so every Hallstatt time is uncorrected');
+    const t = p.time;
     const s = signature(p, trip(p.trip));
+    const text = signatureText(s);
     assert.equal(s.place, p.place);
-    assert.equal(s.note, 'area only');
-    assert.match(s.coords, /^\d+\.\d{2}° N, \d+\.\d{2}° E$/);
-    assert.equal(s.date, visitDates(trip(p.trip)));
-    assert.equal(s.time, null);
-    assert.doesNotMatch(signatureText(s), HHMM);
+    assert.equal(s.coords, formatCoords(p.location));
+    assert.equal(s.note, locationNote(p.location));
+    if (corrected(t)) {
+      cases.add('corrected');
+      assert.equal(s.date, longDate(t.corrected_local), p.id);
+      assert.equal(s.time, `${t.correction_source === 'iphone-anchor' ? '≈ ' : ''}${t.corrected_local.slice(11, 16)}`, p.id);
+      assert.equal(s.clock, null, p.id);
+      assert.ok(!text.includes(CAMERA_CLOCK), text);
+    } else if (cameraWrote(t)) {
+      cases.add('camera clock');
+      assert.equal(s.date, longDate(t.camera_local), p.id);
+      assert.equal(s.time, t.camera_local.slice(11, 16), p.id);
+      assert.ok(text.endsWith(`${s.time} (${CAMERA_CLOCK})`), text);
+    } else {
+      cases.add('no clock');
+      assert.equal(s.date, visitDates(trip(p.trip)), p.id);
+      assert.equal(s.time, null, p.id);
+      assert.doesNotMatch(text, HHMM);
+    }
   }
-  const feb = signature(photo('hallstatt-feb-20250224-001'), trip('hallstatt-feb'));
-  assert.equal(signatureText(feb), 'Hallstatt · 47.56° N, 13.64° E (area only) · 24–25 February 2025');
+  assert.deepEqual([...cases].sort(), ['camera clock', 'corrected', 'no clock'], 'the real Hallstatt set has all three, so no branch is vacuous');
+  const sig = (id) => signatureText(signature(photo(id), trip(photo(id).trip)));
+  assert.equal(sig('hallstatt-feb-20250224-001'), 'Hallstatt · 47.56° N, 13.64° E (area only) · 24 February 2025 · 17:16 (camera clock, unconfirmed)');
+  assert.equal(sig('hallstatt-apr-20250427-001'), 'Hallstatt · 47.5603° N, 13.6430° E · 28 April 2025 · 00:42');
+  assert.equal(sig('hallstatt-apr-20250427-002'), 'Hallstatt · 47.5559° N, 13.6456° E · 27–28 April 2025');
 });
 
 test('a clock time appears only with a correction source (constructed copies of a real record)', () => {
@@ -126,18 +160,24 @@ test('a clock time appears only with a correction source (constructed copies of 
   assert.equal(signature(tripStart, t).date, '24–25 February 2025');
 });
 
-test('exposure: shutter, aperture, ISO, focal length, then time or "time unverified"', () => {
-  assert.deepEqual(exposureParts(photo('hallstatt-feb-20250224-001')), ['1/125 s', 'f/7.1', 'ISO 5600', '32 mm', 'time unverified']);
-  assert.deepEqual(exposureParts(photo('hallstatt-apr-20250427-001')), ['30 s', 'f/1.4', 'ISO 4000', '30 mm', 'time unverified']);
+// The camera's own clock, marked (1f2406a7); April corrected (0f19eb31); "time unverified" only with no usable clock.
+test('exposure: shutter, aperture, ISO, focal length, then the time, the camera clock marked, or "time unverified"', () => {
+  assert.deepEqual(exposureParts(photo('hallstatt-feb-20250224-001')), ['1/125 s', 'f/7.1', 'ISO 5600', '32 mm', '17:16 camera clock']);
+  assert.deepEqual(exposureParts(photo('hallstatt-apr-20250427-001')), ['30 s', 'f/1.4', 'ISO 4000', '30 mm', '00:42']);
+  // the route screenshot: no EXIF exposure and no clock (basis trip-start)
+  assert.deepEqual(exposureParts(photo('hallstatt-apr-20250427-002')), ['time unverified']);
 });
 
-test('the exposure line never carries the camera body or the lens, for every photo in the content set', () => {
+// Since a9823718 the content set holds export-stamped frames with no camera in EXIF, so non-vacuity is checked
+// over the set: every camera and lens name any record carries is kept off every photo's line.
+test('the exposure line never carries a camera body or a lens, for every photo in the content set', () => {
+  const names = (k) => [...new Set(content.photos.map((p) => p.exposure[k]).filter(Boolean).map(String))];
+  const [cameras, lenses] = [names('camera'), names('lens')];
+  assert.ok(cameras.some((c) => /D7500/.test(c)) && cameras.some((c) => /iPhone/.test(c)) && lenses.length > 0, 'cameras and lenses are on record, so this check is not vacuous');
   for (const p of content.photos) {
     const line = exposureParts(p).join(' · ');
-    assert.ok(p.exposure.camera, `${p.id} has a camera in EXIF, so this check is not vacuous`);
-    assert.ok(!line.includes(String(p.exposure.camera)), `${p.id}: ${line}`);
+    for (const name of [...cameras, ...lenses]) assert.ok(!line.includes(name), `${p.id}: ${line} names ${name}`);
     assert.doesNotMatch(line, /nikon|d7500|d7100|iphone/i);
-    if (p.exposure.lens) assert.ok(!line.includes(String(p.exposure.lens)));
   }
 });
 
@@ -159,19 +199,26 @@ test('coordinates are printed at the precision their confidence supports', () =>
 
 // --- map ----------------------------------------------------------------------------------------
 
-test('map: the two visits project to their own points; the halo is the printed precision', () => {
+// The night frame is pinned at the Salzbergbahn top station, verified (1df4fb9a); the February frame is the
+// trip's centroid, area only. The expected offsets come from the two records.
+test('map: the two visits project to their own points, to scale; the halo is the printed precision', () => {
   const [feb, apr] = [photo('hallstatt-feb-20250224-001'), photo('hallstatt-apr-20250427-001')];
+  assert.deepEqual([feb.location.confidence, apr.location.confidence], ['area', 'verified']);
   const v = mapView([feb.location, apr.location], { radiusKm: 3 });
   const a = project(v, feb.location.lon, feb.location.lat);
   const b = project(v, apr.location.lon, apr.location.lat);
-  // 0.01 degree of longitude at 47.56 N is about 0.75 km; the view is 6 km across 1000 units.
-  assert.ok(Math.abs(b[0] - a[0] - (0.7514 * 1000) / 6) < 1.5, `${b[0] - a[0]}`);
-  assert.equal(a[1], b[1]);
-  assert.ok(Math.abs((a[0] + b[0]) / 2 - MAP_SIZE / 2) < 1e-9);
+  // The view is 6 km across 1000 units, north up: a degree of longitude is 111.32 cos(lat) km, of latitude 110.574 km.
+  const midLat = ((feb.location.lat + apr.location.lat) / 2) * (Math.PI / 180);
+  const east = (apr.location.lon - feb.location.lon) * 111.32 * Math.cos(midLat);
+  const north = (apr.location.lat - feb.location.lat) * 110.574;
+  assert.ok(Math.abs(east) > 0.1, 'the two points are apart, so the check is not vacuous');
+  assert.ok(Math.abs(b[0] - a[0] - (east * 1000) / 6) < 0.5, `${b[0] - a[0]} vs ${(east * 1000) / 6}`);
+  assert.ok(Math.abs(a[1] - b[1] - (north * 1000) / 6) < 0.5, `${a[1] - b[1]} vs ${(north * 1000) / 6}`);
+  assert.ok(Math.abs((a[0] + b[0]) / 2 - MAP_SIZE / 2) < 1e-9 && Math.abs((a[1] + b[1]) / 2 - MAP_SIZE / 2) < 1e-9);
   // Area to 0.01 degree: half a unit in the last place on both axes, about 0.67 km.
   const km = (haloRadius(v, feb.location) * 6) / 1000;
   assert.ok(km > 0.6 && km < 0.75, `${km}`);
-  assert.equal(haloRadius(v, { ...feb.location, confidence: 'verified' }), 0);
+  assert.equal(haloRadius(v, apr.location), 0);
   assert.ok(haloRadius(v, { ...feb.location, confidence: 'derived' }) < haloRadius(v, feb.location) / 5);
   // Imperial on screen (Jack, October 1, 2026): half a mile is the round length nearest a fifth of 6 km.
   const bar = scaleBar(v);
@@ -259,6 +306,9 @@ describe('rendered through Astro', () => {
   let container;
   let Page;
   let Room;
+  /** The Hallstatt page's photographs in its layout's order, and all its own fifteen (its _room.ts, the page's own data). */
+  let pageOrder;
+  let pagePhotos;
 
   before(async () => {
     process.env.ASTRO_TELEMETRY_DISABLED = '1';
@@ -272,6 +322,11 @@ describe('rendered through Astro', () => {
     container = await experimental_AstroContainer.create();
     Page = (await server.ssrLoadModule('/src/pages/photography/hallstatt/index.astro')).default;
     Room = (await server.ssrLoadModule('/src/components/room/Room.astro')).default;
+    const { PHOTO, hallstattRoom } = await server.ssrLoadModule('/src/pages/photography/hallstatt/_room.ts');
+    pagePhotos = Object.values(PHOTO);
+    pageOrder = hallstattRoom().layout.flatMap((sec) =>
+      sec.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.filter((c) => 'id' in c).map((c) => c.id) : [])),
+    );
   });
 
   after(async () => {
@@ -283,24 +338,30 @@ describe('rendered through Astro', () => {
     assert.ok(m, 'payload script present');
     return JSON.parse(m[1]);
   };
-  const figures = (html) => [...html.matchAll(/<figure class="photo"[^>]*data-photo="([^"]+)"[\s\S]*?<\/figure>/g)].map((m) => ({ id: m[1], html: m[0] }));
+  // A photograph's figure: class "photo" with its size modifier ("photo photo--thumb", since 1f2406a7).
+  const FIGURE = /<figure class="photo(?: [^"]*)?"[^>]*data-photo="([^"]+)"[\s\S]*?<\/figure>/g;
+  const figures = (html) => [...html.matchAll(FIGURE)].map((m) => ({ id: m[1], html: m[0], from: m.index, to: m.index + m[0].length }));
+  const sigText = (f) => /<p class="sig"[^>]*data-signature[^>]*>([\s\S]*?)<\/p>/.exec(f.html)?.[1].replace(/<[^>]+>/g, '');
 
-  test('the Hallstatt page: every photo has its signature, the first loads eagerly, nothing names the camera', async () => {
+  // The page keeps to its own photographs (b6dcd4fa), each once: the two-visits pair left this page in 1f2406a7.
+  test('the Hallstatt page: every photo has its signature and exposure, the first loads eagerly, nothing names the camera', async () => {
     const html = await container.renderToString(Page);
-    const ids = hallstatt().map((p) => p.id);
     const figs = figures(html);
-    // Each photo once in the scroll and once in the two-visits pair.
-    assert.deepEqual(figs.map((f) => f.id).sort(), [...ids, ...ids].sort());
+    assert.ok(pageOrder.length >= 4);
+    assert.deepEqual(figs.map((f) => f.id).sort(), [...pageOrder].sort());
     for (const f of figs) {
-      const sig = /<p class="sig"[^>]*data-signature[^>]*>([\s\S]*?)<\/p>/.exec(f.html);
-      assert.ok(sig, `${f.id} has a signature line`);
-      const text = sig[1].replace(/<[^>]+>/g, '');
+      const text = sigText(f);
+      assert.ok(text, `${f.id} has a signature line`);
       const p = photo(f.id);
-      assert.ok(text.includes(p.place) && text.includes('area only') && text.includes(visitDates(trip(p.trip))), text);
-      assert.doesNotMatch(text, HHMM, 'no clock time for an uncorrected capture');
-      assert.match(f.html, /data-exposure[^>]*>[^<]*time unverified</);
+      assert.ok(text.includes(p.place) && text.includes(formatCoords(p.location)), text);
+      // A clock time only for a corrected capture, or marked as the camera's own.
+      if (HHMM.test(text)) assert.ok(corrected(p.time) || text.includes(`(${CAMERA_CLOCK})`), `${f.id}: ${text}`);
+      const exposure = /data-exposure[^>]*>([^<]*)</.exec(f.html);
+      assert.ok(exposure, `${f.id} has an exposure line`);
+      assert.equal(exposure[1], exposureParts(p).join(' · '), f.id);
       assert.match(f.html, /<img [^>]*width="\d+" height="\d+"/, 'intrinsic size, so no layout shift');
     }
+    assert.ok(figs.some((f) => sigText(f).includes(CAMERA_CLOCK)) && figs.some((f) => corrected(photo(f.id).time)), 'both kinds of time are on the page');
     for (const bad of ['NIKON', 'D7500', 'D7100', '18.0-300.0', '30.0 mm f/1.4']) assert.ok(!html.includes(bad), bad);
     const imgs = [...html.matchAll(/<img [^>]*>/g)].map((m) => m[0]).filter((t) => !t.includes('data-viewer-img'));
     assert.match(imgs[0], /loading="eager"/);
@@ -309,23 +370,38 @@ describe('rendered through Astro', () => {
     assert.ok(!/loader|spinner|loading…|loading\.\.\./i.test(html.replace(/loading="(eager|lazy)"/g, '')), 'no loader');
   });
 
-  test('the Hallstatt page: pair toggle, viewer controls, map attribution and a payload with no camera', async () => {
+  test('the Hallstatt page: viewer controls, map attribution and a payload with no camera', async () => {
     const html = await container.renderToString(Page);
+    for (const hook of ['data-viewer-prev', 'data-viewer-next', 'data-viewer-close', 'data-viewer-img']) assert.ok(html.includes(hook), hook);
+    // The relief map draws the OpenStreetMap lake outline, credited in the colophon (4732a7ba moved the credits there).
+    assert.match(html, /class="rmap__water"/);
+    assert.match(html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' '), /Lake outline © OpenStreetMap contributors ?, Open Database License/);
+    const payload = payloadOf(html);
+    assert.deepEqual(payload.order, pageOrder);
+    assert.equal(payload.ambient, 'palette-live');
+    assert.ok(!JSON.stringify(payload).includes('camera"') && !JSON.stringify(payload).includes('NIKON'));
+    // the scroll's photographs and the one only Story A shows (the setup), b6dcd4fa
+    assert.deepEqual(payload.photos.map((p) => p.id).sort(), [...pagePhotos].sort());
+    assert.ok(pageOrder.every((id) => pagePhotos.includes(id)));
+    for (const p of payload.photos) {
+      const rec = photo(p.id);
+      assert.equal(p.note, locationNote(rec.location), p.id);
+      assert.equal(p.halo > 0, rec.location.confidence !== 'verified', p.id);
+      assert.equal(p.signature, signatureText(signature(rec, trip(rec.trip))), p.id);
+    }
+  });
+
+  // The pair toggle is still the Room's (a room with no layout and a two-visits pair); no page uses one since the
+  // Hallstatt page moved to its layout (1f2406a7), so it is rendered here from a constructed config.
+  test('a two-visits pair is a toggle: the first visit shown and pressed, the second hidden and inert (constructed config)', async () => {
+    const room = { ...HALLSTATT, pairs: [{ kind: 'two-visits', trips: ['hallstatt-feb', 'hallstatt-apr'] }] };
+    const html = await container.renderToString(Room, { props: { room, photos: [photo('hallstatt-feb-20250224-001'), photo('hallstatt-apr-20250427-001')] } });
     assert.match(html, /<button type="button" data-pair-pick="0" aria-pressed="true"[^>]*>\s*February 2025\s*<\/button>/);
     assert.match(html, /<button type="button" data-pair-pick="1" aria-pressed="false"[^>]*>\s*April 2025\s*<\/button>/);
-    assert.match(html, /data-pair-item="1" data-shown="false" aria-hidden="true" inert/);
-    for (const hook of ['data-viewer-prev', 'data-viewer-next', 'data-viewer-close', 'data-viewer-img']) assert.ok(html.includes(hook), hook);
-    assert.match(html, /Map data © OpenStreetMap contributors/);
-    assert.match(html, /Hallstätter See/);
-    const payload = payloadOf(html);
-    assert.deepEqual(payload.order, hallstatt().map((p) => p.id));
-    assert.equal(payload.ambient, 'palette-live');
-    assert.ok(!JSON.stringify(payload).includes('camera') && !JSON.stringify(payload).includes('NIKON'));
-    for (const p of payload.photos) {
-      assert.equal(p.note, 'area only');
-      assert.ok(p.halo > 0);
-      assert.doesNotMatch(p.signature, HHMM);
-    }
+    const side = (k) => /<figure\b[^>]*>/g[Symbol.matchAll](html).find((m) => m[0].includes(`data-pair-item="${k}"`))?.[0] ?? '';
+    assert.match(side(0), /data-shown="true"/);
+    assert.doesNotMatch(side(0), /aria-hidden|\sinert\b/);
+    for (const want of [/data-shown="false"/, /aria-hidden="true"/, /\sinert\b/]) assert.match(side(1), want);
   });
 
   test('the Hallstatt page: each signature\'s text is the plain signature, and only photo figures carry data-photo', async () => {
@@ -333,16 +409,25 @@ describe('rendered through Astro', () => {
     const figs = figures(html);
     assert.ok(figs.length >= 4);
     for (const f of figs) {
-      const inner = /<p class="sig"[^>]*data-signature[^>]*>([\s\S]*?)<\/p>/.exec(f.html)[1];
       const p = photo(f.id);
       // What textContent, copy and paste see: no "13.64° Earea only".
-      assert.equal(inner.replace(/<[^>]+>/g, ''), signatureText(signature(p, trip(p.trip))), f.id);
+      assert.equal(sigText(f), signatureText(signature(p, trip(p.trip))), f.id);
     }
     // [data-photo] means a photograph the visitor can hover, focus and open; the maps' dots use data-map-photo.
-    const tags = [...html.matchAll(/<([a-z]+)\b([^>]*)\sdata-photo=/g)].map((m) => `${m[1]} ${/class="([^"]*)"/.exec(m[2])?.[1] ?? ''}`);
-    assert.deepEqual(tags, figs.map(() => 'figure photo'));
-    const dots = [...html.matchAll(/<g class="map__dot"[^>]*>/g)].map((m) => m[0]);
-    assert.equal(dots.length, 2, 'the rail map and the viewer map');
+    // The one other element carrying it is the night frame's computed sky (Sky.astro, 8df9305c; behind the photo
+    // since 1f2406a7): decorative, hidden from assistive tech, inside that same photograph's figure.
+    const carriers = [...html.matchAll(/<([a-z]+)\b([^>]*)\sdata-photo="([^"]+)"[^>]*>/g)];
+    const isFigure = (m) => m[1] === 'figure' && /class="photo(?: [^"]*)?"/.test(m[2]);
+    assert.deepEqual(carriers.filter(isFigure).map((m) => m[3]), figs.map((f) => f.id));
+    for (const m of carriers.filter((x) => !isFigure(x))) {
+      assert.match(m[0], /\sdata-sky\b/, m[0].slice(0, 120));
+      assert.match(m[0], /aria-hidden="true"/, m[0].slice(0, 120));
+      assert.doesNotMatch(m[0], /tabindex|href=/);
+      assert.ok(figs.some((f) => f.id === m[3] && f.from < m.index && m.index < f.to), `${m[3]}'s sky sits inside its own figure`);
+    }
+    // The rail's relief map has the one dot: the viewer has a map only in a room on the OpenStreetMap basemap (1f2406a7).
+    const dots = [...html.matchAll(/<[a-z]+\b[^>]*\sdata-map-dot\b[^>]*>/g)].map((m) => m[0]);
+    assert.equal(dots.length, 1, 'the rail map');
     const first = payloadOf(html).order[0];
     for (const d of dots) {
       assert.ok(d.includes(`data-map-photo="${first}"`), d);

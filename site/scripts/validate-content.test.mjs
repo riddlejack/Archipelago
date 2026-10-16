@@ -2,26 +2,85 @@
 // and rejects copies of it broken in specific ways. The publish-gate tests at
 // the end plant people values in temp copies only; those values say nothing
 // about who is in any photograph.
-import { test } from 'node:test';
+//
+// The validator checks every listed rendition under its own site/public, and
+// site/public/photos is pipeline output (gitignored, absent from a fresh clone).
+// So these tests run a byte-identical copy of it in a temp mirror of the repo
+// layout whose public/ holds a generated stand-in at every rendition URL the
+// real content set lists, and record the stand-ins' sha256s in each document
+// they validate, as the pipeline would. Only the first test runs the real
+// validator on the real renditions, and it skips where there are none.
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const siteRoot = resolve(here, '..');
+const repoRoot = resolve(siteRoot, '..');
 const validator = join(here, 'validate-content.mjs');
-const contentPath = resolve(here, '../../content/photography/content.json');
-const sitePackage = resolve(here, '../package.json');
+const contentPath = join(repoRoot, 'content/photography/content.json');
+const sitePackage = join(siteRoot, 'package.json');
 const real = JSON.parse(readFileSync(contentPath, 'utf8'));
+const RENDITIONS = join(siteRoot, 'public/photos');
+
+const MIRRORED = ['scripts/validate-content.mjs', 'scripts/policy-runtime.mjs', 'src/lib/content.ts', 'package.json'];
+
+/**
+ * A temp repo layout for the validator: byte-identical copies of the scripts and content.ts, the real content.json
+ * and schema, node_modules linked, and at every rendition URL the real content set lists a generated stand-in holding
+ * its own URL (no image bytes). `digest` maps each URL to its stand-in's sha256.
+ */
+function validatorMirror() {
+  const root = mkdtempSync(join(tmpdir(), 'validate-content-mirror-'));
+  const site = join(root, 'site');
+  for (const rel of MIRRORED) {
+    mkdirSync(dirname(join(site, rel)), { recursive: true });
+    cpSync(join(siteRoot, rel), join(site, rel));
+    assert.deepEqual(readFileSync(join(site, rel)), readFileSync(join(siteRoot, rel)), rel);
+  }
+  symlinkSync(join(siteRoot, 'node_modules'), join(site, 'node_modules'), 'dir');
+  mkdirSync(join(root, 'content/photography'), { recursive: true });
+  for (const f of ['content.json', 'photo-schema.json']) cpSync(join(repoRoot, 'content/photography', f), join(root, 'content/photography', f));
+  const digest = new Map();
+  for (const p of real.photos) {
+    for (const url of p.renditions.sizes.flatMap((s) => [s.avif, s.webp])) {
+      const body = `stand-in rendition for ${url}\n`;
+      mkdirSync(dirname(join(site, 'public', url)), { recursive: true });
+      writeFileSync(join(site, 'public', url), body);
+      digest.set(url, createHash('sha256').update(body).digest('hex'));
+    }
+  }
+  return { validator: join(site, 'scripts/validate-content.mjs'), digest, done: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+let mirror;
+before(() => {
+  mirror = validatorMirror();
+});
+after(() => mirror?.done());
+
+/** `doc` as the pipeline would record it for the stand-ins: each recorded rendition sha256 is its stand-in's. */
+function boundToStandIns(doc) {
+  const out = structuredClone(doc);
+  for (const p of out.photos ?? []) {
+    const recorded = p?.renditions?.sha256;
+    if (!recorded || typeof recorded !== 'object') continue;
+    for (const url of Object.keys(recorded)) if (mirror.digest.has(url)) recorded[url] = mirror.digest.get(url);
+  }
+  return out;
+}
 
 // Local-build runs clear PUBLISH so an outer `PUBLISH=1 npm test` cannot change them.
-function run(doc, env = {}) {
+function validate(script, doc, env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'validate-content-'));
   const file = join(dir, 'content.json');
   writeFileSync(file, JSON.stringify(doc));
-  const r = spawnSync(process.execPath, [validator, file], {
+  const r = spawnSync(process.execPath, [script, file], {
     encoding: 'utf8',
     env: { ...process.env, PUBLISH: '', npm_package_json: sitePackage, ...env },
   });
@@ -29,13 +88,25 @@ function run(doc, env = {}) {
   return r;
 }
 
+/** The validator in the mirror, on `doc` bound to the stand-in renditions. */
+const run = (doc, env = {}) => validate(mirror.validator, boundToStandIns(doc), env);
+
 function broken(mutate, env) {
   const doc = structuredClone(real);
   mutate(doc);
   return run(doc, env);
 }
 
-test('the real content set passes', () => {
+test(
+  'the real content set passes against the real renditions in site/public/photos',
+  { skip: existsSync(RENDITIONS) ? false : 'renditions absent (site/public/photos is pipeline output): run pipeline/run.sh first' },
+  () => {
+    const r = validate(validator, real);
+    assert.equal(r.status, 0, r.stderr);
+  },
+);
+
+test('the real content set passes against stand-in renditions', () => {
   const r = run(real);
   assert.equal(r.status, 0, r.stderr);
 });
@@ -55,7 +126,7 @@ test('a missing required field fails', () => {
 test('a rendition that is not on disk fails', () => {
   const r = broken((d) => { d.photos[0].renditions.sizes[0].avif = '/photos/not-produced/480.avif'; });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /rendition missing/);
+  assert.match(r.stderr, /rendition missing: .*[/\\]photos[/\\]not-produced[/\\]480\.avif/);
 });
 
 test('an uncleared friend photo that is not rejected fails', () => {

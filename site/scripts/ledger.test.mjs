@@ -4,12 +4,19 @@
 // with `npm test` or `node --test scripts/ledger.test.mjs` (Node 22.18+ strips types).
 //
 // Everything runs on the real files: the real story, T8's generated relief data, the
-// real atlas extract, the real content set and Jack's verbatim message. Where a test
-// needs a state the real data does not have (an unsourced entry, a corrected capture
-// time, a withheld photo, a present video), it changes one field of an in-memory copy
-// of the real record and says so in its name; none of those is evidence about the
-// real story. The render tests compile the real .astro files through Astro's own Vite
-// pipeline and container renderer, as the room, relief and stack tests do.
+// real data files beside the stories, the real content set and Jack's verbatim records.
+// Where a test needs a state the real data does not have (an unsourced entry, an
+// uncorrected capture time, draft text, a withheld photo, a present video), it changes
+// one field of an in-memory copy of the real record and says so in its name; none of
+// those is evidence about the real story. The render tests compile the real .astro
+// files through Astro's own Vite pipeline and container renderer, as the room, relief
+// and stack tests do.
+//
+// Jack's verbatim records live under docs/, which the public repo does not carry, and
+// the story's media files are not in it either. The checks against his records skip
+// with a reason when the record is absent; the media checks follow what is on disk.
+// LEDGER_TEST_RECORDS_ROOT points the record reads elsewhere (a missing folder shows
+// the public-repo path).
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -33,7 +40,7 @@ import {
   validateStoryFile,
   videoFor,
 } from '../src/components/ledger/ledger.ts';
-import { content, isDisplayable } from '../src/lib/content.ts';
+import { content, displayable, isDisplayable } from '../src/lib/content.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = resolve(here, '..');
@@ -45,11 +52,20 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const STORY = read(join(storiesDir, 'hallstatt-night.json'));
 const GLOW = read(join(storiesDir, 'data/hallstatt-night.sky-glow.json'));
 const RELIEF = read(join(siteRoot, 'src/atmosphere/relief/generated/hallstatt.json'));
-const JACK = readFileSync(join(repoRoot, STORY.text_source.file), 'utf8');
 const SCHEMA = read(join(repoRoot, 'content/photography/photo-schema.json'));
 const NIGHT = 'hallstatt-apr-20250427-001';
 
-/** Media actually present under content/photography/stories/media/, as the site's glob would see it. */
+// Jack's verbatim records (docs/, not in the public repo): the record the story's text names, and the
+// message the climb-time quote was taken from (the story's text_source.file when T6 wrote it, 794f1e61).
+const RECORDS_ROOT = process.env.LEDGER_TEST_RECORDS_ROOT ? resolve(process.env.LEDGER_TEST_RECORDS_ROOT) : repoRoot;
+const record = (rel) => {
+  const p = join(RECORDS_ROOT, rel);
+  return existsSync(p) ? { text: readFileSync(p, 'utf8'), skip: false } : { text: null, skip: `Jack's record ${rel} is absent (docs/ is not in the public repo)` };
+};
+const JACK = record(STORY.text_source.file);
+const QUOTE_RECORD = record('docs/ideation/2026-09-29-jack-photography-vision.verbatim.md');
+
+/** Media actually present under content/photography/stories/media/, as the site's glob (stories.ts) would see it. */
 function mediaOnDisk() {
   const dir = join(storiesDir, 'media');
   if (!existsSync(dir)) return {};
@@ -57,11 +73,17 @@ function mediaOnDisk() {
   const walk = (d, rel) => {
     for (const f of readdirSync(d, { withFileTypes: true })) {
       if (f.isDirectory()) walk(join(d, f.name), `${rel}${f.name}/`);
-      else if (/\.(mp4|webm|m4v)$/i.test(f.name)) out[`media/${rel}${f.name}`] = `/constructed-url/${rel}${f.name}`;
+      else if (/\.(mp4|webm|m4v|jpg)$/i.test(f.name)) out[`media/${rel}${f.name}`] = `/constructed-url/${rel}${f.name}`;
     }
   };
   walk(dir, '');
   return out;
+}
+
+/** Every generated data file beside the stories, by name, as the site's glob (stories.ts) reads them. */
+function dataFiles() {
+  const dir = join(storiesDir, 'data');
+  return Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => [f.slice(0, -'.json'.length), read(join(dir, f))]));
 }
 
 /** The resolver's inputs, from the real files (the site reads the same files through Vite). */
@@ -74,11 +96,14 @@ function realDeps(over = {}) {
       return RELIEF;
     },
     reliefRegions: ['hallstatt'],
-    data: { 'hallstatt-night.sky-glow': GLOW },
+    data: dataFiles(),
     media: mediaOnDisk(),
     ...over,
   };
 }
+
+/** The story's declared videos whose files are on disk (none in the public repo). */
+const presentVideos = () => STORY.media.filter((m) => m.kind === 'climb-video' && existsSync(join(storiesDir, m.file)));
 
 const entry = (s, id) => s.ledger.find((e) => e.id === id);
 
@@ -94,17 +119,18 @@ function schemaValidator(def) {
 describe('the Hallstatt night story, resolved from the real files', () => {
   const s = resolveStory(STORY, realDeps());
 
-  test('the story file is valid and names the April night frame', () => {
+  test('the story file is valid and names the April night frame first', () => {
     assert.deepEqual(validateStoryFile(STORY), []);
     assert.equal(s.id, 'hallstatt-night');
-    assert.deepEqual(s.photos, [NIGHT]);
-    assert.ok(content.photos.some((p) => p.id === NIGHT));
+    assert.equal(s.photos[0], NIGHT);
+    for (const pid of s.photos) assert.ok(content.photos.some((p) => p.id === pid && isDisplayable(p)), pid);
     assert.equal(s.visible, true);
-    assert.equal(s.text_status, 'draft');
+    assert.equal(s.text_status, 'approved');
   });
 
-  test('every shown entry has a known source; the shown set is metres, Jack\'s hour and the sky glow', () => {
-    assert.deepEqual(s.shown.map((e) => e.id), ['climb-metres', 'climb-time', 'sky-glow']);
+  test('every declared entry is shown, in order, each with a known source; nothing is withheld', () => {
+    assert.deepEqual(s.shown.map((e) => e.id), STORY.ledger.map((e) => e.id));
+    assert.deepEqual(s.withheld, []);
     for (const e of s.shown) {
       assert.ok(hasSource(e), e.id);
       assert.ok(KNOWN_SOURCES.includes(e.source), e.id);
@@ -124,15 +150,20 @@ describe('the Hallstatt night story, resolved from the real files', () => {
     assert.equal(m.source_url, RELIEF.sources.find((x) => /copernicus/i.test(x.name)).licence_url);
   });
 
-  test('local time: correction_source is none, so the entry is withheld, never shown (T1 data block)', () => {
+  test("local time: Jack corrected the clock (correction_source manual), so the corrected wall time is shown", () => {
     const p = content.photos.find((x) => x.id === NIGHT);
-    assert.equal(p.time.correction_source, 'none');
-    assert.equal(s.shown.find((e) => e.id === 'local-time'), undefined);
-    assert.deepEqual(
-      s.withheld.map((w) => [w.id, w.reason]),
-      [['local-time', 'time-uncorrected']],
-    );
-    assert.match(s.withheld[0].message, /correction_source "none"/);
+    assert.equal(p.time.correction_source, 'manual');
+    assert.equal(p.time.manual_confirmed_by, 'Jack');
+    const clock = localClock(p.time.corrected_local);
+    const t = s.shown.find((e) => e.id === 'local-time');
+    assert.equal(t.source, 'exif');
+    assert.equal(t.value, clock.hhmm);
+    assert.equal(t.unit, 'CEST');
+    assert.equal(t.estimated, false);
+    assert.equal(t.detail, `${clock.date}; ${entry(STORY, 'local-time').detail}`);
+    assert.equal(t.source_label, 'Camera clock, corrected by Jack');
+    assert.ok(STORY.text.includes(`at ${t.value},`), 'the text names the same minute');
+    assert.equal(s.withheld.find((w) => w.id === 'local-time'), undefined);
   });
 
   test('sky glow: the atlas cell value in µcd/m², its ratio to the natural sky, dataset and licence named', () => {
@@ -149,19 +180,25 @@ describe('the Hallstatt night story, resolved from the real files', () => {
     assert.deepEqual(g.links, [{ label: 'paper', url: 'https://doi.org/10.1126/sciadv.1600377' }]);
   });
 
-  test("Jack's hour is his own words, quoted verbatim from his message", () => {
+  test("Jack's hour is his own words: source jack, the value inside his quote", () => {
     const decl = entry(STORY, 'climb-time');
     assert.equal(decl.source, 'jack');
-    assert.ok(JACK.includes(decl.quote), 'quote is verbatim in the message');
     assert.ok(decl.quote.includes(decl.value));
     assert.equal(s.shown.find((e) => e.id === 'climb-time').value, 'at least an hour');
   });
 
-  test('video slot: the staircase file is absent, so there is no video', () => {
-    const decl = STORY.media.find((m) => m.kind === 'climb-video');
-    assert.equal(existsSync(join(storiesDir, decl.file)), false, 'the video has not been exported yet');
-    assert.equal(videoFor(s), null);
-    assert.equal(s.media[0].url, null);
+  test("Jack's hour: the quote is verbatim in his message", { skip: QUOTE_RECORD.skip }, () => {
+    assert.ok(QUOTE_RECORD.text.includes(entry(STORY, 'climb-time').quote), 'quote is verbatim in the message');
+  });
+
+  test('video slots: a declared clip plays only when its file is on disk; an absent one leaves no slot', () => {
+    const present = presentVideos();
+    for (const m of s.media) {
+      assert.equal(m.url !== null, existsSync(join(storiesDir, m.file)), m.file);
+    }
+    const first = videoFor(s);
+    if (present.length === 0) assert.equal(first, null);
+    else assert.equal(first.file, present[0].file);
   });
 
   test('the resolved story, and the atlas entry, validate against the content schema', () => {
@@ -176,12 +213,12 @@ describe('the Hallstatt night story, resolved from the real files', () => {
 
 describe("story text is Jack's verbatim words", () => {
   const sentences = (t) => t.split(/\n\s*\n/).flatMap((p) => p.match(/[^.?!]+[.?!]+/g).map((x) => x.trim()));
-  const flat = JACK.replace(/\s+/g, ' ');
+  const flat = JACK.text?.replace(/\s+/g, ' ');
   // The one sanctioned difference: the climb in feet, after Jack asked for imperial units site-wide (October 1,
   // 2026); the story file's text_source records it, pending his confirmation of the sentence.
   const UNIT_SWAP = ['1,080 feet', '330 metres'];
 
-  test('every sentence appears verbatim in the message, in the original order', () => {
+  test('every sentence appears verbatim in the message, in the original order', { skip: JACK.skip }, () => {
     let at = 0;
     for (const sentence of sentences(STORY.text.replace(...UNIT_SWAP))) {
       const i = flat.indexOf(sentence, at);
@@ -232,7 +269,8 @@ describe('planted negative: an entry without a source fails validation and is no
     const mixed = clone(shown);
     delete mixed[0].source;
     mixed[1].source = '';
-    assert.deepEqual(renderable(mixed).map((e) => e.id), ['sky-glow']);
+    assert.ok(shown.length > 2);
+    assert.deepEqual(renderable(mixed).map((e) => e.id), shown.slice(2).map((e) => e.id));
     assert.deepEqual(renderable([{ label: 'x', value: 1, unit: 'm', source: 'dem' }, { label: 'y', unit: 'm', source: 'dem' }]).length, 1);
   });
 
@@ -304,7 +342,7 @@ describe('local time appears only with a correction source (constructed copies o
     for (const cs of ['gps-exif', 'manual']) {
       const t = withSource(cs).shown.find((e) => e.id === 'local-time');
       assert.equal(t.value, clock.hhmm, cs);
-      assert.equal(t.detail, clock.date, cs);
+      assert.equal(t.detail, `${clock.date}; ${entry(STORY, 'local-time').detail}`, cs);
       assert.equal(t.estimated, false, cs);
       assert.equal(t.source, 'exif');
     }
@@ -320,7 +358,8 @@ describe('local time appears only with a correction source (constructed copies o
     for (const cs of ['none', undefined, 'guess']) {
       const s = withSource(cs);
       assert.equal(s.shown.find((e) => e.id === 'local-time'), undefined, String(cs));
-      assert.equal(s.withheld[0].reason, 'time-uncorrected');
+      assert.deepEqual(s.withheld.map((w) => [w.id, w.reason]), [['local-time', 'time-uncorrected']], String(cs));
+      assert.match(s.withheld[0].message, new RegExp(`correction_source "${cs ?? 'missing'}"`));
     }
   });
 
@@ -333,13 +372,14 @@ describe('local time appears only with a correction source (constructed copies o
 // --- text in local and publish builds -------------------------------------------------------
 
 describe('draft text: badge in a local build, absent from a publish build', () => {
-  test('storyText', () => {
-    const local = storyText(STORY, 'local');
-    assert.equal(local.draft, true);
-    assert.equal(local.paragraphs.length, 2);
-    assert.equal(storyText(STORY, 'publish'), null);
-    const approved = { ...STORY, text_status: 'approved' };
-    assert.deepEqual(storyText(approved, 'publish'), { paragraphs: local.paragraphs, draft: false });
+  test('storyText: the real approved text in both builds; a draft copy only locally (constructed copy)', () => {
+    const paragraphs = STORY.text.split(/\n\s*\n/).map((x) => x.trim());
+    assert.equal(STORY.text_status, 'approved');
+    assert.deepEqual(storyText(STORY, 'publish'), { paragraphs, draft: false });
+    assert.deepEqual(storyText(STORY, 'local'), { paragraphs, draft: false });
+    const draft = { ...STORY, text_status: 'draft' };
+    assert.deepEqual(storyText(draft, 'local'), { paragraphs, draft: true });
+    assert.equal(storyText(draft, 'publish'), null);
     assert.equal(storyText({ text: null, text_status: 'draft' }, 'local'), null);
   });
 });
@@ -416,18 +456,15 @@ describe('rendered components', () => {
   test('Ledger: every real entry renders with value, label and source', async () => {
     const s = resolveStory(STORY, realDeps());
     const html = await render(Ledger, { entries: s.shown });
-    assert.deepEqual(rows(html), [
-      ['climb-metres', 'dem'],
-      ['climb-time', 'jack'],
-      ['sky-glow', 'light-pollution-atlas'],
-    ]);
+    assert.deepEqual(rows(html), s.shown.map((e) => [e.id, e.source]));
     assert.match(html, /<dd class="ledger__value"[^>]*>330 m/);
     assert.match(html, /<dd class="ledger__value"[^>]*>at least an hour/);
     assert.match(html, /<dd class="ledger__value"[^>]*>57 µcd\/m²/);
     assert.match(html, /New World Atlas of Artificial Night Sky Brightness \(Falchi et al\. 2016\)/);
     assert.match(html, /CC BY-NC 4\.0/);
     assert.match(html, /Relief and elevations produced using Copernicus WorldDEM-30/, 'notice printed when no relief is on the page');
-    assert.doesNotMatch(html, /Local time/);
+    const t = s.shown.find((e) => e.id === 'local-time');
+    assert.match(html, new RegExp(`<dt class="ledger__label"[^>]*>Local time</dt><dd class="ledger__value"[^>]*>${formatValue(t)}<`));
   });
 
   test('planted negative, rendered: an entry without a source is not in the HTML (constructed copy)', async () => {
@@ -435,7 +472,7 @@ describe('rendered components', () => {
     const mixed = clone(s.shown);
     delete mixed[0].source;
     const html = await render(Ledger, { entries: mixed });
-    assert.deepEqual(rows(html).map((r) => r[0]), ['climb-time', 'sky-glow']);
+    assert.deepEqual(rows(html).map((r) => r[0]), s.shown.slice(1).map((e) => e.id));
     assert.doesNotMatch(html, /Climbed/);
     assert.doesNotMatch(html, /330 m/);
     const none = await render(Ledger, { entries: mixed.map(({ source, ...rest }) => rest) });
@@ -453,37 +490,46 @@ describe('rendered components', () => {
     assert.doesNotMatch(video, /autoplay/);
   });
 
-  test('Story (real files through the site glob), local build: badge, text, three rows, relief, no video, no local time', async () => {
+  const TEXT = STORY.text.split(/\n\s*\n/).map((x) => x.trim());
+  const draftCopy = () => ({ ...resolveStory(STORY, realDeps()), text_status: 'draft' });
+
+  test('Story (real files through the site glob), local build: approved text without a badge, every row, relief, videos as on disk', async () => {
     const html = await render(Story, { id: 'hallstatt-night', mode: 'local' });
     assert.match(html, /<article class="story[^"]*" data-story="hallstatt-night"/);
-    assert.match(html, /data-draft-badge[^>]*>\s*Draft text, not yet approved by Jack/);
-    assert.match(html, /data-text-status="draft"/);
-    assert.ok(html.includes('It took definitely at least an hour, maybe longer.'));
-    assert.deepEqual(rows(html).map((r) => r[0]), ['climb-metres', 'climb-time', 'sky-glow']);
-    assert.doesNotMatch(html, /<video/);
-    assert.doesNotMatch(html, /Local time/);
+    assert.doesNotMatch(html, /data-draft-badge/);
+    assert.match(html, /<div class="story-text"[^>]*data-text-status="approved"/);
+    for (const p of TEXT) assert.ok(html.includes(p), p);
+    assert.deepEqual(rows(html).map((r) => r[0]), STORY.ledger.map((e) => e.id));
+    assert.equal((html.match(/<video/g) ?? []).length, presentVideos().length, 'one player per clip on disk, none for an absent one');
     assert.match(html, /<figure class="relief[^"]*" data-relief="hallstatt"/);
     const notices = html.match(/Relief and elevations produced using Copernicus WorldDEM-30/g) ?? [];
     assert.equal(notices.length, 1, "the Copernicus notice appears once, in the relief's caption");
   });
 
-  test('Story, publish build: no draft text and no badge; the sourced ledger stays', async () => {
+  test('Story, publish build: approved text stays; a draft copy loses its text and badge; the sourced ledger stays', async () => {
     const html = await render(Story, { id: 'hallstatt-night', mode: 'publish' });
     assert.doesNotMatch(html, /data-draft-badge/);
-    assert.doesNotMatch(html, /story__text/);
-    assert.ok(!html.includes('It took definitely at least an hour, maybe longer.'));
-    assert.deepEqual(rows(html).map((r) => r[0]), ['climb-metres', 'climb-time', 'sky-glow']);
+    for (const p of TEXT) assert.ok(html.includes(p), p);
+    assert.deepEqual(rows(html).map((r) => r[0]), STORY.ledger.map((e) => e.id));
+    const pub = await render(Story, { story: draftCopy(), mode: 'publish' });
+    assert.doesNotMatch(pub, /data-draft-badge|class="story-text"/);
+    for (const p of TEXT) assert.ok(!pub.includes(p), p);
+    assert.deepEqual(rows(pub).map((r) => r[0]), STORY.ledger.map((e) => e.id));
+    const local = await render(Story, { story: draftCopy(), mode: 'local' });
+    assert.match(local, /data-draft-badge[^>]*>\s*Draft text, not yet approved by Jack/);
+    assert.match(local, /data-text-status="draft"/);
   });
 
-  test('Story: with no mode prop, the PUBLISH environment value decides (1 hides draft text; a typo fails)', async () => {
+  test('Story: with no mode prop, the PUBLISH environment value decides (1 hides draft text; a typo fails) (constructed draft copy)', async () => {
     const saved = process.env.PUBLISH;
+    const draft = draftCopy();
     try {
       process.env.PUBLISH = '1';
-      assert.doesNotMatch(await render(Story, { id: 'hallstatt-night' }), /data-draft-badge|story__text/);
+      assert.doesNotMatch(await render(Story, { story: draft }), /data-draft-badge|class="story-text"/);
       delete process.env.PUBLISH;
-      assert.match(await render(Story, { id: 'hallstatt-night' }), /data-draft-badge/);
+      assert.match(await render(Story, { story: draft }), /data-draft-badge/);
       process.env.PUBLISH = 'true';
-      await assert.rejects(render(Story, { id: 'hallstatt-night' }), /PUBLISH must be 1/);
+      await assert.rejects(render(Story, { story: draft }), /PUBLISH must be 1/);
     } finally {
       if (saved === undefined) delete process.env.PUBLISH;
       else process.env.PUBLISH = saved;
@@ -504,12 +550,16 @@ describe('rendered components', () => {
 // --- the preview harness ----------------------------------------------------------------------
 
 describe('preview harness', () => {
+  // A site build reads gitignored outputs for the share pictures (src/pages/share/[id].jpg.ts): the renditions
+  // (site/public/photos/, pipeline/run.sh) and the islands' fallback still (tools/ship/fallback-capture.mjs).
+  const missing = ['public/photos', 'public/_islands/abisko/fallback/poster-1200.jpg'].filter((p) => !existsSync(join(siteRoot, p)));
+  const skip = missing.length > 0 && `the site build needs gitignored outputs that are absent (site/${missing.join(', site/')}): run the pipeline and tools/ship/fallback-capture.mjs first`;
   let out;
   after(() => {
     if (out) rmSync(out, { recursive: true, force: true });
   });
 
-  test('builds the site plus /_preview/story/hallstatt-night/ and shows what was withheld', async () => {
+  test('builds the site plus /_preview/story/hallstatt-night/ with its harness panel (withheld entries, absent media)', { skip }, async () => {
     process.env.ASTRO_TELEMETRY_DISABLED = '1';
     const { buildPreview } = await import('../src/components/ledger/preview/preview.mjs');
     out = await buildPreview(mkdtempSync(join(tmpdir(), 'ledger-test-preview-')));
@@ -517,11 +567,20 @@ describe('preview harness', () => {
     assert.ok(existsSync(page));
     const html = readFileSync(page, 'utf8');
     assert.match(html, /data-story="hallstatt-night"/);
-    assert.match(html, new RegExp(`/photos/${NIGHT}/`), 'the real night frame is shown above the story');
-    assert.deepEqual(rows(html).map((r) => r[0]), ['climb-metres', 'climb-time', 'sky-glow']);
-    assert.match(html, /data-harness-withheld="local-time"/);
-    assert.match(html, /data-harness-absent="climb-video"[^>]*>climb-video: content\/photography\/stories\/media\/hallstatt-night-staircase\.mp4/);
-    assert.doesNotMatch(html, /<video/);
+    // The harness shows one photograph: the first of the story's photos in the content set's order.
+    const shownPhoto = displayable().find((p) => STORY.photos.includes(p.id));
+    assert.ok(shownPhoto, 'one of the story photos is displayable');
+    assert.equal((html.match(/<figure class="photo"/g) ?? []).length, 1);
+    assert.match(html, new RegExp(`<img src="/photos/${shownPhoto.id}/`), "a real photograph of the story is shown above it");
+    assert.deepEqual(rows(html).map((r) => r[0]), STORY.ledger.map((e) => e.id));
+    assert.doesNotMatch(html, /data-harness-withheld=/, 'nothing withheld: the clock is corrected');
+    const present = presentVideos();
+    for (const m of STORY.media) {
+      const absent = new RegExp(`data-harness-absent="${m.kind}"[^>]*>${m.kind}: content/photography/stories/${m.file.replaceAll('.', '\\.')}<`);
+      if (present.includes(m)) assert.doesNotMatch(html, absent, m.file);
+      else assert.match(html, absent, m.file);
+    }
+    assert.equal((html.match(/<video/g) ?? []).length, present.length);
     assert.ok(!existsSync(join(out, 'photography/hallstatt/_preview')));
   });
 

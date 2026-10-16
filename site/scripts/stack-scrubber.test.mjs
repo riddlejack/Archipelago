@@ -2,9 +2,10 @@
 // StackScrubber.astro. Run from site/ with `npm test` or
 // `node --test scripts/stack-scrubber.test.mjs` (Node 22.18+ strips the types).
 //
-// No photo in content/photography/content.json has a stack yet (the Hallstatt lake
-// frames are not on this machine), so these tests attach stack records to a copy
-// of a real photo record in memory. They check the component's contract: which
+// These tests attach stack records to a copy of a real photo record in memory (the
+// one real stack in content/photography/content.json, the Hallstatt lake's, is shown
+// by StackSequence.astro, not by this scrubber). They read no frame or rendition, only
+// content.json and the component's source. They check the component's contract: which
 // mode a record produces, what the DOM contains, and that records which would
 // present unbacked intermediates as a real stack are refused. They say nothing
 // about any real stack. The render tests compile the real .astro file through

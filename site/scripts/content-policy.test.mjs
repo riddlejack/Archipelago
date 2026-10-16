@@ -47,10 +47,12 @@ test('reject, friends-uncleared and wrong_version: true are each withheld on the
     planted(1, { people: 'friends-uncleared' }),
     planted(2, { wrong_version: true }),
     planted(3, { curation: 'flagship', people: 'strangers', wrong_version: true }),
-    planted(4, {}),
+    // The control is marked here rather than inheriting the real photo's people value (set on every photo since
+    // ec79eee3), so the expectation does not move with the content set.
+    planted(4, { curation: 'candidate', people: 'none' }),
   ];
   assert.deepEqual(ids(displayable(set)), [content.photos[4].id]);
-  assert.deepEqual(ids(publishable(set)), []);
+  assert.deepEqual(ids(publishable(set)), [content.photos[4].id]);
 });
 
 test('wrong_version false or absent does not withhold', () => {

@@ -7,9 +7,11 @@
 // Meeus, Astronomical Algorithms, examples 12.a, 12.b, 13.b and 21.b; and
 // astrometry.net's own wcs-rd2xy on the same solve.
 //
-// Every photo is correction_source "none" today, so the real frame gets no sky.
-// Tests that need a rendered sky use a copy of the real photo record with a
-// PLANTED corrected time; they test the renderer's geometry, never the clock.
+// The real Hallstatt night frame carries Jack's confirmed clock (correction_source
+// "manual", pipeline/config/clock-offsets.json), so it gets a sky; the gate's
+// refusal of an uncorrected clock is tested on a copy PLANTED with "none". Tests of
+// the renderer's geometry use a copy with a PLANTED corrected time; they test the
+// renderer, never the clock.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -52,6 +54,8 @@ const sources = JSON.parse(readFileSync(resolve(gen, 'sources.json'), 'utf8'));
 // reading; any instant would do, because the in-frame drawing does not depend on it.
 const planted = (utc = realPhoto.time.corrected_utc, extra = {}) =>
   structuredClone({ ...realPhoto, time: { ...realPhoto.time, corrected_utc: utc, correction_source: 'manual' }, ...extra });
+// PLANTED: the same record with its clock marked uncorrected.
+const uncorrected = () => structuredClone({ ...realPhoto, time: { ...realPhoto.time, correction_source: 'none' } });
 
 const hms = (h, m, s) => 15 * (h + m / 60 + s / 3600);
 const dms = (d, m, s, sign = 1) => sign * (d + m / 60 + s / 3600);
@@ -102,13 +106,22 @@ describe('astronomy against published examples', () => {
 });
 
 describe('the gate: no corrected clock, no sky', () => {
-  test('the real Hallstatt night frame is correction_source none and gets no sky', () => {
-    assert.equal(realPhoto.time.correction_source, 'none');
+  test("the real Hallstatt night frame carries Jack's corrected clock and gets the solved frame sky", () => {
+    assert.equal(realPhoto.time.correction_source, 'manual');
+    assert.equal(realPhoto.time.manual_confirmed_by, 'Jack');
     const d = decideSky(realPhoto, solve);
+    assert.equal(d.render, true);
+    assert.equal(d.plan.mode, 'frame');
+    assert.equal(d.plan.utc, realPhoto.time.corrected_utc);
+    assert.deepEqual(d.plan.wcs, solve.wcs);
+  });
+
+  test('planted negative: the same frame with correction_source none gets no sky', () => {
+    const d = decideSky(uncorrected(), solve);
     assert.equal(d.render, false);
     assert.match(d.reason, /correction_source none/);
-    assert.equal(decideSky(realPhoto, solve, 'dome').render, false, 'not even the whole-sky dome');
-    assert.equal(decideSky(realPhoto, undefined, 'dome').render, false);
+    assert.equal(decideSky(uncorrected(), solve, 'dome').render, false, 'not even the whole-sky dome');
+    assert.equal(decideSky(uncorrected(), undefined, 'dome').render, false);
   });
 
   test('every photo in content.json is gated the same way today', () => {
@@ -320,11 +333,18 @@ describe('Sky.astro render', () => {
 
   const render = (props) => container.renderToString(Component, { props });
 
-  test('planted negative: the real photo (correction_source none) renders nothing at all', async () => {
-    const html = await render({ photo: realPhoto });
+  test('planted negative: the frame with correction_source none renders nothing at all', async () => {
+    const html = await render({ photo: uncorrected() });
     assert.doesNotMatch(html, /data-sky/);
     assert.doesNotMatch(html, /<canvas/);
-    assert.doesNotMatch(await render({ photo: realPhoto, mode: 'dome' }), /data-sky/);
+    assert.doesNotMatch(await render({ photo: uncorrected(), mode: 'dome' }), /data-sky/);
+  });
+
+  test('the real photo (corrected clock) renders its frame sky', async () => {
+    const root = /<div[^>]*data-sky[^>]*>/.exec(await render({ photo: realPhoto }))?.[0];
+    assert.ok(root, 'rendered');
+    assert.match(root, /data-mode="frame"/);
+    assert.match(root, new RegExp(`data-photo="${PHOTO}"`));
   });
 
   test('planted corrected clock: a decorative canvas with the plan and the data URLs', async () => {
