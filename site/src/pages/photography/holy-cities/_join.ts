@@ -177,15 +177,15 @@ function mistKOld(x: number, y: number, reach: number): number {
 /** The mist (October 16, 2026; ?mist=old is the above): the same haze and the same banks, with no shape a program
  *  would draw. The old underside was two smooth blue lobes: a sine of 820 px gave the bank's depth its rhythm, and the
  *  title's opening had smooth sides and a level floor beside a deep bank. Here there is no sine (banks of three sizes
- *  instead); each column's depth is deeper by banks of three sizes, down to some sixty px and drifting slowly down the
- *  page, so the underside is ragged along the window; only ever deeper than the bank's own, so its edges are about as
- *  soft as before (the steepest fall of the cover per css px, against the old one: 0.020 / 0.016 at 2000x1200, 0.024 /
- *  0.020 at 1920x1080, the same at 1680x1050 and 1440x900, 0.039 / 0.035 at 1280x720); the opening's sides wander; in
+ *  instead); each column's depth is deeper by banks of two sizes, down to some 120 px, drifting slowly down the page
+ *  and read on a slant (finer, or square to the window, they drew soft vertical blocks at 1:1), so the underside is
+ *  ragged along the window; only ever deeper than the bank's own, so its edges are about as soft as before (the steepest fall of the cover per css px, against the old one: 0.020 / 0.016 at 2000x1200, 0.020 /
+ *  0.020 at 1920x1080, 1680x1050 and 1440x900 the same, 0.039 / 0.035 at 1280x720); the opening's sides wander; in
  *  a short window the bank beside the opening is shallow too, so there is one shallow bank, not a mesa beside a deep
  *  one. Nothing varies fast down the page, so no level folds back into layers. The first rows are the stone's last
  *  tone, whole (the seam), and all of it is gone by the reach, as before. Over the title's lines the bank is no
  *  deeper: the floor rows (css px under the wall's end where it has left them) at 2000x1200 / 1920x1080 / 1680x1050 /
- *  1440x900 / 1366x768 / 1280x720 were 200 / 144 / 126 / 68 / 61 / 56 and are 192 / 144 / 118 / 60 / 53 / 56. */
+ *  1440x900 / 1366x768 / 1280x720 were 200 / 144 / 126 / 68 / 61 / 56 and are 200 / 144 / 126 / 60 / 53 / 56. */
 const RAG = { depth: 0.5, px: 240, down: 420, gain: 1.6, title: 0.3 } as const;
 const OPEN = { side: 0.12, tall: 0.12, short: 0.1, beside: 0.7 } as const;
 function mistK(x: number, y: number, reach: number): number {
@@ -208,9 +208,10 @@ function mistK(x: number, y: number, reach: number): number {
   const hold = hold0 * (1 - 0.8 * short);
   let deep = FOOT.thin[0] + (FOOT.thin[1] - FOOT.thin[0]) * g;
   deep += (Math.min(deep, 0.5) - deep) * short;
-  // (the ragged underside: each column deeper by banks of three sizes, drifting slowly down the page so they are not
-  // columns; less over the title's lines, and half that there in a short window)
-  const r = clamp01((fbm(x / RAG.px + 9.1, y / RAG.down + 0.37, 3) - 0.5) * 2 * RAG.gain);
+  // (the ragged underside: each column deeper by banks of two sizes, drifting slowly down the page and read on a slant,
+  // so they are neither columns nor squares on the noise's lattice; less over the title's lines, half that there in a
+  // short window)
+  const r = clamp01((fbm(x / RAG.px + y / 700 + 9.1, y / RAG.down - x / 1100 + 0.37, 2) - 0.5) * 2 * RAG.gain);
   deep *= 1 + RAG.depth * r * (1 - 0.5 * short) * (1 - RAG.title * open);
   let k = Math.max(0, y - hold) / (reach * deep);
   const e = clamp01((y / reach - 0.6) / 0.4);
