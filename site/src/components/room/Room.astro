@@ -128,6 +128,9 @@ const firstId = order[0];
 // The site bar (../SiteBar.astro) stands in flow over the room's own ground. A room named here draws a scene behind
 // the bar's 56 px on its first screen, so the bar's words take the islands page's light inks and halo there.
 const SCENE_UNDER_BAR: readonly string[] = ['wyoming'];
+// (r10-wymount) The rooms whose arrival move runs on the compositor (the arrival's comment, below): a room that starts
+// long work on the page's thread at its first frame.
+const COMPOSITED: readonly string[] = ['wyoming'];
 
 // Slots the layout names (the page's stories), rendered here so they sit in the scroll.
 const slotNames = layout.flatMap((s) => [
@@ -245,9 +248,15 @@ const variants = local ? (room.variants ?? []) : [];
      place as a photograph does (October 16, Jack's review 9; `?arrival=old`: the colour clears over the room as it
      is, as before). Any other way in (a link, a
      reload, a note for another room or older than eight seconds, reduced motion): this element stays hidden and
-     nothing else here runs. A room may put its own incoming ground in the slot (under the photograph). */
+     nothing else here runs. A room may put its own incoming ground in the slot (under the photograph).
+     (r10-wymount) A room in COMPOSITED (Wyoming alone) has the move run on the compositor: the same frames (the
+     photograph's place and the clip at the same eased times, 48 keyframes), made as Web Animations of transform and
+     clip-path, set going as soon as the first screen is decoded with the hold as their delay. Chrome runs them while
+     the page's thread is busy, so the room may start its long loading at its first frame (Wyoming's island, 2.4 s of
+     steps up to 1.3 s long) without stopping the move; `data-arrival-launched` says when the move is set going (the
+     room waits for that, not for the overlay to go). `?wymount=old`: the move on the page's own frames, as before. */
 }
-<div data-arrival hidden aria-hidden="true" style="position:fixed;inset:0;z-index:2147483000;pointer-events:none"><slot name="arrival" /></div>
+<div data-arrival hidden aria-hidden="true" data-arrival-move={COMPOSITED.includes(room.id) ? 'compositor' : undefined} style="position:fixed;inset:0;z-index:2147483000;pointer-events:none"><slot name="arrival" /></div>
 <script is:inline>
   (() => {
     const el = document.currentScript.previousElementSibling;
@@ -361,6 +370,65 @@ const variants = local ? (room.variants ?? []) : [];
       // the first step at once, in this task: no frame may show the photograph stretched (fill) to the window
       step(t0);
     };
+    /** (r10-wymount) The same move on the compositor, set going now to start `delay` ms from now: the places are
+     *  taken now (the room's first screen holds still under the overlay), and the photograph's place and the clip at
+     *  48 eased times become keyframes (linear between them), a transform on the photograph laid at its whole-window
+     *  size (so it is drawn at its largest and only made smaller) and a clip-path on the overlay. Until the delay is
+     *  out their first keyframes hold, which are the overlay as it stands. The room's own photograph is NOT hidden:
+     *  the moving photograph covers the clip at every time (its place runs from over the window to over the target's
+     *  box, the clip from the window to that box), so the room's is never seen under it until the last FADE ms, when
+     *  the moving photograph (drawn at its largest and made smaller by the compositor, a touch softer than the room's
+     *  own drawn at its size: 3 levels on average, headless) gives way to the room's at the same place, so the change
+     *  of drawing is not a snap at the end. Only for a photograph already decoded (the caller's check). */
+    const moveOnCompositor = (target, shot, pos, delay) => {
+      const box = el.getBoundingClientRect();
+      const W = box.width;
+      const H = box.height;
+      const iw = shot.naturalWidth || target.naturalWidth || 1;
+      const ih = shot.naturalHeight || target.naturalHeight || 1;
+      const s0 = Math.max(W / iw, H / ih);
+      const from = { x: (W - iw * s0) * pos[0], y: (H - ih * s0) * pos[1], w: iw * s0, h: ih * s0 };
+      const b = target.getBoundingClientRect();
+      const cs = getComputedStyle(target);
+      const op = cs.objectPosition.split(' ').map((v) => (v.endsWith('%') ? parseFloat(v) / 100 : NaN));
+      const ox = Number.isFinite(op[0]) ? op[0] : 0.5;
+      const oy = Number.isFinite(op[1]) ? op[1] : 0.5;
+      let r = { x: b.left, y: b.top, w: b.width, h: b.height };
+      if (cs.objectFit === 'cover' || cs.objectFit === 'contain') {
+        const s = (cs.objectFit === 'cover' ? Math.max : Math.min)(b.width / iw, b.height / ih);
+        r = { x: b.left + (b.width - iw * s) * ox, y: b.top + (b.height - ih * s) * oy, w: iw * s, h: ih * s };
+      }
+      el.style.background = 'transparent';
+      // laid at its whole-window place, filled: the same pixels as covering the window at `pos`
+      shot.style.cssText += `;object-fit:fill;left:${from.x}px;top:${from.y}px;width:${from.w}px;height:${from.h}px;transform-origin:0 0;will-change:transform`;
+      const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const N = 48;
+      const FADE = 120;
+      const kf = 1 - FADE / 850;
+      const moves = [];
+      const clips = [];
+      for (let i = 0; i <= N; i++) {
+        const k = i / N;
+        const e = ease(k);
+        const at = (a, z) => a + (z - a) * e;
+        const x = at(from.x, r.x), y = at(from.y, r.y), w = at(from.w, r.w), h = at(from.h, r.h);
+        moves.push({ offset: k, opacity: k <= kf ? 1 : Math.max(0, 1 - (k - kf) / (1 - kf)), transform: `translate(${x - from.x}px, ${y - from.y}px) scale(${w / from.w}, ${h / from.h})` });
+        clips.push({ offset: k, clipPath: `inset(${at(0, b.top)}px ${W - at(W, b.right)}px ${H - at(H, b.bottom)}px ${at(0, b.left)}px)` });
+      }
+      const opts = { duration: 850, delay, easing: 'linear', fill: 'both' };
+      const a = shot.animate(moves, opts);
+      const c = el.animate(clips, opts);
+      el.dataset.arrivalLaunched = '1';
+      a.finished.then(
+        () => {
+          a.cancel();
+          c.cancel();
+          delete el.dataset.arrivalLaunched;
+          done(shot);
+        },
+        () => undefined,
+      );
+    };
     if (!photo) {
       // The colour (Sand to sea: its descent ends in the night's dark, the window the cover colour exactly). It
       // holds over the window until the first screen's photographs are decoded; then the room's opener (the largest
@@ -425,6 +493,23 @@ const variants = local ? (room.variants ?? []) : [];
     // The photograph holds still over the window for HOLD ms from when the island's page showed it (note.t), so it
     // reads as his photograph popping up before it moves into the room (a taste call: the director's, one number).
     const HOLD = 700;
+    if (el.dataset.arrivalMove === 'compositor' && new URLSearchParams(location.search).get('wymount') !== 'old') {
+      whenReady(() => {
+        const target = [...document.querySelectorAll('[data-photo]')]
+          .filter((f) => f.getAttribute('data-photo') === note.photo)
+          .map((f) => f.querySelector('img'))
+          .find((img) => img && visible(img));
+        const wait = Math.max(0, Math.min(HOLD, note.t + HOLD - Date.now()));
+        if (target && shot.complete && shot.naturalWidth > 0) return moveOnCompositor(target, shot, pos, wait);
+        if (target) return setTimeout(() => moveInto(target, shot, pos), wait); // (not decoded: the page's own frames, and the room waits for the overlay to go)
+        setTimeout(() => {
+          el.style.transition = 'opacity 300ms ease-in-out';
+          el.style.opacity = '0';
+          setTimeout(() => done(shot), 350);
+        }, wait);
+      });
+      return;
+    }
     whenReady(() => setTimeout(() => {
       // the room's own photograph on its first screen, if it is the same one
       const target = [...document.querySelectorAll('[data-photo]')]

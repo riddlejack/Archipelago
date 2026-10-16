@@ -19,7 +19,7 @@ import { createInks, DARK, LIGHT, lum, measure } from './_ink';
 /** how long the caption must name a photograph before the sun path goes to its hour, ms */
 const SETTLE_MS = 450;
 
-function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boolean): void {
+function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boolean, arrived?: Promise<void>): void {
   const cover = document.getElementById('cover') as HTMLImageElement | null;
   const figure = cover?.closest<HTMLElement>('figure') ?? null;
   const rail = root.querySelector<HTMLElement>('.rail');
@@ -166,7 +166,9 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     rail: railW > 0 ? words : undefined,
     waterEnd,
     sageLine,
-    grow,
+    // (r10-wymount) the room starts while the arrival's move is still running on the compositor (afterLaunch): a
+    // scroll kept from the arrival, or made in it, grows the photograph once the overlay has gone, not under it
+    grow: arrived ? async (full: boolean) => { await arrived; return grow(full); } : grow,
     intent,
     skipMove: skip,
     // the photographs (opaque over the ground): the river's water is not painted under them
@@ -249,6 +251,25 @@ function afterArrival(q: URLSearchParams): Promise<void> {
     const timer = window.setTimeout(() => finish(), 4000);
     const finish = (): void => { mo.disconnect(); window.clearTimeout(timer); done(); };
     mo.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  });
+}
+
+/** (r10-wymount) The room starts as soon as the arrival's move is SET GOING on the compositor (Room.astro, COMPOSITED:
+ *  `data-arrival-launched`, about 0.1 to 0.3 s after the room's first frame, before the move's hold is out), not when
+ *  the overlay goes (some 1.5 s after the first frame): the island's mount, whose steps hold the page's thread for up
+ *  to a second, then runs under the arrival without stopping its move (the move's frames are the compositor's). A
+ *  way in with no overlay, or an arrival that is not composited (a fade, ?arrival=old's colour), waits as before.
+ *  ?wymount=old: the room waits for the overlay to go, as before (afterArrival). */
+function afterLaunch(q: URLSearchParams): Promise<void> {
+  const el = document.querySelector<HTMLElement>('[data-arrival]');
+  if (!el || el.hidden || el.dataset.arrivalMove !== 'compositor') return afterArrival(q);
+  return new Promise((done) => {
+    const ok = (): boolean => el.hidden || el.dataset.arrivalLaunched === '1';
+    if (ok()) return done();
+    const mo = new MutationObserver(() => { if (ok()) finish(); });
+    const timer = window.setTimeout(() => finish(), 4000);
+    const finish = (): void => { mo.disconnect(); window.clearTimeout(timer); done(); };
+    mo.observe(el, { attributes: true, attributeFilter: ['hidden', 'data-arrival-launched'] });
   });
 }
 
@@ -359,7 +380,8 @@ export function mountWyoming(): void {
   // (after the caterpillar: its strip has its height, so the page's height is the layout's)
   if (root && q.get('ground') !== '0') {
     const hold = holdArrival(q);
-    afterArrival(q).then(() => { mountGround(root, q, hold.intent); hold.release(); });
+    if (q.get('wymount') === 'old') afterArrival(q).then(() => { mountGround(root, q, hold.intent); hold.release(); });
+    else { const arrived = afterArrival(q); afterLaunch(q).then(() => { mountGround(root, q, hold.intent, arrived); hold.release(); }); }
   }
   else if (root) root.dataset.wy = 'none';
 
