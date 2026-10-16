@@ -25,8 +25,10 @@
 // start's to his photograph's crop, glide(progress), as the camera's flownFrame eases it), so the descent is live
 // Enter's at this window from the poster's view, and its last frame lands registered where his photograph is then laid
 // (no zoom). A window wider than the poster (2:1) starts from the poster's crop of the start view. A descent onto a
-// colour (Sand to sea) has no crop: its 2:1 film shown as the poster is (object-fit cover) is its Enter at any window
-// up to 2:1. `?trip=old` plays the round-eight film and its zoom (while its files are there).
+// colour (Sand to sea) has no crop and is shown as the poster is (object-fit cover), but its path fits its last pose
+// to the window (descent-path.ts, roomFrame: at 2:1 its lens closes 1.14x narrower than at 5:3), so it has both films
+// too, trip-a serving up to 1.844 (the two films' aspects' geometric mean: each window takes the one recorded nearest
+// its own). `?trip=old` plays the round-eight film and its zoom (while its files are there).
 //
 // FAST TO START. The film is asked for on intent (a pointer resting on such a link, focus, or a press), the stills at
 // idle; it plays once it can play through (the browser's own estimate, readyState 4; or its buffered end growing

@@ -67,7 +67,7 @@
 // 2:1, windows from 1.7) and trip-a (2040 x 1200, windows up to 1.7, heights TRIP_A_SIZES or --trip-a-sizes), each on
 // the islands page with the engine's ?overscan=lo,hi, no hold frames, files trip-b-<h>.mp4 and trip-a-<h>.mp4, entries
 // `trip-b` and `trip-a` with `upTo` and `lens` (tripLens: what trip.ts needs to draw a window's part of each frame);
-// a descent onto a colour gets trip-b alone. Round eight's `trip` entry and trip-<h>.mp4 are left as they are
+// a descent onto a colour gets both too, shown whole (object-fit cover). Round eight's `trip` entry and trip-<h>.mp4 are left as they are
 // (trip.ts's ?trip=old) and no longer made.
 // --descent-only: the descent alone, the loop and its still kept, at the eye the loop was made at (fallback.json's
 // framed pose; today's framing's distance from it is printed: a start view moved since the loop wants a full run).
@@ -123,10 +123,16 @@ const FRAMINGS = {
   //   trip-a  windows up to 1.7 (his 2000 x 1200; 16:10): 2040 x 1200 at 2, heights TRIP_A_SIZES
   //   trip-b  windows from 1.7 (16:9, laptops' windows, the ultrawide): 2400 x 1200 at 2 (the poster's), TRIP_SIZES
   // `upTo` is the widest window aspect a film serves (trip.ts picks the first that serves the window). A descent that
-  // ends on a colour has no crop (its lens is a vertical field of view at every aspect), so trip-b alone serves it.
+  // ends on a colour has no crop, but its path may fit its last pose to the window (Sand to sea's roomFrame: the lamp's
+  // place and the lens from the window and the rail), so at 2:1 its lens closes to 1.14x narrower than at 5:3 by the
+  // cover (trip-match.mjs at 2000 x 1200: 1.02 at a quarter, 1.06 and over at half). So it gets both films too, shown
+  // whole, each window the film recorded nearest its own aspect (COLOUR_UPTO: the two aspects' geometric mean).
   'trip-a': { w: 2040, h: 1200, dpr: 2, touch: false, css: '', only: 'descent', overscan: [0.5, 1.7], upTo: 1.7, sizes: 'a' },
   'trip-b': { w: 2400, h: 1200, dpr: 2, touch: false, css: '', only: 'descent', overscan: [1.7, 4], upTo: null, sizes: 'b' },
 };
+/** The widest window a colour descent's trip-a serves: between its 1.7 and trip-b's 2:1, each window takes the film
+ *  recorded nearest its own aspect (a colour's film is shown whole, cropped to the window like the poster). */
+const COLOUR_UPTO = Math.round(Math.sqrt((FRAMINGS['trip-a'].w / FRAMINGS['trip-a'].h) * (FRAMINGS['trip-b'].w / FRAMINGS['trip-b'].h)) * 1000) / 1000;
 /** A safety cap on a still's bytes; the SSIM match decides below it. */
 const STILL_MAX = 900 * 1024;
 /** The poster's heights in device px (2:1 each; fallback.ts and islands.astro pick by the window), and each one's cap. */
@@ -865,14 +871,6 @@ for (const id of only) {
   for (const name of framings) {
     const f = FRAMINGS[name];
     if (!f) throw new Error(`unknown framing ${name}`);
-    // THE TRIP: a descent onto a colour has no crop, so trip-b serves every window (its trip-a is not made)
-    if (name === 'trip-a' && entry['trip-b']?.descent?.colour) {
-      for (const h of TASIZES) rmSync(join(dir, `${name}-${h}.mp4`), { force: true });
-      delete entry[name];
-      delete detail[name];
-      console.log(`${id} ${name}: not made (the descent ends on ${entry['trip-b'].descent.colour}: trip-b serves every window)`);
-      continue;
-    }
     await yieldToQuiet();
     const t0 = Date.now();
     const was = detail[name] ?? {};
@@ -980,7 +978,7 @@ for (const id of only) {
       sh.bytes = sizesT.map((h) => desc.sizes[h]); // trip.ts takes a smaller film on a slow link by these
       if (f.overscan) {
         // trip.ts: the widest window aspect this film serves, and how to find each window's part of each frame
-        sh.upTo = f.upTo;
+        sh.upTo = desc.colour && f.upTo != null ? COLOUR_UPTO : f.upTo;
         if (desc.lens) sh.lens = (({ fit, ...l }) => l)(desc.lens);
         else if (desc.steps) sh.steps = desc.steps; // a colour's film: its frames' progress, for __trip.frame
       }
