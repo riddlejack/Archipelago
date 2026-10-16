@@ -430,8 +430,15 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // (the ending, _wyoming-room-ending.ts: the same move on a second path, from the ride's lens over the page's last
   // window to his pose's heading and lens from an eye east of the page's foot)
   let vcEnd = vcWin, rollK = 1;
+  // (r10-wypolish) THE BLANK IN THE TILT. The island's own sage (it chooses the plants for the live camera) holds
+  // none past about 115 m of ground from the eye, so the ending's first stretch, with the eye held at D = 400 m (and
+  // then 30 / (1 - v) m) from the window's middle, drew the bare ground for about 0.3 s ("there's nothing in that...
+  // It's kind of just blank"). On the foot's path the eye is held at endD = 100 m instead (the ground's scale in
+  // the window is the lens's, unchanged; the strips' own camera, v = 1, is unchanged). ?endD=400 / ?wypolish=old: as before
+  let Dc = D;
   const pathTop = { A0, A1, d0, m0, vc: vcWin };
   const setPath = (foot: boolean): void => {
+    Dc = foot && POLISH ? num('endD', 100) : D;
     if (!foot) { ({ A0, A1, d0, m0 } = pathTop); vcEnd = pathTop.vc; rollK = 1; return; }
     const vc = v0 + (Math.min(total, edgeK * SH) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
     // (r9-wyroom) the eye stands on the sage: at most 2 m inside its east end (sageEast), so the last view's lower half
@@ -448,7 +455,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   let skyOut = false;
   const poseAt = (v: number): { position: V3; target: V3; fov: number; roll: number; hh: number; k: number; c: number; pitch: number; eyeDist: number } => {
     const k = Math.pow(1 - v, KPOW) / d0;
-    const c = Math.min(k > 0 ? 1 / k : Infinity, D);
+    const c = Math.min(k > 0 ? 1 / k : Infinity, Dc);
     const hh = H / 2 / (m0 * Math.pow(ppm / m0, v));
     const pitch = BEND_POSE.pitch + (-PITCH - BEND_POSE.pitch) * v;
     const f = fwd(BEND_POSE.heading + turn * v, pitch);
