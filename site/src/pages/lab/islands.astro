@@ -224,6 +224,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
         var e = q.get('enter');
         document.documentElement.setAttribute('data-loading', loadings.indexOf(l) < 0 ? loadings[0] : l);
         document.documentElement.setAttribute('data-enter-style', enters.indexOf(e) < 0 ? enters[0] : e);
+        // ?phonewords=old: a phone's top words as before the phones pass (lighter shade, phones report R4)
+        if (q.get('phonewords') === 'old') document.documentElement.setAttribute('data-phonewords', 'old');
       })();
       (function () {
         var id = new URLSearchParams(location.search).get('island');
@@ -617,6 +619,53 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   .foot__live:focus-visible {
     color: var(--ink);
   }
+  /* the live line carries the words' halo: a button's own style (the browser's) sets none, so it alone stood bare over
+     a bright film (phones report R4) */
+  html[data-chrome]:not([data-phonewords='old']) .foot__live {
+    text-shadow: inherit;
+  }
+  /* a touch screen: every link a finger's height (44 px or more) without moving a word or growing its type, by a hit
+     area round the small ones (phones report R4: "Sources and credits" was 14 px tall, his name 17, the live line 30,
+     a name in the row 34, Enter on a phone 37) */
+  @media (hover: none) and (pointer: coarse) {
+    .owner,
+    .foot__sources a,
+    .foot__live,
+    .rooms a {
+      position: relative;
+    }
+    .owner::after,
+    .foot__sources a::after,
+    .foot__live::after,
+    .rooms a::after {
+      content: '';
+      position: absolute;
+    }
+    .owner::after {
+      inset: -14px -6px;
+    }
+    /* "Sources and credits" stands 6 px above the live line: its area reaches up over the credit, the live line's down,
+       and they meet without overlapping */
+    .foot__sources a::after {
+      inset: -31px -6px 1px;
+    }
+    .foot__live::after {
+      inset: -7px -6px;
+    }
+    .rooms a::after {
+      inset: -6px -8px;
+    }
+  }
+  @media (hover: none) and (pointer: coarse) and (max-width: 719px) {
+    .room__enter {
+      position: relative;
+    }
+    .room__enter::after {
+      content: '';
+      position: absolute;
+      inset: -4px -2px;
+    }
+  }
 
   /* the door is open: nothing else answers while the descent plays */
   html[data-entering] .rooms a,
@@ -960,8 +1009,26 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
       display: none;
     }
     /* the loading line shows on a phone too (below, after the loading state) */
-    /* a phone: the words stand in a strip at the foot, so the shade rises from the foot as well */
+    /* a phone: the words stand in a strip at the foot, so the shade rises from the foot as well. At the top it holds
+       its depth down past the last of the words ("See this island live", or the touch line, about 165 px) before it
+       eases out (phones report R4: over the bright films of High places, Holy Cities, Australia and Sand to sea the
+       lower lines read at 1.7 to 3.3 : 1; now 4.5 : 1 or more over every film's brightest frame) */
     html[data-chrome='shade'] .shade {
+      background:
+        linear-gradient(
+          to bottom,
+          rgb(5 7 10 / 0.68) 0,
+          rgb(5 7 10 / 0.64) 60px,
+          rgb(5 7 10 / 0.6) 100px,
+          rgb(5 7 10 / 0.6) 165px,
+          rgb(5 7 10 / 0.5) 195px,
+          rgb(5 7 10 / 0.3) 235px,
+          rgb(5 7 10 / 0.12) 275px,
+          rgb(5 7 10 / 0) 310px
+        ),
+        linear-gradient(to top, rgb(5 7 10 / 0.62) 0, rgb(5 7 10 / 0.5) 140px, rgb(5 7 10 / 0.25) 220px, rgb(5 7 10 / 0) 300px);
+    }
+    html[data-phonewords='old'][data-chrome='shade'] .shade {
       background:
         linear-gradient(to bottom, rgb(5 7 10 / 0.6) 0, rgb(5 7 10 / 0.52) 100px, rgb(5 7 10 / 0.34) 150px, rgb(5 7 10 / 0.13) 200px, rgb(5 7 10 / 0) 250px),
         linear-gradient(to top, rgb(5 7 10 / 0.62) 0, rgb(5 7 10 / 0.5) 140px, rgb(5 7 10 / 0.25) 220px, rgb(5 7 10 / 0) 300px);
