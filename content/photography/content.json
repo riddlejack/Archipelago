@@ -19909,6 +19909,11 @@
             "w": 2200,
             "avif": "/photos/rome-first-20250413-001/2200.avif",
             "webp": "/photos/rome-first-20250413-001/2200.webp"
+          },
+          {
+            "w": 3200,
+            "avif": "/photos/rome-first-20250413-001/3200.avif",
+            "webp": "/photos/rome-first-20250413-001/3200.webp"
           }
         ],
         "sha256": {
@@ -19919,7 +19924,9 @@
           "/photos/rome-first-20250413-001/1440.avif": "375b37e4d5c106c8cf9b20dd21e596b232838b1fbff0c1b2294c809f5ad4d217",
           "/photos/rome-first-20250413-001/1440.webp": "b75291447b21ec2ff598c949d3e7bbac3ff052ce5f0ab396240ababbdda56f24",
           "/photos/rome-first-20250413-001/2200.avif": "6dd5585554dbfc93d27dad7d5301d8af4b517465912dd483d732047092bc6048",
-          "/photos/rome-first-20250413-001/2200.webp": "60618c4a70207139995c49448306b175a2f962afb80e711e7e00024c2d68fd49"
+          "/photos/rome-first-20250413-001/2200.webp": "60618c4a70207139995c49448306b175a2f962afb80e711e7e00024c2d68fd49",
+          "/photos/rome-first-20250413-001/3200.avif": "d3de61d65108b17490c4983d56c78ae6e77dcf269659c90d45a7a7e38fd4b63e",
+          "/photos/rome-first-20250413-001/3200.webp": "31fffd71765d2326b7de77e11dc7ab2561f1f074c4213e1bc6446ec41dec5964"
         }
       },
       "people": "strangers"
