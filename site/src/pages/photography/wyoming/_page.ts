@@ -44,6 +44,11 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
   // the photograph's (the site bar's 56 px), the whole width, so the strips drawn under the photograph (the river at
   // the page's top) are not seen through the bar before the move; grow hides the panel with the rail's column.
   const panel = document.getElementById('wy-railground');
+  // (review 10) and the site bar's shade (SiteBar.astro, over="scene") off while that tone stands under it: on at the
+  // grow to the whole window (the scene comes under the bar), off again at the way back. ?barground=old: always on.
+  const bar = document.querySelector<HTMLElement>('[data-sitebar]');
+  const shade = (on: boolean): void => { if (bar) bar.dataset.shade = on || q.get('barground') === 'old' ? 'on' : 'off'; };
+  shade(false);
   const barH = figure?.parentElement ? Math.max(0, Math.round(figure.parentElement.getBoundingClientRect().top + window.scrollY)) : 0;
   if (panel) {
     panel.style.setProperty('--wy-rail', `${railW}px`);
@@ -79,6 +84,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
     const restF = `translate(${railW}px, ${top0}px)`, restI = `translate(${(W - railW - iw * s1) / 2 - x0}px, ${(H - ih * s1) / 2 - y0}px) scale(${s1 / s0})`;
     const frames = (rest: string): Keyframe[] => (full ? [{ transform: rest }, { transform: 'none' }] : [{ transform: 'none' }, { transform: rest }]);
     if (!full && panel) panel.hidden = false;
+    shade(full);
     if (full) coverBand(true);
     if (!still) {
       const opts: KeyframeAnimationOptions = { duration: GROW, easing: EASE, fill: 'both' };
@@ -218,6 +224,7 @@ function mountGround(root: HTMLElement, q: URLSearchParams, intent?: () => boole
       // past the move the page's own ground is under the bar and the rail (grow(true) has hidden the panel already;
       // the reduced motion's cut and ?tilt=0 come here without it); a free page keeps it while the photograph is up
       if (panel && state === 'end' && !free) panel.hidden = true;
+      if (free || state === 'end') shade(true);
       inks?.onCover(state === 'cover' || state === 'loading');
     },
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)

@@ -41,7 +41,7 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
 ---
 
 <div class="sitebar-slot" data-sitebar-slot>
-  <nav class:list={['sitebar', { 'sitebar--back': !!island }]} data-sitebar data-over={over} aria-label="Site">
+  <nav class:list={['sitebar', { 'sitebar--back': !!island }]} data-sitebar data-over={over} data-shade={over === 'scene' ? 'off' : undefined} aria-label="Site">
     <p class="sitebar__ident">
       <a class="sitebar__owner" href="/">{OWNER}</a>
       <a class="sitebar__where" href={islandHref}>{WHERE}</a>
@@ -327,6 +327,17 @@ const rooms = ORDER.filter((id) => !HIDDEN_ROOMS.includes(id) || id === island).
       rgb(5 7 10 / 0.04) 130px,
       rgb(5 7 10 / 0) 150px
     );
+    transition: opacity 500ms cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  /* (review 10: the bar should match the green one at the left until the scene comes) the shade starts off,
+     and the room turns it on when its scene stands under the bar (Wyoming: _page.ts, at the move's grow) */
+  .sitebar[data-over='scene'][data-shade='off']:not(.is-pinned)::before {
+    opacity: 0;
+  }
+  .sitebar[data-over='scene'][data-shade='off']:not(.is-pinned) .sitebar__back {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .sitebar[data-over='scene']:not(.is-pinned) .sitebar__back {
     border-color: rgb(236 232 225 / 0.75);
