@@ -474,9 +474,10 @@ const onMove = (e: PointerEvent) => {
         // (the simulation deepens a stroke by its length over its radius: here by the path's, over the wake's own)
         const depth = (k.depth * (0.85 + 0.3 * Math.random()) * Math.min(1.6, len / k.radius)) / Math.min(1.6, (len * (1 - 2 * short)) / r);
         // how much of the start of a fast drag this stroke is (WAKE_YOUNG): its time into the path, and the
-        // pointer's speed on the screen over it
+        // pointer's speed on the screen over it (over 8 ms at least: a path's first stroke may be one move a
+        // millisecond after the last where a browser does not hold moves to the frame, and a twitch is not a drag)
         const yg = t.young;
-        const y = yg ? (1 - ramp((now - pathAt) / 1000, yg.until, yg.to)) * ramp((Math.hypot(e.clientX - last.cx, e.clientY - last.cy) * 1000) / Math.max(1, now - last.at), yg.v0, yg.v1) : 0;
+        const y = yg ? (1 - ramp((now - pathAt) / 1000, yg.until, yg.to)) * ramp((Math.hypot(e.clientX - last.cx, e.clientY - last.cy) * 1000) / Math.max(8, now - last.at), yg.v0, yg.v1) : 0;
         // the furrow, and a ridge either side of it where its first crest would stand
         const off = r * laid.apart;
         const nu = (-dv / len) * off;
