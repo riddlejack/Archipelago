@@ -175,9 +175,10 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   //   dates fold away above the dial too, and the text sets at 11 px with each heading run in to its paragraph.
   // The rail's 56 px under the site bar (Room.astro: at the top of the page, and with the bar brought back, the rail
   // sits that much lower) is always counted, so the choice never changes as the bar comes and goes.
+  // ?about=old: the rail as before October 16 (it scrolls while the panel is open; "How?" no longer scrolls it).
   const inner = about?.closest<HTMLElement>('.rail__inner');
   const room = about?.closest<HTMLElement>('.room');
-  if (about && inner && room) {
+  if (about && inner && room && new URLSearchParams(location.search).get('about') !== 'old') {
     const BAR = 56;
     const CLEAR = 16; // px left between the open panel and the window's foot
     const folding = () => [...inner.children].filter((e): e is HTMLElement => e instanceof HTMLElement && e.matches('.rail__titles, .rail__title, .rail__visits'));

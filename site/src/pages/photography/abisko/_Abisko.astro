@@ -101,6 +101,18 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
       </div>
       <Colophon slot="colophon" />
     </Room>
+    <script is:inline>
+      // ?caption=old: the rail's caption as before October 16 (_room.ts captionMinShare off: a photograph named
+      // from 4% of the window and held while any sliver of it shows). Runs before the room's module script reads it.
+      (() => {
+        if (new URLSearchParams(location.search).get('caption') !== 'old') return;
+        const el = document.querySelector('.room[data-room="abisko"] [data-room-payload]');
+        if (!el || !el.textContent) return;
+        const p = JSON.parse(el.textContent);
+        delete p.captionMinShare;
+        el.textContent = JSON.stringify(p);
+      })();
+    </script>
     <script type="application/json" is:inline data-abisko-palette set:html={JSON.stringify(palette)} />
     <script type="application/json" is:inline data-abisko-day set:html={JSON.stringify(dayData).replace(/</g, '\\u003c')} />
     <span hidden data-abisko-times data-headlamps={lamp ? String(Date.parse(lamp.time.corrected_utc)) : ''}></span>
