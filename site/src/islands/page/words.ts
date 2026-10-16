@@ -104,3 +104,15 @@ export const BACK = 'Back to the island';
 
 /** STAND-IN (r8-roombar). The site bar on a phone (under 720 px): the one control the six names fold into. */
 export const FOLD = 'Rooms';
+
+/** The islands' colophon (round nine, October 16, 2026): every third-party source with its licence's credit, grouped by
+ *  island (pages/[...islands]/sources.astro, data in colophon.ts). Under the islands page's address, so it moves with
+ *  it at release and the upload's cut keeps it (tools/ship/cut.mjs keeps /lab/islands/ and what is under it). */
+export const SOURCES_HREF = `${ISLANDS_HREF}sources/`;
+
+/** DRAFT FOR JACK (round nine). The quiet line in the islands page's foot that links to the colophon. */
+export const SOURCES_LINK = 'Sources and credits';
+
+/** DRAFT FOR JACK (round nine). The colophon page: its heading and the one line under it. */
+export const SOURCES_TITLE = 'Sources and credits';
+export const SOURCES_LEAD = 'The data, code and published methods the six islands are built from, each with the credit its licence asks for.';

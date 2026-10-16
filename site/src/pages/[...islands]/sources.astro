@@ -1,0 +1,195 @@
+---
+// The islands' colophon (round nine, October 16, 2026; docs/photography-run/TODO-2026-10-15.md 5b): every third-party
+// source the six islands use, grouped by island, each in its licence's credit form with its link, then what the
+// islands share (the ground textures, the sky, the touches, the engine). The data is islands/page/colophon.ts, written
+// from site/src/islands/SOURCES.md. A plain page in the islands page's void, ink and faces: no box, nothing over an
+// island. Its address follows the islands page's (words.ts ISLANDS_HREF, SOURCES_HREF): /lab/islands/sources/ now,
+// /photography/sources/ when the islands page moves at release, with no change here.
+import SiteHead from '../../components/SiteHead.astro';
+import { COLOPHON, type Credit } from '../../islands/page/colophon';
+import { CREDIT, ISLANDS_HREF, OWNER, SOURCES_LEAD, SOURCES_TITLE, STANDING, WHERE } from '../../islands/page/words';
+
+export function getStaticPaths() {
+  return [{ params: { islands: ISLANDS_HREF.replace(/^\/|\/$/g, '') } }];
+}
+
+const title = `${SOURCES_TITLE} · ${OWNER}`;
+const ISLAND_GROUPS = new Set(['abisko', 'sand-to-sea', 'high-places', 'australia', 'holy-cities', 'wyoming']);
+const islands = COLOPHON.filter((g) => ISLAND_GROUPS.has(g.id));
+const shared = COLOPHON.filter((g) => !ISLAND_GROUPS.has(g.id));
+const ends = (s: string) => (/[.!?)]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+// DRAFT FOR JACK: the page's own small words (the shared part's heading, the methods' heading, "Licence:", the way back)
+const WORDS = { shared: 'Shared by the islands', refs: 'Written from', licence: 'Licence:', back: 'Back to the islands' };
+const groups = [
+  { head: null as string | null, list: islands },
+  { head: WORDS.shared, list: shared },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090b0e" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <main>
+      <p class="ident"><a href="/">{OWNER}</a> · <a href={ISLANDS_HREF}>{WHERE}</a></p>
+      <h1>{SOURCES_TITLE}</h1>
+      <p class="lead">{SOURCES_LEAD}</p>
+      <p class="standing">{STANDING} {CREDIT}</p>
+      {
+        groups.map((g) => (
+          <>
+            {g.head && <h2 class="part">{g.head}</h2>}
+            {g.list.map((grp) => (
+              <section id={grp.id}>
+                <h3>{grp.title}</h3>
+                {grp.credits.length > 0 && (
+                  <ul class="credits">
+                    {grp.credits.map((p: Credit) => {
+                      return (
+                        <li>
+                          <span class="work">{p.workUrl ? <a href={p.workUrl}>{p.work}</a> : p.work}</span>
+                          {`, ${ends(p.by)} `}
+                          {p.notice && <span class="notice">{`${ends(p.notice)} `}</span>}
+                          <span class="licence">
+                            {WORDS.licence} {p.licenceUrl ? <a href={p.licenceUrl}>{p.licence}</a> : p.licence}.
+                          </span>
+                          {p.changes && <span class="changes">{` ${ends(p.changes)}`}</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {grp.refs && grp.refs.length > 0 && (
+                  <>
+                    <p class="refs-head">{WORDS.refs}</p>
+                    <ul class="refs">
+                      {grp.refs.map((r) => (
+                        <li>{r}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+            ))}
+          </>
+        ))
+      }
+      <p class="back"><a href={ISLANDS_HREF}>{WORDS.back}</a></p>
+    </main>
+  </body>
+</html>
+
+<style>
+  :root {
+    --void: #090b0e;
+    --ink: #ebe7e0;
+    --ink-muted: #a8a39a;
+    --rule: color-mix(in oklab, var(--ink) 16%, transparent);
+    --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  html,
+  body {
+    margin: 0;
+    background: var(--void);
+    color: var(--ink-muted);
+    font: 400 14px/1.6 var(--sans);
+  }
+  main {
+    box-sizing: border-box;
+    max-width: 46rem;
+    padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 56px) 72px;
+  }
+  p,
+  ul {
+    margin: 0;
+  }
+  a {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    overflow-wrap: anywhere;
+  }
+  a:hover,
+  a:focus-visible {
+    text-decoration-color: currentColor;
+  }
+  a:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 3px;
+  }
+  .ident {
+    font-size: 12px;
+    letter-spacing: 0.02em;
+  }
+  .ident a {
+    text-decoration: none;
+  }
+  h1 {
+    margin: 40px 0 10px;
+    color: var(--ink);
+    font: 400 clamp(30px, 2.6vw, 44px) / 1.1 var(--serif);
+  }
+  .lead {
+    color: var(--ink);
+    font: 400 16px/1.5 var(--serif);
+    max-width: 36rem;
+  }
+  .standing {
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  h2.part {
+    margin: 56px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+    color: var(--ink-muted);
+    font: 400 12px/1.4 var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  section {
+    margin-top: 36px;
+  }
+  h3 {
+    margin: 0 0 10px;
+    color: var(--ink);
+    font: 400 21px/1.25 var(--serif);
+  }
+  .credits,
+  .refs {
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 10px;
+  }
+  .credits li,
+  .refs li {
+    padding-left: 14px;
+    text-indent: -14px;
+  }
+  .work {
+    color: var(--ink);
+  }
+  .refs-head {
+    margin: 16px 0 6px;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+  }
+  .refs {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .back {
+    margin-top: 56px;
+  }
+</style>

@@ -29,7 +29,7 @@ import { CHROMES, DEFAULT as DEFAULT_CHROME, ENTERS, LOADINGS } from '../../isla
 import MADE from '../../islands/page/fallbacks.json';
 import SiteHead from '../../components/SiteHead.astro';
 import { share } from '../../lib/share';
-import { CONTROLS, CONTROLS_TOUCH, CREDIT, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING, WAKING, WHERE } from '../../islands/page/words';
+import { CONTROLS, CONTROLS_TOUCH, CREDIT, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, SOURCES_HREF, SOURCES_LINK, STANDING, WAKING, WHERE } from '../../islands/page/words';
 
 const rooms = ORDER.map((id) => {
   const r = ROOMS[ROOM_OF[id]];
@@ -132,6 +132,8 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
             </p>
           ))
         }
+        {/* the colophon (words.ts SOURCES_HREF): one quiet link, no box over the island */}
+        <p class="foot__sources"><a href={SOURCES_HREF}>{SOURCES_LINK}</a></p>
         <p class="foot__controls">{CONTROLS}</p>
         <p class="foot__touch">{CONTROLS_TOUCH}</p>
         <button class="foot__live" type="button" data-live hidden>{LIVE}</button>
@@ -501,6 +503,21 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   }
   .foot__credit--room {
     margin-top: 0;
+  }
+  /* the colophon's link: quiet, the credits' ink, underlined as the "live" line is */
+  .foot__sources {
+    margin-top: 4px;
+  }
+  .foot__sources a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  }
+  .foot__sources a:hover,
+  .foot__sources a:focus-visible {
+    color: var(--ink);
   }
   /* the controls (Jack's words) a little apart from the credits, and the island's toy under them; both fade with
      the room's words (page.ts) */
