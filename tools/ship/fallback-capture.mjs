@@ -141,6 +141,8 @@ const TRIP_SIZES = [1200, 1600, 1920];
 /** trip-a's heights: 3536 x 2080 holds what 3840 x 1920 does (7.35 M pixels), and his 2400 px window draws its tallest
  *  1.15x at the start and 1.28x at the cut (a 3:2 photograph's crop is 0.9 of the film's height there). */
 const TRIP_A_SIZES = [1200, 1600, 2080];
+/** A moving start tangent is kept at every TK-th frame (tripLens). */
+const TK = 4;
 
 /** In the page before anything runs: requestAnimationFrame and performance.now as usual until __fc.start(), then
  *  callbacks wait for __fc.step(ms), which advances the clock and runs them with its time. */
@@ -379,6 +381,33 @@ const QUIET_FILE = (() => {
   } catch { return null; }
 })();
 const QUIET_MAX = 30 * 60 * 1000;
+// --relens: THE TRIP's lens made again from each overscan film's recorded frames (fallback.json), no capture (for a
+// change to tripLens; the films stay as they are)
+if (flag('relens')) {
+  const mp = join(SITE, 'src/islands/page/fallbacks.json');
+  const man = JSON.parse(readFileSync(mp, 'utf8'));
+  for (const id of only) {
+    const dp = join(SITE, 'public/_islands', id, 'fallback', 'fallback.json');
+    if (!existsSync(dp)) continue;
+    const det = JSON.parse(readFileSync(dp, 'utf8'));
+    for (const name of ['trip-a', 'trip-b']) {
+      const dd = det[name]?.descent;
+      if (!dd?.per || !man.islands[id]?.[name]) continue;
+      if (!dd.lens) {
+        // a colour's film: its frames' progress only
+        man.islands[id][name].steps = dd.steps = stepsOf({ per: dd.per, frames: dd.frames });
+        console.log(`${id} ${name}: steps ${JSON.stringify(dd.steps)}`);
+        continue;
+      }
+      dd.lens = tripLens({ per: dd.per, frame: { whole: dd.lens.photo, position: dd.lens.at }, frames: dd.frames }, FRAMINGS[name], dd.lens.t);
+      man.islands[id][name].lens = (({ fit, ...l }) => l)(dd.lens);
+      console.log(`${id} ${name}: lens t ${dd.lens.t}${dd.lens.ts ? ` moving (${dd.lens.ts.length} keys, ${Math.min(...dd.lens.ts)} to ${Math.max(...dd.lens.ts)})` : ''}, u1 ${dd.lens.u1.join(' ')}, fit ${dd.lens.fit}`);
+    }
+    writeFileSync(dp, JSON.stringify(det, null, 1) + '\n');
+  }
+  writeFileSync(mp, JSON.stringify(man, null, 2) + '\n');
+  process.exit(0);
+}
 let chrome = await launch({ width: 1440, height: 900, dpr: 2, prefix: 'fallback-' });
 let page = chrome.page;
 const problems = [];
@@ -612,8 +641,10 @@ async function recordDescent(seq, id, running, lens = false) {
   await page.ev(step);
   await put();
   const per = [];
-  const look = `(() => { const h = __island.handle, r = h.ctx.rig, b = r.flown && r.path ? r.flown.bounds : null, m = h.ctx.camera.matrixWorld.elements;
-    return { p: h.ctx.descent, b: b ? [...b] : null, eye: [m[12], m[13], m[14]], fwd: [-m[8], -m[9], -m[10]], fov: h.ctx.camera.fov }; })()`;
+  // tf: the field of view the rig eases the window from on this frame (camera.ts, flownFrame): the press's (fov0), or
+  // an island's own path's as it flies (flyCustom)
+  const look = `(() => { const h = __island.handle, r = h.ctx.rig, f = r.path, b = r.flown && f ? r.flown.bounds : null, m = h.ctx.camera.matrixWorld.elements;
+    return { p: h.ctx.descent, b: b ? [...b] : null, eye: [m[12], m[13], m[14]], fwd: [-m[8], -m[9], -m[10]], fov: h.ctx.camera.fov, tf: f ? (f.custom ? r.flown.fov : f.fov0) : null }; })()`;
   if (lens) per.push(await page.ev(look));
   const go = await page.ev(`(() => {
     const h = __island.handle;
@@ -661,32 +692,79 @@ async function recordDescent(seq, id, running, lens = false) {
   return out;
 }
 
-/** THE TRIP's lens for trip.ts, from an overscan film's frames (recordDescent with `lens`): the start's half-height
- *  tangent t (its window [-t A, t A, -t, t] at the film's aspect A), the last frame's window u1 (the overscan), his
- *  photograph's whole frame and its crop position, and each frame's progress (frame 0 is the press, at 0; then p1 + (n -
- *  1) dp, or the list where they do not fall on a line). The rig's window on every frame is checked against
- *  lerp(start, u1, glide(p)) (the camera's flownFrame): the worst miss, as a share of the window's height, is `fit`. */
-function tripLens(d, f) {
+/** THE TRIP's lens for trip.ts, from an overscan film's frames (recordDescent with `lens`): his photograph's whole frame
+ *  and its crop position, the last frame's window u1 (the engine's overscan, from them: the union of the crops at
+ *  `overscan` lo and hi, grown about its middle to the film's aspect A), and the start's half-height tangent t (its
+ *  window [-t A, t A, -t, t]). The camera eases its window from the start's to u1 by glide(progress) (camera.ts,
+ *  flownFrame); an island that flies its own path (High places, Wyoming) eases its lens's field of view along it, so t
+ *  moves frame by frame: then `ts`, t at every TK-th frame (and the last), read back from the rig's own window on each
+ *  frame. The rig's window on every frame is checked against that model: the worst miss, as a share of the window's
+ *  height, is `fit`. Frame 0 (the press) has no window of its own: t there is the camera's field of view (`t0`, or
+ *  per[0].fov). */
+function tripLens(d, f, t0 = null) {
   const A = f.w / f.h;
   const per = d.per;
-  const t = Math.tan((per[0].fov * Math.PI) / 360);
   const glide = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * c * (c * (c * 6 - 15) + 10); };
-  const last = per[per.length - 1];
-  if (!last.b) return null;
-  const b0 = [-t * A, t * A, -t, t];
-  const e = glide(last.p);
-  const u1 = last.b.map((v, i) => (v - (1 - e) * b0[i]) / e);
-  let fit = 0;
-  for (const q of per) {
-    if (!q.b) continue;
-    const g = glide(q.p);
-    for (let i = 0; i < 4; i++) fit = Math.max(fit, Math.abs(q.b[i] - (b0[i] + (u1[i] - b0[i]) * g)) / (2 * t));
+  if (!per[per.length - 1].b || !d.frame) return null;
+  const [L, R, B, T] = d.frame.whole;
+  const at = d.frame.position;
+  const crop = (a) => {
+    const W = R - L, H = T - B;
+    const w = W / H > a ? H * a : W, h = W / H > a ? H : W / a;
+    const x0 = L + (W - w) * at[0], top = T - (H - h) * at[1];
+    return [x0, x0 + w, top - h, top];
+  };
+  const [u, v] = [crop(f.overscan[0]), crop(f.overscan[1])];
+  const b = [Math.min(u[0], v[0]), Math.max(u[1], v[1]), Math.min(u[2], v[2]), Math.max(u[3], v[3])];
+  const gx = (b[1] - b[0]) / (b[3] - b[2]) < A ? ((b[3] - b[2]) * A - (b[1] - b[0])) / 2 : 0;
+  const gy = gx ? 0 : ((b[1] - b[0]) / A - (b[3] - b[2])) / 2;
+  const u1 = [b[0] - gx, b[1] + gx, b[2] - gy, b[3] + gy];
+  const tStart = t0 ?? Math.tan((per[0].fov * Math.PI) / 360);
+  // t on each frame: from the field of view the rig eased from (tf), else read back from the window's top edge
+  // (b_top = (1 - e) t + e u1_top; the windows are kept to 1e-5, so only where e < 0.9, and held after)
+  const tn = [tStart];
+  for (let n = 1; n < per.length; n++) {
+    const e = glide(per[n].p);
+    if (per[n].tf) tn.push(Math.tan((per[n].tf * Math.PI) / 360));
+    else tn.push(per[n].b && e < 0.9 ? (per[n].b[3] - e * u1[3]) / (1 - e) : tn[n - 1]);
   }
-  const ps = per.slice(1).map((q) => q.p);
-  const dp = ps.length > 1 ? (ps[ps.length - 1] - ps[0]) / (ps.length - 1) : 0;
-  const line = ps.every((x, i) => Math.abs(x - (ps[0] + i * dp)) < 1e-4);
+  const moves = tn.some((x) => Math.abs(x - tStart) > (per[1]?.tf ? 1e-6 : 5e-3));
+  const keys = [];
+  for (let n = 0; n < tn.length; n += TK) keys.push(tn[n]);
+  if ((tn.length - 1) % TK) keys.push(tn[tn.length - 1]);
+  const tAt = (n) => {
+    if (!moves) return tStart;
+    const k = n / TK, i = Math.min(Math.floor(k), keys.length - 2);
+    const j = i + 1, nj = Math.min(j * TK, tn.length - 1), ni = i * TK;
+    return keys[i] + ((keys[j] - keys[i]) * (n - ni)) / Math.max(1, nj - ni);
+  };
+  let fit = 0;
+  for (let n = 1; n < per.length; n++) {
+    const q = per[n];
+    if (!q.b) continue;
+    const e = glide(q.p), t = tAt(n);
+    const m = [-t * A, t * A, -t, t].map((x, i) => x + (u1[i] - x) * e);
+    for (let i = 0; i < 4; i++) fit = Math.max(fit, Math.abs(q.b[i] - m[i]) / (2 * tStart));
+  }
   const r6 = (x) => Math.round(x * 1e6) / 1e6;
-  return { t: r6(t), u1: u1.map(r6), photo: d.frame.whole.map(r6), at: d.frame.position, ...(line ? { p1: r6(ps[0]), dp: r6(dp) } : { ps: ps.map((x) => Math.round(x * 1e4) / 1e4) }), n: d.frames, fit: Math.round(fit * 1e5) / 1e5 };
+  return { t: r6(tStart), ...(moves ? { ts: keys.map(r6), tk: TK } : {}), u1: u1.map(r6), photo: d.frame.whole.map(r6), at, ...stepsOf(d), fit: Math.round(fit * 1e5) / 1e5 };
+}
+/** Each frame's progress (frame 0 the press, at 0): p1 + (n - 1) dp where they fall on a line, else listed; n frames. */
+function stepsOf(d) {
+  // the line through them (least squares: fallback.json keeps them to 1e-3 before r9-trip's second run), where every
+  // one lies within 6e-4 of it
+  const ps = d.per.slice(1).map((q) => q.p);
+  const m = ps.length;
+  const mi = (m - 1) / 2;
+  const mp = ps.reduce((a, x) => a + x, 0) / Math.max(1, m);
+  let sxy = 0, sxx = 0;
+  ps.forEach((x, i) => { sxy += (i - mi) * (x - mp); sxx += (i - mi) ** 2; });
+  const dp = sxx ? sxy / sxx : 0;
+  const p1 = mp - dp * mi;
+  const line = m > 1 && ps.every((x, i) => Math.abs(x - (p1 + i * dp)) < 6e-4);
+  ps[0] = line ? p1 : ps[0];
+  const r6 = (x) => Math.round(x * 1e6) / 1e6;
+  return { ...(line ? { p1: r6(ps[0] ?? 0), dp: r6(dp) } : { ps: ps.map((x) => Math.round(x * 1e4) / 1e4) }), n: d.frames };
 }
 
 /** SSIM (All) of image file a against image file b, by ffmpeg (which prints it on stderr). */
@@ -873,7 +951,7 @@ for (const id of only) {
         }
         desc = { made, sizes, crf, budget, preset: PRESET, fps: FPS, source: [f.w * f.dpr, f.h * f.dpr], frames: d.frames, seconds: d.seconds, hold: HOLD,
           ...(d.arrival.photo ? { photo: d.arrival.photo, src: d.arrival.src, position: d.arrival.position, photoSize: d.arrival.size } : { colour: d.arrival.colour }), heldSteps: d.heldSteps, msPerFrame: d.msPerFrame, encodeS,
-          ...(f.overscan ? { hold: 0, overscan: f.overscan, lens: d.arrival.photo ? tripLens(d, f) : null, per: d.per.map((q) => ({ p: r3(q.p), b: q.b && q.b.map((v) => Math.round(v * 1e5) / 1e5), eye: q.eye.map((v) => Math.round(v * 1000) / 1000), fwd: q.fwd.map((v) => Math.round(v * 1e5) / 1e5) })) } : {}) };
+          ...(f.overscan ? { hold: 0, overscan: f.overscan, lens: d.arrival.photo ? tripLens(d, f) : null, steps: stepsOf(d), per: d.per.map((q) => ({ p: Math.round(q.p * 1e6) / 1e6, ...(q.tf ? { tf: Math.round(q.tf * 1e5) / 1e5 } : {}), b: q.b && q.b.map((v) => Math.round(v * 1e5) / 1e5), eye: q.eye.map((v) => Math.round(v * 1000) / 1000), fwd: q.fwd.map((v) => Math.round(v * 1e5) / 1e5) })) } : {}) };
       } else {
         let crf = DCRF;
         let enc = x264(join(dseq, '%05d.jpg'), dfile, crf);
@@ -904,6 +982,7 @@ for (const id of only) {
         // trip.ts: the widest window aspect this film serves, and how to find each window's part of each frame
         sh.upTo = f.upTo;
         if (desc.lens) sh.lens = (({ fit, ...l }) => l)(desc.lens);
+        else if (desc.steps) sh.steps = desc.steps; // a colour's film: its frames' progress, for __trip.frame
       }
     }
     if (name === 'poster' && still && !still.avif) sh.sizes = Object.keys(still).map(Number);

@@ -62,23 +62,31 @@ interface Film {
   /** an overscan film's widest window aspect (null: any), and how to find a window's part of each frame (partOf) */
   upTo?: number | null;
   lens?: Lens;
+  /** a colour's overscan film: its frames' progress (for __trip.frame) */
+  steps?: Steps;
   /** the still it opens on: its file names (an AVIF and a JPEG), by height where it has several */
   still: { sizes?: number[]; avif: string; jpg: string };
   tiny?: string;
 }
 /** An overscan film's lens (tools/ship/fallback-capture.mjs, tripLens), in tangents about the line of sight: the
- *  start's half height `t` (its window [-t A, t A, -t, t] at the film's aspect A), the last frame's window `u1`, his
+ *  start's half height `t` (its window [-t A, t A, -t, t] at the film's aspect A; or `ts`, frame by frame, where the
+ *  island's own path moves its lens), the last frame's window `u1`, his
  *  photograph's whole frame [left, right, bottom, top] and its crop's position, and each frame's progress (frame 0 at 0,
  *  then p1 + (n - 1) dp, or listed), `n` frames. */
-interface Lens {
-  t: number;
-  u1: [number, number, number, number];
-  photo: [number, number, number, number];
-  at: [number, number];
+interface Steps {
   p1?: number;
   dp?: number;
   ps?: number[];
   n: number;
+}
+interface Lens extends Steps {
+  t: number;
+  /** an island flying its own path eases its lens's field of view along it: t at every tk-th frame (and the last) */
+  ts?: number[];
+  tk?: number;
+  u1: [number, number, number, number];
+  photo: [number, number, number, number];
+  at: [number, number];
 }
 interface Island {
   id: string;
@@ -148,7 +156,17 @@ function crop(whole: Box, at: [number, number], a: number): Box {
   return [x0, x0 + w, top - h, top];
 }
 /** Frame n's progress (0 at the press). */
-const progressOf = (l: Lens, n: number): number => (n <= 0 ? 0 : l.ps ? (l.ps[Math.min(n, l.ps.length) - 1] ?? 1) : Math.min(1, (l.p1 ?? 0) + (n - 1) * (l.dp ?? 0)));
+const progressOf = (l: Steps, n: number): number => (n <= 0 ? 0 : l.ps ? (l.ps[Math.min(n, l.ps.length) - 1] ?? 1) : Math.min(1, (l.p1 ?? 0) + (n - 1) * (l.dp ?? 0)));
+/** The start's half-height tangent on frame n (between the kept frames, in a line). */
+function tAt(l: Lens, n: number): number {
+  const ts = l.ts;
+  const tk = l.tk ?? 4;
+  if (!ts || ts.length < 2) return l.t;
+  const i = Math.max(0, Math.min(Math.floor(n / tk), ts.length - 2));
+  const ni = i * tk;
+  const nj = Math.min((i + 1) * tk, l.n - 1);
+  return ts[i] + ((ts[i + 1] - ts[i]) * (n - ni)) / Math.max(1, nj - ni);
+}
 /** A window of aspect `a`'s part of frame n of an overscan film of aspect `A`, as shares of the frame (x, y, w, h from
  *  its top left): the film's window U and the window's own R, each eased from the start's to the last frame's by
  *  glide(progress), as the camera eases its window (camera.ts, flownFrame). The start is the poster's view (the start
@@ -156,7 +174,7 @@ const progressOf = (l: Lens, n: number): number => (n <= 0 ? 0 : l.ps ? (l.ps[Ma
 function partOf(l: Lens, A: number, a: number, n: number): { x: number; y: number; w: number; h: number; p: number } {
   const p = progressOf(l, n);
   const e = glide(p);
-  const t = l.t;
+  const t = tAt(l, n);
   const U = lerp4([-t * A, t * A, -t, t], l.u1, e);
   const b0: Box = a <= POSTER ? [-t * a, t * a, -t, t] : [-t * POSTER, t * POSTER, (-t * POSTER) / a, (t * POSTER) / a];
   const R = lerp4(b0, crop(l.photo, l.at, a), e);
@@ -784,7 +802,7 @@ export function startTrips(): void {
     film: (id: string) => {
       const i = data.islands.find((x) => x.id === id);
       const m = i && filmOf(i);
-      return m ? { film: m.film, still: m.still, photo: photoSrc(i, m.f), aspect: m.f.aspect, upTo: m.f.upTo ?? null, lens: !!m.f.lens } : null;
+      return m ? { film: m.film, still: m.still, photo: photoSrc(i, m.f), aspect: m.f.aspect, upTo: m.f.upTo ?? null, lens: !!m.f.lens, steps: !!(m.f.lens ?? m.f.steps) } : null;
     },
     /** For checks (tools/page-checks/trip-match.mjs): island `id`'s film for this window held at the frame nearest
      *  progress p (1: its last), drawn as the trip draws it, over the window; its number, progress and part.
@@ -793,7 +811,8 @@ export function startTrips(): void {
       const i = data.islands.find((x) => x.id === id);
       const m = i && filmOf(i);
       const l = m?.f.lens;
-      if (!m || !l) return null;
+      const st = l ?? m?.f.steps;
+      if (!m || !st) return null;
       held?.remove();
       const v = document.createElement('video');
       v.muted = true;
@@ -813,13 +832,23 @@ export function startTrips(): void {
       document.body.appendChild(root);
       held = root;
       if (v.readyState < 2) await new Promise((done) => v.addEventListener('loadeddata', done, { once: true }));
-      let n = l.n - 1;
-      if (p < 1) for (let k = 0, best = Infinity; k < l.n; k++) if (Math.abs(progressOf(l, k) - p) < best) (best = Math.abs(progressOf(l, k) - p)), (n = k);
+      let n = st.n - 1;
+      if (p < 1) for (let k = 0, best = Infinity; k < st.n; k++) if (Math.abs(progressOf(st, k) - p) < best) (best = Math.abs(progressOf(st, k) - p)), (n = k);
       v.currentTime = (n + 0.5) / FPS;
       await new Promise((done) => v.addEventListener('seeked', done, { once: true }));
       const g = cv.getContext('2d', { alpha: false })!;
       g.imageSmoothingQuality = 'high';
-      const q = paint(g, cv, v, l, m.f.aspect, innerWidth / innerHeight, n);
+      const a = innerWidth / innerHeight;
+      const A = m.f.aspect;
+      let q: { x: number; y: number; w: number; h: number; p: number };
+      if (l) q = paint(g, cv, v, l, A, a, n);
+      else {
+        // a colour's film, as the trip shows it: object-fit cover, centred
+        const w = a <= A ? a / A : 1;
+        const h = a <= A ? 1 : A / a;
+        q = { x: (1 - w) / 2, y: (1 - h) / 2, w, h, p: progressOf(st, n) };
+        g.drawImage(v, q.x * v.videoWidth, q.y * v.videoHeight, w * v.videoWidth, h * v.videoHeight, 0, 0, cv.width, cv.height);
+      }
       v.style.visibility = 'hidden';
       return { n, film: m.film, size: [v.videoWidth, v.videoHeight], ...q };
     },

@@ -19,8 +19,8 @@ interface Props {
 const { current = '' } = Astro.props;
 
 type Descent = { s: number; photo?: string; size?: [number, number]; at?: [number, number]; colour?: string };
-type Lens = { t: number; u1: number[]; photo: number[]; at: [number, number]; p1?: number; dp?: number; ps?: number[]; n: number };
-type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens };
+type Lens = { t: number; ts?: number[]; tk?: number; u1: number[]; photo: number[]; at: [number, number]; p1?: number; dp?: number; ps?: number[]; n: number };
+type Shot = { w: number; h: number; descent?: Descent; sizes?: number[]; bytes?: number[]; tiny?: string; upTo?: number | null; lens?: Lens; steps?: { p1?: number; dp?: number; ps?: number[]; n: number } };
 const made = (MADE as unknown as { islands: Record<string, { v?: string; poster?: Shot; tall?: Shot; trip?: Shot; 'trip-a'?: Shot; 'trip-b'?: Shot }> }).islands;
 const widthsOf = (id?: string): [string, number[]][] => {
   const p = id ? content.photos.find((x) => x.id === id) : undefined;
@@ -40,7 +40,7 @@ const islands = ORDER.map((id) => {
       sizes: t.sizes,
       bytes: t.bytes,
       aspect: t.w / t.h,
-      ...(key === 'trip' ? {} : { upTo: t.upTo ?? null, ...(t.lens ? { lens: t.lens } : {}) }),
+      ...(key === 'trip' ? {} : { upTo: t.upTo ?? null, ...(t.lens ? { lens: t.lens } : t.steps ? { steps: t.steps } : {}) }),
       ...film(t.descent),
       still,
       ...(poster?.tiny ? { tiny: poster.tiny } : {}),
