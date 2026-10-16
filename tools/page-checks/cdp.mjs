@@ -11,9 +11,22 @@ import { fileURLToPath } from 'node:url';
 export const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** The WebSocket the DevTools connections use (r9-trip, October 15): the site's own undici (8.x) where it is installed.
+ *  Node 24.14's built-in WebSocket (undici 7.24) drops the connection (1006) on a message over about 4 MB, so a
+ *  4800 x 2400 screenshot (a poster's PNG, a bright trip frame's JPEG) never answered and the run hung; the site's
+ *  undici took 16 MB. Else Node's own. */
+const WS = await (async () => {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const mod = join(here, '..', '..', 'site', 'node_modules', 'undici', 'index.js');
+    if (existsSync(mod)) return (await import(mod)).WebSocket ?? globalThis.WebSocket;
+  } catch {}
+  return globalThis.WebSocket;
+})();
+
 /** A DevTools websocket: send(method, params) resolves with the result; on(fn) sees every event. */
 export async function connect(url) {
-  const ws = new WebSocket(url);
+  const ws = new WS(url);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   let id = 0;
   const pending = new Map();

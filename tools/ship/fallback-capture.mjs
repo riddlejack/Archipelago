@@ -9,6 +9,7 @@
 //        [--no-film] [--work <dir>] [--descent tall|wide,tall|none] [--descent-only] [--descent-crf 23]
 //        [--descent-goal 4.5] [--descent-crf-max 29] [--descent-max 6] [--frame line|island]
 //        [--trip-crf 24] [--trip-crf-max 28] [--trip-net 20] [--trip-wait 2.5] [--trip-sizes 1200,1600,1920]
+//        [--trip-a-sizes 1200,1600,2080]
 //
 // The shipping run (a static build of the site served on --base; then rebuild the site, which imports fallbacks.json):
 //   node tools/ship/fallback-capture.mjs --base <origin> --framings tall          the phones' loops, stills, descents
@@ -62,6 +63,12 @@
 // Encoded at each of TRIP_SIZES heights (2:1, lanczos, H.264 High at level 5.1), trip-<h>.mp4, one CRF an island:
 // --trip-crf, stepped up (to --trip-crf-max) while the tallest is over the byte budget (THE TRIP's CRF, below).
 // fallbacks.json's `trip` entry: its window, the descent's length, photograph and crop (or colour), the heights.
+// Round nine (r9-trip, October 15): `--framings trip` makes two overscan films instead, trip-b (the poster's window,
+// 2:1, windows from 1.7) and trip-a (2040 x 1200, windows up to 1.7, heights TRIP_A_SIZES or --trip-a-sizes), each on
+// the islands page with the engine's ?overscan=lo,hi, no hold frames, files trip-b-<h>.mp4 and trip-a-<h>.mp4, entries
+// `trip-b` and `trip-a` with `upTo` and `lens` (tripLens: what trip.ts needs to draw a window's part of each frame);
+// a descent onto a colour gets trip-b alone. Round eight's `trip` entry and trip-<h>.mp4 are left as they are
+// (trip.ts's ?trip=old) and no longer made.
 // --descent-only: the descent alone, the loop and its still kept, at the eye the loop was made at (fallback.json's
 // framed pose; today's framing's distance from it is printed: a start view moved since the loop wants a full run).
 //

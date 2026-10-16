@@ -17,7 +17,12 @@
 // first moving frame, its end, his photograph laid, the navigation), the waits the film had, and three jumps (the
 // mean absolute difference per channel at 64 x 38, as enter.mjs's pop):
 //   xfade   the last frame of the poster alone against the film's first frame, held, fully in (before it plays)
-//   swap    the film's last frame against his photograph laid in its place (the film's crop)
+//   swap    the film's last frame against his photograph laid in its place: round nine's overscan films end on the
+//           last 3D frame (no hold), so this is the cut itself, the same jump as live Enter's cut (the 3D against his
+//           photograph); round eight's (?trip=old) ended on his photograph, so it was near 0 there
+// and how the film was shown (r9-trip): `part` (an overscan film drawn as the window's part of each frame: frames
+// drawn, the first and last frame numbers, the clock) or `cover`, and his photograph's rect where it was laid against
+// the cut's (the islands page's) rect, in CSS px (round eight's differed by the zoom; round nine's should not)
 //   pop     the first room's last frame against the second room's frames before its cover clears or moves
 // and saves trip.json, strip.jpg (tiles at even times; legend in strip.txt) and keys.jpg (one row: before the
 // click, the poster turned, mid-film, the film's last frame, the last frame before the navigation, the room's
@@ -246,6 +251,11 @@ if (navAt) {
   } else jumps.pop = null;
 }
 report.jumps = jumps;
+if (trip) {
+  const d = trip.laid && trip.cut ? trip.laid.map((v, k) => Math.round(Math.abs(v - trip.cut[k]) * 10) / 10) : null;
+  report.laid = { mode: trip.mode ?? null, laid: trip.laid ?? null, cut: trip.cut ?? null, diff: d };
+  console.log(`shown: ${trip.mode ?? '-'}${trip.mode === 'part' ? ` (${trip.drawn} frames drawn, ${trip.firstN} to ${trip.lastN}, by ${trip.clock})` : ''}; photograph laid at ${JSON.stringify(trip.laid ?? null)}, the cut's ${JSON.stringify(trip.cut ?? null)}${d ? `: off by ${d.join(', ')} px (x, y, w, h)` : ''}`);
+}
 console.log(`jumps (levels, 64 x 38 mean abs): xfade ${jumps.xfade ?? '-'}, swap ${jumps.swap ?? '-'}, pop ${jumps.pop ?? '-'} over ${jumps.popFrames ?? 0} room frames; room cover ${report.roomCover ?? '-'}`);
 if ((jumps.pop ?? 0) > 6) {
   console.log('pop: FAIL');
