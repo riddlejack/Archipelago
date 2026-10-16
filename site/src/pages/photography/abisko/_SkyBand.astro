@@ -231,13 +231,8 @@ void RECORDS;
       }
       about.open = true;
       about.querySelector('summary')?.focus({ preventScroll: true });
-      // the panel unfolds inside the pinned rail, which scrolls on its own: the page does not move
-      const inner = about.closest<HTMLElement>('.rail__inner');
-      if (inner) {
-        const r = about.getBoundingClientRect();
-        const ir = inner.getBoundingClientRect();
-        if (r.bottom > ir.bottom) inner.scrollTo({ top: inner.scrollTop + r.bottom - ir.bottom + 16, behavior: 'smooth' });
-      }
+      // the panel unfolds inside the pinned rail, which makes room for it (_PolarDial.astro): neither the page
+      // nor the rail scrolls
       about.animate?.([{ opacity: 0.4 }, { opacity: 1 }], { duration: 600, easing: 'ease-out' });
     });
   }

@@ -163,8 +163,72 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   document.addEventListener('focusout', hide);
 
   // About this sky: Escape closes it; once closed (by its summary, by "How?" or by Escape) the rail scrolls
-  // back to its top, so the room's title is in view again.
+  // back to its top, so the room's title is in view again (only ever needed where even the fold below does
+  // not fit the window).
   const about = document.querySelector<HTMLDetailsElement>('.dial__about');
+
+  // Open, About this sky fits the window and the rail never scrolls (Jack objected when Australia's About made the rail scroll inside itself; JACKS-BAR row 32). On main it made the rail 1232 px
+  // tall. Two arrangements, chosen by measuring, so the choice holds when the words change:
+  // - data-about="aside": the photograph's caption under the dial steps aside, and the day's two lines (unseen by
+  //   night, but laid out) leave the layout; nothing else moves (a 1200 px window);
+  // - data-about="fold", where that is still too tall (a 900 px window): the room's title, its Sámi name and the
+  //   dates fold away above the dial too, and the text sets at 11 px with each heading run in to its paragraph.
+  // The rail's 56 px under the site bar (Room.astro: at the top of the page, and with the bar brought back, the rail
+  // sits that much lower) is always counted, so the choice never changes as the bar comes and goes.
+  // ?about=old: the rail as before October 16 (it scrolls while the panel is open; "How?" no longer scrolls it).
+  const inner = about?.closest<HTMLElement>('.rail__inner');
+  const room = about?.closest<HTMLElement>('.room');
+  if (about && inner && room && new URLSearchParams(location.search).get('about') !== 'old') {
+    const BAR = 56;
+    const CLEAR = 16; // px left between the open panel and the window's foot
+    const folding = () => [...inner.children].filter((e): e is HTMLElement => e instanceof HTMLElement && e.matches('.rail__titles, .rail__title, .rail__visits'));
+    const fits = () => inner.scrollHeight - (parseFloat(getComputedStyle(inner).paddingBottom) || 0) + BAR + CLEAR <= window.innerHeight;
+    let settle = 0;
+    // once the title has unfolded, its pieces go back to their own heights
+    const unfolded = () => {
+      if (inner.dataset.about === 'fold') return;
+      inner.removeAttribute('data-folding');
+      for (const e of folding()) e.style.removeProperty('--fold-h');
+    };
+    const fit = () => {
+      const was = inner.dataset.about;
+      window.clearTimeout(settle);
+      if (!about.open) {
+        if (was === undefined) return;
+        delete inner.dataset.about;
+        inner.removeAttribute('data-about-over');
+        if (inner.hasAttribute('data-folding')) settle = window.setTimeout(unfolded, 700);
+        return;
+      }
+      // the panel shows only with the dial (by night, from 960 px): elsewhere there is nothing to fit
+      if (!about.offsetParent) return;
+      // measured with the fold's transitions off; the pieces that fold animate from their own heights
+      inner.setAttribute('data-measure', '');
+      const hadFolding = inner.hasAttribute('data-folding');
+      for (const e of folding()) e.style.setProperty('--fold-h', `${e.scrollHeight}px`);
+      inner.setAttribute('data-folding', '');
+      inner.dataset.about = 'aside';
+      let pick = 'aside';
+      if (!fits()) {
+        pick = 'fold';
+        inner.dataset.about = pick;
+      }
+      const over = !fits();
+      // back to the state the transitions start from, laid out, then the choice with the transitions on
+      if (was === undefined) delete inner.dataset.about;
+      else inner.dataset.about = was;
+      if (!hadFolding && pick !== 'fold') unfolded();
+      void inner.offsetHeight;
+      inner.removeAttribute('data-measure');
+      inner.dataset.about = pick;
+      inner.toggleAttribute('data-about-over', over);
+      if (pick !== 'fold' && inner.hasAttribute('data-folding')) settle = window.setTimeout(unfolded, 700);
+    };
+    // a mutation observer's callback runs before the next frame is drawn, so the open panel never shows unfitted
+    new MutationObserver(fit).observe(about, { attributes: true, attributeFilter: ['open'] });
+    new MutationObserver(fit).observe(room, { attributes: true, attributeFilter: ['data-ink'] });
+    window.addEventListener('resize', () => about.open && fit(), { passive: true });
+  }
   if (about) {
     about.addEventListener('toggle', () => {
       if (about.open) return;
@@ -359,8 +423,8 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   .dial__about[open] .dial__chev {
     transform: rotate(90deg);
   }
-  /* Opened, the text unfolds inside the pinned rail (which scrolls on its own if it must): the page
-     itself, its height and its ground, do not move. */
+  /* Opened, the text unfolds inside the pinned rail, which makes room for it (the script above, and the rules at
+     the end): the page itself, its height and its ground, do not move, and the rail does not scroll. */
   .dial__aboutBody {
     margin: 8px -10px 0;
     padding: 10px 12px 4px;
@@ -392,5 +456,58 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
     font: 400 11px/1.45 ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
     color: var(--ink-muted);
+  }
+  /* About this sky open (the script's data-about): the rail makes room for it where the dial shows, by night
+     from 960 px. Closed, none of this applies and the rail is as it was. */
+  @media (min-width: 960px) {
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about]:not([data-about-over])) {
+      overflow-y: hidden;
+    }
+    /* aside: the caption, and the day's lines (unseen by night) */
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about] > :is(.rail__now, .day-wind)) {
+      display: none;
+    }
+    /* fold: the title, the Sámi name and the dates fold up from their own heights (--fold-h) and take their
+       gaps with them, so the dial rises to the top of the rail */
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-folding] > :is(.rail__titles, .rail__title, .rail__visits)) {
+      max-height: var(--fold-h);
+      overflow: hidden;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] > :is(.rail__titles, .rail__title, .rail__visits)) {
+      max-height: 0;
+      margin-bottom: -20px;
+      opacity: 0;
+      visibility: hidden;
+    }
+    /* and the text sets a little tighter: 11 px (the dial's reading line's size), each heading run in */
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__about) {
+      font-size: 11px;
+      line-height: 1.45;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody) {
+      padding: 8px 12px 2px;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody dt) {
+      display: inline;
+      margin-right: 6px;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody dd) {
+      display: inline;
+      margin: 0;
+    }
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-about='fold'] .dial__aboutBody dd::after) {
+      content: '';
+      display: block;
+      height: 6px;
+    }
+  }
+  @media (min-width: 960px) and (prefers-reduced-motion: no-preference) {
+    :global(.room[data-room='abisko'][data-ink='night'] .rail__inner[data-folding]:not([data-measure]) > :is(.rail__titles, .rail__title, .rail__visits)) {
+      transition:
+        max-height 380ms cubic-bezier(0.2, 0.7, 0.2, 1),
+        margin-bottom 380ms cubic-bezier(0.2, 0.7, 0.2, 1),
+        opacity 260ms ease,
+        visibility 380ms;
+    }
   }
 </style>

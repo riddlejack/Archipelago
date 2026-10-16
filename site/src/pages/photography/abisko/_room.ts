@@ -73,6 +73,10 @@ export function abiskoRoom(): RoomConfig {
     captionClears: true,
     // and the map shows no place then either: at the day's beat the dot sat on the last night photograph's
     mapDotClears: true,
+    // and it names only a photograph with a quarter of its picture on screen (as High places and Holy Cities):
+    // taken at 4% of the window and held while any sliver showed, it named the opener at 0 to 14%, the cabin
+    // under the aurora at 5% and the fishing hole at 19% (preflight, October 16)
+    captionMinShare: 0.25,
     basemap: basemap as Basemap,
     map: 'relief',
     relief: 'abisko',
