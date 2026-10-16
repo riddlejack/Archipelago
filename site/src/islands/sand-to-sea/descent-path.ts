@@ -20,11 +20,13 @@
 // with the free eye that point is the surface at the window's centre, which can be a metre off or behind, and the
 // view whipped at 387 to 2,400 degrees a second, and 96 degrees in one frame from under the ground. October 9.)
 //
-// The last pose is his lens, aimed so the lamp falls where the room will show it: at Jack's window size (wider
-// than 960 px) the room's opener lays the frame in the column right of its rail (Room.astro: --rail clamp(260px,
-// 24vw, 340px)), cover-cropped at object-position 58% 50% (measured on the built room at 2000 x 1200: the lamp at
-// x 1137, y 466 CSS px); narrower, the frame covers the window. So the lamp's last flare stands where the room's
-// photograph puts its lamp a moment later.
+// The last pose is his lens, aimed so the lamp falls where the room will show it a moment later: the room's arrival
+// clears the dark off his photograph covering the window, centred, holds it there and then moves it into its place
+// (Room.astro, the arrival; since October 16, after Jack's review 9 noted it did not fill the window first), so the
+// lamp's last flare stands where that full-screen photograph puts its lamp, at every window size. Until then
+// (`?arrival=old`) it fell where the room's column shows it: at Jack's window size (wider than 960 px) right of
+// its rail (Room.astro: --rail clamp(260px, 24vw, 340px)), cover-cropped at object-position 58% 50% (measured on
+// the built room at 2000 x 1200: the lamp at x 1137, y 466 CSS px); narrower, the frame covered the window.
 //
 // This is `descent.path` (the contract's ACCEPTED field). Until the engine flies it, `cover` places the camera with
 // it after the engine's own flight has placed the camera (descent-seam.ts, applyCamera), so the two agree once
@@ -66,11 +68,26 @@ const turnAt = (p: number) => glide(p / TURN_P);
 /** The carried speed dies away over about this long, s (the engine's flight: TAU_CARRY). */
 const TAU = 0.35;
 
-/** Where the room puts the lamp, as a share of the window from the left and the top, and the lens (vertical
- *  field of view, degrees) that shows his frame at the room's scale in this window. */
-export function roomFrame(width: number, height: number): { lamp: [number, number]; fov: number } {
+/** `?arrival=old` (on this page or a room, kept for the visit in sessionStorage; `?arrival=new` undoes it, the same
+ *  switch as Room.astro's arrival): the last pose puts the lamp where the room's column shows it, as before October 16. */
+const OLD_ARRIVAL = (() => {
+  try {
+    const asked = new URLSearchParams(location.search).get('arrival');
+    if (asked) sessionStorage.setItem('island-arrival-switch', asked);
+    return (asked ?? sessionStorage.getItem('island-arrival-switch')) === 'old';
+  } catch {
+    return false;
+  }
+})();
+
+/** Where the room's arrival puts the lamp, as a share of the window from the left and the top, and the lens
+ *  (vertical field of view, degrees) that shows his frame at that scale in this window: his photograph covering the
+ *  window, centred (Room.astro's arrival lays the room's opener so under the dark, then moves it into its place).
+ *  With `column` (or `?arrival=old`), where the room's column shows it: right of its rail on a window 960 px or
+ *  wider, cover-cropped at object-position 58% 50%. */
+export function roomFrame(width: number, height: number, column = OLD_ARRIVAL): { lamp: [number, number]; fov: number } {
   const P = PHOTO;
-  const rail = width >= 960 ? Math.min(340, Math.max(260, width * 0.24)) : 0;
+  const rail = column && width >= 960 ? Math.min(340, Math.max(260, width * 0.24)) : 0;
   const colW = width - rail;
   // cover: the frame fills the column's width or the window's height, whichever is larger
   const dw = Math.max(colW, height * P.aspect);

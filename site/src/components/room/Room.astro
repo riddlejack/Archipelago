@@ -240,7 +240,10 @@ const variants = local ? (room.variants ?? []) : [];
      (about 0.85 s, eased, the room's own photograph hidden under it until the last frame, then shown in the same
      frame as the overlay goes); if the first screen shows another photograph, it fades away over 0.3 s (an
      interim until the room's opener is that photograph: the id decides, so nothing changes here when it is). The
-     colour: it clears over a second once the first screen's photographs are decoded. Any other way in (a link, a
+     colour (Sand to sea's descent ends in the dark): it holds until the first screen's photographs are decoded, then
+     clears over a second off the room's opener laid covering the window, which holds full screen and moves into its
+     place as a photograph does (October 16, Jack's review 9; `?arrival=old`: the colour clears over the room as it
+     is, as before). Any other way in (a link, a
      reload, a note for another room or older than eight seconds, reduced motion): this element stays hidden and
      nothing else here runs. A room may put its own incoming ground in the slot (under the photograph). */
 }
@@ -249,6 +252,16 @@ const variants = local ? (room.variants ?? []) : [];
   (() => {
     const el = document.currentScript.previousElementSibling;
     let note = null;
+    // `?arrival=old` (here or on the islands page, kept for the visit; `?arrival=new` undoes it): a colour arrival
+    // clears over the room as it is, as before October 16 (below)
+    let old = false;
+    try {
+      const asked = new URLSearchParams(location.search).get('arrival');
+      if (asked) sessionStorage.setItem('island-arrival-switch', asked);
+      old = (asked ?? sessionStorage.getItem('island-arrival-switch')) === 'old';
+    } catch {
+      /* no storage: the default */
+    }
     try {
       note = JSON.parse(sessionStorage.getItem('island-arrival') || 'null');
       sessionStorage.removeItem('island-arrival');
@@ -280,48 +293,25 @@ const variants = local ? (room.variants ?? []) : [];
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go, { once: true });
       else go();
     };
-    if (!photo) {
-      el.style.background = note.colour;
-      el.hidden = false;
-      whenReady(() => {
-        el.style.transition = 'opacity 1000ms ease-in-out';
-        el.style.opacity = '0';
-        setTimeout(() => (el.hidden = true), 1100);
-      });
-      return;
-    }
-    // his photograph over the window, as the island's page left it
-    const pos = Array.isArray(note.position) && note.position.length === 2 && note.position.every((v) => Number.isFinite(v)) ? note.position : [0.5, 0.5];
-    el.style.background = hex(note.tone) ? note.tone : '#000';
-    el.style.overflow = 'hidden';
-    const shot = document.createElement('img');
-    shot.alt = '';
-    shot.decoding = 'sync';
-    shot.style.cssText = `position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;object-position:${pos[0] * 100}% ${pos[1] * 100}%`;
-    shot.src = note.src;
-    el.appendChild(shot);
-    el.hidden = false;
-    const done = () => {
+    /** his photograph over the window as an <img> in the overlay, covering it at `pos` (object-position shares) */
+    const lay = (src, pos) => {
+      const shot = document.createElement('img');
+      shot.alt = '';
+      shot.decoding = 'sync';
+      shot.style.cssText = `position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;object-position:${pos[0] * 100}% ${pos[1] * 100}%`;
+      shot.src = src;
+      return shot;
+    };
+    const done = (shot) => {
       el.hidden = true;
       el.removeAttribute('style');
       el.style.cssText = 'position:fixed;inset:0;z-index:2147483000;pointer-events:none';
       shot.remove();
     };
-    // The photograph holds still over the window for HOLD ms from when the island's page showed it (note.t), so it
-    // reads as his photograph popping up before it moves into the room (a taste call: the director's, one number).
-    const HOLD = 700;
-    whenReady(() => setTimeout(() => {
-      // the room's own photograph on its first screen, if it is the same one
-      const target = [...document.querySelectorAll('[data-photo]')]
-        .filter((f) => f.getAttribute('data-photo') === note.photo)
-        .map((f) => f.querySelector('img'))
-        .find((img) => img && visible(img));
-      if (!target) {
-        el.style.transition = 'opacity 300ms ease-in-out';
-        el.style.opacity = '0';
-        setTimeout(done, 350);
-        return;
-      }
+    /** The photograph moves from covering the window (at `pos`) into the room's own `target` img's place and crop
+     *  (about 0.85 s, eased, the room's own photograph hidden under it until the last frame, then shown in the same
+     *  frame as the overlay goes), the room coming in round it as the overlay's clip closes onto that place. */
+    const moveInto = (target, shot, pos) => {
       const box = el.getBoundingClientRect();
       const W = box.width;
       const H = box.height;
@@ -366,10 +356,88 @@ const variants = local ? (room.variants ?? []) : [];
         }
         // the room's own photograph and the overlay change places in one frame
         hidden.style.visibility = '';
-        done();
+        done(shot);
       };
       // the first step at once, in this task: no frame may show the photograph stretched (fill) to the window
       step(t0);
+    };
+    if (!photo) {
+      // The colour (Sand to sea: its descent ends in the night's dark, the window the cover colour exactly). It
+      // holds over the window until the first screen's photographs are decoded; then the room's opener (the largest
+      // photograph on its first screen) is laid under it, covering the window as the island's descent framed it
+      // (centred: the descent's last pose puts the lamp where this puts it, sand-to-sea/descent-path.ts), the colour
+      // clears off it over a second, and it holds there full screen (UNVEILED_HOLD) before it moves into its place
+      // as the room comes in round it, the bar with it: as every other room's arrival, from the dark. Jack, review 9, about other rooms: the cover fills the screen first, then moves aside as the top bar takes over. `?arrival=old` (kept for the visit): the colour clears over
+      // the room as it is, as before October 16.
+      el.style.background = note.colour;
+      el.style.overflow = 'hidden';
+      el.hidden = false;
+      const clear = () => {
+        el.style.transition = 'opacity 1000ms ease-in-out';
+        el.style.opacity = '0';
+        setTimeout(() => (el.hidden = true), 1100);
+      };
+      whenReady(() => {
+        const opener = old
+          ? null
+          : [...document.querySelectorAll('[data-photo] img')]
+              .filter((img) => !el.contains(img) && visible(img) && img.naturalWidth > 0)
+              .map((img) => {
+                const r = img.getBoundingClientRect();
+                return { img, a: (Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * (Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) };
+              })
+              .sort((p, q) => q.a - p.a)[0]?.img;
+        if (!opener) return clear();
+        const pos = [0.5, 0.5];
+        const shot = lay(opener.currentSrc || opener.src, pos);
+        const veil = document.createElement('div');
+        veil.style.cssText = `position:absolute;inset:0;background:${note.colour}`;
+        const UNVEIL = 1000;
+        const UNVEILED_HOLD = 450;
+        (shot.decode ? shot.decode() : Promise.resolve()).then(
+          () => {
+            el.appendChild(shot);
+            el.appendChild(veil);
+            requestAnimationFrame(() => {
+              // the overlay's clip set going (the whole window, so nothing moves yet) marks the designed clearing
+              // from its first frame, as the move's clip does (tools/page-checks/enter.mjs reads it: not a pop)
+              el.style.clipPath = `inset(0px 0px 0px 0px)`;
+              veil.style.transition = `opacity ${UNVEIL}ms ease-in-out`;
+              veil.style.opacity = '0';
+              setTimeout(() => {
+                veil.remove();
+                moveInto(opener, shot, pos);
+              }, UNVEIL + UNVEILED_HOLD);
+            });
+          },
+          () => clear(),
+        );
+      });
+      return;
+    }
+    // his photograph over the window, as the island's page left it
+    const pos = Array.isArray(note.position) && note.position.length === 2 && note.position.every((v) => Number.isFinite(v)) ? note.position : [0.5, 0.5];
+    el.style.background = hex(note.tone) ? note.tone : '#000';
+    el.style.overflow = 'hidden';
+    const shot = lay(note.src, pos);
+    el.appendChild(shot);
+    el.hidden = false;
+    // The photograph holds still over the window for HOLD ms from when the island's page showed it (note.t), so it
+    // reads as his photograph popping up before it moves into the room (a taste call: the director's, one number).
+    const HOLD = 700;
+    whenReady(() => setTimeout(() => {
+      // the room's own photograph on its first screen, if it is the same one
+      const target = [...document.querySelectorAll('[data-photo]')]
+        .filter((f) => f.getAttribute('data-photo') === note.photo)
+        .map((f) => f.querySelector('img'))
+        .find((img) => img && visible(img));
+      if (!target) {
+        el.style.transition = 'opacity 300ms ease-in-out';
+        el.style.opacity = '0';
+        setTimeout(() => done(shot), 350);
+        return;
+      }
+      moveInto(target, shot, pos);
     }, Math.max(0, Math.min(HOLD, note.t + HOLD - Date.now()))));
   })();
 </script>
