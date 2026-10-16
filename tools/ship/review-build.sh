@@ -11,7 +11,7 @@
 # replaces <out>/dist by rename, so a server already serving <out>/dist (python3 -m http.server --directory) serves
 # the new build at the next request. Prints the commit it built.
 # MODE (default review): review = PUBLIC_REVIEW=1; publish = PUBLISH=1 (refuses while a shown photograph has no people
-# mark; Australia hidden); preview = both (the https preview for other machines: cleared photographs, every room).
+# mark; every room since October 15); preview = both (the https preview for other machines: cleared photographs, every room).
 set -euo pipefail
 M="$HOME/Documents/ChatGPT/Personal Website"
 T=${1:?tree}; O=${2:?out}; REF=${3:-main}

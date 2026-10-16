@@ -4,7 +4,7 @@
 # not build the site).
 #
 #   tools/ship/deploy.sh preview    https://preview.<project>.pages.dev: PUBLISH=1 with every room (MODE=preview)
-#   tools/ship/deploy.sh production https://<project>.pages.dev and the custom domain: PUBLISH=1, Australia hidden
+#   tools/ship/deploy.sh production https://<project>.pages.dev and the custom domain: PUBLISH=1, every room (Australia public since October 15)
 #
 # Once, before the first deploy (Jack's account): `npx wrangler login` (a browser window: Allow), then
 # `npx wrangler pages project create jackriddle --production-branch production`.

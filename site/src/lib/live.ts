@@ -10,4 +10,6 @@
 //
 // October 12, 2026: Jack reviews every room on one build (round-seven.md, "One place for him to look"), so a review
 // build (PUBLIC_REVIEW=1 at build time, tools/ship/review-build.sh) hides nothing. A publish build never sets it.
-export const HIDDEN_ROOMS: readonly string[] = import.meta.env.PUBLIC_REVIEW === '1' ? [] : ['australia'];
+//
+// October 15, 2026: Jack made Australia public at launch (his decision, relayed by his session that evening). Nothing is hidden; the switch stays for a room that needs it.
+export const HIDDEN_ROOMS: readonly string[] = [];
