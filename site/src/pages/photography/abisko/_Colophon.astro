@@ -50,9 +50,12 @@ const loop = loopOf();
 const storm = stormG();
 void msOfG;
 const views = skyline.viewpoints.filter((v) => v.id === SKY.viewpoint).map((v) => `${v.label} (${v.lat.toFixed(4)}° N, ${v.lon.toFixed(4)}° E, from ${v.from.replace(/ \(.*\)$/, '')})`);
+// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+import NextRoom from '../../../components/room/NextRoom.astro';
 ---
 
 <footer class="colophon" aria-labelledby="colophon-title">
+  <NextRoom id="abisko" />
   <h2 id="colophon-title">Colophon</h2>
   <dl>
     <div>

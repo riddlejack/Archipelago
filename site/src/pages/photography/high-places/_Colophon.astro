@@ -47,9 +47,12 @@ const dataLines = [
 const split = (line: string) => line.split(OSM_NOTICE);
 // no convention for "the next room" yet: back to the rooms
 const NEXT = { href: '/photography/', text: '← Photography' };
+// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+import NextRoom from '../../../components/room/NextRoom.astro';
 ---
 
 <footer class="hp-colophon" aria-labelledby="hp-colophon-title">
+  <NextRoom id="high-places" />
   <h2 id="hp-colophon-title">Colophon</h2>
   {local && <p class="hp-colophon__draft">Draft text, not yet approved by Jack. Shown in local builds only.</p>}
   <dl>

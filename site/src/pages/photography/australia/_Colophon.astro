@@ -40,9 +40,12 @@ const last = sunRows[sunRows.length - 1];
 // the trip map's sources, as its pipeline recorded them (one source of truth for the licence and the notice)
 const ne = tripmap.sources.find((s) => s.name.startsWith('Natural Earth'))!;
 const dem = tripmap.sources.find((s) => s.name.startsWith('Copernicus'))!;
+// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+import NextRoom from '../../../components/room/NextRoom.astro';
 ---
 
 <footer class="colophon" aria-labelledby="au-colophon-title">
+  <NextRoom id="australia" />
   <h2 id="au-colophon-title">Colophon</h2>
   <dl>
     <div>

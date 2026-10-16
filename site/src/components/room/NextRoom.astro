@@ -1,0 +1,56 @@
+---
+// A room's way on (p-next, the phones report's R3, October 16, 2026): the link to the next room in Jack's order
+// (lib/next-room.ts; review 9), at the head of the room's colophon, on the colophon's own ground and in the room's own
+// ink (var(--ink), the colophon's bright ink, which each room sets on its ground). The words, faces and sizes are
+// Holy Cities' (.hc-next in holy-cities/_HolyCities.astro, the model): the kicker "Next room" and the next room's
+// title. A plain link to a room's path, so the room-to-room trip (islands/page/trip.ts) catches it and plays the next
+// island's descent, as from the site bar. Used by Abisko, Sand to sea, High places and Australia; Holy Cities and
+// Wyoming keep their own on their last scenes.
+import { nextRoom } from '../../lib/next-room';
+import type { IslandId } from '../../islands/page/words';
+
+interface Props {
+  /** the room the link leaves from */
+  id: IslandId;
+}
+const { title, href } = nextRoom(Astro.props.id);
+---
+
+<a class="room-next" href={href}>
+  <span class="room-next__kicker">Next room</span>
+  <span class="room-next__title">{title}</span>
+</a>
+
+<style>
+  /* Holy Cities' link, in flow: a block as wide as its words, 14 px above and below them (a touch target over 44 px
+     tall), then a gap before the colophon's own heading. */
+  .room-next {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    margin: 0 0 48px;
+    padding: 14px 0;
+    color: var(--ink, #ebe7e0);
+    text-decoration: none;
+  }
+  .room-next__kicker {
+    display: block;
+    margin: 0 0 6px;
+    font: 600 12px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .room-next__title {
+    display: block;
+    font: 400 clamp(28px, 2vw, 40px) / 1.1 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    border-bottom: 1px solid transparent;
+  }
+  .room-next:hover .room-next__title,
+  .room-next:focus-visible .room-next__title {
+    border-bottom-color: currentColor;
+  }
+  .room-next:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 8px;
+  }
+</style>

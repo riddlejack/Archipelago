@@ -13,9 +13,12 @@ const MOON = seaRecord.moon;
 
 const local = buildMode(process.env.PUBLISH) === 'local';
 const NEXT = { href: '/photography/', text: 'Back to the rooms' };
+// (p-next, phones report R3) the way on to the next room, at the head of the colophon
+import NextRoom from '../../../components/room/NextRoom.astro';
 ---
 
 <footer class="sts-colophon" aria-labelledby="sts-colophon-title" data-sts-ink>
+  <NextRoom id="sand-to-sea" />
   <h2 id="sts-colophon-title">Colophon</h2>
   {local && <p class="sts-colophon__draft">Draft text, not yet approved by Jack. Shown in local builds only.</p>}
   <dl>
