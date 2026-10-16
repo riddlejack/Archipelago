@@ -17,6 +17,11 @@
 //                    of them drew), or kind:webgl|webgl2|webgpu|bitmap for every canvas of that kind
 // options   --runs 3  --speed 1200  --label <name>  --cond <loaded|quiet|...> (a label)  --wait 9000 (ms after load)
 //           --settle 1500  --trigger 240  --ready "<js>"  --until "<js>"  --verify [--hold 3000 --skip 0]  --discover
+// Wyoming's move (the round-nine yardstick; wait for the far bank's recording to be whole, or the move plays its live
+// fallback):  pace.mjs "<base>/photography/wyoming/?tier=0" clock:6000 "#island canvas" <out> --wait 8000
+//   --until "__room.state === 'end'" --ready "window.__room && __room.state === 'cover' && __room.log.some(l =>
+//   l.what === 'ready') && (!__room.mv || (__room.mv.info().whole && !__room.mv.info().recording))"
+// The nine other scenes' spans and selectors: docs/photography-run/islands/live-scenes-2026-10-16.md (the table).
 //
 // THE TWO NUMBERS, each pass, from its trace (median fps = 1000 / the median interval; p95 = the 95th percentile
 // interval, ms):
@@ -30,7 +35,7 @@
 //      CanvasResource::PrepareTransferableResource (2D canvases make it too); they carry no canvas, so they match
 //      only where the scene's canvases are the only ones of their kind drawing. --verify instead holds (or
 //      plays the clock) under Page.startScreencast, each frame acked at once, and counts the frames in which the
-//      scene's box changed against the marks: they agreed on WebGL 1 (Abisko's cloud) and WebGPU (Wyoming's move).
+//      scene's box changed against the marks: Abisko's cloud (WebGL 1) 180 against 180, Wyoming's move (WebGPU) 67 / 69.
 //   2. presented frames: the intervals between ImageTransportSurfaceOverlayMac::Present on the GPU process's main
 //      thread (as trace.mjs counts them): the page's own smoothness, the scroll.
 // Both are taken between the scene's first and last frame in the pass. Beside them: renderer-main and GPU-main busy
@@ -182,9 +187,11 @@ try {
     const presThreads = {}; for (const e of presE) presThreads[th(e)] = (presThreads[th(e)] ?? 0) + 1;
     const pres = presE.map((e) => e.ts).sort((a, b) => a - b);
     const piv = pres.slice(1).map((t, i) => (t - pres[i]) / 1000);
+    // busy: the union of the thread's tasks (RunTask and ThreadControllerImpl::RunTask nest, so they are not summed)
+    const spans = {};
+    for (const e of X) if (e.name === 'ThreadControllerImpl::RunTask' || e.name === 'RunTask') { const n = th(e); if (/CrRendererMain|CrGpuMain|VizCompositorThread|^Compositor$/.test(n)) (spans[n] ??= []).push([e.ts, e.ts + e.dur]); }
     const busy = {};
-    for (const e of X) if (e.name === 'ThreadControllerImpl::RunTask' || e.name === 'RunTask') { const n = th(e); if (/CrRendererMain|CrGpuMain|VizCompositorThread|^Compositor$/.test(n)) busy[n] = (busy[n] ?? 0) + e.dur / 1000; }
-    for (const k of Object.keys(busy)) busy[k] = Math.round((busy[k] / win) * 100);
+    for (const [n, a] of Object.entries(spans)) { a.sort((x, y) => x[0] - y[0]); let tot = 0, cs = -1, ce = -1; for (const [s0, e0] of a) { if (s0 > ce) { if (ce > cs) tot += ce - cs; cs = s0; ce = e0; } else ce = Math.max(ce, e0); } if (ce > cs) tot += ce - cs; busy[n] = Math.round((tot / 1000 / win) * 100); }
     const raf = X.filter((e) => e.name === 'FireAnimationFrame' && th(e) === 'CrRendererMain').reduce((a, e) => a + e.dur / 1000, 0);
     const longest = (re) => { const o = [], seen = new Set(); for (const e of X.filter((e) => re.test(th(e)) && !WRAP.has(e.name)).sort((a, b) => b.dur - a.dur)) { if (seen.has(e.name)) continue; seen.add(e.name); o.push(`${e.name}${e.args?.data?.functionName ? ' ' + e.args.data.functionName : ''} ${(e.dur / 1000).toFixed(1)}`); if (o.length === 4) break; } return o; };
     const hist = (a) => ({ under8: a.filter((x) => x < 8).length, '8-25': a.filter((x) => x >= 8 && x < 25).length, '25-42': a.filter((x) => x >= 25 && x < 42).length, '42+': a.filter((x) => x >= 42).length });
