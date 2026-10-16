@@ -57,6 +57,8 @@ export interface DayOptions {
   ink?: string;
   /** mark the About's words as a draft Jack has not approved (default true) */
   draft?: boolean;
+  /** a publish build: a draft About (its words and badge) is left out, as every room's drafts are (default false) */
+  hideDrafts?: boolean;
 }
 export interface DayInstant {
   /** a replay is feeding the instants: this is its label ("Replaying sundown, 10 August") */
@@ -484,6 +486,7 @@ export function createDay(host: HTMLElement, opts: DayOptions = {}): Day {
 
     summary.addEventListener('click', holdPage);
     about.addEventListener('toggle', onToggle);
+    if (draft && opts.hideDrafts) about.hidden = true;
     document.addEventListener('keydown', onKey);
     io.observe(fig);
   }
