@@ -62,7 +62,7 @@ const fail = async (why) => {
 await page.send('Page.navigate', { url: `${base}/photography/${from}/` });
 for (let i = 0; i < 100 && !(await ev('!!window.__trip').catch(() => false)); i++) await sleep(100);
 const film = await ev(`__trip.film(${JSON.stringify(id)})`);
-if (!film?.lens) await fail(`no overscan film for this window (${JSON.stringify(film)})`);
+if (!film?.steps) await fail(`no overscan film for this window (${JSON.stringify(film)})`);
 const frames = [];
 for (const p of ps) {
   const f = await ev(`__trip.frame(${JSON.stringify(id)}, ${p})`);
