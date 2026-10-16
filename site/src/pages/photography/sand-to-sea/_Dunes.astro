@@ -14,7 +14,14 @@
 //               behind the canvas until the first frame is drawn; its foot feathered into the Atlas's ground
 //   the feather the scene's top edge into the ground's sky tone (_dunes-field.ts SKY_RGB), anchored to the page: it
 //               comes up with the scene and scrolls off over the pinned scene's sky
-//   the words   a second sticky layer over both: the prompt (data-announce) and the credit
+//   the words   a second sticky layer over both: the credit
+//   the call    the prompt (data-announce), on the scene's sky at its top left from the moment the scene shows under
+//               DSC_5106's foot (October 16 2026: it used to stand in the words layer, under the photograph until the
+//               photograph had gone, so it was up for under half a screen and a fling passed it; ?thumpercall=old).
+//               It rides up a set gap under the photograph's foot, stands at the window's top while the sky passes
+//               under it, and leaves with the scene at the place on its sky where it came: sticky, so it moves with
+//               the page or stands still in the window, never drawn by script. The gap (--sts-call-m, _dunes.ts) keeps
+//               it on the sky where the window is short.
 // No scroll is taken: the wheel always scrolls. Phones and reduced motion: _dunes.ts mounts the still scene; on a
 // phone the stage is a block with the credit as text under it.
 import { DUNE_WORDS as WORDS } from '../../lab/_sand-to-sea-cast';
@@ -47,8 +54,10 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
     </div>
     <div class="sts-dunes__feather" aria-hidden="true"></div>
     <div class="sts-dunes__words">
-      <p class="sts-dunes__do" data-announce data-sts-dunes-do>{WORDS.todo}</p>
       <p class="sts-dunes__credit" data-sts-dunes-credit>{WORDS.credit}</p>
+    </div>
+    <div class="sts-dunes__call">
+      <p class="sts-dunes__do" data-announce data-sts-dunes-do>{WORDS.todo}</p>
     </div>
   </div>
 </div>
@@ -120,13 +129,38 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
   /* the prompt: in the scene, on its sky, at the column's edge; no shape behind it; its ink from the photograph
      under it; it leaves when a thumper has been planted */
   .room[data-room='sand-to-sea'] .sts-dunes__do {
-    position: absolute;
-    left: calc(var(--sts-dunes-left, var(--rail)) + 24px);
-    top: clamp(20px, 5.5vh, 66px);
     margin: 0;
     font: italic 400 20px/1.4 ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
     opacity: 1;
     transition: opacity 0.9s ease;
+  }
+  /* (?thumpercall=old: in the words layer, at the window's top while the scene is pinned; _dunes.ts moves it there) */
+  .room[data-room='sand-to-sea'] .sts-dunes__words > .sts-dunes__do {
+    position: absolute;
+    left: calc(var(--sts-dunes-left, var(--rail)) + 24px);
+    top: clamp(20px, 5.5vh, 66px);
+  }
+  /* the call's run, page-anchored in the track: from the slot's top (the foot of DSC_5106) to the place on the
+     scene's sky where the prompt came up, as that place stands when the scene leaves (the stage's last top, at the
+     track's foot less a window). The prompt is sticky in it: --sts-call-m under the photograph's foot as the scene
+     comes up, at the window's top while the scene is pinned and while its sky goes up under it, then up with it. */
+  .room[data-room='sand-to-sea'] .sts-dunes__call {
+    --call-top: clamp(20px, 5.5vh, 66px);
+    --call-m: var(--sts-call-m, var(--call-top));
+    position: absolute;
+    left: 0;
+    top: calc(-1 * var(--lead));
+    width: 100%;
+    height: calc(var(--h) - var(--lead) + var(--tail) - 100vh + var(--call-m) + 28px);
+    pointer-events: none;
+    color: #141210;
+  }
+  .room[data-room='sand-to-sea'] .sts-dunes__call > .sts-dunes__do {
+    position: sticky;
+    top: var(--call-top);
+    width: max-content;
+    height: 28px;
+    margin: var(--call-m) 0 0 calc(var(--sts-dunes-left, var(--rail)) + 24px);
   }
   .room[data-room='sand-to-sea'] .sts-dunes__do.is-away {
     opacity: 0;
@@ -196,7 +230,7 @@ const veil = (dir: string, rgb: string) => `linear-gradient(${dir}, ${FALL.map((
       padding: 1.5rem 16px 0;
       color: var(--ink);
     }
-    .room[data-room='sand-to-sea'] .sts-dunes__do {
+    .room[data-room='sand-to-sea'] :is(.sts-dunes__do, .sts-dunes__call) {
       display: none;
     }
     .room[data-room='sand-to-sea'] .sts-dunes__credit {

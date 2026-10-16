@@ -8,7 +8,9 @@
 //
 // The scene is alive by itself (the blowing sand, Jack's figure walking). One click plants a thumper and plays the
 // one sequence (the scene's own: a click during it is ignored); nothing follows the pointer and nothing is planted for
-// the visitor. The prompt (data-announce) is up until the first thumper. Clicks on the rail's empty ground under its
+// the visitor. The prompt (data-announce) is up until the first thumper, on the scene's sky whenever the scene shows
+// (October 16 2026: from the moment it comes up under DSC_5106 until its sky has gone; _Dunes.astro, the call; it was
+// up for under half a screen, behind the photograph until then). Clicks on the rail's empty ground under its
 // last block are passed on to the scene (the rail lies over it); the rail's blocks are not the scene's. Where the
 // window is short the scene's host is taller than the window, so the photograph's left crest stays under the rail's
 // last line and the rail's words stand on sky; the worm comes up to the right of the rail (the scene's clearLeft).
@@ -19,7 +21,7 @@
 // the toy never stops. Reduced motion: the same passage with the still scene (Jack standing, no toy). Phones (under
 // 960 px): the still scene as a block.
 // Debug: the scene's own (?seq=<s>&at=<u>,<v>, ?worm=, ?t=, ?jp=, ...), ?tier=0..4, ?dunes=off (the slot's ground
-// alone). window.__stsDunes has the state.
+// alone), ?thumpercall=old (the prompt where it stood until October 16). window.__stsDunes has the state.
 import { governor } from '../../../components/room/governor';
 import { mountDuneScene, DUNE_WORDS, inkOn } from '../../lab/_sand-to-sea-cast';
 import { LEAD, TAIL, PHOTO_AR, SKY_RGB, SKY_V, dunesFoot, lumOfLab, setDunesRailInk, type DunesInk } from './_dunes-field';
@@ -42,6 +44,10 @@ const host = slot?.querySelector<HTMLElement>('[data-sts-dunes-scene]') ?? null;
 if (room && slot && stage && host && q.get('dunes') !== 'off') {
   const todo = slot.querySelector<HTMLElement>('[data-sts-dunes-do]')!;
   const credit = slot.querySelector<HTMLElement>('[data-sts-dunes-credit]')!;
+  // the prompt's place (_Dunes.astro, the call): on the scene's sky from the moment the scene shows; ?thumpercall=old
+  // puts it back in the words layer, where it stood under DSC_5106 until the photograph had gone
+  const callOld = q.get('thumpercall') === 'old';
+  if (callOld) slot.querySelector('.sts-dunes__words')?.prepend(todo);
   const railEl = room.querySelector<HTMLElement>('.rail');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const desk = window.innerWidth >= 960;
@@ -50,7 +56,18 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
   const gov = governor();
 
   // ---- the geometry (page px), read on layout changes only
-  const G = { top: 0, bottom: 0, vh: window.innerHeight, vw: window.innerWidth, left: 0, hostH: window.innerHeight, railBottom: 0 };
+  const G = { top: 0, bottom: 0, vh: window.innerHeight, vw: window.innerWidth, left: 0, hostH: window.innerHeight, railBottom: 0, callM: 0, callTop: 0 };
+  /** the prompt's line (px: 20 px at 1.4, _Dunes.astro), and the sky it keeps under it over the crest (px) */
+  const CALL_H = 28;
+  const CALL_CLEAR = 20;
+  /** the photograph's sky line (photo v of the first warm row, the crest's blown sand) by photo u, measured on
+   *  dunes-5107-1100.jpg (October 16 2026); flat at 0.436 left of u 0.25 */
+  const WARM: [number, number][] = [[0.25, 0.436], [0.3, 0.415], [0.35, 0.401], [0.4, 0.391], [0.45, 0.381], [0.5, 0.375]];
+  const warmV = (u: number) => {
+    if (u <= WARM[0][0]) return WARM[0][1];
+    for (let i = 1; i < WARM.length; i++) if (u <= WARM[i][0]) { const [u0, v0] = WARM[i - 1], [u1, v1] = WARM[i]; return v0 + ((v1 - v0) * (u - u0)) / (u1 - u0); }
+    return WARM[WARM.length - 1][1];
+  };
   const measure = () => {
     const Y = window.scrollY;
     const r = slot.getBoundingClientRect();
@@ -80,6 +97,19 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
     }
     G.hostH = hh;
     slot.style.setProperty('--sts-dunes-host-h', pinnedLayout ? `${hh}px` : '100%');
+    // the call's gap under DSC_5106's foot as the scene comes up: the gap it keeps from the window's top once pinned,
+    // or less where the window is short, so that where it rides (the stage's |LEAD| screens down, then the gap) it
+    // stays CALL_CLEAR above the crest's blown sand under its right end (the crest rises to the right); never under
+    // 24 px, so that it does not sit under the photograph like a caption (at 1280 x 720 that leaves 12 px of sky)
+    if (pinnedLayout && !callOld) {
+      const callTop = clamp(0.055 * G.vh, 20, 66);
+      const s = Math.max(G.vw / PHOTO_AR, hh);
+      const right = G.left + 24 + Math.max(todo.offsetWidth, 180);
+      const crest = hh / 2 + (warmV(0.5 + (right - G.vw / 2) / (s * PHOTO_AR)) - 0.5) * s;
+      G.callM = clamp(crest - CALL_CLEAR - CALL_H - -LEAD * G.vh, 24, callTop);
+      G.callTop = callTop;
+      slot.style.setProperty('--sts-call-m', `${G.callM.toFixed(1)}px`);
+    }
     const f = dunesFoot();
     if (f) slot.style.setProperty('--sts-dunes-foot', `oklab(${f[0].toFixed(4)} ${f[1].toFixed(4)} ${f[2].toFixed(4)})`);
     inkCache.clear();
@@ -266,8 +296,14 @@ if (room && slot && stage && host && q.get('dunes') !== 'off') {
   const inks = () => {
     if (!pinnedLayout) return;
     for (const el of [todo, credit]) {
-      const r = el.getBoundingClientRect();
-      if (r.width < 2) continue;
+      let r: { left: number; top: number; right: number; bottom: number } = el.getBoundingClientRect();
+      if (r.right - r.left < 2) continue;
+      // the prompt moves over the scene's sky: the sky it crosses, from its place at the window's top to its place
+      // as the scene comes up and leaves (host px down from the scene's top)
+      if (el === todo && !callOld) {
+        const h = host.getBoundingClientRect();
+        r = { left: r.left, right: r.right, top: h.top + G.callTop, bottom: h.top + -LEAD * G.vh + G.callM + CALL_H };
+      }
       const c = toy.colourUnder(r);
       if (c) el.style.color = inkOn(c);
     }
