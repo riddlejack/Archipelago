@@ -20,10 +20,13 @@ import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import Rail from './_Rail.astro';
-import { DAY_GROUND, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+import { DAY_GROUND, OPEN, OPENER, RIDE_TITLE, SLOTS, TITLE, roomPhotos, roomTrips, wyomingRoom } from './_room';
+import { nextRoom } from '../../../lib/next-room';
 import { weatherAt } from './_records';
 
 const room = wyomingRoom();
+/** The link at the foot, to the next room in Jack's order (lib/next-room.ts; Wyoming is last, so the first). */
+const { title: NEXT_ROOM_TITLE, href: NEXT_ROOM_HREF } = nextRoom('wyoming');
 const photos = roomPhotos();
 const lightIds = new Set(room.layout!.filter((s) => s.ground === 'light').flatMap((s) => s.items.flatMap((it) => (it.kind === 'photo' ? [it.id] : it.kind === 'row' ? it.cells.flatMap((c) => ('id' in c ? [c.id] : [])) : []))));
 const ground = groundPalette(photos.filter((p) => lightIds.has(p.id)), DAY_GROUND);

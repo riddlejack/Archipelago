@@ -91,11 +91,9 @@ export const COLOUR_LINK_AT = 0.74;
 const LAST_UP: [number, number] = [0.42, 0.6];
 export const COLOUR_LAST_AT = LAST_UP[0];
 const LAST_HOLD = 0.6;
-/** The next room after Holy Cities: `STAGE_ORDER` in photography/_home/_home.ts puts 'meteora' next, which is a part
- *  of the High places room (`STAGE_CONFIG.meteora.room` is 'mountains'; its title and address are high-places/_room.ts's
- *  TITLE and HREF). No room names its next room yet (high-places/_Colophon.astro says so), so these two are constants. */
-export const NEXT_ROOM_TITLE = 'High places';
-export const NEXT_ROOM_HREF = '/photography/high-places/';
+/** The next room after Holy Cities in Jack's order (review 9; the room takes it from lib/next-room.ts), for the lab page. */
+export const NEXT_ROOM_TITLE = 'Wyoming';
+export const NEXT_ROOM_HREF = '/photography/wyoming/';
 /** The two frames of the Sagrada Família, and what share of the openings stay lit behind the other three. */
 export const COLOUR_FRAMES = { 'barcelona-20250310-001': FRAME_UTC.light, 'barcelona-20250310-002': FRAME_UTC.nave } as const;
 const THIN = 0.3;

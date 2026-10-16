@@ -131,9 +131,10 @@ export const OPEN: Readonly<Record<string, number>> = {
 };
 /** The ride's title, standing in the scene in its opening. A PLACEHOLDER: the words are Jack's to approve. */
 export const RIDE_TITLE = 'The ride';
-/** The link at the foot, over the range under the moon. A PLACEHOLDER: which room follows Wyoming is Jack's to rule. */
-export const NEXT_ROOM_TITLE = 'Holy Cities';
-export const NEXT_ROOM_HREF = '/photography/holy-cities/';
+/** The link at the foot, over the range under the moon, for the lab pages; the room takes it from lib/next-room.ts
+ *  (Jack's order, review 9: Wyoming is last, so the link goes to the first, Abisko). */
+export const NEXT_ROOM_TITLE = 'Abisko';
+export const NEXT_ROOM_HREF = '/photography/abisko/';
 
 /**
  * THE ROWS, one line each, top to bottom. To change them:

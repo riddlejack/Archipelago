@@ -271,9 +271,9 @@ export const ROWS: readonly Part[] = [
 /** The slots that close a section: none now (the room's ending is a section of its own, #ending, after Elsewhere). */
 export const SLOTS: Readonly<Record<string, string>> = {};
 
-/** The next room after Holy Cities (`STAGE_ORDER` in photography/_home/_home.ts puts 'meteora' next, a part of High places). */
-export const NEXT_ROOM_TITLE = 'High places';
-export const NEXT_ROOM_HREF = '/photography/high-places/';
+/** The next room after Holy Cities, for the lab pages; the room itself takes it from lib/next-room.ts (Jack's order, review 9). */
+export const NEXT_ROOM_TITLE = 'Wyoming';
+export const NEXT_ROOM_HREF = '/photography/wyoming/';
 
 /** The note beside a camera frame's time (the brief, "Time and place"): never "confirmed", never "unconfirmed". */
 export const CAMERA_CLOCK = 'camera clock, corrected from phone metadata';

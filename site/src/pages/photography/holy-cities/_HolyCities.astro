@@ -14,7 +14,8 @@ import { content } from '../../../lib/content';
 import Colophon from './_Colophon.astro';
 // (The sundial, _Sundial.astro, left the rail on October 5, 2026: Jack could not read it. It stays in the tree with its lab page.)
 import Place from './_Place.astro';
-import { HOLD, NEXT_ROOM_HREF, NEXT_ROOM_TITLE, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { HOLD, OPENER, PHOTO, ROWS, SHOWN, STAND_INS, holyCitiesRoom, type RowGroup } from './_room';
+import { nextRoom } from '../../../lib/next-room';
 import { ENDING_HEIGHT, ENDING_LINK_TOP, PASSAGE_HEIGHT as LIGHTS_HEIGHT } from './_candles';
 import { HEAD_TRACK_CSS } from './_rome-head';
 import { SKY_FIRST, SKY_FIRST_URI } from './_rome-sky-first';
@@ -23,6 +24,8 @@ import { windWords } from './_palms-wind';
 import { sunOf } from './_sun-table';
 
 const room = holyCitiesRoom();
+/** The link to the next room, in Jack's order (lib/next-room.ts). */
+const { title: NEXT_ROOM_TITLE, href: NEXT_ROOM_HREF } = nextRoom('holy-cities');
 // Only the room's own photographs reach the room (its trips hold many more; the held one stays out of the payload too).
 const photos = content.photos.filter((p) => SHOWN.includes(p.id));
 const amb = initialAmbient(room, photos.filter((p) => p.id === OPENER));
