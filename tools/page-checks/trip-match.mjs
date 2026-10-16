@@ -8,7 +8,7 @@
 // frame at that frame's own progress on the islands page from the start view (the engine's __island.descentAt, the
 // room's cover offered as page.ts offers it, the drift off, ?live=1&tier=0 as the films are recorded, the page's words
 // hidden). Each pair: the mean absolute difference (grey, 320 px wide, the middle 80%) as they stand, and the scale and
-// shift of the live frame that matches the trip's best (a search over 0.94 to 1.06 and +-1% of the window): a trip that
+// shift of the live frame that matches the trip's best (a search over 0.86 to 1.14 and +-1% of the window): a trip that
 // zooms where Enter does not shows a best scale off 1. And the sharpness: the mean absolute Laplacian of each frame at
 // device pixels (the trip's over live's: under 1 is softer), with a 1:1 crop of the middle of each (crop-*.jpg, 960 x
 // 600 device px). Saves trip-<p>.jpg and live-<p>.jpg (1000 px wide) and match.json. Environment: WIDTH, HEIGHT, DPR (2000, 1200, 2). Exit 0; 1 when a page or a film did not come up.
@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launch, sleep } from './cdp.mjs';
+import { launch, setViewport, sleep } from './cdp.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sharp = createRequire(join(ROOT, 'site', 'package.json'))('sharp');
@@ -44,6 +44,7 @@ const DPR = Number(process.env.DPR ?? 2);
 mkdirSync(outDir, { recursive: true });
 const chrome = await launch({ width: W, height: H, dpr: DPR, prefix: 'tripmatch-' });
 const page = chrome.page;
+await setViewport(page, W, H, DPR); // the headless window alone leaves the browser's own bar out of the page's height
 await page.send('Page.enable');
 await page.send('Runtime.enable');
 const ev = async (expr) => {
@@ -62,6 +63,8 @@ const fail = async (why) => {
 await page.send('Page.navigate', { url: `${base}/photography/${from}/` });
 for (let i = 0; i < 100 && !(await ev('!!window.__trip').catch(() => false)); i++) await sleep(100);
 const film = await ev(`__trip.film(${JSON.stringify(id)})`);
+const inner = await ev('[innerWidth, innerHeight]');
+if (inner[0] !== W || inner[1] !== H) await fail(`the page is ${inner.join(' x ')}, not ${W} x ${H}`);
 if (!film?.steps) await fail(`no overscan film for this window (${JSON.stringify(film)})`);
 const frames = [];
 for (const p of ps) {
@@ -148,7 +151,7 @@ for (let k = 0; k < frames.length; k++) {
   const a = await grey(f.png);
   const b = await grey(live[k]);
   let best = { s: 1, dx: 0, dy: 0, m: mad(a, b) };
-  for (let sc = 0.94; sc <= 1.0601; sc += 0.005) {
+  for (let sc = 0.86; sc <= 1.1401; sc += 0.005) {
     for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) {
       const m = mad(a, b, sc, dx, dy);
       if (m < best.m - 1e-9) best = { s: Math.round(sc * 1000) / 1000, dx, dy, m };
