@@ -343,9 +343,10 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
     seconds: 3.5,
     photo: { id: BEND_POSE.photo as string, size: [BEND_POSE.width, BEND_POSE.height], k: BEND_POSE.focalPx, centre: BEND_POSE.principal },
   };
-  // The island's own flight (descent-path.ts, round seven): out over the river, then a pull back along his line of
-  // sight onto the lip, from any eye; the engine's straight flight went through the bluff's spruce from his start view.
-  // ?descentpath=engine flies the engine's.
+  // The island's own flight (descent-path.ts): since round ten the short way from the eye, over what stands in the
+  // way, and down onto the tripod (Jack, October 16: round seven's, out over the river and back along his line of
+  // sight, was too harsh; ?wyenter=old flies it). ?descentpath=engine flies the engine's straight flight, which
+  // went through the bluff's spruce from his start view.
   if (q.get('descentpath') !== 'engine') {
     let bendGround: BendGround | null = null;
     const groundForPath = (): BendGround | null => {
@@ -368,7 +369,7 @@ export function makeBendDef(search: string, deps: BendDeps): IslandDef {
         rect: { west: rect.west, east: rect.east, south: rect.south, north: rect.north },
       });
     };
-    descent.path = createDescentPath(groundForPath, () => ({ position: descent.position, target: descent.target }), descent.seconds ?? 3.5);
+    descent.path = createDescentPath(groundForPath, () => ({ position: descent.position, target: descent.target }), descent.seconds ?? 3.5, q.get('wyenter') === 'old');
   }
 
   const def: IslandDef = {

@@ -214,6 +214,91 @@ function catmullRom(pts: P2[], step: number): P2[] {
   return out;
 }
 
+/** The flight's points (world) on the clock: the pace (metres per second in proportion to the root of the height over
+ *  the ground, at least FLOW_H; `pace` on the clock), the view (from the eye's own, eased over the first `viewP` of the
+ *  flight, to the line to `look`), the carried turn, and the pose at p. `kLand` is the point the landing begins at
+ *  (for the checks' `landingFrom`). */
+function onTheClock(
+  g: BendGround,
+  pts: [number, number, number][],
+  kLand: number,
+  from: DescentFrom,
+  look: [number, number, number],
+  vantage: { position: [number, number, number]; target: [number, number, number] },
+  seconds: number,
+  viewP: number,
+): { pose: (p: number) => DescentPose; samples: Float64Array; landingFrom: number } {
+  const toG = (x: number, z: number): P2 => [z + g.e0, x + g.n0];
+  const S3 = from.position;
+  const [tx, ty, tz] = vantage.position;
+  const kDoor = kLand;
+  const VIEW_P = viewP;
+  // the pace: speed as the root of the height over the ground
+  const m = pts.length;
+  const sig = new Float64Array(m);
+  const flowAt = (q: [number, number, number]) => {
+    const [e, nn] = toG(q[0], q[2]);
+    return Math.pow(Math.max(FLOW_H, q[1] - g.heightAt(e, nn)), -FLOW_POW);
+  };
+  for (let k = 1; k < m; k++) {
+    const a = pts[k - 1], b = pts[k];
+    sig[k] = sig[k - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 0.5 * (flowAt(a) + flowAt(b));
+  }
+  const Sig = sig[m - 1] || 1;
+  // ---- on the clock: position, then the view
+  const sp = from.spin && Math.abs(from.spin.rate) > 1e-6 ? from.spin : null;
+  const own = facing(from.target[0] - S3[0], from.target[1] - S3[1], from.target[2] - S3[2]);
+  const samples = new Float64Array((STEPS + 1) * 3);
+  const views = new Float64Array((STEPS + 1) * 2);
+  let j = 0, prevRaw = 0, unwrapped = 0, landingFrom = STEPS;
+  for (let i = 0; i <= STEPS; i++) {
+    const p = i / STEPS;
+    const want = Sig * pace(p);
+    while (j < m - 2 && sig[j + 1] < want) j++;
+    const f = sig[j + 1] > sig[j] ? clamp01((want - sig[j]) / (sig[j + 1] - sig[j])) : 0;
+    let x = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f;
+    const yy = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
+    let z = pts[j][2] + (pts[j + 1][2] - pts[j][2]) * f;
+    if (j >= kDoor && landingFrom === STEPS) landingFrom = i;
+    let spin = 0;
+    if (sp) {
+      spin = sp.rate * TAU * (1 - Math.exp((-p * seconds) / TAU)) * (1 - glide(p));
+      const c = Math.cos(spin), s = Math.sin(spin);
+      const rx = x - sp.pivot[0], rz = z - sp.pivot[2];
+      x = sp.pivot[0] + rx * c + rz * s;
+      z = sp.pivot[2] - rx * s + rz * c;
+    }
+    if (i === 0) [x, z] = [S3[0], S3[2]];
+    samples[i * 3] = x;
+    samples[i * 3 + 1] = i === 0 ? S3[1] : yy;
+    samples[i * 3 + 2] = z;
+    const [hL, pL] = facing(look[0] - x, look[1] - samples[i * 3 + 1], look[2] - z);
+    if (i === 0) unwrapped = own[0] + wrapPi(hL - own[0]);
+    else unwrapped += wrapPi(hL - prevRaw);
+    prevRaw = hL;
+    const wv = glide(p / VIEW_P);
+    views[i * 2] = own[0] + (unwrapped - own[0]) * wv + spin;
+    views[i * 2 + 1] = own[1] + (pL - own[1]) * wv;
+  }
+  const dist0 = Math.max(1, Math.hypot(from.target[0] - S3[0], from.target[1] - S3[1], from.target[2] - S3[2]));
+  const dist1 = Math.max(1, Math.hypot(look[0] - tx, look[1] - ty, look[2] - tz));
+  const pose = (p: number): DescentPose => {
+    if (!(p > 0)) return { position: [S3[0], S3[1], S3[2]], target: [from.target[0], from.target[1], from.target[2]] };
+    if (p >= 1) return { position: [tx, ty, tz], target: [vantage.target[0], vantage.target[1], vantage.target[2]] };
+    const fi = p * STEPS;
+    const i = Math.min(STEPS - 1, Math.floor(fi));
+    const f = fi - i;
+    const at = (o: number) => samples[i * 3 + o] + (samples[(i + 1) * 3 + o] - samples[i * 3 + o]) * f;
+    const vh = views[i * 2] + (views[(i + 1) * 2] - views[i * 2]) * f;
+    const vp = views[i * 2 + 1] + (views[(i + 1) * 2 + 1] - views[i * 2 + 1]) * f;
+    const x = at(0), yy = at(1), z = at(2);
+    const d = dist0 + (dist1 - dist0) * glide(p);
+    const c = Math.cos(vp);
+    return { position: [x, yy, z], target: [x - Math.sin(vh) * c * d, yy + Math.sin(vp) * d, z - Math.cos(vh) * c * d] };
+  };
+  return { pose, samples, landingFrom };
+}
+
 /** A flight as built: its pose at p, and for the checks its samples (world x, y, z per step of the clock), the step
  *  the landing begins at, and its keys (gate frame). */
 export interface WyomingFlight {
@@ -222,6 +307,78 @@ export interface WyomingFlight {
   landingFrom: number;
   keys: P2[];
   side: number;
+  /** 'direct' (round ten) or 'old' (round seven's, ?wyenter=old) */
+  kind: 'direct' | 'old';
+  /** For the checks: the least gaps over the flight's samples (gapsOf). */
+  gaps(): Gaps;
+}
+
+/** The least gaps a flight keeps, metres: over the ground (beyond 2 m of the tripod; `tripod`, the eye's own height
+ *  there), to the crowns as the island draws them (trees.bin's radius x 1.35 + 0.3 m, the top 10 % higher, as NEED
+ *  reads them; negative inside one), and to the riders (a band RIDE_W either side of their trail, RIDER_H tall). */
+export interface Gaps {
+  ground: number;
+  tripod: number;
+  crown: number;
+  rider: number;
+  at: { ground: number; crown: number; rider: number };
+}
+const RIDE_W = 1;
+
+/** The gaps a flight's samples keep (Gaps), each with the step of the clock it is least at. */
+export function gapsOf(g: BendGround, samples: Float64Array, vantage: [number, number, number]): Gaps {
+  const toG = (x: number, z: number): P2 => [z + g.e0, x + g.n0];
+  const m = samples.length / 3;
+  let lo = [Infinity, Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity];
+  for (let i = 0; i < m; i++) {
+    const [e, n] = toG(samples[i * 3], samples[i * 3 + 2]);
+    lo = [Math.min(lo[0], e), Math.min(lo[1], n), 0, 0];
+    hi = [Math.max(hi[0], e), Math.max(hi[1], n)];
+  }
+  const near: number[] = [];
+  const F = g.fields;
+  for (let k = 0; k + F <= g.trees.length; k += F) {
+    const e = g.trees[k], n = g.trees[k + 1];
+    if (e > lo[0] - 30 && e < hi[0] + 30 && n > lo[1] - 30 && n < hi[1] + 30) near.push(k);
+  }
+  const seg = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
+    const abx = bx - ax, aby = by - ay;
+    const t = clamp01(((px - ax) * abx + (py - ay) * aby) / Math.max(1e-12, abx * abx + aby * aby));
+    return Math.hypot(ax + abx * t - px, ay + aby * t - py);
+  };
+  const [ve, vn] = toG(vantage[0], vantage[2]);
+  const out: Gaps = { ground: Infinity, tripod: Infinity, crown: Infinity, rider: Infinity, at: { ground: -1, crown: -1, rider: -1 } };
+  for (let i = 0; i < m; i++) {
+    const y = samples[i * 3 + 1];
+    const [e, n] = toG(samples[i * 3], samples[i * 3 + 2]);
+    const ground = g.heightAt(e, n);
+    const agl = y - ground;
+    if (Math.hypot(e - ve, n - vn) > 2) {
+      if (agl < out.ground) { out.ground = agl; out.at.ground = i; }
+    } else out.tripod = Math.min(out.tripod, agl);
+    for (const k of near) {
+      const T = g.trees;
+      const d = Math.hypot(T[k] - e, T[k + 1] - n);
+      const R = T[k + 4] * 1.35 + 0.3;
+      if (d > R + 40) continue;
+      const h = Math.max(1.5, T[k + 3]);
+      const top = T[k + 2] + h * 1.1, base = T[k + 2] + Math.min(T[k + 5], h * 0.5);
+      // the crown's cone in the (distance from its axis, height) half plane: the base (0..R at base) and the slant
+      const dist = Math.min(seg(d, y, 0, base, R, base), seg(d, y, R, base, 0, top));
+      const inside = y >= base && y <= top && d <= (R * (top - y)) / Math.max(1e-6, top - base);
+      const gap = inside ? -dist : dist;
+      if (gap < out.crown) { out.crown = gap; out.at.crown = i; }
+    }
+    let dt = Infinity;
+    const tr = g.trail;
+    for (let k = 1; k < tr.length; k++) {
+      if (Math.abs(tr[k][0] - e) > 60 || Math.abs(tr[k][1] - n) > 60) continue;
+      dt = Math.min(dt, seg(e, n, tr[k - 1][0], tr[k - 1][1], tr[k][0], tr[k][1]));
+    }
+    const rg = Math.hypot(Math.max(0, dt - RIDE_W), Math.max(0, agl - RIDER_H));
+    if (rg < out.rider) { out.rider = rg; out.at.rider = i; }
+  }
+  return out;
 }
 
 /**
@@ -341,79 +498,177 @@ export function buildFlight(
     for (let k = 1; k < n; k++) pts.push(W(course[k][0], y[k], course[k][1]));
   }
   pts[pts.length - 1] = [tx, ty, tz];
-  // the pace: speed as the root of the height over the ground
-  const m = pts.length;
-  const sig = new Float64Array(m);
-  const flowAt = (q: [number, number, number]) => {
-    const [e, nn] = toG(q[0], q[2]);
-    return Math.pow(Math.max(FLOW_H, q[1] - g.heightAt(e, nn)), -FLOW_POW);
-  };
-  for (let k = 1; k < m; k++) {
-    const a = pts[k - 1], b = pts[k];
-    sig[k] = sig[k - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 0.5 * (flowAt(a) + flowAt(b));
-  }
-  const Sig = sig[m - 1] || 1;
   let kDoor = 0;
   {
     const Aw = W(A0[0], 0, A0[1]);
     let bd = Infinity;
-    for (let k = 0; k < m; k++) {
+    for (let k = 0; k < pts.length; k++) {
       const d = Math.hypot(pts[k][0] - Aw[0], pts[k][2] - Aw[2]);
       if (d < bd) { bd = d; kDoor = k; }
     }
   }
-  // ---- on the clock: position, then the view
-  const sp = from.spin && Math.abs(from.spin.rate) > 1e-6 ? from.spin : null;
-  const own = facing(from.target[0] - S3[0], from.target[1] - S3[1], from.target[2] - S3[2]);
-  const samples = new Float64Array((STEPS + 1) * 3);
-  const views = new Float64Array((STEPS + 1) * 2);
-  let j = 0, prevRaw = 0, unwrapped = 0, landingFrom = STEPS;
-  for (let i = 0; i <= STEPS; i++) {
-    const p = i / STEPS;
-    const want = Sig * pace(p);
-    while (j < m - 2 && sig[j + 1] < want) j++;
-    const f = sig[j + 1] > sig[j] ? clamp01((want - sig[j]) / (sig[j + 1] - sig[j])) : 0;
-    let x = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f;
-    const yy = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f;
-    let z = pts[j][2] + (pts[j + 1][2] - pts[j][2]) * f;
-    if (j >= kDoor && landingFrom === STEPS) landingFrom = i;
-    let spin = 0;
-    if (sp) {
-      spin = sp.rate * TAU * (1 - Math.exp((-p * seconds) / TAU)) * (1 - glide(p));
-      const c = Math.cos(spin), s = Math.sin(spin);
-      const rx = x - sp.pivot[0], rz = z - sp.pivot[2];
-      x = sp.pivot[0] + rx * c + rz * s;
-      z = sp.pivot[2] - rx * s + rz * c;
-    }
-    if (i === 0) [x, z] = [S3[0], S3[2]];
-    samples[i * 3] = x;
-    samples[i * 3 + 1] = i === 0 ? S3[1] : yy;
-    samples[i * 3 + 2] = z;
-    const [hL, pL] = facing(look[0] - x, look[1] - samples[i * 3 + 1], look[2] - z);
-    if (i === 0) unwrapped = own[0] + wrapPi(hL - own[0]);
-    else unwrapped += wrapPi(hL - prevRaw);
-    prevRaw = hL;
-    const wv = glide(p / VIEW_P);
-    views[i * 2] = own[0] + (unwrapped - own[0]) * wv + spin;
-    views[i * 2 + 1] = own[1] + (pL - own[1]) * wv;
+  const { pose, samples, landingFrom } = onTheClock(g, pts, kDoor, from, look, vantage, seconds, VIEW_P);
+  return { pose, samples, landingFrom, keys: [...keys, ...arc.slice(-1), V], side, kind: 'old', gaps: () => gapsOf(g, samples, vantage.position) };
+}
+
+/** The direct flight (round ten), metres. */
+export const DIRECT = {
+  /** the course's spacing */
+  STEP: 2,
+  /** crowns this tall or taller, nearer than SIGHT_D and in the window, are kept under the window's lower edge */
+  SIGHT_H: 6,
+  SIGHT_D: 15,
+  SIGHT_CLEAR: 0.5,
+  /** the widest window it allows for, width over height */
+  ASPECT: 2.2,
+  /** the settle onto the tripod: at least this far straight down */
+  SETTLE_MIN: 1,
+  /** the corner from the glide into the settle, at most this far round */
+  CORNER: 4,
+  /** the view eases from the eye's own to his line over this share of the flight */
+  VIEW_P: 1,
+  /** the riders' band (Gaps) kept this far off: over the trail at RIDER_H + RIDER_GAP, less to either side */
+  RIDER_GAP: 4,
+};
+
+/**
+ * The direct flight (round ten; the head comment, THE DIRECT FLIGHT): from `from` the short way to the vantage on the
+ * bend's ground, over what stands in the way and down onto the tripod.
+ */
+export function buildDirectFlight(
+  g: BendGround,
+  vantage: { position: [number, number, number]; target: [number, number, number] },
+  from: DescentFrom,
+  seconds: number,
+): WyomingFlight {
+  const st = stands(g);
+  const toG = (x: number, z: number): P2 => [z + g.e0, x + g.n0];
+  const W = (e: number, yy: number, nn: number): [number, number, number] => [nn - g.n0, yy, e - g.e0];
+  const [tx, ty, tz] = vantage.position;
+  const V = toG(tx, tz);
+  const [lx, ly, lz] = [vantage.target[0] - tx, vantage.target[1] - ty, vantage.target[2] - tz];
+  const ll = Math.hypot(lx, ly, lz) || 1;
+  const look: [number, number, number] = [tx + (lx / ll) * LANDING.LOOK, ty + (ly / ll) * LANDING.LOOK, tz + (lz / ll) * LANDING.LOOK];
+  const S3 = from.position;
+  const S = toG(S3[0], S3[2]);
+  // ---- the course: the straight way across the ground, every STEP metres
+  const L = Math.hypot(V[0] - S[0], V[1] - S[1]);
+  const n = Math.max(2, Math.ceil(L / DIRECT.STEP)) + 1;
+  const course: P2[] = [];
+  const u = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1);
+    course.push([S[0] + (V[0] - S[0]) * t, S[1] + (V[1] - S[1]) * t]);
+    u[k] = L * t;
   }
-  const dist0 = Math.max(1, Math.hypot(from.target[0] - S3[0], from.target[1] - S3[1], from.target[2] - S3[2]));
-  const dist1 = Math.max(1, Math.hypot(look[0] - tx, look[1] - ty, look[2] - tz));
-  const pose = (p: number): DescentPose => {
-    if (!(p > 0)) return { position: [S3[0], S3[1], S3[2]], target: [from.target[0], from.target[1], from.target[2]] };
-    if (p >= 1) return { position: [tx, ty, tz], target: [vantage.target[0], vantage.target[1], vantage.target[2]] };
-    const fi = p * STEPS;
-    const i = Math.min(STEPS - 1, Math.floor(fi));
-    const f = fi - i;
-    const at = (o: number) => samples[i * 3 + o] + (samples[(i + 1) * 3 + o] - samples[i * 3 + o]) * f;
-    const vh = views[i * 2] + (views[(i + 1) * 2] - views[i * 2]) * f;
-    const vp = views[i * 2 + 1] + (views[(i + 1) * 2 + 1] - views[i * 2 + 1]) * f;
-    const x = at(0), yy = at(1), z = at(2);
-    const d = dist0 + (dist1 - dist0) * glide(p);
-    const c = Math.cos(vp);
-    return { position: [x, yy, z], target: [x - Math.sin(vh) * c * d, yy + Math.sin(vp) * d, z - Math.cos(vh) * c * d] };
+  // ---- the sight: tall crowns near the course and in the window kept under its lower edge. The view as it will be
+  // there (the eye's own, eased toward his line; the ease squared, so a little behind the clock's, which lags the
+  // course at the start), its lower edge B below the level, the crown's top at depth D cos(off) under it.
+  const own = facing(from.target[0] - S3[0], from.target[1] - S3[1], from.target[2] - S3[2]);
+  const end = facing(look[0] - tx, look[1] - ty, look[2] - tz);
+  const dh = wrapPi(end[0] - own[0]);
+  const halfV = (from.fov * Math.PI) / 360;
+  const halfW = Math.atan(Math.tan(halfV) * DIRECT.ASPECT);
+  const tall: number[] = [];
+  {
+    const F = g.fields, T = g.trees;
+    for (let k = 0; k + F <= T.length; k += F) {
+      if (T[k + 3] < DIRECT.SIGHT_H) continue;
+      const ab0 = V[0] - S[0], ab1 = V[1] - S[1];
+      const t = clamp01(((T[k] - S[0]) * ab0 + (T[k + 1] - S[1]) * ab1) / Math.max(1e-9, ab0 * ab0 + ab1 * ab1));
+      if (Math.hypot(S[0] + ab0 * t - T[k], S[1] + ab1 * t - T[k + 1]) < DIRECT.SIGHT_D + 10) tall.push(k);
+    }
+  }
+  const sight = (e: number, nn: number, t: number): number => {
+    const w = glide(t) ** 2;
+    const h = own[0] + dh * w, pitch = own[1] + (end[1] - own[1]) * w;
+    const B = halfV - pitch;
+    if (B <= 0) return -Infinity;
+    let y = -Infinity;
+    for (const k of tall) {
+      const T = g.trees;
+      const de = T[k] - e, dn = T[k + 1] - nn;
+      const D = Math.hypot(de, dn);
+      const R = T[k + 4] * 1.35 + 0.3;
+      if (D > DIRECT.SIGHT_D || D < R) continue;
+      const off = Math.abs(wrapPi(facing(dn, 0, de)[0] - h));
+      if (off > halfW + Math.atan2(R, D)) continue;
+      const top = T[k + 2] + Math.max(1.5, T[k + 3]) * 1.1;
+      y = Math.max(y, top + D * Math.max(0, Math.cos(off)) * Math.tan(B) + DIRECT.SIGHT_CLEAR);
+    }
+    return y;
   };
-  return { pose, samples, landingFrom, keys: [...keys, ...arc.slice(-1), V], side };
+  const riders = (e: number, nn: number): number => {
+    let d = Infinity;
+    const tr = g.trail;
+    for (let k = 1; k < tr.length; k++) {
+      const a = tr[k - 1], b = tr[k];
+      if (Math.abs(a[0] - e) > 30 || Math.abs(a[1] - nn) > 30) continue;
+      const ab0 = b[0] - a[0], ab1 = b[1] - a[1];
+      const t = clamp01(((e - a[0]) * ab0 + (nn - a[1]) * ab1) / Math.max(1e-9, ab0 * ab0 + ab1 * ab1));
+      d = Math.min(d, Math.hypot(a[0] + ab0 * t - e, a[1] + ab1 * t - nn));
+    }
+    const x = Math.max(0, d - RIDE_W);
+    return x >= DIRECT.RIDER_GAP ? -Infinity : g.heightAt(e, nn) + RIDER_H + Math.sqrt(DIRECT.RIDER_GAP ** 2 - x * x);
+  };
+  // ---- heights: never under NEED, the riders' gap or the sight (dilated and blurred along the course, as the old flight's), the
+  // eye's height (or the climb's top) easing to the settle's top over the vantage
+  const need = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const [e, nn] = course[k];
+    need[k] = Math.max(st.need(e, nn), riders(e, nn), sight(e, nn, L > 0 ? u[k] / L : 1));
+  }
+  const R = 8;
+  const dil = new Float64Array(n).fill(-Infinity);
+  for (let k = 0; k < n; k++) for (let j = Math.max(0, k - R); j <= Math.min(n - 1, k + R); j++) dil[k] = Math.max(dil[k], need[j]);
+  const smooth = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    let s = 0, w = 0;
+    for (let j = Math.max(0, k - R); j <= Math.min(n - 1, k + R); j++) {
+      const wt = Math.exp(-0.5 * ((j - k) / (R / 2)) ** 2);
+      s += dil[j] * wt;
+      w += wt;
+    }
+    smooth[k] = Math.max(s / w, need[k]);
+  }
+  // the settle's top: what stands at the vantage needs (the riders' trail passes 4.8 m behind it)
+  const topY = Math.max(ty + DIRECT.SETTLE_MIN, need[n - 1]);
+  const lift0 = Math.max(S3[1], smooth[0]);
+  const y = new Float64Array(n);
+  for (let k = 0; k < n; k++) y[k] = Math.max(lift0 + (topY - lift0) * glide(L > 0 ? u[k] / L : 1), smooth[k]);
+  y[n - 1] = topY;
+  // ---- the path in world metres: straight up first where the eye stands lower than it needs, the course, then
+  // round a corner into the settle straight down onto the tripod
+  const bez = (a: [number, number, number], b: [number, number, number], c: [number, number, number], out: [number, number, number][]) => {
+    for (let k = 1; k <= 6; k++) {
+      const t = k / 6, A = (1 - t) * (1 - t), Bq = 2 * (1 - t) * t, C = t * t;
+      out.push([A * a[0] + Bq * b[0] + C * c[0], A * a[1] + Bq * b[1] + C * c[1], A * a[2] + Bq * b[2] + C * c[2]]);
+    }
+  };
+  const pts: [number, number, number][] = [[S3[0], S3[1], S3[2]]];
+  const climb = y[0] - S3[1];
+  const settle = topY - ty;
+  const r2 = Math.min(DIRECT.CORNER, settle * 0.5, L * 0.3);
+  let ks = n - 1;
+  while (ks > 1 && u[ks] > L - r2) ks--;
+  let kr = 1;
+  if (climb > 0.5) {
+    const r = Math.min(6, climb * 0.5, L * 0.3);
+    const nUp = Math.max(2, Math.ceil((climb - r) / 2));
+    for (let k = 1; k <= nUp; k++) pts.push([S3[0], S3[1] + ((climb - r) * k) / nUp, S3[2]]);
+    while (kr < ks && u[kr] < r) kr++;
+    bez(pts[pts.length - 1], W(S[0], y[0], S[1]), W(course[kr][0], y[kr], course[kr][1]), pts);
+    kr++;
+  }
+  for (let k = kr; k <= ks; k++) pts.push(W(course[k][0], y[k], course[k][1]));
+  const kLand = pts.length - 1;
+  const corner = W(V[0], topY, V[1]);
+  bez(pts[pts.length - 1], corner, [tx, topY - r2, tz], pts);
+  const nDown = Math.max(1, Math.ceil((settle - r2) / 1));
+  for (let k = 1; k <= nDown; k++) pts.push([tx, topY - r2 - ((settle - r2) * k) / nDown, tz]);
+  pts[pts.length - 1] = [tx, ty, tz];
+  const { pose, samples, landingFrom } = onTheClock(g, pts, kLand, from, look, vantage, seconds, DIRECT.VIEW_P);
+  return { pose, samples, landingFrom, keys: [S, V], side: 0, kind: 'direct', gaps: () => gapsOf(g, samples, vantage.position) };
 }
 
 /** The descent's `path` (the manual, DESCENT, THE PATH): the flight built when Enter is pressed (the engine's first
@@ -422,6 +677,7 @@ export function createDescentPath(
   ground: () => BendGround | null,
   vantage: () => { position: [number, number, number]; target: [number, number, number] },
   seconds: number,
+  old = false,
 ) {
   let made: { from: DescentFrom; key: string; flight: WyomingFlight } | null = null;
   return (p: number, _ctx: IslandContext, from: DescentFrom): DescentPose => {
@@ -429,8 +685,9 @@ export function createDescentPath(
     if (!made || (made.from !== from && made.key !== key)) {
       const g = ground();
       if (!g) throw new Error('wyoming descent path: no ground yet');
-      made = { from, key, flight: buildFlight(g, vantage(), from, seconds) };
+      made = { from, key, flight: (old ? buildFlight : buildDirectFlight)(g, vantage(), from, seconds) };
       (window as unknown as { __wyFlight?: WyomingFlight }).__wyFlight = made.flight;
+      (window as unknown as { __wyGround?: unknown }).__wyGround = { g, need: stands(g).need };
     }
     return made.flight.pose(p);
   };
