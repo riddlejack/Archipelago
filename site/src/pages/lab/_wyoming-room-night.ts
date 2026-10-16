@@ -314,7 +314,7 @@ export function mountNight(o: NightOptions) {
     sage.object.updateWorldMatrix(true, false);
     const e = sage.object.matrixWorld.elements;
     sage.object.traverse((m: any) => {
-      if (typeof m.name !== 'string' || !/^sage (leaves \d+|wood \d+|shade)$/.test(m.name)) return;
+      if (typeof m.name !== 'string' || !/^sage (leaves \d+|wood \d+|shade|shade \(grid\))$/.test(m.name)) return;
       const at = m.geometry?.getAttribute?.('iPos'), n = m.geometry?.instanceCount ?? 0;
       if (!at || !n) return;
       const a = at.data.array as Float32Array, st = at.data.stride as number;
@@ -329,7 +329,8 @@ export function mountNight(o: NightOptions) {
         if (Math.hypot(dn, de) > CLEAR * (0.82 + 0.4 * r)) continue;
         a[i + 1] = ly - 1e5;
         hit = true;
-        if (m.name === 'sage shade') gone++;
+        // (a shade laid on the slab takes its height from the slab: moved 100 km aside too, as the room's sink does)
+        if (m.name.startsWith('sage shade')) { a[i] += 1e5; gone++; }
       }
       if (hit) at.data.needsUpdate = true;
     });

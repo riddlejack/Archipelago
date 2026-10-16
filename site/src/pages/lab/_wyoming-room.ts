@@ -48,6 +48,17 @@ type State = 'loading' | 'cover' | 'down' | 'end' | 'up';
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const ease = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const smooth = (t: number): number => t * t * (3 - 2 * t);
+/** The sage's meshes whose instance records the room rewrites (the trail, the bank, the fire's clearing in
+ *  _wyoming-room-night.ts, which keeps the same two). A plant's shade is in 'sage shade' or, since the island laid the
+ *  shade on the bend's slab (main 932d8da0, October 12), in 'sage shade (grid)' when it is FINE_PX long on screen or
+ *  more: at the room's 100 px a metre, nearly every shade. Matching 'sage shade' alone left those shades on the page
+ *  where their plants were taken out (r9-wyroom: the bank's blotches, the rail's, no riverbank shrubs). */
+const SHADE_RE = /^sage shade( \(grid\))?$/;
+const PLANT_RE = /^sage (leaves \d+|wood \d+|shade|shade \(grid\))$/;
+/** A plant's record taken out of the strip's picture: sunk 100 km under the ground, and a shade's also moved 100 km
+ *  aside in the plants' frame, because a shade laid on the slab (sage/lattice-ground.ts, main 932d8da0) takes its
+ *  height from the slab, not from its record: sunk alone, it was still drawn where its plant had been. */
+const sink = (m: any, a: Float32Array, o: number): void => { a[o + 1] -= 1e5; if (SHADE_RE.test(m.name)) a[o] += 1e5; };
 
 /** What a page that is not the lab page may ask of the room (added October 9 for photography/wyoming/_page.ts; every
  *  default is the lab page's). */
@@ -647,8 +658,8 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
         if (hit) at.data.needsUpdate = true;
       });
     };
-    each(/^sage shade$/, (_m, a, o) => { radius.set(key(a[o], a[o + 2]), a[o + 7]); return false; });
-    each(/^sage (leaves \d+|wood \d+|shade)$/, (m, a, o) => {
+    each(SHADE_RE, (_m, a, o) => { radius.set(key(a[o], a[o + 2]), a[o + 7]); return false; });
+    each(PLANT_RE, (m, a, o) => {
       const lx = a[o], ly = a[o + 1], lz = a[o + 2];
       const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
       const fy = (zw * sinP - yw * cosP - v0) * ppm, T = trailAt(fy);
@@ -658,8 +669,8 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
       // the words' range and a hand's width; up the track's first two metres the range opens from nothing
       const half = ((rail.right - rail.left) / 2 + 8) * T.on, mid = (rail.left + rail.right) / 2;
       if (fx - r > mid + half || fx + r + SHADE * ppm < mid - half) return false;
-      a[o + 1] = ly - 1e5;
-      if (m.name === 'sage shade') removed++;
+      sink(m, a, o);
+      if (SHADE_RE.test(m.name)) removed++;
       return true;
     });
     return removed;
@@ -710,7 +721,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     };
     // the shrubs: for each spot the nearest plant that throws a shade (a shrub, not a tuft of grass)
     const pickAt = BANK_SHRUBS.map(() => ({ key: '', half: 0 }));
-    each(/^sage shade$/, (_m, a, o) => {
+    each(SHADE_RE, (_m, a, o) => {
       const [, , fx, fy] = where(a, o);
       BANK_SHRUBS.forEach((t, i) => { if (Math.hypot(fx - t[0], fy - t[1]) < 2.2 * ppm && a[o + 5] + hash01(a[o], a[o + 2]) * 1e-3 > pickAt[i].half) pickAt[i] = { key: key(a[o], a[o + 2]), half: a[o + 5] + hash01(a[o], a[o + 2]) * 1e-3 }; });
       return false;
@@ -718,15 +729,15 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     const shrub = new Map<string, number>();
     for (const t of pickAt) if (t.key) shrub.set(t.key, BANK_HALF / Math.max(0.3, t.half));
     let gone = 0;
-    each(/^sage (leaves \d+|wood \d+|shade)$/, (m, a, o) => {
+    each(PLANT_RE, (m, a, o) => {
       const [n, dz, , fy] = where(a, o);
       // (the bank: `bankClear` metres from the water, and the page's first `bankY` px past the water's edge whatever the edge's slant)
       const past = Math.min(pastEdge(n, dz), BANK_CLEAR + ((fy - BANK_Y) / (sinP * ppm)));
       if (past > BANK_CLEAR + BANK_EDGE) return false;
-      const isShade = m.name === 'sage shade', f = shrub.get(key(a[o], a[o + 2]));
+      const isShade = SHADE_RE.test(m.name), f = shrub.get(key(a[o], a[o + 2]));
       if (f === undefined) {
         if (past > BANK_CLEAR && hash01(a[o] * 1.37, a[o + 2] * 0.71) < smooth((past - BANK_CLEAR) / BANK_EDGE)) return false;
-        a[o + 1] -= 1e5;
+        sink(m, a, o);
         if (isShade) gone++;
         return true;
       }
