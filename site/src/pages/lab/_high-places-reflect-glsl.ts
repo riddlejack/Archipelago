@@ -122,7 +122,7 @@ const WAKE_LAID = { fine: 0.62, centre: 0.34, side: 0.22, apart: 1.9, long: 2.6,
  *  going back to the wake's own), and only where the pointer goes faster than V0 CSS px a second (whole from V1):
  *  a slow drag, and the rest of every wake, are laid as above. (Measured headless at 1:1 on both waters, 2000 px
  *  a second at moves 8 and 16 ms apart, on a clock held frame by frame: the session's hpwake-tools.) */
-const WAKE_YOUNG = { until: 0.33, to: 0.5, ring: 60, ringRadius: 1.2, ringDepth: 5.4, v0: 600, v1: 1200 };
+const WAKE_YOUNG = { until: 0.33, to: 0.5, ring: 60, ringRadius: 1.2, ringDepth: 5.4, v0: 350, v1: 800 };
 /** The look-up never moves further than this, image px across and rows up or down (a soft limit: the water's own
  *  rings, which move it by a fraction of these, are as they were; the fresh furrow's walls, which moved it by
  *  several times as much, are held to what a steep ripple gives back). */
