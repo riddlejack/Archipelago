@@ -1,0 +1,90 @@
+---
+// The page a missing address gets (round nine, October 16, 2026; Cloudflare Pages serves the build's /404.html with
+// status 404 for any address it has no file for). The islands page's void, ink and faces; his name, one line, and a
+// link to the photography (the islands page, words.ts ISLANDS_HREF, which moves to /photography/ at release).
+import SiteHead from '../components/SiteHead.astro';
+import { ISLANDS_HREF, OWNER, WHERE } from '../islands/page/words';
+
+// STAND-IN, DRAFT FOR JACK: the builder's line, his to rewrite or approve.
+const LINE = 'There is nothing at this address.';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090b0e" />
+    <title>Not found · {OWNER}</title>
+  </head>
+  <body>
+    <main>
+      <p class="owner"><a href="/">{OWNER}</a></p>
+      <p class="line">{LINE}</p>
+      <p class="go"><a href={ISLANDS_HREF}>{WHERE}</a></p>
+    </main>
+  </body>
+</html>
+
+<style>
+  :root {
+    --void: #090b0e;
+    --ink: #ebe7e0;
+    --ink-muted: #a8a39a;
+    --serif: ui-serif, 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  }
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--void);
+    color: var(--ink);
+    font: 400 14px/1.5 var(--sans);
+  }
+  main {
+    min-height: 100vh;
+    min-height: 100dvh;
+    box-sizing: border-box;
+    padding: clamp(24px, 4vw, 56px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    max-width: 40rem;
+  }
+  p {
+    margin: 0;
+  }
+  .owner {
+    font: 400 12px/1.4 var(--sans);
+    letter-spacing: 0.02em;
+  }
+  .line {
+    font: 400 clamp(26px, 2.2vw, 40px) / 1.15 var(--serif);
+  }
+  a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .owner a {
+    color: var(--ink-muted);
+  }
+  .go a {
+    display: inline-block;
+    padding: 6px 0;
+    border-bottom: 1px solid color-mix(in oklab, var(--ink) 42%, transparent);
+  }
+  a:hover,
+  a:focus-visible {
+    color: var(--ink);
+    border-color: var(--ink);
+  }
+  a:focus-visible {
+    outline: 1px solid var(--ink);
+    outline-offset: 4px;
+  }
+</style>

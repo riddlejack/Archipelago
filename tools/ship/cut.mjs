@@ -1,22 +1,35 @@
 // The upload: a staged build (site/dist after astro build and stage-renditions) cut to what a visitor can reach, as
-// APFS clones (no space until changed), into <outDir>.
+// APFS clones (no space until changed), into <outDir>. tools/ship/deploy.sh runs it on every deploy.
 //
-//   node tools/ship/cut.mjs <dist> <fetchedDir> <outDir> [--keep-lab]
+//   node tools/ship/cut.mjs <dist> <fetchedDir> <outDir> [--kind preview|production] [--site <origin>] [--keep-lab]
 //
 // Left out:
 //   - island files (/_islands/**) that no run of fetched.mjs asked for and whose file name appears in no built page,
 //     script, style or JSON (so a file the code can still name ships; a rejected bake nothing names does not);
-//   - the lab pages (/lab/**) but the islands page (/lab/islands/), until the release moves it (--keep-lab keeps all).
-// Written: <outDir>/robots.txt (no robot reads any of it: a preview) unless the build has one; CUT.txt (what was left
-// out and why, the sizes). Prints the upload's size, its file count and its largest files.
+//   - the lab pages (/lab/**) but the islands page and what is under it (/lab/islands/, its sources page included),
+//     until the release moves it (--keep-lab keeps all);
+//   - superseded pages linked from nothing (SUPERSEDED below: /photography/hallstatt/, replaced by High places on
+//     October 3, 2026).
+// Written (round nine, October 16, 2026), by kind (default preview):
+//   preview     robots.txt: no robot reads any of it;
+//   production  robots.txt: everything but /lab/ (the islands page and its sources page allowed), and the sitemap's
+//               line; sitemap.xml: every page of the upload that carries no noindex and is not under /lab/, absolute
+//               against --site (default astro.config's, https://jackriddle.com).
+// A robots.txt or sitemap.xml the build has of its own is kept. Also written: <outDir>-CUT.txt beside it (what was
+// left out and why, the sizes). Prints the upload's size, its file count and its largest files.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 
 const argv = process.argv.slice(2);
 const keepLab = argv.includes('--keep-lab');
-const [dist, fetchedDir, out] = argv.filter((a) => !a.startsWith('--'));
-if (!dist || !fetchedDir || !out) { console.error('usage: cut.mjs <dist> <fetchedDir> <outDir> [--keep-lab]'); process.exit(2); }
+const flag = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i === -1 ? dflt : argv[i + 1]; };
+const kind = flag('kind', 'preview');
+const site = flag('site', 'https://jackriddle.com').replace(/\/$/, '');
+const [dist, fetchedDir, out] = argv.filter((a, i) => !a.startsWith('--') && !['--kind', '--site'].includes(argv[i - 1]));
+if (!dist || !fetchedDir || !out || !['preview', 'production'].includes(kind)) { console.error('usage: cut.mjs <dist> <fetchedDir> <outDir> [--kind preview|production] [--site <origin>] [--keep-lab]'); process.exit(2); }
+/** Pages superseded and linked from nothing: never uploaded (their folder, every file in it). */
+const SUPERSEDED = ['/photography/hallstatt/'];
 if (existsSync(out)) { console.error(`${out} exists: remove it first`); process.exit(2); }
 
 const walk = (d, acc = []) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p, acc); else if (e.isFile()) acc.push(p); } return acc; };
@@ -39,6 +52,7 @@ for (const f of files) {
   let why = null;
   if (f.path.startsWith('/_islands/') && !fetched.has(f.path) && !named(f.path)) why = 'island file never fetched and named nowhere';
   else if (!keepLab && f.path.startsWith('/lab/') && !f.path.startsWith('/lab/islands/')) why = 'lab page';
+  else if (SUPERSEDED.some((d) => f.path.startsWith(d))) why = 'superseded page, linked from nothing';
   (why ? left : ship).push({ ...f, why });
 }
 mkdirSync(out, { recursive: true });
@@ -47,15 +61,28 @@ for (const f of ship) {
   mkdirSync(join(to, '..'), { recursive: true });
   execFileSync('cp', ['-c', f.abs, to]);
 }
-if (!existsSync(join(out, 'robots.txt'))) writeFileSync(join(out, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
+// what a robot may read, and (production) the sitemap of what it should
+const pages = ship.filter((f) => f.path.endsWith('.html'));
+const indexable = pages.filter((f) => !f.path.startsWith('/lab/') && !/<meta[^>]+name=["']?robots["']?[^>]+noindex/i.test(readFileSync(f.abs, 'utf8')));
+const pageUrl = (p) => site + p.replace(/index\.html$/, '');
+if (!existsSync(join(out, 'robots.txt'))) {
+  writeFileSync(join(out, 'robots.txt'), kind === 'preview'
+    ? 'User-agent: *\nDisallow: /\n'
+    : `User-agent: *\nAllow: /lab/islands/\nDisallow: /lab/\n\nSitemap: ${site}/sitemap.xml\n`);
+}
+if (kind === 'production' && !existsSync(join(out, 'sitemap.xml'))) {
+  const urls = indexable.map((f) => pageUrl(f.path)).sort();
+  writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+}
 const mb = (n) => (n / 1e6).toFixed(1);
 const sum = (l) => l.reduce((a, f) => a + f.size, 0);
-const lines = [`upload ${mb(sum(ship))} MB, ${ship.length} files; left out ${mb(sum(left))} MB, ${left.length} files`];
+const lines = [`${kind} upload ${mb(sum(ship))} MB, ${ship.length} files (${pages.length} pages; ${kind === 'production' ? `${indexable.length} in the sitemap` : 'robots: none'}); left out ${mb(sum(left))} MB, ${left.length} files`];
 const byWhy = new Map();
 for (const f of left) byWhy.set(f.why, (byWhy.get(f.why) ?? 0) + f.size);
 for (const [w, n] of byWhy) lines.push(`  left out: ${w}: ${mb(n)} MB`);
 lines.push('largest files shipped:');
 for (const f of [...ship].sort((a, b) => b.size - a.size).slice(0, 10)) lines.push(`  ${mb(f.size)} ${f.path}`);
+lines.push('', 'pages:', ...pages.map((f) => `  ${f.path}${indexable.includes(f) ? '' : ' (not indexed)'}`));
 lines.push('', 'left out:', ...left.map((f) => `  ${f.path} (${f.why})`));
 writeFileSync(join(out, '..', `${basename(out)}-CUT.txt`), lines.join('\n') + '\n');
 console.log(lines.slice(0, 15).join('\n'));

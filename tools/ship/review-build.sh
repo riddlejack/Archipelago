@@ -12,12 +12,14 @@
 # the new build at the next request. Prints the commit it built.
 # MODE (default review): review = PUBLIC_REVIEW=1; publish = PUBLISH=1 (refuses while a shown photograph has no people
 # mark; every room since October 15); preview = both (the https preview for other machines: cleared photographs, every room).
+# PUBLIC_FROM (default main's working tree's site/public): the site/public to clone instead (a builder's worktree's, to
+# dry-run a deploy with data it changed).
 set -euo pipefail
 M="$HOME/Documents/ChatGPT/Personal Website"
 T=${1:?tree}; O=${2:?out}; REF=${3:-main}
 [[ "$(cd "$T" && pwd -P)" == "$(cd "$M" && pwd -P)" ]] && { echo "refusing to build in main's tree" >&2; exit 2; }
 git -C "$T" checkout -q --detach "$REF"
-rm -rf "$T/site/public" && cp -Rc "$M/site/public" "$T/site/public"
+rm -rf "$T/site/public" && cp -Rc "${PUBLIC_FROM:-$M/site/public}" "$T/site/public"
 git -C "$T" checkout -q -- site/public   # tracked files as committed at REF
 [[ -e "$T/site/node_modules" ]] || ln -s "$M/site/node_modules" "$T/site/node_modules"
 [[ -e "$T/pipeline/.venv" ]] || ln -s "$M/pipeline/.venv" "$T/pipeline/.venv"

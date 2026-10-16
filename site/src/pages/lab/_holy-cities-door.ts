@@ -41,7 +41,6 @@ import { CHURCH, WALL, WALL_GROUND, FLAME, FLAME_HEIGHTS, type ChurchPhoto } fro
 import { VERT, COMMON, CANDLES, WALL_FIELD, AIR_FRAG, PASSAGE_FRAG } from './_holy-cities-door-glsl';
 
 export type DoorState = 'sepulchre' | 'door' | 'wall';
-export const THUMB = (id: string) => `http://127.0.0.1:8774/img/thumbs/${id}.jpg`;
 const MAX_PIXELS = 2.45e6;
 /** the eye's exposure in the dark church, relative to the Wall's daylight (1) */
 const E0 = 14;

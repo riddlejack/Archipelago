@@ -12,13 +12,23 @@ const port =
   portFlag === -1 ? null : argv[portFlag].includes('=') ? argv[portFlag].split('=')[1] : argv[portFlag + 1];
 const cacheDir = port && /^\d+$/.test(port) ? `node_modules/.vite-${port}` : undefined;
 
+// The tools made for Jack and the checks (src/lib/devtools.ts): off only in a
+// production build, PUBLISH=1 without PUBLIC_REVIEW (tools/ship/review-build.sh
+// MODE=publish). Client code sees no variable but PUBLIC_*, so the build hands
+// it this one boolean as __DEV_TOOLS__.
+const devTools = !(process.env.PUBLISH === '1' && process.env.PUBLIC_REVIEW !== '1');
+
 // Static output. Photographs are served from public/photos, written there by
 // the pipeline (pipeline/run.sh); content comes from ../content/photography.
+// `site` is the registered domain: share tags, the canonical link and the
+// sitemap (tools/ship/cut.mjs) are absolute against it.
 export default defineConfig({
+  site: 'https://jackriddle.com',
   output: 'static',
   server: { host: '127.0.0.1', port: 4321 },
   vite: {
     ...(cacheDir ? { cacheDir } : {}),
     server: { fs: { allow: ['..'] } },
+    define: { __DEV_TOOLS__: JSON.stringify(devTools) },
   },
 });

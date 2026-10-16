@@ -6,6 +6,8 @@
 // is quiet: Rome's sky and stone, Florence's marble, the Sepulchre's candlelit wall and the Wall's stone in daylight,
 // dark again for Elsewhere. The candles come back once, in the ending, with the link to the next room.
 import Room from '../../../components/room/Room.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
 import { initialAmbient, visitDates } from '../../../components/room/room';
 import { oklchToHex } from '../../../lib/ambient';
 import { content } from '../../../lib/content';
@@ -91,6 +93,7 @@ const dev = import.meta.env.DEV;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('holy-cities', title)} />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={startHex} />
     <title>{title}</title>

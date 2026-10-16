@@ -45,6 +45,7 @@
 //             (degrees, 1 decimal) and the vertical field of view (degrees), `abisko 12.30,4.50,-6.70 h123.4 p-12.0
 //             f32`; the engine puts it on the clipboard and says "View copied". `?eye=<the line>` (spaces as `_` or
 //             URL-encoded) and a def's `camera.start` open on such a line (parseEye).
+//             Not in a production build (lib/devtools.ts DEV_TOOLS): the key is his and the checks', not a visitor's.
 //   spawn     from the start view the eye turns about the vertical through the point at the window's centre (the
 //             ground or the sea there) once in the def's drift period, easing in over SPAWN_EASE, until the first
 //             input of any kind (a press, a wheel, a key, a touch); then never again on this mount (a switch of
@@ -84,6 +85,7 @@
 //   ?orbit=b   elevation 42 degrees, one turn in 240 s
 import { Box3, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
 import { undistortWindow, type Lens } from './renderer';
+import { DEV_TOOLS } from '../lib/devtools';
 
 const RAD = Math.PI / 180;
 const HALF_PI = Math.PI / 2;
@@ -1594,7 +1596,7 @@ export class CameraRig {
       return;
     }
     if (this.isLocked || e.defaultPrevented || typing(e.target)) return;
-    if (e.code === 'KeyC') {
+    if (e.code === 'KeyC' && DEV_TOOLS) {
       e.preventDefault();
       if (e.repeat) return;
       // the view as it stands, put exactly on its line (under 0.05 degrees and 5 mm away), so what he sees after C is

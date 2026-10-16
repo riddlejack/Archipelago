@@ -4,6 +4,8 @@
 // worm, the greening) mount later in the named slots below without changing this page's structure: each slot's host
 // is [data-sts-slot="<name>"], as tall as the passage.
 import Room from '../../../components/room/Room.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import { content } from '../../../lib/content';
 import NightSky from './_NightSky.astro';
@@ -30,6 +32,7 @@ const NIGHT_CSS = 'oklch(0.175 0.042 262)';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('sand-to-sea', title)} />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content={NIGHT_CSS} />
     <title>{title}</title>

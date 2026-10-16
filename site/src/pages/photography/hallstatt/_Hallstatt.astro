@@ -1,6 +1,7 @@
 ---
 // The Hallstatt room page (index.astro renders it).
 import Room from '../../../components/room/Room.astro';
+import SiteHead from '../../../components/SiteHead.astro';
 import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
 import StoryClimb from './_StoryClimb.astro';
@@ -24,6 +25,7 @@ const title = 'Hallstatt · Photography · Jack Riddle';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={amb.hex} />
     <title>{title}</title>

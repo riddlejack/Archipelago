@@ -3,6 +3,7 @@
 // pipeline's content set. It is not a design; the photography layouts are
 // later tasks. It shows the first displayable photo in content order.
 import { displayable, srcset } from '../lib/content';
+import SiteHead from '../components/SiteHead.astro';
 
 const photo = displayable()[0];
 if (!photo) throw new Error('content.json has no displayable photo; run pipeline/run.sh');
@@ -14,6 +15,7 @@ const alt = photo.title ?? photo.place;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead />
     <title>Jack Riddle · Photography</title>
     <style>
       :root { color-scheme: dark; }

@@ -5,6 +5,8 @@
 // fog, the valley, the rail's instruments) mount later in the named slots below, through
 // components/room/layers.ts, without changing this page's structure.
 import Room from '../../../components/room/Room.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import { content } from '../../../lib/content';
 import Compare from './_Compare.astro';
@@ -43,6 +45,7 @@ const payload = layerPayload();
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('australia', title)} />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={ground.dayHex} />
     <title>{title}</title>

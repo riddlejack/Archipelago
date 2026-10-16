@@ -21,7 +21,7 @@
 // Values are sRGB hex. The shader decodes them to linear light.
 
 export interface ChurchPhoto {
-  /** preview id (tools/triage/cache/thumbs/<id>.jpg, http://127.0.0.1:8774/img/thumbs/<id>.jpg) */
+  /** preview id (tools/triage/cache/thumbs/<id>.jpg, served by the choices server: holy-cities-door.astro THUMB) */
   id: string;
   file: string;
   alt: string;

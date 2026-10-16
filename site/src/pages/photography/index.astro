@@ -24,6 +24,7 @@ import Stage from './_home/_Stage.astro';
 import Viewer from './_home/_Viewer.astro';
 import { PLACES, journeyNumbers, place } from './_home/_home';
 import { scenes } from './_home/_stage-covers';
+import SiteHead from '../../components/SiteHead.astro';
 
 const list = scenes();
 const first = list[0];
@@ -46,6 +47,7 @@ const description = `Photographs by Jack Riddle: ${names.slice(0, -1).join(', ')
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={first.groundHex} />
     <title>Photography · Jack Riddle</title>

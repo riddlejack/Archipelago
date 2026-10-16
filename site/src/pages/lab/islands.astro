@@ -27,6 +27,8 @@ import { content } from '../../lib/content';
 import { HIDDEN_ROOMS } from '../../lib/live';
 import { CHROMES, DEFAULT as DEFAULT_CHROME, ENTERS, LOADINGS } from '../../islands/page/chrome';
 import MADE from '../../islands/page/fallbacks.json';
+import SiteHead from '../../components/SiteHead.astro';
+import { share } from '../../lib/share';
 import { CONTROLS, CONTROLS_TOUCH, CREDIT, FAULT, GLANCE, KEYS_MORE, LABELS, LIVE, ORDER, OWNER, PROMPT, ROOM_CREDIT, ROOM_OF, STANDING, WAKING, WHERE } from '../../islands/page/words';
 
 const rooms = ORDER.map((id) => {
@@ -59,10 +61,10 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <SiteHead share={share('islands', `Photography · ${OWNER}`)} />
     <meta name="robots" content="noindex" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#090b0e" />
-    <link rel="icon" href="data:," />
     <title>Photography · {OWNER}</title>
   </head>
   <body>

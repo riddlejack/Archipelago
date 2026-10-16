@@ -3,6 +3,8 @@
 // the sky: the grounds are declared per section in _room.ts; the generated layers (aurora, snow, frost, the sled team, the polar dial)
 // attach later through components/room/layers.ts without changing this page's structure.
 import Room from '../../../components/room/Room.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
 import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
 import Story from './_Story.astro';
@@ -64,6 +66,7 @@ const dayData = { weather: dayWeather(dayIds), lake: lakeIds, first: PHOTO.hole,
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('abisko', title)} />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content={amb.hex} />
     <title>{title}</title>

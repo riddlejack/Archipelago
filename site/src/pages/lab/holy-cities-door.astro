@@ -8,7 +8,9 @@
 // untouched as real <img> elements in the room's rows. What is sampled from them and what is drawn:
 // _holy-cities-door.ts (top) and _holy-cities-door-palette.ts.
 import { CHURCH, WALL } from './_holy-cities-door-palette';
-import { THUMB } from './_holy-cities-door';
+// the choices server's previews: a dev host, so it stays on this lab page (never shipped: tools/ship/cut.mjs) and
+// out of the shared module
+const THUMB = (id: string) => `http://127.0.0.1:8774/img/thumbs/${id}.jpg`;
 
 const row = (keys: string[], src: Record<string, { id: string; alt: string; w: number; h: number }>) => {
   const cells = keys.map((k) => ({ key: k, ...src[k], ar: src[k].w / src[k].h }));

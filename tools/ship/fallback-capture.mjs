@@ -75,6 +75,8 @@
 // Writes site/public/_islands/<name>/fallback/{wide,tall}.{avif,webp,jpg,mp4} and fallback.json (what was made and
 // how), and merges what the page needs into site/src/islands/page/fallbacks.json (which exist, the words' inks, the
 // arrival colour, a version for the addresses). Needs ffmpeg (libx264) on the PATH and the site's sharp.
+// fallback.json records each capture's address as a path (`/lab/islands/?island=...`), never the capturing server's
+// origin: the records ship with the site (round nine).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
@@ -965,8 +967,8 @@ for (const id of only) {
     detail[name] = descentOnly
       ? { ...was, descent: desc, problems: [...new Set([...(was.problems ?? []), ...problems])] }
       : tripOnly
-      ? { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, descent: desc, upMs: said.upMs, tier: said.tier, problems: [...new Set(problems)] }
-      : { made, address: said.url, window: [f.w, f.h], dpr: f.dpr, still, film: mov, descent: desc, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
+      ? { made, address: said.url.slice(base.length), window: [f.w, f.h], dpr: f.dpr, descent: desc, upMs: said.upMs, tier: said.tier, problems: [...new Set(problems)] }
+      : { made, address: said.url.slice(base.length), window: [f.w, f.h], dpr: f.dpr, still, film: mov, descent: desc, upMs: said.upMs, moved: said.moved, framed: said.framed, tier: said.tier, ink: said.ink, muted: said.muted, problems: [...new Set(problems)] };
     const sh = descentOnly ? { ...(entry[name] ?? {}) } : tripOnly ? { w: f.w, h: f.h } : { w: f.w, h: f.h, ...(said.ink ? { ink: said.ink, muted: said.muted } : {}), film: !!mov && !mov.dropped && existsSync(join(dir, `${name}.mp4`)) };
     // what the page needs for Enter on this picture: the film's length, his photograph and its crop (fallback.ts, THE DOOR)
     if (desc && !desc.dropped && (tripOnly ? sizesT.every((h) => existsSync(tfile(h))) : existsSync(dfile))) sh.descent = { s: desc.seconds, ...(desc.photo ? { photo: desc.photo, size: desc.photoSize, at: desc.position } : { colour: desc.colour }) };

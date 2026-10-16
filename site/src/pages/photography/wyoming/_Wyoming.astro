@@ -15,6 +15,8 @@
 // the water (the old cast scene is out of its slot unless ?cast=1), phones, and reduced
 // motion beyond the photograph and then still ground. Without WebGPU the photograph is the first screen of a plain page.
 import Room from '../../../components/room/Room.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
 import { groundPalette } from '../../../components/room/room';
 import WyomingCast from '../../lab/_WyomingCast.astro';
 import Rail from './_Rail.astro';
@@ -50,6 +52,7 @@ const hours = Object.fromEntries(
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('wyoming', title)} />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content={ground.dayHex} />
     <title>{title}</title>

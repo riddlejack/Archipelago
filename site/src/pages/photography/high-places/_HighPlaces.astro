@@ -7,6 +7,8 @@
 // (_HoldStill.astro) and the water ground lies under both sections from its foot (_lake.ts mounts the two lab pieces;
 // _WaterCall.astro is the water's own title). From Meteora on, the ground is still the plain live ambient.
 import Room from '../../../components/room/Room.astro';
+import SiteHead from '../../../components/SiteHead.astro';
+import { share } from '../../../lib/share';
 import { initialAmbient } from '../../../components/room/room';
 import { displayable } from '../../../lib/content';
 import StoryLake from './_StoryLake.astro';
@@ -37,6 +39,7 @@ const screenCss = `@media (min-width: 960px){${FULL_SCREEN.map((id) => `.room[da
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <SiteHead share={share('high-places', title)} />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content={amb.hex} />
     <title>{title}</title>
