@@ -1401,8 +1401,15 @@ async function build(
     const b = renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone: () => Promise<void> } }; gl?: WebGL2RenderingContext };
     if (backend === 'webgpu' && b.device) await b.device.queue.onSubmittedWorkDone();
     else if (b.gl) {
-      b.gl.readPixels(0, 0, 1, 1, b.gl.RGBA, b.gl.UNSIGNED_BYTE, new Uint8Array(4));
-      b.gl.finish();
+      // the read is only a fence: taken from the canvas's own buffer (8-bit RGBA, always readable so), not from the
+      // target three left bound for reading, a float one at the first frame ("invalid format and type combination",
+      // phones report R7); the binding put back as it was, so three's record of it holds
+      const gl = b.gl;
+      const was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+      gl.finish();
     }
   };
   /** Every hold settled (holds made while waiting count too), or HOLD_LIMIT_MS gone from when `from` resolves (the
