@@ -32,6 +32,7 @@ interface Attrs {
   update: (attribute: unknown, type: number) => void;
   get: (attribute: unknown) => { version?: number };
   delete: (attribute: unknown) => unknown;
+  has?: (attribute: unknown) => boolean;
 }
 interface Job {
   mesh: Mesh;
@@ -121,7 +122,10 @@ function makeUploader(ctx: IslandContext): Uploader {
       const next = j.left[0];
       if (next) {
         const [a, type] = next;
-        if (attrs!.get(a).version === undefined) {
+        // (asked without making an entry: one left empty by a frame that stopped at the budget would be taken for a
+        // made buffer by the dispose, which then destroys a buffer that is not there)
+        const made = strict && attrs!.has ? attrs!.has(a) && attrs!.get(a).version !== undefined : attrs!.get(a).version !== undefined;
+        if (!made) {
           const n = bytes(a);
           if (strict && spent > 0 && spent + n > BUDGET) break;
           attrs!.update(a, type);
