@@ -523,6 +523,16 @@ const photoWidths = JSON.stringify(Object.fromEntries(content.photos.map((p) => 
   .foot__sources a:focus-visible {
     color: var(--ink);
   }
+  /* WebKit (Safari, every browser on an iPhone) paints a see-through underline under more than one text shadow by
+     drawing the line out of a clip and offsetting its shadow back; the clip does not hold there, so the line landed
+     about 52 px lower, under "See this island live", and none showed under the link (phones report B4). An opaque
+     line takes WebKit's plain path: the same 45 % of the ink, laid on the void instead of let through. Chrome and
+     Firefox do not match the query and keep the line as it was. */
+  @supports (font: -apple-system-body) {
+    .foot__sources a {
+      text-decoration-color: color-mix(in srgb, currentColor 45%, #090b0e);
+    }
+  }
   /* the controls (Jack's words) a little apart from the credits, and the island's toy under them; both fade with
      the room's words (page.ts) */
   .foot__controls {
