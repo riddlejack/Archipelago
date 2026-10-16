@@ -109,6 +109,19 @@ const PATH_PX = 220;
  *  first, with the look-up's limit at 50 and 200: the furrow still shone as a line for its first third of a
  *  second, and by a second and a half the water was a braid. As they are, the rings are what is seen.) */
 const WAKE_LAID = { fine: 0.62, centre: 0.34, side: 0.22, apart: 1.9, long: 2.6, wait: 50, ring: 90, ringRadius: 0.62, ringDepth: 3 };
+/** The start of a fast drag (October 16, 2026). Laid as above, a fast drag's first third of a second was still a
+ *  fine bright line: the furrow is straight and the same all along, so its walls move the look-up the same way all
+ *  along it, and its stones' rings have not yet grown. Further on in a drag the rings behind the pointer are what is
+ *  seen; at its start there is nothing else. So for the first UNTIL seconds of a path the furrow is not laid, and
+ *  the stones come every RING px, RING_RADIUS times the size of the wake's own and RING_DEPTH of the wake's depth:
+ *  rings from the first frame. Those numbers make it press as much as the furrow and its stones together: the
+ *  first third's stretch differs from the water at rest by as much as it did at 0.33, 1 and 3 s (1.9, 4.2, 6.2
+ *  levels against 1.9, 3.8, 5.8; 2.4 deep and the wake's size, it was 1.2, 2.3, 2.9, and by three seconds the
+ *  water there was calmer than the rest of the wake). The furrow comes back from UNTIL to TO seconds (the stones
+ *  going back to the wake's own), and only where the pointer goes faster than V0 CSS px a second (whole from V1):
+ *  a slow drag, and the rest of every wake, are laid as above. (Measured headless at 1:1 on both waters, 2000 px
+ *  a second at moves 8 and 16 ms apart, on a clock held frame by frame: the session's hpwake-tools.) */
+const WAKE_YOUNG = { until: 0.33, to: 0.5, ring: 60, ringRadius: 2, ringDepth: 4.8, v0: 600, v1: 1200 };
 /** The look-up never moves further than this, image px across and rows up or down (a soft limit: the water's own
  *  rings, which move it by a fraction of these, are as they were; the fresh furrow's walls, which moved it by
  *  several times as much, are held to what a steep ripple gives back). */
@@ -129,19 +142,36 @@ export interface OneTune {
   depthMin: number;
   /** the wake as laid (false: the one furrow, as it was, and no limit on the look-up: ?wake=old) */
   laid: typeof WAKE_LAID | null;
+  /** the start of a fast drag (null: laid as the rest of the wake, as on October 8: ?wake=r8) */
+  young: typeof WAKE_YOUNG | null;
   limit: [number, number];
 }
 let tuned: OneTune | null = null;
 /** ?rky= ?rkx= (the reaches), ?rfar= ?rside= (the far shore's), ?rfrom= ?rto= ?rfars= (the settling), ?rdepth=
  *  ?rrad= ?rdpow= ?rdmin= (the wake), ?rstone=; ?wake=old (the one furrow), ?wfine= ?wcentre= ?wside= ?wapart=
- *  ?wring= ?wringd= (the wake as laid), ?rlu= ?rlv= (the look-up's limit) */
+ *  ?wring= ?wringd= (the wake as laid), ?wake=r8 (no start of its own) ?wyuntil= ?wyto= ?wyring= ?wyringr= ?wyringd= ?wyv0=
+ *  ?wyv1= (the start of a fast drag), ?rlu= ?rlv= (the look-up's limit) */
 export function oneTune(): OneTune {
   if (tuned) return tuned;
   const Q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
   const num = (key: string, d: number) => (Q.has(key) && Number.isFinite(Number(Q.get(key))) ? Number(Q.get(key)) : d);
   const from = num('rfrom', SETTLE[0]);
   const old = Q.get('wake') === 'old';
+  const yUntil = Math.max(0, num('wyuntil', WAKE_YOUNG.until));
+  const yV0 = Math.max(0, num('wyv0', WAKE_YOUNG.v0));
   tuned = {
+    young:
+      old || Q.get('wake') === 'r8'
+        ? null
+        : {
+            until: yUntil,
+            to: Math.max(yUntil + 0.01, num('wyto', WAKE_YOUNG.to)),
+            ring: Math.max(10, num('wyring', WAKE_YOUNG.ring)),
+            ringRadius: Math.max(0.2, num('wyringr', WAKE_YOUNG.ringRadius)),
+            ringDepth: num('wyringd', WAKE_YOUNG.ringDepth),
+            v0: yV0,
+            v1: Math.max(yV0 + 1, num('wyv1', WAKE_YOUNG.v1)),
+          },
     laid: old
       ? null
       : {
@@ -393,9 +423,14 @@ const touched = (v: number, took: boolean, now: number) => {
   // (within reach of the foot: where the stage's field is, whether or not the stage is live)
   if (!foot || v <= foot.v + ONE_BELOW + ONE_EDGE) touchS = now;
 };
-/** px of path since the last ring was laid, and when a path was last laid */
+/** px of path since the last ring was laid, when a path was last laid, and when this path began */
 let ringRun = 0;
 let laidAt = -1e12;
+let pathAt = -1e12;
+const ramp = (x: number, a: number, b: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 const onMove = (e: PointerEvent) => {
   // (Chrome sends a move with unchanged coordinates when the page moves under a resting pointer)
   const same = e.screenX === sx && e.screenY === sy;
@@ -437,24 +472,30 @@ const onMove = (e: PointerEvent) => {
         const bv = p.v - dv * short;
         // (the simulation deepens a stroke by its length over its radius: here by the path's, over the wake's own)
         const depth = (k.depth * (0.85 + 0.3 * Math.random()) * Math.min(1.6, len / k.radius)) / Math.min(1.6, (len * (1 - 2 * short)) / r);
+        // how much of the start of a fast drag this stroke is (WAKE_YOUNG): its time into the path, and the
+        // pointer's speed on the screen over it
+        const yg = t.young;
+        const y = yg ? (1 - ramp((now - pathAt) / 1000, yg.until, yg.to)) * ramp((Math.hypot(e.clientX - last.cx, e.clientY - last.cy) * 1000) / Math.max(1, now - last.at), yg.v0, yg.v1) : 0;
         // the furrow, and a ridge either side of it where its first crest would stand
         const off = r * laid.apart;
         const nu = (-dv / len) * off;
         const nv = (du / len) * off;
-        const c = depth * laid.centre;
-        const sd = -depth * laid.side;
-        for (const w of waters) {
-          took = w.stroke(au + nu, av + nv, bu + nu, bv + nv, r, sd) || took;
-          took = w.stroke(au, av, bu, bv, r, c) || took;
-          took = w.stroke(au - nu, av - nv, bu - nu, bv - nv, r, sd) || took;
+        const c = depth * laid.centre * (1 - y);
+        const sd = -depth * laid.side * (1 - y);
+        if (y < 0.99) {
+          for (const w of waters) {
+            took = w.stroke(au + nu, av + nv, bu + nu, bv + nv, r, sd) || took;
+            took = w.stroke(au, av, bu, bv, r, c) || took;
+            took = w.stroke(au - nu, av - nv, bu - nu, bv - nv, r, sd) || took;
+          }
         }
         // a small stone's dent now and then along the way: rings, from its first frame
         ringRun += len;
-        if (ringRun >= laid.ring) {
+        if (ringRun >= laid.ring + (yg ? (yg.ring - laid.ring) * y : 0)) {
           ringRun = 0;
           const ring = strokeAt((p.g + last.g) / 2, cell, t.stone, t);
-          const rr = Math.max(RADIUS_CELLS * cell, ring.radius * laid.ringRadius * (0.9 + 0.3 * Math.random()));
-          const rd = k.depth * laid.ringDepth * (0.7 + 0.6 * Math.random());
+          const rr = Math.max(RADIUS_CELLS * cell, ring.radius * laid.ringRadius * (yg ? 1 + (yg.ringRadius - 1) * y : 1) * (0.9 + 0.3 * Math.random()));
+          const rd = k.depth * (laid.ringDepth + (yg ? (yg.ringDepth - laid.ringDepth) * y : 0)) * (0.7 + 0.6 * Math.random());
           const side = (Math.random() - 0.5) * 1.2;
           for (const w of waters) took = w.drop(p.u + nu * side, p.v + nv * side, rr, rd) || took;
         }
@@ -464,6 +505,7 @@ const onMove = (e: PointerEvent) => {
   } else {
     // (a path begins: its first ring is laid a third of the way to the next)
     ringRun = (oneTune().laid?.ring ?? 0) * 0.66;
+    pathAt = now;
   }
   last = { ...p, cx: e.clientX, cy: e.clientY, at: now };
 };
