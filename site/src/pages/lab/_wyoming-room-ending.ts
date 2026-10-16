@@ -11,7 +11,7 @@
 //
 // The page is not held (it is the end of the page). Scrolling back up lets the live picture go in a short fade and
 // the strips are there under it.
-// Switches: ?ending=0 ?endSecs=2 ?endBack=45 (the eye, metres east of the foot's middle) ?endUp=5 (metres over the ground)
+// Switches: ?ending=0 ?endSecs=2 ?endBack= (the eye, metres east of the foot's middle; default as far as 2 m inside the sage's east end allows, at most 45, which was the default until r9-wyroom) ?endUp=5 (metres over the ground)
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getEvening } from './_wyoming-room-night';
 export interface EndingApi {

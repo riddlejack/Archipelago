@@ -38,7 +38,7 @@ import { mountRiverCamera, type RiverCamera } from './_wyoming-room-river-camera
 import { mountMove, type Move } from './_wyoming-room-move';
 import { mountIsland } from '../../islands/index';
 import makeDef, { setPoses, setSheetsBase } from '../../islands/wyoming/def';
-import { BEND_POSE } from '../../islands/wyoming/bend';
+import { BEND_POSE, BEND_RECT } from '../../islands/wyoming/bend';
 import { axes } from '../../islands/wyoming/views';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -307,14 +307,30 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
       first = false;
     }
   }
-  // THE GROUND'S EAST EDGE (the fire builder, October 9): the bend's ground ends about 218 m east of his pose (measured
-  // on the page: flat void past it), and the page runs on past that. Until the island's ground reaches further (an ask
-  // for the islands thread), a strip past the edge is drawn from the last `wrapN` strips of ground before it, again:
-  // the sage jumps at those seams (the track, the wind and the night are laid by the page's place and do not). ?wrap=0
-  const WRAP_N = num('wrapN', 3);
-  const edgeK = num('wrap', 1) !== 0 ? Math.floor((((z0 + num('edgeDz', 218)) * sinP - ctx.heightAt(xc, z0 + 200) * cosP - v0) * ppm) / SH) : 1e9;
+  // THE GROUND'S EAST EDGE (the fire builder, October 9; r9-wyroom, October 15). The page runs on past the bend's
+  // ground, so the strips past `edgeK` are drawn from ground before it. The SAGE ends at the cut's east edge (its
+  // bounds 0.6 m inside BEND_RECT: 199.4 m east of his pose), though the island's coarser ground runs on to about
+  // 218 m, where the fire builder measured the edge: so from 17,000 to 18,300 px the page showed bare earth, and the
+  // last `wrapN` strips it repeated were that earth with one band of sage, cut hard at 18,000 and 19,200 (his review 9,
+  // screenshots 3 and 4). Now edgeK is the last strip boundary above the sage's end where the ground stands highest
+  // across the page (`edgeDz`, default a metre inside the bounds), and every strip past it is the ground `total -
+  // edgeK * SH` px back up the page, ONE translation, not a cycle: one seam (at edgeK, under the fire's first row of
+  // photographs on this page) and none in the open, and the page's last window is exactly the window above edgeK, the
+  // one the ending's live camera starts from (setPath), so the ending's hand-over is unchanged in kind. The track,
+  // the wind and the evening are laid by the page's place; the trail's and the fire's taking-out read the page's place
+  // (stripShift). ?wrap=old the old cycle (edgeDz 218, wrapN 3); ?wrap=0 no wrap.
+  const WRAP_OLD = q.get('wrap') === 'old', WRAP_N = num('wrapN', 3);
+  const sageEast = BEND_RECT.east - 0.6 - BEND_POSE.east;
+  const edgeDz = num('edgeDz', WRAP_OLD ? 218 : sageEast - 1);
+  let edgeHigh = ctx.heightAt(xc, z0 + 200);
+  if (!WRAP_OLD) for (let i = -10; i <= 10; i++) edgeHigh = Math.max(edgeHigh, ctx.heightAt(xc + (i * W) / 20 / ppm, z0 + edgeDz));
+  const edgeK = q.get('wrap') !== '0' ? Math.floor((((z0 + edgeDz) * sinP - edgeHigh * cosP - v0) * ppm) / SH) : 1e9;
   const srcK = (k: number): number => (k < edgeK || edgeK < WRAP_N ? k : edgeK - WRAP_N + ((k - edgeK) % WRAP_N));
-  const vcOf = (k: number): number => v0 + ((srcK(k) + 0.5) * SH) / ppm;
+  /** how far back up the page (CSS px) strip k's ground is drawn from */
+  const shiftOf = (k: number): number => (WRAP_OLD ? (k - srcK(k)) * SH : k < edgeK ? 0 : Math.max(0, total - edgeK * SH));
+  const vcOf = (k: number): number => v0 + ((k + 0.5) * SH - shiftOf(k)) / ppm;
+  /** the strip being drawn's shiftOf: its plants' page y is their ground's plus this */
+  let stripShift = 0;
   const vcWin = v0 + (0.5 * H) / ppm;
   const placeRide = (vc: number, hh = H / ppm / 2): void => {
     const ty = yBluff, tz = (vc + ty * cosP) / sinP;
@@ -340,7 +356,11 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   const setPath = (foot: boolean): void => {
     if (!foot) { ({ A0, A1, d0, m0 } = pathTop); vcEnd = pathTop.vc; rollK = 1; return; }
     const vc = v0 + (Math.min(total, edgeK * SH) - H / 2) / ppm, a1: V3 = [xc, yBluff, (vc + yBluff * cosP) / sinP];
-    const ze = a1[2] + num('endBack', 45), eye: V3 = [xc, ctx.heightAt(xc, ze) + num('endUp', 5), ze];
+    // (r9-wyroom) the eye stands on the sage: at most 2 m inside its east end (sageEast), so the last view's lower half
+    // is the sage field, not the coarse bare ground past the cut that 45 m east of the foot stood on (the ending's
+    // "flat dark lower half"); ?endBack=45 the old eye (and the default under ?wrap=old)
+    const back = q.has('endBack') || WRAP_OLD ? num('endBack', 45) : Math.max(4, Math.min(45, z0 + sageEast - 2 - a1[2]));
+    const ze = a1[2] + back, eye: V3 = [xc, ctx.heightAt(xc, ze) + num('endUp', 5), ze];
     const d = Math.min(300, Math.max(30, (a1[0] - eye[0]) * f0[0] + (a1[1] - eye[1]) * f0[1] + (a1[2] - eye[2]) * f0[2]));
     A1 = a1; d0 = d; A0 = [eye[0] + f0[0] * d, eye[1] + f0[1] * d, eye[2] + f0[2] * d]; m0 = focal0 / d; vcEnd = vc; rollK = 0;
   };
@@ -662,7 +682,7 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
     each(PLANT_RE, (m, a, o) => {
       const lx = a[o], ly = a[o + 1], lz = a[o + 2];
       const xw = e[0] * lx + e[4] * ly + e[8] * lz + e[12], yw = e[1] * lx + e[5] * ly + e[9] * lz + e[13], zw = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
-      const fy = (zw * sinP - yw * cosP - v0) * ppm, T = trailAt(fy);
+      const fy = (zw * sinP - yw * cosP - v0) * ppm + stripShift, T = trailAt(fy);
       if (T.on < 0.02) return false;
       const rr = radius.get(key(lx, lz)); if (rr !== undefined) radii.push(rr);
       const fx = W / 2 + (xw - xc) * ppm, r = Math.min(1.2, Math.max(0.25, (rr ?? 0.6) * CROWN)) * ppm;
@@ -806,12 +826,13 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
         break;
       }
       const a = performance.now(); performance.mark(`strip ${p.k} ${name}`); await f(); log[name + 'Script'] = performance.now() - a; await gpuDone(); log[name] = performance.now() - a; log[name + 'At'] = a; };
+    stripShift = WRAP_OLD ? 0 : shiftOf(p.k);
     placeRide(vcOf(p.k), SH / ppm / 2);
     await choose();
     const a0 = performance.now();
     log.big = bigSage(p.k);
     log.removed = offTrail(p.k);
-    log.cleared = night.clear(p.k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm]);
+    log.cleared = night.clear(p.k, sage, (xw, yw, zw) => [W / 2 + (xw - xc) * ppm, (zw * sinP - yw * cosP - v0) * ppm + stripShift]);
     const rows = trailRows(p.k);
     log.mapMs = performance.now() - a0;
     const wk = river ? wet(p.k) : 0, waterBack = wk ? hideWater() : null;
