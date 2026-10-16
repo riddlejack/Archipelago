@@ -1,11 +1,29 @@
-// Wyoming's own flight to his vantage on the bluff's lip (the manual in types.ts, DESCENT, THE PATH): out over the
-// river first, then a slow pull back along his line of sight onto the tripod. Round seven (October 12): from his start
-// view (page/starts.ts, the eye over the east bluff 50 m south of the vantage, a big spruce at the view's right) the
-// engine's own flight (a straight ease to the vantage) turned right toward it and flew through the bluff's spruce, the
-// tree filling the frame for about a tenth of the flight. High places met the same fault with an island-own path
+// Wyoming's own flight to his vantage on the bluff's lip (the manual in types.ts, DESCENT, THE PATH). From his start
+// view (page/starts.ts: the eye 8.5 m over the east bluff, 49 m south of the vantage and 10.5 m behind his line, a big
+// spruce 5 m off at the view's right, the riders' trail between the eye and the river) the engine's own flight (a
+// straight ease to the vantage) turned right toward it and flew through the spruce, the tree filling the frame for
+// about a tenth of the flight (round seven, October 12). High places met the same fault with an island-own path
 // (high-places/descent-path.ts); this is the same idea on the bend.
 //
-// The flight, built once when Enter is pressed (`createDescentPath`), on the gate frame (east, north, up):
+// THE DIRECT FLIGHT (round ten, October 16; `buildDirectFlight`, the default). Jack, review 10: Enter was too harsh, and its flight strayed needlessly wide. Round seven's flight (below) flew 164 m for a 50.5 m move, 65 m
+// off the straight line, at up to 111 m/s. This one, built once when Enter is pressed (`createDescentPath`):
+//   course  the straight way across the ground from the eye to the vantage, every STEP metres;
+//   height  the eye's (or the climb's top) easing to the settle's top, never under what stands along the course needs:
+//           NEED (below), the riders' band kept RIDER_GAP off (7 m over their trail), and the sight: a crown at least
+//           SIGHT_H tall, nearer than SIGHT_D and in the window (as wide as ASPECT, the view as it will be there) kept
+//           under the window's lower edge. Dilated and blurred along the course as NEED is. Where the eye stands lower
+//           than that it rises straight up first (from his start view 5 m, the spruce slipping out under the frame);
+//   settle  round a corner of at most CORNER metres into a fall straight down onto the tripod, from what stands at
+//           the vantage needs (4.5 m: the riders' trail passes 4.8 m behind it; the fall keeps their band as far off
+//           as the vantage does).
+// The view eases over the whole flight (VIEW_P) from the eye's own to the line to a point LOOK metres out on his line
+// of sight, which from the course is within a degree or two of his: the window hardly turns (6.6 degrees from his
+// start view). The pace and the carried turn are round seven's (onTheClock). The last pose is the vantage exactly, as
+// before, so the cut, the cover and the room's arrival are unchanged. From his start view: 58.6 m flown in 3.5 s, peak
+// 35.7 m/s, least gaps (gapsOf) over the ground 6.5 m, to the crowns 3.5 m (the eye's own, at the start), to the
+// riders 3.8 m (the vantage's own).
+//
+// ROUND SEVEN'S FLIGHT (`buildFlight`, ?wyenter=old), on the gate frame (east, north, up):
 //   out     from the eye the shortest way out to open river (a point over water with water OPEN_R all round; none when
 //           the eye is already high over the slab, or when that river is not on the way: DETOUR), never lower than
 //           what stands round it needs (NEED below);
@@ -14,24 +32,24 @@
 //   in      the landing, the same from every start but for its side: a quarter turn of radius ARC over the river that
 //           leaves the camera on his line PULL metres out, travelling back along it, then the pull back: the last PULL
 //           metres straight back along his line of sight onto the tripod, the height easing from the door's
-//           (DOOR_DH over his eye) down to his eye's. From his start view the eye looks west over the bend as his
-//           photograph does, so the whole flight translates under a view that hardly turns: out over the crest and
-//           the water, north up the river, back onto the lip.
-// The pull back is the landing because his line of sight from the lip crosses only the cut bank and the river (his
+//           (DOOR_DH over his eye) down to his eye's. From his start view the whole flight translates under a view
+//           that hardly turns: out over the crest and the water, north up the river, back onto the lip.
+// The pull back was the landing because his line of sight from the lip crosses only the cut bank and the river (his
 // photograph: nothing stands between), so the camera backs along it facing his view and in the last second nothing
 // in the window turns or slides across it: only the frame's edges widen to his.
 //
-// NEED (what the flight keeps over, out of the landing): the ground by G_CLEAR; each crown as the island draws it
-// (trees.bin's radius x 1.35 + 0.3 m, the top 10 % higher: the spruce's needles reach past the lidar's cone) by the
-// cone's surface T_MARGIN metres out, plus T_CLEAR; the riders' trail (data/riders.json) as RIDER_H metres standing
-// within RIDER_R of it, plus R_CLEAR (the file walks the crest the flight crosses). Dilated and blurred along the
-// course over about 16 m, so the flight rises before what it passes. Where the eye stands lower than it needs (in
-// the sage, under the trees) it rises straight up first.
-// The view: from the eye's own heading and pitch, eased over the first VIEW_P of the flight to the line to a point on
-// his line of sight LOOK metres out, then that line to the end (on the pull back it is his line exactly). The pace:
-// metres per second in proportion to the root of the camera's height over the ground (at least FLOW_H), eased with
-// no speed and no acceleration at either end; when the start view's slow turn is running at Enter its speed is
-// carried in and dies away over a third of a second, as the engine's own flight does.
+// NEED (what both flights keep over; round seven's out of its landing): the ground by G_CLEAR; each crown as the
+// island draws it (trees.bin's radius x 1.35 + 0.3 m, the top 10 % higher: the spruce's needles reach past the lidar's
+// cone) by the cone's surface T_MARGIN metres out, plus T_CLEAR; the riders' trail (data/riders.json) as RIDER_H
+// metres standing within RIDER_R of it, plus R_CLEAR (the file walks the crest the flight crosses). Dilated and blurred
+// along the course over about 16 m, so the flight rises before what it passes. Where the eye stands lower than it
+// needs (in the sage, under the trees) it rises straight up first.
+// The view (round seven's): from the eye's own heading and pitch, eased over the first VIEW_P of the flight to the
+// line to a point on his line of sight LOOK metres out, then that line to the end (on the pull back it is his line
+// exactly). The pace (both): metres per second in proportion to the root of the camera's height over the ground (at
+// least FLOW_H), eased with no speed and no acceleration at either end; when the start view's slow turn is running at
+// Enter its speed is carried in and dies away over a third of a second, as the engine's own flight does.
+// For the checks: window.__wyFlight (the flight as built: samples, kind, gaps()) and window.__wyGround.
 // ?descentpath=engine flies the engine's straight flight (bend.ts).
 import type { DescentFrom, DescentPose, IslandContext } from '../types';
 
