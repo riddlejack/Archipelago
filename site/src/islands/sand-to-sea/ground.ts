@@ -11,7 +11,7 @@ import {
 } from 'three/tsl';
 import { type CapeSheets, capeDaylight, capeInside, capeSurface } from './cape-ground';
 import { ANISO, FP_OLD } from '../footprint';
-import { CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
+import { CLIFF2_OLD, CLIFF_OLD, CLIFF_SHADE_OLD, rockSurface } from './rock';
 import { type RippleDirections, SAND_BOUNCE, SAND_SKY_SHARE, SHEEN, noiseTaps, rippleDirectionSheet, sandSurface } from './sand';
 
 /** The cuts: `t` the Tinfou-sized cut (the default), `a` the arc left to right, `b` the arc front to back. */
@@ -122,6 +122,18 @@ const RIB_SWITCH = typeof location !== 'undefined' && new URLSearchParams(locati
 const _gq = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 const LAB_CAPEK = _gq.get('capek') === '0' ? 0 : 1;
 const GDBG = _gq.get('gdbg');
+const _ff = (_gq.get('facefill') ?? '').split(',').map(Number);
+/** Round nine, second pass (r9-cliff2): the cape's faces lit as rough stone, their shade warm, as his photographs have
+ *  them (createGroundMaterial, the faces' shade). `?facefill=old` (or `?cliff2=old`) as before; lab: ?facefill=r,g,b
+ *  (the warm light a face turned from the sun takes back, a share of its colour), ?faceskykeep= (the sky's share kept
+ *  there), ?facefillto= (the incidence it is gone by), ?faceflat= (the share of the sun's light on a ramp), ?faceflatto=
+ *  (the incidence the ramp is whole by); ?gdbg=ndl (the sun's incidence, red lit, green turned away), ?gdbg=fshade */
+const FACE_FILL_OLD = CLIFF2_OLD || _gq.get('facefill') === 'old';
+const FACE_FILL: [number, number, number] = _ff.length === 3 && _ff.every(Number.isFinite) ? (_ff as [number, number, number]) : [0.22, 0.2, 0.165];
+const FACE_SKY_KEEP = Number(_gq.get('faceskykeep') ?? 0.7);
+const FACE_FILL_TO = Number(_gq.get('facefillto') ?? 0.35);
+const FACE_FLAT = Number(_gq.get('faceflat') ?? 0.5);
+const FACE_FLAT_TO = Number(_gq.get('faceflatto') ?? 0.35);
 
 export function createGroundMaterial(o: GroundOptions) {
   const { xs, zs } = slabCoords(o.layout, o.L, o.W);
@@ -221,6 +233,25 @@ export function createGroundMaterial(o: GroundOptions) {
   // (the kerb at the cape's stone's own value: a pale line along every road read as paint once the stone was his grey)
   color = mix(color, cape ? vec3(0.26, 0.25, 0.235) : vec3(0.6, 0.57, 0.5), kerb.mul(0.85));
   const normal = normalize(mix(mix(rockNormal, sand.normal, sandK), macroNormal, road));
+  // The faces' shade (round nine, r9-cliff2). The long blue-grey smears down the cape's lit faces, darkest by the
+  // plants up top (Jack, review 9: they looked like a cliff fault, not a deliberate shadow), are the light alone: on a mid grey (?gdbg=grey) they are all there, in the stone's colour (?gdbg=albedo)
+  // nearly none; the terminator, the sun's shadow map, the stone's normal and the water streaks each change them by
+  // under 3% (?gshadow=term, ?gshadow=0, ?gdbg=flatn, ?streaks=0, from the jack-review's view -150,10,450). They have no
+  // caster. The faces stand mostly square to the evening sun (incidence 0.6 to 0.8), and the half-metre survey's ribs
+  // and grooves down them turn a little from it: Lambert takes a groove at 0.3 to under half its neighbours' light,
+  // and what is left there is more the day's blue sky than the sun, so each groove is a soft blue-grey line. Two
+  // things, both on the limestone's faces only (rock.face, off the cape's sheets and the sand):
+  //  - its stone is rough, and rough stone lit from the side does not darken as fast as Lambert has it (Oren and
+  //    Nayar): the sun's light on a face is mixed half with a ramp that is whole by 20 degrees of incidence, scaled so
+  //    a face at 0.7 keeps its light (receivedShadowNode, below; the terminator and cast shadows stay as they were);
+  //  - a side turned from the sun faces the lit rock beside it and is lit by it: his 1242 has the shaded faces at
+  //    146 128 103 against the lit at 202 179 149, warmer than the lit, not bluer. So over the first 20 degrees either
+  //    side of turning away it takes back a warm grey share of its colour and keeps 70% of the sky.
+  // From -150,10,450 on a face: the streaks' energy across the face (column profile, 5 to 80 px) 2.6 to 1.5, the
+  // darkest eighth 29 to 18 code values under the median and 6.8 to 4.1 bluer than the rest; the mean 164 to 166.
+  const faceShade = cape && !FACE_FILL_OLD
+    ? float(1).sub(smoothstep(0.0, FACE_FILL_TO, dot(normal, sand.uniforms.sun))).mul(rock.face).mul(float(1).sub(capeK)).mul(float(1).sub(sandK))
+    : null;
 
   const m = new THREE.MeshPhysicalNodeMaterial();
   m.colorNode = color;
@@ -234,14 +265,16 @@ export function createGroundMaterial(o: GroundOptions) {
   // face among dunes sees little sky and a great deal of lit sand, so the sand takes only a share of the fill and is
   // given its neighbours' warm bounce instead.
   m.aoNode = mix(float(1), float(o.sandSkyShare ?? SAND_SKY_SHARE), sandK).mul(cape ? mix(float(1), float(cape.skyShare), capeK) : float(1))
-    .mul(o.relShade ? mix(o.relShade.sky, float(1), sandK) : float(1)); // (the relief's sky: gully floors and joints see less)
+    .mul(o.relShade ? mix(o.relShade.sky, float(1), sandK) : float(1)) // (the relief's sky: gully floors and joints see less)
+    .mul(faceShade ? mix(float(1), float(FACE_SKY_KEEP), faceShade) : float(1)); // (the faces' shade: below)
   // (the gravel beside the dunes stands in that bounce as well: its shaded sides are warm, not slate)
   m.emissiveNode = sand.emissive.mul(sandK).mul(float(1).sub(wet)).add(sand.color.mul(vec3(...SAND_BOUNCE)).mul(sandK))
     .add(rock.color.mul(vec3(0.06, 0.03, 0.01)).mul(dusting).mul(float(1).sub(sandK)))
     .add(cape ? cape.bounce.mul(capeK) : vec3(0)) // (the cape's: its share of the sky's light given back warm, cape-ground.ts)
     // (and the faces' (round five): the light the sunlit cape throws back into them, as the cape's ground has it. Under
     // the dome's blue sky alone a shaded face read mauve; his faces in shade are a warm grey)
-    .add(cape ? rock.color.mul(vec3(0.1, 0.075, 0.04)).mul(capeDaylight).mul(rock.face).mul(float(1).sub(capeK)) : vec3(0));
+    .add(cape ? rock.color.mul(vec3(0.1, 0.075, 0.04)).mul(capeDaylight).mul(rock.face).mul(float(1).sub(capeK)) : vec3(0))
+    .add(faceShade ? rock.color.mul(vec3(...FACE_FILL)).mul(capeDaylight).mul(faceShade) : vec3(0));
   // A soft terminator. The shadow map is drawn from the 2 m mesh's faces turned from the sun (lit faces are culled
   // from it), so a face turned from the sun reads its own depth back and breaks into a dotted lattice; the half-metre
   // sheet's normal can call such a face lit (at a crisp brink it did, all along every slip face). So direct light
@@ -273,7 +306,13 @@ export function createGroundMaterial(o: GroundOptions) {
   const kept = cape ? mix(float(1), cape.sunKept, capeK) : float(1);
   // (and the relief's own shade on the cape: what stands up-sun of a ledge's foot, a wall's or a crag's, at 0.5 m)
   const relSun = o.relShade ? mix(o.relShade.sun, float(1), sandK) : float(1);
-  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept).mul(relSun));
+  // (and the faces' stone is rough, the faces' shade above: the grooves on a sunlit face keep more of the sun. Nothing
+  // where the sun is shadowed or turned away: a cast shadow and the terminator stay as they were)
+  const ndl = dot(normal, sand.uniforms.sun);
+  const faceFlat = faceShade !== null && FACE_FLAT > 0
+    ? mix(float(1), ndl.mul(1 - FACE_FLAT).add(smoothstep(0.0, FACE_FLAT_TO, ndl).mul(FACE_FLAT)).div(ndl.max(0.02)).div(1 - FACE_FLAT + FACE_FLAT / 0.7), rock.face.mul(float(1).sub(capeK)).mul(float(1).sub(sandK)))
+    : float(1);
+  m.receivedShadowNode = Fn(([shadow]: any[]) => shadow.mul(terminator).mul(rough).mul(kept).mul(relSun).mul(faceFlat));
   // (lab, r9-cliff: ?gshadow=0 the map's shadow left out, ?gshadow=term the terminator alone left out, ?gdbg=grey the
   // ground's light on a mid grey; ?gdbg=flatn the ground lit on the mesh's own normal)
   if (_gq.get('gshadow') === '0') m.receivedShadowNode = Fn(() => terminator.mul(rough).mul(kept).mul(relSun));
@@ -288,7 +327,8 @@ export function createGroundMaterial(o: GroundOptions) {
       : GDBG === 'kept' ? vec3(kept) : GDBG === 'up' ? vec3(upright) : GDBG === 'nyf' ? vec3(abs(facet.y)) : GDBG === 'ny' ? vec3(normalWorldGeometry.y)
       : GDBG === 'nys' ? vec3(normalWorld.y) : GDBG === 'macro' ? vec3(macroNormal.y) : GDBG === 'emis' ? (m.emissiveNode as any)
       : GDBG === 'sandk' ? vec3(sandK) : GDBG === 'wet' ? vec3(wet) : GDBG === 'kerb' ? vec3(kerb) : GDBG === 'road' ? vec3(road)
-      : GDBG === 'dusting' ? vec3(dusting) : GDBG === 'mixc' ? rockColor : GDBG === 'face' ? vec3(rock.face) : vec3(1, 0, 1);
+      : GDBG === 'dusting' ? vec3(dusting) : GDBG === 'mixc' ? rockColor : GDBG === 'face' ? vec3(rock.face) : GDBG === 'ndl' ? vec3(saturate(dot(normal, sand.uniforms.sun)), saturate(dot(normal, sand.uniforms.sun).negate()), 0)
+      : GDBG === 'fshade' ? vec3(faceShade ?? float(0)) : vec3(1, 0, 1);
     m.outputNode = vec4(v, 1);
   }
   // (what the material fills in after it is made: the reveal waits for it, def.ts)

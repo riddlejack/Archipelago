@@ -107,6 +107,10 @@ const _sk = (_q.get('streakdark') ?? '').split(',').map(Number);
 const STREAK_DARK: [number, number, number] = _sk.length === 3 && _sk.every(Number.isFinite) ? (_sk as [number, number, number])
   : CLIFF_SHADE_OLD ? [0.4, 0.415, 0.44] : [0.82, 0.8, 0.77];
 const STREAK_BROAD = Number(_q.get('streakbroad') ?? (CLIFF_SHADE_OLD ? 0.6 : 0.3));
+/** Round nine, second pass (r9-cliff2; the jack-review of October 16: "thin, evenly spaced horizontal lines like ruled
+ *  paper" across the cape's faces at 1:1). `?cliff2=old` puts every change of that pass back; `?rules=old` this one. */
+export const CLIFF2_OLD = _q.get('cliff2') === 'old';
+const RULES_OLD = CLIFF2_OLD || _q.get('rules') === 'old';
 const FACE_CREAM: [number, number, number] = [0.415, 0.375, 0.26];
 const FACE_GREY: [number, number, number] = [0.325, 0.312, 0.252];
 const CC0_K = [{ fine: 1.6, cliff: 0.5 }, { fine: 0.55, cliff: 0.5 }, { fine: 0.4, cliff: 0.4 }];
@@ -188,6 +192,16 @@ export function rockSurface(o: RockOptions) {
       // face's stone, the cape's tops keep theirs. (The plants are gated on the same measure, round eight.)
       const faceC = CLIFF_SHADE_OLD || !o.upright ? cliff
         : cliff.max(smoothstep(0.8, 0.52, inUp)).max(float(1).sub(inBroad).mul(inLime));
+      // The ruled lines (round nine, r9-cliff2). Two things drew thin, evenly spaced horizontals across every face of the
+      // cape: the beds' open joints below (a dark line and a lit lip at each bed's foot, beds 3.4 m thick whose thickness
+      // follows the dip alone, so they run parallel and evenly, open over 16 m stretches), and the photographed cliff
+      // set's occlusion (marble_cliff_03: three or four through-going bedding joints a tile, laid at 2.4, 19 and 88 m,
+      // so the same lines repeat at each size; at 50 m they read as brickwork). His photographs of the cape (008, the
+      // hairpins) show massive limestone with fractures every way and no bedding lines. So on the limestone the joints
+      // and the beds' tone steps are let go, and its faces take the worn set's tone (pits and grit, no direction); the
+      // cliff set's relief stays in the normal, where it reads as blocks. The foothills' ochre walls keep their beds.
+      const faceTn = RULES_OLD ? faceC : faceC.mul(float(1).sub(inLime));
+      const bedsK = RULES_OLD ? float(1) : float(1).sub(inLime);
       // a size shows while its blocks (about a tenth of a tile) are wider than a few pixels, and gives way to the next
       const seen = (size: number) => smoothstep(1.0, 3.0, float(size * 0.1).div(footprint));
       // The stone (round three, B4). The grown tile is a net of tilted shards with an RMS slope over 1: laid at three sizes
@@ -231,7 +245,7 @@ export function rockSurface(o: RockOptions) {
         const height = hOf(x.tile).mul(w.x).add(hOf(y.tile).mul(w.y)).add(hOf(z.tile).mul(w.z));
         // the tone: the grown tile's colour, or the sets' luminance about its mean with their crevices' occlusion
         const toneOf = (t: any) => (cc0
-          ? vec3(mix(t.y.mul(mix(float(1), t.w.div(STONE.wornAo), 0.5)), t.x.mul(mix(float(1), t.z.div(STONE.cliffAo), 0.5)), faceC))
+          ? vec3(mix(t.y.mul(mix(float(1), t.w.div(STONE.wornAo), 0.5)), t.x.mul(mix(float(1), t.z.div(STONE.cliffAo), 0.5)), faceTn))
           : t);
         const tone = toneCounts ? toneOf(x.tone).mul(w.x).add(toneOf(y.tone).mul(w.y)).add(toneOf(z.tone).mul(w.z)).mul(2) : vec3(1);
         return { slope, height, tone };
@@ -261,8 +275,8 @@ export function rockSurface(o: RockOptions) {
       const bedTone = fract(sin(bedId.mul(12.9898)).mul(43758.5453)).sub(0.5);
       const open = smoothstep(-0.15, 0.45, noise.at(p.x.mul(0.06).add(bedId.mul(17.31)), p.z.mul(0.06).add(bedId.mul(29.77))).z);
       const jointSeen = smoothstep(1.0, 3.0, float(0.9).div(footprint));
-      const joint = float(1).sub(smoothstep(0.0, 0.09, bedAt).mul(smoothstep(1.0, 0.88, bedAt))).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1);
-      const ledge = smoothstep(0.09, 0.2, bedAt).mul(smoothstep(0.34, 0.2, bedAt)).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1); // the lip
+      const joint = float(1).sub(smoothstep(0.0, 0.09, bedAt).mul(smoothstep(1.0, 0.88, bedAt))).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1).mul(bedsK);
+      const ledge = smoothstep(0.09, 0.2, bedAt).mul(smoothstep(0.34, 0.2, bedAt)).mul(open).mul(faceC).mul(jointSeen).mul(RDBG.has('nojoint') ? 0 : 1).mul(bedsK); // the lip
       const n = normalize(N.add(slope.mul(0.85)).add(vec3(0, ledge.mul(0.5), 0)));
 
       // colour
@@ -343,7 +357,7 @@ export function rockSurface(o: RockOptions) {
       outFace.assign(faceK);
       if (RDBG.has('notone')) tone = vec3(1);
       const rockColor = stone.mul(tone)
-        .mul(float(1).add(bedTone.mul(RDBG.has('nobed') ? 0 : 0.13)))
+        .mul(float(1).add(bedTone.mul(RDBG.has('nobed') ? 0 : 0.13).mul(bedsK)))
         .mul(float(1).sub(saturate(joint.mul(cc0 ? (LIME_R5 ? mix(float(0.26), float(0.36), faceK) : 0.26) : 0.5)
           .add(streak.mul(mix(float(0.2), float(0), faceK))).add(hollow).add(faceJoint.mul(0.45)))))
         .mul(mix(vec3(1), vec3(...STREAK_DARK), faceStreak))
