@@ -46,6 +46,10 @@ const items = HOW.map((h) => ({ ...h, p: content.photos.find((x) => x.id === h.p
 
 <script>
   const root = document.querySelector<HTMLElement>('.room[data-room="australia"]');
+  // The rail's dates link to #visit-australia (Room.astro's contract: a room with its own layout gives each visit's
+  // first photograph that id); here, the opener's photograph. Without it a click on the dates only added the hash.
+  const visitFirst = root?.querySelector<HTMLElement>('.scroll figure[data-set="australia"]');
+  if (visitFirst && !document.getElementById('visit-australia')) visitFirst.id = 'visit-australia';
   const rail = root?.querySelector<HTMLElement>('[data-au-rail]');
   const now = root?.querySelector<HTMLElement>('[data-room-now]');
   const aside = root?.querySelector<HTMLElement>('.rail');
