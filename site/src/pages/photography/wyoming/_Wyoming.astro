@@ -343,6 +343,17 @@ const hours = Object.fromEntries(
     --ink-muted: #f1ede0;
     --accent: #fbf3d6;
   }
+  /* (p-wyoming; the same fault beside B3) and under 960 px the rail's head (the title, the ranch's line, the dates)
+     takes the light inks it already has on a wider window (above, r10-wyroom): in the day inks it was 3.0:1 (title and
+     line, #22200f) and 1.5:1 (the dates, #504e3b) on the olive; now 5.2:1 and 4.6:1. Over the river's stones (the
+     WebGPU path at 402 px) the light inks keep 4.5:1 on 50 to 56 % of the pixels, the day inks on 30 and 3 %. */
+  @media (max-width: 959px) {
+    .room[data-room='wyoming'] .rail {
+      --ink: #fdfbf3;
+      --ink-muted: #f1ede0;
+      --accent: #fbf3d6;
+    }
+  }
   /* The rail's inks are chosen from the painted ground under it (_ink.ts) and switch at once: no easing on them,
      which would put a half-way grey on the ground. */
   .room[data-room='wyoming'] .rail {
