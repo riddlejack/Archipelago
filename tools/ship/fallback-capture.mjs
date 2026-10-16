@@ -126,13 +126,11 @@ const FRAMINGS = {
   // ends on a colour has no crop, but its path may fit its last pose to the window (Sand to sea's roomFrame: the lamp's
   // place and the lens from the window and the rail), so at 2:1 its lens closes to 1.14x narrower than at 5:3 by the
   // cover (trip-match.mjs at 2000 x 1200: 1.02 at a quarter, 1.06 and over at half). So it gets both films too, shown
-  // whole, each window the film recorded nearest its own aspect (COLOUR_UPTO: the two aspects' geometric mean).
+  // whole (object-fit cover) at the same aspects as the others: a film narrower than the window would be cropped top
+  // and bottom and start 1.045x (16:9) closer than the poster, a step at the crossfade.
   'trip-a': { w: 2040, h: 1200, dpr: 2, touch: false, css: '', only: 'descent', overscan: [0.5, 1.7], upTo: 1.7, sizes: 'a' },
   'trip-b': { w: 2400, h: 1200, dpr: 2, touch: false, css: '', only: 'descent', overscan: [1.7, 4], upTo: null, sizes: 'b' },
 };
-/** The widest window a colour descent's trip-a serves: between its 1.7 and trip-b's 2:1, each window takes the film
- *  recorded nearest its own aspect (a colour's film is shown whole, cropped to the window like the poster). */
-const COLOUR_UPTO = Math.round(Math.sqrt((FRAMINGS['trip-a'].w / FRAMINGS['trip-a'].h) * (FRAMINGS['trip-b'].w / FRAMINGS['trip-b'].h)) * 1000) / 1000;
 /** A safety cap on a still's bytes; the SSIM match decides below it. */
 const STILL_MAX = 900 * 1024;
 /** The poster's heights in device px (2:1 each; fallback.ts and islands.astro pick by the window), and each one's cap. */
@@ -978,7 +976,7 @@ for (const id of only) {
       sh.bytes = sizesT.map((h) => desc.sizes[h]); // trip.ts takes a smaller film on a slow link by these
       if (f.overscan) {
         // trip.ts: the widest window aspect this film serves, and how to find each window's part of each frame
-        sh.upTo = desc.colour && f.upTo != null ? COLOUR_UPTO : f.upTo;
+        sh.upTo = f.upTo;
         if (desc.lens) sh.lens = (({ fit, ...l }) => l)(desc.lens);
         else if (desc.steps) sh.steps = desc.steps; // a colour's film: its frames' progress, for __trip.frame
       }
