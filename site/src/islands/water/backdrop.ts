@@ -26,6 +26,9 @@
 // it under OPEN_GRAZE[0] degrees down to the water, none over OPEN_GRAZE[1]), so a low view has one sea and the
 // orbit, which looks down on the slab as a cut diorama, keeps its edge. The walls along an open side go with it
 // (their bright rim drew the crests' line along the side from a low eye).
+// An island whose sea is a box (`water.box`, round nine: Sand to sea) has no such
+// fade: from a low eye its sea ended some 60 m short of the slab's edge in a band of sky over the bare cut, with no
+// side of water; as a box the surface runs to the edge and the walls stand under it, a straight top edge on the sky.
 //
 // The backdrop: what the engine draws behind the slab along the ray, the dome (ctx.sky.at) or, with none, the void
 // at the same pixel of the window (scene.backgroundNode). An island that lays its own sky over that (a dusk dome,
@@ -36,6 +39,13 @@ import { If, cameraPosition, float, max, min, mix, normalize, positionWorld, scr
 import type { NodeMaterial } from 'three/webgpu';
 import type { IslandContext, TslNode } from '../types';
 import type { Solver } from './solver';
+
+/** The sea as a box (`water.box`, round nine): no open sides' fade, so the surface and the cut walls stand to the
+ *  slab's edge from every eye. `?waterbox=0` the fade as before, `?waterbox=1` the box on any island. */
+export function seaIsBox(ctx: IslandContext): boolean {
+  const lab = ctx.query.get('waterbox');
+  return lab === '1' || (lab !== '0' && ctx.def.water?.box === true);
+}
 
 /** The open sides' fade: metres before the side, and the eye's angle down to the water (degrees) over which it goes. */
 export const OPEN_FADE = 60;
@@ -91,7 +101,7 @@ export function fadeToBackdrop(ctx: IslandContext, material: NodeMaterial, draw:
  *  low the eye looks at the water there; null without a dome or an open side (lab: ?openfade=off). */
 export function openFadeOf(ctx: IslandContext, solver: Solver): (() => TslNode) | null {
   const E = solver.edges;
-  if (ctx.sky.shown === null || !(E.px || E.mx || E.pz || E.mz) || ctx.query.get('openfade') === 'off') return null;
+  if (ctx.sky.shown === null || !(E.px || E.mx || E.pz || E.mz) || ctx.query.get('openfade') === 'off' || seaIsBox(ctx)) return null;
   const [OX, OZ] = solver.origin;
   const W = solver.nx * solver.dx;
   const D = solver.ny * solver.dx;

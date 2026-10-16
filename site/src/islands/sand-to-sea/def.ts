@@ -377,6 +377,10 @@ export async function loadSandToSea(layout: Layout = 't', q = new URLSearchParam
       // the fourth as well, where the cut's own side meets the sea beside the cape (the land there takes no swell:
       // the sponge acts only over still water)
       openEdges: capeOnly ? ['-x', '+x', '-z', '+z'] : ['-z', '+z', '+x'],
+      // the sea as a box (Jack's complaint, October 15; the manual, WATER, the open sides): its surface
+      // and cut walls stand to the slab's edge from every eye, where the open sides' fade took both into the sky from
+      // a low eye and left the bare cut under a band of sky. ?waterbox=0 as before
+      box: true,
       // the record has wind only (ERA5, 6 April 2025 19:00 GMT: 18.9 mph from 283, gusts 25.7): a sea grown over a
       // 100 km fetch by JONSWAP's fetch laws (Hs 1.36 m, Tp 5.9 s; fully grown 1.53 m), from the wind's bearing
       swell: { height: 1.4, period: 6, from: 283 },

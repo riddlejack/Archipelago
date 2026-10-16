@@ -310,6 +310,9 @@
 //   surface and the walls go over to the dome along the ray the lower the eye looks at the water there (all of it
 //   under 8 degrees down, none over 16), so from a low eye the slab's sea runs into the dome's with no straight
 //   seam, and the orbit keeps its cut edge (backdrop.ts OPEN_FADE, OPEN_GRAZE; lab: ?openfade=off).
+//   `water.box: true` (round nine, Sand to sea: the water looked boxed in) leaves that fade out: the surface runs
+//   to the slab's edge and the cut walls stand under it from every eye, so a low view sees the water's side and a
+//   straight top edge against the sky (lab: ?waterbox=0 the fade as before, ?waterbox=1 the box on any island).
 //   The domain and its open edges (round three; water/solver.ts, the head). `water.domain: [x0, z0, x1, z1]` (world
 //   metres) puts the solver, the foam, the ripple layer, the wind sea's lift and the sheet over that rectangle of
 //   the slab alone, `grid` cells over it (square; 768 across by default); `ctx.water.origin` is its -x, -z corner.
@@ -922,6 +925,11 @@ export interface WaterSpec {
   /** ROUND THREE (works): the domain's open sides, each forced with the swell and backed by a sponge (default:
    *  `open`). */
   openEdges?: ('+x' | '-x' | '+z' | '-z')[];
+  /** ROUND NINE: the sea as a box (after Jack's image of it, October 15): the surface and the cut walls stand
+   *  to the slab's edge from every eye, the open sides' fade under a dome left out (the manual, WATER, the open
+   *  sides), so a low view sees the water's side where the slab cuts it. Default false. Lab: ?waterbox=0 the fade
+   *  as before on an island that sets it, ?waterbox=1 the box on any island. */
+  box?: boolean;
   /** ROUND THREE (works): a river's first state and still surface (the manual, WATER, the river): a heights raster
    *  (pipeline/island_heights.py's format: `url` its json, the bin named in it beside it) whose samples lie on the
    *  border of `rect` (world x0, z0, x1, z1; default `domain`), column i along x, row j along z. A cell is wet at it
