@@ -96,6 +96,19 @@ export interface RoomOptions {
 }
 
 export async function startRoom(o: RoomOptions = {}): Promise<void> {
+  // (r10-wyroom) The page is held from the loading's start, so a failure anywhere in it (the room's own modules ask
+  // for a WebGPU device: on the WebGL2 backend the wind's shader module throws) must let the page go, or the page
+  // stays held, the photograph grown if a scroll grew it. `fail.undo` does that; the error goes on to the page.
+  const fail: { undo?: () => void } = {};
+  try {
+    await runRoom(o, fail);
+  } catch (e) {
+    fail.undo?.();
+    throw e;
+  }
+}
+
+async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<void> {
   const q = new URLSearchParams(location.search);
   const num = (k: string, d: number): number => (q.has(k) && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -213,7 +226,21 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   // held from the start (EARLY 'start'): the blocking listeners on before the first await, so no scroll gets between
   // the page's arrival hold (photography/wyoming/_page.ts) and this one
   const beNearly = (): void => { if (nearly) return; nearly = true; block(true); note('nearly ready'); document.documentElement.dataset.wyNearly = '1'; };
-  const mayHold = (): boolean => EARLY && manual === null && !reduce.matches && !o.skipMove && !free;
+  // (no hold where the room cannot run: a browser without WebGPU, or ?webgl, the engine's WebGL2 backend; the room's
+  // pieces need the WebGPU device, so there the photograph is the first screen of a plain page that scrolls)
+  const gpu = 'gpu' in navigator && !q.has('webgl');
+  const mayHold = (): boolean => EARLY && gpu && manual === null && !reduce.matches && !o.skipMove && !free;
+  fail.undo = () => {
+    window.clearTimeout(watchdog);
+    block(false);
+    nearly = false; pending = false; free = true;
+    state = 'end';
+    delete document.documentElement.dataset.wyNearly;
+    const g = growing as Promise<void> | null; // (set by a scroll's listener, which the narrowing does not see)
+    growing = null;
+    if (g) void g.then(() => o.grow?.(false));
+    note('failed: the page let go');
+  };
   if (NEARLY === 'start' && mayHold()) beNearly();
 
   // ---- the island, once ---------------------------------------------------------------------------------------------
@@ -237,9 +264,6 @@ export async function startRoom(o: RoomOptions = {}): Promise<void> {
   } catch (e) {
     cover.style.position = 'absolute'; // no island: the photograph is the page's first screen and the page scrolls
     state = 'end';
-    block(false); // (held from the start: let the page go, and the photograph back to its place if a scroll grew it)
-    const g = growing as Promise<void> | null; // (set by a scroll's listener, which the narrowing does not see)
-    if (g) void g.then(() => o.grow?.(false));
     throw e;
   }
   const ctx = handle.ctx;
