@@ -668,7 +668,8 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     // the same point of the stone, and its surface can be kept: at most half a canvas px from where it was)
     const pitch = BH / canvas.height;
     const bandRow = Math.round((sy - MARGIN * vh) / pitch);
-    const bandTop = bandRow * pitch;
+    // (?gskip=cache, the old path, keeps the band's top where it was, so its frames are the old ones exactly)
+    const bandTop = cached ? bandRow * pitch : sy - MARGIN * vh;
     // Joined (the Old City's masonry runs into Elsewhere's: leavePlan): the wall is one from Jerusalem's head to the
     // page's foot, and the band may lie across the join; `inElse` then says only whose arch, nave and glass the band
     // is nearer. Not joined: the band is in one stretch of the wall or the other (or in neither: the opener, Rome and
