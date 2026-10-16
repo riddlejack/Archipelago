@@ -343,6 +343,12 @@ const hours = Object.fromEntries(
     --ink-muted: #f1ede0;
     --accent: #fbf3d6;
   }
+  /* (phones pass) Where the room draws its ground (a phone with WebGPU), a caption stands over the sage's texture, where
+     no one ink holds 4.5:1 everywhere (the light ink on a median 60% of the pixels behind each): a close shadow under
+     the light words, as the site bar's words have over a scene, no box and no wide blur */
+  .room[data-room='wyoming']:not([data-wy-plain]) .photo__caption {
+    text-shadow: 0 0 1px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.5);
+  }
   /* (p-wyoming; the same fault beside B3) and under 960 px the rail's head (the title, the ranch's line, the dates)
      takes the light inks it already has on a wider window (above, r10-wyroom): in the day inks it was 3.0:1 (title and
      line, #22200f) and 1.5:1 (the dates, #504e3b) on the olive; now 5.2:1 and 4.6:1. Over the river's stones (the
