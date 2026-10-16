@@ -181,6 +181,10 @@ const tripKpNight = tripKp ? new Date(Date.parse(tripKp.start_utc) - 12 * 360000
   if (about && inner && room && new URLSearchParams(location.search).get('about') !== 'old') {
     const BAR = 56;
     const CLEAR = 16; // px left between the open panel and the window's foot
+    // the panel stands in the pinned rail, which the page's scroll does not move: where the fold below lifts the summary,
+    // room-client.ts must not scroll the page to put it back (at 1440x900 that jumped the page 61 px and brought the
+    // site bar down; jack-review, October 16)
+    about.dataset.pageStays = '';
     const folding = () => [...inner.children].filter((e): e is HTMLElement => e instanceof HTMLElement && e.matches('.rail__titles, .rail__title, .rail__visits'));
     const fits = () => inner.scrollHeight - (parseFloat(getComputedStyle(inner).paddingBottom) || 0) + BAR + CLEAR <= window.innerHeight;
     let settle = 0;

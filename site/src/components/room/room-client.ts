@@ -514,6 +514,9 @@ function mountRoom(root: HTMLElement): void {
       const summary = (e.target as Element | null)?.closest?.('summary');
       const details = summary?.parentElement;
       if (!summary || !(details instanceof HTMLDetailsElement)) return;
+      // (a disclosure in the pinned rail that moves its own summary opts out: the page's scroll cannot put it back;
+      // Abisko's About this sky, data-page-stays)
+      if (details.hasAttribute('data-page-stays')) return;
       const before = summary.getBoundingClientRect().top;
       details.addEventListener(
         'toggle',
