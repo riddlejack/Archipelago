@@ -233,8 +233,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   // live move's, as before; the next first scroll plays the film again.
   const film = o.film ?? null;
   let filming = false, filmed = false;
-  /** what the film's end does: set once the room's finish exists; until then (the island mounting) the stand-in */
-  let filmLanded: () => void = () => {};
+  /** what the film's end does: until the room's finish exists (the island mounting, the first strips not laid) the
+   *  stand-in: the film's last frame laid on the page and the page let go; reset once the room can finish under it */
+  const filmStand = (): void => { film?.stand(); block(false); o.onState?.('end'); note('the film landed before the room: its last frame on the page'); };
+  let filmLanded: () => void = () => filmStand();
   const filmPlay = async (): Promise<void> => {
     if (!film || filming || filmed) return;
     filming = true; pending = false;
@@ -1546,7 +1548,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   }
   // (wyfilm) the film's end from here on: the room finishes under it (it has faded over the strips, or fades now)
   filmLanded = () => {
-    if (state !== 'cover') { film?.stand(); block(false); o.onState?.('end'); note('the film landed before the room: its last frame on the page'); return; }
+    if (state !== 'cover') { filmStand(); return; }
     finish('end');
     film?.done(XF * 1000);
   };

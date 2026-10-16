@@ -84,10 +84,11 @@ if (mode === 'match') {
     await sharp(page1).resize(1000).jpeg({ quality: 85 }).toFile(join(outDir, `end-page-${tag}.jpg`));
     await sharp(film1).resize(1000).jpeg({ quality: 85 }).toFile(join(outDir, `end-${tag}.jpg`));
     const m = await sharp(page1).metadata();
-    const cx = Math.round(m.width * 0.55), cy = Math.round(m.height * 0.45);
-    await sharp(page1).extract({ left: cx, top: cy, width: 900, height: 560 }).jpeg({ quality: 92 }).toFile(join(outDir, `crop-page-${tag}.jpg`));
-    await sharp(film1).extract({ left: cx, top: cy, width: 900, height: 560 }).jpeg({ quality: 92 }).toFile(join(outDir, `crop-${tag}.jpg`));
     writeFileSync(join(outDir, `match-${tag}-${W}x${H}.json`), JSON.stringify(res, null, 1));
+    const cw = Math.min(900, Math.round(m.width * 0.45)), ch = Math.min(560, Math.round(m.height * 0.45));
+    const cx = Math.min(Math.round(m.width * 0.55), m.width - cw), cy = Math.min(Math.round(m.height * 0.45), m.height - ch);
+    await sharp(page1).extract({ left: cx, top: cy, width: cw, height: ch }).jpeg({ quality: 92 }).toFile(join(outDir, `crop-page-${tag}.jpg`));
+    await sharp(film1).extract({ left: cx, top: cy, width: cw, height: ch }).jpeg({ quality: 92 }).toFile(join(outDir, `crop-${tag}.jpg`));
     console.log(JSON.stringify(res));
   } finally { await close(); }
 }

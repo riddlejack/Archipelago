@@ -158,12 +158,19 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
   const test = document.createElement('video');
   const plays = (mime: string): boolean => !!test.canPlayType(mime);
   const codecs: ('hevc' | 'avc')[] = q.get('wyfilmCodec') === 'avc' ? ['avc'] : q.get('wyfilmCodec') === 'hevc' ? ['hevc'] : ['hevc', 'avc'];
-  let pick: { f: FilmData; file: FilmData['files'][number]; crops: number[][]; k: number } | null = null;
+  let pick: { f: FilmData; file: FilmData['files'][number]; crops: number[][]; k: number; path: Path } | null = null;
   for (const f of Object.values(films)) {
     if (want && want !== '1' && f.name !== want) continue;
-    const crops = cropOf(f, w, path);
     const Fw = f.frame.W * f.dpr, Fh = f.frame.H * f.dpr;
-    const out = crops.findIndex(([x, y, cw, ch]) => !(x >= -1.5 && y >= -1.5 && x + cw <= Fw + 1.5 && y + ch <= Fh + 1.5));
+    const holds = (c: number[][]): number => c.findIndex(([x, y, cw, ch]) => !(x >= -1.5 && y >= -1.5 && x + cw <= Fw + 1.5 && y + ch <= Fh + 1.5));
+    // The last frame's part on the device pixel grid: the window's page top moved by the fraction of a device pixel
+    // (under 0.5 device px, 0.25 CSS px of ground) that puts the part's top on a whole pixel, so the film's last frame
+    // is laid unresampled over strips drawn at that same top (the room is handed this v0), not a fraction off them
+    const c0 = cropOf(f, w, path), l0 = c0[c0.length - 1], r = (w.W * w.dpr) / l0[2];
+    const frac = l0[1] * r - Math.round(l0[1] * r);
+    const fpath = Math.abs(frac) > 0.01 ? pathOf(w, path.v0 - frac / r / (geo.ppm * f.dpr)) : path;
+    const crops = fpath === path ? c0 : cropOf(f, w, fpath);
+    const out = holds(crops);
     why.push({ film: f.name, out, at: out >= 0 ? crops[out].map((x) => Math.round(x)) : null, frame: [Fw, Fh] });
     if (out >= 0) continue;
     const last = crops[crops.length - 1];
@@ -174,12 +181,12 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       const need = (w.W * w.dpr) / last[2];
       const file = files.find((x) => (need * Fw) / x.w <= 1.04) ?? files[files.length - 1];
       const k = (need * Fw) / file.w;
-      if (!pick || k < pick.k - 0.04 || (Math.abs(k - pick.k) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k };
+      if (!pick || k < pick.k - 0.04 || (Math.abs(k - pick.k) <= 0.04 && file.bytes < pick.file.bytes)) pick = { f, file, crops, k, path: fpath };
       break;
     }
   }
   if (!pick) return null;
-  const { f, file, crops } = pick;
+  const { f, file, crops, path: fp } = pick;
   const base = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/_islands/wyoming/film/`;
   const Fw = f.frame.W * f.dpr, sc = file.w / Fw; // encode px a recorded px
 
@@ -260,7 +267,7 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
   let mode: 'off' | 'play' | 'end' | 'stand' = 'off';
   const toFixed = (): void => { layer.style.width = ''; layer.style.height = ''; layer.style.position = 'fixed'; layer.style.inset = '0'; };
   return {
-    name: f.name, v0: path.v0,
+    name: f.name, v0: fp.v0,
     ready: () => ok && !failed,
     onReady: (fn) => { if (ok) fn(); else if (!failed) waiters.push(fn); },
     play: async (cover, fadeOut) => {
@@ -329,6 +336,6 @@ export function mountFilm(host: HTMLElement, w: FilmWindow, q: URLSearchParams):
       await new Promise<void>((r) => { video.addEventListener('seeked', () => r(), { once: true }); window.setTimeout(r, 2000); });
       layer.style.opacity = '1'; layer.style.visibility = 'visible'; mode = 'end';
     },
-    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, v0: +path.v0.toFixed(3), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
+    info: () => ({ film: f.name, file: file.file, codec: file.codec, w: file.w, h: file.h, mb: +(file.bytes / 1e6).toFixed(2), k: +pick!.k.toFixed(3), ready: ok, failed, mode, v0: +fp.v0.toFixed(4), v0own: +path.v0.toFixed(4), ...stat, crop0: crops[0].map((x) => +x.toFixed(1)), crop1: crops[crops.length - 1].map((x) => +x.toFixed(1)) }),
   };
 }

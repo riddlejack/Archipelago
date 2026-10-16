@@ -1,7 +1,7 @@
 // The Wyoming room's first-scroll move as films (wyfilm, October 16, 2026; Jack, that evening: the live move looked choppy to him, and he asked for a film taking the cover photograph down to the river, made in advance). Headless only, at device pixels, from a static build.
 //
 //   node tools/ship/wyfilm-capture.mjs [--base http://127.0.0.1:4832] [--films desk,lap,phone] [--work <dir>]
-//        [--hevc-crf 20] [--avc-crf 18] [--no-capture] [--keep]
+//        [--hevc-crf 32] [--avc-crf 28] [--end-q 22] [--end-n 17] [--no-capture] [--keep]
 //
 // WHAT. The move (site/src/pages/lab/_wyoming-room.ts: ONE move on a clock from his pose to the first piece's camera)
 // is the same every time, so it is recorded here frame by frame on its own clock: frame i is the camera at
@@ -46,15 +46,30 @@ const END_N = Number(opt('end-n', 17));
 const FPS = 60;
 
 /** The films. `ref`: the reference window (CSS px) whose path the film is; `v0`: its page top ('measure': the page's own
- *  at that window); `frame`: the recorded viewport (CSS px) round it; `dpr`; `mobile`: a touch phone's page. */
+ *  at that window); `frame`: the recorded viewport (CSS px) round it; `dpr`; `mobile`: a touch phone's page.
+ *  WHY SEVERAL. A window's first screen ends where the layout pins it (the water's east edge over the caterpillar's
+ *  slot): that bottom, in the ground's frame, follows the window's WIDTH (2560 wide 105.97 m, 2000 110.64, 1440 115.24,
+ *  1280 116.18) and the first screen runs up from it by the window's height; the start (his pose, the photograph's 16:9
+ *  field cropped to the window) is common to all. So one frame cannot hold every window's landing (2560 x 1440 to
+ *  1280 x 720 span 24.6 m of ground, 2461 px), and the films go by width, each frame sized (out-wyfilm/scripts/
+ *  sizing.mjs: every frame of the move, through the cameras) to hold the parts of the windows listed beside it. A
+ *  window none holds keeps the live move. */
 const FILMS = {
-  // his window (2000 x 1200 at 2) and those whose first screen it holds (1920 x 1080 and near it): 70 px over and under
+  // his window (2000 x 1200 at 2) and 1920 x 1200
   desk: { ref: [2000, 1200], v0: 'measure', frame: [2000, 1340], dpr: 2 },
-  // a laptop's (1280 to 1728 wide): a reference whose first screen is the middle of theirs, the frame 16:9 wide at its start
-  lap: { ref: [1600, 1000], v0: 109.5 - 5, frame: [1800, 1340], dpr: 2 },
-  // a phone's (under 960 px the column is the whole window): portrait, 3x
+  // 16:9 and near: 1920 x 1080, 1920 x 950, 1900 x 1200, 2000 x 1100, 1920 x 1200, 1800 x 1100
+  wide: { ref: [1920, 1080], v0: 'measure', frame: [2030, 1320], dpr: 2 },
+  // a 24-inch iMac's (2240 x 1135) and 2100 x 1200
+  imac: { ref: [2240, 1135], v0: 'measure', frame: [2260, 1370], dpr: 2 },
+  // a 16-inch laptop's: 1728 x 1117, 1728 x 995, 1680 x 1050, 1600 x 1000, 1800 x 1100
+  lap: { ref: [1728, 1117], v0: 'measure', frame: [1960, 1330], dpr: 2 },
+  // 13- to 15-inch laptops: 1280 x 720 to 1600 x 1000 (1440 x 790, 1470 x 835, 1512 x 860, 1536 x 730, 1366 x 650 ...)
+  small: { ref: [1512, 982], v0: 'measure', frame: [1770, 1330], dpr: 2 },
+  // 27-inch: 2560 x 1440, 2560 x 1310
+  big: { ref: [2560, 1440], v0: 'measure', frame: [2580, 1460], dpr: 2 },
+  // a phone's (under 960 px the column is the whole window): portrait, 360 to 430 wide, 375 x 667 among them
   // (2x: the engine draws at most 2x, so a 3x phone's live move and strips are 2x pictures too)
-  phone: { ref: [400, 860], v0: 'measure', frame: [440, 960], dpr: 2, mobile: true },
+  phone: { ref: [400, 860], v0: 'measure', frame: [496, 1004], dpr: 2, mobile: true },
 };
 const names = opt('films', 'desk').split(',');
 
