@@ -221,8 +221,7 @@ const WORDS: [string, 'ink' | 'muted'][] = [
   ['.foot__standing', 'ink'],
   ['.foot__credit:not([hidden])', 'muted'],
   ['.foot__controls', 'muted'],
-  // the prompt keeps its place while it is off (visibility hidden): it is measured there all the same
-  ['.foot__prompt:not([hidden])', 'ink'],
+  // (the toy's prompt is not here: since review 9 it sits on its own dark pill at the window's top, islands.astro)
 ];
 
 export interface TextChoice {
