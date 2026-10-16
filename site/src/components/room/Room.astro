@@ -531,14 +531,14 @@ const variants = local ? (room.variants ?? []) : [];
       // the first-screen wait (whenReady) starts at DOMContentLoaded, when the room's module scripts have come and run
       // (Sand to sea's eight: 0.4 to 0.6 s after its photograph had loaded at his window, longer on a phone), the
       // plain dark of the report. Only its move into its place still waits for the first-screen wait, so the room's
-      // scripts have run before the move's frames, as before. A photograph covering less than 40% of the window may
-      // not be the opener: the first-screen wait decides. `?arrivalwait=old`: as before.
+      // scripts have run before the move's frames, as before. The opener is the first photograph of the first screen
+      // to come in the page (on a phone a full-width 3:2 photograph is a third of the window, and still the opener).
+      // `?arrivalwait=old`: as before.
       if (!old && !waitOld && document.readyState === 'loading') {
         const watch = new MutationObserver(() => {
           const first = largest(false);
           if (!first) return;
           watch.disconnect();
-          if (first.a < 0.4 * innerWidth * innerHeight) return;
           const img = first.img;
           const go = () => {
             if (img.naturalWidth > 0) layOpener(img);
