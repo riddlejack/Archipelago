@@ -992,6 +992,9 @@ export function mountCandleGround(o: GroundOptions): GroundHandle {
     resizeQ = requestAnimationFrame(() => {
       size();
       readFrames();
+      // (the kept surface is laid again whole: the ledges it was laid round may have moved with the page, and its key
+      // holds the canvas's size and the plans but not every ledge)
+      haveKey = '';
       request();
     });
   };
