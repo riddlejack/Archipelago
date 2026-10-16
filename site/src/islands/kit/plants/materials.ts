@@ -22,7 +22,7 @@ import * as TSL from 'three/tsl';
 import { FOOT_COLS, ROW_SLOTS, type Library } from './library';
 import { PAL_CUT, PAL_WOOD } from './species';
 import { swayOffset } from './sway';
-import { LAB_SHADE_OFF, groundKeep, laid, sunStrip, type GroundSource } from './ground-shade';
+import { LAB_SHADE_OFF, dropBelow, groundKeep, laid, sunShareHere, sunStrip, underKeep, type GroundSource } from './ground-shade';
 import { BLADE, DRY, FLOWER, INNER, LEAF, NEEDLE, SEED, STALK } from './types';
 
 // TSL's published types are narrower than its nodes: the graph is checked by running it on both backends.
@@ -525,22 +525,28 @@ export function shadeMaterial(lib: Library, U: SageUniforms, lift: number, far =
   const at = vec2(iPos.x.add(off.x), iPos.z.add(off.y));
   const wy = onGround ? laid(ground!, at, planeY, iSlope.z, lift) : planeY.add(lift);
   m.positionNode = vec3(at.x, wy, at.y);
+  // on the ground: how far below the foot it lies here (THE SHADE ON A SLOPE, ground-shade.ts)
+  const drop = (onGround ? dropBelow(iPos.y, wy.sub(lift), iSlope.z) : float(0)).toVarying('vShadeDrop');
+  const atV = vec3(at.x, wy, at.y).toVarying('vShadeAt');
   // back into the plant's own frame
   const yaw = yawOf(iPos.w), cy = cos(yaw), sy = sin(yaw);
   const q = vec2(off.x.mul(cy).sub(off.y.mul(sy)), off.y.mul(cy).add(off.x.mul(sy))).toVarying('vShadeQ');
   const sunQ = vec2(U.sun.x.mul(cy).sub(U.sun.z.mul(sy)), U.sun.z.mul(cy).add(U.sun.x.mul(sy))).div(max(U.sun.y, 0.26)).toVarying('vShadeSun');
   const tile = iFoot.x.toVarying('vShadeTile'), half = iFoot.y.toVarying('vShadeHalf'), tall = iFoot.z.toVarying('vShadeTall');
   const tx = tile.sub(floor(tile.add(0.5).div(FOOT_COLS)).mul(FOOT_COLS)), ty = floor(tile.add(0.5).div(FOOT_COLS));
-  const read = (height: number) => {
-    const uv = q.add(sunQ.mul(tall.mul(height))).div(half.mul(2)).add(0.5);
+  const read = (height: number, below: any = drop) => {
+    const uv = q.add(sunQ.mul(tall.mul(height).add(below))).div(half.mul(2)).add(0.5);
     const inside = smoothstep(0, 0.03, min(min(uv.x, uv.y), min(float(1).sub(uv.x), float(1).sub(uv.y))));
     const pad = 0.5 / 64;
     return texture(lib.feet, vec2(tx.add(clamp(uv.x, pad, 1 - pad)).div(FOOT_COLS), ty.add(clamp(uv.y, pad, 1 - pad)).div(lib.feetRows))).mul(inside);
   };
   const lit = float(1).sub(read(0.22).r.mul(0.84)).mul(float(1).sub(read(0.55).g.mul(0.84))).mul(float(1).sub(read(0.85).b.mul(0.84)));
-  const open = float(1).sub(read(0).a.mul(float(1).sub(U.underCrown)));
-  const k = U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open));
-  m.colorNode = onGround ? mix(vec3(1), k, groundKeep(ground!, vec3(at.x, wy, at.y).toVarying('vShadeAt'), lift, iSlope.z.toVarying('vShadeOff'))) : k;
+  const open = onGround
+    ? float(1).sub(read(0, float(0)).a.mul(float(1).sub(U.underCrown)).mul(underKeep(drop, tall)))
+    : float(1).sub(read(0).a.mul(float(1).sub(U.underCrown)));
+  const share = onGround ? sunShareHere(U.sun, U.sunShare, atV) : U.sunShare;
+  const k = share.mul(lit).add(vec3(1).sub(share).mul(open));
+  m.colorNode = onGround ? mix(vec3(1), k, groundKeep(ground!, atV, lift, iSlope.z.toVarying('vShadeOff'))) : k;
   if (LAB_SHADE_OFF) m.colorNode = vec3(1);
   m.opacityNode = float(1);
   return m;

@@ -29,7 +29,8 @@
 //     batch's index count from it (gridIndices); shrubs small on screen (under FINE_PX) in a second batch of
 //     shadeGrid(COARSE_GRID), as the far level's (kit/plants/index.ts, the shade's two batches).
 import * as THREE from 'three/webgpu';
-import { float, length, max, mix, normalize, select, smoothstep, vec2 } from 'three/tsl';
+import * as TSL from 'three/tsl';
+import { float, length, max, min, mix, normalize, select, smoothstep, vec2 } from 'three/tsl';
 import { floorShedOn } from '../../governor';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -68,6 +69,10 @@ export const LAB_PLANE = Q?.get('groundshade') === 'plane';
 const LAB_NOKEEP = Q?.get('shadekeep') === '0';
 /** Lab (round nine, r9-cliff): ?groundshade=off draws no plant shade at all (the ablation of the cliff's grey). */
 export const LAB_SHADE_OFF = Q?.get('groundshade') === 'off';
+/** Lab: ?shadedrop=0 reads every shade as if the ground were level at the plant's foot (round seven's). */
+const LAB_NODROP = Q?.get('shadedrop') === '0';
+/** Lab: ?shadeface=0 takes level ground's share of sunlight for every shade, whichever way the ground faces. */
+const LAB_NOFACE = Q?.get('shadeface') === '0';
 
 /** A grid's cuts: [across, along]. Chosen by measurement (r7-shade): the cape's shrubs at a 0.5 m window. */
 export type Grid = [number, number];
@@ -146,6 +151,49 @@ export function groundKeep(g: GroundSource, p: N, lift: number, off: N): N {
   if (LAB_NOKEEP) return float(1);
   const over = p.y.sub(g.groundHeight!(p.xz)).sub(lift);
   return max(float(1).sub(smoothstep(KEEP[0], KEEP[1], over)), off);
+}
+
+/**
+ * THE SHADE ON A SLOPE (round eight, islands-load-r8). Jack, October 13, on Sand to sea's cliffs: pure black shadows, some with no visible caster. Laid on the
+ * ground (above), a plant's shade was still read as if the ground were level at its foot: the strip drapes over a
+ * brink and down the face below, and each point of it took the shade a level ground would have there, so a bush on
+ * a ledge smeared its full shadow tens of metres down the cliff, and a pine at the top streaked the face with a
+ * shade from no plant in sight. And it took away level ground's share of sunlight wherever it lay, also on faces the
+ * sun does not reach, which the sun had already left to the sky's light: there it took most of that too (black).
+ * Two corrections, both from the light's geometry:
+ *  - the drop: a point of ground `drop` metres below the foot is shaded by what stands `drop` higher on the sun's
+ *    ray than level ground would need (the read moves toward the sun by drop / tan(sun's height)); a few metres down
+ *    a face that is out of the plant's footprint, so no shade; the shade under the crown (its sky) fades with the drop;
+ *  - the face: the shade takes the sun's share of the light that the ground here gets (from its facet, the shade's
+ *    own draped triangle): level ground's on the level, less as the ground turns from the sun, none on a face the sun
+ *    does not reach; never more than level ground's, so no shade is darker than one on the level.
+ */
+/** Metres the ground at a shade vertex lies below the plant's foot (above: negative); 0 where the plane is kept. */
+export function dropBelow(footY: N, groundY: N, off: N): N {
+  return LAB_NODROP ? float(0) : footY.sub(groundY).mul(float(1).sub(off));
+}
+/** How much of the shade under a crown (its sky) holds `drop` metres below or above a plant `tall` metres high. */
+export function underKeep(drop: N, tall: N): N {
+  return float(1).sub(smoothstep(tall.mul(0.5).add(0.2), tall.mul(1.5).add(0.5), drop.abs()));
+}
+/**
+ * The sun's share of the light on the ground at fragment `p` (object frame, a varying), per channel: `share` (level
+ * ground's) on the level, falling to 0 as the facet turns from the sun (`sun`: the unit vector to it, object frame).
+ * Level ground gets D sin(e) of the sun to A of the sky (share = D sin e / (D sin e + A)); a facet turned to n gets
+ * D max(n.sun, 0): so share' = R x / (R x + 1), R = share / (1 - share), x = max(n.sun, 0) / sin e, taken no higher
+ * than share.
+ */
+export function sunShareHere(sun: N, share: N, p: N): N {
+  if (LAB_NOFACE) return share;
+  const T = TSL as N;
+  const n0 = T.cross(T.dFdx(p), T.dFdy(p));
+  const eye = T.modelWorldMatrixInverse.mul(T.vec4(T.cameraPosition, 1)).xyz;
+  // the facet the eye sees is the ground's upper side: its normal turned toward the eye
+  const n = normalize(n0.mul(select(T.dot(n0, eye.sub(p)).greaterThanEqual(0), float(1), float(-1))));
+  const x = max(T.dot(n, sun), 0).div(max(sun.y, 0.05));
+  const s = min(share, 0.98);
+  const r = s.div(float(1).sub(s)).mul(x);
+  return min(share, r.div(r.add(1)));
 }
 
 /**

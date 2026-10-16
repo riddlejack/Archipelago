@@ -15,7 +15,7 @@ import * as TSL from 'three/tsl';
 import { ATLAS_COLS, ATLAS_ROWS, CLUMP_TILE0, COTTON_CLUMPS, COTTON_TILES, WILLOW_CLUMP, WILLOW_TILE0, WILLOW_TILES } from './atlas';
 import { BARK_TILE, CLUMP_W, CONE, DEAD, DRY, LEAF, PALE, ROUGH, SPRAY_W, STEM } from './grow';
 import { ROW_SLOTS, SHADE_COLS, type Library } from './library';
-import { LAB_SHADE_OFF, groundKeep, laid, type GroundSource } from '../ground-shade';
+import { LAB_SHADE_OFF, dropBelow, groundKeep, laid, sunShareHere, underKeep, type GroundSource } from '../ground-shade';
 import { PAL_BARK, PAL_CUT, PAL_DEAD, PAL_FOOT, PAL_PALE, PAL_ROUGH, PAL_SCAR, PAL_STEM, PAL_TINT } from './species';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -473,17 +473,27 @@ export function shadeMaterial(lib: Library, U: TreeUniforms, lift: number, groun
   const wy = ground ? laid(ground, at, planeY, float(0), lift) : planeY.add(lift);
   m.positionNode = vec3(at.x, wy, at.y);
   const tile = iFoot.x.toVarying('vTShadeTile'), crownR = iFoot.w.toVarying('vTShadeCrown');
-  const uv = vec2(u.mul(0.5).add(0.5), v).toVarying('vTShadeUv');
+  // on the ground: the strip's texture read where level ground would carry the shade that falls here, `drop` metres
+  // below the foot moving it toward the sun by drop / tan(the sun's height) (THE SHADE ON A SLOPE, ground-shade.ts)
+  const dropV = ground ? dropBelow(iPos.y, wy.sub(lift), float(0)) : float(0);
+  const flat = along.sub(dropV.mul(level.div(max(U.sun.y, 0.2))));
+  const vAt = ground ? select(flat.greaterThan(0), flat.div(stretch), flat).add(iFoot.y).div(iFoot.z.add(iFoot.y)) : v;
+  const uv = vec2(u.mul(0.5).add(0.5), vAt).toVarying('vTShadeUv');
+  const drop = dropV.toVarying('vTShadeDrop');
   const from = vec2(cross1, along).toVarying('vTShadeFrom');
   const tx = tile.sub(floor(tile.add(0.5).div(SHADE_COLS)).mul(SHADE_COLS)), ty = floor(tile.add(0.5).div(SHADE_COLS));
   const padU = 0.5 / 48, padV = 0.5 / 192;
   const cover = texture(lib.shadows, vec2(tx.add(clamp(uv.x, padU, 1 - padU)).div(SHADE_COLS), ty.add(clamp(uv.y, padV, 1 - padV)).div(lib.shadeRows))).r;
-  const lit = float(1).sub(cover.mul(0.86));
-  const open = float(1).sub(float(1).sub(U.underCrown).mul(float(1).sub(smoothstep(crownR.mul(0.25), crownR.mul(1.1), length(from)))));
+  const inStrip = ground ? smoothstep(-0.02, 0, uv.y).mul(smoothstep(1.02, 1, uv.y)) : float(1);
+  const lit = float(1).sub(cover.mul(0.86).mul(inStrip));
+  const under = float(1).sub(U.underCrown).mul(float(1).sub(smoothstep(crownR.mul(0.25), crownR.mul(1.1), length(from))));
+  const open = float(1).sub(ground ? under.mul(underKeep(drop, iFoot.z.div(lib.cot))) : under);
   // (iPos.w: 1 for a tree alone, less in a stand, where five and six shades lie over one another: each is weakened
   // so that together they come to about one tree's shade, since the light can only be stopped once)
-  const k = pow(U.sunShare.mul(lit).add(vec3(1).sub(U.sunShare).mul(open)), vec3(iPos.w.toVarying('vTShadeW')));
-  m.colorNode = ground ? mix(vec3(1), k, groundKeep(ground, vec3(at.x, wy, at.y).toVarying('vTShadeAt'), lift, float(0))) : k;
+  const atV = vec3(at.x, wy, at.y).toVarying('vTShadeAt');
+  const share = ground ? sunShareHere(U.sun, U.sunShare, atV) : U.sunShare;
+  const k = pow(share.mul(lit).add(vec3(1).sub(share).mul(open)), vec3(iPos.w.toVarying('vTShadeW')));
+  m.colorNode = ground ? mix(vec3(1), k, groundKeep(ground, atV, lift, float(0))) : k;
   if (LAB_SHADE_OFF) m.colorNode = vec3(1);
   m.opacityNode = float(1);
   return m;
