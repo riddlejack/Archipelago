@@ -3,7 +3,7 @@
 // components/room/Room.astro). Headless only, at device pixels; built on cdp.mjs, like enter.mjs.
 //
 //   node tools/page-checks/trip.mjs <from room> <to island> <outDir> [--base <origin>] [--settle <ms>] [--hover <ms>]
-//        [--net <Mb/s>] [--after <ms>] [--query <...>] [--cold]
+//        [--net <Mb/s>] [--after <ms>] [--query <...>] [--cold] [--next]
 //
 // <from room> is a room's path or island id (wyoming, /photography/high-places/), <to island> an island id. It opens
 // the first room (with --query added to its address, e.g. 'trip=0'), lets it settle (--settle, default 2500 ms: the
@@ -48,6 +48,11 @@ const hoverMs = Number(opt('hover', 0));
 const net = Number(opt('net', 0));
 const afterMs = Number(opt('after', 1200));
 const query = opt('query', '');
+// --next: the room's own "Next room" link at its foot (.room-next, .hc-next, .wy-next), brought into the middle of the
+// window first, instead of the site bar's (p-next, October 16, 2026)
+const nextI = argv.indexOf('--next');
+const viaNext = nextI >= 0;
+if (viaNext) argv.splice(nextI, 1);
 const coldI = argv.indexOf('--cold');
 const cold = coldI >= 0;
 if (cold) argv.splice(coldI, 1);
@@ -137,6 +142,12 @@ const toPath = await page.ev(`(() => { const d = JSON.parse(document.querySelect
 // the link: the bar's, or on a narrow window its fold's, opened by a click on its summary as a visitor opens it
 const linkBox = () => page.ev(`(() => {
   const vis = (a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight ? r : null; };
+  if (${viaNext}) {
+    const n = document.querySelector('a.room-next, a.hc-next, a.wy-next');
+    if (!n || n.getAttribute('href') !== '${toPath}' || !vis(n)) return null;
+    const r = n.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
   const a = [...document.querySelectorAll('[data-sitebar] a[href="${toPath}"]')].find(vis);
   if (a) { const r = a.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
   const s = document.querySelector('[data-sitebar-fold] summary');
@@ -150,6 +161,11 @@ const tap = async (b) => {
   await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b.x, y: b.y, button: 'left', clickCount: 1 });
 };
 // the screencast first (starting it can close an open <details>, the bar's fold on a phone)
+if (viaNext) {
+  // the visitor's way there: the room scrolled to its foot, the link in the middle of the window, a moment to settle
+  await page.ev(`(() => { const n = document.querySelector('a.room-next, a.hc-next, a.wy-next'); if (n) n.scrollIntoView({ block: 'center' }); })()`);
+  await sleep(2500);
+}
 await page.send('Page.startScreencast', { format: 'jpeg', quality: 82, maxWidth: 1000, maxHeight: Math.round((1000 * H) / W), everyNthFrame: 1 });
 await sleep(250);
 let box = await linkBox();
@@ -160,7 +176,7 @@ if (box?.fold) {
   if (box?.fold) box = null;
 }
 if (!box) {
-  console.error(`no visible link to ${toPath} in the site bar`);
+  console.error(`no visible link to ${toPath} ${viaNext ? 'as the room\'s next' : 'in the site bar'}`);
   await finish(1);
 }
 // --cold: nothing of the trip in the cache (the stills asked for at idle dropped too)
