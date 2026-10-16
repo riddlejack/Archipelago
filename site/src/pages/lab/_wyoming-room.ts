@@ -163,6 +163,10 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const TILT_FINE = q.get('tilt') !== 'coarse';
   const TREE_DETAIL = TILT_FINE ? num('tdetail', 4) : 1;
   const W = window.innerWidth, H = window.innerHeight;
+  // (wyfilm) the recorder's reference window (tools/ship/wyfilm-capture.mjs): with ?filmW= ?filmH= (and ?v0=, the page's
+  // top in the ground's frame) the move's PATH is that window's, and the canvas, the whole viewport, holds it in its
+  // middle with the rest as overscan (the lens's scale is the path's, so a bigger viewport only sees further round it)
+  const FW = num('filmW', W), FH = num('filmH', H);
 
   const host = document.getElementById('island') as HTMLElement;
   const cover = document.getElementById('cover') as HTMLImageElement;
@@ -400,7 +404,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     return -18;
   };
   const pinned = !!o.waterEnd && !q.has('top') && num('end', 0) === 0;
-  const v0 = q.has('top') ? (z0 + num('top', -62)) * sinP - yRiver * cosP
+  const v0 = q.has('v0') ? num('v0', 0) : q.has('top') ? (z0 + num('top', -62)) * sinP - yRiver * cosP
     : pinned && o.waterEnd ? (z0 + eastEdge((o.waterEnd.x - W / 2) / ppm)) * sinP - yWater * cosP - o.waterEnd.y / ppm
     : (z0 + barDz) * sinP - yWater * cosP - (num('bar', 0.1) * H) / ppm;
   const total = Math.round(o.height ?? screens * H), N = Math.ceil(total / SH);
@@ -448,7 +452,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const vcOf = (k: number): number => v0 + ((k + 0.5) * SH - shiftOf(k)) / ppm;
   /** the strip being drawn's shiftOf: its plants' page y is their ground's plus this */
   let stripShift = 0;
-  const vcWin = v0 + (0.5 * H) / ppm;
+  const vcWin = v0 + (0.5 * FH) / ppm;
   const placeRide = (vc: number, hh = H / ppm / 2): void => {
     const ty = yBluff, tz = (vc + ty * cosP) / sinP;
     pj.hh = hh; pj.k = 0; pj.c = D;
@@ -464,7 +468,7 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
   const f0 = fwd(BEND_POSE.heading, BEND_POSE.pitch);
   let d0 = Math.min(300, Math.max(30, (A1[0] - eye0[0]) * f0[0] + (A1[1] - eye0[1]) * f0[1] + (A1[2] - eye0[2]) * f0[2]));
   let A0: V3 = [eye0[0] + f0[0] * d0, eye0[1] + f0[1] * d0, eye0[2] + f0[2] * d0];
-  const focal0 = BEND_POSE.focalPx * Math.max(W / BEND_POSE.width, H / BEND_POSE.height);
+  const focal0 = BEND_POSE.focalPx * Math.max(FW / BEND_POSE.width, FH / BEND_POSE.height);
   let m0 = focal0 / d0;
   // (the ending, _wyoming-room-ending.ts: the same move on a second path, from the ride's lens over the page's last
   // window to his pose's heading and lens from an eye east of the page's foot)
@@ -1519,6 +1523,18 @@ async function runRoom(o: RoomOptions, fail: { undo?: () => void }): Promise<voi
     info: () => ({ W, H, SH, N, ppm, PITCH, v0, barDz, yWater, z0, yRiver, yBluff, yTrail, yShore, pinned, pale, d0, m0, turn, A0, A1, tier: gov.tier, canvas: [engineCanvas.width, engineCanvas.height], states: pieces.map((p) => p.state[0] === 'd' ? (p.state === 'done' ? '#' : '+') : '.').join(''), world: !!world, skyOut, mem: wind.mem(), island: handle.info().memory, depthTarget: depthRT ? engineCanvas.width * engineCanvas.height * 8 : 0 }),
     at: async (v: number | null) => { manual = v === null ? null : clamp01(v); if (manual !== null) { place(manual); show(0, 1); } else show(state === 'end' ? 0 : 1, state === 'end' ? 0 : 1); await drawOnce(); await gpuDone(); },
     /** for the hand-over's check: the photograph off, and the live canvas (at the move's end) or the first strips under it */
+    /** (wyfilm) for the recorder (tools/ship/wyfilm-capture.mjs): the path's constants, from which the film's player
+     *  (_wyoming-room-film.ts, pathOf) works out any window's path, and the camera as it stands (world and projection) */
+    film: {
+      geo: () => {
+        const edge: number[] = [];
+        for (let n = -40; n <= 40; n += 0.25) edge.push(+eastEdge(n).toFixed(2));
+        return { x0, z0, xc, eyeY: dsc.position[1], yBluff, yWater, barDz, ppm, pitch: PITCH, D, kpow: KPOW, turn, edge: { from: -40, step: 0.25, dz: edge },
+          pose: { heading: BEND_POSE.heading, pitch: BEND_POSE.pitch, roll: BEND_POSE.roll, focalPx: BEND_POSE.focalPx, width: BEND_POSE.width, height: BEND_POSE.height },
+          secs: SECS, lead: LEAD, dissolve: DISSOLVE, xf: XF, v0, W: FW, H: FH, A0, A1, d0, m0 };
+      },
+      cam: () => ({ world: Array.from(cam.matrixWorld.elements as ArrayLike<number>), proj: Array.from(cam.projectionMatrix.elements as ArrayLike<number>) }),
+    },
     peek: async (live: boolean | null) => { if (live === null) return show(state === 'end' ? 0 : 1, state === 'end' ? 0 : 1); if (live) { place(1); await drawOnce(); await gpuDone(); } show(0, live ? 1 : 0); },
   };
   console.log('room ready', JSON.stringify({ v0, barDz, d0, m0 }));
