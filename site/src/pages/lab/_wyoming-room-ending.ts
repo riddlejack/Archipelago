@@ -9,8 +9,10 @@
 // night strips to the live scene changes no tone. The shade in it is therefore the afternoon sun's, not the moon's
 // (the moon of 10 August at 11 pm stood at azimuth 116.9, behind this camera: it is not in the frame, rightly).
 //
-// The page is not held (it is the end of the page). Scrolling back up lets the live picture go in a short fade and
-// the strips are there under it.
+// The page is not held (it is the end of the page). Scrolling back up, the live picture is laid on the page over its
+// last window and goes down with it, as the page's own pictures do (r10-wypolish; it went in a 0.35 s fade on a clock,
+// the photographs above the foot and the range seen through each other, which does not count as a transition); once it is out
+// of the window it is put away and the strips go on being made. ?wypolish=old: the fade.
 // Switches: ?ending=0 ?endSecs=2 ?endBack= (the eye, metres east of the foot's middle; default as far as 2 m inside the sage's east end allows, at most 45, which was the default until r9-wyroom) ?endUp=5 (metres over the ground)
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getEvening } from './_wyoming-room-night';
@@ -54,14 +56,12 @@ export function mountEnding(api: EndingApi) {
   if (link) { copy = link.cloneNode(true) as HTMLElement; copy.style.cssText = `left:${Math.round(link.getBoundingClientRect().left)}px;z-index:3;display:none`; host.appendChild(copy); }
   const root = document.documentElement;
   const atFoot = (): boolean => window.scrollY >= root.scrollHeight - root.clientHeight - 2;
+  const OLD = q.get('wypolish') === 'old';
   let run = 0;
-  const leave = async (): Promise<void> => {
-    if (st.phase !== 'up' && st.phase !== 'held') return;
-    const id = ++run;
-    st.phase = 'leaving';
-    const a = performance.now();
-    await new Promise<void>((res) => { const f = (): void => { const u = Math.min(1, (performance.now() - a) / (FADE * 1000)); host.style.opacity = String(1 - u); if (u < 1) requestAnimationFrame(f); else res(); }; f(); });
+  /** put away: hidden, the grade and the link's copy off, the room's path and the strips' making back */
+  const away = async (id: number): Promise<void> => {
     host.style.visibility = 'hidden'; host.style.opacity = '0';
+    anchor(false);
     veil.style.display = 'none'; glow.style.display = 'none';
     if (copy) copy.style.display = 'none';
     api.setPath(false);
@@ -69,28 +69,61 @@ export function mountEnding(api: EndingApi) {
     if (id === run) st.phase = 'off';
     root.dataset.wyEnding = '';
   };
-  const play = async (): Promise<void> => {
-    if (st.phase !== 'off' || !api.ready()) return;
+  /** the old way up (?wypolish=old), and the way out of a play he scrolled away from before it showed: a fade */
+  const leaveFade = async (): Promise<void> => {
+    if (st.phase !== 'up' && st.phase !== 'held') return;
     const id = ++run;
-    st.phase = 'prep';
-    st.plays++;
-    await api.pause();
-    api.setPath(true);
-    await api.setMode(true);
-    api.place(1);
-    await api.drawOnce();
-    if (!atFoot()) { st.phase = 'held'; host.style.opacity = '0'; return void leave(); }
-    veil.style.display = 'block'; glow.style.display = 'block';
-    if (copy) copy.style.display = '';
-    host.style.visibility = ''; host.style.opacity = '0';
-    root.dataset.wyEnding = 'on';
+    st.phase = 'leaving';
+    const a = performance.now();
+    await new Promise<void>((res) => { const f = (): void => { const u = Math.min(1, (performance.now() - a) / (FADE * 1000)); host.style.opacity = String(1 - u); if (u < 1) requestAnimationFrame(f); else res(); }; f(); });
+    await away(id);
+  };
+  // (r10-wypolish) THE WAY UP. For the ending the engine's window is laid on the page over the page's last window
+  // (absolute in its parent's box, the browser window's size), not fixed to the browser's window: at the foot that is
+  // the same place, and scrolling up the browser moves it with the page, on the compositor from the first frame, so it
+  // goes down and out at the bottom as the page above the foot comes in at the top, one edge between them and nothing
+  // seen through anything. Put away (and fixed again) once it is out of the window; back at the foot, a tilt that
+  // was cut short goes on from where it stood.
+  let anchored = false;
+  const anchor = (on: boolean): void => {
+    if (on === anchored && !on) return;
+    anchored = on;
+    const s = host.style;
+    if (!on) { for (const k of ['position', 'inset', 'top', 'left', 'width', 'height', 'transform']) s.removeProperty(k); return; }
+    const pr = (host.parentElement ?? root).getBoundingClientRect();
+    const top = root.scrollHeight - root.clientHeight - window.scrollY - pr.top; // the page's last window, in the parent's box
+    // (the engine's own canvas is fixed in it: a transform makes the window the box it is fixed to, and clipped by)
+    s.position = 'absolute'; s.inset = 'auto'; s.transform = 'translateZ(0)';
+    s.left = `${-pr.left}px`; s.top = `${top}px`; s.width = `${root.clientWidth}px`; s.height = `${root.clientHeight}px`;
+  };
+  window.addEventListener('resize', () => { if (anchored) anchor(true); });
+  const leave = async (): Promise<void> => {
+    if (OLD || !anchored) return leaveFade();
+    if (st.phase !== 'up' && st.phase !== 'held') return;
+    ++run; // (the tilt stops where it stands)
+    st.phase = 'leaving';
+    host.style.opacity = ''; // whole: a fade-in cut short was over the strips the live picture then matched (v near 1)
+    slide();
+  };
+  /** on each scroll while it goes with the page */
+  const slide = (): void => {
+    if (st.phase !== 'leaving' || !anchored) return;
+    if (atFoot()) { if (st.v > 0.0005) tilt(false); else st.phase = 'held'; return; }
+    if (window.scrollY > root.scrollHeight - 2 * root.clientHeight + 1) return; // some of it still in the window
+    void away(++run);
+  };
+  /** the u (s from the tilt's start) at which the tilt stands at v */
+  const uOf = (v: number): number => { let lo = 0, hi = 1; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (1 - ease(m) > v) lo = m; else hi = m; } return FADE * 0.5 + lo * SECS; };
+  /** the tilt up on its clock, from its start (with the window's fade in) or from where st.v stands */
+  const tilt = (fadeIn: boolean): void => {
+    const id = ++run;
     st.phase = 'up';
-    const t0 = performance.now();
+    const t0 = performance.now() - (fadeIn ? 0 : uOf(st.v) * 1000);
     let last = 0;
     const f = (now: number): void => {
       if (id !== run || st.phase !== 'up') return;
       const u = (performance.now() - t0) / 1000;
-      host.style.opacity = String(Math.min(1, u / FADE));
+      if (fadeIn) host.style.opacity = String(Math.min(1, u / FADE));
       if (now - last > 12) { // a clean 60 on a fast display, as the opening move
         last = now;
         st.v = 1 - ease(Math.min(1, Math.max(0, (u - FADE * 0.5) / SECS)));
@@ -102,7 +135,30 @@ export function mountEnding(api: EndingApi) {
     };
     requestAnimationFrame(f);
   };
-  window.addEventListener('scroll', () => { if (st.phase === 'off' && atFoot()) void play(); else if ((st.phase === 'up' || st.phase === 'held') && !atFoot()) void leave(); }, { passive: true });
+  const play = async (): Promise<void> => {
+    if (st.phase !== 'off' || !api.ready()) return;
+    const id = ++run;
+    st.phase = 'prep';
+    st.plays++;
+    await api.pause();
+    api.setPath(true);
+    await api.setMode(true);
+    api.place(1);
+    await api.drawOnce();
+    if (!atFoot() || id !== run) { st.phase = 'held'; host.style.opacity = '0'; return void leaveFade(); }
+    veil.style.display = 'block'; glow.style.display = 'block';
+    if (copy) copy.style.display = '';
+    if (!OLD) anchor(true);
+    host.style.visibility = ''; host.style.opacity = '0';
+    root.dataset.wyEnding = 'on';
+    st.v = 1;
+    tilt(true);
+  };
+  window.addEventListener('scroll', () => {
+    if (st.phase === 'off' && atFoot()) void play();
+    else if ((st.phase === 'up' || st.phase === 'held') && !atFoot()) void leave();
+    else if (st.phase === 'leaving') slide();
+  }, { passive: true });
   Object.assign(st, { play, leave, at: async (v: number) => { st.v = v; api.place(v); await api.drawOnce(); } });
   return st;
 }
