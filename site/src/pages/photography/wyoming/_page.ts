@@ -40,8 +40,16 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
   // scene is ready, `grow(true)` takes the photograph to the whole window: the figure is fixed over the window and
   // moved right by the rail's width, the picture inside it placed where the column showed it, and both transforms run
   // to none on the compositor (GROW ms); the move's clock starts after. `grow(false)` is the way back.
+  // (r10-wyroom) and the bar stands on the same tone: the panel's second layer is the band from the window's top to
+  // the photograph's (the site bar's 56 px), the whole width, so the strips drawn under the photograph (the river at
+  // the page's top) are not seen through the bar before the move; grow hides the panel with the rail's column.
   const panel = document.getElementById('wy-railground');
-  if (panel) { panel.style.width = `${railW}px`; panel.hidden = railW <= 0; }
+  const barH = figure?.parentElement ? Math.max(0, Math.round(figure.parentElement.getBoundingClientRect().top + window.scrollY)) : 0;
+  if (panel) {
+    panel.style.setProperty('--wy-rail', `${railW}px`);
+    panel.style.setProperty('--wy-bar', q.get('barground') === 'old' ? '0px' : `${barH}px`);
+    panel.hidden = railW <= 0;
+  }
   const GROW = 500, EASE = 'cubic-bezier(0.45, 0, 0.2, 1)';
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // the rail's ground under its words on the first screen: the plain tone (rgb(111, 106, 85)), then the photograph
@@ -206,6 +214,9 @@ function mountGround(root: HTMLElement, q: URLSearchParams): void {
       // the photograph out of the layout once the page is on the ground, so the caption does not go on naming it
       // (free: the page was scrolled before the scene was ready; the photograph stays where it is and scrolls)
       if (figure && !free) figure.style.display = state === 'end' ? 'none' : '';
+      // past the move the page's own ground is under the bar and the rail (grow(true) has hidden the panel already;
+      // the reduced motion's cut and ?tilt=0 come here without it); a free page keeps it while the photograph is up
+      if (panel && state === 'end' && !free) panel.hidden = true;
       inks?.onCover(state === 'cover' || state === 'loading');
     },
     // the rail's band: the pixels under its words' range only (the track lies there; the sage beside it is not under any word)

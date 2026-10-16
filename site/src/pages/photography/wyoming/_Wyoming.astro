@@ -153,21 +153,29 @@ const hours = Object.fromEntries(
   }
   /* The first screen: a block one window tall, the column wide, and his photograph filling it (its left edge at the
      rail's right, as every room opens); it is on the page and scrolls with it. Left of it the rail stands on the
-     page's plain tone (#wy-railground, over the strips of ground). The engine's window is fixed over the window and
-     shown for the move only; for the move the photograph is taken to the whole window (_page.ts, grow). */
+     page's plain tone, and above it the site bar does (#wy-railground, over the strips of ground: one olive ground,
+     the rail's column and the bar's band, until the scroll's move takes the photograph to the whole window). The
+     engine's window is fixed over the window and shown for the move only; for the move the photograph is taken to
+     the whole window (_page.ts, grow). */
   .room[data-room='wyoming'] #opener > .wy-opener {
     display: block;
     position: relative;
     height: 100vh;
     z-index: 3;
   }
+  /* (r10-wyroom; Jack, review 10: in the water part a bar ran across the top where he expected the green rail down the left) Two layers of the one tone: the rail's column (--wy-rail, its width) and the bar's band (--wy-bar,
+     down to the photograph's top), so the strips of ground drawn under the photograph never show through the bar on
+     the first screen. ?barground=old: the rail's column alone, as before. */
   #wy-railground {
     position: absolute;
     left: 0;
     top: 0;
-    width: 0;
+    width: 100%;
     height: 100vh;
-    background: #6f6a55;
+    background:
+      linear-gradient(#6f6a55, #6f6a55) 0 0 / var(--wy-rail, 0px) 100% no-repeat,
+      linear-gradient(#6f6a55, #6f6a55) 0 0 / 100% var(--wy-bar, 56px) no-repeat;
+    pointer-events: none;
     z-index: 0;
   }
   .room[data-room='wyoming'] #opener {
