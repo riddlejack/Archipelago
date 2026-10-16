@@ -150,6 +150,11 @@ const {
     visibility: hidden;
     transition: opacity 600ms ease, visibility 0s linear 600ms;
   }
+  /* (going because the other is to come up: quickly, and the other waits for it, _high-places-climb.ts) */
+  .climb__title[data-on='0'][data-swap],
+  .climb__dusk-title[data-on='0'][data-swap] {
+    transition: opacity 250ms ease, visibility 0s linear 250ms;
+  }
   .climb[data-notitle] .climb__title,
   .climb[data-notitle] .climb__dusk-title {
     display: none;
