@@ -3,7 +3,9 @@
 // the foot of the rail's column. The drawings, their sources and which one shows: _place.ts. Mounted in the rail's
 // `instrument` slot (_HolyCities.astro), but held to the window (position: fixed, the rail's own width less its
 // padding, 28 px up from the window's foot), so that it takes no room in the rail's flow: the title, the dates and the
-// caption stand where they stand in every section, and nothing in the rail moves when the drawing comes or goes.
+// caption stand where they stand in every section, and nothing in the rail moves when the drawing comes or goes. Its
+// script moves it out of the pinned column into the rail's aside (_place.ts mountPlaces): the column is translated
+// down while the site bar is back, and would then hold the drawing to itself, over the title, not to the window.
 // Desk only (960 px and wider, where the rail is pinned beside the photographs); on a phone it is not shown.
 // Debug: `?place=florence` pins one.
 //

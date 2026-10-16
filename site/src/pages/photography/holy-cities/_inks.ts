@@ -291,6 +291,7 @@ function mount(room: HTMLElement): void {
   }
   const desk = window.matchMedia('(min-width: 960px)');
   const railInner = room.querySelector<HTMLElement>('.rail__inner');
+  const rail = room.querySelector<HTMLElement>('aside.rail');
   const column = room.querySelector<HTMLElement>('.scroll');
   /** The rail's blocks and the column's labels, by what ink each is drawn in. */
   const RAIL: [string, Role, boolean][] = [
@@ -319,7 +320,8 @@ function mount(room: HTMLElement): void {
       const lineH = vars ? 0 : parseFloat(getComputedStyle(el).lineHeight) || r.height;
       next.push({ el, role, vars, layers, lineH, pinned: pin, top: pin ? r.top : r.top + y, bottom: pin ? r.bottom : r.bottom + y, key: old.get(el) ?? '' });
     };
-    if (railInner) for (const [sel, role, vars] of RAIL) for (const el of railInner.querySelectorAll<HTMLElement>(sel)) take(el, role, vars, pinned);
+    // (from the whole rail: the place drawing stands in the aside, outside its pinned column; _place.ts mountPlaces)
+    if (rail) for (const [sel, role, vars] of RAIL) for (const el of rail.querySelectorAll<HTMLElement>(sel)) take(el, role, vars, pinned);
     if (column) for (const el of column.querySelectorAll<HTMLElement>('.visit__label')) take(el, 'muted', false, false);
     // a block that is no longer shown goes back to the shell's ink
     const kept = new Set(next.map((b) => b.el));
@@ -439,7 +441,7 @@ function mount(room: HTMLElement): void {
       if (queued) cancelAnimationFrame(queued);
       frame();
     });
-    for (const [sel, , vars] of RAIL) if (vars) for (const el of railInner?.querySelectorAll<HTMLElement>(sel) ?? []) shown.observe(el);
+    for (const [sel, , vars] of RAIL) if (vars) for (const el of rail?.querySelectorAll<HTMLElement>(sel) ?? []) shown.observe(el);
   }
   // (a ground registers when its module mounts, which may be after this: read again once the room has settled)
   window.setTimeout(relayout, 600);
