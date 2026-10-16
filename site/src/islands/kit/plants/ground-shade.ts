@@ -187,9 +187,10 @@ export function sunShareHere(sun: N, share: N, p: N): N {
   if (LAB_NOFACE) return share;
   const T = TSL as N;
   const n0 = T.cross(T.dFdx(p), T.dFdy(p));
-  const eye = T.modelWorldMatrixInverse.mul(T.vec4(T.cameraPosition, 1)).xyz;
-  // the facet the eye sees is the ground's upper side: its normal turned toward the eye
-  const n = normalize(n0.mul(select(T.dot(n0, eye.sub(p)).greaterThanEqual(0), float(1), float(-1))));
+  // the ground's upper side: the strip is laid on a heightfield (its vertices at the ground's height), so its true
+  // normal never points down; the screen's winding only flips the cross product's sign (round nine, in place of a
+  // turn toward the eye: a matrix product a fragment)
+  const n = normalize(n0.mul(select(n0.y.greaterThanEqual(0), float(1), float(-1))));
   const x = max(T.dot(n, sun), 0).div(max(sun.y, 0.05));
   const s = min(share, 0.98);
   const r = s.div(float(1).sub(s)).mul(x);
