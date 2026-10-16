@@ -49,6 +49,7 @@ import { type FaceMeta, type Wall } from './face';
 import { stripBounce } from './bounce';
 import { ALBEDO, SAND, SEA, type CliffTextures } from './material';
 import { onAustraliaFloor } from '../floor';
+import { uploader } from '../upload';
 import { FIT, RELIEF_LOOK, SINK, STRETCH, STRIDE, readWalls, runsFor, sinkWall, type ChunkArrays, type WallD } from './kit-lay';
 
 export { STRETCH };
@@ -201,7 +202,14 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
     group.name = 'australia cliff kit';
     interface Live { id: number; box: number[]; mesh: (Mesh | null)[]; shown: number; asked: boolean[] }
     const live: Live[] = [];
-    const make = (L: Live, level: number, a: ChunkArrays | null): Mesh | null => {
+    // (r9-auperf) a level made after the mount goes up through the island's upload queue (../upload.ts: a few MB a frame,
+    // nearest first) and is shown once it is there, the level it replaces meanwhile; in the fast move the chunks first
+    // drawn as the eye passed the walls made up to 100 attributes, 247 MB, in their frames (round seven's gate).
+    // ?kitupload=old: drawn as it comes, as before. The far and coarse levels made at the mount are drawn in the reveal.
+    const up = ctx.query.get('kitupload') === 'old' ? null : uploader(ctx);
+    const going = new WeakSet<Mesh>();
+    const there = (m: Mesh | null): boolean => !!m && !going.has(m);
+    const make = (L: Live, level: number, a: ChunkArrays | null, queued = false): Mesh | null => {
       if (!a) return null;
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(a.pos, 3));
@@ -227,6 +235,13 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       mesh.visible = false;
       group.add(mesh);
       if (L.box[0] === Infinity) L.box = a.box.slice();
+      if (queued && up) {
+        going.add(mesh);
+        up.queue(mesh, () => {
+          going.delete(mesh);
+          ctx.requestFrame();
+        });
+      }
       return mesh;
     };
     for (const c of laid.chunks as { id: number; levels: (ChunkArrays | null)[] }[]) {
@@ -283,7 +298,7 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
             job = null;
             if (disposed) return;
             const t = performance.now();
-            L.mesh[level] = make(L, level, m.arrays);
+            L.mesh[level] = make(L, level, m.arrays, true);
             report.slice = Math.max(report.slice, performance.now() - t);
             report.jobs.push(Math.round(m.ms));
             if (report.jobs.length > 40) report.jobs.shift();
@@ -297,8 +312,8 @@ export async function build(ctx: IslandContext, walls: Wall[], meta: FaceMeta, b
       for (const L of live) {
         const d = dist(L.box, c.x, c.y, c.z);
         let want = levelOf(d);
-        while (want < 2 && !L.mesh[want]) want++;
-        if (!L.mesh[want]) want = 1;
+        while (want < 2 && !there(L.mesh[want])) want++;
+        if (!there(L.mesh[want])) want = there(L.mesh[1]) ? 1 : L.shown >= 0 ? L.shown : 1;
         if (want !== L.shown) {
           if (L.shown >= 0) L.mesh[L.shown]!.visible = false;
           L.mesh[want]!.visible = true;

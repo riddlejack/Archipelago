@@ -15,6 +15,11 @@
 // it was ever drawn is freed here (three frees only what it drew).
 //
 // ?upload=first: as before (no queue; `done` at once, the first draw makes the buffers).
+//
+// (r9-auperf) The budget holds: an attribute that would take the frame past BUDGET waits for the next frame, unless it
+// is the frame's first (round seven's queue started one whenever the frame was under, so a frame went to 4 to 8.3 MB).
+// Attributes of one interleaved buffer (the cliff kit's chunks, which are now queued too: cliff/kit.ts) make one GPU
+// buffer and are counted once. ?upload=r7: the rule before.
 import { Sphere, Vector3, type BufferAttribute, type BufferGeometry, type Mesh } from 'three/webgpu';
 import type { IslandContext } from '../types';
 
@@ -70,12 +75,16 @@ function makeUploader(ctx: IslandContext): Uploader {
     };
   }
   const jobs: Job[] = [];
+  const strict = ctx.query.get('upload') !== 'r7';
+  /** interleaved buffers already made: their other attributes make nothing more */
+  const madeData = new WeakSet<object>();
   const freed = new WeakSet<BufferGeometry>();
   const sphere = new Sphere();
   const eye = new Vector3();
   const dead = new WeakSet<BufferGeometry>();
   const bytes = (a: BufferAttribute): number => {
     const b = a as unknown as { array?: { byteLength: number }; data?: { array?: { byteLength: number } } };
+    if (strict && b.data && madeData.has(b.data)) return 0;
     return b.array?.byteLength ?? b.data?.array?.byteLength ?? 0;
   };
   const watch = (g: BufferGeometry): void => {
@@ -109,13 +118,18 @@ function makeUploader(ctx: IslandContext): Uploader {
         jobs.shift();
         continue;
       }
-      const next = j.left.shift();
+      const next = j.left[0];
       if (next) {
         const [a, type] = next;
         if (attrs!.get(a).version === undefined) {
+          const n = bytes(a);
+          if (strict && spent > 0 && spent + n > BUDGET) break;
           attrs!.update(a, type);
-          spent += bytes(a);
+          spent += n;
+          const data = (a as unknown as { data?: object }).data;
+          if (data) madeData.add(data);
         }
+        j.left.shift();
       }
       if (!j.left.length) {
         jobs.shift();
