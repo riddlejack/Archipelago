@@ -50,8 +50,8 @@ const ease = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 /** The sage's meshes whose instance records the room rewrites (the trail, the bank, the fire's clearing in
  *  _wyoming-room-night.ts, which keeps the same two). A plant's shade is in 'sage shade' or, since the island laid the
- *  shade on the bend's slab (main 932d8da0, October 12), in 'sage shade (grid)' when it is FINE_PX long on screen or
- *  more: at the room's 100 px a metre, nearly every shade. Matching 'sage shade' alone left those shades on the page
+ *  shade on the bend's slab (main 932d8da0, October 12), in 'sage shade (grid)' when it is 64 px (FINE_PX) long on screen
+ *  or more: at the room's 100 px a metre, nearly every shade. Matching 'sage shade' alone left those shades on the page
  *  where their plants were taken out (r9-wyroom: the bank's blotches, the rail's, no riverbank shrubs). */
 const SHADE_RE = /^sage shade( \(grid\))?$/;
 const PLANT_RE = /^sage (leaves \d+|wood \d+|shade|shade \(grid\))$/;
